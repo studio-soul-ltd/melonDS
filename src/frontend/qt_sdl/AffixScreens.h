@@ -169,6 +169,7 @@ private:
     const QImage& itemIcon(int item);
     int tabCount() const { return 4; }
     void paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRects);
+    void paintSummaryOverlays(QPainter& p, qreal winW, qreal winH);   // the type label, the credits
     void paintParty(QPainter& p, qreal winW, qreal winH);
     void paintBoxGrid(QPainter& p, const QRectF& bottom);
     void paintPhoneButtons(QPainter& p, const QRectF& strip);

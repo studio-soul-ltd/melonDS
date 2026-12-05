@@ -122,8 +122,10 @@ Canvas Fit(qreal w, qreal h)
 // (DeviceScale / DeviceGameFont: PanelStyle.h)
 QFont DeviceFont(const QPainter& p, qreal px, qreal d) { return DeviceGameFont(p, px, d); }
 
-// While the summary paints: where its text's ink lands (world coordinates; AffixScreens inkDrawn),
-// so the type name's label can be put where it covers none (paintTypeTip). Null otherwise.
+// While the summary's content paints: where its text's ink lands (world coordinates; AffixScreens
+// inkDrawn, the control port's text_rects), so the type name's label can be put where it covers
+// none (paintTypeTip). Null otherwise, also while the overlays are drawn over it
+// (paintSummaryOverlays: the label's own word and the credits are no summary text).
 std::vector<QRectF>* InkOut = nullptr;
 void NoteInk(const QPainter& p, const QFont& f, const QRectF& rd, int flags, const QString& t, qreal d)
 {
@@ -1176,10 +1178,11 @@ void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
     inkDrawn.clear();
     affixCardsDrawn.clear();
     affixCardsInkDrawn.clear();
-    InkOut = &inkDrawn;   // (the summary's text: where the type name's label mustn't go)
+    InkOut = &inkDrawn;   // (the summary's own text only: where the type name's label mustn't go)
     if (summaryShown()) paintSummary(p, a.width(), a.height(), keepRects);
     else if (partyShown()) paintParty(p, a.width(), a.height());
     InkOut = nullptr;
+    if (summaryShown()) paintSummaryOverlays(p, a.width(), a.height());   // (drawn over it, not noted)
     p.restore();
     if (keepRects)
     {
@@ -1426,8 +1429,21 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
             section("SUFFIXES", m.suffixes, Duo::Pink);
         }
     }
-    paintTypeTip(p, s, winW, winH);   // a tapped type icon's name (SummaryExtras.inl)
-    // the sprite's credits while it's held (SpriteCredits.h): beside the sprite, over the card
+    p.restore();
+}
+
+// What's drawn over the summary once its content has been painted and its text noted (paint():
+// InkOut is off by then, so none of this counts as the summary's text): a tapped type icon's name,
+// placed where it covers none of that text, then the sprite's credits while they're held.
+void AffixScreens::paintSummaryOverlays(QPainter& p, qreal winW, qreal winH)
+{
+    const Mon& m = summary.mon;
+    const Canvas c = Fit(winW, winH);
+    const qreal s = c.s;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);   // (as inside paintSummary, where these were drawn before)
+    paintTypeTip(p, s, winW, winH);   // (SummaryExtras.inl)
+    // the sprite's credits (SpriteCredits.h): beside the sprite, over the card
     if (creditsShown && !m.egg)
         SpriteCredits::PaintCard(p, c.r(56, 46, 282, 184), QRectF(8 * s, 8 * s, winW - 16 * s, winH - 16 * s),
                                  SpriteCredits::CardFor(m.species, m.form, creditsBack, m.shiny, m.egg), s, rosa);
