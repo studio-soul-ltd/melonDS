@@ -938,7 +938,12 @@ void AffixScreens::paintTypeTip(QPainter& p, qreal s, qreal winW, qreal winH)
         p.setBrush(col);
         p.drawEllipse(QPointF(pill.left() + pad * 0.75, pill.center().y()), 4 * s, 4 * s);
     }
+    // (the label's own word isn't the summary's text: kept out of inkDrawn, which the control
+    // port reports as text_rects for the tests' "the label covers no text"; 2026-12-05)
+    std::vector<QRectF>* const noted = InkOut;
+    InkOut = nullptr;
     Text(p, pill.adjusted(pad * 0.75 + 4 * s, 0, 0, 0), Qt::AlignCenter, name, px, s, Duo::Text, false);
+    InkOut = noted;
     p.restore();
 }
 
