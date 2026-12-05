@@ -132,6 +132,8 @@ private:
 
 bool Load();
 void Save();
+// Duotone: true = Save() does nothing (a remote-controlled window on the player's own config)
+extern bool ReadOnly;
 
 Table GetLocalTable(int instance);
 inline Table GetGlobalTable() { return GetLocalTable(-1); }

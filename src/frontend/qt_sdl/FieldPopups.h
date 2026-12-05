@@ -1,0 +1,173 @@
+/*
+    Duotone: the field popups (GPL-3.0, same as melonDS). Mock-ups build/mockups/C/field.html,
+    README "Field popups"; notes docs/MENUS.md "Field popups".
+
+    On the map (outside battle) the text overlay (TextUI) asks this file to draw, in the Duotone
+    look and the player's colours (MenuStyle::ForPlayer):
+      - the game's Yes / No (a bmp_menulist.c menu whose two rows read YES / NO): two big buttons,
+        stacked on the right on a desk, side by side in the middle on a phone
+      - the game's other list menus (script choices: the dev room's shelves, tutors, elevators):
+        a list card of rows
+      - an item found / received: a card with the item's picture (the ROM's, build/item_icons),
+        name, how many and its pocket, above the game's own message (which stays)
+      - the Pokemon Center's healing: a small "party healed" note while the nurse says the line
+        that ends the heal (story text 512 line 7's last page, read from the running ROM)
+      - Bianca's question before her Poke Ball lesson on Route 19 (src/events/bianca_lesson.py:
+        "Shall I show you how it's done, or are you raring to go?" + the game's Yes / No): two tall
+        cards, "Watch Bianca" (Yes: her sprite from the ROM, trainer front 38) and "I know how"
+        (No: a Poke Ball), side by side on a desk and a phone (Left / Right walk them)
+    The game's own menu logic stays: the cursor is the game's (TextUI walks it with Up / Down and
+    presses A, as before; every DS button still reaches the game's menu), so these only draw. The
+    speech boxes stay TextUI's white look (the lead's decision of 2026-11-26).
+
+    How the item card knows: the bag in RAM (GameData + 0x190 -> 614 {u16 item, u16 count}
+    slots, the five pockets in a row) is summed per item every map frame; a count that rises
+    while a message shows (or the next one does within ~1.5 s) is an item got. Not in a shop, the
+    bag or right after one (the shop's buying adds items too); a frame missed (battle, another
+    screen) only takes the counts again. Language-free: no text is matched.
+
+    Off (Settings, Game "Duotone popups" = Duotone.FieldPopups; control field_popups): TextUI
+    draws the menus as before (the game's white look), no cards.
+
+    Threads: frame() on the emulator thread, the paint* / state calls on the GUI thread; the
+    shared bits under this object's own mutex. TextUI calls paintMenu with its own mutex held.
+*/
+#ifndef FIELDPOPUPS_H
+#define FIELDPOPUPS_H
+
+#include <array>
+#include <atomic>
+#include <functional>
+#include <mutex>
+#include <vector>
+
+#include <QImage>
+#include <QJsonObject>
+#include <QPainter>
+#include <QRectF>
+#include <QSizeF>
+#include <QString>
+#include <QStringList>
+
+#include "types.h"
+
+namespace melonDS { class NDS; }
+
+class FieldPopups
+{
+public:
+    // the setting (default on); any thread
+    bool on() const { return enabled.load(); }
+    void setOn(bool v) { enabled = v; }
+
+    // Emulator thread, every frame TextUI reads the map's text (not on the name / intro screens).
+    // messages = each message on the screen as plain text; shop / bag = the Poke Mart's list or
+    // the bag is up (their items don't count as found)
+    // waiting = per message: printed to its end, waiting for A (TextUI's Message::more)
+    struct FrameIn { QStringList messages; std::vector<bool> waiting; bool shop = false, bag = false; };
+    // Returns, per message, whether the item card stands in for it (the game's "You found / You
+    // received X!": TextUI then draws no speech box for it, the card is all there is; Playwright's
+    // request, 2026-12-05). The next line ("Nate put the X in the ... Case.", the giver's next words)
+    // shows in its box again and the card goes.
+    std::vector<bool> frame(melonDS::NDS* nds, melonDS::u32 playerState, const FrameIn& in);
+
+    // GUI thread. `area` = where TextUI paints (the safe area on a phone, its own coordinates),
+    // full = the whole window's size (the canvas unit comes from it), msgs = the speech boxes as
+    // drawn this paint. Returns the rows' rects (top to bottom; Yes then No) for TextUI's taps.
+    struct MenuView { QStringList items; int top = 0, rows = 0, cursor = 0; };
+    std::vector<QRectF> paintMenu(QPainter& p, const QRectF& area, QSizeF full, const MenuView& m,
+                                  const std::vector<QRectF>& msgs);
+    // the item card and the heal note (drawn under the menus, over the map)
+    // returns the item card's rect (empty: none), for TextUI's taps
+    QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
+                      const std::function<const QImage&(int)>& icon, const std::function<QString(int)>& name);
+    bool showsCards() const;            // a card or note is up (or fading): the panel is drawn
+    // the picture changes by itself (the card's turning rays, a fade, the heal note's balls
+    // lighting up), or once more after it went (a clean last picture): TextUI's animation tick
+    bool animating() const;
+    // where the cards were painted last (device pixels of a w x h picture; empty when the last
+    // paint was another size, e.g. a screenshot): the OpenGL view repaints only this rect while
+    // nothing but the cards moves (Screen.cpp, card fqe2x193)
+    QRect animRect(int w, int h) const;
+    // Screen.cpp: the paint on this thread is such a part (a picture of only that rect): it
+    // records nothing (the rect, what was shown)
+    static void SetPartialPaint(bool on);
+    bool horizontalYesNo() const { return yesNoSideways.load(); }   // phone: Left / Right walk it
+    static bool IsYesNo(const QStringList& items);
+    void shiftRects(QPointF d) { std::lock_guard<std::mutex> g(lock); if (rectsFresh) for (QRectF& r : lastRects) r.translate(d); rectsFresh = false; }   // TextUI: safe area -> window
+    // control port: state.popups
+    QJsonObject state() const;
+
+private:
+    std::atomic<bool> enabled{true};
+    std::atomic<bool> yesNoSideways{false};
+    mutable std::mutex lock;
+
+    // ROM facts (emulator thread; read once per ROM)
+    const melonDS::u8* romFor = nullptr;
+    std::vector<melonDS::u8> pocketOf;  // per item: 0 Items, 1 Medicine, 2 TMs & HMs, 3 Berries, 4 Key Items
+    QString healPage;                   // the nurse's "We've restored your Pokemon to full health."
+    void loadRom(melonDS::NDS* nds);
+    QImage biancaPic;                   // Bianca's battle front (trainer sprite 38), its standing frame
+
+    // Bianca's lesson question is on the screen (its words, AskWords: emulator thread, under lock)
+    bool askBianca = false;
+    int asksShown = 0;
+    bool askWasUp = false;
+    std::vector<QRectF> paintAsk(QPainter& p, const QRectF& area, QSizeF full, const MenuView& m,
+                                 const std::vector<QRectF>& msgs, const QImage& bianca, bool rosa);
+
+    // the bag's counts per item (emulator thread)
+    std::array<melonDS::u16, 1024> counts{};
+    bool haveCounts = false;
+    melonDS::u32 lastFrame = 0;
+    int shopCool = 0;                   // frames since a shop / the bag was up (no cards meanwhile)
+
+    struct Card
+    {
+        bool on = false;
+        int item = 0, count = 0, total = 0, pocket = -1;
+        int kind = -1;                  // 0 found, 1 received, -1 not known yet (from the message)
+        bool messageSeen = false;
+        bool standsIn = false;          // it stood in for a message (frame(): the speech box hidden)
+        bool waiting = false;           // that message waits for A (the card shows "A" / a tap)
+        int quiet = 0, age = 0;         // frames with no message / since it began
+        qint64 startMs = 0, endMs = 0;  // when it came / went (wall clock: fades)
+    } card;
+    struct Heal
+    {
+        bool on = false;
+        int party = 0, quiet = 0;
+        qint64 startMs = 0, endMs = 0;
+    } heal;
+    bool rosa = false;
+    melonDS::u32 playerState = 0;       // (tests: state.popups.player_state)
+    int cardsShown = 0, healsShown = 0; // tests: how many came
+
+    // GUI thread: what paintMenu drew last (state())
+    QString lastKind;
+    std::vector<QRectF> lastRects;
+    int lastCursor = -1;
+    bool rectsFresh = false;            // drawn this paint, not yet moved to window coordinates
+    qint64 lastPaintMs = 0;             // when paintMenu last drew (state: menu_ms)
+
+    // what paintCards drew last (animating(), animRect())
+    bool paintedVisible = false;
+    QRect paintedRect;                  // device pixels
+    QSize paintedDev;                   // the picture's size
+    qint64 paintedKey = 0;              // which card / note it was (cardsKey: another one = paint it all)
+    qint64 cardsKey(qint64 now) const;  // (under lock)
+    // the card's rays drawn once (half resolution; turned and scaled when drawn): any paint thread
+    std::mutex raysLock;
+    QImage raysPic;
+    qreal raysKey = -1;                 // its radius in picture pixels
+    // paint time per part (GUI / render thread; state paint_ms = sums + counts; IRON_POPUP_TIMING=1
+    // also prints averages): 0 the card's rays, 1 the card (panel, ring, icon), 2 its text,
+    // 3 the heal note, 4 a Yes / No, 5 a list (card fqe2x193)
+    static constexpr int TimeParts = 6;
+    double paintSum[TimeParts] = {}, paintMax[TimeParts] = {};
+    int paintN[TimeParts] = {};
+    void notePaint(int part, double ms);
+};
+
+#endif

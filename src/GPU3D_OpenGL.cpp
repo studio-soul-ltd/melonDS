@@ -20,6 +20,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "NDS.h"
 #include "GPU.h"
@@ -110,8 +111,13 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_STENCIL_TEST);
 
+#ifdef MELONDS_GLES
+    glDepthRangef(0, 1);   // Duotone Android build: OpenGL ES names
+    glClearDepthf(1.0f);
+#else
     glDepthRange(0, 1);
     glClearDepth(1.0);
+#endif
 
     if (!OpenGL::CompileVertexFragmentProgram(result->ClearShaderPlain,
             kClearVS, kClearFS,
@@ -250,6 +256,13 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
     glGenTextures(1, &result->AttrBufferTex);
     SetupDefaultTexParams(result->AttrBufferTex);
 
+    // Duotone: what the final passes read (see FinalPassFramebuffer in the header)
+    glGenFramebuffers(1, &result->FinalPassFramebuffer);
+    glGenTextures(1, &result->DepthCopyTex);
+    SetupDefaultTexParams(result->DepthCopyTex);
+    glGenTextures(1, &result->AttrCopyTex);
+    SetupDefaultTexParams(result->AttrCopyTex);
+
     // downscale framebuffer for display capture (always 256x192)
     glGenTextures(1, &result->DownScaleBufferTex);
     SetupDefaultTexParams(result->DownScaleBufferTex);
@@ -276,7 +289,12 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+#ifdef MELONDS_GLES
+    // OpenGL ES has no 1-5-5-5 reversed format: the palette is kept as RGBA8 (see Upload1555)
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 48, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+#else
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, 1024, 48, 0, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, NULL);
+#endif
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
@@ -295,6 +313,9 @@ GLRenderer::~GLRenderer()
     glDeleteTextures(1, &ColorBufferTex);
     glDeleteTextures(1, &DepthBufferTex);
     glDeleteTextures(1, &AttrBufferTex);
+    glDeleteFramebuffers(1, &FinalPassFramebuffer);
+    glDeleteTextures(1, &DepthCopyTex);
+    glDeleteTextures(1, &AttrCopyTex);
     glDeleteTextures(1, &DownScaleBufferTex);
 
     glDeleteVertexArrays(1, &VertexArrayID);
@@ -347,16 +368,24 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
     glBindTexture(GL_TEXTURE_2D, AttrBufferTex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    // Duotone: the final passes' copies, same formats (a blit needs equal depth formats)
+    glBindTexture(GL_TEXTURE_2D, DepthCopyTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+    glBindTexture(GL_TEXTURE_2D, AttrCopyTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glBindFramebuffer(GL_FRAMEBUFFER, FinalPassFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, AttrCopyTex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, DepthCopyTex, 0);
 
     glBindFramebuffer(GL_FRAMEBUFFER, DownscaleFramebuffer);
-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, DownScaleBufferTex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, DownScaleBufferTex, 0);
 
     GLenum fbassign[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
 
     glBindFramebuffer(GL_FRAMEBUFFER, MainFramebuffer);
-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, ColorBufferTex, 0);
-    glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, DepthBufferTex, 0);
-    glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, AttrBufferTex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ColorBufferTex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, DepthBufferTex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, AttrBufferTex, 0);
     glDrawBuffers(2, fbassign);
 
     glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
@@ -1052,8 +1081,53 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         }
     }
 
+#ifndef MELONDS_GLES
+    // Duotone: IRON_FOG_TIMING=1 prints the GPU time of the final passes (copy + edge + fog)
+    static const bool fogTiming = getenv("IRON_FOG_TIMING") != nullptr;
+    static GLuint fogQuery = 0;
+    static bool fogQueryPending = false;
+    static double fogSumMs = 0; static int fogFrames = 0;
+    bool timing = fogTiming && (gpu3d.RenderDispCnt & 0x00A0);
+    if (timing)
+    {
+        if (!fogQuery) glGenQueries(1, &fogQuery);
+        if (fogQueryPending)
+        {
+            GLuint64 ns = 0;
+            glGetQueryObjectui64v(fogQuery, GL_QUERY_RESULT, &ns);
+            fogSumMs += ns / 1e6; fogFrames++;
+            if (fogFrames == 300)
+            {
+                fprintf(stderr, "GL fog pass: %.3f ms a frame (scale %d, %dx%d)\n", fogSumMs / fogFrames, ScaleFactor, ScreenW, ScreenH);
+                fogSumMs = 0; fogFrames = 0;
+            }
+        }
+        glBeginQuery(GL_TIME_ELAPSED, fogQuery);
+    }
+#endif
+
     if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
     {
+        // Duotone: copy the depth and attribute buffers first and read the copies: sampling
+        // textures attached to the framebuffer being drawn is a feedback loop (undefined),
+        // and on macOS GL / Android GLES it gave no fog at all (2026-12-02). The scissor
+        // (scene chunks) limits the copy to the chunk, which is all its passes read.
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+        glReadBuffer(GL_COLOR_ATTACHMENT1);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FinalPassFramebuffer);
+        glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);   // masks reset below anyway
+        glDepthMask(GL_TRUE);
+        glStencilMask(0xFF);
+        {
+            GLenum att = GL_COLOR_ATTACHMENT0;
+            glDrawBuffers(1, &att);
+        }
+        glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH,
+                          GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);   // MainFramebuffer's read buffer as it was
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
+
         glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 
@@ -1067,9 +1141,9 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         glStencilMask(0);
 
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, DepthBufferTex);
+        glBindTexture(GL_TEXTURE_2D, DepthCopyTex);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, AttrBufferTex);
+        glBindTexture(GL_TEXTURE_2D, AttrCopyTex);
 
         glBindBuffer(GL_ARRAY_BUFFER, ClearVertexBufferID);
         glBindVertexArray(ClearVertexArrayID);
@@ -1110,6 +1184,14 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
             glDrawArrays(GL_TRIANGLES, 0, 2*3);
         }
     }
+
+#ifndef MELONDS_GLES
+    if (timing)
+    {
+        glEndQuery(GL_TIME_ELAPSED);
+        fogQueryPending = true;
+    }
+#endif
 }
 
 
@@ -1164,14 +1246,18 @@ void GLRenderer::RenderFrame(GPU& gpu)
     for (int i = 0; i < 34; i++)
     {
         u8 d = gpu.GPU3D.RenderFogDensityTable[i];
-        ShaderConfig.uFogDensity[i][0] = (float)d / 127.0;
+        ShaderConfig.uFogDensity[i][0] = (float)d / 128.0;   // Duotone: as the software renderer (density / 128)
     }
 
     ShaderConfig.uFogOffset = gpu.GPU3D.RenderFogOffset;
     ShaderConfig.uFogShift = gpu.GPU3D.RenderFogShift;
 
     glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);
+#ifdef MELONDS_GLES
+    void* unibuf = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(ShaderConfig), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+#else
     void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
+#endif
     if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));
     glUnmapBuffer(GL_UNIFORM_BUFFER);
 
@@ -1204,7 +1290,25 @@ void GLRenderer::RenderFrame(GPU& gpu)
         else if (mask & (1<<5)) vram = gpu.VRAM_F;
         else if (mask & (1<<6)) vram = gpu.VRAM_G;
 
+#ifdef MELONDS_GLES
+        {
+            // 1-5-5-5 (A, B, G, R from the top bit) -> RGBA8
+            static u8 rgba[1024 * 8 * 4];
+            const u16* src = (const u16*)vram;
+            for (int p = 0; p < 1024 * 8; p++)
+            {
+                u16 c = src[p];
+                u8 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+                rgba[p*4+0] = (r << 3) | (r >> 2);
+                rgba[p*4+1] = (g << 3) | (g >> 2);
+                rgba[p*4+2] = (b << 3) | (b >> 2);
+                rgba[p*4+3] = (c & 0x8000) ? 255 : 0;
+            }
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        }
+#else
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, vram);
+#endif
     }
 
     glDisable(GL_SCISSOR_TEST);
@@ -1296,17 +1400,30 @@ void GLRenderer::PrepareCaptureFrame()
     glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+#ifdef MELONDS_GLES
+    { GLenum att = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &att); }
+#else
     glDrawBuffer(GL_COLOR_ATTACHMENT0);
+#endif
     glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, 256, 192, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
     glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, DownscaleFramebuffer);
+#ifdef MELONDS_GLES
+    glReadPixels(0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, NULL);   // no BGRA reads: swapped in GetLine
+#else
     glReadPixels(0, 0, 256, 192, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+#endif
 }
 
 void GLRenderer::Blit(const GPU& gpu)
 {
     CurGLCompositor.RenderFrame(gpu, *this);
+}
+
+unsigned GLRenderer::GetOutputTextureID(int buffer) const
+{
+    return CurGLCompositor.OutputTextureID(buffer);
 }
 
 void GLRenderer::BindOutputTexture(int buffer)
@@ -1321,8 +1438,21 @@ u32* GLRenderer::GetLine(int line)
     if (line == 0)
     {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+#ifdef MELONDS_GLES
+        u8* data = (u8*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, 4*stride*192, GL_MAP_READ_BIT);
+        if (data)
+        {
+            memcpy(&Framebuffer[stride*0], data, 4*stride*192);
+            for (int p = 0; p < stride*192; p++)   // RGBA -> BGRA
+            {
+                u32 v = Framebuffer[p];
+                Framebuffer[p] = (v & 0xFF00FF00) | ((v & 0xFF) << 16) | ((v >> 16) & 0xFF);
+            }
+        }
+#else
         u8* data = (u8*)glMapBuffer(GL_PIXEL_PACK_BUFFER, GL_READ_ONLY);
         if (data) memcpy(&Framebuffer[stride*0], data, 4*stride*192);
+#endif
         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     }
 

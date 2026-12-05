@@ -19,10 +19,20 @@
 #include <string.h>
 
 #include <optional>
+#include <algorithm>
 #include <cmath>
 
 #include <QPaintEvent>
 #include <QPainter>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QInputMethod>
+#include <QInputMethodEvent>
+#include <QTimer>
+#ifdef __ANDROID__
+#include <QJniObject>
+#include <QCoreApplication>
+#endif
 
 #include <QDateTime>
 
@@ -31,6 +41,7 @@
 
 #include "main.h"
 #include "EmuInstance.h"
+#include "EmuThread.h"
 
 #include "NDS.h"
 #include "GPU.h"
@@ -40,6 +51,9 @@
 #include "Config.h"
 
 #include "main_shaders.h"
+#include "FieldPopups.h"
+#include "IronFx.h"
+#include "IronStickGame.h"
 #include "OSD_shaders.h"
 #include "font.h"
 #include "version.h"
@@ -59,10 +73,132 @@ const u32 kOSDMargin = 6;
 const int kLogoWidth = 192;
 
 
+#ifdef __ANDROID__
+// Duotone: the name screen draws its own keys; its keyboard key (2026-11-28) asks for the phone's
+// own keyboard instead, and what that types goes to the name card like a PC keyboard
+// (BattlePanel::typeKey: letters, Backspace, Enter = Done). Suggestions are off so each letter
+// is committed at once; the card moves above the keyboard. Closing the phone's keyboard (its
+// back / hide key) brings our keys back.
+void ScreenPanel::imeCheck()
+{
+    QString name;
+    bool up = emuInstance->battlePanel.namingName(name) && emuInstance->battlePanel.namingPhoneKeyboard();
+    QInputMethod* im = QGuiApplication::inputMethod();
+    if (up != imeUp)
+    {
+        imeUp = up;
+        setAttribute(Qt::WA_InputMethodEnabled, up);
+        imeSeen = false;
+        if (up)
+        {
+            setFocus(Qt::OtherFocusReason);
+            imeName = name;
+            im->update(Qt::ImQueryAll);
+            im->show();
+        }
+        else
+        {
+            im->hide();
+            emuInstance->battlePanel.setKeyboardTop(0);
+        }
+    }
+    if (!up) return;
+    if (im->isVisible()) imeSeen = true;
+    else if (imeSeen)
+    {
+        // dismissed: our keys again (the next imeCheck sees it's no longer wanted)
+        imeSeen = false;
+        emuInstance->battlePanel.namingPhoneKeyboardOff();
+        return;
+    }
+    if (name != imeName) { imeName = name; im->update(Qt::ImSurroundingText | Qt::ImCursorPosition | Qt::ImAnchorPosition); }
+    QRectF kb = im->keyboardRectangle();
+    int top = (im->isVisible() && kb.height() > 0) ? (int)mapFromGlobal(kb.topLeft().toPoint()).y() : 0;
+    emuInstance->battlePanel.setKeyboardTop(top);
+}
+
+QVariant ScreenPanel::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    if (!imeUp) return QWidget::inputMethodQuery(query);
+    switch (query)
+    {
+    case Qt::ImEnabled: return true;
+    case Qt::ImHints: return (int)(Qt::ImhNoPredictiveText | Qt::ImhSensitiveData);
+    case Qt::ImSurroundingText: return imeName;
+    case Qt::ImCursorPosition:
+    case Qt::ImAnchorPosition: return (int)imeName.size();
+    case Qt::ImEnterKeyType: return (int)Qt::EnterKeyDone;
+    case Qt::ImCursorRectangle: return QRect(width() / 2, height() / 4, 1, 20);
+    default: return QWidget::inputMethodQuery(query);
+    }
+}
+
+void ScreenPanel::inputMethodEvent(QInputMethodEvent* event)
+{
+    if (!imeUp) { event->ignore(); return; }
+    // a delete before the cursor comes as a replacement of the text before it
+    if (event->replacementStart() < 0 && event->replacementLength() > 0)
+        for (int i = 0; i < std::min<int>(-event->replacementStart(), event->replacementLength()); i++)
+            emuInstance->battlePanel.typeKey(QString(), Qt::Key_Backspace);
+    QString text = event->commitString();
+    if (text.contains('\n')) { text.remove('\n'); if (!text.isEmpty()) emuInstance->battlePanel.typeKey(text, 0); emuInstance->battlePanel.typeKey(QString(), Qt::Key_Return); }
+    else if (!text.isEmpty()) emuInstance->battlePanel.typeKey(text, 0);
+    event->accept();
+}
+#endif
+
+#ifdef __ANDROID__
+// Duotone: the phone's screen stays on while a game runs (FLAG_KEEP_SCREEN_ON on the activity's
+// window), so it never times out mid battle, in a cutscene or while played with a controller; the
+// flag is cleared when the game is paused (or not running) and Android drops it by itself when
+// the app goes to the background (it belongs to the window). Checked every 100 ms with the
+// cutout (the ScreenPanel timer); the window is changed on Android's UI thread, only on a change.
+void ScreenPanel::keepScreenOnCheck()
+{
+    EmuThread* t = emuInstance ? emuInstance->getEmuThread() : nullptr;
+    const bool want = t && t->emuIsRunning()
+        && QGuiApplication::applicationState() == Qt::ApplicationActive;
+    if (want == keepScreenOn) return;
+    keepScreenOn = want;
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([want] {
+        QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (!activity.isValid() || !QNativeInterface::QAndroidApplication::isActivityContext()) return;
+        QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
+        if (!window.isValid()) return;
+        const jint FLAG_KEEP_SCREEN_ON = 0x80;
+        if (want) window.callMethod<void>("addFlags", "(I)V", FLAG_KEEP_SCREEN_ON);
+        else window.callMethod<void>("clearFlags", "(I)V", FLAG_KEEP_SCREEN_ON);
+    });
+}
+#endif
+
 ScreenPanel::ScreenPanel(QWidget* parent) : QWidget(parent)
 {
     setMouseTracking(true);
     setAttribute(Qt::WA_AcceptTouchEvents);
+#ifdef __ANDROID__
+    showTouchControls = true;   // Duotone: no keyboard or gamepad on a phone
+    {
+        QTimer* ime = new QTimer(this);
+        connect(ime, &QTimer::timeout, this, [this] {
+            imeCheck();
+            // the cutout and rounded corners (TouchControls::ReadAndroidInsets): at once, then
+            // about once a second (turning the phone over moves the cutout to the other side)
+            if (insetTicks-- <= 0)
+            {
+                insetTicks = 10;
+                TouchControls::ScreenInsets in = TouchControls::ReadAndroidInsets(devicePixelRatioF());
+                if (!(in == TouchControls::Insets())) { TouchControls::SetInsets(in); update(); }
+            }
+            keepScreenOnCheck();
+        });
+        ime->start(100);
+    }
+#else
+    // Duotone tests / trying the phone's controls on a PC: the on-screen buttons and stick shown
+    // (the native view draws them; panel_shot `controls` too), the mouse = one finger
+    showTouchControls = qEnvironmentVariableIntValue("IRON_TOUCH_CONTROLS") == 1;
+#endif
 
     QWidget* w = parent;
     for (;;)
@@ -144,6 +280,46 @@ void ScreenPanel::setMouseHide(bool enable, int delay)
     mouseTimer->setInterval(mouseHideDelay);
 }
 
+void ScreenPanel::startSlide(int dir)
+{
+    if (!slideTimer)
+    {
+        slideTimer = new QTimer(this);
+        slideTimer->setInterval(16);
+        connect(slideTimer, &QTimer::timeout, this, &ScreenPanel::slideTick);
+    }
+    slideDir = dir;
+    slideClock.start();
+    slideTimer->start();
+}
+
+void ScreenPanel::slideTick()
+{
+    float t = std::min(1.f, slideClock.elapsed() / 260.f);
+    // opening eases out (fast, then settles), closing eases in (starts gently, drops away)
+    overlaySlide = slideDir > 0 ? 1.f - (1.f - t) * (1.f - t) * (1.f - t) : 1.f - t * t * t;
+    bool closing = slideDir < 0;
+    if (t >= 1.f)
+    {
+        slideTimer->stop();
+        slideDir = 0;
+    }
+    setupScreenLayout();
+    update();
+    if (t >= 1.f && closing)
+    {
+        overlaySlide = 1.f;   // (the next opening starts from 0 again)
+        QMetaObject::invokeMethod(mainWindow, "ironToggleSwap", Qt::QueuedConnection);
+    }
+}
+
+bool ScreenPanel::closeOverlayAnimated()
+{
+    if (!portraitOverlay || slideDir < 0) return slideDir < 0;   // (already sliding down: wait for it)
+    startSlide(-1);
+    return true;
+}
+
 void ScreenPanel::setupScreenLayout()
 {
     int w = width();
@@ -162,11 +338,21 @@ void ScreenPanel::setupScreenLayout()
             aspectBot = ratio.ratio;
     }
 
+    // Duotone: "window" = the window's shape, also taller than 4:3 (portrait, 2026-11-25: the
+    // game's cameras then show more below, src/code/field/widescreen.cpp); 1:4 at the most
     if (aspectTop == 0)
-        aspectTop = ((float) w / h) / (4.f / 3.f);
+        aspectTop = std::max(0.1875f, ((float) w / h) / (4.f / 3.f));
 
     if (aspectBot == 0)
-        aspectBot = ((float) w / h) / (4.f / 3.f);
+        aspectBot = std::max(0.1875f, ((float) w / h) / (4.f / 3.f));
+
+    // Duotone portrait: the touch screen overlay slides up when it's turned on
+    const bool portrait = h > w;
+    const bool overlayOn = sizing == screenSizing_TopOnly && screenSwap;
+    if (overlayOn && !lastOverlayOn && portrait && slideDir == 0) { overlaySlide = 0.f; startSlide(+1); }
+    lastOverlayOn = overlayOn;
+    portraitOverlay = portrait && overlayOn;
+    layout.OverlaySlide = portrait ? overlaySlide : 1.f;
 
     layout.Setup(w, h,
                 static_cast<ScreenLayoutType>(screenLayout),
@@ -179,6 +365,59 @@ void ScreenPanel::setupScreenLayout()
                 aspectBot);
 
     numScreens = layout.GetScreenTransforms(screenMatrix[0], screenKind);
+
+    // Duotone: where the top screen is in the window (DS pixels -> window), for overlays
+    // drawn over things in the game's picture (the co-op partner's name tag)
+    {
+        bool shown = false;
+        QTransform top;
+        for (int i = 0; i < numScreens; i++)
+            if (screenKind[i] == 0)
+            {
+                const float* m = screenMatrix[i];
+                top.setMatrix(m[0], m[1], 0.f, m[2], m[3], 0.f, m[4], m[5], 1.f);
+                shown = true;
+            }
+        emuInstance->battlePanel.setTopScreen(top, shown);
+        // Engine 9: the affix screens draw over the top screen while no touch screen overlay covers
+        // it ("top only" with the swap off, or the screens side by side)
+        {
+            QRectF topRect, botRect;
+            for (int i = 0; i < numScreens; i++)
+            {
+                const float* m = screenMatrix[i];
+                const QRectF r = QTransform(m[0], m[1], 0.f, m[2], m[3], 0.f, m[4], m[5], 1.f).mapRect(QRectF(0, 0, 256, 192));
+                if (screenKind[i] == 0) topRect = r;
+                if (screenKind[i] == 1) botRect = r;
+            }
+            // (an overlay covers a real part of the top screen; screens side by side or stacked
+            // can touch with a fraction of a pixel in common at some window sizes, which read as
+            // "covered" and the summary was the game's own at those sizes: 2026-12-01)
+            const QRectF common = topRect.intersected(botRect);
+            const bool overlay = !topRect.isEmpty() && !botRect.isEmpty() && common.width() > 2 && common.height() > 2;
+            emuInstance->battlePanel.setTopOnly(!topRect.isEmpty() && !overlay, overlay, topRect, botRect);
+        }
+        // the shape each screen is shown at (width / height in the window; 0 = not shown), so
+        // the game's 3D cameras fill it (src/code/field/widescreen.cpp)
+        float shownAspect[2] = {0, 0};
+        for (int i = 0; i < numScreens; i++)
+        {
+            const float* m = screenMatrix[i];
+            float wx = 256.f * std::hypot(m[0], m[1]), hy = 192.f * std::hypot(m[2], m[3]);
+            if (hy > 0 && screenKind[i] >= 0 && screenKind[i] <= 1) shownAspect[screenKind[i]] = wx / hy;
+        }
+        emuInstance->battlePanel.setScreenAspects(shownAspect[0], shownAspect[1]);
+        // portrait: where the touch screen is (the panel draws its frame round it)
+        QRectF touchRect;
+        for (int i = 0; i < numScreens && portraitOverlay; i++)
+            if (screenKind[i] == 1)
+            {
+                const float* m = screenMatrix[i];
+                QTransform t(m[0], m[1], 0.f, m[2], m[3], 0.f, m[4], m[5], 1.f);
+                touchRect = t.mapRect(QRectF(0, 0, 256, 192));
+            }
+        emuInstance->battlePanel.setTouchOverlay(touchRect);
+    }
 
     calcSplashLayout();
 }
@@ -255,6 +494,18 @@ void ScreenPanel::mousePressEvent(QMouseEvent* event)
     event->accept();
     if (!emuInstance->emuIsActive()) { touching = false; return; }
     if (event->button() != Qt::LeftButton) return;
+    // Duotone: the phone's on-screen controls shown on a PC (IRON_TOUCH_CONTROLS): the mouse is a finger
+    if (showTouchControls) { mouseFinger = true; fingers({{0, QPointF(event->pos()), true, false}}, false, false); return; }
+
+    // Duotone: stat training takes the mouse like a finger
+    if (emuInstance->battlePanel.trainingOpen())
+    {
+        emuInstance->battlePanel.trainingTouch({{0, QPointF(event->pos())}});
+        mouseTraining = true;
+        return;
+    }
+    // Duotone: clicks on the battle panel go to the panel, not the touch screen
+    if (emuInstance->battlePanel.click(event->pos().x(), event->pos().y())) { mouseOnPanel = true; return; }
 
     int x = event->pos().x();
     int y = event->pos().y();
@@ -264,6 +515,7 @@ void ScreenPanel::mousePressEvent(QMouseEvent* event)
         touching = true;
         emuInstance->touchScreen(x, y);
     }
+    else emuInstance->battlePanel.tapAnywhere();   // Duotone: a click anywhere moves a message on
 }
 
 void ScreenPanel::mouseReleaseEvent(QMouseEvent* event)
@@ -271,6 +523,9 @@ void ScreenPanel::mouseReleaseEvent(QMouseEvent* event)
     event->accept();
     if (!emuInstance->emuIsActive()) { touching = false; return; }
     if (event->button() != Qt::LeftButton) return;
+    if (mouseFinger) { mouseFinger = false; fingers({{0, QPointF(event->pos()), false, true}}, true, false); return; }
+    if (mouseTraining) { mouseTraining = false; emuInstance->battlePanel.trainingTouch({}); return; }
+    if (mouseOnPanel) { mouseOnPanel = false; emuInstance->battlePanel.release(event->pos().x(), event->pos().y()); return; }
 
     if (touching)
     {
@@ -286,6 +541,9 @@ void ScreenPanel::mouseMoveEvent(QMouseEvent* event)
     showCursor();
 
     if (!emuInstance->emuIsActive()) return;
+    if (mouseFinger) { fingers({{0, QPointF(event->pos()), false, false}}, false, true); return; }
+    if (mouseTraining) { emuInstance->battlePanel.trainingTouch({{0, QPointF(event->pos())}}); return; }
+    if (mouseOnPanel) { emuInstance->battlePanel.drag(event->pos().x(), event->pos().y()); return; }
     //if (!(event->buttons() & Qt::LeftButton)) return;
     if (!touching) return;
 
@@ -296,6 +554,18 @@ void ScreenPanel::mouseMoveEvent(QMouseEvent* event)
     {
         emuInstance->touchScreen(x, y);
     }
+}
+
+// Duotone: the mouse wheel scrolls the shop / bag grids
+void ScreenPanel::wheelEvent(QWheelEvent* event)
+{
+    static int acc = 0;
+    acc += event->angleDelta().y();
+    int steps = 0;
+    while (acc >= 120) { acc -= 120; steps--; }
+    while (acc <= -120) { acc += 120; steps++; }
+    if (steps) emuInstance->battlePanel.wheel(steps);
+    event->accept();
 }
 
 void ScreenPanel::tabletEvent(QTabletEvent* event)
@@ -343,48 +613,177 @@ void ScreenPanel::touchEvent(QTouchEvent* event)
 #endif
 
     event->accept();
-    if (!emuInstance->emuIsActive()) { touching = false; return; }
-
-    switch(event->type())
-    {
-    case QEvent::TouchBegin:
-    case QEvent::TouchUpdate:
+    std::vector<Finger> pts;
 #if QT_VERSION_MAJOR == 6
-        if (event->points().length() > 0)
-        {
-            QPointF lastPosition = event->points().first().lastPosition();
+    for (const QEventPoint& pt : event->points())
+        pts.push_back({pt.id(), pt.position(), pt.state() == QEventPoint::Pressed, pt.state() == QEventPoint::Released});
 #else
-        if (event->touchPoints().length() > 0)
-        {
-            QPointF lastPosition = event->touchPoints().first().lastPos();
+    for (const QTouchEvent::TouchPoint& pt : event->touchPoints())
+        pts.push_back({pt.id(), pt.pos(), pt.state() == Qt::TouchPointPressed, pt.state() == Qt::TouchPointReleased});
 #endif
-            int x = (int)lastPosition.x();
-            int y = (int)lastPosition.y();
+    const bool ended = event->type() == QEvent::TouchEnd || event->type() == QEvent::TouchCancel;
+    fingers(pts, ended, event->type() == QEvent::TouchUpdate);
+}
 
-            if (layout.GetTouchCoords(x, y, event->type()==QEvent::TouchUpdate))
+// Duotone: the fingers of one touch event (or a test's, IronControl `touch`, or the mouse on a PC
+// with the on-screen controls shown: IRON_TOUCH_CONTROLS). ended = TouchEnd / TouchCancel (every
+// finger is up), isUpdate = TouchUpdate.
+void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpdate)
+{
+    if (!emuInstance->emuIsActive())
+    {
+        touching = false;
+        pointerId = -1;
+        touchHeld = 0;
+        fingerKeys.clear();
+        fingersDown.clear();
+        stickRelease();
+        emuInstance->touchInputMask = 0xFFF;
+        return;
+    }
+
+    // Duotone: stat training has its own touch targets: every finger goes to it
+    if (emuInstance->battlePanel.trainingOpen())
+    {
+        std::vector<std::pair<int, QPointF>> down;
+        for (const Finger& pt : pts)
+            if (!pt.released) down.push_back({pt.id, pt.pos});
+        if (ended) down.clear();
+        emuInstance->battlePanel.trainingTouch(down);
+        touchHeld = 0;
+        stickRelease();
+        emuInstance->touchInputMask = 0xFFF;
+        return;
+    }
+
+    // Duotone: every finger on an on-screen button holds that DS key; the first other
+    // finger is the pointer: it goes to the overlays (battle panel, menus, text boxes) and,
+    // if they don't take it, touches the DS screen.
+    bool face = !emuInstance->battlePanel.menuShown();
+    u32 held = 0;
+    // the on-screen stick (TouchControls::StickMode, docs/CONTROLLER.md "The on-screen stick"):
+    // one finger holds it; it lets go when the controls hide (a battle, a menu, a choice screen)
+    const bool controlsUp = showTouchControls && !emuInstance->battlePanel.hidesControls() && !portraitOverlay;
+    const bool stickOn = controlsUp && TouchControls::StickMode() != 0;
+    if (!stickOn) stickRelease();
+    for (const Finger& pt : pts)
+    {
+        QPointF pos = pt.pos;
+        int id = pt.id;
+        bool released = pt.released;
+        bool pressed = pt.pressed;
+        int x = (int)pos.x(), y = (int)pos.y();
+        if (released) { fingersDown.erase(id); fingerKeys.erase(id); }
+        else fingersDown.insert(id);
+        if (TouchControls::Stick().active && id == TouchControls::Stick().finger)
+        {
+            if (released) TouchControls::StickEnd();
+            else touchControls.stickMove(pos, width(), height());
+            continue;
+        }
+        if (id == pointerId)
+        {
+            if (released)
             {
+                if (pointerOnDS) emuInstance->releaseScreen();
+                if (pointerOnPanel) emuInstance->battlePanel.release(x, y);
+                pointerOnPanel = false;
+                pointerId = -1;
+                pointerOnDS = false;
+                touching = false;
+            }
+            else if (pointerOnPanel)
+                emuInstance->battlePanel.drag(x, y);
+            else if (pointerOnDS && layout.GetTouchCoords(x, y, true))
+                emuInstance->touchScreen(x, y);
+            continue;
+        }
+        if (released) continue;
+        bool overlay = pressed && pointerId < 0 && emuInstance->battlePanel.wantsPoint(x, y);
+        // (a choice screen hides the controls and takes every touch: swipes and taps)
+        u32 keys = (controlsUp && !overlay) ? touchControls.hit(pos, width(), height(), face) : 0;
+        // hidden for a controller (IronStick::PadHidesTouch): a touch where one would be brings
+        // them back and presses nothing
+        if (keys && IronStick::PadHidesTouch()) { IronStick::PadShowTouch(); continue; }
+        if (keys) { fingerKeys[id] = keys; continue; }
+        fingerKeys.erase(id);   // (slid off its button)
+        // a finger landing in the stick's place takes the stick (buttons there come first)
+        if (pressed && stickOn && !overlay && !TouchControls::Stick().active && touchControls.stickZone(pos, width(), height()))
+        {
+            if (IronStick::PadHidesTouch()) { IronStick::PadShowTouch(); continue; }
+            touchControls.stickStart(id, pos, width(), height());
+            continue;
+        }
+        if (pressed && pointerId < 0)
+        {
+            pointerId = id;
+            pointerOnDS = false;
+            if (emuInstance->battlePanel.click(x, y))
+            {
+                pointerOnPanel = true;
+#ifdef __ANDROID__
+                if (imeUp) QGuiApplication::inputMethod()->show();   // dismissed: a tap brings it back
+#endif
+                continue;
+            }
+            if (layout.GetTouchCoords(x, y, false))
+            {
+                pointerOnDS = true;
                 touching = true;
                 emuInstance->touchScreen(x, y);
             }
+            else emuInstance->battlePanel.tapAnywhere();   // a touch anywhere moves a message on
         }
-        break;
-    case QEvent::TouchEnd:
-        if (touching)
-        {
-            emuInstance->releaseScreen();
-            touching = false;
-        }
-        break;
-    default:
-        break;
     }
+    if (ended) { fingerKeys.clear(); fingersDown.clear(); TouchControls::StickEnd(); }
+    // the keys every finger resting on a button holds, including ones this event doesn't list
+    for (const auto& [fid, k] : fingerKeys) held |= k;
+    // the pointer finger is gone only when it lifted (an event that doesn't list it may just mean
+    // it's resting still)
+    if (ended || (pointerId >= 0 && !fingersDown.count(pointerId)))
+    {
+        if (pointerOnDS) emuInstance->releaseScreen();
+        if (pointerOnPanel) emuInstance->battlePanel.release(-1, -1);   // lost: lifted nowhere (a held move doesn't fire)
+        pointerOnPanel = false;
+        pointerId = -1;
+        pointerOnDS = false;
+        touching = false;
+        if (!isUpdate) held = 0;
+    }
+    // (a stick finger that vanished without a release: let go)
+    if (TouchControls::Stick().active && !fingersDown.count(TouchControls::Stick().finger)) TouchControls::StickEnd();
+    {
+        const IronStick::TouchStick& st = TouchControls::Stick();
+        IronStick::TouchSet(st.active, st.x, st.y);
+    }
+    if (u32 fresh = held & ~touchHeld)
+    {
+        if (fresh & TouchControls::KeyFastForward) emuInstance->ironFFToggleReq = true;
+        if ((fresh & TouchControls::KeyTouchScreen)   // same as the DS X / swap toggle in top-only mode
+            && !emuInstance->battlePanel.cgearInstead())   // (Duotone's C-Gear page on the map)
+            QMetaObject::invokeMethod(mainWindow, "onMenuButtonPressed", Qt::QueuedConnection);
+        if (u32 keys = fresh & 0xFFF) emuInstance->touchPressLatch.fetch_or(keys);
+    }
+    touchHeld = held;
+    emuInstance->touchInputMask = 0xFFF & ~held;
+    QWidget::update();
+}
+
+// Duotone: the on-screen stick lets go (the controls hid, a game stopped)
+void ScreenPanel::stickRelease()
+{
+    if (!TouchControls::Stick().active) return;
+    TouchControls::StickEnd();
+    IronStick::TouchSet(false, 0, 0);
 }
 
 bool ScreenPanel::event(QEvent* event)
 {
+
     if (event->type() == QEvent::TouchBegin
         || event->type() == QEvent::TouchEnd
-        || event->type() == QEvent::TouchUpdate)
+        || event->type() == QEvent::TouchUpdate
+        || event->type() == QEvent::TouchCancel)
     {
         touchEvent((QTouchEvent*)event);
         return true;
@@ -750,6 +1149,10 @@ void ScreenPanel::calcSplashLayout()
 
 
 
+#ifdef __ANDROID__
+static QWidget* MakeIronGLView(ScreenPanelNative* owner);
+#endif
+
 ScreenPanelNative::ScreenPanelNative(QWidget* parent) : ScreenPanel(parent)
 {
     screen[0] = QImage(256, 192, QImage::Format_RGB32);
@@ -757,6 +1160,12 @@ ScreenPanelNative::ScreenPanelNative(QWidget* parent) : ScreenPanel(parent)
 
     screenTrans[0].reset();
     screenTrans[1].reset();
+#ifdef __ANDROID__
+    AndroidGL::PrepareSurface();
+    glView = MakeIronGLView(this);
+    glView->setGeometry(rect());
+    glView->show();
+#endif
 }
 
 ScreenPanelNative::~ScreenPanelNative()
@@ -776,12 +1185,44 @@ void ScreenPanelNative::setupScreenLayout()
     }
 }
 
+#ifdef __ANDROID__
+static QWidget* MakeIronGLView(ScreenPanelNative* owner) { return AndroidGL::CreateView(owner, owner); }
+
+bool ScreenPanelNative::androidFrame(AndroidGL::Frame& f)
+{
+    auto emuThread = emuInstance->getEmuThread();
+    auto nds = emuInstance->getNDS();
+    if (!emuThread->emuIsActive() || !nds) return false;
+    if (!nds->GPU.GetRenderer3D().Accelerated) return true;   // software: paintContent draws
+#ifdef OGLRENDERER_ENABLED
+    f.texture = static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).GetOutputTextureID(emuThread->frontBuffer);
+#endif
+    f.count = std::min(numScreens, 2);
+    for (int i = 0; i < f.count; i++) { f.trans[i] = screenTrans[i]; f.kind[i] = screenKind[i]; }
+    f.filter = filter;
+    return true;
+}
+
+void ScreenPanelNative::resizeEvent(QResizeEvent* event)
+{
+    ScreenPanel::resizeEvent(event);
+    if (glView) glView->setGeometry(rect());
+}
+#endif
+
 void ScreenPanelNative::paintEvent(QPaintEvent* event)
 {
+#ifdef __ANDROID__
+    if (glView) { glView->update(); return; }
+#endif
     QPainter painter(this);
+    paintContent(painter, event->rect());
+}
 
+void ScreenPanelNative::paintContent(QPainter& painter, const QRect& rect, bool screensDrawn)
+{
     // fill background
-    painter.fillRect(event->rect(), QColor::fromRgb(0, 0, 0));
+    if (!screensDrawn) painter.fillRect(rect, QColor::fromRgb(0, 0, 0));
 
     auto emuThread = emuInstance->getEmuThread();
 
@@ -805,17 +1246,34 @@ void ScreenPanelNative::paintEvent(QPaintEvent* event)
 
         QRect screenrc(0, 0, 256, 192);
 
-        for (int i = 0; i < numScreens; i++)
+        for (int i = 0; i < numScreens && !screensDrawn; i++)
         {
             painter.setTransform(screenTrans[i]);
             painter.drawImage(screenrc, screen[screenKind[i]]);
         }
         emuInstance->renderLock.unlock();
+
+        // Duotone: the on-screen DS buttons (Android build), then the overlays on top, in
+        // window coordinates
+        painter.resetTransform();
+        // (over stat training / the route Pokedex, which are played with them, they go on top)
+        bool controlsOnTop = emuInstance->battlePanel.fullOverlay();
+        bool controlsShown = showTouchControls && !emuInstance->battlePanel.trainingOpen()   // training: own targets
+                             && !emuInstance->battlePanel.hidesControls()           // choice screens, touch lists: swipes and taps
+                             && !portraitOverlay                                    // portrait: the touch screen replaces them
+                             && !IronStick::PadHidesTouch();                        // a controller in use (Android)
+        if (!controlsShown) stickRelease();   // (the on-screen stick lets go when they hide)
+        bool face = !emuInstance->battlePanel.menuShown();
+        if (controlsShown && !controlsOnTop) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward);
+        emuInstance->battlePanel.paint(painter, width(), height());
+        if (controlsShown && controlsOnTop) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward);
     }
 
     osdUpdate();
 
-    if (!emuThread->emuIsActive())
+    // Duotone: no melonDS splash (logo, "File->Open ROM...") once our save screen is in use: the
+    // moment between picking a save and the game's loading cover stays black (user, 2026-11-25)
+    if (!emuThread->emuIsActive() && !emuInstance->ironSlotAsked)
     {
         // splashscreen
         osdMutex.lock();
@@ -1032,6 +1490,7 @@ void ScreenPanelGL::deinitOpenGL()
     glDeleteBuffers(1, &screenVertexBuffer);
 
     glDeleteProgram(screenShaderProgram);
+    if (fxProgram) { glDeleteProgram(fxProgram); fxProgram = 0; fxStamp = -1; }   // (Duotone)
 
 
     for (const auto& [key, tex] : osdTextures)
@@ -1040,6 +1499,7 @@ void ScreenPanelGL::deinitOpenGL()
     }
     osdTextures.clear();
 
+    if (panelTexture) { glDeleteTextures(1, &panelTexture); panelTexture = 0; }
     glDeleteVertexArrays(1, &osdVertexArray);
     glDeleteBuffers(1, &osdVertexBuffer);
 
@@ -1094,6 +1554,32 @@ void ScreenPanelGL::osdDeleteItem(OSDItem* item)
     }
 
     ScreenPanel::osdDeleteItem(item);
+}
+
+// Duotone: the screen effect's program (IronFx.h), built from shaders/ on first use and rebuilt
+// when the files change (checked every ~30 frames while an effect runs). A file that doesn't
+// compile is reported once (IronFx::ReportError) and the screen is drawn plainly.
+bool ScreenPanelGL::useFxProgram()
+{
+    if (fxProgram && --fxPoll > 0) return true;
+    fxPoll = 30;
+    long long stamp = IronFx::FilesStamp();
+    if (fxProgram && stamp == fxStamp) return true;
+    if (!fxProgram && stamp == fxStamp) return false;   // (failed before, nothing changed)
+    fxStamp = stamp;
+    std::string error;
+    std::string fs = IronFx::BuildFragment(false, "fTexcoord", error);
+    if (fs.empty()) { IronFx::ReportError(error); return fxProgram != 0; }
+    GLuint prog = 0;
+    if (!OpenGL::CompileVertexFragmentProgram(prog, kScreenVS, fs, "DuotoneFx",
+                                              {{"vPosition", 0}, {"vTexcoord", 1}}, {{"oColor", 0}}))
+    {
+        IronFx::ReportError("the effect shaders didn't compile (see the log above)");
+        return fxProgram != 0;
+    }
+    if (fxProgram) glDeleteProgram(fxProgram);
+    fxProgram = prog;
+    return true;
 }
 
 void ScreenPanelGL::drawScreenGL()
@@ -1159,16 +1645,135 @@ void ScreenPanelGL::drawScreenGL()
 
         for (int i = 0; i < numScreens; i++)
         {
+            // Duotone: a screen effect running (IronFx.h, e.g. Mega Evolution's burst): the top
+            // screen through its program; else (every normal frame) the plain one
+            IronFx::Params fx;
+            const float* m = screenMatrix[i];
+            const float qw = 256.f * std::hypot(m[0], m[1]), qh = 192.f * std::hypot(m[2], m[3]);
+            if (screenKind[i] == 0 && qh > 0 && IronFx::Current(qw / qh, fx) && useFxProgram())
+            {
+                glUseProgram(fxProgram);
+                glUniform2f(glGetUniformLocation(fxProgram, "uScreenSize"), w / factor, h / factor);
+                glUniformMatrix2x3fv(glGetUniformLocation(fxProgram, "uTransform"), 1, GL_TRUE, screenMatrix[i]);
+                glUniform1i(glGetUniformLocation(fxProgram, "ScreenTex"), 0);
+                glUniform1f(glGetUniformLocation(fxProgram, "duo_time"), fx.time);
+                glUniform2f(glGetUniformLocation(fxProgram, "duo_resolution"), qw * factor, qh * factor);
+                glUniform2f(glGetUniformLocation(fxProgram, "duo_scene_size"), qw * factor, qh * factor);
+                glUniform1f(glGetUniformLocation(fxProgram, "duo_progress"), fx.progress);
+                glUniform2f(glGetUniformLocation(fxProgram, "duo_focus"), fx.focusX, fx.focusY);
+                glUniform4f(glGetUniformLocation(fxProgram, "duo_color"), fx.color[0], fx.color[1], fx.color[2], fx.color[3]);
+                glUniform1f(glGetUniformLocation(fxProgram, "duo_strength"), fx.strength);
+                glUniform1i(glGetUniformLocation(fxProgram, "duo_effect"), fx.effect);
+                glUniform4fv(glGetUniformLocation(fxProgram, "duo_spots"), IronFx::MaxSpots, &fx.spots[0][0]);
+                glUniform4fv(glGetUniformLocation(fxProgram, "duo_spot_info"), IronFx::MaxSpots, &fx.spotInfo[0][0]);
+                // IRON_FX_TIMING=1: the effect's GPU time per frame on stderr (averaged)
+                static const bool timing = getenv("IRON_FX_TIMING") != nullptr;
+                static GLuint query = 0;
+                static double sumMs = 0; static int samples = 0;
+                if (timing) { if (!query) glGenQueries(1, &query); glBeginQuery(GL_TIME_ELAPSED, query); }
+                glDrawArrays(GL_TRIANGLES, 0, 2 * 3);
+                if (timing)
+                {
+                    glEndQuery(GL_TIME_ELAPSED);
+                    GLuint64 ns = 0;
+                    glGetQueryObjectui64v(query, GL_QUERY_RESULT, &ns);
+                    sumMs += ns / 1e6;
+                    if (++samples == 30) { fprintf(stderr, "Duotone fx: GPU %.3f ms a frame (%dx%d px)\n", sumMs / samples, int(qw * factor), int(qh * factor)); sumMs = 0; samples = 0; }
+                }
+                glUseProgram(screenShaderProgram);
+                continue;
+            }
             glUniformMatrix2x3fv(screenShaderTransformULoc, 1, GL_TRUE, screenMatrix[i]);
             glDrawArrays(GL_TRIANGLES, screenKind[i] == 0 ? 0 : 2 * 3, 2 * 3);
         }
 
         screenSettingsLock.unlock();
+
+        // Duotone: battle panel over the screens
+        if (emuInstance->battlePanel.isVisible())
+        {
+            // drawn at physical resolution (sharp on HiDPI); laid out in logical
+            // coordinates like mouse events. The OSD shader reads BGRA texels 1:1.
+            int lw = int(w / factor), lh = int(h / factor);
+            melonDS::u32 ver = emuInstance->battlePanel.version();
+            // Only the field popups' animation changed (the item card's turning rays, a fade, the
+            // heal note's balls): repaint just their rect into a small picture and upload that
+            // (card fqe2x193: the whole window's picture rebuilt every frame took the Mac to
+            // ~20 fps). IRON_NO_PANEL_PARTS=1 = the whole picture every time.
+            static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;
+            const melonDS::u32 base = ver - emuInstance->battlePanel.popupTicks();
+            QRect part;
+            if (!noParts && panelTexture && ver != panelVersion && base == panelBase && w == panelW && h == panelH)
+                part = emuInstance->battlePanel.popupRect(w, h) & QRect(0, 0, w, h);
+            if (!part.isEmpty())
+            {
+                QElapsedTimer t;
+                t.start();
+                QImage img(part.size(), QImage::Format_ARGB32_Premultiplied);
+                img.fill(Qt::transparent);
+                {
+                    QPainter p(&img);
+                    p.translate(-part.topLeft());
+                    p.scale(factor, factor);
+                    FieldPopups::SetPartialPaint(true);
+                    emuInstance->battlePanel.paint(p, lw, lh);
+                    FieldPopups::SetPartialPaint(false);
+                }
+                glBindTexture(GL_TEXTURE_2D, panelTexture);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, part.x(), part.y(), part.width(), part.height(), GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
+                emuInstance->battlePanel.noteOverlayPart(t.nsecsElapsed() / 1e6, part.width(), part.height());
+                panelVersion = ver;
+            }
+            else if (!panelTexture || ver != panelVersion || w != panelW || h != panelH)
+            {
+                QElapsedTimer rebuild;   // (timed: BattlePanel::noteOverlay, state overlay_ms)
+                rebuild.start();
+                QImage img(w, h, QImage::Format_ARGB32_Premultiplied);
+                img.fill(Qt::transparent);
+                const double clearMs = rebuild.nsecsElapsed() / 1e6;
+                {
+                    QPainter p(&img);
+                    p.scale(factor, factor);
+                    emuInstance->battlePanel.paint(p, lw, lh);
+                }
+                const double paintMs = rebuild.nsecsElapsed() / 1e6 - clearMs;
+                if (!panelTexture)
+                {
+                    glGenTextures(1, &panelTexture);
+                    glBindTexture(GL_TEXTURE_2D, panelTexture);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                }
+                glBindTexture(GL_TEXTURE_2D, panelTexture);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
+                emuInstance->battlePanel.noteOverlay(clearMs, paintMs, rebuild.nsecsElapsed() / 1e6 - clearMs - paintMs, w, h);
+                panelVersion = ver; panelW = w; panelH = h; panelBase = base;
+            }
+
+            glUseProgram(osdShader);
+            glUniform2f(osdScreenSizeULoc, w, h);
+            glUniform1f(osdScaleFactorULoc, 1.0);
+            glUniform1f(osdTexScaleULoc, 1.0);
+            glUniform2i(osdPosULoc, 0, 0);
+            glUniform2i(osdSizeULoc, panelW, panelH);
+            glBindBuffer(GL_ARRAY_BUFFER, osdVertexBuffer);
+            glBindVertexArray(osdVertexArray);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, panelTexture);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            glDrawArrays(GL_TRIANGLES, 0, 2*3);
+            glDisable(GL_BLEND);
+            glUseProgram(0);
+        }
     }
 
     osdUpdate();
 
-    if (!emuThread->emuIsActive())
+    if (!emuThread->emuIsActive() && !emuInstance->ironSlotAsked)   // (Duotone: see the native view)
     {
         // splashscreen
         osdMutex.lock();
@@ -1255,7 +1860,11 @@ void ScreenPanelGL::drawScreenGL()
         osdMutex.unlock();
     }
 
-    glContext->SwapBuffers();
+    // Duotone: a headless test window (IRON_HEADLESS, tools/debug/testapp.py) never presents: the
+    // window isn't seen, and screenshots / recordings read the renderer's output (IronControl.cpp)
+    static const bool headless = getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0;
+    if (headless) glFlush();
+    else glContext->SwapBuffers();
 }
 
 qreal ScreenPanelGL::devicePixelRatioFromScreen() const
@@ -1288,6 +1897,8 @@ std::optional<WindowInfo> ScreenPanelGL::getWindowInfo()
     #elif defined(__APPLE__)
     wi.type = WindowInfo::Type::MacOS;
     wi.window_handle = reinterpret_cast<void*>(winId());
+    #elif defined(__ANDROID__)
+    // Duotone Android build: no OpenGL view (software renderer)
     #else
     const QString platform_name = QGuiApplication::platformName();
 
@@ -1351,14 +1962,27 @@ void ScreenPanelGL::setupScreenLayout()
     transferLayout();
 }
 
-void ScreenPanelGL::transferLayout()
+void ScreenPanelGL::showEvent(QShowEvent* event)
+{
+    ScreenPanel::showEvent(event);
+    // (see transferLayout: now and once the window has laid the view out)
+    for (int ms : {0, 150})
+        QTimer::singleShot(ms, this, [this]() { setupScreenLayout(); transferLayout(true); });
+}
+
+// force (Duotone): resize the surface even when the size looks unchanged. A panel resized while
+// hidden (the first-start page hides it and the window can be resized meanwhile) got its resize
+// when shown again, before its native view had its new size, so the surface kept the old one and
+// the whole picture (game, panels) was drawn small and stretched until the next resize; showEvent
+// asks again once the view is settled.
+void ScreenPanelGL::transferLayout(bool force)
 {
     std::optional<WindowInfo> windowInfo = getWindowInfo();
     if (windowInfo.has_value())
     {
         screenSettingsLock.lock();
 
-        if (lastScreenWidth != windowInfo->surface_width || lastScreenHeight != windowInfo->surface_height)
+        if (force || lastScreenWidth != windowInfo->surface_width || lastScreenHeight != windowInfo->surface_height)
         {
             if (glContext)
                 glContext->ResizeSurface(windowInfo->surface_width, windowInfo->surface_height);

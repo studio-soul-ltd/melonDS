@@ -94,8 +94,8 @@ u32 SoftRenderer::ColorComposite(int i, u32 val1, u32 val2) const
     {
     case 0: return val1;
     case 1: return ColorBlend4(val1, val2, eva, evb);
-    case 2: return ColorBrightnessUp(val1, CurUnit->EVY, 0x8);
-    case 3: return ColorBrightnessDown(val1, CurUnit->EVY, 0x7);
+    case 2: return ColorBrightnessUp(val1, CurUnit->NoDim ? 0 : CurUnit->EVY, 0x8);   // (Duotone: NoDim)
+    case 3: return ColorBrightnessDown(val1, CurUnit->NoDim ? 0 : CurUnit->EVY, 0x7);
     case 4: return ColorBlend5(val1, val2);
     }
 
@@ -576,7 +576,7 @@ void SoftRenderer::DoCapture(u32 line, u32 width)
 template<u32 bgmode>
 void SoftRenderer::DrawScanlineBGMode(u32 line)
 {
-    u32 dispCnt = CurUnit->DispCnt;
+    u32 dispCnt = CurUnit->DispCnt & ~CurUnit->HideLayers;
     u16* bgCnt = CurUnit->BGCnt;
     for (int i = 3; i >= 0; i--)
     {
@@ -631,7 +631,7 @@ void SoftRenderer::DrawScanlineBGMode(u32 line)
 
 void SoftRenderer::DrawScanlineBGMode6(u32 line)
 {
-    u32 dispCnt = CurUnit->DispCnt;
+    u32 dispCnt = CurUnit->DispCnt & ~CurUnit->HideLayers;
     u16* bgCnt = CurUnit->BGCnt;
     for (int i = 3; i >= 0; i--)
     {
@@ -659,7 +659,7 @@ void SoftRenderer::DrawScanlineBGMode6(u32 line)
 
 void SoftRenderer::DrawScanlineBGMode7(u32 line)
 {
-    u32 dispCnt = CurUnit->DispCnt;
+    u32 dispCnt = CurUnit->DispCnt & ~CurUnit->HideLayers;
     u16* bgCnt = CurUnit->BGCnt;
     // mode 7 only has text-mode BG0 and BG1
 
@@ -720,6 +720,14 @@ void SoftRenderer::DrawScanline_BGOBJ(u32 line)
         CurUnit->CalculateWindowMask(line, WindowMask, OBJWindow[CurUnit->Num]);
     else
         memset(WindowMask, 0xFF, 256);
+
+    // Duotone: leave out the hidden rectangles of their BG layer
+    for (int r = 0; r < CurUnit->NumHideRects; r++)
+    {
+        const Unit::HideRect& h = CurUnit->HideRects[r];
+        if (line < h.y0 || line >= h.y1) continue;
+        for (u32 x = h.x0; x < h.x1 && x < 256; x++) WindowMask[x] &= ~(1 << h.bg);
+    }
 
     ApplySpriteMosaicX();
     CurBGXMosaicTable = MosaicTable[CurUnit->BGMosaicSize[0]].data();
@@ -792,7 +800,7 @@ void SoftRenderer::DrawScanline_BGOBJ(u32 line)
 
                     BGOBJLine[i]     = val2;
                     BGOBJLine[256+i] = ColorComposite(i, val2, val3);
-                    BGOBJLine[512+i] = (bldcnteffect << 24) | (CurUnit->EVY << 8);
+                    BGOBJLine[512+i] = (bldcnteffect << 24) | ((CurUnit->NoDim ? 0 : CurUnit->EVY) << 8);
                 }
                 else if (((flag2 & 0xC0) == 0x40) && ((CurUnit->BlendCnt & 0x01C0) == 0x0140))
                 {
@@ -1641,6 +1649,8 @@ void SoftRenderer::DrawSprites(u32 line, Unit* unit)
             u16* attrib = &oam[sprnum*4];
 
             if ((attrib[2] & 0x0C00) != bgnum)
+                continue;
+            if ((CurUnit->HideObjPalettes >> (attrib[2] >> 12)) & 1)   // (Duotone: HideObjPalettes)
                 continue;
 
             bool iswin = (((attrib[0] >> 10) & 0x3) == 2);

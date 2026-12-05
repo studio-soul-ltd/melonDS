@@ -65,6 +65,12 @@ public:
     // * integerScale: force screens to be scaled up at integer scaling factors
     // * screenSwap: whether to swap the position of both screens
     // * topAspect/botAspect: ratio by which to scale the top and bottom screen respectively
+    // Duotone: how far the touch screen overlay has slid up (0 = out of sight below, 1 = in
+    // place; animated by ScreenPanel in portrait), and the share of the overlay's height kept
+    // free above and below it for the panel's frame (portrait)
+    float OverlaySlide = 1.f;
+    static constexpr float OverlayBand = 0.10f;
+
     void Setup(int screenWidth, int screenHeight,
                ScreenLayoutType screenLayout,
                ScreenRotation rotation,

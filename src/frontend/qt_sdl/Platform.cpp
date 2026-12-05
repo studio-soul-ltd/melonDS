@@ -23,6 +23,9 @@
 #include <string>
 #include <QCoreApplication>
 #include <QStandardPaths>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #include <QString>
 #include <QDateTime>
 #include <QDir>
@@ -314,7 +317,11 @@ void Log(LogLevel level, const char* fmt, ...)
 
     va_list args;
     va_start(args, fmt);
+#ifdef __ANDROID__
+    __android_log_vprint(ANDROID_LOG_INFO, "melonDS", fmt, args);   // Duotone: to logcat
+#else
     vprintf(fmt, args);
+#endif
     va_end(args);
 }
 

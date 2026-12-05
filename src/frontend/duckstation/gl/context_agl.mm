@@ -84,7 +84,18 @@ bool ContextAGL::ChangeSurface(const WindowInfo& new_wi)
 
 void ContextAGL::ResizeSurface(u32 new_surface_width /*= 0*/, u32 new_surface_height /*= 0*/)
 {
-  UpdateDimensions();
+  // Duotone: the drawable is brought to the view's size even when the size we kept is unchanged
+  // (it was taken from a view that was hidden or not laid out yet: ScreenPanelGL::transferLayout)
+  if (!UpdateDimensions())
+  {
+    dispatch_block_t block = ^{
+      [m_context update];
+    };
+    if ([NSThread isMainThread])
+      block();
+    else
+      dispatch_sync(dispatch_get_main_queue(), block);
+  }
 }
 
 bool ContextAGL::UpdateDimensions()

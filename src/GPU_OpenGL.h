@@ -45,6 +45,7 @@ public:
     void Stop(const GPU& gpu) noexcept;
     void RenderFrame(const GPU& gpu, Renderer3D& renderer) noexcept;
     void BindOutputTexture(int buf);
+    GLuint OutputTextureID(int buf) const { return CompScreenOutputTex[buf]; }   // Duotone Android
 private:
     GLCompositor(GLuint CompShader) noexcept;
     int Scale = 0;

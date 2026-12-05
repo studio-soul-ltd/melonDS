@@ -19,6 +19,7 @@
 #ifndef SPU_H
 #define SPU_H
 
+#include <functional>
 #include "Savestate.h"
 #include "Platform.h"
 
@@ -127,6 +128,8 @@ public:
     void SetLength(u32 val) { Length = (val & 0x001FFFFF) << 2; }
 
     void Start();
+    // Duotone: muted while it plays the game's music (the emulator plays that itself)
+    bool IronMuted = false;
 
     void NextSample_PCM8();
     void NextSample_PCM16();
@@ -226,6 +229,8 @@ class SPU
 {
 public:
     explicit SPU(melonDS::NDS& nds, AudioBitDepth bitdepth, AudioInterpolation interpolation, double outputSampleRate);
+    // Duotone: asked when a channel starts; true = mute it (see IronMusic)
+    std::function<bool(u32)> IronMuteQuery;
     ~SPU();
     void Reset();
     void DoSavestate(Savestate* file);

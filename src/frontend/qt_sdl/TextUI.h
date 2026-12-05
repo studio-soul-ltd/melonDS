@@ -1,0 +1,562 @@
+/*
+    Duotone text overlay for melonDS (GPL-3.0, same as melonDS).
+
+    Outside battle, the game's top-screen text windows are drawn by the overlay instead:
+      message windows  (dialogue, signs, "obtained" messages): the game's message printer
+      list menus       (Yes/No, choices, Poke Mart Buy list): the game's BmpMenuList
+      Poke Mart        money box and item description
+    Each window the overlay draws is cut out of the game's BG layer (GPU2D HideRects), so
+    windows it doesn't know stay the game's own. All input still goes to the game: clicks
+    and the number keys press the game's D-pad / A for it.
+    RAM facts: emulator/text_ui.json in the Duotone repo.
+*/
+
+#ifndef TEXTUI_H
+#define TEXTUI_H
+
+#include <deque>
+#include <map>
+#include <chrono>
+#include <mutex>
+#include <string>
+#include <vector>
+#include <array>
+
+#include <QImage>
+#include <QJsonArray>
+#include <QPainter>
+#include <QRect>
+#include <QString>
+
+#include "types.h"
+#include "FieldPopups.h"
+
+
+
+namespace melonDS { class NDS; }
+
+class TextUI
+{
+public:
+    void addItem(int id, const std::string& name, const std::string& desc, int price = 0);
+    void addSpecies(int id, const std::string& name) { speciesNames[id] = QString::fromStdString(name); }
+    // battle_data.tsv M lines: a move's name and type (the choice screens' move lists)
+    void addMove(int id, const std::string& name, int type) { moveNames[id] = {QString::fromStdString(name), type}; }
+    // Folder with the pixel font (any .otf / .ttf; Duotone assets/). Loaded on first paint.
+    void setFontDir(const std::string& dir);
+    void setItemIconDir(const std::string& dir) { itemIconDir = dir; }   // <item>.png (make build)
+
+    // Emulator thread, once per frame. enabled = false (battle, another overlay open) shows
+    // nothing and gives the game its windows back.
+    void frame(melonDS::NDS* nds, bool enabled);
+    // Emulator thread, before the keys reach the DS: presses queued by clicks / number keys.
+    void gamepad(melonDS::u32& mask);
+
+    bool isVisible();
+    melonDS::u32 version();
+    // the field popups' own animation ticks (part of version()): while only these change, the
+    // OpenGL view repaints just popupRect() (card fqe2x193)
+    melonDS::u32 popupTicks() { std::lock_guard<std::mutex> lock(mutex); return popupTick; }
+    QRect popupRect(int w, int h) { return fieldPopups.animRect(w, h); }
+    void paint(QPainter& p, int winW, int winH);   // GUI thread; the window shows the top screen
+    // the same, with every box and panel inside `safe` (the window less the on-screen
+    // controls on Android); the intro's backdrop still fills the window
+    void paint(QPainter& p, int winW, int winH, const QRectF& safe);
+    bool click(int x, int y);                      // window coordinates; true if used
+    bool key(int digit);                           // 1-9: pick that row of the open menu
+    bool wantsPoint(int x, int y);                 // a menu row is there
+    // GUI thread: a key typed while the name screen is up (text = what it types). true = used
+    bool typeKey(const QString& text, int qtKey);
+    // the pointer click() took moved / was lifted; mouse wheel (+ = down). Shop and bag grids
+    // scroll by dragging; a card is picked when lifted without a drag, held it shows the item.
+    void drag(int x, int y);
+    void release(int x, int y);
+    void wheel(int steps);
+    // the name screen is up (GUI thread): its name so far, for the phone keyboard
+    bool namingName(QString& name);
+    // Android: the name screen wants the phone's own keyboard (its keyboard key was pressed);
+    // Off = it was dismissed (the on-screen keys come back)
+    bool namingPhoneKeyboard();
+    void namingPhoneKeyboardOff();
+    // tests (control port naming_pad): DS buttons as the controller would press them on the
+    // name keyboard (each held 3 frames, then 3 up; the control port's own presses reach the
+    // game after the overlay has read the buttons)
+    void namingPadTest(melonDS::u32 buttons);
+    // tests (control port state): the name keyboard's page, the controller's key, the phone
+    // keyboard wanted, and each key as last painted (window coordinates, code)
+    struct KbInfo { int page = 0, sel = 0; bool pad = false, phone = false; std::vector<std::pair<QRectF, int>> keys; };
+    KbInfo namingKeyboard();
+    // The caught screen (CaughtScreen.h, docs/MENUS.md "The caught screen") draws the name keyboard
+    // in its own layout: our keys in `area` (painting thread; tap areas as for the name card), the
+    // name typed so far (len characters of max; false = no name screen), and the controller's key
+    // put on OK (A twice keeps the name) when its name screen first shows
+    void paintNameKeys(QPainter& p, QRectF area);
+    bool namingText(QString& name, int& len, int& max);
+    void namingFocusOK();
+    // the event editor's "skip the introduction" (control port state): the boy / girl part
+    // (choosing = waiting for Left / Right / A) and the name screen (whose name, typed so far)
+    // who: 0 the boy / girl part, 1 the player alone, 2 Hugh (the rival's screens); cmd = the intro
+    // script's current command (0 = none seen; tests find where the script is with it)
+    struct IntroInfo { bool intro = false, choosing = false, input = false; int sel = 0, who = 0;
+                       melonDS::u32 cmd = 0;
+                       QRectF rivalRect; int rivalScale = 0;   // Hugh as last painted on his screens (window coordinates)
+                       double genderK[2] = {0, 0};             // boy / girl screen: each character's size as last painted (device pixels per picture pixel; fractional mid-tween)
+                       std::vector<std::array<double, 3>> genderLog;   // ...the last paints' (ms, size 0, size 1) (tests: the tween frame by frame)
+                       QRectF area, message, keyboard;          // as last painted: the text's area, the message box, the name keyboard (window coordinates; tests)
+                       std::vector<std::pair<QRectF, int>> buttons;   // the intro's big buttons as last painted (window coordinates; 0 Boy, 1 Girl, 2 OK, 3 Yes, 4 No; tests)
+                       bool naming = false, rival = false; int species = 0; QString name;
+                       // the starter's / the gift's choice screen (tests): set 0 starter / 1 gift, -1 none; sel = its cursor; step = the starter's psel step / the gift's phase
+                       int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false; };
+    IntroInfo introInfo();
+    // the phone keyboard's top edge in window pixels (0 = no keyboard): the name card moves above it
+    void setKeyboardTop(int y) { keyboardTop = y; }
+    // emulator thread, after frame(): the touch the overlay wants on the bottom screen this
+    // frame (name screen typing): 1 = press at x, y; 0 = release; -1 = leave it to the player
+    int touchRequest(int& x, int& y);
+    // a choice screen is up (the starter's or the gift's, boy / girl): the phone hides its on-screen
+    // controls; swipes move the choice, taps (acted on when lifted) pick
+    bool selectionScreen();
+    // the new game's start: the intro's screens, the professor's talk between them (its work is
+    // live) and the names typed there (not a Pokemon's nickname); BattlePanel gives them one area
+    bool introStage();
+    bool tapAnywhere();                   // A when a message is waiting (no menu, shop or bag up)
+    QString dialogue();                   // the message(s) on the screen now as plain text (the event editor's debug mode)
+    QStringList menuRows();               // the menu's rows now (choices, Yes / No)
+    // the field popups (FieldPopups.h): Yes / No, lists, the item card, the heal note in the
+    // Duotone look; playerState = the zone mailbox's (set each frame before frame())
+    FieldPopups& popups() { return fieldPopups; }
+    // state.popups: FieldPopups::state() + card_rect (the item card in window pixels, last paint)
+    QJsonObject popupsState()
+    {
+        QJsonObject o = fieldPopups.state();
+        std::lock_guard<std::mutex> lock(mutex);
+        o["card_rect"] = QJsonArray{popupCardRect.x(), popupCardRect.y(), popupCardRect.width(), popupCardRect.height()};
+        return o;
+    }
+    void setPlayerState(melonDS::u32 ps) { playerStateNow = ps; }
+    // A shop's talk (2026-12-03, the lead: "only our text system in the shop"): our shop page is up
+    // or the clerk's script still runs after it (BattlePanel latches it). Meanwhile the game's
+    // text window, its frame and the speech tail (the top screen's BG1-3 + OBJ) are hidden whole;
+    // the lines are drawn in our own box, without the reach toward the tail
+    void setShopTalk(bool on) { shopTalkExt = on; }
+    bool shopOpener() const { return shopOpenerNow; }   // a clerk's / the dealer's opening line is up
+    // a choice is up on the map: one of the game's menus (Yes / No, a list, drawn by us or the
+    // field popups), the shop's list or the bag. The place banner holds off meanwhile (it never
+    // covers a choice: PlaceBanner::Frame::choiceUp)
+    bool choiceUp();
+    // tests (state "game_menu"): the game's menu window now (valid, BMPWIN frame / x / y / w / h in
+    // tiles) and how many menus set up but not drawn yet have their place cut out ahead
+    QJsonObject gameMenuState();
+    // tests (the control port's state "text_boxes"; tools/debug/text_boxes.py): each message box as
+    // last painted: the box (window px), the game's window it stands for (window px), the font's
+    // pixel size, the line height, each line's width, the style (0 speech, 1 sign), the text
+    struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; };
+    std::vector<PaintedMessage> paintedMessages();
+
+private:
+    struct Run { QString text; int color = 0; };          // color 0 = normal, 1 = highlight
+    using Line = std::vector<Run>;
+    static std::vector<Line> WrapLines(const std::vector<Line>& in, const QFontMetricsF& fm, qreal maxW);
+    struct Box { int frm = 0, x = 0, y = 0, w = 0, h = 0; };   // GFL BMPWIN, in tiles
+    enum Style { Speech, Sign };
+    struct Message { melonDS::u32 win = 0; Box box; std::vector<Line> lines; bool more = false; int style = Speech;
+                     bool panel = false;      // panel: drawn along the bottom of the shop / bag
+                     melonDS::u32 buf = 0, pos = 0;   // a printer's: its text buffer, how far it printed (units)
+                     bool cardHidden = false; };      // the field popups' item card stands in for it (no box)
+    struct Menu
+    {
+        bool valid = false;
+        Box box;
+        std::vector<QString> items;
+        std::vector<int> prices;    // shop list: price per row, -1 none
+        std::vector<int> itemIds;   // shop list: item id per row, -1 none
+        std::vector<int> owned;     // shop list: how many of it are in the bag
+        int top = 0, rows = 0, cursor = 0;
+    };
+    struct Shop
+    {
+        bool valid = false;
+        Box moneyBox, descBox, qtyBox[2];
+        int money = 0;
+        bool showMoney = false, showDesc = false;
+        // the game's "how many?" windows (quantity, price) are open: the list stops above them
+        // (tile row `clipRow`) so they show, and the description isn't drawn over them
+        bool qtyOpen = false;
+        int clipRow = 24;
+        // "how many?": item, unit price, quantity (shop +0x224 / +0x228 / u16 +0x230), and how
+        // many are in the bag (-1 unknown)
+        int qtyItem = 0, unitPrice = 0, qty = 0, inBag = -1;
+        std::vector<int> gridIdx;   // list rows shown as grid cells, in order (not Cancel)
+        // the clerk's message window (+0x1A4, text in the STRBUF at +0x1C0): printed at once, so
+        // no printer is left to find it by; open when its tiles left of the description are drawn
+        Message msg;
+        bool hasMsg = false, msgOpen = false;   // drawn where the description goes (right of the icon)
+    };
+    // The bag (overlay 142; RAM facts in emulator/text_ui.json "bag"): drawn as a grid on the
+    // top screen in the steps the overlay knows (browsing, the item menu, selling)
+    enum BagStep { BagBrowse, BagMenu, BagQty, BagConfirm, BagOther };
+    struct Bag
+    {
+        bool valid = false;
+        bool sell = false;               // opened by the Poke Mart's Sell
+        int pocket = 0, cursor = 0;      // pocket 0 Items, 1 Medicine, 2 TMs, 3 Berries, 4 Key, 5 Free Space
+        int step = BagBrowse;
+        std::vector<int> ids, counts;    // the pocket, in the game's order
+        int selItem = 0, qty = 0, money = 0;
+        std::vector<QString> menu;       // the item menu / Yes-No (task menu) when open
+        int menuCursor = 0;
+    };
+    // New game: boy or girl (intro overlay 294) and the name screen (namein)
+    // choosing: the boy / girl step (both shown); input: it waits for keys (not mid-animation)
+    // who: 0 the boy / girl choice, 1 "Your name is ..., right?", 2 the rival's "..., right?"
+    // pre: the lead-in ("Are you a boy? Or a girl?" before the choice): both shown, nothing picked
+    struct Intro { bool valid = false; bool choosing = false, input = false, pre = false; int sel = 0, who = 0; };
+    // set 0: the starter (psel); set 1: the second partner (Bianca's support gift, a script
+    // menu + messages + Yes/No: msg = her current message, yesNo = the game's Yes/No cursor)
+    struct Starter { bool valid = false; int set = 0; int step = 0, sel = 0; bool chosen = false; int white = 0, black = 0;   // white / black: the game's fade, 0-16
+                     std::vector<std::vector<Run>> msg; bool more = false; int yesNo = 0;
+                     bool rosa = false; };   // rosa: the player is Rosa (player status +0x1D): Yes / No in her colours
+    struct Naming { bool valid = false; QString name; int len = 0; int max = 7; int page = 0; int gender = -1; bool rival = false; int species = 0; };   // species: a Pokemon's nickname; len: characters (name may show one as two: "Zz")
+    struct State
+    {
+        Intro intro;
+        Starter starter;
+        Naming naming;
+        Bag bag;
+        std::vector<Message> messages;
+        Menu menu;       // any other menu (Yes / No, choices)
+        Menu shopList;   // the Poke Mart's Buy list, drawn as a grid
+        Shop shop;
+    };
+    struct Item { QString name, desc; int price = 0; };
+
+    void scan(melonDS::NDS* nds);
+    bool windowOpen(melonDS::NDS* nds, const Box& b) const;
+    bool readBox(melonDS::NDS* nds, melonDS::u32 win, Box& b) const;
+    bool readMessage(melonDS::NDS* nds, melonDS::u32 printer, Message& m) const;
+    bool readSign(melonDS::NDS* nds, melonDS::u32 msgbg, Message& m) const;
+    void parseText(melonDS::NDS* nds, melonDS::u32 start, melonDS::u32 len, melonDS::u32 end, bool firstPage, Message& m) const;
+    bool readMenu(melonDS::NDS* nds, melonDS::u32 ml, Menu& m, Shop& shop) const;
+    void hide(melonDS::NDS* nds, const State& s);
+    static QString signature(const State& s);
+    void paintBox(QPainter& p, const QRectF& r, int style = Speech) const;
+    void paintLine(QPainter& p, const Line& line, QPointF pos) const;
+    QRectF frameRect(const Box& b, int winW, int winH) const;
+    void choose(int index);   // queue presses: move the game's cursor to `index`, then A
+    QFont pixelFont(int unit) const;   // the pixel font, `unit` window pixels per font pixel
+    int fontUnit(qreal sy) const;      // unit that gives about the game's text height
+
+    std::string fontDir, itemIconDir;
+    std::map<int, QImage> itemIcons;   // painting thread
+    std::map<int, QRect> iconBounds;   // painting thread: visible pixels of each icon
+    const QImage& itemIcon(int item);
+    void paintIcon(QPainter& p, int item, const QRectF& area);   // whole-pixel scale, centred
+    void paintShop(QPainter& p, int winW, int winH, int unit);
+    void paintBag(QPainter& p, int winW, int winH, int unit);
+    void paintIntro(QPainter& p, int winW, int winH);
+    void paintGender(QPainter& p, int winW, int winH);   // the boy / girl screen, styled like the game's
+    // Hugh's screens (2026-12-03, the lead: the game's own stretched red strip with a big blurry
+    // Hugh cut off at its foot "looks so awful"): the professor asking his name, his name card and
+    // "Hugh? Did I get that right?" on our own animated red backdrop (paintRivalBackdrop: a deep
+    // red gradient, a slowly drifting checker, soft light bands, the intro's white lines), Hugh's
+    // battle front from the ROM standing whole in the middle (his battle intro once, sliding up
+    // and fading in), pixel-sharp at a whole-pixel scale, feet above the message box.
+    void paintRival(QPainter& p, int winW, int winH);
+    void paintRivalBackdrop(QPainter& p, int winW, int winH, long long now);
+    bool rivalScene() const { return (state.intro.valid && state.intro.who == 2) || (state.naming.valid && state.naming.rival); }
+    QImage rivalBase, rivalTile;                  // painting thread: the backdrop's gradient + vignette, one checker tile (per window size)
+    qreal rivalTileDpr = 0;
+    QRectF rivalSprite;                           // Hugh as last painted (window coordinates; tests)
+    int rivalScale = 0;                           // ...device pixels per DS pixel
+    double genderAlpha[2] = {1, 1};               // painting thread: each bust's brightness (fades)
+    // The characters' grow / shrink on the boy / girl screen (2026-12-03, the lead: it snapped on
+    // the phone): a timed tween (GenderTweenMs, eased out) of each one's size relative to its
+    // resting size (1 nobody picked, 1.22 picked, 0.9 the other), started when the pick changes,
+    // reversed from where it is on a quick tap back. Sizes close to a whole number of device pixels
+    // per picture pixel are drawn at that whole number (pixel-sharp, also at the tween's ends: no
+    // snap on landing); others smoothly from a copy blown up to the next whole size (genderBig).
+    static constexpr int GenderTweenMs = 240;
+    double genderSFrom[2] = {1, 1}, genderSTo[2] = {1, 1}, genderSNow[2] = {1, 1};
+    long long genderSStartMs[2] = {0, 0};
+    double genderK[2] = {0, 0};                   // each one's size as last drawn (device pixels per picture pixel; tests)
+    std::deque<std::array<double, 3>> genderLog;  // the last 120 paints' (ms, size 0, size 1) (tests)
+    QImage genderBig[2];                          // the picture at ceil(size), nearest neighbour
+    qint64 genderBigKey[2] = {0, 0};
+    int genderBigK[2] = {0, 0};
+    double genderTint = 0.0;                      // painting thread: band colour, 0 blue (boy) .. 1 pink (girl)
+    double genderSplit = 0.5;                     // painting thread: where the two sides meet (the picked side widens)
+    std::map<int, QImage> bustCache;              // painting thread: busts scaled once per window size
+    int bustCacheH = 0;
+    // starter choice (psel, Bianca's gift): see readStarter / paintStarter
+    std::vector<melonDS::u32> pselGraphics;       // candidate heap blocks (scan())
+    melonDS::u32 pselWork = 0;
+    bool pselChosen = false;                      // Yes was picked (the steps after it)
+    bool pselBacking = false;                     // No was picked: on the way back to the choice
+    bool pselOpening = false;                     // the game's opening (Bianca, on the bottom screen) is running
+public:
+    bool starterOpening() { std::lock_guard<std::mutex> lock(mutex); return pselOpening; }
+private:
+    bool readStarter(melonDS::NDS* nds, Starter& st);
+    bool readPartner(State& s);                   // the support gift, from the menu and messages
+    int partnerPhase = 0, partnerSel = 0, partnerIdle = 0, partnerAutoA = 0;   // 0 none, 1 choosing, 2 explaining, 3 Yes/No, 4 received, 5 her reply
+    void loadStarterImages(int set);
+    int starterImgSet = -1;
+    void paintStarter(QPainter& p, int winW, int winH);
+    double starterW[3] = {1, 1, 1}, starterScale[3] = {1, 1, 1}, starterAlpha[3] = {1, 1, 1}, starterTint[3] = {34, 88, 170};
+    long long starterLastMs = 0;
+    bool starterAnimating = false;
+    long long happyStartMs = 0;                  // painting thread: Yes was picked (the chosen one's happy shake)
+    static constexpr double HappySecs = 0.9;
+    // painting thread: the description box (left side, middle; 2026-12-05, the lead): the one shown
+    // (set * 4 + sel, -1 none), the one before it and when it changed: it fades out, then the new one in
+    int descShown = -1, descPrev = -1;
+    double descRoom = 0;                         // painting thread: 0..1, how far the description card is in (eased; the panels make room for it)
+    long long descChangeMs = 0;
+    // the description card is folded behind a round button (2026-12-05, the lead): open or not
+    // (a tap on the button or Y; kept for both screens), and Y held (one toggle per press)
+    bool descOpen = false, descYHeld = false;
+    QImage starterImg[3];                         // the first frame, 8x (the nickname card)
+    // The three Pokemon's idle loops (2026-12-03, the lead: "animate the starter Pokemon"): their
+    // battle fronts' whole idle loop at 1x (every frame the size of the loop's box, so the feet stay
+    // put), drawn scaled with sharp pixels; starterSil = the same frames as dark silhouettes (the
+    // ones not picked). Each plays all the time, a little out of step with the others.
+    std::vector<QImage> starterFrames[3], starterSil[3];
+    std::vector<int> starterDur[3];
+    int starterTotal[3] = {0, 0, 0};
+    long long starterLoopMs = 0;                  // painting thread: when the screen opened (the loops' clock)
+    long long starterNextMs = 0;                  // the next frame change of any loop: version() changes then (0 = not shown)
+    std::vector<std::pair<QRectF, int>> starterRects;   // window coordinates: 0-2 panels, 10 Yes, 11 No
+    QImage checkerCache;                          // painting thread: the checkered panel, drawn once per window size
+    long long genderLastMs = 0;
+    bool genderAnimating = false;                 // a fade is running: version() keeps changing
+    void paintNaming(QPainter& p, int winW, int winH);
+    bool readIntro(melonDS::NDS* nds, Intro& in);
+    bool readNaming(melonDS::NDS* nds, Naming& nm);
+    void namingInput(melonDS::NDS* nds);           // emulator thread: typed keys -> taps
+    std::vector<melonDS::u32> introCmds, nameinGraphics, nameinSetups;   // candidate heap blocks (scan())
+    melonDS::u32 introWork = 0, nameinWork = 0;
+    int lastGender = -1;                           // chosen in the intro (0 boy, 1 girl)
+    melonDS::u32 lastIntroCmd = 0;                 // the intro's last command (whose name is being entered)
+    Intro introShown;                              // the last intro screen drawn, held through the script's
+    int introHold = 0;                             // jumps between screens (frames left)
+    int keyboardTop = 0;
+    QRectF safeRect;                               // the safe area (window coordinates; empty = all of it)
+    QPointF safeOff;                               // where the safe area starts (paint offset)
+    bool fullBackdrop = false;                     // paintNaming: the caller filled the backdrop
+    void paintArea(QPainter& p, int winW, int winH);
+    bool introAfterNaming = false;                 // held from the name screen: the intro comes back a moment later
+    // The name keyboard (2026-11-28): our own keys under the name card, in the Duotone look.
+    // Each key is a cell of a logical layout (row, span in key units of a 13-wide grid, code);
+    // painting and the controller both use it. code >= 0 = a character, KbDelete / KbOK /
+    // KbPhone, KbPage - p = show page p. Characters go into `typed` like a PC keyboard's and
+    // namingInput taps them on the game's own keyboard (switching its page first).
+    struct KbCell { int row; qreal x0, x1; int code; };
+    static constexpr int KbDelete = -1, KbOK = -2, KbPhone = -3, KbPage = -10;
+    std::vector<KbCell> kbLayout(int page) const;
+    int kbFind(const std::vector<KbCell>& cells, int row, qreal x) const;   // the cell in `row` nearest x
+    void namingPad(melonDS::u32& mask);            // emulator thread, mutex held: D-pad / A / B / Start / L / R
+    void kbPressCode(int code);                    // mutex held: one of our keys was pressed
+    void paintKeyboard(QPainter& p, QRectF area);
+    int kbPage = 0;                                // the page shown: 0 ABC, 1 abc, 2 symbols
+    int kbSel = 0;                                 // the controller's key (index into kbLayout(kbPage))
+    int kbLetters = 0;                             // the letter page to go back to from the symbols (0 ABC, 1 abc)
+    int kbClosed = 99;                             // emulator thread: frames since the name screen was last up
+    bool kbPad = false;                            // the controller was used on this screen: its highlight shows
+    bool kbPhone = false;                          // Android: the phone's own keyboard is wanted
+    melonDS::u32 kbHeld = 0;
+    int kbHoldFrames = 0;
+    std::deque<melonDS::u32> kbTests;              // namingPadTest's presses still to make
+    int kbTestTimer = 0;
+    struct { bool on = false; int code = 0; } kbTouch;   // a finger on a key: acted on when lifted
+    std::vector<std::pair<QRectF, int>> kbRects;   // painting thread: our keys (window coordinates), code
+    std::deque<int> typed;                         // GUI -> emulator: characters, -1 delete, -2 OK
+    std::deque<std::pair<int, int>> taps;          // bottom-screen taps to make
+    int tapTimer = 0;
+    bool overlayTouching = false;
+    std::map<int, QImage> portraits;               // painting thread: 0 Nate, 1 Rosa, 2 Hugh (from romPortrait)
+    // The new-game screens' pictures, rendered from the running ROM (PokeSprite.h; no official
+    // art shipped, docs/legal/art_inventory.md): the trainers' battle fronts (Nate, Rosa, Hugh)
+    // and the starters' / gifts' battle fronts, enlarged with sharp pixels. Rendered once per ROM
+    // on the emulator thread (renderRomPictures, ~10 ms), handed over under the mutex; the
+    // painting thread picks a new set up in syncRomPictures (mutex held).
+    const melonDS::u8* romPicsFor = nullptr;
+    QImage romPortrait[3], romMon[2][3];
+    // The trainers' whole battle intro (sequence 0: played once, then its last frame held;
+    // 2026-12-02, the lead: the first frame showed Nate crouched mid-move). Frames at 1x, all the
+    // size of the sequence's box, so a character stays put while it plays. romTrainer = emulator
+    // thread, trainerAnim = painting thread (syncRomPictures).
+    // originX = the feet's column in each frame (PokeSprite's origin; the throw pose reaches out to
+    // one side, so a character is centred on its feet, not on its box)
+    struct TrainerAnim { std::vector<QImage> frames; std::vector<int> dur; int total = 0, originX = 0; };
+    TrainerAnim romTrainer[3], trainerAnim[3];
+    // the starters' / gifts' front idle loops at 1x ([set][i], as romMon; originX unused):
+    // romMonAnim = emulator thread, monAnim = painting thread (syncRomPictures)
+    TrainerAnim romMonAnim[2][3], monAnim[2][3];
+    // The starters' / gifts' evolutions and level-up moves from the running ROM (the description
+    // card, 2026-12-05): each stage (the Pokemon itself first) with how it's reached (the game's
+    // method + parameter: 4 = level, 8 = use an item, ...) and its battle front's first frame at
+    // 1x, trimmed; the learnset as (level, move) pairs in the ROM's order. romMore = emulator
+    // thread, monMore = painting thread (syncRomPictures), as the pictures.
+    struct MonStage { int species = 0, method = 0, param = 0; QImage pic; };
+    struct MonMore { std::vector<MonStage> evo; std::vector<std::pair<int, int>> learn; };
+    MonMore romMore[2][3], monMore[2][3];
+    // Nate's / Rosa's picture from the game's own intro (PokeSprite::introArt: the texture the
+    // game shows when Juniper asks "Are you a boy or a girl?", 128 x 256, trimmed to the figure;
+    // 2026-12-02, the lead): the boy / girl screen and the player-alone screen show it in place of
+    // the battle sprite (the name card keeps the small sprite; Hugh has no intro art). Null = the
+    // ROM lacks it: the battle sprite as before.
+    QImage romIntroArt[2], introArt[2];
+    // Plays a trainer's intro once from when its key (who / which side is picked) changes or the
+    // screen comes back after a gap; painting thread.
+    struct PlayOnce
+    {
+        int key = -1000;
+        long long start = 0, last = 0;
+        long long elapsed(int k, long long now)
+        {
+            if (k != key || now - last > 300) { key = k; start = now; }
+            last = now;
+            return now - start;
+        }
+    };
+    PlayOnce playGender, playAlone, playCard;
+    long long spriteUntilMs = 0;   // a trainer's intro is playing until then: version() keeps changing
+    // trainer `who`'s frame `ms` into its intro (< 0: the last, the standing pose); null = none.
+    // Arms spriteUntilMs while it plays.
+    const QImage* trainerFrame(int who, long long ms, long long now);
+    // draws a 1x sprite frame `k` device pixels per DS pixel (sharp, whole pixels), its top left
+    // snapped to the device pixel grid
+    static void DrawSprite(QPainter& p, const QImage& img, QPointF topLeft, int k, qreal dpr);
+    int romPicsVer = 0, romPicsUsed = 0;
+    void renderRomPictures(melonDS::NDS* nds);
+    void syncRomPictures();
+    std::vector<std::pair<QRectF, int>> introRects, namingRects;   // painting thread
+    // the boy / girl screen's touch buttons (painting thread, window coordinates): 0 Boy, 1 Girl,
+    // 2 OK; 3 Yes, 4 No (any Yes / No during the intro, drawn large instead of the game's menu)
+    std::vector<std::pair<QRectF, int>> introButtons;
+    void paintIntroButtons(QPainter& p, int winW, int winH);
+    bool introYesNo() const;              // the intro is asking Yes / No
+    int introPending = -1;                // a tap made mid-animation: 0 Left, 1 Right, 2 A (sent when it waits for keys)
+    void introTap(int code);
+    bool selectionNoLock() const;
+    bool clickAt(int x, int y);           // a tap (mutex held)
+    void selectionSwipe(int dir);         // +1 the next one (finger moved left), -1 the previous
+    struct { bool on = false; QPointF start, last; } selPress;   // a finger down on a choice screen
+    int paintW = 0;                       // painting thread: the window width (swipe distance)
+    qreal panelScale(int winH) const;     // window pixels per shop / bag panel unit
+    void paintPanelMessage(QPainter& p, const QRectF& r, const Message& m, int unit);
+
+    // Bag
+    bool readBag(melonDS::NDS* nds, Bag& b);
+    bool bagWorkValid(melonDS::NDS* nds, melonDS::u32 w) const;
+    void bagInput(melonDS::u32& mask);    // emulator thread, mutex held
+    melonDS::u32 bagWork = 0;
+    int bagScanTimer = 0, bagOtherFrames = 0;
+    Bag lastBag;                          // shown through short unknown steps (animations)
+    int bagSel = -1, bagPocketSeen = -1, bagTargetPocket = -1, bagMenuTarget = -1;
+    bool bagPendingA = false, bagHeldA = false;
+    melonDS::u32 bagHeld = 0;
+    int bagHoldFrames = 0, bagSettle = 0;
+    int bagTopRow = 0;                    // painting thread
+    std::vector<std::pair<QRectF, int>> bagCells, bagTabs, bagMenuRows;   // painting thread
+
+    // Poke Mart grid (see gridInput)
+    int gridCols = 4, bagCols = 4;        // columns painted (the D-pad moves by them)
+    static constexpr int MaxCols = 8;     // shop / bag grid: card size in panel units, at most 8 across
+    static constexpr qreal CardW = 46, CardH = 50;
+    mutable qreal boxRadius = -1;         // paintBox: a fixed corner radius (window pixels) when >= 0
+    bool gridActive() const;
+    int gridOfCursor() const;
+    void gridInput(melonDS::u32& mask);   // emulator thread, mutex held
+    void starterInput(melonDS::u32& mask);   // emulator thread, mutex held: the Yes / No highlight
+    int starterYesNo = 0;                 // 0 Yes, 1 No (the overlay's own highlight)
+    melonDS::u32 starterLastPad = 0xFFF;
+    bool starterSwapA = false;            // A is being held as B (No highlighted)
+    int gridSel = -1;                     // selected cell (index into shop.gridIdx)
+    bool gridPendingA = false, gridHeldA = false;
+    melonDS::u32 gridHeld = 0;
+    int gridHoldFrames = 0, gridSettle = 0;
+    int gridTopRow = 0;                   // painting thread: first grid row shown
+    // a scrolling grid (shop, bag): first row shown, fractional while dragged
+    struct Scroller { qreal pos = 0; int lastSel = -2; qreal pitch = 1; qreal maxTop = 0; QRectF area; };
+    Scroller gridScroll, bagScroll;
+    // the pointer on a grid: a tap (lifted in place), a drag (scrolls) or a hold (item details)
+    // a touch on a game list menu longer than its window: decided when lifted (a tap picks the
+    // row, a drag scrolls); the drag sets where the game's cursor should walk to (menuWalk, one
+    // Up / Down press at a time in gamepad) so the game's own window shows the rows dragged to
+    struct MenuPress { bool on = false, dragged = false; int index = -1; QPointF start; int startTop = 0; qreal pitch = 1; } menuPress;
+    int menuWalk = -1;
+    bool menuPickA = false;               // choose() with the field popups: A once menuWalk arrives
+    int menuCursorFor(int top) const;
+    struct GridPress { bool on = false, bag = false, dragged = false, held = false; int cell = -1; QPointF start; qreal startPos = 0;
+                       std::chrono::steady_clock::time_point at; } press;
+    std::map<int, QString> speciesNames;
+    std::map<int, std::pair<QString, int>> moveNames;   // id -> name, type
+    int lastBagPocket = -1;
+    int holdItem = 0;                     // item shown by a held card (0 none)
+    void tapCell(bool bag, int cell);
+    void scrollGrid(Scroller& sc, int rowsAll, int rowsShown, int selRow);   // selRow = the selection's row (-1 none)
+    void paintItemPopup(QPainter& p, const QRectF& area, int item, qreal s, const QString& extra);
+    std::vector<std::pair<QRectF, int>> gridRects;   // cell rect, cell index
+    bool fontTried = false;
+    QString fontFamily;                // empty: no pixel font, use the default font
+
+    std::mutex mutex;
+    State state;                         // snapshot for the GUI
+    // scene fades on the new-game screens (painting thread)
+    static QString sceneKey(const State& s);
+    void paintScene(QPainter& p, int winW, int winH, const QRectF& safe);
+    QString fadeKey, fadeOldKey;
+    State fadeOld, lastScene;
+    std::chrono::steady_clock::time_point fadeStart;
+    bool fading = false;
+    QString lastSignature;
+    melonDS::u32 stateVersion = 1;
+    melonDS::u32 popupTick = 0;      // FieldPopups::animating() ticks (version() adds them)
+    std::map<int, Item> items;
+
+    // emulator thread
+    std::vector<melonDS::u32> printers, menuLists, signs;   // candidate structs, found by scan()
+    int scanTimer = 0;
+    // a menu block found by scan() (address -> the frame it was first found): one found in the
+    // last PreArmFrames whose window isn't drawn yet has its place cut out already, so the game's
+    // own window never shows for the frame it appears in (Bianca's Yes / No, 2026-12-04)
+    std::map<melonDS::u32, melonDS::u32> menuFirstSeen;
+    std::vector<Box> preArmed;                       // frame(): the boxes cut out ahead (hide())
+    int preArmedNow = 0;                             // (gameMenuState; under the mutex)
+    melonDS::u32 frameNo = 0;
+    static constexpr melonDS::u32 PreArmFrames = 30;
+    std::map<melonDS::u32, Message> lastText;        // last text seen per message window
+    Message introQuestion; bool introQuestionValid = false;   // the intro's last line, kept under its Yes / No
+    std::deque<melonDS::u32> presses;                // DS buttons to press (1 << bit)
+    int pressTimer = 0;
+    bool hidden = false;                             // HideRects set on the top engine
+    // Poke Mart: BG1 (text), BG2 (window frames) and OBJ (icon, cursor) hidden on the top engine:
+    // the overlay draws the whole shop (grid, details, money, messages, Yes / No). The bag hides
+    // every layer of the top screen.
+    static constexpr melonDS::u32 ShopLayers = 0x0200 | 0x0400 | 0x1000;
+    static constexpr melonDS::u32 ShopTalkLayers = 0x0200 | 0x0400 | 0x0800 | 0x1000;   // BG1-3 + OBJ: all but the field's 3D
+    bool shopTalkExt = false;             // BattlePanel: our shop page up / the clerk's script after it
+    bool shopOpenerNow = false;           // this frame's messages hold a shop's opening line
+    bool shopTalkNow = false;             // either: the game's text layers hidden whole (hide())
+    static constexpr melonDS::u32 BagLayers = 0x1F00;
+    static constexpr melonDS::u32 IntroLayers = 0x0100 | 0x0400 | 0x0800 | 0x1000;   // 3D portraits, backdrop, sprites (not the message)
+    melonDS::u32 layersHidden = 0;        // DISPCNT bits this overlay set in HideLayers
+
+    // GUI thread: where things were drawn (window coordinates)
+    std::vector<QRectF> rowRects;                    // visible menu rows, top to bottom
+    std::vector<QRectF> messageRects;
+    QRectF popupCardRect;                            // the field popups' item card (taps: OK)
+    // a tap on the item card that stands in for a message (or anywhere): A, again every 30 frames
+    // while the same message is still up (an A during the item's fanfare is lost; frame())
+    struct CardTap { bool on = false; QString text; int frames = 0; } cardTap;
+    bool cardStandsIn() const;                       // a message hidden behind the card (mutex held)
+    void startCardTap();                             // (mutex held)
+    std::vector<PaintedMessage> painted;   // (paintedMessages; the GUI thread writes, the emulator's reads)
+    std::mutex paintedLock;
+    FieldPopups fieldPopups;
+    melonDS::u32 playerStateNow = 0;
+    int paintH = 0;                      // painting thread: the window height (the popups' unit)
+};
+
+#endif

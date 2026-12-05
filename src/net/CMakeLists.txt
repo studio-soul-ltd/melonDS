@@ -25,7 +25,14 @@ else()
     target_link_libraries(net-utils PUBLIC slirp)
 endif()
 
-if (USE_VCPKG)
+if (ANDROID)
+    # Duotone Android build: enet built for Android into ANDROID_DEPS
+    add_library(AndroidEnet STATIC IMPORTED)
+    set_target_properties(AndroidEnet PROPERTIES
+        IMPORTED_LOCATION "${ANDROID_DEPS}/lib/libenet.a"
+        INTERFACE_INCLUDE_DIRECTORIES "${ANDROID_DEPS}/include")
+    target_link_libraries(net-utils PUBLIC AndroidEnet)
+elseif (USE_VCPKG)
     find_package(unofficial-enet CONFIG REQUIRED)
     target_link_libraries(net-utils PRIVATE unofficial::enet::enet)
 else()

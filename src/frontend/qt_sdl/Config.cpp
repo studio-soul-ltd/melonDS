@@ -53,6 +53,15 @@ DefaultList<int> DefaultInts =
     {"Instance*.Window*.Width", 256},
     {"Instance*.Window*.Height", 384},
     {"Screen.VSyncInterval", 1},
+    // Duotone: the Settings page's volumes (%); master 50 on a fresh config (the lead, 2026-12-02:
+    // 100 was way too loud); the save screen's mute sets master 0 and keeps the level it had in
+    // UnmuteVolume (its unmute restores that)
+    {"Duotone.MasterVolume", 50},
+    {"Duotone.UnmuteVolume", 50},
+    {"Duotone.HpBoxSize", 0},   // Duotone: the battle's HP boxes: 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large (Settings page, Game)
+    {"Duotone.MusicVolume", 100},
+    {"Duotone.EffectsVolume", 100},
+    {"Duotone.StickDeadzone", 25},   // Duotone: the analog stick's dead zone, % (Settings page, Controls; IronStick.h)
     {"3D.Renderer", renderer3D_Software},
     {"3D.GL.ScaleFactor", 1},
 #ifdef JIT_ENABLED
@@ -95,6 +104,22 @@ RangeList IntRanges =
 
 DefaultList<bool> DefaultBools =
 {
+    {"Duotone.BattleEffects", true},   // Duotone: screen effects in battle (Mega Evolution; Settings page, Video)
+    {"Duotone.AnimatedSelection", true},   // Duotone: the selection's colours run round its edge (Settings page, Video)
+    {"Duotone.SelectionClassic", false},
+    {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
+    {"Duotone.SkipTitle", true},
+    {"Duotone.SpriteCredits", true},   // Duotone: hold a Pokemon's sprite to see who made it (Settings page, Game)
+    {"Duotone.FieldPopups", true},   // Duotone: the map's Yes / No, lists, item card, heal note in our look (Settings page, Game)
+    {"Duotone.DirectBattle", true},   // Duotone: the battle panel's choices go straight into the battle (Settings page)
+    {"Duotone.TargetsByCircle", false},   // Duotone: the battle's targets as pills next to the big circle (Settings page, Game)   // Duotone: straight into the game (Settings page)
+    {"Duotone.Stick", true},             // Duotone: the analog stick walks / walks menus (Settings page, Controls)
+    {"Duotone.StickStrength", true},     // Duotone: light push turns, full push runs
+    {"Duotone.ExactFastForward", true},  // Duotone: fast forward: tile-exact steps, menus in real time
+    {"Duotone.PadHidesTouch", true},
+    {"Duotone.TouchStick", 1},          // Duotone: the phone's on-screen left side (default 1 since 2026-12-03, the lead): 0 D-pad, 1 stick where the thumb lands, 2 a stick that stays put (docs/CONTROLLER.md)
+    {"Duotone.TouchStickLook", 0},      // Duotone: the on-screen stick's look: 0 glass (like the other buttons), 1 Duo     // Duotone: a controller in use hides the on-screen buttons (Android)
+    {"Duotone.EngineBattles", true},   // Duotone: battles on the engine (Settings page; on by default since 2026-11-30; off = the game's code)
     {"Screen.Filter", true},
     {"3D.Soft.Threaded", true},
     {"3D.GL.HiresCoordinates", true},
@@ -806,8 +831,11 @@ bool Load()
     return true;
 }
 
+bool ReadOnly = false;
+
 void Save()
 {
+    if (ReadOnly) return;   // Duotone: a remote-controlled window on the player's config (main.cpp pathInit)
     auto cfgpath = Platform::GetLocalFilePath(kConfigFile);
     if (!Platform::CheckFileWritable(cfgpath))
         return;

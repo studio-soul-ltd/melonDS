@@ -88,6 +88,17 @@ public:
     u16 DispFIFOBuffer[256];
 
     u32 DispCnt;
+    u32 HideLayers = 0;   // Duotone: DISPCNT layer bits (0x0100 BG0 .. 0x1000 OBJ) not drawn
+    u16 HideObjPalettes = 0;   // Duotone: OBJs with these palette numbers (attribute 2 bits 12-15) not drawn
+    // Duotone: rectangles of one BG layer not drawn (pixels, end exclusive), e.g. the game's
+    // text windows that the overlay draws itself. Set from the emulator thread between frames.
+    struct HideRect { u8 bg; u16 x0, y0, x1, y1; };
+    static constexpr int MaxHideRects = 16;
+    HideRect HideRects[MaxHideRects] {};
+    int NumHideRects = 0;
+    // Duotone: the brightness effect (BLDCNT 2 / 3, BLDY) drawn as 0: the game's dim under its
+    // field menu while our X menu shows the map (MenuScreens; set from the emulator thread)
+    bool NoDim = false;
     u16 BGCnt[4];
 
     u16 BGXPos[4];

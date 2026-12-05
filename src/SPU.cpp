@@ -462,6 +462,7 @@ T SPUChannel::FIFO_ReadData()
 void SPUChannel::Start()
 {
     Timer = TimerReload;
+    IronMuted = NDS.SPU.IronMuteQuery && NDS.SPU.IronMuteQuery(Num);
 
     if (((Cnt >> 29) & 0x3) == 3)
         Pos = -1;
@@ -862,6 +863,12 @@ void SPU::Mix(u32 spucycles)
         s32 ch2 = Channels[2].DoRun(spucycles);
         s32 ch3 = Channels[3].DoRun(spucycles);
 
+        // Duotone: channels playing the game's music are muted (IronMusic plays it)
+        if (Channels[0].IronMuted) ch0 = 0;
+        if (Channels[1].IronMuted) ch1 = 0;
+        if (Channels[2].IronMuted) ch2 = 0;
+        if (Channels[3].IronMuted) ch3 = 0;
+
         // TODO: addition from capture registers
         Channels[0].PanOutput(ch0, left, right);
         Channels[2].PanOutput(ch2, left, right);
@@ -874,6 +881,7 @@ void SPU::Mix(u32 spucycles)
             SPUChannel* chan = &Channels[i];
 
             s32 channel = chan->DoRun(spucycles);
+            if (chan->IronMuted) channel = 0;
             chan->PanOutput(channel, left, right);
         }
 

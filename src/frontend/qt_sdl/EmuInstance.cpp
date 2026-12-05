@@ -695,8 +695,11 @@ void EmuInstance::initFirmwareSaveManager() noexcept
 
 std::string EmuInstance::getSavestateName(int slot)
 {
-    std::string ext = ".ml";
+    std::string ext = ironSlotTag() + ".ml";   // Duotone: each save slot has its own states
     ext += (char)('0'+slot);
+    // Duotone: a second window (co-op on one PC) keeps its own states (.ml1.2, ...), like its
+    // save (.sav.2): with shared slots, loading the other player's state also loaded their save
+    ext += instanceFileSuffix();
     return getAssetPath(false, localCfg.GetString("SavestatePath"), ext);
 }
 
@@ -1232,6 +1235,14 @@ void EmuInstance::setDateTime()
 {
     QDateTime hosttime = QDateTime::currentDateTime();
     QDateTime time = hosttime.addSecs(localCfg.GetInt64("RTC.Offset"));
+    // Duotone: IRON_TEST_CLOCK=2026-12-02T12:00:00 (tests) = the DS clock starts there whenever the
+    // window starts, so two runs of the same save play the same (the game seeds its randomness
+    // from the clock: wandering people, encounters)
+    if (const char* fixed = getenv("IRON_TEST_CLOCK"))
+    {
+        QDateTime t = QDateTime::fromString(QString::fromUtf8(fixed), Qt::ISODate);
+        if (t.isValid()) time = t;
+    }
 
     nds->RTC.SetDateTime(time.date().year(), time.date().month(), time.date().day(),
                          time.time().hour(), time.time().minute(), time.time().second());
@@ -1426,7 +1437,7 @@ void EmuInstance::reset()
     if ((cartType != -1) && ndsSave)
     {
         std::string oldsave = ndsSave->GetPath();
-        std::string newsave = getAssetPath(false, localCfg.GetString("SaveFilePath"), ".sav");
+        std::string newsave = getAssetPath(false, localCfg.GetString("SaveFilePath"), ironSlotTag() + ".sav");
         newsave += instanceFileSuffix();
         if (oldsave != newsave)
             ndsSave->SetPath(newsave, false);
@@ -1886,12 +1897,22 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     u32 savelen = 0;
     std::unique_ptr<u8[]> savedata = nullptr;
 
-    std::string savname = getAssetPath(false, localCfg.GetString("SaveFilePath"), ".sav");
-    std::string origsav = savname;
+    // Duotone: the save slot's file (SaveSelect.h)
+    std::string savname = getAssetPath(false, localCfg.GetString("SaveFilePath"), ironSlotTag() + ".sav");
+    std::string origsav = ironSlotChosen ? savname + instanceFileSuffix() : savname;
     savname += instanceFileSuffix();
 
     FileHandle* sav = Platform::OpenFile(savname, FileMode::Read);
-    if (!sav)
+    if (!sav && ironSlotChosen)
+    {
+        // a new game in this slot
+        if (!Platform::CheckFileWritable(savname))
+        {
+            errorstr = getSavErrorString(savname, false);
+            return false;
+        }
+    }
+    else if (!sav)
     {
         if (!Platform::CheckFileWritable(origsav))
         {
@@ -1907,6 +1928,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         return false;
     }
 
+    printf("Duotone: save slot %d, save file %s%s\n", ironSaveSlot, savname.c_str(), sav ? "" : " (new)");
     if (sav)
     {
         savelen = (u32)Platform::FileLength(sav);
@@ -1915,6 +1937,19 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         savedata = std::make_unique<u8[]>(savelen);
         FileRead(savedata.get(), savelen, 1, sav);
         CloseFile(sav);
+    }
+    // Duotone: a save with a game in it: the quick start skips the title and continues it
+    // (BattlePanel::quickStart). It has a game when the player has a name: u16 characters at the
+    // player block (0x19400) + 4, in the first or the backup copy (+0x26000). A blank save (all
+    // 0xFF) has none, and neither has one the game only set up (it formats an empty save at the
+    // first boot: lots of bytes, name all 0): that one starts a new game, which the quick start's
+    // cover hid while it waited for a map that never came (2026-11-26).
+    ironHasSave = false;
+    for (u32 copy : {0x19404u, 0x19404u + 0x26000u})
+    {
+        if (!savedata || copy + 2 > savelen) continue;
+        const u16 first = savedata[copy] | (savedata[copy + 1] << 8);
+        if (first != 0 && first != 0xFFFF) ironHasSave = true;
     }
 
     NDSCart::NDSCartArgs cartargs {

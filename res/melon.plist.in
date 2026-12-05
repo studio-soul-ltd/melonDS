@@ -4,6 +4,10 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>melonDS</string>
+    <key>CFBundleName</key>
+    <string>Duotone</string>
+    <key>CFBundleDisplayName</key>
+    <string>Duotone</string>
     <key>CFBundleIconFile</key>
     <string>melon.icns</string>
     <key>CFBundleIdentifier</key>
@@ -19,7 +23,7 @@
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.games</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Licensed under GPLv3</string>
+    <string>Duotone, built on melonDS (Arisotura, the melonDS team and contributors). Licensed under GPLv3</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSHighResolutionCapable</key>

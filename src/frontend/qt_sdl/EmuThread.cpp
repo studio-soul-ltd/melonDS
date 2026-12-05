@@ -53,6 +53,10 @@
 #include "GPU3D_Compute.h"
 
 #include "Savestate.h"
+#include "IronDebug.h"
+#include "IronStickGame.h"
+#include "IronControl.h"
+#include "IronEngine.h"
 
 #include "EmuInstance.h"
 
@@ -83,6 +87,10 @@ void EmuThread::attachWindow(MainWindow* window)
     {
         connect(this, SIGNAL(windowLimitFPSChange()), window->actLimitFramerate, SLOT(trigger()));
         connect(this, SIGNAL(swapScreensToggle()), window->actScreenSwap, SLOT(trigger()));
+        connect(this, SIGNAL(menuButtonPressed()), window, SLOT(onMenuButtonPressed()));
+        connect(this, SIGNAL(overlayRequest(int)), window, SLOT(onOverlayRequest(int)));
+        connect(this, SIGNAL(videoSettingsRequest()), window, SLOT(onOpenVideoSettings()));
+        connect(this, SIGNAL(touchScreenClose()), window, SLOT(onCloseTouchScreen()));
     }
 }
 
@@ -101,6 +109,10 @@ void EmuThread::detachWindow(MainWindow* window)
     {
         disconnect(this, SIGNAL(windowLimitFPSChange()), window->actLimitFramerate, SLOT(trigger()));
         disconnect(this, SIGNAL(swapScreensToggle()), window->actScreenSwap, SLOT(trigger()));
+        disconnect(this, SIGNAL(menuButtonPressed()), window, SLOT(onMenuButtonPressed()));
+        disconnect(this, SIGNAL(overlayRequest(int)), window, SLOT(onOverlayRequest(int)));
+        disconnect(this, SIGNAL(videoSettingsRequest()), window, SLOT(onOpenVideoSettings()));
+        disconnect(this, SIGNAL(touchScreenClose()), window, SLOT(onCloseTouchScreen()));
     }
 }
 
@@ -151,12 +163,66 @@ void EmuThread::run()
     emuInstance->fastForwardToggled = false;
     emuInstance->slowmoToggled = false;
 
+    // Duotone: watch for the DS X button (menu) to toggle the bottom-screen overlay
+
+    bool ironTestFastNow = false;   // Duotone: a fast test window, not recording (set each frame below)
     while (emuStatus != emuStatus_Exit)
     {
         if (emuInstance->instanceID == 0)
             MPInterface::Get().Process();
 
         emuInstance->inputProcess();
+
+
+        // Duotone: battle panel (reads battle RAM, presses the game's touch menu)
+        if (emuStatus == emuStatus_Running)
+        {
+            // Duotone debugging (IronDebug.h): this window's DS for reports, the frame number events
+            // carry, and the crash / stuck-screen watcher
+            {
+                static melonDS::NDS* registered[8] = {};
+                const int id = emuInstance->instanceID & 7;
+                if (registered[id] != emuInstance->nds)
+                {
+                    registered[id] = emuInstance->nds;
+                    IronDebug::RegisterInstance(id, emuInstance->nds, "P" + std::to_string(id + 1));
+                    IronDebug::Event(id, "emu", "running %s", emuInstance->baseROMName.c_str());
+                }
+                IronDebug::SetFrame(id, emuInstance->nds->NumFrames);
+                IronDebug::Watch(id, emuInstance->nds);
+            }
+            emuInstance->battlePanel.frame(emuInstance, emuInstance->nds, emuInstance->baseROMDir);
+            {
+                // the analog stick and grid movement (IronStick.h, docs/CONTROLLER.md): the stick
+                // as one D-pad direction; in fast forward a tap = one tile and menus repeat in
+                // real time (before the panel / the game get the buttons)
+                const BattlePanel::MoveCtx mc = emuInstance->battlePanel.moveContext(emuInstance->nds);
+                IronStick::FrameIn fin;
+                fin.context = mc.context;
+                fin.playerState = mc.playerState;
+                fin.stickValid = emuInstance->ironStickValid;
+                fin.sx = emuInstance->ironStickX;
+                fin.sy = emuInstance->ironStickY;
+                fin.touch = emuInstance->ironStickTouch;
+                fin.fast = emuInstance->curFPS > emuInstance->targetFPS * 1.25;   // (last frame's speed)
+                IronStick::Frame(emuInstance->instanceID, emuInstance->nds, emuInstance->inputMask, fin);
+            }
+            emuInstance->battlePanel.gamepad(emuInstance->nds, emuInstance->inputMask);   // D-pad / A / B drive the panel
+            // the game's battle relay asks at each battle's start whether an engine is attached (IronEngine.h)
+            IronEngine::Frame(emuInstance->nds);
+            // Duotone tests: the remote control (IronControl.h; only with IRON_CONTROL set)
+            IronControl::Frame(emuInstance->instanceID, emuInstance, emuInstance->nds, emuInstance->inputMask);
+            emuInstance->battlePanel.watchMenuKey(emuInstance->inputMask);
+            int overlay = emuInstance->battlePanel.takeOverlayRequest();
+            if (overlay) emit overlayRequest(overlay);
+            // "Touch screen" in the feature menu: same as the swap hotkey in "top only" mode
+            if (emuInstance->battlePanel.takeTouchScreenToggle()) emit menuButtonPressed();
+            if (emuInstance->battlePanel.takeTouchScreenClose()) emit touchScreenClose();
+        }
+
+        // (Duotone, 2026-12-03: the DS X button no longer brings up the touch screen: X is the
+        // game's X button (on the map our X menu takes it); the touch screen has its own button
+        // (the phone's TOUCH SCREEN, L2 on a controller, the swap hotkey on the PC))
 
         if (emuInstance->hotkeyPressed(HK_FrameLimitToggle)) emit windowLimitFPSChange();
 
@@ -166,8 +232,11 @@ void EmuThread::run()
 
         if (emuInstance->hotkeyPressed(HK_FullscreenToggle)) emit windowFullscreenToggle();
 
-        if (emuInstance->hotkeyPressed(HK_SwapScreens)) emit swapScreensToggle();
-        if (emuInstance->hotkeyPressed(HK_SwapScreenEmphasis)) emit screenEmphasisToggle();
+        // (Duotone: not on the title screen, which keeps its own layout until the main menu)
+        const bool screenLocked = emuInstance->battlePanel.screenLocked();
+        // (on the map with the game's C-Gear on the touch screen: Duotone's C-Gear page instead)
+        if (emuInstance->hotkeyPressed(HK_SwapScreens) && !screenLocked && !emuInstance->battlePanel.cgearInstead()) emit swapScreensToggle();
+        if (emuInstance->hotkeyPressed(HK_SwapScreenEmphasis) && !screenLocked) emit screenEmphasisToggle();
 
         if (emuStatus == emuStatus_Running || emuStatus == emuStatus_FrameStep)
         {
@@ -259,7 +328,6 @@ void EmuThread::run()
                 emuInstance->nds->TouchScreen(emuInstance->touchX, emuInstance->touchY);
             else
                 emuInstance->nds->ReleaseScreen();
-
             if (emuInstance->hotkeyPressed(HK_Lid))
             {
                 bool lid = !emuInstance->nds->IsLidClosed();
@@ -327,7 +395,21 @@ void EmuThread::run()
             else
             {
                 frontBuffer = emuInstance->nds->GPU.FrontBuffer;
-                emuInstance->drawScreenGL();
+                // Duotone: at turbo (tests: a test battle's start, the remote control's walks and
+                // waits) the window shows at most ~60 frames a second: presenting every emulated
+                // frame blocked in the window server's SwapBuffers for ~40% of the time
+                // (2026-12-01, sampled). Screenshots / recordings read the renderer, not the window.
+                // Test windows (IRON_TEST_FAST, tools/debug/testapp.py) run flat out all the time:
+                // the same cap. A headless one (IRON_HEADLESS) still draws (the panel's tap areas
+                // are set as it paints) but never presents (Screen.cpp: no SwapBuffers).
+                thread_local double lastDraw = 0;   // (per window: each has its own emulator thread)
+                const double nowDraw = SDL_GetPerformanceCounter() * perfCountsSec;
+                const bool capDraw = emuInstance->ironTurbo.load() || ironTestFastNow;
+                if (!capDraw || nowDraw - lastDraw >= 1.0 / 60)
+                {
+                    lastDraw = nowDraw;
+                    emuInstance->drawScreenGL();
+                }
             }
 
 #ifdef MELONCAP
@@ -342,10 +424,23 @@ void EmuThread::run()
             }
             
             if (emuInstance->hotkeyPressed(HK_FastForwardToggle)) emuInstance->fastForwardToggled = !emuInstance->fastForwardToggled;
+            // Duotone: the on-screen fast-forward button
+            if (emuInstance->ironFFToggleReq.exchange(false)) emuInstance->fastForwardToggled = !emuInstance->fastForwardToggled;
             if (emuInstance->hotkeyPressed(HK_SlowMoToggle)) emuInstance->slowmoToggled = !emuInstance->slowmoToggled;
 
             bool enablefastforward = emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled;
+            // Duotone: a test battle starting or being ended runs flat out, silent (BattlePanel::turbo)
+            emuInstance->ironTurbo = emuInstance->battlePanel.turbo();
+            // Duotone co-op: in a room the host's fast forward counts for both games
+            enablefastforward = emuInstance->battlePanel.coopFastForward(enablefastforward);
+            enablefastforward |= emuInstance->ironTurbo.load();   // (after the room's: a test battle's turbo wins)
             bool enableslowmo = emuInstance->hotkeyDown(HK_SlowMo) | emuInstance->slowmoToggled;
+            // Duotone: a test window started by tools/debug/testapp.py (IRON_TEST_FAST=1) runs as
+            // fast as it can all the time (frames, not wall-clock time, are what tests wait on),
+            // except while it records a video: then at the game's speed as before (wall-clock UI
+            // animations look as a player sees them), unless turbo / fast forward is asked for
+            static const bool ironTestFast = getenv("IRON_TEST_FAST") && atoi(getenv("IRON_TEST_FAST")) != 0;
+            ironTestFastNow = ironTestFast && !IronControl::IsRecording(emuInstance->instanceID);
 
             if (useOpenGL)
             {
@@ -362,9 +457,11 @@ void EmuThread::run()
 
             fastforward = enablefastforward;
             slowmo = enableslowmo;
+            emuInstance->ironFastForward = fastforward;   // Duotone: lights the Android fast-forward button
 
             if (slowmo) emuInstance->curFPS = emuInstance->slowmoFPS;
-            else if (fastforward) emuInstance->curFPS = emuInstance->fastForwardFPS;
+            else if (fastforward) emuInstance->curFPS = emuInstance->ironTurbo ? 1000.0 : (IronStick::WantsGameSpeed(emuInstance->instanceID) ? emuInstance->targetFPS : emuInstance->fastForwardFPS);
+            else if (ironTestFastNow) emuInstance->curFPS = 1000.0;   // Duotone: a fast test window (below)
             else if (!emuInstance->doLimitFPS && !emuInstance->doAudioSync) emuInstance->curFPS = 1000.0;
             else emuInstance->curFPS = emuInstance->targetFPS;
 
@@ -383,6 +480,16 @@ void EmuThread::run()
 
             if (emuInstance->doAudioSync && !(fastforward || slowmo))
                 emuInstance->audioSync();
+            if (fastforward) emuInstance->audioFFCollect();   // Duotone: keep all of it for the time stretch
+            // Duotone: the music is played by the emulator (IronMusic); the SPU asks it whether a
+            // channel that starts is the game's music, which is then muted
+            if (emuInstance->ironMusicNDS != emuInstance->nds)
+            {
+                emuInstance->ironMusicNDS = emuInstance->nds;
+                EmuInstance* inst = emuInstance;
+                emuInstance->nds->SPU.IronMuteQuery = [inst](melonDS::u32 ch) { return inst->ironMusic.muteChannel(inst->nds, ch); };
+            }
+            emuInstance->ironMusic.frame(emuInstance->nds);
 
             double frametimeStep = nlines / (emuInstance->curFPS * 263.0);
 
@@ -426,7 +533,13 @@ void EmuThread::run()
                     winUpdateFreq = 1;
                     
                 double actualfps = (59.8261 * 263.0) / nlines;
-                snprintf(melontitle, sizeof(melontitle), "[%d/%.0f] melonDS " MELONDS_VERSION, fps, actualfps);
+                snprintf(melontitle, sizeof(melontitle), "Duotone [%d/%.0f]", fps, actualfps);
+#ifdef __ANDROID__
+                // Duotone: no title bar on Android; the speed goes to the log every ~5 s
+                static int ironFpsLog = 0;
+                if (++ironFpsLog % 5 == 0) Platform::Log(Platform::LogLevel::Info, "Duotone speed: %d fps\n", fps);
+#endif
+
                 changeWindowTitle(melontitle);
             }
         }
@@ -439,7 +552,7 @@ void EmuThread::run()
 
             emit windowUpdate();
 
-            snprintf(melontitle, sizeof(melontitle), "melonDS " MELONDS_VERSION);
+            snprintf(melontitle, sizeof(melontitle), "Duotone");   // (Duotone: the app's name; melonDS in About)
             changeWindowTitle(melontitle);
 
             SDL_Delay(75);

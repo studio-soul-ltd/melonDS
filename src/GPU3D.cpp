@@ -2456,6 +2456,19 @@ bool YSort(Polygon* a, Polygon* b)
     return a->SortKey < b->SortKey;
 }
 
+// Duotone: the field's speech-bubble tail (found 2026-12-03 with control poly3d in a Poke Mart:
+// the only polygon with ID 63, attr 0x3F1F00C0, a white 16-colour textured triangle from the
+// message box's top edge (DS row 148) to the speaker; it exists only while someone talks): a
+// triangle with polygon ID 63 and white vertices (colours 0..0x1FF)
+bool GPU3D::IronIsTail(const Polygon* p) noexcept
+{
+    if (!p || p->NumVertices != 3 || ((p->Attr >> 24) & 0x3F) != 0x3F) return false;
+    for (u32 v = 0; v < p->NumVertices; v++)
+        for (int c = 0; c < 3; c++)
+            if (p->Vertices[v]->FinalColor[c] < 0x1E0) return false;
+    return true;
+}
+
 void GPU3D::VBlank() noexcept
 {
     if (GeometryEnabled)
@@ -2486,6 +2499,17 @@ void GPU3D::VBlank() noexcept
                 }
 
                 RenderNumPolygons = NumPolygons;
+                IronDropped = 0;
+                if (IronDropTail)
+                {
+                    u32 o = 0;
+                    for (u32 i = 0; i < RenderNumPolygons; i++)
+                    {
+                        if (IronIsTail(RenderPolygonRAM[i])) { IronDropped++; continue; }
+                        RenderPolygonRAM[o++] = RenderPolygonRAM[i];
+                    }
+                    RenderNumPolygons = o;
+                }
                 RenderFrameIdentical = false;
             }
             else

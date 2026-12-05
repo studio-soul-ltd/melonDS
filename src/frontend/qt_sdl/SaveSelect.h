@@ -1,0 +1,144 @@
+#ifndef SAVESELECT_H
+#define SAVESELECT_H
+// Duotone: the save screen, shown before the game boots. Six save slots, each its own game:
+// slot 1 = <ROM>.sav (the save from before there were slots), slot n = <ROM>.slot<n>.sav; a second
+// player's window (co-op on one PC) has its own six (<ROM>.sav.2, <ROM>.slot<n>.sav.2). The save
+// states follow the slot (EmuInstance::ironSlotTag).
+//
+// The list on the left shows each slot (name, place, play time, party); the right side shows the
+// picked one in full: player, place, play time, money, Pokedex, badges, party (icon, name, level),
+// when it was last saved, and Play / Delete (a deleted save is renamed to
+// <file>.deleted-<date>-<time>, not removed). Mouse / touch (tap a slot, tap it again to play),
+// keyboard (Up / Down, Enter, Delete, Esc) or the controller's DS buttons (D-pad, A / Start, X =
+// delete, B = back).
+//
+// What is read from a save file (Black 2 / White 2, the first of its two copies; checked against
+// the saves of 2026-11-22):
+//   0x18E00 party: u32 capacity 6, u32 count, 220-byte Pokemon (as in RAM)
+//   0x19400 player: +4 name (8 u16, 0xFFFF ends), +0x1F game version (0x14-0x17), +0x21 gender,
+//           +0x24 play time (u16 hours, u8 minutes, u8 seconds)
+//   0x19580 where the player is: u16 zone (its name from the Z lines of battle_data.tsv), then
+//           fx32 x, height, z (0x19504 is another zone, not where the game continues: a save on
+//           Route 20 had Route 19 there)
+//   0x21100 u32 money, +4 u8 badges (bit n = badge n + 1)
+//   0x21400 Pokedex: +8 caught bits (0x54 bytes, bit n = species n + 1), then 4 seen regions
+//   0x1FF00 event work (u16 Works[431], then the flag bytes): Works[0x66] = story variable 0x4066,
+//           the mirror of the new-game settings (NewGameSetup.h: "off" bits, 0x8000 = chosen; 0 =
+//           all on); the settings themselves are record 2 of our save block (0x4C000 / 0x4DA00,
+//           NewGameSetup::SaveRecordSettings), read first
+// The save date is the file's modification time (melonDS writes the file when the game saves).
+
+#include <map>
+#include <string>
+#include <vector>
+#include <QDateTime>
+#include <QImage>
+#include <QRectF>
+#include <QString>
+#include <QElapsedTimer>
+#include <QTimer>
+#include <QWidget>
+
+class EmuInstance;
+
+struct SaveInfo
+{
+    int slot = 0;
+    std::string path;
+    bool exists = false;   // there is a file
+    bool valid = false;    // with a game in it
+    QString name;
+    int gender = 0;        // 0 boy, 1 girl
+    int hours = 0, minutes = 0;
+    int badges = 0;
+    unsigned money = 0;
+    int zone = -1;
+    int caught = 0, seen = 0;
+    int settings = 0;      // the new-game settings (NewGameSetup bits; 0 = all on, a save from before the page)
+    struct Mon { int species = 0, level = 0; QString name; bool egg = false; };
+    std::vector<Mon> party;
+    QDateTime saved;
+};
+
+class SaveSelect : public QWidget
+{
+    Q_OBJECT
+
+public:
+    static const int Slots = 6;
+    static bool Wanted(const QString& romPath);   // the Duotone ROM
+    static int EnvSlot();                          // IRON_SAVE_SLOT=n (tests): boot slot n, 0 = ask
+    static std::string SavePath(EmuInstance* inst, const QString& romPath, int slot);
+    static SaveInfo Read(const std::string& path, int slot);
+
+    SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* parent);
+    ~SaveSelect() override;
+
+signals:
+    void chosen(int slot);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void keyPressEvent(QKeyEvent* e) override;
+    void mousePressEvent(QMouseEvent* e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
+    bool eventFilter(QObject* o, QEvent* e) override;
+
+private:
+    void reload();
+    void fitParent();
+    void step(int d);
+    void play();
+    void finishPlay();   // (after the pick's flourish) the slot is played
+    void askDelete();
+    void doDelete();
+    void gamepad();
+    void loadData();
+    const QImage& icon(int species);
+    const QImage& portrait(int gender, QSize size);
+    QString place(int zone) const;
+
+    EmuInstance* inst;
+    QString romPath;
+    std::string romDir, assets;
+    std::vector<SaveInfo> saves;
+    int sel = 0;
+    bool confirming = false;    // "Delete this save?"
+    bool confirmDelete = false; // ...with Delete (not Keep) highlighted
+    QString notice;             // a line under the buttons (e.g. a failed delete)
+
+    // layout of the last paint, for taps (window coordinates)
+    QRectF rowRect[Slots], playRect, deleteRect, keepRect;
+    int pressedRow = -1;
+    bool pressedSelected = false;
+
+    QTimer timer;   // the controller, ~60 Hz
+    unsigned lastMask = 0x1000;   // 0x1000: not read yet (buttons held at the start don't count)
+    int repeatDir = 0, repeatWait = 0;
+
+    std::map<int, QString> speciesNames, zoneNames;
+    std::map<int, QImage> icons;
+    QImage portraitSrc[2], portraitScaled[2], logo, checker;
+    QSize portraitFor[2];   // the size portraitScaled was made for
+    bool portraitArt[2] = {false, false};   // portraitSrc is the intro's picture (else the battle sprite)
+    QObject* kyurem = nullptr;   // the 3D Black Kyurem behind it (KyuremView.h; null: its own backdrop)
+    bool picked = false;                  // Play pressed: the flourish is running
+    bool uiHidden = false;                // the hide button: menus hidden so he can be seen alone
+    float uiAlpha = 1.f;                  // the menus' opacity, easing toward shown / hidden
+    void toggleUi();
+    // the volume + hide box above the picked save (VolumeControl in SaveSelect.cpp; the lead,
+    // 2026-12-02): the master volume, and Hide / Show with Kyurem behind
+    QWidget* volume = nullptr;
+    QTimer saveConfig;                    // Config::Save a moment after the last change
+    int volRepeatDir = 0, volRepeatWait = 0;
+    void placeVolume();
+    int masterVolume();
+    float musicGain();
+    void setMasterVolume(int v, bool done);
+    void toggleMute();
+    void nudgeVolume(int dir);
+    class IronSaveMusic* music = nullptr; // the title screen's music (IronSaveMusic.h; null: none / muted)
+    QElapsedTimer pickedAt;               // since Play (the cards fade out over Kyurem's close-up)
+};
+
+#endif

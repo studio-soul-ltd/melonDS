@@ -159,6 +159,10 @@ signals:
     void windowFullscreenToggle();
 
     void swapScreensToggle();
+    void menuButtonPressed();
+    void videoSettingsRequest();   // Duotone: "Video settings" in the feature menu
+    void touchScreenClose();       // Duotone: an event ended: hide the touch screen
+    void overlayRequest(int show);   // +1 bottom screen, +2 bottom screen at 16:9, -1 back
     void screenEmphasisToggle();
 
     void syncVolumeLevel();

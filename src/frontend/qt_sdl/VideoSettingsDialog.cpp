@@ -44,6 +44,9 @@ void VideoSettingsDialog::setEnabled()
 
     bool softwareRenderer = renderer == renderer3D_Software;
     ui->cbGLDisplay->setEnabled(softwareRenderer);
+#ifdef __ANDROID__
+    ui->cbGLDisplay->setEnabled(false);   // Duotone Android build: the screen always uses OpenGL ES
+#endif
     ui->cbSoftwareThreaded->setEnabled(softwareRenderer);
     ui->cbxGLResolution->setEnabled(!softwareRenderer);
     ui->cbBetterPolygons->setEnabled(renderer == renderer3D_OpenGL);
@@ -82,7 +85,7 @@ VideoSettingsDialog::VideoSettingsDialog(QWidget* parent) : QDialog(parent), ui(
     ui->rb3DOpenGL->setEnabled(false);
 #endif
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
     ui->rb3DCompute->setEnabled(false);
 #endif
 

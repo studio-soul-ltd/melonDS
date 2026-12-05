@@ -80,6 +80,7 @@
 #include "ArchiveUtil.h"
 #include "CameraManager.h"
 #include "Window.h"
+#include "SaveSelect.h"
 #include "AboutDialog.h"
 
 using namespace melonDS;
@@ -259,7 +260,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
 
     showOSD = windowCfg.GetBool("ShowOSD");
 
-    setWindowTitle("melonDS " MELONDS_VERSION);
+    setWindowTitle("Duotone");   // Duotone: the app's name (melonDS is credited in About)
     setAttribute(Qt::WA_DeleteOnClose);
     setAcceptDrops(true);
     setFocusPolicy(Qt::ClickFocus);
@@ -672,7 +673,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         }
         {
             QMenu * menu = menubar->addMenu("Help");
-            actAbout = menu->addAction("About...");
+            actAbout = menu->addAction("About Duotone...");
             connect(actAbout, &QAction::triggered, this, [&]
             {
                 auto dialog = AboutDialog(this);
@@ -681,6 +682,19 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         }
 
         setMenuBar(menubar);
+#ifdef IRON_RELEASE
+        // Duotone player build (docs/RELEASE.md): no save states (the lead, 2026-11-27: the game's
+        // own save only), cheats or RAM search. The actions stay (melonDS enables them by name)
+        // but are hidden, and hidden actions' shortcuts don't fire; the slots refuse too.
+        for (QAction* a : actSaveState) if (a) qobject_cast<QMenu*>(a->parent())->menuAction()->setVisible(false);
+        for (QAction* a : actLoadState) if (a) qobject_cast<QMenu*>(a->parent())->menuAction()->setVisible(false);
+        for (QAction* a : {actUndoStateLoad, actEnableCheats, actSetupCheats, actRAMInfo})
+            if (a) a->setVisible(false);
+        localCfg.SetBool("EnableCheats", false);
+#endif
+#ifdef __ANDROID__
+        menubar->hide();   // Duotone Android build: the feature menu and touch controls instead
+#endif
 
         if (localCfg.GetString("Firmware.Username") == "Arisotura")
             actMPNewInstance->setText("Fart");
@@ -703,10 +717,40 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         // if the window was closed in fullscreen do not restore this
         setWindowState(windowState() & ~Qt::WindowFullScreen);
     }
+    // Duotone: a headless test window (IRON_HEADLESS=1, tools/debug/testapp.py): shown (its
+    // OpenGL context needs a native window) but fully see-through, never focused, clicks go
+    // through it, at the bottom of the window stack; it never presents a frame (Screen.cpp).
+    // Screenshots and recordings are made from the renderer's output as before, same pixels.
+    if (getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0)
+    {
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        setWindowFlags(windowFlags() | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput | Qt::WindowStaysOnBottomHint);
+        setWindowOpacity(0.0);
+    }
     show();
 
     panel = nullptr;
     createScreenPanel();
+
+#ifndef __ANDROID__
+    // Duotone: a fresh config (no saved Geometry: a player's first start) opens at a size to play
+    // at, not melonDS's DS-sized window (it opened at 200 x 132 under the first-start page, then
+    // 256 x 192 once the game booted): 16:9 for the top-only layout, 1280 x 720 or 80 % of the
+    // screen when that's smaller, centred. The second window of a pair (make coop-play) and
+    // headless test windows keep their sizes.
+    if (geom.empty() && windowID == 0 && !(getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0))
+    {
+        const QRect avail = screen()->availableGeometry();
+        int w = std::min(1280, int(avail.width() * 0.8)), h = w * 9 / 16;
+        if (h > avail.height() * 0.8) { h = int(avail.height() * 0.8); w = h * 16 / 9; }
+        const QMenuBar* bar = hasMenu ? menuBar() : nullptr;
+        const int menuH = bar && !bar->isNativeMenuBar() && bar->isVisible() ? bar->sizeHint().height() : 0;
+        resize(std::max(w, 256), std::max(h, 192) + menuH);
+        QRect frame = frameGeometry();
+        frame.moveCenter(avail.center());
+        move(frame.topLeft());
+    }
+#endif
 
     if (hasMenu)
     {
@@ -828,6 +872,10 @@ void MainWindow::saveEnabled(bool enabled)
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    // Duotone: a temporary bottom-screen layout (title screen, Bianca's scene, Bag / Pokemon)
+    // goes back first, so it isn't saved as the user's layout
+    onOverlayRequest(-1);
+
     if (emuInstance)
     {
         if (windowID == 0)
@@ -863,6 +911,11 @@ void MainWindow::createScreenPanel()
 
     hasOGL = globalCfg.GetBool("Screen.UseGL") ||
             (globalCfg.GetInt("3D.Renderer") != renderer3D_Software);
+#ifdef __ANDROID__
+    // Duotone Android build: always the native panel (it draws through OpenGL ES itself);
+    // the OpenGL renderer gets its own context (AndroidGL)
+    hasOGL = false;
+#endif
 
     if (hasOGL)
     {
@@ -921,6 +974,14 @@ GL::Context* MainWindow::getOGLContext()
 
 void MainWindow::initOpenGL()
 {
+#ifdef __ANDROID__
+    if (auto* np = qobject_cast<ScreenPanelNative*>(panel))
+    {
+        if (!AndroidGL::InitEmuContext(np->glView))
+            Log(Platform::LogLevel::Error, "Duotone: no OpenGL ES context for the renderer\n");
+        return;
+    }
+#endif
     if (!hasOGL) return;
 
     ScreenPanelGL* glpanel = static_cast<ScreenPanelGL*>(panel);
@@ -929,6 +990,10 @@ void MainWindow::initOpenGL()
 
 void MainWindow::deinitOpenGL()
 {
+#ifdef __ANDROID__
+    AndroidGL::DeinitEmuContext();
+    return;
+#endif
     if (!hasOGL) return;
 
     ScreenPanelGL* glpanel = static_cast<ScreenPanelGL*>(panel);
@@ -937,6 +1002,9 @@ void MainWindow::deinitOpenGL()
 
 void MainWindow::setGLSwapInterval(int intv)
 {
+#ifdef __ANDROID__
+    return;   // the view follows the display
+#endif
     if (!hasOGL) return;
 
     ScreenPanelGL* glpanel = static_cast<ScreenPanelGL*>(panel);
@@ -946,6 +1014,10 @@ void MainWindow::setGLSwapInterval(int intv)
 
 void MainWindow::makeCurrentGL()
 {
+#ifdef __ANDROID__
+    AndroidGL::MakeCurrent();
+    return;
+#endif
     if (!hasOGL) return;
 
     ScreenPanelGL* glpanel = static_cast<ScreenPanelGL*>(panel);
@@ -955,6 +1027,10 @@ void MainWindow::makeCurrentGL()
 
 void MainWindow::releaseGL()
 {
+#ifdef __ANDROID__
+    AndroidGL::Release();
+    return;
+#endif
     if (!hasOGL) return;
 
     ScreenPanelGL* glpanel = static_cast<ScreenPanelGL*>(panel);
@@ -964,6 +1040,10 @@ void MainWindow::releaseGL()
 
 void MainWindow::drawScreenGL()
 {
+#ifdef __ANDROID__
+    if (auto* np = qobject_cast<ScreenPanelNative*>(panel)) AndroidGL::FrameDone(np->glView);
+    return;
+#endif
     if (!hasOGL) return;
 
     ScreenPanelGL* glpanel = static_cast<ScreenPanelGL*>(panel);
@@ -973,7 +1053,25 @@ void MainWindow::drawScreenGL()
 
 void MainWindow::keyPressEvent(QKeyEvent* event)
 {
+    // Duotone: on the name screen the keyboard types the name (repeats too: Backspace)
+    if (emuInstance->battlePanel.typeKey(event->text(), event->key())) return;
     if (event->isAutoRepeat()) return;
+
+    // Duotone: 1-4 pick on the battle panel, 5 or Backspace = Back; outside battle 1-9
+    // pick a row of the game's menu (text overlay)
+    if (event->key() >= Qt::Key_1 && event->key() <= Qt::Key_9
+        && emuInstance->battlePanel.key(event->key() - Qt::Key_0))
+        return;
+    if (event->key() == Qt::Key_Backspace && emuInstance->battlePanel.key(0))
+        return;
+    // Duotone: T opens / closes the stat training mini-games (outside battle)
+    if (event->key() == Qt::Key_T) { emuInstance->battlePanel.toggleTraining(); return; }
+    // Duotone: P opens / closes the route Pokedex (outside battle)
+    if (event->key() == Qt::Key_P) { emuInstance->battlePanel.toggleRouteDex(); return; }
+    // Duotone: M opens / closes the feature menu (the round button bottom-right)
+    if (event->key() == Qt::Key_M) { emuInstance->battlePanel.toggleMenu(); return; }
+    // Duotone: B opens / closes "Test battles" (on the map)
+    if (event->key() == Qt::Key_B) { emuInstance->battlePanel.toggleTestBattles(); return; }
 
     // TODO!! REMOVE ME IN RELEASE BUILDS!!
     //if (event->key() == Qt::Key_F11) emuInstance->getNDS()->debug(0);
@@ -1122,6 +1220,30 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
     if (!verifySetup())
     {
         return false;
+    }
+
+    // Duotone: our ROM first shows the save screen (SaveSelect.h) in place of the screen, then
+    // boots the slot picked there. IRON_SAVE_SLOT=n (tests) boots slot n straight away.
+    if (boot && !file.isEmpty() && !emuInstance->ironSlotAsked && SaveSelect::Wanted(file.first()))
+    {
+        emuInstance->ironSlotAsked = true;
+        if (int slot = SaveSelect::EnvSlot())
+            emuInstance->ironSaveSlot = slot;
+        else
+        {
+            auto* picker = new SaveSelect(emuInstance, file.first(), this);
+            panel->hide();
+            connect(picker, &SaveSelect::chosen, this, [this, picker, file, gbafile](int slot) {
+                emuInstance->ironSaveSlot = slot;
+                emuInstance->ironSlotChosen = true;
+                picker->hide();
+                picker->deleteLater();
+                panel->show();
+                panel->setFocus();
+                preloadROMs(file, gbafile, true);
+            });
+            return true;
+        }
     }
 
     bool gbaloaded = false;
@@ -1566,6 +1688,9 @@ void MainWindow::onEjectGBACart()
 
 void MainWindow::onSaveState()
 {
+#ifdef IRON_RELEASE
+    return;   // the player build (docs/RELEASE.md)
+#endif
     int slot = ((QAction*)sender())->data().toInt();
 
     QString filename;
@@ -1601,6 +1726,9 @@ void MainWindow::onSaveState()
 
 void MainWindow::onLoadState()
 {
+#ifdef IRON_RELEASE
+    return;   // the player build (docs/RELEASE.md)
+#endif
     int slot = ((QAction*)sender())->data().toInt();
 
     QString filename;
@@ -1644,6 +1772,9 @@ void MainWindow::onLoadState()
 
 void MainWindow::onUndoStateLoad()
 {
+#ifdef IRON_RELEASE
+    return;   // the player build (docs/RELEASE.md)
+#endif
     emuThread->undoStateLoad();
 
     emuInstance->osdAddMessage(0, "State load undone");
@@ -1742,6 +1873,9 @@ void MainWindow::onOpenPowerManagement()
 
 void MainWindow::onEnableCheats(bool checked)
 {
+#ifdef IRON_RELEASE
+    checked = false;   // the player build: no cheats
+#endif
     localCfg.SetBool("EnableCheats", checked);
     emuThread->enableCheats(checked);
 
@@ -1753,6 +1887,9 @@ void MainWindow::onEnableCheats(bool checked)
 
 void MainWindow::onSetupCheats()
 {
+#ifdef IRON_RELEASE
+    return;   // the player build (docs/RELEASE.md)
+#endif
     emuThread->emuPause();
 
     CheatsDialog* dlg = CheatsDialog::openDlg(this);
@@ -1773,6 +1910,9 @@ void MainWindow::onROMInfo()
 
 void MainWindow::onRAMInfo()
 {
+#ifdef IRON_RELEASE
+    return;   // the player build (docs/RELEASE.md)
+#endif
     RAMInfoDialog* dlg = RAMInfoDialog::openDlg(this);
 }
 
@@ -2089,16 +2229,10 @@ void MainWindow::onChangeScreenSwap(bool checked)
 {
     windowCfg.SetBool("ScreenSwap", checked);
 
-    // Swap between top and bottom screen when displaying one screen.
+    // Duotone: in "top only" mode, swap shows/hides the bottom screen as an
+    // overlay over the top screen (ScreenLayout::Setup) instead of switching to it.
     int sizing = windowCfg.GetInt("ScreenSizing");
-    if (sizing == screenSizing_TopOnly)
-    {
-        // Bottom Screen.
-        sizing = screenSizing_BotOnly;
-        actScreenSizing[screenSizing_TopOnly]->setChecked(false);
-        actScreenSizing[sizing]->setChecked(true);
-    }
-    else if (sizing == screenSizing_BotOnly)
+    if (sizing == screenSizing_BotOnly)
     {
         // Top Screen.
         sizing = screenSizing_TopOnly;
@@ -2108,6 +2242,72 @@ void MainWindow::onChangeScreenSwap(bool checked)
     windowCfg.SetInt("ScreenSizing", sizing);
 
     emit screenLayoutChange();
+}
+
+void MainWindow::onCloseTouchScreen()
+{
+    // Duotone: in "top only" mode the swap setting shows the bottom screen as an overlay;
+    // turn it off (the Bag / Pokemon switch to "bottom only" is the battle panel's, not this)
+    if (windowCfg.GetInt("ScreenSizing") == screenSizing_TopOnly && actScreenSwap->isChecked())
+    {
+        if (panel && panel->closeOverlayAnimated()) return;   // portrait: it slides down first
+        actScreenSwap->trigger();
+    }
+}
+
+void MainWindow::ironToggleSwap()
+{
+    // Duotone portrait: the touch screen has slid down; now it's turned off
+    if (windowCfg.GetInt("ScreenSizing") == screenSizing_TopOnly && actScreenSwap->isChecked())
+        actScreenSwap->trigger();
+}
+
+void MainWindow::onMenuButtonPressed()
+{
+    // Duotone: the DS X button opens the in-game menu; in "top only" mode it
+    // also toggles the bottom-screen overlay.
+    // Not on the title screen: it shows its own layout until the main menu
+    if (emuInstance && emuInstance->battlePanel.screenLocked()) return;
+    if (windowCfg.GetInt("ScreenSizing") == screenSizing_TopOnly)
+    {
+        // portrait: closing slides the touch screen down first (opening slides it up by itself)
+        if (actScreenSwap->isChecked() && panel && panel->closeOverlayAnimated()) return;
+        actScreenSwap->trigger();
+    }
+}
+
+void MainWindow::onOverlayRequest(int show)
+{
+    // Duotone: the battle panel switches the window to the bottom screen for the touch
+    // screens Bag / Pokemon, and back to the previous layout when the game leaves them.
+    // show = 2: the bottom screen in the window's shape (Bianca's starter scene, the title screen:
+    // 3D drawn on the bottom screen, which the game's cameras widen to the shown shape)
+    static int savedSizing = -1, savedAspectBot = -1;
+    static bool savedSwap = false;
+    auto setAspectBot = [&](int id)
+    {
+        if (windowCfg.GetInt("ScreenAspectBot") == id) return;
+        for (int i = 0; i < AspectRatiosNum; i++)
+            if (aspectRatios[i].id == id) { actScreenAspectBot[i]->trigger(); return; }
+    };
+    if (show > 0)
+    {
+        if (savedAspectBot < 0) savedAspectBot = windowCfg.GetInt("ScreenAspectBot");
+        setAspectBot(show == 2 ? 3 : savedAspectBot);   // 3 = the window's shape
+        if (savedSizing >= 0) return;   // already switched
+        savedSizing = windowCfg.GetInt("ScreenSizing");
+        savedSwap = actScreenSwap->isChecked();
+        if (savedSwap) actScreenSwap->trigger();   // in "bottom only", swap would show the top screen
+        if (savedSizing != screenSizing_BotOnly) actScreenSizing[screenSizing_BotOnly]->trigger();
+    }
+    else
+    {
+        if (savedSizing < 0) return;
+        if (windowCfg.GetInt("ScreenSizing") != savedSizing) actScreenSizing[savedSizing]->trigger();
+        if (actScreenSwap->isChecked() != savedSwap) actScreenSwap->trigger();
+        if (savedAspectBot >= 0) setAspectBot(savedAspectBot);
+        savedSizing = savedAspectBot = -1;
+    }
 }
 
 void MainWindow::onChangeScreenSizing(QAction* act)
@@ -2316,6 +2516,20 @@ void MainWindow::onUpdateVideoSettings(bool glchange)
 
     auto childwins = findChildren<MainWindow *>(nullptr);
 
+#ifdef __ANDROID__
+    // Duotone Android build: the panel stays (it always draws through OpenGL ES); only the
+    // renderer's own context is stopped or started
+    if (glchange)
+    {
+        bool nowGL = globalCfg.GetInt("3D.Renderer") != renderer3D_Software;
+        emuThread->emuPause();
+        if (!nowGL) emuThread->deinitContext(windowID);
+        emuThread->updateVideoSettings();
+        if (nowGL) emuThread->initContext(windowID);
+        emuThread->emuUnpause();
+        return;
+    }
+#endif
     bool hadOGL = hasOGL;
     if (glchange)
     {
@@ -2365,3 +2579,31 @@ void MainWindow::onUpdateVideoSettings(bool glchange)
         emuThread->emuUnpause();
     }
 }
+
+#ifdef _WIN32
+// (last in the file: <windows.h>'s macros reach nothing after it)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+// Duotone: Windows keeps a window no larger than the desktop (WM_GETMINMAXINFO's max track size).
+// Test windows on the PCs run over SSH on a 1024 x 768 desktop, so a test asking for 1280 x 720
+// (control window_size) got a 1028-wide screen panel and every layout check at that size failed
+// (the suites, 2026-12-03). A headless test window (IRON_HEADLESS=1, never shown) lifts the limit;
+// a player's window keeps Windows' rule.
+bool MainWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
+{
+    static const bool headless = getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0;
+    MSG* msg = static_cast<MSG*>(message);
+    if (headless && msg && msg->message == WM_GETMINMAXINFO)
+    {
+        MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(msg->lParam);
+        mmi->ptMaxTrackSize.x = mmi->ptMaxSize.x = 16384;
+        mmi->ptMaxTrackSize.y = mmi->ptMaxSize.y = 16384;
+        *result = 0;
+        return true;
+    }
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+#endif

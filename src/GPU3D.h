@@ -323,6 +323,12 @@ public:
 
     std::array<Polygon*,2048> RenderPolygonRAM {};
     u32 RenderNumPolygons = 0;
+    // Duotone (TextUI, a shop's talk): the game's speech-bubble tail is a 3D polygon (ID 63,
+    // white: IronIsTail); while set, such polygons are left out of the frame. IronDropped = how many
+    // the last frame left out (tests: control poly3d)
+    bool IronDropTail = false;
+    u32 IronDropped = 0;
+    static bool IronIsTail(const Polygon* p) noexcept;
 
     u32 FlushRequest = 0;
     u32 FlushAttributes = 0;

@@ -49,6 +49,7 @@ public:
     void Blit(const GPU& gpu) override;
 
     void BindOutputTexture(int buffer) override;
+    unsigned GetOutputTextureID(int buffer) const;   // Duotone Android: drawn by the screen view
 
     static std::unique_ptr<GLRenderer> New() noexcept;
 private:
@@ -159,6 +160,11 @@ private:
     GLuint PixelbufferID {};
 
     GLuint MainFramebuffer {}, DownscaleFramebuffer {};
+    // Duotone: copies of the depth and attribute buffers that the final passes (fog, edge
+    // marking) read. They used to sample the textures still attached to MainFramebuffer
+    // (a feedback loop: undefined in GL, and macOS / Android drivers read nothing useful,
+    // so no DS fog was drawn at all)
+    GLuint FinalPassFramebuffer {}, DepthCopyTex {}, AttrCopyTex {};
     u32 Framebuffer[256*192] {};
 };
 }

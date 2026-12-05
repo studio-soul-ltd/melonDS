@@ -220,6 +220,10 @@ private slots:
     void onChangeScreenGap(QAction* act);
     void onChangeScreenLayout(QAction* act);
     void onChangeScreenSwap(bool checked);
+    void onCloseTouchScreen();   // Duotone: hide the bottom-screen overlay if it shows
+    void onMenuButtonPressed();
+    void ironToggleSwap();   // Duotone portrait: after the touch screen's slide down
+    void onOverlayRequest(int show);
     void onChangeScreenSizing(QAction* act);
     void onChangeScreenAspect(QAction* act);
     void onChangeIntegerScaling(bool checked);
@@ -243,6 +247,10 @@ private slots:
 
 private:
     virtual void closeEvent(QCloseEvent* event) override;
+#ifdef _WIN32
+    // Duotone: a headless test window may be larger than the desktop (Window.cpp)
+    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
+#endif
 
     QStringList currentROM;
     QStringList currentGBAROM;

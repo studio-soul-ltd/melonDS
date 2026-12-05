@@ -22,6 +22,7 @@
 #include <optional>
 #include <deque>
 #include <map>
+#include <set>
 
 #include <QWidget>
 #include <QImage>
@@ -29,6 +30,7 @@
 #include <QScreen>
 #include <QCloseEvent>
 #include <QTimer>
+#include <QElapsedTimer>
 
 #include "glad/glad.h"
 #include "ScreenLayout.h"
@@ -50,6 +52,8 @@ const struct { int id; float ratio; const char* label; } aspectRatios[] =
 constexpr int AspectRatiosNum = sizeof(aspectRatios) / sizeof(aspectRatios[0]);
 
 
+#include "TouchControls.h"
+
 class ScreenPanel : public QWidget
 {
     Q_OBJECT
@@ -61,6 +65,9 @@ public:
     void setFilter(bool filter);
 
     void setMouseHide(bool enable, int delay);
+    // Duotone portrait: the touch screen slides down before it's turned off (true: a slide
+    // started; the swap setting is toggled at its end through MainWindow::ironToggleSwap)
+    bool closeOverlayAnimated();
 
     QTimer* setupMouseTimer();
     void updateMouseTimer();
@@ -96,6 +103,54 @@ protected:
     int numScreens;
 
     bool touching = false;
+    // Duotone: on-screen DS buttons (Android build) and the finger that isn't on one
+    TouchControls touchControls;
+    bool showTouchControls = false;
+    // Duotone portrait (a window taller than wide): the touch screen overlay slides up from the
+    // bottom (overlaySlide 0 -> 1, eased, ~0.26 s) and back down before it closes; while it's up
+    // the on-screen buttons are hidden (it replaces them)
+    float overlaySlide = 1.f;
+    int slideDir = 0;                 // +1 opening, -1 closing, 0 still
+    QElapsedTimer slideClock;
+    QTimer* slideTimer = nullptr;
+    bool lastOverlayOn = false, portraitOverlay = false;
+    void startSlide(int dir);
+    void slideTick();
+#ifdef __ANDROID__
+    // Duotone: the phone keyboard types on the name screen
+    bool imeUp = false;
+    bool imeSeen = false;   // the phone keyboard has been seen up since it was asked for
+    QString imeName;
+    void imeCheck();
+    int insetTicks = 0;   // ticks until the phone's cutout / corners are read again
+    bool keepScreenOn = false;   // FLAG_KEEP_SCREEN_ON set (a game running: keepScreenOnCheck)
+    void keepScreenOnCheck();
+    QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
+    void inputMethodEvent(QInputMethodEvent* event) override;
+#endif
+    int pointerId = -1;           // the finger used as pointer (overlays / DS touch screen)
+    bool pointerOnDS = false;     // ...and it is touching the DS screen
+    melonDS::u32 touchHeld = 0;   // DS key bits held through the controls
+    // Duotone: each finger's on-screen button and every finger down, kept between events (user,
+    // 2026-11-26: couldn't hold a direction and B together). Qt 6 only lists the fingers that
+    // changed in a touch event, not the ones resting still: rebuilding the held keys from one
+    // event dropped a still finger's button (the direction let go when B was pressed).
+    std::map<int, melonDS::u32> fingerKeys;
+    std::set<int> fingersDown;
+    void stickRelease();          // the on-screen stick lets go (TouchControls::Stick)
+public:
+    // Duotone: one touch event's fingers (touchEvent), a test's (IronControl `touch`) or the mouse
+    // on a PC showing the on-screen controls (IRON_TOUCH_CONTROLS=1)
+    struct Finger { int id; QPointF pos; bool pressed, released; };
+    void fingers(const std::vector<Finger>& pts, bool ended, bool isUpdate);
+    bool touchControlsShown() const { return showTouchControls; }
+    void setTouchControlsShown(bool on) { showTouchControls = on; if (!on) stickRelease(); }
+protected:
+    bool mouseTraining = false;
+    bool mouseFinger = false;     // the mouse button went down as a finger (IRON_TOUCH_CONTROLS)   // the mouse button went down on stat training
+    bool pointerOnPanel = false;  // Duotone: the finger / mouse went down on an overlay (drags and lifts go to it)
+    bool mouseOnPanel = false;
+    void wheelEvent(QWheelEvent* event) override;
 
     bool mouseHide;
     int mouseHideDelay;
@@ -153,16 +208,37 @@ protected:
 };
 
 
-class ScreenPanelNative : public ScreenPanel
+#ifdef __ANDROID__
+#include "AndroidGLView.h"
+#define IRON_PANEL_BASES public ScreenPanel, public AndroidGL::Owner
+#else
+#define IRON_PANEL_BASES public ScreenPanel
+#endif
+
+class ScreenPanelNative : IRON_PANEL_BASES
 {
     Q_OBJECT
 
 public:
     explicit ScreenPanelNative(QWidget* parent);
     virtual ~ScreenPanelNative();
+    // the panel's picture (screens unless already drawn, overlays, OSD); Duotone Android
+    // build: called by the OpenGL view
+    void paintContent(QPainter& painter, const QRect& rect, bool screensDrawn = false)
+#ifdef __ANDROID__
+        override
+#endif
+        ;
+#ifdef __ANDROID__
+    bool androidFrame(AndroidGL::Frame& f) override;   // the GL renderer's output, for the view
+    QWidget* glView = nullptr;   // AndroidGL view: QPainter and the 3D output on the GPU
+#endif
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+#ifdef __ANDROID__
+    void resizeEvent(QResizeEvent* event) override;
+#endif
 
 private:
     void setupScreenLayout() override;
@@ -194,8 +270,11 @@ public:
 
     GL::Context* getContext() { return glContext.get(); }
 
-    void transferLayout();
+    void transferLayout(bool force = false);
 protected:
+    // Duotone: shown again after being hidden (the first-start page hides it, FirstStart.cpp):
+    // the drawing surface is brought to the panel's current size (transferLayout(true))
+    void showEvent(QShowEvent* event) override;
 
     qreal devicePixelRatioFromScreen() const;
     int scaledWindowWidth() const;
@@ -213,6 +292,12 @@ private:
     GLuint screenTexture;
     GLuint screenShaderProgram;
     GLint screenShaderTransformULoc, screenShaderScreenSizeULoc;
+    // Duotone: the screen effect program (IronFx.h: shaders/mega_burst.glsl), built when an
+    // effect first runs and again when the files change; 0 = none / failed (then drawn plainly)
+    GLuint fxProgram = 0;
+    long long fxStamp = -1;
+    int fxPoll = 0;
+    bool useFxProgram();
 
     QMutex screenSettingsLock;
     WindowInfo windowInfo;
@@ -228,6 +313,15 @@ private:
     std::map<unsigned int, GLuint> osdTextures;
 
     GLuint logoTexture;
+
+    // Duotone: battle panel, cached as a texture and redrawn when it changes
+    GLuint panelTexture = 0;
+    melonDS::u32 panelVersion = 0;
+    int panelW = 0, panelH = 0;
+    // Duotone: the field popups' animation alone repaints a part (card fqe2x193): the version
+    // without their ticks at the last whole rebuild, and the picture kept for the parts
+    melonDS::u32 panelBase = 0;
+    QImage panelImage;
 
     void osdRenderItem(OSDItem* item) override;
     void osdDeleteItem(OSDItem* item) override;

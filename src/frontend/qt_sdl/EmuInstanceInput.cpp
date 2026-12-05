@@ -24,6 +24,7 @@
 #include "SDL_sensor.h"
 #include "main.h"
 #include "Config.h"
+#include "IronStickGame.h"
 
 using namespace melonDS;
 
@@ -131,6 +132,7 @@ void EmuInstance::inputLoadConfig()
     }
 
     setJoystick(localCfg.GetInt("JoystickID"));
+    IronStick::Load(globalCfg);   // Duotone: the analog stick's settings (Settings page, Controls)
     SDL_UnlockMutex(joyMutex.get());
 }
 
@@ -430,15 +432,120 @@ void EmuInstance::inputProcess()
         openJoystick();
     }
 
+    // Duotone: the analog stick (IronStick.h). Read here as a position; IronStick::Frame turns it
+    // into one D-pad direction (dead zone, four ways with hysteresis). While it's on, the stick's
+    // own axes no longer press Up / Down / Left / Right through their bindings (raw thresholds:
+    // both axes at once on a diagonal, flickering), only its buttons / hat still do.
+    const IronStick::Settings stickCfg = IronStick::Current();
+    int stickAxis[2] = {-1, -1};
+    ironStickValid = false;
+#ifndef __ANDROID__
+    if (stickCfg.stick && joystick && !ironTestStickOwned)
+    {
+        Sint16 ax = 0, ay = 0;
+        if (controller)
+        {
+            const SDL_GameControllerAxis cx = stickCfg.side ? SDL_CONTROLLER_AXIS_RIGHTX : SDL_CONTROLLER_AXIS_LEFTX;
+            const SDL_GameControllerAxis cy = stickCfg.side ? SDL_CONTROLLER_AXIS_RIGHTY : SDL_CONTROLLER_AXIS_LEFTY;
+            ax = SDL_GameControllerGetAxis(controller, cx);
+            ay = SDL_GameControllerGetAxis(controller, cy);
+            SDL_GameControllerButtonBind bx = SDL_GameControllerGetBindForAxis(controller, cx);
+            SDL_GameControllerButtonBind by = SDL_GameControllerGetBindForAxis(controller, cy);
+            if (bx.bindType == SDL_CONTROLLER_BINDTYPE_AXIS) stickAxis[0] = bx.value.axis;
+            if (by.bindType == SDL_CONTROLLER_BINDTYPE_AXIS) stickAxis[1] = by.value.axis;
+            ironStickValid = true;
+        }
+        else if (SDL_JoystickNumAxes(joystick) >= (stickCfg.side ? 4 : 2))
+        {
+            stickAxis[0] = stickCfg.side ? 2 : 0;
+            stickAxis[1] = stickCfg.side ? 3 : 1;
+            ax = SDL_JoystickGetAxis(joystick, stickAxis[0]);
+            ay = SDL_JoystickGetAxis(joystick, stickAxis[1]);
+            ironStickValid = true;
+        }
+        ironStickX = std::max(-1.f, ax / 32767.f);
+        ironStickY = std::max(-1.f, ay / 32767.f);
+    }
+#endif
+#ifdef __ANDROID__
+    // Duotone: a controller on Android (no SDL joysticks there: DuotoneActivity.java reads it and
+    // hands it over, IronStick::Pad; docs/CONTROLLER.md "Android"). The chosen stick goes into
+    // IronStick as the PC's does; with the stick off it presses the D-pad half way out, like the
+    // PC's raw bindings. Buttons, the hat and the D-pad keys go in below (padDS).
+    const IronStick::PadState pad = IronStick::Pad();
+    u32 padDS = IronStick::PadToDS(pad.bits, pad.hx, pad.hy, stickCfg.padByLabel);
+    if (pad.devices > 0 || pad.used)
+    {
+        const float sx = stickCfg.side ? pad.rx : pad.lx, sy = stickCfg.side ? pad.ry : pad.ly;
+        if (stickCfg.stick) { ironStickValid = true; ironStickX = sx; ironStickY = sy; }
+        else
+        {
+            if (pad.lx > 0.5f) padDS |= 1u << 4;
+            if (pad.lx < -0.5f) padDS |= 1u << 5;
+            if (pad.ly < -0.5f) padDS |= 1u << 6;
+            if (pad.ly > 0.5f) padDS |= 1u << 7;
+        }
+    }
+    // the buttons the phone has on screen and the PC on keys: R2 = fast forward (on / off), L2 =
+    // the touch screen (as the TOUCH SCREEN button), the right stick's click / the controller's
+    // home button = our menu (the round button)
+    {
+        static u32 lastHot[8] = {};
+        const u32 hot = (pad.bits & (IronStick::PadL2 | IronStick::PadR2 | IronStick::PadThumbR | IronStick::PadMode))
+                        | (pad.lt > 0.6f ? IronStick::PadL2 : 0) | (pad.rt > 0.6f ? IronStick::PadR2 : 0);
+        const u32 fresh = hot & ~lastHot[instanceID & 7];
+        lastHot[instanceID & 7] = hot;
+        if (fresh & IronStick::PadR2) ironFFToggleReq = true;
+        if ((fresh & IronStick::PadL2) && mainWindow)
+            QMetaObject::invokeMethod(mainWindow, "onMenuButtonPressed", Qt::QueuedConnection);
+        if (fresh & (IronStick::PadThumbR | IronStick::PadMode))
+            QMetaObject::invokeMethod(qApp, [this]() { battlePanel.toggleMenu(); }, Qt::QueuedConnection);
+    }
+#endif
+    // Duotone: the phone's on-screen stick (TouchControls; docs/CONTROLLER.md "The on-screen
+    // stick"): while a finger holds it, it is the stick, whatever the "Analog stick" setting
+    {
+        float tx = 0, ty = 0;
+        ironStickTouch = IronStick::TouchGet(tx, ty);
+        if (ironStickTouch) { ironStickValid = true; ironStickX = tx; ironStickY = ty; }
+    }
+    if (ironTestStick)
+    {
+        ironStickValid = true;
+        ironStickTouch = false;
+        ironStickX = ironTestStickX / 1000.f;
+        ironStickY = ironTestStickY / 1000.f;
+    }
+
     joyInputMask = 0xFFF;
     if (joystick)
     {
         for (int i = 0; i < 12; i++)
-            if (joystickButtonDown(joyMapping[i]))
+        {
+            int val = joyMapping[i];
+            if (i >= 4 && i <= 7 && ironStickValid && val != -1 && (val & 0x10000))
+            {
+                const int axisnum = (val >> 24) & 0xF;
+                if (axisnum == stickAxis[0] || axisnum == stickAxis[1]) val &= ~0x10000;   // (the stick's: IronStick)
+            }
+            if (joystickButtonDown(val))
                 joyInputMask &= ~(1 << i);
+        }
     }
+    joyInputMask &= ~(ironTestPad.load() & 0xFFF);   // tests: keys as a player holds them
+#ifdef __ANDROID__
+    joyInputMask &= ~(padDS & 0xFFF);   // Duotone: the Android controller's buttons (above)
+#endif
 
-    inputMask = keyInputMask & joyInputMask;
+    inputMask = keyInputMask & joyInputMask & touchInputMask;
+    // Duotone: a tap on an on-screen button lasts at least 4 frames
+    if (u32 latch = touchPressLatch.exchange(0)) { touchLatchHeld |= latch; touchLatchFrames = 4; }
+    if (touchLatchFrames > 0)
+    {
+        inputMask &= ~touchLatchHeld;
+        if (--touchLatchFrames == 0) touchLatchHeld = 0;
+
+    }
 
     joyHotkeyMask = 0;
     if (joystick)

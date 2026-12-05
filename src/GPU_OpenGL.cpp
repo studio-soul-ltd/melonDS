@@ -215,7 +215,7 @@ void GLCompositor::SetScaleFactor(int scale) noexcept
 
         GLenum fbassign[] = {GL_COLOR_ATTACHMENT0};
         glBindFramebuffer(GL_FRAMEBUFFER, CompScreenOutputFB[i]);
-        glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, CompScreenOutputTex[i], 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, CompScreenOutputTex[i], 0);
         glDrawBuffers(1, fbassign);
         free(zeroPixels);
     }

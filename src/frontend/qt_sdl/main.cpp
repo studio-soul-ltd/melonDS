@@ -25,6 +25,10 @@
 #include <string>
 
 #include <QApplication>
+#ifdef __APPLE__
+#include <objc/runtime.h>
+#include <objc/message.h>
+#endif
 #include <QStyle>
 #include <QMessageBox>
 #include <QMenuBar>
@@ -34,8 +38,12 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QVector>
+#include <QProcessEnvironment>
 #include <QCommandLineParser>
 #include <QStandardPaths>
+#include <QSurfaceFormat>
+#include <QDir>
+#include <QFile>
 #ifndef _WIN32
 #include <QGuiApplication>
 #include <QSocketNotifier>
@@ -50,6 +58,15 @@
 #include "duckstation/gl/context.h"
 
 #include "main.h"
+#include "IronPatch.h"
+#include "FirstStart.h"
+#include "IronEngine.h"
+#include <QFileInfo>
+#include <QDirIterator>
+#include <QElapsedTimer>
+#ifdef __ANDROID__
+#include <QJniObject>
+#endif
 #include "version.h"
 
 #include "Config.h"
@@ -177,8 +194,188 @@ void broadcastInstanceCommand(int cmd, QVariant& param, int sourceinst)
 }
 
 
+// Settings → Game "Battles on the engine" (Duotone.EngineBattles): on by default since 2026-11-30
+// (the user). melonDS writes every default it reads into melonDS.toml, so a config from before
+// then holds "EngineBattles = false" without anyone having chosen it: turned on once, marked by
+// Duotone.EngineDefaultOn (after that, the player's own choice is kept).
+static bool IronEngineBattlesSetting()
+{
+    Config::Table cfg = Config::GetGlobalTable();
+    if (!cfg.GetBool("Duotone.EngineDefaultOn"))
+    {
+        cfg.SetBool("Duotone.EngineBattles", true);
+        cfg.SetBool("Duotone.EngineDefaultOn", true);
+    }
+    return cfg.GetBool("Duotone.EngineBattles");
+}
+
+#ifdef __ANDROID__
+// Duotone Android build. The app's external folder (Android/data/<package>/files) holds
+// melonDS.toml and the hack's files laid out like the repo: build/Duotone.nds (+ .sav,
+// battle_data.tsv, icons/) and assets/ (the pixel font). adb push or a file manager can copy
+// them there; no storage permission is needed.
+QString AndroidDataDir()
+{
+    // the app creates build/ and assets/ itself: folders made by adb belong to the shell user,
+    // and the app can't look inside them
+    for (const QString& p : QStandardPaths::standardLocations(QStandardPaths::AppDataLocation))
+        if (p.contains("/Android/data/"))
+        {
+            QDir().mkpath(p + "/build/icons");
+            QDir().mkpath(p + "/build/kyurem/gltf");   // the save screen's 3D Black Kyurem (pushed by build.sh)
+            QDir().mkpath(p + "/build/item_icons");
+            QDir().mkpath(p + "/build/type_icons");
+            QDir().mkpath(p + "/assets/logos");
+            QDir().mkpath(p + "/shaders/include");   // the shared shaders (IronFx.cpp; pushed by build.sh)
+            return p;
+        }
+    QString p = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(p);
+    return p;
+}
+
+#ifndef IRON_RELEASE
+// Duotone test runs on a phone (tools/debug/phone.py): Android apps get no environment, so the
+// IRON_* switches a test window takes as environment variables come as the launch intent's string
+// extra "iron_env" ("KEY=VALUE;KEY=VALUE", `adb shell am start ... --es iron_env ...`). Only that
+// launch has them: the player's own start from the launcher carries none. IRON_STDERR=<file in the
+// data folder> sends stderr there (the engine's "[engine f=...]" lines; Android drops stderr).
+// With IRON_CONTROL the player's config is read only (Config::ReadOnly), as on the PC.
+static void IronAndroidTestEnv(const QString& dir)
+{
+    QJniObject act = QNativeInterface::QAndroidApplication::context();
+    if (!act.isValid()) return;
+    QJniObject intent = act.callObjectMethod("getIntent", "()Landroid/content/Intent;");
+    if (!intent.isValid()) return;
+    // (reopened from the recent apps list, Android hands back the first launch's intent, extras
+    // and all: FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY = 0x00100000. Then it's the player, not a test.)
+    if (intent.callMethod<jint>("getFlags") & 0x00100000) return;
+    QJniObject extra = intent.callObjectMethod("getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;",
+                                               QJniObject::fromString("iron_env").object<jstring>());
+    if (!extra.isValid()) return;
+    for (const QString& kv : extra.toString().split(';', Qt::SkipEmptyParts))
+    {
+        const int eq = kv.indexOf('=');
+        if (eq <= 0) continue;
+        const QByteArray key = kv.left(eq).trimmed().toUtf8(), value = kv.mid(eq + 1).trimmed().toUtf8();
+        if (!key.startsWith("IRON_")) continue;   // test switches only
+        setenv(key.constData(), value.constData(), 1);
+    }
+    const QString err = qEnvironmentVariable("IRON_STDERR");
+    if (!err.isEmpty() && !err.contains(".."))
+    {
+        if (freopen((dir + "/" + err).toUtf8().constData(), "w", stderr))
+            setvbuf(stderr, nullptr, _IOLBF, 0);
+    }
+    if (qEnvironmentVariable("IRON_CONTROL") == "1") Config::ReadOnly = true;
+    // (IronEngine read IRON_ENGINE_BATTLES at static start-up, before these existed)
+    if (qEnvironmentVariableIsSet("IRON_ENGINE_BATTLES"))
+        IronEngine::SetRelayMode(qEnvironmentVariable("IRON_ENGINE_BATTLES") == "1" ? 2 : 0);
+    fprintf(stderr, "Duotone: test switches from the launch: %s\n", extra.toString().toUtf8().constData());
+}
+
+#endif
+
+// Duotone from the player's own game: FirstStart.cpp (the APK's assets/duotone, the PC packages').
+
+// The battle engine's data (docs/BATTLE_ENGINE.md "On Android"): the APK carries battler's
+// battle-data/data as assets/engine-data/ with a VERSION stamp (emulator/android/build.sh). The
+// engine reads plain files, so they're copied to <data folder>/engine-data (IronEngine.cpp loads
+// from there) when that folder's VERSION differs from the APK's: on first start and after an
+// update that changes the data. The stamp is written last, so a copy cut short is redone.
+static void IronPrepareEngineData(const QString& dir)
+{
+    const QString bundle = "assets:/engine-data";
+    QFile vin(bundle + "/VERSION");
+    if (!vin.open(QIODevice::ReadOnly)) return;        // an APK without the engine
+    const QByteArray version = vin.readAll().trimmed();
+    const QString to = dir + "/engine-data";
+    QFile vout(to + "/VERSION");
+    if (vout.open(QIODevice::ReadOnly) && vout.readAll().trimmed() == version) return;
+    vout.close();
+    QElapsedTimer t;
+    t.start();
+    QDir(to).removeRecursively();
+    int n = 0;
+    QDirIterator it(bundle, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+        const QString from = it.next();
+        const QString rel = from.mid(bundle.size() + 1);
+        if (rel == "VERSION") continue;
+        const QString dst = to + "/" + rel;
+        QDir().mkpath(QFileInfo(dst).path());
+        QFile::copy(from, dst);
+        QFile::setPermissions(dst, QFile::ReadOwner | QFile::WriteOwner);
+        n++;
+    }
+    if (vout.open(QIODevice::WriteOnly)) vout.write(version);
+    melonDS::Platform::Log(melonDS::Platform::LogLevel::Info, "Duotone: battle engine data %s copied (%d files, %lld ms)\n",
+                           version.constData(), n, (long long)t.elapsed());
+}
+
+// First start: the PC hack's layout (make controls) and its video settings: OpenGL renderer
+// (on OpenGL ES) at 8x the DS resolution, no polygon splitting, no VSync; the JIT; no OSD.
+// Changed in game through the feature menu's "Video settings".
+static void AndroidDefaultConfig()
+{
+    QFile f(emuDirectory + "/melonDS.toml");
+    if (f.exists() || !f.open(QIODevice::WriteOnly | QIODevice::Text)) return;
+    f.write("LimitFPS = true\n"
+            "\n[JIT]\nEnable = true\n"
+            "\n[Screen]\nUseGL = false\nVSync = false\nVSyncInterval = 1\n"
+            "\n[3D]\nRenderer = 1\n"
+            "\n[3D.GL]\nScaleFactor = 8\nBetterPolygons = false\n"
+            "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
+            "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n");
+}
+#else
+// First start on a PC (no melonDS.toml and no old melonDS.ini in the config folder: a player's
+// fresh install): Duotone's layout and video as `make controls` sets them (tools/configure_melonds.py):
+// one big top screen in the window's shape with the bottom screen as an overlay (ScreenSizing 4,
+// ScreenAspectTop 3 "window"), OpenGL at 4x with polygon splitting, the frame limiter on, no OSD.
+// (A machine without OpenGL falls back to the software renderer by itself: createScreenPanel.)
+// The window's size: MainWindow (a fresh config has no Geometry).
+static void PCDefaultConfig()
+{
+    if (QFile::exists(emuDirectory + "/melonDS.ini")) return;
+    QFile f(emuDirectory + "/melonDS.toml");
+    if (f.exists() || !f.open(QIODevice::WriteOnly | QIODevice::Text)) return;
+    f.write("LimitFPS = true\nFastForwardFPS = 1000.0\n"
+            "\n[Screen]\nUseGL = true\n"
+            "\n[3D]\nRenderer = 1\n"
+            "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = true\n"
+            "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
+            "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n");
+}
+#endif
+
+#ifdef IRON_RELEASE
+// The player build (docs/RELEASE.md): the environment's test switches (IRON_SAVE_SLOT,
+// IRON_SKIP_INTRO, IRON_DEV, IRON_COOP_PAIR, ...) are dropped at start, so none of them does
+// anything; only where the data lives (IRON_CONFIG_DIR) and a silent, hidden window (IRON_MUTE,
+// IRON_HEADLESS: nothing a player gains from) are kept.
+static void IronReleaseEnvironment()
+{
+    static const QStringList keep = {"IRON_CONFIG_DIR", "IRON_MUTE", "IRON_HEADLESS"};
+    for (const QString& kv : QProcessEnvironment::systemEnvironment().keys())
+        if (kv.startsWith("IRON_") && !keep.contains(kv)) qunsetenv(kv.toUtf8().constData());
+}
+#endif
+
 void pathInit()
 {
+    // Duotone: IRON_CONFIG_DIR = a folder of the window's own for melonDS.toml (test windows:
+    // tools/debug/testapp.py), so a test never reads or saves the player's config (a test window
+    // that fell back to the software renderer saved Renderer = 0 into it, 2026-12-01)
+    const QString ironConfigDir = qEnvironmentVariable("IRON_CONFIG_DIR");
+    if (!ironConfigDir.isEmpty())
+    {
+        QDir().mkpath(ironConfigDir);
+        emuDirectory = QDir(ironConfigDir).absolutePath();
+        fprintf(stderr, "Duotone: config folder %s (IRON_CONFIG_DIR)\n", emuDirectory.toUtf8().constData());
+        return;
+    }
     // First, check for the portable directory next to the executable.
     QString appdirpath = QCoreApplication::applicationDirPath();
     QString portablepath = appdirpath + QDir::separator() + "portable";
@@ -201,14 +398,48 @@ void pathInit()
     else
     {
         // If no overrides are specified, use the default path.
-#if defined(__WIN32__) && defined(WIN32_PORTABLE)
+#if defined(__WIN32__) && defined(IRON_RELEASE)
+        // Duotone's Windows player build (docs/RELEASE.md "The Windows installer"): its game,
+        // saves and settings in %LOCALAPPDATA%\Duotone, never next to the program (the installer
+        // puts it in %LOCALAPPDATA%\Programs\Duotone and its uninstaller removes that folder;
+        // a program writing beside itself also looks suspicious to virus scanners). A folder
+        // named "portable" next to Duotone.exe still keeps everything there (above).
+        {
+            QString local = qEnvironmentVariable("LOCALAPPDATA");
+            if (local.isEmpty())
+                local = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+            QDir(local).mkpath("Duotone");
+            emuDirectory = QDir(local).absoluteFilePath("Duotone");
+        }
+#elif defined(__WIN32__) && defined(WIN32_PORTABLE)
         emuDirectory = appdirpath;
 #else
         QString confdir;
+#ifdef __ANDROID__
+        // Duotone Android build: config and game files in the app's own external folder
+        // (Android/data/<package>/files), which adb and file managers can copy into
+        emuDirectory = AndroidDataDir();
+#ifndef IRON_RELEASE
+        IronAndroidTestEnv(emuDirectory);   // (a developer's build only: the player build has no test switches)
+#endif
+        return;
+#endif
         QDir config(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation));
-        config.mkdir("melonDS");
-        confdir = config.absolutePath() + QDir::separator() + "melonDS";
+#ifdef IRON_RELEASE
+        const QString confName = "Duotone";   // the player's app: its own folder (its game, saves, settings)
+#else
+        const QString confName = "melonDS";
+#endif
+        config.mkdir(confName);
+        confdir = config.absolutePath() + QDir::separator() + confName;
         emuDirectory = confdir;
+        // Duotone: a window with the remote control on (a test window, the editor's debug game)
+        // on the player's own config reads it but never saves it (Config::ReadOnly)
+        if (qEnvironmentVariable("IRON_CONTROL") == "1")
+        {
+            Config::ReadOnly = true;
+            fprintf(stderr, "Duotone: IRON_CONTROL on the player's config %s: read only (tests: IRON_CONFIG_DIR)\n", emuDirectory.toUtf8().constData());
+        }
 #endif
     }
 }
@@ -270,6 +501,9 @@ int main(int argc, char** argv)
 {
     sysTimer.start();
     srand(time(nullptr));
+#ifdef IRON_RELEASE
+    IronReleaseEnvironment();
+#endif
 
     for (int i = 0; i < kMaxEmuInstances; i++)
         emuInstances[i] = nullptr;
@@ -288,7 +522,30 @@ int main(int argc, char** argv)
     if (argc != 0 && (!strcasecmp(argv[0], "derpDS") || !strcasecmp(argv[0], "./derpDS")))
         printf("did you just call me a derp???\n");
 
+#ifdef __ANDROID__
+    {
+        // Duotone Android build: OpenGL ES 3 everywhere, and every context shares textures
+        // with Qt's global one (the 3D renderer's context and the screen view's)
+        QSurfaceFormat fmt = QSurfaceFormat::defaultFormat();
+        fmt.setRenderableType(QSurfaceFormat::OpenGLES);
+        fmt.setVersion(3, 0);
+        fmt.setDepthBufferSize(24);
+        fmt.setStencilBufferSize(8);
+        QSurfaceFormat::setDefaultFormat(fmt);
+        QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    }
+#endif
     MelonApplication melon(argc, argv);
+#ifdef __APPLE__
+    // Duotone (2026-12-03, the lead): a headless test window (IRON_HEADLESS=1, tools/debug/testapp.py)
+    // never becomes the front app on a Mac: no Dock icon, and opening it never switches the user's
+    // desktop (Space) to it. Checked: it still runs, renders and takes the same screenshots.
+    if (getenv("IRON_HEADLESS") && atoi(getenv("IRON_HEADLESS")) != 0)
+    {
+        id app = ((id(*)(id, SEL))objc_msgSend)((id)objc_getClass("NSApplication"), sel_registerName("sharedApplication"));
+        ((void(*)(id, SEL, long))objc_msgSend)(app, sel_registerName("setActivationPolicy:"), 2L);   // NSApplicationActivationPolicyProhibited
+    }
+#endif
     pathInit();
 
     CLI::CommandLineOptions* options = CLI::ManageArgs(melon);
@@ -325,6 +582,11 @@ int main(int argc, char** argv)
     SDL_InitSubSystem(SDL_INIT_VIDEO);
     SDL_EnableScreenSaver(); SDL_DisableScreenSaver();
 
+#ifdef __ANDROID__
+    AndroidDefaultConfig();
+#else
+    PCDefaultConfig();
+#endif
     if (!Config::Load())
         QMessageBox::critical(nullptr,
                               "melonDS",
@@ -380,7 +642,48 @@ int main(int argc, char** argv)
 
         if (memberSyntaxUsed) printf("Warning: use the a.zip|b.nds format at your own risk!\n");
 
-        win->preloadROMs(dsfile, gbafile, options->boot);
+        // Duotone: a player's app (it has a bundle: the APK, make release's packages) makes its game
+        // and files from the player's Black 2 (FirstStart.h), then starts it straight away; a
+        // developer's build takes the ROM from the command line as before
+        QStringList ironRom = dsfile;
+        bool ironBoot = options->boot;
+#ifdef __ANDROID__
+        IronPrepareEngineData(emuDirectory);
+#endif
+        const QString ironBundle = ironRom.isEmpty() ? FirstStart::BundleDir() : QString();
+        if (!ironBundle.isEmpty()) FirstStart::CopyBundle(emuDirectory, ironBundle);   // (before the engine loads its data)
+        // battles on the engine (Settings → Game, default on; IRON_ENGINE_BATTLES=0 / 1 wins)
+        IronEngine::UseSetting(IronEngineBattlesSetting());
+        if (!ironBundle.isEmpty() && FirstStart::Ready(emuDirectory, ironBundle))
+        {
+            ironRom = {FirstStart::RomPath(emuDirectory)};
+            ironBoot = true;
+        }
+        else if (!ironBundle.isEmpty())
+        {
+            auto* first = new FirstStart(emuDirectory, ironBundle, win);
+            QObject::connect(first, &FirstStart::ready, win, [win](const QString& rom) { win->preloadROMs({rom}, {}, true); });
+        }
+#ifdef __ANDROID__
+        else if (ironRom.isEmpty() && QFile::exists(emuDirectory + "/build/Duotone.nds"))   // (a developer's push)
+        {
+            ironRom = {emuDirectory + "/build/Duotone.nds"};
+            ironBoot = true;
+        }
+        win->preloadROMs(ironRom, gbafile, ironBoot);
+        win->showFullScreen();   // hides Android's status and navigation bars
+#else
+        win->preloadROMs(ironRom, gbafile, ironBoot);
+        // Duotone co-op on one machine (make coop-play): a second player in a second window
+        // of this melonDS, with the same ROM; it saves to <ROM>.sav.2 (melonDS's own rule for a
+        // second instance), so the two saves stay apart
+        if (qEnvironmentVariableIsSet("IRON_COOP_PAIR") && !dsfile.isEmpty() && createEmuInstance())
+        {
+            MainWindow* win2 = emuInstances[1]->getMainWindow();
+            win2->preloadROMs(dsfile, {}, true);
+            win2->move(win->x() + win->width() / 2 + 40, win->y() + 40);   // offset so both are visible
+        }
+#endif
 
         if (options->fullscreen)
             win->toggleFullscreen();

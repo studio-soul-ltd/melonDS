@@ -185,6 +185,10 @@ void ScreenLayout::Setup(int screenWidth, int screenHeight,
     int posRefPointOffset = 0;
     int posRefPointCount = HybEnable ? 6 : 4;
 
+    // Duotone: "top only" + swap = top screen fills the window and the bottom
+    // screen is drawn as an overlay over its lower part (see the end of this function).
+    bool overlay = (sizing == screenSizing_TopOnly) && swapScreens;
+
     if (sizing == screenSizing_TopOnly || sizing == screenSizing_BotOnly)
     {
         float* mtx = sizing == screenSizing_TopOnly ? TopScreenMtx : BotScreenMtx;
@@ -199,7 +203,7 @@ void ScreenLayout::Setup(int screenWidth, int screenHeight,
             scale = floorf(scale);
 
         TopEnable = sizing == screenSizing_TopOnly;
-        BotEnable = sizing == screenSizing_BotOnly;
+        BotEnable = sizing == screenSizing_BotOnly || overlay;
         botScale = scale;
 
         M23_Scale(mtx, scale);
@@ -416,10 +420,47 @@ void ScreenLayout::Setup(int screenWidth, int screenHeight,
         hybTrans[0] += tx; hybTrans[1] += ty;
     }
 
+    if (overlay)
+    {
+        // Place the bottom screen over the lower part of the top screen, centred,
+        // OverlayHeight of the top screen's height (so a stretched 16:9 top screen doesn't
+        // make it huge), at the native 4:3 shape, with a small margin at the bottom.
+        const float OverlayHeight = 0.6f;
+        const float Margin = 0.02f;
+
+        float x0 = 0, y0 = 0, x1 = 256, y1 = 192;
+        M23_Transform(TopScreenMtx, x0, y0);
+        M23_Transform(TopScreenMtx, x1, y1);
+        float left = std::min(x0, x1), bottom = std::max(y0, y1);
+        float topW = fabsf(x1 - x0), topH = fabsf(y1 - y0);
+
+        float s = (topH * OverlayHeight) / 192.f;
+        float ox = left + (topW - 256.f * s) / 2.f;
+        float oy = bottom - 192.f * s - topH * Margin;
+        if (screenHeight > screenWidth)
+        {
+            // Duotone portrait: the touch screen across the bottom (the width less a small margin),
+            // with room for the panel's frame above and below it; it slides up into place
+            s = (screenWidth * 0.94f) / 256.f;
+            float band = 192.f * s * OverlayBand;
+            ox = (screenWidth - 256.f * s) / 2.f;
+            float rest = screenHeight - 192.f * s - band - screenHeight * 0.035f;
+            oy = rest + (1.f - OverlaySlide) * (screenHeight - rest + band + 4.f);
+        }
+
+        M23_Identity(BotScreenMtx);
+        M23_Scale(BotScreenMtx, s);
+        M23_Translate(BotScreenMtx, ox, oy);
+
+        // touch: undo the overlay transform
+        M23_Identity(TouchMtx);
+        M23_Translate(TouchMtx, -ox, -oy);
+        M23_Scale(TouchMtx, 1.f / s);
+    }
     // prepare a 'reverse' matrix for the touchscreen
     // this matrix undoes the transforms applied to the bottom screen
     // and can be used to calculate touchscreen coords from host screen coords
-    if (BotEnable)
+    else if (BotEnable)
     {
         M23_Identity(TouchMtx);
 

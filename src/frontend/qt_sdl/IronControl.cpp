@@ -1,0 +1,1693 @@
+/*
+    Duotone remote control for tests (see IronControl.h). GPL-3.0, like melonDS.
+*/
+#include <condition_variable>
+#include <deque>
+#include <thread>
+#include "IronControl.h"
+#include "IronFx.h"
+#include "IronLeave.h"
+#include "MenuTownMap.h"
+#include <QJsonArray>
+namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdlib>
+#include <deque>
+#include <future>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPainter>
+
+#include "EmuInstance.h"
+#include "TouchControls.h"
+#include "MenuScreens.h"
+#include "Screen.h"
+#include "Window.h"
+#include "PanelStyle.h"
+#ifdef OGLRENDERER_ENABLED
+#include "OpenGLSupport.h"
+#include "GPU3D_OpenGL.h"
+#endif
+#include "IronDebug.h"
+#include "IronStickGame.h"
+#include "IronEngine.h"
+#include "NDS.h"
+#include "GPU.h"
+
+#ifdef _WIN32
+// Windows: Winsock (ws2_32, linked by melonDS's own net code); a socket is a SOCKET there, closed
+// with closesocket, and Winsock must be started once per process (WSAStartup)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+using IronSocket = SOCKET;
+static bool ironSocketValid(IronSocket s) { return s != INVALID_SOCKET; }
+static void ironCloseSocket(IronSocket s) { closesocket(s); }
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <csignal>
+#include <sys/socket.h>
+#include <unistd.h>
+using IronSocket = int;
+static bool ironSocketValid(IronSocket s) { return s >= 0; }
+static void ironCloseSocket(IronSocket s) { close(s); }
+#endif
+
+using namespace melonDS;
+
+#include <QFontMetricsF>
+#include <QPaintEngine>
+#include <QPainterPath>
+#include <QPaintDevice>
+#include <QTextItem>
+
+// ---- ui_audit (tests, 2026-12-03): every piece of text the overlays draw, where and how big ------
+// A paint device that draws nothing and writes down each text item: its rect in window units (cut
+// by the painter's clip; nothing for a fully clipped or invisible one) and its size in window
+// pixels (the font's pixel size x the painter's scale). tools/debug/phone_ui.py checks a phone's
+// pages with it: every text inside the safe rect (TouchControls::ContentArea), none too small.
+namespace
+{
+class AuditEngine : public QPaintEngine
+{
+public:
+    AuditEngine() : QPaintEngine(QPaintEngine::AllFeatures) {}
+    QJsonArray texts;
+    bool begin(QPaintDevice*) override { return true; }
+    bool end() override { return true; }
+    void updateState(const QPaintEngineState&) override {}
+    void drawPixmap(const QRectF&, const QPixmap&, const QRectF&) override {}
+    void drawImage(const QRectF&, const QImage&, const QRectF&, Qt::ImageConversionFlags) override {}
+    void drawTiledPixmap(const QRectF&, const QPixmap&, const QPointF&) override {}
+    void drawPath(const QPainterPath&) override {}
+    void drawPolygon(const QPointF*, int, PolygonDrawMode) override {}
+    void drawPolygon(const QPoint*, int, PolygonDrawMode) override {}
+    void drawRects(const QRectF*, int) override {}
+    void drawRects(const QRect*, int) override {}
+    void drawLines(const QLineF*, int) override {}
+    void drawLines(const QLine*, int) override {}
+    void drawEllipse(const QRectF&) override {}
+    void drawPoints(const QPointF*, int) override {}
+    void drawTextItem(const QPointF& at, const QTextItem& ti) override
+    {
+        QPainter* p = painter();
+        const QString s = ti.text();
+        if (!p || s.trimmed().isEmpty() || p->opacity() <= 0.02 || p->pen().color().alpha() < 8) return;
+        const QFont f = ti.font();
+        const QFontMetricsF fm(f);
+        QRectF r(at.x(), at.y() - fm.ascent(), fm.horizontalAdvance(s), fm.ascent() + fm.descent());
+        if (p->hasClipping())
+        {
+            r = r.intersected(p->clipBoundingRect());
+            if (r.isEmpty()) return;
+        }
+        const QTransform& t = p->worldTransform();
+        const qreal scale = std::sqrt(std::fabs(t.determinant()));
+        r = t.mapRect(r);
+        const qreal px = (f.pixelSize() > 0 ? f.pixelSize() : f.pointSizeF() * 96.0 / 72.0) * (scale > 0 ? scale : 1);
+        texts.append(QJsonObject{{"t", s.left(60)}, {"r", QJsonArray{r.x(), r.y(), r.width(), r.height()}}, {"px", px}});
+    }
+    Type type() const override { return QPaintEngine::User; }
+};
+class AuditDevice : public QPaintDevice
+{
+public:
+    AuditDevice(int w, int h) : w(w), h(h) {}
+    mutable AuditEngine engine;
+    QPaintEngine* paintEngine() const override { return &engine; }
+protected:
+    int metric(PaintDeviceMetric m) const override
+    {
+        switch (m)
+        {
+        case PdmWidth: return w;
+        case PdmHeight: return h;
+        case PdmWidthMM: return w * 254 / 960;
+        case PdmHeightMM: return h * 254 / 960;
+        case PdmNumColors: return 0;
+        case PdmDepth: return 32;
+        case PdmDpiX: case PdmDpiY: case PdmPhysicalDpiX: case PdmPhysicalDpiY: return 96;
+        case PdmDevicePixelRatio: return 1;
+        case PdmDevicePixelRatioScaled: return int(devicePixelRatioFScale());
+        default: return QPaintDevice::metric(m);
+        }
+    }
+private:
+    int w, h;
+};
+}
+
+namespace IronControl
+{
+namespace
+{
+// one command from the socket, answered by the emulator thread
+struct Request
+{
+    QJsonObject cmd;
+    std::promise<std::string> reply;
+};
+
+// a command still running on the emulator thread (press, walk, wait, until...)
+struct Op
+{
+    std::shared_ptr<Request> req;
+    u32 mask = 0;          // DS buttons held (bit set = held)
+    int frames = 0;        // frames left (-1: until released / until the condition)
+    bool touch = false;
+    int tx = 0, ty = 0;
+    QString until;         // "battle", "map", "not battle", "free", "change", "menu", "message", "input", "at"
+    // until (2026-12-01): the condition must hold `settle` frames; "change" compares with `first`
+    int settle = 1, calm = 0;
+    std::string first;
+    int atZone = -1, atX = 0, atZ = 0;
+    bool turbo = false;    // the emulator at full speed (silent) while this runs
+    // "go" (walk a path, steering by the player's tile every frame) / "pace" (back and forth until a battle)
+    QString kind;          // "go", "pace" ("" = the others)
+    std::vector<std::pair<int, int>> path;
+    int idx = 0, stuck = 0, lastX = 0, lastZ = 0, lastZone = -1, offField = 0, after = -1, paceK = 0, paceBlocked = 0;
+    bool seen = false;     // a first position was read
+    u32 pushMask = 0, runMask = 0, paceDir[2] = {0, 0};
+    QJsonObject result;    // go / pace: the answer once settled
+};
+
+struct Port
+{
+    bool started = false;
+    std::mutex mutex;
+    std::deque<std::shared_ptr<Request>> queue;
+    std::vector<Op> ops;
+    u32 holdMask = 0;      // "hold" (until "release")
+    int turboOps = 0;      // running ops that asked for turbo
+    bool turboPrev = false;
+};
+
+std::map<int, Port> g_ports;
+std::mutex g_portsMutex;
+
+std::string answer(QJsonObject o)
+{
+    if (!o.contains("ok")) o["ok"] = true;
+    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+}
+
+std::string failure(const QString& why)
+{
+    return answer(QJsonObject{{"ok", false}, {"error", why}});
+}
+
+u32 number(const QJsonValue& v)
+{
+    if (v.isString()) return u32(v.toString().toUInt(nullptr, 0));
+    return u32(v.toDouble());
+}
+
+// DS key bits (active low in the mask): A B Select Start Right Left Up Down R L X Y
+u32 buttons(const QJsonValue& v, QString& bad)
+{
+    static const std::map<QString, int> bits = {{"a", 0}, {"b", 1}, {"select", 2}, {"start", 3}, {"right", 4}, {"left", 5},
+                                                {"up", 6}, {"down", 7}, {"r", 8}, {"l", 9}, {"x", 10}, {"y", 11}};
+    u32 m = 0;
+    QJsonArray list = v.isArray() ? v.toArray() : QJsonArray{v};
+    for (const QJsonValue& b : list)
+    {
+        auto it = bits.find(b.toString().toLower());
+        if (it == bits.end()) bad = b.toString();
+        else m |= 1u << it->second;
+    }
+    return m;
+}
+
+// ---- moving and waiting without round trips (2026-12-01, tools/debug/walker.py, docs/DEBUGGING.md
+// "Moving in tests"): the conditions `until` checks every frame, and the D-pad steering of "go"
+
+// what "change" compares: the parts of the state a test acts on (the same keys as walker.signature)
+std::string signature(const QJsonObject& st)
+{
+    static const char* keys[] = {"battle", "battle_loaded", "field", "panel", "message", "replacement", "bag_or_party_screen",
+                                 "engine_ending", "zone", "x", "z", "dialogue", "chooser", "menu_rows"};
+    QJsonArray a;
+    for (const char* k : keys) a.append(st.value(k));
+    return QJsonDocument(a).toJson(QJsonDocument::Compact).toStdString();
+}
+
+bool untilMet(const Op& op, const QJsonObject& st, NDS* nds)
+{
+    const bool battle = st["battle"].toBool(), field = st["field"].toBool();
+    const bool free = field && !battle && !st["battle_loaded"].toBool() && st.contains("zone")
+        && st["dialogue"].toString().isEmpty() && nds->GPU.GPU2D_A.MasterBrightness == 0 && nds->GPU.GPU2D_B.MasterBrightness == 0;
+    const QString panel = st["panel"].toString();
+    const bool menu = battle && (panel == "actions" || panel == "moves" || panel == "targets" || st["replacement"].toBool());
+    const bool message = !st["message"].toString().isEmpty() || !st["dialogue"].toString().isEmpty();
+    const QString& w = op.until;
+    if (w == "battle") return battle;
+    if (w == "map") return field && !battle;
+    if (w == "not battle") return !battle;
+    if (w == "free") return free;
+    if (w == "menu") return menu || !battle;
+    if (w == "message") return message;
+    if (w == "input") return free || menu || message || st["engine_ending"].toBool();
+    if (w == "change") return signature(st) != op.first;
+    if (w == "at") return free && st["zone"].toInt(-1) == op.atZone && st["x"].toInt() == op.atX && st["z"].toInt() == op.atZ;
+    return false;
+}
+
+bool knownUntil(const QString& w)
+{
+    for (const char* k : {"battle", "map", "not battle", "free", "menu", "message", "input", "change", "at"})
+        if (w == k) return true;
+    return false;
+}
+
+// DS key bit of the way from (0, 0) to (dx, dz): the longer axis first
+u32 dirTo(int dx, int dz)
+{
+    if (dx != 0 && std::abs(dx) >= std::abs(dz)) return dx > 0 ? 1u << 4 : 1u << 5;   // right / left
+    if (dz != 0) return dz > 0 ? 1u << 7 : 1u << 6;                                     // down / up
+    return 0;
+}
+
+QJsonObject where(const BattlePanel::FieldInfo& f)
+{
+    QJsonObject o{{"x", f.x}, {"z", f.z}};
+    if (f.zone >= 0) o["zone"] = f.zone;
+    return o;
+}
+
+// One frame of "go": the keys to hold, or sets op.result when it's over. The player state's tile
+// changes half way through a step, so each frame the player is looked for on the path from where
+// they were seen last, and the D-pad points at the next path tile (off the path, e.g. one tile too
+// far: back at the last one). A ledge's jump skips a tile: same direction, it just takes longer.
+u32 stepGo(Op& op, const BattlePanel::FieldInfo& f)
+{
+    const int n = int(op.path.size());
+    if (f.battle || f.loaded) { op.result = where(f); op.result["result"] = "battle"; return 0; }
+    if (f.dialogue) { op.result = where(f); op.result["result"] = "event"; return 0; }
+    const bool pushing = op.pushMask && op.idx >= n - 1;
+    if (f.fading && !(pushing && op.seen))
+    {
+        // a fade the walk didn't ask for (a wild battle's flash, a script): wait, it isn't "stuck"
+        if (++op.offField > 900) { op.result = where(f); op.result["result"] = "event"; }
+        return 0;
+    }
+    if (pushing && op.seen && f.fading) { op.result = where(f); op.result["result"] = "warped"; return 0; }
+    if (!f.field || f.zone < 0)
+    {
+        // a door's fade, or a scene that took the map away
+        if (pushing && op.seen) { op.result = where(f); op.result["result"] = "warped"; return 0; }
+        if (++op.offField > 60) { op.result = where(f); op.result["result"] = "event"; }
+        return 0;
+    }
+    op.offField = 0;
+    if (op.seen && (std::abs(f.x - op.lastX) + std::abs(f.z - op.lastZ) > 2 || (pushing && f.zone != op.lastZone)))
+    {
+        op.result = where(f);
+        op.result["result"] = pushing ? "warped" : "moved";   // (moved: a script warped the player)
+        return 0;
+    }
+    if (op.seen && f.x == op.lastX && f.z == op.lastZ) op.stuck++;
+    else op.stuck = 0;
+    op.seen = true;
+    op.lastX = f.x; op.lastZ = f.z; op.lastZone = f.zone;
+    for (int k = op.idx; k < n; k++)
+        if (op.path[k].first == f.x && op.path[k].second == f.z) { op.idx = k; break; }
+    const bool on = op.path[op.idx].first == f.x && op.path[op.idx].second == f.z;
+    std::pair<int, int> next;
+    u32 dir;
+    if (on && op.idx == n - 1)
+    {
+        if (!op.pushMask)
+        {
+            op.result = where(f);
+            op.result["result"] = "arrived";
+            return 0;
+        }
+        next = {f.x + ((op.pushMask >> 4) & 1) - ((op.pushMask >> 5) & 1), f.z + ((op.pushMask >> 7) & 1) - ((op.pushMask >> 6) & 1)};
+        dir = op.pushMask;
+    }
+    else
+    {
+        next = on ? op.path[op.idx + 1] : op.path[op.idx];
+        dir = dirTo(next.first - f.x, next.second - f.z);
+    }
+    // a step takes 8 (running) / 16 frames, a turn a few, a ledge's jump ~20: 60 frames on one tile = stuck
+    if (op.stuck > (pushing ? 120 : 60))
+    {
+        op.result = where(f);
+        op.result["result"] = "blocked";
+        op.result["next"] = QJsonArray{next.first, next.second};
+        return 0;
+    }
+    return dir | op.runMask;
+}
+
+// One frame of "pace": back and forth (the two ways given) until a battle starts
+u32 stepPace(Op& op, const BattlePanel::FieldInfo& f)
+{
+    if (f.battle || f.loaded) { op.result = where(f); op.result["result"] = "battle"; return 0; }
+    if (f.dialogue) { op.result = where(f); op.result["result"] = "event"; return 0; }
+    if (!f.field || f.zone < 0 || f.fading)
+    {
+        // a wild battle's start (its flash, then the map left before the battle code loads)
+        if (++op.offField > 900) { op.result = where(f); op.result["result"] = "event"; }
+        return 0;
+    }
+    op.offField = 0;
+    if (op.seen && (f.x != op.lastX || f.z != op.lastZ)) { op.paceK ^= 1; op.stuck = 0; op.paceBlocked = 0; }
+    else if (op.seen && ++op.stuck > 60) { op.paceK ^= 1; op.stuck = 0; if (++op.paceBlocked >= 2) { op.result = where(f); op.result["result"] = "blocked"; return 0; } }
+    op.seen = true;
+    op.lastX = f.x; op.lastZ = f.z;
+    return op.paceDir[op.paceK] | op.runMask;
+}
+
+void serve(int instance, int port)
+{
+#ifdef _WIN32
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+    {
+        fprintf(stderr, "Duotone control: Winsock didn't start\n");
+        return;
+    }
+#endif
+    IronSocket srv = socket(AF_INET, SOCK_STREAM, 0);
+    if (!ironSocketValid(srv)) { fprintf(stderr, "Duotone control: no socket\n"); return; }
+#ifdef _WIN32
+    // (Windows' SO_REUSEADDR lets another program take a port in use: exclusive instead)
+    BOOL one = TRUE;
+    setsockopt(srv, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&one, sizeof one);
+#else
+    int one = 1;
+    setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+#endif
+    sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   // this machine only
+    if (bind(srv, (sockaddr*)&addr, sizeof addr) != 0 || listen(srv, 1) != 0)
+    {
+        fprintf(stderr, "Duotone control: can't listen on port %d\n", port);
+        ironCloseSocket(srv);
+        return;
+    }
+    fprintf(stderr, "Duotone control: player %d listening on 127.0.0.1:%d\n", instance + 1, port);
+    for (;;)
+    {
+        IronSocket c = accept(srv, nullptr, nullptr);
+        if (!ironSocketValid(c)) continue;
+        std::string buf;
+        char tmp[4096];
+        for (;;)
+        {
+            int n = (int)recv(c, tmp, sizeof tmp, 0);
+            if (n <= 0) break;
+            buf.append(tmp, size_t(n));
+            size_t nl;
+            while ((nl = buf.find('\n')) != std::string::npos)
+            {
+                std::string line = buf.substr(0, nl);
+                buf.erase(0, nl + 1);
+                auto req = std::make_shared<Request>();
+                QJsonParseError err;
+                QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(line), &err);
+                std::string out;
+                if (!doc.isObject()) out = failure("not a JSON object: " + err.errorString());
+                else
+                {
+                    req->cmd = doc.object();
+                    std::future<std::string> f = req->reply.get_future();
+                    {
+                        std::lock_guard<std::mutex> lock(g_portsMutex);
+                        Port& p = g_ports[instance];
+                        std::lock_guard<std::mutex> l2(p.mutex);
+                        p.queue.push_back(req);
+                    }
+                    out = f.get();   // the emulator thread answers (it may take frames)
+                }
+                out += "\n";
+                send(c, out.data(), (int)out.size(), 0);
+            }
+        }
+        ironCloseSocket(c);
+    }
+}
+
+// The two screens as the game shows them. With the software renderer the 2D framebuffers are the
+// picture; with the OpenGL one they hold layer data for the GL compositor (they looked like
+// garbage in battle), so the finished picture is read back from the compositor's output texture:
+// both screens stacked, 256 x (384 + 2) times the scale, top first, 2 rows apart.
+bool screensGL(EmuInstance* inst, NDS* nds, QImage& top, QImage& bottom, bool full = false)
+{
+#if defined(OGLRENDERER_ENABLED) && !defined(__ANDROID__)
+    auto* gl = dynamic_cast<GLRenderer*>(&nds->GPU.GetRenderer3D());
+    if (!gl || !inst->usesOpenGL()) return false;
+    inst->makeCurrentGL();
+    GLuint tex = gl->GetOutputTextureID(nds->GPU.FrontBuffer);
+    if (!tex) return false;
+    GLint w = 0, h = 0;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
+    if (w < 256 || h < 386) return false;
+    QImage all(w, h, QImage::Format_RGBA8888);
+    // (pack state as plain rows: other GL code may have left a row length or alignment set)
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+    glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, all.bits());
+    if (getenv("IRON_CONTROL_RAWSHOT")) all.save("/tmp/iron_rawshot.png");
+    int scale = w / 256;
+    // (the compositor writes BGR order into an RGBA texture, like the screen view expects)
+    all = all.rgbSwapped().convertToFormat(QImage::Format_RGB32);
+    top = all.copy(0, 0, w, 192 * scale);
+    bottom = all.copy(0, 194 * scale, w, 192 * scale);
+    if (!full)
+    {
+        top = top.scaled(256, 192, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        bottom = bottom.scaled(256, 192, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    return true;
+#else
+    (void)inst; (void)nds; (void)top; (void)bottom;
+    return false;
+#endif
+}
+
+// A screen effect running (IronFx.h, e.g. Mega Evolution's burst): the top screen as the window
+// shows it, drawn through the effect's shader into a 1024 x 576 picture (screenshots and
+// recordings show the game's top screen at 16:9), so tests and videos see what the player sees.
+// Same GL context as the renderer (the emulator thread's). false = no effect now / no OpenGL.
+bool fxTop(EmuInstance* inst, NDS* nds, QImage& out)
+{
+#if defined(OGLRENDERER_ENABLED) && !defined(__ANDROID__)
+    IronFx::Params fx;
+    const int W = 1024, H = 576;
+    if (!IronFx::Current(float(W) / H, fx)) return false;
+    auto* gl = dynamic_cast<GLRenderer*>(&nds->GPU.GetRenderer3D());
+    if (!gl || !inst->usesOpenGL()) return false;
+    inst->makeCurrentGL();
+    GLuint tex = gl->GetOutputTextureID(nds->GPU.FrontBuffer);
+    if (!tex) return false;
+    static GLuint prog = 0, vao = 0, vbo = 0, fbo = 0, color = 0;
+    static long long stamp = -1;
+    long long now = IronFx::FilesStamp();
+    if (now != stamp)
+    {
+        stamp = now;
+        std::string error, fs = IronFx::BuildFragment(false, "fTexcoord", error);
+        if (fs.empty()) { IronFx::ReportError(error); return false; }
+        static const char* vs = R"(#version 140
+uniform vec2 uScreenSize;
+uniform mat2x3 uTransform;
+in vec2 vPosition;
+in vec2 vTexcoord;
+smooth out vec2 fTexcoord;
+void main()
+{
+    vec4 fpos;
+    fpos.xy = vec3(vPosition, 1.0) * uTransform;
+    fpos.xy = ((fpos.xy * 2.0) / uScreenSize) - 1.0;
+    fpos.y *= -1.0;
+    fpos.z = 0.0;
+    fpos.w = 1.0;
+    gl_Position = fpos;
+    fTexcoord = vTexcoord;
+}
+)";
+        GLuint p2 = 0;
+        if (!OpenGL::CompileVertexFragmentProgram(p2, vs, fs, "DuotoneFxShot", {{"vPosition", 0}, {"vTexcoord", 1}}, {{"oColor", 0}}))
+        { IronFx::ReportError("the effect shaders didn't compile (screenshots)"); if (prog) glDeleteProgram(prog); prog = 0; return false; }
+        if (prog) glDeleteProgram(prog);
+        prog = p2;
+    }
+    if (!prog) return false;
+    if (!vao)
+    {
+        const float pad = 1.f / (192 * 2 + 2);
+        const float v[] = {0, 0, 0, 0,  0, 192, 0, 0.5f - pad,  256, 192, 1, 0.5f - pad,
+                           0, 0, 0, 0,  256, 192, 1, 0.5f - pad,  256, 0, 1, 0};
+        glGenBuffers(1, &vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+        glGenVertexArrays(1, &vao);
+        glBindVertexArray(vao);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * 4, (void*)0);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * 4, (void*)(2 * 4));
+        glGenTextures(1, &color);
+        glBindTexture(GL_TEXTURE_2D, color);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+    }
+    // (the renderer's own state is restored by it each frame; keep ours to what we touch)
+    GLint oldFbo = 0, oldVp[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &oldFbo);
+    glGetIntegerv(GL_VIEWPORT, oldVp);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, W, H);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glUseProgram(prog);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    const float m[6] = {W / 256.f, 0, 0, H / 192.f, 0, 0};   // (QTransform order: m11 m12 m21 m22 dx dy)
+    glUniform2f(glGetUniformLocation(prog, "uScreenSize"), W, H);
+    glUniformMatrix2x3fv(glGetUniformLocation(prog, "uTransform"), 1, GL_TRUE, m);
+    glUniform1i(glGetUniformLocation(prog, "ScreenTex"), 0);
+    glUniform1f(glGetUniformLocation(prog, "duo_time"), fx.time);
+    glUniform2f(glGetUniformLocation(prog, "duo_resolution"), W, H);
+    glUniform2f(glGetUniformLocation(prog, "duo_scene_size"), W, H);
+    glUniform1f(glGetUniformLocation(prog, "duo_progress"), fx.progress);
+    glUniform2f(glGetUniformLocation(prog, "duo_focus"), fx.focusX, fx.focusY);
+    glUniform4f(glGetUniformLocation(prog, "duo_color"), fx.color[0], fx.color[1], fx.color[2], fx.color[3]);
+    glUniform1f(glGetUniformLocation(prog, "duo_strength"), fx.strength);
+    glUniform1i(glGetUniformLocation(prog, "duo_effect"), fx.effect);
+    glUniform4fv(glGetUniformLocation(prog, "duo_spots"), IronFx::MaxSpots, &fx.spots[0][0]);
+    glUniform4fv(glGetUniformLocation(prog, "duo_spot_info"), IronFx::MaxSpots, &fx.spotInfo[0][0]);
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    QImage img(W, H, QImage::Format_RGBA8888);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, img.bits());
+    glBindFramebuffer(GL_FRAMEBUFFER, oldFbo);
+    glViewport(oldVp[0], oldVp[1], oldVp[2], oldVp[3]);
+    glBindVertexArray(0);
+    glUseProgram(0);
+    // (GL rows run bottom-up; the vertex shader flips y like the screen's, so DS row 0 is last)
+    out = img.mirrored(false, true).convertToFormat(QImage::Format_RGB32);
+    return true;
+#else
+    (void)inst; (void)nds; (void)out;
+    return false;
+#endif
+}
+
+void screenshot(EmuInstance* inst, NDS* nds, const QString& path)
+{
+    int fb = nds->GPU.FrontBuffer;
+    QImage top, bottom;
+    if (!screensGL(inst, nds, top, bottom))
+    {
+        top = QImage((const uchar*)nds->GPU.Framebuffer[fb][0].get(), 256, 192, QImage::Format_RGB32).copy();
+        bottom = QImage((const uchar*)nds->GPU.Framebuffer[fb][1].get(), 256, 192, QImage::Format_RGB32).copy();
+    }
+    fxTop(inst, nds, top);   // a screen effect running: as the window shows it
+    top.save(path + ".top.png");
+    bottom.save(path + ".bottom.png");
+    // the overlay the window draws (battle panel, text overlay, co-op page...), over the top
+    // screen stretched to 16:9 as in the game window
+    QImage img(1024, 576, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::black);
+    {
+        QPainter p(&img);
+        p.drawImage(QRect(0, 0, 1024, 576), top);
+        // the top screen fills this picture: DS pixels scaled 4 x 3 (256 x 192 -> 1024 x 576)
+        inst->battlePanel.paintAs(p, 1024, 576, QTransform::fromScale(1024.0 / 256.0, 576.0 / 192.0));
+    }
+    img.save(path + ".panel.png");
+}
+}  // namespace
+
+// ---------------------------------------------------------------- frame capture (F10)
+
+namespace
+{
+std::atomic<int> g_captureAsk{0};
+struct Burst
+{
+    std::string dir;
+    int left = 0, done = 0, total = 0;
+    std::vector<QImage> small;
+};
+std::map<int, Burst> g_bursts;   // emulator thread only
+
+void captureFrame(int instance, EmuInstance* inst, NDS* nds)
+{
+    Burst& b = g_bursts[instance];
+    int ask = instance == 0 ? g_captureAsk.exchange(0) : 0;
+    if (ask > 0 && b.left == 0)
+    {
+        b = Burst();
+        b.dir = IronDebug::NewFolder("frames");
+        b.left = b.total = b.dir.empty() ? 0 : ask;
+        if (b.dir.empty()) inst->battlePanel.noteFrames(false, 0, "");
+    }
+    if (b.left <= 0) return;
+    QImage top, bottom;
+    if (!screensGL(inst, nds, top, bottom, true))
+        top = QImage((const uchar*)nds->GPU.Framebuffer[nds->GPU.FrontBuffer][0].get(), 256, 192, QImage::Format_RGB32).copy();
+    char name[32];
+    snprintf(name, sizeof name, "/frame_%03d.png", b.done);
+    top.save(QString::fromStdString(b.dir) + name);
+    b.small.push_back(top.scaled(256, 192, Qt::IgnoreAspectRatio, Qt::FastTransformation));
+    b.done++;
+    if (--b.left > 0) return;
+    // all of them small, 10 a row, numbered
+    const int cols = 10, rows = (int(b.small.size()) + cols - 1) / cols;
+    QImage sheet(cols * 256, rows * 192, QImage::Format_RGB32);
+    sheet.fill(Qt::black);
+    {
+        QPainter p(&sheet);
+        QFont f = p.font();
+        f.setPixelSize(14);
+        p.setFont(f);
+        for (int i = 0; i < int(b.small.size()); i++)
+        {
+            QPoint at((i % cols) * 256, (i / cols) * 192);
+            p.drawImage(at, b.small[i]);
+            p.setPen(Qt::black);
+            p.drawText(at + QPoint(5, 17), QString::number(i));
+            p.setPen(Qt::yellow);
+            p.drawText(at + QPoint(4, 16), QString::number(i));
+        }
+    }
+    sheet.save(QString::fromStdString(b.dir) + "/sheet.png");
+    IronDebug::Event(instance, "panel", "captured %d frames to %s", b.total, b.dir.c_str());
+    inst->battlePanel.noteFrames(true, b.total, b.dir);
+    b = Burst();
+}
+}  // namespace
+
+// ---------------------------------------------------------------- video recording (F9 / record_start)
+//
+// A real video, not screenshots stitched together: every frame the game draws (the top screen as
+// the window shows it, overlays included, like "screenshot"'s .panel.png; optionally the bottom
+// screen beside it) is piped as raw pixels to ffmpeg, which encodes H.264 at 30 fps (every 2nd
+// frame, to keep files small: the user's choice). Two emulated frames = one video frame, so the video plays at the game's own speed even when the emulator runs
+// slower (a busy machine) or faster (fast forward): the video is always at the game's real speed.
+// record_start's fps 60 (2026-12-03, showcase videos) keeps every emulated frame (ffmpeg -r 60),
+// still at game speed; crf (0-51, lower = better, default 24) and preset (x264's, default
+// veryfast) set the quality. Both stay off by default: F9 and the tests record as before.
+// The frames go to ffmpeg from a writer thread (FrameWriter), so the emulator thread only paints:
+// writing 8 MB a frame into the pipe on the emulator thread held 1080p60 recordings at 0.4-0.7x
+// real time on Windows (the overlays' wall-time animations then ran fast in the video).
+
+#include <condition_variable>
+#include <deque>
+#include <thread>
+
+namespace
+{
+struct FrameWriter
+{
+    FILE* pipe;
+    std::mutex m;
+    std::condition_variable cv;
+    std::deque<QImage> queue;   // at most MaxQueued frames wait (then the emulator thread waits)
+    bool done = false;
+    std::atomic<bool> failed{false};
+    std::thread thread;   // (last: started once the members above exist)
+    static constexpr size_t MaxQueued = 12;
+
+    explicit FrameWriter(FILE* p) : pipe(p), thread([this]() { run(); }) {}
+    void run()
+    {
+        for (;;)
+        {
+            QImage img;
+            {
+                std::unique_lock<std::mutex> lock(m);
+                cv.wait(lock, [this]() { return done || !queue.empty(); });
+                if (queue.empty()) return;
+                img = std::move(queue.front());
+                queue.pop_front();
+            }
+            cv.notify_all();
+            // (ARGB32 rows are w * 4 bytes, no padding: the whole frame in one write)
+            if (!failed && fwrite(img.constBits(), size_t(img.bytesPerLine()), img.height(), pipe) != size_t(img.height()))
+                failed = true;
+        }
+    }
+    bool push(QImage img)
+    {
+        std::unique_lock<std::mutex> lock(m);
+        cv.wait(lock, [this]() { return queue.size() < MaxQueued; });
+        if (failed) return false;
+        queue.push_back(std::move(img));
+        lock.unlock();
+        cv.notify_all();
+        return true;
+    }
+    void finish()   // every queued frame written, the thread ended
+    {
+        { std::lock_guard<std::mutex> lock(m); done = true; }
+        cv.notify_all();
+        if (thread.joinable()) thread.join();
+    }
+};
+
+struct Recording
+{
+    FILE* pipe = nullptr;
+    std::unique_ptr<FrameWriter> writer;
+    std::string path;
+    int frames = 0;      // frames written (every 2nd emulated frame: 30 fps; every one at fps 60)
+    int tick = 0;
+    int fps = 30;         // 30 = every 2nd emulated frame, 60 = every one
+    bool both = false;    // bottom screen beside the top
+    bool controls = false;   // the phone's on-screen buttons drawn under the overlays (as panel_shot's)
+    int w = 1024, h = 576;
+    int topW = 1024;      // the top screen's part of the frame (w, or 1024 with both)
+};
+std::map<int, Recording> g_recs;   // emulator thread only
+std::atomic<int> g_recordToggle{0};
+
+std::string ffmpegPath()
+{
+    if (const char* e = getenv("FFMPEG")) return e;
+    for (const char* p : {"/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"})
+        if (QFile::exists(p)) return p;
+    return "ffmpeg";
+}
+
+// w x h: the top screen's frame size (default 1024 x 576; a phone's window, e.g. 869 x 400, with
+// controls = its on-screen buttons: the overlays are laid out for that window as the phone does)
+bool recordStart(int instance, const std::string& path, bool both, std::string& err, int w = 1024, int h = 576,
+                 bool controls = false, int fps = 30, int crf = 24, const std::string& preset = "veryfast")
+{
+    Recording& r = g_recs[instance];
+    if (r.pipe) { err = "already recording to " + r.path; return false; }
+    // A path ffmpeg can't open made it quit at once, and the next frame written into its closed
+    // pipe killed the whole emulator with SIGPIPE (Kanban 6jfd699v, 2026-11-29). So: refuse a
+    // relative path (its folder would be the window's, not the repo's: say so), a folder that
+    // doesn't exist or can't be written, and never let a broken pipe end the process (the write
+    // then fails and the recording stops: recordFrame).
+    const QString qpath = QString::fromStdString(path);
+    if (qpath.isEmpty()) { err = "no path given"; return false; }
+    if (QFileInfo(qpath).isRelative()) { err = "give an absolute path (a relative one would land in the window's own folder): " + path; return false; }
+    const QFileInfo dir(QFileInfo(qpath).absolutePath());
+    if (!dir.isDir()) { err = "no such folder: " + dir.absoluteFilePath().toStdString(); return false; }
+    if (!dir.isWritable()) { err = "can't write in " + dir.absoluteFilePath().toStdString(); return false; }
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN);
+#endif
+    r = Recording();
+    r.both = both;
+    w = std::clamp(w & ~1, 160, 3840);   // (even sizes: yuv420p)
+    h = std::clamp(h & ~1, 120, 2160);
+    if (both) { w = 1024; h = 576; }
+    r.topW = w;
+    r.w = both ? 1024 + 768 : w;   // bottom screen 4:3 at the same height
+    r.h = h;
+    r.controls = controls && !both;
+    r.path = path;
+    r.fps = fps == 60 ? 60 : 30;
+    crf = std::clamp(crf, 0, 51);
+    // only x264's own preset names reach the command line (it goes through a shell)
+    static const char* const presets[] = {"ultrafast", "superfast", "veryfast", "faster", "fast",
+                                          "medium", "slow", "slower", "veryslow"};
+    const char* pre = "veryfast";
+    for (const char* x : presets)
+        if (preset == x) pre = x;
+    // raw BGRA frames on stdin (QImage ARGB32 on a little-endian machine), H.264, plays anywhere
+    char cmd[2048];
+    snprintf(cmd, sizeof cmd,
+             "\"%s\" -loglevel error -y -f rawvideo -pix_fmt bgra -s %dx%d -r %d -i - "
+             "-c:v libx264 -preset %s -crf %d -pix_fmt yuv420p -movflags +faststart \"%s\"",
+             ffmpegPath().c_str(), r.w, r.h, r.fps, pre, crf, path.c_str());
+#ifdef _WIN32
+    // binary mode: a text-mode pipe would turn every 0x0A byte of the frames into 0x0D 0x0A;
+    // cmd.exe drops the outer quotes of a line that starts with one, so the line is quoted again
+    std::string line = std::string("\"") + cmd + "\"";
+    r.pipe = _popen(line.c_str(), "wb");
+#else
+    r.pipe = popen(cmd, "w");
+#endif
+    if (!r.pipe) { err = "couldn't start ffmpeg"; return false; }
+    // a big buffer: a frame (1920 x 1080 x 4 = 8 MB at 60 fps) in a few writes, not thousands
+    setvbuf(r.pipe, nullptr, _IOFBF, 4 << 20);
+    r.writer = std::make_unique<FrameWriter>(r.pipe);
+    return true;
+}
+
+int recordStop(int instance, int* fpsOut = nullptr)
+{
+    Recording& r = g_recs[instance];
+    if (!r.pipe) return -1;
+    if (fpsOut) *fpsOut = r.fps;
+    if (r.writer) { r.writer->finish(); r.writer.reset(); }   // the queued frames first
+#ifdef _WIN32
+    _pclose(r.pipe);   // waits for ffmpeg to finish the file
+#else
+    pclose(r.pipe);   // waits for ffmpeg to finish the file
+#endif
+    int n = r.frames;
+    IronDebug::Event(instance, "panel", "recorded %d frames (%.1f s) to %s", n, n / double(r.fps), r.path.c_str());
+    r = Recording();
+    return n;
+}
+
+void recordFrame(int instance, EmuInstance* inst, NDS* nds)
+{
+    // F9 / the feature menu: start or stop a recording into build/debug/<date>-<time>-video/
+    if (instance == 0 && g_recordToggle.exchange(0))
+    {
+        if (g_recs[instance].pipe) { std::string at = g_recs[instance].path; int n = recordStop(instance); inst->battlePanel.noteFrames(true, n, at); }
+        else
+        {
+            std::string dir = IronDebug::NewFolder("video"), err;
+            if (dir.empty() || !recordStart(instance, QFileInfo(QString::fromStdString(dir + "/video.mp4")).absoluteFilePath().toStdString(), false, err))
+                inst->battlePanel.noteFrames(false, 0, "");
+        }
+    }
+    Recording& r = g_recs[instance];
+    if (!r.pipe) return;
+    if (r.tick++ % 2 && r.fps != 60) return;   // 30 fps: every 2nd frame (smaller files, still game speed)
+    QImage top, bottom;
+    if (!screensGL(inst, nds, top, bottom, true))
+    {
+        int fb = nds->GPU.FrontBuffer;
+        top = QImage((const uchar*)nds->GPU.Framebuffer[fb][0].get(), 256, 192, QImage::Format_RGB32).copy();
+        bottom = QImage((const uchar*)nds->GPU.Framebuffer[fb][1].get(), 256, 192, QImage::Format_RGB32).copy();
+    }
+    fxTop(inst, nds, top);   // a screen effect running: as the window shows it
+    QImage img(r.w, r.h, QImage::Format_ARGB32);
+    img.fill(Qt::black);
+    {
+        QPainter p(&img);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawImage(QRect(0, 0, r.topW, r.h), top);
+        if (r.controls && !inst->battlePanel.hidesControls() && !inst->battlePanel.trainingOpen())
+        {
+            TouchControls tc;
+            tc.paint(p, r.topW, r.h, 0, !inst->battlePanel.menuShown(), false);
+        }
+        inst->battlePanel.paintAs(p, r.topW, r.h, QTransform::fromScale(r.topW / 256.0, r.h / 192.0));
+        if (r.both)
+        {
+            p.drawImage(QRect(1024, 0, 768, 576), bottom);
+            inst->battlePanel.paintBottomAs(p, QRectF(1024, 0, 768, 576));   // (Engine 9: the party plates' tier words)
+        }
+    }
+    if (!r.writer || !r.writer->push(std::move(img))) { recordStop(instance); return; }
+    r.frames++;
+}
+}  // namespace
+
+void Capture(int frames)
+{
+    g_captureAsk = frames;
+}
+
+void ToggleRecording()
+{
+    g_recordToggle = 1;
+}
+
+bool IsRecording(int instance)
+{
+    auto it = g_recs.find(instance);
+    return it != g_recs.end() && it->second.pipe;
+}
+
+void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
+{
+    captureFrame(instance, inst, nds);
+    recordFrame(instance, inst, nds);
+    static const bool enabled = getenv("IRON_CONTROL") != nullptr;
+    if (!enabled) return;
+    Port* port;
+    {
+        std::lock_guard<std::mutex> lock(g_portsMutex);
+        port = &g_ports[instance];
+    }
+    if (!port->started)
+    {
+        port->started = true;
+        // (IRON_CONTROL_PORT moves the base: test windows use another one than the player's own)
+        const char* base = getenv("IRON_CONTROL_PORT");
+        std::thread(serve, instance, (base ? atoi(base) : 7790) + instance).detach();
+    }
+    std::deque<std::shared_ptr<Request>> incoming;
+    {
+        std::lock_guard<std::mutex> lock(port->mutex);
+        incoming.swap(port->queue);
+    }
+    for (auto& req : incoming)
+    {
+        const QJsonObject& c = req->cmd;
+        const QString cmd = c["cmd"].toString();
+        QString bad;
+        if (cmd == "engine_relay")
+        {
+            // who answers the game's relay (IronEngine.h): mode 0 = the emulator says "no engine",
+            // 1 = a test script drives it (tools/engine/relay_driver.py); no mode = just report
+            if (c.contains("mode")) IronEngine::SetRelayMode(c["mode"].toInt());
+            req->reply.set_value(answer({{"mode", IronEngine::RelayMode()},
+                                         {"mailbox", QString::asprintf("0x%08X", IronEngine::RelayMailbox())}}));
+            continue;
+        }
+        if (cmd == "engine_selftest")
+        {
+            // the battle engine (IronEngine.h): load it if needed and run one Mega battle, off
+            // this (the emulator's) thread so the game keeps running meanwhile
+            std::thread([req] { req->reply.set_value(answer(IronEngine::SelfTest())); }).detach();
+            continue;
+        }
+        if (cmd == "state")
+        {
+            QJsonObject o = inst->battlePanel.controlState(nds);
+            o["frame"] = double(nds->NumFrames);
+            o["cpu_mode"] = int(nds->ARM9.CPSR & 0x1F);
+            o["pc"] = QString::number(nds->ARM9.R[15], 16);
+            o["brightness_top"] = nds->GPU.GPU2D_A.MasterBrightness;
+            {   // tests: the touch screen shown over the top screen ("top only" + swap: the DS X / TOUCH SCREEN toggle)
+                Config::Table wc = inst->getLocalConfig().GetTable("Window0");
+                o["touch_overlay"] = wc.GetInt("ScreenSizing") == 4 && wc.GetBool("ScreenSwap");
+                o["screen_sizing"] = wc.GetInt("ScreenSizing");
+            }
+            {   // the new game's introduction (the event editor skips it: tools/events/debug.py)
+                const TextUI::IntroInfo in = inst->battlePanel.introInfo();
+                o["intro"] = QJsonObject{{"on", in.intro}, {"choosing", in.choosing}, {"input", in.input}, {"sel", in.sel},
+                                       {"who", in.who}, {"cmd", QString::number(in.cmd, 16)},
+                                       {"gender_k", QJsonArray{in.genderK[0], in.genderK[1]}}};   // boy / girl sizes (tests: the tween)
+                {
+                    auto rj = [](const QRectF& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
+                    QJsonObject io = o["intro"].toObject();
+                    io["area"] = rj(in.area);           // the text's area as last painted (tests: one size through the start)
+                    io["message"] = rj(in.message);     // the message box
+                    io["keyboard"] = rj(in.keyboard);   // the name keyboard's keys, all together
+                    QJsonArray bs;                      // the intro's big buttons (tests: tap them)
+                    for (const auto& b : in.buttons) bs.append(QJsonArray{b.first.x(), b.first.y(), b.first.width(), b.first.height(), b.second});
+                    io["buttons"] = bs;
+                    o["intro"] = io;
+                }
+                if (!in.genderLog.empty())
+                {
+                    QJsonArray gl;
+                    for (const auto& e : in.genderLog) gl.append(QJsonArray{e[0], e[1], e[2]});
+                    QJsonObject io = o["intro"].toObject();
+                    io["gender_log"] = gl;   // the last paints' (ms, size 0, size 1)
+                    o["intro"] = io;
+                }
+                if (!in.rivalRect.isEmpty())   // Hugh as painted on his screens (tests: whole, inside the window)
+                    o["rival"] = QJsonObject{{"x", in.rivalRect.x()}, {"y", in.rivalRect.y()}, {"w", in.rivalRect.width()},
+                                             {"h", in.rivalRect.height()}, {"scale", in.rivalScale}};
+                // a choice screen drawn by the overlay (the starter's / the gift's, boy or girl, the
+                // name screen) or the starter's opening: the map reads as free under them (tests)
+                o["selection"] = inst->battlePanel.selectionScreen() || inst->battlePanel.starterOpening();
+                QJsonObject nm{{"on", in.naming}, {"rival", in.rival}, {"species", in.species}, {"name", in.name}};
+                if (in.naming)
+                {
+                    // the name keyboard (tests): page, the controller's key, each key's centre + code
+                    const TextUI::KbInfo kb = inst->battlePanel.namingKeyboard();
+                    QJsonArray keys;
+                    for (const auto& k : kb.keys)
+                        keys.append(QJsonArray{k.second, int(k.first.center().x()), int(k.first.center().y())});
+                    nm["kb"] = QJsonObject{{"page", kb.page}, {"sel", kb.sel}, {"pad", kb.pad}, {"phone", kb.phone}, {"keys", keys}};
+                }
+                o["naming"] = nm;
+                if (in.choiceSet >= 0)   // the starter's (set 0) / the gift's (set 1) choice screen (tests)
+                    o["choice"] = QJsonObject{{"set", in.choiceSet}, {"sel", in.choiceSel}, {"step", in.choiceStep}, {"chosen", in.choiceChosen}, {"open", in.choiceOpen}};
+            }
+            o["caught"] = inst->battlePanel.caughtState();   // the caught screen (CaughtScreen.h)
+            req->reply.set_value(answer(o));
+        }
+        else if (cmd == "press" || cmd == "walk")
+        {
+            Op op;
+            op.req = req;
+            if (cmd == "press")
+            {
+                op.mask = buttons(c["buttons"], bad);
+                op.frames = c.contains("frames") ? c["frames"].toInt() : 6;
+            }
+            else
+            {
+                op.mask = buttons(c["dir"], bad) | (c["run"].toBool() ? 2u : 0u);
+                op.frames = std::max(1, c["tiles"].toInt(1)) * (c["run"].toBool() ? 8 : 16) + 2;
+            }
+            if (!bad.isEmpty()) req->reply.set_value(failure("unknown button " + bad));
+            else port->ops.push_back(op);
+        }
+        else if (cmd == "hold") { port->holdMask = buttons(c["buttons"], bad); req->reply.set_value(bad.isEmpty() ? answer({}) : failure("unknown button " + bad)); }
+        else if (cmd == "release") { port->holdMask = 0; req->reply.set_value(answer({})); }
+        else if (cmd == "tap")
+        {
+            Op op;
+            op.req = req;
+            op.touch = true;
+            op.tx = c["x"].toInt();
+            op.ty = c["y"].toInt();
+            op.frames = c.contains("frames") ? c["frames"].toInt() : 6;
+            port->ops.push_back(op);
+        }
+        else if (cmd == "panel")   // a key on the battle panel; Bag (2) / Pokemon (3) open the game's own screens unless `side: true` (our panels)
+        {
+            const int k = c["key"].toInt();
+            if ((k == 2 || k == 3) && !c["side"].toBool()) inst->battlePanel.gameScreensOnce = true;
+            const bool ok = inst->battlePanel.key(k);
+            if (!ok) inst->battlePanel.gameScreensOnce = false;
+            req->reply.set_value(ok ? answer({}) : failure("the panel didn't take it"));
+        }
+        else if (cmd == "read")
+        {
+            u32 a = number(c["addr"]), n = std::min<u32>(number(c["len"]), 0x10000);
+            QByteArray b;
+            for (u32 i = 0; i < n; i++) b.append(char(nds->MainRAM[(a + i) & nds->MainRAMMask]));
+            req->reply.set_value(answer({{"hex", QString::fromLatin1(b.toHex())}}));
+        }
+        else if (cmd == "write")   // tests / research: bytes (hex) into main RAM
+        {
+            u32 a = number(c["addr"]);
+            const QByteArray b = QByteArray::fromHex(c["hex"].toString().toLatin1());
+            for (int i = 0; i < b.size(); i++) nds->MainRAM[(a + u32(i)) & nds->MainRAMMask] = u8(b[i]);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "watch")   // research: a write watchpoint on one word of main RAM (0 = off)
+        {
+            melonDS::IronWatchAddr = number(c["addr"]) & ~3u;
+            melonDS::IronWatchCount = 0;
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "watch_hits")
+        {
+            QJsonArray hits;
+            const u32 n = std::min<u32>(melonDS::IronWatchCount, 16);
+            for (u32 k = 0; k < n; k++)
+            {
+                const u32* h = melonDS::IronWatchHits[(melonDS::IronWatchCount - n + k) & 15];
+                {
+                    QJsonArray one{QString::number(h[0], 16), QString::number(h[1], 16), QString::number(h[2], 16)};
+                    for (u32 w = 3; w < 27; w++) one.append(QString::number(h[w], 16));   // the stack
+                    hits.append(one);
+                }
+            }
+            req->reply.set_value(answer({{"count", double(melonDS::IronWatchCount)}, {"hits", hits}}));
+        }
+        else if (cmd == "wait")
+        {
+            Op op;
+            op.req = req;
+            op.frames = std::max(1, c["frames"].toInt(1));
+            port->ops.push_back(op);
+        }
+        else if (cmd == "until")
+        {
+            // what: battle, map, not battle, free, menu, message, input, change, at (zone x z); settle = frames it
+            // must hold; turbo = full speed meanwhile (2026-12-01: tests wait for events, not fixed pauses)
+            Op op;
+            op.req = req;
+            op.until = c["what"].toString();
+            op.frames = c.contains("timeout") ? c["timeout"].toInt() : 3600;
+            op.settle = std::max(1, c["settle"].toInt(1));
+            op.turbo = c["turbo"].toBool();
+            op.atZone = c["zone"].toInt(-1); op.atX = c["x"].toInt(); op.atZ = c["z"].toInt();
+            if (!knownUntil(op.until)) req->reply.set_value(failure("unknown condition " + op.until));
+            else
+            {
+                if (op.until == "change") op.first = signature(inst->battlePanel.controlState(nds));
+                if (op.turbo && port->turboOps++ == 0) { port->turboPrev = inst->battlePanel.turboRequested(); inst->battlePanel.setTurbo(true); }
+                port->ops.push_back(op);
+            }
+        }
+        else if (cmd == "features")   // what this control port knows beyond the basics (tools/debug/walker.py)
+            req->reply.set_value(answer({{"features", QJsonArray{"go", "pace", "until+", "menus"}}}));
+        else if (cmd == "go" || cmd == "pace")
+        {
+            // go: {path: [[x, z], ...] (the player's tile first), push: dir at the end (a door), run, turbo, timeout}
+            //     walks the path steering by the player's tile every frame; answers result arrived / warped /
+            //     battle / event / blocked (+ next: the tile in the way) / moved / timeout, with zone x z
+            // pace: {dirs: [dir, dir], run, turbo, timeout}: back and forth until a battle (result battle / event / blocked)
+            Op op;
+            op.req = req;
+            op.kind = cmd;
+            op.frames = c.contains("timeout") ? c["timeout"].toInt() : 7200;
+            op.turbo = c["turbo"].toBool(true);
+            op.runMask = c["run"].toBool(true) ? 2u : 0u;
+            if (cmd == "go")
+            {
+                for (const QJsonValue& v : c["path"].toArray())
+                    op.path.push_back({v.toArray()[0].toInt(), v.toArray()[1].toInt()});
+                if (!c["push"].toString().isEmpty()) op.pushMask = buttons(c["push"], bad);
+                if (op.path.empty()) bad = "(an empty path)";
+            }
+            else
+            {
+                const QJsonArray d = c["dirs"].toArray();
+                op.paceDir[0] = buttons(d.size() > 0 ? d[0] : QJsonValue("up"), bad);
+                op.paceDir[1] = buttons(d.size() > 1 ? d[1] : QJsonValue("down"), bad);
+            }
+            if (!bad.isEmpty()) req->reply.set_value(failure("bad " + cmd + ": " + bad));
+            else
+            {
+                if (op.turbo && port->turboOps++ == 0) { port->turboPrev = inst->battlePanel.turboRequested(); inst->battlePanel.setTurbo(true); }
+                port->ops.push_back(op);
+            }
+        }
+        else if (cmd == "screenshot") { screenshot(inst, nds, c["path"].toString()); req->reply.set_value(answer({})); }
+        else if (cmd == "record_start")   // a real video of every frame: path (.mp4), both = bottom screen beside;
+                                          // w / h = the frame (a phone's window), controls = its on-screen buttons,
+                                          // fps 60 = every emulated frame, crf / preset = x264's quality
+        {
+            std::string err;
+            if (recordStart(instance, c["path"].toString().toStdString(), c["both"].toBool(), err, c["w"].toInt(1024),
+                            c["h"].toInt(576), c["controls"].toBool(), c["fps"].toInt(30), c["crf"].toInt(24),
+                            c["preset"].toString("veryfast").toStdString()))
+                req->reply.set_value(answer({}));
+            else
+                req->reply.set_value(failure(QString::fromStdString(err)));
+        }
+        else if (cmd == "record_stop")
+        {
+            int fps = 30;
+            int n = recordStop(instance, &fps);
+            if (n < 0) req->reply.set_value(failure("not recording"));
+            else req->reply.set_value(answer({{"frames", n}, {"seconds", n / double(fps)}, {"fps", fps}}));
+        }
+        else if (cmd == "panel_shot")   // the overlays alone, painted into an image (never the screen)
+        {
+            int w = c["w"].toInt(1280), h = c["h"].toInt(720);
+            // dpr: device pixels per window unit (a Retina Mac 2, the user's phone ~2.75): the image
+            // is w x h units at that density, painted as the window paints it (laid out in units)
+            const qreal dpr = std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0);
+            QImage img(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)), QImage::Format_ARGB32_Premultiplied);
+            img.setDevicePixelRatio(dpr);
+            img.fill(c["transparent"].toBool() ? QColor(0, 0, 0, 0) : QColor(0, 0, 0));   // transparent: to lay over a screenshot
+            {
+                QPainter p(&img);
+                // controls: the phone's on-screen buttons under the overlays, as the phone shows them
+                // (ScreenPanel's paint: not while an overlay hides them)
+                if (c["controls"].toBool() && !inst->battlePanel.hidesControls() && !inst->battlePanel.trainingOpen())
+                {
+                    TouchControls tc;
+                    tc.paint(p, w, h, 0, !inst->battlePanel.menuShown(), false);
+                }
+                inst->battlePanel.paintShot(p, w, h);   // (the window's tap areas stay the window's)
+                if (c["mask"].toBool())
+                {
+                    // the phone's own edges (tests: as the phone shows it): the cutout's band and the
+                    // rounded corners in black (TouchControls::Insets, set with "insets")
+                    const TouchControls::ScreenInsets in = TouchControls::Insets();
+                    p.setRenderHint(QPainter::Antialiasing);
+                    QPainterPath shown;
+                    shown.addRoundedRect(QRectF(0, 0, w, h), in.corner, in.corner);
+                    QPainterPath all;
+                    all.addRect(QRectF(-1, -1, w + 2, h + 2));
+                    p.fillPath(all.subtracted(shown), Qt::black);
+                    const QColor band(0, 0, 0, 235);
+                    if (in.left > 0) p.fillRect(QRectF(0, h * 0.42, in.left * 0.55, h * 0.16), band);   // (the camera's notch)
+                    if (in.right > 0) p.fillRect(QRectF(w - in.right * 0.55, h * 0.42, in.right * 0.55, h * 0.16), band);
+                }
+            }
+            // (the battle screen's parts as this picture drew them: tests check they never overlap)
+            req->reply.set_value(img.save(c["path"].toString()) ? answer({{"parts", inst->battlePanel.shotParts()}}) : failure("couldn't save"));
+        }
+        else if (cmd == "poly3d")   // research / tests: the 3D engine's last frame, polygon by polygon (screen x / y)
+        {
+            QJsonArray polys;
+            const GPU3D& g3 = nds->GPU.GPU3D;
+            for (u32 i = 0; i < g3.RenderNumPolygons && i < 2048; i++)
+            {
+                const melonDS::Polygon* p = g3.RenderPolygonRAM[i];
+                if (!p) continue;
+                QJsonArray vs;
+                for (u32 v = 0; v < p->NumVertices && v < 10; v++)
+                    vs.append(QJsonArray{p->Vertices[v]->FinalPosition[0], p->Vertices[v]->FinalPosition[1],
+                                         p->Vertices[v]->FinalColor[0], p->Vertices[v]->FinalColor[1], p->Vertices[v]->FinalColor[2]});
+                polys.append(QJsonObject{{"i", int(i)}, {"attr", qint64(p->Attr)}, {"tex", qint64(p->TexParam)}, {"pal", qint64(p->TexPalette)},
+                                         {"translucent", p->Translucent}, {"tail", GPU3D::IronIsTail(p)}, {"v", vs}});
+            }
+            req->reply.set_value(answer({{"polys", polys}, {"count", int(g3.RenderNumPolygons)}, {"dropped", int(g3.IronDropped)}, {"drop_tail", g3.IronDropTail}}));
+        }
+        else if (cmd == "gpu2d")   // research / tests: both 2D engines' display registers (A = unit 0)
+        {
+            QJsonArray units;
+            for (int u = 0; u < 2; u++)
+            {
+                const GPU2D::Unit& g = u == 0 ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
+                QJsonArray bg;
+                for (int i = 0; i < 4; i++) bg.append(int(g.BGCnt[i]));
+                units.append(QJsonObject{{"dispcnt", qint64(g.DispCnt)}, {"bgcnt", bg}, {"bldcnt", int(g.BlendCnt)},
+                                         {"bldalpha", int(g.BlendAlpha)}, {"evy", int(g.EVY)}, {"master", int(g.MasterBrightness)},
+                                         {"wincnt", QJsonArray{g.WinCnt[0], g.WinCnt[1], g.WinCnt[2], g.WinCnt[3]}},
+                                         {"win0", QJsonArray{g.Win0Coords[0], g.Win0Coords[1], g.Win0Coords[2], g.Win0Coords[3]}},
+                                         {"hide_layers", qint64(g.HideLayers)}, {"no_dim", g.NoDim}, {"hide_rects", g.NumHideRects}});
+            }
+            req->reply.set_value(answer({{"units", units}, {"powcnt1", int(nds->PowerControl9)}}));
+        }
+        else if (cmd == "vram")   // texture memory (512 KB as the 3D engine sees it) to a file + the bank map
+        {
+            QByteArray b(512 * 1024, 0);
+            for (u32 a = 0; a < 512 * 1024; a += 4) *(u32*)(b.data() + a) = nds->GPU.ReadVRAM_Texture<u32>(a);
+            QFile f(c["path"].toString());
+            bool ok = f.open(QIODevice::WriteOnly) && f.write(b) == b.size();
+            QJsonArray map, cnt;
+            for (int i = 0; i < 4; i++) map.append(int(nds->GPU.VRAMMap_Texture[i]));
+            for (int i = 0; i < 9; i++) cnt.append(int(nds->GPU.VRAMCNT[i]));
+            req->reply.set_value(ok ? answer({{"map", map}, {"vramcnt", cnt}}) : failure("couldn't save"));
+        }
+        else if (cmd == "panel_click")   // tests: a click on the overlay at window (x, y), as the mouse would
+        {
+            bool took = inst->battlePanel.click(c["x"].toInt(), c["y"].toInt());
+            if (c["release"].toBool()) inst->battlePanel.release(c["x"].toInt(), c["y"].toInt());   // (and lifted there: a tap)
+            // anywhere: true = a click the panel didn't take goes on to "tap anywhere", as in the
+            // window when it's off the DS touch screen (Screen.cpp)
+            bool anywhere = false;
+            if (!took && c["anywhere"].toBool()) anywhere = inst->battlePanel.tapAnywhere();
+            req->reply.set_value(answer({{"took", took}, {"anywhere", anywhere}}));
+        }
+        else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / its state
+        {
+            if (c["open"].toBool()) inst->battlePanel.trainingForTests().requestToggle();
+            if (c.contains("hold"))
+            {
+                u32 m = buttons(c["hold"], bad);
+                inst->battlePanel.trainingForTests().testHold(m, c["frames"].toInt(0));
+            }
+            if (!bad.isEmpty()) req->reply.set_value(failure("unknown button " + bad));
+            else req->reply.set_value(answer(inst->battlePanel.trainingForTests().controlState()));
+        }
+        else if (cmd == "panel_pad")   // tests: buttons as the controller presses them (through the panel, which "press" goes round)
+        {
+            u32 m = 0xFFF & ~buttons(c["buttons"], bad);
+            if (!bad.isEmpty()) req->reply.set_value(failure("unknown button " + bad));
+            else { inst->battlePanel.gamepad(nds, m); req->reply.set_value(answer({})); }
+        }
+        else if (cmd == "team_preview_pick")   // tests: Pick four's picks (party places, leads first) as the screen's Confirm
+        {
+            std::vector<int> picks;
+            for (const QJsonValue& v : c["picks"].toArray()) picks.push_back(v.toInt());
+            QString err = inst->battlePanel.teamPreviewPick(picks);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        else if (cmd == "new_game_pick")   // tests: the new-game setup page: {"off": ["affixes", "level_cap", "numbers", "pick_four"], "start": true}
+        {
+            QString err = inst->battlePanel.newGamePick(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        else if (cmd == "panel_wheel") { inst->battlePanel.wheel(c["steps"].toInt(1)); req->reply.set_value(answer({})); }   // tests: the mouse wheel (+ = down)
+        else if (cmd == "panel_drag") { inst->battlePanel.drag(c["x"].toInt(), c["y"].toInt()); req->reply.set_value(answer({})); }   // tests: the finger moved
+        else if (cmd == "panel_release") { inst->battlePanel.release(c["x"].toInt(-1), c["y"].toInt(-1)); req->reply.set_value(answer({})); }   // tests: lifted
+        else if (cmd == "menu") { inst->battlePanel.toggleMenu(); req->reply.set_value(answer({})); }
+        else if (cmd == "menu_state")   // our menu screens: what state.menus says (the mailbox, the screen, its rects)
+            req->reply.set_value(answer({{"menus", inst->battlePanel.menuState()}}));
+        else if (cmd == "menu_act")   // our menu screens (MenuScreens.h): {"act": "choose" | "duotone" | "focus" | "close" | "enable", ...}
+        {
+            const QString err = inst->battlePanel.menuAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }   // tests: the round button (M)
+        else if (cmd == "hp_box_size")   // tests: Settings, Game "HP box size" for this window (0 Auto .. 4 Extra large; not saved)
+        {
+            inst->battlePanel.setHpBoxSize(c["size"].toInt());
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "ability_tab")   // tests: the ability tabs at a fixed point of their slide (show 0..1, -1 = live), hold = stay up
+        {
+            inst->battlePanel.setAbilityTab(c.contains("show") ? c["show"].toDouble() : -1, c.contains("hold") ? int(c["hold"].toBool()) : -1);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "type_sheet")   // tests: every type's badge (PanelStyle::TypeSheet) as a PNG
+        {
+            const QString path = c["path"].toString();
+            const int size = std::clamp(c["size"].toInt(96), 12, 512);
+            const bool ok = PanelStyle::TypeSheet(size).save(path);
+            req->reply.set_value(ok ? answer({{"path", path}}) : failure("couldn't write " + path));
+        }
+        else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size
+        {
+            const int w = c["w"].toInt(869), h = c["h"].toInt(400);
+            AuditDevice dev(w, h);
+            {
+                QPainter p(&dev);
+                inst->battlePanel.paintShot(p, w, h);
+            }
+            const QRectF safe = TouchControls::ContentArea(w, h);
+            req->reply.set_value(answer({{"texts", dev.engine.texts},
+                                         {"safe", QJsonArray{safe.x(), safe.y(), safe.width(), safe.height()}},
+                                         {"min_px", MenuStyle::PhoneTextMin()}}));
+        }
+        else if (cmd == "insets")   // tests: a phone's cutout / rounded corners on a PC (TouchControls::SetInsets)
+        {
+            TouchControls::ScreenInsets in;
+            in.left = c["left"].toDouble(); in.top = c["top"].toDouble(); in.right = c["right"].toDouble();
+            in.bottom = c["bottom"].toDouble(); in.corner = c["corner"].toDouble();
+            QMetaObject::invokeMethod(inst->getMainWindow(), [in]() { TouchControls::SetInsets(in); }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "naming_pad")   // tests: controller buttons for the name keyboard (pressed in turn, 3 frames each)
+        {
+            QJsonArray list = c["buttons"].toArray();
+            for (const QJsonValue& b : list) inst->battlePanel.namingPadTest(buttons(b, bad));
+            req->reply.set_value(bad.isEmpty() ? answer({}) : failure("unknown button " + bad));
+        }
+        else if (cmd == "banner")   // the event editor's debug mode: "Reached step n" at the top of the game
+        {
+            inst->battlePanel.showBanner(c["title"].toString(), c["sub"].toString(), c["event"].toString());
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "save_state" || cmd == "load_state")   // the event editor's debug mode: a state to / from a file
+        {
+            const std::string path = c["path"].toString().toStdString();
+            const bool ok = path.empty() ? false : cmd == "save_state" ? inst->ironSaveState(path) : inst->ironLoadState(path);
+            req->reply.set_value(ok ? answer({}) : failure(QString("couldn't ") + (cmd == "save_state" ? "save" : "load") + " the state " + c["path"].toString()));
+        }
+        else if (cmd == "test_menu") { inst->battlePanel.openTestBattles(c["view"].toInt(0)); req->reply.set_value(answer({})); }   // view: 0 Battle, 1 Problems
+        else if (cmd == "test_menu_close") { inst->battlePanel.toggleTestBattles(); req->reply.set_value(answer({})); }   // (toggles)
+        else if (cmd == "window_size")   // tests: the window's size (e.g. a phone held upright)
+        {
+            int w = c["w"].toInt(450), h = c["h"].toInt(975);
+            // the screen panel gets w x h: what the window has beside it (a menu bar inside the window
+            // on Windows / Linux, none on a Mac) is added (the PCs' test windows came out 25 px short)
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, w, h]() {
+                MainWindow* mw = inst->getMainWindow();
+                const QWidget* panel = mw->centralWidget();
+                const int ew = panel ? std::max(0, mw->width() - panel->width()) : 0;
+                const int eh = panel ? std::max(0, mw->height() - panel->height()) : 0;
+                mw->resize(w + ew, h + eh);
+            }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "touch_screen") { inst->battlePanel.requestTouchToggle(); req->reply.set_value(answer({})); }   // as the Touch screen button
+        else if (cmd == "settings") { inst->battlePanel.openSettings(c["tab"].toInt(0)); req->reply.set_value(answer({})); }   // tests: the Settings page
+        else if (cmd == "end_test") { inst->battlePanel.endTestBattleNow(); req->reply.set_value(answer({})); }   // "End test battle"
+        else if (cmd == "dev_room") { inst->battlePanel.devRoom(!c["leave"].toBool()); req->reply.set_value(answer({})); }   // tests: as the menu's Dev room
+        else if (cmd == "jump")   // the event editor's "Jump here": story values set, then a warp (devjump.h)
+        {
+            // {zone, x, z, dir, badges (-1 keep), give: [species, species], level, sets: [[id, value], ...]}
+            std::vector<u16> w = {u16(c["zone"].toInt()), u16(c["x"].toInt()), u16(c["z"].toInt()), u16(c["dir"].toInt(0)),
+                                  u16(c["badges"].toInt(-1)), 0, 0, 0, u16(c["level"].toInt(5)), 0};
+            const QJsonArray give = c["give"].toArray(), sets = c["sets"].toArray();
+            for (int i = 0; i < 2 && i < give.size(); i++) w[6 + i] = u16(give[i].toInt());
+            int n = 0;
+            for (const QJsonValue& v : sets)
+            {
+                if (n == 128) break;
+                const QJsonArray p = v.toArray();
+                w.push_back(u16(p[0].toInt()));
+                w.push_back(u16(p[1].toInt()));
+                n++;
+            }
+            w[5] = u16(n);
+            inst->battlePanel.jumpTo(w);
+            req->reply.set_value(sets.size() > 128 ? failure("only 128 story values fit: the rest were left out") : answer({{"sets", n}}));
+        }
+        else if (cmd == "type")   // the name screen: letters typed on the game's keyboard (as the PC keyboard does), enter = OK
+        {
+            bool ok = true;
+            const QString t = c["text"].toString();
+            if (!t.isEmpty()) ok = inst->battlePanel.typeKey(t, 0);
+            if (c["backspace"].toInt() > 0) for (int i = 0; i < c["backspace"].toInt(); i++) ok = inst->battlePanel.typeKey("", Qt::Key_Backspace) && ok;
+            if (c["enter"].toBool()) ok = inst->battlePanel.typeKey("", Qt::Key_Return) && ok;
+            req->reply.set_value(ok ? answer({}) : failure("no name screen"));
+        }
+        else if (cmd == "capture")   // the next n frames' top screen as the renderer drew it (F10's burst; the run's debug folder, *-frames)
+        {
+            Capture(std::max(1, std::min(600, c["frames"].toInt(120))));
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "route_dex" && c.contains("forget"))   // tests: a place walked through counts as never visited (its first-visit postcard again)
+        {
+            inst->battlePanel.forgetPlace(c["forget"].toString().toStdString());
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "route_dex") { inst->battlePanel.toggleRouteDex(); req->reply.set_value(answer({})); }   // opens / closes it
+        else if (cmd == "town_map")   // our Town Map over the map (fly: choosing where to fly; again closes it); choice: the place chosen in fly mode, once
+        {
+            if (c["choice"].toBool())
+            {
+                TownMap::FlyChoice fc;
+                const bool got = TownMap::TakeFlyChoice(fc);
+                req->reply.set_value(answer({{"choice", got ? QJsonValue(QJsonObject{{"zone", fc.zone}, {"row", fc.row}, {"name", QString::fromStdString(fc.name)}}) : QJsonValue()}}));
+            }
+            else { inst->battlePanel.openTownMap(c["fly"].toBool()); req->reply.set_value(answer({})); }
+        }
+        else if (cmd == "test_wild")   // a wild battle against `species` at `level` (as "Test battles")
+        {
+            if (c["mine"].toBool() || c["list"].toBool())   // as the list's As mine / Fight buttons
+                inst->battlePanel.testWildFromList(u16(c["species"].toInt()), c["mine"].toBool());
+            else inst->battlePanel.testWild(u16(c["species"].toInt()), u16(c["level"].toInt(30)));
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "coop")
+        {
+            QString err = inst->battlePanel.controlCoop(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        else if (cmd == "boost_party")
+        {
+            int n = inst->battlePanel.testBoostParty(nds, c["level"].toInt(10), c["lead"].toInt(0));
+            req->reply.set_value(n ? answer({{"edited", n}}) : failure("no party Pokemon found"));
+        }
+        else if (cmd == "grow_party")   // tests only: every party copy filled to `count` with copies of its members (same PIDs)
+        {
+            const u32 want = std::clamp(c["count"].toInt(3), 1, 6);
+            int n = 0;
+            for (u32 o : StatTraining::FindPartiesInRAM(nds))
+            {
+                u8* base = nds->MainRAM + o;
+                u32 have;
+                memcpy(&have, base + 4, 4);
+                if (have < 1 || have >= want) continue;
+                for (u32 k = have; k < want; k++) memcpy(base + 8 + k * 220, base + 8 + (k % have) * 220, 220);
+                memcpy(base + 4, &want, 4);
+                n++;
+            }
+            req->reply.set_value(n ? answer({{"edited", n}}) : failure("no party to grow"));
+        }
+        else if (cmd == "fx")   // tests: a screen effect now (IronFx.h): effect "mega" / "rarity" (tier 1-4, ours), side 0 ours / 1 foe, slot 0 left / 1 right, single
+        {
+            const QString effect = c["effect"].toString("mega");
+            if (effect == "rarity")
+            {
+                IronFx::StartRarity(c["tier"].toInt(1), c["side"].toInt(1), c["slot"].toInt(0), c["single"].toBool(true), c["ours"].toBool(false));
+                if (c["sound"].toBool(true)) inst->battlePanel.rarityFxSound(c["tier"].toInt(1));
+                req->reply.set_value(IronFx::BattleEffects() ? answer({}) : failure("battle effects are off (Settings, Video)"));
+            }
+            else if (effect == "leave")
+            {
+                // a trainer leaving (IronLeave.h): style "time" / "rift" at dx / dz / dh tiles from the player
+                const int style = c["style"].toString("time") == "rift" ? 2 : 1;
+                IronLeave::Test(style, float(c["dx"].toDouble(0)), float(c["dz"].toDouble(-2)), float(c["dh"].toDouble(0)));
+                if (c["sound"].toBool(true)) inst->ironMusic.playSe(nds, IronLeave::SoundName(style), 1.0f);
+                req->reply.set_value(IronFx::BattleEffects() ? answer({}) : failure("battle effects are off (Settings, Video)"));
+            }
+            else if (effect != "mega") req->reply.set_value(failure("unknown effect (mega, rarity, leave)"));
+            else
+            {
+                IronFx::StartMega(c["side"].toInt(1), c["slot"].toInt(0), c["single"].toBool(true), false);
+                req->reply.set_value(IronFx::BattleEffects() ? answer({}) : failure("battle effects are off (Settings, Video)"));
+            }
+        }
+        else if (cmd == "battle_effects")   // tests: Settings, Video "Battle effects" for this run (not saved)
+        {
+            IronFx::SetBattleEffects(c["on"].toBool(true));
+            req->reply.set_value(answer({{"on", IronFx::BattleEffects()}}));
+        }
+        else if (cmd == "sprite_boxes")   // tests: the battle sprites' screen boxes (BattlePanel::spriteBoxes)
+        {
+            BattlePanel::SpriteBox b[BattlePanel::SpriteSlots];
+            BattlePanel::spriteBoxes(nds, b);
+            QJsonArray a;
+            for (int i = 0; i < BattlePanel::SpriteSlots; i++)
+                if (b[i].n) a.append(QJsonObject{{"slot", i}, {"n", b[i].n}, {"box", QJsonArray{b[i].x0, b[i].y0, b[i].x1, b[i].y1}}});
+            req->reply.set_value(answer({{"sprites", a}}));
+        }
+        else if (cmd == "season_card") { inst->battlePanel.forceSeasonCard(c["season"].toInt(0), c["hold"].toBool(false)); req->reply.set_value(answer({})); }   // tests: the season card for season 0-3 (-1 closes it; PlaceBanner.h)
+        else if (cmd == "beaten_for_now")   // "You've beaten Duotone - for now!" (screen 95): show / cheren / reset / auto
+        {
+            const QString err = inst->battlePanel.beatenControl(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        else if (cmd == "bianca")   // Bianca's lesson (BiancaLesson.h): deck / reset / arm / auto / champion_any
+        {
+            const QString err = inst->battlePanel.biancaControl(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        else if (cmd == "field_popups") { inst->battlePanel.setFieldPopups(c["on"].toBool(true)); req->reply.set_value(answer({})); }   // tests: the field popups on / off (not saved)
+        else if (cmd == "turbo") { inst->battlePanel.setTurbo(c["on"].toBool()); req->reply.set_value(answer({})); }   // full speed, no sound
+        else if (cmd == "fastforward")
+        {
+            if (c["on"].toBool() != inst->fastForwardToggled) inst->ironFFToggleReq = true;
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "stick")
+        {
+            // tests (IronStick.h, tools/debug/analog_stick.py): a stick position {x, y} (-1 .. 1,
+            // x right / y down) and / or D-pad keys {pad: [...]} held as a player holds them, through
+            // the stick / fast-forward shaping (`press` goes round it); {off: true} lets go of both.
+            // Settings for this run (not saved): stick, side, deadzone, strength, exact_ff
+            inst->ironTestStickOwned = true;   // (the machine's own controller is ignored from now on)
+            if (c["off"].toBool()) { inst->ironTestStick = false; inst->ironTestPad = 0; }
+            if (c.contains("x") || c.contains("y"))
+            {
+                inst->ironTestStickX = int(std::lround(std::clamp(c["x"].toDouble(), -1.0, 1.0) * 1000));
+                inst->ironTestStickY = int(std::lround(std::clamp(c["y"].toDouble(), -1.0, 1.0) * 1000));
+                inst->ironTestStick = true;
+            }
+            if (c.contains("pad")) inst->ironTestPad = buttons(c["pad"], bad);
+            IronStick::Settings st = IronStick::Current();
+            if (c.contains("stick")) st.stick = c["stick"].toBool();
+            if (c.contains("side")) st.side = c["side"].toInt();
+            if (c.contains("deadzone")) st.deadzone = float(c["deadzone"].toDouble());
+            if (c.contains("strength")) st.strength = c["strength"].toBool();
+            if (c.contains("exact_ff")) st.exactFF = c["exact_ff"].toBool();
+            IronStick::Set(st);
+            req->reply.set_value(bad.isEmpty() ? answer({}) : failure("unknown button " + bad));
+        }
+        else if (cmd == "touch")
+        {
+            // tests (docs/CONTROLLER.md "The on-screen stick"): fingers on the window as a touch
+            // event brings them (ScreenPanel::fingers: on-screen buttons, the stick, overlays):
+            // {points: [{id, x, y, state: down|move|up}], end: bool (every finger up)};
+            // {show: bool} shows the phone's on-screen controls on a PC (as IRON_TOUCH_CONTROLS);
+            // {touch_stick: 0|1|2, touch_look: 0|1} settings for this run (not saved).
+            // Done on the GUI thread after the reply: wait a frame or two before reading.
+            IronStick::Settings st = IronStick::Current();
+            if (c.contains("touch_stick")) st.touchStick = std::clamp(c["touch_stick"].toInt(), 0, 2);
+            if (c.contains("touch_look")) st.touchLook = std::clamp(c["touch_look"].toInt(), 0, 1);
+            IronStick::Set(st);
+            std::vector<ScreenPanel::Finger> pts;
+            for (const QJsonValue& v : c["points"].toArray())
+            {
+                const QJsonObject o = v.toObject();
+                const QString s = o["state"].toString("move");
+                pts.push_back({o["id"].toInt(), QPointF(o["x"].toDouble(), o["y"].toDouble()), s == "down", s == "up"});
+            }
+            const bool show = c["show"].toBool(), hasShow = c.contains("show"), end = c["end"].toBool();
+            const bool any = !pts.empty() || end;
+            MainWindow* win = inst->getMainWindow();
+            QMetaObject::invokeMethod(win, [win, pts, show, hasShow, end, any]() {
+                if (!win->panel) return;
+                if (hasShow) win->panel->setTouchControlsShown(show);
+                if (any) win->panel->fingers(pts, end, !end);
+            }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "stick_state")
+        {
+            QJsonObject o = IronStick::DebugState(instance);
+            o["frame"] = double(nds->NumFrames);
+            o["fps"] = inst->curFPS;
+            o["touch_mask"] = int(inst->touchInputMask);   // the on-screen buttons held (active low, 0xFFF = none)
+            if (MainWindow* win = inst->getMainWindow(); win && win->panel)
+                o["panel"] = QJsonArray{win->panel->width(), win->panel->height()};
+            req->reply.set_value(answer(o));
+        }
+        else if (cmd == "android_pad")
+        {
+            // tests (docs/CONTROLLER.md "Android"): what DuotoneActivity.java hands over through JNI,
+            // on any build: {axes: [lx, ly, rx, ry, hx, hy, lt, rt]}, {key: <KEYCODE_*>, down: bool},
+            // {devices: n, name}, {by_label, hides_touch} (settings for this run, not saved).
+            // The phone's own path from Android's events: `adb shell input gamepad keyevent ...`.
+            if (c.contains("axes"))
+            {
+                const QJsonArray a = c["axes"].toArray();
+                auto v = [&](int i) { return i < a.size() ? float(std::clamp(a[i].toDouble(), -1.0, 1.0)) : 0.f; };
+                IronStick::PadAxes(v(0), v(1), v(2), v(3), v(4), v(5), v(6), v(7));
+            }
+            bool known = true;
+            if (c.contains("key")) known = IronStick::PadKey(c["key"].toInt(), c["down"].toBool(true));
+            if (c.contains("devices")) IronStick::PadDevices(c["devices"].toInt(), c["name"].toString());
+            IronStick::Settings st = IronStick::Current();
+            if (c.contains("by_label")) st.padByLabel = c["by_label"].toBool();
+            if (c.contains("hides_touch")) st.padHidesTouch = c["hides_touch"].toBool();
+            IronStick::Set(st);
+            req->reply.set_value(known ? answer(IronStick::DebugState(instance)) : failure("not a controller key"));
+        }
+        else if (cmd == "ff_speed")   // tests: the fast-forward speed (fps; 120 = 2x .. 1000 = Max) for this run
+        {
+            inst->fastForwardFPS = c["fps"].toDouble(240);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "report")
+        {
+            std::string dir = IronDebug::Report(instance, c.contains("reason") ? c["reason"].toString().toStdString() : "manual", "requested by a test script");
+            req->reply.set_value(dir.empty() ? failure("no report written") : answer({{"dir", QString::fromStdString(dir)}}));
+        }
+        else if (cmd == "battle_logs")
+        {
+            // Engine 11: the kept engine battles; with "dir" also written there as battle-N.json
+            QJsonObject out;
+            if (c.contains("dir")) out["saved"] = IronEngine::SaveBattleLogs(c["dir"].toString().toStdString());
+            out["battles"] = QJsonDocument::fromJson(QByteArray::fromStdString(IronEngine::BattleLogsJson())).array();
+            req->reply.set_value(answer(out));
+        }
+        else req->reply.set_value(failure("unknown command " + cmd));
+    }
+    // the running ones
+    u32 held = port->holdMask;
+    bool touching = false;
+    int tx = 0, ty = 0;
+    for (auto it = port->ops.begin(); it != port->ops.end();)
+    {
+        bool done = false;
+        if (!it->kind.isEmpty())   // go / pace
+        {
+            if (it->after >= 0)
+            {
+                // over: a few frames with nothing held, so the last step ends before the answer
+                if (it->after-- == 0) { it->req->reply.set_value(answer(it->result)); done = true; }
+            }
+            else
+            {
+                const BattlePanel::FieldInfo f = inst->battlePanel.fieldInfo(nds);
+                const u32 keys = it->kind == "go" ? stepGo(*it, f) : stepPace(*it, f);
+                if (it->result.isEmpty() && --it->frames <= 0) { it->result = where(f); it->result["result"] = "timeout"; }
+                if (!it->result.isEmpty())
+                {
+                    it->result["idx"] = it->idx;
+                    it->after = it->result["result"].toString() == "arrived" ? 10 : 0;
+                }
+                else held |= keys;
+            }
+            if (done && it->turbo && --port->turboOps == 0) inst->battlePanel.setTurbo(port->turboPrev);
+        }
+        else if (!it->until.isEmpty())
+        {
+            bool met;
+            const QString& w = it->until;
+            if (w == "free" || w == "at" || w == "map" || w == "battle" || w == "not battle")
+            {
+                // the cheap ones from the field info (the full state, built as JSON, cost frames a second)
+                const BattlePanel::FieldInfo f = inst->battlePanel.fieldInfo(nds);
+                const bool free = f.field && !f.battle && !f.loaded && f.zone >= 0 && !f.dialogue && !f.fading;
+                met = w == "free" ? free : w == "at" ? free && f.zone == it->atZone && f.x == it->atX && f.z == it->atZ
+                    : w == "map" ? f.field && !f.battle : w == "battle" ? f.battle : !f.battle;
+            }
+            else met = untilMet(*it, inst->battlePanel.controlState(nds), nds);
+            it->calm = met ? it->calm + 1 : 0;
+            if (it->calm >= it->settle) { it->req->reply.set_value(answer({{"frames_left", it->frames}})); done = true; }
+            else if (--it->frames <= 0) { it->req->reply.set_value(failure("timed out waiting for " + it->until)); done = true; }
+            if (done && it->turbo && --port->turboOps == 0) inst->battlePanel.setTurbo(port->turboPrev);
+        }
+        else
+        {
+            held |= it->mask;
+            if (it->touch) { touching = true; tx = it->tx; ty = it->ty; }
+            if (--it->frames <= 0) { it->req->reply.set_value(answer({})); done = true; }
+        }
+        it = done ? port->ops.erase(it) : it + 1;
+    }
+    inputMask &= ~held;   // active low
+    static bool wasTouching[8] = {};
+    if (touching) inst->touchScreen(tx, ty);
+    else if (wasTouching[instance & 7]) inst->releaseScreen();
+    wasTouching[instance & 7] = touching;
+}
+}  // namespace IronControl

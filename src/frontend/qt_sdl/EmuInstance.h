@@ -20,11 +20,16 @@
 #define EMUINSTANCE_H
 
 #include <SDL2/SDL.h>
+#include <atomic>
+#include <vector>
+#include <mutex>
 
 #include "Platform.h"
 #include "main.h"
 #include "NDS.h"
 #include "EmuThread.h"
+#include "BattlePanel.h"
+#include "IronMusic.h"
 #include "Window.h"
 #include "Config.h"
 #include "SaveManager.h"
@@ -87,6 +92,20 @@ public:
     ~EmuInstance();
 
     int getInstanceID() { return instanceID; }
+    // Duotone: the save slot picked on the save screen (SaveSelect.h). Slot 1 = <ROM>.sav,
+    // slot n = <ROM>.slot<n>.sav (+ the window's suffix, .2 for a second player); the save states
+    // follow it (<ROM>.slot<n>.ml1), so a state never loads one slot's save into another.
+    // ironSlotChosen: picked on the screen, so a missing file is a new game (melonDS would
+    // otherwise fall back to the first window's save)
+    int ironSaveSlot = 1;
+    bool ironSlotChosen = false;
+    bool ironSlotAsked = false;   // the save screen was shown (only before the first boot)
+    // the event editor's debug mode (IronControl save_state / load_state): melonDS's own state files
+    bool ironSaveState(const std::string& f) { return saveState(f); }
+    bool ironLoadState(const std::string& f) { return loadState(f); }
+    bool ironHasSave = false;     // the slot's save holds a game (set when the ROM is loaded)
+    std::string ironSlotTag() const { return ironSaveSlot > 1 ? ".slot" + std::to_string(ironSaveSlot) : ""; }
+    melonDS::u32 ironInputMask() const { return inputMask; }   // DS buttons, active low (save screen)
     int getConsoleType() { return consoleType; }
     EmuThread* getEmuThread() { return emuThread; }
     melonDS::NDS* getNDS() { return nds; }
@@ -158,6 +177,47 @@ public:
     std::shared_ptr<SDL_mutex> getJoyMutex() { return joyMutex; }
 
     void touchScreen(int x, int y);
+    BattlePanel battlePanel;   // Duotone: battle move panel over the top screen
+    IronMusic ironMusic;       // Duotone: the game's music played by the emulator (normal speed in fast forward)
+    melonDS::NDS* ironMusicNDS = nullptr;   // the DS the SPU mute hook is installed on
+    // Duotone: DS keys held through the on-screen buttons (Android), active low like the others
+    std::atomic<melonDS::u32> touchInputMask {0xFFF};
+    // ...and keys newly pressed there (bits set = pressed): held for a few frames even if the
+    // finger is already up, because touch events can arrive bunched together
+    std::atomic<melonDS::u32> touchPressLatch {0};
+    // Duotone: fast forward is on (lights the on-screen button), and the on-screen
+    // fast-forward button asked to toggle it
+    std::atomic<bool> ironFastForward {false};
+    std::atomic<bool> ironFFToggleReq {false};
+    std::atomic<bool> ironTurbo {false};   // a test battle starting / ending: full speed, no sound
+    // Duotone: the analog stick (IronStick.h), read by inputProcess each frame: x right / y down,
+    // -1 .. 1; valid = a controller with that stick is open (or a test's stick is set)
+    float ironStickX = 0, ironStickY = 0;
+    bool ironStickValid = false;
+    bool ironStickTouch = false;   // Duotone: the stick this frame is the phone's on-screen one (IronStick::TouchGet)
+    // tests (IronControl `stick`): a stick position (x, y in thousandths) and D-pad keys that go
+    // through the stick / fast-forward shaping like a player's (control `press` goes round it)
+    std::atomic<bool> ironTestStick {false};
+    std::atomic<int> ironTestStickX {0}, ironTestStickY {0};
+    std::atomic<melonDS::u32> ironTestPad {0};   // DS key bits held (bit set = held)
+    // a test drives the stick (control `stick` was used): a controller plugged into the machine is
+    // ignored from then on (a test PC has an HID game controller whose X axis rests far left:
+    // with the run's stick setting on, the player turned left between the test's pushes)
+    std::atomic<bool> ironTestStickOwned {false};
+    // the sound fades in from silence (after the quick start, 2026-11-25): when it started (ms since
+    // the epoch, 0 = no fade) and how long it takes; the audio callback scales its output by it
+    std::atomic<qint64> ironFadeInStart {0};
+    // the Settings page's volumes, 0-100 (global config Duotone.*Volume; applyIronVolumes reads them)
+    std::atomic<int> ironVolMaster {100}, ironVolMusic {100}, ironVolEffects {100};
+    void applyIronVolumes()
+    {
+        ironVolMaster = std::clamp(globalCfg.GetInt("Duotone.MasterVolume"), 0, 100);
+        ironVolMusic = std::clamp(globalCfg.GetInt("Duotone.MusicVolume"), 0, 100);
+        ironVolEffects = std::clamp(globalCfg.GetInt("Duotone.EffectsVolume"), 0, 100);
+    }
+    int ironFadeInMs = 900;
+    melonDS::u32 touchLatchHeld = 0;
+    int touchLatchFrames = 0;
     void releaseScreen();
 
     // mic start/stop control from core
@@ -232,6 +292,24 @@ private:
     void setupMicInputData();
 
     int audioGetNumSamplesOut(int outlen);
+    // Duotone: fast forward plays faster at the normal pitch (time-stretched, see
+    // EmuInstanceAudio.cpp). The emulator thread collects everything the SPU makes each frame
+    // (its own buffer is too small for fast forward and drops sound); the audio callback
+    // stretches it.
+public:
+    void audioFFCollect();                        // emulator thread, every frame while fast-forwarding
+private:
+    void audioFFStretch(melonDS::s16* out, int frames);   // audio callback
+    void audioFFReset();
+    std::mutex ffLock;
+    std::vector<float> ffIn;                      // stereo, interleaved, not yet played
+    std::vector<float> ffTail;                    // overlap carried to the next piece
+    std::vector<melonDS::s16> ffOut;              // stretched, waiting for the callback
+    double ffBase = 0;                            // where the next piece should start in ffIn
+    long ffPrev = -1;                             // where the previous piece started
+    double ffRate = 1.0;                          // input frames per output frame (smoothed)
+    long ffCollected = 0, ffPlayed = 0;           // frames since the last rate estimate
+    bool ffActive = false;
     static void audioCallback(void* data, Uint8* stream, int len);
 
     int micGetNumSamplesIn(int inlen);

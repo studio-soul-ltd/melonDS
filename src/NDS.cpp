@@ -2109,11 +2109,33 @@ u32 NDS::ARM9Read32(u32 addr)
     return 0;
 }
 
+// Duotone (research, test windows): a write watchpoint on main RAM. When the ARM9 writes the word
+// at IronWatchAddr, the code address (PC) and the return address (LR) are kept (the last 16).
+u32 IronWatchAddr = 0;
+u32 IronWatchHits[16][27];   // pc, lr, value, then 24 words from the ARM9's stack (sp, sp+4, ...)
+u32 IronWatchCount = 0;
+static inline void IronWatch(melonDS::NDS& nds, u32 addr, u32 val)
+{
+    if (!IronWatchAddr || (addr & ~3u) != IronWatchAddr) return;
+    u32* h = IronWatchHits[IronWatchCount++ & 15];
+    h[0] = nds.ARM9.R[15]; h[1] = nds.ARM9.R[14]; h[2] = val;
+    const u32 sp = nds.ARM9.R[13];
+    for (u32 k = 0; k < 24; k++)
+    {
+        const u32 a = sp + 4 * k;
+        if ((a & nds.ARM9.DTCMMask) == nds.ARM9.DTCMBase)   // the stack is usually in DTCM
+            h[3 + k] = *(u32*)&nds.ARM9.DTCM[a & (DTCMPhysicalSize - 1) & ~3u];
+        else
+            h[3 + k] = (a >> 24) == 0x02 ? *(u32*)&nds.MainRAM[a & nds.MainRAMMask & ~3u] : 0;
+    }
+}
+
 void NDS::ARM9Write8(u32 addr, u8 val)
 {
     switch (addr & 0xFF000000)
     {
     case 0x02000000:
+        IronWatch(*this, addr, val);
         JIT.CheckAndInvalidate<0, ARMJIT_Memory::memregion_MainRAM>(addr);
         *(u8*)&MainRAM[addr & MainRAMMask] = val;
         return;
@@ -2155,6 +2177,7 @@ void NDS::ARM9Write16(u32 addr, u16 val)
     switch (addr & 0xFF000000)
     {
     case 0x02000000:
+        IronWatch(*this, addr, val);
         JIT.CheckAndInvalidate<0, ARMJIT_Memory::memregion_MainRAM>(addr);
         *(u16*)&MainRAM[addr & MainRAMMask] = val;
         return;
@@ -2215,6 +2238,7 @@ void NDS::ARM9Write32(u32 addr, u32 val)
     switch (addr & 0xFF000000)
     {
     case 0x02000000:
+        IronWatch(*this, addr, val);
         JIT.CheckAndInvalidate<0, ARMJIT_Memory::memregion_MainRAM>(addr);
         *(u32*)&MainRAM[addr & MainRAMMask] = val;
         return ;

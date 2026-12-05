@@ -6,6 +6,68 @@ set(SOURCES_QT_SDL
     main.cpp
     main_shaders.h
     Screen.cpp
+    BattlePanel.cpp
+    StatTraining.cpp
+    TeamPreview.cpp
+    AffixScreens.cpp
+    CaughtScreen.cpp
+    PokeSprite.cpp
+    SpriteCredits.cpp
+    NewGameSetup.cpp
+    MenuScreens.cpp
+    MenuXMenu.cpp
+    MenuBag.cpp
+    MenuShop.cpp
+    MenuRouteDex.cpp
+    MenuOptions.cpp
+    MenuTownMap.cpp
+    MenuCredits.cpp
+    MenuBeaten.cpp
+    MenuTierDeck.cpp
+    BiancaLesson.cpp
+    UnovaMap.cpp
+    MenuParty.cpp
+    MenuCard.cpp
+    MenuSave.cpp
+    MenuPokedex.cpp
+    MenuGadgets.cpp
+    MenuCGear.cpp
+    MenuPalPad.cpp
+    MenuXtransceiver.cpp
+    MenuMedals.cpp
+    MenuPC.cpp
+    MenuIcons.cpp
+    RouteDex.cpp
+    PlaceBanner.cpp
+    TextUI.cpp
+    FieldPopups.cpp
+    IronMusic.cpp
+    IronSaveMusic.cpp
+    IronFx.cpp
+    IronLeave.cpp
+    IronStick.cpp
+    IronCoop.cpp
+    IronEngine.cpp
+    IronDebug.cpp
+    IronControl.cpp
+    IronPatch.cpp
+    SaveSelect.cpp
+    FirstStart.cpp
+    KyuremView.cpp
+    sseq/Channel.cpp
+    sseq/FATSection.cpp
+    sseq/INFOEntry.cpp
+    sseq/INFOSection.cpp
+    sseq/NDSStdHeader.cpp
+    sseq/Player.cpp
+    sseq/SBNK.cpp
+    sseq/SDAT.cpp
+    sseq/SSEQ.cpp
+    sseq/SWAR.cpp
+    sseq/SWAV.cpp
+    sseq/SYMBSection.cpp
+    sseq/Track.cpp
+    TouchControls.cpp
     Window.cpp
     EmuInstance.cpp
     EmuInstanceAudio.cpp
@@ -61,6 +123,13 @@ set(SOURCES_QT_SDL
     NetplayDialog.cpp
 )
 
+# Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
+# tools out at compile time (the control port here; the rest is #ifdef IRON_RELEASE in the code)
+option(IRON_RELEASE "Duotone player build: no control port, test tools, save states or cheats" OFF)
+if (IRON_RELEASE)
+    list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp)
+endif()
+
 option(USE_QT6 "Use Qt 6 instead of Qt 5" ON)
 
 if (USE_QT6)
@@ -76,12 +145,50 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 find_package(Threads REQUIRED)
-find_package(PkgConfig REQUIRED)
+if (NOT ANDROID)
+    find_package(PkgConfig REQUIRED)
+endif()
 
 if (BUILD_STATIC)
     list(APPEND PKG_CONFIG_EXECUTABLE "--static")
 endif()
 
+if (ANDROID)
+    # Duotone Android build (emulator/android in the Duotone repo): SDL2 is replaced by
+    # a small shim (android/SDL2/SDL.h: threads, Qt Multimedia sound, no joysticks), no AAC
+    # (DSi only); zstd and libarchive (no compression libraries but zlib) are built for
+    # Android into ANDROID_DEPS (emulator/android/build_deps.sh).
+    set(ANDROID_DEPS "" CACHE PATH "Prefix with lib/libzstd.a, lib/libarchive.a and their headers")
+    add_library(AndroidArchive STATIC IMPORTED)
+    set_target_properties(AndroidArchive PROPERTIES
+        IMPORTED_LOCATION "${ANDROID_DEPS}/lib/libarchive.a"
+        INTERFACE_INCLUDE_DIRECTORIES "${ANDROID_DEPS}/include"
+        INTERFACE_LINK_LIBRARIES z)
+    add_compile_definitions(ARCHIVE_SUPPORT_ENABLED)
+    add_library(AndroidZstd STATIC IMPORTED)
+    set_target_properties(AndroidZstd PROPERTIES
+        IMPORTED_LOCATION "${ANDROID_DEPS}/lib/libzstd.a"
+        INTERFACE_INCLUDE_DIRECTORIES "${ANDROID_DEPS}/include")
+    list(REMOVE_ITEM SOURCES_QT_SDL Platform_AAC.cpp)
+    list(APPEND SOURCES_QT_SDL android/sdl_shim.cpp android/aac_stub.cpp AndroidGLView.cpp)
+    # the OpenGL renderer runs on OpenGL ES 3 (its desktop-only calls under MELONDS_GLES)
+    target_compile_definitions(core PUBLIC MELONDS_GLES)
+    # the app's version (emulator/android/build.sh: DUOTONE_VERSION X.Y.Z, code X*10000+Y*100+Z)
+    if(NOT DUOTONE_VERSION_NAME)
+        set(DUOTONE_VERSION_NAME "0.1.0")
+        set(DUOTONE_VERSION_CODE 100)
+    endif()
+    qt_add_executable(melonDS ${SOURCES_QT_SDL})
+    target_include_directories(melonDS PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/android")
+    set_target_properties(melonDS PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android/package"
+        QT_ANDROID_PACKAGE_NAME "com.duotone.melonds"
+        QT_ANDROID_VERSION_NAME "${DUOTONE_VERSION_NAME}"
+        QT_ANDROID_VERSION_CODE ${DUOTONE_VERSION_CODE}
+        QT_ANDROID_TARGET_SDK_VERSION 35
+        QT_ANDROID_MIN_SDK_VERSION 28
+        QT_ANDROID_APP_NAME "Duotone")
+else()
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 pkg_check_modules(LibArchive REQUIRED IMPORTED_TARGET libarchive)
 pkg_check_modules(Zstd REQUIRED IMPORTED_TARGET libzstd)
@@ -92,6 +199,7 @@ fix_interface_includes(PkgConfig::SDL2 PkgConfig::LibArchive)
 add_compile_definitions(ARCHIVE_SUPPORT_ENABLED)
 
 add_executable(melonDS ${SOURCES_QT_SDL})
+endif()
 
 add_subdirectory("../../net"
     ${CMAKE_BINARY_DIR}/net)
@@ -117,6 +225,9 @@ if (WIN32)
             target_link_libraries(melonDS PRIVATE SDL2::SDL2main)
         endif()
     endif()
+elseif (ANDROID)
+    target_link_libraries(melonDS PRIVATE log EGL GLESv3)
+    add_compile_definitions(QAPPLICATION_CLASS=QApplication)
 elseif (APPLE)
     if (NOT USE_QT6)
         find_library(COCOA_LIB Cocoa)
@@ -190,8 +301,76 @@ else()
     target_include_directories(melonDS PUBLIC ${Qt5Gui_PRIVATE_INCLUDE_DIRS})
 endif()
 target_link_libraries(melonDS PRIVATE core)
-target_link_libraries(melonDS PRIVATE PkgConfig::SDL2 PkgConfig::LibArchive PkgConfig::Zstd PkgConfig::Faad)
+if (ANDROID)
+    target_link_libraries(melonDS PRIVATE AndroidZstd AndroidArchive)
+else()
+    target_link_libraries(melonDS PRIVATE PkgConfig::SDL2 PkgConfig::LibArchive PkgConfig::Zstd PkgConfig::Faad)
+endif()
 target_link_libraries(melonDS PRIVATE ${QT_LINK_LIBS} ${CMAKE_DL_LIBS})
+
+if (IRON_RELEASE)
+    target_compile_definitions(melonDS PRIVATE IRON_RELEASE=1)
+    message(STATUS "Duotone: player build (IRON_RELEASE)")
+endif()
+
+# Duotone co-op: the Rust client library (Duotone's coop/ folder, built by
+# emulator/build_melonds.sh with cargo). Without it Coop.cpp builds as "no co-op".
+set(IRON_COOP_DIR "" CACHE PATH "Duotone's coop/ folder (the Rust co-op client)")
+# On Android it's the aarch64-linux-android build (emulator/android/build.sh).
+if (ANDROID)
+    set(IRON_COOP_LIB "${IRON_COOP_DIR}/target/aarch64-linux-android/release/libcoop_client.a")
+elseif (WIN32)
+    # Windows (MinGW-w64, emulator/build_melonds.sh): Rust's x86_64-pc-windows-gnu build, which
+    # links with MinGW's gcc (the MSVC target's .lib wouldn't)
+    set(IRON_COOP_LIB "${IRON_COOP_DIR}/target/x86_64-pc-windows-gnu/release/libcoop_client.a")
+else()
+    set(IRON_COOP_LIB "${IRON_COOP_DIR}/target/release/libcoop_client.a")
+endif()
+# (With the battle engine below, the co-op client comes inside the engine's library instead:
+# only one Rust static library can be linked, each carries Rust's standard library.)
+set(IRON_ENGINE_DIR "" CACHE PATH "Duotone's engine/ folder (the Rust battle engine)")
+if (IRON_ENGINE_LIB)   # (given: the player build's own, built with --features release)
+elseif (ANDROID)
+    set(IRON_ENGINE_LIB "${IRON_ENGINE_DIR}/target/aarch64-linux-android/release/libduo_engine_c.a")
+elseif (WIN32)
+    # Windows (MinGW-w64, emulator/build_melonds.sh): Rust's x86_64-pc-windows-gnu build, which
+    # links with MinGW's gcc (the MSVC target's .lib wouldn't)
+    set(IRON_ENGINE_LIB "${IRON_ENGINE_DIR}/target/x86_64-pc-windows-gnu/release/libduo_engine_c.a")
+else()
+    set(IRON_ENGINE_LIB "${IRON_ENGINE_DIR}/target/release/libduo_engine_c.a")
+endif()
+set(IRON_ENGINE_FOUND OFF)
+if (IRON_ENGINE_DIR AND EXISTS "${IRON_ENGINE_LIB}")
+    set(IRON_ENGINE_FOUND ON)
+endif()
+if (IRON_COOP_DIR AND (EXISTS "${IRON_COOP_LIB}" OR IRON_ENGINE_FOUND))
+    target_include_directories(melonDS PRIVATE "${IRON_COOP_DIR}/client/include")
+    if (NOT IRON_ENGINE_FOUND)
+        target_link_libraries(melonDS PRIVATE "${IRON_COOP_LIB}")
+    endif()
+    target_compile_definitions(melonDS PRIVATE IRON_COOP=1)
+    message(STATUS "Duotone co-op: on")
+endif()
+
+# Duotone battle engine: the Rust engine library (Duotone's engine/ folder, built by
+# emulator/build_melonds.sh with rustup's cargo). Without it IronEngine.cpp builds as "no engine".
+# (the library and IRON_ENGINE_FOUND are set above, with the co-op client)
+if (IRON_ENGINE_FOUND)
+    target_include_directories(melonDS PRIVATE "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(melonDS PRIVATE "${IRON_ENGINE_LIB}")
+    target_compile_definitions(melonDS PRIVATE IRON_ENGINE=1)
+    if (NOT IRON_RELEASE)   # (a player build reads <data folder>/engine-data: no path of this Mac in it)
+        target_compile_definitions(melonDS PRIVATE
+            IRON_ENGINE_DATA_DEFAULT="${IRON_ENGINE_DIR}/../third_party/battler/battle-data/data")
+    endif()
+    message(STATUS "Duotone battle engine: linking ${IRON_ENGINE_LIB}")
+endif()
+
+# Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),
+# after the Rust library on the link line (MinGW's ld only takes what's already asked for)
+if (WIN32 AND (IRON_ENGINE_FOUND OR (IRON_COOP_DIR AND EXISTS "${IRON_COOP_LIB}")))
+    target_link_libraries(melonDS PRIVATE ws2_32 userenv ntdll bcrypt advapi32 kernel32 dbghelp synchronization iphlpapi)
+endif()
 
 if (WIN32)
     option(PORTABLE "Make a portable build that looks for its configuration in the current directory" ON)
@@ -253,7 +432,7 @@ if (APPLE)
     endif()
 endif()
 
-if (UNIX AND NOT APPLE)
+if (UNIX AND NOT APPLE AND NOT ANDROID)
     foreach(SIZE 16 32 48 64 128 256)
         install(FILES ${CMAKE_SOURCE_DIR}/res/icon/melon_${SIZE}x${SIZE}.png
             DESTINATION ${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/${SIZE}x${SIZE}/apps

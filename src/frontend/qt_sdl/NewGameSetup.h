@@ -1,0 +1,123 @@
+/*
+    Duotone: the new-game setup page (GPL-3.0, same as melonDS).
+
+    Before the professor's introduction a new game waits (src/code/save/new_game.cpp, mailbox
+    IRONNEWG) while this page lets the player turn four features off for the save, once and for
+    good: affixes and rarity, the level cap, the battle panel's numbers, Pick four; and how the
+    story starts (2026-12-02): the story, "Skip the intro" (free at home) or "Veteran" (starter
+    and partner picked here, start on Route 19). The answer is
+    written into the game's mailbox; the game stores it in story variable 0x4066 (bits =
+    "off" switches, bit 15 = chosen), which the panel and the save screen read back.
+    docs/SAVE_BLOCK.md "New-game settings", docs/DEBUGGING.md "New-game setup page".
+
+    Threads: every call is made with the battle panel's mutex held. update() and pad() run on the
+    emulator thread, paint() / press() / lift() / typeKey() on the GUI thread.
+*/
+#ifndef NEWGAMESETUP_H
+#define NEWGAMESETUP_H
+
+#include <QJsonObject>
+#include <QPainter>
+#include <QRectF>
+#include <QString>
+
+#include "types.h"
+
+namespace melonDS { class NDS; }
+
+class NewGameSetup
+{
+public:
+    // The settings bits (src/code/save/new_game.cpp, iron_level_cap.h IRON_SETTING_*; append-only)
+    enum : melonDS::u16 { NoAffixes = 1, NoLevelCap = 2, NoNumbers = 4, NoPickFour = 8, Known = 0xF,
+                          StartHouse = 0x10, StartVeteran = 0x20, Starts = 0x30, Chosen = 0x8000 };
+    static constexpr int Features = 4;
+    // the story variable in the event work (0x4066 = Works[0x66]) and, in a .sav, the event work
+    // block (first copy; Works[431] u16 then the flag bytes: checked on the dev save 2026-12-01)
+    static constexpr melonDS::u32 VarOffset = 0x66 * 2, SaveEventWork = 0x1FF00;
+
+    // This save's settings from RAM (Engine 12): record 2 of our save block as the game's IRONSAVE
+    // mailbox reports it (+0x58 bits, +0x5C source, 0 = not read yet; src/code/save/save_block.cpp),
+    // else story variable 0x4066 (the record's mirror): event work = *(GameData + 0x1AC), GameData =
+    // the player state (the zone mailbox) - 0x114. 0 = everything on (also before the map is known).
+    static melonDS::u16 CurrentSettings(melonDS::NDS* nds, melonDS::u32 playerState);
+    // Where CurrentSettings reads them (tests write there): the mailbox's +0x58, else the variable; 0 none
+    static melonDS::u32 SettingsAddress(melonDS::NDS* nds, melonDS::u32 playerState);
+    // Record 2 in a .sav (the save screen): the copy save_block.cpp would load (this game's trainer
+    // ID, the newer main copy's counter, sealed, checksum right; the newest generation). false = none
+    // (the caller then reads the variable).
+    static bool SaveRecordSettings(const unsigned char* sav, size_t size, melonDS::u16& bits);
+    // "All on" / "Off: Affixes, Level cap" for the save screen and the logs
+    static QString Describe(melonDS::u16 bits, bool shortNames = false);
+    static const char* Key(int feature);   // "affixes", "level_cap", "numbers", "pick_four"
+
+    // Emulator thread, every frame: finds the game's question, writes attach / the answer.
+    // inField = the zone is known (on the map: no question can come until the next boot).
+    // true = what shows changed.
+    bool update(melonDS::NDS* nds, bool inField);
+    bool shown() const { return box != 0 && phase == Showing; }
+    // Emulator thread: the DS buttons (active low) while shown. Up / Down pick a preset, Right goes
+    // into the rows in Custom (A flips one) and on to Start, Left back, START = Start.
+    void pad(melonDS::u32 mask);
+    // keepRects false: a picture of another size (a screenshot, the recorder)
+    void paint(QPainter& p, int winW, int winH, bool keepRects = true);
+    void press(int x, int y);
+    void lift(int x, int y);
+    // PC keyboard: arrows as the D-pad, Space / A-like = A, 1-3 presets, Enter = Start. true = taken.
+    bool typeKey(const QString& text, int qtKey);
+    // control port: state.new_game, and new_game_pick {"preset": "duotone|black2|custom", "off": [...],
+    // "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
+    QJsonObject state() const;
+    QString testPick(const QJsonObject& args);
+    melonDS::u32 version() const { return ver; }
+
+private:
+    enum Phase { Looking, Showing, Answered };
+    // the layout the user picked (2026-12-01, mockup "C · Presets + custom"): three presets on the
+    // left (Duotone = everything on, the default; Closer to Black 2 = all four off; Custom), the
+    // features on the right ("In this game", switches in Custom), an explanation, Start
+    enum Preset { PresetDuotone = 0, PresetBlack2 = 1, PresetCustom = 2, Presets = 3 };
+    enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3 };
+    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50 };
+    // how the story starts (the "Start" rows under the presets; Veteran shows two more: starter, partner)
+    enum Mode { ModeStory = 0, ModeHouse = 1, ModeVeteran = 2, Modes = 3 };
+    melonDS::u16 modeBits() const { return mode == ModeHouse ? melonDS::u16(StartHouse) : mode == ModeVeteran ? melonDS::u16(StartVeteran) : 0; }
+    int modeRows() const { return mode == ModeVeteran ? 3 : 1; }
+    void pickIn(int modeRow, int i);   // row 0 the start, 1 the starter, 2 the partner
+    melonDS::u32 picksWord() const { return melonDS::u32(starter + 1) | melonDS::u32(partner + 1) << 8; }
+    void defaultsFromEnv();
+    melonDS::u16 bits() const { return preset == PresetDuotone ? 0 : preset == PresetBlack2 ? melonDS::u16(Known) : customOff; }
+    void choose(int preset);
+    void toggle(int i);
+    void start();
+    void move(int dx, int dy);
+    void activate();
+    int hit(int x, int y) const;
+    void act(int target);
+    QString explanation() const;
+    void paintScreen(QPainter& p, int winW, int winH);
+    melonDS::u32 findBox(melonDS::NDS* nds, bool full);
+
+    melonDS::u32 box = 0;           // the live mailbox's address
+    Phase phase = Looking;
+    int preset = PresetDuotone;
+    melonDS::u16 customOff = 0;     // Custom's switches (bits above)
+    bool startPressed = false;      // Start: the answer goes to the game on the next frame
+    melonDS::u32 lastFrame = 0;     // the emulator's frame count (a new boot starts lower)
+    int scanWait = 0;
+    int area = AreaPresets, row = 0;   // what the controller is on (row: a feature in Custom)
+    bool padShown = false;          // the highlight shows after the first D-pad / A press
+    melonDS::u32 prevPressed = 0;
+    int repeatDir = 0, repeatFrames = 0;
+    int pressTarget = HitNone;
+    melonDS::u32 ver = 1;
+    int mode = ModeStory, starter = 1, partner = 1;   // (Tepig, Mienfoo)
+    int modeRow = 0;                // AreaMode: which of its rows the controller is on
+
+    // the layout, window pixels (set by paint)
+    qreal scale = 1;
+    QRectF presetRects[Presets], rowRects[Features], startRect, cardRect, modeRects[3][3];
+    bool upright = false;
+};
+
+#endif

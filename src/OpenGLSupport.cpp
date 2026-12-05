@@ -20,6 +20,9 @@
 
 #include <unordered_map>
 #include <vector>
+#ifdef MELONDS_GLES
+#include <regex>
+#endif
 
 #include <assert.h>
 
@@ -315,6 +318,31 @@ error:
     return linkingSucess;
 }
 
+#ifdef MELONDS_GLES
+// Duotone Android build: the shaders are written for desktop GLSL 1.40. OpenGL ES 3.0
+// GLSL is close: swap the version line for "#version 300 es" with default precisions, and give
+// each fragment output its location in the shader (ES has no glBindFragDataLocation).
+static std::string ToGLES(const std::string& src, const std::initializer_list<AttributeTarget>& outs)
+{
+    std::string s = src;
+    size_t v = s.find("#version");
+    size_t eol = v == std::string::npos ? std::string::npos : s.find('\n', v);
+    const char* head =
+        "#version 300 es\n"
+        "precision highp float;\nprecision highp int;\n"
+        "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n"
+        "precision highp sampler2DArray;\nprecision highp usampler2DArray;\n";
+    if (eol != std::string::npos) s.replace(v, eol - v + 1, head);
+    else s = head + s;
+    for (const AttributeTarget& t : outs)
+    {
+        std::regex re(std::string(R"((^|\n)([ \t]*)out[ \t]+(\w+)[ \t]+)") + t.Name + R"([ \t]*;)");
+        s = std::regex_replace(s, re, std::string("$1$2layout(location = ") + std::to_string(t.Location) + ") out $3 " + t.Name + ";");
+    }
+    return s;
+}
+#endif
+
 bool CompileVertexFragmentProgram(GLuint& result,
     const std::string& vs, const std::string& fs,
     const std::string& name,
@@ -330,21 +358,31 @@ bool CompileVertexFragmentProgram(GLuint& result,
 
     bool linkingSucess = false;
 
+#ifdef MELONDS_GLES
+    if (!CompilerShader(shaders[0], ToGLES(vs, {}), name, "vertex"))
+        goto error;
+
+    if (!CompilerShader(shaders[1], ToGLES(fs, fragmentOutAttrs), name, "fragment"))
+        goto error;
+#else
     if (!CompilerShader(shaders[0], vs, name, "vertex"))
         goto error;
 
     if (!CompilerShader(shaders[1], fs, name, "fragment"))
         goto error;
+#endif
 
 
     for (const AttributeTarget& target : vertexInAttrs)
     {
         glBindAttribLocation(result, target.Location, target.Name);
     }
+#ifndef MELONDS_GLES
     for (const AttributeTarget& target : fragmentOutAttrs)
     {
         glBindFragDataLocation(result, target.Location, target.Name);
     }
+#endif
 
     linkingSucess = LinkProgram(result, shaders, 2);
 
