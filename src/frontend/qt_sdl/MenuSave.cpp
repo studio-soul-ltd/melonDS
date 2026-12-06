@@ -412,7 +412,7 @@ public:
         for (int s : data.party) party.append(s);
         return QJsonObject{{"phase", running && data.phase == PhaseConfirm ? "starting" : data.phase < 7 ? phases[data.phase] : "?"}, {"running", running}, {"step", data.step}, {"result", data.result},
                            {"frames", int(data.frames)}, {"saved_frames", int(data.savedFrames)}, {"zone", data.zone},
-                           {"place", place()}, {"dex", data.dex}, {"money", qint64(data.money)}, {"badges", int(data.badges)},
+                           {"place", place()}, {"names_loaded", !zones.empty()}, {"dex", data.dex}, {"money", qint64(data.money)}, {"badges", int(data.badges)},
                            {"name", data.name}, {"rosa", data.rosa},
                            {"play_time", QString("%1:%2:%3").arg(data.hours).arg(data.minutes, 2, 10, QChar('0')).arg(data.seconds, 2, 10, QChar('0'))},
                            {"party", party}, {"last_saved", lastSavedText}, {"focus", focus}, {"pad_shown", padShown},
@@ -753,6 +753,8 @@ private:
         if (data.phase == PhaseSaving) return 0.20 + 0.75 * (1 - std::exp(-std::max<qreal>(0, data.frames - 10) / 45.0));
         return 1;
     }
+    // the zone's name from battle_data.tsv (loadTsv, on the first paint); "Unova" until then or for a
+    // zone it doesn't list. The control state's names_loaded says which (tests wait on it).
     QString place() const
     {
         auto it = zones.find(data.zone);
