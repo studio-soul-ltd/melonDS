@@ -274,7 +274,8 @@ void CoopFeed(CoopSession& coop, const std::string& partnersFile)
     for (const QString& name : peers)
         if (!g_peersNow.contains(name)) { g_peersNow << name; touchPartner(name, true); changed = true; }
     // (battles together were counted from the link battle's mailbox; it went on 2026-12-06 and the
-    // engine's battles together aren't counted yet: `battles` keeps what it had)
+    // engine's shared battles aren't counted yet: `battles` keeps what it had. Board card av17883n:
+    // "Pal Pad: count shared engine battles (IronEngine::SharedBattle)")
     if (changed) savePartners();
 }
 

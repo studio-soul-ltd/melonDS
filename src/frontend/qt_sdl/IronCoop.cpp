@@ -119,8 +119,8 @@ const u32 MbMagic0 = 0x4E4F5249, MbMagic1 = 0x504F4F43;   // "IRON", "COOP"
 // battles"), flags +0x8FA (ours: bit 0 wild battles together, bit 1 trainer battles together).
 // Version 7 (trainer battles together): outKind +0x576 / inKind +0x73A (0 wild, 1 trainer; the
 // trainers' Pokemon are then in outFoes +0x908 / inFoes +0xE30, 6 x 220), the two trainer IDs
-// outTrainer +0x8FC / inTrainer +0x902 (u16 x 2; since the link battle went we write one trainer
-// and 0) and outSplit +0x900 / inSplit +0x906 (the link battle's: unused since 2026-12-06).
+// outTrainer +0x8FC / inTrainer +0x902 (u16 x 2; a lone trainer in both, as the game's own
+// s0085 gives it) and outSplit +0x900 / inSplit +0x906 (the link battle's: unused since 2026-12-06).
 // Version 10 (Engine 5, battles together / VS on the Host's engine): engine +0x1578 (ours: both
 // games have engine battles on), inEngine +0x157A (ours, with a start: build the engine's local
 // battle), outEngine +0x157C (the game's, with its start: it built one); inKind 2 = VS. Since the
@@ -573,14 +573,22 @@ void CoopSession::battleStarts(NDS* nds)
         u8 foes[6 * PartyBytes];
         CoopBattleStart info = {};
         int n = coop_take_engine_start(client, &info, foes, sizeof foes);   // (-1 none; a VS start has no foes)
-        if ((n > 0 && info.kind <= 1) || (n == 0 && info.kind == 2))
+        const bool valid = (n > 0 && info.kind <= 1) || (n == 0 && info.kind == 2);
+        // (our own engine only: the partner's `engine` word may still be on its way)
+        const bool oursOn = IronEngine::RelayMode() == 2 && IronEngine::Available();
+        if (valid && !oursOn)
         {
-            if (info.kind == 1)
-                IronDebug::Event(debugId, "start", "the partner's trainer battle together #%u started (trainer %u): joining%s", info.battle, info.trainer, lastBusy ? " (we're busy)" : "");
-            else
-                IronDebug::Event(debugId, "start", "the partner's %s #%u started: joining%s", info.kind == 2 ? "VS battle" : "battle together", info.battle, lastBusy ? " (we're busy)" : "");
-            IronDebug::Event(debugId, "start", "the partner's %s #%u is on the engine (we're the guest)",
-                             info.kind == 2 ? "VS battle" : "battle together", info.battle);
+            // our game can't run it (engine battles off here: a developer's build or setting), and
+            // there is no other way to battle together since the link battle went: declined at once,
+            // so the partner's engine ends its battle as ran away
+            IronDebug::Event(debugId, "start", "the partner's battle #%u: declined (no engine battles here)", info.battle);
+            coop_send_battle_decline(client, info.battle);
+        }
+        else if (valid)
+        {
+            const char* what = info.kind == 2 ? "VS battle" : info.kind == 1 ? "trainer battle together" : "battle together";
+            IronDebug::Event(debugId, "start", "the partner's %s #%u started (trainer %u): joining on the engine as the guest%s",
+                             what, info.battle, info.trainer, lastBusy ? " (we're busy)" : "");
             startPending = true;
             startLevel50 = info.level50 != 0;
             startSelf = false;
@@ -619,13 +627,15 @@ void CoopSession::battleStarts(NDS* nds)
         {
             memcpy(&nds->MainRAM[(mailbox + MbInFoes) & nds->MainRAMMask], startData.data(), startData.size());
             Wr16(nds, mailbox + MbInTrainer, startTrainer);
-            Wr16(nds, mailbox + MbInTrainer + 2, 0);   // (the link battle's second trainer: none)
+            Wr16(nds, mailbox + MbInTrainer + 2, startTrainer);   // (a lone trainer: in both slots, as s0085 gives the host)
         }
         else
             memcpy(&nds->MainRAM[(mailbox + MbInWild) & nds->MainRAMMask], startData.data(), startData.size());
         Wr16(nds, mailbox + MbInKind, startKind);
         Wr16(nds, mailbox + MbInCount, (u16)startWild);
-        Wr16(nds, mailbox + MbInEngine, 1);   // (always: an older game reads 0 as a link battle)
+        // (always 1: only matters for a mismatched developer build, an older ROM reading 0 as a link
+        // battle; players get the app and the ROM together through the pin)
+        Wr16(nds, mailbox + MbInEngine, 1);
         Wr32(nds, mailbox + MbInBattle, Rd32(nds, mailbox + MbInDone) + 1);
         // Engine 5: our game's next battle is this shared one (the guest's, or a VS battle we host)
         IronEngine::SetShared(nds, startNumber, startSelf, startKind == 2 ? 1 : 0, startLevel50, QString::fromStdString(partnerName()),
