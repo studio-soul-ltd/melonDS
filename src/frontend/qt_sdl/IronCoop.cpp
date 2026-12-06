@@ -119,19 +119,20 @@ const u32 MbMagic0 = 0x4E4F5249, MbMagic1 = 0x504F4F43;   // "IRON", "COOP"
 // battles"), flags +0x8FA (ours: bit 0 wild battles together, bit 1 trainer battles together).
 // Version 7 (trainer battles together): outKind +0x576 / inKind +0x73A (0 wild, 1 trainer; the
 // trainers' Pokemon are then in outFoes +0x908 / inFoes +0xE30, 6 x 220), the two trainer IDs
-// outTrainer +0x8FC / inTrainer +0x902 (u16 x 2) and how many foes are the first trainer's
-// outSplit +0x900 / inSplit +0x906.
+// outTrainer +0x8FC / inTrainer +0x902 (u16 x 2; since the link battle went we write one trainer
+// and 0) and outSplit +0x900 / inSplit +0x906 (the link battle's: unused since 2026-12-06).
 // Version 10 (Engine 5, battles together / VS on the Host's engine): engine +0x1578 (ours: both
 // games have engine battles on), inEngine +0x157A (ours, with a start: build the engine's local
-// battle), outEngine +0x157C (the game's, with its start: it built one); inKind 2 = VS.
+// battle), outEngine +0x157C (the game's, with its start: it built one); inKind 2 = VS. Since the
+// link battle went (2026-12-06) every start is on the engine: we write inEngine 1 always.
 // Version 11 (one player per dungeon; src/code/coop/dungeon.h DungeonMail at +0x1584, docs/COOP.md
 // "Dungeons: one player at a time"): the game's held +0, inside +2, ask +4, askId +6; ours coop +8
 // (1 = in a co-op room: the way-in triggers run), answer +0xA (0 wait, 1 go, 2 refused, 3 no
 // answer) and answerId +0xC (the ask it answers; written after the answer).
 const u32 MbVersion = 11;
 const u32 MbDungeon = 0x1584;
-const u32 MbEngine = 0x1578, MbInEngine = 0x157A, MbOutEngine = 0x157C;
-const u32 MbOutKind = 0x576, MbInKind = 0x73A, MbOutTrainer = 0x8FC, MbOutSplit = 0x900, MbInTrainer = 0x902, MbInSplit = 0x906;
+const u32 MbEngine = 0x1578, MbInEngine = 0x157A;
+const u32 MbOutKind = 0x576, MbInKind = 0x73A, MbOutTrainer = 0x8FC, MbInTrainer = 0x902;
 const u32 MbOutFoes = 0x908, MbInFoes = 0xE30;
 const u32 MbDebugTrainer = 0x1358;   // tests: a trainer battle to start (the control port's coop trainer_battle)
 const u32 MbDebugWild = 0x135A, MbDebugWildLevel = 0x135C;   // tests: a wild battle to start ("Test battles")
@@ -146,17 +147,6 @@ const u32 MbOutBattle = 0x570, MbOutCount = 0x574, MbOutWild = 0x578, MbInBattle
 const u32 MbSeq = 0xC, MbPresent = 0x10, MbZone = 0x12, MbX = 0x14, MbZ = 0x16, MbHeight = 0x18, MbModel = 0x1C, MbFacing = 0x1E, MbGait = 0x28;
 const u32 MbName = 0x2C, MbPartyCount = 0x44, MbPartyData = 0x48;
 const int PartyBytes = 220;
-
-// The game's battle mailbox (src/code/ai/vgc_ai.cpp BattleMailbox): "IRONBATL", version 1;
-// the game writes frames +0xC (counted while it waits), ask +0x10, waiting +0x14 and the question
-// (move count +0x22, field count +0x23, the choosing Pokemon +0x24, 4 moves of 6 bytes +0x30,
-// 4 field Pokemon of 12 bytes +0x48); we write taken +0x18 (= ask, or 0xFFFFFFFF = declined: the
-// AI decides) and the answer: slot +0x20, target +0x21, then answered +0x1C = ask.
-const u32 BtMagic1 = 0x4C544142;   // "BATL"
-const u32 BtVersion = 1;
-const u32 BtFrames = 0xC, BtAsk = 0x10, BtWaiting = 0x14, BtTaken = 0x18, BtAnswered = 0x1C, BtSlot = 0x20, BtTarget = 0x21;
-const u32 BtMoveCount = 0x22, BtFieldCount = 0x23, BtUser = 0x24, BtMoves = 0x30, BtField = 0x48;
-const u32 BtMonSize = 12, BtMoveSize = 6;
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
@@ -240,7 +230,6 @@ void CoopSession::leave()
         if (phase != Off) IronDebug::Event(debugId, "room", "left the room");
         phase = Off;   // a connect still running sees this and hangs up
         message.clear();
-        linkOrphan = linkMb != 0;   // left during a battle together: it ends (see frame)
 #ifdef IRON_COOP
         coop_disconnect(client);
         coop_host_stop(lanHost);   // after our bye: the others hear the room closed
@@ -551,71 +540,6 @@ void CoopSession::readTag(NDS* nds)
     tagValid = true;
 }
 
-// Running a battle together, we're the host: the ally's Pokemon is the partner's, and the game
-// code asks for its move through the battle mailbox. The mailbox lives in the AI code module,
-// loaded with each battle (copies from earlier battles stay in RAM), so while not on a map we
-// look for a copy that's waiting (+0x14 = 1) and whose wait counter (+0xC) moves. Each new
-// question goes to the partner once (`taken`), or is declined when nobody's there to answer;
-// their answer is written back when it's for the question still waiting.
-void CoopSession::battleHost(NDS* nds, bool onMap)
-{
-#ifdef IRON_COOP
-    if (onMap) { battleMb = 0; battleCandidates.clear(); return; }   // a battle ended: look again in the next one
-    if (battleMb && (Rd32(nds, battleMb) != MbMagic0 || Rd32(nds, battleMb + 4) != BtMagic1)) battleMb = 0;
-    if (!battleMb)
-    {
-        for (auto& c : battleCandidates)
-            if (Rd32(nds, c.first + BtWaiting) == 1 && Rd32(nds, c.first + BtFrames) != c.second) { battleMb = c.first; break; }
-        if (!battleMb)
-        {
-            if (battleScan-- > 0) return;
-            battleScan = 15;
-            battleCandidates.clear();
-            for (u32 a = 0x02000000; a < 0x02400000 - 0x78; a += 4)
-                if (Rd32(nds, a) == MbMagic0 && Rd32(nds, a + 4) == BtMagic1 && Rd32(nds, a + 8) == BtVersion && Rd32(nds, a + BtWaiting) == 1)
-                    battleCandidates.push_back({a, Rd32(nds, a + BtFrames)});
-            return;
-        }
-        battleCandidates.clear();
-    }
-    u32 ask = Rd32(nds, battleMb + BtAsk);
-    bool waiting = Rd32(nds, battleMb + BtWaiting) == 1;
-    if (waiting && Rd32(nds, battleMb + BtTaken) != ask)
-    {
-        bool partner = client && coop_peer_count(client) > 0;
-        CoopBattleAsk q = {};
-        q.ask = ask;
-        auto mon = [&](u32 a) {
-            CoopBattleMon m = {};
-            m.species = Rd16(nds, a); m.hp = Rd16(nds, a + 2); m.max_hp = Rd16(nds, a + 4);
-            m.pos = Rd8(nds, a + 6); m.level = Rd8(nds, a + 7); m.status = Rd8(nds, a + 8); m.foe = Rd8(nds, a + 9) ? 1 : 0;
-            return m;
-        };
-        q.user = mon(battleMb + BtUser);
-        q.move_count = std::min<u8>(Rd8(nds, battleMb + BtMoveCount), 4);
-        q.field_count = std::min<u8>(Rd8(nds, battleMb + BtFieldCount), 4);
-        for (int i = 0; i < 4; i++)
-        {
-            u32 m = battleMb + BtMoves + BtMoveSize * i;
-            q.moves[i] = {Rd16(nds, m), Rd8(nds, m + 2), Rd8(nds, m + 3), Rd8(nds, m + 4)};
-            q.field[i] = mon(battleMb + BtField + BtMonSize * i);
-        }
-        bool sent = partner && coop_send_battle_ask(client, &q);
-        Wr32(nds, battleMb + BtTaken, sent ? ask : 0xFFFFFFFFu);
-    }
-    CoopBattleChoice c;
-    while (client && coop_take_battle_choice(client, &c))
-        if (waiting && c.ask == ask && c.slot < 4)
-        {
-            Wr8(nds, battleMb + BtSlot, c.slot);
-            Wr8(nds, battleMb + BtTarget, c.target & 3);
-            Wr32(nds, battleMb + BtAnswered, ask);
-        }
-#else
-    (void)nds; (void)onMap;
-#endif
-}
-
 // A battle together started on one game: it starts on the other too. Ours: the game counts
 // outBattle up after writing the wild Pokemon, and we send them (only counts that changed while we
 // watched this mailbox copy: a new copy starts at 0). Theirs: kept until our mailbox is found,
@@ -632,37 +556,16 @@ void CoopSession::battleStarts(NDS* nds)
         {
             outSeen = out;
             u8* ram = nds->MainRAM;
-            bool engine = Rd16(nds, mailbox + MbOutEngine) == 1;
-            if (engine)
-            {
-                // Engine 5: our game built a local battle for the engine (partner.cpp): we host it,
-                // the partner's game joins as the guest. A trainer's whole team goes with it.
-                bool trainer = Rd16(nds, mailbox + MbOutKind) == 1;
-                int n = std::min<int>(Rd16(nds, mailbox + MbOutCount), trainer ? 6 : 2);
-                u32 at = mailbox + (trainer ? MbOutFoes : MbOutWild);
-                u16 t1 = Rd16(nds, mailbox + MbOutTrainer);
-                if (n > 0) coop_send_engine_start(client, out, trainer ? 1 : 0, &ram[at & nds->MainRAMMask], n, trainer ? t1 : 0, 0);
-                IronEngine::SetShared(nds, out, true, 0, true, QString::fromStdString(partnerName()), partnerPanel(), partnerAffixes());
-                IronDebug::Event(debugId, "start", "our %s battle together #%u on the engine: sent to the partner (%d Pokemon)",
-                                 trainer ? "trainer" : "wild", out, n);
-            }
-            else if (Rd16(nds, mailbox + MbOutKind) == 1)
-            {
-                // a trainer battle: the trainers' teams, their IDs, how many are the first one's
-                int n = std::min<int>(Rd16(nds, mailbox + MbOutCount), 6);
-                u16 t1 = Rd16(nds, mailbox + MbOutTrainer), t2 = Rd16(nds, mailbox + MbOutTrainer + 2);
-                u8 split = (u8)Rd16(nds, mailbox + MbOutSplit);
-                if (n > 1)
-                    coop_send_battle_start(client, out, 1, &ram[(mailbox + MbOutFoes) & nds->MainRAMMask], n, t1, t2, split);
-                IronDebug::Event(debugId, "start", "our trainer battle together #%u started: sent to the partner (trainers %u/%u, %d Pokemon, %u first)", out, t1, t2, n, split);
-            }
-            else
-            {
-                int n = std::min<int>(Rd16(nds, mailbox + MbOutCount), 2);
-                if (n > 0)
-                    coop_send_battle_start(client, out, 0, &ram[(mailbox + MbOutWild) & nds->MainRAMMask], n, 0, 0, 0);
-                IronDebug::Event(debugId, "start", "our battle together #%u started: sent to the partner (%d wild)", out, n);
-            }
+            // our game built a local battle for the engine (partner.cpp): we host it, the
+            // partner's game joins as the guest. A trainer's whole team goes with it.
+            bool trainer = Rd16(nds, mailbox + MbOutKind) == 1;
+            int n = std::min<int>(Rd16(nds, mailbox + MbOutCount), trainer ? 6 : 2);
+            u32 at = mailbox + (trainer ? MbOutFoes : MbOutWild);
+            u16 t1 = Rd16(nds, mailbox + MbOutTrainer);
+            if (n > 0) coop_send_engine_start(client, out, trainer ? 1 : 0, &ram[at & nds->MainRAMMask], n, trainer ? t1 : 0, 0);
+            IronEngine::SetShared(nds, out, true, 0, true, QString::fromStdString(partnerName()), partnerPanel(), partnerAffixes());
+            IronDebug::Event(debugId, "start", "our %s battle together #%u on the engine: sent to the partner (%d Pokemon)",
+                             trainer ? "trainer" : "wild", out, n);
         }
     }
     if (client)
@@ -670,48 +573,36 @@ void CoopSession::battleStarts(NDS* nds)
         u8 foes[6 * PartyBytes];
         CoopBattleStart info = {};
         int n = coop_take_engine_start(client, &info, foes, sizeof foes);   // (-1 none; a VS start has no foes)
-        if (n >= 0 && !info.engine && togetherRouteLocked(nullptr) != 5)
-        {
-            // Engine 12: a link battle together (the partner's game has no engine battles, or an
-            // older one) is refused: declined at once, their game calls it off
-            IronDebug::Event(debugId, "start", "the partner's link battle together #%u: refused (no link battles: Engine 12)", info.battle);
-            coop_send_battle_decline(client, info.battle);
-        }
-        else if ((n > 0 && info.kind <= 1) || (n >= 0 && info.kind == 2 && info.engine))
+        if ((n > 0 && info.kind <= 1) || (n == 0 && info.kind == 2))
         {
             if (info.kind == 1)
-                IronDebug::Event(debugId, "start", "the partner's trainer battle together #%u started (trainers %u/%u): joining%s", info.battle, info.trainer1, info.trainer2, lastBusy ? " (we're busy)" : "");
+                IronDebug::Event(debugId, "start", "the partner's trainer battle together #%u started (trainer %u): joining%s", info.battle, info.trainer, lastBusy ? " (we're busy)" : "");
             else
-                IronDebug::Event(debugId, "start", "the partner's battle together #%u started: joining%s", info.battle, lastBusy ? " (we're busy)" : "");
-            if (info.engine) IronDebug::Event(debugId, "start", "the partner's %s #%u is on the engine (we're the guest)",
-                                              info.kind == 2 ? "VS battle" : "battle together", info.battle);
+                IronDebug::Event(debugId, "start", "the partner's %s #%u started: joining%s", info.kind == 2 ? "VS battle" : "battle together", info.battle, lastBusy ? " (we're busy)" : "");
+            IronDebug::Event(debugId, "start", "the partner's %s #%u is on the engine (we're the guest)",
+                             info.kind == 2 ? "VS battle" : "battle together", info.battle);
             startPending = true;
-            startEngine = info.engine != 0;
             startLevel50 = info.level50 != 0;
             startSelf = false;
             startWild = n;
             startKind = info.kind;
-            startTrainer[0] = info.trainer1;
-            startTrainer[1] = info.trainer2;
-            startSplit = info.split;
+            startTrainer = info.trainer;
             startAge = 0;
             startNumber = info.battle;
             // busy already (a battle or encounter of our own, a menu): a short wait, then decline
             startLimit = lastBusy ? 45 : 120;
             startData.assign(foes, foes + n * PartyBytes);
         }
-    // the partner declined OUR battle together (it was busy): call it off now (battleLink)
+        // the partner declined OUR battle together (it was busy): the guest's game never came, so
+        // ours ends as ran away
         u32 declined = 0;
         if (coop_take_battle_decline(client, &declined))
         {
             IronDebug::Event(debugId, "start", "the partner declined our battle together #%u%s", declined, declined == outSeen ? "" : " (an old one: ignored)");
-            if (declined == outSeen) { declinePending = true; declineAge = 0; }
-            // on the engine: the guest's game never came, so ours ends as ran away
             int role = 0;
             if (IronEngine::SharedBattle(nds, &role) == declined && role == 1) IronEngine::Abandon(nds);
         }
     }
-    if (declinePending && ++declineAge > 15 * 60) declinePending = false;
     // A start our game can't take within the limit (busy: a battle or encounter of its own, a menu)
     // is declined, so the host's game calls its battle off at once instead of waiting 10 s for us
     // ("either player": both found a Pokemon at the same moment, 2026-11-22)
@@ -727,21 +618,19 @@ void CoopSession::battleStarts(NDS* nds)
         if (startKind == 1)
         {
             memcpy(&nds->MainRAM[(mailbox + MbInFoes) & nds->MainRAMMask], startData.data(), startData.size());
-            Wr16(nds, mailbox + MbInTrainer, startTrainer[0]);
-            Wr16(nds, mailbox + MbInTrainer + 2, startTrainer[1]);
-            Wr16(nds, mailbox + MbInSplit, startSplit);
+            Wr16(nds, mailbox + MbInTrainer, startTrainer);
+            Wr16(nds, mailbox + MbInTrainer + 2, 0);   // (the link battle's second trainer: none)
         }
         else
             memcpy(&nds->MainRAM[(mailbox + MbInWild) & nds->MainRAMMask], startData.data(), startData.size());
         Wr16(nds, mailbox + MbInKind, startKind);
         Wr16(nds, mailbox + MbInCount, (u16)startWild);
-        Wr16(nds, mailbox + MbInEngine, startEngine ? 1 : 0);
+        Wr16(nds, mailbox + MbInEngine, 1);   // (always: an older game reads 0 as a link battle)
         Wr32(nds, mailbox + MbInBattle, Rd32(nds, mailbox + MbInDone) + 1);
         // Engine 5: our game's next battle is this shared one (the guest's, or a VS battle we host)
-        if (startEngine)
-            IronEngine::SetShared(nds, startNumber, startSelf, startKind == 2 ? 1 : 0, startLevel50, QString::fromStdString(partnerName()),
-                                  partnerPanel(), partnerAffixes());
-        IronDebug::Event(debugId, "start", "handed the partner's battle to our game%s", startEngine ? " (on the engine)" : "");
+        IronEngine::SetShared(nds, startNumber, startSelf, startKind == 2 ? 1 : 0, startLevel50, QString::fromStdString(partnerName()),
+                              partnerPanel(), partnerAffixes());
+        IronDebug::Event(debugId, "start", "handed the partner's battle to our game (on the engine)");
         startPending = false;
     }
 #else
@@ -749,254 +638,43 @@ void CoopSession::battleStarts(NDS* nds)
 #endif
 }
 
-// One battle on both games: the battle's link traffic. The game (src/code/ai/link.cpp) keeps
-// two byte rings in its "IRONLINK" mailbox: `out` (+0x30, its records for the other game; it
-// moves the head +0x1C, we move the tail +0x20) and `in` (+0x30 + 8192, records for it; we and
-// its own loopback move the head +0x24, it moves the tail +0x28). A record is an 8-byte header
-// (u16 data size, kind, sender, to, pad, u16 command) then the data, padded to 4 bytes. We send
-// each `out` record as one `link` message, and append each arriving one to `in` whole (if it
-// doesn't fit yet, it waits for the next frame). The mailbox lives in the battle's code module,
-// loaded with each battle (copies of earlier ones stay in RAM): the live one has its frame count
-// (+0xC) moving. On the map there's no battle: what's left over is forgotten.
-void CoopSession::battleLink(NDS* nds, bool onMap)
+// What a won trainer battle with no trainer script gave our game (the partner's side of a trainer
+// battle together: its prize items, src/code/ai/battle_end.cpp "IRONPRIZ"). The mailbox lives in the
+// battle's code module, loaded with each battle (copies of earlier ones stay in RAM), and the items
+// are given in the battle's very last step: every copy's prize count is watched, and the one that
+// moves by 1 or 2 is it (an item number past the game's items, or a copy whose magic went, is never
+// shown). After 10 s on the map that battle's copies are gone and forgotten.
+void CoopSession::battlePrizes(NDS* nds, bool onMap)
 {
 #ifdef IRON_COOP
-    const u32 LkMagic1 = 0x4B4E494C, LkFrames = 0xC, LkError = 0x18, LkOutHead = 0x1C, LkOutTail = 0x20, LkInHead = 0x24, LkInTail = 0x28;
-    const u32 LkOut = 0x30, LkIn = 0x30 + 8192, Ring = 8192;
-    const u32 LkMachines = 0x14;
-    const u32 LkPrizeCount = 0x30 + 2 * 8192 + 0x114, LkPrizeItem = LkPrizeCount + 4;   // + 4: the trainers
+    const u32 PzMagic1 = 0x5A495250, PzVersion = 1, PzCount = 0xC, PzItem = 0x10, PzTrainer = 0x14;
     if (onMap)
     {
-        // What's left of a finished battle is thrown away, but only once we've really been back on
-        // the map for 2 s: "on the map" can flicker on for a frame while a battle starts, and
-        // throwing the other game's first messages away then stalled the start-up on both games
-        // (the second battle together in a session, both "waiting", 2026-11-22)
-        if (++linkMapFrames == 120) { coop_clear_link(client); if (!linkHeld.empty()) IronDebug::Event(debugId, "link", "dropped a leftover record"); linkHeld.clear(); }
-        if (linkSession) linkSessionDone = linkSession;   // the battle we served is over
-        linkMb = 0; linkCandidates.clear();
-        if (linkMapFrames >= 600) enginePrizeSeen.clear();   // (10 s on the map: that battle's copies are gone)
-        linkAge = 0; linkHeard = false; linkIdle = 0; linkPeerFree = 0; linkErrorSeen = 0;
-        return;
+        if (++prizeMapFrames >= 600) prizeSeen.clear();
     }
-    linkMapFrames = 0;
-    // A copy is only used while it looks like the live mailbox, checked every frame: its words in
-    // range and its frame counter moving (the battle counts it every frame). The battle's code module
-    // is unloaded when the battle ends and its memory reused, magic words and all: still writing the
-    // other game's traffic there corrupted the game (2026-11-22, a log showed "link error 1621116824")
-    auto sane = [&](u32 a) {
-        return Rd32(nds, a) == MbMagic0 && Rd32(nds, a + 4) == LkMagic1 && Rd32(nds, a + 8) == 1
-            && Rd32(nds, a + 0x10) <= 1 && (Rd32(nds, a + LkMachines) == 0 || Rd32(nds, a + LkMachines) == 2)
-            && Rd32(nds, a + LkError) < 16 && Rd32(nds, a + LkOutHead) < Ring && Rd32(nds, a + LkOutTail) < Ring
-            && Rd32(nds, a + LkInHead) < Ring && Rd32(nds, a + LkInTail) < Ring;
-    };
-    if (linkMb)
+    else prizeMapFrames = 0;
+    for (auto& [addr, seen] : prizeSeen)
     {
-        u32 f = Rd32(nds, linkMb + LkFrames);
-        if (f != linkMbFrames) { linkMbFrames = f; linkMbStill = 0; }
-        if (!sane(linkMb) || ++linkMbStill > 60) { IronDebug::Event(debugId, "link", "battle mailbox %08x dropped (%s)", linkMb, sane(linkMb) ? "its counter stopped" : "no longer valid"); linkMb = 0; }   // (a record held for the game stays held)
-    }
-    // What a trainer battle together gave our game (the partner's: its prize items, link.cpp). Given
-    // in the battle's very last step, when the mailbox's counter may have stopped a while ago, so the
-    // last mailbox is watched for 10 s more (read only, while its magic words are there)
-    if (prizeMb)
-    {
-        if (Rd32(nds, prizeMb) == MbMagic0 && Rd32(nds, prizeMb + 4) == LkMagic1)
+        if (Rd32(nds, addr) != MbMagic0 || Rd32(nds, addr + 4) != PzMagic1) continue;
+        const u32 now = Rd32(nds, addr + PzCount);
+        if (now == seen) continue;
+        const bool fresh = now == seen + 1 || now == seen + 2;
+        seen = now;
+        if (!fresh) continue;
+        for (int k = 0; k < 2; k++)
         {
-            u32 prizes = Rd32(nds, prizeMb + LkPrizeCount);
-            if (prizes != linkPrizeSeen)
-            {
-                linkPrizeSeen = prizes;
-                for (int k = 0; k < 2; k++)
-                {
-                    u16 item = Rd16(nds, prizeMb + LkPrizeItem + 2 * k);
-                    if (!item) continue;
-                    auto it = itemNames.find(item);
-                    toast("You received " + (it != itemNames.end() ? it->second : std::string("an item")) + "!");
-                    IronDebug::Event(debugId, "link", "trainer battle together won: prize item %u from trainer %u", item, Rd16(nds, prizeMb + LkPrizeItem + 4 + 2 * k));
-                }
-            }
-        }
-        // (debugging: how the last battle together ended here, link.cpp)
-        if (Rd32(nds, prizeMb) == MbMagic0 && Rd32(nds, prizeMb + LkPrizeCount + 0xC) != linkEndSeen)
-        {
-            linkEndSeen = Rd32(nds, prizeMb + LkPrizeCount + 0xC);
-            IronDebug::Event(debugId, "link", "battle together ended: result %u (before the last step %u), type %u",
-                             Rd32(nds, prizeMb + LkPrizeCount + 0x14), Rd32(nds, prizeMb + LkPrizeCount + 0x10), Rd32(nds, prizeMb + LkPrizeCount + 0x18));
-        }
-        if (linkMb == prizeMb) prizeAge = 0;
-        else if (++prizeAge > 600) prizeMb = 0;
-    }
-    if (!linkMb)
-    {
-        for (auto& c : linkCandidates)
-            if (sane(c.first) && Rd32(nds, c.first + LkFrames) != c.second)
-            {
-                linkMb = c.first; linkMbFrames = Rd32(nds, linkMb + LkFrames); linkMbStill = 0;
-                prizeMb = linkMb; prizeAge = 0;
-                linkEndSeen = Rd32(nds, linkMb + LkPrizeCount + 0xC);
-                linkPrizeSeen = Rd32(nds, linkMb + LkPrizeCount);
-                IronDebug::Event(debugId, "link", "battle mailbox at %08x (network ID %u, %u machines)", linkMb, Rd32(nds, linkMb + 0x10), Rd32(nds, linkMb + LkMachines));
-                break;
-            }
-        if (!linkMb)
-        {
-            // A battle together on the battle engine has no link traffic, so no copy is ever taken
-            // as the live one; link.cpp still hands out the partner's prize items there (a90a0b0,
-            // givePartnerPrizes). Every copy's prize count is watched: the one that changes is it
-            // (an item number past the game's items, or a copy whose magic went, is never shown)
-            for (auto& [addr, seen] : enginePrizeSeen)
-            {
-                if (Rd32(nds, addr) != MbMagic0 || Rd32(nds, addr + 4) != LkMagic1) continue;
-                const u32 now = Rd32(nds, addr + LkPrizeCount);
-                if (now == seen) continue;
-                const bool fresh = now == seen + 1 || now == seen + 2;
-                seen = now;
-                if (!fresh) continue;
-                for (int k = 0; k < 2; k++)
-                {
-                    u16 item = Rd16(nds, addr + LkPrizeItem + 2 * k);
-                    if (!item || item > 1023) continue;
-                    auto it = itemNames.find(item);
-                    toast("You received " + (it != itemNames.end() ? it->second : std::string("an item")) + "!");
-                    IronDebug::Event(debugId, "link", "trainer battle together won (engine): prize item %u from trainer %u", item, Rd16(nds, addr + LkPrizeItem + 4 + 2 * k));
-                }
-            }
-            if (linkScan-- > 0) return;
-            linkScan = 10;
-            linkCandidates.clear();
-            for (u32 a = 0x02000000; a < 0x02400000 - LkIn - Ring; a += 4)
-                if (Rd32(nds, a) == MbMagic0 && Rd32(nds, a + 4) == LkMagic1 && Rd32(nds, a + 8) == 1)
-                {
-                    linkCandidates.push_back({a, Rd32(nds, a + LkFrames)});
-                    if (!enginePrizeSeen.count(a)) enginePrizeSeen[a] = Rd32(nds, a + LkPrizeCount);
-                }
-            return;
-        }
-        linkCandidates.clear();
-    }
-    linkTogether = Rd32(nds, linkMb + LkMachines) == 2;
-    auto rd = [&](u32 ring, u32 pos) { return Rd8(nds, linkMb + ring + pos % Ring); };
-    // ours -> the other game
-    u32 head = Rd32(nds, linkMb + LkOutHead) % Ring, tail = Rd32(nds, linkMb + LkOutTail) % Ring;
-    std::vector<u8> rec;
-    while (tail != head)
-    {
-        u32 size = rd(LkOut, tail) | (rd(LkOut, tail + 1) << 8);
-        u32 total = (8 + size + 3) & ~3u;
-        u32 waiting = (head - tail + Ring) % Ring;
-        if (total > waiting) { tail = head; break; }   // not a whole record: drop what's there
-        rec.resize(total);
-        for (u32 i = 0; i < total; i++) rec[i] = rd(LkOut, tail + i);
-        coop_send_link(client, rec.data(), rec.size());
-        IronDebug::Event(debugId, "link", "sent %s %x (%zu bytes)", rec[2] == 1 ? "sync" : "cmd", rec[6] | (rec[7] << 8), rec.size());
-        tail = (tail + total) % Ring;
-    }
-    Wr32(nds, linkMb + LkOutTail, tail);
-    // the other game's -> ours, but only once this battle's start-up has reset the rings (its
-    // session stamp is new); until then they wait in the queue
-    const u32 LkSession = LkIn + Ring + 0x110;
-    u32 session = Rd32(nds, linkMb + LkSession);
-    bool ready = session != 0 && session != linkSessionDone;
-    if (ready && linkSession != session) IronDebug::Event(debugId, "link", "battle start-up done (session %08x): handing over records", session);
-    if (ready) linkSession = session;
-    static u8 piece[8192];
-    for (;;)
-    {
-        if (!ready) break;
-        if (linkHeld.empty())
-        {
-            int n = coop_next_link(client, piece, sizeof piece);
-            if (n <= 0) break;
-            linkHeld.assign(piece, piece + n);
-            linkHeard = true;
-            IronDebug::Event(debugId, "link", "got %s %x (%d bytes)", piece[2] == 1 ? "sync" : "cmd", piece[6] | (piece[7] << 8), n);
-        }
-        u32 h = Rd32(nds, linkMb + LkInHead) % Ring, t = Rd32(nds, linkMb + LkInTail) % Ring;
-        u32 freeBytes = Ring - 1 - ((h - t + Ring) % Ring);
-        if (linkHeld.size() > freeBytes) break;   // the game catches up first
-        for (u32 i = 0; i < linkHeld.size(); i++) Wr8(nds, linkMb + LkIn + (h + i) % Ring, linkHeld[i]);
-        Wr32(nds, linkMb + LkInHead, (h + (u32)linkHeld.size()) % Ring);
-        linkHeld.clear();
-    }
-    // Waiting for the other player: a battle together, and our game has answered the battle's last
-    // command (btl_net's "command waiting" flag, work +0xD, is clear: link.cpp) with nothing new to
-    // hand it. Our own choosing keeps the flag set, so this counts only time spent on the other one
-    {
-        const u32 BtlNetWorkPtr = 0x21DB06C;
-        u32 w = Rd32(nds, BtlNetWorkPtr);
-        bool idle = Rd32(nds, linkMb + LkMachines) == 2 && InRAM(w) && !Rd8(nds, w + 0xD)
-            && Rd32(nds, linkMb + LkInHead) == Rd32(nds, linkMb + LkInTail) && linkHeld.empty();
-        linkIdle = idle ? linkIdle + 1 : 0;
-    }
-    // the other game is gone (it left, went quiet for 8 s, or we lost the relay ourselves): the
-    // battle's error check sees it
-    if (coop_peer_count(client) == 0 && Rd32(nds, linkMb + LkMachines) == 2 && !Rd32(nds, linkMb + LkError))
-    {
-        Wr32(nds, linkMb + LkError, 1);
-        if (client) toast("Your partner left the battle");   // (our own loss shows in the status line)
-    }
-    // ... or it declined this battle (it was in one of its own): called off at once
-    if (declinePending && Rd32(nds, linkMb + LkMachines) == 2 && !Rd32(nds, linkMb + LkError))
-    {
-        declinePending = false;
-        Wr32(nds, linkMb + LkError, 5);
-        CoopPeer p;
-        std::string who = coop_peer_count(client) > 0 && coop_peer(client, 0, &p) ? std::string(p.name, strnlen(p.name, sizeof p.name)) : "Your partner";
-        toast(who + " was already in a battle");
-    }
-    // ... or its battle ended without ours (the start-up failed there, 2026-11-22: the partner's
-    // game then sat in the battle with a white screen): the other player is back on the map,
-    // free (protocol 8 busy off), for 4 s while we're still in a battle together
-    {
-        bool together = Rd32(nds, linkMb + LkMachines) == 2;
-        bool peerFree = client && coop_peer_count(client) > 0 && !coop_peer_busy(client, 0);
-        // (only while our game has nothing left to do: one game can reach the map seconds before the
-        // other at the end of a battle, a level-up or a new move still showing there)
-        linkPeerFree = together && peerFree && linkIdle > 0 ? linkPeerFree + 1 : 0;
-        if (linkPeerFree == 240 && !Rd32(nds, linkMb + LkError))
-        {
-            Wr32(nds, linkMb + LkError, 4);
-            toast("Your partner's battle ended");
+            u16 item = Rd16(nds, addr + PzItem + 2 * k);
+            if (!item || item > 1023) continue;
+            auto it = itemNames.find(item);
+            toast("You received " + (it != itemNames.end() ? it->second : std::string("an item")) + "!");
+            IronDebug::Event(debugId, "prize", "trainer battle won: prize item %u from trainer %u", item, Rd16(nds, addr + PzTrainer + 2 * k));
         }
     }
-    // the cause of a battle together ending early, for bug reports: 1 the other player left,
-    // 2 both games started as the host, 3 nothing came from the other game, 4 its battle ended
-    {
-        u32 e = Rd32(nds, linkMb + LkError);
-        if (e && e != linkErrorSeen)
-        {
-            static const char* why[] = {"", "the other player left", "both games started as the host", "nothing came from the other game",
-                                        "the other game's battle ended", "the other player was busy (declined)"};
-            char d[160];
-            snprintf(d, sizeof d, "battle together ended early: link error %u (%s)", e, e < 6 ? why[e] : "?");
-            fprintf(stderr, "Duotone co-op: %s\n", d);
-            IronDebug::Event(debugId, "link", "%s", d);
-            IronDebug::Report(debugId, "linkerror", d);
-        }
-        linkErrorSeen = e;
-    }
-    // stuck waiting for 10 s: what the battle waits on, for bug reports
-    if (linkIdle == 600)
-    {
-        const u32 LkSync = LkIn + Ring + 0x104;
-        u32 w = Rd32(nds, 0x21DB06C);
-        char d[256];
-        snprintf(d, sizeof d, "waiting 10 s in a battle together: net %u, sync %d (mine %u, theirs %u), out %u/%u, in %u/%u, command waiting %u",
-                 Rd32(nds, linkMb + 0x10), (int)Rd32(nds, linkMb + LkSync), Rd32(nds, linkMb + LkSync + 4), Rd32(nds, linkMb + LkSync + 8),
-                 Rd32(nds, linkMb + LkOutHead), Rd32(nds, linkMb + LkOutTail), Rd32(nds, linkMb + LkInHead), Rd32(nds, linkMb + LkInTail),
-                 InRAM(w) ? Rd8(nds, w + 0xD) : 255);
-        fprintf(stderr, "Duotone co-op: %s\n", d);
-        IronDebug::Event(debugId, "link", "%s", d);
-        IronDebug::Report(debugId, "stall", d);
-    }
-    // ... or it never came: a battle together (the game code wrote 2 machines) with nothing from
-    // the other game ~10 s after we found it (the partner's game was busy after all: 2026-11-22,
-    // P2 started one next to P1, who was in a battle of their own)
-    if (Rd32(nds, linkMb + LkMachines) == 2 && !linkHeard && ++linkAge == 600)
-    {
-        Wr32(nds, linkMb + LkError, 3);   // the battle code then ends the battle (back on the map)
-        toast("Your partner couldn't join the battle");
-    }
+    if (onMap || prizeScan-- > 0) return;   // (a new copy appears only with a battle)
+    prizeScan = 10;
+    for (u32 a = 0x02000000; a < 0x02400000 - 0x18; a += 4)
+        if (Rd32(nds, a) == MbMagic0 && Rd32(nds, a + 4) == PzMagic1 && Rd32(nds, a + 8) == PzVersion && !prizeSeen.count(a))
+            prizeSeen[a] = Rd32(nds, a + PzCount);
 #else
     (void)nds; (void)onMap;
 #endif
@@ -1029,27 +707,6 @@ void CoopSession::setSettings(const Settings& st)
 #endif
 }
 
-bool CoopSession::takeBattleAsk(BattleAsk& out)
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    if (!haveAsk) return false;
-    out = pendingAsk;
-    haveAsk = false;
-    return true;
-}
-
-void CoopSession::sendBattleChoice(u32 ask, int slot, int target)
-{
-#ifdef IRON_COOP
-    std::lock_guard<std::mutex> lock(mutex);
-    CoopBattleChoice c = {};
-    c.ask = ask; c.slot = (u8)slot; c.target = (u8)target;
-    if (client) coop_send_battle_choice(client, &c);
-#else
-    (void)ask; (void)slot; (void)target;
-#endif
-}
-
 void CoopSession::frame(NDS* nds, u32 playerState)
 {
 #ifdef IRON_COOP
@@ -1068,12 +725,8 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     if (!dungeonFed && client) coop_dungeon_frame(client, dungeonHeld, dungeonInside ? 1 : 0, 0, 0);
     dungeonFed = false;
     readTag(nds);
-    // Our connection lost in the middle of a battle together: the battle must end here too (with
-    // nobody to answer it would wait forever). battleLink without a connection still finds the
-    // battle's link mailbox and sets its error flag (no other player); back on the map it stops.
     if (!client)
     {
-        if (linkOrphan) { battleLink(nds, InRAM(playerState)); if (InRAM(playerState)) linkOrphan = false; }
         // Engine 5: no connection (we left, or it's gone): a shared battle ends as ran away here
         // (the host's: abandon, which also tells nobody; the guest's: the host is out of reach)
         int role = 0;
@@ -1096,8 +749,6 @@ void CoopSession::frame(NDS* nds, u32 playerState)
         client = nullptr;
         phase = Failed;
         IronDebug::Event(debugId, "net", "connection gone: %s", message.c_str());
-        linkOrphan = !InRAM(playerState);
-        if (linkOrphan) battleLink(nds, false);
         return;
     }
     // Connections that drop come back by themselves (protocol 14): note it for debug reports
@@ -1112,8 +763,6 @@ void CoopSession::frame(NDS* nds, u32 playerState)
             IronDebug::Event(debugId, "room", away > lastAway ? "%s's connection dropped (place kept)" : "a player came back or left for good", who);
         lastAway = away;
     }
-    // battles together: starting on both games; ours (questions to the partner), and theirs (a
-    // question for us)
     // Someone new in the room (a friend joined, or we joined theirs): they haven't heard our party
     // or whether we're busy, which we only send when they change, so send both again. (Without the
     // party their game can't join a battle together: after the host made a new room and the friend
@@ -1131,28 +780,10 @@ void CoopSession::frame(NDS* nds, u32 playerState)
         if (busy != lastBusy) IronDebug::Event(debugId, "busy", "we're %s", busy ? "busy" : "free");
         if (busy != lastBusy || ++busyAge >= 120) { coop_send_busy(client, busy ? 1 : 0); lastBusy = busy; busyAge = 0; }
     }
+    // battles together: starting on both games, and the prizes of the partner's side
     battleStarts(nds);
-    battleLink(nds, InRAM(playerState));
-    battleHost(nds, InRAM(playerState));
+    battlePrizes(nds, InRAM(playerState));
     enginePump(nds);
-    {
-        CoopBattleAsk q;
-        if (coop_take_battle_ask(client, &q))
-        {
-            BattleAsk& a = pendingAsk;
-            auto mon = [](const CoopBattleMon& m) { return BattleMon{m.species, m.hp, m.max_hp, m.pos, m.level, m.status, m.foe != 0}; };
-            a.ask = q.ask;
-            a.user = mon(q.user);
-            a.moveCount = std::min<int>(q.move_count, 4);
-            a.fieldCount = std::min<int>(q.field_count, 4);
-            for (int i = 0; i < 4; i++)
-            {
-                a.moves[i] = {q.moves[i].id, q.moves[i].pp, q.moves[i].max_pp, q.moves[i].usable != 0};
-                a.field[i] = mon(q.field[i]);
-            }
-            haveAsk = true;
-        }
-    }
 
     // toasts count down; chats from the others become toasts
     for (Toast& t : toasts) t.framesLeft--;
@@ -1277,18 +908,15 @@ bool CoopSession::engineTogetherLocked()
 }
 
 // Engine 12 (the user's decision, 2026-12-01): a battle together / VS runs on the engine of one of
-// the games, so both need it; without it on both it's refused ("update your game"), no link battle
-// on the game's own code, except with the developer switch IRON_COOP_LINK_BATTLES=1 (the old link
-// battle scenarios). The rule itself: coop/client/src/together.rs.
+// the games, so both need it; without it on both it's refused ("update your game"). The rule
+// itself: coop/client/src/together.rs.
 int CoopSession::togetherRouteLocked(std::string* message)
 {
 #ifdef IRON_COOP
     if (!client || coop_peer_count(client) <= 0) { if (message) message->clear(); return 0; }
-    const char* e = getenv("IRON_COOP_LINK_BATTLES");
-    const bool allowLink = e && e[0] == '1';
     const bool ours = IronEngine::RelayMode() == 2 && IronEngine::Available();
     char text[200] = {};
-    int route = coop_together_route(client, 0, ours ? 1 : 0, allowLink ? 1 : 0, text, sizeof text);
+    int route = coop_together_route(client, 0, ours ? 1 : 0, text, sizeof text);
     if (message) *message = text;
     return route;
 #else
@@ -1343,7 +971,6 @@ void CoopSession::startVs(u32 battle, bool level50)
     coop_send_engine_start(client, battle, 2, nullptr, 0, 0, level50 ? 1 : 0);
     // and on our own game: the same start as the partner's (partner.cpp startPartnerBattle, kind 2)
     startPending = true;
-    startEngine = true;
     startLevel50 = level50;
     startSelf = true;
     startWild = 0;
@@ -1494,9 +1121,6 @@ CoopSession::Status CoopSession::status()
             s.peers.push_back(v);
             if (s.tagName.empty()) s.tagName = v.name;   // the game draws the first partner
         }
-        // waiting for them in a battle together (45 frames: a short animation doesn't count)
-        if (linkMb && linkIdle > 45 && !s.peers.empty()) s.waitingFor = s.peers[0].name;
-        s.battleTogether = linkMb && linkTogether;
         if (lanHost)
         {
             // the address shown to the host: looked up again every ~10 s (Wi-Fi changed)

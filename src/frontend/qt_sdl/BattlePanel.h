@@ -249,7 +249,6 @@ private:
         int cursor = -1;                    // highlighted button: 0-5, CursorBack, -1 none
         bool field = false;                 // on a map outside battle: show the menu button
         bool subMenu = false;               // the game's Bag / Pokemon screen is up: draw nothing
-        bool coopPick = false;              // not our battle: the co-op partner's, we pick our Pokemon's move
         bool vs = false;                    // Engine 5: a VS battle against the co-op partner (no Bag)
         bool waitingPartner = false;        // Engine 5: our game waits for the other player's (shown as the message)
         // Engine 7: the engine's numbers for this choice (battles on the engine; applyEngine)
@@ -528,13 +527,6 @@ private:
     bool hitShift(int x, int y) const { return shiftShape.isEmpty() ? shiftRect.contains(x, y) : shiftShape.contains(QPointF(x, y)); }
     bool hitMega(int x, int y) const { return megaShape.isEmpty() ? megaRect.contains(x, y) : megaShape.contains(QPointF(x, y)); }
     void paintFieldStrip(QPainter& p, const Dock& d);   // Engine 7: weather, field, each side's effects
-    // a battle together's start: its intro takes ~20 s and a link battle takes no A, so a card in
-    // the middle of the screen says it's starting, with a bar, until the first menu
-    bool loadingShown = false, loadingDone = false;
-    melonDS::u64 loadingStart = 0;
-    int loadingStep = -1;                // the bar's drawn position (0-200), to redraw only when it moves
-    QString loadingPartner;
-    void paintLoading(QPainter& p, const QRectF& area);
     Dock dock(int winW, int winH) const;
     void paintMessage(QPainter& p, const QRect& r, const Dock& d);
     void paintHPBoxes(QPainter& p, const Dock& d);
@@ -887,9 +879,10 @@ private:
     bool subMenuUp = false;              // emulator thread: see frame()
     int faintStable = 0;                 // frames the battle message hasn't changed
     melonDS::u32 faintMsgHash = 0;
-    // The battle code's mailbox ("IRONBATL", src/code/ai/vgc_ai.cpp): the PokeCon and our own
-    // trainer's client slot, exact in any battle (four trainers in a tag or link battle, and on
-    // either game of a link battle); the RAM guesses below are the fallback
+    // The battle code's mailbox ("IRONBATL" version 2, src/code/ai/battle_mailbox.cpp: PokeCon +0xC,
+    // our client +0x10, frames +0x14, style +0x18): the PokeCon and our own trainer's client slot,
+    // exact in any battle on the game's own code (four trainers in a tag battle); the RAM guesses
+    // below are the fallback
     melonDS::u32 btlMb = 0, btlMbFrames = 0;
     int btlMbStill = 0, btlMbScan = 0;
     std::vector<std::pair<melonDS::u32, melonDS::u32>> btlMbCandidates;
@@ -1056,8 +1049,6 @@ private:
     void paintCoopPage(QPainter& p, int winW, int winH);
     std::string coopFile;
     QString coopLine;
-    QString coopWaiting;   // in a battle together: the other player we wait for (empty: not waiting)
-    int coopWaitDots = 0;  // 0-3, the "..." after it
     QStringList coopToasts;              // chats and waves under the status line
     QString coopTagName;                 // the partner's name over their head, at (dx, dz) tiles from us
     double coopTagDx = 0, coopTagDz = 0;
@@ -1074,18 +1065,6 @@ private:
     void writeViewMailbox(melonDS::NDS* nds);
     bool topScreenShown = true;
     void coopToggle();
-    // battles together, as the partner (docs/COOP.md "Phase 5b"): the host's game asks what our
-    // Pokemon does; the panel shows its battle screen (moves, then targets) from the question and
-    // sends the answer instead of tapping our game
-    CoopSession::BattleAsk coopAsk;
-    bool coopAskOpen = false;
-    int coopAskFrames = 0;               // the host waits ~60 s, then lets the AI choose
-    Mode coopPickMode = Moves;
-    int coopPickSlot = -1;
-    int coopPanelPos[6] = {0, 1, 2, 3, 4, 5};  // panel target index -> battle position
-    void coopPickState(State& s);
-    void coopHandle(int request);
-    void coopSend(int slot, int target);
     void paintCoop(QPainter& p, int winW, int winH);
     TextUI textUI;                       // the game's text windows (outside battle)
     bool controlTurbo = false;           // setTurbo

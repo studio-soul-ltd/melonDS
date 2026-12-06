@@ -27,7 +27,6 @@ MenuGadgets::CoopFacts g_coop;
 std::string g_partnersFile;
 bool g_partnersLoaded = false;
 QStringList g_peersNow;          // the peers of the connection up now (each counted once a session)
-bool g_battleWas = false;
 
 QColor mix(const QColor& a, const QColor& b, qreal t)
 {
@@ -274,8 +273,8 @@ void CoopFeed(CoopSession& coop, const std::string& partnersFile)
     if (s.phase != CoopSession::Connected && !s.reconnecting) g_peersNow.clear();
     for (const QString& name : peers)
         if (!g_peersNow.contains(name)) { g_peersNow << name; touchPartner(name, true); changed = true; }
-    if (s.battleTogether && !g_battleWas && !peers.isEmpty()) { touchPartner(peers[0], false).battles++; changed = true; }
-    g_battleWas = s.battleTogether;
+    // (battles together were counted from the link battle's mailbox; it went on 2026-12-06 and the
+    // engine's battles together aren't counted yet: `battles` keeps what it had)
     if (changed) savePartners();
 }
 

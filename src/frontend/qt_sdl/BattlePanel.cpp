@@ -371,7 +371,7 @@ void BattlePanel::writeViewMailbox(NDS* nds)
 
 void BattlePanel::readBattleMailbox(NDS* nds)
 {
-    const u32 Magic0 = 0x4E4F5249, Magic1 = 0x4C544142, Frames = 0x88;
+    const u32 Magic0 = 0x4E4F5249, Magic1 = 0x4C544142, Version = 2, Frames = 0x14;
     mbPokeCon = 0;
     if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode) { btlMb = 0; btlMbCandidates.clear(); return; }   // no battle
     if (btlMb && (Rd32(nds, btlMb) != Magic0 || Rd32(nds, btlMb + 4) != Magic1)) btlMb = 0;
@@ -391,14 +391,14 @@ void BattlePanel::readBattleMailbox(NDS* nds)
             if (btlMbScan-- > 0) return;
             btlMbScan = 20;
             btlMbCandidates.clear();
-            for (u32 a = 0x02000000; a < 0x02400000 - 0x90; a += 4)
-                if (Rd32(nds, a) == Magic0 && Rd32(nds, a + 4) == Magic1 && Rd32(nds, a + 8) == 1)  // (also matches older copies)
+            for (u32 a = 0x02000000; a < 0x02400000 - 0x1C; a += 4)
+                if (Rd32(nds, a) == Magic0 && Rd32(nds, a + 4) == Magic1 && Rd32(nds, a + 8) == Version)  // (also matches older copies)
                     btlMbCandidates.push_back({a, Rd32(nds, a + Frames)});
             return;
         }
     }
-    u32 pc = Rd32(nds, btlMb + 0x80);
-    if (pc >= 0x02000000 && pc < 0x02400000) { mbPokeCon = pc; mbMyClient = Rd32(nds, btlMb + 0x84) & 3; mbStyle = Rd32(nds, btlMb + 0x8C); }
+    u32 pc = Rd32(nds, btlMb + 0xC);
+    if (pc >= 0x02000000 && pc < 0x02400000) { mbPokeCon = pc; mbMyClient = Rd32(nds, btlMb + 0x10) & 3; mbStyle = Rd32(nds, btlMb + 0x18); }
 }
 
 // A battle on the engine (IronEngine.h): the field Pokemon come from the clients' PokeCon the relay
@@ -1555,7 +1555,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             // Back on a later Pokemon's menu (a double / triple; docs/BATTLE_PANEL_DIRECT.md "Back"):
             // direct.cpp publishes the game's verdict with the question whether direct controls are
             // on or off (off: the game's Run button is Back there, so the panel taps it)
-            if (s.mode == Actions && !s.coopPick && dirMb && s.sub == SubMainReady && Rd8(nds, dirMb + 0x20))
+            if (s.mode == Actions && dirMb && s.sub == SubMainReady && Rd8(nds, dirMb + 0x20))
             {
                 s.canBack = Rd8(nds, dirMb + 0x73) != 0;
                 s.pokeIdx = Rd8(nds, dirMb + 0x21);
@@ -1677,7 +1677,6 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     applyAffixes(nds, s);  // Engine 9: tier words (HP boxes, send-out messages)
     rarityFxWatch(nds, s); // Engine 8 / 9: the rarity flashes as rare Pokemon appear
     champDemoFrame(nds, s); // Bianca's demo catch: the Champion Purrloin's show (BiancaLesson.h)
-    coopPickState(s);   // a question from the co-op partner's battle: show it as our battle screen
     if (nds->GetNDSSaveLength() > 0x19421) rosaSave = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the cards' colours)
     std::vector<CreditSprite> credSprites;   // the sprites a hold can credit (SpriteCredits.h)
     if (s.inBattle && s.mode != Hidden) readCreditSprites(nds, s, credSprites);
@@ -1933,15 +1932,6 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the gadget screens' co-op facts (the C-Gear's status, the Pal Pad's partners: MenuGadgets.h)
     if (!dataDir.empty()) MenuGadgets::CoopFeed(coop, dataDir + "/coop_partners" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
     {
-        CoopSession::BattleAsk a;
-        if (coop.takeBattleAsk(a))   // a newer question replaces the one on screen
-        {
-            coopAsk = a; coopAskOpen = true; coopAskFrames = 0; coopPickMode = Moves; coopPickSlot = -1;
-            stateVersion++;
-        }
-        if (coopAskOpen && (++coopAskFrames > 55 * 60 || coop.status().phase != CoopSession::Connected)) { coopAskOpen = false; stateVersion++; }
-    }
-    {
         CoopSession::Status cs = coop.status();
         if (!cs.peers.empty()) sharedPartner = QString::fromStdString(cs.peers[0].name);
         // a room's fast forward is its host's (CoopSession::fastForward): a guest's >> is greyed
@@ -1976,27 +1966,6 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         QStringList toasts;
         for (const CoopSession::Toast& t : cs.toasts) toasts << QString::fromStdString(t.text);
         if (toasts != coopToasts) { coopToasts = toasts; stateVersion++; }
-        // a battle together starting: the loading card from the battle's code being loaded until its
-        // first menu (once per battle)
-        {
-            bool loaded = s.battleLoaded || s.inBattle;
-            if (!loaded) { loadingDone = false; }
-            bool show = loaded && cs.battleTogether && !loadingDone && s.mode == Hidden;
-            if (loaded && s.mode != Hidden) loadingDone = true;
-            if (show && !loadingShown) { loadingStart = nds->NumFrames; loadingPartner = cs.peers.empty() ? QString("your partner") : QString::fromStdString(cs.peers[0].name); }
-            if (show != loadingShown) { loadingShown = show; stateVersion++; }
-            if (show)
-            {
-                // the intro takes ~1300 frames (2026-11-22): the bar heads there, slowing down, and
-                // never passes 95% before the menu; a light sweeps along it so it never stands still
-                int step = int((nds->NumFrames - loadingStart) / 2 % 100000);
-                if (step != loadingStep) { loadingStep = step; stateVersion++; }
-            }
-        }
-        // "Waiting for Rosa..." in a battle together, the dots counting up a few times a second
-        QString waiting = s.inBattle ? QString::fromStdString(cs.waitingFor) : QString();
-        int dots = waiting.isEmpty() ? 0 : int(QDateTime::currentMSecsSinceEpoch() / 400 % 4);
-        if (waiting != coopWaiting || dots != coopWaitDots) { coopWaiting = waiting; coopWaitDots = dots; stateVersion++; }
         // the partner's name tag: placed from both characters' world positions every frame, so it
         // moves with the sprite; only while the game shows the partner and it's near enough to be
         // on screen (redrawn whenever it moves by 1/32 of a tile)
@@ -2072,11 +2041,11 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     faintSwitch(nds, found, s);
     // a request made while the last tap is still being made (runScript: until the screen changes) waits for it
     // (handle() takes one action at a time and used to drop it: a quick second press did nothing)
-    if (!script.empty() && !state.coopPick) { if (++requestHeld > 150) { requests.clear(); requestHeld = 0; } }
+    if (!script.empty()) { if (++requestHeld > 150) { requests.clear(); requestHeld = 0; } }
     else
     {
         requestHeld = 0;
-        while (!requests.empty()) { int r = requests.front(); requests.pop_front(); if (state.coopPick) coopHandle(r); else handle(r); }
+        while (!requests.empty()) { int r = requests.front(); requests.pop_front(); handle(r); }
     }
     writeDirectAnswer(inst, nds);
     runScript(inst, nds);
@@ -2186,84 +2155,6 @@ bool BattlePanel::cursorUsable(int i) const
     case Targets: return s.allowed[i];
     default:      return false;
     }
-}
-
-// --- Battles together: picking our Pokemon's move in the partner's battle -------------------
-//
-// The host's game sends a question (CoopSession::BattleAsk): our Pokemon, its moves, everyone on
-// the field. We aren't in that battle, so the panel's battle state is made up from it: the
-// panel's places are foe left (the foes' 2nd), foe right (their 1st), ally left (the host's
-// side's 1st), ally right (its 2nd), as in a battle of our own; the host's side is "ours".
-void BattlePanel::coopPickState(State& s)
-{
-    if (!coopAskOpen || s.inBattle || s.battleLoaded || training.active() || routeDex.active()) return;
-    const CoopSession::BattleAsk& a = coopAsk;
-    s.inBattle = true;
-    s.coopPick = true;
-    s.field = false;
-    s.mode = coopPickMode;
-    for (int i = 0; i < Targets6; i++) { s.targets[i] = Mon(); coopPanelPos[i] = i; }
-    int ours = 0, foes = 0;
-    for (int i = 0; i < a.fieldCount; i++)
-    {
-        const CoopSession::BattleMon& m = a.field[i];
-        int idx;
-        if (!m.foe) { if (ours >= 2) continue; idx = 2 + ours++; }
-        else { if (foes >= 2) continue; idx = 1 - foes++; }
-        Mon& t = s.targets[idx];
-        t.valid = true; t.species = m.species; t.hp = m.hp; t.maxHP = m.maxHp; t.level = m.level; t.status = m.status;
-        coopPanelPos[idx] = m.pos;
-    }
-    s.chooser = s.targets[3].valid && coopPanelPos[3] == a.user.pos ? 1 : 0;
-    s.species = a.user.species; s.hp = a.user.hp; s.maxHP = a.user.maxHp;
-    for (int i = 0; i < 4; i++)
-    {
-        const CoopSession::BattleMove& m = a.moves[i];
-        s.moves[i] = Move();
-        if (i < a.moveCount && m.id) s.moves[i] = {m.id, m.pp, m.maxPp, !m.usable};
-    }
-    if (s.mode == Targets) allowTargets(s);
-    s.cursor = (s.mode == cursorMode) ? cursor : -1;
-}
-
-void BattlePanel::coopSend(int slot, int target)
-{
-    coop.sendBattleChoice(coopAsk.ask, slot, target);
-    coopAskOpen = false;
-    stateVersion++;
-}
-
-void BattlePanel::coopHandle(int r)
-{
-    if (r >= ReqBack) { if (coopPickMode == Targets) { coopPickMode = Moves; stateVersion++; } return; }
-    if (r >= ReqAction) return;
-    if (r >= ReqTarget)
-    {
-        int t = r - ReqTarget;
-        if (coopPickMode != Targets || t < 0 || t > 3 || !state.allowed[t] || coopPickSlot < 0) return;
-        lastTarget[state.chooser & 3] = t;
-        coopSend(coopPickSlot, coopPanelPos[t]);
-        return;
-    }
-    int i = r - ReqMove;
-    if (coopPickMode != Moves || i < 0 || i > 3 || !state.moves[i].id || state.moves[i].locked) return;
-    lastMove[state.chooser & 3] = i;
-    chosenMove = state.moves[i].id;
-    coopPickSlot = i;
-    // the targets this move can go to; ask only when there's a real choice
-    State t = state;
-    allowTargets(t);
-    auto info = moveInfo.find(chosenMove);
-    std::string kind = info != moveInfo.end() ? info->second.target : "adjacent";
-    bool choose = kind == "adjacent" || kind == "adjacent_foe" || kind == "ally" || kind == "self_or_ally";
-    int n = 0, only = -1;
-    for (int k = 0; k < 4; k++) if (t.allowed[k]) { n++; only = k; }
-    if (choose && n > 1) { coopPickMode = Targets; stateVersion++; return; }
-    // no choice to make: the only target, the user for moves on its own side, else a foe
-    int user = 2 + (state.chooser & 1);
-    bool ownSide = kind == "self" || kind == "user_side" || kind == "user_party" || kind == "counter";
-    int target = choose && only >= 0 ? only : ownSide ? user : (state.targets[1].valid ? 1 : state.targets[0].valid ? 0 : user);
-    coopSend(i, coopPanelPos[target]);
 }
 
 // D-pad: every screen is a 2x2 grid (0 1 / 2 3); Back sits above it on the right (Up from the
@@ -3919,7 +3810,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
     CoopSession::Status cs = coop.status();
     static const char* phases[] = {"off", "connecting", "connected", "failed"};
     QJsonObject co{{"phase", phases[int(cs.phase) & 3]}, {"message", QString::fromStdString(cs.message)},
-                   {"room", QString::fromStdString(cs.room)}, {"host", cs.host}, {"waiting_for", QString::fromStdString(cs.waitingFor)},
+                   {"room", QString::fromStdString(cs.room)}, {"host", cs.host},
                    {"wild_together", cs.settings.wildTogether}, {"roller", cs.settings.roller},
                    {"trainers_together", cs.settings.trainersTogether}, {"fast_forward", cs.settings.fastForward}};
     QJsonArray peers;
@@ -3930,7 +3821,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
     // Engine 5: battles on the engine on both games, a VS challenge waiting, ours asked
     co["engine_together"] = coop.engineTogether();
     // Engine 12: how a battle together / VS could run now (coop_together_route: 1 engine, 2 waiting,
-    // 3 refused (our game), 4 refused (theirs), 5 a developer's link) and the player's message
+    // 3 refused (our game), 4 refused (theirs)) and the player's message
     co["together_route"] = coop.togetherRoute();
     co["together_message"] = QString::fromStdString(coop.togetherMessage());
     {
@@ -5117,7 +5008,7 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
 bool BattlePanel::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || state.inBattle || loadingShown || (state.battleLoaded && (state.showMessage || !abilityTabs.empty())) || training.active() || routeDex.active() || routeDex.toastVisible()
+    return champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || state.inBattle || (state.battleLoaded && (state.showMessage || !abilityTabs.empty())) || training.active() || routeDex.active() || routeDex.toastVisible()
         || textUI.isVisible() || state.field || settingsOpen || testOpen || coopOpen || titleBottom || !coopLine.isEmpty() || quickStart || quickFadeClock.isValid() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
 }
 
@@ -6301,7 +6192,7 @@ void BattlePanel::applyAffixes(NDS* nds, State& s)
 
 void BattlePanel::applyEngine(NDS* nds, State& s)
 {
-    if (!engineMons || !s.inBattle || s.mode == Hidden || s.coopPick || s.subMenu) return;
+    if (!engineMons || !s.inBattle || s.mode == Hidden || s.subMenu) return;
     const std::string j = IronEngine::PanelJson(nds);
     if (j.empty()) return;   // (not hosted here, or still being worked out)
     if (j != engineJson)
@@ -7544,7 +7435,6 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
         p.restore();
         return;
     }
-    if (loadingShown) { paintLoading(p, safe); return; }
     // Bianca's demo: the Champion's spotlight under the battle's text, its ribbon and her card over it
     if (champDemo.showing()) champDemo.paintBack(p, topScreen, winW, winH);
     struct ChampFront { std::function<void()> f; ~ChampFront() { f(); } } champLast{[&] {
@@ -7629,7 +7519,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
             drawnPart("menu_row", QRectF(winW * 0.03 - region.x(), by, bd, bd));
             const Dock du = dock(int(region.width()), int(region.height()));   // (tests: the panel's own parts)
             drawnPart("hp_rows", du.hp);
-            if (state.mode == Hidden) { if (state.showMessage || !coopWaiting.isEmpty()) drawnPart("text_box", du.msg); }
+            if (state.mode == Hidden) { if (state.showMessage) drawnPart("text_box", du.msg); }
             else { drawnPart("desc", du.desc); drawnPart("grid", du.grid); }
             const qreal kc = std::min<qreal>(region.width() * 0.94 / 452, bd / 34.0);
             paintLevelUp(p, QRectF(region.width() * 0.03, 0, region.width() * 0.94, by - winW * 0.02), kc, true);
@@ -7765,54 +7655,6 @@ void BattlePanel::paintTitle(QPainter& p, int winW, int winH)
     p.restore();
 }
 
-// A battle together starting (see loadingShown): a card in the middle of the screen in the battle
-// panel's style (dark see-through box, coloured outline, white pixel text with a shadow): who it's
-// with, and a bar that fills as the intro usually goes, with a light sweeping along it.
-void BattlePanel::paintLoading(QPainter& p, const QRectF& area)
-{
-    const Dock d = dock(int(area.width()), int(area.height()));
-    const qreal s = d.s;
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    QFont font = p.font();
-    PanelStyle::SetGameFont(font, 16 * d.unit);
-    QFont small = font;
-    PanelStyle::SetGameFont(small, std::max(8, 12 * d.unit));
-    const qreal w = std::min(area.width() * 0.8, 300 * s), h = 96 * s;
-    const QRectF card(area.center().x() - w / 2, area.center().y() - h / 2, w, h);
-    DockBox(p, card, QColor(120, 200, 160), s, 215);
-    p.setFont(font);
-    ShadowText(p, QRectF(card.left(), card.top() + 12 * s, card.width(), 24 * s), Qt::AlignCenter,
-               QString("Battle with %1").arg(loadingPartner));
-    p.setFont(small);
-    const int dots = int(loadingStep / 12 % 4);
-    ShadowText(p, QRectF(card.left(), card.top() + 38 * s, card.width(), 18 * s), Qt::AlignCenter,
-               "Getting the battle ready" + QString(".").repeated(dots), QColor(200, 208, 224));
-    // the bar: ~1300 frames for the intro (loadingStep counts every 2 frames)
-    const double t = loadingStep * 2.0 / 1300.0;
-    const double frac = std::min(0.95, 1.0 - std::exp(-2.2 * t));
-    const QRectF track(card.left() + 20 * s, card.bottom() - 28 * s, card.width() - 40 * s, 10 * s);
-    QPainterPath tp;
-    tp.addRoundedRect(track, track.height() / 2, track.height() / 2);
-    p.fillPath(tp, QColor(48, 48, 60));
-    QRectF fill = track;
-    fill.setWidth(std::max(track.height(), track.width() * frac));
-    QPainterPath fp;
-    fp.addRoundedRect(fill, track.height() / 2, track.height() / 2);
-    p.fillPath(fp, QColor(120, 200, 160));
-    // a light sweeping along the filled part
-    const double sweep = std::fmod(loadingStep / 45.0, 1.0);
-    QLinearGradient g(fill.left() + fill.width() * sweep - 30 * s, 0, fill.left() + fill.width() * sweep + 30 * s, 0);
-    g.setColorAt(0, QColor(255, 255, 255, 0));
-    g.setColorAt(0.5, QColor(255, 255, 255, 110));
-    g.setColorAt(1, QColor(255, 255, 255, 0));
-    p.save();
-    p.setClipPath(fp);
-    p.fillRect(fill, g);
-    p.restore();
-    p.restore();
-}
-
 void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
 {
     const Dock d = dock(winW, winH);
@@ -7821,23 +7663,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
     if (state.engine) paintFieldStrip(p, d);   // Engine 7: weather, Trick Room, each side's effects
     if (state.mode == Hidden)
     {
-        // waiting for the other player in a battle together: in the message box, instead of the
-        // game's last message (still "What will X do?" after we chose)
-        if (state.showMessage && coopWaiting.isEmpty()) paintMessage(p, d.msg, d);
-        if (!coopWaiting.isEmpty())
-        {
-            p.save();
-            p.setRenderHint(QPainter::Antialiasing);
-            QFont font = p.font();
-            PanelStyle::SetGameFont(font, 16 * d.unit);
-            p.setFont(font);
-            const QString text = QString("Waiting for %1").arg(coopWaiting);
-            const QString shown = text + QString(".").repeated(coopWaitDots);
-            const QRect r = d.msg;
-            DockBox(p, r, QColor(120, 200, 160), s);
-            ShadowText(p, r.adjusted(int(20 * s), 0, -int(20 * s), 0), Qt::AlignLeft | Qt::AlignVCenter, shown);
-            p.restore();
-        }
+        if (state.showMessage) paintMessage(p, d.msg, d);
         return;
     }
 
@@ -9201,12 +9027,10 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     // the Pokemon choosing now (its HP box glows a little)
     const int chooserSlot = tagLayout ? tagSelf : (tri && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1);
 
-    // --- the fades: the message box in while a message is up (or we wait for the other player),
-    // out while choosing; the buttons dim to 0.25 meanwhile. In 120 ms, out 200 ms, a gap of up to
+    // --- the fades: the message box in while a message is up, out while choosing; the buttons dim to 0.25 meanwhile. In 120 ms, out 200 ms, a gap of up to
     // 150 ms between two messages keeps the box up (no blink); smoothstep.
     QString text;
-    if (!coopWaiting.isEmpty()) text = QString("Waiting for %1").arg(coopWaiting) + QString(".").repeated(coopWaitDots);
-    else if (mode == Hidden && state.showMessage) text = messageText();
+    if (mode == Hidden && state.showMessage) text = messageText();
     if (!paintingAs)   // (a recording's paint shows the window's fades, it doesn't move them)
     {
         const auto now = std::chrono::steady_clock::now();
@@ -9223,7 +9047,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
         btnAlpha = btnAlpha < btnWant ? std::min(btnWant, btnAlpha + dt / 0.2 * 0.75) : std::max(btnWant, btnAlpha - dt / 0.12 * 0.75);
         // (a Poke Ball out: the box slides to the top left in 0.15 s and back, msgTop)
         // (judged on the whole message (State::ballOut), so a box printing the throw's line goes up at once)
-        const qreal topWant = msgAlpha > 0 && (!text.trimmed().isEmpty() && coopWaiting.isEmpty() ? state.ballOut : ballMessage(msgText)) ? 1 : 0;
+        const qreal topWant = msgAlpha > 0 && (!text.trimmed().isEmpty() ? state.ballOut : ballMessage(msgText)) ? 1 : 0;
         if (boxWasDown) msgTop = topWant;   // (a box coming up starts where it belongs)
         else msgTop = msgTop < topWant ? std::min(topWant, msgTop + dt / 0.15) : std::max(topWant, msgTop - dt / 0.15);
         msgFading = (want ? msgAlpha < 1 : msgAlpha > 0) || btnAlpha != btnWant || (want && text.trimmed().isEmpty()) || msgTop != topWant;
@@ -9483,8 +9307,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             textBox(r, Duo::Line);
             drawnPart("text_box", r);
             WText(p, r.adjusted(28 * k, 10 * k, -40 * k, -10 * k), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, msgText, 23 * k, Duo::Text);
-            if (coopWaiting.isEmpty())
-                WText(p, QRectF(r.right() - 34 * k, r.bottom() - 28 * k, 20 * k, 20 * k), Qt::AlignCenter, QString::fromUtf8("▼"), 16 * k, theme().you, false);
+            WText(p, QRectF(r.right() - 34 * k, r.bottom() - 28 * k, 20 * k, 20 * k), Qt::AlignCenter, QString::fromUtf8("▼"), 16 * k, theme().you, false);
             p.restore();
         }
     }
@@ -10372,7 +10195,7 @@ void BattlePanel::readDirectMailbox(NDS* nds)
 void BattlePanel::directState(NDS* nds, State& s)
 {
     s.etherMember = -1;
-    if (!dirMb || state.coopPick) return;
+    if (!dirMb) return;
     // a replacement (direct.cpp's replacement step: the game's party screen isn't shown): the
     // Pokemon panel, one pick per position that needs someone
     if (Rd8(nds, dirMb + 0x7C))
@@ -10656,7 +10479,7 @@ void BattlePanel::directHandle(int r)
     lastMove[who] = r;
     chosenMove = state.moves[r].id;
     directMegaArmed = megaOn && state.canMega;   // (kept for the target screen: directSend)
-    // the targets this move can go to; a choice only when there's a real one (as coopHandle)
+    // the targets this move can go to; a choice only when there's a real one
     State t = state;
     t.mode = Targets;
     allowTargets(t);

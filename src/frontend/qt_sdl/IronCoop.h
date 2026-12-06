@@ -43,11 +43,6 @@ public:
                     // characters' world positions this frame (smooth while either walks); valid
                     // while the game shows the partner
                     bool tagValid = false; double tagDx = 0, tagDz = 0; std::string tagName;
-                    // in a battle together: our game has answered the battle's last command and
-                    // nothing new has come for a while, so it waits for the other player (their
-                    // name; empty when not waiting)
-                    std::string waitingFor;
-                    bool battleTogether = false;   // our game's battle is a battle together (its link mailbox, 2 machines)
                     // local co-op (host()): this game runs the relay; its port and this device's
                     // address on the Wi-Fi (what the others connect to; "" no network)
                     bool lanHost = false; int hostPort = 0; std::string lanAddress;
@@ -71,18 +66,9 @@ public:
     std::vector<LanGame> nearby();
     void probe(const std::string& ip);
 
-    // Battles together (phase 5b): a question from the game running the battle, "what does your
-    // Pokemon do?" (positions are battle positions 0-3; the asking side's Pokemon come first)
-    struct BattleMon { melonDS::u16 species = 0, hp = 0, maxHp = 0; melonDS::u8 pos = 0, level = 0, status = 0; bool foe = false; };
-    struct BattleMove { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPp = 0; bool usable = false; };
-    struct BattleAsk { melonDS::u32 ask = 0; BattleMon user; int moveCount = 0, fieldCount = 0; BattleMove moves[4]; BattleMon field[4]; };
-    // any thread: the newest question for us (each one is returned once), and our answer to it
-    bool takeBattleAsk(BattleAsk& out);
-    void sendBattleChoice(melonDS::u32 ask, int slot, int target);
-
     // Engine 5 (docs/BATTLE_ENGINE.md "Engine 5"): battles together and VS battles on the Host's
     // battle engine. engineTogether: both games have engine battles on (then a battle together is
-    // a local battle on each game, driven by the starter's engine; else today's link battle).
+    // a local battle on each game, driven by the starter's engine; else none: Engine 12).
     bool engineTogether() { std::lock_guard<std::mutex> lock(mutex); return engineTogetherLocked(); }
     // any thread: challenge the partner to a VS battle (needs engineTogether); the room's host
     // runs it, whoever asked. incomingVs: a challenge waiting for our answer (answerVs).
@@ -93,8 +79,7 @@ public:
     bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return myVs != 0; }   // ours, unanswered
     // Engine 12: how a battle together / VS with the partner can run now (coop_together_route: 0 no
     // partner, 1 the engine, 2 waiting for their word, 3 refused: our game has no engine battles,
-    // 4 refused: theirs hasn't, 5 a developer's link battle, IRON_COOP_LINK_BATTLES=1) and the
-    // player's "update your game" message when refused (else empty)
+    // 4 refused: theirs hasn't) and the player's "update your game" message when refused (else empty)
     int togetherRoute() { std::lock_guard<std::mutex> lock(mutex); return togetherRouteLocked(nullptr); }
     std::string togetherMessage() { std::lock_guard<std::mutex> lock(mutex); std::string m; togetherRouteLocked(&m); return m; }
 
@@ -116,7 +101,7 @@ public:
         testWildTogether = false;
     }
     // tests (the control port's coop wild_together): the same, as a battle together when the
-    // partner is near and free (the game decides: on the engine or the link battle)
+    // partner is near and free (on the engine; the game decides whether it's together)
     void requestTestWildTogether(melonDS::u16 species, melonDS::u16 level)
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -196,55 +181,27 @@ private:
     bool tagValid = false;
     double tagDx = 0, tagDz = 0;
     void readTag(melonDS::NDS* nds);
-    // the game's battle mailbox (src/code/ai/vgc_ai.cpp, "IRONBATL"), while we run a battle
-    // together: its questions go to the partner, their answers come back into it
-    melonDS::u32 battleMb = 0;
-    int battleScan = 0;
-    std::vector<std::pair<melonDS::u32, melonDS::u32>> battleCandidates;   // address, its frame count when found
-    bool haveAsk = false;
-    BattleAsk pendingAsk;   // a question from the partner's game, not yet taken by the panel
-    void battleHost(melonDS::NDS* nds, bool onMap);
     // battles on both games (step 4): a battle together that started on our game goes to the
     // partner; one that started on theirs waits here until our game's mailbox can take it
     melonDS::u32 outSeen = 0;        // the mailbox's outBattle we last sent (per mailbox copy)
     melonDS::u32 outSeenMailbox = 0;
     bool startPending = false;
     int startWild = 0, startAge = 0, startLimit = 120;   // startWild: how many foe Pokemon
-    melonDS::u8 startKind = 0;             // 0 wild, 1 trainer
-    melonDS::u8 startSplit = 0;            // trainer battles: how many foes are the first trainer's
-    melonDS::u16 startTrainer[2] = {0, 0};
+    melonDS::u8 startKind = 0;             // 0 wild, 1 trainer, 2 VS
+    melonDS::u16 startTrainer = 0;         // trainer battles: the trainer
     melonDS::u32 startNumber = 0;          // the partner's battle we're joining
-    bool declinePending = false;           // the partner declined our current battle together
-    int declineAge = 0;
     std::vector<melonDS::u8> startData;
     std::map<int, std::string> itemNames;
-    melonDS::u32 linkPrizeSeen = 0;        // the link mailbox's prize count we last showed
-    melonDS::u32 prizeMb = 0;              // the link mailbox watched for it (also a while after the battle)
-    int prizeAge = 0;
-    bool linkTogether = false;             // the battle mailbox in use says 2 machines
-    melonDS::u32 linkEndSeen = 0;          // debugging: the link mailbox's end count we last logged
     void battleStarts(melonDS::NDS* nds);
-    // one battle on both games (step 5): the battle's link traffic, between the game's
-    // "IRONLINK" mailbox (src/code/ai/link.cpp) and the network
-    melonDS::u32 linkMb = 0;
-    int linkScan = 0;
-    std::vector<std::pair<melonDS::u32, melonDS::u32>> linkCandidates;   // address, its frame count when found
-    std::vector<melonDS::u8> linkHeld;   // a piece from the other game that didn't fit in the ring yet
-    int linkAge = 0;          // frames since this battle's mailbox was found
-    bool linkOrphan = false;  // the connection dropped during a battle: still end that battle
-    bool linkHeard = false;   // anything from the other game in this battle yet
-    melonDS::u32 linkMbFrames = 0; int linkMbStill = 0;   // the live link mailbox's frame counter, frames it stood still
-    int linkMapFrames = 0;
-    melonDS::u32 linkSession = 0, linkSessionDone = 0;   // the battle's session stamp we serve / the last finished one    // frames back on the map (leftover link data goes after 2 s)
-    int linkIdle = 0;         // frames our game has had nothing to do in this battle (waiting for the other)
-    int linkPeerFree = 0;     // frames the other player has been back on the map during our battle together
-    melonDS::u32 linkErrorSeen = 0;   // the battle's link error we last logged
     bool lastBusy = false;    // what we last told the others (protocol 8 busy)
     int busyAge = 0;
     // the game-side mailbox is live: its frame counter moved in the last half second
     bool mailboxLive() const { return mailbox && mailboxStill < 30; }
-    std::map<melonDS::u32, melonDS::u32> enginePrizeSeen;   // battles together on the engine: each IRONLINK copy's prize count (battleLink)
-    void battleLink(melonDS::NDS* nds, bool onMap);
+    // a won trainer battle with no script: the prize items our game gave (src/code/ai/battle_end.cpp,
+    // "IRONPRIZ"): each copy's prize count, frames back on the map, frames to the next scan
+    std::map<melonDS::u32, melonDS::u32> prizeSeen;
+    int prizeMapFrames = 0, prizeScan = 0;
+    void battlePrizes(melonDS::NDS* nds, bool onMap);
     // Engine 5: the engine's pieces between IronEngine and the network, the VS challenge, and what
     // a dropped connection means for a shared battle
     bool engineTogetherLocked();
@@ -258,7 +215,6 @@ private:
     void enginePump(melonDS::NDS* nds);
     void startVs(melonDS::u32 battle, bool level50);   // the room's host: the VS start, sent and ours
     int engineOnSent = -1;            // what we last told the others (protocol 15 engine)
-    bool startEngine = false;         // the pending start is on the engine (no link battle)
     bool startLevel50 = true;
     bool startSelf = false;           // the pending start is our own (a VS battle we host)
     melonDS::u32 myVs = 0;            // our VS challenge waiting for its answer (its battle number)
