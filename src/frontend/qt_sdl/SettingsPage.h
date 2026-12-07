@@ -37,6 +37,7 @@
 #ifndef SETTINGSPAGE_H
 #define SETTINGSPAGE_H
 
+#include <algorithm>
 #include <functional>
 #include <string>
 
@@ -68,6 +69,9 @@ public:
 #else
     static constexpr int ControlsTouchRow = 5;
 #endif
+    // the most rows a tab has (rowCount()): Video's FxRow + 4, Controls' ControlsTouchRow + 2 on a
+    // phone layout, More's MoreRows, Game's 7 (the developer's engine row). hits.rows' size
+    static constexpr int MaxRows = std::max({FxRow + 4, ControlsTouchRow + 2, MoreRows, 7});
 
     // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
     std::function<void(int tab, int row, int dir)> change;
@@ -107,13 +111,13 @@ public:
     bool wheelBy(int steps);   // the Credits page: true = scrolled
 
     // where Close and the rows were painted (the shell keeps the window's across a test's picture)
-    struct Hits { QRect rows[8], close; } hits;
+    struct Hits { QRect rows[MaxRows], close; } hits;
 
     bool read(const AppReader&) override { return openNow; }
     void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
     void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
     void lift(AppHost&, QPointF, QPointF) override {}
-    QJsonObject state() const override;   // open, tab, cursor, rows, credits
+    QJsonObject state() const override;   // open, tab, cursor, rows, credits, rows_at, close (window pixels)
     QString act(AppHost& host, const QJsonObject& args) override;
 
 private:

@@ -1284,6 +1284,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
+    o["settings_page"] = settingsPage.state();   // where its rows and Close were painted (SettingsPage.h; tools/debug/app_shots.py)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:
         // a test taps them with panel_click + panel_release)

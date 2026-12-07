@@ -7,9 +7,11 @@
 #include <vector>
 
 #include <QFontMetrics>
+#include <QJsonArray>
 #include <QPainterPath>
 
 #include "Config.h"
+#include "MenuGadgets.h"
 #include "IronEngine.h"
 #include "IronStick.h"
 #include "IronStickGame.h"
@@ -28,6 +30,7 @@ void SettingsPage::open(int tab)
 
 int SettingsPage::rowCount() const
 {
+    // (each count here is at most MaxRows: hits.rows' size, SettingsPage.h)
     if (tabNow == 0) return 3;
     if (tabNow == 4) return MoreRows;
     // Controls: the analog stick (IronStick.h), on Android + the controller's buttons, on a phone
@@ -80,7 +83,7 @@ bool SettingsPage::touch(int x, int y)
     if (hits.close.contains(x, y)) { openNow = false; return true; }
     for (int t = 0; t < Tabs; t++)
         if (tabRects[t].contains(x, y)) { tabNow = t; cursorNow = 0; return true; }
-    for (int i = 0; i < rowCount(); i++)
+    for (int i = 0; i < std::min(rowCount(), MaxRows); i++)
         if (hits.rows[i].contains(x, y))
         {
             cursorNow = i;
@@ -282,7 +285,7 @@ void SettingsPage::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool
     }
     for (QRect& r : hits.rows) r = QRect();
     if (cursorNow > n) cursorNow = n;
-    for (int i = 0; i < n && i < int(rows.size()); i++)
+    for (int i = 0; i < n && i < int(rows.size()) && i < MaxRows; i++)
     {
         const Row& rw = rows[i];
         QRect r(body.x(), body.y() + i * (rh + unit / 3), body.width(), rh);
@@ -345,7 +348,10 @@ void SettingsPage::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool
 
 QJsonObject SettingsPage::state() const
 {
-    return QJsonObject{{"open", openNow}, {"tab", tabNow}, {"cursor", cursorNow}, {"rows", rowCount()}, {"credits", creditsShown()}};
+    QJsonArray at;
+    for (int i = 0; i < std::min(rowCount(), MaxRows); i++) at.append(MenuGadgets::RectJson(hits.rows[i]));
+    return QJsonObject{{"open", openNow}, {"tab", tabNow}, {"cursor", cursorNow}, {"rows", rowCount()}, {"credits", creditsShown()},
+                       {"rows_at", at}, {"close", MenuGadgets::RectJson(hits.close)}};
 }
 
 QString SettingsPage::act(AppHost&, const QJsonObject& args)
