@@ -554,6 +554,9 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= 33)
         { selBumpAt = now; selTick++; }
+        // the >> hint's time is up: redraw once to take it away (the selection's whole redraws
+        // used to do it; now they repaint only the rim)
+        if (ffHintUntil && now >= ffHintUntil) { ffHintUntil = 0; stateVersion++; }
     }
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
     {
