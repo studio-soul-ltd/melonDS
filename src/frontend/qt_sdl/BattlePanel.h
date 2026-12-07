@@ -42,25 +42,15 @@
 #include "TitleScreen.h"
 #include "LoadingScreen.h"
 #include "VsPrompt.h"
+#include "LevelUpCard.h"
+#include "StoryPages.h"
+#include "BattleDraw.h"
 #include "ReportNote.h"
 #include "SettingsPage.h"
 #include "CoopPage.h"
 #include <QRect>
 #include <vector>
 
-namespace PanelStyle
-{
-// The player's colours on the battle screen (STYLE.md "Player theme"): read from the menus' token
-// set (MenuStyle::ForPlayer, MenuScreens.cpp), so a redone palette reaches the battle screen too.
-// sex: 0 Nate (and unknown), 1 Rosa (the save's player block +0x21)
-struct PlayerTheme
-{
-    QColor you, light, deep, dark, onYou;   // the player (their Bag icon): accents, a lit button, the panel top line
-    QColor sel, selDeep, selRim, selPale;   // the game's steel blue (the selection's Classic colour)
-    MenuStyle::Theme menu;                  // the whole token set (MenuStyle::DrawSelection)
-};
-const PlayerTheme& ThemeFor(int sex);
-}
 
 #include "types.h"
 
@@ -93,14 +83,11 @@ public:
     bool turbo();   // a test battle is starting or being ended: run at full speed, no sound
     // the control port's `turbo` (the event editor skipping the introduction): full speed, no sound
     void setTurbo(bool on) { std::lock_guard<std::mutex> lock(mutex); controlTurbo = on; }
-    // "You've beaten Duotone - for now!" (MenuBeaten.cpp, screen 95; tools/debug/beaten_for_now.py):
-    // {"show": true} opens it now, {"cheren": true} marks Cheren beaten (his trainer flag) and
-    // {"reset": true} clears variable 0x407A so the real trigger runs, {"auto": false} stops it
+    // "You've beaten Duotone - for now!" (MenuBeaten.cpp, screen 95; StoryPages::beatenControl)
     QString beatenControl(const QJsonObject& c);
-    // Bianca's lesson (BiancaLesson.h, MenuTierDeck.cpp screen 96; tools/debug/bianca_scene.py):
-    // {"deck": true} opens the tier deck now, {"reset": true} clears variable 0x407B, {"arm": true}
-    // arms the real trigger as if the lesson had started in this run, {"auto": false} stops it,
-    // {"champion_any": true} makes any wild battle's appearance play the Champion show (tests)
+    // Bianca's lesson (BiancaLesson.h, MenuTierDeck.cpp screen 96; tools/debug/bianca_scene.py): the
+    // tier deck's controls (StoryPages::deckControl), and {"champion_any": true} makes any wild
+    // battle's appearance play the Champion show (tests)
     QString biancaControl(const QJsonObject& c);
     void setFieldPopups(bool on) { textUI.popups().setOn(on); }   // tests: Settings, Game "Duotone popups" for this run (not saved)
     // tests: the season card (PlaceBanner) for season 0-3 now (-1 closes it); hold = until A
@@ -484,30 +471,10 @@ private:
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
     bool hitFF(int x, int y) const;
     void paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha);
-    // --- the level-up card (2026-12-02, the lead: our own panel instead of the game's stats box).
-    // Our party's levels and stats are read every battle frame (each party Pokemon's 220-byte
-    // record: the stats part, PID-keyed); a level that went up queues one card (from, to, the six
-    // stats before / after). The game's own box (the client's level-up step, a BG window at the top
-    // right of the top screen) is found by its tiles in that BG's map (lvBoxBg), hidden there
-    // (HideRects) and followed: its first page = the gains, a change of its picture = the totals,
-    // closed = the card slides away and the next one comes. Exp. Share's and a double's second
-    // Pokemon queue cards of their own.
-    struct LvUp { melonDS::u16 species = 0; melonDS::u16 nick[11] = {}; int from = 0, to = 0; int before[6] = {}, after[6] = {}; };
-    struct LvSeen { int level = 0; int st[6] = {}; };
-    std::map<melonDS::u32, LvSeen> lvSeen;   // party record address -> the level / stats last read
-    std::map<melonDS::u32, LvSeen> lvRead;   // (the previous frame's reading: two must agree)
-    std::deque<LvUp> lvQueue;
-    LvUp lvCard;                         // the card shown (or sliding away)
-    int lvPage = 0;                      // 0 none, 1 gains, 2 new totals
-    bool lvBoxOpen = false;
-    int lvBoxBg = -1;                    // the BG the game's box is on (-1 not found)
-    melonDS::u32 lvBoxHash = 0;
-    int lvBgTiles[4] = {};
-    melonDS::u32 lvDbg[4] = {};        // (tests: the top engine's DISPCNT, BG1-3 CNT)               // (tests: tiles in the box's place per BG)
-    qreal lvShownT = 0;                  // the card's slide 0 .. 1 (GUI thread)
-    QElapsedTimer lvClock;
-    void readLevelUps(melonDS::NDS* nds, const State& s);
-    void paintLevelUp(QPainter& p, const QRectF& above, qreal k, bool upright);
+    // --- the level-up card (LevelUpCard.h): painted in the battle screen above `above` (its bottom
+    // left and width) at the battle screen's scale k
+    LevelUpCard levelUp;
+    void paintLevelUp(QPainter& p, const QRectF& above, qreal k);
     const PanelStyle::PlayerTheme& theme() const { return PanelStyle::ThemeFor(playerSex); }
     // tests: every part of the battle screen as painted (name, rect in window pixels)
     std::vector<std::pair<QString, QRectF>> drawnParts, shotPartsKept;
@@ -759,29 +726,11 @@ private:
     void readCreditSprites(melonDS::NDS* nds, const State& s, std::vector<CreditSprite>& out);
     struct SpriteHold { bool on = false, shown = false; std::chrono::steady_clock::time_point at; CreditSprite who; };
     SpriteHold spriteHold;
-    // "You've beaten Duotone - for now!" (screen 95): once per save after Cheren (BattlePanel.cpp beatenForNow)
-    void beatenForNow(melonDS::NDS* nds);
-    // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h) and the tier deck after it
+    // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h)
     ChampionDemo champDemo;
     void champDemoFrame(melonDS::NDS* nds, State& s);
-    void biancaDeck(melonDS::NDS* nds);
-    struct BiancaDeck
-    {
-        bool autoOn = true, armed = false;
-        bool wantShow = false, wantReset = false;
-        int idle = 0, lesson = -1, var = -1, opened = 0;   // story vars 16547 (her lesson: 1 = done) and 0x407B (shown)
-        QString last = "none";
-    } deck;
-    struct Beaten
-    {
-        bool autoOn = true;              // the real trigger (off: tests / IRON_NO_BEATEN=1)
-        bool wantShow = false, wantCheren = false, wantReset = false;   // control requests (emulator thread does them)
-        int idle = 0;                    // frames the field has been free with the screen due
-        bool cheren = false;             // his trainer flag (0x5F0 + 156 / + 764) is set
-        int var = -1;                    // story variable 0x407A as last read (-1: not read)
-        int opened = 0;                  // times it opened in this run
-        QString last = "none";
-    } beaten;
+    // the story's once-per-save pages (StoryPages.h): "beaten for now" (95), Bianca's tier deck (96)
+    StoryPages story;
     int creditsWant = 0;                 // (frames left) the Credits & licences page (menu screen 51) waits for the game's menu to close
     bool rosaSave = false;               // the save's player is Rosa (the credit cards' colours)
     std::string creditsRomDir;           // (battle_data.tsv's folder, for the page's data)

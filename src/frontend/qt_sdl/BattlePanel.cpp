@@ -1356,6 +1356,11 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!MenuOptionsBridge::change)
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+        if (!levelUp.name)
+        {
+            levelUp.name = [this](u16 species, const u16* nick) { return displayName(species, nick); };
+            levelUp.nickname = [this](NDS* n, u32 bm, u16 out[11]) { readNickname(n, bm, out); };
+        }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
@@ -1759,7 +1764,9 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         caught.frame(nds, s.inBattle, s.battleLoaded, s.field, routeDex.playerState(nds), textUI);
         if (cv != caught.version() || caught.animating()) stateVersion++;
     }
-    readLevelUps(nds, s);   // the level-up card: our party's levels, the game's box hidden (after the text overlay's rects)
+    // the level-up card (LevelUpCard.h): our party's levels, the game's box hidden (after the text overlay's rects)
+    if (levelUp.frame(nds, s.inBattle || s.battleLoaded, mbPokeCon ? mbPokeCon + 4 + PartySize * mbMyClient : 0, inst ? inst->getInstanceID() : 0))
+        stateVersion++;
     {
         // the place-name banners (PlaceBanner.h): follow the game's band, cut it out (after the
         // text overlay's and the level-up card's rects), the season card after a quick start
@@ -3113,73 +3120,6 @@ BattlePanel::FieldInfo BattlePanel::fieldInfo(NDS* nds)
     return f;
 }
 
-// ---- "You've beaten Duotone - for now!" (MenuBeaten.cpp, screen 95) --------------------------
-// The first release's story ends at Cheren's badge. Once his battle is won (trainer flag 0x5F0 +
-// 156, or + 764: the event work + 0x35E, a bit per flag) and story variable 0x407A
-// (src/events_vars.json) is still 0, the page opens as soon as the field has been free of events
-// for BeatenIdleFrames (his after-battle lines and the badge are one script: it waits for all of
-// it), and 0x407A becomes 1 in the event work, saved with the game: once per save. Nothing of
-// the game changes: it goes on as Black 2 does. Not in the dev rooms; IRON_NO_BEATEN=1 = off.
-namespace { const int BeatenIdleFrames = 45; const u32 BeatenVar = 0x407A; const int CherenIds[2] = {156, 764}; }
-
-void BattlePanel::beatenForNow(NDS* nds)
-{
-    static const bool envOff = qEnvironmentVariableIntValue("IRON_NO_BEATEN") == 1;
-    const u32 ps = (state.field && !state.inBattle) ? routeDex.playerState(nds) : 0;
-    MenuBeatenSetPlayerState(ps);
-    const u32 ew = ps ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
-    if (!ps || ew < 0x02000000 || ew >= 0x02400000) { beaten.idle = 0; return; }
-    auto flagAddr = [&](u32 f) { return ew + 0x35E + f / 8; };
-    const u32 varAddr = ew + (BeatenVar - 0x4000) * 2;
-    if (beaten.wantCheren)
-    {
-        const u32 f = 0x5F0 + CherenIds[0];
-        nds->MainRAM[flagAddr(f) & nds->MainRAMMask] |= u8(1u << (f & 7));
-        beaten.wantCheren = false;
-    }
-    if (beaten.wantReset)
-    {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 0;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
-        beaten.wantReset = false;
-    }
-    bool cheren = false;
-    for (int id : CherenIds)
-    {
-        const u32 f = 0x5F0 + id;
-        if (Rd8(nds, flagAddr(f)) >> (f & 7) & 1) cheren = true;
-    }
-    beaten.cheren = cheren;
-    beaten.var = Rd16(nds, varAddr);
-    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !testOpen && !loadingScreen.up();
-    const bool due = beaten.autoOn && !envOff && cheren && beaten.var == 0 && !isDevRoomZone(routeDex.zone());
-    if (!(due || beaten.wantShow) || !free) { beaten.idle = 0; return; }
-    if (!beaten.wantShow && ++beaten.idle < BeatenIdleFrames) return;
-    if (!menus.openLocal(95)) return;
-    if (!beaten.wantShow)   // (the real trigger: once per save)
-    {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 1;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
-        beaten.var = 1;
-    }
-    beaten.last = beaten.wantShow ? "shown on request" : "shown after Cheren";
-    IronDebug::Event(0, "menu", "beaten for now: %s", beaten.last.toUtf8().constData());
-    beaten.wantShow = false;
-    beaten.idle = 0;
-    beaten.opened++;
-    stateVersion++;
-}
-
-QString BattlePanel::beatenControl(const QJsonObject& c)
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    if (c.contains("auto")) beaten.autoOn = c["auto"].toBool(true);
-    if (c["cheren"].toBool(false)) beaten.wantCheren = true;
-    if (c["reset"].toBool(false)) beaten.wantReset = true;
-    if (c["show"].toBool(false)) beaten.wantShow = true;
-    return {};
-}
-
 // ---- Bianca's lesson (BiancaLesson.h; MenuTierDeck.cpp, screen 96) -----------------------------
 // Her demo catch: the battle's BtlSetup says "catching demo" (type 4): its Purrloin is a Champion
 // (words, spotlight, ribbon, her card; the IronFx burst + chime as for a real one).
@@ -3210,58 +3150,17 @@ void BattlePanel::champDemoFrame(NDS* nds, State& s)
     if (was || champDemo.showing()) stateVersion++;
 }
 
-// The tier deck once per save after her lesson: story var 16547 (0x40A3: 0 before, 1 once she has
-// left, 2 after Alder) seen at 0 on Route 19 in this run (so a save past her, or the Veteran start
-// that sets it to 1 at once, never gets it), then 1, story var 0x407B (src/events_vars.json) 0, the
-// field free for 45 frames: the deck opens and 0x407B becomes 1 (saved with the game). Not with
-// "Affixes off"; not in the dev rooms; IRON_NO_BIANCA=1 = off.
-namespace { const int DeckIdleFrames = 45; const u32 LessonVar = 0x40A3, DeckVar = 0x407B; const u16 LessonZone = 437; }
-
-void BattlePanel::biancaDeck(NDS* nds)
-{
-    static const bool envOff = qEnvironmentVariableIntValue("IRON_NO_BIANCA") == 1;
-    const u32 ps = (state.field && !state.inBattle) ? routeDex.playerState(nds) : 0;
-    const u32 ew = ps ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
-    if (!ps || ew < 0x02000000 || ew >= 0x02400000) { deck.idle = 0; return; }
-    const u32 lessonAddr = ew + (LessonVar - 0x4000) * 2, varAddr = ew + (DeckVar - 0x4000) * 2;
-    if (deck.wantReset)
-    {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 0;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
-        deck.wantReset = false;
-    }
-    deck.lesson = Rd16(nds, lessonAddr);
-    deck.var = Rd16(nds, varAddr);
-    if (deck.lesson == 0 && routeDex.zone() == LessonZone) deck.armed = true;
-    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !testOpen && !loadingScreen.up();
-    const bool affixes = !(gameSettings & NewGameSetup::NoAffixes);
-    const bool due = deck.autoOn && !envOff && affixes && deck.armed && deck.lesson == 1 && deck.var == 0 && !isDevRoomZone(routeDex.zone());
-    if (!(due || deck.wantShow) || !free) { deck.idle = 0; return; }
-    if (!deck.wantShow && ++deck.idle < DeckIdleFrames) return;
-    if (!menus.openLocal(96)) return;
-    if (!deck.wantShow)   // (the real trigger: once per save)
-    {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 1;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
-        deck.var = 1;
-    }
-    deck.last = deck.wantShow ? "shown on request" : "shown after Bianca's lesson";
-    IronDebug::Event(0, "menu", "bianca tier deck: %s", deck.last.toUtf8().constData());
-    deck.wantShow = false;
-    deck.idle = 0;
-    deck.opened++;
-    stateVersion++;
-}
-
 QString BattlePanel::biancaControl(const QJsonObject& c)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (c.contains("auto")) deck.autoOn = c["auto"].toBool(true);
-    if (c["reset"].toBool(false)) deck.wantReset = true;
-    if (c["arm"].toBool(false)) deck.armed = true;
-    if (c["deck"].toBool(false)) deck.wantShow = true;
     if (c.contains("champion_any")) champDemo.setAnyBattle(c["champion_any"].toBool());
-    return {};
+    return story.deckControl(c);
+}
+
+QString BattlePanel::beatenControl(const QJsonObject& c)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return story.beatenControl(c);
 }
 
 QJsonObject BattlePanel::controlState(NDS* nds)
@@ -3343,14 +3242,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
         for (const AbilityTab& t : abilityTabs)
             tabs.append(QJsonObject{{"side", t.side ? "foe" : "ours"}, {"who", t.who}, {"ability", t.ability}, {"out", t.outMs != 0}});
         o["ability_tabs"] = tabs;
-        QJsonArray tiles;
-        for (int b = 0; b < 4; b++) tiles.append(lvBgTiles[b]);
-        QJsonArray before, after;
-        for (int i = 0; i < 6; i++) { before.append(lvCard.before[i]); after.append(lvCard.after[i]); }
-        o["levelup"] = QJsonObject{{"page", lvPage}, {"queued", int(lvQueue.size())}, {"box_open", lvBoxOpen}, {"bg", lvBoxBg}, {"tiles", tiles},
-                                   {"species", lvCard.species}, {"from", lvCard.from}, {"to", lvCard.to}, {"before", before}, {"after", after},
-                                   {"shown", lvShownT}, {"dispcnt", QString::number(lvDbg[0], 16)},
-                                   {"bgcnt", QJsonArray{QString::number(lvDbg[1], 16), QString::number(lvDbg[2], 16), QString::number(lvDbg[3], 16)}}};
+        o["levelup"] = levelUp.state();   // (LevelUpCard.h)
     }
     if (state.inBattle)
     {
@@ -3603,11 +3495,11 @@ QJsonObject BattlePanel::controlState(NDS* nds)
     o["menus"] = menus.state();
     o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
     o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
-    o["bianca"] = QJsonObject{{"auto", deck.autoOn}, {"armed", deck.armed}, {"lesson", deck.lesson}, {"var", deck.var}, {"idle", deck.idle},
-                              {"opened", deck.opened}, {"last", deck.last}, {"champion", champDemo.state()},
-                              {"ask", textUI.popups().state()["ask"]}};   // Bianca's lesson (BiancaLesson.h, screen 96)
-    o["beaten"] = QJsonObject{{"auto", beaten.autoOn}, {"cheren", beaten.cheren}, {"var", beaten.var}, {"idle", beaten.idle},
-                              {"opened", beaten.opened}, {"last", beaten.last}};   // "beaten for now" (screen 95)                // our menu screens (MenuScreens.h): the X menu's entries, rects
+    QJsonObject bianca = story.deckState();   // Bianca's lesson (BiancaLesson.h, screen 96; StoryPages.h)
+    bianca["champion"] = champDemo.state();
+    bianca["ask"] = textUI.popups().state()["ask"];
+    o["bianca"] = bianca;
+    o["beaten"] = story.beatenState();   // "beaten for now" (screen 95; StoryPages.h)
     o["new_game"] = newGame.state();           // the new-game setup page (shown, off, rows / start in window pixels)
     {
         // this save's (record 2 via the IRONSAVE mailbox, else variable 0x4066); addr = where the
@@ -3892,8 +3784,17 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         else TownMap::SetMode(TownMap::Browse);
         townMapReq = 0;
     }
-    beatenForNow(nds);   // "You've beaten Duotone - for now!" once per save after Cheren (screen 95)
-    biancaDeck(nds);     // Bianca's tier deck once per save after her lesson (screen 96)
+    {
+        // the story's once-per-save pages (StoryPages.h): "You've beaten Duotone - for now!" after
+        // Cheren (screen 95), Bianca's tier deck after her lesson (screen 96)
+        StoryPages::Field f;
+        f.playerState = (state.field && !state.inBattle) ? routeDex.playerState(nds) : 0;
+        f.free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !testOpen && !loadingScreen.up();
+        f.zone = routeDex.zone();
+        f.devRoom = isDevRoomZone(f.zone);
+        f.affixes = !(gameSettings & NewGameSetup::NoAffixes);
+        if (story.frame(nds, f, menus)) stateVersion++;
+    }
     if (creditsWant > 0)   // Options -> More -> Credits: our page (screen 51) once the game's menu has closed; else the old page
     {
         if (menus.openLocal(51)) { creditsWant = 0; stateVersion++; }
@@ -6482,7 +6383,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
             if (state.mode == Hidden) { if (state.showMessage) drawnPart("text_box", du.msg); }
             else { drawnPart("desc", du.desc); drawnPart("grid", du.grid); }
             const qreal kc = std::min<qreal>(region.width() * 0.94 / 452, bd / 34.0);
-            paintLevelUp(p, QRectF(region.width() * 0.03, 0, region.width() * 0.94, by - winW * 0.02), kc, true);
+            paintLevelUp(p, QRectF(region.width() * 0.03, 0, region.width() * 0.94, by - winW * 0.02), kc);
         }
         p.restore();
     }
@@ -6874,63 +6775,8 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
 namespace
 {
 using namespace PanelStyle;
+using namespace BattleDraw;   // (Mix, WText, WShape, Pill ...: BattleDraw.h)
 constexpr double Pi = 3.14159265358979323846;
-const QColor WRing(18, 20, 28);   // the dark ring round every button (the mock-ups' #12141c)
-QColor Mix(const QColor& a, const QColor& b, qreal t)
-{
-    return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
-                  int(a.blue() + (b.blue() - a.blue()) * t), int(a.alpha() + (b.alpha() - a.alpha()) * t));
-}
-// the pixel font at `px` window units, in device pixels, with a faint shadow (shadow = false: none)
-void WText(QPainter& p, const QRectF& r, int flags, const QString& s, qreal px, const QColor& c, bool shadow = true)
-{
-    const qreal d = DeviceScale(p);
-    const QFont f = DeviceGameFont(p, px, d);
-    const QRectF rd(r.x() * d, r.y() * d, r.width() * d, r.height() * d);
-    const QString t = (flags & Qt::TextWordWrap) ? s : QFontMetrics(f).elidedText(s, Qt::ElideRight, int(rd.width()) + 1);
-    p.save();
-    p.scale(1 / d, 1 / d);
-    p.setFont(f);
-    if (shadow)
-    {
-        const qreal sh = std::max<qreal>(1, std::round(f.pixelSize() / 16.0));
-        p.setPen(QColor(0, 0, 0, 150));
-        p.drawText(rd.translated(sh, sh), flags, t);
-    }
-    p.setPen(c);
-    p.drawText(rd, flags, t);
-    p.restore();
-}
-qreal WTextWidth(const QPainter& p, const QString& s, qreal px)
-{
-    const qreal d = DeviceScale(p);
-    return QFontMetricsF(DeviceGameFont(p, px, d)).horizontalAdvance(s) / d;
-}
-// a rounded shape with the mock-ups' look: a dark ring outside, a coloured border, the fill
-void WShape(QPainter& p, const QPainterPath& path, const QBrush& fill, const QColor& border, qreal bw, qreal ring)
-{
-    p.save();
-    p.setBrush(Qt::NoBrush);
-    if (ring > 0) { p.setPen(QPen(WRing, bw + 2 * ring)); p.drawPath(path); }
-    p.fillPath(path, fill);
-    p.setPen(QPen(border, bw));
-    p.drawPath(path);
-    p.restore();
-}
-// a soft glow round a shape (layers of a wide faint stroke)
-void WGlow(QPainter& p, const QPainterPath& path, const QColor& c, qreal size)
-{
-    p.save();
-    p.setBrush(Qt::NoBrush);
-    for (int i = 4; i >= 1; i--)
-    {
-        QColor g = c;
-        g.setAlphaF(c.alphaF() * 0.22);
-        p.setPen(QPen(g, size * i / 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.drawPath(path);
-    }
-    p.restore();
-}
 // the player's theme while the battle screen paints (paintBattleWide sets it: STYLE.md "Player
 // theme": the accents and the highlight follow the player, the buttons' own colours don't)
 const PlayerTheme* WTheme = nullptr;
@@ -6940,18 +6786,6 @@ void WSelected(QPainter& p, const QPainterPath& path, qreal k)
 {
     const PlayerTheme& t = WTheme ? *WTheme : ThemeFor(0);
     MenuStyle::DrawSelection(p, path, 6 * k, t.menu, true);
-}
-QPainterPath Pill(const QRectF& r) { QPainterPath p; p.addRoundedRect(r, r.height() / 2, r.height() / 2); return p; }
-QPainterPath RoundBox(const QRectF& r, qreal rad) { QPainterPath p; p.addRoundedRect(r, rad, rad); return p; }
-QPainterPath Disc(QPointF c, qreal r) { QPainterPath p; p.addEllipse(c, r, r); return p; }
-// a circle button's fill: lighter at 40% / 35% (the mock-ups' radial gradient)
-QRadialGradient DiscFill(QPointF c, qreal r, const QColor& hi, const QColor& lo)
-{
-    QRadialGradient g(c, r, QPointF(c.x() - 0.2 * r, c.y() - 0.3 * r));
-    g.setColorAt(0, hi);
-    g.setColorAt(0.7, lo);
-    g.setColorAt(1, lo.darker(110));
-    return g;
 }
 // x4 units (16 = x4 .. 0 = immune) as the user wants them written (the pixel font draws ½ badly)
 QString EffWord(int e)
@@ -7020,140 +6854,6 @@ const PanelStyle::PlayerTheme& PanelStyle::ThemeFor(int sex)
     };
     static const PlayerTheme nate = make(false), rosa = make(true);
     return sex == 1 ? rosa : nate;
-}
-
-// --- the level-up card: reading (emulator thread, under the panel's lock) ------------------------
-//
-// The game's level-up is the client's work (command 45 -> BtlClient_LevelUp 0x21B7E18 ->
-// MainModule_LevelUpParty 0x219CBB0, docs/BATTLE_ENGINE.md): the party record's level and stats
-// change first, then "X grew to Lv. N!", then the stats box (a BG window at the top screen's top
-// right: the gains, A, the new totals, A). Found 2026-12-02 in a test window (a double, two
-// Pokemon one EXP point short): the record's battle stats part (level, max HP, Atk, Def, Spe,
-// SpA, SpD), read by the game data reader.
-namespace
-{
-// the game's stats box in tiles (top screen, a BG window; columns 20-31, rows 4-17)
-const int LvBoxX0 = 20, LvBoxX1 = 32, LvBoxY0 = 4, LvBoxY1 = 18;
-bool PartyStats(NDS* nds, u32 pk, int& level, int st[6])
-{
-    DuoMon m;
-    if (!GameData::Record(nds, pk, m)) return false;
-    level = m.level;
-    // HP (max), Atk, Def, SpA, SpD, Spe (the card's order; the record's is Atk, Def, Spe, SpA, SpD)
-    st[0] = m.stats[0]; st[1] = m.stats[1]; st[2] = m.stats[2]; st[3] = m.stats[4]; st[4] = m.stats[5]; st[5] = m.stats[3];
-    return level >= 1 && level <= 100 && st[0] > 0 && st[0] < 1000;
-}
-}
-
-void BattlePanel::readLevelUps(NDS* nds, const State& s)
-{
-    if (!s.inBattle && !s.battleLoaded)
-    {
-        if (!lvSeen.empty() || !lvQueue.empty() || lvPage) { lvSeen.clear(); lvRead.clear(); lvQueue.clear(); lvPage = 0; lvBoxOpen = false; stateVersion++; }
-        return;
-    }
-    // our side's Pokemon (both trainers' parties when two share it: ours are the ones the game
-    // levels up; a partner's never gain EXP here)
-    if (mbPokeCon)
-    {
-        const u32 party = mbPokeCon + 4 + PartySize * mbMyClient;
-        const u8 n = Rd8(nds, party + 24);
-        for (int i = 0; i < n && n <= 6; i++)
-        {
-            const u32 bm = Rd32(nds, party + 4 * i);
-            if (bm < 0x02000000 || bm >= 0x02400000) continue;
-            const u32 pk = Rd32(nds, bm);   // BattleMon +0: its party record (+4 = Illusion's disguise)
-            LvSeen now;
-            if (!PartyStats(nds, pk, now.level, now.st)) continue;
-            // the game re-encrypts the record as it levels it up: a read mid-way gives nonsense, so a
-            // reading counts once two frames in a row agree (lvRead) and every stat is plausible
-            bool sane = true;
-            for (int k = 0; k < 6; k++) sane &= now.st[k] > 0 && now.st[k] < 1000;
-            auto rd = lvRead.find(pk);
-            const bool same = rd != lvRead.end() && rd->second.level == now.level && std::equal(now.st, now.st + 6, rd->second.st);
-            lvRead[pk] = now;
-            if (!sane || !same) continue;
-            auto it = lvSeen.find(pk);
-            if (it != lvSeen.end() && now.level > it->second.level && now.level <= it->second.level + 10)
-            {
-                LvUp u;
-                u.species = Rd16(nds, bm + RecStartFromSpecies);
-                readNickname(nds, bm, u.nick);
-                u.from = it->second.level;
-                u.to = now.level;
-                for (int k = 0; k < 6; k++) { u.before[k] = it->second.st[k]; u.after[k] = now.st[k]; }
-                lvQueue.push_back(u);
-                IronDebug::Event(inst ? inst->getInstanceID() : 0, "battle", "level-up card queued: species %d Lv %d -> %d", u.species, u.from, u.to);
-            }
-            lvSeen[pk] = now;
-        }
-    }
-    // the game's box: its tiles in a top-screen BG's map (the game's own DispCnt: our hiding isn't in it)
-    const bool aOnTop = nds->PowerControl9 & (1 << 15);
-    GPU2D::Unit& u = aOnTop ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
-    const bool engA = &u == &nds->GPU.GPU2D_A;
-    auto vram16 = [&](u32 a) { return engA ? nds->GPU.ReadVRAM_ABG<u16>(a) : nds->GPU.ReadVRAM_BBG<u16>(a); };
-    int best = -1, bestN = 0;
-    u32 hash = 2166136261u;
-    lvDbg[0] = u.DispCnt;
-    // a text BG's map entry under screen tile (tx, ty): its scroll and its size (256 / 512 square)
-    auto entry = [&](int bg, int tx, int ty) -> u16 {
-        const u16 cnt = u.BGCnt[bg];
-        const u32 sb = ((cnt >> 8) & 31) * 0x800 + (engA ? ((u.DispCnt >> 27) & 7) * 0x10000 : 0);
-        const int size = (cnt >> 14) & 3, wPx = (size & 1) ? 512 : 256, hPx = (size & 2) ? 512 : 256;
-        const int px = (tx * 8 + u.BGXPos[bg]) & (wPx - 1), py = (ty * 8 + u.BGYPos[bg]) & (hPx - 1);
-        const u32 blk = (px / 256) + (py / 256) * (wPx / 256);
-        return vram16(sb + blk * 0x800 + (((py / 8) % 32) * 32 + (px / 8) % 32) * 2);
-    };
-    for (int bg = 1; bg < 4; bg++)
-    {
-        lvBgTiles[bg] = 0;
-        if (!(u.DispCnt & (0x100 << bg)) || ((u.DispCnt & 7) > 0 && bg >= 2)) continue;   // (text BGs only: mode 0)
-        lvDbg[bg] = u.BGCnt[bg] | u32(u.BGXPos[bg]) << 16;
-        int nTiles = 0;
-        for (int ty = LvBoxY0; ty < LvBoxY1; ty++)
-            for (int tx = LvBoxX0; tx < LvBoxX1; tx++)
-                if (entry(bg, tx, ty) & 0x3FF) nTiles++;
-        lvBgTiles[bg] = nTiles;
-        if (nTiles > bestN) { bestN = nTiles; best = bg; }
-    }
-    const bool open = best >= 2 && bestN >= 100;   // (BG1 = the message layer, hidden in battle anyway)
-    if (open)
-    {
-        // the box's picture: its map entries and their tiles' pixels (4 bpp, 32 bytes each)
-        const u16 cnt = u.BGCnt[best];
-        const u32 cb = ((cnt >> 2) & 15) * 0x4000 + (engA ? ((u.DispCnt >> 24) & 7) * 0x10000 : 0);
-        const bool bpp8 = cnt & 0x80;
-        for (int ty = LvBoxY0; ty < LvBoxY1; ty++)
-            for (int tx = LvBoxX0; tx < LvBoxX1; tx++)
-            {
-                const u16 e = entry(best, tx, ty);
-                hash = (hash ^ e) * 16777619u;
-                const u32 t = cb + (e & 0x3FF) * (bpp8 ? 64 : 32);
-                for (u32 b = 0; b < (bpp8 ? 64u : 32u); b += 2) hash = (hash ^ vram16(t + b)) * 16777619u;
-            }
-    }
-    static int openFrames = 0;
-    if (open && !lvBoxOpen)
-    {
-        openFrames = 0;
-        if (!lvQueue.empty()) { lvCard = lvQueue.front(); lvQueue.pop_front(); lvPage = 1; lvBoxHash = 0; stateVersion++; }
-    }
-    if (open && lvPage)
-    {
-        // the first page's picture once it has settled (drawn over a few frames), then any change = the totals
-        if (++openFrames == 8) lvBoxHash = hash;
-        else if (openFrames > 8 && lvPage == 1 && hash != lvBoxHash) { lvPage = 2; stateVersion++; }
-    }
-    if (!open && lvBoxOpen && lvPage) { lvPage = 0; stateVersion++; }
-    lvBoxOpen = open;
-    lvBoxBg = open ? best : -1;
-    if (open && lvPage && u.NumHideRects < GPU2D::Unit::MaxHideRects)   // the game's box goes (our card instead)
-    {
-        GPU2D::Unit::HideRect& r = u.HideRects[u.NumHideRects++];
-        r.bg = u8(best);
-        r.x0 = (LvBoxX0 - 1) * 8; r.y0 = (LvBoxY0 - 1) * 8; r.x1 = 256; r.y1 = std::min(192, (LvBoxY1 + 1) * 8);
-    }
 }
 
 bool BattlePanel::hitFF(int x, int y) const
@@ -7245,108 +6945,14 @@ void BattlePanel::paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha)
     }
 }
 
-// The level-up card (the lead's mock-up build/battle_ff/mock/levelup.png): a Panel card with the
-// player's top line, the Pokemon's icon, name and "Lv. N -> N+1", a STAT GAINS / NEW STATS chip
-// and the six stats in a 3 x 2 grid (gained ones with a player-colour rim and light number). It
-// slides up from the text box's top edge (`above`: its bottom left and width; 150 ms) and away.
-void BattlePanel::paintLevelUp(QPainter& p, const QRectF& above, qreal k, bool upright)
+// The level-up card (LevelUpCard.h) above `above` (its bottom left and width) at the battle
+// screen's scale k; the shell keeps redrawing while it slides and lists where it was drawn
+void BattlePanel::paintLevelUp(QPainter& p, const QRectF& above, qreal k)
 {
-    if (!paintingAs && !paintingShot)
-    {
-        const qreal want = lvPage ? 1 : 0;
-        const qreal dt = lvClock.isValid() ? std::min<qreal>(1 / 30.0, lvClock.restart() / 1000.0) : 0;
-        if (!lvClock.isValid()) lvClock.start();
-        lvShownT = want > lvShownT ? std::min(want, lvShownT + dt / 0.15) : std::max(want, lvShownT - dt / 0.12);
-        if (lvShownT != want) msgFading = true;   // (keeps the window redrawing)
-        else lvClock.invalidate();
-    }
-    const qreal t = paintingShot ? (lvPage ? 1 : 0) : lvShownT;
-    if (t <= 0.001 || !lvCard.to) return;
-    const PanelStyle::PlayerTheme& th = theme();
-    const qreal e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease out
-    const qreal W = std::min<qreal>(452 * k, above.width()), H = 140 * k;
-    const QRectF r(above.left(), above.bottom() - H + (1 - e) * 24 * k, W, H);
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setOpacity(p.opacity() * e);
-    p.setClipRect(QRectF(r.left() - 8 * k, r.top() - 8 * k, W + 16 * k, above.bottom() - r.top() + 8 * k));   // (comes out of the box's edge)
-    QPainterPath card;
-    card.addRoundedRect(r, 16 * k, 16 * k);
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(PanelStyle::Duo::Bg, 2 * k + 6 * k));
-    p.drawPath(card);
-    QColor fill = PanelStyle::Duo::Panel;
-    fill.setAlpha(245);
-    p.fillPath(card, fill);
-    p.save();
-    p.setClipPath(card, Qt::IntersectClip);
-    QLinearGradient top(r.topLeft(), r.topRight());
-    top.setColorAt(0, th.dark);
-    top.setColorAt(0.45, th.you);
-    top.setColorAt(1, th.light);
-    p.fillRect(QRectF(r.x(), r.y(), r.width(), 4 * k), top);
-    p.restore();
-    p.setPen(QPen(PanelStyle::Duo::Line, 2 * k));
-    p.drawPath(card);
-    // header: icon, name, Lv. from -> to, the chip
-    const QRectF in = r.adjusted(14 * k, 10 * k, -14 * k, -10 * k);
-    const QPointF ic(in.x() + 16 * k, in.y() + 18 * k);
-    p.setPen(Qt::NoPen);
-    p.setBrush(PanelStyle::Duo::Card2);
-    p.drawEllipse(ic, 16 * k, 16 * k);
-    const QImage& icon = GameData::MonIconSheet(lvCard.species);
-    if (!icon.isNull())   // the PC icon's first frame (32 x 32 of 32 x 64), whole device pixels
-    {
-        // (its drawing centred in the disc: MenuIcons::DrawCentred)
-        const int sc = std::max(1, int(32 * k * PanelStyle::DeviceScale(p) / 32));
-        MenuIcons::DrawCentred(p, ic, sc, icon, QRect(0, 0, 32, 32));
-    }
-    qreal x = ic.x() + 26 * k;
-    const QRectF row(x, in.y() + 4 * k, in.right() - x, 28 * k);
-    const QString name = displayName(lvCard.species, lvCard.nick);
-    const qreal nw = WTextWidth(p, name, 20 * k);
-    WText(p, QRectF(x, row.y(), nw + 2, row.height()), Qt::AlignLeft | Qt::AlignVCenter, name, 20 * k, PanelStyle::Duo::Text);
-    x += nw + 10 * k;
-    const QString from = QString::fromUtf8("Lv. %1 → ").arg(lvCard.from);
-    const qreal fw = WTextWidth(p, from, 16 * k);
-    WText(p, QRectF(x, row.y(), fw + 2, row.height()), Qt::AlignLeft | Qt::AlignVCenter, from, 16 * k, PanelStyle::Duo::Dim);
-    WText(p, QRectF(x + fw, row.y(), 40 * k, row.height()), Qt::AlignLeft | Qt::AlignVCenter, QString::number(lvCard.to), 20 * k, th.light);
-    const QString chip = lvPage == 2 || (!lvPage && false) ? "NEW STATS" : "STAT GAINS";
-    const qreal cw = WTextWidth(p, chip, 12 * k) + 18 * k;
-    const QRectF cr(in.right() - cw, row.center().y() - 10 * k, cw, 20 * k);
-    QPainterPath cp;
-    cp.addRoundedRect(cr, 8 * k, 8 * k);
-    p.fillPath(cp, Mix(PanelStyle::Duo::Card, th.you, 0.2));
-    WText(p, cr, Qt::AlignCenter, chip, 12 * k, th.light, false);
-    // the six stats, 3 x 2
-    static const char* labels[6] = {"HP", "ATK", "DEF", "SPA", "SPD", "SPE"};
-    const qreal gx = 6 * k, gy = 6 * k, top0 = in.y() + 40 * k;
-    const qreal cellW = (in.width() - 2 * gx) / 3, cellH = (in.bottom() - top0 - gy) / 2;
-    for (int i = 0; i < 6; i++)
-    {
-        const int gain = lvCard.after[i] - lvCard.before[i];
-        const QRectF c(in.x() + (i % 3) * (cellW + gx), top0 + (i / 3) * (cellH + gy), cellW, cellH);
-        QPainterPath pp;
-        pp.addRoundedRect(c, 10 * k, 10 * k);
-        p.fillPath(pp, PanelStyle::Duo::Card);
-        p.setPen(QPen(lvPage != 2 && gain > 0 ? th.you : PanelStyle::Duo::Line, 2 * k));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(pp);
-        const QRectF ci = c.adjusted(10 * k, 0, -10 * k, 0);
-        WText(p, ci, Qt::AlignLeft | Qt::AlignVCenter, labels[i], 12 * k, PanelStyle::Duo::Dim, false);
-        const QString g = QString("+%1").arg(gain);
-        if (lvPage != 2)
-            WText(p, ci, Qt::AlignRight | Qt::AlignVCenter, g, 20 * k, gain > 0 ? th.light : PanelStyle::Duo::Dim);
-        else
-        {
-            const qreal gw = 26 * k;
-            WText(p, QRectF(ci.right() - gw, ci.y(), gw, ci.height()), Qt::AlignRight | Qt::AlignVCenter, g, 12 * k, gain > 0 ? th.light : PanelStyle::Duo::Dim, false);
-            WText(p, QRectF(ci.x(), ci.y(), ci.width() - gw - 6 * k, ci.height()), Qt::AlignRight | Qt::AlignVCenter, QString::number(lvCard.after[i]), 20 * k, PanelStyle::Duo::Text);
-        }
-    }
-    p.restore();
-    drawnPart("levelup", r);
-    (void)upright;
+    levelUp.setPlace({above, k, &theme(), !paintingAs && !paintingShot, paintingShot});
+    levelUp.paint(p, MenuStyle::MakeCanvas(int(paintWin.width()), int(paintWin.height()), PhoneLayout()), menus, !paintingAs);
+    if (levelUp.sliding()) msgFading = true;   // (keeps the window redrawing)
+    if (!levelUp.drawn().isNull()) drawnPart("levelup", levelUp.drawn());
 }
 
 QJsonArray BattlePanel::shotParts()
@@ -8413,7 +8019,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     // the level-up card: on the text box's top edge (left), out of the way of everything else
     {
         const QRectF tb = msgBoxRect(msgText);
-        paintLevelUp(p, QRectF(tb.left(), 0, tb.width(), tb.top() - 10 * k), k, false);
+        paintLevelUp(p, QRectF(tb.left(), 0, tb.width(), tb.top() - 10 * k), k);
     }
     // >> : above Run / Back on the right edge, clear of the foes' row (top) and Run (316); dimmed
     // with the buttons while a message is up, still tappable. Not on the battle's opening (no
