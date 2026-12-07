@@ -9,15 +9,11 @@
 #include <QJsonDocument>
 #include "IronDebug.h"
 #include "IronControl.h"
-#include <set>
-#include <functional>
 #include <QFile>
 #include <QDateTime>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <fstream>
-#include <sstream>
 
 #include <QApplication>
 #include <QDir>
@@ -26,11 +22,7 @@
 #include <QPainterPath>
 #include <QLinearGradient>
 
-#include "TouchControls.h"
-#include "TouchFrame.h"
 #include "BattlePanel.h"
-#include "MenuOptions.h"
-#include "MenuTownMap.h"
 
 #include <QClipboard>
 #include <QRegularExpression>
@@ -41,11 +33,7 @@
 #include "IronEngine.h"
 #include "IronFx.h"
 #include "IronLeave.h"
-#include "PanelStyle.h"
-#include "SpriteCredits.h"
 #include "GameData.h"
-#include "MenuIcons.h"
-#include "MenuGadgets.h"
 #include "EmuInstance.h"
 #include "Window.h"
 #include "NDS.h"
