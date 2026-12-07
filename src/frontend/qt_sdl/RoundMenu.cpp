@@ -304,17 +304,6 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     }
 }
 
-void RoundMenu::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool)
-{
-    const int winW = int(c.screen.width()), winH = int(c.screen.height());
-    const bool shown = now().inBattle || PhoneLayout();
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    paintButton(p, winW, winH, place);
-    paintOpen(p, winW, winH, shown);
-    p.restore();
-}
-
 bool RoundMenu::buttons(u32 pressed)
 {
     if (!open || !PhoneLayout()) return false;

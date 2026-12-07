@@ -94,8 +94,9 @@ public:
 
     bool read(const AppReader&) override { return open; }
     void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
-    // the button and the open menu in one (c.screen; "Report saved" is not in it)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
+    // (not used: the shell paints the button and the open menu apart, paintButton / paintOpen,
+    // with its other layers between them)
+    void paint(QPainter&, const MenuStyle::Canvas&, AppHost&, bool) override {}
     void lift(AppHost&, QPointF, QPointF) override {}
     // control port state.feature_menu (the shell adds its pages' facts): open, button, close,
     // card, cursor, scroll, max_scroll, items

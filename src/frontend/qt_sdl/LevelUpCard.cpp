@@ -225,7 +225,7 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, AppHost&, bool)
     const qreal fw = WTextWidth(p, from, 16 * k);
     WText(p, QRectF(x, row.y(), fw + 2, row.height()), Qt::AlignLeft | Qt::AlignVCenter, from, 16 * k, PanelStyle::Duo::Dim);
     WText(p, QRectF(x + fw, row.y(), 40 * k, row.height()), Qt::AlignLeft | Qt::AlignVCenter, QString::number(card.to), 20 * k, th.light);
-    const QString chip = pageNow == 2 || (!pageNow && false) ? "NEW STATS" : "STAT GAINS";
+    const QString chip = pageNow == 2 ? "NEW STATS" : "STAT GAINS";
     const qreal cw = WTextWidth(p, chip, 12 * k) + 18 * k;
     const QRectF cr(in.right() - cw, row.center().y() - 10 * k, cw, 20 * k);
     QPainterPath cp;

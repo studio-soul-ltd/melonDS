@@ -425,7 +425,6 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != state.inBattle || (!s.field && !s.inBattle)) roundMenu.close();
     if (!s.field) { settingsPage.close(); coopPage.close(); tests.close(); }
-    if (!settingsPage.isOpen()) settingsPage.close();   // (and its Credits page)
     // quick start: the loading screen until we've been on the map a moment, or 90 s of game time
     if (loadingScreen.step(s.field && !s.inBattle && routeDex.inField(), s.inBattle))
     {

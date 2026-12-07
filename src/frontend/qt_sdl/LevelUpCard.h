@@ -12,7 +12,7 @@
 
     An App screen (Refactor 6, branch 3): its own file and state on the App screen interface,
     owned by the App shell (BattlePanel). Gaps the interface doesn't cover: it reads the battle's
-    party from the shell's mailbox address (frame(): not a AppReader), and it is painted inside
+    party from the shell's mailbox address (frame(): not an AppReader), and it is painted inside
     the battle screen at a place the shell works out (setPlace() before paint(): the text box's top
     edge, the scale, the player's theme), so the shell keeps its part list (drawn()) and keeps
     redrawing while it slides (sliding()). The names come from the shell (name / nickname).

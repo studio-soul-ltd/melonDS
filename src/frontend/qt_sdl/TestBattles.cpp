@@ -495,8 +495,9 @@ void TestBattles::testAct(int index, bool held)
 void TestBattles::reopen()
 {
 #ifdef IRON_RELEASE
-    return;   // the player build has no test battles
-#endif
+    // the player build has no test battles: the list never opens (its callers stay the same in
+    // both builds)
+#else
     qreal scroll = testScroll;
     int cursor = testCursor;
     loadTestMons();
@@ -505,6 +506,7 @@ void TestBattles::reopen()
     testShownCursor = testCursor;   // (no jump: the scroll stays as it was)
     testOpen = true;
     ver++;
+#endif
 }
 
 // the slider: the thumb's centre goes to the finger (top of the track = the list's start, bottom
