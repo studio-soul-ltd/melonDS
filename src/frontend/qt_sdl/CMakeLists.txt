@@ -19,6 +19,8 @@ set(SOURCES_QT_SDL
     VsPrompt.cpp
     LevelUpCard.cpp
     StoryPages.cpp
+    RoundMenu.cpp
+    TouchFrame.cpp
     TestBattles.cpp
     ReportNote.cpp
     SettingsPage.cpp

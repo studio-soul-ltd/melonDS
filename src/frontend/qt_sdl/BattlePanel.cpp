@@ -25,6 +25,7 @@
 #include <QLinearGradient>
 
 #include "TouchControls.h"
+#include "TouchFrame.h"
 #include "BattlePanel.h"
 #include "MenuOptions.h"
 #include "MenuTownMap.h"
@@ -1357,7 +1358,12 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!tests.wild)
         {
             tests.wild = [this](u16 packed, bool mine) { coop.requestTestWild(packed, 30, mine); };
-            tests.started = [this]() { menuOpen = false; };
+            tests.started = [this]() { roundMenu.close(); };
+        }
+        if (!roundMenu.activate)
+        {
+            roundMenu.activate = [this](int item) { menuActivate(item); };
+            roundMenu.situation = [this]() { return RoundMenu::Situation{state.inBattle, tests.fighting()}; };
         }
         if (!levelUp.name)
         {
@@ -1645,7 +1651,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
-    if (s.inBattle != state.inBattle || (!s.field && !s.inBattle)) menuOpen = false;
+    if (s.inBattle != state.inBattle || (!s.field && !s.inBattle)) roundMenu.close();
     if (!s.field) { settingsPage.close(); coopPage.close(); tests.close(); }
     if (!settingsPage.isOpen()) settingsPage.close();   // (and its Credits page)
     // quick start: the loading screen until we've been on the map a moment, or 90 s of game time
@@ -1669,7 +1675,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         int slot = 0;
         for (int k : {0, 1, int(FoeCentre)})
             tf.foes[slot++] = {s.targets[k].valid, int(s.targets[k].species), int(s.targets[k].hp)};
-        tf.mayReopen = !menuOpen && !training.active() && !routeDex.active();
+        tf.mayReopen = !roundMenu.isOpen() && !training.active() && !routeDex.active();
         tf.instance = inst ? inst->getInstanceID() : 0;
         tests.frame(nds, tf);
         if (tests.version() != testVer) stateVersion++;
@@ -1728,7 +1734,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.dex = &routeDex;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || routeDex.active()
-                   || settingsPage.isOpen() || menuOpen || tests.isOpen() || coopPage.isOpen() || vsPrompt.shown();
+                   || settingsPage.isOpen() || roundMenu.isOpen() || tests.isOpen() || coopPage.isOpen() || vsPrompt.shown();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         for (const auto& se : placeBanner.takeSounds())   // the postcard's stamps landing
@@ -2141,7 +2147,7 @@ void BattlePanel::moveCursor(int dx, int dy)
 void BattlePanel::toggleTraining()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    menuOpen = false;
+    roundMenu.close();
     training.requestToggle();
 }
 
@@ -2154,7 +2160,7 @@ void BattlePanel::forgetPlace(const std::string& name)
 void BattlePanel::toggleRouteDex()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    menuOpen = false;
+    roundMenu.close();
     if (menus.localShown()) { menus.closeLocal(); stateVersion++; return; }   // (P again closes our page)
     routeDex.requestToggle();
 }
@@ -2162,7 +2168,7 @@ void BattlePanel::toggleRouteDex()
 void BattlePanel::openTownMap(bool fly)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    menuOpen = false;
+    roundMenu.close();
     if (menus.localShown()) { menus.closeLocal(); stateVersion++; return; }
     townMapReq = fly ? 2 : 1;
 }
@@ -2175,7 +2181,7 @@ void BattlePanel::toggleTestBattles()
     else
     {
         if (!state.field || training.active() || routeDex.active()) return;   // on the map only
-        menuOpen = false;
+        roundMenu.close();
         tests.reopen();
     }
     stateVersion++;
@@ -2188,7 +2194,7 @@ void BattlePanel::toggleMenu()
     // on the map the feature menu is folded into the X menu (2026-12-02, docs/MENUS.md "The
     // fold"): M opens it (closes it when it's up); in battle the round button's menu as before
     if (!state.inBattle) { openXMenu(); return; }
-    setMenuOpen(!menuOpen);
+    roundMenu.setOpen(!roundMenu.isOpen());
     stateVersion++;
 }
 
@@ -2200,7 +2206,7 @@ void BattlePanel::openXMenu()
 {
     if (menus.shown()) { menus.act(QJsonObject{{"act", "close"}}); stateVersion++; return; }
     if (state.inBattle || !state.field || fieldEventNow) return;
-    menuOpen = false;
+    roundMenu.close();
     xPressFrames = 4;
     stateVersion++;
 }
@@ -2414,7 +2420,7 @@ BattlePanel::MoveCtx BattlePanel::moveContext(NDS* nds)
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
     // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
-    const bool ours = menus.shown() || (menuOpen && PhoneLayout()) || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || routeDex.active() || newGame.shown()
+    const bool ours = menus.shown() || (roundMenu.isOpen() && PhoneLayout()) || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || routeDex.active() || newGame.shown()
         || teamPreview.shown() || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
     if (state.field && !fieldEventNow && !ours)
         if (u32 ps = routeDex.playerState(nds))
@@ -2727,9 +2733,9 @@ QJsonObject BattlePanel::controlState(NDS* nds)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:
         // a test taps them with panel_click + panel_release)
-        auto rect = [](const QRect& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
-        QJsonObject fm{{"open", menuOpen}, {"button", rect(menuButtonRect)}, {"close", rect(menuCloseRect)}, {"card", rect(menuCard)},
-                       {"cursor", menuCursor}, {"scroll", menuScroll}, {"max_scroll", menuMaxScroll}, {"phone", PhoneLayout()},
+        // (RoundMenu::state: open, button, close, card, cursor, scroll, max_scroll, items)
+        QJsonObject fm = roundMenu.state();
+        const QJsonObject pages{{"phone", PhoneLayout()},
                        {"settings_open", settingsPage.isOpen()}, {"test_open", tests.isOpen()},
                        // Engine 12: the Settings page's tab and its row count (the Game tab has 3 rows
                        // only for a developer: "Battles on the engine")
@@ -2738,9 +2744,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
                        {"settings_more_rows", SettingsPage::MoreRows},
                        // the fold (docs/MENUS.md): the X menu's Duotone row opens these
                        {"training_open", training.active()}, {"route_dex_open", routeDex.active()}, {"coop_open", coopPage.isOpen()}};
-        QJsonArray its;
-        for (int i = 0; i < MenuItems; i++) its.append(rect(menuItemRects[i]));
-        fm["items"] = its;
+        for (auto it = pages.begin(); it != pages.end(); ++it) fm[it.key()] = it.value();
         o["feature_menu"] = fm;
     }
     o["coop_view"] = coopPage.pageView();
@@ -3114,7 +3118,7 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         // Cheren (screen 95), Bianca's tier deck after her lesson (screen 96)
         StoryPages::Field f;
         f.playerState = (state.field && !state.inBattle) ? routeDex.playerState(nds) : 0;
-        f.free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !tests.isOpen() && !loadingScreen.up();
+        f.free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !roundMenu.isOpen() && !tests.isOpen() && !loadingScreen.up();
         f.zone = routeDex.zone();
         f.devRoom = isDevRoomZone(f.zone);
         f.affixes = !(gameSettings & NewGameSetup::NoAffixes);
@@ -3162,32 +3166,9 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         mask = 0xFFF;   // the game gets no buttons meanwhile
         return;
     }
-    if (menuOpen && PhoneLayout())
+    if (roundMenu.buttons(lastPad & ~mask))   // the phone menu: every button is its own meanwhile
     {
-        // the phone menu: the D-pad walks the tiles (Up from the top row: Close), A picks, B closes;
-        // the game gets no buttons meanwhile (the PC's menu leaves them to the game, as before)
-        u32 pressedNow = lastPad & ~mask;
         lastPad = mask;
-        const int n = menuCount(), cols = std::max(1, menuCols);   // tiles 0..n-1, Close = n
-        int c = std::clamp(menuCursor, 0, n);
-        if (pressedNow & Left) c = c == n ? n : (c % cols == 0 ? std::min(n - 1, c + cols - 1) : c - 1);
-        if (pressedNow & Right) c = c == n ? n : (c % cols == cols - 1 || c == n - 1 ? c - c % cols : c + 1);
-        if (pressedNow & Up) c = c == n ? ((n - 1) / cols) * cols : c < cols ? n : c - cols;
-        if (pressedNow & Down) c = c == n ? 0 : c + cols < n ? c + cols : (c / cols < (n - 1) / cols ? n - 1 : n);
-        if (c != menuCursor)
-        {
-            menuCursor = c;
-            if (c < n)   // keep its row in view
-            {
-                const qreal top = (c / cols) * menuPitch, bottom = top + menuPitch;
-                if (top < menuScroll) menuScroll = top;
-                else if (bottom > menuScroll + menuBody.height()) menuScroll = std::min(menuMaxScroll, bottom - menuBody.height());
-                menuFlingV = 0;
-            }
-        }
-        if (pressedNow & BtnA) { if (c >= n) setMenuOpen(false); else menuActivate(menuItem(c)); }
-        else if (pressedNow & BtnB) setMenuOpen(false);
-        if (pressedNow) stateVersion++;
         mask = 0xFFF;
         return;
     }
@@ -3257,7 +3238,7 @@ bool BattlePanel::wantsPoint(int x, int y)
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || menus.shown() || caught.shown()) return true;   // Pick four / the setup page / our menus / the caught screen: every touch is the screen's
     if (affixScreens.shown() && affixScreens.covers(x, y)) return true;   // the summary / party affix screens (tabs; the rest does nothing)
-    if (touchOverlayBand().contains(x, y)) return true;   // portrait: the touch screen's top band (close)
+    if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close)
     if (bannerClock.isValid() && bannerRect.contains(x, y)) return true;   // the editor's banner
     if (state.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
     if (state.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
@@ -3268,7 +3249,7 @@ bool BattlePanel::wantsPoint(int x, int y)
     if (state.inBattle && (sidePanel || driveHidden)) return true;   // the Bag / Pokemon panel takes every touch
     if (state.inBattle)
     {
-        if (menuButtonRect.contains(x, y) || menuOpen) return true;   // the round button (Debug report)
+        if (roundMenu.button().contains(x, y) || roundMenu.isOpen()) return true;   // the round button (Debug report)
         if (hitFF(x, y)) return true;   // >> (also while a message is up)
         if (tests.quickHit(x, y)) return true;   // a test battle's panel
         for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
@@ -3279,8 +3260,8 @@ bool BattlePanel::wantsPoint(int x, int y)
     }
     if (state.field && !training.active() && !routeDex.active())
     {
-        if (menuButtonRect.contains(x, y)) return true;
-        if (menuOpen) return true;   // open menu: a tap anywhere picks or closes it
+        if (roundMenu.button().contains(x, y)) return true;
+        if (roundMenu.isOpen()) return true;   // open menu: a tap anywhere picks or closes it
     }
     return textUI.wantsPoint(x, y);
 }
@@ -3289,7 +3270,7 @@ bool BattlePanel::tapAnywhere()
 {
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || menus.shown()) return false;   // (never Confirm, never A)
-    if (settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || menuOpen || training.active() || routeDex.active()) return false;
+    if (settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || roundMenu.isOpen() || training.active() || routeDex.active()) return false;
     if (state.engineEnding && !overlayVisible) { pressTapA(false); return true; }   // the closing's last wait
     // (the battle's opening messages, "A wild Patrat appeared!", come while the battle code is
     // loaded but before the menu is found: inBattle is still false then, and the tap went to the
@@ -3330,7 +3311,7 @@ void BattlePanel::endTestBattle()
 {
     if (!state.inBattle || !tests.fighting()) return;
     tests.end();
-    menuOpen = false;
+    roundMenu.close();
     stateVersion++;
 }
 
@@ -3340,7 +3321,7 @@ bool BattlePanel::hidesControls()
     if (teamPreview.shown() || newGame.shown() || caught.shown()) return true;   // Pick four's screen / the setup page / the caught screen: touch / the controller
     if (menus.shown() && PhoneLayout()) return true;            // our menu screens on a phone: touch-sized, no DS buttons
     if (tests.isOpen() || routeDex.active() || settingsPage.isOpen() || coopPage.isOpen()) return true;   // panels played by touch: drag, tap, Close
-    if (menuOpen && PhoneLayout()) return true;   // the phone menu's card (its tiles reach over the controls)
+    if (roundMenu.isOpen() && PhoneLayout()) return true;   // the phone menu's card (its tiles reach over the controls)
     if (affixScreens.phoneSummary() && !state.inBattle) return true;   // Engine 9: the phone summary has its own buttons
     if (state.inBattle && affixPopup >= 0 && affixPopupBig) return true;   // Engine 9: the phone's affix card in the middle
     if (state.inBattle && topAspectShown > 0 && topAspectShown < 1.3f) return true;   // upright battles: the battle area replaces them
@@ -3451,11 +3432,11 @@ u32 BattlePanel::version()
         stateVersion++;
     }
     if (tests.animating()) stateVersion++;                                        // the test list rolls, its drawer slides
-    if (menuOpen && menuFlingV != 0) stateVersion++;                              // so does the phone menu
+    if (roundMenu.animating()) stateVersion++;                                    // so does the phone menu
     if (loadingScreen.animating()) stateVersion++;                                // the quick start's cover: its spinner, its fade
     if (routeDex.rolling() || menus.animating()) stateVersion++;                  // so does the route Pokedex
     if (msgFading || (flashOn && state.inBattle && state.mode == Targets) || sideSliding || wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
-    return stateVersion + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version();   // any one changing redraws
+    return stateVersion + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version() + roundMenu.version();   // any one changing redraws
 }
 
 void BattlePanel::drag(int x, int y)
@@ -3464,19 +3445,7 @@ void BattlePanel::drag(int x, int y)
     if (menus.shown()) { menus.drag(x, y); return; }   // (a list of ours dragged along)
     if (teamPreview.shown() || newGame.shown()) return;
     if (caught.shown()) { textUI.drag(x, y); return; }
-    if (menuOpen && menuPress.on)   // the phone menu: a drag scrolls its tiles (when they don't fit)
-    {
-        int dy = y - menuPress.start.y();
-        if (!menuPress.dragged && std::abs(dy) < std::max<qreal>(10, menuPitch * 0.2)) return;
-        menuPress.dragged = true;
-        qreal sc = std::clamp<qreal>(menuPress.startScroll - dy, 0, menuMaxScroll);
-        if (sc != menuScroll) { menuScroll = sc; stateVersion++; }
-        auto now = std::chrono::steady_clock::now();
-        menuPress.samples.push_back({now, qreal(y)});
-        while (menuPress.samples.size() > 2 && now - menuPress.samples.front().first > std::chrono::milliseconds(120))
-            menuPress.samples.erase(menuPress.samples.begin());
-        return;
-    }
+    if (roundMenu.isOpen() && roundMenu.pressed()) { roundMenu.dragTo(y); return; }   // the phone menu: a drag scrolls its tiles
     if (routeDex.active()) { routeDex.touchMove(x - routeDexOff.x(), y - routeDexOff.y()); stateVersion++; return; }
     if (affixScreens.drag(x, y)) { stateVersion++; return; }   // the summary: a move held and dragged onto another (SummaryExtras.inl)
     if (settingsPage.dragTo(y)) { stateVersion++; return; }   // the Credits page scrolled
@@ -3507,27 +3476,7 @@ void BattlePanel::release(int x, int y)
     if (affixScreens.release(x, y)) { stateVersion++; return; }   // the summary's sprite: a tap flips it, a hold's credits go
     if (spriteHold.on) { spriteHold = SpriteHold(); stateVersion++; return; }   // a battle sprite's credits go
     if (settingsPage.lift()) return;
-    if (menuPress.on)
-    {
-        const bool tap = menuOpen && !menuPress.dragged && !menuPress.stoppedFling && x >= 0 && y >= 0;   // (x < 0: lost)
-        if (menuOpen && menuPress.dragged && menuPress.samples.size() >= 2)
-        {
-            // a flick: keep rolling at the finger's speed over its last ~0.1 s (as the test list)
-            auto& a = menuPress.samples.front();
-            auto& b = menuPress.samples.back();
-            qreal dt = std::chrono::duration<qreal>(b.first - a.first).count();
-            bool recent = std::chrono::steady_clock::now() - b.first < std::chrono::milliseconds(80);
-            if (dt > 0.01 && recent)
-            {
-                qreal v = -(b.second - a.second) / dt;
-                if (std::abs(v) > 200) { menuFlingV = std::clamp<qreal>(v, -12000, 12000); menuFlingAt = std::chrono::steady_clock::now(); }
-            }
-        }
-        menuPress = TestBattles::TestPress();
-        if (tap) menuTap(x, y);
-        stateVersion++;
-        return;
-    }
+    if (roundMenu.pressed()) { roundMenu.release(x, y); return; }   // the phone menu: a tap acts, a flick rolls
     if (routeDex.active())
     {
         routeDex.touchUp(x < 0 ? -1 : x - routeDexOff.x(), y < 0 ? -1 : y - routeDexOff.y());
@@ -3551,12 +3500,7 @@ void BattlePanel::wheel(int steps)
     if (menus.shown()) { menus.wheel(steps); return; }
     if (routeDex.active()) { routeDex.wheel(steps); stateVersion++; return; }
     if (settingsPage.wheelBy(steps)) { stateVersion++; return; }   // the Credits page
-    if (menuOpen && PhoneLayout())
-    {
-        menuScroll = std::clamp<qreal>(menuScroll + steps * menuPitch, 0, menuMaxScroll);
-        stateVersion++;
-        return;
-    }
+    if (roundMenu.isOpen() && PhoneLayout()) { roundMenu.wheelBy(steps); return; }
     if (tests.isOpen()) { tests.wheelBy(steps); stateVersion++; return; }
     if (!state.inBattle) textUI.wheel(steps);
 }
@@ -3629,7 +3573,7 @@ bool BattlePanel::click(int x, int y)
     if (teamPreview.shown()) { teamPreview.press(x, y); return true; }   // Pick four: decided when lifted
     if (caught.shown()) return caught.click(x, y, textUI);   // the caught screen (its keys: typed when lifted)
     if (affixScreens.shown() && affixScreens.covers(x, y)) { affixScreens.press(x, y); return true; }   // Engine 9: the summary's tabs
-    if (touchOverlayBand().contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
+    if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
     if (state.field && !routeDex.active() && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
     if (state.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
@@ -3676,7 +3620,7 @@ bool BattlePanel::click(int x, int y)
     // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
     // an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
     // when let go (release). Settings, Game "Hold a sprite to see its artists" off: nothing.
-    if (state.inBattle && state.mode != Hidden && SpriteCredits::HoldEnabled() && !menuOpen && !settingsPage.isOpen() && !tests.isOpen()
+    if (state.inBattle && state.mode != Hidden && SpriteCredits::HoldEnabled() && !roundMenu.isOpen() && !settingsPage.isOpen() && !tests.isOpen()
         && !coopPage.isOpen() && topScreenShown && !battleUpright)
     {
         // (>> and the round button sit over the foes' corner: a tap there is theirs, 2026-12-03: the
@@ -3686,7 +3630,7 @@ bool BattlePanel::click(int x, int y)
         // (the message box only once it's half faded in: a box still fading out over our sprite took
         // the hold on Windows, where a hidden window paints, and so fades, slowly)
         const bool textBoxUp = wideTextRect.contains(x, y) && (state.mode != Actions || msgAlpha >= 0.5);
-        bool onPart = nearBattleButton(x, y) >= 0 || textBoxUp || hitFF(x, y) || menuButtonRect.contains(x, y);
+        bool onPart = nearBattleButton(x, y) >= 0 || textBoxUp || hitFF(x, y) || roundMenu.button().contains(x, y);
         if (state.mode == Targets)
             for (const auto& [r, id, ours] : hpBoxRects) onPart = onPart || r.contains(x, y);
         for (int i = 0; i < 4 && !onPart; i++) onPart = hitButton(i, x, y);
@@ -3732,7 +3676,7 @@ bool BattlePanel::click(int x, int y)
     if (tests.isOpen()) { tests.press(x, y); return true; }   // Test battles' list: decided when lifted; it takes every touch
     if (settingsPage.isOpen()) { settingsPage.touch(x, y); stateVersion++; return true; }   // every touch is the page's
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
-    if (state.inBattle && tests.fighting() && !(menuOpen && PhoneLayout()))   // (not under the phone menu's card)
+    if (state.inBattle && tests.fighting() && !(roundMenu.isOpen() && PhoneLayout()))   // (not under the phone menu's card)
     {
         bool endNow = false;
         const u32 testVer = tests.version();
@@ -3746,40 +3690,16 @@ bool BattlePanel::click(int x, int y)
     // the round button: on the map, and in battle (only Debug report there)
     if ((state.inBattle || state.field) && !training.active() && !routeDex.active())
     {
-        if (menuButtonRect.contains(x, y))
+        if (roundMenu.button().contains(x, y))
         {
             // on the map (a phone: the PC has no round button there) it's a shortcut to the X
             // menu, which holds what it used to open; in battle its own small menu
             if (!state.inBattle) openXMenu();
-            else setMenuOpen(!menuOpen);
+            else roundMenu.setOpen(!roundMenu.isOpen());
             stateVersion++;
             return true;
         }
-        if (menuOpen && PhoneLayout())
-        {
-            // the phone page: decided when lifted (release: a tap acts, a drag scrolls the tiles)
-            menuPress = TestBattles::TestPress();
-            menuPress.on = true;
-            menuPress.at = std::chrono::steady_clock::now();
-            menuPress.start = QPoint(x, y);
-            menuPress.startScroll = menuScroll;
-            menuPress.stoppedFling = menuFlingV != 0;   // a touch stops a roll (and isn't a tap)
-            menuFlingV = 0;
-            menuPress.samples.push_back({menuPress.at, qreal(y)});
-            return true;
-        }
-        if (menuOpen)
-        {
-            for (int i = 0; i < MenuItems; i++)
-            {
-                if (!menuItemRects[i].contains(x, y)) continue;
-                menuActivate(i);
-                return true;
-            }
-            menuOpen = false;   // a tap anywhere else closes it
-            stateVersion++;
-            return true;
-        }
+        if (roundMenu.press(x, y)) return true;   // the open menu: a phone's decided when lifted, a PC row now
     }
     if (!state.inBattle) return textUI.click(x, y);
     if (!sidePanel && !driveHidden && hitFF(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
@@ -4895,52 +4815,7 @@ void BattlePanel::paintCoop(QPainter& p, int winW, int winH)
     p.restore();
 }
 
-// --- the feature menu ---------------------------------------------------------------------
-
-int BattlePanel::menuFirst() const
-{
-    // in battle only Debug report and Capture frames (the rest needs the map); in a test battle
-    // also End test battle
-    return state.inBattle && tests.fighting() ? MenuTestBattles : state.inBattle ? MenuDebugReport : 0;
-}
-
-// The player build (IRON_RELEASE, docs/RELEASE.md) shows no developer items: the dev room, test
-// battles, frame capture. menuItem(k) = the k-th item shown (-1 past the end), menuCount() = how many.
-bool BattlePanel::menuDevItem(int i)
-{
-#ifdef IRON_RELEASE
-    return i == MenuDevRoom || i == MenuTestBattles || i == MenuCapture;
-#else
-    (void)i;
-    return false;
-#endif
-}
-
-int BattlePanel::menuItem(int k) const
-{
-    for (int i = menuFirst(); i < MenuItems; i++)
-        if (!menuDevItem(i) && k-- == 0) return i;
-    return -1;
-}
-
-int BattlePanel::menuCount() const
-{
-    int n = 0;
-    for (int i = menuFirst(); i < MenuItems; i++) n += menuDevItem(i) ? 0 : 1;
-    return n;
-}
-
-void BattlePanel::setMenuOpen(bool open)
-{
-    if (open && !menuOpen)
-    {
-        menuCursor = 0;
-        menuScroll = 0;
-        menuFlingV = 0;
-    }
-    menuPress = TestBattles::TestPress();
-    menuOpen = open;
-}
+// --- the round button's menu (RoundMenu.h) ---------------------------------------------------
 
 // what a menu item does (a tap on the PC's rows or the phone's tiles, or A on a tile)
 void BattlePanel::menuActivate(int i)
@@ -4956,311 +4831,26 @@ void BattlePanel::menuActivate(int i)
         if (menus.isEnabled()) creditsWant = 120;
         else settingsPage.openCredits();
     }
-    else if (i == MenuDevRoom) devRoom(!isDevRoomZone(routeDex.zone()));
-    else if (i == MenuTestBattles && state.inBattle) endTestBattle();   // in a test battle: End test battle
-    else if (i == MenuTestBattles) { tests.reopen(); }
-    else if (i == MenuDebugReport) saveReport("the player picked Debug report");
-    else if (i == MenuBattleLog) saveBattleLog();
+    else if (i == RoundMenu::DevRoomItem) devRoom(!isDevRoomZone(routeDex.zone()));
+    else if (i == RoundMenu::TestItem && state.inBattle) endTestBattle();   // in a test battle: End test battle
+    else if (i == RoundMenu::TestItem) { tests.reopen(); }
+    else if (i == RoundMenu::ReportItem) saveReport("the player picked Debug report");
+    else if (i == RoundMenu::LogItem) saveBattleLog();
     else captureFrames();
-    setMenuOpen(false);
+    roundMenu.setOpen(false);
     stateVersion++;
 }
 
-// a tap on the phone page (lifted without dragging): Close, a tile; outside the card closes it
-void BattlePanel::menuTap(int x, int y)
-{
-    if (menuCloseRect.contains(x, y)) { setMenuOpen(false); return; }
-    if (menuBody.contains(x, y))
-        for (int k = 0, i; (i = menuItem(k)) >= 0; k++)
-            if (menuItemRects[i].contains(x, y)) { menuCursor = k; menuActivate(i); return; }
-    if (!menuCard.contains(x, y)) setMenuOpen(false);
-}
-
-void BattlePanel::stepMenuFling()
-{
-    if (menuFlingV == 0) return;
-    auto now = std::chrono::steady_clock::now();
-    qreal dt = std::min<qreal>(0.05, std::chrono::duration<qreal>(now - menuFlingAt).count());
-    menuFlingAt = now;
-    menuScroll += menuFlingV * dt;
-    menuFlingV *= std::exp(-2.6 * dt);
-    if (menuScroll <= 0 || menuScroll >= menuMaxScroll || std::abs(menuFlingV) < 30) menuFlingV = 0;
-    menuScroll = std::clamp<qreal>(menuScroll, 0, menuMaxScroll);
-}
-
-// The menu on a phone: the window dimmed, a centred card (PhoneCard of the window less the
-// cutout), MENU and a Close button along the top, the items as tiles in a grid (3 across held
-// sideways, 2 upright), each at least 44 units tall; when they don't fit (a small window) the
-// tiles scroll by dragging, with a thin bar at the right.
-void BattlePanel::paintMenuPhone(QPainter& p, int winW, int winH)
-{
-    const bool inCoop = coop.status().phase != CoopSession::Off;
-    const bool testBattle = state.inBattle && tests.fighting();
-    const bool inDevRoom = isDevRoomZone(routeDex.zone());
-    const char* items[MenuItems] = {"Stat training", "Route Pokédex", "Touch screen", "Settings", inCoop ? "Co-op room" : "Co-op",
-                                    inDevRoom ? "Leave dev room" : "Dev room",
-                                    testBattle ? "End test battle" : "Test battles", "Debug report", "Save battle log", "Capture frames"};
-    // the PC menu's colours, item for item
-    static const QColor colors[MenuItems] = {QColor(240, 150, 60), QColor(72, 136, 232), QColor(96, 104, 128),
-                                             QColor(120, 96, 168), QColor(52, 168, 112), QColor(60, 150, 160), QColor(200, 120, 40),
-                                             QColor(150, 110, 90), QColor(90, 130, 150), QColor(176, 84, 120)};
-    stepMenuFling();
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(QRect(0, 0, winW, winH), QColor(12, 13, 19, 205));
-    menuCard = PhoneCard(TouchControls::FullArea(winW, winH).toRect());
-    const QRect& card = menuCard;
-    PanelStyle::DuoCard(p, card, std::min(card.width(), card.height()) * 0.06);
-    const int unit = std::max(12, std::min(card.width() / 16, winH / 22));
-    QFont font = p.font();
-
-    // header: MENU, Close
-    const int hh = std::max(44, int(unit * 2.4));
-    QRect head(card.x() + unit * 0.7, card.y() + unit * 0.6, card.width() - unit * 1.4, hh);
-    menuCloseRect = QRect(head.right() - unit * 5.2, head.y(), unit * 5.2, hh);
-    PanelStyle::GameButton(p, menuCloseRect, QColor(96, 104, 128), hh * 0.3);
-    PanelStyle::SetGameFont(font, std::max(16, int(hh * 0.45)));
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, menuCloseRect, Qt::AlignCenter, "Close");
-    PanelStyle::SetGameFont(font, std::max(16, int(unit * 1.2)));
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, QRect(head.x() + unit * 0.2, head.y(), menuCloseRect.x() - head.x(), hh), Qt::AlignLeft | Qt::AlignVCenter,
-                             state.inBattle ? "BATTLE MENU" : "MENU");
-    const int n = menuCount();
-    if (menuCursor > n) menuCursor = n;
-    if (menuCursor == n) PanelStyle::DuoHighlight(p, QRectF(menuCloseRect).adjusted(-4, -4, 4, 4), hh * 0.3 + 4, 4);
-
-    // the tiles
-    menuBody = QRect(head.x(), head.bottom() + 1 + unit * 0.7, head.width(), card.bottom() - head.bottom() - unit * 1.4);
-    menuCols = winH > winW ? 2 : 3;
-    const int cols = menuCols, rows = (n + cols - 1) / cols, gap = std::max(6, unit / 2);
-    const int tw = (menuBody.width() - (cols - 1) * gap) / cols;
-    const int th = std::clamp((menuBody.height() - (rows - 1) * gap) / std::max(1, rows), 44, int(unit * 5));
-    menuPitch = th + gap;
-    menuMaxScroll = std::max<qreal>(0, rows * menuPitch - gap - menuBody.height());
-    menuScroll = std::clamp<qreal>(menuScroll, 0, menuMaxScroll);
-    // (a single short row, in battle: in the middle of the body)
-    const int used = rows * th + (rows - 1) * gap;
-    const int y0 = menuBody.y() + (menuMaxScroll > 0 ? 0 : std::max(0, (menuBody.height() - used) / 2)) - int(menuScroll);
-    for (QRect& r : menuItemRects) r = QRect();
-    p.save();
-    p.setClipRect(menuBody.adjusted(-6, -6, 6, 6));   // (room for the highlight)
-    for (int k = 0; k < n; k++)
-    {
-        const int i = menuItem(k);
-        QRect r(menuBody.x() + (k % cols) * (tw + gap), y0 + (k / cols) * (th + gap), tw, th);
-        if (cols > 1 && rows == 1 && n < cols)   // fewer than a row: centred
-            r.translate((cols - n) * (tw + gap) / 2, 0);
-        menuItemRects[i] = r;
-        if (!r.intersects(menuBody)) continue;
-        PanelStyle::GameButton(p, r, colors[i], std::min(th, tw) * 0.22);
-        PanelStyle::SetGameFont(font, std::clamp(int(th * 0.3), 12, int(unit * 1.15)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, r.adjusted(unit / 2, 0, -unit / 2, 0), Qt::AlignCenter | Qt::TextWordWrap, QString::fromUtf8(items[i]));
-        if (k == menuCursor) PanelStyle::DuoHighlight(p, QRectF(r).adjusted(-4, -4, 4, 4), std::min(th, tw) * 0.22 + 4, 4);
-    }
-    p.restore();
-    if (menuMaxScroll > 0)   // the scroll bar: where the tiles are
-    {
-        const qreal total = menuMaxScroll + menuBody.height();
-        const qreal bh = std::max<qreal>(unit, menuBody.height() * menuBody.height() / total);
-        const qreal by = menuBody.y() + (menuBody.height() - bh) * (menuScroll / menuMaxScroll);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(230, 234, 246, 170));
-        p.drawRoundedRect(QRectF(card.right() - unit * 0.55, by, unit * 0.25, bh), unit * 0.12, unit * 0.12);
-    }
-    p.restore();
-}
-
+// The round button, "Report saved" by it (ReportNote.h), then the open menu (RoundMenu.h)
 void BattlePanel::paintMenu(QPainter& p, int winW, int winH)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    int d = std::max(28, int(winH * 0.085)), m = int(winH * 0.03);
-    // clear of a phone's rounded corner and cutout (TouchControls::Insets; nothing on a PC)
-    const TouchControls::ScreenInsets ins = TouchControls::Insets();
-    const int mx = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.right)), my = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.bottom));
-    // in battle the battle UI sits at the bottom of the screen on PC (on a phone it's in the safe
-    // area, clear of the controls column the button sits in): the button goes top-right there
-#ifdef __ANDROID__
-    const bool atTop = false;
-#else
-    const bool atTop = state.inBattle;
-#endif
-    if (state.inBattle) d = std::max(24, int(d * 0.75));   // smaller: only Debug report
-    if (PhoneLayout() && winW > winH) d = std::max(d, 40);   // a phone: big enough for a finger (Start ends just left of it)
-    menuButtonRect = QRect(winW - d - mx, atTop ? my : winH - d - my, d, d);
-    if (state.inBattle && winW >= winH)
-    {
-        // the sideways battle screen (2026-12-01): the foes' HP boxes are top right and the
-        // buttons bottom right, so the round button goes top left (clear of a phone's corner / cutout)
-        const int lx = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.left));
-        const int ty = m + int(std::max(TouchControls::CornerMargin() * 0.5, ins.top));
-        menuButtonRect = QRect(lx, ty, d, d);
-    }
-    if (winH > winW)
-    {
-        // upright: on the map right of fast forward (on the Touch screen button's line); in battle
-        // just above the battle panel's left end (its right end has the problems notch)
-        if (state.inBattle && battleRegionTop > 0)
-        {
-            d = std::max(28, int(winW * 0.1));
-            menuButtonRect = QRect(int(winW * 0.03), int(battleRegionTop) - d - int(winW * 0.02), d, d);
-        }
-        else
-        {
-            QRectF spot = TouchControls::PortraitMenuSpot(winW, winH);
-            d = int(spot.width());
-            menuButtonRect = spot.toRect();
-        }
-    }
-    // The fold (2026-12-02, docs/MENUS.md): on the map the feature menu lives in the X menu's
-    // Duotone row, so a PC (X key / button) has no round button there; a phone keeps it as a
-    // shortcut that opens the X menu (no X button without a controller). In battle: as before.
-    const bool button = state.inBattle || PhoneLayout();
-    QPainterPath circle;
-    if (button) circle.addEllipse(menuButtonRect);
-    // the Duotone look: a dark disc, a blue-to-pink ring, soft white lines
-    p.fillPath(circle, QColor(31, 36, 48, menuOpen ? 250 : 220));
-    p.setPen(QPen(PanelStyle::Duo::Edge, std::max(2, d / 16) + 2));
-    p.drawPath(circle);
-    p.setPen(QPen(QBrush(PanelStyle::DuoGradient(menuButtonRect)), std::max(2, d / 16)));
-    p.drawPath(circle);
-    // three lines: "menu"
-    p.setPen(QPen(PanelStyle::Duo::Pastel, std::max(2, d / 12), Qt::SolidLine, Qt::RoundCap));
-    for (int k = -1; k <= 1 && button; k++)
-    {
-        int y = menuButtonRect.center().y() + k * d / 5;
-        p.drawLine(menuButtonRect.x() + d * 0.3, y, menuButtonRect.right() - d * 0.3, y);
-    }
-    for (QRect& r : menuItemRects) r = QRect();
-    // "Report saved" next to the button for a moment (ReportNote.h)
-    reportNote.setButton(menuButtonRect, d);
+    const RoundMenu::Place at{coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battleRegionTop};
+    const int d = roundMenu.paintButton(p, winW, winH, at);
+    reportNote.setButton(roundMenu.button(), d);
     reportNote.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
-    if (!button) menuButtonRect = QRect();   // (the note above still sits where it would be)
-    if (menuOpen && PhoneLayout()) paintMenuPhone(p, winW, winH);   // a phone: a card of big tiles
-    else if (menuOpen)
-    {
-        const bool inCoop = coop.status().phase != CoopSession::Off;
-        const bool testBattle = state.inBattle && tests.fighting();
-        const bool inDevRoom = isDevRoomZone(routeDex.zone());
-        const char* items[MenuItems] = {"Stat training", "Route Pok\u00e9dex", "Touch screen", "Settings", inCoop ? "Co-op room" : "Co-op",
-                                        inDevRoom ? "Leave dev room" : "Dev room",
-                                        testBattle ? "End test battle" : "Test battles", "Debug report", "Save battle log", "Capture frames"};
-        const char* keys[MenuItems] = {"T", "P", "Shift", "", "", "", "B", "F11", "", "F10"};
-        static const QColor colors[MenuItems] = {QColor(240, 150, 60), QColor(72, 136, 232), QColor(96, 104, 128),
-                                                 QColor(120, 96, 168), QColor(52, 168, 112), QColor(60, 150, 160), QColor(200, 120, 40),
-                                                 QColor(150, 110, 90), QColor(90, 130, 150), QColor(176, 84, 120)};
-        int iw = std::max(160, int(winW * 0.24)), ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
-        // in battle only Debug report, Save battle log and Capture frames (the rest needs the map)
-        // (in a test battle also End test battle)
-        const int shown = menuCount();
-        // (rows smaller when they wouldn't fit between the button and the window's edge)
-        const int room = atTop ? winH - menuButtonRect.bottom() - 4 : menuButtonRect.y() - 4;
-        if (shown * (ih + gap) > room)
-        {
-            ih = std::max(18, room * 5 / (shown * 6));
-            gap = ih / 5;
-        }
-        int x = menuButtonRect.right() + 1 - iw;
-        int y = atTop ? menuButtonRect.bottom() + 1 + gap : menuButtonRect.y() - gap - shown * ih - (shown - 1) * gap;
-        QFont font = p.font();
-        for (int k = 0, i; (i = menuItem(k)) >= 0; k++)
-        {
-            QRect r(x, y + k * (ih + gap), iw, ih);
-            menuItemRects[i] = r;
-            PanelStyle::GameButton(p, r, colors[i], ih * 0.3);
-            PanelStyle::SetGameFont(font, std::max(10, int(ih * 0.42)));
-            p.setFont(font);
-            PanelStyle::OutlinedText(p, r.adjusted(ih * 0.35, 0, -ih * 0.3, 0), Qt::AlignLeft | Qt::AlignVCenter,
-                                     QString::fromUtf8(items[i]));
-            PanelStyle::SetGameFont(font, std::max(8, int(ih * 0.3)));
-            p.setFont(font);
-            PanelStyle::OutlinedText(p, r.adjusted(ih * 0.35, 0, -ih * 0.3, 0), Qt::AlignRight | Qt::AlignVCenter,
-                                     keys[i], QColor(230, 230, 240));
-        }
-    }
-    p.restore();
-}
-
-// Portrait: the touch screen's frame, a shell round the screen (a band above with an emblem and
-// the close handle, a band below, thin sides), in the C-Gear's black style. Drawn under every
-// other overlay.
-QRectF BattlePanel::touchOverlayBand() const
-{
-    if (touchOverlay.isEmpty()) return QRectF();
-    qreal band = touchOverlay.height() * 0.10, pad = touchOverlay.width() * 0.02;
-    return QRectF(touchOverlay.left() - pad, touchOverlay.top() - band, touchOverlay.width() + 2 * pad, band);
-}
-
-void BattlePanel::paintTouchFrame(QPainter& p)
-{
-    if (touchOverlay.isEmpty()) return;
-    // in the style of the C-Gear (the Unova device the game shows on its touch screen): a glossy
-    // black shell with a dark metal edge, a thin cyan light line, a round emblem of segmented cyan
-    // arcs on the top band and a cyan "slide down" chevron on a dark handle
-    const QColor cyan(64, 200, 255);
-    const QRectF r = touchOverlay;
-    const qreal band = r.height() * 0.10, pad = r.width() * 0.02, rad = band * 0.55;
-    QRectF shell(r.left() - pad, r.top() - band, r.width() + 2 * pad, r.height() + 2 * band);
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    QPainterPath outer, hole;
-    outer.addRoundedRect(shell, rad, rad);
-    hole.addRect(r);
-    QPainterPath body = outer.subtracted(hole);
-    QLinearGradient g(shell.topLeft(), shell.bottomLeft());
-    g.setColorAt(0, QColor(58, 62, 70));
-    g.setColorAt(0.08, QColor(30, 32, 38));
-    g.setColorAt(0.9, QColor(14, 15, 18));
-    g.setColorAt(1, QColor(30, 32, 38));
-    p.fillPath(body, g);
-    p.setPen(QPen(QColor(110, 116, 128), std::max<qreal>(1.5, band * 0.05)));   // metal edge
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(outer);
-    p.setPen(QPen(QColor(0, 0, 0), std::max<qreal>(2, band * 0.06)));
-    p.drawRect(r);                                         // the screen's black rim
-    // the light line along the top band, glowing
-    QPointF l0(shell.left() + rad * 1.6, r.top() - band * 0.2), l1(shell.right() - rad * 1.6, r.top() - band * 0.2);
-    p.setPen(QPen(QColor(cyan.red(), cyan.green(), cyan.blue(), 70), std::max<qreal>(3, band * 0.14), Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(l0, l1);
-    p.setPen(QPen(cyan, std::max<qreal>(1.2, band * 0.04), Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(l0, l1);
-    // the emblem: a dark disc with four cyan arc segments round a cyan dot
-    qreal br = band * 0.30;
-    QPointF bc(shell.left() + rad + br * 1.3, r.top() - band * 0.58);
-    p.setPen(QPen(QColor(110, 116, 128), std::max<qreal>(1.2, br * 0.1)));
-    p.setBrush(QColor(20, 22, 26));
-    p.drawEllipse(bc, br, br);
-    p.setPen(QPen(cyan, std::max<qreal>(1.5, br * 0.2), Qt::SolidLine, Qt::FlatCap));
-    p.setBrush(Qt::NoBrush);
-    QRectF arcBox(bc.x() - br * 0.66, bc.y() - br * 0.66, br * 1.32, br * 1.32);
-    for (int k = 0; k < 4; k++) p.drawArc(arcBox, (k * 90 + 15) * 16, 60 * 16);
-    p.setPen(Qt::NoPen);
-    p.setBrush(cyan);
-    p.drawEllipse(bc, br * 0.18, br * 0.18);
-    // the handle: tap to slide the touch screen down
-    QRectF handle(r.center().x() - band * 1.4, r.top() - band * 0.86, band * 2.8, band * 0.56);
-    p.setPen(QPen(QColor(90, 96, 108), std::max<qreal>(1.2, band * 0.04)));
-    p.setBrush(QColor(8, 9, 11, 220));
-    p.drawRoundedRect(handle, handle.height() / 2, handle.height() / 2);
-    QPainterPath arrow;
-    qreal aw = handle.height() * 0.36;
-    arrow.moveTo(handle.center().x() - aw, handle.center().y() - aw * 0.45);
-    arrow.lineTo(handle.center().x(), handle.center().y() + aw * 0.45);
-    arrow.lineTo(handle.center().x() + aw, handle.center().y() - aw * 0.45);
-    p.setPen(QPen(cyan, std::max<qreal>(2, aw * 0.35), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(arrow);
-    // the band below: a short cyan light and metal grip lines
-    p.setPen(QPen(QColor(90, 96, 108), std::max<qreal>(1.5, band * 0.05)));
-    for (int k = -1; k <= 1; k++)
-    {
-        qreal x = r.center().x() + k * band * 0.35;
-        p.drawLine(QPointF(x, r.bottom() + band * 0.35), QPointF(x, r.bottom() + band * 0.65));
-    }
-    p.setPen(QPen(cyan, std::max<qreal>(1.2, band * 0.04), Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(QPointF(shell.right() - rad * 1.6 - band * 1.2, r.bottom() + band * 0.5), QPointF(shell.right() - rad * 1.6, r.bottom() + band * 0.5));
+    roundMenu.paintOpen(p, winW, winH, state.inBattle || PhoneLayout());
     p.restore();
 }
 
@@ -5304,10 +4894,11 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
     struct Keep
     {
         QTransform topScreen; bool topShown = false;
-        QRect buttons[6], back, shift, mega, menu, menuItems[MenuItems];
+        QRect buttons[6], back, shift, mega;
+        RoundMenu::Hits menu;
         TestBattles::Hits tests;
         VsPrompt::Hits vs;
-        QRect menuCard, menuBody, menuClose, banner;
+        QRect banner;
         SettingsPage::Hits settings;
         QPainterPath shapes[6], backS, shiftS, megaS;
         QPoint off, dexOff;
@@ -5322,11 +4913,10 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         std::lock_guard<std::mutex> lock(mutex);
         k.topScreen = topScreen; k.topShown = topScreenShown;
         for (int i = 0; i < 6; i++) { k.buttons[i] = buttonRects[i]; k.shapes[i] = buttonShapes[i]; }
-        k.back = backRect; k.shift = shiftRect; k.mega = megaRect; k.menu = menuButtonRect;
+        k.back = backRect; k.shift = shiftRect; k.mega = megaRect; k.menu = roundMenu.hits();
         k.backS = backShape; k.shiftS = shiftShape; k.megaS = megaShape;
-        for (int i = 0; i < MenuItems; i++) k.menuItems[i] = menuItemRects[i];
         k.tests = tests.hits();
-        k.settings = settingsPage.hits; k.menuCard = menuCard; k.menuBody = menuBody; k.menuClose = menuCloseRect; k.banner = bannerRect;
+        k.settings = settingsPage.hits; k.banner = bannerRect;
         k.vs = vsPrompt.hits;
         k.off = battleOff; k.dexOff = routeDexOff; k.win = paintWin; k.hp = hpBoxRects;
         k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright; k.regionTop = battleRegionTop;
@@ -5347,11 +4937,10 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         drawnParts = keptParts;
         topScreen = k.topScreen; topScreenShown = k.topShown; paintingAs = false; paintingShot = false;
         for (int i = 0; i < 6; i++) { buttonRects[i] = k.buttons[i]; buttonShapes[i] = k.shapes[i]; }
-        backRect = k.back; shiftRect = k.shift; megaRect = k.mega; menuButtonRect = k.menu;
+        backRect = k.back; shiftRect = k.shift; megaRect = k.mega; roundMenu.setHits(k.menu);
         backShape = k.backS; shiftShape = k.shiftS; megaShape = k.megaS;
-        for (int i = 0; i < MenuItems; i++) menuItemRects[i] = k.menuItems[i];
         tests.setHits(k.tests);
-        settingsPage.hits = k.settings; menuCard = k.menuCard; menuBody = k.menuBody; menuCloseRect = k.menuClose; bannerRect = k.banner;
+        settingsPage.hits = k.settings; bannerRect = k.banner;
         vsPrompt.hits = k.vs;
         battleOff = k.off; routeDexOff = k.dexOff; paintWin = k.win; hpBoxRects = k.hp;
         affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright; battleRegionTop = k.regionTop;
@@ -5377,7 +4966,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     // the editor's banner goes over everything, whichever way paint() returns
     struct AtEnd { std::function<void()> f; ~AtEnd() { f(); } } bannerLast{[&] { paintEditorBanner(p, winW, winH); }};
     if (loadingScreen.fading()) loadingScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
-    paintTouchFrame(p);   // portrait: the touch screen's frame (under the other overlays)
+    TouchFrame::Paint(p, touchOverlay);   // portrait: the touch screen's frame (under the other overlays)
     battleUpright = winH > winW;   // (dock(): the battle UI across the lower part, big)
     battleRegionTop = -1;          // (set where the upright battle panel is painted)
     for (auto& r : buttonRects) r = QRect();
@@ -5388,8 +4977,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     if (!paintingAs && !paintingShot) wideTextRect = QRectF();   // (tests: the text box over our HP boxes, as painted)
     for (auto& sh : buttonShapes) sh = QPainterPath();
     backShape = shiftShape = megaShape = QPainterPath();
-    menuButtonRect = QRect();   // (set again when the round button is painted)
-    for (QRect& r : menuItemRects) r = QRect();
+    roundMenu.clearButton();   // (set again when the round button is painted)
     tests.clearHits();
     if (menus.shown()) { menus.paint(p, winW, winH, !paintingAs); return; }       // our menu screens (MenuScreens.h)
     if (menus.ghostShown()) menus.paint(p, winW, winH, false);                   // (the X menu's list sliding out)

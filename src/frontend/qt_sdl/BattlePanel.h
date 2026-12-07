@@ -47,6 +47,7 @@
 #include "TestBattles.h"
 #include "BattleDraw.h"
 #include "ReportNote.h"
+#include "RoundMenu.h"
 #include "SettingsPage.h"
 #include "CoopPage.h"
 #include <QRect>
@@ -522,18 +523,17 @@ private:
     static melonDS::u32 MessageHash(const State& s);
     QPoint battleOff;                    // where the battle UI was painted (safe area offset)
 
-    // feature menu: a round button bottom-right of the overworld screen
-    bool menuOpen = false, touchToggleReq = false, touchCloseReq = false;
+    // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
+    RoundMenu roundMenu;
+    bool touchToggleReq = false, touchCloseReq = false;
     bool eventSeen = false;              // a field event ran since the touch screen last closed
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
     bool fieldEventNow = true;           // a field event runs now (or not on the map): IronStick's context
     int eventIdleFrames = 0;
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
     TestBattles tests;
-    QPoint routeDexOff;
-    QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay)
-    QRectF touchOverlayBand() const;   // its top band (tap: close)
-    void paintTouchFrame(QPainter& p);             // where the route Pokedex is painted (its touches are shifted by it)
+    QPoint routeDexOff;             // where the route Pokedex is painted (its touches are shifted by it)
+    QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay; its frame: TouchFrame.h)
     void paintBattleBackdrop(QPainter& p, const QRectF& r);   // upright battles: the battle area
     bool battleUpright = false;     // the window is upright (portrait): set by paint, read by dock
     qreal battleRegionTop = -1;     // upright battle: where the battle panel starts (else -1)
@@ -542,36 +542,12 @@ private:
     SettingsPage settingsPage;      // the Settings page (SettingsPage.h; its Credits page inside)
     EmuInstance* inst = nullptr;
     void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
-    // (MenuBattleLog, Engine 11: the last engine battles saved on their own: battle-N.json, `make replay`)
-    static constexpr int MenuItems = 10, MenuDevRoom = 5, MenuTestBattles = 6, MenuDebugReport = 7, MenuBattleLog = 8, MenuCapture = 9;
     // the dev rooms (src/events/dev_room.py ROOMS, src/code/coop/devroom.cpp DevZones): in one of
     // them the menu says "Leave dev room"
     static bool isDevRoomZone(int zone) { return zone == 4 || zone == 215 || (zone >= 217 && zone <= 219); }
-    QRect menuButtonRect, menuItemRects[MenuItems];
-    // The menu on a phone (PhoneLayout(): Android, or IRON_PHONE_LAYOUT on a PC), 2026-11-28: the
-    // PC's column of rows ran off the top of a phone's screen (9 rows of 0.085 h above the button,
-    // the first ones off the top) and over the controls column, so there it's a centred card
-    // (PhoneCard) of big tiles with a Close button; the on-screen controls are hidden while it's
-    // open (hidesControls). A touch is decided when lifted (a tap acts, a drag scrolls the tiles
-    // when they don't fit, a flick rolls on); the controller walks the tiles (D-pad, A picks,
-    // B closes). Painted by paintMenuPhone.
-    void paintMenuPhone(QPainter& p, int winW, int winH);
-    void menuActivate(int i);            // what a menu item does (both layouts; mutex held)
+    void menuActivate(int i);            // what a round-button menu item / Duotone row does (mutex held; closes the menu)
     void openXMenu();                    // the game's X menu (ours over it) from the round button / M (mutex held)
     int xPressFrames = 0;                // openXMenu(): frames the DS X is still held (gamepad)
-    void menuTap(int x, int y);          // a phone menu tap, lifted (mutex held)
-    void setMenuOpen(bool open);         // opens / closes it (resets the phone page's scroll, cursor)
-    int menuFirst() const;               // the first item shown (in battle only the last ones)
-    int menuItem(int k) const;           // the k-th item shown (-1 past the end; IRON_RELEASE hides dev items)
-    int menuCount() const;               // how many are shown
-    static bool menuDevItem(int i);      // a developer's item (hidden in the player build)
-    void stepMenuFling();
-    int menuCursor = 0;                  // phone page: the item the controller is on
-    int menuCols = 3;                    // phone page: tiles across (the D-pad's grid)
-    QRect menuCard, menuBody, menuCloseRect;
-    TestBattles::TestPress menuPress;                 // a touch on the phone page (as the test list's)
-    qreal menuScroll = 0, menuMaxScroll = 0, menuFlingV = 0, menuPitch = 1;
-    std::chrono::steady_clock::time_point menuFlingAt;
     // debug report (F11, the feature menu; in battle the round button has only this item, since a
     // phone has no F11): saved with what the panel reads, then "Report saved" by the button
     void saveReport(const char* why);    // (mutex held)
