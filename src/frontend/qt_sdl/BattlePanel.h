@@ -19,6 +19,7 @@
 #include <QDateTime>
 #include <deque>
 #include <functional>
+#include <array>
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -115,21 +116,34 @@ public:
     bool tapAnywhere();   // a choice screen (starter, gift, boy / girl): the phone hides its controls         // stat training / route Pokedex open (played with the DS buttons)
     bool trainingOpen();        // stat training is open: it takes every touch (its own targets)
     void trainingTouch(const std::vector<std::pair<int, QPointF>>& points);   // fingers down
-    melonDS::u32 version();     // changes whenever what the panel shows changes
     // The OpenGL view's cost of rebuilding the panel's picture (Screen.cpp drawScreenGL: a new
     // window-sized image cleared, painted, uploaded as a texture) on the emulator thread: summed
     // per part for state `overlay_ms` (card fqe2x193; IRON_PANEL_TIMING=1 also prints averages)
     void noteOverlay(double clearMs, double paintMs, double uploadMs, int w, int h);
     QJsonObject overlayTiming();
-    // the field popups' animation ticks (part of version()) and where they paint (device pixels
-    // of a w x h picture; empty = unknown): Screen.cpp repaints only that rect while nothing else
-    // changed (TextUI::popupTicks)
-    melonDS::u32 popupTicks() { return textUI.popupTicks(); }
-    QRect popupRect(int w, int h) { return textUI.popupRect(w, h); }
-    // the animated selection's redraws (part of version()): while only these and the popups' ticks
-    // changed, Screen.cpp repaints just where the selection was drawn (MenuStyle::SelectionRecordBegin)
-    melonDS::u32 selectionTicks() { std::lock_guard<std::mutex> lock(mutex); return selTick; }
     void noteOverlayPart(double ms, int w, int h);   // a partial rebuild's cost (state overlay_ms.part)
+
+    // The window's picture of the panel (the OpenGL view, Screen.cpp) is kept and brought up to
+    // date in parts (cards fqe2x193, i6jl46o1). Its version is one tick per part. PartRest is
+    // everything without a rect of its own: a change there repaints the whole picture. Two parts
+    // move by themselves and repaint only where they were drawn at the last whole paint: the field
+    // popups (the item card's rays, fades, the heal note's balls) and the animated selection's
+    // running rim (an idle battle menu otherwise rebuilt the whole window ~27 times a second).
+    // THE RULE: whatever changes over time (an animation, a note that times out) must make itself
+    // redrawn: bump stateVersion (frame() / pictureChanges()), a screen's own version, or say so in
+    // its animating(). Nothing redraws the whole picture on a timer, so a missing bump shows as a
+    // frozen picture (outside the rim's rect). IRON_NO_PANEL_PARTS=1 paints the whole picture on
+    // every change: the A/B check when something looks frozen.
+    enum PicturePart { PartRest, PartPopups, PartSelection, PictureParts };
+    using PictureTicks = std::array<melonDS::u32, PictureParts>;
+    // Under one lock: the area of the w x h picture that changed since paintPicture last painted
+    // it (device pixels): empty = nothing, QRect(0, 0, w, h) = all of it, else the changed parts'
+    // rects. A part whose rect isn't known (none recorded, another size) counts as all of it.
+    QRect pictureChanges(int w, int h);
+    // Paints the window's picture: whole (records where the parts went) or a part of it (the
+    // painter already moved to the area; records nothing). Either way the picture is then up to
+    // date with what the last pictureChanges() saw.
+    void paintPicture(QPainter& p, int winW, int winH, bool part);
 
     // GUI thread (or the OpenGL render thread, into a QImage).
     void paint(QPainter& p, int winW, int winH);
@@ -466,7 +480,9 @@ private:
     int ffSpeed = 0;                     // x the normal speed (0 = Max)
     qint64 ffHintUntil = 0;              // "The room's host decides" shown until (ms)
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
-    melonDS::u32 selTick = 0;            // the animated selection's own redraws (part of version(): selectionTicks)
+    melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
+    QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
+    PictureTicks pictureSeen{}, picturePainted{};   // (pictureChanges: the ticks it read last; the window's picture's)
     bool hitFF(int x, int y) const;
     void paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha);
     // --- the level-up card (LevelUpCard.h): painted in the battle screen above `above` (its bottom
@@ -565,7 +581,7 @@ private:
     // the move description scrolls sideways (a ticker) when it doesn't fit: painting thread
     int tickerMove = -1;                 // the move id it's scrolling for (restarts on a change)
     std::chrono::steady_clock::time_point tickerStart;
-    bool tickerRunning = false;          // version() keeps changing while it scrolls
+    bool tickerRunning = false;          // pictureChanges() keeps changing while it scrolls
     melonDS::u16 chosenMove = 0;         // last move picked through the panel (for its targets)
     int effectiveness(int moveType, const Mon& target) const;   // x4 units: 0, 1 (1/4), 2, 4, 8, 16; -1 unknown
     // Mega Evolution's screen effect (IronFx.h): the field Pokemon's forms last frame (a Mega

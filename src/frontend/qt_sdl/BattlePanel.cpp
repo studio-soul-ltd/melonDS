@@ -459,7 +459,10 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             else if (s.mode == Hidden && s.showMessage && tapA == 0) { tapA = 4; tapAOnMessage = true; tapAMsg = MessageHash(s); }
         }
     }
+    // timed notes: redrawn once when their time is up, to take them away (nothing else would:
+    // the rule at pictureChanges)
     if (reportNote.expire()) stateVersion++;
+    if (ffHintUntil && QDateTime::currentMSecsSinceEpoch() >= ffHintUntil) { ffHintUntil = 0; stateVersion++; }   // the >> hint
     state = s;
     // frames since a battle message was last up with the panel hidden (click: a tap that started
     // on a message never picks from the action menu that replaces it)
@@ -550,13 +553,10 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     {
         // the animated selection (real time, ~30 fps redraws while one was drawn in the last 0.25 s):
-        // its own tick, so the OpenGL view repaints only the rim's rect (selectionTicks)
+        // its own tick, so the OpenGL view repaints only the rim's rect (PartSelection)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= 33)
         { selBumpAt = now; selTick++; }
-        // the >> hint's time is up: redraw once to take it away (the selection's whole redraws
-        // used to do it; now they repaint only the rim)
-        if (ffHintUntil && now >= ffHintUntil) { ffHintUntil = 0; stateVersion++; }
     }
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
     {
@@ -1927,8 +1927,8 @@ bool BattlePanel::menuShown()
 }
 
 // A move pill held HoldMs shows its details (and lifting then doesn't pick it). Checked from
-// version() (the OpenGL view), paint(), drag() and release(): a phone's native view never calls
-// version(), so on Android a held move never showed its details and lifting picked it (2026-12-03).
+// pictureChanges() (the OpenGL view), paint(), drag() and release(): a phone's native view never
+// calls pictureChanges(), so on Android a held move never showed its details and lifting picked it (2026-12-03).
 void BattlePanel::holdTick()
 {
     if (movePress >= 0 && !moveInfoShown && state.inBattle && state.mode == Moves
@@ -1979,7 +1979,7 @@ QJsonObject BattlePanel::overlayTiming()
                        {"part", o.partSum}, {"part_n", o.partN}, {"part_max", o.partMax}, {"part_w", o.partW}, {"part_h", o.partH}};
 }
 
-u32 BattlePanel::version()
+QRect BattlePanel::pictureChanges(int w, int h)
 {
     std::lock_guard<std::mutex> lock(mutex);
     holdTick();
@@ -1994,7 +1994,31 @@ u32 BattlePanel::version()
     if (loadingScreen.animating()) stateVersion++;                                // the quick start's cover: its spinner, its fade
     if (routeDex.rolling() || menus.animating()) stateVersion++;                  // so does the route Pokedex
     if (msgFading || (flashOn && state.inBattle && state.mode == Targets) || sideSliding || wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
-    return stateVersion + selTick + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version() + roundMenu.version();   // any one changing redraws
+    melonDS::u32 popups = 0;
+    const melonDS::u32 rest = stateVersion + textUI.version(popups) + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version() + roundMenu.version();   // any one changing redraws
+    pictureSeen = {rest, popups, selTick};
+    const QRect whole(0, 0, w, h);
+    static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;   // (the whole picture on every change)
+    QRect area;
+    auto changed = [&](PicturePart part, const QRect& r) { if (pictureSeen[part] != picturePainted[part]) area |= r.isEmpty() || noParts ? whole : r; };
+    changed(PartRest, whole);
+    if (area == whole) return area;
+    changed(PartPopups, textUI.popupRect(w, h));
+    changed(PartSelection, selRect);
+    return area & whole;
+}
+
+void BattlePanel::paintPicture(QPainter& p, int winW, int winH, bool part)
+{
+    // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the rim's here)
+    FieldPopups::SetPartialPaint(part);
+    if (!part) MenuStyle::SelectionRecordBegin(p.device());
+    paint(p, winW, winH);
+    const QRect rim = part ? QRect() : MenuStyle::SelectionRecordEnd();
+    FieldPopups::SetPartialPaint(false);
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!part) selRect = rim;
+    picturePainted = pictureSeen;
 }
 
 void BattlePanel::drag(int x, int y)
@@ -2579,7 +2603,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     PanelStyle::LoadGameFont(QString::fromStdString(fontDir));   // every overlay's pixel font
     if (!paintingAs) paintWin = QSize(winW, winH);
     paintNow = QSize(winW, winH);   // (this paint's own size: a recording's may differ from the window's)
-    if (!paintingAs && !paintingShot) holdTick();   // (a held move's details: the phone never calls version())
+    if (!paintingAs && !paintingShot) holdTick();   // (a held move's details: the phone never calls pictureChanges())
     // the quick start's loading screen (LoadingScreen.h): the whole window while the game is
     // being continued, then fading out over the game
     if (loadingScreen.up()) { loadingScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs); return; }

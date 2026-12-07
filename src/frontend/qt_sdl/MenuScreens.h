@@ -125,11 +125,11 @@ struct SelectionLook
 };
 SelectionLook& Selection();
 void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme& t, bool glow = true);
-// Where the selection was drawn in one whole rebuild of the OpenGL view's panel picture (card
-// i6jl46o1): while only the running rim moves, Screen.cpp repaints just that rect, not the whole
-// window (an idle battle menu rebuilt the window's picture ~27 times a second for the rim on Fight).
-// Begin with the picture being painted (this thread only); End = the device pixels the selections
-// covered, empty when none was drawn or one went into another picture (a layer: place unknown).
+// Where the selections' running rims were drawn in one whole paint of the window's panel picture
+// (card i6jl46o1; BattlePanel::paintPicture): while only the rim moves, just that rect is repainted,
+// not the whole window. Only the rim: its glow never changes. Begin with the picture being
+// painted (this thread only); End = the device pixels the rims covered, empty when none was drawn
+// or one went into another picture (a layer: place unknown).
 void SelectionRecordBegin(const QPaintDevice* target);
 QRect SelectionRecordEnd();
 // the selected tile's fill (top -> bottom): the player's colour over charcoal, or the steel blue
@@ -329,7 +329,10 @@ public:
     // GUI thread: the touch moves (a list dragged along), the mouse wheel turns (+ = further down)
     virtual void drag(AppHost& host, QPointF from, QPointF to) { (void)host; (void)from; (void)to; }
     virtual void wheel(AppHost& host, int steps) { (void)host; (void)steps; }
-    // GUI thread: something still moves by itself (a flicked list): keep redrawing
+    // GUI thread: something still moves by itself (a flicked list): keep redrawing. Anything on a
+    // screen that changes over time must say so here (or bump the screen's version): nothing
+    // redraws the window on a timer, so whatever doesn't stays frozen (the animated selection's
+    // rim repaints only its own rect: BattlePanel::pictureChanges; IRON_NO_PANEL_PARTS=1 to check)
     virtual bool animating() { return false; }
     // GUI thread: a PC key the DS buttons don't cover (Esc, digits); true = taken
     virtual bool key(AppHost& host, int qtKey, const QString& text) { (void)host; (void)qtKey; (void)text; return false; }

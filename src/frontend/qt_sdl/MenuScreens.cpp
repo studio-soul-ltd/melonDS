@@ -199,8 +199,9 @@ void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme
         if (p.device() != Record.target) Record.unknown = true;   // (a layer put on later: its place isn't known here)
         else
         {
-            // the widest stroke (the glow's: rim + rim * 2.2 * 5) is half outside the path; + 2 px for antialiasing
-            const qreal m = (glow ? rim * 12 : rim) / 2;
+            // only the rim turns (the glow under it never changes): its stroke is half outside the
+            // path; + 2 px for antialiasing
+            const qreal m = rim / 2;
             Record.rect |= p.worldTransform().mapRect(path.boundingRect().adjusted(-m, -m, m, m)).toAlignedRect().adjusted(-2, -2, 2, 2);
         }
     }

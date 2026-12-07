@@ -1230,13 +1230,13 @@ QStringList TextUI::menuRows()
     return rows;
 }
 
-u32 TextUI::version()
+u32 TextUI::version(u32& popups)
 {
     std::lock_guard<std::mutex> lock(mutex);
     if (starterNextMs && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() >= starterNextMs)
         ++stateVersion;   // a starter's / gift's idle loop shows its next frame
     if (genderAnimating || starterAnimating || fading || rivalScene()) ++stateVersion;   // (Hugh's moving backdrop)
-    if (fieldPopups.animating()) ++popupTick;   // the popups' rays / fades / balls: their own tick (popupTicks)
+    if (fieldPopups.animating()) ++popupTick;   // the popups' rays / fades / balls: their own tick
     if (spriteUntilMs && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() < spriteUntilMs)
         ++stateVersion;   // a trainer's intro is playing   // a portrait or a scene is fading: redraw every frame
     if (press.on && !press.dragged && !press.held && press.cell >= 0
@@ -1252,7 +1252,8 @@ u32 TextUI::version()
         }
         ++stateVersion;
     }
-    return stateVersion + popupTick;
+    popups = popupTick;
+    return stateVersion;
 }
 
 void TextUI::choose(int index)
