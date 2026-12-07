@@ -1011,7 +1011,9 @@ QJsonObject TestBattles::state() const
                        {"turbo", testTurbo}, {"ending", testEnding}, {"chooser", testChoose}, {"drawer_open", testDrawerOpen}};
 }
 
+// (no acts: tests drive Test battles through the control port's test_menu / test_wild / end_test.
+// The answer names no control command: the player build must hold none of their names, check.py app)
 QString TestBattles::act(AppHost&, const QJsonObject& args)
 {
-    return QString("test battles have no act '%1' (control test_menu / test_wild / end_test)").arg(args["act"].toString());
+    return QString("test battles have no act '%1'").arg(args["act"].toString());
 }
