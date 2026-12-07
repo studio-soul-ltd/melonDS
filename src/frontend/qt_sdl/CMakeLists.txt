@@ -21,6 +21,8 @@ set(SOURCES_QT_SDL
     StoryPages.cpp
     RoundMenu.cpp
     DirectMailbox.cpp
+    BattleRead.cpp
+    BattleScreen.cpp
     TouchFrame.cpp
     TestBattles.cpp
     ReportNote.cpp
