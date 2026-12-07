@@ -6,6 +6,11 @@
     one engine of the program: loaded once on a background thread (the data takes ~2.5 s), then
     shared by every battle. The app always links the
     library (CMake refuses to build without it).
+
+    The Battle link's rules (who plays a battle, what is written to the game and when, what a
+    give-up becomes, the late Guest) are the engine's since Refactor 5 (duo_link_*, one DuoLink
+    per game; docs/BATTLE_ENGINE.md "The Battle link"). The functions below hand the link Game
+    memory, the time and the co-op messages, and pass its answers on to the screens.
 */
 #pragma once
 
@@ -34,7 +39,7 @@ bool WaitReady(int timeoutMs);
 // while the battle code is loaded and answers the question at once.
 //   mode 0           = answer "no": the game's own battle code runs, without the 16-frame wait
 //   mode 1           = don't answer: a test script on the control port drives the relay itself
-//                      (tools/engine/relay_driver.py; control command engine_relay)
+//                      (control command engine_relay)
 //   mode 2 (default) = battles on the engine (the default since 2026-11-30, the user; the Settings
 //                      page / IRON_ENGINE_BATTLES=1 / engine_relay mode 2): answers "yes" when the
 //                      engine is loaded and the
@@ -79,7 +84,7 @@ bool OurOnField(melonDS::NDS* nds, unsigned place, unsigned& species, int& item)
 // false when the engine isn't playing a battle in this game
 bool ClientPokeCon(melonDS::NDS* nds, unsigned& pokeCon, unsigned& myClient, unsigned& style);
 // Engine 7 (docs/BATTLE_ENGINE.md "Engine 7: the panel reads the engine"): the battle panel's
-// numbers from this game's host (duo_host_panel's JSON: the Pokemon on the field as the player
+// numbers from this game's battle (duo_link_panel's JSON: the Pokemon on the field as the player
 // sees them, each of our moves against each target, the field). Empty = none (not hosted here, a
 // guest's game, or still being worked out: a few frames after the choice starts).
 std::string PanelJson(melonDS::NDS* nds);
@@ -111,7 +116,7 @@ bool HasKeyStone(melonDS::NDS* nds);
 unsigned BattleBag(melonDS::NDS* nds);
 // ---- Engine 14: Pick four's team preview screen (docs/BATTLE_ENGINE.md "Engine 14") ----
 // A Leader battle on the engine waits at its first wait, before command 1, for the player's four
-// (duo_host_set_preview_wait on; IRON_NO_TEAM_PREVIEW=1 = off: the first four, no screen).
+// (IRON_NO_TEAM_PREVIEW=1 = off: the first four, no screen).
 struct PreviewMon
 {
     unsigned species = 0, form = 0, level = 0;
@@ -127,16 +132,16 @@ struct Preview
     unsigned pick = 0, ourCount = 0, theirCount = 0;
     PreviewMon ours[6], theirs[6];     // party order
     int lastSend = -1;                 // the last picks' answer: 1 taken, 0 refused, -1 none yet
-    QString error;                     // duo_last_error() when refused
+    QString error;                     // why the picks were refused
     QString title;                     // a VS battle (Engine 5): the other player's name, in place of the trainer's
 };
 // The team preview of the battle the engine plays in this game (any thread): true while the
 // screen should show (status 1)
 // --- Engine 5: battles together and VS battles on the Host's engine (docs/BATTLE_ENGINE.md
 // "Engine 5"). The co-op session (IronCoop.cpp CoopSession) decides; this file runs the battle:
-// the game that started it hosts (duo_host_new_remote: its own relay driven as in Engine 2, the
-// guest's requests sent as pieces), the other is the guest (duo_guest_*: its relay driven by the
-// host's requests, no engine of its own). A VS battle is always hosted by the room's host.
+// the game that started it hosts (its own relay driven as in Engine 2, the guest's requests sent
+// as pieces), the other is the guest (its relay driven by the host's requests, no engine of its
+// own); the link runs either. A VS battle is always hosted by the room's host.
 // SetShared: the next battle this game asks about is that shared battle (`host`: we run the
 // engine; kind 0 together, 1 VS). Forgotten after ~30 s without a battle (it never came).
 // `partnerPanel`: the other game takes / sends battle panel numbers (coop protocol 16's `engine`

@@ -5956,7 +5956,7 @@ static void StatusIcon(QPainter& p, const QRectF& r, int status)
 // ---------------------------------------------------------------------------------------------
 // Engine 7: the panel reads the engine (docs/BATTLE_ENGINE.md "Engine 7: the panel reads the
 // engine"). In battles on the engine the host works out, when we're asked to choose, everything
-// the panel shows about the matchups: duo_host_panel's JSON (IronEngine::PanelJson). Here it goes
+// the panel shows about the matchups: duo_link_panel's JSON (IronEngine::PanelJson). Here it goes
 // into the State (so a change redraws, like everything else the panel reads):
 //  - each Pokemon on the field: its types now, status, stat stages (only while we choose: during
 //    a turn the engine is already at the end of it while the game still plays it out);

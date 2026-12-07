@@ -958,7 +958,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         if (cmd == "engine_relay")
         {
             // who answers the game's relay (IronEngine.h): mode 0 = the emulator says "no engine",
-            // 1 = a test script drives it (tools/engine/relay_driver.py); no mode = just report
+            // 1 = a test script drives it; no mode = just report
             if (c.contains("mode")) IronEngine::SetRelayMode(c["mode"].toInt());
             req->reply.set_value(answer({{"mode", IronEngine::RelayMode()},
                                          {"mailbox", QString::asprintf("0x%08X", IronEngine::RelayMailbox())}}));
