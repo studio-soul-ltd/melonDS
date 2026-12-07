@@ -4,7 +4,6 @@
 */
 #include "CaughtScreen.h"
 
-#include <QFile>
 #include <QJsonArray>
 #include <QPainterPath>
 #include <QTextLayout>
@@ -13,6 +12,7 @@
 #include <cstring>
 
 #include "AffixScreens.h"
+#include "GameData.h"
 #include "MenuScreens.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -38,17 +38,6 @@ bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
 u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 2); return v; }
 u8 Rd8(NDS* nds, u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; }
-u16 Get16(const u8* p) { return u16(p[0] | p[1] << 8); }
-u32 Get32(const u8* p) { return u32(p[0] | p[1] << 8 | p[2] << 16 | u32(p[3]) << 24); }
-
-const char* Orders[24] = {"ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC",
-                          "BCAD", "BCDA", "BDAC", "BDCA", "CABD", "CADB", "CBAD", "CBDA",
-                          "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"};
-void Crypt(u16* w, int n, u32 seed)
-{
-    u32 x = seed;
-    for (int i = 0; i < n; i++) { x = x * 0x41C64E6D + 0x6073; w[i] ^= x >> 16; }
-}
 
 const char* NatureNames[25] = {"Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish",
                                "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet",
@@ -107,33 +96,8 @@ void CaughtScreen::load(const std::string& romDir)
 {
     if (loaded || romDir.empty()) return;
     loaded = true;
-    QFile f(QString::fromStdString(romDir + "/battle_data.tsv"));
-    if (!f.open(QIODevice::ReadOnly)) return;
-    while (!f.atEnd())
-    {
-        const QList<QByteArray> c = f.readLine().trimmed().split('\t');
-        if (c.size() < 3 || c[0].size() != 1) continue;
-        const int id = c[1].toInt();
-        switch (c[0][0])
-        {
-        case 'S': names[id] = QString::fromUtf8(c[2]); break;
-        case 'T': typeNames[id] = QString::fromUtf8(c[2]); break;
-        case 'K': abilityNames[id] = QString::fromUtf8(c[2]); break;
-        case 'Y':
-        {
-            const QList<QByteArray> t = c[2].split(' ');
-            if (t.size() >= 2) speciesTypes[id] = {t[0].toInt(), t[1].toInt()};
-            break;
-        }
-        case 'A':   // id, prefix|suffix, weight, name, text
-            if (c.size() >= 5) affixes[id] = Affix{c[2] == "prefix", QString::fromUtf8(c[4])};
-            break;
-        case 'X':   // a form's battle sprite entries: species, form, base, palette, shiny palette
-            if (c.size() >= 6) sprites.setForm(id, c[2].toInt(), PokeSprite::Entries{c[3].toInt(), c[4].toInt(), c[5].toInt()});
-            break;
-        default: break;
-        }
-    }
+    GameData::Open(romDir);
+    GameData::SpriteForms(sprites);
 }
 
 void CaughtScreen::loadRom(const u8* r, u32 len)
@@ -162,19 +126,17 @@ void CaughtScreen::loadRom(const u8* r, u32 len)
 
 QString CaughtScreen::speciesName(int sp) const
 {
-    auto it = names.find(sp);
-    return it != names.end() ? it->second : QString("Pokémon %1").arg(sp);
+    const QString n = GameData::SpeciesName(sp);
+    return n.isEmpty() ? QString("Pokémon %1").arg(sp) : n;
 }
 
 QString CaughtScreen::affixName(int id) const
 {
-    auto it = affixes.find(id);
-    if (it == affixes.end()) return QString();
-    QString s = it->second.name;
+    QString s = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
     if (s.contains("%type%"))
     {
-        auto t = typeNames.find(mon.veteranType);
-        s.replace("%type%", t != typeNames.end() ? t->second : QString("?"));
+        const QString t = mon.veteranType >= 0 ? GameData::TypeName(mon.veteranType) : QString();
+        s.replace("%type%", t.isEmpty() ? QString("?") : t);
     }
     return s;
 }
@@ -191,45 +153,24 @@ int CaughtScreen::dexIndex(int species, int form) const
     return i;
 }
 
-// one 220-byte record (party form), decrypted (AffixScreens::readMon's layout)
+// one 220-byte record (party form), read by the game data reader
 bool CaughtScreen::readMon(NDS* nds, u32 at, Mon& m) const
 {
     m = Mon();
-    if (!InRAM(at)) return false;
-    u8 rec[PartyRecord];
-    for (u32 i = 0; i < PartyRecord; i++) rec[i] = Rd8(nds, at + i);
-    const u32 pid = Get32(rec);
-    const u16 chk = Get16(rec + 6);
-    u16 w[64];
-    memcpy(w, rec + 8, 128);
-    Crypt(w, 64, chk);
-    u16 sum = 0;
-    for (u16 v : w) sum += v;
-    if (sum != chk || chk == 0) return false;
-    u8 abcd[128];
-    const char* o = Orders[((pid & 0x3E000) >> 13) % 24];
-    for (int j = 0; j < 4; j++) memcpy(abcd + 32 * (o[j] - 'A'), (u8*)w + 32 * j, 32);
-    const u8 *A = abcd, *B = abcd + 32, *C = abcd + 64;
-    u16 st[42];
-    memcpy(st, rec + 0x88, 84);
-    Crypt(st, 42, pid);   // the battle stats part: level at +4
+    DuoMon d;
+    if (!InRAM(at) || !GameData::Record(nds, at, d)) return false;
     m.valid = true;
-    m.species = Get16(A);
-    const u32 tid = Get16(A + 4), sid = Get16(A + 6);
-    m.shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8;
-    m.ability = A[0x0D] | ((B[0x1A] >> 2) & 3) << 8;
-    m.gender = (B[0x18] & 4) ? 2 : (B[0x18] & 2) ? 1 : 0;
-    m.form = B[0x18] >> 3;
-    m.nature = B[0x19] % 25;
-    m.level = ((const u8*)st)[4];
-    m.rarity = B[0x1B] & 7;
-    m.veteranType = (B[0x1B] >> 3) - 1;
-    for (int i = 0; i < 4; i++)
-    {
-        if (B[0x1C + i] && affixes.count(B[0x1C + i])) m.prefixes.push_back(B[0x1C + i]);
-        if (C[0x1C + i] && affixes.count(C[0x1C + i])) m.suffixes.push_back(C[0x1C + i]);
-    }
-    if (m.rarity > 4) { m.rarity = 0; m.prefixes.clear(); m.suffixes.clear(); }
+    m.species = d.species;
+    m.shiny = d.shiny;
+    m.ability = d.ability;
+    m.gender = d.gender;
+    m.form = d.form;
+    m.nature = d.nature % 25;
+    m.level = d.level;
+    m.rarity = d.rarity;
+    m.veteranType = GameData::Signed(d.veteran_type);
+    m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
+    m.suffixes.assign(d.suffixes, d.suffixes + std::min<int>(d.suffix_count, 4));
     return m.species > 0;
 }
 
@@ -575,16 +516,16 @@ void CaughtScreen::paint(QPainter& p, int winW, int winH, bool phone, bool rosa,
     MenuStyle::Text(p, R(ix, 112, iw, 26), Qt::AlignLeft | Qt::AlignVCenter, cat, t.textDim);
     // types (our symbols), height, weight
     {
-        auto ty = speciesTypes.find(mon.species);
+        DuoSpeciesFacts ty;
         qreal x = ix;
-        if (ty != speciesTypes.end())
+        if (duo_data_species(u16(mon.species), &ty))
             for (int k = 0; k < 2; k++)
             {
-                const int type = k == 0 ? ty->second.first : ty->second.second;
-                if (k == 1 && type == ty->second.first) break;
+                const int type = ty.types[k];
+                if (k == 1 && type == ty.types[0]) break;
                 if (HasTypeSymbol(type)) TypeBadge(p, QPointF(X + c.u(x + 13), Y + c.u(156)), c.u(13), type);
                 else { p.setPen(Qt::NoPen); p.setBrush(TypeColour(type)); p.drawEllipse(QPointF(X + c.u(x + 13), Y + c.u(156)), c.u(11), c.u(11)); }
-                const QString tn = typeNames.count(type) ? typeNames.at(type) : QString();
+                const QString tn = GameData::TypeName(type);
                 MenuStyle::Font(p, c, 17);
                 MenuStyle::Text(p, R(x + 32, 142, 120, 28), Qt::AlignLeft | Qt::AlignVCenter, tn, t.text);
                 x += 40 + QFontMetricsF(p.font()).horizontalAdvance(tn) / c.k + 14;
@@ -608,7 +549,7 @@ void CaughtScreen::paint(QPainter& p, int winW, int winH, bool phone, bool rosa,
     // level, nature, ability; then its affixes
     {
         MenuStyle::Font(p, c, 17);
-        const QString ab = abilityNames.count(mon.ability) ? abilityNames.at(mon.ability) : QString();
+        const QString ab = GameData::AbilityName(mon.ability);
         QString row = QString("Lv. %1  ·  %2").arg(mon.level).arg(NatureNames[mon.nature % 25]);
         if (!ab.isEmpty()) row += "  ·  " + ab;
         MenuStyle::Text(p, R(ix, 256, iw, 26), Qt::AlignLeft | Qt::AlignVCenter, row, t.text);

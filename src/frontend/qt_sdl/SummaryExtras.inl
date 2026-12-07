@@ -119,8 +119,8 @@ QString AffixScreens::placeName(int id) const
             if (i >= 0 && i < int(placeText[k].size()) && !placeText[k][i].isEmpty()) return placeText[k][i];
             break;
         }
-    auto pl = places.find(id);   // (no ROM yet: battle_data.tsv's Q lines, 1-153)
-    return pl != places.end() ? pl->second : QString("a faraway place");
+    const QString pl = GameData::Text(DUO_TEXT_PLACE, id);   // (no ROM yet: battle_data.tsv's Q lines, 1-153)
+    return pl.isEmpty() ? QString("a faraway place") : pl;
 }
 
 // The game's rule (Gen 5): the highest IV decides, ties broken by starting at stat PID % 6 (HP,
@@ -202,47 +202,24 @@ bool AffixScreens::rewrite(NDS* nds, const Edit& e)
     u8 old[BoxRecord];
     for (u32 i = 0; i < BoxRecord; i++) old[i] = Rd8(nds, at + i);
     if (Get32(old) != e.pid) return false;   // (the game moved on to another Pokemon)
-    // decrypt: blocks in A, B, C, D order
-    const u16 chk = Get16(old + 6);
-    u16 w[64];
-    memcpy(w, old + 8, 128);
-    Crypt(w, 64, chk);
-    u16 sum = 0;
-    for (u16 v : w) sum += v;
-    if (sum != chk || chk == 0) return false;
-    const char* o = Orders[((e.pid & 0x3E000) >> 13) % 24];
-    u8 abcd[128];
-    for (int j = 0; j < 4; j++) memcpy(abcd + 32 * (o[j] - 'A'), (u8*)w + 32 * j, 32);
-    u8 *A = abcd, *B = abcd + 32;
+    // the change itself is the game data reader's (duo_record_*: decrypt, change, encrypt again)
+    u8 neu[BoxRecord];
+    memcpy(neu, old, BoxRecord);
     QString what;
-    if (e.kind == 1)   // the game's swap: move, PP and PP Ups trade places (block B +0, +8, +0xC)
+    if (e.kind == 1)   // the game's swap: move, PP and PP Ups trade places
     {
-        u16 ma, mb;
-        memcpy(&ma, B + 2 * e.a, 2);
-        memcpy(&mb, B + 2 * e.b, 2);
-        if (!ma || !mb) return false;
-        memcpy(B + 2 * e.a, &mb, 2);
-        memcpy(B + 2 * e.b, &ma, 2);
-        std::swap(B[8 + e.a], B[8 + e.b]);
-        std::swap(B[0xC + e.a], B[0xC + e.b]);
-        auto n = [&](int mv) { auto it = moveNames.find(mv); return it != moveNames.end() ? it->second : QString("?"); };
-        what = QString("Swapped %1 and %2.").arg(n(ma)).arg(n(mb));
+        DuoMon d;
+        if (!GameData::Decode(old, d, BoxRecord) || !duo_record_swap_moves(neu, BoxRecord, e.a, e.b)) return false;
+        auto n = [](int mv) { const QString s = GameData::MoveName(mv); return s.isEmpty() ? QString("?") : s; };
+        what = QString("Swapped %1 and %2.").arg(n(d.moves[e.a])).arg(n(d.moves[e.b]));
     }
-    else if (e.kind == 2)   // markings: A +0x0E bit k
+    else if (e.kind == 2)   // markings: bit k
     {
-        A[0x0E] ^= u8(1 << e.a);
-        what = QString("%1 %2.").arg(A[0x0E] & (1 << e.a) ? "Marked" : "Unmarked").arg(MarkNames[e.a]);
+        const int on = duo_record_toggle_marking(neu, BoxRecord, u8(e.a));
+        if (on < 0) return false;
+        what = QString("%1 %2.").arg(on ? "Marked" : "Unmarked").arg(MarkNames[e.a]);
     }
     else return false;
-    // encrypt again: shuffle, the new checksum, XOR
-    u8 neu[BoxRecord];
-    memcpy(neu, old, 8);
-    for (int j = 0; j < 4; j++) memcpy((u8*)w + 32 * j, abcd + 32 * (o[j] - 'A'), 32);
-    sum = 0;
-    for (u16 v : w) sum += v;
-    memcpy(neu + 6, &sum, 2);
-    Crypt(w, 64, sum);
-    memcpy(neu + 8, w, 128);
     // every copy of this record in main RAM, found by its exact old bytes
     u8* ram = nds->MainRAM;
     const u32 size = std::min<u32>(nds->MainRAMMask + 1, 0x400000);
@@ -501,15 +478,15 @@ void AffixScreens::paintInfoTab(QPainter& p, QPointF origin, qreal s, qreal px, 
     cell(0, 1, "Species", speciesName(m.species));
     {
         Text(p, c.r(px, y + 92, labW, 30), Qt::AlignLeft | Qt::AlignVCenter, "Type", 13, s, Duo::Dim);
-        auto ty = speciesTypes.find(m.species);
-        if (ty != speciesTypes.end())
+        DuoSpeciesFacts ty;
+        if (duo_data_species(u16(m.species), &ty))
         {
             // our type badges, 28 across, on the row's line (tap one: its name, paintTypeTip;
             // slots 2-3 = the Info tab's)
             qreal x = px + labW;
-            for (int k = 0; k < (ty->second[0] == ty->second[1] ? 1 : 2); k++)
+            for (int k = 0; k < (ty.types[0] == ty.types[1] ? 1 : 2); k++)
             {
-                const int t = ty->second[k];
+                const int t = ty.types[k];
                 const QRectF at = c.r(x, y + 93, 28, 28);
                 typeDrawn[2 + k] = TypeHit{TypeMark(p, at.left(), at.center().y(), at.height(), t, typeIcon(t)), t};
                 x += TypeMarkStep(t, 28, 10);
@@ -523,10 +500,10 @@ void AffixScreens::paintInfoTab(QPainter& p, QPointF origin, qreal s, qreal px, 
     // OT in its gender's colour, as the game's summary draws it (blue / red)
     cell(0, 3, "OT", m.ot.isEmpty() ? QString("?") : m.ot, m.otFemale ? Duo::Pink : Duo::Blue);
     cell(0, 4, "ID No.", QString("%1").arg(m.tid, 5, 10, QChar('0')));
-    auto it = items.find(m.item);
-    cell(0, 5, "Held item", m.item && it != items.end() ? it->second : QString("None"));
-    auto ab = abilities.find(m.ability);
-    cell(1, 0, "Ability", ab != abilities.end() ? ab->second : QString("?"));
+    const QString item = m.item ? GameData::ItemName(m.item) : QString();
+    cell(0, 5, "Held item", item.isEmpty() ? QString("None") : item);
+    const QString ability = GameData::AbilityName(m.ability);
+    cell(1, 0, "Ability", ability.isEmpty() ? QString("?") : ability);
     const int inc = m.nature / 5, dec = m.nature % 5;
     static const char* Raise[5] = {"Atk", "Def", "Spe", "SpA", "SpD"};
     cell(1, 1, "Nature", inc == dec ? QString("%1 (no change)").arg(Natures[m.nature])
@@ -596,7 +573,9 @@ void AffixScreens::paintMovesTab(QPainter& p, QPointF origin, qreal s, qreal px,
         if (keepRects) moveRects[slot] = r;
         const int mv = m.moves[i];
         if (!mv) { Rounded(p, r, 10 * s, Duo::Card); Text(p, r, Qt::AlignCenter, QString::fromUtf8("—"), 18, s, Duo::Dim); continue; }
-        const int t = moveType.count(mv) ? moveType.at(mv) : 0;
+        GameData::MoveInfo info;
+        const bool known = GameData::Move(mv, info);
+        const int t = info.type;
         const bool lifted = grab == i || (dragging && i == touch.index);
         const QRectF rr = lifted ? r.translated(10 * s, 0) : r;
         GameButton(p, rr.toRect(), TypeColors[t % 18], 10 * s);
@@ -604,10 +583,9 @@ void AffixScreens::paintMovesTab(QPainter& p, QPointF origin, qreal s, qreal px,
         // decided when lifted; slots 4-7 = the rows as shown); the name follows it
         typeDrawn[4 + slot] = TypeHit{TypeMark(p, rr.left() + 14 * s, rr.center().y(), 36 * s, t, typeIcon(t)), t};
         const qreal nameX = (HasTypeSymbol(t) ? 62 : 92) * s;
-        auto nm = moveNames.find(mv);
         Text(p, QRectF(rr.left() + nameX, rr.top(), rr.width() - 158 * s - nameX, rr.height()), Qt::AlignLeft | Qt::AlignVCenter,
-             nm != moveNames.end() ? nm->second : QString("?"), 19, s, Duo::Text);
-        const int base = movePP.count(mv) ? movePP.at(mv) : 0;
+             known ? info.name : QString("?"), 19, s, Duo::Text);
+        const int base = info.pp;
         const int maxPP = base * (5 + m.ppUps[i]) / 5;
         Text(p, QRectF(rr.right() - 160 * s, rr.top(), 144 * s, rr.height()), Qt::AlignRight | Qt::AlignVCenter,
              QString("PP %1/%2").arg(m.pp[i]).arg(maxPP), 17, s, Duo::Text);
@@ -627,21 +605,20 @@ void AffixScreens::paintMovesTab(QPainter& p, QPointF origin, qreal s, qreal px,
     const int fm = m.moves[order[std::clamp(focus, 0, 3)]];
     if (fm)
     {
-        auto nm = moveNames.find(fm);
-        const int cat = moveCat.count(fm) ? moveCat.at(fm) : 0;
-        Text(p, c.r(px + 16, boxY + 8, 240, 26), Qt::AlignLeft | Qt::AlignVCenter, nm != moveNames.end() ? nm->second : QString("?"), 17, s, Duo::Text);
+        GameData::MoveInfo info;
+        const bool known = GameData::Move(fm, info);
+        Text(p, c.r(px + 16, boxY + 8, 240, 26), Qt::AlignLeft | Qt::AlignVCenter, known ? info.name : QString("?"), 17, s, Duo::Text);
         Text(p, c.r(px + 220, boxY + 8, pw - 236, 26), Qt::AlignLeft | Qt::AlignVCenter,
-             cat == 1 ? "Physical" : cat == 2 ? "Special" : "Status", 13, s, Duo::Dim);
-        const int pow = movePower.count(fm) ? movePower.at(fm) : 0, acc = moveAcc.count(fm) ? moveAcc.at(fm) : 0;
-        const int pri = movePrio.count(fm) ? movePrio.at(fm) : 0;
+             info.category == "physical" ? "Physical" : info.category == "special" ? "Special" : "Status", 13, s, Duo::Dim);
+        const int pow = info.power, acc = info.accuracy, pri = info.priority;
         const QString facts = QString("POWER %1   ACCURACY %2   PRIORITY %3   TARGET %4")
                                   .arg(pow > 1 ? QString::number(pow) : QString::fromUtf8("—"))
                                   .arg(acc > 0 && acc <= 100 ? QString::number(acc) : QString::fromUtf8("—"))
                                   .arg(pri > 0 ? QString("+%1").arg(pri) : QString::number(pri))
-                                  .arg(TargetWords(moveTarget.count(fm) ? moveTarget.at(fm) : QString()));
+                                  .arg(TargetWords(info.target));
         Text(p, c.r(px + 16, boxY + 36, pw - 32, 22), Qt::AlignLeft | Qt::AlignVCenter, facts, 12, s, th.accent(MenuStyle::AccentPokemon));
         Text(p, c.r(px + 16, boxY + 62, pw - 32, 46), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-             moveDesc.count(fm) ? moveDesc.at(fm) : QString(), 12, s, Duo::Text, false);
+             info.description, 12, s, Duo::Text, false);
     }
     // "Move" (pick the focused move up: a tap on another swaps them; again = put it back) and the
     // last write's line / a hint
@@ -654,7 +631,7 @@ void AffixScreens::paintMovesTab(QPainter& p, QPointF origin, qreal s, qreal px,
         Text(p, b, Qt::AlignCenter, grab >= 0 ? "Put back" : "Move", 16, s, Duo::Text);
         QString hint;
         if (noteAt >= 0 && clock.elapsed() - noteAt < 2500) hint = note;
-        else if (grab >= 0) hint = QString("Now pick where %1 goes.").arg(moveNames.count(m.moves[grab]) ? moveNames.at(m.moves[grab]) : QString("it"));
+        else if (grab >= 0) hint = QString("Now pick where %1 goes.").arg(GameData::MoveName(m.moves[grab]).isEmpty() ? QString("it") : GameData::MoveName(m.moves[grab]));
         else hint = Phone() ? QString("Tap a move: its details. Hold and drag: reorder. Swipe the card: the next Pokémon.")
                             : QString("Tap a move for its details · drag one onto another to swap");
         Text(p, c.r(px + 214, btnY, pw - 214, 46), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, hint, 12, s,
@@ -824,8 +801,9 @@ void AffixScreens::tickTip()
 
 QString AffixScreens::typeName(int t) const
 {
-    auto it = typeNames.find(t);
-    return it != typeNames.end() && !it->second.isEmpty() ? it->second : QString("Type %1").arg(t);
+    const QString n = GameData::TypeName(t);
+    if (!n.isEmpty()) return n;
+    return t == 17 ? QString("Fairy") : QString("Type %1").arg(t);   // (tables without a Fairy T line)
 }
 
 // The name's label: a dark pill (the menus' raised surface) with an outline in the type's colour

@@ -1,13 +1,8 @@
 // Duotone: EV training mini-games (see StatTraining.h).
 //
-// Party data (found in save state RAM, 2026-11-16): the party is a u32 capacity (6), u32 count,
-// then 220-byte Pokemon. A Pokemon is u32 PID, u16 0, u16 checksum, four 32-byte blocks A-D
-// shuffled by ((PID & 0x3E000) >> 13) % 24 and XORed with an LCG keyed by the checksum (sum of
-// the 64 decrypted u16s), then an 84-byte battle-stats part XORed with an LCG keyed by the
-// PID. A: species @0, EVs @0x10 (HP, Atk, Def, Spe, SpA, SpD). B: IVs u32 @0x10 (5 bits each,
-// same order), nature @0x19. C: nickname @0 (11 u16, 0xFFFF ends). Stats part: level @4,
-// current HP @6, max HP @8, Atk, Def, Spe, SpA, SpD. RAM holds two identical copies of the
-// party; every copy is edited.
+// The party comes from the game data reader (GameData.h: every copy in RAM found and decoded);
+// the EVs are changed with its record edits (duo_record_set_evs / _level: decode, change, work
+// the stats out again from the tables, encode) and the bytes written back to every copy.
 
 #include <cmath>
 #include <cstring>
@@ -17,6 +12,7 @@
 #include <QPainterPath>
 
 #include "StatTraining.h"
+#include "GameData.h"
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 #include "NDS.h"
@@ -31,9 +27,6 @@ const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnSelect = 1 << 2, BtnRight = 1 << 4, B
 const u32 DirBits[4] = {BtnUp, BtnRight, BtnDown, BtnLeft};   // 0 up, 1 right, 2 down, 3 left
 
 const int PartyEntry = 220;
-const char* Orders[24] = {"ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC",
-                          "BCAD", "BCDA", "BDAC", "BDCA", "CABD", "CADB", "CBAD", "CBDA",
-                          "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"};
 
 const char* StatNames[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"};
 const char* GameNames[6] = {"Endurance", "Power Strike", "Guard", "Sprint", "Focus", "Calm Mind"};
@@ -59,114 +52,20 @@ const int MachoBrace = 215;
 bool DoublesEVs(int item, int stat) { return item == MachoBrace || item == PowerItem[stat]; }
 
 u32 Rd32(const u8* p) { u32 v; memcpy(&v, p, 4); return v; }
-u16 Rd16(const u8* p) { u16 v; memcpy(&v, p, 2); return v; }
 
-void Crypt(u16* w, int n, u32 seed)
-{
-    u32 x = seed;
-    for (int i = 0; i < n; i++) { x = x * 0x41C64E6D + 0x6073; w[i] ^= x >> 16; }
-}
-
-// Decrypt one party Pokemon: blocks in A,B,C,D order + the stats part. False if invalid.
-bool Decode(const u8* pk, u8 abcd[128], u16 ext[42])
-{
-    u32 pid = Rd32(pk);
-    u16 chk = Rd16(pk + 6);
-    u16 w[64];
-    memcpy(w, pk + 8, 128);
-    Crypt(w, 64, chk);
-    u16 sum = 0;
-    for (u16 v : w) sum += v;
-    if (sum != chk || chk == 0) return false;
-    const char* o = Orders[((pid & 0x3E000) >> 13) % 24];
-    for (int j = 0; j < 4; j++) memcpy(abcd + 32 * (o[j] - 'A'), (u8*)w + 32 * j, 32);
-    memcpy(ext, pk + 0x88, 84);
-    Crypt(ext, 42, pid);
-    return true;
-}
-
-void Encode(u8* pk, const u8 abcd[128], const u16 ext[42])
-{
-    u32 pid = Rd32(pk);
-    const char* o = Orders[((pid & 0x3E000) >> 13) % 24];
-    u16 w[64];
-    for (int j = 0; j < 4; j++) memcpy((u8*)w + 32 * j, abcd + 32 * (o[j] - 'A'), 32);
-    u16 sum = 0;
-    for (u16 v : w) sum += v;
-    memcpy(pk + 6, &sum, 2);
-    Crypt(w, 64, sum);
-    memcpy(pk + 8, w, 128);
-    u16 e[42];
-    memcpy(e, ext, 84);
-    Crypt(e, 42, pid);
-    memcpy(pk + 0x88, e, 84);
-}
-
-std::vector<u32> FindParties(NDS* nds)
-{
-    std::vector<u32> out;
-    u8* ram = nds->MainRAM;
-    u32 size = nds->MainRAMMask + 1;
-    u8 abcd[128];
-    u16 ext[42];
-    for (u32 o = 0; o + 8 + 6 * PartyEntry <= size; o += 4)
-    {
-        if (Rd32(ram + o) != 6) continue;
-        u32 n = Rd32(ram + o + 4);
-        if (n < 1 || n > 6) continue;
-        bool ok = true;
-        for (u32 i = 0; i < n && ok; i++) ok = Decode(ram + o + 8 + i * PartyEntry, abcd, ext);
-        if (ok) out.push_back(o);
-    }
-    return out;
-}
-
-StatTraining::Mon ReadMon(const u8* pk, const u8 abcd[128], const u16 ext[42])
+// A party Pokemon as the mini-games use it (the reader's DuoMon)
+StatTraining::Mon FromReader(const DuoMon& d)
 {
     StatTraining::Mon m;
-    m.pid = Rd32(pk);
-    const u8* A = abcd;
-    const u8* B = abcd + 32;
-    const u8* C = abcd + 64;
-    m.species = Rd16(A);
-    m.item = Rd16(A + 2);
-    for (int i = 0; i < 6; i++) m.evs[i] = A[0x10 + i];
-    u32 iv = Rd32(B + 0x10);
-    for (int i = 0; i < 6; i++) m.ivs[i] = (iv >> (5 * i)) & 31;
-    m.nature = B[0x19] % 25;
-    m.level = ((const u8*)ext)[4];
-    for (int i = 0; i < 11; i++)
-    {
-        u16 c = Rd16(C + 2 * i);
-        if (c == 0xFFFF || c == 0) break;
-        m.nickname.push_back(c);
-    }
+    m.pid = d.pid;
+    m.species = d.species;
+    m.level = d.level;
+    m.nature = d.nature;
+    m.item = d.item;
+    for (int i = 0; i < 6; i++) { m.evs[i] = d.evs[i]; m.ivs[i] = d.ivs[i]; m.stats[i] = d.stats[i]; }
+    if (d.nicknamed) m.nickname = GameData::Name(d.nickname, 12);
     return m;
 }
-
-// Stats from base / IV / EV / level / nature (Gen 5 formulas). Order HP, Atk, Def, Spe, SpA, SpD.
-void CalcStats(const std::array<int, 6>& base, const StatTraining::Mon& m, int out[6])
-{
-    int L = m.level;
-    for (int k = 0; k < 6; k++)
-    {
-        int core = (2 * base[k] + m.ivs[k] + m.evs[k] / 4) * L / 100;
-        if (k == 0) { out[0] = m.species == 292 ? 1 : core + L + 10; continue; }   // 292 Shedinja
-        int s = core + 5;
-        int inc = m.nature / 5, dec = m.nature % 5;   // natures raise/lower Atk, Def, Spe, SpA, SpD
-        if (inc != dec)
-        {
-            if (k - 1 == inc) s = s * 110 / 100;
-            if (k - 1 == dec) s = s * 90 / 100;
-        }
-        out[k] = s;
-    }
-}
-}
-
-std::vector<u32> StatTraining::FindPartiesInRAM(NDS* nds)
-{
-    return FindParties(nds);
 }
 
 float StatTraining::rnd()
@@ -178,19 +77,10 @@ float StatTraining::rnd()
 void StatTraining::open(NDS* nds)
 {
     party.clear();
-    auto parties = FindParties(nds);
+    const std::vector<u32> parties = GameData::FindParties(nds);
     if (!parties.empty())
-    {
-        u8* base = nds->MainRAM + parties[0];
-        u32 n = Rd32(base + 4);
-        for (u32 i = 0; i < n; i++)
-        {
-            u8 abcd[128];
-            u16 ext[42];
-            const u8* pk = base + 8 + i * PartyEntry;
-            if (Decode(pk, abcd, ext)) party.push_back(ReadMon(pk, abcd, ext));
-        }
-    }
+        for (const DuoMon& d : GameData::Party(nds, 0x02000000 + parties[0]))
+            if (d.species) party.push_back(FromReader(d));
     phase = PickMon;
     if (monCursor >= (int)party.size()) monCursor = 0;
 }
@@ -204,13 +94,7 @@ void StatTraining::tune()
     if (monCursor < (int)party.size())
     {
         const Mon& m = party[monCursor];
-        auto it = baseStats.find(m.species);
-        if (it != baseStats.end())
-        {
-            int st[6];
-            CalcStats(it->second, m, st);
-            statValue = st[stat];
-        }
+        statValue = m.stats[stat];
         // about 0 at level 5, about 0.5 for a strong stat at level 50, 1 near the top at 100
         float lo = stat == 0 ? 30 : 20, span = stat == 0 ? 330 : 280;
         float s = std::max(0.f, std::min(1.f, (statValue - lo) / span));
@@ -401,15 +285,15 @@ void StatTraining::tickGame(u32 pressed, u32 held)
 }
 
 // Tests only (the control port's boost_party): every party Pokemon in RAM to `level`, with EVs in
-// HP / Def / SpD (252 / 252 / 6) so it takes hits well, stats recalculated, HP full. With `expFor`
-// the EXP (block A +8) is set to the level's start by the species' growth rate (the battle panel's
-// W lines): with the level byte alone the next battle's EXP levelled it from its old EXP again (a
-// long chain of level-up screens, or "stays at 13", 2026-12-02). Nothing is saved unless the game saves.
-int StatTraining::boostParty(NDS* nds, int level, int lead, const std::function<u32(int, int)>& expFor)
+// HP / Def / SpD (252 / 252 / 6) so it takes hits well, stats recalculated, HP full. The EXP is
+// set to the level's start by the species' growth rate (the reader's duo_record_set_level): with
+// the level byte alone the next battle's EXP levelled it from its old EXP again (a long chain of
+// level-up screens, or "stays at 13", 2026-12-02). Nothing is saved unless the game saves.
+int StatTraining::boostParty(NDS* nds, int level, int lead)
 {
     level = std::max(1, std::min(100, level));
     int edited = 0;
-    for (u32 o : FindParties(nds))
+    for (u32 o : GameData::FindParties(nds))
     {
         u8* base = nds->MainRAM + o;
         u32 n = Rd32(base + 4);
@@ -424,26 +308,10 @@ int StatTraining::boostParty(NDS* nds, int level, int lead, const std::function<
         for (u32 i = 0; i < n && i < 6; i++)
         {
             u8* pk = base + 8 + i * PartyEntry;
-            u8 abcd[128];
-            u16 ext[42];
-            if (!Decode(pk, abcd, ext)) continue;
-            Mon cur = ReadMon(pk, abcd, ext);
-            auto it = baseStats.find(cur.species);
-            if (it == baseStats.end() || !cur.species) continue;
-            const int evs[6] = {252, 0, 252, 0, 0, 6};
-            for (int k = 0; k < 6; k++) { cur.evs[k] = evs[k]; abcd[0x10 + k] = u8(evs[k]); }
-            cur.level = level;
-            ((u8*)ext)[4] = u8(level);
-            if (expFor)
-            {
-                const u32 exp = expFor(cur.species, level);
-                memcpy(abcd + 8, &exp, 4);
-            }
-            int st[6];
-            CalcStats(it->second, cur, st);
-            ext[3] = ext[4] = u16(st[0]);
-            for (int k = 1; k < 6; k++) ext[4 + k] = u16(st[k]);
-            Encode(pk, abcd, ext);
+            static const u8 evs[6] = {252, 0, 252, 0, 0, 6};
+            // the level first (it fails, changing nothing, for a species the tables don't know)
+            if (!duo_record_set_level(pk, PartyEntry, u8(level))) continue;
+            duo_record_set_evs(pk, PartyEntry, evs);
             edited++;
         }
     }
@@ -467,9 +335,8 @@ void StatTraining::finishGame(NDS* nds)
         resultNote = add == 0 ? "This Pokemon can't gain more EVs here." : "Capped: 255 per stat, 510 in total.";
     if (add <= 0) return;
 
-    auto it = baseStats.find(m.species);
     int edited = 0;
-    for (u32 o : FindParties(nds))
+    for (u32 o : GameData::FindParties(nds))
     {
         u8* base = nds->MainRAM + o;
         u32 n = Rd32(base + 4);
@@ -477,22 +344,12 @@ void StatTraining::finishGame(NDS* nds)
         {
             u8* pk = base + 8 + i * PartyEntry;
             if (Rd32(pk) != m.pid) continue;
-            u8 abcd[128];
-            u16 ext[42];
-            if (!Decode(pk, abcd, ext)) continue;
-            Mon cur = ReadMon(pk, abcd, ext);
-            cur.evs[stat] = std::min(255, cur.evs[stat] + add);
-            abcd[0x10 + stat] = u8(cur.evs[stat]);
-            if (it != baseStats.end())   // the game only recalculates on level-up; do it now
-            {
-                int st[6];
-                CalcStats(it->second, cur, st);
-                int oldMax = ext[4], hp = ext[3];
-                ext[4] = u16(st[0]);
-                if (hp > 0) ext[3] = u16(std::max(1, std::min<int>(st[0], hp + st[0] - oldMax)));
-                for (int k = 1; k < 6; k++) ext[4 + k] = u16(st[k]);
-            }
-            Encode(pk, abcd, ext);
+            // the EVs changed in the record's bytes; the stats worked out again (the game only
+            // does that on a level-up), the damage kept (the game data reader: GameData.h)
+            DuoMon cur;
+            if (!GameData::Decode(pk, cur)) continue;
+            cur.evs[stat] = u8(std::min(255, cur.evs[stat] + add));
+            if (!duo_record_set_evs(pk, PartyEntry, cur.evs)) continue;
             edited++;
         }
     }
@@ -630,11 +487,11 @@ bool StatTraining::update(NDS* nds, u32 mask, bool inBattle)
 
 namespace
 {
-QString MonName(const StatTraining::Mon& m, const std::map<int, std::string>& names)
+QString MonName(const StatTraining::Mon& m)
 {
-    if (!m.nickname.empty()) return QString::fromUtf16(m.nickname.data(), (int)m.nickname.size());
-    auto it = names.find(m.species);
-    return it != names.end() ? QString::fromStdString(it->second) : QString("#%1").arg(m.species);
+    if (!m.nickname.isEmpty()) return m.nickname;
+    const QString name = GameData::SpeciesName(m.species);
+    return name.isEmpty() ? QString("#%1").arg(m.species) : name;
 }
 
 void Arrow(QPainter& p, QPointF c, int dir, qreal size, const QColor& col)
@@ -651,7 +508,7 @@ void Arrow(QPainter& p, QPointF c, int dir, qreal size, const QColor& col)
 }
 }
 
-void StatTraining::paint(QPainter& p, int w, int h, const std::map<int, std::string>& names)
+void StatTraining::paint(QPainter& p, int w, int h)
 {
     if (phase == Off) return;
     p.save();
@@ -724,7 +581,7 @@ void StatTraining::paint(QPainter& p, int w, int h, const std::map<int, std::str
             PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(rh * 0.36)));
             p.setFont(font);
             OutlinedText(p, r.adjusted(rh * 0.4, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter,
-                         QString("%1   Lv%2").arg(MonName(m, names)).arg(m.level));
+                         QString("%1   Lv%2").arg(MonName(m)).arg(m.level));
             int total = 0;
             QString evs;
             for (int k = 0; k < 6; k++) { total += m.evs[k]; evs += QString("%1 %2   ").arg(StatNames[k]).arg(m.evs[k]); }
@@ -744,7 +601,7 @@ void StatTraining::paint(QPainter& p, int w, int h, const std::map<int, std::str
             PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.6)));
             p.setFont(font);
             OutlinedText(p, QRect(body.x(), body.y(), body.width(), unit), Qt::AlignCenter,
-                         QString("Training %1").arg(MonName(*mon, names)), QColor(255, 224, 120));
+                         QString("Training %1").arg(MonName(*mon)), QColor(255, 224, 120));
         }
         for (int k = 0; k < 6; k++)
         {
@@ -813,7 +670,7 @@ void StatTraining::paint(QPainter& p, int w, int h, const std::map<int, std::str
                      QString("%1%").arg(pct), pct >= MinPercent ? QColor(120, 230, 120) : QColor(240, 120, 110));
         PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(unit * 0.9)));
         p.setFont(font);
-        QString line = gained > 0 ? QString("%1 gained %2 %3 EVs!").arg(mon ? MonName(*mon, names) : "").arg(gained).arg(StatNames[stat])
+        QString line = gained > 0 ? QString("%1 gained %2 %3 EVs!").arg(mon ? MonName(*mon) : "").arg(gained).arg(StatNames[stat])
                      : pct < MinPercent ? QString("Not quite - %1% needed. Try again!").arg(MinPercent)
                      : QString("No EVs gained.");
         OutlinedText(p, QRect(body.x(), body.y() + unit * 4.5, body.width(), unit * 1.5), Qt::AlignCenter, line);
@@ -838,11 +695,7 @@ void StatTraining::paint(QPainter& p, int w, int h, const std::map<int, std::str
 bool StatTraining::drawIcon(QPainter& p, QPointF c, qreal size, float bounce)
 {
     if (monCursor >= (int)party.size()) return false;
-    int sp = party[monCursor].species;
-    auto it = icons.find(sp);
-    if (it == icons.end())
-        it = icons.emplace(sp, QImage(QString::fromStdString(iconDir + "/" + std::to_string(sp) + ".png"))).first;
-    const QImage& img = it->second;
+    const QImage img = GameData::MonIconSheet(party[monCursor].species);
     if (img.isNull() || img.width() < 32 || img.height() < 32) return false;
     int k = std::max(1, int(size / 32 + 0.5));   // whole pixels, like the game's sprites
     int frame = img.height() >= 64 ? (frameCount / 12) % 2 : 0;
@@ -1010,54 +863,4 @@ void StatTraining::paintGame(QPainter& p, const QRect& a)
         break;
     }
     }
-}
-
-bool StatTraining::ReadPartyMon(const u8* pk, Mon& out, bool& nicknamed, bool& egg)
-{
-    u8 abcd[128];
-    u16 ext[42];
-    if (!Decode(pk, abcd, ext)) return false;
-    out = ReadMon(pk, abcd, ext);
-    const u32 iv = Rd32(abcd + 32 + 0x10);
-    nicknamed = iv & 0x80000000u;
-    egg = iv & 0x40000000u;
-    return true;
-}
-
-bool StatTraining::Looks(const u8* pk, int& species, int& form, bool& shiny)
-{
-    u8 abcd[128];
-    u16 ext[42];
-    if (!Decode(pk, abcd, ext)) return false;
-    const u32 pid = Rd32(pk), ids = Rd32(abcd + 4);   // block A +4 trainer ID, +6 secret ID
-    species = Rd16(abcd);
-    form = abcd[32 + 0x18] >> 3;
-    shiny = ((ids & 0xFFFF) ^ (ids >> 16) ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8;
-    return true;
-}
-
-int StatTraining::HeldItem(const u8* pk)
-{
-    u8 abcd[128];
-    u16 ext[42];
-    if (!Decode(pk, abcd, ext)) return -1;
-    return Rd16(abcd + 2);   // block A: species +0, held item +2
-}
-
-bool StatTraining::Nickname(const u8* pk, u16 out[11])
-{
-    u8 abcd[128];
-    u16 ext[42];
-    out[0] = 0;
-    if (!Decode(pk, abcd, ext)) return false;
-    if (!(Rd32(abcd + 32 + 0x10) & 0x80000000u)) return false;   // not nicknamed
-    int n = 0;
-    for (; n < 10; n++)
-    {
-        u16 c = Rd16(abcd + 64 + 2 * n);
-        if (c == 0xFFFF || c == 0) break;
-        out[n] = c;
-    }
-    out[n] = 0;
-    return n > 0;
 }

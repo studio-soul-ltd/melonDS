@@ -7,9 +7,8 @@
 #include <QJsonArray>
 #include <algorithm>
 #include <cmath>
-#include <fstream>
-#include <sstream>
 
+#include "GameData.h"
 #include "NDS.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
@@ -46,28 +45,7 @@ void TeamPreview::load(const std::string& romDir)
 {
     if (loaded || romDir.empty()) return;
     loaded = true;
-    iconDir = romDir + "/icons";
-    itemIconDir = romDir + "/item_icons";
-    typeIconDir = romDir + "/type_icons";
-    std::ifstream f(romDir + "/battle_data.tsv");
-    std::string line;
-    while (std::getline(f, line))
-    {
-        std::stringstream ss(line);
-        std::string kind, id, a, b;
-        std::getline(ss, kind, '\t'); std::getline(ss, id, '\t'); std::getline(ss, a, '\t');
-        if (kind.size() != 1 || id.empty()) continue;
-        int n = std::atoi(id.c_str());
-        switch (kind[0])
-        {
-        case 'S': species[n] = a; break;
-        case 'I': items[n] = a; break;
-        case 'T': typeNames[n] = a; break;
-        case 'Y': { std::stringstream ts(a); int t1 = -1, t2 = -1; ts >> t1 >> t2; if (t1 >= 0) speciesTypes[n] = {t1, t2 < 0 ? t1 : t2}; break; }
-        case 'N': std::getline(ss, b, '\t'); trainers[n] = {a, b}; break;   // class, name (gen_battle_data.trainer_lines)
-        }
-    }
-    if (!typeNames.count(17)) typeNames[17] = "Fairy";   // (T lines list the game's 17)
+    GameData::Open(romDir);
 }
 
 void TeamPreview::reset()
@@ -302,8 +280,8 @@ bool TeamPreview::typeKey(const QString&, int qtKey)
 
 QString TeamPreview::speciesName(unsigned sp) const
 {
-    auto it = species.find(int(sp));
-    return it != species.end() ? QString::fromStdString(it->second) : QString("#%1").arg(sp);
+    const QString n = GameData::SpeciesName(int(sp));
+    return n.isEmpty() ? QString("#%1").arg(sp) : n;
 }
 
 QString TeamPreview::ourName(int i) const
@@ -321,9 +299,9 @@ QString TeamPreview::ourName(int i) const
 QString TeamPreview::title() const
 {
     if (!info.title.isEmpty()) return info.title;   // a VS battle: the other player's name
-    auto it = trainers.find(int(info.trainer));
-    if (it == trainers.end()) return "Team preview";
-    return QString::fromStdString(it->second.first + " " + it->second.second);
+    const QString cls = GameData::Text(DUO_TEXT_TRAINER_CLASS, int(info.trainer)), name = GameData::Text(DUO_TEXT_TRAINER_NAME, int(info.trainer));
+    if (cls.isEmpty() && name.isEmpty()) return "Team preview";
+    return cls + " " + name;
 }
 
 QString TeamPreview::subtitle() const
@@ -334,25 +312,23 @@ QString TeamPreview::subtitle() const
     return QString("Pick %1 of your %2 · %3").arg(info.pick).arg(info.ourCount).arg(lead);
 }
 
-// PC icons: build/icons/<species>.png (32 x 64, two frames; forms use their species' icon, as
-// everywhere in the panel), the top frame drawn
-const QImage& TeamPreview::icon(unsigned sp)
+// PC icons (32 x 64, two frames; forms use their species' icon, as everywhere in the panel), the
+// top frame drawn
+QImage TeamPreview::icon(unsigned sp) { return GameData::MonIconSheet(int(sp)); }
+QImage TeamPreview::itemIcon(unsigned item) { return GameData::ItemIcon(int(item)); }
+QImage TeamPreview::typeIcon(int t) { return GameData::TypeIcon(t); }
+bool TeamPreview::typesOf(unsigned sp, int& t1, int& t2)
 {
-    auto it = icons.find(sp);
-    if (it == icons.end()) it = icons.emplace(sp, QImage(QString::fromStdString(iconDir + "/" + std::to_string(sp) + ".png"))).first;
-    return it->second;
+    DuoSpeciesFacts f;
+    if (sp > 0xFFFF || !duo_data_species(u16(sp), &f)) return false;
+    t1 = f.types[0];
+    t2 = f.types[1];
+    return true;
 }
-const QImage& TeamPreview::itemIcon(unsigned item)
+QString TeamPreview::typeName(int t)
 {
-    auto it = itemIcons.find(item);
-    if (it == itemIcons.end()) it = itemIcons.emplace(item, QImage(QString::fromStdString(itemIconDir + "/" + std::to_string(item) + ".png"))).first;
-    return it->second;
-}
-const QImage& TeamPreview::typeIcon(int t)
-{
-    auto it = typeIcons.find(t);
-    if (it == typeIcons.end()) it = typeIcons.emplace(t, QImage(QString::fromStdString(typeIconDir + "/type_" + std::to_string(t) + ".png"))).first;
-    return it->second;
+    const QString n = GameData::TypeName(t);
+    return !n.isEmpty() ? n : t == 17 ? QString("Fairy") : QString("?");   // (T lines list the game's 17)
 }
 
 // ---- painting ----
@@ -480,13 +456,15 @@ void TeamPreview::paintOurCard(QPainter& p, int i, const QRectF& r)
     const QString lv = QString("Lv. %1").arg(m.level);
     const float frac = m.maxHP ? std::clamp(float(m.hp) / m.maxHP, 0.f, 1.f) : 1.f;
     const QString hpText = fainted ? QString("Fainted") : QString("%1/%2").arg(m.hp).arg(m.maxHP);
-    auto it2 = speciesTypes.find(int(m.species));
-    const QString itemName = m.item ? (items.count(int(m.item)) ? QString::fromStdString(items[int(m.item)]) : QString("#%1").arg(m.item)) : QString("No item");
+    int ty1 = 0, ty2 = 0;
+    const bool typed = typesOf(m.species, ty1, ty2);
+    const QString item = m.item ? GameData::ItemName(int(m.item)) : QString();
+    const QString itemName = !m.item ? QString("No item") : item.isEmpty() ? QString("#%1").arg(m.item) : item;
     auto types = [&](qreal x, qreal y) {
-        if (it2 == speciesTypes.end()) return;
-        Pixels(p, QRectF(x, y, 32 * s, 16 * s), typeIcon(it2->second.first), QRect(0, 0, 32, 16));
-        if (it2->second.second != it2->second.first)
-            Pixels(p, QRectF(x + 36 * s, y, 32 * s, 16 * s), typeIcon(it2->second.second), QRect(0, 0, 32, 16));
+        if (!typed) return;
+        Pixels(p, QRectF(x, y, 32 * s, 16 * s), typeIcon(ty1), QRect(0, 0, 32, 16));
+        if (ty2 != ty1)
+            Pixels(p, QRectF(x + 36 * s, y, 32 * s, 16 * s), typeIcon(ty2), QRect(0, 0, 32, 16));
     };
     if (!upright)
     {
@@ -503,7 +481,7 @@ void TeamPreview::paintOurCard(QPainter& p, int i, const QRectF& r)
              m.item ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignCenter, itemName, 9, s, m.item ? Duo::Text : Duo::Dim);
         HPBar(p, QRectF(r.x() + 6 * s, r.y() + 86 * s, r.width() - 12 * s, 8 * s).toRect(), frac);
         Text(p, QRectF(r.x() + 3 * s, r.y() + 95 * s, r.width() - 6 * s, 11 * s), Qt::AlignCenter, hpText, 9, s, fainted ? Duo::Pink : Duo::Dim);
-        types(r.center().x() - (it2 != speciesTypes.end() && it2->second.second != it2->second.first ? 34 : 16) * s, r.y() + 108 * s);
+        types(r.center().x() - (typed && ty2 != ty1 ? 34 : 16) * s, r.y() + 108 * s);
         if (order >= 0)
         {
             Badge(p, QPointF(r.right() - 13 * s, r.y() + 13 * s), 10 * s, order + 1, lead, s);
@@ -560,14 +538,13 @@ void TeamPreview::paintTypesPopup(QPainter& p)
     if (popup < 0 || popup >= int(info.theirCount)) return;
     const qreal s = scale;
     const auto& m = info.theirs[popup];
-    auto it = speciesTypes.find(int(m.species));
     QString names;
     int t1 = -1, t2 = -1;
-    if (it != speciesTypes.end())
+    if (typesOf(m.species, t1, t2))
     {
-        t1 = it->second.first; t2 = it->second.second == t1 ? -1 : it->second.second;
-        names = QString::fromStdString(typeNames.count(t1) ? typeNames[t1] : "?");
-        if (t2 >= 0) names += " / " + QString::fromStdString(typeNames.count(t2) ? typeNames[t2] : "?");
+        if (t2 == t1) t2 = -1;
+        names = typeName(t1);
+        if (t2 >= 0) names += " / " + typeName(t2);
     }
     else names = "Types unknown";
     const QRectF c = theirRects[popup];

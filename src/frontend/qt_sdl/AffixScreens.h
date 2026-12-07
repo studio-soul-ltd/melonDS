@@ -49,6 +49,7 @@
 #include <QString>
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -64,12 +65,9 @@ public:
     // One affix as battle_data.tsv's A lines give it (src/affixes.json).
     struct Affix { int id = 0; bool prefix = true; QString weight, name, text; };
 
-    // Once: battle_data.tsv (A affixes, S species, T types, Y species types, M moves, I items,
-    // K abilities, B base stats, W growth rates, Q place names, L level caps, N trainers) and the
-    // icon folders in romDir.
+    // Once: the game data reader's tables (GameData::Open: names, moves, level caps, icons) and
+    // the forms' battle sprite entries.
     void load(const std::string& romDir);
-    // EXP at the start of `level` by the species' growth rate (W lines); tests' boost_party
-    melonDS::u32 levelExp(int species, int level) const { return expFor(species, level); }
     // Emulator thread, every frame outside battle: which screen is up and the Pokemon on it.
     // `playerState` = the field's player state (RouteDex::playerState; 0 = not known), `capOn` =
     // this save's level cap is on (the new-game settings). true = what shows changed.
@@ -118,7 +116,8 @@ public:
 
     // Shared with the battle panel (its foe affix pop-up): the affix whose shown name is `name`
     // ("the Flying Veteran" matches "the %type% Veteran"); null when none.
-    const Affix* affixByName(const QString& name) const;
+    static std::optional<Affix> affixByName(const QString& name);
+    static std::optional<Affix> affixOf(int id);   // none = an id the tables don't have
     // The tier word and colour Engine 9 uses everywhere (battle HP boxes, send-out messages):
     // 1 Trained = Duo Green, 2 Gifted = Duo Blue, 3 Champion = Duo Pink, 4 Legendary = Duo Amber.
     static QString TierName(int rarity);
@@ -158,15 +157,12 @@ private:
     void scan(melonDS::NDS* nds);
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, bool boxForm, Mon& out) const;
     bool readShown(melonDS::NDS* nds, melonDS::u32 work, melonDS::u32& record, Mon& out) const;
-    int levelFor(int species, melonDS::u32 exp) const;
-    melonDS::u32 expFor(int species, int level) const;
     QString speciesName(int sp) const;
     QString affixName(const Mon& m, int id) const;
     QString fullName(const Mon& m) const;
     QString capLine(const Mon& m, bool& capped) const;
-    const QImage& icon(int species);
-    const QImage& typeIcon(int t);
-    const QImage& itemIcon(int item);
+    static QImage icon(int species);   // GameData's icons (one cache for every screen)
+    static QImage typeIcon(int t);
     int tabCount() const { return 4; }
     void paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRects);
     void paintSummaryOverlays(QPainter& p, qreal winW, qreal winH);   // the type label, the credits
@@ -183,15 +179,6 @@ private:
     QRectF area;           // the top screen in the window (paint() fits the screens into it)
     QRectF bottomArea;     // the touch screen in the window (empty: not shown)
     QRectF drawnArea;      // where paint() last drew the summary / party card (window; its taps)
-    std::string iconDir, typeIconDir, itemIconDir;
-    std::map<int, Affix> affixes;
-    std::map<int, QString> species, typeNames, moveNames, items, abilities, places;
-    std::map<int, std::array<int, 2>> speciesTypes;
-    std::map<int, std::array<int, 6>> baseStats;
-    std::map<int, int> growth, moveType, movePP, moveCat;
-    std::map<int, std::pair<int, int>> caps;   // badges -> (level cap, trainer whose win lifts it)
-    std::map<int, QString> trainerNames;
-    std::map<int, QImage> icons, typeIcons, itemIcons;
 
     // what's found in RAM (scan(): every 15 frames while nothing is up)
     std::vector<melonDS::u32> procsys, staSub, plates, boxSeq;
@@ -275,9 +262,6 @@ private:
     // from the ROM the emulator runs (PokeSprite::romFile); empty until a ROM is there
     std::vector<QString> memoText, placeText[4];
     const melonDS::u8* textRom = nullptr;
-    std::map<int, QString> moveDesc;
-    std::map<int, int> movePower, moveAcc, movePrio;
-    std::map<int, QString> moveTarget;
     void loadRomText();
     QString placeName(int id) const;
     QString characteristic(const Mon& m) const;

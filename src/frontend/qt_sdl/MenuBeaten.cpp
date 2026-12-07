@@ -41,7 +41,7 @@
 
 #include "NDS.h"
 #include "PanelStyle.h"
-#include "StatTraining.h"
+#include "GameData.h"
 
 using namespace melonDS;
 using namespace MenuStyle;
@@ -116,15 +116,10 @@ public:
         }
         if (u32 party = r.rd32(gd + 0x194); MenuReader::ram(party))
         {
-            const int n = std::min<u32>(6, r.rd32(party + 4));
-            for (int i = 0; i < n; i++)
+            for (const DuoMon& g : GameData::Party(r.nds, party))
             {
-                u8 pk[220];
-                r.read(party + 8 + 220 * i, pk, 220);
-                StatTraining::Mon sm;
-                bool nick = false, egg = false;
                 Mon m;
-                if (StatTraining::ReadPartyMon(pk, sm, nick, egg)) { m.species = sm.species; m.level = sm.level; m.egg = egg; }
+                if (g.species) { m.species = g.species; m.level = g.level; m.egg = g.egg; }
                 d.party.push_back(m);
             }
         }
@@ -409,7 +404,6 @@ private:
     struct Hits { QRectF panel, button, badge; } hits;
     QImage logo;
     bool logoTried = false;
-    std::map<int, QImage> icons;
 
     void loadPictures(MenuHost& h)
     {
@@ -427,18 +421,8 @@ private:
         }
     }
 
-    // a PC icon (icons/<species>.png, two 32 x 32 frames: the first)
-    const QImage& icon(MenuHost& h, int sp)
-    {
-        auto it = icons.find(sp);
-        if (it == icons.end())
-        {
-            QImage img(QString::fromStdString(h.dataDir()) + "/icons/" + QString("%1.png").arg(sp));
-            if (img.width() >= 32 && img.height() >= 64) img = img.copy(0, 0, 32, 32);
-            it = icons.emplace(sp, img).first;
-        }
-        return it->second;
-    }
+    // a PC icon's first frame (GameData: the one icon cache)
+    static QImage icon(MenuHost&, int sp) { return GameData::MonIcon(sp); }
 
     // slow light rays turning behind the badge
     void paintRays(QPainter& p, const Canvas& c, QPointF at, qreal T, const QColor& you)

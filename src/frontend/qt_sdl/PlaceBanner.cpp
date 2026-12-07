@@ -16,6 +16,7 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 
+#include "GameData.h"
 #include "MenuScreens.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -185,14 +186,10 @@ qreal DrawChip(QPainter& p, const MenuStyle::Canvas& c, QPointF at, const Chip& 
 }
 }
 
-void PlaceBanner::addZone(int zone, int encFile, const std::string& name)
+// a zone's place name (battle_data.tsv Z lines, through the game data reader: GameData.h); "" unknown
+std::string PlaceBanner::PlaceOf(int zone)
 {
-    zones[zone] = {encFile, name};
-}
-
-void PlaceBanner::addEncounter(int encFile, int season, int lo, int hi)
-{
-    levels[encFile].push_back({season, {lo, hi}});
+    return zone < 0 ? std::string() : GameData::Text(DUO_TEXT_ZONE_PLACE, zone).toStdString();
 }
 
 void PlaceBanner::loadHeaders(NDS* nds)
@@ -246,8 +243,7 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
     s.valid = true;
     s.zone = zone;
     s.season = season & 3;
-    auto it = zones.find(zone);
-    s.name = it != zones.end() ? QString::fromStdString(it->second.name) : QString();
+    s.name = QString::fromStdString(PlaceOf(zone));
     if (s.name.isEmpty()) return;
     s.kind = kindOf(zone, s.name);
     s.kindWord = s.kind == KRoute ? "Route" : s.kind == KRanch ? "Ranch" : s.kind == KTown ? (s.name.endsWith(" City") ? "City" : "Town")
@@ -264,22 +260,19 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
     for (const Partner& pr : f.partners)
     {
         if (!pr.known) continue;
-        auto pz = zones.find(pr.zone);
-        if (pz != zones.end() && QString::fromStdString(pz->second.name) == s.name) { s.partner = QString::fromStdString(pr.name); break; }
+        if (QString::fromStdString(PlaceOf(pr.zone)) == s.name) { s.partner = QString::fromStdString(pr.name); break; }
     }
-    // a dungeon's wild levels (this season, else all)
-    if (it != zones.end())
+    // a dungeon's wild levels (this season, else all): its wild table's E lines (the game data reader)
+    if (const int file = duo_data_zone_encounters(u16(zone)); file >= 0)
     {
-        auto lv = levels.find(it->second.encFile);
-        if (lv != levels.end())
-        {
-            bool seasonal = false;
-            for (auto& e : lv->second) if (e.first > 0) seasonal = true;
-            int lo = 999, hi = 0;
-            for (auto& e : lv->second)
-                if (!seasonal || e.first == s.season) { lo = std::min(lo, e.second.first); hi = std::max(hi, e.second.second); }
-            if (hi > 0) { s.lvLo = lo; s.lvHi = hi; }
-        }
+        std::vector<DuoEncounter> lv(duo_data_encounters(u16(file), nullptr, 0));
+        lv.resize(std::min(lv.size(), duo_data_encounters(u16(file), lv.data(), lv.size())));
+        bool seasonal = false;
+        for (const DuoEncounter& e : lv) if (e.season > 0) seasonal = true;
+        int lo = 999, hi = 0;
+        for (const DuoEncounter& e : lv)
+            if (!seasonal || e.season == s.season) { lo = std::min(lo, int(e.min_level)); hi = std::max(hi, int(e.max_level)); }
+        if (hi > 0) { s.lvLo = lo; s.lvHi = hi; }
     }
     // a first visit (the route Pokedex's visited list hadn't got it): the postcard
     if (!pendingArrival.empty() && QString::fromStdString(pendingArrival) == s.name)
@@ -290,7 +283,7 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
     // how the player is doing here (the lettering's reminder; the NEW count on either)
     if (f.dex && nowNds && s.kind != KDungeon)
     {
-        const RouteDex::AreaStats st = f.dex->areaStats(nowNds, it->second.name);
+        const RouteDex::AreaStats st = f.dex->areaStats(nowNds, s.name.toStdString());
         s.kinds = st.kinds; s.seenN = st.seen; s.caughtN = st.caught; s.dexRead = st.dex;
         if (!s.arrival || s.fresh == 0) s.fresh = std::max(s.fresh, st.fresh);
     }
@@ -364,8 +357,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
             if (on && ps)
             {
                 int zone = Rd16(nds, ps);
-                auto it = zones.find(zone);
-                if (it != zones.end() && it->second.name == pendingPlace) { start(zone, season, f, true); changed = true; }
+                if (!pendingPlace.empty() && PlaceOf(zone) == pendingPlace) { start(zone, season, f, true); changed = true; }
             }
             pendingFresh = 0;
         }
@@ -480,18 +472,17 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     for (const Partner& pr : f.partners)
     {
         if (!pr.known) continue;
-        auto pz = zones.find(pr.zone);
-        if (pz == zones.end() || pz->second.name.empty()) continue;
+        const std::string theirs = PlaceOf(pr.zone);
+        if (theirs.empty()) continue;
         std::string& was = partnerPlace[pr.name];
-        if (was == pz->second.name) continue;
+        if (was == theirs) continue;
         const bool first = was.empty();
-        was = pz->second.name;
+        was = theirs;
         if (first || !on || !f.field) continue;
-        auto mine = zones.find(ps ? int(Rd16(nds, ps)) : -1);
-        if (mine != zones.end() && mine->second.name == pz->second.name) continue;   // they joined us: the chip says so
+        if (PlaceOf(ps ? int(Rd16(nds, ps)) : -1) == theirs) continue;   // they joined us: the chip says so
         if (toastGap.isValid() && toastGap.elapsed() < 10000) continue;
         toastName = QString::fromStdString(pr.name);
-        toastPlace = QString::fromStdString(pz->second.name);
+        toastPlace = QString::fromStdString(theirs);
         toastClock.start();
         toastGap.start();
         toastCount++;

@@ -11,9 +11,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <fstream>
-#include <sstream>
 
+#include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "MenuScreens.h"
@@ -55,7 +54,6 @@ u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask
 u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 2); return v; }
 u8 Rd8(NDS* nds, u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; }
 u32 Get32(const u8* p) { u32 v; memcpy(&v, p, 4); return v; }
-u16 Get16(const u8* p) { u16 v; memcpy(&v, p, 2); return v; }
 
 bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
 {
@@ -67,17 +65,6 @@ bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
             return Rd16(nds, at - HeapNameFromHeader) == HeapUsed;
     }
     return false;
-}
-
-// a Pokemon record's 128 block bytes: shuffled by the PID, XORed with an LCG keyed by the
-// checksum (the sum of the decrypted u16s); the party form's 84-byte battle part keyed by the PID
-const char* Orders[24] = {"ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC",
-                          "BCAD", "BCDA", "BDAC", "BDCA", "CABD", "CADB", "CBAD", "CBDA",
-                          "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"};
-void Crypt(u16* w, int n, u32 seed)
-{
-    u32 x = seed;
-    for (int i = 0; i < n; i++) { x = x * 0x41C64E6D + 0x6073; w[i] ^= x >> 16; }
 }
 
 // the game's text codes in a name: mostly Unicode; its own ♂ / ♀
@@ -262,99 +249,49 @@ void AffixScreens::load(const std::string& romDir)
 {
     if (loaded || romDir.empty()) return;
     loaded = true;
-    iconDir = romDir + "/icons";
-    typeIconDir = romDir + "/type_icons";
-    itemIconDir = romDir + "/item_icons";
-    std::ifstream f(romDir + "/battle_data.tsv");
-    std::string line;
-    while (std::getline(f, line))
-    {
-        std::vector<std::string> c;
-        std::stringstream ss(line);
-        std::string part;
-        while (std::getline(ss, part, '\t')) c.push_back(part);
-        if (c.size() < 3 || c[0].size() != 1) continue;
-        const int n = std::atoi(c[1].c_str());
-        const QString a = QString::fromStdString(c[2]);
-        switch (c[0][0])
-        {
-        case 'A':   // id, kind, weight, name, text (gen_battle_data.summary_lines)
-            if (c.size() >= 6)
-                affixes[n] = Affix{n, c[2] == "prefix", QString::fromStdString(c[3]), QString::fromStdString(c[4]),
-                                   QString::fromStdString(c[5])};
-            break;
-        case 'S': species[n] = a; break;
-        case 'T': typeNames[n] = a; break;
-        case 'I': items[n] = a; break;
-        case 'K': abilities[n] = a; break;
-        case 'Q': places[n] = a; break;
-        case 'X':   // a form's / the Egg's battle sprite entries: species, form, base, palette, shiny palette
-            if (c.size() >= 6)
-                sprites.setForm(n, std::atoi(c[2].c_str()), PokeSprite::Entries{std::atoi(c[3].c_str()), std::atoi(c[4].c_str()), std::atoi(c[5].c_str())});
-            break;
-        case 'W': growth[n] = std::atoi(c[2].c_str()); break;
-        case 'N': if (c.size() >= 4) trainerNames[n] = QString::fromStdString(c[3]); break;
-        case 'L': if (c.size() >= 4) caps[n] = {std::atoi(c[2].c_str()), std::atoi(c[3].c_str())}; break;
-        case 'Y': { std::stringstream ts(c[2]); int t1 = -1, t2 = -1; ts >> t1 >> t2; if (t1 >= 0) speciesTypes[n] = {t1, t2 < 0 ? t1 : t2}; break; }
-        case 'B':
-        {
-            std::stringstream bs(c[2]);
-            std::array<int, 6> b{};
-            for (int& v : b) bs >> v;
-            baseStats[n] = b;
-            break;
-        }
-        case 'M':   // id, name, type, category, power, target, accuracy, pp, ...
-            moveNames[n] = a;
-            if (c.size() >= 9)
-            {
-                moveType[n] = std::atoi(c[3].c_str());
-                moveCat[n] = c[4] == "physical" ? 1 : c[4] == "special" ? 2 : 0;
-                movePP[n] = std::atoi(c[8].c_str());
-                // the summary's move details (SummaryExtras.inl): power, target, accuracy, priority, description
-                movePower[n] = std::atoi(c[5].c_str());
-                moveTarget[n] = QString::fromStdString(c[6]);
-                moveAcc[n] = std::atoi(c[7].c_str());
-                if (c.size() >= 10) movePrio[n] = std::atoi(c[9].c_str());
-                if (c.size() >= 11) moveDesc[n] = QString::fromStdString(c[10]);
-            }
-            break;
-        }
-    }
-    if (!typeNames.count(17)) typeNames[17] = "Fairy";
+    GameData::Open(romDir);
+    GameData::SpriteForms(sprites);
     clock.start();
 }
 
-const AffixScreens::Affix* AffixScreens::affixByName(const QString& name) const
+std::optional<AffixScreens::Affix> AffixScreens::affixOf(int id)
 {
-    for (const auto& [id, a] : affixes)
+    const QString kind = GameData::Text(DUO_TEXT_AFFIX_KIND, id);
+    if (kind.isEmpty()) return std::nullopt;
+    return Affix{id, kind == "prefix", GameData::Text(DUO_TEXT_AFFIX_WEIGHT, id), GameData::Text(DUO_TEXT_AFFIX_NAME, id),
+                 GameData::Text(DUO_TEXT_AFFIX_TEXT, id)};
+}
+
+std::optional<AffixScreens::Affix> AffixScreens::affixByName(const QString& name)
+{
+    for (int id : GameData::List(DUO_LIST_AFFIXES))
     {
-        if (a.name == name) return &a;
-        const int at = a.name.indexOf("%type%");
-        if (at >= 0)
+        const QString n = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
+        const int at = n.indexOf("%type%");
+        bool match = n == name;
+        if (!match && at >= 0)
         {
-            const QString head = a.name.left(at), tail = a.name.mid(at + 6);
-            if (name.startsWith(head) && name.endsWith(tail) && name.size() > head.size() + tail.size()) return &a;
+            const QString head = n.left(at), tail = n.mid(at + 6);
+            match = name.startsWith(head) && name.endsWith(tail) && name.size() > head.size() + tail.size();
         }
+        if (match) return affixOf(id);
     }
-    return nullptr;
+    return std::nullopt;
 }
 
 QString AffixScreens::speciesName(int sp) const
 {
-    auto it = species.find(sp);
-    return it != species.end() ? it->second : QString("#%1").arg(sp);
+    const QString n = GameData::SpeciesName(sp);
+    return n.isEmpty() ? QString("#%1").arg(sp) : n;
 }
 
 QString AffixScreens::affixName(const Mon& m, int id) const
 {
-    auto it = affixes.find(id);
-    if (it == affixes.end()) return QString();
-    QString n = it->second.name;
+    QString n = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
     if (n.contains("%type%"))
     {
-        auto t = typeNames.find(m.veteranType);
-        n.replace("%type%", t != typeNames.end() ? t->second : QString("?"));
+        const QString t = typeName(m.veteranType);
+        n.replace("%type%", m.veteranType >= 0 ? t : QString("?"));
     }
     return n;
 }
@@ -368,137 +305,52 @@ QString AffixScreens::fullName(const Mon& m) const
     return s;
 }
 
-// EXP needed for `level` by the species' growth rate (the game's six formulas)
-u32 AffixScreens::expFor(int sp, int n) const
-{
-    auto g = growth.find(sp);
-    const int rate = g != growth.end() ? g->second : 0;
-    const double n3 = double(n) * n * n;
-    double e = n3;
-    switch (rate)
-    {
-    case 1:   // erratic
-        e = n <= 50 ? n3 * (100 - n) / 50 : n <= 68 ? n3 * (150 - n) / 100 : n <= 98 ? n3 * ((1911 - 10 * n) / 3) / 500 : n3 * (160 - n) / 100;
-        break;
-    case 2:   // fluctuating
-        e = n <= 15 ? n3 * ((n + 1) / 3 + 24) / 50 : n <= 36 ? n3 * (n + 14) / 50 : n3 * ((n / 2) + 32) / 50;
-        break;
-    case 3: e = 1.2 * n3 - 15.0 * n * n + 100.0 * n - 140; break;   // medium slow
-    case 4: e = 0.8 * n3; break;                                    // fast
-    case 5: e = 1.25 * n3; break;                                   // slow
-    default: break;                                                 // medium fast
-    }
-    return n <= 1 ? 0 : u32(std::max(0.0, e));
-}
-
-int AffixScreens::levelFor(int sp, u32 exp) const
-{
-    int lv = 1;
-    while (lv < 100 && expFor(sp, lv + 1) <= exp) lv++;
-    return lv;
-}
-
+// The record at `at` read by the game data reader (a box's has its level and stats worked out
+// from the tables there); the screen keeps its own view of it (Mon).
 bool AffixScreens::readMon(NDS* nds, u32 at, bool boxForm, Mon& m) const
 {
     m = Mon();
-    if (!InRAM(at)) return false;
-    u8 rec[PartyRecord];
-    for (u32 i = 0; i < (boxForm ? BoxRecord : PartyRecord); i++) rec[i] = Rd8(nds, at + i);
-    const u32 pid = Get32(rec);
-    const u16 chk = Get16(rec + 6);
-    u16 w[64];
-    memcpy(w, rec + 8, 128);
-    Crypt(w, 64, chk);
-    u16 sum = 0;
-    for (u16 v : w) sum += v;
-    if (sum != chk || chk == 0) return false;
-    u8 abcd[128];
-    const char* o = Orders[((pid & 0x3E000) >> 13) % 24];
-    for (int j = 0; j < 4; j++) memcpy(abcd + 32 * (o[j] - 'A'), (u8*)w + 32 * j, 32);
-    const u8 *A = abcd, *B = abcd + 32, *C = abcd + 64, *D = abcd + 96;
+    DuoMon d;
+    if (!InRAM(at) || !GameData::Record(nds, at, d, !boxForm)) return false;
     m.valid = true;
     m.boxForm = boxForm;
-    m.pid = pid;
-    m.species = Get16(A);
-    m.item = Get16(A + 2);
-    m.tid = Get16(A + 4);
-    m.sid = Get16(A + 6);
-    m.shiny = ((u32(m.tid) ^ u32(m.sid) ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8);   // (Gen 5's rule)
-    m.exp = Get32(A + 8);
-    m.ability = A[0x0D] | ((B[0x1A] >> 2) & 3) << 8;   // (abilities 256+: bits 8-9 in bits 2-3 of record 0x42, docs/SAVE_BLOCK.md "Abilities 256+")
-    for (int i = 0; i < 6; i++) m.evs[i] = A[0x10 + i];
-    // the level cap's banked EXP (Engine 12, docs/SAVE_BLOCK.md "Banked EXP"): 16 bits in units of
-    // 32 EXP, low byte block C +0x16, high byte block D +0x1E (engine/host gamemon.rs banked_exp)
-    m.banked = (u32(C[0x16]) | u32(D[0x1E]) << 8) * 32;
-    for (int i = 0; i < 4; i++) { m.moves[i] = Get16(B + 2 * i); m.pp[i] = B[8 + i]; m.ppUps[i] = B[0xC + i]; }
-    const u32 iv = Get32(B + 0x10);
-    for (int i = 0; i < 6; i++) m.ivs[i] = (iv >> (5 * i)) & 31;
-    m.egg = iv & 0x40000000u;
-    m.nicknamed = iv & 0x80000000u;
-    m.gender = (B[0x18] & 4) ? 2 : (B[0x18] & 2) ? 1 : 0;
-    m.form = B[0x18] >> 3;
-    m.nature = B[0x19] % 25;
-    // Engine 9 (docs/SAVE_BLOCK.md): rarity + Veteran type at B +0x1B, prefixes B +0x1C..1F,
-    // suffixes C +0x1C..1F; an id this build doesn't know is left out
-    m.rarity = B[0x1B] & 7;
-    m.veteranType = (B[0x1B] >> 3) - 1;
-    for (int i = 0; i < 4; i++)
-    {
-        if (B[0x1C + i] && affixes.count(B[0x1C + i])) m.prefixes.push_back(B[0x1C + i]);
-        if (C[0x1C + i] && affixes.count(C[0x1C + i])) m.suffixes.push_back(C[0x1C + i]);
-    }
-    if (m.rarity > 4 || !affixesOn) { m.rarity = 0; m.prefixes.clear(); m.suffixes.clear(); }   // (the new-game settings: affixes off)
-    for (int i = 0; i < 11; i++)
-    {
-        const u16 c = Get16(C + 2 * i);
-        if (c == 0xFFFF || c == 0) break;
-        m.nickname += NameChar(c);
-    }
-    for (int i = 0; i < 8; i++)
-    {
-        const u16 c = Get16(D + 2 * i);
-        if (c == 0xFFFF || c == 0) break;
-        m.ot += NameChar(c);
-    }
-    m.metPlace = Get16(D + 0x18);
-    m.metLevel = D[0x1C] & 0x7F;
-    // the Trainer Memo and the rest (AffixScreens.h Mon; docs/SAVE_BLOCK.md's record layout)
-    for (int i = 0; i < 3; i++) { m.eggDate[i] = D[0x10 + i]; m.metDate[i] = D[0x13 + i]; }
-    m.eggPlace = Get16(D + 0x16);
-    m.pokerus = D[0x1A];
-    m.ball = D[0x1B];
-    m.otFemale = D[0x1C] & 0x80;
-    m.fateful = B[0x18] & 1;
-    m.markings = A[0x0E] & 0x3F;
-    m.ribbons = 0;
-    for (u32 bits : {Get32(A + 0x1C), Get32(B + 0x14), Get32(C + 0x18)})
-        for (; bits; bits &= bits - 1) m.ribbons++;
-    if (!boxForm)
-    {
-        u16 ext[42];
-        memcpy(ext, rec + 0x88, 84);
-        Crypt(ext, 42, pid);
-        m.level = ext[2] & 0xFF;
-        m.hp = ext[3];
-        for (int k = 0; k < 6; k++) m.stats[k] = ext[4 + k];
-    }
-    else
-    {
-        // the box form has no battle part: level from EXP, stats by the game's formulas
-        m.level = levelFor(m.species, m.exp);
-        auto b = baseStats.find(m.species);
-        if (b != baseStats.end())
-            for (int k = 0; k < 6; k++)
-            {
-                const int core = (2 * b->second[k] + m.ivs[k] + m.evs[k] / 4) * m.level / 100;
-                if (k == 0) { m.stats[0] = m.species == 292 ? 1 : core + m.level + 10; continue; }
-                int s = core + 5;
-                const int inc = m.nature / 5, dec = m.nature % 5;
-                if (inc != dec) { if (k - 1 == inc) s = s * 110 / 100; if (k - 1 == dec) s = s * 90 / 100; }
-                m.stats[k] = s;
-            }
-        m.hp = m.stats[0];
-    }
+    m.pid = d.pid;
+    m.species = d.species;
+    m.item = d.item;
+    m.tid = d.tid;
+    m.sid = d.sid;
+    m.shiny = d.shiny;
+    m.exp = d.experience;
+    m.banked = d.banked_exp;   // the level cap's banked EXP (docs/SAVE_BLOCK.md "Banked EXP")
+    m.ability = d.ability;
+    for (int i = 0; i < 4; i++) { m.moves[i] = d.moves[i]; m.pp[i] = d.pp[i]; m.ppUps[i] = d.pp_ups[i]; }
+    for (int i = 0; i < 6; i++) { m.evs[i] = d.evs[i]; m.ivs[i] = d.ivs[i]; m.stats[i] = d.stats[i]; }
+    m.egg = d.egg;
+    m.nicknamed = d.nicknamed;
+    m.gender = d.gender;
+    m.form = d.form;
+    m.nature = d.nature % 25;
+    // Engine 9 (docs/SAVE_BLOCK.md): rarity, Veteran type and the affixes this build knows
+    m.rarity = d.rarity;
+    m.veteranType = GameData::Signed(d.veteran_type);
+    m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
+    m.suffixes.assign(d.suffixes, d.suffixes + std::min<int>(d.suffix_count, 4));
+    if (!affixesOn) { m.rarity = 0; m.prefixes.clear(); m.suffixes.clear(); }   // (the new-game settings: affixes off)
+    m.nickname = GameData::Name(d.nickname, 11);
+    m.ot = GameData::Name(d.ot_name, 8);
+    m.metPlace = d.met_place;
+    m.metLevel = d.met_level;
+    // the Trainer Memo and the rest (AffixScreens.h Mon)
+    for (int i = 0; i < 3; i++) { m.eggDate[i] = d.egg_date[i]; m.metDate[i] = d.met_date[i]; }
+    m.eggPlace = d.egg_place;
+    m.pokerus = d.pokerus;
+    m.ball = d.ball;
+    m.otFemale = d.ot_female;
+    m.fateful = d.fateful;
+    m.markings = d.markings;
+    m.ribbons = d.ribbons;
+    m.level = d.level;
+    m.hp = d.hp;
     return m.species > 0 && m.level > 0 && m.level <= 100;
 }
 
@@ -1013,11 +865,11 @@ QString AffixScreens::capLine(const Mon& m, bool& capped) const
 {
     capped = false;
     if (!capOn || badges < 0) return QString();
-    auto c = caps.find(badges);
-    if (c == caps.end()) return QString();
-    const int cap = c->second.first;
-    auto who = trainerNames.find(c->second.second);
-    const QString until = who != trainerNames.end() ? " until " + who->second + " is beaten" : QString();
+    uint32_t leader = 0;
+    const int cap = badges > 255 ? 0 : duo_data_level_cap(u8(badges), &leader);
+    if (cap == 0) return QString();
+    const QString who = GameData::Text(DUO_TEXT_TRAINER_NAME, int(leader));
+    const QString until = who.isEmpty() ? QString() : " until " + who + " is beaten";
     QString s;
     if (m.level >= cap) { capped = true; s = "Capped" + until; }
     else s = QString("Cap Lv %1").arg(cap) + until;
@@ -1111,24 +963,8 @@ QJsonObject AffixScreens::state() const
 
 // --- painting -------------------------------------------------------------------------------
 
-const QImage& AffixScreens::icon(int sp)
-{
-    auto it = icons.find(sp);
-    if (it == icons.end()) it = icons.emplace(sp, QImage(QString::fromStdString(iconDir + "/" + std::to_string(sp) + ".png"))).first;
-    return it->second;
-}
-const QImage& AffixScreens::typeIcon(int t)
-{
-    auto it = typeIcons.find(t);
-    if (it == typeIcons.end()) it = typeIcons.emplace(t, QImage(QString::fromStdString(typeIconDir + "/type_" + std::to_string(t) + ".png"))).first;
-    return it->second;
-}
-const QImage& AffixScreens::itemIcon(int item)
-{
-    auto it = itemIcons.find(item);
-    if (it == itemIcons.end()) it = itemIcons.emplace(item, QImage(QString::fromStdString(itemIconDir + "/" + std::to_string(item) + ".png"))).first;
-    return it->second;
-}
+QImage AffixScreens::icon(int sp) { return GameData::MonIconSheet(sp); }
+QImage AffixScreens::typeIcon(int t) { return GameData::TypeIcon(t); }
 
 void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
 {
@@ -1268,8 +1104,8 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     if (m.shiny && !m.egg) Text(p, QRectF(pic.right() - 96 * s, pic.top() + 8 * s, 86 * s, 18 * s), Qt::AlignRight | Qt::AlignVCenter, "SHINY", 13, s, Duo::Pink);
     QString where = m.gender == 0 ? QString::fromUtf8("♂") : m.gender == 1 ? QString::fromUtf8("♀") : QString();
     where += (where.isEmpty() ? "" : " · ") + QString(Natures[m.nature]);
-    auto pl = places.find(m.metPlace);
-    if (pl != places.end() && m.metLevel) where += QString(" · Caught on %1, Lv %2").arg(pl->second).arg(m.metLevel);
+    const QString pl = GameData::Text(DUO_TEXT_PLACE, m.metPlace);
+    if (!pl.isEmpty() && m.metLevel) where += QString(" · Caught on %1, Lv %2").arg(pl).arg(m.metLevel);
     Text(p, QRectF(pic.left() + 8 * s, pic.bottom() - 34 * s, pic.width() - 16 * s, 24 * s), Qt::AlignCenter, where, 13, s, Duo::Dim);
     // the tier word, the nickname, the full affixed name
     if (!plain) Text(p, c.r(46, 278, 302, 20), Qt::AlignLeft | Qt::AlignVCenter, TierName(m.rarity).toUpper(), 15, s, tier);
@@ -1277,24 +1113,23 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     Text(p, c.r(46, 334, 302, 40), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, fullName(m), 15, s, Duo::Dim, false);
     // its types, ability and held item
     {
-        auto ty = speciesTypes.find(m.species);
-        if (ty != speciesTypes.end())
+        DuoSpeciesFacts ty;
+        if (duo_data_species(u16(m.species), &ty))
         {
             // our type badges, 30 across, on the line under the full name (tap one: its name,
             // paintTypeTip; slots 0-1 = the card's)
             qreal x = 46;
-            for (int k = 0; k < (ty->second[0] == ty->second[1] ? 1 : 2); k++)
+            for (int k = 0; k < (ty.types[0] == ty.types[1] ? 1 : 2); k++)
             {
-                const int t = ty->second[k];
+                const int t = ty.types[k];
                 const QRectF at = c.r(x, 375, 30, 30);
                 typeDrawn[k] = TypeHit{TypeMark(p, at.left(), at.center().y(), at.height(), t, typeIcon(t)), t};
                 x += TypeMarkStep(t, 30, 10);
             }
         }
-        auto ab = abilities.find(m.ability);
-        Text(p, c.r(46, 408, 302, 20), Qt::AlignLeft | Qt::AlignVCenter, ab != abilities.end() ? ab->second : QString(), 14, s, Duo::Text);
-        auto it = items.find(m.item);
-        Text(p, c.r(46, 408, 302, 20), Qt::AlignRight | Qt::AlignVCenter, m.item && it != items.end() ? it->second : QString("No item"), 14, s, Duo::Dim);
+        Text(p, c.r(46, 408, 302, 20), Qt::AlignLeft | Qt::AlignVCenter, GameData::AbilityName(m.ability), 14, s, Duo::Text);
+        const QString item = m.item ? GameData::ItemName(m.item) : QString();
+        Text(p, c.r(46, 408, 302, 20), Qt::AlignRight | Qt::AlignVCenter, item.isEmpty() ? QString("No item") : item, 14, s, Duo::Dim);
     }
     // level, the level cap and the EXP bar (amber and full when capped)
     bool capped = false;
@@ -1306,12 +1141,12 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     double frac = 1;
     if (!capped && m.level < 100)
     {
-        const u32 lo = expFor(m.species, m.level), hi = expFor(m.species, m.level + 1);
+        const u32 lo = duo_data_level_exp(u16(m.species), u8(m.level)), hi = duo_data_level_exp(u16(m.species), u8(m.level + 1));
         frac = hi > lo ? std::clamp(double(m.exp - std::min(m.exp, lo)) / double(hi - lo), 0.0, 1.0) : 1.0;
     }
     if (frac > 0) Rounded(p, QRectF(bar.x(), bar.y(), bar.width() * frac, bar.height()), 4 * s, capped ? Duo::Amber : Duo::Blue);
     Text(p, c.r(46, 484, 302, 20), Qt::AlignLeft | Qt::AlignVCenter, capped ? QString("EXP held at the cap") :
-         m.level < 100 ? QString("%1 EXP to Lv %2").arg(expFor(m.species, m.level + 1) - std::min(m.exp, expFor(m.species, m.level + 1))).arg(m.level + 1) : QString(), 12, s, Duo::Dim);
+         m.level < 100 ? QString("%1 EXP to Lv %2").arg(duo_data_level_exp(u16(m.species), u8(m.level + 1)) - std::min(m.exp, duo_data_level_exp(u16(m.species), u8(m.level + 1)))).arg(m.level + 1) : QString(), 12, s, Duo::Dim);
 
     paintStrip(p, c.o, s, m, keepRects);   // the party strip (SummaryExtras.inl)
 
@@ -1406,7 +1241,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
                 {
                     const int col2 = twoCols ? int(k % 2) : 0;
                     if (col2 == 0 && k) { rowY += rowH + 8; rowH = 0; }
-                    const Affix& a = affixes.at(ids[k]);
+                    const Affix a = affixOf(ids[k]).value_or(Affix{ids[k]});
                     const qreal x = px + col2 * (colW + 12);
                     QString weight = a.weight == "rare" ? " · rare" : a.weight == "uncommon" ? " · uncommon" : "";
                     const qreal th = WrappedHeight(p, a.text, (colW - 28) * s, textPx, s) / s;

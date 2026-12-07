@@ -12,6 +12,7 @@
 #include <cstring>
 #include <set>
 #include <QJsonArray>
+#include "GameData.h"
 
 #include <QDir>
 #include <QFont>
@@ -283,11 +284,6 @@ QFont TextUI::pixelFont(int unit) const
 int TextUI::fontUnit(qreal sy) const
 {
     return std::max(1, int(sy + 0.5));
-}
-
-void TextUI::addItem(int id, const std::string& name, const std::string& desc, int price)
-{
-    items[id] = {QString::fromStdString(name), QString::fromStdString(desc), price};
 }
 
 // Candidate structs: every printer task and every heap block we read, in main RAM.
@@ -892,7 +888,7 @@ void TextUI::frame(NDS* nds, bool enabled)
             for (Message& m : s.messages) m.panel = true;   // the shop has only the clerk's window
             int id = s.shopList.itemIds[s.shopList.cursor];
             s.shop.showDesc = !msgOpen && !s.shop.qtyOpen && s.shop.descBox.w && windowOpen(nds, s.shop.descBox)
-                              && items.count(id) && !items[id].desc.isEmpty();
+                              && !GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, id).isEmpty();
         }
         if (!any) scanTimer = 0;   // nothing valid any more: look again next frame
         // a message printed to its end (or waiting for A) with no menu yet: a Yes / No or a list
@@ -1674,34 +1670,28 @@ namespace
 const QColor TextColor(64, 64, 72), ShadowColor(120, 128, 150, 55), HighlightColor(40, 104, 224);
 }
 
-const QImage& TextUI::itemIcon(int item)
+// an item's facts and words from the game data reader (GameData.h: battle_data.tsv I lines)
+std::optional<TextUI::Item> TextUI::itemOf(int item)
 {
-    auto it = itemIcons.find(item);
-    if (it == itemIcons.end())
-        it = itemIcons.emplace(item, QImage(QString::fromStdString(itemIconDir + "/" + std::to_string(item) + ".png"))).first;
-    return it->second;
+    DuoItemFacts f;
+    if (item < 0 || item > 0xFFFF || !duo_data_item(u16(item), &f)) return std::nullopt;
+    return Item{GameData::ItemName(item), GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, item), int(f.price)};
 }
 
 void TextUI::paintIcon(QPainter& p, int item, const QRectF& area)
 {
-    const QImage& img = itemIcon(item);
+    const QImage img = GameData::ItemIcon(item);
     if (img.isNull()) return;
     // the art doesn't sit in the middle of its 32x32 cell: centre its visible pixels
-    auto bb = iconBounds.find(item);
-    if (bb == iconBounds.end())
-    {
-        int x0 = img.width(), y0 = img.height(), x1 = -1, y1 = -1;
-        for (int y = 0; y < img.height(); y++)
-            for (int x = 0; x < img.width(); x++)
-                if (qAlpha(img.pixel(x, y)) > 0)
-                {
-                    x0 = std::min(x0, x); x1 = std::max(x1, x);
-                    y0 = std::min(y0, y); y1 = std::max(y1, y);
-                }
-        QRect r = x1 < 0 ? img.rect() : QRect(QPoint(x0, y0), QPoint(x1, y1));
-        bb = iconBounds.emplace(item, r).first;
-    }
-    const QRect& vis = bb->second;
+    int x0 = img.width(), y0 = img.height(), x1 = -1, y1 = -1;
+    for (int y = 0; y < img.height(); y++)
+        for (int x = 0; x < img.width(); x++)
+            if (qAlpha(img.pixel(x, y)) > 0)
+            {
+                x0 = std::min(x0, x); x1 = std::max(x1, x);
+                y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+    const QRect vis = x1 < 0 ? img.rect() : QRect(QPoint(x0, y0), QPoint(x1, y1));
     int k = std::max(1, int(std::min(area.width(), area.height()) / 32));   // whole pixels
     QPointF c = area.center() - QPointF((vis.x() + vis.width() / 2.0) * k, (vis.y() + vis.height() / 2.0) * k);
     QRectF dst(std::round(c.x()), std::round(c.y()), img.width() * k, img.height() * k);
@@ -1882,8 +1872,8 @@ void TextUI::paintShop(QPainter& p, int winW, int winH, int)
     int item = sh.qtyOpen && sh.qtyItem > 0 ? sh.qtyItem : (sel >= 0 ? L.itemIds[g[sel]] : -1);
     if (item <= 0) return;
     int row = sel >= 0 ? g[sel] : -1;
-    auto found = items.find(item);
-    QString name = found != items.end() ? found->second.name : (row >= 0 ? L.items[row] : QString());
+    const std::optional<Item> found = itemOf(item);
+    QString name = found ? found->name : (row >= 0 ? L.items[row] : QString());
     qreal y = 37;
     qreal iconH = sh.qtyOpen ? 32 : 40;
     paintIcon(p, item, R(12, y - 2, 76, y - 2 + iconH));
@@ -1921,9 +1911,9 @@ void TextUI::paintShop(QPainter& p, int winW, int winH, int)
              Qt::AlignRight | Qt::AlignVCenter, TextColor);
         return;
     }
-    if (found != items.end() && !found->second.desc.isEmpty())
+    if (found && !found->desc.isEmpty())
     {
-        QString desc = found->second.desc;
+        QString desc = found->desc;
         desc.replace('\n', ' ');
         QRectF dr = R(6, y, 82, bottom - 3);
         QFont df = small;
@@ -1947,8 +1937,8 @@ QRectF TextUI::frameRect(const Box& b, int winW, int winH) const
 // A held card: the item large, with its name, price / count and description, over the grid
 void TextUI::paintItemPopup(QPainter& p, const QRectF& area, int item, qreal s, const QString& extra)
 {
-    auto f = items.find(item);
-    if (f == items.end()) return;
+    const std::optional<Item> f = itemOf(item);
+    if (!f) return;
     const int unit = std::max(1, int(s + 0.5));
     p.save();
     {
@@ -1968,7 +1958,7 @@ void TextUI::paintItemPopup(QPainter& p, const QRectF& area, int item, qreal s, 
     QRectF head(r.left() + pad * 2 + icon, r.top() + pad, r.right() - pad - (r.left() + pad * 2 + icon), icon);
     p.setFont(big);
     p.setPen(TextColor);
-    p.drawText(head.adjusted(0, 0, 0, -icon / 2), Qt::AlignLeft | Qt::AlignVCenter, f->second.name);
+    p.drawText(head.adjusted(0, 0, 0, -icon / 2), Qt::AlignLeft | Qt::AlignVCenter, f->name);
     p.setFont(small);
     p.setPen(QColor(40, 104, 224));
     p.drawText(head.adjusted(0, icon / 2, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, extra);
@@ -1978,14 +1968,14 @@ void TextUI::paintItemPopup(QPainter& p, const QRectF& area, int item, qreal s, 
     {
         QFont df = pixelFont(u);
         QFontMetricsF fm(df);
-        if (fm.boundingRect(desc, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, f->second.desc).height() <= desc.height() || u == 1)
+        if (fm.boundingRect(desc, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, f->desc).height() <= desc.height() || u == 1)
         {
             p.setFont(df);
             break;
         }
     }
     p.setPen(TextColor);
-    p.drawText(desc, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, f->second.desc);
+    p.drawText(desc, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, f->desc);
     p.restore();
 }
 
@@ -2052,6 +2042,15 @@ void TextUI::paint(QPainter& p, int winW, int winH)
 // dip through black like the game's own scene changes: the old one fades out (FadeOutMs),
 // the new one fades in (FadeInMs). Into and out of the game's own screens they cross-fade.
 namespace { const int FadeOutMs = 200, FadeInMs = 260; }
+namespace
+{
+// A species' name from the reader's tables, `fallback` when they don't have it.
+QString SpeciesOr(int species, const QString& fallback)
+{
+    const QString n = GameData::SpeciesName(species);
+    return n.isEmpty() ? fallback : n;
+}
+}
 
 QString TextUI::sceneKey(const State& s)
 {
@@ -2363,8 +2362,8 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     popupCardRect = QRectF();
     if (duoPopups)   // the item card, the heal note (FieldPopups.h)
         popupCardRect = fieldPopups.paintCards(p, QRectF(0, 0, winW, winH), QSizeF(paintW, paintH), messageRects,
-                               [this](int item) -> const QImage& { return itemIcon(item); },
-                               [this](int item) { auto it = items.find(item); return it != items.end() ? it->second.name : QString("Item %1").arg(item); });
+                               [](int item) { return GameData::ItemIcon(item); },
+                               [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); });
     if (state.menu.valid && duoPopups)
     {
         // the game's Yes / No and lists as Duotone popups; the rows' rects take the taps as before
@@ -2682,7 +2681,7 @@ void TextUI::paintBag(QPainter& p, int winW, int winH, int)
         p.setPen(QPen(edge, width));
         p.drawPath(path);
     };
-    auto sellPrice = [&](int item) { auto f = items.find(item); return f != items.end() ? f->second.price / 2 : 0; };
+    auto sellPrice = [&](int item) { const std::optional<Item> f = itemOf(item); return f ? f->price / 2 : 0; };
 
     // a backdrop: the bag replaces the whole top screen
     p.fillRect(QRectF(0, 0, winW, winH), QColor(70, 104, 168));
@@ -2789,8 +2788,8 @@ void TextUI::paintBag(QPainter& p, int winW, int winH, int)
     {
         int count = 0;
         for (int i = 0; i < n; i++) if (b.ids[i] == item) count = b.counts[i];
-        auto found = items.find(item);
-        QString name = found != items.end() ? found->second.name : QString::number(item);
+        const std::optional<Item> found = itemOf(item);
+        QString name = found ? found->name : QString::number(item);
         qreal room = bottom - detTop;   // short panel (selling + talking): a smaller icon
         qreal y = detTop + 3;
         qreal iconH = room < 90 ? 20 : room < 120 ? 28 : 38;
@@ -2835,16 +2834,16 @@ void TextUI::paintBag(QPainter& p, int winW, int winH, int)
                      Qt::AlignRight | Qt::AlignVCenter, TextColor);
             }
         }
-        else if (found != items.end() && !found->second.desc.isEmpty() && y < bottom - 12)
+        else if (found && !found->desc.isEmpty() && y < bottom - 12)
         {
             QRectF dr = R(6, y, 82, bottom - 3);
             QFont df = small;
             for (int u = std::max(1, unit * 2 / 3); u > 1; u--)
             {
                 df = pixelFont(u);
-                if (QFontMetricsF(df).boundingRect(dr, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, found->second.desc).height() <= dr.height()) break;
+                if (QFontMetricsF(df).boundingRect(dr, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, found->desc).height() <= dr.height()) break;
             }
-            text(df, found->second.desc, dr, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, TextColor);
+            text(df, found->desc, dr, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, TextColor);
         }
     }
 
@@ -4469,15 +4468,15 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
         if (method >= 1 && method <= 3) return "Friendship";
         if (method == 8 || method == 19 || method == 20)
         {
-            auto it = items.find(param);
-            return it != items.end() ? it->second.name : QString("An item");
+            const std::optional<Item> it = itemOf(param);
+            return it ? it->name : QString("An item");
         }
         if (method == 5 || method == 6) return "Trade";
         return "Special";
     };
     auto moveOf = [&](int id) -> std::pair<QString, int> {
-        auto it = moveNames.find(id);
-        return it != moveNames.end() ? it->second : std::pair<QString, int>{QString("Move %1").arg(id), 0};
+        GameData::MoveInfo mi;
+        return GameData::Move(id, mi) ? std::pair<QString, int>{mi.name, mi.type} : std::pair<QString, int>{QString("Move %1").arg(id), 0};
     };
     auto drawCard = [&](int which, qreal alpha)
     {
@@ -4580,7 +4579,7 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
                     p.drawImage(QRectF(cell.center().x() - sz.width() / 2, cell.bottom() - sz.height(), sz.width(), sz.height()), stg.pic);
                     p.restore();
                 }
-                const QString nm = speciesNames.count(stg.species) ? speciesNames.at(stg.species) : QString("#%1").arg(stg.species);
+                const QString nm = SpeciesOr(stg.species, QString("#%1").arg(stg.species));
                 shadowText(QRectF(cell.left(), cell.bottom() + 2 * s, cw, sfm.height()), Qt::AlignHCenter | Qt::AlignVCenter,
                            sfm.elidedText(nm, Qt::ElideRight, cw - 4 * s), k == 0 ? QColor(248, 248, 250) : QColor(200, 204, 216));
                 if (k > 0)
@@ -4869,7 +4868,7 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     }
     QFont big = pixelFont(unit), small = pixelFont(std::max(1, unit * 2 / 3)), name = pixelFont(unit * 2);
     qreal right = card.right() - 12 * s;
-    const QString title = nm.species ? QString("What do you want to name %1?").arg(speciesNames.count(nm.species) ? speciesNames[nm.species] : QString("it"))
+    const QString title = nm.species ? QString("What do you want to name %1?").arg(SpeciesOr(nm.species, QString("it")))
                         : nm.rival ? QString("What's his name?") : QString("What's your name?");
     {
         // the title in the pixel font, scaled down only if it still doesn't fit

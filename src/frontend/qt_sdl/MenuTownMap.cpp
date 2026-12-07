@@ -52,6 +52,7 @@
 #include <QJsonArray>
 #include <QPainterPath>
 
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScreens.h"
 #include "NDS.h"
@@ -124,8 +125,6 @@ struct MapDb
     std::map<int, Row> rows;        // by the table's zone (the first row of a zone stays)
     std::vector<QString> text;      // the Town Map's text, lines joined with spaces
     std::vector<QString> rawText;   // ... as the game breaks them
-    std::string dir;
-    std::map<int, QImage> monIcons;
     bool ok = false;                // the table, the text and the map's pictures are in this ROM
 
     void load(const u8* r, u32 len)
@@ -194,19 +193,8 @@ struct MapDb
     }
     QString line(int i) const { return i >= 0 && i < int(text.size()) ? text[i] : QString(); }
 
-    // the PC icon's first frame (<ROM dir>/icons)
-    const QImage& monIcon(const std::string& romDir, int sp)
-    {
-        if (romDir != dir) { dir = romDir; monIcons.clear(); }
-        auto it = monIcons.find(sp);
-        if (it == monIcons.end())
-        {
-            QImage img(QString::fromStdString(dir) + QString("/icons/%1.png").arg(sp));
-            if (!img.isNull() && img.height() >= 64) img = img.copy(0, 0, img.width(), img.height() / 2);
-            it = monIcons.emplace(sp, img).first;
-        }
-        return it->second;
-    }
+    // the PC icon's first frame (GameData: the one icon cache)
+    static QImage monIcon(const std::string&, int sp) { return GameData::MonIcon(sp); }
 };
 MapDb& Db()
 {

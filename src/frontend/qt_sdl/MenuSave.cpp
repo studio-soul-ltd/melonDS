@@ -36,12 +36,12 @@
 #include <cmath>
 #include <map>
 
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
 #include "PokeSprite.h"
-#include "StatTraining.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -104,17 +104,8 @@ public:
         if (u32 pt = r.d32(SaveData::OffPlayTime); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
         if (u32 party = r.d32(SaveData::OffParty); MenuReader::ram(party))
         {
-            const int n = std::min<u32>(6, r.rd32(party + 4));
-            for (int i = 0; i < n; i++)
-            {
-                u8 pk[220];
-                r.read(party + 8 + 220 * i, pk, 220);
-                StatTraining::Mon sm;
-                bool nick = false, egg = false;
-                int species = 0;
-                if (StatTraining::ReadPartyMon(pk, sm, nick, egg)) species = egg ? 0 : sm.species;
-                d.party.push_back(species);
-            }
+            for (const DuoMon& g : GameData::Party(r.nds, party))
+                d.party.push_back(g.egg ? 0 : g.species);
         }
         if (!r.d32(SaveData::OffGameData)) return false;
         // the game's save writer, while it saves (the ring's progress)
@@ -268,7 +259,6 @@ public:
     void paintPanel(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     {
         const Theme& t = h.theme();
-        loadTsv(h.dataDir());
         const QColor acc = t.accent(AccentSave);
         p.setRenderHint(QPainter::Antialiasing);
         const qreal W = c.phone ? 596 : 440, H = c.phone ? 544 : 536, pad = c.phone ? 26 : 22;
@@ -326,7 +316,7 @@ public:
             if (i >= int(data.party.size())) bg.setAlphaF(0.35);
             p.setBrush(bg);
             p.drawEllipse(ctr, ir, ir);
-            if (i < int(data.party.size())) drawIcon(p, h, data.party[i], ctr, ir * 1.8);
+            if (i < int(data.party.size())) drawIcon(p, data.party[i], ctr, ir * 1.8);
         }
         cy += ir * 2 + c.u(14);
         auto fact = [&](const QString& k, const QString& v, const QColor& col) {
@@ -441,7 +431,6 @@ public:
     void paintBubble(QPainter& p, const Canvas& c, MenuHost& h, bool keep, QPointF head, qreal ds)
     {
         const Theme& t = h.theme();
-        loadTsv(h.dataDir());
         const QColor acc = t.accent(AccentSave);
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         p.setRenderHint(QPainter::Antialiasing);
@@ -754,8 +743,8 @@ private:
     }
     QString place() const
     {
-        auto it = zones.find(data.zone);
-        return it != zones.end() ? it->second : QString("Unova");
+        const QString place = GameData::Text(DUO_TEXT_ZONE_PLACE, data.zone);
+        return place.isEmpty() ? QString("Unova") : place;
     }
     QString lastSaved(MenuHost& h)
     {
@@ -776,28 +765,10 @@ private:
         lastSavedText = slot > 0 ? QString("%1 · Slot %2").arg(when).arg(slot) : when;
         return lastSavedText;
     }
-    void loadTsv(const std::string& dir)
-    {
-        if (tsvLoaded == dir) return;
-        tsvLoaded = dir;
-        zones.clear();
-        QFile f(QString::fromStdString(dir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
-        while (!f.atEnd())
-        {
-            const QByteArray line = f.readLine();
-            if (!line.startsWith("Z\t")) continue;
-            const QList<QByteArray> cols = line.trimmed().split('\t');   // Z, zone, encounter file, place name
-            if (cols.size() >= 4) zones[cols[1].toInt()] = QString::fromUtf8(cols[3]);
-        }
-    }
-    void drawIcon(QPainter& p, MenuHost& host, int species, QPointF ctr, qreal size)
+    static void drawIcon(QPainter& p, int species, QPointF ctr, qreal size)
     {
         if (species <= 0) return;
-        auto it = icons.find(species);
-        if (it == icons.end())
-            it = icons.emplace(species, QImage(QString::fromStdString(host.dataDir() + "/icons/" + std::to_string(species) + ".png"))).first;
-        const QImage& img = it->second;
+        const QImage img = GameData::MonIcon(species);
         if (img.isNull() || img.width() < 32 || img.height() < 32) return;
         const qreal dv = PanelStyle::DeviceScale(p);
         MenuIcons::DrawCentred(p, ctr, std::max(1, int(std::lround(size * dv / 32))), img, QRect(0, 0, 32, 32));
@@ -808,9 +779,6 @@ private:
     bool padShown = false, running = false;   // running: our Save was sent (the game's save runs)
     QString message, lastSavedText;
     qint64 savedAt = 0;
-    std::map<int, QString> zones;
-    std::map<int, QImage> icons;
-    std::string tsvLoaded;
     QRectF saveRect, cancelRect, closeRect, panelRect;
 };
 

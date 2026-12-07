@@ -45,7 +45,8 @@ struct Side
     QString artists, animators, shiny, confidence, reviewers, earlier, formName;   // names "; "-separated
 };
 
-// battle_data.tsv's V (credits) and S (species names) lines in romDir; again only when the file changed
+// battle_data.tsv's V (credits) lines, from the game data reader (GameData.h, opened on romDir);
+// read again when its tables change
 void Load(const std::string& romDir);
 // one side's credits; null = not one of ours (the game's own sprite)
 const Side* Find(int species, int form, bool back);

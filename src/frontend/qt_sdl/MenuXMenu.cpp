@@ -35,7 +35,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
-#include "StatTraining.h"
+#include "GameData.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -104,26 +104,10 @@ public:
         }
         if (u32 party = r.d32(XMenuData::OffParty); MenuReader::ram(party))
         {
-            const int n = std::min<u32>(6, r.rd32(party + 4));
-            for (int i = 0; i < n; i++)
+            for (const DuoMon& g : GameData::Party(r.nds, party))
             {
-                u8 pk[220];
-                r.read(party + 8 + 220 * i, pk, 220);
                 Mon m;
-                StatTraining::Mon sm;
-                bool nick = false, egg = false;
-                if (StatTraining::ReadPartyMon(pk, sm, nick, egg)) { m.species = egg ? 0 : sm.species; m.egg = egg; }
-                // the battle stats part (+0x88, 84 bytes) is encrypted by an LCG keyed by the PID:
-                // current HP = its 4th u16, max HP the 5th
-                u32 pid = pk[0] | pk[1] << 8 | pk[2] << 16 | u32(pk[3]) << 24, seed = pid;
-                u16 w[5];
-                for (int j = 0; j < 5; j++)
-                {
-                    seed = seed * 0x41C64E6D + 0x6073;
-                    w[j] = u16(pk[0x88 + 2 * j] | pk[0x89 + 2 * j] << 8) ^ u16(seed >> 16);
-                }
-                m.hp = w[3];
-                m.maxHp = w[4];
+                if (g.species) { m.species = g.egg ? 0 : g.species; m.egg = g.egg; m.hp = g.hp; m.maxHp = g.stats[0]; }
                 d.party.push_back(m);
             }
         }
@@ -553,10 +537,7 @@ private:
     void drawIcon(QPainter& p, MenuHost& host, int species, QPointF ctr, qreal size)
     {
         if (species <= 0) return;
-        auto it = icons.find(species);
-        if (it == icons.end())
-            it = icons.emplace(species, QImage(QString::fromStdString(host.dataDir() + "/icons/" + std::to_string(species) + ".png"))).first;
-        const QImage& img = it->second;
+        const QImage img = GameData::MonIconSheet(species);
         if (img.isNull() || img.width() < 32 || img.height() < 32) return;
         // the PC icon's first frame, its drawing (not its frame: the game draws it low in the 32 x 32)
         // centred in the ring, at a whole number of device pixels
@@ -581,7 +562,6 @@ private:
     int focus = 0;
     bool padShown = false;
     QString message;
-    std::map<int, QImage> icons;   // GUI thread
     std::vector<QRectF> entryRects;
     QRectF duoRects[DuoCount], panelRect, closeRect;
 };

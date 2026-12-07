@@ -18,8 +18,8 @@
       clouds stay a locked panel with a dot per trainer until the area's trainers are beaten.
 
     Data: RouteDex (zones, wild tables, seen areas, trainers per zone: battle_data.tsv Z / E / R
-    lines; the page is its friend), names / types from battle_data.tsv (S / T / Y), pictures from
-    <ROM dir>/icons and type_icons, the sprite from the ROM (PokeSprite), caught / seen from the
+    lines; the page is its friend), names, types and pictures from the game data reader (GameData.h:
+    S / Y lines, icons/, type_icons/), the sprite from the ROM (PokeSprite), caught / seen from the
     Pokedex in RAM (our save block's record 1 through the IRONSAVE mailbox, else the game's own
     arrays), trainers beaten from the game's trainer flags, a dungeon's odds from the engine
     (duo_dungeon_info: the tables the battles roll with).
@@ -39,6 +39,7 @@
 #include <QJsonDocument>
 #include <QPainterPath>
 
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
 #include "MenuTownMap.h"
@@ -64,7 +65,7 @@ using PanelStyle::Duo::Pink;
 
 namespace
 {
-// RouteDex's methods (MethodKeys): 0 grass, 1 dark grass, 2 rustling grass, 3 surf, 4 surf
+// RouteDex's methods (the reader's DuoEncounter.method): 0 grass, 1 dark grass, 2 rustling grass, 3 surf, 4 surf
 // ripples, 5 fishing, 6 fishing ripples. The page's four groups, and the chip a card gets when
 // its method isn't the group's plain one.
 enum Group { GGrass = 0, GShaking, GSurf, GFish, GroupCount };
@@ -100,63 +101,11 @@ void DungeonKey(QPainter& p, QPointF at, qreal r, const QColor& edge)
     p.restore();
 }
 
-// Names, types and pictures (read once per ROM folder)
-struct DexDb
+// a species' name from the game data reader (GameData.h), else its number
+QString SpeciesNamed(int sp)
 {
-    std::string dir;
-    std::map<int, QString> species, typeName;
-    std::map<int, std::pair<int, int>> types;
-    std::map<int, QImage> monIcons, typeIcons;
-
-    void load(const std::string& romDir)
-    {
-        if (dir == romDir) return;
-        dir = romDir;
-        species.clear(); typeName.clear(); types.clear(); monIcons.clear(); typeIcons.clear();
-        QFile f(QString::fromStdString(romDir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly)) return;
-        while (!f.atEnd())
-        {
-            const QList<QByteArray> c = f.readLine().trimmed().split('\t');
-            if (c.size() < 3 || c[0].size() != 1) continue;
-            const int id = c[1].toInt();
-            if (c[0][0] == 'S') species[id] = QString::fromUtf8(c[2]);
-            else if (c[0][0] == 'T') typeName[id] = QString::fromUtf8(c[2]);
-            else if (c[0][0] == 'Y')
-            {
-                const QList<QByteArray> t = c[2].split(' ');
-                if (t.size() >= 2) types[id] = {t[0].toInt(), t[1].toInt()};
-            }
-        }
-    }
-    QString name(int sp) const
-    {
-        auto it = species.find(sp);
-        return it != species.end() ? it->second : QString("#%1").arg(sp);
-    }
-    // the PC icon's first frame (the file holds two, one above the other)
-    const QImage& monIcon(int sp)
-    {
-        auto it = monIcons.find(sp);
-        if (it == monIcons.end())
-        {
-            QImage img(QString::fromStdString(dir) + QString("/icons/%1.png").arg(sp));
-            if (!img.isNull() && img.height() >= 64) img = img.copy(0, 0, img.width(), img.height() / 2);
-            it = monIcons.emplace(sp, img).first;
-        }
-        return it->second;
-    }
-    const QImage& typeIcon(int type)
-    {
-        auto it = typeIcons.find(type);
-        if (it == typeIcons.end()) it = typeIcons.emplace(type, QImage(QString::fromStdString(dir) + QString("/type_icons/type_%1.png").arg(type))).first;
-        return it->second;
-    }
-};
-DexDb& Db()
-{
-    static DexDb db;
-    return db;
+    const QString name = GameData::SpeciesName(sp);
+    return name.isEmpty() ? QString("#%1").arg(sp) : name;
 }
 }  // namespace
 
@@ -284,7 +233,6 @@ public:
         hostNow = &h;
         dexData = h.routeDex();
         const Theme& t = h.theme();
-        Db().load(h.dataDir());
         p.setRenderHint(QPainter::Antialiasing);
         MenuStyle::Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()));
         Hits H;
@@ -794,7 +742,7 @@ private:
             {
                 QJsonArray cards;
                 for (const Card& cd : a.groups[g])
-                    cards.append(QJsonObject{{"species", cd.species}, {"name", Db().name(cd.species)}, {"method", cd.method}, {"lo", cd.lo}, {"hi", cd.hi},
+                    cards.append(QJsonObject{{"species", cd.species}, {"name", SpeciesNamed(cd.species)}, {"method", cd.method}, {"lo", cd.lo}, {"hi", cd.hi},
                                              {"chance", cd.chance}, {"status", statusOf(cd.species)}, {"new", isNew(cd.species, s.name)}});
                 gj["cards"] = cards;
             }
@@ -895,7 +843,7 @@ private:
         p.setBrush(QColor(0, 0, 0, 50));
         p.setPen(QPen(status ? Mix(t.frame, t.textDim, 0.25) : t.frame, std::max<qreal>(1, c.u(2)), status ? Qt::SolidLine : Qt::DotLine));
         p.drawEllipse(r);
-        if (status) MenuIcons::Draw(p, r.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), Db().monIcon(sp));
+        if (status) MenuIcons::Draw(p, r.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), GameData::MonIcon(sp));
         else { Font(p, c, 12); Text(p, r, Qt::AlignCenter, "?", t.textDim); }
         p.restore();
     }
@@ -1390,7 +1338,7 @@ private:
             MenuStyle::DrawSelection(p, path, std::max<qreal>(1, c.u(3)), t, true);
         }
         else card(p, c, t, r);
-        const QString name = Db().name(cd.species);
+        const QString name = SpeciesNamed(cd.species);
         const QString lv = cd.lo == cd.hi ? QString("LV %1").arg(cd.lo) : QString("LV %1–%2").arg(cd.lo).arg(cd.hi);
         const QString chipText = MethodChip[cd.method];
         const bool isNewHere = isNew(cd.species, s.name);
@@ -1453,17 +1401,17 @@ private:
         const QRectF nameBox = c.phone ? QRectF(pic.right() + c.u(20), r.top() + c.u(26), r.right() - pic.right() - c.u(30), c.u(32))
                                        : QRectF(r.left() + pad, pic.bottom() + c.u(6), r.width() - 2 * pad, c.u(26));
         Font(p, c, c.phone ? 26 : 20);
-        Text(p, nameBox, (c.phone ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, Db().name(cd->species), st ? MenuStyle::White : t.textDim);
+        Text(p, nameBox, (c.phone ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, SpeciesNamed(cd->species), st ? MenuStyle::White : t.textDim);
         const QRectF typeBox = c.phone ? QRectF(nameBox.left(), nameBox.bottom() + c.u(6), nameBox.width(), c.u(32))
                                        : QRectF(r.left() + pad, nameBox.bottom() + c.u(2), r.width() - 2 * pad, c.u(32));
-        auto ty = Db().types.find(cd->species);
-        if (st && ty != Db().types.end())
+        DuoSpeciesFacts ty;
+        if (st && duo_data_species(u16(cd->species), &ty))
         {
-            const bool two = ty->second.first != ty->second.second;
+            const bool two = ty.types[0] != ty.types[1];
             const qreal iw = c.u(66), gap = c.u(6), total = two ? 2 * iw + gap : iw;   // (the game's 32 x 16 icons, twice their size at k = 1)
             qreal x = c.phone ? typeBox.left() : typeBox.center().x() - total / 2;
-            MenuIcons::Draw(p, QRectF(x, typeBox.top(), iw, typeBox.height()), Db().typeIcon(ty->second.first));
-            if (two) MenuIcons::Draw(p, QRectF(x + iw + gap, typeBox.top(), iw, typeBox.height()), Db().typeIcon(ty->second.second));
+            MenuIcons::Draw(p, QRectF(x, typeBox.top(), iw, typeBox.height()), GameData::TypeIcon(ty.types[0]));
+            if (two) MenuIcons::Draw(p, QRectF(x + iw + gap, typeBox.top(), iw, typeBox.height()), GameData::TypeIcon(ty.types[1]));
         }
         else { Font(p, c, 12); Text(p, typeBox, (c.phone ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, "? ? ?", t.textDim); }
 
@@ -1509,7 +1457,7 @@ private:
         }
         if (!rom || !spriteOk || spriteFront.frames.empty())
         {
-            MenuIcons::Draw(p, box, Db().monIcon(species));
+            MenuIcons::Draw(p, box, GameData::MonIcon(species));
             return;
         }
         spriteShown = true;

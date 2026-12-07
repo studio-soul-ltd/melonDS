@@ -15,7 +15,7 @@
 
 #include "NDS.h"
 #include "PanelStyle.h"
-#include "StatTraining.h"
+#include "GameData.h"
 
 using namespace melonDS;
 namespace Duo = PanelStyle::Duo;
@@ -96,11 +96,8 @@ void ChampionDemo::frame(NDS* nds, bool loaded, bool onNow, bool showMessage, co
             const u32 party = setup ? Rd32(nds, setup + SetupFoeParty) : 0;
             if (InRAM(party) && Rd32(nds, party + 4) >= 1)
             {
-                u8 pk[220];
-                for (int i = 0; i < 220; i++) pk[i] = nds->MainRAM[(party + 8 + i) & nds->MainRAMMask];
-                StatTraining::Mon m;
-                bool nick = false, egg = false;
-                if (StatTraining::ReadPartyMon(pk, m, nick, egg) && m.species > 0) foeSpecies = m.species;
+                const std::vector<DuoMon> foes = GameData::Party(nds, party);   // (the game data reader: GameData.h)
+                if (!foes.empty() && foes[0].species > 0) foeSpecies = foes[0].species;
             }
         }
     }

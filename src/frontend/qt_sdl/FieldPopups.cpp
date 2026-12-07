@@ -595,7 +595,7 @@ std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSiz
 }
 
 QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
-                               const std::function<const QImage&(int)>& icon, const std::function<QString(int)>& name)
+                               const std::function<QImage(int)>& icon, const std::function<QString(int)>& name)
 {
     QRectF cardRect;
     Card cd;

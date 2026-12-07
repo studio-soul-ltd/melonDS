@@ -243,10 +243,8 @@ public:
         d.results = r.d32(PartyData::OffResults);
         for (int i = 0; i < 11; i++) d.checks[i] = r.d8(PartyData::OffChecks + i);
         // the party's Pokemon, found and decoded by the game data reader (GameData.h)
-        const DuoGameMemory mem = GameData::Memory(r.nds);
-        DuoMon got[6];
-        const int n = std::max(0, duo_reader_party(&mem, party, got));
-        for (int i = 0; i < n; i++)
+        const std::vector<DuoMon> got = GameData::Party(r.nds, party);
+        for (int i = 0; i < int(got.size()); i++)
         {
             const DuoMon& g = got[i];
             Mon m;
@@ -395,7 +393,6 @@ public:
     {
         host = &h;
         const Theme& t = h.theme();
-        GameData::Open(h.dataDir());
         const Layout L = layout(c);
         Hits hits;
         p.setRenderHint(QPainter::Antialiasing);

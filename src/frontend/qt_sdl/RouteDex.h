@@ -12,7 +12,7 @@
 //
 // The zone comes from patches/IronField.dll (src/code/field in the hack): a mailbox tagged
 // "IRONZONE" holding the player state's address (zone = u16 at +0). Zone names and encounter
-// tables come from battle_data.tsv (Z and E lines). Seen areas are kept in route_dex_seen.txt
+// tables come from battle_data.tsv (Z and E lines) through the game data reader (sync()). Seen areas are kept in route_dex_seen.txt
 // next to the ROM.
 
 #include <bitset>
@@ -31,12 +31,10 @@ class RouteDex
 public:
     struct Entry { int season, method, species, minLv, maxLv, chance; };
 
-    // battle_data.tsv lines (called by BattlePanel::load)
-    void addZone(int zone, int encFile, const std::string& name);
-    void addEncounter(int encFile, int season, const std::string& method, int species, int lo, int hi, int chance);
-    // overworld trainers on a map (battle_data.tsv R lines): an area's shaking grass is shown
-    // only once all of its trainers are beaten
-    void addTrainers(int zone, const std::vector<int>& ids) { zoneTrainers[zone] = ids; }
+    // zones, wild tables and overworld trainers (battle_data.tsv Z / E / R lines) read again from
+    // the game data reader (GameData.h): BattlePanel calls it, under its lock, whenever the reader's
+    // tables change. An area's shaking grass is shown only once all of its trainers are beaten.
+    void sync();
     void setSaveFile(const std::string& path);
 
     // (the old overlay's "open": the page is a menu screen now, so this is never true; kept so
@@ -56,7 +54,7 @@ public:
     // The season the wild tables are read for (0 spring .. 3 winter: the host clock's month % 4)
     static int Season();
     // (the old overlay's drawing and touch: nothing now, the page is MenuRouteDex.cpp)
-    void paint(QPainter&, int, int, const std::map<int, std::string>&) {}
+    void paint(QPainter&, int, int) {}
     void touchDown(int, int) {}
     void touchMove(int, int) {}
     void touchUp(int, int) {}

@@ -22,6 +22,7 @@
 #include <atomic>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include <QPainter>
@@ -284,11 +285,11 @@ private:
     static constexpr int FoeCentre = 4, AllyCentre = 5;
     struct Step { int kind; melonDS::u32 handler, sub; int x, y; int timer; int tries = 0; };   // tap: handler / sub = the screen it was made on
     struct MoveInfo { std::string name; int type = 0; std::string target, category, desc; int power = 0, accuracy = 0, pp = 0, priority = 0; };
+    static std::optional<MoveInfo> moveOf(int id);   // from the game data reader (GameData::Move); none = unknown id
 
     // requests from the GUI (handled on the emulator thread)
     enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50 };
 
-    void load(const std::string& path);
     bool locate(melonDS::NDS* nds);
     // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's mailbox (IRONDIRC,
     // src/code/ai/direct.cpp), found like IRONBATL (the live copy's frame counter moves); the
@@ -419,7 +420,6 @@ private:
     // so while "<player> used the <ball>." or "Gotcha! ..." is up the box moves to the top left
     // (msgTop eases 0 bottom .. 1 top). Ball names = the I lines' battle pocket 1 (Poke Balls).
     qreal msgTop = 0;
-    std::vector<QString> ballNames;
     bool ballMessage(const QString& text) const;
     bool flashOn = false;                // a damage range flashes on an HP bar (keep redrawing)
     // --- the Bag / Pokemon panels (2026-12-01, the user's BagCats / BagItems / PartyPanel /
@@ -450,9 +450,6 @@ private:
     std::vector<std::pair<QRectF, int>> sideHits() const;   // the same in window pixels, from the window's size (paintWin)
     std::vector<std::pair<QRectF, int>> sideDrawn;   // tests: the parts as the window last drew them at rest (window px; state side_panel.drawn)
     int playerSex = -1;                  // 0 Nate, 1 Rosa (the save's player block +0x21)
-    struct ItemB { QString name, desc; int bits = 0; };   // battle bag pockets: 1 balls, 2 battle items, 4 HP / PP, 8 status
-    std::map<int, ItemB> itemB;
-    std::map<int, QImage> itemIconCache, monIconCache;
     std::string dataDir;                 // the ROM's folder (item_icons/, icons/)
     struct Drive { int kind = 0, x = 0, y = 0, n = 0, timer = 0, tries = 0; };   // 0 tap, 1 wait n frames, 2 wait for the Bag / party screen, 3 show the game's screen, 4 done
     std::deque<Drive> drive;
@@ -462,8 +459,6 @@ private:
     void sideOpen(int which);
     void runDrive(EmuInstance* inst, melonDS::NDS* nds, const State& s);
     void sidePad(melonDS::u32 pressed);
-    const QImage& itemIcon(int id);
-    const QImage& monIcon(int species);
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
     bool padUsed = false;                // the D-pad moved the highlight on this screen (moves: show its details)
     bool targetsByCircle = false;        // Settings, Game "Targets next to the circle" (Duotone.TargetsByCircle)
@@ -636,9 +631,7 @@ private:
     // front / back: its Fight test (front sprite) / As mine test (back sprite) has been battled;
     // done = both (only then is it ticked off and sent to the bottom; one of them = cyan)
     struct TestMon { int species = 0; int form = 0; bool done = false, front = false, back = false; unsigned problems = 0; std::string label; int still = 0; };
-    std::map<std::pair<int, int>, int> testStills;
     std::vector<TestMon> testMons;
-    std::vector<TestMon> testForms;      // forms with sprites of ours ("F" lines in battle_data.tsv)
     int testFightingForm = 0;
     std::string testDir, testFile;
     int testFighting = 0;                // species of the test battle asked for (0 none)
@@ -731,20 +724,14 @@ private:
     QPainterPath buttonShapes[6], backShape, shiftShape, megaShape;   // wide: the buttons as drawn (window pixels; else empty)
 
     bool loaded = false;
+    uint32_t dataGeneration = 0;         // the reader store last synced into routeDex (duo_data_generation: changes on a hot reload)
     std::string fontDir;                 // Duotone assets/ (the pixel font)
-    std::string typeIconDir;             // build/type_icons: the game's type / category icons (make build)
-    std::map<std::string, QImage> typeIcons;   // painting thread: loaded on first use
-    const QImage& typeIcon(const std::string& name);
     // the move description scrolls sideways (a ticker) when it doesn't fit: painting thread
     int tickerMove = -1;                 // the move id it's scrolling for (restarts on a change)
     std::chrono::steady_clock::time_point tickerStart;
     bool tickerRunning = false;          // version() keeps changing while it scrolls
     melonDS::u16 chosenMove = 0;         // last move picked through the panel (for its targets)
-    std::map<int, std::pair<int, int>> speciesTypes;   // battle_data.tsv Y lines
-    std::vector<std::vector<int>> typeChart;           // C lines: [attacking][defending], 0/2/4/8 (x4 = x1)
     int effectiveness(int moveType, const Mon& target) const;   // x4 units: 0, 1 (1/4), 2, 4, 8, 16; -1 unknown
-    std::map<int, MoveInfo> moveInfo;
-    std::map<int, std::pair<int, int>> megaStones;   // Mega Stone item -> (species, Mega form) (G lines)
     // Mega Evolution's screen effect (IronFx.h): the field Pokemon's forms last frame (a Mega
     // form appearing = the swap), the one whose stone is reacting (waits for its swap)
     struct FxSeen { melonDS::u32 rec = 0; melonDS::u16 species = 0; melonDS::u8 form = 0; };
@@ -822,8 +809,6 @@ private:
     std::string creditsRomDir;           // (battle_data.tsv's folder, for the page's data)
     bool megaUsed = false;               // our side Mega Evolved this battle (once per battle)
     bool megaOn = false;                 // the Mega button is on (sent with the next move picked)
-    std::map<int, std::string> speciesNames;
-    std::map<int, QString> abilityNames;   // K lines (battle_data.tsv): the ability tabs' names
     // --- the ability tabs (2026-12-03, the lead: the game's own "X's Ability" pop-up replaced).
     // The game draws its pop-up on the top screen's BG2 (ours: map rows 14-17, slid in by BG2HOFS
     // 144 -> 0) and BG3 (the foe's: rows 6-9, BG3HOFS 368 -> 0), nothing else on those layers in a
@@ -933,7 +918,7 @@ public:
     // (src/code/field/widescreen.cpp)
     void setScreenAspects(float top, float bottom) { std::lock_guard<std::mutex> lock(mutex); topAspectShown = top; bottomAspectShown = bottom; }
     // tests only (the control port): the party to `level` (StatTraining::boostParty)
-    int testBoostParty(melonDS::NDS* nds, int level, int lead = 0) { std::lock_guard<std::mutex> lock(mutex); return training.boostParty(nds, level, lead, [this](int sp, int lv) { return affixScreens.levelExp(sp, lv); }); }
+    int testBoostParty(melonDS::NDS* nds, int level, int lead = 0) { std::lock_guard<std::mutex> lock(mutex); return training.boostParty(nds, level, lead); }
     // the event editor's debug mode: "Reached step n" banner at the top of the game; a click on it
     // is counted (controlState banner_clicks / banner_event) and the editor opens that event
     void showBanner(const QString& title, const QString& sub, const QString& event)

@@ -32,7 +32,7 @@ namespace melonDS { class NDS; }
 class TeamPreview
 {
 public:
-    // Once: battle_data.tsv (S names, Y types, I items, N trainers) and the icon folders in romDir.
+    // Once: the game data reader's tables (GameData::Open: names, types, items, trainers, icons).
     void load(const std::string& romDir);
     // Emulator thread, every frame: reads the engine's preview. true = what shows changed.
     bool update(melonDS::NDS* nds);
@@ -74,23 +74,18 @@ private:
     QString subtitle() const;
     QString ourName(int i) const;
     QString speciesName(unsigned sp) const;
-    const QImage& icon(unsigned species);
-    const QImage& itemIcon(unsigned item);
-    const QImage& typeIcon(int type);
+    static QImage icon(unsigned species);   // GameData's icons (one cache for every screen)
+    static QImage itemIcon(unsigned item);
+    static QImage typeIcon(int type);
+    static bool typesOf(unsigned species, int& t1, int& t2);   // false = the tables don't know it
+    static QString typeName(int t);
     void paintTheirCard(QPainter& p, int i, const QRectF& r);
     void paintOurCard(QPainter& p, int i, const QRectF& r);
     void paintSlot(QPainter& p, int k, const QRectF& r);
     void paintTypesPopup(QPainter& p);
     void paintScreen(QPainter& p, int winW, int winH);
 
-    // ---- data (battle_data.tsv) ----
     bool loaded = false;
-    std::string iconDir, itemIconDir, typeIconDir;
-    std::map<int, std::string> species, items, typeNames;
-    std::map<int, std::pair<int, int>> speciesTypes;
-    std::map<int, std::pair<std::string, std::string>> trainers;   // id -> class, name
-    std::map<unsigned, QImage> icons, itemIcons;
-    std::map<int, QImage> typeIcons;
 
     // ---- the battle's preview and the player's picks ----
     melonDS::NDS* nds = nullptr;

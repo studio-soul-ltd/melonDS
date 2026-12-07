@@ -17,7 +17,7 @@
 #include "NDS.h"
 #include "Platform.h"
 extern QString emuDirectory;   // main.cpp: the data folder (Android/data/<package>/files on the phone)
-#include "StatTraining.h"
+#include "GameData.h"
 
 #include <atomic>
 #include <deque>
@@ -805,10 +805,9 @@ void hostPreview(melonDS::NDS* nds, Game* g, uint32_t box, bool beforeStep)
             uint32_t bm = rd32(nds, party + 4 * i), pp = bm ? rd32(nds, bm) : 0;
             if (pp < 0x02000000 || pp + PartyMonSize > 0x02400000) continue;
             if ((rd32(nds, bm + 0xC) & 0xFFFF) != p.ours[i].species) continue;   // (not the same order: no names)
-            uint8_t pmon[PartyMonSize];
-            readBytes(nds, pp, pmon, PartyMonSize);
+            DuoMon pm;
             uint16_t nick[11] = {};
-            if (StatTraining::Nickname(pmon, nick)) std::memcpy(p.ours[i].nick, nick, sizeof(nick));
+            if (GameData::Record(nds, pp, pm) && GameData::Nickname(pm, nick)) std::memcpy(p.ours[i].nick, nick, sizeof(nick));
         }
     }
     p.status = 1;
@@ -1149,9 +1148,8 @@ int OurHeldItem(melonDS::NDS* nds, unsigned species)
         if (!bm || (rd32(nds, bm + 0xC) & 0xFFFF) != species) continue;
         uint32_t pp = rd32(nds, bm);
         if (pp < 0x02000000 || pp + PartyMonSize > 0x02400000) continue;
-        uint8_t pmon[PartyMonSize];
-        readBytes(nds, pp, pmon, PartyMonSize);
-        return StatTraining::HeldItem(pmon);
+        DuoMon pm;
+        return GameData::Record(nds, pp, pm) ? int(pm.item) : -1;
     }
     return -1;
 }
@@ -1171,9 +1169,8 @@ bool OurOnField(melonDS::NDS* nds, unsigned place, unsigned& species, int& item)
     uint32_t bm = rd32(nds, party + 4 * place), pp = bm ? rd32(nds, bm) : 0;
     if (pp < 0x02000000 || pp + PartyMonSize > 0x02400000) return false;
     species = rd32(nds, bm + 0xC) & 0xFFFF;
-    uint8_t pmon[PartyMonSize];
-    readBytes(nds, pp, pmon, PartyMonSize);
-    item = StatTraining::HeldItem(pmon);
+    DuoMon pm;
+    item = GameData::Record(nds, pp, pm) ? int(pm.item) : -1;
     return true;
 }
 

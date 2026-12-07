@@ -45,6 +45,7 @@
 #include <map>
 #include <set>
 
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
 #include "NDS.h"
@@ -93,7 +94,6 @@ QRectF ShopArea(const MenuStyle::Canvas& c)
     return c.phone ? c.safe.adjusted(-c.u(20), -c.u(20), c.u(20), c.u(20)) : c.area;
 }
 
-struct ItemInfo { QString name, desc; int price = 0, battlePocket = 0; };
 }
 
 class MenuShop : public MenuScreen
@@ -192,7 +192,6 @@ public:
 
     void pad(MenuHost& host, const MenuPad& p) override
     {
-        ensureInfo(host);
         if (data.part == PartMenu)
         {
             if (p.b) { bye(host, true); return; }
@@ -237,7 +236,6 @@ public:
 
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override
     {
-        ensureInfo(host);
         Hits h;
         if (data.part == PartMenu) paintMenu(p, c, host, h);
         else paintPage(p, c, host, h);
@@ -261,7 +259,6 @@ public:
 
     void lift(MenuHost& host, QPointF from, QPointF to) override
     {
-        ensureInfo(host);
         if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
         auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
         if (data.part == PartMenu)
@@ -378,7 +375,6 @@ public:
     // Buy / Sell); {"act": "open", "item": id} (the sheet); {"act": "leave"}; "close" is the framework's
     QString act(MenuHost& host, const QJsonObject& a) override
     {
-        ensureInfo(host);
         const QString what = a["act"].toString();
         if (what == "menu")
         {
@@ -454,37 +450,19 @@ private:
         qreal cardStep = 0;
     };
 
-    // ---- item facts: battle_data.tsv I lines (id, name, description, price, battle pocket), Z lines ----
-    void ensureInfo(MenuHost& host)
+    // ---- item facts: battle_data.tsv I lines (name, description, price, battle pockets) through the
+    // game data reader (GameData.h) ----
+    static QString infoName(int item)
     {
-        if (infoLoaded) return;
-        infoLoaded = true;
-        QFile f(QString::fromStdString(host.dataDir() + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
-        QTextStream in(&f);
-        while (!in.atEnd())
-        {
-            const QString line = in.readLine();
-            if (line.startsWith("I\t"))
-            {
-                const QStringList c = line.split('\t');
-                if (c.size() < 5) continue;
-                ItemInfo ii;
-                ii.name = c[2];
-                ii.desc = c[3];
-                ii.price = c[4].toInt();
-                ii.battlePocket = c.size() > 5 ? c[5].toInt() : 0;
-                info[c[1].toInt()] = ii;
-            }
-            else if (line.startsWith("Z\t"))
-            {
-                const QStringList c = line.split('\t');
-                if (c.size() >= 4) places[c[1].toInt()] = c[3];
-            }
-        }
+        const QString n = GameData::ItemName(item);
+        return n.isEmpty() ? QString("Item %1").arg(item) : n;
     }
-    QString infoName(int item) const { auto it = info.find(item); return it != info.end() ? it->second.name : QString("Item %1").arg(item); }
-    const ItemInfo* infoOf(int item) const { auto it = info.find(item); return it != info.end() ? &it->second : nullptr; }
+    static DuoItemFacts itemFacts(int item)
+    {
+        DuoItemFacts f{};
+        if (item >= 0 && item <= 0xFFFF) duo_data_item(u16(item), &f);
+        return f;
+    }
 
     // ---- the daily dealer's schedule (a/2/8/2 lists, a/2/8/3 entry 0 = the counts) ----
     void loadSchedule(const u8* rom, u32 len)
@@ -532,8 +510,7 @@ private:
     Cat categoryOf(int item) const
     {
         if (IsDealer(data.shopId)) return EvolutionNames.count(infoName(item)) ? CatEvolution : CatBattle;
-        const ItemInfo* ii = infoOf(item);
-        const int bp = ii ? ii->battlePocket : 0;
+        const int bp = int(itemFacts(item).pockets);
         if (bp & 1) return CatBalls;
         if (TrainingItems.count(item)) return CatTraining;
         if (bp & 12) return CatMedicine;
@@ -571,8 +548,7 @@ private:
             if (t >= SellPocketCount) return out;
             for (const auto& [item, n] : data.pockets[t])
             {
-                const ItemInfo* ii = infoOf(item);
-                const int price = ii ? ii->price : 0;
+                const int price = int(itemFacts(item).price);
                 out.push_back({item, u32(price / 2), n, -1, price > 0});
             }
             return out;
@@ -756,15 +732,10 @@ private:
     // An item icon (the game's own, 32 x 32 from item_icons/) centred in `box` by its visible
     // pixels (the trimmed bounding box), at the whole-pixel scale a full 32 x 32 icon would get, so
     // every icon has the same pixel size and none sits towards a corner.
-    void drawItemIcon(QPainter& p, MenuHost& host, int item, const QRectF& box)
+    static void drawItemIcon(QPainter& p, int item, const QRectF& box)
     {
-        auto it = icons.find(item);
-        if (it == icons.end())
-        {
-            const QImage full(QString::fromStdString(host.dataDir() + "/item_icons/" + std::to_string(item) + ".png"));
-            it = icons.emplace(item, full.isNull() ? QImage() : PokeSprite::Trim(full)).first;
-        }
-        const QImage& img = it->second;
+        const QImage full = GameData::ItemIcon(item);
+        const QImage img = full.isNull() ? QImage() : PokeSprite::Trim(full);
         if (img.isNull())
         {
             p.setPen(QPen(Duo::Line, 1, Qt::DashLine));
@@ -795,7 +766,7 @@ private:
         MenuStyle::Panel(p, c, panel, t);
         // the header: title in the page's colour, where / when beside it, the money on the right
         const QString title = selling ? "Sell" : dealer ? "Daily dealer" : "Poké Mart";
-        const QString place = places.count(data.zone) ? places.at(data.zone) : QString();
+        const QString place = GameData::Text(DUO_TEXT_ZONE_PLACE, data.zone);
         QString sub;
         if (selling) sub = place.isEmpty() ? "Poké Mart" : "Poké Mart · " + place;
         else if (dealer) sub = dealerDate().toString("dddd") + "'s stock · new stock at midnight";
@@ -897,7 +868,7 @@ private:
             if (sheet && !sel) p.setOpacity(0.55);
             MenuStyle::Tile(p, c, r, c.u(12), t, cd.enabled, sel);
             const qreal ic = c.phone ? 44 : 38;
-            drawItemIcon(p, host, cd.item, QRectF(r.center().x() - c.u(ic / 2), r.top() + c.u(c.phone ? 10 : 8), c.u(ic), c.u(ic)));
+            drawItemIcon(p, cd.item, QRectF(r.center().x() - c.u(ic / 2), r.top() + c.u(c.phone ? 10 : 8), c.u(ic), c.u(ic)));
             if (cd.have > 0 && !dealer)
             {
                 Font(p, c, 11);
@@ -956,7 +927,6 @@ private:
         const QRectF det = R(detX, detY, detW, detH);
         if (cards.empty() || focus >= int(cards.size())) { h.action = QRectF(); return; }
         const Card& cd = cards[focus];
-        const ItemInfo* ii = infoOf(cd.item);
         if (!sheet)
         {
             QPainterPath dp;
@@ -969,7 +939,7 @@ private:
             p.setPen(QPen(t.frame, std::max<qreal>(1, c.u(2))));
             p.setBrush(t.surfaceRaised);
             p.drawEllipse(big);
-            drawItemIcon(p, host, cd.item, big.adjusted(c.u(4), c.u(4), -c.u(4), -c.u(4)));
+            drawItemIcon(p, cd.item, big.adjusted(c.u(4), c.u(4), -c.u(4), -c.u(4)));
             Font(p, c, c.phone ? 22 : 20);
             Text(p, R(detX + 104, detY + 20, detW - 118, 30), Qt::AlignLeft | Qt::AlignVCenter, infoName(cd.item), t.text);
             Font(p, c, c.phone ? 17 : 15);
@@ -988,7 +958,7 @@ private:
                       QString(selling ? "YOU HAVE ×%1" : "IN BAG ×%1").arg(cd.have), t.textDim);
             Font(p, c, c.phone ? 16 : 14);
             Text(p, R(detX + 18, detY + 104, detW - 36, c.phone ? 110 : 120), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                 ii ? ii->desc : QString(), t.text);
+                 GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, cd.item), t.text);
             if (dealer)
             {
                 const int back = backInDays(cd.item);
@@ -1106,10 +1076,6 @@ private:
     QString clerk, flash;
     Hits hits;
     // facts
-    bool infoLoaded = false;
-    std::map<int, ItemInfo> info;
-    std::map<int, QString> places;
-    std::map<int, QImage> icons;   // GUI thread
     const u8* scheduleRom = nullptr;
     std::vector<u16> schedule[32];   // the dealer's list for each day of the month (1-31)
 };

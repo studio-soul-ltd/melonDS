@@ -80,7 +80,7 @@ public:
     // the item card and the heal note (drawn under the menus, over the map)
     // returns the item card's rect (empty: none), for TextUI's taps
     QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
-                      const std::function<const QImage&(int)>& icon, const std::function<QString(int)>& name);
+                      const std::function<QImage(int)>& icon, const std::function<QString(int)>& name);
     bool showsCards() const;            // a card or note is up (or fading): the panel is drawn
     // the picture changes by itself (the card's turning rays, a fade, the heal note's balls
     // lighting up), or once more after it went (a clean last picture): TextUI's animation tick

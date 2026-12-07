@@ -28,7 +28,6 @@
 #include "MenuScreens.h"
 
 #include <QElapsedTimer>
-#include <QFile>
 #include <QImage>
 #include <QJsonArray>
 #include <QPainterPath>
@@ -40,6 +39,7 @@
 #include <map>
 
 #include "AffixScreens.h"
+#include "GameData.h"
 #include "MenuGadgets.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
@@ -78,19 +78,7 @@ const char* Natures[25] = {"Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bo
 const char* MarkSymbols[6] = {"●", "▲", "■", "♥", "★", "◆"};
 const char TierLetter[5] = {' ', 'T', 'G', 'C', 'L'};
 
-// ---- the Pokemon record (the same decryption as MenuParty / AffixScreens) ------------------------
-const char* Orders[24] = {"ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC", "BCAD", "BCDA", "BDAC", "BDCA",
-                          "CABD", "CADB", "CBAD", "CBDA", "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"};
-void Crypt(u16* w, int n, u32 seed)
-{
-    for (int i = 0; i < n; i++)
-    {
-        seed = seed * 0x41C64E6D + 0x6073;
-        w[i] ^= u16(seed >> 16);
-    }
-}
 u16 R16(const u8* p) { return u16(p[0] | p[1] << 8); }
-u32 R32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | u32(p[3]) << 24; }
 
 struct Mon
 {
@@ -103,168 +91,65 @@ struct Mon
     QString nickname;
 };
 
-// What doesn't change while a ROM runs: battle_data.tsv's names and the icons
+// The names and icons, from the game data reader (GameData.h: loaded once for every screen)
 struct PcDb
 {
     std::string dir;
-    std::map<int, QString> species, item, ability, typeName;
-    std::map<int, std::array<int, 2>> types;
-    std::map<int, int> growth;
-    std::map<int, AffixScreens::Affix> affixes;
-    std::map<int, QImage> icons, itemIcons;
     void load(const std::string& romDir)
     {
         if (dir == romDir) return;
         dir = romDir;
-        species.clear(); item.clear(); ability.clear(); typeName.clear(); types.clear(); growth.clear(); affixes.clear();
-        icons.clear(); itemIcons.clear();
-        QFile f(QString::fromStdString(romDir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly)) return;
-        while (!f.atEnd())
-        {
-            const QList<QByteArray> c = f.readLine().trimmed().split('\t');
-            if (c.size() < 3 || c[0].size() != 1) continue;
-            const int id = c[1].toInt();
-            const char k = c[0][0];
-            if (k == 'S') species[id] = QString::fromUtf8(c[2]);
-            else if (k == 'I') item[id] = QString::fromUtf8(c[2]);
-            else if (k == 'K') ability[id] = QString::fromUtf8(c[2]);
-            else if (k == 'T') typeName[id] = QString::fromUtf8(c[2]);
-            else if (k == 'W') growth[id] = c[2].toInt();
-            else if (k == 'Y')
-            {
-                const QList<QByteArray> t = c[2].split(' ');
-                if (t.size() >= 2) types[id] = {t[0].toInt(), t[1].toInt()};
-            }
-            else if (k == 'A' && c.size() >= 6)
-            {
-                AffixScreens::Affix a;
-                a.id = id;
-                a.prefix = c[2] == "prefix";
-                a.weight = QString::fromUtf8(c[3]);
-                a.name = QString::fromUtf8(c[4]);
-                a.text = QString::fromUtf8(c[5]);
-                affixes[id] = a;
-            }
-        }
+        GameData::Open(romDir);
     }
-    QString named(const std::map<int, QString>& m, int id, const QString& fallback) const
+    static QString named(const QString& n, const QString& fallback) { return n.isEmpty() ? fallback : n; }
+    static QString speciesName(int sp) { return named(GameData::SpeciesName(sp), QString("#%1").arg(sp)); }
+    static QString itemName(int it) { return named(GameData::ItemName(it), QString("Item %1").arg(it)); }
+    static QString abilityName(int id) { return named(GameData::AbilityName(id), QString::number(id)); }
+    static QString typeNamed(int t) { return named(GameData::TypeName(t), t == 17 ? QString("Fairy") : QString()); }   // (tables without a Fairy T line: still a label on the Search button)
+    static std::array<int, 2> typesOf(int sp)
     {
-        auto it = m.find(id);
-        return it != m.end() ? it->second : fallback;
+        DuoSpeciesFacts f;
+        return duo_data_species(u16(sp), &f) ? std::array<int, 2>{f.types[0], f.types[1]} : std::array<int, 2>{0, 0};
     }
-    QString speciesName(int sp) const { return named(species, sp, QString("#%1").arg(sp)); }
-    QString itemName(int it) const { return named(item, it, QString("Item %1").arg(it)); }
-    QString typeNamed(int t) const { const QString n = named(typeName, t, QString()); return n.isEmpty() && t == 17 ? QString("Fairy") : n; }   // (the T lines stop at 17 types: no Fairy label on the Search button)
-    std::array<int, 2> typesOf(int sp) const { auto it = types.find(sp); return it != types.end() ? it->second : std::array<int, 2>{0, 0}; }
-    // EXP at the start of `n` by growth rate (the game's six; Gen 3+ formulas)
-    static s64 expFor(int g, s64 n)
+    static QString affixName(const Mon& m, int id)
     {
-        if (n <= 1) return 0;
-        const s64 c = n * n * n;
-        switch (g)
-        {
-        case 1: return n <= 50 ? c * (100 - n) / 50 : n <= 68 ? c * (150 - n) / 100 : n <= 98 ? c * ((1911 - 10 * n) / 3) / 500 : c * (160 - n) / 100;
-        case 2: return n <= 15 ? c * ((n + 1) / 3 + 24) / 50 : n <= 36 ? c * (n + 14) / 50 : c * (n / 2 + 32) / 50;
-        case 3: return 6 * c / 5 - 15 * n * n + 100 * n - 140;
-        case 4: return 4 * c / 5;
-        case 5: return 5 * c / 4;
-        default: return c;
-        }
-    }
-    int levelOf(int sp, u32 exp) const
-    {
-        auto it = growth.find(sp);
-        const int g = it != growth.end() ? it->second : 0;
-        int lv = 1;
-        while (lv < 100 && expFor(g, lv + 1) <= s64(exp)) lv++;
-        return lv;
-    }
-    QString affixName(const Mon& m, int id) const
-    {
-        auto it = affixes.find(id);
-        if (it == affixes.end()) return QString("Affix %1").arg(id);
-        QString n = it->second.name;
+        QString n = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
+        if (n.isEmpty()) return QString("Affix %1").arg(id);
         if (n.contains("%type%")) n.replace("%type%", m.veteranType >= 0 ? typeNamed(m.veteranType) : QString("?"));
         return n;
     }
-    QString affixText(int id) const { auto it = affixes.find(id); return it != affixes.end() ? it->second.text : QString(); }
-    const QImage& icon(int sp)
-    {
-        auto it = icons.find(sp);
-        if (it == icons.end())
-        {
-            QImage img(QString::fromStdString(dir) + QString("/icons/%1.png").arg(sp));
-            if (img.width() >= 32 && img.height() >= 64) img = img.copy(0, 0, 32, 32);
-            it = icons.emplace(sp, img).first;
-        }
-        return it->second;
-    }
-    const QImage& itemIcon(int it)
-    {
-        auto f = itemIcons.find(it);
-        if (f == itemIcons.end()) f = itemIcons.emplace(it, QImage(QString::fromStdString(dir) + QString("/item_icons/%1.png").arg(it))).first;
-        return f->second;
-    }
+    static QString affixText(int id) { return GameData::Text(DUO_TEXT_AFFIX_TEXT, id); }
+    static QImage icon(int sp) { return GameData::MonIcon(sp); }
+    static QImage itemIcon(int it) { return GameData::ItemIcon(it); }
 };
 PcDb& Db() { static PcDb db; return db; }
 
-// A record (box form, or a party Pokemon's first 136 bytes + its battle stats part)
+// A record (box form, or a party Pokemon's 220 bytes with its battle stats part) read by the game
+// data reader (a box Pokemon's level from its EXP there)
 Mon ReadMon(const u8* pk, bool party)
 {
     Mon m;
-    const u32 pid = R32(pk);
-    const u16 chk = R16(pk + 6);
-    u16 w[64];
-    std::memcpy(w, pk + 8, 128);
-    Crypt(w, 64, chk);
-    u16 sum = 0;
-    for (u16 v : w) sum += v;
-    if (sum != chk || chk == 0) return m;
-    u8 abcd[128];
-    const char* o = Orders[((pid & 0x3E000) >> 13) % 24];
-    for (int j = 0; j < 4; j++) std::memcpy(abcd + 32 * (o[j] - 'A'), (u8*)w + 32 * j, 32);
-    const u8 *A = abcd, *B = abcd + 32, *C = abcd + 64;
-    m.species = R16(A);
-    if (m.species == 0) return m;
+    DuoMon d;
+    if (!GameData::Decode(pk, d, party ? 220 : 136) || d.species == 0) return m;
     m.valid = true;
-    m.pid = pid;
-    m.item = R16(A + 2);
-    const u16 tid = R16(A + 4), sid = R16(A + 6);
-    m.exp = R32(A + 8);
-    m.ability = A[0xD];
-    m.marks = A[0xE] & 0x3F;
-    const u32 ivs = R32(B + 0x10);
-    m.egg = ivs & (1u << 30);
-    m.gender = (B[0x18] & 4) ? 2 : (B[0x18] & 2) ? 1 : 0;
-    m.form = B[0x18] >> 3;
-    m.nature = B[0x19] % 25;
-    m.rarity = B[0x1B] & 7;
-    if (m.rarity > 4) m.rarity = 0;
-    m.veteranType = int(B[0x1B] >> 3) - 1;
-    for (int i = 0; i < 4; i++)
-    {
-        if (B[0x1C + i]) m.prefixes.push_back(B[0x1C + i]);
-        if (C[0x1C + i]) m.suffixes.push_back(C[0x1C + i]);
-    }
-    m.shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8;
-    for (int i = 0; i < 11; i++)
-    {
-        const u16 ch = R16(C + 2 * i);
-        if (ch == 0xFFFF || ch == 0) break;
-        m.nickname += ch == 0x246D ? QChar(0x2642) : ch == 0x246E ? QChar(0x2640) : QChar(ch);
-    }
-    m.level = Db().levelOf(m.species, m.exp);
-    if (party)
-    {
-        u16 e[42];
-        std::memcpy(e, pk + 0x88, 84);
-        Crypt(e, 42, pid);
-        const u8* x = (const u8*)e;
-        m.level = x[4];
-        m.hp = R16(x + 6);
-        m.maxHp = R16(x + 8);
-    }
+    m.pid = d.pid;
+    m.species = d.species;
+    m.item = d.item;
+    m.exp = d.experience;
+    m.ability = d.ability;
+    m.marks = d.markings;
+    m.egg = d.egg;
+    m.gender = d.gender;
+    m.form = d.form;
+    m.nature = d.nature % 25;
+    m.rarity = d.rarity;
+    m.veteranType = GameData::Signed(d.veteran_type);
+    m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
+    m.suffixes.assign(d.suffixes, d.suffixes + std::min<int>(d.suffix_count, 4));
+    m.shiny = d.shiny;
+    m.nickname = GameData::Name(d.nickname, 11);
+    m.level = d.level;
+    if (party) { m.hp = d.hp; m.maxHp = d.stats[0]; }
     return m;
 }
 
@@ -873,7 +758,7 @@ public:
                 y += c.u(22);
             };
             row("Item", m->item ? Db().itemName(m->item) : QString("None"));
-            row("Ability", Db().named(Db().ability, m->ability, QString::number(m->ability)));
+            row("Ability", Db().abilityName(m->ability));
             row("Nature", Natures[m->nature]);
             QString marks;
             for (int i = 0; i < 6; i++) if (m->marks & (1 << i)) marks += MarkSymbols[i];
@@ -1162,7 +1047,7 @@ public:
         paintTypes(p, c, QPointF(x + c.u(10), r.top() + c.u(92)), m, c.u(10));
         qreal y = ib.bottom() + c.u(14);
         Row(p, c, QRectF(r.left(), y, r.width() / 2 - c.u(8), c.u(20)), t, "Item", m.item ? Db().itemName(m.item) : QString("None"));
-        Row(p, c, QRectF(r.center().x() + c.u(8), y, r.width() / 2 - c.u(8), c.u(20)), t, "Ability", Db().named(Db().ability, m.ability, QString::number(m.ability)));
+        Row(p, c, QRectF(r.center().x() + c.u(8), y, r.width() / 2 - c.u(8), c.u(20)), t, "Ability", Db().abilityName(m.ability));
         y += c.u(30);
         Caption(p, c, QRectF(r.left(), y, r.width(), c.u(18)), t, "AFFIXES");
         y += c.u(22);

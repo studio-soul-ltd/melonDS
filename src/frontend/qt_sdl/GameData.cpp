@@ -4,12 +4,14 @@
 */
 #include "GameData.h"
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <vector>
 
 #include "NDS.h"
+#include "PokeSprite.h"
 
 using namespace melonDS;
 
@@ -42,7 +44,7 @@ Icons& Cache()
     return icons;
 }
 
-enum Folder { MonFolder, ItemFolder, TypeFolder };
+enum Folder { MonFolder, ItemFolder, TypeFolder, MonSheetFolder, CategoryFolder };
 
 QImage Picture(Folder folder, int id)
 {
@@ -52,8 +54,12 @@ QImage Picture(Folder folder, int id)
     if (now != c.generation) { c.pictures.clear(); c.generation = now; }
     auto it = c.pictures.find({folder, id});
     if (it != c.pictures.end()) return it->second;
-    static const char* names[] = {"/icons/%1.png", "/item_icons/%1.png", "/type_icons/type_%1.png"};
-    QImage img(QString::fromStdString(c.dir) + QString(names[folder]).arg(id));
+    static const char* names[] = {"/icons/%1.png", "/item_icons/%1.png", "/type_icons/type_%1.png", "/icons/%1.png",
+                                  "/type_icons/category_%1.png"};
+    static const char* categories[] = {"status", "physical", "special"};
+    const QString file = folder == CategoryFolder ? QString(names[folder]).arg(categories[std::clamp(id, 0, 2)])
+                                                  : QString(names[folder]).arg(id);
+    QImage img(QString::fromStdString(c.dir) + file);
     if (folder == MonFolder && img.width() >= 32 && img.height() >= 64) img = img.copy(0, 0, 32, 32);
     c.pictures.emplace(std::make_pair(int(folder), id), img);
     return img;
@@ -100,7 +106,90 @@ QString Name(const u16* units, int max)
     return s;
 }
 
+bool Decode(const u8* bytes, DuoMon& out, size_t len)
+{
+    return duo_reader_decode(bytes, len, &out) == 1;
+}
+
+bool Record(NDS* nds, u32 addr, DuoMon& out, bool partyForm)
+{
+    const DuoGameMemory mem = Memory(nds);
+    return duo_reader_record(&mem, addr, partyForm ? 1 : 0, &out) == 1;
+}
+
+bool Nickname(const DuoMon& m, u16 out[11])
+{
+    int n = 0;
+    if (m.nicknamed)
+        for (; n < 10 && m.nickname[n] && m.nickname[n] != 0xFFFF; n++) out[n] = m.nickname[n];
+    out[n] = 0;
+    return n > 0;
+}
+
+std::vector<DuoMon> Party(NDS* nds, u32 addr)
+{
+    const DuoGameMemory mem = Memory(nds);
+    std::vector<DuoMon> out(6);
+    out.resize(std::max(0, duo_reader_party(&mem, addr, out.data())));
+    return out;
+}
+
+std::vector<u32> FindParties(const NDS* nds)
+{
+    std::vector<u32> out;
+    const u8* ram = nds->MainRAM;
+    const u32 size = nds->MainRAMMask + 1, entry = 220;
+    auto rd32 = [&](u32 o) { u32 v; std::memcpy(&v, ram + o, 4); return v; };
+    DuoMon m;
+    for (u32 o = 0; o + 8 + 6 * entry <= size; o += 4)
+    {
+        if (rd32(o) != 6) continue;
+        const u32 n = rd32(o + 4);
+        if (n < 1 || n > 6) continue;
+        bool ok = true;
+        for (u32 i = 0; i < n && ok; i++) ok = Decode(ram + o + 8 + i * entry, m);
+        if (ok) out.push_back(o);
+    }
+    return out;
+}
+
+bool Move(int id, MoveInfo& out)
+{
+    DuoMoveFacts f;
+    if (id < 0 || id > 0xFFFF || !duo_data_move(u16(id), &f)) return false;
+    out.name = Text(DUO_TEXT_MOVE, id);
+    out.category = Text(DUO_TEXT_MOVE_CATEGORY, id);
+    out.target = Text(DUO_TEXT_MOVE_TARGET, id);
+    out.description = Text(DUO_TEXT_MOVE_DESCRIPTION, id);
+    out.type = f.kind;
+    out.power = f.power;
+    out.accuracy = f.accuracy;
+    out.pp = f.pp;
+    out.priority = Signed(f.priority);
+    return true;
+}
+
+std::vector<int32_t> List(int list, int key)
+{
+    // (the tables may be swapped between the two calls: a longer list is just cut short)
+    std::vector<int32_t> out(duo_data_list(list, key, nullptr, 0));
+    if (!out.empty()) out.resize(std::min(out.size(), duo_data_list(list, key, out.data(), out.size())));
+    return out;
+}
+
+void SpriteForms(PokeSprite& sprites)
+{
+    const std::vector<int32_t> v = List(DUO_LIST_SPRITES);   // species, form, base, palette, shiny palette
+    for (size_t i = 0; i + 5 <= v.size(); i += 5)
+        sprites.setForm(v[i], v[i + 1], PokeSprite::Entries{v[i + 2], v[i + 3], v[i + 4]});
+}
+
 QImage MonIcon(int species) { return Picture(MonFolder, species); }
 QImage ItemIcon(int item) { return Picture(ItemFolder, item); }
 QImage TypeIcon(int type) { return Picture(TypeFolder, type); }
+QImage MonIconSheet(int species) { return Picture(MonSheetFolder, species); }
+QImage CategoryIcon(const QString& category)
+{
+    return Picture(CategoryFolder, category == "physical" ? 1 : category == "special" ? 2 : 0);
+}
 }  // namespace GameData

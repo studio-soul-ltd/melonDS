@@ -44,6 +44,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
+#include "GameData.h"
 #include "PokeSprite.h"
 
 using namespace melonDS;
@@ -185,7 +186,7 @@ public:
                                      {"affixes", QJsonArray{words(Tiers[i].ex[0]).first, words(Tiers[i].ex[1]).first}}});
         return QJsonObject{{"step", step}, {"steps", Steps}, {"title", title()}, {"ready", ready()}, {"cards", cards},
                            {"next", RectJson(hits.next)}, {"back", RectJson(hits.back)}, {"skip", RectJson(hits.skip)},
-                           {"words_from_tsv", int(affixWords.size())}, {"lifts", lifts}};
+                           {"words_from_tsv", int(duo_data_count(DUO_LIST_AFFIXES, 0))}, {"lifts", lifts}};
     }
 
     QString act(MenuHost& h, const QJsonObject& a) override
@@ -201,7 +202,6 @@ public:
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
         const Theme& t = h.theme();
-        loadWords(h.dataDir());
         const qint64 now = NowMs();
         const qreal T = (now - openedAt) / 1000.0;
         const qreal S = Ease((now - stepAt) / 380.0);   // the move to this step
@@ -294,11 +294,9 @@ public:
 private:
     const u8* romFor = nullptr;
     PokeSprite::Anim anim[4];
-    std::map<int, std::pair<QString, QString>> affixWords;   // battle_data.tsv A lines: id -> (name, text)
     qint64 openedAt = 0, stepAt = 0;
     int step = 0, prevStep = 0, shown = 0, lifts = 0;
     int order[4] = {0, 1, 2, 3};
-    bool wordsTried = false;
     struct Hits { QRectF card[4], next, back, skip; } hits;
 
     QString title() const
@@ -314,27 +312,13 @@ private:
         return QString("%1 · %2").arg(Tiers[step - 1].odds, Tiers[step - 1].count);
     }
 
-    // battle_data.tsv's A lines: "A <id> <kind> <weight> <name> <text>" (tabs)
-    void loadWords(const std::string& dir)
+    // the affix's name and words (battle_data.tsv A lines, through the game data reader), else the
+    // example's own
+    static std::pair<QString, QString> words(const Example& e)
     {
-        if (wordsTried) return;
-        wordsTried = true;
-        QFile f(QString::fromStdString(dir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
-        QTextStream in(&f);
-        while (!in.atEnd())
-        {
-            const QString line = in.readLine();
-            if (!line.startsWith("A\t")) continue;
-            const QStringList c = line.split('\t');
-            if (c.size() >= 6) affixWords[c[1].toInt()] = {c[4], c[5]};
-        }
-    }
-    std::pair<QString, QString> words(const Example& e) const
-    {
-        auto it = affixWords.find(e.id);
-        if (it != affixWords.end()) return it->second;
-        return {e.name, e.text};
+        const QString name = GameData::Text(DUO_TEXT_AFFIX_NAME, e.id);
+        if (name.isEmpty()) return {e.name, e.text};
+        return {name, GameData::Text(DUO_TEXT_AFFIX_TEXT, e.id)};
     }
 
     void paintSprite(QPainter& p, const QRectF& box, int i, qreal T)

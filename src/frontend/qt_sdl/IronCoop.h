@@ -114,10 +114,6 @@ public:
     // (src/code/coop/devjump.h) as u16s, written into the mailbox once (+0x1364), then jump = 1
     void requestJump(const std::vector<melonDS::u16>& words) { std::lock_guard<std::mutex> lock(mutex); jumpWords = words; jumpSentTo = 0; }
     void notice(const std::string& text) { std::lock_guard<std::mutex> lock(mutex); toast(text); }   // a message on screen
-    // item names (battle_data.tsv I lines, loaded with the battle panel's data): a trainer battle
-    // together gives the partner's game its prize item without the game's own message, so we show one
-    void addItemName(int id, const std::string& name) { std::lock_guard<std::mutex> lock(mutex); itemNames[id] = name; }
-
     // GUI thread: join the relay at `address` as `name` (connects in the background), or leave
     // room empty: create a room (we're its host); else join the room with that code
     void join(const std::string& address, const std::string& name, const std::string& room = "");
@@ -191,7 +187,6 @@ private:
     melonDS::u16 startTrainer = 0;         // trainer battles: the trainer
     melonDS::u32 startNumber = 0;          // the partner's battle we're joining
     std::vector<melonDS::u8> startData;
-    std::map<int, std::string> itemNames;
     void battleStarts(melonDS::NDS* nds);
     bool lastBusy = false;    // what we last told the others (protocol 8 busy)
     int busyAge = 0;

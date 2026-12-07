@@ -50,6 +50,7 @@
 #include <QRegularExpression>
 
 #include "FirstStart.h"
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
@@ -823,14 +824,8 @@ public:
         p.fillPath(bp, t.textDim);
     }
 
-    const QImage& monIcon(MenuHost& h, int species)
-    {
-        auto it = icons.find(species);
-        if (it != icons.end()) return it->second;
-        QImage img(QString::fromStdString(h.dataDir()) + QString("/icons/%1.png").arg(species));
-        if (!img.isNull()) img = img.copy(0, 0, img.width(), std::min(img.height(), img.width())).convertToFormat(QImage::Format_ARGB32);   // (the first frame)
-        return icons[species] = img;
-    }
+    // the PC icon's first frame (GameData: the one icon cache)
+    static QImage monIcon(MenuHost&, int species) { return GameData::MonIcon(species).convertToFormat(QImage::Format_ARGB32); }
 
     // a list row's card: picked = the player's selection (fill + the travelling rim)
     static void rowCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, bool picked, bool rim)
@@ -1411,7 +1406,6 @@ private:
     std::vector<Block> duotone, artists;
     std::vector<Mon> mons;
     std::vector<Component> components;
-    std::map<int, QImage> icons;
     // what shows
     int tab = TabDuotone, zone = ZList;
     QString query;

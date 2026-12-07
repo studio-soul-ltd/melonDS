@@ -163,114 +163,31 @@ bool ValidRecord(NDS* nds, u32 rec, bool loose = false)
     return move > 0 && move <= MaxMove && maxPP > 0 && pp <= maxPP;
 }
 
+
+// a species' name from the game data reader (GameData.h), else its number
+QString SpeciesNamed(int species)
+{
+    const QString name = GameData::SpeciesName(species);
+    return name.isEmpty() ? QString("#%1").arg(species) : name;
+}
 }
 
-void BattlePanel::load(const std::string& path)
+// a move's facts from the game data reader (GameData.h: battle_data.tsv's M lines)
+std::optional<BattlePanel::MoveInfo> BattlePanel::moveOf(int id)
 {
-    loaded = true;   // try once; without the file the panel still works with move numbers
-    abHold = getenv("IRON_ABILITY_HOLD") && getenv("IRON_ABILITY_HOLD")[0] == '1';
-    std::ifstream f(path);
-    std::string line;
-    while (std::getline(f, line))
-    {
-        std::stringstream ss(line);
-        std::string kind, id, name, type;
-        std::getline(ss, kind, '\t'); std::getline(ss, id, '\t'); std::getline(ss, name, '\t');
-        if (kind == "M")   // id, name, type, category, power, target
-        {
-            std::string cat, power, target;
-            std::getline(ss, type, '\t'); std::getline(ss, cat, '\t'); std::getline(ss, power, '\t');
-            std::getline(ss, target, '\t');
-            MoveInfo mi;
-            mi.name = name; mi.type = std::stoi(type); mi.target = target; mi.category = cat;
-            mi.power = std::atoi(power.c_str());
-            // accuracy, PP, priority, description (newer battle_data.tsv)
-            std::string acc, pp, prio, desc;
-            std::getline(ss, acc, '\t'); std::getline(ss, pp, '\t'); std::getline(ss, prio, '\t'); std::getline(ss, desc, '\t');
-            mi.accuracy = std::atoi(acc.c_str()); mi.pp = std::atoi(pp.c_str()); mi.priority = std::atoi(prio.c_str()); mi.desc = desc;
-            textUI.addMove(std::stoi(id), name, mi.type);
-            moveInfo[std::stoi(id)] = mi;
-        }
-        else if (kind == "S") { speciesNames[std::stoi(id)] = name; textUI.addSpecies(std::stoi(id), name); }
-        else if (kind == "K") abilityNames[std::stoi(id)] = QString::fromStdString(name);   // (the ability tabs)
-        else if (kind == "G")   // a Mega Stone: item, species, the Mega form (gen_battle_data.mega_lines)
-        {
-            std::string form;
-            std::getline(ss, form, '\t');
-            megaStones[std::stoi(id)] = {std::atoi(name.c_str()), std::atoi(form.c_str())};
-        }
-        else if (kind == "F")   // a form with sprites of ours (Test battles): species, form, label
-        {
-            std::string label;
-            std::getline(ss, label, '\t');
-            TestMon m;
-            m.species = std::stoi(id); m.form = std::atoi(name.c_str()); m.label = label;
-            testForms.push_back(m);
-        }
-        else if (kind == "P")   // a Pokemon / form shown from still pictures with idle motion: species, form, sides
-        {
-            std::string sides;
-            std::getline(ss, sides, '\t');
-            testStills[{std::stoi(id), std::atoi(name.c_str())}] = sides == "both" ? 3 : sides == "back" ? 2 : 1;
-        }
-        else if (kind == "Y")   // species types (target select's effectiveness markers)
-        {
-            std::stringstream ts(name);
-            int a = -1, b = -1;
-            ts >> a >> b;
-            if (a >= 0 && b >= 0) speciesTypes[std::stoi(id)] = {a, b};
-        }
-        else if (kind == "C")   // the type chart, one attacking type per line
-        {
-            size_t a = std::stoi(id);
-            if (typeChart.size() <= a) typeChart.resize(a + 1);
-            std::stringstream ts(name);
-            int v;
-            typeChart[a].clear();
-            while (ts >> v) typeChart[a].push_back(v);
-        }
-        else if (kind == "I")   // item id, name, description, price (shop and bag in the text overlay)
-        {
-            std::string desc, price, pockets;
-            std::getline(ss, desc, '\t');
-            std::getline(ss, price, '\t');
-            std::getline(ss, pockets, '\t');
-            itemB[std::stoi(id)] = {QString::fromStdString(name), QString::fromStdString(desc), pockets.empty() ? 0 : std::atoi(pockets.c_str())};
-            if (itemB[std::stoi(id)].bits & 1) ballNames.push_back(QString::fromStdString(name));   // (ballMessage)
-            textUI.addItem(std::stoi(id), name, desc, price.empty() ? 0 : std::atoi(price.c_str()));
-            coop.addItemName(std::stoi(id), name);   // co-op: "You received ..." after a trainer battle together
-        }
-        else if (kind == "Z")   // zone, encounter file, place name (route Pokedex)
-        {
-            std::string place;
-            std::getline(ss, place, '\t');
-            routeDex.addZone(std::stoi(id), std::stoi(name), place);
-            placeBanner.addZone(std::stoi(id), std::stoi(name), place);
-        }
-        else if (kind == "R")   // zone, trainer ids (comma-separated)
-        {
-            std::vector<int> ids;
-            std::stringstream ts(name);
-            std::string t;
-            while (std::getline(ts, t, ',')) if (!t.empty()) ids.push_back(std::stoi(t));
-            routeDex.addTrainers(std::stoi(id), ids);
-        }
-        else if (kind == "E")   // encounter file, season, method, species, min, max, chance
-        {
-            std::string method, sp, lo, hi, ch;
-            std::getline(ss, method, '\t'); std::getline(ss, sp, '\t'); std::getline(ss, lo, '\t');
-            std::getline(ss, hi, '\t'); std::getline(ss, ch, '\t');
-            routeDex.addEncounter(std::stoi(id), std::stoi(name), method, std::stoi(sp), std::stoi(lo), std::stoi(hi), std::stoi(ch));
-            placeBanner.addEncounter(std::stoi(id), std::stoi(name), std::stoi(lo), std::stoi(hi));
-        }
-        else if (kind == "B")   // base stats in EV order, for the stat training overlay
-        {
-            std::stringstream bs(name);
-            std::array<int, 6> b{};
-            for (int& v : b) bs >> v;
-            training.baseStats[std::stoi(id)] = b;
-        }
-    }
+    GameData::MoveInfo m;
+    if (!GameData::Move(id, m)) return std::nullopt;
+    MoveInfo mi;
+    mi.name = m.name.toStdString();
+    mi.type = m.type;
+    mi.target = m.target.toStdString();
+    mi.category = m.category.toStdString();
+    mi.desc = m.description.toStdString();
+    mi.power = m.power;
+    mi.accuracy = m.accuracy;
+    mi.pp = m.pp;
+    mi.priority = m.priority;
+    return mi;
 }
 
 // First of a run of at least two valid records, RecordStride apart, before the chooser byte.
@@ -604,8 +521,8 @@ void BattlePanel::readNickname(NDS* nds, u32 recStart, u16 out[11]) const
     out[0] = 0;
     u32 pk = Rd32(nds, recStart + 4);
     if (pk < 0x02000000 || pk + 220 > 0x02400000) pk = Rd32(nds, recStart);
-    if (pk < 0x02000000 || pk + 220 > 0x02400000) return;
-    if (!StatTraining::Nickname(nds->MainRAM + (pk & nds->MainRAMMask), out)) out[0] = 0;
+    DuoMon m;
+    if (GameData::Record(nds, pk, m)) GameData::Nickname(m, out);
 }
 
 QString BattlePanel::displayName(u16 species, const u16* nick) const
@@ -616,8 +533,7 @@ QString BattlePanel::displayName(u16 species, const u16* nick) const
         while (n < 10 && nick[n]) n++;
         return QString::fromUtf16(reinterpret_cast<const char16_t*>(nick), n);
     }
-    auto it = speciesNames.find(species);
-    return it != speciesNames.end() ? QString::fromStdString(it->second) : QString("#%1").arg(species);
+    return SpeciesNamed(species);
 }
 
 void BattlePanel::queueTap(const int* xy) { script.push_back({1, 0, 0, xy[0], xy[1], 0}); }
@@ -687,18 +603,17 @@ void BattlePanel::handle(int r)
 int BattlePanel::effectiveness(int moveType, const Mon& target) const
 {
     // the types it has in battle (the record), else its species' types
+    // (the game data reader's Y and C lines: GameData.h)
     std::pair<int, int> types(target.types[0], target.types[1]);
     if (types.first > 17)
     {
-        auto st = speciesTypes.find(target.species);
-        if (st == speciesTypes.end()) return -1;
-        types = st->second;
+        DuoSpeciesFacts sp;
+        if (!duo_data_species(u16(target.species), &sp)) return -1;
+        types = {sp.types[0], sp.types[1]};
     }
-    if (moveType < 0 || moveType >= (int)typeChart.size()) return -1;
-    const std::vector<int>& row = typeChart[moveType];
-    auto at = [&](int t) { return t >= 0 && t < (int)row.size() ? row[t] : -1; };
-    int a = at(types.first), b = (types.second == types.first || types.second > 17) ? 4 : at(types.second);
-    if (a < 0 || b < 0) return -1;
+    if (moveType < 0 || moveType > 17 || types.first < 0) return -1;
+    const int a = duo_data_effectiveness(u8(moveType), u8(types.first));
+    const int b = (types.second == types.first || types.second > 17 || types.second < 0) ? 4 : duo_data_effectiveness(u8(moveType), u8(types.second));
     return a * b / 4;   // x4 units: 16 = x4, 8 = x2, 4 = x1, 2 = x1/2, 1 = x1/4, 0 = none
 }
 
@@ -799,8 +714,9 @@ void BattlePanel::megaFxWatch(NDS* nds, const State& s)
     u32 field[4];
     bool singleSide[2];
     fieldRecords(nds, field, singleSide);
+    const std::vector<int32_t> megas = GameData::List(DUO_LIST_MEGAS);   // (item, species, form) per G line
     auto isMega = [&](u16 species, u8 form) {
-        for (auto& m : megaStones) if (m.second.first == species && m.second.second == form) return true;
+        for (size_t i = 0; i + 2 < megas.size(); i += 3) if (megas[i + 1] == species && megas[i + 2] == form) return true;
         return false;
     };
     // a type's colour (the battle panel's move colours), 0xRRGGBB
@@ -828,12 +744,11 @@ void BattlePanel::megaFxWatch(NDS* nds, const State& s)
             u32 p = field[i];
             if (!p) continue;
             u32 pk = Rd32(nds, p);
-            if (pk < 0x02000000 || pk + 220 > 0x02400000) continue;
-            u8 pmon[220];
-            for (int b = 0; b < 220; b++) pmon[b] = Rd8(nds, pk + b);
-            auto stone = megaStones.find(StatTraining::HeldItem(pmon));
-            u16 species = Rd16(nds, p + RecStartFromSpecies);
-            if (stone == megaStones.end() || stone->second.first != species || Rd8(nds, p + 0x141) == stone->second.second) continue;
+            DuoMon pm;
+            if (!GameData::Record(nds, pk, pm)) continue;
+            u16 species = Rd16(nds, p + RecStartFromSpecies), megaSpecies = 0;
+            u8 megaForm = 0;
+            if (!duo_data_mega(pm.item, &megaSpecies, &megaForm) || megaSpecies != species || Rd8(nds, p + 0x141) == megaForm) continue;
             start(i, true);
             fxPending = p;
             break;
@@ -1020,12 +935,11 @@ void BattlePanel::readCreditSprites(NDS* nds, const State& s, std::vector<Credit
             if (!illusion) pk = Rd32(nds, rec);
             if (pk >= 0x02000000 && pk + 220 <= 0x02400000)
             {
-                int sp = 0, form = 0;
-                bool shiny = false;
-                if (StatTraining::Looks(nds->MainRAM + (pk & nds->MainRAMMask), sp, form, shiny))
+                DuoMon pm;
+                if (GameData::Record(nds, pk, pm))
                 {
-                    c.shiny = shiny;
-                    if (illusion) { c.species = sp; c.form = form; }
+                    c.shiny = pm.shiny;
+                    if (illusion) { c.species = pm.species; c.form = pm.form; }
                 }
             }
             out.push_back(c);
@@ -1402,27 +1316,33 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     if (!loaded && !romDir.empty())
     {
-        load(romDir + "/battle_data.tsv");
+        loaded = true;
+        const char* hold = getenv("IRON_ABILITY_HOLD");
+        abHold = hold && hold[0] == '1';
         GameData::Open(romDir);   // the game data reader's tables for every screen (GameData.h)
         std::lock_guard<std::mutex> lock(mutex);
         // the areas seen belong to the save: route_dex_seen.txt for the first window's slot 1, else
         // route_dex_seen.slot<n>.2.txt etc. (SaveSelect.h)
         routeDex.setSaveFile(romDir + "/route_dex_seen" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
         placeBanner.setSeasonFile(romDir + "/place_season" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
-        training.iconDir = romDir + "/icons";   // PC icons for the mini-games (make build)
         textUI.setFontDir(romDir + "/../assets");   // Duotone assets/: the pixel font
-        textUI.setItemIconDir(romDir + "/item_icons");   // Poke Mart item icons (make build)
         fontDir = romDir + "/../assets";
         testDir = romDir + "/../src/narc/a/0/0/4";
         testFile = romDir + "/test_battles.txt";
         loadTestMons();
-        typeIconDir = romDir + "/type_icons";
         dataDir = romDir;
         IronFx::SetShaderDir(romDir + "/../shaders");   // the shared shaders (shaders/README.md)
         // co-op settings: coop.txt, and coop.2.txt for a second player in this melonDS
         coopFile = romDir + (inst && inst->getInstanceID() > 0 ? "/coop." + std::to_string(inst->getInstanceID() + 1) + ".txt" : "/coop.txt");
         IronDebug::SetReportDir(romDir + "/debug");   // problem reports (IronDebug.h)
         coop.debugId = inst ? inst->getInstanceID() : 0;
+    }
+    if (const uint32_t gen = duo_data_generation(); gen != dataGeneration)
+    {
+        // the reader's tables were (re)loaded: the route Pokedex's areas and encounters come from them
+        std::lock_guard<std::mutex> lock(mutex);
+        dataGeneration = gen;
+        routeDex.sync();
     }
 
     {
@@ -1500,10 +1420,10 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             {
                 const u16 item = Rd16(nds, bag + 4 * k), count = Rd16(nds, bag + 4 * k + 2);
                 if (!item || !count) continue;
-                auto it = itemB.find(item);
-                if (it == itemB.end()) continue;
+                DuoItemFacts f;
+                if (!duo_data_item(item, &f)) continue;
                 for (int c = 0; c < 4; c++)
-                    if ((it->second.bits & bits[c]) && s.bagCount[c] < 60) s.bag[c][s.bagCount[c]++] = {item, count};
+                    if ((f.pockets & bits[c]) && s.bagCount[c] < 60) s.bag[c][s.bagCount[c]++] = {item, count};
             }
             s.bagKnown = true;
         }
@@ -1591,17 +1511,14 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             if (engineMons)
             {
                 u32 bm = rec - RecStartFromSpecies, pk = Rd32(nds, bm);
-                if (pk >= 0x02000000 && pk + 220 <= 0x02400000)
-                {
-                    u8 pmon[220];
-                    for (int i = 0; i < 220; i++) pmon[i] = Rd8(nds, pk + i);
-                    item = StatTraining::HeldItem(pmon);
-                }
+                if (DuoMon pm; GameData::Record(nds, pk, pm)) item = pm.item;
                 form = Rd8(nds, bm + 0x141);   // (BattleMon +0x141: the form; Mega = the stone's form)
             }
-            auto stone = megaStones.find(item);
+            u16 megaSpecies = 0;
+            u8 megaForm = 0;
+            const bool stone = item > 0 && item <= 0xFFFF && duo_data_mega(u16(item), &megaSpecies, &megaForm);
             s.canMega = s.mode == Moves && !s.triple && !megaUsed && engineMons && IronEngine::HasKeyStone(nds)
-                        && stone != megaStones.end() && stone->second.first == int(fieldSpecies) && form != stone->second.second;
+                        && stone && megaSpecies == int(fieldSpecies) && form != megaForm;
             s.megaOn = megaOn && s.canMega;
             // Engine 7: the panel's numbers follow the Mega button as it is toggled (Mega
             // Evolution happens before any move): told to the engine every frame while we pick
@@ -1760,7 +1677,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // by then), put the lead back into every party copy
     if (testMineReq && s.field && !s.inBattle)
     {
-        auto parties = StatTraining::FindPartiesInRAM(nds);
+        auto parties = GameData::FindParties(nds);
         // (offsets into main RAM: u32 capacity, u32 count, then the 220-byte Pokemon)
         if (!parties.empty() && nds->MainRAM[parties[0] + 4] > 0)
         {
@@ -1777,7 +1694,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (testLeadRestoreIn > 0 && s.field && !s.inBattle && --testLeadRestoreIn == 0 && testLeadSaved)
     {
         int n = 0;
-        for (u32 p : StatTraining::FindPartiesInRAM(nds))
+        for (u32 p : GameData::FindParties(nds))
         {
             // only copies of our party (other parties in RAM, such as a battle's leftovers, are left alone)
             bool ours = nds->MainRAM[p + 4] == testPartyCount;
@@ -2070,8 +1987,8 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 void BattlePanel::allowTargets(State& s) const
 {
     std::string kind;
-    auto it = moveInfo.find(chosenMove);
-    if (chosenMove && it != moveInfo.end()) kind = it->second.target;
+    const std::optional<MoveInfo> it = moveOf(chosenMove);
+    if (chosenMove && it) kind = it->target;
     if (s.triple) { allowTargetsTriple(s, kind); return; }
     int self = 2 + (s.chooser & 1), partner = 2 + ((s.chooser & 1) ^ 1);
     // a tag / link battle: our own Pokemon's slot is tagSelf (readTargets: 2, or 3 on the partner's
@@ -2628,6 +2545,14 @@ void BattlePanel::loadTestMons()
     testScroll = 0;
     testShownCursor = -1;
     testPress = TestPress();
+    // still pictures with idle motion (P lines: species, form, side; the game data reader): 1 front, 2 back, 3 both
+    std::map<std::pair<int, int>, int> stills;
+    const std::vector<int32_t> pictures = GameData::List(DUO_LIST_TEST_PICTURES);
+    for (size_t i = 0; i + 1 < pictures.size(); i += 2)
+    {
+        const QString side = GameData::Text(DUO_TEXT_TEST_PICTURE_SIDE, int(i / 2));
+        stills[{pictures[i], pictures[i + 1]}] = side == "both" ? 3 : side == "back" ? 2 : 1;
+    }
     auto add = [&](TestMon m) {
         auto it = saved.find(std::to_string(m.species) + "/" + std::to_string(m.form));
         if (it != saved.end())
@@ -2637,8 +2562,7 @@ void BattlePanel::loadTestMons()
             m.done = m.front && m.back;
             m.problems = it->second.probs;
         }
-        auto st = testStills.find({m.species, m.form});
-        m.still = st != testStills.end() ? st->second : 0;
+        m.still = stills.count({m.species, m.form}) ? stills[{m.species, m.form}] : 0;
         testMons.push_back(m);
     };
     // every Gen 6 Pokemon: all have sprites of ours since White 2 Upgrade went (C5), and the
@@ -2649,7 +2573,16 @@ void BattlePanel::loadTestMons()
         m.species = sp;
         add(m);
     }
-    for (const TestMon& f : testForms) add(f);
+    // the forms with sprites of ours (F lines: species, form, label; the game data reader)
+    const std::vector<int32_t> forms = GameData::List(DUO_LIST_TEST_FORMS);
+    for (size_t i = 0; i + 1 < forms.size(); i += 2)
+    {
+        TestMon f;
+        f.species = forms[i];
+        f.form = forms[i + 1];
+        f.label = GameData::Text(DUO_TEXT_TEST_FORM, int(i / 2)).toStdString();
+        add(f);
+    }
     sortTestMons();
 }
 
@@ -2767,9 +2700,8 @@ void BattlePanel::paintTestBattles(QPainter& p, int winW, int winH)
     if (lastIndex >= 0)
     {
         const TestMon& lm = testMons[lastIndex];
-        auto ln = speciesNames.find(lm.species);
         QString lname = !lm.label.empty() ? QString::fromStdString(lm.label)
-                        : ln != speciesNames.end() ? QString::fromStdString(ln->second) : QString("#%1").arg(lm.species);
+                        : SpeciesNamed(lm.species);
         QString label = QString("↻ Again: %1%2").arg(lname).arg(testLastMine ? " (mine)" : "");
         PanelStyle::SetGameFont(font, std::max(9, int(head.height() * 0.42)));
         p.setFont(font);
@@ -2849,9 +2781,8 @@ void BattlePanel::paintTestBattles(QPainter& p, int winW, int winH)
         TestRowRects rr;
         rr.index = i;
         bool cur = i == testCursor;
-        auto it = speciesNames.find(m.species);
         QString name = !m.label.empty() ? QString::fromStdString(m.label)
-                       : it != speciesNames.end() ? QString::fromStdString(it->second) : QString("#%1").arg(m.species);
+                       : SpeciesNamed(m.species);
         int problems = __builtin_popcount(m.problems);
         if (!problemsView)
         {
@@ -2973,8 +2904,7 @@ void BattlePanel::paintTestBattles(QPainter& p, int winW, int winH)
         PanelStyle::SetGameFont(font, std::max(10, int(unit * 0.7)));
         p.setFont(font);
         const TestMon& m = testMons[testChoose];
-        auto it = speciesNames.find(m.species);
-        QString name = !m.label.empty() ? QString::fromStdString(m.label) : it != speciesNames.end() ? QString::fromStdString(it->second) : QString("#%1").arg(m.species);
+        QString name = !m.label.empty() ? QString::fromStdString(m.label) : SpeciesNamed(m.species);
         PanelStyle::OutlinedText(p, QRect(testChooseBox.x(), testChooseBox.y() + pad / 2, testChooseBox.width(), int(unit * 1.4)),
                                  Qt::AlignCenter, "Test " + name + " again:");
         testChooseFight = QRect(testChooseBox.x() + pad, testChooseBox.bottom() - pad - bh, bw, bh);
@@ -3141,9 +3071,8 @@ void BattlePanel::paintTestQuick(QPainter& p, const QRectF& safe)
     QFont font = p.font();
     PanelStyle::SetGameFont(font, std::max(9, int(u * 0.95)));
     p.setFont(font);
-    auto it = speciesNames.find(m->species);
     QString name = !m->label.empty() ? QString::fromStdString(m->label)
-                   : it != speciesNames.end() ? QString::fromStdString(it->second) : QString("#%1").arg(m->species);
+                   : SpeciesNamed(m->species);
     // the side on the screen: the foe's front (Fight), or our back (As mine)
     const int side = testFightingMine ? 1 : 0;
     PanelStyle::OutlinedText(p, QRect(box.x() + u * 0.5, box.y() + u * 0.3, box.width() - u, u * 1.4),
@@ -3756,8 +3685,8 @@ QJsonObject BattlePanel::controlState(NDS* nds)
         QJsonArray moves;
         for (const Move& m : state.moves)
         {
-            auto it = moveInfo.find(m.id);
-            moves.append(m.id ? QString::fromStdString(it != moveInfo.end() ? it->second.name : std::to_string(m.id)) : QString());
+            const std::optional<MoveInfo> it = moveOf(m.id);
+            moves.append(m.id ? QString::fromStdString(it ? it->name : std::to_string(m.id)) : QString());
         }
         o["moves"] = moves;
         // Engine 7: the engine's numbers (tests): per move slot, per panel target slot
@@ -5232,14 +5161,6 @@ u32 BattlePanel::version()
     return stateVersion + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version();   // any one changing redraws
 }
 
-const QImage& BattlePanel::typeIcon(const std::string& name)
-{
-    auto it = typeIcons.find(name);
-    if (it == typeIcons.end())
-        it = typeIcons.emplace(name, QImage(QString::fromStdString(typeIconDir + "/" + name + ".png"))).first;
-    return it->second;
-}
-
 void BattlePanel::drag(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -5804,9 +5725,8 @@ void BattlePanel::paintTestNotch(QPainter& p, const QRectF& full)
         p.drawPath(pp);
         p.setPen(QPen(cyan, std::max<qreal>(1.2, u * 0.3), Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(panel.left() + 4 * u, panel.top() + 1.2 * u), QPointF(panel.right() - notchW - 4 * u, panel.top() + 1.2 * u));
-        auto it = speciesNames.find(m->species);
         QString name = !m->label.empty() ? QString::fromStdString(m->label)
-                       : it != speciesNames.end() ? QString::fromStdString(it->second) : QString("#%1").arg(m->species);
+                       : SpeciesNamed(m->species);
         PanelStyle::SetGameFont(font, std::max(9, int(4 * u)));
         p.setFont(font);
         PanelStyle::OutlinedText(p, QRectF(panel.left() + 3 * u, panel.top() + 2.2 * u, panel.width() - notchW - 6 * u, 5 * u).toRect(),
@@ -6271,8 +6191,8 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
         QJsonObject em;
         for (const QJsonValue& v : moves) if (v.toObject()["slot"].toInt() == k) em = v.toObject();
         if (em.isEmpty()) continue;
-        auto mi = moveInfo.find(s.moves[k].id);
-        if (mi != moveInfo.end() && EngineId(mi->second.name) != em["id"].toString()) continue;   // (not the same move: trust nothing)
+        const std::optional<MoveInfo> mi = moveOf(s.moves[k].id);
+        if (mi && EngineId(mi->name) != em["id"].toString()) continue;   // (not the same move: trust nothing)
         const bool fixed = em["fixed"].toBool();
         for (const QJsonValue& tv : em["targets"].toArray())
         {
@@ -6308,9 +6228,9 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
     {
         int slot = -1;
         for (int k = 0; k < 4; k++) if (chosenMove && s.moves[k].id == chosenMove) slot = k;
-        auto mi = moveInfo.find(chosenMove);
+        const std::optional<MoveInfo> mi = moveOf(chosenMove);
         // (a random foe's move: the game's screen takes only the user's own button: allowTargets)
-        if (slot >= 0 && mi != moveInfo.end() && mi->second.category != "status" && (s.triple || mi->second.target != "random_foe"))
+        if (slot >= 0 && mi && mi->category != "status" && (s.triple || mi->target != "random_foe"))
         {
             bool any = false;
             for (int i = 0; i < n; i++) any |= (s.cells[slot][i].flags & 2) != 0;
@@ -6575,7 +6495,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
         rows.clear();
         for (const QString& n : a.affixes)
         {
-            const AffixScreens::Affix* def = affixScreens.affixByName(n);
+            const std::optional<AffixScreens::Affix> def = AffixScreens::affixByName(n);
             Row r{n, def ? def->text : QString(), def && !def->prefix ? PanelStyle::Duo::Pink : PanelStyle::Duo::Blue, 0};
             r.h = QFontMetricsF(name).height() + (r.text.isEmpty() ? 0 : QFontMetricsF(text).boundingRect(QRectF(0, 0, colW, 10000), Qt::TextWordWrap, r.text).height()) + 6 * s;
             rows.push_back(r);
@@ -6656,9 +6576,9 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
 void BattlePanel::paintMoveInfo(QPainter& p, const QRect& areaMax, int slot, int bh)
 {
     const Move& m = state.moves[slot];
-    auto it = moveInfo.find(m.id);
-    if (it == moveInfo.end()) return;
-    const MoveInfo& mi = it->second;
+    const std::optional<MoveInfo> it = moveOf(m.id);
+    if (!it) return;
+    const MoveInfo& mi = *it;
     // the card is as tall as its contents (header, stats, target line, description), bottom-aligned
     QRect area = areaMax;
     {
@@ -7422,7 +7342,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     // plates beside it on the touch screen; the summary covers them)
     if (affixScreens.shown() && !state.inBattle) { affixScreens.paint(p, winW, winH, !paintingAs); return; }   // Engine 9: summary / party
     if (!state.inBattle) { if (paintingAs) affixScreens.paintBoxTop(p, QRectF(0, 0, winW, winH)); else affixScreens.paintBoxTop(p); }   // the PC: the shown one's tier
-    if (training.active()) { training.paint(p, winW, winH, speciesNames); return; }
+    if (training.active()) { training.paint(p, winW, winH); return; }
     // on a phone overlays stay clear of the on-screen controls
 #ifdef __ANDROID__
     // (a choice screen and the route Pokedex hide the controls: they have the whole window)
@@ -7441,7 +7361,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
         p.fillRect(QRectF(0, 0, winW, winH), QColor(12, 13, 19, 205));
         routeDexOff = safe.topLeft().toPoint();   // its touches are in the same coordinates
         p.translate(safe.topLeft());
-        routeDex.paint(p, (int)safe.width(), (int)safe.height(), speciesNames);
+        routeDex.paint(p, (int)safe.width(), (int)safe.height());
         p.restore();
         return;
     }
@@ -7700,8 +7620,8 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
             shown = lm >= 0 && lm < 4 && state.moves[lm].id ? lm : 0;
         }
     }
-    const MoveInfo* mi = nullptr;
-    if (shown >= 0) { auto it = moveInfo.find(state.moves[shown].id); if (it != moveInfo.end()) mi = &it->second; }
+    const std::optional<MoveInfo> shownInfo = shown >= 0 ? moveOf(state.moves[shown].id) : std::nullopt;
+    const MoveInfo* mi = shownInfo ? &*shownInfo : nullptr;
     const QColor accent = mi ? TypeColors[mi->type % TypeCount] : QColor(200, 208, 224);
     DockBox(p, d.desc, accent.lighter(115), s);
     const bool hasBack = state.mode == Moves || state.mode == Targets || (state.mode == Actions && state.canBack);
@@ -7741,7 +7661,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
         // the game's type and category icons (32 x 16 DS pixels) after the name, whole-pixel scale
         qreal x = l1.x() + QFontMetricsF(font).horizontalAdvance(name) + 8 * s;
         const int k = std::max(1, int(l1.height() / 16 + 0.35));
-        const QImage* icons[2] = {&typeIcon("type_" + std::to_string(mi->type)), &typeIcon("category_" + mi->category)};
+        const QImage icons[2] = {GameData::TypeIcon(mi->type), GameData::CategoryIcon(QString::fromStdString(mi->category))};
         if (TypeSymbols())   // the type: our symbol in its circle (PanelStyle::TypeBadge)
         {
             const qreal br = 8 * k;
@@ -7750,7 +7670,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
         }
         p.save();
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        const std::vector<const QImage*> iconList = TypeSymbols() ? std::vector<const QImage*>{icons[1]} : std::vector<const QImage*>{icons[0], icons[1]};
+        const std::vector<const QImage*> iconList = TypeSymbols() ? std::vector<const QImage*>{&icons[1]} : std::vector<const QImage*>{&icons[0], &icons[1]};
         for (const QImage* ic : iconList)
         {
             if (ic->isNull()) continue;
@@ -7760,7 +7680,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
         }
         p.restore();
         QStringList bits;
-        if (icons[0]->isNull())   // no icons exported: say it in words
+        if (icons[0].isNull())   // no icons exported: say it in words
             bits << QString(TypeNames[mi->type % TypeCount]) << (mi->category == "physical" ? "Physical" : mi->category == "special" ? "Special" : "Status");
         if (mi->power > 1) bits << QString("Pow %1").arg(mi->power);
         bits << (mi->accuracy > 100 || mi->accuracy == 0 ? QString::fromUtf8("Acc —") : QString("Acc %1%").arg(mi->accuracy));
@@ -7827,8 +7747,8 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
         {
             QRect r = cell(i);
             const Move& m = state.moves[i];
-            auto info = moveInfo.find(m.id);
-            int type = info != moveInfo.end() ? info->second.type : 0;
+            const std::optional<MoveInfo> info = moveOf(m.id);
+            int type = info ? info->type : 0;
             bool usable = m.id && m.pp > 0 && !m.locked;
             DockCell(p, r, m.id ? TypeColors[type % TypeCount] : QColor(70, 70, 78), s, m.id && usable);
             if (!m.id)
@@ -7845,7 +7765,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
             QColor ppColor = m.pp == 0 ? QColor(255, 120, 100) : (m.maxPP && m.pp * 4 <= m.maxPP ? QColor(255, 214, 80) : QColor(236, 236, 240));
             ShadowText(p, in, Qt::AlignRight | Qt::AlignVCenter, pp, ppColor);
             p.setFont(font);
-            QString name = info != moveInfo.end() ? QString::fromStdString(info->second.name) : QString("Move %1").arg(m.id);
+            QString name = info ? QString::fromStdString(info->name) : QString("Move %1").arg(m.id);
             name = QFontMetricsF(font).elidedText(name, Qt::ElideRight, in.width() - ppW);
             ShadowText(p, in, Qt::AlignLeft | Qt::AlignVCenter, name, usable ? QColor(248, 248, 248) : QColor(190, 190, 196));
         }
@@ -7890,7 +7810,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
             HPBar(p, bar, t.maxHP ? float(t.hp) / t.maxHP : 0);
             // how well the chosen move hits it (damaging moves picked through the panel; species
             // types, so abilities like Levitate and type changes aren't counted): a tag on the corner
-            auto mi = moveInfo.find(chosenMove);
+            const std::optional<MoveInfo> mi = moveOf(chosenMove);
             // Engine 7: on the engine, the engine's own numbers (abilities, type changes, Scrappy
             // counted) and the damage range; else the species-type guess as before
             int chosenSlot = -1;
@@ -7947,10 +7867,10 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
                     ShadowText(p, tag, Qt::AlignCenter, txt, QColor(255, 255, 255));
                 }
             }
-            else if (!off && !ec && chosenMove && mi != moveInfo.end() && mi->second.category != "status" && mi->second.power != 0
+            else if (!off && !ec && chosenMove && mi && mi->category != "status" && mi->power != 0
                      && !(gameSettings & NewGameSetup::NoNumbers))   // (the new-game settings: no numbers)
             {
-                int e = effectiveness(mi->second.type, t);
+                int e = effectiveness(mi->type, t);
                 const char* label = nullptr;
                 QColor tagCol;
                 switch (e)
@@ -8172,21 +8092,19 @@ const PanelStyle::PlayerTheme& PanelStyle::ThemeFor(int sex)
 // MainModule_LevelUpParty 0x219CBB0, docs/BATTLE_ENGINE.md): the party record's level and stats
 // change first, then "X grew to Lv. N!", then the stats box (a BG window at the top screen's top
 // right: the gains, A, the new totals, A). Found 2026-12-02 in a test window (a double, two
-// Pokemon one EXP point short): the stats part (record +0x88, 84 bytes, XORed with an LCG keyed by
-// the PID) = u8 level +4, HP +6 / max +8, Atk +0xA, Def +0xC, Spe +0xE, SpA +0x10, SpD +0x12.
+// Pokemon one EXP point short): the record's battle stats part (level, max HP, Atk, Def, Spe,
+// SpA, SpD), read by the game data reader.
 namespace
 {
 // the game's stats box in tiles (top screen, a BG window; columns 20-31, rows 4-17)
 const int LvBoxX0 = 20, LvBoxX1 = 32, LvBoxY0 = 4, LvBoxY1 = 18;
 bool PartyStats(NDS* nds, u32 pk, int& level, int st[6])
 {
-    if (pk < 0x02000000 || pk + 220 > 0x02400000) return false;
-    u32 x = Rd32(nds, pk);
-    u16 e[42];
-    for (int i = 0; i < 42; i++) { x = x * 0x41C64E6D + 0x6073; e[i] = Rd16(nds, pk + 0x88 + 2 * i) ^ u16(x >> 16); }
-    level = e[2] & 0xFF;
+    DuoMon m;
+    if (!GameData::Record(nds, pk, m)) return false;
+    level = m.level;
     // HP (max), Atk, Def, SpA, SpD, Spe (the card's order; the record's is Atk, Def, Spe, SpA, SpD)
-    st[0] = e[4]; st[1] = e[5]; st[2] = e[6]; st[3] = e[8]; st[4] = e[9]; st[5] = e[7];
+    st[0] = m.stats[0]; st[1] = m.stats[1]; st[2] = m.stats[2]; st[3] = m.stats[4]; st[4] = m.stats[5]; st[5] = m.stats[3];
     return level >= 1 && level <= 100 && st[0] > 0 && st[0] < 1000;
 }
 }
@@ -8440,7 +8358,7 @@ void BattlePanel::paintLevelUp(QPainter& p, const QRectF& above, qreal k, bool u
     p.setPen(Qt::NoPen);
     p.setBrush(PanelStyle::Duo::Card2);
     p.drawEllipse(ic, 16 * k, 16 * k);
-    const QImage& icon = monIcon(lvCard.species);
+    const QImage& icon = GameData::MonIconSheet(lvCard.species);
     if (!icon.isNull())   // the PC icon's first frame (32 x 32 of 32 x 64), whole device pixels
     {
         // (its drawing centred in the disc: MenuIcons::DrawCentred)
@@ -8620,8 +8538,11 @@ bool BattlePanel::ballMessage(const QString& text) const
     const QString t = QString(text).replace('\n', ' ').simplified();
     if (t.startsWith("Gotcha!")) return true;
     if (!t.contains(" used ") || !t.endsWith('.')) return false;
-    for (const QString& b : ballNames)
-        if (t.endsWith(" " + b + ".")) return true;
+    for (int32_t item : GameData::List(DUO_LIST_ITEMS))   // the Poke Balls (battle pocket bit 0)
+    {
+        DuoItemFacts f;
+        if (duo_data_item(u16(item), &f) && (f.pockets & 1) && t.endsWith(" " + GameData::ItemName(item) + ".")) return true;
+    }
     return false;
 }
 
@@ -8667,7 +8588,7 @@ BattlePanel::HitInfo BattlePanel::hitInfo(int slot, int t) const
     if (slot < 0 || slot > 3 || t < 0 || t >= Targets6 || !state.targets[t].valid) return h;
     if (gameSettings & NewGameSetup::NoNumbers) return h;
     const Move& mv = state.moves[slot];
-    auto mi = moveInfo.find(mv.id);
+    const std::optional<MoveInfo> mi = moveOf(mv.id);
     if (state.engine)
     {
         const EngineCell& c = state.cells[slot][t];
@@ -8691,8 +8612,8 @@ BattlePanel::HitInfo BattlePanel::hitInfo(int slot, int t) const
         }
         return h;
     }
-    if (mi == moveInfo.end() || mi->second.category == "status" || mi->second.power == 0) return h;
-    const int e = effectiveness(mi->second.type, state.targets[t]);
+    if (!mi || mi->category == "status" || mi->power == 0) return h;
+    const int e = effectiveness(mi->type, state.targets[t]);
     if (e < 0 || e > 16) return h;
     h.shown = true;
     h.eff = EffWord(e);
@@ -8912,8 +8833,7 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
                 readNickname(nds, mon, nick);
                 tab.who = displayName(Rd16(nds, mon + RecStartFromSpecies), nick);
                 const u16 ab = Rd16(nds, mon + RecStartFromSpecies + 0x0A);   // (BattleMon +0x16: the ability)
-                auto it = abilityNames.find(ab);
-                tab.ability = it != abilityNames.end() ? it->second : QString();
+                tab.ability = GameData::AbilityName(ab);
             }
             // (one per side at a time, as the game's: a tab still up on this side slides out)
             for (AbilityTab& t : abilityTabs) if (t.side == side && !t.outMs) t.outMs = now;
@@ -9186,7 +9106,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             return;
         }
         // the game's type icon (32 x 16) in a round badge of its own colours, at whole device pixels
-        const QImage& ic = typeIcon("type_" + std::to_string(type));
+        const QImage ic = GameData::TypeIcon(type);
         const QColor col = ic.isNull() ? TypeColors[type % TypeCount] : QColor::fromRgba(ic.pixel(3, 8));
         p.save();
         p.setPen(QPen(QColor(255, 255, 255, 180), 2 * k));
@@ -9345,8 +9265,8 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
                 p.restore();
                 continue;
             }
-            auto info = moveInfo.find(m.id);
-            const int type = info != moveInfo.end() ? info->second.type : 0;
+            const std::optional<MoveInfo> info = moveOf(m.id);
+            const int type = info ? info->type : 0;
             const bool usable = m.pp > 0 && !m.locked;
             const QColor tc = usable ? TypeColors[type % TypeCount] : QColor(90, 90, 98);
             QLinearGradient g(r.topLeft(), r.topRight());
@@ -9359,7 +9279,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             const qreal ppW = WTextWidth(p, pp2, 14 * k);
             const QColor ppCol = m.pp == 0 ? QColor(255, 120, 100) : (m.maxPP && m.pp * 4 <= m.maxPP ? Duo::Amber : QColor(233, 236, 243, 205));
             WText(p, QRectF(r.right() - 14 * k - ppW, r.y(), ppW + 1, r.height()), Qt::AlignRight | Qt::AlignVCenter, pp2, 14 * k, ppCol);
-            const QString name = info != moveInfo.end() ? QString::fromStdString(info->second.name) : QString("Move %1").arg(m.id);
+            const QString name = info ? QString::fromStdString(info->name) : QString("Move %1").arg(m.id);
             WText(p, QRectF(r.x() + 51 * k, r.y(), r.width() - 51 * k - 24 * k - ppW, r.height()), Qt::AlignLeft | Qt::AlignVCenter, name, 18 * k,
                   usable ? Duo::Text : Duo::Dim);
             buttonShapes[i] = pp;
@@ -9400,8 +9320,8 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
         if (held >= 0)
         {
             const Move& m = state.moves[held];
-            auto info = moveInfo.find(m.id);
-            const MoveInfo* mi = info != moveInfo.end() ? &info->second : nullptr;
+            const std::optional<MoveInfo> info = moveOf(m.id);
+            const MoveInfo* mi = info ? &*info : nullptr;
             const int type = mi ? mi->type : 0;
             const QColor tc = TypeColors[type % TypeCount];
             const QRectF r = d.lb(20, 330, 556, 126);
@@ -9413,7 +9333,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             const qreal nameW = WTextWidth(p, name, 21 * k);
             WText(p, QRectF(in.x() + 38 * k, in.y(), nameW + 2, 28 * k), Qt::AlignLeft | Qt::AlignVCenter, name, 21 * k, Duo::Text);
             qreal x = in.x() + 38 * k + nameW + 10 * k;
-            const QImage& cat = typeIcon("category_" + (mi ? mi->category : std::string("status")));
+            const QImage cat = GameData::CategoryIcon(mi ? QString::fromStdString(mi->category) : QString("status"));
             if (!cat.isNull())   // the game's category icon (32 x 16), whole device pixels
             {
                 const qreal dv = DeviceScale(p);
@@ -9465,10 +9385,10 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     }
     else   // Targets
     {
-        auto info = moveInfo.find(chosenMove);
-        const int type = info != moveInfo.end() ? info->second.type : 0;
+        const std::optional<MoveInfo> info = moveOf(chosenMove);
+        const int type = info ? info->type : 0;
         const QColor tc = TypeColors[type % TypeCount];
-        const QString mname = info != moveInfo.end() ? QString::fromStdString(info->second.name) : QString();
+        const QString mname = info ? QString::fromStdString(info->name) : QString();
         // the big circle shows the chosen move
         QPainterPath big = Disc(bigC, bigR);
         drawnPart("circle", big.boundingRect());
@@ -9611,22 +9531,6 @@ const int SideBagCell[6][2] = {{65, 35}, {190, 35}, {65, 85}, {190, 85}, {65, 13
 enum { SideCat = 100, SideItem = 200, SideUse = 300, SideClose = 301, SidePrev = 302, SideNext = 303,
        SideMon = 400, SideSwitch = 500, SideSummary = 501, SideBack = 502, SideOutside = 900 };
 bool PpItem(int item) { return item == 38 || item == 39 || item == 154; }   // Ether, Max Ether, Leppa Berry: a move to pick
-}
-
-const QImage& BattlePanel::itemIcon(int id)
-{
-    auto it = itemIconCache.find(id);
-    if (it == itemIconCache.end())
-        it = itemIconCache.emplace(id, QImage(QString::fromStdString(dataDir + "/item_icons/" + std::to_string(id) + ".png"))).first;
-    return it->second;
-}
-
-const QImage& BattlePanel::monIcon(int species)
-{
-    auto it = monIconCache.find(species);
-    if (it == monIconCache.end())
-        it = monIconCache.emplace(species, QImage(QString::fromStdString(dataDir + "/icons/" + std::to_string(species) + ".png"))).first;
-    return it->second;
 }
 
 void BattlePanel::sideOpen(int which)
@@ -9983,7 +9887,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             p.setPen(Qt::NoPen);
             p.setBrush(QColor(255, 255, 255, 22));
             p.drawEllipse(ic, 26 * k, 26 * k);
-            iconAt(itemIcon(SideCatIcon[c]), ic, 40 * k, QRect(0, 0, 32, 32));
+            iconAt(GameData::ItemIcon(SideCatIcon[c]), ic, 40 * k, QRect(0, 0, 32, 32));
             WText(p, QRectF(r.x(), r.y() + 86 * k, r.width(), 26 * k), Qt::AlignCenter, SideCatNames[c], 19 * k, Duo::Text);
             WText(p, QRectF(r.x(), r.y() + 112 * k, r.width(), 20 * k), Qt::AlignCenter,
                   state.bagCount[c] ? QString("%1 kind%2").arg(state.bagCount[c]).arg(state.bagCount[c] == 1 ? "" : "s") : QString("empty"), 12 * k, Duo::Dim);
@@ -10012,7 +9916,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             const bool sel = idx == sideItem;
             if (sel) WGlow(p, tp, QColor(acc.red(), acc.green(), acc.blue(), 160), 8 * k);
             WShape(p, tp, tileBg, sel ? acc : line, (sel ? 3 : 2) * k, 0);
-            iconAt(itemIcon(b.item), QPointF(r.center().x(), r.center().y() - 4 * k), 40 * k, QRect(0, 0, 32, 32));
+            iconAt(GameData::ItemIcon(b.item), QPointF(r.center().x(), r.center().y() - 4 * k), 40 * k, QRect(0, 0, 32, 32));
             WText(p, r.adjusted(0, 0, -7 * k, -4 * k), Qt::AlignRight | Qt::AlignBottom, QString::fromUtf8("×%1").arg(b.count), 12 * k, QColor(200, 207, 220));
         }
         // the description and Use
@@ -10022,13 +9926,13 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
         if (have)
         {
             const State::BagEntry& b = state.bag[c][sideItem];
-            auto it = itemB.find(b.item);
-            const QString name = it != itemB.end() ? it->second.name : QString("Item %1").arg(b.item);
+            QString name = GameData::ItemName(b.item);
+            if (name.isEmpty()) name = QString("Item %1").arg(b.item);
             const qreal nw = WTextWidth(p, name, 17 * k);
             WText(p, QRectF(db.x() + 13 * k, db.y() + 8 * k, nw + 2, 22 * k), Qt::AlignLeft | Qt::AlignVCenter, name, 17 * k, Duo::Text);
             WText(p, QRectF(db.x() + 19 * k + nw, db.y() + 8 * k, 60 * k, 22 * k), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("×%1").arg(b.count), 12 * k, Duo::Dim);
             WText(p, db.adjusted(13 * k, 34 * k, -13 * k, -6 * k), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                  it != itemB.end() ? it->second.desc : QString(), 13 * k, Duo::Dim);
+                  GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, b.item), 13 * k, Duo::Dim);
         }
         else WText(p, db.adjusted(13 * k, 0, -13 * k, 0), Qt::AlignLeft | Qt::AlignVCenter, n ? "Pick an item." : "Nothing here.", 15 * k, Duo::Dim);
         button(g.use, "Use", true, have && (!state.direct || directItemUsable(state.bag[c][sideItem].item)), 22);
@@ -10041,7 +9945,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
         const bool picked = sideMon >= 0 && !sideUseItem;
         WText(p, P(20, 12, 200, 34), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("Pokémon"), 26 * k, acc);
         QString sub = state.replace ? (state.replCount > 1 ? QString("Send in %1 of %2").arg(state.replPicked + 1).arg(state.replCount) : QString("Send in which?"))
-                    : sideUseItem ? QString("Use %1 on which?").arg(itemB.count(sideUseItem) ? itemB[sideUseItem].name : QString("it"))
+                    : sideUseItem ? QString("Use %1 on which?").arg(!GameData::ItemName(sideUseItem).isEmpty() ? GameData::ItemName(sideUseItem) : QString("it"))
                     : picked ? who : QString("Choose one to send in");
         WText(p, P(180, 12, 220, 34), Qt::AlignRight | Qt::AlignVCenter, sub, 13 * k, Duo::Dim);
         for (int i = 0; i < 6; i++)
@@ -10075,7 +9979,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             p.setPen(QPen(QColor(255, 255, 255, 64), 2 * k));
             p.setBrush(QColor(255, 255, 255, 16));
             p.drawEllipse(ic, 17 * k, 17 * k);
-            iconAt(monIcon(m.species), ic, 34 * k, QRect(0, 0, 32, 32));
+            iconAt(GameData::MonIconSheet(m.species), ic, 34 * k, QRect(0, 0, 32, 32));
             const QString name = displayName(m.species, m.nick);
             WText(p, QRectF(r.x() + 54 * k, r.y() + 9 * k, r.width() - 64 * k, 18 * k), Qt::AlignLeft | Qt::AlignVCenter, name, 16 * k, Duo::Text);
             WText(p, QRectF(r.x() + 54 * k, r.y() + 27 * k, 80 * k, 15 * k), Qt::AlignLeft | Qt::AlignVCenter, QString("Lv%1").arg(m.level), 12 * k, Duo::Dim);
@@ -10487,8 +10391,8 @@ void BattlePanel::directHandle(int r)
     State t = state;
     t.mode = Targets;
     allowTargets(t);
-    auto info = moveInfo.find(chosenMove);
-    std::string kind = info != moveInfo.end() ? info->second.target : "adjacent";
+    const std::optional<MoveInfo> info = moveOf(chosenMove);
+    std::string kind = info ? info->target : "adjacent";
     bool choose = !singleBattle && (kind == "adjacent" || kind == "adjacent_foe" || kind == "ally" || kind == "self_or_ally");
     int n = 0, only = -1;
     for (int k = 0; k < Targets6; k++) if (t.allowed[k]) { n++; only = k; }

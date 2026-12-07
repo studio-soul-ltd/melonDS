@@ -18,6 +18,7 @@
 #include <map>
 #include <chrono>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 #include <array>
@@ -38,13 +39,8 @@ namespace melonDS { class NDS; }
 class TextUI
 {
 public:
-    void addItem(int id, const std::string& name, const std::string& desc, int price = 0);
-    void addSpecies(int id, const std::string& name) { speciesNames[id] = QString::fromStdString(name); }
-    // battle_data.tsv M lines: a move's name and type (the choice screens' move lists)
-    void addMove(int id, const std::string& name, int type) { moveNames[id] = {QString::fromStdString(name), type}; }
     // Folder with the pixel font (any .otf / .ttf; Duotone assets/). Loaded on first paint.
     void setFontDir(const std::string& dir);
-    void setItemIconDir(const std::string& dir) { itemIconDir = dir; }   // <item>.png (make build)
 
     // Emulator thread, once per frame. enabled = false (battle, another overlay open) shows
     // nothing and gives the game its windows back.
@@ -246,10 +242,8 @@ private:
     QFont pixelFont(int unit) const;   // the pixel font, `unit` window pixels per font pixel
     int fontUnit(qreal sy) const;      // unit that gives about the game's text height
 
-    std::string fontDir, itemIconDir;
-    std::map<int, QImage> itemIcons;   // painting thread
-    std::map<int, QRect> iconBounds;   // painting thread: visible pixels of each icon
-    const QImage& itemIcon(int item);
+    std::string fontDir;
+    static std::optional<Item> itemOf(int item);
     void paintIcon(QPainter& p, int item, const QRectF& area);   // whole-pixel scale, centred
     void paintShop(QPainter& p, int winW, int winH, int unit);
     void paintBag(QPainter& p, int winW, int winH, int unit);
@@ -490,8 +484,6 @@ private:
     int menuCursorFor(int top) const;
     struct GridPress { bool on = false, bag = false, dragged = false, held = false; int cell = -1; QPointF start; qreal startPos = 0;
                        std::chrono::steady_clock::time_point at; } press;
-    std::map<int, QString> speciesNames;
-    std::map<int, std::pair<QString, int>> moveNames;   // id -> name, type
     int lastBagPocket = -1;
     int holdItem = 0;                     // item shown by a held card (0 none)
     void tapCell(bool bag, int cell);
@@ -513,7 +505,6 @@ private:
     QString lastSignature;
     melonDS::u32 stateVersion = 1;
     melonDS::u32 popupTick = 0;      // FieldPopups::animating() ticks (version() adds them)
-    std::map<int, Item> items;
 
     // emulator thread
     std::vector<melonDS::u32> printers, menuLists, signs;   // candidate structs, found by scan()

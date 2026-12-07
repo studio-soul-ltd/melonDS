@@ -50,6 +50,7 @@
 #include <cmath>
 #include <map>
 
+#include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
@@ -323,7 +324,6 @@ public:
     {
         host = &h;
         const Theme& t = h.theme();
-        loadTsv(h.dataDir());
         const Layout L = layout(c);
         Hits hits;
         p.setRenderHint(QPainter::Antialiasing);
@@ -1027,23 +1027,8 @@ private:
         return h;
     }
 
-    // the level cap with n badges (battle_data.tsv L lines; 0 unknown)
-    int capWith(int n) const { auto it = caps.find(n); return it != caps.end() ? it->second : 0; }
-    void loadTsv(const std::string& dir)
-    {
-        if (tsvLoaded == dir) return;
-        tsvLoaded = dir;
-        caps.clear();
-        QFile f(QString::fromStdString(dir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
-        while (!f.atEnd())
-        {
-            const QByteArray line = f.readLine();
-            if (!line.startsWith("L\t")) continue;
-            const QList<QByteArray> cols = line.trimmed().split('\t');
-            if (cols.size() >= 3) caps[cols[1].toInt()] = cols[2].toInt();
-        }
-    }
+    // the level cap with n badges (battle_data.tsv L lines, through the game data reader; 0 unknown)
+    static int capWith(int n) { return n < 0 || n > 255 ? 0 : duo_data_level_cap(u8(n), nullptr); }
 
     MenuHost* host = nullptr;
     Data data;
@@ -1066,8 +1051,6 @@ private:
     QImage bustImg[2];                   // painting thread: art[g] framed for the box (bust())
     QSize bustFor[2];
     qint64 bustKey[2] = {0, 0};
-    std::map<int, int> caps;
-    std::string tsvLoaded;
     Hits lastHits;
 };
 

@@ -45,6 +45,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "IronDebug.h"
 #include "IronStickGame.h"
 #include "IronEngine.h"
+#include "GameData.h"
 #include "duo_engine.h"
 #include "NDS.h"
 #include "GPU.h"
@@ -1472,7 +1473,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             const u32 want = std::clamp(c["count"].toInt(3), 1, 6);
             int n = 0;
-            for (u32 o : StatTraining::FindPartiesInRAM(nds))
+            for (u32 o : GameData::FindParties(nds))
             {
                 u8* base = nds->MainRAM + o;
                 u32 have;

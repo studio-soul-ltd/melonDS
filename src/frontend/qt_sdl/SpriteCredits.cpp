@@ -22,6 +22,7 @@
 #include <set>
 #include <tuple>
 
+#include "GameData.h"
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 
@@ -30,10 +31,8 @@ namespace SpriteCredits
 namespace
 {
 std::mutex loadMutex;
-std::string loadedFrom;
-qint64 loadedStamp = -1;
+uint32_t loadedGeneration = 0;   // the game data reader's tables these were read from (0: none yet)
 std::map<std::tuple<int, int, int>, Side> credits;   // (species, form, back)
-std::map<int, QString> speciesNames;
 bool holdOn = true;
 
 // the page: made once per data load (and credits.json), laid out per width
@@ -45,8 +44,8 @@ qreal laidW = -1, laidUnit = -1, laidH = 0;
 
 QString SpeciesName(int sp)
 {
-    auto it = speciesNames.find(sp);
-    return it != speciesNames.end() ? it->second : QString("#%1").arg(sp);
+    const QString name = GameData::SpeciesName(sp);
+    return name.isEmpty() ? QString("#%1").arg(sp) : name;
 }
 }
 
@@ -54,43 +53,29 @@ bool& HoldEnabled() { return holdOn; }
 
 void Load(const std::string& romDir)
 {
+    GameData::Open(romDir);
     std::lock_guard<std::mutex> lock(loadMutex);
-    const QString path = QString::fromStdString(romDir) + "/battle_data.tsv";
-    const QFileInfo fi(path);
-    const qint64 stamp = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() ^ fi.size() : 0;
-    if (romDir == loadedFrom && stamp == loadedStamp) return;
-    loadedFrom = romDir;
-    loadedStamp = stamp;
+    // the V lines from the game data reader, again whenever its tables change (hot reload)
+    const uint32_t now = duo_data_generation();
+    if (now == loadedGeneration) return;
+    loadedGeneration = now;
     credits.clear();
-    speciesNames.clear();
     pageMade = false;
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
-    QTextStream in(&f);
-    in.setEncoding(QStringConverter::Utf8);
-    while (!in.atEnd())
+    const std::vector<int32_t> forms = GameData::List(DUO_LIST_CREDITS);   // (species, form) per V line
+    for (size_t i = 0; i + 1 < forms.size(); i += 2)
     {
-        const QString line = in.readLine();
-        if (line.startsWith("S\t"))
-        {
-            const QStringList c = line.split('\t');
-            if (c.size() >= 3) speciesNames[c[1].toInt()] = c[2];
-        }
-        else if (line.startsWith("V\t"))
-        {
-            const QStringList c = line.split('\t');
-            if (c.size() < 9) continue;
-            Side s;
-            s.animated = c[4] == "animated";
-            s.artists = c[5];
-            s.animators = c[6];
-            s.shiny = c[7];
-            s.confidence = c[8];
-            if (c.size() > 9) s.reviewers = c[9];
-            if (c.size() > 10) s.earlier = c[10];
-            if (c.size() > 11) s.formName = c[11];
-            credits[{c[1].toInt(), c[2].toInt(), c[3] == "back" ? 1 : 0}] = s;
-        }
+        const int k = int(i / 2);
+        auto text = [k](int kind) { return GameData::Text(kind, k); };
+        Side s;
+        s.animated = text(DUO_TEXT_CREDIT_KIND) == "animated";
+        s.artists = text(DUO_TEXT_CREDIT_ARTISTS);
+        s.animators = text(DUO_TEXT_CREDIT_ANIMATORS);
+        s.shiny = text(DUO_TEXT_CREDIT_SHINY);
+        s.confidence = text(DUO_TEXT_CREDIT_CONFIDENCE);
+        s.reviewers = text(DUO_TEXT_CREDIT_REVIEWERS);
+        s.earlier = text(DUO_TEXT_CREDIT_EARLIER);
+        s.formName = text(DUO_TEXT_CREDIT_FORM_NAME);
+        credits[{forms[i], forms[i + 1], text(DUO_TEXT_CREDIT_SIDE) == "back" ? 1 : 0}] = s;
     }
 }
 

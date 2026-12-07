@@ -36,9 +36,8 @@
     Game-code battles (IRON_ENGINE_BATTLES=0) go the same way (same procs). IRON_NO_CAUGHT=1 = off
     (the game's own screens, as before).
 
-    Data: the caught Pokemon's record (decrypted here: species, form, sex, shiny, level, nature,
-    ability, rarity + affixes), battle_data.tsv (S names, T types, Y species types, K abilities,
-    A affixes, X form sprites), the ROM's own Pokedex text (a/0/0/2: 464 categories, 442 entries,
+    Data: the caught Pokemon's record and battle_data.tsv's names, types, abilities, affixes and
+    form sprites through the game data reader (GameData.h), the ROM's own Pokedex text (a/0/0/2: 464 categories, 442 entries,
     451 heights, 471 weights by Pokedex index; a/0/9/7 #0 the form chain; a/0/1/6 #826 Unova
     numbers), the sprite through PokeSprite (the summary card's renderer). NEW = its caught bit in
     the game's Pokedex (save data in RAM: party pointer GameData +0x194 = save +0x18E00; Pokedex
@@ -101,7 +100,6 @@ private:
         int species = 0, form = 0, gender = 0, level = 0, nature = 0, ability = 0, rarity = 0, veteranType = -1;
         std::vector<int> prefixes, suffixes;
     };
-    struct Affix { bool prefix = true; QString name; };
 
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, Mon& m) const;
     melonDS::u32 findSetup(melonDS::NDS* nds, melonDS::u32* header) const;
@@ -134,12 +132,9 @@ private:
     int cryReq = 0;
     QElapsedTimer clock;            // the screen's animation (sprite loop, slide in)
 
-    // data (battle_data.tsv, the ROM)
+    // data (the game data reader, the ROM)
     bool loaded = false;
     const melonDS::u8* rom = nullptr;
-    std::map<int, QString> names, typeNames, abilityNames;
-    std::map<int, std::pair<int, int>> speciesTypes;
-    std::map<int, Affix> affixes;
     std::vector<melonDS::u16> chain, regional;
     std::vector<QString> categories, entries, heights, weights;
     std::vector<std::pair<int, int>> baseTypes;   // a/0/1/6: types per entry (forms' own)

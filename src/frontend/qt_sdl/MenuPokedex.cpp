@@ -19,9 +19,11 @@
       types, sexes         base data a/0/1/6 (+6 / +7 types, +0x12 the gender ratio)
       text                 system text a/0/0/2: 464 categories, 442 entries, 451 heights, 471
                            weights, 450 form names (all by Pokedex index); names, type names,
-                           encounters (E / Z lines), sprite entries (X) from battle_data.tsv
+                           our forms' names, encounters, places and sprite entries from the game
+                           data reader (GameData.h; the encounter index is rebuilt when its tables
+                           change)
       pictures             PokeSprite (the battle sprites read from the ROM: animated front, back,
-                           shiny, female, forms), build/icons (PC icons), build/type_icons;
+                           shiny, female, forms), PC and type icons through GameData;
                            the Area tab's region = UnovaMap (the Town Map's geometry, from the ROM)
       credits              SpriteCredits (battle_data.tsv V lines): the line under the picture, the
                            card on the Forms tab, the hold card
@@ -37,7 +39,6 @@
 
 #include <QDate>
 #include <QElapsedTimer>
-#include <QFile>
 #include <QImage>
 #include <QJsonArray>
 #include <QPainterPath>
@@ -49,6 +50,7 @@
 #include <map>
 #include <set>
 
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
 #include "NDS.h"
@@ -84,10 +86,10 @@ bool g_dexWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_DEX");
 // the cry asked for (a species; taken by BattlePanel on the emulator thread) and how it went
 std::atomic<int> g_cry{0}, g_cryAsked{0}, g_cryPlayed{0}, g_cryFailed{0};
 
+const int ShakingGrass = 2;   // DuoEncounter's method for shaking grass
 struct Enc
 {
-    int file = 0, season = 0, lo = 0, hi = 0, chance = 0;
-    QString method;
+    int file = 0, season = 0, method = 0, lo = 0, hi = 0, chance = 0;   // method: DuoEncounter's (2 = shaking grass)
 };
 
 // What doesn't change while a ROM runs
@@ -101,66 +103,48 @@ struct DexDb
     std::vector<u16> regional;                      // per species: its Unova number (999 none)
     std::vector<std::array<u8, 3>> base;            // per base-data entry: type 1, type 2, gender ratio
     std::vector<QString> categories, entries, heights, weights, formNames;
-    std::map<int, QString> names, typeName;
-    std::map<std::pair<int, int>, QString> ourForms;   // F lines
+    // the encounter tables turned round (built from the reader's tables, again when they change)
+    uint32_t generation = 0;
     std::multimap<int, Enc> encounters;                // by species
     std::map<int, QStringList> filePlaces;             // encounter file -> the places that use it
     std::map<int, int> fileSeasons;                    // encounter file -> seasons it has
-    std::map<int, QString> zoneName;                   // zone -> its place's name (Z lines)
-    std::map<int, QImage> monIcons, typeIcons;
     PokeSprite sprites;
     UnovaMap map;                                      // the region (UnovaMap.h): the Area tab's picture
 
-    void loadTsv(const std::string& romDir)
+    void sync(const std::string& romDir)
     {
-        if (dir == romDir) return;
-        dir = romDir;
-        names.clear(); typeName.clear(); ourForms.clear(); encounters.clear(); filePlaces.clear(); fileSeasons.clear();
-        zoneName.clear();
-        monIcons.clear(); typeIcons.clear();
-        QFile f(QString::fromStdString(romDir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly)) return;
-        while (!f.atEnd())
+        if (dir != romDir)
         {
-            const QList<QByteArray> c = f.readLine().trimmed().split('\t');
-            if (c.size() < 3 || c[0].size() != 1) continue;
-            const int id = c[1].toInt();
-            switch (c[0][0])
+            dir = romDir;
+            GameData::Open(romDir);
+            SpriteCredits::Load(romDir);
+        }
+        const uint32_t now = duo_data_generation();
+        if (now == generation) return;
+        generation = now;
+        GameData::SpriteForms(sprites);
+        encounters.clear(); filePlaces.clear(); fileSeasons.clear();
+        const std::vector<int32_t> zones = GameData::List(DUO_LIST_ZONES);   // zone, encounter file
+        for (size_t i = 0; i + 2 <= zones.size(); i += 2)
+        {
+            const QString place = GameData::Text(DUO_TEXT_ZONE_PLACE, zones[i]);
+            if (zones[i + 1] < 0 || place.isEmpty()) continue;
+            QStringList& l = filePlaces[zones[i + 1]];
+            if (!l.contains(place)) l.append(place);
+        }
+        std::vector<DuoEncounter> buf(256);
+        for (int file : GameData::List(DUO_LIST_ENCOUNTER_FILES))
+        {
+            size_t n = duo_data_encounters(u16(file), buf.data(), buf.size());
+            if (n > buf.size()) { buf.resize(n); n = std::min(n, duo_data_encounters(u16(file), buf.data(), buf.size())); }
+            for (size_t k = 0; k < n; k++)
             {
-            case 'S': names[id] = QString::fromUtf8(c[2]); break;
-            case 'T': typeName[id] = QString::fromUtf8(c[2]); break;
-            case 'F': if (c.size() >= 4) ourForms[{id, c[2].toInt()}] = QString::fromUtf8(c[3]); break;
-            case 'X':   // a form's battle sprite entries: species, form, base, palette, shiny palette
-                if (c.size() >= 6) sprites.setForm(id, c[2].toInt(), PokeSprite::Entries{c[3].toInt(), c[4].toInt(), c[5].toInt()});
-                break;
-            case 'Z':   // zone, encounter file, place
-                if (c.size() >= 4) zoneName[id] = QString::fromUtf8(c[3]);
-                if (c.size() >= 4 && c[2].toInt() >= 0)
-                {
-                    QStringList& l = filePlaces[c[2].toInt()];
-                    const QString place = QString::fromUtf8(c[3]);
-                    if (!l.contains(place)) l.append(place);
-                }
-                break;
-            case 'E':   // file, season, method, species, min, max, chance
-                if (c.size() >= 8)
-                {
-                    Enc e;
-                    e.file = id;
-                    e.season = c[2].toInt();
-                    e.method = QString::fromUtf8(c[3]);
-                    e.lo = c[5].toInt();
-                    e.hi = c[6].toInt();
-                    e.chance = c[7].toInt();
-                    encounters.emplace(c[4].toInt(), e);
-                    int& n = fileSeasons[id];
-                    n = std::max(n, e.season + 1);
-                }
-                break;
-            default: break;
+                const DuoEncounter& d = buf[k];
+                encounters.emplace(d.species, Enc{file, d.season, d.method, d.min_level, d.max_level, d.chance});
+                int& seasons = fileSeasons[file];
+                seasons = std::max(seasons, d.season + 1);
             }
         }
-        SpriteCredits::Load(romDir);
     }
 
     // a system text file's lines (tools/data/text.py: per line an XOR key that turns); 0xFFFE = a
@@ -260,17 +244,25 @@ struct DexDb
         static const QString none;
         return i >= 0 && i < int(v.size()) ? v[i] : none;
     }
-    QString name(int species) const
+    static QString name(int species)
     {
-        auto it = names.find(species);
-        return it != names.end() ? it->second : QString("Pokémon %1").arg(species);
+        const QString n = GameData::SpeciesName(species);
+        return n.isEmpty() ? QString("Pokémon %1").arg(species) : n;
+    }
+    // our own forms' names (F lines: the reader's test forms list, by its index)
+    static QString ourForm(int species, int form)
+    {
+        const std::vector<int32_t> v = GameData::List(DUO_LIST_TEST_FORMS);   // species, form
+        for (size_t i = 0; i + 2 <= v.size(); i += 2)
+            if (v[i] == species && v[i + 1] == form) return GameData::Text(DUO_TEXT_TEST_FORM, int(i / 2));
+        return QString();
     }
     QString formName(int species, int form) const
     {
         const QString& s = line(formNames, index(species, form));
         if (!s.isEmpty() && (form == 0 || index(species, form) != species)) return s;
-        auto it = ourForms.find({species, form});
-        if (it != ourForms.end()) return it->second;
+        QString ours = ourForm(species, form);
+        if (!ours.isEmpty()) return ours;
         return form == 0 ? name(species) : QString("%1 (form %2)").arg(name(species)).arg(form + 1);
     }
     int type(int species, int which) const { return species >= 0 && species < int(base.size()) ? base[species][which] : 0; }
@@ -282,14 +274,8 @@ struct DexDb
         return female ? g != 0 : g != 254;
     }
     int regionalNo(int species) const { return species >= 0 && species < int(regional.size()) ? regional[species] : NotRegional; }
-    const QImage& picture(std::map<int, QImage>& cache, const char* folder, const QString& file, int key)
-    {
-        auto it = cache.find(key);
-        if (it == cache.end()) it = cache.emplace(key, QImage(QString::fromStdString(dir) + "/" + folder + "/" + file)).first;
-        return it->second;
-    }
-    const QImage& typeIcon(int type) { return picture(typeIcons, "type_icons", QString("type_%1.png").arg(type), type); }
-    const QImage& monIcon(int sp) { return picture(monIcons, "icons", QString("%1.png").arg(sp), sp); }
+    static QImage typeIcon(int type) { return GameData::TypeIcon(type); }
+    static QImage monIcon(int sp) { return GameData::MonIconSheet(sp); }
 };
 
 DexDb& Db()
@@ -299,16 +285,11 @@ DexDb& Db()
 }
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
-QString MethodName(const QString& m)
+// DuoEncounter's method (0 grass .. 6 fishing in ripples) in words
+QString MethodName(int m)
 {
-    if (m == "grass") return "Tall grass";
-    if (m == "dark_grass") return "Dark grass";
-    if (m == "rustling_grass") return "Shaking grass";
-    if (m == "surf") return "Surfing";
-    if (m == "surf_ripples") return "Rippling water";
-    if (m == "fishing") return "Fishing";
-    if (m == "fishing_ripples") return "Fishing in ripples";
-    return m;
+    static const char* words[7] = {"Tall grass", "Dark grass", "Shaking grass", "Surfing", "Rippling water", "Fishing", "Fishing in ripples"};
+    return m >= 0 && m < 7 ? QString(words[m]) : QString("Somewhere");
 }
 }  // namespace
 
@@ -418,7 +399,7 @@ public:
         host = &h;
         const Theme& t = h.theme();
         DexDb& db = Db();
-        db.loadTsv(h.dataDir());
+        db.sync(h.dataDir());
         const Layout L = layout(c);
         Hits hits;
         hits.panel = L.panel;
@@ -560,8 +541,7 @@ public:
                 for (size_t i = 0; i < marks.size(); i++)
                 {
                     if (marks[i].hidden) continue;
-                    auto z = db.zoneName.find(db.map.places()[i].zone);
-                    const QString name = z != db.zoneName.end() ? z->second : QString();
+                    const QString name = GameData::Text(DUO_TEXT_ZONE_PLACE, db.map.places()[i].zone);
                     drawn.append(name);
                     if (marks[i].seen) lit.append(name);
                 }
@@ -968,7 +948,7 @@ private:
             auto fs = db.fileSeasons.find(e.file);
             const int seasons = fs != db.fileSeasons.end() ? fs->second : 1;
             if (e.season != (seasons > 1 ? inSeason : 0)) continue;
-            if (e.method == "rustling_grass" && !bit(caught, species)) continue;
+            if (e.method == ShakingGrass && !bit(caught, species)) continue;
             auto fp = db.filePlaces.find(e.file);
             if (fp == db.filePlaces.end() || fp->second.isEmpty()) continue;
             Area a;
@@ -1417,10 +1397,10 @@ private:
         for (int i = 0; i < TypeCount; i++)
         {
             const bool on = std::find(searchTypes.begin(), searchTypes.end(), i) != searchTypes.end();
-            auto it = db.typeName.find(i);
+            const QString tn = GameData::TypeName(i);
             QColor fill = TypeColour(i);
             if (!on && !searchTypes.empty()) fill = fill.darker(190);
-            put(QString("type:%1").arg(i), cell(i, typeCols, y, th), (it != db.typeName.end() ? it->second : QString(fallback[i])).toUpper(), on, 9, fill);
+            put(QString("type:%1").arg(i), cell(i, typeCols, y, th), (tn.isEmpty() ? QString(fallback[i]) : tn).toUpper(), on, 9, fill);
         }
         y += ((TypeCount + typeCols - 1) / typeCols) * (th + gap) + 2;
         label(y, "NAME STARTS WITH");
@@ -1562,12 +1542,12 @@ private:
         for (size_t i = 0; i < marks.size(); i++)
         {
             const UnovaMap::Place& pl = db.map.places()[i];
-            auto z = db.zoneName.find(pl.zone);
+            const QString place = GameData::Text(DUO_TEXT_ZONE_PLACE, pl.zone);
             // (a place not reached yet isn't drawn at all: the fog of war, RouteDex::reached)
-            marks[i].hidden = pl.kind == UnovaMap::Hidden || z == db.zoneName.end() || i >= reachedPlace.size() || !reachedPlace[i];
+            marks[i].hidden = pl.kind == UnovaMap::Hidden || place.isEmpty() || i >= reachedPlace.size() || !reachedPlace[i];
             if (marks[i].hidden) continue;
             if (pl.ours) marks[i].dungeon = PlaceBanner::DungeonAccent(pl.zone);
-            for (const Area& a : areas) marks[i].seen = marks[i].seen || a.place == z->second;
+            for (const Area& a : areas) marks[i].seen = marks[i].seen || a.place == place;
         }
         return marks;
     }

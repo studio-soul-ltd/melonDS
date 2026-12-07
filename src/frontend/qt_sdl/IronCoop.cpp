@@ -3,6 +3,7 @@
 */
 #include "IronDebug.h"
 #include "IronCoop.h"
+#include "GameData.h"
 #include "IronEngine.h"
 
 #include <algorithm>
@@ -12,7 +13,6 @@
 #include "NDS.h"
 #include "IRONCOOP_reader.h"
 #include "IRONPRIZ_reader.h"
-#include "StatTraining.h"
 #include <QString>
 #ifdef __ANDROID__
 #include <QCoreApplication>   // QNativeInterface::QAndroidApplication (the Wi-Fi lock)
@@ -640,8 +640,10 @@ void CoopSession::battlePrizes(NDS* nds, bool onMap)
         {
             u16 item = Rd16(nds, addr + Priz::OffPrizeItem + 2 * k);
             if (!item || item > 1023) continue;
-            auto it = itemNames.find(item);
-            toast("You received " + (it != itemNames.end() ? it->second : std::string("an item")) + "!");
+            // a trainer battle together gives the partner's game its prize item without the game's
+            // own message: ours, with the item's name from the game data reader (GameData.h)
+            const QString name = GameData::ItemName(item);
+            toast("You received " + (name.isEmpty() ? std::string("an item") : name.toStdString()) + "!");
             IronDebug::Event(debugId, "prize", "trainer battle won: prize item %u from trainer %u", item, Rd16(nds, addr + Priz::OffPrizeTrainer + 2 * k));
         }
     }
@@ -795,7 +797,7 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     if (InRAM(playerState) && ++partyCheck >= 120)
     {
         partyCheck = 0;
-        auto parties = StatTraining::FindPartiesInRAM(nds);
+        auto parties = GameData::FindParties(nds);
         if (!parties.empty())
         {
             u32 base = parties[0];

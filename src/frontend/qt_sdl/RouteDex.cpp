@@ -10,6 +10,7 @@
 #include <fstream>
 #include <QApplication>
 #include <QMetaObject>
+#include "GameData.h"
 #include "NDS.h"
 #include "IRONSAVE_reader.h"
 #include "IRONZONE_reader.h"
@@ -22,8 +23,6 @@ using namespace PanelStyle;
 namespace
 {
 const u32 BtnSelect = 1 << 2, BtnL = 1 << 9;
-const char* MethodKeys[7] = {"grass", "dark_grass", "rustling_grass", "surf", "surf_ripples",
-                             "fishing", "fishing_ripples"};
 const int ToastFrames = 330;   // about 5.5 seconds
 // Our own dungeons on the map, by their entrances (src/areas/<name>.json "join"): the Woods'
 // steps are at the Ranch's west edge, the Grotto's mouth on Route 20's riverbank.
@@ -43,16 +42,29 @@ int CurrentSeason()
 }
 }
 
-void RouteDex::addZone(int zone, int encFile, const std::string& name)
+void RouteDex::sync()
 {
-    zones[zone] = {encFile, name};
-    if (encFile >= 0) placeFiles[name].insert(encFile);
-}
-
-void RouteDex::addEncounter(int encFile, int season, const std::string& method, int species, int lo, int hi, int chance)
-{
-    for (int m = 0; m < 7; m++)
-        if (method == MethodKeys[m]) { encounters[encFile].push_back({season, m, species, lo, hi, chance}); return; }
+    zones.clear();
+    placeFiles.clear();
+    zoneTrainers.clear();
+    encounters.clear();
+    const std::vector<int32_t> zl = GameData::List(DUO_LIST_ZONES);   // (zone, encounter file) per Z line
+    for (size_t i = 0; i + 1 < zl.size(); i += 2)
+    {
+        const int zone = zl[i], encFile = zl[i + 1];
+        const std::string name = GameData::Text(DUO_TEXT_ZONE_PLACE, zone).toStdString();
+        zones[zone] = {encFile, name};
+        if (encFile >= 0) placeFiles[name].insert(encFile);
+        std::vector<int32_t> ids = GameData::List(DUO_LIST_ZONE_TRAINERS, zone);
+        if (!ids.empty()) zoneTrainers[zone] = std::vector<int>(ids.begin(), ids.end());
+    }
+    for (int32_t file : GameData::List(DUO_LIST_ENCOUNTER_FILES))
+    {
+        std::vector<DuoEncounter> es(duo_data_encounters(u16(file), nullptr, 0));
+        es.resize(std::min(es.size(), duo_data_encounters(u16(file), es.data(), es.size())));
+        for (const DuoEncounter& e : es)
+            if (e.method < 7) encounters[file].push_back({e.season, e.method, e.species, e.min_level, e.max_level, e.chance});
+    }
 }
 
 void RouteDex::setSaveFile(const std::string& path)

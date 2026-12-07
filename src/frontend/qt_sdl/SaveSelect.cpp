@@ -27,7 +27,7 @@
 #include "IronSaveMusic.h"
 #include "EmuInstance.h"
 #include "PanelStyle.h"
-#include "StatTraining.h"
+#include "GameData.h"
 #include "NewGameSetup.h"
 #include "PokeSprite.h"
 
@@ -215,17 +215,6 @@ const QColor BadgeColors[8] = {QColor(196, 200, 214), QColor(168, 92, 204), QCol
 u16 Rd16(const QByteArray& d, int o) { u16 v; memcpy(&v, d.constData() + o, 2); return v; }
 u32 Rd32(const QByteArray& d, int o) { u32 v; memcpy(&v, d.constData() + o, 4); return v; }
 
-QString GameText(const u16* s, int max)
-{
-    QString out;
-    for (int i = 0; i < max; i++)
-    {
-        if (s[i] == 0xFFFF || s[i] == 0) break;
-        out += QChar(s[i]);
-    }
-    return out;
-}
-
 int PopCount(const QByteArray& d, int o, int n)
 {
     int c = 0;
@@ -400,7 +389,7 @@ SaveInfo SaveSelect::Read(const std::string& path, int slot)
     const u8 version = d[PlayerOfs + 0x1F];
     if (version < 0x14 || version > 0x17 || name[0] == 0 || name[0] == 0xFFFF) return info;   // blank (a new file is 0xFF)
     info.valid = true;
-    info.name = GameText(name, 8);
+    info.name = GameData::Name(name, 8);
     info.gender = d[PlayerOfs + 0x21] ? 1 : 0;
     info.hours = Rd16(d, PlayerOfs + 0x24);
     info.minutes = (u8)d[PlayerOfs + 0x26];
@@ -421,14 +410,13 @@ SaveInfo SaveSelect::Read(const std::string& path, int slot)
     if (cap == 6 && count <= 6)
         for (u32 i = 0; i < count; i++)
         {
-            StatTraining::Mon m;
-            bool nick = false, egg = false;
-            if (!StatTraining::ReadPartyMon((const u8*)d.constData() + PartyOfs + 8 + i * 220, m, nick, egg)) continue;
+            DuoMon m;
+            if (duo_reader_decode((const u8*)d.constData() + PartyOfs + 8 + i * 220, 220, &m) != 1) continue;
             SaveInfo::Mon mon;
             mon.species = m.species;
             mon.level = m.level;
-            mon.egg = egg;
-            if (nick && !egg) mon.name = QString::fromStdU16String(m.nickname);
+            mon.egg = m.egg;
+            if (m.nicknamed && !m.egg) mon.name = GameData::Name(m.nickname, 12);
             info.party.push_back(mon);
         }
     return info;
@@ -537,25 +525,7 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
 void SaveSelect::loadData()
 {
     PanelStyle::LoadGameFont(QString::fromStdString(assets));
-    QFile f(QString::fromStdString(romDir + "/battle_data.tsv"));
-    if (f.open(QIODevice::ReadOnly | QIODevice::Text))
-    {
-        QTextStream in(&f);
-        while (!in.atEnd())
-        {
-            const QString line = in.readLine();
-            if (line.startsWith("S\t"))
-            {
-                QStringList c = line.split('\t');
-                if (c.size() >= 3) speciesNames[c[1].toInt()] = c[2];
-            }
-            else if (line.startsWith("Z\t"))
-            {
-                QStringList c = line.split('\t');   // Z, zone, encounter file, place name
-                if (c.size() >= 4) zoneNames[c[1].toInt()] = c[3];
-            }
-        }
-    }
+    GameData::Open(romDir);   // (before the ROM boots: the names come from the game data reader)
     // the player's picture: Nate / Rosa as the game's own intro shows them when Juniper asks "Are
     // you a boy or a girl?" (PokeSprite::introArt: a texture of the intro's model, 2026-12-02, the
     // lead), else their battle front's standing frame (trainer sprites 0 / 1). Read from the ROM
@@ -593,20 +563,8 @@ void SaveSelect::reload()
 
 QString SaveSelect::place(int zone) const
 {
-    auto it = zoneNames.find(zone);
-    return it != zoneNames.end() && !it->second.isEmpty() ? it->second : QString("Somewhere in Unova");
-}
-
-const QImage& SaveSelect::icon(int species)
-{
-    auto it = icons.find(species);
-    if (it == icons.end())
-    {
-        QImage img(QString::fromStdString(romDir + "/icons/" + std::to_string(species) + ".png"));
-        if (!img.isNull()) img = img.copy(0, 0, img.width(), img.width());   // the first of its 2 frames
-        it = icons.emplace(species, img).first;
-    }
-    return it->second;
+    const QString name = GameData::Text(DUO_TEXT_ZONE_PLACE, zone);
+    return !name.isEmpty() ? name : QString("Somewhere in Unova");
 }
 
 // the player's portrait, exactly `size` device pixels, cached per size, sharp (whole device pixels
@@ -1139,7 +1097,7 @@ void SaveSelect::paintEvent(QPaintEvent*)
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);
         for (const SaveInfo::Mon& m : in.party)
         {
-            const QImage& img = icon(m.egg ? 0 : m.species);
+            const QImage img = GameData::MonIcon(m.egg ? 0 : m.species);
             if (!img.isNull()) p.drawImage(QRectF(ix, r.top() + 2 * s, iw, iw), img);
             ix += iw;
         }
@@ -1254,11 +1212,12 @@ void SaveSelect::paintEvent(QPaintEvent*)
             p.fillPath(cp, QColor(255, 255, 255, k < (int)cur.party.size() ? 22 : 8));
             if (k >= (int)cur.party.size()) continue;
             const SaveInfo::Mon& m = cur.party[k];
-            const QImage& ic = icon(m.egg ? 0 : m.species);
+            const QImage ic = GameData::MonIcon(m.egg ? 0 : m.species);
             p.setRenderHint(QPainter::SmoothPixmapTransform, false);
             if (!ic.isNull()) p.drawImage(QRectF(c.left() + 1 * s, c.top(), ch, ch), ic);
             p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-            QString nm = m.egg ? "Egg" : !m.name.isEmpty() ? m.name : speciesNames.count(m.species) ? speciesNames[m.species] : QString("#%1").arg(m.species);
+            QString nm = m.egg ? "Egg" : !m.name.isEmpty() ? m.name : GameData::SpeciesName(m.species);
+            if (nm.isEmpty()) nm = QString("#%1").arg(m.species);
             const qreal nx = c.left() + ch + 3 * s;
             p.setFont(font(8));
             Shadow(p, QRectF(nx, c.top() + 3 * s, c.right() - nx - 3 * s, 13 * s), Qt::AlignLeft | Qt::AlignVCenter, nm);

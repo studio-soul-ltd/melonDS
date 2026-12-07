@@ -94,7 +94,6 @@ private:
     void doDelete();
     void gamepad();
     void loadData();
-    const QImage& icon(int species);
     const QImage& portrait(int gender, QSize size);
     QString place(int zone) const;
 
@@ -116,8 +115,6 @@ private:
     unsigned lastMask = 0x1000;   // 0x1000: not read yet (buttons held at the start don't count)
     int repeatDir = 0, repeatWait = 0;
 
-    std::map<int, QString> speciesNames, zoneNames;
-    std::map<int, QImage> icons;
     QImage portraitSrc[2], portraitScaled[2], logo, checker;
     QSize portraitFor[2];   // the size portraitScaled was made for
     bool portraitArt[2] = {false, false};   // portraitSrc is the intro's picture (else the battle sprite)

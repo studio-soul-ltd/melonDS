@@ -88,9 +88,6 @@ public:
     // The maps (UnovaMap: the route Pokedex, the Town Map) mark dungeons in it.
     static QColor DungeonAccent(int zone);
     PlaceBanner() { clock.now = seasonClock.now = toastClock.now = toastGap.now = &nowFrame; }
-    // battle_data.tsv Z / E lines (BattlePanel::load)
-    void addZone(int zone, int encFile, const std::string& name);
-    void addEncounter(int encFile, int season, int lo, int hi);
     // where the season seen last is kept (per save slot, next to the ROM)
     void setSeasonFile(const std::string& path) { seasonFile = path; }
 
@@ -140,7 +137,6 @@ public:
     QJsonObject state() const;
 
 private:
-    struct Zone { int encFile = -1; std::string name; };
     enum Kind { KTown, KRoute, KRanch, KDungeon, KPlace };
     struct Shown
     {
@@ -176,8 +172,7 @@ private:
     void paintToast(QPainter& p, int winW, int winH);
 
     bool on = true;
-    std::map<int, Zone> zones;
-    std::map<int, std::vector<std::pair<int, std::pair<int, int>>>> levels;   // file -> (season, (lo, hi))
+    static std::string PlaceOf(int zone);
     std::vector<melonDS::u8> headers;   // the zone header table (a/0/1/2 #0)
     const melonDS::u8* headersRom = nullptr;
     std::string seasonFile;

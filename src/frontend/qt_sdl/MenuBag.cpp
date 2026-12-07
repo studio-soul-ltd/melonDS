@@ -44,13 +44,13 @@
 #include <cmath>
 #include <map>
 
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
 #include "PokeSprite.h"
-#include "StatTraining.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -179,65 +179,15 @@ struct ItemFacts
     int price = 0, pocket = 0, fieldUse = 0, sortRank = 0;
     bool important = false, registrable = false, evolves = false;
 };
-struct MoveFacts
-{
-    QString name, category, desc;
-    int type = 0, power = 0, accuracy = 0, pp = 0;
-};
-
-// What doesn't change while a ROM runs: names and descriptions (battle_data.tsv), the items' data
-// and the bag's own text (the ROM in memory), the pictures (item_icons/, type_icons/, icons/)
+// What doesn't change while a ROM runs: the items' data and the bag's own text (the ROM in
+// memory). Names, descriptions and pictures come from the game data reader (GameData.h).
 struct BagDb
 {
     const u8* rom = nullptr;
-    std::string dir;
-    std::map<int, QString> itemName, itemDesc, species, typeName;
-    std::map<int, MoveFacts> moves;
     std::vector<ItemFacts> facts;
     std::vector<QString> bagText;                 // system text 6 (0xF000 codes kept: expand())
     std::vector<std::array<u8, 13>> tmCompat;     // per species: bit n = TM index n
-    std::map<int, QImage> itemIcons, typeIcons, monIcons;
     QImage catIcons[3];
-
-    void loadTsv(const std::string& romDir)
-    {
-        if (dir == romDir) return;
-        dir = romDir;
-        itemName.clear(); itemDesc.clear(); species.clear(); moves.clear(); typeName.clear();
-        itemIcons.clear(); typeIcons.clear(); monIcons.clear();
-        QFile f(QString::fromStdString(romDir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly)) return;
-        while (!f.atEnd())
-        {
-            const QList<QByteArray> c = f.readLine().trimmed().split('\t');
-            if (c.size() < 3 || c[0].size() != 1) continue;
-            const int id = c[1].toInt();
-            switch (c[0][0])
-            {
-            case 'I':   // id, name, description, price, battle pockets
-                itemName[id] = QString::fromUtf8(c[2]);
-                if (c.size() > 3) itemDesc[id] = QString::fromUtf8(c[3]);
-                break;
-            case 'S': species[id] = QString::fromUtf8(c[2]); break;
-            case 'T': typeName[id] = QString::fromUtf8(c[2]); break;
-            case 'M':   // id, name, type, category, power, target, accuracy, PP, priority, description
-                if (c.size() >= 9)
-                {
-                    MoveFacts m;
-                    m.name = QString::fromUtf8(c[2]);
-                    m.type = c[3].toInt();
-                    m.category = QString::fromUtf8(c[4]);
-                    m.power = c[5].toInt();
-                    m.accuracy = c[7].toInt();
-                    m.pp = c[8].toInt();
-                    if (c.size() > 10) m.desc = QString::fromUtf8(c[10]);
-                    moves[id] = m;
-                }
-                break;
-            default: break;
-            }
-        }
-    }
 
     void loadRom(const u8* r, u32 len)
     {
@@ -321,21 +271,11 @@ struct BagDb
         static const ItemFacts none;
         return item >= 0 && item < int(facts.size()) ? facts[item] : none;
     }
-    QString name(int item) const
+    static QString name(int item)
     {
-        auto it = itemName.find(item);
-        return it != itemName.end() ? it->second : QString("Item %1").arg(item);
+        const QString n = GameData::ItemName(item);
+        return n.isEmpty() ? QString("Item %1").arg(item) : n;
     }
-    const QImage& picture(std::map<int, QImage>& cache, const char* folder, const QString& file, int key)
-    {
-        auto it = cache.find(key);
-        if (it == cache.end()) it = cache.emplace(key, QImage(QString::fromStdString(dir) + "/" + folder + "/" + file)).first;
-        return it->second;
-    }
-    const QImage& itemIcon(int item) { return picture(itemIcons, "item_icons", QString("%1.png").arg(item), item); }
-    const QImage& typeIcon(int type) { return picture(typeIcons, "type_icons", QString("type_%1.png").arg(type), type); }
-    const QImage& monIcon(int sp) { return picture(monIcons, "icons", QString("%1.png").arg(sp), sp); }
-
     // A line of the bag's text with its words filled in (0xF000, code, count, params: a word by
     // number; 0xBE00 / 0xBE01 = the text box scrolls / a new page; 0xFFFE a new line)
     QString expand(int line, const QStringList& words) const
@@ -433,15 +373,10 @@ public:
             }
         if (u32 party = r.d32(BagData::OffParty); MenuReader::ram(party))
         {
-            const int n = std::min<u32>(6, r.rd32(party + 4));
-            for (int i = 0; i < n; i++)
+            for (const DuoMon& g : GameData::Party(r.nds, party))
             {
-                u8 pk[220];
-                r.read(party + 8 + 220 * i, pk, 220);
-                StatTraining::Mon sm;
-                bool nick = false, egg = false;
-                if (!StatTraining::ReadPartyMon(pk, sm, nick, egg) || egg) continue;
-                d.party.push_back({sm.species, nick ? QString::fromStdU16String(sm.nickname) : QString()});
+                if (!g.species || g.egg) continue;
+                d.party.push_back({g.species, g.nicknamed ? GameData::Name(g.nickname, 12) : QString()});
             }
         }
         d.results = r.d32(BagData::OffResults);
@@ -562,7 +497,6 @@ public:
         host = &h;
         const Theme& t = h.theme();
         BagDb& db = Db();
-        db.loadTsv(h.dataDir());
         extraU = c.extraH();
         const Layout L = layout(c);
         Hits hits;
@@ -1172,12 +1106,11 @@ private:
         if (item >= 618 && item <= 620) return 98 + item - 618;
         return -1;
     }
-    const MoveFacts* tmMove(int item) const
+    // a TM's move (false when it isn't a TM or the tables don't know the move)
+    bool tmMove(int item, GameData::MoveInfo& out) const
     {
         const int i = tmIndex(item);
-        if (i < 0 || i >= int(tmMoves.size())) return nullptr;
-        auto it = Db().moves.find(tmMoves[i]);
-        return it != Db().moves.end() ? &it->second : nullptr;
+        return i >= 0 && i < int(tmMoves.size()) && GameData::Move(tmMoves[i], out);
     }
     // the party's Pokemon that can learn a TM (the base data's bits: TM01-95 then the HMs)
     QStringList learners(int item) const
@@ -1190,8 +1123,8 @@ private:
         {
             if (m.species <= 0 || m.species >= int(db.tmCompat.size())) continue;
             if (!((db.tmCompat[m.species][bit >> 3] >> (bit & 7)) & 1)) continue;
-            auto it = db.species.find(m.species);
-            out << (!m.nickname.isEmpty() ? m.nickname : it != db.species.end() ? it->second : QString("?"));
+            const QString species = GameData::SpeciesName(m.species);
+            out << (!m.nickname.isEmpty() ? m.nickname : !species.isEmpty() ? species : QString("?"));
         }
         return out;
     }
@@ -1200,7 +1133,7 @@ private:
         BagDb& db = Db();
         Font(p, c, 9);
         Text(p, r.adjusted(0, c.u(6), -c.u(8), 0), Qt::AlignRight | Qt::AlignTop, QString("×%1").arg(s.count), t.textDim);
-        MenuIcons::Draw(p, QRectF(r.left(), r.top() + r.height() * 0.14, r.width(), r.height() * 0.52), db.itemIcon(s.item));
+        MenuIcons::Draw(p, QRectF(r.left(), r.top() + r.height() * 0.14, r.width(), r.height() * 0.52), GameData::ItemIcon(s.item));
         Font(p, c, c.phone ? 11 : 9);
         const QRectF nameBox(r.left() + c.u(3), r.bottom() - r.height() * 0.30, r.width() - c.u(6), r.height() * 0.26);
         Text(p, nameBox, Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap, p.fontMetrics().elidedText(db.name(s.item), Qt::ElideRight, int(nameBox.width() * 1.9)), t.text);
@@ -1217,19 +1150,20 @@ private:
             Font(p, c, 12);
             Text(p, QRectF(x, r.top(), c.u(56), r.height()), Qt::AlignLeft | Qt::AlignVCenter, name, t.textDim);
             x += c.u(62);
-            if (const MoveFacts* m = tmMove(s.item))
+            GameData::MoveInfo mv;
+            if (tmMove(s.item, mv))
             {
-                MenuIcons::Draw(p, QRectF(x, r.top() + c.u(6), c.u(76), r.height() - c.u(12)), db.typeIcon(m->type));
+                MenuIcons::Draw(p, QRectF(x, r.top() + c.u(6), c.u(76), r.height() - c.u(12)), GameData::TypeIcon(mv.type));
                 x += c.u(86);
                 Font(p, c, 16);
-                Text(p, QRectF(x, r.top(), r.right() - x - c.u(70), r.height()), Qt::AlignLeft | Qt::AlignVCenter, m->name, t.text);
+                Text(p, QRectF(x, r.top(), r.right() - x - c.u(70), r.height()), Qt::AlignLeft | Qt::AlignVCenter, mv.name, t.text);
                 Font(p, c, 10);
-                Text(p, r.adjusted(0, 0, -c.u(16), 0), Qt::AlignRight | Qt::AlignVCenter, QString("PP %1").arg(m->pp), t.textDim);
+                Text(p, r.adjusted(0, 0, -c.u(16), 0), Qt::AlignRight | Qt::AlignVCenter, QString("PP %1").arg(mv.pp), t.textDim);
             }
             return;
         }
         // a key item (or a Free Space row): icon, name, the Y mark / the count
-        MenuIcons::Draw(p, QRectF(x, r.top() + c.u(4), c.u(36), r.height() - c.u(8)), db.itemIcon(s.item));
+        MenuIcons::Draw(p, QRectF(x, r.top() + c.u(4), c.u(36), r.height() - c.u(8)), GameData::ItemIcon(s.item));
         x += c.u(46);
         Font(p, c, 16);
         Text(p, QRectF(x, r.top(), r.right() - x - c.u(60), r.height()), Qt::AlignLeft | Qt::AlignVCenter, name, t.text);
@@ -1270,19 +1204,19 @@ private:
         p.drawPath(path);
         if (!s) return;
         const qreal pad = c.u(14);
-        const MoveFacts* m = s->pocket == PocketTMs ? tmMove(s->item) : nullptr;
-        if (m)
+        GameData::MoveInfo mv;
+        if (s->pocket == PocketTMs && tmMove(s->item, mv))
         {
             // a TM: the move's type and name, its numbers, what it does, who in the party can learn it
-            MenuIcons::Draw(p, QRectF(r.left() + pad, r.top() + c.u(8), c.u(66), c.u(34)), db.typeIcon(m->type));
+            MenuIcons::Draw(p, QRectF(r.left() + pad, r.top() + c.u(8), c.u(66), c.u(34)), GameData::TypeIcon(mv.type));
             Font(p, c, 17);
-            Text(p, QRectF(r.left() + pad + c.u(76), r.top() + c.u(10), r.width() - 2 * pad - c.u(76), c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, m->name, t.text);
+            Text(p, QRectF(r.left() + pad + c.u(76), r.top() + c.u(10), r.width() - 2 * pad - c.u(76), c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, mv.name, t.text);
             Font(p, c, 10);
-            const QString nums = QString("POW %1    ACC %2    PP %3").arg(m->power ? QString::number(m->power) : QString("—"),
-                                                                         m->accuracy ? QString::number(m->accuracy) : QString("—")).arg(m->pp);
+            const QString nums = QString("POW %1    ACC %2    PP %3").arg(mv.power ? QString::number(mv.power) : QString("—"),
+                                                                         mv.accuracy ? QString::number(mv.accuracy) : QString("—")).arg(mv.pp);
             Text(p, QRectF(r.left() + pad, r.top() + c.u(44), r.width() - 2 * pad, c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, nums, t.textDim);
-            const QString cat = m->category.isEmpty() ? QString() : m->category.left(1).toUpper() + m->category.mid(1) + ". ";
-            Text(p, QRectF(r.left() + pad, r.top() + c.u(64), r.width() - 2 * pad, r.height() - c.u(64 + 30)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, cat + m->desc, t.textDim);
+            const QString cat = mv.category.isEmpty() ? QString() : mv.category.left(1).toUpper() + mv.category.mid(1) + ". ";
+            Text(p, QRectF(r.left() + pad, r.top() + c.u(64), r.width() - 2 * pad, r.height() - c.u(64 + 30)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, cat + mv.description, t.textDim);
             const QStringList who = learners(s->item);
             Text(p, QRectF(r.left() + pad, r.bottom() - c.u(26), r.width() - 2 * pad, c.u(18)), Qt::AlignLeft | Qt::AlignVCenter,
                  who.isEmpty() ? QString("Nobody in the party can learn it.") : "Can learn: " + who.join(", "), who.isEmpty() ? t.textDim : Duo::Green);
@@ -1293,15 +1227,15 @@ private:
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 60));
         p.drawEllipse(pic);
-        MenuIcons::Draw(p, pic.adjusted(c.u(4), c.u(4), -c.u(4), -c.u(4)), db.itemIcon(s->item));
+        MenuIcons::Draw(p, pic.adjusted(c.u(4), c.u(4), -c.u(4), -c.u(4)), GameData::ItemIcon(s->item));
         Font(p, c, 16);
         Text(p, QRectF(pic.right() + c.u(12), r.top() + c.u(16), r.right() - pic.right() - c.u(20), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, db.name(s->item), t.text);
         Font(p, c, 10);
         Text(p, QRectF(pic.right() + c.u(12), r.top() + c.u(42), r.right() - pic.right() - c.u(20), c.u(18)), Qt::AlignLeft | Qt::AlignVCenter,
              QString("×%1 in the Bag").arg(s->count), t.textDim);
-        auto it = db.itemDesc.find(s->item);
-        if (it != db.itemDesc.end())
-            Text(p, QRectF(r.left() + pad, pic.bottom() + c.u(6), r.width() - 2 * pad, r.bottom() - pic.bottom() - c.u(12)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, it->second, t.textDim);
+        const QString desc = GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, s->item);
+        if (!desc.isEmpty())
+            Text(p, QRectF(r.left() + pad, pic.bottom() + c.u(6), r.width() - 2 * pad, r.bottom() - pic.bottom() - c.u(12)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, desc, t.textDim);
     }
     void paintButton(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const QString& label, Style style, bool focused, bool centre = false)
     {
