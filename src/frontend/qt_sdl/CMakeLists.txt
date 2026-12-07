@@ -20,6 +20,7 @@ set(SOURCES_QT_SDL
     LevelUpCard.cpp
     StoryPages.cpp
     RoundMenu.cpp
+    DirectMailbox.cpp
     TouchFrame.cpp
     TestBattles.cpp
     ReportNote.cpp

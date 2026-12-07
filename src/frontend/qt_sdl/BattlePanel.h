@@ -46,6 +46,7 @@
 #include "StoryPages.h"
 #include "TestBattles.h"
 #include "BattleDraw.h"
+#include "DirectMailbox.h"
 #include "ReportNote.h"
 #include "RoundMenu.h"
 #include "SettingsPage.h"
@@ -284,18 +285,14 @@ private:
 
     bool locate(melonDS::NDS* nds);
     // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's mailbox (IRONDIRC,
-    // src/code/ai/direct.cpp), found like IRONBATL (the live copy's frame counter moves); the
-    // panel's own screens for this question (directMode), the answer waiting to be written
-    // (emulator thread, after handle()); the Bag / Pokemon panels answer through it too
-    melonDS::u32 dirMb = 0, dirMbFrames = 0;
-    int dirMbStill = 0, dirMbScan = 0;
-    std::vector<std::pair<melonDS::u32, melonDS::u32>> dirMbCands;
+    // src/code/ai/direct.cpp: DirectMailbox.h, its answers written on the emulator thread after
+    // handle()); the panel's own screens for this question (directMode); the Bag / Pokemon panels
+    // answer through it too
+    DirectMailbox dirc;
     bool directOn = true;                // the setting (Duotone.DirectBattle; IRON_NO_DIRECT=1 off)
-    melonDS::u32 directAsk = 0, directSent = 0;
     Mode directMode = Actions;
     int directSlot = -1;                 // the move picked, while its target is chosen
     int directEtherItem = -1, directEtherMember = -1;   // an Ether: dbag index and party member, while its move is chosen
-    struct { bool on = false; int kind = 0, slot = 0, target = 0, move = 0xFF; } directPending;
     // this turn's choices so far (the game's procPokeIdx, our position, Mega sent with it): Back
     // pops the last one and takes its Mega back from the engine (backAction)
     struct SentChoice { int pokeIdx, chooser; bool mega; };
@@ -303,11 +300,7 @@ private:
     void noteSent(bool mega);
     void backAction();
     int cursorChooser = -1;              // the chooser the highlight was set up for (Back: the earlier one again)
-    melonDS::u32 replAskSeen = 0, replSent = 0;
-    std::vector<int> replPicks;          // members picked for this replacement so far
-    bool replPending = false, replOpened = false;
-    melonDS::u8 directFieldPos[6] = {}, directFieldId[6] = {}; melonDS::u32 directFieldMon[6] = {}; int directFieldCount = 0;
-    void readDirectMailbox(melonDS::NDS* nds);
+    bool replOpened = false;             // this replacement's Pokemon panel was opened
     void directState(melonDS::NDS* nds, State& s);
     void directHandle(int request);
     bool directSide(int id);             // a Bag / Pokemon panel part in direct mode (true = taken)
@@ -316,7 +309,6 @@ private:
     int directBagIndex(int item) const;  // the game's bag entry for an item (-1 none)
     bool directItemUsable(int item) const;   // the game says it would do something now
     bool directMonOk(int member) const;  // the Pokemon panel: may be picked now (switch / replacement / the item's target)
-    void writeDirectAnswer(EmuInstance* inst, melonDS::NDS* nds);
     void readTargets(melonDS::NDS* nds, melonDS::u32 rec0, State& s);
     void readMon(melonDS::NDS* nds, melonDS::u32 recStart, Mon& m) const;
     // Engine 7: the engine's view of this choice (IronEngine::PanelJson), parsed when it changes
