@@ -43,6 +43,7 @@
 #include "MenuScroll.h"
 #include "MenuTownMap.h"
 #include "NDS.h"
+#include "IRONSAVE_reader.h"
 #include "PanelStyle.h"
 #include "PlaceBanner.h"
 #include "PokeSprite.h"
@@ -518,7 +519,7 @@ private:
                 }
             }
         }
-        // our record: the mailbox "IRONSAVE" (+8 state, +0x30 the block), the block's records from
+        // our record: the mailbox "IRONSAVE" (state, block: src/mailboxes/IRONSAVE.json), the block's records from
         // +40 ({u16 id, u16 version, u32 length} + data, 4-aligned; the header's +0x14 = bytes used);
         // record 1 = caught, then seen male / male shiny / female / female shiny, 256 bytes each
         if (!saveBoxLive(r, saveBox))
@@ -528,13 +529,13 @@ private:
             {
                 saveScan = 120;
                 const u32 size = r.nds->MainRAMMask + 1;
-                for (u32 o = 0; o + 0x60 <= size; o += 4)
+                for (u32 o = 0; o + IronMailbox::Save::Size <= size; o += 4)
                     if (r.nds->MainRAM[o] == 'I' && saveBoxLive(r, 0x02000000 + o)) { saveBox = 0x02000000 + o; break; }
             }
         }
         if (saveBox)
         {
-            const u32 block = r.rd32(saveBox + 0x30), used = MenuReader::ram(block) ? r.rd32(block + 0x14) : 0;
+            const u32 block = r.rd32(saveBox + IronMailbox::Save::OffBlock), used = MenuReader::ram(block) ? r.rd32(block + 0x14) : 0;
             for (u32 at = 40; used <= 0x10000 && at + 8 <= used;)
             {
                 const u32 id = r.rd16(block + at), len = r.rd32(block + at + 4);
@@ -563,7 +564,7 @@ private:
     }
     static bool saveBoxLive(const MenuReader& r, u32 a)
     {
-        return MenuReader::ram(a) && r.rd32(a) == 0x4E4F5249 && r.rd32(a + 4) == 0x45564153 && r.rd32(a + 8) != 0;
+        return MenuReader::ram(a) && r.rd32(a) == IronMailbox::Save::MagicA && r.rd32(a + 4) == IronMailbox::Save::MagicB && r.rd32(a + IronMailbox::Save::OffState) != 0;
     }
 
     // One place's wild Pokemon this season (every zone of that name, one card per method + species)

@@ -55,6 +55,7 @@
 #include "MenuIcons.h"
 #include "MenuScreens.h"
 #include "NDS.h"
+#include "IRONSAVE_reader.h"
 #include "PanelStyle.h"
 #include "PlaceBanner.h"
 #include "PokeSprite.h"
@@ -485,12 +486,12 @@ private:
     bool flag(int f) const { return f >= 0 && f / 8 < int(flags.size()) && (flags[f / 8] >> (f & 7) & 1); }
 
     // Caught / seen for every species (as MenuRouteDex::readDex): our save block's record 1 when
-    // it is loaded (the mailbox "IRONSAVE": +8 state, +0x30 the block; records from +40, record 1
+    // it is loaded (the mailbox "IRONSAVE": state, block (src/mailboxes/IRONSAVE.json); records from +40, record 1
     // = caught + four seen arrays of 256 bytes), else the game's arrays (the event work + 0x1500:
     // +8 caught, four seen arrays, 84 bytes each)
     void readDex(const MenuReader& r, u32 ew, std::bitset<2048>& caught, std::bitset<2048>& seen)
     {
-        auto live = [&](u32 a) { return MenuReader::ram(a) && r.rd32(a) == 0x4E4F5249 && r.rd32(a + 4) == 0x45564153 && r.rd32(a + 8) != 0; };
+        auto live = [&](u32 a) { return MenuReader::ram(a) && r.rd32(a) == IronMailbox::Save::MagicA && r.rd32(a + 4) == IronMailbox::Save::MagicB && r.rd32(a + IronMailbox::Save::OffState) != 0; };
         if (!live(saveBox))
         {
             saveBox = 0;
@@ -498,13 +499,13 @@ private:
             {
                 saveScan = 120;
                 const u32 size = r.nds->MainRAMMask + 1;
-                for (u32 o = 0; o + 0x60 <= size; o += 4)
+                for (u32 o = 0; o + IronMailbox::Save::Size <= size; o += 4)
                     if (r.nds->MainRAM[o] == 'I' && live(0x02000000 + o)) { saveBox = 0x02000000 + o; break; }
             }
         }
         if (saveBox)
         {
-            const u32 block = r.rd32(saveBox + 0x30), used = MenuReader::ram(block) ? r.rd32(block + 0x14) : 0;
+            const u32 block = r.rd32(saveBox + IronMailbox::Save::OffBlock), used = MenuReader::ram(block) ? r.rd32(block + 0x14) : 0;
             for (u32 at = 40; used <= 0x10000 && at + 8 <= used;)
             {
                 const u32 id = r.rd16(block + at), len = r.rd32(block + at + 4);

@@ -10,6 +10,8 @@
 #include <cstring>
 
 #include "NDS.h"
+#include "IRONCOOP_reader.h"
+#include "IRONPRIZ_reader.h"
 #include "StatTraining.h"
 #include <QString>
 #ifdef __ANDROID__
@@ -102,50 +104,12 @@ static void SetMulticastLock(bool on)
 const int SendEvery = 1;       // frames between position checks (every frame: a step is sent as soon as it starts)
 const int KeepAlive = 60;      // checks without a change before sending anyway (~1 s)
 
-// The game-side mailbox (src/code/coop/partner.cpp CoopMailbox): "IRONCOOP", version 2, then
-// what we write: seq +0xC, present +0x10, zone +0x12, x +0x14, z +0x16, height +0x18,
-// model +0x1C, facing +0x1E, gait +0x28 (the game code writes its actor +0x20 and frame count
-// +0x24).
-const u32 MbMagic0 = 0x4E4F5249, MbMagic1 = 0x504F4F43;   // "IRON", "COOP"
-// Version 3 adds, for battles together: the partner's name (u16[12] game text, 0xFFFF after the
-// last letter) +0x2C, their party count +0x44 and party (6 x 220 bytes) +0x48.
-// Version 4 adds the battle start (step 4): written by the game when a battle together starts
-// here, outBattle +0x570 (+1 each), outCount +0x574, outWild +0x578 (2 x 220); written by us
-// when one started on the partner's game, inBattle +0x730 (last), inCount +0x738, inWild +0x73C;
-// inDone +0x734 is the game's (the last inBattle it started).
-// Version 5: selfBusy +0x8F4 (the game's: an event runs), partnerBusy +0x8F6 (ours: the partner's
-// game can't join a battle together now). Version 6 (rooms): mayRoll +0x8F8 (ours: 1 = this game
-// rolls the wild encounters while the two walk together, from the host's "who starts wild
-// battles"), flags +0x8FA (ours: bit 0 wild battles together, bit 1 trainer battles together).
-// Version 7 (trainer battles together): outKind +0x576 / inKind +0x73A (0 wild, 1 trainer; the
-// trainers' Pokemon are then in outFoes +0x908 / inFoes +0xE30, 6 x 220), the two trainer IDs
-// outTrainer +0x8FC / inTrainer +0x902 (u16 x 2; a lone trainer in both, as the game's own
-// s0085 gives it) and outSplit +0x900 / inSplit +0x906 (the link battle's: unused since 2026-12-06).
-// Version 10 (Engine 5, battles together / VS on the Host's engine): engine +0x1578 (ours: both
-// games have engine battles on), inEngine +0x157A (ours, with a start: build the engine's local
-// battle), outEngine +0x157C (the game's, with its start: it built one); inKind 2 = VS. Since the
-// link battle went (2026-12-06) every start is on the engine: we write inEngine 1 always.
-// Version 11 (one player per dungeon; src/code/coop/dungeon.h DungeonMail at +0x1584, docs/COOP.md
-// "Dungeons: one player at a time"): the game's held +0, inside +2, ask +4, askId +6; ours coop +8
-// (1 = in a co-op room: the way-in triggers run), answer +0xA (0 wait, 1 go, 2 refused, 3 no
-// answer) and answerId +0xC (the ask it answers; written after the answer).
-const u32 MbVersion = 11;
-const u32 MbDungeon = 0x1584;
-const u32 MbEngine = 0x1578, MbInEngine = 0x157A;
-const u32 MbOutKind = 0x576, MbInKind = 0x73A, MbOutTrainer = 0x8FC, MbInTrainer = 0x902;
-const u32 MbOutFoes = 0x908, MbInFoes = 0xE30;
-const u32 MbDebugTrainer = 0x1358;   // tests: a trainer battle to start (the control port's coop trainer_battle)
-const u32 MbDebugWild = 0x135A, MbDebugWildLevel = 0x135C;   // tests: a wild battle to start ("Test battles")
-const u32 MbDevRoom = 0x1360;   // version 8: 1 = go into the dev room, 2 = back out (the game clears it)
-// version 9: the event editor's "Jump here": jump +0x1362 (1 = do it, the game clears it), the
-// request +0x1364 (src/code/coop/devjump.h DevJump: zone, x, z, dir, badges, count, give[2],
-// giveLevel, pad, then (id, value) x 128)
-const u32 MbJump = 0x1362, MbJumpTo = 0x1364, MbJumpWords = (0x14 + 128 * 4) / 2;
-const u32 MbDebugWildMine = 0x135E;   // tests: 1 = the tested Pokemon is our lead (vs. a wild Caterpie)
-const u32 MbSelfBusy = 0x8F4, MbPartnerBusy = 0x8F6, MbMayRoll = 0x8F8, MbFlags = 0x8FA;
-const u32 MbOutBattle = 0x570, MbOutCount = 0x574, MbOutWild = 0x578, MbInBattle = 0x730, MbInDone = 0x734, MbInCount = 0x738, MbInWild = 0x73C;
-const u32 MbSeq = 0xC, MbPresent = 0x10, MbZone = 0x12, MbX = 0x14, MbZ = 0x16, MbHeight = 0x18, MbModel = 0x1C, MbFacing = 0x1E, MbGait = 0x28;
-const u32 MbName = 0x2C, MbPartyCount = 0x44, MbPartyData = 0x48;
+// The game-side mailbox (src/code/coop/partner.cpp CoopMailbox, "IRONCOOP"): its layout, the
+// versions' history and who writes what are in its Mailbox description (src/mailboxes/IRONCOOP.json,
+// made into IRONCOOP_reader.h). We write the partner (position, name, party), the battle starts on
+// their game (in*), the room's settings and tests' requests; the game its own starts (out*) and frames.
+namespace Coop = IronMailbox::Coop;
+namespace Priz = IronMailbox::Priz;
 const int PartyBytes = 220;
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
@@ -374,32 +338,34 @@ u32 CoopSession::findPlayerActor(NDS* nds, int tileX, int tileZ)
 //
 // The mailbox is found by its magic words, but the game loads its code module again when a map
 // loads, so old copies (magic words and all) are left behind in RAM. The live one is the copy
-// whose frame counter (+0x24, counted by the game code every field frame) is moving: a scan
+// whose frame counter (`frames`, counted by the game code every field frame) is moving: a scan
 // notes every copy and its counter, the first one whose counter changes is used, and it's
 // dropped again if its counter stops for ~3 s (a battle, a menu: then it's looked for again).
 void CoopSession::writeMailbox(NDS* nds)
 {
-    const u32 MbFrames = 0x24;
     if (mailbox)
     {
-        bool magic = Rd32(nds, mailbox) == MbMagic0 && Rd32(nds, mailbox + 4) == MbMagic1 && Rd32(nds, mailbox + 8) == MbVersion;
-        u32 f = Rd32(nds, mailbox + MbFrames);
+        bool magic = Rd32(nds, mailbox) == Coop::MagicA && Rd32(nds, mailbox + 4) == Coop::MagicB && Rd32(nds, mailbox + Coop::OffVersion) == Coop::Version;
+        u32 f = Rd32(nds, mailbox + Coop::OffFrames);
         if (f != mailboxFrames) { mailboxFrames = f; mailboxStill = 0; }
         if (!magic || ++mailboxStill > 180) mailbox = 0;
     }
     if (!mailbox)
     {
         for (auto& c : mailboxCandidates)
-            if (Rd32(nds, c.first) == MbMagic0 && Rd32(nds, c.first + MbFrames) != c.second) { mailbox = c.first; break; }
-        if (mailbox) { mailboxCandidates.clear(); mailboxFrames = Rd32(nds, mailbox + MbFrames); mailboxStill = 0; }
+            if (Rd32(nds, c.first) == Coop::MagicA && Rd32(nds, c.first + Coop::OffFrames) != c.second) { mailbox = c.first; break; }
+        if (mailbox) { mailboxCandidates.clear(); mailboxFrames = Rd32(nds, mailbox + Coop::OffFrames); mailboxStill = 0; }
         else
         {
             if (mailboxScan-- > 0) return;
             mailboxScan = 120;
             mailboxCandidates.clear();
             for (u32 a = 0x02000000; a < 0x02400000 - 0x28; a += 4)
-                if (Rd32(nds, a) == MbMagic0 && Rd32(nds, a + 4) == MbMagic1 && Rd32(nds, a + 8) == MbVersion)
-                    mailboxCandidates.push_back({a, Rd32(nds, a + MbFrames)});
+            {
+                if (Rd32(nds, a) != Coop::MagicA || Rd32(nds, a + 4) != Coop::MagicB) continue;
+                if (Rd32(nds, a + Coop::OffVersion) == Coop::Version) mailboxCandidates.push_back({a, Rd32(nds, a + Coop::OffFrames)});
+                else IronDebug::MailboxRefused(Coop::Magic, Rd32(nds, a + Coop::OffVersion), Coop::Version);
+            }
             return;
         }
     }
@@ -408,14 +374,14 @@ void CoopSession::writeMailbox(NDS* nds)
     if (!mailboxLive()) return;
     if (testWild)   // the level first: the game starts the battle when it sees the species
     {
-        Wr16(nds, mailbox + MbDebugWildLevel, testWildLevel);
-        Wr16(nds, mailbox + MbDebugWildMine, testWildTogether ? 2 : testWildMine ? 1 : 0);   // (2: together, tests)
-        Wr16(nds, mailbox + MbDebugWild, testWild);
+        Wr16(nds, mailbox + Coop::OffDebugWildLevel, testWildLevel);
+        Wr16(nds, mailbox + Coop::OffDebugWildMine, testWildTogether ? 2 : testWildMine ? 1 : 0);   // (2: together, tests)
+        Wr16(nds, mailbox + Coop::OffDebugWild, testWild);
         IronDebug::Event(debugId, "panel", "test battle: species %u level %u%s", unsigned(testWild), unsigned(testWildLevel),
                          testWildMine ? " (ours, vs. Caterpie)" : "");
         testWild = 0;
     }
-    if (testTrainer) { Wr16(nds, mailbox + MbDebugTrainer, testTrainer); testTrainer = 0; }   // also alone
+    if (testTrainer) { Wr16(nds, mailbox + Coop::OffDebugTrainer, testTrainer); testTrainer = 0; }   // also alone
     // "Jump here": kept until the game has taken it (cleared jump in the copy we wrote to). Only
     // written to a copy whose frame counter is moving now: after a map change the module reloads
     // and the old copy (still holding its magic) is dead for a few seconds before we notice; a
@@ -424,16 +390,16 @@ void CoopSession::writeMailbox(NDS* nds)
     {
         if (jumpSentTo != mailbox)
         {
-            for (u32 i = 0; i < MbJumpWords; i++) Wr16(nds, mailbox + MbJumpTo + 2 * i, i < jumpWords.size() ? jumpWords[i] : 0);
-            Wr16(nds, mailbox + MbJump, 1);   // last: the game acts once it sees this
+            for (u32 i = 0; i < Coop::DevJump::Size / 2; i++) Wr16(nds, mailbox + Coop::OffJumpTo + 2 * i, i < jumpWords.size() ? jumpWords[i] : 0);
+            Wr16(nds, mailbox + Coop::OffJump, 1);   // last: the game acts once it sees this
             IronDebug::Event(debugId, "panel", "jump: zone %u (%u, %u)", unsigned(jumpWords[0]), unsigned(jumpWords[1]), unsigned(jumpWords[2]));
             jumpSentTo = mailbox;
         }
-        else if (Rd16(nds, mailbox + MbJump) == 0) { jumpWords.clear(); jumpSentTo = 0; }   // taken
+        else if (Rd16(nds, mailbox + Coop::OffJump) == 0) { jumpWords.clear(); jumpSentTo = 0; }   // taken
     }
     if (devRoomReq)
     {
-        Wr16(nds, mailbox + MbDevRoom, devRoomReq);
+        Wr16(nds, mailbox + Coop::OffDevRoom, devRoomReq);
         IronDebug::Event(debugId, "panel", "dev room: %s", devRoomReq == 1 ? "in" : "out");
         devRoomReq = 0;
     }
@@ -456,32 +422,32 @@ void CoopSession::writeMailbox(NDS* nds)
             IronDebug::Event(debugId, "start", "battles together: route %d%s%s", route, refusal.empty() ? "" : " - ", refusal.c_str());
             lastRoute = route;
         }
-        Wr16(nds, mailbox + MbPartnerBusy, (coop_peer_busy(client, 0) && !pretendPartnerFree) || refused ? 1 : 0);
+        Wr16(nds, mailbox + Coop::OffPartnerBusy, (coop_peer_busy(client, 0) && !pretendPartnerFree) || refused ? 1 : 0);
         CoopSettings cs = {1, 0, 1, 0};
         coop_settings(client, &cs);
         bool host = coop_is_host(client) != 0;
         bool mayRoll = cs.wild_roller == 2 || (cs.wild_roller == 1 ? !host : host);
-        Wr16(nds, mailbox + MbMayRoll, mayRoll ? 1 : 0);
-        Wr16(nds, mailbox + MbFlags, (cs.wild_together ? 1 : 0) | (cs.trainers_together ? 2 : 0));
-        Wr16(nds, mailbox + MbEngine, engineTogetherLocked() ? 1 : 0);
-        Wr16(nds, mailbox + MbZone, p.state.zone);
-        Wr16(nds, mailbox + MbX, p.state.x);
-        Wr16(nds, mailbox + MbZ, p.state.z);
-        Wr32(nds, mailbox + MbHeight, (u32)p.state.height);
-        Wr16(nds, mailbox + MbModel, p.state.model);
-        Wr16(nds, mailbox + MbFacing, p.state.facing);
-        Wr16(nds, mailbox + MbGait, p.state.gait);
+        Wr16(nds, mailbox + Coop::OffMayRoll, mayRoll ? 1 : 0);
+        Wr16(nds, mailbox + Coop::OffFlags, (cs.wild_together ? 1 : 0) | (cs.trainers_together ? 2 : 0));
+        Wr16(nds, mailbox + Coop::OffEngine, engineTogetherLocked() ? 1 : 0);
+        Wr16(nds, mailbox + Coop::OffZone, p.state.zone);
+        Wr16(nds, mailbox + Coop::OffX, p.state.x);
+        Wr16(nds, mailbox + Coop::OffZ, p.state.z);
+        Wr32(nds, mailbox + Coop::OffHeight, (u32)p.state.height);
+        Wr16(nds, mailbox + Coop::OffModel, p.state.model);
+        Wr16(nds, mailbox + Coop::OffFacing, p.state.facing);
+        Wr16(nds, mailbox + Coop::OffGait, p.state.gait);
         // name (game text is UTF-16) and party, for battles together
         QString nm = QString::fromUtf8(p.name, strnlen(p.name, sizeof p.name)).left(11);
-        for (int i = 0; i < 12; i++) Wr16(nds, mailbox + MbName + 2 * i, i < nm.size() ? nm[i].unicode() : 0xFFFF);
+        for (int i = 0; i < 12; i++) Wr16(nds, mailbox + Coop::OffName + 2 * i, i < nm.size() ? nm[i].unicode() : 0xFFFF);
         u8 party[6 * PartyBytes];
         int n = coop_peer_party(client, 0, party, sizeof party);
-        Wr16(nds, mailbox + MbPartyCount, (u16)n);
-        memcpy(&nds->MainRAM[(mailbox + MbPartyData) & nds->MainRAMMask], party, n * PartyBytes);
+        Wr16(nds, mailbox + Coop::OffPartyCount, (u16)n);
+        memcpy(&nds->MainRAM[(mailbox + Coop::OffPartyData) & nds->MainRAMMask], party, n * PartyBytes);
     }
 #endif
-    Wr16(nds, mailbox + MbPresent, present ? 1 : 0);
-    Wr32(nds, mailbox + MbSeq, Rd32(nds, mailbox + MbSeq) + 1);
+    Wr16(nds, mailbox + Coop::OffPresent, present ? 1 : 0);
+    Wr32(nds, mailbox + Coop::OffSeq, Rd32(nds, mailbox + Coop::OffSeq) + 1);
 }
 
 // One player per dungeon (protocol 18; docs/COOP.md "Dungeons: one player at a time"): what the
@@ -491,8 +457,8 @@ void CoopSession::writeMailbox(NDS* nds)
 // ask that comes anyway is let through (alone, anything goes).
 void CoopSession::dungeonGate(NDS* nds)
 {
-    const u16 held = Rd16(nds, mailbox + MbDungeon), inside = Rd16(nds, mailbox + MbDungeon + 2);
-    const u16 ask = Rd16(nds, mailbox + MbDungeon + 4), askId = Rd16(nds, mailbox + MbDungeon + 6);
+    const u16 held = Rd16(nds, mailbox + Coop::OffDungeon + Coop::DungeonMail::OffHeld), inside = Rd16(nds, mailbox + Coop::OffDungeon + Coop::DungeonMail::OffInside);
+    const u16 ask = Rd16(nds, mailbox + Coop::OffDungeon + Coop::DungeonMail::OffAsk), askId = Rd16(nds, mailbox + Coop::OffDungeon + Coop::DungeonMail::OffAskId);
     int answer = ask ? 1 : 0;
     bool inRoom = false;
 #ifdef IRON_COOP
@@ -503,11 +469,11 @@ void CoopSession::dungeonGate(NDS* nds)
     }
 #endif
     dungeonFed = true;
-    Wr16(nds, mailbox + MbDungeon + 8, inRoom ? 1 : 0);
+    Wr16(nds, mailbox + Coop::OffDungeon + Coop::DungeonMail::OffCoop, inRoom ? 1 : 0);
     if (ask && answer)
     {
-        Wr16(nds, mailbox + MbDungeon + 0xA, (u16)answer);
-        Wr16(nds, mailbox + MbDungeon + 0xC, askId);   // last: the game takes the answer once the id matches
+        Wr16(nds, mailbox + Coop::OffDungeon + Coop::DungeonMail::OffAnswer, (u16)answer);
+        Wr16(nds, mailbox + Coop::OffDungeon + Coop::DungeonMail::OffAnswerId, askId);   // last: the game takes the answer once the id matches
     }
     if (held != dungeonHeld || (ask && answer && askId != dungeonAnswered))
     {
@@ -528,10 +494,10 @@ void CoopSession::dungeonGate(NDS* nds)
 // the one the game code reports in the mailbox (+0x20), checked by its UID (0xF0).
 void CoopSession::readTag(NDS* nds)
 {
-    const u32 MbActor = 0x20, ActWPosX = 0x44, ActWPosZ = 0x4C;
+    const u32 ActWPosX = 0x44, ActWPosZ = 0x4C;
     tagValid = false;
     if (!mailbox || !playerActor) return;
-    u32 partner = Rd32(nds, mailbox + MbActor);
+    u32 partner = Rd32(nds, mailbox + Coop::OffActor);
     if (!InRAM(partner) || !(Rd32(nds, partner + ActFlags) & 1) || Rd16(nds, partner + ActUID) != 0xF0) return;
     if (!(Rd32(nds, playerActor + ActFlags) & 1) || Rd16(nds, playerActor + ActUID) != PlayerUID) return;
     const double unit = 16.0 * 4096.0;
@@ -550,7 +516,7 @@ void CoopSession::battleStarts(NDS* nds)
 #ifdef IRON_COOP
     if (mailboxLive() && client)
     {
-        u32 out = Rd32(nds, mailbox + MbOutBattle);
+        u32 out = Rd32(nds, mailbox + Coop::OffOutBattle);
         if (mailbox != outSeenMailbox) { outSeenMailbox = mailbox; outSeen = out; }
         else if (out != outSeen)
         {
@@ -558,10 +524,10 @@ void CoopSession::battleStarts(NDS* nds)
             u8* ram = nds->MainRAM;
             // our game built a local battle for the engine (partner.cpp): we host it, the
             // partner's game joins as the guest. A trainer's whole team goes with it.
-            bool trainer = Rd16(nds, mailbox + MbOutKind) == 1;
-            int n = std::min<int>(Rd16(nds, mailbox + MbOutCount), trainer ? 6 : 2);
-            u32 at = mailbox + (trainer ? MbOutFoes : MbOutWild);
-            u16 t1 = Rd16(nds, mailbox + MbOutTrainer);
+            bool trainer = Rd16(nds, mailbox + Coop::OffOutKind) == 1;
+            int n = std::min<int>(Rd16(nds, mailbox + Coop::OffOutCount), trainer ? 6 : 2);
+            u32 at = mailbox + (trainer ? Coop::OffOutFoes : Coop::OffOutWild);
+            u16 t1 = Rd16(nds, mailbox + Coop::OffOutTrainer);
             if (n > 0) coop_send_engine_start(client, out, trainer ? 1 : 0, &ram[at & nds->MainRAMMask], n, trainer ? t1 : 0, 0);
             IronEngine::SetShared(nds, out, true, 0, true, QString::fromStdString(partnerName()), partnerPanel(), partnerAffixes());
             IronDebug::Event(debugId, "start", "our %s battle together #%u on the engine: sent to the partner (%d Pokemon)",
@@ -625,18 +591,18 @@ void CoopSession::battleStarts(NDS* nds)
     {
         if (startKind == 1)
         {
-            memcpy(&nds->MainRAM[(mailbox + MbInFoes) & nds->MainRAMMask], startData.data(), startData.size());
-            Wr16(nds, mailbox + MbInTrainer, startTrainer);
-            Wr16(nds, mailbox + MbInTrainer + 2, startTrainer);   // (a lone trainer: in both slots, as s0085 gives the host)
+            memcpy(&nds->MainRAM[(mailbox + Coop::OffInFoes) & nds->MainRAMMask], startData.data(), startData.size());
+            Wr16(nds, mailbox + Coop::OffInTrainer, startTrainer);
+            Wr16(nds, mailbox + Coop::OffInTrainer + 2, startTrainer);   // (a lone trainer: in both slots, as s0085 gives the host)
         }
         else
-            memcpy(&nds->MainRAM[(mailbox + MbInWild) & nds->MainRAMMask], startData.data(), startData.size());
-        Wr16(nds, mailbox + MbInKind, startKind);
-        Wr16(nds, mailbox + MbInCount, (u16)startWild);
+            memcpy(&nds->MainRAM[(mailbox + Coop::OffInWild) & nds->MainRAMMask], startData.data(), startData.size());
+        Wr16(nds, mailbox + Coop::OffInKind, startKind);
+        Wr16(nds, mailbox + Coop::OffInCount, (u16)startWild);
         // (always 1: only matters for a mismatched developer build, an older ROM reading 0 as a link
         // battle; players get the app and the ROM together through the pin)
-        Wr16(nds, mailbox + MbInEngine, 1);
-        Wr32(nds, mailbox + MbInBattle, Rd32(nds, mailbox + MbInDone) + 1);
+        Wr16(nds, mailbox + Coop::OffInEngine, 1);
+        Wr32(nds, mailbox + Coop::OffInBattle, Rd32(nds, mailbox + Coop::OffInDone) + 1);
         // Engine 5: our game's next battle is this shared one (the guest's, or a VS battle we host)
         IronEngine::SetShared(nds, startNumber, startSelf, startKind == 2 ? 1 : 0, startLevel50, QString::fromStdString(partnerName()),
                               partnerPanel(), partnerAffixes());
@@ -657,7 +623,6 @@ void CoopSession::battleStarts(NDS* nds)
 void CoopSession::battlePrizes(NDS* nds, bool onMap)
 {
 #ifdef IRON_COOP
-    const u32 PzMagic1 = 0x5A495250, PzVersion = 1, PzCount = 0xC, PzItem = 0x10, PzTrainer = 0x14;
     if (onMap)
     {
         if (++prizeMapFrames >= 600) prizeSeen.clear();
@@ -665,26 +630,29 @@ void CoopSession::battlePrizes(NDS* nds, bool onMap)
     else prizeMapFrames = 0;
     for (auto& [addr, seen] : prizeSeen)
     {
-        if (Rd32(nds, addr) != MbMagic0 || Rd32(nds, addr + 4) != PzMagic1) continue;
-        const u32 now = Rd32(nds, addr + PzCount);
+        if (Rd32(nds, addr) != Priz::MagicA || Rd32(nds, addr + 4) != Priz::MagicB) continue;
+        const u32 now = Rd32(nds, addr + Priz::OffPrizeCount);
         if (now == seen) continue;
         const bool fresh = now == seen + 1 || now == seen + 2;
         seen = now;
         if (!fresh) continue;
         for (int k = 0; k < 2; k++)
         {
-            u16 item = Rd16(nds, addr + PzItem + 2 * k);
+            u16 item = Rd16(nds, addr + Priz::OffPrizeItem + 2 * k);
             if (!item || item > 1023) continue;
             auto it = itemNames.find(item);
             toast("You received " + (it != itemNames.end() ? it->second : std::string("an item")) + "!");
-            IronDebug::Event(debugId, "prize", "trainer battle won: prize item %u from trainer %u", item, Rd16(nds, addr + PzTrainer + 2 * k));
+            IronDebug::Event(debugId, "prize", "trainer battle won: prize item %u from trainer %u", item, Rd16(nds, addr + Priz::OffPrizeTrainer + 2 * k));
         }
     }
     if (onMap || prizeScan-- > 0) return;   // (a new copy appears only with a battle)
     prizeScan = 10;
     for (u32 a = 0x02000000; a < 0x02400000 - 0x18; a += 4)
-        if (Rd32(nds, a) == MbMagic0 && Rd32(nds, a + 4) == PzMagic1 && Rd32(nds, a + 8) == PzVersion && !prizeSeen.count(a))
-            prizeSeen[a] = Rd32(nds, a + PzCount);
+    {
+        if (Rd32(nds, a) != Priz::MagicA || Rd32(nds, a + 4) != Priz::MagicB || prizeSeen.count(a)) continue;
+        if (Rd32(nds, a + Priz::OffVersion) == Priz::Version) prizeSeen[a] = Rd32(nds, a + Priz::OffPrizeCount);
+        else IronDebug::MailboxRefused(Priz::Magic, Rd32(nds, a + Priz::OffVersion), Priz::Version);
+    }
 #else
     (void)nds; (void)onMap;
 #endif
@@ -786,7 +754,7 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     // whether we could join a battle together now: on the map, the game code running and no event
     // of its own (menu, conversation, encounter); sent when it changes, and every ~2 s
     {
-        bool busy = !InRAM(playerState) || !mailboxLive() || Rd16(nds, mailbox + MbSelfBusy) != 0;
+        bool busy = !InRAM(playerState) || !mailboxLive() || Rd16(nds, mailbox + Coop::OffSelfBusy) != 0;
         if (busy != lastBusy) IronDebug::Event(debugId, "busy", "we're %s", busy ? "busy" : "free");
         if (busy != lastBusy || ++busyAge >= 120) { coop_send_busy(client, busy ? 1 : 0); lastBusy = busy; busyAge = 0; }
     }

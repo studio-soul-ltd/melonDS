@@ -48,6 +48,13 @@ void MenuPokedexCryResult(bool ok);
 #include "EmuInstance.h"
 #include "Window.h"
 #include "NDS.h"
+#include "IRONBATL_reader.h"
+#include "IRONDIRC_reader.h"
+#include "IRONVIEW_reader.h"
+// the mailboxes' layouts (made in the Duotone repo from src/mailboxes/<MAGIC>.json)
+namespace Batl = IronMailbox::Batl;
+namespace Dirc = IronMailbox::Dirc;
+namespace View = IronMailbox::View;
 
 using namespace melonDS;
 static bool PhoneLayout();   // (below: Android, or IRON_PHONE_LAYOUT on a PC)
@@ -318,15 +325,14 @@ bool BattlePanel::locate(NDS* nds)
 // frame; its 3D cameras read it when they set up their projection.
 void BattlePanel::writeViewMailbox(NDS* nds)
 {
-    const u32 MagicA = 0x4E4F5249, MagicB = 0x57454956;   // "IRONVIEW"
-    auto valid = [&](u32 a) { return Rd32(nds, a) == MagicA && Rd32(nds, a + 4) == MagicB; };
+    auto valid = [&](u32 a) { return Rd32(nds, a) == View::MagicA && Rd32(nds, a + 4) == View::MagicB; };
     if (viewMailbox && !valid(viewMailbox)) viewMailbox = 0;
     if (!viewMailbox)
     {
         if (viewScan > 0) { viewScan--; return; }
         viewScan = 120;
         u32 size = nds->MainRAMMask + 1;
-        for (u32 o = 0; o + 32 <= size; o += 4)
+        for (u32 o = 0; o + View::Size <= size; o += 4)
             if (valid(0x02000000 + o)) { viewMailbox = 0x02000000 + o; break; }
         if (!viewMailbox) return;
     }
@@ -338,12 +344,12 @@ void BattlePanel::writeViewMailbox(NDS* nds)
     }
     auto fixed = [](float a) -> u32 { return a > 0 ? u32(a * 65536.f + 0.5f) : 0u; };
     u32 v[2] = {fixed(top), fixed(bottom)};
-    memcpy(&nds->MainRAM[(viewMailbox + 8) & nds->MainRAMMask], v, sizeof v);
-    // +0x14 / +0x18: (4/3) / shown, how much narrower battle sprites drawn in the flat camera are
+    memcpy(&nds->MainRAM[(viewMailbox + View::OffTopAspect) & nds->MainRAMMask], v, sizeof v);   // (and bottomAspect)
+    // topNarrow / bottomNarrow: (4/3) / shown, how much narrower battle sprites drawn in the flat camera are
     // squeezed (the game has no division of its own)
     u32 n[2] = {top > 0 ? fixed((4.f / 3.f) / top) : 0u, bottom > 0 ? fixed((4.f / 3.f) / bottom) : 0u};
-    memcpy(&nds->MainRAM[(viewMailbox + 0x14) & nds->MainRAMMask], n, sizeof n);
-    // +0x20: portrait, where the player should be from the top of the screen: 40% on the map (60%
+    memcpy(&nds->MainRAM[(viewMailbox + View::OffTopNarrow) & nds->MainRAMMask], n, sizeof n);
+    // portraitFocus: portrait, where the player should be from the top of the screen: 40% on the map (60%
     // up from the bottom, the user's choice 2026-11-25); 0 in battle (the DS's view at the top: the
     // battle buttons and the controls fill the lower half)
     bool inBattle;
@@ -352,12 +358,12 @@ void BattlePanel::writeViewMailbox(NDS* nds)
         inBattle = state.inBattle || state.battleLoaded;
     }
     u32 focus = (top > 0 && top < 4.f / 3.f && !inBattle) ? fixed(0.40f) : 0u;
-    memcpy(&nds->MainRAM[(viewMailbox + 0x20) & nds->MainRAMMask], &focus, sizeof focus);
-    // +0x24: the X menu beside the player: the picture slides sideways (screen half-widths, 16.16
+    memcpy(&nds->MainRAM[(viewMailbox + View::OffPortraitFocus) & nds->MainRAMMask], &focus, sizeof focus);
+    // panX: the X menu beside the player: the picture slides sideways (screen half-widths, 16.16
     // signed, - = left) so the player stands in the middle of the space left of our list. Written
-    // only when the mailbox says it has the field (+0x28 = its size 0x2C, widescreen.cpp since
-    // 2026-12-03): an older ROM's mailbox ends at +0x24, and the word there isn't ours
-    if (Rd32(nds, viewMailbox + 0x28) != 0x2C) { std::lock_guard<std::mutex> lock(mutex); viewPanNow = 0; menus.setAppliedPan(0); return; }
+    // only when the mailbox says it has the field (size = the whole layout, widescreen.cpp since
+    // 2026-12-03): an older ROM's mailbox ends at panX, and the word there isn't ours
+    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewPanNow = 0; menus.setAppliedPan(0); return; }
     float pan = 0;
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -366,12 +372,12 @@ void BattlePanel::writeViewMailbox(NDS* nds)
         menus.setAppliedPan(pan);
     }
     const s32 pv = s32(std::lround(pan * 65536.f));
-    memcpy(&nds->MainRAM[(viewMailbox + 0x24) & nds->MainRAMMask], &pv, sizeof pv);
+    memcpy(&nds->MainRAM[(viewMailbox + View::OffPanX) & nds->MainRAMMask], &pv, sizeof pv);
 }
 
 void BattlePanel::readBattleMailbox(NDS* nds)
 {
-    const u32 Magic0 = 0x4E4F5249, Magic1 = 0x4C544142, Version = 2, Frames = 0x14;
+    const u32 Magic0 = Batl::MagicA, Magic1 = Batl::MagicB, Frames = Batl::OffClientFrames;
     mbPokeCon = 0;
     if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode) { btlMb = 0; btlMbCandidates.clear(); return; }   // no battle
     if (btlMb && (Rd32(nds, btlMb) != Magic0 || Rd32(nds, btlMb + 4) != Magic1)) btlMb = 0;
@@ -391,14 +397,18 @@ void BattlePanel::readBattleMailbox(NDS* nds)
             if (btlMbScan-- > 0) return;
             btlMbScan = 20;
             btlMbCandidates.clear();
-            for (u32 a = 0x02000000; a < 0x02400000 - 0x1C; a += 4)
-                if (Rd32(nds, a) == Magic0 && Rd32(nds, a + 4) == Magic1 && Rd32(nds, a + 8) == Version)  // (also matches older copies)
+            for (u32 a = 0x02000000; a < 0x02400000 - Batl::Size; a += 4)
+            {
+                if (Rd32(nds, a) != Magic0 || Rd32(nds, a + 4) != Magic1) continue;
+                if (Rd32(nds, a + Batl::OffVersion) == Batl::Version)   // (also matches older copies)
                     btlMbCandidates.push_back({a, Rd32(nds, a + Frames)});
+                else IronDebug::MailboxRefused(Batl::Magic, Rd32(nds, a + Batl::OffVersion), Batl::Version);
+            }
             return;
         }
     }
-    u32 pc = Rd32(nds, btlMb + 0xC);
-    if (pc >= 0x02000000 && pc < 0x02400000) { mbPokeCon = pc; mbMyClient = Rd32(nds, btlMb + 0x10) & 3; mbStyle = Rd32(nds, btlMb + 0x18); }
+    u32 pc = Rd32(nds, btlMb + Batl::OffPokeCon);
+    if (pc >= 0x02000000 && pc < 0x02400000) { mbPokeCon = pc; mbMyClient = Rd32(nds, btlMb + Batl::OffMyClient) & 3; mbStyle = Rd32(nds, btlMb + Batl::OffStyle); }
 }
 
 // A battle on the engine (IronEngine.h): the field Pokemon come from the clients' PokeCon the relay
@@ -1322,7 +1332,7 @@ void BattlePanel::BottomWatch::sample(NDS* nds)
 void BattlePanel::faintSwitch(NDS* nds, bool found, const State& s)
 {
     bool need = false;
-    if (dirMb && Rd32(nds, dirMb + 0x1C)) found = false;   // direct controls: our own Pokemon panel asks who comes in
+    if (dirMb && Rd32(nds, dirMb + Dirc::OffEnabled)) found = false;   // direct controls: our own Pokemon panel asks who comes in
     if (found && ourParty)
     {
         u8 n = Rd8(nds, ourParty + 24);
@@ -1555,10 +1565,10 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             // Back on a later Pokemon's menu (a double / triple; docs/BATTLE_PANEL_DIRECT.md "Back"):
             // direct.cpp publishes the game's verdict with the question whether direct controls are
             // on or off (off: the game's Run button is Back there, so the panel taps it)
-            if (s.mode == Actions && dirMb && s.sub == SubMainReady && Rd8(nds, dirMb + 0x20))
+            if (s.mode == Actions && dirMb && s.sub == SubMainReady && Rd8(nds, dirMb + Dirc::OffWaiting))
             {
-                s.canBack = Rd8(nds, dirMb + 0x73) != 0;
-                s.pokeIdx = Rd8(nds, dirMb + 0x21);
+                s.canBack = Rd8(nds, dirMb + Dirc::OffCanBack) != 0;
+                s.pokeIdx = Rd8(nds, dirMb + Dirc::OffPokeIdx);
                 // a new turn, or back to an earlier Pokemon: what was sent for this one and after is gone
                 for (size_t i = sentThisTurn.size(); i-- > 0;)
                     if (sentThisTurn[i].pokeIdx >= s.pokeIdx) sentThisTurn.erase(sentThisTurn.begin() + i);
@@ -3639,11 +3649,11 @@ QJsonObject BattlePanel::controlState(NDS* nds)
                                            f.append(QJsonArray{state.targets[i].valid, QString::number(state.targets[i].ptr, 16), int(state.targets[i].id)}); return f; }()}};
     }
     if (dirMb)   // what direct.cpp saw (debugging)
-        o["direct_mb"] = QJsonObject{{"addr", QString::number(dirMb, 16)}, {"enabled", int(Rd32(nds, dirMb + 0x1C))},
-                                     {"ask", int(Rd32(nds, dirMb + 0x10))}, {"done", int(Rd32(nds, dirMb + 0x18))},
-                                     {"waiting", int(Rd8(nds, dirMb + 0x20))}, {"repl_ask", int(Rd32(nds, dirMb + 0x74))},
-                                     {"repl_waiting", int(Rd8(nds, dirMb + 0x7C))}, {"repl_calls", int(Rd32(nds, dirMb + 0x90))},
-                                     {"repl_cmd", int(Rd8(nds, dirMb + 0x96))}, {"ball_why", int(Rd8(nds, dirMb + 0xA3))}};
+        o["direct_mb"] = QJsonObject{{"addr", QString::number(dirMb, 16)}, {"enabled", int(Rd32(nds, dirMb + Dirc::OffEnabled))},
+                                     {"ask", int(Rd32(nds, dirMb + Dirc::OffAsk))}, {"done", int(Rd32(nds, dirMb + Dirc::OffDone))},
+                                     {"waiting", int(Rd8(nds, dirMb + Dirc::OffWaiting))}, {"repl_ask", int(Rd32(nds, dirMb + Dirc::OffReplAsk))},
+                                     {"repl_waiting", int(Rd8(nds, dirMb + Dirc::OffReplWaiting))}, {"repl_calls", int(Rd32(nds, dirMb + Dirc::OffReplCalls))},
+                                     {"repl_cmd", int(Rd8(nds, dirMb + Dirc::OffReplCmd))}, {"ball_why", int(Rd8(nds, dirMb + Dirc::OffBallWhy))}};
     QString msg;
     // the game's text as plain text: 0xFFFE = new line, 0xF000 tag count params = a control code
     // (skipped by its count, never drawn: "But it failed!" starts with one), 0xFFFF = end
@@ -10136,22 +10146,11 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
 // moves the game allows, whether it may switch / run / use the bag, the party, the field with
 // battle positions, the battle bag with what each item would do) while the game's Fight / Bag /
 // Pokemon / Run menu waits, and applies the answer we write with the game's own action setters,
-// as its own screens would: the game's touch screen stays on that menu, untouched. Layout
-// (offsets from the magic):
-//   +0x08 version 2, +0x0C frames, +0x10 ask, +0x14 answer (ours), +0x18 done, +0x1C enabled (ours)
-//   +0x20 waiting, +0x21 pokeIdx, +0x22 pos, +0x23 cover, +0x24 canSwitch, +0x25 canRun,
-//   +0x26 escapeMode, +0x27 struggle, +0x28 u16 moveId[4], +0x30 movePP[4], +0x34 moveOk[4],
-//   +0x38 partyCount, +0x39 member[6] (bit 0 alive, 1 on the field, 2 called in already),
-//   +0x3F fieldCount, +0x40 field[6] (u32 BattleMon*, u8 pos, u8 side, 2 pad),
-//   +0x70 kind (1 fight, 2 item, 3 switch, 4 run, 5 shift), +0x71 slot, +0x72 target (0xFF default)
-//   +0x74 replAsk, +0x78 replAnswer (ours), +0x7C replWaiting, +0x7D replCount, +0x7E replPos[3],
-//   +0x81 replIdx[3], +0x84 replOk[6], +0x8A replPick[3] (ours), +0x90.. (debugging)
-//   +0x97 canBag, +0x98 bagWant (ours), +0x9C bagDone, +0xA0 bagCount, +0xA1 canBall,
-//   +0xA2 an Ether's move slot (ours), +0xA4 bag[64] (u16 item, u16 count, u8 pocket, use, targets, pad)
-static const u32 DirVersion = 2;
+// as its own screens would: the game's touch screen stays on that menu, untouched. Layout: Dirc
+// (src/mailboxes/IRONDIRC.json).
 void BattlePanel::readDirectMailbox(NDS* nds)
 {
-    const u32 Magic0 = 0x4E4F5249, Magic1 = 0x43524944, Frames = 0x0C;   // "IRONDIRC"
+    const u32 Magic0 = Dirc::MagicA, Magic1 = Dirc::MagicB, Frames = Dirc::OffFrames;
     if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode)   // no battle
     {
         // the module (and its counters) is loaded afresh for every battle: its ask / replAsk start
@@ -10181,13 +10180,16 @@ void BattlePanel::readDirectMailbox(NDS* nds)
             if (dirMbScan-- > 0) return;
             dirMbScan = 20;
             dirMbCands.clear();
-            for (u32 a = 0x02000000; a < 0x02400000 - 0x80; a += 4)
-                if (Rd32(nds, a) == Magic0 && Rd32(nds, a + 4) == Magic1 && Rd32(nds, a + 8) == DirVersion)
-                    dirMbCands.push_back({a, Rd32(nds, a + Frames)});
+            for (u32 a = 0x02000000; a < 0x02400000 - Dirc::Size; a += 4)
+            {
+                if (Rd32(nds, a) != Magic0 || Rd32(nds, a + 4) != Magic1) continue;
+                if (Rd32(nds, a + Dirc::OffVersion) == Dirc::Version) dirMbCands.push_back({a, Rd32(nds, a + Frames)});
+                else IronDebug::MailboxRefused(Dirc::Magic, Rd32(nds, a + Dirc::OffVersion), Dirc::Version);
+            }
             return;
         }
     }
-    Wr32(nds, dirMb + 0x1C, directOn ? 1 : 0);
+    Wr32(nds, dirMb + Dirc::OffEnabled, directOn ? 1 : 0);
 }
 
 // The game's question as the panel's battle state: while it waits for us, the panel shows its
@@ -10198,47 +10200,47 @@ void BattlePanel::directState(NDS* nds, State& s)
     if (!dirMb) return;
     // a replacement (direct.cpp's replacement step: the game's party screen isn't shown): the
     // Pokemon panel, one pick per position that needs someone
-    if (Rd8(nds, dirMb + 0x7C))
+    if (Rd8(nds, dirMb + Dirc::OffReplWaiting))
     {
-        const u32 ask = Rd32(nds, dirMb + 0x74);
+        const u32 ask = Rd32(nds, dirMb + Dirc::OffReplAsk);
         if (ask != replAskSeen) { replAskSeen = ask; replPicks.clear(); replOpened = false; }
         s.direct = true;
         s.mode = Hidden;
         if (replSent == ask) return;
         s.replace = true;
-        s.replCount = std::clamp<int>(Rd8(nds, dirMb + 0x7D), 1, 3);
+        s.replCount = std::clamp<int>(Rd8(nds, dirMb + Dirc::OffReplCount), 1, 3);
         s.replPicked = int(replPicks.size());
         for (int i = 0; i < 6; i++)
         {
-            s.partyFlags[i] = Rd8(nds, dirMb + 0x84 + i) ? 1 : 0;
+            s.partyFlags[i] = Rd8(nds, dirMb + Dirc::OffReplOk + i) ? 1 : 0;
             if (std::find(replPicks.begin(), replPicks.end(), i) != replPicks.end()) s.partyFlags[i] = 4;
         }
         if (!replOpened && !battleUpright) { replOpened = true; sideOpen(2); }
         return;
     }
     if (s.screen != HandlerMain) return;
-    const u32 ask = Rd32(nds, dirMb + 0x10);
-    const bool waiting = Rd8(nds, dirMb + 0x20) != 0;
+    const u32 ask = Rd32(nds, dirMb + Dirc::OffAsk);
+    const bool waiting = Rd8(nds, dirMb + Dirc::OffWaiting) != 0;
     if (ask != directAsk)
     {
         directAsk = ask; directMode = Actions; directSlot = -1; chosenMove = 0; directEtherItem = directEtherMember = -1; directMegaArmed = false;
         if (sidePanel && !driveHidden) { sidePanel = 0; sideUseItem = 0; }   // (last question's panel)
     }
     // refused (the game wouldn't take it): ask again
-    if (directSent == ask && Rd32(nds, dirMb + 0x18) == ~ask) directSent = 0;
+    if (directSent == ask && Rd32(nds, dirMb + Dirc::OffDone) == ~ask) directSent = 0;
     s.direct = true;
     if (!waiting || directSent == ask || s.sub != SubMainReady) { s.mode = Hidden; return; }
     s.mode = directMode;
     // who's choosing: the field entry at the question's position, matched to our Pokemon
-    const u8 pos = Rd8(nds, dirMb + 0x22);
-    directFieldCount = std::min<int>(Rd8(nds, dirMb + 0x3F), 6);
+    const u8 pos = Rd8(nds, dirMb + Dirc::OffPos);
+    directFieldCount = std::min<int>(Rd8(nds, dirMb + Dirc::OffFieldCount), 6);
     u32 meMon = 0;
     for (int i = 0; i < directFieldCount; i++)
     {
-        directFieldMon[i] = Rd32(nds, dirMb + 0x40 + 8 * i);
-        directFieldPos[i] = Rd8(nds, dirMb + 0x44 + 8 * i);
+        directFieldMon[i] = Rd32(nds, dirMb + Dirc::OffField + Dirc::DirectFieldMon::Size * i);
+        directFieldPos[i] = Rd8(nds, dirMb + Dirc::OffField + Dirc::DirectFieldMon::OffPos + Dirc::DirectFieldMon::Size * i);
         directFieldId[i] = directFieldMon[i] >= 0x02000000 && directFieldMon[i] < 0x02400000 ? Rd8(nds, directFieldMon[i] + 0x19) : 0xFF;   // (BattleMon +0x19: its ID)
-        if (directFieldPos[i] == pos && !Rd8(nds, dirMb + 0x45 + 8 * i)) meMon = directFieldMon[i];
+        if (directFieldPos[i] == pos && !Rd8(nds, dirMb + Dirc::OffField + Dirc::DirectFieldMon::OffSide + Dirc::DirectFieldMon::Size * i)) meMon = directFieldMon[i];
     }
     for (int k = 0; k < 3; k++)
         if (meMon && ourActive[k] == meMon) { s.chooser = k; break; }
@@ -10254,26 +10256,28 @@ void BattlePanel::directState(NDS* nds, State& s)
         }
     }
     // the game's own verdicts (direct.cpp: IsUnselectableMove, CanMonSwitch, IsForbidEscape)
-    for (int i = 0; i < 4; i++) s.moves[i].locked = s.moves[i].id && !Rd8(nds, dirMb + 0x34 + i);
-    s.canSwitch = Rd8(nds, dirMb + 0x24) != 0;
-    s.canRun = Rd8(nds, dirMb + 0x25) != 0;
-    s.struggle = Rd8(nds, dirMb + 0x27) != 0;
-    s.canBag = s.vs ? 0 : Rd8(nds, dirMb + 0x97);
-    for (int i = 0; i < 6; i++) s.partyFlags[i] = i < Rd8(nds, dirMb + 0x38) ? Rd8(nds, dirMb + 0x39 + i) : 0;
+    for (int i = 0; i < 4; i++) s.moves[i].locked = s.moves[i].id && !Rd8(nds, dirMb + Dirc::OffMoveOk + i);
+    s.canSwitch = Rd8(nds, dirMb + Dirc::OffCanSwitch) != 0;
+    s.canRun = Rd8(nds, dirMb + Dirc::OffCanRun) != 0;
+    s.struggle = Rd8(nds, dirMb + Dirc::OffStruggle) != 0;
+    s.canBag = s.vs ? 0 : Rd8(nds, dirMb + Dirc::OffCanBag);
+    for (int i = 0; i < 6; i++) s.partyFlags[i] = i < Rd8(nds, dirMb + Dirc::OffPartyCount) ? Rd8(nds, dirMb + Dirc::OffMember + i) : 0;
     // the bag with the game's verdicts: listed when the Bag panel opens (ItemGetParam reads each
     // item's data file, ~22 reads an item: once a question)
     if (sidePanel == 1 || sideUseItem || directEtherItem >= 0)
     {
-        if (Rd32(nds, dirMb + 0x9C) != ask) Wr32(nds, dirMb + 0x98, ask);
+        if (Rd32(nds, dirMb + Dirc::OffBagDone) != ask) Wr32(nds, dirMb + Dirc::OffBagWant, ask);
         else
         {
             s.bagReady = true;
-            s.canBall = Rd8(nds, dirMb + 0xA1) != 0;
-            s.dbagCount = std::min<int>(Rd8(nds, dirMb + 0xA0), 64);
+            s.canBall = Rd8(nds, dirMb + Dirc::OffCanBall) != 0;
+            s.dbagCount = std::min<int>(Rd8(nds, dirMb + Dirc::OffBagCount), 64);
             for (int i = 0; i < s.dbagCount; i++)
             {
-                const u32 e = dirMb + 0xA4 + 8 * i;
-                s.dbag[i] = {Rd16(nds, e), Rd16(nds, e + 2), Rd8(nds, e + 4), Rd8(nds, e + 5), Rd8(nds, e + 6)};
+                namespace Item = Dirc::DirectBagItem;
+                const u32 e = dirMb + Dirc::OffBag + Item::Size * i;
+                s.dbag[i] = {Rd16(nds, e + Item::OffItem), Rd16(nds, e + Item::OffCount), Rd8(nds, e + Item::OffPocket),
+                             Rd8(nds, e + Item::OffUse), Rd8(nds, e + Item::OffTargets)};
             }
         }
     }
@@ -10393,10 +10397,10 @@ void BattlePanel::writeDirectAnswer(EmuInstance* inst, NDS* nds)
     if (replPending)
     {
         replPending = false;
-        if (dirMb && Rd8(nds, dirMb + 0x7C) && Rd32(nds, dirMb + 0x74) == replAskSeen)
+        if (dirMb && Rd8(nds, dirMb + Dirc::OffReplWaiting) && Rd32(nds, dirMb + Dirc::OffReplAsk) == replAskSeen)
         {
-            for (int i = 0; i < 3; i++) nds->MainRAM[(dirMb + 0x8A + i) & nds->MainRAMMask] = u8(i < int(replPicks.size()) ? replPicks[i] : 0xFF);
-            Wr32(nds, dirMb + 0x78, replAskSeen);
+            for (int i = 0; i < 3; i++) nds->MainRAM[(dirMb + Dirc::OffReplPick + i) & nds->MainRAMMask] = u8(i < int(replPicks.size()) ? replPicks[i] : 0xFF);
+            Wr32(nds, dirMb + Dirc::OffReplAnswer, replAskSeen);
             replSent = replAskSeen;
             IronDebug::Event(id, "panel", "direct: replacement %d picked (ask %u)", int(replPicks.size()), replAskSeen);
         }
@@ -10404,13 +10408,13 @@ void BattlePanel::writeDirectAnswer(EmuInstance* inst, NDS* nds)
     if (directPending.on)
     {
         directPending.on = false;
-        if (dirMb && Rd32(nds, dirMb + 0x10) == directAsk && Rd8(nds, dirMb + 0x20))
+        if (dirMb && Rd32(nds, dirMb + Dirc::OffAsk) == directAsk && Rd8(nds, dirMb + Dirc::OffWaiting))
         {
-            nds->MainRAM[(dirMb + 0x70) & nds->MainRAMMask] = u8(directPending.kind);
-            nds->MainRAM[(dirMb + 0x71) & nds->MainRAMMask] = u8(directPending.slot);
-            nds->MainRAM[(dirMb + 0x72) & nds->MainRAMMask] = u8(directPending.target);
-            nds->MainRAM[(dirMb + 0xA2) & nds->MainRAMMask] = u8(directPending.move);   // an Ether's move (0xFF: the game picks)
-            Wr32(nds, dirMb + 0x14, directAsk);
+            nds->MainRAM[(dirMb + Dirc::OffKind) & nds->MainRAMMask] = u8(directPending.kind);
+            nds->MainRAM[(dirMb + Dirc::OffSlot) & nds->MainRAMMask] = u8(directPending.slot);
+            nds->MainRAM[(dirMb + Dirc::OffTarget) & nds->MainRAMMask] = u8(directPending.target);
+            nds->MainRAM[(dirMb + Dirc::OffItemMove) & nds->MainRAMMask] = u8(directPending.move);   // an Ether's move (0xFF: the game picks)
+            Wr32(nds, dirMb + Dirc::OffAnswer, directAsk);
             directSent = directAsk;
             IronDebug::Event(id, "panel", "direct: kind %d slot %d target %d move %d (ask %u)",
                              directPending.kind, directPending.slot, directPending.target, directPending.move, directAsk);

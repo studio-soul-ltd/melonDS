@@ -11,6 +11,8 @@
 #include <QApplication>
 #include <QMetaObject>
 #include "NDS.h"
+#include "IRONSAVE_reader.h"
+#include "IRONZONE_reader.h"
 #include "PanelStyle.h"
 #include "UnovaMap.h"
 
@@ -20,7 +22,6 @@ using namespace PanelStyle;
 namespace
 {
 const u32 BtnSelect = 1 << 2, BtnL = 1 << 9;
-const u32 MagicA = 0x4E4F5249, MagicB = 0x454E4F5A;   // "IRON" "ZONE"
 const char* MethodKeys[7] = {"grass", "dark_grass", "rustling_grass", "surf", "surf_ripples",
                              "fishing", "fishing_ripples"};
 const int ToastFrames = 330;   // about 5.5 seconds
@@ -149,10 +150,10 @@ int RouteDex::readDex(NDS* nds, u32 ps, std::bitset<2048>& caught, std::bitset<2
             }
         }
     }
-    // our record: the mailbox "IRONSAVE" (+8 state, +0x30 the block), records from +40
+    // our record: the mailbox "IRONSAVE" (state, block: src/mailboxes/IRONSAVE.json), records from +40
     // ({u16 id, u16 version, u32 length} + data, 4-aligned; +0x14 = bytes used); record 1 = caught,
     // then seen male / male shiny / female / female shiny, 256 bytes each
-    auto live = [&](u32 a) { return InRAM(a) && Rd32(nds, a) == 0x4E4F5249 && Rd32(nds, a + 4) == 0x45564153 && Rd32(nds, a + 8) != 0; };
+    auto live = [&](u32 a) { return InRAM(a) && Rd32(nds, a) == IronMailbox::Save::MagicA && Rd32(nds, a + 4) == IronMailbox::Save::MagicB && Rd32(nds, a + IronMailbox::Save::OffState) != 0; };
     if (!live(saveBox))
     {
         saveBox = 0;
@@ -160,13 +161,13 @@ int RouteDex::readDex(NDS* nds, u32 ps, std::bitset<2048>& caught, std::bitset<2
         {
             saveScan = 120;
             const u32 size = nds->MainRAMMask + 1;
-            for (u32 o = 0; o + 0x60 <= size; o += 4)
+            for (u32 o = 0; o + IronMailbox::Save::Size <= size; o += 4)
                 if (nds->MainRAM[o] == 'I' && live(0x02000000 + o)) { saveBox = 0x02000000 + o; break; }
         }
     }
     if (saveBox)
     {
-        const u32 block = Rd32(nds, saveBox + 0x30), used = InRAM(block) ? Rd32(nds, block + 0x14) : 0;
+        const u32 block = Rd32(nds, saveBox + IronMailbox::Save::OffBlock), used = InRAM(block) ? Rd32(nds, block + 0x14) : 0;
         for (u32 at = 40; used <= 0x10000 && at + 8 <= used;)
         {
             const u32 id = Rd16(nds, block + at), len = Rd32(nds, block + at + 4);
@@ -236,8 +237,8 @@ std::vector<std::string> RouteDex::seenPlaces() const
 int RouteDex::readZone(NDS* nds)
 {
     auto valid = [&](u32 a) {
-        if (Rd32(nds, a) != MagicA || Rd32(nds, a + 4) != MagicB) return false;
-        u32 ps = Rd32(nds, a + 8);
+        if (Rd32(nds, a) != IronMailbox::Zone::MagicA || Rd32(nds, a + 4) != IronMailbox::Zone::MagicB) return false;
+        u32 ps = Rd32(nds, a + IronMailbox::Zone::OffPlayerState);
         return InRAM(ps) && zones.count(Rd16(nds, ps)) > 0;
     };
     if (mailbox && !valid(mailbox)) mailbox = 0;
@@ -246,17 +247,17 @@ int RouteDex::readZone(NDS* nds)
         if (scanDelay > 0) { scanDelay--; return -1; }
         scanDelay = 120;
         u32 size = nds->MainRAMMask + 1;
-        for (u32 o = 0; o + 12 <= size; o += 4)
+        for (u32 o = 0; o + IronMailbox::Zone::Size <= size; o += 4)
             if (valid(0x02000000 + o)) { mailbox = 0x02000000 + o; break; }
         if (!mailbox) return -1;
     }
-    return Rd16(nds, Rd32(nds, mailbox + 8));
+    return Rd16(nds, Rd32(nds, mailbox + IronMailbox::Zone::OffPlayerState));
 }
 
 u32 RouteDex::playerState(NDS* nds) const
 {
     if (!mailbox) return 0;
-    u32 ps = Rd32(nds, mailbox + 8);
+    u32 ps = Rd32(nds, mailbox + IronMailbox::Zone::OffPlayerState);
     return InRAM(ps) ? ps : 0;
 }
 

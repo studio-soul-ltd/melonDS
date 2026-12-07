@@ -9,6 +9,9 @@
 #include <cstring>
 
 #include "NDS.h"
+#include "IronDebug.h"
+#include "IRONNEWG_reader.h"
+#include "IRONSAVE_reader.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
 #include "MenuScreens.h"
@@ -18,12 +21,9 @@ using namespace PanelStyle;
 
 namespace
 {
-// The game's mailbox (src/code/save/new_game.cpp NewGameMailbox, 0x30 bytes; keep equal)
-constexpr u32 MagicA = 0x4E4F5249, MagicB = 0x4757454E;   // "IRON" "NEWG"
-constexpr u32 OffVersion = 0x08, OffSelf = 0x0C, OffState = 0x10, OffAttach = 0x18, OffAnswer = 0x1C;
-constexpr u32 OffPicks = 0x28, OffSkipIntro = 0x2C;   // version 2 (2026-12-02): the Veteran's picks; the skip-intro boot
-constexpr u32 Version = 2;
-constexpr u32 StateAsk = 1, StateShown = 2;
+// The game's mailbox (src/code/save/new_game.cpp NewGameMailbox): IronMailbox::Newg, made from
+// src/mailboxes/IRONNEWG.json (version 2, 2026-12-02: the Veteran's picks; the skip-intro boot)
+using namespace IronMailbox::Newg;
 // where the module lives: PMC's pool at the top of main RAM (224 KB, docs/SAVE_BLOCK.md "Memory"),
 // so the top 512 KB are searched every other frame and the whole of RAM now and then
 constexpr u32 TopScan = 512 * 1024;
@@ -85,8 +85,10 @@ bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
 bool Live(NDS* nds, u32 a)
 {
-    return Rd32(nds, a) == MagicA && Rd32(nds, a + 4) == MagicB && Rd32(nds, a + OffSelf) == a
-        && Rd32(nds, a + OffVersion) >= 1 && Rd32(nds, a + OffVersion) <= Version;   // (1: no picks, never skip-intro; spare words were 0)
+    if (Rd32(nds, a) != MagicA || Rd32(nds, a + 4) != MagicB || Rd32(nds, a + OffSelf) != a) return false;
+    const u32 v = Rd32(nds, a + OffVersion);
+    if (v > Version) IronDebug::MailboxRefused(Magic, v, Version);   // (a newer game: its own new-game screens)
+    return v >= 1 && v <= Version;   // (1: no picks, never skip-intro; spare words were 0)
 }
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
@@ -141,15 +143,16 @@ void Switch(QPainter& p, const QRectF& r, bool on, qreal s)
 
 namespace
 {
-// The save block's mailbox (src/code/save/save_block.cpp SaveMailbox): "IRONSAVE", state +8 (0 = not
-// loaded: the module file's image), settings +0x58, source +0x5C. Found by a RAM scan, kept while it holds.
-const u32 SaveMagicA = 0x4E4F5249, SaveMagicB = 0x45564153, SaveSettings = 0x58, SaveFrom = 0x5C;
+// The save block's mailbox (src/code/save/save_block.cpp SaveMailbox, src/mailboxes/IRONSAVE.json):
+// state (0 = not loaded: the module file's image), settings, settingsFrom. Found by a RAM scan, kept
+// while it holds.
+namespace Save = IronMailbox::Save;
 u32 g_saveBox = 0;
 int g_saveScanWait = 0;
 bool SaveBoxLive(NDS* nds, u32 a)
 {
-    return InRAM(a) && Rd32(nds, a) == SaveMagicA && Rd32(nds, a + 4) == SaveMagicB && Rd32(nds, a + 8) != 0
-        && Rd32(nds, a + SaveFrom) != 0;
+    return InRAM(a) && Rd32(nds, a) == Save::MagicA && Rd32(nds, a + 4) == Save::MagicB && Rd32(nds, a + Save::OffState) != 0
+        && Rd32(nds, a + Save::OffSettingsFrom) != 0;
 }
 u32 SaveBox(NDS* nds)
 {
@@ -158,11 +161,11 @@ u32 SaveBox(NDS* nds)
     if (g_saveScanWait-- > 0) return 0;   // a scan of main RAM at most every 120 calls (~2 s)
     g_saveScanWait = 120;
     const u32 size = nds->MainRAMMask + 1;
-    for (u32 o = 0; o + 0x60 <= size; o += 4)
+    for (u32 o = 0; o + Save::Size <= size; o += 4)
     {
         u32 v;
         std::memcpy(&v, nds->MainRAM + o, 4);
-        if (v == SaveMagicA && SaveBoxLive(nds, 0x02000000 + o)) return g_saveBox = 0x02000000 + o;
+        if (v == Save::MagicA && SaveBoxLive(nds, 0x02000000 + o)) return g_saveBox = 0x02000000 + o;
     }
     return 0;
 }
@@ -171,7 +174,7 @@ u32 SaveBox(NDS* nds)
 u32 NewGameSetup::SettingsAddress(NDS* nds, u32 ps)
 {
     if (!nds) return 0;
-    if (const u32 box = SaveBox(nds)) return box + SaveSettings;
+    if (const u32 box = SaveBox(nds)) return box + Save::OffSettings;
     if (!InRAM(ps)) return 0;
     const u32 ew = Rd32(nds, ps - 0x114 + 0x1AC);
     return InRAM(ew) ? ew + VarOffset : 0;
@@ -236,7 +239,7 @@ u32 NewGameSetup::findBox(NDS* nds, bool full)
 {
     const u32 size = nds->MainRAMMask + 1;
     const u32 from = full || size <= TopScan ? 0 : size - TopScan;
-    for (u32 o = from; o + 0x30 <= size; o += 4)
+    for (u32 o = from; o + Size <= size; o += 4)
         if (Rd32(nds, 0x02000000 + o) == MagicA && Live(nds, 0x02000000 + o)) return 0x02000000 + o;
     return 0;
 }
