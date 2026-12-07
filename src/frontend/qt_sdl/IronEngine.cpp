@@ -15,6 +15,7 @@
 #ifdef IRON_ENGINE
 #include "duo_engine.h"
 #endif
+#include "IRONENGN_reader.h"   // the relay's mailbox: made from Duotone's src/mailboxes/IRONENGN.json
 #include "NDS.h"
 #include "Platform.h"
 extern QString emuDirectory;   // main.cpp: the data folder (Android/data/<package>/files on the phone)
@@ -31,15 +32,14 @@ extern QString emuDirectory;   // main.cpp: the data folder (Android/data/<packa
 
 namespace IronEngine
 {
+// The relay's mailbox (src/code/engine/relay.cpp): its offsets (OffSelf, OffHostSeq, ...), states,
+// requests and flags come from its Mailbox description, Duotone's src/mailboxes/IRONENGN.json,
+// through the generated reader IRONENGN_reader.h (the build's IRON_MAILBOX_DIR).
+using namespace IronMailbox::Engn;
+
 // ---- the game's battle relay (works with or without the engine library) -------------------
 namespace
 {
-// mailbox layout: src/code/engine/relay.cpp (static_asserts there; keep these equal)
-constexpr uint32_t MagicA = 0x4E4F5249;   // "IRON"
-constexpr uint32_t MagicB = 0x4E474E45;   // "ENGN"
-constexpr uint32_t OffSelf = 0x0C, OffAttach = 0x10, OffState = 0x14, OffBattle = 0x18;
-constexpr uint32_t StateAsk = 4, StateEnding = 3;   // (relay.cpp EngineState)
-constexpr uint32_t AttachNo = 2;
 // the battle code is loaded: overlay 167's main UI handler bytes (as BattlePanel's battleLoaded)
 constexpr uint32_t BattleCodeAddr = 0x021B3628, BattleCodeBytes = 0x1C0DB5F8;
 
@@ -65,7 +65,7 @@ struct Game
     int scanBudget = 0;           // frames left to look for the mailbox in this battle
     bool inBattle = false;
     bool asked = false;           // this battle's Ask was seen (before it the box still holds the last battle's state)
-    bool keyStone = true;         // the bag holds a Key Stone (relay v5: +0x1EC bit 8 = none), read at Ask
+    bool keyStone = true;         // the bag holds a Key Stone (relay v5: levelCap bit LevelCapNoKeyStone = none), read at Ask
     // Pick four's screen (guarded by g_gamesMutex: the panel reads it on other threads)
     Preview preview;
     // the ability pop-ups (server command 0x57 AbilityPopupIn, its Pokemon ID) in the queues handed
@@ -223,9 +223,10 @@ void Frame(melonDS::NDS* nds)
         hostDrop(g);   // (a host left from an earlier battle)
         g->answeredBattle = battle;
         g->asked = true;
-        // relay v5 (Engine 13): level cap word +0x1EC bit 8 = no Key Stone in the bag (the host
-        // then refuses Mega Evolution; the panel hides its button)
-        g->keyStone = !(rd32(nds, box + 0x08) >= 5 && (rd32(nds, box + 0x1EC) & 0x100));
+        // relay v5 (Engine 13): levelCap bit LevelCapNoKeyStone = no Key Stone in the bag (the
+        // host then refuses Mega Evolution; the panel hides its button)
+        g->keyStone = !(rd32(nds, box + OffVersion) >= LevelCapNoKeyStoneSince
+                        && (rd32(nds, box + OffLevelCap) & LevelCapNoKeyStone));
         // mode 2: the engine plays it if it can; otherwise (mode 0, or not hostable) the game's
         // own server, at once
         // Engine 12: in mode 2 a battle the engine can't take is refused (ends as ran away), not
@@ -373,14 +374,8 @@ QJsonObject SelfTest()
 // ---- mode 2: battles on the engine (docs/BATTLE_ENGINE.md "Engine 2: the host (Rust)") ---------
 namespace
 {
-// relay mailbox v2 (Engine 3: level cap +0x1EC, rewards +0x1F0 / +0x1F4); v1 boxes are 0x1EC bytes,
-// and the extra bytes copied then are just whatever follows (the host reads the version)
-constexpr uint32_t MailboxSize = 0x284;
-constexpr uint32_t OffVersion = 0x08, OffRewardCount = 0x1F0, OffRewards = 0x1F4;
-constexpr uint32_t OffWaitSeq = 0x1C, OffMain = 0x28, OffSetup = 0x2C, OffDataAddr = 0x30, OffClientMask = 0x38, OffSent = 0x44;
-constexpr uint32_t OffHostSeq = 0x108, OffRequest = 0x10C, OffCmd = 0x110, OffSize = 0x114, OffSendMask = 0x118;
-constexpr uint32_t OffResult = 0x11C, OffEndFlags = 0x120, OffCaughtPos = 0x124, OffMonCount = 0x128, OffMons = 0x12C;
-constexpr uint32_t AttachYes = 1;
+// the whole mailbox is copied for the host (IronMailbox::Engn::Size); a version 1 box is SizeV1
+// bytes, and the extra bytes copied then are just whatever follows (the host reads the version)
 constexpr uint32_t FormatTable = 0x021D6E50, FormatTableSize = 0x60;   // ov167: server command formats
 constexpr uint32_t MainPokeCon = 0xC8;                                 // the clients' PokeCon, inline
 constexpr uint32_t BattleMonSize = 0x224, PartyMonSize = 220;
@@ -631,12 +626,12 @@ bool hostAsk(melonDS::NDS* nds, Game* g, uint32_t box)
 // that fails before command 1 and, since Engine 12, for every battle the engine can't take.
 void endAsRan(melonDS::NDS* nds, uint32_t box, uint32_t waitSeq)
 {
-    wr32(nds, box + OffResult, 3);
-    wr32(nds, box + OffEndFlags, 1);   // END_COPY_CLIENTS
+    wr32(nds, box + OffResult, ResultRan);
+    wr32(nds, box + OffEndFlags, EndCopyClients);
     wr32(nds, box + OffCaughtPos, 6);
     wr32(nds, box + OffMonCount, 0);
     if (rd32(nds, box + OffVersion) >= 2) wr32(nds, box + OffRewardCount, 0);
-    wr32(nds, box + OffRequest, 2);
+    wr32(nds, box + OffRequest, RequestEnd);
     wr32(nds, box + OffHostSeq, waitSeq);
 }
 
@@ -660,7 +655,7 @@ bool refuseAsk(melonDS::NDS* nds, Game* g, uint32_t box)
 
 void refuseFrame(melonDS::NDS* nds, Game* g, uint32_t box)
 {
-    if (!live(nds, box) || rd32(nds, box + OffState) != 1) return;   // (the relay's first wait: WaitHost)
+    if (!live(nds, box) || rd32(nds, box + OffState) != StateWaitHost) return;   // (the relay's first wait)
     if (g->refuse == 2)
     {
         bool done;
@@ -684,7 +679,7 @@ void refuseFrame(melonDS::NDS* nds, Game* g, uint32_t box)
         // the set-up (command 1) first: the game's closing sequence hangs when the clients never
         // loaded the battle (seen 2026-12-01: the relay in Ending, the game stuck); the end follows
         // at the next wait
-        wr32(nds, box + OffRequest, 1);
+        wr32(nds, box + OffRequest, RequestSend);
         wr32(nds, box + OffCmd, 1);
         wr32(nds, box + OffSize, 0);
         wr32(nds, box + OffSendMask, 0);
@@ -807,7 +802,7 @@ void hostPreview(melonDS::NDS* nds, Game* g, uint32_t box, bool beforeStep)
             b.item = a.item; b.hp = a.hp; b.maxHP = a.max_hp;
         };
         for (unsigned i = 0; i < 6; i++) { copy(tp.ours[i], p.ours[i]); copy(tp.theirs[i], p.theirs[i]); }
-        uint32_t main = rd32(nds, box + OffMain);
+        uint32_t main = rd32(nds, box + OffMainModule);
         uint32_t client = nds->MainRAM[(main + 0x46C) & nds->MainRAMMask];
         uint32_t party = main + MainPokeCon + 4 + 0x1C * (client & 3);
         uint32_t count = nds->MainRAM[(party + 0x18) & nds->MainRAMMask];
@@ -831,7 +826,7 @@ void hostPreview(melonDS::NDS* nds, Game* g, uint32_t box, bool beforeStep)
 // first members are the ones out (1 a place per client in a multi / together battle, else the rule's).
 void noteView(melonDS::NDS* nds, DuoHost* h, uint32_t box)
 {
-    uint32_t main = rd32(nds, box + OffMain);
+    uint32_t main = rd32(nds, box + OffMainModule);
     uint32_t setup = rd32(nds, box + OffSetup);
     if (main < 0x02000000 || main >= 0x02400000 || setup < 0x02000000 || setup >= 0x02400000) return;
     uint32_t mask = rd32(nds, box + OffClientMask);
@@ -864,13 +859,13 @@ void hostFrame(melonDS::NDS* nds, Game* g, uint32_t box)
     DuoHost* h = (DuoHost*)g->host;
     DuoGuest* gu = (DuoGuest*)g->guest;
     feed(g);
-    uint8_t mb[MailboxSize];
-    readBytes(nds, box, mb, MailboxSize);
+    uint8_t mb[IronMailbox::Engn::Size];
+    readBytes(nds, box, mb, IronMailbox::Engn::Size);
     int round = h ? duo_host_wants_mons(h) : duo_guest_wants_mons(gu);   // 1 at setup, 2, 3 … after level-up move screens
     if (round > 0 && round != g->monsRound)
     {
         // every client's Pokémon in battle order: PokeCon party[c] = 6 BattleMon* + u8 count (+0x18)
-        uint32_t pokecon = rd32(nds, box + OffMain) + MainPokeCon;
+        uint32_t pokecon = rd32(nds, box + OffMainModule) + MainPokeCon;
         uint32_t mask = rd32(nds, box + OffClientMask);   // (multi battles: clients 2 and 3 too)
         for (uint32_t c = 0; c < 4; c++)
         {
@@ -893,7 +888,7 @@ void hostFrame(melonDS::NDS* nds, Game* g, uint32_t box)
     }
     hostPreview(nds, g, box, true);    // Pick four: the screen's picks, before the step
     DuoHostRequest r{};
-    int kind = h ? duo_host_step(h, mb, MailboxSize, &r) : duo_guest_step(gu, mb, MailboxSize, &r);
+    int kind = h ? duo_host_step(h, mb, sizeof mb, &r) : duo_guest_step(gu, mb, sizeof mb, &r);
     if (h)
     {
         hostLog(h, nds);
@@ -915,7 +910,7 @@ void hostFrame(melonDS::NDS* nds, Game* g, uint32_t box)
     bool shared = g->runningRole != 0;
     // our relay waits for a request that doesn't come (the other player still choosing, or their
     // game still showing the turn): counted for the panel's "Waiting for …"
-    if (rd32(nds, box + OffState) == 1 && rd32(nds, box + OffHostSeq) != waitSeq && kind == 0) g->waitFrames++;
+    if (rd32(nds, box + OffState) == StateWaitHost && rd32(nds, box + OffHostSeq) != waitSeq && kind == 0) g->waitFrames++;
     else g->waitFrames = 0;
     if (kind == 1)
     {
@@ -931,7 +926,7 @@ void hostFrame(melonDS::NDS* nds, Game* g, uint32_t box)
                 if (g->popups.size() > 32) g->popups.erase(g->popups.begin(), g->popups.end() - 32);
             }
         }
-        wr32(nds, box + OffRequest, 1);
+        wr32(nds, box + OffRequest, RequestSend);
         wr32(nds, box + OffCmd, r.cmd);
         wr32(nds, box + OffSize, r.size);
         wr32(nds, box + OffSendMask, r.send_mask);
@@ -939,7 +934,7 @@ void hostFrame(melonDS::NDS* nds, Game* g, uint32_t box)
     }
     else if (kind == 4)   // take a used item out of the bag: the game's own function, through the relay
     {
-        wr32(nds, box + OffRequest, 3);
+        wr32(nds, box + OffRequest, RequestTakeItem);
         wr32(nds, box + OffCmd, r.cmd);    // the item
         wr32(nds, box + OffSize, r.size);  // how many
         wr32(nds, box + OffSendMask, 0);
@@ -951,14 +946,14 @@ void hostFrame(melonDS::NDS* nds, Game* g, uint32_t box)
         wr32(nds, box + OffEndFlags, r.end_flags);
         wr32(nds, box + OffCaughtPos, r.caught_pos);
         wr32(nds, box + OffMonCount, r.mon_count);
-        writeBytes(nds, box + OffMons, (const uint8_t*)r.mons, 16 * std::min<uint32_t>(r.mon_count, 12));
+        writeBytes(nds, box + OffMons, (const uint8_t*)r.mons, EngineEndMon::Size * std::min<uint32_t>(r.mon_count, MonsCount));
         if (rd32(nds, box + OffVersion) >= 2)   // the rewards (EXP bank, EVs) for the party data
         {
-            uint32_t n = std::min<uint32_t>(r.reward_count, 12);
+            uint32_t n = std::min<uint32_t>(r.reward_count, RewardsCount);
             wr32(nds, box + OffRewardCount, n);
-            writeBytes(nds, box + OffRewards, (const uint8_t*)r.rewards, 12 * n);
+            writeBytes(nds, box + OffRewards, (const uint8_t*)r.rewards, EngineEndReward::Size * n);
         }
-        wr32(nds, box + OffRequest, 2);
+        wr32(nds, box + OffRequest, RequestEnd);
         wr32(nds, box + OffHostSeq, waitSeq);
         // a shared battle's guest that hasn't caught up (its or our connection dropped and we
         // finished alone): keep the host for its late resume (hostLinger on the map), else free it
@@ -1152,7 +1147,7 @@ int OurHeldItem(melonDS::NDS* nds, unsigned species)
         if (it == g_games.end() || !(it->second.host || it->second.guest)) return -1;
         box = it->second.box;
     }
-    uint32_t party = rd32(nds, box + OffMain) + MainPokeCon + 4;   // our client's party[0]
+    uint32_t party = rd32(nds, box + OffMainModule) + MainPokeCon + 4;   // our client's party[0]
     uint32_t count = nds->MainRAM[(party + 0x18) & nds->MainRAMMask];
     for (uint32_t i = 0; i < count && i < 6; i++)
     {
@@ -1177,7 +1172,7 @@ bool OurOnField(melonDS::NDS* nds, unsigned place, unsigned& species, int& item)
         box = it->second.box;
     }
     // the game reorders party[0]'s members on a switch: the first ones are on the field
-    uint32_t party = rd32(nds, box + OffMain) + MainPokeCon + 4;
+    uint32_t party = rd32(nds, box + OffMainModule) + MainPokeCon + 4;
     if (place >= nds->MainRAM[(party + 0x18) & nds->MainRAMMask]) return false;
     uint32_t bm = rd32(nds, party + 4 * place), pp = bm ? rd32(nds, bm) : 0;
     if (pp < 0x02000000 || pp + PartyMonSize > 0x02400000) return false;
@@ -1199,8 +1194,8 @@ bool ClientPokeCon(melonDS::NDS* nds, unsigned& pokeCon, unsigned& myClient, uns
     }
     // the engine plays this battle (attach 1), to its end: the host is let go at the end request,
     // the closing still shows the engine's Pokemon
-    if (!live(nds, box) || rd32(nds, box + OffAttach) != 1) return false;
-    uint32_t main = rd32(nds, box + OffMain);
+    if (!live(nds, box) || rd32(nds, box + OffAttach) != AttachYes) return false;
+    uint32_t main = rd32(nds, box + OffMainModule);
     if (main < 0x02000000 || main >= 0x02400000) return false;
     uint32_t setup = rd32(nds, main);   // MainModule +0: BtlSetup*
     pokeCon = main + MainPokeCon;
