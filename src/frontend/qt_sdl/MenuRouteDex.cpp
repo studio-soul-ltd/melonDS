@@ -101,12 +101,6 @@ void DungeonKey(QPainter& p, QPointF at, qreal r, const QColor& edge)
     p.restore();
 }
 
-// a species' name from the game data reader (GameData.h), else its number
-QString SpeciesNamed(int sp)
-{
-    const QString name = GameData::SpeciesName(sp);
-    return name.isEmpty() ? QString("#%1").arg(sp) : name;
-}
 }  // namespace
 
 class MenuRouteDex : public AppScreen
@@ -742,7 +736,7 @@ private:
             {
                 QJsonArray cards;
                 for (const Card& cd : a.groups[g])
-                    cards.append(QJsonObject{{"species", cd.species}, {"name", SpeciesNamed(cd.species)}, {"method", cd.method}, {"lo", cd.lo}, {"hi", cd.hi},
+                    cards.append(QJsonObject{{"species", cd.species}, {"name", GameData::SpeciesNamed(cd.species)}, {"method", cd.method}, {"lo", cd.lo}, {"hi", cd.hi},
                                              {"chance", cd.chance}, {"status", statusOf(cd.species)}, {"new", isNew(cd.species, s.name)}});
                 gj["cards"] = cards;
             }
@@ -1338,7 +1332,7 @@ private:
             MenuStyle::DrawSelection(p, path, std::max<qreal>(1, c.u(3)), t, true);
         }
         else card(p, c, t, r);
-        const QString name = SpeciesNamed(cd.species);
+        const QString name = GameData::SpeciesNamed(cd.species);
         const QString lv = cd.lo == cd.hi ? QString("LV %1").arg(cd.lo) : QString("LV %1–%2").arg(cd.lo).arg(cd.hi);
         const QString chipText = MethodChip[cd.method];
         const bool isNewHere = isNew(cd.species, s.name);
@@ -1401,7 +1395,7 @@ private:
         const QRectF nameBox = c.phone ? QRectF(pic.right() + c.u(20), r.top() + c.u(26), r.right() - pic.right() - c.u(30), c.u(32))
                                        : QRectF(r.left() + pad, pic.bottom() + c.u(6), r.width() - 2 * pad, c.u(26));
         Font(p, c, c.phone ? 26 : 20);
-        Text(p, nameBox, (c.phone ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, SpeciesNamed(cd->species), st ? MenuStyle::White : t.textDim);
+        Text(p, nameBox, (c.phone ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, GameData::SpeciesNamed(cd->species), st ? MenuStyle::White : t.textDim);
         const QRectF typeBox = c.phone ? QRectF(nameBox.left(), nameBox.bottom() + c.u(6), nameBox.width(), c.u(32))
                                        : QRectF(r.left() + pad, nameBox.bottom() + c.u(2), r.width() - 2 * pad, c.u(32));
         DuoSpeciesFacts ty;

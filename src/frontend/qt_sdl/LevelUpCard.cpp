@@ -9,6 +9,7 @@
 #include <QJsonArray>
 
 #include "BattleDraw.h"
+#include "DsRam.h"
 #include "GameData.h"
 #include "GPU.h"
 #include "IronDebug.h"
@@ -17,13 +18,6 @@
 
 using namespace melonDS;
 using namespace BattleDraw;
-
-namespace
-{
-u32 Rd32(NDS* nds, u32 addr) { u32 v = 0; memcpy(&v, &nds->MainRAM[addr & nds->MainRAMMask], 4); return v; }
-u16 Rd16(NDS* nds, u32 addr) { u16 v = 0; memcpy(&v, &nds->MainRAM[addr & nds->MainRAMMask], 2); return v; }
-u8 Rd8(NDS* nds, u32 addr) { return nds->MainRAM[addr & nds->MainRAMMask]; }
-}
 
 // --- reading (emulator thread, under the shell's lock) --------------------------------------------
 //

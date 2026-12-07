@@ -404,7 +404,7 @@ QString BattlePanel::displayName(u16 species, const u16* nick) const
         while (n < 10 && nick[n]) n++;
         return QString::fromUtf16(reinterpret_cast<const char16_t*>(nick), n);
     }
-    return SpeciesNamed(species);
+    return GameData::SpeciesNamed(species);
 }
 
 void BattlePanel::queueTap(const int* xy) { script.push_back({1, 0, 0, xy[0], xy[1], 0}); }

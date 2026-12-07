@@ -14,17 +14,22 @@
 #include <QColor>
 #include <QString>
 
+#include "DsRam.h"
 #include "GameData.h"
 #include "IRONBATL_reader.h"
 #include "IRONDIRC_reader.h"
 #include "IRONVIEW_reader.h"
 #include "NDS.h"
+#include "TouchControls.h"
 
 // the mailboxes' layouts (made in the Duotone repo from src/mailboxes/<MAGIC>.json)
 namespace Batl = IronMailbox::Batl;
 namespace Dirc = IronMailbox::Dirc;
 namespace View = IronMailbox::View;
 
+// Private to its three includers (BattlePanel.cpp, BattleRead.cpp, BattleScreen.cpp: one class's
+// files): never include it anywhere else. The `using namespace` and the anonymous namespace are
+// on purpose, so the three read as the one file they were: each gets its own copy of the facts
 using namespace melonDS;
 
 namespace
@@ -107,11 +112,6 @@ const QColor TypeColors[TypeCount] = {
 // Highest species / move id: White 2 Upgrade goes up to #721 and adds moves up to #621.
 const u16 MaxSpecies = 721, MaxMove = 700;
 
-inline u32 Rd32(NDS* nds, u32 addr) { u32 v; memcpy(&v, &nds->MainRAM[addr & nds->MainRAMMask], 4); return v; }
-inline void Wr32(NDS* nds, u32 addr, u32 v) { memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 4); }
-inline u16 Rd16(NDS* nds, u32 addr) { u16 v; memcpy(&v, &nds->MainRAM[addr & nds->MainRAMMask], 2); return v; }
-inline u8  Rd8 (NDS* nds, u32 addr) { return nds->MainRAM[addr & nds->MainRAMMask]; }
-
 inline bool KnownHandler(u32 h) { return h == HandlerMain || h == HandlerMoves || h == HandlerBag; }
 
 // `rec` = the species field. `loose` (battles on the engine, for pointers PokeCon itself gives):
@@ -128,14 +128,6 @@ inline bool ValidRecord(NDS* nds, u32 rec, bool loose = false)
     u8 pp = Rd8(nds, rec + RecMoves + 2), maxPP = Rd8(nds, rec + RecMoves + 3);
     if (loose) return move > 0 && move <= MaxMove && maxPP > 0 && pp <= 64;
     return move > 0 && move <= MaxMove && maxPP > 0 && pp <= maxPP;
-}
-
-
-// a species' name from the game data reader (GameData.h), else its number
-inline QString SpeciesNamed(int species)
-{
-    const QString name = GameData::SpeciesName(species);
-    return name.isEmpty() ? QString("#%1").arg(species) : name;
 }
 }
 
@@ -162,15 +154,7 @@ inline int SendOutNamesFrom(const QString& flat)
     return from;
 }
 
-// a phone's layout: Android, or IRON_PHONE_LAYOUT on a PC
-inline bool PhoneLayout()
-{
-#if defined(__ANDROID__) || defined(IRON_PHONE_LAYOUT)
-    return true;
-#else
-    static const bool phone = qEnvironmentVariableIsSet("IRON_PHONE_LAYOUT");
-    return phone;
-#endif
-}
+// a phone's layout: Android, or IRON_PHONE_LAYOUT on a PC (TouchControls.h)
+inline bool PhoneLayout() { return TouchControls::PhoneLayout(); }
 
 #endif

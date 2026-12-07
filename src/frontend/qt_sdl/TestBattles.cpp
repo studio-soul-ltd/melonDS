@@ -16,6 +16,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include "DsRam.h"
 #include "GameData.h"
 #include "IronDebug.h"
 #include "NDS.h"
@@ -27,13 +28,6 @@ using PanelStyle::PhoneCard;
 
 namespace
 {
-u32 Rd32(NDS* nds, u32 addr) { u32 v = 0; memcpy(&v, &nds->MainRAM[addr & nds->MainRAMMask], 4); return v; }
-// a species' name from the game data reader (GameData.h), else its number
-QString SpeciesNamed(int species)
-{
-    const QString name = GameData::SpeciesName(species);
-    return name.isEmpty() ? QString("#%1").arg(species) : name;
-}
 // the DS buttons (active high, as the shell's pad mask)
 const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
 const u32 BtnR = 1 << 8, BtnL = 1 << 9, BtnY = 1 << 11;
@@ -264,7 +258,7 @@ void TestBattles::paintTestBattles(QPainter& p, int winW, int winH)
     {
         const TestMon& lm = testMons[lastIndex];
         QString lname = !lm.label.empty() ? QString::fromStdString(lm.label)
-                        : SpeciesNamed(lm.species);
+                        : GameData::SpeciesNamed(lm.species);
         QString label = QString("↻ Again: %1%2").arg(lname).arg(testLastMine ? " (mine)" : "");
         PanelStyle::SetGameFont(font, std::max(9, int(head.height() * 0.42)));
         p.setFont(font);
@@ -345,7 +339,7 @@ void TestBattles::paintTestBattles(QPainter& p, int winW, int winH)
         rr.index = i;
         bool cur = i == testCursor;
         QString name = !m.label.empty() ? QString::fromStdString(m.label)
-                       : SpeciesNamed(m.species);
+                       : GameData::SpeciesNamed(m.species);
         int problems = __builtin_popcount(m.problems);
         if (!problemsView)
         {
@@ -467,7 +461,7 @@ void TestBattles::paintTestBattles(QPainter& p, int winW, int winH)
         PanelStyle::SetGameFont(font, std::max(10, int(unit * 0.7)));
         p.setFont(font);
         const TestMon& m = testMons[testChoose];
-        QString name = !m.label.empty() ? QString::fromStdString(m.label) : SpeciesNamed(m.species);
+        QString name = !m.label.empty() ? QString::fromStdString(m.label) : GameData::SpeciesNamed(m.species);
         PanelStyle::OutlinedText(p, QRect(testChooseBox.x(), testChooseBox.y() + pad / 2, testChooseBox.width(), int(unit * 1.4)),
                                  Qt::AlignCenter, "Test " + name + " again:");
         testChooseFight = QRect(testChooseBox.x() + pad, testChooseBox.bottom() - pad - bh, bw, bh);
@@ -635,7 +629,7 @@ void TestBattles::paintQuick(QPainter& p, const QRectF& safe, bool inBattle, boo
     PanelStyle::SetGameFont(font, std::max(9, int(u * 0.95)));
     p.setFont(font);
     QString name = !m->label.empty() ? QString::fromStdString(m->label)
-                   : SpeciesNamed(m->species);
+                   : GameData::SpeciesNamed(m->species);
     // the side on the screen: the foe's front (Fight), or our back (As mine)
     const int side = testFightingMine ? 1 : 0;
     PanelStyle::OutlinedText(p, QRect(box.x() + u * 0.5, box.y() + u * 0.3, box.width() - u, u * 1.4),
@@ -716,7 +710,7 @@ void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTo
         p.setPen(QPen(cyan, std::max<qreal>(1.2, u * 0.3), Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(panel.left() + 4 * u, panel.top() + 1.2 * u), QPointF(panel.right() - notchW - 4 * u, panel.top() + 1.2 * u));
         QString name = !m->label.empty() ? QString::fromStdString(m->label)
-                       : SpeciesNamed(m->species);
+                       : GameData::SpeciesNamed(m->species);
         PanelStyle::SetGameFont(font, std::max(9, int(4 * u)));
         p.setFont(font);
         PanelStyle::OutlinedText(p, QRectF(panel.left() + 3 * u, panel.top() + 2.2 * u, panel.width() - notchW - 6 * u, 5 * u).toRect(),

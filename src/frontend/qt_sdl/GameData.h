@@ -39,6 +39,12 @@ DuoGameMemory Memory(melonDS::NDS* nds);
 void Open(const std::string& dir);
 QString Text(int kind, int id);
 inline QString SpeciesName(int id) { return Text(DUO_TEXT_SPECIES, id); }
+// a species' name, else its number ("#650": no name in the data)
+inline QString SpeciesNamed(int id)
+{
+    const QString name = SpeciesName(id);
+    return name.isEmpty() ? QString("#%1").arg(id) : name;
+}
 inline QString MoveName(int id) { return Text(DUO_TEXT_MOVE, id); }
 inline QString ItemName(int id) { return Text(DUO_TEXT_ITEM, id); }
 inline QString AbilityName(int id) { return Text(DUO_TEXT_ABILITY, id); }

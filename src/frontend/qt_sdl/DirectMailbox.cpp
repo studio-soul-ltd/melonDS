@@ -8,19 +8,13 @@
 
 #include <QString>
 
+#include "DsRam.h"
 #include "IRONDIRC_reader.h"
 #include "IronDebug.h"
 #include "NDS.h"
 
 using namespace melonDS;
 namespace Dirc = IronMailbox::Dirc;
-
-namespace
-{
-u32 Rd32(NDS* nds, u32 addr) { u32 v = 0; memcpy(&v, &nds->MainRAM[addr & nds->MainRAMMask], 4); return v; }
-void Wr32(NDS* nds, u32 addr, u32 v) { memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 4); }
-u8 Rd8(NDS* nds, u32 addr) { return nds->MainRAM[addr & nds->MainRAMMask]; }
-}
 
 void DirectMailbox::find(NDS* nds, bool battle, bool enabled)
 {
