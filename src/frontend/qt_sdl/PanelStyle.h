@@ -108,6 +108,16 @@ inline QStringList LogoFiles(const QDir& dir)
     return out;
 }
 
+// On a phone (or with IRON_PHONE_LAYOUT on a PC) the full-window panels (Test battles, Settings,
+// Co-op; the route Pokedex does the same) sit in the middle: 70% of the width, with a margin above
+// and below (user, 2026-11-25: "centred, not stretched out"); upright, most of the width
+inline QRect PhoneCard(const QRect& area)
+{
+    const bool upright = area.height() > area.width();   // portrait: most of the width, less height
+    int w = int(area.width() * (upright ? 0.94 : 0.70)), h = int(area.height() * (upright ? 0.80 : 0.86));
+    return QRect(area.center().x() - w / 2, area.center().y() - h / 2, w, h);
+}
+
 // Load the first .otf / .ttf in `dir` once (call from the painting thread).
 inline void LoadGameFont(const QString& dir)
 {

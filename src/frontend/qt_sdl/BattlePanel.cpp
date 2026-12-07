@@ -1354,7 +1354,18 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.load(romDir);
         // the Options screen (MenuOptions.cpp) changes Duotone's settings with this page's code
         if (!MenuOptionsBridge::change)
-            MenuOptionsBridge::change = [this](int tab, int row, int dir) { const int keep = settingsTab; settingsTab = tab; changeSetting(row, dir); settingsTab = keep; };
+            MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+        if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+        if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
+        if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
+            coopPage.pasteLater = [this]() {
+                QMetaObject::invokeMethod(qApp, [this]() {
+                    const QString text = QGuiApplication::clipboard()->text();
+                    std::lock_guard<std::mutex> lock(mutex);
+                    coopPage.paste(text);
+                    stateVersion++;
+                }, Qt::QueuedConnection);
+            };
         menus.setRouteDex(&routeDex);
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
         menus.setTopAspect(topAspectShown);
@@ -1627,8 +1638,8 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != state.inBattle || (!s.field && !s.inBattle)) menuOpen = false;
-    if (!s.field) settingsOpen = coopOpen = testOpen = false;
-    if (!settingsOpen) creditsOpen = false;
+    if (!s.field) { settingsPage.close(); coopPage.close(); testOpen = false; }
+    if (!settingsPage.isOpen()) settingsPage.close();   // (and its Credits page)
     // quick start: the loading screen until we've been on the map a moment, or 90 s of game time
     if (loadingScreen.step(s.field && !s.inBattle && routeDex.inField(), s.inBattle))
     {
@@ -1725,7 +1736,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             stateVersion++;
         }
     }
-    if (reportNoteUntil && QDateTime::currentMSecsSinceEpoch() > reportNoteUntil) { reportNoteUntil = 0; stateVersion++; }
+    if (reportNote.expire()) stateVersion++;
     state = s;
     // frames since a battle message was last up with the panel hidden (click: a tap that started
     // on a message never picks from the action menu that replaces it)
@@ -1769,7 +1780,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.dex = &routeDex;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || routeDex.active()
-                   || settingsOpen || menuOpen || testOpen || coopOpen || vsPromptShown;
+                   || settingsPage.isOpen() || menuOpen || testOpen || coopPage.isOpen() || vsPrompt.shown();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         for (const auto& se : placeBanner.takeSounds())   // the postcard's stamps landing
@@ -1842,7 +1853,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (coopToggleReq) { coopToggleReq = false; coopToggle(); }
     // games nearby: looked for only while the page shows them (or waits for an address's answer)
     {
-        const bool wantFind = (coopOpen && (coopView == 2 || coopView == 3 || (coopView == 1 && !coopManualAddr.empty())))
+        const bool wantFind = coopPage.wantsFinder()
                               || MenuGadgets::WantsFinder();   // (the C-Gear's page counts the games nearby)
         if (wantFind != coop.finding()) { if (wantFind) coop.findStart(); else coop.findStop(); }
     }
@@ -1860,7 +1871,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             CoopSession::VsAsk vs = coop.incomingVs();
             bool show = vs.pending && s.field;
             QString text = QString("%1 wants a VS battle%2!").arg(QString::fromStdString(vs.name)).arg(vs.level50 ? " (Lv. 50)" : "");
-            if (show != vsPromptShown || text != vsPromptText) { vsPromptShown = show; vsPromptText = text; stateVersion++; }
+            if (vsPrompt.set(show, text)) stateVersion++;
         }
         QString line;
         if (cs.phase == CoopSession::Connected)
@@ -2246,51 +2257,15 @@ void BattlePanel::openXMenu()
     stateVersion++;
 }
 
-// --- video settings overlay --------------------------------------------------------------
+// --- the settings' effects (the Settings page: SettingsPage.h; Options: MenuOptions.cpp) -------
 
-// The Settings page (feature menu): three tabs.
-//   Audio  Master / Music / Sound effects volume, 0-100% in steps of 10 (global config
-//          Duotone.MasterVolume / MusicVolume / EffectsVolume; EmuInstance::ironVol*: the music is
-//          ours, IronMusic, and the game's own output is its effects and cries, so each has a knob)
-//   Video  renderer, internal resolution, polygon splitting, fast-forward speed, VSync (PC)
-//   Game   Skip the title (Duotone.SkipTitle: off = the emulator holds L + R while the game starts,
-//          which src/code/save/quick_continue.cpp reads as "show the title", and no quick start)
-//          Targets next to the circle (Duotone.TargetsByCircle, default off: the battle's targets
-//          are tapped on the glowing HP boxes; on = pills in the move list's rows)
-//          HP box size (Duotone.HpBoxSize: 0 Auto (Large on a phone), 1 Small, 2 Normal, 3 Large,
-//          4 Extra large; BattlePanel::hpScaleWanted)
-//          Hold a sprite to see its artists (Duotone.SpriteCredits, default on: SpriteCredits.h)
-//          Duotone popups (Duotone.FieldPopups, default on: FieldPopups.h; off = the game's white menus)
-//          Battles on the engine (Duotone.EngineBattles: IronEngine::UseSetting, mode 2 / 0;
-//          IRON_ENGINE_BATTLES=0 / 1 in the environment wins). Engine 12 (2026-12-01): shown
-//          only to developers (IRON_DEV=1 / IRON_DEV_BUILD, IronEngine::DevSwitches); players
-//          always battle on the engine and never see it
-//   More   (2026-12-02, the fold: what the round button's map menu had besides the X menu's
-//          Duotone row) Debug report, Save battle log, Credits (a page: the sprites' artists and
-//          tools/release/credits.json; SpriteCredits::PaintPage); in a developer's build (not IRON_RELEASE)
-//          also Test battles, Dev room / Leave dev room, Capture frames (MoreRows)
-// the Controls tab's first on-screen stick row (after the analog stick's 5 and Android's 2 controller rows)
-#ifdef __ANDROID__
-static constexpr int ControlsTouchRow = 7;
-#else
-static constexpr int ControlsTouchRow = 5;
-#endif
-int BattlePanel::settingRowCount() const
-{
-    if (settingsTab == 0) return 3;
-    if (settingsTab == 4) return MoreRows;
-    // Controls: the analog stick (IronStick.h), on Android + the controller's buttons, on a phone
-    // (or IRON_PHONE_LAYOUT) + the on-screen stick's two rows (TouchControls)
-    if (settingsTab == 3) return ControlsTouchRow + (PhoneLayout() ? 2 : 0);
-    if (settingsTab == 2) return IronEngine::DevSwitches() ? 7 : 6;   // (Engine 12: the engine row is a developer's)
-    return FxRow + 4;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners
-}
-
-void BattlePanel::changeSetting(int row, int dir)
+// A Settings row changed (tab, row as the page shows them; dir -1 / +1, toggles flip either way):
+// the global config written and saved, and the parts that read it told
+void BattlePanel::applySetting(int tab, int row, int dir)
 {
     if (!inst) return;
     auto& cfg = inst->getGlobalConfig();
-    if (settingsTab == 0)   // volumes
+    if (tab == 0)   // volumes
     {
         static const char* keys[3] = {"Duotone.MasterVolume", "Duotone.MusicVolume", "Duotone.EffectsVolume"};
         int v = std::clamp(cfg.GetInt(keys[row]) + dir * 10, 0, 100);
@@ -2300,27 +2275,27 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 4)   // More: actions (the page closes for the ones that need the map / the screen)
+    if (tab == 4)   // More: actions (the page closes for the ones that need the map / the screen)
     {
         switch (row)
         {
         case 0: saveReport("the player picked Debug report (Settings)"); break;
         case 1: saveBattleLog(); break;
         case 2:   // Credits & licences: our menu screen 51 (MenuCredits.cpp) on the map, else the old page (SpriteCredits.h)
-            if (state.field && !state.inBattle && menus.isEnabled() && menus.openLocal(51)) settingsOpen = false;
-            else { creditsOpen = true; creditsScroll = 0; }
+            if (state.field && !state.inBattle && menus.isEnabled() && menus.openLocal(51)) settingsPage.close();
+            else settingsPage.showCredits();
             break;
 #ifndef IRON_RELEASE
-        case 3: if (!state.field || state.inBattle) return; settingsOpen = false; reopenTestList(); break;
-        case 4: if (!state.field || state.inBattle) return; settingsOpen = false; devRoom(!isDevRoomZone(routeDex.zone())); break;
-        case 5: settingsOpen = false; captureFrames(); break;
+        case 3: if (!state.field || state.inBattle) return; settingsPage.close(); reopenTestList(); break;
+        case 4: if (!state.field || state.inBattle) return; settingsPage.close(); devRoom(!isDevRoomZone(routeDex.zone())); break;
+        case 5: settingsPage.close(); captureFrames(); break;
 #endif
         default: return;
         }
         stateVersion++;
         return;
     }
-    if (settingsTab == 3)   // Controls (IronStick.h, docs/CONTROLLER.md)
+    if (tab == 3)   // Controls (IronStick.h, docs/CONTROLLER.md)
     {
         IronStick::Settings st = IronStick::Current();
         switch (row)
@@ -2334,8 +2309,8 @@ void BattlePanel::changeSetting(int row, int dir)
         case 5: st.padByLabel = !st.padByLabel; break;
         case 6: st.padHidesTouch = !st.padHidesTouch; break;
 #endif
-        case ControlsTouchRow: st.touchStick = (st.touchStick + (dir < 0 ? 2 : 1)) % 3; break;   // D-pad / stick / stick that stays put
-        case ControlsTouchRow + 1: st.touchLook ^= 1; break;
+        case SettingsPage::ControlsTouchRow: st.touchStick = (st.touchStick + (dir < 0 ? 2 : 1)) % 3; break;   // D-pad / stick / stick that stays put
+        case SettingsPage::ControlsTouchRow + 1: st.touchLook ^= 1; break;
         default: return;
         }
         IronStick::Save(cfg, st);
@@ -2343,7 +2318,7 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 2 && row == 2)   // direct battle controls (docs/BATTLE_PANEL_DIRECT.md)
+    if (tab == 2 && row == 2)   // direct battle controls (docs/BATTLE_PANEL_DIRECT.md)
     {
         directOn = !cfg.GetBool("Duotone.DirectBattle");
         cfg.SetBool("Duotone.DirectBattle", directOn);
@@ -2351,7 +2326,7 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 2 && row == 3)   // the HP boxes' size: Auto, Small, Normal, Large, Extra large
+    if (tab == 2 && row == 3)   // the HP boxes' size: Auto, Small, Normal, Large, Extra large
     {
         hpBoxSize = (std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4) + (dir < 0 ? 4 : 1)) % 5;
         cfg.SetInt("Duotone.HpBoxSize", hpBoxSize);
@@ -2359,7 +2334,7 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 2 && row == 4)   // hold a sprite to see its artists (SpriteCredits.h)
+    if (tab == 2 && row == 4)   // hold a sprite to see its artists (SpriteCredits.h)
     {
         const bool on = !cfg.GetBool("Duotone.SpriteCredits");
         cfg.SetBool("Duotone.SpriteCredits", on);
@@ -2368,7 +2343,7 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 2 && row == 5)   // the field popups: Yes / No, lists, the item card, the heal note (FieldPopups.h)
+    if (tab == 2 && row == 5)   // the field popups: Yes / No, lists, the item card, the heal note (FieldPopups.h)
     {
         const bool on = !cfg.GetBool("Duotone.FieldPopups");
         cfg.SetBool("Duotone.FieldPopups", on);
@@ -2377,7 +2352,7 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 2 && row == 6)   // battles on the engine (developers only: IronEngine::DevSwitches)
+    if (tab == 2 && row == 6)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
         cfg.SetBool("Duotone.EngineBattles", on);
@@ -2386,7 +2361,7 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 2 && row == 1)   // battles: targets next to the circle (else on the HP boxes)
+    if (tab == 2 && row == 1)   // battles: targets next to the circle (else on the HP boxes)
     {
         targetsByCircle = !cfg.GetBool("Duotone.TargetsByCircle");
         cfg.SetBool("Duotone.TargetsByCircle", targetsByCircle);
@@ -2394,14 +2369,14 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (settingsTab == 2)   // Skip the title
+    if (tab == 2)   // Skip the title
     {
         cfg.SetBool("Duotone.SkipTitle", !cfg.GetBool("Duotone.SkipTitle"));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
     }
-    if (row == FxRow + 3)   // Duotone place banners (PlaceBanner.h); off = the game's own band
+    if (row == SettingsPage::FxRow + 3)   // Duotone place banners (PlaceBanner.h); off = the game's own band
     {
         const bool on = !cfg.GetBool("Duotone.PlaceBanners");
         cfg.SetBool("Duotone.PlaceBanners", on);
@@ -2410,17 +2385,17 @@ void BattlePanel::changeSetting(int row, int dir)
         stateVersion++;
         return;
     }
-    if (row == FxRow + 1 || row == FxRow + 2)   // the selection: animated / Classic colours (MenuStyle::Selection)
+    if (row == SettingsPage::FxRow + 1 || row == SettingsPage::FxRow + 2)   // the selection: animated / Classic colours (MenuStyle::Selection)
     {
-        const char* key = row == FxRow + 1 ? "Duotone.AnimatedSelection" : "Duotone.SelectionClassic";
+        const char* key = row == SettingsPage::FxRow + 1 ? "Duotone.AnimatedSelection" : "Duotone.SelectionClassic";
         const bool on = !cfg.GetBool(key);
         cfg.SetBool(key, on);
-        (row == FxRow + 1 ? MenuStyle::Selection().animated : MenuStyle::Selection().classic) = on;
+        (row == SettingsPage::FxRow + 1 ? MenuStyle::Selection().animated : MenuStyle::Selection().classic) = on;
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
     }
-    if (row == FxRow)   // Battle effects (IronFx.h: the Mega Evolution burst)
+    if (row == SettingsPage::FxRow)   // Battle effects (IronFx.h: the Mega Evolution burst)
     {
         const bool on = !cfg.GetBool("Duotone.BattleEffects");
         cfg.SetBool("Duotone.BattleEffects", on);
@@ -2486,12 +2461,7 @@ static bool PhoneLayout()
 #endif
 }
 
-static QRect PhoneCard(const QRect& area)
-{
-    const bool upright = area.height() > area.width();   // portrait: most of the width, less height
-    int w = int(area.width() * (upright ? 0.94 : 0.70)), h = int(area.height() * (upright ? 0.80 : 0.86));
-    return QRect(area.center().x() - w / 2, area.center().y() - h / 2, w, h);
-}
+using PanelStyle::PhoneCard;   // (the full-window panels on a phone: PanelStyle.h)
 
 void BattlePanel::loadTestMons()
 {
@@ -3102,237 +3072,6 @@ void BattlePanel::paintTestQuick(QPainter& p, const QRectF& safe)
     p.restore();
 }
 
-void BattlePanel::paintSettings(QPainter& p, int winW, int winH)
-{
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(QRect(0, 0, winW, winH), QColor(12, 13, 19, 205));
-    QRect card = PhoneLayout() ? PhoneCard(TouchControls::FullArea(winW, winH).toRect()) : QRect(winW * 0.18, winH * 0.10, winW * 0.64, winH * 0.80);
-    PanelStyle::DuoCard(p, card, winH * 0.03);
-
-    const int unit = std::max(12, std::min(card.width() / 16, winH / 22));
-    QFont font = p.font();
-    if (creditsOpen)   // More -> Credits: the page (SpriteCredits::PaintPage), Back to the tabs
-    {
-        const int hh = PhoneLayout() ? std::max(44, int(unit * 1.5)) : int(unit * 1.5);
-        creditsBack = QRect(card.right() - unit * 0.6 - unit * 4.2, card.y() + unit * 0.4, unit * 4.2, hh);
-        PanelStyle::GameButton(p, creditsBack, QColor(96, 104, 128), hh * 0.3);
-        PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(hh * 0.5)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, creditsBack, Qt::AlignCenter, "Back");
-        PanelStyle::SetGameFont(font, unit);
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, QRect(card.x() + unit * 0.6, creditsBack.y(), card.width() / 2, hh), Qt::AlignLeft | Qt::AlignVCenter, "CREDITS");
-        const QRectF body(card.x() + unit * 0.8, creditsBack.bottom() + unit * 0.6, card.width() - unit * 1.6, card.bottom() - creditsBack.bottom() - unit * 1.2);
-        const qreal k = std::min(winW / 1024.0, winH / 576.0) * (PhoneLayout() ? 1.15 : 1.0);
-        const qreal h = SpriteCredits::PaintPage(p, body, creditsScroll, k, rosaSave, creditsRomDir);
-        creditsMax = std::max<qreal>(0, h - body.height());
-        creditsPitch = body.height() * 0.8;
-        if (creditsScroll > creditsMax) creditsScroll = creditsMax;
-        if (creditsMax > 0)   // where in the page: a thin bar on the right
-        {
-            const qreal bh = std::max<qreal>(unit, body.height() * body.height() / (h > 0 ? h : 1));
-            const qreal by = body.top() + (body.height() - bh) * (creditsScroll / creditsMax);
-            p.fillRect(QRectF(card.right() - unit * 0.45, by, unit * 0.18, bh), PanelStyle::Duo::Dim);
-        }
-        p.restore();
-        return;
-    }
-    // header: SETTINGS, the tabs, Close
-    // (a phone: tabs and Close at least 44 units tall, for a finger)
-    QRect head(card.x() + unit * 0.6, card.y() + unit * 0.4, card.width() - unit * 1.2, PhoneLayout() ? std::max(44, int(unit * 1.5)) : int(unit * 1.5));
-    settingsClose = QRect(head.right() - unit * 4.2, head.y(), unit * 4.2, head.height());
-    PanelStyle::GameButton(p, settingsClose, QColor(96, 104, 128), head.height() * 0.3);
-    PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(head.height() * 0.5)));
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, settingsClose, Qt::AlignCenter, "Close");
-    static const char* tabNames[SettingsTabs] = {"Audio", "Video", "Game", "Controls", "More"};
-    const int tabW = int(unit * 3.0);   // (five tabs: room for the title)
-    for (int t = 0; t < SettingsTabs; t++)
-    {
-        settingsTabs[t] = QRect(settingsClose.x() - unit / 2 - (SettingsTabs - t) * (tabW + unit / 4), head.y(), tabW, head.height());
-        bool on = settingsTab == t;
-        PanelStyle::GameButton(p, settingsTabs[t], on ? QColor(72, 136, 232) : QColor(66, 72, 96), head.height() * 0.3);
-        PanelStyle::OutlinedText(p, settingsTabs[t], Qt::AlignCenter, tabNames[t], on ? Qt::white : QColor(180, 184, 200));
-    }
-    {
-        // the title, smaller when the five tabs leave it less room (a narrow window)
-        const int room = settingsTabs[0].x() - head.x() - unit / 2;
-        int px = unit;
-        for (PanelStyle::SetGameFont(font, px); px > 10 && QFontMetrics(font).horizontalAdvance("SETTINGS") > room; )
-            PanelStyle::SetGameFont(font, --px);
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, QRect(head.x(), head.y(), room, head.height()), Qt::AlignLeft | Qt::AlignVCenter, "SETTINGS");
-    }
-
-    auto& cfg = inst->getGlobalConfig();
-    struct Row { QString name; QString value; bool enabled; int level; };   // level: 0-100 bar, -1 none
-    std::vector<Row> rows;
-    if (settingsTab == 0)
-    {
-        rows.push_back({"Master volume", "", true, cfg.GetInt("Duotone.MasterVolume")});
-        rows.push_back({"Music", "", true, cfg.GetInt("Duotone.MusicVolume")});
-        rows.push_back({"Sound effects and cries", "", true, cfg.GetInt("Duotone.EffectsVolume")});
-    }
-    else if (settingsTab == 1)
-    {
-        bool gl = cfg.GetInt("3D.Renderer") != 0;
-        int scale = cfg.GetInt("3D.GL.ScaleFactor");
-        double ff = cfg.GetDouble("FastForwardFPS");
-        QString ffText = ff > 300 ? QString("Max") : QString("%1x").arg(int(ff / 60 + 0.5));
-        rows.push_back({"3D renderer", gl ? "OpenGL" : "Software", true, -1});
-        rows.push_back({"Internal resolution", QString("%1x  (%2x%3)").arg(scale).arg(256 * scale).arg(192 * scale), gl, -1});
-        rows.push_back({"Improved polygon splitting", cfg.GetBool("3D.GL.BetterPolygons") ? "On" : "Off", gl, -1});
-        rows.push_back({"Fast forward speed", ffText, true, -1});
-#ifndef __ANDROID__
-        rows.push_back({"VSync", cfg.GetBool("Screen.VSync") ? "On" : "Off", true, -1});
-#endif
-        // screen effects with the shared shaders (IronFx.h; OpenGL only)
-        rows.push_back({"Battle effects", cfg.GetBool("Duotone.BattleEffects") ? "On" : "Off", true, -1});
-        // the selection (MenuStyle::DrawSelection): running round the edge or still; whose colours
-        rows.push_back({"Animated selection", cfg.GetBool("Duotone.AnimatedSelection") ? "On" : "Off", true, -1});
-        rows.push_back({"Selection colour", cfg.GetBool("Duotone.SelectionClassic") ? "Classic steel blue" : "My character", true, -1});
-        rows.push_back({"Duotone place banners", cfg.GetBool("Duotone.PlaceBanners") ? "On" : "Off", true, -1});
-    }
-    else if (settingsTab == 4)
-    {
-        // More (the fold, 2026-12-02): a bug report for the players; a developer's tools
-        rows.push_back({"Debug report (for a bug report)", "Save", true, -1});
-        rows.push_back({"Battle log (the last engine battles)", "Save", true, -1});
-        rows.push_back({"Credits (sprites, code, licences)", "Open", true, -1});
-#ifndef IRON_RELEASE
-        const bool field = state.field && !state.inBattle;
-        rows.push_back({"Test battles (developer)", "Open", field, -1});
-        rows.push_back({isDevRoomZone(routeDex.zone()) ? "Leave dev room (developer)" : "Dev room (developer)", "Go", field, -1});
-        rows.push_back({"Capture 2 s of frames (developer)", "Start", true, -1});
-#endif
-    }
-    else if (settingsTab == 3)
-    {
-        // the analog stick (IronStick.h, docs/CONTROLLER.md)
-        const IronStick::Settings st = IronStick::Current();
-        rows.push_back({"Analog stick (moves, walks menus)", st.stick ? "On" : "Off", true, -1});
-        rows.push_back({"Stick", st.side ? "Right" : "Left", st.stick, -1});
-        rows.push_back({"Dead zone", QString("%1%").arg(int(st.deadzone * 100 + 0.5f)), st.stick, -1});
-        rows.push_back({"Light push turns, full push runs", st.strength ? "On" : "Off", st.stick, -1});
-        rows.push_back({"Fast forward: one tap = one tile", st.exactFF ? "On" : "Off", true, -1});
-#ifdef __ANDROID__
-        // a controller on Android (DuotoneActivity.java; docs/CONTROLLER.md "Android"): A B X Y by
-        // place like the DS (A right, B bottom) or by their letters; the on-screen buttons hidden
-        // while one is in use (a touch where they were brings them back)
-        rows.push_back({"Controller A B X Y", st.padByLabel ? "By letter" : "By place (like the DS)", true, -1});
-        rows.push_back({"Hide on-screen buttons with a controller", st.padHidesTouch ? "On" : "Off", true, -1});
-#endif
-        if (PhoneLayout())
-        {
-            // the phone's left side: the D-pad or an on-screen stick (TouchControls, docs/CONTROLLER.md
-            // "The on-screen stick")
-            static const char* modes[3] = {"D-pad", "Stick (where you touch)", "Stick (stays put)"};
-            rows.push_back({"On-screen left", modes[std::clamp(st.touchStick, 0, 2)], true, -1});
-            rows.push_back({"Stick look", st.touchLook ? "Duo" : "Glass", st.touchStick != 0, -1});
-        }
-    }
-    else
-    {
-        rows.push_back({"Skip the title (straight into the game)", cfg.GetBool("Duotone.SkipTitle") ? "On" : "Off", true, -1});
-        // the battle screen's targets: on the HP boxes (tap a glowing one), or as pills next to
-        // the big circle (the user's two designs, 2026-12-01)
-        rows.push_back({"Targets next to the circle", cfg.GetBool("Duotone.TargetsByCircle") ? "On" : "Off", true, -1});
-        // direct battle controls: the battle screen's choices go straight into the battle (off =
-        // taps on the game's own touch screen, docs/BATTLE_PANEL_DIRECT.md)
-        rows.push_back({"Direct battle controls", cfg.GetBool("Duotone.DirectBattle") ? "On" : "Off", true, -1});
-        // the battle's HP boxes (with their bars, text and party balls): bigger on a phone
-        {
-            static const char* sizes[5] = {"Auto", "Small", "Normal", "Large", "Extra large"};
-            const int v = std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4);
-            QString t = sizes[v];
-            if (v == 0) t += hpScaleWanted() > 1.1 ? "  (Large)" : "  (Normal)";
-            rows.push_back({"HP box size", t, true, -1});
-        }
-        // hold a Pokemon's sprite (summary, battle) for a card with who made it (SpriteCredits.h);
-        // the Credits page (More) shows them either way
-        rows.push_back({"Hold a sprite to see its artists", cfg.GetBool("Duotone.SpriteCredits") ? "On" : "Off", true, -1});
-        // the map's Yes / No, choice lists, item card and heal note in the Duotone look (FieldPopups.h);
-        // off = the game's own look (white menus)
-        rows.push_back({"Duotone popups", cfg.GetBool("Duotone.FieldPopups") ? "On" : "Off", true, -1});
-        // the battle engine (docs/BATTLE_ENGINE.md): a developer's switch since Engine 12 (players
-        // always battle on the engine); off = the game's own battle code ("Game rules")
-#ifndef IRON_RELEASE   // (not in the player build: tools/release/check.py DEV_STRINGS)
-        if (IronEngine::DevSwitches())
-            rows.push_back({"Battles on the engine (developer)", cfg.GetBool("Duotone.EngineBattles") ? "On" : "Off", true, -1});
-#endif
-    }
-    const int n = settingRowCount();
-    QRect body = card.adjusted(unit * 0.6, unit * 2.6, -unit * 0.6, -unit * 1.6);
-    int rh = std::min(int(unit * 2.4), (body.height() - unit) / std::max(5, n) - unit / 3);
-    if (PhoneLayout())   // under the taller header, the rows as tall as fit (~45 units on the user's phone)
-    {
-        body = QRect(body.x(), head.bottom() + 1 + unit / 2, body.width(), card.bottom() - unit * 1.4 - head.bottom() - unit / 2);
-        rh = std::min(int(unit * 2.6), body.height() / std::max(5, n) - unit / 3);
-    }
-    for (QRect& r : settingsRows) r = QRect();
-    if (settingsCursor > n) settingsCursor = n;
-    for (int i = 0; i < n && i < int(rows.size()); i++)
-    {
-        const Row& rw = rows[i];
-        QRect r(body.x(), body.y() + i * (rh + unit / 3), body.width(), rh);
-        settingsRows[i] = r;
-        PanelStyle::GameButton(p, r, rw.enabled ? QColor(72, 96, 152) : QColor(70, 72, 84), rh * 0.3, rw.enabled);
-        PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(rh * 0.38)));
-        p.setFont(font);
-        QRect in = r.adjusted(rh * 0.4, 0, -rh * 0.4, 0);
-        PanelStyle::OutlinedText(p, in, Qt::AlignLeft | Qt::AlignVCenter, rw.name, rw.enabled ? Qt::white : QColor(160, 160, 170));
-        if (rw.level >= 0)
-        {
-            // a level bar of ten steps between the arrows, the percentage after it
-            QFontMetrics fm(font);
-            const int pctW = fm.horizontalAdvance("100%  ▶"), arrowW = fm.horizontalAdvance("◀  ");
-            const int barW = std::min(int(in.width() * 0.42), int(unit * 9)), barH = int(rh * 0.34);
-            QRect bar(in.right() - pctW - barW, r.center().y() - barH / 2, barW, barH);
-            PanelStyle::OutlinedText(p, QRect(bar.x() - arrowW, in.y(), arrowW, in.height()), Qt::AlignLeft | Qt::AlignVCenter, "◀", QColor(255, 224, 120));
-            const qreal step = (bar.width() - 9 * 2.0) / 10;
-            p.save();   // (the brush and pen go back after: the next row's button would take them)
-            for (int k = 0; k < 10; k++)
-            {
-                QRectF b(bar.x() + k * (step + 2), bar.y(), step, bar.height());
-                bool lit = k < rw.level / 10;
-                p.setPen(Qt::NoPen);
-                p.setBrush(lit ? QColor(64, 200, 255) : QColor(40, 46, 66));
-                p.drawRoundedRect(b, 2, 2);
-            }
-            p.restore();
-            PanelStyle::OutlinedText(p, QRect(bar.right() + unit / 3, in.y(), pctW, in.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                                     QString("%1%  ▶").arg(rw.level), QColor(255, 224, 120));
-        }
-        else
-        {
-            QString v = settingsTab == 4 ? rw.value + "  ▶" : QString("◀  %1  ▶").arg(rw.value);   // (More: actions)
-            PanelStyle::OutlinedText(p, in, Qt::AlignRight | Qt::AlignVCenter, v, rw.enabled ? QColor(255, 224, 120) : QColor(150, 150, 160));
-        }
-        if (i == settingsCursor)
-        {
-            QPainterPath hl;
-            hl.addRoundedRect(r.adjusted(-5, -5, 5, 5), rh * 0.3 + 5, rh * 0.3 + 5);
-            p.setPen(QPen(PanelStyle::Duo::Pink, 5));
-            p.setBrush(Qt::NoBrush);
-            p.drawPath(hl);
-        }
-    }
-    if (settingsCursor == n)
-    {
-        QPainterPath hl;
-        hl.addRoundedRect(settingsClose.adjusted(-4, -4, 4, 4), head.height() * 0.3 + 4, head.height() * 0.3 + 4);
-        p.setPen(QPen(PanelStyle::Duo::Pink, 4));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(hl);
-    }
-    PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.55)));
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, QRect(card.x(), card.bottom() - unit * 1.3, card.width(), unit), Qt::AlignCenter,
-                             "Tap the left half: less, the right half: more    L / R: tabs    B: close", QColor(220, 220, 230));
-    p.restore();
-}
-
 // --- the remote control for tests (IronControl.h) --------------------------------------------
 
 // The analog stick / fast forward's movement (IronStick.h): on the map and free to walk (no field
@@ -3344,7 +3083,7 @@ BattlePanel::MoveCtx BattlePanel::moveContext(NDS* nds)
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
     // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
-    const bool ours = menus.shown() || (menuOpen && PhoneLayout()) || settingsOpen || testOpen || coopOpen || routeDex.active() || newGame.shown()
+    const bool ours = menus.shown() || (menuOpen && PhoneLayout()) || settingsPage.isOpen() || testOpen || coopPage.isOpen() || routeDex.active() || newGame.shown()
         || teamPreview.shown() || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
     if (state.field && !fieldEventNow && !ours)
         if (u32 ps = routeDex.playerState(nds))
@@ -3412,7 +3151,7 @@ void BattlePanel::beatenForNow(NDS* nds)
     }
     beaten.cheren = cheren;
     beaten.var = Rd16(nds, varAddr);
-    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsOpen && !menuOpen && !testOpen && !loadingScreen.up();
+    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !testOpen && !loadingScreen.up();
     const bool due = beaten.autoOn && !envOff && cheren && beaten.var == 0 && !isDevRoomZone(routeDex.zone());
     if (!(due || beaten.wantShow) || !free) { beaten.idle = 0; return; }
     if (!beaten.wantShow && ++beaten.idle < BeatenIdleFrames) return;
@@ -3494,7 +3233,7 @@ void BattlePanel::biancaDeck(NDS* nds)
     deck.lesson = Rd16(nds, lessonAddr);
     deck.var = Rd16(nds, varAddr);
     if (deck.lesson == 0 && routeDex.zone() == LessonZone) deck.armed = true;
-    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsOpen && !menuOpen && !testOpen && !loadingScreen.up();
+    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !testOpen && !loadingScreen.up();
     const bool affixes = !(gameSettings & NewGameSetup::NoAffixes);
     const bool due = deck.autoOn && !envOff && affixes && deck.armed && deck.lesson == 1 && deck.var == 0 && !isDevRoomZone(routeDex.zone());
     if (!(due || deck.wantShow) || !free) { deck.idle = 0; return; }
@@ -3758,16 +3497,15 @@ QJsonObject BattlePanel::controlState(NDS* nds)
         co["vs_asked"] = coop.vsAsked();
     }
     o["engine"] = IronEngine::SharedState(nds);
-    o["vs_prompt"] = QJsonObject{{"shown", vsPromptShown}, {"text", vsPromptText},
-                                 {"accept", QJsonArray{vsAcceptRect.x(), vsAcceptRect.y(), vsAcceptRect.width(), vsAcceptRect.height()}},
-                                 {"decline", QJsonArray{vsDeclineRect.x(), vsDeclineRect.y(), vsDeclineRect.width(), vsDeclineRect.height()}}};
+    o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
+    o["report_note"] = reportNote.state();   // (ReportNote.h)
     o["vs"] = state.vs;
     o["waiting_partner"] = state.waitingPartner;
     QJsonArray toasts;
     for (const CoopSession::Toast& t : cs.toasts) toasts.append(QString::fromStdString(t.text));
     co["toasts"] = toasts;
     o["coop"] = co;
-    o["coop_page_open"] = coopOpen;
+    o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:
@@ -3775,21 +3513,21 @@ QJsonObject BattlePanel::controlState(NDS* nds)
         auto rect = [](const QRect& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
         QJsonObject fm{{"open", menuOpen}, {"button", rect(menuButtonRect)}, {"close", rect(menuCloseRect)}, {"card", rect(menuCard)},
                        {"cursor", menuCursor}, {"scroll", menuScroll}, {"max_scroll", menuMaxScroll}, {"phone", PhoneLayout()},
-                       {"settings_open", settingsOpen}, {"test_open", testOpen},
+                       {"settings_open", settingsPage.isOpen()}, {"test_open", testOpen},
                        // Engine 12: the Settings page's tab and its row count (the Game tab has 3 rows
                        // only for a developer: "Battles on the engine")
-                       {"settings_tab", settingsTab}, {"settings_rows", settingRowCount()}, {"settings_cursor", settingsCursor},
+                       {"settings_tab", settingsPage.tab()}, {"settings_rows", settingsPage.rowCount()}, {"settings_cursor", settingsPage.cursor()},
                        {"engine_setting_shown", IronEngine::DevSwitches()},
-                       {"settings_more_rows", MoreRows},
+                       {"settings_more_rows", SettingsPage::MoreRows},
                        // the fold (docs/MENUS.md): the X menu's Duotone row opens these
-                       {"training_open", training.active()}, {"route_dex_open", routeDex.active()}, {"coop_open", coopOpen}};
+                       {"training_open", training.active()}, {"route_dex_open", routeDex.active()}, {"coop_open", coopPage.isOpen()}};
         QJsonArray its;
         for (int i = 0; i < MenuItems; i++) its.append(rect(menuItemRects[i]));
         fm["items"] = its;
         o["feature_menu"] = fm;
     }
-    o["coop_view"] = coopView;
-    o["coop_addr"] = coopAddr;   // (the address keypad: what's typed / pasted)
+    o["coop_view"] = coopPage.pageView();
+    o["coop_addr"] = coopPage.typedAddress();   // (the address keypad: what's typed / pasted)
     {
         // local co-op: what we host, the games heard nearby, and the page's items with where they
         // were painted (window pixels: a test taps them with panel_click)
@@ -3801,18 +3539,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
                                     {"compatible", g.compatible}});
         co["nearby"] = lanGames;
         o["coop"] = co;
-        QJsonArray items;
-        if (coopOpen)
-        {
-            std::vector<CoopItem> its = coopItems();
-            for (size_t i = 0; i < its.size(); i++)
-            {
-                QRect r = i < coopRects.size() ? coopRects[i] : QRect();
-                items.append(QJsonObject{{"label", its[i].label}, {"value", its[i].value}, {"enabled", its[i].enabled},
-                                         {"x", r.center().x()}, {"y", r.center().y()}, {"painted", !r.isEmpty()}});
-            }
-        }
-        o["coop_items"] = items;
+        o["coop_items"] = coopPage.itemsJson();
     }
     o["text_overlay"] = textUI.isVisible();
     {   // tests: the message boxes as last painted (tools/debug/text_boxes.py)
@@ -3851,7 +3578,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
             sc["card"] = QJsonObject{{"species", spriteHold.who.species}, {"subtitle", card.subtitle},
                                      {"lines", QJsonArray::fromStringList(card.lines)}, {"ours", card.ours}};
         }
-        sc["page_open"] = creditsOpen;
+        sc["page_open"] = settingsPage.creditsShown();
         o["sprite_credits"] = sc;
     }
     {
@@ -3911,27 +3638,18 @@ QString BattlePanel::controlCoop(const QJsonObject& c)
     else if (action == "host") coop.host(name);   // local co-op: host on this Wi-Fi (as the page's Host a game)
     else if (action == "page_choose")   // tests: as a tap on the page's item whose label starts with `label`
     {
-        std::vector<CoopItem> items = coopItems();
-        const QString want = c["label"].toString();
-        for (size_t i = 0; i < items.size(); i++)
-            if (items[i].label.startsWith(want, Qt::CaseInsensitive))
-            {
-                if (!items[i].enabled) return "\"" + items[i].label + "\" is greyed out";
-                coopCursor = int(i);
-                coopActivate(int(i), +1);
-                return QString();
-            }
-        return "no item \"" + want + "\" on the page";
+        const QString err = coopPage.choose(c["label"].toString());
+        stateVersion++;
+        return err;
     }
     else if (action == "page")   // tests: the co-op page, at a view (0 main, 1 code, 2 games nearby, 3 address)
     {
-        coopOpen = !c.contains("open") || c["open"].toBool();
-        coopView = std::clamp(c["view"].toInt(0), 0, 3); coopCursor = 0; coopGames.clear(); coopGamesAge = 0;
+        coopPage.setPage(!c.contains("open") || c["open"].toBool(), c["view"].toInt(0));
         stateVersion++;
     }
     else if (action == "join") coop.join(address, name, c["code"].toString().toUpper().toStdString());
     else if (action == "leave") coop.leave();
-    else if (action == "paste_text") coopPaste(c["text"].toString());   // tests: Paste with this as the clipboard
+    else if (action == "paste_text") coopPage.paste(c["text"].toString());   // tests: Paste with this as the clipboard
     else if (action == "pretend_partner_free") coop.pretendPartnerFree = c["on"].toBool();   // tests: start battles together regardless
     else if (action == "trainer_battle") coop.testTrainer = (u16)c["trainer"].toInt();   // tests: as if this trainer spotted us
     else if (action == "wild_together")   // tests: a wild battle that becomes one together when the partner is near
@@ -3954,210 +3672,6 @@ QString BattlePanel::controlCoop(const QJsonObject& c)
     }
     else return "unknown co-op action " + action;
     return QString();
-}
-
-// --- the co-op page (feature menu -> Co-op) ---------------------------------------------------
-//
-// Not in a room: Create room (we become its host) / Join room (type its code). In a room: its code
-// and who's the host, the room's settings (only the host can change them; both games follow them:
-// docs/COOP.md "Rooms"), Leave room.
-
-static const char* const RoomCodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // coop_protocol::ROOM_CODE_LETTERS
-
-std::vector<BattlePanel::CoopItem> BattlePanel::coopItems()
-{
-    std::vector<CoopItem> items;
-    if (coopView == 1)
-    {
-        for (const char* c = RoomCodeLetters; *c; c++) items.push_back({CoopKey, QString(QChar(*c)), "", coopCode.size() < 4, QChar(*c)});
-        items.push_back({CoopDelete, "Delete", "", !coopCode.isEmpty()});
-        // after Join by address with nothing typed yet: Create room there (a relay at that address:
-        // we become its host); with a code it's Join (2026-12-05, the lead: a relay over the internet
-        // without editing coop.txt)
-        const bool create = !coopManualAddr.empty() && coopCode.isEmpty();
-        items.push_back({CoopDoJoin, create ? "Create room" : "Join", "", create || coopCode.size() == 4});
-        items.push_back({CoopBack, "Back", ""});
-        return items;
-    }
-    if (coopView == 3)   // the address keypad: 1-9, ".", 0, ":", then Delete / Next / Back
-    {
-        for (const char* c = "123456789.0:"; *c; c++) items.push_back({CoopAddrKey, QString(QChar(*c)), "", coopAddr.size() < 21, QChar(*c)});
-        items.push_back({CoopAddrPaste, "Paste", ""});   // (a row of its own, the keypad's width)
-        items.push_back({CoopAddrDelete, "Delete", "", !coopAddr.isEmpty()});
-        items.push_back({CoopAddrNext, "Next", "", coopAddr.count('.') == 3});
-        items.push_back({CoopBack, "Back", ""});
-        return items;
-    }
-    if (coopView == 2)   // games nearby: one row each, then Join by address / Back
-    {
-        for (size_t i = 0; i < coopGames.size() && i < 5; i++)
-        {
-            const CoopSession::LanGame& g = coopGames[i];
-            QString ip = QString::fromStdString(g.address).section(':', 0, 0);
-            bool full = g.maxPlayers && g.players >= g.maxPlayers;
-            QString value = !g.compatible ? QString("needs another version")
-                          : full ? QString("full")
-                          : QString("room %1  ·  %2/%3  ·  %4").arg(QString::fromStdString(g.room)).arg(g.players).arg(g.maxPlayers).arg(ip);
-            CoopItem it{CoopLanJoin, QString::fromStdString(g.name) + "'s game", value, g.compatible && !full};
-            it.index = int(i);
-            items.push_back(it);
-        }
-        items.push_back({CoopAddress, "Join by address", ""});
-        items.push_back({CoopBack, "Back", ""});
-        return items;
-    }
-    CoopSession::Status cs = coop.status();
-    if (cs.phase == CoopSession::Connected)
-    {
-        const CoopSession::Settings& st = cs.settings;
-        static const char* rollers[3] = {"Host", "Partner", "Either player"};
-        items.push_back({CoopWild, "Wild battles together", st.wildTogether ? "On" : "Off", cs.host});
-        items.push_back({CoopRoller, "Who starts wild battles", rollers[std::clamp(st.roller, 0, 2)], cs.host && st.wildTogether});
-        items.push_back({CoopTrainers, "Trainer battles together", st.trainersTogether ? "On" : "Off", cs.host});
-        items.push_back({CoopFF, "Fast forward", "The host's", false});
-        // Engine 5: VS battles (both games need battles on the engine; the room's host runs them)
-        CoopSession::VsAsk vs = coop.incomingVs();
-        if (vs.pending)
-        {
-            items.push_back({CoopVsAccept, QString("Accept %1's VS battle").arg(QString::fromStdString(vs.name)), vs.level50 ? "Lv. 50" : ""});
-            items.push_back({CoopVsDecline, "Decline the VS battle", ""});
-        }
-        else if (!cs.peers.empty())
-            items.push_back({CoopVs, QString("VS battle with %1").arg(QString::fromStdString(cs.peers[0].name)),
-                             coop.vsAsked() ? "Asked\u2026" : coop.engineTogether() ? "Lv. 50" : coop.togetherRoute() == 2 ? "Waiting\u2026" : "Needs a game update",
-                             coop.engineTogether() && !coop.vsAsked()});
-        if (cs.lanHost && cs.hostPort > 0)
-        {
-            // copy what a friend types into Join by address (docs/COOP.md "Play over the internet")
-            if (!cs.lanAddress.empty())
-                items.push_back({CoopCopyWifi, "Copy Wi-Fi address", QString::fromStdString(cs.lanAddress) + ":" + QString::number(cs.hostPort)});
-            if (!cs.tailAddress.empty())
-                items.push_back({CoopCopyTail, "Copy Tailscale address", QString::fromStdString(cs.tailAddress) + ":" + QString::number(cs.hostPort)});
-        }
-        items.push_back({CoopLeave, cs.lanHost ? "Stop hosting" : "Leave room", ""});
-    }
-    else if (cs.phase == CoopSession::Connecting) items.push_back({CoopCancel, "Cancel", ""});
-    else
-    {
-        // on the same Wi-Fi, no server: one hosts, the other finds it (docs/COOP.md "Local co-op")
-        items.push_back({CoopHostLan, "Host a game on this Wi-Fi", ""});
-        items.push_back({CoopNearby, "Games nearby", ""});
-        items.push_back({CoopAddress, "Join by address", ""});
-        // through a relay (coop.txt's address: over the internet, or one on this computer)
-        items.push_back({CoopCreate, "Create room on the relay", ""});
-        items.push_back({CoopJoin, "Join room on the relay", ""});
-    }
-    items.push_back({CoopClose, "Close", ""});
-    return items;
-}
-
-// Joins a game found nearby: its address and room code, nothing typed.
-void BattlePanel::coopJoinGame(const CoopSession::LanGame& g)
-{
-    std::string address, name;
-    coopConfig(address, name);
-    coop.join(g.address, name, g.room);
-    coopView = 0; coopCursor = 0; coopManualAddr.clear();
-}
-
-// What Paste takes from the clipboard (spaces and a trailing newline trimmed): "a.b.c.d" or
-// "a.b.c.d:port", each part 0-255, the port 1-65535; anything else = "" (nothing pasted).
-QString BattlePanel::CoopPastedAddress(const QString& clip)
-{
-    const QString t = clip.trimmed();
-    static const QRegularExpression re(QStringLiteral("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})(?::(\\d{1,5}))?$"));
-    const QRegularExpressionMatch m = re.match(t);
-    if (!m.hasMatch()) return {};
-    for (int i = 1; i <= 4; i++)
-        if (m.captured(i).toInt() > 255) return {};
-    if (m.lastCapturedIndex() >= 5 && !m.captured(5).isEmpty())
-    {
-        const int port = m.captured(5).toInt();
-        if (port < 1 || port > 65535) return {};
-    }
-    return t;
-}
-
-// Paste on the address keypad: the clipboard's address, or a notice (CoopPastedAddress).
-void BattlePanel::coopPaste(const QString& clip)
-{
-    const QString addr = CoopPastedAddress(clip);
-    if (addr.isEmpty()) { coop.notice("That isn't an address like 12.34.56.78:7777"); return; }
-    coopAddr = addr;
-    const std::vector<CoopItem> items = coopItems();
-    for (size_t i = 0; i < items.size(); i++)
-        if (items[i].action == CoopAddrNext) coopCursor = int(i);   // on Next
-}
-
-void BattlePanel::coopActivate(int index, int dir)
-{
-    std::vector<CoopItem> items = coopItems();
-    if (index < 0 || index >= int(items.size()) || !items[index].enabled) return;
-    const CoopItem& it = items[index];
-    CoopSession::Status cs = coop.status();
-    CoopSession::Settings st = cs.settings;
-    std::string address, name;
-    switch (it.action)
-    {
-    case CoopCreate: coopConfig(address, name); coop.join(address, name, ""); coopCursor = 0; break;
-    case CoopJoin: coopView = 1; coopCode.clear(); coopManualAddr.clear(); coopCursor = 0; break;
-    case CoopCopyWifi: case CoopCopyTail:
-        // the host's address and port, as typed into Join by address
-        QGuiApplication::clipboard()->setText(it.value);
-        coopCopied = it.action == CoopCopyTail ? 2 : 1;
-        coopCopiedAt = QDateTime::currentMSecsSinceEpoch();
-        break;
-    case CoopCancel: case CoopLeave: coop.leave(); coopCursor = 0; break;
-    case CoopClose: coopOpen = false; break;
-    case CoopVs: coop.askVs(true); break;
-    case CoopVsAccept: coop.answerVs(true); coopOpen = false; break;
-    case CoopVsDecline: coop.answerVs(false); break;
-    case CoopWild: st.wildTogether = !st.wildTogether; coop.setSettings(st); break;
-    case CoopRoller: st.roller = (st.roller + (dir < 0 ? 2 : 1)) % 3; coop.setSettings(st); break;
-    case CoopTrainers: st.trainersTogether = !st.trainersTogether; coop.setSettings(st); break;
-    case CoopFF: break;
-    case CoopKey: if (coopCode.size() < 4) coopCode += it.key; break;
-    case CoopDelete: coopCode.chop(1); break;
-    case CoopDoJoin:
-        coopConfig(address, name);
-        coop.join(coopManualAddr.empty() ? address : coopManualAddr, name, coopCode.toStdString());   // (no code = create)
-        coopView = 0; coopCursor = 0; coopManualAddr.clear();
-        break;
-    case CoopBack: coopView = 0; coopCursor = 0; coopManualAddr.clear(); break;
-    case CoopHostLan: coopConfig(address, name); coop.host(name); coopCursor = 0; break;
-    case CoopNearby: coopView = 2; coopCursor = 0; coopGames.clear(); coopGamesAge = 0; break;
-    case CoopAddress: coopView = 3; coopAddr.clear(); coopCursor = 0; break;
-    case CoopLanJoin:
-        if (it.index >= 0 && it.index < int(coopGames.size())) coopJoinGame(coopGames[it.index]);
-        break;
-    case CoopAddrKey: if (coopAddr.size() < 21) coopAddr += it.key; break;
-    case CoopAddrDelete: coopAddr.chop(1); break;
-    case CoopAddrPaste:
-        // the clipboard, if it holds an IPv4 address with or without a port (1-65535): what a friend
-        // copied from their Co-op page or sent in a message (2026-12-05, the lead). The clipboard
-        // is the GUI thread's: a controller's A (the emulator thread, with the panel's lock held)
-        // reads it there later, never waiting for it (that could deadlock with a paint)
-        if (QThread::currentThread() == qApp->thread()) coopPaste(QGuiApplication::clipboard()->text());
-        else
-            QMetaObject::invokeMethod(qApp, [this]() {
-                const QString text = QGuiApplication::clipboard()->text();
-                std::lock_guard<std::mutex> lock(mutex);
-                coopPaste(text);
-                stateVersion++;
-            }, Qt::QueuedConnection);
-        break;
-    case CoopAddrNext:
-    {
-        // the host's address; then its room code (filled in by itself if the game answers us)
-        QString ip = coopAddr.section(':', 0, 0), port = coopAddr.section(':', 1, 1);
-        coopManualAddr = (ip + ":" + (port.isEmpty() ? QString("7777") : port)).toStdString();
-        coop.findStart();
-        coop.probe(ip.toStdString());
-        coopView = 1; coopCode.clear(); coopCursor = 0;
-        break;
-    }
-    }
-    stateVersion++;
 }
 
 // Engine 11: the last engine battles on their own (no RAM dumps): <ROM dir>/debug/<date>-<time>-battle/
@@ -4184,29 +3698,23 @@ void BattlePanel::saveReport(const char* why)
                          unsigned(state.moves[1].id), unsigned(state.moves[2].id), unsigned(state.moves[3].id));
     std::string dir = IronDebug::Report(id, "manual", why);
     coop.notice(dir.empty() ? "Couldn't save a debug report" : "Debug report saved");
-    reportNoteOk = !dir.empty();
-    reportNoteText = reportNoteOk ? "Report saved" : "Couldn't save the report";
-    reportNoteUntil = QDateTime::currentMSecsSinceEpoch() + 2500;
+    reportNote.show(dir.empty() ? "Couldn't save the report" : "Report saved", !dir.empty(), 2500);
     stateVersion++;
 }
 
 void BattlePanel::captureFrames()
 {
     IronControl::Capture(120);   // 2 s
-    reportNoteOk = true;
-    reportNoteText = "Capturing 2 s of frames...";
-    reportNoteUntil = QDateTime::currentMSecsSinceEpoch() + 2500;
+    reportNote.show("Capturing 2 s of frames...", true, 2500);
     stateVersion++;
 }
 
 void BattlePanel::noteFrames(bool ok, int frames, const std::string& dir)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    reportNoteOk = ok;
     const bool video = dir.size() > 4 && dir.compare(dir.size() - 4, 4, ".mp4") == 0;   // a recording (F9)
-    if (video) reportNoteText = QString("Video saved (%1 s)").arg(frames / 30.0, 0, 'f', 1);
-    else reportNoteText = ok ? QString("Saved %1 frames").arg(frames) : QString("Couldn't save the frames");
-    reportNoteUntil = QDateTime::currentMSecsSinceEpoch() + 4000;
+    reportNote.show(video ? QString("Video saved (%1 s)").arg(frames / 30.0, 0, 'f', 1)
+                          : ok ? QString("Saved %1 frames").arg(frames) : QString("Couldn't save the frames"), ok, 4000);
     stateVersion++;
 }
 
@@ -4223,9 +3731,7 @@ bool BattlePanel::typeKey(const QString& text, int qtKey)
     {
         std::lock_guard<std::mutex> lock(mutex);
         IronControl::ToggleRecording();
-        reportNoteOk = true;
-        reportNoteText = "Recording video: F9 again to stop";
-        reportNoteUntil = QDateTime::currentMSecsSinceEpoch() + 2500;
+        reportNote.show("Recording video: F9 again to stop", true, 2500);
         stateVersion++;
         return true;
     }
@@ -4242,325 +3748,9 @@ bool BattlePanel::typeKey(const QString& text, int qtKey)
         if (newGame.typeKey(text, qtKey)) return true;       // the setup page: 1-4, arrows, Space, Enter
         if (teamPreview.typeKey(text, qtKey)) return true;   // Pick four: 1-6, Enter, Backspace
         if (caught.typeKey(text, qtKey, textUI)) return true;   // the caught screen: the nickname
-        if (coopOpen && coopView == 1)
-        {
-            QString t = text.toUpper();
-            if (qtKey == Qt::Key_Backspace) coopCode.chop(1);
-            else if ((qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) && (coopCode.size() == 4 || (coopCode.isEmpty() && !coopManualAddr.empty())))
-            {
-                std::string address, name;
-                coopConfig(address, name);
-                coop.join(coopManualAddr.empty() ? address : coopManualAddr, name, coopCode.toStdString());
-                coopView = 0; coopCursor = 0; coopManualAddr.clear();
-            }
-            else if (qtKey == Qt::Key_Escape) { coopView = 0; coopCursor = 0; coopManualAddr.clear(); }
-            else if (t.size() == 1 && strchr(RoomCodeLetters, t[0].toLatin1()) && t[0].toLatin1() && coopCode.size() < 4) coopCode += t[0];
-            else return false;
-            stateVersion++;
-            return true;
-        }
-        if (coopOpen && coopView == 3)   // the address: digits, dots, a colon
-        {
-            if (qtKey == Qt::Key_Backspace) coopAddr.chop(1);
-            else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter)
-            {
-                std::vector<CoopItem> items = coopItems();
-                for (size_t i = 0; i < items.size(); i++)
-                    if (items[i].action == CoopAddrNext) coopActivate(int(i), +1);
-            }
-            else if (qtKey == Qt::Key_Escape) { coopView = 0; coopCursor = 0; }
-            else if (text.size() == 1 && QString("0123456789.:").contains(text[0]) && coopAddr.size() < 21) coopAddr += text[0];
-            else return false;
-            stateVersion++;
-            return true;
-        }
+        if (coopPage.typeKey(text, qtKey)) { stateVersion++; return true; }   // the co-op page: the room code, the address
     }
     return textUI.typeKey(text, qtKey);
-}
-
-void BattlePanel::paintCoopPage(QPainter& p, int winW, int winH)
-{
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(QRect(0, 0, winW, winH), QColor(12, 13, 19, 205));
-    QRect card = PhoneLayout() ? PhoneCard(TouchControls::FullArea(winW, winH).toRect()) : QRect(winW * 0.18, winH * 0.08, winW * 0.64, winH * 0.84);
-    PanelStyle::DuoCard(p, card, winH * 0.03);
-    // (a colour direction for Duotone's own row, developer mock-ups: MenuStyle::OwnColours)
-    QColor coopRing = PanelStyle::Duo::Pink, coopMain(52, 168, 112), coopHead = Qt::white;
-    if (MenuStyle::OwnPalette() != 0)
-    {
-        const MenuStyle::OwnTone o = MenuStyle::OwnColours(2, MenuStyle::CurrentRosa());
-        coopRing = o.bright;
-        coopHead = o.bright;
-        coopMain = QColor::fromRgbF(o.dark.redF() * 0.6 + o.bright.redF() * 0.4, o.dark.greenF() * 0.6 + o.bright.greenF() * 0.4, o.dark.blueF() * 0.6 + o.bright.blueF() * 0.4);
-    }
-    const int unit = winH / 22;
-    QFont font = p.font();
-    PanelStyle::SetGameFont(font, unit);
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, QRect(card.x(), card.y() + unit * 0.4, card.width(), unit * 1.4), Qt::AlignCenter,
-                             coopView == 1 ? "JOIN A ROOM" : coopView == 2 ? "GAMES NEARBY" : coopView == 3 ? "JOIN BY ADDRESS" : "CO-OP", coopHead);
-
-    CoopSession::Status cs = coop.status();
-    std::vector<CoopItem> items = coopItems();
-    coopRects.assign(items.size(), QRect());
-    if (coopCursor >= int(items.size())) coopCursor = 0;
-    auto highlight = [&](const QRect& r, qreal radius) {
-        QPainterPath hl;
-        hl.addRoundedRect(QRectF(r).adjusted(-5, -5, 5, 5), radius + 5, radius + 5);
-        p.setPen(QPen(coopRing, 5));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(hl);
-    };
-    // the line under the title: the room, or what happened (a host: two more lines, the addresses to type and the port note)
-    QString info, infoLine2, infoLine3;
-    if (coopView == 1)
-        info = coopManualAddr.empty() ? QString("Type the code your friend sees on their Co-op page")
-                                      : QString("The room code at %1 (port %2; fills in by itself if the game answers), or Create room there").arg(QString::fromStdString(coopManualAddr)).arg(QString::fromStdString(coopManualAddr).section(':', 1, 1));
-    else if (coopView == 2)
-        info = coopGames.empty() ? QString("Looking for games on this Wi-Fi%1").arg(QString(".").repeated(int(1 + (QDateTime::currentMSecsSinceEpoch() / 500) % 3)))
-                                 : QString("Tap a game to join it");
-    else if (coopView == 3) info = "Type the address the host sees on their Co-op page";
-    else if (cs.phase == CoopSession::Connected && cs.lanHost)
-    {
-        QString who = cs.peers.empty() ? QString("waiting for players%1").arg(QString(".").repeated(int(1 + (QDateTime::currentMSecsSinceEpoch() / 500) % 3)))
-                                       : QString::fromStdString(cs.peers[0].name) + " is here";
-        info = QString("Room %1  ·  %2").arg(QString::fromStdString(cs.room)).arg(who);
-        // the addresses a friend types, with the port (not always 7777: a relay may hold it)
-        const QString port = QString::number(cs.hostPort);
-        QStringList where;
-        where << (cs.lanAddress.empty() ? QString("no Wi-Fi address") : QString("Wi-Fi %1:%2").arg(QString::fromStdString(cs.lanAddress)).arg(port));
-        if (!cs.tailAddress.empty()) where << QString("over the internet (Tailscale) %1:%2").arg(QString::fromStdString(cs.tailAddress)).arg(port);
-        infoLine2 = where.join("  ·  ");
-        if (cs.portMoved) infoLine3 = QString("Port 7777 is in use, so this game hosts on port %1").arg(port);
-    }
-    else if (cs.phase == CoopSession::Connected)
-    {
-        QString who = cs.peers.empty() ? QString("waiting for a friend to join") : QString::fromStdString(cs.peers[0].name) + " is here";
-        info = QString("Room %1  ·  %2  ·  %3").arg(QString::fromStdString(cs.room))
-                   .arg(cs.host ? "you're the host" : "you joined").arg(who);
-    }
-    else if (cs.phase != CoopSession::Off) info = QString::fromStdString(cs.message);
-    else info = "Same Wi-Fi: one of you hosts, the other finds it under Games nearby";
-    PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.62)));
-    p.setFont(font);
-    QRect infoRect(card.x() + unit, card.y() + unit * 1.8, card.width() - 2 * unit, unit * 1.1);
-    PanelStyle::OutlinedText(p, infoRect, Qt::AlignCenter, info, QColor(200, 240, 220));
-    if (!infoLine2.isEmpty())
-    {
-        PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.55)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, QRect(infoRect.x(), infoRect.bottom() - unit * 0.1, infoRect.width(), unit * 0.8), Qt::AlignCenter, infoLine2, QColor(255, 224, 120));
-        if (!infoLine3.isEmpty())
-            PanelStyle::OutlinedText(p, QRect(infoRect.x(), infoRect.bottom() + unit * 0.65, infoRect.width(), unit * 0.8), Qt::AlignCenter, infoLine3, QColor(255, 190, 160));
-        PanelStyle::SetGameFont(font, unit);
-        p.setFont(font);
-    }
-
-    QRect body = card.adjusted(unit, unit * (infoLine2.isEmpty() ? 3.2 : infoLine3.isEmpty() ? 3.7 : 4.4), -unit, -unit * 1.8);
-    if ((coopView == 1 || coopView == 3) && PhoneLayout())
-    {
-        // a phone: the keys get the right of the card at full height (they were ~30 units tall
-        // under the code), what's typed and Delete / Join / Back stacked on the left
-        const int gap = std::max(6, unit / 2);
-        const QRect left(body.x(), body.y(), int(body.width() * 0.32), body.height());
-        const QRect right(left.right() + 1 + unit, body.y(), body.right() - left.right() - unit, body.height());
-        const int eh = int(unit * 2.4);
-        if (coopView == 1)   // the code so far: four boxes
-        {
-            const int bw = std::min(int(unit * 2.4), (left.width() - 3 * gap) / 4);
-            const int x0 = left.center().x() - (4 * bw + 3 * gap) / 2;
-            PanelStyle::SetGameFont(font, int(unit * 1.4));
-            p.setFont(font);
-            for (int k = 0; k < 4; k++)
-            {
-                QRect b(x0 + k * (bw + gap), left.y(), bw, eh);
-                PanelStyle::GameButton(p, b, k == coopCode.size() ? QColor(90, 150, 120) : QColor(60, 72, 70), unit * 0.3);
-                if (k < coopCode.size()) PanelStyle::OutlinedText(p, b, Qt::AlignCenter, QString(coopCode[k]));
-            }
-        }
-        else   // the address so far, its text made smaller until it fits
-        {
-            QRect b(left.x(), left.y(), left.width(), eh);
-            PanelStyle::GameButton(p, b, QColor(60, 72, 70), unit * 0.3);
-            const QString t = coopAddr.isEmpty() ? QString("192.168.1.20") : coopAddr + "_";
-            int px = int(unit * 1.4);
-            for (; px > 10; px--)
-            {
-                PanelStyle::SetGameFont(font, px);
-                if (QFontMetrics(font).horizontalAdvance(t) <= b.width() - unit) break;
-            }
-            p.setFont(font);
-            PanelStyle::OutlinedText(p, b, Qt::AlignCenter, t, coopAddr.isEmpty() ? QColor(130, 140, 150) : Qt::white);
-        }
-        const int cols = coopView == 1 ? 8 : 3;
-        const int keys = int(items.size()) - 3, rows = (keys + cols - 1) / cols;
-        const int kh = std::min(int(unit * 2.8), (right.height() - (rows - 1) * gap) / rows);
-        const int kw = std::min(int(unit * 5), (right.width() - (cols - 1) * gap) / cols);
-        const int kx = right.center().x() - (cols * kw + (cols - 1) * gap) / 2;
-        PanelStyle::SetGameFont(font, std::max(12, int(std::min(kh, kw) * 0.5)));
-        p.setFont(font);
-        for (int k = 0; k < keys; k++)
-        {
-            QRect r(kx + (k % cols) * (kw + gap), right.y() + (k / cols) * (kh + gap), kw, kh);
-            if (items[k].action == CoopAddrPaste) r.setWidth(cols * kw + (cols - 1) * gap);   // (the keypad's width)
-            coopRects[k] = r;
-            PanelStyle::GameButton(p, r, QColor(72, 96, 152), std::min(kh, kw) * 0.25, items[k].enabled);
-            PanelStyle::OutlinedText(p, r, Qt::AlignCenter, items[k].label, items[k].enabled ? Qt::white : QColor(150, 150, 160));
-            if (k == coopCursor) highlight(r, std::min(kh, kw) * 0.25);
-        }
-        // Delete / Join (Next) / Back, under what's typed
-        const int top = left.y() + eh + unit, bh2 = std::min(int(unit * 2.6), (left.bottom() - top - 2 * gap) / 3);
-        static const QColor btnCols[3] = {QColor(150, 90, 80), QColor(52, 168, 112), QColor(96, 104, 128)};
-        PanelStyle::SetGameFont(font, std::max(12, int(bh2 * 0.4)));
-        p.setFont(font);
-        for (int k = 0; k < 3; k++)
-        {
-            QRect r(left.x(), top + k * (bh2 + gap), left.width(), bh2);
-            coopRects[keys + k] = r;
-            PanelStyle::GameButton(p, r, btnCols[k], bh2 * 0.3, items[keys + k].enabled);
-            PanelStyle::OutlinedText(p, r, Qt::AlignCenter, items[keys + k].label, items[keys + k].enabled ? Qt::white : QColor(150, 150, 160));
-            if (keys + k == coopCursor) highlight(r, bh2 * 0.3);
-        }
-        PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.55)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, QRect(card.x(), card.bottom() - unit * 1.4, card.width(), unit), Qt::AlignCenter,
-                                 "Tap the keys    B: back", QColor(220, 220, 230));
-        p.restore();
-        return;
-    }
-    if (coopView == 1 || coopView == 3)
-    {
-        const int bw = unit * 2, bh = int(unit * 2.4), gap = unit / 2;
-        PanelStyle::SetGameFont(font, int(unit * 1.4));
-        p.setFont(font);
-        if (coopView == 1)   // the code so far: four boxes
-        {
-            int x0 = body.center().x() - (4 * bw + 3 * gap) / 2;
-            for (int k = 0; k < 4; k++)
-            {
-                QRect b(x0 + k * (bw + gap), body.y(), bw, bh);
-                PanelStyle::GameButton(p, b, k == coopCode.size() ? QColor(90, 150, 120) : QColor(60, 72, 70), unit * 0.3);
-                if (k < coopCode.size()) PanelStyle::OutlinedText(p, b, Qt::AlignCenter, QString(coopCode[k]));
-            }
-        }
-        else   // the address so far, in one wide box
-        {
-            QRect b(body.center().x() - unit * 8, body.y(), unit * 16, bh);
-            PanelStyle::GameButton(p, b, QColor(60, 72, 70), unit * 0.3);
-            PanelStyle::OutlinedText(p, b, Qt::AlignCenter, coopAddr.isEmpty() ? QString("192.168.1.20") : coopAddr + "_",
-                                     coopAddr.isEmpty() ? QColor(130, 140, 150) : Qt::white);
-        }
-        // the keys: 8 a row (letters) or 3 (the number pad)
-        const int cols = coopView == 1 ? 8 : 3;
-        const int keys = int(items.size()) - 3, rows = (keys + cols - 1) / cols;   // (the address pad: Paste alone on its row)
-        QRect grid(body.x(), body.y() + bh + unit, body.width(), body.height() - bh - unit * 2 - int(unit * 1.8));
-        if (coopView == 3) grid = QRect(body.center().x() - unit * 7, grid.y(), unit * 14, grid.height());
-        const int kw = (grid.width() - (cols - 1) * gap) / cols, kh = std::min(int(unit * 1.8), (grid.height() - (rows - 1) * gap) / rows);
-        PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(kh * 0.5)));
-        p.setFont(font);
-        for (int k = 0; k < keys; k++)
-        {
-            QRect r(grid.x() + (k % cols) * (kw + gap), grid.y() + (k / cols) * (kh + gap), kw, kh);
-            if (items[k].action == CoopAddrPaste) r.setWidth(cols * kw + (cols - 1) * gap);   // (the keypad's width)
-            coopRects[k] = r;
-            PanelStyle::GameButton(p, r, QColor(72, 96, 152), kh * 0.25, items[k].enabled);
-            PanelStyle::OutlinedText(p, r, Qt::AlignCenter, items[k].label, items[k].enabled ? Qt::white : QColor(150, 150, 160));
-            if (k == coopCursor) highlight(r, kh * 0.25);
-        }
-        // Delete / Join / Back
-        const int y = grid.y() + rows * (kh + gap) + unit / 2, w3 = (body.width() - 2 * gap) / 3;
-        static const QColor btnCols[3] = {QColor(150, 90, 80), QColor(52, 168, 112), QColor(96, 104, 128)};
-        for (int k = 0; k < 3; k++)
-        {
-            QRect r(body.x() + k * (w3 + gap), y, w3, kh);
-            coopRects[keys + k] = r;
-            PanelStyle::GameButton(p, r, btnCols[k], kh * 0.3, items[keys + k].enabled);
-            PanelStyle::OutlinedText(p, r, Qt::AlignCenter, items[keys + k].label, items[keys + k].enabled ? Qt::white : QColor(150, 150, 160));
-            if (keys + k == coopCursor) highlight(r, kh * 0.3);
-        }
-        PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.55)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, QRect(card.x(), card.bottom() - unit * 1.4, card.width(), unit), Qt::AlignCenter,
-                                 coopView == 1 ? "Keyboard or tap: letters    Backspace: delete    Enter: join    B / Esc: back"
-                                               : "Keyboard or tap: numbers    Backspace: delete    Enter: next    B / Esc: back", QColor(220, 220, 230));
-        p.restore();
-        return;
-    }
-    // rows (settings: value with arrows) and buttons
-    const int n = int(items.size());
-    int rh = std::min(int(unit * 2.2), body.height() / std::max(n, 4) - unit / 3);
-    // a phone: the buttons two to a row (settings and games keep a whole row), the rows as tall as
-    // fit (they were ~36 units: six rows of buttons one under another)
-    std::vector<QRect> phoneRects;
-    if (PhoneLayout())
-    {
-        auto wide = [&](const CoopItem& it) {
-            return it.action == CoopWild || it.action == CoopRoller || it.action == CoopTrainers || it.action == CoopFF || it.action == CoopLanJoin
-                || it.action == CoopCopyWifi || it.action == CoopCopyTail;
-        };
-        std::vector<std::pair<int, int>> place;   // item -> (row, column: -1 whole row, 0 / 1 half)
-        int row = 0;
-        for (int i = 0; i < n; i++)
-        {
-            if (wide(items[i])) { place.push_back({row++, -1}); continue; }
-            const bool pair = i + 1 < n && !wide(items[i + 1]);
-            if (pair) { place.push_back({row, 0}); place.push_back({row++, 1}); i++; }
-            else place.push_back({row++, -1});
-        }
-        const int gap = unit / 3;
-        rh = std::min(int(unit * 2.6), (body.height() - (row - 1) * gap) / std::max(1, row));
-        const int hw = (body.width() - unit) / 2;
-        for (int i = 0; i < n; i++)
-        {
-            const auto [rw, col] = place[i];
-            const int y = body.y() + rw * (rh + gap);
-            const bool lone = col < 0 && !wide(items[i]);
-            phoneRects.push_back(col < 0 ? (lone ? QRect(body.center().x() - hw / 2, y, hw, rh) : QRect(body.x(), y, body.width(), rh))
-                                         : QRect(body.x() + col * (hw + unit), y, hw, rh));
-        }
-    }
-    for (int i = 0; i < n; i++)
-    {
-        const CoopItem& it = items[i];
-        QRect r(body.x(), body.y() + i * (rh + unit / 3), body.width(), rh);
-        bool isSetting = it.action == CoopWild || it.action == CoopRoller || it.action == CoopTrainers || it.action == CoopFF;
-        const bool isGame = it.action == CoopLanJoin || it.action == CoopCopyWifi || it.action == CoopCopyTail;   // a game nearby: its host's name, then room, players, address
-        if (!isSetting && !isGame) r = QRect(body.center().x() - unit * 7, r.y(), unit * 14, rh);
-        if (!phoneRects.empty()) r = phoneRects[i];
-        coopRects[i] = r;
-        QColor col = isSetting ? QColor(72, 96, 152) : isGame ? coopMain
-                   : it.action == CoopLeave || it.action == CoopCancel ? QColor(170, 80, 70)
-                   : it.action == CoopClose || it.action == CoopBack ? QColor(96, 104, 128) : coopMain;
-        PanelStyle::GameButton(p, r, it.enabled ? col : QColor(70, 72, 84), rh * 0.3, it.enabled);
-        PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(rh * 0.38)));
-        p.setFont(font);
-        QRect in = r.adjusted(rh * 0.4, 0, -rh * 0.4, 0);
-        const QColor text = it.enabled ? Qt::white : QColor(170, 170, 180);
-        if (isSetting)
-        {
-            PanelStyle::OutlinedText(p, in, Qt::AlignLeft | Qt::AlignVCenter, it.label, text);
-            QString v = it.enabled ? QString("◀  %1  ▶").arg(it.value) : it.value;
-            PanelStyle::OutlinedText(p, in, Qt::AlignRight | Qt::AlignVCenter, v, it.enabled ? QColor(255, 224, 120) : QColor(190, 190, 200));
-        }
-        else if (isGame)
-        {
-            PanelStyle::OutlinedText(p, in, Qt::AlignLeft | Qt::AlignVCenter, it.label, text);
-            const bool copied = (it.action == CoopCopyWifi && coopCopied == 1) || (it.action == CoopCopyTail && coopCopied == 2);
-            PanelStyle::OutlinedText(p, in, Qt::AlignRight | Qt::AlignVCenter, copied ? QString("Copied") : it.value,
-                                     copied ? QColor(255, 224, 120) : it.enabled ? QColor(210, 240, 225) : QColor(255, 180, 160));
-        }
-        else PanelStyle::OutlinedText(p, r, Qt::AlignCenter, it.label, text);
-        if (i == coopCursor) highlight(r, rh * 0.3);
-    }
-    QString hint = coopView == 2 ? "Same Wi-Fi only    Not listed? Join by address    B: back"
-                 : cs.phase == CoopSession::Connected && cs.lanHost ? "Friends on this Wi-Fi find you under Games nearby    B: close"
-                 : cs.phase == CoopSession::Connected && !cs.host ? "Only the host can change the room's settings    B: close"
-                 : "Up/Down: choose    Left/Right or tap: change    B: close";
-    PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.55)));
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, QRect(card.x(), card.bottom() - unit * 1.4, card.width(), unit), Qt::AlignCenter, hint, QColor(220, 220, 230));
-    p.restore();
 }
 
 bool BattlePanel::takeTouchScreenClose()
@@ -4707,7 +3897,7 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
     if (creditsWant > 0)   // Options -> More -> Credits: our page (screen 51) once the game's menu has closed; else the old page
     {
         if (menus.openLocal(51)) { creditsWant = 0; stateVersion++; }
-        else if (--creditsWant == 0) { settingsOpen = true; settingsTab = 4; creditsOpen = true; creditsScroll = 0; stateVersion++; }
+        else if (--creditsWant == 0) { settingsPage.openCredits(); stateVersion++; }
     }
     // stat training overlay: while open it gets every DS button and the game gets none
     bool wasTraining = training.active();
@@ -4719,68 +3909,11 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         return;
     }
     if (wasTraining) stateVersion++;
-    if (coopOpen)
+    if (coopPage.isOpen())   // the co-op page (CoopPage.h): every button is its own
     {
         u32 pressedNow = lastPad & ~mask;
         lastPad = mask;
-        if (coopCopied && QDateTime::currentMSecsSinceEpoch() - coopCopiedAt > 2000) { coopCopied = 0; stateVersion++; }
-        // games nearby: the list as heard now (a few times a second, so rows don't jump about)
-        if (coopView == 2 && --coopGamesAge <= 0)
-        {
-            coopGames = coop.nearby();
-            coopGamesAge = 15;
-        }
-        // the room code typed for an address: filled in by itself once that game answers us
-        if (coopView == 1 && !coopManualAddr.empty() && coopCode.isEmpty() && --coopGamesAge <= 0)
-        {
-            coopGamesAge = 15;
-            const std::string ip = coopManualAddr.substr(0, coopManualAddr.find(':'));
-            for (const CoopSession::LanGame& g : coop.nearby())
-                if (g.address.substr(0, g.address.find(':')) == ip && g.compatible)
-                {
-                    coopManualAddr = g.address;   // its real port too
-                    coopCode = QString::fromStdString(g.room).left(4);
-                    coopCursor = int(coopItems().size()) - 2;   // on Join
-                    break;
-                }
-        }
-        int n = int(coopItems().size());
-        if (coopView == 1 || coopView == 3)   // the keyboards: 8 keys a row (code) or 3 (address), then Delete / Join or Next / Back
-        {
-            const int keys = n - 3, cols = coopView == 1 ? 8 : 3, rows = (keys + cols - 1) / cols;   // (a last row may be short: Paste)
-            auto move = [&](int dx, int dy) {
-                if (coopCursor < keys)
-                {
-                    int r = coopCursor / cols, c = coopCursor % cols;
-                    if (dy > 0 && r == rows - 1) { coopCursor = keys + std::min(2, c * 3 / cols); return; }
-                    r = (r + dy + rows) % rows; c = (c + dx + cols) % cols;
-                    coopCursor = std::min(r * cols + c, keys - 1);
-                }
-                else if (dy < 0) coopCursor = std::min((rows - 1) * cols + (coopCursor - keys) * cols / 3, keys - 1);
-                else if (dx) coopCursor = keys + (coopCursor - keys + dx + 3) % 3;
-            };
-            if (pressedNow & Up) move(0, -1);
-            if (pressedNow & Down) move(0, +1);
-            if (pressedNow & Left) move(-1, 0);
-            if (pressedNow & Right) move(+1, 0);
-            if (pressedNow & BtnA) coopActivate(coopCursor, +1);
-            if (pressedNow & BtnB) { coopView = 0; coopCursor = 0; coopManualAddr.clear(); }
-        }
-        else if (coopView == 2)
-        {
-            if (pressedNow & Up) coopCursor = (coopCursor + n - 1) % n;
-            if (pressedNow & Down) coopCursor = (coopCursor + 1) % n;
-            if (pressedNow & BtnA) coopActivate(coopCursor, +1);
-            if (pressedNow & BtnB) { coopView = 0; coopCursor = 0; }
-        }
-        else
-        {
-            if (pressedNow & Up) coopCursor = (coopCursor + n - 1) % n;
-            if (pressedNow & Down) coopCursor = (coopCursor + 1) % n;
-            if (pressedNow & (Left | Right | BtnA)) coopActivate(coopCursor, (pressedNow & Left) ? -1 : +1);
-            if (pressedNow & BtnB) coopOpen = false;
-        }
-        if (coopCursor >= int(coopItems().size())) coopCursor = 0;
+        coopPage.buttons(pressedNow);
         stateVersion++;   // (also redraws while a room is being created / joined)
         mask = 0xFFF;   // the game gets no buttons meanwhile
         return;
@@ -4820,32 +3953,11 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         mask = 0xFFF;   // the game gets no buttons meanwhile
         return;
     }
-    if (settingsOpen && creditsOpen)   // the Credits page: Up / Down scroll (held: keep going), B / A back
+    if (settingsPage.isOpen())   // the Settings page (and its Credits page): every button is its own
     {
         u32 pressedNow = lastPad & ~mask;
         lastPad = mask;
-        const qreal step = (~mask & Down) ? 6 : (~mask & Up) ? -6 : 0;
-        if (step != 0) creditsScroll = std::clamp<qreal>(creditsScroll + step * std::max<qreal>(1, creditsPitch / 120), 0, creditsMax);
-        if (pressedNow & (BtnB | BtnA)) creditsOpen = false;
-        if (pressedNow || step != 0) stateVersion++;
-        mask = 0xFFF;
-        return;
-    }
-    if (settingsOpen)
-    {
-        u32 pressedNow = lastPad & ~mask;
-        lastPad = mask;
-        const u32 BtnL = 1 << 9, BtnR = 1 << 8;
-        if (pressedNow & BtnL) { settingsTab = (settingsTab + SettingsTabs - 1) % SettingsTabs; settingsCursor = 0; }
-        if (pressedNow & BtnR) { settingsTab = (settingsTab + 1) % SettingsTabs; settingsCursor = 0; }
-        int n = settingRowCount();
-        if (pressedNow & Up) settingsCursor = (settingsCursor + n) % (n + 1);
-        if (pressedNow & Down) settingsCursor = (settingsCursor + 1) % (n + 1);
-        if (settingsCursor < n && (pressedNow & (Left | Right | BtnA)))
-            changeSetting(settingsCursor, (pressedNow & Left) ? -1 : +1);
-        else if (settingsCursor == n && (pressedNow & BtnA)) settingsOpen = false;
-        if (pressedNow & BtnB) settingsOpen = false;
-        if (pressedNow) stateVersion++;
+        if (settingsPage.buttons(pressedNow, ~mask & 0xFFF)) stateVersion++;
         mask = 0xFFF;   // the game gets no buttons meanwhile
         return;
     }
@@ -4936,7 +4048,7 @@ bool BattlePanel::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
     return champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || state.inBattle || (state.battleLoaded && (state.showMessage || !abilityTabs.empty())) || training.active() || routeDex.active() || routeDex.toastVisible()
-        || textUI.isVisible() || state.field || settingsOpen || testOpen || coopOpen || titleScreen.up() || !coopLine.isEmpty() || loadingScreen.animating() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
+        || textUI.isVisible() || state.field || settingsPage.isOpen() || testOpen || coopPage.isOpen() || titleScreen.up() || !coopLine.isEmpty() || loadingScreen.animating() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
 }
 
 bool BattlePanel::wantsPoint(int x, int y)
@@ -4949,11 +4061,9 @@ bool BattlePanel::wantsPoint(int x, int y)
     if (state.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
     if (state.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
-    if (vsPromptShown && (vsAcceptRect.contains(x, y) || vsDeclineRect.contains(x, y))) return true;   // Engine 5: a VS challenge
-    if (coopOpen || testOpen || routeDex.active()) return true;   // the co-op page and the lists take every tap
-    if (settingsOpen) return settingsClose.contains(x, y) || [&]() {
-        for (const QRect& r : settingsRows) if (r.contains(x, y)) return true;
-        return false; }();
+    if (vsPrompt.hit(x, y)) return true;   // Engine 5: a VS challenge
+    if (coopPage.isOpen() || testOpen || routeDex.active()) return true;   // the co-op page and the lists take every tap
+    if (settingsPage.isOpen()) return settingsPage.wants(x, y);
     if (state.inBattle && (sidePanel || driveHidden)) return true;   // the Bag / Pokemon panel takes every touch
     if (state.inBattle)
     {
@@ -4979,7 +4089,7 @@ bool BattlePanel::tapAnywhere()
 {
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || menus.shown()) return false;   // (never Confirm, never A)
-    if (settingsOpen || testOpen || coopOpen || menuOpen || training.active() || routeDex.active()) return false;
+    if (settingsPage.isOpen() || testOpen || coopPage.isOpen() || menuOpen || training.active() || routeDex.active()) return false;
     if (state.engineEnding && !overlayVisible) { pressTapA(false); return true; }   // the closing's last wait
     // (the battle's opening messages, "A wild Patrat appeared!", come while the battle code is
     // loaded but before the menu is found: inBattle is still false then, and the tap went to the
@@ -5029,7 +4139,7 @@ bool BattlePanel::hidesControls()
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || caught.shown()) return true;   // Pick four's screen / the setup page / the caught screen: touch / the controller
     if (menus.shown() && PhoneLayout()) return true;            // our menu screens on a phone: touch-sized, no DS buttons
-    if (testOpen || routeDex.active() || settingsOpen || coopOpen) return true;   // panels played by touch: drag, tap, Close
+    if (testOpen || routeDex.active() || settingsPage.isOpen() || coopPage.isOpen()) return true;   // panels played by touch: drag, tap, Close
     if (menuOpen && PhoneLayout()) return true;   // the phone menu's card (its tiles reach over the controls)
     if (affixScreens.phoneSummary() && !state.inBattle) return true;   // Engine 9: the phone summary has its own buttons
     if (state.inBattle && affixPopup >= 0 && affixPopupBig) return true;   // Engine 9: the phone's affix card in the middle
@@ -5056,7 +4166,7 @@ bool BattlePanel::selectionScreen()
 bool BattlePanel::fullOverlay()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return training.active() || routeDex.active() || settingsOpen || testOpen || coopOpen;
+    return training.active() || routeDex.active() || settingsPage.isOpen() || testOpen || coopPage.isOpen();
 }
 
 bool BattlePanel::trainingOpen()
@@ -5170,12 +4280,7 @@ void BattlePanel::drag(int x, int y)
     }
     if (routeDex.active()) { routeDex.touchMove(x - routeDexOff.x(), y - routeDexOff.y()); stateVersion++; return; }
     if (affixScreens.drag(x, y)) { stateVersion++; return; }   // the summary: a move held and dragged onto another (SummaryExtras.inl)
-    if (creditsPress.on && creditsOpen)
-    {
-        creditsScroll = std::clamp<qreal>(creditsPress.scroll0 - (y - creditsPress.y0), 0, creditsMax);
-        stateVersion++;
-        return;
-    }
+    if (settingsPage.dragTo(y)) { stateVersion++; return; }   // the Credits page scrolled
     if (testOpen && testPress.on && testPress.bar) { testScrollToBar(y); return; }
     if (testOpen && testPress.on)
     {
@@ -5209,7 +4314,7 @@ void BattlePanel::release(int x, int y)
     if (caught.shown()) { textUI.release(x, y); return; }
     if (affixScreens.release(x, y)) { stateVersion++; return; }   // the summary's sprite: a tap flips it, a hold's credits go
     if (spriteHold.on) { spriteHold = SpriteHold(); stateVersion++; return; }   // a battle sprite's credits go
-    if (creditsPress.on) { creditsPress.on = false; return; }
+    if (settingsPage.lift()) return;
     if (menuPress.on)
     {
         const bool tap = menuOpen && !menuPress.dragged && !menuPress.stoppedFling && x >= 0 && y >= 0;   // (x < 0: lost)
@@ -5275,12 +4380,7 @@ void BattlePanel::wheel(int steps)
     std::lock_guard<std::mutex> lock(mutex);
     if (menus.shown()) { menus.wheel(steps); return; }
     if (routeDex.active()) { routeDex.wheel(steps); stateVersion++; return; }
-    if (settingsOpen && creditsOpen)
-    {
-        creditsScroll = std::clamp<qreal>(creditsScroll + steps * creditsPitch * 0.25, 0, creditsMax);
-        stateVersion++;
-        return;
-    }
+    if (settingsPage.wheelBy(steps)) { stateVersion++; return; }   // the Credits page
     if (menuOpen && PhoneLayout())
     {
         menuScroll = std::clamp<qreal>(menuScroll + steps * menuPitch, 0, menuMaxScroll);
@@ -5411,8 +4511,8 @@ bool BattlePanel::click(int x, int y)
     // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
     // an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
     // when let go (release). Settings, Game "Hold a sprite to see its artists" off: nothing.
-    if (state.inBattle && state.mode != Hidden && SpriteCredits::HoldEnabled() && !menuOpen && !settingsOpen && !testOpen
-        && !coopOpen && topScreenShown && !battleUpright)
+    if (state.inBattle && state.mode != Hidden && SpriteCredits::HoldEnabled() && !menuOpen && !settingsPage.isOpen() && !testOpen
+        && !coopPage.isOpen() && topScreenShown && !battleUpright)
     {
         // (>> and the round button sit over the foes' corner: a tap there is theirs, 2026-12-03: the
         // first >> tap of a battle started a hold on a foe's sprite instead; an HP box only counts
@@ -5445,17 +4545,16 @@ bool BattlePanel::click(int x, int y)
         bannerClock.invalidate(); bannerRect = QRect(); stateVersion++;
         return true;
     }
-    if (vsPromptShown && !coopOpen && (vsAcceptRect.contains(x, y) || vsDeclineRect.contains(x, y)))
+    if (!coopPage.isOpen() && vsPrompt.hit(x, y))
     {
-        coop.answerVs(vsAcceptRect.contains(x, y));
-        vsPromptShown = false;
+        coop.answerVs(vsPrompt.accepts(x, y));
+        vsPrompt.hide();
         stateVersion++;
         return true;
     }
-    if (coopOpen)
+    if (coopPage.isOpen())
     {
-        for (size_t i = 0; i < coopRects.size(); i++)
-            if (coopRects[i].contains(x, y)) { coopCursor = int(i); coopActivate(int(i), x < coopRects[i].center().x() ? -1 : +1); break; }
+        coopPage.touch(x, y);
         stateVersion++;
         return true;   // taps elsewhere do nothing while it's open
     }
@@ -5484,26 +4583,7 @@ bool BattlePanel::click(int x, int y)
         }
         return true;   // the list takes every touch while it's open
     }
-    if (settingsOpen && creditsOpen)   // the Credits page: Back, else a drag scrolls it
-    {
-        if (creditsBack.contains(x, y)) { creditsOpen = false; stateVersion++; return true; }
-        creditsPress.on = true; creditsPress.y0 = y; creditsPress.scroll0 = creditsScroll;
-        return true;
-    }
-    if (settingsOpen)
-    {
-        if (settingsClose.contains(x, y)) { settingsOpen = false; stateVersion++; return true; }
-        for (int t = 0; t < SettingsTabs; t++)
-            if (settingsTabs[t].contains(x, y)) { settingsTab = t; settingsCursor = 0; stateVersion++; return true; }
-        for (int i = 0; i < settingRowCount(); i++)
-            if (settingsRows[i].contains(x, y))
-            {
-                settingsCursor = i;
-                changeSetting(i, x < settingsRows[i].center().x() ? -1 : +1);
-                return true;
-            }
-        return true;   // taps elsewhere do nothing while it's open
-    }
+    if (settingsPage.isOpen()) { settingsPage.touch(x, y); stateVersion++; return true; }   // every touch is the page's
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
     if (state.inBattle && testFighting && !(menuOpen && PhoneLayout()))   // (not under the phone menu's card)
     {
@@ -6716,30 +5796,6 @@ void BattlePanel::coopConfig(std::string& address, std::string& name)
 // (0, -3), (0, 3), (-4, -2), (5, 2) tiles were at (168, 72.5), (128, 37.5), (128, 120),
 // (77.5, 49), (200, 102.5), which x = 13.5 dx (1 + 0.037 dz), y = 13.5 dz + 0.6 dz^2 fits within
 // ~2 pixels. Maps with another camera (some interiors) put it a little off.
-// Engine 5: the partner's VS challenge, a card at the top of the field: the question, Accept
-// (green) and Decline (pink); the co-op page has the same two (the controller's way).
-void BattlePanel::paintVsPrompt(QPainter& p, int winW, int winH)
-{
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    const qreal u = std::max<qreal>(1.0, std::min(winW / 640.0, winH / 360.0));
-    const QRectF card(winW / 2.0 - 190 * u, 14 * u, 380 * u, 92 * u);
-    PanelStyle::DuoCard(p, card, 10 * u);
-    QFont f = p.font();
-    PanelStyle::SetGameFont(f, int(16 * u));
-    p.setFont(f);
-    PanelStyle::OutlinedText(p, QRect(int(card.x()), int(card.y() + 10 * u), int(card.width()), int(26 * u)), Qt::AlignCenter,
-                             vsPromptText, PanelStyle::Duo::Text);
-    const QRect accept(int(card.x() + 30 * u), int(card.y() + 46 * u), int(150 * u), int(34 * u));
-    const QRect decline(int(card.right() - 180 * u), int(card.y() + 46 * u), int(150 * u), int(34 * u));
-    PanelStyle::GameButton(p, accept, PanelStyle::Duo::Green, 8 * u);
-    PanelStyle::GameButton(p, decline, PanelStyle::Duo::Pink, 8 * u);
-    PanelStyle::OutlinedText(p, accept, Qt::AlignCenter, "Accept", PanelStyle::Duo::Text);
-    PanelStyle::OutlinedText(p, decline, Qt::AlignCenter, "Decline", PanelStyle::Duo::Text);
-    if (!paintingAs) { vsAcceptRect = accept; vsDeclineRect = decline; }
-    p.restore();
-}
-
 void BattlePanel::paintCoop(QPainter& p, int winW, int winH)
 {
     if (coopTag && !coopTagName.isEmpty() && topScreenShown)
@@ -6858,13 +5914,13 @@ void BattlePanel::menuActivate(int i)
     if (i == 0) training.requestToggle();
     else if (i == 1) routeDex.requestToggle();
     else if (i == 2) touchToggleReq = true;
-    else if (i == 3) { settingsOpen = true; settingsCursor = 0; }
-    else if (i == 4) { coopOpen = true; coopView = 0; coopCursor = 0; }
+    else if (i == 3) settingsPage.open();
+    else if (i == 4) coopPage.open(0);
     else if (i == MenuOptionsBridge::PageCredits)   // (Options -> More -> Credits: screen 51, MenuCredits.cpp; else the old page)
     {
         // (the game's menu is still closing when this comes: frame() opens the page once it has)
         if (menus.isEnabled()) creditsWant = 120;
-        else { settingsOpen = true; settingsTab = 4; creditsOpen = true; creditsScroll = 0; }
+        else settingsPage.openCredits();
     }
     else if (i == MenuDevRoom) devRoom(!isDevRoomZone(routeDex.zone()));
     else if (i == MenuTestBattles && state.inBattle) endTestBattle();   // in a test battle: End test battle
@@ -7044,18 +6100,9 @@ void BattlePanel::paintMenu(QPainter& p, int winW, int winH)
         p.drawLine(menuButtonRect.x() + d * 0.3, y, menuButtonRect.right() - d * 0.3, y);
     }
     for (QRect& r : menuItemRects) r = QRect();
-    if (reportNoteUntil)   // "Report saved" next to the button for a moment
-    {
-        QFont font = p.font();
-        const int ph = std::max(12, int(d * 0.36));
-        PanelStyle::SetGameFont(font, ph);
-        p.setFont(font);
-        const QString note = reportNoteText;
-        const int nw = QFontMetrics(font).horizontalAdvance(note) + ph * 2, nh = ph * 2;
-        QRect r(menuButtonRect.x() - nw - ph / 2, menuButtonRect.center().y() - nh / 2, nw, nh);
-        PanelStyle::GameButton(p, r, reportNoteOk ? QColor(52, 168, 112) : QColor(200, 70, 60), nh * 0.3);
-        PanelStyle::OutlinedText(p, r, Qt::AlignCenter, note);
-    }
+    // "Report saved" next to the button for a moment (ReportNote.h)
+    reportNote.setButton(menuButtonRect, d);
+    reportNote.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
     if (!button) menuButtonRect = QRect();   // (the note above still sits where it would be)
     if (menuOpen && PhoneLayout()) paintMenuPhone(p, winW, winH);   // a phone: a card of big tiles
     else if (menuOpen)
@@ -7223,8 +6270,10 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
     struct Keep
     {
         QTransform topScreen; bool topShown = false;
-        QRect buttons[6], back, shift, mega, menu, menuItems[MenuItems], vsA, vsD, chips[TestProblems], quickEnd, knob;
-        QRect settingsRows[8], settingsClose, menuCard, menuBody, menuClose, banner;
+        QRect buttons[6], back, shift, mega, menu, menuItems[MenuItems], chips[TestProblems], quickEnd, knob;
+        VsPrompt::Hits vs;
+        QRect menuCard, menuBody, menuClose, banner;
+        SettingsPage::Hits settings;
         QPainterPath shapes[6], backS, shiftS, megaS;
         QPoint off, dexOff;
         QSize win;
@@ -7242,9 +6291,8 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         k.backS = backShape; k.shiftS = shiftShape; k.megaS = megaShape;
         for (int i = 0; i < MenuItems; i++) k.menuItems[i] = menuItemRects[i];
         for (int i = 0; i < TestProblems; i++) k.chips[i] = testQuickChips[i];
-        for (int i = 0; i < 8; i++) k.settingsRows[i] = settingsRows[i];
-        k.settingsClose = settingsClose; k.menuCard = menuCard; k.menuBody = menuBody; k.menuClose = menuCloseRect; k.banner = bannerRect;
-        k.vsA = vsAcceptRect; k.vsD = vsDeclineRect; k.quickEnd = testQuickEnd; k.knob = testDrawerKnob;
+        k.settings = settingsPage.hits; k.menuCard = menuCard; k.menuBody = menuBody; k.menuClose = menuCloseRect; k.banner = bannerRect;
+        k.vs = vsPrompt.hits; k.quickEnd = testQuickEnd; k.knob = testDrawerKnob;
         k.off = battleOff; k.dexOff = routeDexOff; k.win = paintWin; k.hp = hpBoxRects;
         k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright; k.regionTop = battleRegionTop;
         k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha; k.msgClk = msgClock;
@@ -7268,9 +6316,8 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         backShape = k.backS; shiftShape = k.shiftS; megaShape = k.megaS;
         for (int i = 0; i < MenuItems; i++) menuItemRects[i] = k.menuItems[i];
         for (int i = 0; i < TestProblems; i++) testQuickChips[i] = k.chips[i];
-        for (int i = 0; i < 8; i++) settingsRows[i] = k.settingsRows[i];
-        settingsClose = k.settingsClose; menuCard = k.menuCard; menuBody = k.menuBody; menuCloseRect = k.menuClose; bannerRect = k.banner;
-        vsAcceptRect = k.vsA; vsDeclineRect = k.vsD; testQuickEnd = k.quickEnd; testDrawerKnob = k.knob;
+        settingsPage.hits = k.settings; menuCard = k.menuCard; menuBody = k.menuBody; menuCloseRect = k.menuClose; bannerRect = k.banner;
+        vsPrompt.hits = k.vs; testQuickEnd = k.quickEnd; testDrawerKnob = k.knob;
         battleOff = k.off; routeDexOff = k.dexOff; paintWin = k.win; hpBoxRects = k.hp;
         affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright; battleRegionTop = k.regionTop;
         sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA; msgClock = k.msgClk;
@@ -7388,12 +6435,16 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
             if (!placeBanner.enabled()) routeDex.paintToast(p, winW, winH);   // (place banners off: the game's band + the old NEW toast)
             paintCoop(p, winW, winH);
             if (placeBanner.enabled()) placeBanner.paint(p, winW, winH);   // the place banners (PlaceBanner.h), over the co-op line
-            if (!paintingAs) vsAcceptRect = vsDeclineRect = QRect();   // (a recording's paint keeps the window's)
-            if (vsPromptShown && !coopOpen) paintVsPrompt(p, winW, winH);
+            if (!paintingAs) vsPrompt.hits = {};   // (a recording's paint keeps the window's)
+            if (vsPrompt.shown() && !coopPage.isOpen()) vsPrompt.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
             if (state.field && !(placeBanner.enabled() && placeBanner.seasonCardUp())) paintMenu(p, winW, winH);   // (not over the season card)
-            if (settingsOpen && inst) paintSettings(p, winW, winH);
+            if (settingsPage.isOpen() && inst)
+            {
+                settingsPage.setFacts({&inst->getGlobalConfig(), state.field && !state.inBattle, isDevRoomZone(routeDex.zone()), hpScaleWanted(), rosaSave, creditsRomDir});
+                settingsPage.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
+            }
             if (testOpen) paintTestBattles(p, winW, winH);
-            if (coopOpen) paintCoopPage(p, winW, winH);
+            if (coopPage.isOpen()) coopPage.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
         }
         return;
     }

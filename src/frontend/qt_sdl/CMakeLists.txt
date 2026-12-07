@@ -16,6 +16,10 @@ set(SOURCES_QT_SDL
     NewGameSetup.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
+    VsPrompt.cpp
+    ReportNote.cpp
+    SettingsPage.cpp
+    CoopPage.cpp
     MenuScreens.cpp
     MenuXMenu.cpp
     MenuBag.cpp

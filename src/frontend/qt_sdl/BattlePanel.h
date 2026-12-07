@@ -41,6 +41,10 @@
 #include "MenuScreens.h"
 #include "TitleScreen.h"
 #include "LoadingScreen.h"
+#include "VsPrompt.h"
+#include "ReportNote.h"
+#include "SettingsPage.h"
+#include "CoopPage.h"
 #include <QRect>
 #include <vector>
 
@@ -276,12 +280,9 @@ private:
         int dbagCount = 0;
         int etherMember = -1;               // an Ether's Pokemon: the move list picks the move it restores
     };
-    // Engine 5: the partner's VS challenge on the field (Accept / Decline: a card at the top)
-    QRect vsAcceptRect, vsDeclineRect;
-    bool vsPromptShown = false;
-    QString vsPromptText;
+    // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
+    VsPrompt vsPrompt;
     QString sharedPartner;                  // the other player's name (cached for the battle's messages)
-    void paintVsPrompt(QPainter& p, int winW, int winH);
     static constexpr int CursorBack = 6, CursorShift = 7, CursorMega = 8;   // (Mega: left of Shift / Back on the move list)
     static constexpr int Targets6 = 6;      // panel target slots (see State::targets)
     static constexpr int FoeCentre = 4, AllyCentre = 5;
@@ -657,27 +658,9 @@ private:
     melonDS::u8 testLead[220] = {};
     melonDS::u32 testPartyCount = 0, testPartyPids[6] = {};   // to recognise our party's copies
     void paintTestBattles(QPainter& p, int winW, int winH);
-    bool settingsOpen = false;
-    int settingsCursor = 0;
-    QRect settingsRows[8], settingsClose;
-    // Settings → Video: the "Battle effects" row (after VSync on the PC; Android has no VSync row)
-#ifdef __ANDROID__
-    static constexpr int FxRow = 4;
-#else
-    static constexpr int FxRow = 5;
-#endif
-    static constexpr int SettingsTabs = 5;
-    int settingsTab = 0;            // 0 Audio, 1 Video, 2 Game, 3 Controls, 4 More
-#ifdef IRON_RELEASE
-    static constexpr int MoreRows = 3;   // More: Debug report, Save battle log, Credits
-#else
-    static constexpr int MoreRows = 6;   // + Test battles, Dev room, Capture frames (developers)
-#endif
-    QRect settingsTabs[SettingsTabs];
+    SettingsPage settingsPage;      // the Settings page (SettingsPage.h; its Credits page inside)
     EmuInstance* inst = nullptr;
-    int settingRowCount() const;
-    void changeSetting(int row, int dir);   // dir -1 / +1 (toggles flip either way)
-    void paintSettings(QPainter& p, int winW, int winH);
+    void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
     // (MenuBattleLog, Engine 11: the last engine battles saved on their own: battle-N.json, `make replay`)
     static constexpr int MenuItems = 10, MenuDevRoom = 5, MenuTestBattles = 6, MenuDebugReport = 7, MenuBattleLog = 8, MenuCapture = 9;
     // the dev rooms (src/events/dev_room.py ROOMS, src/code/coop/devroom.cpp DevZones): in one of
@@ -712,9 +695,7 @@ private:
     // phone has no F11): saved with what the panel reads, then "Report saved" by the button
     void saveReport(const char* why);    // (mutex held)
     void saveBattleLog();
-    qint64 reportNoteUntil = 0;          // ms since epoch; 0 = no note
-    bool reportNoteOk = false;
-    QString reportNoteText;              // what the note says
+    ReportNote reportNote;               // "Report saved" by the round button (ReportNote.h)
     void captureFrames();                // F10 / "Capture frames": IronControl::Capture (mutex held)
 
     std::mutex mutex;
@@ -778,7 +759,6 @@ private:
     void readCreditSprites(melonDS::NDS* nds, const State& s, std::vector<CreditSprite>& out);
     struct SpriteHold { bool on = false, shown = false; std::chrono::steady_clock::time_point at; CreditSprite who; };
     SpriteHold spriteHold;
-    bool creditsOpen = false;            // Settings, More -> Credits: the page (SpriteCredits::PaintPage)
     // "You've beaten Duotone - for now!" (screen 95): once per save after Cheren (BattlePanel.cpp beatenForNow)
     void beatenForNow(melonDS::NDS* nds);
     // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h) and the tier deck after it
@@ -803,10 +783,6 @@ private:
         QString last = "none";
     } beaten;
     int creditsWant = 0;                 // (frames left) the Credits & licences page (menu screen 51) waits for the game's menu to close
-    qreal creditsScroll = 0, creditsMax = 0;
-    struct { bool on = false; qreal y0 = 0, scroll0 = 0; } creditsPress;
-    QRect creditsBack;                   // the page's Back button (window)
-    qreal creditsPitch = 100;            // a wheel step / the D-pad's speed (from the page's height)
     bool rosaSave = false;               // the save's player is Rosa (the credit cards' colours)
     std::string creditsRomDir;           // (battle_data.tsv's folder, for the page's data)
     bool megaUsed = false;               // our side Mega Evolved this battle (once per battle)
@@ -987,7 +963,7 @@ public:
         testTurbo = true;
         testTurboFrames = 0;
     }
-    void openSettings(int tab) { std::lock_guard<std::mutex> lock(mutex); settingsOpen = true; settingsTab = std::clamp(tab, 0, SettingsTabs - 1); settingsCursor = 0; stateVersion++; }   // control port settings
+    void openSettings(int tab) { std::lock_guard<std::mutex> lock(mutex); settingsPage.open(std::max(tab, 0)); stateVersion++; }   // control port settings
     // the touch screen asked for on the map while the game's C-Gear is what it shows: our C-Gear
     // page instead (MenuCGear.cpp). true = ours opened (the touch screen stays down)
     bool cgearInstead() { std::lock_guard<std::mutex> lock(mutex); return !touchOverlayUp && state.field && !fieldEventNow && menus.openCGear(); }
@@ -1002,31 +978,9 @@ public:
 private:
     bool coopToggleReq = false;          // (unused since rooms: the menu opens the co-op page)
     bool coopAutoJoined = false;         // IRON_COOP_JOIN: joined once at start (make coop-play)
-    // The co-op page (feature menu -> Co-op): host a game on this Wi-Fi, games nearby (view 2),
-    // join by address (view 3: typing it), create / join a room on the relay (view 1: typing its
-    // code), or, in a room, its settings (the host changes them) and Leave room
-    enum CoopAction { CoopCreate, CoopJoin, CoopCancel, CoopLeave, CoopClose, CoopWild, CoopRoller, CoopTrainers, CoopFF,
-                      CoopKey, CoopDelete, CoopDoJoin, CoopBack,
-                      CoopHostLan, CoopNearby, CoopAddress, CoopLanJoin, CoopAddrKey, CoopAddrDelete, CoopAddrNext, CoopAddrPaste, CoopCopyWifi, CoopCopyTail,
-                      CoopVs, CoopVsAccept, CoopVsDecline };
-    static QString CoopPastedAddress(const QString& clip);   // Paste: an IPv4 address with or without a port, else ""
-    void coopPaste(const QString& clip);                      // ... put into the address being typed, or a notice
-    struct CoopItem { CoopAction action; QString label, value; bool enabled = true; QChar key; int index = -1; };
-    bool coopOpen = false;
-    int coopView = 0, coopCursor = 0;
-    QString coopCode;                    // the code being typed
-    QString coopAddr;                    // view 3: the address being typed ("192.168.1.20", ":port" optional)
-    int coopCopied = 0;                  // 1 / 2 = the Wi-Fi / Tailscale address was just copied (the row says so for 2 s)
-    qint64 coopCopiedAt = 0;
-    std::string coopManualAddr;          // view 1 after view 3: the room code is for this address (not coop.txt's relay)
-    std::vector<CoopSession::LanGame> coopGames;   // games nearby, as last listed (refreshed ~4 times a second)
-    int coopGamesAge = 0;
-    void coopJoinGame(const CoopSession::LanGame& g);
-    std::vector<QRect> coopRects;        // where each item was painted (taps)
-    std::vector<CoopItem> coopItems();
-    void coopActivate(int index, int dir);
+    // the co-op page (feature menu -> Co-op; CoopPage.h): host, games nearby, join by address, rooms
+    CoopPage coopPage{coop};
     void coopConfig(std::string& address, std::string& name);
-    void paintCoopPage(QPainter& p, int winW, int winH);
     std::string coopFile;
     QString coopLine;
     QStringList coopToasts;              // chats and waves under the status line

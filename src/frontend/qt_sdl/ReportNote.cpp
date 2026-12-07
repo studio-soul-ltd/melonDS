@@ -1,0 +1,48 @@
+/*
+    Duotone: the debug report's note by the round button (GPL-3.0, same as melonDS). ReportNote.h.
+*/
+#include "ReportNote.h"
+
+#include <algorithm>
+
+#include <QDateTime>
+#include <QFontMetrics>
+
+#include "PanelStyle.h"
+
+void ReportNote::show(const QString& t, bool good, int ms)
+{
+    ok = good;
+    text = t;
+    until = QDateTime::currentMSecsSinceEpoch() + ms;
+}
+
+bool ReportNote::expire()
+{
+    if (!until || QDateTime::currentMSecsSinceEpoch() <= until) return false;
+    until = 0;
+    return true;
+}
+
+void ReportNote::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
+{
+    if (!until) return;
+    QFont font = p.font();
+    const int ph = std::max(12, int(buttonD * 0.36));
+    PanelStyle::SetGameFont(font, ph);
+    p.setFont(font);
+    const int nw = QFontMetrics(font).horizontalAdvance(text) + ph * 2, nh = ph * 2;
+    QRect r(button.x() - nw - ph / 2, button.center().y() - nh / 2, nw, nh);
+    PanelStyle::GameButton(p, r, ok ? QColor(52, 168, 112) : QColor(200, 70, 60), nh * 0.3);
+    PanelStyle::OutlinedText(p, r, Qt::AlignCenter, text);
+}
+
+QJsonObject ReportNote::state() const
+{
+    return QJsonObject{{"up", up()}, {"ok", ok}, {"text", text}};
+}
+
+QString ReportNote::act(MenuHost&, const QJsonObject& args)
+{
+    return QString("the report note has no act '%1'").arg(args["act"].toString());
+}

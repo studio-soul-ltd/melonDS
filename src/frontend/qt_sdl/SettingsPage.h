@@ -1,0 +1,131 @@
+/*
+    Duotone: the Settings page (GPL-3.0, same as melonDS). docs/EMULATOR_BATTLE_UI.md (the feature
+    menu), docs/MENUS.md "App screens in the shell".
+
+    The Settings page (feature menu): five tabs.
+      Audio  Master / Music / Sound effects volume, 0-100% in steps of 10 (global config
+             Duotone.MasterVolume / MusicVolume / EffectsVolume; EmuInstance::ironVol*: the music is
+             ours, IronMusic, and the game's own output is its effects and cries, so each has a knob)
+      Video  renderer, internal resolution, polygon splitting, fast-forward speed, VSync (PC)
+      Game   Skip the title (Duotone.SkipTitle: off = the emulator holds L + R while the game starts,
+             which src/code/save/quick_continue.cpp reads as "show the title", and no quick start)
+             Targets next to the circle (Duotone.TargetsByCircle, default off: the battle's targets
+             are tapped on the glowing HP boxes; on = pills in the move list's rows)
+             HP box size (Duotone.HpBoxSize: 0 Auto (Large on a phone), 1 Small, 2 Normal, 3 Large,
+             4 Extra large; BattlePanel::hpScaleWanted)
+             Hold a sprite to see its artists (Duotone.SpriteCredits, default on: SpriteCredits.h)
+             Duotone popups (Duotone.FieldPopups, default on: FieldPopups.h; off = the game's white menus)
+             Battles on the engine (Duotone.EngineBattles: IronEngine::UseSetting, mode 2 / 0;
+             IRON_ENGINE_BATTLES=0 / 1 in the environment wins). Engine 12 (2026-12-01): shown
+             only to developers (IRON_DEV=1 / IRON_DEV_BUILD, IronEngine::DevSwitches); players
+             always battle on the engine and never see it
+      More   (2026-12-02, the fold: what the round button's map menu had besides the X menu's
+             Duotone row) Debug report, Save battle log, Credits (a page: the sprites' artists and
+             tools/release/credits.json; SpriteCredits::PaintPage); in a developer's build (not IRON_RELEASE)
+             also Test battles, Dev room / Leave dev room, Capture frames (MoreRows)
+
+    An App screen (Refactor 6, branch 2): its own file and state on the menu screens' interface,
+    owned by the App shell (BattlePanel). The settings' effects stay the shell's (change: the row
+    changed, dir -1 / +1; the shell's applySetting writes the config and tells the parts that
+    read it), and so do the facts the rows show beyond the config (setFacts, before each paint).
+    The interface's MenuPad repeats held directions; this page never did, so it takes the shell's
+    raw button edges (buttons()), as the loading screen does (LoadingScreen.h).
+
+    Threads: buttons() on the emulator thread, paint() / touch() / dragTo() / lift() / wheelBy() /
+    state() on the GUI thread, all with the shell's mutex held.
+*/
+#ifndef SETTINGSPAGE_H
+#define SETTINGSPAGE_H
+
+#include <functional>
+#include <string>
+
+#include <QRect>
+
+#include "MenuScreens.h"
+#include "types.h"
+
+namespace Config { class Table; }
+
+class SettingsPage : public MenuScreen
+{
+public:
+    static constexpr int Tabs = 5;   // 0 Audio, 1 Video, 2 Game, 3 Controls, 4 More
+    // Video: the "Battle effects" row (after VSync on the PC; Android has no VSync row)
+#ifdef __ANDROID__
+    static constexpr int FxRow = 4;
+#else
+    static constexpr int FxRow = 5;
+#endif
+#ifdef IRON_RELEASE
+    static constexpr int MoreRows = 3;   // More: Debug report, Save battle log, Credits
+#else
+    static constexpr int MoreRows = 6;   // + Test battles, Dev room, Capture frames (developers)
+#endif
+    // the Controls tab's first on-screen stick row (after the analog stick's 5 and Android's 2 controller rows)
+#ifdef __ANDROID__
+    static constexpr int ControlsTouchRow = 7;
+#else
+    static constexpr int ControlsTouchRow = 5;
+#endif
+
+    // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
+    std::function<void(int tab, int row, int dir)> change;
+    // what the rows show besides the config (the shell, before each paint)
+    struct Facts
+    {
+        Config::Table* cfg = nullptr;   // the global config (every row's value)
+        bool field = false;             // on the map, no battle (More: Test battles, Dev room)
+        bool devRoom = false;           // in a dev room (More: "Leave dev room")
+        qreal hpScale = 1;              // the HP boxes' Auto size (Game: "Auto (Large)")
+        bool rosa = false;              // the save's player is Rosa (the credit cards' colours)
+        std::string romDir;             // battle_data.tsv's folder (the Credits page's data)
+    };
+    void setFacts(const Facts& f) { facts = f; }
+
+    bool isOpen() const { return openNow; }
+    // open at the tab (-1: the last one), the cursor on the first row
+    void open(int tab = -1);
+    void close() { openNow = false; creditsUp = false; }
+    // More -> Credits: the old page (SpriteCredits::PaintPage) inside this one
+    void openCredits() { openNow = true; tabNow = 4; creditsUp = true; scroll = 0; }
+    void showCredits() { creditsUp = true; scroll = 0; }   // (from More, the page already open)
+    bool creditsShown() const { return openNow && creditsUp; }
+    int tab() const { return tabNow; }
+    int cursor() const { return cursorNow; }
+    int rowCount() const;   // the tab's rows (Close is one more for the cursor)
+
+    // Emulator thread: the DS buttons' presses this frame and those held (active high); every
+    // button is the page's while it's open. true = something changed
+    bool buttons(melonDS::u32 pressed, melonDS::u32 held);
+    // a point is the page's: Close, a row (wantsPoint; the tabs and the Credits page aren't)
+    bool wants(int x, int y) const;
+    // a touch (window pixels): true = taken (every touch is the page's while it's open)
+    bool touch(int x, int y);
+    bool dragTo(int y);        // the Credits page scrolled by a drag: true = moved
+    bool lift();               // the drag ends: true = there was one
+    bool wheelBy(int steps);   // the Credits page: true = scrolled
+
+    // where Close and the rows were painted (the shell keeps the window's across a test's picture)
+    struct Hits { QRect rows[8], close; } hits;
+
+    bool read(const MenuReader&) override { return openNow; }
+    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
+    QJsonObject state() const override;   // open, tab, cursor, rows, credits
+    QString act(MenuHost& host, const QJsonObject& args) override;
+
+private:
+    Facts facts;
+    bool openNow = false;
+    int tabNow = 0, cursorNow = 0;
+    QRect tabRects[Tabs];
+    bool creditsUp = false;
+    qreal scroll = 0, scrollMax = 0;
+    qreal pitch = 100;                  // a wheel step / the D-pad's speed (from the page's height)
+    QRect creditsBackRect;              // the Credits page's Back button (window)
+    struct { bool on = false; qreal y0 = 0, scroll0 = 0; } press;
+};
+
+#endif
