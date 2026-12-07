@@ -125,6 +125,13 @@ struct SelectionLook
 };
 SelectionLook& Selection();
 void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme& t, bool glow = true);
+// Where the selection was drawn in one whole rebuild of the OpenGL view's panel picture (card
+// i6jl46o1): while only the running rim moves, Screen.cpp repaints just that rect, not the whole
+// window (an idle battle menu rebuilt the window's picture ~27 times a second for the rim on Fight).
+// Begin with the picture being painted (this thread only); End = the device pixels the selections
+// covered, empty when none was drawn or one went into another picture (a layer: place unknown).
+void SelectionRecordBegin(const QPaintDevice* target);
+QRect SelectionRecordEnd();
 // the selected tile's fill (top -> bottom): the player's colour over charcoal, or the steel blue
 QLinearGradient SelectionFill(const QRectF& r, const Theme& t);
 // Black and White's neutrals (the X menu's crisp white / greys) and the game's red

@@ -52,6 +52,7 @@
 
 #include "main_shaders.h"
 #include "FieldPopups.h"
+#include "MenuScreens.h"   // (MenuStyle::SelectionRecordBegin: the panel's parts)
 #include "IronFx.h"
 #include "IronStickGame.h"
 #include "OSD_shaders.h"
@@ -1700,11 +1701,31 @@ void ScreenPanelGL::drawScreenGL()
             // heal note's balls): repaint just their rect into a small picture and upload that
             // (card fqe2x193: the whole window's picture rebuilt every frame took the Mac to
             // ~20 fps). IRON_NO_PANEL_PARTS=1 = the whole picture every time.
+            // The animated selection's running rim likewise (card i6jl46o1: an idle battle menu
+            // rebuilt the whole picture ~27 times a second for the rim on Fight): its rect from the
+            // last whole rebuild (MenuStyle::SelectionRecordBegin). A part whose rect isn't known
+            // = the whole picture.
             static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;
-            const melonDS::u32 base = ver - emuInstance->battlePanel.popupTicks();
+            const melonDS::u32 popTicks = emuInstance->battlePanel.popupTicks();
+            const melonDS::u32 selTicks = emuInstance->battlePanel.selectionTicks();
+            const melonDS::u32 base = ver - popTicks - selTicks;
             QRect part;
             if (!noParts && panelTexture && ver != panelVersion && base == panelBase && w == panelW && h == panelH)
-                part = emuInstance->battlePanel.popupRect(w, h) & QRect(0, 0, w, h);
+            {
+                bool known = true;
+                if (popTicks != panelPopTicks)
+                {
+                    const QRect r = emuInstance->battlePanel.popupRect(w, h);
+                    known = !r.isEmpty();
+                    part |= r;
+                }
+                if (selTicks != panelSelTicks)
+                {
+                    known = known && !panelSelRect.isEmpty();
+                    part |= panelSelRect;
+                }
+                part = known ? part & QRect(0, 0, w, h) : QRect();
+            }
             if (!part.isEmpty())
             {
                 QElapsedTimer t;
@@ -1723,7 +1744,7 @@ void ScreenPanelGL::drawScreenGL()
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
                 glTexSubImage2D(GL_TEXTURE_2D, 0, part.x(), part.y(), part.width(), part.height(), GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
                 emuInstance->battlePanel.noteOverlayPart(t.nsecsElapsed() / 1e6, part.width(), part.height());
-                panelVersion = ver;
+                panelVersion = ver; panelPopTicks = popTicks; panelSelTicks = selTicks;
             }
             else if (!panelTexture || ver != panelVersion || w != panelW || h != panelH)
             {
@@ -1735,7 +1756,9 @@ void ScreenPanelGL::drawScreenGL()
                 {
                     QPainter p(&img);
                     p.scale(factor, factor);
+                    MenuStyle::SelectionRecordBegin(&img);
                     emuInstance->battlePanel.paint(p, lw, lh);
+                    panelSelRect = MenuStyle::SelectionRecordEnd();
                 }
                 const double paintMs = rebuild.nsecsElapsed() / 1e6 - clearMs;
                 if (!panelTexture)
@@ -1750,7 +1773,7 @@ void ScreenPanelGL::drawScreenGL()
                 glBindTexture(GL_TEXTURE_2D, panelTexture);
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
                 emuInstance->battlePanel.noteOverlay(clearMs, paintMs, rebuild.nsecsElapsed() / 1e6 - clearMs - paintMs, w, h);
-                panelVersion = ver; panelW = w; panelH = h; panelBase = base;
+                panelVersion = ver; panelW = w; panelH = h; panelBase = base; panelPopTicks = popTicks; panelSelTicks = selTicks;
             }
 
             glUseProgram(osdShader);

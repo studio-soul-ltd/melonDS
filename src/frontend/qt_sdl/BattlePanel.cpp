@@ -549,10 +549,11 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
     }
     {
-        // the animated selection (real time, ~30 fps redraws while one was drawn in the last 0.25 s)
+        // the animated selection (real time, ~30 fps redraws while one was drawn in the last 0.25 s):
+        // its own tick, so the OpenGL view repaints only the rim's rect (selectionTicks)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= 33)
-        { selBumpAt = now; stateVersion++; }
+        { selBumpAt = now; selTick++; }
     }
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
     {
@@ -1990,7 +1991,7 @@ u32 BattlePanel::version()
     if (loadingScreen.animating()) stateVersion++;                                // the quick start's cover: its spinner, its fade
     if (routeDex.rolling() || menus.animating()) stateVersion++;                  // so does the route Pokedex
     if (msgFading || (flashOn && state.inBattle && state.mode == Targets) || sideSliding || wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
-    return stateVersion + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version() + roundMenu.version();   // any one changing redraws
+    return stateVersion + selTick + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version() + roundMenu.version();   // any one changing redraws
 }
 
 void BattlePanel::drag(int x, int y)

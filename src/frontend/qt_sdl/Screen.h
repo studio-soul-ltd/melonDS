@@ -322,6 +322,10 @@ private:
     // without their ticks at the last whole rebuild, and the picture kept for the parts
     melonDS::u32 panelBase = 0;
     QImage panelImage;
+    // ... and the animated selection's (card i6jl46o1): the ticks last painted and where the
+    // selection was drawn at the last whole rebuild (device pixels; empty = none / unknown)
+    melonDS::u32 panelPopTicks = 0, panelSelTicks = 0;
+    QRect panelSelRect;
 
     void osdRenderItem(OSDItem* item) override;
     void osdDeleteItem(OSDItem* item) override;

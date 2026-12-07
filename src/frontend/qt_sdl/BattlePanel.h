@@ -126,6 +126,9 @@ public:
     // changed (TextUI::popupTicks)
     melonDS::u32 popupTicks() { return textUI.popupTicks(); }
     QRect popupRect(int w, int h) { return textUI.popupRect(w, h); }
+    // the animated selection's redraws (part of version()): while only these and the popups' ticks
+    // changed, Screen.cpp repaints just where the selection was drawn (MenuStyle::SelectionRecordBegin)
+    melonDS::u32 selectionTicks() { std::lock_guard<std::mutex> lock(mutex); return selTick; }
     void noteOverlayPart(double ms, int w, int h);   // a partial rebuild's cost (state overlay_ms.part)
 
     // GUI thread (or the OpenGL render thread, into a QImage).
@@ -463,6 +466,7 @@ private:
     int ffSpeed = 0;                     // x the normal speed (0 = Max)
     qint64 ffHintUntil = 0;              // "The room's host decides" shown until (ms)
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
+    melonDS::u32 selTick = 0;            // the animated selection's own redraws (part of version(): selectionTicks)
     bool hitFF(int x, int y) const;
     void paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha);
     // --- the level-up card (LevelUpCard.h): painted in the battle screen above `above` (its bottom
