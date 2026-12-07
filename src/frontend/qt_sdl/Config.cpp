@@ -105,7 +105,11 @@ RangeList IntRanges =
 DefaultList<bool> DefaultBools =
 {
     {"Duotone.BattleEffects", true},   // Duotone: screen effects in battle (Mega Evolution; Settings page, Video)
+#ifdef __ANDROID__
+    {"Duotone.AnimatedSelection", false},   // Duotone: still on a phone (the running rim repaints ~27 times a second: card i6jl46o1, the lead 2026-12-07)
+#else
     {"Duotone.AnimatedSelection", true},   // Duotone: the selection's colours run round its edge (Settings page, Video)
+#endif
     {"Duotone.SelectionClassic", false},
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
     {"Duotone.SkipTitle", true},
