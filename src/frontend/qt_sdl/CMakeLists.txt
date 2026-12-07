@@ -19,6 +19,7 @@ set(SOURCES_QT_SDL
     VsPrompt.cpp
     LevelUpCard.cpp
     StoryPages.cpp
+    TestBattles.cpp
     ReportNote.cpp
     SettingsPage.cpp
     CoopPage.cpp

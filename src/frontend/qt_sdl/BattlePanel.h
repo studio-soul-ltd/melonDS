@@ -44,6 +44,7 @@
 #include "VsPrompt.h"
 #include "LevelUpCard.h"
 #include "StoryPages.h"
+#include "TestBattles.h"
 #include "BattleDraw.h"
 #include "ReportNote.h"
 #include "SettingsPage.h"
@@ -527,104 +528,17 @@ private:
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
     bool fieldEventNow = true;           // a field event runs now (or not on the map): IronStick's context
     int eventIdleFrames = 0;
-    // video settings overlay (feature menu): renderer, internal resolution, polygon splitting,
-    // VSync (PC); changes apply at once through MainWindow::onUpdateVideoSettings
-    // "Test battles" (feature menu, or the B key): a wild battle against each Gen 6 Pokemon with
-    // sprites of ours (650-721 in src/narc/a/0/0/4) and each form ("F" lines of battle_data.tsv),
-    // ticked off and sent to the bottom once battled both ways (Fight and As mine); ticks in <ROM dir>/test_battles.txt
-    bool testOpen = false;
-    int testCursor = 0, testFirst = 0;   // testFirst: unused (kept for the control port's reset)
-    QRect testClose;
+    // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
+    TestBattles tests;
     QPoint routeDexOff;
     QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay)
     QRectF touchOverlayBand() const;   // its top band (tap: close)
     void paintTouchFrame(QPainter& p);             // where the route Pokedex is painted (its touches are shifted by it)
-    // problem chips per row (tap or Left/Right + A toggles; column 0 = fight), saved as words
-    static constexpr int TestProblems = 8;
-    static const char* const TestProblemNames[TestProblems];   // shown
-    static const char* const TestProblemWords[TestProblems];   // in test_battles.txt
-    int testCol = 0;
-    // the rows painted last (GUI thread): where each one's fight button and chips are, for taps;
-    // the list scrolls in pixels (drag, wheel; the D-pad keeps its row in view)
-    struct TestRowRects { int index = -1; QRect name, mine; QRect chips[2 * TestProblems]; };   // chips: front, then back
-    // columns of a row for the D-pad: 0 Fight, 1 As mine, 2.. the problem chips
-    static constexpr int TestCols = TestProblems + 2;
-    std::vector<TestRowRects> testDrawn;
-    QRect testBody;                 // the list's area (rows are clipped to it)
-    qreal testScroll = 0, testMaxScroll = 0, testPitch = 1;
-    int testShownCursor = -1;       // the cursor last scrolled into view
-    // a touch on the list: decided when lifted (a tap acts, a drag scrolls)
-    struct TestPress
-    {
-        bool on = false, dragged = false, stoppedFling = false, bar = false;   // bar: on the slider
-        std::chrono::steady_clock::time_point at;                            // when it went down (a hold: >= 450 ms)
-        QPoint start;
-        qreal startScroll = 0;
-        std::vector<std::pair<std::chrono::steady_clock::time_point, qreal>> samples;   // the finger's recent y
-    } testPress;
-    qreal testFlingV = 0;                                   // a flick's roll, scroll pixels a second
-    std::chrono::steady_clock::time_point testFlingAt;
-    void stepTestFling();
-    QRect testBar;                  // the slider's track (right of the rows)
-    qreal testThumbH = 1;
-    void testScrollToBar(int y);
-    void reopenTestList();
-    void testTap(int x, int y, bool held = false);
-    // one button per Pokemon (user, 2026-11-26): a press starts the test it still needs (Fight
-    // first, then As mine), a hold fights it again; with both done a press asks which (testChoose)
-    void testAct(int index, bool held);
-    int testChoose = -1;            // the Pokemon the "which test?" chooser is open for (-1: none)
-    int testChooseSel = 0;          // its highlighted button: 0 Fight, 1 As mine
-    QRect testChooseFight, testChooseMine, testChooseBox;
-    int testView = 0;               // 0 Battle (Fight, As mine), 1 Problems (the chips)
-    // the last test (the header's Again button) and the list coming back after a test battle
-    int testLastSpecies = -1, testLastForm = 0;
-    bool testLastMine = false;
-    bool testFightingMine = false;   // the test battle on now is "As mine" (its back is on the screen)
-    QRect testAgain;
-    int testReopenIn = 0;
-    QRect testTabs[2];
-    // in a test battle: the problem chips and End test at the top left (paintTestQuick)
-    QRect testQuickChips[TestProblems], testQuickEnd;
-    void paintTestQuick(QPainter& p, const QRectF& safe);
-    // upright: the problems panel is a drawer from the top edge, opened / closed by its knob
-    bool testDrawerOpen = false, testDrawerMoving = false;
-    QElapsedTimer testDrawerClock;
-    QRect testDrawerKnob;
     void paintBattleBackdrop(QPainter& p, const QRectF& r);   // upright battles: the battle area
     bool battleUpright = false;     // the window is upright (portrait): set by paint, read by dock
     qreal battleRegionTop = -1;     // upright battle: where the battle panel starts (else -1)
-    void paintTestNotch(QPainter& p, const QRectF& full);   // upright test battles: the problems notch
-    // a Pokemon or one of its forms (form > 0: test_battles.txt says "<species>/<form>"); done = a
-    // battle against it has happened (it sorts to the bottom of the list); still = which sides are
-    // still pictures with idle motion ("P" lines of battle_data.tsv: 1 front, 2 back, 3 both)
-    // front / back: its Fight test (front sprite) / As mine test (back sprite) has been battled;
-    // done = both (only then is it ticked off and sent to the bottom; one of them = cyan)
-    struct TestMon { int species = 0; int form = 0; bool done = false, front = false, back = false; unsigned problems = 0; std::string label; int still = 0; };
-    std::vector<TestMon> testMons;
-    int testFightingForm = 0;
-    std::string testDir, testFile;
-    int testFighting = 0;                // species of the test battle asked for (0 none)
-    bool testSeenBattle = false, testWon = false;
-    void loadTestMons();
-    void sortTestMons();
-    void saveTestMons();
-    // mine: the tested Pokemon is our lead (its back sprite) against a wild Caterpie
-    void startTestBattle(int i, bool mine = false);
-    // test battles go fast: from the request until the battle's menu is ready (testTurbo), and
-    // while "End test battle" runs from it and presses through the messages (testEnding), the
-    // emulator runs flat out with the sound off (turbo(), read by EmuThread every frame)
-    bool testTurbo = false, testEnding = false;
-    int testTurboFrames = 0;
+    // "End test battle" (the round button's menu, the B key, control end_test): Run, as fast as possible
     void endTestBattle();
-    // "As mine": the request waits for the next frame on the map (our real lead is copied from
-    // RAM first: the game writes the battle's party back over ours, so it's put back afterwards)
-    melonDS::u16 testMineReq = 0;
-    bool testLeadSaved = false;
-    int testLeadRestoreIn = 0;
-    melonDS::u8 testLead[220] = {};
-    melonDS::u32 testPartyCount = 0, testPartyPids[6] = {};   // to recognise our party's copies
-    void paintTestBattles(QPainter& p, int winW, int winH);
     SettingsPage settingsPage;      // the Settings page (SettingsPage.h; its Credits page inside)
     EmuInstance* inst = nullptr;
     void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
@@ -655,7 +569,7 @@ private:
     int menuCursor = 0;                  // phone page: the item the controller is on
     int menuCols = 3;                    // phone page: tiles across (the D-pad's grid)
     QRect menuCard, menuBody, menuCloseRect;
-    TestPress menuPress;                 // a touch on the phone page (as the test list's)
+    TestBattles::TestPress menuPress;                 // a touch on the phone page (as the test list's)
     qreal menuScroll = 0, menuMaxScroll = 0, menuFlingV = 0, menuPitch = 1;
     std::chrono::steady_clock::time_point menuFlingAt;
     // debug report (F11, the feature menu; in battle the round button has only this item, since a
@@ -900,18 +814,7 @@ public:
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
     // control port test_wild with list / mine: as the list's Fight / As mine buttons (fast start too)
-    void testWildFromList(melonDS::u16 packed, bool mine)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (mine) testMineReq = packed;
-        else coop.requestTestWild(packed, 30);
-        testFighting = testLastSpecies = packed & 0x7FF;
-        testFightingForm = testLastForm = packed >> 11;
-        testLastMine = testFightingMine = mine;
-        testSeenBattle = testWon = false;
-        testTurbo = true;
-        testTurboFrames = 0;
-    }
+    void testWildFromList(melonDS::u16 packed, bool mine) { std::lock_guard<std::mutex> lock(mutex); tests.startFromList(packed, mine); }
     void openSettings(int tab) { std::lock_guard<std::mutex> lock(mutex); settingsPage.open(std::max(tab, 0)); stateVersion++; }   // control port settings
     // the touch screen asked for on the map while the game's C-Gear is what it shows: our C-Gear
     // page instead (MenuCGear.cpp). true = ours opened (the touch screen stays down)
@@ -922,7 +825,7 @@ public:
     void openTestBattles(int view = 0)   // control port test_menu
     {
         std::lock_guard<std::mutex> lock(mutex);
-        reopenTestList(); testView = view ? 1 : 0;
+        tests.reopen(); tests.setView(view);
     }
 private:
     bool coopToggleReq = false;          // (unused since rooms: the menu opens the co-op page)

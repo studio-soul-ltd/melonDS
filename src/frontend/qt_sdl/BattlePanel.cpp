@@ -1325,9 +1325,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         placeBanner.setSeasonFile(romDir + "/place_season" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
         textUI.setFontDir(romDir + "/../assets");   // Duotone assets/: the pixel font
         fontDir = romDir + "/../assets";
-        testDir = romDir + "/../src/narc/a/0/0/4";
-        testFile = romDir + "/test_battles.txt";
-        loadTestMons();
+        tests.load(romDir);   // Test battles' list (TestBattles.h)
         dataDir = romDir;
         IronFx::SetShaderDir(romDir + "/../shaders");   // the shared shaders (shaders/README.md)
         // co-op settings: coop.txt, and coop.2.txt for a second player in this melonDS
@@ -1356,6 +1354,11 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!MenuOptionsBridge::change)
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+        if (!tests.wild)
+        {
+            tests.wild = [this](u16 packed, bool mine) { coop.requestTestWild(packed, 30, mine); };
+            tests.started = [this]() { menuOpen = false; };
+        }
         if (!levelUp.name)
         {
             levelUp.name = [this](u16 species, const u16* nick) { return displayName(species, nick); };
@@ -1643,7 +1646,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != state.inBattle || (!s.field && !s.inBattle)) menuOpen = false;
-    if (!s.field) { settingsPage.close(); coopPage.close(); testOpen = false; }
+    if (!s.field) { settingsPage.close(); coopPage.close(); tests.close(); }
     if (!settingsPage.isOpen()) settingsPage.close();   // (and its Credits page)
     // quick start: the loading screen until we've been on the map a moment, or 90 s of game time
     if (loadingScreen.step(s.field && !s.inBattle && routeDex.inField(), s.inBattle))
@@ -1655,90 +1658,28 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "quick start: %s after %d frames", why, loadingScreen.frames());
         printf("Duotone: quick start %s after %d frames\n", why, loadingScreen.frames());
     }
-    // fast test battles: full speed until the battle's menu is ready (or 60 s of game time)
-    if (testTurbo && (++testTurboFrames > 3600 || (s.inBattle && s.mode == Actions && s.sub == 4)))
+    // Test battles (TestBattles.h): their fast start, "End test battle", the list coming back,
+    // "As mine"'s lead, the tick once a test battle is over
     {
-        testTurbo = false;
-        stateVersion++;
-    }
-    // "End test battle": Run at every menu, A through every message, at full speed, until we're
-    // back on the map (a failed escape just runs again next turn)
-    if (testEnding)
-    {
-        if (!s.inBattle && s.field) { testEnding = false; stateVersion++; }
-        else if (s.inBattle && requests.empty())
+        const u32 testVer = tests.version();
+        TestBattles::Frame tf;
+        tf.field = s.field;
+        tf.inBattle = s.inBattle;
+        tf.menuReady = s.mode == Actions && s.sub == 4;
+        int slot = 0;
+        for (int k : {0, 1, int(FoeCentre)})
+            tf.foes[slot++] = {s.targets[k].valid, int(s.targets[k].species), int(s.targets[k].hp)};
+        tf.mayReopen = !menuOpen && !training.active() && !routeDex.active();
+        tf.instance = inst ? inst->getInstanceID() : 0;
+        tests.frame(nds, tf);
+        if (tests.version() != testVer) stateVersion++;
+        // "End test battle": Run at every menu, A through every message, at full speed, until
+        // we're back on the map (a failed escape just runs again next turn)
+        if (tests.ending() && s.inBattle && requests.empty())
         {
             if (s.mode == Actions && s.sub == 4) requests.push_back(s.canBack ? ReqBack : ReqAction + 3);   // Run (from the first Pokemon)
             else if (s.mode == Moves || s.mode == Targets) requests.push_back(ReqBack);
             else if (s.mode == Hidden && s.showMessage && tapA == 0) { tapA = 4; tapAOnMessage = true; tapAMsg = MessageHash(s); }
-        }
-    }
-    // after a test battle, back on the map: the list opens again where it was
-    if (testReopenIn > 0 && s.field && !s.inBattle && --testReopenIn == 0 && !testOpen && !menuOpen
-        && !training.active() && !routeDex.active())
-        reopenTestList();
-    // "As mine": copy our real lead (the first party copy in RAM), then ask for the battle; after
-    // it, once on the map for 30 frames (the game has written the battle's party back over ours
-    // by then), put the lead back into every party copy
-    if (testMineReq && s.field && !s.inBattle)
-    {
-        auto parties = GameData::FindParties(nds);
-        // (offsets into main RAM: u32 capacity, u32 count, then the 220-byte Pokemon)
-        if (!parties.empty() && nds->MainRAM[parties[0] + 4] > 0)
-        {
-            std::memcpy(testLead, nds->MainRAM + parties[0] + 8, sizeof testLead);
-            // which copies are ours afterwards: the same count and the same Pokemon after the lead
-            testPartyCount = nds->MainRAM[parties[0] + 4];
-            for (u32 k = 1; k < 6; k++) testPartyPids[k] = k < testPartyCount ? Rd32(nds, 0x2000000 + parties[0] + 8 + k * 220) : 0;
-            testLeadSaved = true;
-            coop.requestTestWild(testMineReq, 30, true);
-        }
-        else IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "test battle as ours: party not found");
-        testMineReq = 0;
-    }
-    if (testLeadRestoreIn > 0 && s.field && !s.inBattle && --testLeadRestoreIn == 0 && testLeadSaved)
-    {
-        int n = 0;
-        for (u32 p : GameData::FindParties(nds))
-        {
-            // only copies of our party (other parties in RAM, such as a battle's leftovers, are left alone)
-            bool ours = nds->MainRAM[p + 4] == testPartyCount;
-            for (u32 k = 1; k < testPartyCount && ours; k++) ours = Rd32(nds, 0x2000000 + p + 8 + k * 220) == testPartyPids[k];
-            if (!ours) continue;
-            std::memcpy(nds->MainRAM + p + 8, testLead, sizeof testLead);
-            n++;
-        }
-        testLeadSaved = false;
-        IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "test battle as ours: lead put back (%d party copies)", n);
-    }
-    // a test battle: ticked off when its Pokemon faints, once the battle is over
-    if (testFighting)
-    {
-        if (s.inBattle)
-        {
-            testSeenBattle = true;
-            for (int k : {0, 1, int(FoeCentre)})
-                if (s.targets[k].valid && s.targets[k].species == testFighting && s.targets[k].hp == 0) testWon = true;
-        }
-        else if (testSeenBattle)
-        {
-            // battled (won or not): that side's test is done (Fight = front, As mine = back); with
-            // both done it's ticked off and goes to the bottom of the list
-            for (TestMon& m : testMons)
-                if (m.species == testFighting && m.form == testFightingForm)
-                {
-                    (testFightingMine ? m.back : m.front) = true;
-                    m.done = m.front && m.back;
-                }
-            sortTestMons();
-            saveTestMons();
-            IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "test battle over: species %d form %d %s",
-                             testFighting, testFightingForm, testWon ? "beaten" : "not beaten");
-            testFighting = 0;
-            testSeenBattle = testWon = false;
-            if (testLeadSaved) testLeadRestoreIn = 30;   // our real lead goes back (see above)
-            testReopenIn = 20;   // and the list comes back, where it was left
-            stateVersion++;
         }
     }
     if (reportNote.expire()) stateVersion++;
@@ -1787,7 +1728,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.dex = &routeDex;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || routeDex.active()
-                   || settingsPage.isOpen() || menuOpen || testOpen || coopPage.isOpen() || vsPrompt.shown();
+                   || settingsPage.isOpen() || menuOpen || tests.isOpen() || coopPage.isOpen() || vsPrompt.shown();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         for (const auto& se : placeBanner.takeSounds())   // the postcard's stamps landing
@@ -2229,13 +2170,13 @@ void BattlePanel::openTownMap(bool fly)
 void BattlePanel::toggleTestBattles()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (state.inBattle && testFighting) { endTestBattle(); return; }   // in a test battle: end it
-    if (testOpen) testOpen = false;
+    if (state.inBattle && tests.fighting()) { endTestBattle(); return; }   // in a test battle: end it
+    if (tests.isOpen()) tests.close();
     else
     {
         if (!state.field || training.active() || routeDex.active()) return;   // on the map only
         menuOpen = false;
-        reopenTestList();
+        tests.reopen();
     }
     stateVersion++;
 }
@@ -2293,7 +2234,7 @@ void BattlePanel::applySetting(int tab, int row, int dir)
             else settingsPage.showCredits();
             break;
 #ifndef IRON_RELEASE
-        case 3: if (!state.field || state.inBattle) return; settingsPage.close(); reopenTestList(); break;
+        case 3: if (!state.field || state.inBattle) return; settingsPage.close(); tests.reopen(); break;
         case 4: if (!state.field || state.inBattle) return; settingsPage.close(); devRoom(!isDevRoomZone(routeDex.zone())); break;
         case 5: settingsPage.close(); captureFrames(); break;
 #endif
@@ -2443,14 +2384,6 @@ void BattlePanel::applySetting(int tab, int row, int dir)
     stateVersion++;
 }
 
-const char* const BattlePanel::TestProblemNames[TestProblems] =
-    {"Jitter", "Gaps", "Stray px", "Boxes", "Morph", "Colours", "Cut off", "Other"};
-const char* const BattlePanel::TestProblemWords[TestProblems] =
-    {"jitter", "gaps", "stray-pixels", "black-boxes", "morphs", "colours", "cut-off", "other"};
-// Each problem is kept per side: bits 0-7 the front, 8-15 the back ("back-<word>" in the file).
-// Older files: their ticks were made on fronts (front words), and "back-wrong" (the old catch-all
-// "Back" chip) is now the back's "other".
-
 // On a phone (or with IRON_PHONE_LAYOUT on a PC) the full-window panels (Test battles, Video
 // settings, Co-op; the route Pokedex does the same) sit in the middle: 70% of the width, with a
 // margin above and below (user, 2026-11-25: "centred, not stretched out")
@@ -2470,615 +2403,6 @@ static bool PhoneLayout()
 
 using PanelStyle::PhoneCard;   // (the full-window panels on a phone: PanelStyle.h)
 
-void BattlePanel::loadTestMons()
-{
-    // one line per Pokemon / form: "<species>[/<form>] [front-done] [back-done] [problem words...]";
-    // older files have "battled" / "beaten" (taken as the Fight test, the front) and the oldest list
-    // only the beaten species
-    struct Saved { bool front = false, back = false; u32 probs = 0; };
-    std::map<std::string, Saved> saved;
-    if (FILE* f = fopen(testFile.c_str(), "r"))
-    {
-        char line[512];
-        while (fgets(line, sizeof line, f))
-        {
-            std::istringstream in(line);
-            std::string key;
-            if (!(in >> key) || !std::isdigit((unsigned char)key[0])) continue;
-            if (key.find('/') == std::string::npos) key += "/0";
-            Saved sv;
-            sv.front = true;   // (the oldest files: the species alone)
-            std::string w;
-            bool any = false;
-            u32& probs = sv.probs;
-            while (in >> w)
-            {
-                if (!any) { sv.front = false; any = true; }
-                if (w == "battled" || w == "beaten" || w == "front-done") sv.front = true;
-                if (w == "back-done") sv.back = true;
-                for (int k = 0; k < TestProblems; k++)
-                {
-                    if (w == TestProblemWords[k]) probs |= 1u << k;
-                    if (w == std::string("back-") + TestProblemWords[k]) probs |= 1u << (TestProblems + k);
-                }
-                if (w == "back-wrong") probs |= 1u << (TestProblems + 7);
-            }
-            saved[key] = sv;
-        }
-        fclose(f);
-    }
-    testMons.clear();
-    testScroll = 0;
-    testShownCursor = -1;
-    testPress = TestPress();
-    // still pictures with idle motion (P lines: species, form, side; the game data reader): 1 front, 2 back, 3 both
-    std::map<std::pair<int, int>, int> stills;
-    const std::vector<int32_t> pictures = GameData::List(DUO_LIST_TEST_PICTURES);
-    for (size_t i = 0; i + 1 < pictures.size(); i += 2)
-    {
-        const QString side = GameData::Text(DUO_TEXT_TEST_PICTURE_SIDE, int(i / 2));
-        stills[{pictures[i], pictures[i + 1]}] = side == "both" ? 3 : side == "back" ? 2 : 1;
-    }
-    auto add = [&](TestMon m) {
-        auto it = saved.find(std::to_string(m.species) + "/" + std::to_string(m.form));
-        if (it != saved.end())
-        {
-            m.front = it->second.front;
-            m.back = it->second.back;
-            m.done = m.front && m.back;
-            m.problems = it->second.probs;
-        }
-        m.still = stills.count({m.species, m.form}) ? stills[{m.species, m.form}] : 0;
-        testMons.push_back(m);
-    };
-    // every Gen 6 Pokemon: all have sprites of ours since White 2 Upgrade went (C5), and the
-    // phone has no src/narc to look in
-    for (int sp = 650; sp <= 721; sp++)
-    {
-        TestMon m;
-        m.species = sp;
-        add(m);
-    }
-    // the forms with sprites of ours (F lines: species, form, label; the game data reader)
-    const std::vector<int32_t> forms = GameData::List(DUO_LIST_TEST_FORMS);
-    for (size_t i = 0; i + 1 < forms.size(); i += 2)
-    {
-        TestMon f;
-        f.species = forms[i];
-        f.form = forms[i + 1];
-        f.label = GameData::Text(DUO_TEXT_TEST_FORM, int(i / 2)).toStdString();
-        add(f);
-    }
-    sortTestMons();
-}
-
-// not battled yet first (in number order), battled ones at the bottom
-void BattlePanel::sortTestMons()
-{
-    std::stable_sort(testMons.begin(), testMons.end(), [](const TestMon& a, const TestMon& b) {
-        if (a.done != b.done) return !a.done;
-        return std::make_pair(a.species, a.form) < std::make_pair(b.species, b.form);
-    });
-}
-
-void BattlePanel::saveTestMons()
-{
-    if (FILE* f = fopen(testFile.c_str(), "w"))
-    {
-        for (const TestMon& m : testMons)
-        {
-            if (!m.front && !m.back && !m.problems) continue;
-            fprintf(f, "%d/%d", m.species, m.form);
-            if (m.front) fprintf(f, " front-done");
-            if (m.back) fprintf(f, " back-done");
-            if (!m.front && !m.back) fprintf(f, " not-battled");
-            for (int k = 0; k < 2 * TestProblems; k++)
-                if (m.problems & (1u << k)) fprintf(f, " %s%s", k < TestProblems ? "" : "back-", TestProblemWords[k % TestProblems]);
-            fprintf(f, "\n");
-        }
-        fclose(f);
-    }
-}
-
-void BattlePanel::startTestBattle(int i, bool mine)
-{
-    if (i < 0 || i >= int(testMons.size())) return;
-    // the game's mailbox takes species | form << 11 (as the encounter tables pack them)
-    u16 packed = u16(testMons[i].species | testMons[i].form << 11);
-    testLastSpecies = testMons[i].species;   // for "Again"
-    testLastForm = testMons[i].form;
-    testLastMine = mine;
-    testFightingMine = mine;
-    if (mine) testMineReq = packed;   // sent from frame() once our real lead is copied
-    else coop.requestTestWild(packed, 30);
-    testTurbo = true;                 // straight into the battle's menu
-    testTurboFrames = 0;
-    testFighting = testMons[i].species;
-    testFightingForm = testMons[i].form;
-    testSeenBattle = testWon = false;
-    testOpen = menuOpen = false;
-}
-
-// The list, in two views switched by the tabs at the top (or L / R):
-//   Battle    a row per Pokemon / form: its Fight button (with the STILL tag, the tick and a red
-//             count of the problems ticked), then As mine (it as our lead: its back sprite);
-//   Problems  its name, then a chip per problem (tap to tick / untick).
-// Problems can also be ticked during the battle, in the panel at the top left (paintTestQuick).
-// The list scrolls by dragging (a flick keeps it rolling, slowing down: testFling) or the wheel;
-// the D-pad's row is kept in view. On a phone (or with IRON_PHONE_LAYOUT on a PC) it fills the
-// window less the camera cutout (the on-screen controls are hidden meanwhile: hidesControls),
-// with bigger text and, in the Problems view, each row's chips on a second line.
-void BattlePanel::paintTestBattles(QPainter& p, int winW, int winH)
-{
-#if defined(__ANDROID__) || defined(IRON_PHONE_LAYOUT)
-    const bool phone = true;
-#else
-    // (IRON_PHONE_LAYOUT set: the phone layout on a PC, for checking it with panel_shot)
-    static const bool phone = qEnvironmentVariableIsSet("IRON_PHONE_LAYOUT");
-#endif
-    stepTestFling();
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(QRect(0, 0, winW, winH), QColor(12, 13, 19, 205));
-    QRect area = TouchControls::FullArea(winW, winH).toRect();
-    QRect card = phone ? PhoneCard(area) : QRect(winW * 0.04, winH * 0.06, winW * 0.92, winH * 0.88);
-    PanelStyle::DuoCard(p, card, winH * 0.03);
-    // (upright, a phone held in portrait: smaller, by the width, and a two-line header)
-    const bool upright = phone && area.height() > area.width();
-    int unit = phone ? std::max(12, upright ? area.width() / 21 : area.height() / 15) : winH / 24;
-    QFont font = p.font();
-    int n = int(testMons.size());
-    int done = 0, stills = 0;
-    for (const TestMon& m : testMons) { done += m.done; stills += m.still != 0; }
-    const bool problemsView = testView == 1;
-
-    // header: title, the two views' tabs, Close
-    QRect head(card.x() + unit * 0.6, card.y() + unit * 0.35, card.width() - unit * 1.2, unit * 1.5);
-    testClose = QRect(head.right() - unit * 4.6, head.y(), unit * 4.6, head.height());
-    PanelStyle::GameButton(p, testClose, QColor(96, 104, 128), head.height() * 0.3);
-    PanelStyle::SetGameFont(font, std::max(10, int(head.height() * 0.5)));
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, testClose, Qt::AlignCenter, "Close");
-    if (testCursor == n)
-    {
-        QPainterPath hl;
-        hl.addRoundedRect(testClose.adjusted(-4, -4, 4, 4), head.height() * 0.3 + 4, head.height() * 0.3 + 4);
-        p.setPen(QPen(PanelStyle::Duo::Pink, 4));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(hl);
-    }
-    int tabW = int(unit * (phone ? 5.2 : 5.6));
-    for (int t = 0; t < 2; t++)
-    {
-        testTabs[t] = upright ? QRect(head.x() + t * (tabW + unit / 4), head.bottom() + unit / 3, tabW, head.height())
-                              : QRect(testClose.x() - unit / 2 - (2 - t) * (tabW + unit / 4), head.y(), tabW, head.height());
-        bool on = testView == t;
-        PanelStyle::GameButton(p, testTabs[t], on ? QColor(72, 136, 232) : QColor(66, 72, 96), head.height() * 0.3);
-        PanelStyle::OutlinedText(p, testTabs[t], Qt::AlignCenter, t == 0 ? "Battle" : "Problems",
-                                 on ? Qt::white : QColor(180, 184, 200));
-    }
-    // Again: the last test once more (Fight or As mine, as it was), e.g. to tick a problem forgotten
-    testAgain = QRect();
-    int titleRight = upright ? testClose.x() - unit / 2 : testTabs[0].x() - unit / 2;
-    int lastIndex = -1;
-    for (int k = 0; k < n; k++)
-        if (testMons[k].species == testLastSpecies && testMons[k].form == testLastForm) { lastIndex = k; break; }
-    if (lastIndex >= 0)
-    {
-        const TestMon& lm = testMons[lastIndex];
-        QString lname = !lm.label.empty() ? QString::fromStdString(lm.label)
-                        : SpeciesNamed(lm.species);
-        QString label = QString("↻ Again: %1%2").arg(lname).arg(testLastMine ? " (mine)" : "");
-        PanelStyle::SetGameFont(font, std::max(9, int(head.height() * 0.42)));
-        p.setFont(font);
-        int w = std::min(QFontMetrics(font).horizontalAdvance(label) + int(unit * 1.2),
-                         upright ? head.right() - testTabs[1].right() - unit / 2 : int(card.width() * (phone ? 0.34 : 0.3)));
-        testAgain = upright ? QRect(head.right() - w, testTabs[1].y(), w, head.height()) : QRect(titleRight - w, head.y(), w, head.height());
-        PanelStyle::GameButton(p, testAgain, QColor(200, 120, 40), head.height() * 0.3);
-        PanelStyle::OutlinedText(p, testAgain.adjusted(unit / 3, 0, -unit / 3, 0), Qt::AlignCenter,
-                                 QFontMetrics(font).elidedText(label, Qt::ElideRight, w - unit));
-        if (!upright) titleRight = testAgain.x() - unit / 2;
-    }
-    PanelStyle::SetGameFont(font, std::max(10, int(unit * (phone ? 0.8 : 1.0))));
-    p.setFont(font);
-    PanelStyle::OutlinedText(p, QRect(head.x(), head.y(), titleRight - head.x(), head.height()),
-                             Qt::AlignLeft | Qt::AlignVCenter,
-                             phone ? QString("TESTS  %1 / %2").arg(done).arg(n)
-                                   : QString("TEST BATTLES  %1 / %2  ·  %3 still").arg(done).arg(n).arg(stills));
-
-    // the list
-    int footerH = phone ? 0 : int(unit * 1.4);
-    // the slider on the right (a track you can grab anywhere), the rows left of it
-    const int barW = int(unit * (phone ? 1.6 : 1.1));
-    const int headBottom = upright ? testTabs[0].bottom() : head.bottom();
-    testBody = QRect(card.x() + unit * 0.6, headBottom + unit * 0.5, card.width() - unit * 1.2 - barW - unit / 3, 0);
-    testBody.setBottom(card.bottom() - unit * 0.4 - footerH);
-    testBar = QRect(testBody.right() + unit / 3, testBody.y(), barW, testBody.height());
-    const int gap = std::max(4, unit / 4);
-    const int rh = phone ? int(unit * 1.5) : std::min(int(unit * 2.0), testBody.height() / 10 - unit / 4);   // a button
-    const bool twoLines = phone && problemsView;              // the chips under the name
-    const int chipH = phone ? int(unit * 1.15) : int(rh * 0.84);
-    // Problems: a line of chips for the front and one for the back (under the name on a phone)
-    const int rowH = !problemsView ? rh : twoLines ? rh + 2 * (gap + chipH) : 2 * chipH + gap;
-    testPitch = rowH + (problemsView ? unit * 0.6 : unit / 4);
-    testMaxScroll = std::max<qreal>(0, n * testPitch - (testBody.height() + (testPitch - rowH)));
-    if (testCursor != testShownCursor && testCursor < n && !testPress.on)   // the D-pad: keep its row in view
-    {
-        qreal top = testCursor * testPitch;
-        if (top < testScroll) testScroll = top;
-        if (top + rowH > testScroll + testBody.height()) testScroll = top + rowH - testBody.height();
-        testFlingV = 0;
-    }
-    testShownCursor = testCursor;
-    testScroll = std::clamp<qreal>(testScroll, 0, testMaxScroll);
-
-    p.save();
-    p.setClipRect(testBody);
-    testDrawn.clear();
-    auto highlight = [&](const QRect& box, qreal radius) {
-        QPainterPath hl;
-        hl.addRoundedRect(box.adjusted(-3, -3, 3, 3), radius + 3, radius + 3);
-        p.setPen(QPen(PanelStyle::Duo::Pink, 4));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(hl);
-    };
-    auto pill = [&](int right, int cy, const QString& text, const QColor& fill, const QColor& edge) {
-        QFont tf = font;
-        PanelStyle::SetGameFont(tf, std::max(9, int(rh * (phone ? 0.36 : 0.32))));
-        p.setFont(tf);
-        QFontMetrics tm(tf);
-        int w = tm.horizontalAdvance(text) + rh / 2, h = int(rh * 0.56);
-        QRect r(right - w, cy - h / 2, w, h);
-        QPainterPath pp;
-        pp.addRoundedRect(r, h / 2.0, h / 2.0);
-        p.fillPath(pp, fill);
-        p.setPen(QPen(edge, 2));
-        p.drawPath(pp);
-        PanelStyle::OutlinedText(p, r, Qt::AlignCenter, text, Qt::white);
-        p.setFont(font);
-        return r.x();
-    };
-    int firstRow = std::max(0, int(testScroll / testPitch));
-    for (int i = firstRow; i < n; i++)
-    {
-        int y = testBody.y() + int(std::round(i * testPitch - testScroll));
-        if (y > testBody.bottom()) break;
-        const TestMon& m = testMons[i];
-        TestRowRects rr;
-        rr.index = i;
-        bool cur = i == testCursor;
-        QString name = !m.label.empty() ? QString::fromStdString(m.label)
-                       : SpeciesNamed(m.species);
-        int problems = __builtin_popcount(m.problems);
-        if (!problemsView)
-        {
-            // one button (press: the test it still needs; hold: fight again; both done: choose)
-            rr.mine = QRect();
-            rr.name = QRect(testBody.x(), y, testBody.width(), rh);
-            // green: both tests done; cyan: one of them; blue: neither
-            const QColor half(36, 128, 140);
-            PanelStyle::GameButton(p, rr.name, m.done ? QColor(52, 120, 84) : (m.front || m.back) ? half : QColor(72, 96, 152), rh * 0.3);
-            PanelStyle::SetGameFont(font, std::max(10, int(rh * (phone ? 0.5 : 0.42))));
-            p.setFont(font);
-            QRect in = rr.name.adjusted(rh * 0.4, 0, -rh * 0.4, 0);
-            PanelStyle::OutlinedText(p, in, Qt::AlignLeft | Qt::AlignVCenter, QString("#%1  %2").arg(m.species).arg(name));
-            QFontMetrics fm(font);
-            // the two tests, ticked when done (the next one in yellow)
-            QString mineT = m.back ? QString("✓ As mine") : QString("As mine");
-            QString fightT = m.front ? QString("✓ Fight") : QString("Fight");
-            int mw = fm.horizontalAdvance(mineT), fw = fm.horizontalAdvance(fightT), sp = int(rh * 0.5);
-            PanelStyle::OutlinedText(p, QRect(in.right() - mw, in.y(), mw, in.height()), Qt::AlignRight | Qt::AlignVCenter, mineT,
-                                     m.back ? QColor(160, 240, 170) : m.front ? QColor(255, 224, 120) : QColor(200, 190, 230));
-            PanelStyle::OutlinedText(p, QRect(in.right() - mw - sp - fw, in.y(), fw, in.height()), Qt::AlignRight | Qt::AlignVCenter, fightT,
-                                     m.front ? QColor(160, 240, 170) : QColor(255, 224, 120));
-            int tw = mw + sp + fw;
-            int right = in.right() - tw - rh / 3;
-            if (m.still)
-                right = pill(right, rr.name.center().y(), m.still == 3 ? "STILL" : m.still == 1 ? "STILL FRONT" : "STILL BACK",
-                             QColor(214, 132, 40), QColor(255, 214, 150)) - rh / 4;
-            if (problems)
-                pill(right, rr.name.center().y(), QString("%1 problem%2").arg(problems).arg(problems == 1 ? "" : "s"),
-                     QColor(176, 52, 52), QColor(255, 170, 170));
-            PanelStyle::SetGameFont(font, std::max(9, int(rh * (phone ? 0.46 : 0.4))));
-            p.setFont(font);
-            if (cur) highlight(rr.name, rh * 0.3);
-        }
-        else
-        {
-            // the name (Fight), then a chip per problem: red when ticked
-            int nameW = twoLines ? testBody.width() : std::max(int(testBody.width() * 0.26), int(unit * 8));
-            rr.name = QRect(testBody.x(), y, nameW, twoLines ? rh : rowH);
-            PanelStyle::GameButton(p, rr.name, m.done ? QColor(52, 120, 84) : (m.front || m.back) ? QColor(36, 128, 140) : QColor(72, 96, 152), rh * 0.3);
-            PanelStyle::SetGameFont(font, std::max(10, int(rh * (phone ? 0.5 : 0.42))));
-            p.setFont(font);
-            QRect in = rr.name.adjusted(rh * 0.4, 0, -rh * 0.4, 0);
-            PanelStyle::OutlinedText(p, in, Qt::AlignLeft | Qt::AlignVCenter, QString("#%1  %2").arg(m.species).arg(name));
-            if (m.still && twoLines)
-                pill(in.right(), rr.name.center().y(), m.still == 3 ? "STILL" : m.still == 1 ? "STILL FRONT" : "STILL BACK",
-                     QColor(214, 132, 40), QColor(255, 214, 150));
-            if (cur && testCol == 0) highlight(rr.name, rh * 0.3);
-            // "Front" / "Back" labels, then each side's chips
-            int labelW = int(unit * (phone ? 2.6 : 2.4));
-            int chipsX = (twoLines ? testBody.x() : rr.name.right() + gap * 2) + labelW;
-            double chipW = double(testBody.right() - chipsX - gap * (TestProblems - 1)) / TestProblems;
-            for (int side = 0; side < 2; side++)
-            {
-                int chipsY = twoLines ? y + rh + gap + side * (chipH + gap) : y + side * (chipH + gap);
-                PanelStyle::SetGameFont(font, std::max(9, int(chipH * 0.46)));
-                p.setFont(font);
-                PanelStyle::OutlinedText(p, QRect(chipsX - labelW, chipsY, labelW - gap, chipH), Qt::AlignRight | Qt::AlignVCenter,
-                                         side ? "Back" : "Front", side ? QColor(220, 190, 255) : QColor(190, 220, 255));
-                PanelStyle::SetGameFont(font, phone ? std::max(9, std::min(16, int(chipW / 5.6)))
-                                                    : std::max(8, int(std::min(chipH * 0.42, chipW / 5.2))));
-                p.setFont(font);
-                for (int k = 0; k < TestProblems; k++)
-                {
-                    int bit = side * TestProblems + k;
-                    QRect ch(chipsX + int(k * (chipW + gap)), chipsY, int(chipW), chipH);
-                    rr.chips[bit] = ch;
-                    bool on = m.problems & (1u << bit);
-                    PanelStyle::GameButton(p, ch, on ? QColor(176, 52, 52) : QColor(58, 62, 84), chipH * 0.25);
-                    PanelStyle::OutlinedText(p, ch, Qt::AlignCenter, QString(on ? "\u2717 " : "") + TestProblemNames[k],
-                                             on ? QColor(255, 255, 255) : QColor(170, 174, 192));
-                    if (cur && testCol == bit + 1) highlight(ch, chipH * 0.25);
-                }
-            }
-        }
-        testDrawn.push_back(rr);
-    }
-    p.restore();
-    // the slider: a track, and a thumb as long as the share of the list shown (at least 2 units)
-    if (testMaxScroll > 0)
-    {
-        qreal total = n * testPitch;
-        testThumbH = std::max<qreal>(unit * 2.2, testBar.height() * testBar.height() / total);
-        qreal thumbY = testBar.y() + (testBar.height() - testThumbH) * testScroll / testMaxScroll;
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(255, 255, 255, 40));
-        p.drawRoundedRect(testBar, testBar.width() / 2.0, testBar.width() / 2.0);
-        QRectF thumb(testBar.x() + 2, thumbY, testBar.width() - 4, testThumbH);
-        p.setBrush(testPress.bar ? QColor(255, 224, 64, 230) : QColor(230, 234, 246, 210));
-        p.drawRoundedRect(thumb, thumb.width() / 2, thumb.width() / 2);
-        p.setPen(QPen(QColor(60, 64, 84), 2));   // grip lines
-        for (int k = -1; k <= 1; k++)
-        {
-            qreal gy = thumb.center().y() + k * unit * 0.22;
-            p.drawLine(QPointF(thumb.x() + thumb.width() * 0.3, gy), QPointF(thumb.right() - thumb.width() * 0.3, gy));
-        }
-    }
-    else testBar = QRect();
-    if (!phone)
-    {
-        PanelStyle::SetGameFont(font, std::max(9, int(unit * 0.55)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, QRect(card.x(), card.bottom() - unit * 1.3, card.width(), unit), Qt::AlignCenter,
-                                 n ? (problemsView ? "Up/Down or drag: Pokemon    Left/Right: Fight / problems    A or tap: fight or tick    L/R: Battle view    B: close"
-                                                   : "Up/Down or drag: Pokemon    A or tap: the next test    Y or hold: fight again    L/R: Problems view    B: close")
-                                   : "No converted Pokemon yet",
-                                 QColor(220, 220, 230));
-    }
-    // "which test?" (both done): Fight / As mine over the list
-    testChooseFight = testChooseMine = testChooseBox = QRect();
-    if (testChoose >= 0 && testChoose < int(testMons.size()))
-    {
-        const int bw = int(unit * (phone ? 6.5 : 6.0)), bh = int(unit * (phone ? 2.4 : 2.0)), pad = int(unit * 0.8);
-        testChooseBox = QRect(0, 0, bw * 2 + pad * 3, bh + pad * 3 + int(unit * 1.4));
-        testChooseBox.moveCenter(testBody.center());
-        p.setPen(QPen(QColor(255, 255, 255, 220), std::max(2, int(unit * 0.12))));
-        p.setBrush(QColor(20, 26, 40, 240));
-        p.drawRoundedRect(testChooseBox, unit * 0.6, unit * 0.6);
-        PanelStyle::SetGameFont(font, std::max(10, int(unit * 0.7)));
-        p.setFont(font);
-        const TestMon& m = testMons[testChoose];
-        QString name = !m.label.empty() ? QString::fromStdString(m.label) : SpeciesNamed(m.species);
-        PanelStyle::OutlinedText(p, QRect(testChooseBox.x(), testChooseBox.y() + pad / 2, testChooseBox.width(), int(unit * 1.4)),
-                                 Qt::AlignCenter, "Test " + name + " again:");
-        testChooseFight = QRect(testChooseBox.x() + pad, testChooseBox.bottom() - pad - bh, bw, bh);
-        testChooseMine = QRect(testChooseFight.right() + pad, testChooseFight.y(), bw, bh);
-        PanelStyle::GameButton(p, testChooseFight, QColor(72, 96, 152), bh * 0.3);
-        PanelStyle::GameButton(p, testChooseMine, QColor(120, 84, 160), bh * 0.3);
-        PanelStyle::OutlinedText(p, testChooseFight, Qt::AlignCenter, "Fight");
-        PanelStyle::OutlinedText(p, testChooseMine, Qt::AlignCenter, "As mine");
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(PanelStyle::Duo::Pink, std::max(2, int(unit * 0.15))));
-        p.drawRoundedRect(testChooseSel ? testChooseMine : testChooseFight, bh * 0.3, bh * 0.3);
-    }
-    p.restore();
-}
-
-// a row's button: the test it still needs (Fight, then As mine); a hold fights again; with both
-// done the chooser asks which
-void BattlePanel::testAct(int index, bool held)
-{
-    if (index < 0 || index >= int(testMons.size())) return;
-    const TestMon& m = testMons[index];
-    if (held) startTestBattle(index, false);
-    else if (!m.front) startTestBattle(index, false);
-    else if (!m.back) startTestBattle(index, true);
-    else { testChoose = index; testChooseSel = 0; }
-    stateVersion++;
-}
-
-// the list opened (again): read afresh (ticks, problems), but where it was left: scroll, view and
-// cursor kept (the Pokemon just battled has moved to the bottom)
-void BattlePanel::reopenTestList()
-{
-#ifdef IRON_RELEASE
-    return;   // the player build has no test battles
-#endif
-    qreal scroll = testScroll;
-    int cursor = testCursor;
-    loadTestMons();
-    testScroll = scroll;
-    testCursor = std::clamp(cursor, 0, std::max(0, int(testMons.size()) - 1));
-    testShownCursor = testCursor;   // (no jump: the scroll stays as it was)
-    testOpen = true;
-    stateVersion++;
-}
-
-// the slider: the thumb's centre goes to the finger (top of the track = the list's start, bottom
-// = its end)
-void BattlePanel::testScrollToBar(int y)
-{
-    qreal span = testBar.height() - testThumbH;
-    if (span <= 0 || testMaxScroll <= 0) return;
-    qreal f = std::clamp<qreal>((y - testBar.y() - testThumbH / 2) / span, 0, 1);
-    testScroll = f * testMaxScroll;
-    testFlingV = 0;
-    stateVersion++;
-}
-
-// a flick keeps the list rolling: its speed falls off over about a second (friction), it stops
-// at the ends, at a touch, or when slow
-void BattlePanel::stepTestFling()
-{
-    if (testFlingV == 0) return;
-    auto now = std::chrono::steady_clock::now();
-    qreal dt = std::min<qreal>(0.05, std::chrono::duration<qreal>(now - testFlingAt).count());
-    testFlingAt = now;
-    testScroll += testFlingV * dt;
-    testFlingV *= std::exp(-2.6 * dt);
-    if (testScroll <= 0 || testScroll >= testMaxScroll || std::abs(testFlingV) < 30) testFlingV = 0;
-    testScroll = std::clamp<qreal>(testScroll, 0, testMaxScroll);
-}
-
-// a tap on the list (lifted without dragging): the tabs, Close, Fight, As mine, a problem chip
-void BattlePanel::testTap(int x, int y, bool held)
-{
-    if (testChoose >= 0)
-    {
-        const int i = testChoose;
-        testChoose = -1;
-        if (testChooseFight.contains(x, y)) startTestBattle(i, false);
-        else if (testChooseMine.contains(x, y)) startTestBattle(i, true);
-        stateVersion++;
-        return;   // (a tap elsewhere just closes it)
-    }
-    if (testClose.contains(x, y)) { testOpen = false; stateVersion++; return; }
-    if (testAgain.contains(x, y))
-    {
-        for (int k = 0; k < int(testMons.size()); k++)
-            if (testMons[k].species == testLastSpecies && testMons[k].form == testLastForm)
-            {
-                startTestBattle(k, testLastMine);
-                break;
-            }
-        stateVersion++;
-        return;
-    }
-    for (int t = 0; t < 2; t++)
-        if (testTabs[t].contains(x, y)) { testView = t; testCol = 0; stateVersion++; return; }
-    if (!testBody.contains(x, y)) return;
-    for (const TestRowRects& rr : testDrawn)
-    {
-        if (rr.index < 0 || rr.index >= int(testMons.size())) continue;
-        if (rr.name.contains(x, y))
-        {
-            if (testView == 0) testAct(rr.index, held);
-            else startTestBattle(rr.index);
-            stateVersion++;
-            return;
-        }
-        for (int k = 0; k < 2 * TestProblems; k++)
-            if (rr.chips[k].contains(x, y))
-            {
-                testCursor = testShownCursor = rr.index;   // (no jump: it's on the screen)
-                testCol = k + 1;
-                testMons[rr.index].problems ^= 1u << k;
-                saveTestMons();
-                stateVersion++;
-                return;
-            }
-    }
-}
-
-// In a test battle: a small panel at the top left with the tested Pokemon's problem chips (tap to
-// tick / untick, saved at once) and End test, so problems are noted while watching the sprite.
-void BattlePanel::paintTestQuick(QPainter& p, const QRectF& safe)
-{
-    for (QRect& r : testQuickChips) r = QRect();
-    testQuickEnd = QRect();
-    if (!state.inBattle || !testFighting || testEnding || state.subMenu) return;
-    if (safe.height() > safe.width() && battleRegionTop > 0) { paintTestNotch(p, safe); return; }   // upright
-    TestMon* m = nullptr;
-    for (TestMon& t : testMons)
-        if (t.species == testFighting && t.form == testFightingForm) { m = &t; break; }
-    if (!m) return;
-    // upright (portrait): a wide 4 x 2 grid under the DS's view (it would cover our own Pokemon
-    // at the top left), in the extra world shown below it; else the top left, 2 x 4
-    const bool upright = safe.height() > safe.width();
-    const qreal u = std::max<qreal>(9, (upright ? safe.width() * 1.6 : safe.height()) / 34);   // a chip's text height
-    const int cols = upright ? 4 : 2, rows = TestProblems / cols, gap = std::max(3, int(u / 3));
-    const int cw = upright ? int((safe.width() - u * 2.2 - (cols - 1) * gap) / cols) : int(u * 5.4), ch = int(u * 2.0);
-    // (sideways: under the round button, which is top left in battle)
-    const int below = upright ? 0 : std::max(24, int(safe.height() * 0.085 * 0.75)) + int(safe.height() * 0.03);
-    QRect box(int(safe.x() + u * 0.6), int(safe.y() + u * 0.6) + below, cols * cw + (cols - 1) * gap + int(u),
-              int(u * 1.9) + (rows + 1) * (ch + gap) + int(u * 0.5));
-    testDrawerKnob = QRect();
-    if (upright)
-    {
-        // a drawer that slides down from the top edge: closed, only its knob (top left) shows;
-        // a tap on the knob opens / closes it (eased, ~0.22 s)
-        qreal t = std::clamp<qreal>(testDrawerClock.isValid() ? testDrawerClock.elapsed() / 220.0 : 1.0, 0, 1);
-        qreal e = 1 - (1 - t) * (1 - t) * (1 - t);
-        qreal open = testDrawerOpen ? e : 1 - e;
-        testDrawerMoving = t < 1;
-        box.moveTop(int(safe.y() - box.height() * (1 - open)));
-        int kw = int(u * 7.5), kh = int(u * 2.2);
-        testDrawerKnob = QRect(box.x(), box.bottom() + 1, kw, kh);
-    }
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    QPainterPath bp;
-    bp.addRoundedRect(box, u * 0.6, u * 0.6);
-    p.fillPath(bp, QColor(14, 16, 28, 190));
-    p.setPen(QPen(QColor(255, 255, 255, 160), 2));
-    p.drawPath(bp);
-    QFont font = p.font();
-    PanelStyle::SetGameFont(font, std::max(9, int(u * 0.95)));
-    p.setFont(font);
-    QString name = !m->label.empty() ? QString::fromStdString(m->label)
-                   : SpeciesNamed(m->species);
-    // the side on the screen: the foe's front (Fight), or our back (As mine)
-    const int side = testFightingMine ? 1 : 0;
-    PanelStyle::OutlinedText(p, QRect(box.x() + u * 0.5, box.y() + u * 0.3, box.width() - u, u * 1.4),
-                             Qt::AlignLeft | Qt::AlignVCenter, name + (side ? "  \u00B7 back" : "  \u00B7 front"));
-    PanelStyle::SetGameFont(font, std::max(8, int(u * 0.85)));
-    p.setFont(font);
-    int x0 = box.x() + int(u * 0.5), y0 = box.y() + int(u * 1.9);
-    for (int k = 0; k < TestProblems; k++)
-    {
-        QRect r(x0 + (k % cols) * (cw + gap), y0 + (k / cols) * (ch + gap), cw, ch);
-        testQuickChips[k] = r;
-        bool on = m->problems & (1u << (side * TestProblems + k));
-        PanelStyle::GameButton(p, r, on ? QColor(176, 52, 52) : QColor(58, 62, 84), ch * 0.3);
-        PanelStyle::OutlinedText(p, r, Qt::AlignCenter, QString(on ? "✗ " : "") + TestProblemNames[k],
-                                 on ? Qt::white : QColor(190, 194, 210));
-    }
-    testQuickEnd = QRect(x0, y0 + rows * (ch + gap), cols * cw + (cols - 1) * gap, ch);
-    PanelStyle::GameButton(p, testQuickEnd, QColor(150, 110, 60), ch * 0.3);
-    PanelStyle::OutlinedText(p, testQuickEnd, Qt::AlignCenter, "End test (B)");
-    if (!testDrawerKnob.isNull())
-    {
-        // the drawer's knob: a tab under its left end
-        QPainterPath kp;
-        kp.addRoundedRect(testDrawerKnob, testDrawerKnob.height() * 0.45, testDrawerKnob.height() * 0.45);
-        p.fillPath(kp, QColor(14, 16, 28, 220));
-        p.setPen(QPen(QColor(64, 200, 255), 2));
-        p.drawPath(kp);
-        int probs = __builtin_popcount(m->problems >> (side * TestProblems) & 0xFFu);
-        PanelStyle::OutlinedText(p, testDrawerKnob, Qt::AlignCenter,
-                                 QString(testDrawerOpen ? "\u25B2 Problems" : "\u25BC Problems") + (probs ? QString(" (%1)").arg(probs) : QString()),
-                                 QColor(200, 236, 255));
-        if (!testDrawerOpen && !testDrawerMoving)   // closed: nothing else of it is on the screen
-        {
-            for (QRect& r : testQuickChips) r = QRect();
-            testQuickEnd = QRect();
-        }
-    }
-    p.restore();
-}
-
 // --- the remote control for tests (IronControl.h) --------------------------------------------
 
 // The analog stick / fast forward's movement (IronStick.h): on the map and free to walk (no field
@@ -3090,7 +2414,7 @@ BattlePanel::MoveCtx BattlePanel::moveContext(NDS* nds)
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
     // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
-    const bool ours = menus.shown() || (menuOpen && PhoneLayout()) || settingsPage.isOpen() || testOpen || coopPage.isOpen() || routeDex.active() || newGame.shown()
+    const bool ours = menus.shown() || (menuOpen && PhoneLayout()) || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || routeDex.active() || newGame.shown()
         || teamPreview.shown() || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
     if (state.field && !fieldEventNow && !ours)
         if (u32 ps = routeDex.playerState(nds))
@@ -3391,6 +2715,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
+    o["tests"] = tests.state();   // Test battles (TestBattles.h)
     o["vs"] = state.vs;
     o["waiting_partner"] = state.waitingPartner;
     QJsonArray toasts;
@@ -3405,7 +2730,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
         auto rect = [](const QRect& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
         QJsonObject fm{{"open", menuOpen}, {"button", rect(menuButtonRect)}, {"close", rect(menuCloseRect)}, {"card", rect(menuCard)},
                        {"cursor", menuCursor}, {"scroll", menuScroll}, {"max_scroll", menuMaxScroll}, {"phone", PhoneLayout()},
-                       {"settings_open", settingsPage.isOpen()}, {"test_open", testOpen},
+                       {"settings_open", settingsPage.isOpen()}, {"test_open", tests.isOpen()},
                        // Engine 12: the Settings page's tab and its row count (the Game tab has 3 rows
                        // only for a developer: "Battles on the engine")
                        {"settings_tab", settingsPage.tab()}, {"settings_rows", settingsPage.rowCount()}, {"settings_cursor", settingsPage.cursor()},
@@ -3789,7 +3114,7 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         // Cheren (screen 95), Bianca's tier deck after her lesson (screen 96)
         StoryPages::Field f;
         f.playerState = (state.field && !state.inBattle) ? routeDex.playerState(nds) : 0;
-        f.free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !testOpen && !loadingScreen.up();
+        f.free = !fieldEventNow && !menus.busy() && !training.active() && !settingsPage.isOpen() && !menuOpen && !tests.isOpen() && !loadingScreen.up();
         f.zone = routeDex.zone();
         f.devRoom = isDevRoomZone(f.zone);
         f.affixes = !(gameSettings & NewGameSetup::NoAffixes);
@@ -3819,38 +3144,13 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         mask = 0xFFF;   // the game gets no buttons meanwhile
         return;
     }
-    if (testOpen)
+    if (tests.isOpen())   // Test battles' list (TestBattles.h): every button is its own
     {
         u32 pressedNow = lastPad & ~mask;
         lastPad = mask;
-        int n = int(testMons.size());   // rows, then Close (n)
-        if (pressedNow & Up) testCursor = (testCursor + n) % (n + 1);
-        if (pressedNow & Down) testCursor = (testCursor + 1) % (n + 1);
-        const u32 BtnL = 1 << 9, BtnR = 1 << 8;
-        const u32 BtnY = 1 << 11;
-        if (testChoose >= 0)   // the "which test?" chooser takes the buttons
-        {
-            if (pressedNow & (Left | Right)) testChooseSel ^= 1;
-            if (pressedNow & BtnA) { const int i = testChoose; testChoose = -1; startTestBattle(i, testChooseSel == 1); }
-            if (pressedNow & BtnB) testChoose = -1;
-            if (pressedNow) stateVersion++;
-            return;
-        }
-        if (pressedNow & (BtnL | BtnR)) { testView ^= 1; testCol = 0; }   // Battle <-> Problems
-        const int cols = testView == 0 ? 1 : 2 * TestProblems + 1;   // the button | Fight, front chips, back chips
-        if (pressedNow & Left) testCol = (testCol + cols - 1) % cols;
-        if (pressedNow & Right) testCol = (testCol + 1) % cols;
-        if (testCol >= cols) testCol = 0;
-        if (pressedNow & BtnA)
-        {
-            if (testCursor >= n) testOpen = false;
-            else if (testView == 0) testAct(testCursor, false);
-            else if (testCol == 0) startTestBattle(testCursor);
-            else { testMons[testCursor].problems ^= 1u << (testCol - 1); saveTestMons(); }
-        }
-        if ((pressedNow & BtnY) && testView == 0 && testCursor < n) testAct(testCursor, true);   // Y: fight again
-        if (pressedNow & BtnB) testOpen = false;
-        if (pressedNow) stateVersion++;
+        const u32 testVer = tests.version();
+        tests.buttons(pressedNow);
+        if (tests.version() != testVer) stateVersion++;
         mask = 0xFFF;   // the game gets no buttons meanwhile
         return;
     }
@@ -3949,7 +3249,7 @@ bool BattlePanel::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
     return champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || state.inBattle || (state.battleLoaded && (state.showMessage || !abilityTabs.empty())) || training.active() || routeDex.active() || routeDex.toastVisible()
-        || textUI.isVisible() || state.field || settingsPage.isOpen() || testOpen || coopPage.isOpen() || titleScreen.up() || !coopLine.isEmpty() || loadingScreen.animating() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
+        || textUI.isVisible() || state.field || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || titleScreen.up() || !coopLine.isEmpty() || loadingScreen.animating() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
 }
 
 bool BattlePanel::wantsPoint(int x, int y)
@@ -3963,15 +3263,14 @@ bool BattlePanel::wantsPoint(int x, int y)
     if (state.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
     if (vsPrompt.hit(x, y)) return true;   // Engine 5: a VS challenge
-    if (coopPage.isOpen() || testOpen || routeDex.active()) return true;   // the co-op page and the lists take every tap
+    if (coopPage.isOpen() || tests.isOpen() || routeDex.active()) return true;   // the co-op page and the lists take every tap
     if (settingsPage.isOpen()) return settingsPage.wants(x, y);
     if (state.inBattle && (sidePanel || driveHidden)) return true;   // the Bag / Pokemon panel takes every touch
     if (state.inBattle)
     {
         if (menuButtonRect.contains(x, y) || menuOpen) return true;   // the round button (Debug report)
         if (hitFF(x, y)) return true;   // >> (also while a message is up)
-        if (testQuickEnd.contains(x, y) || testDrawerKnob.contains(x, y)) return true;   // a test battle's panel
-        for (const QRect& r : testQuickChips) if (r.contains(x, y)) return true;
+        if (tests.quickHit(x, y)) return true;   // a test battle's panel
         for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
             if (r.contains(x, y) && affixInfo.count(id) && affixInfo.at(id).rarity > 0) return true;
         if (state.mode == Hidden || overlayVisible || faintShown || state.subMenu) return false;
@@ -3990,7 +3289,7 @@ bool BattlePanel::tapAnywhere()
 {
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || menus.shown()) return false;   // (never Confirm, never A)
-    if (settingsPage.isOpen() || testOpen || coopPage.isOpen() || menuOpen || training.active() || routeDex.active()) return false;
+    if (settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || menuOpen || training.active() || routeDex.active()) return false;
     if (state.engineEnding && !overlayVisible) { pressTapA(false); return true; }   // the closing's last wait
     // (the battle's opening messages, "A wild Patrat appeared!", come while the battle code is
     // loaded but before the menu is found: inBattle is still false then, and the tap went to the
@@ -4023,14 +3322,14 @@ void BattlePanel::pressTapA(bool onMessage)
 bool BattlePanel::turbo()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return testTurbo || testEnding || loadingScreen.up() || controlTurbo || caught.turbo();
+    return tests.turbo() || loadingScreen.up() || controlTurbo || caught.turbo();
 }
 
 // the round button's "End test battle" (or the B key in a test battle): Run, as fast as possible
 void BattlePanel::endTestBattle()
 {
-    if (!state.inBattle || !testFighting) return;
-    testEnding = true;
+    if (!state.inBattle || !tests.fighting()) return;
+    tests.end();
     menuOpen = false;
     stateVersion++;
 }
@@ -4040,7 +3339,7 @@ bool BattlePanel::hidesControls()
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || caught.shown()) return true;   // Pick four's screen / the setup page / the caught screen: touch / the controller
     if (menus.shown() && PhoneLayout()) return true;            // our menu screens on a phone: touch-sized, no DS buttons
-    if (testOpen || routeDex.active() || settingsPage.isOpen() || coopPage.isOpen()) return true;   // panels played by touch: drag, tap, Close
+    if (tests.isOpen() || routeDex.active() || settingsPage.isOpen() || coopPage.isOpen()) return true;   // panels played by touch: drag, tap, Close
     if (menuOpen && PhoneLayout()) return true;   // the phone menu's card (its tiles reach over the controls)
     if (affixScreens.phoneSummary() && !state.inBattle) return true;   // Engine 9: the phone summary has its own buttons
     if (state.inBattle && affixPopup >= 0 && affixPopupBig) return true;   // Engine 9: the phone's affix card in the middle
@@ -4067,7 +3366,7 @@ bool BattlePanel::selectionScreen()
 bool BattlePanel::fullOverlay()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return training.active() || routeDex.active() || settingsPage.isOpen() || testOpen || coopPage.isOpen();
+    return training.active() || routeDex.active() || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen();
 }
 
 bool BattlePanel::trainingOpen()
@@ -4151,13 +3450,12 @@ u32 BattlePanel::version()
         if (bannerClock.elapsed() > 6500) { bannerClock.invalidate(); bannerRect = QRect(); }
         stateVersion++;
     }
-    if (testOpen && testFlingV != 0) stateVersion++;                              // the test list rolls
+    if (tests.animating()) stateVersion++;                                        // the test list rolls, its drawer slides
     if (menuOpen && menuFlingV != 0) stateVersion++;                              // so does the phone menu
-    if (testDrawerMoving) stateVersion++;                                         // the problems drawer slides
     if (loadingScreen.animating()) stateVersion++;                                // the quick start's cover: its spinner, its fade
     if (routeDex.rolling() || menus.animating()) stateVersion++;                  // so does the route Pokedex
     if (msgFading || (flashOn && state.inBattle && state.mode == Targets) || sideSliding || wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
-    return stateVersion + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version();   // any one changing redraws
+    return stateVersion + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version();   // any one changing redraws
 }
 
 void BattlePanel::drag(int x, int y)
@@ -4182,18 +3480,11 @@ void BattlePanel::drag(int x, int y)
     if (routeDex.active()) { routeDex.touchMove(x - routeDexOff.x(), y - routeDexOff.y()); stateVersion++; return; }
     if (affixScreens.drag(x, y)) { stateVersion++; return; }   // the summary: a move held and dragged onto another (SummaryExtras.inl)
     if (settingsPage.dragTo(y)) { stateVersion++; return; }   // the Credits page scrolled
-    if (testOpen && testPress.on && testPress.bar) { testScrollToBar(y); return; }
-    if (testOpen && testPress.on)
+    if (tests.isOpen() && tests.pressed())   // Test battles' list: a drag scrolls it
     {
-        int dy = y - testPress.start.y();
-        if (!testPress.dragged && std::abs(dy) < std::max<qreal>(10, testPitch * 0.2)) return;
-        testPress.dragged = true;
-        qreal s = std::clamp<qreal>(testPress.startScroll - dy, 0, testMaxScroll);
-        if (s != testScroll) { testScroll = s; stateVersion++; }
-        auto now = std::chrono::steady_clock::now();
-        testPress.samples.push_back({now, qreal(y)});
-        while (testPress.samples.size() > 2 && now - testPress.samples.front().first > std::chrono::milliseconds(120))
-            testPress.samples.erase(testPress.samples.begin());
+        const u32 testVer = tests.version();
+        tests.dragTo(y);
+        if (tests.version() != testVer) stateVersion++;
         return;
     }
     if (!state.inBattle) { textUI.drag(x, y); return; }
@@ -4232,7 +3523,7 @@ void BattlePanel::release(int x, int y)
                 if (std::abs(v) > 200) { menuFlingV = std::clamp<qreal>(v, -12000, 12000); menuFlingAt = std::chrono::steady_clock::now(); }
             }
         }
-        menuPress = TestPress();
+        menuPress = TestBattles::TestPress();
         if (tap) menuTap(x, y);
         stateVersion++;
         return;
@@ -4243,29 +3534,7 @@ void BattlePanel::release(int x, int y)
         stateVersion++;
         return;
     }
-    if (testPress.on)
-    {
-        bool tap = testOpen && !testPress.dragged && !testPress.stoppedFling && !testPress.bar && x >= 0 && y >= 0;   // (x < 0: lost)
-        if (testPress.bar) { testPress = TestPress(); stateVersion++; return; }
-        if (testOpen && testPress.dragged && testPress.samples.size() >= 2)
-        {
-            // a flick: keep rolling at the finger's speed over its last ~0.1 s
-            auto& a = testPress.samples.front();
-            auto& b = testPress.samples.back();
-            qreal dt = std::chrono::duration<qreal>(b.first - a.first).count();
-            bool recent = std::chrono::steady_clock::now() - b.first < std::chrono::milliseconds(80);
-            if (dt > 0.01 && recent)
-            {
-                qreal v = -(b.second - a.second) / dt;   // scroll pixels a second
-                if (std::abs(v) > 200) { testFlingV = std::clamp<qreal>(v, -12000, 12000); testFlingAt = std::chrono::steady_clock::now(); }
-            }
-        }
-        const bool held = std::chrono::steady_clock::now() - testPress.at >= std::chrono::milliseconds(450);
-        testPress = TestPress();
-        if (tap) testTap(x, y, held);
-        stateVersion++;
-        return;
-    }
+    if (tests.pressed()) { tests.release(x, y); stateVersion++; return; }   // Test battles' list: a tap acts, a flick rolls
     if (!state.inBattle) { textUI.release(x, y); return; }
     if (movePress < 0) return;
     holdTick();   // (held long enough by now: its details, never picked)
@@ -4288,12 +3557,7 @@ void BattlePanel::wheel(int steps)
         stateVersion++;
         return;
     }
-    if (testOpen)
-    {
-        testScroll = std::clamp<qreal>(testScroll + steps * testPitch, 0, testMaxScroll);
-        stateVersion++;
-        return;
-    }
+    if (tests.isOpen()) { tests.wheelBy(steps); stateVersion++; return; }
     if (!state.inBattle) textUI.wheel(steps);
 }
 
@@ -4412,7 +3676,7 @@ bool BattlePanel::click(int x, int y)
     // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
     // an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
     // when let go (release). Settings, Game "Hold a sprite to see its artists" off: nothing.
-    if (state.inBattle && state.mode != Hidden && SpriteCredits::HoldEnabled() && !menuOpen && !settingsPage.isOpen() && !testOpen
+    if (state.inBattle && state.mode != Hidden && SpriteCredits::HoldEnabled() && !menuOpen && !settingsPage.isOpen() && !tests.isOpen()
         && !coopPage.isOpen() && topScreenShown && !battleUpright)
     {
         // (>> and the round button sit over the foes' corner: a tap there is theirs, 2026-12-03: the
@@ -4465,47 +3729,19 @@ bool BattlePanel::click(int x, int y)
         stateVersion++;
         return true;
     }
-    if (testOpen)
-    {
-        // decided when lifted (release): a tap acts, a drag scrolls the list
-        testPress = TestPress();
-        testPress.on = true;
-        testPress.at = std::chrono::steady_clock::now();
-        testPress.start = QPoint(x, y);
-        testPress.startScroll = testScroll;
-        testPress.stoppedFling = testFlingV != 0;   // a touch stops a roll (and isn't a tap)
-        testFlingV = 0;
-        testPress.samples.clear();
-        testPress.samples.push_back({std::chrono::steady_clock::now(), qreal(y)});
-        if (testBar.adjusted(-testBar.width() / 2, 0, testBar.width(), 0).contains(x, y))   // (a generous target)
-        {
-            testPress.bar = true;   // the slider: the list follows the finger along the track
-            testScrollToBar(y);
-        }
-        return true;   // the list takes every touch while it's open
-    }
+    if (tests.isOpen()) { tests.press(x, y); return true; }   // Test battles' list: decided when lifted; it takes every touch
     if (settingsPage.isOpen()) { settingsPage.touch(x, y); stateVersion++; return true; }   // every touch is the page's
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
-    if (state.inBattle && testFighting && !(menuOpen && PhoneLayout()))   // (not under the phone menu's card)
+    if (state.inBattle && tests.fighting() && !(menuOpen && PhoneLayout()))   // (not under the phone menu's card)
     {
-        if (testDrawerKnob.contains(x, y))   // upright: open / close the problems drawer
+        bool endNow = false;
+        const u32 testVer = tests.version();
+        if (tests.quickTouch(x, y, endNow))
         {
-            testDrawerOpen = !testDrawerOpen;
-            testDrawerClock.start();
-            stateVersion++;
+            if (endNow) endTestBattle();
+            if (tests.version() != testVer) stateVersion++;
             return true;
         }
-        if (testQuickEnd.contains(x, y)) { endTestBattle(); return true; }
-        for (int k = 0; k < TestProblems; k++)
-            if (testQuickChips[k].contains(x, y))
-            {
-                for (TestMon& m : testMons)
-                    if (m.species == testFighting && m.form == testFightingForm)
-                        m.problems ^= 1u << ((testFightingMine ? TestProblems : 0) + k);   // the side on the screen
-                saveTestMons();
-                stateVersion++;
-                return true;
-            }
     }
     // the round button: on the map, and in battle (only Debug report there)
     if ((state.inBattle || state.field) && !training.active() && !routeDex.active())
@@ -4522,7 +3758,7 @@ bool BattlePanel::click(int x, int y)
         if (menuOpen && PhoneLayout())
         {
             // the phone page: decided when lifted (release: a tap acts, a drag scrolls the tiles)
-            menuPress = TestPress();
+            menuPress = TestBattles::TestPress();
             menuPress.on = true;
             menuPress.at = std::chrono::steady_clock::now();
             menuPress.start = QPoint(x, y);
@@ -4656,109 +3892,6 @@ void DockCell(QPainter& p, const QRectF& r, const QColor& col, qreal s, bool ena
 }
 }
 
-// Upright test battles: a notch on the battle panel's top edge, at its right end. A tap slides the
-// problems panel up from behind the battle panel; its End test button then sits where the notch
-// was (notch, then End test: the same spot), and the notch rides on the panel's top edge (a tap
-// there closes it). The chips tick the side on the screen (front for Fight, back for As mine).
-void BattlePanel::paintTestNotch(QPainter& p, const QRectF& full)
-{
-    TestMon* m = nullptr;
-    for (TestMon& t : testMons)
-        if (t.species == testFighting && t.form == testFightingForm) { m = &t; break; }
-    if (!m) return;
-    const int side = testFightingMine ? 1 : 0;
-    const QColor cyan(64, 200, 255);
-    const qreal W = full.width(), u = W / 100.0, Y0 = battleRegionTop;
-    qreal t = std::clamp<qreal>(testDrawerClock.isValid() ? testDrawerClock.elapsed() / 220.0 : 1.0, 0, 1);
-    qreal e = 1 - (1 - t) * (1 - t) * (1 - t);
-    const qreal open = testDrawerOpen ? e : 1 - e;
-    testDrawerMoving = t < 1;
-    const qreal chipH = 8 * u, gap = 1.6 * u, notchW = 28 * u, notchH = 6.5 * u;
-    const qreal panelH = 2 * u + 5 * u + 3 * (chipH + gap) + 2 * u;
-    const QRectF panel(full.x() + 2 * u, Y0 - panelH * open, W - 4 * u, panelH + 4 * u);
-    QFont font = p.font();
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    if (open > 0.001)
-    {
-        p.save();
-        p.setClipRect(QRectF(full.x(), full.y(), W, Y0 - full.y()));   // it comes out from behind the battle panel
-        QPainterPath pp;
-        pp.addRoundedRect(panel, 3 * u, 3 * u);
-        QLinearGradient g(panel.topLeft(), panel.bottomLeft());
-        g.setColorAt(0, QColor(40, 43, 50));
-        g.setColorAt(0.15, QColor(20, 22, 27));
-        g.setColorAt(1, QColor(10, 11, 14));
-        p.fillPath(pp, g);
-        p.setPen(QPen(QColor(110, 116, 128), std::max<qreal>(1.5, u * 0.4)));
-        p.drawPath(pp);
-        p.setPen(QPen(cyan, std::max<qreal>(1.2, u * 0.3), Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(QPointF(panel.left() + 4 * u, panel.top() + 1.2 * u), QPointF(panel.right() - notchW - 4 * u, panel.top() + 1.2 * u));
-        QString name = !m->label.empty() ? QString::fromStdString(m->label)
-                       : SpeciesNamed(m->species);
-        PanelStyle::SetGameFont(font, std::max(9, int(4 * u)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, QRectF(panel.left() + 3 * u, panel.top() + 2.2 * u, panel.width() - notchW - 6 * u, 5 * u).toRect(),
-                                 Qt::AlignLeft | Qt::AlignVCenter, name + (side ? "  \u00B7 back" : "  \u00B7 front"), QColor(200, 236, 255));
-        const int cols = 4;
-        const qreal cw = (panel.width() - 6 * u - (cols - 1) * gap) / cols;
-        const qreal y0 = panel.top() + 7.5 * u;
-        PanelStyle::SetGameFont(font, std::max(8, int(3.4 * u)));
-        p.setFont(font);
-        const bool live = testDrawerOpen && open > 0.98;   // taps only once it's out
-        for (int k = 0; k < TestProblems; k++)
-        {
-            QRectF r(panel.left() + 3 * u + (k % cols) * (cw + gap), y0 + (k / cols) * (chipH + gap), cw, chipH);
-            if (live) testQuickChips[k] = r.toRect();
-            bool on = m->problems & (1u << (side * TestProblems + k));
-            PanelStyle::GameButton(p, r.toRect(), on ? QColor(176, 52, 52) : QColor(58, 62, 84), chipH * 0.3);
-            PanelStyle::OutlinedText(p, r.toRect(), Qt::AlignCenter, QString(on ? "\u2717 " : "") + TestProblemNames[k],
-                                     on ? Qt::white : QColor(190, 194, 210));
-        }
-        // End test at the bottom right: where the notch is when it's closed
-        QRectF end(full.right() - 2 * u - notchW, y0 + 2 * (chipH + gap), notchW, chipH);
-        if (live) testQuickEnd = end.toRect();
-        PanelStyle::GameButton(p, end.toRect(), QColor(150, 110, 60), chipH * 0.3);
-        PanelStyle::OutlinedText(p, end.toRect(), Qt::AlignCenter, "End test");
-        p.restore();
-    }
-    // the notch: a tab on top of the battle panel's edge (closed) or of the problems panel's (open)
-    const qreal notchY = (open > 0.001 ? panel.top() : Y0) - notchH + 0.5 * u;
-    QRectF notch(full.right() - 2 * u - notchW, notchY, notchW, notchH);
-    QPainterPath np;
-    np.addRoundedRect(notch.adjusted(0, 0, 0, 2 * u), 2.4 * u, 2.4 * u);
-    p.save();
-    p.setClipRect(QRectF(notch.left() - 2, notch.top() - 2, notch.width() + 4, notch.height() + 2));   // (only the top corners rounded)
-    QLinearGradient ng(notch.topLeft(), notch.bottomLeft());
-    ng.setColorAt(0, QColor(52, 56, 64));
-    ng.setColorAt(1, QColor(22, 24, 29));
-    p.fillPath(np, ng);
-    p.setPen(QPen(QColor(110, 116, 128), std::max<qreal>(1.5, u * 0.4)));
-    p.drawPath(np);
-    p.restore();
-    // its chevron (up: opens, down: closes) and how many problems are ticked on this side
-    QPainterPath chev;
-    qreal cx = notch.center().x(), cy = notch.center().y() + 0.3 * u, aw = 2.2 * u, ah = 1.1 * u * (testDrawerOpen ? -1 : 1);
-    chev.moveTo(cx - aw, cy + ah);
-    chev.lineTo(cx, cy - ah);
-    chev.lineTo(cx + aw, cy + ah);
-    p.setPen(QPen(cyan, std::max<qreal>(2, u * 0.8), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(chev);
-    int probs = __builtin_popcount(m->problems >> (side * TestProblems) & 0xFFu);
-    if (probs)
-    {
-        QRectF badge(notch.right() - 6 * u, notch.top() + 1 * u, 4.4 * u, 4.4 * u);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(200, 52, 52));
-        p.drawEllipse(badge);
-        PanelStyle::SetGameFont(font, std::max(8, int(3 * u)));
-        p.setFont(font);
-        PanelStyle::OutlinedText(p, badge.toRect(), Qt::AlignCenter, QString::number(probs));
-    }
-    testDrawerKnob = notch.toRect();
-    p.restore();
-}
 
 // upright battles: the lower part of the screen as a C-Gear-style panel (black, a metal edge and
 // a cyan light line along its top, a faint grid of lines)
@@ -5768,7 +4901,7 @@ int BattlePanel::menuFirst() const
 {
     // in battle only Debug report and Capture frames (the rest needs the map); in a test battle
     // also End test battle
-    return state.inBattle && testFighting ? MenuTestBattles : state.inBattle ? MenuDebugReport : 0;
+    return state.inBattle && tests.fighting() ? MenuTestBattles : state.inBattle ? MenuDebugReport : 0;
 }
 
 // The player build (IRON_RELEASE, docs/RELEASE.md) shows no developer items: the dev room, test
@@ -5805,7 +4938,7 @@ void BattlePanel::setMenuOpen(bool open)
         menuScroll = 0;
         menuFlingV = 0;
     }
-    menuPress = TestPress();
+    menuPress = TestBattles::TestPress();
     menuOpen = open;
 }
 
@@ -5825,7 +4958,7 @@ void BattlePanel::menuActivate(int i)
     }
     else if (i == MenuDevRoom) devRoom(!isDevRoomZone(routeDex.zone()));
     else if (i == MenuTestBattles && state.inBattle) endTestBattle();   // in a test battle: End test battle
-    else if (i == MenuTestBattles) { reopenTestList(); }
+    else if (i == MenuTestBattles) { tests.reopen(); }
     else if (i == MenuDebugReport) saveReport("the player picked Debug report");
     else if (i == MenuBattleLog) saveBattleLog();
     else captureFrames();
@@ -5862,7 +4995,7 @@ void BattlePanel::stepMenuFling()
 void BattlePanel::paintMenuPhone(QPainter& p, int winW, int winH)
 {
     const bool inCoop = coop.status().phase != CoopSession::Off;
-    const bool testBattle = state.inBattle && testFighting;
+    const bool testBattle = state.inBattle && tests.fighting();
     const bool inDevRoom = isDevRoomZone(routeDex.zone());
     const char* items[MenuItems] = {"Stat training", "Route Pokédex", "Touch screen", "Settings", inCoop ? "Co-op room" : "Co-op",
                                     inDevRoom ? "Leave dev room" : "Dev room",
@@ -6009,7 +5142,7 @@ void BattlePanel::paintMenu(QPainter& p, int winW, int winH)
     else if (menuOpen)
     {
         const bool inCoop = coop.status().phase != CoopSession::Off;
-        const bool testBattle = state.inBattle && testFighting;
+        const bool testBattle = state.inBattle && tests.fighting();
         const bool inDevRoom = isDevRoomZone(routeDex.zone());
         const char* items[MenuItems] = {"Stat training", "Route Pok\u00e9dex", "Touch screen", "Settings", inCoop ? "Co-op room" : "Co-op",
                                         inDevRoom ? "Leave dev room" : "Dev room",
@@ -6171,7 +5304,8 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
     struct Keep
     {
         QTransform topScreen; bool topShown = false;
-        QRect buttons[6], back, shift, mega, menu, menuItems[MenuItems], chips[TestProblems], quickEnd, knob;
+        QRect buttons[6], back, shift, mega, menu, menuItems[MenuItems];
+        TestBattles::Hits tests;
         VsPrompt::Hits vs;
         QRect menuCard, menuBody, menuClose, banner;
         SettingsPage::Hits settings;
@@ -6191,9 +5325,9 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         k.back = backRect; k.shift = shiftRect; k.mega = megaRect; k.menu = menuButtonRect;
         k.backS = backShape; k.shiftS = shiftShape; k.megaS = megaShape;
         for (int i = 0; i < MenuItems; i++) k.menuItems[i] = menuItemRects[i];
-        for (int i = 0; i < TestProblems; i++) k.chips[i] = testQuickChips[i];
+        k.tests = tests.hits();
         k.settings = settingsPage.hits; k.menuCard = menuCard; k.menuBody = menuBody; k.menuClose = menuCloseRect; k.banner = bannerRect;
-        k.vs = vsPrompt.hits; k.quickEnd = testQuickEnd; k.knob = testDrawerKnob;
+        k.vs = vsPrompt.hits;
         k.off = battleOff; k.dexOff = routeDexOff; k.win = paintWin; k.hp = hpBoxRects;
         k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright; k.regionTop = battleRegionTop;
         k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha; k.msgClk = msgClock;
@@ -6216,9 +5350,9 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         backRect = k.back; shiftRect = k.shift; megaRect = k.mega; menuButtonRect = k.menu;
         backShape = k.backS; shiftShape = k.shiftS; megaShape = k.megaS;
         for (int i = 0; i < MenuItems; i++) menuItemRects[i] = k.menuItems[i];
-        for (int i = 0; i < TestProblems; i++) testQuickChips[i] = k.chips[i];
+        tests.setHits(k.tests);
         settingsPage.hits = k.settings; menuCard = k.menuCard; menuBody = k.menuBody; menuCloseRect = k.menuClose; bannerRect = k.banner;
-        vsPrompt.hits = k.vs; testQuickEnd = k.quickEnd; testDrawerKnob = k.knob;
+        vsPrompt.hits = k.vs;
         battleOff = k.off; routeDexOff = k.dexOff; paintWin = k.win; hpBoxRects = k.hp;
         affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright; battleRegionTop = k.regionTop;
         sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA; msgClock = k.msgClk;
@@ -6256,9 +5390,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     backShape = shiftShape = megaShape = QPainterPath();
     menuButtonRect = QRect();   // (set again when the round button is painted)
     for (QRect& r : menuItemRects) r = QRect();
-    for (QRect& r : testQuickChips) r = QRect();
-    testQuickEnd = QRect();
-    testDrawerKnob = QRect();
+    tests.clearHits();
     if (menus.shown()) { menus.paint(p, winW, winH, !paintingAs); return; }       // our menu screens (MenuScreens.h)
     if (menus.ghostShown()) menus.paint(p, winW, winH, false);                   // (the X menu's list sliding out)
     if (newGame.shown()) { newGame.paint(p, winW, winH, !paintingAs); return; }   // the setup page: the whole window
@@ -6344,7 +5476,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
                 settingsPage.setFacts({&inst->getGlobalConfig(), state.field && !state.inBattle, isDevRoomZone(routeDex.zone()), hpScaleWanted(), rosaSave, creditsRomDir});
                 settingsPage.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
             }
-            if (testOpen) paintTestBattles(p, winW, winH);
+            if (tests.isOpen()) tests.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
             if (coopPage.isOpen()) coopPage.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
         }
         return;
@@ -6418,7 +5550,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
         SpriteCredits::PaintCard(p, topScreen.mapRect(c.ds), QRectF(16 * k, 16 * k, winW - 32 * k, winH - 32 * k),
                                  SpriteCredits::CardFor(c.species, c.form, c.ours, c.shiny, false), k, rosaSave);
     }
-    paintTestQuick(p, TouchControls::FullArea(winW, winH));   // a test battle: its problem chips
+    tests.paintQuick(p, TouchControls::FullArea(winW, winH), state.inBattle, state.subMenu, battleRegionTop);   // a test battle: its problem chips
     paintMenu(p, winW, winH);   // the round button, with only Debug report
 }
 
