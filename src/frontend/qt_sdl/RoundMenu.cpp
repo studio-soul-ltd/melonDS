@@ -273,7 +273,8 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
         const char* items[Items];
         Labels(items, place.inCoop, s.inBattle && s.testBattle, place.inDevRoom);
         const char* keys[Items] = {"T", "P", "Shift", "", "", "", "B", "F11", "", "F10"};
-        int iw = std::max(160, int(winW * 0.24)), ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
+        const int iw = std::min(winW, std::max(160, int(winW * 0.24)));
+        int ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
         // in battle only Debug report, Save battle log and Capture frames (the rest needs the map)
         // (in a test battle also End test battle)
         const int shownItems = count();
@@ -284,18 +285,18 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
             ih = std::max(18, room * 5 / (shownItems * 6));
             gap = ih / 5;
         }
-        int x = buttonRect.right() + 1 - iw;
-        // (a button near the window's left edge: the rows hang right from it, not off the window)
-        if (x < 0) x = buttonRect.x();
-        int y = atTop ? buttonRect.bottom() + 1 + gap : buttonRect.y() - gap - shownItems * ih - (shownItems - 1) * gap;
-        // (every row inside the window)
-        iw = std::min(iw, winW);
-        x = std::clamp(x, 0, winW - iw);
-        y = std::clamp(y, 0, std::max(0, winH - shownItems * ih - (shownItems - 1) * gap));
+        // the rows as one block: below the button (above it at the window's foot), right-aligned to
+        // it, or hanging right from it when that would cross the window's left edge (card 78kqnj0d);
+        // then kept inside the window (when even 18 px rows don't fit, this moves them over the button)
+        const int blockH = shownItems * ih + (shownItems - 1) * gap;
+        const int rightAligned = buttonRect.right() + 1 - iw;
+        QRect block(rightAligned < 0 ? buttonRect.x() : rightAligned,
+                    atTop ? buttonRect.bottom() + 1 + gap : buttonRect.y() - gap - blockH, iw, blockH);
+        block.moveTo(std::clamp(block.x(), 0, winW - iw), std::clamp(block.y(), 0, std::max(0, winH - blockH)));
         QFont font = p.font();
         for (int k = 0, i = 0; (i = item(k)) >= 0; k++)
         {
-            QRect r(x, y + k * (ih + gap), iw, ih);
+            QRect r(block.x(), block.y() + k * (ih + gap), iw, ih);
             itemRects[i] = r;
             PanelStyle::GameButton(p, r, Colour(i), ih * 0.3);
             PanelStyle::SetGameFont(font, std::max(10, int(ih * 0.42)));
