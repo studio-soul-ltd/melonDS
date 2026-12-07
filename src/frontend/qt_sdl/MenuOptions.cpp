@@ -220,9 +220,9 @@ public:
 #ifndef IRON_RELEASE
             // (not compiled into the player build: tools/release/check.py DEV_STRINGS)
             if (IronEngine::DevSwitches())
-                onOff("engine_battles", "Battles on the engine (developer)", IronEngine::Available() ? "Duotone · developers" : "not in this build",
+                onOff("engine_battles", "Battles on the engine (developer)", "Duotone · developers",
                       "Battles on the engine: off = the game's own battle code (developers only).", OldGame, 5,
-                      cfg.GetBool("Duotone.EngineBattles"), IronEngine::Available());
+                      cfg.GetBool("Duotone.EngineBattles"), true);
 #endif
         }
         else if (tab == TabSound)

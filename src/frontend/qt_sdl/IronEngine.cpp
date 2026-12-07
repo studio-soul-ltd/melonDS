@@ -12,9 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-#ifdef IRON_ENGINE
 #include "duo_engine.h"
-#endif
 #include "IRONENGN_reader.h"   // the relay's mailbox: made from Duotone's src/mailboxes/IRONENGN.json
 #include "NDS.h"
 #include "Platform.h"
@@ -37,7 +35,7 @@ namespace IronEngine
 // through the generated reader IRONENGN_reader.h (the build's IRON_MAILBOX_DIR).
 using namespace IronMailbox::Engn;
 
-// ---- the game's battle relay (works with or without the engine library) -------------------
+// ---- the game's battle relay ---------------------------------------------------------------
 namespace
 {
 // the battle code is loaded: overlay 167's main UI handler bytes (as BattlePanel's battleLoaded)
@@ -116,8 +114,7 @@ std::map<melonDS::NDS*, Game> g_games;
 // mode 2 (battles on the engine): decide Ask / drive the relay; defined with the engine below
 bool hostAsk(melonDS::NDS* nds, Game* g, uint32_t box);
 // Engine 12: a battle the engine can't take (not hostable, the engine not loaded) is refused:
-// attach anyway, then end it as ran at the first wait (refuseFrame). false = not refused (a build
-// without the engine: the game's own code)
+// attach anyway, then end it as ran at the first wait (refuseFrame). false = not refused
 bool refuseAsk(melonDS::NDS* nds, Game* g, uint32_t box);
 void refuseFrame(melonDS::NDS* nds, Game* g, uint32_t box);
 void hostFrame(melonDS::NDS* nds, Game* g, uint32_t box);
@@ -261,7 +258,6 @@ bool Ending(melonDS::NDS* nds)
     return live(nds, box) && rd32(nds, box + OffState) == StateEnding;
 }
 
-#ifdef IRON_ENGINE
 namespace
 {
 std::mutex g_mutex;
@@ -280,8 +276,6 @@ QString take(char* s)
     return out;
 }
 }
-
-bool Available() { return true; }
 
 void StartLoading(const QString& dataDir)
 {
@@ -1306,49 +1300,4 @@ std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds)
     return out;
 }
 
-#else   // built without the engine library
-
-namespace
-{
-bool hostAsk(melonDS::NDS*, Game*, uint32_t) { return false; }
-bool refuseAsk(melonDS::NDS*, Game*, uint32_t) { return false; }
-void refuseFrame(melonDS::NDS*, Game*, uint32_t) {}
-void hostFrame(melonDS::NDS*, Game*, uint32_t) {}
-void hostDrop(Game*) {}
-bool hostLinger(melonDS::NDS*, Game*) { return false; }
-void hostOverFrame(melonDS::NDS*, Game*) {}
-}
-void SetMega(melonDS::NDS*, unsigned, bool) {}
-void SetPanelMega(melonDS::NDS*, unsigned, bool) {}
-bool Hosting() { return false; }
-int OurHeldItem(melonDS::NDS*, unsigned) { return -1; }
-bool OurOnField(melonDS::NDS*, unsigned, unsigned&, int&) { return false; }
-bool ClientPokeCon(melonDS::NDS*, unsigned&, unsigned&, unsigned&) { return false; }
-std::string PanelJson(melonDS::NDS*) { return std::string(); }
-std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS*) { return {}; }
-int SaveBattleLogs(const std::string&) { return 0; }
-std::string BattleLogsJson() { return "[]"; }
-std::string AffixJson(melonDS::NDS*) { return std::string(); }
-bool TeamPreview(melonDS::NDS*, Preview& out) { out = Preview(); return false; }
-void SetShared(melonDS::NDS*, unsigned, bool, int, bool, const QString&, bool, bool) {}
-void Receive(melonDS::NDS*, const char*) {}
-std::vector<std::pair<unsigned, std::string>> TakeOutgoing(melonDS::NDS*) { return {}; }
-void GuestAway(melonDS::NDS*, bool) {}
-void GuestGone(melonDS::NDS*) {}
-void Abandon(melonDS::NDS*) {}
-void Resume(melonDS::NDS*) {}
-void HostGone(melonDS::NDS*) {}
-unsigned SharedBattle(melonDS::NDS*, int*, int*) { return 0; }
-bool WaitingForPartner(melonDS::NDS*) { return false; }
-int SharedWinner(melonDS::NDS*) { return -2; }
-QJsonObject SharedState(melonDS::NDS*) { return QJsonObject(); }
-// (HasKeyStone: one definition for both builds, above: g_games exists without the engine too)
-unsigned BattleBag(melonDS::NDS*) { return 0; }
-void SendTeamPreview(melonDS::NDS*, const std::vector<unsigned char>&) {}
-bool Available() { return false; }
-void StartLoading(const QString&) {}
-bool WaitReady(int) { return false; }
-QJsonObject SelfTest() { return QJsonObject{{"ok", false}, {"error", "this build has no battle engine"}}; }
-
-#endif
 }

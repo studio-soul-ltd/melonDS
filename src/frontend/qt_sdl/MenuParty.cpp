@@ -45,6 +45,7 @@
 #include <map>
 
 #include "AffixScreens.h"
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
 #include "NDS.h"
@@ -83,103 +84,20 @@ const int MailFirst = 137, MailLast = 148;
 // the game's): a test window's switch, and menu_act {"act": "party_screen", "on": false}
 bool g_partyWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_PARTY");
 
-// ---- the Pokemon record (220 bytes; the same decryption as StatTraining / AffixScreens) ----------
-const char* Orders[24] = {"ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC", "BCAD", "BCDA", "BDAC", "BDCA",
-                          "CABD", "CADB", "CBAD", "CBDA", "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"};
-void Crypt(u16* w, int n, u32 seed)
-{
-    for (int i = 0; i < n; i++)
-    {
-        seed = seed * 0x41C64E6D + 0x6073;
-        w[i] ^= u16(seed >> 16);
-    }
-}
 u16 R16(const u8* p) { return u16(p[0] | p[1] << 8); }
 u32 R32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | u32(p[3]) << 24; }
-// blocks A-D in order (128 bytes) and the battle stats part (84 bytes); false if it doesn't decrypt
-bool Decode(const u8* pk, u8 abcd[128], u8 ext[84])
-{
-    const u32 pid = R32(pk);
-    const u16 chk = R16(pk + 6);
-    u16 w[64];
-    std::memcpy(w, pk + 8, 128);
-    Crypt(w, 64, chk);
-    u16 sum = 0;
-    for (u16 v : w) sum += v;
-    if (sum != chk || chk == 0) return false;
-    const char* o = Orders[((pid & 0x3E000) >> 13) % 24];
-    for (int j = 0; j < 4; j++) std::memcpy(abcd + 32 * (o[j] - 'A'), (u8*)w + 32 * j, 32);
-    u16 e[42];
-    std::memcpy(e, pk + 0x88, 84);
-    Crypt(e, 42, pid);
-    std::memcpy(ext, e, 84);
-    return true;
-}
 
-struct MoveFacts { QString name, category, desc; int type = 0, power = 0, accuracy = 0, pp = 0; };
 struct ItemFacts { bool important = false; int pocket = 0, fieldUse = 0; };
 
-// What doesn't change while a ROM runs: names (battle_data.tsv), the party's own text, items' data,
-// TM compatibility, evolutions (the ROM in memory), pictures (icons/, item_icons/, type_icons/)
+// What doesn't change while a ROM runs: the party's own text, items' data, TM compatibility,
+// evolutions (the ROM in memory). Names and pictures come from the game data reader (GameData.h).
 struct PartyDb
 {
     const u8* rom = nullptr;
-    std::string dir;
-    std::map<int, QString> species, itemName, itemDesc, ability, typeName;
-    std::map<int, std::array<int, 2>> types;
-    std::map<int, MoveFacts> moves;
     std::vector<ItemFacts> items;
     std::vector<std::array<u8, 13>> tmCompat;
     std::vector<std::vector<std::array<u16, 3>>> evolutions;   // per species: (method, param, target)
     std::vector<QString> text;                                 // system text 178 (0xF000 codes kept)
-    std::map<int, QImage> monIcons, itemIcons, typeIcons;
-
-    void loadTsv(const std::string& romDir)
-    {
-        if (dir == romDir) return;
-        dir = romDir;
-        species.clear(); itemName.clear(); itemDesc.clear(); ability.clear(); typeName.clear(); types.clear(); moves.clear();
-        monIcons.clear(); itemIcons.clear(); typeIcons.clear();
-        QFile f(QString::fromStdString(romDir + "/battle_data.tsv"));
-        if (!f.open(QIODevice::ReadOnly)) return;
-        while (!f.atEnd())
-        {
-            const QList<QByteArray> c = f.readLine().trimmed().split('\t');
-            if (c.size() < 3 || c[0].size() != 1) continue;
-            const int id = c[1].toInt();
-            switch (c[0][0])
-            {
-            case 'S': species[id] = QString::fromUtf8(c[2]); break;
-            case 'K': ability[id] = QString::fromUtf8(c[2]); break;
-            case 'T': typeName[id] = QString::fromUtf8(c[2]); break;
-            case 'I':
-                itemName[id] = QString::fromUtf8(c[2]);
-                if (c.size() > 3) itemDesc[id] = QString::fromUtf8(c[3]);
-                break;
-            case 'Y':
-            {
-                const QList<QByteArray> t = c[2].split(' ');
-                if (t.size() >= 2) types[id] = {t[0].toInt(), t[1].toInt()};
-                break;
-            }
-            case 'M':
-                if (c.size() >= 9)
-                {
-                    MoveFacts m;
-                    m.name = QString::fromUtf8(c[2]);
-                    m.type = c[3].toInt();
-                    m.category = QString::fromUtf8(c[4]);
-                    m.power = c[5].toInt();
-                    m.accuracy = c[7].toInt();
-                    m.pp = c[8].toInt();
-                    if (c.size() > 10) m.desc = QString::fromUtf8(c[10]);
-                    moves[id] = m;
-                }
-                break;
-            default: break;
-            }
-        }
-    }
 
     template <typename F> static void eachMember(const u8* narc, u32 len, F fn)
     {
@@ -276,33 +194,6 @@ struct PartyDb
     }
 
     const ItemFacts& fact(int item) const { static const ItemFacts none; return item >= 0 && item < int(items.size()) ? items[item] : none; }
-    QString name(const std::map<int, QString>& m, int id, const QString& fallback) const
-    {
-        auto it = m.find(id);
-        return it != m.end() ? it->second : fallback;
-    }
-    QString itemNamed(int item) const { return name(itemName, item, QString("Item %1").arg(item)); }
-    QString moveNamed(int move) const { auto it = moves.find(move); return it != moves.end() ? it->second.name : QString("Move %1").arg(move); }
-    const QImage& picture(std::map<int, QImage>& cache, const char* folder, const QString& file, int key)
-    {
-        auto it = cache.find(key);
-        if (it == cache.end()) it = cache.emplace(key, QImage(QString::fromStdString(dir) + "/" + folder + "/" + file)).first;
-        return it->second;
-    }
-    // a PC icon: the first of its two 32 x 32 frames (the sheet is 32 x 64)
-    const QImage& monIcon(int sp)
-    {
-        auto it = monIcons.find(sp);
-        if (it == monIcons.end())
-        {
-            QImage img(QString::fromStdString(dir) + "/icons/" + QString("%1.png").arg(sp));
-            if (img.width() >= 32 && img.height() >= 64) img = img.copy(0, 0, 32, 32);
-            it = monIcons.emplace(sp, img).first;
-        }
-        return it->second;
-    }
-    const QImage& itemIcon(int item) { return picture(itemIcons, "item_icons", QString("%1.png").arg(item), item); }
-    const QImage& typeIcon(int type) { return picture(typeIcons, "type_icons", QString("type_%1.png").arg(type), type); }
 };
 
 PartyDb& Db()
@@ -310,6 +201,11 @@ PartyDb& Db()
     static PartyDb db;
     return db;
 }
+
+// names from the game data reader, with a stand-in when the tables don't have one
+QString Or(const QString& s, const QString& fallback) { return s.isEmpty() ? fallback : s; }
+QString ItemNamed(int item) { return Or(GameData::ItemName(item), QString("Item %1").arg(item)); }
+QString MoveNamed(int move) { return Or(GameData::MoveName(move), QString("Move %1").arg(move)); }
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 
@@ -346,39 +242,32 @@ public:
         d.item = r.d16(PartyData::OffItem);
         d.results = r.d32(PartyData::OffResults);
         for (int i = 0; i < 11; i++) d.checks[i] = r.d8(PartyData::OffChecks + i);
-        const int n = std::min<u32>(6, r.rd32(party + 4));
+        // the party's Pokemon, found and decoded by the game data reader (GameData.h)
+        const DuoGameMemory mem = GameData::Memory(r.nds);
+        DuoMon got[6];
+        const int n = std::max(0, duo_reader_party(&mem, party, got));
         for (int i = 0; i < n; i++)
         {
-            u8 pk[220], abcd[128], ext[84];
-            r.read(party + 8 + 220 * i, pk, 220);
+            const DuoMon& g = got[i];
             Mon m;
             m.skills = r.d8(PartyData::OffSkills + 2 * i) | r.d8(PartyData::OffSkills + 1 + 2 * i) << 8;
-            if (Decode(pk, abcd, ext))
+            if (g.species)
             {
-                const u8 *A = abcd, *B = abcd + 32, *C = abcd + 64;
                 m.valid = true;
-                m.pid = R32(pk);
-                m.species = R16(A);
-                m.item = R16(A + 2);
-                m.ability = A[0x0D];   // block A: +0 species, +2 item, +4 IDs, +8 EXP, +0xC friendship, +0xD ability
-                for (int k = 0; k < 4; k++) m.moves[k] = R16(B + 2 * k);
-                const u32 iv = R32(B + 0x10);
-                m.egg = iv & 0x40000000u;
-                m.form = B[0x18] >> 3;
-                m.gender = B[0x18] & 4 ? 2 : B[0x18] & 2 ? 1 : 0;
-                m.rarity = B[0x1B] & 7;
-                if (m.rarity > 4) m.rarity = 0;
-                if (iv & 0x80000000u)
-                    for (int k = 0; k < 10; k++)
-                    {
-                        const u16 ch = R16(C + 2 * k);
-                        if (ch == 0xFFFF || ch == 0) break;
-                        m.nickname += QChar(ch);
-                    }
-                m.status = R32(ext);
-                m.level = ext[4];
-                m.hp = R16(ext + 6);
-                m.maxHp = R16(ext + 8);
+                m.pid = g.pid;
+                m.species = g.species;
+                m.item = g.item;
+                m.ability = g.ability;
+                for (int k = 0; k < 4; k++) m.moves[k] = g.moves[k];
+                m.egg = g.egg;
+                m.form = g.form;
+                m.gender = g.gender;
+                m.rarity = g.rarity;
+                if (g.nicknamed) m.nickname = GameData::Name(g.nickname, 12);
+                m.status = g.status;
+                m.level = g.level;
+                m.hp = g.hp;
+                m.maxHp = g.stats[0];
             }
             d.mons.push_back(m);
         }
@@ -506,8 +395,7 @@ public:
     {
         host = &h;
         const Theme& t = h.theme();
-        PartyDb& db = Db();
-        db.loadTsv(h.dataDir());
+        GameData::Open(h.dataDir());
         const Layout L = layout(c);
         Hits hits;
         p.setRenderHint(QPainter::Antialiasing);
@@ -666,7 +554,7 @@ public:
             for (const auto& [key, r] : lastHits.actions) if (key == a.key) o["rect"] = RectJson(r);
             acts.append(o);
         }
-        for (const BagItem& b : data.bag) bag.append(QJsonObject{{"item", b.item}, {"name", db.itemNamed(b.item)}, {"count", b.count}});
+        for (const BagItem& b : data.bag) bag.append(QJsonObject{{"item", b.item}, {"name", ItemNamed(b.item)}, {"count", b.count}});
         for (const auto& [key, r] : lastHits.modal) modalRects.append(QJsonObject{{"key", key}, {"rect", RectJson(r)}});
         QJsonArray checks;
         for (int i = 0; i < 11; i++) checks.append(data.checks[i]);
@@ -822,7 +710,7 @@ private:
     {
         if (m.egg) return "Egg";
         if (!m.nickname.isEmpty()) return m.nickname;
-        return Db().name(Db().species, m.species, QString("#%1").arg(m.species));
+        return Or(GameData::SpeciesName(m.species), QString("#%1").arg(m.species));
     }
     static QString statusName(u32 st)
     {
@@ -895,9 +783,8 @@ private:
         if (data.mode != PickNone || !m || moving >= 0 || sharing >= 0) return out;
         if (itemMenu)
         {
-            const PartyDb& db = Db();
             out.push_back({"give", m->item ? "Give another item" : "Give an item", "Held item", t.accent(AccentTrainer), !m->egg});
-            if (m->item) out.push_back({"take", "Take " + db.itemNamed(m->item), "Held item", t.accent(AccentTrainer), true});
+            if (m->item) out.push_back({"take", "Take " + ItemNamed(m->item), "Held item", t.accent(AccentTrainer), true});
             out.push_back({"item_back", "Back", "", QColor(), true});
             return out;
         }
@@ -909,10 +796,10 @@ private:
             for (int code : fieldCodes(*m))
             {
                 const Skill* s = SkillForCode(code);
-                Action a{s->key, Db().moveNamed(s->move), "Field moves", t.accent(AccentBag), true};   // (the mock-up: blue)
+                Action a{s->key, MoveNamed(s->move), "Field moves", t.accent(AccentBag), true};   // (the mock-up: blue)
                 out.push_back(a);
             }
-        if (!m->egg) out.push_back({"item", m->item ? "Held item · " + Db().itemNamed(m->item) : "Held item · Give", "Held item", t.accent(AccentTrainer), true});
+        if (!m->egg) out.push_back({"item", m->item ? "Held item · " + ItemNamed(m->item) : "Held item · Give", "Held item", t.accent(AccentTrainer), true});
         out.push_back({"game", "Game screen", "Other", QColor(), true});
         return out;
     }
@@ -959,7 +846,7 @@ private:
             {
                 if (s.code == ShareMilk || s.code == ShareSoft) { sharing = cursor; zone = Cards; message = Db().expand(17, {}); messageSticky = true; h.redraw(); return; }
                 const int line = data.checks[s.code - SkillFirst];
-                if (line) { message = Db().expand(line, {Db().moveNamed(s.move)}); h.redraw(); return; }
+                if (line) { message = Db().expand(line, {MoveNamed(s.move)}); h.redraw(); return; }
                 if (s.code == 15)
                 {
                     // Fly: our Town Map in its fly mode over this screen (uncovered() sends the place
@@ -1064,7 +951,7 @@ private:
         messageSticky = false;
         if (result == PResultAsk)   // "already holding X: switch the two items?"
         {
-            message = db.expand(line, {who, db.itemNamed(item)});
+            message = db.expand(line, {who, ItemNamed(item)});
             modal = SwapAsk;
             confirmYes = true;
             return;
@@ -1077,9 +964,9 @@ private:
         }
         if (result != PResultMessage) return;
         if (line == 45) message = db.expand(line, {who, QString::number(amount)});
-        else if (line == 65) message = db.expand(line, {who, db.itemNamed(item), db.itemNamed(askItem)});
-        else if (line == 171) { const Skill* s = SkillForCode(amount); message = db.expand(line, {s ? db.moveNamed(s->move) : QString()}); }
-        else message = db.expand(line, {who, db.itemNamed(item)});
+        else if (line == 65) message = db.expand(line, {who, ItemNamed(item), ItemNamed(askItem)});
+        else if (line == 171) { const Skill* s = SkillForCode(amount); message = db.expand(line, {s ? MoveNamed(s->move) : QString()}); }
+        else message = db.expand(line, {who, ItemNamed(item)});
         if (data.mode == PickGive && (line == 92 || line == 65)) { pickDone = true; messageSticky = true; }
         if (line == 92 || line == 65 || line == 63) itemMenu = false;
         (void)slot2;
@@ -1116,14 +1003,13 @@ private:
     }
     void paintTypes(QPainter& p, const Canvas& c, QPointF at, qreal h, int species) const
     {
-        PartyDb& db = Db();
-        auto it = db.types.find(species);
-        if (it == db.types.end()) return;
-        const int a = it->second[0], b = it->second[1];
+        DuoSpeciesFacts sp;
+        if (!duo_data_species(u16(species), &sp)) return;
+        const int a = sp.types[0], b = sp.types[1];
         for (int k = 0; k < (a == b ? 1 : 2); k++)
         {
             const int type = k ? b : a;
-            const QImage& ic = db.typeIcon(type);
+            const QImage ic = GameData::TypeIcon(type);
             const qreal w = ic.isNull() ? h * 3.4 : h * ic.width() / std::max(1, ic.height());
             typeBadge(p, c, QRectF(at.x(), at.y(), w, h), type);
             at.rx() += w + c.u(6);
@@ -1132,8 +1018,7 @@ private:
     // the game's type icon, or (none exported) a pill in the type's colour with its name
     void typeBadge(QPainter& p, const Canvas& c, const QRectF& r, int type) const
     {
-        PartyDb& db = Db();
-        const QImage& ic = db.typeIcon(type);
+        const QImage ic = GameData::TypeIcon(type);
         if (!ic.isNull()) { MenuIcons::Draw(p, r, ic); return; }
         static const QColor TypeColors[18] = {
             QColor(0x9F, 0xA1, 0x9F), QColor(0xFF, 0x80, 0x00), QColor(0x81, 0xB9, 0xEF), QColor(0x91, 0x41, 0xCB),
@@ -1148,7 +1033,7 @@ private:
         path.addRoundedRect(r, c.u(5), c.u(5));
         p.fillPath(path, TypeColors[t]);
         Font(p, c, r.height() / c.k * 0.55);
-        Text(p, r, Qt::AlignCenter, db.name(db.typeName, type, Names[t]).toUpper(), MenuStyle::White);
+        Text(p, r, Qt::AlignCenter, Or(GameData::TypeName(type), Names[t]).toUpper(), MenuStyle::White);
     }
     void paintHpBar(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int hp, int maxHp, int ghost = 0) const
     {
@@ -1173,7 +1058,6 @@ private:
     }
     void paintCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int i) const
     {
-        PartyDb& db = Db();
         const Mon& m = data.mons[i];
         const bool sel = i == cursor && modal == NoModal && (zone == Cards || data.mode != PickNone || moving >= 0 || sharing >= 0);
         const bool focusOn = i == cursor;
@@ -1214,7 +1098,7 @@ private:
         p.setPen(Qt::NoPen);
         p.setBrush(t.surfaceBand);
         p.drawEllipse(badge);
-        MenuIcons::Draw(p, badge.adjusted(-c.u(6), -c.u(8), c.u(6), c.u(4)), db.monIcon(m.egg ? 0 : m.species));
+        MenuIcons::Draw(p, badge.adjusted(-c.u(6), -c.u(8), c.u(6), c.u(4)), GameData::MonIcon(m.egg ? 0 : m.species));
         // name, gender, Lv, status
         const qreal tx = badge.right() + c.u(12);
         Font(p, c, 17);
@@ -1243,9 +1127,9 @@ private:
             const QRectF itemBox(r.left() + r.width() * 0.5, r.top() + c.u(36), r.width() * 0.5 - c.u(14), c.u(18));
             if (m.item)
             {
-                Text(p, itemBox, Qt::AlignRight | Qt::AlignVCenter, db.itemNamed(m.item), t.text);
-                const qreal iw = p.fontMetrics().horizontalAdvance(db.itemNamed(m.item));
-                MenuIcons::Draw(p, QRectF(itemBox.right() - iw - c.u(24), itemBox.top() - c.u(1), c.u(20), c.u(20)), db.itemIcon(m.item));
+                Text(p, itemBox, Qt::AlignRight | Qt::AlignVCenter, ItemNamed(m.item), t.text);
+                const qreal iw = p.fontMetrics().horizontalAdvance(ItemNamed(m.item));
+                MenuIcons::Draw(p, QRectF(itemBox.right() - iw - c.u(24), itemBox.top() - c.u(1), c.u(20), c.u(20)), GameData::ItemIcon(m.item));
             }
             else Text(p, itemBox, Qt::AlignRight | Qt::AlignVCenter, "no item", t.textDim);
             // the HP bar (a potion's gain as a ghost), the types, the numbers
@@ -1280,26 +1164,24 @@ private:
     }
     void paintHead(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const Mon& m) const
     {
-        PartyDb& db = Db();
         paintPanelBox(p, c, t, r, c.u(16));
         const QRectF pic(r.left() + c.u(12), r.top() + c.u(12), r.height() - c.u(24), r.height() - c.u(24));
         p.setPen(Qt::NoPen);
         p.setBrush(t.surface);
         p.drawRoundedRect(pic, c.u(12), c.u(12));   // (inside the sunken head box: the page's own tone)
-        MenuIcons::Draw(p, pic.adjusted(c.u(2), 0, -c.u(2), 0), db.monIcon(m.egg ? 0 : m.species));
+        MenuIcons::Draw(p, pic.adjusted(c.u(2), 0, -c.u(2), 0), GameData::MonIcon(m.egg ? 0 : m.species));
         const qreal x = pic.right() + c.u(14), w = r.right() - x - c.u(12);
         Font(p, c, 17);
         Text(p, QRectF(x, r.top() + c.u(10), w, c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, m.egg ? QString("Egg") : QString("%1  Lv %2").arg(monName(m)).arg(m.level), t.text);
         if (m.egg) return;
         paintTypes(p, c, QPointF(x, r.top() + c.u(40)), c.u(20), m.species);
         Font(p, c, 11);
-        const QString ab = db.name(db.ability, m.ability, QString());
+        const QString ab = GameData::AbilityName(m.ability);
         Text(p, QRectF(x, r.top() + c.u(66), w, c.u(20)), Qt::AlignLeft | Qt::AlignVCenter,
-             m.item ? QString("%1 · %2").arg(ab, db.itemNamed(m.item)) : ab, t.textDim);
+             m.item ? QString("%1 · %2").arg(ab, ItemNamed(m.item)) : ab, t.textDim);
     }
     void paintPickItem(QPainter& p, const Canvas& c, const Theme& t, const Layout& L) const
     {
-        PartyDb& db = Db();
         const QRectF r(L.rightX, L.head.top(), L.rightW, c.u(160));
         paintPanelBox(p, c, t, r, c.u(16));
         const qreal pad = c.u(14);
@@ -1307,29 +1189,28 @@ private:
         Font(p, c, 10);
         Text(p, QRectF(r.left() + pad, r.top() + c.u(8), r.width() - 2 * pad, c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, titles[std::clamp(data.mode, 0, 4)], t.textDim);
         const int mv = data.mode == PickTeach ? tmMove(data.item) : 0;
-        auto mit = db.moves.find(mv);
-        if (mv && mit != db.moves.end())
+        DuoMoveFacts m;
+        if (mv && duo_data_move(u16(mv), &m))
         {
-            const MoveFacts& m = mit->second;
-            typeBadge(p, c, QRectF(r.left() + pad, r.top() + c.u(34), c.u(64), c.u(22)), m.type);
+            typeBadge(p, c, QRectF(r.left() + pad, r.top() + c.u(34), c.u(64), c.u(22)), m.kind);
             Font(p, c, 16);
             Text(p, QRectF(r.left() + pad + c.u(70), r.top() + c.u(30), r.width() - 2 * pad - c.u(70), c.u(32)), Qt::AlignLeft | Qt::AlignVCenter,
-                 QString("%1 %2").arg(db.itemNamed(data.item), m.name), t.text);
+                 QString("%1 %2").arg(ItemNamed(data.item), MoveNamed(mv)), t.text);
             Font(p, c, 10);
             const QString nums = QString("Power %1 · Accuracy %2 · PP %3").arg(m.power ? QString::number(m.power) : QString("—"),
                                                                             m.accuracy ? QString::number(m.accuracy) : QString("—")).arg(m.pp);
             Text(p, QRectF(r.left() + pad, r.top() + c.u(66), r.width() - 2 * pad, c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, nums, t.textDim);
-            Text(p, QRectF(r.left() + pad, r.top() + c.u(86), r.width() - 2 * pad, r.height() - c.u(92)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m.desc, t.textDim);
+            Text(p, QRectF(r.left() + pad, r.top() + c.u(86), r.width() - 2 * pad, r.height() - c.u(92)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, GameData::Text(DUO_TEXT_MOVE_DESCRIPTION, mv), t.textDim);
             return;
         }
         const QRectF pic(r.left() + pad, r.top() + c.u(30), c.u(44), c.u(44));
-        MenuIcons::Draw(p, pic, db.itemIcon(data.item));
+        MenuIcons::Draw(p, pic, GameData::ItemIcon(data.item));
         Font(p, c, 16);
-        Text(p, QRectF(pic.right() + c.u(10), r.top() + c.u(34), r.width() - pic.width() - 3 * pad, c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, db.itemNamed(data.item), t.text);
+        Text(p, QRectF(pic.right() + c.u(10), r.top() + c.u(34), r.width() - pic.width() - 3 * pad, c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, ItemNamed(data.item), t.text);
         Font(p, c, 10);
-        auto it = db.itemDesc.find(data.item);
-        if (it != db.itemDesc.end())
-            Text(p, QRectF(r.left() + pad, pic.bottom() + c.u(8), r.width() - 2 * pad, r.bottom() - pic.bottom() - c.u(14)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, it->second, t.textDim);
+        const QString desc = GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, data.item);
+        if (!desc.isEmpty())
+            Text(p, QRectF(r.left() + pad, pic.bottom() + c.u(8), r.width() - 2 * pad, r.bottom() - pic.bottom() - c.u(14)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, desc, t.textDim);
     }
     // a button in the Duotone look: tinted by its accent (none = neutral), the selection when focused
     void paintButton(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const QString& label, const QColor& accent, bool enabled,
@@ -1362,7 +1243,6 @@ private:
     {
         Layout M = L;
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
-        PartyDb& db = Db();
         MenuStyle::Dim(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.5);
         const qreal cx = c.phone ? 640 : 512;
         const QRectF box = M.at(cx - 300, 70, 600, 440);
@@ -1394,18 +1274,17 @@ private:
             p.fillPath(path, foc ? MenuStyle::SelectionFill(r, t) : QBrush(t.surfaceRaised));
             if (foc) MenuStyle::DrawSelection(p, path, std::max<qreal>(1, c.u(3)), t, true);
             else { p.setPen(QPen(t.frame, std::max<qreal>(1, c.u(2)))); p.drawPath(path); }
-            MenuIcons::Draw(p, QRectF(r.left(), r.top() + c.u(6), r.width(), r.height() * 0.48), db.itemIcon(data.bag[i].item));
+            MenuIcons::Draw(p, QRectF(r.left(), r.top() + c.u(6), r.width(), r.height() * 0.48), GameData::ItemIcon(data.bag[i].item));
             Font(p, c, 9);
             Text(p, r.adjusted(0, c.u(4), -c.u(6), 0), Qt::AlignRight | Qt::AlignTop, QString("×%1").arg(data.bag[i].count), t.textDim);
             const QRectF nb(r.left() + c.u(3), r.bottom() - r.height() * 0.36, r.width() - c.u(6), r.height() * 0.32);
-            Text(p, nb, Qt::AlignCenter | Qt::TextWordWrap, p.fontMetrics().elidedText(db.itemNamed(data.bag[i].item), Qt::ElideRight, int(nb.width() * 1.9)), t.text);
+            Text(p, nb, Qt::AlignCenter | Qt::TextWordWrap, p.fontMetrics().elidedText(ItemNamed(data.bag[i].item), Qt::ElideRight, int(nb.width() * 1.9)), t.text);
         }
         p.restore();
         if (giveFocus >= 0 && giveFocus < int(data.bag.size()))
         {
             Font(p, c, 11);
-            auto it = db.itemDesc.find(data.bag[giveFocus].item);
-            Text(p, M.at(cx - 280, 452, 400, 44), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, it != db.itemDesc.end() ? it->second : QString(), t.textDim);
+            Text(p, M.at(cx - 280, 452, 400, 44), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, data.bag[giveFocus].item), t.textDim);
         }
         const QRectF cancel = M.at(cx + 150, 452, 130, 44);
         hits.modal.push_back({"cancel", cancel});

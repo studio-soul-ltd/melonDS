@@ -45,6 +45,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "IronDebug.h"
 #include "IronStickGame.h"
 #include "IronEngine.h"
+#include "duo_engine.h"
 #include "NDS.h"
 #include "GPU.h"
 
@@ -1382,6 +1383,19 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 mw->resize(w + ew, h + eh);
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
+        {
+            // 1 read again and swapped in (generation moves on), 0 nothing to read (no ROM folder yet, no
+            // battle_data.tsv), -1 the file doesn't read whole (the old tables stay)
+            const int r = duo_data_reload_now();
+            QJsonObject o{{"result", r > 0 ? "swapped" : r == 0 ? "nothing" : "refused"}, {"generation", qint64(duo_data_generation())}};
+            if (char* e = duo_data_last_error())
+            {
+                o["error"] = QString::fromUtf8(e);
+                duo_string_free(e);
+            }
+            req->reply.set_value(answer(o));
         }
         else if (cmd == "touch_screen") { inst->battlePanel.requestTouchToggle(); req->reply.set_value(answer({})); }   // as the Touch screen button
         else if (cmd == "settings") { inst->battlePanel.openSettings(c["tab"].toInt(0)); req->reply.set_value(answer({})); }   // tests: the Settings page

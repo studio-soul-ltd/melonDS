@@ -50,12 +50,10 @@
 #include "RouteDex.h"
 #include "UnovaMap.h"
 
-#ifdef IRON_ENGINE
 extern "C" {
 char* duo_dungeon_info(int zone);
 void duo_string_free(char* s);
 }
-#endif
 
 using namespace melonDS;
 using namespace MenuStyle;
@@ -675,13 +673,11 @@ private:
         if (it == dungeonJson.end())
         {
             QJsonObject o;
-#ifdef IRON_ENGINE
             if (char* text = duo_dungeon_info(zone))
             {
                 o = QJsonDocument::fromJson(QByteArray(text)).object();
                 duo_string_free(text);
             }
-#endif
             it = dungeonJson.emplace(zone, o).first;
         }
         const QJsonObject& o = it->second;

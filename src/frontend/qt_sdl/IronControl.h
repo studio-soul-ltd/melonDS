@@ -32,6 +32,9 @@
       boost_party [level=10] [lead]  tests: every party Pokemon to that level, EVs in HP / Def / SpD,
                                      full HP; lead = a party member to put first (in RAM only)
       fastforward on                 this window's fast forward
+      reload_data                    tests: the game data reader reads battle_data.tsv and the icon
+                                     folders again now (GameData.h); answers result swapped /
+                                     nothing / refused, generation, error
       report  [reason]               write a debug report (IronDebug.h); answers with its folder
     Every answer has "ok" (and "error" when not).
 

@@ -43,6 +43,7 @@ void MenuPokedexCryResult(bool ok);
 #include "IronLeave.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
 #include "EmuInstance.h"
@@ -1402,6 +1403,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!loaded && !romDir.empty())
     {
         load(romDir + "/battle_data.tsv");
+        GameData::Open(romDir);   // the game data reader's tables for every screen (GameData.h)
         std::lock_guard<std::mutex> lock(mutex);
         // the areas seen belong to the save: route_dex_seen.txt for the first window's slot 1, else
         // route_dex_seen.slot<n>.2.txt etc. (SaveSelect.h)
@@ -2471,7 +2473,6 @@ void BattlePanel::changeSetting(int row, int dir)
     }
     if (settingsTab == 2 && row == 6)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
-        if (!IronEngine::Available()) return;   // (a build without the engine library)
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
         cfg.SetBool("Duotone.EngineBattles", on);
         IronEngine::UseSetting(on);   // from the next battle on
@@ -3340,8 +3341,7 @@ void BattlePanel::paintSettings(QPainter& p, int winW, int winH)
         // always battle on the engine); off = the game's own battle code ("Game rules")
 #ifndef IRON_RELEASE   // (not in the player build: tools/release/check.py DEV_STRINGS)
         if (IronEngine::DevSwitches())
-            rows.push_back({"Battles on the engine (developer)", !IronEngine::Available() ? QString("Not in this build")
-                            : cfg.GetBool("Duotone.EngineBattles") ? "On" : "Off", IronEngine::Available(), -1});
+            rows.push_back({"Battles on the engine (developer)", cfg.GetBool("Duotone.EngineBattles") ? "On" : "Off", true, -1});
 #endif
     }
     const int n = settingRowCount();

@@ -4,7 +4,8 @@
 
     The engine decides every battle (docs/BATTLE_ENGINE.md, docs/adr/0001). This file owns the
     one engine of the program: loaded once on a background thread (the data takes ~2.5 s), then
-    shared by every battle. Built without the library (no IRON_ENGINE), Available() is false.
+    shared by every battle. The app always links the
+    library (CMake refuses to build without it).
 */
 #pragma once
 
@@ -19,7 +20,6 @@ namespace melonDS { class NDS; }
 namespace IronEngine
 {
 // true when the engine library is linked into this build
-bool Available();
 
 // Starts loading the engine's data on a background thread (once; later calls do nothing).
 // dataDir empty = IRON_ENGINE_DATA from the environment, else the build's default folder.

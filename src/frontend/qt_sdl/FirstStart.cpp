@@ -36,9 +36,7 @@
 #include "EmuInstance.h"
 #include "TouchControls.h"
 #include "Window.h"
-#ifdef IRON_ENGINE
 #include "duo_engine.h"
-#endif
 
 using namespace PanelStyle;
 
@@ -109,12 +107,7 @@ void FirstStart::CopyBundle(const QString& dir, const QString& bundle)
 
 static bool filesNeeded(const QString& dir)
 {
-#ifdef IRON_ENGINE
     return duo_ondevice_needed(FirstStart::RomPath(dir).toUtf8().constData(), (dir + "/build").toUtf8().constData()) != 0;
-#else
-    (void)dir;
-    return false;   // (a build without the engine library can't make them)
-#endif
 }
 
 // build/Duotone.nds made by this patch, or put there by hand (no .patch stamp: a developer's push,
@@ -179,7 +172,6 @@ struct FirstStart::Job
         return QString();
     }
 
-#ifdef IRON_ENGINE
     // the whole check (SHA-1 of every byte): "" = good, else the player's words
     static QString fullCheck(const QString& path)
     {
@@ -188,7 +180,6 @@ struct FirstStart::Job
         duo_string_free(json);
         return o.value("ok").toBool() ? QString() : o.value("message").toString("That file couldn't be read.");
     }
-#endif
 
     // The picked file: its first bytes first (a zip, a save, White 2, a trimmed copy say so at
     // once), then the whole check and the copy into the data folder. Returns the path to make
@@ -207,7 +198,6 @@ struct FirstStart::Job
         }
         const qint64 size = in.size();
         const QByteArray header = in.read(0x10);
-#ifdef IRON_ENGINE
         {
             char* json = duo_ondevice_check_header(reinterpret_cast<const uint8_t*>(header.constData()),
                                                    size_t(header.size()), uint64_t(std::max<qint64>(0, size)));
@@ -219,9 +209,7 @@ struct FirstStart::Job
                 return QString();
             }
         }
-#endif
         const bool local = !picked.startsWith("content:", Qt::CaseInsensitive) && QFileInfo(picked).isFile();
-#ifdef IRON_ENGINE
         if (local)
         {
             say("Checking your Pokémon Black 2");
@@ -230,7 +218,6 @@ struct FirstStart::Job
             if (!why.isEmpty()) { fail(why, true); return QString(); }
             checked = true;
         }
-#endif
         if (!copyPick && local) return picked;   // (tests: read in place)
         const QString to = pickedCopyPath(dir), part = to + ".part";
         QDir().mkpath(dir);
@@ -273,7 +260,6 @@ struct FirstStart::Job
             fail("The file couldn't be read to the end. Try picking it again.", true);
             return QString();
         }
-#ifdef IRON_ENGINE
         if (!checked)
         {
             say("Checking your Pokémon Black 2");
@@ -281,7 +267,6 @@ struct FirstStart::Job
             if (!why.isEmpty()) { QFile::remove(part); fail(why, true); return QString(); }
             checked = true;
         }
-#endif
         QFile::remove(to);
         if (!QFile::rename(part, to))
         {
@@ -315,7 +300,6 @@ struct FirstStart::Job
                 fail(QString(), true);   // none yet: the page asks for it
                 return;
             }
-#ifdef IRON_ENGINE
             if (!checked)
             {
                 say("Checking your Pokémon Black 2");
@@ -323,7 +307,6 @@ struct FirstStart::Job
                 const QString why = fullCheck(game);
                 if (!why.isEmpty()) { fail(why, true); return; }
             }
-#endif
             progress = 20;
             say("Making Duotone from it");
             QString error;
@@ -331,7 +314,6 @@ struct FirstStart::Job
             writeSmall(rom + ".patch", stamp);
         }
         progress = 60;
-#ifdef IRON_ENGINE
         if (filesNeeded(dir))
         {
             say("Getting the game's pictures and names ready");
@@ -354,7 +336,6 @@ struct FirstStart::Job
             }
             duo_ondevice_free(j);
         }
-#endif
         progress = 100;
         say("Ready");
         state = 1;

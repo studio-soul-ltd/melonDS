@@ -541,7 +541,7 @@ void CoopSession::battleStarts(NDS* nds)
         int n = coop_take_engine_start(client, &info, foes, sizeof foes);   // (-1 none; a VS start has no foes)
         const bool valid = (n > 0 && info.kind <= 1) || (n == 0 && info.kind == 2);
         // (our own engine only: the partner's `engine` word may still be on its way)
-        const bool oursOn = IronEngine::RelayMode() == 2 && IronEngine::Available();
+        const bool oursOn = IronEngine::RelayMode() == 2;
         if (valid && !oursOn)
         {
             // our game can't run it (engine battles off here: a developer's build or setting), and
@@ -879,7 +879,7 @@ bool CoopSession::partnerAffixes()
 bool CoopSession::engineTogetherLocked()
 {
 #ifdef IRON_COOP
-    return client && IronEngine::RelayMode() == 2 && IronEngine::Available() && coop_peer_count(client) > 0 && coop_peer_engine(client, 0);
+    return client && IronEngine::RelayMode() == 2 && coop_peer_count(client) > 0 && coop_peer_engine(client, 0);
 #else
     return false;
 #endif
@@ -892,7 +892,7 @@ int CoopSession::togetherRouteLocked(std::string* message)
 {
 #ifdef IRON_COOP
     if (!client || coop_peer_count(client) <= 0) { if (message) message->clear(); return 0; }
-    const bool ours = IronEngine::RelayMode() == 2 && IronEngine::Available();
+    const bool ours = IronEngine::RelayMode() == 2;
     char text[200] = {};
     int route = coop_together_route(client, 0, ours ? 1 : 0, text, sizeof text);
     if (message) *message = text;
@@ -968,7 +968,7 @@ void CoopSession::enginePump(NDS* nds)
 #ifdef IRON_COOP
     // tell the others whether engine battles are on here (after joining, when it changes, and to
     // newcomers: lastPeerCount went up resets engineOnSent)
-    int on = IronEngine::RelayMode() == 2 && IronEngine::Available() ? 1 : 0;
+    int on = IronEngine::RelayMode() == 2 ? 1 : 0;
     int peers = coop_peer_count(client);
     if (peers > engineLastPeers) engineOnSent = -1;
     if (on != engineOnSent && coop_send_engine_on(client, on)) engineOnSent = on;
