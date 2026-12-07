@@ -55,13 +55,11 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 namespace
 {
-// src/code/menu/shop.cpp (append-only numbers)
-enum : u16 { CmdShopBuy = 20, CmdShopSell = 21 };
-enum : int { WhyNoMoney = 20, WhyNoRoom = 21, WhyTooMany = 22, WhyCantSell = 23, WhyNotInBag = 24, WhyBadIndex = 25 };
-enum : int { PartMenu = 1, PartShop = 2 };
+// src/code/menu/shop.cpp (its commands, refusals and parts: IronMailbox::Menu)
 const u16 ItemPokeBall = 4;
 
 // the items the Training tab holds (vitamins, EV berries, Power items, Rare Candy, PP Up / Max,
@@ -105,37 +103,37 @@ public:
     bool read(const MenuReader& r) override
     {
         Data d;
-        d.part = r.d8(0);
-        d.kind = r.d8(1);
-        d.oneAtATime = r.d8(2);
-        d.lastKind = r.d8(3);
-        d.shopId = r.d8(4) | r.d8(5) << 8;
-        d.ui = r.d32(8);
-        d.bag = r.d32(0x10);
-        d.moneyBlock = r.d32(0x14);
-        d.deals = r.d8(0x1C) | r.d8(0x1D) << 8;
-        d.lastItem = r.d8(0x1E) | r.d8(0x1F) << 8;
-        d.lastQty = r.d8(0x20) | r.d8(0x21) << 8;
-        d.lastBonus = r.d8(0x22);
-        d.lastTotal = r.d32(0x24);
+        d.part = r.d8(ShopData::OffPart);
+        d.kind = r.d8(ShopData::OffKind);
+        d.oneAtATime = r.d8(ShopData::OffOneAtATime);
+        d.lastKind = r.d8(ShopData::OffLastKind);
+        d.shopId = r.d16(ShopData::OffShopId);
+        d.ui = r.d32(ShopData::OffUi);
+        d.bag = r.d32(ShopData::OffBag);
+        d.moneyBlock = r.d32(ShopData::OffMoney);
+        d.deals = r.d16(ShopData::OffDeals);
+        d.lastItem = r.d16(ShopData::OffLastItem);
+        d.lastQty = r.d16(ShopData::OffLastQty);
+        d.lastBonus = r.d8(ShopData::OffLastBonus);
+        d.lastTotal = r.d32(ShopData::OffLastTotal);
         if (d.part == PartMenu)
         {
             // only the Mart clerk's Buy / Sell / See ya (uids 2, 3, 255)
-            if (r.d8(0x2C) != 2 || r.d8(0x2D) != 3 || r.d8(0x2E) != 255) return false;
+            if (r.d8(ShopData::OffUids) != 2 || r.d8(ShopData::OffUids + 1) != 3 || r.d8(ShopData::OffUids + 2) != 255) return false;
         }
         else if (d.part == PartShop)
         {
             if (d.kind != 0) return false;   // Battle Points / Join Avenue: the game's own shop
-            const int count = r.d8(6) | r.d8(7) << 8;
-            const u32 items = r.d32(0xC);
+            const int count = r.d16(ShopData::OffCount);
+            const u32 items = r.d32(ShopData::OffItems);
             if (count < 1 || count > 45 || !MenuReader::ram(items)) return false;
             for (int i = 0; i < count; i++)
                 d.stock.push_back({r.rd16(items + 8 * i), r.rd32(items + 8 * i + 4), i});
         }
         else return false;
         if (MenuReader::ram(d.moneyBlock)) { d.money = r.rd32(d.moneyBlock); d.badges = __builtin_popcount(r.rd32(d.moneyBlock + 4)); }
-        if (u32 pi = r.d32(0x18); MenuReader::ram(pi)) d.rosa = r.rd8(pi + 0x1D) == 1;
-        if (u32 gd = r.d32(0x30); MenuReader::ram(gd)) d.zone = r.rd16(gd + 0x114);
+        if (u32 pi = r.d32(ShopData::OffPlayerInfo); MenuReader::ram(pi)) d.rosa = r.rd8(pi + 0x1D) == 1;
+        if (u32 gd = r.d32(ShopData::OffGameData); MenuReader::ram(gd)) d.zone = r.rd16(gd + 0x114);
         // the Bag: how many of each, and the sell pockets in the Bag's order
         if (MenuReader::ram(d.bag))
         {
@@ -614,14 +612,14 @@ private:
     void menuChoose(MenuHost& host, int i)
     {
         // Buy and Sell both open the game's shop (its Buy, uid 2); Sell then shows this page selling
-        if (i == 0 || i == 1) { wantSell = i == 1; host.answer(MenuScreens::CmdChoose, 2); }
+        if (i == 0 || i == 1) { wantSell = i == 1; host.answer(IronMailbox::Menu::CmdChoose, 2); }
         else bye(host, false);
     }
     void bye(MenuHost& host, bool b)
     {
         visited = false;
         if (b) host.close();                          // as B on the game's list (-2)
-        else host.answer(MenuScreens::CmdChoose, 255); // "See ya!"
+        else host.answer(IronMailbox::Menu::CmdChoose, 255); // "See ya!"
     }
     void leave(MenuHost& host)
     {
@@ -1116,4 +1114,4 @@ private:
     std::vector<u16> schedule[32];   // the dealer's list for each day of the month (1-31)
 };
 
-DUO_MENU_SCREEN(20, "shop", MenuShop);
+DUO_MENU_SCREEN(ScreenShop, "shop", MenuShop);

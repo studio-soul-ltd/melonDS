@@ -38,11 +38,11 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 using namespace MenuGadgets;
 
 namespace
 {
-const u16 CmdBack = 90, CmdGame = 93;
 const int MedalCount = 255;
 enum Kind { Special = 0, Adventure, Battle, Entertainment, Challenge, KindCount };
 const char* KindNames[KindCount] = {"Special", "Adventure", "Battle", "Entertainment", "Challenge"};
@@ -89,8 +89,8 @@ class MenuMedals : public MenuScreen
 public:
     bool read(const MenuReader& r) override
     {
-        if (!MenuGadgetsWanted() || r.d8(0) != 1) return false;
-        const u32 block = r.d32(0xC);
+        if (!MenuGadgetsWanted() || r.d8(GadgetData::OffPart) != 1) return false;
+        const u32 block = r.d32(GadgetData::OffSave);
         if (!MenuReader::ram(block)) return false;
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr) loadRom(cart->GetROM(), cart->GetROMLength());
         std::array<u8, MedalCount * 4 + 4> raw{};
@@ -121,8 +121,8 @@ public:
 
     void pad(MenuHost& host, const MenuPad& pd) override
     {
-        if (pd.b || pd.x || pd.start) { host.answer(CmdBack); return; }
-        if (pd.select) { host.showGameScreen(); host.answer(CmdGame); return; }
+        if (pd.b || pd.x || pd.start) { host.answer(CmdGadgetBack); return; }
+        if (pd.select) { host.showGameScreen(); host.answer(CmdGadgetGame); return; }
         const std::vector<int> list = shownList();
         const int n = int(list.size()), cols = columns(lastCanvas);
         if (pd.l || pd.r) { setTab((tab + (pd.r ? 1 : KindCount)) % (KindCount + 1)); host.redraw(); return; }
@@ -316,8 +316,8 @@ public:
             const int medal = keptCells[a - 1000].first;
             for (size_t k = 0; k < list.size(); k++) if (list[k] == medal) focus = int(k);
         }
-        else if (a >= 400) { host.answer(CmdBack); return; }
-        else if (a == 300) { host.showGameScreen(); host.answer(CmdGame); return; }
+        else if (a >= 400) { host.answer(CmdGadgetBack); return; }
+        else if (a == 300) { host.showGameScreen(); host.answer(CmdGadgetGame); return; }
         else if (a == 301) { mine = !mine; focus = 0; sc.reset(); }
         else if (a >= 200) sc.wheel((a == 200 ? -1 : 1) * std::max(1, visibleRows(lastCanvas) - 1));
         else setTab(a - 100);
@@ -325,7 +325,7 @@ public:
     }
     bool key(MenuHost& host, int qtKey, const QString&) override
     {
-        if (qtKey == Qt::Key_Escape) { host.answer(CmdBack); return true; }
+        if (qtKey == Qt::Key_Escape) { host.answer(CmdGadgetBack); return true; }
         return false;
     }
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
@@ -363,8 +363,8 @@ public:
         if (what == "focus") { focus = std::max(0, a["to"].toInt()); padShown = true; follow(lastCanvas, int(shownList().size())); host.redraw(); return {}; }
         if (what == "press")
         {
-            if (a["item"].toString() == "game") { host.showGameScreen(); host.answer(CmdGame); return {}; }
-            if (a["item"].toString() == "close") { host.answer(CmdBack); return {}; }
+            if (a["item"].toString() == "game") { host.showGameScreen(); host.answer(CmdGadgetGame); return {}; }
+            if (a["item"].toString() == "close") { host.answer(CmdGadgetBack); return {}; }
             return "no such item (game, close)";
         }
         return "unknown act (tab, mine, focus, press)";
@@ -513,4 +513,4 @@ private:
 };
 }  // namespace
 
-DUO_MENU_SCREEN(93, "medals", MenuMedals);
+DUO_MENU_SCREEN(ScreenMedalBox, "medals", MenuMedals);

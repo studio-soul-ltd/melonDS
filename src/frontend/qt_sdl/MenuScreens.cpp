@@ -21,6 +21,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include "MenuScroll.h"
+#include "IronDebug.h"
 #include <QConicalGradient>
 #include <cmath>
 
@@ -813,7 +814,10 @@ bool MenuScreens::phone() const
 #endif
 }
 
-static const char Magic[8] = {'I', 'R', 'O', 'N', 'M', 'E', 'N', 'U'};
+// the mailbox's layout and numbers: IronMailbox::Menu (IRONMENU_reader.h, from src/mailboxes/IRONMENU.json)
+using namespace IronMailbox::Menu;
+static u16 le16(const u8* p) { return p[0] | p[1] << 8; }
+static u32 le32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | u32(p[3]) << 24; }
 
 u32 MenuScreens::findBox(NDS* nds)
 {
@@ -822,13 +826,15 @@ u32 MenuScreens::findBox(NDS* nds)
     const u8* ram = nds->MainRAM;
     const u32 size = nds->MainRAMMask + 1;
     u32 found = 0;
-    for (u32 i = 0; i + MailboxSize <= size; i += 4)
+    for (u32 i = 0; i + Size <= size; i += 4)
     {
         if (ram[i] != 'I' || std::memcmp(ram + i, Magic, 8) != 0) continue;
-        u32 ver, self;
-        std::memcpy(&ver, ram + i + 8, 4);
-        std::memcpy(&self, ram + i + 0xC, 4);
-        if (ver != Version) continue;
+        const u32 ver = le32(ram + i + OffVersion), self = le32(ram + i + OffSelf);
+        if (ver != Version)   // (a game and an app of different releases: the game's own screens show)
+        {
+            IronDebug::MailboxRefused(Magic, ver, Version);
+            continue;
+        }
         const u32 addr = 0x02000000 + i;
         if (self == addr) return addr;
         if (!found) found = addr;   // (not run yet: keep it, the X press will make it live)
@@ -838,8 +844,8 @@ u32 MenuScreens::findBox(NDS* nds)
 
 bool MenuScreens::readBox(NDS* nds, u8* out)
 {
-    for (u32 i = 0; i < MailboxSize; i++) out[i] = nds->MainRAM[(box + i) & nds->MainRAMMask];
-    return std::memcmp(out, Magic, 8) == 0 && out[8] == Version;
+    for (u32 i = 0; i < Size; i++) out[i] = nds->MainRAM[(box + i) & nds->MainRAMMask];
+    return std::memcmp(out, Magic, 8) == 0 && le32(out + OffVersion) == Version;
 }
 
 void MenuScreens::write32(NDS* nds, u32 off, u32 v) { std::memcpy(&nds->MainRAM[(box + off) & nds->MainRAMMask], &v, 4); }
@@ -931,7 +937,6 @@ void MenuScreens::answer(u16 cmd, u32 a0, u32 a1, u32 a2)
     ver++;
 }
 
-static u32 le32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | u32(p[3]) << 24; }
 
 bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
@@ -974,7 +979,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     cgearOffer = enabled && MenuCGearAvailable(nds, playerState);
     if (local)   // one of our own pages: it reads what it shows, the game asks nothing
     {
-        if (screen && !screen->read(MenuReader(nds, mb + DataOffset))) closeLocal();
+        if (screen && !screen->read(MenuReader(nds, mb + OffData))) closeLocal();
         else if (screen) screen->tick(*this);
         return ver != verBefore;
     }
@@ -988,7 +993,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         box = findBox(nds);
         if (!box || !readBox(nds, mb)) { box = 0; return ver != verBefore; }
     }
-    if (le32(mb + 0xC) != box)   // not live: not run yet, or an old copy (the live one may be elsewhere)
+    if (le32(mb + OffSelf) != box)   // not live: not run yet, or an old copy (the live one may be elsewhere)
     {
         if (phase != Hidden) { phase = Hidden; ver++; }
         if (--scanWait <= 0)
@@ -1004,23 +1009,23 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         if (MenuReader::ram(addr) && MenuReader::ram(addr + u32(bytes.size()) - 1))
             for (size_t i = 0; i < bytes.size(); i++) nds->MainRAM[(addr + i) & nds->MainRAMMask] = bytes[i];
     ramWrites.clear();
-    const u32 frames = le32(mb + 0x10);
+    const u32 frames = le32(mb + OffFrames);
     stillFrames = frames == lastFrames ? stillFrames + 1 : 0;
     lastFrames = frames;
-    const u16 id = mb[0x14] | mb[0x15] << 8;
-    const u16 st = mb[0x16] | mb[0x17] << 8;
-    const u32 ask = le32(mb + 0x18), done = le32(mb + 0x24);
+    const u16 id = le16(mb + OffScreen);
+    const u16 st = le16(mb + OffState);
+    const u32 ask = le32(mb + OffAsk), done = le32(mb + OffDone);
 
     // a new question: attach (our screen) or decline (the game's own)
-    if (st == StAsk && ask && ask != attachedAsk && ask != declinedAsk)
+    if (st == StateAsk && ask && ask != attachedAsk && ask != declinedAsk)
     {
         MenuScreen* s = enabled ? screenFor(id) : nullptr;
         if (!under.empty()) { screen = under.front().first; screenId = under.front().second; under.clear(); }
-        MenuReader asking(nds, mb + DataOffset);
+        MenuReader asking(nds, mb + OffData);
         asking.asked = true;
         if (s && s->read(asking))
         {
-            write32(nds, 0x1C, ask);
+            write32(nds, OffAttach, ask);
             attachedAsk = ask;
             if (under.empty())   // (else its read() opened a page over it: openOver)
             {
@@ -1034,25 +1039,25 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         }
         else
         {
-            write32(nds, 0x1C, ~ask);
+            write32(nds, OffAttach, ~ask);
             declinedAsk = ask;
         }
     }
     // the game shows our screen and waits
-    if (st == StAttached && ask == attachedAsk && screen)
+    if (st == StateAttached && ask == attachedAsk && screen)
     {
         if (gameScreenUp) { gameScreenUp = false; touchWant = -1; }   // back from the game's own screen
         if (phase == Hidden) { phase = Shown; ver++; }
-        MenuReader asking(nds, mb + DataOffset);
+        MenuReader asking(nds, mb + OffData);
         asking.asked = under.empty();   // (a page over the asked screen reads someone else's data)
         if (!screen->read(asking) && !pending.on)
             answer(CmdClose, 0, 0, 0);   // (it changed into something we can't draw: close it the game's way)
         else if (!pending.on) screen->tick(*this);
         if (pending.on && sentAsk != ask)
         {
-            for (int i = 0; i < 3; i++) write32(nds, 0x2C + 4 * i, pending.args[i]);
-            write16(nds, 0x28, pending.cmd);
-            write32(nds, 0x20, ask);   // (last: the game reads cmd / args once this matches)
+            for (u32 i = 0; i < ArgsCount; i++) write32(nds, OffArgs + 4 * i, pending.args[i]);
+            write16(nds, OffCmd, pending.cmd);
+            write32(nds, OffAnswer, ask);   // (last: the game reads cmd / args once this matches)
             sentAsk = ask;
             answersSent++;
             ver++;
@@ -1068,8 +1073,9 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         bool holdClose = false;
         // (the screens the X menu's own event holds: the X menu, Bag, party, Options, Trainer Card,
         // Save, Pokedex; a shop or a gadget closes into something else)
-        const bool onFieldMenu = screenId == 1 || screenId == 10 || screenId == 30 || screenId == 50 || screenId == 60
-                                 || screenId == 70 || screenId == 80;
+        const bool onFieldMenu = screenId == ScreenXMenu || screenId == ScreenBag || screenId == ScreenParty
+                                 || screenId == ScreenOptions || screenId == ScreenCard || screenId == ScreenSave
+                                 || screenId == ScreenDex;
         if (done == ask && pending.cmd == CmdClose && onFieldMenu && closeHold < CloseHoldMax)
         {
             bool running = false;
@@ -1096,30 +1102,30 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         else if (done == ~ask)
         {
             refusals++;
-            const int why = mb[0x2A] | mb[0x2B] << 8;
+            const int why = le16(mb + OffWhy);
             pending.on = false;
             gameScreenNext = false;
             sentAsk = 0;   // (the same question may be answered again)
             // the refusal has been seen: clear the answer AND the game's verdict, or the next answer
             // to this same question would read as refused at once (done is still ~ask). Every
             // screen's game side leaves a refused answer alone until then (done == ~answer).
-            write32(nds, 0x20, 0);
-            write32(nds, 0x24, 0);
+            write32(nds, OffAnswer, 0);
+            write32(nds, OffDone, 0);
             if (screen) screen->refused(why);
             ver++;
         }
     }
     // a screen that stays up while the game carries its answer out reads on (its progress)
-    if (phase == Waiting && screen && screen->keepWhileWaiting() && (mb[0x14] | mb[0x15] << 8) == screenId)
-        if (screen->read(MenuReader(nds, mb + DataOffset))) ver++;
+    if (phase == Waiting && screen && screen->keepWhileWaiting() && (le16(mb + OffScreen)) == screenId)
+        if (screen->read(MenuReader(nds, mb + OffData))) ver++;
     // the screen went away without us (the game closed it, the module reloaded)
-    if (phase == Shown && !closeHold && (st == StIdle || st == StFallback || ask != attachedAsk))
+    if (phase == Shown && !closeHold && (st == StateIdle || st == StateFallback || ask != attachedAsk))
     {
         phase = Hidden;
         ver++;
     }
-    if (phase == Waiting && st == StIdle && stillFrames > 30) { phase = Hidden; ver++; }
-    if (gameScreenUp && st == StIdle && stillFrames > 30) { gameScreenUp = false; touchWant = -1; }
+    if (phase == Waiting && st == StateIdle && stillFrames > 30) { phase = Hidden; ver++; }
+    if (gameScreenUp && st == StateIdle && stillFrames > 30) { gameScreenUp = false; touchWant = -1; }
     if (phase != Shown && phase != Waiting && !gameScreenUp) screen = phase == Hidden ? nullptr : screen;
     updateSlide();
     return ver != verBefore;
@@ -1291,12 +1297,12 @@ QJsonObject MenuScreens::state() const
     if (box)
     {
         static const char* states[] = {"idle", "ask", "attached", "busy", "fallback"};
-        const u16 st = mb[0x16] | mb[0x17] << 8;
-        o["game"] = QJsonObject{{"screen", mb[0x14] | mb[0x15] << 8}, {"state", st < 5 ? states[st] : "?"},
-                                {"ask", int(le32(mb + 0x18))}, {"attach", int(le32(mb + 0x1C))},
-                                {"answer", int(le32(mb + 0x20))}, {"done", int(le32(mb + 0x24))},
-                                {"why", mb[0x2A] | mb[0x2B] << 8}, {"frames", int(le32(mb + 0x10))},
-                                {"answers", int(le32(mb + 0x3C))}};
+        const u16 st = le16(mb + OffState);
+        o["game"] = QJsonObject{{"screen", le16(mb + OffScreen)}, {"state", st < 5 ? states[st] : "?"},
+                                {"ask", int(le32(mb + OffAsk))}, {"attach", int(le32(mb + OffAttach))},
+                                {"answer", int(le32(mb + OffAnswer))}, {"done", int(le32(mb + OffDone))},
+                                {"why", le16(mb + OffWhy)}, {"frames", int(le32(mb + OffFrames))},
+                                {"answers", int(le32(mb + OffAnswers))}};
     }
     o["icons"] = MenuIcons::LogJson();
     o["local"] = local;

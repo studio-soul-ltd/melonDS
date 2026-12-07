@@ -9,13 +9,12 @@
     Each screen is one file (MenuXMenu.cpp, later MenuBag.cpp, MenuShop.cpp ...) registered with
     DUO_MENU_SCREEN; it reads its data, draws, takes input and answers through MenuHost.
 
-    The mailbox (src/code/menu/field_menu.cpp MenuMailbox, version 1; keep both equal):
-      +0x00 "IRONMENU", +0x08 version, +0x0C self (the live copy = its own address),
-      +0x10 frames (game), +0x14 u16 screen, +0x16 u16 state (0 idle, 1 ask, 2 attached, 3 busy,
-      4 fallback), +0x18 ask (game: a new stamp per question), +0x1C attach (emu: = ask, ~ask
-      declined), +0x20 answer (emu: = ask, written last), +0x24 done (game: = answer, ~answer
-      refused), +0x28 u16 cmd (emu), +0x2A u16 why (game), +0x2C u32 args[3] (emu),
-      +0x38 askFrames, +0x3C answers, +0x40 the screen's data (0x40 bytes, per screen).
+    The mailbox: its layout, screen ids and every screen's commands come from its Mailbox
+    description in the Duotone repo (src/mailboxes/IRONMENU.json -> IRONMENU_reader.h, namespace
+    IronMailbox::Menu; docs/MAILBOXES.md): +0x00 "IRONMENU", version, self (the live copy = its own
+    address), frames, screen, state, ask (game: a new stamp per question), attach (emu: = ask, ~ask
+    declined), answer (emu: = ask, written last), done (game: = answer, ~answer refused), cmd, why,
+    args[3], askFrames, answers, +0x40 the screen's data (MenuData: one layout per screen).
 
     Threads: every call is made with the battle panel's mutex held. update() and pad() run on the
     emulator thread (they read / write the DS's RAM), paint() / press() / drag() / lift() /
@@ -41,6 +40,7 @@
 #include <QString>
 
 #include "types.h"
+#include "IRONMENU_reader.h"
 
 namespace melonDS { class NDS; }
 class RouteDex;
@@ -276,6 +276,7 @@ class MenuReader
 public:
     MenuReader(melonDS::NDS* nds, const melonDS::u8* data) : nds(nds), data(data) {}
     melonDS::u8 d8(int off) const { return data[off]; }                 // the mailbox's data block (+0x40)
+    melonDS::u16 d16(int off) const { return data[off] | data[off + 1] << 8; }
     melonDS::u32 d32(int off) const { return data[off] | data[off + 1] << 8 | data[off + 2] << 16 | melonDS::u32(data[off + 3]) << 24; }
     melonDS::u8 rd8(melonDS::u32 addr) const;
     melonDS::u16 rd16(melonDS::u32 addr) const;
@@ -356,11 +357,6 @@ public:
     MenuScreens();
     ~MenuScreens() override;
 
-    // The mailbox's values (src/code/menu/field_menu.cpp; append-only)
-    enum State : melonDS::u16 { StIdle = 0, StAsk = 1, StAttached = 2, StBusy = 3, StFallback = 4 };
-    enum Command : melonDS::u16 { CmdNone = 0, CmdChoose = 1, CmdClose = 2 };
-    static constexpr melonDS::u32 Version = 1, MailboxSize = 0x80, DataOffset = 0x40, DataSize = 0x40;
-
     // <ROM dir> (build/): icons, the font
     void load(const std::string& romDir);
     // Emulator thread, every frame. field = on the map (no battle); playerState = the zone
@@ -408,7 +404,7 @@ public:
 
     // MenuHost
     void answer(melonDS::u16 cmd, melonDS::u32 a0, melonDS::u32 a1, melonDS::u32 a2) override;
-    void close() override { answer(CmdClose, 0, 0, 0); }
+    void close() override { answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
     void openDuotonePage(int page) override { pendingPage = page; }
     const MenuStyle::Theme& theme() const override { return themeShown; }
@@ -498,7 +494,7 @@ private:
     melonDS::u32 box = 0;                // the live mailbox (0 = not found)
     int scanWait = 0;
     melonDS::u32 lastFrames = 0, stillFrames = 0;
-    melonDS::u8 mb[MailboxSize] = {};    // the mailbox as last read
+    melonDS::u8 mb[IronMailbox::Menu::Size] = {};    // the mailbox as last read
     melonDS::u32 attachedAsk = 0;        // the question we attached to (0 none)
     melonDS::u32 declinedAsk = 0;
     MenuScreen* screen = nullptr;        // the screen up (or waiting)

@@ -13,6 +13,8 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <set>
+#include <cstring>
 
 #include "NDS.h"
 #include "GPU.h"
@@ -110,6 +112,23 @@ void Event(int instance, const char* category, const char* fmt, ...)
              nameOf(instance).c_str(), category, text);
     g_events.emplace_back(line);
     if (g_events.size() > MaxEvents) g_events.pop_front();
+}
+
+void MailboxRefused(const char* magic, u32 version, u32 known)
+{
+    static std::mutex onceMutex;
+    static std::set<std::string> seen;   // (the magics already logged)
+    const std::string name(magic, strnlen(magic, 8));
+    {
+        std::lock_guard<std::mutex> lock(onceMutex);
+        if (!seen.insert(name).second) return;
+    }
+    char text[160];
+    snprintf(text, sizeof text, "%s version %u, this app reads %u: refused (the game's own screens show)", name.c_str(),
+             version, known);
+    fprintf(stderr, "Duotone: mailbox %s\n", text);
+    Event(0, "mailbox", "%s", text);
+    Report(0, "mailbox-version", std::string("Mailbox ") + text);
 }
 
 std::string NewFolder(const std::string& name)

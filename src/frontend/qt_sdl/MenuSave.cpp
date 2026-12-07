@@ -46,14 +46,13 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 void MenuAccentButton(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const QString& label, const QColor& colour,
                       bool solid, bool focused, bool centre, bool enabled);   // MenuCard.cpp
 
 namespace
 {
-enum : u16 { CmdSaveOpen = 70, CmdSaveBack = 71, CmdSaveRun = 72 };
-enum : int { PhaseConfirm = 0, PhaseStarting = 1, PhaseSaving = 2, PhaseSaved = 3, PhaseFailed = 4, PhaseOtherGame = 5, PhaseEnded = 6 };
 
 bool g_saveWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_SAVE");
 // the Save question beside the player (a speech bubble over their head, the ring round their feet:
@@ -84,15 +83,15 @@ public:
     bool read(const MenuReader& r) override
     {
         Data d;
-        d.phase = r.d8(0x14);
-        d.step = r.d8(0x15);
-        d.result = r.d8(0x16);
-        d.frames = r.d32(0x18);
-        d.savedFrames = r.d32(0x1C);
-        d.zone = r.d8(0x10) | r.d8(0x11) << 8;
-        d.dex = r.d8(0x12) | r.d8(0x13) << 8;
-        if (u32 tc = r.d32(0x08); MenuReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
-        if (u32 pi = r.d32(0x04); MenuReader::ram(pi))
+        d.phase = r.d8(SaveData::OffPhase);
+        d.step = r.d8(SaveData::OffStep);
+        d.result = r.d8(SaveData::OffResult);
+        d.frames = r.d32(SaveData::OffFrames);
+        d.savedFrames = r.d32(SaveData::OffSavedFrames);
+        d.zone = r.d16(SaveData::OffZone);
+        d.dex = r.d16(SaveData::OffDex);
+        if (u32 tc = r.d32(SaveData::OffTrainerCard); MenuReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
+        if (u32 pi = r.d32(SaveData::OffPlayerInfo); MenuReader::ram(pi))
         {
             for (int i = 0; i < 8; i++)
             {
@@ -102,8 +101,8 @@ public:
             }
             d.rosa = r.rd8(pi + 0x1D) == 1;
         }
-        if (u32 pt = r.d32(0x20); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
-        if (u32 party = r.d32(0x0C); MenuReader::ram(party))
+        if (u32 pt = r.d32(SaveData::OffPlayTime); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
+        if (u32 party = r.d32(SaveData::OffParty); MenuReader::ram(party))
         {
             const int n = std::min<u32>(6, r.rd32(party + 4));
             for (int i = 0; i < n; i++)
@@ -117,7 +116,7 @@ public:
                 d.party.push_back(species);
             }
         }
-        if (!r.d32(0x00)) return false;
+        if (!r.d32(SaveData::OffGameData)) return false;
         // the game's save writer, while it saves (the ring's progress)
         d.wStep = -1;
         if (u32 sc = r.rd32(SaveControlPtr); MenuReader::ram(sc))
@@ -815,4 +814,4 @@ private:
     QRectF saveRect, cancelRect, closeRect, panelRect;
 };
 
-DUO_MENU_SCREEN(70, "save", MenuSave);
+DUO_MENU_SCREEN(ScreenSave, "save", MenuSave);

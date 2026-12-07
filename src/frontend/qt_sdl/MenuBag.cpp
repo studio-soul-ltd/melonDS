@@ -55,15 +55,11 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 namespace
 {
-// the game's side (bag_screen.h): commands, results (append-only)
-enum : u16 { CmdBagOpen = 10, CmdBagBack = 11, CmdBagToss = 12, CmdBagFreeSpace = 13, CmdBagRegister = 14,
-             CmdBagMove = 15, CmdBagUse = 16, CmdBagGive = 17, CmdBagPick = 18 };
-enum : int { ResultDone = 1, ResultMessage = 2, ResultLeave = 3 };
-enum : int { LeaveParty = 1, LeaveApp = 2, LeaveMap = 3 };
-enum : int { WhyBagMode = 10, WhyBagNoItem = 11, WhyBagRule = 12, WhyBagSystem = 13 };
+// the game's side (bag_screen.h): its commands, refusals and results are IronMailbox::Menu's (IRONMENU_reader.h)
 
 const int PocketCount = 6, FreeSpace = 5, PocketTMs = 2, PocketKey = 4;
 const char* PocketNames[PocketCount] = {"Items", "Medicine", "TMs & HMs", "Berries", "Key Items", "Free Space"};
@@ -395,8 +391,8 @@ public:
     // ---- reading (emulator thread) -------------------------------------------------------------
     bool read(const MenuReader& r) override
     {
-        const u32 bag = r.d32(0);
-        if (!g_bagWanted || r.d8(0x10) != 0 || !MenuReader::ram(bag)) return false;
+        const u32 bag = r.d32(BagData::OffBag);
+        if (!g_bagWanted || r.d8(BagData::OffMode) != 0 || !MenuReader::ram(bag)) return false;
         BagDb& db = Db();
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
         {
@@ -410,9 +406,9 @@ public:
             for (int i = 0; i < 13; i++) registrable.push_back(r.rd16(ShortcutTable + 2 * i) & 0x3FF);
         }
         Data d;
-        d.cycling = r.d8(0x11);
-        d.dowsing = r.d8(0x12);
-        d.keyItemsOff = r.d8(0x13);
+        d.cycling = r.d8(BagData::OffCycling);
+        d.dowsing = r.d8(BagData::OffDowsing);
+        d.keyItemsOff = r.d8(BagData::OffKeyItemsOff);
         std::vector<u8> raw(BagBytes);
         r.read(bag, raw.data(), int(raw.size()));
         auto freeBit = [&](int item) { return item < VanillaItems && (raw[FreeBits + (item >> 3)] >> (item & 7)) & 1; };
@@ -423,19 +419,19 @@ public:
                 const int item = e[0] | e[1] << 8, count = e[2] | e[3] << 8;
                 if (item == 0 || count == 0) continue;
                 Slot s{item, count, p, i, false, false};
-                if (p == PocketKey) s.registered = (r.d8(0x20 + (i >> 3)) >> (i & 7)) & 1;
+                if (p == PocketKey) s.registered = (r.d8(BagData::OffRegistered + (i >> 3)) >> (i & 7)) & 1;
                 s.inFree = freeBit(item);
                 d.view[s.inFree ? FreeSpace : p].push_back(s);
             }
-        if (u32 tc = r.d32(8); MenuReader::ram(tc)) d.money = r.rd32(tc);
-        if (u32 pi = r.d32(0xC); MenuReader::ram(pi))
+        if (u32 tc = r.d32(BagData::OffTrainerCard); MenuReader::ram(tc)) d.money = r.rd32(tc);
+        if (u32 pi = r.d32(BagData::OffPlayerInfo); MenuReader::ram(pi))
             for (int i = 0; i < 8; i++)
             {
                 const u16 ch = r.rd16(pi + 2 * i);
                 if (ch == 0xFFFF || ch == 0) break;
                 d.name += QChar(ch);
             }
-        if (u32 party = r.d32(4); MenuReader::ram(party))
+        if (u32 party = r.d32(BagData::OffParty); MenuReader::ram(party))
         {
             const int n = std::min<u32>(6, r.rd32(party + 4));
             for (int i = 0; i < n; i++)
@@ -448,7 +444,7 @@ public:
                 d.party.push_back({sm.species, nick ? QString::fromStdU16String(sm.nickname) : QString()});
             }
         }
-        d.results = r.d32(0x1C);
+        d.results = r.d32(BagData::OffResults);
         data = d;
         for (int p = 0; p < PocketCount; p++) clampCursor(p, false);   // (every frame: never pulls the view to the focus)
 
@@ -457,8 +453,8 @@ public:
         else if (d.results != lastResults)
         {
             lastResults = d.results;
-            takeResult(r.d8(0x14) | r.d8(0x15) << 8, r.d8(0x16) | r.d8(0x17) << 8, r.d8(0x18) | r.d8(0x19) << 8,
-                       r.d8(0x1A) | r.d8(0x1B) << 8);
+            takeResult(r.d16(BagData::OffResult), r.d16(BagData::OffLine), r.d16(BagData::OffItem),
+                       r.d16(BagData::OffCount));
         }
         // Use that leaves the Bag: said so first (the result above), now go (a frame later: the
         // new question has to be attached before it can be answered)
@@ -1443,4 +1439,4 @@ private:
     Hits lastHits;
 };
 
-DUO_MENU_SCREEN(10, "bag", MenuBag);
+DUO_MENU_SCREEN(ScreenBag, "bag", MenuBag);

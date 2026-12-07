@@ -63,11 +63,11 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 namespace
 {
-// the game's side (dex_screen.h): commands, refusals (append-only)
-enum : u16 { CmdDexOpen = 80, CmdDexBack = 81, CmdDexLook = 82 };
+// the game's side (dex_screen.h): its commands, refusals and results are IronMailbox::Menu's (IRONMENU_reader.h)
 
 const int TypeCount = 18, ShapeCount = 14, RegionalFile = 826, NotRegional = 999;
 const char* ShapeNames[ShapeCount] = {"Head", "Head + legs", "Fins", "Insect body", "Four legs", "Four wings", "Many bodies",
@@ -334,12 +334,12 @@ public:
     {
         DexDb& db = Db();
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr) db.loadRom(cart->GetROM(), cart->GetROMLength());
-        const u32 caughtAt = r.d32(4), seenAt = r.d32(8);
+        const u32 caughtAt = r.d32(DexData::OffCaught), seenAt = r.d32(DexData::OffSeen);
         if (!g_dexWanted || db.count == 0 || !MenuReader::ram(caughtAt) || !MenuReader::ram(seenAt)) return false;
         std::array<u8, 256> c{}, s{};
         r.read(caughtAt, c.data(), 256);
         r.read(seenAt, s.data(), 256);
-        const bool nat = r.d8(0x25) != 0;
+        const bool nat = r.d8(DexData::OffNational) != 0;
         if (c != caught || s != seen || nat != national || !filled)
         {
             caught = c;
@@ -350,13 +350,13 @@ public:
             dirty = true;
         }
         Look l;
-        l.species = r.d8(0x12) | r.d8(0x13) << 8;
-        l.forms[0] = r.d32(0x18);
-        l.forms[1] = r.d32(0x1C);
-        for (int i = 0; i < 4; i++) l.sex[i] = r.d8(0x20 + i) != 0;
-        l.formCount = std::max<int>(1, r.d8(0x24));
-        l.perForm = r.d8(0x26) != 0;
-        l.serial = r.d32(0x14);
+        l.species = r.d16(DexData::OffLookSpecies);
+        l.forms[0] = r.d32(DexData::OffLookForms);
+        l.forms[1] = r.d32(DexData::OffLookForms + 4);
+        for (int i = 0; i < 4; i++) l.sex[i] = r.d8(DexData::OffLookSex + i) != 0;
+        l.formCount = std::max<int>(1, r.d8(DexData::OffLookFormCount));
+        l.perForm = r.d8(DexData::OffHasForms) != 0;
+        l.serial = r.d32(DexData::OffLooks);
         if (l.serial != look.serial || l.species != look.species)
         {
             look = l;
@@ -1769,4 +1769,4 @@ private:
     Hits lastHits;
 };
 
-DUO_MENU_SCREEN(80, "pokedex", MenuPokedex);
+DUO_MENU_SCREEN(ScreenDex, "pokedex", MenuPokedex);

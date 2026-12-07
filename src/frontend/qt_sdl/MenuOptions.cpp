@@ -41,16 +41,14 @@
 
 using namespace melonDS;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 std::function<void(int, int, int)> MenuOptionsBridge::change;
 
 namespace
 {
-// the game's side (options_screen.h): commands, refusals (append-only)
-enum : u16 { CmdOptionsOpen = 50, CmdOptionsBack = 51, CmdOptionsSet = 52 };
-enum : int { WhyOptionsValue = 50, WhyOptionsSystem = 51 };
+// the game's side (options_screen.h): its commands, refusals and results are IronMailbox::Menu's (IRONMENU_reader.h)
 // the game's options (OptionsOption) and their bits in the config block
-enum : int { OptTextSpeed = 0, OptBattleScene = 1, OptBattleStyle = 2, OptSound = 3, OptSaveBeforeIR = 4 };
 int GameValue(u16 bits, int option)
 {
     switch (option)
@@ -110,16 +108,16 @@ public:
     // ---- reading (emulator thread) -------------------------------------------------------------
     bool read(const MenuReader& r) override
     {
-        const u32 config = r.d32(0);
+        const u32 config = r.d32(OptionsData::OffConfig);
         if (!g_optionsWanted || !MenuReader::ram(config)) return false;
         bits = r.rd16(config);
         haveBits = true;
-        const u32 res = r.d32(8);
+        const u32 res = r.d32(OptionsData::OffResults);
         if (res != results) pendingSet = false;   // (a change carried out: its result counts up)
         results = res;
-        const u32 gameData = r.d32(0xC);
+        const u32 gameData = r.d32(OptionsData::OffGameData);
         if (MenuReader::ram(gameData)) settings = NewGameSetup::CurrentSettings(r.nds, gameData + 0x114);
-        if (u32 pi = r.d32(0x10); MenuReader::ram(pi))
+        if (u32 pi = r.d32(OptionsData::OffPlayerInfo); MenuReader::ram(pi))
         {
             QString n;
             for (int i = 0; i < 8; i++)
@@ -814,4 +812,4 @@ private:
     std::vector<Row> lastRows;
 };
 
-DUO_MENU_SCREEN(50, "options", MenuOptions);
+DUO_MENU_SCREEN(ScreenOptions, "options", MenuOptions);

@@ -36,11 +36,11 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 using namespace MenuGadgets;
 
 namespace
 {
-const u16 CmdBack = 90, CmdCall = 92, CmdGame = 93, CmdAnswer = 94;
 const QColor CallGreen(0x3f, 0xa8, 0x62);
 
 struct Who { const char* name; const char* role; const char* about; const char* portrait; };
@@ -60,12 +60,12 @@ public:
     bool read(const MenuReader& r) override
     {
         if (!MenuGadgetsWanted()) return false;
-        const int pt = r.d8(0);
+        const int pt = r.d8(GadgetData::OffPart);
         if (pt != 1 && pt != 2) return false;
         std::vector<int> list;
-        for (int i = 0; i < 6; i++) if (r.d8(0x14 + i) < 6) list.push_back(r.d8(0x14 + i));
-        const int rn = r.d8(2), sc = r.d8(0x1A) | r.d8(0x1B) << 8;
-        const u32 info = r.d32(8);
+        for (int i = 0; i < 6; i++) if (r.d8(GadgetData::OffContacts + i) < 6) list.push_back(r.d8(GadgetData::OffContacts + i));
+        const int rn = r.d8(GadgetData::OffRuns), sc = r.d16(GadgetData::OffScene);
+        const u32 info = r.d32(GadgetData::OffPlayerInfo);
         const bool ro = MenuReader::ram(info) && r.rd8(info + 0x1D) == 1;
         if (pt != part || list != contacts || rn != runs || sc != scene || ro != rosa) changed = true;
         if (rn != runs && pt == 1) message = "The call has ended.";
@@ -77,8 +77,8 @@ public:
 
     void pad(MenuHost& host, const MenuPad& pd) override
     {
-        if (part == 2) { if (pd.a || pd.start) host.answer(CmdAnswer); return; }   // (a story call can only be answered)
-        if (pd.b || pd.x || pd.start) { host.answer(CmdBack); return; }
+        if (part == 2) { if (pd.a || pd.start) host.answer(CmdGadgetAnswer); return; }   // (a story call can only be answered)
+        if (pd.b || pd.x || pd.start) { host.answer(CmdGadgetBack); return; }
         const int n = int(contacts.size());
         if (pd.dx || pd.dy)
         {
@@ -182,13 +182,13 @@ public:
         if (a < 0 || a != hit(to)) return;
         padShown = false;
         message.clear();
-        if (part == 2) { if (a == 100) host.answer(CmdAnswer); return; }
+        if (part == 2) { if (a == 100) host.answer(CmdGadgetAnswer); return; }
         if (a < 100) { focus = a; zone = 0; host.redraw(); return; }
         press(host, a - 100);
     }
     bool key(MenuHost& host, int qtKey, const QString&) override
     {
-        if (qtKey == Qt::Key_Escape && part == 1) { host.answer(CmdBack); return true; }
+        if (qtKey == Qt::Key_Escape && part == 1) { host.answer(CmdGadgetBack); return true; }
         return false;
     }
     void refused(int why) override { message = why == 90 ? QString("They can't be called now.") : QString("The game didn't take that (reason %1).").arg(why); }
@@ -216,12 +216,12 @@ public:
         if (what == "call")
         {
             if (part != 1) return "an incoming call is up";
-            host.answer(CmdCall, u32(a["contact"].toInt()));   // (tests: any contact, the game refuses the unlisted)
+            host.answer(CmdGadgetCall, u32(a["contact"].toInt()));   // (tests: any contact, the game refuses the unlisted)
             return {};
         }
         if (what != "press") return "unknown act (call, press, focus)";
         const QString item = a["item"].toString();
-        if (item == "answer") { if (part != 2) return "no incoming call"; host.answer(CmdAnswer); return {}; }
+        if (item == "answer") { if (part != 2) return "no incoming call"; host.answer(CmdGadgetAnswer); return {}; }
         if (part != 1) return "an incoming call is up (answer)";
         const int i = item == "call" ? 0 : item == "game" ? 1 : item == "close" ? 2 : -1;
         if (i < 0) return "no such item (call, game, close, answer)";
@@ -358,10 +358,10 @@ private:
             // the call scene is the game's: faces and talk on the top screen, and what you can say
             // ("I'd like to talk." / ... / "Good-bye.") as buttons on the touch screen: shown
             host.showGameScreen();
-            host.answer(CmdCall, u32(contacts[std::clamp(focus, 0, n - 1)]));
+            host.answer(CmdGadgetCall, u32(contacts[std::clamp(focus, 0, n - 1)]));
         }
-        else if (i == 1) { host.showGameScreen(); host.answer(CmdGame); }
-        else host.answer(CmdBack);
+        else if (i == 1) { host.showGameScreen(); host.answer(CmdGadgetGame); }
+        else host.answer(CmdGadgetBack);
     }
 
     int part = 1, runs = 0, scene = 0, focus = 0, zone = 0, button = 0, ticks = 0;
@@ -374,4 +374,4 @@ private:
 };
 }  // namespace
 
-DUO_MENU_SCREEN(92, "xtransceiver", MenuXtransceiver);
+DUO_MENU_SCREEN(ScreenXtransceiver, "xtransceiver", MenuXtransceiver);

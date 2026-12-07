@@ -24,11 +24,11 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 using namespace MenuGadgets;
 
 namespace
 {
-const u16 CmdBack = 90, CmdLeave = 91, CmdGame = 93;
 const int MaxRows = 4;
 
 class MenuPalPad : public MenuScreen
@@ -36,8 +36,8 @@ class MenuPalPad : public MenuScreen
 public:
     bool read(const MenuReader& r) override
     {
-        if (!MenuGadgetsWanted() || r.d8(0) != 1) return false;
-        const u32 info = r.d32(8);
+        if (!MenuGadgetsWanted() || r.d8(GadgetData::OffPart) != 1) return false;
+        const u32 info = r.d32(GadgetData::OffPlayerInfo);
         if (!MenuReader::ram(info)) return false;
         const QString n = GameName(r, info);
         const int i = r.rd16(info + 0x10);
@@ -52,8 +52,8 @@ public:
 
     void pad(MenuHost& host, const MenuPad& pd) override
     {
-        if (pd.b) { host.answer(CmdBack); return; }
-        if (pd.x || pd.start) { host.answer(CmdBack); return; }
+        if (pd.b) { host.answer(CmdGadgetBack); return; }
+        if (pd.x || pd.start) { host.answer(CmdGadgetBack); return; }
         const int n = int(coop.partners.size());
         if (pd.dx || pd.dy)
         {
@@ -191,7 +191,7 @@ public:
     }
     bool key(MenuHost& host, int qtKey, const QString&) override
     {
-        if (qtKey == Qt::Key_Escape) { host.answer(CmdBack); return true; }
+        if (qtKey == Qt::Key_Escape) { host.answer(CmdGadgetBack); return true; }
         return false;
     }
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
@@ -272,10 +272,10 @@ private:
         {
             if (!coop.available) { message = "Co-op isn't in this build."; host.redraw(); return; }
             host.openDuotonePage(4);   // the co-op page, once the game is back on the map
-            host.answer(CmdLeave);
+            host.answer(CmdGadgetLeave);
         }
-        else if (i == n + 1) { host.showGameScreen(); host.answer(CmdGame); }
-        else host.answer(CmdBack);
+        else if (i == n + 1) { host.showGameScreen(); host.answer(CmdGadgetGame); }
+        else host.answer(CmdGadgetBack);
     }
 
     QString name, message;
@@ -289,4 +289,4 @@ private:
 };
 }  // namespace
 
-DUO_MENU_SCREEN(91, "palpad", MenuPalPad);
+DUO_MENU_SCREEN(ScreenPalPad, "palpad", MenuPalPad);

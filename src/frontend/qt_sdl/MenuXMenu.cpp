@@ -12,7 +12,7 @@
     and Pokedex as the player's gender has them), whole-pixel scaled, the pale look on the
     selected tile like the game; Duotone's row gets icons drawn in code in the same style.
 
-    Choosing an entry answers the game (MenuScreens::CmdChoose + the entry): the game's own menu
+    Choosing an entry answers the game (IronMailbox::Menu::CmdChoose + the entry): the game's own menu
     code opens the game's own screen for it (party, Pokedex, Bag, Trainer Card, Options; Save runs
     its own question on the map). Until each of those screens is ours, the touch screen is shown
     while the game's screen is up; back from it, this menu comes back. B / X / Start / the close
@@ -40,6 +40,7 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 bool MenuBagWanted();   // MenuBag.cpp
 bool MenuOptionsWanted();   // MenuOptions.cpp
@@ -64,16 +65,6 @@ const char* ItemKey(int item)
     static const char* keys[] = {"close", "pokemon", "pokedex", "bag", "trainer", "save", "options", "blank", "retire"};
     return item >= 0 && item <= 8 ? keys[item] : "?";
 }
-// our Bag screen (MenuBag.cpp): wanted, and the X menu's command that opens it (bag_screen.h)
-const u16 CmdBagOpen = 10;
-const u16 CmdOptionsOpen = 50;   // our Options screen (MenuOptions.cpp, options_screen.h)
-// our party screen (MenuParty.cpp, party_screen.h)
-const u16 CmdPartyOpen = 30;
-// our Trainer Card / Save screens (MenuCard.cpp, MenuSave.cpp; card_screen.h, save_screen.h)
-const u16 CmdCardOpen = 60, CmdSaveOpen = 70;
-// our Pokedex screen (MenuPokedex.cpp): the command that opens it (dex_screen.h); args[0] = the
-// species the ROM's lists hold
-const u16 CmdDexOpen = 80;
 // Duotone's own row: BattlePanel::menuActivate's numbers
 struct DuoRow { const char* key; const char* label; int page; };
 const DuoRow DuoRows[] = {{"route_dex", "Route Pokédex", 1}, {"stat_training", "Stat training", 0}, {"coop", "Co-op", 4}, {"settings", "Settings", 3}};
@@ -88,20 +79,20 @@ public:
     {
         Data d;
         dexSpecies = MenuPokedexSpecies(r.nds);   // (the ROM's Pokedex lists, read once per ROM)
-        const int count = r.d8(0);
+        const int count = r.d8(XMenuData::OffCount);
         for (int i = 0; i < 7; i++)
         {
-            const int item = r.d8(4 + i);
+            const int item = r.d8(XMenuData::OffItems + i);
             if (item == 0xFF || item == ItemClose || item == ItemBlank) continue;
             if (item > ItemRetire) return false;   // an entry we don't know: the game's own menu
-            d.entries.push_back({item, i, int(s8(r.d8(0xC + i)))});
+            d.entries.push_back({item, i, int(s8(r.d8(XMenuData::OffKinds + i)))});
         }
         if (count == 0 || d.entries.empty()) return false;
-        d.gameCursor = r.d8(1);
-        d.lastItem = r.d8(2);
+        d.gameCursor = r.d8(XMenuData::OffCursor);
+        d.lastItem = r.d8(XMenuData::OffLastItem);
         // facts for the tiles: money / badges, the player's name, the party (count + HP)
-        if (u32 tc = r.d32(0x24); MenuReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
-        if (u32 pi = r.d32(0x28); MenuReader::ram(pi))
+        if (u32 tc = r.d32(XMenuData::OffTrainerCard); MenuReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
+        if (u32 pi = r.d32(XMenuData::OffPlayerInfo); MenuReader::ram(pi))
         {
             d.rosa = r.rd8(pi + 0x1D) == 1;   // (the player's info +0x1D: sex, 1 = Rosa)
             for (int i = 0; i < 8; i++)
@@ -111,7 +102,7 @@ public:
                 d.name += QChar(ch);
             }
         }
-        if (u32 party = r.d32(0x20); MenuReader::ram(party))
+        if (u32 party = r.d32(XMenuData::OffParty); MenuReader::ram(party))
         {
             const int n = std::min<u32>(6, r.rd32(party + 4));
             for (int i = 0; i < n; i++)
@@ -327,13 +318,13 @@ public:
     void refused(int why) override
     {
         // our Bag isn't possible here (a place with its own Bag rules, an older game module): the game's own
-        if (bagAsked) { MenuHost* h = bagAsked; bagAsked = nullptr; bagRefused = true; h->showGameScreen(); h->answer(MenuScreens::CmdChoose, u32(ItemBag)); return; }
+        if (bagAsked) { MenuHost* h = bagAsked; bagAsked = nullptr; bagRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemBag)); return; }
         // our Options isn't possible (an older game module): the game's own Options, or the old Settings page
         if (optionsAsked) { MenuHost* h = optionsAsked; optionsAsked = nullptr; optionsRefused = true;
                             if (optionsFromSettings) { h->openDuotonePage(3); h->close(); }
-                            else { h->showGameScreen(); h->answer(MenuScreens::CmdChoose, u32(ItemOptions)); }
+                            else { h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemOptions)); }
                             return; }
-        if (partyAsked) { MenuHost* h = partyAsked; partyAsked = nullptr; partyRefused = true; h->showGameScreen(); h->answer(MenuScreens::CmdChoose, u32(ItemPokemon)); return; }
+        if (partyAsked) { MenuHost* h = partyAsked; partyAsked = nullptr; partyRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokemon)); return; }
         // our card / Save aren't possible (no room for the card's data, an older game module): the game's own
         if (ownAsked)
         {
@@ -341,11 +332,11 @@ public:
             ownAsked = nullptr;
             ownRefused |= 1 << ownItem;
             if (ownItem != ItemSave) h->showGameScreen();
-            h->answer(MenuScreens::CmdChoose, u32(ownItem));
+            h->answer(IronMailbox::Menu::CmdChoose, u32(ownItem));
             return;
         }
         // ... or our Pokedex (the game's structures weren't where expected, an older game module)
-        if (dexAsked) { MenuHost* h = dexAsked; dexAsked = nullptr; dexRefused = true; h->showGameScreen(); h->answer(MenuScreens::CmdChoose, u32(ItemPokedex)); return; }
+        if (dexAsked) { MenuHost* h = dexAsked; dexAsked = nullptr; dexRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokedex)); return; }
         message = QString("The game didn't take that (reason %1).").arg(why);
     }
 
@@ -491,7 +482,7 @@ private:
             if (item == ItemPokedex && MenuPokedexWanted() && !dexRefused && dexSpecies > 0)   // our Pokedex (MenuPokedex.cpp)
                 { dexAsked = &host; host.answer(CmdDexOpen, u32(dexSpecies)); return; }
             if (item != ItemSave) host.showGameScreen();
-            host.answer(MenuScreens::CmdChoose, u32(item));
+            host.answer(IronMailbox::Menu::CmdChoose, u32(item));
             return;
         }
         if (i - n < DuoCount)
@@ -595,4 +586,4 @@ private:
     QRectF duoRects[DuoCount], panelRect, closeRect;
 };
 
-DUO_MENU_SCREEN(1, "xmenu", MenuXMenu);
+DUO_MENU_SCREEN(ScreenXMenu, "xmenu", MenuXMenu);

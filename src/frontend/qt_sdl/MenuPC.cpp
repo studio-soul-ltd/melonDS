@@ -49,15 +49,12 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 using namespace MenuGadgets;
 
 namespace
 {
-// the game's side (pc_screen.h): commands and refusals (append-only)
-enum : u16 { CmdMove = 100, CmdRelease = 101, CmdTake = 102, CmdGive = 103, CmdRename = 104, CmdWallpaper = 105,
-             CmdBox = 106, CmdGame = 107, CmdMark = 108, CmdBack = 109 };
-enum : int { WhyPlace = 100, WhyPartyFull = 101, WhyLastMon = 102, WhyBagFull = 103, WhyMail = 104, WhyEgg = 105,
-             WhyKyurem = 106, WhyLocked = 107, WhyHolding = 108, WhyNoItem = 109, WhyName = 110 };
+// the game's side (pc_screen.h): its commands, refusals and results are IronMailbox::Menu's (IRONMENU_reader.h)
 const u32 PlaceParty = 0x400;
 const int Boxes = 24, Slots = 30, Cols = 6, Rows = 5, BoxedSize = 136, PartySize = 220, Wallpapers = 16;
 const int ModeBattleBox = 4;
@@ -293,21 +290,21 @@ public:
     // ---- reading -------------------------------------------------------------------------------
     bool read(const MenuReader& r) override
     {
-        if (r.d8(0) != 1) return false;
-        const u32 mainSave = r.d32(0x10), box0 = r.d32(0x14), stride = r.d32(0x18), party = r.d32(0x08);
+        if (r.d8(PcData::OffPart) != 1) return false;
+        const u32 mainSave = r.d32(PcData::OffMainSave), box0 = r.d32(PcData::OffBox0), stride = r.d32(PcData::OffBoxStride), party = r.d32(PcData::OffParty);
         if (!MenuReader::ram(mainSave) || !MenuReader::ram(box0) || !MenuReader::ram(party) || stride < u32(Slots * BoxedSize)) return false;
-        const int open = std::clamp<int>(r.d8(2), 1, Boxes);
-        const u32 serialNow = r.d32(0x28), changesNow = r.d32(0x2C);
-        mode = r.d8(1);
-        locked = r.d8(3) != 0;
-        bag = r.d32(0x1C);
-        playerInfo = r.d32(0x34);
+        const int open = std::clamp<int>(r.d8(PcData::OffBoxCount), 1, Boxes);
+        const u32 serialNow = r.d32(PcData::OffSerial), changesNow = r.d32(PcData::OffChanges);
+        mode = r.d8(PcData::OffMode);
+        locked = r.d8(PcData::OffLocked) != 0;
+        bag = r.d32(PcData::OffBag);
+        playerInfo = r.d32(PcData::OffPlayerInfo);
         if (serialNow != serial)
         {
             // a new opening: everything fresh, the PC switches on
             serial = serialNow;
             boxCount = open;
-            curBox = std::clamp<int>(r.d8(0x30), 0, open - 1);
+            curBox = std::clamp<int>(r.d8(PcData::OffCurBox), 0, open - 1);
             selected = -1; held = -1; overlay = OvNone; focus = HitCell; message.clear(); queue.clear();
             onAt = clock.elapsed(); offAt = -1; leaving = false; lastChanges = changesNow;
             dirty = true;
@@ -316,7 +313,7 @@ public:
         if (changesNow != lastChanges)
         {
             lastChanges = changesNow;
-            const int kind = r.d8(0x31), item = r.d8(0x32) | r.d8(0x33) << 8;
+            const int kind = r.d8(PcData::OffLastKind), item = r.d16(PcData::OffLastItem);
             message = doneLine;
             if ((kind == 2 || kind == 3 || kind == 4) && item) message += QString(" The %1 went into the Bag.").arg(Db().itemName(item));
             doneLine.clear();
@@ -385,14 +382,14 @@ public:
         if (offAt >= 0 && clock.elapsed() - offAt >= OffMs && !leaving)
         {
             leaving = true;
-            host.answer(MenuScreens::CmdClose);
+            host.answer(IronMailbox::Menu::CmdClose);
             return;
         }
         if (!queue.empty() && offAt < 0)
         {
             const Answer a = queue.front();
             queue.pop_front();
-            if (a.cmd == CmdGame || a.cmd == CmdBack) { leaving = true; if (a.cmd == CmdGame) host.showGameScreen(); }
+            if (a.cmd == CmdPcGame || a.cmd == CmdPcBack) { leaving = true; if (a.cmd == CmdPcGame) host.showGameScreen(); }
             host.answer(a.cmd, a.a0, a.a1, a.a2);
         }
     }
@@ -1208,7 +1205,7 @@ public:
         if (!m || from == to) return;
         const Mon* other = monAt(to);
         doneLine = other ? QString("%1 and %2 swapped places.").arg(monName(*m)).arg(monName(*other)) : QString("Moved %1.").arg(monName(*m));
-        send(CmdMove, u32(from), u32(to));
+        send(CmdPcMove, u32(from), u32(to));
         // the one moved stays picked where it lands (into an empty party row: the party's end)
         selected = isParty(to) && !other ? int(PlaceParty) + std::min(isParty(from) ? leftCount - 1 : leftCount, 5) : to;
     }
@@ -1223,13 +1220,13 @@ public:
         else if (a == ActMark && m) { overlay = OvMarks; markDraft = m->marks; }
         else if (a == ActRelease) overlay = OvRelease;
         else if (a == ActDetails) overlay = OvDetails;
-        else if (a == ActGame) send(CmdGame);
+        else if (a == ActGame) send(CmdPcGame);
         host.redraw();
     }
     void changeBox(MenuHost& host, int b)
     {
         curBox = ((b % boxCount) + boxCount) % boxCount;
-        send(CmdBox, u32(curBox));
+        send(CmdPcBox, u32(curBox));
         host.redraw();
     }
     void close(MenuHost& host)
@@ -1244,32 +1241,32 @@ public:
         const Mon* m = monAt(selected);
         if (overlay == OvRelease)
         {
-            if (id == 2 && m) { doneLine = QString("%1 was released. Bye-bye, %1!").arg(monName(*m)); send(CmdRelease, u32(selected)); }
+            if (id == 2 && m) { doneLine = QString("%1 was released. Bye-bye, %1!").arg(monName(*m)); send(CmdPcRelease, u32(selected)); }
             if (id == 1 || id == 2) overlay = OvNone;
         }
         else if (overlay == OvSwap)
         {
-            if (id == 2 && m) { doneLine = QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(giveItem)); send(CmdGive, u32(selected), u32(giveItem), 1); }
+            if (id == 2 && m) { doneLine = QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(giveItem)); send(CmdPcGive, u32(selected), u32(giveItem), 1); }
             if (id == 1 || id == 2) overlay = OvNone;
         }
         else if (overlay == OvDetails) { if (id == 1) overlay = OvNone; }
         else if (overlay == OvMarks)
         {
             if (id >= 10 && id < 16) markDraft ^= 1 << (id - 10);
-            if (id == 2 && m) { doneLine = "Markings changed."; send(CmdMark, u32(selected), u32(markDraft)); }
+            if (id == 2 && m) { doneLine = "Markings changed."; send(CmdPcMark, u32(selected), u32(markDraft)); }
             if (id == 1 || id == 2) overlay = OvNone;
         }
         else if (overlay == OvItem)
         {
             if (id == 1) overlay = OvNone;
-            if (id == 2 && m && m->item) { doneLine = QString("Took the %1 from %2.").arg(Db().itemName(m->item)).arg(monName(*m)); send(CmdTake, u32(selected)); overlay = OvNone; }
+            if (id == 2 && m && m->item) { doneLine = QString("Took the %1 from %2.").arg(Db().itemName(m->item)).arg(monName(*m)); send(CmdPcTake, u32(selected)); overlay = OvNone; }
             if (id == 3) itemScroll.wheel(-1);
             if (id == 4) itemScroll.wheel(1);
             if (id >= 100 && id - 100 < int(bagItems.size()) && m)
             {
                 giveItem = bagItems[id - 100].first;
                 doneLine = QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(giveItem));
-                send(CmdGive, u32(selected), u32(giveItem), 0);
+                send(CmdPcGive, u32(selected), u32(giveItem), 0);
                 overlay = OvNone;
             }
         }
@@ -1278,7 +1275,7 @@ public:
             if (id == 1) overlay = OvNone;
             if (id >= 20 && id < 23) { optTab = id - 20; if (optTab == TabRename) nameDraft = names[curBox].left(8); }
             if (id >= 200 && id < 200 + boxCount) { changeBox(host, id - 200); overlay = OvNone; }
-            if (id >= 400 && id < 400 + Wallpapers) { doneLine = "Wallpaper changed."; send(CmdWallpaper, u32(curBox), u32(id - 400)); walls[curBox] = id - 400; }
+            if (id >= 400 && id < 400 + Wallpapers) { doneLine = "Wallpaper changed."; send(CmdPcWallpaper, u32(curBox), u32(id - 400)); walls[curBox] = id - 400; }
             if (id >= 300 && id < 340)
             {
                 const QString rows[4] = {"1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM .'"};
@@ -1306,8 +1303,8 @@ public:
         u16 ch[8];
         for (int i = 0; i < 8; i++) ch[i] = i < n.size() ? n[i].unicode() : 0xFFFF;
         doneLine = QString("Box renamed %1.").arg(n);
-        send(CmdRename, u32(curBox), ch[0] | u32(ch[1]) << 16, ch[2] | u32(ch[3]) << 16);
-        send(CmdRename, u32(curBox) | 1u << 8, ch[4] | u32(ch[5]) << 16, ch[6] | u32(ch[7]) << 16);
+        send(CmdPcRename, u32(curBox), ch[0] | u32(ch[1]) << 16, ch[2] | u32(ch[3]) << 16);
+        send(CmdPcRename, u32(curBox) | 1u << 8, ch[4] | u32(ch[5]) << 16, ch[6] | u32(ch[7]) << 16);
         names[curBox] = n;
     }
 
@@ -1434,7 +1431,7 @@ public:
         if (pd.y) { overlay = OvSearch; ovFocus = 1; host.redraw(); return; }
         if (pd.start) { overlay = OvOptions; ovFocus = 20 + optTab; host.redraw(); return; }
         if (pd.x) { if (monAt(selected)) { overlay = OvDetails; ovFocus = 1; } host.redraw(); return; }
-        if (pd.select) { send(CmdGame); return; }
+        if (pd.select) { send(CmdPcGame); return; }
         if (pd.b)
         {
             if (held >= 0) held = -1;
@@ -1484,16 +1481,16 @@ public:
         const Mon* m = monAt(selected);
         switch (why)
         {
-        case WhyPartyFull: message = "Your party's full!"; break;
-        case WhyLastMon: message = "That's your last Pokemon that can fight!"; break;
-        case WhyBagFull: message = "The Bag is full."; break;
-        case WhyMail: message = "Please remove the Mail first (the game's own PC can)."; break;
-        case WhyEgg: message = m && m->egg ? "That can't be done with an Egg." : "Eggs can't go in the Battle Box."; break;
-        case WhyKyurem: message = "You can't release the fused Kyurem."; break;
-        case WhyLocked: message = "Your Battle Box is locked. You cannot move your Pokemon."; break;
-        case WhyHolding: overlay = OvSwap; ovFocus = 2; message.clear(); break;
-        case WhyNoItem: message = "That item can't be held here."; break;
-        case WhyName: message = "That name can't be used."; break;
+        case WhyPcPartyFull: message = "Your party's full!"; break;
+        case WhyPcLastMon: message = "That's your last Pokemon that can fight!"; break;
+        case WhyPcBagFull: message = "The Bag is full."; break;
+        case WhyPcMail: message = "Please remove the Mail first (the game's own PC can)."; break;
+        case WhyPcEgg: message = m && m->egg ? "That can't be done with an Egg." : "Eggs can't go in the Battle Box."; break;
+        case WhyPcKyurem: message = "You can't release the fused Kyurem."; break;
+        case WhyPcLocked: message = "Your Battle Box is locked. You cannot move your Pokemon."; break;
+        case WhyPcHolding: overlay = OvSwap; ovFocus = 2; message.clear(); break;
+        case WhyPcNoItem: message = "That item can't be held here."; break;
+        case WhyPcName: message = "That name can't be used."; break;
         default: message = QString("The game didn't take that (reason %1).").arg(why); break;
         }
         redrawWanted = true;
@@ -1581,26 +1578,26 @@ public:
             lift(host, r1.center(), r2.center());
             return {};
         }
-        if (w == "move") { send(CmdMove, place("from"), place("to")); return {}; }
+        if (w == "move") { send(CmdPcMove, place("from"), place("to")); return {}; }
         // (these pick the place first, as a tap would: a refusal's question (the swap) is about it)
-        if (w == "release") { selected = int(place("place")); held = -1; send(CmdRelease, place("place")); return {}; }
-        if (w == "take") { selected = int(place("place")); send(CmdTake, place("place")); return {}; }
+        if (w == "release") { selected = int(place("place")); held = -1; send(CmdPcRelease, place("place")); return {}; }
+        if (w == "take") { selected = int(place("place")); send(CmdPcTake, place("place")); return {}; }
         if (w == "give")
         {
             selected = int(place("place"));
             giveItem = a["item"].toInt();
-            send(CmdGive, place("place"), u32(giveItem), a["swap"].toBool() ? 1 : 0);
+            send(CmdPcGive, place("place"), u32(giveItem), a["swap"].toBool() ? 1 : 0);
             return {};
         }
-        if (w == "mark") { send(CmdMark, place("place"), u32(a["marks"].toInt())); return {}; }
+        if (w == "mark") { send(CmdPcMark, place("place"), u32(a["marks"].toInt())); return {}; }
         if (w == "rename") { curBox = std::clamp(a["box"].toInt(curBox), 0, boxCount - 1); nameDraft = a["name"].toString(); saveName(); return {}; }
-        if (w == "wallpaper") { send(CmdWallpaper, u32(a["box"].toInt(curBox)), u32(a["wallpaper"].toInt())); return {}; }
+        if (w == "wallpaper") { send(CmdPcWallpaper, u32(a["box"].toInt(curBox)), u32(a["wallpaper"].toInt())); return {}; }
         if (w == "box") { changeBox(host, a["to"].toInt()); return {}; }
         if (w == "search") { searchText = a["text"].toString(); searchTier = a["tier"].toInt(-1); searchType = a["type"].toInt(-1); host.redraw(); return {}; }
         if (w == "overlay") { overlay = a["which"].toInt(); optTab = a["tab"].toInt(optTab); host.redraw(); return {}; }
         if (w == "close") { close(host); return {}; }
-        if (w == "back") { send(CmdBack); return {}; }
-        if (w == "game") { send(CmdGame); return {}; }
+        if (w == "back") { send(CmdPcBack); return {}; }
+        if (w == "game") { send(CmdPcGame); return {}; }
         return "unknown act (tap, hold, drag, move, release, take, give, mark, rename, wallpaper, box, search, overlay, close, back, game)";
     }
 
@@ -1637,4 +1634,4 @@ private:
 };
 }  // namespace
 
-DUO_MENU_SCREEN(100, "pc", MenuPC);
+DUO_MENU_SCREEN(ScreenPC, "pc", MenuPC);

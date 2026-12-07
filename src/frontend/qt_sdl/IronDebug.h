@@ -51,6 +51,11 @@ std::string Report(int instance, const std::string& reason, const std::string& d
 // report folder or it can't be made.
 std::string NewFolder(const std::string& name);
 
+// A mailbox (docs/MAILBOXES.md) whose version this app doesn't read: the reader refuses it (the
+// game's own screens show) and calls this. The first time for each magic in this process it
+// logs one line (stderr + an event) and writes a report ("mailbox-version"); later calls do nothing.
+void MailboxRefused(const char* magic, melonDS::u32 version, melonDS::u32 known);
+
 // Where reports go: <ROM dir>/debug (set once the ROM directory is known).
 void SetReportDir(const std::string& dir);
 

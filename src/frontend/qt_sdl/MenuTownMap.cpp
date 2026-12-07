@@ -63,6 +63,7 @@
 
 using namespace melonDS;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 using PanelStyle::Duo::Amber;
 using PanelStyle::Duo::Green;
 
@@ -75,10 +76,6 @@ TownMap::FlyChoice g_fly;
 bool g_flyChosen = false;
 std::string g_dexPlace;
 
-// Asked by the game (gadget_screens.h): the commands / refusals (append-only)
-const u16 CmdTownMapFly = 41;      // args[0] = the row (a/0/8/5 #0)
-const int WhyTownMapFly = 40;      // not a fly point reached / this opening can't fly
-const int AskedPart = 0, AskedFly = 1, AskedSource = 2, AskedMode = 3, AskedSerial = 0xC;   // TownMapData
 
 const int TextFile = 377;         // system text: the Town Map's descriptions
 const int FlagBytes = 0x180;      // the event flags read (3,072 flags: the arrive flags are 2463-2530)
@@ -264,14 +261,14 @@ public:
     {
         if (r.asked)   // the game's town map is waiting on us (the Y button, the game's own Bag / Fly)
         {
-            if (!TownMap::Usable() || r.d8(AskedPart) != 1) return false;   // (the game's own town map)
-            const u32 serial = r.d32(AskedSerial);
+            if (!TownMap::Usable() || r.d8(TownMapData::OffPart) != 1) return false;   // (the game's own town map)
+            const u32 serial = r.d32(TownMapData::OffSerial);
             if (serial != askedSerial)   // a new opening: the page as opened() sets it, in its mode
             {
                 askedSerial = serial;
-                askedSource = r.d8(AskedSource);
-                askedModeByte = r.d8(AskedMode);
-                askedNext = r.d8(AskedFly) ? TownMap::Fly : TownMap::Browse;
+                askedSource = r.d8(TownMapData::OffSource);
+                askedModeByte = r.d8(TownMapData::OffMode);
+                askedNext = r.d8(TownMapData::OffFly) ? TownMap::Fly : TownMap::Browse;
                 askedPending = true;
                 startPage(askedNext, true);
             }

@@ -59,11 +59,10 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 namespace
 {
-enum : u16 { CmdCardOpen = 60, CmdCardBack = 61, CmdCardSign = 62 };
-enum : int { WhyCardMemory = 60, WhyCardSystem = 61, WhyCardLocked = 62 };
 const u32 CardSize = 0x6C4, CardSignature = 0x74, SignatureSize = 0x600, BadgeDates = 0x604;
 const int SigW = 192, SigH = 64;
 
@@ -141,7 +140,7 @@ class MenuCard : public MenuScreen
 public:
     bool read(const MenuReader& r) override
     {
-        const u32 card = r.d32(0x00), save = r.d32(0x04);
+        const u32 card = r.d32(CardData::OffCard), save = r.d32(CardData::OffCardSave);
         if (!MenuReader::ram(card) || !MenuReader::ram(save)) return false;
         Data d;
         u8 b[CardSize];
@@ -174,9 +173,9 @@ public:
             const u32 v = r.rd32(save + BadgeDates + 4 * i);
             d.badgeDate[i] = {int(v & 0xFF), int(v >> 8 & 0xFF), int(v >> 16 & 0xFF)};
         }
-        d.editable = r.d8(0x14) != 0;
-        d.rosa = r.d8(0x15) == 1;
-        d.results = r.d32(0x18);
+        d.editable = r.d8(CardData::OffEditable) != 0;
+        d.rosa = r.d8(CardData::OffSex) == 1;
+        d.results = r.d32(CardData::OffResults);
         // the play time: the card data +0x1C points at the game's live play time (GameData +0x2F0;
         // the card's TIME row reads it there, overlay 186 0x21AADE0): u16 hours, u8 minutes, u8 seconds
         if (u32 pt = u32at(0x1C); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
@@ -1072,4 +1071,4 @@ private:
     Hits lastHits;
 };
 
-DUO_MENU_SCREEN(60, "card", MenuCard);
+DUO_MENU_SCREEN(ScreenCard, "card", MenuCard);

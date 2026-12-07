@@ -56,16 +56,11 @@
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 namespace
 {
-// the game's side (party_screen.h): commands, results, refusals (append-only)
-enum : u16 { CmdPartyOpen = 30, CmdPartyBack = 31, CmdPartySwap = 32, CmdPartyTake = 33, CmdPartyGive = 34,
-             CmdPartyLeave = 35, CmdPartyShare = 36, CmdPartyPick = 37,
-             CmdPartyFly = 38 };   // Fly to a place our Town Map chose: slot, row (a/0/8/5 #0)
-enum : int { ResultDone = 1, ResultMessage = 2, ResultAsk = 3 };
-enum : int { WhyPartySlot = 30, WhyPartyRule = 31, WhyPartyMail = 32, WhyPartySystem = 33, WhyPartyNoItem = 34 };
-enum : int { PickNone = 0, PickGive = 1, PickUse = 2, PickTeach = 3, PickEvolve = 4 };
+// the game's side (party_screen.h): its commands, refusals and results are IronMailbox::Menu's (IRONMENU_reader.h)
 const int CodeSummary = 1, CodeGame = 0, SkillFirst = 11, SkillLast = 21, ShareMilk = 22, ShareSoft = 23;
 // the field moves' codes in the game's order (overlay 165 0x219D9B8) and their moves
 struct Skill { int move, code; const char* key; };
@@ -335,7 +330,7 @@ public:
     // ---- reading (emulator thread) -------------------------------------------------------------
     bool read(const MenuReader& r) override
     {
-        const u32 party = r.d32(0);
+        const u32 party = r.d32(PartyData::OffParty);
         if (!g_partyWanted || !MenuReader::ram(party)) return false;
         PartyDb& db = Db();
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
@@ -346,18 +341,18 @@ public:
         if (db.items.empty()) return false;   // (not our ROM's layout: the game's screen)
         if (tmMoves.empty()) for (int i = 0; i < 101; i++) tmMoves.push_back(r.rd16(TMTable + 2 * i));
         Data d;
-        d.mode = r.d8(0x10);
-        d.shareOk = r.d8(0x11);
-        d.item = r.d8(0x12) | r.d8(0x13) << 8;
-        d.results = r.d32(0x1C);
-        for (int i = 0; i < 11; i++) d.checks[i] = r.d8(0x2C + i);
+        d.mode = r.d8(PartyData::OffMode);
+        d.shareOk = r.d8(PartyData::OffShareOk);
+        d.item = r.d16(PartyData::OffItem);
+        d.results = r.d32(PartyData::OffResults);
+        for (int i = 0; i < 11; i++) d.checks[i] = r.d8(PartyData::OffChecks + i);
         const int n = std::min<u32>(6, r.rd32(party + 4));
         for (int i = 0; i < n; i++)
         {
             u8 pk[220], abcd[128], ext[84];
             r.read(party + 8 + 220 * i, pk, 220);
             Mon m;
-            m.skills = r.d8(0x20 + 2 * i) | r.d8(0x21 + 2 * i) << 8;
+            m.skills = r.d8(PartyData::OffSkills + 2 * i) | r.d8(PartyData::OffSkills + 1 + 2 * i) << 8;
             if (Decode(pk, abcd, ext))
             {
                 const u8 *A = abcd, *B = abcd + 32, *C = abcd + 64;
@@ -388,7 +383,7 @@ public:
             d.mons.push_back(m);
         }
         // the bag's holdable items (for Give)
-        if (u32 bag = r.d32(4); MenuReader::ram(bag))
+        if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
         {
             std::vector<u8> raw(BagBytes);
             r.read(bag, raw.data(), int(raw.size()));
@@ -401,7 +396,7 @@ public:
                     d.bag.push_back({item, count});
                 }
         }
-        if (u32 pi = r.d32(0xC); MenuReader::ram(pi))
+        if (u32 pi = r.d32(PartyData::OffPlayerInfo); MenuReader::ram(pi))
             for (int i = 0; i < 8; i++)
             {
                 const u16 ch = r.rd16(pi + 2 * i);
@@ -416,8 +411,8 @@ public:
         {
             lastResults = d.results;
             data.results = lastResults - 1;   // (state()'s "results" moves on only once the result is taken)
-            takeResult(r.d8(0x14) | r.d8(0x15) << 8, r.d8(0x16) | r.d8(0x17) << 8, r.d8(0x18) | r.d8(0x19) << 8, r.d8(0x1A),
-                       r.d8(0x1B), r.d8(0x37));
+            takeResult(r.d16(PartyData::OffResult), r.d16(PartyData::OffLine), r.d16(PartyData::OffResultItem), r.d8(PartyData::OffSlot),
+                       r.d8(PartyData::OffSlot2), r.d8(PartyData::OffAmount));
             data.results = lastResults;
         }
         return true;
@@ -1067,20 +1062,20 @@ private:
         lastLine = line;
         const QString who = validMon(slot) ? monName(data.mons[slot]) : QString();
         messageSticky = false;
-        if (result == ResultAsk)   // "already holding X: switch the two items?"
+        if (result == PResultAsk)   // "already holding X: switch the two items?"
         {
             message = db.expand(line, {who, db.itemNamed(item)});
             modal = SwapAsk;
             confirmYes = true;
             return;
         }
-        if (result == ResultDone)
+        if (result == PResultDone)
         {
             if (sent == "switch" || moving >= 0) message.clear();
             zone = Cards;
             return;
         }
-        if (result != ResultMessage) return;
+        if (result != PResultMessage) return;
         if (line == 45) message = db.expand(line, {who, QString::number(amount)});
         else if (line == 65) message = db.expand(line, {who, db.itemNamed(item), db.itemNamed(askItem)});
         else if (line == 171) { const Skill* s = SkillForCode(amount); message = db.expand(line, {s ? db.moveNamed(s->move) : QString()}); }
@@ -1452,4 +1447,4 @@ private:
     Hits lastHits;
 };
 
-DUO_MENU_SCREEN(30, "party", MenuParty);
+DUO_MENU_SCREEN(ScreenParty, "party", MenuParty);

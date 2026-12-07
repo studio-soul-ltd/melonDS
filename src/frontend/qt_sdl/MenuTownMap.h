@@ -25,10 +25,11 @@
 #include <string>
 
 #include "types.h"
+#include "IRONMENU_reader.h"
 
 namespace TownMap
 {
-const melonDS::u16 ScreenId = 41;
+const melonDS::u16 ScreenId = IronMailbox::Menu::ScreenTownMap;
 const int ItemId = 442;   // the Town Map key item
 
 enum Mode { Browse = 0, Fly = 1 };
