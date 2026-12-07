@@ -72,10 +72,10 @@ const int DuoCount = 4;
 const char* const DuoShort[DuoCount] = {"Routes", "Training", "Co-op", "Settings"};   // (the slim list's small tiles)
 }
 
-class MenuXMenu : public MenuScreen
+class MenuXMenu : public AppScreen
 {
 public:
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         Data d;
         dexSpecies = MenuPokedexSpecies(r.nds);   // (the ROM's Pokedex lists, read once per ROM)
@@ -91,8 +91,8 @@ public:
         d.gameCursor = r.d8(XMenuData::OffCursor);
         d.lastItem = r.d8(XMenuData::OffLastItem);
         // facts for the tiles: money / badges, the player's name, the party (count + HP)
-        if (u32 tc = r.d32(XMenuData::OffTrainerCard); MenuReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
-        if (u32 pi = r.d32(XMenuData::OffPlayerInfo); MenuReader::ram(pi))
+        if (u32 tc = r.d32(XMenuData::OffTrainerCard); AppReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
+        if (u32 pi = r.d32(XMenuData::OffPlayerInfo); AppReader::ram(pi))
         {
             d.rosa = r.rd8(pi + 0x1D) == 1;   // (the player's info +0x1D: sex, 1 = Rosa)
             for (int i = 0; i < 8; i++)
@@ -102,7 +102,7 @@ public:
                 d.name += QChar(ch);
             }
         }
-        if (u32 party = r.d32(XMenuData::OffParty); MenuReader::ram(party))
+        if (u32 party = r.d32(XMenuData::OffParty); AppReader::ram(party))
         {
             for (const DuoMon& g : GameData::Party(r.nds, party))
             {
@@ -139,7 +139,7 @@ public:
         dexRefused = false;
     }
 
-    void pad(MenuHost& host, const MenuPad& p) override
+    void pad(AppHost& host, const AppPad& p) override
     {
         const int n = int(data.entries.size());
         if (p.b || p.x || p.start) { host.close(); return; }
@@ -152,7 +152,7 @@ public:
         if (p.a) { padShown = true; activate(host, focus); }
     }
 
-    void paint(QPainter& p, const Canvas& cPage, MenuHost& host, bool keep) override
+    void paint(QPainter& p, const Canvas& cPage, AppHost& host, bool keep) override
     {
         const Canvas c = XMenuCanvas(cPage);   // (the list keeps to the window's right edge)
         // Concept C (the lead's choice 2026-12-03, build/mockups/D/C-beside-player.html): a slim list
@@ -275,7 +275,7 @@ public:
         }
     }
 
-    void lift(MenuHost& host, QPointF from, QPointF to) override
+    void lift(AppHost& host, QPointF from, QPointF to) override
     {
         // a tap = pressed and lifted on the same thing; outside the panel = close
         auto hit = [&](QPointF pt) -> int {
@@ -291,7 +291,7 @@ public:
         if (a >= 0) { padShown = false; focus = a; activate(host, a); }
     }
 
-    bool key(MenuHost& host, int qtKey, const QString& text) override
+    bool key(AppHost& host, int qtKey, const QString& text) override
     {
         if (qtKey == Qt::Key_Escape) { host.close(); return true; }
         const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
@@ -302,17 +302,17 @@ public:
     void refused(int why) override
     {
         // our Bag isn't possible here (a place with its own Bag rules, an older game module): the game's own
-        if (bagAsked) { MenuHost* h = bagAsked; bagAsked = nullptr; bagRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemBag)); return; }
+        if (bagAsked) { AppHost* h = bagAsked; bagAsked = nullptr; bagRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemBag)); return; }
         // our Options isn't possible (an older game module): the game's own Options, or the old Settings page
-        if (optionsAsked) { MenuHost* h = optionsAsked; optionsAsked = nullptr; optionsRefused = true;
+        if (optionsAsked) { AppHost* h = optionsAsked; optionsAsked = nullptr; optionsRefused = true;
                             if (optionsFromSettings) { h->openDuotonePage(3); h->close(); }
                             else { h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemOptions)); }
                             return; }
-        if (partyAsked) { MenuHost* h = partyAsked; partyAsked = nullptr; partyRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokemon)); return; }
+        if (partyAsked) { AppHost* h = partyAsked; partyAsked = nullptr; partyRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokemon)); return; }
         // our card / Save aren't possible (no room for the card's data, an older game module): the game's own
         if (ownAsked)
         {
-            MenuHost* h = ownAsked;
+            AppHost* h = ownAsked;
             ownAsked = nullptr;
             ownRefused |= 1 << ownItem;
             if (ownItem != ItemSave) h->showGameScreen();
@@ -320,7 +320,7 @@ public:
             return;
         }
         // ... or our Pokedex (the game's structures weren't where expected, an older game module)
-        if (dexAsked) { MenuHost* h = dexAsked; dexAsked = nullptr; dexRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokedex)); return; }
+        if (dexAsked) { AppHost* h = dexAsked; dexAsked = nullptr; dexRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokedex)); return; }
         message = QString("The game didn't take that (reason %1).").arg(why);
     }
 
@@ -347,7 +347,7 @@ public:
 
     // menu_act: {"act": "choose", "entry": 3 | "bag"}, {"act": "duotone", "page": "settings"},
     // {"act": "focus", "to": n}; "close" is the framework's
-    QString act(MenuHost& host, const QJsonObject& a) override
+    QString act(AppHost& host, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "choose")
@@ -444,7 +444,7 @@ private:
             else if (dy > 0) focus = row == 0 ? n + 2 + col : 0;
         }
     }
-    void activate(MenuHost& host, int i)
+    void activate(AppHost& host, int i)
     {
         const int n = int(data.entries.size());
         if (i < n)
@@ -534,7 +534,7 @@ private:
         default: return {};
         }
     }
-    void drawIcon(QPainter& p, MenuHost& host, int species, QPointF ctr, qreal size)
+    void drawIcon(QPainter& p, AppHost& host, int species, QPointF ctr, qreal size)
     {
         if (species <= 0) return;
         const QImage img = GameData::MonIconSheet(species);
@@ -546,16 +546,16 @@ private:
     }
     static QJsonArray rectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 
-    MenuHost* partyAsked = nullptr;   // the Pokemon entry asked for our party screen
+    AppHost* partyAsked = nullptr;   // the Pokemon entry asked for our party screen
     bool partyRefused = false;
-    MenuHost* dexAsked = nullptr;   // the Pokedex entry asked for our Pokedex (cleared when it opens / is refused)
+    AppHost* dexAsked = nullptr;   // the Pokedex entry asked for our Pokedex (cleared when it opens / is refused)
     bool dexRefused = false;
     int dexSpecies = 0;             // the species the ROM's Pokedex lists hold (0 = not readable: the game's Pokedex)
-    MenuHost* bagAsked = nullptr;   // the Bag entry asked for our Bag (cleared when it opens / is refused)
-    MenuHost* ownAsked = nullptr;   // the Trainer Card / Save entry asked for ours (ownItem); refused ones: ownRefused bits
+    AppHost* bagAsked = nullptr;   // the Bag entry asked for our Bag (cleared when it opens / is refused)
+    AppHost* ownAsked = nullptr;   // the Trainer Card / Save entry asked for ours (ownItem); refused ones: ownRefused bits
     int ownItem = 0, ownRefused = 0;
     bool bagRefused = false;
-    MenuHost* optionsAsked = nullptr;   // Options / Settings asked for our Options screen
+    AppHost* optionsAsked = nullptr;   // Options / Settings asked for our Options screen
     bool optionsRefused = false, optionsFromSettings = false;
     Data data;
     MenuIcons::GameSet gameIcons;   // the game's own icons (read() on the emulator thread; the framework's mutex)

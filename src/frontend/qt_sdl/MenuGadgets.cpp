@@ -227,10 +227,10 @@ int Navigate(const std::vector<QRectF>& rects, int from, int dx, int dy)
     return best;
 }
 
-QString GameName(const MenuReader& r, u32 addr, int max)
+QString GameName(const AppReader& r, u32 addr, int max)
 {
     QString s;
-    for (int i = 0; i < max && MenuReader::ram(addr); i++)
+    for (int i = 0; i < max && AppReader::ram(addr); i++)
     {
         const u16 ch = r.rd16(addr + 2 * i);
         if (ch == 0xFFFF || ch == 0) break;

@@ -31,14 +31,14 @@ namespace
 {
 const int MaxRows = 4;
 
-class MenuPalPad : public MenuScreen
+class MenuPalPad : public AppScreen
 {
 public:
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         if (!MenuGadgetsWanted() || r.d8(GadgetData::OffPart) != 1) return false;
         const u32 info = r.d32(GadgetData::OffPlayerInfo);
-        if (!MenuReader::ram(info)) return false;
+        if (!AppReader::ram(info)) return false;
         const QString n = GameName(r, info);
         const int i = r.rd16(info + 0x10);
         if (n != name || i != id) { name = n; id = i; changed = true; }
@@ -47,10 +47,10 @@ public:
         coop = f;
         return true;
     }
-    void tick(MenuHost& host) override { if (changed) { changed = false; host.redraw(); } }
+    void tick(AppHost& host) override { if (changed) { changed = false; host.redraw(); } }
     void opened() override { focus = 0; sc.reset(); padShown = false; message.clear(); }
 
-    void pad(MenuHost& host, const MenuPad& pd) override
+    void pad(AppHost& host, const AppPad& pd) override
     {
         if (pd.b) { host.answer(CmdGadgetBack); return; }
         if (pd.x || pd.start) { host.answer(CmdGadgetBack); return; }
@@ -79,7 +79,7 @@ public:
         if (pd.a) { padShown = true; activate(host, focus); }
     }
 
-    void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& host, bool keep) override
     {
         const Theme& t = host.theme();
         const Frame f = MakeFrame(c);
@@ -169,12 +169,12 @@ public:
     }
 
     // the partners follow the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(MenuHost& host, QPointF at) override { if (sc.press(at, keptList)) host.redraw(); }
-    void drag(MenuHost& host, QPointF, QPointF to) override { if (sc.drag(to)) host.redraw(); }
-    void wheel(MenuHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
+    void press(AppHost& host, QPointF at) override { if (sc.press(at, keptList)) host.redraw(); }
+    void drag(AppHost& host, QPointF, QPointF to) override { if (sc.drag(to)) host.redraw(); }
+    void wheel(AppHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
     bool animating() override { return sc.moving(); }
 
-    void lift(MenuHost& host, QPointF from, QPointF to) override
+    void lift(AppHost& host, QPointF from, QPointF to) override
     {
         if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
         const int n = int(coop.partners.size());
@@ -189,7 +189,7 @@ public:
         focus = a;
         activate(host, a);
     }
-    bool key(MenuHost& host, int qtKey, const QString&) override
+    bool key(AppHost& host, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape) { host.answer(CmdGadgetBack); return true; }
         return false;
@@ -213,7 +213,7 @@ public:
         return o;
     }
     // menu_act: {"act": "press", "item": "coop" | "game" | "close"}
-    QString act(MenuHost& host, const QJsonObject& a) override
+    QString act(AppHost& host, const QJsonObject& a) override
     {
         if (a["act"].toString() != "press") return "unknown act (press)";
         const QString item = a["item"].toString();
@@ -263,7 +263,7 @@ private:
         if (padShown && focus == n) return "Co-op: host on this Wi-Fi, join a game nearby, or use a room code.";
         return "People you've played with.";
     }
-    void activate(MenuHost& host, int i)
+    void activate(AppHost& host, int i)
     {
         const int n = int(coop.partners.size());
         message.clear();

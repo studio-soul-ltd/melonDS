@@ -354,7 +354,7 @@ void CoopPage::activate(int index, int dir)
     }
 }
 
-void CoopPage::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
+void CoopPage::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool)
 {
     const int winW = int(c.screen.width()), winH = int(c.screen.height());
     p.save();
@@ -645,7 +645,7 @@ QJsonObject CoopPage::state() const
     return QJsonObject{{"open", openNow}, {"view", view}, {"cursor", cursor}, {"code", code}, {"address", addr}};
 }
 
-QString CoopPage::act(MenuHost&, const QJsonObject& args)
+QString CoopPage::act(AppHost&, const QJsonObject& args)
 {
     return QString("the co-op page has no act '%1' (control coop page / page_choose)").arg(args["act"].toString());
 }

@@ -307,16 +307,16 @@ int MenuPokedexSpecies(NDS* nds)
 int MenuPokedexTakeCry() { return g_cry.exchange(0); }
 void MenuPokedexCryResult(bool ok) { (ok ? g_cryPlayed : g_cryFailed)++; }
 
-class MenuPokedex : public MenuScreen
+class MenuPokedex : public AppScreen
 {
 public:
     // ---- reading (emulator thread) -------------------------------------------------------------
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         DexDb& db = Db();
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr) db.loadRom(cart->GetROM(), cart->GetROMLength());
         const u32 caughtAt = r.d32(DexData::OffCaught), seenAt = r.d32(DexData::OffSeen);
-        if (!g_dexWanted || db.count == 0 || !MenuReader::ram(caughtAt) || !MenuReader::ram(seenAt)) return false;
+        if (!g_dexWanted || db.count == 0 || !AppReader::ram(caughtAt) || !AppReader::ram(seenAt)) return false;
         std::array<u8, 256> c{}, s{};
         r.read(caughtAt, c.data(), 256);
         r.read(seenAt, s.data(), 256);
@@ -372,7 +372,7 @@ public:
     }
 
     // ---- the buttons (emulator thread) ---------------------------------------------------------
-    void pad(MenuHost& h, const MenuPad& p) override
+    void pad(AppHost& h, const AppPad& p) override
     {
         host = &h;
         message.clear();
@@ -394,7 +394,7 @@ public:
     }
 
     // ---- drawing (GUI thread) ------------------------------------------------------------------
-    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
     {
         host = &h;
         const Theme& t = h.theme();
@@ -430,7 +430,7 @@ public:
     }
 
     // ---- touch (GUI thread) --------------------------------------------------------------------
-    void press(MenuHost& h, QPointF at) override
+    void press(AppHost& h, QPointF at) override
     {
         host = &h;
         if (!clock.isValid()) clock.start();
@@ -438,16 +438,16 @@ public:
         // the list follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
         if (view == List && !searchOpen && !cardShown && sc.press(at, lastHits.list, lastHits.bar)) h.redraw();
     }
-    void drag(MenuHost& h, QPointF, QPointF to) override
+    void drag(AppHost& h, QPointF, QPointF to) override
     {
         if (sc.drag(to)) { holdStart = -1; h.redraw(); }
     }
-    void wheel(MenuHost& h, int steps) override
+    void wheel(AppHost& h, int steps) override
     {
         if (view == List && !searchOpen) { sc.wheel(steps); h.redraw(); }
     }
     bool animating() override { return view == List && sc.moving(); }
-    void lift(MenuHost& h, QPointF from, QPointF to) override
+    void lift(AppHost& h, QPointF from, QPointF to) override
     {
         host = &h;
         const Hits& H = lastHits;
@@ -479,7 +479,7 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) goBack(h);
     }
 
-    bool key(MenuHost& h, int qtKey, const QString&) override
+    bool key(AppHost& h, int qtKey, const QString&) override
     {
         host = &h;
         if (qtKey == Qt::Key_Escape) { goBack(h); return true; }
@@ -577,7 +577,7 @@ public:
     // "by": 1 | -1}, {"act": "look", "form", "female", "shiny", "back"}, {"act": "cry"}, {"act":
     // "season", "to": 0-3}, {"act": "search", "open", "order", "types": [..], "letter", "shape",
     // "reset"}, {"act": "dex_screen", "on": false}, {"act": "raw_look", "species": n} (tests)
-    QString act(MenuHost& h, const QJsonObject& a) override
+    QString act(AppHost& h, const QJsonObject& a) override
     {
         host = &h;
         const QString what = a["act"].toString();
@@ -672,7 +672,7 @@ private:
     // Which of the map's places the player has reached, made on the emulator thread when the
     // flags, the place or the seen file change. A place not reached is never drawn or named here:
     // the Area tab says only that there are more places (no names, no count).
-    void readReached(const MenuReader& r)
+    void readReached(const AppReader& r)
     {
         DexDb& db = Db();
         RouteDex* rd = host ? host->routeDex() : nullptr;
@@ -839,13 +839,13 @@ private:
     long long spriteStep() const { return clock.isValid() ? clock.elapsed() * 60 / 1000 : 0; }
 
     // ---- what the player does ----------------------------------------------------------------------
-    void goBack(MenuHost& h)
+    void goBack(AppHost& h)
     {
         if (searchOpen) { searchOpen = false; h.redraw(); return; }
         if (view == Entry) { view = List; showBack = false; h.redraw(); return; }
         h.answer(CmdDexBack);
     }
-    void cry(MenuHost& h, int species)
+    void cry(AppHost& h, int species)
     {
         if (species <= 0 || !bit(seen, species)) return;
         g_cryAsked++;
@@ -853,7 +853,7 @@ private:
         if (species > 649) message = QString("%1's cry isn't in this game yet.").arg(Db().name(species));
         h.redraw();
     }
-    bool openEntry(MenuHost& h, int species)
+    bool openEntry(AppHost& h, int species)
     {
         if (species <= 0 || !bit(seen, species)) { message = "That Pokémon hasn't been seen yet."; h.redraw(); return false; }
         view = Entry;
@@ -868,7 +868,7 @@ private:
         h.redraw();
         return true;
     }
-    bool stepEntry(MenuHost& h, int by)
+    bool stepEntry(AppHost& h, int by)
     {
         int at = -1;
         for (int i = 0; i < int(rows.size()); i++) if (rows[i].species == entrySpecies) at = i;
@@ -978,7 +978,7 @@ private:
     }
 
     // a tap / a control-port key on a button or chip
-    void tap(MenuHost& h, const QString& key)
+    void tap(AppHost& h, const QString& key)
     {
         if (key == "unova") { setMode(Unova); h.redraw(); }
         else if (key == "national") { if (national) setMode(National); h.redraw(); }
@@ -1024,7 +1024,7 @@ private:
         else if (key.startsWith("shape:")) { const int v = key.mid(6).toInt(); shape = shape == v ? -1 : v; rebuild(); h.redraw(); }
     }
 
-    void padEntry(MenuHost& h, const MenuPad& p)
+    void padEntry(AppHost& h, const AppPad& p)
     {
         if (p.b) { goBack(h); return; }
         if (p.dx) { tab = ((tab + p.dx) % 4 + 4) % 4; h.redraw(); }
@@ -1046,7 +1046,7 @@ private:
         }
     }
     // the search panel: the focus walks its chips by where they were drawn
-    void padSearch(MenuHost& h, const MenuPad& p)
+    void padSearch(AppHost& h, const AppPad& p)
     {
         if (p.b || p.x) { searchOpen = false; h.redraw(); return; }
         if (p.dx || p.dy)
@@ -1709,7 +1709,7 @@ private:
     }
 
     // ---- state -------------------------------------------------------------------------------------
-    MenuHost* host = nullptr;
+    AppHost* host = nullptr;
     QElapsedTimer clock;
     std::array<u8, 256> caught{}, seen{};
     bool filled = false, national = false, dirty = true;

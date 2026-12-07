@@ -9,11 +9,11 @@
     have passed (something unexpected: the normal screens show), then fades out over the game
     (0.7 s, eased) while the sound fades in.
 
-    An App screen (Refactor 6, branch 1): its own file and state on the menu screens' interface
+    An App screen (Refactor 6, branch 1): its own file and state on the App screen interface
     (MenuScreens.h), owned by the App shell (BattlePanel for now), not by MenuScreens. Two needs
     the interface doesn't cover, kept here as this screen's own calls until a second screen
     shares them: it is up because of the shell's view of the field (step(), not a mailbox), and
-    it drives the DS buttons itself (drive(): the raw button mask, not MenuPad's presses).
+    it drives the DS buttons itself (drive(): the raw button mask, not AppPad's presses).
 
     Threads: begin() / step() / drive() on the emulator thread, paint() / state() on the GUI
     thread, all with the shell's mutex held.
@@ -26,7 +26,7 @@
 
 #include "MenuScreens.h"
 
-class LoadingScreen : public MenuScreen
+class LoadingScreen : public AppScreen
 {
 public:
     // Emulator thread, once when the game has just been loaded: on = continue the save under the cover
@@ -44,19 +44,19 @@ public:
     // buttons wait meanwhile
     void drive(melonDS::u32& mask, bool inField) const;
 
-    bool read(const MenuReader&) override { return isUp; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (drive() has the buttons)
+    bool read(const AppReader&) override { return isUp; }
+    void pad(AppHost&, const AppPad&) override {}   // (drive() has the buttons)
     // black, the logo (assets/logos) in the middle, a spinner and "Continuing..." under it, all
     // sized by the window's shorter side (c.screen); while fading, the same at falling opacity
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
+    void lift(AppHost&, QPointF, QPointF) override {}
     bool animating() override { return isUp || fadeClock.isValid(); }   // the spinner, the dots, the fade
     // control port state.loading: up, fading, frames, on_map (frames in a row on the map)
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(AppHost& host, const QJsonObject& args) override;
 
 private:
-    void paintCover(QPainter& p, int winW, int winH, MenuHost& host);
+    void paintCover(QPainter& p, int winW, int winH, AppHost& host);
     bool isUp = false;
     int frameCount = 0, onMapFrames = 0;
     QElapsedTimer fadeClock;   // the cover fading out (invalid = not fading)

@@ -165,7 +165,7 @@ bool LevelUpCard::frame(NDS* nds, bool battle, u32 party, int instance)
 // player's top line, the Pokemon's icon, name and "Lv. N -> N+1", a STAT GAINS / NEW STATS chip
 // and the six stats in a 3 x 2 grid (gained ones with a player-colour rim and light number). It
 // slides up from the text box's top edge (`above`: its bottom left and width; 150 ms) and away.
-void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
+void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, AppHost&, bool)
 {
     const QRectF& above = place.above;
     const qreal k = place.k;
@@ -280,7 +280,7 @@ QJsonObject LevelUpCard::state() const
                        {"bgcnt", QJsonArray{QString::number(dbg[1], 16), QString::number(dbg[2], 16), QString::number(dbg[3], 16)}}};
 }
 
-QString LevelUpCard::act(MenuHost&, const QJsonObject& args)
+QString LevelUpCard::act(AppHost&, const QJsonObject& args)
 {
     return QString("the level-up card has no act '%1' (the game's A turns its pages)").arg(args["act"].toString());
 }

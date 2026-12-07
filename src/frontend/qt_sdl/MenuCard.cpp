@@ -29,7 +29,7 @@
     The level cap per badge: battle_data.tsv L lines (src/level_cap.json).
 
     The signature is written the game's way: the new picture into the card data's copy (+0x74,
-    MenuHost::writeRam), then command 62: the game's side copies it over the save block's 0x600
+    AppHost::writeRam), then command 62: the game's side copies it over the save block's 0x600
     bytes as the game's card does when it closes; the next save keeps it (its checksum is the
     game's). Places where the game's card can't be edited (the Union Room, link rooms) refuse it.
 
@@ -136,13 +136,13 @@ void MenuAccentButton(QPainter& p, const Canvas& c, const Theme& t, const QRectF
     p.restore();
 }
 
-class MenuCard : public MenuScreen
+class MenuCard : public AppScreen
 {
 public:
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         const u32 card = r.d32(CardData::OffCard), save = r.d32(CardData::OffCardSave);
-        if (!MenuReader::ram(card) || !MenuReader::ram(save)) return false;
+        if (!AppReader::ram(card) || !AppReader::ram(save)) return false;
         Data d;
         u8 b[CardSize];
         r.read(card, b, CardSize);
@@ -179,7 +179,7 @@ public:
         d.results = r.d32(CardData::OffResults);
         // the play time: the card data +0x1C points at the game's live play time (GameData +0x2F0;
         // the card's TIME row reads it there, overlay 186 0x21AADE0): u16 hours, u8 minutes, u8 seconds
-        if (u32 pt = u32at(0x1C); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
+        if (u32 pt = u32at(0x1C); AppReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
         // the player's picture: the game's own intro art (PokeSprite::introArt), once per ROM
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
             if (cart->GetROM() != artRom)
@@ -220,7 +220,7 @@ public:
     }
 
     // ---- input ---------------------------------------------------------------------------------
-    void pad(MenuHost& h, const MenuPad& p) override
+    void pad(AppHost& h, const AppPad& p) override
     {
         host = &h;
         if (view == ViewSign) { padSign(h, p); return; }
@@ -255,7 +255,7 @@ public:
         }
     }
 
-    void press(MenuHost& h, QPointF at) override
+    void press(AppHost& h, QPointF at) override
     {
         host = &h;
         // the back's rows follow the finger (MenuScroll: docs/MENUS.md "Scrolling")
@@ -270,7 +270,7 @@ public:
         h.redraw();
     }
 
-    void drag(MenuHost& h, QPointF from, QPointF at) override
+    void drag(AppHost& h, QPointF from, QPointF at) override
     {
         (void)from;
         if (backScroll.drag(at)) { h.redraw(); return; }
@@ -281,7 +281,7 @@ public:
         h.redraw();
     }
 
-    void lift(MenuHost& h, QPointF from, QPointF to) override
+    void lift(AppHost& h, QPointF from, QPointF to) override
     {
         host = &h;
         if (backScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
@@ -294,18 +294,18 @@ public:
         else if (a.kind == HitClose)
         {
             if (h.phone()) h.close();                       // (the phone's X: straight to the map)
-            else { MenuPad p; p.b = true; pad(h, p); }      // (the desk's Back: one step back, as B)
+            else { AppPad p; p.b = true; pad(h, p); }      // (the desk's Back: one step back, as B)
         }
         else if (a.kind == HitOutside && view != ViewSign) h.answer(CmdCardBack);
     }
 
-    void wheel(MenuHost& h, int steps) override { if (view == ViewBack) { backScroll.wheel(steps); h.redraw(); } }
+    void wheel(AppHost& h, int steps) override { if (view == ViewBack) { backScroll.wheel(steps); h.redraw(); } }
     bool animating() override { return view == ViewBack && backScroll.moving(); }
 
-    bool key(MenuHost& h, int qtKey, const QString& text) override
+    bool key(AppHost& h, int qtKey, const QString& text) override
     {
         (void)text;
-        if (qtKey == Qt::Key_Escape) { MenuPad p; p.b = true; pad(h, p); return true; }
+        if (qtKey == Qt::Key_Escape) { AppPad p; p.b = true; pad(h, p); return true; }
         if (view == ViewSign && (qtKey == Qt::Key_Z || qtKey == Qt::Key_U)) { undo(); h.redraw(); return true; }
         return false;
     }
@@ -320,7 +320,7 @@ public:
     bool keepWhileWaiting() const override { return false; }
 
     // ---- paint ---------------------------------------------------------------------------------
-    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
     {
         host = &h;
         const Theme& t = h.theme();
@@ -431,7 +431,7 @@ public:
     // menu_act: {"act": "view", "to": "front|back|badges|sign"}, {"act": "button", "key": ...},
     // {"act": "draw", "points": [[x, y], ...]} (signature pixels, a stroke), {"act": "clear"},
     // {"act": "save_signature"}, {"act": "back"}, {"act": "badge", "index": n}
-    QString act(MenuHost& h, const QJsonObject& a) override
+    QString act(AppHost& h, const QJsonObject& a) override
     {
         host = &h;
         const QString what = a["act"].toString();
@@ -466,7 +466,7 @@ public:
         }
         if (what == "clear") { press(h, "clear"); return {}; }
         if (what == "save_signature") { press(h, "save"); return {}; }
-        if (what == "back") { MenuPad p; p.b = true; pad(h, p); return {}; }
+        if (what == "back") { AppPad p; p.b = true; pad(h, p); return {}; }
         return "unknown act (view, button, badge, draw, clear, save_signature, back, close)";
     }
 
@@ -575,7 +575,7 @@ private:
         return bs;
     }
 
-    void press(MenuHost& h, const QString& key)
+    void press(AppHost& h, const QString& key)
     {
         message.clear();
         if (key == "flip") flip();
@@ -622,7 +622,7 @@ private:
     }
 
     // ---- the signature editor ------------------------------------------------------------------
-    void padSign(MenuHost& h, const MenuPad& p)
+    void padSign(AppHost& h, const AppPad& p)
     {
         if (p.b) { view = ViewBack; focus = 0; h.redraw(); return; }
         if (p.start) { press(h, "save"); return; }
@@ -1030,7 +1030,7 @@ private:
     // the level cap with n badges (battle_data.tsv L lines, through the game data reader; 0 unknown)
     static int capWith(int n) { return n < 0 || n > 255 ? 0 : duo_data_level_cap(u8(n), nullptr); }
 
-    MenuHost* host = nullptr;
+    AppHost* host = nullptr;
     Data data;
     View view = ViewFront;
     int focus = 0, badgeSel = 0;

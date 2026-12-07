@@ -109,7 +109,7 @@ QString SpeciesNamed(int sp)
 }
 }  // namespace
 
-class MenuRouteDex : public MenuScreen
+class MenuRouteDex : public AppScreen
 {
     // ---- what the page shows (made on the emulator thread, drawn on the GUI thread; both under
     // the battle panel's mutex) -------------------------------------------------------------------
@@ -137,7 +137,7 @@ class MenuRouteDex : public MenuScreen
 
 public:
     // ---- emulator thread ------------------------------------------------------------------------
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         if (!r.nds || !dexData) return true;   // (nothing to read yet: paint says so)
         RouteDex& rd = *dexData;
@@ -151,11 +151,11 @@ public:
         std::bitset<2048> caught, seen;
         int source = readDex(r, ps, caught, seen);
         std::bitset<1024> beaten;
-        const u32 ew = MenuReader::ram(ps) ? r.rd32(ps - 0x114 + 0x1AC) : 0;
+        const u32 ew = AppReader::ram(ps) ? r.rd32(ps - 0x114 + 0x1AC) : 0;
         // the game's event flags (the event work + 0x35E, a bit per flag): the trainer flags
         // 0x5F0 + id (TrainerFlagGet) and the Town Map's arrive flags (2469-2530)
         std::vector<u8> fl(FlagBytes, 0);
-        if (MenuReader::ram(ew))
+        if (AppReader::ram(ew))
         {
             r.read(ew + 0x35E, fl.data(), FlagBytes);
             for (int id = 0; id < 1024; id++)
@@ -187,7 +187,7 @@ public:
         message.clear();
     }
 
-    void pad(MenuHost& h, const MenuPad& p) override
+    void pad(AppHost& h, const AppPad& p) override
     {
         hostNow = &h;
         showFocus = true;
@@ -228,7 +228,7 @@ public:
 
     // ---- GUI thread -----------------------------------------------------------------------------
     qreal ex = 0;   // units of height past the 576 design (Canvas::extraH), from the last paint
-    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
     {
         hostNow = &h;
         dexData = h.routeDex();
@@ -264,17 +264,17 @@ public:
 
     // the area's cards follow the finger, roll on when flicked, settle on a row (MenuScroll:
     // docs/MENUS.md "Scrolling")
-    void press(MenuHost& h, QPointF at) override
+    void press(AppHost& h, QPointF at) override
     {
         if (level == LvArea && sc.press(at, hits.list, hits.bar)) h.redraw();
     }
 
-    void drag(MenuHost& h, QPointF, QPointF to) override
+    void drag(AppHost& h, QPointF, QPointF to) override
     {
         if (sc.drag(to)) h.redraw();
     }
 
-    void lift(MenuHost& h, QPointF from, QPointF to) override
+    void lift(AppHost& h, QPointF from, QPointF to) override
     {
         hostNow = &h;
         const Hits& H = hits;
@@ -313,7 +313,7 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.close();
     }
 
-    void wheel(MenuHost& h, int steps) override
+    void wheel(AppHost& h, int steps) override
     {
         if (level == LvMap) { if (steps) { zoom = steps < 0; viewFocus = cursor; } }
         else sc.wheel(steps);
@@ -322,7 +322,7 @@ public:
 
     bool animating() override { return (level == LvArea && sc.moving()) || spriteShown; }
 
-    bool key(MenuHost& h, int qtKey, const QString&) override
+    bool key(AppHost& h, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape) { if (level == LvArea) level = LvMap; else h.close(); h.redraw(); return true; }
         return false;
@@ -394,7 +394,7 @@ public:
         return o;
     }
 
-    QString act(MenuHost& h, const QJsonObject& a) override
+    QString act(AppHost& h, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "place")   // the cursor onto a place (by name or index)
@@ -441,14 +441,14 @@ private:
     // ---- reading ---------------------------------------------------------------------------------
     // Caught / seen for every species: our record (1) when the save block is loaded, else the
     // game's own arrays (2); 0 = neither can be read yet.
-    int readDex(const MenuReader& r, u32 ps, std::bitset<2048>& caught, std::bitset<2048>& seen)
+    int readDex(const AppReader& r, u32 ps, std::bitset<2048>& caught, std::bitset<2048>& seen)
     {
         // the game's arrays: the Pokedex block = the event work + 0x1500 (save 0x21400 against
         // 0x1FF00: docs/SAVE_BLOCK.md); +8 caught, seen male / female x normal / shiny, 84 bytes each
         std::bitset<2048> gameCaught, gameSeen;
         bool game = false;
-        const u32 ew = MenuReader::ram(ps) ? r.rd32(ps - 0x114 + 0x1AC) : 0;
-        if (MenuReader::ram(ew))
+        const u32 ew = AppReader::ram(ps) ? r.rd32(ps - 0x114 + 0x1AC) : 0;
+        if (AppReader::ram(ew))
         {
             game = true;
             const u32 dex = ew + 0x1500;
@@ -481,7 +481,7 @@ private:
         }
         if (saveBox)
         {
-            const u32 block = r.rd32(saveBox + IronMailbox::Save::OffBlock), used = MenuReader::ram(block) ? r.rd32(block + 0x14) : 0;
+            const u32 block = r.rd32(saveBox + IronMailbox::Save::OffBlock), used = AppReader::ram(block) ? r.rd32(block + 0x14) : 0;
             for (u32 at = 40; used <= 0x10000 && at + 8 <= used;)
             {
                 const u32 id = r.rd16(block + at), len = r.rd32(block + at + 4);
@@ -508,9 +508,9 @@ private:
         seen = gameSeen;
         return 2;
     }
-    static bool saveBoxLive(const MenuReader& r, u32 a)
+    static bool saveBoxLive(const AppReader& r, u32 a)
     {
-        return MenuReader::ram(a) && r.rd32(a) == IronMailbox::Save::MagicA && r.rd32(a + 4) == IronMailbox::Save::MagicB && r.rd32(a + IronMailbox::Save::OffState) != 0;
+        return AppReader::ram(a) && r.rd32(a) == IronMailbox::Save::MagicA && r.rd32(a + 4) == IronMailbox::Save::MagicB && r.rd32(a + IronMailbox::Save::OffState) != 0;
     }
 
     // One place's wild Pokemon this season (every zone of that name, one card per method + species)
@@ -1478,7 +1478,7 @@ private:
     }
 
     // ---- state -------------------------------------------------------------------------------------------
-    MenuHost* hostNow = nullptr;
+    AppHost* hostNow = nullptr;
     RouteDex* dexData = nullptr;
     const u8* rom = nullptr;
     const u8* builtRom = nullptr;

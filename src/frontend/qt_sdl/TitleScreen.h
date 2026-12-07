@@ -2,7 +2,7 @@
     Duotone: the title screen's overlay (GPL-3.0, same as melonDS). docs/EMULATOR_OVERLAYS.md
     "Title screen", docs/MENUS.md "App screens in the shell".
 
-    An App screen (Refactor 6, branch 1): its own file and state on the menu screens' interface
+    An App screen (Refactor 6, branch 1): its own file and state on the App screen interface
     (MenuScreens.h), owned by the App shell (BattlePanel for now), not by MenuScreens: the game
     never asks for it through IRONMENU and it takes no input (Start goes to the game).
 
@@ -21,24 +21,24 @@
 
 #include "MenuScreens.h"
 
-class TitleScreen : public MenuScreen
+class TitleScreen : public AppScreen
 {
 public:
     // Emulator thread, every frame outside a battle: true = the game shows its title screen now
     // (the title's code loaded, its 3D on the bottom screen)
-    bool read(const MenuReader& r) override;
+    bool read(const AppReader& r) override;
     // the shell's record of what read() last said (up = its bottom screen is shown, this drawn)
     void setUp(bool on) { isUp = on; }
     bool up() const { return isUp; }
 
-    void pad(MenuHost&, const MenuPad&) override {}   // (never given input: Start is the game's)
+    void pad(AppHost&, const AppPad&) override {}   // (never given input: Start is the game's)
     // the logo and PRESS START over the whole window (c.screen; Android: inside the safe area)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
+    void lift(AppHost&, QPointF, QPointF) override {}
     bool animating() override { return isUp; }   // PRESS START pulses
     // control port state.title: up, logo (found), press_start (its alpha as last painted)
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(AppHost& host, const QJsonObject& args) override;
 
 private:
     bool isUp = false;

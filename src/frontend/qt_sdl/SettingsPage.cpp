@@ -111,7 +111,7 @@ bool SettingsPage::wheelBy(int steps)
     return true;
 }
 
-void SettingsPage::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
+void SettingsPage::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool)
 {
     const int winW = int(c.screen.width()), winH = int(c.screen.height());
     p.save();
@@ -348,7 +348,7 @@ QJsonObject SettingsPage::state() const
     return QJsonObject{{"open", openNow}, {"tab", tabNow}, {"cursor", cursorNow}, {"rows", rowCount()}, {"credits", creditsShown()}};
 }
 
-QString SettingsPage::act(MenuHost&, const QJsonObject& args)
+QString SettingsPage::act(AppHost&, const QJsonObject& args)
 {
     return QString("the Settings page has no act '%1' (control settings opens a tab)").arg(args["act"].toString());
 }

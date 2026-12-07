@@ -50,7 +50,7 @@ void Caption(QPainter& p, const MenuStyle::Canvas& c, const QRectF& r, const Men
 // (empty rects are skipped); `from` itself when there is none.
 int Navigate(const std::vector<QRectF>& rects, int from, int dx, int dy);
 // a game string in RAM (u16 a letter, 0xFFFF ends it)
-QString GameName(const MenuReader& r, melonDS::u32 addr, int max = 8);
+QString GameName(const AppReader& r, melonDS::u32 addr, int max = 8);
 QJsonArray RectJson(const QRectF& r);
 
 // ---- co-op ------------------------------------------------------------------------------------

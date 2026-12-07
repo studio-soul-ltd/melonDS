@@ -6,7 +6,7 @@
     green / red pill left of the round menu button for a few seconds: after F11, Settings -> More ->
     Debug report, the round button's Debug report in battle, F9 / F10 and frame captures.
 
-    An App screen (Refactor 6, branch 2): its own file and state on the menu screens' interface,
+    An App screen (Refactor 6, branch 2): its own file and state on the App screen interface,
     owned by the App shell (BattlePanel), which saves the report itself (IronDebug::Report) and
     tells this note what to say (show()), and where the round button is (setButton()) before
     painting it. Threads: any, with the shell's mutex held.
@@ -19,7 +19,7 @@
 
 #include "MenuScreens.h"
 
-class ReportNote : public MenuScreen
+class ReportNote : public AppScreen
 {
 public:
     // the note for `ms` milliseconds (ok: green, else red)
@@ -30,13 +30,13 @@ public:
     // the round button the note sits left of (window pixels; it may be empty: the note stays put)
     void setButton(const QRect& r, int d) { button = r; buttonD = d; }
 
-    bool read(const MenuReader&) override { return up(); }
-    void pad(MenuHost&, const MenuPad&) override {}
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
+    bool read(const AppReader&) override { return up(); }
+    void pad(AppHost&, const AppPad&) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
+    void lift(AppHost&, QPointF, QPointF) override {}
     // control port state.report_note: up, ok, text
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(AppHost& host, const QJsonObject& args) override;
 
 private:
     qint64 until = 0;   // ms since epoch; 0 = no note

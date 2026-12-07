@@ -97,10 +97,10 @@ qreal Ease(qreal x) { x = std::clamp<qreal>(x, 0, 1); return 1 - std::pow(1 - x,
 QColor Alpha(QColor c, qreal a) { c.setAlphaF(std::clamp<qreal>(a, 0, 1) * c.alphaF()); return c; }
 }
 
-class MenuTierDeck : public MenuScreen
+class MenuTierDeck : public AppScreen
 {
 public:
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         auto* cart = r.nds->NDSCartSlot.GetCart();
         if (cart && cart->GetROM() != romFor)
@@ -129,7 +129,7 @@ public:
 
     bool ready() const { return NowMs() - openedAt >= LockMs; }
 
-    void go(MenuHost& h, int to)
+    void go(AppHost& h, int to)
     {
         to = std::clamp(to, 0, Steps - 1);
         if (to == step) return;
@@ -140,9 +140,9 @@ public:
         h.redraw();
     }
 
-    void next(MenuHost& h) { if (step == Steps - 1) h.close(); else go(h, step + 1); }
+    void next(AppHost& h) { if (step == Steps - 1) h.close(); else go(h, step + 1); }
 
-    void pad(MenuHost& h, const MenuPad& p) override
+    void pad(AppHost& h, const AppPad& p) override
     {
         if (!ready()) return;
         if (p.start || p.x) { h.close(); return; }
@@ -152,7 +152,7 @@ public:
 
     bool animating() override { return true; }   // sprites' idle loops, the cards moving
 
-    void lift(MenuHost& h, QPointF from, QPointF to) override
+    void lift(AppHost& h, QPointF from, QPointF to) override
     {
         (void)from;
         lifts++;
@@ -167,7 +167,7 @@ public:
         }
     }
 
-    bool key(MenuHost& h, int qtKey, const QString& text) override
+    bool key(AppHost& h, int qtKey, const QString& text) override
     {
         (void)text;
         if (!ready()) return qtKey == Qt::Key_Return || qtKey == Qt::Key_Escape;
@@ -189,7 +189,7 @@ public:
                            {"words_from_tsv", int(duo_data_count(DUO_LIST_AFFIXES, 0))}, {"lifts", lifts}};
     }
 
-    QString act(MenuHost& h, const QJsonObject& a) override
+    QString act(AppHost& h, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "close" || what == "skip") { h.close(); return {}; }
@@ -199,7 +199,7 @@ public:
         return "unknown act (close, next, back, step)";
     }
 
-    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
     {
         const Theme& t = h.theme();
         const qint64 now = NowMs();

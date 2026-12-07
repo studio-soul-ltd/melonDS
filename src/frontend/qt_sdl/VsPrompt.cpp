@@ -17,7 +17,7 @@ bool VsPrompt::set(bool show, const QString& t)
     return true;
 }
 
-void VsPrompt::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool keep)
+void VsPrompt::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool keep)
 {
     const int winW = int(c.screen.width()), winH = int(c.screen.height());
     p.save();
@@ -46,7 +46,7 @@ QJsonObject VsPrompt::state() const
     return QJsonObject{{"shown", isShown}, {"text", text}, {"accept", rect(hits.accept)}, {"decline", rect(hits.decline)}};
 }
 
-QString VsPrompt::act(MenuHost&, const QJsonObject& args)
+QString VsPrompt::act(AppHost&, const QJsonObject& args)
 {
     return QString("the VS prompt has no act '%1' (control coop vs_answer answers it)").arg(args["act"].toString());
 }

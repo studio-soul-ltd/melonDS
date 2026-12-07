@@ -644,7 +644,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         else if (!opening && pselBottom) { overlayRequest = -1; pselBottom = pselWide = false; stateVersion++; }
         // the title screen (TitleScreen.h): its bottom screen, in the window's shape like Bianca's scene
-        bool title = !s.inBattle && !s.battleLoaded && !opening && titleScreen.read(MenuReader(nds, nullptr));
+        bool title = !s.inBattle && !s.battleLoaded && !opening && titleScreen.read(AppReader(nds, nullptr));
         if (title && !titleScreen.up()) { overlayRequest = +2; titleScreen.setUp(true); stateVersion++; }
         else if (!title && titleScreen.up()) { overlayRequest = -1; titleScreen.setUp(false); stateVersion++; }
         if (titleScreen.animating()) stateVersion++;   // "PRESS START" pulses

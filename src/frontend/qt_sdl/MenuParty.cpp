@@ -220,14 +220,14 @@ QColor Mix(const QColor& a, const QColor& b, qreal t)
 bool MenuPartyWanted() { return g_partyWanted; }
 void MenuPartySetWanted(bool on) { g_partyWanted = on; }
 
-class MenuParty : public MenuScreen
+class MenuParty : public AppScreen
 {
 public:
     // ---- reading (emulator thread) -------------------------------------------------------------
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         const u32 party = r.d32(PartyData::OffParty);
-        if (!g_partyWanted || !MenuReader::ram(party)) return false;
+        if (!g_partyWanted || !AppReader::ram(party)) return false;
         PartyDb& db = Db();
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
         {
@@ -270,7 +270,7 @@ public:
             d.mons.push_back(m);
         }
         // the bag's holdable items (for Give)
-        if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
+        if (u32 bag = r.d32(PartyData::OffBag); AppReader::ram(bag))
         {
             std::vector<u8> raw(BagBytes);
             r.read(bag, raw.data(), int(raw.size()));
@@ -283,7 +283,7 @@ public:
                     d.bag.push_back({item, count});
                 }
         }
-        if (u32 pi = r.d32(PartyData::OffPlayerInfo); MenuReader::ram(pi))
+        if (u32 pi = r.d32(PartyData::OffPlayerInfo); AppReader::ram(pi))
             for (int i = 0; i < 8; i++)
             {
                 const u16 ch = r.rd16(pi + 2 * i);
@@ -324,7 +324,7 @@ public:
     }
 
     // ---- the buttons (emulator thread) ---------------------------------------------------------
-    void pad(MenuHost& h, const MenuPad& p) override
+    void pad(AppHost& h, const AppPad& p) override
     {
         host = &h;
         if (p.any()) tookResult = false;
@@ -389,7 +389,7 @@ public:
     }
 
     // ---- drawing (GUI thread) ------------------------------------------------------------------
-    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
     {
         host = &h;
         const Theme& t = h.theme();
@@ -454,12 +454,12 @@ public:
 
     // ---- touch (GUI thread) --------------------------------------------------------------------
     // the Give list follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(MenuHost& h, QPointF at) override { if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw(); }
-    void drag(MenuHost& h, QPointF, QPointF to) override { if (giveScroll.drag(to)) h.redraw(); }
-    void wheel(MenuHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
+    void press(AppHost& h, QPointF at) override { if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw(); }
+    void drag(AppHost& h, QPointF, QPointF to) override { if (giveScroll.drag(to)) h.redraw(); }
+    void wheel(AppHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
     bool animating() override { return modal == GivePick && giveScroll.moving(); }
 
-    void lift(MenuHost& h, QPointF from, QPointF to) override
+    void lift(AppHost& h, QPointF from, QPointF to) override
     {
         tookResult = false;
         host = &h;
@@ -498,7 +498,7 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.answer(CmdPartyBack);
     }
 
-    bool key(MenuHost& h, int qtKey, const QString& text) override
+    bool key(AppHost& h, int qtKey, const QString& text) override
     {
         tookResult = false;
         host = &h;
@@ -572,7 +572,7 @@ public:
     // "give" | "game" | a field move's key}, {"act": "switch", "from": a, "to": b}, {"act": "give",
     // "slot": n, "item": id, "swap": bool}, {"act": "take", "slot": n}, {"act": "share", "from": a, "to":
     // b}, {"act": "pick", "slot": n} (a pick from the Bag), {"act": "back"}, {"act": "party_screen", "on": bool}
-    QString act(MenuHost& h, const QJsonObject& a) override
+    QString act(AppHost& h, const QJsonObject& a) override
     {
         tookResult = false;
         host = &h;
@@ -812,7 +812,7 @@ private:
         return i;
     }
 
-    void stepCursor(const MenuPad& p)
+    void stepCursor(const AppPad& p)
     {
         const int n = int(data.mons.size());
         if (n == 0) return;
@@ -824,7 +824,7 @@ private:
         cursor = i;
     }
 
-    void perform(MenuHost& h, const QString& key)
+    void perform(AppHost& h, const QString& key)
     {
         const Mon* m = selected();
         if (!m) return;
@@ -859,7 +859,7 @@ private:
     }
     // Our Town Map closed over this screen: a Fly place chosen there goes to the game (its own Fly
     // event follows: party_screen.h "Fly"); none (B) = back on the party as it was
-    void uncovered(MenuHost& h) override
+    void uncovered(AppHost& h) override
     {
         host = &h;
         const int slot = flyFrom;
@@ -872,7 +872,7 @@ private:
         sent = "fly";
         h.answer(CmdPartyFly, u32(slot), u32(choice.row));
     }
-    void chooseTarget(MenuHost& h, int target)
+    void chooseTarget(AppHost& h, int target)
     {
         if (!validMon(target)) return;
         if (moving >= 0)
@@ -891,7 +891,7 @@ private:
             h.answer(CmdPartyShare, u32(from), u32(target));
         }
     }
-    void give(MenuHost& h, int item, bool swap)
+    void give(AppHost& h, int item, bool swap)
     {
         if (!validMon(cursor)) return;
         askItem = item;
@@ -900,7 +900,7 @@ private:
         else h.answer(CmdPartyGive, u32(cursor), u32(item), swap ? 1u : 0u);
         modal = NoModal;
     }
-    void pick(MenuHost& h, int slot)
+    void pick(AppHost& h, int slot)
     {
         if (!validMon(slot)) return;
         cursor = slot;
@@ -911,7 +911,7 @@ private:
         h.showGameScreen();
         h.answer(CmdPartyPick, u32(slot));
     }
-    void modalTap(MenuHost& h, const QString& key)
+    void modalTap(AppHost& h, const QString& key)
     {
         if (modal == GivePick)
         {
@@ -1305,7 +1305,7 @@ private:
         paintButton(p, c, t, no, "No", QColor(), true, !confirmYes, true);
     }
 
-    MenuHost* host = nullptr;
+    AppHost* host = nullptr;
     Data data;
     std::vector<int> tmMoves;
     int cursor = 0, actionFocus = 0, moving = -1, sharing = -1, giveFocus = 0, askItem = 0;

@@ -304,7 +304,7 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     }
 }
 
-void RoundMenu::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
+void RoundMenu::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool)
 {
     const int winW = int(c.screen.width()), winH = int(c.screen.height());
     const bool shown = now().inBattle || PhoneLayout();
@@ -448,7 +448,7 @@ QJsonObject RoundMenu::state() const
                        {"cursor", cursor}, {"scroll", scroll}, {"max_scroll", maxScroll}, {"items", its}};
 }
 
-QString RoundMenu::act(MenuHost&, const QJsonObject& args)
+QString RoundMenu::act(AppHost&, const QJsonObject& args)
 {
     return QString("the round button's menu has no act '%1' (control menu / panel_click)").arg(args["act"].toString());
 }

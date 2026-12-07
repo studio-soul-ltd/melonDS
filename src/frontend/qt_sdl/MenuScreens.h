@@ -7,7 +7,7 @@
     game's own screen then shows, untouched), routes the player's input to the screen, draws the
     shared page frame in the Duotone look and the player's colour, and writes the answers back.
     Each screen is one file (MenuXMenu.cpp, later MenuBag.cpp, MenuShop.cpp ...) registered with
-    DUO_MENU_SCREEN; it reads its data, draws, takes input and answers through MenuHost.
+    DUO_MENU_SCREEN; it reads its data, draws, takes input and answers through AppHost.
 
     The mailbox: its layout, screen ids and every screen's commands come from its Mailbox
     description in the Duotone repo (src/mailboxes/IRONMENU.json -> IRONMENU_reader.h, namespace
@@ -15,6 +15,11 @@
     address), frames, screen, state, ask (game: a new stamp per question), attach (emu: = ask, ~ask
     declined), answer (emu: = ask, written last), done (game: = answer, ~answer refused), cmd, why,
     args[3], askFrames, answers, +0x40 the screen's data (MenuData: one layout per screen).
+
+    The interface (AppScreen, AppHost, AppReader, AppPad) is shared with the App shell's own
+    screens (BattlePanel owns the title, loading, Settings, co-op, round-button menu ... screens:
+    docs/MENUS.md "App screens in the shell"); named MenuScreen / MenuHost / MenuReader / MenuPad
+    until Refactor 6's last branch.
 
     Threads: every call is made with the battle panel's mutex held. update() and pad() run on the
     emulator thread (they read / write the DS's RAM), paint() / press() / drag() / lift() /
@@ -198,10 +203,10 @@ void Strip(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t, const 
 }
 
 // ---- what a screen can ask of the framework -------------------------------------------------
-class MenuHost
+class AppHost
 {
 public:
-    virtual ~MenuHost() = default;
+    virtual ~AppHost() = default;
     // answer the game (queued; written by the emulator thread): cmd + args (MenuCommand)
     virtual void answer(melonDS::u16 cmd, melonDS::u32 a0 = 0, melonDS::u32 a1 = 0, melonDS::u32 a2 = 0) = 0;
     // the screen closes and the game goes back to the map (its own close)
@@ -263,7 +268,7 @@ bool MenuGadgetsWanted();
 void MenuGadgetsSetWanted(bool on);
 
 // The DS buttons of one frame, as the screen gets them (presses, with repeats for held directions)
-struct MenuPad
+struct AppPad
 {
     int dx = 0, dy = 0;                   // a step (D-pad / stick, repeated while held)
     bool a = false, b = false, x = false, y = false, l = false, r = false, start = false, select = false;
@@ -271,10 +276,10 @@ struct MenuPad
 };
 
 // RAM access for a screen's read() (emulator thread)
-class MenuReader
+class AppReader
 {
 public:
-    MenuReader(melonDS::NDS* nds, const melonDS::u8* data) : nds(nds), data(data) {}
+    AppReader(melonDS::NDS* nds, const melonDS::u8* data) : nds(nds), data(data) {}
     melonDS::u8 d8(int off) const { return data[off]; }                 // the mailbox's data block (+0x40)
     melonDS::u16 d16(int off) const { return data[off] | data[off + 1] << 8; }
     melonDS::u32 d32(int off) const { return data[off] | data[off + 1] << 8 | data[off + 2] << 16 | melonDS::u32(data[off + 3]) << 24; }
@@ -293,42 +298,42 @@ private:
 };
 
 // ---- one screen ------------------------------------------------------------------------------
-class MenuScreen
+class AppScreen
 {
 public:
-    virtual ~MenuScreen() = default;
+    virtual ~AppScreen() = default;
     // Emulator thread, every frame while the game shows this screen: read the mailbox's data and
     // RAM. false = this screen can't be drawn as it is (a variant we don't know): the framework
     // declines and the game's own screen shows.
-    virtual bool read(const MenuReader& r) = 0;
+    virtual bool read(const AppReader& r) = 0;
     // The screen comes up (a new question attached): reset what needs resetting (the focus stays
     // where the player left it within a session)
     virtual void opened() {}
     // Emulator thread, every frame while the screen is up, after read(): things that need the host
     // without the player doing anything (a redraw when what it shows changed, a tap for the game)
-    virtual void tick(MenuHost& host) { (void)host; }
+    virtual void tick(AppHost& host) { (void)host; }
     // Emulator thread: the buttons of one frame (only while shown)
-    virtual void pad(MenuHost& host, const MenuPad& pad) = 0;
+    virtual void pad(AppHost& host, const AppPad& pad) = 0;
     // GUI thread: draw. `keep` false = a picture of another size (a screenshot): don't keep rects.
-    virtual void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) = 0;
+    virtual void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) = 0;
     // GUI thread: a touch, decided when lifted (lift() gets where it was pressed and lifted)
-    virtual void press(MenuHost& host, QPointF at) { (void)host; (void)at; }
-    virtual void lift(MenuHost& host, QPointF from, QPointF to) = 0;
+    virtual void press(AppHost& host, QPointF at) { (void)host; (void)at; }
+    virtual void lift(AppHost& host, QPointF from, QPointF to) = 0;
     // GUI thread: the touch moves (a list dragged along), the mouse wheel turns (+ = further down)
-    virtual void drag(MenuHost& host, QPointF from, QPointF to) { (void)host; (void)from; (void)to; }
-    virtual void wheel(MenuHost& host, int steps) { (void)host; (void)steps; }
+    virtual void drag(AppHost& host, QPointF from, QPointF to) { (void)host; (void)from; (void)to; }
+    virtual void wheel(AppHost& host, int steps) { (void)host; (void)steps; }
     // GUI thread: something still moves by itself (a flicked list): keep redrawing
     virtual bool animating() { return false; }
     // GUI thread: a PC key the DS buttons don't cover (Esc, digits); true = taken
-    virtual bool key(MenuHost& host, int qtKey, const QString& text) { (void)host; (void)qtKey; (void)text; return false; }
+    virtual bool key(AppHost& host, int qtKey, const QString& text) { (void)host; (void)qtKey; (void)text; return false; }
     // The game refused an answer (why = MenuRefusal)
     virtual void refused(int why) { (void)why; }
-    // A page opened over this screen (MenuHost::openOver) was closed: this screen shows again. It
+    // A page opened over this screen (AppHost::openOver) was closed: this screen shows again. It
     // may answer the game from here (the party's Fly reads the Town Map's choice)
-    virtual void uncovered(MenuHost& host) { (void)host; }
+    virtual void uncovered(AppHost& host) { (void)host; }
     // control port: state.menus.screen (entries, focus, rects in window pixels ...) and menu_act
     virtual QJsonObject state() const = 0;
-    virtual QString act(MenuHost& host, const QJsonObject& args) = 0;
+    virtual QString act(AppHost& host, const QJsonObject& args) = 0;
     // Stay drawn (and read every frame) after an answer that the game carries out with its own
     // code, until the game asks again (Save: its own save runs while ours shows the progress).
     // Input still reaches the screen; it can't answer meanwhile.
@@ -340,18 +345,18 @@ struct MenuScreenInfo
 {
     melonDS::u16 id;
     const char* name;
-    MenuScreen* (*make)();
+    AppScreen* (*make)();
 };
 std::vector<MenuScreenInfo>& MenuRegistry();
 struct MenuRegistrar
 {
-    MenuRegistrar(melonDS::u16 id, const char* name, MenuScreen* (*make)()) { MenuRegistry().push_back({id, name, make}); }
+    MenuRegistrar(melonDS::u16 id, const char* name, AppScreen* (*make)()) { MenuRegistry().push_back({id, name, make}); }
 };
 #define DUO_MENU_SCREEN(ID, NAME, CLASS) \
-    static MenuRegistrar s_menuRegistrar_##CLASS(ID, NAME, []() -> MenuScreen* { return new CLASS; })
+    static MenuRegistrar s_menuRegistrar_##CLASS(ID, NAME, []() -> AppScreen* { return new CLASS; })
 
 // ---- the framework ---------------------------------------------------------------------------
-class MenuScreens : public MenuHost
+class MenuScreens : public AppHost
 {
 public:
     MenuScreens();
@@ -402,7 +407,7 @@ public:
     void tapGame(int x, int y) override { tapX = x; tapY = y; tapFrames = 9; }
     bool isEnabled() const { return enabled; }
 
-    // MenuHost
+    // AppHost
     void answer(melonDS::u16 cmd, melonDS::u32 a0, melonDS::u32 a1, melonDS::u32 a2) override;
     void close() override { answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
@@ -475,7 +480,7 @@ private:
     QTransform topXf;                  // DS top-screen pixels -> window (BattlePanel::setTopScreen)
     bool topShown = false;
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
-    MenuScreen* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
+    AppScreen* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
     qreal slideValue() const;
     void setSlide(float to);
     void updateSlide();
@@ -487,8 +492,8 @@ private:
     bool readBox(melonDS::NDS* nds, melonDS::u8* out);
     void write32(melonDS::NDS* nds, melonDS::u32 off, melonDS::u32 v);
     void write16(melonDS::NDS* nds, melonDS::u32 off, melonDS::u16 v);
-    MenuScreen* screenFor(melonDS::u16 id);
-    MenuPad padStep(melonDS::u32 mask);
+    AppScreen* screenFor(melonDS::u16 id);
+    AppPad padStep(melonDS::u32 mask);
 
     bool enabled = true;
     melonDS::u32 box = 0;                // the live mailbox (0 = not found)
@@ -497,13 +502,13 @@ private:
     melonDS::u8 mb[IronMailbox::Menu::Size] = {};    // the mailbox as last read
     melonDS::u32 attachedAsk = 0;        // the question we attached to (0 none)
     melonDS::u32 declinedAsk = 0;
-    MenuScreen* screen = nullptr;        // the screen up (or waiting)
+    AppScreen* screen = nullptr;        // the screen up (or waiting)
     melonDS::u16 screenId = 0;
-    std::vector<std::pair<melonDS::u16, std::unique_ptr<MenuScreen>>> screens;   // made on first use
+    std::vector<std::pair<melonDS::u16, std::unique_ptr<AppScreen>>> screens;   // made on first use
     Phase phase = Hidden;
     bool local = false;                  // `screen` is one of our own pages (openLocal)
     // pages opened over the screen (openOver): the screens under the one shown, the lowest first
-    std::vector<std::pair<MenuScreen*, melonDS::u16>> under;
+    std::vector<std::pair<AppScreen*, melonDS::u16>> under;
     void closeOver();
     RouteDex* dex = nullptr;
     struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;

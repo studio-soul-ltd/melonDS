@@ -8,11 +8,11 @@
     battle (Engine 5), a host's addresses to copy, Leave room / Stop hosting. Views: 0 the main
     list, 1 the room code's keyboard, 2 games nearby, 3 the address keypad.
 
-    An App screen (Refactor 6, branch 2): its own file and state on the menu screens' interface,
+    An App screen (Refactor 6, branch 2): its own file and state on the App screen interface,
     owned by the App shell (BattlePanel). The co-op session is the shell's (a reference here);
     so are coop.txt (config()) and the GUI thread's clipboard for a controller's Paste
     (pasteLater(): the shell reads it on the GUI thread and calls paste() under its lock). Like
-    the Settings page it takes the shell's raw button edges (buttons()), not MenuPad's repeats.
+    the Settings page it takes the shell's raw button edges (buttons()), not AppPad's repeats.
 
     Threads: buttons() on the emulator thread, paint() / touch() / typeKey() / state() on the GUI
     thread, all with the shell's mutex held.
@@ -32,7 +32,7 @@
 #include "MenuScreens.h"
 #include "types.h"
 
-class CoopPage : public MenuScreen
+class CoopPage : public AppScreen
 {
 public:
     explicit CoopPage(CoopSession& session) : coop(session) {}
@@ -70,12 +70,12 @@ public:
     // control port state.coop_items: each item's label, value, enabled and where it was painted
     QJsonArray itemsJson() const;
 
-    bool read(const MenuReader&) override { return openNow; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
+    bool read(const AppReader&) override { return openNow; }
+    void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
+    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
+    void lift(AppHost&, QPointF, QPointF) override {}
     QJsonObject state() const override;   // open, view, cursor, code, address
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(AppHost& host, const QJsonObject& args) override;
 
 private:
     enum CoopAction { CoopCreate, CoopJoin, CoopCancel, CoopLeave, CoopClose, CoopWild, CoopRoller, CoopTrainers, CoopFF,

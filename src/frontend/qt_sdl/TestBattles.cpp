@@ -1003,7 +1003,7 @@ void TestBattles::setHits(const Hits& h)
     testDrawerKnob = h.knob;
 }
 
-void TestBattles::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
+void TestBattles::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool)
 {
     paintTestBattles(p, int(c.screen.width()), int(c.screen.height()));
 }
@@ -1015,7 +1015,7 @@ QJsonObject TestBattles::state() const
                        {"turbo", testTurbo}, {"ending", testEnding}, {"chooser", testChoose}, {"drawer_open", testDrawerOpen}};
 }
 
-QString TestBattles::act(MenuHost&, const QJsonObject& args)
+QString TestBattles::act(AppHost&, const QJsonObject& args)
 {
     return QString("test battles have no act '%1' (control test_menu / test_wild / end_test)").arg(args["act"].toString());
 }

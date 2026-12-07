@@ -566,10 +566,10 @@ void Strip(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t, const 
 static u32 mrd32(NDS* nds, u32 a) { u32 v; std::memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
 static u16 mrd16(NDS* nds, u32 a) { u16 v; std::memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 2); return v; }
 
-u8 MenuReader::rd8(u32 addr) const { return ram(addr) ? nds->MainRAM[addr & nds->MainRAMMask] : 0; }
-u16 MenuReader::rd16(u32 addr) const { return ram(addr) ? mrd16(nds, addr) : 0; }
-u32 MenuReader::rd32(u32 addr) const { return ram(addr) ? mrd32(nds, addr) : 0; }
-void MenuReader::read(u32 addr, void* out, int len) const
+u8 AppReader::rd8(u32 addr) const { return ram(addr) ? nds->MainRAM[addr & nds->MainRAMMask] : 0; }
+u16 AppReader::rd16(u32 addr) const { return ram(addr) ? mrd16(nds, addr) : 0; }
+u32 AppReader::rd32(u32 addr) const { return ram(addr) ? mrd32(nds, addr) : 0; }
+void AppReader::read(u32 addr, void* out, int len) const
 {
     u8* o = (u8*)out;
     for (int i = 0; i < len; i++) o[i] = rd8(addr + u32(i));
@@ -683,7 +683,7 @@ void MenuScreens::projectPlayer(NDS* nds, u32 playerState)
     // every frame: after 30 the fixed place took over, a jump when the room's camera isn't over the
     // player); a player who moved has 30 frames to be read again.
     u32 feetRaw[3] = {0, 0, 0};
-    if (MenuReader::ram(playerState))
+    if (AppReader::ram(playerState))
         for (int i = 0; i < 3; i++) feetRaw[i] = mrd32(nds, playerState + 4 + 4 * i);
     if (fillProjection(nds, playerState)) { projMiss = 0; std::memcpy(projFeetRaw, feetRaw, sizeof feetRaw); }
     else if (projOk && std::memcmp(projFeetRaw, feetRaw, sizeof feetRaw) == 0) projMiss = 0;
@@ -732,9 +732,9 @@ bool MenuScreens::playerSteady() const
 
 bool MenuScreens::fillProjection(NDS* nds, u32 playerState)
 {
-    if (!MenuReader::ram(playerState)) return false;
+    if (!AppReader::ram(playerState)) return false;
     const u32 g = mrd32(nds, 0x2141924);
-    if (!MenuReader::ram(g)) return false;
+    if (!AppReader::ram(g)) return false;
     projKindSeen = mrd32(nds, g + 0x1C);
     if (projKindSeen != 0) return false;
     auto fx = [&](u32 a) { return double(s32(mrd32(nds, a))) / 4096.0; };
@@ -851,13 +851,13 @@ bool MenuScreens::readBox(NDS* nds, u8* out)
 void MenuScreens::write32(NDS* nds, u32 off, u32 v) { std::memcpy(&nds->MainRAM[(box + off) & nds->MainRAMMask], &v, 4); }
 void MenuScreens::write16(NDS* nds, u32 off, u16 v) { std::memcpy(&nds->MainRAM[(box + off) & nds->MainRAMMask], &v, 2); }
 
-MenuScreen* MenuScreens::screenFor(u16 id)
+AppScreen* MenuScreens::screenFor(u16 id)
 {
     for (auto& [sid, s] : screens) if (sid == id) return s.get();
     for (const MenuScreenInfo& info : MenuRegistry())
         if (info.id == id)
         {
-            screens.emplace_back(id, std::unique_ptr<MenuScreen>(info.make()));
+            screens.emplace_back(id, std::unique_ptr<AppScreen>(info.make()));
             return screens.back().second.get();
         }
     return nullptr;
@@ -866,7 +866,7 @@ MenuScreen* MenuScreens::screenFor(u16 id)
 bool MenuScreens::openLocal(u16 id)
 {
     if (phase != Hidden || gameScreenUp) return false;
-    MenuScreen* s = screenFor(id);
+    AppScreen* s = screenFor(id);
     if (!s) return false;
     screen = s;
     screenId = id;
@@ -893,7 +893,7 @@ void MenuScreens::closeLocal()
 bool MenuScreens::openOver(u16 id)
 {
     if (!shown() || under.size() >= 4) return false;
-    MenuScreen* s = screenFor(id);
+    AppScreen* s = screenFor(id);
     if (!s || s == screen) return false;
     for (const auto& u : under) if (u.first == s) return false;
     under.emplace_back(screen, screenId);
@@ -966,7 +966,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     }
     projectPlayer(nds, playerState);   // (the Save bubble / ring follow the game's camera)
     // the player's colours (the save's player: info +0x1D, 1 = Rosa)
-    if (MenuReader::ram(playerState))
+    if (AppReader::ram(playerState))
     {
         static const char* sx = getenv("IRON_PANEL_SEX");   // (tests: Rosa's colours, as the battle panel)
         const bool r = sx ? std::atoi(sx) == 1 : nds->MainRAM[(playerState + 0x20 + 0x1D) & nds->MainRAMMask] == 1;
@@ -979,7 +979,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     cgearOffer = enabled && MenuCGearAvailable(nds, playerState);
     if (local)   // one of our own pages: it reads what it shows, the game asks nothing
     {
-        if (screen && !screen->read(MenuReader(nds, mb + OffData))) closeLocal();
+        if (screen && !screen->read(AppReader(nds, mb + OffData))) closeLocal();
         else if (screen) screen->tick(*this);
         return ver != verBefore;
     }
@@ -1006,7 +1006,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     }
     // RAM writes a screen asked for (before any answer that relies on them)
     for (const auto& [addr, bytes] : ramWrites)
-        if (MenuReader::ram(addr) && MenuReader::ram(addr + u32(bytes.size()) - 1))
+        if (AppReader::ram(addr) && AppReader::ram(addr + u32(bytes.size()) - 1))
             for (size_t i = 0; i < bytes.size(); i++) nds->MainRAM[(addr + i) & nds->MainRAMMask] = bytes[i];
     ramWrites.clear();
     const u32 frames = le32(mb + OffFrames);
@@ -1019,9 +1019,9 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     // a new question: attach (our screen) or decline (the game's own)
     if (st == StateAsk && ask && ask != attachedAsk && ask != declinedAsk)
     {
-        MenuScreen* s = enabled ? screenFor(id) : nullptr;
+        AppScreen* s = enabled ? screenFor(id) : nullptr;
         if (!under.empty()) { screen = under.front().first; screenId = under.front().second; under.clear(); }
-        MenuReader asking(nds, mb + OffData);
+        AppReader asking(nds, mb + OffData);
         asking.asked = true;
         if (s && s->read(asking))
         {
@@ -1048,7 +1048,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     {
         if (gameScreenUp) { gameScreenUp = false; touchWant = -1; }   // back from the game's own screen
         if (phase == Hidden) { phase = Shown; ver++; }
-        MenuReader asking(nds, mb + OffData);
+        AppReader asking(nds, mb + OffData);
         asking.asked = under.empty();   // (a page over the asked screen reads someone else's data)
         if (!screen->read(asking) && !pending.on)
             answer(CmdClose, 0, 0, 0);   // (it changed into something we can't draw: close it the game's way)
@@ -1079,7 +1079,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         if (done == ask && pending.cmd == CmdClose && onFieldMenu && closeHold < CloseHoldMax)
         {
             bool running = false;
-            if (MenuReader::ram(playerState))
+            if (AppReader::ram(playerState))
             {
                 const u32 gd = playerState - 0x114, gsys = gd - 0xB0;   // (GameData, the game system: BattlePanel's touch-screen close reads the same)
                 if (le32(&nds->MainRAM[(gsys + 0x1C) & nds->MainRAMMask]) == gd)
@@ -1117,7 +1117,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     }
     // a screen that stays up while the game carries its answer out reads on (its progress)
     if (phase == Waiting && screen && screen->keepWhileWaiting() && (le16(mb + OffScreen)) == screenId)
-        if (screen->read(MenuReader(nds, mb + OffData))) ver++;
+        if (screen->read(AppReader(nds, mb + OffData))) ver++;
     // the screen went away without us (the game closed it, the module reloaded)
     if (phase == Shown && !closeHold && (st == StateIdle || st == StateFallback || ask != attachedAsk))
     {
@@ -1157,13 +1157,13 @@ int MenuScreens::takeTap(int& x, int& y)
     return f > 3 ? 1 : 0;   // 6 frames down, 3 up
 }
 
-MenuPad MenuScreens::padStep(u32 mask)
+AppPad MenuScreens::padStep(u32 mask)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Select = 1 << 2, Start = 1 << 3, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6,
               Down = 1 << 7, BtnR = 1 << 8, BtnL = 1 << 9, BtnX = 1 << 10, BtnY = 1 << 11;
     const u32 pressed = ~mask & 0xFFF, edge = pressed & ~prevPressed;
     prevPressed = pressed;
-    MenuPad pad;
+    AppPad pad;
     // a held direction: a step at once, then after 18 frames every 5 (the analog stick and fast
     // forward already pace it in real time: IronStick pulses it, so each pulse is a fresh press)
     const u32 dirs = pressed & (Up | Down | Left | Right);
@@ -1186,7 +1186,7 @@ MenuPad MenuScreens::padStep(u32 mask)
 
 void MenuScreens::pad(u32 mask)
 {
-    const MenuPad p = padStep(mask);
+    const AppPad p = padStep(mask);
     if (!shown() || pending.on) return;
     if (p.any()) screen->pad(*this, p);
 }

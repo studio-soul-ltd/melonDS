@@ -11,7 +11,7 @@
     Test battles run at full speed until the battle's menu is ready, and "End test battle" runs
     from it at full speed (turbo()). Not in a player build (IRON_RELEASE: reopen() does nothing).
 
-    An App screen (Refactor 6, branch 3b): its own file and state on the menu screens' interface,
+    An App screen (Refactor 6, branch 3b): its own file and state on the App screen interface,
     owned by the App shell (BattlePanel). What stays the shell's: the wild battle itself (wild():
     the co-op session's test wild), the round button's menu (started(): it closes), the drive
     through "End test battle"'s menus and messages (ending(): the shell's requests and A taps),
@@ -41,7 +41,7 @@
 
 namespace melonDS { class NDS; }
 
-class TestBattles : public MenuScreen
+class TestBattles : public AppScreen
 {
 public:
     static constexpr int TestProblems = 8;
@@ -113,14 +113,14 @@ public:
     bool animating() override { return (testOpen && testFlingV != 0) || testDrawerMoving; }
     melonDS::u32 version() const { return ver; }
 
-    bool read(const MenuReader&) override { return testOpen; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
+    bool read(const AppReader&) override { return testOpen; }
+    void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
     // the list over the whole window (c.screen; a phone: less the camera cutout)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
+    void lift(AppHost&, QPointF, QPointF) override {}
     // control port state.tests: open, view, cursor, col, rows, fighting, form, mine, turbo, ending, chooser
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(AppHost& host, const QJsonObject& args) override;
 
 private:
     melonDS::u32 ver = 0;

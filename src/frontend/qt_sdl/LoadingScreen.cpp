@@ -35,7 +35,7 @@ void LoadingScreen::drive(u32& mask, bool inField) const
     if (!inField && frameCount % 12 < 4) mask &= ~BtnA;
 }
 
-void LoadingScreen::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool)
+void LoadingScreen::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool)
 {
     const int winW = int(c.screen.width()), winH = int(c.screen.height());
     if (isUp) { paintCover(p, winW, winH, host); return; }
@@ -50,7 +50,7 @@ void LoadingScreen::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& hos
 
 // The cover (the user liked it, 2026-11-25): everything sized by the window's shorter side, so it
 // looks the same on a PC window, a phone held sideways or upright
-void LoadingScreen::paintCover(QPainter& p, int winW, int winH, MenuHost& host)
+void LoadingScreen::paintCover(QPainter& p, int winW, int winH, AppHost& host)
 {
     p.fillRect(QRect(0, 0, winW, winH), PanelStyle::Duo::Bg);
     if (!logoTried)
@@ -84,7 +84,7 @@ QJsonObject LoadingScreen::state() const
     return QJsonObject{{"name", "loading"}, {"up", isUp}, {"fading", fadeClock.isValid()}, {"frames", frameCount}, {"on_map", onMapFrames}};
 }
 
-QString LoadingScreen::act(MenuHost&, const QJsonObject& args)
+QString LoadingScreen::act(AppHost&, const QJsonObject& args)
 {
     return QString("the loading screen has no act '%1' (it ends on the map)").arg(args["act"].toString());
 }

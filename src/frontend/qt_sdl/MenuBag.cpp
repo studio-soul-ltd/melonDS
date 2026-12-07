@@ -325,14 +325,14 @@ bool MenuPartyWanted();   // MenuParty.cpp: Use / Give / Teach pick on our party
 bool MenuBagWanted() { return g_bagWanted; }
 void MenuBagSetWanted(bool on) { g_bagWanted = on; }
 
-class MenuBag : public MenuScreen
+class MenuBag : public AppScreen
 {
 public:
     // ---- reading (emulator thread) -------------------------------------------------------------
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         const u32 bag = r.d32(BagData::OffBag);
-        if (!g_bagWanted || r.d8(BagData::OffMode) != 0 || !MenuReader::ram(bag)) return false;
+        if (!g_bagWanted || r.d8(BagData::OffMode) != 0 || !AppReader::ram(bag)) return false;
         BagDb& db = Db();
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
         {
@@ -363,15 +363,15 @@ public:
                 s.inFree = freeBit(item);
                 d.view[s.inFree ? FreeSpace : p].push_back(s);
             }
-        if (u32 tc = r.d32(BagData::OffTrainerCard); MenuReader::ram(tc)) d.money = r.rd32(tc);
-        if (u32 pi = r.d32(BagData::OffPlayerInfo); MenuReader::ram(pi))
+        if (u32 tc = r.d32(BagData::OffTrainerCard); AppReader::ram(tc)) d.money = r.rd32(tc);
+        if (u32 pi = r.d32(BagData::OffPlayerInfo); AppReader::ram(pi))
             for (int i = 0; i < 8; i++)
             {
                 const u16 ch = r.rd16(pi + 2 * i);
                 if (ch == 0xFFFF || ch == 0) break;
                 d.name += QChar(ch);
             }
-        if (u32 party = r.d32(BagData::OffParty); MenuReader::ram(party))
+        if (u32 party = r.d32(BagData::OffParty); AppReader::ram(party))
         {
             for (const DuoMon& g : GameData::Party(r.nds, party))
             {
@@ -421,7 +421,7 @@ public:
     }
 
     // ---- the buttons (emulator thread) ---------------------------------------------------------
-    void pad(MenuHost& h, const MenuPad& p) override
+    void pad(AppHost& h, const AppPad& p) override
     {
         host = &h;
         if (!sortMoves.empty() || leaveWait > 0) return;   // (something is being carried out)
@@ -492,7 +492,7 @@ public:
     }
 
     // ---- drawing (GUI thread) ------------------------------------------------------------------
-    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
     {
         host = &h;
         const Theme& t = h.theme();
@@ -618,21 +618,21 @@ public:
 
     // ---- touch (GUI thread) --------------------------------------------------------------------
     // the items follow the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(MenuHost& h, QPointF at) override
+    void press(AppHost& h, QPointF at) override
     {
         if (modal == NoModal && sortMoves.empty() && scroll[pocket].press(at, lastHits.items)) h.redraw();
     }
-    void drag(MenuHost& h, QPointF, QPointF to) override
+    void drag(AppHost& h, QPointF, QPointF to) override
     {
         if (scroll[pocket].drag(to)) h.redraw();
     }
-    void wheel(MenuHost& h, int steps) override
+    void wheel(AppHost& h, int steps) override
     {
         if (modal == NoModal) { scroll[pocket].wheel(steps); h.redraw(); }
     }
     bool animating() override { return scroll[pocket].moving(); }
 
-    void lift(MenuHost& h, QPointF from, QPointF to) override
+    void lift(AppHost& h, QPointF from, QPointF to) override
     {
         host = &h;
         if (scroll[pocket].lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
@@ -666,7 +666,7 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.answer(CmdBagBack);
     }
 
-    bool key(MenuHost& h, int qtKey, const QString&) override
+    bool key(AppHost& h, int qtKey, const QString&) override
     {
         host = &h;
         if (qtKey == Qt::Key_Escape)
@@ -730,7 +730,7 @@ public:
     // menu_act: {"act": "pocket", "to": n | key}, {"act": "select", "item": id}, {"act": "action",
     // "key": "use" ..., "count": n (toss)}, {"act": "move", "item": id, "to": index}, {"act":
     // "sort", "by": "name" ...}, {"act": "back"}, {"act": "bag_screen", "on": false}
-    QString act(MenuHost& h, const QJsonObject& a) override
+    QString act(AppHost& h, const QJsonObject& a) override
     {
         host = &h;
         const QString what = a["act"].toString();
@@ -898,7 +898,7 @@ private:
         message.clear();
         clampCursor(p);
     }
-    void stepCursor(const MenuPad& p)
+    void stepCursor(const AppPad& p)
     {
         const int n = int(data.view[pocket].size()), cols = columns(pocket);
         if (cols == 1 && p.dx) { if (moving < 0) setPocket((pocket + (p.dx > 0 ? 1 : PocketCount - 1)) % PocketCount); return; }
@@ -951,7 +951,7 @@ private:
         return out;
     }
 
-    void perform(MenuHost& h, const QString& key)
+    void perform(AppHost& h, const QString& key)
     {
         const Slot* s = selected();
         if (!s) return;
@@ -966,7 +966,7 @@ private:
         else if (key == "free" || key == "unfree") h.answer(CmdBagFreeSpace, u32(s->item), key == "free");
         h.redraw();
     }
-    void toss(MenuHost& h)
+    void toss(AppHost& h)
     {
         const Slot* s = selected();
         modal = NoModal;
@@ -975,7 +975,7 @@ private:
         sent = {"toss", s->item, tossCount};
         h.answer(CmdBagToss, u32(s->item), u32(tossCount));
     }
-    void modalTap(MenuHost& h, const QString& key)
+    void modalTap(AppHost& h, const QString& key)
     {
         const Slot* s = selected();
         if (key == "cancel" || !s) modal = NoModal;
@@ -987,7 +987,7 @@ private:
     }
 
     // Select-move: the item at `moving` goes to where the cursor is (the save's slots)
-    void dropMove(MenuHost& h)
+    void dropMove(AppHost& h)
     {
         const std::vector<Slot>& view = data.view[pocket];
         const int from = moving, to = cursor[pocket];
@@ -999,7 +999,7 @@ private:
 
     // Sorting a pocket (the game's green button: by type, name, most, fewest, number): the order is
     // worked out here and made with the game's side's moves, three a command
-    void startSort(MenuHost& h, int by)
+    void startSort(AppHost& h, int by)
     {
         modal = NoModal;
         if (pocket == FreeSpace) return;
@@ -1353,7 +1353,7 @@ private:
     }
 
     Data data;
-    MenuHost* host = nullptr;            // the framework (set by the first paint / pad)
+    AppHost* host = nullptr;            // the framework (set by the first paint / pad)
     std::vector<int> tmMoves, registrable;
     int pocket = 0, cursor[PocketCount] = {};
     MenuScroll scroll[PocketCount];   // each pocket's scroll (rows; MenuScroll.h)

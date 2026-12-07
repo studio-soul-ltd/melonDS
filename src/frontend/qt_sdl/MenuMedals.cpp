@@ -84,14 +84,14 @@ std::vector<QString> loadText(PokeSprite& ps, const u8* narc, u32 n, int file)
     return out;
 }
 
-class MenuMedals : public MenuScreen
+class MenuMedals : public AppScreen
 {
 public:
-    bool read(const MenuReader& r) override
+    bool read(const AppReader& r) override
     {
         if (!MenuGadgetsWanted() || r.d8(GadgetData::OffPart) != 1) return false;
         const u32 block = r.d32(GadgetData::OffSave);
-        if (!MenuReader::ram(block)) return false;
+        if (!AppReader::ram(block)) return false;
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr) loadRom(cart->GetROM(), cart->GetROMLength());
         std::array<u8, MedalCount * 4 + 4> raw{};
         r.read(block, raw.data(), MedalCount * 4);
@@ -116,10 +116,10 @@ public:
         }
         return true;
     }
-    void tick(MenuHost& host) override { if (changed) { changed = false; host.redraw(); } }
+    void tick(AppHost& host) override { if (changed) { changed = false; host.redraw(); } }
     void opened() override { padShown = false; message.clear(); }
 
-    void pad(MenuHost& host, const MenuPad& pd) override
+    void pad(AppHost& host, const AppPad& pd) override
     {
         if (pd.b || pd.x || pd.start) { host.answer(CmdGadgetBack); return; }
         if (pd.select) { host.showGameScreen(); host.answer(CmdGadgetGame); return; }
@@ -151,7 +151,7 @@ public:
         if (pd.a) { padShown = true; host.redraw(); }
     }
 
-    void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override
+    void paint(QPainter& p, const Canvas& c, AppHost& host, bool keep) override
     {
         const Theme& t = host.theme();
         const Frame f = MakeFrame(c);
@@ -291,12 +291,12 @@ public:
     }
 
     // the grid follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(MenuHost& host, QPointF at) override { if (sc.press(at, keptGrid, keptBar)) host.redraw(); }
-    void drag(MenuHost& host, QPointF, QPointF to) override { if (sc.drag(to)) host.redraw(); }
-    void wheel(MenuHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
+    void press(AppHost& host, QPointF at) override { if (sc.press(at, keptGrid, keptBar)) host.redraw(); }
+    void drag(AppHost& host, QPointF, QPointF to) override { if (sc.drag(to)) host.redraw(); }
+    void wheel(AppHost& host, int steps) override { sc.wheel(steps); host.redraw(); }
     bool animating() override { return sc.moving(); }
 
-    void lift(MenuHost& host, QPointF from, QPointF to) override
+    void lift(AppHost& host, QPointF from, QPointF to) override
     {
         auto hit = [&](QPointF pt) {
             for (size_t i = 0; i < keptCells.size(); i++) if (keptCells[i].second.contains(pt)) return 1000 + int(i);
@@ -323,7 +323,7 @@ public:
         else setTab(a - 100);
         host.redraw();
     }
-    bool key(MenuHost& host, int qtKey, const QString&) override
+    bool key(AppHost& host, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape) { host.answer(CmdGadgetBack); return true; }
         return false;
@@ -355,7 +355,7 @@ public:
     }
     // menu_act: {"act": "tab", "to": 0-5}, {"act": "mine", "on": bool}, {"act": "focus", "to": n},
     // {"act": "press", "item": "game" | "close"}
-    QString act(MenuHost& host, const QJsonObject& a) override
+    QString act(AppHost& host, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "tab") { setTab(std::clamp(a["to"].toInt(), 0, int(KindCount))); host.redraw(); return {}; }

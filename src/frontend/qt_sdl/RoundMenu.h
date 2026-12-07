@@ -11,7 +11,7 @@
     A phone touch is decided when lifted (a tap acts, a drag scrolls the tiles when they don't
     fit, a flick rolls on); the controller walks the tiles (D-pad, A picks, B closes).
 
-    An App screen (Refactor 6, branch 4): its own file and state on the menu screens' interface,
+    An App screen (Refactor 6, branch 4): its own file and state on the App screen interface,
     owned by the App shell (BattlePanel). What stays the shell's: what an item does (activate(),
     the shell's menuActivate: the dev room, a report, ...), where the button goes (the button's
     tap: the X menu on the map, the shell decides), "Report saved" by the button (ReportNote,
@@ -36,7 +36,7 @@
 #include "TestBattles.h"
 #include "types.h"
 
-class RoundMenu : public MenuScreen
+class RoundMenu : public AppScreen
 {
 public:
     // the items, in order (MenuBattleLog, Engine 11: the last engine battles saved on their own:
@@ -92,15 +92,15 @@ public:
     bool animating() override { return open && flingV != 0; }
     melonDS::u32 version() const { return ver; }
 
-    bool read(const MenuReader&) override { return open; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
+    bool read(const AppReader&) override { return open; }
+    void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
     // the button and the open menu in one (c.screen; "Report saved" is not in it)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
+    void lift(AppHost&, QPointF, QPointF) override {}
     // control port state.feature_menu (the shell adds its pages' facts): open, button, close,
     // card, cursor, scroll, max_scroll, items
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(AppHost& host, const QJsonObject& args) override;
 
 private:
     melonDS::u32 ver = 0;
