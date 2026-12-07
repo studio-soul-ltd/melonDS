@@ -316,12 +316,7 @@ private:
 
     // Duotone: battle panel, cached as a texture and redrawn when it changes
     GLuint panelTexture = 0;
-    melonDS::u32 panelVersion = 0;
-    int panelW = 0, panelH = 0;
-    // Duotone: the field popups' animation alone repaints a part (card fqe2x193): the version
-    // without their ticks at the last whole rebuild, and the picture kept for the parts
-    melonDS::u32 panelBase = 0;
-    QImage panelImage;
+    int panelW = 0, panelH = 0;   // (its size; what changed since: BattlePanel::pictureChanges)
 
     void osdRenderItem(OSDItem* item) override;
     void osdDeleteItem(OSDItem* item) override;

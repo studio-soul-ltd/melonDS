@@ -51,7 +51,6 @@
 #include "Config.h"
 
 #include "main_shaders.h"
-#include "FieldPopups.h"
 #include "IronFx.h"
 #include "IronStickGame.h"
 #include "OSD_shaders.h"
@@ -1695,17 +1694,14 @@ void ScreenPanelGL::drawScreenGL()
             // drawn at physical resolution (sharp on HiDPI); laid out in logical
             // coordinates like mouse events. The OSD shader reads BGRA texels 1:1.
             int lw = int(w / factor), lh = int(h / factor);
-            melonDS::u32 ver = emuInstance->battlePanel.version();
-            // Only the field popups' animation changed (the item card's turning rays, a fade, the
-            // heal note's balls): repaint just their rect into a small picture and upload that
-            // (card fqe2x193: the whole window's picture rebuilt every frame took the Mac to
-            // ~20 fps). IRON_NO_PANEL_PARTS=1 = the whole picture every time.
-            static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;
-            const melonDS::u32 base = ver - emuInstance->battlePanel.popupTicks();
-            QRect part;
-            if (!noParts && panelTexture && ver != panelVersion && base == panelBase && w == panelW && h == panelH)
-                part = emuInstance->battlePanel.popupRect(w, h) & QRect(0, 0, w, h);
-            if (!part.isEmpty())
+            // Only some parts changed (the field popups' animation, the animated selection's rim):
+            // repaint just their area into a small picture and upload that (cards fqe2x193: the
+            // whole window's picture rebuilt every frame took the Mac to ~20 fps; i6jl46o1: an idle
+            // battle menu rebuilt it ~27 times a second for the rim on Fight). The parts and the
+            // rule they rest on: BattlePanel::pictureChanges.
+            const QRect part = emuInstance->battlePanel.pictureChanges(w, h);
+            const bool whole = !panelTexture || w != panelW || h != panelH || part == QRect(0, 0, w, h);
+            if (!whole && !part.isEmpty())
             {
                 QElapsedTimer t;
                 t.start();
@@ -1715,17 +1711,14 @@ void ScreenPanelGL::drawScreenGL()
                     QPainter p(&img);
                     p.translate(-part.topLeft());
                     p.scale(factor, factor);
-                    FieldPopups::SetPartialPaint(true);
-                    emuInstance->battlePanel.paint(p, lw, lh);
-                    FieldPopups::SetPartialPaint(false);
+                    emuInstance->battlePanel.paintPicture(p, lw, lh, true);
                 }
                 glBindTexture(GL_TEXTURE_2D, panelTexture);
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
                 glTexSubImage2D(GL_TEXTURE_2D, 0, part.x(), part.y(), part.width(), part.height(), GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
                 emuInstance->battlePanel.noteOverlayPart(t.nsecsElapsed() / 1e6, part.width(), part.height());
-                panelVersion = ver;
             }
-            else if (!panelTexture || ver != panelVersion || w != panelW || h != panelH)
+            else if (whole)
             {
                 QElapsedTimer rebuild;   // (timed: BattlePanel::noteOverlay, state overlay_ms)
                 rebuild.start();
@@ -1735,7 +1728,7 @@ void ScreenPanelGL::drawScreenGL()
                 {
                     QPainter p(&img);
                     p.scale(factor, factor);
-                    emuInstance->battlePanel.paint(p, lw, lh);
+                    emuInstance->battlePanel.paintPicture(p, lw, lh, false);
                 }
                 const double paintMs = rebuild.nsecsElapsed() / 1e6 - clearMs;
                 if (!panelTexture)
@@ -1750,7 +1743,7 @@ void ScreenPanelGL::drawScreenGL()
                 glBindTexture(GL_TEXTURE_2D, panelTexture);
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
                 emuInstance->battlePanel.noteOverlay(clearMs, paintMs, rebuild.nsecsElapsed() / 1e6 - clearMs - paintMs, w, h);
-                panelVersion = ver; panelW = w; panelH = h; panelBase = base;
+                panelW = w; panelH = h;
             }
 
             glUseProgram(osdShader);

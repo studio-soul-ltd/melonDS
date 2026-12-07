@@ -49,10 +49,10 @@ public:
     void gamepad(melonDS::u32& mask);
 
     bool isVisible();
-    melonDS::u32 version();
-    // the field popups' own animation ticks (part of version()): while only these change, the
-    // OpenGL view repaints just popupRect() (card fqe2x193)
-    melonDS::u32 popupTicks() { std::lock_guard<std::mutex> lock(mutex); return popupTick; }
+    // changes whenever what the overlay shows changes, apart from the field popups' own animation:
+    // its ticks go to `popups` (read under the same lock). While only those change, the OpenGL
+    // view repaints just popupRect() (card fqe2x193; BattlePanel::pictureChanges)
+    melonDS::u32 version(melonDS::u32& popups);
     QRect popupRect(int w, int h) { return fieldPopups.animRect(w, h); }
     void paint(QPainter& p, int winW, int winH);   // GUI thread; the window shows the top screen
     // the same, with every box and panel inside `safe` (the window less the on-screen
@@ -504,7 +504,7 @@ private:
     bool fading = false;
     QString lastSignature;
     melonDS::u32 stateVersion = 1;
-    melonDS::u32 popupTick = 0;      // FieldPopups::animating() ticks (version() adds them)
+    melonDS::u32 popupTick = 0;      // FieldPopups::animating() ticks (version()'s `popups`)
 
     // emulator thread
     std::vector<melonDS::u32> printers, menuLists, signs;   // candidate structs, found by scan()
