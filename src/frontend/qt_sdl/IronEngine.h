@@ -48,6 +48,9 @@ bool WaitReady(int timeoutMs);
 // Battles the host can't play yet (link / co-op battles, triples) and the moments before the
 // engine has loaded go to the game's own rules, so nothing is left without a battle.
 void Frame(melonDS::NDS* nds);
+// The NDS is being deleted (EmuInstance, before each `delete nds`): its game's link goes (freed
+// once no other thread still holds it). The next Frame with a new NDS starts a new one.
+void Forget(melonDS::NDS* nds);
 void SetRelayMode(int mode);
 // The Settings page's "Battles on the engine" (global config Duotone.EngineBattles, default on
 // since 2026-11-30; main.cpp turns an older config's saved "off" on once): on = mode 2 (and the

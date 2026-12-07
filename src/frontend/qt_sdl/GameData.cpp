@@ -88,9 +88,15 @@ QString Text(int kind, int id)
     char small[128];
     const size_t n = duo_data_text(kind, id, small, sizeof small);
     if (n < sizeof small) return QString::fromUtf8(small, int(n));
+    // each call reads the tables as they are then: new ones may be swapped in between, so the
+    // length used is always the call's own that wrote the bytes (again if it grew)
     std::vector<char> big(n + 1);
-    duo_data_text(kind, id, big.data(), big.size());
-    return QString::fromUtf8(big.data(), int(n));
+    for (;;)
+    {
+        const size_t m = duo_data_text(kind, id, big.data(), big.size());
+        if (m < big.size()) return QString::fromUtf8(big.data(), int(m));
+        big.resize(m + 1);
+    }
 }
 
 QString Name(const u16* units, int max)

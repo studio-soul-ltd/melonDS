@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -58,20 +59,27 @@ bool envOn(const char* name)
 struct Game
 {
     std::mutex lock;
-    DuoLink* link = nullptr;   // made with the entry; lives as long as the program
+    DuoLink* link = nullptr;   // made with the entry, freed with it
+    Game() = default;
+    Game(const Game&) = delete;
+    Game& operator=(const Game&) = delete;
+    ~Game() { duo_link_free(link); }
 };
 std::mutex g_gamesMutex;   // the map itself
-std::map<melonDS::NDS*, Game> g_games;
+// Entries are shared: Forget takes a game's out of the map when its NDS is deleted, while a call
+// on another thread may still hold it; the last holder frees it (and its link).
+std::map<melonDS::NDS*, std::shared_ptr<Game>> g_games;
 
-// This game's entry (std::map never moves its entries: the pointer stays good). `make` false =
-// only if the game has one (null otherwise).
-Game* game(melonDS::NDS* nds, bool make)
+// This game's entry. `make` false = only if the game has one (null otherwise).
+std::shared_ptr<Game> game(melonDS::NDS* nds, bool make)
 {
     std::lock_guard<std::mutex> lock(g_gamesMutex);
     auto it = g_games.find(nds);
-    if (it != g_games.end()) return &it->second;
+    if (it != g_games.end()) return it->second;
     if (!make) return nullptr;
-    Game& g = g_games[nds];
+    auto entry = std::make_shared<Game>();
+    g_games[nds] = entry;
+    Game& g = *entry;
     // the link's settings are given once: the developer and test switches of the environment
     DuoLinkSettings s{};
     s.fallback = Fallback() ? 1 : 0;
@@ -79,7 +87,7 @@ Game* game(melonDS::NDS* nds, bool make)
     s.test_give_up = envOn("IRON_ENGINE_TEST_GIVEUP") ? 1 : 0;
     s.preview_screen = envOn("IRON_NO_TEAM_PREVIEW") ? 0 : 1;
     g.link = duo_link_new(&s);
-    return &g;
+    return entry;
 }
 
 // The link's "write the game's memory" (the reading half is GameData's): `user` is the NDS; only
@@ -102,7 +110,7 @@ DuoGameMemory memory(melonDS::NDS* nds)
 
 // The link's lines for the log since the last time, printed as they always were (test tools read
 // "[engine f=N] ..." off stderr). Call with the game's lock held.
-void printLog(Game* g)
+void printLog(const std::shared_ptr<Game>& g)
 {
     if (char* log = duo_link_take_log(g->link))
     {
@@ -116,7 +124,7 @@ void printLog(Game* g)
 bool state(melonDS::NDS* nds, bool mem, DuoLinkState& out)
 {
     out = DuoLinkState{};
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return false;
     DuoGameMemory m = memory(nds);
     std::lock_guard<std::mutex> lock(g->lock);
@@ -135,7 +143,7 @@ std::string takeJson(char* j)
 
 void partnerEvent(melonDS::NDS* nds, int event)
 {
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return;
     std::lock_guard<std::mutex> lock(g->lock);
     duo_link_partner_event(g->link, event);
@@ -184,7 +192,7 @@ void Frame(melonDS::NDS* nds)
 {
     if (!nds) return;
     if (g_mode == 2) StartLoading();   // (once) so the engine is ready by the first battle
-    Game* g = game(nds, true);
+    std::shared_ptr<Game> g = game(nds, true);
     DuoLinkFrame in{};
     in.now_ms = nowMs();
     in.frame = uint32_t(nds->NumFrames);
@@ -196,6 +204,22 @@ void Frame(melonDS::NDS* nds)
     std::lock_guard<std::mutex> lock(g->lock);
     if (uint32_t found = duo_link_frame(g->link, &mem, &in)) g_firstBox = found;
     printLog(g);
+}
+
+void Forget(melonDS::NDS* nds)
+{
+    // (a new NDS may be given the deleted one's address: without this it would take over the old
+    // game's link, battle and all)
+    std::shared_ptr<Game> g;
+    {
+        std::lock_guard<std::mutex> lock(g_gamesMutex);
+        auto it = g_games.find(nds);
+        if (it == g_games.end()) return;
+        g = std::move(it->second);
+        g_games.erase(it);
+    }
+    std::lock_guard<std::mutex> lock(g->lock);
+    printLog(g);   // (its last lines)
 }
 
 bool HasKeyStone(melonDS::NDS* nds)
@@ -330,7 +354,7 @@ QJsonObject SelfTest()
 void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool level50, const QString& partner, bool partnerPanel,
                bool partnerAffixes)
 {
-    Game* g = game(nds, true);
+    std::shared_ptr<Game> g = game(nds, true);
     const QByteArray name = partner.toUtf8();
     DuoShared s{};
     s.battle = battle;
@@ -347,7 +371,7 @@ void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool lev
 
 void Receive(melonDS::NDS* nds, const char* body)
 {
-    Game* g = game(nds, true);
+    std::shared_ptr<Game> g = game(nds, true);
     std::lock_guard<std::mutex> lock(g->lock);
     duo_link_receive(g->link, body);
 }
@@ -355,16 +379,22 @@ void Receive(melonDS::NDS* nds, const char* body)
 std::vector<std::pair<unsigned, std::string>> TakeOutgoing(melonDS::NDS* nds)
 {
     std::vector<std::pair<unsigned, std::string>> out;
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return out;
-    // (a piece is at most the co-op relay's 12 KB)
+    // (a piece is at most the co-op relay's 12 KB; a bigger one grows the buffer, so the queue
+    // never jams behind it)
     static thread_local std::vector<char> buffer(16 * 1024);
     std::lock_guard<std::mutex> lock(g->lock);
     uint32_t battle = 0;
     for (;;)
     {
         const int n = duo_link_next_outgoing(g->link, &battle, buffer.data(), buffer.size());
-        if (n <= 0) break;
+        if (n < 0)
+        {
+            buffer.resize(size_t(-n));   // -n = the room it needs; it stays queued: ask again
+            continue;
+        }
+        if (n == 0) break;
         out.emplace_back(battle, std::string(buffer.data(), size_t(n)));
     }
     return out;
@@ -420,12 +450,12 @@ QJsonObject SharedState(melonDS::NDS* nds)
 // --- the battle panel's side -----------------------------------------------------------------
 bool Hosting()
 {
-    std::vector<Game*> games;
+    std::vector<std::shared_ptr<Game>> games;
     {
         std::lock_guard<std::mutex> lock(g_gamesMutex);
-        for (auto& [nds, g] : g_games) games.push_back(&g);
+        for (auto& [nds, g] : g_games) games.push_back(g);
     }
-    for (Game* g : games)
+    for (const auto& g : games)
     {
         DuoLinkState s{};
         std::lock_guard<std::mutex> lock(g->lock);
@@ -473,7 +503,7 @@ unsigned BattleBag(melonDS::NDS* nds)
 bool TeamPreview(melonDS::NDS* nds, Preview& out)
 {
     out = Preview();
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return false;
     DuoLinkPreview p{};
     {
@@ -506,7 +536,7 @@ bool TeamPreview(melonDS::NDS* nds, Preview& out)
 
 void SendTeamPreview(melonDS::NDS* nds, const std::vector<unsigned char>& picks)
 {
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return;
     std::lock_guard<std::mutex> lock(g->lock);
     duo_link_send_team_preview(g->link, picks.data(), picks.size());
@@ -515,13 +545,13 @@ void SendTeamPreview(melonDS::NDS* nds, const std::vector<unsigned char>& picks)
 void SetMega(melonDS::NDS* nds, unsigned place, bool on)
 {
     // (this game's battle only: two players can run in one melonDS; null = every game's)
-    std::vector<Game*> games;
+    std::vector<std::shared_ptr<Game>> games;
     {
         std::lock_guard<std::mutex> lock(g_gamesMutex);
         for (auto& [n, g] : g_games)
-            if (!nds || n == nds) games.push_back(&g);
+            if (!nds || n == nds) games.push_back(g);
     }
-    for (Game* g : games)
+    for (const auto& g : games)
     {
         std::lock_guard<std::mutex> lock(g->lock);
         duo_link_set_mega(g->link, place, on ? 1 : 0, 0);
@@ -530,7 +560,7 @@ void SetMega(melonDS::NDS* nds, unsigned place, bool on)
 
 void SetPanelMega(melonDS::NDS* nds, unsigned place, bool on)
 {
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return;
     std::lock_guard<std::mutex> lock(g->lock);
     duo_link_set_mega(g->link, place, on ? 1 : 0, 1);
@@ -538,7 +568,7 @@ void SetPanelMega(melonDS::NDS* nds, unsigned place, bool on)
 
 std::string AffixJson(melonDS::NDS* nds)
 {
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return std::string();
     std::lock_guard<std::mutex> lock(g->lock);
     return takeJson(duo_link_affixes(g->link));
@@ -546,7 +576,7 @@ std::string AffixJson(melonDS::NDS* nds)
 
 std::string PanelJson(melonDS::NDS* nds)
 {
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return std::string();
     std::lock_guard<std::mutex> lock(g->lock);
     return takeJson(duo_link_panel(g->link));
@@ -554,7 +584,7 @@ std::string PanelJson(melonDS::NDS* nds)
 
 std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds)
 {
-    Game* g = game(nds, false);
+    std::shared_ptr<Game> g = game(nds, false);
     if (!g) return {};
     std::vector<unsigned char> out(32);   // (the link keeps at most 32)
     std::lock_guard<std::mutex> lock(g->lock);

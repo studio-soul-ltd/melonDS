@@ -47,6 +47,7 @@
 #include "DSi_I2C.h"
 #include "FreeBIOS.h"
 #include "main.h"
+#include "IronEngine.h"   // Duotone: Forget (a deleted NDS's Battle link)
 
 using std::make_unique;
 using std::pair;
@@ -168,6 +169,7 @@ EmuInstance::~EmuInstance()
     if (nds)
     {
         saveRTCData();
+        IronEngine::Forget(nds);
         delete nds;
     }
 }
@@ -1372,6 +1374,7 @@ bool EmuInstance::updateConsole() noexcept
         if (nds)
         {
             saveRTCData();
+            IronEngine::Forget(nds);
             delete nds;
         }
 
