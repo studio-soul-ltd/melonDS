@@ -107,7 +107,7 @@ bool CoopPage::typeKey(const QString& text, int qtKey)
         else if ((qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) && (code.size() == 4 || (code.isEmpty() && !manualAddr.empty())))
         {
             std::string address, name;
-            config(address, name);
+            readConfig(address, name);
             coop.join(manualAddr.empty() ? address : manualAddr, name, code.toStdString());
             view = 0; cursor = 0; manualAddr.clear();
         }
@@ -256,7 +256,7 @@ std::vector<CoopPage::CoopItem> CoopPage::itemList() const
 void CoopPage::joinGame(const CoopSession::LanGame& g)
 {
     std::string address, name;
-    config(address, name);
+    readConfig(address, name);
     coop.join(g.address, name, g.room);
     view = 0; cursor = 0; manualAddr.clear();
 }
@@ -300,11 +300,13 @@ void CoopPage::activate(int index, int dir)
     std::string address, name;
     switch (it.action)
     {
-    case CoopCreate: config(address, name); coop.join(address, name, ""); cursor = 0; break;
+    case CoopCreate: readConfig(address, name); coop.join(address, name, ""); cursor = 0; break;
     case CoopJoin: view = 1; code.clear(); manualAddr.clear(); cursor = 0; break;
     case CoopCopyWifi: case CoopCopyTail:
-        // the host's address and port, as typed into Join by address
-        QGuiApplication::clipboard()->setText(it.value);
+        // the host's address and port, as typed into Join by address. The clipboard is the GUI
+        // thread's: a controller's A (the emulator thread) queues the copy there, as Paste does
+        if (QThread::currentThread() == qApp->thread()) QGuiApplication::clipboard()->setText(it.value);
+        else QMetaObject::invokeMethod(qApp, [text = it.value]() { QGuiApplication::clipboard()->setText(text); }, Qt::QueuedConnection);
         copied = it.action == CoopCopyTail ? 2 : 1;
         copiedAt = QDateTime::currentMSecsSinceEpoch();
         break;
@@ -320,12 +322,12 @@ void CoopPage::activate(int index, int dir)
     case CoopKey: if (code.size() < 4) code += it.key; break;
     case CoopDelete: code.chop(1); break;
     case CoopDoJoin:
-        config(address, name);
+        readConfig(address, name);
         coop.join(manualAddr.empty() ? address : manualAddr, name, code.toStdString());   // (no code = create)
         view = 0; cursor = 0; manualAddr.clear();
         break;
     case CoopBack: view = 0; cursor = 0; manualAddr.clear(); break;
-    case CoopHostLan: config(address, name); coop.host(name); cursor = 0; break;
+    case CoopHostLan: readConfig(address, name); coop.host(name); cursor = 0; break;
     case CoopNearby: view = 2; cursor = 0; games.clear(); gamesAge = 0; break;
     case CoopAddress: view = 3; addr.clear(); cursor = 0; break;
     case CoopLanJoin:

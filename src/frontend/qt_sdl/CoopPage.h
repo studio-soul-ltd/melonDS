@@ -78,6 +78,8 @@ public:
     QString act(AppHost& host, const QJsonObject& args) override;
 
 private:
+    // config()'s answer, or address and name left as they are when the shell set none
+    void readConfig(std::string& address, std::string& name) const { if (config) config(address, name); }
     enum CoopAction { CoopCreate, CoopJoin, CoopCancel, CoopLeave, CoopClose, CoopWild, CoopRoller, CoopTrainers, CoopFF,
                       CoopKey, CoopDelete, CoopDoJoin, CoopBack,
                       CoopHostLan, CoopNearby, CoopAddress, CoopLanJoin, CoopAddrKey, CoopAddrDelete, CoopAddrNext, CoopAddrPaste, CoopCopyWifi, CoopCopyTail,
