@@ -14,6 +14,8 @@ set(SOURCES_QT_SDL
     PokeSprite.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
+    TitleScreen.cpp
+    LoadingScreen.cpp
     MenuScreens.cpp
     MenuXMenu.cpp
     MenuBag.cpp

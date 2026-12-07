@@ -1286,9 +1286,8 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 {
     this->inst = inst;
     IronFx::Tick();   // the screen effects' clock: one emulated frame
-    // quick start (2026-11-25, the user's wish): a save with a game in it skips the logos, the
-    // title and the menu and continues it, at full speed and silent, under a "Continuing" screen.
-    // Decided once, when the game has just been loaded; IRON_NO_QUICKSTART=1 turns it off.
+    // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
+    // settings read once here too
     if (!quickChecked && inst)
     {
         quickChecked = true;
@@ -1308,11 +1307,10 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                && qEnvironmentVariable("IRON_PLACE_BANNERS") != "0");          // (tests: the game's own band)
         textUI.popups().setOn(inst->getGlobalConfig().GetBool("Duotone.FieldPopups") && !getenv("IRON_NO_FIELD_POPUPS"));   // (Settings page, Game)
         skipIntro = getenv("IRON_SKIP_INTRO") && *getenv("IRON_SKIP_INTRO") == '1';
-        quickStart = inst->ironHasSave && skipTitle && !getenv("IRON_NO_QUICKSTART");
-        bannerQuickWas = quickStart;   // (its end: the season card, PlaceBanner.h)
-        quickFrames = quickOnMap = 0;
-        if (quickStart) IronDebug::Event(inst->getInstanceID(), "panel", "quick start: continuing the save");
-        printf("Duotone: quick start %s (save %s)\n", quickStart ? "on" : "off", inst->ironHasSave ? "has a game" : "empty");
+        loadingScreen.begin(inst->ironHasSave && skipTitle && !getenv("IRON_NO_QUICKSTART"));
+        bannerQuickWas = loadingScreen.up();   // (its end: the season card, PlaceBanner.h)
+        if (loadingScreen.up()) IronDebug::Event(inst->getInstanceID(), "panel", "quick start: continuing the save");
+        printf("Duotone: quick start %s (save %s)\n", loadingScreen.up() ? "on" : "off", inst->ironHasSave ? "has a game" : "empty");
     }
     if (!loaded && !romDir.empty())
     {
@@ -1631,24 +1629,15 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (s.inBattle != state.inBattle || (!s.field && !s.inBattle)) menuOpen = false;
     if (!s.field) settingsOpen = coopOpen = testOpen = false;
     if (!settingsOpen) creditsOpen = false;
-    // quick start: on until we've been on the map a moment (then the game is the player's), or
-    // 90 s of game time (something unexpected: the normal screens show)
-    if (quickStart)
+    // quick start: the loading screen until we've been on the map a moment, or 90 s of game time
+    if (loadingScreen.step(s.field && !s.inBattle && routeDex.inField(), s.inBattle))
     {
-        quickFrames++;
-        if (s.field && !s.inBattle && routeDex.inField()) quickOnMap++;
-        else quickOnMap = 0;
-        if (quickOnMap > 20 || quickFrames > 5400 || s.inBattle)
-        {
-            quickStart = false;
-            // fade into the game: the cover fades out (paint), the sound fades in from silence
-            quickFadeClock.start();
-            if (inst) inst->ironFadeInStart = QDateTime::currentMSecsSinceEpoch();
-            stateVersion++;
-            IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "quick start: %s after %d frames",
-                             quickOnMap > 20 ? "on the map" : "gave up", quickFrames);
-            printf("Duotone: quick start %s after %d frames\n", quickOnMap > 20 ? "on the map" : "gave up", quickFrames);
-        }
+        // the cover fades out (its paint), the sound fades in from silence
+        if (inst) inst->ironFadeInStart = QDateTime::currentMSecsSinceEpoch();
+        stateVersion++;
+        const char* why = loadingScreen.endedOnMap() ? "on the map" : "gave up";
+        IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "quick start: %s after %d frames", why, loadingScreen.frames());
+        printf("Duotone: quick start %s after %d frames\n", why, loadingScreen.frames());
     }
     // fast test battles: full speed until the battle's menu is ready (or 60 s of game time)
     if (testTurbo && (++testTurboFrames > 3600 || (s.inBattle && s.mode == Actions && s.sub == 4)))
@@ -1768,8 +1757,8 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.playerState = bf.field ? routeDex.playerState(nds) : 0;
         bf.rosa = playerSex == 1;
         bf.phone = PhoneLayout();
-        bf.quickStartDone = bannerQuickWas && !quickStart && bf.field;
-        if (!quickStart) bannerQuickWas = false;
+        bf.quickStartDone = bannerQuickWas && !loadingScreen.up() && bf.field;
+        if (!loadingScreen.up()) bannerQuickWas = false;
         routeDex.takeFresh(bf.freshCount, bf.freshPlace);
         routeDex.takeFirstVisit(bf.firstVisit);   // (the arrival card)
         {
@@ -1917,11 +1906,11 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             pselBottom = true; pselWide = wide; stateVersion++;
         }
         else if (!opening && pselBottom) { overlayRequest = -1; pselBottom = pselWide = false; stateVersion++; }
-        // the title screen: its bottom screen, in the window's shape like Bianca's scene
-        bool title = !s.inBattle && !s.battleLoaded && !opening && titleScreen(nds);
-        if (title && !titleBottom) { overlayRequest = +2; titleBottom = true; stateVersion++; }
-        else if (!title && titleBottom) { overlayRequest = -1; titleBottom = false; stateVersion++; }
-        if (titleBottom) stateVersion++;   // "PRESS START" pulses
+        // the title screen (TitleScreen.h): its bottom screen, in the window's shape like Bianca's scene
+        bool title = !s.inBattle && !s.battleLoaded && !opening && titleScreen.read(MenuReader(nds, nullptr));
+        if (title && !titleScreen.up()) { overlayRequest = +2; titleScreen.setUp(true); stateVersion++; }
+        else if (!title && titleScreen.up()) { overlayRequest = -1; titleScreen.setUp(false); stateVersion++; }
+        if (titleScreen.animating()) stateVersion++;   // "PRESS START" pulses
     }
     {
         // the name screen: typed keys become taps on the game's keyboard
@@ -3353,7 +3342,7 @@ BattlePanel::MoveCtx BattlePanel::moveContext(NDS* nds)
 {
     std::lock_guard<std::mutex> lock(mutex);
     MoveCtx m;
-    if (quickStart || training.active()) { m.context = 2; return m; }
+    if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
     // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
     const bool ours = menus.shown() || (menuOpen && PhoneLayout()) || settingsOpen || testOpen || coopOpen || routeDex.active() || newGame.shown()
         || teamPreview.shown() || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
@@ -3423,7 +3412,7 @@ void BattlePanel::beatenForNow(NDS* nds)
     }
     beaten.cheren = cheren;
     beaten.var = Rd16(nds, varAddr);
-    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsOpen && !menuOpen && !testOpen && !quickStart;
+    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsOpen && !menuOpen && !testOpen && !loadingScreen.up();
     const bool due = beaten.autoOn && !envOff && cheren && beaten.var == 0 && !isDevRoomZone(routeDex.zone());
     if (!(due || beaten.wantShow) || !free) { beaten.idle = 0; return; }
     if (!beaten.wantShow && ++beaten.idle < BeatenIdleFrames) return;
@@ -3505,7 +3494,7 @@ void BattlePanel::biancaDeck(NDS* nds)
     deck.lesson = Rd16(nds, lessonAddr);
     deck.var = Rd16(nds, varAddr);
     if (deck.lesson == 0 && routeDex.zone() == LessonZone) deck.armed = true;
-    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsOpen && !menuOpen && !testOpen && !quickStart;
+    const bool free = !fieldEventNow && !menus.busy() && !training.active() && !settingsOpen && !menuOpen && !testOpen && !loadingScreen.up();
     const bool affixes = !(gameSettings & NewGameSetup::NoAffixes);
     const bool due = deck.autoOn && !envOff && affixes && deck.armed && deck.lesson == 1 && deck.var == 0 && !isDevRoomZone(routeDex.zone());
     if (!(due || deck.wantShow) || !free) { deck.idle = 0; return; }
@@ -3885,6 +3874,8 @@ QJsonObject BattlePanel::controlState(NDS* nds)
     }
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
+    o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
+    o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
     o["bianca"] = QJsonObject{{"auto", deck.autoOn}, {"armed", deck.armed}, {"lesson", deck.lesson}, {"var", deck.var}, {"idle", deck.idle},
                               {"opened", deck.opened}, {"last", deck.last}, {"champion", champDemo.state()},
                               {"ask", textUI.popups().state()["ask"]}};   // Bianca's lesson (BiancaLesson.h, screen 96)
@@ -4614,13 +4605,10 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
     // (IRON_SKIP_INTRO=1, tools/events/debug.py): Select held while the game starts, which
     // quick_continue.cpp reads as "skip the introduction" (a new game only: Nate, a boy, and Hugh)
     if (skipIntro && nds->NumFrames < 600) mask &= ~(1u << 2);
-    if (quickStart)
+    if (loadingScreen.up())   // quick start: the loading screen presses A (LoadingScreen::drive)
     {
-        // A every 12 frames (held 4) through the logos, the title and Continue; nothing once
-        // on the map; the player's own buttons wait meanwhile
         routeDex.update(nds, 0xFFF, state.inBattle);   // (tracks the zone: how it knows we're on the map)
-        mask = 0xFFF;
-        if (!routeDex.inField() && quickFrames % 12 < 4) mask &= ~BtnA;
+        loadingScreen.drive(mask, routeDex.inField());
         return;
     }
     if (xPressFrames > 0)   // openXMenu(): the game's X, held 4 frames
@@ -4948,7 +4936,7 @@ bool BattlePanel::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
     return champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || state.inBattle || (state.battleLoaded && (state.showMessage || !abilityTabs.empty())) || training.active() || routeDex.active() || routeDex.toastVisible()
-        || textUI.isVisible() || state.field || settingsOpen || testOpen || coopOpen || titleBottom || !coopLine.isEmpty() || quickStart || quickFadeClock.isValid() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
+        || textUI.isVisible() || state.field || settingsOpen || testOpen || coopOpen || titleScreen.up() || !coopLine.isEmpty() || loadingScreen.animating() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
 }
 
 bool BattlePanel::wantsPoint(int x, int y)
@@ -5024,7 +5012,7 @@ void BattlePanel::pressTapA(bool onMessage)
 bool BattlePanel::turbo()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return testTurbo || testEnding || quickStart || controlTurbo || caught.turbo();
+    return testTurbo || testEnding || loadingScreen.up() || controlTurbo || caught.turbo();
 }
 
 // the round button's "End test battle" (or the B key in a test battle): Run, as fast as possible
@@ -5155,7 +5143,7 @@ u32 BattlePanel::version()
     if (testOpen && testFlingV != 0) stateVersion++;                              // the test list rolls
     if (menuOpen && menuFlingV != 0) stateVersion++;                              // so does the phone menu
     if (testDrawerMoving) stateVersion++;                                         // the problems drawer slides
-    if (quickFadeClock.isValid()) stateVersion++;                                 // the quick start's cover fades
+    if (loadingScreen.animating()) stateVersion++;                                // the quick start's cover: its spinner, its fade
     if (routeDex.rolling() || menus.animating()) stateVersion++;                  // so does the route Pokedex
     if (msgFading || (flashOn && state.inBattle && state.mode == Targets) || sideSliding || wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
     return stateVersion + textUI.version() + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version();   // any one changing redraws
@@ -7301,21 +7289,12 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     if (!paintingAs) paintWin = QSize(winW, winH);
     paintNow = QSize(winW, winH);   // (this paint's own size: a recording's may differ from the window's)
     if (!paintingAs && !paintingShot) holdTick();   // (a held move's details: the phone never calls version())
-    if (quickStart) { paintQuickStart(p, winW, winH); return; }   // the game is being continued
+    // the quick start's loading screen (LoadingScreen.h): the whole window while the game is
+    // being continued, then fading out over the game
+    if (loadingScreen.up()) { loadingScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs); return; }
     // the editor's banner goes over everything, whichever way paint() returns
     struct AtEnd { std::function<void()> f; ~AtEnd() { f(); } } bannerLast{[&] { paintEditorBanner(p, winW, winH); }};
-    if (quickFadeClock.isValid())   // then the cover fades out over the game (0.7 s, eased)
-    {
-        qreal t = quickFadeClock.elapsed() / 700.0;
-        if (t >= 1) quickFadeClock.invalidate();
-        else
-        {
-            p.save();
-            p.setOpacity(1 - t * t * (3 - 2 * t));
-            paintQuickStart(p, winW, winH);
-            p.restore();
-        }
-    }
+    if (loadingScreen.fading()) loadingScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
     paintTouchFrame(p);   // portrait: the touch screen's frame (under the other overlays)
     battleUpright = winH > winW;   // (dock(): the battle UI across the lower part, big)
     battleRegionTop = -1;          // (set where the upright battle panel is painted)
@@ -7371,7 +7350,7 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
         if (champDemo.showing()) champDemo.paintFront(p, topScreen, winW, winH, PhoneLayout()); }};
     if (!state.inBattle)
     {
-        if (titleBottom) { paintTitle(p, winW, winH); return; }
+        if (titleScreen.up()) { titleScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs); return; }
         if (pselBottom) return;   // the window shows Bianca's scene (bottom screen): nothing over it
         if (state.battleLoaded && (state.showMessage || !abilityTabs.empty()) && !battleUpright)   // battle intro (sideways): the battle screen's message box (and an ability tab, also between messages)
         {
@@ -7489,100 +7468,6 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     }
     paintTestQuick(p, TouchControls::FullArea(winW, winH));   // a test battle: its problem chips
     paintMenu(p, winW, winH);   // the round button, with only Debug report
-}
-
-// The quick start's cover (the user liked it, 2026-11-25): black, the logo (assets/logos) in the
-// middle, a spinner and "Continuing..." under it; everything sized by the window's shorter side,
-// so it looks the same on a PC window, a phone held sideways or upright
-void BattlePanel::paintQuickStart(QPainter& p, int winW, int winH)
-{
-    p.fillRect(QRect(0, 0, winW, winH), PanelStyle::Duo::Bg);
-    if (!titleLogoTried)
-    {
-        titleLogoTried = true;
-        QDir dir(QString::fromStdString(fontDir + "/logos"));
-        for (const QString& f : PanelStyle::LogoFiles(dir))
-        {
-            titleLogo = QImage(dir.filePath(f)).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            if (!titleLogo.isNull()) break;
-        }
-    }
-    const int m = std::min(winW, winH);
-    if (!titleLogo.isNull())
-    {
-        const int lw = int(std::min(winW * 0.6, m * 0.9));
-        if (quickLogo.width() != lw) quickLogo = titleLogo.scaledToWidth(lw, Qt::SmoothTransformation);
-        p.drawImage(QPoint((winW - quickLogo.width()) / 2, winH / 2 - quickLogo.height() / 2 - m / 12), quickLogo);
-    }
-    PanelStyle::Spinner(p, QPointF(winW / 2.0, winH / 2.0 + m * 0.2), m * 0.035);
-    QFont font = p.font();
-    PanelStyle::SetGameFont(font, std::max(12, m / 22));
-    p.setFont(font);
-    int dots = int(QDateTime::currentMSecsSinceEpoch() / 350 % 4);
-    PanelStyle::OutlinedText(p, QRect(0, winH / 2 + int(m * 0.26), winW, m / 10), Qt::AlignCenter,
-                             QString("Continuing") + QString(".").repeated(dots), PanelStyle::Duo::Pastel, PanelStyle::Duo::Edge);
-    stateVersion++;   // (keeps the spinner and the dots moving)
-}
-
-// The title screen's code (overlays 162, 264 and 331, at their load addresses; the field's
-// overlay 36 loads over all three) with its 3D on the bottom screen (POWCNT1 bit 15 clear,
-// engine A's DISPCNT BG0 = 3D on). Found from a title screen save state, 2026-11-21.
-bool BattlePanel::titleScreen(NDS* nds) const
-{
-    return Rd32(nds, 0x0219CE80) == 0x2212B538 && Rd32(nds, 0x021998C0) == 0x1C15B5F8 && Rd32(nds, 0x021BEA20) == 0xB08DB5F0
-        && !(nds->PowerControl9 & (1 << 15)) && (nds->GPU.GPU2D_A.DispCnt & 8);
-}
-
-void BattlePanel::paintTitle(QPainter& p, int winW, int winH)
-{
-    if (!titleLogoTried)
-    {
-        titleLogoTried = true;
-        QDir dir(QString::fromStdString(fontDir + "/logos"));
-        for (const QString& f : PanelStyle::LogoFiles(dir))
-        {
-            titleLogo = QImage(dir.filePath(f)).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            if (!titleLogo.isNull()) break;
-        }
-    }
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-#ifdef __ANDROID__
-    const QRectF safe = TouchControls::SafeArea(winW, winH);
-#else
-    const QRectF safe(0, 0, winW, winH);
-#endif
-    // the logo, top left (scaled once per size, smoothly)
-    if (!titleLogo.isNull())
-    {
-        // (left of Black Kyurem's raised claw)
-        const int lw = int(std::min(safe.width() * 0.27, safe.height() * 0.30 * titleLogo.width() / titleLogo.height()));
-        if (titleLogoScaled.width() != lw)
-            titleLogoScaled = titleLogo.scaledToWidth(lw, Qt::SmoothTransformation);
-        const qreal m = safe.height() * 0.04;
-        p.drawImage(QPointF(safe.left() + m, safe.top() + m), titleLogoScaled);
-    }
-    // "PRESS START", bottom right (clear of the "Developed by GAME FREAK" line bottom left),
-    // pulsing slowly like the game's
-    const qreal unit = std::max(1.0, std::floor(winH / 192.0 * 0.8));
-    QFont f = p.font();
-    PanelStyle::SetGameFont(f, int(16 * unit));
-    p.setFont(f);
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    const int alpha = int(150 + 105 * (0.5 + 0.5 * std::sin(t * 3.2)));
-    const QString txt = "PRESS START";
-    QFontMetricsF fm(f);
-    const qreal tw = fm.horizontalAdvance(txt), m = safe.height() * 0.05;
-    QRectF tr(safe.right() - tw - m * 1.6, safe.bottom() - m - fm.height() * 1.6, tw, fm.height());
-    const QPointF base(tr.left(), tr.top() + fm.ascent());
-    // a dark outline (one font pixel all round) and a drop shadow, so it reads over the bright ice
-    p.setPen(QColor(8, 16, 40, alpha));
-    for (int dx = -1; dx <= 1; dx++)
-        for (int dy = -1; dy <= 2; dy++)
-            if (dx || dy) p.drawText(base + QPointF(dx * unit, dy * unit), txt);
-    p.setPen(QColor(255, 255, 255, alpha));
-    p.drawText(base, txt);
-    p.restore();
 }
 
 void BattlePanel::paintBattle(QPainter& p, int winW, int winH)

@@ -39,6 +39,8 @@
 #include "BiancaLesson.h"
 #include "NewGameSetup.h"
 #include "MenuScreens.h"
+#include "TitleScreen.h"
+#include "LoadingScreen.h"
 #include <QRect>
 #include <vector>
 
@@ -892,12 +894,11 @@ private:
     bool overlayShownByPanel = false;
     bool pselBottom = false;             // showing the bottom screen for Bianca's starter scene
     bool pselWide = false;               // ... stretched to 16:9
-    // the title screen: the window shows its bottom screen (Black Kyurem, 3D) stretched to 16:9,
-    // with the logo (assets/logos) top right and "PRESS START" drawn over it
-    bool titleBottom = false;
-    bool titleScreen(melonDS::NDS* nds) const;
+    // the title screen (TitleScreen.h): the window shows its bottom screen (Black Kyurem, 3D)
+    // stretched to 16:9, with the logo (assets/logos) and "PRESS START" drawn over it
+    TitleScreen titleScreen;
 public:
-    bool screenLocked() { std::lock_guard<std::mutex> lock(mutex); return titleBottom; }   // the title screen: no screen switching
+    bool screenLocked() { std::lock_guard<std::mutex> lock(mutex); return titleScreen.up(); }   // the title screen: no screen switching
     // the window's screen layout: DS top-screen pixels -> window coordinates (GUI thread)
     // Engine 9: the window shows the top screen alone (the summary / party affix screens draw only then)
     // `on` = the top screen shows with no touch screen overlay over it (`overlay` = one is up), at `top`
@@ -924,22 +925,16 @@ public:
     void showBanner(const QString& title, const QString& sub, const QString& event)
     { std::lock_guard<std::mutex> lock(mutex); bannerTitle = title; bannerSub = sub; bannerEvent = event; bannerClock.start(); stateVersion++; }
 private:
-    void paintTitle(QPainter& p, int winW, int winH);
-    QImage titleLogo, titleLogoScaled;   // painting thread
-    // quick start: a save's game is continued straight away (frame / gamepad / paintQuickStart)
-    bool quickChecked = false, quickStart = false;
+    // quick start: a save's game is continued straight away under the loading screen (LoadingScreen.h)
+    bool quickChecked = false;
+    LoadingScreen loadingScreen;
     bool skipTitle = true;          // Settings page, Game: straight into the game (else L + R at boot)
     bool skipIntro = false;         // IRON_SKIP_INTRO=1: Select at boot, a new game skips the introduction
-    int quickFrames = 0, quickOnMap = 0;
-    QImage quickLogo;
     QString bannerTitle, bannerSub, bannerEvent, bannerClickedEvent;   // the editor's banner (showBanner)
     QElapsedTimer bannerClock;   // invalid = no banner
     QRect bannerRect;            // where it was painted (clicks)
     int bannerClicks = 0;
     void paintEditorBanner(QPainter& p, int winW, int winH);
-    QElapsedTimer quickFadeClock;   // the cover fading out after the quick start (invalid = not fading)
-    void paintQuickStart(QPainter& p, int winW, int winH);
-    bool titleLogoTried = false;
     int overlayRequest = 0;   // +1 bottom screen, +2 bottom screen at 16:9, -1 back
 
     StatTraining training;               // EV mini-games (outside battle)
