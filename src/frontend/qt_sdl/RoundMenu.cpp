@@ -285,11 +285,10 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
             gap = ih / 5;
         }
         int x = buttonRect.right() + 1 - iw;
-        // (a button at the window's left, a battle's (sideways: top left; upright: above the battle
-        // panel): the rows hang right from its left edge instead of off the window, 2026-12-07)
+        // (a button near the window's left edge: the rows hang right from it, not off the window)
         if (x < 0) x = buttonRect.x();
         int y = atTop ? buttonRect.bottom() + 1 + gap : buttonRect.y() - gap - shownItems * ih - (shownItems - 1) * gap;
-        // every row inside the window (a window narrower than a row: as wide as the window)
+        // (every row inside the window)
         iw = std::min(iw, winW);
         x = std::clamp(x, 0, winW - iw);
         y = std::clamp(y, 0, std::max(0, winH - shownItems * ih - (shownItems - 1) * gap));
