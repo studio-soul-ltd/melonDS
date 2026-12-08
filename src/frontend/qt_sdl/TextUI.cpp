@@ -471,7 +471,7 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
     const std::vector<Line>& page = firstPage ? pages.front() : atBreak ? pages[pages.size() - 2] : pages.back();
     // right after a scroll the game waits for A (scroll.waiting), then moves the box up (scrolledPx
     // 1-16), then prints the new line
-    int scrollPx = firstPage || atBreak ? 0 : scroll.scrolledPx;
+    int scrollPx = atBreak ? 0 : scroll.scrolledPx;
     m.lines = page;
     while (!m.lines.empty() && m.lines.front().empty()) m.lines.erase(m.lines.begin());
     while (!m.lines.empty() && m.lines.back().empty()) m.lines.pop_back();
@@ -486,7 +486,7 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
     const size_t shown = fit + (scrollPx > 0 ? 1 : 0);
     if (m.lines.size() > shown) m.lines.erase(m.lines.begin(), m.lines.end() - shown);
     // (at a scroll the cursor is already on the new line: only the printer says it waits)
-    m.more = atBreak || waitingAfterCode || end >= len || (!firstPage && scroll.waiting);
+    m.more = atBreak || waitingAfterCode || end >= len || scroll.waiting;
 }
 
 bool TextUI::readMenu(NDS* nds, u32 ml, Menu& m, Shop& shop) const
@@ -2376,10 +2376,11 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
         }
         p.restore();
         p.setFont(font);
+        const bool arrow = m.more && !state.menu.valid;   // one condition: drawn, and exported to the tests
         {   // tests: what was drawn (paintedMessages)
             PaintedMessage pm;
             pm.box = r; pm.game = gameRect; pm.fontPx = QFontInfo(mf).pixelSize(); pm.lineH = lineH; pm.style = m.style;
-            pm.more = m.more && !state.menu.valid;   // (the arrow below)
+            pm.more = arrow;   // (the arrow below)
             for (const Line& l : m.lines)
             {
                 qreal lw = 0;
@@ -2389,7 +2390,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
             }
             paintedNow.push_back(pm);
         }
-        if (m.more && !state.menu.valid)   // waiting for A: the game's red arrow
+        if (arrow)   // waiting for A: the game's red arrow
         {
             qreal a = 5 * sy, cx = r.right() - 10 * sx, cy = r.bottom() - 9 * sy;
             QPainterPath tri;
