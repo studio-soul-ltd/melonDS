@@ -101,10 +101,6 @@ public:
     void release(QPoint at, bool lost) override;  // (at is (-1, -1) when lost)
     bool wheel(int steps) override;               // a phone's open page scrolled: true = taken
 
-    // where it was painted (the shell keeps the window's across a test's picture)
-    struct Hits { QRect button, items[Items], card, body, close; };
-    Hits hits() const;
-    void setHits(const Hits& h);
     void clearButton();   // (set again when the button is laid out)
 
     // a phone page's roll: keep redrawing
@@ -117,6 +113,10 @@ public:
     QString act(const QJsonObject& args) override;
 
 private:
+    // where it was painted (saveHits / restoreHits: the window's kept across a test's picture)
+    struct Hits { QRect button, items[Items], card, body, close; };
+    Hits hits() const;
+    void setHits(const Hits& h);
     AppShellHost& host;
     melonDS::u32 ver = 0;
     bool open = false;

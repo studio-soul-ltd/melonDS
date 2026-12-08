@@ -114,11 +114,11 @@ public:
     // the in-battle panel (the shell's battle screen, its safe area): sideways at the top left,
     // upright (regionTop > 0: where the battle panel starts) a drawer behind a notch
     void paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal regionTop);
-    // where the in-battle panel's parts were painted (the shell keeps the window's across a test's picture)
-    struct Hits { QRect chips[TestProblems], end, knob; };
-    Hits hits() const;
-    void setHits(const Hits& h);
+    // where the in-battle panel's parts were painted: the list owns them and keeps the window's
+    // across a test's picture (TestQuickBar paints them but saves nothing: one owner)
     void clearHits() { setHits(Hits()); }
+    void saveHits() override { savedHits = hits(); }
+    void restoreHits() override { setHits(savedHits); }
     // the list rolls or the drawer slides: keep redrawing
     bool animating() override { return (testOpen && testFlingV != 0) || testDrawerMoving; }
     melonDS::u32 version() const override { return ver; }
@@ -128,6 +128,10 @@ public:
     QString act(const QJsonObject& args) override;
 
 private:
+    struct Hits { QRect chips[TestProblems], end, knob; };
+    Hits hits() const;
+    void setHits(const Hits& h);
+    Hits savedHits;
     AppShellHost& host;
     melonDS::u32 ver = 0;
     static const char* const TestProblemNames[TestProblems];   // shown
@@ -219,8 +223,7 @@ public:
     bool visible() const override { return list.fighting() && game.inBattle; }   // (paintQuick hides it at the rest)
     AppArea area() const override { return AppArea::Full; }
     void paint(QPainter& p, const AppView& v) override { list.paintQuick(p, v.area, v.game.inBattle, placeSubMenu, placeRegionTop); }
-    void saveHits() override { saved = list.hits(); }       // (the list's rects too: one Hits for both)
-    void restoreHits() override { list.setHits(saved); }
+    // (no saveHits / restoreHits: the rects it paints are the list's, and TestBattles keeps them)
     bool wantsPoint(QPoint at) const override { return list.quickHit(at.x(), at.y()); }
     // a chip toggles, the knob slides the drawer, End test ends the battle: true = taken
     bool press(QPoint at) override;
@@ -232,7 +235,6 @@ private:
     std::function<void()> endBattle;
     bool placeSubMenu = false;
     qreal placeRegionTop = -1;
-    TestBattles::Hits saved;
 };
 
 #endif

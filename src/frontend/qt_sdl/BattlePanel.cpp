@@ -466,6 +466,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     else if (pselBottom) facts.scene = GameScene::StarterScene;
     else if (facts.battleLoaded) facts.scene = GameScene::BattleIntro;
     else facts.scene = facts.field ? GameScene::Field : GameScene::Other;
+    // open implies shown: a round menu hidden while open (a faint's game screen in battle, the
+    // season card on the map) would still take every DS button (RoundMenu::buttons on a phone)
+    if (roundMenu.isOpen() && !roundMenu.visible()) { roundMenu.close(); stateVersion++; }
     frameScreens(nds);   // the App screens' own reads (AppShell::frameOrder), with this frame's facts
 }
 
@@ -887,9 +890,10 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
-    // which App screen took the last tap / wheel step / typed key ("" = none: the shell's old
-    // chains); the tap tests of the list's order (tools/debug/app_order.py)
-    o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)}};
+    // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
+    // the shell's old chains); the tap tests of the list's order (tools/debug/app_order.py)
+    o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)},
+                                  {"buttons", QString::fromStdString(took.buttons)}};
     o["tests"] = tests.state();   // Test battles (TestBattles.h)
     o["vs"] = battle.state.vs;
     o["waiting_partner"] = battle.state.waitingPartner;
@@ -1184,6 +1188,7 @@ void AppShell::watchMenuKey(u32 mask)
 void AppShell::gamepad(NDS* nds, u32& mask)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    if ((mask & 0xFFF) != 0xFFF) took.buttons.clear();   // (a button held: who takes it, if a screen does)
     // Skip the title off (Settings page): L + R held while the game starts, which the game's own
     // check (src/code/save/quick_continue.cpp) reads as "show the title" (it checks at ~4 s)
     if (!skipTitle && nds->NumFrames < 600) mask &= ~((1u << 8) | (1u << 9));
@@ -1965,7 +1970,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             if (!placeBanner.enabled()) routeDex.paintToast(p, winW, winH);   // (place banners off: the game's band + the old NEW toast)
             paintCoop(p, winW, winH);
             if (placeBanner.enabled()) placeBanner.paint(p, winW, winH);   // the place banners (PlaceBanner.h), over the co-op line
-            if (picture != AppPicture::Recording) vsPrompt.hits = {};   // (a recording's paint keeps the window's; the VS prompt is painted with the pages below)
+            vsPrompt.hits = {};   // (set again when painted, with the pages below; paintKeeping keeps the window's)
             paintMenu(p, winW, winH);   // (on the map, not over the season card: RoundMenu::visible)
             // the Settings page, Test battles' list, the VS prompt in front of them (D8 b: bright and
             // answerable over them; the co-op page hides it), the co-op page (the list's entries)
@@ -2156,6 +2161,7 @@ bool AppShell::buttonsScreens(NDS* nds, u32& mask, Part piece)
     // (asked also while hidden: a screen may note what's held)
     const Walked w = walk(piece, [&](AppScreen& s) { return s.buttons(f, mask, btn); }, true);
     if (w.end != WalkEnd::Taken) return false;
+    if (btn.held) took.buttons = w.by->name();
     // the next frame's presses: a cover forgets what is held, so a button still held when it goes
     // counts as a new press for the screen behind (design section 8, risk 3); any other screen
     // (the pages) remembers this frame's buttons, as the old chain did

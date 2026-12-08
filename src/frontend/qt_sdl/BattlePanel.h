@@ -414,7 +414,7 @@ private:
     const Part frontPart{&titleScreen, &loadingScreen};    // in front of the old chains (input)
     void part(Part piece, size_t& a, size_t& b) const;     // its places in the list
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
-    struct { std::string press, wheel, key; } took;   // the screen that took the last of each ("" = none; state.input_took)
+    struct { std::string press, wheel, key, buttons; } took;   // the screen that took the last of each ("" = none; buttons: the last held ones; state.input_took)
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
     void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder
     // the piece's entries, back to front from the front-most visible one that covers the rest

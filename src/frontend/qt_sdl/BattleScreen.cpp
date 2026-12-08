@@ -4006,9 +4006,6 @@ bool BattlePanel::pressHpBox(int x, int y)
     return false;
 }
 
-// The battle's own taps, after everything drawn over it had its turn (AppShell::click): >>, a tap
-// through a message (A), the buttons (a move acts when lifted: AppShell::release). true = taken.
-// Moved out of AppShell::click.
 // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
 // an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
 // when let go (the shell's release). Settings, Game "Hold a sprite to see its artists" off: the
@@ -4043,6 +4040,9 @@ bool BattlePanel::pressSprite(int x, int y, const QRect& roundButton, const QTra
     return false;
 }
 
+// The battle's own taps, after everything drawn over it had its turn (AppShell::click): >>, a tap
+// through a message (A), the buttons (a move acts when lifted: AppShell::release). true = taken.
+// Moved out of AppShell::click.
 bool BattlePanel::pressBattle(int x, int y)
 {
     if (!sidePanel && !driveHidden && hitFF(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
