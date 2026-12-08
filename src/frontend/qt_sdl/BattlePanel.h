@@ -228,7 +228,7 @@ private:
     QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay; its frame: TouchFrame.h)
     // "End test battle" (the round button's menu, the B key, control end_test): Run, as fast as possible
     void endTestBattle();
-    SettingsPage settingsPage;      // the Settings page (SettingsPage.h; its Credits page inside)
+    SettingsPage settingsPage{*this};   // the Settings page (SettingsPage.h; its Credits page inside; an App screen in the list)
     EmuInstance* inst = nullptr;
     void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
     // the dev rooms (src/events/dev_room.py ROOMS, src/code/coop/devroom.cpp DevZones): in one of
@@ -389,7 +389,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
     // list that sits there (paintScreens(first, last)): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &reportNote, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &reportNote, &settingsPage, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
@@ -399,9 +399,11 @@ private:
     void paintScreens(QPainter& p, int winW, int winH, const AppScreen* first, const AppScreen* last);
     // the entries first..last, front to back; true = a screen took it
     bool pressScreens(QPoint at, const AppScreen* first, const AppScreen* last);
-    bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask); // front to back; true = every button taken
-    bool wheelScreens(int steps);                               // front to back; true = taken
-    bool keyScreens(int qtKey, const QString& text);            // front to back; true = taken
+    // each walk below takes the part of the list first..last (both in it, first behind last)
+    bool part(const AppScreen* first, const AppScreen* last, size_t& a, size_t& b) const;   // their places
+    bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask, const AppScreen* first, const AppScreen* last);   // true = every button taken
+    bool wheelScreens(int steps, const AppScreen* first, const AppScreen* last);              // true = taken
+    bool keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last);   // true = taken
     // AppShellHost: what a screen may ask (the lock is held)
     void redraw() override { stateVersion++; }
     void showGameScreen(int how) override { overlayRequest = how; }

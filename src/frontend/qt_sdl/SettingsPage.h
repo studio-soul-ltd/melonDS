@@ -24,14 +24,15 @@
              tools/release/credits.json; SpriteCredits::PaintPage); in a developer's build (not IRON_RELEASE)
              also Test battles, Dev room / Leave dev room, Capture frames (MoreRows)
 
-    An App screen (Refactor 6, branch 2): its own file and state on the App screen interface,
-    owned by the App shell (BattlePanel). The settings' effects stay the shell's (change: the row
-    changed, dir -1 / +1; the shell's applySetting writes the config and tells the parts that
-    read it), and so do the facts the rows show beyond the config (setFacts, before each paint).
-    The interface's MenuPad repeats held directions; this page never did, so it takes the shell's
-    raw button edges (buttons()), as the loading screen does (LoadingScreen.h).
+    An App screen (AppScreen.h; Refactor 6b step 6, entry 16 of the shell's list, AppShell::screens):
+    every tap, and every DS button, is its own while it is open. Owned by the App shell, which
+    still asks it at today's places in its old chains (no order changes). The settings' effects
+    stay the shell's (change: the row changed, dir -1 / +1; the shell's applySetting writes the
+    config and tells the parts that read it), and so do the facts the rows show beyond the config
+    (setFacts, before each paint). It takes the shell's raw button edges (AppButtons: it never
+    repeated held directions).
 
-    Threads: buttons() on the emulator thread, paint() / touch() / dragTo() / lift() / wheelBy() /
+    Threads: buttons() on the emulator thread, paint() / press() / drag() / release() / wheel() /
     state() on the GUI thread, all with the shell's mutex held.
 */
 #ifndef SETTINGSPAGE_H
@@ -43,14 +44,16 @@
 
 #include <QRect>
 
-#include "MenuScreens.h"
+#include "AppScreen.h"
 #include "types.h"
 
 namespace Config { class Table; }
 
-class SettingsPage : public Menu
+class SettingsPage : public AppScreen
 {
 public:
+    explicit SettingsPage(AppShellHost& host) : host(host) {}
+    const char* name() const override { return "settings_page"; }
     static constexpr int Tabs = 5;   // 0 Audio, 1 Video, 2 Game, 3 Controls, 4 More
     // Video: the "Battle effects" row (after VSync on the PC; Android has no VSync row)
 #ifdef __ANDROID__
@@ -99,28 +102,38 @@ public:
     int cursor() const { return cursorNow; }
     int rowCount() const;   // the tab's rows (Close is one more for the cursor)
 
-    // Emulator thread: the DS buttons' presses this frame and those held (active high); every
-    // button is the page's while it's open. true = something changed
-    bool buttons(melonDS::u32 pressed, melonDS::u32 held);
-    // a point is the page's: Close, a row (wantsPoint; the tabs and the Credits page aren't)
-    bool wants(int x, int y) const;
-    // a touch (window pixels): true = taken (every touch is the page's while it's open)
-    bool touch(int x, int y);
-    bool dragTo(int y);        // the Credits page scrolled by a drag: true = moved
-    bool lift();               // the drag ends: true = there was one
-    bool wheelBy(int steps);   // the Credits page: true = scrolled
+    // --- the App screen interface (AppScreen.h) ---
+    bool visible() const override { return openNow; }
+    bool takesEveryTap() const override { return true; }   // (while open: visible())
+    // Emulator thread: every DS button is the page's while it's open (the game gets none)
+    bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
+    // a point is the page's: Close, a row (the tabs and the Credits page aren't: the phone's
+    // controls stay usable there)
+    bool wantsPoint(QPoint at) const override;
+    // a touch (window pixels): always taken while open
+    bool press(QPoint at) override;
+    void drag(QPoint at) override;                // the Credits page scrolled by a drag
+    void release(QPoint at, bool lost) override;  // the drag ends
+    bool wheel(int steps) override;               // the Credits page: true = scrolled
+    void paint(QPainter& p, const AppView& v) override;
+    void saveHits() override { savedHits = hits; }
+    void restoreHits() override { hits = savedHits; }
 
     // where Close and the rows were painted (the shell keeps the window's across a test's picture)
     struct Hits { QRect rows[MaxRows], close; } hits;
 
-    bool read(const MenuReader&) override { return openNow; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
     QJsonObject state() const override;   // open, tab, cursor, rows, credits, rows_at, close (window pixels)
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(const QJsonObject& args) override;
 
 private:
+    AppShellHost& host;
+    Hits savedHits;
+    // the page's own input (the interface's calls above wrap these)
+    bool padButtons(melonDS::u32 pressed, melonDS::u32 held);   // presses / held (active high); true = changed
+    bool touch(int x, int y);
+    bool dragTo(int y);        // true = moved
+    bool lift();               // true = a drag ended
+    bool wheelBy(int steps);   // true = scrolled
     Facts facts;
     bool openNow = false;
     int tabNow = 0, cursorNow = 0;
@@ -129,7 +142,7 @@ private:
     qreal scroll = 0, scrollMax = 0;
     qreal pitch = 100;                  // a wheel step / the D-pad's speed (from the page's height)
     QRect creditsBackRect;              // the Credits page's Back button (window)
-    struct { bool on = false; qreal y0 = 0, scroll0 = 0; } press;
+    struct { bool on = false; qreal y0 = 0, scroll0 = 0; } creditsPress;   // a drag on the Credits page
 };
 
 #endif

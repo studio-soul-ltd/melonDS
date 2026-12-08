@@ -40,7 +40,14 @@ int SettingsPage::rowCount() const
     return FxRow + 4;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners
 }
 
-bool SettingsPage::buttons(u32 pressedNow, u32 held)
+bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
+{
+    if (!openNow) return false;
+    if (padButtons(b.pressed, ~b.held & 0xFFF)) host.redraw();
+    return true;   // every button is the page's (the shell gives the game none)
+}
+
+bool SettingsPage::padButtons(u32 pressedNow, u32 held)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
     if (creditsUp)   // the Credits page: Up / Down scroll (held: keep going), B / A back
@@ -65,8 +72,9 @@ bool SettingsPage::buttons(u32 pressedNow, u32 held)
     return pressedNow != 0;
 }
 
-bool SettingsPage::wants(int x, int y) const
+bool SettingsPage::wantsPoint(QPoint at) const
 {
+    const int x = at.x(), y = at.y();
     if (hits.close.contains(x, y)) return true;
     for (const QRect& r : hits.rows) if (r.contains(x, y)) return true;
     return false;
@@ -77,7 +85,7 @@ bool SettingsPage::touch(int x, int y)
     if (creditsUp)   // the Credits page: Back, else a drag scrolls it
     {
         if (creditsBackRect.contains(x, y)) { creditsUp = false; return true; }
-        press.on = true; press.y0 = y; press.scroll0 = scroll;
+        creditsPress.on = true; creditsPress.y0 = y; creditsPress.scroll0 = scroll;
         return true;
     }
     if (hits.close.contains(x, y)) { openNow = false; return true; }
@@ -93,17 +101,41 @@ bool SettingsPage::touch(int x, int y)
     return true;   // taps elsewhere do nothing while it's open
 }
 
+bool SettingsPage::press(QPoint at)
+{
+    touch(at.x(), at.y());
+    host.redraw();
+    return true;   // every touch is the page's while it's open
+}
+
+void SettingsPage::drag(QPoint at)
+{
+    if (dragTo(at.y())) host.redraw();
+}
+
+void SettingsPage::release(QPoint, bool)
+{
+    lift();
+}
+
+bool SettingsPage::wheel(int steps)
+{
+    if (!wheelBy(steps)) return false;
+    host.redraw();
+    return true;
+}
+
 bool SettingsPage::dragTo(int y)
 {
-    if (!press.on || !creditsUp) return false;
-    scroll = std::clamp<qreal>(press.scroll0 - (y - press.y0), 0, scrollMax);
+    if (!creditsPress.on || !creditsUp) return false;
+    scroll = std::clamp<qreal>(creditsPress.scroll0 - (y - creditsPress.y0), 0, scrollMax);
     return true;
 }
 
 bool SettingsPage::lift()
 {
-    if (!press.on) return false;
-    press.on = false;
+    if (!creditsPress.on) return false;
+    creditsPress.on = false;
     return true;
 }
 
@@ -114,9 +146,9 @@ bool SettingsPage::wheelBy(int steps)
     return true;
 }
 
-void SettingsPage::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
+void SettingsPage::paint(QPainter& p, const AppView& v)
 {
-    const int winW = int(c.screen.width()), winH = int(c.screen.height());
+    const int winW = v.winW, winH = v.winH;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     p.fillRect(QRect(0, 0, winW, winH), QColor(12, 13, 19, 205));
@@ -354,7 +386,7 @@ QJsonObject SettingsPage::state() const
                        {"rows_at", at}, {"close", MenuGadgets::RectJson(hits.close)}};
 }
 
-QString SettingsPage::act(MenuHost&, const QJsonObject& args)
+QString SettingsPage::act(const QJsonObject& args)
 {
     return QString("the Settings page has no act '%1' (control settings opens a tab)").arg(args["act"].toString());
 }
