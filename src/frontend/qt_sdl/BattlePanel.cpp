@@ -1128,7 +1128,8 @@ bool AppShell::typeKey(const QString& text, int qtKey)
     {
         std::lock_guard<std::mutex> lock(mutex);
         took.key.clear();
-        if (keyScreens(qtKey, text, &titleScreen, &loadingScreen)) return true;   // the list's part in front of the old chain (none takes a key yet)
+        const WalkEnd front = keyScreens(qtKey, text, &titleScreen, &loadingScreen);   // the list's part in front of the old chain
+        if (front != WalkEnd::Passed) return front == WalkEnd::Taken;   // (stopped: the game gets the key, nothing behind)
         if (menus.typeKey(text, qtKey)) return true;         // our menu screens: Esc, digits
         if (newGame.typeKey(text, qtKey)) return true;       // the setup page: 1-4, arrows, Space, Enter
         if (teamPreview.typeKey(text, qtKey)) return true;   // Pick four: 1-6, Enter, Backspace
@@ -1562,6 +1563,7 @@ int AppShell::takeOverlayRequest()
 bool AppShell::key(int digit)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    if (stopsKeys(&titleScreen, &loadingScreen)) return false;   // the loading screen up: the digit is nobody's here (D1)
     if (teamPreview.shown() || newGame.shown()) return true;   // (1-6 went to typeKey; the rest do nothing there)
     if (!facts.inBattle) return textUI.key(digit);   // 1-9: a row of the game's menu
     return battle.keyBattle(digit);   // in battle: 1-9 / Backspace on the battle panel (BattleScreen.cpp)
@@ -2171,24 +2173,37 @@ bool AppShell::wheelScreens(int steps, const AppScreen* first, const AppScreen* 
         AppScreen* s = screens[i];
         if (!s->visible()) continue;
         if (s->wheel(steps)) { took.wheel = s->name(); return true; }
-        if (s->takesEveryTap() || s->covers()) return false;   // (nothing behind it in this part is asked; not taken: the old chain goes on)
+        // an every-tap screen takes every wheel step (D1, D12); a cover only stops this part's walk
+        if (s->takesEveryTap()) { took.wheel = s->name(); return true; }
+        if (s->covers()) return false;
     }
     return false;
 }
 
-bool AppShell::keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last)
+AppShell::WalkEnd AppShell::keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last)
 {
     size_t a = 0, b = 0;
-    if (!part(first, last, a, b)) return false;
+    if (!part(first, last, a, b)) return WalkEnd::Passed;
     for (size_t i = b + 1; i-- > a;)
     {
         AppScreen* s = screens[i];
         if (!s->visible()) continue;
-        if (s->key(qtKey, text)) { took.key = s->name(); return true; }
-        // Not taken: a key no screen uses must still reach the emulator, where the keyboard plays
-        // the DS buttons (MainWindow::keyPressEvent stops at a true: Start on the title screen is
-        // a key). So a cover or an every-tap screen only stops the walk here.
-        if (s->takesEveryTap() || s->covers()) return false;
+        if (s->key(qtKey, text)) { took.key = s->name(); return WalkEnd::Taken; }
+        // An every-tap screen ends the walk for every key (D1, D12) but doesn't take it: a key no
+        // screen uses must still reach the emulator, where the keyboard plays the DS buttons
+        // (MainWindow::keyPressEvent stops at a true: Start on the title screen is a key), and
+        // nothing behind it gets it. A cover only stops this part's walk (its old chain goes on).
+        if (s->takesEveryTap()) { took.key = s->name(); return WalkEnd::Stopped; }
+        if (s->covers()) return WalkEnd::Passed;
     }
+    return WalkEnd::Passed;
+}
+
+bool AppShell::stopsKeys(const AppScreen* first, const AppScreen* last) const
+{
+    size_t a = 0, b = 0;
+    if (!part(first, last, a, b)) return false;
+    for (size_t i = b + 1; i-- > a;)
+        if (screens[i]->visible() && (screens[i]->takesEveryTap() || screens[i]->covers())) return screens[i]->takesEveryTap();
     return false;
 }

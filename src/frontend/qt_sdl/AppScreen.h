@@ -9,9 +9,10 @@
     The shell keeps them in one list, back to front (AppShell::screens):
       - drawing walks it back to front, from the front-most visible screen that covers() the rest;
       - a press, the DS buttons, the wheel and typed keys walk it front to back: the first screen
-        that takes it ends the walk, and so does a screen that takesEveryTap() or covers() (for
-        typed keys and the wheel that stop is not "taken": a key no screen uses still reaches the
-        emulator, where the keyboard plays the DS buttons);
+        that takes it ends the walk, and so does a screen that takesEveryTap() or covers(). An
+        every-tap screen takes every tap and wheel step (D1, D12); a typed key it doesn't use
+        goes nowhere behind it but still reaches the emulator, where the keyboard plays the DS
+        buttons (AppShell::WalkEnd::Stopped);
       - drag and release go only to the screen that took the press.
     Reading the game each frame has its own order (AppShell::frameOrder), not the drawing order.
 

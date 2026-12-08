@@ -50,6 +50,9 @@ public:
 
     bool visible() const override { return isUp; }
     bool covers() const override { return true; }
+    // D1 (Refactor 6b step 7): every tap, key and wheel step is the loading screen's while it is
+    // up (before, a tap ran the whole chain under the cover: a hidden game menu's row could pick)
+    bool takesEveryTap() const override { return true; }
     // black, the logo (assets/logos) in the middle, a spinner and "Continuing..." under it, all
     // sized by the window's shorter side
     void paint(QPainter& p, const AppView& v) override;

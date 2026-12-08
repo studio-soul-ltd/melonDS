@@ -404,8 +404,12 @@ private:
     // each walk below takes the part of the list first..last (both in it, first behind last)
     bool part(const AppScreen* first, const AppScreen* last, size_t& a, size_t& b) const;   // their places
     bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask, const AppScreen* first, const AppScreen* last);   // true = every button taken
-    bool wheelScreens(int steps, const AppScreen* first, const AppScreen* last);              // true = taken (by a screen's wheel())
-    bool keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last);   // true = taken (by a screen's key())
+    bool wheelScreens(int steps, const AppScreen* first, const AppScreen* last);              // true = taken (a screen's wheel(), or an every-tap screen)
+    // how a key walk ended: no screen of the part wanted it / a screen's key() took it / an
+    // every-tap screen stopped it (nothing behind gets it; the window gives it to the emulator)
+    enum class WalkEnd { Passed, Taken, Stopped };
+    WalkEnd keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last);
+    bool stopsKeys(const AppScreen* first, const AppScreen* last) const;   // an every-tap screen of the part is up (key(digit))
     // AppShellHost: what a screen may ask (the lock is held)
     void redraw() override { stateVersion++; }
     void showGameScreen(int how) override { overlayRequest = how; }
