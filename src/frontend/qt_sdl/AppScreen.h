@@ -14,7 +14,8 @@
         goes nowhere behind it but still reaches the emulator, where the keyboard plays the DS
         buttons (AppShell::WalkEnd::Stopped);
       - drag and release go only to the screen that took the press.
-    Reading the game each frame has its own order (AppShell::frameOrder), not the drawing order.
+    Reading the game each frame has its own order, not the drawing order: two hand-written lists
+    the shell runs at two points of its frame (AppShell::frameAfterRead, AppShell::frameAtEnd).
 
     Threads and the lock: every call is made with the shell's mutex held. A screen never locks it
     and never calls the shell's public (locking) methods; what it needs from the shell it asks
@@ -84,7 +85,14 @@ struct AppFrame
 {
     melonDS::NDS* nds = nullptr;
     EmuInstance* inst = nullptr;
+    int instance = 0;                // the emulator instance's number (debug events)
     GameFacts game;
+    // The battle's read of this frame (BattlePanel::State), for the screens run just after it
+    // (AppShell::frameAfterRead; at the frame's end too, unchanged)
+    struct Foe { bool valid = false; int species = 0, hp = 0; };
+    bool actionMenu = false;         // the battle's action menu is up (the first Pokemon's)
+    Foe foes[3];                     // the foes' slots (left, right, centre)
+    bool shellQuiet = false;         // none of the shell's own menus is open (the round menu, stat training)
 };
 
 // The DS buttons of one frame as the shell saw them change, both active high (a 1 bit is a
@@ -115,7 +123,7 @@ public:
 
     // --- emulator thread ---
     virtual void load(const std::string& romDir) { (void)romDir; }   // once the ROM's folder is known
-    virtual void frame(const AppFrame& f) { (void)f; }               // read the game (AppShell::frameOrder)
+    virtual void frame(const AppFrame& f) { (void)f; }               // read the game (AppShell::frameAfterRead / frameAtEnd)
     // The DS buttons, front to back. Take a button from the game by setting its bit in mask; return
     // true = every button is mine (the game gets none, nobody behind is asked). Also called while
     // hidden, so a screen can note what is held.

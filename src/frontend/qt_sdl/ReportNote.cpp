@@ -18,11 +18,11 @@ void ReportNote::show(const QString& t, bool good, int ms)
     until = QDateTime::currentMSecsSinceEpoch() + ms;
 }
 
-bool ReportNote::expire()
+void ReportNote::frame(const AppFrame&)
 {
-    if (!until || QDateTime::currentMSecsSinceEpoch() <= until) return false;
+    if (!until || QDateTime::currentMSecsSinceEpoch() <= until) return;
     until = 0;
-    return true;
+    host.redraw();
 }
 
 bool ReportNote::visible() const

@@ -26,13 +26,15 @@ class RoundMenu;
 class ReportNote : public AppScreen
 {
 public:
-    explicit ReportNote(const RoundMenu& round) : round(round) {}
+    ReportNote(AppShellHost& host, const RoundMenu& round) : host(host), round(round) {}
     const char* name() const override { return "report_note"; }
     // the note for `ms` milliseconds (ok: green, else red)
     void show(const QString& text, bool ok, int ms);
     bool up() const { return until != 0; }
-    // every frame: true = the note's time ran out just now (it goes)
-    bool expire();
+    // every frame (just after the battle's read, AppShell::frameAfterRead): the note's time ran
+    // out just now: it goes (redrawn once to take it away: nothing else would, the rule at
+    // AppShell::pictureChanges)
+    void frame(const AppFrame& f) override;
 
     bool visible() const override;   // up, where the round button shows (it is drawn by it)
     // the pill left of the round button (it keeps no tap areas: draw only)
@@ -45,6 +47,7 @@ private:
     qint64 until = 0;   // ms since epoch; 0 = no note
     bool ok = false;
     QString text;
+    AppShellHost& host;
     const RoundMenu& round;   // the round button the note sits left of (its rect may be empty: the note stays put)
 };
 

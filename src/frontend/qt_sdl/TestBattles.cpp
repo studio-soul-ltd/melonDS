@@ -779,23 +779,25 @@ void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTo
 
 // --- the frame (emulator thread) -----------------------------------------------------------------
 
-void TestBattles::update(NDS* nds, const Frame& f)
+void TestBattles::frame(const AppFrame& f)
 {
+    NDS* nds = f.nds;
+    const u32 was = ver;
     // fast test battles: full speed until the battle's menu is ready (or 60 s of game time)
-    if (testTurbo && (++testTurboFrames > 3600 || (f.inBattle && f.menuReady)))
+    if (testTurbo && (++testTurboFrames > 3600 || (f.game.inBattle && f.actionMenu)))
     {
         testTurbo = false;
         ver++;
     }
     // "End test battle" (the shell presses through it meanwhile): over once back on the map
-    if (testEnding && !f.inBattle && f.field) { testEnding = false; ver++; }
+    if (testEnding && !f.game.inBattle && f.game.field) { testEnding = false; ver++; }
     // after a test battle, back on the map: the list opens again where it was
-    if (testReopenIn > 0 && f.field && !f.inBattle && --testReopenIn == 0 && !testOpen && f.mayReopen)
+    if (testReopenIn > 0 && f.game.field && !f.game.inBattle && --testReopenIn == 0 && !testOpen && f.shellQuiet)
         reopen();
     // "As mine": copy our real lead (the first party copy in RAM), then ask for the battle; after
     // it, once on the map for 30 frames (the game has written the battle's party back over ours
     // by then), put the lead back into every party copy
-    if (testMineReq && f.field && !f.inBattle)
+    if (testMineReq && f.game.field && !f.game.inBattle)
     {
         auto parties = GameData::FindParties(nds);
         // (offsets into main RAM: u32 capacity, u32 count, then the 220-byte Pokemon)
@@ -811,7 +813,7 @@ void TestBattles::update(NDS* nds, const Frame& f)
         else IronDebug::Event(f.instance, "panel", "test battle as ours: party not found");
         testMineReq = 0;
     }
-    if (testLeadRestoreIn > 0 && f.field && !f.inBattle && --testLeadRestoreIn == 0 && testLeadSaved)
+    if (testLeadRestoreIn > 0 && f.game.field && !f.game.inBattle && --testLeadRestoreIn == 0 && testLeadSaved)
     {
         int n = 0;
         for (u32 p : GameData::FindParties(nds))
@@ -829,10 +831,10 @@ void TestBattles::update(NDS* nds, const Frame& f)
     // a test battle: ticked off when its Pokemon faints, once the battle is over
     if (testFighting)
     {
-        if (f.inBattle)
+        if (f.game.inBattle)
         {
             testSeenBattle = true;
-            for (const Foe& foe : f.foes)
+            for (const AppFrame::Foe& foe : f.foes)
                 if (foe.valid && foe.species == testFighting && foe.hp == 0) testWon = true;
         }
         else if (testSeenBattle)
@@ -856,6 +858,7 @@ void TestBattles::update(NDS* nds, const Frame& f)
             ver++;
         }
     }
+    if (ver != was) host.redraw();
 }
 
 bool TestBattles::buttons(const AppFrame&, u32&, const AppButtons& b)

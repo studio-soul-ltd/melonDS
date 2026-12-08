@@ -248,7 +248,7 @@ private:
     // phone has no F11): saved with what the panel reads, then "Report saved" by the button
     void saveReport(const char* why);    // (mutex held)
     void saveBattleLog();
-    ReportNote reportNote{roundMenu};    // "Report saved" by the round button (ReportNote.h; an App screen in the list)
+    ReportNote reportNote{*this, roundMenu};    // "Report saved" by the round button (ReportNote.h; an App screen in the list)
     void captureFrames();                // F10 / "Capture frames": IronControl::Capture (mutex held)
 
     std::mutex mutex;
@@ -403,12 +403,13 @@ private:
     // gamepad() ..., so each walk is called at fixed places in those chains, for the piece of the
     // list that sits there (a Part, named below): no order changes.
     std::vector<AppScreen*> screens{&loadingFade, &battle, &coopWait, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
-    // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1).
-    // Until branch 2 it holds only the title: the other listed screens' frame steps are still
-    // called by hand at their places in frame(), between the shell's own steps (the loading
-    // screen's step(), Test battles' update() with its own Frame, the report note's expire()), and
-    // move onto frame() with the BattlePanel's read / store / runGame split.
-    std::vector<AppScreen*> frameOrder{&titleScreen};
+    // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1):
+    // two hand-written lists the shell runs at two points of frame(), between its own steps, so
+    // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
+    // (the facts and the battle's State of this frame), before "End test battle" is driven:
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote};
+    // At the frame's end, with the scene known:
+    std::vector<AppScreen*> frameAtEnd{&titleScreen};
     // A piece of the list: first..last, both in it, first behind last (until branch 2 deletes the
     // old chains). Every piece the shell walks is one of these; each is checked as the shell is
     // made (a piece not in the list in that order stops the app: part()).
@@ -427,7 +428,7 @@ private:
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     struct { std::string press, wheel, key, buttons; } took;   // the screen that took the last of each ("" = none; buttons: the last held ones; state.input_took)
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
-    void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder
+    AppFrame frameFacts(melonDS::NDS* nds) const;              // this frame as the screens' frame() sees it
     // the piece's entries, back to front from the front-most visible one that covers the rest
     void paintScreens(QPainter& p, int winW, int winH, Part piece);
     // How an input walk ended: no screen took it / a screen took it / a visible every-tap screen or

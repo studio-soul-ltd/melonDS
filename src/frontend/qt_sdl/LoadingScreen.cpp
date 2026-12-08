@@ -9,23 +9,28 @@
 #include <QDateTime>
 #include <QDir>
 
+#include "EmuInstance.h"
+#include "IronDebug.h"
 #include "PanelStyle.h"
 
 using namespace melonDS;
 
-bool LoadingScreen::step(bool onMap, bool battle)
+void LoadingScreen::frame(const AppFrame& f)
 {
-    if (!isUp) return false;
+    if (!isUp) return;
     frameCount++;
-    if (onMap) onMapFrames++;
+    if (f.game.field) onMapFrames++;   // (field: on the map, its zone known, not in a battle)
     else onMapFrames = 0;
-    if (onMapFrames > 20 || frameCount > 5400 || battle)
+    if (onMapFrames > 20 || frameCount > 5400 || f.game.inBattle)
     {
         isUp = false;
-        fadeClock.start();   // fade into the game: the cover fades out (paint)
-        return true;
+        fadeClock.start();   // fade into the game: the cover fades out (paint), the sound fades in from silence
+        if (f.inst) f.inst->ironFadeInStart = QDateTime::currentMSecsSinceEpoch();
+        host.redraw();
+        const char* why = onMapFrames > 20 ? "on the map" : "gave up";
+        IronDebug::Event(f.instance, "panel", "quick start: %s after %d frames", why, frameCount);
+        printf("Duotone: quick start %s after %d frames\n", why, frameCount);
     }
-    return false;
 }
 
 void LoadingScreen::drive(u32& mask, bool inField) const

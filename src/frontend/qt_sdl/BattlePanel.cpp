@@ -231,38 +231,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
     if (!onMap) { settingsPage.close(); coopPage.close(); tests.close(); }
-    // quick start: the loading screen until we've been on the map a moment, or 90 s of game time
-    if (loadingScreen.step(onMap && !s.inBattle && routeDex.inField(), s.inBattle))
-    {
-        // the cover fades out (its paint), the sound fades in from silence
-        if (inst) inst->ironFadeInStart = QDateTime::currentMSecsSinceEpoch();
-        stateVersion++;
-        const char* why = loadingScreen.endedOnMap() ? "on the map" : "gave up";
-        IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "quick start: %s after %d frames", why, loadingScreen.frames());
-        printf("Duotone: quick start %s after %d frames\n", why, loadingScreen.frames());
-    }
-    // Test battles (TestBattles.h): their fast start, "End test battle", the list coming back,
-    // "As mine"'s lead, the tick once a test battle is over
-    {
-        const u32 testVer = tests.version();
-        TestBattles::Frame tf;
-        tf.field = onMap;
-        tf.inBattle = s.inBattle;
-        tf.menuReady = s.mode == BattlePanel::Actions && s.sub == 4;
-        int slot = 0;
-        for (int k : {0, 1, int(BattlePanel::FoeCentre)})
-            tf.foes[slot++] = {s.targets[k].valid, int(s.targets[k].species), int(s.targets[k].hp)};
-        tf.mayReopen = !roundMenu.isOpen() && !training.active();
-        tf.instance = inst ? inst->getInstanceID() : 0;
-        tests.update(nds, tf);
-        if (tests.version() != testVer) stateVersion++;
-        // "End test battle": Run at every menu, A through every message, at full speed, until
-        // we're back on the map (a failed escape just runs again next turn)
-        if (tests.ending()) battle.runToEnd(s);
-    }
-    // timed notes: redrawn once when their time is up, to take them away (nothing else would:
-    // the rule at pictureChanges)
-    if (reportNote.expire()) stateVersion++;
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
     // the facts every screen reads (GameFacts), from the same read and at the same moment as the
@@ -270,6 +238,20 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     facts.inBattle = s.inBattle;
     facts.battleLoaded = s.battleLoaded;
     facts.field = onMap;
+    // the screens that read the game just after the battle's read (frameAfterRead): the loading
+    // screen's end, Test battles (whose "End test battle" is driven next), the report note's time
+    {
+        AppFrame f = frameFacts(nds);
+        f.actionMenu = s.mode == BattlePanel::Actions && s.sub == 4;
+        int slot = 0;
+        for (int k : {0, 1, int(BattlePanel::FoeCentre)})
+            f.foes[slot++] = {s.targets[k].valid, int(s.targets[k].species), int(s.targets[k].hp)};
+        f.shellQuiet = !roundMenu.isOpen() && !training.active();
+        for (AppScreen* screen : frameAfterRead) screen->frame(f);
+    }
+    // "End test battle": Run at every menu, A through every message, at full speed, until we're
+    // back on the map (a failed escape just runs again next turn)
+    if (tests.ending()) battle.runToEnd(s);
     // outside battle, the game's text windows go to the text overlay
     // (the field popups: the bag, the party, the player; none while one of our menu screens runs:
     // our shop buys into the bag, which isn't an item found)
@@ -448,7 +430,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             pselBottom = true; pselWide = wide; stateVersion++;
         }
         else if (!opening && pselBottom) { overlayRequest = -1; pselBottom = pselWide = false; stateVersion++; }
-        // (the title screen reads the game in frameScreens, at the end: TitleScreen::frame)
+        // (the title screen reads the game at the frame's end: frameAtEnd, TitleScreen::frame)
     }
     {
         // the name screen: typed keys become taps on the game's keyboard
@@ -470,7 +452,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // open implies shown: a round menu hidden while open (a faint's game screen in battle, the
     // season card on the map) would still take every DS button (RoundMenu::buttons on a phone)
     if (roundMenu.isOpen() && !roundMenu.visible()) { roundMenu.close(); stateVersion++; }
-    frameScreens(nds);   // the App screens' own reads (AppShell::frameOrder), with this frame's facts
+    // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
+    const AppFrame f = frameFacts(nds);
+    for (AppScreen* screen : frameAtEnd) screen->frame(f);
 }
 
 void AppShell::noteScreenFacts()
@@ -1916,13 +1900,14 @@ AppView AppShell::viewFor(const AppScreen& s, int winW, int winH) const
     return v;
 }
 
-void AppShell::frameScreens(NDS* nds)
+AppFrame AppShell::frameFacts(NDS* nds) const
 {
     AppFrame f;
     f.nds = nds;
     f.inst = inst;
+    f.instance = inst ? inst->getInstanceID() : 0;
     f.game = facts;
-    for (AppScreen* s : frameOrder) s->frame(f);
+    return f;
 }
 
 AppShell::AppShell()

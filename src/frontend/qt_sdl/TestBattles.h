@@ -17,11 +17,11 @@
     Owned by the App shell, which still asks them at today's places in its old chains (no order
     changes). What stays the shell's: the wild battle itself (wild(): the co-op session's test
     wild), the round button's menu (started(): it closes), the drive through "End test battle"'s
-    menus and messages (ending(): the shell's requests and A taps), and the facts of the frame
-    (Frame, update()). Like the Settings page it takes the shell's raw button edges (AppButtons),
+    menus and messages (ending(): the shell's requests and A taps). It reads the game just after
+    the battle's read (frame(), AppShell::frameAfterRead). Like the Settings page it takes the shell's raw button edges (AppButtons),
     and a touch on the list is decided when lifted (press / drag / release).
 
-    Threads: update() / buttons() on the emulator thread, paint() / the touches / state() on the
+    Threads: frame() / buttons() on the emulator thread, paint() / the touches / state() on the
     GUI thread, all with the shell's mutex held.
 */
 #ifndef TESTBATTLES_H
@@ -79,17 +79,10 @@ public:
     // the control port's test_wild with list / mine: as the list's Fight / As mine (fast start too)
     void startFromList(melonDS::u16 packed, bool mine);
 
-    // Emulator thread, every frame: what the shell knows of it
-    struct Foe { bool valid = false; int species = 0, hp = 0; };
-    struct Frame
-    {
-        bool field = false, inBattle = false;
-        bool menuReady = false;   // the battle's action menu is up (the first Pokemon's)
-        Foe foes[3];              // the foes' slots (left, right, centre)
-        bool mayReopen = false;   // nothing of the shell's is up (the list may come back)
-        int instance = 0;         // (debug events)
-    };
-    void update(melonDS::NDS* nds, const Frame& f);
+    // Emulator thread, every frame just after the battle's read (AppShell::frameAfterRead): the
+    // fast start, "End test battle" over, the list coming back (when the shell is quiet), "As
+    // mine"'s lead, the tick once a test battle is over
+    void frame(const AppFrame& f) override;
 
     // --- the list as an App screen (AppScreen.h) ---
     bool visible() const override { return testOpen; }
