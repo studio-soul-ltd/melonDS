@@ -424,7 +424,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         QString tname = QString::fromStdString(cs.tagName);
         auto q = [](double v) { return std::lround(v * 32); };
         if (tag != coopTag || tname != coopTagName || (tag && (q(cs.tagDx) != q(coopTagDx) || q(cs.tagDz) != q(coopTagDz))))
-        { coopTag = tag; coopTagDx = cs.tagDx; coopTagDz = cs.tagDz; coopTagName = tname; stateVersion++; }
+        { coopTag = tag; coopTagDx = cs.tagDx; coopTagDz = cs.tagDz; coopTagName = std::move(tname); stateVersion++; }
     }
     {
         // Bianca's starter scene: the game plays her animation (holding out the box, opening it)

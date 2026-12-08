@@ -453,8 +453,10 @@ void BattlePanel::runScript(EmuInstance* inst, NDS* nds)
     // screen is watched: once it changes (handler or sub-state) the tap is done; unchanged after
     // 40 frames, it's made again (twice at most)
     if (s.timer == 0 && ram.slot) { s.handler = Rd32(nds, ram.slot); s.sub = Rd32(nds, ram.slot + 4); }
-    if (s.timer < 4) inst->touchScreen(s.x, s.y);
-    else inst->releaseScreen();
+    // (inst is set by the shell's first frame, before any battle: runGame's `inst ?` test is for
+    // the instance id only; the analyzer joins the two since runGame moved into this file)
+    if (s.timer < 4) inst->touchScreen(s.x, s.y);   // NOLINT(clang-analyzer-core.CallAndMessage)
+    else inst->releaseScreen();                     // NOLINT(clang-analyzer-core.CallAndMessage)
     ++s.timer;
     const bool changed = !ram.slot || Rd32(nds, ram.slot) != s.handler || Rd32(nds, ram.slot + 4) != s.sub;
     if (s.timer >= 8 && changed) script.pop_front();
