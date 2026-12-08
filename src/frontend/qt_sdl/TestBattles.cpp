@@ -999,7 +999,7 @@ void TestBattles::setHits(const Hits& h)
     testDrawerKnob = h.knob;
 }
 
-void TestBattles::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost&, bool)
+void TestBattles::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
 {
     paintTestBattles(p, int(c.screen.width()), int(c.screen.height()));
 }
@@ -1013,7 +1013,7 @@ QJsonObject TestBattles::state() const
 
 // (no acts: tests drive Test battles through the control port's test_menu / test_wild / end_test.
 // The answer names no control command: the player build must hold none of their names, check.py app)
-QString TestBattles::act(AppHost&, const QJsonObject& args)
+QString TestBattles::act(MenuHost&, const QJsonObject& args)
 {
     return QString("test battles have no act '%1'").arg(args["act"].toString());
 }

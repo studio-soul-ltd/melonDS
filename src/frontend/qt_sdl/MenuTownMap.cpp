@@ -227,7 +227,7 @@ std::string TakeRouteDexPlace()
 }
 
 // (RouteDex's friend: it reads the zones, the wild tables and the places walked through)
-class MenuTownMap : public AppScreen
+class MenuTownMap : public Menu
 {
     struct Spot   // a place of the map (one per UnovaMap place)
     {
@@ -246,7 +246,7 @@ class MenuTownMap : public AppScreen
 
 public:
     // ---- emulator thread ------------------------------------------------------------------------
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         if (r.asked)   // the game's town map is waiting on us (the Y button, the game's own Bag / Fly)
         {
@@ -271,9 +271,9 @@ public:
             romLen = cart->GetROMLength();
         }
         const u32 ps = rd.playerState(r.nds);
-        const u32 ew = AppReader::ram(ps) ? r.rd32(ps - 0x114 + 0x1AC) : 0;
+        const u32 ew = MenuReader::ram(ps) ? r.rd32(ps - 0x114 + 0x1AC) : 0;
         std::vector<u8> fl(FlagBytes, 0);
-        const bool gotFlags = AppReader::ram(ew);
+        const bool gotFlags = MenuReader::ram(ew);
         if (gotFlags) r.read(ew + FlagsAt, fl.data(), FlagBytes);
         std::bitset<2048> caught, seen;
         readDex(r, ew, caught, seen);
@@ -313,7 +313,7 @@ public:
         if (hostNow) hostNow->redraw();
     }
 
-    void pad(AppHost& h, const AppPad& p) override
+    void pad(MenuHost& h, const MenuPad& p) override
     {
         hostNow = &h;
         askedPending = false;   // (opened() has run, or the page was up already)
@@ -329,7 +329,7 @@ public:
 
     // ---- GUI thread -----------------------------------------------------------------------------
     qreal ex = 0;   // units of height past the 576 design (Canvas::extraH), from the last paint
-    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
         hostNow = &h;
         askedPending = false;
@@ -360,7 +360,7 @@ public:
         if (keep) hits = H;
     }
 
-    void lift(AppHost& h, QPointF from, QPointF to) override
+    void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         hostNow = &h;
         const Hits& H = hits;
@@ -383,13 +383,13 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.close();
     }
 
-    void wheel(AppHost& h, int steps) override
+    void wheel(MenuHost& h, int steps) override
     {
         if (steps) { zoom = steps < 0; viewFocus = cursor; }
         h.redraw();
     }
 
-    bool key(AppHost& h, int qtKey, const QString&) override
+    bool key(MenuHost& h, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape) { h.close(); return true; }
         if (qtKey == Qt::Key_Plus || qtKey == Qt::Key_Equal) { zoom = true; viewFocus = cursor; h.redraw(); return true; }
@@ -441,7 +441,7 @@ public:
         return o;
     }
 
-    QString act(AppHost& h, const QJsonObject& a) override
+    QString act(MenuHost& h, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "townmap_screen") { g_wanted = a["on"].toBool(true); return {}; }
@@ -477,9 +477,9 @@ private:
     // it is loaded (the mailbox "IRONSAVE": state, block (src/mailboxes/IRONSAVE.json); records from +40, record 1
     // = caught + four seen arrays of 256 bytes), else the game's arrays (the event work + 0x1500:
     // +8 caught, four seen arrays, 84 bytes each)
-    void readDex(const AppReader& r, u32 ew, std::bitset<2048>& caught, std::bitset<2048>& seen)
+    void readDex(const MenuReader& r, u32 ew, std::bitset<2048>& caught, std::bitset<2048>& seen)
     {
-        auto live = [&](u32 a) { return AppReader::ram(a) && r.rd32(a) == IronMailbox::Save::MagicA && r.rd32(a + 4) == IronMailbox::Save::MagicB && r.rd32(a + IronMailbox::Save::OffState) != 0; };
+        auto live = [&](u32 a) { return MenuReader::ram(a) && r.rd32(a) == IronMailbox::Save::MagicA && r.rd32(a + 4) == IronMailbox::Save::MagicB && r.rd32(a + IronMailbox::Save::OffState) != 0; };
         if (!live(saveBox))
         {
             saveBox = 0;
@@ -493,7 +493,7 @@ private:
         }
         if (saveBox)
         {
-            const u32 block = r.rd32(saveBox + IronMailbox::Save::OffBlock), used = AppReader::ram(block) ? r.rd32(block + 0x14) : 0;
+            const u32 block = r.rd32(saveBox + IronMailbox::Save::OffBlock), used = MenuReader::ram(block) ? r.rd32(block + 0x14) : 0;
             for (u32 at = 40; used <= 0x10000 && at + 8 <= used;)
             {
                 const u32 id = r.rd16(block + at), len = r.rd32(block + at + 4);
@@ -511,7 +511,7 @@ private:
                 at += 8 + ((len + 3) & ~3u);
             }
         }
-        if (!AppReader::ram(ew)) return;
+        if (!MenuReader::ram(ew)) return;
         const u32 dex = ew + 0x1500;
         static const u32 SeenAt[4] = {0x5C, 0x104, 0xB0, 0x158};
         for (u32 b = 0; b < 84; b++)
@@ -654,7 +654,7 @@ private:
     const Spot* spot() const { return cursor >= 0 && cursor < int(spots.size()) ? &spots[cursor] : nullptr; }
 
     // "Wild Pokemon here": the route Pokedex's panel for this place, over this page
-    bool wild(AppHost& h)
+    bool wild(MenuHost& h)
     {
         const Spot* s = spot();
         if (!s) return false;
@@ -667,7 +667,7 @@ private:
         return true;
     }
     // Fly mode: this place is the choice; the page closes
-    bool fly(AppHost& h)
+    bool fly(MenuHost& h)
     {
         const Spot* s = spot();
         if (!s || mode != TownMap::Fly) { message = "Fly isn't being used."; return false; }
@@ -819,7 +819,7 @@ private:
         p.restore();
     }
     // a Pokemon's small picture in a round badge ("?" when it hasn't been seen)
-    void monBadge(QPainter& p, const Canvas& c, const Theme& t, AppHost& h, const QRectF& r, int sp, int status)
+    void monBadge(QPainter& p, const Canvas& c, const Theme& t, MenuHost& h, const QRectF& r, int sp, int status)
     {
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
@@ -844,7 +844,7 @@ private:
         p.restore();
     }
 
-    void paintPage(QPainter& p, const Canvas& c, const Theme& t, AppHost& h, Hits& H)
+    void paintPage(QPainter& p, const Canvas& c, const Theme& t, MenuHost& h, Hits& H)
     {
         const bool flying = mode == TownMap::Fly;
         // the header: the title in the screen's colour, where the player is
@@ -1094,7 +1094,7 @@ private:
     }
 
     // ---- state -------------------------------------------------------------------------------------------
-    AppHost* hostNow = nullptr;
+    MenuHost* hostNow = nullptr;
     RouteDex* dexData = nullptr;
     const u8* rom = nullptr;
     const u8* builtRom = nullptr;

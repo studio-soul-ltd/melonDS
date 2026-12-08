@@ -12,7 +12,7 @@
     owned by the App shell (BattlePanel). The co-op session is the shell's (a reference here);
     so are coop.txt (config()) and the GUI thread's clipboard for a controller's Paste
     (pasteLater(): the shell reads it on the GUI thread and calls paste() under its lock). Like
-    the Settings page it takes the shell's raw button edges (buttons()), not AppPad's repeats.
+    the Settings page it takes the shell's raw button edges (buttons()), not MenuPad's repeats.
 
     Threads: buttons() on the emulator thread, paint() / touch() / typeKey() / state() on the GUI
     thread, all with the shell's mutex held.
@@ -32,7 +32,7 @@
 #include "MenuScreens.h"
 #include "types.h"
 
-class CoopPage : public AppScreen
+class CoopPage : public Menu
 {
 public:
     explicit CoopPage(CoopSession& session) : coop(session) {}
@@ -70,12 +70,12 @@ public:
     // control port state.coop_items: each item's label, value, enabled and where it was painted
     QJsonArray itemsJson() const;
 
-    bool read(const AppReader&) override { return openNow; }
-    void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    bool read(const MenuReader&) override { return openNow; }
+    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
     QJsonObject state() const override;   // open, view, cursor, code, address
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     // config()'s answer, or address and name left as they are when the shell set none

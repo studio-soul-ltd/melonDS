@@ -167,17 +167,17 @@ const char* ActionNames[ActCount] = {"Move", "Item", "Marking", "Release", "Deta
 enum Overlay : int { OvNone = 0, OvDetails, OvRelease, OvItem, OvMarks, OvOptions, OvSearch, OvSwap };
 enum OptTab : int { TabJump = 0, TabRename, TabWallpaper };
 
-class MenuPC : public AppScreen
+class MenuPC : public Menu
 {
 public:
     MenuPC() { clock.start(); }
 
     // ---- reading -------------------------------------------------------------------------------
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         if (r.d8(PcData::OffPart) != 1) return false;
         const u32 mainSave = r.d32(PcData::OffMainSave), box0 = r.d32(PcData::OffBox0), stride = r.d32(PcData::OffBoxStride), party = r.d32(PcData::OffParty);
-        if (!AppReader::ram(mainSave) || !AppReader::ram(box0) || !AppReader::ram(party) || stride < u32(Slots * BoxedSize)) return false;
+        if (!MenuReader::ram(mainSave) || !MenuReader::ram(box0) || !MenuReader::ram(party) || stride < u32(Slots * BoxedSize)) return false;
         const int open = std::clamp<int>(r.d8(PcData::OffBoxCount), 1, Boxes);
         const u32 serialNow = r.d32(PcData::OffSerial), changesNow = r.d32(PcData::OffChanges);
         mode = r.d8(PcData::OffMode);
@@ -233,15 +233,15 @@ public:
             // a Pokemon picked up that isn't there any more (released, moved by an answer) is let go
             if (held >= 0 && !monAt(held)) held = -1;
             readBag(r);
-            if (AppReader::ram(playerInfo)) playerName = GameName(r, playerInfo, 8);
+            if (MenuReader::ram(playerInfo)) playerName = GameName(r, playerInfo, 8);
             redrawWanted = true;
         }
         return true;
     }
-    void readBag(const AppReader& r)
+    void readBag(const MenuReader& r)
     {
         bagItems.clear();
-        if (!AppReader::ram(bag)) return;
+        if (!MenuReader::ram(bag)) return;
         // the pockets a Pokemon can hold from: items (0x000, 310), medicine (0x7D8, 48), berries (0x898, 64)
         const u32 off[3] = {0x000, 0x7D8, 0x898};
         const int pocketSlots[3] = {310, 48, 64};
@@ -259,7 +259,7 @@ public:
         }
     }
     void opened() override {}
-    void tick(AppHost& host) override
+    void tick(MenuHost& host) override
     {
         Db().load(host.dataDir());
         if (redrawWanted) { redrawWanted = false; host.redraw(); }
@@ -373,7 +373,7 @@ public:
     }
 
     // ---- painting ----------------------------------------------------------------------------------
-    void paint(QPainter& p, const Canvas& c, AppHost& host, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override
     {
         Db().load(host.dataDir());
         const Theme& t = host.theme();
@@ -443,7 +443,7 @@ public:
         }
     }
 
-    void paintPage(QPainter& p, const Canvas& c, AppHost& host, const Theme& t, const Layout& L, bool keep)
+    void paintPage(QPainter& p, const Canvas& c, MenuHost& host, const Theme& t, const Layout& L, bool keep)
     {
         const Mon* sel = monAt(selected);
         const QString sub = mode == ModeBattleBox ? QString("Battle Box%1").arg(locked ? " · locked" : "")
@@ -775,7 +775,7 @@ public:
         Button(p, c, r, t, label, enabled, padShown && ovFocus == id, primary, c.phone ? 16 : 14, fill);
         if (keep) hits.push_back({HitOv + id, r});
     }
-    void paintOverlay(QPainter& p, const Canvas& c, AppHost& host, const Theme& t, const Layout& L, bool keep)
+    void paintOverlay(QPainter& p, const Canvas& c, MenuHost& host, const Theme& t, const Layout& L, bool keep)
     {
         (void)host;
         p.fillRect(L.f.panel, QColor(6, 8, 12, 150));
@@ -1068,7 +1068,7 @@ public:
     }
 
     // ---- doing things ------------------------------------------------------------------------------
-    void tapPlace(AppHost& host, int place)
+    void tapPlace(MenuHost& host, int place)
     {
         message.clear();
         if (held >= 0)
@@ -1094,7 +1094,7 @@ public:
         // the one moved stays picked where it lands (into an empty party row: the party's end)
         selected = isParty(to) && !other ? int(PlaceParty) + std::min(isParty(from) ? leftCount - 1 : leftCount, 5) : to;
     }
-    void action(AppHost& host, int a)
+    void action(MenuHost& host, int a)
     {
         if (!actionEnabled(a)) return;
         const Mon* m = monAt(selected);
@@ -1108,20 +1108,20 @@ public:
         else if (a == ActGame) send(CmdPcGame);
         host.redraw();
     }
-    void changeBox(AppHost& host, int b)
+    void changeBox(MenuHost& host, int b)
     {
         curBox = ((b % boxCount) + boxCount) % boxCount;
         send(CmdPcBox, u32(curBox));
         host.redraw();
     }
-    void close(AppHost& host)
+    void close(MenuHost& host)
     {
         if (offAt < 0) offAt = clock.elapsed();
         overlay = OvNone;
         held = -1;
         host.redraw();
     }
-    void overlayHit(AppHost& host, int id)
+    void overlayHit(MenuHost& host, int id)
     {
         const Mon* m = monAt(selected);
         if (overlay == OvRelease)
@@ -1200,7 +1200,7 @@ public:
             if (it->second.contains(pt)) return it->first;
         return -1;
     }
-    void press(AppHost& host, QPointF at) override
+    void press(MenuHost& host, QPointF at) override
     {
         if (overlay == OvItem && itemScroll.press(at, keptItemList)) host.redraw();
         pressOn = true;
@@ -1209,7 +1209,7 @@ public:
         dragging = false;
         (void)host;
     }
-    void drag(AppHost& host, QPointF from, QPointF to) override
+    void drag(MenuHost& host, QPointF from, QPointF to) override
     {
         dragAt = to;
         if (overlay == OvItem && itemScroll.drag(to)) { host.redraw(); return; }
@@ -1220,7 +1220,7 @@ public:
         }
         if (dragging) host.redraw();
     }
-    void lift(AppHost& host, QPointF from, QPointF to) override
+    void lift(MenuHost& host, QPointF from, QPointF to) override
     {
         pressOn = false;
         if (itemScroll.lift(to)) { host.redraw(); return; }   // (a scroll of the Give list: no tap)
@@ -1259,13 +1259,13 @@ public:
         else if (a == HitClose) close(host);
         host.redraw();
     }
-    void wheel(AppHost& host, int steps) override
+    void wheel(MenuHost& host, int steps) override
     {
         if (overlay == OvItem) itemScroll.wheel(steps);
         else if (overlay == OvNone) changeBox(host, curBox + (steps > 0 ? 1 : -1));
         host.redraw();
     }
-    bool key(AppHost& host, int qtKey, const QString& text) override
+    bool key(MenuHost& host, int qtKey, const QString& text) override
     {
         if (qtKey == Qt::Key_Escape)
         {
@@ -1291,7 +1291,7 @@ public:
     }
 
     // the controller: the focus walks the rects on screen (MenuGadgets::Navigate)
-    void pad(AppHost& host, const AppPad& pd) override
+    void pad(MenuHost& host, const MenuPad& pd) override
     {
         if (!pd.any() || offAt >= 0) return;
         if (onAt >= 0 && clock.elapsed() - onAt < OnMs) return;
@@ -1419,7 +1419,7 @@ public:
     // {"act": "release" | "take", "place"}, {"act": "give", "place", "item", "swap"}, {"act": "mark", "place", "marks"},
     // {"act": "rename", "box", "name"}, {"act": "wallpaper", "box", "wallpaper"}, {"act": "box", "to"},
     // {"act": "search", "text", "tier", "type"}, {"act": "close" | "back" | "game"}
-    QString act(AppHost& host, const QJsonObject& a) override
+    QString act(MenuHost& host, const QJsonObject& a) override
     {
         const QString w = a["act"].toString();
         auto place = [&](const char* k) { return u32(a[k].toInt()); };

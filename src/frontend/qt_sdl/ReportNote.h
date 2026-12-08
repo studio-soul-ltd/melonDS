@@ -19,7 +19,7 @@
 
 #include "MenuScreens.h"
 
-class ReportNote : public AppScreen
+class ReportNote : public Menu
 {
 public:
     // the note for `ms` milliseconds (ok: green, else red)
@@ -30,13 +30,13 @@ public:
     // the round button the note sits left of (window pixels; it may be empty: the note stays put)
     void setButton(const QRect& r, int d) { button = r; buttonD = d; }
 
-    bool read(const AppReader&) override { return up(); }
-    void pad(AppHost&, const AppPad&) override {}
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    bool read(const MenuReader&) override { return up(); }
+    void pad(MenuHost&, const MenuPad&) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
     // control port state.report_note: up, ok, text
     QJsonObject state() const override;
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     qint64 until = 0;   // ms since epoch; 0 = no note

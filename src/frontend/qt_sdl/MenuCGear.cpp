@@ -63,19 +63,19 @@ struct Facts
 Facts readFacts(NDS* nds, u32 playerState)
 {
     Facts f;
-    auto rd32 = [&](u32 a) { u32 v = 0; if (AppReader::ram(a)) std::memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; };
-    auto rd8 = [&](u32 a) { return AppReader::ram(a) ? nds->MainRAM[a & nds->MainRAMMask] : u8(0); };
-    if (!AppReader::ram(playerState)) return f;
+    auto rd32 = [&](u32 a) { u32 v = 0; if (MenuReader::ram(a)) std::memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; };
+    auto rd8 = [&](u32 a) { return MenuReader::ram(a) ? nds->MainRAM[a & nds->MainRAMMask] : u8(0); };
+    if (!MenuReader::ram(playerState)) return f;
     const u32 gd = playerState - kPlayerStateInGameData, gsys = gd - kGsysBeforeGameData;
     if (rd32(gsys + kGsysGameData) != gd) return f;
     const u32 options = rd32(gd + kGameDataOptions);
-    if (!AppReader::ram(options)) return f;
+    if (!MenuReader::ram(options)) return f;
     f.valid = true;
     f.power = (rd32(options) >> 10) & 1;
     f.event = rd32(gsys + kGsysEvent) != 0 || rd8(gsys + kGsysEventFlag) != 0;
     const u32 field = rd32(gsys + kGsysField);
-    const u32 sub = AppReader::ram(field) ? rd32(field + kFieldSubscreen) : 0;
-    f.cgear = AppReader::ram(sub) && rd32(sub + kSubScreen) == kSubscreenCGear && rd32(sub + kSubPending) == 0;
+    const u32 sub = MenuReader::ram(field) ? rd32(field + kFieldSubscreen) : 0;
+    f.cgear = MenuReader::ram(sub) && rd32(sub + kSubScreen) == kSubscreenCGear && rd32(sub + kSubPending) == 0;
     return f;
 }
 }  // namespace
@@ -92,12 +92,12 @@ bool MenuCGearAvailable(NDS* nds, u32 playerState)
 
 namespace
 {
-class MenuCGear : public AppScreen
+class MenuCGear : public Menu
 {
 public:
     enum Item { Coop = 0, Infrared, Wireless, Online, PowerOn, PowerOff, Game, Close, Count };
 
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         if (!MenuGadgetsWanted()) return false;
         const Facts f = readFacts(r.nds, g_playerState);
@@ -134,7 +134,7 @@ public:
         coop = MenuGadgets::Coop();
         return true;
     }
-    void tick(AppHost& host) override
+    void tick(MenuHost& host) override
     {
         const int tap = tapWant.exchange(0);
         if (tap == 1) host.tapGame(kPowerButton.x, kPowerButton.y);
@@ -145,7 +145,7 @@ public:
     }
     void opened() override { focus = Coop; padShown = false; message.clear(); switching = 0; giveUp = false; MenuGadgets::SetWantsFinder(true); }
 
-    void pad(AppHost& host, const AppPad& pd) override
+    void pad(MenuHost& host, const MenuPad& pd) override
     {
         if (switching) return;   // (the game's switch is being worked)
         if (pd.b || pd.x || pd.start) { leave(host); return; }
@@ -158,7 +158,7 @@ public:
         if (pd.a) { padShown = true; activate(host, focus); }
     }
 
-    void paint(QPainter& p, const Canvas& c, AppHost& host, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override
     {
         const Theme& t = host.theme();
         const Frame f = MakeFrame(c);
@@ -230,7 +230,7 @@ public:
         if (keep) { lastCanvas = c; kept = R; }
     }
 
-    void lift(AppHost& host, QPointF from, QPointF to) override
+    void lift(MenuHost& host, QPointF from, QPointF to) override
     {
         auto hit = [&](QPointF pt) { for (int i = 0; i < int(kept.size()); i++) if (kept[i].contains(pt)) return i; return -1; };
         const int a = hit(from);
@@ -239,7 +239,7 @@ public:
         focus = a;
         activate(host, a);
     }
-    bool key(AppHost& host, int qtKey, const QString&) override
+    bool key(MenuHost& host, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape) { leave(host); return true; }
         return false;
@@ -254,7 +254,7 @@ public:
                            {"peers", QJsonArray::fromStringList(coop.peers)}, {"nearby", coop.nearby}};
     }
     // menu_act: {"act": "press", "item": "coop" | "power_on" | "power_off" | "game" | "close"}
-    QString act(AppHost& host, const QJsonObject& a) override
+    QString act(MenuHost& host, const QJsonObject& a) override
     {
         static const char* keys[Count] = {"coop", "infrared", "wireless", "online", "power_on", "power_off", "game", "close"};
         if (a["act"].toString() != "press") return "unknown act (press)";
@@ -300,8 +300,8 @@ private:
         default: return "Back to the map.";
         }
     }
-    void leave(AppHost& host) { MenuGadgets::SetWantsFinder(false); host.close(); }
-    void activate(AppHost& host, int i)
+    void leave(MenuHost& host) { MenuGadgets::SetWantsFinder(false); host.close(); }
+    void activate(MenuHost& host, int i)
     {
         message.clear();
         if (i == Coop) { if (coop.available) { host.openDuotonePage(4); leave(host); } else message = "Co-op isn't in this build."; }

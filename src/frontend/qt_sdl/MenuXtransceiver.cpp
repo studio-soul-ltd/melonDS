@@ -54,10 +54,10 @@ const Who People[6] = {
     {"Yancy", "A friend from Nimbasa City", "The owner of the Xtransceiver you found.", "yancy"},
 };
 
-class MenuXtransceiver : public AppScreen
+class MenuXtransceiver : public Menu
 {
 public:
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         if (!MenuGadgetsWanted()) return false;
         const int pt = r.d8(GadgetData::OffPart);
@@ -66,16 +66,16 @@ public:
         for (int i = 0; i < 6; i++) if (r.d8(GadgetData::OffContacts + i) < 6) list.push_back(r.d8(GadgetData::OffContacts + i));
         const int rn = r.d8(GadgetData::OffRuns), sc = r.d16(GadgetData::OffScene);
         const u32 info = r.d32(GadgetData::OffPlayerInfo);
-        const bool ro = AppReader::ram(info) && r.rd8(info + 0x1D) == 1;
+        const bool ro = MenuReader::ram(info) && r.rd8(info + 0x1D) == 1;
         if (pt != part || list != contacts || rn != runs || sc != scene || ro != rosa) changed = true;
         if (rn != runs && pt == 1) message = "The call has ended.";
         part = pt; contacts = list; runs = rn; scene = sc; rosa = ro;
         return true;
     }
-    void tick(AppHost& host) override { if (changed || (part == 2 && ++ticks % 20 == 0)) { changed = false; host.redraw(); } }
+    void tick(MenuHost& host) override { if (changed || (part == 2 && ++ticks % 20 == 0)) { changed = false; host.redraw(); } }
     void opened() override { padShown = false; if (focus >= int(contacts.size())) focus = 0; onCall = true; }
 
-    void pad(AppHost& host, const AppPad& pd) override
+    void pad(MenuHost& host, const MenuPad& pd) override
     {
         if (part == 2) { if (pd.a || pd.start) host.answer(CmdGadgetAnswer); return; }   // (a story call can only be answered)
         if (pd.b || pd.x || pd.start) { host.answer(CmdGadgetBack); return; }
@@ -104,7 +104,7 @@ public:
         if (pd.y && n > 0) press(host, 0);
     }
 
-    void paint(QPainter& p, const Canvas& c, AppHost& host, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override
     {
         const Theme& t = host.theme();
         const Frame f = MakeFrame(c);
@@ -171,7 +171,7 @@ public:
         if (keep) { lastCanvas = c; keptRows = rows; keptButtons = B; }
     }
 
-    void lift(AppHost& host, QPointF from, QPointF to) override
+    void lift(MenuHost& host, QPointF from, QPointF to) override
     {
         auto hit = [&](QPointF pt) {
             for (int i = 0; i < int(keptRows.size()); i++) if (keptRows[i].contains(pt)) return i;
@@ -186,7 +186,7 @@ public:
         if (a < 100) { focus = a; zone = 0; host.redraw(); return; }
         press(host, a - 100);
     }
-    bool key(AppHost& host, int qtKey, const QString&) override
+    bool key(MenuHost& host, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape && part == 1) { host.answer(CmdGadgetBack); return true; }
         return false;
@@ -209,7 +209,7 @@ public:
         return o;
     }
     // menu_act: {"act": "call", "contact": n}, {"act": "press", "item": "call" | "game" | "close" | "answer"}, {"act": "focus", "to": row}
-    QString act(AppHost& host, const QJsonObject& a) override
+    QString act(MenuHost& host, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, std::max(0, int(contacts.size()) - 1)); zone = 0; padShown = true; host.redraw(); return {}; }
@@ -272,7 +272,7 @@ private:
         const qreal w = c.u(c.phone ? 560 : 520), h = c.u(c.phone ? 330 : 320);
         return QRectF(c.area.center().x() - w / 2, c.area.center().y() - h / 2, w, h);
     }
-    void paintIncoming(QPainter& p, const Canvas& c, AppHost& host, bool keep)
+    void paintIncoming(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
     {
         const Theme& t = host.theme();
         const QRectF card = incomingRect(c);
@@ -304,7 +304,7 @@ private:
         Button(p, c, B[0], t, "Answer", true, true, false, 20, CallGreen);
         if (keep) { lastCanvas = c; keptRows.clear(); keptButtons = B; }
     }
-    void drawFace(QPainter& p, const Canvas& c, AppHost& host, const QRectF& box, const Who& w, bool big)
+    void drawFace(QPainter& p, const Canvas& c, MenuHost& host, const QRectF& box, const Who& w, bool big)
     {
         // a portrait from assets/portraits (the lead's own pictures: only some people have one),
         // else a round badge with the first letter
@@ -349,7 +349,7 @@ private:
         if (n == 0) return "Nobody to call yet.";
         return QString("Call %1? Calls play the game's own call scene.").arg(who(contacts[std::clamp(focus, 0, n - 1)]).name);
     }
-    void press(AppHost& host, int i)
+    void press(MenuHost& host, int i)
     {
         const int n = int(contacts.size());
         if (i == 0)

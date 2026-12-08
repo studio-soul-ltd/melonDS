@@ -18,7 +18,7 @@
 
 #include "MenuScreens.h"
 
-class VsPrompt : public AppScreen
+class VsPrompt : public Menu
 {
 public:
     // Emulator thread, every frame: the challenge waiting (shown = on the field). true = it changed
@@ -31,14 +31,14 @@ public:
     // where Accept and Decline were painted (the shell keeps the window's across a test's picture)
     struct Hits { QRect accept, decline; } hits;
 
-    bool read(const AppReader&) override { return isShown; }
-    void pad(AppHost&, const AppPad&) override {}   // (the co-op page is the controller's way)
+    bool read(const MenuReader&) override { return isShown; }
+    void pad(MenuHost&, const MenuPad&) override {}   // (the co-op page is the controller's way)
     // the card, top centre (keep = record where Accept / Decline are)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
     // control port state.vs_prompt: shown, text, accept / decline rects
     QJsonObject state() const override;
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     bool isShown = false;

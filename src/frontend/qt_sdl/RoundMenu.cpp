@@ -446,7 +446,7 @@ QJsonObject RoundMenu::state() const
 
 // (no acts: tests open it with the control port's menu command and tap it with panel_click.
 // The answer names no control command: the player build must hold none of their names, check.py app)
-QString RoundMenu::act(AppHost&, const QJsonObject& args)
+QString RoundMenu::act(MenuHost&, const QJsonObject& args)
 {
     return QString("the round button's menu has no act '%1'").arg(args["act"].toString());
 }

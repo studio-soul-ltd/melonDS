@@ -19,14 +19,14 @@ using namespace melonDS;
 // The title screen's code (overlays 162, 264 and 331, at their load addresses; the field's
 // overlay 36 loads over all three) with its 3D on the bottom screen (POWCNT1 bit 15 clear,
 // engine A's DISPCNT BG0 = 3D on). Found from a title screen save state, 2026-11-21.
-bool TitleScreen::read(const AppReader& r)
+bool TitleScreen::read(const MenuReader& r)
 {
     NDS* nds = r.nds;
     return r.rd32(0x0219CE80) == 0x2212B538 && r.rd32(0x021998C0) == 0x1C15B5F8 && r.rd32(0x021BEA20) == 0xB08DB5F0
         && !(nds->PowerControl9 & (1 << 15)) && (nds->GPU.GPU2D_A.DispCnt & 8);
 }
 
-void TitleScreen::paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool)
+void TitleScreen::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool)
 {
     const int winW = int(c.screen.width()), winH = int(c.screen.height());
     if (!logoTried)
@@ -85,7 +85,7 @@ QJsonObject TitleScreen::state() const
     return QJsonObject{{"name", "title"}, {"up", isUp}, {"logo", !logo.isNull()}, {"press_start", alphaShown}};
 }
 
-QString TitleScreen::act(AppHost&, const QJsonObject& args)
+QString TitleScreen::act(MenuHost&, const QJsonObject& args)
 {
     return QString("the title screen has no act '%1' (Start is the game's)").arg(args["act"].toString());
 }

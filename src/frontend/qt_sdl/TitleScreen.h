@@ -21,24 +21,24 @@
 
 #include "MenuScreens.h"
 
-class TitleScreen : public AppScreen
+class TitleScreen : public Menu
 {
 public:
     // Emulator thread, every frame outside a battle: true = the game shows its title screen now
     // (the title's code loaded, its 3D on the bottom screen)
-    bool read(const AppReader& r) override;
+    bool read(const MenuReader& r) override;
     // the shell's record of what read() last said (up = its bottom screen is shown, this drawn)
     void setUp(bool on) { isUp = on; }
     bool up() const { return isUp; }
 
-    void pad(AppHost&, const AppPad&) override {}   // (never given input: Start is the game's)
+    void pad(MenuHost&, const MenuPad&) override {}   // (never given input: Start is the game's)
     // the logo and PRESS START over the whole window (c.screen; Android: inside the safe area)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
     bool animating() override { return isUp; }   // PRESS START pulses
     // control port state.title: up, logo (found), press_start (its alpha as last painted)
     QJsonObject state() const override;
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     bool isUp = false;

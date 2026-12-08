@@ -383,10 +383,10 @@ std::vector<Component> ComponentsFromNotices(const QString& dir)
 }
 
 // ---- the screen ----------------------------------------------------------------------------------
-class MenuCredits : public AppScreen
+class MenuCredits : public Menu
 {
 public:
-    bool read(const AppReader&) override { return true; }
+    bool read(const MenuReader&) override { return true; }
 
     void opened() override
     {
@@ -405,7 +405,7 @@ public:
     }
 
     // ---- loading (either thread, under the panel's mutex) ---------------------------------------
-    void ensure(AppHost& h)
+    void ensure(MenuHost& h)
     {
         if (loaded) return;
         loaded = true;
@@ -567,7 +567,7 @@ public:
         else { keysOpen = false; zone = results.empty() ? ZField : ZList; if (!results.empty()) pickMon(0); }
     }
 
-    void pad(AppHost& h, const AppPad& p) override
+    void pad(MenuHost& h, const MenuPad& p) override
     {
         ensure(h);
         const qreal stepPx = 90 * lastK;
@@ -825,7 +825,7 @@ public:
     }
 
     // the PC icon's first frame (GameData: the one icon cache)
-    static QImage monIcon(AppHost&, int species) { return GameData::MonIcon(species).convertToFormat(QImage::Format_ARGB32); }
+    static QImage monIcon(MenuHost&, int species) { return GameData::MonIcon(species).convertToFormat(QImage::Format_ARGB32); }
 
     // a list row's card: picked = the player's selection (fill + the travelling rim)
     static void rowCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, bool picked, bool rim)
@@ -904,7 +904,7 @@ public:
         doc.total = y;
     }
 
-    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
         ensure(h);
         const Theme& t = h.theme();
@@ -1198,7 +1198,7 @@ public:
         if (hits.list.contains(at)) return tab == TabArtists ? &sMons : &sLics;
         return nullptr;
     }
-    void press(AppHost& h, QPointF at) override
+    void press(MenuHost& h, QPointF at) override
     {
         grab = Drag();
         grab.on = true;
@@ -1213,7 +1213,7 @@ public:
         }
         h.redraw();
     }
-    void drag(AppHost& h, QPointF from, QPointF to) override
+    void drag(MenuHost& h, QPointF from, QPointF to) override
     {
         if (!grab.on || !grab.s) return;
         const qreal dy = to.y() - from.y();
@@ -1225,14 +1225,14 @@ public:
         else { std::copy(grab.samples + 1, grab.samples + 6, grab.samples); grab.samples[5] = {now, to.y()}; }
         h.redraw();
     }
-    void wheel(AppHost& h, int steps) override
+    void wheel(MenuHost& h, int steps) override
     {
         Scroll* s = tab == TabDuotone ? &sDuotone : tab == TabArtists ? (wheelPane ? &sMonPane : &sMons) : (wheelPane ? &sLicPane : &sLics);
         s->by(steps * 60 * lastK);
         h.redraw();
     }
 
-    void lift(AppHost& h, QPointF from, QPointF to) override
+    void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         const Drag d = grab;
         grab = Drag();
@@ -1281,7 +1281,7 @@ public:
 
     // The PC's keyboard: while the search field is open its letters type (the key never reaches
     // the DS's buttons); else Esc closes, 1-3 pick a tab, "/" opens the search.
-    bool key(AppHost& h, int qtKey, const QString& text) override
+    bool key(MenuHost& h, int qtKey, const QString& text) override
     {
         if (tab == TabArtists && keysOpen)
         {
@@ -1349,7 +1349,7 @@ public:
     // menu_act: {"act": "tab", "to": n | key}, {"act": "search", "text": "viv"}, {"act": "pick",
     // "index": n} (a result) or {"species", "form"}, {"act": "all"}, {"act": "licence", "index": n |
     // "name": "..."}, {"act": "scroll", "by": px | "to": px}, {"act": "keys", "on": bool}, {"act": "back"}
-    QString act(AppHost& h, const QJsonObject& a) override
+    QString act(MenuHost& h, const QJsonObject& a) override
     {
         ensure(h);
         const QString what = a["act"].toString();

@@ -12,7 +12,7 @@
 
     An App screen (Refactor 6, branch 3): its own file and state on the App screen interface,
     owned by the App shell (BattlePanel). Gaps the interface doesn't cover: it reads the battle's
-    party from the shell's mailbox address (frame(): not an AppReader), and it is painted inside
+    party from the shell's mailbox address (frame(): not an MenuReader), and it is painted inside
     the battle screen at a place the shell works out (setPlace() before paint(): the text box's top
     edge, the scale, the player's theme), so the shell keeps its part list (drawn()) and keeps
     redrawing while it slides (sliding()). The names come from the shell (name / nickname).
@@ -37,7 +37,7 @@
 
 namespace melonDS { class NDS; }
 
-class LevelUpCard : public AppScreen
+class LevelUpCard : public Menu
 {
 public:
     // a battle Pokemon's nickname (the shell's readNickname: from its BattleMon) and its name as
@@ -66,14 +66,14 @@ public:
     const QRectF& drawn() const { return drawnRect; }
     bool sliding() const { return isSliding; }
 
-    bool read(const AppReader&) override { return pageNow != 0; }
-    void pad(AppHost&, const AppPad&) override {}   // (the game's A turns the box's pages)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    bool read(const MenuReader&) override { return pageNow != 0; }
+    void pad(MenuHost&, const MenuPad&) override {}   // (the game's A turns the box's pages)
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
     // control port state.levelup: page, queued, box_open, bg, tiles, species, from, to, before,
     // after, shown, dispcnt, bgcnt
     QJsonObject state() const override;
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     struct LvUp { melonDS::u16 species = 0; melonDS::u16 nick[11] = {}; int from = 0, to = 0; int before[6] = {}, after[6] = {}; };

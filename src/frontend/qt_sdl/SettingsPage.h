@@ -28,7 +28,7 @@
     owned by the App shell (BattlePanel). The settings' effects stay the shell's (change: the row
     changed, dir -1 / +1; the shell's applySetting writes the config and tells the parts that
     read it), and so do the facts the rows show beyond the config (setFacts, before each paint).
-    The interface's AppPad repeats held directions; this page never did, so it takes the shell's
+    The interface's MenuPad repeats held directions; this page never did, so it takes the shell's
     raw button edges (buttons()), as the loading screen does (LoadingScreen.h).
 
     Threads: buttons() on the emulator thread, paint() / touch() / dragTo() / lift() / wheelBy() /
@@ -48,7 +48,7 @@
 
 namespace Config { class Table; }
 
-class SettingsPage : public AppScreen
+class SettingsPage : public Menu
 {
 public:
     static constexpr int Tabs = 5;   // 0 Audio, 1 Video, 2 Game, 3 Controls, 4 More
@@ -113,12 +113,12 @@ public:
     // where Close and the rows were painted (the shell keeps the window's across a test's picture)
     struct Hits { QRect rows[MaxRows], close; } hits;
 
-    bool read(const AppReader&) override { return openNow; }
-    void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    bool read(const MenuReader&) override { return openNow; }
+    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
     QJsonObject state() const override;   // open, tab, cursor, rows, credits, rows_at, close (window pixels)
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     Facts facts;

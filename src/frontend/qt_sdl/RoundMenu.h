@@ -36,7 +36,7 @@
 #include "TestBattles.h"
 #include "types.h"
 
-class RoundMenu : public AppScreen
+class RoundMenu : public Menu
 {
 public:
     // the items, in order (MenuBattleLog, Engine 11: the last engine battles saved on their own:
@@ -92,16 +92,16 @@ public:
     bool animating() override { return open && flingV != 0; }
     melonDS::u32 version() const { return ver; }
 
-    bool read(const AppReader&) override { return open; }
-    void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
+    bool read(const MenuReader&) override { return open; }
+    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
     // (not used: the shell paints the button and the open menu apart, paintButton / paintOpen,
     // with its other layers between them)
-    void paint(QPainter&, const MenuStyle::Canvas&, AppHost&, bool) override {}
-    void lift(AppHost&, QPointF, QPointF) override {}
+    void paint(QPainter&, const MenuStyle::Canvas&, MenuHost&, bool) override {}
+    void lift(MenuHost&, QPointF, QPointF) override {}
     // control port state.feature_menu (the shell adds its pages' facts): open, button, close,
     // card, cursor, scroll, max_scroll, items
     QJsonObject state() const override;
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     melonDS::u32 ver = 0;

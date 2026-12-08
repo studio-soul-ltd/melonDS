@@ -41,7 +41,7 @@
 
 namespace melonDS { class NDS; }
 
-class TestBattles : public AppScreen
+class TestBattles : public Menu
 {
 public:
     static constexpr int TestProblems = 8;
@@ -113,14 +113,14 @@ public:
     bool animating() override { return (testOpen && testFlingV != 0) || testDrawerMoving; }
     melonDS::u32 version() const { return ver; }
 
-    bool read(const AppReader&) override { return testOpen; }
-    void pad(AppHost&, const AppPad&) override {}   // (buttons(): the raw edges)
+    bool read(const MenuReader&) override { return testOpen; }
+    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
     // the list over the whole window (c.screen; a phone: less the camera cutout)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
+    void lift(MenuHost&, QPointF, QPointF) override {}
     // control port state.tests: open, view, cursor, col, rows, fighting, form, mine, turbo, ending, chooser
     QJsonObject state() const override;
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(MenuHost& host, const QJsonObject& args) override;
 
 private:
     melonDS::u32 ver = 0;
