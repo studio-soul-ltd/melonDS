@@ -1492,7 +1492,6 @@ void AppShell::release(int x, int y)
     if (teamPreview.shown()) { teamPreview.lift(x, y); return; }
     if (caught.shown()) { textUI.release(x, y); return; }
     if (affixScreens.release(x, y)) { stateVersion++; return; }   // the summary's sprite: a tap flips it, a hold's credits go
-    if (battle.releaseHold()) return;   // a battle sprite's credits go
     // (the Settings page's release: to it as the press's owner, above)
     // (the phone menu: a tap acts, a flick rolls, to it as the press's owner, above)
     // (Test battles' list: a tap acts, a flick rolls, to it as the press's owner, above)

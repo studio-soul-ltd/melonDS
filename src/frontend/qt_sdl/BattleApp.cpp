@@ -15,9 +15,6 @@
 #include "SpriteCredits.h"
 #include "TouchControls.h"
 
-// The intro shows the battle's message (and, sideways, an ability tab between messages): the
-// battle code runs but its menu doesn't exist yet (GameScene::BattleIntro). battleUpright is the
-// running paint's (forgetPaintedParts), else the last one's.
 BattlePanel::BattlePanel(AppShellHost& host, MenuHost& menus) : host(host), menus(menus)
 {
     // the level-up card's names: as the battle shows them
@@ -25,6 +22,9 @@ BattlePanel::BattlePanel(AppShellHost& host, MenuHost& menus) : host(host), menu
     levelUp.nickname = [this](melonDS::NDS* n, melonDS::u32 bm, melonDS::u16 out[11]) { readNickname(n, bm, out); };
 }
 
+// The intro shows the battle's message (and, sideways, an ability tab between messages): the
+// battle code runs but its menu doesn't exist yet (GameScene::BattleIntro). battleUpright is the
+// running paint's (forgetPaintedParts), else the last one's.
 bool BattlePanel::introShown() const
 {
     return state.showMessage || (!abilityTabs.empty() && !battleUpright);
@@ -167,10 +167,10 @@ void BattlePanel::drag(QPoint at)
 }
 
 // Lifted: a held sprite's credits go; a move pill lifted before its details showed is picked
-void BattlePanel::release(QPoint at, bool lost)
+// (a lost finger is at (-1, -1): on no button)
+void BattlePanel::release(QPoint at, bool)
 {
-    (void)lost;   // (a lost finger is at (-1, -1): on no button)
-    if (releaseHold()) return;
+    if (spriteHold.on) { spriteHold = SpriteHold(); host.redraw(); return; }
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle || movePress < 0) return;
     holdTick();   // (held long enough by now: its details, never picked)
@@ -179,14 +179,6 @@ void BattlePanel::release(QPoint at, bool lost)
     if (moveInfoShown) host.redraw();
     movePress = -1;
     moveInfoShown = false;
-}
-
-bool BattlePanel::releaseHold()
-{
-    if (!spriteHold.on) return false;
-    spriteHold = SpriteHold();
-    host.redraw();
-    return true;
 }
 
 // A touch here belongs to the battle, not the phone's on-screen buttons: the Bag / Pokemon panel

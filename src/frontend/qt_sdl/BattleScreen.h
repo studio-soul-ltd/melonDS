@@ -112,7 +112,6 @@ public:
     // the battle's message scene: in battle, or its intro's message up (a tap nothing took is the
     // battle's: tapAnywhere; false = the map's text box is asked)
     bool holdsTaps() const;
-    bool releaseHold();                      // a held sprite's credits go (true = one was held)
     // the window's DS top screen (AppShell::setTopScreen): a press on a sprite is mapped through it
     void setTopScreen(const QTransform& t, bool shown) { topScreen = t; topScreenShown = shown; }
 
