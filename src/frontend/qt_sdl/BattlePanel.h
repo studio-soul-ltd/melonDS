@@ -226,8 +226,8 @@ private:
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
     TestBattles tests{*this};   // Test battles' list (TestBattles.h; an App screen in the list)
-    TestQuickBar testQuick{*this, tests, [this] { endTestBattle(); }};   // its in-battle panel (an App screen in the list)
-    RoundMenu roundMenu{*this, tests};   // the round button and its menu (RoundMenu.h; an App screen in the list)
+    TestQuickBar testQuick{*this, tests, [this] { endTestBattle(); }, [this] { return TestQuickBar::Place{battle.gameSubMenu(), battle.regionTop()}; }};   // its in-battle panel (an App screen in the list)
+    RoundMenu roundMenu{*this, tests, [this] { return roundPlace(); }};   // the round button and its menu (RoundMenu.h; an App screen in the list)
     bool touchToggleReq = false, touchCloseReq = false;
     bool eventSeen = false;              // a field event ran since the touch screen last closed
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
@@ -498,6 +498,7 @@ private:
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     bool overField() const override;
+    RoundMenu::Place roundPlace();   // the round menu's labels and the battle's top (RoundMenu::placeOf)
 
     // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared after them)
     BattlePanel battle{*this, menus};

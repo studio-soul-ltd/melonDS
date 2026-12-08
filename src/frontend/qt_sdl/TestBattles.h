@@ -201,21 +201,26 @@ private:
 
 // The in-battle panel of a test battle (problem chips, End test; upright a drawer behind a notch):
 // draw and tap only, entry 13 of the shell's list. It shows in a test battle's battle (the
-// shell's GameFacts, AppShellHost::game()); the shell tells it the battle panel's place before it
-// is painted (place()) and ends the battle when End test is tapped (endBattle).
+// shell's GameFacts, AppShellHost::game()); the shell answers where the battle panel is as it
+// is painted (placeOf) and ends the battle when End test is tapped (endBattle).
 class TestQuickBar : public AppScreen
 {
 public:
-    TestQuickBar(AppShellHost& host, TestBattles& list, std::function<void()> endBattle)
-        : host(host), list(list), endBattle(std::move(endBattle)) {}
+    // placeOf: the battle panel's sub-menu is up (the panel hides) / where it starts upright (else
+    // -1), asked as it paints (after the battle has laid out)
+    struct Place { bool subMenu = false; qreal regionTop = -1; };
+    TestQuickBar(AppShellHost& host, TestBattles& list, std::function<void()> endBattle, std::function<Place()> placeOf)
+        : host(host), list(list), endBattle(std::move(endBattle)), placeOf(std::move(placeOf)) {}
     const char* name() const override { return "test_quick_bar"; }
-    // the battle panel's sub-menu is up (the panel hides) / where it starts upright (else -1)
-    void place(bool subMenu, qreal regionTop) { placeSubMenu = subMenu; placeRegionTop = regionTop; }
 
     // in battle, not over the game's own Bag / Pokemon screen (GameScene::BattleGameScreen); paintQuick hides it at the rest
     bool visible() const override { return list.fighting() && host.game().scene == GameScene::Battle; }
     AppArea area() const override { return AppArea::Full; }
-    void paint(QPainter& p, const AppView& v) override { list.paintQuick(p, v.area, v.game.inBattle, placeSubMenu, placeRegionTop); }
+    void paint(QPainter& p, const AppView& v) override
+    {
+        const Place at = placeOf();
+        list.paintQuick(p, v.area, v.game.inBattle, at.subMenu, at.regionTop);
+    }
     // (no saveHits / restoreHits: the rects it paints are the list's, and TestBattles keeps them)
     bool wantsPoint(QPoint at) const override { return list.quickHit(at.x(), at.y()); }
     // a chip toggles, the knob slides the drawer, End test ends the battle: true = taken
@@ -225,8 +230,7 @@ private:
     AppShellHost& host;
     TestBattles& list;
     std::function<void()> endBattle;
-    bool placeSubMenu = false;
-    qreal placeRegionTop = -1;
+    std::function<Place()> placeOf;
 };
 
 #endif

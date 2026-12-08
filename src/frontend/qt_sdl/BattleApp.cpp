@@ -36,6 +36,18 @@ bool BattlePanel::visible() const
     return g.inBattle || (g.battleLoaded && g.scene != GameScene::StarterScene && introShown());
 }
 
+// Upright, the battle's area under the DS's view (the intro's message, or the panel unless the
+// game's own Bag / Pokemon screen is up): its top is regionTop, which the round button and the
+// test quick bar place themselves by (the shell lays out back to front: the battle first).
+void BattlePanel::layout(const AppView& v)
+{
+    if (v.winH <= v.winW || (host.game().inBattle && gameScreenUp())) return;   // (regionTop stays -1)
+    const QRectF full = TouchControls::FullArea(v.winW, v.winH);
+    // as tall as the battle UI needs (dock(): s = width / 192 * 0.85), at the bottom, never over
+    // the DS's view (the top 0.80 of the width); the rest shows the battle
+    battleRegionTop = std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
+}
+
 // The battle intro's message (sideways the wide battle screen with nothing to tap yet; upright
 // the message in the battle's area under the DS's view), or the battle itself: upright a panel
 // across the lower part with >> and the level-up card above it, sideways the user's battle screen
@@ -61,9 +73,8 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
         }
         // upright: the message in the battle's area under the DS's view, as in battle
         const QRectF full = TouchControls::FullArea(winW, winH);
-        const qreal top = std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
+        const qreal top = battleRegionTop;   // (layout)
         const QRectF area(full.x(), top, full.width(), full.bottom() - top);
-        battleRegionTop = top;
         paintBattleBackdrop(p, area);
         p.save();
         p.translate(area.topLeft());
@@ -79,11 +90,8 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
         // the screen, under the DS's view, is the battle's: a C-Gear-style panel with big HP boxes,
         // the message and the buttons
         const QRectF full = TouchControls::FullArea(winW, winH);
-        // as tall as the battle UI needs (dock(): s = width / 192 * 0.85), at the bottom, never
-        // over the DS's view (the top 0.80 of the width); the rest shows the battle
-        const qreal top = std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
+        const qreal top = battleRegionTop;   // (layout)
         const QRectF region(full.x(), top, full.width(), full.bottom() - top);
-        battleRegionTop = top;
         paintBattleBackdrop(p, region);
         battleOff = region.topLeft().toPoint();
         p.save();

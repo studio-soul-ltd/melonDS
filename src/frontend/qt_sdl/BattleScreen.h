@@ -99,6 +99,8 @@ public:
     // intro's message (or, sideways, an ability tab) is up (GameScene::BattleIntro)
     const char* name() const override { return "battle_panel"; }
     bool visible() const override;
+    // upright: where the battle panel starts (regionTop), before any screen lays out by it
+    void layout(const AppView& v) override;
     void paint(QPainter& p, const AppView& v) override;
     bool press(QPoint at) override;
     void drag(QPoint at) override;

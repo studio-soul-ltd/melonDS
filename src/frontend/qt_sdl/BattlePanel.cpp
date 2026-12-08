@@ -1641,9 +1641,6 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     roundMenu.clearButton();
     tests.clearHits();
     vsPrompt.hits = {};
-    // where the round button and the quick bar go: the co-op line, the dev room, the battle's top
-    roundMenu.place({coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.regionTop()});
-    testQuick.place(battle.gameSubMenu(), battle.regionTop());
     paintScreens(p, winW, winH);
 }
 
@@ -1652,6 +1649,13 @@ void AppShell::paint(QPainter& p, int winW, int winH)
 bool AppShell::openMenu(u16 id)
 {
     return menus.openLocal(id);
+}
+
+// what the round menu's labels say and where its button goes: the co-op line, the dev room, the
+// battle's top (asked as it lays out, after the battle has)
+RoundMenu::Place AppShell::roundPlace()
+{
+    return {coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.regionTop()};
 }
 
 bool AppShell::overField() const

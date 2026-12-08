@@ -15,8 +15,8 @@
     owned by the App shell, which walks it with the rest of the list. What stays the shell's: what an item does (activate(), the shell's menuActivate:
     the dev room, a report, ...), what the button's tap does on the map (openX: the X menu), and
     the facts it shows (the shell's GameFacts through AppShellHost::game(): in battle, the scene,
-    the season card, training; place(): the labels, the battle panel's top, given before each
-    paint). "Report saved" (ReportNote, entry 14) is drawn just
+    the season card, training; placeOf: the labels, the battle panel's top, asked as it lays
+    out, after the battle). "Report saved" (ReportNote, entry 14) is drawn just
     behind it and placed by the button's rect (design F2): layout() places the button, paint()
     draws the button and then the open menu. Like the Settings page it takes the shell's raw
     button edges (AppButtons); a phone's touch is decided when lifted (press / drag / release).
@@ -39,7 +39,9 @@
 class RoundMenu : public AppScreen
 {
 public:
-    RoundMenu(AppShellHost& host, const TestBattles& tests) : host(host), tests(tests) {}
+    struct Place;
+    RoundMenu(AppShellHost& host, const TestBattles& tests, std::function<Place()> placeOf)
+        : host(host), tests(tests), placeOf(std::move(placeOf)) {}
     const char* name() const override { return "round_menu"; }
     // the items, in order (MenuBattleLog, Engine 11: the last engine battles saved on their own:
     // battle-N.json, `make replay`)
@@ -63,8 +65,6 @@ public:
         bool inDevRoom = false;       // "Leave dev room"
         qreal battleRegionTop = -1;   // upright battle: where the battle panel starts (else -1)
     };
-    // what the labels say and where the button goes: the shell, before it asks for a paint
-    void place(const Place& at) { placeNow = at; }
     QRect button() const { return buttonRect; }   // (empty when it isn't shown: a PC's map)
     int buttonSize() const { return buttonD; }    // its diameter as last laid out ("Report saved"'s size)
 
@@ -112,7 +112,8 @@ private:
     const TestBattles& tests;            // (a test battle: End test battle among the items)
     melonDS::u32 ver = 0;
     bool open = false;
-    Place placeNow;
+    std::function<Place()> placeOf;   // the shell's answer, asked as it lays out (after the battle has)
+    Place placeNow;                   // (this paint's)
     int buttonD = 0;                     // the button's diameter (layout())
     Hits savedHits;
     void paintButton(QPainter& p);       // the button itself (layout() placed it)

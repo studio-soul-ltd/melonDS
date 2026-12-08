@@ -207,6 +207,7 @@ void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
 void RoundMenu::layout(const AppView& v)
 {
     const int winW = v.winW, winH = v.winH;
+    placeNow = placeOf();
     const Place& at = placeNow;
     const bool inBattle = host.game().inBattle;
     int d = std::max(28, int(winH * 0.085)), m = int(winH * 0.03);
