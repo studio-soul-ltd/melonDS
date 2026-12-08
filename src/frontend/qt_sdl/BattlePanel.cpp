@@ -1549,7 +1549,6 @@ void AppShell::menuActivate(int i)
     stateVersion++;
 }
 
-// The round button, "Report saved" by it (ReportNote.h), then the open menu (RoundMenu.h)
 // The event editor's debug mode: "Reached step n · place · event · state saved" at the top of the
 // game, in the Duotone style, ~6 s (slides in 0.25 s, out 0.3 s); clicking it opens the event in
 // the editor (the editor watches banner_clicks).

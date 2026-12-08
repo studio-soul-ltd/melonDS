@@ -14,8 +14,8 @@
     (reading the battle from RAM, its taps on the game), BattleScreen.cpp (drawing, taps, the
     Bag / Pokemon panels, direct controls) and BattleApp.cpp (it as an App screen, AppScreen.h:
     entry 7 of the shell's list). The App shell (AppShell, BattlePanel.h) holds one and calls its
-    frame steps in today's places: read() without its lock, store() / runGame() with it, and the
-    named pieces of its chains still left (keys, buttons). Everything runs under the shell's lock but
+    frame steps in today's places: read() without its lock, store() / runGame() with it; every
+    input and paint comes through the list's walks. Everything runs under the shell's lock but
     read(), so the battle panel never locks anything itself.
 
     What it needs from the shell it asks through AppShellHost (AppScreen.h): a redraw, the
