@@ -201,8 +201,8 @@ public:
 
 private:
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
-    // (an App screen in the list: entry 12, AppShell::screens; the co-op page hides it, its answer
-    // goes to the co-op session)
+    // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
+    // D8 b; the co-op page hides it, its answer goes to the co-op session)
     VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); }};
     QSize paintNow;                      // the size the running paint() lays out (a recording's or a shot's too)
     QSize paintWin;                      // the window paint() last drew (the phone pop-up's card)
@@ -390,7 +390,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
     // list that sits there (paintScreens(first, last)): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &coopPage, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     struct { std::string press, wheel, key; } took;   // the screen that took the last of each ("" = none; state.input_took)

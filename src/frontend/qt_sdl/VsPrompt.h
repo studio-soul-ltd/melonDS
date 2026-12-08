@@ -6,7 +6,8 @@
     (pink), until it's answered or the challenge goes (a minute). The co-op page has the same two
     rows (the controller's way) and hides this card while it's open.
 
-    An App screen (AppScreen.h; Refactor 6b step 6, entry 12 of the shell's list, AppShell::screens),
+    An App screen (AppScreen.h; Refactor 6b step 6; in the shell's list, AppShell::screens, just
+    in front of the Settings page and Test battles: drawn bright and answerable over them, D8 b),
     owned by the App shell, which feeds it the challenge (set()) and hands it two small functions
     when it is made: "is the co-op page open?" (then the card is hidden and takes no tap) and
     "answer the challenge" (CoopSession::answerVs). Threads: set() on the emulator thread,

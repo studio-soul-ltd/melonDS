@@ -1636,9 +1636,9 @@ bool AppShell::click(int x, int y)
         bannerClock.invalidate(); bannerRect = QRect(); stateVersion++;
         return true;
     }
-    if (pressScreens(QPoint(x, y), &vsPrompt, &vsPrompt)) return true;   // the VS prompt (VsPrompt.h): Accept / Decline answer the challenge
-    // the pages: the co-op page, Test battles' list (decided when lifted), the Settings page
-    // (front to back); the open one takes every touch
+    // the co-op page, the VS prompt (Accept / Decline answer the challenge; D8 b: in front of the
+    // two pages behind it), Test battles' list (decided when lifted), the Settings page (front to
+    // back); an open page takes every touch
     if (pressScreens(QPoint(x, y), &settingsPage, &coopPage)) return true;
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
     if (facts.inBattle && !(roundMenu.isOpen() && PhoneLayout()) && pressScreens(QPoint(x, y), &testQuick, &testQuick)) return true;   // (not under the phone menu's card)
@@ -1987,15 +1987,16 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             if (!placeBanner.enabled()) routeDex.paintToast(p, winW, winH);   // (place banners off: the game's band + the old NEW toast)
             paintCoop(p, winW, winH);
             if (placeBanner.enabled()) placeBanner.paint(p, winW, winH);   // the place banners (PlaceBanner.h), over the co-op line
-            if (!paintingAs) vsPrompt.hits = {};   // (a recording's paint keeps the window's)
-            paintScreens(p, winW, winH, &vsPrompt, &vsPrompt);   // the VS prompt (VsPrompt.h): the list's entry at today's place
+            if (!paintingAs) vsPrompt.hits = {};   // (a recording's paint keeps the window's; the VS prompt is painted with the pages below)
             if (facts.field && !(placeBanner.enabled() && placeBanner.seasonCardUp())) paintMenu(p, winW, winH);   // (not over the season card)
             if (settingsPage.isOpen() && inst)
             {
                 settingsPage.setFacts({&inst->getGlobalConfig(), facts.field && !facts.inBattle, isDevRoomZone(routeDex.zone()), battle.hpScaleWanted(), rosaSave, creditsRomDir});
                 paintScreens(p, winW, winH, &settingsPage, &settingsPage);   // (the list's entry, at today's place)
             }
-            paintScreens(p, winW, winH, &tests, &coopPage);   // Test battles' list, the co-op page (the list's entries, at today's place)
+            // Test battles' list, the VS prompt in front of it and of the Settings page (D8 b: bright and
+            // answerable over them; the co-op page hides it), the co-op page (the list's entries)
+            paintScreens(p, winW, winH, &tests, &coopPage);
         }
         return;
     }
