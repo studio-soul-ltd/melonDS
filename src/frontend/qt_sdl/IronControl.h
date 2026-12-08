@@ -25,6 +25,7 @@
       record_stop                    finish the video; answers frames / seconds
       screenshot path                the top and bottom screens (path.top.png / .bottom.png) and
                                      the overlay as the window draws it (path.panel.png)
+      reset                          tests: as System → Reset (the emulator's reset; the game boots again)
       coop    action [code] [wild_together roller trainers_together]
                                      create / join / leave a room, or change its settings (host);
                                      trainer_battle trainer: that trainer battles us as if it had

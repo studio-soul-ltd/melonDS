@@ -96,7 +96,6 @@ private:
     void act(int target);
     QString explanation() const;
     void paintScreen(QPainter& p, int winW, int winH);
-    melonDS::u32 findBox(melonDS::NDS* nds, bool full);
 
     melonDS::u32 box = 0;           // the live mailbox's address
     Phase phase = Looking;

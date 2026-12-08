@@ -38,6 +38,7 @@
 #include "CaughtScreen.h"
 #include "BiancaLesson.h"
 #include "NewGameSetup.h"
+#include "AppSignal.h"
 #include "MenuScreens.h"
 #include "TitleScreen.h"
 #include "LoadingScreen.h"
@@ -309,6 +310,7 @@ private:
     StatTraining training;               // EV mini-games (outside battle)
     TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
     NewGameSetup newGame;                // the new-game setup page (before the professor's introduction)
+    AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
