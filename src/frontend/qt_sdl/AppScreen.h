@@ -141,10 +141,13 @@ public:
     virtual bool animating() { return false; }            // moves by itself: keep redrawing (asked while hidden too)
 
     // --- GUI thread ---
+    // every paint's start, on every screen in the list (also one not drawn this time): forget last
+    // paint's tap areas, which are set again as it lays out and paints
+    virtual void beginPaint(const AppView& v) { (void)v; }
     virtual void layout(const AppView& v) { (void)v; }    // rects another screen needs, before any paint
     virtual void paint(QPainter& p, const AppView& v) = 0;
     // A Recording / Shot paint keeps the window's tap areas: the shell calls saveHits() on every
-    // screen in the list before the whole picture (before any layout() and its own clears) and
+    // screen in the list before the whole picture (before any beginPaint() and layout()) and
     // restoreHits() after it (AppShell::paintKeeping; design section 8, risk 6)
     virtual void saveHits() {}
     virtual void restoreHits() {}

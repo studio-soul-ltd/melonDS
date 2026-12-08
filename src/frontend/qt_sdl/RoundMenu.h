@@ -86,7 +86,7 @@ public:
     void release(QPoint at, bool lost) override;  // (at is (-1, -1) when lost)
     bool wheel(int steps) override;               // a phone's open page scrolled: true = taken
 
-    void clearButton();   // (set again when the button is laid out)
+    void beginPaint(const AppView& v) override;   // the button forgotten (set again as it lays out)
 
     // a phone page's roll: keep redrawing
     bool animating() override { return open && flingV != 0; }

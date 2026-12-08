@@ -1629,10 +1629,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     if (picture == AppPicture::Window) battle.holdTick();   // (a held move's details: the phone never calls pictureChanges())
     // last paint's tap areas and parts: set again as each screen paints (a Recording / Shot:
     // paintKeeping keeps the window's)
-    battle.forgetPaintedParts(QSize(winW, winH), picture);
-    roundMenu.clearButton();
-    tests.clearHits();
-    vsPrompt.hits = {};
+    for (AppScreen* s : screens) s->beginPaint(viewFor(*s, winW, winH));
     paintScreens(p, winW, winH);
 }
 

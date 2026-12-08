@@ -24,7 +24,7 @@ BattlePanel::BattlePanel(AppShellHost& host, MenuHost& menus) : host(host), menu
 
 // The intro shows the battle's message (and, sideways, an ability tab between messages): the
 // battle code runs but its menu doesn't exist yet (GameScene::BattleIntro). battleUpright is the
-// running paint's (forgetPaintedParts), else the last one's.
+// running paint's (beginPaint), else the last one's.
 bool BattlePanel::introShown() const
 {
     return state.showMessage || (!abilityTabs.empty() && !battleUpright);

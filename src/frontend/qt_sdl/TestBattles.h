@@ -107,11 +107,11 @@ public:
     bool quickTouch(int x, int y, bool& endNow);
     bool quickHit(int x, int y) const;
     // the in-battle panel (the shell's battle screen, its safe area): sideways at the top left,
-    // upright (regionTop > 0: where the battle panel starts) a drawer behind a notch
-    void paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal regionTop);
+    // upright (panelTop > 0: where the battle panel starts) a drawer behind a notch
+    void paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal panelTop);
     // where the in-battle panel's parts were painted: the list owns them and keeps the window's
     // across a test's picture (TestQuickBar paints them but saves nothing: one owner)
-    void clearHits() { setHits(Hits()); }
+    void beginPaint(const AppView&) override { setHits(Hits()); }
     void saveHits() override { savedHits = hits(); }
     void restoreHits() override { setHits(savedHits); }
     // the list rolls or the drawer slides: keep redrawing
@@ -173,7 +173,7 @@ private:
     bool testDrawerOpen = false, testDrawerMoving = false;
     QElapsedTimer testDrawerClock;
     QRect testDrawerKnob;
-    void paintTestNotch(QPainter& p, const QRectF& full, qreal regionTop);   // upright test battles: the problems notch
+    void paintTestNotch(QPainter& p, const QRectF& full, qreal panelTop);   // upright test battles: the problems notch
     // a Pokemon or one of its forms (form > 0: test_battles.txt says "<species>/<form>"); still =
     // which sides are still pictures with idle motion ("P" lines of battle_data.tsv: 1 front, 2
     // back, 3 both). front / back: its Fight test (front sprite) / As mine test (back sprite) has

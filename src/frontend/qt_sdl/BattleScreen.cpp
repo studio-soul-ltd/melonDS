@@ -3984,9 +3984,10 @@ void BattlePanel::creditsState(QJsonObject& sc) const
 // The start of the shell's paint(): last paint's tap areas and painted parts are forgotten (each is
 // set again as the battle paints, or stays empty when it doesn't). upright = the window is taller
 // than wide. Moved out of AppShell::paint (Refactor 6b step 4).
-void BattlePanel::forgetPaintedParts(QSize size, AppPicture what)
+void BattlePanel::beginPaint(const AppView& v)
 {
-    picture = what;
+    const QSize size(v.winW, v.winH);
+    picture = v.picture;
     paintNow = size;
     if (picture != AppPicture::Recording) paintWin = size;
     battleUpright = size.height() > size.width();   // (dock(): the battle UI across the lower part, big)

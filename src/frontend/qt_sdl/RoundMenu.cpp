@@ -476,7 +476,7 @@ void RoundMenu::setHits(const Hits& h)
     closeRect = h.close;
 }
 
-void RoundMenu::clearButton()
+void RoundMenu::beginPaint(const AppView&)
 {
     buttonRect = QRect();
     for (QRect& r : itemRects) r = QRect();

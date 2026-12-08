@@ -20,7 +20,7 @@
 
     What it needs from the shell it asks through AppShellHost (AppScreen.h): a redraw, the
     window's bottom screen, the game's facts. Each paint tells it how it is laid out
-    (forgetPaintedParts); the emulator's instance comes with the shell's first frame (attach).
+    (beginPaint); the emulator's instance comes with the shell's first frame (attach).
     The rest the shell asks of it are the public methods below (its settings, the emulator's
     fast forward, the control port's keys, its frame steps).
 */
@@ -99,6 +99,9 @@ public:
     // intro's message (or, sideways, an ability tab) is up (GameScene::BattleIntro)
     const char* name() const override { return "battle_panel"; }
     bool visible() const override;
+    // every paint (also one the battle isn't in): how it is laid out (size, what it is), last
+    // paint's tap areas and parts forgotten
+    void beginPaint(const AppView& v) override;
     void paint(QPainter& p, const AppView& v) override;
     bool press(QPoint at) override;
     void drag(QPoint at) override;
@@ -125,9 +128,6 @@ public:
 
     // What the shell asks of it beyond the interface (the shell's lock is held for all of them)
     void controlState(QJsonObject& o, melonDS::NDS* nds);   // the battle's keys in the control port's "state"
-    // the shell's paint()'s start, every paint (also one the battle isn't in): how it is laid out
-    // (size, what it is), last paint's tap areas and parts forgotten
-    void forgetPaintedParts(QSize size, AppPicture what);
     void partsToWindow();                    // after painting at battleOff: those areas -> window pixels
     // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
     // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
@@ -684,7 +684,7 @@ private:
     AppShellHost& host;
     MenuHost& menus;                     // (the level-up card's)
     EmuInstance* inst = nullptr;         // (attach: set by the shell's first frame)
-    // how the running paint is laid out (forgetPaintedParts): what it is (the window; a recording
+    // how the running paint is laid out (beginPaint): what it is (the window; a recording
     // keeps the window's tap areas; a test's panel_shot is laid out as another window), the
     // window's size as last painted (a recording's size doesn't count), this paint's own size
     AppPicture picture = AppPicture::Window;

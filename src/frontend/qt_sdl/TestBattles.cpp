@@ -589,12 +589,12 @@ void TestBattles::testTap(int x, int y, bool held)
 
 // In a test battle: a small panel at the top left with the tested Pokemon's problem chips (tap to
 // tick / untick, saved at once) and End test, so problems are noted while watching the sprite.
-void TestBattles::paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal regionTop)
+void TestBattles::paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal panelTop)
 {
     for (QRect& r : testQuickChips) r = QRect();
     testQuickEnd = QRect();
     if (!inBattle || !testFighting || testEnding || subMenu) return;
-    if (safe.height() > safe.width() && regionTop > 0) { paintTestNotch(p, safe, regionTop); return; }   // upright
+    if (safe.height() > safe.width() && panelTop > 0) { paintTestNotch(p, safe, panelTop); return; }   // upright
     TestMon* m = nullptr;
     for (TestMon& t : testMons)
         if (t.species == testFighting && t.form == testFightingForm) { m = &t; break; }
@@ -679,7 +679,7 @@ void TestBattles::paintQuick(QPainter& p, const QRectF& safe, bool inBattle, boo
 // problems panel up from behind the battle panel; its End test button then sits where the notch
 // was (notch, then End test: the same spot), and the notch rides on the panel's top edge (a tap
 // there closes it). The chips tick the side on the screen (front for Fight, back for As mine).
-void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTop)
+void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal panelTop)
 {
     TestMon* m = nullptr;
     for (TestMon& t : testMons)
@@ -687,7 +687,7 @@ void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTo
     if (!m) return;
     const int side = testFightingMine ? 1 : 0;
     const QColor cyan(64, 200, 255);
-    const qreal W = full.width(), u = W / 100.0, Y0 = regionTop;
+    const qreal W = full.width(), u = W / 100.0, Y0 = panelTop;
     qreal t = std::clamp<qreal>(testDrawerClock.isValid() ? testDrawerClock.elapsed() / 220.0 : 1.0, 0, 1);
     qreal e = 1 - (1 - t) * (1 - t) * (1 - t);
     const qreal open = testDrawerOpen ? e : 1 - e;
