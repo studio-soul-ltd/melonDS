@@ -2178,14 +2178,15 @@ bool AppShell::buttonsScreens(NDS* nds, u32& mask, Part piece)
     f.nds = nds;
     f.inst = inst;
     f.game = facts;
-    const AppButtons btn{lastPad & ~mask, mask};
+    const u32 seen = mask;   // (the DS's mask as it came, active low, like lastPad)
+    const AppButtons btn{lastPad & ~seen, ~seen & 0xFFF};
     // (asked also while hidden: a screen may note what's held)
     const Walked w = walk(piece, [&](AppScreen& s) { return s.buttons(f, mask, btn); }, true);
     if (w.end != WalkEnd::Taken) return false;
     // the next frame's presses: a cover forgets what is held, so a button still held when it goes
     // counts as a new press for the screen behind (design section 8, risk 3); any other screen
     // (the pages) remembers this frame's buttons, as the old chain did
-    lastPad = w.by->covers() ? 0xFFF : btn.held;
+    lastPad = w.by->covers() ? 0xFFF : seen;
     mask = 0xFFF;
     return true;
 }

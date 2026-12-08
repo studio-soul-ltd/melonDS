@@ -43,7 +43,7 @@ int SettingsPage::rowCount() const
 bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
     if (!openNow) return false;
-    if (padButtons(b.pressed, ~b.held & 0xFFF)) host.redraw();
+    if (padButtons(b.pressed, b.held)) host.redraw();
     return true;   // every button is the page's (the shell gives the game none)
 }
 

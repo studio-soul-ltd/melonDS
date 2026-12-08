@@ -85,8 +85,9 @@ struct AppFrame
     GameFacts game;
 };
 
-// The DS buttons of one frame as the shell saw them change. pressed = just pressed this frame
-// (a 1 bit is a press); held = the DS's own mask, active low (a 0 bit is held now).
+// The DS buttons of one frame as the shell saw them change, both active high (a 1 bit is a
+// button): pressed = just pressed this frame, held = held now. (The DS's own mask, the `mask` a
+// screen takes buttons from, is active low: the shell flips it once, AppShell::buttonsScreens.)
 struct AppButtons { melonDS::u32 pressed = 0, held = 0; };
 
 // What a screen may ask of the shell (the lock is already held when the screen asks).
