@@ -34,7 +34,7 @@ public:
     // every frame: true = the note's time ran out just now (it goes)
     bool expire();
 
-    bool visible() const override { return up(); }
+    bool visible() const override;   // up, where the round button shows (it is drawn by it)
     // the pill left of the round button (it keeps no tap areas: draw only)
     void paint(QPainter& p, const AppView& v) override;
     // control port state.report_note: up, ok, text

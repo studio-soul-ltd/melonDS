@@ -29,7 +29,7 @@
     still asks it at today's places in its old chains (no order changes). The settings' effects
     stay the shell's (change: the row changed, dir -1 / +1; the shell's applySetting writes the
     config and tells the parts that read it), and so do the facts the rows show beyond the config
-    (setFacts, before each paint). It takes the shell's raw button edges (AppButtons: it never
+    (factsNow, asked in layout() before each paint). It takes the shell's raw button edges (AppButtons: it never
     repeated held directions).
 
     Threads: buttons() on the emulator thread, paint() / press() / drag() / release() / wheel() /
@@ -78,7 +78,7 @@ public:
 
     // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
     std::function<void(int tab, int row, int dir)> change;
-    // what the rows show besides the config (the shell, before each paint)
+    // what the rows show besides the config (asked of the shell in layout(), before each paint)
     struct Facts
     {
         Config::Table* cfg = nullptr;   // the global config (every row's value)
@@ -88,7 +88,7 @@ public:
         bool rosa = false;              // the save's player is Rosa (the credit cards' colours)
         std::string romDir;             // battle_data.tsv's folder (the Credits page's data)
     };
-    void setFacts(const Facts& f) { facts = f; }
+    std::function<Facts()> factsNow;   // (the shell's; no config yet = nothing to paint)
 
     bool isOpen() const { return openNow; }
     // open at the tab (-1: the last one), the cursor on the first row
@@ -106,6 +106,7 @@ public:
     bool visible() const override { return openNow; }
     bool takesEveryTap() const override { return true; }   // (while open: visible())
     bool hidesControls(const AppView&) const override { return true; }   // played by touch: tap, drag, Close
+    void layout(const AppView&) override { if (factsNow) facts = factsNow(); }   // the rows' facts now
     // Emulator thread: every DS button is the page's while it's open (the game gets none)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     // a point is the page's: Close, a row (the tabs and the Credits page aren't: the phone's

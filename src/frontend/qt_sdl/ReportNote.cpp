@@ -25,6 +25,11 @@ bool ReportNote::expire()
     return true;
 }
 
+bool ReportNote::visible() const
+{
+    return up() && round.visible();
+}
+
 void ReportNote::paint(QPainter& p, const AppView&)
 {
     if (!until) return;

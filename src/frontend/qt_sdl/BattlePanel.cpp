@@ -127,6 +127,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!MenuOptionsBridge::change)
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+        if (!settingsPage.factsNow)
+            settingsPage.factsNow = [this]() {
+                return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, facts.field && !facts.inBattle, isDevRoomZone(routeDex.zone()),
+                                           battle.hpScaleWanted(), rosaSave, creditsRomDir};
+            };
         if (!tests.wild)
         {
             tests.wild = [this](u16 packed, bool mine) { coop.requestTestWild(packed, 30, mine); };
@@ -135,7 +140,10 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!roundMenu.activate)
         {
             roundMenu.activate = [this](int item) { menuActivate(item); };
-            roundMenu.situation = [this]() { return RoundMenu::Situation{facts.inBattle, tests.fighting()}; };
+            roundMenu.situation = [this]() {
+                return RoundMenu::Situation{facts.inBattle, tests.fighting(), facts.scene,
+                                            placeBanner.enabled() && placeBanner.seasonCardUp(), training.active()};
+            };
             roundMenu.openX = [this]() { openXMenu(); };
         }
         if (!battle.levelUp.name)
@@ -1322,10 +1330,7 @@ bool AppShell::wantsPoint(int x, int y)
         for (int i = 0; i < 6; i++) if (battle.hitButton(i, x, y)) return true;
         return battle.hitBack(x, y) || battle.hitShift(x, y) || battle.hitMega(x, y) || battle.nearBattleButton(x, y) >= 0;
     }
-    if (facts.field && !training.active())
-    {
-        if (pointScreens(QPoint(x, y), &roundMenu, &roundMenu) == WalkEnd::Taken) return true;   // the button; an open menu: a tap anywhere picks or closes it
-    }
+    if (pointScreens(QPoint(x, y), &roundMenu, &roundMenu) == WalkEnd::Taken) return true;   // on the map: the button; an open menu: a tap anywhere picks or closes it
     return textUI.wantsPoint(x, y);
 }
 
@@ -1645,13 +1650,13 @@ bool AppShell::click(int x, int y)
     // back); an open page takes every touch
     if (pressScreens(QPoint(x, y), &settingsPage, &coopPage)) return true;
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
-    if (facts.inBattle && !(roundMenu.isOpen() && PhoneLayout()) && pressScreens(QPoint(x, y), &testQuick, &testQuick)) return true;   // (not under the phone menu's card)
-    // the round button: on the map, and in battle (only Debug report there)
-    if ((facts.inBattle || facts.field) && !training.active())
-    {
-        // the button (in battle its menu, on the map the X menu), then the open menu
-        if (pressScreens(QPoint(x, y), &roundMenu, &roundMenu)) return true;
-    }
+    // (not under the phone menu's card: the tap is the card's. An order patch, not visibility: the
+    // bar is drawn under the card, and this chain asks it before the round menu, the list's order
+    // the other way round; branch 2's one walk ends it)
+    if (!(roundMenu.isOpen() && PhoneLayout()) && pressScreens(QPoint(x, y), &testQuick, &testQuick)) return true;
+    // the round button (in battle its menu, on the map the X menu), then the open menu: where it
+    // shows (RoundMenu::visible: on the map, and in battle with only Debug report there)
+    if (pressScreens(QPoint(x, y), &roundMenu, &roundMenu)) return true;
     if (!facts.inBattle) return textUI.click(x, y);
     return battle.pressBattle(x, y);   // the battle's own taps: >>, A through messages, its buttons (BattleScreen.cpp)
 }
@@ -1988,15 +1993,10 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             paintCoop(p, winW, winH);
             if (placeBanner.enabled()) placeBanner.paint(p, winW, winH);   // the place banners (PlaceBanner.h), over the co-op line
             if (!paintingAs) vsPrompt.hits = {};   // (a recording's paint keeps the window's; the VS prompt is painted with the pages below)
-            if (facts.field && !(placeBanner.enabled() && placeBanner.seasonCardUp())) paintMenu(p, winW, winH);   // (not over the season card)
-            if (settingsPage.isOpen() && inst)
-            {
-                settingsPage.setFacts({&inst->getGlobalConfig(), facts.field && !facts.inBattle, isDevRoomZone(routeDex.zone()), battle.hpScaleWanted(), rosaSave, creditsRomDir});
-                paintScreens(p, winW, winH, &settingsPage, &settingsPage);   // (the list's entry, at today's place)
-            }
-            // Test battles' list, the VS prompt in front of it and of the Settings page (D8 b: bright and
+            paintMenu(p, winW, winH);   // (on the map, not over the season card: RoundMenu::visible)
+            // the Settings page, Test battles' list, the VS prompt in front of them (D8 b: bright and
             // answerable over them; the co-op page hides it), the co-op page (the list's entries)
-            paintScreens(p, winW, winH, &tests, &coopPage);
+            paintScreens(p, winW, winH, &settingsPage, &coopPage);
         }
         return;
     }

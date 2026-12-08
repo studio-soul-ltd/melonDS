@@ -47,6 +47,12 @@ RoundMenu::Situation RoundMenu::now() const
     return situation ? situation() : Situation();   // (a paint can come before the shell's first frame set it)
 }
 
+bool RoundMenu::visible() const
+{
+    const Situation s = now();
+    return s.scene == GameScene::Battle || (s.scene == GameScene::Field && !s.seasonCard && !s.training);
+}
+
 int RoundMenu::first() const
 {
     // in battle only Debug report and Capture frames (the rest needs the map); in a test battle
@@ -484,7 +490,6 @@ void RoundMenu::clearButton()
 {
     buttonRect = QRect();
     for (QRect& r : itemRects) r = QRect();
-    placed = false;
 }
 
 QJsonObject RoundMenu::state() const

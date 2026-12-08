@@ -148,6 +148,7 @@ bool SettingsPage::wheelBy(int steps)
 
 void SettingsPage::paint(QPainter& p, const AppView& v)
 {
+    if (!facts.cfg) return;   // (before the shell's first frame: no config to show)
     const int winW = v.winW, winH = v.winH;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);

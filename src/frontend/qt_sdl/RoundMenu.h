@@ -47,8 +47,15 @@ public:
 
     // what an item does (the shell's; it closes the menu)
     std::function<void(int item)> activate;
-    // which items show: in battle only the last ones, in a test battle End test battle too
-    struct Situation { bool inBattle = false, testBattle = false; };
+    // what the game and the other screens are doing (the shell's): which items show (in battle
+    // only the last ones, in a test battle End test battle too) and where it shows (visible())
+    struct Situation
+    {
+        bool inBattle = false, testBattle = false;
+        GameScene scene = GameScene::Other;   // (GameFacts::scene)
+        bool seasonCard = false;              // the season card is up (the button isn't drawn over it)
+        bool training = false;                // stat training is open
+    };
     std::function<Situation()> situation;
     // the button's tap on the map (a phone: a shortcut to the X menu; the shell's openXMenu)
     std::function<void()> openX;
@@ -67,13 +74,14 @@ public:
         qreal battleRegionTop = -1;   // upright battle: where the battle panel starts (else -1)
     };
     // what the labels say and where the button goes: the shell, before it asks for a paint
-    void place(const Place& at) { placeNow = at; placed = true; }
+    void place(const Place& at) { placeNow = at; }
     QRect button() const { return buttonRect; }   // (empty when it isn't shown: a PC's map)
     int buttonSize() const { return buttonD; }    // its diameter as last laid out ("Report saved"'s size)
 
     // --- the App screen interface (AppScreen.h) ---
-    // asked when the shell has placed it this paint, while its button is there or its menu open
-    bool visible() const override { return placed || open || !buttonRect.isEmpty(); }
+    // in a battle with its menu, and on the map but under the season card or stat training (on a
+    // PC's map it has no button but is still laid out: "Report saved" sits by its place)
+    bool visible() const override;
     // placed by the window and the battle (the button's rect: "Report saved" sits by it)
     void layout(const AppView& v) override;
     // the button when it shows (in battle, or on a phone), then the open menu: a phone's card or
@@ -97,7 +105,7 @@ public:
     struct Hits { QRect button, items[Items], card, body, close; };
     Hits hits() const;
     void setHits(const Hits& h);
-    void clearButton();   // (set again when the button is laid out; not placed until the shell's place())
+    void clearButton();   // (set again when the button is laid out)
 
     // a phone page's roll: keep redrawing
     bool animating() override { return open && flingV != 0; }
@@ -113,7 +121,6 @@ private:
     melonDS::u32 ver = 0;
     bool open = false;
     Place placeNow;
-    bool placed = false;                 // place() since the last clearButton() (this paint)
     int buttonD = 0;                     // the button's diameter (layout())
     Hits savedHits;
     void paintButton(QPainter& p);       // the button itself (layout() placed it)

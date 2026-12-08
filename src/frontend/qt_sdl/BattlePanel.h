@@ -225,7 +225,7 @@ private:
     int eventIdleFrames = 0;
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
     TestBattles tests{*this};   // Test battles' list (TestBattles.h; an App screen in the list)
-    TestQuickBar testQuick{*this, tests, [this] { endTestBattle(); }};   // its in-battle panel (an App screen in the list)
+    TestQuickBar testQuick{*this, tests, facts, [this] { endTestBattle(); }};   // its in-battle panel (an App screen in the list; facts: declared below)
     QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay; its frame: TouchFrame.h)
     // "End test battle" (the round button's menu, the B key, control end_test): Run, as fast as possible
     void endTestBattle();
