@@ -1843,11 +1843,7 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
     {
         QTransform topScreen; bool topShown = false;
         QRect buttons[6], back, shift, mega;
-        RoundMenu::Hits menu;
-        TestBattles::Hits tests;
-        VsPrompt::Hits vs;
         QRect banner;
-        SettingsPage::Hits settings;
         QPainterPath shapes[6], backS, shiftS, megaS;
         QPoint off;
         QSize win;
@@ -1861,14 +1857,15 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
         std::lock_guard<std::mutex> lock(mutex);
         k.topScreen = topScreen; k.topShown = topScreenShown;
         for (int i = 0; i < 6; i++) { k.buttons[i] = battle.buttonRects[i]; k.shapes[i] = battle.buttonShapes[i]; }
-        k.back = battle.backRect; k.shift = battle.shiftRect; k.mega = battle.megaRect; k.menu = roundMenu.hits();
+        k.back = battle.backRect; k.shift = battle.shiftRect; k.mega = battle.megaRect;
         k.backS = battle.backShape; k.shiftS = battle.shiftShape; k.megaS = battle.megaShape;
-        k.tests = tests.hits();
-        k.settings = settingsPage.hits; k.banner = bannerRect;
-        k.vs = vsPrompt.hits;
+        k.banner = bannerRect;
         k.off = battle.battleOff; k.win = paintWin; k.hp = battle.hpBoxRects;
         k.popupBig = battle.affixPopupBig; k.popup = battle.affixPopupRect; k.upright = battle.battleUpright; k.regionTop = battle.battleRegionTop;
         k.sliding = battle.sideSliding; k.fading = battle.msgFading; k.msgA = battle.msgAlpha; k.btnA = battle.btnAlpha; k.msgClk = battle.msgClock;
+        // the App screens' tap areas (AppScreen::saveHits), round the whole picture: a screen's
+        // layout() and the shell's clears in paint() change them before any screen paints
+        for (AppScreen* sc : screens) sc->saveHits();
         if (top) { topScreen = *top; topScreenShown = true; }
         paintingAs = !asWindow;
         paintingShot = asWindow;
@@ -1885,11 +1882,10 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
         battle.drawnParts = keptParts;
         topScreen = k.topScreen; topScreenShown = k.topShown; paintingAs = false; paintingShot = false;
         for (int i = 0; i < 6; i++) { battle.buttonRects[i] = k.buttons[i]; battle.buttonShapes[i] = k.shapes[i]; }
-        battle.backRect = k.back; battle.shiftRect = k.shift; battle.megaRect = k.mega; roundMenu.setHits(k.menu);
+        battle.backRect = k.back; battle.shiftRect = k.shift; battle.megaRect = k.mega;
         battle.backShape = k.backS; battle.shiftShape = k.shiftS; battle.megaShape = k.megaS;
-        tests.setHits(k.tests);
-        settingsPage.hits = k.settings; bannerRect = k.banner;
-        vsPrompt.hits = k.vs;
+        bannerRect = k.banner;
+        for (AppScreen* sc : screens) sc->restoreHits();
         battle.battleOff = k.off; paintWin = k.win; battle.hpBoxRects = k.hp;
         battle.affixPopupBig = k.popupBig; battle.affixPopupRect = k.popup; battle.battleUpright = k.upright; battle.battleRegionTop = k.regionTop;
         battle.sideSliding = k.sliding; battle.msgFading = k.fading; battle.msgAlpha = k.msgA; battle.btnAlpha = k.btnA; battle.msgClock = k.msgClk;
@@ -2124,13 +2120,9 @@ void AppShell::paintScreens(QPainter& p, int winW, int winH, const AppScreen* fi
     for (size_t i = from; i <= b; i++)
         if (screens[i]->visible())
         {
-            const AppView v = viewFor(*screens[i], winW, winH);
-            const bool keep = v.keeps();
-            if (!keep) screens[i]->saveHits();   // (a picture of another size keeps the window's tap areas)
             p.save();
-            screens[i]->paint(p, v);
+            screens[i]->paint(p, viewFor(*screens[i], winW, winH));   // (a Recording / Shot: paintKeeping keeps the tap areas)
             p.restore();
-            if (!keep) screens[i]->restoreHits();
         }
 }
 

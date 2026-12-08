@@ -222,7 +222,7 @@ public:
     bool visible() const override { return list.fighting(); }   // (paintQuick hides it at the rest)
     AppArea area() const override { return AppArea::Full; }
     void paint(QPainter& p, const AppView& v) override { list.paintQuick(p, v.area, v.game.inBattle, placeSubMenu, placeRegionTop); }
-    void saveHits() override { saved = list.hits(); }
+    void saveHits() override { saved = list.hits(); }       // (the list's rects too: one Hits for both)
     void restoreHits() override { list.setHits(saved); }
     bool wantsPoint(QPoint at) const override { return list.quickHit(at.x(), at.y()); }
     // a chip toggles, the knob slides the drawer, End test ends the battle: true = taken

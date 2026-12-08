@@ -131,7 +131,10 @@ public:
     // --- GUI thread ---
     virtual void layout(const AppView& v) { (void)v; }    // rects another screen needs, before any paint
     virtual void paint(QPainter& p, const AppView& v) = 0;
-    virtual void saveHits() {}                            // round a Recording / Shot paint: keep the window's tap areas
+    // A Recording / Shot paint keeps the window's tap areas: the shell calls saveHits() on every
+    // screen in the list before the whole picture (before any layout() and its own clears) and
+    // restoreHits() after it (AppShell::paintKeeping; design section 8, risk 6)
+    virtual void saveHits() {}
     virtual void restoreHits() {}
     virtual bool wantsPoint(QPoint at) const { (void)at; return takesEveryTap(); }   // a part of mine is there (no side effects)
     virtual bool press(QPoint at) { (void)at; return takesEveryTap(); }              // true = taken (drag / release come here)
