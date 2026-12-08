@@ -8,9 +8,10 @@
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 14 of the shell's list, AppShell::screens),
     draw only, owned by the App shell, which saves the report itself (IronDebug::Report) and
-    tells this note what to say (show()), and where the round button is (setButton()) before
-    painting it: it is painted between the round button and the open round menu (AppShell::paintMenu).
-    Threads: any, with the shell's mutex held.
+    tells this note what to say (show()). It sits left of the round button (RoundMenu, entry 15,
+    just in front of it), whose rect it reads when it paints: the round menu lays itself out
+    first (AppScreen::layout), and this note is drawn before the button (design F2: they don't
+    touch). Threads: any, with the shell's mutex held.
 */
 #ifndef REPORTNOTE_H
 #define REPORTNOTE_H
@@ -20,17 +21,18 @@
 
 #include "AppScreen.h"
 
+class RoundMenu;
+
 class ReportNote : public AppScreen
 {
 public:
+    explicit ReportNote(const RoundMenu& round) : round(round) {}
     const char* name() const override { return "report_note"; }
     // the note for `ms` milliseconds (ok: green, else red)
     void show(const QString& text, bool ok, int ms);
     bool up() const { return until != 0; }
     // every frame: true = the note's time ran out just now (it goes)
     bool expire();
-    // the round button the note sits left of (window pixels; it may be empty: the note stays put)
-    void setButton(const QRect& r, int d) { button = r; buttonD = d; }
 
     bool visible() const override { return up(); }
     // the pill left of the round button (it keeps no tap areas: draw only)
@@ -43,8 +45,7 @@ private:
     qint64 until = 0;   // ms since epoch; 0 = no note
     bool ok = false;
     QString text;
-    QRect button;
-    int buttonD = 0;
+    const RoundMenu& round;   // the round button the note sits left of (its rect may be empty: the note stays put)
 };
 
 #endif

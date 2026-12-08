@@ -218,7 +218,7 @@ private:
     void paintMenu(QPainter& p, int winW, int winH);
 
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
-    RoundMenu roundMenu;
+    RoundMenu roundMenu{*this};   // the round button and its menu (RoundMenu.h; an App screen in the list)
     bool touchToggleReq = false, touchCloseReq = false;
     bool eventSeen = false;              // a field event ran since the touch screen last closed
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
@@ -242,7 +242,7 @@ private:
     // phone has no F11): saved with what the panel reads, then "Report saved" by the button
     void saveReport(const char* why);    // (mutex held)
     void saveBattleLog();
-    ReportNote reportNote;               // "Report saved" by the round button (ReportNote.h; an App screen in the list)
+    ReportNote reportNote{roundMenu};    // "Report saved" by the round button (ReportNote.h; an App screen in the list)
     void captureFrames();                // F10 / "Capture frames": IronControl::Capture (mutex held)
 
     std::mutex mutex;
@@ -390,7 +390,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
     // list that sits there (paintScreens(first, last)): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &testQuick, &reportNote, &settingsPage, &tests, &coopPage, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &coopPage, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now

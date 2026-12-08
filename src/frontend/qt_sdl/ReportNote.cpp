@@ -9,6 +9,7 @@
 #include <QFontMetrics>
 
 #include "PanelStyle.h"
+#include "RoundMenu.h"
 
 void ReportNote::show(const QString& t, bool good, int ms)
 {
@@ -27,6 +28,8 @@ bool ReportNote::expire()
 void ReportNote::paint(QPainter& p, const AppView&)
 {
     if (!until) return;
+    const QRect button = round.button();
+    const int buttonD = round.buttonSize();
     QFont font = p.font();
     const int ph = std::max(12, int(buttonD * 0.36));
     PanelStyle::SetGameFont(font, ph);

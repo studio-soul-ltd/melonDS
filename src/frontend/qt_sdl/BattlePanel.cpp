@@ -136,6 +136,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             roundMenu.activate = [this](int item) { menuActivate(item); };
             roundMenu.situation = [this]() { return RoundMenu::Situation{facts.inBattle, tests.fighting()}; };
+            roundMenu.openX = [this]() { openXMenu(); };
         }
         if (!battle.levelUp.name)
         {
@@ -1272,12 +1273,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     // the pages: the co-op page, Test battles' list, the Settings page (front to back); every
     // button is the open one's
     if (buttonsScreens(nds, mask, &settingsPage, &coopPage)) return;
-    if (roundMenu.buttons(lastPad & ~mask))   // the phone menu: every button is its own meanwhile
-    {
-        lastPad = mask;
-        mask = 0xFFF;
-        return;
-    }
+    if (buttonsScreens(nds, mask, &roundMenu, &roundMenu)) return;   // the phone menu: every button is its own while open
     textUI.gamepad(mask);   // presses for clicks / number keys on the text overlay
     u32 pressed = lastPad & ~mask;   // active low: just pressed
     lastPad = mask;
@@ -1307,7 +1303,7 @@ bool AppShell::wantsPoint(int x, int y)
     if (facts.inBattle && (battle.sidePanel || battle.driveHidden)) return true;   // the Bag / Pokemon panel takes every touch
     if (facts.inBattle)
     {
-        if (roundMenu.button().contains(x, y) || roundMenu.isOpen()) return true;   // the round button (Debug report)
+        if (roundMenu.wantsPoint(QPoint(x, y))) return true;   // the round button (Debug report), its open menu
         if (battle.hitFF(x, y)) return true;   // >> (also while a message is up)
         if (testQuick.wantsPoint(QPoint(x, y))) return true;   // a test battle's panel
         for (const auto& [r, id, ours] : battle.hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
@@ -1318,8 +1314,7 @@ bool AppShell::wantsPoint(int x, int y)
     }
     if (facts.field && !training.active())
     {
-        if (roundMenu.button().contains(x, y)) return true;
-        if (roundMenu.isOpen()) return true;   // open menu: a tap anywhere picks or closes it
+        if (roundMenu.wantsPoint(QPoint(x, y))) return true;   // the button; an open menu: a tap anywhere picks or closes it
     }
     return textUI.wantsPoint(x, y);
 }
@@ -1498,7 +1493,7 @@ void AppShell::drag(int x, int y)
     if (menus.shown()) { menus.drag(x, y); return; }   // (a list of ours dragged along)
     if (teamPreview.shown() || newGame.shown()) return;
     if (caught.shown()) { textUI.drag(x, y); return; }
-    if (roundMenu.isOpen() && roundMenu.pressed()) { roundMenu.dragTo(y); return; }   // the phone menu: a drag scrolls its tiles
+    // (the phone menu: a drag scrolls its tiles, to it as the press's owner, above)
     if (affixScreens.drag(x, y)) { stateVersion++; return; }   // the summary: a move held and dragged onto another (SummaryExtras.inl)
     // (the Settings page's drag: to it as the press's owner, above)
     // (Test battles' list: a drag scrolls it, to it as the press's owner, above)
@@ -1528,7 +1523,7 @@ void AppShell::release(int x, int y)
     if (affixScreens.release(x, y)) { stateVersion++; return; }   // the summary's sprite: a tap flips it, a hold's credits go
     if (battle.spriteHold.on) { battle.spriteHold = BattlePanel::SpriteHold(); stateVersion++; return; }   // a battle sprite's credits go
     // (the Settings page's release: to it as the press's owner, above)
-    if (roundMenu.pressed()) { roundMenu.release(x, y); return; }   // the phone menu: a tap acts, a flick rolls
+    // (the phone menu: a tap acts, a flick rolls, to it as the press's owner, above)
     // (Test battles' list: a tap acts, a flick rolls, to it as the press's owner, above)
     if (!facts.inBattle) { textUI.release(x, y); return; }
     if (battle.movePress < 0) return;
@@ -1546,7 +1541,7 @@ void AppShell::wheel(int steps)
     if (wheelScreens(steps, &titleScreen, &loadingScreen)) return;   // the list's part in front of the old chain (none takes the wheel yet)
     if (menus.shown()) { menus.wheel(steps); return; }
     if (settingsPage.wheel(steps)) return;   // the Settings page's Credits page (asked directly: a wheel step it doesn't take goes on, D12)
-    if (roundMenu.isOpen() && PhoneLayout()) { roundMenu.wheelBy(steps); return; }
+    if (roundMenu.wheel(steps)) return;   // the phone menu's page (open, on a phone)
     if (tests.wheel(steps)) return;   // Test battles' list (while open)
     if (!facts.inBattle) textUI.wheel(steps);
 }
@@ -1637,16 +1632,8 @@ bool AppShell::click(int x, int y)
     // the round button: on the map, and in battle (only Debug report there)
     if ((facts.inBattle || facts.field) && !training.active())
     {
-        if (roundMenu.button().contains(x, y))
-        {
-            // on the map (a phone: the PC has no round button there) it's a shortcut to the X
-            // menu, which holds what it used to open; in battle its own small menu
-            if (!facts.inBattle) openXMenu();
-            else roundMenu.setOpen(!roundMenu.isOpen());
-            stateVersion++;
-            return true;
-        }
-        if (roundMenu.press(x, y)) return true;   // the open menu: a phone's decided when lifted, a PC row now
+        // the button (in battle its menu, on the map the X menu), then the open menu
+        if (pressScreens(QPoint(x, y), &roundMenu, &roundMenu)) return true;
     }
     if (!facts.inBattle) return textUI.click(x, y);
     return battle.pressBattle(x, y);   // the battle's own taps: >>, A through messages, its buttons (BattleScreen.cpp)
@@ -1797,10 +1784,8 @@ void AppShell::paintMenu(QPainter& p, int winW, int winH)
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     const RoundMenu::Place at{coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.battleRegionTop};
-    const int d = roundMenu.paintButton(p, winW, winH, at);
-    reportNote.setButton(roundMenu.button(), d);
-    paintScreens(p, winW, winH, &reportNote, &reportNote);   // (the list's entry, at today's place)
-    roundMenu.paintOpen(p, winW, winH, facts.inBattle || PhoneLayout());
+    roundMenu.place(at);
+    paintScreens(p, winW, winH, &reportNote, &roundMenu);   // "Report saved", then the button and its open menu (the list's entries, at today's place)
     p.restore();
 }
 

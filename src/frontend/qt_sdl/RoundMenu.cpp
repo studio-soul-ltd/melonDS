@@ -130,7 +130,7 @@ void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
 {
     const Situation s = now();
     const char* items[Items];
-    Labels(items, place.inCoop, s.inBattle && s.testBattle, place.inDevRoom);
+    Labels(items, placeNow.inCoop, s.inBattle && s.testBattle, placeNow.inDevRoom);
     stepFling();
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -198,9 +198,11 @@ void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
     p.restore();
 }
 
-int RoundMenu::paintButton(QPainter& p, int winW, int winH, const Place& at)
+// (was the first half of paintButton: the place, then the drawing)
+void RoundMenu::layout(const AppView& v)
 {
-    place = at;
+    const int winW = v.winW, winH = v.winH;
+    const Place& at = placeNow;
     const bool inBattle = now().inBattle;
     int d = std::max(28, int(winH * 0.085)), m = int(winH * 0.03);
     // clear of a phone's rounded corner and cutout (TouchControls::Insets; nothing on a PC)
@@ -240,6 +242,20 @@ int RoundMenu::paintButton(QPainter& p, int winW, int winH, const Place& at)
             buttonRect = spot.toRect();
         }
     }
+    buttonD = d;
+}
+
+void RoundMenu::paint(QPainter& p, const AppView& v)
+{
+    p.setRenderHint(QPainter::Antialiasing);   // (the shell's paintMenu sets it too)
+    paintButton(p);
+    paintOpen(p, v.winW, v.winH, v.game.inBattle || v.phone);
+}
+
+void RoundMenu::paintButton(QPainter& p)
+{
+    const bool inBattle = now().inBattle;
+    const int d = buttonD;
     // The fold (2026-12-02, docs/MENUS.md): on the map the feature menu lives in the X menu's
     // Duotone row, so a PC (X key / button) has no round button there; a phone keeps it as a
     // shortcut that opens the X menu (no X button without a controller). In battle: as before.
@@ -259,8 +275,7 @@ int RoundMenu::paintButton(QPainter& p, int winW, int winH, const Place& at)
         int y = buttonRect.center().y() + k * d / 5;
         p.drawLine(buttonRect.x() + d * 0.3, y, buttonRect.right() - d * 0.3, y);
     }
-    for (QRect& r : itemRects) r = QRect();
-    return d;
+    for (QRect& r : itemRects) r = QRect();   // (paintOpen sets them again)
 }
 
 void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
@@ -271,7 +286,7 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     {
         const Situation s = now();
         const char* items[Items];
-        Labels(items, place.inCoop, s.inBattle && s.testBattle, place.inDevRoom);
+        Labels(items, placeNow.inCoop, s.inBattle && s.testBattle, placeNow.inDevRoom);
         const char* keys[Items] = {"T", "P", "Shift", "", "", "", "B", "F11", "", "F10"};
         const int iw = std::min(winW, std::max(160, int(winW * 0.24)));
         int ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
@@ -311,7 +326,12 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     }
 }
 
-bool RoundMenu::buttons(u32 pressed)
+bool RoundMenu::buttons(const AppFrame&, u32&, const AppButtons& b)
+{
+    return padButtons(b.pressed);
+}
+
+bool RoundMenu::padButtons(u32 pressed)
 {
     if (!open || !PhoneLayout()) return false;
     // the phone menu: the D-pad walks the tiles (Up from the top row: Close), A picks, B closes;
@@ -340,7 +360,38 @@ bool RoundMenu::buttons(u32 pressed)
     return true;
 }
 
-bool RoundMenu::press(int x, int y)
+bool RoundMenu::press(QPoint at)
+{
+    if (buttonRect.contains(at))
+    {
+        // on the map (a phone: the PC has no round button there) it's a shortcut to the X
+        // menu, which holds what it used to open; in battle its own small menu
+        if (!now().inBattle) { if (openX) openX(); }
+        else setOpen(!open);
+        host.redraw();
+        return true;
+    }
+    return pressOpen(at.x(), at.y());   // the open menu: a phone's decided when lifted, a PC row now
+}
+
+void RoundMenu::drag(QPoint at)
+{
+    dragTo(at.y());   // (only while open and touched)
+}
+
+void RoundMenu::release(QPoint at, bool)
+{
+    if (touch.on) releaseTouch(at.x(), at.y());   // a phone page: a tap acts, a flick rolls
+}
+
+bool RoundMenu::wheel(int steps)
+{
+    if (!open || !PhoneLayout()) return false;   // (the PC's rows don't scroll)
+    wheelBy(steps);
+    return true;
+}
+
+bool RoundMenu::pressOpen(int x, int y)
 {
     if (!open) return false;
     if (PhoneLayout())
@@ -382,7 +433,7 @@ void RoundMenu::dragTo(int y)
         touch.samples.erase(touch.samples.begin());
 }
 
-void RoundMenu::release(int x, int y)
+void RoundMenu::releaseTouch(int x, int y)
 {
     const bool isTap = open && !touch.dragged && !touch.stoppedFling && x >= 0 && y >= 0;   // (x < 0: lost)
     if (open && touch.dragged && touch.samples.size() >= 2)
@@ -433,6 +484,7 @@ void RoundMenu::clearButton()
 {
     buttonRect = QRect();
     for (QRect& r : itemRects) r = QRect();
+    placed = false;
 }
 
 QJsonObject RoundMenu::state() const
@@ -446,7 +498,7 @@ QJsonObject RoundMenu::state() const
 
 // (no acts: tests open it with the control port's menu command and tap it with panel_click.
 // The answer names no control command: the player build must hold none of their names, check.py app)
-QString RoundMenu::act(MenuHost&, const QJsonObject& args)
+QString RoundMenu::act(const QJsonObject& args)
 {
     return QString("the round button's menu has no act '%1'").arg(args["act"].toString());
 }
