@@ -1623,7 +1623,6 @@ bool AppShell::click(int x, int y)
         return true;
     }
     if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
-    if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any tap closes it
     if (facts.inBattle && battle.driveHidden) return true;   // the game's screen is being driven: wait
     if (facts.inBattle && battle.sidePanel) return battle.pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; outside it closes it
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
@@ -1649,6 +1648,8 @@ bool AppShell::click(int x, int y)
     // the round button (in battle its menu, on the map the X menu), then the open menu: where it
     // shows (RoundMenu::visible: on the map, and in battle with only Debug report there)
     if (pressScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;
+    // the battle panel, behind the round button and the quick bar drawn over it:
+    if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any other tap closes it (D4)
     // the place banner, behind the VS prompt, the pages and the round button (D7: they take their
     // own taps first); not drawn in battle
     if (!facts.inBattle && placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
