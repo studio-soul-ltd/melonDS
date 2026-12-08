@@ -43,7 +43,7 @@ public:
     // of game time or in a battle (the cover starts fading, the sound fades in from silence)
     void frame(const AppFrame& f) override;
     // Emulator thread, while up: every DS button is its own (the shell's walk gives the game none)
-    bool buttons(const AppFrame&, melonDS::u32&, const AppButtons&) override { return true; }
+    bool buttons(const AppFrame&, melonDS::u32&, const AppButtons&) override { return isUp; }   // asked hidden too (the walk)
 
     bool visible() const override { return isUp; }
     bool covers() const override { return true; }
