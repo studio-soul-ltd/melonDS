@@ -21,12 +21,14 @@
     What it needs from the shell it asks through AppShellHost (AppScreen.h): a redraw, the
     window's bottom screen, the game's facts. Each paint tells it how it is laid out
     (forgetPaintedParts); the emulator's instance comes with the shell's first frame (attach).
-    Until the rest of Refactor 6b's step 6, the shell is a friend and reaches its fields directly too.
+    The rest the shell asks of it are the public methods below (its settings, the emulator's
+    fast forward, the control port's keys, its frame steps).
 */
 
 #ifndef BATTLESCREEN_H
 #define BATTLESCREEN_H
 
+#include <algorithm>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <chrono>
@@ -61,8 +63,6 @@ namespace melonDS { class NDS; }
 
 class BattlePanel : public AppScreen
 {
-    friend class AppShell;   // (until branch 2 of Refactor 6b: the shell's old chains still reach into the panel)
-
 public:
     // host: the shell (a redraw, the window's bottom screen, the game's facts); menus: the
     // level-up card's MenuHost (Duotone's menu screens: their canvas, their style)
@@ -154,6 +154,9 @@ private:
         std::vector<std::pair<QString, QRectF>> parts;
         QSize win;
     } kept;
+
+public:
+    // --- the battle as read (read(): one frame's snapshot, AppShell::frame hands it on)
     enum Mode { Hidden, Actions, Moves, Targets };
     struct Move { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPP = 0; bool locked = false; };   // locked: can't be picked this turn (co-op picker)
     struct Mon { bool valid = false; melonDS::u16 species = 0, hp = 0, maxHP = 0; melonDS::u8 level = 0, status = 0; melonDS::u16 nick[11] = {};
@@ -232,10 +235,55 @@ private:
         int dbagCount = 0;
         int etherMember = -1;               // an Ether's Pokemon: the move list picks the move it restores
     };
-    QString sharedPartner;                  // the other player's name (cached for the battle's messages)
-    static constexpr int CursorBack = 6, CursorShift = 7, CursorMega = 8;   // (Mega: left of Shift / Back on the move list)
     static constexpr int Targets6 = 6;      // panel target slots (see State::targets)
     static constexpr int FoeCentre = 4, AllyCentre = 5;
+
+    // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
+    void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
+    State read(melonDS::NDS* nds);                // emulator thread, NO lock: this frame's snapshot
+    void readShared(melonDS::NDS* nds, State& s); // emulator thread, NO lock: shared battles, the engine, effects, sprites
+    void storeSprites(const State& s);            // lock held: the sprites read, the hold's card
+    bool differs(const State& s) const;           // lock held: the read differs from the snapshot (redraw)
+    void recordEvents(const State& s, int id) const;   // lock held: the flight recorder's battle lines
+    void runToEnd(const State& s);                // lock held: "End test battle" runs / taps through
+    bool hintExpired();                           // lock held: the >> hint's time is up (redraw)
+    void store(const State& s);                   // lock held: the snapshot becomes the GUI's
+    bool levelUpFrame(melonDS::NDS* nds, const State& s);   // lock held: the level-up card (after the text overlay)
+    void runGame(EmuInstance* inst, melonDS::NDS* nds, const State& s);   // lock held: the game's screens, requests, taps
+    // the emulator's fast forward as the battle screen's >> shows it (on, x the normal speed with 0
+    // = Max; locked: a co-op guest's, the room's host decides). true = changed (redraw)
+    bool setFastForward(bool on, int speed) { const bool c = on != ffOn || speed != ffSpeed; ffOn = on; ffSpeed = speed; return c; }
+    bool setFastForwardLocked(bool locked) { const bool c = locked != ffLocked; ffLocked = locked; return c; }
+    void setPartnerName(const QString& name) { sharedPartner = name; }   // co-op: the other player's (the battle's messages)
+
+    // --- its settings (Settings page, Game; the shell reads them from the config and sets them)
+    void setDirect(bool on) { directOn = on; }                          // direct battle controls (Duotone.DirectBattle)
+    bool direct() const { return directOn; }
+    void setHpBoxSize(int size) { hpBoxSize = std::clamp(size, 0, 4); }  // 0 Auto .. 4 Extra large (Duotone.HpBoxSize)
+    int hpBoxSizeSetting() const { return hpBoxSize; }
+    void setTargetsByCircle(bool on) { targetsByCircle = on; }          // Duotone.TargetsByCircle
+    bool targetsNextToCircle() const { return targetsByCircle; }
+    void holdAbilityTabs(bool on) { abHold = on; }                      // tests (IRON_ABILITY_HOLD=1): tabs stay until the battle ends
+    qreal hpScaleWanted() const;         // the HP boxes' scale the setting asks for (Auto: from the screen's physical size)
+
+    // --- what the shell asks
+    const PanelStyle::PlayerTheme& theme() const { return PanelStyle::ThemeFor(playerSex); }
+    bool rosa() const { return playerSex == 1; }   // the battle's player is Rosa (the save's player block)
+    bool menuUp() const { return host.game().inBattle && state.mode != Hidden && !overlayVisible && !faintShown; }   // the battle's menu shows (Fight / moves / targets)
+    bool gameSubMenu() const { return state.subMenu; }   // the game's own Bag / Pokemon screen is up (driven or not)
+    qreal regionTop() const { return battleRegionTop; }  // upright: where the battle panel starts (-1 sideways)
+    void holdTick();                     // a move pill held HoldMs: its details (version / paint / drag / release)
+    void noteTap() { lastInputPad = false; }   // a tap: a Bag / Pokemon panel it opens shows no highlight until a press
+    ChampionDemo& championDemo() { return champDemo; }   // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h)
+    void reportLine(int id) const;       // a debug report's line: which Pokemon it thinks is choosing, where it found it
+    // the control port's battle keys that sat in the shell's state: the sprite credits' (the battle
+    // sprites a hold can credit, window rects through the top screen; the hold; its card), the HP
+    // boxes' tap areas and the open affix pop-up, a VS battle
+    void creditsState(QJsonObject& sc) const;
+
+private:
+    QString sharedPartner;                  // the other player's name (cached for the battle's messages)
+    static constexpr int CursorBack = 6, CursorShift = 7, CursorMega = 8;   // (Mega: left of Shift / Back on the move list)
     struct Step { int kind; melonDS::u32 handler, sub; int x, y; int timer; int tries = 0; };   // tap: handler / sub = the screen it was made on
     struct MoveInfo { std::string name; int type = 0; std::string target, category, desc; int power = 0, accuracy = 0, pp = 0, priority = 0; };
     static std::optional<MoveInfo> moveOf(int id);   // from the game data reader (GameData::Move); none = unknown id
@@ -291,7 +339,6 @@ private:
     // window (controls hidden; any tap closes it); its rect in window pixels
     bool affixPopupBig = false;
     QRectF affixPopupRect;               // the pop-up as last painted (window pixels; tests)
-    void holdTick();                     // a move pill held HoldMs: its details (version / paint / drag / release)
     melonDS::u32 affixPadLast = 0xFFF;
     QString engineRanges(int slot) const;           // the move list's line: each target's range
     void allowTargets(State& s) const;
@@ -418,7 +465,6 @@ private:
     // left and width) at the battle screen's scale k
     LevelUpCard levelUp;
     void paintLevelUp(QPainter& p, const QRectF& above, qreal k);
-    const PanelStyle::PlayerTheme& theme() const { return PanelStyle::ThemeFor(playerSex); }
     // tests: every part of the battle screen as painted (name, rect in window pixels)
     std::vector<std::pair<QString, QRectF>> drawnParts, shotPartsKept;
     void drawnPart(const char* name, const QRectF& r) { if (picture != AppPicture::Recording && !r.isEmpty()) drawnParts.push_back({QString(name), r}); }
@@ -426,7 +472,6 @@ private:
     qreal hsShown = 0;                   // the HP boxes' size as painted (eased toward dockWide's)
     QElapsedTimer hsClock;
     int hpBoxSize = 0;                   // Settings, Game "HP box size" (Duotone.HpBoxSize): 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large
-    qreal hpScaleWanted() const;         // the setting's scale (Auto: from the screen's physical size)
     qreal touchSlop() const;
     int nearBattleButton(int x, int y) const;   // the battle button a tap means: 0-5 grid / targets, 10 Back, 11 Shift, 12 Mega, -1 none
     bool hitButton(int i, int x, int y) const            // a button's tap area: its shape (wide) or its rect
@@ -546,18 +591,6 @@ private:
     bool abHold = false;
     bool abilityTabsOn = false;            // this battle's tabs are ours (an engine battle): the game's layers hidden
 
-    // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
-    void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
-    State read(melonDS::NDS* nds);                // emulator thread, NO lock: this frame's snapshot
-    void readShared(melonDS::NDS* nds, State& s); // emulator thread, NO lock: shared battles, the engine, effects, sprites
-    void storeSprites(const State& s);            // lock held: the sprites read, the hold's card
-    bool differs(const State& s) const;           // lock held: the read differs from the snapshot (redraw)
-    void recordEvents(const State& s, int id) const;   // lock held: the flight recorder's battle lines
-    void runToEnd(const State& s);                // lock held: "End test battle" runs / taps through
-    bool hintExpired();                           // lock held: the >> hint's time is up (redraw)
-    void store(const State& s);                   // lock held: the snapshot becomes the GUI's
-    bool levelUpFrame(melonDS::NDS* nds, const State& s);   // lock held: the level-up card (after the text overlay)
-    void runGame(EmuInstance* inst, melonDS::NDS* nds, const State& s);   // lock held: the game's screens, requests, taps
     std::vector<CreditSprite> creditSpritesNext;  // (readShared -> storeSprites)
 
     // --- Finding the battle in RAM (Refactor 6b, design risk 2). frame()'s read of the battle runs on

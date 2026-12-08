@@ -66,14 +66,14 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         quickChecked = true;
         skipTitle = inst->getGlobalConfig().GetBool("Duotone.SkipTitle");   // (Settings page, Game)
-        battle.directOn = inst->getGlobalConfig().GetBool("Duotone.DirectBattle") && !getenv("IRON_NO_DIRECT");   // (Settings page, Game)
-        battle.hpBoxSize = std::clamp(inst->getGlobalConfig().GetInt("Duotone.HpBoxSize"), 0, 4);   // (Settings page, Game)
+        battle.setDirect(inst->getGlobalConfig().GetBool("Duotone.DirectBattle") && !getenv("IRON_NO_DIRECT"));   // (Settings page, Game)
+        battle.setHpBoxSize(inst->getGlobalConfig().GetInt("Duotone.HpBoxSize"));   // (Settings page, Game)
         SpriteCredits::HoldEnabled() = inst->getGlobalConfig().GetBool("Duotone.SpriteCredits");   // (Settings page, Game)
         SpriteCredits::Load(romDir);
         creditsRomDir = romDir;
-        if (getenv("IRON_HP_BOX_SIZE")) battle.hpBoxSize = std::clamp(atoi(getenv("IRON_HP_BOX_SIZE")), 0, 4);   // (tests)
-        battle.targetsByCircle = inst->getGlobalConfig().GetBool("Duotone.TargetsByCircle")   // (Settings page, Game)
-                          || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1";        // (tests)
+        if (getenv("IRON_HP_BOX_SIZE")) battle.setHpBoxSize(atoi(getenv("IRON_HP_BOX_SIZE")));   // (tests)
+        battle.setTargetsByCircle(inst->getGlobalConfig().GetBool("Duotone.TargetsByCircle")   // (Settings page, Game)
+                                  || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
@@ -90,7 +90,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         loaded = true;
         const char* hold = getenv("IRON_ABILITY_HOLD");
-        battle.abHold = hold && hold[0] == '1';
+        battle.holdAbilityTabs(hold && hold[0] == '1');
         GameData::Open(romDir);   // the game data reader's tables for every screen (GameData.h)
         std::lock_guard<std::mutex> lock(mutex);
         // the areas seen belong to the save: route_dex_seen.txt for the first window's slot 1, else
@@ -289,7 +289,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         PlaceBanner::Frame bf;
         bf.field = onMap && !s.inBattle;
         bf.playerState = bf.field ? routeDex.playerState(nds) : 0;
-        bf.rosa = battle.playerSex == 1;
+        bf.rosa = battle.rosa();
         bf.phone = PhoneLayout();
         bf.quickStartDone = bannerQuickWas && !loadingScreen.up() && bf.field;
         if (!loadingScreen.up()) bannerQuickWas = false;
@@ -357,7 +357,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         const bool on = inst->ironFastForward.load();
         const int sp = inst->fastForwardFPS >= 999 ? 0 : int(inst->fastForwardFPS / 60.0 + 0.5);
-        if (on != battle.ffOn || sp != battle.ffSpeed) { battle.ffOn = on; battle.ffSpeed = sp; stateVersion++; }
+        if (battle.setFastForward(on, sp)) stateVersion++;
     }
     // co-op: join / leave from the menu; send our position while on a map; the status line
     // make coop-play starts both players already in co-op
@@ -386,10 +386,10 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!romDataDir.empty()) MenuGadgets::CoopFeed(coop, romDataDir + "/coop_partners" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
     {
         CoopSession::Status cs = coop.status();
-        if (!cs.peers.empty()) battle.sharedPartner = QString::fromStdString(cs.peers[0].name);
+        if (!cs.peers.empty()) battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
         // a room's fast forward is its host's (CoopSession::fastForward): a guest's >> is greyed
         const bool lockFF = cs.phase == CoopSession::Connected && !cs.host && !cs.room.empty();
-        if (lockFF != battle.ffLocked) { battle.ffLocked = lockFF; stateVersion++; }
+        if (battle.setFastForwardLocked(lockFF)) stateVersion++;
         // the partner's VS challenge: a card on the field until it's answered (or a minute passes)
         {
             CoopSession::VsAsk vs = coop.incomingVs();
@@ -663,16 +663,16 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (tab == 2 && row == 2)   // direct battle controls (docs/BATTLE_PANEL_DIRECT.md)
     {
-        battle.directOn = !cfg.GetBool("Duotone.DirectBattle");
-        cfg.SetBool("Duotone.DirectBattle", battle.directOn);
+        battle.setDirect(!cfg.GetBool("Duotone.DirectBattle"));
+        cfg.SetBool("Duotone.DirectBattle", battle.direct());
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
     }
     if (tab == 2 && row == 3)   // the HP boxes' size: Auto, Small, Normal, Large, Extra large
     {
-        battle.hpBoxSize = (std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4) + (dir < 0 ? 4 : 1)) % 5;
-        cfg.SetInt("Duotone.HpBoxSize", battle.hpBoxSize);
+        battle.setHpBoxSize((std::clamp(cfg.GetInt("Duotone.HpBoxSize"), 0, 4) + (dir < 0 ? 4 : 1)) % 5);
+        cfg.SetInt("Duotone.HpBoxSize", battle.hpBoxSizeSetting());
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
@@ -706,8 +706,8 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (tab == 2 && row == 1)   // battles: targets next to the circle (else on the HP boxes)
     {
-        battle.targetsByCircle = !cfg.GetBool("Duotone.TargetsByCircle");
-        cfg.SetBool("Duotone.TargetsByCircle", battle.targetsByCircle);
+        battle.setTargetsByCircle(!cfg.GetBool("Duotone.TargetsByCircle"));
+        cfg.SetBool("Duotone.TargetsByCircle", battle.targetsNextToCircle());
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
@@ -837,7 +837,7 @@ AppShell::FieldInfo AppShell::fieldInfo(NDS* nds)
 QString AppShell::biancaControl(const QJsonObject& c)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (c.contains("champion_any")) battle.champDemo.setAnyBattle(c["champion_any"].toBool());
+    if (c.contains("champion_any")) battle.championDemo().setAnyBattle(c["champion_any"].toBool());
     return story.deckControl(c);
 }
 
@@ -895,8 +895,6 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)},
                                   {"buttons", QString::fromStdString(took.buttons)}};
     o["tests"] = tests.state();   // Test battles (TestBattles.h)
-    o["vs"] = battle.state.vs;
-    o["waiting_partner"] = battle.state.waitingPartner;
     QJsonArray toasts;
     for (const CoopSession::Toast& t : cs.toasts) toasts.append(QString::fromStdString(t.text));
     co["toasts"] = toasts;
@@ -958,48 +956,16 @@ QJsonObject AppShell::controlState(NDS* nds)
         // hold can credit (window rects through the top screen), the card shown, the setting
         QJsonObject sc;
         sc["enabled"] = SpriteCredits::HoldEnabled();
-        QJsonArray spr;
-        for (const BattlePanel::CreditSprite& c : battle.creditSprites)
-        {
-            const QRectF w = topScreen.mapRect(c.ds);
-            spr.append(QJsonObject{{"species", c.species}, {"form", c.form}, {"shiny", c.shiny}, {"ours", c.ours},
-                                   {"rect", QJsonArray{w.x(), w.y(), w.width(), w.height()}}});
-        }
-        sc["battle_sprites"] = spr;
-        sc["holding"] = battle.spriteHold.on;
-        if (battle.spriteHold.shown)
-        {
-            const SpriteCredits::Card card = SpriteCredits::CardFor(battle.spriteHold.who.species, battle.spriteHold.who.form, battle.spriteHold.who.ours, battle.spriteHold.who.shiny, false);
-            sc["card"] = QJsonObject{{"species", battle.spriteHold.who.species}, {"subtitle", card.subtitle},
-                                     {"lines", QJsonArray::fromStringList(card.lines)}, {"ours", card.ours}};
-        }
+        battle.creditsState(sc);   // the battle sprites, the hold, its card
         sc["page_open"] = settingsPage.creditsShown();
         o["sprite_credits"] = sc;
-    }
-    {
-        // Engine 9: the HP boxes' tap areas and the open affix pop-up
-        QJsonArray boxes;
-        for (const auto& [r, id, ours] : battle.hpBoxRects)
-            boxes.append(QJsonObject{{"id", id}, {"ours", ours}, {"rect", QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}}});
-        o["hp_boxes"] = boxes;
-        o["affix_view"] = QJsonDocument::fromJson(QByteArray::fromStdString(battle.affixJson)).array();   // (the host's view, as read)
-        auto it = battle.affixPopup >= 0 ? battle.affixInfo.find(battle.affixPopup) : battle.affixInfo.end();
-        if (it != battle.affixInfo.end())
-        {
-            QJsonArray names;
-            for (const QString& n : it->second.affixes) names.append(n);
-            const QRectF r = battle.affixPopupRect;
-            o["affix_popup"] = QJsonObject{{"id", battle.affixPopup}, {"tier", BattlePanel::TierName(it->second.rarity)}, {"affixes", names}, {"big", battle.affixPopupBig},
-                                           {"rect", QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}}};
-        }
-        else o["affix_popup"] = QJsonValue();
     }
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
     o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
     o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
     QJsonObject bianca = story.deckState();   // Bianca's lesson (BiancaLesson.h, screen 96; StoryPages.h)
-    bianca["champion"] = battle.champDemo.state();
+    bianca["champion"] = battle.championDemo().state();
     bianca["ask"] = textUI.popups().state()["ask"];
     o["bianca"] = bianca;
     o["beaten"] = story.beatenState();   // "beaten for now" (screen 95; StoryPages.h)
@@ -1089,12 +1055,7 @@ void AppShell::saveReport(const char* why)
     const int id = inst ? inst->getInstanceID() : 0;
     // what the panel reads (the flight recorder's last lines): in battle, which Pokemon it thinks
     // is choosing and where it found that, for reports like "the moves were another Pokemon's"
-    if (facts.inBattle)
-        IronDebug::Event(id, "panel", "report: choosing species %u (chooser %u, mode %d) rec0 %08x ourActive %08x %08x "
-                         "frontTable %08x pokeCon %08x (client %d, style %d) battleMailbox %08x ourParty %08x moves %u %u %u %u",
-                         unsigned(battle.state.species), unsigned(battle.state.chooser), int(battle.state.mode), battle.ram.rec0, battle.ram.ourActive[0], battle.ram.ourActive[1], battle.ram.frontTable, battle.ram.mbPokeCon,
-                         battle.ram.mbMyClient, battle.ram.mbStyle, battle.ram.btlMb, battle.ram.ourParty, unsigned(battle.state.moves[0].id),
-                         unsigned(battle.state.moves[1].id), unsigned(battle.state.moves[2].id), unsigned(battle.state.moves[3].id));
+    if (facts.inBattle) battle.reportLine(id);
     std::string dir = IronDebug::Report(id, "manual", why);
     coop.notice(dir.empty() ? "Couldn't save a debug report" : "Debug report saved");
     reportNote.show(dir.empty() ? "Couldn't save the report" : "Report saved", !dir.empty(), 2500);
@@ -1314,7 +1275,7 @@ bool AppShell::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
     return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible(); })   // (the list's)
-        || battle.champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || facts.inBattle || (facts.battleLoaded && (battle.state.showMessage || !battle.abilityTabs.empty())) || training.active() || routeDex.toastVisible()
+        || battle.championDemo().showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || training.active() || routeDex.toastVisible()
         || textUI.isVisible() || facts.field || !coopLine.isEmpty() || bannerClock.isValid();
 }
 
@@ -1414,7 +1375,7 @@ void AppShell::trainingTouch(const std::vector<std::pair<int, QPointF>>& points)
 bool AppShell::menuShown()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return facts.inBattle && battle.state.mode != BattlePanel::Hidden && !battle.overlayVisible && !battle.faintShown;
+    return battle.menuUp();
 }
 
 // A move pill held HoldMs shows its details (and lifting then doesn't pick it). Checked from
@@ -1573,7 +1534,7 @@ bool AppShell::key(int digit)
 bool AppShell::click(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    battle.lastInputPad = false;   // (a tap: a Bag / Pokemon panel it opens shows no highlight until a press)
+    battle.noteTap();   // (a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
     took.press.clear();
     if (const WalkEnd e = pressScreens(QPoint(x, y), loadingPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the loading cover: every tap is its own (D1)
@@ -1764,7 +1725,7 @@ void AppShell::paintMenu(QPainter& p, int winW, int winH)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    const RoundMenu::Place at{coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.battleRegionTop};
+    const RoundMenu::Place at{coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.regionTop()};
     roundMenu.place(at);
     paintScreens(p, winW, winH, notePart);   // "Report saved", then the button and its open menu (the list's entries, at today's place)
     p.restore();
@@ -1863,7 +1824,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     if (menus.ghostShown()) menus.paint(p, winW, winH, false);                   // (the X menu's list sliding out)
     if (newGame.shown()) { newGame.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // the setup page: the whole window
     if (teamPreview.shown()) { teamPreview.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // Pick four: the whole window
-    if (caught.shown()) { caught.paint(p, winW, winH, PhoneLayout(), battle.playerSex == 1, textUI, picture != AppPicture::Recording); return; }   // after a catch: the whole window
+    if (caught.shown()) { caught.paint(p, winW, winH, PhoneLayout(), battle.rosa(), textUI, picture != AppPicture::Recording); return; }   // after a catch: the whole window
     if (!facts.inBattle && picture != AppPicture::Recording) affixScreens.paintPlates(p);   // Engine 9: tier words on the party plates / the PC's box grid (touch screen)
     // (the plates first: with both screens shown the party card is on the top screen and the
     // plates beside it on the touch screen; the summary covers them)
@@ -1883,9 +1844,9 @@ void AppShell::paint(QPainter& p, int winW, int winH)
                                                                                : QRectF(0, 0, winW, winH);
 #endif
     // Bianca's demo: the Champion's spotlight under the battle's text, its ribbon and her card over it
-    if (battle.champDemo.showing()) battle.champDemo.paintBack(p, topScreen, winW, winH);
+    if (battle.championDemo().showing()) battle.championDemo().paintBack(p, topScreen, winW, winH);
     struct ChampFront { std::function<void()> f; ~ChampFront() { f(); } } champLast{[&] {
-        if (battle.champDemo.showing()) battle.champDemo.paintFront(p, topScreen, winW, winH, PhoneLayout()); }};
+        if (battle.championDemo().showing()) battle.championDemo().paintFront(p, topScreen, winW, winH, PhoneLayout()); }};
     if (!facts.inBattle)
     {
         if (titleScreen.up()) return;   // the title screen covers the rest (drawn by the list: paintScreens)
@@ -1909,7 +1870,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     }
     paintScreens(p, winW, winH, battlePart);   // the battle panel (BattleApp.cpp)
     if (battle.gameScreenUp()) return;   // the Bag / Pokemon screen is up (GameScene::BattleGameScreen)
-    testQuick.place(battle.state.subMenu, battle.battleRegionTop);
+    testQuick.place(battle.gameSubMenu(), battle.regionTop());
     paintScreens(p, winW, winH, quickPart);   // a test battle: its problem chips (the list's entry, at today's place)
     paintMenu(p, winW, winH);   // the round button, with only Debug report
 }

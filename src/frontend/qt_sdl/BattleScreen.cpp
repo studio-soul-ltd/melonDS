@@ -39,6 +39,7 @@
 #include "IronLeave.h"
 #include "PanelStyle.h"
 #include "GameData.h"
+#include "SpriteCredits.h"
 #include "MenuIcons.h"
 #include "EmuInstance.h"
 #include "Window.h"
@@ -3925,6 +3926,58 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             // ally left, ally right, foe centre, ally centre)
             o["targets_allowed"] = allowed;
         }
+    }
+    o["vs"] = state.vs;
+    o["waiting_partner"] = state.waitingPartner;
+    {
+        // Engine 9: the HP boxes' tap areas and the open affix pop-up
+        QJsonArray boxes;
+        for (const auto& [r, id, ours] : hpBoxRects)
+            boxes.append(QJsonObject{{"id", id}, {"ours", ours}, {"rect", QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}}});
+        o["hp_boxes"] = boxes;
+        o["affix_view"] = QJsonDocument::fromJson(QByteArray::fromStdString(affixJson)).array();   // (the host's view, as read)
+        auto it = affixPopup >= 0 ? affixInfo.find(affixPopup) : affixInfo.end();
+        if (it != affixInfo.end())
+        {
+            QJsonArray names;
+            for (const QString& n : it->second.affixes) names.append(n);
+            const QRectF r = affixPopupRect;
+            o["affix_popup"] = QJsonObject{{"id", affixPopup}, {"tier", TierName(it->second.rarity)}, {"affixes", names}, {"big", affixPopupBig},
+                                           {"rect", QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}}};
+        }
+        else o["affix_popup"] = QJsonValue();
+    }
+}
+
+// A debug report's line (AppShell::saveReport, in battle): which Pokemon the panel thinks is
+// choosing and where it found that, for reports like "the moves were another Pokemon's". (Reads
+// the emulator thread's `ram` from the GUI thread, as the shell's report always did: numbers for
+// a person to read, never acted on.)
+void BattlePanel::reportLine(int id) const
+{
+    IronDebug::Event(id, "panel", "report: choosing species %u (chooser %u, mode %d) rec0 %08x ourActive %08x %08x "
+                     "frontTable %08x pokeCon %08x (client %d, style %d) battleMailbox %08x ourParty %08x moves %u %u %u %u",
+                     unsigned(state.species), unsigned(state.chooser), int(state.mode), ram.rec0, ram.ourActive[0], ram.ourActive[1], ram.frontTable, ram.mbPokeCon,
+                     ram.mbMyClient, ram.mbStyle, ram.btlMb, ram.ourParty, unsigned(state.moves[0].id),
+                     unsigned(state.moves[1].id), unsigned(state.moves[2].id), unsigned(state.moves[3].id));
+}
+
+void BattlePanel::creditsState(QJsonObject& sc) const
+{
+    QJsonArray spr;
+    for (const CreditSprite& c : creditSprites)
+    {
+        const QRectF w = topScreen.mapRect(c.ds);
+        spr.append(QJsonObject{{"species", c.species}, {"form", c.form}, {"shiny", c.shiny}, {"ours", c.ours},
+                               {"rect", QJsonArray{w.x(), w.y(), w.width(), w.height()}}});
+    }
+    sc["battle_sprites"] = spr;
+    sc["holding"] = spriteHold.on;
+    if (spriteHold.shown)
+    {
+        const SpriteCredits::Card card = SpriteCredits::CardFor(spriteHold.who.species, spriteHold.who.form, spriteHold.who.ours, spriteHold.who.shiny, false);
+        sc["card"] = QJsonObject{{"species", spriteHold.who.species}, {"subtitle", card.subtitle},
+                                 {"lines", QJsonArray::fromStringList(card.lines)}, {"ours", card.ours}};
     }
 }
 

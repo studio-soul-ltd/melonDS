@@ -334,7 +334,7 @@ public:
     // message, or empty)
     QJsonObject controlState(melonDS::NDS* nds);
     // control port team_preview_pick: Pick four's picks straight in (an error message, or empty)
-    void setHpBoxSize(int v) { std::lock_guard<std::mutex> lock(mutex); battle.hpBoxSize = std::clamp(v, 0, 4); stateVersion++; }   // tests: the setting, for now
+    void setHpBoxSize(int v) { std::lock_guard<std::mutex> lock(mutex); battle.setHpBoxSize(v); stateVersion++; }   // tests: the setting, for now
     QString teamPreviewPick(const std::vector<int>& picks) { std::lock_guard<std::mutex> lock(mutex); return teamPreview.testPick(picks); }
     // control port new_game_pick: the setup page's switches (and Start) straight in
     QString newGamePick(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); return newGame.testPick(a); }
