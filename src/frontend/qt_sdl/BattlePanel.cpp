@@ -1146,19 +1146,12 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     // (IRON_SKIP_INTRO=1, tools/events/debug.py): Select held while the game starts, which
     // quick_continue.cpp reads as "skip the introduction" (a new game only: Nate, a boy, and Hugh)
     if (skipIntro && nds->NumFrames < 600) mask &= ~(1u << 2);
-    // quick start: the loading screen, the list's front, plays the DS itself (LoadingScreen::drive:
-    // A through the logos, the title and Continue)
-    if (loadingScreen.up())
-    {
-        loadingScreen.drive(mask, routeDex.inField());
-        return;
-    }
     if (xPressFrames > 0)   // openXMenu(): the game's X, held 4 frames
     {
         xPressFrames--;
         mask &= ~(1u << 10);
     }
-    buttonsScreens(nds, mask);   // the list, front to back
+    buttonsScreens(nds, mask);   // the list, front to back (quick start's cover, the front, takes them all)
     noteScreenFacts();           // (the season card, training: either may have changed)
 }
 

@@ -11,12 +11,13 @@
 
     Two App screens (AppScreen.h; Refactor 6b step 6), owned by the App shell: the cover itself
     (LoadingScreen: the front of the shell's list, covering everything) and its fade
-    (LoadingFade: the back of the list, under every other screen, design D2). Two needs are still
-    the shell's own calls: it begins when the game has just been loaded (begin()), and it drives
-    the DS buttons itself (drive(): in gamepad(), next to the route Pokedex's zone update it
-    needs). It ends in its frame() (just after the battle's read, AppShell::frameAfterRead).
+    (LoadingFade: the back of the list, under every other screen, design D2). One need is still
+    the shell's own call: it begins when the game has just been loaded (begin()). It ends in its
+    frame() (just after the battle's read, AppShell::frameAfterRead). While up it takes every DS
+    button (buttons(): a cover, the list's front): the player's own wait, and none is pressed (the
+    ROM continues the save by itself; the .cpp says why no A).
 
-    Threads: begin() / frame() / drive() on the emulator thread, paint() / state() on the GUI
+    Threads: begin() / frame() / buttons() on the emulator thread, paint() / state() on the GUI
     thread, all with the shell's mutex held.
 */
 #ifndef LOADINGSCREEN_H
@@ -41,10 +42,8 @@ public:
     // Emulator thread, every frame while up: it ends after 20 frames in a row on the map, 90 s
     // of game time or in a battle (the cover starts fading, the sound fades in from silence)
     void frame(const AppFrame& f) override;
-    // Emulator thread, while up: the DS buttons (active low). A every 12 frames (held 4) through
-    // the logos, the title and Continue; nothing once on the map (inField); the player's own
-    // buttons wait meanwhile
-    void drive(melonDS::u32& mask, bool inField) const;
+    // Emulator thread, while up: every DS button is its own (the shell's walk gives the game none)
+    bool buttons(const AppFrame&, melonDS::u32&, const AppButtons&) override { return true; }
 
     bool visible() const override { return isUp; }
     bool covers() const override { return true; }

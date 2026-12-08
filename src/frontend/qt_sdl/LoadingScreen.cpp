@@ -33,12 +33,18 @@ void LoadingScreen::frame(const AppFrame& f)
     }
 }
 
-void LoadingScreen::drive(u32& mask, bool inField) const
-{
-    const u32 BtnA = 1 << 0;
-    mask = 0xFFF;
-    if (!inField && frameCount % 12 < 4) mask &= ~BtnA;
-}
+// No button at all, the player's own included (card gst1wl17, 2026-12-08). The A presses this used to
+// make (every 12 frames until inField) date from the first quick start (2026-11-25), which pressed
+// through the logos, the title and the main menu. Minutes later the ROM's boot hook
+// (src/code/save/quick_continue.cpp, "Straight into the game") began queueing Continue's proc itself
+// whenever quick start can run (SkipTitle on, so L + R is never held at boot), and Continue's proc
+// goes on to the map with no input. The app check before it (AppSignal.cpp) is answered through its
+// mailbox. So the presses only did harm: inField comes from a zone mailbox found by a RAM scan every
+// 120 frames, so the map took input for up to ~2 s before they stopped, and an A there talked to
+// whoever the player faced (the dev save's Gym cleaner said his after-battle line by itself).
+// Anything that would wait for A under the cover (a save error message, say) is now shown to the
+// player when the cover gives up (5400 frames) instead of being pressed through unseen.
+// (LoadingScreen::buttons in the header: it takes them all.)
 
 void LoadingScreen::paint(QPainter& p, const AppView& v)
 {
