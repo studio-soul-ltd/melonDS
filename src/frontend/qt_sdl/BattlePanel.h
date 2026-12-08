@@ -394,7 +394,12 @@ private:
     // gamepad() ..., so each walk is called at fixed places in those chains, for the piece of the
     // list that sits there (a Part, named below): no order changes.
     std::vector<AppScreen*> screens{&loadingFade, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
-    std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
+    // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1).
+    // Until branch 2 it holds only the title: the other listed screens' frame steps are still
+    // called by hand at their places in frame(), between the shell's own steps (the loading
+    // screen's step(), Test battles' update() with its own Frame, the report note's expire()), and
+    // move onto frame() with the BattlePanel's read / store / runGame split.
+    std::vector<AppScreen*> frameOrder{&titleScreen};
     // A piece of the list: first..last, both in it, first behind last (until branch 2 deletes the
     // old chains). Every piece the shell walks is one of these; each is checked as the shell is
     // made (a piece not in the list in that order stops the app: part()).
