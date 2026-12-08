@@ -48,6 +48,12 @@ RoundMenu::Situation RoundMenu::now() const
     return situation ? situation() : Situation();   // (a paint can come before the shell's first frame set it)
 }
 
+bool RoundMenu::visible() const
+{
+    const Situation s = now();
+    return s.scene == GameScene::Battle || (s.scene == GameScene::Field && !s.seasonCard && !s.training);
+}
+
 int RoundMenu::first() const
 {
     // in battle only Debug report and Capture frames (the rest needs the map); in a test battle
@@ -131,7 +137,7 @@ void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
 {
     const Situation s = now();
     const char* items[Items];
-    Labels(items, place.inCoop, s.inBattle && s.testBattle, place.inDevRoom);
+    Labels(items, placeNow.inCoop, s.inBattle && s.testBattle, placeNow.inDevRoom);
     stepFling();
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -199,9 +205,11 @@ void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
     p.restore();
 }
 
-int RoundMenu::paintButton(QPainter& p, int winW, int winH, const Place& at)
+// (was the first half of paintButton: the place, then the drawing)
+void RoundMenu::layout(const AppView& v)
 {
-    place = at;
+    const int winW = v.winW, winH = v.winH;
+    const Place& at = placeNow;
     const bool inBattle = now().inBattle;
     int d = std::max(28, int(winH * 0.085)), m = int(winH * 0.03);
     // clear of a phone's rounded corner and cutout (TouchControls::Insets; nothing on a PC)
@@ -241,6 +249,20 @@ int RoundMenu::paintButton(QPainter& p, int winW, int winH, const Place& at)
             buttonRect = spot.toRect();
         }
     }
+    buttonD = d;
+}
+
+void RoundMenu::paint(QPainter& p, const AppView& v)
+{
+    p.setRenderHint(QPainter::Antialiasing);   // (the shell's paintMenu sets it too)
+    paintButton(p);
+    paintOpen(p, v.winW, v.winH, v.game.inBattle || v.phone);
+}
+
+void RoundMenu::paintButton(QPainter& p)
+{
+    const bool inBattle = now().inBattle;
+    const int d = buttonD;
     // The fold (2026-12-02, docs/MENUS.md): on the map the feature menu lives in the X menu's
     // Duotone row, so a PC (X key / button) has no round button there; a phone keeps it as a
     // shortcut that opens the X menu (no X button without a controller). In battle: as before.
@@ -260,8 +282,7 @@ int RoundMenu::paintButton(QPainter& p, int winW, int winH, const Place& at)
         int y = buttonRect.center().y() + k * d / 5;
         p.drawLine(buttonRect.x() + d * 0.3, y, buttonRect.right() - d * 0.3, y);
     }
-    for (QRect& r : itemRects) r = QRect();
-    return d;
+    for (QRect& r : itemRects) r = QRect();   // (paintOpen sets them again)
 }
 
 void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
@@ -272,7 +293,7 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     {
         const Situation s = now();
         const char* items[Items];
-        Labels(items, place.inCoop, s.inBattle && s.testBattle, place.inDevRoom);
+        Labels(items, placeNow.inCoop, s.inBattle && s.testBattle, placeNow.inDevRoom);
         const char* keys[Items] = {"T", "P", "Shift", "", "", "", "B", "F11", "", "F10"};
         int ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
         // in battle only Debug report, Save battle log and Capture frames (the rest needs the map)
@@ -322,8 +343,9 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     }
 }
 
-bool RoundMenu::buttons(u32 pressed)
+bool RoundMenu::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
+    const u32 pressed = b.pressed;
     if (!open || !PhoneLayout()) return false;
     // the phone menu: the D-pad walks the tiles (Up from the top row: Close), A picks, B closes;
     // the game gets no buttons meanwhile (the PC's menu leaves them to the game, as before)
@@ -351,8 +373,19 @@ bool RoundMenu::buttons(u32 pressed)
     return true;
 }
 
-bool RoundMenu::press(int x, int y)
+bool RoundMenu::press(QPoint at)
 {
+    if (buttonRect.contains(at))
+    {
+        // on the map (a phone: the PC has no round button there) it's a shortcut to the X
+        // menu, which holds what it used to open; in battle its own small menu
+        if (!now().inBattle) { if (openX) openX(); }
+        else setOpen(!open);
+        host.redraw();
+        return true;
+    }
+    // the open menu: a phone's decided when lifted, a PC row now
+    const int x = at.x(), y = at.y();
     if (!open) return false;
     if (PhoneLayout())
     {
@@ -379,8 +412,9 @@ bool RoundMenu::press(int x, int y)
 }
 
 // a drag scrolls the phone page's tiles (when they don't fit)
-void RoundMenu::dragTo(int y)
+void RoundMenu::drag(QPoint at)
 {
+    const int y = at.y();   // (only while open and touched)
     if (!open || !touch.on) return;
     int dy = y - touch.start.y();
     if (!touch.dragged && std::abs(dy) < std::max<qreal>(10, pitch * 0.2)) return;
@@ -393,8 +427,10 @@ void RoundMenu::dragTo(int y)
         touch.samples.erase(touch.samples.begin());
 }
 
-void RoundMenu::release(int x, int y)
+void RoundMenu::release(QPoint at, bool)
 {
+    if (!touch.on) return;   // a phone page: a tap acts, a flick rolls
+    const int x = at.x(), y = at.y();   // ((-1, -1): lost)
     const bool isTap = open && !touch.dragged && !touch.stoppedFling && x >= 0 && y >= 0;   // (x < 0: lost)
     if (open && touch.dragged && touch.samples.size() >= 2)
     {
@@ -414,10 +450,12 @@ void RoundMenu::release(int x, int y)
     ver++;
 }
 
-void RoundMenu::wheelBy(int steps)
+bool RoundMenu::wheel(int steps)
 {
+    if (!open || !PhoneLayout()) return false;   // (the PC's rows don't scroll)
     scroll = std::clamp<qreal>(scroll + steps * pitch, 0, maxScroll);
     ver++;
+    return true;
 }
 
 RoundMenu::Hits RoundMenu::hits() const
@@ -457,7 +495,7 @@ QJsonObject RoundMenu::state() const
 
 // (no acts: tests open it with the control port's menu command and tap it with panel_click.
 // The answer names no control command: the player build must hold none of their names, check.py app)
-QString RoundMenu::act(AppHost&, const QJsonObject& args)
+QString RoundMenu::act(const QJsonObject& args)
 {
     return QString("the round button's menu has no act '%1'").arg(args["act"].toString());
 }

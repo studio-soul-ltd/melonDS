@@ -1,0 +1,154 @@
+/*
+    Duotone App screens for melonDS (GPL-3.0, same as melonDS).
+
+    An App screen is one thing the App shell (AppShell, BattlePanel.h) draws over the game and
+    gives taps, keys and buttons to: the title, the loading screen, the Settings page, the battle
+    panel ... (the glossary's word; Refactor 6b, card bw2l5rzc, design
+    docs/handover/2026-12-08-refactor-6b-design.md section 2).
+
+    The shell keeps them in one list, back to front (AppShell::screens):
+      - drawing walks it back to front, from the front-most visible screen that covers() the rest;
+      - a press, the DS buttons, the wheel and typed keys walk it front to back: the first screen
+        that takes it ends the walk, and so does a screen that takesEveryTap() or covers(). An
+        every-tap screen takes every tap and wheel step (D1, D12); a typed key it doesn't use
+        goes nowhere behind it but still reaches the emulator, where the keyboard plays the DS
+        buttons (AppShell::WalkEnd::Stopped);
+      - drag and release go only to the screen that took the press.
+    Reading the game each frame has its own order (AppShell::frameOrder), not the drawing order.
+
+    Threads and the lock: every call is made with the shell's mutex held. A screen never locks it
+    and never calls the shell's public (locking) methods; what it needs from the shell it asks
+    through AppShellHost. frame() / buttons() run on the emulator thread, the rest on the GUI
+    thread (paint() on the OpenGL view's thread on a phone).
+
+    For C++ beginners: "virtual ... = 0" is a method every screen must write; the others have a
+    default here (do nothing / take nothing), so a screen writes only what it uses.
+*/
+
+#ifndef APPSCREEN_H
+#define APPSCREEN_H
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <QJsonObject>
+#include <QPainter>
+#include <QPoint>
+#include <QRectF>
+#include <QString>
+#include <QTransform>
+
+#include "GameFacts.h"
+#include "BattleDraw.h"   // (PanelStyle::PlayerTheme: the player's colours)
+#include "types.h"
+
+class EmuInstance;
+namespace melonDS { class NDS; }
+
+// Where a screen is laid out. The shell turns it into a rect (AppView::area) before each paint.
+enum class AppArea
+{
+    Window,   // the whole window
+    Safe,     // clear of a phone's on-screen controls (TouchControls::SafeArea); the whole window on a PC
+    Intro,    // the new game's start (TouchControls::IntroArea)
+    Full      // the window less a phone's cutout (TouchControls::FullArea)
+};
+
+// What is being painted (the shell's and the battle panel's AppShell::picture; AppView::picture).
+enum class AppPicture
+{
+    Window,      // the window itself: tap areas may be kept
+    Recording,   // a screenshot or the recorder: a picture of the window at another size
+    Shot         // a test's panel_shot: laid out as a window of that size
+};
+
+// The window as one paint or one tap sees it.
+struct AppView
+{
+    int winW = 0, winH = 0;
+    QRectF area;                     // this screen's area() as a rect
+    bool phone = false;              // PhoneLayout()
+    bool upright = false;            // winH > winW
+    AppPicture picture = AppPicture::Window;
+    QTransform topScreen;            // DS top-screen pixels -> window pixels
+    bool topScreenShown = true;
+    GameFacts game;                  // what the game is doing (GameFacts.h)
+    bool keeps() const { return picture == AppPicture::Window; }   // tap areas may be kept
+};
+
+// One emulated frame (emulator thread).
+struct AppFrame
+{
+    melonDS::NDS* nds = nullptr;
+    EmuInstance* inst = nullptr;
+    GameFacts game;
+};
+
+// The DS buttons of one frame as the shell saw them change, both active high (a 1 bit is a
+// button): pressed = just pressed this frame, held = held now. (The DS's own mask, the `mask` a
+// screen takes buttons from, is active low: the shell flips it once, AppShell::buttonsScreens.)
+struct AppButtons { melonDS::u32 pressed = 0, held = 0; };
+
+// What a screen may ask of the shell (the lock is already held when the screen asks).
+class AppShellHost
+{
+public:
+    virtual ~AppShellHost() = default;
+    virtual void redraw() = 0;                    // the window's picture changed: draw it again
+    virtual void showGameScreen(int how) = 0;     // the window's bottom screen: +1 show, +2 at 16:9, -1 back
+    virtual void touchScreen(bool show) = 0;      // portrait: slide the touch screen up (true) / down (false)
+    virtual bool openMenu(melonDS::u16 id) = 0;   // one of our Menus by its number (MenuScreens::openLocal)
+    virtual void activate(int item) = 0;          // what a round-menu item / a Duotone row does
+    virtual const std::string& dataDir() const = 0;            // the ROM's folder
+    virtual const PanelStyle::PlayerTheme& theme() const = 0;  // this player's colours
+};
+
+class AppScreen
+{
+public:
+    virtual ~AppScreen() = default;
+    virtual const char* name() const = 0;   // its key in the control port's state, the flight recorder, tap tests
+
+    // --- emulator thread ---
+    virtual void load(const std::string& romDir) { (void)romDir; }   // once the ROM's folder is known
+    virtual void frame(const AppFrame& f) { (void)f; }               // read the game (AppShell::frameOrder)
+    // The DS buttons, front to back. Take a button from the game by setting its bit in mask; return
+    // true = every button is mine (the game gets none, nobody behind is asked). Also called while
+    // hidden, so a screen can note what is held.
+    virtual bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) { (void)f; (void)mask; (void)b; return false; }
+    virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile (asked while hidden too)
+
+    // --- what the shell asks (either thread) ---
+    virtual bool visible() const = 0;                     // draws something now
+    virtual bool covers() const { return false; }         // nothing behind is drawn or tapped
+    virtual bool takesEveryTap() const { return false; }  // every tap, key and wheel step is mine while visible
+    virtual bool takesEveryFinger() const { return false; }   // multi-touch: every finger goes to fingers()
+    virtual bool hidesControls(const AppView& v) const { (void)v; return false; }   // a phone's on-screen controls hidden
+    virtual AppArea area() const { return AppArea::Window; }
+    virtual melonDS::u32 version() const { return 0; }    // changes when what it shows changed (asked while hidden too)
+    virtual bool animating() { return false; }            // moves by itself: keep redrawing (asked while hidden too)
+
+    // --- GUI thread ---
+    virtual void layout(const AppView& v) { (void)v; }    // rects another screen needs, before any paint
+    virtual void paint(QPainter& p, const AppView& v) = 0;
+    // A Recording / Shot paint keeps the window's tap areas: the shell calls saveHits() on every
+    // screen in the list before the whole picture (before any layout() and its own clears) and
+    // restoreHits() after it (AppShell::paintKeeping; design section 8, risk 6)
+    virtual void saveHits() {}
+    virtual void restoreHits() {}
+    virtual bool wantsPoint(QPoint at) const { (void)at; return takesEveryTap(); }   // a part of mine is there (no side effects)
+    virtual bool press(QPoint at) { (void)at; return takesEveryTap(); }              // true = taken (drag / release come here)
+    virtual void drag(QPoint at) { (void)at; }
+    virtual void release(QPoint at, bool lost) { (void)at; (void)lost; }            // lost = the finger vanished
+    virtual bool wheel(int steps) { (void)steps; return false; }
+    virtual void fingers(const std::vector<std::pair<int, QPointF>>& down) { (void)down; }
+    virtual bool tapAnywhere() { return false; }          // a tap nothing took: A when a message waits
+    virtual bool key(int qtKey, const QString& text) { (void)qtKey; (void)text; return false; }
+
+    // --- tests (the control port) ---
+    virtual QJsonObject state() const { return QJsonObject(); }
+    virtual QString act(const QJsonObject& args) { (void)args; return QString("%1 has no acts").arg(name()); }
+};
+
+#endif // APPSCREEN_H

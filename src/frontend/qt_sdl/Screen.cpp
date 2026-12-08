@@ -1255,17 +1255,14 @@ void ScreenPanelNative::paintContent(QPainter& painter, const QRect& rect, bool 
         // Duotone: the on-screen DS buttons (Android build), then the overlays on top, in
         // window coordinates
         painter.resetTransform();
-        // (over stat training / the route Pokedex, which are played with them, they go on top)
-        bool controlsOnTop = emuInstance->battlePanel.fullOverlay();
         bool controlsShown = showTouchControls && !emuInstance->battlePanel.trainingOpen()   // training: own targets
                              && !emuInstance->battlePanel.hidesControls()           // choice screens, touch lists: swipes and taps
                              && !portraitOverlay                                    // portrait: the touch screen replaces them
                              && !IronStick::PadHidesTouch();                        // a controller in use (Android)
         if (!controlsShown) stickRelease();   // (the on-screen stick lets go when they hide)
         bool face = !emuInstance->battlePanel.menuShown();
-        if (controlsShown && !controlsOnTop) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward);
+        if (controlsShown) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward);
         emuInstance->battlePanel.paint(painter, width(), height());
-        if (controlsShown && controlsOnTop) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward);
     }
 
     osdUpdate();

@@ -77,10 +77,10 @@ bool MenuSaveWanted() { return g_saveWanted; }
 bool MenuSaveBubble() { return g_saveBubble; }
 void MenuSaveSetWanted(bool on) { g_saveWanted = on; }
 
-class MenuSave : public AppScreen
+class MenuSave : public Menu
 {
 public:
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         Data d;
         d.phase = r.d8(SaveData::OffPhase);
@@ -90,8 +90,8 @@ public:
         d.savedFrames = r.d32(SaveData::OffSavedFrames);
         d.zone = r.d16(SaveData::OffZone);
         d.dex = r.d16(SaveData::OffDex);
-        if (u32 tc = r.d32(SaveData::OffTrainerCard); AppReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
-        if (u32 pi = r.d32(SaveData::OffPlayerInfo); AppReader::ram(pi))
+        if (u32 tc = r.d32(SaveData::OffTrainerCard); MenuReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
+        if (u32 pi = r.d32(SaveData::OffPlayerInfo); MenuReader::ram(pi))
         {
             for (int i = 0; i < 8; i++)
             {
@@ -101,8 +101,8 @@ public:
             }
             d.rosa = r.rd8(pi + 0x1D) == 1;
         }
-        if (u32 pt = r.d32(SaveData::OffPlayTime); AppReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
-        if (u32 party = r.d32(SaveData::OffParty); AppReader::ram(party))
+        if (u32 pt = r.d32(SaveData::OffPlayTime); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
+        if (u32 party = r.d32(SaveData::OffParty); MenuReader::ram(party))
         {
             for (const DuoMon& g : GameData::Party(r.nds, party))
                 d.party.push_back(g.egg ? 0 : g.species);
@@ -110,12 +110,12 @@ public:
         if (!r.d32(SaveData::OffGameData)) return false;
         // the game's save writer, while it saves (the ring's progress)
         d.wStep = -1;
-        if (u32 sc = r.rd32(SaveControlPtr); AppReader::ram(sc))
-            if (u32 w = r.rd32(sc + 0x10); AppReader::ram(w))
+        if (u32 sc = r.rd32(SaveControlPtr); MenuReader::ram(sc))
+            if (u32 w = r.rd32(sc + 0x10); MenuReader::ram(w))
             {
                 d.wStep = r.rd8(w + 0x18);
                 d.wBlock = int(r.rd32(w + 0x14));
-                if (u32 tab = r.rd32(w + 0x2C); AppReader::ram(tab)) d.wBlocks = int(r.rd32(tab + 4));
+                if (u32 tab = r.rd32(w + 0x2C); MenuReader::ram(tab)) d.wBlocks = int(r.rd32(tab + 4));
             }
         if (d.phase == PhaseSaving || d.phase == PhaseStarting || d.phase == PhaseSaved)
         {
@@ -191,7 +191,7 @@ public:
         return running && (data.phase == PhaseConfirm || data.phase == PhaseStarting || data.phase == PhaseSaving || data.phase == PhaseSaved);
     }
 
-    void pad(AppHost& h, const AppPad& p) override
+    void pad(MenuHost& h, const MenuPad& p) override
     {
         if (data.phase != PhaseConfirm || running) return;   // (saving: nothing to choose; it closes by itself)
         if (p.b) { h.answer(CmdSaveBack); return; }
@@ -205,7 +205,7 @@ public:
         if (p.a) { padShown = true; choose(h, focus); }
     }
 
-    void lift(AppHost& h, QPointF from, QPointF to) override
+    void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         if (data.phase != PhaseConfirm || running) return;
         auto hit = [&](QPointF pt) -> int {
@@ -222,7 +222,7 @@ public:
         choose(h, a);
     }
 
-    bool key(AppHost& h, int qtKey, const QString& text) override
+    bool key(MenuHost& h, int qtKey, const QString& text) override
     {
         (void)text;
         if (data.phase != PhaseConfirm || running) return true;
@@ -235,7 +235,7 @@ public:
 
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
 
-    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
         QPointF head;
         qreal ds = 0;
@@ -256,7 +256,7 @@ public:
         paintPanel(p, c, h, keep);
     }
 
-    void paintPanel(QPainter& p, const Canvas& c, AppHost& h, bool keep)
+    void paintPanel(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     {
         const Theme& t = h.theme();
         const QColor acc = t.accent(AccentSave);
@@ -414,7 +414,7 @@ public:
     }
 
     // menu_act: {"act": "save"}, {"act": "cancel"}
-    QString act(AppHost& h, const QJsonObject& a) override
+    QString act(MenuHost& h, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "save_style") { g_saveBubble = a["style"].toString() != "panel"; h.redraw(); return {}; }
@@ -425,10 +425,10 @@ public:
     }
 
     // The Save question beside the player (concept C, build/mockups/D/C-beside-player.html): a
-    // speech bubble over the player's head (AppHost::playerHead: the co-op name tag's mapping) with
+    // speech bubble over the player's head (MenuHost::playerHead: the co-op name tag's mapping) with
     // their portrait, "Save here?" and Save / No; while the game saves, a ring of lights round their
     // feet lights up with the game's own writer (writerProgress), then "Saved!" with sparkles.
-    void paintBubble(QPainter& p, const Canvas& c, AppHost& h, bool keep, QPointF head, qreal ds)
+    void paintBubble(QPainter& p, const Canvas& c, MenuHost& h, bool keep, QPointF head, qreal ds)
     {
         const Theme& t = h.theme();
         const QColor acc = t.accent(AccentSave);
@@ -729,7 +729,7 @@ private:
         std::vector<int> party;
     };
 
-    void choose(AppHost& h, int i)
+    void choose(MenuHost& h, int i)
     {
         message.clear();
         if (i == 0) { running = true; h.answer(CmdSaveRun); }
@@ -746,7 +746,7 @@ private:
         const QString place = GameData::Text(DUO_TEXT_ZONE_PLACE, data.zone);
         return place.isEmpty() ? QString("Unova") : place;
     }
-    QString lastSaved(AppHost& h)
+    QString lastSaved(MenuHost& h)
     {
         const int slot = h.saveSlot();
         QString when;

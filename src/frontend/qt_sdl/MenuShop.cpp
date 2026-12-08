@@ -96,11 +96,11 @@ QRectF ShopArea(const MenuStyle::Canvas& c)
 
 }
 
-class MenuShop : public AppScreen
+class MenuShop : public Menu
 {
 public:
     // ---- the game's data (emulator thread) ----
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         Data d;
         d.part = r.d8(ShopData::OffPart);
@@ -126,16 +126,16 @@ public:
             if (d.kind != 0) return false;   // Battle Points / Join Avenue: the game's own shop
             const int count = r.d16(ShopData::OffCount);
             const u32 items = r.d32(ShopData::OffItems);
-            if (count < 1 || count > 45 || !AppReader::ram(items)) return false;
+            if (count < 1 || count > 45 || !MenuReader::ram(items)) return false;
             for (int i = 0; i < count; i++)
                 d.stock.push_back({r.rd16(items + 8 * i), r.rd32(items + 8 * i + 4), i});
         }
         else return false;
-        if (AppReader::ram(d.moneyBlock)) { d.money = r.rd32(d.moneyBlock); d.badges = __builtin_popcount(r.rd32(d.moneyBlock + 4)); }
-        if (u32 pi = r.d32(ShopData::OffPlayerInfo); AppReader::ram(pi)) d.rosa = r.rd8(pi + 0x1D) == 1;
-        if (u32 gd = r.d32(ShopData::OffGameData); AppReader::ram(gd)) d.zone = r.rd16(gd + 0x114);
+        if (MenuReader::ram(d.moneyBlock)) { d.money = r.rd32(d.moneyBlock); d.badges = __builtin_popcount(r.rd32(d.moneyBlock + 4)); }
+        if (u32 pi = r.d32(ShopData::OffPlayerInfo); MenuReader::ram(pi)) d.rosa = r.rd8(pi + 0x1D) == 1;
+        if (u32 gd = r.d32(ShopData::OffGameData); MenuReader::ram(gd)) d.zone = r.rd16(gd + 0x114);
         // the Bag: how many of each, and the sell pockets in the Bag's order
-        if (AppReader::ram(d.bag))
+        if (MenuReader::ram(d.bag))
         {
             auto readPocket = [&](const Pocket& pk, std::vector<std::pair<u16, u16>>* out) {
                 std::vector<u8> raw(size_t(pk.size) * 4);
@@ -190,7 +190,7 @@ public:
         flash = QString();
     }
 
-    void pad(AppHost& host, const AppPad& p) override
+    void pad(MenuHost& host, const MenuPad& p) override
     {
         if (data.part == PartMenu)
         {
@@ -234,7 +234,7 @@ public:
         if (p.a) openSheet(host, cards);
     }
 
-    void paint(QPainter& p, const Canvas& c, AppHost& host, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override
     {
         Hits h;
         if (data.part == PartMenu) paintMenu(p, c, host, h);
@@ -243,21 +243,21 @@ public:
     }
 
     // the grid follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
-    void press(AppHost& host, QPointF at) override
+    void press(MenuHost& host, QPointF at) override
     {
         if (data.part != PartMenu && !sheet && sc.press(at, hits.grid, hits.bar)) host.redraw();
     }
-    void drag(AppHost& host, QPointF, QPointF to) override
+    void drag(MenuHost& host, QPointF, QPointF to) override
     {
         if (sc.drag(to)) host.redraw();
     }
-    void wheel(AppHost& host, int steps) override
+    void wheel(MenuHost& host, int steps) override
     {
         if (data.part != PartMenu && !sheet) { sc.wheel(steps); host.redraw(); }
     }
     bool animating() override { return data.part != PartMenu && sc.moving(); }
 
-    void lift(AppHost& host, QPointF from, QPointF to) override
+    void lift(MenuHost& host, QPointF from, QPointF to) override
     {
         if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
         auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
@@ -293,11 +293,11 @@ public:
             }
     }
 
-    bool key(AppHost& host, int qtKey, const QString& text) override
+    bool key(MenuHost& host, int qtKey, const QString& text) override
     {
         if (qtKey == Qt::Key_Escape)
         {
-            AppPad b;
+            MenuPad b;
             b.b = true;
             pad(host, b);
             return true;
@@ -373,7 +373,7 @@ public:
     // menu_act: {"act": "menu", "choice": "buy" | "sell" | "bye"}; {"act": "tab", "to": n | name};
     // {"act": "buy", "item": id, "qty": n} / {"act": "sell", "item": id, "qty": n} (as the sheet's
     // Buy / Sell); {"act": "open", "item": id} (the sheet); {"act": "leave"}; "close" is the framework's
-    QString act(AppHost& host, const QJsonObject& a) override
+    QString act(MenuHost& host, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "menu")
@@ -585,24 +585,24 @@ private:
     void setQty(int v, int max) { qty = std::clamp(v, 1, std::max(1, max)); }
 
     // ---- actions ----
-    void menuChoose(AppHost& host, int i)
+    void menuChoose(MenuHost& host, int i)
     {
         // Buy and Sell both open the game's shop (its Buy, uid 2); Sell then shows this page selling
         if (i == 0 || i == 1) { wantSell = i == 1; host.answer(IronMailbox::Menu::CmdChoose, 2); }
         else bye(host, false);
     }
-    void bye(AppHost& host, bool b)
+    void bye(MenuHost& host, bool b)
     {
         visited = false;
         if (b) host.close();                          // as B on the game's list (-2)
         else host.answer(IronMailbox::Menu::CmdChoose, 255); // "See ya!"
     }
-    void leave(AppHost& host)
+    void leave(MenuHost& host)
     {
         sheet = false;
         host.close();   // the game's step 13: back to the clerk
     }
-    void openSheet(AppHost& host, const std::vector<Card>& cards)
+    void openSheet(MenuHost& host, const std::vector<Card>& cards)
     {
         if (focus < 0 || focus >= int(cards.size())) return;
         const Card& cd = cards[focus];
@@ -617,12 +617,12 @@ private:
         sheetFocus = 1;
         host.redraw();
     }
-    void confirm(AppHost& host, const std::vector<Card>& cards)
+    void confirm(MenuHost& host, const std::vector<Card>& cards)
     {
         if (focus < 0 || focus >= int(cards.size())) return;
         sendDeal(host, cards[focus], qty);
     }
-    void sendDeal(AppHost& host, const Card& cd, int n)
+    void sendDeal(MenuHost& host, const Card& cd, int n)
     {
         if (selling) host.answer(CmdShopSell, u32(cd.item), u32(n));
         else host.answer(CmdShopBuy, u32(cd.index), u32(n), u32(cd.item));
@@ -644,7 +644,7 @@ private:
     }
 
     // ---- drawing ----
-    void paintMenu(QPainter& p, const Canvas& c, AppHost& host, Hits& h)
+    void paintMenu(QPainter& p, const Canvas& c, MenuHost& host, Hits& h)
     {
         const Theme& t = host.theme();
         const QRectF A = ShopArea(c);
@@ -752,7 +752,7 @@ private:
         p.restore();
     }
 
-    void paintPage(QPainter& p, const Canvas& c, AppHost& host, Hits& h)
+    void paintPage(QPainter& p, const Canvas& c, MenuHost& host, Hits& h)
     {
         const bool dealer = IsDealer(data.shopId) && !selling;
         // the dealer's page in pink (the Rosa tokens), else the player's

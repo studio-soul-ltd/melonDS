@@ -81,7 +81,7 @@ qreal Hash(int i, int k)
 
 void MenuBeatenSetPlayerState(u32 ps) { g_playerState = ps; }
 
-class MenuBeaten : public AppScreen
+class MenuBeaten : public Menu
 {
 public:
     struct Mon { int species = 0, level = 0; bool egg = false; };
@@ -93,10 +93,10 @@ public:
         std::vector<Mon> party;
     };
 
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         const u32 ps = g_playerState;
-        if (!AppReader::ram(ps)) return true;   // (nothing new to read: keep what it showed)
+        if (!MenuReader::ram(ps)) return true;   // (nothing new to read: keep what it showed)
         const u32 gd = ps - 0x114;
         Data d;
         const u32 info = gd + 0x134;
@@ -108,13 +108,13 @@ public:
         }
         d.rosa = r.rd8(info + 0x1D) == 1;
         if (const char* sx = getenv("IRON_PANEL_SEX")) d.rosa = std::atoi(sx) == 1;
-        if (u32 pt = r.rd32(gd + 0x2F0); AppReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); }
-        if (u32 ew = r.rd32(gd + 0x1AC); AppReader::ram(ew))
+        if (u32 pt = r.rd32(gd + 0x2F0); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); }
+        if (u32 ew = r.rd32(gd + 0x1AC); MenuReader::ram(ew))
         {
             d.badges = __builtin_popcount(r.rd32(ew + 0x1204) & 0xFF);
             for (u32 b = 0; b < 84; b++) d.caught += __builtin_popcount(r.rd8(ew + 0x1500 + 8 + b));
         }
-        if (u32 party = r.rd32(gd + 0x194); AppReader::ram(party))
+        if (u32 party = r.rd32(gd + 0x194); MenuReader::ram(party))
         {
             for (const DuoMon& g : GameData::Party(r.nds, party))
             {
@@ -131,14 +131,14 @@ public:
 
     bool ready() const { return NowMs() - openedAt >= LockMs; }
 
-    void pad(AppHost& h, const AppPad& p) override
+    void pad(MenuHost& h, const MenuPad& p) override
     {
         if ((p.a || p.b || p.start) && ready()) h.close();
     }
 
     bool animating() override { return true; }   // confetti, rays, the badge's shine
 
-    void lift(AppHost& h, QPointF from, QPointF to) override
+    void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         // a tap anywhere once it's ready (the page has one answer: Keep exploring)
         (void)from;
@@ -147,7 +147,7 @@ public:
         if (ready()) h.close();
     }
 
-    bool key(AppHost& h, int qtKey, const QString& text) override
+    bool key(MenuHost& h, int qtKey, const QString& text) override
     {
         (void)text;
         if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter || qtKey == Qt::Key_Escape || qtKey == Qt::Key_Space)
@@ -169,7 +169,7 @@ public:
                            {"lifts", lifts}, {"lift_at", QJsonArray{liftAt.x(), liftAt.y()}}};
     }
 
-    QString act(AppHost& h, const QJsonObject& a) override
+    QString act(MenuHost& h, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "close" || what == "keep") { h.close(); return {}; }
@@ -177,7 +177,7 @@ public:
         return "unknown act (close, replay)";
     }
 
-    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
         const Theme& t = h.theme();
         const qint64 now = NowMs();
@@ -405,7 +405,7 @@ private:
     QImage logo;
     bool logoTried = false;
 
-    void loadPictures(AppHost& h)
+    void loadPictures(MenuHost& h)
     {
         if (logoTried) return;
         logoTried = true;
@@ -422,7 +422,7 @@ private:
     }
 
     // a PC icon's first frame (GameData: the one icon cache)
-    static QImage icon(AppHost&, int sp) { return GameData::MonIcon(sp); }
+    static QImage icon(MenuHost&, int sp) { return GameData::MonIcon(sp); }
 
     // slow light rays turning behind the badge
     void paintRays(QPainter& p, const Canvas& c, QPointF at, qreal T, const QColor& you)

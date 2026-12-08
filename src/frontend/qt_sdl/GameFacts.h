@@ -1,0 +1,35 @@
+/*
+    Duotone: GameFacts, what the game is doing, as every App screen sees it (GPL-3.0, same as
+    melonDS). Refactor 6b (card bw2l5rzc; design docs/handover/2026-12-08-refactor-6b-design.md
+    section 2): filled by the App shell (AppShell, BattlePanel.h) once a frame, read under its lock.
+*/
+#ifndef GAMEFACTS_H
+#define GAMEFACTS_H
+
+#include "types.h"
+
+// What the game is doing, as every App screen sees it (Refactor 6b, card bw2l5rzc; design
+// docs/handover/2026-12-08-refactor-6b-design.md section 2). The shell fills it once a frame on the
+// emulator thread from the battle's read and its own (the field event, the new-game settings), and
+// every reader holds the shell's lock. inBattle / battleLoaded are copies of the battle's snapshot
+// (BattlePanel::State), stored with it, so the two never disagree.
+enum class GameScene
+{
+    Other,              // none of the below (the title, a menu screen's game, the intro ...)
+    Field,              // on a map outside battle
+    StarterScene,       // Bianca's starter scene: the window shows the bottom screen, nothing over it
+    BattleIntro,        // the battle's code runs but its menu doesn't exist yet: Pokemon sent out
+    Battle,             // a battle with its menu
+    BattleGameScreen    // the game's own Bag / Pokemon screen in battle: nothing of ours over it
+};
+struct GameFacts
+{
+    GameScene scene = GameScene::Other;
+    bool inBattle = false;              // the battle's menu exists (State::inBattle)
+    bool battleLoaded = false;          // the battle's code is loaded, also before its menu (State::battleLoaded)
+    bool field = false;                 // on a map outside battle (not in a battle, not the catch card)
+    bool fieldEvent = true;             // a field event runs now (or not on the map): IronStick's context
+    melonDS::u16 gameSettings = 0;      // this save's new-game settings (story variable 0x4066; 0 = all on)
+};
+
+#endif

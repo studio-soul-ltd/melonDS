@@ -9,6 +9,7 @@
 #include <QFontMetrics>
 
 #include "PanelStyle.h"
+#include "RoundMenu.h"
 
 void ReportNote::show(const QString& t, bool good, int ms)
 {
@@ -24,9 +25,16 @@ bool ReportNote::expire()
     return true;
 }
 
-void ReportNote::paint(QPainter& p, const MenuStyle::Canvas&, AppHost&, bool)
+bool ReportNote::visible() const
+{
+    return up() && round.visible();
+}
+
+void ReportNote::paint(QPainter& p, const AppView&)
 {
     if (!until) return;
+    const QRect button = round.button();
+    const int buttonD = round.buttonSize();
     QFont font = p.font();
     const int ph = std::max(12, int(buttonD * 0.36));
     PanelStyle::SetGameFont(font, ph);
@@ -42,7 +50,7 @@ QJsonObject ReportNote::state() const
     return QJsonObject{{"up", up()}, {"ok", ok}, {"text", text}};
 }
 
-QString ReportNote::act(AppHost&, const QJsonObject& args)
+QString ReportNote::act(const QJsonObject& args)
 {
     return QString("the report note has no act '%1'").arg(args["act"].toString());
 }

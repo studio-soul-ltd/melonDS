@@ -85,7 +85,7 @@ QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()),
 bool MenuOptionsWanted() { return g_optionsWanted; }
 void MenuOptionsSetWanted(bool on) { g_optionsWanted = on; }
 
-class MenuOptions : public AppScreen
+class MenuOptions : public Menu
 {
 public:
     // One row of the page. Kinds: Choice = a segment per value; Level = 0-100 in tens (- bar +);
@@ -106,18 +106,18 @@ public:
     };
 
     // ---- reading (emulator thread) -------------------------------------------------------------
-    bool read(const AppReader& r) override
+    bool read(const MenuReader& r) override
     {
         const u32 config = r.d32(OptionsData::OffConfig);
-        if (!g_optionsWanted || !AppReader::ram(config)) return false;
+        if (!g_optionsWanted || !MenuReader::ram(config)) return false;
         bits = r.rd16(config);
         haveBits = true;
         const u32 res = r.d32(OptionsData::OffResults);
         if (res != results) pendingSet = false;   // (a change carried out: its result counts up)
         results = res;
         const u32 gameData = r.d32(OptionsData::OffGameData);
-        if (AppReader::ram(gameData)) settings = NewGameSetup::CurrentSettings(r.nds, gameData + 0x114);
-        if (u32 pi = r.d32(OptionsData::OffPlayerInfo); AppReader::ram(pi))
+        if (MenuReader::ram(gameData)) settings = NewGameSetup::CurrentSettings(r.nds, gameData + 0x114);
+        if (u32 pi = r.d32(OptionsData::OffPlayerInfo); MenuReader::ram(pi))
         {
             QString n;
             for (int i = 0; i < 8; i++)
@@ -320,7 +320,7 @@ public:
     }
 
     // Changes `row` to segment / value `to` (Level: 0-100). false = nothing to do / can't.
-    bool set(AppHost& h, const Row& r, int to)
+    bool set(MenuHost& h, const Row& r, int to)
     {
         if (!r.enabled) return false;
         if (r.game >= 0)
@@ -350,7 +350,7 @@ public:
     }
 
     // A (or a tap on an Action row's button)
-    void activate(AppHost& h, const Row& r)
+    void activate(MenuHost& h, const Row& r)
     {
         if (!r.enabled) { message = r.help; h.redraw(); return; }
         if (r.kind == Action)
@@ -372,7 +372,7 @@ public:
     }
 
     // ---- the buttons (emulator thread) ---------------------------------------------------------
-    void pad(AppHost& h, const AppPad& p) override
+    void pad(MenuHost& h, const MenuPad& p) override
     {
         if (pendingSet) return;   // (a change of the game's is being carried out)
         if (p.any() && !message.isEmpty()) { message.clear(); h.redraw(); }
@@ -415,7 +415,7 @@ public:
         qreal rowStep = 1;
     };
 
-    void paint(QPainter& p, const Canvas& c, AppHost& h, bool keep) override
+    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
         const Theme& t = h.theme();
         phoneLayout = c.phone;
@@ -665,12 +665,12 @@ public:
     // ---- touch (GUI thread) --------------------------------------------------------------------
     // the rows follow the finger (MenuScroll: docs/MENUS.md "Scrolling"; a sideways drag on a
     // volume bar is not a scroll)
-    void press(AppHost& h, QPointF at) override { if (!pendingSet && sc.press(at, lastHits.body, lastHits.bar)) h.redraw(); }
-    void drag(AppHost& h, QPointF, QPointF to) override { if (sc.drag(to)) h.redraw(); }
-    void wheel(AppHost& h, int steps) override { sc.wheel(steps); h.redraw(); }
+    void press(MenuHost& h, QPointF at) override { if (!pendingSet && sc.press(at, lastHits.body, lastHits.bar)) h.redraw(); }
+    void drag(MenuHost& h, QPointF, QPointF to) override { if (sc.drag(to)) h.redraw(); }
+    void wheel(MenuHost& h, int steps) override { sc.wheel(steps); h.redraw(); }
     bool animating() override { return sc.moving(); }
 
-    void lift(AppHost& h, QPointF from, QPointF to) override
+    void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         if (sc.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
         if (pendingSet) return;
@@ -710,7 +710,7 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.answer(CmdOptionsBack);
     }
 
-    bool key(AppHost& h, int qtKey, const QString& text) override
+    bool key(MenuHost& h, int qtKey, const QString& text) override
     {
         if (qtKey == Qt::Key_Escape) { h.answer(CmdOptionsBack); return true; }
         const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
@@ -757,7 +757,7 @@ public:
     // menu_act: {"act": "tab", "to": n | key}, {"act": "set", "key": row key, "value": index | label |
     // level}, {"act": "activate", "key"}, {"act": "focus", "key"}, {"act": "back"}, {"act":
     // "options_screen", "on": false}
-    QString act(AppHost& h, const QJsonObject& a) override
+    QString act(MenuHost& h, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
         if (what == "options_screen") { g_optionsWanted = a["on"].toBool(true); return {}; }

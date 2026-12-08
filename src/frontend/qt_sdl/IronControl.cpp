@@ -283,7 +283,7 @@ u32 dirTo(int dx, int dz)
     return 0;
 }
 
-QJsonObject where(const BattlePanel::FieldInfo& f)
+QJsonObject where(const AppShell::FieldInfo& f)
 {
     QJsonObject o{{"x", f.x}, {"z", f.z}};
     if (f.zone >= 0) o["zone"] = f.zone;
@@ -294,7 +294,7 @@ QJsonObject where(const BattlePanel::FieldInfo& f)
 // changes half way through a step, so each frame the player is looked for on the path from where
 // they were seen last, and the D-pad points at the next path tile (off the path, e.g. one tile too
 // far: back at the last one). A ledge's jump skips a tile: same direction, it just takes longer.
-u32 stepGo(Op& op, const BattlePanel::FieldInfo& f)
+u32 stepGo(Op& op, const AppShell::FieldInfo& f)
 {
     const int n = int(op.path.size());
     if (f.battle || f.loaded) { op.result = where(f); op.result["result"] = "battle"; return 0; }
@@ -358,7 +358,7 @@ u32 stepGo(Op& op, const BattlePanel::FieldInfo& f)
 }
 
 // One frame of "pace": back and forth (the two ways given) until a battle starts
-u32 stepPace(Op& op, const BattlePanel::FieldInfo& f)
+u32 stepPace(Op& op, const AppShell::FieldInfo& f)
 {
     if (f.battle || f.loaded) { op.result = where(f); op.result["result"] = "battle"; return 0; }
     if (f.dialogue) { op.result = where(f); op.result["result"] = "event"; return 0; }
@@ -1062,9 +1062,9 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         else if (cmd == "panel")   // a key on the battle panel; Bag (2) / Pokemon (3) open the game's own screens unless `side: true` (our panels)
         {
             const int k = c["key"].toInt();
-            if ((k == 2 || k == 3) && !c["side"].toBool()) inst->battlePanel.gameScreensOnce = true;
+            if ((k == 2 || k == 3) && !c["side"].toBool()) inst->battlePanel.setGameScreensOnce(true);
             const bool ok = inst->battlePanel.key(k);
-            if (!ok) inst->battlePanel.gameScreensOnce = false;
+            if (!ok) inst->battlePanel.setGameScreensOnce(false);
             req->reply.set_value(ok ? answer({}) : failure("the panel didn't take it"));
         }
         else if (cmd == "read")
@@ -1661,7 +1661,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             else
             {
-                const BattlePanel::FieldInfo f = inst->battlePanel.fieldInfo(nds);
+                const AppShell::FieldInfo f = inst->battlePanel.fieldInfo(nds);
                 const u32 keys = it->kind == "go" ? stepGo(*it, f) : stepPace(*it, f);
                 if (it->result.isEmpty() && --it->frames <= 0) { it->result = where(f); it->result["result"] = "timeout"; }
                 if (!it->result.isEmpty())
@@ -1680,7 +1680,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             if (w == "free" || w == "at" || w == "map" || w == "battle" || w == "not battle")
             {
                 // the cheap ones from the field info (the full state, built as JSON, cost frames a second)
-                const BattlePanel::FieldInfo f = inst->battlePanel.fieldInfo(nds);
+                const AppShell::FieldInfo f = inst->battlePanel.fieldInfo(nds);
                 const bool free = f.field && !f.battle && !f.loaded && f.zone >= 0 && !f.dialogue && !f.fading;
                 met = w == "free" ? free : w == "at" ? free && f.zone == it->atZone && f.x == it->atX && f.z == it->atZ
                     : w == "map" ? f.field && !f.battle : w == "battle" ? f.battle : !f.battle;

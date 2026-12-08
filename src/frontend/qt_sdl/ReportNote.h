@@ -6,10 +6,12 @@
     green / red pill left of the round menu button for a few seconds: after F11, Settings -> More ->
     Debug report, the round button's Debug report in battle, F9 / F10 and frame captures.
 
-    An App screen (Refactor 6, branch 2): its own file and state on the App screen interface,
-    owned by the App shell (BattlePanel), which saves the report itself (IronDebug::Report) and
-    tells this note what to say (show()), and where the round button is (setButton()) before
-    painting it. Threads: any, with the shell's mutex held.
+    An App screen (AppScreen.h; Refactor 6b step 6, entry 14 of the shell's list, AppShell::screens),
+    draw only, owned by the App shell, which saves the report itself (IronDebug::Report) and
+    tells this note what to say (show()). It sits left of the round button (RoundMenu, entry 15,
+    just in front of it), whose rect it reads when it paints: the round menu lays itself out
+    first (AppScreen::layout), and this note is drawn before the button (design F2: they don't
+    touch). Threads: any, with the shell's mutex held.
 */
 #ifndef REPORTNOTE_H
 #define REPORTNOTE_H
@@ -17,33 +19,33 @@
 #include <QRect>
 #include <QString>
 
-#include "MenuScreens.h"
+#include "AppScreen.h"
+
+class RoundMenu;
 
 class ReportNote : public AppScreen
 {
 public:
+    explicit ReportNote(const RoundMenu& round) : round(round) {}
+    const char* name() const override { return "report_note"; }
     // the note for `ms` milliseconds (ok: green, else red)
     void show(const QString& text, bool ok, int ms);
     bool up() const { return until != 0; }
     // every frame: true = the note's time ran out just now (it goes)
     bool expire();
-    // the round button the note sits left of (window pixels; it may be empty: the note stays put)
-    void setButton(const QRect& r, int d) { button = r; buttonD = d; }
 
-    bool read(const AppReader&) override { return up(); }
-    void pad(AppHost&, const AppPad&) override {}
-    void paint(QPainter& p, const MenuStyle::Canvas& c, AppHost& host, bool keep) override;
-    void lift(AppHost&, QPointF, QPointF) override {}
+    bool visible() const override;   // up, where the round button shows (it is drawn by it)
+    // the pill left of the round button (it keeps no tap areas: draw only)
+    void paint(QPainter& p, const AppView& v) override;
     // control port state.report_note: up, ok, text
     QJsonObject state() const override;
-    QString act(AppHost& host, const QJsonObject& args) override;
+    QString act(const QJsonObject& args) override;
 
 private:
     qint64 until = 0;   // ms since epoch; 0 = no note
     bool ok = false;
     QString text;
-    QRect button;
-    int buttonD = 0;
+    const RoundMenu& round;   // the round button the note sits left of (its rect may be empty: the note stays put)
 };
 
 #endif
