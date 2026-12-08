@@ -1017,6 +1017,10 @@ QJsonObject AppShell::controlState(NDS* nds)
                                          {"addr", int(NewGameSetup::SettingsAddress(nds, ps))},
                                          {"var_addr", int(ew >= 0x02000000 && ew < 0x02400000 ? ew + NewGameSetup::VarOffset : 0)}};
     }
+    {
+        const QRect band = TouchFrame::Band(touchOverlay).toRect();   // portrait: the touch screen's top band (a tap closes it; tests)
+        o["touch_band"] = QJsonArray{band.x(), band.y(), band.width(), band.height()};
+    }
     o["banner_clicks"] = bannerClicks;          // the editor's banner (debug mode): clicks so far
     o["banner_event"] = bannerClickedEvent;     // and the event the last click was for
     o["dialogue"] = textUI.dialogue();   // field messages on the screen (the event editor's debug mode)
@@ -1325,10 +1329,10 @@ bool AppShell::wantsPoint(int x, int y)
     if (const WalkEnd e = pointScreens(QPoint(x, y), titlePart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
     if (teamPreview.shown() || newGame.shown() || menus.shown() || caught.shown()) return true;   // Pick four / the setup page / our menus / the caught screen: every touch is the screen's
     if (affixScreens.shown() && !facts.inBattle) return affixScreens.covers(x, y);   // the summary / party affix screens (tabs; the rest is the game's: D9)
-    if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close)
     // the co-op page, the VS prompt (Accept / Decline), Test battles' list, the Settings page (Close
     // and its rows); an open page stops the walk (nothing behind is asked)
     if (const WalkEnd e = pointScreens(QPoint(x, y), pagesPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
+    if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close; D6: behind the pages)
     if (facts.inBattle)
     {
         if (pointScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;   // the round button (Debug report), its open menu
@@ -1622,7 +1626,6 @@ bool AppShell::click(int x, int y)
         affixScreens.press(x, y);
         return true;
     }
-    if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
     // the co-op page, the VS prompt (Accept / Decline answer the challenge; D8 b: in front of the
     // two pages behind it), Test battles' list (decided when lifted), the Settings page (front to
     // back); an open page takes every touch
@@ -1635,6 +1638,16 @@ bool AppShell::click(int x, int y)
     // the round button (in battle its menu, on the map the X menu), then the open menu: where it
     // shows (RoundMenu::visible: on the map, and in battle with only Debug report there)
     if (pressScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;
+    // the place banner, behind the VS prompt, the pages and the round button (D7: they take their
+    // own taps first); not drawn in battle
+    if (!facts.inBattle && placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
+    if (facts.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
+    if (facts.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
+    // portrait: the touch screen's top band slides it down. Drawn at the back, asked here: after
+    // every screen in front of the text box, before the text box and the battle panel (D6, the
+    // written exception: docs/EMULATOR_UI.md)
+    if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }
+    if (!facts.inBattle) return textUI.click(x, y);
     // the battle panel, behind the round button and the quick bar drawn over it:
     if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any other tap closes it (D4)
     if (facts.inBattle && battle.driveHidden) return true;   // the game's screen is being driven: wait
@@ -1651,12 +1664,6 @@ bool AppShell::click(int x, int y)
     // were asked first, D10)
     if (facts.inBattle && SpriteCredits::HoldEnabled() && topScreenShown && battle.pressSprite(x, y, roundMenu.button(), topScreen))
         return true;
-    // the place banner, behind the VS prompt, the pages and the round button (D7: they take their
-    // own taps first); not drawn in battle
-    if (!facts.inBattle && placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
-    if (facts.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
-    if (facts.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
-    if (!facts.inBattle) return textUI.click(x, y);
     return battle.pressBattle(x, y);   // the battle's own taps: >>, A through messages, its buttons (BattleScreen.cpp)
 }
 
