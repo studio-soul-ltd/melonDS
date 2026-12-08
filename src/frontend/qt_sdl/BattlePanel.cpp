@@ -58,6 +58,7 @@ void MenuPokedexCryResult(bool ok);
 void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 {
     this->inst = inst;
+    battle.attach(inst);
     IronFx::Tick();   // the screen effects' clock: one emulated frame
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -141,11 +142,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             roundMenu.activate = [this](int item) { menuActivate(item); };
             roundMenu.openX = [this]() { openXMenu(); };
-        }
-        if (!battle.levelUp.name)
-        {
-            battle.levelUp.name = [this](u16 species, const u16* nick) { return battle.displayName(species, nick); };
-            battle.levelUp.nickname = [this](NDS* n, u32 bm, u16 out[11]) { battle.readNickname(n, bm, out); };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
@@ -1860,7 +1856,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         paintEditorBanner(p, winW, winH); }};
     paintScreens(p, winW, winH, fadePart);   // the list's back: the loading cover's fade
     TouchFrame::Paint(p, touchOverlay);   // portrait: the touch screen's frame (under the other overlays)
-    battle.forgetPaintedParts(winH > winW);   // last paint's tap areas and parts: set again as the battle paints
+    battle.forgetPaintedParts(QSize(winW, winH), picture);   // last paint's tap areas and parts: set again as the battle paints
     roundMenu.clearButton();   // (set again when the round button is painted)
     tests.clearHits();
     if (menus.shown()) { menus.paint(p, winW, winH, picture != AppPicture::Recording); return; }       // our menu screens (MenuScreens.h)

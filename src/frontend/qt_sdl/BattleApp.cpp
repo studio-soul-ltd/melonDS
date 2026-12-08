@@ -18,6 +18,13 @@
 // The intro shows the battle's message (and, sideways, an ability tab between messages): the
 // battle code runs but its menu doesn't exist yet (GameScene::BattleIntro). battleUpright is the
 // running paint's (forgetPaintedParts), else the last one's.
+BattlePanel::BattlePanel(AppShellHost& host, MenuHost& menus) : host(host), menus(menus)
+{
+    // the level-up card's names: as the battle shows them
+    levelUp.name = [this](melonDS::u16 species, const melonDS::u16* nick) { return displayName(species, nick); };
+    levelUp.nickname = [this](melonDS::NDS* n, melonDS::u32 bm, melonDS::u16 out[11]) { readNickname(n, bm, out); };
+}
+
 bool BattlePanel::introShown() const
 {
     return state.showMessage || (!abilityTabs.empty() && !battleUpright);
@@ -25,7 +32,7 @@ bool BattlePanel::introShown() const
 
 bool BattlePanel::visible() const
 {
-    const GameFacts& g = facts;
+    const GameFacts& g = host.game();
     return g.inBattle || (g.battleLoaded && g.scene != GameScene::StarterScene && introShown());
 }
 
@@ -36,7 +43,7 @@ bool BattlePanel::visible() const
 void BattlePanel::paint(QPainter& p, const AppView& v)
 {
     const int winW = v.winW, winH = v.winH;
-    if (!facts.inBattle)
+    if (!host.game().inBattle)
     {
         if (!battleUpright)   // sideways: the battle screen's message box (and an ability tab, also between messages)
         {
@@ -122,7 +129,7 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
         const CreditSprite& c = spriteHold.who;
         const qreal k = std::min(winW / 1024.0, winH / 576.0);
         SpriteCredits::PaintCard(p, v.topScreen.mapRect(c.ds), QRectF(16 * k, 16 * k, winW - 32 * k, winH - 32 * k),
-                                 SpriteCredits::CardFor(c.species, c.form, c.ours, c.shiny, false), k, facts.rosa);
+                                 SpriteCredits::CardFor(c.species, c.form, c.ours, c.shiny, false), k, host.game().rosa);
     }
 }
 
@@ -132,8 +139,8 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
 bool BattlePanel::press(QPoint at)
 {
     const int x = at.x(), y = at.y();
-    if (!facts.inBattle) return false;   // (the intro's message: a tap anywhere moves it on, tapAnywhere)
-    if (affixPopup >= 0 && affixPopupBig) { affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any tap closes it
+    if (!host.game().inBattle) return false;   // (the intro's message: a tap anywhere moves it on, tapAnywhere)
+    if (affixPopup >= 0 && affixPopupBig) { affixPopup = -1; host.redraw(); return true; }   // the phone's middle card: any tap closes it
     if (driveHidden) return true;   // the game's screen is being driven: wait
     if (sidePanel) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
@@ -150,12 +157,12 @@ bool BattlePanel::press(QPoint at)
 void BattlePanel::drag(QPoint at)
 {
     const int x = at.x(), y = at.y();
-    if (!facts.inBattle || movePress < 0) return;
+    if (!host.game().inBattle || movePress < 0) return;
     holdTick();
     const int nearBtn = battleUpright ? -1 : nearBattleButton(x, y);
     if (hitButton(movePress, x, y) || nearBtn == movePress) return;
     for (int i = 0; i < 4; i++)
-        if (moveInfoShown && (hitButton(i, x, y) || nearBtn == i)) { movePress = i; stateVersion++; return; }   // slide to another move's details
+        if (moveInfoShown && (hitButton(i, x, y) || nearBtn == i)) { movePress = i; host.redraw(); return; }   // slide to another move's details
     if (!moveInfoShown) movePress = -1;   // slid off before it showed: no move
 }
 
@@ -165,11 +172,11 @@ void BattlePanel::release(QPoint at, bool lost)
     (void)lost;   // (a lost finger is at (-1, -1): on no button)
     if (releaseHold()) return;
     const int x = at.x(), y = at.y();
-    if (!facts.inBattle || movePress < 0) return;
+    if (!host.game().inBattle || movePress < 0) return;
     holdTick();   // (held long enough by now: its details, never picked)
     if (!moveInfoShown && state.mode == Moves && (hitButton(movePress, x, y) || (!battleUpright && nearBattleButton(x, y) == movePress)))
         requests.push_back(ReqMove + movePress);
-    if (moveInfoShown) stateVersion++;
+    if (moveInfoShown) host.redraw();
     movePress = -1;
     moveInfoShown = false;
 }
@@ -178,7 +185,7 @@ bool BattlePanel::releaseHold()
 {
     if (!spriteHold.on) return false;
     spriteHold = SpriteHold();
-    stateVersion++;
+    host.redraw();
     return true;
 }
 
@@ -187,7 +194,7 @@ bool BattlePanel::releaseHold()
 bool BattlePanel::wantsPoint(QPoint at) const
 {
     const int x = at.x(), y = at.y();
-    if (!facts.inBattle) return false;
+    if (!host.game().inBattle) return false;
     if (sidePanel || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
     if (hitFF(x, y)) return true;   // >> (also while a message is up)
     for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
@@ -201,7 +208,7 @@ bool BattlePanel::wantsPoint(QPoint at) const
 // battle's to answer, tapAnywhere)
 bool BattlePanel::holdsTaps() const
 {
-    return facts.inBattle || (facts.battleLoaded && state.showMessage);
+    return host.game().inBattle || (host.game().battleLoaded && state.showMessage);
 }
 
 // A tap nothing took: A through the engine's closing, or through a battle message (its
@@ -220,7 +227,7 @@ bool BattlePanel::tapAnywhere()
 // Pokemon screens keep the controls)
 bool BattlePanel::hidesControls(const AppView& v) const
 {
-    if (facts.inBattle && affixPopup >= 0 && affixPopupBig) return true;
+    if (host.game().inBattle && affixPopup >= 0 && affixPopupBig) return true;
     return v.phone && holdsTaps() && !overlayVisible && !faintShown && (!state.subMenu || driveHidden);
 }
 
@@ -228,8 +235,8 @@ bool BattlePanel::hidesControls(const AppView& v) const
 // sliding, an ability tab moving, the move description's ticker
 bool BattlePanel::animating()
 {
-    return msgFading || (flashOn && facts.inBattle && state.mode == Targets) || sideSliding || wideAnim
-        || (tickerRunning && facts.inBattle && state.mode == Moves);
+    return msgFading || (flashOn && host.game().inBattle && state.mode == Targets) || sideSliding || wideAnim
+        || (tickerRunning && host.game().inBattle && state.mode == Moves);
 }
 
 // What a picture of another size must not change (AppShell::paintKeeping): the tap areas, where
@@ -244,12 +251,15 @@ void BattlePanel::saveHits()
     k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright; k.regionTop = battleRegionTop;
     k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha; k.msgClk = msgClock;
     k.parts = drawnParts;
+    k.win = paintWin;
 }
 
 void BattlePanel::restoreHits()
 {
     const Kept& k = kept;
     if (picture == AppPicture::Shot) shotPartsKept = drawnParts;   // (control panel_shot answers these)
+    picture = AppPicture::Window;
+    paintWin = k.win;
     drawnParts = k.parts;
     for (int i = 0; i < 6; i++) { buttonRects[i] = k.buttons[i]; buttonShapes[i] = k.shapes[i]; }
     backRect = k.back; shiftRect = k.shift; megaRect = k.mega;

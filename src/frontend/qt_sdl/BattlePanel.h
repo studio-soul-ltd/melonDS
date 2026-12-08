@@ -450,7 +450,7 @@ private:
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
 
     // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared last: they're all above)
-    BattlePanel battle{BattlePanel::Shared{stateVersion, picture, paintWin, paintNow, inst, menus, tests, facts, overlayRequest, romDataDir}};
+    BattlePanel battle{*this, menus};
 };
 
 #endif

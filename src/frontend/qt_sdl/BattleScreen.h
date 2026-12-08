@@ -18,10 +18,10 @@
     named pieces of its chains still left (keys, buttons). Everything runs under the shell's lock but
     read(), so the battle panel never locks anything itself.
 
-    What it shares with the shell is handed to it once (Shared): references to the shell's own
-    fields (the redraw counter, how the running paint is laid out, the menus, Test battles, the
-    game's facts ...). Until the interface of design step 5 replaces them, the shell is a friend
-    and reaches its fields directly too.
+    What it needs from the shell it asks through AppShellHost (AppScreen.h): a redraw, the
+    window's bottom screen, the game's facts. Each paint tells it how it is laid out
+    (forgetPaintedParts); the emulator's instance comes with the shell's first frame (attach).
+    Until the rest of Refactor 6b's step 6, the shell is a friend and reaches its fields directly too.
 */
 
 #ifndef BATTLESCREEN_H
@@ -56,8 +56,7 @@
 #include "types.h"
 
 class EmuInstance;
-class MenuScreens;
-class TestBattles;
+class MenuHost;
 namespace melonDS { class NDS; }
 
 class BattlePanel : public AppScreen
@@ -65,24 +64,10 @@ class BattlePanel : public AppScreen
     friend class AppShell;   // (until branch 2 of Refactor 6b: the shell's old chains still reach into the panel)
 
 public:
-    // The shell's fields the battle panel uses (references: the shell keeps them, all under its lock)
-    struct Shared
-    {
-        melonDS::u32& stateVersion;      // bump = redraw the window's picture (the rule in docs/EMULATOR_UI.md)
-        const AppPicture& picture;       // what the running paint is: the window, a recording (keep the window's tap areas), a test's panel_shot (laid out as another window)
-        QSize& paintWin;                 // the window paint() last drew
-        QSize& paintNow;                 // the size the running paint() lays out
-        EmuInstance*& inst;              // (set by the shell's first frame)
-        MenuScreens& menus;              // Duotone's menu screens (the level-up card's canvas, the X menu's state)
-        TestBattles& tests;              // Test battles (a test battle's Run, its quick bar)
-        const GameFacts& facts;          // what the game is doing (the new-game settings)
-        int& overlayRequest;             // the window's bottom screen: +1 show, +2 at 16:9, -1 back
-        const std::string& dataDir;      // the ROM's folder (item_icons/, icons/)
-    };
-    explicit BattlePanel(const Shared& s)
-        : stateVersion(s.stateVersion), picture(s.picture), paintWin(s.paintWin),
-          paintNow(s.paintNow), inst(s.inst), menus(s.menus), tests(s.tests), facts(s.facts),
-          overlayRequest(s.overlayRequest), dataDir(s.dataDir) {}
+    // host: the shell (a redraw, the window's bottom screen, the game's facts); menus: the
+    // level-up card's MenuHost (Duotone's menu screens: their canvas, their style)
+    BattlePanel(AppShellHost& host, MenuHost& menus);
+    void attach(EmuInstance* emu) { inst = emu; }   // the shell's first frame: the emulator's instance
     BattlePanel(const BattlePanel&) = delete;
     BattlePanel& operator=(const BattlePanel&) = delete;
 
@@ -106,7 +91,7 @@ public:
     static QString TierName(int rarity);             // "Trained" .. "Legendary" ("" = plain)
     static QColor TierColor(int rarity);             // the Duotone palette: Green, Blue, Pink, Amber
     // tests (control ability_tab {show, hold}; the shell takes its lock first)
-    void setAbilityTab(qreal show, int hold) { abShow = show; if (hold >= 0) abHold = hold; stateVersion++; }
+    void setAbilityTab(qreal show, int hold) { abShow = show; if (hold >= 0) abHold = hold; host.redraw(); }
 
     // --- the App screen (AppScreen.h; entry 7 of the shell's list, AppShell::screens): BattleApp.cpp.
     // In battle it is always there (over the game's own Bag / Pokemon screen it draws nothing but
@@ -134,7 +119,9 @@ public:
     // The pieces of the shell's chains, by name (the shell calls them where today's chains did;
     // the shell's lock is held for all of them)
     void controlState(QJsonObject& o, melonDS::NDS* nds);   // the battle's keys in the control port's "state"
-    void forgetPaintedParts(bool upright);   // paint()'s start: last paint's tap areas and parts forgotten
+    // the shell's paint()'s start, every paint (also one the battle isn't in): how it is laid out
+    // (size, what it is), last paint's tap areas and parts forgotten
+    void forgetPaintedParts(QSize size, AppPicture what);
     void partsToWindow();                    // after painting at battleOff: those areas -> window pixels
     // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
     // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
@@ -165,6 +152,7 @@ private:
         qreal regionTop = -1, msgA = 0, btnA = 1;
         QElapsedTimer msgClk;
         std::vector<std::pair<QString, QRectF>> parts;
+        QSize win;
     } kept;
     enum Mode { Hidden, Actions, Moves, Targets };
     struct Move { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPP = 0; bool locked = false; };   // locked: can't be picked this turn (co-op picker)
@@ -647,17 +635,14 @@ private:
     bool cursorUsable(int i) const;
     void moveCursor(int dx, int dy);
 
-    // (Shared: the shell's fields, see above)
-    melonDS::u32& stateVersion;
-    const AppPicture& picture;
-    QSize& paintWin;
-    QSize& paintNow;
-    EmuInstance*& inst;
-    MenuScreens& menus;
-    TestBattles& tests;
-    const GameFacts& facts;
-    int& overlayRequest;
-    const std::string& dataDir;
+    AppShellHost& host;
+    MenuHost& menus;                     // (the level-up card's)
+    EmuInstance* inst = nullptr;         // (attach: set by the shell's first frame)
+    // how the running paint is laid out (forgetPaintedParts): what it is (the window; a recording
+    // keeps the window's tap areas; a test's panel_shot is laid out as another window), the
+    // window's size as last painted (a recording's size doesn't count), this paint's own size
+    AppPicture picture = AppPicture::Window;
+    QSize paintWin, paintNow;
 };
 
 #endif

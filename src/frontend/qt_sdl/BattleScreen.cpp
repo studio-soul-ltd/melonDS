@@ -673,7 +673,7 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
     // The new-game settings may have turned the numbers off for this save (NewGameSetup: no field
     // strip, no effectiveness, no damage ranges, no substitute / Disguise tags); what the targets
     // reach still comes from the engine, so the target screen stays right.
-    const bool numbers = !(facts.gameSettings & NewGameSetup::NoNumbers);
+    const bool numbers = !(host.game().gameSettings & NewGameSetup::NoNumbers);
     // the field strip: weather / terrain / field-wide, then each side's
     if (numbers)
     {
@@ -1480,7 +1480,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
                 }
             }
             else if (!off && !ec && chosenMove && mi && mi->category != "status" && mi->power != 0
-                     && !(facts.gameSettings & NewGameSetup::NoNumbers))   // (the new-game settings: no numbers)
+                     && !(host.game().gameSettings & NewGameSetup::NoNumbers))   // (the new-game settings: no numbers)
             {
                 int e = effectiveness(mi->type, t);
                 const char* label = nullptr;
@@ -1902,7 +1902,7 @@ BattlePanel::HitInfo BattlePanel::hitInfo(int slot, int t) const
 {
     HitInfo h;
     if (slot < 0 || slot > 3 || t < 0 || t >= Targets6 || !state.targets[t].valid) return h;
-    if (facts.gameSettings & NewGameSetup::NoNumbers) return h;
+    if (host.game().gameSettings & NewGameSetup::NoNumbers) return h;
     const Move& mv = state.moves[slot];
     const std::optional<MoveInfo> mi = moveOf(mv.id);
     if (state.engine)
@@ -2154,12 +2154,12 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
             // (one per side at a time, as the game's: a tab still up on this side slides out)
             for (AbilityTab& t : abilityTabs) if (t.side == side && !t.outMs) t.outMs = now;
             if (!tab.ability.isEmpty()) abilityTabs.push_back(tab);
-            stateVersion++;
+            host.redraw();
         }
         else if (!up && gameTabUp[side])
         {
             if (!abHold) for (AbilityTab& t : abilityTabs) if (t.side == side && !t.outMs) t.outMs = now;
-            stateVersion++;
+            host.redraw();
         }
         gameTabUp[side] = up;
     }
@@ -2861,7 +2861,7 @@ void BattlePanel::sideOpen(int which)
     sidePadUsed = lastInputPad;   // (opened with the controller: its highlight shows at once; a tap: not until a press)
     sideOpenMs = QDateTime::currentMSecsSinceEpoch();
     sideSliding = true;
-    stateVersion++;
+    host.redraw();
 }
 
 // A tap (or A on the controller's highlight) on a panel's part.
@@ -2876,8 +2876,8 @@ void BattlePanel::sideAction(int id)
         driveHidden = true;
     };
     auto tap = [&](int x, int y, int after) { drive.push_back({0, x, y, after}); };
-    if (state.direct && directSide(id)) { stateVersion++; return; }   // direct battle controls: the game's own setters
-    if (id == SideOutside || id == SideClose) { sidePanel = 0; sideUseItem = 0; stateVersion++; return; }
+    if (state.direct && directSide(id)) { host.redraw(); return; }   // direct battle controls: the game's own setters
+    if (id == SideOutside || id == SideClose) { sidePanel = 0; sideUseItem = 0; host.redraw(); return; }
     if (game == 1 && sideCat < 0 && id >= SideCat && id < SideCat + 4) { sideCat = id - SideCat; sidePage = 0; sideItem = -1; sideCursor = 0; }
     else if (game == 1 && (id == SidePrev || id == SideNext))
     {
@@ -2893,7 +2893,7 @@ void BattlePanel::sideAction(int id)
     {
         const int item = state.bag[sideCat][sideItem].item;
         const bool onMon = sideCat == 1 || sideCat == 2;   // HP / PP and Status items go on a Pokemon
-        if (onMon && !sideUseItem) { sideUseItem = item; sidePanel = 2; sideMon = -1; sideCursor = 0; stateVersion++; return; }
+        if (onMon && !sideUseItem) { sideUseItem = item; sidePanel = 2; sideMon = -1; sideCursor = 0; host.redraw(); return; }
         openGame(1);
         tap(SideBagPocket[sideCat][0], SideBagPocket[sideCat][1], 70);
         for (int pg = 0; pg < sideItem / 6; pg++) tap(60, 172, 40);
@@ -2911,7 +2911,7 @@ void BattlePanel::sideAction(int id)
             int cat = -1, idx = -1;
             for (int c = 1; c <= 2 && idx < 0; c++)
                 for (int i = 0; i < state.bagCount[c]; i++) if (state.bag[c][i].item == item) { cat = c; idx = i; break; }
-            if (idx < 0) { sidePanel = 0; sideUseItem = 0; stateVersion++; return; }
+            if (idx < 0) { sidePanel = 0; sideUseItem = 0; host.redraw(); return; }
             openGame(1);
             tap(SideBagPocket[cat][0], SideBagPocket[cat][1], 70);
             for (int pg = 0; pg < idx / 6; pg++) tap(60, 172, 40);
@@ -2939,7 +2939,7 @@ void BattlePanel::sideAction(int id)
         else { tap(51, 172, 30); drive.push_back({3}); }   // Summary: the game's own screen
         sidePanel = 0;
     }
-    stateVersion++;
+    host.redraw();
 }
 
 // The drive (emulator thread): the taps on the game's hidden Bag / party screen, one at a time.
@@ -2981,7 +2981,7 @@ void BattlePanel::runDrive(EmuInstance* inst, NDS* nds, const State& s)
             driveWatch.sample(nds);
             if (++d.timer >= 70 && driveWatch.quietFrames >= 20) drive.pop_front();
         }
-        else if (--d.n <= 0) { drive.clear(); driveHidden = false; stateVersion++; }   // never came: give up
+        else if (--d.n <= 0) { drive.clear(); driveHidden = false; host.redraw(); }   // never came: give up
         return;
     case 3:   // hand over to the game's own screen (the window shows the touch screen)
         drive.pop_front();
@@ -2991,11 +2991,11 @@ void BattlePanel::runDrive(EmuInstance* inst, NDS* nds, const State& s)
         overlayScreen = 0;
         overlayWait = 0;
         pressWatch.reset();
-        stateVersion++;
+        host.redraw();
         return;
     case 4:   // done: the game runs the turn; still on its Bag / party screen after 1.5 s (it
               // refused: "can't be used", a Pokemon that can't come in) = hand it to the player
-        if (!SubMenuHandler(s.screen) || s.mode == Actions) { drive.clear(); driveHidden = false; stateVersion++; return; }
+        if (!SubMenuHandler(s.screen) || s.mode == Actions) { drive.clear(); driveHidden = false; host.redraw(); return; }
         if (++d.timer >= 90) { d.kind = 3; d.timer = 0; }
         return;
     default:
@@ -3014,7 +3014,7 @@ void BattlePanel::sidePad(u32 pressed)
     if (hits.empty()) return;
     int c = std::clamp(sideCursor, 0, int(hits.size()) - 1);
     const int dx = (pressed & Right) ? 1 : (pressed & Left) ? -1 : 0, dy = (pressed & Down) ? 1 : (pressed & Up) ? -1 : 0;
-    if ((dx || dy || (pressed & BtnA)) && !sidePadUsed) { sidePadUsed = true; stateVersion++; return; }   // the first press shows where the highlight is
+    if ((dx || dy || (pressed & BtnA)) && !sidePadUsed) { sidePadUsed = true; host.redraw(); return; }   // the first press shows where the highlight is
     if (dx || dy)
     {
         const QPointF from = hits[c].first.center();
@@ -3028,7 +3028,7 @@ void BattlePanel::sidePad(u32 pressed)
             const qreal score = along + 2.5 * across;
             if (score < best) { best = score; pick = i; }
         }
-        if (pick != c) { sideCursor = pick; stateVersion++; }
+        if (pick != c) { sideCursor = pick; host.redraw(); }
         return;
     }
     if (pressed & BtnA) { const int id = hits[c].second; sideCursor = 0; sideAction(id); return; }
@@ -3519,7 +3519,7 @@ void BattlePanel::directSend(int kind, int slot, int target, int move)
     if (kind == 1) megaOn = false;
     if (kind != 6) noteSent(mega);   // (6: Back itself)
     dirc.send(kind, slot, target, move);
-    stateVersion++;
+    host.redraw();
 }
 
 // A choice handed to the game this turn (Back takes the last one back: its Mega too)
@@ -3560,7 +3560,7 @@ void BattlePanel::directHandle(int r)
     if (state.replace || state.mode == Hidden) return;
     if (r >= ReqMega)
     {
-        if (state.mode == Moves && state.canMega && directEtherMember < 0) { megaOn = !megaOn; state.megaOn = megaOn; stateVersion++; }
+        if (state.mode == Moves && state.canMega && directEtherMember < 0) { megaOn = !megaOn; state.megaOn = megaOn; host.redraw(); }
         return;
     }
     if (r >= ReqShift)
@@ -3579,14 +3579,14 @@ void BattlePanel::directHandle(int r)
             sideOpen(1);
         }
         else directMode = Actions;
-        stateVersion++;
+        host.redraw();
         return;
     }
     if (r >= ReqAction)
     {
         const int a = r - ReqAction;
         if (state.mode != Actions || actionOff(a)) return;
-        if (a == 0) { if (state.struggle) directSend(1, 0xFF, 0xFF); else { directMode = Moves; stateVersion++; } }
+        if (a == 0) { if (state.struggle) directSend(1, 0xFF, 0xFF); else { directMode = Moves; host.redraw(); } }
         else if (a == 3) directSend(4, 0, 0);
         else if (!battleUpright && !gameScreensOnce.exchange(false) && state.canBag != 2 && (a == 1 ? state.bagKnown : state.partyKnown) && !driveHidden) sideOpen(a);
         else if (ram.slot && script.empty())   // (upright / the setup's other bag screen: the game's own screen, by a tap)
@@ -3622,7 +3622,7 @@ void BattlePanel::directHandle(int r)
     bool choose = !ram.singleBattle && (kind == "adjacent" || kind == "adjacent_foe" || kind == "ally" || kind == "self_or_ally");
     int n = 0, only = -1;
     for (int k = 0; k < Targets6; k++) if (t.allowed[k]) { n++; only = k; }
-    if (choose && n > 1) { directSlot = r; directMode = Targets; stateVersion++; return; }
+    if (choose && n > 1) { directSlot = r; directMode = Targets; host.redraw(); return; }
     directSend(1, r, choose && only >= 0 ? directPos(only) : 0xFF);
 }
 
@@ -3684,7 +3684,7 @@ bool BattlePanel::directSide(int id)
 void BattlePanel::champDemoFrame(NDS* nds, State& s)
 {
     static const bool envOff = qEnvironmentVariableIntValue("IRON_NO_BIANCA") == 1;
-    const bool on = !envOff && !(facts.gameSettings & NewGameSetup::NoAffixes);
+    const bool on = !envOff && !(host.game().gameSettings & NewGameSetup::NoAffixes);
     std::vector<QRectF> boxes;
     if (s.battleLoaded && (champDemo.champion() || champDemo.showing()))
     {
@@ -3705,7 +3705,7 @@ void BattlePanel::champDemoFrame(NDS* nds, State& s)
         IronFx::StartRarityAt(3, x, y, false);
         rarityFxPlaySound(nds, 3);
     }
-    if (was || champDemo.showing()) stateVersion++;
+    if (was || champDemo.showing()) host.redraw();
 }
 
 u32 BattlePanel::MessageHash(const State& s)
@@ -3725,13 +3725,13 @@ void BattlePanel::pressTapA(bool onMessage)
 
 void BattlePanel::holdTick()
 {
-    if (movePress >= 0 && !moveInfoShown && facts.inBattle && state.mode == Moves
+    if (movePress >= 0 && !moveInfoShown && host.game().inBattle && state.mode == Moves
         && std::chrono::steady_clock::now() - movePressAt >= std::chrono::milliseconds(HoldMs))
     {
         moveInfoShown = true;   // held long enough: show its details
-        stateVersion++;
+        host.redraw();
     }
-    if (movePress >= 0 && !(facts.inBattle && state.mode == Moves)) { movePress = -1; moveInfoShown = false; }
+    if (movePress >= 0 && !(host.game().inBattle && state.mode == Moves)) { movePress = -1; moveInfoShown = false; }
 }
 
 // The battle's part of the control port's "state" (tests, tools/debug): what the panel shows,
@@ -3797,8 +3797,8 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
     o["message_len"] = state.messageLen;
     // the sideways battle screen's message box fade (0 .. 1) and the buttons' dimming: also during
     // the battle's intro (Go! ...), before the menu is found
-    if (facts.inBattle || facts.battleLoaded) { o["panel_text_alpha"] = msgAlpha; o["panel_button_alpha"] = btnAlpha; }
-    if (facts.inBattle || facts.battleLoaded)
+    if (host.game().inBattle || host.game().battleLoaded) { o["panel_text_alpha"] = msgAlpha; o["panel_button_alpha"] = btnAlpha; }
+    if (host.game().inBattle || host.game().battleLoaded)
     {
         auto rf = [](const QRectF& r) { return QJsonArray{std::round(r.x() * 10) / 10, std::round(r.y() * 10) / 10, std::round(r.width() * 10) / 10, std::round(r.height() * 10) / 10}; };
         o["ff"] = QJsonObject{{"rect", rf(ffRect)}, {"on", ffOn}, {"locked", ffLocked}, {"speed", ffSpeed},
@@ -3812,7 +3812,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
         o["ability_tabs"] = tabs;
         o["levelup"] = levelUp.state();   // (LevelUpCard.h)
     }
-    if (facts.inBattle)
+    if (host.game().inBattle)
     {
         o["choosing"] = displayName(state.species, state.nick);
         o["chooser"] = state.chooser;   // our field position choosing: 0 left, 1 right, 2 centre (a triple)
@@ -3931,9 +3931,12 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
 // The start of the shell's paint(): last paint's tap areas and painted parts are forgotten (each is
 // set again as the battle paints, or stays empty when it doesn't). upright = the window is taller
 // than wide. Moved out of AppShell::paint (Refactor 6b step 4).
-void BattlePanel::forgetPaintedParts(bool upright)
+void BattlePanel::forgetPaintedParts(QSize size, AppPicture what)
 {
-    battleUpright = upright;   // (dock(): the battle UI across the lower part, big)
+    picture = what;
+    paintNow = size;
+    if (picture != AppPicture::Recording) paintWin = size;
+    battleUpright = size.height() > size.width();   // (dock(): the battle UI across the lower part, big)
     battleRegionTop = -1;          // (set where the upright battle panel is painted)
     for (auto& r : buttonRects) r = QRect();
     if (picture != AppPicture::Recording) { drawnParts.clear(); if (picture != AppPicture::Shot) ffRect = QRectF(); }   // (set again as the battle screen paints)
@@ -3999,10 +4002,10 @@ bool BattlePanel::pressHpBox(int x, int y)
         if (!r.contains(x, y) || it == affixInfo.end() || it->second.rarity <= 0) continue;
         affixPopup = affixPopup == id ? -1 : id;
         affixPopupOurs = ours;
-        stateVersion++;
+        host.redraw();
         return true;
     }
-    if (affixPopup >= 0) { affixPopup = -1; stateVersion++; }   // (a tap elsewhere closes it and goes on as usual)
+    if (affixPopup >= 0) { affixPopup = -1; host.redraw(); }   // (a tap elsewhere closes it and goes on as usual)
     return false;
 }
 
@@ -4050,7 +4053,7 @@ bool BattlePanel::pressBattle(int x, int y)
     {
         if (ffLocked) ffHintUntil = QDateTime::currentMSecsSinceEpoch() + 2200;   // a co-op guest: the room's host decides
         else if (inst) inst->ironFFToggleReq = true;
-        stateVersion++;
+        host.redraw();
         return true;
     }
     if (state.mode == Hidden)
@@ -4115,7 +4118,7 @@ void BattlePanel::padAffixWalk(u32& mask)
 {
     // Engine 9: in battle L walks the affix pop-ups of the Pokemon with a rarity, then closes
     const u32 L = 1u << 9;
-    if (facts.inBattle && !affixInfo.empty() && !state.subMenu && !overlayVisible)
+    if (host.game().inBattle && !affixInfo.empty() && !state.subMenu && !overlayVisible)
     {
         if (~mask & affixPadLast & L)
         {
@@ -4126,7 +4129,7 @@ void BattlePanel::padAffixWalk(u32& mask)
             affixPopup = ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1));
             affixPopupOurs = false;
             for (const auto& [r, id, ours] : hpBoxRects) if (id == affixPopup) affixPopupOurs = ours;
-            stateVersion++;
+            host.redraw();
         }
         affixPadLast = mask;
         mask |= L;   // (the battle has no use for L)
@@ -4156,17 +4159,17 @@ void BattlePanel::padTapA(u32& mask)
 void BattlePanel::battleButtons(u32 pressed, u32& mask)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;   // (the DS's keys, active low)
-    if (facts.inBattle && (sidePanel || driveHidden))   // the Bag / Pokemon panel: the D-pad, A and B are its
+    if (host.game().inBattle && (sidePanel || driveHidden))   // the Bag / Pokemon panel: the D-pad, A and B are its
     {
         if (sidePanel && !driveHidden) sidePad(pressed);
         mask |= BtnA | BtnB | Right | Left | Up | Down;
         return;
     }
-    if (!facts.inBattle)
+    if (!host.game().inBattle)
     {
         for (int i = 0; i < 4; i++) { lastMove[i] = lastTarget[i] = -1; lastSpecies[i] = 0; }
     }
-    if (!facts.inBattle || state.mode == Hidden) { cursorMode = Hidden; cursor = -1; return; }
+    if (!host.game().inBattle || state.mode == Hidden) { cursorMode = Hidden; cursor = -1; return; }
     int who = state.chooser & 3;
     if (state.species != lastSpecies[who])   // a different Pokemon is choosing here now
     {
@@ -4204,7 +4207,7 @@ void BattlePanel::battleButtons(u32 pressed, u32& mask)
         else if (cursor == CursorMega) requests.push_back(ReqMega);
         else requests.push_back((state.mode == Actions ? ReqAction : state.mode == Targets ? ReqTarget : ReqMove) + cursor);
     }
-    if (cursor != before || state.cursor != cursor) { state.cursor = cursor; stateVersion++; }
+    if (cursor != before || state.cursor != cursor) { state.cursor = cursor; host.redraw(); }
 }
 
 // A number key in battle (1-9; Backspace comes as 0): a replacement, Back, Mega, Shift, a triple's
