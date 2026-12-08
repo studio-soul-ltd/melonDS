@@ -1183,7 +1183,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     // (IRON_SKIP_INTRO=1, tools/events/debug.py): Select held while the game starts, which
     // quick_continue.cpp reads as "skip the introduction" (a new game only: Nate, a boy, and Hugh)
     if (skipIntro && nds->NumFrames < 600) mask &= ~(1u << 2);
-    if (buttonsScreens(nds, mask, &titleScreen, &loadingScreen)) return;   // the list's part in front of the old chain (none takes a button yet)
+    if (buttonsScreens(nds, mask, &titleScreen, &loadingScreen)) return;   // the list's part in front of the old chain
     if (loadingScreen.up())   // quick start: the loading screen presses A (LoadingScreen::drive)
     {
         routeDex.update(nds, 0xFFF, facts.inBattle);   // (tracks the zone: how it knows we're on the map)
@@ -1547,7 +1547,7 @@ void AppShell::wheel(int steps)
 {
     std::lock_guard<std::mutex> lock(mutex);
     took.wheel.clear();
-    if (wheelScreens(steps, &titleScreen, &loadingScreen)) return;   // the list's part in front of the old chain (none takes the wheel yet)
+    if (wheelScreens(steps, &titleScreen, &loadingScreen)) return;   // the list's part in front of the old chain
     if (menus.shown()) { menus.wheel(steps); return; }
     // the pages (the co-op page, Test battles' list, the Settings page): the open one takes every
     // wheel step (D12: before, one the Credits page didn't use scrolled a game menu under it)
@@ -1580,7 +1580,7 @@ bool AppShell::click(int x, int y)
     battle.lastInputPad = false;   // (a tap: a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
     took.press.clear();
-    if (pressScreens(QPoint(x, y), &titleScreen, &loadingScreen)) return true;   // the list's part in front of the old chain (none takes a tap yet)
+    if (pressScreens(QPoint(x, y), &titleScreen, &loadingScreen)) return true;   // the list's part in front of the old chain
     if (menus.shown()) { menus.press(x, y); return true; }       // our menu screens: decided when lifted
     if (newGame.shown()) { newGame.press(x, y); return true; }   // the setup page: decided when lifted
     if (teamPreview.shown()) { teamPreview.press(x, y); return true; }   // Pick four: decided when lifted
