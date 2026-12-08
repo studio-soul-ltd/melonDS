@@ -196,7 +196,7 @@ void EmuThread::run()
                 // the analog stick and grid movement (IronStick.h, docs/CONTROLLER.md): the stick
                 // as one D-pad direction; in fast forward a tap = one tile and menus repeat in
                 // real time (before the panel / the game get the buttons)
-                const BattlePanel::MoveCtx mc = emuInstance->battlePanel.moveContext(emuInstance->nds);
+                const AppShell::MoveCtx mc = emuInstance->battlePanel.moveContext(emuInstance->nds);
                 IronStick::FrameIn fin;
                 fin.context = mc.context;
                 fin.playerState = mc.playerState;

@@ -35,6 +35,7 @@
 #include <QScreen>
 #include "IronStickGame.h"
 #include "IronEngine.h"
+#include "IronFx.h"
 #include "IronLeave.h"
 #include "PanelStyle.h"
 #include "GameData.h"
@@ -57,7 +58,7 @@ void BattlePanel::allowTargets(State& s) const
     int self = 2 + (s.chooser & 1), partner = 2 + ((s.chooser & 1) ^ 1);
     // a tag / link battle: our own Pokemon's slot is tagSelf (readTargets: 2, or 3 on the partner's
     // game, as the game's buttons are laid out), the partner's the other
-    if (tagLayout) { self = tagSelf; partner = 5 - tagSelf; }
+    if (ram.tagLayout) { self = ram.tagSelf; partner = 5 - ram.tagSelf; }
     for (int i = 0; i < 4; i++)
     {
         bool ok = s.targets[i].valid;
@@ -83,17 +84,17 @@ void BattlePanel::allowTargets(State& s) const
 // last Pokemon, seen 2026-11-28), so it's used then.
 int BattlePanel::tripleChooser(NDS* nds, int byte, bool settled, const std::function<bool(u32)>& alive)
 {
-    if (messageHolder && settled)
+    if (ram.messageHolder && settled)
     {
-        u32 cur = Rd32(nds, messageHolder + MessageFromRecordPtr);
-        for (int k = 0; k < 3; k++) if (cur && cur == ourActive[k]) return k;
+        u32 cur = Rd32(nds, ram.messageHolder + MessageFromRecordPtr);
+        for (int k = 0; k < 3; k++) if (cur && cur == ram.ourActive[k]) return k;
     }
     static const int byOrder[3] = {0, 2, 1};   // field order -> chooser position
     int n = 0;
     for (int f = 0; f < 3; f++)
     {
         int k = byOrder[f];
-        if (!alive(ourActive[k])) continue;
+        if (!alive(ram.ourActive[k])) continue;
         if (n++ == byte) return k;
     }
     return 0;
@@ -635,7 +636,7 @@ void BattlePanel::applyAffixes(NDS* nds, State& s)
 
 void BattlePanel::applyEngine(NDS* nds, State& s)
 {
-    if (!engineMons || !s.inBattle || s.mode == Hidden || s.subMenu) return;
+    if (!ram.engineMons || !s.inBattle || s.mode == Hidden || s.subMenu) return;
     const std::string j = IronEngine::PanelJson(nds);
     if (j.empty()) return;   // (not hosted here, or still being worked out)
     if (j != engineJson)
@@ -693,7 +694,7 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
         put(s.fieldTheirs, sides[1]);
     }
     // the chooser's moves against each Pokemon on the field
-    const int place = s.triple ? (s.chooser == 0 ? 0 : s.chooser == 1 ? 2 : 1) : tagLayout ? 0 : (s.chooser & 1);
+    const int place = s.triple ? (s.chooser == 0 ? 0 : s.chooser == 1 ? 2 : 1) : ram.tagLayout ? 0 : (s.chooser & 1);
     QJsonObject ch;
     for (const QJsonValue& v : engineDoc["choosers"].toArray()) if (v.toObject()["place"].toInt() == place) ch = v.toObject();
     if (ch.isEmpty()) return;
@@ -1731,7 +1732,6 @@ void BattlePanel::paintLevelUp(QPainter& p, const QRectF& above, qreal k)
 
 QJsonArray BattlePanel::shotParts()
 {
-    std::lock_guard<std::mutex> lock(mutex);
     QJsonArray a;
     for (const auto& [n, r] : shotPartsKept)
         a.append(QJsonArray{n, std::round(r.x() * 10) / 10, std::round(r.y() * 10) / 10, std::round(r.width() * 10) / 10, std::round(r.height() * 10) / 10});
@@ -2118,12 +2118,12 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
             // ID (+0x19) in the clients' parties (the engine's PokeCon, +4: 4 x BattleParty of 6
             // pointers + count at +0x18): the panel's field list isn't read yet at the send-out
             u32 mon = 0;
-            if (mbPokeCon)
+            if (ram.mbPokeCon)
                 for (size_t q = 0; q < popupQueue.size() && !mon; q++)
                     for (int c = 0; c < 4 && !mon; c++)
                     {
-                        if (((c & 1) == (mbMyClient & 1)) != (side == 0)) continue;   // (clients 0 / 2 one side, 1 / 3 the other)
-                        const u32 party = mbPokeCon + 4 + PartySize * c;
+                        if (((c & 1) == (ram.mbMyClient & 1)) != (side == 0)) continue;   // (clients 0 / 2 one side, 1 / 3 the other)
+                        const u32 party = ram.mbPokeCon + 4 + PartySize * c;
                         const u8 count = Rd8(nds, party + 24);
                         for (int k = 0; k < count && k < 6; k++)
                         {
@@ -2271,7 +2271,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     int chosenSlot = -1;
     for (int s = 0; s < 4; s++) if (chosenMove && state.moves[s].id == chosenMove) chosenSlot = s;
     // the Pokemon choosing now (its HP box glows a little)
-    const int chooserSlot = tagLayout ? tagSelf : (tri && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1);
+    const int chooserSlot = ram.tagLayout ? ram.tagSelf : (tri && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1);
 
     // --- the fades: the message box in while a message is up, out while choosing; the buttons dim to 0.25 meanwhile. In 120 ms, out 200 ms, a gap of up to
     // 150 ms between two messages keeps the box up (no blink); smoothstep.
@@ -3334,7 +3334,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
             // who it replaces: the Pokemon choosing now (the game's party screen swaps that one)
             const QRectF box = g.box;
             WShape(p, RoundBox(box, 14 * k), tileBg, line, 2 * k, 0);
-            const Mon& ch = state.targets[tagLayout ? tagSelf : (state.triple && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1)];
+            const Mon& ch = state.targets[ram.tagLayout ? ram.tagSelf : (state.triple && state.chooser == 2) ? AllyCentre : 2 + (state.chooser & 1)];
             const QString line1 = !cd.valid ? QString() : cd.out ? QString("%1 is in battle already.").arg(displayName(cd.m.species, cd.m.nick))
                                 : cd.m.hp == 0 ? QString("%1 can't battle.").arg(displayName(cd.m.species, cd.m.nick))
                                 : QString("%1 replaces %2.").arg(displayName(cd.m.species, cd.m.nick)).arg(ch.valid ? displayName(ch.species, ch.nick) : QString("the one choosing"));
@@ -3410,8 +3410,8 @@ void BattlePanel::directState(NDS* nds, State& s)
     const u8 pos = Rd8(nds, mb + Dirc::OffPos);
     const u32 meMon = dirc.readField(nds, pos);
     for (int k = 0; k < 3; k++)
-        if (meMon && ourActive[k] == meMon) { s.chooser = k; break; }
-    if (meMon && ValidRecord(nds, meMon + RecStartFromSpecies, engineMons))
+        if (meMon && ram.ourActive[k] == meMon) { s.chooser = k; break; }
+    if (meMon && ValidRecord(nds, meMon + RecStartFromSpecies, ram.engineMons))
     {
         u32 rec = meMon + RecStartFromSpecies;
         s.species = Rd16(nds, rec); s.maxHP = Rd16(nds, rec + 2); s.hp = Rd16(nds, rec + 4);
@@ -3449,10 +3449,10 @@ void BattlePanel::directState(NDS* nds, State& s)
         }
     }
     // an Ether picked for a Pokemon: the move list shows that Pokemon's moves, the full ones greyed
-    if (directMode == Moves && directEtherMember >= 0 && ourParty)
+    if (directMode == Moves && directEtherMember >= 0 && ram.ourParty)
     {
         s.etherMember = directEtherMember;
-        const u32 bm = Rd32(nds, ourParty + 4 * directEtherMember);
+        const u32 bm = Rd32(nds, ram.ourParty + 4 * directEtherMember);
         if (bm >= 0x02000000 && bm < 0x02400000)
         {
             const u32 rec = bm + RecStartFromSpecies;
@@ -3549,7 +3549,7 @@ void BattlePanel::backAction()
     }
     IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "back: pokeIdx %d to an earlier one", state.pokeIdx);
     if (state.direct) directSend(6, 0, 0);
-    else if (slot && script.empty()) { queueWait(HandlerMain, SubMainReady); queueTap(TapAction[3]); }
+    else if (ram.slot && script.empty()) { queueWait(HandlerMain, SubMainReady); queueTap(TapAction[3]); }
 }
 
 // The battle screen's buttons in direct mode: its own screens (moves, targets) change here; a
@@ -3589,7 +3589,7 @@ void BattlePanel::directHandle(int r)
         if (a == 0) { if (state.struggle) directSend(1, 0xFF, 0xFF); else { directMode = Moves; stateVersion++; } }
         else if (a == 3) directSend(4, 0, 0);
         else if (!battleUpright && !gameScreensOnce.exchange(false) && state.canBag != 2 && (a == 1 ? state.bagKnown : state.partyKnown) && !driveHidden) sideOpen(a);
-        else if (slot && script.empty())   // (upright / the setup's other bag screen: the game's own screen, by a tap)
+        else if (ram.slot && script.empty())   // (upright / the setup's other bag screen: the game's own screen, by a tap)
         {
             queueWait(HandlerMain, SubMainReady); queueTap(TapAction[a]);
             overlayShownByPanel = true; overlayVisible = false; overlayScreen = 0; overlayWait = 0; pressWatch.reset();
@@ -3619,7 +3619,7 @@ void BattlePanel::directHandle(int r)
     allowTargets(t);
     const std::optional<MoveInfo> info = moveOf(chosenMove);
     std::string kind = info ? info->target : "adjacent";
-    bool choose = !singleBattle && (kind == "adjacent" || kind == "adjacent_foe" || kind == "ally" || kind == "self_or_ally");
+    bool choose = !ram.singleBattle && (kind == "adjacent" || kind == "adjacent_foe" || kind == "ally" || kind == "self_or_ally");
     int n = 0, only = -1;
     for (int k = 0; k < Targets6; k++) if (t.allowed[k]) { n++; only = k; }
     if (choose && n > 1) { directSlot = r; directMode = Targets; stateVersion++; return; }
@@ -3680,4 +3680,56 @@ bool BattlePanel::directSide(int id)
     return false;
 }
 
+// (moved from BattlePanel.cpp, Refactor 6b: the battle panel's own)
+void BattlePanel::champDemoFrame(NDS* nds, State& s)
+{
+    static const bool envOff = qEnvironmentVariableIntValue("IRON_NO_BIANCA") == 1;
+    const bool on = !envOff && !(facts.gameSettings & NewGameSetup::NoAffixes);
+    std::vector<QRectF> boxes;
+    if (s.battleLoaded && (champDemo.champion() || champDemo.showing()))
+    {
+        SpriteBox box[SpriteSlots];
+        spriteBoxes(nds, box);
+        for (const SpriteBox& b : box)
+            if (b.n > 0) boxes.push_back(QRectF(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0));
+    }
+    const QString msg = s.showMessage && s.messageLen > 0
+                        ? FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen)) : QString();
+    const bool was = champDemo.showing();
+    champDemo.frame(nds, s.battleLoaded, on, s.showMessage, msg, boxes);
+    if (!was && champDemo.showing())
+        IronDebug::Event(inst ? inst->getInstanceID() : 0, "fx", "bianca: the demo's Champion %d", champDemo.species());
+    float x, y;
+    if (champDemo.takeBurst(x, y) && IronFx::BattleEffects())
+    {
+        IronFx::StartRarityAt(3, x, y, false);
+        rarityFxPlaySound(nds, 3);
+    }
+    if (was || champDemo.showing()) stateVersion++;
+}
 
+u32 BattlePanel::MessageHash(const State& s)
+{
+    u32 h = 2166136261u ^ u32(s.messageLen);
+    for (int i = 0; i < s.messageLen && i < 256; i++) h = (h ^ s.message[i]) * 16777619u;
+    return h;
+}
+
+void BattlePanel::pressTapA(bool onMessage)
+{
+    tapA = 4;
+    tapAOnMessage = onMessage && !state.engineEnding;   // (the closing: A whatever the message)
+    tapAMsg = MessageHash(state);
+    if (tapAOnMessage) msgTapAt = std::chrono::steady_clock::now();
+}
+
+void BattlePanel::holdTick()
+{
+    if (movePress >= 0 && !moveInfoShown && facts.inBattle && state.mode == Moves
+        && std::chrono::steady_clock::now() - movePressAt >= std::chrono::milliseconds(HoldMs))
+    {
+        moveInfoShown = true;   // held long enough: show its details
+        stateVersion++;
+    }
+    if (movePress >= 0 && !(facts.inBattle && state.mode == Moves)) { movePress = -1; moveInfoShown = false; }
+}

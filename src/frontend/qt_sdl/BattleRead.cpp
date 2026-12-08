@@ -32,6 +32,7 @@
 #include "IronStickGame.h"
 #include "IronEngine.h"
 #include "IronFx.h"
+#include "SpriteCredits.h"
 #include "IronLeave.h"
 #include "GameData.h"
 #include "EmuInstance.h"
@@ -73,35 +74,35 @@ u32 FindRecords(NDS* nds, u32 chooserAddr, bool loose = false)
 
 bool BattlePanel::locate(NDS* nds)
 {
-    if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode) { slot = 0; rec0 = 0; return false; }
+    if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode) { ram.slot = 0; ram.rec0 = 0; return false; }
 
     // the chooser byte: 0 / 1 (left / right) in a double; in a battle with four trainers it can be
     // more (6 on the partner's game of a link battle): fine when the mailbox says whose Pokemon is ours
-    auto chooserOk = [&](u8 v) { return v <= 3 || (mbPokeCon && v < 24); };
-    if (slot && rec0 && chooserOk(Rd8(nds, slot - ChooserFromSlot)) && ValidRecord(nds, rec0, engineMons)) return true;
+    auto chooserOk = [&](u8 v) { return v <= 3 || (ram.mbPokeCon && v < 24); };
+    if (ram.slot && ram.rec0 && chooserOk(Rd8(nds, ram.slot - ChooserFromSlot)) && ValidRecord(nds, ram.rec0, ram.engineMons)) return true;
     auto valid = [&](u32 s) {
         u32 chooserAddr = s - ChooserFromSlot;
         if (!chooserOk(Rd8(nds, chooserAddr))) return false;
-        rec0 = FindRecords(nds, chooserAddr, engineMons);
+        ram.rec0 = FindRecords(nds, chooserAddr, ram.engineMons);
         // a tag or link battle can lay the records out differently: our first Pokemon from the
         // battle code's mailbox will do (the active Pokemon come from there too)
         // (only a real UI slot: not the battle code's own copy of the handler address, ov167
         // 0x21998c0-0x21db000, and with a small sub-state after it)
-        if (!rec0 && mbPokeCon && !(s >= 0x021998C0 && s < 0x021DB000) && Rd32(nds, s + 4) < 32)
+        if (!ram.rec0 && ram.mbPokeCon && !(s >= 0x021998C0 && s < 0x021DB000) && Rd32(nds, s + 4) < 32)
         {
-            u32 p = mailboxFront(nds, mbMyClient, 0);
-            if (p) rec0 = p + RecStartFromSpecies;
+            u32 p = mailboxFront(nds, ram.mbMyClient, 0);
+            if (p) ram.rec0 = p + RecStartFromSpecies;
         }
-        return rec0 != 0;
+        return ram.rec0 != 0;
     };
-    slot = 0;
-    rec0 = 0;
+    ram.slot = 0;
+    ram.rec0 = 0;
 
-    if (scanCooldown-- > 0) return false;
-    scanCooldown = 30;
+    if (ram.scanCooldown-- > 0) return false;
+    ram.scanCooldown = 30;
     for (u32 a = 0x02000000; a < 0x02400000; a += 4)
     {
-        if (KnownHandler(Rd32(nds, a)) && valid(a)) { slot = a; return true; }
+        if (KnownHandler(Rd32(nds, a)) && valid(a)) { ram.slot = a; return true; }
     }
     return false;
 }
@@ -112,92 +113,41 @@ bool BattlePanel::locate(NDS* nds)
 // src/code/field/widescreen.cpp: "IRONVIEW", then the top and bottom screens' shown width / height
 // in 16.16) is found by scanning RAM (again every 2 s while it isn't there) and written every
 // frame; its 3D cameras read it when they set up their projection.
-void BattlePanel::writeViewMailbox(NDS* nds)
-{
-    auto valid = [&](u32 a) { return Rd32(nds, a) == View::MagicA && Rd32(nds, a + 4) == View::MagicB; };
-    if (viewMailbox && !valid(viewMailbox)) viewMailbox = 0;
-    if (!viewMailbox)
-    {
-        if (viewScan > 0) { viewScan--; return; }
-        viewScan = 120;
-        u32 size = nds->MainRAMMask + 1;
-        for (u32 o = 0; o + View::Size <= size; o += 4)
-            if (valid(0x02000000 + o)) { viewMailbox = 0x02000000 + o; break; }
-        if (!viewMailbox) return;
-    }
-    float top, bottom;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        top = topAspectShown;
-        bottom = bottomAspectShown;
-    }
-    auto fixed = [](float a) -> u32 { return a > 0 ? u32(a * 65536.f + 0.5f) : 0u; };
-    u32 v[2] = {fixed(top), fixed(bottom)};
-    memcpy(&nds->MainRAM[(viewMailbox + View::OffTopAspect) & nds->MainRAMMask], v, sizeof v);   // (and bottomAspect)
-    // topNarrow / bottomNarrow: (4/3) / shown, how much narrower battle sprites drawn in the flat camera are
-    // squeezed (the game has no division of its own)
-    u32 n[2] = {top > 0 ? fixed((4.f / 3.f) / top) : 0u, bottom > 0 ? fixed((4.f / 3.f) / bottom) : 0u};
-    memcpy(&nds->MainRAM[(viewMailbox + View::OffTopNarrow) & nds->MainRAMMask], n, sizeof n);
-    // portraitFocus: portrait, where the player should be from the top of the screen: 40% on the map (60%
-    // up from the bottom, the user's choice 2026-11-25); 0 in battle (the DS's view at the top: the
-    // battle buttons and the controls fill the lower half)
-    bool inBattle;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        inBattle = facts.inBattle || facts.battleLoaded;
-    }
-    u32 focus = (top > 0 && top < 4.f / 3.f && !inBattle) ? fixed(0.40f) : 0u;
-    memcpy(&nds->MainRAM[(viewMailbox + View::OffPortraitFocus) & nds->MainRAMMask], &focus, sizeof focus);
-    // panX: the X menu beside the player: the picture slides sideways (screen half-widths, 16.16
-    // signed, - = left) so the player stands in the middle of the space left of our list. Written
-    // only when the mailbox says it has the field (size = the whole layout, widescreen.cpp since
-    // 2026-12-03): an older ROM's mailbox ends at panX, and the word there isn't ours
-    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewPanNow = 0; menus.setAppliedPan(0); return; }
-    float pan = 0;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        pan = inBattle || top <= 0 || top < 4.f / 3.f ? 0.f : menus.fieldPan();
-        viewPanNow = pan;
-        menus.setAppliedPan(pan);
-    }
-    const s32 pv = s32(std::lround(pan * 65536.f));
-    memcpy(&nds->MainRAM[(viewMailbox + View::OffPanX) & nds->MainRAMMask], &pv, sizeof pv);
-}
 
 void BattlePanel::readBattleMailbox(NDS* nds)
 {
     const u32 Magic0 = Batl::MagicA, Magic1 = Batl::MagicB, Frames = Batl::OffClientFrames;
-    mbPokeCon = 0;
-    if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode) { btlMb = 0; btlMbCandidates.clear(); return; }   // no battle
-    if (btlMb && (Rd32(nds, btlMb) != Magic0 || Rd32(nds, btlMb + 4) != Magic1)) btlMb = 0;
-    if (btlMb)
+    ram.mbPokeCon = 0;
+    if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode) { ram.btlMb = 0; ram.btlMbCandidates.clear(); return; }   // no battle
+    if (ram.btlMb && (Rd32(nds, ram.btlMb) != Magic0 || Rd32(nds, ram.btlMb + 4) != Magic1)) ram.btlMb = 0;
+    if (ram.btlMb)
     {
-        u32 f = Rd32(nds, btlMb + Frames);
-        if (f != btlMbFrames) { btlMbFrames = f; btlMbStill = 0; }
-        else if (++btlMbStill > 60) btlMb = 0;
+        u32 f = Rd32(nds, ram.btlMb + Frames);
+        if (f != ram.btlMbFrames) { ram.btlMbFrames = f; ram.btlMbStill = 0; }
+        else if (++ram.btlMbStill > 60) ram.btlMb = 0;
     }
-    if (!btlMb)
+    if (!ram.btlMb)
     {
-        for (auto& c : btlMbCandidates)
-            if (Rd32(nds, c.first) == Magic0 && Rd32(nds, c.first + Frames) != c.second) { btlMb = c.first; break; }
-        if (btlMb) { btlMbCandidates.clear(); btlMbFrames = Rd32(nds, btlMb + Frames); btlMbStill = 0; }
+        for (auto& c : ram.btlMbCandidates)
+            if (Rd32(nds, c.first) == Magic0 && Rd32(nds, c.first + Frames) != c.second) { ram.btlMb = c.first; break; }
+        if (ram.btlMb) { ram.btlMbCandidates.clear(); ram.btlMbFrames = Rd32(nds, ram.btlMb + Frames); ram.btlMbStill = 0; }
         else
         {
-            if (btlMbScan-- > 0) return;
-            btlMbScan = 20;
-            btlMbCandidates.clear();
+            if (ram.btlMbScan-- > 0) return;
+            ram.btlMbScan = 20;
+            ram.btlMbCandidates.clear();
             for (u32 a = 0x02000000; a < 0x02400000 - Batl::Size; a += 4)
             {
                 if (Rd32(nds, a) != Magic0 || Rd32(nds, a + 4) != Magic1) continue;
                 if (Rd32(nds, a + Batl::OffVersion) == Batl::Version)   // (also matches older copies)
-                    btlMbCandidates.push_back({a, Rd32(nds, a + Frames)});
+                    ram.btlMbCandidates.push_back({a, Rd32(nds, a + Frames)});
                 else IronDebug::MailboxRefused(Batl::Magic, Rd32(nds, a + Batl::OffVersion), Batl::Version);
             }
             return;
         }
     }
-    u32 pc = Rd32(nds, btlMb + Batl::OffPokeCon);
-    if (pc >= 0x02000000 && pc < 0x02400000) { mbPokeCon = pc; mbMyClient = Rd32(nds, btlMb + Batl::OffMyClient) & 3; mbStyle = Rd32(nds, btlMb + Batl::OffStyle); }
+    u32 pc = Rd32(nds, ram.btlMb + Batl::OffPokeCon);
+    if (pc >= 0x02000000 && pc < 0x02400000) { ram.mbPokeCon = pc; ram.mbMyClient = Rd32(nds, ram.btlMb + Batl::OffMyClient) & 3; ram.mbStyle = Rd32(nds, ram.btlMb + Batl::OffStyle); }
 }
 
 // A battle on the engine (IronEngine.h): the field Pokemon come from the clients' PokeCon the relay
@@ -207,23 +157,23 @@ void BattlePanel::readBattleMailbox(NDS* nds)
 void BattlePanel::readEngineMons(NDS* nds)
 {
     unsigned pc = 0, me = 0, style = 0;
-    engineMons = IronEngine::ClientPokeCon(nds, pc, me, style);
-    if (engineMons) { mbPokeCon = pc; mbMyClient = int(me & 3); mbStyle = int(style); }
+    ram.engineMons = IronEngine::ClientPokeCon(nds, pc, me, style);
+    if (ram.engineMons) { ram.mbPokeCon = pc; ram.mbMyClient = int(me & 3); ram.mbStyle = int(style); }
 }
 
 // Client `client`'s k-th Pokemon on the field (its record start), or 0. PokeCon +4: BattleParty
 // party[4] (0x1C each: 6 BattleMon*, u8 count +0x18, u8 Pokemon on the field +0x19).
 u32 BattlePanel::mailboxFront(NDS* nds, int client, int k) const
 {
-    u32 party = mbPokeCon + 4 + PartySize * client;
+    u32 party = ram.mbPokeCon + 4 + PartySize * client;
     u8 count = Rd8(nds, party + 24);
     // on the field: one in a single battle or when another trainer shares the side (tag, link),
     // else two in a double (PW2Code's numCoverPos byte reads 0 here)
-    bool shared = Rd8(nds, mbPokeCon + 4 + PartySize * (client ^ 2) + 24) > 0;
-    int cover = (mbStyle == 0 || shared) ? 1 : mbStyle == 1 ? 2 : 3;
+    bool shared = Rd8(nds, ram.mbPokeCon + 4 + PartySize * (client ^ 2) + 24) > 0;
+    int cover = (ram.mbStyle == 0 || shared) ? 1 : ram.mbStyle == 1 ? 2 : 3;
     if (k >= count || k >= cover || count > 6) return 0;
     u32 p = Rd32(nds, party + 4 * k);
-    return (p >= 0x02000000 && p < 0x02400000 && ValidRecord(nds, p + RecStartFromSpecies, engineMons)) ? p : 0;
+    return (p >= 0x02000000 && p < 0x02400000 && ValidRecord(nds, p + RecStartFromSpecies, ram.engineMons)) ? p : 0;
 }
 
 // One Pokemon on the field (its record start; 0 = none) into the panel's Mon.
@@ -252,44 +202,44 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
             for (int i = 0; i < n && n <= 6 && k < 6; i++)
             {
                 const u32 p = Rd32(nds, party + 4 * i);
-                if (p < 0x02000000 || p >= 0x02400000 || !ValidRecord(nds, p + RecStartFromSpecies, engineMons)) continue;
+                if (p < 0x02000000 || p >= 0x02400000 || !ValidRecord(nds, p + RecStartFromSpecies, ram.engineMons)) continue;
                 const u32 rec = p + RecStartFromSpecies;
                 const u8 st = Rd8(nds, rec + RecStatus);
                 s.balls[side][k++] = Rd16(nds, rec + 4) == 0 ? 2 : (st >= 1 && st <= 5) ? u8(0x10 | st) : 1;
             }
         }
     };
-    if (mbPokeCon)
+    if (ram.mbPokeCon)
     {
         // Our side: our own Pokemon first, then our partner's (a tag or link battle: the other
         // client on our side) or our own second (a double). Their side the same way.
-        auto exists = [&](int c) { return Rd8(nds, mbPokeCon + 4 + PartySize * c + 24) > 0; };
-        int me = mbMyClient, ally = me ^ 2, foeA = (me & 1) ^ 1, foeB = foeA ^ 2;
+        auto exists = [&](int c) { return Rd8(nds, ram.mbPokeCon + 4 + PartySize * c + 24) > 0; };
+        int me = ram.mbMyClient, ally = me ^ 2, foeA = (me & 1) ^ 1, foeB = foeA ^ 2;
         bool tag = exists(ally);
-        auto partyOf = [&](int c) { return exists(c) ? mbPokeCon + 4 + PartySize * c : 0u; };
+        auto partyOf = [&](int c) { return exists(c) ? ram.mbPokeCon + 4 + PartySize * c : 0u; };
         balls(0, {partyOf(me), tag ? partyOf(ally) : 0u});
         balls(1, {partyOf(foeA), partyOf(foeB)});
         // a triple battle (style 2, one trainer a side): three each. PokeCon's party order = field
         // positions; ours 0 left, 1 centre, 2 right as we see them, the foe's 0 on the right,
         // 1 centre, 2 left (mirrored, as in a double; checked in the forest boss's triple)
-        tripleBattle = mbStyle == 2 && !tag && !exists(foeB);
-        s.triple = tripleBattle;
-        if (tripleBattle)
+        ram.tripleBattle = ram.mbStyle == 2 && !tag && !exists(foeB);
+        s.triple = ram.tripleBattle;
+        if (ram.tripleBattle)
         {
             u32 ours3[3], foes3[3];
             for (int k = 0; k < 3; k++) { ours3[k] = mailboxFront(nds, me, k); foes3[k] = mailboxFront(nds, foeA, k); }
             // panel order: foe left, foe right, ally left, ally right, foe centre, ally centre
             const u32 front[6] = {foes3[2], foes3[0], ours3[0], ours3[2], foes3[1], ours3[1]};
             // chooser positions 0 left, 1 right, 2 centre (TripleChooser maps the game's byte)
-            ourActive[0] = ours3[0]; ourActive[1] = ours3[2]; ourActive[2] = ours3[1];
-            ourParty = mbPokeCon + 4 + PartySize * me;
-            singleBattle = false;
-            tagLayout = false;
-            frontTable = mbPokeCon;
+            ram.ourActive[0] = ours3[0]; ram.ourActive[1] = ours3[2]; ram.ourActive[2] = ours3[1];
+            ram.ourParty = ram.mbPokeCon + 4 + PartySize * me;
+            ram.singleBattle = false;
+            ram.tagLayout = false;
+            ram.frontTable = ram.mbPokeCon;
             for (int i = 0; i < Targets6; i++) readMon(nds, front[i], s.targets[i]);
             return;
         }
-        ourActive[2] = 0;
+        ram.ourActive[2] = 0;
         u32 ours[2] = {mailboxFront(nds, me, 0), tag ? mailboxFront(nds, ally, 0) : mailboxFront(nds, me, 1)};
         u32 foes[2] = {mailboxFront(nds, foeA, 0), exists(foeB) ? mailboxFront(nds, foeB, 0) : mailboxFront(nds, foeA, 1)};
         // panel order = the game's target buttons: foe left (the foes' 2nd), foe right (their 1st),
@@ -298,19 +248,19 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
         // right one (2026-11-22: Helping Hand from the partner's Cottonee tapped its own button)
         bool oursRight = tag && me == 2;
         const u32 front[4] = {foes[1], foes[0], oursRight ? ours[1] : ours[0], oursRight ? ours[0] : ours[1]};
-        tagSelf = oursRight ? 3 : 2;
+        ram.tagSelf = oursRight ? 3 : 2;
         // only our own Pokemon choose here (in a tag battle the partner chooses theirs)
-        ourActive[0] = ours[0];
-        ourActive[1] = tag ? ours[0] : ours[1];
-        ourParty = mbPokeCon + 4 + PartySize * me;
-        singleBattle = tag || !ours[1];   // how many of our own are on the field (fainting)
-        tagLayout = tag;
-        frontTable = mbPokeCon;           // (marks the active Pokemon as known)
+        ram.ourActive[0] = ours[0];
+        ram.ourActive[1] = tag ? ours[0] : ours[1];
+        ram.ourParty = ram.mbPokeCon + 4 + PartySize * me;
+        ram.singleBattle = tag || !ours[1];   // how many of our own are on the field (fainting)
+        ram.tagLayout = tag;
+        ram.frontTable = ram.mbPokeCon;           // (marks the active Pokemon as known)
         for (int i = 0; i < 4; i++) readMon(nds, front[i], s.targets[i]);
         return;
     }
-    tripleBattle = false;
-    ourActive[2] = 0;
+    ram.tripleBattle = false;
+    ram.ourActive[2] = 0;
     u32 start0 = rec0 - RecStartFromSpecies;
     // record index of a pointer in the run of battle records (-1 = not a record start). The
     // run is our party, then the foe's (no fixed split), and in some battles a second copy.
@@ -328,29 +278,29 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
         u32 q = Rd32(nds, a + FoeFrontOffset);
         return Rd32(nds, a) == start0 && q >= 0x02000000 && q < 0x02400000 && ValidRecord(nds, q + RecStartFromSpecies);
     };
-    if (frontTable && (frontRec0 != rec0 || !keep(frontTable))) frontTable = 0;
-    if (!frontTable)
+    if (ram.frontTable && (ram.frontRec0 != rec0 || !keep(ram.frontTable))) ram.frontTable = 0;
+    if (!ram.frontTable)
     {
-        for (u32 a = 0x02000000; a < 0x02400000 && !frontTable; a += 4)
-            if (Rd32(nds, a) == start0 && fresh(a)) frontTable = a;
+        for (u32 a = 0x02000000; a < 0x02400000 && !ram.frontTable; a += 4)
+            if (Rd32(nds, a) == start0 && fresh(a)) ram.frontTable = a;
         // opened mid-battle after a switch: first table whose entry is one of our first records
-        for (u32 a = 0x02000000; a < 0x02400000 && !frontTable; a += 4)
+        for (u32 a = 0x02000000; a < 0x02400000 && !ram.frontTable; a += 4)
         {
             int i = recIndex(Rd32(nds, a));
-            if (i > 0 && i < 6 && keep(a) && recIndex(Rd32(nds, a + FoeFrontOffset)) > i) frontTable = a;
+            if (i > 0 && i < 6 && keep(a) && recIndex(Rd32(nds, a + FoeFrontOffset)) > i) ram.frontTable = a;
         }
-        frontRec0 = rec0;
+        ram.frontRec0 = rec0;
     }
-    ourActive[0] = ourActive[1] = 0;
-    ourParty = 0;
-    tagLayout = false;
-    if (!frontTable) return;
+    ram.ourActive[0] = ram.ourActive[1] = 0;
+    ram.ourParty = 0;
+    ram.tagLayout = false;
+    if (!ram.frontTable) return;
 
     // frontTable is PokeCon's Pokemon-by-ID table (our IDs 0-5, the foe's at +0x30): it never
     // changes order. PokeCon's BattleParty array sits PartyFromIdTable before it (one per client,
     // PartySize apart: 6 member pointers, then u8 count). The game reorders the members on a
     // switch, and the first ones are the Pokemon on the field (checked against states 2/4/6).
-    u32 party = frontTable - PartyFromIdTable;
+    u32 party = ram.frontTable - PartyFromIdTable;
     auto validParty = [&](u32 b) {
         u8 n = Rd8(nds, b + 24);
         if (n < 1 || n > 6) return false;
@@ -361,15 +311,15 @@ void BattlePanel::readTargets(NDS* nds, u32 rec0, State& s)
     bool useParty = validParty(party) && validParty(party + PartySize);
     if (useParty) { balls(0, {party}); balls(1, {party + PartySize}); }
     // panel order: foe left (foe's 2nd), foe right (foe's 1st), ally left (our 1st), ally right (our 2nd)
-    u32 ours = useParty ? party : frontTable, foes = useParty ? party + PartySize : frontTable + FoeFrontOffset;
+    u32 ours = useParty ? party : ram.frontTable, foes = useParty ? party + PartySize : ram.frontTable + FoeFrontOffset;
     const u32 frontPtrs[4] = {foes + 4, foes, ours, ours + 4};
     // In a single battle our 2nd entry is a Pokemon on the bench. A foe without a 2nd Pokemon
     // means a single (wild) battle.
-    bool single = Rd32(nds, frontTable + FoeFrontOffset + 4) == 0;
-    ourActive[0] = Rd32(nds, frontPtrs[2]);
-    if (!single) ourActive[1] = Rd32(nds, frontPtrs[3]);
-    ourParty = useParty ? party : 0;
-    singleBattle = single;
+    bool single = Rd32(nds, ram.frontTable + FoeFrontOffset + 4) == 0;
+    ram.ourActive[0] = Rd32(nds, frontPtrs[2]);
+    if (!single) ram.ourActive[1] = Rd32(nds, frontPtrs[3]);
+    ram.ourParty = useParty ? party : 0;
+    ram.singleBattle = single;
     for (int i = 0; i < 4; i++)
     {
         if (single && i == 3) continue;
@@ -413,7 +363,7 @@ void BattlePanel::queueWait(u32 handler, u32 sub) { script.push_back({0, handler
 void BattlePanel::handle(int r)
 {
     if (state.direct) { directHandle(r); return; }   // direct battle controls: straight into the battle
-    if (!slot || !script.empty()) return;   // one action at a time
+    if (!ram.slot || !script.empty()) return;   // one action at a time
     if (r >= ReqMega)   // the Mega button: on / off, sent to the engine with the next move picked
     {
         if (state.mode == Moves && state.canMega) { megaOn = !megaOn; state.megaOn = megaOn; stateVersion++; }
@@ -494,7 +444,7 @@ void BattlePanel::runScript(EmuInstance* inst, NDS* nds)
     Step& s = script.front();
     if (s.kind == 0)   // wait until that screen is ready for input
     {
-        if (slot && Rd32(nds, slot) == s.handler && Rd32(nds, slot + 4) == s.sub) script.pop_front();
+        if (ram.slot && Rd32(nds, ram.slot) == s.handler && Rd32(nds, ram.slot + 4) == s.sub) script.pop_front();
         else if (++s.timer > 180) script.clear();   // ~3 s: give up
         return;
     }
@@ -502,11 +452,11 @@ void BattlePanel::runScript(EmuInstance* inst, NDS* nds)
     // screen became ready (2026-11-28: a move picked ~15 frames after Fight did nothing), so the
     // screen is watched: once it changes (handler or sub-state) the tap is done; unchanged after
     // 40 frames, it's made again (twice at most)
-    if (s.timer == 0 && slot) { s.handler = Rd32(nds, slot); s.sub = Rd32(nds, slot + 4); }
+    if (s.timer == 0 && ram.slot) { s.handler = Rd32(nds, ram.slot); s.sub = Rd32(nds, ram.slot + 4); }
     if (s.timer < 4) inst->touchScreen(s.x, s.y);
     else inst->releaseScreen();
     ++s.timer;
-    const bool changed = !slot || Rd32(nds, slot) != s.handler || Rd32(nds, slot + 4) != s.sub;
+    const bool changed = !ram.slot || Rd32(nds, ram.slot) != s.handler || Rd32(nds, ram.slot + 4) != s.sub;
     if (s.timer >= 8 && changed) script.pop_front();
     else if (s.timer >= 40) { if (++s.tries > 2) script.pop_front(); else s.timer = 0; }
 }
@@ -540,7 +490,7 @@ void BattlePanel::readMessage(NDS* nds, u32 rec0, State& s)
     // (or one of ours on the field from the PokeCon: a run of records found from the middle, e.g.
     // after a strict check refused the first ones, missed the second chooser's, 2026-11-30)
     auto ourRecord = [&](u32 ptr) {
-        if (ptr && frontTable && (ptr == ourActive[0] || ptr == ourActive[1] || ptr == ourActive[2])) return true;
+        if (ptr && ram.frontTable && (ptr == ram.ourActive[0] || ptr == ram.ourActive[1] || ptr == ram.ourActive[2])) return true;
         return ptr >= start0 && (ptr - start0) % RecordStride == 0 && (ptr - start0) / RecordStride < 12;
     };
     auto validHolder = [&](u32 a) {
@@ -548,14 +498,14 @@ void BattlePanel::readMessage(NDS* nds, u32 rec0, State& s)
         return ourRecord(Rd32(nds, a + MessageFromRecordPtr)) && sb >= 0x02000000 && sb < 0x02400000
             && Rd32(nds, sb + 4) == StrbufMagic && Rd16(nds, sb) == MessageCapacity;
     };
-    if (!messageHolder || !validHolder(messageHolder))
+    if (!ram.messageHolder || !validHolder(ram.messageHolder))
     {
-        messageHolder = 0;
+        ram.messageHolder = 0;
         for (u32 a = 0x02000000; a < 0x02400000 - MessageFromRecordPtr; a += 4)
-            if (ourRecord(Rd32(nds, a + MessageFromRecordPtr)) && validHolder(a)) { messageHolder = a; break; }
+            if (ourRecord(Rd32(nds, a + MessageFromRecordPtr)) && validHolder(a)) { ram.messageHolder = a; break; }
     }
-    if (!messageHolder) return;
-    u32 sb = Rd32(nds, messageHolder);
+    if (!ram.messageHolder) return;
+    u32 sb = Rd32(nds, ram.messageHolder);
     int len = std::min<int>(Rd16(nds, sb + 2), 255);
     for (int i = 0; i < len; i++) s.message[i] = Rd16(nds, sb + 8 + 2 * i);
     s.messageLen = len;
@@ -575,7 +525,7 @@ void BattlePanel::readMessage(NDS* nds, u32 rec0, State& s)
 // starts the build-up then.
 void BattlePanel::megaFxWatch(NDS* nds, const State& s)
 {
-    if (!s.battleLoaded || !engineMons || !mbPokeCon || tripleBattle)
+    if (!s.battleLoaded || !ram.engineMons || !ram.mbPokeCon || ram.tripleBattle)
     {
         for (auto& f : fxSeen) f = FxSeen();
         fxPending = 0;
@@ -654,9 +604,9 @@ bool BattlePanel::fieldRecords(NDS* nds, u32 field[4], bool singleSide[2]) const
 {
     for (int i = 0; i < 4; i++) field[i] = 0;
     singleSide[0] = singleSide[1] = true;
-    if (!engineMons || !mbPokeCon) return false;
-    auto exists = [&](int c) { return Rd8(nds, mbPokeCon + 4 + PartySize * c + 24) > 0; };
-    int me = mbMyClient, ally = me ^ 2, foeA = (me & 1) ^ 1, foeB = foeA ^ 2;
+    if (!ram.engineMons || !ram.mbPokeCon) return false;
+    auto exists = [&](int c) { return Rd8(nds, ram.mbPokeCon + 4 + PartySize * c + 24) > 0; };
+    int me = ram.mbMyClient, ally = me ^ 2, foeA = (me & 1) ^ 1, foeB = foeA ^ 2;
     bool tag = exists(ally);
     u32 ours[2] = {mailboxFront(nds, me, 0), tag ? mailboxFront(nds, ally, 0) : mailboxFront(nds, me, 1)};
     u32 foes[2] = {mailboxFront(nds, foeA, 0), exists(foeB) ? mailboxFront(nds, foeB, 0) : mailboxFront(nds, foeA, 1)};
@@ -712,12 +662,12 @@ template <class Due> static const char* RarePlaceName(const Due& d)
 // 0 left, 1 centre, 2 right; the foe's mirrored, 0 on the right).
 int BattlePanel::rarePlaces(NDS* nds, RarePlace out[RarePlaces]) const
 {
-    if (!engineMons || !mbPokeCon) return 0;
+    if (!ram.engineMons || !ram.mbPokeCon) return 0;
     // (tripleBattle is set by readTargets once the menu is found: too late for the opening's send-outs)
-    auto exists = [&](int c) { return Rd8(nds, mbPokeCon + 4 + PartySize * c + 24) > 0; };
-    if (mbStyle == 2 && !exists(mbMyClient ^ 2) && !exists(((mbMyClient & 1) ^ 1) ^ 2))
+    auto exists = [&](int c) { return Rd8(nds, ram.mbPokeCon + 4 + PartySize * c + 24) > 0; };
+    if (ram.mbStyle == 2 && !exists(ram.mbMyClient ^ 2) && !exists(((ram.mbMyClient & 1) ^ 1) ^ 2))
     {
-        const int me = mbMyClient, foeA = (me & 1) ^ 1;
+        const int me = ram.mbMyClient, foeA = (me & 1) ^ 1;
         for (int k = 0; k < 3; k++)
         {
             out[k] = {mailboxFront(nds, me, k), 0, k, 3};
@@ -985,7 +935,7 @@ void BattlePanel::rarityFxWatch(NDS* nds, const State& s)
 void BattlePanel::readPrinter(NDS* nds, State& s, u32 shown)
 {
     s.messagePrinted = -1;
-    if (!shown || s.messageLen == 0) { msgPrinter = 0; return; }
+    if (!shown || s.messageLen == 0) { ram.msgPrinter = 0; return; }
     constexpr u32 PrinterTask = 0x02021FB5, TaskFromCursor = 0x38;
     const u32 lo = shown + 8, hi = shown + 8 + 2 * s.messageLen;
     auto printing = [&](u32 pr) { const u32 cur = Rd32(nds, pr); return Rd32(nds, pr + TaskFromCursor) == PrinterTask && cur >= lo && cur <= hi; };
@@ -995,25 +945,25 @@ void BattlePanel::readPrinter(NDS* nds, State& s, u32 shown)
     // last message ended, isn't this one's: in the same buffer that cursor lies inside a longer new
     // message, and "What will Oshawott do?" lost its "?" to "It's super effective!"'s printer. Its
     // place and cursor are kept, and a task there with that cursor unmoved isn't taken.)
-    if (hash != msgPrinterText)
+    if (hash != ram.msgPrinterText)
     {
-        msgPrinterText = hash; msgPrinterScans = 3;
-        if (msgPrinter) { stalePrinter = msgPrinter; stalePrinterCur = Rd32(nds, msgPrinter); }
-        msgPrinter = 0;
+        ram.msgPrinterText = hash; ram.msgPrinterScans = 3;
+        if (ram.msgPrinter) { ram.stalePrinter = ram.msgPrinter; ram.stalePrinterCur = Rd32(nds, ram.msgPrinter); }
+        ram.msgPrinter = 0;
     }
-    if (msgPrinter && !printing(msgPrinter)) msgPrinter = 0;
-    if (!msgPrinter && msgPrinterScans > 0)
+    if (ram.msgPrinter && !printing(ram.msgPrinter)) ram.msgPrinter = 0;
+    if (!ram.msgPrinter && ram.msgPrinterScans > 0)
     {
-        msgPrinterScans--;
+        ram.msgPrinterScans--;
         for (u32 a = 0x02000000 + TaskFromCursor; a < 0x02400000 - 4; a += 4)
         {
             if (Rd32(nds, a) != PrinterTask) continue;
             const u32 pr = a - TaskFromCursor;
-            if (pr == stalePrinter && Rd32(nds, pr) == stalePrinterCur) continue;
-            if (printing(pr)) { msgPrinter = pr; msgPrinterScans = 0; break; }
+            if (pr == ram.stalePrinter && Rd32(nds, pr) == ram.stalePrinterCur) continue;
+            if (printing(pr)) { ram.msgPrinter = pr; ram.msgPrinterScans = 0; break; }
         }
     }
-    if (msgPrinter) s.messagePrinted = int((Rd32(nds, msgPrinter) - lo) / 2);
+    if (ram.msgPrinter) s.messagePrinted = int((Rd32(nds, ram.msgPrinter) - lo) / 2);
 }
 
 void BattlePanel::readMessageBuffer(NDS* nds, State& s)
@@ -1039,22 +989,22 @@ void BattlePanel::readMessageBuffer(NDS* nds, State& s)
             if (t.contains(QString::fromUtf8(k))) return true;
         return false;
     };
-    if (messageBuffer && !valid(messageBuffer, MessageCapacity)) messageBuffer = 0;
-    if (introBuffer && !valid(introBuffer, IntroCapacity)) introBuffer = 0;
-    if ((!messageBuffer || !introBuffer) && bufferScanDelay-- <= 0)
+    if (ram.messageBuffer && !valid(ram.messageBuffer, MessageCapacity)) ram.messageBuffer = 0;
+    if (ram.introBuffer && !valid(ram.introBuffer, IntroCapacity)) ram.introBuffer = 0;
+    if ((!ram.messageBuffer || !ram.introBuffer) && ram.bufferScanDelay-- <= 0)
     {
-        bufferScanDelay = 20;
+        ram.bufferScanDelay = 20;
         for (u32 a = 0x02000000; a < 0x02400000 - 8; a += 4)
         {
             if (Rd32(nds, a + 4) != StrbufMagic) continue;
-            if (!messageBuffer && valid(a, MessageCapacity)) messageBuffer = a;
-            else if (!introBuffer && valid(a, IntroCapacity) && isIntro(a)) introBuffer = a;
+            if (!ram.messageBuffer && valid(a, MessageCapacity)) ram.messageBuffer = a;
+            else if (!ram.introBuffer && valid(a, IntroCapacity) && isIntro(a)) ram.introBuffer = a;
         }
     }
     s.messageLen = 0;
     u32 shown = 0;
-    if (messageBuffer) { readText(messageBuffer); shown = messageBuffer; }
-    if (s.messageLen == 0 && introBuffer) { readText(introBuffer); shown = introBuffer; }
+    if (ram.messageBuffer) { readText(ram.messageBuffer); shown = ram.messageBuffer; }
+    if (s.messageLen == 0 && ram.introBuffer) { readText(ram.introBuffer); shown = ram.introBuffer; }
     readPrinter(nds, s, shown);
 }
 
@@ -1097,15 +1047,15 @@ void BattlePanel::faintSwitch(NDS* nds, bool found, const State& s)
 {
     bool need = false;
     if (dirc.addr() && Rd32(nds, dirc.addr() + Dirc::OffEnabled)) found = false;   // direct controls: our own Pokemon panel asks who comes in
-    if (found && ourParty)
+    if (found && ram.ourParty)
     {
-        u8 n = Rd8(nds, ourParty + 24);
-        int active = singleBattle ? 1 : tripleBattle ? 3 : 2;   // the first members are on the field
+        u8 n = Rd8(nds, ram.ourParty + 24);
+        int active = ram.singleBattle ? 1 : ram.tripleBattle ? 3 : 2;   // the first members are on the field
         bool fainted = false, bench = false;
         for (int i = 0; i < n && i < 6; i++)
         {
-            u32 rec = Rd32(nds, ourParty + 4 * i) + RecStartFromSpecies;
-            if (!ValidRecord(nds, rec, engineMons)) continue;
+            u32 rec = Rd32(nds, ram.ourParty + 4 * i) + RecStartFromSpecies;
+            if (!ValidRecord(nds, rec, ram.engineMons)) continue;
             bool down = Rd16(nds, rec + 4) == 0;
             if (i < active) fainted |= down;
             else bench |= !down;
@@ -1114,12 +1064,12 @@ void BattlePanel::faintSwitch(NDS* nds, bool found, const State& s)
     }
     u32 msgHash = 0;
     for (int i = 0; i < s.messageLen; i++) msgHash = msgHash * 31 + s.message[i];
-    if (msgHash == faintMsgHash) faintStable++; else { faintStable = 0; faintMsgHash = msgHash; }
+    if (msgHash == ram.faintMsgHash) ram.faintStable++; else { ram.faintStable = 0; ram.faintMsgHash = msgHash; }
     // wait for the party screen itself: the bottom screen changes from the battle wallpaper
     if (!need) faintWatch.reset();
     else faintWatch.sample(nds);   // first sample when the faint is seen = the wallpaper
 
-    if (!faintShown && need && !overlayShownByPanel && faintStable >= 20 && faintWatch.up())
+    if (!faintShown && need && !overlayShownByPanel && ram.faintStable >= 20 && faintWatch.up())
     {
         faintShown = true;
         overlayRequest = +1;
@@ -1131,3 +1081,340 @@ void BattlePanel::faintSwitch(NDS* nds, bool found, const State& s)
     }
 }
 
+
+// ---- the battle panel's frame, in the shell's order (Refactor 6b; AppShell::frame calls them) ----
+
+// Emulator thread, the lock NOT held: the battle code's mailboxes (IRONBATL, IRONDIRC) and the
+// engine's field Pokemon (before the shell writes the game's view mailbox, as before)
+void BattlePanel::readMailboxes(NDS* nds)
+{
+    readBattleMailbox(nds);
+    dirc.find(nds, Rd32(nds, HandlerMain & ~1u) == HandlerMainCode, directOn);   // the direct controls' mailbox (DirectMailbox.h)
+    readEngineMons(nds);
+}
+
+// Emulator thread, the lock NOT held: finds the battle in RAM and reads this frame's snapshot (up
+// to the Mega Evolution watch; readShared does the rest after the shell's map facts)
+BattlePanel::State BattlePanel::read(NDS* nds)
+{
+    ram.found = locate(nds);
+    State s;
+    std::memset(&s, 0, sizeof(s));      // zeroed padding, so states compare with memcmp
+    s.messagePrinted = -1;              // (the whole message unless a printer says otherwise: memset made it 0)
+    if (ram.found)
+    {
+        s.screen = Rd32(nds, ram.slot);
+        s.sub = Rd32(nds, ram.slot + 4);
+        s.chooser = Rd8(nds, ram.slot - ChooserFromSlot);
+        // the choosing Pokemon: its entry in the active table (party slots change on a switch)
+        readTargets(nds, ram.rec0, s);
+        // the Bag / Pokemon panels' data: our party (the game's party order: its party screen's
+        // plates) and the battle's bag (BtlSetup +0x78, 614 x (u16 item, u16 count)) by category
+        if (ram.ourParty)
+        {
+            const u8 n = Rd8(nds, ram.ourParty + 24);
+            for (int i = 0; i < n && n <= 6; i++)
+            {
+                const u32 pm = Rd32(nds, ram.ourParty + 4 * i);
+                if (pm < 0x02000000 || pm >= 0x02400000 || !ValidRecord(nds, pm + RecStartFromSpecies, ram.engineMons)) continue;
+                State::Card& c = s.party[i];
+                readMon(nds, pm, c.m);
+                c.valid = true;
+                c.out = pm == ram.ourActive[0] || pm == ram.ourActive[1] || pm == ram.ourActive[2];
+                s.partyKnown = true;
+            }
+        }
+        if (const u32 bag = IronEngine::BattleBag(nds))
+        {
+            static const int bits[4] = {1, 4, 8, 2};   // Poke Balls, HP / PP, Status, Battle Items
+            for (int k = 0; k < 614; k++)
+            {
+                const u16 item = Rd16(nds, bag + 4 * k), count = Rd16(nds, bag + 4 * k + 2);
+                if (!item || !count) continue;
+                DuoItemFacts f;
+                if (!duo_data_item(item, &f)) continue;
+                for (int c = 0; c < 4; c++)
+                    if ((f.pockets & bits[c]) && s.bagCount[c] < 60) s.bag[c][s.bagCount[c]++] = {item, count};
+            }
+            s.bagKnown = true;
+        }
+        if (playerSex < 0 && nds->GetNDSSaveLength() > 0x19421)   // the save's player block: +0x21 sex (1 = Rosa)
+            playerSex = nds->GetNDSSave()[0x19421] == 1 ? 1 : 0;
+        if (const char* sx = getenv("IRON_PANEL_SEX")) playerSex = std::atoi(sx) == 1 ? 1 : 0;   // (tests: Rosa's colour)
+        if (ram.mbPokeCon && ram.ourActive[0] == ram.ourActive[1]) s.chooser = 0;   // a tag / link battle: our one Pokemon chooses
+        // on the engine, one of ours on the field = it chooses: the byte read 1 in a wild single
+        // after a switch (2026-11-29), which made the Mega check look at place 1 (the bench)
+        if (ram.engineMons && ram.singleBattle && !ram.tripleBattle) s.chooser = 0;
+        // The chooser byte counts the Pokemon choosing this turn, not field positions: with our
+        // left one fainted and none left to send out, the right one chooses as 0 (2026-11-23:
+        // Purrloin alone on the right showed the fainted Oshawott's moves). Then it's position 1.
+        auto fainted = [&](u32 p) { return p >= 0x02000000 && p < 0x02400000 && ValidRecord(nds, p + RecStartFromSpecies, ram.engineMons)
+                                           && Rd16(nds, p + RecStartFromSpecies + 4) == 0; };
+        auto alive = [&](u32 p) { return p >= 0x02000000 && p < 0x02400000 && ValidRecord(nds, p + RecStartFromSpecies, ram.engineMons)
+                                         && Rd16(nds, p + RecStartFromSpecies + 4) > 0; };
+        // (the byte reads 0-3 in a double: the panel takes bit 0 as the position)
+        if (ram.tripleBattle)   // (the pointer is exact once the menu is ready: main 4, or the move list)
+            s.chooser = tripleChooser(nds, s.chooser, (s.screen == HandlerMain && s.sub == SubMainReady) || s.screen == HandlerMoves, alive);
+        else if (ram.frontTable && s.chooser < 4 && !(s.chooser & 1) && ram.ourActive[0] != ram.ourActive[1] && fainted(ram.ourActive[0]) && alive(ram.ourActive[1]))
+            s.chooser |= 1;
+        // A double from the PokeCon (the engine, tag / link battles): once the menu is ready the
+        // message holder's record pointer is the choosing Pokemon itself, so it decides. The byte
+        // read 3 at a Pick four battle's first choice (2026-11-30: "What will Gengar do?" with
+        // Volcarona's moves, targets refused, the turn stuck); the leads were arranged by the relay
+        // before command 1, which the byte's count doesn't follow.
+        if (ram.mbPokeCon && !ram.tripleBattle && ram.ourActive[0] != ram.ourActive[1] && ram.messageHolder
+            && ((s.screen == HandlerMain && s.sub == SubMainReady) || s.screen == HandlerMoves))
+        {
+            u32 cur = Rd32(nds, ram.messageHolder + MessageFromRecordPtr);
+            if (cur && cur == ram.ourActive[0]) s.chooser = 0;
+            else if (cur && cur == ram.ourActive[1]) s.chooser = 1;
+        }
+        u32 rec = ram.rec0 + RecordStride * (s.chooser & 3);
+        // on the engine the run of records is never a guess: the chooser is one of ours on the field
+        // (PokeCon), or nobody (the clients' records lie before the server's copies, which keep the
+        // party's order of the battle's start: rec0 + chooser was the Pokemon on the bench)
+        if (ram.engineMons) rec = 0;
+        if (ram.frontTable && ((s.chooser & 3) < 2 || ram.mbPokeCon))   // (the mailbox: any chooser byte)
+        {
+            u32 p = ram.ourActive[ram.tripleBattle ? s.chooser : s.chooser & 1];
+            if (p >= 0x02000000 && p < 0x02400000 && ValidRecord(nds, p + RecStartFromSpecies, ram.engineMons))
+                rec = p + RecStartFromSpecies;
+        }
+        if (rec && ValidRecord(nds, rec, ram.engineMons))
+        {
+            s.inBattle = true;
+            readMessage(nds, ram.rec0, s);
+            s.species = Rd16(nds, rec); s.maxHP = Rd16(nds, rec + 2); s.hp = Rd16(nds, rec + 4);
+            readNickname(nds, rec - RecStartFromSpecies, s.nick);
+            for (int i = 0; i < 4; i++)
+            {
+                u32 m = rec + RecMoves + MoveSlotSize * i;
+                s.moves[i] = {Rd16(nds, m), Rd8(nds, m + 2), Rd8(nds, m + 3)};
+            }
+            if (s.screen == HandlerMain) s.mode = Actions;
+            else if (s.screen == HandlerMoves && s.sub == SubTarget) s.mode = Targets;
+            else if (s.screen == HandlerMoves) s.mode = Moves;
+            if (directOn) directState(nds, s);   // the panel's own screens answer the game directly
+            // Back on a later Pokemon's menu (a double / triple; docs/BATTLE_PANEL_DIRECT.md "Back"):
+            // direct.cpp publishes the game's verdict with the question whether direct controls are
+            // on or off (off: the game's Run button is Back there, so the panel taps it)
+            if (s.mode == Actions && dirc.addr() && s.sub == SubMainReady && Rd8(nds, dirc.addr() + Dirc::OffWaiting))
+            {
+                s.canBack = Rd8(nds, dirc.addr() + Dirc::OffCanBack) != 0;
+                s.pokeIdx = Rd8(nds, dirc.addr() + Dirc::OffPokeIdx);
+                // a new turn, or back to an earlier Pokemon: what was sent for this one and after is gone
+                for (size_t i = sentThisTurn.size(); i-- > 0;)
+                    if (sentThisTurn[i].pokeIdx >= s.pokeIdx) sentThisTurn.erase(sentThisTurn.begin() + i);
+            }
+            if (s.mode == Actions && !s.direct) chosenMove = 0;   // a new choice: forget last turn's move
+            if (s.mode == Targets) allowTargets(s);
+            s.canShift = s.triple && s.mode == Moves && s.chooser != 2;   // (the centre has no Shift)
+            // Mega Evolution (battles on the engine only, IronEngine.h): the chooser holds the
+            // stone for its own species (record: held item at species + 6, form at record +0x141)
+            // and isn't Mega yet; once per battle
+            // the held item: from the party Pokemon, read live through the relay
+            // (IronEngine::OurHeldItem); the game's own battle code still stops at item 638, so its
+            // copy in the record is wrong for our Mega Stones
+            // (the chooser's own record: its +0 points at the party Pokemon, which holds the item)
+            unsigned fieldSpecies = s.species;
+            int item = -1;
+            u8 form = 0;
+            if (ram.engineMons)
+            {
+                u32 bm = rec - RecStartFromSpecies, pk = Rd32(nds, bm);
+                if (DuoMon pm; GameData::Record(nds, pk, pm)) item = pm.item;
+                form = Rd8(nds, bm + 0x141);   // (BattleMon +0x141: the form; Mega = the stone's form)
+            }
+            u16 megaSpecies = 0;
+            u8 megaForm = 0;
+            const bool stone = item > 0 && item <= 0xFFFF && duo_data_mega(u16(item), &megaSpecies, &megaForm);
+            s.canMega = s.mode == Moves && !s.triple && !megaUsed && ram.engineMons && IronEngine::HasKeyStone(nds)
+                        && stone && megaSpecies == int(fieldSpecies) && form != megaForm;
+            s.megaOn = megaOn && s.canMega;
+            // Engine 7: the panel's numbers follow the Mega button as it is toggled (Mega
+            // Evolution happens before any move): told to the engine every frame while we pick
+            if (ram.engineMons && !s.triple) IronEngine::SetPanelMega(nds, unsigned(s.chooser & 1), s.megaOn);
+        }
+    }
+
+    // the game's Bag or Pokemon screen is up (opened by the panel or on the touch screen):
+    // nothing of the panel is drawn over it, until the game is back on a menu or runs the turn
+    if (!s.inBattle && !s.battleLoaded) { megaUsed = false; megaOn = false; sentThisTurn.clear(); }   // a new battle: Mega again
+    if (!s.inBattle || TurnHandler(s.screen)) ram.subMenuUp = false;
+    if (s.inBattle && (SubMenuHandler(s.screen) || overlayShownByPanel)) ram.subMenuUp = true;
+    s.subMenu = ram.subMenuUp;
+    s.cursor = (s.mode == cursorMode) ? cursor : -1;
+    // While Pokemon are sent out the battle menu doesn't exist yet (not `found`), but the battle
+    // code is loaded: hide the game's HP boxes and message box from then on, and show the
+    // message from the battle text buffer, found on its own.
+    s.battleLoaded = Rd32(nds, HandlerMain & ~1u) == HandlerMainCode;
+    if (s.battleLoaded && !s.inBattle) readMessageBuffer(nds, s);
+    else if (!s.battleLoaded) ram.introBuffer = 0;   // (a new battle looks for its own intro buffer)
+    // a thrown Poke Ball on the field (the throw's message or "Gotcha!"): it lands and shakes as
+    // OBJs (msgTop, hideGameUI), so those stay drawn while the game's HP boxes are hidden
+    s.ballOut = (s.inBattle || s.battleLoaded) && s.messageLen > 0 && ballMessage(MessageTextOf(s, true));
+    abilityTabsOn = (s.inBattle || s.battleLoaded) && ram.engineMons;
+    bool gameMessageOn = hideGameUI(nds, s.inBattle || s.battleLoaded, s.ballOut);
+    watchAbilityTabs(nds, s);
+    s.showMessage = (s.inBattle || s.battleLoaded) && gameMessageOn && s.messageLen > 0;
+    // the engine's end request is done and the game's closing waits for A / B or a touch with the
+    // last message up (BtlServer_EndSequence's last step, docs/BATTLE_ENGINE.md): a tap anywhere is
+    // A there, whatever the panel could read (2026-11-29: with no message read it looked hung)
+    s.engineEnding = s.battleLoaded && IronEngine::Ending(nds);
+    megaFxWatch(nds, s);
+    return s;
+}
+
+// Emulator thread, the lock NOT held: a battle shared with the partner's game (Engine 5), the
+// engine's numbers, the tier words, the rarity flashes, Bianca's demo, the sprites a hold can credit
+void BattlePanel::readShared(NDS* nds, State& s)
+{
+    // Engine 5: a battle shared with the other player's game (IronEngine.h). While our game waits
+    // for theirs (the other player still choosing, or their game still showing the turn) the
+    // message says so; a VS battle has no Bag and its closing says who won.
+    {
+        int role = 0, kind = 0;
+        unsigned shared = (s.inBattle || s.battleLoaded) ? IronEngine::SharedBattle(nds, &role, &kind) : 0;
+        s.vs = shared && kind == 1;
+        auto say = [&](const QString& t) {
+            s.messageLen = std::min<int>(t.size(), 255);
+            for (int i = 0; i < s.messageLen; i++) s.message[i] = t[i].unicode();
+            s.messagePrinted = -1;   // (our own words: all of them, not the game's printer's count)
+            s.showMessage = true;
+        };
+        const QString who = sharedPartner.isEmpty() ? QString("your partner") : sharedPartner;
+        if (shared && s.mode == Hidden && !s.engineEnding && IronEngine::WaitingForPartner(nds))
+        {
+            s.waitingPartner = true;
+            say(QString("Waiting for %1\u2026").arg(who));
+        }
+        if (s.vs && s.engineEnding)
+        {
+            int w = IronEngine::SharedWinner(nds);
+            if (w == 1) say("You won the VS battle!");
+            else if (w == 0) say(QString("%1 won the VS battle!").arg(who));
+            else if (w == -1) say("The VS battle is a draw!");
+        }
+    }
+    applyEngine(nds, s);   // Engine 7: the engine's numbers for this choice (battles on the engine)
+    applyAffixes(nds, s);  // Engine 9: tier words (HP boxes, send-out messages)
+    rarityFxWatch(nds, s); // Engine 8 / 9: the rarity flashes as rare Pokemon appear
+    champDemoFrame(nds, s); // Bianca's demo catch: the Champion Purrloin's show (BiancaLesson.h)
+    creditSpritesNext.clear();   // the sprites a hold can credit (SpriteCredits.h)
+    if (s.inBattle && s.mode != Hidden) readCreditSprites(nds, s, creditSpritesNext);
+}
+
+// The lock held: the sprites read without it, and the sprite hold's card
+void BattlePanel::storeSprites(const State& s)
+{
+    creditSprites = std::move(creditSpritesNext);
+    if (spriteHold.on && (!s.inBattle || s.mode == Hidden)) { spriteHold = SpriteHold(); stateVersion++; }   // (only while choosing)
+    else if (spriteHold.on && !spriteHold.shown
+             && std::chrono::steady_clock::now() - spriteHold.at >= std::chrono::milliseconds(SpriteCredits::HoldMs))
+        { spriteHold.shown = true; stateVersion++; }
+}
+
+// The lock held: this frame's read differs from the snapshot (redraw)
+bool BattlePanel::differs(const State& s) const
+{
+    return std::memcmp(&s, &state, sizeof(s)) != 0;
+}
+
+// The lock held: the flight recorder's battle lines (IronDebug.h)
+void BattlePanel::recordEvents(const State& s, int id) const
+{
+    static const char* modes[] = {"hidden", "actions", "moves", "targets"};
+    if (s.inBattle != state.inBattle) IronDebug::Event(id, "battle", "%s", s.inBattle ? "battle started" : "battle ended");
+    if (s.inBattle && (s.mode != state.mode || s.subMenu != state.subMenu))
+        IronDebug::Event(id, "panel", "%s%s (screen %08x sub %u chooser %u)", int(s.mode) >= 0 && int(s.mode) < 4 ? modes[int(s.mode)] : "?",
+                         s.subMenu ? " + bag/party screen" : "", s.screen, s.sub, s.chooser);
+}
+
+// The lock held: "End test battle" (TestBattles::ending): Run at every menu, A through every
+// message, at full speed, until we're back on the map (a failed escape just runs again next turn)
+void BattlePanel::runToEnd(const State& s)
+{
+    if (!s.inBattle || !requests.empty()) return;
+    if (s.mode == Actions && s.sub == 4) requests.push_back(s.canBack ? ReqBack : ReqAction + 3);   // Run (from the first Pokemon)
+    else if (s.mode == Moves || s.mode == Targets) requests.push_back(ReqBack);
+    else if (s.mode == Hidden && s.showMessage && tapA == 0) { tapA = 4; tapAOnMessage = true; tapAMsg = MessageHash(s); }
+}
+
+// The lock held: the >> hint's time is up (true once: redraw to take it away)
+bool BattlePanel::hintExpired()
+{
+    if (!ffHintUntil || QDateTime::currentMSecsSinceEpoch() < ffHintUntil) return false;
+    ffHintUntil = 0;
+    return true;
+}
+
+// The lock held: this frame's snapshot becomes the GUI's
+void BattlePanel::store(const State& s)
+{
+    state = s;
+    // frames since a battle message was last up with the panel hidden (click: a tap that started
+    // on a message never picks from the action menu that replaces it)
+    sinceMessage = (s.inBattle || s.battleLoaded) && s.mode == Hidden && s.showMessage ? 0 : std::min(sinceMessage + 1, 1 << 20);
+}
+
+// The lock held: the level-up card (LevelUpCard.h): our party's levels, the game's box hidden
+// (after the text overlay's rects: AppShell::frame calls it there)
+bool BattlePanel::levelUpFrame(NDS* nds, const State& s)
+{
+    return levelUp.frame(nds, s.inBattle || s.battleLoaded, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0, inst ? inst->getInstanceID() : 0);
+}
+
+// The lock held, after the shell's other screens: the game's Bag / Pokemon screen the panel
+// opened, a fainted Pokemon's switch, the requests from the GUI, the taps on the game (script),
+// the Bag / Pokemon panels driving the game's screens
+void BattlePanel::runGame(EmuInstance* inst, NDS* nds, const State& s)
+{
+    if (!ram.found) script.clear();
+    // The Bag / Pokemon screen the panel opened. The game stays on the main menu for a few
+    // frames after the tap, so wait until it has entered the new screen (remember its handler),
+    // then switch back as soon as it leaves it (a Pokemon or item chosen, or Back). Give up if
+    // the screen never opens.
+    bool leave = false;
+    if (overlayShownByPanel && script.empty())
+    {
+        if (!ram.found) leave = true;
+        else if (!overlayScreen)
+        {
+            if (s.screen && s.screen != HandlerMain && s.screen != HandlerMoves) overlayScreen = s.screen;
+            else if (++overlayWait > 600) leave = true;
+        }
+        else if (s.screen != overlayScreen) leave = true;
+    }
+    // switch only once the touch screen is really up: the game has entered the new screen and
+    // the bottom screen's sprites (icons, HP bars, buttons) have appeared over the wallpaper
+    if (overlayShownByPanel && !overlayVisible && !leave)
+    {
+        pressWatch.sample(nds);   // first sample = the battle menu, before the game reacts
+        if (script.empty() && overlayScreen && ((pressWatch.up()) || ++overlayShowWait > 150))
+        {
+            overlayVisible = true;
+            overlayRequest = +1;
+        }
+    }
+    if (leave)
+    {
+        if (overlayVisible) overlayRequest = -1;
+        overlayScreen = 0;
+        overlayShownByPanel = false;
+        overlayVisible = false;
+        overlayShowWait = 0;
+    }
+    faintSwitch(nds, ram.found, s);
+    // a request made while the last tap is still being made (runScript: until the screen changes) waits for it
+    // (handle() takes one action at a time and used to drop it: a quick second press did nothing)
+    if (!script.empty()) { if (++requestHeld > 150) { requests.clear(); requestHeld = 0; } }
+    else
+    {
+        requestHeld = 0;
+        while (!requests.empty()) { int r = requests.front(); requests.pop_front(); handle(r); }
+    }
+    dirc.write(nds, inst ? inst->getInstanceID() : 0);   // the direct controls' answers waiting
+    runScript(inst, nds);
+    if (!s.inBattle) { sidePanel = 0; drive.clear(); driveHidden = false; sideUseItem = 0; playerSex = -1; }
+    else if (script.empty()) runDrive(inst, nds, s);
+}
