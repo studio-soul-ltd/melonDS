@@ -358,7 +358,7 @@ private:
     bool coopToggleReq = false;          // (unused since rooms: the menu opens the co-op page)
     bool coopAutoJoined = false;         // IRON_COOP_JOIN: joined once at start (make coop-play)
     // the co-op page (feature menu -> Co-op; CoopPage.h): host, games nearby, join by address, rooms
-    CoopPage coopPage{coop};
+    CoopPage coopPage{*this, coop};   // (an App screen in the list: AppShell::screens)
     void coopConfig(std::string& address, std::string& name);
     std::string coopFile;
     QString coopLine;
@@ -389,7 +389,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
     // list that sits there (paintScreens(first, last)): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &reportNote, &settingsPage, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &reportNote, &settingsPage, &coopPage, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now

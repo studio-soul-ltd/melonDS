@@ -8,13 +8,14 @@
     battle (Engine 5), a host's addresses to copy, Leave room / Stop hosting. Views: 0 the main
     list, 1 the room code's keyboard, 2 games nearby, 3 the address keypad.
 
-    An App screen (Refactor 6, branch 2): its own file and state on the App screen interface,
-    owned by the App shell (BattlePanel). The co-op session is the shell's (a reference here);
-    so are coop.txt (config()) and the GUI thread's clipboard for a controller's Paste
-    (pasteLater(): the shell reads it on the GUI thread and calls paste() under its lock). Like
-    the Settings page it takes the shell's raw button edges (buttons()), not MenuPad's repeats.
+    An App screen (AppScreen.h; Refactor 6b step 6, entry 18 of the shell's list, AppShell::screens):
+    every tap and every DS button is its own while it is open. Owned by the App shell, which still
+    asks it at today's places in its old chains (no order changes). The co-op session is the
+    shell's (a reference here); so are coop.txt (config()) and the GUI thread's clipboard for a
+    controller's Paste (pasteLater(): the shell reads it on the GUI thread and calls paste() under
+    its lock). Like the Settings page it takes the shell's raw button edges (AppButtons).
 
-    Threads: buttons() on the emulator thread, paint() / touch() / typeKey() / state() on the GUI
+    Threads: buttons() on the emulator thread, paint() / press() / key() / state() on the GUI
     thread, all with the shell's mutex held.
 */
 #ifndef COOPPAGE_H
@@ -29,13 +30,14 @@
 #include <QRect>
 
 #include "IronCoop.h"
-#include "MenuScreens.h"
+#include "AppScreen.h"
 #include "types.h"
 
-class CoopPage : public Menu
+class CoopPage : public AppScreen
 {
 public:
-    explicit CoopPage(CoopSession& session) : coop(session) {}
+    CoopPage(AppShellHost& host, CoopSession& session) : host(host), coop(session) {}
+    const char* name() const override { return "coop_page"; }
     // coop.txt's relay address and the player's name (the shell's CoopSession settings file)
     std::function<void(std::string& address, std::string& name)> config;
     // Paste from a controller (the emulator thread): the shell reads the clipboard on the GUI
@@ -53,13 +55,20 @@ public:
     // the games nearby are wanted (the session looks for them only meanwhile)
     bool wantsFinder() const { return openNow && (view == 2 || view == 3 || (view == 1 && !manualAddr.empty())); }
 
-    // Emulator thread: the DS buttons' presses this frame (active high); every button is the
-    // page's while it's open (it redraws every frame: a room being created / joined)
-    void buttons(melonDS::u32 pressed);
-    // a touch (window pixels) on an item: it acts (left half: back a step)
-    void touch(int x, int y);
+    // --- the App screen interface (AppScreen.h) ---
+    bool visible() const override { return openNow; }
+    bool takesEveryTap() const override { return true; }   // (while open: visible())
+    // Emulator thread: every DS button is the page's while it's open (it redraws every frame: a
+    // room being created / joined)
+    bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
+    // a touch (window pixels) on an item: it acts (left half: back a step); always taken while open
+    bool press(QPoint at) override;
     // the keyboard on the code / address views: true = taken
-    bool typeKey(const QString& text, int qtKey);
+    bool key(int qtKey, const QString& text) override;
+    void paint(QPainter& p, const AppView& v) override;
+    // (its items' rects: a picture of another size keeps the window's)
+    void saveHits() override { savedRects = rects; }
+    void restoreHits() override { rects = savedRects; }
     // Paste on the address keypad: the clipboard's address, or a notice (PastedAddress)
     void paste(const QString& clip);
     // Paste takes (spaces and a trailing newline trimmed): "a.b.c.d" or "a.b.c.d:port", each part
@@ -70,12 +79,8 @@ public:
     // control port state.coop_items: each item's label, value, enabled and where it was painted
     QJsonArray itemsJson() const;
 
-    bool read(const MenuReader&) override { return openNow; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
     QJsonObject state() const override;   // open, view, cursor, code, address
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(const QJsonObject& args) override;
 
 private:
     // config()'s answer, or address and name left as they are when the shell set none
@@ -89,6 +94,11 @@ private:
     void activate(int index, int dir);
     void joinGame(const CoopSession::LanGame& g);
 
+    void padButtons(melonDS::u32 pressed);   // the DS buttons' presses this frame (active high)
+    void touch(int x, int y);
+    bool typeKey(const QString& text, int qtKey);
+
+    AppShellHost& host;
     CoopSession& coop;
     bool openNow = false;
     int view = 0, cursor = 0;
@@ -100,6 +110,7 @@ private:
     std::vector<CoopSession::LanGame> games;   // games nearby, as last listed (refreshed ~4 times a second)
     int gamesAge = 0;
     std::vector<QRect> rects;            // where each item was painted (taps)
+    std::vector<QRect> savedRects;       // (saveHits / restoreHits)
 };
 
 #endif

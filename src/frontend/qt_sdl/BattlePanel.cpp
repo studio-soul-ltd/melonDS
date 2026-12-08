@@ -1128,7 +1128,7 @@ bool AppShell::typeKey(const QString& text, int qtKey)
         if (newGame.typeKey(text, qtKey)) return true;       // the setup page: 1-4, arrows, Space, Enter
         if (teamPreview.typeKey(text, qtKey)) return true;   // Pick four: 1-6, Enter, Backspace
         if (caught.typeKey(text, qtKey, textUI)) return true;   // the caught screen: the nickname
-        if (coopPage.typeKey(text, qtKey)) { stateVersion++; return true; }   // the co-op page: the room code, the address
+        if (coopPage.key(qtKey, text)) return true;   // the co-op page: the room code, the address (asked directly: a key it doesn't take goes on, D12)
     }
     return textUI.typeKey(text, qtKey);
 }
@@ -1269,15 +1269,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         return;
     }
     if (wasTraining) stateVersion++;
-    if (coopPage.isOpen())   // the co-op page (CoopPage.h): every button is its own
-    {
-        u32 pressedNow = lastPad & ~mask;
-        lastPad = mask;
-        coopPage.buttons(pressedNow);
-        stateVersion++;   // (also redraws while a room is being created / joined)
-        mask = 0xFFF;   // the game gets no buttons meanwhile
-        return;
-    }
+    if (buttonsScreens(nds, mask, &coopPage, &coopPage)) return;   // the co-op page (CoopPage.h): every button is its own while open
     if (tests.isOpen())   // Test battles' list (TestBattles.h): every button is its own
     {
         u32 pressedNow = lastPad & ~mask;
@@ -1652,12 +1644,7 @@ bool AppShell::click(int x, int y)
         return true;
     }
     if (pressScreens(QPoint(x, y), &vsPrompt, &vsPrompt)) return true;   // the VS prompt (VsPrompt.h): Accept / Decline answer the challenge
-    if (coopPage.isOpen())
-    {
-        coopPage.touch(x, y);
-        stateVersion++;
-        return true;   // taps elsewhere do nothing while it's open
-    }
+    if (pressScreens(QPoint(x, y), &coopPage, &coopPage)) return true;   // the co-op page: every tap is its own while open
     if (tests.isOpen()) { tests.press(x, y); return true; }   // Test battles' list: decided when lifted; it takes every touch
     if (pressScreens(QPoint(x, y), &settingsPage, &settingsPage)) return true;   // the Settings page: every touch is its own while open
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
@@ -2036,7 +2023,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
                 paintScreens(p, winW, winH, &settingsPage, &settingsPage);   // (the list's entry, at today's place)
             }
             if (tests.isOpen()) tests.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
-            if (coopPage.isOpen()) coopPage.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
+            paintScreens(p, winW, winH, &coopPage, &coopPage);   // the co-op page (the list's entry, at today's place)
         }
         return;
     }

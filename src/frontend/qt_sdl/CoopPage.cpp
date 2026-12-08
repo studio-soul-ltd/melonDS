@@ -29,7 +29,29 @@ void CoopPage::open(int at)
     cursor = 0;
 }
 
-void CoopPage::buttons(u32 pressedNow)
+bool CoopPage::buttons(const AppFrame&, u32&, const AppButtons& b)
+{
+    if (!openNow) return false;
+    padButtons(b.pressed);
+    host.redraw();   // (also redraws while a room is being created / joined)
+    return true;     // the game gets no buttons meanwhile
+}
+
+bool CoopPage::press(QPoint at)
+{
+    touch(at.x(), at.y());
+    host.redraw();
+    return true;   // taps elsewhere do nothing while it's open
+}
+
+bool CoopPage::key(int qtKey, const QString& text)
+{
+    if (!typeKey(text, qtKey)) return false;
+    host.redraw();
+    return true;
+}
+
+void CoopPage::padButtons(u32 pressedNow)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
     if (copied && QDateTime::currentMSecsSinceEpoch() - copiedAt > 2000) copied = 0;
@@ -356,9 +378,9 @@ void CoopPage::activate(int index, int dir)
     }
 }
 
-void CoopPage::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
+void CoopPage::paint(QPainter& p, const AppView& v)
 {
-    const int winW = int(c.screen.width()), winH = int(c.screen.height());
+    const int winW = v.winW, winH = v.winH;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     p.fillRect(QRect(0, 0, winW, winH), QColor(12, 13, 19, 205));
@@ -647,7 +669,7 @@ QJsonObject CoopPage::state() const
     return QJsonObject{{"open", openNow}, {"view", view}, {"cursor", cursor}, {"code", code}, {"address", addr}};
 }
 
-QString CoopPage::act(MenuHost&, const QJsonObject& args)
+QString CoopPage::act(const QJsonObject& args)
 {
     return QString("the co-op page has no act '%1' (control coop page / page_choose)").arg(args["act"].toString());
 }
