@@ -8,7 +8,6 @@
 
 #include "NDS.h"
 #include "DsRam.h"
-#include "IronDebug.h"
 #include "IRONBOOT_reader.h"
 
 using namespace melonDS;
@@ -18,46 +17,44 @@ namespace
 // The game's mailbox (src/code/save/app_check.cpp BootMailbox): IronMailbox::Boot, made from
 // src/mailboxes/IRONBOOT.json
 using namespace IronMailbox::Boot;
-// where the module lives: PMC's pool at the top of main RAM (docs/SAVE_BLOCK.md "Memory"), so the
-// top 512 KB are searched every frame and the whole of RAM every 30th (as NewGameSetup.cpp)
-constexpr u32 TopScan = 512 * 1024;
 
+// The scans' pace. No box known: the top of RAM every other frame, all of it every 30th (as
+// NewGameSetup.cpp), until it turns up; a ROM without IRONBOOT pays that for good, the price of
+// never missing a question. A box known but not asking: the top of RAM every 30th frame (the game
+// asks for 300), all of it every 450th.
+constexpr int LookEvery = 1, WatchEvery = 29, FullEvery = 15;
+
+// IRONBOOT is frozen (IRONBOOT.json, docs/MAILBOXES.md): any version >= 1 is read, never refused.
+// The game has no fallback here: an app refusing a newer game would show it the "needs the Duotone
+// app" screen in the very app it needs. Only the v1 fields are touched.
 bool Live(NDS* nds, u32 a)
 {
-    if (Rd32(nds, a) != MagicA || Rd32(nds, a + 4) != MagicB || Rd32(nds, a + OffSelf) != a) return false;
-    const u32 v = Rd32(nds, a + OffVersion);
-    if (v > Version) IronDebug::MailboxRefused(Magic, v, Version);   // (a newer game: it shows its screen)
-    return v >= 1 && v <= Version;
+    return Rd32(nds, a) == MagicA && Rd32(nds, a + 4) == MagicB && Rd32(nds, a + OffSelf) == a && Rd32(nds, a + OffVersion) >= 1;
 }
 
-u32 FindBox(NDS* nds, bool full)
+bool Asking(NDS* nds, u32 a) { return Rd32(nds, a + OffState) == BootAsk; }
+
+void Answer(NDS* nds, u32 a)
 {
-    const u32 size = nds->MainRAMMask + 1;
-    const u32 from = full || size <= TopScan ? 0 : size - TopScan;
-    for (u32 o = from; o + Size <= size; o += 4)
-        if (Rd32(nds, 0x02000000 + o) == MagicA && Live(nds, 0x02000000 + o)) return 0x02000000 + o;
-    return 0;
+    if (Rd32(nds, a + OffHere) == AppHere) return;   // (answered; the game ends its wait next frame)
+    Wr32(nds, a + OffHere, AppHere);
+    printf("Duotone: told the game it runs in the app\n");
 }
 }
 
-void AppSignal::update(NDS* nds, bool inField)
+void AppSignal::update(NDS* nds)
 {
-    if (!nds) return;
-    const u32 frame = (u32)nds->NumFrames;
-    if (frame < lastFrame) phase = Looking;   // a new boot (reset, another ROM): look again
-    lastFrame = frame;
-    if (phase == Done) return;
     static const bool disabled = qEnvironmentVariable("IRON_APP_SIGNAL") == "0";
-    if (disabled || inField) { phase = Done; return; }   // (on the map: this boot asked long ago)
-    const u32 box = FindBox(nds, frame % 30 == 0);
-    if (!box) return;
-    const u32 st = Rd32(nds, box + OffState);
-    if (st == BootAsk)
-    {
-        Wr32(nds, box + OffHere, AppHere);
-        printf("Duotone: told the game it runs in the app\n");
-    }
-    else if (st == BootNoApp)   // (too late: the game shows its screen for good)
-        printf("Duotone: the game stopped waiting for the app's signal\n");
-    phase = Done;
+    if (!nds || disabled) return;
+    if (box && !Live(nds, box)) box = 0;   // (a reset: gone, or the module's image before the game set `self`)
+    if (box && Asking(nds, box)) { Answer(nds, box); return; }
+    if (scanWait > 0) { scanWait--; return; }
+    const bool watching = box != 0;
+    scanWait = watching ? WatchEvery : LookEvery;
+    const bool full = ++scans % FullEvery == 0;
+    // watching: only another copy that is asking replaces the known one (the known one isn't)
+    const u32 found = FindMailbox(nds, MagicA, Size, full, [&](u32 a) { return Live(nds, a) && (!watching || Asking(nds, a)); });
+    if (!found) return;
+    box = found;
+    if (Asking(nds, box)) Answer(nds, box);
 }

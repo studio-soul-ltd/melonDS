@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "NDS.h"
+#include "DsRam.h"
 #include "IronDebug.h"
 #include "IRONNEWG_reader.h"
 #include "IRONSAVE_reader.h"
@@ -24,9 +25,7 @@ namespace
 // The game's mailbox (src/code/save/new_game.cpp NewGameMailbox): IronMailbox::Newg, made from
 // src/mailboxes/IRONNEWG.json (version 2, 2026-12-02: the Veteran's picks; the skip-intro boot)
 using namespace IronMailbox::Newg;
-// where the module lives: PMC's pool at the top of main RAM (224 KB, docs/SAVE_BLOCK.md "Memory"),
-// so the top 512 KB are searched every other frame and the whole of RAM now and then
-constexpr u32 TopScan = 512 * 1024;
+// (found with FindMailbox, DsRam.h: the top of RAM every other frame, all of it every 30th)
 
 // The canvas (scaled to fit): sideways, or upright on a phone held that way
 constexpr qreal LandW = 1024, LandH = 576, UpW = 360, UpH = 760;
@@ -78,9 +77,6 @@ const PresetWords PresetText[3] = {
     {"custom", "Custom", "Pick each one yourself."},
 };
 
-u32 Rd32(NDS* nds, u32 a) { u32 v; std::memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 4); return v; }
-u16 Rd16(NDS* nds, u32 a) { u16 v; std::memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 2); return v; }
-void Wr32(NDS* nds, u32 a, u32 v) { std::memcpy(nds->MainRAM + (a & nds->MainRAMMask), &v, 4); }
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
 bool Live(NDS* nds, u32 a)
@@ -160,14 +156,7 @@ u32 SaveBox(NDS* nds)
     g_saveBox = 0;
     if (g_saveScanWait-- > 0) return 0;   // a scan of main RAM at most every 120 calls (~2 s)
     g_saveScanWait = 120;
-    const u32 size = nds->MainRAMMask + 1;
-    for (u32 o = 0; o + Save::Size <= size; o += 4)
-    {
-        u32 v;
-        std::memcpy(&v, nds->MainRAM + o, 4);
-        if (v == Save::MagicA && SaveBoxLive(nds, 0x02000000 + o)) return g_saveBox = 0x02000000 + o;
-    }
-    return 0;
+    return g_saveBox = FindMailbox(nds, Save::MagicA, Save::Size, true, [nds](u32 a) { return SaveBoxLive(nds, a); });
 }
 }
 
@@ -235,15 +224,6 @@ QString NewGameSetup::Describe(u16 bits, bool shortNames)
 
 // ---- the game's question ----
 
-u32 NewGameSetup::findBox(NDS* nds, bool full)
-{
-    const u32 size = nds->MainRAMMask + 1;
-    const u32 from = full || size <= TopScan ? 0 : size - TopScan;
-    for (u32 o = from; o + Size <= size; o += 4)
-        if (Rd32(nds, 0x02000000 + o) == MagicA && Live(nds, 0x02000000 + o)) return 0x02000000 + o;
-    return 0;
-}
-
 bool NewGameSetup::update(NDS* nds, bool inField)
 {
     if (!nds) return false;
@@ -271,7 +251,7 @@ bool NewGameSetup::update(NDS* nds, bool inField)
         // title menu's New Game); the game waits ~1.5 s for us before going on without the page
         if (scanWait > 0) { scanWait--; return changed; }
         const bool full = frame % 30 == 0;
-        box = findBox(nds, full);
+        box = FindMailbox(nds, MagicA, Size, full, [nds](u32 a) { return Live(nds, a); });
         if (!box) { scanWait = 1; return changed; }
     }
     const u32 st = Rd32(nds, box + OffState);
