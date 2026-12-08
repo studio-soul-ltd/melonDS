@@ -146,7 +146,8 @@ public:
     // tests (the control port's state "text_boxes"; tools/debug/text_boxes.py): each message box as
     // last painted: the box (window px), the game's window it stands for (window px), the font's
     // pixel size, the line height, each line's width, the style (0 speech, 1 sign), the text
-    struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; };
+    // more: the red arrow was drawn (waiting for A)
+    struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; bool more = false; };
     std::vector<PaintedMessage> paintedMessages();
 
 private:
@@ -233,7 +234,12 @@ private:
     bool readBox(melonDS::NDS* nds, melonDS::u32 win, Box& b) const;
     bool readMessage(melonDS::NDS* nds, melonDS::u32 printer, Message& m) const;
     bool readSign(melonDS::NDS* nds, melonDS::u32 msgbg, Message& m) const;
-    void parseText(melonDS::NDS* nds, melonDS::u32 start, melonDS::u32 len, melonDS::u32 end, bool firstPage, Message& m) const;
+    // A printer just past a scroll's code and its new line (readMessage; card m8grx434): waiting =
+    // it waits for A there, scrolledPx = how far the box has moved up toward the new line since.
+    // (No member initialisers: clang refuses them in a default argument inside the class; {} is all zero.)
+    struct ScrollAt { bool waiting; int scrolledPx; };
+    void parseText(melonDS::NDS* nds, melonDS::u32 start, melonDS::u32 len, melonDS::u32 end, bool firstPage, Message& m,
+                   ScrollAt scroll = {}) const;
     bool readMenu(melonDS::NDS* nds, melonDS::u32 ml, Menu& m, Shop& shop) const;
     void hide(melonDS::NDS* nds, const State& s);
     static QString signature(const State& s);

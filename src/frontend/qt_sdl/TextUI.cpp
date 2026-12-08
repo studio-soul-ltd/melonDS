@@ -44,7 +44,7 @@ const u32 PrinterTask = 0x02021FB5, PrinterTaskFromCursor = 0x38, PrinterWinFrom
 // it waits for A (a scroll or a page), 0 while it runs, 2 when the text is done; u8 at cursor
 // + 0xB = how far the window has scrolled toward the next line, 4 DS pixels a frame up to 16
 // (one line, 4 frames). At a scroll the cursor is past the code and its new line already while
-// the game waits for A, and stays there until the box has scrolled.
+// the game waits for A, and stays there until the box has scrolled. Read only there (readMessage).
 const u32 PrinterWaitFromCursor = 0x14, PrinterScrolledFromCursor = 0xB;
 const u8 PrinterWaits = 1, PrinterRuns = 0;
 const int LinePx = 16;   // a text line in the game's window (DS pixels)
@@ -398,12 +398,18 @@ bool TextUI::readMessage(NDS* nds, u32 printer, Message& m) const
     u32 len = Rd16(nds, start - 6), end = (cur - start) / 2;
     if (end > len) return true;   // the buffer was reused for something else
     m.buf = start; m.pos = end;
-    // how far the box has scrolled toward a line a scroll opened (parseText uses it only while that
-    // line is still empty; 0 while the game waits for A there)
-    const u8 wait = Rd8(nds, printer - PrinterWaitFromCursor);
-    if (wait == PrinterRuns) m.scrollPx = std::clamp<int>(Rd8(nds, printer + PrinterScrolledFromCursor), 0, LinePx);
-    parseText(nds, start, len, end, false, m);
-    if (wait == PrinterWaits) m.more = true;   // (at a scroll too, where the cursor is already on the next line)
+    // Right after a scroll (F000 BE00 0000 FFFE, nothing of the new line printed yet) the printer's
+    // own bytes say whether it waits for A or how far the box has scrolled. They were measured only
+    // there, so they are read only there.
+    ScrollAt scroll{};
+    auto unitBack = [&](u32 k) { return Rd16(nds, start + 2 * (end - k)); };
+    if (end >= 4 && unitBack(4) == 0xF000 && unitBack(3) == 0xBE00 && unitBack(2) == 0 && unitBack(1) == 0xFFFE)
+    {
+        const u8 wait = Rd8(nds, printer - PrinterWaitFromCursor);
+        scroll.waiting = wait == PrinterWaits;
+        if (wait == PrinterRuns) scroll.scrolledPx = std::clamp<int>(Rd8(nds, printer + PrinterScrolledFromCursor), 0, LinePx);
+    }
+    parseText(nds, start, len, end, false, m, scroll);
     return true;
 }
 
@@ -423,8 +429,8 @@ bool TextUI::readSign(NDS* nds, u32 msgbg, Message& m) const
 }
 
 // Text from `start` (u16 units, `len` in all) up to unit `end` into m.lines: the page being
-// shown (firstPage: the first page instead).
-void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Message& m) const
+// shown (firstPage: the first page instead). scroll: the printer right after a scroll (readMessage).
+void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Message& m, ScrollAt scroll) const
 {
     // Game text: 0xFFFE new line, 0xFFFF end, 0xF000 tag, count, params = control code:
     // BE01 = new page (waits for A), BE00 = scroll a line, FF00 p = text colour (0 = normal),
@@ -432,28 +438,19 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
     std::vector<std::vector<Line>> pages(1, std::vector<Line>(1));
     int color = 0;
     bool waitingAfterCode = false;
-    bool scrollOpens = false;           // a scroll's code was the last thing: its new line comes next
-    size_t scrollPage = 0, scrollLine = 0;   // the last line a scroll opened (scrollLine 0 = none)
     for (u32 i = 0; i < end; i++)
     {
         u16 c = Rd16(nds, start + 2 * i);
         if (c == 0xFFFF) break;
         waitingAfterCode = false;
-        if (c == 0xFFFE)
-        {
-            pages.back().emplace_back();
-            if (scrollOpens) { scrollPage = pages.size() - 1; scrollLine = pages.back().size() - 1; }
-            scrollOpens = false;
-            continue;
-        }
-        scrollOpens = false;
+        if (c == 0xFFFE) { pages.back().emplace_back(); continue; }
         if (c == 0xF000)
         {
             if (i + 2 >= len) break;
             u16 tag = Rd16(nds, start + 2 * (i + 1)), count = Rd16(nds, start + 2 * (i + 2));
             u16 p0 = count ? Rd16(nds, start + 2 * (i + 3)) : 0;
             if (tag == 0xBE01) { pages.emplace_back(1); waitingAfterCode = true; }
-            else if (tag == 0xBE00) waitingAfterCode = scrollOpens = true;
+            else if (tag == 0xBE00) waitingAfterCode = true;
             else if (tag == 0xFF00) color = p0 == 0 ? 0 : 1;
             else if (tag == 0xBD01) color = 0;
             i += 2 + count;
@@ -472,11 +469,9 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
     // page before it and waits for A
     bool atBreak = pages.size() > 1 && !hasText(pages.back());
     const std::vector<Line>& page = firstPage ? pages.front() : atBreak ? pages[pages.size() - 2] : pages.back();
-    // the cursor has passed a scroll's code and its new line, nothing printed on that line yet: the
-    // game waits for A there (scrollPx 0), then scrolls the box (scrollPx 1-16), then prints
-    const bool scrollNext = !firstPage && !atBreak && scrollLine && scrollPage == pages.size() - 1
-                            && scrollLine == page.size() - 1 && page.back().empty();
-    if (!scrollNext) m.scrollPx = 0;
+    // right after a scroll the game waits for A (scroll.waiting), then moves the box up (scrolledPx
+    // 1-16), then prints the new line
+    int scrollPx = firstPage || atBreak ? 0 : scroll.scrolledPx;
     m.lines = page;
     while (!m.lines.empty() && m.lines.front().empty()) m.lines.erase(m.lines.begin());
     while (!m.lines.empty() && m.lines.back().empty()) m.lines.pop_back();
@@ -485,11 +480,13 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
     // out (paintArea draws them moved up by scrollPx); once scrolled, the empty line holds the
     // old 2nd line at the top
     const size_t fit = std::max(2, m.box.h * 8 / LinePx);
-    if (m.scrollPx > 0) m.lines.emplace_back();
-    if (m.scrollPx >= LinePx || m.lines.size() <= fit) m.scrollPx = 0;   // scrolled, or nothing to push out
-    const size_t shown = fit + (m.scrollPx > 0 ? 1 : 0);
+    if (scrollPx > 0) m.lines.emplace_back();
+    if (scrollPx >= LinePx || m.lines.size() <= fit) scrollPx = 0;   // scrolled, or nothing to push out
+    m.scrollPx = scrollPx;
+    const size_t shown = fit + (scrollPx > 0 ? 1 : 0);
     if (m.lines.size() > shown) m.lines.erase(m.lines.begin(), m.lines.end() - shown);
-    m.more = atBreak || waitingAfterCode || end >= len;
+    // (at a scroll the cursor is already on the new line: only the printer says it waits)
+    m.more = atBreak || waitingAfterCode || end >= len || (!firstPage && scroll.waiting);
 }
 
 bool TextUI::readMenu(NDS* nds, u32 ml, Menu& m, Shop& shop) const
@@ -2382,6 +2379,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
         {   // tests: what was drawn (paintedMessages)
             PaintedMessage pm;
             pm.box = r; pm.game = gameRect; pm.fontPx = QFontInfo(mf).pixelSize(); pm.lineH = lineH; pm.style = m.style;
+            pm.more = m.more && !state.menu.valid;   // (the arrow below)
             for (const Line& l : m.lines)
             {
                 qreal lw = 0;
