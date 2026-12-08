@@ -13,8 +13,8 @@
     (LoadingScreen: the front of the shell's list, covering everything) and its fade
     (LoadingFade: the back of the list, under every other screen, design D2). Two needs are still
     the shell's own calls: it is up because of the shell's view of the field (step()), and it
-    drives the DS buttons itself (drive(): in gamepad(), next to the route Pokedex's zone update
-    it needs).
+    holds the DS buttons back (drive(): in gamepad(), next to the route Pokedex's zone update
+    step() needs).
 
     Threads: begin() / step() / drive() on the emulator thread, paint() / state() on the GUI
     thread, all with the shell's mutex held.
@@ -43,10 +43,9 @@ public:
     bool step(bool onMap, bool battle);
     bool endedOnMap() const { return onMapFrames > 20; }   // (why it ended: on the map, or gave up)
     int frames() const { return frameCount; }
-    // Emulator thread, while up: the DS buttons (active low). A every 12 frames (held 4) through
-    // the logos, the title and Continue; nothing once on the map (inField); the player's own
-    // buttons wait meanwhile
-    void drive(melonDS::u32& mask, bool inField) const;
+    // Emulator thread, while up: the DS buttons (active low): none at all, the player's own wait
+    // meanwhile (the ROM continues the save by itself; the .cpp says why no A)
+    void drive(melonDS::u32& mask) const;
 
     bool visible() const override { return isUp; }
     bool covers() const override { return true; }
