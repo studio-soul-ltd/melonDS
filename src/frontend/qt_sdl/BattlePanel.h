@@ -61,6 +61,30 @@
 class EmuInstance;
 namespace melonDS { class NDS; }
 
+// What the game is doing, as every App screen sees it (Refactor 6b, card bw2l5rzc; design
+// docs/handover/2026-12-08-refactor-6b-design.md section 2). The shell fills it once a frame on the
+// emulator thread from the battle's read and its own (the field event, the new-game settings), and
+// every reader holds the shell's lock. inBattle / battleLoaded are copies of the battle's snapshot
+// (BattlePanel::State), stored with it, so the two never disagree.
+enum class GameScene
+{
+    Other,              // none of the below (the title, a menu screen's game, the intro ...)
+    Field,              // on a map outside battle
+    StarterScene,       // Bianca's starter scene: the window shows the bottom screen, nothing over it
+    BattleIntro,        // the battle's code runs but its menu doesn't exist yet: Pokemon sent out
+    Battle,             // a battle with its menu
+    BattleGameScreen    // the game's own Bag / Pokemon screen in battle: nothing of ours over it
+};
+struct GameFacts
+{
+    GameScene scene = GameScene::Other;
+    bool inBattle = false;              // the battle's menu exists (State::inBattle)
+    bool battleLoaded = false;          // the battle's code is loaded, also before its menu (State::battleLoaded)
+    bool field = false;                 // on a map outside battle (not in a battle, not the catch card)
+    bool fieldEvent = true;             // a field event runs now (or not on the map): IronStick's context
+    melonDS::u16 gameSettings = 0;      // this save's new-game settings (story variable 0x4066; 0 = all on)
+};
+
 class BattlePanel
 {
 public:
@@ -260,7 +284,6 @@ private:
         BagEntry bag[4][60];
         melonDS::u8 bagCount[4] = {};
         int cursor = -1;                    // highlighted button: 0-5, CursorBack, -1 none
-        bool field = false;                 // on a map outside battle: show the menu button
         bool subMenu = false;               // the game's Bag / Pokemon screen is up: draw nothing
         bool vs = false;                    // Engine 5: a VS battle against the co-op partner (no Bag)
         bool waitingPartner = false;        // Engine 5: our game waits for the other player's (shown as the message)
@@ -539,7 +562,6 @@ private:
     bool touchToggleReq = false, touchCloseReq = false;
     bool eventSeen = false;              // a field event ran since the touch screen last closed
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
-    bool fieldEventNow = true;           // a field event runs now (or not on the map): IronStick's context
     int eventIdleFrames = 0;
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
     TestBattles tests;
@@ -567,6 +589,8 @@ private:
 
     std::mutex mutex;
     State state;                         // snapshot for the GUI
+    GameFacts facts;                     // what the game is doing, for every screen (stored with `state`)
+    static const char* SceneName(GameScene s);   // (control state.scene)
     std::deque<Step> script;             // pending touches (emulator thread)
     std::deque<int> requests;
     int requestHeld = 0;                 // frames requests have waited for the last tap to finish
@@ -729,7 +753,7 @@ public:
     // `on` = the top screen shows with no touch screen overlay over it (`overlay` = one is up), at `top`
     // (window pixels)
     // Engine 9: the party plates' tier words over a picture of the touch screen at `r` (the recorder)
-    void paintBottomAs(QPainter& p, const QRectF& r) { std::lock_guard<std::mutex> lock(mutex); if (!state.inBattle) affixScreens.paintPlates(p, r); }
+    void paintBottomAs(QPainter& p, const QRectF& r) { std::lock_guard<std::mutex> lock(mutex); if (!facts.inBattle) affixScreens.paintPlates(p, r); }
     void setTopOnly(bool on, bool overlay, const QRectF& top, const QRectF& bottom)
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -769,7 +793,6 @@ private:
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     AffixScreens affixScreens;           // Engine 9: affixes on the summary and party screens (AffixScreens.h)
-    melonDS::u16 gameSettings = 0;       // this save's new-game settings (story variable 0x4066; 0 = all on)
     void paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow);   // paintAs / paintShot
     bool paintingShot = false;           // paintShot (a test's panel_shot): laid out as another window, not this one
     bool paintingAs = false;             // paintAs (a screenshot / the recorder): its layout isn't the window's, keep the tap areas
@@ -793,7 +816,7 @@ public:
     // the menu screens: the DS X press opens our X menu, not the touch screen; control port menu_act
     // (only on the map with no event running: then X opens the game's menu; during a talk / a script
     // X keeps toggling the touch screen as before)
-    bool menuWantsX() { std::lock_guard<std::mutex> lock(mutex); return menus.wantsX() && state.field && !fieldEventNow; }
+    bool menuWantsX() { std::lock_guard<std::mutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
     QString menuAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); return menus.act(a); }
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
@@ -804,7 +827,7 @@ public:
     void openSettings(int tab) { std::lock_guard<std::mutex> lock(mutex); settingsPage.open(std::max(tab, 0)); stateVersion++; }   // control port settings
     // the touch screen asked for on the map while the game's C-Gear is what it shows: our C-Gear
     // page instead (MenuCGear.cpp). true = ours opened (the touch screen stays down)
-    bool cgearInstead() { std::lock_guard<std::mutex> lock(mutex); return !touchOverlayUp && state.field && !fieldEventNow && menus.openCGear(); }
+    bool cgearInstead() { std::lock_guard<std::mutex> lock(mutex); return !touchOverlayUp && facts.field && !facts.fieldEvent && menus.openCGear(); }
     StatTraining& trainingForTests() { return training; }   // control port stat_training
     void requestTouchToggle() { std::lock_guard<std::mutex> lock(mutex); touchToggleReq = true; }   // control port touch_screen
     void endTestBattleNow() { std::lock_guard<std::mutex> lock(mutex); endTestBattle(); }   // control port end_test

@@ -144,7 +144,7 @@ void BattlePanel::writeViewMailbox(NDS* nds)
     bool inBattle;
     {
         std::lock_guard<std::mutex> lock(mutex);
-        inBattle = state.inBattle || state.battleLoaded;
+        inBattle = facts.inBattle || facts.battleLoaded;
     }
     u32 focus = (top > 0 && top < 4.f / 3.f && !inBattle) ? fixed(0.40f) : 0u;
     memcpy(&nds->MainRAM[(viewMailbox + View::OffPortraitFocus) & nds->MainRAMMask], &focus, sizeof focus);

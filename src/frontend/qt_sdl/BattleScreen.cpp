@@ -672,7 +672,7 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
     // The new-game settings may have turned the numbers off for this save (NewGameSetup: no field
     // strip, no effectiveness, no damage ranges, no substitute / Disguise tags); what the targets
     // reach still comes from the engine, so the target screen stays right.
-    const bool numbers = !(gameSettings & NewGameSetup::NoNumbers);
+    const bool numbers = !(facts.gameSettings & NewGameSetup::NoNumbers);
     // the field strip: weather / terrain / field-wide, then each side's
     if (numbers)
     {
@@ -1479,7 +1479,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
                 }
             }
             else if (!off && !ec && chosenMove && mi && mi->category != "status" && mi->power != 0
-                     && !(gameSettings & NewGameSetup::NoNumbers))   // (the new-game settings: no numbers)
+                     && !(facts.gameSettings & NewGameSetup::NoNumbers))   // (the new-game settings: no numbers)
             {
                 int e = effectiveness(mi->type, t);
                 const char* label = nullptr;
@@ -1902,7 +1902,7 @@ BattlePanel::HitInfo BattlePanel::hitInfo(int slot, int t) const
 {
     HitInfo h;
     if (slot < 0 || slot > 3 || t < 0 || t >= Targets6 || !state.targets[t].valid) return h;
-    if (gameSettings & NewGameSetup::NoNumbers) return h;
+    if (facts.gameSettings & NewGameSetup::NoNumbers) return h;
     const Move& mv = state.moves[slot];
     const std::optional<MoveInfo> mi = moveOf(mv.id);
     if (state.engine)
