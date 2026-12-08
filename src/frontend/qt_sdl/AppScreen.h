@@ -20,6 +20,8 @@
     and never calls the shell's public (locking) methods; what it needs from the shell it asks
     through AppShellHost. frame() / buttons() run on the emulator thread, the rest on the GUI
     thread (paint() on the OpenGL view's thread on a phone).
+    The one exception: a screen may have an emulator-thread method the shell calls without the lock
+    (CoopWait::step); such a method touches only state no locked call reads from another thread.
 
     For C++ beginners: "virtual ... = 0" is a method every screen must write; the others have a
     default here (do nothing / take nothing), so a screen writes only what it uses.

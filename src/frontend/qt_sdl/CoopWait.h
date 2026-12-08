@@ -39,9 +39,6 @@ public:
     // inBattle = its menu is up; white = the top screen is full white (IronFx::TopFade).
     // Returns opening().
     bool step(bool loaded, bool inBattle, bool white);
-    // the opening: loaded, and its first frame not drawn yet (every battle's is tracked; only a
-    // shared battle's wait shows the card)
-    bool opening() const { return phase == Phase::Before || phase == Phase::White; }
     // Emulator thread, the lock held, after step(): waitLine = "Waiting for <partner>..." while our
     // game waits for the other's in a shared battle, empty otherwise
     void update(const QString& waitLine);
@@ -57,6 +54,9 @@ public:
     QJsonObject state() const override;
 
 private:
+    // the opening (emulator thread only: never call it from a locked method such as visible()): loaded, and its first frame not drawn yet (every battle's is tracked; only a
+    // shared battle's wait shows the card)
+    bool opening() const { return phase == Phase::Before || phase == Phase::White; }
     // The opening, one step a frame: no battle -> loaded, before the white -> the white -> its
     // first frame drawn (the white seen and gone, or the menu up). Drawn stays until the battle
     // is unloaded: a white flash in the battle is no new opening.
