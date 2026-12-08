@@ -101,6 +101,7 @@ public:
     virtual bool openMenu(melonDS::u16 id) = 0;   // one of our Menus by its number (MenuScreens::openLocal)
     virtual void activate(int item) = 0;          // what a round-menu item / a Duotone row does
     virtual const std::string& dataDir() const = 0;            // the ROM's folder
+    virtual const GameFacts& game() const = 0;                 // what the game is doing now (GameFacts.h)
     virtual const PanelStyle::PlayerTheme& theme() const = 0;  // this player's colours
 };
 

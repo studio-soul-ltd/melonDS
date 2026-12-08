@@ -78,11 +78,11 @@ public:
 
     // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
     std::function<void(int tab, int row, int dir)> change;
-    // what the rows show besides the config (asked of the shell in layout(), before each paint)
+    // what the rows show besides the config and the game's facts (AppShellHost::game(): on the
+    // map, for More's Test battles and Dev room): the shell's own, asked in layout() before each paint
     struct Facts
     {
         Config::Table* cfg = nullptr;   // the global config (every row's value)
-        bool field = false;             // on the map, no battle (More: Test battles, Dev room)
         bool devRoom = false;           // in a dev room (More: "Leave dev room")
         qreal hpScale = 1;              // the HP boxes' Auto size (Game: "Auto (Large)")
         bool rosa = false;              // the save's player is Rosa (the credit cards' colours)

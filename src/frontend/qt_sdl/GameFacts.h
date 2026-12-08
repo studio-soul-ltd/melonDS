@@ -30,6 +30,10 @@ struct GameFacts
     bool field = false;                 // on a map outside battle (not in a battle, not the catch card)
     bool fieldEvent = true;             // a field event runs now (or not on the map): IronStick's context
     melonDS::u16 gameSettings = 0;      // this save's new-game settings (story variable 0x4066; 0 = all on)
+    // Two of the app's own moments every screen may need (the shell keeps them current where they
+    // change: AppShell::noteScreenFacts)
+    bool seasonCard = false;            // the place banner's season card is up (PlaceBanner.h)
+    bool training = false;              // stat training is open (StatTraining.h)
 };
 
 #endif

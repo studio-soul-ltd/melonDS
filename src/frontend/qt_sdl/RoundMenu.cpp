@@ -43,23 +43,22 @@ const QColor& Colour(int i)
 }
 }
 
-RoundMenu::Situation RoundMenu::now() const
+bool RoundMenu::testBattle() const
 {
-    return situation ? situation() : Situation();   // (a paint can come before the shell's first frame set it)
+    return host.game().inBattle && tests.fighting();
 }
 
 bool RoundMenu::visible() const
 {
-    const Situation s = now();
-    return s.scene == GameScene::Battle || (s.scene == GameScene::Field && !s.seasonCard && !s.training);
+    const GameFacts& g = host.game();
+    return g.scene == GameScene::Battle || (g.scene == GameScene::Field && !g.seasonCard && !g.training);
 }
 
 int RoundMenu::first() const
 {
     // in battle only Debug report and Capture frames (the rest needs the map); in a test battle
     // also End test battle
-    const Situation s = now();
-    return s.inBattle && s.testBattle ? TestItem : s.inBattle ? ReportItem : 0;
+    return testBattle() ? TestItem : host.game().inBattle ? ReportItem : 0;
 }
 
 // The player build (IRON_RELEASE, docs/RELEASE.md) shows no developer items: the dev room, test
@@ -135,9 +134,8 @@ void RoundMenu::stepFling()
 // tiles scroll by dragging, with a thin bar at the right.
 void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
 {
-    const Situation s = now();
     const char* items[Items];
-    Labels(items, placeNow.inCoop, s.inBattle && s.testBattle, placeNow.inDevRoom);
+    Labels(items, placeNow.inCoop, testBattle(), placeNow.inDevRoom);
     stepFling();
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -158,7 +156,7 @@ void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
     PanelStyle::SetGameFont(font, std::max(16, int(unit * 1.2)));
     p.setFont(font);
     PanelStyle::OutlinedText(p, QRect(head.x() + unit * 0.2, head.y(), closeRect.x() - head.x(), hh), Qt::AlignLeft | Qt::AlignVCenter,
-                             s.inBattle ? "BATTLE MENU" : "MENU");
+                             host.game().inBattle ? "BATTLE MENU" : "MENU");
     const int n = count();
     if (cursor > n) cursor = n;
     if (cursor == n) PanelStyle::DuoHighlight(p, QRectF(closeRect).adjusted(-4, -4, 4, 4), hh * 0.3 + 4, 4);
@@ -210,7 +208,7 @@ void RoundMenu::layout(const AppView& v)
 {
     const int winW = v.winW, winH = v.winH;
     const Place& at = placeNow;
-    const bool inBattle = now().inBattle;
+    const bool inBattle = host.game().inBattle;
     int d = std::max(28, int(winH * 0.085)), m = int(winH * 0.03);
     // clear of a phone's rounded corner and cutout (TouchControls::Insets; nothing on a PC)
     const TouchControls::ScreenInsets ins = TouchControls::Insets();
@@ -261,7 +259,7 @@ void RoundMenu::paint(QPainter& p, const AppView& v)
 
 void RoundMenu::paintButton(QPainter& p)
 {
-    const bool inBattle = now().inBattle;
+    const bool inBattle = host.game().inBattle;
     const int d = buttonD;
     // The fold (2026-12-02, docs/MENUS.md): on the map the feature menu lives in the X menu's
     // Duotone row, so a PC (X key / button) has no round button there; a phone keeps it as a
@@ -291,9 +289,8 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     if (open && PhoneLayout()) paintPhone(p, winW, winH);   // a phone: a card of big tiles
     else if (open)
     {
-        const Situation s = now();
         const char* items[Items];
-        Labels(items, placeNow.inCoop, s.inBattle && s.testBattle, placeNow.inDevRoom);
+        Labels(items, placeNow.inCoop, testBattle(), placeNow.inDevRoom);
         const char* keys[Items] = {"T", "P", "Shift", "", "", "", "B", "F11", "", "F10"};
         int ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
         // in battle only Debug report, Save battle log and Capture frames (the rest needs the map)
@@ -379,7 +376,7 @@ bool RoundMenu::press(QPoint at)
     {
         // on the map (a phone: the PC has no round button there) it's a shortcut to the X
         // menu, which holds what it used to open; in battle its own small menu
-        if (!now().inBattle) { if (openX) openX(); }
+        if (!host.game().inBattle) { if (openX) openX(); }
         else setOpen(!open);
         host.redraw();
         return true;

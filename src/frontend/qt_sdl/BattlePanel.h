@@ -219,14 +219,14 @@ private:
     void paintMenu(QPainter& p, int winW, int winH);
 
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
-    RoundMenu roundMenu{*this};   // the round button and its menu (RoundMenu.h; an App screen in the list)
+    // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
+    TestBattles tests{*this};   // Test battles' list (TestBattles.h; an App screen in the list)
+    TestQuickBar testQuick{*this, tests, [this] { endTestBattle(); }};   // its in-battle panel (an App screen in the list)
+    RoundMenu roundMenu{*this, tests};   // the round button and its menu (RoundMenu.h; an App screen in the list)
     bool touchToggleReq = false, touchCloseReq = false;
     bool eventSeen = false;              // a field event ran since the touch screen last closed
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
     int eventIdleFrames = 0;
-    // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
-    TestBattles tests{*this};   // Test battles' list (TestBattles.h; an App screen in the list)
-    TestQuickBar testQuick{*this, tests, facts, [this] { endTestBattle(); }};   // its in-battle panel (an App screen in the list; facts: declared below)
     QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay; its frame: TouchFrame.h)
     // "End test battle" (the round button's menu, the B key, control end_test): Run, as fast as possible
     void endTestBattle();
@@ -248,6 +248,9 @@ private:
 
     std::mutex mutex;
     GameFacts facts;                     // what the game is doing, for every screen (stored with `state`)
+    // GameFacts' two app moments (the season card, training) from their screens: wherever they may
+    // have changed (frame(), gamepad(), a tap dismissing the card)
+    void noteScreenFacts();
     static const char* SceneName(GameScene s);   // (control state.scene)
 
     bool loaded = false;
@@ -443,6 +446,7 @@ private:
     bool openMenu(melonDS::u16 id) override;
     void activate(int item) override { menuActivate(item); }
     const std::string& dataDir() const override { return romDataDir; }
+    const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
 
     // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared last: they're all above)

@@ -129,7 +129,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
-                return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, facts.field && !facts.inBattle, isDevRoomZone(routeDex.zone()),
+                return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
                                            battle.hpScaleWanted(), rosaSave, creditsRomDir};
             };
         if (!tests.wild)
@@ -140,10 +140,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!roundMenu.activate)
         {
             roundMenu.activate = [this](int item) { menuActivate(item); };
-            roundMenu.situation = [this]() {
-                return RoundMenu::Situation{facts.inBattle, tests.fighting(), facts.scene,
-                                            placeBanner.enabled() && placeBanner.seasonCardUp(), training.active()};
-            };
             roundMenu.openX = [this]() { openXMenu(); };
         }
         if (!battle.levelUp.name)
@@ -466,10 +462,17 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     else if (pselBottom) facts.scene = GameScene::StarterScene;
     else if (facts.battleLoaded) facts.scene = GameScene::BattleIntro;
     else facts.scene = facts.field ? GameScene::Field : GameScene::Other;
+    noteScreenFacts();
     // open implies shown: a round menu hidden while open (a faint's game screen in battle, the
     // season card on the map) would still take every DS button (RoundMenu::buttons on a phone)
     if (roundMenu.isOpen() && !roundMenu.visible()) { roundMenu.close(); stateVersion++; }
     frameScreens(nds);   // the App screens' own reads (AppShell::frameOrder), with this frame's facts
+}
+
+void AppShell::noteScreenFacts()
+{
+    facts.seasonCard = placeBanner.enabled() && placeBanner.seasonCardUp();
+    facts.training = training.active();
 }
 
 const char* AppShell::SceneName(GameScene s)
@@ -1244,6 +1247,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         mask = 0xFFF;
         lastPad = 0xFFF;
         stateVersion++;
+        noteScreenFacts();
         return;
     }
     // the route Pokedex's data: tracks the zone every frame; Select + L asks for its page (the game doesn't get them)
@@ -1283,7 +1287,9 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     }
     // stat training overlay: while open it gets every DS button and the game gets none
     bool wasTraining = training.active();
-    if (training.update(nds, mask, facts.inBattle))
+    const bool trainingUp = training.update(nds, mask, facts.inBattle);
+    noteScreenFacts();
+    if (trainingUp)
     {
         mask = 0xFFF;
         lastPad = 0xFFF;
@@ -1601,7 +1607,7 @@ bool AppShell::click(int x, int y)
     if (caught.shown()) return caught.click(x, y, textUI);   // the caught screen (its keys: typed when lifted)
     if (affixScreens.shown() && affixScreens.covers(x, y)) { affixScreens.press(x, y); return true; }   // Engine 9: the summary's tabs
     if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
-    if (placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
+    if (placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
     if (facts.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
     if (facts.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
     if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any tap closes it

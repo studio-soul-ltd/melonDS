@@ -15,8 +15,9 @@
     owned by the App shell, which still asks it at today's places in its old chains (no order
     changes). What stays the shell's: what an item does (activate(), the shell's menuActivate:
     the dev room, a report, ...), what the button's tap does on the map (openX: the X menu), and
-    the facts it shows (Situation: in battle, a test battle; place(): the labels, the battle
-    panel's top, given before each paint). "Report saved" (ReportNote, entry 14) is drawn just
+    the facts it shows (the shell's GameFacts through AppShellHost::game(): in battle, the scene,
+    the season card, training; place(): the labels, the battle panel's top, given before each
+    paint). "Report saved" (ReportNote, entry 14) is drawn just
     behind it and placed by the button's rect (design F2): layout() places the button, paint()
     draws the button and then the open menu. Like the Settings page it takes the shell's raw
     button edges (AppButtons); a phone's touch is decided when lifted (press / drag / release).
@@ -39,7 +40,7 @@
 class RoundMenu : public AppScreen
 {
 public:
-    explicit RoundMenu(AppShellHost& host) : host(host) {}
+    RoundMenu(AppShellHost& host, const TestBattles& tests) : host(host), tests(tests) {}
     const char* name() const override { return "round_menu"; }
     // the items, in order (MenuBattleLog, Engine 11: the last engine battles saved on their own:
     // battle-N.json, `make replay`)
@@ -47,16 +48,6 @@ public:
 
     // what an item does (the shell's; it closes the menu)
     std::function<void(int item)> activate;
-    // what the game and the other screens are doing (the shell's): which items show (in battle
-    // only the last ones, in a test battle End test battle too) and where it shows (visible())
-    struct Situation
-    {
-        bool inBattle = false, testBattle = false;
-        GameScene scene = GameScene::Other;   // (GameFacts::scene)
-        bool seasonCard = false;              // the season card is up (the button isn't drawn over it)
-        bool training = false;                // stat training is open
-    };
-    std::function<Situation()> situation;
     // the button's tap on the map (a phone: a shortcut to the X menu; the shell's openXMenu)
     std::function<void()> openX;
 
@@ -79,8 +70,9 @@ public:
     int buttonSize() const { return buttonD; }    // its diameter as last laid out ("Report saved"'s size)
 
     // --- the App screen interface (AppScreen.h) ---
-    // in a battle with its menu, and on the map but under the season card or stat training (on a
-    // PC's map it has no button but is still laid out: "Report saved" sits by its place)
+    // in a battle with its menu, and on the map but not under the season card or stat training
+    // (the shell's GameFacts; on a PC's map it has no button but is still laid out: "Report saved"
+    // sits by its place)
     bool visible() const override;
     // placed by the window and the battle (the button's rect: "Report saved" sits by it)
     void layout(const AppView& v) override;
@@ -118,6 +110,7 @@ private:
     Hits hits() const;
     void setHits(const Hits& h);
     AppShellHost& host;
+    const TestBattles& tests;            // (a test battle: End test battle among the items)
     melonDS::u32 ver = 0;
     bool open = false;
     Place placeNow;
@@ -127,7 +120,7 @@ private:
     void paintOpen(QPainter& p, int winW, int winH, bool shown);
     bool atTop = false;                  // the PC's rows hang below the button (it's at the top)
     QRect buttonRect, itemRects[Items];
-    Situation now() const;
+    bool testBattle() const;             // in a test battle (its menu has End test battle)
     int first() const;                   // the first item shown (in battle only the last ones)
     int item(int k) const;               // the k-th item shown (-1 past the end; IRON_RELEASE hides dev items)
     int count() const;                   // how many are shown
