@@ -11,16 +11,17 @@
     Test battles run at full speed until the battle's menu is ready, and "End test battle" runs
     from it at full speed (turbo()). Not in a player build (IRON_RELEASE: reopen() does nothing).
 
-    An App screen (Refactor 6, branch 3b): its own file and state on the App screen interface,
-    owned by the App shell (BattlePanel). What stays the shell's: the wild battle itself (wild():
-    the co-op session's test wild), the round button's menu (started(): it closes), the drive
-    through "End test battle"'s menus and messages (ending(): the shell's requests and A taps),
-    and the facts of the frame (Frame). Interface gaps: like the Settings page it takes the
-    shell's raw button edges (buttons()), and a touch is decided when lifted (press / dragTo /
-    release, as the shell's pointer gives them); the in-battle panel is painted by the shell's
-    battle screen (paintQuick), its hit rects public (Hits) for the shell's test pictures.
+    Two App screens (AppScreen.h; Refactor 6b step 6) on one object: the list (TestBattles, entry
+    17 of the shell's list, AppShell::screens: every tap and DS button its own while open) and
+    the in-battle panel (TestQuickBar below, entry 13: drawn and tapped behind the round menu).
+    Owned by the App shell, which still asks them at today's places in its old chains (no order
+    changes). What stays the shell's: the wild battle itself (wild(): the co-op session's test
+    wild), the round button's menu (started(): it closes), the drive through "End test battle"'s
+    menus and messages (ending(): the shell's requests and A taps), and the facts of the frame
+    (Frame, update()). Like the Settings page it takes the shell's raw button edges (AppButtons),
+    and a touch on the list is decided when lifted (press / drag / release).
 
-    Threads: frame() / buttons() on the emulator thread, paint() / the touches / state() on the
+    Threads: update() / buttons() on the emulator thread, paint() / the touches / state() on the
     GUI thread, all with the shell's mutex held.
 */
 #ifndef TESTBATTLES_H
@@ -36,14 +37,16 @@
 #include <QPoint>
 #include <QRect>
 
-#include "MenuScreens.h"
+#include "AppScreen.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
 
-class TestBattles : public Menu
+class TestBattles : public AppScreen
 {
 public:
+    explicit TestBattles(AppShellHost& host) : host(host) {}
+    const char* name() const override { return "tests"; }
     static constexpr int TestProblems = 8;
     // a touch on the list, decided when lifted (a tap acts, a drag scrolls); the shell's phone
     // menu keeps its touches the same way
@@ -61,7 +64,7 @@ public:
     std::function<void()> started;
 
     // the ROM folder: test_battles.txt there, the list read
-    void load(const std::string& romDir);
+    void load(const std::string& romDir) override;
     bool isOpen() const { return testOpen; }
     void close() { testOpen = false; }
     // the list opened (again): read afresh, where it was left (a player build: nothing)
@@ -86,17 +89,22 @@ public:
         bool mayReopen = false;   // nothing of the shell's is up (the list may come back)
         int instance = 0;         // (debug events)
     };
-    void frame(melonDS::NDS* nds, const Frame& f);
-    // Emulator thread: the DS buttons' presses this frame (active high); every button is the
-    // list's while it's open
-    void buttons(melonDS::u32 pressed);
+    void update(melonDS::NDS* nds, const Frame& f);
 
+    // --- the list as an App screen (AppScreen.h) ---
+    bool visible() const override { return testOpen; }
+    bool takesEveryTap() const override { return true; }   // (while open: visible())
+    // Emulator thread: every DS button is the list's while it's open
+    bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     // the list's touches (window pixels), decided when lifted: a tap acts, a drag scrolls
-    void press(int x, int y);
+    bool press(QPoint at) override;               // always taken while open
+    void drag(QPoint at) override;
+    void release(QPoint at, bool lost) override;  // (at is (-1, -1) when lost)
+    bool wheel(int steps) override;               // true = taken (while open)
+    // the list over the whole window (a phone: less the camera cutout)
+    void paint(QPainter& p, const AppView& v) override;
+
     bool pressed() const { return testPress.on; }
-    void dragTo(int y);
-    void release(int x, int y);   // x < 0: the touch was lost
-    void wheelBy(int steps);
     // in a test battle: a touch on its panel (the drawer's knob, a problem chip, End test)
     // true = taken; endNow = End test was tapped (the shell ends the battle)
     bool quickTouch(int x, int y, bool& endNow);
@@ -111,18 +119,20 @@ public:
     void clearHits() { setHits(Hits()); }
     // the list rolls or the drawer slides: keep redrawing
     bool animating() override { return (testOpen && testFlingV != 0) || testDrawerMoving; }
-    melonDS::u32 version() const { return ver; }
+    melonDS::u32 version() const override { return ver; }
 
-    bool read(const MenuReader&) override { return testOpen; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (buttons(): the raw edges)
-    // the list over the whole window (c.screen; a phone: less the camera cutout)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
     // control port state.tests: open, view, cursor, col, rows, fighting, form, mine, turbo, ending, chooser
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(const QJsonObject& args) override;
 
 private:
+    AppShellHost& host;
+    // the list's own input (the interface's calls above wrap these)
+    void padButtons(melonDS::u32 pressed);   // the DS buttons' presses this frame (active high)
+    void pressList(int x, int y);
+    void dragTo(int y);
+    void releaseList(int x, int y);   // x < 0: the touch was lost
+    void wheelBy(int steps);
     melonDS::u32 ver = 0;
     static const char* const TestProblemNames[TestProblems];   // shown
     static const char* const TestProblemWords[TestProblems];   // in test_battles.txt
@@ -195,6 +205,36 @@ private:
     melonDS::u8 testLead[220] = {};
     melonDS::u32 testPartyCount = 0, testPartyPids[6] = {};   // to recognise our party's copies
     void paintTestBattles(QPainter& p, int winW, int winH);
+};
+
+// The in-battle panel of a test battle (problem chips, End test; upright a drawer behind a notch):
+// draw and tap only, entry 13 of the shell's list. The shell tells it the battle panel's place
+// before it is painted (place()) and ends the battle when End test is tapped (endBattle).
+class TestQuickBar : public AppScreen
+{
+public:
+    TestQuickBar(AppShellHost& host, TestBattles& list, std::function<void()> endBattle)
+        : host(host), list(list), endBattle(std::move(endBattle)) {}
+    const char* name() const override { return "test_quick_bar"; }
+    // the battle panel's sub-menu is up (the panel hides) / where it starts upright (else -1)
+    void place(bool subMenu, qreal regionTop) { placeSubMenu = subMenu; placeRegionTop = regionTop; }
+
+    bool visible() const override { return list.fighting(); }   // (paintQuick hides it at the rest)
+    AppArea area() const override { return AppArea::Full; }
+    void paint(QPainter& p, const AppView& v) override { list.paintQuick(p, v.area, v.game.inBattle, placeSubMenu, placeRegionTop); }
+    void saveHits() override { saved = list.hits(); }
+    void restoreHits() override { list.setHits(saved); }
+    bool wantsPoint(QPoint at) const override { return list.quickHit(at.x(), at.y()); }
+    // a chip toggles, the knob slides the drawer, End test ends the battle: true = taken
+    bool press(QPoint at) override;
+
+private:
+    AppShellHost& host;
+    TestBattles& list;
+    std::function<void()> endBattle;
+    bool placeSubMenu = false;
+    qreal placeRegionTop = -1;
+    TestBattles::Hits saved;
 };
 
 #endif

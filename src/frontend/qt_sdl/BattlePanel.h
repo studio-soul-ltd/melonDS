@@ -224,7 +224,8 @@ private:
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
     int eventIdleFrames = 0;
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
-    TestBattles tests;
+    TestBattles tests{*this};   // Test battles' list (TestBattles.h; an App screen in the list)
+    TestQuickBar testQuick{*this, tests, [this] { endTestBattle(); }};   // its in-battle panel (an App screen in the list)
     QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay; its frame: TouchFrame.h)
     // "End test battle" (the round button's menu, the B key, control end_test): Run, as fast as possible
     void endTestBattle();
@@ -389,7 +390,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
     // list that sits there (paintScreens(first, last)): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &reportNote, &settingsPage, &coopPage, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &testQuick, &reportNote, &settingsPage, &tests, &coopPage, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now

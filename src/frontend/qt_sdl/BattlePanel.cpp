@@ -245,7 +245,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             tf.foes[slot++] = {s.targets[k].valid, int(s.targets[k].species), int(s.targets[k].hp)};
         tf.mayReopen = !roundMenu.isOpen() && !training.active();
         tf.instance = inst ? inst->getInstanceID() : 0;
-        tests.frame(nds, tf);
+        tests.update(nds, tf);
         if (tests.version() != testVer) stateVersion++;
         // "End test battle": Run at every menu, A through every message, at full speed, until
         // we're back on the map (a failed escape just runs again next turn)
@@ -1269,18 +1269,9 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         return;
     }
     if (wasTraining) stateVersion++;
-    if (buttonsScreens(nds, mask, &coopPage, &coopPage)) return;   // the co-op page (CoopPage.h): every button is its own while open
-    if (tests.isOpen())   // Test battles' list (TestBattles.h): every button is its own
-    {
-        u32 pressedNow = lastPad & ~mask;
-        lastPad = mask;
-        const u32 testVer = tests.version();
-        tests.buttons(pressedNow);
-        if (tests.version() != testVer) stateVersion++;
-        mask = 0xFFF;   // the game gets no buttons meanwhile
-        return;
-    }
-    if (buttonsScreens(nds, mask, &settingsPage, &settingsPage)) return;   // the Settings page (SettingsPage.h): every button is its own while open
+    // the pages: the co-op page, Test battles' list, the Settings page (front to back); every
+    // button is the open one's
+    if (buttonsScreens(nds, mask, &settingsPage, &coopPage)) return;
     if (roundMenu.buttons(lastPad & ~mask))   // the phone menu: every button is its own meanwhile
     {
         lastPad = mask;
@@ -1318,7 +1309,7 @@ bool AppShell::wantsPoint(int x, int y)
     {
         if (roundMenu.button().contains(x, y) || roundMenu.isOpen()) return true;   // the round button (Debug report)
         if (battle.hitFF(x, y)) return true;   // >> (also while a message is up)
-        if (tests.quickHit(x, y)) return true;   // a test battle's panel
+        if (testQuick.wantsPoint(QPoint(x, y))) return true;   // a test battle's panel
         for (const auto& [r, id, ours] : battle.hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
             if (r.contains(x, y) && battle.affixInfo.count(id) && battle.affixInfo.at(id).rarity > 0) return true;
         if (battle.state.mode == BattlePanel::Hidden || battle.overlayVisible || battle.faintShown || battle.state.subMenu) return false;
@@ -1510,13 +1501,7 @@ void AppShell::drag(int x, int y)
     if (roundMenu.isOpen() && roundMenu.pressed()) { roundMenu.dragTo(y); return; }   // the phone menu: a drag scrolls its tiles
     if (affixScreens.drag(x, y)) { stateVersion++; return; }   // the summary: a move held and dragged onto another (SummaryExtras.inl)
     // (the Settings page's drag: to it as the press's owner, above)
-    if (tests.isOpen() && tests.pressed())   // Test battles' list: a drag scrolls it
-    {
-        const u32 testVer = tests.version();
-        tests.dragTo(y);
-        if (tests.version() != testVer) stateVersion++;
-        return;
-    }
+    // (Test battles' list: a drag scrolls it, to it as the press's owner, above)
     if (!facts.inBattle) { textUI.drag(x, y); return; }
     if (battle.movePress < 0) return;
     battle.holdTick();
@@ -1544,7 +1529,7 @@ void AppShell::release(int x, int y)
     if (battle.spriteHold.on) { battle.spriteHold = BattlePanel::SpriteHold(); stateVersion++; return; }   // a battle sprite's credits go
     // (the Settings page's release: to it as the press's owner, above)
     if (roundMenu.pressed()) { roundMenu.release(x, y); return; }   // the phone menu: a tap acts, a flick rolls
-    if (tests.pressed()) { tests.release(x, y); stateVersion++; return; }   // Test battles' list: a tap acts, a flick rolls
+    // (Test battles' list: a tap acts, a flick rolls, to it as the press's owner, above)
     if (!facts.inBattle) { textUI.release(x, y); return; }
     if (battle.movePress < 0) return;
     battle.holdTick();   // (held long enough by now: its details, never picked)
@@ -1562,7 +1547,7 @@ void AppShell::wheel(int steps)
     if (menus.shown()) { menus.wheel(steps); return; }
     if (settingsPage.wheel(steps)) return;   // the Settings page's Credits page (asked directly: a wheel step it doesn't take goes on, D12)
     if (roundMenu.isOpen() && PhoneLayout()) { roundMenu.wheelBy(steps); return; }
-    if (tests.isOpen()) { tests.wheelBy(steps); stateVersion++; return; }
+    if (tests.wheel(steps)) return;   // Test battles' list (while open)
     if (!facts.inBattle) textUI.wheel(steps);
 }
 
@@ -1644,21 +1629,11 @@ bool AppShell::click(int x, int y)
         return true;
     }
     if (pressScreens(QPoint(x, y), &vsPrompt, &vsPrompt)) return true;   // the VS prompt (VsPrompt.h): Accept / Decline answer the challenge
-    if (pressScreens(QPoint(x, y), &coopPage, &coopPage)) return true;   // the co-op page: every tap is its own while open
-    if (tests.isOpen()) { tests.press(x, y); return true; }   // Test battles' list: decided when lifted; it takes every touch
-    if (pressScreens(QPoint(x, y), &settingsPage, &settingsPage)) return true;   // the Settings page: every touch is its own while open
+    // the pages: the co-op page, Test battles' list (decided when lifted), the Settings page
+    // (front to back); the open one takes every touch
+    if (pressScreens(QPoint(x, y), &settingsPage, &coopPage)) return true;
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
-    if (facts.inBattle && tests.fighting() && !(roundMenu.isOpen() && PhoneLayout()))   // (not under the phone menu's card)
-    {
-        bool endNow = false;
-        const u32 testVer = tests.version();
-        if (tests.quickTouch(x, y, endNow))
-        {
-            if (endNow) endTestBattle();
-            if (tests.version() != testVer) stateVersion++;
-            return true;
-        }
-    }
+    if (facts.inBattle && !(roundMenu.isOpen() && PhoneLayout()) && pressScreens(QPoint(x, y), &testQuick, &testQuick)) return true;   // (not under the phone menu's card)
     // the round button: on the map, and in battle (only Debug report there)
     if ((facts.inBattle || facts.field) && !training.active())
     {
@@ -2022,8 +1997,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
                 settingsPage.setFacts({&inst->getGlobalConfig(), facts.field && !facts.inBattle, isDevRoomZone(routeDex.zone()), battle.hpScaleWanted(), rosaSave, creditsRomDir});
                 paintScreens(p, winW, winH, &settingsPage, &settingsPage);   // (the list's entry, at today's place)
             }
-            if (tests.isOpen()) tests.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
-            paintScreens(p, winW, winH, &coopPage, &coopPage);   // the co-op page (the list's entry, at today's place)
+            paintScreens(p, winW, winH, &tests, &coopPage);   // Test battles' list, the co-op page (the list's entries, at today's place)
         }
         return;
     }
@@ -2086,7 +2060,8 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         SpriteCredits::PaintCard(p, topScreen.mapRect(c.ds), QRectF(16 * k, 16 * k, winW - 32 * k, winH - 32 * k),
                                  SpriteCredits::CardFor(c.species, c.form, c.ours, c.shiny, false), k, rosaSave);
     }
-    tests.paintQuick(p, TouchControls::FullArea(winW, winH), facts.inBattle, battle.state.subMenu, battle.battleRegionTop);   // a test battle: its problem chips
+    testQuick.place(battle.state.subMenu, battle.battleRegionTop);
+    paintScreens(p, winW, winH, &testQuick, &testQuick);   // a test battle: its problem chips (the list's entry, at today's place)
     paintMenu(p, winW, winH);   // the round button, with only Debug report
 }
 

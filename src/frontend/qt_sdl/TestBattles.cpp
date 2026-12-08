@@ -779,7 +779,7 @@ void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTo
 
 // --- the frame (emulator thread) -----------------------------------------------------------------
 
-void TestBattles::frame(NDS* nds, const Frame& f)
+void TestBattles::update(NDS* nds, const Frame& f)
 {
     // fast test battles: full speed until the battle's menu is ready (or 60 s of game time)
     if (testTurbo && (++testTurboFrames > 3600 || (f.inBattle && f.menuReady)))
@@ -858,7 +858,16 @@ void TestBattles::frame(NDS* nds, const Frame& f)
     }
 }
 
-void TestBattles::buttons(u32 pressedNow)
+bool TestBattles::buttons(const AppFrame&, u32&, const AppButtons& b)
+{
+    if (!testOpen) return false;
+    const u32 was = ver;
+    padButtons(b.pressed);
+    if (ver != was) host.redraw();
+    return true;   // the game gets no buttons meanwhile
+}
+
+void TestBattles::padButtons(u32 pressedNow)
 {
     int n = int(testMons.size());   // rows, then Close (n)
     if (pressedNow & Up) testCursor = (testCursor + n) % (n + 1);
@@ -890,7 +899,36 @@ void TestBattles::buttons(u32 pressedNow)
 
 // --- touches (GUI thread) ------------------------------------------------------------------------
 
-void TestBattles::press(int x, int y)
+bool TestBattles::press(QPoint at)
+{
+    pressList(at.x(), at.y());
+    return true;   // it takes every touch while open
+}
+
+void TestBattles::drag(QPoint at)
+{
+    if (!testOpen || !testPress.on) return;
+    const u32 was = ver;
+    dragTo(at.y());
+    if (ver != was) host.redraw();
+}
+
+void TestBattles::release(QPoint at, bool)
+{
+    if (!testPress.on) return;
+    releaseList(at.x(), at.y());
+    host.redraw();
+}
+
+bool TestBattles::wheel(int steps)
+{
+    if (!testOpen) return false;
+    wheelBy(steps);
+    host.redraw();
+    return true;
+}
+
+void TestBattles::pressList(int x, int y)
 {
     // decided when lifted (release): a tap acts, a drag scrolls the list
     testPress = TestPress();
@@ -923,7 +961,7 @@ void TestBattles::dragTo(int y)
         testPress.samples.erase(testPress.samples.begin());
 }
 
-void TestBattles::release(int x, int y)
+void TestBattles::releaseList(int x, int y)
 {
     bool tap = testOpen && !testPress.dragged && !testPress.stoppedFling && !testPress.bar && x >= 0 && y >= 0;   // (x < 0: lost)
     if (testPress.bar) { testPress = TestPress(); ver++; return; }
@@ -999,9 +1037,19 @@ void TestBattles::setHits(const Hits& h)
     testDrawerKnob = h.knob;
 }
 
-void TestBattles::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool)
+void TestBattles::paint(QPainter& p, const AppView& v)
 {
-    paintTestBattles(p, int(c.screen.width()), int(c.screen.height()));
+    paintTestBattles(p, v.winW, v.winH);
+}
+
+bool TestQuickBar::press(QPoint at)
+{
+    bool endNow = false;
+    const u32 was = list.version();
+    if (!list.quickTouch(at.x(), at.y(), endNow)) return false;
+    if (endNow) endBattle();
+    if (list.version() != was) host.redraw();
+    return true;
 }
 
 QJsonObject TestBattles::state() const
@@ -1013,7 +1061,7 @@ QJsonObject TestBattles::state() const
 
 // (no acts: tests drive Test battles through the control port's test_menu / test_wild / end_test.
 // The answer names no control command: the player build must hold none of their names, check.py app)
-QString TestBattles::act(MenuHost&, const QJsonObject& args)
+QString TestBattles::act(const QJsonObject& args)
 {
     return QString("test battles have no act '%1'").arg(args["act"].toString());
 }
