@@ -1165,13 +1165,14 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     noteScreenFacts();           // (the season card, training: either may have changed)
 }
 
-// The route Pokedex's place (RouteToastScreen, 9): its data tracks the zone every frame and Select
-// + L asks for its page (the game doesn't get them); then the shell's own steps on the field, which
-// wait while anything in front of it has the buttons (a Menu, a cover, a page, the season card)
+// The shell's field steps (FieldStepsScreen, 21a): the route Pokedex's data tracks the zone every
+// frame and Select + L asks for its page (the game doesn't get them; not while stat training, which
+// has every button); then the shell's own steps on the field. They wait while a cover in front has
+// the buttons (the Menus, the catch card, Pick four, the new-game page, the summary).
 bool AppShell::fieldButtons(NDS* nds, u32& mask)
 {
     const bool hadToast = routeDex.toastVisible();
-    if (routeDex.update(nds, mask, facts.inBattle))
+    if (!training.active() && routeDex.update(nds, mask, facts.inBattle))
     {
         stateVersion++;
         return true;
