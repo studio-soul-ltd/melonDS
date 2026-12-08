@@ -879,6 +879,9 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
+    // which App screen took the last tap / wheel step / typed key ("" = none: the shell's old
+    // chains); the tap tests of the list's order (tools/debug/app_order.py)
+    o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)}};
     o["tests"] = tests.state();   // Test battles (TestBattles.h)
     o["vs"] = battle.state.vs;
     o["waiting_partner"] = battle.state.waitingPartner;
@@ -1124,6 +1127,7 @@ bool AppShell::typeKey(const QString& text, int qtKey)
 #endif
     {
         std::lock_guard<std::mutex> lock(mutex);
+        took.key.clear();
         if (keyScreens(qtKey, text, &titleScreen, &loadingScreen)) return true;   // the list's part in front of the old chain (none takes a key yet)
         if (menus.typeKey(text, qtKey)) return true;         // our menu screens: Esc, digits
         if (newGame.typeKey(text, qtKey)) return true;       // the setup page: 1-4, arrows, Space, Enter
@@ -1538,6 +1542,7 @@ void AppShell::release(int x, int y)
 void AppShell::wheel(int steps)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    took.wheel.clear();
     if (wheelScreens(steps, &titleScreen, &loadingScreen)) return;   // the list's part in front of the old chain (none takes the wheel yet)
     if (menus.shown()) { menus.wheel(steps); return; }
     if (settingsPage.wheel(steps)) return;   // the Settings page's Credits page (asked directly: a wheel step it doesn't take goes on, D12)
@@ -1567,6 +1572,7 @@ bool AppShell::click(int x, int y)
     std::lock_guard<std::mutex> lock(mutex);
     battle.lastInputPad = false;   // (a tap: a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
+    took.press.clear();
     if (pressScreens(QPoint(x, y), &titleScreen, &loadingScreen)) return true;   // the list's part in front of the old chain (none takes a tap yet)
     if (menus.shown()) { menus.press(x, y); return true; }       // our menu screens: decided when lifted
     if (newGame.shown()) { newGame.press(x, y); return true; }   // the setup page: decided when lifted
@@ -2128,7 +2134,7 @@ bool AppShell::pressScreens(QPoint at, const AppScreen* first, const AppScreen* 
     {
         AppScreen* s = screens[i];
         if (!s->visible()) continue;
-        if (s->press(at)) { pressOwner = s; return true; }
+        if (s->press(at)) { pressOwner = s; took.press = s->name(); return true; }
         if (s->takesEveryTap() || s->covers()) return false;   // (nothing behind it is asked)
     }
     return false;
@@ -2164,7 +2170,7 @@ bool AppShell::wheelScreens(int steps, const AppScreen* first, const AppScreen* 
     {
         AppScreen* s = screens[i];
         if (!s->visible()) continue;
-        if (s->wheel(steps)) return true;
+        if (s->wheel(steps)) { took.wheel = s->name(); return true; }
         if (s->takesEveryTap() || s->covers()) return false;   // (nothing behind it in this part is asked; not taken: the old chain goes on)
     }
     return false;
@@ -2178,7 +2184,7 @@ bool AppShell::keyScreens(int qtKey, const QString& text, const AppScreen* first
     {
         AppScreen* s = screens[i];
         if (!s->visible()) continue;
-        if (s->key(qtKey, text)) return true;
+        if (s->key(qtKey, text)) { took.key = s->name(); return true; }
         // Not taken: a key no screen uses must still reach the emulator, where the keyboard plays
         // the DS buttons (MainWindow::keyPressEvent stops at a true: Start on the title screen is
         // a key). So a cover or an every-tap screen only stops the walk here.

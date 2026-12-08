@@ -393,6 +393,7 @@ private:
     std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &coopPage, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
+    struct { std::string press, wheel, key; } took;   // the screen that took the last of each ("" = none; state.input_took)
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
     void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder
     // the list's entries first..last (both in the list, first behind last), back to front from the
