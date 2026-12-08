@@ -37,9 +37,6 @@ public:
     void sync();
     void setSaveFile(const std::string& path);
 
-    // (the old overlay's "open": the page is a menu screen now, so this is never true; kept so
-    // BattlePanel's checks stay as they are)
-    bool active() const { return false; }
     bool inField() const { return curZone >= 0; }   // the player is on a map (zone known)
     int zone() const { return curZone; }            // the map the player is on (-1 not on one)
     // address of the game's player state (GameData + 0x114), 0 while unknown
@@ -53,13 +50,6 @@ public:
     bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle);
     // The season the wild tables are read for (0 spring .. 3 winter: the host clock's month % 4)
     static int Season();
-    // (the old overlay's drawing and touch: nothing now, the page is MenuRouteDex.cpp)
-    void paint(QPainter&, int, int) {}
-    void touchDown(int, int) {}
-    void touchMove(int, int) {}
-    void touchUp(int, int) {}
-    void wheel(int) {}
-    bool rolling() { return false; }
     void paintToast(QPainter& p, int w, int h);
     // a first visit with Pokemon not seen in other areas (once per visit): the place banner's
     // NEW tier (PlaceBanner.h) takes it; false = nothing new since the last call

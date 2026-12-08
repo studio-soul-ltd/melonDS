@@ -81,7 +81,6 @@ public:
     // Any thread. For the OpenGL view, which caches the panel as a texture.
     bool isVisible();
     bool menuShown();           // a battle menu (Fight/moves/targets) is on the panel
-    bool fullOverlay();
     bool selectionScreen();
     bool starterOpening();   // the starter's box opening (Bianca's animation, before the choice): tests
     bool turbo();   // a test battle is starting or being ended: run at full speed, no sound
@@ -106,14 +105,14 @@ public:
     struct MoveCtx { int context = 1; melonDS::u32 playerState = 0; };
     MoveCtx moveContext(melonDS::NDS* nds);
     // the on-screen DS controls are hidden and not hit-tested: a choice screen, or a list played
-    // by touch (Test battles, the route Pokedex: drag to scroll, tap, Close)
+    // by touch (Test battles: drag to scroll, tap, Close)
     bool hidesControls();
     // Duotone portrait: where the touch screen overlay is in the window (empty when it isn't up);
     // the panel draws a frame round it, and a tap on its top band closes it
     void setTouchOverlay(const QRectF& r) { std::lock_guard<std::mutex> lock(mutex); if (r != touchOverlay) { touchOverlay = r; stateVersion++; } }
     // a tap nothing else took (not the panel, a control or the DS touch screen): A when a message
     // is waiting, so text moves on wherever the screen is touched
-    bool tapAnywhere();   // a choice screen (starter, gift, boy / girl): the phone hides its controls         // stat training / route Pokedex open (played with the DS buttons)
+    bool tapAnywhere();
     bool trainingOpen();        // stat training is open: it takes every touch (its own targets)
     void trainingTouch(const std::vector<std::pair<int, QPointF>>& points);   // fingers down
     // The OpenGL view's cost of rebuilding the panel's picture (Screen.cpp drawScreenGL: a new
@@ -544,7 +543,6 @@ private:
     int eventIdleFrames = 0;
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
     TestBattles tests;
-    QPoint routeDexOff;             // where the route Pokedex is painted (its touches are shifted by it)
     QRectF touchOverlay;            // the touch screen in portrait (setTouchOverlay; its frame: TouchFrame.h)
     void paintBattleBackdrop(QPainter& p, const QRectF& r);   // upright battles: the battle area
     bool battleUpright = false;     // the window is upright (portrait): set by paint, read by dock

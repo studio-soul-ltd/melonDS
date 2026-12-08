@@ -446,7 +446,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         int slot = 0;
         for (int k : {0, 1, int(FoeCentre)})
             tf.foes[slot++] = {s.targets[k].valid, int(s.targets[k].species), int(s.targets[k].hp)};
-        tf.mayReopen = !roundMenu.isOpen() && !training.active() && !routeDex.active();
+        tf.mayReopen = !roundMenu.isOpen() && !training.active();
         tf.instance = inst ? inst->getInstanceID() : 0;
         tests.frame(nds, tf);
         if (tests.version() != testVer) stateVersion++;
@@ -479,7 +479,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (s.field && (menus.shopUp() || textUI.shopOpener())) shopTalk = true;
     else if (shopTalk && (!s.field || !fieldEventNow)) shopTalk = false;
     textUI.setShopTalk(shopTalk);
-    textUI.frame(nds, ((!s.inBattle && !s.battleLoaded) || caught.frameEnabled()) && !training.active() && !routeDex.active());
+    textUI.frame(nds, ((!s.inBattle && !s.battleLoaded) || caught.frameEnabled()) && !training.active());
     {
         const u32 cv = caught.version();
         caught.frame(nds, s.inBattle, s.battleLoaded, s.field, routeDex.playerState(nds), textUI);
@@ -507,7 +507,7 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         bf.dex = &routeDex;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
-        bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || routeDex.active()
+        bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active()
                    || settingsPage.isOpen() || roundMenu.isOpen() || tests.isOpen() || coopPage.isOpen() || vsPrompt.shown();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
@@ -747,7 +747,7 @@ void BattlePanel::toggleTestBattles()
     if (tests.isOpen()) tests.close();
     else
     {
-        if (!state.field || training.active() || routeDex.active()) return;   // on the map only
+        if (!state.field || training.active()) return;   // on the map only
         roundMenu.close();
         tests.reopen();
     }
@@ -757,7 +757,7 @@ void BattlePanel::toggleTestBattles()
 void BattlePanel::toggleMenu()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (!state.field || training.active() || routeDex.active()) return;
+    if (!state.field || training.active()) return;
     // on the map the feature menu is folded into the X menu (2026-12-02, docs/MENUS.md "The
     // fold"): M opens it (closes it when it's up); in battle the round button's menu as before
     if (!state.inBattle) { openXMenu(); return; }
@@ -978,7 +978,7 @@ BattlePanel::MoveCtx BattlePanel::moveContext(NDS* nds)
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
     // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
-    const bool ours = menus.shown() || (roundMenu.isOpen() && PhoneLayout()) || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || routeDex.active() || newGame.shown()
+    const bool ours = menus.shown() || (roundMenu.isOpen() && PhoneLayout()) || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || newGame.shown()
         || teamPreview.shown() || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
     if (state.field && !fieldEventNow && !ours)
         if (u32 ps = routeDex.playerState(nds))
@@ -1301,7 +1301,7 @@ QJsonObject BattlePanel::controlState(NDS* nds)
                        {"engine_setting_shown", IronEngine::DevSwitches()},
                        {"settings_more_rows", SettingsPage::MoreRows},
                        // the fold (docs/MENUS.md): the X menu's Duotone row opens these
-                       {"training_open", training.active()}, {"route_dex_open", routeDex.active()}, {"coop_open", coopPage.isOpen()}};
+                       {"training_open", training.active()}, {"route_dex_open", false}, {"coop_open", coopPage.isOpen()}};
         for (auto it = pages.begin(); it != pages.end(); ++it) fm[it.key()] = it.value();
         o["feature_menu"] = fm;
     }
@@ -1652,7 +1652,7 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
         stateVersion++;
         return;
     }
-    // route Pokedex: tracks the zone every frame; while open it gets every DS button
+    // the route Pokedex's data: tracks the zone every frame; Select + L asks for its page (the game doesn't get them)
     bool hadToast = routeDex.toastVisible();
     if (!training.active() && routeDex.update(nds, mask, state.inBattle))
     {
@@ -1787,7 +1787,7 @@ void BattlePanel::gamepad(NDS* nds, u32& mask)
 bool BattlePanel::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || state.inBattle || (state.battleLoaded && (state.showMessage || !abilityTabs.empty())) || training.active() || routeDex.active() || routeDex.toastVisible()
+    return champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || state.inBattle || (state.battleLoaded && (state.showMessage || !abilityTabs.empty())) || training.active() || routeDex.toastVisible()
         || textUI.isVisible() || state.field || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || titleScreen.up() || !coopLine.isEmpty() || loadingScreen.animating() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
 }
 
@@ -1802,7 +1802,7 @@ bool BattlePanel::wantsPoint(int x, int y)
     if (state.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
     if (vsPrompt.hit(x, y)) return true;   // Engine 5: a VS challenge
-    if (coopPage.isOpen() || tests.isOpen() || routeDex.active()) return true;   // the co-op page and the lists take every tap
+    if (coopPage.isOpen() || tests.isOpen()) return true;   // the co-op page and the list take every tap
     if (settingsPage.isOpen()) return settingsPage.wants(x, y);
     if (state.inBattle && (sidePanel || driveHidden)) return true;   // the Bag / Pokemon panel takes every touch
     if (state.inBattle)
@@ -1816,7 +1816,7 @@ bool BattlePanel::wantsPoint(int x, int y)
         for (int i = 0; i < 6; i++) if (hitButton(i, x, y)) return true;
         return hitBack(x, y) || hitShift(x, y) || hitMega(x, y) || nearBattleButton(x, y) >= 0;
     }
-    if (state.field && !training.active() && !routeDex.active())
+    if (state.field && !training.active())
     {
         if (roundMenu.button().contains(x, y)) return true;
         if (roundMenu.isOpen()) return true;   // open menu: a tap anywhere picks or closes it
@@ -1828,7 +1828,7 @@ bool BattlePanel::tapAnywhere()
 {
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || menus.shown()) return false;   // (never Confirm, never A)
-    if (settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || roundMenu.isOpen() || training.active() || routeDex.active()) return false;
+    if (settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || roundMenu.isOpen() || training.active()) return false;
     if (state.engineEnding && !overlayVisible) { pressTapA(false); return true; }   // the closing's last wait
     // (the battle's opening messages, "A wild Patrat appeared!", come while the battle code is
     // loaded but before the menu is found: inBattle is still false then, and the tap went to the
@@ -1878,7 +1878,7 @@ bool BattlePanel::hidesControls()
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || caught.shown()) return true;   // Pick four's screen / the setup page / the caught screen: touch / the controller
     if (menus.shown() && PhoneLayout()) return true;            // our menu screens on a phone: touch-sized, no DS buttons
-    if (tests.isOpen() || routeDex.active() || settingsPage.isOpen() || coopPage.isOpen()) return true;   // panels played by touch: drag, tap, Close
+    if (tests.isOpen() || settingsPage.isOpen() || coopPage.isOpen()) return true;   // panels played by touch: drag, tap, Close
     if (roundMenu.isOpen() && PhoneLayout()) return true;   // the phone menu's card (its tiles reach over the controls)
     if (affixScreens.phoneSummary() && !state.inBattle) return true;   // Engine 9: the phone summary has its own buttons
     if (state.inBattle && affixPopup >= 0 && affixPopupBig) return true;   // Engine 9: the phone's affix card in the middle
@@ -1899,13 +1899,7 @@ bool BattlePanel::starterOpening()
 bool BattlePanel::selectionScreen()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return !state.inBattle && !training.active() && !routeDex.active() && textUI.selectionScreen();
-}
-
-bool BattlePanel::fullOverlay()
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    return training.active() || routeDex.active() || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen();
+    return !state.inBattle && !training.active() && textUI.selectionScreen();
 }
 
 bool BattlePanel::trainingOpen()
@@ -1992,7 +1986,7 @@ QRect BattlePanel::pictureChanges(int w, int h)
     if (tests.animating()) stateVersion++;                                        // the test list rolls, its drawer slides
     if (roundMenu.animating()) stateVersion++;                                    // so does the phone menu
     if (loadingScreen.animating()) stateVersion++;                                // the quick start's cover: its spinner, its fade
-    if (routeDex.rolling() || menus.animating()) stateVersion++;                  // so does the route Pokedex
+    if (menus.animating()) stateVersion++;                                        // so do our menu screens
     if (msgFading || (flashOn && state.inBattle && state.mode == Targets) || sideSliding || wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
     melonDS::u32 popups = 0;
     const melonDS::u32 rest = stateVersion + textUI.version(popups) + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version() + roundMenu.version();   // any one changing redraws
@@ -2028,7 +2022,6 @@ void BattlePanel::drag(int x, int y)
     if (teamPreview.shown() || newGame.shown()) return;
     if (caught.shown()) { textUI.drag(x, y); return; }
     if (roundMenu.isOpen() && roundMenu.pressed()) { roundMenu.dragTo(y); return; }   // the phone menu: a drag scrolls its tiles
-    if (routeDex.active()) { routeDex.touchMove(x - routeDexOff.x(), y - routeDexOff.y()); stateVersion++; return; }
     if (affixScreens.drag(x, y)) { stateVersion++; return; }   // the summary: a move held and dragged onto another (SummaryExtras.inl)
     if (settingsPage.dragTo(y)) { stateVersion++; return; }   // the Credits page scrolled
     if (tests.isOpen() && tests.pressed())   // Test battles' list: a drag scrolls it
@@ -2059,12 +2052,6 @@ void BattlePanel::release(int x, int y)
     if (spriteHold.on) { spriteHold = SpriteHold(); stateVersion++; return; }   // a battle sprite's credits go
     if (settingsPage.lift()) return;
     if (roundMenu.pressed()) { roundMenu.release(x, y); return; }   // the phone menu: a tap acts, a flick rolls
-    if (routeDex.active())
-    {
-        routeDex.touchUp(x < 0 ? -1 : x - routeDexOff.x(), y < 0 ? -1 : y - routeDexOff.y());
-        stateVersion++;
-        return;
-    }
     if (tests.pressed()) { tests.release(x, y); stateVersion++; return; }   // Test battles' list: a tap acts, a flick rolls
     if (!state.inBattle) { textUI.release(x, y); return; }
     if (movePress < 0) return;
@@ -2080,7 +2067,6 @@ void BattlePanel::wheel(int steps)
 {
     std::lock_guard<std::mutex> lock(mutex);
     if (menus.shown()) { menus.wheel(steps); return; }
-    if (routeDex.active()) { routeDex.wheel(steps); stateVersion++; return; }
     if (settingsPage.wheelBy(steps)) { stateVersion++; return; }   // the Credits page
     if (roundMenu.isOpen() && PhoneLayout()) { roundMenu.wheelBy(steps); return; }
     if (tests.isOpen()) { tests.wheelBy(steps); stateVersion++; return; }
@@ -2157,7 +2143,7 @@ bool BattlePanel::click(int x, int y)
     if (affixScreens.shown() && affixScreens.covers(x, y)) { affixScreens.press(x, y); return true; }   // Engine 9: the summary's tabs
     if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
-    if (state.field && !routeDex.active() && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
+    if (state.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
     if (state.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
     if (state.inBattle && affixPopup >= 0 && affixPopupBig) { affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any tap closes it
     if (state.inBattle && driveHidden) return true;   // the game's screen is being driven: wait
@@ -2249,12 +2235,6 @@ bool BattlePanel::click(int x, int y)
         stateVersion++;
         return true;   // taps elsewhere do nothing while it's open
     }
-    if (routeDex.active())
-    {
-        routeDex.touchDown(x - routeDexOff.x(), y - routeDexOff.y());
-        stateVersion++;
-        return true;
-    }
     if (tests.isOpen()) { tests.press(x, y); return true; }   // Test battles' list: decided when lifted; it takes every touch
     if (settingsPage.isOpen()) { settingsPage.touch(x, y); stateVersion++; return true; }   // every touch is the page's
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
@@ -2270,7 +2250,7 @@ bool BattlePanel::click(int x, int y)
         }
     }
     // the round button: on the map, and in battle (only Debug report there)
-    if ((state.inBattle || state.field) && !training.active() && !routeDex.active())
+    if ((state.inBattle || state.field) && !training.active())
     {
         if (roundMenu.button().contains(x, y))
         {
@@ -2545,7 +2525,7 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         QRect banner;
         SettingsPage::Hits settings;
         QPainterPath shapes[6], backS, shiftS, megaS;
-        QPoint off, dexOff;
+        QPoint off;
         QSize win;
         std::vector<std::tuple<QRectF, int, bool>> hp;
         bool popupBig = false, upright = false, sliding = false, fading = false;
@@ -2562,7 +2542,7 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         k.tests = tests.hits();
         k.settings = settingsPage.hits; k.banner = bannerRect;
         k.vs = vsPrompt.hits;
-        k.off = battleOff; k.dexOff = routeDexOff; k.win = paintWin; k.hp = hpBoxRects;
+        k.off = battleOff; k.win = paintWin; k.hp = hpBoxRects;
         k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright; k.regionTop = battleRegionTop;
         k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha; k.msgClk = msgClock;
         if (top) { topScreen = *top; topScreenShown = true; }
@@ -2586,7 +2566,7 @@ void BattlePanel::paintKeeping(QPainter& p, int w, int h, const QTransform* top,
         tests.setHits(k.tests);
         settingsPage.hits = k.settings; bannerRect = k.banner;
         vsPrompt.hits = k.vs;
-        battleOff = k.off; routeDexOff = k.dexOff; paintWin = k.win; hpBoxRects = k.hp;
+        battleOff = k.off; paintWin = k.win; hpBoxRects = k.hp;
         affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright; battleRegionTop = k.regionTop;
         sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA; msgClock = k.msgClk;
     }
@@ -2636,26 +2616,16 @@ void BattlePanel::paint(QPainter& p, int winW, int winH)
     if (training.active()) { training.paint(p, winW, winH); return; }
     // on a phone overlays stay clear of the on-screen controls
 #ifdef __ANDROID__
-    // (a choice screen and the route Pokedex hide the controls: they have the whole window)
+    // (a choice screen hides the controls: it has the whole window)
     // (the new game's start: one area on every screen, controls or not: TouchControls::IntroArea)
     const QRectF safe = !state.inBattle && textUI.introStage() ? TouchControls::IntroArea(winW, winH)
-                        : (!state.inBattle && textUI.selectionScreen()) || routeDex.active()
+                        : !state.inBattle && textUI.selectionScreen()
                         ? TouchControls::FullArea(winW, winH) : TouchControls::SafeArea(winW, winH);
 #else
     // (a phone's layout on a PC, IRON_PHONE_LAYOUT: the start's area as on the phone, for tests)
     const QRectF safe = PhoneLayout() && !state.inBattle && textUI.introStage() ? TouchControls::IntroArea(winW, winH)
                                                                                : QRectF(0, 0, winW, winH);
 #endif
-    if (routeDex.active())
-    {
-        p.save();
-        p.fillRect(QRectF(0, 0, winW, winH), QColor(12, 13, 19, 205));
-        routeDexOff = safe.topLeft().toPoint();   // its touches are in the same coordinates
-        p.translate(safe.topLeft());
-        routeDex.paint(p, (int)safe.width(), (int)safe.height());
-        p.restore();
-        return;
-    }
     // Bianca's demo: the Champion's spotlight under the battle's text, its ribbon and her card over it
     if (champDemo.showing()) champDemo.paintBack(p, topScreen, winW, winH);
     struct ChampFront { std::function<void()> f; ~ChampFront() { f(); } } champLast{[&] {
