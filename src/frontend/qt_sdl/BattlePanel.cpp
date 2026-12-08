@@ -1242,7 +1242,9 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     mask = affixScreens.pad(mask);   // Engine 9: on the summary L / R switch its tabs (the game never sees them)
     battle.padAffixWalk(mask);   // Engine 9: in battle L walks the affix pop-ups (BattleScreen.cpp)
     battle.padTapA(mask);   // a tap on the battle screen pressing A (BattleScreen.cpp)
-    if (placeBanner.takeButtons(mask))   // the season card (after a quick start): A moves on
+    // the season card (after a quick start): A moves on. Behind the VS prompt and the pages: an
+    // open page gets the buttons first (D7; asked below, in today's place)
+    if (!stopsKeys(pagesPart) && placeBanner.takeButtons(mask))
     {
         mask = 0xFFF;
         lastPad = 0xFFF;
@@ -1324,9 +1326,6 @@ bool AppShell::wantsPoint(int x, int y)
     if (teamPreview.shown() || newGame.shown() || menus.shown() || caught.shown()) return true;   // Pick four / the setup page / our menus / the caught screen: every touch is the screen's
     if (affixScreens.shown() && !facts.inBattle) return affixScreens.covers(x, y);   // the summary / party affix screens (tabs; the rest is the game's: D9)
     if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close)
-    if (facts.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
-    if (facts.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
-    if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
     // the co-op page, the VS prompt (Accept / Decline), Test battles' list, the Settings page (Close
     // and its rows); an open page stops the walk (nothing behind is asked)
     if (const WalkEnd e = pointScreens(QPoint(x, y), pagesPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
@@ -1343,6 +1342,10 @@ bool AppShell::wantsPoint(int x, int y)
         return battle.hitBack(x, y) || battle.hitShift(x, y) || battle.hitMega(x, y) || battle.nearBattleButton(x, y) >= 0;
     }
     if (pointScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;   // on the map: the button; an open menu: a tap anywhere picks or closes it
+    // the place banner, behind the pages and the round button (D7); not drawn in battle
+    if (facts.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
+    if (facts.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
+    if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
     return textUI.wantsPoint(x, y);
 }
 
@@ -1620,9 +1623,6 @@ bool AppShell::click(int x, int y)
         return true;
     }
     if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
-    if (placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
-    if (facts.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
-    if (facts.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
     if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any tap closes it
     if (facts.inBattle && battle.driveHidden) return true;   // the game's screen is being driven: wait
     if (facts.inBattle && battle.sidePanel) return battle.pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; outside it closes it
@@ -1649,6 +1649,11 @@ bool AppShell::click(int x, int y)
     // the round button (in battle its menu, on the map the X menu), then the open menu: where it
     // shows (RoundMenu::visible: on the map, and in battle with only Debug report there)
     if (pressScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;
+    // the place banner, behind the VS prompt, the pages and the round button (D7: they take their
+    // own taps first); not drawn in battle
+    if (!facts.inBattle && placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
+    if (facts.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
+    if (facts.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
     if (!facts.inBattle) return textUI.click(x, y);
     return battle.pressBattle(x, y);   // the battle's own taps: >>, A through messages, its buttons (BattleScreen.cpp)
 }
