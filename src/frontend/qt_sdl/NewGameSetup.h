@@ -21,9 +21,7 @@
 #include <QRectF>
 #include <QString>
 
-#include "types.h"
-
-namespace melonDS { class NDS; }
+#include "DsRam.h"
 
 class NewGameSetup
 {
@@ -51,11 +49,14 @@ public:
     static QString Describe(melonDS::u16 bits, bool shortNames = false);
     static const char* Key(int feature);   // "affixes", "level_cap", "numbers", "pick_four"
 
-    // Emulator thread, every frame: finds the game's question, writes attach / the answer.
-    // inField = the zone is known (on the map: no question can come until the next boot).
-    // true = what shows changed.
+    // Emulator thread, every frame: finds the game's question, writes attach / the answer. It
+    // never stops watching (MailboxWatch, DsRam.h): whenever the live mailbox is asking and not yet
+    // answered, the page shows (at power-on, and again after every reset: the game's own soft reset,
+    // which the emulator never sees, and System → Reset), so it needs no idea of when a boot starts.
+    // inField = a zone has been known (RouteDex keeps the last one, so it stays true after a reset):
+    // only the full-RAM scans slow down. true = what shows changed.
     bool update(melonDS::NDS* nds, bool inField);
-    bool shown() const { return box != 0 && phase == Showing; }
+    bool shown() const { return watch.box != 0 && phase == Showing; }
     // Emulator thread: the DS buttons (active low) while shown. Up / Down pick a preset, Right goes
     // into the rows in Custom (A flips one) and on to Start, Left back, START = Start.
     void pad(melonDS::u32 mask);
@@ -86,6 +87,8 @@ private:
     void pickIn(int modeRow, int i);   // row 0 the start, 1 the starter, 2 the partner
     melonDS::u32 picksWord() const { return melonDS::u32(starter + 1) | melonDS::u32(partner + 1) << 8; }
     void defaultsFromEnv();
+    bool ask(melonDS::NDS* nds);      // the live box waits: show the page (or answer the skip-intro boot)
+    bool follow(melonDS::NDS* nds);   // the page is up: the game gave up, or Start was pressed
     melonDS::u16 bits() const { return preset == PresetDuotone ? 0 : preset == PresetBlack2 ? melonDS::u16(Known) : customOff; }
     void choose(int preset);
     void toggle(int i);
@@ -97,13 +100,11 @@ private:
     QString explanation() const;
     void paintScreen(QPainter& p, int winW, int winH);
 
-    melonDS::u32 box = 0;           // the live mailbox's address
+    MailboxWatch watch;             // the live IRONNEWG (DsRam.h)
     Phase phase = Looking;
     int preset = PresetDuotone;
     melonDS::u16 customOff = 0;     // Custom's switches (bits above)
     bool startPressed = false;      // Start: the answer goes to the game on the next frame
-    melonDS::u32 lastFrame = 0;     // the emulator's frame count (a new boot starts lower)
-    int scanWait = 0;
     int area = AreaPresets, row = 0;   // what the controller is on (row: a feature in Custom)
     bool padShown = false;          // the highlight shows after the first D-pad / A press
     melonDS::u32 prevPressed = 0;

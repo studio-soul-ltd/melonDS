@@ -8,9 +8,9 @@
     every reset (the game's own soft reset, L + R + Start + Select, which the emulator never sees,
     and System → Reset). It never stops watching, so it needs no idea of when a boot starts.
 
-    The mailbox is found by a RAM scan (FindMailbox, DsRam.h), throttled; once found, a frame costs
-    a few reads of it, plus a slow scan for another copy that is asking (a reset may load the
-    module elsewhere and leave the old copy behind, intact).
+    The mailbox is found and kept by a MailboxWatch (DsRam.h: a throttled RAM scan; once found, a
+    frame costs a few reads of it, plus a slow scan for another copy that is asking: a reset may
+    load the module elsewhere and leave the old copy behind, intact).
 
     IRON_APP_SIGNAL=0 (tests, the proof of the screen): never answer.
 
@@ -19,9 +19,7 @@
 #ifndef APPSIGNAL_H
 #define APPSIGNAL_H
 
-#include "types.h"
-
-namespace melonDS { class NDS; }
+#include "DsRam.h"
 
 class AppSignal
 {
@@ -30,9 +28,7 @@ public:
     void update(melonDS::NDS* nds);
 
 private:
-    melonDS::u32 box = 0;   // the live IRONBOOT's address (0 = none known)
-    int scanWait = 0;       // frames until the next scan
-    int scans = 0;          // scans so far (every FullEvery-th covers all of RAM)
+    MailboxWatch watch;   // the live IRONBOOT (DsRam.h)
 };
 
 #endif
