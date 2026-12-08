@@ -2165,7 +2165,7 @@ bool AppShell::wheelScreens(int steps, const AppScreen* first, const AppScreen* 
         AppScreen* s = screens[i];
         if (!s->visible()) continue;
         if (s->wheel(steps)) return true;
-        if (s->takesEveryTap() || s->covers()) return true;   // (nothing behind it is asked)
+        if (s->takesEveryTap() || s->covers()) return false;   // (nothing behind it in this part is asked; not taken: the old chain goes on)
     }
     return false;
 }
@@ -2179,7 +2179,10 @@ bool AppShell::keyScreens(int qtKey, const QString& text, const AppScreen* first
         AppScreen* s = screens[i];
         if (!s->visible()) continue;
         if (s->key(qtKey, text)) return true;
-        if (s->takesEveryTap() || s->covers()) return true;
+        // Not taken: a key no screen uses must still reach the emulator, where the keyboard plays
+        // the DS buttons (MainWindow::keyPressEvent stops at a true: Start on the title screen is
+        // a key). So a cover or an every-tap screen only stops the walk here.
+        if (s->takesEveryTap() || s->covers()) return false;
     }
     return false;
 }

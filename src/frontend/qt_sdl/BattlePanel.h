@@ -403,8 +403,8 @@ private:
     // each walk below takes the part of the list first..last (both in it, first behind last)
     bool part(const AppScreen* first, const AppScreen* last, size_t& a, size_t& b) const;   // their places
     bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask, const AppScreen* first, const AppScreen* last);   // true = every button taken
-    bool wheelScreens(int steps, const AppScreen* first, const AppScreen* last);              // true = taken
-    bool keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last);   // true = taken
+    bool wheelScreens(int steps, const AppScreen* first, const AppScreen* last);              // true = taken (by a screen's wheel())
+    bool keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last);   // true = taken (by a screen's key())
     // AppShellHost: what a screen may ask (the lock is held)
     void redraw() override { stateVersion++; }
     void showGameScreen(int how) override { overlayRequest = how; }
