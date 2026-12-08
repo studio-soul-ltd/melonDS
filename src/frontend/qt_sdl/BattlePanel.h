@@ -52,6 +52,7 @@
 #include "SettingsPage.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
+#include "AppScreen.h"
 #include "BattleScreen.h"
 #include <QRect>
 #include <vector>
@@ -62,7 +63,9 @@
 class EmuInstance;
 namespace melonDS { class NDS; }
 
-class AppShell
+// The shell is also what its App screens ask things of (AppShellHost, AppScreen.h): private, so
+// only the screens it hands itself to (as an AppShellHost&) can call those.
+class AppShell : private AppShellHost
 {
 public:
     // Emulator thread, once per frame (before touch input is applied).
@@ -205,7 +208,7 @@ private:
     // screen; the summary is played with buttons) and comes back when the summary closes
     bool touchOverlayUp = false, affixSummaryWas = false, affixReopenTouch = false;
 private:
-    std::string dataDir;                 // the ROM's folder (item_icons/, icons/)
+    std::string romDataDir;                 // the ROM's folder (item_icons/, icons/)
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
     melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
     QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
@@ -378,8 +381,33 @@ private:
 
     melonDS::u32 lastPad = 0xFFF;
 
+    // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
+    // Back to front. Empty until today's screens move onto the interface one by one (design step 6);
+    // meanwhile everything is still drawn and tapped by the old chains in paint() / click() /
+    // gamepad() ..., and the walks below are called at one fixed place in each: in front of
+    // everything for drawing (just under the editor's banner) and first for input. As screens
+    // join, the list is split round the old chains' pieces so no order changes.
+    std::vector<AppScreen*> screens;
+    std::vector<AppScreen*> frameOrder;   // who reads the game first each frame (its own order)
+    AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
+    AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
+    void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder
+    void paintScreens(QPainter& p, int winW, int winH);         // from the front-most cover, back to front
+    bool pressScreens(QPoint at);                               // front to back; true = a screen took it
+    bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask); // front to back; true = every button taken
+    bool wheelScreens(int steps);                               // front to back; true = taken
+    bool keyScreens(int qtKey, const QString& text);            // front to back; true = taken
+    // AppShellHost: what a screen may ask (the lock is held)
+    void redraw() override { stateVersion++; }
+    void showGameScreen(int how) override { overlayRequest = how; }
+    void touchScreen(bool show) override { (show ? touchToggleReq : touchCloseReq) = true; }
+    bool openMenu(melonDS::u16 id) override;
+    void activate(int item) override { menuActivate(item); }
+    const std::string& dataDir() const override { return romDataDir; }
+    const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
+
     // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared last: they're all above)
-    BattlePanel battle{BattlePanel::Shared{stateVersion, paintingAs, paintingShot, paintWin, paintNow, inst, menus, tests, facts, overlayRequest, dataDir}};
+    BattlePanel battle{BattlePanel::Shared{stateVersion, paintingAs, paintingShot, paintWin, paintNow, inst, menus, tests, facts, overlayRequest, romDataDir}};
 };
 
 #endif
