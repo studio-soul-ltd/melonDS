@@ -58,6 +58,7 @@ public:
     // --- the App screen interface (AppScreen.h) ---
     bool visible() const override { return openNow; }
     bool takesEveryTap() const override { return true; }   // (while open: visible())
+    bool hidesControls(const AppView&) const override { return true; }   // played by touch: tap, Close
     // Emulator thread: every DS button is the page's while it's open (it redraws every frame: a
     // room being created / joined)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;

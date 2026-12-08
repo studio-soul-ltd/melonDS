@@ -1291,13 +1291,15 @@ void AppShell::gamepad(NDS* nds, u32& mask)
 bool AppShell::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return battle.champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || facts.inBattle || (facts.battleLoaded && (battle.state.showMessage || !battle.abilityTabs.empty())) || training.active() || routeDex.toastVisible()
-        || textUI.isVisible() || facts.field || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || titleScreen.up() || !coopLine.isEmpty() || loadingScreen.animating() || bannerClock.isValid();   // (the title screen's logo and PRESS START; the quick start's cover)
+    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible(); })   // (the list's)
+        || battle.champDemo.showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || facts.inBattle || (facts.battleLoaded && (battle.state.showMessage || !battle.abilityTabs.empty())) || training.active() || routeDex.toastVisible()
+        || textUI.isVisible() || facts.field || !coopLine.isEmpty() || bannerClock.isValid();
 }
 
 bool AppShell::wantsPoint(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    if (const WalkEnd e = pointScreens(QPoint(x, y), &titleScreen, &loadingScreen); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the list's part in front of the old chain
     if (teamPreview.shown() || newGame.shown() || menus.shown() || caught.shown()) return true;   // Pick four / the setup page / our menus / the caught screen: every touch is the screen's
     if (affixScreens.shown() && affixScreens.covers(x, y)) return true;   // the summary / party affix screens (tabs; the rest does nothing)
     if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close)
@@ -1305,15 +1307,15 @@ bool AppShell::wantsPoint(int x, int y)
     if (facts.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
     if (facts.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
-    if (vsPrompt.hit(x, y)) return true;   // Engine 5: a VS challenge
-    if (coopPage.isOpen() || tests.isOpen()) return true;   // the co-op page and the list take every tap
-    if (settingsPage.visible()) return settingsPage.wantsPoint(QPoint(x, y));   // (Close and its rows)
+    // the co-op page, the VS prompt (Accept / Decline), Test battles' list, the Settings page (Close
+    // and its rows); an open page stops the walk (nothing behind is asked)
+    if (const WalkEnd e = pointScreens(QPoint(x, y), &settingsPage, &coopPage); e != WalkEnd::Passed) return e == WalkEnd::Taken;
     if (facts.inBattle && (battle.sidePanel || battle.driveHidden)) return true;   // the Bag / Pokemon panel takes every touch
     if (facts.inBattle)
     {
-        if (roundMenu.wantsPoint(QPoint(x, y))) return true;   // the round button (Debug report), its open menu
+        if (pointScreens(QPoint(x, y), &roundMenu, &roundMenu) == WalkEnd::Taken) return true;   // the round button (Debug report), its open menu
         if (battle.hitFF(x, y)) return true;   // >> (also while a message is up)
-        if (testQuick.wantsPoint(QPoint(x, y))) return true;   // a test battle's panel
+        if (pointScreens(QPoint(x, y), &testQuick, &testQuick) == WalkEnd::Taken) return true;   // a test battle's panel
         for (const auto& [r, id, ours] : battle.hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
             if (r.contains(x, y) && battle.affixInfo.count(id) && battle.affixInfo.at(id).rarity > 0) return true;
         if (battle.state.mode == BattlePanel::Hidden || battle.overlayVisible || battle.faintShown || battle.state.subMenu) return false;
@@ -1322,7 +1324,7 @@ bool AppShell::wantsPoint(int x, int y)
     }
     if (facts.field && !training.active())
     {
-        if (roundMenu.wantsPoint(QPoint(x, y))) return true;   // the button; an open menu: a tap anywhere picks or closes it
+        if (pointScreens(QPoint(x, y), &roundMenu, &roundMenu) == WalkEnd::Taken) return true;   // the button; an open menu: a tap anywhere picks or closes it
     }
     return textUI.wantsPoint(x, y);
 }
@@ -1350,7 +1352,8 @@ bool AppShell::tapAnywhere()
 bool AppShell::turbo()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return tests.turbo() || loadingScreen.up() || controlTurbo || caught.turbo();
+    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->wantsTurbo(); })   // (the list's, hidden or not)
+        || controlTurbo || caught.turbo();
 }
 
 // the round button's "End test battle" (or the B key in a test battle): Run, as fast as possible
@@ -1367,8 +1370,8 @@ bool AppShell::hidesControls()
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || caught.shown()) return true;   // Pick four's screen / the setup page / the caught screen: touch / the controller
     if (menus.shown() && PhoneLayout()) return true;            // our menu screens on a phone: touch-sized, no DS buttons
-    if (tests.isOpen() || settingsPage.isOpen() || coopPage.isOpen()) return true;   // panels played by touch: drag, tap, Close
-    if (roundMenu.isOpen() && PhoneLayout()) return true;   // the phone menu's card (its tiles reach over the controls)
+    for (const AppScreen* s : screens)   // the list's: the pages (played by touch), the phone menu's card
+        if (s->visible() && s->hidesControls(viewFor(*s, paintWin.width(), paintWin.height()))) return true;
     if (affixScreens.phoneSummary() && !facts.inBattle) return true;   // Engine 9: the phone summary has its own buttons
     if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) return true;   // Engine 9: the phone's affix card in the middle
     if (facts.inBattle && topAspectShown > 0 && topAspectShown < 1.3f) return true;   // upright battles: the battle area replaces them
@@ -1462,13 +1465,14 @@ QRect AppShell::pictureChanges(int w, int h)
         if (bannerClock.elapsed() > 6500) { bannerClock.invalidate(); bannerRect = QRect(); }
         stateVersion++;
     }
-    if (tests.animating()) stateVersion++;                                        // the test list rolls, its drawer slides
-    if (roundMenu.animating()) stateVersion++;                                    // so does the phone menu
-    if (loadingScreen.animating()) stateVersion++;                                // the quick start's cover: its spinner, its fade
+    // the list's (hidden or not): the test list rolls, its drawer slides, the phone menu rolls, the
+    // quick start's cover (its spinner, its fade), the title's PRESS START
+    if (std::any_of(screens.begin(), screens.end(), [](AppScreen* s) { return s->animating(); })) stateVersion++;
     if (menus.animating()) stateVersion++;                                        // so do our menu screens
     if (battle.msgFading || (battle.flashOn && facts.inBattle && battle.state.mode == BattlePanel::Targets) || battle.sideSliding || battle.wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
     melonDS::u32 popups = 0;
-    const melonDS::u32 rest = stateVersion + textUI.version(popups) + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version() + tests.version() + roundMenu.version();   // any one changing redraws
+    melonDS::u32 rest = stateVersion + textUI.version(popups) + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version();   // any one changing redraws
+    for (const AppScreen* s : screens) rest += s->version();
     pictureSeen = {rest, popups, selTick};
     const QRect whole(0, 0, w, h);
     static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;   // (the whole picture on every change)
@@ -2138,6 +2142,21 @@ bool AppShell::pressScreens(QPoint at, const AppScreen* first, const AppScreen* 
         if (s->takesEveryTap() || s->covers()) return false;   // (nothing behind it is asked)
     }
     return false;
+}
+
+AppShell::WalkEnd AppShell::pointScreens(QPoint at, const AppScreen* first, const AppScreen* last) const
+{
+    size_t a = 0, b = 0;
+    if (!part(first, last, a, b)) return WalkEnd::Passed;
+    for (size_t i = b + 1; i-- > a;)
+    {
+        const AppScreen* s = screens[i];
+        if (!s->visible()) continue;
+        if (s->wantsPoint(at)) return WalkEnd::Taken;
+        if (s->takesEveryTap()) return WalkEnd::Stopped;   // (an open page: nothing behind is asked)
+        if (s->covers()) return WalkEnd::Passed;           // (only this part's walk ends: its old chain goes on)
+    }
+    return WalkEnd::Passed;
 }
 
 bool AppShell::buttonsScreens(NDS* nds, u32& mask, const AppScreen* first, const AppScreen* last)

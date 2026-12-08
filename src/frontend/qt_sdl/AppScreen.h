@@ -116,7 +116,7 @@ public:
     // true = every button is mine (the game gets none, nobody behind is asked). Also called while
     // hidden, so a screen can note what is held.
     virtual bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) { (void)f; (void)mask; (void)b; return false; }
-    virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile
+    virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile (asked while hidden too)
 
     // --- what the shell asks (either thread) ---
     virtual bool visible() const = 0;                     // draws something now
@@ -125,8 +125,8 @@ public:
     virtual bool takesEveryFinger() const { return false; }   // multi-touch: every finger goes to fingers()
     virtual bool hidesControls(const AppView& v) const { (void)v; return false; }   // a phone's on-screen controls hidden
     virtual AppArea area() const { return AppArea::Window; }
-    virtual melonDS::u32 version() const { return 0; }    // changes when what it shows changed
-    virtual bool animating() { return false; }            // moves by itself: keep redrawing
+    virtual melonDS::u32 version() const { return 0; }    // changes when what it shows changed (asked while hidden too)
+    virtual bool animating() { return false; }            // moves by itself: keep redrawing (asked while hidden too)
 
     // --- GUI thread ---
     virtual void layout(const AppView& v) { (void)v; }    // rects another screen needs, before any paint

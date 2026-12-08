@@ -84,6 +84,7 @@ public:
     // Emulator thread: a phone's open menu takes every button (true: the game gets none)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool wantsPoint(QPoint at) const override { return buttonRect.contains(at) || open; }
+    bool hidesControls(const AppView& v) const override { return open && v.phone; }   // the phone card's tiles reach over them
     // the button: in battle opens / closes its menu, on the map openX(); an open menu's touch: a
     // phone's is decided when lifted, a PC row acts now, elsewhere closes it. true = taken
     bool press(QPoint at) override;

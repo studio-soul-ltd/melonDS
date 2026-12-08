@@ -94,6 +94,8 @@ public:
     // --- the list as an App screen (AppScreen.h) ---
     bool visible() const override { return testOpen; }
     bool takesEveryTap() const override { return true; }   // (while open: visible())
+    bool hidesControls(const AppView&) const override { return true; }   // played by touch: drag, tap, Close
+    bool wantsTurbo() const override { return turbo(); }   // a test battle starting or ending (list open or not)
     // Emulator thread: every DS button is the list's while it's open
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     // the list's touches (window pixels), decided when lifted: a tap acts, a drag scrolls

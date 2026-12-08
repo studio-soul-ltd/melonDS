@@ -53,6 +53,7 @@ public:
     // D1 (Refactor 6b step 7): every tap, key and wheel step is the loading screen's while it is
     // up (before, a tap ran the whole chain under the cover: a hidden game menu's row could pick)
     bool takesEveryTap() const override { return true; }
+    bool wantsTurbo() const override { return isUp; }   // the game is continued at full speed under it
     // black, the logo (assets/logos) in the middle, a spinner and "Continuing..." under it, all
     // sized by the window's shorter side
     void paint(QPainter& p, const AppView& v) override;

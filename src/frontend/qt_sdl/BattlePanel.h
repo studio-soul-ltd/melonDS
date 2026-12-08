@@ -410,6 +410,11 @@ private:
     enum class WalkEnd { Passed, Taken, Stopped };
     WalkEnd keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last);
     bool stopsKeys(const AppScreen* first, const AppScreen* last) const;   // an every-tap screen of the part is up (key(digit))
+    // a point is wanted (wantsPoint: it goes to click() before a phone's on-screen controls), with
+    // the press walk's stop rule
+    WalkEnd pointScreens(QPoint at, const AppScreen* first, const AppScreen* last) const;
+    // (the order-free questions, isVisible / turbo / hidesControls / the redraw tick / the
+    // picture's version, ask the whole list: std::any_of over `screens`, review B2)
     // AppShellHost: what a screen may ask (the lock is held)
     void redraw() override { stateVersion++; }
     void showGameScreen(int how) override { overlayRequest = how; }

@@ -36,14 +36,14 @@ public:
     // Emulator thread, every frame: the challenge waiting (shown = on the field). true = it changed
     bool set(bool shown, const QString& text);
     bool shown() const { return isShown; }
-    // a point on Accept or Decline (window pixels; as last painted). The shell's wantsPoint() asks
-    // it even while the co-op page is open (today's chain).
+    // a point on Accept or Decline (window pixels; as last painted)
     bool hit(int x, int y) const { return isShown && (hits.accept.contains(x, y) || hits.decline.contains(x, y)); }
     // where Accept and Decline were painted. The shell empties it before each window paint of the
     // field (the card is not drawn in battle) and keeps the window's across a test's picture.
     struct Hits { QRect accept, decline; } hits;
 
     bool visible() const override { return isShown && !pageOpen(); }   // (the co-op page hides it)
+    bool wantsPoint(QPoint at) const override { return hit(at.x(), at.y()); }   // Accept or Decline
     // the card, top centre (a window paint records where Accept / Decline are)
     void paint(QPainter& p, const AppView& v) override;
     void saveHits() override { savedHits = hits; }
