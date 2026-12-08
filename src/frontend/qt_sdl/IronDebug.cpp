@@ -19,6 +19,7 @@
 #include "NDS.h"
 #include "GPU.h"
 #include "IronEngine.h"
+#include "IronFx.h"
 
 using namespace melonDS;
 
@@ -231,16 +232,15 @@ void Watch(int instance, NDS* nds)
                      nds->ARM9.R[15], nds->ARM9.R[14]);
             detail = b;
         }
-        // master brightness: bits 14-15 mode (1 to white, 2 to black), bits 0-4 the factor (16 = full)
-        auto full = [](u16 v) { return ((v >> 14) == 1 || (v >> 14) == 2) && (v & 0x1F) >= 16; };
-        u16 top = nds->GPU.GPU2D_A.MasterBrightness, bottom = nds->GPU.GPU2D_B.MasterBrightness;
-        if (full(top) && full(bottom)) in.screenFrames++;
+        // both screens all white or all black (the game's fade: IronFx::Fade)
+        const IronFx::Fade top = IronFx::TopFade(nds);
+        if (top.full() && IronFx::BottomFade(nds).full()) in.screenFrames++;
         else { in.screenFrames = 0; in.screenReported = false; }
         if (in.screenFrames == 15 * 60 && !in.screenReported)
         {
             in.screenReported = true;
             screen = true;
-            detail = (top >> 14) == 1 ? "the screen has been white for 15 s" : "the screen has been black for 15 s";
+            detail = top.white >= 16 ? "the screen has been white for 15 s" : "the screen has been black for 15 s";
         }
     }
     if (crash) { Event(instance, "debug", "%s", detail.c_str()); Report(instance, "crash", detail); }

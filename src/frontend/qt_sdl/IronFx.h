@@ -23,8 +23,25 @@
 
 #include <string>
 
+#include "types.h"
+
+namespace melonDS { class NDS; }
+
 namespace IronFx
 {
+// The game's own fade on one screen, read from its 2D engine's master brightness (bits 14-15 the
+// mode: 1 = to white, 2 = to black; bits 0-4 the factor, 16 = full). white / black: 0..16.
+struct Fade
+{
+    int white = 0, black = 0;
+    bool full() const { return white >= 16 || black >= 16; }   // the screen is all white or all black
+};
+Fade DecodeFade(melonDS::u16 masterBrightness);
+// The top / bottom screen's fade: engine A is on the top screen while POWCNT1 bit 15 is set,
+// engine B otherwise (the game swaps them)
+Fade TopFade(melonDS::NDS* nds);
+Fade BottomFade(melonDS::NDS* nds);
+
 // Mega Evolution's burst at the battle position (side 0 = ours, 1 = the foe's; slot 0 = the
 // left one as we see it, 1 = the right one; `single` = one Pokemon a side, in the middle of its
 // side). `hold`: the form change comes later (Swap); the build-up waits for it (at most ~6 s).

@@ -14,8 +14,31 @@
 #include <sstream>
 #include <sys/stat.h>
 
+#include "NDS.h"
+
 namespace IronFx
 {
+Fade DecodeFade(melonDS::u16 mb)
+{
+    Fade f;
+    const int factor = std::min(16, mb & 0x1F);
+    if ((mb >> 14) == 1) f.white = factor;
+    else if ((mb >> 14) == 2) f.black = factor;
+    return f;
+}
+
+Fade TopFade(melonDS::NDS* nds)
+{
+    const bool aOnTop = nds->PowerControl9 & (1 << 15);
+    return DecodeFade(aOnTop ? nds->GPU.GPU2D_A.MasterBrightness : nds->GPU.GPU2D_B.MasterBrightness);
+}
+
+Fade BottomFade(melonDS::NDS* nds)
+{
+    const bool aOnTop = nds->PowerControl9 & (1 << 15);
+    return DecodeFade(aOnTop ? nds->GPU.GPU2D_B.MasterBrightness : nds->GPU.GPU2D_A.MasterBrightness);
+}
+
 namespace
 {
 std::mutex lock;
