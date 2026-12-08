@@ -38,10 +38,12 @@
 #include "CaughtScreen.h"
 #include "BiancaLesson.h"
 #include "NewGameSetup.h"
+#include "AppSignal.h"
 #include "MenuScreens.h"
 #include "TitleScreen.h"
 #include "LoadingScreen.h"
 #include "VsPrompt.h"
+#include "CoopWait.h"
 #include "LevelUpCard.h"
 #include "StoryPages.h"
 #include "TestBattles.h"
@@ -205,6 +207,9 @@ private:
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
     VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); }};
+    // a shared battle's white opening: "Waiting for <partner>..." while our game waits there
+    // (CoopWait.h; the list's entry 7a, just in front of the BattlePanel: draw only)
+    CoopWait coopWait;
     QSize paintNow;                      // the size the running paint() lays out (a recording's or a shot's too)
     QSize paintWin;                      // the window paint() last drew (the phone pop-up's card)
     // the summary opened with the touch screen overlay up: it slides away (the card is on the top
@@ -312,6 +317,7 @@ private:
     StatTraining training;               // EV mini-games (outside battle)
     TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
     NewGameSetup newGame;                // the new-game setup page (before the professor's introduction)
+    AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
@@ -396,7 +402,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the piece of the
     // list that sits there (a Part, named below): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &battle, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &battle, &coopWait, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
     // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1).
     // Until branch 2 it holds only the title: the other listed screens' frame steps are still
     // called by hand at their places in frame(), between the shell's own steps (the loading
@@ -409,6 +415,7 @@ private:
     struct Part { const AppScreen* first; const AppScreen* last; };
     const Part fadePart{&loadingFade, &loadingFade};       // the back: the loading cover's fade
     const Part battlePart{&battle, &battle};               // the battle panel (its intro's message, the battle)
+    const Part waitPart{&coopWait, &coopWait};             // a shared battle's white opening: the wait card
     const Part quickPart{&testQuick, &testQuick};          // a test battle's quick bar (in battle)
     const Part notePart{&reportNote, &roundMenu};          // "Report saved", the round button and its menu (paintMenu)
     const Part roundPart{&roundMenu, &roundMenu};          // the round button and its menu (input)

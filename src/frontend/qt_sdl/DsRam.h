@@ -25,4 +25,62 @@ inline melonDS::u16 Rd16(melonDS::NDS* nds, melonDS::u32 addr)
 inline melonDS::u8 Rd8(melonDS::NDS* nds, melonDS::u32 addr) { return nds->MainRAM[addr & nds->MainRAMMask]; }
 inline void Wr32(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u32 v) { std::memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 4); }
 
+// Our game modules live in PMC's pool at the top of main RAM (Duotone's docs/SAVE_BLOCK.md
+// "Memory"), so a mailbox scan looks at the top 512 KB; `full` = the whole of RAM (the slow
+// fallback a caller runs now and then).
+constexpr melonDS::u32 MailboxTopScan = 512 * 1024;
+
+// The first mailbox in main RAM whose first word is `magicA` and that `live(address)` accepts (the
+// mailbox's own checks: the second magic word, `self`, the versions it reads); 0 = none. `size` =
+// the mailbox's size. `live` is any callable bool(u32), usually a lambda.
+template <typename Live>
+melonDS::u32 FindMailbox(melonDS::NDS* nds, melonDS::u32 magicA, melonDS::u32 size, bool full, Live live)
+{
+    const melonDS::u32 ram = nds->MainRAMMask + 1;
+    const melonDS::u32 from = full || ram <= MailboxTopScan ? 0 : ram - MailboxTopScan;
+    for (melonDS::u32 o = from; o + size <= ram; o += 4)
+        if (Rd32(nds, 0x02000000 + o) == magicA && live(0x02000000 + o)) return 0x02000000 + o;
+    return 0;
+}
+
+// One mailbox the game may ask through at any boot (IRONBOOT: AppSignal.cpp, IRONNEWG:
+// NewGameSetup.cpp). It keeps the live copy and needs no idea of when a boot starts: the game's soft
+// reset is pure software and NumFrames never goes back on a reset. Every frame, step() returns the
+// box when it is waiting for the app (asking, not yet answered), else 0:
+//   - the known copy gone or not live any more (a reset, or the module's image before the game set
+//     `self`): forgotten, `*lost` = true, and the next scan runs at once;
+//   - the known copy waiting: returned, no scan;
+//   - no copy known: the top of RAM (PMC's pool, where the modules are) every other frame, all of it
+//     every 15th scan (every 225th with `slow`: the 4 MB pass is the cost, not the 512 KB one);
+//   - a copy known but not waiting: the top every 30th frame, all of it every 450th, for another
+//     copy that is waiting (a reset may load the module elsewhere and leave the old one behind);
+//     only a waiting copy replaces the known one, and a copy answered but still asking counts as
+//     not waiting, so a stale copy never hides the live one.
+// `live` / `waiting`: bool(u32 address), the mailbox's own checks (usually lambdas).
+struct MailboxWatch
+{
+    melonDS::u32 box = 0;   // the live copy's address (0 = none known)
+
+    template <typename Live, typename Waiting>
+    melonDS::u32 step(melonDS::NDS* nds, melonDS::u32 magicA, melonDS::u32 size, Live live, Waiting waiting,
+                      bool slow = false, bool* lost = nullptr)
+    {
+        if (box && !live(box)) { box = 0; wait = 0; if (lost) *lost = true; }
+        if (box && waiting(box)) return box;
+        if (wait > 0) { wait--; return 0; }
+        const bool watching = box != 0;
+        wait = watching ? WatchEvery : LookEvery;
+        const bool full = ++scans % (slow && !watching ? SlowFullEvery : FullEvery) == 0;
+        const melonDS::u32 found = FindMailbox(nds, magicA, size, full, [&](melonDS::u32 a) { return live(a) && (!watching || waiting(a)); });
+        if (!found) return 0;
+        box = found;
+        return waiting(box) ? box : 0;
+    }
+
+private:
+    static constexpr int LookEvery = 1, WatchEvery = 29, FullEvery = 15, SlowFullEvery = 225;
+    int wait = 0;    // frames until the next scan
+    int scans = 0;   // scans so far (every FullEvery-th covers all of RAM)
+};
+
 #endif

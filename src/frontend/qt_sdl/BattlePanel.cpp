@@ -120,6 +120,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         std::lock_guard<std::mutex> lock(mutex);
         teamPreview.load(romDir);
         if (teamPreview.update(nds)) stateVersion++;
+        // the game waits at power-on (and after any reset) for the app to say it's here (src/code/save/app_check.cpp)
+        appSignal.update(nds);
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
         if (newGame.update(nds, routeDex.inField())) stateVersion++;
         // Duotone's menu screens (MenuScreens.h): the game's X menu asks, we attach and draw ours
@@ -208,10 +210,15 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     else { eventSeen = false; eventIdleFrames = 0; facts.fieldEvent = true; }
 
-    battle.readShared(nds, s);   // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
+    // a shared battle's white opening (CoopWait.h): its phase first, so the battle's read knows
+    // whether the wait card or the message box says the wait
+    const bool opening = coopWait.step(s.battleLoaded, s.inBattle, IronFx::TopFade(nds).white >= 16);
+    // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
+    const QString waitLine = battle.readShared(nds, s, opening);
     if (nds->GetNDSSaveLength() > 0x19421) rosaSave = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the cards' colours)
     std::lock_guard<std::mutex> lock(mutex);
     facts.rosa = rosaSave;
+    coopWait.update(waitLine);   // (its card: shown, line, timers, under the lock)
     battle.storeSprites(s);   // (the sprites a hold can credit; the hold's card)
     if (battle.differs(s) || onMap != facts.field) stateVersion++;
     // the flight recorder (IronDebug.h): battles, the panel's screens
@@ -889,6 +896,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     }
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
+    o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
     // the shell's old chains); the tap tests of the list's order (tools/debug/app_order.py)
@@ -1852,8 +1860,12 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         if (pselBottom) return;   // the window shows Bianca's scene (bottom screen): nothing over it
         // battle intro: the battle panel shows its message where the battle shows it (sideways
         // with an ability tab, also between messages)
-        if (battle.visible()) paintScreens(p, winW, winH, battlePart);
-        else
+        const bool intro = battle.visible();
+        if (intro) paintScreens(p, winW, winH, battlePart);
+        // a shared battle's white opening: the wait card, in front of the battle's message and
+        // behind the text box (the list's entry, at its place)
+        paintScreens(p, winW, winH, waitPart);
+        if (!intro)
         {
             textUI.paint(p, winW, winH, safe);
             if (!placeBanner.enabled()) routeDex.paintToast(p, winW, winH);   // (place banners off: the game's band + the old NEW toast)
@@ -1916,7 +1928,7 @@ void AppShell::frameScreens(NDS* nds)
 AppShell::AppShell()
 {
     size_t a = 0, b = 0;
-    for (const Part& piece : {fadePart, battlePart, quickPart, notePart, roundPart, pagesPart, titlePart, loadingPart, frontPart})
+    for (const Part& piece : {fadePart, battlePart, waitPart, quickPart, notePart, roundPart, pagesPart, titlePart, loadingPart, frontPart})
         part(piece, a, b);
 }
 

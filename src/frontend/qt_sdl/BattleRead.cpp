@@ -1269,11 +1269,13 @@ BattlePanel::State BattlePanel::read(NDS* nds)
 
 // Emulator thread, the lock NOT held: a battle shared with the partner's game (Engine 5), the
 // engine's numbers, the tier words, the rarity flashes, Bianca's demo, the sprites a hold can credit
-void BattlePanel::readShared(NDS* nds, State& s)
+QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
 {
     // Engine 5: a battle shared with the other player's game (IronEngine.h). While our game waits
     // for theirs (the other player still choosing, or their game still showing the turn) the
-    // message says so; a VS battle has no Bag and its closing says who won.
+    // message says so (in the white opening the wait card does: CoopWait.h); a VS battle has no
+    // Bag and its closing says who won.
+    QString waitLine;
     {
         int role = 0, kind = 0;
         unsigned shared = (s.inBattle || s.battleLoaded) ? IronEngine::SharedBattle(nds, &role, &kind) : 0;
@@ -1285,10 +1287,12 @@ void BattlePanel::readShared(NDS* nds, State& s)
             s.showMessage = true;
         };
         const QString who = sharedPartner.isEmpty() ? QString("your partner") : sharedPartner;
-        if (shared && s.mode == Hidden && !s.engineEnding && IronEngine::WaitingForPartner(nds))
+        if (shared && IronEngine::WaitingForPartner(nds)) waitLine = QString("Waiting for %1\u2026").arg(who);
+        // (state.waiting_partner: the message box's wait only; the opening's is coop_wait's)
+        if (!waitLine.isEmpty() && !opening && s.mode == Hidden && !s.engineEnding)
         {
             s.waitingPartner = true;
-            say(QString("Waiting for %1\u2026").arg(who));
+            say(waitLine);
         }
         if (s.vs && s.engineEnding)
         {
@@ -1304,6 +1308,7 @@ void BattlePanel::readShared(NDS* nds, State& s)
     champDemoFrame(nds, s); // Bianca's demo catch: the Champion Purrloin's show (BiancaLesson.h)
     creditSpritesNext.clear();   // the sprites a hold can credit (SpriteCredits.h)
     if (s.inBattle && s.mode != Hidden) readCreditSprites(nds, s, creditSpritesNext);
+    return waitLine;
 }
 
 // The lock held: the sprites read without it, and the sprite hold's card

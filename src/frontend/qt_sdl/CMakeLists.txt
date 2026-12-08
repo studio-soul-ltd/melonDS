@@ -14,9 +14,11 @@ set(SOURCES_QT_SDL
     PokeSprite.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
+    AppSignal.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp
+    CoopWait.cpp
     LevelUpCard.cpp
     StoryPages.cpp
     RoundMenu.cpp
