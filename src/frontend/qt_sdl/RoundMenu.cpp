@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include <QJsonArray>
+#include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -294,7 +295,6 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
         const char* items[Items];
         Labels(items, placeNow.inCoop, s.inBattle && s.testBattle, placeNow.inDevRoom);
         const char* keys[Items] = {"T", "P", "Shift", "", "", "", "B", "F11", "", "F10"};
-        const int iw = std::min(winW, std::max(160, int(winW * 0.24)));
         int ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
         // in battle only Debug report, Save battle log and Capture frames (the rest needs the map)
         // (in a test battle also End test battle)
@@ -306,6 +306,18 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
             ih = std::max(18, room * 5 / (shownItems * 6));
             gap = ih / 5;
         }
+        // the rows' width: 24% of the window, or wider when the longest label and its key letter
+        // wouldn't both fit (an upright PC window: "End test battle" ran into "B", card b7wvfpev)
+        QFont font = p.font();
+        PanelStyle::SetGameFont(font, std::max(10, int(ih * 0.42)));
+        const QFontMetrics labelFm(font);
+        PanelStyle::SetGameFont(font, std::max(8, int(ih * 0.3)));
+        const QFontMetrics keyFm(font);
+        int textW = 0;
+        for (int k = 0, i = 0; (i = item(k)) >= 0; k++)
+            textW = std::max(textW, labelFm.horizontalAdvance(QString::fromUtf8(items[i])) + int(ih * 0.4)
+                                        + keyFm.horizontalAdvance(keys[i]));
+        const int iw = std::min(winW, std::max({160, int(winW * 0.24), textW + int(ih * 0.65) + 4}));
         // the rows as one block: below the button (above it at the window's foot), right-aligned to
         // it, or hanging right from it when that would cross the window's left edge (card 78kqnj0d);
         // then kept inside the window (when even 18 px rows don't fit, this moves them over the button)
@@ -314,7 +326,6 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
         QRect block(rightAligned < 0 ? buttonRect.x() : rightAligned,
                     atTop ? buttonRect.bottom() + 1 + gap : buttonRect.y() - gap - blockH, iw, blockH);
         block.moveTo(std::clamp(block.x(), 0, winW - iw), std::clamp(block.y(), 0, std::max(0, winH - blockH)));
-        QFont font = p.font();
         for (int k = 0, i = 0; (i = item(k)) >= 0; k++)
         {
             QRect r(block.x(), block.y() + k * (ih + gap), iw, ih);

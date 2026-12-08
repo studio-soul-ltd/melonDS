@@ -941,7 +941,7 @@ QJsonObject AppShell::controlState(NDS* nds)
             QJsonArray lw;
             for (qreal w : m.lineW) lw.append(std::round(w * 10) / 10);
             boxes.append(QJsonObject{{"box", rf(m.box)}, {"game", rf(m.game)}, {"font_px", m.fontPx}, {"line_h", std::round(m.lineH * 10) / 10},
-                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}});
+                                     {"line_w", lw}, {"style", m.style}, {"text", m.text}, {"more", m.more}});
         }
         o["text_boxes"] = boxes;
     }

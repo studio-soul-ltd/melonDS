@@ -39,6 +39,15 @@ namespace
 // struct holds the text cursor (a pointer into the STRBUF being printed); the task function
 // pointer sits 0x38 bytes after it and the BMPWIN it prints into 0xC bytes before it.
 const u32 PrinterTask = 0x02021FB5, PrinterTaskFromCursor = 0x38, PrinterWinFromCursor = 0xC;
+// The printer at a scroll (F000 BE00, card m8grx434; found 2026-12-08 by reading the window's
+// bitmap and the struct every frame, Aspertia's Pokemon Center): u8 at cursor - 0x14 = 1 while
+// it waits for A (a scroll or a page), 0 while it runs, 2 when the text is done; u8 at cursor
+// + 0xB = how far the window has scrolled toward the next line, 4 DS pixels a frame up to 16
+// (one line, 4 frames). At a scroll the cursor is past the code and its new line already while
+// the game waits for A, and stays there until the box has scrolled. Read only there (readMessage).
+const u32 PrinterWaitFromCursor = 0x14, PrinterScrolledFromCursor = 0xB;
+const u8 PrinterWaits = 1, PrinterRuns = 0;
+const int LinePx = 16;   // a text line in the game's window (DS pixels)
 // GFL BMPWIN: u16 magic, u8 frame (BG 0-3 main engine, 4-7 sub engine), x, y, w, h in tiles.
 // A freed window loses the magic.
 const u16 BmpWinMagic = 0x7FB2;
@@ -389,7 +398,18 @@ bool TextUI::readMessage(NDS* nds, u32 printer, Message& m) const
     u32 len = Rd16(nds, start - 6), end = (cur - start) / 2;
     if (end > len) return true;   // the buffer was reused for something else
     m.buf = start; m.pos = end;
-    parseText(nds, start, len, end, false, m);
+    // Right after a scroll (F000 BE00 0000 FFFE, nothing of the new line printed yet) the printer's
+    // own bytes say whether it waits for A or how far the box has scrolled. They were measured only
+    // there, so they are read only there.
+    ScrollAt scroll{};
+    auto unitBack = [&](u32 k) { return Rd16(nds, start + 2 * (end - k)); };
+    if (end >= 4 && unitBack(4) == 0xF000 && unitBack(3) == 0xBE00 && unitBack(2) == 0 && unitBack(1) == 0xFFFE)
+    {
+        const u8 wait = Rd8(nds, printer - PrinterWaitFromCursor);
+        scroll.waiting = wait == PrinterWaits;
+        if (wait == PrinterRuns) scroll.scrolledPx = std::clamp<int>(Rd8(nds, printer + PrinterScrolledFromCursor), 0, LinePx);
+    }
+    parseText(nds, start, len, end, false, m, scroll);
     return true;
 }
 
@@ -409,8 +429,8 @@ bool TextUI::readSign(NDS* nds, u32 msgbg, Message& m) const
 }
 
 // Text from `start` (u16 units, `len` in all) up to unit `end` into m.lines: the page being
-// shown (firstPage: the first page instead).
-void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Message& m) const
+// shown (firstPage: the first page instead). scroll: the printer right after a scroll (readMessage).
+void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Message& m, ScrollAt scroll) const
 {
     // Game text: 0xFFFE new line, 0xFFFF end, 0xF000 tag, count, params = control code:
     // BE01 = new page (waits for A), BE00 = scroll a line, FF00 p = text colour (0 = normal),
@@ -449,13 +469,24 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
     // page before it and waits for A
     bool atBreak = pages.size() > 1 && !hasText(pages.back());
     const std::vector<Line>& page = firstPage ? pages.front() : atBreak ? pages[pages.size() - 2] : pages.back();
+    // right after a scroll the game waits for A (scroll.waiting), then moves the box up (scrolledPx
+    // 1-16), then prints the new line
+    int scrollPx = atBreak ? 0 : scroll.scrolledPx;
     m.lines = page;
     while (!m.lines.empty() && m.lines.front().empty()) m.lines.erase(m.lines.begin());
     while (!m.lines.empty() && m.lines.back().empty()) m.lines.pop_back();
-    // a scroll (BE00) pushes the top line out: the window holds h * 8 / 16 lines (2 normally)
-    size_t fit = std::max(2, m.box.h * 8 / 16);
-    if (m.lines.size() > fit) m.lines.erase(m.lines.begin(), m.lines.end() - fit);
-    m.more = atBreak || waitingAfterCode || end >= len;
+    // a scroll (BE00) pushes the top line out: the window holds h * 8 / 16 lines (2 normally).
+    // While it scrolls the empty line coming in is there too and the top line stays until it is
+    // out (paintArea draws them moved up by scrollPx); once scrolled, the empty line holds the
+    // old 2nd line at the top
+    const size_t fit = std::max(2, m.box.h * 8 / LinePx);
+    if (scrollPx > 0) m.lines.emplace_back();
+    if (scrollPx >= LinePx || m.lines.size() <= fit) scrollPx = 0;   // scrolled, or nothing to push out
+    m.scrollPx = scrollPx;
+    const size_t shown = fit + (scrollPx > 0 ? 1 : 0);
+    if (m.lines.size() > shown) m.lines.erase(m.lines.begin(), m.lines.end() - shown);
+    // (at a scroll the cursor is already on the new line: only the printer says it waits)
+    m.more = atBreak || waitingAfterCode || end >= len || scroll.waiting;
 }
 
 bool TextUI::readMenu(NDS* nds, u32 ml, Menu& m, Shop& shop) const
@@ -1061,6 +1092,7 @@ QString TextUI::signature(const State& s)
     {
         box(m.box);
         sig += m.more ? "+" : "-";
+        if (m.scrollPx) sig += QString("^%1").arg(m.scrollPx);   // (a redraw for each step of a scroll)
         if (m.cardHidden) sig += "H";
         sig += QString::number(m.style);
         for (const Line& l : m.lines) { for (const Run& r : l) sig += QString::number(r.color) + r.text; sig += '\n'; }
@@ -1203,6 +1235,7 @@ QString TextUI::dialogue()
             for (const Run& r : l) s += r.text;
             lines << s;
         }
+        while (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();   // (the line a scroll opened, not printed yet)
         out << lines.join("\n");
     }
     return out.join("\n\n");
@@ -2296,7 +2329,9 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
         // box changes shape instead: wider for a long line (both sides, inside the window), taller
         // for more lines (away from the screen edge it sits on: a box at the bottom grows up into
         // the speaker's side, overlapping more of the game's speech tail, so the two stay joined)
-        const qreal lineH = 16.0 * sy;
+        const qreal lineH = LinePx * sy;
+        // mid-scroll the first line is the one going out: the box keeps its size meanwhile
+        const size_t rows = m.lines.size() - (m.scrollPx > 0 ? 1 : 0);
         qreal x = (m.box.x * 8 + 4) * sx;
         {
             qreal textW = 0;
@@ -2311,7 +2346,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
                 if (r.right() > winW - margin) r.moveRight(winW - margin);
                 x = r.left() + 4 * sx;
             }
-            const qreal needH = lineH * std::max<qreal>(2, m.lines.size()) + 10 * sy;
+            const qreal needH = lineH * std::max<qreal>(2, rows) + 10 * sy;
             if (needH > r.height())
             {
                 const qreal grow = needH - r.height();
@@ -2325,16 +2360,27 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
         p.setFont(mf);
         QFontMetricsF mfm(mf);
         // the text block centred in the box as drawn (it is taller than the game's)
-        qreal y = r.center().y() - lineH * m.lines.size() / 2;
+        qreal y = r.center().y() - lineH * rows / 2;
+        p.save();
+        if (m.scrollPx > 0)
+        {
+            // a scroll, as the game's: every line moves up by the game's own count (4 DS pixels a
+            // frame), the top one out of the text's rows, the next one in from below them
+            p.setClipRect(QRectF(r.left(), y, r.width(), lineH * rows));
+            y -= m.scrollPx * sy;
+        }
         for (const Line& l : m.lines)
         {
             paintLine(p, l, QPointF(x, y + (lineH + mfm.ascent() - mfm.descent()) / 2));
             y += lineH;
         }
+        p.restore();
         p.setFont(font);
+        const bool arrow = m.more && !state.menu.valid;   // one condition: drawn, and exported to the tests
         {   // tests: what was drawn (paintedMessages)
             PaintedMessage pm;
             pm.box = r; pm.game = gameRect; pm.fontPx = QFontInfo(mf).pixelSize(); pm.lineH = lineH; pm.style = m.style;
+            pm.more = arrow;   // (the arrow below)
             for (const Line& l : m.lines)
             {
                 qreal lw = 0;
@@ -2344,7 +2390,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
             }
             paintedNow.push_back(pm);
         }
-        if (m.more && !state.menu.valid)   // waiting for A: the game's red arrow
+        if (arrow)   // waiting for A: the game's red arrow
         {
             qreal a = 5 * sy, cx = r.right() - 10 * sx, cy = r.bottom() - 9 * sy;
             QPainterPath tri;
