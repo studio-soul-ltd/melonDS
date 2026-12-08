@@ -974,6 +974,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         o["touch_band"] = QJsonArray{band.x(), band.y(), band.width(), band.height()};
     }
     o["banner_clicks"] = bannerClicks;          // the editor's banner (debug mode): clicks so far
+    o["banner_rect"] = QJsonArray{bannerRect.x(), bannerRect.y(), bannerRect.width(), bannerRect.height()};   // where it was painted (tap tests)
     o["banner_event"] = bannerClickedEvent;     // and the event the last click was for
     o["dialogue"] = textUI.dialogue();   // field messages on the screen (the event editor's debug mode)
     o["menu_rows"] = QJsonArray::fromStringList(textUI.menuRows());
