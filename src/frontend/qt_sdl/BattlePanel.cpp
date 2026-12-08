@@ -1630,14 +1630,13 @@ bool AppShell::click(int x, int y)
     // two pages behind it), Test battles' list (decided when lifted), the Settings page (front to
     // back); an open page takes every touch
     if (const WalkEnd e = pressScreens(QPoint(x, y), pagesPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
-    // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
-    // (not under the phone menu's card: the tap is the card's. An order patch, not visibility: the
-    // bar is drawn under the card, and this chain asks it before the round menu, the list's order
-    // the other way round; branch 2's one walk ends it)
-    if (!(roundMenu.isOpen() && PhoneLayout()) && pressScreens(QPoint(x, y), quickPart) == WalkEnd::Taken) return true;
     // the round button (in battle its menu, on the map the X menu), then the open menu: where it
-    // shows (RoundMenu::visible: on the map, and in battle with only Debug report there)
+    // shows (RoundMenu::visible: on the map, and in battle with only Debug report there). An open
+    // menu takes every tap (a PC's: one beside its rows closes it)
     if (pressScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;
+    // a test battle's panel (top left), drawn under the round button and its menu: tick a problem
+    // of the tested Pokemon, or end the battle
+    if (pressScreens(QPoint(x, y), quickPart) == WalkEnd::Taken) return true;
     // the place banner, behind the VS prompt, the pages and the round button (D7: they take their
     // own taps first); not drawn in battle
     if (!facts.inBattle && placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)

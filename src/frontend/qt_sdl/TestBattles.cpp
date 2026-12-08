@@ -1035,7 +1035,9 @@ QJsonObject TestBattles::state() const
 {
     return QJsonObject{{"open", testOpen}, {"view", testView}, {"cursor", testCursor}, {"col", testCol}, {"rows", int(testMons.size())},
                        {"fighting", testFighting}, {"form", testFightingForm}, {"mine", testFightingMine},
-                       {"turbo", testTurbo}, {"ending", testEnding}, {"chooser", testChoose}, {"drawer_open", testDrawerOpen}};
+                       {"turbo", testTurbo}, {"ending", testEnding}, {"chooser", testChoose}, {"drawer_open", testDrawerOpen},
+                       // the quick bar's End test as last painted (window pixels; empty = not shown)
+                       {"quick_end", QJsonArray{testQuickEnd.x(), testQuickEnd.y(), testQuickEnd.width(), testQuickEnd.height()}}};
 }
 
 // (no acts: tests drive Test battles through the control port's test_menu / test_wild / end_test.
