@@ -55,7 +55,7 @@
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
-#include "BattleScreen.h"
+#include "BattlePanel.h"
 #include "ShellScreens.h"
 #include <QRect>
 #include <vector>

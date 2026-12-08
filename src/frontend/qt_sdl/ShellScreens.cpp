@@ -5,7 +5,7 @@
 #include "ShellScreens.h"
 
 #include "AffixScreens.h"
-#include "BattleScreen.h"
+#include "BattlePanel.h"
 #include "BiancaLesson.h"
 #include "CaughtScreen.h"
 #include "MenuScreens.h"

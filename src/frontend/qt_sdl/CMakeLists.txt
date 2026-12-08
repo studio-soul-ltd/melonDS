@@ -24,7 +24,7 @@ set(SOURCES_QT_SDL
     RoundMenu.cpp
     DirectMailbox.cpp
     BattleRead.cpp
-    BattleScreen.cpp
+    BattlePanel.cpp
     BattleApp.cpp
     ShellScreens.cpp
     TouchFrame.cpp

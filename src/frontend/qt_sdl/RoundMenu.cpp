@@ -11,7 +11,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-#include "BattleScreen.h"
+#include "BattlePanel.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
 

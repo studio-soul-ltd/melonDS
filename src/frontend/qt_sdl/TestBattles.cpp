@@ -16,7 +16,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-#include "BattleScreen.h"
+#include "BattlePanel.h"
 #include "DsRam.h"
 #include "GameData.h"
 #include "IronDebug.h"

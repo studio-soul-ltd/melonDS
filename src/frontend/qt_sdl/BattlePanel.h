@@ -25,8 +25,8 @@
     fast forward, the control port's keys, its frame steps).
 */
 
-#ifndef BATTLESCREEN_H
-#define BATTLESCREEN_H
+#ifndef BATTLEPANEL_H
+#define BATTLEPANEL_H
 
 #include <algorithm>
 #include <QJsonObject>
