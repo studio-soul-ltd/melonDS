@@ -1623,17 +1623,6 @@ bool AppShell::click(int x, int y)
         return true;
     }
     if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
-    // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
-    // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
-    // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
-    if (facts.inBattle && !(battle.state.mode == BattlePanel::Targets && !battle.targetsByCircle && !battle.battleUpright)
-        && battle.pressHpBox(x, y))
-        return true;
-    // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing is held (the
-    // pages and the round menu's open menu keep their taps; BattlePanel::pressSprite)
-    if (facts.inBattle && SpriteCredits::HoldEnabled() && !roundMenu.isOpen() && !settingsPage.isOpen() && !tests.isOpen()
-        && !coopPage.isOpen() && topScreenShown && battle.pressSprite(x, y, roundMenu.button(), topScreen))
-        return true;
     // the co-op page, the VS prompt (Accept / Decline answer the challenge; D8 b: in front of the
     // two pages behind it), Test battles' list (decided when lifted), the Settings page (front to
     // back); an open page takes every touch
@@ -1650,6 +1639,18 @@ bool AppShell::click(int x, int y)
     if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any other tap closes it (D4)
     if (facts.inBattle && battle.driveHidden) return true;   // the game's screen is being driven: wait
     if (facts.inBattle && battle.sidePanel) return battle.pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it (D3)
+    // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
+    // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
+    // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
+    // (D10: after the quick bar drawn over it)
+    if (facts.inBattle && !(battle.state.mode == BattlePanel::Targets && !battle.targetsByCircle && !battle.battleUpright)
+        && battle.pressHpBox(x, y))
+        return true;
+    // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing is held
+    // (BattlePanel::pressSprite; the pages, the round button and its open menu, the quick bar
+    // were asked first, D10)
+    if (facts.inBattle && SpriteCredits::HoldEnabled() && topScreenShown && battle.pressSprite(x, y, roundMenu.button(), topScreen))
+        return true;
     // the place banner, behind the VS prompt, the pages and the round button (D7: they take their
     // own taps first); not drawn in battle
     if (!facts.inBattle && placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
