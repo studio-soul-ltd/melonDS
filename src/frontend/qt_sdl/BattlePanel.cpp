@@ -1318,11 +1318,12 @@ bool AppShell::isVisible()
 bool AppShell::wantsPoint(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (const WalkEnd e = pointScreens(QPoint(x, y), frontPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the list's part in front of the old chain
+    if (const WalkEnd e = pointScreens(QPoint(x, y), loadingPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the loading cover (D1)
+    if (bannerClock.isValid() && bannerRect.contains(x, y)) return true;   // the editor's banner (D5: drawn over the rest, asked first)
+    if (const WalkEnd e = pointScreens(QPoint(x, y), titlePart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
     if (teamPreview.shown() || newGame.shown() || menus.shown() || caught.shown()) return true;   // Pick four / the setup page / our menus / the caught screen: every touch is the screen's
     if (affixScreens.shown() && affixScreens.covers(x, y)) return true;   // the summary / party affix screens (tabs; the rest does nothing)
     if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close)
-    if (bannerClock.isValid() && bannerRect.contains(x, y)) return true;   // the editor's banner
     if (facts.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
     if (facts.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
@@ -1600,7 +1601,14 @@ bool AppShell::click(int x, int y)
     battle.lastInputPad = false;   // (a tap: a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
     took.press.clear();
-    if (pressScreens(QPoint(x, y), frontPart)) return true;   // the list's part in front of the old chain
+    if (pressScreens(QPoint(x, y), loadingPart)) return true;   // the loading cover: every tap is its own (D1)
+    if (bannerClock.isValid() && bannerRect.contains(x, y))   // the editor's banner, drawn over the rest: the editor opens its event (D5)
+    {
+        bannerClicks++; bannerClickedEvent = bannerEvent;
+        bannerClock.invalidate(); bannerRect = QRect(); stateVersion++;
+        return true;
+    }
+    if (pressScreens(QPoint(x, y), titlePart)) return true;   // (the title: takes no tap)
     if (menus.shown()) { menus.press(x, y); return true; }       // our menu screens: decided when lifted
     if (newGame.shown()) { newGame.press(x, y); return true; }   // the setup page: decided when lifted
     if (teamPreview.shown()) { teamPreview.press(x, y); return true; }   // Pick four: decided when lifted
@@ -1624,12 +1632,6 @@ bool AppShell::click(int x, int y)
     if (facts.inBattle && SpriteCredits::HoldEnabled() && !roundMenu.isOpen() && !settingsPage.isOpen() && !tests.isOpen()
         && !coopPage.isOpen() && topScreenShown && battle.pressSprite(x, y, roundMenu.button(), topScreen))
         return true;
-    if (bannerClock.isValid() && bannerRect.contains(x, y))   // the editor's banner: the editor opens its event
-    {
-        bannerClicks++; bannerClickedEvent = bannerEvent;
-        bannerClock.invalidate(); bannerRect = QRect(); stateVersion++;
-        return true;
-    }
     // the co-op page, the VS prompt (Accept / Decline answer the challenge; D8 b: in front of the
     // two pages behind it), Test battles' list (decided when lifted), the Settings page (front to
     // back); an open page takes every touch
