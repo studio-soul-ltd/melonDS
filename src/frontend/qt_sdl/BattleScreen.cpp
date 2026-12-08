@@ -855,7 +855,7 @@ void BattlePanel::paintHPBoxes(QPainter& p, const Dock& d)
     auto box = [&](const Mon& m, int x, int row, bool ours) {
         if (!m.valid) return;
         QRectF r(x, d.hp.y() + row * (bh + vgap), bw, bh);
-        if (!paintingAs) hpBoxRects.push_back({r, m.id, ours});   // (moved into window pixels after paintBattle)
+        if (picture != AppPicture::Recording) hpBoxRects.push_back({r, m.id, ours});   // (moved into window pixels after paintBattle)
         const QColor side = ours ? QColor(72, 136, 232) : QColor(224, 80, 64);
         DockBox(p, r, side, s);
         QRectF in = r.adjusted(8 * s, 3 * s, -8 * s, -4 * s);
@@ -971,7 +971,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
     // on a PC the card widens to the left, over the battle; on a phone it becomes a card in the
     // middle of the window (2026-12-01: a Legendary's eight affixes ran off the top of the phone's
     // screen, over R and the menu button); then smaller text.
-    const bool phone = PhoneLayout() && !paintingAs;
+    const bool phone = PhoneLayout() && picture != AppPicture::Recording;
     // the sideways battle screen: a foe's pop-up under the foes' row (right-aligned, down to the
     // buttons), ours above our row (left-aligned, up to below the round button, top left there)
     const bool wide = d.wide, below = wide && !affixPopupOurs;
@@ -1041,7 +1041,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
                 : wide ? QRectF(std::min(anchor.left(), d.W - pad - w), std::max<qreal>(minTop, anchor.top() - d.gap - h), w, h)
                        : QRectF(d.hp.right() - w, std::max<qreal>(minTop, d.hp.top() - d.gap - h), w, h);
     if (!big && card.top() < btnBottom && card.right() > btnLeft) card.moveRight(btnLeft);   // (clear of the round button)
-    if (!paintingAs) { affixPopupBig = big; affixPopupRect = card.translated(QPointF(battleOff)); }
+    if (picture != AppPicture::Recording) { affixPopupBig = big; affixPopupRect = card.translated(QPointF(battleOff)); }
     if (big)   // (dim what's behind the middle card)
         p.fillRect(QRectF(-QPointF(battleOff), QSizeF(paintNow.isEmpty() ? paintWin : paintNow)), QColor(0, 0, 0, 120));
     const qreal tw = w - 2 * pad;
@@ -1724,8 +1724,8 @@ void BattlePanel::paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha)
 // screen's scale k; the shell keeps redrawing while it slides and lists where it was drawn
 void BattlePanel::paintLevelUp(QPainter& p, const QRectF& above, qreal k)
 {
-    levelUp.setPlace({above, k, &theme(), !paintingAs && !paintingShot, paintingShot});
-    levelUp.paint(p, MenuStyle::MakeCanvas(int(paintWin.width()), int(paintWin.height()), PhoneLayout()), menus, !paintingAs);
+    levelUp.setPlace({above, k, &theme(), picture == AppPicture::Window, picture == AppPicture::Shot});
+    levelUp.paint(p, MenuStyle::MakeCanvas(int(paintWin.width()), int(paintWin.height()), PhoneLayout()), menus, picture != AppPicture::Recording);
     if (levelUp.sliding()) msgFading = true;   // (keeps the window redrawing)
     if (!levelUp.drawn().isNull()) drawnPart("levelup", levelUp.drawn());
 }
@@ -1959,7 +1959,7 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     const Mon& m = state.targets[t];
     if (!m.valid) return;
     const qreal k = d.k;
-    if (!paintingAs) hpBoxRects.push_back({r, m.id, ours});   // (moved into window pixels after paint)
+    if (picture != AppPicture::Recording) hpBoxRects.push_back({r, m.id, ours});   // (moved into window pixels after paint)
     drawnPart(ours ? "hp_ours" : "hp_foe", r);
     const QColor side = ours ? Duo::Green : Duo::Pink;
     p.save();
@@ -2195,7 +2195,7 @@ void BattlePanel::paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal o
         qreal show;
         if (t.outMs) { const qreal u = std::clamp<qreal>((now - t.outMs) / 200.0, 0, 1); show = 1 - u * u * u; }
         else { const qreal u = std::clamp<qreal>((now - t.inMs) / 220.0, 0, 1); show = 1 - (1 - u) * (1 - u) * (1 - u); }
-        if (!paintingAs && !paintingShot && (t.outMs ? now - t.outMs < 220 : now - t.inMs < 240)) wideAnim = true;
+        if (picture == AppPicture::Window && (t.outMs ? now - t.outMs < 220 : now - t.inMs < 240)) wideAnim = true;
         if (abShow >= 0 && !t.outMs) show = std::clamp<qreal>(abShow, 0, 1);   // (tests: stills of a fixed point of the slide, control ability_tab)
         if (show <= 0.001) { stacked[t.side]++; continue; }
         // ours: its bottom 12 above the text box; kept where it came in unless a taller box needs it
@@ -2206,7 +2206,7 @@ void BattlePanel::paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal o
         {
             // (kept as canvas units above the bottom edge: a recording's paint has another scale)
             const qreal want = (d.H - (ourBottom - 12 * k - H - row * (H + gap))) / k;
-            if (!paintingAs && !paintingShot) t.lift = std::max(t.lift, want);
+            if (picture == AppPicture::Window) t.lift = std::max(t.lift, want);
             y = d.H - std::max(t.lift, want) * k;
         }
         else y = d.rt(0, foeTop, 0, 0).y() + row * (H + gap);
@@ -2277,7 +2277,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     // 150 ms between two messages keeps the box up (no blink); smoothstep.
     QString text;
     if (mode == Hidden && state.showMessage) text = messageText();
-    if (!paintingAs)   // (a recording's paint shows the window's fades, it doesn't move them)
+    if (picture != AppPicture::Recording)   // (a recording's paint shows the window's fades, it doesn't move them)
     {
         const auto now = std::chrono::steady_clock::now();
         bool want = !text.trimmed().isEmpty();
@@ -2300,7 +2300,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
         if (!msgFading) msgClock.invalidate();   // (the next fade starts from its first frame)
     }
     auto ease = [](qreal t) { return t * t * (3 - 2 * t); };
-    if (!paintingAs && !paintingShot) wideAnim = false;   // (an ability tab moving sets it again: paintAbilityTabs)
+    if (picture == AppPicture::Window) wideAnim = false;   // (an ability tab moving sets it again: paintAbilityTabs)
     // The move pills (and the targets by the circle) in their rows: 50 tall, 62 apart (12 clear
     // between two: they touched before, 2026-12-03, the lead), the middle two nearer the circle
     auto pillRow = [&](int i) {
@@ -2329,7 +2329,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     const int n = tri ? 3 : 2;
     // the HP boxes' size (Settings, Game "HP box size"; dockWide fits it to this moment): a message
     // or the held move's details coming up shrinks them at once, then they ease back (~0.15 s)
-    if (!paintingAs && !paintingShot)
+    if (picture == AppPicture::Window)
     {
         const qreal dt = hsClock.isValid() ? std::min<qreal>(1 / 30.0, hsClock.restart() / 1000.0) : 1;
         if (!hsClock.isValid()) hsClock.start();
@@ -2441,7 +2441,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     };
     // the move details / a hint in the text box's place
     auto textBox = [&](const QRectF& r, const QColor& border) {
-        if (!paintingAs && !paintingShot) wideTextRect = r;
+        if (picture == AppPicture::Window) wideTextRect = r;
         QPainterPath tb = RoundBox(r, 16 * k);
         p.fillPath(tb.translated(0, 6 * k), QColor(0, 0, 0, 70));
         WShape(p, tb, QColor(18, 20, 28, 242), border, 2 * k, 0);
@@ -2804,7 +2804,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
         const qreal r = 22 * k;
         paintFF(p, c, r, k, mode == Hidden ? std::max<qreal>(btnAlpha, 0.45) : 1.0);
         const QRectF fr(c.x() - r, c.y() - r, 2 * r, 2 * r);
-        if (!paintingAs && !paintingShot) ffRect = fr;
+        if (picture == AppPicture::Window) ffRect = fr;
         drawnPart("ff", fr);
     }
     // the ability pop-ups (over the buttons, under the affix pop-up): ours above the text box (as
@@ -3148,13 +3148,13 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     const QColor tileBg(31, 36, 48), line(53, 61, 80);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const qreal t = std::clamp<qreal>((now - sideOpenMs) / 220.0, 0, 1), e = 1 - (1 - t) * (1 - t) * (1 - t);
-    if (!paintingAs) sideSliding = t < 1;
+    if (picture != AppPicture::Recording) sideSliding = t < 1;
     const SideGeom g = sideGeom(d, (1 - e) * (420 * k + 40 * k));
     const QRectF panel = g.panel;
     auto P = [&](qreal x, qreal y, qreal w, qreal h) { return QRectF(panel.x() + x * k, panel.y() + y * k, w * k, h * k); };
     // the tap areas, in reading order (the controller walks it); the highlight = the cursor's one
     const std::vector<std::pair<QRectF, int>> hits = [&] { auto h = sideParts(g); if (!h.empty()) h.pop_back(); return h; }();
-    if (!paintingAs && !paintingShot && t >= 1) sideDrawn = sideParts(g);   // (at rest: what a tap should hit)
+    if (picture == AppPicture::Window && t >= 1) sideDrawn = sideParts(g);   // (at rest: what a tap should hit)
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     QPainterPath pp = RoundBox(panel, 20 * k);
@@ -3936,11 +3936,11 @@ void BattlePanel::forgetPaintedParts(bool upright)
     battleUpright = upright;   // (dock(): the battle UI across the lower part, big)
     battleRegionTop = -1;          // (set where the upright battle panel is painted)
     for (auto& r : buttonRects) r = QRect();
-    if (!paintingAs) { drawnParts.clear(); if (!paintingShot) ffRect = QRectF(); }   // (set again as the battle screen paints)
-    if (!paintingAs) hpBoxRects.clear();   // (Engine 9: the HP boxes' tap areas, set again as they're painted)
-    if (!paintingAs && !paintingShot) sideDrawn.clear();   // (tests: the Bag / Pokemon panel as drawn, set again as it paints)
+    if (picture != AppPicture::Recording) { drawnParts.clear(); if (picture != AppPicture::Shot) ffRect = QRectF(); }   // (set again as the battle screen paints)
+    if (picture != AppPicture::Recording) hpBoxRects.clear();   // (Engine 9: the HP boxes' tap areas, set again as they're painted)
+    if (picture == AppPicture::Window) sideDrawn.clear();   // (tests: the Bag / Pokemon panel as drawn, set again as it paints)
     backRect = shiftRect = megaRect = QRect();
-    if (!paintingAs && !paintingShot) wideTextRect = QRectF();   // (tests: the text box over our HP boxes, as painted)
+    if (picture == AppPicture::Window) wideTextRect = QRectF();   // (tests: the text box over our HP boxes, as painted)
     for (auto& sh : buttonShapes) sh = QPainterPath();
     backShape = shiftShape = megaShape = QPainterPath();
 }
@@ -3954,12 +3954,12 @@ void BattlePanel::partsToWindow()
     if (!shiftRect.isNull()) shiftRect.translate(battleOff);
     if (!megaRect.isNull()) megaRect.translate(battleOff);
     for (auto& sh : buttonShapes) if (!sh.isEmpty()) sh.translate(battleOff);
-    if (!paintingAs && !paintingShot && !wideTextRect.isEmpty()) wideTextRect.translate(battleOff);
-    if (!paintingAs && !paintingShot && !ffRect.isEmpty()) ffRect.translate(battleOff);
-    if (!paintingAs) for (auto& pr : drawnParts) pr.second.translate(battleOff);
+    if (picture == AppPicture::Window && !wideTextRect.isEmpty()) wideTextRect.translate(battleOff);
+    if (picture == AppPicture::Window && !ffRect.isEmpty()) ffRect.translate(battleOff);
+    if (picture != AppPicture::Recording) for (auto& pr : drawnParts) pr.second.translate(battleOff);
     for (QPainterPath* sh : {&backShape, &shiftShape, &megaShape}) if (!sh->isEmpty()) sh->translate(battleOff);
-    if (!paintingAs) for (auto& b : hpBoxRects) std::get<0>(b).translate(battleOff);
-    if (!paintingAs && !paintingShot) for (auto& h : sideDrawn) h.first.translate(battleOff);
+    if (picture != AppPicture::Recording) for (auto& b : hpBoxRects) std::get<0>(b).translate(battleOff);
+    if (picture == AppPicture::Window) for (auto& h : sideDrawn) h.first.translate(battleOff);
 }
 
 // A press on the Bag / Pokemon panel while it's open: its part under the finger, else the nearest
@@ -4009,6 +4009,40 @@ bool BattlePanel::pressHpBox(int x, int y)
 // The battle's own taps, after everything drawn over it had its turn (AppShell::click): >>, a tap
 // through a message (A), the buttons (a move acts when lifted: AppShell::release). true = taken.
 // Moved out of AppShell::click.
+// Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
+// an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
+// when let go (the shell's release). Settings, Game "Hold a sprite to see its artists" off: the
+// shell doesn't ask.
+bool BattlePanel::pressSprite(int x, int y, const QRect& roundButton, const QTransform& topScreen)
+{
+    if (state.mode == Hidden || battleUpright) return false;
+    // (>> and the round button sit over the foes' corner: a tap there is theirs, 2026-12-03: the
+    // first >> tap of a battle started a hold on a foe's sprite instead; an HP box only counts
+    // while targets are picked on it: else a tap on it does nothing and our own back sprite,
+    // under our HP boxes, could never be held)
+    // (the message box only once it's half faded in: a box still fading out over our sprite took
+    // the hold on Windows, where a hidden window paints, and so fades, slowly)
+    const bool textBoxUp = wideTextRect.contains(x, y) && (state.mode != Actions || msgAlpha >= 0.5);
+    bool onPart = nearBattleButton(x, y) >= 0 || textBoxUp || hitFF(x, y) || roundButton.contains(x, y);
+    if (state.mode == Targets)
+        for (const auto& [r, id, ours] : hpBoxRects) onPart = onPart || r.contains(x, y);
+    for (int i = 0; i < 4 && !onPart; i++) onPart = hitButton(i, x, y);
+    for (const QPainterPath* sh : {&backShape, &shiftShape, &megaShape}) onPart = onPart || sh->contains(QPointF(x, y));
+    bool inverted = false;
+    const QPointF ds = topScreen.inverted(&inverted).map(QPointF(x, y));
+    if (onPart || !inverted) return false;
+    for (const CreditSprite& c : creditSprites)
+        if (c.ds.adjusted(-4, -4, 4, 4).contains(ds))
+        {
+            spriteHold = SpriteHold();
+            spriteHold.on = true;
+            spriteHold.at = std::chrono::steady_clock::now();
+            spriteHold.who = c;
+            return true;
+        }
+    return false;
+}
+
 bool BattlePanel::pressBattle(int x, int y)
 {
     if (!sidePanel && !driveHidden && hitFF(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>

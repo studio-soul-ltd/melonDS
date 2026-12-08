@@ -1608,37 +1608,11 @@ bool AppShell::click(int x, int y)
     if (facts.inBattle && !(battle.state.mode == BattlePanel::Targets && !battle.targetsByCircle && !battle.battleUpright)
         && battle.pressHpBox(x, y))
         return true;
-    // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
-    // an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
-    // when let go (release). Settings, Game "Hold a sprite to see its artists" off: nothing.
-    if (facts.inBattle && battle.state.mode != BattlePanel::Hidden && SpriteCredits::HoldEnabled() && !roundMenu.isOpen() && !settingsPage.isOpen() && !tests.isOpen()
-        && !coopPage.isOpen() && topScreenShown && !battle.battleUpright)
-    {
-        // (>> and the round button sit over the foes' corner: a tap there is theirs, 2026-12-03: the
-        // first >> tap of a battle started a hold on a foe's sprite instead; an HP box only counts
-        // while targets are picked on it: else a tap on it does nothing and our own back sprite,
-        // under our HP boxes, could never be held)
-        // (the message box only once it's half faded in: a box still fading out over our sprite took
-        // the hold on Windows, where a hidden window paints, and so fades, slowly)
-        const bool textBoxUp = battle.wideTextRect.contains(x, y) && (battle.state.mode != BattlePanel::Actions || battle.msgAlpha >= 0.5);
-        bool onPart = battle.nearBattleButton(x, y) >= 0 || textBoxUp || battle.hitFF(x, y) || roundMenu.button().contains(x, y);
-        if (battle.state.mode == BattlePanel::Targets)
-            for (const auto& [r, id, ours] : battle.hpBoxRects) onPart = onPart || r.contains(x, y);
-        for (int i = 0; i < 4 && !onPart; i++) onPart = battle.hitButton(i, x, y);
-        for (const QPainterPath* sh : {&battle.backShape, &battle.shiftShape, &battle.megaShape}) onPart = onPart || sh->contains(QPointF(x, y));
-        bool inverted = false;
-        const QPointF ds = topScreen.inverted(&inverted).map(QPointF(x, y));
-        if (!onPart && inverted)
-            for (const BattlePanel::CreditSprite& c : battle.creditSprites)
-                if (c.ds.adjusted(-4, -4, 4, 4).contains(ds))
-                {
-                    battle.spriteHold = BattlePanel::SpriteHold();
-                    battle.spriteHold.on = true;
-                    battle.spriteHold.at = std::chrono::steady_clock::now();
-                    battle.spriteHold.who = c;
-                    return true;
-                }
-    }
+    // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing is held (the
+    // pages and the round menu's open menu keep their taps; BattlePanel::pressSprite)
+    if (facts.inBattle && SpriteCredits::HoldEnabled() && !roundMenu.isOpen() && !settingsPage.isOpen() && !tests.isOpen()
+        && !coopPage.isOpen() && topScreenShown && battle.pressSprite(x, y, roundMenu.button(), topScreen))
+        return true;
     if (bannerClock.isValid() && bannerRect.contains(x, y))   // the editor's banner: the editor opens its event
     {
         bannerClicks++; bannerClickedEvent = bannerEvent;
@@ -1845,7 +1819,7 @@ void AppShell::paintEditorBanner(QPainter& p, int winW, int winH)
 // A paint for something other than the window (a screenshot, the recorder, a test's panel_shot):
 // everything the window's input reads from its last paint is put back afterwards (the tap areas,
 // the window's size, the battle area's place, the fades). asWindow = laid out as a window of that
-// size (panel_shot); else as a picture of the window (paintingAs: the top screen at `top`).
+// size (panel_shot); else as a picture of the window (a Recording: the top screen at `top`).
 void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow)
 {
     struct Keep
@@ -1876,8 +1850,7 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
         // layout() and the shell's clears in paint() change them before any screen paints
         for (AppScreen* sc : screens) sc->saveHits();
         if (top) { topScreen = *top; topScreenShown = true; }
-        paintingAs = !asWindow;
-        paintingShot = asWindow;
+        picture = asWindow ? AppPicture::Shot : AppPicture::Recording;
     }
     std::vector<std::pair<QString, QRectF>> keptParts;
     {
@@ -1889,7 +1862,7 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
         std::lock_guard<std::mutex> lock(mutex);
         if (asWindow) battle.shotPartsKept = battle.drawnParts;
         battle.drawnParts = keptParts;
-        topScreen = k.topScreen; topScreenShown = k.topShown; paintingAs = false; paintingShot = false;
+        topScreen = k.topScreen; topScreenShown = k.topShown; picture = AppPicture::Window;
         for (int i = 0; i < 6; i++) { battle.buttonRects[i] = k.buttons[i]; battle.buttonShapes[i] = k.shapes[i]; }
         battle.backRect = k.back; battle.shiftRect = k.shift; battle.megaRect = k.mega;
         battle.backShape = k.backS; battle.shiftShape = k.shiftS; battle.megaShape = k.megaS;
@@ -1910,9 +1883,9 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         PanelStyle::SelectionHook() = [mt](QPainter& q, const QPainterPath& path, qreal w) { MenuStyle::DrawSelection(q, path, w, *mt, false); };
     }
     PanelStyle::LoadGameFont(QString::fromStdString(fontDir));   // every overlay's pixel font
-    if (!paintingAs) paintWin = QSize(winW, winH);
+    if (picture != AppPicture::Recording) paintWin = QSize(winW, winH);
     paintNow = QSize(winW, winH);   // (this paint's own size: a recording's may differ from the window's)
-    if (!paintingAs && !paintingShot) battle.holdTick();   // (a held move's details: the phone never calls pictureChanges())
+    if (picture == AppPicture::Window) battle.holdTick();   // (a held move's details: the phone never calls pictureChanges())
     // the quick start's loading screen (LoadingScreen.h): the whole window while the game is
     // being continued, then fading out over the game
     if (loadingScreen.up()) { paintScreens(p, winW, winH, loadingPart); return; }   // (the list's front)
@@ -1925,16 +1898,16 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     battle.forgetPaintedParts(winH > winW);   // last paint's tap areas and parts: set again as the battle paints
     roundMenu.clearButton();   // (set again when the round button is painted)
     tests.clearHits();
-    if (menus.shown()) { menus.paint(p, winW, winH, !paintingAs); return; }       // our menu screens (MenuScreens.h)
+    if (menus.shown()) { menus.paint(p, winW, winH, picture != AppPicture::Recording); return; }       // our menu screens (MenuScreens.h)
     if (menus.ghostShown()) menus.paint(p, winW, winH, false);                   // (the X menu's list sliding out)
-    if (newGame.shown()) { newGame.paint(p, winW, winH, !paintingAs); return; }   // the setup page: the whole window
-    if (teamPreview.shown()) { teamPreview.paint(p, winW, winH, !paintingAs); return; }   // Pick four: the whole window
-    if (caught.shown()) { caught.paint(p, winW, winH, PhoneLayout(), battle.playerSex == 1, textUI, !paintingAs); return; }   // after a catch: the whole window
-    if (!facts.inBattle && !paintingAs) affixScreens.paintPlates(p);   // Engine 9: tier words on the party plates / the PC's box grid (touch screen)
+    if (newGame.shown()) { newGame.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // the setup page: the whole window
+    if (teamPreview.shown()) { teamPreview.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // Pick four: the whole window
+    if (caught.shown()) { caught.paint(p, winW, winH, PhoneLayout(), battle.playerSex == 1, textUI, picture != AppPicture::Recording); return; }   // after a catch: the whole window
+    if (!facts.inBattle && picture != AppPicture::Recording) affixScreens.paintPlates(p);   // Engine 9: tier words on the party plates / the PC's box grid (touch screen)
     // (the plates first: with both screens shown the party card is on the top screen and the
     // plates beside it on the touch screen; the summary covers them)
-    if (affixScreens.shown() && !facts.inBattle) { affixScreens.paint(p, winW, winH, !paintingAs); return; }   // Engine 9: summary / party
-    if (!facts.inBattle) { if (paintingAs) affixScreens.paintBoxTop(p, QRectF(0, 0, winW, winH)); else affixScreens.paintBoxTop(p); }   // the PC: the shown one's tier
+    if (affixScreens.shown() && !facts.inBattle) { affixScreens.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // Engine 9: summary / party
+    if (!facts.inBattle) { if (picture == AppPicture::Recording) affixScreens.paintBoxTop(p, QRectF(0, 0, winW, winH)); else affixScreens.paintBoxTop(p); }   // the PC: the shown one's tier
     if (training.active()) { training.paint(p, winW, winH); return; }
     // on a phone overlays stay clear of the on-screen controls
 #ifdef __ANDROID__
@@ -1965,7 +1938,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             p.translate(battle.battleOff);
             battle.paintBattleWide(p, int(area.width()), int(area.height()));
             p.restore();
-            if (!paintingAs) for (auto& pr : battle.drawnParts) pr.second.translate(battle.battleOff);   // (window pixels, as in battle)
+            if (picture != AppPicture::Recording) for (auto& pr : battle.drawnParts) pr.second.translate(battle.battleOff);   // (window pixels, as in battle)
             for (auto& r : battle.buttonRects) r = QRect();   // (nothing to tap yet)
             for (auto& sh : battle.buttonShapes) sh = QPainterPath();
         }
@@ -1992,7 +1965,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             if (!placeBanner.enabled()) routeDex.paintToast(p, winW, winH);   // (place banners off: the game's band + the old NEW toast)
             paintCoop(p, winW, winH);
             if (placeBanner.enabled()) placeBanner.paint(p, winW, winH);   // the place banners (PlaceBanner.h), over the co-op line
-            if (!paintingAs) vsPrompt.hits = {};   // (a recording's paint keeps the window's; the VS prompt is painted with the pages below)
+            if (picture != AppPicture::Recording) vsPrompt.hits = {};   // (a recording's paint keeps the window's; the VS prompt is painted with the pages below)
             paintMenu(p, winW, winH);   // (on the map, not over the season card: RoundMenu::visible)
             // the Settings page, Test battles' list, the VS prompt in front of them (D8 b: bright and
             // answerable over them; the co-op page hides it), the co-op page (the list's entries)
@@ -2026,7 +1999,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             const qreal ku = bd / 44.0;
             battle.paintFF(p, c, bd / 2, ku, battle.state.mode == BattlePanel::Hidden ? 0.6 : 1.0);
             const QRectF fr(c.x() - bd / 2, c.y() - bd / 2, bd, bd);
-            if (!paintingAs && !paintingShot) battle.ffRect = fr;
+            if (picture == AppPicture::Window) battle.ffRect = fr;
             battle.drawnPart("ff", fr);
             battle.drawnPart("menu_row", QRectF(winW * 0.03 - region.x(), by, bd, bd));
             const BattlePanel::Dock du = battle.dock(int(region.width()), int(region.height()));   // (tests: the panel's own parts)
@@ -2080,7 +2053,7 @@ AppView AppShell::viewFor(const AppScreen& s, int winW, int winH) const
     v.winH = winH;
     v.phone = PhoneLayout();
     v.upright = winH > winW;
-    v.picture = paintingShot ? AppPicture::Shot : paintingAs ? AppPicture::Recording : AppPicture::Window;
+    v.picture = picture;
     v.topScreen = topScreen;
     v.topScreenShown = topScreenShown;
     v.game = facts;

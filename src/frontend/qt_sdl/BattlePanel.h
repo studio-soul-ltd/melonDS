@@ -314,8 +314,10 @@ private:
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     AffixScreens affixScreens;           // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow);   // paintAs / paintShot
-    bool paintingShot = false;           // paintShot (a test's panel_shot): laid out as another window, not this one
-    bool paintingAs = false;             // paintAs (a screenshot / the recorder): its layout isn't the window's, keep the tap areas
+    // what the running paint is: the window; a recording (paintAs: a screenshot / the recorder, its
+    // layout isn't the window's, keep the tap areas); a test's panel_shot (paintShot: laid out as
+    // another window, not this one)
+    AppPicture picture = AppPicture::Window;
     RouteDex routeDex;                   // wild Pokemon per area (outside battle)
     PlaceBanner placeBanner;             // the place-name banners over the game's band (PlaceBanner.h)
     bool bannerQuickWas = false;         // a quick start was running (its end = the season card's moment)
@@ -439,7 +441,7 @@ private:
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
 
     // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared last: they're all above)
-    BattlePanel battle{BattlePanel::Shared{stateVersion, paintingAs, paintingShot, paintWin, paintNow, inst, menus, tests, facts, overlayRequest, romDataDir}};
+    BattlePanel battle{BattlePanel::Shared{stateVersion, picture, paintWin, paintNow, inst, menus, tests, facts, overlayRequest, romDataDir}};
 };
 
 #endif

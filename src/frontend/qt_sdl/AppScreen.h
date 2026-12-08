@@ -55,7 +55,7 @@ enum class AppArea
     Full      // the window less a phone's cutout (TouchControls::FullArea)
 };
 
-// What is being painted (the shell's paintingAs / paintingShot, one value).
+// What is being painted (the shell's and the battle panel's AppShell::picture; AppView::picture).
 enum class AppPicture
 {
     Window,      // the window itself: tap areas may be kept

@@ -50,6 +50,7 @@
 #include "DirectMailbox.h"
 #include "PanelStyle.h"
 #include "GameFacts.h"
+#include "AppScreen.h"   // (AppPicture)
 
 #include "types.h"
 
@@ -60,15 +61,14 @@ namespace melonDS { class NDS; }
 
 class BattlePanel
 {
-    friend class AppShell;   // (for now: the shell's chains still reach into the panel; design step 5)
+    friend class AppShell;   // (until branch 2 of Refactor 6b: the shell's old chains still reach into the panel)
 
 public:
     // The shell's fields the battle panel uses (references: the shell keeps them, all under its lock)
     struct Shared
     {
         melonDS::u32& stateVersion;      // bump = redraw the window's picture (the rule in docs/EMULATOR_UI.md)
-        const bool& paintingAs;          // the running paint is a screenshot / the recorder (keep the window's tap areas)
-        const bool& paintingShot;        // ... a test's panel_shot, laid out as another window
+        const AppPicture& picture;       // what the running paint is: the window, a recording (keep the window's tap areas), a test's panel_shot (laid out as another window)
         QSize& paintWin;                 // the window paint() last drew
         QSize& paintNow;                 // the size the running paint() lays out
         EmuInstance*& inst;              // (set by the shell's first frame)
@@ -79,7 +79,7 @@ public:
         const std::string& dataDir;      // the ROM's folder (item_icons/, icons/)
     };
     explicit BattlePanel(const Shared& s)
-        : stateVersion(s.stateVersion), paintingAs(s.paintingAs), paintingShot(s.paintingShot), paintWin(s.paintWin),
+        : stateVersion(s.stateVersion), picture(s.picture), paintWin(s.paintWin),
           paintNow(s.paintNow), inst(s.inst), menus(s.menus), tests(s.tests), facts(s.facts),
           overlayRequest(s.overlayRequest), dataDir(s.dataDir) {}
     BattlePanel(const BattlePanel&) = delete;
@@ -114,6 +114,9 @@ public:
     void partsToWindow();                    // after painting at battleOff: those areas -> window pixels
     bool pressSidePanel(int x, int y);       // a press while the Bag / Pokemon panel is open (always taken)
     bool pressHpBox(int x, int y);           // a press on an HP box: its affix pop-up (true = taken)
+    // a press on a battle sprite while choosing (sideways): its credits' hold starts (true = taken).
+    // roundButton: the round menu's button (a tap there is its); topScreen: DS top-screen pixels -> window
+    bool pressSprite(int x, int y, const QRect& roundButton, const QTransform& topScreen);
     bool pressBattle(int x, int y);          // the battle's own taps, last in the shell's chain
     bool keyBattle(int digit);               // key(): a number key in battle
     void padAffixWalk(melonDS::u32& mask);   // gamepad(): L walks the affix pop-ups
@@ -388,7 +391,7 @@ private:
     const PanelStyle::PlayerTheme& theme() const { return PanelStyle::ThemeFor(playerSex); }
     // tests: every part of the battle screen as painted (name, rect in window pixels)
     std::vector<std::pair<QString, QRectF>> drawnParts, shotPartsKept;
-    void drawnPart(const char* name, const QRectF& r) { if (!paintingAs && !r.isEmpty()) drawnParts.push_back({QString(name), r}); }
+    void drawnPart(const char* name, const QRectF& r) { if (picture != AppPicture::Recording && !r.isEmpty()) drawnParts.push_back({QString(name), r}); }
     QRectF wideTextRect;                 // the text box painted over our HP boxes' side (a message, a held move, the target hint)
     qreal hsShown = 0;                   // the HP boxes' size as painted (eased toward dockWide's)
     QElapsedTimer hsClock;
@@ -604,8 +607,7 @@ private:
 
     // (Shared: the shell's fields, see above)
     melonDS::u32& stateVersion;
-    const bool& paintingAs;
-    const bool& paintingShot;
+    const AppPicture& picture;
     QSize& paintWin;
     QSize& paintNow;
     EmuInstance*& inst;
