@@ -4008,19 +4008,20 @@ bool BattlePanel::pressHpBox(int x, int y)
 
 // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
 // an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
-// when let go (the shell's release). Settings, Game "Hold a sprite to see its artists" off: the
-// shell doesn't ask.
-bool BattlePanel::pressSprite(int x, int y, const QRect& roundButton, const QTransform& topScreen)
+// when let go (release()). Settings, Game "Hold a sprite to see its artists" off: press() doesn't
+// ask.
+bool BattlePanel::pressSprite(int x, int y)
 {
     if (state.mode == Hidden || battleUpright) return false;
-    // (>> and the round button sit over the foes' corner: a tap there is theirs, 2026-12-03: the
+    // (>> and the round button sit over the foes' corner: a tap there is theirs (the round button
+    // is asked before the battle panel: AppShell::click, D10), 2026-12-03: the
     // first >> tap of a battle started a hold on a foe's sprite instead; an HP box only counts
     // while targets are picked on it: else a tap on it does nothing and our own back sprite,
     // under our HP boxes, could never be held)
     // (the message box only once it's half faded in: a box still fading out over our sprite took
     // the hold on Windows, where a hidden window paints, and so fades, slowly)
     const bool textBoxUp = wideTextRect.contains(x, y) && (state.mode != Actions || msgAlpha >= 0.5);
-    bool onPart = nearBattleButton(x, y) >= 0 || textBoxUp || hitFF(x, y) || roundButton.contains(x, y);
+    bool onPart = nearBattleButton(x, y) >= 0 || textBoxUp || hitFF(x, y);
     if (state.mode == Targets)
         for (const auto& [r, id, ours] : hpBoxRects) onPart = onPart || r.contains(x, y);
     for (int i = 0; i < 4 && !onPart; i++) onPart = hitButton(i, x, y);
@@ -4040,8 +4041,8 @@ bool BattlePanel::pressSprite(int x, int y, const QRect& roundButton, const QTra
     return false;
 }
 
-// The battle's own taps, after everything drawn over it had its turn (AppShell::click): >>, a tap
-// through a message (A), the buttons (a move acts when lifted: AppShell::release). true = taken.
+// The battle's own taps, last of press() (BattleApp.cpp): >>, a tap through a message (A), the
+// buttons (a move acts when lifted: release()). true = taken.
 // Moved out of AppShell::click.
 bool BattlePanel::pressBattle(int x, int y)
 {

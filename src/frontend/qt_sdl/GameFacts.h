@@ -34,6 +34,7 @@ struct GameFacts
     // change: AppShell::noteScreenFacts)
     bool seasonCard = false;            // the place banner's season card is up (PlaceBanner.h)
     bool training = false;              // stat training is open (StatTraining.h)
+    bool rosa = false;                  // the save's player is Rosa (the save's player block +0x21: cards' colours)
 };
 
 #endif

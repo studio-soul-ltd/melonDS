@@ -284,7 +284,7 @@ public:
         touchOverlayUp = overlay;
         if (was != affixScreens.shown()) stateVersion++;
     }
-    void setTopScreen(const QTransform& t, bool shown) { std::lock_guard<std::mutex> lock(mutex); topScreen = t; topScreenShown = shown; menus.setTopScreen(t, shown); stateVersion++; }
+    void setTopScreen(const QTransform& t, bool shown) { std::lock_guard<std::mutex> lock(mutex); topScreen = t; topScreenShown = shown; menus.setTopScreen(t, shown); battle.setTopScreen(t, shown); stateVersion++; }
     // the shape (width / height, 0 = not shown) each DS screen is shown at in the window, from the
     // screen layout; written into the game's IRONVIEW mailbox so its 3D cameras match
     // (src/code/field/widescreen.cpp)
@@ -396,7 +396,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the piece of the
     // list that sits there (a Part, named below): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &battle, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
     // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1).
     // Until branch 2 it holds only the title: the other listed screens' frame steps are still
     // called by hand at their places in frame(), between the shell's own steps (the loading
@@ -408,6 +408,7 @@ private:
     // made (a piece not in the list in that order stops the app: part()).
     struct Part { const AppScreen* first; const AppScreen* last; };
     const Part fadePart{&loadingFade, &loadingFade};       // the back: the loading cover's fade
+    const Part battlePart{&battle, &battle};               // the battle panel (its intro's message, the battle)
     const Part quickPart{&testQuick, &testQuick};          // a test battle's quick bar (in battle)
     const Part notePart{&reportNote, &roundMenu};          // "Report saved", the round button and its menu (paintMenu)
     const Part roundPart{&roundMenu, &roundMenu};          // the round button and its menu (input)

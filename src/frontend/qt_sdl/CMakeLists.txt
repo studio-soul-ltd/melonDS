@@ -23,6 +23,7 @@ set(SOURCES_QT_SDL
     DirectMailbox.cpp
     BattleRead.cpp
     BattleScreen.cpp
+    BattleApp.cpp
     TouchFrame.cpp
     TestBattles.cpp
     ReportNote.cpp

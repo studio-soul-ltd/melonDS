@@ -11,10 +11,11 @@
 
     Its own class since Refactor 6b (card bw2l5rzc; design
     docs/handover/2026-12-08-refactor-6b-design.md section 6): the code is in BattleRead.cpp
-    (reading the battle from RAM, its taps on the game) and BattleScreen.cpp (drawing, taps, the
-    Bag / Pokemon panels, direct controls). The App shell (AppShell, BattlePanel.h) holds one and
-    calls it in today's places: read() without its lock, store() / runGame() with it, and the
-    named pieces of its chains (paint, taps, buttons). Everything runs under the shell's lock but
+    (reading the battle from RAM, its taps on the game), BattleScreen.cpp (drawing, taps, the
+    Bag / Pokemon panels, direct controls) and BattleApp.cpp (it as an App screen, AppScreen.h:
+    entry 7 of the shell's list). The App shell (AppShell, BattlePanel.h) holds one and calls its
+    frame steps in today's places: read() without its lock, store() / runGame() with it, and the
+    named pieces of its chains still left (keys, buttons). Everything runs under the shell's lock but
     read(), so the battle panel never locks anything itself.
 
     What it shares with the shell is handed to it once (Shared): references to the shell's own
@@ -59,7 +60,7 @@ class MenuScreens;
 class TestBattles;
 namespace melonDS { class NDS; }
 
-class BattlePanel
+class BattlePanel : public AppScreen
 {
     friend class AppShell;   // (until branch 2 of Refactor 6b: the shell's old chains still reach into the panel)
 
@@ -107,26 +108,64 @@ public:
     // tests (control ability_tab {show, hold}; the shell takes its lock first)
     void setAbilityTab(qreal show, int hold) { abShow = show; if (hold >= 0) abHold = hold; stateVersion++; }
 
+    // --- the App screen (AppScreen.h; entry 7 of the shell's list, AppShell::screens): BattleApp.cpp.
+    // In battle it is always there (over the game's own Bag / Pokemon screen it draws nothing but
+    // still answers a tap: A through a message); before the battle's menu exists, while its
+    // intro's message (or, sideways, an ability tab) is up (GameScene::BattleIntro)
+    const char* name() const override { return "battle_panel"; }
+    bool visible() const override;
+    void paint(QPainter& p, const AppView& v) override;
+    bool press(QPoint at) override;
+    void drag(QPoint at) override;
+    void release(QPoint at, bool lost) override;
+    bool wantsPoint(QPoint at) const override;
+    bool tapAnywhere() override;
+    bool hidesControls(const AppView& v) const override;
+    bool animating() override;
+    void saveHits() override;
+    void restoreHits() override;
+    // the battle's message scene: in battle, or its intro's message up (a tap nothing took is the
+    // battle's: tapAnywhere; false = the map's text box is asked)
+    bool holdsTaps() const;
+    bool releaseHold();                      // a held sprite's credits go (true = one was held)
+    // the window's DS top screen (AppShell::setTopScreen): a press on a sprite is mapped through it
+    void setTopScreen(const QTransform& t, bool shown) { topScreen = t; topScreenShown = shown; }
+
     // The pieces of the shell's chains, by name (the shell calls them where today's chains did;
     // the shell's lock is held for all of them)
     void controlState(QJsonObject& o, melonDS::NDS* nds);   // the battle's keys in the control port's "state"
     void forgetPaintedParts(bool upright);   // paint()'s start: last paint's tap areas and parts forgotten
     void partsToWindow();                    // after painting at battleOff: those areas -> window pixels
-    bool pressSidePanel(int x, int y);       // a press while the Bag / Pokemon panel is open (always taken)
-    bool pressHpBox(int x, int y);           // a press on an HP box: its affix pop-up (true = taken)
     // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
     // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
     // a press on a battle sprite while choosing (sideways): its credits' hold starts (true = taken).
-    // roundButton: the round menu's button (a tap there is its); topScreen: DS top-screen pixels -> window
-    bool pressSprite(int x, int y, const QRect& roundButton, const QTransform& topScreen);
-    bool pressBattle(int x, int y);          // the battle's own taps, last in the shell's chain
+    bool pressSprite(int x, int y);
     bool keyBattle(int digit);               // key(): a number key in battle
     void padAffixWalk(melonDS::u32& mask);   // gamepad(): L walks the affix pop-ups
     void padTapA(melonDS::u32& mask);        // gamepad(): a tap's A press for the game
     void battleButtons(melonDS::u32 pressed, melonDS::u32& mask);   // gamepad()'s last piece: the battle's buttons
 
 private:
+    bool introShown() const;                 // the intro's message, or (sideways) an ability tab, is up
+    bool pressSidePanel(int x, int y);       // a press while the Bag / Pokemon panel is open (always taken)
+    bool pressHpBox(int x, int y);           // a press on an HP box: its affix pop-up (true = taken)
+    bool pressBattle(int x, int y);          // the battle's own taps, last of its press
+    QTransform topScreen;                    // DS top-screen pixels -> window (setTopScreen)
+    bool topScreenShown = true;
+    // what a Recording / Shot paint must not change (saveHits / restoreHits)
+    struct Kept
+    {
+        QRect buttons[6], back, shift, mega;
+        QPainterPath shapes[6], backS, shiftS, megaS;
+        QPoint off;
+        std::vector<std::tuple<QRectF, int, bool>> hp;
+        bool popupBig = false, upright = false, sliding = false, fading = false;
+        QRectF popup;
+        qreal regionTop = -1, msgA = 0, btnA = 1;
+        QElapsedTimer msgClk;
+        std::vector<std::pair<QString, QRectF>> parts;
+    } kept;
     enum Mode { Hidden, Actions, Moves, Targets };
     struct Move { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPP = 0; bool locked = false; };   // locked: can't be picked this turn (co-op picker)
     struct Mon { bool valid = false; melonDS::u16 species = 0, hp = 0, maxHP = 0; melonDS::u8 level = 0, status = 0; melonDS::u16 nick[11] = {};

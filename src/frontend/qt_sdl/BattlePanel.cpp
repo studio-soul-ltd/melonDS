@@ -215,6 +215,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     battle.readShared(nds, s);   // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
     if (nds->GetNDSSaveLength() > 0x19421) rosaSave = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the cards' colours)
     std::lock_guard<std::mutex> lock(mutex);
+    facts.rosa = rosaSave;
     battle.storeSprites(s);   // (the sprites a hold can credit; the hold's card)
     if (battle.differs(s) || onMap != facts.field) stateVersion++;
     // the flight recorder (IronDebug.h): battles, the panel's screens
@@ -1337,13 +1338,7 @@ bool AppShell::wantsPoint(int x, int y)
     {
         if (pointScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;   // the round button (Debug report), its open menu
         if (pointScreens(QPoint(x, y), quickPart) == WalkEnd::Taken) return true;   // a test battle's panel
-        if (battle.sidePanel || battle.driveHidden) return true;   // the Bag / Pokemon panel takes every other touch (D3)
-        if (battle.hitFF(x, y)) return true;   // >> (also while a message is up)
-        for (const auto& [r, id, ours] : battle.hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
-            if (r.contains(x, y) && battle.affixInfo.count(id) && battle.affixInfo.at(id).rarity > 0) return true;
-        if (battle.state.mode == BattlePanel::Hidden || battle.overlayVisible || battle.faintShown || battle.state.subMenu) return false;
-        for (int i = 0; i < 6; i++) if (battle.hitButton(i, x, y)) return true;
-        return battle.hitBack(x, y) || battle.hitShift(x, y) || battle.hitMega(x, y) || battle.nearBattleButton(x, y) >= 0;
+        return pointScreens(QPoint(x, y), battlePart) == WalkEnd::Taken;   // the battle panel (the Bag / Pokemon panel takes every other touch: D3)
     }
     if (pointScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;   // on the map: the button; an open menu: a tap anywhere picks or closes it
     // the place banner, behind the pages and the round button (D7); not drawn in battle
@@ -1358,16 +1353,11 @@ bool AppShell::tapAnywhere()
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || menus.shown()) return false;   // (never Confirm, never A)
     if (settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || roundMenu.isOpen() || training.active()) return false;
-    if (battle.state.engineEnding && !battle.overlayVisible) { battle.pressTapA(false); return true; }   // the closing's last wait
+    if (battle.tapAnywhere()) return true;   // A through the engine's closing, or a battle message
     // (the battle's opening messages, "A wild Patrat appeared!", come while the battle code is
     // loaded but before the menu is found: inBattle is still false then, and the tap went to the
     // map's text overlay, which has no message, so nothing happened: Kanban 9m4tietj, 2026-12-02)
-    if (facts.inBattle || (facts.battleLoaded && battle.state.showMessage))
-    {
-        if (battle.state.mode != BattlePanel::Hidden || battle.overlayVisible || battle.faintShown || battle.state.subMenu || !battle.state.showMessage) return false;
-        battle.pressTapA(true);
-        return true;
-    }
+    if (battle.holdsTaps()) return false;
     return textUI.tapAnywhere();
 }
 
@@ -1394,15 +1384,10 @@ bool AppShell::hidesControls()
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown() || caught.shown()) return true;   // Pick four's screen / the setup page / the caught screen: touch / the controller
     if (menus.shown() && PhoneLayout()) return true;            // our menu screens on a phone: touch-sized, no DS buttons
-    for (const AppScreen* s : screens)   // the list's: the pages (played by touch), the phone menu's card
+    for (const AppScreen* s : screens)   // the list's: the pages (played by touch), the phone menu's card, the battle (its affix card, sideways on a phone)
         if (s->visible() && s->hidesControls(viewFor(*s, paintWin.width(), paintWin.height()))) return true;
     if (affixScreens.phoneSummary() && !facts.inBattle) return true;   // Engine 9: the phone summary has its own buttons
-    if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) return true;   // Engine 9: the phone's affix card in the middle
     if (facts.inBattle && topAspectShown > 0 && topAspectShown < 1.3f) return true;   // upright battles: the battle area replaces them
-    // sideways battles (the user's design, 2026-12-01): the battle screen is played by touch (a
-    // controller still walks its buttons); the game's own Bag / Pokemon screens keep them
-    if (PhoneLayout() && (facts.inBattle || (facts.battleLoaded && battle.state.showMessage)) && !battle.overlayVisible && !battle.faintShown && (!battle.state.subMenu || battle.driveHidden))
-        return true;
     return !facts.inBattle && !training.active() && textUI.selectionScreen();
 }
 
@@ -1483,17 +1468,16 @@ QRect AppShell::pictureChanges(int w, int h)
 {
     std::lock_guard<std::mutex> lock(mutex);
     battle.holdTick();
-    if (battle.tickerRunning && facts.inBattle && battle.state.mode == BattlePanel::Moves) stateVersion++;   // the description scrolls
     if (bannerClock.isValid())   // the editor's banner slides in / out
     {
         if (bannerClock.elapsed() > 6500) { bannerClock.invalidate(); bannerRect = QRect(); }
         stateVersion++;
     }
     // the list's (hidden or not): the test list rolls, its drawer slides, the phone menu rolls, the
-    // quick start's cover (its spinner, its fade), the title's PRESS START
+    // quick start's cover (its spinner, its fade), the title's PRESS START, the battle's fades, ticker
+    // and sliding panel
     if (std::any_of(screens.begin(), screens.end(), [](AppScreen* s) { return s->animating(); })) stateVersion++;
     if (menus.animating()) stateVersion++;                                        // so do our menu screens
-    if (battle.msgFading || (battle.flashOn && facts.inBattle && battle.state.mode == BattlePanel::Targets) || battle.sideSliding || battle.wideAnim) stateVersion++;   // the battle's message box fades, a damage range flashes
     melonDS::u32 popups = 0;
     melonDS::u32 rest = stateVersion + textUI.version(popups) + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version();   // any one changing redraws
     for (const AppScreen* s : screens) rest += s->version();
@@ -1534,13 +1518,7 @@ void AppShell::drag(int x, int y)
     // (the Settings page's drag: to it as the press's owner, above)
     // (Test battles' list: a drag scrolls it, to it as the press's owner, above)
     if (!facts.inBattle) { textUI.drag(x, y); return; }
-    if (battle.movePress < 0) return;
-    battle.holdTick();
-    const int nearBtn = battle.battleUpright ? -1 : battle.nearBattleButton(x, y);
-    if (battle.hitButton(battle.movePress, x, y) || nearBtn == battle.movePress) return;
-    for (int i = 0; i < 4; i++)
-        if (battle.moveInfoShown && (battle.hitButton(i, x, y) || nearBtn == i)) { battle.movePress = i; stateVersion++; return; }   // slide to another move's details
-    if (!battle.moveInfoShown) battle.movePress = -1;   // slid off before it showed: no move
+    battle.drag(QPoint(x, y));   // (the battle panel's own presses come to it as their owner, above)
 }
 
 void AppShell::release(int x, int y)
@@ -1557,18 +1535,12 @@ void AppShell::release(int x, int y)
     if (teamPreview.shown()) { teamPreview.lift(x, y); return; }
     if (caught.shown()) { textUI.release(x, y); return; }
     if (affixScreens.release(x, y)) { stateVersion++; return; }   // the summary's sprite: a tap flips it, a hold's credits go
-    if (battle.spriteHold.on) { battle.spriteHold = BattlePanel::SpriteHold(); stateVersion++; return; }   // a battle sprite's credits go
+    if (battle.releaseHold()) return;   // a battle sprite's credits go
     // (the Settings page's release: to it as the press's owner, above)
     // (the phone menu: a tap acts, a flick rolls, to it as the press's owner, above)
     // (Test battles' list: a tap acts, a flick rolls, to it as the press's owner, above)
     if (!facts.inBattle) { textUI.release(x, y); return; }
-    if (battle.movePress < 0) return;
-    battle.holdTick();   // (held long enough by now: its details, never picked)
-    if (!battle.moveInfoShown && battle.state.mode == BattlePanel::Moves && (battle.hitButton(battle.movePress, x, y) || (!battle.battleUpright && battle.nearBattleButton(x, y) == battle.movePress)))
-        battle.requests.push_back(BattlePanel::ReqMove + battle.movePress);
-    if (battle.moveInfoShown) stateVersion++;
-    battle.movePress = -1;
-    battle.moveInfoShown = false;
+    battle.release(QPoint(x, y), x == -1 && y == -1);   // (the battle panel's own presses come to it as their owner, above)
 }
 
 void AppShell::wheel(int steps)
@@ -1647,23 +1619,9 @@ bool AppShell::click(int x, int y)
     // written exception: docs/EMULATOR_UI.md)
     if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }
     if (!facts.inBattle) return textUI.click(x, y);
-    // the battle panel, behind the round button and the quick bar drawn over it:
-    if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any other tap closes it (D4)
-    if (facts.inBattle && battle.driveHidden) return true;   // the game's screen is being driven: wait
-    if (facts.inBattle && battle.sidePanel) return battle.pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it (D3)
-    // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
-    // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
-    // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
-    // (D10: after the quick bar drawn over it)
-    if (facts.inBattle && !(battle.state.mode == BattlePanel::Targets && !battle.targetsByCircle && !battle.battleUpright)
-        && battle.pressHpBox(x, y))
-        return true;
-    // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing is held
-    // (BattlePanel::pressSprite; the pages, the round button and its open menu, the quick bar
-    // were asked first, D10)
-    if (facts.inBattle && SpriteCredits::HoldEnabled() && topScreenShown && battle.pressSprite(x, y, roundMenu.button(), topScreen))
-        return true;
-    return battle.pressBattle(x, y);   // the battle's own taps: >>, A through messages, its buttons (BattleScreen.cpp)
+    // the battle panel, behind the round button and the quick bar drawn over it (D3, D4, D10):
+    // the phone's affix card, the Bag / Pokemon panel, an HP box, a sprite, its own taps
+    return pressScreens(QPoint(x, y), battlePart) == WalkEnd::Taken;
 }
 
 using namespace PanelStyle;
@@ -1856,52 +1814,28 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
     struct Keep
     {
         QTransform topScreen; bool topShown = false;
-        QRect buttons[6], back, shift, mega;
         QRect banner;
-        QPainterPath shapes[6], backS, shiftS, megaS;
-        QPoint off;
         QSize win;
-        std::vector<std::tuple<QRectF, int, bool>> hp;
-        bool popupBig = false, upright = false, sliding = false, fading = false;
-        QRectF popup;
-        qreal regionTop = -1, msgA = 0, btnA = 1;
-        QElapsedTimer msgClk;
     } k;
     {
         std::lock_guard<std::mutex> lock(mutex);
         k.topScreen = topScreen; k.topShown = topScreenShown;
-        for (int i = 0; i < 6; i++) { k.buttons[i] = battle.buttonRects[i]; k.shapes[i] = battle.buttonShapes[i]; }
-        k.back = battle.backRect; k.shift = battle.shiftRect; k.mega = battle.megaRect;
-        k.backS = battle.backShape; k.shiftS = battle.shiftShape; k.megaS = battle.megaShape;
         k.banner = bannerRect;
-        k.off = battle.battleOff; k.win = paintWin; k.hp = battle.hpBoxRects;
-        k.popupBig = battle.affixPopupBig; k.popup = battle.affixPopupRect; k.upright = battle.battleUpright; k.regionTop = battle.battleRegionTop;
-        k.sliding = battle.sideSliding; k.fading = battle.msgFading; k.msgA = battle.msgAlpha; k.btnA = battle.btnAlpha; k.msgClk = battle.msgClock;
-        // the App screens' tap areas (AppScreen::saveHits), round the whole picture: a screen's
-        // layout() and the shell's clears in paint() change them before any screen paints
+        k.win = paintWin;
+        // the App screens' tap areas (AppScreen::saveHits; the battle panel's buttons, where it was
+        // painted, its fades), round the whole picture: a screen's layout() and the shell's clears
+        // in paint() change them before any screen paints
         for (AppScreen* sc : screens) sc->saveHits();
         if (top) { topScreen = *top; topScreenShown = true; }
         picture = asWindow ? AppPicture::Shot : AppPicture::Recording;
     }
-    std::vector<std::pair<QString, QRectF>> keptParts;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        keptParts = battle.drawnParts;
-    }
     paint(p, w, h);
     {
         std::lock_guard<std::mutex> lock(mutex);
-        if (asWindow) battle.shotPartsKept = battle.drawnParts;
-        battle.drawnParts = keptParts;
+        for (AppScreen* sc : screens) sc->restoreHits();   // (before `picture` goes back: a Shot's parts are kept for the tests)
         topScreen = k.topScreen; topScreenShown = k.topShown; picture = AppPicture::Window;
-        for (int i = 0; i < 6; i++) { battle.buttonRects[i] = k.buttons[i]; battle.buttonShapes[i] = k.shapes[i]; }
-        battle.backRect = k.back; battle.shiftRect = k.shift; battle.megaRect = k.mega;
-        battle.backShape = k.backS; battle.shiftShape = k.shiftS; battle.megaShape = k.megaS;
         bannerRect = k.banner;
-        for (AppScreen* sc : screens) sc->restoreHits();
-        battle.battleOff = k.off; paintWin = k.win; battle.hpBoxRects = k.hp;
-        battle.affixPopupBig = k.popupBig; battle.affixPopupRect = k.popup; battle.battleUpright = k.upright; battle.battleRegionTop = k.regionTop;
-        battle.sideSliding = k.sliding; battle.msgFading = k.fading; battle.msgAlpha = k.msgA; battle.btnAlpha = k.btnA; battle.msgClock = k.msgClk;
+        paintWin = k.win;
     }
 }
 
@@ -1960,36 +1894,9 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     {
         if (titleScreen.up()) return;   // the title screen covers the rest (drawn by the list: paintScreens)
         if (pselBottom) return;   // the window shows Bianca's scene (bottom screen): nothing over it
-        if (facts.battleLoaded && (battle.state.showMessage || !battle.abilityTabs.empty()) && !battle.battleUpright)   // battle intro (sideways): the battle screen's message box (and an ability tab, also between messages)
-        {
-            const qreal cm = TouchControls::CornerMargin() * 0.4;
-            const QRectF area = TouchControls::FullArea(winW, winH).adjusted(cm, cm, -cm, -cm);
-            battle.battleOff = area.topLeft().toPoint();
-            p.save();
-            p.translate(battle.battleOff);
-            battle.paintBattleWide(p, int(area.width()), int(area.height()));
-            p.restore();
-            if (picture != AppPicture::Recording) for (auto& pr : battle.drawnParts) pr.second.translate(battle.battleOff);   // (window pixels, as in battle)
-            for (auto& r : battle.buttonRects) r = QRect();   // (nothing to tap yet)
-            for (auto& sh : battle.buttonShapes) sh = QPainterPath();
-        }
-        else if (facts.battleLoaded && battle.state.showMessage)   // battle intro: the message where the battle shows it
-        {
-            QRectF area = safe;
-            if (battle.battleUpright)   // upright: in the battle's area under the DS's view, as in battle
-            {
-                const QRectF full = TouchControls::FullArea(winW, winH);
-                const qreal top = std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
-                area = QRectF(full.x(), top, full.width(), full.bottom() - top);
-                battle.battleRegionTop = top;
-                battle.paintBattleBackdrop(p, area);
-            }
-            p.save();
-            p.translate(area.topLeft());
-            BattlePanel::Dock d = battle.dock(int(area.width()), int(area.height()));
-            battle.paintMessage(p, d.msg, d);
-            p.restore();
-        }
+        // battle intro: the battle panel shows its message where the battle shows it (sideways
+        // with an ability tab, also between messages)
+        if (battle.visible()) paintScreens(p, winW, winH, battlePart);
         else
         {
             textUI.paint(p, winW, winH, safe);
@@ -2004,65 +1911,8 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         }
         return;
     }
+    paintScreens(p, winW, winH, battlePart);   // the battle panel (BattleApp.cpp)
     if (battle.gameScreenUp()) return;   // the Bag / Pokemon screen is up (GameScene::BattleGameScreen)
-    if (winH > winW)
-    {
-        // upright (portrait): no on-screen controls in battle (hidesControls); the lower part of
-        // the screen, under the DS's view, is the battle's: a C-Gear-style panel with big HP boxes,
-        // the message and the buttons
-        const QRectF full = TouchControls::FullArea(winW, winH);
-        // as tall as the battle UI needs (dock(): s = width / 192 * 0.85), at the bottom, never
-        // over the DS's view (the top 0.80 of the width); the rest shows the battle
-        const qreal top = std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
-        const QRectF region(full.x(), top, full.width(), full.bottom() - top);
-        battle.battleRegionTop = top;
-        battle.paintBattleBackdrop(p, region);
-        battle.battleOff = region.topLeft().toPoint();
-        p.save();
-        p.translate(battle.battleOff);
-        battle.paintBattle(p, (int)region.width(), (int)region.height());
-        {
-            // upright: >> beside the round button (just above the battle panel's left end, the
-            // same size), the level-up card above that row, over the bottom of the game's view
-            const qreal bd = std::max(28.0, winW * 0.1), gapX = winW * 0.03;
-            const qreal by = -bd - winW * 0.02;   // (the round button's row: paintMenu)
-            const QPointF c(winW * 0.03 - region.x() + bd + gapX + bd / 2, by + bd / 2);
-            const qreal ku = bd / 44.0;
-            battle.paintFF(p, c, bd / 2, ku, battle.state.mode == BattlePanel::Hidden ? 0.6 : 1.0);
-            const QRectF fr(c.x() - bd / 2, c.y() - bd / 2, bd, bd);
-            if (picture == AppPicture::Window) battle.ffRect = fr;
-            battle.drawnPart("ff", fr);
-            battle.drawnPart("menu_row", QRectF(winW * 0.03 - region.x(), by, bd, bd));
-            const BattlePanel::Dock du = battle.dock(int(region.width()), int(region.height()));   // (tests: the panel's own parts)
-            battle.drawnPart("hp_rows", du.hp);
-            if (battle.state.mode == BattlePanel::Hidden) { if (battle.state.showMessage) battle.drawnPart("text_box", du.msg); }
-            else { battle.drawnPart("desc", du.desc); battle.drawnPart("grid", du.grid); }
-            const qreal kc = std::min<qreal>(region.width() * 0.94 / 452, bd / 34.0);
-            battle.paintLevelUp(p, QRectF(region.width() * 0.03, 0, region.width() * 0.94, by - winW * 0.02), kc);
-        }
-        p.restore();
-    }
-    else
-    {
-        // sideways: the user's battle screen over the whole window less a phone's cutout (the
-        // phone's on-screen controls are hidden in battle: hidesControls)
-        // (and clear of a phone's rounded corners)
-        const qreal cm = TouchControls::CornerMargin() * 0.4;
-        const QRectF area = TouchControls::FullArea(winW, winH).adjusted(cm, cm, -cm, -cm);
-        battle.battleOff = area.topLeft().toPoint();
-        p.save();
-        p.translate(battle.battleOff);
-        battle.paintBattleWide(p, (int)area.width(), (int)area.height());
-        p.restore();
-    }
-    battle.partsToWindow();   // the tap areas and parts just painted at battleOff -> window pixels
-    if (battle.spriteHold.shown && topScreenShown)   // a held battle sprite's credits (SpriteCredits.h): beside it
-    {
-        const BattlePanel::CreditSprite& c = battle.spriteHold.who;
-        const qreal k = std::min(winW / 1024.0, winH / 576.0);
-        SpriteCredits::PaintCard(p, topScreen.mapRect(c.ds), QRectF(16 * k, 16 * k, winW - 32 * k, winH - 32 * k),
-                                 SpriteCredits::CardFor(c.species, c.form, c.ours, c.shiny, false), k, rosaSave);
-    }
     testQuick.place(battle.state.subMenu, battle.battleRegionTop);
     paintScreens(p, winW, winH, quickPart);   // a test battle: its problem chips (the list's entry, at today's place)
     paintMenu(p, winW, winH);   // the round button, with only Debug report
@@ -2110,7 +1960,7 @@ void AppShell::frameScreens(NDS* nds)
 AppShell::AppShell()
 {
     size_t a = 0, b = 0;
-    for (const Part& piece : {fadePart, quickPart, notePart, roundPart, pagesPart, titlePart, loadingPart, frontPart})
+    for (const Part& piece : {fadePart, battlePart, quickPart, notePart, roundPart, pagesPart, titlePart, loadingPart, frontPart})
         part(piece, a, b);
 }
 
