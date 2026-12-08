@@ -499,7 +499,7 @@ void EmuInstance::inputProcess()
         if ((fresh & IronStick::PadL2) && mainWindow)
             QMetaObject::invokeMethod(mainWindow, "onMenuButtonPressed", Qt::QueuedConnection);
         if (fresh & (IronStick::PadThumbR | IronStick::PadMode))
-            QMetaObject::invokeMethod(qApp, [this]() { battlePanel.toggleMenu(); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(qApp, [this]() { appShell.toggleMenu(); }, Qt::QueuedConnection);
     }
 #endif
     // Duotone: the phone's on-screen stick (TouchControls; docs/CONTROLLER.md "The on-screen
