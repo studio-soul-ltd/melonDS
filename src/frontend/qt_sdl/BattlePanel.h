@@ -68,6 +68,7 @@ namespace melonDS { class NDS; }
 class AppShell : private AppShellHost
 {
 public:
+    AppShell();   // (checks every piece of the list of App screens: Part)
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
@@ -388,31 +389,44 @@ private:
     // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
     // Back to front (design section 4's order). Today's screens move onto the interface one by one
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
-    // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
-    // list that sits there (paintScreens(first, last)): no order changes.
+    // gamepad() ..., so each walk is called at fixed places in those chains, for the piece of the
+    // list that sits there (a Part, named below): no order changes.
     std::vector<AppScreen*> screens{&loadingFade, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
+    // A piece of the list: first..last, both in it, first behind last (until branch 2 deletes the
+    // old chains). Every piece the shell walks is one of these; each is checked as the shell is
+    // made (a piece not in the list in that order stops the app: part()).
+    struct Part { const AppScreen* first; const AppScreen* last; };
+    const Part fadePart{&loadingFade, &loadingFade};       // the back: the loading cover's fade
+    const Part quickPart{&testQuick, &testQuick};          // a test battle's quick bar (in battle)
+    const Part notePart{&reportNote, &roundMenu};          // "Report saved", the round button and its menu (paintMenu)
+    const Part roundPart{&roundMenu, &roundMenu};          // the round button and its menu (input)
+    const Part pagesPart{&settingsPage, &coopPage};        // the Settings page, Test battles, the VS prompt, the co-op page
+    const Part titlePart{&titleScreen, &titleScreen};      // (paint: drawn last, over the old chain)
+    const Part loadingPart{&loadingScreen, &loadingScreen};   // (paint: the whole window while it is up)
+    const Part frontPart{&titleScreen, &loadingScreen};    // in front of the old chains (input)
+    void part(Part piece, size_t& a, size_t& b) const;     // its places in the list
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     struct { std::string press, wheel, key; } took;   // the screen that took the last of each ("" = none; state.input_took)
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
     void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder
-    // the list's entries first..last (both in the list, first behind last), back to front from the
-    // front-most visible one that covers the rest
-    void paintScreens(QPainter& p, int winW, int winH, const AppScreen* first, const AppScreen* last);
-    // the entries first..last, front to back; true = a screen took it
-    bool pressScreens(QPoint at, const AppScreen* first, const AppScreen* last);
-    // each walk below takes the part of the list first..last (both in it, first behind last)
-    bool part(const AppScreen* first, const AppScreen* last, size_t& a, size_t& b) const;   // their places
-    bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask, const AppScreen* first, const AppScreen* last);   // true = every button taken
-    bool wheelScreens(int steps, const AppScreen* first, const AppScreen* last);              // true = taken (a screen's wheel(), or an every-tap screen)
-    // how a key walk ended: no screen of the part wanted it / a screen's key() took it / an
-    // every-tap screen stopped it (nothing behind gets it; the window gives it to the emulator)
+    // the piece's entries, back to front from the front-most visible one that covers the rest
+    void paintScreens(QPainter& p, int winW, int winH, Part piece);
+    // How an input walk ended: no screen took it (or a visible cover ended this piece's walk: its
+    // old chain goes on) / a screen took it / a visible every-tap screen stopped it (nothing behind
+    // gets it; a key still goes on to the emulator: the window's)
     enum class WalkEnd { Passed, Taken, Stopped };
-    WalkEnd keyScreens(int qtKey, const QString& text, const AppScreen* first, const AppScreen* last);
-    bool stopsKeys(const AppScreen* first, const AppScreen* last) const;   // an every-tap screen of the part is up (key(digit))
-    // a point is wanted (wantsPoint: it goes to click() before a phone's on-screen controls), with
-    // the press walk's stop rule
-    WalkEnd pointScreens(QPoint at, const AppScreen* first, const AppScreen* last) const;
+    struct Walked { WalkEnd end = WalkEnd::Passed; AppScreen* by = nullptr; };   // (by: who took / stopped / covered)
+    // THE input walk (review S2): front to back over the piece's visible screens (and hidden ones
+    // with askHidden: the buttons), the first whose ask(screen) is true takes it; a visible screen
+    // that takesEveryTap() stops it; one that covers() ends it. Each walk below is a wrapper:
+    bool pressScreens(QPoint at, Part piece);                               // taken: drag / release go to it
+    WalkEnd pointScreens(QPoint at, Part piece) const;                      // wantsPoint (before a phone's on-screen controls)
+    bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask, Part piece);   // true = every button taken
+    bool wheelScreens(int steps, Part piece);                               // true = taken or stopped (an every-tap screen takes every step)
+    WalkEnd keyScreens(int qtKey, const QString& text, Part piece);
+    bool stopsKeys(Part piece) const;                                       // an every-tap screen of the piece is up (key(digit))
+    template <class Ask> Walked walk(Part piece, Ask ask, bool askHidden = false) const;
     // (the order-free questions, isVisible / turbo / hidesControls / the redraw tick / the
     // picture's version, ask the whole list: std::any_of over `screens`, review B2)
     // AppShellHost: what a screen may ask (the lock is held)
