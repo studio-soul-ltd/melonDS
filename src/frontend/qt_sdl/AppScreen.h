@@ -88,12 +88,6 @@ struct AppFrame
     EmuInstance* inst = nullptr;
     int instance = 0;                // the emulator instance's number (debug events)
     GameFacts game;
-    // The battle's read of this frame (BattlePanel::State), for the screens run just after it
-    // (AppShell::frameAfterRead; at the frame's end too, unchanged)
-    struct Foe { bool valid = false; int species = 0, hp = 0; };
-    bool actionMenu = false;         // the battle's action menu is up (the first Pokemon's)
-    Foe foes[3];                     // the foes' slots (left, right, centre)
-    bool shellQuiet = false;         // none of the shell's own menus is open (the round menu, stat training)
 };
 
 // The DS buttons of one frame as the shell saw them change, both active high (a 1 bit is a

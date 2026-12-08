@@ -36,16 +36,16 @@ bool BattlePanel::visible() const
     return g.inBattle || (g.battleLoaded && g.scene != GameScene::StarterScene && introShown());
 }
 
-// Upright, the battle's area under the DS's view (the intro's message, or the panel unless the
-// game's own Bag / Pokemon screen is up): its top is regionTop, which the round button and the
-// test quick bar place themselves by (the shell lays out back to front: the battle first).
-void BattlePanel::layout(const AppView& v)
+qreal BattlePanel::panelTop(const AppView& v) const
 {
-    if (v.winH <= v.winW || (host.game().inBattle && gameScreenUp())) return;   // (regionTop stays -1)
-    const QRectF full = TouchControls::FullArea(v.winW, v.winH);
-    // as tall as the battle UI needs (dock(): s = width / 192 * 0.85), at the bottom, never over
-    // the DS's view (the top 0.80 of the width); the rest shows the battle
-    battleRegionTop = std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
+    return v.winH > v.winW && !gameScreenUp() ? TouchControls::BattleTop(v.winW, v.winH) : -1;
+}
+
+bool BattlePanel::foeFainted(int species) const
+{
+    for (int k : {0, 1, int(FoeCentre)})
+        if (state.targets[k].valid && int(state.targets[k].species) == species && state.targets[k].hp == 0) return true;
+    return false;
 }
 
 // The battle intro's message (sideways the wide battle screen with nothing to tap yet; upright
@@ -73,7 +73,7 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
         }
         // upright: the message in the battle's area under the DS's view, as in battle
         const QRectF full = TouchControls::FullArea(winW, winH);
-        const qreal top = battleRegionTop;   // (layout)
+        const qreal top = TouchControls::BattleTop(winW, winH);
         const QRectF area(full.x(), top, full.width(), full.bottom() - top);
         paintBattleBackdrop(p, area);
         p.save();
@@ -88,9 +88,9 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
     {
         // upright (portrait): no on-screen controls in battle (hidesControls); the lower part of
         // the screen, under the DS's view, is the battle's: a C-Gear-style panel with big HP boxes,
-        // the message and the buttons
+        // the message and the buttons; the rest, above, shows the battle
         const QRectF full = TouchControls::FullArea(winW, winH);
-        const qreal top = battleRegionTop;   // (layout)
+        const qreal top = TouchControls::BattleTop(winW, winH);
         const QRectF region(full.x(), top, full.width(), full.bottom() - top);
         paintBattleBackdrop(p, region);
         battleOff = region.topLeft().toPoint();
@@ -261,7 +261,7 @@ void BattlePanel::saveHits()
     k.back = backRect; k.shift = shiftRect; k.mega = megaRect;
     k.backS = backShape; k.shiftS = shiftShape; k.megaS = megaShape;
     k.off = battleOff; k.hp = hpBoxRects;
-    k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright; k.regionTop = battleRegionTop;
+    k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright;
     k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha; k.msgClk = msgClock;
     k.parts = drawnParts;
     k.win = paintWin;
@@ -278,6 +278,6 @@ void BattlePanel::restoreHits()
     backRect = k.back; shiftRect = k.shift; megaRect = k.mega;
     backShape = k.backS; shiftShape = k.shiftS; megaShape = k.megaS;
     battleOff = k.off; hpBoxRects = k.hp;
-    affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright; battleRegionTop = k.regionTop;
+    affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright;
     sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA; msgClock = k.msgClk;
 }

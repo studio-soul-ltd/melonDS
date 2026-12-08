@@ -69,6 +69,11 @@ public:
     static qreal CornerMargin();
     // the whole window less the cutout (for screens that hide the controls and use everything)
     static QRectF FullArea(int w, int h);
+    // upright: where the battle's area starts under the DS's view (the battle panel, the intro's
+    // message; the round button and a test battle's quick bar sit by it): as tall as the battle UI
+    // needs (BattlePanel's dock(): s = width / 192 * 0.85), at the bottom of FullArea, never over
+    // the DS's view (the top 0.80 of the width)
+    static qreal BattleTop(int w, int h);
     // Where a phone page's content may go (2026-12-03, the lead: pages ran into the rounded
     // corner and left an empty band by the cutout): the window less the cutout band(s), less the
     // corners' arcs (each corner of this rect sits inside its arc) and `margin` more all round.

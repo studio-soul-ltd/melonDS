@@ -204,6 +204,9 @@ public:
     void setGameScreensOnce(bool on) { battle.gameScreensOnce = on; }   // (an atomic: no lock)
 
 private:
+    // declared first: the screens below hold references to them
+    MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
+    BattlePanel battle{*this, menus};    // the battle panel (BattleScreen.h; the level-up card's MenuHost: menus)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
@@ -225,9 +228,9 @@ private:
 
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
-    TestBattles tests{*this};   // Test battles' list (TestBattles.h; an App screen in the list)
-    TestQuickBar testQuick{*this, tests, [this] { endTestBattle(); }, [this] { return TestQuickBar::Place{battle.gameSubMenu(), battle.regionTop()}; }};   // its in-battle panel (an App screen in the list)
-    RoundMenu roundMenu{*this, tests, [this] { return roundPlace(); }};   // the round button and its menu (RoundMenu.h; an App screen in the list)
+    TestBattles tests{*this, battle, roundMenu};   // Test battles' list (TestBattles.h; an App screen in the list; roundMenu: bound only)
+    TestQuickBar testQuick{*this, tests, battle, [this] { endTestBattle(); }};   // its in-battle panel (an App screen in the list)
+    RoundMenu roundMenu{*this, tests, battle};   // the round button and its menu (RoundMenu.h; an App screen in the list)
     bool touchToggleReq = false, touchCloseReq = false;
     bool eventSeen = false;              // a field event ran since the touch screen last closed
     bool shopTalk = false;               // a shop's talk: our shop page up, latched until the clerk's script ends (TextUI::setShopTalk)
@@ -253,7 +256,7 @@ private:
 
     std::mutex mutex;
     GameFacts facts;                     // what the game is doing, for every screen (stored with `state`)
-    // GameFacts' two app moments (the season card, training) from their screens: wherever they may
+    // GameFacts' app facts (the season card, training, co-op on, a dev room) from their owners: wherever they may
     // have changed (frame(), gamepad(), a tap dismissing the card)
     void noteScreenFacts();
     static const char* SceneName(GameScene s);   // (control state.scene)
@@ -318,7 +321,6 @@ private:
     TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
     NewGameSetup newGame;                // the new-game setup page (before the professor's introduction)
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
-    MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     AffixScreens affixScreens;           // Engine 9: affixes on the summary and party screens (AffixScreens.h)
@@ -510,10 +512,6 @@ private:
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     bool overField() const override;
-    RoundMenu::Place roundPlace();   // the round menu's labels and the battle's top (RoundMenu::placeOf)
-
-    // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared after them)
-    BattlePanel battle{*this, menus};
 
     // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
     // The adapters over today's objects (ShellScreens.h) and the shell's own places (above), made

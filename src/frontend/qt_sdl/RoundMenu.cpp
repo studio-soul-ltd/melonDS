@@ -11,6 +11,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include "BattleScreen.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
 
@@ -135,7 +136,7 @@ void RoundMenu::stepFling()
 void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
 {
     const char* items[Items];
-    Labels(items, placeNow.inCoop, testBattle(), placeNow.inDevRoom);
+    Labels(items, host.game().coop, testBattle(), host.game().devRoom);
     stepFling();
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -207,8 +208,6 @@ void RoundMenu::paintPhone(QPainter& p, int winW, int winH)
 void RoundMenu::layout(const AppView& v)
 {
     const int winW = v.winW, winH = v.winH;
-    placeNow = placeOf();
-    const Place& at = placeNow;
     const bool inBattle = host.game().inBattle;
     int d = std::max(28, int(winH * 0.085)), m = int(winH * 0.03);
     // clear of a phone's rounded corner and cutout (TouchControls::Insets; nothing on a PC)
@@ -236,10 +235,11 @@ void RoundMenu::layout(const AppView& v)
     {
         // upright: on the map right of fast forward (on the Touch screen button's line); in battle
         // just above the battle panel's left end (its right end has the problems notch)
-        if (inBattle && at.battleRegionTop > 0)
+        const qreal panelTop = inBattle ? battle.panelTop(v) : -1;
+        if (panelTop > 0)
         {
             d = std::max(28, int(winW * 0.1));
-            buttonRect = QRect(int(winW * 0.03), int(at.battleRegionTop) - d - int(winW * 0.02), d, d);
+            buttonRect = QRect(int(winW * 0.03), int(panelTop) - d - int(winW * 0.02), d, d);
         }
         else
         {
@@ -291,7 +291,7 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
     else if (open)
     {
         const char* items[Items];
-        Labels(items, placeNow.inCoop, testBattle(), placeNow.inDevRoom);
+        Labels(items, host.game().coop, testBattle(), host.game().devRoom);
         const char* keys[Items] = {"T", "P", "Shift", "", "", "", "B", "F11", "", "F10"};
         int ih = std::max(30, int(winH * 0.085)), gap = ih / 5;
         // in battle only Debug report, Save battle log and Capture frames (the rest needs the map)

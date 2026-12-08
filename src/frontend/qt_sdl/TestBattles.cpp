@@ -16,11 +16,13 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include "BattleScreen.h"
 #include "DsRam.h"
 #include "GameData.h"
 #include "IronDebug.h"
 #include "NDS.h"
 #include "PanelStyle.h"
+#include "RoundMenu.h"
 #include "TouchControls.h"
 
 using namespace melonDS;
@@ -784,7 +786,7 @@ void TestBattles::frame(const AppFrame& f)
     NDS* nds = f.nds;
     const u32 was = ver;
     // fast test battles: full speed until the battle's menu is ready (or 60 s of game time)
-    if (testTurbo && (++testTurboFrames > 3600 || (f.game.inBattle && f.actionMenu)))
+    if (testTurbo && (++testTurboFrames > 3600 || (f.game.inBattle && battle.actionMenuUp())))
     {
         testTurbo = false;
         ver++;
@@ -792,7 +794,7 @@ void TestBattles::frame(const AppFrame& f)
     // "End test battle" (the shell presses through it meanwhile): over once back on the map
     if (testEnding && !f.game.inBattle && f.game.field) { testEnding = false; ver++; }
     // after a test battle, back on the map: the list opens again where it was
-    if (testReopenIn > 0 && f.game.field && !f.game.inBattle && --testReopenIn == 0 && !testOpen && f.shellQuiet)
+    if (testReopenIn > 0 && f.game.field && !f.game.inBattle && --testReopenIn == 0 && !testOpen && !round.isOpen() && !f.game.training)
         reopen();
     // "As mine": copy our real lead (the first party copy in RAM), then ask for the battle; after
     // it, once on the map for 30 frames (the game has written the battle's party back over ours
@@ -834,8 +836,7 @@ void TestBattles::frame(const AppFrame& f)
         if (f.game.inBattle)
         {
             testSeenBattle = true;
-            for (const AppFrame::Foe& foe : f.foes)
-                if (foe.valid && foe.species == testFighting && foe.hp == 0) testWon = true;
+            if (battle.foeFainted(testFighting)) testWon = true;
         }
         else if (testSeenBattle)
         {
@@ -1022,6 +1023,11 @@ void TestBattles::setHits(const Hits& h)
 void TestBattles::paint(QPainter& p, const AppView& v)
 {
     paintTestBattles(p, v.winW, v.winH);
+}
+
+void TestQuickBar::paint(QPainter& p, const AppView& v)
+{
+    list.paintQuick(p, v.area, v.game.inBattle, battle.gameSubMenu(), battle.panelTop(v));
 }
 
 bool TestQuickBar::press(QPoint at)

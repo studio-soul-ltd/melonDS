@@ -241,12 +241,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game just after the battle's read (frameAfterRead): the loading
     // screen's end, Test battles (whose "End test battle" is driven next), the report note's time
     {
-        AppFrame f = frameFacts(nds);
-        f.actionMenu = s.mode == BattlePanel::Actions && s.sub == 4;
-        int slot = 0;
-        for (int k : {0, 1, int(BattlePanel::FoeCentre)})
-            f.foes[slot++] = {s.targets[k].valid, int(s.targets[k].species), int(s.targets[k].hp)};
-        f.shellQuiet = !roundMenu.isOpen() && !training.active();
+        const AppFrame f = frameFacts(nds);
         for (AppScreen* screen : frameAfterRead) screen->frame(f);
     }
     // "End test battle": Run at every menu, A through every message, at full speed, until we're
@@ -460,6 +455,8 @@ void AppShell::noteScreenFacts()
 {
     facts.seasonCard = placeBanner.enabled() && placeBanner.seasonCardUp();
     facts.training = training.active();
+    facts.coop = coop.status().phase != CoopSession::Off;
+    facts.devRoom = isDevRoomZone(routeDex.zone());
 }
 
 const char* AppShell::SceneName(GameScene s)
@@ -1650,13 +1647,6 @@ void AppShell::paint(QPainter& p, int winW, int winH)
 bool AppShell::openMenu(u16 id)
 {
     return menus.openLocal(id);
-}
-
-// what the round menu's labels say and where its button goes: the co-op line, the dev room, the
-// battle's top (asked as it lays out, after the battle has)
-RoundMenu::Place AppShell::roundPlace()
-{
-    return {coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.regionTop()};
 }
 
 bool AppShell::overField() const

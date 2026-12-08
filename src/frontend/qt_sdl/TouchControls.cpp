@@ -45,6 +45,12 @@ QRectF TouchControls::FullArea(int w, int h)
     return QRectF(in.left, in.top, w - in.left - in.right, h - in.top - in.bottom);
 }
 
+qreal TouchControls::BattleTop(int w, int h)
+{
+    const QRectF full = FullArea(w, h);
+    return std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
+}
+
 bool TouchControls::PhoneLayout()
 {
 #if defined(__ANDROID__) || defined(IRON_PHONE_LAYOUT)

@@ -3990,7 +3990,6 @@ void BattlePanel::forgetPaintedParts(QSize size, AppPicture what)
     paintNow = size;
     if (picture != AppPicture::Recording) paintWin = size;
     battleUpright = size.height() > size.width();   // (dock(): the battle UI across the lower part, big)
-    battleRegionTop = -1;          // (set as the battle lays out upright: layout())
     for (auto& r : buttonRects) r = QRect();
     if (picture != AppPicture::Recording) { drawnParts.clear(); if (picture != AppPicture::Shot) ffRect = QRectF(); }   // (set again as the battle screen paints)
     if (picture != AppPicture::Recording) hpBoxRects.clear();   // (Engine 9: the HP boxes' tap areas, set again as they're painted)

@@ -99,8 +99,6 @@ public:
     // intro's message (or, sideways, an ability tab) is up (GameScene::BattleIntro)
     const char* name() const override { return "battle_panel"; }
     bool visible() const override;
-    // upright: where the battle panel starts (regionTop), before any screen lays out by it
-    void layout(const AppView& v) override;
     void paint(QPainter& p, const AppView& v) override;
     bool press(QPoint at) override;
     void drag(QPoint at) override;
@@ -157,7 +155,7 @@ private:
         std::vector<std::tuple<QRectF, int, bool>> hp;
         bool popupBig = false, upright = false, sliding = false, fading = false;
         QRectF popup;
-        qreal regionTop = -1, msgA = 0, btnA = 1;
+        qreal msgA = 0, btnA = 1;
         QElapsedTimer msgClk;
         std::vector<std::pair<QString, QRectF>> parts;
         QSize win;
@@ -283,7 +281,11 @@ public:
     bool rosa() const { return playerSex == 1; }   // the battle's player is Rosa (the save's player block)
     bool menuUp() const { return host.game().inBattle && state.mode != Hidden && !overlayVisible && !faintShown; }   // the battle's menu shows (Fight / moves / targets)
     bool gameSubMenu() const { return state.subMenu; }   // the game's own Bag / Pokemon screen is up (driven or not)
-    qreal regionTop() const { return battleRegionTop; }  // upright: where the battle panel starts (-1 sideways)
+    // upright in battle: where the battle panel starts (TouchControls::BattleTop); -1 sideways or
+    // over the game's own Bag / Pokemon screen (the round button and the quick bar sit by it)
+    qreal panelTop(const AppView& v) const;
+    bool actionMenuUp() const { return state.mode == Actions && state.sub == 4; }   // the first Pokemon's action menu
+    bool foeFainted(int species) const;   // a foe on the field (left, right, centre) of this species has 0 HP
     void holdTick();                     // a move pill held HoldMs: its details (version / paint / drag / release)
     void noteTap() { lastInputPad = false; }   // a tap: a Bag / Pokemon panel it opens shows no highlight until a press
     ChampionDemo& championDemo() { return champDemo; }   // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h)
@@ -521,7 +523,6 @@ private:
     QPoint battleOff;                    // where the battle UI was painted (safe area offset)
     void paintBattleBackdrop(QPainter& p, const QRectF& r);   // upright battles: the battle area
     bool battleUpright = false;     // the window is upright (portrait): set by paint, read by dock
-    qreal battleRegionTop = -1;     // upright battle: where the battle panel starts (else -1)
     State state;                         // snapshot for the GUI
     std::deque<Step> script;             // pending touches (emulator thread)
     std::deque<int> requests;

@@ -17,7 +17,8 @@
     Owned by the App shell, which walks them with the rest of the list. What stays the shell's: the wild battle itself (wild(): the co-op session's test
     wild), the round button's menu (started(): it closes), the drive through "End test battle"'s
     menus and messages (ending(): the shell's requests and A taps). It reads the game just after
-    the battle's read (frame(), AppShell::frameAfterRead). Like the Settings page it takes the shell's raw button edges (AppButtons),
+    the battle's read (frame(), AppShell::frameAfterRead): the battle's action menu and foes, and
+    whether the round menu is open (it reopens only once that's closed). Like the Settings page it takes the shell's raw button edges (AppButtons),
     and a touch on the list is decided when lifted (press / drag / release).
 
     Threads: frame() / buttons() on the emulator thread, paint() / the touches / state() on the
@@ -40,11 +41,13 @@
 #include "types.h"
 
 namespace melonDS { class NDS; }
+class BattlePanel;
+class RoundMenu;
 
 class TestBattles : public AppScreen
 {
 public:
-    explicit TestBattles(AppShellHost& host) : host(host) {}
+    TestBattles(AppShellHost& host, const BattlePanel& battle, const RoundMenu& round) : host(host), battle(battle), round(round) {}
     const char* name() const override { return "tests"; }
     static constexpr int TestProblems = 8;
     // a touch on the list, decided when lifted (a tap acts, a drag scrolls); the shell's phone
@@ -125,6 +128,8 @@ private:
     void setHits(const Hits& h);
     Hits savedHits;
     AppShellHost& host;
+    const BattlePanel& battle;
+    const RoundMenu& round;
     melonDS::u32 ver = 0;
     static const char* const TestProblemNames[TestProblems];   // shown
     static const char* const TestProblemWords[TestProblems];   // in test_battles.txt
@@ -201,26 +206,19 @@ private:
 
 // The in-battle panel of a test battle (problem chips, End test; upright a drawer behind a notch):
 // draw and tap only, entry 13 of the shell's list. It shows in a test battle's battle (the
-// shell's GameFacts, AppShellHost::game()); the shell answers where the battle panel is as it
-// is painted (placeOf) and ends the battle when End test is tapped (endBattle).
+// shell's GameFacts, AppShellHost::game()), placed by the battle panel (its top upright, its
+// sub-menu), and the shell ends the battle when End test is tapped (endBattle).
 class TestQuickBar : public AppScreen
 {
 public:
-    // placeOf: the battle panel's sub-menu is up (the panel hides) / where it starts upright (else
-    // -1), asked as it paints (after the battle has laid out)
-    struct Place { bool subMenu = false; qreal regionTop = -1; };
-    TestQuickBar(AppShellHost& host, TestBattles& list, std::function<void()> endBattle, std::function<Place()> placeOf)
-        : host(host), list(list), endBattle(std::move(endBattle)), placeOf(std::move(placeOf)) {}
+    TestQuickBar(AppShellHost& host, TestBattles& list, const BattlePanel& battle, std::function<void()> endBattle)
+        : host(host), list(list), battle(battle), endBattle(std::move(endBattle)) {}
     const char* name() const override { return "test_quick_bar"; }
 
     // in battle, not over the game's own Bag / Pokemon screen (GameScene::BattleGameScreen); paintQuick hides it at the rest
     bool visible() const override { return list.fighting() && host.game().scene == GameScene::Battle; }
     AppArea area() const override { return AppArea::Full; }
-    void paint(QPainter& p, const AppView& v) override
-    {
-        const Place at = placeOf();
-        list.paintQuick(p, v.area, v.game.inBattle, at.subMenu, at.regionTop);
-    }
+    void paint(QPainter& p, const AppView& v) override;
     // (no saveHits / restoreHits: the rects it paints are the list's, and TestBattles keeps them)
     bool wantsPoint(QPoint at) const override { return list.quickHit(at.x(), at.y()); }
     // a chip toggles, the knob slides the drawer, End test ends the battle: true = taken
@@ -229,8 +227,8 @@ public:
 private:
     AppShellHost& host;
     TestBattles& list;
+    const BattlePanel& battle;   // (the panel's sub-menu hides it; upright it sits by the panel's top)
     std::function<void()> endBattle;
-    std::function<Place()> placeOf;
 };
 
 #endif
