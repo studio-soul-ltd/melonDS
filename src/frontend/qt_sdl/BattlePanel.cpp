@@ -1208,7 +1208,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     if (loadingScreen.up())   // quick start: the loading screen presses A (LoadingScreen::drive)
     {
         routeDex.update(nds, 0xFFF, facts.inBattle);   // (tracks the zone: how it knows we're on the map)
-        loadingScreen.drive(mask, routeDex.inField());
+        loadingScreen.drive(nds, mask, routeDex.inField());
         return;
     }
     if (xPressFrames > 0)   // openXMenu(): the game's X, held 4 frames

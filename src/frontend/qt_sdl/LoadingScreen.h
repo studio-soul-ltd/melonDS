@@ -34,7 +34,7 @@ public:
     explicit LoadingScreen(AppShellHost& host) : host(host) {}
     const char* name() const override { return "loading"; }
     // Emulator thread, once when the game has just been loaded: on = continue the save under the cover
-    void begin(bool on) { isUp = on; frameCount = onMapFrames = 0; }
+    void begin(bool on) { isUp = on; frameCount = onMapFrames = 0; continueSeen = continueGone = false; }
     bool up() const { return isUp; }
     // the cover fading out after it went (LoadingFade::paint ends it)
     bool fading() const { return fadeClock.isValid(); }
@@ -43,10 +43,10 @@ public:
     bool step(bool onMap, bool battle);
     bool endedOnMap() const { return onMapFrames > 20; }   // (why it ended: on the map, or gave up)
     int frames() const { return frameCount; }
-    // Emulator thread, while up: the DS buttons (active low). A every 12 frames (held 4) through
-    // the logos, the title and Continue; nothing once on the map (inField); the player's own
-    // buttons wait meanwhile
-    void drive(melonDS::u32& mask, bool inField) const;
+    // Emulator thread, every frame while up: the DS buttons (active low). A every 12 frames (held 4)
+    // until Continue's screen has gone (then never again: no press may reach the map; see the .cpp);
+    // the player's own buttons wait meanwhile
+    void drive(melonDS::NDS* nds, melonDS::u32& mask, bool inField);
 
     bool visible() const override { return isUp; }
     bool covers() const override { return true; }
@@ -69,6 +69,7 @@ private:
     AppShellHost& host;
     bool isUp = false;
     int frameCount = 0, onMapFrames = 0;
+    bool continueSeen = false, continueGone = false;   // Continue's proc: has run / has ended (drive)
     QElapsedTimer fadeClock;   // the cover fading out (invalid = not fading)
     QImage logo, logoScaled;   // painting thread (assets/logos, scaled once per size)
     bool logoTried = false;
