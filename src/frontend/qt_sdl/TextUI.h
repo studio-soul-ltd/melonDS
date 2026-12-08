@@ -158,6 +158,8 @@ private:
     struct Message { melonDS::u32 win = 0; Box box; std::vector<Line> lines; bool more = false; int style = Speech;
                      bool panel = false;      // panel: drawn along the bottom of the shop / bag
                      melonDS::u32 buf = 0, pos = 0;   // a printer's: its text buffer, how far it printed (units)
+                     int scrollPx = 0;        // mid-scroll ({scroll}): DS pixels the lines have moved up (1-15);
+                                              // lines then holds one more than the box: the top one going out
                      bool cardHidden = false; };      // the field popups' item card stands in for it (no box)
     struct Menu
     {
