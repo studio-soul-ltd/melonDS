@@ -119,6 +119,8 @@ void BattlePanel::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         std::lock_guard<std::mutex> lock(mutex);
         teamPreview.load(romDir);
         if (teamPreview.update(nds)) stateVersion++;
+        // the game waits at power-on for the app to say it's here (src/code/save/app_check.cpp)
+        appSignal.update(nds, routeDex.inField());
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
         if (newGame.update(nds, routeDex.inField())) stateVersion++;
         // Duotone's menu screens (MenuScreens.h): the game's X menu asks, we attach and draw ours
