@@ -25,13 +25,7 @@ namespace
 // The game's mailbox (src/code/save/new_game.cpp NewGameMailbox): IronMailbox::Newg, made from
 // src/mailboxes/IRONNEWG.json (version 2, 2026-12-02: the Veteran's picks; the skip-intro boot)
 using namespace IronMailbox::Newg;
-
-// The scans' pace (as AppSignal.cpp; found with FindMailbox, DsRam.h). No box known: the top of RAM
-// (PMC's pool, where the module is) every other frame, all of it every 30th scan; on the map
-// (inField: a question comes only after a reset) at the watch pace, so a game that was continued
-// (no live box, ever) pays little. A box known but not waiting: the top every 30th frame, all of it
-// every 450th, for another copy that is waiting. The game waits 90 frames for the page.
-constexpr int LookEvery = 1, WatchEvery = 29, FullEvery = 15;
+// (found and kept by a MailboxWatch, DsRam.h)
 
 // The canvas (scaled to fit): sideways, or upright on a phone held that way
 constexpr qreal LandW = 1024, LandH = 576, UpW = 360, UpH = 760;
@@ -246,23 +240,15 @@ bool NewGameSetup::update(NDS* nds, bool inField)
     static const bool skipIntro = qEnvironmentVariable("IRON_SKIP_INTRO") == "1";
     static const bool disabled = qEnvironmentVariable("IRON_NEW_GAME_SETUP") == "0" && !skipIntro;
     if (!nds || disabled) return false;
-    bool changed = false;
-    if (box && !Live(nds, box))   // (a reset: gone, or the module's image before the game set `self`; look again at once)
-    {
-        box = 0; scanWait = 0;
-        if (phase == Showing) { phase = Looking; changed = true; }
-    }
-    if (box && Waiting(nds, box)) return ask(nds);
+    // inField slows only the full scans: it stays true after a reset (RouteDex keeps the last zone),
+    // and the game waits just 90 frames, so the top of RAM is still looked at every other frame
+    bool lost = false, changed = false;
+    const bool waiting = watch.step(nds, MagicA, Size, [nds](u32 a) { return Live(nds, a); },
+                                    [nds](u32 a) { return Waiting(nds, a); }, inField, &lost) != 0;
+    if (lost && phase == Showing) { phase = Looking; changed = true; }   // (a reset: the page's question is gone)
+    if (waiting) return ask(nds);
     if (phase == Showing) changed |= follow(nds);
-    if (scanWait > 0) { scanWait--; return changed; }
-    const bool watching = box != 0;
-    scanWait = watching || inField ? WatchEvery : LookEvery;
-    const bool full = ++scans % FullEvery == 0;
-    // watching: only another copy that is waiting replaces the known one (the known one isn't)
-    const u32 found = FindMailbox(nds, MagicA, Size, full, [&](u32 a) { return Live(nds, a) && (!watching || Waiting(nds, a)); });
-    if (!found) return changed;
-    box = found;
-    return Waiting(nds, box) ? ask(nds) : changed;
+    return changed;
 }
 
 // The live box is waiting: the skip-intro boot is answered at once, unseen; any other new game
@@ -270,19 +256,19 @@ bool NewGameSetup::update(NDS* nds, bool inField)
 bool NewGameSetup::ask(NDS* nds)
 {
     defaultsFromEnv();
-    if (Rd32(nds, box + OffSkipIntro) == 1)
+    if (Rd32(nds, watch.box + OffSkipIntro) == 1)
     {
         // the skip-intro boot (tests, src/code/save/quick_continue.cpp): the start
         // IRON_NEW_GAME_START asks for (story / house / veteran)
-        Wr32(nds, box + OffPicks, picksWord());
-        Wr32(nds, box + OffAnswer, u32(modeBits()) | Chosen);
+        Wr32(nds, watch.box + OffPicks, picksWord());
+        Wr32(nds, watch.box + OffAnswer, u32(modeBits()) | Chosen);
         phase = Answered;
         printf("Duotone: skip-intro new game, start: %s\n", ModeText[mode].key);
         return true;
     }
     phase = Showing;
     preset = PresetDuotone; customOff = 0; startPressed = false; area = AreaPresets; row = 0; padShown = false; pressTarget = HitNone;
-    Wr32(nds, box + OffAttach, 1);   // the page is up: the game waits as long as it takes
+    Wr32(nds, watch.box + OffAttach, 1);   // the page is up: the game waits as long as it takes
     ver++;
     return true;
 }
@@ -290,11 +276,11 @@ bool NewGameSetup::ask(NDS* nds)
 // The page is up: the game gave up waiting (all on), or Start was pressed (the answer goes)
 bool NewGameSetup::follow(NDS* nds)
 {
-    const u32 st = Rd32(nds, box + OffState);
+    const u32 st = Rd32(nds, watch.box + OffState);
     if (st != StateAsk && st != StateShown) { phase = Answered; ver++; return true; }
     if (!startPressed) return false;
-    Wr32(nds, box + OffPicks, picksWord());   // (before the answer: the game reads both then)
-    Wr32(nds, box + OffAnswer, u32(bits() & Known) | modeBits() | Chosen);
+    Wr32(nds, watch.box + OffPicks, picksWord());   // (before the answer: the game reads both then)
+    Wr32(nds, watch.box + OffAnswer, u32(bits() & Known) | modeBits() | Chosen);
     phase = Answered;
     printf("Duotone: new-game settings chosen: %s\n", Describe(u16(bits() | modeBits())).toUtf8().constData());
     ver++;
@@ -704,7 +690,7 @@ QJsonObject NewGameSetup::state() const
     QJsonObject o;
     o["shown"] = shown();
     o["phase"] = phase == Looking ? "looking" : phase == Showing ? "showing" : "answered";
-    o["mailbox"] = int(box);
+    o["mailbox"] = int(watch.box);
     o["preset"] = PresetText[preset].key;
     o["bits"] = int(bits());
     QJsonArray offKeys, rows, pres;
