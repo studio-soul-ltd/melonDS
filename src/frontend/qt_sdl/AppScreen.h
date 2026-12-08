@@ -37,7 +37,7 @@
 #include <QTransform>
 
 #include "GameFacts.h"
-#include "PanelStyle.h"
+#include "BattleDraw.h"   // (PanelStyle::PlayerTheme: the player's colours)
 #include "types.h"
 
 class EmuInstance;

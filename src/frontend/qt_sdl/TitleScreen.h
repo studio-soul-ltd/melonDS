@@ -2,16 +2,16 @@
     Duotone: the title screen's overlay (GPL-3.0, same as melonDS). docs/EMULATOR_OVERLAYS.md
     "Title screen", docs/MENUS.md "App screens in the shell".
 
-    An App screen (Refactor 6, branch 1): its own file and state on the App screen interface
-    (MenuScreens.h), owned by the App shell (BattlePanel for now), not by MenuScreens: the game
-    never asks for it through IRONMENU and it takes no input (Start goes to the game).
+    An App screen (AppScreen.h; Refactor 6b step 6: the first in the shell's list, AppShell::screens),
+    owned by the App shell, not by MenuScreens: the game never asks for it through IRONMENU and it
+    takes no input (Start goes to the game). It covers what is behind it.
 
     The title screen draws its 3D (Black Kyurem) on the bottom screen; while it is up the shell
-    shows that screen stretched to 16:9 in the window (BattlePanel::frame's overlay request), and
+    shows that screen stretched to 16:9 in the window (frame(): AppShellHost::showGameScreen), and
     this screen draws the logo (assets/logos) top left and "PRESS START" bottom right over it,
     pulsing slowly like the game's.
 
-    Threads: read() on the emulator thread, paint() / state() on the GUI thread, all with the
+    Threads: frame() on the emulator thread, paint() / state() on the GUI thread, all with the
     shell's mutex held.
 */
 #ifndef TITLESCREEN_H
@@ -19,28 +19,33 @@
 
 #include <QImage>
 
-#include "MenuScreens.h"
+#include "AppScreen.h"
+#include "MenuScreens.h"   // (MenuReader: the game's memory)
 
-class TitleScreen : public Menu
+class TitleScreen : public AppScreen
 {
 public:
-    // Emulator thread, every frame outside a battle: true = the game shows its title screen now
-    // (the title's code loaded, its 3D on the bottom screen)
-    bool read(const MenuReader& r) override;
-    // the shell's record of what read() last said (up = its bottom screen is shown, this drawn)
-    void setUp(bool on) { isUp = on; }
-    bool up() const { return isUp; }
+    explicit TitleScreen(AppShellHost& host) : host(host) {}
+    const char* name() const override { return "title"; }
 
-    void pad(MenuHost&, const MenuPad&) override {}   // (never given input: Start is the game's)
-    // the logo and PRESS START over the whole window (c.screen; Android: inside the safe area)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
-    bool animating() override { return isUp; }   // PRESS START pulses
+    // Emulator thread, every frame (AppShell::frameOrder): the game shows its title screen now?
+    // Then its bottom screen is shown at 16:9 and this drawn; when it goes, the screen goes back.
+    void frame(const AppFrame& f) override;
+    bool up() const { return isUp; }   // (the shell's screenLocked(), isVisible() and its old paint chain)
+
+    bool visible() const override { return isUp; }
+    bool covers() const override { return true; }   // (the shell's old paint chain stops here too)
+    bool animating() override { return isUp; }      // PRESS START pulses
+    // the logo and PRESS START over the whole window (Android: inside the safe area)
+    void paint(QPainter& p, const AppView& v) override;
     // control port state.title: up, logo (found), press_start (its alpha as last painted)
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(const QJsonObject& args) override;
 
 private:
+    // the title's code loaded and its 3D on the bottom screen
+    static bool read(const MenuReader& r);
+    AppShellHost& host;
     bool isUp = false;
     QImage logo, logoScaled;   // painting thread (assets/logos, scaled once per size)
     bool logoTried = false;

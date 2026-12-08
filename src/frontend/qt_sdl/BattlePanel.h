@@ -260,7 +260,7 @@ private:
     bool pselWide = false;               // ... stretched to 16:9
     // the title screen (TitleScreen.h): the window shows its bottom screen (Black Kyurem, 3D)
     // stretched to 16:9, with the logo (assets/logos) and "PRESS START" drawn over it
-    TitleScreen titleScreen;
+    TitleScreen titleScreen{*this};   // (an App screen in the list: AppShell::screens)
 public:
     bool screenLocked() { std::lock_guard<std::mutex> lock(mutex); return titleScreen.up(); }   // the title screen: no screen switching
     // the window's screen layout: DS top-screen pixels -> window coordinates (GUI thread)
@@ -387,8 +387,8 @@ private:
     // gamepad() ..., and the walks below are called at one fixed place in each: in front of
     // everything for drawing (just under the editor's banner) and first for input. As screens
     // join, the list is split round the old chains' pieces so no order changes.
-    std::vector<AppScreen*> screens;
-    std::vector<AppScreen*> frameOrder;   // who reads the game first each frame (its own order)
+    std::vector<AppScreen*> screens{&titleScreen};
+    std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
     void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder

@@ -439,11 +439,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             pselBottom = true; pselWide = wide; stateVersion++;
         }
         else if (!opening && pselBottom) { overlayRequest = -1; pselBottom = pselWide = false; stateVersion++; }
-        // the title screen (TitleScreen.h): its bottom screen, in the window's shape like Bianca's scene
-        bool title = !s.inBattle && !s.battleLoaded && !opening && titleScreen.read(MenuReader(nds, nullptr));
-        if (title && !titleScreen.up()) { overlayRequest = +2; titleScreen.setUp(true); stateVersion++; }
-        else if (!title && titleScreen.up()) { overlayRequest = -1; titleScreen.setUp(false); stateVersion++; }
-        if (titleScreen.animating()) stateVersion++;   // "PRESS START" pulses
+        // (the title screen reads the game in frameScreens, at the end: TitleScreen::frame)
     }
     {
         // the name screen: typed keys become taps on the game's keyboard
@@ -455,13 +451,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         else if (mt == 0) inst->releaseScreen();
     }
     battle.runGame(inst, nds, s);   // the game's own screens, requests, the taps on the game, the Bag / Pokemon panels' drive
-    frameScreens(nds);   // the App screens' own reads (AppShell::frameOrder; none yet)
     // the scene (GameFacts::scene): the branch of paint() the screens are in, in its order
     if (facts.inBattle)
         facts.scene = battle.overlayVisible || battle.faintShown || (battle.state.subMenu && !battle.driveHidden) ? GameScene::BattleGameScreen : GameScene::Battle;
     else if (pselBottom) facts.scene = GameScene::StarterScene;
     else if (facts.battleLoaded) facts.scene = GameScene::BattleIntro;
     else facts.scene = facts.field ? GameScene::Field : GameScene::Other;
+    frameScreens(nds);   // the App screens' own reads (AppShell::frameOrder), with this frame's facts
 }
 
 const char* AppShell::SceneName(GameScene s)
@@ -2006,7 +2002,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         if (battle.champDemo.showing()) battle.champDemo.paintFront(p, topScreen, winW, winH, PhoneLayout()); }};
     if (!facts.inBattle)
     {
-        if (titleScreen.up()) { titleScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs); return; }
+        if (titleScreen.up()) return;   // the title screen covers the rest (drawn by the list: paintScreens)
         if (pselBottom) return;   // the window shows Bianca's scene (bottom screen): nothing over it
         if (facts.battleLoaded && (battle.state.showMessage || !battle.abilityTabs.empty()) && !battle.battleUpright)   // battle intro (sideways): the battle screen's message box (and an ability tab, also between messages)
         {

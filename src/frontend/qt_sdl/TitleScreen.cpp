@@ -26,9 +26,20 @@ bool TitleScreen::read(const MenuReader& r)
         && !(nds->PowerControl9 & (1 << 15)) && (nds->GPU.GPU2D_A.DispCnt & 8);
 }
 
-void TitleScreen::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool)
+// Moved from AppShell::frame (Refactor 6b step 6), where it ran right after Bianca's starter scene:
+// not in a battle or its intro, not in her scene (GameScene::StarterScene, set from the same check).
+void TitleScreen::frame(const AppFrame& f)
 {
-    const int winW = int(c.screen.width()), winH = int(c.screen.height());
+    const bool title = !f.game.inBattle && !f.game.battleLoaded && f.game.scene != GameScene::StarterScene
+                       && read(MenuReader(f.nds, nullptr));
+    if (title && !isUp) { host.showGameScreen(+2); isUp = true; host.redraw(); }
+    else if (!title && isUp) { host.showGameScreen(-1); isUp = false; host.redraw(); }
+    if (isUp) host.redraw();   // "PRESS START" pulses
+}
+
+void TitleScreen::paint(QPainter& p, const AppView& v)
+{
+    const int winW = v.winW, winH = v.winH;
     if (!logoTried)
     {
         logoTried = true;
@@ -85,7 +96,7 @@ QJsonObject TitleScreen::state() const
     return QJsonObject{{"name", "title"}, {"up", isUp}, {"logo", !logo.isNull()}, {"press_start", alphaShown}};
 }
 
-QString TitleScreen::act(MenuHost&, const QJsonObject& args)
+QString TitleScreen::act(const QJsonObject& args)
 {
     return QString("the title screen has no act '%1' (Start is the game's)").arg(args["act"].toString());
 }
