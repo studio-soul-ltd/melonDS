@@ -28,7 +28,7 @@
 #include "main.h"
 #include "NDS.h"
 #include "EmuThread.h"
-#include "BattlePanel.h"
+#include "AppShell.h"
 #include "IronMusic.h"
 #include "Window.h"
 #include "Config.h"

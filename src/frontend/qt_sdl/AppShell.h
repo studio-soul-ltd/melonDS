@@ -9,8 +9,8 @@
     refactor's file renames (design docs/handover/2026-12-08-refactor-6b-design.md, Q6: AppShell.h).
 */
 
-#ifndef BATTLEPANEL_H
-#define BATTLEPANEL_H
+#ifndef APPSHELL_H
+#define APPSHELL_H
 
 #include <QJsonObject>
 #include <chrono>

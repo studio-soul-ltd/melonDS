@@ -22,7 +22,7 @@
 #include <QPainterPath>
 #include <QLinearGradient>
 
-#include "BattlePanel.h"
+#include "AppShell.h"
 
 #include <QClipboard>
 #include <QRegularExpression>

@@ -26,7 +26,7 @@
 
 #include "TouchControls.h"
 #include "TouchFrame.h"
-#include "BattlePanel.h"
+#include "AppShell.h"
 #include "MenuOptions.h"
 #include "MenuTownMap.h"
 

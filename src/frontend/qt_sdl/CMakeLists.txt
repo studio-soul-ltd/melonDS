@@ -6,7 +6,7 @@ set(SOURCES_QT_SDL
     main.cpp
     main_shaders.h
     Screen.cpp
-    BattlePanel.cpp
+    AppShell.cpp
     StatTraining.cpp
     TeamPreview.cpp
     AffixScreens.cpp
