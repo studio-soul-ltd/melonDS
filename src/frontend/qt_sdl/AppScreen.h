@@ -1,7 +1,7 @@
 /*
     Duotone App screens for melonDS (GPL-3.0, same as melonDS).
 
-    An App screen is one thing the App shell (AppShell, BattlePanel.h) draws over the game and
+    An App screen is one thing the App shell (AppShell, AppShell.h) draws over the game and
     gives taps, keys and buttons to: the title, the loading screen, the Settings page, the battle
     panel ... (the glossary's word; Refactor 6b, card bw2l5rzc, design
     docs/handover/2026-12-08-refactor-6b-design.md section 2).

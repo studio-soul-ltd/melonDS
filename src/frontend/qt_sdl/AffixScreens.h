@@ -108,7 +108,7 @@ public:
     // control port: state.affix_screen
     QJsonObject state() const;
     melonDS::u32 version() const { return ver; }
-    // The species whose cry the last flip asked for (0 = none); taken once (BattlePanel plays it
+    // The species whose cry the last flip asked for (0 = none); taken once (AppShell plays it
     // through IronMusic::playCry on the emulator thread).
     int takeCry() { int c = cryReq; cryReq = 0; return c; }
     // Flip the summary's Pokemon over (front <-> back): a hop with a card flip at its top.
@@ -226,7 +226,7 @@ private:
     void showCredits();
     void hideCredits();
     // The phone layout (Android / IRON_PHONE_LAYOUT): the summary takes the whole window less the
-    // cutout (the on-screen controls are hidden meanwhile: BattlePanel::hidesControls) with a column
+    // cutout (the on-screen controls are hidden meanwhile: AppShell::hidesControls) with a column
     // of its own buttons on the right: previous / next Pokemon (the game's Up / Down) and Back (B);
     // the party card keeps clear of the controls (TouchControls::SafeArea).
 public:

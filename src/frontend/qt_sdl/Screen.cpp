@@ -75,7 +75,7 @@ const int kLogoWidth = 192;
 #ifdef __ANDROID__
 // Duotone: the name screen draws its own keys; its keyboard key (2026-11-28) asks for the phone's
 // own keyboard instead, and what that types goes to the name card like a PC keyboard
-// (BattlePanel::typeKey: letters, Backspace, Enter = Done). Suggestions are off so each letter
+// (AppShell::typeKey: letters, Backspace, Enter = Done). Suggestions are off so each letter
 // is committed at once; the card moves above the keyboard. Closing the phone's keyboard (its
 // back / hide key) brings our keys back.
 void ScreenPanel::imeCheck()
@@ -1688,78 +1688,76 @@ void ScreenPanelGL::drawScreenGL()
         // Duotone: the App shell's picture over the screens, every frame (some App screen is up in
         // every frame: the text box outside battle, the battle panel in it; the picture is
         // transparent where nothing is drawn, and rebuilt only where it changed)
+        // drawn at physical resolution (sharp on HiDPI); laid out in logical
+        // coordinates like mouse events. The OSD shader reads BGRA texels 1:1.
+        int lw = int(w / factor), lh = int(h / factor);
+        // Only some parts changed (the field popups' animation, the animated selection's rim):
+        // repaint just their area into a small picture and upload that (cards fqe2x193: the
+        // whole window's picture rebuilt every frame took the Mac to ~20 fps; i6jl46o1: an idle
+        // battle menu rebuilt it ~27 times a second for the rim on Fight). The parts and the
+        // rule they rest on: AppShell::pictureChanges.
+        const QRect part = emuInstance->appShell.pictureChanges(w, h);
+        const bool whole = !panelTexture || w != panelW || h != panelH || part == QRect(0, 0, w, h);
+        if (!whole && !part.isEmpty())
         {
-            // drawn at physical resolution (sharp on HiDPI); laid out in logical
-            // coordinates like mouse events. The OSD shader reads BGRA texels 1:1.
-            int lw = int(w / factor), lh = int(h / factor);
-            // Only some parts changed (the field popups' animation, the animated selection's rim):
-            // repaint just their area into a small picture and upload that (cards fqe2x193: the
-            // whole window's picture rebuilt every frame took the Mac to ~20 fps; i6jl46o1: an idle
-            // battle menu rebuilt it ~27 times a second for the rim on Fight). The parts and the
-            // rule they rest on: BattlePanel::pictureChanges.
-            const QRect part = emuInstance->appShell.pictureChanges(w, h);
-            const bool whole = !panelTexture || w != panelW || h != panelH || part == QRect(0, 0, w, h);
-            if (!whole && !part.isEmpty())
+            QElapsedTimer t;
+            t.start();
+            QImage img(part.size(), QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::transparent);
             {
-                QElapsedTimer t;
-                t.start();
-                QImage img(part.size(), QImage::Format_ARGB32_Premultiplied);
-                img.fill(Qt::transparent);
-                {
-                    QPainter p(&img);
-                    p.translate(-part.topLeft());
-                    p.scale(factor, factor);
-                    emuInstance->appShell.paintPicture(p, lw, lh, true);
-                }
-                glBindTexture(GL_TEXTURE_2D, panelTexture);
-                glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-                glTexSubImage2D(GL_TEXTURE_2D, 0, part.x(), part.y(), part.width(), part.height(), GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
-                emuInstance->appShell.noteOverlayPart(t.nsecsElapsed() / 1e6, part.width(), part.height());
+                QPainter p(&img);
+                p.translate(-part.topLeft());
+                p.scale(factor, factor);
+                emuInstance->appShell.paintPicture(p, lw, lh, true);
             }
-            else if (whole)
-            {
-                QElapsedTimer rebuild;   // (timed: BattlePanel::noteOverlay, state overlay_ms)
-                rebuild.start();
-                QImage img(w, h, QImage::Format_ARGB32_Premultiplied);
-                img.fill(Qt::transparent);
-                const double clearMs = rebuild.nsecsElapsed() / 1e6;
-                {
-                    QPainter p(&img);
-                    p.scale(factor, factor);
-                    emuInstance->appShell.paintPicture(p, lw, lh, false);
-                }
-                const double paintMs = rebuild.nsecsElapsed() / 1e6 - clearMs;
-                if (!panelTexture)
-                {
-                    glGenTextures(1, &panelTexture);
-                    glBindTexture(GL_TEXTURE_2D, panelTexture);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                }
-                glBindTexture(GL_TEXTURE_2D, panelTexture);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
-                emuInstance->appShell.noteOverlay(clearMs, paintMs, rebuild.nsecsElapsed() / 1e6 - clearMs - paintMs, w, h);
-                panelW = w; panelH = h;
-            }
-
-            glUseProgram(osdShader);
-            glUniform2f(osdScreenSizeULoc, w, h);
-            glUniform1f(osdScaleFactorULoc, 1.0);
-            glUniform1f(osdTexScaleULoc, 1.0);
-            glUniform2i(osdPosULoc, 0, 0);
-            glUniform2i(osdSizeULoc, panelW, panelH);
-            glBindBuffer(GL_ARRAY_BUFFER, osdVertexBuffer);
-            glBindVertexArray(osdVertexArray);
-            glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, panelTexture);
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-            glDrawArrays(GL_TRIANGLES, 0, 2*3);
-            glDisable(GL_BLEND);
-            glUseProgram(0);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, part.x(), part.y(), part.width(), part.height(), GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
+            emuInstance->appShell.noteOverlayPart(t.nsecsElapsed() / 1e6, part.width(), part.height());
         }
+        else if (whole)
+        {
+            QElapsedTimer rebuild;   // (timed: AppShell::noteOverlay, state overlay_ms)
+            rebuild.start();
+            QImage img(w, h, QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::transparent);
+            const double clearMs = rebuild.nsecsElapsed() / 1e6;
+            {
+                QPainter p(&img);
+                p.scale(factor, factor);
+                emuInstance->appShell.paintPicture(p, lw, lh, false);
+            }
+            const double paintMs = rebuild.nsecsElapsed() / 1e6 - clearMs;
+            if (!panelTexture)
+            {
+                glGenTextures(1, &panelTexture);
+                glBindTexture(GL_TEXTURE_2D, panelTexture);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            }
+            glBindTexture(GL_TEXTURE_2D, panelTexture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.constBits());
+            emuInstance->appShell.noteOverlay(clearMs, paintMs, rebuild.nsecsElapsed() / 1e6 - clearMs - paintMs, w, h);
+            panelW = w; panelH = h;
+        }
+
+        glUseProgram(osdShader);
+        glUniform2f(osdScreenSizeULoc, w, h);
+        glUniform1f(osdScaleFactorULoc, 1.0);
+        glUniform1f(osdTexScaleULoc, 1.0);
+        glUniform2i(osdPosULoc, 0, 0);
+        glUniform2i(osdSizeULoc, panelW, panelH);
+        glBindBuffer(GL_ARRAY_BUFFER, osdVertexBuffer);
+        glBindVertexArray(osdVertexArray);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, panelTexture);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glDrawArrays(GL_TRIANGLES, 0, 2*3);
+        glDisable(GL_BLEND);
+        glUseProgram(0);
     }
 
     osdUpdate();

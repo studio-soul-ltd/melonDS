@@ -32,7 +32,7 @@ public:
     struct Entry { int season, method, species, minLv, maxLv, chance; };
 
     // zones, wild tables and overworld trainers (battle_data.tsv Z / E / R lines) read again from
-    // the game data reader (GameData.h): BattlePanel calls it, under its lock, whenever the reader's
+    // the game data reader (GameData.h): AppShell calls it, under its lock, whenever the reader's
     // tables change. An area's shaking grass is shown only once all of its trainers are beaten.
     void sync();
     void setSaveFile(const std::string& path);

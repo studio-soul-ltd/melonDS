@@ -429,7 +429,7 @@ void EmuThread::run()
             if (emuInstance->hotkeyPressed(HK_SlowMoToggle)) emuInstance->slowmoToggled = !emuInstance->slowmoToggled;
 
             bool enablefastforward = emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled;
-            // Duotone: a test battle starting or being ended runs flat out, silent (BattlePanel::turbo)
+            // Duotone: a test battle starting or being ended runs flat out, silent (AppShell::turbo)
             emuInstance->ironTurbo = emuInstance->appShell.turbo();
             // Duotone co-op: in a room the host's fast forward counts for both games
             enablefastforward = emuInstance->appShell.coopFastForward(enablefastforward);

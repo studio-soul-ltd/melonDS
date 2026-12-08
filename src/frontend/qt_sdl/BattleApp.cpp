@@ -3,7 +3,7 @@
     (AppScreen.h; Refactor 6b branch 2, card bw2l5rzc; design
     docs/handover/2026-12-08-refactor-6b-design.md section 6). Entry 7 of the shell's list
     (AppShell::screens): what the shell's old paint and input chains did with the battle panel's
-    parts, moved here whole. The rest of the class: BattleScreen.h (BattleRead.cpp reads the battle, BattleScreen.cpp
+    parts, moved here whole. The rest of the class: BattlePanel.h (BattleRead.cpp reads the battle, BattlePanel.cpp
     draws it and takes its taps).
 */
 

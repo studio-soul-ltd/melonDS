@@ -11,7 +11,7 @@
     the next one comes. Exp. Share's and a double's second Pokemon queue cards of their own.
 
     An App screen (Refactor 6, branch 3): its own file and state on the App screen interface,
-    owned by the App shell (BattlePanel). Gaps the interface doesn't cover: it reads the battle's
+    owned by the battle panel (BattlePanel; the shell's until Refactor 6b, F1). Gaps the interface doesn't cover: it reads the battle's
     party from the shell's mailbox address (frame(): not an MenuReader), and it is painted inside
     the battle screen at a place the shell works out (setPlace() before paint(): the text box's top
     edge, the scale, the player's theme), so the shell keeps its part list (drawn()) and keeps

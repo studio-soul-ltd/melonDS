@@ -5,7 +5,7 @@
     Upright, the touch screen shows over the game in a shell round it: a band above with an
     emblem and the close handle, a band below, thin sides, in the style of the C-Gear (the Unova
     device the game shows on its touch screen): glossy black, a dark metal edge, cyan lights.
-    Drawn by the App shell (BattlePanel) under every other overlay; a tap on the top band closes
+    Drawn by the App shell (AppShell) under every other overlay; a tap on the top band closes
     the touch screen (the shell's). Refactor 6, branch 4: its own file (it has no state: the
     shell keeps where the touch screen is).
 */

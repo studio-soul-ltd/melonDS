@@ -316,7 +316,7 @@ private:
 
     // Duotone: battle panel, cached as a texture and redrawn when it changes
     GLuint panelTexture = 0;
-    int panelW = 0, panelH = 0;   // (its size; what changed since: BattlePanel::pictureChanges)
+    int panelW = 0, panelH = 0;   // (its size; what changed since: AppShell::pictureChanges)
 
     void osdRenderItem(OSDItem* item) override;
     void osdDeleteItem(OSDItem* item) override;

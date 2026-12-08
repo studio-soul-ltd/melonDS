@@ -6,7 +6,7 @@
 
     - Opening it. Over a screen of ours that is up (the Bag's "Use" on the Town Map, the
       party screen's Fly, MenuParty.cpp): `host.openOver(TownMap::ScreenId)`; closing it shows that screen again.
-      By itself over the map: `MenuScreens::openLocal(TownMap::ScreenId)` (BattlePanel::
+      By itself over the map: `MenuScreens::openLocal(TownMap::ScreenId)` (AppShell::
       openTownMap, the control port's `town_map`).
     - **Choosing where to fly** (the party screen's Fly: MenuParty::uncovered sends the row, party_screen.h "Fly"): call
       `TownMap::SetMode(TownMap::Fly)` right before opening it. The page then walks only the

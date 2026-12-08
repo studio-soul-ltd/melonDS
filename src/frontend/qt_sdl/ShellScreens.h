@@ -9,7 +9,7 @@
     here, holding a reference to the object and to what else it asks. A screen drawn at two depths
     gets two adapters over the same object (the Menus and their X menu's ghost, the affix screens'
     three places, Bianca's demo's two). The shell's own places (the touch screen's frame and band,
-    the co-op line, the route Pokedex's toast, the editor's banner) are AppShell's (BattlePanel.h).
+    the co-op line, the route Pokedex's toast, the editor's banner) are AppShell's (AppShell.h).
 
     Threads and the lock: as every App screen (AppScreen.h).
 */

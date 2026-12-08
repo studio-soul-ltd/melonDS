@@ -14,7 +14,7 @@
 
     IRON_APP_SIGNAL=0 (tests, the proof of the screen): never answer.
 
-    Threads: update() runs on the emulator thread (BattlePanel::frame).
+    Threads: update() runs on the emulator thread (AppShell::frame).
 */
 #ifndef APPSIGNAL_H
 #define APPSIGNAL_H

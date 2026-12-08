@@ -420,7 +420,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     if (!f.field && cur.valid) { cur.valid = false; changed = true; }   // a battle / a menu screen / leaving the map
     if (cur.valid && elapsed() > (cur.kind == KDungeon ? CardOutAt + CardOut : outAt + (cur.arrival ? ArriveOut : LetterOut)) + 0.05) { cur.valid = false; changed = true; }
     // the postcard's thumps: the Pokedex's stamp sound as each stamp lands (IronMusic::playSe, by
-    // BattlePanel: takeSounds)
+    // AppShell: takeSounds)
     if (cur.valid && cur.arrival && elapsed() < outAt)
     {
         if (stampSounds < 1 && elapsed() >= StampLandAt) { sounds.push_back({"SEQ_SE_SW_ZUKANSTUMP_01", 0.9f}); stampSounds = 1; }

@@ -1942,7 +1942,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         CloseFile(sav);
     }
     // Duotone: a save with a game in it: the quick start skips the title and continues it
-    // (BattlePanel::quickStart). It has a game when the player has a name: u16 characters at the
+    // (LoadingScreen.h, AppShell.h "quick start"). It has a game when the player has a name: u16 characters at the
     // player block (0x19400) + 4, in the first or the backup copy (+0x26000). A blank save (all
     // 0xFF) has none, and neither has one the game only set up (it formats an empty save at the
     // first boot: lots of bytes, name all 0): that one starts a new game, which the quick start's

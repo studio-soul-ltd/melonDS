@@ -3,7 +3,7 @@
     The targets and cursor, the battle screen (docked, sideways and upright), the move details,
     HP boxes, affixes and the engine's data, the ability tabs, the Bag / Pokemon side panel and
     the direct controls' screens. Members of BattlePanel (BattlePanel.h), in their own file since
-    Refactor 6, branch 5b.
+    Refactor 6, branch 5b (BattleScreen.cpp until Refactor 6b's branch 3).
 */
 
 #include <QJsonArray>
@@ -3681,7 +3681,7 @@ bool BattlePanel::directSide(int id)
     return false;
 }
 
-// (moved from BattlePanel.cpp, Refactor 6b: the battle panel's own)
+// (moved from the shell's file, Refactor 6b: the battle panel's own)
 void BattlePanel::champDemoFrame(NDS* nds, State& s)
 {
     static const bool envOff = qEnvironmentVariableIntValue("IRON_NO_BIANCA") == 1;

@@ -27,7 +27,7 @@
                            the Area tab's region = UnovaMap (the Town Map's geometry, from the ROM)
       credits              SpriteCredits (battle_data.tsv V lines): the line under the picture, the
                            card on the Forms tab, the hold card
-      cry                  IronMusic::playCry on the emulator thread (BattlePanel takes the request)
+      cry                  IronMusic::playCry on the emulator thread (AppShell takes the request)
 
     The game's data (the mailbox's +0x40 block for screen 80, dex_screen.h DexData):
       +0x00 the game's Pokedex block, +0x04 caught bits, +0x08 seen bits (256 bytes each),
@@ -83,7 +83,7 @@ const char* TabKeys[4] = {"info", "area", "forms", "cry"};
 // the screen is turned off (the game's Pokedex opens from our X menu): a test window's switch, and
 // menu_act {"act": "dex_screen", "on": false}
 bool g_dexWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_DEX");
-// the cry asked for (a species; taken by BattlePanel on the emulator thread) and how it went
+// the cry asked for (a species; taken by AppShell on the emulator thread) and how it went
 std::atomic<int> g_cry{0}, g_cryAsked{0}, g_cryPlayed{0}, g_cryFailed{0};
 
 const int ShakingGrass = 2;   // DuoEncounter's method for shaking grass
@@ -303,7 +303,7 @@ int MenuPokedexSpecies(NDS* nds)
     if (auto* cart = nds ? nds->NDSCartSlot.GetCart() : nullptr) db.loadRom(cart->GetROM(), cart->GetROMLength());
     return db.count;
 }
-// BattlePanel (emulator thread): the cry to play now (0 none), and how IronMusic::playCry went
+// AppShell (emulator thread): the cry to play now (0 none), and how IronMusic::playCry went
 int MenuPokedexTakeCry() { return g_cry.exchange(0); }
 void MenuPokedexCryResult(bool ok) { (ok ? g_cryPlayed : g_cryFailed)++; }
 

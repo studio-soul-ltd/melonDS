@@ -11,9 +11,10 @@
 
     Its own class since Refactor 6b (card bw2l5rzc; design
     docs/handover/2026-12-08-refactor-6b-design.md section 6): the code is in BattleRead.cpp
-    (reading the battle from RAM, its taps on the game), BattleScreen.cpp (drawing, taps, the
+    (reading the battle from RAM, its taps on the game), BattlePanel.cpp (drawing, taps, the
     Bag / Pokemon panels, direct controls) and BattleApp.cpp (it as an App screen, AppScreen.h:
-    entry 7 of the shell's list). The App shell (AppShell, BattlePanel.h) holds one and calls its
+    entry 7 of the shell's list); BattlePanel.h / .cpp were BattleScreen.h / .cpp until Refactor
+    6b's branch 3 (Q6). The App shell (AppShell, AppShell.h) holds one and calls its
     frame steps in today's places: read() without its lock, store() / runGame() with it; every
     input and paint comes through the list's walks. Everything runs under the shell's lock but
     read(), so the battle panel never locks anything itself.

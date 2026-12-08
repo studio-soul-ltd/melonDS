@@ -13,7 +13,7 @@
     menu's buttons). So this screen is a LOCAL one (MenuScreens::openLocal, as the route Pokedex's
     and the Town Map's own pages): nothing in the game asks for it. When the player asks for the touch screen on the map (the swap key, the phone's
     TOUCH SCREEN button) while the game's C-Gear is what it would show and no event runs, ours
-    opens instead (BattlePanel::cgearInstead). The game isn't held: every button and touch is ours
+    opens instead (AppShell::cgearInstead). The game isn't held: every button and touch is ours
     while the page is up, and it closes by itself when an event starts (a trainer's eyes) or the
     bottom screen changes.
 

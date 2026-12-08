@@ -612,7 +612,7 @@ std::vector<MenuScreenInfo>& MenuRegistry()
 MenuScreens::MenuScreens()
 {
     // a test window may turn our screens off (the game's own menus: the fallback, checked by
-    // tools/debug/menus.py); the player's setting is Duotone.MenuScreens (BattlePanel)
+    // tools/debug/menus.py); the player's setting is Duotone.MenuScreens (AppShell)
     if (qEnvironmentVariableIsSet("IRON_NO_MENUS")) enabled = false;
     if (qgetenv("IRON_MENU_PAN") == "0") panOn = false;
     themeNow = themeShown = MenuStyle::ForPlayer(false);
@@ -665,7 +665,7 @@ float MenuScreens::fieldPan() const
 bool MenuScreens::playerHead(QPointF& at, qreal& dsPx) const
 {
     if (!topShown) return false;
-    // (the co-op name tag's mapping, BattlePanel::paintCoop: the player's head at DS (127.5, 72.5);
+    // (the co-op name tag's mapping, AppShell::paintCoop: the player's head at DS (127.5, 72.5);
     // the pan moves the whole picture by pan half-widths = pan x 128 DS pixels)
     // the game's camera projected (projectPlayer); else the outdoor camera's fixed place
     // (eased: easeShown, every emulated frame)
@@ -1108,7 +1108,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
             bool running = false;
             if (MenuReader::ram(playerState))
             {
-                const u32 gd = playerState - 0x114, gsys = gd - 0xB0;   // (GameData, the game system: BattlePanel's touch-screen close reads the same)
+                const u32 gd = playerState - 0x114, gsys = gd - 0xB0;   // (GameData, the game system: AppShell's touch-screen close reads the same)
                 if (le32(&nds->MainRAM[(gsys + 0x1C) & nds->MainRAMMask]) == gd)
                     running = le32(&nds->MainRAM[(gsys + 0x18) & nds->MainRAMMask]) != 0 || nds->MainRAM[(gsys + 0x35) & nds->MainRAMMask] != 0;
             }

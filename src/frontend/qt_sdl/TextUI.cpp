@@ -946,7 +946,7 @@ void TextUI::frame(NDS* nds, bool enabled)
     }
     {
         // a shop's opening line (the Poke Mart clerk's greeting / "anything else?", the daily
-        // dealer's): the talk is the shop's before our page attaches (BattlePanel keeps it up
+        // dealer's): the talk is the shop's before our page attaches (AppShell keeps it up
         // until the clerk's script ends)
         static const char* const Openers[] = {"How may I serve you", "anything else I may do for you", "Psst! Hey, kid"};
         bool opener = false;

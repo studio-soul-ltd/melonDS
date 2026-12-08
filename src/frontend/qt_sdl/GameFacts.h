@@ -1,7 +1,7 @@
 /*
     Duotone: GameFacts, what the game is doing, as every App screen sees it (GPL-3.0, same as
     melonDS). Refactor 6b (card bw2l5rzc; design docs/handover/2026-12-08-refactor-6b-design.md
-    section 2): filled by the App shell (AppShell, BattlePanel.h) once a frame, read under its lock.
+    section 2): filled by the App shell (AppShell, AppShell.h) once a frame, read under its lock.
 */
 #ifndef GAMEFACTS_H
 #define GAMEFACTS_H

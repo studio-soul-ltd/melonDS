@@ -22,7 +22,7 @@ void Save(Config::Table& globalCfg, const Settings& s);
 
 struct FrameIn
 {
-    int context = Menu;         // Field / Menu / Raw (BattlePanel::moveContext)
+    int context = Menu;         // Field / Menu / Raw (AppShell::moveContext)
     uint32_t playerState = 0;   // the game's player state (Field), 0 = unknown
     bool stickValid = false;    // a stick was read this frame (a controller, or a test's)
     float sx = 0, sy = 0;       // its position, x right / y down, -1 .. 1

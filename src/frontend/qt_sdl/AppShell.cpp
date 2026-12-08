@@ -1,6 +1,6 @@
 /*
     Duotone battle panel for melonDS (GPL-3.0, same as melonDS).
-    See BattlePanel.h.
+    See AppShell.h.
 */
 
 #include <QJsonArray>
@@ -180,7 +180,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!sum && affixSummaryWas && affixReopenTouch) { if (!touchOverlayUp) touchToggleReq = true; affixReopenTouch = false; }
         affixSummaryWas = sum;
     }
-    // the battle (BattleScreen.h): its mailboxes, then the game's view mailbox (the shell's), then
+    // the battle (BattlePanel.h): its mailboxes, then the game's view mailbox (the shell's), then
     // the battle itself, all read WITHOUT the lock (BattlePanel::read)
     battle.readMailboxes(nds);
     writeViewMailbox(nds);
@@ -845,7 +845,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["scene"] = SceneName(facts.scene);   // (GameFacts::scene)
     o["paint_win"] = QJsonArray{paintWin.width(), paintWin.height()};   // (the window's size as paint() last laid it out)
     o["battle_loaded"] = facts.battleLoaded;
-    battle.controlState(o, nds);   // the battle's keys: its panel, the direct controls, the message, the engine's numbers (BattleScreen.cpp)
+    battle.controlState(o, nds);   // the battle's keys: its panel, the direct controls, the message, the engine's numbers (BattlePanel.cpp)
     if (u32 ps = facts.field ? routeDex.playerState(nds) : 0)
     {
         o["zone"] = int(Rd16(nds, ps));
@@ -1649,7 +1649,7 @@ bool AppShell::pageOpen() const
     return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible() && s->takesEveryTap() && !s->covers(); });
 }
 
-// The shell's own places (BattlePanel.h)
+// The shell's own places (AppShell.h)
 void AppShell::TouchFrameScreen::paint(QPainter& p, const AppView&) { TouchFrame::Paint(p, shell.touchOverlay); }
 
 bool AppShell::RouteDexScreen::visible() const

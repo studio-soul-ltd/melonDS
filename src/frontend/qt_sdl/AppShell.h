@@ -4,9 +4,9 @@
     The shell arranges the App screens drawn over the game (docs/GLOSSARY.md "App screen"): it
     holds each screen's object, calls them in order once a frame (frame(), emulator thread),
     paints them into the window's picture and hands them taps and buttons (GUI thread), all under
-    one lock (`mutex`). The battle panel itself is its own class (BattlePanel, BattleScreen.h)
-    since Refactor 6b; the shell holds one (`battle`). This file keeps its name until the
-    refactor's file renames (design docs/handover/2026-12-08-refactor-6b-design.md, Q6: AppShell.h).
+    one lock (`mutex`). The battle panel itself is its own class (BattlePanel, BattlePanel.h)
+    since Refactor 6b; the shell holds one (`battle`). Until Refactor 6b's branch 3 this file was
+    BattlePanel.h / .cpp (design docs/handover/2026-12-08-refactor-6b-design.md, Q6).
 */
 
 #ifndef APPSHELL_H
@@ -204,7 +204,7 @@ public:
 private:
     // declared first: the screens below hold references to them
     MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
-    BattlePanel battle{*this, menus};    // the battle panel (BattleScreen.h; the level-up card's MenuHost: menus)
+    BattlePanel battle{*this, menus};    // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
