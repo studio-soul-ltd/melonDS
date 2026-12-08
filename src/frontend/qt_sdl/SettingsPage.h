@@ -130,12 +130,6 @@ public:
 private:
     AppShellHost& host;
     Hits savedHits;
-    // the page's own input (the interface's calls above wrap these)
-    bool padButtons(melonDS::u32 pressed, melonDS::u32 held);   // presses / held (active high); true = changed
-    bool touch(int x, int y);
-    bool dragTo(int y);        // true = moved
-    bool lift();               // true = a drag ended
-    bool wheelBy(int steps);   // true = scrolled
     Facts facts;
     bool openNow = false;
     int tabNow = 0, cursorNow = 0;

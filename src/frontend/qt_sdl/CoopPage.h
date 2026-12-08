@@ -95,8 +95,6 @@ private:
     void activate(int index, int dir);
     void joinGame(const CoopSession::LanGame& g);
 
-    void padButtons(melonDS::u32 pressed);   // the DS buttons' presses this frame (active high)
-    void touch(int x, int y);
     bool typeKey(const QString& text, int qtKey);
 
     AppShellHost& host;

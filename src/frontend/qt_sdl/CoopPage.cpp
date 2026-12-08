@@ -32,27 +32,7 @@ void CoopPage::open(int at)
 bool CoopPage::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
     if (!openNow) return false;
-    padButtons(b.pressed);
-    host.redraw();   // (also redraws while a room is being created / joined)
-    return true;     // the game gets no buttons meanwhile
-}
-
-bool CoopPage::press(QPoint at)
-{
-    touch(at.x(), at.y());
-    host.redraw();
-    return true;   // taps elsewhere do nothing while it's open
-}
-
-bool CoopPage::key(int qtKey, const QString& text)
-{
-    if (!typeKey(text, qtKey)) return false;
-    host.redraw();
-    return true;
-}
-
-void CoopPage::padButtons(u32 pressedNow)
-{
+    const u32 pressedNow = b.pressed;
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
     if (copied && QDateTime::currentMSecsSinceEpoch() - copiedAt > 2000) copied = 0;
     // games nearby: the list as heard now (a few times a second, so rows don't jump about)
@@ -112,12 +92,24 @@ void CoopPage::padButtons(u32 pressedNow)
         if (pressedNow & BtnB) openNow = false;
     }
     if (cursor >= int(itemList().size())) cursor = 0;
+    host.redraw();   // (also redraws while a room is being created / joined)
+    return true;     // the game gets no buttons meanwhile
 }
 
-void CoopPage::touch(int x, int y)
+bool CoopPage::press(QPoint at)
 {
+    const int x = at.x(), y = at.y();
     for (size_t i = 0; i < rects.size(); i++)
         if (rects[i].contains(x, y)) { cursor = int(i); activate(int(i), x < rects[i].center().x() ? -1 : +1); break; }
+    host.redraw();
+    return true;   // taps elsewhere do nothing while it's open
+}
+
+bool CoopPage::key(int qtKey, const QString& text)
+{
+    if (!typeKey(text, qtKey)) return false;
+    host.redraw();
+    return true;
 }
 
 bool CoopPage::typeKey(const QString& text, int qtKey)

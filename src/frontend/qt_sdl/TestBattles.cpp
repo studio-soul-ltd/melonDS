@@ -861,14 +861,7 @@ void TestBattles::update(NDS* nds, const Frame& f)
 bool TestBattles::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
     if (!testOpen) return false;
-    const u32 was = ver;
-    padButtons(b.pressed);
-    if (ver != was) host.redraw();
-    return true;   // the game gets no buttons meanwhile
-}
-
-void TestBattles::padButtons(u32 pressedNow)
-{
+    const u32 was = ver, pressedNow = b.pressed;
     int n = int(testMons.size());   // rows, then Close (n)
     if (pressedNow & Up) testCursor = (testCursor + n) % (n + 1);
     if (pressedNow & Down) testCursor = (testCursor + 1) % (n + 1);
@@ -878,7 +871,8 @@ void TestBattles::padButtons(u32 pressedNow)
         if (pressedNow & BtnA) { const int i = testChoose; testChoose = -1; startTestBattle(i, testChooseSel == 1); }
         if (pressedNow & BtnB) testChoose = -1;
         if (pressedNow) ver++;
-        return;
+        if (ver != was) host.redraw();
+        return true;
     }
     if (pressedNow & (BtnL | BtnR)) { testView ^= 1; testCol = 0; }   // Battle <-> Problems
     const int cols = testView == 0 ? 1 : 2 * TestProblems + 1;   // the button | Fight, front chips, back chips
@@ -895,41 +889,15 @@ void TestBattles::padButtons(u32 pressedNow)
     if ((pressedNow & BtnY) && testView == 0 && testCursor < n) testAct(testCursor, true);   // Y: fight again
     if (pressedNow & BtnB) testOpen = false;
     if (pressedNow) ver++;
+    if (ver != was) host.redraw();
+    return true;   // the game gets no buttons meanwhile
 }
 
 // --- touches (GUI thread) ------------------------------------------------------------------------
 
 bool TestBattles::press(QPoint at)
 {
-    pressList(at.x(), at.y());
-    return true;   // it takes every touch while open
-}
-
-void TestBattles::drag(QPoint at)
-{
-    if (!testOpen || !testPress.on) return;
-    const u32 was = ver;
-    dragTo(at.y());
-    if (ver != was) host.redraw();
-}
-
-void TestBattles::release(QPoint at, bool)
-{
-    if (!testPress.on) return;
-    releaseList(at.x(), at.y());
-    host.redraw();
-}
-
-bool TestBattles::wheel(int steps)
-{
-    if (!testOpen) return false;
-    wheelBy(steps);
-    host.redraw();
-    return true;
-}
-
-void TestBattles::pressList(int x, int y)
-{
+    const int x = at.x(), y = at.y();
     // decided when lifted (release): a tap acts, a drag scrolls the list
     testPress = TestPress();
     testPress.on = true;
@@ -945,13 +913,17 @@ void TestBattles::pressList(int x, int y)
         testPress.bar = true;   // the slider: the list follows the finger along the track
         testScrollToBar(y);
     }
+    return true;   // it takes every touch while open
 }
 
-void TestBattles::dragTo(int y)
+void TestBattles::drag(QPoint at)
 {
-    if (testPress.bar) { testScrollToBar(y); return; }
+    if (!testOpen || !testPress.on) return;
+    const u32 was = ver;
+    const int y = at.y();
+    if (testPress.bar) { testScrollToBar(y); if (ver != was) host.redraw(); return; }
     int dy = y - testPress.start.y();
-    if (!testPress.dragged && std::abs(dy) < std::max<qreal>(10, testPitch * 0.2)) return;
+    if (!testPress.dragged && std::abs(dy) < std::max<qreal>(10, testPitch * 0.2)) return;   // (nothing changed)
     testPress.dragged = true;
     qreal s = std::clamp<qreal>(testPress.startScroll - dy, 0, testMaxScroll);
     if (s != testScroll) { testScroll = s; ver++; }
@@ -959,12 +931,15 @@ void TestBattles::dragTo(int y)
     testPress.samples.push_back({now, qreal(y)});
     while (testPress.samples.size() > 2 && now - testPress.samples.front().first > std::chrono::milliseconds(120))
         testPress.samples.erase(testPress.samples.begin());
+    if (ver != was) host.redraw();
 }
 
-void TestBattles::releaseList(int x, int y)
+void TestBattles::release(QPoint at, bool)
 {
+    if (!testPress.on) return;
+    const int x = at.x(), y = at.y();   // ((-1, -1): lost)
     bool tap = testOpen && !testPress.dragged && !testPress.stoppedFling && !testPress.bar && x >= 0 && y >= 0;   // (x < 0: lost)
-    if (testPress.bar) { testPress = TestPress(); ver++; return; }
+    if (testPress.bar) { testPress = TestPress(); ver++; host.redraw(); return; }
     if (testOpen && testPress.dragged && testPress.samples.size() >= 2)
     {
         // a flick: keep rolling at the finger's speed over its last ~0.1 s
@@ -982,12 +957,16 @@ void TestBattles::releaseList(int x, int y)
     testPress = TestPress();
     if (tap) testTap(x, y, held);
     ver++;
+    host.redraw();
 }
 
-void TestBattles::wheelBy(int steps)
+bool TestBattles::wheel(int steps)
 {
+    if (!testOpen) return false;
     testScroll = std::clamp<qreal>(testScroll + steps * testPitch, 0, testMaxScroll);
     ver++;
+    host.redraw();
+    return true;
 }
 
 bool TestBattles::quickTouch(int x, int y, bool& endNow)

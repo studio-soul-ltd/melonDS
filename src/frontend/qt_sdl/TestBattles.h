@@ -129,12 +129,6 @@ public:
 
 private:
     AppShellHost& host;
-    // the list's own input (the interface's calls above wrap these)
-    void padButtons(melonDS::u32 pressed);   // the DS buttons' presses this frame (active high)
-    void pressList(int x, int y);
-    void dragTo(int y);
-    void releaseList(int x, int y);   // x < 0: the touch was lost
-    void wheelBy(int steps);
     melonDS::u32 ver = 0;
     static const char* const TestProblemNames[TestProblems];   // shown
     static const char* const TestProblemWords[TestProblems];   // in test_battles.txt

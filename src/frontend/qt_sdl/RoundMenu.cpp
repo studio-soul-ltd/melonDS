@@ -334,11 +334,7 @@ void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
 
 bool RoundMenu::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
-    return padButtons(b.pressed);
-}
-
-bool RoundMenu::padButtons(u32 pressed)
-{
+    const u32 pressed = b.pressed;
     if (!open || !PhoneLayout()) return false;
     // the phone menu: the D-pad walks the tiles (Up from the top row: Close), A picks, B closes;
     // the game gets no buttons meanwhile (the PC's menu leaves them to the game, as before)
@@ -377,28 +373,8 @@ bool RoundMenu::press(QPoint at)
         host.redraw();
         return true;
     }
-    return pressOpen(at.x(), at.y());   // the open menu: a phone's decided when lifted, a PC row now
-}
-
-void RoundMenu::drag(QPoint at)
-{
-    dragTo(at.y());   // (only while open and touched)
-}
-
-void RoundMenu::release(QPoint at, bool)
-{
-    if (touch.on) releaseTouch(at.x(), at.y());   // a phone page: a tap acts, a flick rolls
-}
-
-bool RoundMenu::wheel(int steps)
-{
-    if (!open || !PhoneLayout()) return false;   // (the PC's rows don't scroll)
-    wheelBy(steps);
-    return true;
-}
-
-bool RoundMenu::pressOpen(int x, int y)
-{
+    // the open menu: a phone's decided when lifted, a PC row now
+    const int x = at.x(), y = at.y();
     if (!open) return false;
     if (PhoneLayout())
     {
@@ -425,8 +401,9 @@ bool RoundMenu::pressOpen(int x, int y)
 }
 
 // a drag scrolls the phone page's tiles (when they don't fit)
-void RoundMenu::dragTo(int y)
+void RoundMenu::drag(QPoint at)
 {
+    const int y = at.y();   // (only while open and touched)
     if (!open || !touch.on) return;
     int dy = y - touch.start.y();
     if (!touch.dragged && std::abs(dy) < std::max<qreal>(10, pitch * 0.2)) return;
@@ -439,8 +416,10 @@ void RoundMenu::dragTo(int y)
         touch.samples.erase(touch.samples.begin());
 }
 
-void RoundMenu::releaseTouch(int x, int y)
+void RoundMenu::release(QPoint at, bool)
 {
+    if (!touch.on) return;   // a phone page: a tap acts, a flick rolls
+    const int x = at.x(), y = at.y();   // ((-1, -1): lost)
     const bool isTap = open && !touch.dragged && !touch.stoppedFling && x >= 0 && y >= 0;   // (x < 0: lost)
     if (open && touch.dragged && touch.samples.size() >= 2)
     {
@@ -460,10 +439,12 @@ void RoundMenu::releaseTouch(int x, int y)
     ver++;
 }
 
-void RoundMenu::wheelBy(int steps)
+bool RoundMenu::wheel(int steps)
 {
+    if (!open || !PhoneLayout()) return false;   // (the PC's rows don't scroll)
     scroll = std::clamp<qreal>(scroll + steps * pitch, 0, maxScroll);
     ver++;
+    return true;
 }
 
 RoundMenu::Hits RoundMenu::hits() const

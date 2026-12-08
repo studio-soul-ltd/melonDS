@@ -43,19 +43,15 @@ int SettingsPage::rowCount() const
 bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
     if (!openNow) return false;
-    if (padButtons(b.pressed, b.held)) host.redraw();
-    return true;   // every button is the page's (the shell gives the game none)
-}
-
-bool SettingsPage::padButtons(u32 pressedNow, u32 held)
-{
+    const u32 pressedNow = b.pressed, held = b.held;
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
     if (creditsUp)   // the Credits page: Up / Down scroll (held: keep going), B / A back
     {
         const qreal step = (held & Down) ? 6 : (held & Up) ? -6 : 0;
         if (step != 0) scroll = std::clamp<qreal>(scroll + step * std::max<qreal>(1, pitch / 120), 0, scrollMax);
         if (pressedNow & (BtnB | BtnA)) creditsUp = false;
-        return pressedNow || step != 0;
+        if (pressedNow || step != 0) host.redraw();
+        return true;
     }
     const u32 BtnL = 1 << 9, BtnR = 1 << 8;
     if (pressedNow & BtnL) { tabNow = (tabNow + Tabs - 1) % Tabs; cursorNow = 0; }
@@ -69,7 +65,8 @@ bool SettingsPage::padButtons(u32 pressedNow, u32 held)
     }
     else if (cursorNow == n && (pressedNow & BtnA)) openNow = false;
     if (pressedNow & BtnB) openNow = false;
-    return pressedNow != 0;
+    if (pressedNow) host.redraw();
+    return true;   // every button is the page's (the shell gives the game none)
 }
 
 bool SettingsPage::wantsPoint(QPoint at) const
@@ -80,8 +77,11 @@ bool SettingsPage::wantsPoint(QPoint at) const
     return false;
 }
 
-bool SettingsPage::touch(int x, int y)
+bool SettingsPage::press(QPoint at)
 {
+    // every touch is the page's while it's open
+    host.redraw();
+    const int x = at.x(), y = at.y();
     if (creditsUp)   // the Credits page: Back, else a drag scrolls it
     {
         if (creditsBackRect.contains(x, y)) { creditsUp = false; return true; }
@@ -101,48 +101,23 @@ bool SettingsPage::touch(int x, int y)
     return true;   // taps elsewhere do nothing while it's open
 }
 
-bool SettingsPage::press(QPoint at)
-{
-    touch(at.x(), at.y());
-    host.redraw();
-    return true;   // every touch is the page's while it's open
-}
-
 void SettingsPage::drag(QPoint at)
 {
-    if (dragTo(at.y())) host.redraw();
+    if (!creditsPress.on || !creditsUp) return;   // (the Credits page scrolled by a drag)
+    scroll = std::clamp<qreal>(creditsPress.scroll0 - (at.y() - creditsPress.y0), 0, scrollMax);
+    host.redraw();
 }
 
 void SettingsPage::release(QPoint, bool)
 {
-    lift();
+    creditsPress.on = false;   // (the drag ends)
 }
 
 bool SettingsPage::wheel(int steps)
 {
-    if (!wheelBy(steps)) return false;
-    host.redraw();
-    return true;
-}
-
-bool SettingsPage::dragTo(int y)
-{
-    if (!creditsPress.on || !creditsUp) return false;
-    scroll = std::clamp<qreal>(creditsPress.scroll0 - (y - creditsPress.y0), 0, scrollMax);
-    return true;
-}
-
-bool SettingsPage::lift()
-{
-    if (!creditsPress.on) return false;
-    creditsPress.on = false;
-    return true;
-}
-
-bool SettingsPage::wheelBy(int steps)
-{
     if (!creditsShown()) return false;
     scroll = std::clamp<qreal>(scroll + steps * pitch * 0.25, 0, scrollMax);
+    host.redraw();
     return true;
 }
 

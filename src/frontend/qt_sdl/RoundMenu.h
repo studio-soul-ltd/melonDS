@@ -125,11 +125,6 @@ private:
     Hits savedHits;
     void paintButton(QPainter& p);       // the button itself (layout() placed it)
     void paintOpen(QPainter& p, int winW, int winH, bool shown);
-    bool padButtons(melonDS::u32 pressed);   // presses this frame (active high); true = all taken
-    bool pressOpen(int x, int y);        // an open menu's touch
-    void dragTo(int y);
-    void releaseTouch(int x, int y);     // x < 0: the touch was lost
-    void wheelBy(int steps);
     bool atTop = false;                  // the PC's rows hang below the button (it's at the top)
     QRect buttonRect, itemRects[Items];
     Situation now() const;
