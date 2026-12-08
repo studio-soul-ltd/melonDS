@@ -18,7 +18,7 @@
 
 namespace IronFx
 {
-Fade DecodeFade(melonDS::u16 mb)
+static Fade DecodeFade(melonDS::u16 mb)
 {
     Fade f;
     const int factor = std::min(16, mb & 0x1F);

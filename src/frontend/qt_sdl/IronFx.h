@@ -36,7 +36,6 @@ struct Fade
     int white = 0, black = 0;
     bool full() const { return white >= 16 || black >= 16; }   // the screen is all white or all black
 };
-Fade DecodeFade(melonDS::u16 masterBrightness);
 // The top / bottom screen's fade: engine A is on the top screen while POWCNT1 bit 15 is set,
 // engine B otherwise (the game swaps them)
 Fade TopFade(melonDS::NDS* nds);
