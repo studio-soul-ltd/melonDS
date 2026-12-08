@@ -13,8 +13,8 @@
     (LoadingScreen: the front of the shell's list, covering everything) and its fade
     (LoadingFade: the back of the list, under every other screen, design D2). Two needs are still
     the shell's own calls: it is up because of the shell's view of the field (step()), and it
-    drives the DS buttons itself (drive(): in gamepad(), next to the route Pokedex's zone update
-    it needs).
+    holds the DS buttons back (drive(): in gamepad(), next to the route Pokedex's zone update
+    step() needs).
 
     Threads: begin() / step() / drive() on the emulator thread, paint() / state() on the GUI
     thread, all with the shell's mutex held.
@@ -34,7 +34,7 @@ public:
     explicit LoadingScreen(AppShellHost& host) : host(host) {}
     const char* name() const override { return "loading"; }
     // Emulator thread, once when the game has just been loaded: on = continue the save under the cover
-    void begin(bool on) { isUp = on; frameCount = onMapFrames = 0; continueSeen = continueGone = false; }
+    void begin(bool on) { isUp = on; frameCount = onMapFrames = 0; }
     bool up() const { return isUp; }
     // the cover fading out after it went (LoadingFade::paint ends it)
     bool fading() const { return fadeClock.isValid(); }
@@ -43,10 +43,9 @@ public:
     bool step(bool onMap, bool battle);
     bool endedOnMap() const { return onMapFrames > 20; }   // (why it ended: on the map, or gave up)
     int frames() const { return frameCount; }
-    // Emulator thread, every frame while up: the DS buttons (active low). A every 12 frames (held 4)
-    // until Continue's screen has gone (then never again: no press may reach the map; see the .cpp);
-    // the player's own buttons wait meanwhile
-    void drive(melonDS::NDS* nds, melonDS::u32& mask, bool inField);
+    // Emulator thread, while up: the DS buttons (active low): none at all, the player's own wait
+    // meanwhile (the ROM continues the save by itself; the .cpp says why no A)
+    void drive(melonDS::u32& mask) const;
 
     bool visible() const override { return isUp; }
     bool covers() const override { return true; }
@@ -69,7 +68,6 @@ private:
     AppShellHost& host;
     bool isUp = false;
     int frameCount = 0, onMapFrames = 0;
-    bool continueSeen = false, continueGone = false;   // Continue's proc: has run / has ended (drive)
     QElapsedTimer fadeClock;   // the cover fading out (invalid = not fading)
     QImage logo, logoScaled;   // painting thread (assets/logos, scaled once per size)
     bool logoTried = false;

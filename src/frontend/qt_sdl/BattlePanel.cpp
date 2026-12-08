@@ -1205,10 +1205,10 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     // quick_continue.cpp reads as "skip the introduction" (a new game only: Nate, a boy, and Hugh)
     if (skipIntro && nds->NumFrames < 600) mask &= ~(1u << 2);
     if (buttonsScreens(nds, mask, frontPart)) return;   // the list's part in front of the old chain
-    if (loadingScreen.up())   // quick start: the loading screen presses A (LoadingScreen::drive)
+    if (loadingScreen.up())   // quick start: the loading screen holds every button back (LoadingScreen::drive)
     {
         routeDex.update(nds, 0xFFF, facts.inBattle);   // (tracks the zone: how it knows we're on the map)
-        loadingScreen.drive(nds, mask, routeDex.inField());
+        loadingScreen.drive(mask);
         return;
     }
     if (xPressFrames > 0)   // openXMenu(): the game's X, held 4 frames

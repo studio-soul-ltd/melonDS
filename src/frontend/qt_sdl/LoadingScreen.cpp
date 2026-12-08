@@ -9,7 +9,6 @@
 #include <QDateTime>
 #include <QDir>
 
-#include "DsRam.h"
 #include "PanelStyle.h"
 
 using namespace melonDS;
@@ -29,38 +28,20 @@ bool LoadingScreen::step(bool onMap, bool battle)
     return false;
 }
 
-// Whether the game's proc chain holds Continue's proc. GFL proc manager at *0x02141858 (Duotone's
-// src/code/save/quick_continue.cpp): +8 the first proc; a proc: +0 its functions, +4 its overlay,
-// +0x1C its child. Continue = overlay 162's functions 0x021A1920 (the proc the boot queues for a save
-// with a game). Traced 2026-12-08 on the dev save: boot proc 0x02092BF4 (child: the app check), then
-// Continue (frames 303-499), then the game itself (0x02090010) takes Continue's place.
-static bool ContinueRunning(NDS* nds)
+// No button at all, the player's own included (card gst1wl17, 2026-12-08). The A presses this used to
+// make (every 12 frames until inField) date from the first quick start (2026-11-25), which pressed
+// through the logos, the title and the main menu. Minutes later the ROM's boot hook
+// (src/code/save/quick_continue.cpp, "Straight into the game") began queueing Continue's proc itself
+// whenever quick start can run (SkipTitle on, so L + R is never held at boot), and Continue's proc
+// goes on to the map with no input. The app check before it (AppSignal.cpp) is answered through its
+// mailbox. So the presses only did harm: inField comes from a zone mailbox found by a RAM scan every
+// 120 frames, so the map took input for up to ~2 s before they stopped, and an A there talked to
+// whoever the player faced (the dev save's Gym cleaner said his after-battle line by itself).
+// Anything that would wait for A under the cover (a save error message, say) is now shown to the
+// player when the cover gives up (5400 frames) instead of being pressed through unseen.
+void LoadingScreen::drive(u32& mask) const
 {
-    constexpr u32 ProcMgr = 0x02141858, ContinueFuncs = 0x021A1920, ContinueOverlay = 162;
-    auto inRam = [](u32 a) { return a >= 0x02000000 && a < 0x02400000; };
-    u32 proc = Rd32(nds, ProcMgr);
-    if (!inRam(proc)) return false;
-    proc = Rd32(nds, proc + 8);
-    for (int depth = 0; depth < 8 && inRam(proc); depth++, proc = Rd32(nds, proc + 0x1C))
-        if (Rd32(nds, proc) == ContinueFuncs && Rd32(nds, proc + 4) == ContinueOverlay) return true;
-    return false;
-}
-
-// No press may ever reach the map (card gst1wl17): an A on the map talks to whoever the player
-// faces, so a save made facing a person, a sign or an item ball ran its script by itself. Stopping at
-// inField alone left a gap: the zone mailbox is found by a RAM scan only every 120 frames, so the map
-// took input for up to ~2 s before inField. The map can only follow Continue's proc (it takes its
-// place), so once Continue has run and gone, A stops for good; the game's map proc starts with A
-// already up, so nothing pressed earlier counts as a new press on the map. Until Continue shows, A
-// goes on as before (anything the game shows first); inField stays as a second stop.
-void LoadingScreen::drive(NDS* nds, u32& mask, bool inField)
-{
-    const u32 BtnA = 1 << 0;
-    const bool continueNow = ContinueRunning(nds);
-    if (continueNow) continueSeen = true;
-    else if (continueSeen) continueGone = true;
     mask = 0xFFF;
-    if (!continueGone && !inField && frameCount % 12 < 4) mask &= ~BtnA;
 }
 
 void LoadingScreen::paint(QPainter& p, const AppView& v)
