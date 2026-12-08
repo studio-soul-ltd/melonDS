@@ -1322,7 +1322,7 @@ bool AppShell::wantsPoint(int x, int y)
     if (bannerClock.isValid() && bannerRect.contains(x, y)) return true;   // the editor's banner (D5: drawn over the rest, asked first)
     if (const WalkEnd e = pointScreens(QPoint(x, y), titlePart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
     if (teamPreview.shown() || newGame.shown() || menus.shown() || caught.shown()) return true;   // Pick four / the setup page / our menus / the caught screen: every touch is the screen's
-    if (affixScreens.shown() && affixScreens.covers(x, y)) return true;   // the summary / party affix screens (tabs; the rest does nothing)
+    if (affixScreens.shown() && !facts.inBattle) return affixScreens.covers(x, y);   // the summary / party affix screens (tabs; the rest is the game's: D9)
     if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close)
     if (facts.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
     if (facts.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
@@ -1601,19 +1601,24 @@ bool AppShell::click(int x, int y)
     battle.lastInputPad = false;   // (a tap: a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
     took.press.clear();
-    if (pressScreens(QPoint(x, y), loadingPart)) return true;   // the loading cover: every tap is its own (D1)
+    if (const WalkEnd e = pressScreens(QPoint(x, y), loadingPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the loading cover: every tap is its own (D1)
     if (bannerClock.isValid() && bannerRect.contains(x, y))   // the editor's banner, drawn over the rest: the editor opens its event (D5)
     {
         bannerClicks++; bannerClickedEvent = bannerEvent;
         bannerClock.invalidate(); bannerRect = QRect(); stateVersion++;
         return true;
     }
-    if (pressScreens(QPoint(x, y), titlePart)) return true;   // (the title: takes no tap)
+    if (const WalkEnd e = pressScreens(QPoint(x, y), titlePart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the title covers: a tap is the game's (D9)
     if (menus.shown()) { menus.press(x, y); return true; }       // our menu screens: decided when lifted
     if (newGame.shown()) { newGame.press(x, y); return true; }   // the setup page: decided when lifted
     if (teamPreview.shown()) { teamPreview.press(x, y); return true; }   // Pick four: decided when lifted
     if (caught.shown()) return caught.click(x, y, textUI);   // the caught screen (its keys: typed when lifted)
-    if (affixScreens.shown() && affixScreens.covers(x, y)) { affixScreens.press(x, y); return true; }   // Engine 9: the summary's tabs
+    if (affixScreens.shown() && !facts.inBattle)   // Engine 9: the summary / party card covers: its tabs, else the game's (D9)
+    {
+        if (!affixScreens.covers(x, y)) return false;
+        affixScreens.press(x, y);
+        return true;
+    }
     if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }   // portrait: slide the touch screen down
     if (placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
     if (facts.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
@@ -1635,15 +1640,15 @@ bool AppShell::click(int x, int y)
     // the co-op page, the VS prompt (Accept / Decline answer the challenge; D8 b: in front of the
     // two pages behind it), Test battles' list (decided when lifted), the Settings page (front to
     // back); an open page takes every touch
-    if (pressScreens(QPoint(x, y), pagesPart)) return true;
+    if (const WalkEnd e = pressScreens(QPoint(x, y), pagesPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
     // a test battle's panel (top left): tick a problem of the tested Pokemon, or end the battle
     // (not under the phone menu's card: the tap is the card's. An order patch, not visibility: the
     // bar is drawn under the card, and this chain asks it before the round menu, the list's order
     // the other way round; branch 2's one walk ends it)
-    if (!(roundMenu.isOpen() && PhoneLayout()) && pressScreens(QPoint(x, y), quickPart)) return true;
+    if (!(roundMenu.isOpen() && PhoneLayout()) && pressScreens(QPoint(x, y), quickPart) == WalkEnd::Taken) return true;
     // the round button (in battle its menu, on the map the X menu), then the open menu: where it
     // shows (RoundMenu::visible: on the map, and in battle with only Debug report there)
-    if (pressScreens(QPoint(x, y), roundPart)) return true;
+    if (pressScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;
     if (!facts.inBattle) return textUI.click(x, y);
     return battle.pressBattle(x, y);   // the battle's own taps: >>, A through messages, its buttons (BattleScreen.cpp)
 }
@@ -2138,19 +2143,22 @@ AppShell::Walked AppShell::walk(Part piece, Ask ask, bool askHidden) const
         if (!shown && !askHidden) continue;
         if (ask(*s)) return {WalkEnd::Taken, s};
         if (!shown) continue;
-        if (s->takesEveryTap()) return {WalkEnd::Stopped, s};   // (nothing behind it is asked)
-        if (s->covers()) return {WalkEnd::Passed, s};           // (this piece's walk ends; its old chain goes on until branch 2)
+        // nothing behind it is asked (D9: what a cover doesn't take goes to the game, never to a
+        // screen it hides; the title covers and takes nothing)
+        if (s->takesEveryTap() || s->covers()) return {WalkEnd::Stopped, s};
     }
     return {};
 }
 
-bool AppShell::pressScreens(QPoint at, Part piece)
+AppShell::WalkEnd AppShell::pressScreens(QPoint at, Part piece)
 {
     const Walked w = walk(piece, [&](AppScreen& s) { return s.press(at); });
-    if (w.end != WalkEnd::Taken) return false;
-    pressOwner = w.by;
-    took.press = w.by->name();
-    return true;
+    if (w.end == WalkEnd::Taken)
+    {
+        pressOwner = w.by;
+        took.press = w.by->name();
+    }
+    return w.end;
 }
 
 AppShell::WalkEnd AppShell::pointScreens(QPoint at, Part piece) const

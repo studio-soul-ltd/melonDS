@@ -422,15 +422,14 @@ private:
     void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder
     // the piece's entries, back to front from the front-most visible one that covers the rest
     void paintScreens(QPainter& p, int winW, int winH, Part piece);
-    // How an input walk ended: no screen took it (or a visible cover ended this piece's walk: its
-    // old chain goes on) / a screen took it / a visible every-tap screen stopped it (nothing behind
-    // gets it; a key still goes on to the emulator: the window's)
+    // How an input walk ended: no screen took it / a screen took it / a visible every-tap screen or
+    // cover stopped it (nothing behind gets it; a key still goes on to the emulator: the window's)
     enum class WalkEnd { Passed, Taken, Stopped };
     struct Walked { WalkEnd end = WalkEnd::Passed; AppScreen* by = nullptr; };   // (by: who took / stopped / covered)
     // THE input walk (review S2): front to back over the piece's visible screens (and hidden ones
     // with askHidden: the buttons), the first whose ask(screen) is true takes it; a visible screen
     // that takesEveryTap() stops it; one that covers() ends it. Each walk below is a wrapper:
-    bool pressScreens(QPoint at, Part piece);                               // taken: drag / release go to it
+    WalkEnd pressScreens(QPoint at, Part piece);                            // taken: drag / release go to it
     WalkEnd pointScreens(QPoint at, Part piece) const;                      // wantsPoint (before a phone's on-screen controls)
     bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask, Part piece);   // true = every button taken
     bool wheelScreens(int steps, Part piece);                               // true = taken or stopped (an every-tap screen takes every step)
