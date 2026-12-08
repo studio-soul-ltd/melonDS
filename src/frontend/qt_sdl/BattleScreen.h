@@ -522,7 +522,11 @@ private:
     // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
     void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
     State read(melonDS::NDS* nds);                // emulator thread, NO lock: this frame's snapshot
-    void readShared(melonDS::NDS* nds, State& s); // emulator thread, NO lock: shared battles, the engine, effects, sprites
+    // emulator thread, NO lock: shared battles, the engine, effects, sprites. opening = the battle's
+    // white opening is on (CoopWait::step: its card says the wait then, not the message box).
+    // Returns "Waiting for <partner>..." while our game waits for the other's in a shared battle
+    // (the opening included), empty otherwise
+    QString readShared(melonDS::NDS* nds, State& s, bool opening);
     void storeSprites(const State& s);            // lock held: the sprites read, the hold's card
     bool differs(const State& s) const;           // lock held: the read differs from the snapshot (redraw)
     void recordEvents(const State& s, int id) const;   // lock held: the flight recorder's battle lines

@@ -43,6 +43,7 @@
 #include "TitleScreen.h"
 #include "LoadingScreen.h"
 #include "VsPrompt.h"
+#include "CoopWait.h"
 #include "LevelUpCard.h"
 #include "StoryPages.h"
 #include "TestBattles.h"
@@ -206,6 +207,9 @@ private:
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
     VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); }};
+    // a shared battle's white opening: "Waiting for <partner>..." while our game waits there
+    // (CoopWait.h; the list's entry 7a, just in front of the BattlePanel: draw only)
+    CoopWait coopWait;
     QSize paintNow;                      // the size the running paint() lays out (a recording's or a shot's too)
     QSize paintWin;                      // the window paint() last drew (the phone pop-up's card)
     // the summary opened with the touch screen overlay up: it slides away (the card is on the top
@@ -395,7 +399,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the piece of the
     // list that sits there (a Part, named below): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &coopWait, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
     // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1).
     // Until branch 2 it holds only the title: the other listed screens' frame steps are still
     // called by hand at their places in frame(), between the shell's own steps (the loading
@@ -407,6 +411,7 @@ private:
     // made (a piece not in the list in that order stops the app: part()).
     struct Part { const AppScreen* first; const AppScreen* last; };
     const Part fadePart{&loadingFade, &loadingFade};       // the back: the loading cover's fade
+    const Part waitPart{&coopWait, &coopWait};             // a shared battle's white opening: the wait card
     const Part quickPart{&testQuick, &testQuick};          // a test battle's quick bar (in battle)
     const Part notePart{&reportNote, &roundMenu};          // "Report saved", the round button and its menu (paintMenu)
     const Part roundPart{&roundMenu, &roundMenu};          // the round button and its menu (input)

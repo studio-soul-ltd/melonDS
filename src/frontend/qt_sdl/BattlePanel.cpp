@@ -218,9 +218,14 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     else { eventSeen = false; eventIdleFrames = 0; facts.fieldEvent = true; }
 
-    battle.readShared(nds, s);   // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
+    // a shared battle's white opening (CoopWait.h): its phase first, so the battle's read knows
+    // whether the wait card or the message box says the wait
+    const bool opening = coopWait.step(s.battleLoaded, s.inBattle, IronFx::TopFade(nds).white >= 16);
+    // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
+    const QString waitLine = battle.readShared(nds, s, opening);
     if (nds->GetNDSSaveLength() > 0x19421) rosaSave = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the cards' colours)
     std::lock_guard<std::mutex> lock(mutex);
+    coopWait.update(waitLine);   // (its card: shown, line, timers, under the lock)
     battle.storeSprites(s);   // (the sprites a hold can credit; the hold's card)
     if (battle.differs(s) || onMap != facts.field) stateVersion++;
     // the flight recorder (IronDebug.h): battles, the panel's screens
@@ -891,6 +896,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     }
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
+    o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
     // the shell's old chains); the tap tests of the list's order (tools/debug/app_order.py)
@@ -1936,7 +1942,9 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     {
         if (titleScreen.up()) return;   // the title screen covers the rest (drawn by the list: paintScreens)
         if (pselBottom) return;   // the window shows Bianca's scene (bottom screen): nothing over it
-        if (facts.battleLoaded && (battle.state.showMessage || !battle.abilityTabs.empty()) && !battle.battleUpright)   // battle intro (sideways): the battle screen's message box (and an ability tab, also between messages)
+        const bool introWide = facts.battleLoaded && (battle.state.showMessage || !battle.abilityTabs.empty()) && !battle.battleUpright;
+        const bool intro = introWide || (facts.battleLoaded && battle.state.showMessage);
+        if (introWide)   // battle intro (sideways): the battle screen's message box (and an ability tab, also between messages)
         {
             const qreal cm = TouchControls::CornerMargin() * 0.4;
             const QRectF area = TouchControls::FullArea(winW, winH).adjusted(cm, cm, -cm, -cm);
@@ -1949,7 +1957,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             for (auto& r : battle.buttonRects) r = QRect();   // (nothing to tap yet)
             for (auto& sh : battle.buttonShapes) sh = QPainterPath();
         }
-        else if (facts.battleLoaded && battle.state.showMessage)   // battle intro: the message where the battle shows it
+        else if (intro)   // battle intro: the message where the battle shows it
         {
             QRectF area = safe;
             if (battle.battleUpright)   // upright: in the battle's area under the DS's view, as in battle
@@ -1966,7 +1974,10 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             battle.paintMessage(p, d.msg, d);
             p.restore();
         }
-        else
+        // a shared battle's white opening: the wait card, in front of the battle's message and
+        // behind the text box (the list's entry, at its place)
+        paintScreens(p, winW, winH, waitPart);
+        if (!intro)
         {
             textUI.paint(p, winW, winH, safe);
             if (!placeBanner.enabled()) routeDex.paintToast(p, winW, winH);   // (place banners off: the game's band + the old NEW toast)
@@ -2086,7 +2097,7 @@ void AppShell::frameScreens(NDS* nds)
 AppShell::AppShell()
 {
     size_t a = 0, b = 0;
-    for (const Part& piece : {fadePart, quickPart, notePart, roundPart, pagesPart, titlePart, loadingPart, frontPart})
+    for (const Part& piece : {fadePart, waitPart, quickPart, notePart, roundPart, pagesPart, titlePart, loadingPart, frontPart})
         part(piece, a, b);
 }
 

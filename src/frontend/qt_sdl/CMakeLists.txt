@@ -18,6 +18,7 @@ set(SOURCES_QT_SDL
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp
+    CoopWait.cpp
     LevelUpCard.cpp
     StoryPages.cpp
     RoundMenu.cpp

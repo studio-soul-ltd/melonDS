@@ -26,6 +26,7 @@
 
 #include "TextUI.h"
 #include "PanelStyle.h"
+#include "IronFx.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PokeSprite.h"
@@ -4198,10 +4199,9 @@ bool TextUI::readStarter(NDS* nds, Starter& st)
     else if (pselChosen) st.step = (int)PselAsk - 1;
     else if (st.step < (int)PselChoose || st.step > (int)PselAsk) return false;
     // the game's fade (master brightness of the top screen's engine: mode 1 = to white, 2 = to black)
-    u16 mb = (nds->PowerControl9 & (1 << 15)) ? nds->GPU.GPU2D_A.MasterBrightness : nds->GPU.GPU2D_B.MasterBrightness;
-    int factor = std::min(16, mb & 0x1F);
-    if ((mb >> 14) == 1) st.white = factor;
-    else if ((mb >> 14) == 2) st.black = factor;
+    const IronFx::Fade fade = IronFx::TopFade(nds);
+    st.white = fade.white;
+    st.black = fade.black;
     st.valid = true;
     return true;
 }
