@@ -14,8 +14,7 @@
     Two App screens (AppScreen.h; Refactor 6b step 6) on one object: the list (TestBattles, entry
     17 of the shell's list, AppShell::screens: every tap and DS button its own while open) and
     the in-battle panel (TestQuickBar below, entry 13: drawn and tapped behind the round menu).
-    Owned by the App shell, which still asks them at today's places in its old chains (no order
-    changes). What stays the shell's: the wild battle itself (wild(): the co-op session's test
+    Owned by the App shell, which walks them with the rest of the list. What stays the shell's: the wild battle itself (wild(): the co-op session's test
     wild), the round button's menu (started(): it closes), the drive through "End test battle"'s
     menus and messages (ending(): the shell's requests and A taps). It reads the game just after
     the battle's read (frame(), AppShell::frameAfterRead). Like the Settings page it takes the shell's raw button edges (AppButtons),
@@ -213,7 +212,8 @@ public:
     // the battle panel's sub-menu is up (the panel hides) / where it starts upright (else -1)
     void place(bool subMenu, qreal regionTop) { placeSubMenu = subMenu; placeRegionTop = regionTop; }
 
-    bool visible() const override { return list.fighting() && host.game().inBattle; }   // (paintQuick hides it at the rest)
+    // in battle, not over the game's own Bag / Pokemon screen (GameScene::BattleGameScreen); paintQuick hides it at the rest
+    bool visible() const override { return list.fighting() && host.game().scene == GameScene::Battle; }
     AppArea area() const override { return AppArea::Full; }
     void paint(QPainter& p, const AppView& v) override { list.paintQuick(p, v.area, v.game.inBattle, placeSubMenu, placeRegionTop); }
     // (no saveHits / restoreHits: the rects it paints are the list's, and TestBattles keeps them)

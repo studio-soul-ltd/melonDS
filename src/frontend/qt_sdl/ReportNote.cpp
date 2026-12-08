@@ -33,6 +33,7 @@ bool ReportNote::visible() const
 void ReportNote::paint(QPainter& p, const AppView&)
 {
     if (!until) return;
+    p.setRenderHint(QPainter::Antialiasing);
     const QRect button = round.button();
     const int buttonD = round.buttonSize();
     QFont font = p.font();

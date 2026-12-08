@@ -56,6 +56,7 @@
 #include "GameFacts.h"
 #include "AppScreen.h"
 #include "BattleScreen.h"
+#include "ShellScreens.h"
 #include <QRect>
 #include <vector>
 
@@ -70,7 +71,7 @@ namespace melonDS { class NDS; }
 class AppShell : private AppShellHost
 {
 public:
-    AppShell();   // (checks every piece of the list of App screens: Part)
+    AppShell() = default;
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
@@ -221,7 +222,6 @@ private:
     melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
     QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
     PictureTicks pictureSeen{}, picturePainted{};   // (pictureChanges: the ticks it read last; the window's picture's)
-    void paintMenu(QPainter& p, int winW, int winH);
 
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
     // "Test battles" (feature menu, Settings -> More, or the B key): the developers' sprite checklist (TestBattles.h)
@@ -397,56 +397,97 @@ private:
 
     melonDS::u32 lastPad = 0xFFF;
 
-    // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
-    // Back to front (design section 4's order). Today's screens move onto the interface one by one
-    // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
-    // gamepad() ..., so each walk is called at fixed places in those chains, for the piece of the
-    // list that sits there (a Part, named below): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &battle, &coopWait, &testQuick, &reportNote, &roundMenu, &settingsPage, &tests, &vsPrompt, &coopPage, &titleScreen, &loadingScreen};
-    // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1):
-    // two hand-written lists the shell runs at two points of frame(), between its own steps, so
-    // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
-    // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote};
-    // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen};
-    // A piece of the list: first..last, both in it, first behind last (until branch 2 deletes the
-    // old chains). Every piece the shell walks is one of these; each is checked as the shell is
-    // made (a piece not in the list in that order stops the app: part()).
-    struct Part { const AppScreen* first; const AppScreen* last; };
-    const Part fadePart{&loadingFade, &loadingFade};       // the back: the loading cover's fade
-    const Part battlePart{&battle, &battle};               // the battle panel (its intro's message, the battle)
-    const Part waitPart{&coopWait, &coopWait};             // a shared battle's white opening: the wait card
-    const Part quickPart{&testQuick, &testQuick};          // a test battle's quick bar (in battle)
-    const Part notePart{&reportNote, &roundMenu};          // "Report saved", the round button and its menu (paintMenu)
-    const Part roundPart{&roundMenu, &roundMenu};          // the round button and its menu (input)
-    const Part pagesPart{&settingsPage, &coopPage};        // the Settings page, Test battles, the VS prompt, the co-op page
-    const Part titlePart{&titleScreen, &titleScreen};      // (paint: drawn last, over the old chain)
-    const Part loadingPart{&loadingScreen, &loadingScreen};   // (paint: the whole window while it is up)
-    const Part frontPart{&titleScreen, &loadingScreen};    // in front of the old chains (input)
-    void part(Part piece, size_t& a, size_t& b) const;     // its places in the list
-    AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
-    struct { std::string press, wheel, key, buttons; } took;   // the screen that took the last of each ("" = none; buttons: the last held ones; state.input_took)
+    // The DS buttons the route Pokedex's place takes and the shell's own field steps behind it
+    // (Select + L, its page, our Town Map, the story's pages, the Credits page): RouteToastScreen
+    bool fieldButtons(melonDS::NDS* nds, melonDS::u32& mask);
+
+    // --- The shell's own places in the list (design section 3, "What stays in the shell") ---
+    // Their state stays the shell's; each is a small App screen over it (nested: it reads the
+    // shell's fields). For C++ beginners: a class declared inside another may use its private members.
+    class ShellPlace : public AppScreen
+    {
+    public:
+        explicit ShellPlace(AppShell& shell) : shell(shell) {}
+    protected:
+        AppShell& shell;
+    };
+    // 2: portrait, the touch screen's frame (TouchFrame.h): drawn at the back (draw only)
+    class TouchFrameScreen : public ShellPlace
+    {
+    public:
+        using ShellPlace::ShellPlace;
+        const char* name() const override { return "touch_frame"; }
+        bool visible() const override { return !shell.touchOverlay.isEmpty(); }
+        void paint(QPainter& p, const AppView& v) override;
+    };
+    // 9: the old NEW toast (place banners off: the game's band and the toast) and the route
+    // Pokedex's buttons, with the shell's field steps behind them (fieldButtons)
+    class RouteToastScreen : public ShellPlace
+    {
+    public:
+        using ShellPlace::ShellPlace;
+        const char* name() const override { return "route_toast"; }
+        bool visible() const override;
+        void paint(QPainter& p, const AppView& v) override;
+        bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override { (void)b; return shell.fieldButtons(f.nds, mask); }
+    };
+    // 10: the co-op status line, its toasts and the partner's name tag over the field (draw only)
+    class CoopLineScreen : public ShellPlace
+    {
+    public:
+        using ShellPlace::ShellPlace;
+        const char* name() const override { return "coop_line"; }
+        bool visible() const override;
+        void paint(QPainter& p, const AppView& v) override { shell.paintCoop(p, v.winW, v.winH); }
+    };
+    // 10b: portrait, the touch screen's top band slides it down. Drawn at the back (the frame, 2),
+    // tapped here: after every screen in front of the text box, before the text box and the
+    // battle panel (D6, the written exception: docs/EMULATOR_UI.md). Taps only.
+    class TouchBandScreen : public ShellPlace
+    {
+    public:
+        using ShellPlace::ShellPlace;
+        const char* name() const override { return "touch_band"; }
+        bool visible() const override;
+        void paint(QPainter&, const AppView&) override {}
+        bool wantsPoint(QPoint at) const override;
+        bool press(QPoint at) override;
+    };
+    // 27: the event editor's banner, over everything but the loading cover; a click opens its event
+    // in the editor (D5)
+    class EditorBannerScreen : public ShellPlace
+    {
+    public:
+        using ShellPlace::ShellPlace;
+        const char* name() const override { return "editor_banner"; }
+        bool visible() const override { return shell.bannerClock.isValid(); }
+        void paint(QPainter& p, const AppView& v) override { shell.paintEditorBanner(p, v.winW, v.winH); }
+        bool wantsPoint(QPoint at) const override { return shell.bannerRect.contains(at); }
+        bool press(QPoint at) override;
+    };
+
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
     AppFrame frameFacts(melonDS::NDS* nds) const;              // this frame as the screens' frame() sees it
-    // the piece's entries, back to front from the front-most visible one that covers the rest
-    void paintScreens(QPainter& p, int winW, int winH, Part piece);
+    // The whole list, back to front from the front-most visible screen that covers the rest, with
+    // the floor (below) under it
+    void paintScreens(QPainter& p, int winW, int winH);
     // How an input walk ended: no screen took it / a screen took it / a visible every-tap screen or
     // cover stopped it (nothing behind gets it; a key still goes on to the emulator: the window's)
     enum class WalkEnd { Passed, Taken, Stopped };
     struct Walked { WalkEnd end = WalkEnd::Passed; AppScreen* by = nullptr; };   // (by: who took / stopped / covered)
-    // THE input walk (review S2): front to back over the piece's visible screens (and hidden ones
-    // with askHidden: the buttons), the first whose ask(screen) is true takes it; a visible screen
-    // that takesEveryTap() stops it; one that covers() ends it. Each walk below is a wrapper:
-    WalkEnd pressScreens(QPoint at, Part piece);                            // taken: drag / release go to it
-    WalkEnd pointScreens(QPoint at, Part piece) const;                      // wantsPoint (before a phone's on-screen controls)
-    bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask, Part piece);   // true = every button taken
-    bool wheelScreens(int steps, Part piece);                               // true = taken or stopped (an every-tap screen takes every step)
-    WalkEnd keyScreens(int qtKey, const QString& text, Part piece);
-    bool stopsKeys(Part piece) const;                                       // an every-tap screen of the piece is up (key(digit))
-    template <class Ask> Walked walk(Part piece, Ask ask, bool askHidden = false) const;
-    // (the order-free questions, isVisible / turbo / hidesControls / the redraw tick / the
-    // picture's version, ask the whole list: std::any_of over `screens`, review B2)
+    // THE input walk (review S2): front to back over the list's visible screens (and hidden ones
+    // with askHidden: the buttons, a tap anywhere), the first whose ask(screen) is true takes it; a
+    // visible screen that takesEveryTap() stops it; one that covers() ends it. Each walk below is
+    // a wrapper:
+    template <class Ask> Walked walk(Ask ask, bool askHidden = false) const;
+    WalkEnd pressScreens(QPoint at);                            // taken: drag / release go to it
+    void buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask);   // (a screen that takes them all: the game gets none)
+    // The order-free questions ask the whole list (std::any_of over `screens`, review B2):
+    // isVisible, turbo, hidesControls, the redraw tick, the picture's version, and these two:
+    bool everyTapUp() const;   // a visible screen takes every tap (our page, a Menu, a cover played by touch)
+    bool pageOpen() const;     // an open page: a visible every-tap screen that doesn't cover (Settings, Test battles, co-op)
+    AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
+    struct { std::string press, wheel, key, buttons; } took;   // the screen that took the last of each ("" = none; buttons: the last held ones; state.input_took)
     // AppShellHost: what a screen may ask (the lock is held)
     void redraw() override { stateVersion++; }
     void showGameScreen(int how) override { overlayRequest = how; }
@@ -456,9 +497,77 @@ private:
     const std::string& dataDir() const override { return romDataDir; }
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
+    bool overField() const override;
 
-    // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared last: they're all above)
+    // the battle panel (BattleScreen.h), handed the shell's fields it shares (declared after them)
     BattlePanel battle{*this, menus};
+
+    // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
+    // The adapters over today's objects (ShellScreens.h) and the shell's own places (above), made
+    // after every object they hold (declared last).
+    TouchFrameScreen touchFrame{*this};
+    MenusGhostScreen menusGhost{menus};
+    AffixPlatesScreen affixPlates{*this, affixScreens};
+    AffixBoxScreen affixBox{*this, affixScreens};
+    ChampionScreen championBack{battle.championDemo(), false};
+    TextBoxScreen textBox{*this, textUI, battle};
+    RouteToastScreen routeToast{*this};
+    CoopLineScreen coopLineScreen{*this};
+    TouchBandScreen touchBand{*this};
+    PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
+    ChampionScreen championFront{battle.championDemo(), true};
+    TrainingScreen trainingScreen{*this, training};
+    AffixSummaryScreen affixSummary{*this, affixScreens};
+    CatchCardScreen catchCard{caught, textUI, battle};
+    TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview"};
+    NewGameScreen newGameScreen{newGame, "new_game"};
+    MenusScreen menusScreen{menus};
+    EditorBannerScreen editorBanner{*this};
+    // Back to front (design section 4's order, its numbers): drawing walks it back to front, every
+    // input front to back (AppScreen.h). The one exception is written: the touch screen's band
+    // (10b) is tapped in front of the text box though its frame (2) is drawn at the back (D6).
+    std::vector<AppScreen*> screens{
+        &loadingFade,         // 1  the loading cover fading out (draw only)
+        &touchFrame,          // 2  portrait: the touch screen's frame (draw only)
+        &menusGhost,          // 3  the X menu's list sliding out (draw only)
+        &affixPlates,         // 4  affixes on the party plates (draw only)
+        &affixBox,            // 5  the PC box's tier (draw only)
+        &championBack,        // 6  Bianca's demo: the spotlight (draw only)
+        &battle,              // 7  the battle panel (with its level-up card)
+        &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
+        &textBox,             // 8  the game's text windows
+        &routeToast,          // 9  the old NEW toast (draw), the route Pokedex's buttons
+        &coopLineScreen,      // 10 the co-op line (draw only)
+        &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
+        &placeBannerScreen,   // 11 the place banner, the season card
+        &testQuick,           // 13 a test battle's quick bar
+        &reportNote,          // 14 "Report saved" (draw only)
+        &roundMenu,           // 15 the round button and its menu
+        &settingsPage,        // 16 the Settings page
+        &tests,               // 17 Test battles' list
+        &vsPrompt,            // 12 the VS prompt: in front of 16 and 17 (D8 b); the co-op page hides it
+        &coopPage,            // 18 the co-op page
+        &championFront,       // 19 Bianca's demo: the ribbon and her card (draw only)
+        &titleScreen,         // 20 the title (a cover)
+        &trainingScreen,      // 21 stat training (a cover)
+        &affixSummary,        // 22 the affix summary / party card (a cover)
+        &catchCard,           // 23 the catch card (a cover)
+        &teamPreviewScreen,   // 24 Pick four (a cover)
+        &newGameScreen,       // 25 the new-game page (a cover)
+        &menusScreen,         // 26 the Menus (a cover)
+        &editorBanner,        // 27 the event editor's banner
+        &loadingScreen,       // 28 the loading screen (a cover)
+    };
+    // The floor (Q1 a, 2026-12-08; the written exception next to D6): these back places are drawn
+    // under every cover, as they always were, though a cover hides everything else behind it.
+    const std::vector<const AppScreen*> floor{&loadingFade, &touchFrame, &menusGhost, &affixPlates};
+    // Who reads the game each frame, in its own order (AppScreen::frame; design section 8, risk 1):
+    // two hand-written lists the shell runs at two points of frame(), between its own steps, so
+    // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
+    // (the facts and the battle's State of this frame), before "End test battle" is driven:
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote};
+    // At the frame's end, with the scene known:
+    std::vector<AppScreen*> frameAtEnd{&titleScreen};
 };
 
 #endif

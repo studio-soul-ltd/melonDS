@@ -78,6 +78,7 @@ struct AppView
     bool topScreenShown = true;
     GameFacts game;                  // what the game is doing (GameFacts.h)
     bool keeps() const { return picture == AppPicture::Window; }   // tap areas may be kept
+    bool asWindow() const { return picture != AppPicture::Recording; }   // laid out as a window (not a picture of one)
 };
 
 // One emulated frame (emulator thread).
@@ -112,6 +113,9 @@ public:
     virtual void activate(int item) = 0;          // what a round-menu item / a Duotone row does
     virtual const std::string& dataDir() const = 0;            // the ROM's folder
     virtual const GameFacts& game() const = 0;                 // what the game is doing now (GameFacts.h)
+    // the screens over the field show now: not in a battle, its intro's message or Bianca's
+    // starter scene (the text box, the toasts, the place banner, the VS prompt)
+    virtual bool overField() const = 0;
     virtual const PanelStyle::PlayerTheme& theme() const = 0;  // this player's colours
 };
 
@@ -125,8 +129,10 @@ public:
     virtual void load(const std::string& romDir) { (void)romDir; }   // once the ROM's folder is known
     virtual void frame(const AppFrame& f) { (void)f; }               // read the game (AppShell::frameAfterRead / frameAtEnd)
     // The DS buttons, front to back. Take a button from the game by setting its bit in mask; return
-    // true = every button is mine (the game gets none, nobody behind is asked). Also called while
-    // hidden, so a screen can note what is held.
+    // true = every button is mine (the game gets none, nobody behind is asked). A visible cover
+    // that returns false still ends the walk: the game gets the mask as the screens left it
+    // (the catch card's name screen, the title's Start). Also called while hidden, so a screen
+    // can note what is held.
     virtual bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) { (void)f; (void)mask; (void)b; return false; }
     virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile (asked while hidden too)
 
@@ -156,6 +162,7 @@ public:
     virtual void fingers(const std::vector<std::pair<int, QPointF>>& down) { (void)down; }
     virtual bool tapAnywhere() { return false; }          // a tap nothing took: A when a message waits
     virtual bool key(int qtKey, const QString& text) { (void)qtKey; (void)text; return false; }
+    virtual bool numberKey(int digit) { (void)digit; return false; }   // 1-9 (0 = Backspace): the n-th button / row
 
     // --- tests (the control port) ---
     virtual QJsonObject state() const { return QJsonObject(); }

@@ -252,7 +252,7 @@ void RoundMenu::layout(const AppView& v)
 
 void RoundMenu::paint(QPainter& p, const AppView& v)
 {
-    p.setRenderHint(QPainter::Antialiasing);   // (the shell's paintMenu sets it too)
+    p.setRenderHint(QPainter::Antialiasing);
     paintButton(p);
     paintOpen(p, v.winW, v.winH, v.game.inBattle || v.phone);
 }

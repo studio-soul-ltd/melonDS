@@ -42,7 +42,8 @@ public:
     // field (the card is not drawn in battle) and keeps the window's across a test's picture.
     struct Hits { QRect accept, decline; } hits;
 
-    bool visible() const override { return isShown && !pageOpen(); }   // (the co-op page hides it)
+    // (the co-op page hides it; only over the field, never over a battle or Bianca's starter scene)
+    bool visible() const override { return isShown && !pageOpen() && host.overField(); }
     bool wantsPoint(QPoint at) const override { return hit(at.x(), at.y()); }   // Accept or Decline
     // the card, top centre (a window paint records where Accept / Decline are)
     void paint(QPainter& p, const AppView& v) override;

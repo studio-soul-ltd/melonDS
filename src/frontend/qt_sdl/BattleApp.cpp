@@ -2,8 +2,8 @@
     Duotone battle panel for melonDS (GPL-3.0, same as melonDS): the battle panel as an App screen
     (AppScreen.h; Refactor 6b branch 2, card bw2l5rzc; design
     docs/handover/2026-12-08-refactor-6b-design.md section 6). Entry 7 of the shell's list
-    (AppShell::screens): what the shell's old chains did with the battle panel's parts, moved here
-    whole. The rest of the class: BattleScreen.h (BattleRead.cpp reads the battle, BattleScreen.cpp
+    (AppShell::screens): what the shell's old paint and input chains did with the battle panel's
+    parts, moved here whole. The rest of the class: BattleScreen.h (BattleRead.cpp reads the battle, BattleScreen.cpp
     draws it and takes its taps).
 */
 
@@ -212,6 +212,19 @@ bool BattlePanel::tapAnywhere()
     if (state.mode != Hidden || overlayVisible || faintShown || state.subMenu || !state.showMessage) return false;
     pressTapA(true);
     return true;
+}
+
+bool BattlePanel::numberKey(int digit)
+{
+    return host.game().inBattle && keyBattle(digit);
+}
+
+bool BattlePanel::buttons(const AppFrame&, melonDS::u32& mask, const AppButtons& b)
+{
+    padAffixWalk(mask);
+    padTapA(mask);
+    battleButtons(b.pressed, mask);
+    return false;
 }
 
 // The phone's affix card in the middle (its own buttons), and the sideways battle screen played by

@@ -105,6 +105,11 @@ public:
     void release(QPoint at, bool lost) override;
     bool wantsPoint(QPoint at) const override;
     bool tapAnywhere() override;
+    bool numberKey(int digit) override;   // in battle: 1-9 / Backspace on the battle panel
+    // in battle L walks the affix pop-ups, a tap's A press, the battle's own buttons (the Bag /
+    // Pokemon panel's, the cursor, A / B); never takes all (asked while hidden: it forgets the
+    // last battle's choices)
+    bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool hidesControls(const AppView& v) const override;
     bool animating() override;
     void saveHits() override;
@@ -112,11 +117,13 @@ public:
     // the battle's message scene: in battle, or its intro's message up (a tap nothing took is the
     // battle's: tapAnywhere; false = the map's text box is asked)
     bool holdsTaps() const;
+    // a tap nothing took is the battle's before the text box's: its message scene, or the engine's
+    // closing's last wait (TextBoxScreen::tapAnywhere)
+    bool tapsFirst() const { return holdsTaps() || (state.engineEnding && !overlayVisible); }
     // the window's DS top screen (AppShell::setTopScreen): a press on a sprite is mapped through it
     void setTopScreen(const QTransform& t, bool shown) { topScreen = t; topScreenShown = shown; }
 
-    // The pieces of the shell's chains, by name (the shell calls them where today's chains did;
-    // the shell's lock is held for all of them)
+    // What the shell asks of it beyond the interface (the shell's lock is held for all of them)
     void controlState(QJsonObject& o, melonDS::NDS* nds);   // the battle's keys in the control port's "state"
     // the shell's paint()'s start, every paint (also one the battle isn't in): how it is laid out
     // (size, what it is), last paint's tap areas and parts forgotten
@@ -127,12 +134,12 @@ public:
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
     // a press on a battle sprite while choosing (sideways): its credits' hold starts (true = taken).
     bool pressSprite(int x, int y);
-    bool keyBattle(int digit);               // key(): a number key in battle
-    void padAffixWalk(melonDS::u32& mask);   // gamepad(): L walks the affix pop-ups
-    void padTapA(melonDS::u32& mask);        // gamepad(): a tap's A press for the game
-    void battleButtons(melonDS::u32 pressed, melonDS::u32& mask);   // gamepad()'s last piece: the battle's buttons
 
 private:
+    bool keyBattle(int digit);               // numberKey(): a number key in battle
+    void padAffixWalk(melonDS::u32& mask);   // buttons(): L walks the affix pop-ups
+    void padTapA(melonDS::u32& mask);        // buttons(): a tap's A press for the game
+    void battleButtons(melonDS::u32 pressed, melonDS::u32& mask);   // buttons()'s last piece: the battle's buttons
     bool introShown() const;                 // the intro's message, or (sideways) an ability tab, is up
     bool pressSidePanel(int x, int y);       // a press while the Bag / Pokemon panel is open (always taken)
     bool pressHpBox(int x, int y);           // a press on an HP box: its affix pop-up (true = taken)

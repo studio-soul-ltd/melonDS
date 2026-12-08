@@ -291,8 +291,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         bf.dex = &routeDex;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
-        bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active()
-                   || settingsPage.isOpen() || roundMenu.isOpen() || tests.isOpen() || coopPage.isOpen() || vsPrompt.shown();
+        bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
         for (const auto& se : placeBanner.takeSounds())   // the postcard's stamps landing
@@ -791,8 +790,9 @@ AppShell::MoveCtx AppShell::moveContext(NDS* nds)
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
     // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
-    const bool ours = menus.shown() || (roundMenu.isOpen() && PhoneLayout()) || settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || newGame.shown()
-        || teamPreview.shown() || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
+    // (a screen of ours that takes every tap: the Menus, our pages, Pick four, the new-game page)
+    const bool ours = everyTapUp() || (roundMenu.isOpen() && PhoneLayout())
+        || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
     if (facts.field && !facts.fieldEvent && !ours)
         if (u32 ps = routeDex.playerState(nds))
         {
@@ -883,7 +883,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
-    // the shell's old chains); the tap tests of the list's order (tools/debug/app_order.py)
+    // no App screen took it); the tap tests of the list's order (tools/debug/app_order.py)
     o["input_took"] = QJsonObject{{"press", QString::fromStdString(took.press)}, {"wheel", QString::fromStdString(took.wheel)}, {"key", QString::fromStdString(took.key)},
                                   {"buttons", QString::fromStdString(took.buttons)}};
     o["tests"] = tests.state();   // Test battles (TestBattles.h)
@@ -1094,21 +1094,15 @@ bool AppShell::typeKey(const QString& text, int qtKey)
         return true;
     }
 #endif
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        took.key.clear();
-        const WalkEnd front = keyScreens(qtKey, text, frontPart);   // the list's part in front of the old chain
-        if (front != WalkEnd::Passed) return front == WalkEnd::Taken;   // (stopped: the game gets the key, nothing behind)
-        if (menus.typeKey(text, qtKey)) return true;         // our menu screens: Esc, digits
-        if (newGame.typeKey(text, qtKey)) return true;       // the setup page: 1-4, arrows, Space, Enter
-        if (teamPreview.typeKey(text, qtKey)) return true;   // Pick four: 1-6, Enter, Backspace
-        if (caught.typeKey(text, qtKey, textUI)) return true;   // the caught screen: the nickname
-        // the pages: the co-op page takes the room code and the address; the open page stops every
-        // other key (D12: before, a digit picked a row of a game menu under it, or a move in battle)
-        const WalkEnd pageEnd = keyScreens(qtKey, text, pagesPart);
-        if (pageEnd != WalkEnd::Passed) return pageEnd == WalkEnd::Taken;
-    }
-    return textUI.typeKey(text, qtKey);
+    std::lock_guard<std::mutex> lock(mutex);
+    took.key.clear();
+    // An every-tap screen or a cover ends the walk for every key (D1, D12) but doesn't take it: a
+    // key no screen uses must still reach the emulator, where the keyboard plays the DS buttons
+    // (MainWindow::keyPressEvent stops at a true: Start on the title screen is a key), and
+    // nothing behind it gets it.
+    const Walked w = walk([&](AppScreen& sc) { return sc.key(qtKey, text); });
+    if (w.end != WalkEnd::Passed) took.key = w.by->name();
+    return w.end == WalkEnd::Taken;
 }
 
 bool AppShell::takeTouchScreenClose()
@@ -1153,10 +1147,12 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     // (IRON_SKIP_INTRO=1, tools/events/debug.py): Select held while the game starts, which
     // quick_continue.cpp reads as "skip the introduction" (a new game only: Nate, a boy, and Hugh)
     if (skipIntro && nds->NumFrames < 600) mask &= ~(1u << 2);
-    if (buttonsScreens(nds, mask, frontPart)) return;   // the list's part in front of the old chain
-    if (loadingScreen.up())   // quick start: the loading screen presses A (LoadingScreen::drive)
+    // quick start: the loading screen, the list's front, plays the DS itself (LoadingScreen::drive:
+    // A through the logos, the title and Continue); the route Pokedex tracks the zone meanwhile
+    // (how it knows we're on the map)
+    if (loadingScreen.up())
     {
-        routeDex.update(nds, 0xFFF, facts.inBattle);   // (tracks the zone: how it knows we're on the map)
+        routeDex.update(nds, 0xFFF, facts.inBattle);
         loadingScreen.drive(mask, routeDex.inField());
         return;
     }
@@ -1165,55 +1161,20 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         xPressFrames--;
         mask &= ~(1u << 10);
     }
-    if (caught.shown())   // the caught screen: its keyboard (the text overlay's) or nothing; its own presses
+    buttonsScreens(nds, mask);   // the list, front to back
+    noteScreenFacts();           // (the season card, training: either may have changed)
+}
+
+// The route Pokedex's place (RouteToastScreen, 9): its data tracks the zone every frame and Select
+// + L asks for its page (the game doesn't get them); then the shell's own steps on the field, which
+// wait while anything in front of it has the buttons (a Menu, a cover, a page, the season card)
+bool AppShell::fieldButtons(NDS* nds, u32& mask)
+{
+    const bool hadToast = routeDex.toastVisible();
+    if (routeDex.update(nds, mask, facts.inBattle))
     {
-        if (caught.naming()) textUI.gamepad(mask);
-        caught.pad(mask);
-        lastPad = 0xFFF;
-        return;
-    }
-    menus.pad(mask);   // our menu screens: every button is the screen's while one is up
-    if (menus.shown())
-    {
-        mask = 0xFFF;
-        lastPad = 0xFFF;
-        return;
-    }
-    newGame.pad(mask);   // the new-game setup page: every button is the page's while it's up
-    if (newGame.shown())
-    {
-        mask = 0xFFF;
-        lastPad = 0xFFF;
-        return;
-    }
-    teamPreview.pad(mask);   // (also notes what's held while it's not shown, so a held A doesn't pick)
-    if (teamPreview.shown())   // Pick four's team preview: every button is the screen's, none the game's
-    {
-        mask = 0xFFF;
-        lastPad = 0xFFF;
-        return;
-    }
-    mask = affixScreens.pad(mask);   // Engine 9: on the summary L / R switch its tabs (the game never sees them)
-    battle.padAffixWalk(mask);   // Engine 9: in battle L walks the affix pop-ups (BattleScreen.cpp)
-    battle.padTapA(mask);   // a tap on the battle screen pressing A (BattleScreen.cpp)
-    // the season card (after a quick start): A moves on. Behind the VS prompt and the pages: an
-    // open page gets the buttons first (D7; asked below, in today's place)
-    if (!stopsKeys(pagesPart) && placeBanner.takeButtons(mask))
-    {
-        mask = 0xFFF;
-        lastPad = 0xFFF;
         stateVersion++;
-        noteScreenFacts();
-        return;
-    }
-    // the route Pokedex's data: tracks the zone every frame; Select + L asks for its page (the game doesn't get them)
-    bool hadToast = routeDex.toastVisible();
-    if (!training.active() && routeDex.update(nds, mask, facts.inBattle))
-    {
-        mask = 0xFFF;
-        lastPad = 0xFFF;
-        stateVersion++;
-        return;
+        return true;
     }
     if (routeDex.toastVisible() || hadToast) stateVersion++;   // banner fades: redraw
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
@@ -1230,7 +1191,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         // Cheren (screen 95), Bianca's tier deck after her lesson (screen 96)
         StoryPages::Field f;
         f.playerState = (facts.field && !facts.inBattle) ? routeDex.playerState(nds) : 0;
-        f.free = !facts.fieldEvent && !menus.busy() && !training.active() && !settingsPage.isOpen() && !roundMenu.isOpen() && !tests.isOpen() && !loadingScreen.up();
+        f.free = !facts.fieldEvent && !menus.busy() && !training.active() && !roundMenu.isOpen() && !everyTapUp();
         f.zone = routeDex.zone();
         f.devRoom = isDevRoomZone(f.zone);
         f.affixes = !(facts.gameSettings & NewGameSetup::NoAffixes);
@@ -1241,82 +1202,35 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         if (menus.openLocal(51)) { creditsWant = 0; stateVersion++; }
         else if (--creditsWant == 0) { settingsPage.openCredits(); stateVersion++; }
     }
-    // stat training overlay: while open it gets every DS button and the game gets none
-    bool wasTraining = training.active();
-    const bool trainingUp = training.update(nds, mask, facts.inBattle);
-    noteScreenFacts();
-    if (trainingUp)
-    {
-        mask = 0xFFF;
-        lastPad = 0xFFF;
-        stateVersion++;   // animated: redraw every frame
-        return;
-    }
-    if (wasTraining) stateVersion++;
-    // the pages: the co-op page, Test battles' list, the Settings page (front to back); every
-    // button is the open one's
-    if (buttonsScreens(nds, mask, pagesPart)) return;
-    if (buttonsScreens(nds, mask, roundPart)) return;   // the phone menu: every button is its own while open
-    textUI.gamepad(mask);   // presses for clicks / number keys on the text overlay
-    u32 pressed = lastPad & ~mask;   // active low: just pressed
-    lastPad = mask;
-    battle.battleButtons(pressed, mask);   // the battle's own buttons: the Bag / Pokemon panel's, the cursor, A / B (BattleScreen.cpp)
+    return false;
 }
 
 bool AppShell::isVisible()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible(); })   // (the list's)
-        || battle.championDemo().showing() || menus.shown() || newGame.shown() || teamPreview.shown() || caught.shown() || affixScreens.shown() || training.active() || routeDex.toastVisible()
-        || textUI.isVisible() || facts.field || !coopLine.isEmpty() || bannerClock.isValid();
+    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible(); }) || facts.field;
 }
 
 bool AppShell::wantsPoint(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (const WalkEnd e = pointScreens(QPoint(x, y), loadingPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the loading cover (D1)
-    if (bannerClock.isValid() && bannerRect.contains(x, y)) return true;   // the editor's banner (D5: drawn over the rest, asked first)
-    if (const WalkEnd e = pointScreens(QPoint(x, y), titlePart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
-    if (teamPreview.shown() || newGame.shown() || menus.shown() || caught.shown()) return true;   // Pick four / the setup page / our menus / the caught screen: every touch is the screen's
-    if (affixScreens.shown() && !facts.inBattle) return affixScreens.covers(x, y);   // the summary / party affix screens (tabs; the rest is the game's: D9)
-    // the co-op page, the VS prompt (Accept / Decline), Test battles' list, the Settings page (Close
-    // and its rows); an open page stops the walk (nothing behind is asked)
-    if (const WalkEnd e = pointScreens(QPoint(x, y), pagesPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
-    if (TouchFrame::Band(touchOverlay).contains(x, y)) return true;   // portrait: the touch screen's top band (close; D6: behind the pages)
-    if (facts.inBattle)
-    {
-        if (pointScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;   // the round button (Debug report), its open menu
-        if (pointScreens(QPoint(x, y), quickPart) == WalkEnd::Taken) return true;   // a test battle's panel
-        return pointScreens(QPoint(x, y), battlePart) == WalkEnd::Taken;   // the battle panel (the Bag / Pokemon panel takes every other touch: D3)
-    }
-    if (pointScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;   // on the map: the button; an open menu: a tap anywhere picks or closes it
-    // the place banner, behind the pages and the round button (D7); not drawn in battle
-    if (facts.field && placeBanner.hitTier(x, y)) return true;   // the place banner's NEW tier (opens the route Pokedex)
-    if (facts.field && placeBanner.hitCard(x, y)) return true;   // the arrival card (a tap dismisses it)
-    if (placeBanner.enabled() && placeBanner.seasonCardUp()) return true;   // the season card: a tap anywhere moves on
-    return textUI.wantsPoint(x, y);
+    return walk([&](AppScreen& s) { return s.wantsPoint(QPoint(x, y)); }).end == WalkEnd::Taken;
 }
 
+// A tap nothing took (not a screen, a control or the DS touch screen): front to back, hidden
+// screens too (the battle's opening messages come before it is shown), a visible every-tap screen
+// or cover ends it: A through the battle's closing or a message, else the text box's message
 bool AppShell::tapAnywhere()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (teamPreview.shown() || newGame.shown() || menus.shown()) return false;   // (never Confirm, never A)
-    if (settingsPage.isOpen() || tests.isOpen() || coopPage.isOpen() || roundMenu.isOpen() || training.active()) return false;
-    if (battle.tapAnywhere()) return true;   // A through the engine's closing, or a battle message
-    // (the battle's opening messages, "A wild Patrat appeared!", come while the battle code is
-    // loaded but before the menu is found: inBattle is still false then, and the tap went to the
-    // map's text overlay, which has no message, so nothing happened: Kanban 9m4tietj, 2026-12-02)
-    if (battle.holdsTaps()) return false;
-    return textUI.tapAnywhere();
+    return walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
 }
-
-// A hash of the battle message shown (pressTapA: is it still the one tapped?)
 
 bool AppShell::turbo()
 {
     std::lock_guard<std::mutex> lock(mutex);
     return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->wantsTurbo(); })   // (the list's, hidden or not)
-        || controlTurbo || caught.turbo();
+        || controlTurbo;
 }
 
 // the round button's "End test battle" (or the B key in a test battle): Run, as fast as possible
@@ -1331,13 +1245,11 @@ void AppShell::endTestBattle()
 bool AppShell::hidesControls()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (teamPreview.shown() || newGame.shown() || caught.shown()) return true;   // Pick four's screen / the setup page / the caught screen: touch / the controller
-    if (menus.shown() && PhoneLayout()) return true;            // our menu screens on a phone: touch-sized, no DS buttons
-    for (const AppScreen* s : screens)   // the list's: the pages (played by touch), the phone menu's card, the battle (its affix card, sideways on a phone)
+    // the list's: the covers played by touch, a phone's Menus and summary, the pages, the phone
+    // menu's card, a choice screen, the battle (its affix card, sideways on a phone)
+    for (const AppScreen* s : screens)
         if (s->visible() && s->hidesControls(viewFor(*s, paintWin.width(), paintWin.height()))) return true;
-    if (affixScreens.phoneSummary() && !facts.inBattle) return true;   // Engine 9: the phone summary has its own buttons
-    if (facts.inBattle && topAspectShown > 0 && topAspectShown < 1.3f) return true;   // upright battles: the battle area replaces them
-    return !facts.inBattle && !training.active() && textUI.selectionScreen();
+    return facts.inBattle && topAspectShown > 0 && topAspectShown < 1.3f;   // upright battles: the battle area replaces them
 }
 
 bool AppShell::starterOpening()
@@ -1355,13 +1267,14 @@ bool AppShell::selectionScreen()
 bool AppShell::trainingOpen()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return training.active();
+    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible() && s->takesEveryFinger(); });
 }
 
 void AppShell::trainingTouch(const std::vector<std::pair<int, QPointF>>& points)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    training.touch(points);
+    for (auto it = screens.rbegin(); it != screens.rend(); ++it)   // (front to back: the front-most takes them)
+        if ((*it)->visible() && (*it)->takesEveryFinger()) { (*it)->fingers(points); return; }
 }
 
 bool AppShell::menuShown()
@@ -1424,11 +1337,11 @@ QRect AppShell::pictureChanges(int w, int h)
     }
     // the list's (hidden or not): the test list rolls, its drawer slides, the phone menu rolls, the
     // quick start's cover (its spinner, its fade), the title's PRESS START, the battle's fades, ticker
-    // and sliding panel
+    // and sliding panel, the Menus, the catch card
     if (std::any_of(screens.begin(), screens.end(), [](AppScreen* s) { return s->animating(); })) stateVersion++;
-    if (menus.animating()) stateVersion++;                                        // so do our menu screens
+    // (the text box's version is the shell's to ask: its field popups are a part of their own)
     melonDS::u32 popups = 0;
-    melonDS::u32 rest = stateVersion + textUI.version(popups) + teamPreview.version() + newGame.version() + affixScreens.version() + menus.version();   // any one changing redraws
+    melonDS::u32 rest = stateVersion + textUI.version(popups);   // any one changing redraws
     for (const AppScreen* s : screens) rest += s->version();
     pictureSeen = {rest, popups, selTick};
     const QRect whole(0, 0, w, h);
@@ -1458,50 +1371,26 @@ void AppShell::paintPicture(QPainter& p, int winW, int winH, bool part)
 void AppShell::drag(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (pressOwner) { pressOwner->drag(QPoint(x, y)); return; }   // an App screen took the press: it gets the drag
-    if (menus.shown()) { menus.drag(x, y); return; }   // (a list of ours dragged along)
-    if (teamPreview.shown() || newGame.shown()) return;
-    if (caught.shown()) { textUI.drag(x, y); return; }
-    // (the phone menu: a drag scrolls its tiles, to it as the press's owner, above)
-    if (affixScreens.drag(x, y)) { stateVersion++; return; }   // the summary: a move held and dragged onto another (SummaryExtras.inl)
-    // (the Settings page's drag: to it as the press's owner, above)
-    // (Test battles' list: a drag scrolls it, to it as the press's owner, above)
-    if (!facts.inBattle) { textUI.drag(x, y); return; }
-    battle.drag(QPoint(x, y));   // (the battle panel's own presses come to it as their owner, above)
+    if (pressOwner) pressOwner->drag(QPoint(x, y));   // the screen that took the press gets the drag
 }
 
 void AppShell::release(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (AppScreen* o = pressOwner)   // an App screen took the press: it gets the release (-1, -1 = the finger vanished)
+    if (AppScreen* o = pressOwner)   // the screen that took the press gets the release (-1, -1 = the finger vanished)
     {
         pressOwner = nullptr;
         o->release(QPoint(x, y), x == -1 && y == -1);
-        return;
     }
-    if (menus.shown()) { menus.lift(x, y); return; }
-    if (newGame.shown()) { newGame.lift(x, y); return; }
-    if (teamPreview.shown()) { teamPreview.lift(x, y); return; }
-    if (caught.shown()) { textUI.release(x, y); return; }
-    if (affixScreens.release(x, y)) { stateVersion++; return; }   // the summary's sprite: a tap flips it, a hold's credits go
-    // (the Settings page's release: to it as the press's owner, above)
-    // (the phone menu: a tap acts, a flick rolls, to it as the press's owner, above)
-    // (Test battles' list: a tap acts, a flick rolls, to it as the press's owner, above)
-    if (!facts.inBattle) { textUI.release(x, y); return; }
-    battle.release(QPoint(x, y), x == -1 && y == -1);   // (the battle panel's own presses come to it as their owner, above)
 }
 
 void AppShell::wheel(int steps)
 {
     std::lock_guard<std::mutex> lock(mutex);
     took.wheel.clear();
-    if (wheelScreens(steps, frontPart)) return;   // the list's part in front of the old chain
-    if (menus.shown()) { menus.wheel(steps); return; }
-    // the pages (the co-op page, Test battles' list, the Settings page): the open one takes every
-    // wheel step (D12: before, one the Credits page didn't use scrolled a game menu under it)
-    if (wheelScreens(steps, pagesPart)) return;
-    if (roundMenu.wheel(steps)) return;   // the phone menu's page (open, on a phone)
-    if (!facts.inBattle) textUI.wheel(steps);
+    // an every-tap screen takes every wheel step (D1, D12): stopped counts as taken here
+    const Walked w = walk([&](AppScreen& s) { return s.wheel(steps); });
+    if (w.end != WalkEnd::Passed) took.wheel = w.by->name();
 }
 
 int AppShell::takeOverlayRequest()
@@ -1515,11 +1404,9 @@ int AppShell::takeOverlayRequest()
 bool AppShell::key(int digit)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (stopsKeys(frontPart)) return false;   // the loading screen up: the digit is nobody's here (D1)
-    if (teamPreview.shown() || newGame.shown()) return true;   // (1-6 went to typeKey; the rest do nothing there)
-    if (stopsKeys(pagesPart)) return false;   // a page open: the digit is nobody's under it (D12)
-    if (!facts.inBattle) return textUI.key(digit);   // 1-9: a row of the game's menu
-    return battle.keyBattle(digit);   // in battle: 1-9 / Backspace on the battle panel (BattleScreen.cpp)
+    // 1-9: a row of the game's menu (the text box), a button in battle; an every-tap screen or a
+    // cover in front: the digit is nobody's (D1, D12)
+    return walk([&](AppScreen& s) { return s.numberKey(digit); }).end == WalkEnd::Taken;
 }
 
 bool AppShell::click(int x, int y)
@@ -1528,48 +1415,7 @@ bool AppShell::click(int x, int y)
     battle.noteTap();   // (a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
     took.press.clear();
-    if (const WalkEnd e = pressScreens(QPoint(x, y), loadingPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the loading cover: every tap is its own (D1)
-    if (bannerClock.isValid() && bannerRect.contains(x, y))   // the editor's banner, drawn over the rest: the editor opens its event (D5)
-    {
-        bannerClicks++; bannerClickedEvent = bannerEvent;
-        bannerClock.invalidate(); bannerRect = QRect(); stateVersion++;
-        return true;
-    }
-    if (const WalkEnd e = pressScreens(QPoint(x, y), titlePart); e != WalkEnd::Passed) return e == WalkEnd::Taken;   // the title covers: a tap is the game's (D9)
-    if (menus.shown()) { menus.press(x, y); return true; }       // our menu screens: decided when lifted
-    if (newGame.shown()) { newGame.press(x, y); return true; }   // the setup page: decided when lifted
-    if (teamPreview.shown()) { teamPreview.press(x, y); return true; }   // Pick four: decided when lifted
-    if (caught.shown()) return caught.click(x, y, textUI);   // the caught screen (its keys: typed when lifted)
-    if (affixScreens.shown() && !facts.inBattle)   // Engine 9: the summary / party card covers: its tabs, else the game's (D9)
-    {
-        if (!affixScreens.covers(x, y)) return false;
-        affixScreens.press(x, y);
-        return true;
-    }
-    // the co-op page, the VS prompt (Accept / Decline answer the challenge; D8 b: in front of the
-    // two pages behind it), Test battles' list (decided when lifted), the Settings page (front to
-    // back); an open page takes every touch
-    if (const WalkEnd e = pressScreens(QPoint(x, y), pagesPart); e != WalkEnd::Passed) return e == WalkEnd::Taken;
-    // the round button (in battle its menu, on the map the X menu), then the open menu: where it
-    // shows (RoundMenu::visible: on the map, and in battle with only Debug report there). An open
-    // menu takes every tap (a PC's: one beside its rows closes it)
-    if (pressScreens(QPoint(x, y), roundPart) == WalkEnd::Taken) return true;
-    // a test battle's panel (top left), drawn under the round button and its menu: tick a problem
-    // of the tested Pokemon, or end the battle
-    if (pressScreens(QPoint(x, y), quickPart) == WalkEnd::Taken) return true;
-    // the place banner, behind the VS prompt, the pages and the round button (D7: they take their
-    // own taps first); not drawn in battle
-    if (!facts.inBattle && placeBanner.enabled() && placeBanner.seasonCardUp()) { placeBanner.dismissSeason(); noteScreenFacts(); stateVersion++; return true; }   // the season card: a tap moves on (A on a phone sits under it)
-    if (facts.field && placeBanner.hitTier(x, y)) { routeDex.requestToggle(); return true; }   // the NEW tier
-    if (facts.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
-    // portrait: the touch screen's top band slides it down. Drawn at the back, asked here: after
-    // every screen in front of the text box, before the text box and the battle panel (D6, the
-    // written exception: docs/EMULATOR_UI.md)
-    if (TouchFrame::Band(touchOverlay).contains(x, y)) { touchToggleReq = true; return true; }
-    if (!facts.inBattle) return textUI.click(x, y);
-    // the battle panel, behind the round button and the quick bar drawn over it (D3, D4, D10):
-    // the phone's affix card, the Bag / Pokemon panel, an HP box, a sprite, its own taps
-    return pressScreens(QPoint(x, y), battlePart) == WalkEnd::Taken;
+    return pressScreens(QPoint(x, y)) == WalkEnd::Taken;
 }
 
 using namespace PanelStyle;
@@ -1712,16 +1558,6 @@ void AppShell::menuActivate(int i)
 }
 
 // The round button, "Report saved" by it (ReportNote.h), then the open menu (RoundMenu.h)
-void AppShell::paintMenu(QPainter& p, int winW, int winH)
-{
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    const RoundMenu::Place at{coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.regionTop()};
-    roundMenu.place(at);
-    paintScreens(p, winW, winH, notePart);   // "Report saved", then the button and its open menu (the list's entries, at today's place)
-    p.restore();
-}
-
 // The event editor's debug mode: "Reached step n · place · event · state saved" at the top of the
 // game, in the Duotone style, ~6 s (slides in 0.25 s, out 0.3 s); clicking it opens the event in
 // the editor (the editor watches banner_clicks).
@@ -1799,84 +1635,74 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     if (picture != AppPicture::Recording) paintWin = QSize(winW, winH);
     paintNow = QSize(winW, winH);   // (this paint's own size: a recording's may differ from the window's)
     if (picture == AppPicture::Window) battle.holdTick();   // (a held move's details: the phone never calls pictureChanges())
-    // the quick start's loading screen (LoadingScreen.h): the whole window while the game is
-    // being continued, then fading out over the game
-    if (loadingScreen.up()) { paintScreens(p, winW, winH, loadingPart); return; }   // (the list's front)
-    // the editor's banner goes over everything, whichever way paint() returns
-    struct AtEnd { std::function<void()> f; ~AtEnd() { f(); } } bannerLast{[&] {
-        paintScreens(p, winW, winH, titlePart);   // the list's part in front of the old chain
-        paintEditorBanner(p, winW, winH); }};
-    paintScreens(p, winW, winH, fadePart);   // the list's back: the loading cover's fade
-    TouchFrame::Paint(p, touchOverlay);   // portrait: the touch screen's frame (under the other overlays)
-    battle.forgetPaintedParts(QSize(winW, winH), picture);   // last paint's tap areas and parts: set again as the battle paints
-    roundMenu.clearButton();   // (set again when the round button is painted)
+    // last paint's tap areas and parts: set again as each screen paints (a Recording / Shot:
+    // paintKeeping keeps the window's)
+    battle.forgetPaintedParts(QSize(winW, winH), picture);
+    roundMenu.clearButton();
     tests.clearHits();
-    if (menus.shown()) { menus.paint(p, winW, winH, picture != AppPicture::Recording); return; }       // our menu screens (MenuScreens.h)
-    if (menus.ghostShown()) menus.paint(p, winW, winH, false);                   // (the X menu's list sliding out)
-    if (newGame.shown()) { newGame.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // the setup page: the whole window
-    if (teamPreview.shown()) { teamPreview.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // Pick four: the whole window
-    if (caught.shown()) { caught.paint(p, winW, winH, PhoneLayout(), battle.rosa(), textUI, picture != AppPicture::Recording); return; }   // after a catch: the whole window
-    if (!facts.inBattle && picture != AppPicture::Recording) affixScreens.paintPlates(p);   // Engine 9: tier words on the party plates / the PC's box grid (touch screen)
-    // (the plates first: with both screens shown the party card is on the top screen and the
-    // plates beside it on the touch screen; the summary covers them)
-    if (affixScreens.shown() && !facts.inBattle) { affixScreens.paint(p, winW, winH, picture != AppPicture::Recording); return; }   // Engine 9: summary / party
-    if (!facts.inBattle) { if (picture == AppPicture::Recording) affixScreens.paintBoxTop(p, QRectF(0, 0, winW, winH)); else affixScreens.paintBoxTop(p); }   // the PC: the shown one's tier
-    if (training.active()) { training.paint(p, winW, winH); return; }
-    // on a phone overlays stay clear of the on-screen controls
-#ifdef __ANDROID__
-    // (a choice screen hides the controls: it has the whole window)
-    // (the new game's start: one area on every screen, controls or not: TouchControls::IntroArea)
-    const QRectF safe = !facts.inBattle && textUI.introStage() ? TouchControls::IntroArea(winW, winH)
-                        : !facts.inBattle && textUI.selectionScreen()
-                        ? TouchControls::FullArea(winW, winH) : TouchControls::SafeArea(winW, winH);
-#else
-    // (a phone's layout on a PC, IRON_PHONE_LAYOUT: the start's area as on the phone, for tests)
-    const QRectF safe = PhoneLayout() && !facts.inBattle && textUI.introStage() ? TouchControls::IntroArea(winW, winH)
-                                                                               : QRectF(0, 0, winW, winH);
-#endif
-    // Bianca's demo: the Champion's spotlight under the battle's text, its ribbon and her card over it
-    if (battle.championDemo().showing()) battle.championDemo().paintBack(p, topScreen, winW, winH);
-    struct ChampFront { std::function<void()> f; ~ChampFront() { f(); } } champLast{[&] {
-        if (battle.championDemo().showing()) battle.championDemo().paintFront(p, topScreen, winW, winH, PhoneLayout()); }};
-    if (!facts.inBattle)
-    {
-        if (titleScreen.up()) return;   // the title screen covers the rest (drawn by the list: paintScreens)
-        if (pselBottom) return;   // the window shows Bianca's scene (bottom screen): nothing over it
-        // battle intro: the battle panel shows its message where the battle shows it (sideways
-        // with an ability tab, also between messages)
-        const bool intro = battle.visible();
-        if (intro) paintScreens(p, winW, winH, battlePart);
-        // a shared battle's white opening: the wait card, in front of the battle's message and
-        // behind the text box (the list's entry, at its place)
-        paintScreens(p, winW, winH, waitPart);
-        if (!intro)
-        {
-            textUI.paint(p, winW, winH, safe);
-            if (!placeBanner.enabled()) routeDex.paintToast(p, winW, winH);   // (place banners off: the game's band + the old NEW toast)
-            paintCoop(p, winW, winH);
-            if (placeBanner.enabled()) placeBanner.paint(p, winW, winH);   // the place banners (PlaceBanner.h), over the co-op line
-            vsPrompt.hits = {};   // (set again when painted, with the pages below; paintKeeping keeps the window's)
-            paintMenu(p, winW, winH);   // (on the map, not over the season card: RoundMenu::visible)
-            // the Settings page, Test battles' list, the VS prompt in front of them (D8 b: bright and
-            // answerable over them; the co-op page hides it), the co-op page (the list's entries)
-            paintScreens(p, winW, winH, pagesPart);
-        }
-        return;
-    }
-    paintScreens(p, winW, winH, battlePart);   // the battle panel (BattleApp.cpp)
-    if (battle.gameScreenUp()) return;   // the Bag / Pokemon screen is up (GameScene::BattleGameScreen)
+    vsPrompt.hits = {};
+    // where the round button and the quick bar go: the co-op line, the dev room, the battle's top
+    roundMenu.place({coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.regionTop()});
     testQuick.place(battle.gameSubMenu(), battle.regionTop());
-    paintScreens(p, winW, winH, quickPart);   // a test battle: its problem chips (the list's entry, at today's place)
-    paintMenu(p, winW, winH);   // the round button, with only Debug report
+    paintScreens(p, winW, winH);
 }
 
-// --- The list of App screens (AppScreen.h; Refactor 6b design step 5) ---
-// Today's screens move onto the interface one by one (design step 6); each walk is called at
-// fixed places in the old chains, for the part of the list that sits there (see BattlePanel.h).
+// --- The list of App screens (AppScreen.h; Refactor 6b) ---
 
 bool AppShell::openMenu(u16 id)
 {
     return menus.openLocal(id);
+}
+
+bool AppShell::overField() const
+{
+    return !facts.inBattle && facts.scene != GameScene::StarterScene && !battle.visible();
+}
+
+bool AppShell::everyTapUp() const
+{
+    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible() && s->takesEveryTap(); });
+}
+
+bool AppShell::pageOpen() const
+{
+    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible() && s->takesEveryTap() && !s->covers(); });
+}
+
+// The shell's own places (BattlePanel.h)
+void AppShell::TouchFrameScreen::paint(QPainter& p, const AppView&) { TouchFrame::Paint(p, shell.touchOverlay); }
+
+bool AppShell::RouteToastScreen::visible() const
+{
+    return shell.overField() && !shell.placeBanner.enabled() && shell.routeDex.toastVisible();
+}
+
+void AppShell::RouteToastScreen::paint(QPainter& p, const AppView& v) { shell.routeDex.paintToast(p, v.winW, v.winH); }
+
+bool AppShell::CoopLineScreen::visible() const
+{
+    return shell.overField() && (!shell.coopLine.isEmpty() || (shell.coopTag && !shell.coopTagName.isEmpty() && shell.topScreenShown));
+}
+
+bool AppShell::TouchBandScreen::visible() const { return !TouchFrame::Band(shell.touchOverlay).isEmpty(); }
+bool AppShell::TouchBandScreen::wantsPoint(QPoint at) const { return TouchFrame::Band(shell.touchOverlay).contains(at); }
+
+bool AppShell::TouchBandScreen::press(QPoint at)
+{
+    if (!wantsPoint(at)) return false;
+    shell.touchToggleReq = true;
+    return true;
+}
+
+bool AppShell::EditorBannerScreen::press(QPoint at)
+{
+    if (!shell.bannerRect.contains(at)) return false;
+    shell.bannerClicks++;
+    shell.bannerClickedEvent = shell.bannerEvent;
+    shell.bannerClock.invalidate();
+    shell.bannerRect = QRect();
+    shell.stateVersion++;
+    return true;
 }
 
 AppView AppShell::viewFor(const AppScreen& s, int winW, int winH) const
@@ -1910,49 +1736,31 @@ AppFrame AppShell::frameFacts(NDS* nds) const
     return f;
 }
 
-AppShell::AppShell()
+void AppShell::paintScreens(QPainter& p, int winW, int winH)
 {
-    size_t a = 0, b = 0;
-    for (const Part& piece : {fadePart, battlePart, waitPart, quickPart, notePart, roundPart, pagesPart, titlePart, loadingPart, frontPart})
-        part(piece, a, b);
-}
-
-void AppShell::part(Part piece, size_t& a, size_t& b) const
-{
-    a = size_t(std::find(screens.begin(), screens.end(), piece.first) - screens.begin());
-    b = size_t(std::find(screens.begin(), screens.end(), piece.last) - screens.begin());
-    // a piece that isn't in the list in that order is a mistake in this file: stop loudly (every
-    // piece is checked as the shell is made, AppShell::AppShell), never walk nothing in silence
-    if (a >= screens.size() || b >= screens.size() || a > b)
-        qFatal("AppShell: the piece %s..%s is not in the list of App screens in that order", piece.first->name(), piece.last->name());
-}
-
-void AppShell::paintScreens(QPainter& p, int winW, int winH, Part piece)
-{
-    size_t a = 0, b = 0;
-    part(piece, a, b);
-    // from the front-most visible screen that covers the rest (or the first), back to front:
-    // first every one lays itself out (a screen may place itself by another's rect), then paints
-    size_t from = a;
-    for (size_t i = b + 1; i-- > a;)
+    // from the front-most visible screen that covers the rest (or the back), back to front, with
+    // the floor's visible places under a cover: first every one lays itself out (a screen may place
+    // itself by another's rect), then paints
+    size_t from = 0;
+    for (size_t i = screens.size(); i-- > 0;)
         if (screens[i]->visible() && screens[i]->covers()) { from = i; break; }
-    for (size_t i = from; i <= b; i++)
-        if (screens[i]->visible()) screens[i]->layout(viewFor(*screens[i], winW, winH));
-    for (size_t i = from; i <= b; i++)
-        if (screens[i]->visible())
-        {
-            p.save();
-            screens[i]->paint(p, viewFor(*screens[i], winW, winH));   // (a Recording / Shot: paintKeeping keeps the tap areas)
-            p.restore();
-        }
+    std::vector<AppScreen*> drawn;
+    for (size_t i = 0; i < screens.size(); i++)
+        if (screens[i]->visible() && (i >= from || std::find(floor.begin(), floor.end(), screens[i]) != floor.end()))
+            drawn.push_back(screens[i]);
+    for (AppScreen* s : drawn) s->layout(viewFor(*s, winW, winH));
+    for (AppScreen* s : drawn)
+    {
+        p.save();
+        s->paint(p, viewFor(*s, winW, winH));   // (a Recording / Shot: paintKeeping keeps the tap areas)
+        p.restore();
+    }
 }
 
 template <class Ask>
-AppShell::Walked AppShell::walk(Part piece, Ask ask, bool askHidden) const
+AppShell::Walked AppShell::walk(Ask ask, bool askHidden) const
 {
-    size_t a = 0, b = 0;
-    part(piece, a, b);
-    for (size_t i = b + 1; i-- > a;)
+    for (size_t i = screens.size(); i-- > 0;)
     {
         AppScreen* s = screens[i];
         const bool shown = s->visible();
@@ -1966,9 +1774,9 @@ AppShell::Walked AppShell::walk(Part piece, Ask ask, bool askHidden) const
     return {};
 }
 
-AppShell::WalkEnd AppShell::pressScreens(QPoint at, Part piece)
+AppShell::WalkEnd AppShell::pressScreens(QPoint at)
 {
-    const Walked w = walk(piece, [&](AppScreen& s) { return s.press(at); });
+    const Walked w = walk([&](AppScreen& s) { return s.press(at); });
     if (w.end == WalkEnd::Taken)
     {
         pressOwner = w.by;
@@ -1977,52 +1785,20 @@ AppShell::WalkEnd AppShell::pressScreens(QPoint at, Part piece)
     return w.end;
 }
 
-AppShell::WalkEnd AppShell::pointScreens(QPoint at, Part piece) const
+void AppShell::buttonsScreens(NDS* nds, u32& mask)
 {
-    return walk(piece, [&](AppScreen& s) { return s.wantsPoint(at); }).end;
-}
-
-bool AppShell::buttonsScreens(NDS* nds, u32& mask, Part piece)
-{
-    AppFrame f;
-    f.nds = nds;
-    f.inst = inst;
-    f.game = facts;
+    const AppFrame f = frameFacts(nds);
     const u32 seen = mask;   // (the DS's mask as it came, active low, like lastPad)
     const AppButtons btn{lastPad & ~seen, ~seen & 0xFFF};
-    // (asked also while hidden: a screen may note what's held)
-    const Walked w = walk(piece, [&](AppScreen& s) { return s.buttons(f, mask, btn); }, true);
-    if (w.end != WalkEnd::Taken) return false;
-    if (btn.held) took.buttons = w.by->name();
-    // the next frame's presses: a cover forgets what is held, so a button still held when it goes
-    // counts as a new press for the screen behind (design section 8, risk 3); any other screen
-    // (the pages) remembers this frame's buttons, as the old chain did
-    lastPad = w.by->covers() ? 0xFFF : seen;
-    mask = 0xFFF;
-    return true;
-}
-
-bool AppShell::wheelScreens(int steps, Part piece)
-{
-    // an every-tap screen takes every wheel step (D1, D12): stopped counts as taken here
-    const Walked w = walk(piece, [&](AppScreen& s) { return s.wheel(steps); });
-    if (w.end == WalkEnd::Passed) return false;
-    took.wheel = w.by->name();
-    return true;
-}
-
-AppShell::WalkEnd AppShell::keyScreens(int qtKey, const QString& text, Part piece)
-{
-    // An every-tap screen ends the walk for every key (D1, D12) but doesn't take it: a key no
-    // screen uses must still reach the emulator, where the keyboard plays the DS buttons
-    // (MainWindow::keyPressEvent stops at a true: Start on the title screen is a key), and
-    // nothing behind it gets it.
-    const Walked w = walk(piece, [&](AppScreen& s) { return s.key(qtKey, text); });
-    if (w.end != WalkEnd::Passed) took.key = w.by->name();
-    return w.end;
-}
-
-bool AppShell::stopsKeys(Part piece) const
-{
-    return walk(piece, [](AppScreen&) { return false; }).end == WalkEnd::Stopped;
+    // (asked also while hidden: a screen may note what's held; the battle forgets its last choices)
+    const Walked w = walk([&](AppScreen& s) { return s.buttons(f, mask, btn); }, true);
+    if (w.end == WalkEnd::Taken)
+    {
+        if (btn.held) took.buttons = w.by->name();
+        mask = 0xFFF;
+    }
+    // the next frame's presses: a cover that took or stopped them forgets what is held, so a button
+    // still held when it goes counts as a new press for the screen behind (design section 8, risk
+    // 3); otherwise this frame's buttons as they came
+    lastPad = w.end != WalkEnd::Passed && w.by->covers() ? 0xFFF : seen;
 }

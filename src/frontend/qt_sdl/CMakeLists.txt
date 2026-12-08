@@ -26,6 +26,7 @@ set(SOURCES_QT_SDL
     BattleRead.cpp
     BattleScreen.cpp
     BattleApp.cpp
+    ShellScreens.cpp
     TouchFrame.cpp
     TestBattles.cpp
     ReportNote.cpp
