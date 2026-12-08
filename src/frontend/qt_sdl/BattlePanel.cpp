@@ -1134,7 +1134,10 @@ bool AppShell::typeKey(const QString& text, int qtKey)
         if (newGame.typeKey(text, qtKey)) return true;       // the setup page: 1-4, arrows, Space, Enter
         if (teamPreview.typeKey(text, qtKey)) return true;   // Pick four: 1-6, Enter, Backspace
         if (caught.typeKey(text, qtKey, textUI)) return true;   // the caught screen: the nickname
-        if (coopPage.key(qtKey, text)) return true;   // the co-op page: the room code, the address (asked directly: a key it doesn't take goes on, D12)
+        // the pages: the co-op page takes the room code and the address; the open page stops every
+        // other key (D12: before, a digit picked a row of a game menu under it, or a move in battle)
+        const WalkEnd pageEnd = keyScreens(qtKey, text, &settingsPage, &coopPage);
+        if (pageEnd != WalkEnd::Passed) return pageEnd == WalkEnd::Taken;
     }
     return textUI.typeKey(text, qtKey);
 }
@@ -1546,9 +1549,10 @@ void AppShell::wheel(int steps)
     took.wheel.clear();
     if (wheelScreens(steps, &titleScreen, &loadingScreen)) return;   // the list's part in front of the old chain (none takes the wheel yet)
     if (menus.shown()) { menus.wheel(steps); return; }
-    if (settingsPage.wheel(steps)) return;   // the Settings page's Credits page (asked directly: a wheel step it doesn't take goes on, D12)
+    // the pages (the co-op page, Test battles' list, the Settings page): the open one takes every
+    // wheel step (D12: before, one the Credits page didn't use scrolled a game menu under it)
+    if (wheelScreens(steps, &settingsPage, &coopPage)) return;
     if (roundMenu.wheel(steps)) return;   // the phone menu's page (open, on a phone)
-    if (tests.wheel(steps)) return;   // Test battles' list (while open)
     if (!facts.inBattle) textUI.wheel(steps);
 }
 
@@ -1565,6 +1569,7 @@ bool AppShell::key(int digit)
     std::lock_guard<std::mutex> lock(mutex);
     if (stopsKeys(&titleScreen, &loadingScreen)) return false;   // the loading screen up: the digit is nobody's here (D1)
     if (teamPreview.shown() || newGame.shown()) return true;   // (1-6 went to typeKey; the rest do nothing there)
+    if (stopsKeys(&settingsPage, &coopPage)) return false;   // a page open: the digit is nobody's under it (D12)
     if (!facts.inBattle) return textUI.key(digit);   // 1-9: a row of the game's menu
     return battle.keyBattle(digit);   // in battle: 1-9 / Backspace on the battle panel (BattleScreen.cpp)
 }
