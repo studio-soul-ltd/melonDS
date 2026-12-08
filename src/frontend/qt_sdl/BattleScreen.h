@@ -107,6 +107,19 @@ public:
     // tests (control ability_tab {show, hold}; the shell takes its lock first)
     void setAbilityTab(qreal show, int hold) { abShow = show; if (hold >= 0) abHold = hold; stateVersion++; }
 
+    // The pieces of the shell's chains, by name (the shell calls them where today's chains did;
+    // the shell's lock is held for all of them)
+    void controlState(QJsonObject& o, melonDS::NDS* nds);   // the battle's keys in the control port's "state"
+    void forgetPaintedParts(bool upright);   // paint()'s start: last paint's tap areas and parts forgotten
+    void partsToWindow();                    // after painting at battleOff: those areas -> window pixels
+    bool pressSidePanel(int x, int y);       // a press while the Bag / Pokemon panel is open (always taken)
+    bool pressHpBox(int x, int y);           // a press on an HP box: its affix pop-up (true = taken)
+    bool pressBattle(int x, int y);          // the battle's own taps, last in the shell's chain
+    bool keyBattle(int digit);               // key(): a number key in battle
+    void padAffixWalk(melonDS::u32& mask);   // gamepad(): L walks the affix pop-ups
+    void padTapA(melonDS::u32& mask);        // gamepad(): a tap's A press for the game
+    void battleButtons(melonDS::u32 pressed, melonDS::u32& mask);   // gamepad()'s last piece: the battle's buttons
+
 private:
     enum Mode { Hidden, Actions, Moves, Targets };
     struct Move { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPP = 0; bool locked = false; };   // locked: can't be picked this turn (co-op picker)

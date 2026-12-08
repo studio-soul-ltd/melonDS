@@ -841,198 +841,13 @@ QString AppShell::beatenControl(const QJsonObject& c)
 QJsonObject AppShell::controlState(NDS* nds)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    static const char* modes[] = {"hidden", "actions", "moves", "targets"};
     QJsonObject o;
     o["battle"] = facts.inBattle;
     o["field"] = facts.field;
     o["scene"] = SceneName(facts.scene);   // (GameFacts::scene)
     o["paint_win"] = QJsonArray{paintWin.width(), paintWin.height()};   // (the window's size as paint() last laid it out)
     o["battle_loaded"] = facts.battleLoaded;
-    o["ball_out"] = battle.state.ballOut;   // a thrown Poke Ball on the field (its OBJs shown, the text box at the top)
-    o["text_box_top"] = battle.msgTop;
-    o["panel"] = modes[int(battle.state.mode) & 3];
-    o["bag_or_party_screen"] = battle.state.subMenu;
-    o["engine_ending"] = battle.state.engineEnding;   // the engine's closing: the game waits for A (tap anywhere = A)
-    o["replacement"] = battle.faintShown;   // one of our Pokemon fainted: the game's party screen asks for the next
-    // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): this choice is answered straight into
-    // the battle; the game's verdicts; a replacement asked through our Pokemon panel
-    o["direct"] = battle.state.direct;
-    o["replace"] = battle.state.replace;
-    o["can_back"] = battle.state.canBack;   // Back on this action menu: the previous Pokemon chooses again
-    o["poke_idx"] = battle.state.pokeIdx;
-    if (battle.state.direct)
-    {
-        QJsonArray flags, usable;
-        for (int i = 0; i < 6; i++) flags.append(int(battle.state.partyFlags[i]));
-        for (const BattlePanel::Move& m : battle.state.moves) usable.append(m.id && !m.locked);
-        QJsonArray bag;
-        for (int i = 0; i < battle.state.dbagCount; i++)
-            bag.append(QJsonObject{{"item", battle.state.dbag[i].item}, {"count", battle.state.dbag[i].count}, {"use", battle.state.dbag[i].use},
-                                   {"targets", battle.state.dbag[i].targets}, {"usable", battle.directItemUsable(battle.state.dbag[i].item)}});
-        o["direct_info"] = QJsonObject{{"party_flags", flags}, {"moves_usable", usable}, {"can_switch", battle.state.canSwitch},
-                                       {"can_run", battle.state.canRun}, {"can_bag", battle.state.canBag}, {"can_ball", battle.state.canBall},
-                                       {"can_back", battle.state.canBack}, {"poke_idx", battle.state.pokeIdx},
-                                       {"struggle", battle.state.struggle}, {"bag_ready", battle.state.bagReady}, {"bag", bag},
-                                       {"repl_count", battle.state.replCount}, {"repl_picked", battle.state.replPicked},
-                                       {"ether_member", battle.directEtherMember}, {"ask", int(battle.dirc.ask)}, {"sent", int(battle.dirc.sent)},
-                                       {"field", battle.dirc.fieldState()},
-                                       {"target_ids", [&] { QJsonArray f; for (int i = 0; i < BattlePanel::Targets6; i++)
-                                           f.append(QJsonArray{battle.state.targets[i].valid, QString::number(battle.state.targets[i].ptr, 16), int(battle.state.targets[i].id)}); return f; }()}};
-    }
-    if (const u32 mb = battle.dirc.addr())   // what direct.cpp saw (debugging)
-        o["direct_mb"] = QJsonObject{{"addr", QString::number(mb, 16)}, {"enabled", int(Rd32(nds, mb + Dirc::OffEnabled))},
-                                     {"ask", int(Rd32(nds, mb + Dirc::OffAsk))}, {"done", int(Rd32(nds, mb + Dirc::OffDone))},
-                                     {"waiting", int(Rd8(nds, mb + Dirc::OffWaiting))}, {"repl_ask", int(Rd32(nds, mb + Dirc::OffReplAsk))},
-                                     {"repl_waiting", int(Rd8(nds, mb + Dirc::OffReplWaiting))}, {"repl_calls", int(Rd32(nds, mb + Dirc::OffReplCalls))},
-                                     {"repl_cmd", int(Rd8(nds, mb + Dirc::OffReplCmd))}, {"ball_why", int(Rd8(nds, mb + Dirc::OffBallWhy))}};
-    QString msg;
-    // the game's text as plain text: 0xFFFE = new line, 0xF000 tag count params = a control code
-    // (skipped by its count, never drawn: "But it failed!" starts with one), 0xFFFF = end
-    for (int i = 0; i < battle.state.messageLen && i < 256; i++)
-    {
-        u16 c = battle.state.message[i];
-        if (c == 0xFFFF) break;
-        if (c == 0xFFFE) { msg += QChar('\n'); continue; }
-        if (c == 0xF000) { if (i + 2 >= battle.state.messageLen) break; i += 2 + battle.state.message[i + 2]; continue; }
-        if (c == 0x2486 || c == 0x2487) { msg += c == 0x2486 ? "PK" : "MN"; continue; }
-        if (c < 0x20 || (c >= 0xE000 && c < 0xF900)) continue;
-        msg += QChar(c);
-    }
-    o["message"] = battle.state.showMessage ? msg : QString();
-    o["message_raw"] = msg;   // the battle's message buffer, shown or not (debugging)
-    o["message_printed"] = battle.state.messagePrinted;   // how far the game's printer is (-1: the whole message; the text speed)
-    o["message_len"] = battle.state.messageLen;
-    // the sideways battle screen's message box fade (0 .. 1) and the buttons' dimming: also during
-    // the battle's intro (Go! ...), before the menu is found
-    if (facts.inBattle || facts.battleLoaded) { o["panel_text_alpha"] = battle.msgAlpha; o["panel_button_alpha"] = battle.btnAlpha; }
-    if (facts.inBattle || facts.battleLoaded)
-    {
-        auto rf = [](const QRectF& r) { return QJsonArray{std::round(r.x() * 10) / 10, std::round(r.y() * 10) / 10, std::round(r.width() * 10) / 10, std::round(r.height() * 10) / 10}; };
-        o["ff"] = QJsonObject{{"rect", rf(battle.ffRect)}, {"on", battle.ffOn}, {"locked", battle.ffLocked}, {"speed", battle.ffSpeed},
-                              {"fps", inst ? inst->curFPS : 0.0}, {"hint", QDateTime::currentMSecsSinceEpoch() < battle.ffHintUntil}};
-        QJsonArray parts;
-        for (const auto& [n, r] : battle.drawnParts) parts.append(QJsonArray{n, rf(r)[0], rf(r)[1], rf(r)[2], rf(r)[3]});
-        o["drawn_parts"] = parts;
-        QJsonArray tabs;   // the ability tabs shown (also during the intro, before the menu)
-        for (const BattlePanel::AbilityTab& t : battle.abilityTabs)
-            tabs.append(QJsonObject{{"side", t.side ? "foe" : "ours"}, {"who", t.who}, {"ability", t.ability}, {"out", t.outMs != 0}});
-        o["ability_tabs"] = tabs;
-        o["levelup"] = battle.levelUp.state();   // (LevelUpCard.h)
-    }
-    if (facts.inBattle)
-    {
-        o["choosing"] = battle.displayName(battle.state.species, battle.state.nick);
-        o["chooser"] = battle.state.chooser;   // our field position choosing: 0 left, 1 right, 2 centre (a triple)
-        o["triple"] = battle.state.triple;
-        o["cursor"] = battle.state.cursor;   // the controller's highlight: 0-5, 6 Back, 7 Shift, 8 Mega, -1 none
-        // the Mega button (battles on the engine): shown, on, where it was painted (window px)
-        {
-            o["mega"] = QJsonObject{{"can", battle.state.canMega}, {"on", battle.state.megaOn}, {"used", battle.megaUsed},
-                                    {"rect", QJsonArray{battle.megaRect.x(), battle.megaRect.y(), battle.megaRect.width(), battle.megaRect.height()}}};
-        }
-        // the battle panel's buttons as last painted in the window (tests tap them with panel_click):
-        // the 2 x 2 grid (Fight / Bag / Pokemon / Run, the moves, or the targets; 6 in a triple), Back, Shift
-        {
-            auto rect = [](const QRect& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
-            QJsonArray b;
-            for (const QRect& r : battle.buttonRects) b.append(rect(r));
-            o["panel_buttons"] = QJsonObject{{"grid", b}, {"back", rect(battle.backRect)}, {"shift", rect(battle.shiftRect)}};
-            o["panel_cursor"] = battle.state.cursor;   // the controller's highlight (grid index; -1 hidden, else Back / Shift / Mega)
-            // the sideways battle screen: the message box's fade (0 .. 1), the buttons' dimming,
-            // each side's party balls (0 none, 1 able, 2 fainted, 0x10 | status), the setting
-            o["panel_wide"] = !battle.battleUpright;
-            o["hp_scale"] = battle.hsShown;
-            o["text_box"] = QJsonArray{battle.wideTextRect.x(), battle.wideTextRect.y(), battle.wideTextRect.width(), battle.wideTextRect.height()};   // (empty: none)   // the HP boxes' size as painted (Settings, Game "HP box size", fitted per moment)
-            o["move_held"] = battle.movePress >= 0 && battle.moveInfoShown ? QJsonValue(battle.movePress) : QJsonValue();   // a move held for its details
-            o["targets_by_circle"] = battle.targetsByCircle;
-            o["panel_mega_rect"] = rect(battle.megaRect);
-            QJsonArray balls;
-            for (int side = 0; side < 2; side++)
-            {
-                QJsonArray b6;
-                for (int k = 0; k < 6; k++) b6.append(int(battle.state.balls[side][k]));
-                balls.append(b6);
-            }
-            o["balls"] = balls;
-            // the Bag / Pokemon panels (tests): what's open, the parts' tap areas (window px, id), the data
-            QJsonArray hits, party, bag;
-            QJsonArray drawn;   // (the same parts as the window last drew them: tests check they match)
-            for (const auto& [r, id] : battle.sideHits()) hits.append(QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height()), id});
-            for (const auto& [r, id] : battle.sideDrawn) drawn.append(QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height()), id});
-            for (const auto& c : battle.state.party) party.append(c.valid ? QJsonObject{{"species", c.m.species}, {"hp", c.m.hp}, {"out", c.out}} : QJsonObject());
-            for (int c = 0; c < 4; c++)
-            {
-                QJsonArray items;
-                for (int i = 0; i < battle.state.bagCount[c]; i++) items.append(QJsonArray{battle.state.bag[c][i].item, battle.state.bag[c][i].count});
-                bag.append(items);
-            }
-            o["side_panel"] = QJsonObject{{"open", battle.sidePanel}, {"cat", battle.sideCat}, {"page", battle.sidePage}, {"item", battle.sideItem}, {"mon", battle.sideMon},
-                                          {"use_item", battle.sideUseItem}, {"driving", int(battle.drive.size())}, {"hidden", battle.driveHidden}, {"sex", battle.playerSex},
-                                          {"cursor", battle.sideCursor}, {"hits", hits}, {"drawn", drawn}, {"party", party}, {"bag", bag},
-                                          // (debugging the drive: the step it's on, its frames, the touch screen's change % / still frames)
-                                          {"drive", battle.drive.empty() ? QJsonArray() : QJsonArray{battle.drive.front().kind, battle.drive.front().timer, battle.drive.front().tries}},
-                                          {"watch", QJsonArray{battle.driveWatch.changed, battle.driveWatch.stillFrames, battle.driveWatch.quietFrames, battle.driveWatch.lastPct}}};
-        }
-        if (battle.ram.slot) o["chooser_byte"] = int(Rd8(nds, battle.ram.slot - ChooserFromSlot));   // (debugging)
-        o["screen"] = QString::number(battle.state.screen, 16); o["sub"] = int(battle.state.sub); o["script"] = int(battle.script.size());
-        if (battle.ram.messageHolder) o["choosing_record"] = QString::number(Rd32(nds, battle.ram.messageHolder + MessageFromRecordPtr), 16);
-        o["our_active"] = QJsonArray{QString::number(battle.ram.ourActive[0], 16), QString::number(battle.ram.ourActive[1], 16), QString::number(battle.ram.ourActive[2], 16)};
-        QJsonArray moves;
-        for (const BattlePanel::Move& m : battle.state.moves)
-        {
-            const std::optional<BattlePanel::MoveInfo> it = BattlePanel::moveOf(m.id);
-            moves.append(m.id ? QString::fromStdString(it ? it->name : std::to_string(m.id)) : QString());
-        }
-        o["moves"] = moves;
-        // Engine 7: the engine's numbers (tests): per move slot, per panel target slot
-        o["engine_numbers"] = battle.state.engine;   // ("engine" is the shared battle's state)
-        if (battle.state.engine)
-        {
-            QJsonArray cells;
-            for (int k = 0; k < 4; k++)
-            {
-                QJsonArray row;
-                for (int i = 0; i < BattlePanel::Targets6; i++)
-                {
-                    const BattlePanel::EngineCell& c = battle.state.cells[k][i];
-                    QJsonObject o2{{"reach", bool(c.flags & 2)}};
-                    if (c.flags & 32) o2["eff"] = c.eff4 / 4.0;
-                    if (c.flags & 1) { o2["min_pct"] = c.minPct10 / 10.0; o2["max_pct"] = c.maxPct10 / 10.0; o2["ko"] = bool(c.flags & 4); o2["can_ko"] = bool(c.flags & 8); }
-                    if (c.flags & (BattlePanel::CellSub | BattlePanel::CellBlocked | BattlePanel::CellDisguise)) o2["tag"] = BattlePanel::engineTag(c);
-                    row.append(o2);
-                }
-                cells.append(row);
-            }
-            o["engine_cells"] = cells;
-            o["engine_field"] = QJsonArray{QString::fromUtf8(battle.state.fieldAll), QString::fromUtf8(battle.state.fieldOurs), QString::fromUtf8(battle.state.fieldTheirs)};
-            QJsonArray st;
-            for (int i = 0; i < BattlePanel::Targets6; i++)
-            {
-                QJsonArray g;
-                for (int k = 0; k < 7; k++) g.append(int(battle.state.targets[i].stages[k]) - 6);
-                st.append(QJsonObject{{"valid", battle.state.targets[i].valid}, {"types", QJsonArray{battle.state.targets[i].types[0], battle.state.targets[i].types[1]}},
-                                      {"status", battle.state.targets[i].status}, {"stages", g}});
-            }
-            o["engine_mons"] = st;
-        }
-        QJsonArray field;
-        for (const BattlePanel::Mon& t : battle.state.targets)
-            if (t.valid) field.append(QString("%1 %2/%3").arg(battle.displayName(t.species, t.nick)).arg(t.hp).arg(t.maxHP));
-        o["on_field"] = field;
-        // Engine 9: each Pokemon on the field's tier word as the HP box shows it ("" = plain)
-        QJsonArray tiers;
-        for (const BattlePanel::Mon& t : battle.state.targets)
-            if (t.valid) tiers.append(QString("%1 %2").arg(battle.displayName(t.species, t.nick)).arg(BattlePanel::TierName(t.rarity)).trimmed());
-        o["tiers"] = tiers;
-        if (battle.state.mode == BattlePanel::Targets)
-        {
-            QJsonArray allowed;
-            for (int i = 0; i < (battle.state.triple ? BattlePanel::Targets6 : 4); i++) allowed.append(bool(battle.state.allowed[i]));
-            // panel order: foe left, foe right, ours, the partner's (a triple: foe left, foe right,
-            // ally left, ally right, foe centre, ally centre)
-            o["targets_allowed"] = allowed;
-        }
-    }
+    battle.controlState(o, nds);   // the battle's keys: its panel, the direct controls, the message, the engine's numbers (BattleScreen.cpp)
     if (u32 ps = facts.field ? routeDex.playerState(nds) : 0)
     {
         o["zone"] = int(Rd16(nds, ps));
@@ -1353,7 +1168,6 @@ void AppShell::watchMenuKey(u32 mask)
 
 void AppShell::gamepad(NDS* nds, u32& mask)
 {
-    const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
     std::lock_guard<std::mutex> lock(mutex);
     // Skip the title off (Settings page): L + R held while the game starts, which the game's own
     // check (src/code/save/quick_continue.cpp) reads as "show the title" (it checks at ~4 s)
@@ -1402,37 +1216,8 @@ void AppShell::gamepad(NDS* nds, u32& mask)
         return;
     }
     mask = affixScreens.pad(mask);   // Engine 9: on the summary L / R switch its tabs (the game never sees them)
-    {
-        // Engine 9: in battle L walks the affix pop-ups of the Pokemon with a rarity, then closes
-        const u32 L = 1u << 9;
-        if (facts.inBattle && !battle.affixInfo.empty() && !battle.state.subMenu && !battle.overlayVisible)
-        {
-            if (~mask & battle.affixPadLast & L)
-            {
-                std::vector<int> ids;
-                for (const BattlePanel::Mon& m : battle.state.targets)
-                    if (m.valid && battle.affixInfo.count(m.id) && battle.affixInfo.at(m.id).rarity > 0) ids.push_back(m.id);
-                auto at = std::find(ids.begin(), ids.end(), battle.affixPopup);
-                battle.affixPopup = ids.empty() ? -1 : at == ids.end() ? ids.front() : (at + 1 == ids.end() ? -1 : *(at + 1));
-                battle.affixPopupOurs = false;
-                for (const auto& [r, id, ours] : battle.hpBoxRects) if (id == battle.affixPopup) battle.affixPopupOurs = ours;
-                stateVersion++;
-            }
-            battle.affixPadLast = mask;
-            mask |= L;   // (the battle has no use for L)
-        }
-        else battle.affixPadLast = mask;
-    }
-    // a tap on the battle screen: A down 2 frames, up 2. A tap on a message presses only while that
-    // message is up: when it ended meanwhile (the menu came, the next message) the press is
-    // dropped, so a tap through a battle's last message never picks Fight on the menu after it
-    if (battle.tapA > 2 && battle.tapAOnMessage
-        && (battle.state.mode != BattlePanel::Hidden || !battle.state.showMessage || battle.state.subMenu || battle.state.replace || BattlePanel::MessageHash(battle.state) != battle.tapAMsg))
-    {
-        IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "tap A dropped: its message ended (mode %d)", int(battle.state.mode));
-        battle.tapA = 0;
-    }
-    if (battle.tapA > 0) { if (battle.tapA > 2) mask &= ~BtnA; battle.tapA--; }
+    battle.padAffixWalk(mask);   // Engine 9: in battle L walks the affix pop-ups (BattleScreen.cpp)
+    battle.padTapA(mask);   // a tap on the battle screen pressing A (BattleScreen.cpp)
     if (placeBanner.takeButtons(mask))   // the season card (after a quick start): A moves on
     {
         mask = 0xFFF;
@@ -1521,55 +1306,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     textUI.gamepad(mask);   // presses for clicks / number keys on the text overlay
     u32 pressed = lastPad & ~mask;   // active low: just pressed
     lastPad = mask;
-    if (facts.inBattle && (battle.sidePanel || battle.driveHidden))   // the Bag / Pokemon panel: the D-pad, A and B are its
-    {
-        if (battle.sidePanel && !battle.driveHidden) battle.sidePad(pressed);
-        mask |= BtnA | BtnB | Right | Left | Up | Down;
-        return;
-    }
-    if (!facts.inBattle)
-    {
-        for (int i = 0; i < 4; i++) { battle.lastMove[i] = battle.lastTarget[i] = -1; battle.lastSpecies[i] = 0; }
-    }
-    if (!facts.inBattle || battle.state.mode == BattlePanel::Hidden) { battle.cursorMode = BattlePanel::Hidden; battle.cursor = -1; return; }
-    int who = battle.state.chooser & 3;
-    if (battle.state.species != battle.lastSpecies[who])   // a different Pokemon is choosing here now
-    {
-        battle.lastSpecies[who] = battle.state.species;
-        battle.lastMove[who] = battle.lastTarget[who] = -1;
-    }
-    mask |= BtnA | BtnB | Right | Left | Up | Down;   // the panel owns these while it's up
-
-    if (battle.state.mode == BattlePanel::Moves && battle.cursor >= 0 && battle.cursor < 4) battle.lastMoveRow = battle.cursor;
-    if (battle.state.mode != battle.cursorMode || who != battle.cursorChooser)   // new screen (or Back: an earlier Pokemon's): its first usable button
-    {
-        battle.cursorMode = battle.state.mode;
-        battle.cursorChooser = who;
-        battle.padUsed = false;
-        battle.cursor = -1;
-        for (int i : {0, 1, 2, 3, BattlePanel::AllyCentre}) if (battle.cursorUsable(i)) { battle.cursor = i; break; }
-        if (battle.state.mode == BattlePanel::Targets)   // prefer a foe (a triple: the centre one first)
-            for (int i : {1, 0, BattlePanel::FoeCentre}) if (battle.cursorUsable(i)) battle.cursor = i;
-        // ...or what this Pokemon picked last turn, so A, A, A repeats it
-        int last = battle.state.mode == BattlePanel::Moves ? battle.lastMove[who] : battle.state.mode == BattlePanel::Targets ? battle.lastTarget[who] : -1;
-        if (last >= 0 && battle.cursorUsable(last) && !(battle.state.mode == BattlePanel::Moves && battle.state.moves[last].pp == 0))
-            battle.cursor = last;
-    }
-    int before = battle.cursor;
-    if (pressed & (BtnA | Up | Down | Left | Right)) battle.lastInputPad = true;
-    if (pressed & Up) battle.moveCursor(0, -1);
-    if (pressed & Down) battle.moveCursor(0, 1);
-    if (pressed & Left) battle.moveCursor(-1, 0);
-    if (pressed & Right) battle.moveCursor(1, 0);
-    if (pressed & BtnB && (battle.state.mode == BattlePanel::Moves || battle.state.mode == BattlePanel::Targets || (battle.state.mode == BattlePanel::Actions && battle.state.canBack))) battle.requests.push_back(BattlePanel::ReqBack);
-    else if (pressed & BtnA && battle.cursorUsable(battle.cursor))
-    {
-        if (battle.cursor == BattlePanel::CursorBack) battle.requests.push_back(BattlePanel::ReqBack);
-        else if (battle.cursor == BattlePanel::CursorShift) battle.requests.push_back(BattlePanel::ReqShift);
-        else if (battle.cursor == BattlePanel::CursorMega) battle.requests.push_back(BattlePanel::ReqMega);
-        else battle.requests.push_back((battle.state.mode == BattlePanel::Actions ? BattlePanel::ReqAction : battle.state.mode == BattlePanel::Targets ? BattlePanel::ReqTarget : BattlePanel::ReqMove) + battle.cursor);
-    }
-    if (battle.cursor != before || battle.state.cursor != battle.cursor) { battle.state.cursor = battle.cursor; stateVersion++; }
+    battle.battleButtons(pressed, mask);   // the battle's own buttons: the Bag / Pokemon panel's, the cursor, A / B (BattleScreen.cpp)
 }
 
 bool AppShell::isVisible()
@@ -1850,50 +1587,7 @@ bool AppShell::key(int digit)
     std::lock_guard<std::mutex> lock(mutex);
     if (teamPreview.shown() || newGame.shown()) return true;   // (1-6 went to typeKey; the rest do nothing there)
     if (!facts.inBattle) return textUI.key(digit);   // 1-9: a row of the game's menu
-    if (battle.state.replace)   // direct controls: a replacement, 1-6 = that party member comes in (as the Pokemon panel's Switch in)
-    {
-        if (digit < 1 || digit > 6 || !battle.directMonOk(digit - 1)) return false;
-        if (battle.sidePanel != 2) battle.sideOpen(2);
-        battle.sideMon = digit - 1;
-        battle.sideAction(500);   // (SideSwitch)
-        return true;
-    }
-    // 5 (or Backspace, sent as 0): Back on the move list and the target screen, and on a later
-    // Pokemon's action menu (the previous Pokemon chooses again)
-    if ((digit == 0 || digit == 5) && (battle.state.mode == BattlePanel::Moves || battle.state.mode == BattlePanel::Targets || (battle.state.mode == BattlePanel::Actions && battle.state.canBack)))
-    {
-        battle.requests.push_back(BattlePanel::ReqBack);
-        return true;
-    }
-    if (battle.state.mode == BattlePanel::Moves && digit == 7)   // Mega Evolution on / off (battles on the engine)
-    {
-        if (!battle.state.canMega) return false;
-        battle.requests.push_back(BattlePanel::ReqMega);
-        return true;
-    }
-    if (battle.state.mode == BattlePanel::Moves && digit == 6)   // a triple's side Pokemon: Shift
-    {
-        if (!battle.state.canShift) return false;
-        battle.requests.push_back(BattlePanel::ReqShift);
-        return true;
-    }
-    // (a triple's target screen: 1-4 as in a double, 6 / 7 the foe's / our centre)
-    if (battle.state.mode == BattlePanel::Targets && battle.state.triple && (digit == 6 || digit == 7))
-    {
-        int i = digit == 6 ? BattlePanel::FoeCentre : BattlePanel::AllyCentre;
-        if (!battle.state.allowed[i]) return false;
-        battle.requests.push_back(BattlePanel::ReqTarget + i);
-        return true;
-    }
-    if (digit < 1 || digit > 4) return false;
-    int i = digit - 1;
-    switch (battle.state.mode)
-    {
-    case BattlePanel::Actions: battle.requests.push_back(BattlePanel::ReqAction + i); return true;
-    case BattlePanel::Moves:   if (!battle.state.moves[i].id) return false; battle.requests.push_back(BattlePanel::ReqMove + i); return true;
-    case BattlePanel::Targets: if (!battle.state.allowed[i]) return false; battle.requests.push_back(BattlePanel::ReqTarget + i); return true;
-    default:      return false;
-    }
+    return battle.keyBattle(digit);   // in battle: 1-9 / Backspace on the battle panel (BattleScreen.cpp)
 }
 
 bool AppShell::click(int x, int y)
@@ -1911,44 +1605,13 @@ bool AppShell::click(int x, int y)
     if (facts.field && placeBanner.hitCard(x, y)) { placeBanner.dismissCard(); stateVersion++; return true; }   // the arrival card: a tap dismisses it
     if (facts.inBattle && battle.affixPopup >= 0 && battle.affixPopupBig) { battle.affixPopup = -1; stateVersion++; return true; }   // the phone's middle card: any tap closes it
     if (facts.inBattle && battle.driveHidden) return true;   // the game's screen is being driven: wait
-    if (facts.inBattle && battle.sidePanel)   // the Bag / Pokemon panel: its parts; outside it closes it
-    {
-        const auto hits = battle.sideHits();   // (from the window's size: never the last paint's)
-        for (const auto& [r, id] : hits)
-            if (id >= 0 && r.contains(x, y)) { battle.sideAction(id); return true; }
-        // a fingertip just off a part (the phone's bottom row is ~30 units tall): the nearest
-        // part within touchSlop(), else the panel itself does nothing, outside it closes it
-        int best = -1;
-        qreal bestD = battle.touchSlop();
-        for (const auto& [r, id] : hits)
-        {
-            if (id < 0) continue;
-            const qreal dx = std::max({r.left() - x, 0.0, x - r.right()}), dy = std::max({r.top() - y, 0.0, y - r.bottom()});
-            const qreal dd = std::hypot(dx, dy);
-            if (dd <= bestD) { best = id; bestD = dd; }
-        }
-        if (best >= 0) { battle.sideAction(best); return true; }
-        for (const auto& [r, id] : hits)
-            if (id < 0 && r.contains(x, y)) return true;
-        battle.sideAction(900);   // (SideOutside: outside the panel closes it)
-        return true;
-    }
+    if (facts.inBattle && battle.sidePanel) return battle.pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; outside it closes it
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
     // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
     // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
-    if (facts.inBattle && !(battle.state.mode == BattlePanel::Targets && !battle.targetsByCircle && !battle.battleUpright))
-    {
-        for (const auto& [r, id, ours] : battle.hpBoxRects)
-        {
-            auto it = battle.affixInfo.find(id);
-            if (!r.contains(x, y) || it == battle.affixInfo.end() || it->second.rarity <= 0) continue;
-            battle.affixPopup = battle.affixPopup == id ? -1 : id;
-            battle.affixPopupOurs = ours;
-            stateVersion++;
-            return true;
-        }
-        if (battle.affixPopup >= 0) { battle.affixPopup = -1; stateVersion++; }   // (a tap elsewhere closes it and goes on as usual)
-    }
+    if (facts.inBattle && !(battle.state.mode == BattlePanel::Targets && !battle.targetsByCircle && !battle.battleUpright)
+        && battle.pressHpBox(x, y))
+        return true;
     // Sprite credits (SpriteCredits.h): a press on a battle sprite while choosing (not on a button,
     // an HP box or the text box, which come first) is held: after HoldMs its card shows, and goes
     // when let go (release). Settings, Game "Hold a sprite to see its artists" off: nothing.
@@ -2028,66 +1691,7 @@ bool AppShell::click(int x, int y)
         if (roundMenu.press(x, y)) return true;   // the open menu: a phone's decided when lifted, a PC row now
     }
     if (!facts.inBattle) return textUI.click(x, y);
-    if (!battle.sidePanel && !battle.driveHidden && battle.hitFF(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
-    {
-        if (battle.ffLocked) battle.ffHintUntil = QDateTime::currentMSecsSinceEpoch() + 2200;   // a co-op guest: the room's host decides
-        else if (inst) inst->ironFFToggleReq = true;
-        stateVersion++;
-        return true;
-    }
-    if (battle.state.mode == BattlePanel::Hidden)
-    {
-        // a tap on the battle screen while a message is up: A (moves the text on); the engine's
-        // closing: A whatever the message
-        if (battle.overlayVisible || battle.faintShown || (!battle.state.showMessage && !battle.state.engineEnding)) return false;
-        battle.pressTapA(battle.state.showMessage);
-        return true;
-    }
-    // the message just gave way to the action menu (its buttons still fading up from dim) while
-    // the player taps through messages: a tap now was meant for the message, not for Fight under
-    // the finger; it does nothing (a first tap on a menu that has just come up still acts)
-    if (battle.state.mode == BattlePanel::Actions && battle.sinceMessage < BattlePanel::TapAfterMessageFrames
-        && std::chrono::steady_clock::now() - battle.msgTapAt < std::chrono::milliseconds(BattlePanel::TapStreakMs))
-        return true;
-    if (!battle.battleUpright)   // the sideways screen: the button under the finger, else the nearest within a fingertip
-    {
-        const int b = battle.nearBattleButton(x, y);
-        if (b < 0) return false;
-        if (b == 10) { battle.requests.push_back(BattlePanel::ReqBack); return true; }
-        if (b == 11) { battle.requests.push_back(BattlePanel::ReqShift); return true; }
-        if (b == 12) { battle.requests.push_back(BattlePanel::ReqMega); return true; }
-        if (battle.state.mode == BattlePanel::Moves)
-        {
-            // acts when lifted (release()); held, it shows the move's details
-            battle.movePress = b;
-            battle.moveInfoShown = false;
-            battle.movePressAt = std::chrono::steady_clock::now();
-            return true;
-        }
-        battle.requests.push_back((battle.state.mode == BattlePanel::Actions ? BattlePanel::ReqAction : BattlePanel::ReqTarget) + b);
-        return true;
-    }
-    if (battle.state.mode == BattlePanel::Moves)
-        for (int i = 0; i < 4; i++)
-            if (battle.hitButton(i, x, y))
-            {
-                // acts when lifted (release()); held, it shows the move's details
-                battle.movePress = i;
-                battle.moveInfoShown = false;
-                battle.movePressAt = std::chrono::steady_clock::now();
-                return true;
-            }
-    if ((battle.state.mode == BattlePanel::Moves || battle.state.mode == BattlePanel::Targets || (battle.state.mode == BattlePanel::Actions && battle.state.canBack)) && battle.hitBack(x, y)) { battle.requests.push_back(BattlePanel::ReqBack); return true; }
-    if (battle.state.mode == BattlePanel::Moves && battle.state.canShift && battle.hitShift(x, y)) { battle.requests.push_back(BattlePanel::ReqShift); return true; }
-    if (battle.state.mode == BattlePanel::Moves && battle.state.canMega && battle.hitMega(x, y)) { battle.requests.push_back(BattlePanel::ReqMega); return true; }
-    for (int i = 0; i < (battle.state.mode == BattlePanel::Targets ? BattlePanel::Targets6 : 4); i++)
-    {
-        if (!battle.hitButton(i, x, y)) continue;
-        int base = battle.state.mode == BattlePanel::Actions ? BattlePanel::ReqAction : battle.state.mode == BattlePanel::Targets ? BattlePanel::ReqTarget : BattlePanel::ReqMove;
-        battle.requests.push_back(base + i);
-        return true;
-    }
-    return false;
+    return battle.pressBattle(x, y);   // the battle's own taps: >>, A through messages, its buttons (BattleScreen.cpp)
 }
 
 using namespace PanelStyle;
@@ -2355,16 +1959,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     struct AtEnd { std::function<void()> f; ~AtEnd() { f(); } } bannerLast{[&] { paintEditorBanner(p, winW, winH); }};
     if (loadingScreen.fading()) loadingScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
     TouchFrame::Paint(p, touchOverlay);   // portrait: the touch screen's frame (under the other overlays)
-    battle.battleUpright = winH > winW;   // (dock(): the battle UI across the lower part, big)
-    battle.battleRegionTop = -1;          // (set where the upright battle panel is painted)
-    for (auto& r : battle.buttonRects) r = QRect();
-    if (!paintingAs) { battle.drawnParts.clear(); if (!paintingShot) battle.ffRect = QRectF(); }   // (set again as the battle screen paints)
-    if (!paintingAs) battle.hpBoxRects.clear();   // (Engine 9: the HP boxes' tap areas, set again as they're painted)
-    if (!paintingAs && !paintingShot) battle.sideDrawn.clear();   // (tests: the Bag / Pokemon panel as drawn, set again below)
-    battle.backRect = battle.shiftRect = battle.megaRect = QRect();
-    if (!paintingAs && !paintingShot) battle.wideTextRect = QRectF();   // (tests: the text box over our HP boxes, as painted)
-    for (auto& sh : battle.buttonShapes) sh = QPainterPath();
-    battle.backShape = battle.shiftShape = battle.megaShape = QPainterPath();
+    battle.forgetPaintedParts(winH > winW);   // last paint's tap areas and parts: set again as the battle paints
     roundMenu.clearButton();   // (set again when the round button is painted)
     tests.clearHits();
     if (menus.shown()) { menus.paint(p, winW, winH, !paintingAs); return; }       // our menu screens (MenuScreens.h)
@@ -2498,17 +2093,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         battle.paintBattleWide(p, (int)area.width(), (int)area.height());
         p.restore();
     }
-    for (auto& r : battle.buttonRects) if (!r.isNull()) r.translate(battle.battleOff);
-    if (!battle.backRect.isNull()) battle.backRect.translate(battle.battleOff);
-    if (!battle.shiftRect.isNull()) battle.shiftRect.translate(battle.battleOff);
-    if (!battle.megaRect.isNull()) battle.megaRect.translate(battle.battleOff);
-    for (auto& sh : battle.buttonShapes) if (!sh.isEmpty()) sh.translate(battle.battleOff);
-    if (!paintingAs && !paintingShot && !battle.wideTextRect.isEmpty()) battle.wideTextRect.translate(battle.battleOff);
-    if (!paintingAs && !paintingShot && !battle.ffRect.isEmpty()) battle.ffRect.translate(battle.battleOff);
-    if (!paintingAs) for (auto& pr : battle.drawnParts) pr.second.translate(battle.battleOff);
-    for (QPainterPath* sh : {&battle.backShape, &battle.shiftShape, &battle.megaShape}) if (!sh->isEmpty()) sh->translate(battle.battleOff);
-    if (!paintingAs) for (auto& b : battle.hpBoxRects) std::get<0>(b).translate(battle.battleOff);
-    if (!paintingAs && !paintingShot) for (auto& h : battle.sideDrawn) h.first.translate(battle.battleOff);
+    battle.partsToWindow();   // the tap areas and parts just painted at battleOff -> window pixels
     if (battle.spriteHold.shown && topScreenShown)   // a held battle sprite's credits (SpriteCredits.h): beside it
     {
         const BattlePanel::CreditSprite& c = battle.spriteHold.who;
