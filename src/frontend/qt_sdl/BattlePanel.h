@@ -201,7 +201,9 @@ public:
 
 private:
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
-    VsPrompt vsPrompt;
+    // (an App screen in the list: entry 12, AppShell::screens; the co-op page hides it, its answer
+    // goes to the co-op session)
+    VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); }};
     QSize paintNow;                      // the size the running paint() lays out (a recording's or a shot's too)
     QSize paintWin;                      // the window paint() last drew (the phone pop-up's card)
     // the summary opened with the touch screen overlay up: it slides away (the card is on the top
@@ -387,7 +389,7 @@ private:
     // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
     // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
     // list that sits there (paintScreens(first, last)): no order changes.
-    std::vector<AppScreen*> screens{&loadingFade, &titleScreen, &loadingScreen};
+    std::vector<AppScreen*> screens{&loadingFade, &vsPrompt, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
@@ -395,7 +397,8 @@ private:
     // the list's entries first..last (both in the list, first behind last), back to front from the
     // front-most visible one that covers the rest
     void paintScreens(QPainter& p, int winW, int winH, const AppScreen* first, const AppScreen* last);
-    bool pressScreens(QPoint at);                               // front to back; true = a screen took it
+    // the entries first..last, front to back; true = a screen took it
+    bool pressScreens(QPoint at, const AppScreen* first, const AppScreen* last);
     bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask); // front to back; true = every button taken
     bool wheelScreens(int steps);                               // front to back; true = taken
     bool keyScreens(int qtKey, const QString& text);            // front to back; true = taken

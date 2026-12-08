@@ -17,9 +17,9 @@ bool VsPrompt::set(bool show, const QString& t)
     return true;
 }
 
-void VsPrompt::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool keep)
+void VsPrompt::paint(QPainter& p, const AppView& v)
 {
-    const int winW = int(c.screen.width()), winH = int(c.screen.height());
+    const int winW = v.winW, winH = v.winH;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     const qreal u = std::max<qreal>(1.0, std::min(winW / 640.0, winH / 360.0));
@@ -36,8 +36,17 @@ void VsPrompt::paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost&, bool ke
     PanelStyle::GameButton(p, decline, PanelStyle::Duo::Pink, 8 * u);
     PanelStyle::OutlinedText(p, accept, Qt::AlignCenter, "Accept", PanelStyle::Duo::Text);
     PanelStyle::OutlinedText(p, decline, Qt::AlignCenter, "Decline", PanelStyle::Duo::Text);
-    if (keep) { hits.accept = accept; hits.decline = decline; }
+    if (v.keeps()) { hits.accept = accept; hits.decline = decline; }
     p.restore();
+}
+
+bool VsPrompt::press(QPoint at)
+{
+    if (!hits.accept.contains(at) && !hits.decline.contains(at)) return false;
+    answer(hits.accept.contains(at));
+    isShown = false;
+    host.redraw();
+    return true;
 }
 
 QJsonObject VsPrompt::state() const
@@ -46,7 +55,7 @@ QJsonObject VsPrompt::state() const
     return QJsonObject{{"shown", isShown}, {"text", text}, {"accept", rect(hits.accept)}, {"decline", rect(hits.decline)}};
 }
 
-QString VsPrompt::act(MenuHost&, const QJsonObject& args)
+QString VsPrompt::act(const QJsonObject& args)
 {
     return QString("the VS prompt has no act '%1' (control coop vs_answer answers it)").arg(args["act"].toString());
 }

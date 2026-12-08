@@ -1602,7 +1602,7 @@ bool AppShell::click(int x, int y)
     std::lock_guard<std::mutex> lock(mutex);
     battle.lastInputPad = false;   // (a tap: a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
-    if (pressScreens(QPoint(x, y))) return true;   // the App screens' list, front to back (none yet)
+    if (pressScreens(QPoint(x, y), &titleScreen, &loadingScreen)) return true;   // the list's part in front of the old chain (none takes a tap yet)
     if (menus.shown()) { menus.press(x, y); return true; }       // our menu screens: decided when lifted
     if (newGame.shown()) { newGame.press(x, y); return true; }   // the setup page: decided when lifted
     if (teamPreview.shown()) { teamPreview.press(x, y); return true; }   // Pick four: decided when lifted
@@ -1658,13 +1658,7 @@ bool AppShell::click(int x, int y)
         bannerClock.invalidate(); bannerRect = QRect(); stateVersion++;
         return true;
     }
-    if (!coopPage.isOpen() && vsPrompt.hit(x, y))
-    {
-        coop.answerVs(vsPrompt.accepts(x, y));
-        vsPrompt.hide();
-        stateVersion++;
-        return true;
-    }
+    if (pressScreens(QPoint(x, y), &vsPrompt, &vsPrompt)) return true;   // the VS prompt (VsPrompt.h): Accept / Decline answer the challenge
     if (coopPage.isOpen())
     {
         coopPage.touch(x, y);
@@ -2041,7 +2035,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
             paintCoop(p, winW, winH);
             if (placeBanner.enabled()) placeBanner.paint(p, winW, winH);   // the place banners (PlaceBanner.h), over the co-op line
             if (!paintingAs) vsPrompt.hits = {};   // (a recording's paint keeps the window's)
-            if (vsPrompt.shown() && !coopPage.isOpen()) vsPrompt.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
+            paintScreens(p, winW, winH, &vsPrompt, &vsPrompt);   // the VS prompt (VsPrompt.h): the list's entry at today's place
             if (facts.field && !(placeBanner.enabled() && placeBanner.seasonCardUp())) paintMenu(p, winW, winH);   // (not over the season card)
             if (settingsPage.isOpen() && inst)
             {
@@ -2117,8 +2111,8 @@ void AppShell::paint(QPainter& p, int winW, int winH)
 }
 
 // --- The list of App screens (AppScreen.h; Refactor 6b design step 5) ---
-// Empty until today's screens move onto the interface (design step 6), so none of these does
-// anything yet; each is already called at its one place in the old chains (see BattlePanel.h).
+// Today's screens move onto the interface one by one (design step 6); each walk is called at
+// fixed places in the old chains, for the part of the list that sits there (see BattlePanel.h).
 
 bool AppShell::openMenu(u16 id)
 {
@@ -2180,9 +2174,12 @@ void AppShell::paintScreens(QPainter& p, int winW, int winH, const AppScreen* fi
         }
 }
 
-bool AppShell::pressScreens(QPoint at)
+bool AppShell::pressScreens(QPoint at, const AppScreen* first, const AppScreen* last)
 {
-    for (size_t i = screens.size(); i-- > 0;)
+    const size_t a = size_t(std::find(screens.begin(), screens.end(), first) - screens.begin());
+    const size_t b = size_t(std::find(screens.begin(), screens.end(), last) - screens.begin());
+    if (a >= screens.size() || b >= screens.size() || a > b) return false;
+    for (size_t i = b + 1; i-- > a;)
     {
         AppScreen* s = screens[i];
         if (!s->visible()) continue;

@@ -6,43 +6,60 @@
     (pink), until it's answered or the challenge goes (a minute). The co-op page has the same two
     rows (the controller's way) and hides this card while it's open.
 
-    An App screen (Refactor 6, branch 2): its own file and state on the App screen interface,
-    owned by the App shell (BattlePanel), which feeds it the challenge (set()) and carries out the
-    answer (hit() / accepts() say which). Threads: set() on the emulator thread, paint() / hit() / state() on
-    the GUI thread, all with the shell's mutex held.
+    An App screen (AppScreen.h; Refactor 6b step 6, entry 12 of the shell's list, AppShell::screens),
+    owned by the App shell, which feeds it the challenge (set()) and hands it two small functions
+    when it is made: "is the co-op page open?" (then the card is hidden and takes no tap) and
+    "answer the challenge" (CoopSession::answerVs). Threads: set() on the emulator thread,
+    paint() / press() / state() on the GUI thread, all with the shell's mutex held.
 */
 #ifndef VSPROMPT_H
 #define VSPROMPT_H
 
+#include <functional>
+#include <utility>
+
 #include <QRect>
 
-#include "MenuScreens.h"
+#include "AppScreen.h"
 
-class VsPrompt : public Menu
+class VsPrompt : public AppScreen
 {
 public:
+    // For C++ beginners: std::function<bool()> holds "something you can
+    // call that returns a bool" (here a small lambda the shell writes), so this file needs to know
+    // nothing about the co-op page or the co-op session.
+    VsPrompt(AppShellHost& host, std::function<bool()> pageOpen, std::function<void(bool accept)> answer)
+        : host(host), pageOpen(std::move(pageOpen)), answer(std::move(answer)) {}
+    const char* name() const override { return "vs_prompt"; }
+
     // Emulator thread, every frame: the challenge waiting (shown = on the field). true = it changed
     bool set(bool shown, const QString& text);
     bool shown() const { return isShown; }
-    void hide() { isShown = false; }
-    // a point on Accept or Decline (window pixels; as last painted)
+    // a point on Accept or Decline (window pixels; as last painted). The shell's wantsPoint() asks
+    // it even while the co-op page is open (today's chain).
     bool hit(int x, int y) const { return isShown && (hits.accept.contains(x, y) || hits.decline.contains(x, y)); }
-    bool accepts(int x, int y) const { return hits.accept.contains(x, y); }
-    // where Accept and Decline were painted (the shell keeps the window's across a test's picture)
+    // where Accept and Decline were painted. The shell empties it before each window paint of the
+    // field (the card is not drawn in battle) and keeps the window's across a test's picture.
     struct Hits { QRect accept, decline; } hits;
 
-    bool read(const MenuReader&) override { return isShown; }
-    void pad(MenuHost&, const MenuPad&) override {}   // (the co-op page is the controller's way)
-    // the card, top centre (keep = record where Accept / Decline are)
-    void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
-    void lift(MenuHost&, QPointF, QPointF) override {}
+    bool visible() const override { return isShown && !pageOpen(); }   // (the co-op page hides it)
+    // the card, top centre (a window paint records where Accept / Decline are)
+    void paint(QPainter& p, const AppView& v) override;
+    void saveHits() override { savedHits = hits; }
+    void restoreHits() override { hits = savedHits; }
+    // a tap on Accept or Decline answers the challenge and hides the card
+    bool press(QPoint at) override;
     // control port state.vs_prompt: shown, text, accept / decline rects
     QJsonObject state() const override;
-    QString act(MenuHost& host, const QJsonObject& args) override;
+    QString act(const QJsonObject& args) override;
 
 private:
+    AppShellHost& host;
+    std::function<bool()> pageOpen;
+    std::function<void(bool)> answer;
     bool isShown = false;
     QString text;
+    Hits savedHits;
 };
 
 #endif
