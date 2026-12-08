@@ -33,6 +33,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include <QPainter>
 
 #include "EmuInstance.h"
+#include "EmuThread.h"
 #include "TouchControls.h"
 #include "MenuScreens.h"
 #include "Screen.h"
@@ -1163,6 +1164,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
         }
         else if (cmd == "screenshot") { screenshot(inst, nds, c["path"].toString()); req->reply.set_value(answer({})); }
+        else if (cmd == "reset")   // tests: as System → Reset (its message, not waited for: this is the emulator thread)
+        {
+            inst->getEmuThread()->sendMessage(EmuThread::msg_EmuReset);
+            req->reply.set_value(answer({}));
+        }
         else if (cmd == "record_start")   // a real video of every frame: path (.mp4), both = bottom screen beside;
                                           // w / h = the frame (a phone's window), controls = its on-screen buttons,
                                           // fps 60 = every emulated frame, crf / preset = x264's quality
