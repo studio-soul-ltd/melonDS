@@ -462,7 +462,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     battle.runGame(inst, nds, s);   // the game's own screens, requests, the taps on the game, the Bag / Pokemon panels' drive
     // the scene (GameFacts::scene): the branch of paint() the screens are in, in its order
     if (facts.inBattle)
-        facts.scene = battle.overlayVisible || battle.faintShown || (battle.state.subMenu && !battle.driveHidden) ? GameScene::BattleGameScreen : GameScene::Battle;
+        facts.scene = battle.gameScreenUp() ? GameScene::BattleGameScreen : GameScene::Battle;
     else if (pselBottom) facts.scene = GameScene::StarterScene;
     else if (facts.battleLoaded) facts.scene = GameScene::BattleIntro;
     else facts.scene = facts.field ? GameScene::Field : GameScene::Other;
@@ -1973,7 +1973,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
         }
         return;
     }
-    if (battle.overlayVisible || battle.faintShown || (battle.state.subMenu && !battle.driveHidden)) return;   // the Bag / Pokemon screen is up
+    if (battle.gameScreenUp()) return;   // the Bag / Pokemon screen is up (GameScene::BattleGameScreen)
     if (winH > winW)
     {
         // upright (portrait): no on-screen controls in battle (hidesControls); the lower part of

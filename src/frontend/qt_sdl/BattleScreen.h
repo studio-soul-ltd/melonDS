@@ -114,6 +114,9 @@ public:
     void partsToWindow();                    // after painting at battleOff: those areas -> window pixels
     bool pressSidePanel(int x, int y);       // a press while the Bag / Pokemon panel is open (always taken)
     bool pressHpBox(int x, int y);           // a press on an HP box: its affix pop-up (true = taken)
+    // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
+    // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
+    bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
     // a press on a battle sprite while choosing (sideways): its credits' hold starts (true = taken).
     // roundButton: the round menu's button (a tap there is its); topScreen: DS top-screen pixels -> window
     bool pressSprite(int x, int y, const QRect& roundButton, const QTransform& topScreen);
