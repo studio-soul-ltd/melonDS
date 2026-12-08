@@ -24,7 +24,7 @@ bool ReportNote::expire()
     return true;
 }
 
-void ReportNote::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
+void ReportNote::paint(QPainter& p, const AppView&)
 {
     if (!until) return;
     QFont font = p.font();
@@ -42,7 +42,7 @@ QJsonObject ReportNote::state() const
     return QJsonObject{{"up", up()}, {"ok", ok}, {"text", text}};
 }
 
-QString ReportNote::act(MenuHost&, const QJsonObject& args)
+QString ReportNote::act(const QJsonObject& args)
 {
     return QString("the report note has no act '%1'").arg(args["act"].toString());
 }

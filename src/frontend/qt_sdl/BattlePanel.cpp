@@ -1844,7 +1844,7 @@ void AppShell::paintMenu(QPainter& p, int winW, int winH)
     const RoundMenu::Place at{coop.status().phase != CoopSession::Off, isDevRoomZone(routeDex.zone()), battle.battleRegionTop};
     const int d = roundMenu.paintButton(p, winW, winH, at);
     reportNote.setButton(roundMenu.button(), d);
-    reportNote.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
+    paintScreens(p, winW, winH, &reportNote, &reportNote);   // (the list's entry, at today's place)
     roundMenu.paintOpen(p, winW, winH, facts.inBattle || PhoneLayout());
     p.restore();
 }
