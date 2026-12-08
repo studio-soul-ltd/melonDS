@@ -442,6 +442,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     else if (pselBottom) facts.scene = GameScene::StarterScene;
     else if (facts.battleLoaded) facts.scene = GameScene::BattleIntro;
     else facts.scene = facts.field ? GameScene::Field : GameScene::Other;
+    fieldSteps(nds);
     noteScreenFacts();
     // open implies shown: a round menu hidden while open (a faint's game screen in battle, the
     // season card on the map) would still take every DS button (RoundMenu::buttons on a phone)
@@ -1146,11 +1147,9 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     // quick_continue.cpp reads as "skip the introduction" (a new game only: Nate, a boy, and Hugh)
     if (skipIntro && nds->NumFrames < 600) mask &= ~(1u << 2);
     // quick start: the loading screen, the list's front, plays the DS itself (LoadingScreen::drive:
-    // A through the logos, the title and Continue); the route Pokedex tracks the zone meanwhile
-    // (how it knows we're on the map)
+    // A through the logos, the title and Continue)
     if (loadingScreen.up())
     {
-        routeDex.update(nds, 0xFFF, facts.inBattle);
         loadingScreen.drive(mask, routeDex.inField());
         return;
     }
@@ -1163,19 +1162,17 @@ void AppShell::gamepad(NDS* nds, u32& mask)
     noteScreenFacts();           // (the season card, training: either may have changed)
 }
 
-// The shell's field steps (FieldStepsScreen, 21a): the route Pokedex's data tracks the zone every
-// frame and Select + L asks for its page (the game doesn't get them; not while stat training, which
-// has every button); then the shell's own steps on the field. They wait while a cover in front has
-// the buttons (the Menus, the catch card, Pick four, the new-game page, the summary).
-bool AppShell::fieldButtons(NDS* nds, u32& mask)
+// The shell's field steps, at every frame's end (the next frame's start reads the zone). The route
+// Pokedex tracks the zone and its toast every frame (frame() needs the zone: on the map or not);
+// the requests (its page, our Town Map, the story's pages, the Credits page) wait while a cover is
+// up: the title, the loading screen, a Menu, the catch card, Pick four, the new-game page, stat
+// training and the affix summary (none of them opens over those).
+void AppShell::fieldSteps(NDS* nds)
 {
     const bool hadToast = routeDex.toastVisible();
-    if (!training.active() && routeDex.update(nds, mask, facts.inBattle))
-    {
-        stateVersion++;
-        return true;
-    }
-    if (routeDex.toastVisible() || hadToast) stateVersion++;   // banner fades: redraw
+    routeDex.track(nds, facts.inBattle);
+    if (routeDex.toastVisible() || hadToast) stateVersion++;   // the toast fades: redraw
+    if (coverUp()) return;
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
     if (routeDex.takeOpenRequest() && menus.openLocal(40)) stateVersion++;
     if (townMapReq)   // our Town Map by itself (MenuTownMap.cpp, screen 41)
@@ -1201,7 +1198,11 @@ bool AppShell::fieldButtons(NDS* nds, u32& mask)
         if (menus.openLocal(51)) { creditsWant = 0; stateVersion++; }
         else if (--creditsWant == 0) { settingsPage.openCredits(); stateVersion++; }
     }
-    return false;
+}
+
+bool AppShell::coverUp() const
+{
+    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible() && s->covers(); });
 }
 
 bool AppShell::wantsPoint(int x, int y)
@@ -1658,12 +1659,19 @@ bool AppShell::pageOpen() const
 // The shell's own places (BattlePanel.h)
 void AppShell::TouchFrameScreen::paint(QPainter& p, const AppView&) { TouchFrame::Paint(p, shell.touchOverlay); }
 
-bool AppShell::RouteToastScreen::visible() const
+bool AppShell::RouteDexScreen::visible() const
 {
     return shell.overField() && !shell.placeBanner.enabled() && shell.routeDex.toastVisible();
 }
 
-void AppShell::RouteToastScreen::paint(QPainter& p, const AppView& v) { shell.routeDex.paintToast(p, v.winW, v.winH); }
+void AppShell::RouteDexScreen::paint(QPainter& p, const AppView& v) { shell.routeDex.paintToast(p, v.winW, v.winH); }
+
+bool AppShell::RouteDexScreen::buttons(const AppFrame& f, u32&, const AppButtons& b)
+{
+    if (!shell.routeDex.takeButtons(b.held, b.pressed, f.game.inBattle)) return false;
+    shell.stateVersion++;
+    return true;
+}
 
 bool AppShell::CoopLineScreen::visible() const
 {

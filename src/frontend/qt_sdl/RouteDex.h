@@ -7,8 +7,8 @@
 //
 // The page itself (P, Select + L, the X menu's Duotone row) is one of our menu screens:
 // MenuRouteDex.cpp (screen 40, docs/MENUS.md "The route Pokedex"). It reads everything here
-// (a friend), so the page and the banner can't disagree. update() only notes that the page was
-// asked for; BattlePanel opens it (takeOpenRequest -> MenuScreens::openLocal).
+// (a friend), so the page and the banner can't disagree. track() / takeButtons() only note that
+// the page was asked for; the App shell opens it (takeOpenRequest -> MenuScreens::openLocal).
 //
 // The zone comes from patches/IronField.dll (src/code/field in the hack): a mailbox tagged
 // "IRONZONE" holding the player state's address (zone = u16 at +0). Zone names and encounter
@@ -45,9 +45,12 @@ public:
     void requestToggle() { toggleReq = true; }
     // The page was asked for (P, Select + L, the X menu's row) since the last call
     bool takeOpenRequest() { const bool r = openReq; openReq = false; return r; }
-    // Emulator thread, every frame: tracks the zone (and the notification). true = the buttons in
-    // `mask` asked for the page (Select + L): the game doesn't get them.
-    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle);
+    // Emulator thread, every frame (AppShell::fieldSteps): tracks the zone and the toast; P / the X
+    // menu's row (requestToggle) ask for the page
+    void track(melonDS::NDS* nds, bool inBattle);
+    // Emulator thread, the DS buttons (active high: held, just pressed; the shell's list place 9):
+    // true = Select + L asked for the page, and the game doesn't get them
+    bool takeButtons(melonDS::u32 held, melonDS::u32 pressed, bool inBattle);
     // The season the wild tables are read for (0 spring .. 3 winter: the host clock's month % 4)
     static int Season();
     void paintToast(QPainter& p, int w, int h);
@@ -135,7 +138,7 @@ private:
     int curZone = -1;
 
     bool toggleReq = false, openReq = false;
-    melonDS::u32 lastMask = 0xFFF;
+    void askPage();   // the page asked for (openReq), the toast gone
 
     int toastFrames = 0, freshCount = 0;
     std::string toastTitle, toastText;

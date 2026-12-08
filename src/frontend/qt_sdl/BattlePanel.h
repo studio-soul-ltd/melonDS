@@ -397,9 +397,10 @@ private:
 
     melonDS::u32 lastPad = 0xFFF;
 
-    // The shell's own steps on the field each frame, with the DS buttons they take (the route
-    // Pokedex: Select + L, its page; our Town Map, the story's pages, the Credits page): FieldStepsScreen
-    bool fieldButtons(melonDS::NDS* nds, melonDS::u32& mask);
+    // The shell's own steps on the field, at every frame's end: the route Pokedex's zone and toast,
+    // then (while no cover is up) its page, our Town Map, the story's pages, the Credits page
+    void fieldSteps(melonDS::NDS* nds);
+    bool coverUp() const;   // a visible screen covers the rest (the title, a Menu, the catch card, ...)
 
     // --- The shell's own places in the list (design section 3, "What stays in the shell") ---
     // Their state stays the shell's; each is a small App screen over it (nested: it reads the
@@ -420,28 +421,17 @@ private:
         bool visible() const override { return !shell.touchOverlay.isEmpty(); }
         void paint(QPainter& p, const AppView& v) override;
     };
-    // 9: the old NEW toast (place banners off: the game's band and the toast) (draw only)
-    class RouteToastScreen : public ShellPlace
+    // 9: the route Pokedex: the old NEW toast (place banners off: the game's band and the toast)
+    // and Select + L, which asks for its page (asked while hidden, as every screen is for buttons;
+    // an open page or a cover in front has the buttons first)
+    class RouteDexScreen : public ShellPlace
     {
     public:
         using ShellPlace::ShellPlace;
-        const char* name() const override { return "route_toast"; }
+        const char* name() const override { return "route_dex"; }
         bool visible() const override;
         void paint(QPainter& p, const AppView& v) override;
-    };
-    // 21a: the shell's field steps (fieldButtons): never shown, asked for the DS buttons as the
-    // hidden are. Where the old chain had them: behind the summary, the catch card, Pick four, the
-    // new-game page and the Menus (their covers end the walk first), in front of stat training,
-    // the title (which takes nothing) and the pages, so P / Select + L / the X menu's row open the
-    // route Pokedex over an open page, as they always did (buttons only)
-    class FieldStepsScreen : public ShellPlace
-    {
-    public:
-        using ShellPlace::ShellPlace;
-        const char* name() const override { return "field_steps"; }
-        bool visible() const override { return false; }
-        void paint(QPainter&, const AppView&) override {}   // (never shown)
-        bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override { (void)b; return shell.fieldButtons(f.nds, mask); }
+        bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     };
     // 10: the co-op status line, its toasts and the partner's name tag over the field (draw only)
     class CoopLineScreen : public ShellPlace
@@ -520,8 +510,7 @@ private:
     AffixBoxScreen affixBox{*this, affixScreens};
     ChampionScreen championBack{battle.championDemo(), false};
     TextBoxScreen textBox{*this, textUI, battle};
-    RouteToastScreen routeToast{*this};
-    FieldStepsScreen fieldSteps{*this};
+    RouteDexScreen routeDexScreen{*this};
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
@@ -546,7 +535,7 @@ private:
         &battle,              // 7  the battle panel (with its level-up card)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
         &textBox,             // 8  the game's text windows
-        &routeToast,          // 9  the old NEW toast (draw only)
+        &routeDexScreen,      // 9  the route Pokedex: the old NEW toast, Select + L
         &coopLineScreen,      // 10 the co-op line (draw only)
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
@@ -560,7 +549,6 @@ private:
         &championFront,       // 19 Bianca's demo: the ribbon and her card (draw only)
         &titleScreen,         // 20 the title (a cover)
         &trainingScreen,      // 21 stat training (a cover)
-        &fieldSteps,          // 21a the shell's field steps: the route Pokedex's buttons, ... (buttons only)
         &affixSummary,        // 22 the affix summary / party card (a cover)
         &catchCard,           // 23 the catch card (a cover)
         &teamPreviewScreen,   // 24 Pick four (a cover)
