@@ -1203,12 +1203,6 @@ bool AppShell::fieldButtons(NDS* nds, u32& mask)
     return false;
 }
 
-bool AppShell::isVisible()
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible(); }) || facts.field;
-}
-
 bool AppShell::wantsPoint(int x, int y)
 {
     std::lock_guard<std::mutex> lock(mutex);

@@ -1685,8 +1685,9 @@ void ScreenPanelGL::drawScreenGL()
 
         screenSettingsLock.unlock();
 
-        // Duotone: battle panel over the screens
-        if (emuInstance->battlePanel.isVisible())
+        // Duotone: the App shell's picture over the screens, every frame (some App screen is up in
+        // every frame: the text box outside battle, the battle panel in it; the picture is
+        // transparent where nothing is drawn, and rebuilt only where it changed)
         {
             // drawn at physical resolution (sharp on HiDPI); laid out in logical
             // coordinates like mouse events. The OSD shader reads BGRA texels 1:1.

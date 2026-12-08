@@ -77,8 +77,6 @@ public:
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
     int takeOverlayRequest();
 
-    // Any thread. For the OpenGL view, which caches the panel as a texture.
-    bool isVisible();
     bool menuShown();           // a battle menu (Fight/moves/targets) is on the panel
     bool selectionScreen();
     bool starterOpening();   // the starter's box opening (Bianca's animation, before the choice): tests
@@ -497,7 +495,7 @@ private:
     WalkEnd pressScreens(QPoint at);                            // taken: drag / release go to it
     void buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask);   // (a screen that takes them all: the game gets none)
     // The order-free questions ask the whole list (std::any_of over `screens`, review B2):
-    // isVisible, turbo, hidesControls, the redraw tick, the picture's version, and these two:
+    // turbo, hidesControls, the redraw tick, the picture's version, and these two:
     bool everyTapUp() const;   // a visible screen takes every tap (our page, a Menu, a cover played by touch)
     bool pageOpen() const;     // an open page: a visible every-tap screen that doesn't cover (Settings, Test battles, co-op)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it

@@ -131,7 +131,7 @@ public:
     virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile (asked while hidden too)
 
     // --- what the shell asks (either thread) ---
-    virtual bool visible() const = 0;                     // draws something now
+    virtual bool visible() const = 0;                     // up now: drawn and asked (it may draw nothing at a moment: the text box off the field, the band)
     virtual bool covers() const { return false; }         // nothing behind is drawn or tapped
     virtual bool takesEveryTap() const { return false; }  // every tap, key and wheel step is mine while visible
     virtual bool takesEveryFinger() const { return false; }   // multi-touch: every finger goes to fingers()
