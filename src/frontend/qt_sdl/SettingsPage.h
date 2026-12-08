@@ -26,7 +26,7 @@
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 16 of the shell's list, AppShell::screens):
     every tap, and every DS button, is its own while it is open. Owned by the App shell, which
-    still asks it at today's places in its old chains (no order changes). The settings' effects
+    walks it with the rest of the list. The settings' effects
     stay the shell's (change: the row changed, dir -1 / +1; the shell's applySetting writes the
     config and tells the parts that read it), and so do the facts the rows show beyond the config
     (factsNow, asked in layout() before each paint). It takes the shell's raw button edges (AppButtons: it never

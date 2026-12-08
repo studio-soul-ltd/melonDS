@@ -984,7 +984,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
         const int H = paintWin.height(), btn = std::max(24, int(std::max(28, int(H * 0.085)) * 0.75)), m = int(H * 0.03);
         minTop = m + btn + 6 + TouchControls::CornerMargin() * 0.5 - battleOff.y();
     }
-    // on a PC the round button sits at the window's top right in battle (paintMenu): a pop-up that
+    // on a PC the round button sits at the window's top right in battle (RoundMenu): a pop-up that
     // reaches above its bottom keeps left of it (2026-12-01: at a big window two columns reached the
     // top, under it). btnLeft / btnBottom in this painter's coordinates.
     qreal btnLeft = 1e9, btnBottom = -1e9;

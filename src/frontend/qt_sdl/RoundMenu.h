@@ -12,8 +12,7 @@
     fit, a flick rolls on); the controller walks the tiles (D-pad, A picks, B closes).
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 15 of the shell's list, AppShell::screens),
-    owned by the App shell, which still asks it at today's places in its old chains (no order
-    changes). What stays the shell's: what an item does (activate(), the shell's menuActivate:
+    owned by the App shell, which walks it with the rest of the list. What stays the shell's: what an item does (activate(), the shell's menuActivate:
     the dev room, a report, ...), what the button's tap does on the map (openX: the X menu), and
     the facts it shows (the shell's GameFacts through AppShellHost::game(): in battle, the scene,
     the season card, training; place(): the labels, the battle panel's top, given before each

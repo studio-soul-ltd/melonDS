@@ -9,8 +9,8 @@
     list, 1 the room code's keyboard, 2 games nearby, 3 the address keypad.
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 18 of the shell's list, AppShell::screens):
-    every tap and every DS button is its own while it is open. Owned by the App shell, which still
-    asks it at today's places in its old chains (no order changes). The co-op session is the
+    every tap and every DS button is its own while it is open. Owned by the App shell, which walks
+    it with the rest of the list. The co-op session is the
     shell's (a reference here); so are coop.txt (config()) and the GUI thread's clipboard for a
     controller's Paste (pasteLater(): the shell reads it on the GUI thread and calls paste() under
     its lock). Like the Settings page it takes the shell's raw button edges (AppButtons).
