@@ -1963,12 +1963,12 @@ void AppShell::paint(QPainter& p, int winW, int winH)
     if (!paintingAs && !paintingShot) battle.holdTick();   // (a held move's details: the phone never calls pictureChanges())
     // the quick start's loading screen (LoadingScreen.h): the whole window while the game is
     // being continued, then fading out over the game
-    if (loadingScreen.up()) { loadingScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs); return; }
+    if (loadingScreen.up()) { paintScreens(p, winW, winH, &loadingScreen, &loadingScreen); return; }   // (the list's front)
     // the editor's banner goes over everything, whichever way paint() returns
     struct AtEnd { std::function<void()> f; ~AtEnd() { f(); } } bannerLast{[&] {
-        paintScreens(p, winW, winH);   // the App screens' list (none yet), under the banner
+        paintScreens(p, winW, winH, &titleScreen, &titleScreen);   // the list's part in front of the old chain
         paintEditorBanner(p, winW, winH); }};
-    if (loadingScreen.fading()) loadingScreen.paint(p, MenuStyle::MakeCanvas(winW, winH, PhoneLayout()), menus, !paintingAs);
+    paintScreens(p, winW, winH, &loadingFade, &loadingFade);   // the list's back: the loading cover's fade
     TouchFrame::Paint(p, touchOverlay);   // portrait: the touch screen's frame (under the other overlays)
     battle.forgetPaintedParts(winH > winW);   // last paint's tap areas and parts: set again as the battle paints
     roundMenu.clearButton();   // (set again when the round button is painted)
@@ -2155,16 +2155,19 @@ void AppShell::frameScreens(NDS* nds)
     for (AppScreen* s : frameOrder) s->frame(f);
 }
 
-void AppShell::paintScreens(QPainter& p, int winW, int winH)
+void AppShell::paintScreens(QPainter& p, int winW, int winH, const AppScreen* first, const AppScreen* last)
 {
-    // from the front-most visible screen that covers the rest (or the back), back to front:
+    const size_t a = size_t(std::find(screens.begin(), screens.end(), first) - screens.begin());
+    const size_t b = size_t(std::find(screens.begin(), screens.end(), last) - screens.begin());
+    if (a >= screens.size() || b >= screens.size() || a > b) return;
+    // from the front-most visible screen that covers the rest (or the first), back to front:
     // first every one lays itself out (a screen may place itself by another's rect), then paints
-    size_t from = 0;
-    for (size_t i = screens.size(); i-- > 0;)
+    size_t from = a;
+    for (size_t i = b + 1; i-- > a;)
         if (screens[i]->visible() && screens[i]->covers()) { from = i; break; }
-    for (size_t i = from; i < screens.size(); i++)
+    for (size_t i = from; i <= b; i++)
         if (screens[i]->visible()) screens[i]->layout(viewFor(*screens[i], winW, winH));
-    for (size_t i = from; i < screens.size(); i++)
+    for (size_t i = from; i <= b; i++)
         if (screens[i]->visible())
         {
             const AppView v = viewFor(*screens[i], winW, winH);

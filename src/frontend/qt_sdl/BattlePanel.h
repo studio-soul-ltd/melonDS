@@ -291,7 +291,8 @@ public:
 private:
     // quick start: a save's game is continued straight away under the loading screen (LoadingScreen.h)
     bool quickChecked = false;
-    LoadingScreen loadingScreen;
+    LoadingScreen loadingScreen{*this};   // (two App screens in the list: the cover and its fade)
+    LoadingFade loadingFade{loadingScreen};
     bool skipTitle = true;          // Settings page, Game: straight into the game (else L + R at boot)
     bool skipIntro = false;         // IRON_SKIP_INTRO=1: Select at boot, a new game skips the introduction
     QString bannerTitle, bannerSub, bannerEvent, bannerClickedEvent;   // the editor's banner (showBanner)
@@ -382,17 +383,18 @@ private:
     melonDS::u32 lastPad = 0xFFF;
 
     // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
-    // Back to front. Empty until today's screens move onto the interface one by one (design step 6);
-    // meanwhile everything is still drawn and tapped by the old chains in paint() / click() /
-    // gamepad() ..., and the walks below are called at one fixed place in each: in front of
-    // everything for drawing (just under the editor's banner) and first for input. As screens
-    // join, the list is split round the old chains' pieces so no order changes.
-    std::vector<AppScreen*> screens{&titleScreen};
+    // Back to front (design section 4's order). Today's screens move onto the interface one by one
+    // (design step 6); the rest are still drawn and tapped by the old chains in paint() / click() /
+    // gamepad() ..., so each walk is called at fixed places in those chains, for the part of the
+    // list that sits there (paintScreens(first, last)): no order changes.
+    std::vector<AppScreen*> screens{&loadingFade, &titleScreen, &loadingScreen};
     std::vector<AppScreen*> frameOrder{&titleScreen};   // who reads the game first each frame (its own order)
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
     void frameScreens(melonDS::NDS* nds);                       // frame() for each, in frameOrder
-    void paintScreens(QPainter& p, int winW, int winH);         // from the front-most cover, back to front
+    // the list's entries first..last (both in the list, first behind last), back to front from the
+    // front-most visible one that covers the rest
+    void paintScreens(QPainter& p, int winW, int winH, const AppScreen* first, const AppScreen* last);
     bool pressScreens(QPoint at);                               // front to back; true = a screen took it
     bool buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask); // front to back; true = every button taken
     bool wheelScreens(int steps);                               // front to back; true = taken
