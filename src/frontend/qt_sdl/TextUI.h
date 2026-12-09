@@ -342,6 +342,8 @@ private:
     void namingInput(melonDS::NDS* nds);           // emulator thread: typed keys -> taps
     std::vector<melonDS::u32> introCmds, nameinGraphics, nameinSetups;   // candidate heap blocks (scan())
     melonDS::u32 introWork = 0, nameinWork = 0;
+    melonDS::u32 nameinSettledWork = 0;            // namingInput: the name screen whose keyboard is ready,
+    int nameinSettle = 0;                          // and the frames it has been up (taps wait for it)
     int lastGender = -1;                           // chosen in the intro (0 boy, 1 girl)
     melonDS::u32 lastIntroCmd = 0;                 // the intro's last command (whose name is being entered)
     Intro introShown;                              // the last intro screen drawn, held through the script's

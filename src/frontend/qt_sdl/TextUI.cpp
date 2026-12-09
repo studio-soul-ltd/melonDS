@@ -142,6 +142,7 @@ const u32 IntroRivalAsk = 0x21A42B4, IntroRivalAskEnd = 0x21A432C;
 // UPPER 24-46, lower 48-70, Others 72-94, qwerty 96-118, DELETE 120-174, OK 176-230.
 const char NameinGraphicName[] = "namein_graphic.c";
 const u32 NameinName = 0x74, NameinLength = 0x92, NameinMax = 0x96, NameinPage = 0x1CC;
+const int NameinSettleFrames = 30;   // namingInput: frames a new name screen is up before taps
 const std::pair<int, int> TapDelete{147, 170}, TapOK{203, 170};
 const std::pair<int, int> TapPage[3] = {{35, 170}, {59, 170}, {83, 170}};   // UPPER, lower, Others
 // The game's keyboard, every cell of its UPPER / lower / Others pages (13 x 5), as the game
@@ -3058,6 +3059,10 @@ bool TextUI::readNaming(NDS* nds, Naming& nm)
 // shown if it has it), 20 frames for it to change, then the key.
 void TextUI::namingInput(NDS* nds)
 {
+    // A new name screen is found while it still fades in, and its keyboard ignores taps until
+    // then: the first key typed at once was lost (the caught screen's phone test, 2026-12-09).
+    if (nameinWork != nameinSettledWork) { nameinSettledWork = nameinWork; nameinSettle = 0; }
+    if (nameinSettle < NameinSettleFrames) { nameinSettle++; return; }
     if (!taps.empty() || !nameinWork) return;
     static int pageTries = 0, pageWait = 0;
     if (pageWait > 0) { pageWait--; return; }   // the keyboard page is still changing

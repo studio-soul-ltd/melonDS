@@ -91,6 +91,21 @@ QColor Over(const QColor& base, const QColor& top, qreal amount)
     return QColor(int(base.red() + (top.red() - base.red()) * amount), int(base.green() + (top.green() - base.green()) * amount),
                   int(base.blue() + (top.blue() - base.blue()) * amount));
 }
+// the name line: the species' name, its sex and a shiny star; returns its right end
+qreal NameLine(QPainter& p, const QRectF& r, qreal px, const QString& name, int gender, bool shiny, int align = Qt::AlignLeft)
+{
+    QString marks;
+    QColor markCol = Duo::Text;
+    if (gender < 2) { marks = gender ? QString(QChar(0x2640)) : QString(QChar(0x2642)); markCol = gender ? Duo::Pink : Duo::Blue; }
+    const qreal nw = WriteWidth(p, name, px), mw = marks.isEmpty() ? 0 : WriteWidth(p, marks, px * 0.6) + px * 0.3;
+    const qreal sw = shiny ? WriteWidth(p, QString(QChar(0x2605)), px * 0.6) + px * 0.25 : 0;
+    qreal x = align == Qt::AlignHCenter ? r.center().x() - (nw + mw + sw) / 2 : r.left();
+    Write(p, QRectF(x, r.top(), std::min(nw, r.width()) + 1, r.height()), Qt::AlignLeft | Qt::AlignVCenter, name, px, Duo::Text);
+    x += std::min(nw, r.width());
+    if (!marks.isEmpty()) { Write(p, QRectF(x + px * 0.3, r.top(), mw + 4, r.height()), Qt::AlignLeft | Qt::AlignVCenter, marks, px * 0.6, markCol); x += mw; }
+    if (shiny) { Write(p, QRectF(x + px * 0.25, r.top(), sw + 4, r.height()), Qt::AlignLeft | Qt::AlignVCenter, QString(QChar(0x2605)), px * 0.6, Duo::Amber); x += sw; }
+    return x;
+}
 }  // namespace
 
 // ---------------------------------------------------------------- the frame
@@ -203,22 +218,6 @@ void CaughtScreen::button(QPainter& p, const QRectF& r, qreal s, const QString& 
     Write(p, r, Qt::AlignCenter, label, (primary ? 17 : 16) * s, Duo::Text);
     if (focused(what, index)) DuoHighlight(p, r.adjusted(-4 * s, -4 * s, 4 * s, 4 * s), radius + 4 * s, 3 * s);
     hits.push_back({r, what, index});
-}
-
-// the name line: the species' name, its sex and a shiny star; returns its right end
-static qreal NameLine(QPainter& p, const QRectF& r, qreal px, const QString& name, int gender, bool shiny, int align = Qt::AlignLeft)
-{
-    QString marks;
-    QColor markCol = Duo::Text;
-    if (gender < 2) { marks = gender ? QString(QChar(0x2640)) : QString(QChar(0x2642)); markCol = gender ? Duo::Pink : Duo::Blue; }
-    const qreal nw = WriteWidth(p, name, px), mw = marks.isEmpty() ? 0 : WriteWidth(p, marks, px * 0.6) + px * 0.3;
-    const qreal sw = shiny ? WriteWidth(p, QString(QChar(0x2605)), px * 0.6) + px * 0.25 : 0;
-    qreal x = align == Qt::AlignHCenter ? r.center().x() - (nw + mw + sw) / 2 : r.left();
-    Write(p, QRectF(x, r.top(), std::min(nw, r.width()) + 1, r.height()), Qt::AlignLeft | Qt::AlignVCenter, name, px, Duo::Text);
-    x += std::min(nw, r.width());
-    if (!marks.isEmpty()) { Write(p, QRectF(x + px * 0.3, r.top(), mw + 4, r.height()), Qt::AlignLeft | Qt::AlignVCenter, marks, px * 0.6, markCol); x += mw; }
-    if (shiny) { Write(p, QRectF(x + px * 0.25, r.top(), sw + 4, r.height()), Qt::AlignLeft | Qt::AlignVCenter, QString(QChar(0x2605)), px * 0.6, Duo::Amber); x += sw; }
-    return x;
 }
 
 // ---------------------------------------------------------------- 1. Caught!
@@ -410,7 +409,7 @@ void CaughtScreen::paintDetails(QPainter& p, const QRectF& card, qreal s, bool p
     else if (tab == 1) paintStats(p, area, s);
     else if (tab == 2) paintMoves(p, area, s);
     else paintAffixes(p, area, s, phone);
-    const qreal backW = (phone ? 22 : 22) * 2 + WriteWidth(p, "Back", 16 * s) / s, gap = phone ? 10 : 12;
+    const qreal backW = 44 + WriteWidth(p, "Back", 16 * s) / s, gap = phone ? 10 : 12;
     button(p, R(px, by, pw - backW - gap, bh), s, "Give a nickname", true, Hit::Nickname);
     button(p, R(px + pw - backW, by, backW, bh), s, "Back", false, Hit::Back);
 }
