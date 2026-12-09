@@ -21,6 +21,7 @@
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 #include "TextUI.h"
+#include "TouchControls.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -41,16 +42,19 @@ const char* StatNames[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. 
 // a rect `w` x `h` design pixels at (x, y) in `card`
 QRectF At(const QRectF& card, qreal s, qreal x, qreal y, qreal w, qreal h) { return QRectF(card.x() + x * s, card.y() + y * s, w * s, h * s); }
 
-// the smallest text, in window pixels, for the picture being painted: on a phone the menus' rule
-// (MenuStyle::PhoneTextMin, 12: a phone smaller than the 844 x 390 design shrinks every size),
-// else none. Set by CaughtScreen::paint for the painting thread's one picture at a time.
-qreal TextMin = 0;
+// the smallest text, in window pixels: on a phone the menus' rule (MenuStyle::PhoneTextMin, 12:
+// a phone smaller than the 844 x 390 design shrinks every size), else none
+qreal TextMin()
+{
+    static const qreal min = TouchControls::PhoneLayout() ? MenuStyle::PhoneTextMin() : 0;
+    return min;
+}
 
-// The pixel font at `px` painter units (at least TextMin), set in device pixels (crisp on a
+// The pixel font at `px` painter units (at least TextMin()), set in device pixels (crisp on a
 // Retina Mac and a phone: PanelStyle::DeviceScale); one line elided to the rect unless wrapped
 void Write(QPainter& p, const QRectF& r, int flags, const QString& t, qreal px, const QColor& c)
 {
-    px = std::max(px, TextMin);
+    px = std::max(px, TextMin());
     const qreal d = DeviceScale(p);
     const QFont f = DeviceGameFont(p, px, d);
     const QRectF rd(r.x() * d, r.y() * d, r.width() * d, r.height() * d);
@@ -65,14 +69,14 @@ void Write(QPainter& p, const QRectF& r, int flags, const QString& t, qreal px, 
 
 qreal WriteWidth(const QPainter& p, const QString& t, qreal px)
 {
-    px = std::max(px, TextMin);
+    px = std::max(px, TextMin());
     const qreal d = DeviceScale(p);
     return QFontMetricsF(DeviceGameFont(p, px, d)).horizontalAdvance(t) / d;
 }
 
 qreal WrappedHeight(const QPainter& p, const QString& t, qreal w, qreal px)
 {
-    px = std::max(px, TextMin);
+    px = std::max(px, TextMin());
     const qreal d = DeviceScale(p);
     return QFontMetricsF(DeviceGameFont(p, px, d)).boundingRect(QRectF(0, 0, w * d, 1e6), Qt::TextWordWrap, t).height() / d;
 }
@@ -127,7 +131,6 @@ void CaughtScreen::paint(QPainter& p, int winW, int winH, bool phone, TextUI& te
     const qreal in = std::min<qreal>(1, ms / 260.0), ease = 1 - (1 - in) * (1 - in) * (1 - in);
     hits.clear();
     fieldRect = QRectF();
-    TextMin = phone ? MenuStyle::PhoneTextMin() : 0;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     paintBackdrop(p, QRectF(0, 0, winW, winH));
