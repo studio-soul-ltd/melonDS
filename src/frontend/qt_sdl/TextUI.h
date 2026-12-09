@@ -87,14 +87,14 @@ public:
     // The caught screen (CaughtScreen.h, docs/MENUS.md "The caught screen") draws the name keyboard
     // in its own layout. setNameKeys (any thread) picks the keys: the name card's (Full, as every
     // new name screen starts) or ten across with no OK (Compact: the phone's nickname step, whose
-    // Done / Keep name are beside them; flat keys in the caught card, no card of their own).
+    // Done / Keep name are beside them; flat keys in the caught card, no card of their own; no
+    // phone keyboard: a phone types nicknames on these keys only).
     // paintNameKeys only paints them in `area` (painting thread; tap areas as for the name card;
     // an empty area = none to tap). namingText: the name typed so far (len characters of max;
     // false = no name screen); namingFocusOK: the controller's key put on OK (or the first key:
     // Compact has no OK), its highlight shown (`pad`) or not.
     enum class NameKeys { Full, Compact };
     void setNameKeys(NameKeys keys);
-    void namingPhoneKeyboardOn();   // the phone's own keyboard, as our ⌨ key (Compact has none: the caught screen's name box)
     void paintNameKeys(QPainter& p, QRectF area);
     bool namingText(QString& name, int& len, int& max);
     void namingFocusOK(bool pad);
@@ -372,7 +372,7 @@ private:
     void kbPressCode(int code);                    // mutex held: one of our keys was pressed
     void paintKeyboard(QPainter& p, QRectF area);
     bool kbCompact = false;                        // the caught screen's phone keys (setNameKeys: NameKeys::Compact)
-    int kbPage = 0;                                // the page shown: 0 ABC, 1 abc, 2 symbols
+    int kbPage = 0;                                // the page shown: 0 ABC, 1 abc, 2 symbols, 3 pictures (Compact only)
     int kbSel = 0;                                 // the controller's key (index into kbLayout(kbPage))
     int kbLetters = 0;                             // the letter page to go back to from the symbols (0 ABC, 1 abc)
     int kbClosed = 99;                             // emulator thread: frames since the name screen was last up

@@ -589,7 +589,6 @@ void CaughtScreen::paintName(QPainter& p, const QRectF& card, qreal s, bool phon
             p.fillRect(QRectF(tr.left() + w + 2 * s, r.center().y() - px * 0.55, std::max<qreal>(2, 2 * s), px * 1.1), Duo::Text);
         const QString count = QString("%1 / %2").arg(typed ? shown.size() : 0).arg(nameMax);
         Write(p, tr, Qt::AlignRight | Qt::AlignVCenter, count, 13 * s, Duo::Dim);
-        hits.push_back({r, Hit::NameBox, 0});
         fieldRect = r;
     };
     const QString keepLabel = phone ? QString("Keep name") : QString("Keep \"%1\"").arg(species);

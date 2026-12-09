@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 #include "GameData.h"
 #include "NDS.h"
@@ -421,7 +422,6 @@ void CaughtScreen::press(Hit h, int index, TextUI& text, bool byPad)
     case Hit::Keep: finish(text, Ask::Keep); break;
     case Hit::Back: go(Step::Caught, byPad, text); break;
     case Hit::Affix: openAffix = openAffix == index ? -1 : index; focus = index; ver++; break;
-    case Hit::NameBox: text.namingPhoneKeyboardOn(); break;   // (Android: the phone's keyboard)
     case Hit::Tab: setTab(index); padUsed = byPad; break;
     }
 }
@@ -542,7 +542,8 @@ QJsonObject CaughtScreen::state() const
 {
     static const char* names[] = {"idle", "starting", "naming", "finishing", "done"};
     static const char* steps[] = {"caught", "details", "name"};
-    static const char* hitNames[] = {"nickname", "details", "done", "back", "keep", "box", "tab", "affix"};
+    static const char* hitNames[] = {"nickname", "details", "done", "back", "keep", "tab", "affix"};
+    static_assert(std::size(hitNames) == size_t(Hit::Affix) + 1, "a name for each Hit");
     QJsonObject o;
     o["phase"] = names[phase];
     o["step"] = steps[int(step)];

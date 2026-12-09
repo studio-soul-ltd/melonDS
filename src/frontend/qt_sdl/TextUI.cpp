@@ -203,15 +203,17 @@ bool GameKeyFor(char16_t code, int prefer, int& page, int& row, int& col)
 const char16_t* const KbLetterRows[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
 // the compact keys (TextUI::NameKeys::Compact, the caught screen on a phone; Playwright's mock-up
 // build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows. The letters in ABC order
-// with . - ' ! ; the symbols page: the digits, the game's punctuation, ♂ ♀ (⑭⑮). The game's
-// pictures (⑴...) are on the name card's keys only (typed on a PC keyboard too).
+// with . - ' ! ; the symbols page: the digits, the game's punctuation, ♂ ♀ (⑭⑮); the pictures
+// page (card jxia79ro, from a key on the symbols page): the game's 22 pictures, 8 / 7 / 7 keys
+// a row, each KbCompactPictureUnits wide, the rows centred.
 const char16_t* const KbCompactRows[3] = {u"abcdefghij", u"klmnopqrst", u"uvwxyz.-'!"};
 const char16_t* const KbCompactSymbolRows[3] = {u"1234567890", u",:;?“”‘()~", u"#%+*/=･⑬⑭⑮"};
+const char16_t* const KbCompactPictureRows[3] = {u"⑴⑵⑶⑷⑸⑯⑱⑲", u"⑰⑳⑹⑺⑻⑼⑽", u"⑾⑿⒀⒁⒄⒂⒃"};
 const char16_t* const KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
                                          u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹",
                                          u"⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃"};
 constexpr int KbShift = -4;
-constexpr qreal KbUnits = 11, KbCompactUnits = 10;
+constexpr qreal KbUnits = 11, KbCompactUnits = 10, KbCompactPictureUnits = 1.25;
 // the phone's own keyboard key: on Android, and on a PC with IRON_PHONE_LAYOUT (pictures)
 bool PhoneKeys()
 {
@@ -3143,6 +3145,8 @@ void TextUI::setNameKeys(NameKeys keys)
     if (compact == kbCompact) return;
     const std::vector<KbCell> was = kbLayout(kbPage);
     kbCompact = compact;
+    if (compact) kbPhone = false;            // a phone's nickname: our keys only, never its own keyboard
+    else if (kbPage == 3) kbPage = 2;        // (the full symbols page holds the pictures too)
     if (kbSel >= 0 && kbSel < (int)was.size())
     {
         const KbCell& c = was[kbSel];
@@ -3150,12 +3154,6 @@ void TextUI::setNameKeys(NameKeys keys)
         kbSel = i >= 0 ? i : 0;
     }
     stateVersion++;
-}
-
-void TextUI::namingPhoneKeyboardOn()
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    if (state.naming.valid && PhoneKeys()) kbPressCode(KbPhone);
 }
 
 // (CaughtScreen.h) our keys where the caught screen wants them
@@ -3205,8 +3203,8 @@ void TextUI::namingPhoneKeyboardOff()
 // --- The name keyboard (2026-11-28) ---
 // Our keys, laid out on a grid 11 units wide and 5 rows tall: rows 0-3 the page's characters,
 // row 4 the function keys. Pages: 0 ABC, 1 abc (QWERTY order, digits on top, Shift + ♂ ♀ in
-// row 3), 2 the game's punctuation and pictures. Codes are the game's (namingInput finds each
-// one's cell on the game's own keyboard).
+// row 3), 2 the game's punctuation and pictures (the compact keys: 2 the punctuation, 3 the
+// pictures). Codes are the game's (namingInput finds each one's cell on the game's own keyboard).
 std::vector<TextUI::KbCell> TextUI::kbLayout(int page) const
 {
     std::vector<KbCell> v;
@@ -3214,23 +3212,21 @@ std::vector<TextUI::KbCell> TextUI::kbLayout(int page) const
     {
         for (int r = 0; r < 3; r++)
         {
-            const char16_t* row = page == 2 ? KbCompactSymbolRows[r] : KbCompactRows[r];
+            const char16_t* row = page == 3 ? KbCompactPictureRows[r] : page == 2 ? KbCompactSymbolRows[r] : KbCompactRows[r];
+            const qreal ku = page == 3 ? KbCompactPictureUnits : 1;
+            const qreal x0 = (KbCompactUnits - ku * std::char_traits<char16_t>::length(row)) / 2;   // (centred)
             for (int k = 0; row[k]; k++)
             {
                 char16_t c = row[k];
                 if (page == 0 && c >= 'a' && c <= 'z') c = char16_t(c - 'a' + 'A');
-                v.push_back({r, qreal(k), qreal(k + 1), c});
+                v.push_back({r, x0 + k * ku, x0 + (k + 1) * ku, c});
             }
         }
-        // bottom row, four keys: small / capital letters (Shift) and the symbols, or the
-        // letters across both (the symbols page); Space; Delete. No OK (the step's Done); the
-        // phone's own keyboard is a tap on the name box (CaughtScreen)
-        if (page == 2) v.push_back({3, 0, 5, KbPage - 0});
-        else
-        {
-            v.push_back({3, 0, 2.5, KbShift});
-            v.push_back({3, 2.5, 5, KbPage - 2});
-        }
+        // bottom row, four keys: small / capital letters (Shift) or the letters (symbols and
+        // pictures pages); the symbols, or the pictures (from the symbols page); Space; Delete.
+        // No OK (the step's Done) and no phone keyboard (a phone's nickname: our keys only)
+        v.push_back({3, 0, 2.5, page >= 2 ? KbPage - 0 : KbShift});
+        v.push_back({3, 2.5, 5, page == 2 ? KbPage - 3 : KbPage - 2});
         v.push_back({3, 5, 7.5, ' '});
         v.push_back({3, 7.5, KbCompactUnits, KbDelete});
         return v;
@@ -3360,7 +3356,7 @@ void TextUI::namingPad(u32& mask)
     if (edge & BtnB) kbPressCode(KbDelete);
     if (edge & BtnStart) kbPressCode(KbOK);
     if (edge & BtnL) kbPressCode(KbShift);
-    if (edge & BtnR) kbPressCode(kbPage == 2 ? KbPage - 0 : KbPage - 2);
+    if (edge & BtnR) kbPressCode(kbPage >= 2 ? KbPage - 0 : KbPage - 2);
     if (edge & BtnY) kbPressCode(' ');
 }
 
@@ -3457,6 +3453,7 @@ void TextUI::paintFlatKeys(QPainter& p, QRectF area)
         const QFont* font = &small;
         if (c.code == KbShift) label = kbPage == 0 ? "abc" : "ABC";
         else if (c.code == KbPage - 2) label = QString::fromUtf8("1 ? !");
+        else if (c.code == KbPage - 3) { label = NameGlyph(0x2473) + ' ' + NameGlyph(0x2479); font = &sym; }   // ★ ♪
         else if (c.code <= KbPage) label = kbLetters == 1 ? "abc" : "ABC";
         else if (c.code == KbDelete) { label = QString::fromUtf16(u"⌫"); font = &sym; }
         else if (c.code == ' ') label = "Space";
