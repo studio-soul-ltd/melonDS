@@ -107,6 +107,7 @@ DefaultList<bool> DefaultBools =
     {"Duotone.BattleEffects", true},   // Duotone: screen effects in battle (Mega Evolution; Settings page, Video)
 #ifdef __ANDROID__
     {"Duotone.AnimatedSelection", false},   // Duotone: still in the Android build (battery: the running rim is a repaint and a GPU upload ~27 times a second; card i6jl46o1, the lead 2026-12-07). A desktop's --phone layout keeps it on
+    {"Duotone.RimOffDone", false},   // Duotone: "Animated selection" was switched off once (Config.cpp PhoneRimOffOnce)
 #else
     {"Duotone.AnimatedSelection", true},   // Duotone: the selection's colours run round its edge (Settings page, Video)
 #endif
@@ -811,6 +812,23 @@ bool LoadLegacy()
     return true;
 }
 
+#ifdef __ANDROID__
+// Duotone: turns "Animated selection" off once on every phone, existing installs included (the
+// lead, 2026-12-07: the running rim costs battery for little; a player who wants it turns it back
+// on in Settings, Video). Needed because reading a setting stores its default in the config
+// (Table::GetBool), so every phone that ran an older build holds "on" and the Android default
+// (DefaultBools) never reaches it. Duotone.RimOffDone marks the switch as done; it is saved with
+// the rest of the config at the next Save, so the switch never runs again after that.
+static void PhoneRimOffOnce()
+{
+    Table global = GetGlobalTable();
+    if (global.GetBool("Duotone.RimOffDone"))
+        return;
+    global.SetBool("Duotone.AnimatedSelection", false);
+    global.SetBool("Duotone.RimOffDone", true);
+}
+#endif
+
 bool Load()
 {
     auto cfgpath = Platform::GetLocalFilePath(kConfigFile);
@@ -821,17 +839,22 @@ bool Load()
     RootTable = toml::value();
 
     if (!Platform::FileExists(cfgpath))
-        return LoadLegacy();
-
-    try
+        LoadLegacy();
+    else
     {
-        RootTable = toml::parse(std::filesystem::u8path(cfgpath));
-    }
-    catch (toml::syntax_error& err)
-    {
-        //RootTable = toml::table();
+        try
+        {
+            RootTable = toml::parse(std::filesystem::u8path(cfgpath));
+        }
+        catch (toml::syntax_error& err)
+        {
+            //RootTable = toml::table();
+        }
     }
 
+#ifdef __ANDROID__
+    PhoneRimOffOnce();   // every load path, a fresh install included
+#endif
     return true;
 }
 
