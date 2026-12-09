@@ -5,19 +5,14 @@
 #include "CaughtScreen.h"
 
 #include <QJsonArray>
-#include <QPainterPath>
-#include <QTextLayout>
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
-#include "AffixScreens.h"
 #include "GameData.h"
-#include "MenuScreens.h"
 #include "NDS.h"
 #include "NDSCart.h"
-#include "PanelStyle.h"
 #include "TextUI.h"
+#include "TouchControls.h"
 
 using namespace melonDS;
 
@@ -39,10 +34,6 @@ bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
 u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 2); return v; }
 u8 Rd8(NDS* nds, u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; }
-
-const char* NatureNames[25] = {"Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish",
-                               "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet",
-                               "Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky"};
 
 bool Disabled()
 {
@@ -82,16 +73,26 @@ std::vector<QString> TextFile(const u8* narc, u32 n, int file)
     return out;
 }
 
-const QString& Line(const std::vector<QString>& v, int i)
+}  // namespace
+
+// ---------------------------------------------------------------- data
+
+// a phone's keys are the compact ones, ten across beside Done / Keep name
+TextUI::NameKeys CaughtScreen::nameKeys() { return TouchControls::PhoneLayout() ? TextUI::NameKeys::Compact : TextUI::NameKeys::Full; }
+
+const QString& CaughtScreen::Line(const std::vector<QString>& v, int i)
 {
     static const QString none;
     return i >= 0 && i < int(v.size()) ? v[i] : none;
 }
 
-qint64 NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-}  // namespace
-
-// ---------------------------------------------------------------- data
+const char* CaughtScreen::NatureName(int nature)
+{
+    static const char* const names[25] = {"Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish",
+                                          "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet",
+                                          "Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky"};
+    return names[((nature % 25) + 25) % 25];
+}
 
 void CaughtScreen::load(const std::string& romDir)
 {
@@ -346,7 +347,8 @@ void CaughtScreen::nameScreenUp(TextUI& text, int len)
 {
     phase = Naming;
     namingFrames = 0;
-    text.namingFocusOK(padUsed && step == Step::Name);   // (the controller: A on OK = Done)
+    text.setNameKeys(nameKeys());   // (TextUI started this name screen on the full keys)
+    text.namingFocusOK(padUsed && step == Step::Name);   // (the controller: A on OK = Done; Compact: the first key)
     for (int i = 0; i < len; i++) text.typeKey(QString(), Qt::Key_Backspace);
     for (const auto& [k, s] : early) text.typeKey(s, k);
     early.clear();
@@ -391,9 +393,13 @@ void CaughtScreen::go(Step to, bool byPad, TextUI& text)
     if (to == Step::Name)
     {
         heldOff = ~lastMask & 0xFFF;
-        // the controller's key on OK, shown when the controller opened the step (still Starting:
-        // nameScreenUp does it)
-        if (phase == Naming) text.namingFocusOK(byPad);
+        // our keys and the controller's key on OK (Compact: the first key), shown when the
+        // controller opened the step (still Starting: nameScreenUp does it)
+        if (phase == Naming)
+        {
+            text.setNameKeys(nameKeys());
+            text.namingFocusOK(byPad);
+        }
     }
     ver++;
 }
@@ -415,8 +421,8 @@ void CaughtScreen::press(Hit h, int index, TextUI& text, bool byPad)
     case Hit::Keep: finish(text, Ask::Keep); break;
     case Hit::Back: go(Step::Caught, byPad, text); break;
     case Hit::Affix: openAffix = openAffix == index ? -1 : index; focus = index; ver++; break;
-    case Hit::NameBox: break;
-    default: setTab(int(h) - int(Hit::Tab0)); padUsed = byPad; break;
+    case Hit::NameBox: text.namingPhoneKeyboardOn(); break;   // (Android: the phone's keyboard)
+    case Hit::Tab: setTab(index); padUsed = byPad; break;
     }
 }
 
@@ -536,7 +542,7 @@ QJsonObject CaughtScreen::state() const
 {
     static const char* names[] = {"idle", "starting", "naming", "finishing", "done"};
     static const char* steps[] = {"caught", "details", "name"};
-    static const char* hitNames[] = {"nickname", "details", "done", "back", "keep", "box", "tab0", "tab1", "tab2", "tab3", "affix"};
+    static const char* hitNames[] = {"nickname", "details", "done", "back", "keep", "box", "tab", "affix"};
     QJsonObject o;
     o["phase"] = names[phase];
     o["step"] = steps[int(step)];
@@ -549,7 +555,7 @@ QJsonObject CaughtScreen::state() const
     o["species"] = mon.species;
     o["form"] = mon.form;
     o["level"] = mon.level;
-    o["nature"] = NatureNames[mon.nature % 25];
+    o["nature"] = NatureName(mon.nature);
     o["rarity"] = mon.rarity;
     o["new"] = isNew;
     o["to_pc"] = partyBefore >= 6;
@@ -562,7 +568,7 @@ QJsonObject CaughtScreen::state() const
     auto rect = [](const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; };
     QJsonObject b;
     for (const HitRect& h : hits)
-        b[h.what == Hit::Affix ? QString("affix%1").arg(h.index) : QString(hitNames[int(h.what)])] = rect(h.r);
+        b[h.what == Hit::Affix || h.what == Hit::Tab ? QString("%1%2").arg(hitNames[int(h.what)]).arg(h.index) : QString(hitNames[int(h.what)])] = rect(h.r);
     o["buttons"] = b;
     o["field"] = rect(fieldRect);
     return o;

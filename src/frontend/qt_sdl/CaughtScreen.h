@@ -40,7 +40,8 @@
       3. Nickname: a PC gets a text box with the species' name shown selected (typing replaces
          it: the game's name starts empty) and no keys until the controller is used (then the
          name card's keys under the box); a phone gets our keys ten across (TextUI::NameKeys::
-         Compact) with Done / Keep name beside them.
+         Compact: flat keys in the card, set when the step opens or the name screen comes) with
+         Done / Keep name beside them; a tap on its name box opens the phone's own keyboard.
     Keys typed or A / Done pressed while Starting are kept and replayed when the name screen comes.
     Game-code battles (IRON_ENGINE_BATTLES=0) go the same way (same procs). IRON_NO_CAUGHT=1 = off
     (the game's own screens, as before).
@@ -54,7 +55,7 @@
     tag shows when the game showed its registration page... not detected: no tag).
 
     Threads: frame() / pad() on the emulator thread, paint() / click() / typeKey() on the GUI
-    thread, all with the battle panel's mutex held.
+    thread, all with AppShell's mutex held.
 */
 #ifndef CAUGHTSCREEN_H
 #define CAUGHTSCREEN_H
@@ -121,8 +122,8 @@ private:
         int affix(int i) const { return i < int(prefixes.size()) ? prefixes[i] : suffixes[i - prefixes.size()]; }
     };
     // a tap area as last painted and what it does
-    enum class Hit { Nickname, Details, Done, Back, Keep, NameBox, Tab0, Tab1, Tab2, Tab3, Affix };
-    struct HitRect { QRectF r; Hit what; int index = 0; };   // index: Affix = which affix
+    enum class Hit { Nickname, Details, Done, Back, Keep, NameBox, Tab, Affix };
+    struct HitRect { QRectF r; Hit what; int index = 0; };   // index: Tab = which tab, Affix = which affix
 
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, Mon& m) const;
     melonDS::u32 findSetup(melonDS::NDS* nds, melonDS::u32* header) const;
@@ -132,6 +133,9 @@ private:
     int dexIndex(int species, int form) const;
     int unovaNumber() const;          // the regional number, 0 = none (the National one is shown)
     QString category() const;         // "the Devious Pokemon"
+    static const QString& Line(const std::vector<QString>& v, int i);   // a text file's line i ("" past its end)
+    static const char* NatureName(int nature);
+    static TextUI::NameKeys nameKeys();
     void start(melonDS::NDS* nds, melonDS::u32 setup);
     void sendKeep(TextUI& text, bool keep);
     void nameScreenUp(TextUI& text, int len);   // Starting -> Naming

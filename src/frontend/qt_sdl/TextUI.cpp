@@ -201,11 +201,12 @@ bool GameKeyFor(char16_t code, int prefer, int& page, int& row, int& col)
 // Our keys (11 units across): letters in QWERTY order like a phone's, the symbols page with the
 // game's punctuation and pictures; the bottom row is added by kbLayout
 const char16_t* const KbLetterRows[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
-// the compact keys (TextUI::NameKeys::Compact, the caught screen on a phone): ten across, ♂ / ♀ on
-// the symbols page (KbSymbolRows, the last row with ⑭⑮ added; a row of more than ten is spread
-// across the same width)
-const char16_t* const KbCompactRows[4] = {u"1234567890", u"qwertyuiop", u"asdfghjkl'", u"zxcvbnm,.-"};
-const char16_t* const KbCompactSymbolTail = u"⑭⑮";
+// the compact keys (TextUI::NameKeys::Compact, the caught screen on a phone; Playwright's mock-up
+// build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows. The letters in ABC order
+// with . - ' ! ; the symbols page: the digits, the game's punctuation, ♂ ♀ (⑭⑮). The game's
+// pictures (⑴...) are on the name card's keys only (typed on a PC keyboard too).
+const char16_t* const KbCompactRows[3] = {u"abcdefghij", u"klmnopqrst", u"uvwxyz.-'!"};
+const char16_t* const KbCompactSymbolRows[3] = {u"1234567890", u",:;?“”‘()~", u"#%+*/=･⑬⑭⑮"};
 const char16_t* const KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
                                          u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹",
                                          u"⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃"};
@@ -715,6 +716,21 @@ void TextUI::frame(NDS* nds, bool enabled)
     if (enabled && (--scanTimer <= 0)) { scan(nds); scanTimer = 4; }
     if (enabled && readNaming(nds, s.naming))
     {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (kbClosed > 30)
+            {
+                // a new name screen (not a frame or two missed): capitals first, no controller
+                // highlight, the full keys (the caught screen asks for its compact ones), and
+                // no taps for a moment (namingInput: it is found while still fading in)
+                kbPage = kbLetters = 0;
+                kbSel = 0;
+                kbPad = kbPhone = kbCompact = false;
+                kbTouch.on = false;
+                nameinSettle = 0;
+            }
+            kbClosed = 0;
+        }
         // the name screen: the overlay draws the top screen; typed keys become taps
         namingInput(nds);
         hide(nds, s);
@@ -731,15 +747,6 @@ void TextUI::frame(NDS* nds, bool enabled)
         }
         else { introHold = 0; introAfterNaming = false; }
         std::lock_guard<std::mutex> lock(mutex);
-        if (kbClosed > 30)
-        {
-            // a new name screen (not a frame or two missed): capitals first, no controller highlight
-            kbPage = kbLetters = 0;
-            kbSel = 0;
-            kbPad = kbPhone = kbCompact = false;
-            kbTouch.on = false;
-        }
-        kbClosed = 0;
         QString sig = QString("N%1|%2|%3|%4|%5").arg(s.naming.name).arg(s.naming.page).arg(s.naming.gender).arg(s.naming.rival).arg(s.naming.species);
         if (sig != lastSignature) { lastSignature = sig; stateVersion++; }
         state = s;
@@ -3061,7 +3068,7 @@ void TextUI::namingInput(NDS* nds)
 {
     // A new name screen is found while it still fades in, and its keyboard ignores taps until
     // then: the first key typed at once was lost (the caught screen's phone test, 2026-12-09).
-    if (nameinWork != nameinSettledWork) { nameinSettledWork = nameinWork; nameinSettle = 0; }
+    // frame() starts the count again for each new name screen.
     if (nameinSettle < NameinSettleFrames) { nameinSettle++; return; }
     if (!taps.empty() || !nameinWork) return;
     static int pageTries = 0, pageWait = 0;
@@ -3127,27 +3134,39 @@ TextUI::KbInfo TextUI::namingKeyboard()
     return k;
 }
 
+// (CaughtScreen.h) the caught screen's choice of keys: the controller's key stays where it was
+// (the nearest key in the other layout)
+void TextUI::setNameKeys(NameKeys keys)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    const bool compact = keys == NameKeys::Compact;
+    if (compact == kbCompact) return;
+    const std::vector<KbCell> was = kbLayout(kbPage);
+    kbCompact = compact;
+    if (kbSel >= 0 && kbSel < (int)was.size())
+    {
+        const KbCell& c = was[kbSel];
+        const int i = kbFind(kbLayout(kbPage), std::min(c.row, kbRows() - 1), (c.x0 + c.x1) / 2);
+        kbSel = i >= 0 ? i : 0;
+    }
+    stateVersion++;
+}
+
+void TextUI::namingPhoneKeyboardOn()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    if (state.naming.valid && PhoneKeys()) kbPressCode(KbPhone);
+}
+
 // (CaughtScreen.h) our keys where the caught screen wants them
-void TextUI::paintNameKeys(QPainter& p, QRectF area, NameKeys keys)
+void TextUI::paintNameKeys(QPainter& p, QRectF area)
 {
     std::lock_guard<std::mutex> lock(mutex);
     kbRects.clear();
     namingRects.clear();
-    if (keys == NameKeys::Hidden) return;
-    const bool compact = keys == NameKeys::Compact;
-    if (compact != kbCompact)
-    {
-        // the controller's key stays where it was (the nearest key in the other layout)
-        const std::vector<KbCell> was = kbLayout(kbPage);
-        kbCompact = compact;
-        if (kbSel >= 0 && kbSel < (int)was.size())
-        {
-            const KbCell& c = was[kbSel];
-            const int i = kbFind(kbLayout(kbPage), c.row, (c.x0 + c.x1) / 2);
-            kbSel = i >= 0 ? i : 0;
-        }
-    }
-    if (state.naming.valid && !kbPhone) paintKeyboard(p, area);
+    if (area.isEmpty() || !state.naming.valid || kbPhone) return;
+    if (kbCompact) paintFlatKeys(p, area);
+    else paintKeyboard(p, area);
 }
 
 bool TextUI::namingText(QString& name, int& len, int& max)
@@ -3193,32 +3212,27 @@ std::vector<TextUI::KbCell> TextUI::kbLayout(int page) const
     std::vector<KbCell> v;
     if (kbCompact)
     {
-        for (int r = 0; r < 4; r++)
+        for (int r = 0; r < 3; r++)
         {
-            std::u16string row = page == 2 ? KbSymbolRows[r] : KbCompactRows[r];
-            if (page == 2 && r == 3) row += KbCompactSymbolTail;
-            const qreal w = KbCompactUnits / std::max<qreal>(KbCompactUnits, row.size());
-            for (size_t k = 0; k < row.size(); k++)
+            const char16_t* row = page == 2 ? KbCompactSymbolRows[r] : KbCompactRows[r];
+            for (int k = 0; row[k]; k++)
             {
                 char16_t c = row[k];
                 if (page == 0 && c >= 'a' && c <= 'z') c = char16_t(c - 'a' + 'A');
-                v.push_back({r, k * w, (k + 1) * w, c});
+                v.push_back({r, qreal(k), qreal(k + 1), c});
             }
         }
-        // bottom row: Shift and the symbols (the letters) or back to the letters (the symbols),
-        // the phone's keyboard (Android), Space, Delete; no OK (the step's Done)
-        const bool phoneKey = PhoneKeys();
-        const qreal kw = phoneKey ? 2 : 2.5;
-        qreal x = 0;
-        if (page == 2) { v.push_back({4, x, x + 2 * kw, KbPage - 0}); x += 2 * kw; }
+        // bottom row, four keys: small / capital letters (Shift) and the symbols, or the
+        // letters across both (the symbols page); Space; Delete. No OK (the step's Done); the
+        // phone's own keyboard is a tap on the name box (CaughtScreen)
+        if (page == 2) v.push_back({3, 0, 5, KbPage - 0});
         else
         {
-            v.push_back({4, x, x + kw, KbShift}); x += kw;
-            v.push_back({4, x, x + kw, KbPage - 2}); x += kw;
+            v.push_back({3, 0, 2.5, KbShift});
+            v.push_back({3, 2.5, 5, KbPage - 2});
         }
-        if (phoneKey) { v.push_back({4, x, x + 1.5, KbPhone}); x += 1.5; }
-        v.push_back({4, x, x + 2.5, ' '}); x += 2.5;
-        v.push_back({4, x, KbCompactUnits, KbDelete});
+        v.push_back({3, 5, 7.5, ' '});
+        v.push_back({3, 7.5, KbCompactUnits, KbDelete});
         return v;
     }
     if (page == 2)
@@ -3338,7 +3352,7 @@ void TextUI::namingPad(u32& mask)
     if (edge & (BtnUp | BtnDown))
     {
         int r = c.row + ((edge & BtnDown) ? 1 : -1);
-        r = (r + 5) % 5;   // (round from the top row to the bottom one)
+        r = (r + kbRows()) % kbRows();   // (round from the top row to the bottom one)
         int i = kbFind(cells, r, cx);
         if (i >= 0) kbSel = i;
     }
@@ -3356,7 +3370,7 @@ void TextUI::paintKeyboard(QPainter& p, QRectF area)
 {
     const std::vector<KbCell> cells = kbLayout(kbPage);
     const int rows = 5;
-    const qreal units = kbCompact ? KbCompactUnits : KbUnits;
+    const qreal units = KbUnits;
     qreal gap = std::max<qreal>(2, area.height() * 0.018);
     area = area.adjusted(gap, gap, -gap, -gap);   // (room for the card's edge round the keys)
     qreal kh = (area.height() - gap * (rows + 1)) / rows;
@@ -3409,6 +3423,62 @@ void TextUI::paintKeyboard(QPainter& p, QRectF area)
             PanelStyle::DuoHighlight(p, r.adjusted(-gap * 0.4, -gap * 0.4, gap * 0.4, gap * 0.4), std::max<qreal>(3, kh * 0.2),
                                      std::max<qreal>(2.5, kh * 0.08));
     }
+}
+
+// The compact keys in `area` (painting thread, mutex held), as Playwright's phone mock-up
+// (build/mockups/caught/PhoneName): flat rounded keys on the caller's card, 4 rows of 44 design
+// pixels, 5 between the letter rows and 8 above the function keys (the area is those 194 tall),
+// the letters on Duo::Card2 and the function
+// keys on Duo::Card, a Duo::Line edge; the controller's key outlined with DuoHighlight, the one
+// under a finger tinted blue. Labels never under the phone's smallest text (MenuStyle::PhoneTextMin).
+void TextUI::paintFlatKeys(QPainter& p, QRectF area)
+{
+    using namespace PanelStyle;
+    const std::vector<KbCell> cells = kbLayout(kbPage);
+    const qreal gap = area.height() * 5 / 194;
+    const qreal kh = (area.height() - 3.6 * gap) / 4, ku = (area.width() + gap) / KbCompactUnits;
+    const qreal minPx = MenuStyle::PhoneTextMin();
+    QFont big, small;
+    SetGameFont(big, int(std::max(minPx, kh * 18 / 44)));
+    SetGameFont(small, int(std::max(minPx, kh * 15 / 44)));
+    QFont sym = big;   // ⌫, the pictures and ♂ ♀ (not in the pixel font: a symbol font's, smoothed)
+    sym.setFamilies({"Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "DejaVu Sans"});
+    sym.setPixelSize(int(std::max(minPx, kh * 18 / 44)));
+    sym.setStyleStrategy(QFont::PreferAntialias);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    for (int i = 0; i < (int)cells.size(); i++)
+    {
+        const KbCell& c = cells[i];
+        const QRectF r(area.left() + c.x0 * ku, area.top() + c.row * (kh + gap) + (c.row == 3 ? 0.6 * gap : 0), (c.x1 - c.x0) * ku - gap, kh);
+        // touch target: the key and half the gap round it (no dead space between keys)
+        kbRects.push_back({r.adjusted(-gap / 2, -gap / 2, gap / 2, gap / 2), c.code});
+        QString label;
+        const QFont* font = &small;
+        if (c.code == KbShift) label = kbPage == 0 ? "abc" : "ABC";
+        else if (c.code == KbPage - 2) label = QString::fromUtf8("1 ? !");
+        else if (c.code <= KbPage) label = kbLetters == 1 ? "abc" : "ABC";
+        else if (c.code == KbDelete) { label = QString::fromUtf16(u"⌫"); font = &sym; }
+        else if (c.code == ' ') label = "Space";
+        else
+        {
+            label = NameGlyph(char16_t(c.code));
+            font = c.code >= 0x2400 || c.code == 0xFF65 ? &sym : &big;
+        }
+        QColor fill = c.row == 3 ? Duo::Card : Duo::Card2;
+        if (kbTouch.on && kbTouch.code == c.code) fill = Tint(fill, Duo::Blue, 0.35);
+        QPainterPath path;
+        path.addRoundedRect(r, kh * 9 / 44, kh * 9 / 44);
+        p.fillPath(path, fill);
+        p.setPen(QPen(Duo::Line, std::max<qreal>(1, kh / 44)));
+        p.drawPath(path);
+        p.setFont(*font);
+        p.setPen(Duo::Text);
+        p.drawText(r, Qt::AlignCenter, label);
+        if (kbPad && i == kbSel)
+            DuoHighlight(p, r.adjusted(-gap * 0.4, -gap * 0.4, gap * 0.4, gap * 0.4), kh * 9 / 44 + gap * 0.4, std::max<qreal>(2.5, kh * 0.08));
+    }
+    p.restore();
 }
 
 TextUI::IntroInfo TextUI::introInfo()
@@ -5013,7 +5083,6 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     {
         // the keyboard: below the card, to the window's foot
         QRectF area(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin);
-        kbCompact = false;   // (the caught screen's phone keys are its own)
         paintKeyboard(p, area);
         return;
     }

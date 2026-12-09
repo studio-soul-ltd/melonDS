@@ -85,13 +85,17 @@ public:
     // the keys' tap areas put back after a picture of another size (the caught screen's restoreHits)
     void restoreKeyRects(const std::vector<std::pair<QRectF, int>>& keys) { std::lock_guard<std::mutex> lock(mutex); kbRects = keys; }
     // The caught screen (CaughtScreen.h, docs/MENUS.md "The caught screen") draws the name keyboard
-    // in its own layout: our keys in `area` (painting thread; tap areas as for the name card) as
-    // the name card has them (Full), ten across with no OK (Compact: the phone's nickname step,
-    // whose Done / Keep name are beside them), or none (Hidden: no keys to tap), the name typed so
-    // far (len characters of max; false = no name screen), and the controller's key put on OK (or
-    // the first key: Compact has no OK) with its highlight shown (`pad`) or not
-    enum class NameKeys { Hidden, Full, Compact };
-    void paintNameKeys(QPainter& p, QRectF area, NameKeys keys);
+    // in its own layout. setNameKeys (any thread) picks the keys: the name card's (Full, as every
+    // new name screen starts) or ten across with no OK (Compact: the phone's nickname step, whose
+    // Done / Keep name are beside them; flat keys in the caught card, no card of their own).
+    // paintNameKeys only paints them in `area` (painting thread; tap areas as for the name card;
+    // an empty area = none to tap). namingText: the name typed so far (len characters of max;
+    // false = no name screen); namingFocusOK: the controller's key put on OK (or the first key:
+    // Compact has no OK), its highlight shown (`pad`) or not.
+    enum class NameKeys { Full, Compact };
+    void setNameKeys(NameKeys keys);
+    void namingPhoneKeyboardOn();   // the phone's own keyboard, as our ⌨ key (Compact has none: the caught screen's name box)
+    void paintNameKeys(QPainter& p, QRectF area);
     bool namingText(QString& name, int& len, int& max);
     void namingFocusOK(bool pad);
     // the event editor's "skip the introduction" (control port state): the boy / girl part
@@ -342,8 +346,7 @@ private:
     void namingInput(melonDS::NDS* nds);           // emulator thread: typed keys -> taps
     std::vector<melonDS::u32> introCmds, nameinGraphics, nameinSetups;   // candidate heap blocks (scan())
     melonDS::u32 introWork = 0, nameinWork = 0;
-    melonDS::u32 nameinSettledWork = 0;            // namingInput: the name screen whose keyboard is ready,
-    int nameinSettle = 0;                          // and the frames it has been up (taps wait for it)
+    int nameinSettle = 0;                          // namingInput: frames this name screen has been up (taps wait for it)
     int lastGender = -1;                           // chosen in the intro (0 boy, 1 girl)
     melonDS::u32 lastIntroCmd = 0;                 // the intro's last command (whose name is being entered)
     Intro introShown;                              // the last intro screen drawn, held through the script's
@@ -362,11 +365,13 @@ private:
     struct KbCell { int row; qreal x0, x1; int code; };
     static constexpr int KbDelete = -1, KbOK = -2, KbPhone = -3, KbPage = -10;
     std::vector<KbCell> kbLayout(int page) const;
+    int kbRows() const { return kbCompact ? 4 : 5; }   // kbLayout's rows (the last = the function keys)
+    void paintFlatKeys(QPainter& p, QRectF area);   // the compact keys (kbCompact): flat, in the caller's card
     int kbFind(const std::vector<KbCell>& cells, int row, qreal x) const;   // the cell in `row` nearest x
     void namingPad(melonDS::u32& mask);            // emulator thread, mutex held: D-pad / A / B / Start / L / R
     void kbPressCode(int code);                    // mutex held: one of our keys was pressed
     void paintKeyboard(QPainter& p, QRectF area);
-    bool kbCompact = false;                        // the caught screen's phone keys (NameKeys::Compact) as last painted
+    bool kbCompact = false;                        // the caught screen's phone keys (setNameKeys: NameKeys::Compact)
     int kbPage = 0;                                // the page shown: 0 ABC, 1 abc, 2 symbols
     int kbSel = 0;                                 // the controller's key (index into kbLayout(kbPage))
     int kbLetters = 0;                             // the letter page to go back to from the symbols (0 ABC, 1 abc)

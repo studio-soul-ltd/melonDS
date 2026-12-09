@@ -201,20 +201,23 @@ inline void OutlinedText(QPainter& p, const QRect& r, int flags, const QString& 
 // move's type, a menu item's colour), a lighter top, its colour as the rim and the logo's dark
 // edge round that. Disabled: grey rim, no tint. (Was the battle screen's solid button until
 // 2026-11-26.) Callers draw the label on top (OutlinedText: white on the dark card).
+// `top` over `base` at `t` (0 = base, 1 = top), opaque: the Duotone look's tinted fills
+inline QColor Tint(const QColor& base, const QColor& top, qreal t)
+{
+    return QColor(int(base.red() + (top.red() - base.red()) * t), int(base.green() + (top.green() - base.green()) * t),
+                  int(base.blue() + (top.blue() - base.blue()) * t));
+}
+
 inline void GameButton(QPainter& p, const QRect& r, const QColor& base, qreal radius, bool enabled = true)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    auto mix = [](const QColor& a, const QColor& b, qreal t) {
-        return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
-                      int(a.blue() + (b.blue() - a.blue()) * t));
-    };
     const QColor rim = enabled ? base.lighter(115) : Duo::Line;
     QPainterPath path;
     path.addRoundedRect(r, radius, radius);
     QLinearGradient g(r.topLeft(), r.bottomLeft());
-    g.setColorAt(0.0, mix(Duo::Card2, base, enabled ? 0.45 : 0.0));
-    g.setColorAt(1.0, mix(Duo::Card, base, enabled ? 0.22 : 0.0));
+    g.setColorAt(0.0, Tint(Duo::Card2, base, enabled ? 0.45 : 0.0));
+    g.setColorAt(1.0, Tint(Duo::Card, base, enabled ? 0.22 : 0.0));
     p.fillPath(path, g);
     const qreal w = std::max<qreal>(2, std::min(r.width(), r.height()) * 0.06);
     p.setPen(QPen(Duo::Edge, w + 2.5));

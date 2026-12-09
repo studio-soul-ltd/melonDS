@@ -1439,7 +1439,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 ok = !k.isEmpty() && inst->appShell.typeKey(QString(), k[0].key());
             }
             const QString t = c["text"].toString();
-            if (!t.isEmpty()) ok = inst->appShell.typeKey(t, 0);
+            if (!t.isEmpty()) ok = inst->appShell.typeKey(t, 0) && ok;
             if (c["backspace"].toInt() > 0) for (int i = 0; i < c["backspace"].toInt(); i++) ok = inst->appShell.typeKey("", Qt::Key_Backspace) && ok;
             if (c["enter"].toBool()) ok = inst->appShell.typeKey("", Qt::Key_Return) && ok;
             req->reply.set_value(ok ? answer({}) : failure("no name screen"));

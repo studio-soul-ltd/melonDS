@@ -34,9 +34,6 @@ const qreal CaughtW = 640, CaughtH = 366;       // step 1 on a PC
 const qreal DetailsW = 820, DetailsH = 500;     // step 2 on a PC
 const qreal NameW = 520, NameH = 330, NameKeysH = 250;   // step 3 on a PC (+ the keys with a controller)
 
-const char* Natures[25] = {"Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish",
-                           "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet",
-                           "Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky"};
 // the stats in the order shown (the game keeps HP, Atk, Def, Spe, SpA, SpD), as the summary card
 const int ShowOrder[6] = {0, 1, 2, 4, 5, 3};
 const char* StatNames[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"};
@@ -44,10 +41,16 @@ const char* StatNames[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. 
 // a rect `w` x `h` design pixels at (x, y) in `card`
 QRectF At(const QRectF& card, qreal s, qreal x, qreal y, qreal w, qreal h) { return QRectF(card.x() + x * s, card.y() + y * s, w * s, h * s); }
 
-// The pixel font at `px` painter units, set in device pixels (crisp on a Retina Mac and a phone:
-// PanelStyle::DeviceScale); one line elided to the rect unless wrapped
+// the smallest text, in window pixels, for the picture being painted: on a phone the menus' rule
+// (MenuStyle::PhoneTextMin, 12: a phone smaller than the 844 x 390 design shrinks every size),
+// else none. Set by CaughtScreen::paint for the painting thread's one picture at a time.
+qreal TextMin = 0;
+
+// The pixel font at `px` painter units (at least TextMin), set in device pixels (crisp on a
+// Retina Mac and a phone: PanelStyle::DeviceScale); one line elided to the rect unless wrapped
 void Write(QPainter& p, const QRectF& r, int flags, const QString& t, qreal px, const QColor& c)
 {
+    px = std::max(px, TextMin);
     const qreal d = DeviceScale(p);
     const QFont f = DeviceGameFont(p, px, d);
     const QRectF rd(r.x() * d, r.y() * d, r.width() * d, r.height() * d);
@@ -62,12 +65,14 @@ void Write(QPainter& p, const QRectF& r, int flags, const QString& t, qreal px, 
 
 qreal WriteWidth(const QPainter& p, const QString& t, qreal px)
 {
+    px = std::max(px, TextMin);
     const qreal d = DeviceScale(p);
     return QFontMetricsF(DeviceGameFont(p, px, d)).horizontalAdvance(t) / d;
 }
 
 qreal WrappedHeight(const QPainter& p, const QString& t, qreal w, qreal px)
 {
+    px = std::max(px, TextMin);
     const qreal d = DeviceScale(p);
     return QFontMetricsF(DeviceGameFont(p, px, d)).boundingRect(QRectF(0, 0, w * d, 1e6), Qt::TextWordWrap, t).height() / d;
 }
@@ -85,12 +90,6 @@ void Rounded(QPainter& p, const QRectF& r, qreal radius, const QBrush& fill, con
     }
 }
 
-// a colour over another at `amount` (the mock-ups' tinted fills: Duo::Blue over Duo::Card)
-QColor Over(const QColor& base, const QColor& top, qreal amount)
-{
-    return QColor(int(base.red() + (top.red() - base.red()) * amount), int(base.green() + (top.green() - base.green()) * amount),
-                  int(base.blue() + (top.blue() - base.blue()) * amount));
-}
 // the name line: the species' name, its sex and a shiny star; returns its right end
 qreal NameLine(QPainter& p, const QRectF& r, qreal px, const QString& name, int gender, bool shiny, int align = Qt::AlignLeft)
 {
@@ -128,6 +127,7 @@ void CaughtScreen::paint(QPainter& p, int winW, int winH, bool phone, TextUI& te
     const qreal in = std::min<qreal>(1, ms / 260.0), ease = 1 - (1 - in) * (1 - in) * (1 - in);
     hits.clear();
     fieldRect = QRectF();
+    TextMin = phone ? MenuStyle::PhoneTextMin() : 0;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     paintBackdrop(p, QRectF(0, 0, winW, winH));
@@ -167,7 +167,7 @@ void CaughtScreen::paint(QPainter& p, int winW, int winH, bool phone, TextUI& te
     if (shownStep == Step::Details) paintDetails(p, card, s, phone);
     else if (shownStep == Step::Name) paintName(p, card, s, phone, phone || deskKeys, text);
     else paintCaught(p, card, s, phone);
-    if (shownStep != Step::Name) text.paintNameKeys(p, QRectF(), TextUI::NameKeys::Hidden);   // (no keys to tap)
+    if (shownStep != Step::Name) text.paintNameKeys(p, QRectF());   // (no keys to tap)
     p.restore();
 }
 
@@ -213,7 +213,7 @@ bool CaughtScreen::focused(Hit what, int index) const
 void CaughtScreen::button(QPainter& p, const QRectF& r, qreal s, const QString& label, bool primary, Hit what, int index)
 {
     const qreal radius = 12 * s;
-    if (primary) Rounded(p, r, radius, Over(Duo::Card, Duo::Blue, 0.2), Duo::Blue, 2 * s);
+    if (primary) Rounded(p, r, radius, Tint(Duo::Card, Duo::Blue, 0.2), Duo::Blue, 2 * s);
     else Rounded(p, r, radius, Duo::Card, Duo::Line, std::max<qreal>(1, s));
     Write(p, r, Qt::AlignCenter, label, (primary ? 17 : 16) * s, Duo::Text);
     if (focused(what, index)) DuoHighlight(p, r.adjusted(-4 * s, -4 * s, 4 * s, 4 * s), radius + 4 * s, 3 * s);
@@ -376,7 +376,7 @@ void CaughtScreen::paintDetails(QPainter& p, const QRectF& card, qreal s, bool p
         const QString tl = (mon.rarity > 0 ? AffixScreens::TierName(mon.rarity) + QString::fromUtf8(" · ") : QString()) + QString("Lv. %1").arg(mon.level);
         Write(p, R(10, y, side - 20, 20), Qt::AlignHCenter | Qt::AlignVCenter, tl, 14 * s, mon.rarity > 0 ? AffixScreens::TierColor(mon.rarity) : Duo::Dim);
         y += phone ? 24 : 26;
-        Write(p, R(10, y, side - 20, 20), Qt::AlignHCenter | Qt::AlignVCenter, QString("%1 nature").arg(Natures[mon.nature % 25]), 13 * s, Duo::Dim);
+        Write(p, R(10, y, side - 20, 20), Qt::AlignHCenter | Qt::AlignVCenter, QString("%1 nature").arg(NatureName(mon.nature)), 13 * s, Duo::Dim);
         y += 20;
         Write(p, R(10, y, side - 20, 20), Qt::AlignHCenter | Qt::AlignVCenter, GameData::AbilityName(mon.ability), 13 * s, Duo::Dim);
         p.fillRect(R(side, 4, 0, ch - 4).adjusted(0, 0, std::max<qreal>(1, s), 0), Duo::Line);
@@ -392,10 +392,10 @@ void CaughtScreen::paintDetails(QPainter& p, const QRectF& card, qreal s, bool p
         {
             const qreal w = phone ? (pw - 3 * gap) / 4 : WriteWidth(p, names[i], 15 * s) / s + 32;
             const QRectF r = R(x, tabY, w, tabH);
-            if (i == tab) Rounded(p, r, 10 * s, Over(Duo::Card, Duo::Blue, 0.2), Duo::Blue, 2 * s);
+            if (i == tab) Rounded(p, r, 10 * s, Tint(Duo::Card, Duo::Blue, 0.2), Duo::Blue, 2 * s);
             else Rounded(p, r, 10 * s, Qt::NoBrush, Duo::Line, std::max<qreal>(1, s));
             Write(p, r, Qt::AlignCenter, names[i], 15 * s, i == tab ? Duo::Text : Duo::Dim);
-            hits.push_back({r, Hit(int(Hit::Tab0) + i), i});
+            hits.push_back({r, Hit::Tab, i});
             x += w + gap;
         }
         if (!phone)
@@ -446,11 +446,10 @@ void CaughtScreen::paintInfo(QPainter& p, const QRectF& area, qreal s)
         }
     }
     const int idx = dexIndex(mon.species, mon.form);
-    auto line = [](const std::vector<QString>& v, int i) { return i >= 0 && i < int(v.size()) ? v[i] : QString(); };
-    cell(1, 1, QString::fromUtf8("Height · Weight"), QString::fromUtf8("%1 · %2").arg(line(heights, idx), line(weights, idx)));
-    cell(0, 2, "Nature", Natures[mon.nature % 25]);
+    cell(1, 1, QString::fromUtf8("Height · Weight"), QString::fromUtf8("%1 · %2").arg(Line(heights, idx), Line(weights, idx)));
+    cell(0, 2, "Nature", NatureName(mon.nature));
     cell(1, 2, "Held item", mon.item ? GameData::ItemName(mon.item) : QString("None"));
-    QString entry = line(entries, idx);
+    QString entry = Line(entries, idx);
     entry.replace('\n', ' ');
     // (as tall as its words, at most the room left)
     const qreal top = area.top() + 3 * cellH + 10 * s;
@@ -488,7 +487,7 @@ void CaughtScreen::paintStats(QPainter& p, const QRectF& area, qreal s)
         Write(p, QRectF(r.right() - 80 * s, r.top(), 80 * s, r.height()), Qt::AlignRight | Qt::AlignVCenter, QString("base %1").arg(base), 12 * s, Duo::Dim);
     }
     Write(p, QRectF(area.left(), area.top() + 6 * rowH, area.width(), rowH), Qt::AlignLeft | Qt::AlignVCenter,
-          QString::fromUtf8("%1 nature · IVs 31 in every stat").arg(Natures[mon.nature % 25]), 13 * s, Duo::Dim);
+          QString::fromUtf8("%1 nature · IVs 31 in every stat").arg(NatureName(mon.nature)), 13 * s, Duo::Dim);
 }
 
 void CaughtScreen::paintMoves(QPainter& p, const QRectF& area, qreal s)
@@ -593,12 +592,13 @@ void CaughtScreen::paintName(QPainter& p, const QRectF& card, qreal s, bool phon
     const QString keepLabel = phone ? QString("Keep name") : QString("Keep \"%1\"").arg(species);
     if (phone)
     {
-        // left: the sprite, the box and our keys ten across; right: the question, Done, Keep name
+        // left: the sprite, the box and our keys ten across (flat, on this card); right: the
+        // question, Done, Keep name
         const qreal colR = 150, left = 14, right = PhoneW - 14 - colR - 12;
-        paintSprite(p, R(left, 12, 48, 48), s, ms);
-        box(R(left + 58, 12, right - left - 58, 48), 22 * s);
-        const QRectF kb = R(left - 4, 66, right - left + 8, PhoneH - 66 - 8);
-        text.paintNameKeys(p, kb, keys ? TextUI::NameKeys::Compact : TextUI::NameKeys::Hidden);
+        paintSprite(p, R(left, 18, 44, 44), s, ms);
+        box(R(left + 54, 16, right - left - 54, 48), 22 * s);
+        const QRectF kb = R(left, 72, right - left, 194);
+        text.paintNameKeys(p, keys ? kb : QRectF());
         if (phase == Starting) Spinner(p, kb.center(), 10 * s);
         const qreal cx = PhoneW - 14 - colR;
         Write(p, R(cx, 10, colR, 60), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, QString("Nickname your %1?").arg(species), 17 * s, Duo::Text);
@@ -619,5 +619,5 @@ void CaughtScreen::paintName(QPainter& p, const QRectF& card, qreal s, bool phon
     const QString hint = keys ? QString::fromUtf8("A = type · B = delete · L = shift · START = Done")
                               : QString("Enter = Done · Esc = keep the name. With a controller, our keys show below the box.");
     Write(p, R(32, 294, NameW - 64, 18), Qt::AlignLeft | Qt::AlignVCenter, hint, 13 * s, Duo::Dim);
-    text.paintNameKeys(p, R(24, NameH - 6, NameW - 48, NameKeysH - 14), keys ? TextUI::NameKeys::Full : TextUI::NameKeys::Hidden);
+    text.paintNameKeys(p, keys ? R(24, NameH - 6, NameW - 48, NameKeysH - 14) : QRectF());
 }
