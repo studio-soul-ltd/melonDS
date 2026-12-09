@@ -80,6 +80,10 @@ double P95(std::vector<double> v)
 }
 
 std::atomic<OpeningSpikeView*> TheView{nullptr};
+// emulated frames since the spike started (IRON_OPENING_SPIKE_GAMECLOCK=1: the flight's clock is
+// the game's, as the recorder's is, so a recording plays at the real speed on a slow machine)
+std::atomic<long> GameFrames{0};
+const bool GameClock = qEnvironmentVariableIntValue("IRON_OPENING_SPIKE_GAMECLOCK") != 0;
 }
 
 OpeningSpikeView::OpeningSpikeView(const QString& dump, QObject* parent) : QObject(parent)
@@ -174,7 +178,7 @@ void OpeningSpikeView::renderFrame()
     QSize px;
     { QMutexLocker l(&lock); px = pixelSize; }
     if (!ready || stopped || px.isEmpty()) return;
-    const float t = clock.elapsed() / 1000.f;
+    const float t = GameClock ? GameFrames.load() / 60.f : clock.elapsed() / 1000.f;
     if (offAfter > 0 && t > offAfter)
     {
         stopped = true;
@@ -259,6 +263,7 @@ void OpeningSpikeScreen::frame(const AppFrame&)
     QMutexLocker l(&fpsLock);
     if (!fpsClock.isValid()) fpsClock.start();
     fpsFrames++;
+    if (TheView.load()) GameFrames++;
     if (fpsClock.elapsed() >= 1000)
     {
         emuFps = fpsFrames * 1000.0 / fpsClock.elapsed();
@@ -306,5 +311,6 @@ QJsonObject OpeningSpikeScreen::state() const
     o["view"] = view != nullptr;
     QMutexLocker l(&fpsLock);
     o["emu_fps"] = emuFps;
+    o["game_t"] = GameFrames.load() / 60.0;
     return o;
 }
