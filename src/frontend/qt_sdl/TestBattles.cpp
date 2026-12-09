@@ -16,11 +16,13 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include "BattlePanel.h"
 #include "DsRam.h"
 #include "GameData.h"
 #include "IronDebug.h"
 #include "NDS.h"
 #include "PanelStyle.h"
+#include "RoundMenu.h"
 #include "TouchControls.h"
 
 using namespace melonDS;
@@ -587,12 +589,12 @@ void TestBattles::testTap(int x, int y, bool held)
 
 // In a test battle: a small panel at the top left with the tested Pokemon's problem chips (tap to
 // tick / untick, saved at once) and End test, so problems are noted while watching the sprite.
-void TestBattles::paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal regionTop)
+void TestBattles::paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal panelTop)
 {
     for (QRect& r : testQuickChips) r = QRect();
     testQuickEnd = QRect();
     if (!inBattle || !testFighting || testEnding || subMenu) return;
-    if (safe.height() > safe.width() && regionTop > 0) { paintTestNotch(p, safe, regionTop); return; }   // upright
+    if (safe.height() > safe.width() && panelTop > 0) { paintTestNotch(p, safe, panelTop); return; }   // upright
     TestMon* m = nullptr;
     for (TestMon& t : testMons)
         if (t.species == testFighting && t.form == testFightingForm) { m = &t; break; }
@@ -677,7 +679,7 @@ void TestBattles::paintQuick(QPainter& p, const QRectF& safe, bool inBattle, boo
 // problems panel up from behind the battle panel; its End test button then sits where the notch
 // was (notch, then End test: the same spot), and the notch rides on the panel's top edge (a tap
 // there closes it). The chips tick the side on the screen (front for Fight, back for As mine).
-void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTop)
+void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal panelTop)
 {
     TestMon* m = nullptr;
     for (TestMon& t : testMons)
@@ -685,7 +687,7 @@ void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTo
     if (!m) return;
     const int side = testFightingMine ? 1 : 0;
     const QColor cyan(64, 200, 255);
-    const qreal W = full.width(), u = W / 100.0, Y0 = regionTop;
+    const qreal W = full.width(), u = W / 100.0, Y0 = panelTop;
     qreal t = std::clamp<qreal>(testDrawerClock.isValid() ? testDrawerClock.elapsed() / 220.0 : 1.0, 0, 1);
     qreal e = 1 - (1 - t) * (1 - t) * (1 - t);
     const qreal open = testDrawerOpen ? e : 1 - e;
@@ -779,23 +781,25 @@ void TestBattles::paintTestNotch(QPainter& p, const QRectF& full, qreal regionTo
 
 // --- the frame (emulator thread) -----------------------------------------------------------------
 
-void TestBattles::update(NDS* nds, const Frame& f)
+void TestBattles::frame(const AppFrame& f)
 {
+    NDS* nds = f.nds;
+    const u32 was = ver;
     // fast test battles: full speed until the battle's menu is ready (or 60 s of game time)
-    if (testTurbo && (++testTurboFrames > 3600 || (f.inBattle && f.menuReady)))
+    if (testTurbo && (++testTurboFrames > 3600 || (f.game.inBattle && battle.actionMenuUp())))
     {
         testTurbo = false;
         ver++;
     }
     // "End test battle" (the shell presses through it meanwhile): over once back on the map
-    if (testEnding && !f.inBattle && f.field) { testEnding = false; ver++; }
+    if (testEnding && !f.game.inBattle && f.game.field) { testEnding = false; ver++; }
     // after a test battle, back on the map: the list opens again where it was
-    if (testReopenIn > 0 && f.field && !f.inBattle && --testReopenIn == 0 && !testOpen && f.mayReopen)
+    if (testReopenIn > 0 && f.game.field && !f.game.inBattle && --testReopenIn == 0 && !testOpen && !round.isOpen() && !f.game.training)
         reopen();
     // "As mine": copy our real lead (the first party copy in RAM), then ask for the battle; after
     // it, once on the map for 30 frames (the game has written the battle's party back over ours
     // by then), put the lead back into every party copy
-    if (testMineReq && f.field && !f.inBattle)
+    if (testMineReq && f.game.field && !f.game.inBattle)
     {
         auto parties = GameData::FindParties(nds);
         // (offsets into main RAM: u32 capacity, u32 count, then the 220-byte Pokemon)
@@ -811,7 +815,7 @@ void TestBattles::update(NDS* nds, const Frame& f)
         else IronDebug::Event(f.instance, "panel", "test battle as ours: party not found");
         testMineReq = 0;
     }
-    if (testLeadRestoreIn > 0 && f.field && !f.inBattle && --testLeadRestoreIn == 0 && testLeadSaved)
+    if (testLeadRestoreIn > 0 && f.game.field && !f.game.inBattle && --testLeadRestoreIn == 0 && testLeadSaved)
     {
         int n = 0;
         for (u32 p : GameData::FindParties(nds))
@@ -829,11 +833,10 @@ void TestBattles::update(NDS* nds, const Frame& f)
     // a test battle: ticked off when its Pokemon faints, once the battle is over
     if (testFighting)
     {
-        if (f.inBattle)
+        if (f.game.inBattle)
         {
             testSeenBattle = true;
-            for (const Foe& foe : f.foes)
-                if (foe.valid && foe.species == testFighting && foe.hp == 0) testWon = true;
+            if (battle.foeFainted(testFighting)) testWon = true;
         }
         else if (testSeenBattle)
         {
@@ -856,6 +859,7 @@ void TestBattles::update(NDS* nds, const Frame& f)
             ver++;
         }
     }
+    if (ver != was) host.redraw();
 }
 
 bool TestBattles::buttons(const AppFrame&, u32&, const AppButtons& b)
@@ -1021,6 +1025,11 @@ void TestBattles::paint(QPainter& p, const AppView& v)
     paintTestBattles(p, v.winW, v.winH);
 }
 
+void TestQuickBar::paint(QPainter& p, const AppView& v)
+{
+    list.paintQuick(p, v.area, v.game.inBattle, battle.gameSubMenu(), battle.panelTop(v));
+}
+
 bool TestQuickBar::press(QPoint at)
 {
     bool endNow = false;
@@ -1035,7 +1044,9 @@ QJsonObject TestBattles::state() const
 {
     return QJsonObject{{"open", testOpen}, {"view", testView}, {"cursor", testCursor}, {"col", testCol}, {"rows", int(testMons.size())},
                        {"fighting", testFighting}, {"form", testFightingForm}, {"mine", testFightingMine},
-                       {"turbo", testTurbo}, {"ending", testEnding}, {"chooser", testChoose}, {"drawer_open", testDrawerOpen}};
+                       {"turbo", testTurbo}, {"ending", testEnding}, {"chooser", testChoose}, {"drawer_open", testDrawerOpen},
+                       // the quick bar's End test as last painted (window pixels; empty = not shown)
+                       {"quick_end", QJsonArray{testQuickEnd.x(), testQuickEnd.y(), testQuickEnd.width(), testQuickEnd.height()}}};
 }
 
 // (no acts: tests drive Test battles through the control port's test_menu / test_wild / end_test.

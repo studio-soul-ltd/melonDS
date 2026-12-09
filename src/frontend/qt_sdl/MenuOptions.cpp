@@ -15,8 +15,8 @@
 
     Duotone's own settings are the emulator's config (Duotone.*, melonDS's 3D / screen keys, the
     stick's), changed through the old Settings page's code (MenuOptionsBridge::change ->
-    BattlePanel::changeSetting) so their side effects (volumes, the renderer, the battle panel's
-    switches) stay in one place. The old page (BattlePanel::paintSettings) stays for where this
+    AppShell::applySetting) so their side effects (volumes, the renderer, the battle panel's
+    switches) stay in one place. The old page (SettingsPage) stays for where this
     screen can't come up (in battle, before the map; the control port's `settings`).
 
     The game's data (the mailbox's +0x40 block for screen 50, options_screen.h OptionsData):
@@ -64,10 +64,10 @@ int GameValue(u16 bits, int option)
 // menu_act {"act": "options_screen", "on": false} / IRON_NO_MENU_OPTIONS=1: the game's own Options
 bool g_optionsWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_OPTIONS");
 
-// the old Settings page's tabs (BattlePanel::settingsTab)
+// the old Settings page's tabs (SettingsPage::tab)
 enum : int { OldAudio = 0, OldVideo = 1, OldGame = 2, OldControls = 3, OldMore = 4 };
 #ifdef __ANDROID__
-constexpr int FxRow = 4;   // (BattlePanel::FxRow: Android has no VSync row)
+constexpr int FxRow = 4;   // (SettingsPage::FxRow: Android has no VSync row)
 #else
 constexpr int FxRow = 5;
 #endif
@@ -76,7 +76,7 @@ enum Tab : int { TabGame = 0, TabBattle, TabSound, TabVideo, TabControls, TabMor
 const char* const TabNames[TabCount] = {"Game", "Battle", "Sound", "Video", "Controls", "More"};
 const char* const TabKeys[TabCount] = {"game", "battle", "sound", "video", "controls", "more"};
 
-// More's actions: done in place, or after the menu has closed (BattlePanel::menuActivate's numbers)
+// More's actions: done in place, or after the menu has closed (AppShell::menuActivate's numbers)
 enum : int { MoreInPlace = -1 };
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
@@ -288,7 +288,7 @@ public:
             out.back().toggle = true;
             onOff("pad_hides_touch", "Hide on-screen buttons with a controller", "Duotone", "A controller in use hides the on-screen buttons.",
                   OldControls, 6, st.padHidesTouch);
-            constexpr int touchRow = 7;   // (BattlePanel.cpp ControlsTouchRow: after the 5 stick rows + Android's 2)
+            constexpr int touchRow = 7;   // (SettingsPage::ControlsTouchRow: after the 5 stick rows + Android's 2)
 #else
             constexpr int touchRow = 5;
 #endif

@@ -8,7 +8,7 @@
     affixes are and explain them, let the player look at them, step by step."
 
     A LOCAL screen (MenuScreens::openLocal(96): nothing of the game's behind it, the player stands
-    still) opened by BattlePanel::biancaDeck when the lesson is over (story var 16547 = 1, seen go
+    still) opened by StoryPages::frame when the lesson is over (story var 16547 = 1, seen go
     from 0 in this session) and story var 0x407B is 0 (src/events_vars.json; it writes 1: once per
     save). Not with the new-game setting "Affixes off".
 

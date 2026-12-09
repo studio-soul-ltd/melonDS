@@ -1,7 +1,7 @@
 /*
     Duotone App screens for melonDS (GPL-3.0, same as melonDS).
 
-    An App screen is one thing the App shell (AppShell, BattlePanel.h) draws over the game and
+    An App screen is one thing the App shell (AppShell, AppShell.h) draws over the game and
     gives taps, keys and buttons to: the title, the loading screen, the Settings page, the battle
     panel ... (the glossary's word; Refactor 6b, card bw2l5rzc, design
     docs/handover/2026-12-08-refactor-6b-design.md section 2).
@@ -14,7 +14,8 @@
         goes nowhere behind it but still reaches the emulator, where the keyboard plays the DS
         buttons (AppShell::WalkEnd::Stopped);
       - drag and release go only to the screen that took the press.
-    Reading the game each frame has its own order (AppShell::frameOrder), not the drawing order.
+    Reading the game each frame has its own order, not the drawing order: two hand-written lists
+    the shell runs at two points of its frame (AppShell::frameAfterRead, AppShell::frameAtEnd).
 
     Threads and the lock: every call is made with the shell's mutex held. A screen never locks it
     and never calls the shell's public (locking) methods; what it needs from the shell it asks
@@ -77,6 +78,7 @@ struct AppView
     bool topScreenShown = true;
     GameFacts game;                  // what the game is doing (GameFacts.h)
     bool keeps() const { return picture == AppPicture::Window; }   // tap areas may be kept
+    bool asWindow() const { return picture != AppPicture::Recording; }   // laid out as a window (not a picture of one)
 };
 
 // One emulated frame (emulator thread).
@@ -84,6 +86,7 @@ struct AppFrame
 {
     melonDS::NDS* nds = nullptr;
     EmuInstance* inst = nullptr;
+    int instance = 0;                // the emulator instance's number (debug events)
     GameFacts game;
 };
 
@@ -103,6 +106,10 @@ public:
     virtual bool openMenu(melonDS::u16 id) = 0;   // one of our Menus by its number (MenuScreens::openLocal)
     virtual void activate(int item) = 0;          // what a round-menu item / a Duotone row does
     virtual const std::string& dataDir() const = 0;            // the ROM's folder
+    virtual const GameFacts& game() const = 0;                 // what the game is doing now (GameFacts.h)
+    // the screens over the field show now: not in a battle, its intro's message or Bianca's
+    // starter scene (the text box, the toasts, the place banner, the VS prompt)
+    virtual bool overField() const = 0;
     virtual const PanelStyle::PlayerTheme& theme() const = 0;  // this player's colours
 };
 
@@ -114,15 +121,17 @@ public:
 
     // --- emulator thread ---
     virtual void load(const std::string& romDir) { (void)romDir; }   // once the ROM's folder is known
-    virtual void frame(const AppFrame& f) { (void)f; }               // read the game (AppShell::frameOrder)
+    virtual void frame(const AppFrame& f) { (void)f; }               // read the game (AppShell::frameAfterRead / frameAtEnd)
     // The DS buttons, front to back. Take a button from the game by setting its bit in mask; return
-    // true = every button is mine (the game gets none, nobody behind is asked). Also called while
-    // hidden, so a screen can note what is held.
+    // true = every button is mine (the game gets none, nobody behind is asked). A visible cover
+    // that returns false still ends the walk: the game gets the mask as the screens left it
+    // (the catch card's name screen, the title's Start). Also called while hidden, so a screen
+    // can note what is held.
     virtual bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) { (void)f; (void)mask; (void)b; return false; }
     virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile (asked while hidden too)
 
     // --- what the shell asks (either thread) ---
-    virtual bool visible() const = 0;                     // draws something now
+    virtual bool visible() const = 0;                     // up now: drawn and asked (it may draw nothing at a moment: the text box off the field, the band)
     virtual bool covers() const { return false; }         // nothing behind is drawn or tapped
     virtual bool takesEveryTap() const { return false; }  // every tap, key and wheel step is mine while visible
     virtual bool takesEveryFinger() const { return false; }   // multi-touch: every finger goes to fingers()
@@ -132,10 +141,13 @@ public:
     virtual bool animating() { return false; }            // moves by itself: keep redrawing (asked while hidden too)
 
     // --- GUI thread ---
+    // every paint's start, on every screen in the list (also one not drawn this time): forget last
+    // paint's tap areas, which are set again as it lays out and paints
+    virtual void beginPaint(const AppView& v) { (void)v; }
     virtual void layout(const AppView& v) { (void)v; }    // rects another screen needs, before any paint
     virtual void paint(QPainter& p, const AppView& v) = 0;
     // A Recording / Shot paint keeps the window's tap areas: the shell calls saveHits() on every
-    // screen in the list before the whole picture (before any layout() and its own clears) and
+    // screen in the list before the whole picture (before any beginPaint() and layout()) and
     // restoreHits() after it (AppShell::paintKeeping; design section 8, risk 6)
     virtual void saveHits() {}
     virtual void restoreHits() {}
@@ -147,6 +159,7 @@ public:
     virtual void fingers(const std::vector<std::pair<int, QPointF>>& down) { (void)down; }
     virtual bool tapAnywhere() { return false; }          // a tap nothing took: A when a message waits
     virtual bool key(int qtKey, const QString& text) { (void)qtKey; (void)text; return false; }
+    virtual bool numberKey(int digit) { (void)digit; return false; }   // 1-9 (0 = Backspace): the n-th button / row
 
     // --- tests (the control port) ---
     virtual QJsonObject state() const { return QJsonObject(); }

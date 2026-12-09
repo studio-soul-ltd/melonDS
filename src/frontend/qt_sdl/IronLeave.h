@@ -13,7 +13,7 @@
     it places the effect (IronFx::StartLeave) on the trainer's sprite: the field camera follows the
     player, so the place on the top screen comes from the trainer's tile minus the player's
     position (player state +4 / +8 / +0xC, fx32: tile = >> 16), mapped as the co-op name tag is
-    (BattlePanel::paintCoop, measured in Aspertia). The software renderer has no effect: the
+    (AppShell::paintCoop, measured in Aspertia). The software renderer has no effect: the
     sound plays and the trainer vanishes.
 
     Lengths (seconds) and the peak must match zz_areas.py LEAVE_STYLES (field frames at 30 a

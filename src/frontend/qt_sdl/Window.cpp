@@ -1054,24 +1054,24 @@ void MainWindow::drawScreenGL()
 void MainWindow::keyPressEvent(QKeyEvent* event)
 {
     // Duotone: on the name screen the keyboard types the name (repeats too: Backspace)
-    if (emuInstance->battlePanel.typeKey(event->text(), event->key())) return;
+    if (emuInstance->appShell.typeKey(event->text(), event->key())) return;
     if (event->isAutoRepeat()) return;
 
     // Duotone: 1-4 pick on the battle panel, 5 or Backspace = Back; outside battle 1-9
     // pick a row of the game's menu (text overlay)
     if (event->key() >= Qt::Key_1 && event->key() <= Qt::Key_9
-        && emuInstance->battlePanel.key(event->key() - Qt::Key_0))
+        && emuInstance->appShell.key(event->key() - Qt::Key_0))
         return;
-    if (event->key() == Qt::Key_Backspace && emuInstance->battlePanel.key(0))
+    if (event->key() == Qt::Key_Backspace && emuInstance->appShell.key(0))
         return;
     // Duotone: T opens / closes the stat training mini-games (outside battle)
-    if (event->key() == Qt::Key_T) { emuInstance->battlePanel.toggleTraining(); return; }
+    if (event->key() == Qt::Key_T) { emuInstance->appShell.toggleTraining(); return; }
     // Duotone: P opens / closes the route Pokedex (outside battle)
-    if (event->key() == Qt::Key_P) { emuInstance->battlePanel.toggleRouteDex(); return; }
+    if (event->key() == Qt::Key_P) { emuInstance->appShell.toggleRouteDex(); return; }
     // Duotone: M opens / closes the feature menu (the round button bottom-right)
-    if (event->key() == Qt::Key_M) { emuInstance->battlePanel.toggleMenu(); return; }
+    if (event->key() == Qt::Key_M) { emuInstance->appShell.toggleMenu(); return; }
     // Duotone: B opens / closes "Test battles" (on the map)
-    if (event->key() == Qt::Key_B) { emuInstance->battlePanel.toggleTestBattles(); return; }
+    if (event->key() == Qt::Key_B) { emuInstance->appShell.toggleTestBattles(); return; }
 
     // TODO!! REMOVE ME IN RELEASE BUILDS!!
     //if (event->key() == Qt::Key_F11) emuInstance->getNDS()->debug(0);
@@ -2267,7 +2267,7 @@ void MainWindow::onMenuButtonPressed()
     // Duotone: the DS X button opens the in-game menu; in "top only" mode it
     // also toggles the bottom-screen overlay.
     // Not on the title screen: it shows its own layout until the main menu
-    if (emuInstance && emuInstance->battlePanel.screenLocked()) return;
+    if (emuInstance && emuInstance->appShell.screenLocked()) return;
     if (windowCfg.GetInt("ScreenSizing") == screenSizing_TopOnly)
     {
         // portrait: closing slides the touch screen down first (opening slides it up by itself)

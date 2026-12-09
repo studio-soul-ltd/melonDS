@@ -28,7 +28,7 @@
 #include "main.h"
 #include "NDS.h"
 #include "EmuThread.h"
-#include "BattlePanel.h"
+#include "AppShell.h"
 #include "IronMusic.h"
 #include "Window.h"
 #include "Config.h"
@@ -177,7 +177,7 @@ public:
     std::shared_ptr<SDL_mutex> getJoyMutex() { return joyMutex; }
 
     void touchScreen(int x, int y);
-    AppShell battlePanel;   // Duotone: the App shell (BattlePanel.h): the battle panel and every App screen over the game (keeps this name until Refactor 6b's renames)
+    AppShell appShell;   // Duotone: the App shell (AppShell.h): the battle panel and every App screen over the game
     IronMusic ironMusic;       // Duotone: the game's music played by the emulator (normal speed in fast forward)
     melonDS::NDS* ironMusicNDS = nullptr;   // the DS the SPU mute hook is installed on
     // Duotone: DS keys held through the on-screen buttons (Android), active low like the others

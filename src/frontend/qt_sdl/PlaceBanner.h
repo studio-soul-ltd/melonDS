@@ -207,7 +207,7 @@ private:
     int pendingArrivalFrames = 0;
     int arrivalCount = 0;
     melonDS::NDS* nowNds = nullptr;   // (update(): start() asks the route Pokedex)
-    // the postcard's stamps: sounds to play (BattlePanel: takeSounds), how many played, their pictures
+    // the postcard's stamps: sounds to play (AppShell: takeSounds), how many played, their pictures
     std::vector<std::pair<std::string, float>> sounds;
     int stampSounds = 0;
     mutable int stampsLanded = 0;

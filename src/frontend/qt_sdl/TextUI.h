@@ -51,7 +51,7 @@ public:
     bool isVisible();
     // changes whenever what the overlay shows changes, apart from the field popups' own animation:
     // its ticks go to `popups` (read under the same lock). While only those change, the OpenGL
-    // view repaints just popupRect() (card fqe2x193; BattlePanel::pictureChanges)
+    // view repaints just popupRect() (card fqe2x193; AppShell::pictureChanges)
     melonDS::u32 version(melonDS::u32& popups);
     QRect popupRect(int w, int h) { return fieldPopups.animRect(w, h); }
     void paint(QPainter& p, int winW, int winH);   // GUI thread; the window shows the top screen
@@ -113,7 +113,7 @@ public:
     // controls; swipes move the choice, taps (acted on when lifted) pick
     bool selectionScreen();
     // the new game's start: the intro's screens, the professor's talk between them (its work is
-    // live) and the names typed there (not a Pokemon's nickname); BattlePanel gives them one area
+    // live) and the names typed there (not a Pokemon's nickname); AppShell gives them one area
     bool introStage();
     bool tapAnywhere();                   // A when a message is waiting (no menu, shop or bag up)
     QString dialogue();                   // the message(s) on the screen now as plain text (the event editor's debug mode)
@@ -131,7 +131,7 @@ public:
     }
     void setPlayerState(melonDS::u32 ps) { playerStateNow = ps; }
     // A shop's talk (2026-12-03, the lead: "only our text system in the shop"): our shop page is up
-    // or the clerk's script still runs after it (BattlePanel latches it). Meanwhile the game's
+    // or the clerk's script still runs after it (AppShell latches it). Meanwhile the game's
     // text window, its frame and the speech tail (the top screen's BG1-3 + OBJ) are hidden whole;
     // the lines are drawn in our own box, without the reach toward the tail
     void setShopTalk(bool on) { shopTalkExt = on; }
@@ -535,7 +535,7 @@ private:
     // every layer of the top screen.
     static constexpr melonDS::u32 ShopLayers = 0x0200 | 0x0400 | 0x1000;
     static constexpr melonDS::u32 ShopTalkLayers = 0x0200 | 0x0400 | 0x0800 | 0x1000;   // BG1-3 + OBJ: all but the field's 3D
-    bool shopTalkExt = false;             // BattlePanel: our shop page up / the clerk's script after it
+    bool shopTalkExt = false;             // AppShell: our shop page up / the clerk's script after it
     bool shopOpenerNow = false;           // this frame's messages hold a shop's opening line
     bool shopTalkNow = false;             // either: the game's text layers hidden whole (hide())
     static constexpr melonDS::u32 BagLayers = 0x1F00;

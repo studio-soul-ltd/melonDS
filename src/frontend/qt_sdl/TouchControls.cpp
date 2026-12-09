@@ -45,6 +45,12 @@ QRectF TouchControls::FullArea(int w, int h)
     return QRectF(in.left, in.top, w - in.left - in.right, h - in.top - in.bottom);
 }
 
+qreal TouchControls::BattleTop(int w, int h)
+{
+    const QRectF full = FullArea(w, h);
+    return std::max(full.y() + full.width() * 0.80, full.bottom() - full.width() / 192.0 * 0.85 * 215);
+}
+
 bool TouchControls::PhoneLayout()
 {
 #if defined(__ANDROID__) || defined(IRON_PHONE_LAYOUT)
@@ -187,7 +193,7 @@ TouchControls::Layout TouchControls::layout(int w, int h) const
     qreal bw = h * 0.17, bh = h * 0.07;
     const qreal bottomY = std::min(h * 0.84, h - std::max(k, in.bottom) - bh);
     L.select = QRectF(h * 0.1 + cl, bottomY, bw, bh);
-    // Start sits left of the feature menu button (BattlePanel::paintMenu: bottom-right corner)
+    // Start sits left of the feature menu button (RoundMenu: bottom-right corner)
     L.start = QRectF(w - h * 0.15 - cr - bw, bottomY, bw, bh);
     // the stick: the left column under L, as wide as the D-pad's column (overlays keep out of it:
     // SafeArea), down to the bottom (Select inside it is a button first)
@@ -354,7 +360,7 @@ void TouchControls::draw(QPainter& p, int w, int h, u32 held, bool faceButtons, 
     p.restore();
 }
 
-// portrait: where the feature menu's round button goes (BattlePanel::paintMenu): right of fast
+// portrait: where the feature menu's round button goes (RoundMenu): right of fast
 // forward, on the Touch screen button's line
 QRectF TouchControls::PortraitMenuSpot(int w, int h)
 {

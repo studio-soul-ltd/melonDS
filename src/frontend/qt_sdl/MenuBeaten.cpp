@@ -4,7 +4,7 @@
 
     The first release's story ends at Cheren's badge (the MVP). Once per save, when Cheren's
     battle has been won (trainer flag 0x5F0 + 156 / + 764) and the field has been free for a
-    moment (his after-battle scene and the badge over), BattlePanel::beatenForNow opens this page
+    moment (his after-battle scene and the badge over), StoryPages::frame opens this page
     as a LOCAL screen (MenuScreens::openLocal(95): nothing of the game's behind it, the player
     stands still) and writes story variable 0x407A = 1 (src/events_vars.json) into the game's
     event work, so it is saved with the game and never shows again. The game itself goes on as

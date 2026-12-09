@@ -295,11 +295,8 @@ void RouteDex::enterZone(int zone)
     QMetaObject::invokeMethod(qApp, [] { QApplication::beep(); }, Qt::QueuedConnection);
 }
 
-bool RouteDex::update(NDS* nds, u32 mask, bool inBattle)
+void RouteDex::track(NDS* nds, bool inBattle)
 {
-    u32 held = ~mask & 0xFFF;
-    u32 pressed = ~mask & lastMask & 0xFFF;
-    lastMask = mask;
     if (toastFrames > 0) toastFrames--;
 
     int z = readZone(nds);
@@ -320,16 +317,23 @@ bool RouteDex::update(NDS* nds, u32 mask, bool inBattle)
     }
 
     // The page itself is one of our menu screens now (MenuRouteDex.cpp, screen 40): P / Select + L /
-    // the X menu's row only ask for it here; BattlePanel opens it (takeOpenRequest).
-    bool toggle = toggleReq;
+    // the X menu's row only ask for it here; the shell opens it (takeOpenRequest).
+    const bool toggle = toggleReq;
     toggleReq = false;
-    if (!inBattle && (toggle || ((held & BtnSelect) && (pressed & BtnL))))
-    {
-        openReq = true;
-        toastFrames = 0;
-        return !toggle;   // (Select + L: the game doesn't get that press)
-    }
-    return false;
+    if (!inBattle && toggle) askPage();
+}
+
+bool RouteDex::takeButtons(u32 held, u32 pressed, bool inBattle)
+{
+    if (inBattle || !(held & BtnSelect) || !(pressed & BtnL)) return false;
+    askPage();
+    return true;   // (Select + L: the game doesn't get that press)
+}
+
+void RouteDex::askPage()
+{
+    openReq = true;
+    toastFrames = 0;
 }
 
 int RouteDex::Season() { return CurrentSeason(); }

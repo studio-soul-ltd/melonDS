@@ -191,12 +191,12 @@ void EmuThread::run()
                 IronDebug::SetFrame(id, emuInstance->nds->NumFrames);
                 IronDebug::Watch(id, emuInstance->nds);
             }
-            emuInstance->battlePanel.frame(emuInstance, emuInstance->nds, emuInstance->baseROMDir);
+            emuInstance->appShell.frame(emuInstance, emuInstance->nds, emuInstance->baseROMDir);
             {
                 // the analog stick and grid movement (IronStick.h, docs/CONTROLLER.md): the stick
                 // as one D-pad direction; in fast forward a tap = one tile and menus repeat in
                 // real time (before the panel / the game get the buttons)
-                const AppShell::MoveCtx mc = emuInstance->battlePanel.moveContext(emuInstance->nds);
+                const AppShell::MoveCtx mc = emuInstance->appShell.moveContext(emuInstance->nds);
                 IronStick::FrameIn fin;
                 fin.context = mc.context;
                 fin.playerState = mc.playerState;
@@ -207,17 +207,17 @@ void EmuThread::run()
                 fin.fast = emuInstance->curFPS > emuInstance->targetFPS * 1.25;   // (last frame's speed)
                 IronStick::Frame(emuInstance->instanceID, emuInstance->nds, emuInstance->inputMask, fin);
             }
-            emuInstance->battlePanel.gamepad(emuInstance->nds, emuInstance->inputMask);   // D-pad / A / B drive the panel
+            emuInstance->appShell.gamepad(emuInstance->nds, emuInstance->inputMask);   // D-pad / A / B drive the panel
             // the game's battle relay asks at each battle's start whether an engine is attached (IronEngine.h)
             IronEngine::Frame(emuInstance->nds);
             // Duotone tests: the remote control (IronControl.h; only with IRON_CONTROL set)
             IronControl::Frame(emuInstance->instanceID, emuInstance, emuInstance->nds, emuInstance->inputMask);
-            emuInstance->battlePanel.watchMenuKey(emuInstance->inputMask);
-            int overlay = emuInstance->battlePanel.takeOverlayRequest();
+            emuInstance->appShell.watchMenuKey(emuInstance->inputMask);
+            int overlay = emuInstance->appShell.takeOverlayRequest();
             if (overlay) emit overlayRequest(overlay);
             // "Touch screen" in the feature menu: same as the swap hotkey in "top only" mode
-            if (emuInstance->battlePanel.takeTouchScreenToggle()) emit menuButtonPressed();
-            if (emuInstance->battlePanel.takeTouchScreenClose()) emit touchScreenClose();
+            if (emuInstance->appShell.takeTouchScreenToggle()) emit menuButtonPressed();
+            if (emuInstance->appShell.takeTouchScreenClose()) emit touchScreenClose();
         }
 
         // (Duotone, 2026-12-03: the DS X button no longer brings up the touch screen: X is the
@@ -233,9 +233,9 @@ void EmuThread::run()
         if (emuInstance->hotkeyPressed(HK_FullscreenToggle)) emit windowFullscreenToggle();
 
         // (Duotone: not on the title screen, which keeps its own layout until the main menu)
-        const bool screenLocked = emuInstance->battlePanel.screenLocked();
+        const bool screenLocked = emuInstance->appShell.screenLocked();
         // (on the map with the game's C-Gear on the touch screen: Duotone's C-Gear page instead)
-        if (emuInstance->hotkeyPressed(HK_SwapScreens) && !screenLocked && !emuInstance->battlePanel.cgearInstead()) emit swapScreensToggle();
+        if (emuInstance->hotkeyPressed(HK_SwapScreens) && !screenLocked && !emuInstance->appShell.cgearInstead()) emit swapScreensToggle();
         if (emuInstance->hotkeyPressed(HK_SwapScreenEmphasis) && !screenLocked) emit screenEmphasisToggle();
 
         if (emuStatus == emuStatus_Running || emuStatus == emuStatus_FrameStep)
@@ -429,10 +429,10 @@ void EmuThread::run()
             if (emuInstance->hotkeyPressed(HK_SlowMoToggle)) emuInstance->slowmoToggled = !emuInstance->slowmoToggled;
 
             bool enablefastforward = emuInstance->hotkeyDown(HK_FastForward) | emuInstance->fastForwardToggled;
-            // Duotone: a test battle starting or being ended runs flat out, silent (BattlePanel::turbo)
-            emuInstance->ironTurbo = emuInstance->battlePanel.turbo();
+            // Duotone: a test battle starting or being ended runs flat out, silent (AppShell::turbo)
+            emuInstance->ironTurbo = emuInstance->appShell.turbo();
             // Duotone co-op: in a room the host's fast forward counts for both games
-            enablefastforward = emuInstance->battlePanel.coopFastForward(enablefastforward);
+            enablefastforward = emuInstance->appShell.coopFastForward(enablefastforward);
             enablefastforward |= emuInstance->ironTurbo.load();   // (after the room's: a test battle's turbo wins)
             bool enableslowmo = emuInstance->hotkeyDown(HK_SlowMo) | emuInstance->slowmoToggled;
             // Duotone: a test window started by tools/debug/testapp.py (IRON_TEST_FAST=1) runs as

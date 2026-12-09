@@ -222,7 +222,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Battle log (the last engine battles)", "Save", true, -1});
         rows.push_back({"Credits (sprites, code, licences)", "Open", true, -1});
 #ifndef IRON_RELEASE
-        const bool field = facts.field;
+        const bool field = host.game().field;   // (on the map: no battle)
         rows.push_back({"Test battles (developer)", "Open", field, -1});
         rows.push_back({facts.devRoom ? "Leave dev room (developer)" : "Dev room (developer)", "Go", field, -1});
         rows.push_back({"Capture 2 s of frames (developer)", "Start", true, -1});

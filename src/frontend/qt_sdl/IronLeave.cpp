@@ -26,7 +26,7 @@ constexpr u32 VarStyle = 0x406B, VarX = 0x406C, VarZ = 0x406D, VarH = 0x406E;
 struct Style { int hideAt, length; const char* sound; };
 const Style Styles[3] = {{0, 0, nullptr}, {16, 48, "SEQ_SE_W100_01"}, {18, 45, "SEQ_SE_W250_UZUSHIO"}};
 
-// The trainer's sprite on the top screen, from the co-op name tag's fit (BattlePanel::paintCoop):
+// The trainer's sprite on the top screen, from the co-op name tag's fit (AppShell::paintCoop):
 // the player's head at (127.5, 72.5) DS pixels, 13.5 pixels a tile across on the player's row,
 // x = 13.5 dx (1 + 0.037 dz), y = 13.5 dz + 0.6 dz^2 (measured at 16:9; a wider screen fits more
 // tiles across). A tile of height lifts the sprite ~12 pixels (the camera looks down at ~60

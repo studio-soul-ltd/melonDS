@@ -14,7 +14,7 @@
          our own shine (rays, twinkles) play on it, the pink CHAMPION ribbon sweeps across, the
          tier word goes into the message ("A wild Champion Purrloin appeared!": BattlePanel's
          applyAffixes) and Bianca gushes in a speech card. Then it fades and the demo goes on.
-      3. after she leaves, the tier deck (MenuTierDeck.cpp, a local menu screen; BattlePanel::biancaDeck)
+      3. after she leaves, the tier deck (MenuTierDeck.cpp, a local menu screen; StoryPages::frame)
     The new-game setting "Affixes off": no Champion, no ribbon, no deck. Settings, Video "Battle
     effects" off: no IronFx burst / chime (the rest is ours and stays).
 

@@ -1,7 +1,7 @@
 /*
     Duotone: GameFacts, what the game is doing, as every App screen sees it (GPL-3.0, same as
     melonDS). Refactor 6b (card bw2l5rzc; design docs/handover/2026-12-08-refactor-6b-design.md
-    section 2): filled by the App shell (AppShell, BattlePanel.h) once a frame, read under its lock.
+    section 2): filled by the App shell (AppShell, AppShell.h) once a frame, read under its lock.
 */
 #ifndef GAMEFACTS_H
 #define GAMEFACTS_H
@@ -30,6 +30,13 @@ struct GameFacts
     bool field = false;                 // on a map outside battle (not in a battle, not the catch card)
     bool fieldEvent = true;             // a field event runs now (or not on the map): IronStick's context
     melonDS::u16 gameSettings = 0;      // this save's new-game settings (story variable 0x4066; 0 = all on)
+    // Two of the app's own moments every screen may need (the shell keeps them current where they
+    // change: AppShell::noteScreenFacts)
+    bool seasonCard = false;            // the place banner's season card is up (PlaceBanner.h)
+    bool training = false;              // stat training is open (StatTraining.h)
+    bool rosa = false;                  // the save's player is Rosa (the save's player block +0x21: cards' colours)
+    bool coop = false;                  // a co-op session is on (CoopSession: not Off)
+    bool devRoom = false;               // in one of the dev rooms (isDevRoomZone)
 };
 
 #endif

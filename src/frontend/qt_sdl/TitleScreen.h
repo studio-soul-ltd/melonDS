@@ -28,13 +28,13 @@ public:
     explicit TitleScreen(AppShellHost& host) : host(host) {}
     const char* name() const override { return "title"; }
 
-    // Emulator thread, every frame (AppShell::frameOrder): the game shows its title screen now?
+    // Emulator thread, every frame (AppShell::frameAtEnd): the game shows its title screen now?
     // Then its bottom screen is shown at 16:9 and this drawn; when it goes, the screen goes back.
     void frame(const AppFrame& f) override;
-    bool up() const { return isUp; }   // (the shell's screenLocked(), isVisible() and its old paint chain)
+    bool up() const { return isUp; }   // (the shell's screenLocked())
 
     bool visible() const override { return isUp; }
-    bool covers() const override { return true; }   // (the shell's old paint chain stops here too)
+    bool covers() const override { return true; }   // (nothing behind it is drawn or asked; it takes nothing)
     bool animating() override { return isUp; }      // PRESS START pulses
     // the logo and PRESS START over the whole window (Android: inside the safe area)
     void paint(QPainter& p, const AppView& v) override;

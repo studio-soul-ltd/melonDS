@@ -22,7 +22,7 @@
 #include <QPainterPath>
 #include <QLinearGradient>
 
-#include "BattlePanel.h"
+#include "AppShell.h"
 
 #include <QClipboard>
 #include <QRegularExpression>
@@ -366,7 +366,7 @@ void BattlePanel::handle(int r)
     if (!ram.slot || !script.empty()) return;   // one action at a time
     if (r >= ReqMega)   // the Mega button: on / off, sent to the engine with the next move picked
     {
-        if (state.mode == Moves && state.canMega) { megaOn = !megaOn; state.megaOn = megaOn; stateVersion++; }
+        if (state.mode == Moves && state.canMega) { megaOn = !megaOn; state.megaOn = megaOn; host.redraw(); }
         return;
     }
     if (r >= ReqShift)
@@ -1074,12 +1074,12 @@ void BattlePanel::faintSwitch(NDS* nds, bool found, const State& s)
     if (!faintShown && need && !overlayShownByPanel && ram.faintStable >= 20 && faintWatch.up())
     {
         faintShown = true;
-        overlayRequest = +1;
+        host.showGameScreen(+1);
     }
     else if (faintShown && (!need || !found || (s.screen == HandlerMain && s.sub == SubMainReady)))
     {
         faintShown = false;
-        if (!overlayShownByPanel) overlayRequest = -1;
+        if (!overlayShownByPanel) host.showGameScreen(-1);
     }
 }
 
@@ -1315,10 +1315,10 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
 void BattlePanel::storeSprites(const State& s)
 {
     creditSprites = std::move(creditSpritesNext);
-    if (spriteHold.on && (!s.inBattle || s.mode == Hidden)) { spriteHold = SpriteHold(); stateVersion++; }   // (only while choosing)
+    if (spriteHold.on && (!s.inBattle || s.mode == Hidden)) { spriteHold = SpriteHold(); host.redraw(); }   // (only while choosing)
     else if (spriteHold.on && !spriteHold.shown
              && std::chrono::steady_clock::now() - spriteHold.at >= std::chrono::milliseconds(SpriteCredits::HoldMs))
-        { spriteHold.shown = true; stateVersion++; }
+        { spriteHold.shown = true; host.redraw(); }
 }
 
 // The lock held: this frame's read differs from the snapshot (redraw)
@@ -1400,12 +1400,12 @@ void BattlePanel::runGame(EmuInstance* inst, NDS* nds, const State& s)
         if (script.empty() && overlayScreen && ((pressWatch.up()) || ++overlayShowWait > 150))
         {
             overlayVisible = true;
-            overlayRequest = +1;
+            host.showGameScreen(+1);
         }
     }
     if (leave)
     {
-        if (overlayVisible) overlayRequest = -1;
+        if (overlayVisible) host.showGameScreen(-1);
         overlayScreen = 0;
         overlayShownByPanel = false;
         overlayVisible = false;

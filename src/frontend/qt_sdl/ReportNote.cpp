@@ -18,11 +18,11 @@ void ReportNote::show(const QString& t, bool good, int ms)
     until = QDateTime::currentMSecsSinceEpoch() + ms;
 }
 
-bool ReportNote::expire()
+void ReportNote::frame(const AppFrame&)
 {
-    if (!until || QDateTime::currentMSecsSinceEpoch() <= until) return false;
+    if (!until || QDateTime::currentMSecsSinceEpoch() <= until) return;
     until = 0;
-    return true;
+    host.redraw();
 }
 
 bool ReportNote::visible() const
@@ -33,6 +33,7 @@ bool ReportNote::visible() const
 void ReportNote::paint(QPainter& p, const AppView&)
 {
     if (!until) return;
+    p.setRenderHint(QPainter::Antialiasing);
     const QRect button = round.button();
     const int buttonD = round.buttonSize();
     QFont font = p.font();

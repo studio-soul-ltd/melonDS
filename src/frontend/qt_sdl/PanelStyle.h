@@ -68,7 +68,7 @@ inline void DuoCard(QPainter& p, const QRectF& r, qreal radius, int alpha = 245)
 
 // What the controller / keyboard is on: a blue-to-pink outline round `r`.
 // The selection look (2026-12-02, the lead: the player's colours running round the edge): when
-// set (BattlePanel installs MenuStyle::DrawSelection for the current player), DuoHighlight draws
+// set (AppShell installs MenuStyle::DrawSelection for the current player), DuoHighlight draws
 // the shared selection instead of the old blue-to-pink line.
 inline std::function<void(QPainter&, const QPainterPath&, qreal)>& SelectionHook()
 {

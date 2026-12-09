@@ -26,7 +26,7 @@
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 16 of the shell's list, AppShell::screens):
     every tap, and every DS button, is its own while it is open. Owned by the App shell, which
-    still asks it at today's places in its old chains (no order changes). The settings' effects
+    walks it with the rest of the list. The settings' effects
     stay the shell's (change: the row changed, dir -1 / +1; the shell's applySetting writes the
     config and tells the parts that read it), and so do the facts the rows show beyond the config
     (factsNow, asked in layout() before each paint). It takes the shell's raw button edges (AppButtons: it never
@@ -78,11 +78,11 @@ public:
 
     // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
     std::function<void(int tab, int row, int dir)> change;
-    // what the rows show besides the config (asked of the shell in layout(), before each paint)
+    // what the rows show besides the config and the game's facts (AppShellHost::game(): on the
+    // map, for More's Test battles and Dev room): the shell's own, asked in layout() before each paint
     struct Facts
     {
         Config::Table* cfg = nullptr;   // the global config (every row's value)
-        bool field = false;             // on the map, no battle (More: Test battles, Dev room)
         bool devRoom = false;           // in a dev room (More: "Leave dev room")
         qreal hpScale = 1;              // the HP boxes' Auto size (Game: "Auto (Large)")
         bool rosa = false;              // the save's player is Rosa (the credit cards' colours)

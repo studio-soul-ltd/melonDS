@@ -14,14 +14,14 @@
     Two App screens (AppScreen.h; Refactor 6b step 6) on one object: the list (TestBattles, entry
     17 of the shell's list, AppShell::screens: every tap and DS button its own while open) and
     the in-battle panel (TestQuickBar below, entry 13: drawn and tapped behind the round menu).
-    Owned by the App shell, which still asks them at today's places in its old chains (no order
-    changes). What stays the shell's: the wild battle itself (wild(): the co-op session's test
+    Owned by the App shell, which walks them with the rest of the list. What stays the shell's: the wild battle itself (wild(): the co-op session's test
     wild), the round button's menu (started(): it closes), the drive through "End test battle"'s
-    menus and messages (ending(): the shell's requests and A taps), and the facts of the frame
-    (Frame, update()). Like the Settings page it takes the shell's raw button edges (AppButtons),
+    menus and messages (ending(): the shell's requests and A taps). It reads the game just after
+    the battle's read (frame(), AppShell::frameAfterRead): the battle's action menu and foes, and
+    whether the round menu is open (it reopens only once that's closed). Like the Settings page it takes the shell's raw button edges (AppButtons),
     and a touch on the list is decided when lifted (press / drag / release).
 
-    Threads: update() / buttons() on the emulator thread, paint() / the touches / state() on the
+    Threads: frame() / buttons() on the emulator thread, paint() / the touches / state() on the
     GUI thread, all with the shell's mutex held.
 */
 #ifndef TESTBATTLES_H
@@ -41,11 +41,13 @@
 #include "types.h"
 
 namespace melonDS { class NDS; }
+class BattlePanel;
+class RoundMenu;
 
 class TestBattles : public AppScreen
 {
 public:
-    explicit TestBattles(AppShellHost& host) : host(host) {}
+    TestBattles(AppShellHost& host, const BattlePanel& battle, const RoundMenu& round) : host(host), battle(battle), round(round) {}
     const char* name() const override { return "tests"; }
     static constexpr int TestProblems = 8;
     // a touch on the list, decided when lifted (a tap acts, a drag scrolls); the shell's phone
@@ -79,17 +81,10 @@ public:
     // the control port's test_wild with list / mine: as the list's Fight / As mine (fast start too)
     void startFromList(melonDS::u16 packed, bool mine);
 
-    // Emulator thread, every frame: what the shell knows of it
-    struct Foe { bool valid = false; int species = 0, hp = 0; };
-    struct Frame
-    {
-        bool field = false, inBattle = false;
-        bool menuReady = false;   // the battle's action menu is up (the first Pokemon's)
-        Foe foes[3];              // the foes' slots (left, right, centre)
-        bool mayReopen = false;   // nothing of the shell's is up (the list may come back)
-        int instance = 0;         // (debug events)
-    };
-    void update(melonDS::NDS* nds, const Frame& f);
+    // Emulator thread, every frame just after the battle's read (AppShell::frameAfterRead): the
+    // fast start, "End test battle" over, the list coming back (when the shell is quiet), "As
+    // mine"'s lead, the tick once a test battle is over
+    void frame(const AppFrame& f) override;
 
     // --- the list as an App screen (AppScreen.h) ---
     bool visible() const override { return testOpen; }
@@ -112,11 +107,11 @@ public:
     bool quickTouch(int x, int y, bool& endNow);
     bool quickHit(int x, int y) const;
     // the in-battle panel (the shell's battle screen, its safe area): sideways at the top left,
-    // upright (regionTop > 0: where the battle panel starts) a drawer behind a notch
-    void paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal regionTop);
+    // upright (panelTop > 0: where the battle panel starts) a drawer behind a notch
+    void paintQuick(QPainter& p, const QRectF& safe, bool inBattle, bool subMenu, qreal panelTop);
     // where the in-battle panel's parts were painted: the list owns them and keeps the window's
     // across a test's picture (TestQuickBar paints them but saves nothing: one owner)
-    void clearHits() { setHits(Hits()); }
+    void beginPaint(const AppView&) override { setHits(Hits()); }
     void saveHits() override { savedHits = hits(); }
     void restoreHits() override { setHits(savedHits); }
     // the list rolls or the drawer slides: keep redrawing
@@ -133,6 +128,8 @@ private:
     void setHits(const Hits& h);
     Hits savedHits;
     AppShellHost& host;
+    const BattlePanel& battle;
+    const RoundMenu& round;
     melonDS::u32 ver = 0;
     static const char* const TestProblemNames[TestProblems];   // shown
     static const char* const TestProblemWords[TestProblems];   // in test_battles.txt
@@ -176,7 +173,7 @@ private:
     bool testDrawerOpen = false, testDrawerMoving = false;
     QElapsedTimer testDrawerClock;
     QRect testDrawerKnob;
-    void paintTestNotch(QPainter& p, const QRectF& full, qreal regionTop);   // upright test battles: the problems notch
+    void paintTestNotch(QPainter& p, const QRectF& full, qreal panelTop);   // upright test battles: the problems notch
     // a Pokemon or one of its forms (form > 0: test_battles.txt says "<species>/<form>"); still =
     // which sides are still pictures with idle motion ("P" lines of battle_data.tsv: 1 front, 2
     // back, 3 both). front / back: its Fight test (front sprite) / As mine test (back sprite) has
@@ -209,20 +206,19 @@ private:
 
 // The in-battle panel of a test battle (problem chips, End test; upright a drawer behind a notch):
 // draw and tap only, entry 13 of the shell's list. It shows in a test battle's battle (the
-// shell's GameFacts, read under its lock); the shell tells it the battle panel's place before it
-// is painted (place()) and ends the battle when End test is tapped (endBattle).
+// shell's GameFacts, AppShellHost::game()), placed by the battle panel (its top upright, its
+// sub-menu), and the shell ends the battle when End test is tapped (endBattle).
 class TestQuickBar : public AppScreen
 {
 public:
-    TestQuickBar(AppShellHost& host, TestBattles& list, const GameFacts& game, std::function<void()> endBattle)
-        : host(host), list(list), game(game), endBattle(std::move(endBattle)) {}
+    TestQuickBar(AppShellHost& host, TestBattles& list, const BattlePanel& battle, std::function<void()> endBattle)
+        : host(host), list(list), battle(battle), endBattle(std::move(endBattle)) {}
     const char* name() const override { return "test_quick_bar"; }
-    // the battle panel's sub-menu is up (the panel hides) / where it starts upright (else -1)
-    void place(bool subMenu, qreal regionTop) { placeSubMenu = subMenu; placeRegionTop = regionTop; }
 
-    bool visible() const override { return list.fighting() && game.inBattle; }   // (paintQuick hides it at the rest)
+    // in battle, not over the game's own Bag / Pokemon screen (GameScene::BattleGameScreen); paintQuick hides it at the rest
+    bool visible() const override { return list.fighting() && host.game().scene == GameScene::Battle; }
     AppArea area() const override { return AppArea::Full; }
-    void paint(QPainter& p, const AppView& v) override { list.paintQuick(p, v.area, v.game.inBattle, placeSubMenu, placeRegionTop); }
+    void paint(QPainter& p, const AppView& v) override;
     // (no saveHits / restoreHits: the rects it paints are the list's, and TestBattles keeps them)
     bool wantsPoint(QPoint at) const override { return list.quickHit(at.x(), at.y()); }
     // a chip toggles, the knob slides the drawer, End test ends the battle: true = taken
@@ -231,10 +227,8 @@ public:
 private:
     AppShellHost& host;
     TestBattles& list;
-    const GameFacts& game;   // (the shell's: inBattle)
+    const BattlePanel& battle;   // (the panel's sub-menu hides it; upright it sits by the panel's top)
     std::function<void()> endBattle;
-    bool placeSubMenu = false;
-    qreal placeRegionTop = -1;
 };
 
 #endif

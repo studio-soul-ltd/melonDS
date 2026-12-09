@@ -6,7 +6,7 @@ set(SOURCES_QT_SDL
     main.cpp
     main_shaders.h
     Screen.cpp
-    BattlePanel.cpp
+    AppShell.cpp
     StatTraining.cpp
     TeamPreview.cpp
     AffixScreens.cpp
@@ -24,7 +24,9 @@ set(SOURCES_QT_SDL
     RoundMenu.cpp
     DirectMailbox.cpp
     BattleRead.cpp
-    BattleScreen.cpp
+    BattlePanel.cpp
+    BattleApp.cpp
+    ShellScreens.cpp
     TouchFrame.cpp
     TestBattles.cpp
     ReportNote.cpp

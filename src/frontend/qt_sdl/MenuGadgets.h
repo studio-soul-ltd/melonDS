@@ -6,7 +6,7 @@
     (mock-ups build/mockups/B): a panel inset 20 units, a title line, the body, and a foot row (the
     message strip, the button hints on a desk, Close). This file has that frame, the buttons /
     cards / rows they are made of, moving the controller's focus between rects, and the co-op facts
-    the C-Gear and the Pal Pad show (fed by BattlePanel every frame from the co-op session), with
+    the C-Gear and the Pal Pad show (fed by AppShell every frame from the co-op session), with
     the Pal Pad's partner list: the people this save has played with, kept beside the save's other
     emulator-side records as <ROM dir>/coop_partners<slot>.txt (name, last played, sessions,
     battles together; tab-separated, one a line).
@@ -66,10 +66,10 @@ struct CoopFacts
     int nearby = -1;             // games heard on this Wi-Fi (-1 = not looking)
     std::vector<Partner> partners;   // newest first
 };
-// BattlePanel, every frame (emulator thread): the session's status; a partner seen = recorded
+// AppShell, every frame (emulator thread): the session's status; a partner seen = recorded
 void CoopFeed(CoopSession& coop, const std::string& partnersFile);
 CoopFacts Coop();
-// the C-Gear's page is up: look for games nearby (BattlePanel starts / stops the finder)
+// the C-Gear's page is up: look for games nearby (AppShell starts / stops the finder)
 bool WantsFinder();
 void SetWantsFinder(bool on);
 // "today", "yesterday", "3 days ago"

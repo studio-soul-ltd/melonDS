@@ -127,7 +127,7 @@ struct SelectionLook
 SelectionLook& Selection();
 void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme& t, bool glow = true);
 // Where the selections' running rims were drawn in one whole paint of the window's panel picture
-// (card i6jl46o1; BattlePanel::paintPicture): while only the rim moves, just that rect is repainted,
+// (card i6jl46o1; AppShell::paintPicture): while only the rim moves, just that rect is repainted,
 // not the whole window. Only the rim: its glow never changes. Begin with the picture being
 // painted (this thread only); End = the device pixels the rims covered, empty when none was drawn
 // or one went into another picture (a layer: place unknown).
@@ -221,7 +221,7 @@ public:
     virtual void close() = 0;
     // the game's own screen comes up for this answer (the touch screen is shown meanwhile)
     virtual void showGameScreen() = 0;
-    // one of Duotone's own pages after the menu has closed (BattlePanel::menuActivate's numbers:
+    // one of Duotone's own pages after the menu has closed (AppShell::menuActivate's numbers:
     // 0 stat training, 1 the route Pokedex, 3 Settings, 4 Co-op)
     virtual void openDuotonePage(int page) = 0;
     virtual const MenuStyle::Theme& theme() const = 0;
@@ -268,7 +268,7 @@ public:
 // Emulator thread: is it (no event running, the C-Gear up)?
 bool MenuCGearAvailable(melonDS::NDS* nds, melonDS::u32 playerState);
 // "You've beaten Duotone - for now!" (MenuBeaten.cpp, screen 95, a local screen): the player state
-// it reads the save's facts from (BattlePanel::beatenForNow sets it every frame on the map)
+// it reads the save's facts from (StoryPages::frame sets it every frame on the map)
 void MenuBeatenSetPlayerState(melonDS::u32 playerState);
 // The gadget screens (C-Gear, Pal Pad, Xtransceiver, Medal Box; MenuGadgets.cpp): ours wanted?
 // Off (IRON_NO_MENU_GADGETS=1, menu_act gadgets off) = the game's own screens.
@@ -333,7 +333,7 @@ public:
     // GUI thread: something still moves by itself (a flicked list): keep redrawing. Anything on a
     // screen that changes over time must say so here (or bump the screen's version): nothing
     // redraws the window on a timer, so whatever doesn't stays frozen (the animated selection's
-    // rim repaints only its own rect: BattlePanel::pictureChanges; IRON_NO_PANEL_PARTS=1 to check)
+    // rim repaints only its own rect: AppShell::pictureChanges; IRON_NO_PANEL_PARTS=1 to check)
     virtual bool animating() { return false; }
     // GUI thread: a PC key the DS buttons don't cover (Esc, digits); true = taken
     virtual bool key(MenuHost& host, int qtKey, const QString& text) { (void)host; (void)qtKey; (void)text; return false; }
@@ -401,7 +401,7 @@ public:
     void setRouteDex(RouteDex* d) { dex = d; }
     void lift(int x, int y);
     bool typeKey(const QString& text, int qtKey);
-    // What BattlePanel does for us (taken once each): +1 show the touch screen (the game's own
+    // What AppShell does for us (taken once each): +1 show the touch screen (the game's own
     // screen is up), -1 hide it again; a Duotone page to open (-1 none)
     int takeTouchWant() { int w = touchWant; touchWant = 0; return w; }
     int takeDuotonePage() { int p = pendingPage; if (closedFrames < 2) return -1; pendingPage = -1; return p; }
@@ -431,22 +431,22 @@ public:
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
     std::string savePath() const override { return saveFile; }
     int saveSlot() const override { return saveSlotNow; }
-    // BattlePanel tells us (each frame): this window's save file and slot
+    // AppShell tells us (each frame): this window's save file and slot
     void setSave(const std::string& path, int slot) { if (path != saveFile) saveFile = path; saveSlotNow = slot; }
     bool openOver(melonDS::u16 id) override;
-    // The X menu beside the player: the list's slide, the camera pan (BattlePanel writes fieldPan()
+    // The X menu beside the player: the list's slide, the camera pan (AppShell writes fieldPan()
     // into the game's IRONVIEW mailbox +0x24 every frame), the player's head for the Save bubble
     qreal listSlide() const override { return slideValue(); }
     void setListRect(const QRectF& r, qreal areaLeft) override;
     bool playerHead(QPointF& at, qreal& dsPx) const override;
     void setTopScreen(const QTransform& t, bool shown) { topXf = t; topShown = shown; }
     void setAppliedPan(float v) { appliedPan = v; }   // what the game was given last (0: an older ROM)
-    void setTopAspect(float a) { topAspect = a; }   // the top screen's shown width / height (BattlePanel)
+    void setTopAspect(float a) { topAspect = a; }   // the top screen's shown width / height (AppShell)
     bool playerFeet(QPointF& at) const override;
     bool playerSteady() const override;
     float fieldPan() const;            // emulator thread: the picture's sideways shift, screen half-widths (- = left)
     // our X menu / its Save over the map (the game's dimmed band under its menu buttons is hidden
-    // meanwhile: BattlePanel, NoDim + the top screen's 2D layers), sliding out included
+    // meanwhile: AppShell, NoDim + the top screen's 2D layers), sliding out included
     bool fieldMenuUp() const;
     // a page of ours the X menu opened (Pokemon, Pokedex, Bag, Trainer Card, Options) over the map:
     // the game's white band (the top screen's 2D layers) is hidden too, its dim kept (the lead,
@@ -464,7 +464,7 @@ private:
     qint64 slideT0 = 0;
     float slideFrom = 0, slideTo = 0;
     float panTarget = 0;               // the pan at full slide (setListRect)
-    float appliedPan = 0;              // the pan the game was given last (BattlePanel::writeViewMailbox)
+    float appliedPan = 0;              // the pan the game was given last (AppShell::writeViewMailbox)
     float topAspect = 0;               // the top screen's shown aspect (0: unknown)
     // the player's head / feet in DS top-screen pixels (pan left out) projected through the game's
     // current camera each frame (projectPlayer: GFL's 3D system at *0x2141924); valid = a perspective
@@ -488,7 +488,7 @@ private:
     void projectPlayer(melonDS::NDS* nds, melonDS::u32 playerState);
     bool fillProjection(melonDS::NDS* nds, melonDS::u32 playerState);
     bool panOn = true;                 // IRON_MENU_PAN=0 / menu_act pan off: the X menu without the camera pan
-    QTransform topXf;                  // DS top-screen pixels -> window (BattlePanel::setTopScreen)
+    QTransform topXf;                  // DS top-screen pixels -> window (AppShell::setTopScreen)
     bool topShown = false;
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
     Menu* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)

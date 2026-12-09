@@ -11,12 +11,13 @@
 
     Two App screens (AppScreen.h; Refactor 6b step 6), owned by the App shell: the cover itself
     (LoadingScreen: the front of the shell's list, covering everything) and its fade
-    (LoadingFade: the back of the list, under every other screen, design D2). Two needs are still
-    the shell's own calls: it is up because of the shell's view of the field (step()), and it
-    holds the DS buttons back (drive(): in gamepad(), next to the route Pokedex's zone update
-    step() needs).
+    (LoadingFade: the back of the list, under every other screen, design D2). One need is still
+    the shell's own call: it begins when the game has just been loaded (begin()). It ends in its
+    frame() (just after the battle's read, AppShell::frameAfterRead). While up it takes every DS
+    button (buttons(): a cover, the list's front): the player's own wait, and none is pressed (the
+    ROM continues the save by itself; the .cpp says why no A).
 
-    Threads: begin() / step() / drive() on the emulator thread, paint() / state() on the GUI
+    Threads: begin() / frame() / buttons() on the emulator thread, paint() / state() on the GUI
     thread, all with the shell's mutex held.
 */
 #ifndef LOADINGSCREEN_H
@@ -38,14 +39,11 @@ public:
     bool up() const { return isUp; }
     // the cover fading out after it went (LoadingFade::paint ends it)
     bool fading() const { return fadeClock.isValid(); }
-    // Emulator thread, every frame while up: onMap = on the map (the zone known), battle = in a
-    // battle. true = it has just ended (the cover starts fading; the shell fades the sound in)
-    bool step(bool onMap, bool battle);
-    bool endedOnMap() const { return onMapFrames > 20; }   // (why it ended: on the map, or gave up)
-    int frames() const { return frameCount; }
-    // Emulator thread, while up: the DS buttons (active low): none at all, the player's own wait
-    // meanwhile (the ROM continues the save by itself; the .cpp says why no A)
-    void drive(melonDS::u32& mask) const;
+    // Emulator thread, every frame while up: it ends after 20 frames in a row on the map, 90 s
+    // of game time or in a battle (the cover starts fading, the sound fades in from silence)
+    void frame(const AppFrame& f) override;
+    // Emulator thread, while up: every DS button is its own (the shell's walk gives the game none)
+    bool buttons(const AppFrame&, melonDS::u32&, const AppButtons&) override { return isUp; }   // asked hidden too (the walk)
 
     bool visible() const override { return isUp; }
     bool covers() const override { return true; }

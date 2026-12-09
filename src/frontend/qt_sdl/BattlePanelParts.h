@@ -1,7 +1,7 @@
 /*
     Duotone battle panel for melonDS (GPL-3.0, same as melonDS): the facts its files share.
-    Included by BattlePanel.cpp (the App shell), BattleRead.cpp (reading the battle from RAM)
-    and BattleScreen.cpp (the Battle panel's screens, its side panel and direct controls) only:
+    Included by AppShell.cpp (the App shell), BattleRead.cpp (reading the battle from RAM)
+    and BattlePanel.cpp (the Battle panel's screens, its side panel and direct controls) only:
     the game's battle handlers and record offsets, the touch-screen positions, the type colours,
     RAM reads. Refactor 6, branch 5b (docs/MENUS.md "App screens in the shell").
 */
@@ -27,7 +27,7 @@ namespace Batl = IronMailbox::Batl;
 namespace Dirc = IronMailbox::Dirc;
 namespace View = IronMailbox::View;
 
-// Private to its three includers (BattlePanel.cpp, BattleRead.cpp, BattleScreen.cpp: one class's
+// Private to its three includers (AppShell.cpp, BattleRead.cpp, BattlePanel.cpp: one class's
 // files): never include it anywhere else. The `using namespace` and the anonymous namespace are
 // on purpose, so the three read as the one file they were: each gets its own copy of the facts
 using namespace melonDS;

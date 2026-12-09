@@ -55,7 +55,7 @@ const Side* Find(int species, int form, bool back);
 struct Entry { int species = 0, form = 0; QString name, formName; };
 std::vector<Entry> Entries();
 
-// Settings, Game "Hold a sprite to see its artists" (Duotone.SpriteCredits; BattlePanel keeps it)
+// Settings, Game "Hold a sprite to see its artists" (Duotone.SpriteCredits; AppShell keeps it)
 bool& HoldEnabled();
 
 // What a hold card says for the side shown.
