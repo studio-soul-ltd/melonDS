@@ -16,18 +16,27 @@
                        says the tables or an icon folder changed (duo_data_generation)
       Name(units)      a name field (the game's text units, 0-ended) as text: every name a screen
                        shows (a Pokemon's, a trainer's, a box's) goes through it
+      Name(raw)        the same for a name already turned into a QString unit for unit (the
+                       engine's JSON: its nicknames are the raw units)
       Glyph(code)      one game text unit as we draw it: the game's own symbols (♂ ♀ … PK MN and
                        the name keyboard's 22 pictures ★ ♪ ☀ …) as Unicode look-alikes, control
-                       units as nothing; every decoder of the game's text uses it (card dcf0nusz:
-                       the units are also Unicode's circled numbers, ⑳ for ★, so a plain QChar
-                       showed a circled number or a box)
+                       units as nothing (card dcf0nusz: the units are also Unicode's circled
+                       numbers, ⑳ for ★, so a plain QChar showed a circled number or a box). The
+                       names and the text decoders that are drawn use it; text only matched
+                       against words (the battle's message for "sent out", the engine's nicknames)
+                       stays raw on both sides
       GlyphCode(c)     the other way: a look-alike (or a PC keyboard's character) -> the game's unit
+      Plain(units)     a game text (a battle message, a STRBUF, a line of a text file) as plain text:
+                       the one decoder of the game's text (newlines, control codes, Glyph)
+      TextFile(narc, file)  a ROM text file's lines (a/0/0/2 system text, a/0/0/3 story text),
+                       decrypted, as units: each screen turns them into text with Plain
 */
 #ifndef GAMEDATA_H
 #define GAMEDATA_H
 
 #include <QImage>
 #include <QString>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -57,6 +66,25 @@ inline QString AbilityName(int id) { return Text(DUO_TEXT_ABILITY, id); }
 inline QString TypeName(int id) { return Text(DUO_TEXT_TYPE, id); }
 
 QString Name(const melonDS::u16* units, int max);
+QString Name(const QString& raw);
+
+// A game text's units as plain text. 0xFFFF ends it; 0xFFFE = `newline`; 0xF000 tag count
+// params... = a control code: `code(tag, params, count)`'s text (none given: dropped), one cut
+// off at `len` dropped whole (the game still writing it); the same with its 0xF000 lost (tags
+// 0xBD00-0xBEFF / 0xFF00 then a count <= 8: "But it failed!" = F000 BE09 0001 003C ...) dropped
+// too; every other unit through Glyph. `shown`: the units printed so far (the text speed; -1 all).
+using TextCode = std::function<QString(melonDS::u16 tag, const melonDS::u16* params, int count)>;
+QString Plain(const melonDS::u16* units, int len, QChar newline = '\n', int shown = -1, const TextCode& code = {});
+inline QString Plain(const std::vector<melonDS::u16>& units, QChar newline = '\n', const TextCode& code = {})
+{
+    return Plain(units.data(), int(units.size()), newline, -1, code);
+}
+// A ROM text file's lines (member `file` of the text NARC at `narc`, `narcLen` bytes), decrypted
+// (Duotone's tools/data/text.py: per line an XOR key, 0x7C89 + line * 0x2983, turned left by 3
+// after each unit), each up to its 0xFFFF; empty if the file isn't one
+std::vector<std::vector<melonDS::u16>> TextFile(const melonDS::u8* narc, melonDS::u32 narcLen, int file);
+// ... each line through Plain (codes dropped, 0xFFFE = `newline`)
+std::vector<QString> TextLines(const melonDS::u8* narc, melonDS::u32 narcLen, int file, QChar newline = '\n');
 QString Glyph(char16_t code);
 char16_t GlyphCode(char32_t c);   // 0 = no game unit for it
 

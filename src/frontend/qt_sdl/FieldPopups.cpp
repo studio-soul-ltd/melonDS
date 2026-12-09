@@ -15,6 +15,7 @@
 #include <QRadialGradient>
 
 #include "FieldPopups.h"
+#include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScreens.h"
 #include "NDS.h"
@@ -174,39 +175,14 @@ void FieldPopups::loadRom(NDS* nds)
     // the nurse's line (story text, a/0/0/3): its last page, as plain text
     if (const u8* narc = ps.romFile("a/0/0/3", n))
     {
-        const std::vector<u8> t = PokeSprite::NarcMember(narc, n, HealTextFile);
-        auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-        auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-        if (t.size() > 16 && HealTextLine < u16at(2))
+        const std::vector<std::vector<u16>> lines = GameData::TextFile(narc, n, HealTextFile);
+        if (HealTextLine < int(lines.size()))
         {
-            const size_t base = u32at(12);
-            const int i = HealTextLine;
-            const size_t off = base + u32at(base + 4 + 8 * i);
-            const int units = u16at(base + 4 + 8 * i + 4);
-            u16 key = u16(0x7C89 + i * 0x2983);
-            std::vector<u16> s;
-            for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-            {
-                const u16 ch = u16at(off + 2 * k) ^ key;
-                key = u16(key << 3 | key >> 13);
-                if (ch == 0xFFFF) break;
-                s.push_back(ch);
-            }
-            // pages split at F000 BE01; codes dropped; a new line is a space
-            QStringList pages(QString{});
-            for (size_t k = 0; k < s.size(); k++)
-            {
-                if (s[k] == 0xF000 && k + 2 < s.size())
-                {
-                    if (s[k + 1] == 0xBE01) pages.append(QString());
-                    k += 2 + s[k + 2];
-                    continue;
-                }
-                if (s[k] == 0xFFFE) { pages.back() += ' '; continue; }
-                if (s[k] >= 0xE000) continue;
-                pages.back() += QChar(s[k]);
-            }
-            for (const QString& pg : pages) if (!Simple(pg).isEmpty()) healPage = Simple(pg);
+            // pages split at F000 BE01 (a form feed here); codes dropped; a new line is a space
+            const QString text = GameData::Plain(lines[HealTextLine], ' ', [](u16 code, const u16*, int) {
+                return code == 0xBE01 ? QString('\f') : QString();
+            });
+            for (const QString& pg : text.split('\f')) if (!Simple(pg).isEmpty()) healPage = Simple(pg);
         }
     }
 }

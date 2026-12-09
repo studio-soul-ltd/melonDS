@@ -365,32 +365,9 @@ BattlePanel::Dock BattlePanel::dock(int winW, int winH) const
 // The battle message (the game's text, names filled in), in the description + buttons' place.
 void BattlePanel::paintMessage(QPainter& p, const QRect& r, const Dock& d)
 {
-    // Game text: 0xFFFE = new line, 0xFFFF = end, 0xF000 tag, count, params = control code
-    // (names are already filled in by the game), 0x246D/0x246E = male/female signs.
-    QString text;
-    const int printedLen = state.messagePrinted >= 0 ? std::min(state.messageLen, state.messagePrinted) : state.messageLen;   // (the text speed)
-    for (int i = 0; i < printedLen; i++)
-    {
-        u16 c = state.message[i];
-        if (c == 0xFFFF) break;
-        if (c == 0xFFFE) { text += ' '; continue; }
-        // A control code is skipped by its count, whatever its tag; one cut off at the end of what
-        // was read (the game still writing the string) is dropped whole, never drawn.
-        if (c == 0xF000)
-        {
-            if (i + 2 >= state.messageLen) break;
-            i += 2 + state.message[i + 2];
-            continue;
-        }
-        // The same code with its 0xF000 lost (e.g. "But it failed!" = F000 BE09 0001 003C ...):
-        // tags 0xBD00-0xBEFF / 0xFF00 followed by a small count are control codes too.
-        if (((c >= 0xBD00 && c <= 0xBEFF) || c == 0xFF00) && i + 1 < state.messageLen && state.message[i + 1] <= 8)
-        {
-            i += 1 + state.message[i + 1];
-            continue;
-        }
-        text += GameData::Glyph(c);   // (the game's own symbols as look-alikes: PK MN ♂ ♀ ★ ...; control units none)
-    }
+    // the game's text (names already filled in by the game) as printed so far, a new line as a
+    // space (GameData::Plain: codes dropped, the game's own symbols as look-alikes)
+    const QString text = GameData::Plain(state.message, state.messageLen, ' ', state.messagePrinted);
     if (text.trimmed().isEmpty()) return;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -944,6 +921,11 @@ void BattlePanel::paintHPBoxes(QPainter& p, const Dock& d)
 // all, a foe's once it showed itself: IronEngine::AffixJson) with what it does (src/affixes.json via
 // battle_data.tsv A lines), prefixes blue, suffixes pink; for a foe how many of its tier's count
 // have shown.
+QString BattlePanel::affixWho(const AffixInfo& a) const
+{
+    return a.nickname.isEmpty() ? displayName(a.species, nullptr) : GameData::Name(a.nickname);
+}
+
 void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
 {
     if (affixPopup < 0) return;
@@ -1047,7 +1029,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
     p.setPen(QPen(TierColor(a.rarity), 2 * s));
     p.drawPath(edge);
     qreal y = card.y() + pad;
-    const QString who = a.nickname.isEmpty() ? displayName(a.species, nullptr) : a.nickname;
+    const QString who = affixWho(a);
     p.setFont(head);
     const qreal th = QFontMetricsF(head).height();
     ShadowText(p, QRectF(card.x() + pad, y, tw, th), Qt::AlignLeft | Qt::AlignVCenter, TierName(a.rarity), TierColor(a.rarity));
@@ -1840,8 +1822,7 @@ BattlePanel::Dock BattlePanel::dockWide(int winW, int winH) const
     return d;
 }
 
-// The battle message as plain text (names filled in by the game): 0xFFFE = new line, 0xFFFF = end,
-// 0xF000 tag, count, params = control code, 0x246D / 0x246E = the male / female signs.
+// The battle message as plain text (names filled in by the game; MessageTextOf, GameData::Plain).
 // A message said while a thrown Poke Ball is on the field (msgTop): "Nate used the Poke Ball."
 // (the throw: the ball flies, swallows the Pokemon, lands and shakes under it) and "Gotcha! X was
 // caught!" (it lies there with its stars). The game's line breaks are spaces here.
@@ -1860,29 +1841,7 @@ bool BattlePanel::ballMessage(const QString& text) const
 
 QString BattlePanel::MessageTextOf(const State& state, bool whole)
 {
-    QString text;
-    const int printedLen = state.messagePrinted >= 0 && !whole ? std::min(state.messageLen, state.messagePrinted) : state.messageLen;   // (the text speed)
-    for (int i = 0; i < printedLen; i++)
-    {
-        u16 c = state.message[i];
-        if (c == 0xFFFF) break;
-        if (c == 0xFFFE) { text += '\n'; continue; }
-        // a control code is skipped by its count; one cut off at the end is dropped whole
-        if (c == 0xF000)
-        {
-            if (i + 2 >= state.messageLen) break;
-            i += 2 + state.message[i + 2];
-            continue;
-        }
-        // the same code with its 0xF000 lost: tags 0xBD00-0xBEFF / 0xFF00 and a small count
-        if (((c >= 0xBD00 && c <= 0xBEFF) || c == 0xFF00) && i + 1 < state.messageLen && state.message[i + 1] <= 8)
-        {
-            i += 1 + state.message[i + 1];
-            continue;
-        }
-        text += GameData::Glyph(c);   // (the game's own symbols as look-alikes: PK MN ♂ ♀ ★ ...; control units none)
-    }
-    return text;
+    return GameData::Plain(state.message, state.messageLen, '\n', whole ? -1 : state.messagePrinted);
 }
 
 // What the panel may show for move `slot` against panel target `t`: the effectiveness word, the
@@ -3769,17 +3728,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
                                      {"waiting", int(Rd8(nds, mb + Dirc::OffWaiting))}, {"repl_ask", int(Rd32(nds, mb + Dirc::OffReplAsk))},
                                      {"repl_waiting", int(Rd8(nds, mb + Dirc::OffReplWaiting))}, {"repl_calls", int(Rd32(nds, mb + Dirc::OffReplCalls))},
                                      {"repl_cmd", int(Rd8(nds, mb + Dirc::OffReplCmd))}, {"ball_why", int(Rd8(nds, mb + Dirc::OffBallWhy))}};
-    QString msg;
-    // the game's text as plain text: 0xFFFE = new line, 0xF000 tag count params = a control code
-    // (skipped by its count, never drawn: "But it failed!" starts with one), 0xFFFF = end
-    for (int i = 0; i < state.messageLen && i < 256; i++)
-    {
-        u16 c = state.message[i];
-        if (c == 0xFFFF) break;
-        if (c == 0xFFFE) { msg += QChar('\n'); continue; }
-        if (c == 0xF000) { if (i + 2 >= state.messageLen) break; i += 2 + state.message[i + 2]; continue; }
-        msg += GameData::Glyph(c);
-    }
+    const QString msg = GameData::Plain(state.message, std::min(state.messageLen, 256), '\n');   // (GameData::Plain)
     o["message"] = state.showMessage ? msg : QString();
     o["message_raw"] = msg;   // the battle's message buffer, shown or not (debugging)
     o["message_printed"] = state.messagePrinted;   // how far the game's printer is (-1: the whole message; the text speed)
@@ -3931,6 +3880,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             for (const QString& n : it->second.affixes) names.append(n);
             const QRectF r = affixPopupRect;
             o["affix_popup"] = QJsonObject{{"id", affixPopup}, {"tier", TierName(it->second.rarity)}, {"affixes", names}, {"big", affixPopupBig},
+                                           {"who", affixWho(it->second)},
                                            {"rect", QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}}};
         }
         else o["affix_popup"] = QJsonValue();

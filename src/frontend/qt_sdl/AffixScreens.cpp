@@ -67,15 +67,6 @@ bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
     return false;
 }
 
-// the game's text codes in a name: mostly Unicode; its own ♂ / ♀
-QString NameChar(u16 c)
-{
-    if (c == 0x246D) return QString::fromUtf8("♂");
-    if (c == 0x246E) return QString::fromUtf8("♀");
-    if (c < 0x20 || (c >= 0xE000 && c < 0xF900)) return QString();
-    return QString(QChar(c));
-}
-
 const char* Natures[25] = {"Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish",
                            "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet",
                            "Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky"};

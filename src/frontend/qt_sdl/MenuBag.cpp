@@ -185,7 +185,7 @@ struct BagDb
 {
     const u8* rom = nullptr;
     std::vector<ItemFacts> facts;
-    std::vector<QString> bagText;                 // system text 6 (0xF000 codes kept: expand())
+    std::vector<std::vector<u16>> bagText;        // system text 6, as units (expand fills its codes)
     std::vector<std::array<u8, 13>> tmCompat;     // per species: bit n = TM index n
     QImage catIcons[3];
 
@@ -222,33 +222,8 @@ struct BagDb
                 if (size >= 53) std::copy(d + 40, d + 53, bits.begin());
                 tmCompat.push_back(bits);
             });
-        // the bag's text: system text file 6 (tools/data/text.py: per line an XOR key that turns)
-        if (const u8* narc = ps.romFile("a/0/0/2", n))
-        {
-            const std::vector<u8> t = PokeSprite::NarcMember(narc, n, 6);
-            if (t.size() > 16)
-            {
-                auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-                auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-                const int lines = u16at(2);
-                const size_t base = u32at(12);
-                for (int i = 0; i < lines; i++)
-                {
-                    const size_t off = base + u32at(base + 4 + 8 * i);
-                    const int units = u16at(base + 4 + 8 * i + 4);
-                    u16 key = u16(0x7C89 + i * 0x2983);
-                    QString s;
-                    for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-                    {
-                        const u16 ch = u16at(off + 2 * k) ^ key;
-                        key = u16(key << 3 | key >> 13);
-                        if (ch == 0xFFFF) break;
-                        s += GameData::Glyph(ch);
-                    }
-                    bagText.push_back(s);
-                }
-            }
-        }
+        // the bag's text: system text file 6 (GameData::TextFile; expand fills its codes)
+        if (const u8* narc = ps.romFile("a/0/0/2", n)) bagText = GameData::TextFile(narc, n, 6);
     }
 
     // each member of a NARC, in place: fn(index, data, size)
@@ -281,22 +256,9 @@ struct BagDb
     QString expand(int line, const QStringList& words) const
     {
         if (line < 0 || line >= int(bagText.size())) return {};
-        const QString& s = bagText[line];
-        QString out;
-        for (int i = 0; i < s.size(); i++)
-        {
-            const u16 ch = s[i].unicode();
-            if (ch == 0xFFFE) { out += ' '; continue; }
-            if (ch != 0xF000) { out += s[i]; continue; }
-            if (i + 2 >= s.size()) break;
-            const u16 code = s[i + 1].unicode(), n = s[i + 2].unicode();
-            if ((code >> 8) != 0xBE && (code >> 8) != 0xBD && n >= 1 && i + 3 < s.size())
-            {
-                const int w = s[i + 3].unicode();
-                if (w < words.size()) out += words[w];
-            }
-            i += 2 + n;
-        }
+        const QString out = GameData::Plain(bagText[line], ' ', [&](u16 code, const u16* params, int n) {
+            return (code >> 8) != 0xBE && (code >> 8) != 0xBD && n >= 1 && params[0] < words.size() ? words[params[0]] : QString();
+        });
         return out.simplified();
     }
 };

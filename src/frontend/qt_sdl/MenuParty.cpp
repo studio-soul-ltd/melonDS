@@ -97,7 +97,7 @@ struct PartyDb
     std::vector<ItemFacts> items;
     std::vector<std::array<u8, 13>> tmCompat;
     std::vector<std::vector<std::array<u16, 3>>> evolutions;   // per species: (method, param, target)
-    std::vector<QString> text;                                 // system text 178 (0xF000 codes kept)
+    std::vector<std::vector<u16>> text;                        // system text 178, as units (expand fills its codes)
 
     template <typename F> static void eachMember(const u8* narc, u32 len, F fn)
     {
@@ -140,32 +140,7 @@ struct PartyDb
                 for (u32 o = 0; o + 6 <= size; o += 6) evo.push_back({R16(d + o), R16(d + o + 2), R16(d + o + 4)});
                 evolutions.push_back(evo);
             });
-        if (const u8* narc = ps.romFile("a/0/0/2", n))   // the party's text: system text 178
-        {
-            const std::vector<u8> t = PokeSprite::NarcMember(narc, n, 178);
-            if (t.size() > 16)
-            {
-                auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-                auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-                const int lines = u16at(2);
-                const size_t base = u32at(12);
-                for (int i = 0; i < lines; i++)
-                {
-                    const size_t off = base + u32at(base + 4 + 8 * i);
-                    const int units = u16at(base + 4 + 8 * i + 4);
-                    u16 key = u16(0x7C89 + i * 0x2983);
-                    QString s;
-                    for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-                    {
-                        const u16 ch = u16at(off + 2 * k) ^ key;
-                        key = u16(key << 3 | key >> 13);
-                        if (ch == 0xFFFF) break;
-                        s += GameData::Glyph(ch);
-                    }
-                    text.push_back(s);
-                }
-            }
-        }
+        if (const u8* narc = ps.romFile("a/0/0/2", n)) text = GameData::TextFile(narc, n, 178);   // the party's text: system text 178
     }
 
     // A line of the party's text with its words filled in (0xF000 code count params: a word by
@@ -173,23 +148,12 @@ struct PartyDb
     QString expand(int line, const QStringList& words) const
     {
         if (line < 0 || line >= int(text.size())) return {};
-        const QString& s = text[line];
-        QString out;
-        for (int i = 0; i < s.size(); i++)
-        {
-            const u16 ch = s[i].unicode();
-            if (ch == 0xFFFE) { out += ' '; continue; }
-            if (ch != 0xF000) { out += s[i]; continue; }
-            if (i + 2 >= s.size()) break;
-            const u16 code = s[i + 1].unicode(), n = s[i + 2].unicode();
-            if ((code >> 8) != 0xBE && (code >> 8) != 0xBD && n >= 1 && i + 3 < s.size())
-            {
-                const int w = s[i + 3].unicode();
-                if (w < words.size()) out += words[w];
-            }
-            if ((code >> 8) == 0xBE) out += ' ';
-            i += 2 + n;
-        }
+        const QString out = GameData::Plain(text[line], ' ', [&](u16 code, const u16* params, int n) {
+            QString w;
+            if ((code >> 8) != 0xBE && (code >> 8) != 0xBD && n >= 1 && params[0] < words.size()) w = words[params[0]];
+            if ((code >> 8) == 0xBE) w += ' ';
+            return w;
+        });
         return out.simplified();
     }
 

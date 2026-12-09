@@ -363,6 +363,9 @@ private:
     void faintSwitch(melonDS::NDS* nds, bool found, const State& s);
     void readNickname(melonDS::NDS* nds, melonDS::u32 recStart, melonDS::u16 out[11]) const;
     QString displayName(melonDS::u16 species, const melonDS::u16* nick) const;
+    // An affix card's name: the engine's nickname (raw units, as the message matching wants it) through
+    // GameData::Name, else the species' name
+    QString affixWho(const AffixInfo& a) const;
     void handle(int request);
     void queueTap(const int* xy);
     void queueWait(melonDS::u32 handler, melonDS::u32 sub);

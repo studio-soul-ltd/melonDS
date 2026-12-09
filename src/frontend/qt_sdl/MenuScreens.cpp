@@ -9,6 +9,7 @@
 #include "MenuTownMap.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 #include <QJsonArray>
@@ -605,7 +606,8 @@ void MenuReader::read(u32 addr, void* out, int len) const
 
 QString MenuReader::name(u32 addr, int max) const
 {
-    std::vector<u16> units(size_t(max) + 1, 0);
+    std::array<u16, 21> units{};   // (up to 20 units, a box name's length; no allocation each frame)
+    max = std::clamp(max, 0, int(units.size()) - 1);
     read(addr, units.data(), 2 * max);
     return GameData::Name(units.data(), max);
 }

@@ -103,35 +103,103 @@ namespace
 {
 // The game's own symbols (its font draws them; ours has none) as Unicode look-alikes, the
 // pictures as on the game's name keyboard's Others page (Duotone's docs/GAME_DATA_READER.md
-// "GameData::Glyph"; the codes: docs/EMULATOR_OVERLAYS.md "The game's keyboard").
-const std::pair<char16_t, const char16_t*> Glyphs[] = {
-    {0x2486, u"PK"}, {0x2487, u"MN"}, {0x246D, u"♂"}, {0x246E, u"♀"}, {0x246C, u"…"}, {0xFF65, u"·"},
-    {0x2474, u"◎"}, {0x2475, u"○"}, {0x2476, u"□"}, {0x2477, u"△"}, {0x2478, u"◇"},
-    {0x246F, u"♠"}, {0x2471, u"♥"}, {0x2472, u"♦"}, {0x2470, u"♣"}, {0x2473, u"★"},
-    {0x2479, u"♪"}, {0x247A, u"☀"}, {0x247B, u"☁"}, {0x247C, u"☂"}, {0x247D, u"☃"},
-    {0x247E, u"☺"}, {0x247F, u"☻"}, {0x2480, u"⊙"}, {0x2481, u"☹"}, {0x2484, u"Zz"},
-    {0x2482, u"⤴"}, {0x2483, u"⤵"}};
+// "GameData::Glyph"; the codes: docs/EMULATOR_OVERLAYS.md "The game's keyboard"). ♂, ♀ and each
+// picture are followed by VS15 (U+FE0E): drawn as a text symbol, not a colour emoji (macOS /
+// Android would); `typed` is the look-alike alone (GlyphCode; 0 = none: PK, MN, Zz can't be typed).
+struct GlyphEntry { char16_t unit; const char16_t* shown; char32_t typed; };
+const GlyphEntry Glyphs[] = {
+    {0x2486, u"PK", 0}, {0x2487, u"MN", 0}, {0x2484, u"Zz", 0},
+    {0x246D, u"♂\uFE0E", U'♂'}, {0x246E, u"♀\uFE0E", U'♀'}, {0x246C, u"…", U'…'}, {0xFF65, u"·", U'·'},
+    {0x2474, u"◎\uFE0E", U'◎'}, {0x2475, u"○\uFE0E", U'○'}, {0x2476, u"□\uFE0E", U'□'}, {0x2477, u"△\uFE0E", U'△'},
+    {0x2478, u"◇\uFE0E", U'◇'}, {0x246F, u"♠\uFE0E", U'♠'}, {0x2471, u"♥\uFE0E", U'♥'}, {0x2472, u"♦\uFE0E", U'♦'},
+    {0x2470, u"♣\uFE0E", U'♣'}, {0x2473, u"★\uFE0E", U'★'}, {0x2479, u"♪\uFE0E", U'♪'}, {0x247A, u"☀\uFE0E", U'☀'},
+    {0x247B, u"☁\uFE0E", U'☁'}, {0x247C, u"☂\uFE0E", U'☂'}, {0x247D, u"☃\uFE0E", U'☃'}, {0x247E, u"☺\uFE0E", U'☺'},
+    {0x247F, u"☻\uFE0E", U'☻'}, {0x2480, u"⊙\uFE0E", U'⊙'}, {0x2481, u"☹\uFE0E", U'☹'}, {0x2482, u"⤴\uFE0E", U'⤴'},
+    {0x2483, u"⤵\uFE0E", U'⤵'}};
 }
 
 QString Glyph(char16_t c)
 {
-    for (const auto& g : Glyphs)
-        if (g.first == c)
-        {
-            // + VS15: drawn as a text symbol, not a colour emoji (macOS / Android would)
-            QString s = QString::fromUtf16(g.second);
-            return s.size() == 1 && s[0].unicode() >= 0x2190 ? s + QChar(0xFE0E) : s;
-        }
+    for (const GlyphEntry& g : Glyphs)
+        if (g.unit == c) return QString::fromUtf16(g.shown);
     if (c < 0x20 || (c >= 0xE000 && c < 0xF900)) return QString();   // control units
     return QString(QChar(c));
 }
 
 char16_t GlyphCode(char32_t c)
 {
-    for (const auto& g : Glyphs)
-        if (QString::fromUtf16(g.second) == QString::fromUcs4(&c, 1)) return g.first;
+    for (const GlyphEntry& g : Glyphs)
+        if (g.typed == c && c) return g.unit;
     if (c == 0x2019) return '\'';   // a phone's curly apostrophe
     return c < 0x10000 ? char16_t(c) : 0;
+}
+
+QString Name(const QString& raw)
+{
+    QString s;
+    for (QChar c : raw) s += Glyph(c.unicode());
+    return s;
+}
+
+QString Plain(const u16* u, int len, QChar newline, int shown, const TextCode& code)
+{
+    QString s;
+    const int end = shown >= 0 ? std::min(len, shown) : len;
+    for (int i = 0; i < end; i++)
+    {
+        const u16 c = u[i];
+        if (c == 0xFFFF) break;
+        if (c == 0xFFFE) { s += newline; continue; }
+        if (c == 0xF000)
+        {
+            if (i + 2 >= len) break;
+            const int n = u[i + 2];
+            if (code) s += code(u[i + 1], u + i + 3, std::min(n, len - i - 3));
+            i += 2 + n;
+            continue;
+        }
+        if (((c >= 0xBD00 && c <= 0xBEFF) || c == 0xFF00) && i + 1 < len && u[i + 1] <= 8)
+        {
+            i += 1 + u[i + 1];
+            continue;
+        }
+        s += Glyph(c);
+    }
+    return s;
+}
+
+std::vector<std::vector<u16>> TextFile(const u8* narc, u32 narcLen, int file)
+{
+    std::vector<std::vector<u16>> out;
+    const std::vector<u8> t = PokeSprite::NarcMember(narc, narcLen, file);
+    if (t.size() <= 16) return out;
+    auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
+    auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
+    const int lines = u16at(2);
+    const size_t base = u32at(12);
+    for (int i = 0; i < lines && i < 4096; i++)
+    {
+        const size_t off = base + u32at(base + 4 + 8 * i);
+        const int units = u16at(base + 4 + 8 * i + 4);
+        u16 key = u16(0x7C89 + i * 0x2983);
+        std::vector<u16> line;
+        for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
+        {
+            const u16 ch = u16at(off + 2 * k) ^ key;
+            key = u16(key << 3 | key >> 13);
+            if (ch == 0xFFFF) break;
+            line.push_back(ch);
+        }
+        out.push_back(std::move(line));
+    }
+    return out;
+}
+
+std::vector<QString> TextLines(const u8* narc, u32 narcLen, int file, QChar newline)
+{
+    std::vector<QString> out;
+    for (const std::vector<u16>& line : TextFile(narc, narcLen, file)) out.push_back(Plain(line, newline));
+    return out;
 }
 
 QString Name(const u16* units, int max)

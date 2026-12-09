@@ -147,36 +147,6 @@ struct DexDb
         }
     }
 
-    // a system text file's lines (tools/data/text.py: per line an XOR key that turns); 0xFFFE = a
-    // new line, the game's own sex signs as Unicode's
-    static std::vector<QString> textFile(const u8* narc, u32 n, int file)
-    {
-        std::vector<QString> out;
-        const std::vector<u8> t = PokeSprite::NarcMember(narc, n, file);
-        if (t.size() <= 16) return out;
-        auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-        auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-        const int lines = u16at(2);
-        const size_t base = u32at(12);
-        for (int i = 0; i < lines; i++)
-        {
-            const size_t off = base + u32at(base + 4 + 8 * i);
-            const int units = u16at(base + 4 + 8 * i + 4);
-            u16 key = u16(0x7C89 + i * 0x2983);
-            QString s;
-            for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-            {
-                const u16 ch = u16at(off + 2 * k) ^ key;
-                key = u16(key << 3 | key >> 13);
-                if (ch == 0xFFFF) break;
-                if (ch == 0xFFFE) s += '\n';
-                else if (ch == 0xF000) break;   // (codes: none in these files)
-                else s += GameData::Glyph(ch);
-            }
-            out.push_back(s);
-        }
-        return out;
-    }
 
     void loadRom(const u8* r, u32 len)
     {
@@ -216,11 +186,11 @@ struct DexDb
         u32 tn = 0;
         if (const u8* narc = sprites.romFile("a/0/0/2", tn))
         {
-            categories = textFile(narc, tn, 464);
-            entries = textFile(narc, tn, 442);
-            heights = textFile(narc, tn, 451);
-            weights = textFile(narc, tn, 471);
-            formNames = textFile(narc, tn, 450);
+            categories = GameData::TextLines(narc, tn, 464);
+            entries = GameData::TextLines(narc, tn, 442);
+            heights = GameData::TextLines(narc, tn, 451);
+            weights = GameData::TextLines(narc, tn, 471);
+            formNames = GameData::TextLines(narc, tn, 450);
         }
         count = int(national.size());
         map.load(r, len);   // (false on a ROM without the Town Map's files: the Area tab is a list)

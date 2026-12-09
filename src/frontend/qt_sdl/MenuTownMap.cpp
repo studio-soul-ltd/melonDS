@@ -156,37 +156,13 @@ struct MapDb
                 rows.emplace(row.zone, row);
             }
         }
-        // the text file (tools/data/text.py: per line an XOR key that turns; 0xFFFE = a new line)
+        // the text file (GameData::TextLines: 0xFFFE = a new line)
         if (const u8* narc = ps.romFile("a/0/0/2", n))
         {
-            const std::vector<u8> t = PokeSprite::NarcMember(narc, n, TextFile);
-            if (t.size() > 16)
+            for (QString s : GameData::TextLines(narc, n, TextFile))
             {
-                auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-                auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-                const int lines = u16at(2);
-                const size_t base = u32at(12);
-                for (int i = 0; i < lines && i < 4096; i++)
-                {
-                    const size_t off = base + u32at(base + 4 + 8 * i);
-                    const int units = u16at(base + 4 + 8 * i + 4);
-                    u16 key = u16(0x7C89 + i * 0x2983);
-                    std::vector<u16> u;
-                    for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-                    {
-                        u.push_back(u16at(off + 2 * k) ^ key);
-                        key = u16(key << 3 | key >> 13);
-                    }
-                    QString s;
-                    for (size_t k = 0; k < u.size() && u[k] != 0xFFFF; k++)
-                    {
-                        // a control code: 0xF000, its kind, the count of its values, the values
-                        if (u[k] == 0xF000) { k += 2 + (k + 2 < u.size() ? u[k + 2] : 0); continue; }
-                        s += u[k] == 0xFFFE ? QChar('\n') : QChar(u[k]);
-                    }
-                    rawText.push_back(s);
-                    text.push_back(s.replace('\n', ' ').simplified());
-                }
+                rawText.push_back(s);
+                text.push_back(s.replace('\n', ' ').simplified());
             }
         }
         ok = pictures && rows.size() >= 20 && text.size() >= 100;

@@ -41,35 +41,6 @@ bool Disabled()
     return off;
 }
 
-// a system text file's lines (MenuPokedex.cpp's reader: per line an XOR key that turns)
-std::vector<QString> TextFile(const u8* narc, u32 n, int file)
-{
-    std::vector<QString> out;
-    const std::vector<u8> t = PokeSprite::NarcMember(narc, n, file);
-    if (t.size() <= 16) return out;
-    auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-    auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-    const int lines = u16at(2);
-    const size_t base = u32at(12);
-    for (int i = 0; i < lines; i++)
-    {
-        const size_t off = base + u32at(base + 4 + 8 * i);
-        const int units = u16at(base + 4 + 8 * i + 4);
-        u16 key = u16(0x7C89 + i * 0x2983);
-        QString s;
-        for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-        {
-            const u16 ch = u16at(off + 2 * k) ^ key;
-            key = u16(key << 3 | key >> 13);
-            if (ch == 0xFFFF) break;
-            if (ch == 0xFFFE) s += '\n';
-            else if (ch == 0xF000) break;
-            else s += GameData::Glyph(ch);
-        }
-        out.push_back(s);
-    }
-    return out;
-}
 
 }  // namespace
 
@@ -114,10 +85,10 @@ void CaughtScreen::loadRom(const u8* r, u32 len)
     if (const u8* narc = sprites.romFile("a/0/1/6", n)) regional = words(PokeSprite::NarcMember(narc, n, RegionalFile));
     if (const u8* narc = sprites.romFile("a/0/0/2", n))
     {
-        categories = TextFile(narc, n, 464);
-        entries = TextFile(narc, n, 442);
-        heights = TextFile(narc, n, 451);
-        weights = TextFile(narc, n, 471);
+        categories = GameData::TextLines(narc, n, 464);
+        entries = GameData::TextLines(narc, n, 442);
+        heights = GameData::TextLines(narc, n, 451);
+        weights = GameData::TextLines(narc, n, 471);
     }
 }
 

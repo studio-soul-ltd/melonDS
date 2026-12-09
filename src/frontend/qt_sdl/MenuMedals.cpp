@@ -55,35 +55,6 @@ QColor hex(unsigned v) { return QColor((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0x
 enum State { None = 0, HintWaiting = 1, HintMedal = 2, Earned = 3, Collected = 4 };
 struct Medal { int state = 0; bool fresh = false; int year = 0, month = 0, day = 0; bool dated() const { return year || month || day; } };
 
-// one of the ROM's text files (system text, a/0/0/2): its lines, the game's control codes dropped
-std::vector<QString> loadText(PokeSprite& ps, const u8* narc, u32 n, int file)
-{
-    std::vector<QString> out;
-    (void)ps;
-    const std::vector<u8> t = PokeSprite::NarcMember(narc, n, file);
-    if (t.size() <= 16) return out;
-    auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-    auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-    const int lines = u16at(2);
-    const size_t base = u32at(12);
-    for (int i = 0; i < lines; i++)
-    {
-        const size_t off = base + u32at(base + 4 + 8 * i);
-        const int units = u16at(base + 4 + 8 * i + 4);
-        u16 key = u16(0x7C89 + i * 0x2983);
-        QString s;
-        for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-        {
-            const u16 ch = u16at(off + 2 * k) ^ key;
-            key = u16(key << 3 | key >> 13);
-            if (ch == 0xFFFF) break;
-            if (ch == 0xFFFE) { s += ' '; continue; }   // a new line: our box wraps by itself
-            s += GameData::Glyph(ch);
-        }
-        out.push_back(s);
-    }
-    return out;
-}
 
 class MenuMedals : public Menu
 {
@@ -383,10 +354,10 @@ private:
         u32 n = 0;
         if (const u8* narc = ps.romFile("a/0/0/2", n))
         {
-            names = loadText(ps, narc, n, 83);
-            descriptions = loadText(ps, narc, n, 80);
-            hintsText = loadText(ps, narc, n, 81);
-            ranks = loadText(ps, narc, n, 84);
+            names = GameData::TextLines(narc, n, 83, ' ');
+            descriptions = GameData::TextLines(narc, n, 80, ' ');
+            hintsText = GameData::TextLines(narc, n, 81, ' ');
+            ranks = GameData::TextLines(narc, n, 84, ' ');
         }
     }
     static QString line(const std::vector<QString>& v, int i) { return i >= 0 && i < int(v.size()) ? v[i] : QString(); }

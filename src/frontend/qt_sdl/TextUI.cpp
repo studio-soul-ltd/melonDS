@@ -172,20 +172,12 @@ bool ValidStrbuf(NDS* nds, u32 sb)
     return cap > 0 && cap <= 0x1000 && len <= cap;
 }
 
-// Plain text of a STRBUF (menu items): control codes dropped.
+// Plain text of a STRBUF (menu items): a new line as a space, control codes dropped (GameData::Plain)
 QString PlainText(NDS* nds, u32 sb)
 {
-    QString s;
-    u16 len = Rd16(nds, sb + 2);
-    for (u32 i = 0; i < len; i++)
-    {
-        u16 c = Rd16(nds, sb + 8 + 2 * i);
-        if (c == 0xFFFF) break;
-        if (c == 0xFFFE) { s += ' '; continue; }
-        if (c == 0xF000) { if (i + 2 >= len) break; i += 2 + Rd16(nds, sb + 8 + 2 * (i + 2)); continue; }
-        s += GameData::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ ♥ ★ ..., a name may hold them)
-    }
-    return s;
+    std::vector<u16> units(Rd16(nds, sb + 2));
+    for (size_t i = 0; i < units.size(); i++) units[i] = Rd16(nds, sb + 8 + 2 * u32(i));
+    return GameData::Plain(units, ' ');
 }
 }
 
@@ -2504,7 +2496,7 @@ bool TextUI::readBag(NDS* nds, Bag& b)
                         u16 c = Rd16(nds, sb + 8 + 2 * k);
                         if (c == 0xFFFF) break;
                         if (c < 0x20 || c >= 0xE000) { s.clear(); break; }
-                        s += QChar(c);
+                        s += GameData::Glyph(c);
                     }
                 if (s.isEmpty() && b.step == BagMenu)
                 {

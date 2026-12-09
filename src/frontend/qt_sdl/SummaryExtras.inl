@@ -45,35 +45,13 @@ const char* MarkShapes[6] = {"●", "▲", "■", "♥", "★", "◆"};
 const char* MarkNames[6] = {"circle", "triangle", "square", "heart", "star", "diamond"};
 const char* Months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
-// One system text file's lines from the ROM (tools/data/text.py: each line XORed with a key that
-// starts at 0x7C89 + 0x2983 * line and turns left 3 bits per unit; 0xFFFF ends a line)
+// One system text file's lines from the ROM (GameData::TextLines), trimmed
 std::vector<QString> SystemText(const PokeSprite& ps, int file)
 {
     std::vector<QString> out;
     u32 n = 0;
-    const u8* narc = ps.romFile("a/0/0/2", n);
-    if (!narc) return out;
-    const std::vector<u8> t = PokeSprite::NarcMember(narc, n, file);
-    if (t.size() < 16) return out;
-    auto u16at = [&](size_t o) { return o + 1 < t.size() ? u16(t[o] | t[o + 1] << 8) : u16(0); };
-    auto u32at = [&](size_t o) { return u32(u16at(o)) | u32(u16at(o + 2)) << 16; };
-    const int lines = u16at(2);
-    const size_t base = u32at(12);
-    for (int i = 0; i < lines; i++)
-    {
-        const size_t off = base + u32at(base + 4 + 8 * i);
-        const int units = u16at(base + 4 + 8 * i + 4);
-        u16 key = u16(0x7C89 + i * 0x2983);
-        QString s;
-        for (int k = 0; k < units && off + 2 * k + 1 < t.size(); k++)
-        {
-            const u16 ch = u16at(off + 2 * k) ^ key;
-            key = u16(key << 3 | key >> 13);
-            if (ch == 0xFFFF) break;
-            s += NameChar(ch);
-        }
-        out.push_back(s.trimmed());
-    }
+    if (const u8* narc = ps.romFile("a/0/0/2", n))
+        for (const QString& s : GameData::TextLines(narc, n, file)) out.push_back(s.trimmed());
     return out;
 }
 
