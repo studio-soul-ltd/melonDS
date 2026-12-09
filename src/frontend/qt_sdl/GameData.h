@@ -69,10 +69,12 @@ QString Name(const melonDS::u16* units, int max);
 QString Name(const QString& raw);
 
 // A game text's units as plain text. 0xFFFF ends it; 0xFFFE = `newline`; 0xF000 tag count
-// params... = a control code: `code(tag, params, count)`'s text (none given: dropped), one cut
-// off at `len` dropped whole (the game still writing it); the same with its 0xF000 lost (tags
-// 0xBD00-0xBEFF / 0xFF00 then a count <= 8: "But it failed!" = F000 BE09 0001 003C ...) dropped
-// too; every other unit through Glyph. `shown`: the units printed so far (the text speed; -1 all).
+// params... = a control code: `code(tag, params, count)`'s text (none given: dropped); one whose
+// tag or count is cut off at `len` is dropped whole (the game still writing it), one whose params
+// are cut off still reaches `code`, its count clamped to the units left; the same with its 0xF000
+// lost (tags 0xBD00-0xBEFF / 0xFF00 then a count <= 8: "But it failed!" = F000 BE09 0001 003C ...)
+// dropped too; every other unit through Glyph. `shown`: the units printed so far (the text
+// speed; -1 all).
 using TextCode = std::function<QString(melonDS::u16 tag, const melonDS::u16* params, int count)>;
 QString Plain(const melonDS::u16* units, int len, QChar newline = '\n', int shown = -1, const TextCode& code = {});
 inline QString Plain(const std::vector<melonDS::u16>& units, QChar newline = '\n', const TextCode& code = {})
