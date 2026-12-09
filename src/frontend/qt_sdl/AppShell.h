@@ -170,7 +170,7 @@ public:
     bool namingPhoneKeyboard() { return textUI.namingPhoneKeyboard(); }   // the name screen's keyboard key was pressed (Android)
     void namingPhoneKeyboardOff() { textUI.namingPhoneKeyboardOff(); }
     void namingPadTest(melonDS::u32 buttons) { textUI.namingPadTest(buttons); }   // tests (control port naming_pad)
-    TextUI::KbInfo namingKeyboard() { return textUI.namingKeyboard(); }
+    NameKeyboard::Info namingKeyboard() { return textUI.namingKeyboard(); }
     TextUI::IntroInfo introInfo() { return textUI.introInfo(); }
     void setKeyboardTop(int y) { textUI.setKeyboardTop(y); }
     // Emulator thread, after frame() and before the keys reach the DS: while the panel is up it

@@ -29,6 +29,8 @@
 #include <QRect>
 #include <QString>
 
+#include "NameKeyboard.h"
+
 #include "types.h"
 #include "FieldPopups.h"
 
@@ -78,12 +80,10 @@ public:
     // name keyboard (each held 3 frames, then 3 up; the control port's own presses reach the
     // game after the overlay has read the buttons)
     void namingPadTest(melonDS::u32 buttons);
-    // tests (control port state): the name keyboard's page, the controller's key, the phone
-    // keyboard wanted, and each key as last painted (window coordinates, code)
-    struct KbInfo { int page = 0, sel = 0; bool pad = false, phone = false; std::vector<std::pair<QRectF, int>> keys; };
-    KbInfo namingKeyboard();
+    // tests (control port state): the name keyboard (NameKeyboard::Info)
+    NameKeyboard::Info namingKeyboard();
     // the keys' tap areas put back after a picture of another size (the caught screen's restoreHits)
-    void restoreKeyRects(const std::vector<std::pair<QRectF, int>>& keys) { std::lock_guard<std::mutex> lock(mutex); kbRects = keys; }
+    void restoreKeyRects(const NameKeyboard::Rects& keys);
     // The caught screen (CaughtScreen.h, docs/MENUS.md "The caught screen") draws the name keyboard
     // in its own layout. setNameKeys (any thread) picks the keys: the name card's (Full, as every
     // new name screen starts) or ten across with no OK (Compact: the phone's nickname step, whose
@@ -93,7 +93,7 @@ public:
     // an empty area = none to tap). namingText: the name typed so far (len characters of max;
     // false = no name screen); namingFocusOK: the controller's key put on OK (or the first key:
     // Compact has no OK), its highlight shown (`pad`) or not.
-    enum class NameKeys { Full, Compact };
+    using NameKeys = NameKeyboard::Layout;
     void setNameKeys(NameKeys keys);
     void paintNameKeys(QPainter& p, QRectF area);
     bool namingText(QString& name, int& len, int& max);
@@ -343,10 +343,9 @@ private:
     void paintNaming(QPainter& p, int winW, int winH);
     bool readIntro(melonDS::NDS* nds, Intro& in);
     bool readNaming(melonDS::NDS* nds, Naming& nm);
-    void namingInput(melonDS::NDS* nds);           // emulator thread: typed keys -> taps
+    void namingInput(melonDS::NDS* nds);           // emulator thread: typed keys -> taps (NameKeyboard::tapGame)
     std::vector<melonDS::u32> introCmds, nameinGraphics, nameinSetups;   // candidate heap blocks (scan())
     melonDS::u32 introWork = 0, nameinWork = 0;
-    int nameinSettle = 0;                          // namingInput: frames this name screen has been up (taps wait for it)
     int lastGender = -1;                           // chosen in the intro (0 boy, 1 girl)
     melonDS::u32 lastIntroCmd = 0;                 // the intro's last command (whose name is being entered)
     Intro introShown;                              // the last intro screen drawn, held through the script's
@@ -357,34 +356,7 @@ private:
     bool fullBackdrop = false;                     // paintNaming: the caller filled the backdrop
     void paintArea(QPainter& p, int winW, int winH);
     bool introAfterNaming = false;                 // held from the name screen: the intro comes back a moment later
-    // The name keyboard (2026-11-28): our own keys under the name card, in the Duotone look.
-    // Each key is a cell of a logical layout (row, span in key units of a 13-wide grid, code);
-    // painting and the controller both use it. code >= 0 = a character, KbDelete / KbOK /
-    // KbPhone, KbPage - p = show page p. Characters go into `typed` like a PC keyboard's and
-    // namingInput taps them on the game's own keyboard (switching its page first).
-    struct KbCell { int row; qreal x0, x1; int code; };
-    static constexpr int KbDelete = -1, KbOK = -2, KbPhone = -3, KbPage = -10;
-    std::vector<KbCell> kbLayout(int page) const;
-    int kbRows() const { return kbCompact ? 4 : 5; }   // kbLayout's rows (the last = the function keys)
-    void paintFlatKeys(QPainter& p, QRectF area);   // the compact keys (kbCompact): flat, in the caller's card
-    int kbFind(const std::vector<KbCell>& cells, int row, qreal x) const;   // the cell in `row` nearest x
-    void namingPad(melonDS::u32& mask);            // emulator thread, mutex held: D-pad / A / B / Start / L / R
-    void kbPressCode(int code);                    // mutex held: one of our keys was pressed
-    void paintKeyboard(QPainter& p, QRectF area);
-    bool kbCompact = false;                        // the caught screen's phone keys (setNameKeys: NameKeys::Compact)
-    int kbPage = 0;                                // the page shown: 0 ABC, 1 abc, 2 symbols, 3 pictures (Compact only)
-    int kbSel = 0;                                 // the controller's key (index into kbLayout(kbPage))
-    int kbLetters = 0;                             // the letter page to go back to from the symbols (0 ABC, 1 abc)
-    int kbClosed = 99;                             // emulator thread: frames since the name screen was last up
-    bool kbPad = false;                            // the controller was used on this screen: its highlight shows
-    bool kbPhone = false;                          // Android: the phone's own keyboard is wanted
-    melonDS::u32 kbHeld = 0;
-    int kbHoldFrames = 0;
-    std::deque<melonDS::u32> kbTests;              // namingPadTest's presses still to make
-    int kbTestTimer = 0;
-    struct { bool on = false; int code = 0; } kbTouch;   // a finger on a key: acted on when lifted
-    std::vector<std::pair<QRectF, int>> kbRects;   // painting thread: our keys (window coordinates), code
-    std::deque<int> typed;                         // GUI -> emulator: characters, -1 delete, -2 OK
+    int kbClosed = 99;                             // emulator thread: frames since the name screen was last up (> 30: the next is a new one)
     std::deque<std::pair<int, int>> taps;          // bottom-screen taps to make
     int tapTimer = 0;
     bool overlayTouching = false;
@@ -525,6 +497,7 @@ private:
     bool fading = false;
     QString lastSignature;
     melonDS::u32 stateVersion = 1;
+    NameKeyboard keyboard{stateVersion};   // the name screens' keys (after stateVersion: it holds a reference)
     melonDS::u32 popupTick = 0;      // FieldPopups::animating() ticks (version()'s `popups`)
 
     // emulator thread

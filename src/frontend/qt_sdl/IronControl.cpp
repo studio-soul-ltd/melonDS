@@ -1019,7 +1019,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 if (in.naming)
                 {
                     // the name keyboard (tests): page, the controller's key, each key's centre + code
-                    const TextUI::KbInfo kb = inst->appShell.namingKeyboard();
+                    const NameKeyboard::Info kb = inst->appShell.namingKeyboard();
                     QJsonArray keys;
                     for (const auto& k : kb.keys)
                         keys.append(QJsonArray{k.second, int(k.first.center().x()), int(k.first.center().y())});

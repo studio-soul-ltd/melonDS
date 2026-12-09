@@ -60,6 +60,7 @@ set(SOURCES_QT_SDL
     RouteDex.cpp
     PlaceBanner.cpp
     TextUI.cpp
+    NameKeyboard.cpp
     FieldPopups.cpp
     IronMusic.cpp
     IronSaveMusic.cpp

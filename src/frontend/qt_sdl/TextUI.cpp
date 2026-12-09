@@ -11,7 +11,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <set>
-#include <string_view>
 #include <QJsonArray>
 #include "GameData.h"
 
@@ -139,101 +138,8 @@ const u32 IntroRivalAsk = 0x21A42B4, IntroRivalAskEnd = 0x21A432C;
 // name screen: heap block "namein_graphic.c"; the screen's work is a "procsys.c" block whose +0
 // points at it: +0x74 the name (u16 per character, 0xFFFF ends it), +0x92 u16 length, +0x96 u16
 // most characters, +0x1CC keyboard page (0 UPPER, 1 lower, 2 Others, 3 qwerty).
-// Bottom-screen keyboard: 13 x 5 keys at (24 + 16 col, 41 + 24 row), 15 x 22; buttons at y 160-180:
-// UPPER 24-46, lower 48-70, Others 72-94, qwerty 96-118, DELETE 120-174, OK 176-230.
 const char NameinGraphicName[] = "namein_graphic.c";
 const u32 NameinName = 0x74, NameinLength = 0x92, NameinMax = 0x96, NameinPage = 0x1CC;
-const int NameinSettleFrames = 30;   // namingInput: frames a new name screen is up before taps
-const std::pair<int, int> TapDelete{147, 170}, TapOK{203, 170};
-const std::pair<int, int> TapPage[3] = {{35, 170}, {59, 170}, {83, 170}};   // UPPER, lower, Others
-// The game's keyboard, every cell of its UPPER / lower / Others pages (13 x 5), as the game
-// writes it into the name (u16 game codes). Found 2026-11-28 by tapping each cell from a new
-// game's name screen and reading the name back. A blank cell types a space (every blank cell
-// does; the game allows spaces in names). The qwerty page has the same letters in another
-// arrangement (with Shift and Space keys) and isn't used.
-const char16_t* const GameKeys[3][5] = {
-    {u"ABCDEFGHIJ ,.", u"KLMNOPQRST '-", u"UVWXYZ     ⑭⑮", u"             ", u"0123456789   "},
-    {u"abcdefghij ,.", u"klmnopqrst '-", u"uvwxyz     ⑭⑮", u"             ", u"0123456789   "},
-    {u",.:;!?   ⑭⑮  ", u"“”‘'()       ", u"⑬･~#%+-*/=   ",
-     u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹  ",
-     u"⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃  "}};
-// How a game code is shown: the game's own symbols (its font draws them; ours has none) as
-// Unicode look-alikes, picked from the Others page's pictures. Anything else is itself.
-const std::pair<char16_t, const char16_t*> NameGlyphs[] = {
-    {0x2486, u"PK"}, {0x2487, u"MN"}, {0x246D, u"♂"}, {0x246E, u"♀"}, {0x246C, u"…"}, {0xFF65, u"·"},
-    {0x2474, u"◎"}, {0x2475, u"○"}, {0x2476, u"□"}, {0x2477, u"△"}, {0x2478, u"◇"},
-    {0x246F, u"♠"}, {0x2471, u"♥"}, {0x2472, u"♦"}, {0x2470, u"♣"}, {0x2473, u"★"},
-    {0x2479, u"♪"}, {0x247A, u"☀"}, {0x247B, u"☁"}, {0x247C, u"☂"}, {0x247D, u"☃"},
-    {0x247E, u"☺"}, {0x247F, u"☻"}, {0x2480, u"⊙"}, {0x2481, u"☹"}, {0x2484, u"Zz"},
-    {0x2482, u"⤴"}, {0x2483, u"⤵"}};
-QString NameGlyph(char16_t c)
-{
-    for (const auto& g : NameGlyphs)
-        if (g.first == c)
-        {
-            // + VS15: drawn as a text symbol, not a colour emoji (macOS / Android would)
-            QString s = QString::fromUtf16(g.second);
-            return s.size() == 1 && s[0].unicode() >= 0x2190 ? s + QChar(0xFE0E) : s;
-        }
-    return QString(QChar(c));
-}
-// a typed character (a PC / phone keyboard's, or our keys' look-alike) -> the game's code
-char16_t GameCode(char32_t c)
-{
-    for (const auto& g : NameGlyphs)
-        if (QString::fromUtf16(g.second) == QString::fromUcs4(&c, 1)) return g.first;
-    if (c == 0x2019) return '\'';   // a phone's curly apostrophe
-    return c < 0x10000 ? char16_t(c) : 0;
-}
-// The cell that types `code`, on page `prefer` if it has one (no page switch), else the first
-// page that does
-bool GameKeyFor(char16_t code, int prefer, int& page, int& row, int& col)
-{
-    for (int k = -1; k < 3; k++)
-    {
-        int pg = k < 0 ? prefer : k;
-        if (pg < 0 || pg > 2) continue;
-        for (int r = 0; r < 5; r++)
-            for (int c = 0; GameKeys[pg][r][c]; c++)
-                if (GameKeys[pg][r][c] == code) { page = pg; row = r; col = c; return true; }
-    }
-    return false;
-}
-// Our keys (11 units across): letters in QWERTY order like a phone's, the symbols page with the
-// game's punctuation and pictures; the bottom row is added by kbLayout
-const char16_t* const KbLetterRows[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
-// The game's 22 pictures in one list: the full symbols page shows them 11 + 11, the compact
-// pictures page 8 / 7 / 7 (both slices of this one string)
-constexpr std::u16string_view KbPictures = u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃";
-constexpr std::u16string_view KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
-                                                 KbPictures.substr(0, 11), KbPictures.substr(11)};
-constexpr int KbShift = -4;
-constexpr qreal KbUnits = 11, KbCompactUnits = 10;
-// the compact keys (TextUI::NameKeys::Compact, the caught screen on a phone; Playwright's mock-up
-// build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows, then four function keys.
-// One entry per page (kbPage): its rows, each key's width (units; the rows centred) and the
-// bottom row's first two keys: `left` -1 = Shift, 0 = back to the letters; `second` = the page
-// it opens. 0 / 1 the letters in ABC order with . - ' ! (capitals on page 0); 2 the digits, the
-// game's punctuation, ♂ ♀ (⑭⑮); 3 the pictures (card jxia79ro, opened from page 2).
-struct KbCompactPage { std::u16string_view rows[3]; qreal unit; int left, second; };
-constexpr std::u16string_view KbCompactLetters[3] = {u"abcdefghij", u"klmnopqrst", u"uvwxyz.-'!"};
-constexpr KbCompactPage KbCompactPages[4] = {
-    {{KbCompactLetters[0], KbCompactLetters[1], KbCompactLetters[2]}, 1, -1, 2},
-    {{KbCompactLetters[0], KbCompactLetters[1], KbCompactLetters[2]}, 1, -1, 2},
-    {{u"1234567890", u",:;?“”‘()~", u"#%+*/=･⑬⑭⑮"}, 1, 0, 3},
-    {{KbPictures.substr(0, 8), KbPictures.substr(8, 7), KbPictures.substr(15)}, 1.25, 0, 2}};
-// pages 0 / 1 are the letters (the symbols' and pictures' pages go back to them)
-constexpr bool KbLettersPage(int page) { return page < 2; }
-// the phone's own keyboard key: on Android, and on a PC with IRON_PHONE_LAYOUT (pictures)
-bool PhoneKeys()
-{
-#ifdef __ANDROID__
-    return true;
-#else
-    static const bool phone = qEnvironmentVariableIsSet("IRON_PHONE_LAYOUT");
-    return phone;
-#endif
-}
 
 const u32 BtnB = 1 << 1;
 const u32 BtnA = 1 << 0, BtnRight = 1 << 4, BtnLeft = 1 << 5, BtnUp = 1 << 6, BtnDown = 1 << 7,
@@ -277,7 +183,7 @@ QString PlainText(NDS* nds, u32 sb)
         if (c == 0xF000) { if (i + 2 >= len) break; i += 2 + Rd16(nds, sb + 8 + 2 * (i + 2)); continue; }
         if (c < 0x20) continue;
         if (c >= 0xE000 && c < 0xF900) continue;
-        s += NameGlyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ ♥ ★ ..., a name may hold them)
+        s += NameKeyboard::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ ♥ ★ ..., a name may hold them)
     }
     return s;
 }
@@ -479,7 +385,7 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
         if (c >= 0xE000 && c < 0xF900) continue;
         Line& line = pages.back().back();
         if (line.empty() || line.back().color != color) line.push_back({QString(), color});
-        line.back().text += NameGlyph(c);
+        line.back().text += NameKeyboard::Glyph(c);
     }
     auto hasText = [](const std::vector<Line>& pg) {
         for (const Line& l : pg) for (const Run& r : l) if (!r.text.trimmed().isEmpty()) return true;
@@ -731,16 +637,7 @@ void TextUI::frame(NDS* nds, bool enabled)
         {
             std::lock_guard<std::mutex> lock(mutex);
             if (kbClosed > 30)
-            {
-                // a new name screen (not a frame or two missed): capitals first, no controller
-                // highlight, the full keys (the caught screen asks for its compact ones), and
-                // no taps for a moment (namingInput: it is found while still fading in)
-                kbPage = kbLetters = 0;
-                kbSel = 0;
-                kbPad = kbPhone = kbCompact = false;
-                kbTouch.on = false;
-                nameinSettle = 0;
-            }
+                keyboard.reset();   // a new name screen (not a frame or two missed); the caught screen asks for its compact keys
             kbClosed = 0;
         }
         // the name screen: the overlay draws the top screen; typed keys become taps
@@ -1143,7 +1040,7 @@ QString TextUI::signature(const State& s)
 void TextUI::gamepad(u32& mask)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    namingPad(mask);
+    keyboard.pad(mask, state.naming.valid, state.naming.len);
     if (state.menu.valid && fieldPopups.on() && fieldPopups.horizontalYesNo() && FieldPopups::IsYesNo(QStringList(state.menu.items.begin(), state.menu.items.end())))
     {
         // the phone's Yes / No sit side by side: Left / Right walk the game's Up / Down
@@ -1386,8 +1283,7 @@ bool TextUI::click(int x, int y)
     {
         // a key of ours: pressed now (drawn pressed), typed when lifted on a key (sliding to
         // another key types that one, like a phone's keyboard); the card's buttons as before
-        for (const auto& k : kbRects)
-            if (k.first.contains(x, y)) { kbTouch.on = true; kbTouch.code = k.second; stateVersion++; return true; }
+        if (keyboard.touchDown(x, y)) return true;
         return clickAt(x, y);
     }
     if (selectionNoLock())
@@ -1419,7 +1315,12 @@ bool TextUI::clickAt(int x, int y)
     if (state.naming.valid)
     {
         for (const auto& c : namingRects)
-            if (c.first.contains(x, y)) { typed.push_back(c.second == 0 ? -1 : -2); return true; }
+            if (c.first.contains(x, y))
+            {
+                if (c.second == 0) keyboard.typeDelete();
+                else keyboard.typeOK();
+                return true;
+            }
         return true;   // the name card takes every click
     }
     if (state.starter.valid)
@@ -1600,13 +1501,7 @@ void TextUI::drag(int x, int y)
         if (walk >= 0) menuWalk = walk;
         return;
     }
-    if (kbTouch.on)
-    {
-        int code = INT_MIN;   // (off every key: nothing is typed when lifted there)
-        for (const auto& k : kbRects) if (k.first.contains(x, y)) { code = k.second; break; }
-        if (code != kbTouch.code) { kbTouch.code = code; stateVersion++; }
-        return;
-    }
+    if (keyboard.touchMove(x, y)) return;
     if (selPress.on) { selPress.last = QPointF(x, y); return; }
     if (!press.on || press.held) return;
     Scroller& sc = press.bag ? bagScroll : gridScroll;
@@ -1628,14 +1523,7 @@ void TextUI::release(int x, int y)
         if (tap) choose(index);
         return;
     }
-    if (kbTouch.on)
-    {
-        kbTouch.on = false;
-        stateVersion++;
-        if (x < 0 || y < 0) return;   // the touch was lost
-        for (const auto& k : kbRects) if (k.first.contains(x, y)) { kbPressCode(k.second); break; }
-        return;
-    }
+    if (keyboard.touchUp(x, y, state.naming.len)) return;
     if (selPress.on)
     {
         selPress.on = false;
@@ -2241,7 +2129,7 @@ void TextUI::paintScene(QPainter& p, int winW, int winH, const QRectF& safe)
         for (auto& c : bagTabs) c.first.translate(safeOff);
         for (auto& c : bagMenuRows) c.first.translate(safeOff);
         for (auto& c : namingRects) c.first.translate(safeOff);
-        for (auto& c : kbRects) c.first.translate(safeOff);
+        keyboard.shiftRects(safeOff);
         for (auto& c : introButtons) c.first.translate(safeOff);
         fieldPopups.shiftRects(safeOff);
     }
@@ -2321,7 +2209,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     gridRects.clear();
     bagCells.clear(); bagTabs.clear(); bagMenuRows.clear();
     namingRects.clear();
-    kbRects.clear();
+    keyboard.clearRects();
     introButtons.clear();
     if (!introDone) introRects.clear();
     if (state.naming.valid) { paintNaming(p, winW, winH); p.restore(); return; }
@@ -3052,7 +2940,7 @@ bool TextUI::readNaming(NDS* nds, Naming& nm)
     {
         u16 c = Rd16(nds, w + NameinName + 2 * i);
         if (c == 0xFFFF) break;
-        nm.name += NameGlyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ … ♥ ★ ...)
+        nm.name += NameKeyboard::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ … ♥ ★ ...)
         nm.len++;
     }
     nm.page = Rd32(nds, w + NameinPage);
@@ -3073,39 +2961,12 @@ bool TextUI::readNaming(NDS* nds, Naming& nm)
     return true;
 }
 
-// Typed characters (a PC / phone keyboard's, our keys') -> taps on the game's own keyboard,
-// which checks length and characters itself: the page that has the character first (the page
-// shown if it has it), 20 frames for it to change, then the key.
+// Typed characters (our keys', a PC keyboard's) -> taps on the game's own keyboard (NameKeyboard::tapGame)
 void TextUI::namingInput(NDS* nds)
 {
-    // A new name screen is found while it still fades in, and its keyboard ignores taps until
-    // then: the first key typed at once was lost (the caught screen's phone test, 2026-12-09).
-    // frame() starts the count again for each new name screen.
-    if (nameinSettle < NameinSettleFrames) { nameinSettle++; return; }
-    if (!taps.empty() || !nameinWork) return;
-    static int pageTries = 0, pageWait = 0;
-    if (pageWait > 0) { pageWait--; return; }   // the keyboard page is still changing
+    const int page = nameinWork ? int(Rd32(nds, nameinWork + NameinPage)) : -1;
     std::lock_guard<std::mutex> lock(mutex);
-    while (!typed.empty())
-    {
-        int c = typed.front();
-        if (c == -1) { taps.push_back(TapDelete); typed.pop_front(); return; }
-        if (c == -2) { taps.push_back(TapOK); typed.pop_front(); return; }
-        const int cur = Rd32(nds, nameinWork + NameinPage);
-        int page = -1, row = -1, col = -1;
-        if (!GameKeyFor(GameCode(char32_t(c)), cur, page, row, col)) { typed.pop_front(); continue; }   // no such key: skip
-        if (page != cur && pageTries < 3)
-        {
-            taps.push_back(TapPage[page]);
-            pageTries++;
-            pageWait = 20;
-            return;
-        }
-        pageTries = 0;
-        taps.push_back({24 + 16 * col + 7, 41 + 24 * row + 11});
-        typed.pop_front();
-        return;
-    }
+    keyboard.tapGame(page, taps);
 }
 
 int TextUI::touchRequest(int& x, int& y)
@@ -3128,53 +2989,42 @@ bool TextUI::namingName(QString& name)
     std::lock_guard<std::mutex> lock(mutex);
     if (!state.naming.valid) return false;
     name = state.naming.name;
-    name.remove(QChar(0xFE0E));   // (NameGlyph's text-symbol marks: the phone keyboard counts characters)
+    name.remove(QChar(0xFE0E));   // (NameKeyboard::Glyph's text-symbol marks: the phone keyboard counts characters)
     return true;
 }
 
 bool TextUI::namingPhoneKeyboard()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return state.naming.valid && kbPhone;
+    return state.naming.valid && keyboard.phoneWanted();
 }
 
-TextUI::KbInfo TextUI::namingKeyboard()
+NameKeyboard::Info TextUI::namingKeyboard()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    KbInfo k;
-    k.page = kbPage; k.sel = kbSel; k.pad = kbPad; k.phone = kbPhone; k.keys = kbRects;
-    return k;
+    return keyboard.info();
 }
 
-// (CaughtScreen.h) the caught screen's choice of keys: the controller's key stays where it was
-// (the nearest key in the other layout)
-void TextUI::setNameKeys(NameKeys keys)
+void TextUI::restoreKeyRects(const NameKeyboard::Rects& keys)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    const bool compact = keys == NameKeys::Compact;
-    if (compact == kbCompact) return;
-    const std::vector<KbCell> was = kbLayout(kbPage);
-    kbCompact = compact;
-    if (compact) kbPhone = false;            // a phone's nickname: our keys only, never its own keyboard
-    else if (kbPage == 3) kbPage = 2;        // (the full symbols page holds the pictures too)
-    if (kbSel >= 0 && kbSel < (int)was.size())
-    {
-        const KbCell& c = was[kbSel];
-        const int i = kbFind(kbLayout(kbPage), std::min(c.row, kbRows() - 1), (c.x0 + c.x1) / 2);
-        kbSel = i >= 0 ? i : 0;
-    }
-    stateVersion++;
+    keyboard.restoreRects(keys);
+}
+
+void TextUI::setNameKeys(NameKeyboard::Layout keys)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    keyboard.setLayout(keys);
 }
 
 // (CaughtScreen.h) our keys where the caught screen wants them
 void TextUI::paintNameKeys(QPainter& p, QRectF area)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    kbRects.clear();
+    keyboard.clearRects();
     namingRects.clear();
-    if (area.isEmpty() || !state.naming.valid || kbPhone) return;
-    if (kbCompact) paintFlatKeys(p, area);
-    else paintKeyboard(p, area);
+    if (area.isEmpty() || !state.naming.valid || keyboard.phoneWanted()) return;
+    keyboard.paint(p, area);
 }
 
 bool TextUI::namingText(QString& name, int& len, int& max)
@@ -3190,301 +3040,19 @@ bool TextUI::namingText(QString& name, int& len, int& max)
 void TextUI::namingFocusOK(bool pad)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    const std::vector<KbCell> cells = kbLayout(kbPage);
-    kbSel = 0;
-    for (int i = 0; i < (int)cells.size(); i++)
-        if (cells[i].code == KbOK) kbSel = i;
-    kbPad = pad;
-    stateVersion++;
+    keyboard.focusOK(pad);
 }
 
 void TextUI::namingPadTest(u32 buttons)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    kbTests.push_back(buttons);
+    keyboard.padTest(buttons);
 }
 
 void TextUI::namingPhoneKeyboardOff()
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (kbPhone) { kbPhone = false; stateVersion++; }
-}
-
-// --- The name keyboard (2026-11-28) ---
-// Our keys, laid out on a grid 11 units wide and 5 rows tall: rows 0-3 the page's characters,
-// row 4 the function keys. Pages: 0 ABC, 1 abc (QWERTY order, digits on top, Shift + ♂ ♀ in
-// row 3), 2 the game's punctuation and pictures (the compact keys: 2 the punctuation, 3 the
-// pictures). Codes are the game's (namingInput finds each one's cell on the game's own keyboard).
-std::vector<TextUI::KbCell> TextUI::kbLayout(int page) const
-{
-    std::vector<KbCell> v;
-    if (kbCompact)
-    {
-        const KbCompactPage& pg = KbCompactPages[page];
-        for (int r = 0; r < 3; r++)
-        {
-            const std::u16string_view row = pg.rows[r];
-            const qreal x0 = (KbCompactUnits - pg.unit * row.size()) / 2;   // (centred)
-            for (int k = 0; k < (int)row.size(); k++)
-            {
-                char16_t c = row[k];
-                if (page == 0 && c >= 'a' && c <= 'z') c = char16_t(c - 'a' + 'A');
-                v.push_back({r, x0 + k * pg.unit, x0 + (k + 1) * pg.unit, c});
-            }
-        }
-        // bottom row, four keys: Shift or the letters; the next page; Space; Delete. No OK (the
-        // step's Done) and no phone keyboard (a phone's nickname: our keys only)
-        v.push_back({3, 0, 2.5, pg.left < 0 ? KbShift : KbPage - 0});
-        v.push_back({3, 2.5, 5, KbPage - pg.second});
-        v.push_back({3, 5, 7.5, ' '});
-        v.push_back({3, 7.5, KbCompactUnits, KbDelete});
-        return v;
-    }
-    if (!KbLettersPage(page))
-    {
-        for (int r = 0; r < 4; r++)
-            for (int k = 0; k < (int)KbSymbolRows[r].size(); k++) v.push_back({r, qreal(k), qreal(k + 1), KbSymbolRows[r][k]});
-    }
-    else
-    {
-        for (int r = 0; r < 4; r++)
-        {
-            const qreal x0 = r == 3 ? 2 : 0;   // row 3: Shift first
-            if (r == 3) v.push_back({3, 0, 2, KbShift});
-            for (int k = 0; KbLetterRows[r][k]; k++)
-            {
-                char16_t c = KbLetterRows[r][k];
-                if (page == 0 && c >= 'a' && c <= 'z') c = char16_t(c - 'a' + 'A');
-                v.push_back({r, x0 + k, x0 + k + 1, c});
-            }
-        }
-    }
-    // bottom row: the other page, the phone's keyboard (Android), Space, Delete, OK
-    qreal x = 2;
-    v.push_back({4, 0, 2, KbLettersPage(page) ? KbPage - 2 : KbPage - 0});
-    if (PhoneKeys()) { v.push_back({4, 2, 3.5, KbPhone}); x = 3.5; }
-    v.push_back({4, x, 6.5, ' '});
-    v.push_back({4, 6.5, 8.5, KbDelete});
-    v.push_back({4, 8.5, KbUnits, KbOK});
-    return v;
-}
-
-int TextUI::kbFind(const std::vector<KbCell>& cells, int row, qreal x) const
-{
-    int best = -1;
-    qreal bestD = 1e9;
-    for (int i = 0; i < (int)cells.size(); i++)
-        if (cells[i].row == row)
-        {
-            qreal d = x < cells[i].x0 ? cells[i].x0 - x : x > cells[i].x1 ? x - cells[i].x1 : 0;
-            if (d < bestD) { bestD = d; best = i; }
-        }
-    return best;
-}
-
-// One of our keys pressed (touch, mouse or the controller's A). Mutex held.
-void TextUI::kbPressCode(int code)
-{
-    int page = -1;
-    if (code == KbShift) page = kbPage == 0 ? 1 : 0;
-    else if (code <= KbPage) page = KbPage - code == 0 ? kbLetters : KbPage - code;
-    else if (code == KbPhone) kbPhone = true;
-    else if ((int)typed.size() < 32)
-    {
-        typed.push_back(code);   // a character, KbDelete (-1) or KbOK (-2), as namingInput reads them
-        // like a phone's keyboard: the first letter a capital, then small letters
-        if (kbPage == 0 && code >= 'A' && code <= 'Z' && state.naming.len == 0 && typed.size() == 1) page = 1;
-    }
-    if (page >= 0 && page != kbPage)
-    {
-        // the controller's key stays where it was (the nearest key on the new page)
-        std::vector<KbCell> was = kbLayout(kbPage), now = kbLayout(page);
-        if (kbSel >= 0 && kbSel < (int)was.size())
-        {
-            const KbCell& c = was[kbSel];
-            int i = kbFind(now, c.row, (c.x0 + c.x1) / 2);
-            kbSel = i >= 0 ? i : 0;
-        }
-        kbPage = page;
-        if (KbLettersPage(page)) kbLetters = page;
-    }
-    stateVersion++;
-}
-
-// The controller on the name screen (emulator thread, mutex held): the D-pad moves our
-// highlight (held: repeats after 18 frames, then every 5), A presses its key, B deletes (held:
-// repeats), START = OK, L = Shift, R = the symbols / letters, Y = space. These buttons never
-// reach the game meanwhile (its own keyboard cursor would move too).
-void TextUI::namingPad(u32& mask)
-{
-    const u32 BtnStart = 1 << 3, BtnY = 1 << 11;
-    const u32 Pad = BtnUp | BtnDown | BtnLeft | BtnRight;
-    const u32 Keys = Pad | BtnA | BtnB | BtnStart | BtnL | BtnR | BtnY;
-    u32 held = ~mask & Keys;
-    if (!kbTests.empty())
-    {
-        if (kbTestTimer < 3) held |= kbTests.front();
-        if (++kbTestTimer >= 6) { kbTests.pop_front(); kbTestTimer = 0; }
-    }
-    if (!state.naming.valid || kbPhone) { kbHeld = held; kbHoldFrames = 0; return; }
-    u32 edge = held & ~kbHeld;
-    const u32 rep = held & (Pad | BtnB);
-    if (rep && rep == (kbHeld & (Pad | BtnB)))
-    {
-        if (++kbHoldFrames >= 18 && (kbHoldFrames - 18) % 5 == 0) edge |= rep;
-    }
-    else kbHoldFrames = 0;
-    kbHeld = held;
-    mask |= Keys;
-    if (!edge) return;
-    const std::vector<KbCell> cells = kbLayout(kbPage);
-    if (kbSel < 0 || kbSel >= (int)cells.size()) kbSel = 0;
-    const bool first = !kbPad;   // the first press only shows where the highlight is
-    kbPad = true;
-    stateVersion++;
-    if (first && (edge & (Pad | BtnA))) return;
-    const KbCell c = cells[kbSel];
-    const qreal cx = (c.x0 + c.x1) / 2;
-    if (edge & (BtnLeft | BtnRight))
-    {
-        // the next key along the row (round to the other end)
-        std::vector<int> row;
-        for (int i = 0; i < (int)cells.size(); i++) if (cells[i].row == c.row) row.push_back(i);
-        auto at = std::find(row.begin(), row.end(), kbSel) - row.begin();
-        int n = row.size();
-        kbSel = row[(at + ((edge & BtnRight) ? 1 : n - 1)) % n];
-    }
-    if (edge & (BtnUp | BtnDown))
-    {
-        int r = c.row + ((edge & BtnDown) ? 1 : -1);
-        r = (r + kbRows()) % kbRows();   // (round from the top row to the bottom one)
-        int i = kbFind(cells, r, cx);
-        if (i >= 0) kbSel = i;
-    }
-    if (edge & BtnA) kbPressCode(cells[kbSel].code);
-    if (edge & BtnB) kbPressCode(KbDelete);
-    if (edge & BtnStart) kbPressCode(KbOK);
-    if (edge & BtnL) kbPressCode(KbShift);
-    if (edge & BtnR) kbPressCode(KbLettersPage(kbPage) ? KbPage - 2 : KbPage - 0);
-    if (edge & BtnY) kbPressCode(' ');
-}
-
-// Our keys in `area` (painting thread, mutex held): GameButton keys in the Duotone look on a
-// DuoCard, the controller's key outlined with DuoHighlight, the one under a finger pressed in.
-void TextUI::paintKeyboard(QPainter& p, QRectF area)
-{
-    const std::vector<KbCell> cells = kbLayout(kbPage);
-    const int rows = 5;
-    const qreal units = KbUnits;
-    qreal gap = std::max<qreal>(2, area.height() * 0.018);
-    area = area.adjusted(gap, gap, -gap, -gap);   // (room for the card's edge round the keys)
-    qreal kh = (area.height() - gap * (rows + 1)) / rows;
-    qreal ku = std::min((area.width() - gap) / units, kh * 1.7);   // window pixels per unit across
-    kh = std::min(kh, ku * 1.15);
-    const qreal w = ku * units + gap, h = kh * rows + gap * (rows + 1);
-    const QRectF board(area.center().x() - w / 2, area.top() + (area.height() - h) / 2, w, h);
-    PanelStyle::DuoCard(p, board.adjusted(-gap, -gap, gap, gap), std::max<qreal>(6, kh * 0.25), 235);
-
-    QFont f;
-    PanelStyle::SetGameFont(f, int(kh * 0.46));
-    QFont sym = f;   // the pictures and ♂ ♀ (not in the pixel font: a symbol font's, smoothed)
-    sym.setFamilies({"Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "DejaVu Sans"});
-    sym.setPixelSize(std::max(8, int(kh * 0.48)));
-    sym.setStyleStrategy(QFont::PreferAntialias);
-    const QColor keyCol(84, 96, 124);
-    for (int i = 0; i < (int)cells.size(); i++)
-    {
-        const KbCell& c = cells[i];
-        QRectF r(board.left() + gap + c.x0 * ku, board.top() + gap + c.row * (kh + gap), (c.x1 - c.x0) * ku - gap, kh);
-        // touch target: the key and half the gap round it (no dead space between keys)
-        kbRects.push_back({r.adjusted(-gap / 2, -gap / 2, gap / 2, gap / 2), c.code});
-        QString label;
-        QColor base = keyCol;
-        bool on = false, symbol = false;
-        if (c.code == KbShift) { label = "Shift"; base = PanelStyle::Duo::Blue; on = kbPage == 0; }
-        else if (c.code <= KbPage) { label = c.code == KbPage ? "ABC" : "#+="; base = PanelStyle::Duo::Blue; }
-        else if (c.code == KbPhone) { label = QString::fromUtf16(u"⌨"); base = PanelStyle::Duo::Blue; symbol = true; }
-        else if (c.code == KbDelete) { label = "Delete"; base = PanelStyle::Duo::Pink; }
-        else if (c.code == KbOK) { label = "OK"; base = PanelStyle::Duo::Green; }
-        else if (c.code == ' ') label = "Space";
-        else
-        {
-            label = NameGlyph(char16_t(c.code));
-            symbol = c.code >= 0x2400 || c.code == 0xFF65;
-        }
-        const bool pressed = kbTouch.on && kbTouch.code == c.code;
-        if (pressed) { r.translate(0, std::max<qreal>(1, kh * 0.05)); base = base.lighter(150); }
-        if (on) base = base.lighter(120);
-        PanelStyle::GameButton(p, r.toRect(), base, std::max<qreal>(3, kh * 0.16));
-        if (on)
-        {
-            // Shift held down: a light bar along the key's foot
-            QRectF bar(r.left() + r.width() * 0.3, r.bottom() - kh * 0.16, r.width() * 0.4, std::max<qreal>(2, kh * 0.06));
-            p.fillRect(bar, QColor(255, 255, 255, 200));
-        }
-        p.setFont(symbol ? sym : f);
-        PanelStyle::OutlinedText(p, r.toRect(), Qt::AlignCenter, label);
-        if (kbPad && i == kbSel)
-            PanelStyle::DuoHighlight(p, r.adjusted(-gap * 0.4, -gap * 0.4, gap * 0.4, gap * 0.4), std::max<qreal>(3, kh * 0.2),
-                                     std::max<qreal>(2.5, kh * 0.08));
-    }
-}
-
-// The compact keys in `area` (painting thread, mutex held), as Playwright's phone mock-up
-// (build/mockups/caught/PhoneName): flat rounded keys on the caller's card, 4 rows of 44 design
-// pixels, 5 between the letter rows and 8 above the function keys (the area is those 194 tall),
-// the letters on Duo::Card2 and the function
-// keys on Duo::Card, a Duo::Line edge; the controller's key outlined with DuoHighlight, the one
-// under a finger tinted blue. Labels never under the phone's smallest text (MenuStyle::PhoneTextMin).
-void TextUI::paintFlatKeys(QPainter& p, QRectF area)
-{
-    using namespace PanelStyle;
-    const std::vector<KbCell> cells = kbLayout(kbPage);
-    const qreal gap = area.height() * 5 / 194;
-    const qreal kh = (area.height() - 3.6 * gap) / 4, ku = (area.width() + gap) / KbCompactUnits;
-    const qreal minPx = MenuStyle::PhoneTextMin();
-    QFont big, small;
-    SetGameFont(big, int(std::max(minPx, kh * 18 / 44)));
-    SetGameFont(small, int(std::max(minPx, kh * 15 / 44)));
-    QFont sym = big;   // ⌫, the pictures and ♂ ♀ (not in the pixel font: a symbol font's, smoothed)
-    sym.setFamilies({"Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "DejaVu Sans"});
-    sym.setPixelSize(int(std::max(minPx, kh * 18 / 44)));
-    sym.setStyleStrategy(QFont::PreferAntialias);
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    for (int i = 0; i < (int)cells.size(); i++)
-    {
-        const KbCell& c = cells[i];
-        const QRectF r(area.left() + c.x0 * ku, area.top() + c.row * (kh + gap) + (c.row == 3 ? 0.6 * gap : 0), (c.x1 - c.x0) * ku - gap, kh);
-        // touch target: the key and half the gap round it (no dead space between keys)
-        kbRects.push_back({r.adjusted(-gap / 2, -gap / 2, gap / 2, gap / 2), c.code});
-        QString label;
-        const QFont* font = &small;
-        if (c.code == KbShift) label = kbPage == 0 ? "abc" : "ABC";
-        else if (c.code == KbPage - 2) label = QString::fromUtf8("1 ? !");
-        else if (c.code == KbPage - 3) { label = NameGlyph(u'⑳') + ' ' + NameGlyph(u'⑹'); font = &sym; }
-        else if (c.code <= KbPage) label = kbLetters == 1 ? "abc" : "ABC";
-        else if (c.code == KbDelete) { label = QString::fromUtf16(u"⌫"); font = &sym; }
-        else if (c.code == ' ') label = "Space";
-        else
-        {
-            label = NameGlyph(char16_t(c.code));
-            font = c.code >= 0x2400 || c.code == 0xFF65 ? &sym : &big;
-        }
-        QColor fill = c.row == 3 ? Duo::Card : Duo::Card2;
-        if (kbTouch.on && kbTouch.code == c.code) fill = Tint(fill, Duo::Blue, 0.35);
-        QPainterPath path;
-        path.addRoundedRect(r, kh * 9 / 44, kh * 9 / 44);
-        p.fillPath(path, fill);
-        p.setPen(QPen(Duo::Line, std::max<qreal>(1, kh / 44)));
-        p.drawPath(path);
-        p.setFont(*font);
-        p.setPen(Duo::Text);
-        p.drawText(r, Qt::AlignCenter, label);
-        if (kbPad && i == kbSel)
-            DuoHighlight(p, r.adjusted(-gap * 0.4, -gap * 0.4, gap * 0.4, gap * 0.4), kh * 9 / 44 + gap * 0.4, std::max<qreal>(2.5, kh * 0.08));
-    }
-    p.restore();
+    keyboard.phoneOff();
 }
 
 TextUI::IntroInfo TextUI::introInfo()
@@ -3503,7 +3071,7 @@ TextUI::IntroInfo TextUI::introInfo()
     i.genderLog.assign(genderLog.begin(), genderLog.end());
     i.area = safeRect.isEmpty() ? QRectF(0, 0, paintW, paintH) : safeRect;
     if (!messageRects.empty()) i.message = messageRects.front();
-    for (const auto& k : kbRects) i.keyboard = i.keyboard.united(k.first);
+    i.keyboard = keyboard.bounds();
     i.buttons = introButtons;
     i.naming = state.naming.valid;
     i.rival = state.naming.rival;
@@ -3516,16 +3084,7 @@ bool TextUI::typeKey(const QString& text, int qtKey)
 {
     std::lock_guard<std::mutex> lock(mutex);
     if (!state.naming.valid) return false;
-    if (qtKey == Qt::Key_Backspace || qtKey == Qt::Key_Delete) { typed.push_back(-1); return true; }
-    if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { typed.push_back(-2); return true; }
-    bool used = false;
-    for (QChar c : text)
-        if (c.isPrint())
-        {
-            if ((int)typed.size() < 32) typed.push_back(c.unicode());
-            used = true;
-        }
-    return used;
+    return keyboard.typeKey(text, qtKey);
 }
 
 void TextUI::paintIntro(QPainter& p, int winW, int winH)
@@ -4975,7 +4534,7 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     syncRomPictures();
     const Naming& nm = state.naming;
     // our keyboard is drawn unless the phone's own keyboard was asked for (2026-11-28)
-    const bool keys = !kbPhone;
+    const bool keys = !keyboard.phoneWanted();
     const qreal margin = std::max<qreal>(6, winH * 0.025);
     qreal s = panelScale(winH);
     if (keys) s = std::min(s, (winH * 0.29 - margin) / 92.0);   // the card keeps the top ~30%: no buttons, the keys have them
@@ -5081,15 +4640,15 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     p.drawText(QRectF(left, field.bottom() + 2 * s, right - left, 12 * s), Qt::AlignRight | Qt::AlignVCenter,
                QString("%1 / %2").arg(nm.len).arg(nm.max));
     QString hint;
-    if (keys && kbPad) hint = "A type  B delete  L shift  R symbols  START OK";
-    else if (keys) hint = PhoneKeys() ? "Tap the keys below" : "Type, or click the keys below";
+    if (keys && keyboard.padShown()) hint = "A type  B delete  L shift  R symbols  START OK";
+    else if (keys) hint = NameKeyboard::PhoneKeys() ? "Tap the keys below" : "Type, or click the keys below";
     else hint = "Type on the keyboard";
     p.drawText(QRectF(left, field.bottom() + 2 * s, right - left, 12 * s), Qt::AlignLeft | Qt::AlignVCenter, hint);
     if (keys)
     {
         // the keyboard: below the card, to the window's foot
         QRectF area(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin);
-        paintKeyboard(p, area);
+        keyboard.paintFull(p, area);
         return;
     }
 
