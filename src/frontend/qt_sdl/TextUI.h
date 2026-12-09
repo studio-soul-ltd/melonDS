@@ -329,7 +329,6 @@ private:
     long long genderLastMs = 0;
     bool genderAnimating = false;                 // a fade is running: version() keeps changing
     void paintNaming(QPainter& p, int winW, int winH);
-    void paintNamingPhone(QPainter& p, int winW, int winH);   // a phone's name card (the caught screen's PhoneName look)
     void paintNamingBackdrop(QPainter& p, int winW, int winH);
     qreal paintNamingWho(QPainter& p, const QRectF& box, bool centred);
     QString namingQuestion() const;

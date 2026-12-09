@@ -69,23 +69,23 @@ bool GameKeyFor(char16_t code, int prefer, int& page, int& row, int& col)
 // Our keys (11 units across): letters in QWERTY order like a phone's, the symbols page with the
 // game's punctuation and pictures; the bottom row is added by layout
 const char16_t* const KbLetterRows[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
-// The game's 22 pictures in one list: the full symbols page shows them 11 + 11, the compact
+// The game's 22 pictures in one list: the full symbols page shows them 11 + 11, the flat
 // pictures page 8 / 7 / 7 (both slices of this one string)
 constexpr std::u16string_view KbPictures = u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃";
 constexpr std::u16string_view KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
                                                  KbPictures.substr(0, 11), KbPictures.substr(11)};
-constexpr qreal KbUnits = 11, KbCompactUnits = 10;
-// the compact keys (a phone's flat keys, every name screen; Playwright's mock-up
+constexpr qreal KbUnits = 11, KbFlatUnits = 10;
+// the flat keys (a phone's, every name screen; Playwright's mock-up
 // build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows, then four function keys.
 // One entry per page: its rows, each key's width (units; the rows centred) and the bottom row's
 // first two keys: `left` -1 = Shift, 0 = back to the letters; `second` = the page it opens.
 // 0 / 1 the letters in ABC order with . - ' ! (capitals on page 0); 2 the digits, the game's
 // punctuation, ♂ ♀ (⑭⑮); 3 the pictures (card jxia79ro, opened from page 2).
-struct KbCompactPage { std::u16string_view rows[3]; qreal unit; int left, second; };
-constexpr std::u16string_view KbCompactLetters[3] = {u"abcdefghij", u"klmnopqrst", u"uvwxyz.-'!"};
-constexpr KbCompactPage KbCompactPages[4] = {
-    {{KbCompactLetters[0], KbCompactLetters[1], KbCompactLetters[2]}, 1, -1, 2},
-    {{KbCompactLetters[0], KbCompactLetters[1], KbCompactLetters[2]}, 1, -1, 2},
+struct KbFlatPage { std::u16string_view rows[3]; qreal unit; int left, second; };
+constexpr std::u16string_view KbFlatLetters[3] = {u"abcdefghij", u"klmnopqrst", u"uvwxyz.-'!"};
+constexpr KbFlatPage KbFlatPages[4] = {
+    {{KbFlatLetters[0], KbFlatLetters[1], KbFlatLetters[2]}, 1, -1, 2},
+    {{KbFlatLetters[0], KbFlatLetters[1], KbFlatLetters[2]}, 1, -1, 2},
     {{u"1234567890", u",:;?“”‘()~", u"#%+*/=･⑬⑭⑮"}, 1, 0, 3},
     {{KbPictures.substr(0, 8), KbPictures.substr(8, 7), KbPictures.substr(15)}, 1.25, 0, 2}};
 // pages 0 / 1 are the letters (the symbols' and pictures' pages go back to them)
@@ -107,12 +107,13 @@ QString NameKeyboard::Glyph(char16_t c)
     return QString(QChar(c));
 }
 
+NameKeyboard::NameKeyboard(u32& version) : version(version), isFlat(TouchControls::PhoneLayout()) {}
+
 void NameKeyboard::reset()
 {
     page = letters = 0;
     sel = 0;
     padOn = false;
-    compact = TouchControls::PhoneLayout();
     touch.on = false;
     settle = 0;
 }
@@ -213,18 +214,18 @@ bool NameKeyboard::touchUp(int x, int y, int nameLen)
 
 // Our keys, laid out on a grid 11 units wide and 5 rows tall: rows 0-3 the page's characters,
 // row 4 the function keys. Pages: 0 ABC, 1 abc (QWERTY order, digits on top, Shift + ♂ ♀ in
-// row 3), 2 the game's punctuation and pictures (the compact keys: 2 the punctuation, 3 the
+// row 3), 2 the game's punctuation and pictures (the flat keys: 2 the punctuation, 3 the
 // pictures). Codes are the game's (tapGame finds each one's cell on the game's own keyboard).
 std::vector<NameKeyboard::Cell> NameKeyboard::layout(int pg) const
 {
     std::vector<Cell> v;
-    if (compact)
+    if (isFlat)
     {
-        const KbCompactPage& cp = KbCompactPages[pg];
+        const KbFlatPage& cp = KbFlatPages[pg];
         for (int r = 0; r < 3; r++)
         {
             const std::u16string_view row = cp.rows[r];
-            const qreal x0 = (KbCompactUnits - cp.unit * row.size()) / 2;   // (centred)
+            const qreal x0 = (KbFlatUnits - cp.unit * row.size()) / 2;   // (centred)
             for (int k = 0; k < (int)row.size(); k++)
             {
                 char16_t c = row[k];
@@ -237,7 +238,7 @@ std::vector<NameKeyboard::Cell> NameKeyboard::layout(int pg) const
         v.push_back({3, 0, 2.5, cp.left < 0 ? Shift : Page - 0});
         v.push_back({3, 2.5, 5, Page - cp.second});
         v.push_back({3, 5, 7.5, ' '});
-        v.push_back({3, 7.5, KbCompactUnits, Delete});
+        v.push_back({3, 7.5, KbFlatUnits, Delete});
         return v;
     }
     if (!KbLettersPage(pg))
@@ -368,7 +369,7 @@ void NameKeyboard::pad(u32& mask, bool nameUp, int nameLen)
 
 void NameKeyboard::paint(QPainter& p, QRectF area)
 {
-    if (compact) paintFlat(p, area);
+    if (isFlat) paintFlat(p, area);
     else paintFull(p, area);
 }
 
@@ -432,7 +433,7 @@ void NameKeyboard::paintFull(QPainter& p, QRectF area)
     }
 }
 
-// The compact keys in `area` (painting thread), as Playwright's phone mock-up
+// The flat keys in `area` (painting thread), as Playwright's phone mock-up
 // (build/mockups/caught/PhoneName): flat rounded keys on the caller's card, 4 rows of 44 design
 // pixels, 5 between the letter rows and 8 above the function keys (the area is those 194 tall),
 // the letters on Duo::Card2 and the function
@@ -443,7 +444,7 @@ void NameKeyboard::paintFlat(QPainter& p, QRectF area)
     using namespace PanelStyle;
     const std::vector<Cell> cells = layout(page);
     const qreal gap = area.height() * 5 / 194;
-    const qreal kh = (area.height() - 3.6 * gap) / 4, ku = (area.width() + gap) / KbCompactUnits;
+    const qreal kh = (area.height() - 3.6 * gap) / 4, ku = (area.width() + gap) / KbFlatUnits;
     const qreal minPx = MenuStyle::PhoneTextMin();
     QFont big, small;
     SetGameFont(big, int(std::max(minPx, kh * 18 / 44)));

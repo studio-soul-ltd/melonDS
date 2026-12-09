@@ -61,6 +61,7 @@ set(SOURCES_QT_SDL
     PlaceBanner.cpp
     TextUI.cpp
     NameKeyboard.cpp
+    PhoneNameCard.cpp
     FieldPopups.cpp
     IronMusic.cpp
     IronSaveMusic.cpp

@@ -31,6 +31,8 @@
 #include "NDSCart.h"
 #include "PokeSprite.h"
 #include "MenuScreens.h"
+#include "CardPaint.h"
+#include "PhoneNameCard.h"
 
 using namespace melonDS;
 
@@ -637,7 +639,7 @@ void TextUI::frame(NDS* nds, bool enabled)
         {
             std::lock_guard<std::mutex> lock(mutex);
             if (kbClosed > 30)
-                keyboard.reset();   // a new name screen (not a frame or two missed); the caught screen asks for its compact keys
+                keyboard.reset();   // a new name screen (not a frame or two missed)
             kbClosed = 0;
         }
         // the name screen: the overlay draws the top screen; typed keys become taps
@@ -4558,13 +4560,37 @@ QString TextUI::namingQuestion() const
                       : QString("What's your name?");
 }
 
-// The name screen on a PC: a small name card along the top (who, the question, the name read
-// back from the game with a caret and the count, a hint) and our full keys below it (2026-11-28)
+// The name screen. On a PC: a small name card along the top (who, the question, the name read
+// back from the game with a caret and the count, a hint) and our full keys below it (2026-11-28).
+// On a phone (card ku0k6y6i): the caught screen's name card (PhoneNameCard), placed as the caught
+// screen places it (CardPaint::PlacePhoneCard in the window's safe rect; we paint in TextUI's safe
+// area, so less safeOff); who is being named in the picture's place, then Done (the flat keys have
+// no OK; START is Done too).
 void TextUI::paintNaming(QPainter& p, int winW, int winH)
 {
     syncRomPictures();
-    if (keyboard.flat()) { paintNamingPhone(p, winW, winH); return; }
     const Naming& nm = state.naming;
+    if (keyboard.flat())
+    {
+        paintNamingBackdrop(p, winW, winH);
+        qreal s = 1;
+        const QRectF card = CardPaint::PlacePhoneCard(MenuStyle::MakeCanvas(paintW, paintH, true).safe.translated(-safeOff), s);
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        CardPaint::Frame(p, card, s);
+        const PhoneNameCard::Parts parts = PhoneNameCard::Paint(p, card, s, namingQuestion(), {nm.name, nm.len, nm.max, false, nm.len < nm.max}, {{"Done", false}});
+        QPainterPath who;
+        who.addRoundedRect(parts.who, 16 * s, 16 * s);
+        CardPaint::Rounded(p, parts.who, 16 * s, PanelStyle::Duo::Card, PanelStyle::Duo::Line, 2 * s);
+        p.save();
+        p.setClipPath(who);
+        paintNamingWho(p, parts.who.adjusted(4 * s, 4 * s, -4 * s, -4 * s), true);
+        p.restore();
+        keyboard.paint(p, parts.keys);
+        namingDone = parts.buttons[0];
+        p.restore();
+        return;
+    }
     const qreal margin = std::max<qreal>(6, winH * 0.025);
     // the card keeps the top ~30% (no buttons: the keys have them)
     const qreal s = std::min(panelScale(winH), (winH * 0.29 - margin) / 92.0);
@@ -4626,64 +4652,4 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     p.drawText(QRectF(left, field.bottom() + 2 * s, right - left, 12 * s), Qt::AlignLeft | Qt::AlignVCenter, hint);
     // the keyboard: below the card, to the window's foot
     keyboard.paint(p, QRectF(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin));
-}
-
-// The name screen on a phone (card ku0k6y6i): the caught screen's nickname step's look
-// (Playwright's mock-up build/mockups/caught/PhoneName, CaughtScreen::paintName): one DuoCard of
-// 776 x 362 design pixels (the 844 x 390 design less its margins) scaled into the window; left
-// the name box and our flat keys, right the question, who is being named and Done (the keys have
-// no OK; START is Done too). Colours: the Duo tokens; text never under MenuStyle::PhoneTextMin.
-void TextUI::paintNamingPhone(QPainter& p, int winW, int winH)
-{
-    using namespace PanelStyle;
-    const Naming& nm = state.naming;
-    paintNamingBackdrop(p, winW, winH);
-    const qreal W = 776, H = 362;
-    const qreal s = std::min(winW / 844.0, winH / 390.0);
-    const QRectF card(winW / 2.0 - W * s / 2, winH / 2.0 - H * s / 2, W * s, H * s);
-    auto R = [&](qreal x, qreal y, qreal w, qreal h) { return QRectF(card.x() + x * s, card.y() + y * s, w * s, h * s); };
-    const qreal minPx = MenuStyle::PhoneTextMin();
-    auto font = [&](qreal px) { QFont f; SetGameFont(f, int(std::max(minPx, px * s))); return f; };
-    auto rounded = [&](const QRectF& r, qreal radius, const QColor& fill, const QColor& line, qreal width) {
-        QPainterPath path;
-        path.addRoundedRect(r, radius, radius);
-        p.fillPath(path, fill);
-        p.setPen(QPen(line, width));
-        p.drawPath(path);
-    };
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    DuoCard(p, card, 18 * s, 255);
-    rounded(card, 18 * s, Qt::transparent, Duo::Line, std::max<qreal>(1, s));
-
-    // left: the name box (the name read back from the game, a caret, the count) and our keys
-    const qreal colR = 150, left = 14, right = W - 14 - colR - 12;
-    const QRectF box = R(left, 16, right - left, 48);
-    rounded(box, 12 * s, Duo::Card, Duo::Blue, 2 * s);
-    const QRectF tr = box.adjusted(16 * s, 0, -16 * s, 0);
-    const QFont nameFont = font(22), countFont = font(13);
-    p.setFont(nameFont);
-    p.setPen(Duo::Text);
-    p.drawText(tr, Qt::AlignLeft | Qt::AlignVCenter, nm.name);
-    const QFontMetricsF nfm(nameFont);
-    if (nm.len < nm.max)
-        p.fillRect(QRectF(tr.left() + nfm.horizontalAdvance(nm.name) + 2 * s, box.center().y() - nfm.height() * 0.4, std::max<qreal>(2, 2 * s), nfm.height() * 0.8), Duo::Text);
-    p.setFont(countFont);
-    p.setPen(Duo::Dim);
-    p.drawText(tr, Qt::AlignRight | Qt::AlignVCenter, QString("%1 / %2").arg(nm.len).arg(nm.max));
-    keyboard.paint(p, R(left, 76, right - left, H - 76 - 14));
-
-    // right: the question, who, Done
-    const qreal cx = W - 14 - colR;
-    p.setFont(font(17));
-    p.setPen(Duo::Text);
-    p.drawText(R(cx, 12, colR, 60), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, namingQuestion());
-    const QRectF done = R(cx, H - 14 - 56, colR, 56);
-    paintNamingWho(p, R(cx, 76, colR, (done.top() - card.top()) / s - 76 - 10), true);
-    rounded(done, 12 * s, Tint(Duo::Card, Duo::Blue, 0.2), Duo::Blue, 2 * s);
-    p.setFont(font(17));
-    p.setPen(Duo::Text);
-    p.drawText(done, Qt::AlignCenter, "Done");
-    namingDone = done;
-    p.restore();
 }

@@ -36,7 +36,7 @@
 class NameKeyboard
 {
 public:
-    explicit NameKeyboard(melonDS::u32& version) : version(version) {}
+    explicit NameKeyboard(melonDS::u32& version);   // the device's keys (flat on a phone: TouchControls::PhoneLayout)
 
     // a key's tap area (window coordinates) and code, as last painted
     using Rects = std::vector<std::pair<QRectF, int>>;
@@ -48,12 +48,12 @@ public:
     // look-alikes (+ VS15: a text symbol, not a colour emoji); anything else is itself
     static QString Glyph(char16_t code);
 
-    // A new name screen: capitals first, no controller highlight, the device's keys, and no
-    // taps for a moment (it is found while still fading in)
+    // A new name screen: capitals first, no controller highlight, and no taps for a moment (it
+    // is found while still fading in)
     void reset();
 
-    // typing (GUI thread): a PC / phone keyboard's key (text = what it types; true = used); the
-    // name card's Delete / Done
+    // typing (GUI thread): a PC keyboard's key, or a phone's hardware keyboard's (text = what it
+    // types; true = used); the name card's Delete / Done
     bool typeKey(const QString& text, int qtKey);
     void typeDelete() { typed.push_back(Delete); }
     void typeOK() { typed.push_back(OK); }
@@ -69,10 +69,10 @@ public:
     // the controller's key put on OK (the flat keys: the first key), its highlight shown or not
     void focusOK(bool padShown);
     bool padShown() const { return padOn; }
-    bool flat() const { return compact; }   // the phone's flat keys (else a PC's full ones)
+    bool flat() const { return isFlat; }   // the phone's flat keys (else a PC's full ones)
 
     // painting (painting thread) in `area`: a PC's keys on a DuoCard of their own, a phone's
-    // flat on the caller's card (its 4 rows: the area 194 design pixels tall or in proportion)
+    // flat ones on the caller's card (PhoneNameCard's keys rect: 194 design pixels tall)
     void paint(QPainter& p, QRectF area);
     void clearRects() { rects.clear(); }
     void shiftRects(QPointF by);
@@ -86,7 +86,7 @@ public:
     bool touchMove(int x, int y);
     bool touchUp(int x, int y, int nameLen);
 
-    Info info() const { return {page, sel, padOn, compact, rects}; }
+    Info info() const { return {page, sel, padOn, isFlat, rects}; }
 
 private:
     // One key: row, x from / to (units), code: >= 0 a character, else Delete / OK / Shift,
@@ -94,14 +94,14 @@ private:
     struct Cell { int row; qreal x0, x1; int code; };
     static constexpr int Delete = -1, OK = -2, Shift = -4, Page = -10;
     std::vector<Cell> layout(int pg) const;
-    int rows() const { return compact ? 4 : 5; }   // layout's rows (the last = the function keys)
+    int rows() const { return isFlat ? 4 : 5; }   // layout's rows (the last = the function keys)
     int find(const std::vector<Cell>& cells, int row, qreal x) const;   // the cell in `row` nearest x
     void press(int code, int nameLen);
     void paintFull(QPainter& p, QRectF area);
     void paintFlat(QPainter& p, QRectF area);
 
     melonDS::u32& version;
-    bool compact = false;                          // the phone's flat keys (reset(): the device's)
+    const bool isFlat;                             // the phone's flat keys (else a PC's full ones)
     int page = 0;                                  // the page shown: 0 ABC, 1 abc, 2 symbols, 3 pictures (the flat keys only)
     int sel = 0;                                   // the controller's key (index into layout(page))
     int letters = 0;                               // the letter page to go back to from the symbols (0 ABC, 1 abc)
@@ -114,7 +114,7 @@ private:
     Rects rects;                                   // painting thread: our keys (window coordinates), code
     std::deque<int> typed;                         // GUI -> emulator: characters, Delete, OK
     int settle = 0;                                // tapGame: frames this name screen has been up (taps wait for it)
-    int pageTries = 0, pageWait = 0;               // tapGame: the game's page switch being waited for
+    int pageTries = 0, pageWait = 0;               // tapGame: the game's page switch being waited for (per keyboard; were function statics)
 };
 
 #endif
