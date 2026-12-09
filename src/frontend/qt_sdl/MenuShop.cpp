@@ -761,7 +761,7 @@ private:
         const qreal W = A.width() / c.k, H = A.height() / c.k;
         auto R = [&](qreal x, qreal y, qreal w, qreal hh) { return QRectF(A.left() + c.u(x), A.top() + c.u(y), c.u(w), c.u(hh)); };
         p.setRenderHint(QPainter::Antialiasing);
-        MenuStyle::Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()), 0.55);
+        MenuStyle::Dim(p, c.screen, 0.55);
         const QRectF panel = R(20, 20, W - 40, H - 40);
         MenuStyle::Panel(p, c, panel, t);
         // the header: title in the page's colour, where / when beside it, the money on the right

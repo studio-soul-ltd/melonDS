@@ -185,8 +185,7 @@ public:
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 
         // the map behind, dimmed (fades in)
-        const QRectF win(0, 0, p.device()->width() / p.device()->devicePixelRatioF(), p.device()->height() / p.device()->devicePixelRatioF());
-        Dim(p, win, 0.84 * Ease(T / 0.35));
+        Dim(p, c.screen, 0.84 * Ease(T / 0.35));
 
         const qreal W = c.phone ? 1280 : 1024;
         const qreal E = c.extraH();

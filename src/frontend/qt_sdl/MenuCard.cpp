@@ -326,7 +326,7 @@ public:
         const Layout L = layout(c);
         Hits hits;
         p.setRenderHint(QPainter::Antialiasing);
-        Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()));
+        Dim(p, c.screen);
         Panel(p, c, L.panel, t);
         const QColor acc = t.accent(AccentTrainer);
 

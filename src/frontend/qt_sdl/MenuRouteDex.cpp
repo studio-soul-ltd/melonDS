@@ -228,7 +228,7 @@ public:
         dexData = h.routeDex();
         const Theme& t = h.theme();
         p.setRenderHint(QPainter::Antialiasing);
-        MenuStyle::Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()));
+        MenuStyle::Dim(p, c.screen);
         Hits H;
         // the page: one panel inset 20 (desk: 984 x 536 units, centred; a phone: the area's width)
         const qreal pw = c.phone ? c.safe.width() : c.u(984), ph = c.u(536 + c.extraH());   // (a phone: the safe rect, clear of the cutout and corners)

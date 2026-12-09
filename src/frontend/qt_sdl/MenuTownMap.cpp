@@ -312,7 +312,7 @@ public:
         dexData = h.routeDex();
         const Theme& t = h.theme();
         p.setRenderHint(QPainter::Antialiasing);
-        MenuStyle::Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()));
+        MenuStyle::Dim(p, c.screen);
         Hits H;
         const qreal pw = c.phone ? c.safe.width() : c.u(984), ph = c.u(536 + c.extraH());   // (a phone: the safe rect, clear of the cutout and corners)
         ex = c.extraH();   // (a taller area: the panel and its map / lists grow, the strip stays on the bottom)

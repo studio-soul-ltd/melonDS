@@ -192,7 +192,9 @@ void Text(QPainter& p, const QRectF& r, int flags, const QString& s, const QColo
 // The page frame (STYLE.md "Panel"): Panel fill, 2-unit Line border, radius 20, a 4-unit line along
 // the top in the player's colours (deep -> you -> light), and a soft shadow towards the map
 void Panel(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t);
-// The field behind a full page, dimmed (rgba 10, 12, 18, 0.55)
+// The field behind a full page, dimmed (rgba 10, 12, 18, 0.55); window: the whole window, c.screen
+// (never sized from the painter's device: a phone's is the window in window units, a desk's an image
+// of device pixels; docs/MENUS.md "The whole window is c.screen")
 void Dim(QPainter& p, const QRectF& window, qreal amount = 0.55);
 // What the controller / keyboard is on: a 4-unit outline 4 units outside `r` in the player's colours
 void Focus(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const Theme& t);

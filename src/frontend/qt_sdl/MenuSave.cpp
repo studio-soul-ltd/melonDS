@@ -258,7 +258,7 @@ public:
         p.setRenderHint(QPainter::Antialiasing);
         const qreal W = c.phone ? 596 : 440, H = c.phone ? 544 : 536, pad = c.phone ? 26 : 22;
         const QRectF panel = c.fromRight(20, (576 - H) / 2, W, H);
-        Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()), 0.35);
+        Dim(p, c.screen, 0.35);
         Panel(p, c, panel, t);
         const qreal x = panel.left() + c.u(pad), w = panel.width() - c.u(2 * pad);
         qreal y = panel.top() + c.u(c.phone ? 24 : 22);

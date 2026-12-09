@@ -159,7 +159,7 @@ public:
         const qreal slide = std::clamp<qreal>(host.listSlide(), 0, 1);
         p.setRenderHint(QPainter::Antialiasing);
         // a light shade over the field (the game's own dim is off meanwhile: AppShell)
-        Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()), 0.16 * slide);
+        Dim(p, c.screen, 0.16 * slide);
         p.save();
         const qreal dx = (1 - slide) * (L.panel.width() + c.u(40));
         p.translate(dx, 0);

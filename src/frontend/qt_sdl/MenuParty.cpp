@@ -354,7 +354,7 @@ public:
         const Layout L = layout(c);
         Hits hits;
         p.setRenderHint(QPainter::Antialiasing);
-        MenuStyle::Dim(p, QRectF(0, 0, p.device()->width(), p.device()->height()));
+        MenuStyle::Dim(p, c.screen);
         MenuStyle::Panel(p, c, L.panel, t);
 
         // header: the title in the Pokemon accent (the X menu's icon), the hints

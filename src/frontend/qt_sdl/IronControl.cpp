@@ -189,7 +189,7 @@ protected:
     }
     QPaintDevice* redirected(QPoint* offset) const override
     {
-        if (offset) *offset = QPoint();
+        *offset = QPoint();
         return &img;
     }
 private:

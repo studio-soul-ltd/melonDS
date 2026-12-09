@@ -103,7 +103,7 @@ Frame MakeFrame(const Canvas& c)
 void PaintFrame(QPainter& p, const Canvas& c, const Theme& t, const Frame& f, const QString& title, const QColor& titleColour,
                 const QString& sub, const QString& message, const QString& hints, bool closeOn)
 {
-    MenuStyle::Dim(p, QRectF(0, 0, p.device()->width() / p.device()->devicePixelRatioF(), p.device()->height() / p.device()->devicePixelRatioF()), 0.8);
+    MenuStyle::Dim(p, c.screen, 0.8);
     MenuStyle::Panel(p, c, f.panel, t);
     Font(p, c, 26);
     Text(p, f.title, Qt::AlignLeft | Qt::AlignVCenter, title, titleColour);

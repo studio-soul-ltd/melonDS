@@ -208,8 +208,7 @@ public:
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        const QRectF win(0, 0, p.device()->width() / p.device()->devicePixelRatioF(), p.device()->height() / p.device()->devicePixelRatioF());
-        Dim(p, win, 0.72 * Ease(T / 0.35));
+        Dim(p, c.screen, 0.72 * Ease(T / 0.35));
 
         // the 1024-unit design, centred (a phone's 1280 canvas: 128 units each side)
         const qreal ox = c.area.center().x() - c.u(512), oy = c.top576() + c.u(c.extraH() / 2);

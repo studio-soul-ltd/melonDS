@@ -378,7 +378,7 @@ public:
         const Theme& t = host.theme();
         const Layout L = layout(c);
         const qint64 now = clock.elapsed();
-        if (keep) { lastCanvas = c; kept = L; hits.clear(); keptSize = QSize(int(std::ceil(p.device()->width() / p.device()->devicePixelRatioF())), int(std::ceil(p.device()->height() / p.device()->devicePixelRatioF()))); }
+        if (keep) { lastCanvas = c; kept = L; hits.clear(); keptSize = c.screen.size().toSize(); }
 
         // the CRT: on = a beam opening into the picture; off = the picture squeezed to a line, then a dot
         qreal sy = 1, sx = 1, flash = 0, beam = 0;
@@ -398,11 +398,10 @@ public:
             if (tt < 0.16) { sy = 0.006; sx = std::max(0.02, tt / 0.16); beam = 1; }
             else { const qreal k = std::min(1.0, (tt - 0.16) / 0.30); sy = std::max(0.006, 1 - (1 - k) * (1 - k)); flash = std::max(0.0, 0.9 - (tt - 0.16) / 0.40); }
         }
-        const QRectF win(0, 0, p.device()->width() / p.device()->devicePixelRatioF(), p.device()->height() / p.device()->devicePixelRatioF());
         if (crt)
         {
             const qreal dimK = offAt >= 0 ? std::max(0.0, 1 - (now - offAt) / qreal(OffMs)) : std::min(1.0, (now - onAt) / 200.0);
-            MenuStyle::Dim(p, win, 0.8 * dimK);
+            MenuStyle::Dim(p, c.screen, 0.8 * dimK);
             if (sy <= 0.01)
             {
                 // just the beam: a thin line in the Duotone blue -> pink, glowing
