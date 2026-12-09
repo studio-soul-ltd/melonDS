@@ -76,6 +76,8 @@ set(SOURCES_QT_SDL
     SaveSelect.cpp
     FirstStart.cpp
     KyuremView.cpp
+    OpeningView.cpp
+    OpeningScreen.cpp
     sseq/Channel.cpp
     sseq/FATSection.cpp
     sseq/INFOEntry.cpp

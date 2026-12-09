@@ -1,0 +1,111 @@
+/*
+    Duotone: the opening's picture, drawn off-screen (GPL-3.0, same as melonDS).
+    Duotone docs/EMULATOR_OPENING.md; the plan: docs/OPENING_SCENE_PLAN.md branch 4.
+
+    An opening timeline (Duotone's src/opening/ files: the prologue, the opener) is flown over
+    the town read from the ROM the emulator holds, by Map Studio's own renderer inside the
+    engine library (duo_opening_*, engine/capi/include/duo_engine.h). This file is the GL side:
+    its own OpenGL context on an off-screen surface, a framebuffer object it draws into, and each
+    frame read back into an image that the App screen (OpeningScreen.h) paints, as the save
+    screen's Kyurem does (KyuremView.h: never a QOpenGLWidget in the main window).
+
+    The context: macOS gives GLSL 3.30 (the renderer's desktop shaders) only in a 4.1 core
+    profile; Windows asks for desktop OpenGL (main.cpp sets Qt::AA_UseDesktopOpenGL); Android
+    takes the default format main.cpp sets (GLES 3), whose shaders the renderer has too.
+
+    One opening = one Link, shared by the screen (any thread, under the shell's lock) and the view
+    (a QObject on the GUI thread, made by Start()). Each side touches only the Link, under its own
+    mutex, so neither ever holds a pointer to the other: the screen asks (size, skip, pick, stop,
+    the game's clock) and the view answers (the picture, the moment's cards / actors / phase, the
+    music cues, how fast). The view deletes itself once stop is asked (or it fails to start).
+
+    The ROM's bytes (rom / romLen) are the emulator's own cart (not copied); the library reads
+    them on its loading thread for ~0.1 s (Mac). The screen stops an opening whose cart went away
+    (OpeningScreen::frame), but a cart swapped during that first moment of loading is not caught:
+    the app only swaps carts on a ROM load or a reset, never while an opening is asked for.
+
+    Tests' switches (read by the screen): IRON_OPENING_AT (hold one moment), IRON_OPENING_SCALE
+    (render size = window pixels x this), IRON_OPENING_GAMECLOCK=1 (the game's clock, as while
+    recording). The view logs "Opening:" lines (load, context, sharpness, frame times, errors).
+*/
+#ifndef OPENINGVIEW_H
+#define OPENINGVIEW_H
+
+#include <memory>
+#include <vector>
+
+#include <QByteArray>
+#include <QImage>
+#include <QMutex>
+#include <QRectF>
+#include <QSize>
+#include <QString>
+
+#include "types.h"
+
+namespace Opening
+{
+// A music cue from the timeline (duo_engine.h's "music": {"cue":"play", seq, fade_in} or
+// {"cue":"fade_out", secs})
+struct Cue
+{
+    bool play = true;
+    QString seq;       // play: the SEQ_BGM_* name
+    float secs = 0;    // play: its fade-in, fade_out: how long
+};
+
+// A title card showing (the words come only from the library: flyview's cards)
+struct Card
+{
+    QString kind;      // presents / based_on / logo
+    float opacity = 0;
+    QString line, small;   // small: the not-affiliated line under "Based on the work of Game Freak"
+};
+
+// An actor on the picture
+struct Actor
+{
+    QString id, role, who;   // role boy / girl / pokemon / extra; who you / partner / ""
+    QRectF rect;             // in the picture's pixels, from its top-left
+};
+
+struct Link
+{
+    // --- set once by the screen, before Start() ---
+    const melonDS::u8* rom = nullptr;
+    melonDS::u32 romLen = 0;
+    QByteArray json;          // the timeline file's text
+    QString name;             // its file (logs, state)
+    QString shaderDir;        // the app's shaders/ (flyover_sky.glsl)
+    float fixedScale = 0;     // > 0: render size = pixels x this (IRON_OPENING_SCALE); 0 = adapt
+
+    QMutex lock;              // everything below
+    // --- the screen asks ---
+    float holdAt = -1;        // >= 0: hold this moment (IRON_OPENING_AT, the act "hold")
+    QSize pixels;             // the size to draw at (device pixels of the window or the recording)
+    bool stop = false;        // end it: the view frees everything and deletes itself
+    bool skipAsked = false;   // Start: jump to the timeline's skip
+    int pickAsked = 0;        // 1 the boy, 2 the girl
+    bool gameClock = false;   // time from the game's frames (recording), else the wall clock
+    double gameSeconds = 0;   // emulated frames / 60 since the screen started it
+    // --- the view answers ---
+    int status = 0;           // 0 loading, 1 playing, -1 failed
+    int progress = 0;         // 0-100 while loading
+    QString error, info, gl;  // why it failed; duo_opening_info; the context's renderer and version
+    QImage image;             // the latest picture (empty until the first frame)
+    float t = 0, skip = 0, duration = 0, end = -1;   // end -1 = waiting for the pick
+    QString phase, pick;      // duo_engine.h's phase; "boy" / "girl" once picked
+    std::vector<Card> cards;
+    std::vector<Actor> actors;
+    std::vector<Cue> cues;    // not yet taken by the screen (takeCues)
+    double drawMs = 0, everyMs = 0;   // draw + read-back, time between frames (ms, smoothed)
+    float scale = 1;          // the sharpness drawn at
+    int frames = 0, drawErrors = 0;
+    bool gone = false;        // the view has freed everything (after stop or a failure)
+};
+
+// Make the view for `link` on the GUI thread (from any thread: queued there).
+void Start(const std::shared_ptr<Link>& link);
+}
+
+#endif

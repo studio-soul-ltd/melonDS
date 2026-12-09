@@ -621,6 +621,7 @@ void AppShell::applySetting(int tab, int row, int dir)
         case 3: if (!facts.field || facts.inBattle) return; settingsPage.close(); tests.reopen(); break;
         case 4: if (!facts.field || facts.inBattle) return; settingsPage.close(); devRoom(!isDevRoomZone(routeDex.zone())); break;
         case 5: settingsPage.close(); captureFrames(); break;
+        case 6: settingsPage.close(); opening.play("prologue"); break;   // (OpeningScreen.h)
 #endif
         default: return;
         }
@@ -956,6 +957,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["menus"] = menus.state();
     o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
     o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
+    o["opening"] = opening.state();         // the opening (OpeningScreen.h)
     QJsonObject bianca = story.deckState();   // Bianca's lesson (BiancaLesson.h, screen 96; StoryPages.h)
     bianca["champion"] = battle.championDemo().state();
     bianca["ask"] = textUI.popups().state()["ask"];

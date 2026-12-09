@@ -535,6 +535,13 @@ int main(int argc, char** argv)
         QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     }
 #endif
+#ifdef _WIN32
+    // Duotone (the opening, OpeningView.cpp; Duotone docs/OPENING_SCENE_SPIKE.md a): desktop
+    // OpenGL for Qt's own contexts (the opening's, the save screen's Kyurem). Without it Qt asks
+    // its GPU blocklist first, and on a test PC that refused every context ("disable_desktopgl"
+    // for a GPU it couldn't name). Must be set before the application object is made.
+    QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
+#endif
     MelonApplication melon(argc, argv);
 #ifdef __APPLE__
     // Duotone (2026-12-03, the lead): a headless test window (IRON_HEADLESS=1, tools/debug/testapp.py)

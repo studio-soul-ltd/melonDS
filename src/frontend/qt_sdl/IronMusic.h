@@ -59,6 +59,15 @@ public:
     // volume like the cries (the rarity flashes' sounds). Several may play together; at most 4
     // s each. false = no such sequence / it couldn't be loaded.
     bool playSe(melonDS::NDS* nds, const std::string& name, float gain = 1.0f);
+    // emulator thread: play one of the game's music sequences on the app's own account (the
+    // opening, OpeningScreen.h): a SEQ_BGM_* by name, looping as the sequence itself loops,
+    // fading in over fadeIn seconds, mixed at the music volume. Meanwhile the game's own music
+    // is held silent (its players go on underneath, so it comes back where the game is). A
+    // second call replaces the first. false = no such music / it couldn't be loaded.
+    bool playBgm(melonDS::NDS* nds, const std::string& name, float fadeIn);
+    // emulator thread: fade the app's music out over `secs` (0 = at once); the game's music is
+    // heard again once it has faded
+    void stopBgm(float secs);
 
     bool enabled = true;
 
@@ -98,6 +107,11 @@ private:
     std::vector<Cry> cries;                       // playing (under `lock`)
     struct Se { std::unique_ptr<SDAT> sdat; std::unique_ptr<Player> player; float gain = 1; double secs = 0; };
     std::vector<std::unique_ptr<Se>> ses;         // sound effects playing (playSe; under `lock`)
+    // the app's own music (playBgm; under `lock`): gain goes to target at rate per second
+    struct Bgm { std::unique_ptr<SDAT> sdat; std::unique_ptr<Player> player; float gain = 0, target = 1, rate = 0; };
+    std::unique_ptr<Bgm> bgm;
+    // load a sequence by its name into an SDAT + Player (playSe, playBgm); -1 = no such name, 0 = failed, 1 = done
+    int loadSeq(melonDS::NDS* nds, const std::string& name, std::unique_ptr<SDAT>& sdat, std::unique_ptr<Player>& player);
 };
 
 #endif

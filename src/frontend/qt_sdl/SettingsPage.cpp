@@ -226,6 +226,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Test battles (developer)", "Open", field, -1});
         rows.push_back({facts.devRoom ? "Leave dev room (developer)" : "Dev room (developer)", "Go", field, -1});
         rows.push_back({"Capture 2 s of frames (developer)", "Start", true, -1});
+        rows.push_back({"Play the prologue (developer)", "Play", true, -1});   // (the opening, OpeningScreen.h)
 #endif
     }
     else if (tabNow == 3)

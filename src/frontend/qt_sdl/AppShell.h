@@ -42,6 +42,7 @@
 #include "MenuScreens.h"
 #include "TitleScreen.h"
 #include "LoadingScreen.h"
+#include "OpeningScreen.h"
 #include "VsPrompt.h"
 #include "CoopWait.h"
 #include "LevelUpCard.h"
@@ -295,6 +296,7 @@ private:
     bool quickChecked = false;
     LoadingScreen loadingScreen{*this};   // (two App screens in the list: the cover and its fade)
     LoadingFade loadingFade{loadingScreen};
+    OpeningScreen opening{*this, loadingScreen};   // the opening, played on request (OpeningScreen.h)
     bool skipTitle = true;          // Settings page, Game: straight into the game (else L + R at boot)
     bool skipIntro = false;         // IRON_SKIP_INTRO=1: Select at boot, a new game skips the introduction
     QString bannerTitle, bannerSub, bannerEvent, bannerClickedEvent;   // the editor's banner (showBanner)
@@ -338,6 +340,8 @@ public:
     // X keeps toggling the touch screen as before)
     bool menuWantsX() { std::lock_guard<std::mutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
     QString menuAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); return menus.act(a); }
+    // control port opening: play {file} / skip / pick {who} / stop (OpeningScreen::act)
+    QString openingAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
     QString controlCoop(const QJsonObject& c);
@@ -542,6 +546,7 @@ private:
         &catchCard,           // 23 the catch card (a cover)
         &teamPreviewScreen,   // 24 Pick four (a cover)
         &newGameScreen,       // 25 the new-game page (a cover)
+        &opening,             // 25a the opening (a cover; in front of the new-game page it follows)
         &menusScreen,         // 26 the Menus (a cover)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
@@ -553,7 +558,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote};
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen};
 };

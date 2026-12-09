@@ -22,7 +22,7 @@
       More   (2026-12-02, the fold: what the round button's map menu had besides the X menu's
              Duotone row) Debug report, Save battle log, Credits (a page: the sprites' artists and
              tools/release/credits.json; SpriteCredits::PaintPage); in a developer's build (not IRON_RELEASE)
-             also Test battles, Dev room / Leave dev room, Capture frames (MoreRows)
+             also Test battles, Dev room / Leave dev room, Capture frames, Play the prologue (MoreRows)
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 16 of the shell's list, AppShell::screens):
     every tap, and every DS button, is its own while it is open. Owned by the App shell, which
@@ -64,7 +64,7 @@ public:
 #ifdef IRON_RELEASE
     static constexpr int MoreRows = 3;   // More: Debug report, Save battle log, Credits
 #else
-    static constexpr int MoreRows = 6;   // + Test battles, Dev room, Capture frames (developers)
+    static constexpr int MoreRows = 7;   // + Test battles, Dev room, Capture frames, Play the prologue (developers)
 #endif
     // the Controls tab's first on-screen stick row (after the analog stick's 5 and Android's 2 controller rows)
 #ifdef __ANDROID__
