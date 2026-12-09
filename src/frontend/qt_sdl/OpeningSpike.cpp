@@ -111,11 +111,36 @@ OpeningSpikeView::OpeningSpikeView(const QString& dump, QObject* parent) : QObje
     surface = new QOffscreenSurface(nullptr, this);
     const QByteArray path = dump.toUtf8();
     spike = duo_spike_load(path.constData());
-    if (spike && ctx->create())
+    bool created = spike && ctx->create();
+    melonDS::Platform::Log(melonDS::Platform::LogLevel::Info, "OpeningSpike: context %d.%d profile %d: %s\n",
+        f.majorVersion(), f.minorVersion(), int(f.profile()), created ? "made" : "NOT made");
+#if defined(_WIN32)
+    if (spike && !created)
+    {
+        // (Windows, spike: try what Qt gives by default, then plain desktop GL)
+        for (int attempt = 0; attempt < 2 && !created; attempt++)
+        {
+            QSurfaceFormat g = attempt == 0 ? QSurfaceFormat::defaultFormat() : QSurfaceFormat();
+            g.setDepthBufferSize(24);
+            if (attempt == 1) g.setRenderableType(QSurfaceFormat::OpenGL);
+            delete ctx;
+            ctx = new QOpenGLContext(this);
+            ctx->setFormat(g);
+            created = ctx->create();
+            melonDS::Platform::Log(melonDS::Platform::LogLevel::Info, "OpeningSpike: retry %d (%d.%d): %s\n", attempt,
+                g.majorVersion(), g.minorVersion(), created ? "made" : "NOT made");
+        }
+    }
+#endif
+    if (created)
     {
         surface->setFormat(ctx->format());
         surface->create();
-        if (ctx->makeCurrent(surface))
+        const bool current = ctx->makeCurrent(surface);
+        melonDS::Platform::Log(melonDS::Platform::LogLevel::Info, "OpeningSpike: got %d.%d profile %d, surface %s, current %s\n",
+            ctx->format().majorVersion(), ctx->format().minorVersion(), int(ctx->format().profile()),
+            surface->isValid() ? "valid" : "INVALID", current ? "yes" : "NO");
+        if (current)
         {
             const GLubyte* r = ctx->functions()->glGetString(GL_RENDERER);
             const GLubyte* v = ctx->functions()->glGetString(GL_VERSION);
