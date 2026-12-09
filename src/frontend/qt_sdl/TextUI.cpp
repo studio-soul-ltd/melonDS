@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <set>
+#include <string_view>
 #include <QJsonArray>
 #include "GameData.h"
 
@@ -201,19 +202,28 @@ bool GameKeyFor(char16_t code, int prefer, int& page, int& row, int& col)
 // Our keys (11 units across): letters in QWERTY order like a phone's, the symbols page with the
 // game's punctuation and pictures; the bottom row is added by kbLayout
 const char16_t* const KbLetterRows[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
-// the compact keys (TextUI::NameKeys::Compact, the caught screen on a phone; Playwright's mock-up
-// build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows. The letters in ABC order
-// with . - ' ! ; the symbols page: the digits, the game's punctuation, ♂ ♀ (⑭⑮); the pictures
-// page (card jxia79ro, from a key on the symbols page): the game's 22 pictures, 8 / 7 / 7 keys
-// a row, each KbCompactPictureUnits wide, the rows centred.
-const char16_t* const KbCompactRows[3] = {u"abcdefghij", u"klmnopqrst", u"uvwxyz.-'!"};
-const char16_t* const KbCompactSymbolRows[3] = {u"1234567890", u",:;?“”‘()~", u"#%+*/=･⑬⑭⑮"};
-const char16_t* const KbCompactPictureRows[3] = {u"⑴⑵⑶⑷⑸⑯⑱⑲", u"⑰⑳⑹⑺⑻⑼⑽", u"⑾⑿⒀⒁⒄⒂⒃"};
-const char16_t* const KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
-                                         u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹",
-                                         u"⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃"};
+// The game's 22 pictures in one list: the full symbols page shows them 11 + 11, the compact
+// pictures page 8 / 7 / 7 (both slices of this one string)
+constexpr std::u16string_view KbPictures = u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃";
+constexpr std::u16string_view KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
+                                                 KbPictures.substr(0, 11), KbPictures.substr(11)};
 constexpr int KbShift = -4;
-constexpr qreal KbUnits = 11, KbCompactUnits = 10, KbCompactPictureUnits = 1.25;
+constexpr qreal KbUnits = 11, KbCompactUnits = 10;
+// the compact keys (TextUI::NameKeys::Compact, the caught screen on a phone; Playwright's mock-up
+// build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows, then four function keys.
+// One entry per page (kbPage): its rows, each key's width (units; the rows centred) and the
+// bottom row's first two keys: `left` -1 = Shift, 0 = back to the letters; `second` = the page
+// it opens. 0 / 1 the letters in ABC order with . - ' ! (capitals on page 0); 2 the digits, the
+// game's punctuation, ♂ ♀ (⑭⑮); 3 the pictures (card jxia79ro, opened from page 2).
+struct KbCompactPage { std::u16string_view rows[3]; qreal unit; int left, second; };
+constexpr std::u16string_view KbCompactLetters[3] = {u"abcdefghij", u"klmnopqrst", u"uvwxyz.-'!"};
+constexpr KbCompactPage KbCompactPages[4] = {
+    {{KbCompactLetters[0], KbCompactLetters[1], KbCompactLetters[2]}, 1, -1, 2},
+    {{KbCompactLetters[0], KbCompactLetters[1], KbCompactLetters[2]}, 1, -1, 2},
+    {{u"1234567890", u",:;?“”‘()~", u"#%+*/=･⑬⑭⑮"}, 1, 0, 3},
+    {{KbPictures.substr(0, 8), KbPictures.substr(8, 7), KbPictures.substr(15)}, 1.25, 0, 2}};
+// pages 0 / 1 are the letters (the symbols' and pictures' pages go back to them)
+constexpr bool KbLettersPage(int page) { return page < 2; }
 // the phone's own keyboard key: on Android, and on a PC with IRON_PHONE_LAYOUT (pictures)
 bool PhoneKeys()
 {
@@ -3210,31 +3220,30 @@ std::vector<TextUI::KbCell> TextUI::kbLayout(int page) const
     std::vector<KbCell> v;
     if (kbCompact)
     {
+        const KbCompactPage& pg = KbCompactPages[page];
         for (int r = 0; r < 3; r++)
         {
-            const char16_t* row = page == 3 ? KbCompactPictureRows[r] : page == 2 ? KbCompactSymbolRows[r] : KbCompactRows[r];
-            const qreal ku = page == 3 ? KbCompactPictureUnits : 1;
-            const qreal x0 = (KbCompactUnits - ku * std::char_traits<char16_t>::length(row)) / 2;   // (centred)
-            for (int k = 0; row[k]; k++)
+            const std::u16string_view row = pg.rows[r];
+            const qreal x0 = (KbCompactUnits - pg.unit * row.size()) / 2;   // (centred)
+            for (int k = 0; k < (int)row.size(); k++)
             {
                 char16_t c = row[k];
                 if (page == 0 && c >= 'a' && c <= 'z') c = char16_t(c - 'a' + 'A');
-                v.push_back({r, x0 + k * ku, x0 + (k + 1) * ku, c});
+                v.push_back({r, x0 + k * pg.unit, x0 + (k + 1) * pg.unit, c});
             }
         }
-        // bottom row, four keys: small / capital letters (Shift) or the letters (symbols and
-        // pictures pages); the symbols, or the pictures (from the symbols page); Space; Delete.
-        // No OK (the step's Done) and no phone keyboard (a phone's nickname: our keys only)
-        v.push_back({3, 0, 2.5, page >= 2 ? KbPage - 0 : KbShift});
-        v.push_back({3, 2.5, 5, page == 2 ? KbPage - 3 : KbPage - 2});
+        // bottom row, four keys: Shift or the letters; the next page; Space; Delete. No OK (the
+        // step's Done) and no phone keyboard (a phone's nickname: our keys only)
+        v.push_back({3, 0, 2.5, pg.left < 0 ? KbShift : KbPage - 0});
+        v.push_back({3, 2.5, 5, KbPage - pg.second});
         v.push_back({3, 5, 7.5, ' '});
         v.push_back({3, 7.5, KbCompactUnits, KbDelete});
         return v;
     }
-    if (page == 2)
+    if (!KbLettersPage(page))
     {
         for (int r = 0; r < 4; r++)
-            for (int k = 0; KbSymbolRows[r][k]; k++) v.push_back({r, qreal(k), qreal(k + 1), KbSymbolRows[r][k]});
+            for (int k = 0; k < (int)KbSymbolRows[r].size(); k++) v.push_back({r, qreal(k), qreal(k + 1), KbSymbolRows[r][k]});
     }
     else
     {
@@ -3252,7 +3261,7 @@ std::vector<TextUI::KbCell> TextUI::kbLayout(int page) const
     }
     // bottom row: the other page, the phone's keyboard (Android), Space, Delete, OK
     qreal x = 2;
-    v.push_back({4, 0, 2, page == 2 ? KbPage - 0 : KbPage - 2});
+    v.push_back({4, 0, 2, KbLettersPage(page) ? KbPage - 2 : KbPage - 0});
     if (PhoneKeys()) { v.push_back({4, 2, 3.5, KbPhone}); x = 3.5; }
     v.push_back({4, x, 6.5, ' '});
     v.push_back({4, 6.5, 8.5, KbDelete});
@@ -3297,7 +3306,7 @@ void TextUI::kbPressCode(int code)
             kbSel = i >= 0 ? i : 0;
         }
         kbPage = page;
-        if (page < 2) kbLetters = page;
+        if (KbLettersPage(page)) kbLetters = page;
     }
     stateVersion++;
 }
@@ -3356,7 +3365,7 @@ void TextUI::namingPad(u32& mask)
     if (edge & BtnB) kbPressCode(KbDelete);
     if (edge & BtnStart) kbPressCode(KbOK);
     if (edge & BtnL) kbPressCode(KbShift);
-    if (edge & BtnR) kbPressCode(kbPage >= 2 ? KbPage - 0 : KbPage - 2);
+    if (edge & BtnR) kbPressCode(KbLettersPage(kbPage) ? KbPage - 2 : KbPage - 0);
     if (edge & BtnY) kbPressCode(' ');
 }
 
@@ -3453,7 +3462,7 @@ void TextUI::paintFlatKeys(QPainter& p, QRectF area)
         const QFont* font = &small;
         if (c.code == KbShift) label = kbPage == 0 ? "abc" : "ABC";
         else if (c.code == KbPage - 2) label = QString::fromUtf8("1 ? !");
-        else if (c.code == KbPage - 3) { label = NameGlyph(0x2473) + ' ' + NameGlyph(0x2479); font = &sym; }   // ★ ♪
+        else if (c.code == KbPage - 3) { label = NameGlyph(u'⑳') + ' ' + NameGlyph(u'⑹'); font = &sym; }
         else if (c.code <= KbPage) label = kbLetters == 1 ? "abc" : "ABC";
         else if (c.code == KbDelete) { label = QString::fromUtf16(u"⌫"); font = &sym; }
         else if (c.code == ' ') label = "Space";
