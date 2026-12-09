@@ -327,7 +327,8 @@ void NameKeyboard::pad(u32& mask, bool nameUp, int nameLen)
     const u32 rep = now & (Pad | BtnB);
     if (rep && rep == (held & (Pad | BtnB)))
     {
-        if (++holdFrames >= 18 && (holdFrames - 18) % 5 == 0) edge |= rep;
+        holdFrames++;
+        if (holdFrames >= 18 && (holdFrames - 18) % 5 == 0) edge |= rep;
     }
     else holdFrames = 0;
     held = now;
