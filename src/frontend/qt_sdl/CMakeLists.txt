@@ -11,6 +11,7 @@ set(SOURCES_QT_SDL
     TeamPreview.cpp
     AffixScreens.cpp
     CaughtScreen.cpp
+    CaughtScreenPaint.cpp
     PokeSprite.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp

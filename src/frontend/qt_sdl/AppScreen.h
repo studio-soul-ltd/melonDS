@@ -81,6 +81,16 @@ struct AppView
     bool asWindow() const { return picture != AppPicture::Recording; }   // laid out as a window (not a picture of one)
 };
 
+// Where the window shows the two DS screens (Screen.cpp's layout, sent each time it is set up):
+// window pixels, empty = not shown. overlay = a touch screen overlay covers a real part of the top
+// screen (screens side by side or stacked may share a fraction of a pixel: not an overlay).
+struct AppDsLayout
+{
+    QRectF top, touch;
+    bool overlay = false;
+    bool topAlone() const { return !top.isEmpty() && !overlay; }   // the top screen shows with nothing over it
+};
+
 // One emulated frame (emulator thread).
 struct AppFrame
 {
@@ -146,6 +156,14 @@ public:
     virtual void beginPaint(const AppView& v) { (void)v; }
     virtual void layout(const AppView& v) { (void)v; }    // rects another screen needs, before any paint
     virtual void paint(QPainter& p, const AppView& v) = 0;
+    // The window's layout of the DS screens changed (AppShell::setDsLayout): every screen in the
+    // list is told, visible or not (the affix screens show only while the top screen is alone)
+    virtual void dsLayout(const AppDsLayout& l) { (void)l; }
+    // The recorder's own picture of the touch screen, at `touch` (its pixels; AppShell::
+    // paintTouchPicture), every visible screen back to front: what this screen shows on the touch
+    // screen, or over the whole window, goes there too (the party plates' tiers; a cover's
+    // backdrop, so the recording never shows a game screen the window hides)
+    virtual void paintTouchPicture(QPainter& p, const QRectF& touch) { (void)p; (void)touch; }
     // A Recording / Shot paint keeps the window's tap areas: the shell calls saveHits() on every
     // screen in the list before the whole picture (before any beginPaint() and layout()) and
     // restoreHits() after it (AppShell::paintKeeping; design section 8, risk 6)

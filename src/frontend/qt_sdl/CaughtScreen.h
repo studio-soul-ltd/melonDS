@@ -25,13 +25,22 @@
       - Starting: the card shows at once; the game runs at full speed with no sound (turbo) while A
         is pressed through the Pokedex page and the question (A = Yes) until the name screen is up;
       - Naming: the text overlay reads the game's name screen as for the starter (TextUI is on
-        meanwhile: frameEnabled()), our keyboard (TextUI's name keys) is drawn in this screen's
-        layout, typing becomes taps on the game's own keyboard; the cry plays; the controller's key
-        starts on OK, so A, A keeps the species' name (an empty name = no nickname, the game's
-        rule); "Keep name" = clear + OK, "Done" = OK;
+        meanwhile: frameEnabled()); typing becomes taps on the game's own keyboard; the cry plays;
+        an empty name = no nickname (the game's rule), so "Keep name" = clear + OK, "Done" = OK;
       - Finishing: the name screen closed: the card says where the Pokemon went (the party or the
         PC, from the party count when it was caught), A is pressed through the game's last lines at
         full speed until the battle overlay unloads.
+    What the player sees is three calm steps (2026-12-08, Playwright's pick of the mock-ups, card
+    3yqchjbp), whatever the game underneath is at:
+      1. Caught!: the sprite, name, sex, tier, level, type, NEW (a new Pokedex entry only), the
+         Unova number and category, the affixes in a line; Give a nickname / Details / Done (Done =
+         keep the species' name);
+      2. Details: the summary card's tabs Info / Stats / Moves / Affixes; on Affixes each affix is
+         a row that opens its description (battle_data.tsv's A lines, AffixScreens::affixOf);
+      3. Nickname: a PC gets a text box with the species' name shown selected (typing replaces
+         it: the game's name starts empty) and no keys until the controller is used (then the
+         name card's keys under the box); a phone gets our keys ten across (TextUI::NameKeys::
+         Compact) with Done / Keep name beside them.
     Keys typed or A / Done pressed while Starting are kept and replayed when the name screen comes.
     Game-code battles (IRON_ENGINE_BATTLES=0) go the same way (same procs). IRON_NO_CAUGHT=1 = off
     (the game's own screens, as before).
@@ -56,15 +65,14 @@
 #include <QRectF>
 #include <QString>
 #include <deque>
-#include <map>
 #include <string>
 #include <vector>
 
 #include "PokeSprite.h"
+#include "TextUI.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
-class TextUI;
 
 class CaughtScreen
 {
@@ -77,14 +85,20 @@ public:
     // the text overlay should run while this screen does (it reads the name screen)
     bool frameEnabled() const { return phase != Idle && phase != Done; }
     bool shown() const { return phase == Starting || phase == Naming || phase == Finishing; }
-    bool naming() const { return phase == Naming; }
     // full speed, no sound: while the game's own screens are walked through underneath
     bool turbo() const { return phase == Starting || (phase == Finishing && finishFrames > 40); }
-    // Emulator thread: the DS buttons while shown (active low). Naming: the caller gave them to the
-    // name keyboard first; else none reach the game; our own presses of A are added.
-    void pad(melonDS::u32& mask);
-    // GUI thread
-    void paint(QPainter& p, int winW, int winH, bool phone, bool rosa, TextUI& text, bool keepRects = true);
+    // Emulator thread: the DS buttons while shown (active low). On the nickname step with the
+    // name screen up they play our keys (TextUI's controller); else they move round the step's
+    // buttons. None reach the game; our own presses of A are added.
+    void pad(melonDS::u32& mask, TextUI& text);
+    // GUI thread. The Duo look, the same for both players. Its tap areas (and the keys') are set
+    // as it paints; a recording's or a test's picture keeps the window's (saveHits / restoreHits)
+    void paint(QPainter& p, int winW, int winH, bool phone, TextUI& text);
+    void saveHits(TextUI& text) { savedHits = hits; savedField = fieldRect; savedKeys = text.namingKeyboard().keys; }
+    void restoreHits(TextUI& text) { hits = savedHits; fieldRect = savedField; text.restoreKeyRects(savedKeys); }
+    // the screen's backdrop over `r` (the recorder's picture of the touch screen: the game's name
+    // screen is under the screen there)
+    void paintBackdrop(QPainter& p, const QRectF& r) const;
     bool click(int x, int y, TextUI& text);   // true = ours (every touch is, while shown)
     bool typeKey(const QString& s, int qtKey, TextUI& text);
     int takeCry() { int c = cryReq; cryReq = 0; return c; }
@@ -94,12 +108,21 @@ public:
 
 private:
     enum Phase { Idle, Starting, Naming, Finishing, Done };
+    enum class Step { Caught, Details, Name };   // what the player sees (the top's three steps)
+    // what the player asked for before the name screen was up: done when it comes
+    enum class Ask { None, Done, Keep };
     struct Mon
     {
         bool valid = false, shiny = false;
-        int species = 0, form = 0, gender = 0, level = 0, nature = 0, ability = 0, rarity = 0, veteranType = -1;
+        int species = 0, form = 0, gender = 0, level = 0, nature = 0, ability = 0, item = 0, rarity = 0, veteranType = -1;
+        int hp = 0, stats[6] = {}, moves[4] = {}, pp[4] = {}, ppUps[4] = {};   // stats: HP, Atk, Def, Spe, SpA, SpD (the game's)
         std::vector<int> prefixes, suffixes;
+        int affixCount() const { return int(prefixes.size() + suffixes.size()); }
+        int affix(int i) const { return i < int(prefixes.size()) ? prefixes[i] : suffixes[i - prefixes.size()]; }
     };
+    // a tap area as last painted and what it does
+    enum class Hit { Nickname, Details, Done, Back, Keep, NameBox, Tab0, Tab1, Tab2, Tab3, Affix };
+    struct HitRect { QRectF r; Hit what; int index = 0; };   // index: Affix = which affix
 
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, Mon& m) const;
     melonDS::u32 findSetup(melonDS::NDS* nds, melonDS::u32* header) const;
@@ -107,10 +130,36 @@ private:
     QString speciesName(int sp) const;
     QString affixName(int id) const;
     int dexIndex(int species, int form) const;
+    int unovaNumber() const;          // the regional number, 0 = none (the National one is shown)
+    QString category() const;         // "the Devious Pokemon"
     void start(melonDS::NDS* nds, melonDS::u32 setup);
     void sendKeep(TextUI& text, bool keep);
+    void nameScreenUp(TextUI& text, int len);   // Starting -> Naming
+
+    // the steps (CaughtScreen.cpp: input; CaughtScreenPaint.cpp: drawing)
+    void go(Step s, bool byPad, TextUI& text);   // show a step (byPad: the controller did it)
+    void finish(TextUI& text, Ask a);  // Done / Keep name: now, or when the name screen comes
+    void press(Hit h, int index, TextUI& text, bool byPad);
+    void navigate(melonDS::u32 pressed, TextUI& text);   // the controller on steps 1 / 2 (active high)
+    int detailItems() const;          // step 2's controller places: the affix rows (Affixes tab), then 2 buttons
+    void setTab(int t);
+    void typeEarly(int qtKey, const QString& s);   // a key typed before the name screen: kept, and shown
+    QString nameShown(bool& typed) const;          // the box's text (typed: the player's, else the species')
+
+    void paintCaught(QPainter& p, const QRectF& card, qreal s, bool phone);
+    void paintDetails(QPainter& p, const QRectF& card, qreal s, bool phone);
+    void paintName(QPainter& p, const QRectF& card, qreal s, bool phone, bool keys, TextUI& text);
+    void paintInfo(QPainter& p, const QRectF& area, qreal s);
+    void paintStats(QPainter& p, const QRectF& area, qreal s);
+    void paintMoves(QPainter& p, const QRectF& area, qreal s);
+    void paintAffixes(QPainter& p, const QRectF& area, qreal s, bool phone);
+    void paintSprite(QPainter& p, const QRectF& box, qreal s, qint64 ms) const;
+    // a button: primary = the step's main one (Duo blue rim); its tap area noted
+    void button(QPainter& p, const QRectF& r, qreal s, const QString& label, bool primary, Hit what, int index = 0);
+    bool focused(Hit what, int index = 0) const;   // the controller's place is on it
 
     Phase phase = Idle;
+    Step step = Step::Caught;
     melonDS::u32 ver = 0;
     melonDS::u32 setupAddr = 0;     // the battle's BtlSetup (data), found once per battle
     melonDS::u32 setupHdr = 0;      // its heap block's header (u16 0x5544 = in use)
@@ -124,11 +173,17 @@ private:
     bool pressA = false;
     QString finalName;              // what the name screen read last
     int nameLen = 0, nameMax = 10;
-    // input made before the name screen was up: replayed into it (qt key, text)
+    // input made before the name screen was up: replayed into it (qt key, text), and the name it
+    // makes (shown in the box meanwhile)
     std::deque<std::pair<int, QString>> early;
-    int earlyA = 0;                 // A / START presses while Starting (2 = keep the name at once)
+    QString earlyName;
+    Ask ask = Ask::None;
     melonDS::u32 lastMask = 0xFFF;
-    bool keepPending = false;       // "Keep name" pressed: clear what's typed, then OK
+    melonDS::u32 heldOff = 0;       // buttons held when the nickname step opened: our keys never see them (active high)
+    int tab = 0;                    // step 2: 0 Info, 1 Stats, 2 Moves, 3 Affixes
+    int openAffix = 0;              // step 2's Affixes: the affix whose description shows (-1 none)
+    int focus = 0;                  // the controller's place on step 1 (0-2) / step 2 (detailItems())
+    bool padUsed = false;           // the controller moved last (its place shows)
     int cryReq = 0;
     QElapsedTimer clock;            // the screen's animation (sprite loop, slide in)
 
@@ -137,13 +192,16 @@ private:
     const melonDS::u8* rom = nullptr;
     std::vector<melonDS::u16> chain, regional;
     std::vector<QString> categories, entries, heights, weights;
-    std::vector<std::pair<int, int>> baseTypes;   // a/0/1/6: types per entry (forms' own)
     PokeSprite sprites;
     PokeSprite::Anim front, back;
     bool spriteOk = false;
 
     // tap areas (window pixels, as last painted)
-    QRectF fieldRect, keepRect, doneRect, cardRect;
+    std::vector<HitRect> hits;
+    QRectF fieldRect;
+    std::vector<HitRect> savedHits;   // (saveHits / restoreHits)
+    QRectF savedField;
+    std::vector<std::pair<QRectF, int>> savedKeys;
 };
 
 #endif

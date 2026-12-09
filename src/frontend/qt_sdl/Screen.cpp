@@ -378,8 +378,9 @@ void ScreenPanel::setupScreenLayout()
                 shown = true;
             }
         emuInstance->appShell.setTopScreen(top, shown);
-        // Engine 9: the affix screens draw over the top screen while no touch screen overlay covers
-        // it ("top only" with the swap off, or the screens side by side)
+        // where the DS screens are (the App screens: AppScreen::dsLayout; the affix screens draw
+        // over the top screen while no touch screen overlay covers it, "top only" with the swap
+        // off or the screens side by side)
         {
             QRectF topRect, botRect;
             for (int i = 0; i < numScreens; i++)
@@ -394,7 +395,7 @@ void ScreenPanel::setupScreenLayout()
             // "covered" and the summary was the game's own at those sizes: 2026-12-01)
             const QRectF common = topRect.intersected(botRect);
             const bool overlay = !topRect.isEmpty() && !botRect.isEmpty() && common.width() > 2 && common.height() > 2;
-            emuInstance->appShell.setTopOnly(!topRect.isEmpty() && !overlay, overlay, topRect, botRect);
+            emuInstance->appShell.setDsLayout(AppDsLayout{topRect, botRect, overlay});
         }
         // the shape each screen is shown at (width / height in the window; 0 = not shown), so
         // the game's 3D cameras fill it (src/code/field/widescreen.cpp)

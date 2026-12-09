@@ -86,7 +86,8 @@ public:
     AffixPlatesScreen(AppShellHost& host, AffixScreens& affix) : host(host), affix(affix) {}
     const char* name() const override { return "affix_plates"; }
     bool visible() const override { return !host.game().inBattle; }
-    void paint(QPainter& p, const AppView& v) override;   // (not in a Recording: the recorder draws them itself, paintBottomAs)
+    void paint(QPainter& p, const AppView& v) override;   // (not in a Recording: its touch screen picture has them, paintTouchPicture)
+    void paintTouchPicture(QPainter& p, const QRectF& touch) override;
 
 private:
     AppShellHost& host;
@@ -121,6 +122,8 @@ public:
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;   // L / R / Y on the summary (never takes all)
+    // where the DS screens are (the three adapters share one AffixScreens: this one tells it)
+    void dsLayout(const AppDsLayout& l) override;
 
 private:
     AppShellHost& host;
@@ -166,7 +169,7 @@ private:
 class CatchCardScreen : public AppScreen
 {
 public:
-    CatchCardScreen(CaughtScreen& caught, TextUI& text, const BattlePanel& battle) : caught(caught), text(text), battle(battle) {}
+    CatchCardScreen(CaughtScreen& caught, TextUI& text) : caught(caught), text(text) {}
     const char* name() const override { return "catch_card"; }
     bool visible() const override;
     bool covers() const override { return true; }
@@ -182,11 +185,13 @@ public:
     bool key(int qtKey, const QString& typed) override;
     // its own presses and the name keyboard's; never takes all (the mask goes on to the game)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
+    void paintTouchPicture(QPainter& p, const QRectF& touch) override;   // its backdrop (the game's name screen is under it)
+    void saveHits() override;
+    void restoreHits() override;
 
 private:
     CaughtScreen& caught;
     TextUI& text;
-    const BattlePanel& battle;   // (the card's colours: the battle's player)
 };
 
 // 24, 25: Pick four's team preview (TeamPreview.h) and the new-game page (NewGameSetup.h): covers

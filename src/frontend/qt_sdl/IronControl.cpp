@@ -9,6 +9,7 @@
 #include "IronLeave.h"
 #include "MenuTownMap.h"
 #include <QJsonArray>
+#include <QKeySequence>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
 #include <algorithm>
@@ -904,7 +905,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         if (r.both)
         {
             p.drawImage(QRect(1024, 0, 768, 576), bottom);
-            inst->appShell.paintBottomAs(p, QRectF(1024, 0, 768, 576));   // (Engine 9: the party plates' tier words)
+            inst->appShell.paintTouchPicture(p, QRectF(1024, 0, 768, 576));   // (the party plates' tier words, a cover's backdrop)
         }
     }
     if (!r.writer || !r.writer->push(std::move(img))) { recordStop(instance); return; }
@@ -1428,9 +1429,15 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             inst->appShell.jumpTo(w);
             req->reply.set_value(sets.size() > 128 ? failure("only 128 story values fit: the rest were left out") : answer({{"sets", n}}));
         }
-        else if (cmd == "type")   // the name screen: letters typed on the game's keyboard (as the PC keyboard does), enter = OK
+        else if (cmd == "type")   // the name screen: letters typed on the game's keyboard (as the PC keyboard does), enter = OK;
+                                  // key = one key by its name ("Esc", "D", "Left": QKeySequence's), first
         {
             bool ok = true;
+            if (c.contains("key"))
+            {
+                const QKeySequence k = QKeySequence::fromString(c["key"].toString());
+                ok = !k.isEmpty() && inst->appShell.typeKey(QString(), k[0].key());
+            }
             const QString t = c["text"].toString();
             if (!t.isEmpty()) ok = inst->appShell.typeKey(t, 0);
             if (c["backspace"].toInt() > 0) for (int i = 0; i < c["backspace"].toInt(); i++) ok = inst->appShell.typeKey("", Qt::Key_Backspace) && ok;

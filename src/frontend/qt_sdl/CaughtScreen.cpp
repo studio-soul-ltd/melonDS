@@ -32,7 +32,8 @@ const char SetupName[] = "btl_setup.c";
 const u32 HeapNameToData[2] = {0x18, 0x1C}, HeapNameFromHeader = 0x14;
 const u16 HeapUsed = 0x5544;
 const int RegionalFile = 826, NotRegional = 999;
-const int BtnA = 1 << 0, BtnStart = 1 << 3;
+const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnStart = 1 << 3, BtnRight = 1 << 4, BtnLeft = 1 << 5, BtnUp = 1 << 6, BtnDown = 1 << 7,
+          BtnR = 1 << 8, BtnL = 1 << 9;   // (the DS's bits)
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
@@ -141,6 +142,19 @@ QString CaughtScreen::affixName(int id) const
     return s;
 }
 
+int CaughtScreen::unovaNumber() const
+{
+    return mon.species < int(regional.size()) && regional[mon.species] != NotRegional ? regional[mon.species] : 0;
+}
+
+QString CaughtScreen::category() const
+{
+    QString cat = Line(categories, dexIndex(mon.species, mon.form));
+    if (cat.isEmpty()) return cat;
+    if (!cat.contains("Pok")) cat += QString::fromUtf8(" Pokémon");
+    return "the " + cat;
+}
+
 // a form's Pokedex index (its text): the species itself for form 0, else along the chain
 int CaughtScreen::dexIndex(int species, int form) const
 {
@@ -169,6 +183,10 @@ bool CaughtScreen::readMon(NDS* nds, u32 at, Mon& m) const
     m.level = d.level;
     m.rarity = d.rarity;
     m.veteranType = GameData::Signed(d.veteran_type);
+    m.item = d.item;
+    m.hp = d.hp;
+    for (int i = 0; i < 6; i++) m.stats[i] = d.stats[i];
+    for (int i = 0; i < 4; i++) { m.moves[i] = d.moves[i]; m.pp[i] = d.pp[i]; m.ppUps[i] = d.pp_ups[i]; }
     m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
     m.suffixes.assign(d.suffixes, d.suffixes + std::min<int>(d.suffix_count, 4));
     return m.species > 0;
@@ -227,8 +245,15 @@ void CaughtScreen::start(NDS* nds, u32 setup)
     nameLen = 0;
     nameMax = 10;
     early.clear();
-    earlyA = 0;
-    keepPending = false;
+    earlyName.clear();
+    ask = Ask::None;
+    step = Step::Caught;
+    focus = 0;
+    padUsed = false;
+    heldOff = 0;
+    tab = mon.affixCount() ? 3 : 0;   // (as the summary card: Affixes first when it has some)
+    openAffix = 0;
+    hits.clear();
     clock.restart();
     ver++;
 }
@@ -295,21 +320,7 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
     {
     case Starting:
         startFrames++;
-        if (nameUp)
-        {
-            // the game's name screen is up: our keyboard drives it from here
-            phase = Naming;
-            namingFrames = 0;
-            text.namingFocusOK();
-            for (int i = 0; i < len; i++) text.typeKey(QString(), Qt::Key_Backspace);   // (an A of ours that typed)
-            for (const auto& [k, s] : early) text.typeKey(s, k);
-            early.clear();
-            if (earlyA >= 2 || keepPending) sendKeep(text, true);
-            cryReq = mon.species;
-            pressA = false;
-            ver++;
-            break;
-        }
+        if (nameUp) { nameScreenUp(text, len); break; }
         // A through the Pokedex page and the nickname question (A = Yes): held 4 frames of 20
         pressA = startFrames > 6 && (pressTimer++ % 20) < 4;
         if (startFrames > 1800) { phase = Done; pressA = false; ver++; }   // never came: the game's screens
@@ -329,12 +340,36 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
     }
 }
 
-void CaughtScreen::pad(u32& mask)
+// The game's name screen is up: our keys drive it from here. What the player did meanwhile is
+// done now: the keys typed (after deleting what an A of ours may have typed), then Done / Keep.
+void CaughtScreen::nameScreenUp(TextUI& text, int len)
+{
+    phase = Naming;
+    namingFrames = 0;
+    text.namingFocusOK(padUsed && step == Step::Name);   // (the controller: A on OK = Done)
+    for (int i = 0; i < len; i++) text.typeKey(QString(), Qt::Key_Backspace);
+    for (const auto& [k, s] : early) text.typeKey(s, k);
+    early.clear();
+    if (ask != Ask::None) sendKeep(text, ask == Ask::Keep);
+    cryReq = mon.species;
+    pressA = false;
+    ver++;
+}
+
+void CaughtScreen::pad(u32& mask, TextUI& text)
 {
     if (!shown()) { lastMask = mask; return; }
-    const u32 pressed = lastMask & ~mask;
+    const u32 pressed = lastMask & ~mask & 0xFFF;
     lastMask = mask;
-    if (phase == Starting && (pressed & (BtnA | BtnStart))) { earlyA++; ver++; }
+    if (phase == Naming && step == Step::Name && ask == Ask::None)
+    {
+        // our keys (the text overlay's controller); a button still held from the press that
+        // opened this step is not a press on them
+        heldOff &= ~mask;
+        u32 keys = mask | heldOff;
+        text.gamepad(keys);
+    }
+    else if (pressed && phase != Finishing && ask == Ask::None) navigate(pressed, text);
     mask = 0xFFF;   // nothing of the player's reaches the game: the keyboard taps it, we press A
     if (pressA) mask &= ~u32(BtnA);
 }
@@ -345,43 +380,171 @@ void CaughtScreen::sendKeep(TextUI& text, bool keep)
     text.typeKey(QString(), Qt::Key_Return);
 }
 
+// ---------------------------------------------------------------- the steps
+
+void CaughtScreen::go(Step to, bool byPad, TextUI& text)
+{
+    step = to;
+    padUsed = byPad;
+    if (to == Step::Caught) focus = 0;
+    if (to == Step::Details) setTab(tab);
+    if (to == Step::Name)
+    {
+        heldOff = ~lastMask & 0xFFF;
+        // the controller's key on OK, shown when the controller opened the step (still Starting:
+        // nameScreenUp does it)
+        if (phase == Naming) text.namingFocusOK(byPad);
+    }
+    ver++;
+}
+
+void CaughtScreen::finish(TextUI& text, Ask a)
+{
+    if (phase == Naming) sendKeep(text, a == Ask::Keep);
+    ask = a;   // (Naming: the card shows what happens until the name screen closes)
+    ver++;
+}
+
+void CaughtScreen::press(Hit h, int index, TextUI& text, bool byPad)
+{
+    switch (h)
+    {
+    case Hit::Nickname: go(Step::Name, byPad, text); break;
+    case Hit::Details: go(Step::Details, byPad, text); break;
+    case Hit::Done: finish(text, step == Step::Name ? Ask::Done : Ask::Keep); break;   // (step 1: keeps the name)
+    case Hit::Keep: finish(text, Ask::Keep); break;
+    case Hit::Back: go(Step::Caught, byPad, text); break;
+    case Hit::Affix: openAffix = openAffix == index ? -1 : index; focus = index; ver++; break;
+    case Hit::NameBox: break;
+    default: setTab(int(h) - int(Hit::Tab0)); padUsed = byPad; break;
+    }
+}
+
+int CaughtScreen::detailItems() const { return (tab == 3 ? mon.affixCount() : 0) + 2; }
+
+void CaughtScreen::setTab(int t)
+{
+    tab = (t + 4) % 4;
+    const int rows = detailItems() - 2;
+    focus = rows > 0 ? 0 : rows;   // the first affix, else Give a nickname
+    openAffix = rows > 0 ? 0 : -1;
+    ver++;
+}
+
+// The controller on steps 1 and 2 (active-high presses). The first direction pressed only shows
+// where its place is; A presses what is there.
+void CaughtScreen::navigate(u32 pressed, TextUI& text)
+{
+    const bool show = !padUsed && (pressed & (BtnUp | BtnDown | BtnLeft | BtnRight));
+    padUsed = true;
+    ver++;
+    if (show) return;
+    if (step == Step::Caught)
+    {
+        if (pressed & BtnLeft) focus = (focus + 2) % 3;
+        if (pressed & BtnRight) focus = (focus + 1) % 3;
+        if (pressed & BtnStart) { finish(text, Ask::Keep); return; }
+        if (pressed & BtnA) press(focus == 0 ? Hit::Nickname : focus == 1 ? Hit::Details : Hit::Done, 0, text, true);
+        return;
+    }
+    if (step != Step::Details) return;
+    const int rows = detailItems() - 2;
+    if (pressed & (BtnL | BtnR)) { setTab(tab + ((pressed & BtnR) ? 1 : -1)); return; }
+    if (pressed & (BtnLeft | BtnRight))
+    {
+        if (focus >= rows) focus = focus == rows ? rows + 1 : rows;   // the two buttons
+        else { setTab(tab + ((pressed & BtnRight) ? 1 : -1)); return; }
+    }
+    if (pressed & BtnUp) focus = std::max(0, std::min(focus, rows) - 1);
+    if ((pressed & BtnDown) && focus < rows) focus++;
+    if ((pressed & (BtnUp | BtnDown)) && focus < rows) openAffix = focus;   // (moving onto an affix opens it)
+    if (pressed & BtnB) { go(Step::Caught, true, text); return; }
+    if (pressed & BtnA)
+    {
+        if (focus < rows) press(Hit::Affix, focus, text, true);
+        else press(focus == rows ? Hit::Nickname : Hit::Back, 0, text, true);
+    }
+}
+
+void CaughtScreen::typeEarly(int qtKey, const QString& s)
+{
+    if (early.size() >= 32) return;
+    early.push_back({qtKey, s});
+    if (qtKey == Qt::Key_Backspace || qtKey == Qt::Key_Delete) earlyName.chop(1);
+    else for (QChar c : s) if (c.isPrint() && earlyName.size() < nameMax) earlyName += c;
+    ver++;
+}
+
+QString CaughtScreen::nameShown(bool& typed) const
+{
+    const QString& name = phase == Starting ? earlyName : finalName;
+    typed = !name.isEmpty();
+    return typed ? name : speciesName(mon.species);
+}
+
 // ---------------------------------------------------------------- input (GUI thread)
 
 bool CaughtScreen::click(int x, int y, TextUI& text)
 {
     if (!shown()) return false;
-    const bool keep = keepRect.contains(x, y), done = doneRect.contains(x, y);
-    if (phase == Starting)
-    {
-        if (keep || done) { keepPending = keep; earlyA = done ? 2 : earlyA; ver++; }
-        return true;
-    }
-    if (phase == Naming)
-    {
-        if (keep) { sendKeep(text, true); ver++; return true; }
-        if (done) { sendKeep(text, false); ver++; return true; }
-        text.click(x, y);   // our keys (TextUI's): typed when lifted
-    }
+    if (phase == Finishing || ask != Ask::None) return true;
+    for (auto it = hits.rbegin(); it != hits.rend(); ++it)
+        if (it->r.contains(x, y)) { press(it->what, it->index, text, false); return true; }
+    if (step == Step::Name && phase == Naming) text.click(x, y);   // our keys (TextUI's): typed when lifted
     return true;
 }
 
 bool CaughtScreen::typeKey(const QString& s, int qtKey, TextUI& text)
 {
     if (!shown()) return false;
-    if (phase == Starting)
+    if (phase == Finishing || ask != Ask::None) return true;
+    const bool enter = qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter;
+    if (step == Step::Name)
     {
-        if (early.size() < 32) early.push_back({qtKey, s});
+        if (qtKey == Qt::Key_Escape) finish(text, Ask::Keep);
+        else if (enter) finish(text, Ask::Done);
+        else if (phase == Starting) typeEarly(qtKey, s);
+        else text.typeKey(s, qtKey);
         return true;
     }
-    if (phase == Naming) text.typeKey(s, qtKey);
+    if (step == Step::Caught)
+    {
+        if (qtKey == Qt::Key_Left || qtKey == Qt::Key_Right)
+        {
+            if (padUsed) focus = (focus + (qtKey == Qt::Key_Right ? 1 : 2)) % 3;
+            padUsed = true;
+            ver++;
+        }
+        else if (enter) press(!padUsed || focus == 0 ? Hit::Nickname : focus == 1 ? Hit::Details : Hit::Done, 0, text, false);
+        else if (qtKey == Qt::Key_D) press(Hit::Details, 0, text, false);
+        else if (qtKey == Qt::Key_Escape) press(Hit::Done, 0, text, false);
+        return true;
+    }
+    // step 2: the arrows as the controller's D-pad, Enter = A, Esc / Backspace = Back
+    u32 pad = 0;
+    if (qtKey == Qt::Key_Up) pad = BtnUp;
+    else if (qtKey == Qt::Key_Down) pad = BtnDown;
+    else if (qtKey == Qt::Key_Left) pad = BtnLeft;
+    else if (qtKey == Qt::Key_Right) pad = BtnRight;
+    else if (enter) pad = BtnA;
+    else if (qtKey == Qt::Key_Escape || qtKey == Qt::Key_Backspace) { go(Step::Caught, false, text); return true; }
+    if (pad) navigate(pad, text);
     return true;
 }
 
 QJsonObject CaughtScreen::state() const
 {
     static const char* names[] = {"idle", "starting", "naming", "finishing", "done"};
+    static const char* steps[] = {"caught", "details", "name"};
+    static const char* hitNames[] = {"nickname", "details", "done", "back", "keep", "box", "tab0", "tab1", "tab2", "tab3", "affix"};
     QJsonObject o;
     o["phase"] = names[phase];
+    o["step"] = steps[int(step)];
+    o["tab"] = tab;
+    o["open_affix"] = openAffix;
+    o["focus"] = padUsed ? focus : -1;
+    o["asked"] = ask == Ask::None ? "" : ask == Ask::Done ? "done" : "keep";
+    o["affixes"] = mon.affixCount();
     o["shown"] = shown();
     o["species"] = mon.species;
     o["form"] = mon.form;
@@ -390,268 +553,17 @@ QJsonObject CaughtScreen::state() const
     o["rarity"] = mon.rarity;
     o["new"] = isNew;
     o["to_pc"] = partyBefore >= 6;
+    bool typed = false;
     o["name"] = finalName;
+    o["shown_name"] = nameShown(typed);
+    o["name_selected"] = !typed;   // the box shows the species' name selected: typing replaces it
     o["sprite"] = spriteOk;
+    // what can be tapped now, as last painted: {"done": [x, y, w, h], "affix1": ...}
     auto rect = [](const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; };
-    o["keep"] = rect(keepRect);
-    o["done"] = rect(doneRect);
+    QJsonObject b;
+    for (const HitRect& h : hits)
+        b[h.what == Hit::Affix ? QString("affix%1").arg(h.index) : QString(hitNames[int(h.what)])] = rect(h.r);
+    o["buttons"] = b;
     o["field"] = rect(fieldRect);
     return o;
-}
-
-// ---------------------------------------------------------------- painting (GUI thread)
-
-void CaughtScreen::paint(QPainter& p, int winW, int winH, bool phone, bool rosa, TextUI& text, bool keepRects)
-{
-    using namespace PanelStyle;
-    const MenuStyle::Theme t = MenuStyle::ForPlayer(rosa);
-    // the page's frame: the desk's menu area (a card at the menu size), a phone's safe rect (inside
-    // the cutout and the corners); 1024 x 576 design units, wider frames get wider pages
-    MenuStyle::Canvas c = MenuStyle::MakeCanvas(winW, winH, phone);
-    const QRectF frame = phone ? c.safe : c.area;
-    c.k = std::max<qreal>(0.1, std::min(frame.width() / 1024.0, frame.height() / 576.0));
-    const qint64 ms = clock.isValid() ? clock.elapsed() : 0;
-    const qreal in = std::min<qreal>(1, ms / 260.0), ease = 1 - (1 - in) * (1 - in) * (1 - in);
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-
-    // the backdrop: the whole window (nothing of the game's screens shows through)
-    p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
-    const QColor tier = mon.rarity > 0 ? AffixScreens::TierColor(mon.rarity) : t.you;
-    {
-        QRadialGradient g(QPointF(frame.left() + c.u(230), frame.center().y() - c.u(78)), c.u(360));
-        QColor a = tier;
-        a.setAlpha(70);
-        g.setColorAt(0, a);
-        g.setColorAt(1, QColor(0, 0, 0, 0));
-        p.fillRect(QRectF(0, 0, winW, winH), g);
-    }
-    const qreal X = frame.left(), Y = frame.center().y() - c.u(288), W = frame.width();
-    auto R = [&](qreal x, qreal y, qreal w, qreal h) { return QRectF(X + c.u(x), Y + c.u(y), c.u(w), c.u(h)); };
-    const qreal right = W / c.k - 24;   // the design's right edge in units (wider phones: wider)
-
-    // the page: a panel slid up a little as it opens
-    p.translate(0, c.u(18) * (1 - ease));
-    p.setOpacity(ease);
-    const QRectF panel = R(16, 12, right - 8, 552);
-    MenuStyle::Panel(p, c, panel, t);
-    if (keepRects) cardRect = panel;
-
-    // header: Caught! + NEW
-    MenuStyle::Font(p, c, 30);
-    MenuStyle::Text(p, R(44, 26, 300, 40), Qt::AlignLeft | Qt::AlignVCenter, "Caught!", t.title);
-    if (isNew)
-    {
-        const QRectF tag = R(190, 32, 232, 28);
-        QPainterPath tp;
-        tp.addRoundedRect(tag, c.u(14), c.u(14));
-        p.fillPath(tp, Duo::Green);
-        MenuStyle::Font(p, c, 15);
-        MenuStyle::Text(p, tag, Qt::AlignCenter, "NEW REGISTRATION", Duo::Edge);
-    }
-
-    // the Pokemon: its animated battle sprite on a soft platform, the tier word under it
-    const QPointF feet(X + c.u(206), Y + c.u(272));
-    {
-        QRadialGradient pg(feet, c.u(110));
-        QColor a = tier;
-        a.setAlpha(90);
-        pg.setColorAt(0, a);
-        pg.setColorAt(1, QColor(0, 0, 0, 0));
-        p.save();
-        p.translate(feet);
-        p.scale(1, 0.26);
-        p.translate(-feet);
-        p.setPen(Qt::NoPen);
-        p.setBrush(pg);
-        p.drawEllipse(feet, c.u(130), c.u(130));
-        p.restore();
-    }
-    if (spriteOk && !front.frames.empty())
-    {
-        const int f = front.frameAt(ms * 60 / 1000);
-        const QImage& img = front.frames[f];
-        const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-        const int k = std::max(1, int(std::floor(c.u(210) * dpr / std::max(48, front.box.height()))));
-        const qreal s = k / dpr;
-        p.save();
-        p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        const QPointF tl(std::round((feet.x() + front.box.left() * s) * dpr) / dpr, std::round((feet.y() + front.box.top() * s) * dpr) / dpr);
-        p.drawImage(QRectF(tl, QSizeF(img.width() * s, img.height() * s)), img);
-        p.restore();
-    }
-    if (mon.rarity > 0)
-    {
-        const QRectF tg = R(44, 80, 120, 26);
-        QPainterPath tp;
-        tp.addRoundedRect(tg, c.u(13), c.u(13));
-        p.fillPath(tp, tier);
-        MenuStyle::Font(p, c, 15);
-        MenuStyle::Text(p, tg, Qt::AlignCenter, AffixScreens::TierName(mon.rarity).toUpper(), Duo::Edge);
-    }
-
-    // its Pokedex entry, right of it
-    const qreal ix = 400, iw = right - ix - 20;
-    const int idx = dexIndex(mon.species, mon.form);
-    MenuStyle::Font(p, c, 32);
-    const QString nm = speciesName(mon.species);
-    MenuStyle::Text(p, R(ix, 74, iw, 40), Qt::AlignLeft | Qt::AlignVCenter, nm, t.text);
-    {
-        QFontMetricsF fm(p.font());
-        qreal nx = ix + fm.horizontalAdvance(nm) / c.k + 10;
-        if (mon.gender < 2)
-        {
-            MenuStyle::Text(p, R(nx, 74, 30, 40), Qt::AlignLeft | Qt::AlignVCenter, mon.gender ? QString(QChar(0x2640)) : QString(QChar(0x2642)),
-                            mon.gender ? Duo::Pink : Duo::Blue);
-            nx += 26;
-        }
-        if (mon.shiny) MenuStyle::Text(p, R(nx, 74, 30, 40), Qt::AlignLeft | Qt::AlignVCenter, QString(QChar(0x2605)), Duo::Amber);
-        const int no = mon.species < int(regional.size()) && regional[mon.species] != NotRegional ? regional[mon.species] : mon.species;
-        MenuStyle::Font(p, c, 18);
-        MenuStyle::Text(p, R(ix, 74, iw, 40), Qt::AlignRight | Qt::AlignVCenter, QString("No. %1").arg(no, 3, 10, QChar('0')), t.textDim);
-    }
-    MenuStyle::Font(p, c, 18);
-    QString cat = Line(categories, idx);
-    if (!cat.isEmpty() && !cat.contains("Pok")) cat += " Pokémon";
-    MenuStyle::Text(p, R(ix, 112, iw, 26), Qt::AlignLeft | Qt::AlignVCenter, cat, t.textDim);
-    // types (our symbols), height, weight
-    {
-        DuoSpeciesFacts ty;
-        qreal x = ix;
-        if (duo_data_species(u16(mon.species), &ty))
-            for (int k = 0; k < 2; k++)
-            {
-                const int type = ty.types[k];
-                if (k == 1 && type == ty.types[0]) break;
-                if (HasTypeSymbol(type)) TypeBadge(p, QPointF(X + c.u(x + 13), Y + c.u(156)), c.u(13), type);
-                else { p.setPen(Qt::NoPen); p.setBrush(TypeColour(type)); p.drawEllipse(QPointF(X + c.u(x + 13), Y + c.u(156)), c.u(11), c.u(11)); }
-                const QString tn = GameData::TypeName(type);
-                MenuStyle::Font(p, c, 17);
-                MenuStyle::Text(p, R(x + 32, 142, 120, 28), Qt::AlignLeft | Qt::AlignVCenter, tn, t.text);
-                x += 40 + QFontMetricsF(p.font()).horizontalAdvance(tn) / c.k + 14;
-            }
-        MenuStyle::Font(p, c, 17);
-        const QString hw = QString("HT %1    WT %2").arg(Line(heights, idx), Line(weights, idx));
-        MenuStyle::Text(p, R(ix, 142, iw, 28), Qt::AlignRight | Qt::AlignVCenter, hw, t.textDim);
-    }
-    // the entry (the ROM's own words), wrapped
-    {
-        QString e = Line(entries, idx);
-        e.replace('\n', ' ');
-        MenuStyle::Font(p, c, 17);
-        const QRectF er = R(ix, 180, iw, 64);
-        QPainterPath ep;
-        ep.addRoundedRect(er.adjusted(-c.u(10), -c.u(6), c.u(10), c.u(6)), c.u(10), c.u(10));
-        p.fillPath(ep, t.surfaceBand);
-        p.setPen(t.text);
-        p.drawText(er, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, e);
-    }
-    // level, nature, ability; then its affixes
-    {
-        MenuStyle::Font(p, c, 17);
-        const QString ab = GameData::AbilityName(mon.ability);
-        QString row = QString("Lv. %1  ·  %2").arg(mon.level).arg(NatureNames[mon.nature % 25]);
-        if (!ab.isEmpty()) row += "  ·  " + ab;
-        MenuStyle::Text(p, R(ix, 256, iw, 26), Qt::AlignLeft | Qt::AlignVCenter, row, t.text);
-        QStringList pre, suf;
-        for (int id : mon.prefixes) pre << affixName(id);
-        for (int id : mon.suffixes) suf << affixName(id);
-        if (!pre.isEmpty() || !suf.isEmpty())
-        {
-            MenuStyle::Font(p, c, 15);
-            qreal x = ix;
-            auto chip = [&](const QString& s, const QColor& col) {
-                const qreal w = QFontMetricsF(p.font()).horizontalAdvance(s) / c.k + 20;
-                if (x + w > ix + iw) return;
-                const QRectF r = R(x, 284, w, 24);
-                QPainterPath cp;
-                cp.addRoundedRect(r, c.u(12), c.u(12));
-                QColor fill = col;
-                fill.setAlpha(46);
-                p.fillPath(cp, fill);
-                p.setPen(QPen(col, std::max(1.0, c.u(1.5))));
-                p.drawPath(cp);
-                MenuStyle::Text(p, r, Qt::AlignCenter, s, col);
-                x += w + 8;
-            };
-            for (const QString& s : pre) chip(s, Duo::Blue);
-            for (const QString& s : suf) chip(s, Duo::Pink);
-        }
-    }
-
-    // the nickname: the field, Keep name, Done
-    const bool phoneKb = text.namingPhoneKeyboard();
-    const qreal fy = 330;
-    {
-        MenuStyle::Font(p, c, 15);
-        MenuStyle::Text(p, R(44, fy - 22, 300, 20), Qt::AlignLeft | Qt::AlignVCenter, "NICKNAME", t.textDim);
-        const QRectF fr = R(44, fy, right - 44 - 300, 44);
-        QPainterPath fp;
-        fp.addRoundedRect(fr, c.u(10), c.u(10));
-        p.fillPath(fp, t.surfaceRaised);
-        p.setPen(QPen(phase == Naming ? t.you : t.frame, std::max(1.5, c.u(2))));
-        p.drawPath(fp);
-        MenuStyle::Font(p, c, 26);
-        const bool typed = phase != Starting && nameLen > 0;
-        const QString shown = typed ? finalName : nm;
-        const QRectF tr = fr.adjusted(c.u(14), 0, -c.u(14), 0);
-        MenuStyle::Text(p, tr, Qt::AlignLeft | Qt::AlignVCenter, shown, typed ? t.text : t.textDim);
-        if (phase == Naming && (ms / 500) % 2 == 0)
-        {
-            const qreal cx = tr.left() + (typed ? QFontMetricsF(p.font()).horizontalAdvance(shown) + c.u(2) : 0);
-            p.fillRect(QRectF(cx, fr.center().y() - c.u(13), std::max(2.0, c.u(2.5)), c.u(26)), t.you);
-        }
-        MenuStyle::Font(p, c, 14);
-        if (phase == Naming)
-            MenuStyle::Text(p, R(44, fy + 46, right - 44 - 300, 18), Qt::AlignRight | Qt::AlignVCenter,
-                            QString("%1 / %2").arg(nameLen).arg(nameMax), t.textDim);
-        if (keepRects) fieldRect = fr;
-        // the buttons
-        const QRectF kr = R(right - 288, fy, 136, 44), dr = R(right - 144, fy, 136, 44);
-        if (phase != Finishing)
-        {
-            MenuStyle::Flat(p, c, kr, c.u(10), t);
-            MenuStyle::Font(p, c, 18);
-            MenuStyle::Text(p, kr, Qt::AlignCenter, "Keep name", t.text);
-            QPainterPath dp;
-            dp.addRoundedRect(dr, c.u(10), c.u(10));
-            p.fillPath(dp, t.primary);
-            MenuStyle::Text(p, dr, Qt::AlignCenter, "Done", t.onAccent);
-        }
-        if (keepRects) { keepRect = phase != Finishing ? kr : QRectF(); doneRect = phase != Finishing ? dr : QRectF(); }
-    }
-
-    // the keyboard (TextUI's keys), or what's happening
-    const QRectF kb = R(36, fy + 66, right - 28, 552 + 12 - (fy + 66) - 4);
-    if (phase == Naming && !phoneKb)
-    {
-        p.setOpacity(1);
-        text.paintNameKeys(p, kb);
-        p.setOpacity(ease);
-    }
-    else if (phase == Naming)
-    {
-        MenuStyle::Font(p, c, 17);
-        MenuStyle::Text(p, kb, Qt::AlignCenter, "Type the nickname on your keyboard", t.textDim);
-    }
-    else
-    {
-        QString msg;
-        if (phase == Starting) msg = "Getting things ready…";
-        else if (partyBefore >= 6) msg = QString("%1 was sent to the PC.").arg(nameLen > 0 ? finalName : nm);
-        else if (partyBefore >= 0) msg = QString("%1 joined your party!").arg(nameLen > 0 ? finalName : nm);
-        else msg = QString("%1 is yours!").arg(nameLen > 0 ? finalName : nm);
-        MenuStyle::Font(p, c, phase == Starting ? 17 : 24);
-        MenuStyle::Text(p, kb.adjusted(0, -c.u(20), 0, -c.u(20)), Qt::AlignCenter, msg, phase == Starting ? t.textDim : t.text);
-        Spinner(p, QPointF(kb.center().x(), kb.center().y() + c.u(36)), c.u(10), t.you);
-    }
-    // the controller / keys hint along the bottom
-    if (phase == Starting || phase == Naming)
-    {
-        MenuStyle::Font(p, c, 13);
-        const QString hint = phone ? QString("Tap the keys  ·  Done when ready")
-                                   : QString("Type a nickname  ·  A on OK / START = done  ·  A, A = keep the name");
-        MenuStyle::Text(p, R(44, 26, right - 44 - 8, 40), Qt::AlignRight | Qt::AlignVCenter, hint, t.textDim);
-    }
-    p.restore();
 }

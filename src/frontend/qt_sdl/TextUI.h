@@ -82,13 +82,18 @@ public:
     // keyboard wanted, and each key as last painted (window coordinates, code)
     struct KbInfo { int page = 0, sel = 0; bool pad = false, phone = false; std::vector<std::pair<QRectF, int>> keys; };
     KbInfo namingKeyboard();
+    // the keys' tap areas put back after a picture of another size (the caught screen's restoreHits)
+    void restoreKeyRects(const std::vector<std::pair<QRectF, int>>& keys) { std::lock_guard<std::mutex> lock(mutex); kbRects = keys; }
     // The caught screen (CaughtScreen.h, docs/MENUS.md "The caught screen") draws the name keyboard
-    // in its own layout: our keys in `area` (painting thread; tap areas as for the name card), the
-    // name typed so far (len characters of max; false = no name screen), and the controller's key
-    // put on OK (A twice keeps the name) when its name screen first shows
-    void paintNameKeys(QPainter& p, QRectF area);
+    // in its own layout: our keys in `area` (painting thread; tap areas as for the name card) as
+    // the name card has them (Full), ten across with no OK (Compact: the phone's nickname step,
+    // whose Done / Keep name are beside them), or none (Hidden: no keys to tap), the name typed so
+    // far (len characters of max; false = no name screen), and the controller's key put on OK (or
+    // the first key: Compact has no OK) with its highlight shown (`pad`) or not
+    enum class NameKeys { Hidden, Full, Compact };
+    void paintNameKeys(QPainter& p, QRectF area, NameKeys keys);
     bool namingText(QString& name, int& len, int& max);
-    void namingFocusOK();
+    void namingFocusOK(bool pad);
     // the event editor's "skip the introduction" (control port state): the boy / girl part
     // (choosing = waiting for Left / Right / A) and the name screen (whose name, typed so far)
     // who: 0 the boy / girl part, 1 the player alone, 2 Hugh (the rival's screens); cmd = the intro
@@ -359,6 +364,7 @@ private:
     void namingPad(melonDS::u32& mask);            // emulator thread, mutex held: D-pad / A / B / Start / L / R
     void kbPressCode(int code);                    // mutex held: one of our keys was pressed
     void paintKeyboard(QPainter& p, QRectF area);
+    bool kbCompact = false;                        // the caught screen's phone keys (NameKeys::Compact) as last painted
     int kbPage = 0;                                // the page shown: 0 ABC, 1 abc, 2 symbols
     int kbSel = 0;                                 // the controller's key (index into kbLayout(kbPage))
     int kbLetters = 0;                             // the letter page to go back to from the symbols (0 ABC, 1 abc)

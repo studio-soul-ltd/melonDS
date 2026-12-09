@@ -276,20 +276,13 @@ private:
     TitleScreen titleScreen{*this};   // (an App screen in the list: AppShell::screens)
 public:
     bool screenLocked() { std::lock_guard<std::mutex> lock(mutex); return titleScreen.up(); }   // the title screen: no screen switching
+    // the recorder's picture of the touch screen at `r`: what the visible screens show there
+    // (AppScreen::paintTouchPicture, back to front)
+    void paintTouchPicture(QPainter& p, const QRectF& r);
+    // where the window shows the DS screens (Screen.cpp, GUI thread): every screen in the list is
+    // told (AppScreen::dsLayout); redrawn when that changed which are visible
+    void setDsLayout(const AppDsLayout& l);
     // the window's screen layout: DS top-screen pixels -> window coordinates (GUI thread)
-    // Engine 9: the window shows the top screen alone (the summary / party affix screens draw only then)
-    // `on` = the top screen shows with no touch screen overlay over it (`overlay` = one is up), at `top`
-    // (window pixels)
-    // Engine 9: the party plates' tier words over a picture of the touch screen at `r` (the recorder)
-    void paintBottomAs(QPainter& p, const QRectF& r) { std::lock_guard<std::mutex> lock(mutex); if (!facts.inBattle) affixScreens.paintPlates(p, r); }
-    void setTopOnly(bool on, bool overlay, const QRectF& top, const QRectF& bottom)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        const bool was = affixScreens.shown();
-        affixScreens.setTopOnly(on, top, bottom);
-        touchOverlayUp = overlay;
-        if (was != affixScreens.shown()) stateVersion++;
-    }
     void setTopScreen(const QTransform& t, bool shown) { std::lock_guard<std::mutex> lock(mutex); topScreen = t; topScreenShown = shown; menus.setTopScreen(t, shown); battle.setTopScreen(t, shown); stateVersion++; }
     // the shape (width / height, 0 = not shown) each DS screen is shown at in the window, from the
     // screen layout; written into the game's IRONVIEW mailbox so its 3D cameras match
@@ -517,7 +510,7 @@ private:
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
-    CatchCardScreen catchCard{caught, textUI, battle};
+    CatchCardScreen catchCard{caught, textUI};
     TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview"};
     NewGameScreen newGameScreen{newGame, "new_game"};
     MenusScreen menusScreen{menus};

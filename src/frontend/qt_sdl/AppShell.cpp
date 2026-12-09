@@ -1609,6 +1609,25 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
     }
 }
 
+void AppShell::paintTouchPicture(QPainter& p, const QRectF& r)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    for (AppScreen* s : screens)
+        if (s->visible()) s->paintTouchPicture(p, r);
+}
+
+void AppShell::setDsLayout(const AppDsLayout& l)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    std::vector<bool> was;
+    was.reserve(screens.size());
+    for (const AppScreen* s : screens) was.push_back(s->visible());
+    for (AppScreen* s : screens) s->dsLayout(l);
+    touchOverlayUp = l.overlay;
+    for (size_t i = 0; i < screens.size(); i++)
+        if (screens[i]->visible() != was[i]) { stateVersion++; break; }
+}
+
 void AppShell::paint(QPainter& p, int winW, int winH)
 {
     std::lock_guard<std::mutex> lock(mutex);

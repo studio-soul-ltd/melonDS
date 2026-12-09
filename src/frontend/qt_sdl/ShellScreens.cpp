@@ -102,6 +102,8 @@ void AffixPlatesScreen::paint(QPainter& p, const AppView& v)
     if (v.asWindow()) affix.paintPlates(p);   // tier words on the party plates / the PC's box grid (touch screen)
 }
 
+void AffixPlatesScreen::paintTouchPicture(QPainter& p, const QRectF& touch) { affix.paintPlates(p, touch); }
+
 void AffixBoxScreen::paint(QPainter& p, const AppView& v)
 {
     // the PC: the shown Pokemon's tier over the top screen (a Recording: its own picture's)
@@ -138,6 +140,8 @@ bool AffixSummaryScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     return false;
 }
 
+void AffixSummaryScreen::dsLayout(const AppDsLayout& l) { affix.setTopOnly(l.topAlone(), l.top, l.touch); }
+
 // --- Bianca's demo -----------------------------------------------------------------------------
 
 bool ChampionScreen::visible() const { return demo.showing(); }
@@ -169,10 +173,11 @@ bool CatchCardScreen::wantsTurbo() const { return caught.turbo(); }
 u32 CatchCardScreen::version() const { return caught.version(); }
 bool CatchCardScreen::animating() { return caught.animating(); }
 
-void CatchCardScreen::paint(QPainter& p, const AppView& v)
-{
-    caught.paint(p, v.winW, v.winH, v.phone, battle.rosa(), text, v.asWindow());
-}
+void CatchCardScreen::paint(QPainter& p, const AppView& v) { caught.paint(p, v.winW, v.winH, v.phone, text); }
+void CatchCardScreen::saveHits() { caught.saveHits(text); }
+void CatchCardScreen::restoreHits() { caught.restoreHits(text); }
+
+void CatchCardScreen::paintTouchPicture(QPainter& p, const QRectF& touch) { caught.paintBackdrop(p, touch); }
 
 bool CatchCardScreen::press(QPoint at) { return caught.click(at.x(), at.y(), text); }   // (its keys: typed when lifted)
 void CatchCardScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
@@ -181,9 +186,7 @@ bool CatchCardScreen::key(int qtKey, const QString& typed) { return caught.typeK
 
 bool CatchCardScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
 {
-    if (!caught.shown()) return false;
-    if (caught.naming()) text.gamepad(mask);   // its keyboard (the text overlay's)
-    caught.pad(mask);
+    caught.pad(mask, text);   // (the nickname step: the text overlay's keyboard)
     return false;   // (a cover: nobody behind is asked; the mask as left goes to the game)
 }
 
