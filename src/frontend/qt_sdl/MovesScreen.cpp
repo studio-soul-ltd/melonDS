@@ -256,7 +256,7 @@ void MovesScreen::step(NDS* nds, u32 playerState)
             {
                 bool same = true;
                 for (int k = 0; k < 4; k++) same = same && m.known[k].move == mon.known[k].move && m.known[k].pp == mon.known[k].pp;
-                if (!same) { mon.known[0] = m.known[0]; mon.known[1] = m.known[1]; mon.known[2] = m.known[2]; mon.known[3] = m.known[3]; ver++; }
+                if (!same) { for (int k = 0; k < 4; k++) mon.known[k] = m.known[k]; ver++; }
             }
         }
     }
