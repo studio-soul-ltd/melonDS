@@ -299,7 +299,7 @@ void OpeningView::tick()
     QElapsedTimer draw;
     draw.start();
     adapt(pixels);
-    const QSize want(std::max(64, int(pixels.width() * renderScale + 0.5f)), std::max(36, int(pixels.height() * renderScale + 0.5f)));
+    const QSize want(std::max(64, int(std::lround(pixels.width() * renderScale))), std::max(36, int(std::lround(pixels.height() * renderScale))));
     if (!fbo || fbo->size() != want)
     {
         delete fbo;
@@ -345,13 +345,13 @@ void OpeningView::readState(float at, QSize size, bool playing)
     if (s.isEmpty()) return;
     const QJsonObject o = QJsonDocument::fromJson(s).object();
     std::vector<Opening::Card> cards;
-    for (const QJsonValue& v : o["cards"].toArray())
+    for (const auto& v : o["cards"].toArray())
     {
         const QJsonObject c = v.toObject();
         cards.push_back({c["kind"].toString(), float(c["opacity"].toDouble()), c["line"].toString(), c["small"].toString()});
     }
     std::vector<Opening::Actor> actors;
-    for (const QJsonValue& v : o["actors"].toArray())
+    for (const auto& v : o["actors"].toArray())
     {
         const QJsonObject a = v.toObject();
         const QJsonArray r = a["rect"].toArray();
@@ -360,7 +360,7 @@ void OpeningView::readState(float at, QSize size, bool playing)
     }
     std::vector<Opening::Cue> cues;
     if (playing)   // (a held moment plays no music)
-        for (const QJsonValue& v : o["music"].toArray())
+        for (const auto& v : o["music"].toArray())
         {
             const QJsonObject c = v.toObject();
             const bool play = c["cue"].toString() == "play";

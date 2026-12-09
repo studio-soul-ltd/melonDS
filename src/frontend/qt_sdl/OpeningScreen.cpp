@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <QDir>
 #include <QFile>
@@ -77,7 +78,7 @@ QString OpeningScreen::play(const QString& name)
         if (path.isEmpty()) return QString("no opening/%1 or src/opening/%1 beside the ROM's folder").arg(file);
     }
     if (!QFileInfo::exists(path)) return "no such file: " + path;
-    wantFile = path;
+    wantFile = std::move(path);
     return QString();
 }
 
