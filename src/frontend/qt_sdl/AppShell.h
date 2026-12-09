@@ -166,13 +166,9 @@ public:
     bool typeKey(const QString& text, int qtKey);   // the name screen, the co-op room code
     // a frame capture (IronControl::Capture) finished: "Saved N frames" by the round button
     void noteFrames(bool ok, int frames, const std::string& dir);
-    bool namingName(QString& name) { return textUI.namingName(name); }
-    bool namingPhoneKeyboard() { return textUI.namingPhoneKeyboard(); }   // the name screen's keyboard key was pressed (Android)
-    void namingPhoneKeyboardOff() { textUI.namingPhoneKeyboardOff(); }
     void namingPadTest(melonDS::u32 buttons) { textUI.namingPadTest(buttons); }   // tests (control port naming_pad)
     NameKeyboard::Info namingKeyboard() { return textUI.namingKeyboard(); }
     TextUI::IntroInfo introInfo() { return textUI.introInfo(); }
-    void setKeyboardTop(int y) { textUI.setKeyboardTop(y); }
     // Emulator thread, after frame() and before the keys reach the DS: while the panel is up it
     // takes the D-pad (move the highlight), A (press it) and B (Back) out of `mask` (active low).
     void gamepad(melonDS::NDS* nds, melonDS::u32& mask);

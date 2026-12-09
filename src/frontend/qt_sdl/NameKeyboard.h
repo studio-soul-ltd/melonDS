@@ -9,9 +9,12 @@
     typed queues here as the game's codes; tapGame turns it into taps on the game's own
     bottom-screen keyboard (its page switched first).
 
-    Two layouts: Full (11 units across, QWERTY letters with digits on top, a symbols page with the
-    game's pictures, Shift / page / Space / Delete / OK) and Compact (ten across, A-J / K-T / U-Z,
-    then abc|ABC / 1?! / Space / Delete; the symbols and pictures on pages of their own; no OK).
+    Two layouts, by the device: a PC's full keys (11 units across, QWERTY letters with digits on
+    top, a symbols page with the game's pictures, Shift / page / Space / Delete / OK) and a phone's
+    flat keys (Android or IRON_PHONE_LAYOUT: TouchControls::PhoneLayout; Playwright's mock-up
+    PhoneName: ten across, A-J / K-T / U-Z, then abc|ABC / 1?! / Space / Delete; the symbols and
+    pictures on pages of their own; no OK: the screen's Done is beside them). A phone types names
+    on these keys only (no phone keyboard).
 
     Threads: every call is made with TextUI's mutex held (TextUI locks it). `version` is TextUI's
     stateVersion: a change here repaints the overlay.
@@ -38,18 +41,15 @@ public:
     // a key's tap area (window coordinates) and code, as last painted
     using Rects = std::vector<std::pair<QRectF, int>>;
     // tests (control port state): the page, the controller's key and whether its highlight shows,
-    // the phone keyboard wanted, and each key as last painted
-    struct Info { int page = 0, sel = 0; bool pad = false, phone = false; Rects keys; };
-    enum class Layout { Full, Compact };
+    // the phone's flat keys, and each key as last painted
+    struct Info { int page = 0, sel = 0; bool pad = false, flat = false; Rects keys; };
 
     // How a game code is shown: the game's own symbols (♂ ♀ … the pictures) as Unicode
     // look-alikes (+ VS15: a text symbol, not a colour emoji); anything else is itself
     static QString Glyph(char16_t code);
-    // the phone's own keyboard key: on Android, and on a PC with IRON_PHONE_LAYOUT (pictures)
-    static bool PhoneKeys();
 
-    // A new name screen: capitals first, no controller highlight, the full keys, no phone
-    // keyboard, and no taps for a moment (it is found while still fading in)
+    // A new name screen: capitals first, no controller highlight, the device's keys, and no
+    // taps for a moment (it is found while still fading in)
     void reset();
 
     // typing (GUI thread): a PC / phone keyboard's key (text = what it types; true = used); the
@@ -66,18 +66,13 @@ public:
     // tests (control port naming_pad): buttons pressed as the controller would (3 frames, 3 up)
     void padTest(melonDS::u32 buttons) { tests.push_back(buttons); }
 
-    // the caught screen's choice of keys (the controller's key stays where it was)
-    void setLayout(Layout layout);
-    // the controller's key put on OK (Compact: the first key), its highlight shown or not
+    // the controller's key put on OK (the flat keys: the first key), its highlight shown or not
     void focusOK(bool padShown);
     bool padShown() const { return padOn; }
-    // Android: the phone's own keyboard is wanted (its key was pressed) / was dismissed
-    bool phoneWanted() const { return phone; }
-    void phoneOff();
+    bool flat() const { return compact; }   // the phone's flat keys (else a PC's full ones)
 
-    // painting (painting thread): the full keys on a DuoCard in `area`; `paint` = the layout
-    // chosen (Compact: flat keys on the caller's card)
-    void paintFull(QPainter& p, QRectF area);
+    // painting (painting thread) in `area`: a PC's keys on a DuoCard of their own, a phone's
+    // flat on the caller's card (its 4 rows: the area 194 design pixels tall or in proportion)
     void paint(QPainter& p, QRectF area);
     void clearRects() { rects.clear(); }
     void shiftRects(QPointF by);
@@ -91,26 +86,26 @@ public:
     bool touchMove(int x, int y);
     bool touchUp(int x, int y, int nameLen);
 
-    Info info() const { return {page, sel, padOn, phone, rects}; }
+    Info info() const { return {page, sel, padOn, compact, rects}; }
 
 private:
-    // One key: row, x from / to (units), code: >= 0 a character, else Delete / OK / Phone /
-    // Shift, Page - p = show page p. Characters go into `typed` as a PC keyboard's do.
+    // One key: row, x from / to (units), code: >= 0 a character, else Delete / OK / Shift,
+    // Page - p = show page p. Characters go into `typed` as a PC keyboard's do.
     struct Cell { int row; qreal x0, x1; int code; };
-    static constexpr int Delete = -1, OK = -2, Phone = -3, Shift = -4, Page = -10;
+    static constexpr int Delete = -1, OK = -2, Shift = -4, Page = -10;
     std::vector<Cell> layout(int pg) const;
     int rows() const { return compact ? 4 : 5; }   // layout's rows (the last = the function keys)
     int find(const std::vector<Cell>& cells, int row, qreal x) const;   // the cell in `row` nearest x
     void press(int code, int nameLen);
+    void paintFull(QPainter& p, QRectF area);
     void paintFlat(QPainter& p, QRectF area);
 
     melonDS::u32& version;
-    bool compact = false;                          // Layout::Compact
-    int page = 0;                                  // the page shown: 0 ABC, 1 abc, 2 symbols, 3 pictures (Compact only)
+    bool compact = false;                          // the phone's flat keys (reset(): the device's)
+    int page = 0;                                  // the page shown: 0 ABC, 1 abc, 2 symbols, 3 pictures (the flat keys only)
     int sel = 0;                                   // the controller's key (index into layout(page))
     int letters = 0;                               // the letter page to go back to from the symbols (0 ABC, 1 abc)
     bool padOn = false;                            // the controller was used on this screen: its highlight shows
-    bool phone = false;                            // Android: the phone's own keyboard is wanted
     melonDS::u32 held = 0;
     int holdFrames = 0;
     std::deque<melonDS::u32> tests;                // padTest's presses still to make

@@ -12,6 +12,7 @@
 #include "NameKeyboard.h"
 #include "PanelStyle.h"
 #include "MenuScreens.h"
+#include "TouchControls.h"
 
 using namespace melonDS;
 
@@ -74,7 +75,7 @@ constexpr std::u16string_view KbPictures = u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹�
 constexpr std::u16string_view KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
                                                  KbPictures.substr(0, 11), KbPictures.substr(11)};
 constexpr qreal KbUnits = 11, KbCompactUnits = 10;
-// the compact keys (Layout::Compact, the caught screen on a phone; Playwright's mock-up
+// the compact keys (a phone's flat keys, every name screen; Playwright's mock-up
 // build/mockups/caught/PhoneName, 2026-12-08): ten across, three rows, then four function keys.
 // One entry per page: its rows, each key's width (units; the rows centred) and the bottom row's
 // first two keys: `left` -1 = Shift, 0 = back to the letters; `second` = the page it opens.
@@ -106,21 +107,12 @@ QString NameKeyboard::Glyph(char16_t c)
     return QString(QChar(c));
 }
 
-bool NameKeyboard::PhoneKeys()
-{
-#ifdef __ANDROID__
-    return true;
-#else
-    static const bool phone = qEnvironmentVariableIsSet("IRON_PHONE_LAYOUT");
-    return phone;
-#endif
-}
-
 void NameKeyboard::reset()
 {
     page = letters = 0;
     sel = 0;
-    padOn = phone = compact = false;
+    padOn = false;
+    compact = TouchControls::PhoneLayout();
     touch.on = false;
     settle = 0;
 }
@@ -171,25 +163,6 @@ void NameKeyboard::tapGame(int gamePage, std::deque<std::pair<int, int>>& taps)
     }
 }
 
-// (CaughtScreen.h) the caught screen's choice of keys: the controller's key stays where it was
-// (the nearest key in the other layout)
-void NameKeyboard::setLayout(Layout l)
-{
-    const bool c = l == Layout::Compact;
-    if (c == compact) return;
-    const std::vector<Cell> was = layout(page);
-    compact = c;
-    if (compact) phone = false;              // a phone's nickname: our keys only, never its own keyboard
-    else if (page == 3) page = 2;            // (the full symbols page holds the pictures too)
-    if (sel >= 0 && sel < (int)was.size())
-    {
-        const Cell& cell = was[sel];
-        const int i = find(layout(page), std::min(cell.row, rows() - 1), (cell.x0 + cell.x1) / 2);
-        sel = i >= 0 ? i : 0;
-    }
-    version++;
-}
-
 void NameKeyboard::focusOK(bool padShown)
 {
     const std::vector<Cell> cells = layout(page);
@@ -198,11 +171,6 @@ void NameKeyboard::focusOK(bool padShown)
         if (cells[i].code == OK) sel = i;
     padOn = padShown;
     version++;
-}
-
-void NameKeyboard::phoneOff()
-{
-    if (phone) { phone = false; version++; }
 }
 
 void NameKeyboard::shiftRects(QPointF by)
@@ -265,7 +233,7 @@ std::vector<NameKeyboard::Cell> NameKeyboard::layout(int pg) const
             }
         }
         // bottom row, four keys: Shift or the letters; the next page; Space; Delete. No OK (the
-        // step's Done) and no phone keyboard (a phone's nickname: our keys only)
+        // screen's Done)
         v.push_back({3, 0, 2.5, cp.left < 0 ? Shift : Page - 0});
         v.push_back({3, 2.5, 5, Page - cp.second});
         v.push_back({3, 5, 7.5, ' '});
@@ -291,11 +259,9 @@ std::vector<NameKeyboard::Cell> NameKeyboard::layout(int pg) const
             }
         }
     }
-    // bottom row: the other page, the phone's keyboard (Android), Space, Delete, OK
-    qreal x = 2;
+    // bottom row: the other page, Space, Delete, OK
     v.push_back({4, 0, 2, KbLettersPage(pg) ? Page - 2 : Page - 0});
-    if (PhoneKeys()) { v.push_back({4, 2, 3.5, Phone}); x = 3.5; }
-    v.push_back({4, x, 6.5, ' '});
+    v.push_back({4, 2, 6.5, ' '});
     v.push_back({4, 6.5, 8.5, Delete});
     v.push_back({4, 8.5, KbUnits, OK});
     return v;
@@ -320,7 +286,6 @@ void NameKeyboard::press(int code, int nameLen)
     int to = -1;
     if (code == Shift) to = page == 0 ? 1 : 0;
     else if (code <= Page) to = Page - code == 0 ? letters : Page - code;
-    else if (code == Phone) phone = true;
     else if ((int)typed.size() < 32)
     {
         typed.push_back(code);   // a character, Delete or OK, as tapGame reads them
@@ -357,7 +322,7 @@ void NameKeyboard::pad(u32& mask, bool nameUp, int nameLen)
         if (testTimer < 3) now |= tests.front();
         if (++testTimer >= 6) { tests.pop_front(); testTimer = 0; }
     }
-    if (!nameUp || phone) { held = now; holdFrames = 0; return; }
+    if (!nameUp) { held = now; holdFrames = 0; return; }
     u32 edge = now & ~held;
     const u32 rep = now & (Pad | BtnB);
     if (rep && rep == (held & (Pad | BtnB)))
@@ -440,7 +405,6 @@ void NameKeyboard::paintFull(QPainter& p, QRectF area)
         bool on = false, symbol = false;
         if (c.code == Shift) { label = "Shift"; base = PanelStyle::Duo::Blue; on = page == 0; }
         else if (c.code <= Page) { label = c.code == Page ? "ABC" : "#+="; base = PanelStyle::Duo::Blue; }
-        else if (c.code == Phone) { label = QString::fromUtf16(u"⌨"); base = PanelStyle::Duo::Blue; symbol = true; }
         else if (c.code == Delete) { label = "Delete"; base = PanelStyle::Duo::Pink; }
         else if (c.code == OK) { label = "OK"; base = PanelStyle::Duo::Green; }
         else if (c.code == ' ') label = "Space";

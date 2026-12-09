@@ -1314,13 +1314,7 @@ bool TextUI::clickAt(int x, int y)
 {
     if (state.naming.valid)
     {
-        for (const auto& c : namingRects)
-            if (c.first.contains(x, y))
-            {
-                if (c.second == 0) keyboard.typeDelete();
-                else keyboard.typeOK();
-                return true;
-            }
+        if (namingDone.contains(x, y)) keyboard.typeOK();
         return true;   // the name card takes every click
     }
     if (state.starter.valid)
@@ -1584,8 +1578,7 @@ bool TextUI::wantsPoint(int x, int y)
     if (selectionNoLock()) return true;   // the on-screen controls are hidden: every touch is the screen's
     for (const QRectF& r : rowRects) if (r.contains(x, y)) return true;
     for (const auto& c : gridRects) if (c.first.contains(x, y)) return true;
-    if (state.naming.valid)
-        for (const auto& c : namingRects) if (c.first.contains(x, y)) return true;
+    if (state.naming.valid && namingDone.contains(x, y)) return true;
     if (state.starter.valid && (safeRect.isEmpty() || safeRect.contains(x, y)))
         for (const auto& c : starterRects) if (c.first.contains(x, y)) return true;
     if (state.intro.valid)
@@ -2128,7 +2121,7 @@ void TextUI::paintScene(QPainter& p, int winW, int winH, const QRectF& safe)
         for (auto& c : bagCells) c.first.translate(safeOff);
         for (auto& c : bagTabs) c.first.translate(safeOff);
         for (auto& c : bagMenuRows) c.first.translate(safeOff);
-        for (auto& c : namingRects) c.first.translate(safeOff);
+        namingDone.translate(safeOff);
         keyboard.shiftRects(safeOff);
         for (auto& c : introButtons) c.first.translate(safeOff);
         fieldPopups.shiftRects(safeOff);
@@ -2208,7 +2201,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
 
     gridRects.clear();
     bagCells.clear(); bagTabs.clear(); bagMenuRows.clear();
-    namingRects.clear();
+    namingDone = QRectF();
     keyboard.clearRects();
     introButtons.clear();
     if (!introDone) introRects.clear();
@@ -2984,21 +2977,6 @@ int TextUI::touchRequest(int& x, int& y)
     return r;
 }
 
-bool TextUI::namingName(QString& name)
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    if (!state.naming.valid) return false;
-    name = state.naming.name;
-    name.remove(QChar(0xFE0E));   // (NameKeyboard::Glyph's text-symbol marks: the phone keyboard counts characters)
-    return true;
-}
-
-bool TextUI::namingPhoneKeyboard()
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    return state.naming.valid && keyboard.phoneWanted();
-}
-
 NameKeyboard::Info TextUI::namingKeyboard()
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -3011,19 +2989,13 @@ void TextUI::restoreKeyRects(const NameKeyboard::Rects& keys)
     keyboard.restoreRects(keys);
 }
 
-void TextUI::setNameKeys(NameKeyboard::Layout keys)
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    keyboard.setLayout(keys);
-}
-
 // (CaughtScreen.h) our keys where the caught screen wants them
 void TextUI::paintNameKeys(QPainter& p, QRectF area)
 {
     std::lock_guard<std::mutex> lock(mutex);
     keyboard.clearRects();
-    namingRects.clear();
-    if (area.isEmpty() || !state.naming.valid || keyboard.phoneWanted()) return;
+    namingDone = QRectF();
+    if (area.isEmpty() || !state.naming.valid) return;
     keyboard.paint(p, area);
 }
 
@@ -3049,12 +3021,6 @@ void TextUI::namingPadTest(u32 buttons)
     keyboard.padTest(buttons);
 }
 
-void TextUI::namingPhoneKeyboardOff()
-{
-    std::lock_guard<std::mutex> lock(mutex);
-    keyboard.phoneOff();
-}
-
 TextUI::IntroInfo TextUI::introInfo()
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -3077,6 +3043,7 @@ TextUI::IntroInfo TextUI::introInfo()
     i.rival = state.naming.rival;
     i.species = state.naming.species;
     i.name = state.naming.name;
+    i.done = namingDone;
     return i;
 }
 
@@ -4529,47 +4496,12 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
     }
 }
 
-void TextUI::paintNaming(QPainter& p, int winW, int winH)
+// Who is being named, in `box` (whole device pixels): a starter's picture (a Pokemon's nickname,
+// from the ROM: as tall as the box) or the trainer (the player, Hugh: his battle intro once when
+// the card shows, then he stands, feet on the box's foot). Returns the width drawn (0: none).
+qreal TextUI::paintNamingWho(QPainter& p, const QRectF& box, bool centred)
 {
-    syncRomPictures();
     const Naming& nm = state.naming;
-    // our keyboard is drawn unless the phone's own keyboard was asked for (2026-11-28)
-    const bool keys = !keyboard.phoneWanted();
-    const qreal margin = std::max<qreal>(6, winH * 0.025);
-    qreal s = panelScale(winH);
-    if (keys) s = std::min(s, (winH * 0.29 - margin) / 92.0);   // the card keeps the top ~30%: no buttons, the keys have them
-    const int unit = std::max(1, int(s + 0.5));
-    if (!fullBackdrop && nm.rival)
-    {
-        const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        paintRivalBackdrop(p, winW, winH, nowMs);
-    }
-    else if (!fullBackdrop)
-    {
-        QLinearGradient bg(0, 0, 0, winH);
-        bg.setColorAt(0, QColor(40, 84, 150));
-        bg.setColorAt(0.4, QColor(22, 28, 44));
-        bg.setColorAt(1, QColor(14, 16, 24));
-        p.fillRect(QRectF(0, 0, winW, winH), bg);
-    }
-
-    // the card: portrait on the left, the name on the right; centred above the phone keyboard
-    // when it's up (it covers the lower part of the screen)
-    const qreal kbTop = keyboardTop - safeOff.y();
-    const qreal availH = (keyboardTop > 0 && kbTop > winH / 4 && kbTop < winH) ? kbTop : winH;
-    qreal cw = std::min<qreal>(winW - 20 * s, (nm.species ? 400 : 330) * s),   // (wider for "What do you want to name ...?")
-           ch = keys ? 92 * s : std::min<qreal>(availH - 12 * s, 150 * s);
-    QRectF card(winW / 2 - cw / 2, keys ? margin : availH / 2 - ch / 2, cw, ch);
-    QPainterPath cp;
-    cp.addRoundedRect(card, 10 * s, 10 * s);
-    p.fillPath(cp, QColor(250, 250, 252, 248));
-    p.setPen(QPen(QColor(96, 112, 136), std::max(1.5, 1.2 * s)));
-    p.drawPath(cp);
-
-    qreal left = card.left() + 12 * s;
-    int who = nm.species ? -1 : nm.rival ? 2 : nm.gender;
-    // a Pokemon's nickname: its picture when there is one (the starters, from the ROM)
-    const QImage* mon = nullptr;
     if (nm.species)
     {
         static const std::pair<int, const char*> pics[] = {{495, "snivy"}, {498, "tepig"}, {501, "oshawott"}};
@@ -4577,39 +4509,90 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
             if (pics[k].first == nm.species)
             {
                 loadStarterImages(0);
-                if (!starterImg[k].isNull()) mon = &starterImg[k];
+                const QImage& mon = starterImg[k];
+                if (mon.isNull()) return 0;
+                const qreal h = box.height(), w = h * mon.width() / mon.height();
+                p.save();
+                p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                p.drawImage(QRectF(centred ? box.center().x() - w / 2 : box.left(), box.top(), w, h), mon);
+                p.restore();
+                return w;
             }
+        return 0;
     }
-    if (mon)
+    const int who = nm.rival ? 2 : nm.gender;
+    if (who < 0 || who > 2) return 0;
+    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const QImage* img = trainerFrame(who, playCard.elapsed(who, now), now);
+    if (!img) return 0;
+    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    // whole, inside the box (2026-12-03: was 112% of the card's height, the head stuck out over its top)
+    const int k = std::max(1, int(std::floor(box.height() * dpr / img->height())));
+    const qreal w = img->width() * k / dpr, h = img->height() * k / dpr;
+    DrawSprite(p, *img, QPointF(centred ? box.center().x() - w / 2 : box.left(), box.bottom() - h), k, dpr);
+    return w;
+}
+
+// The backdrop behind a name card: Hugh's red, else blue to dark (unless the caller filled it)
+void TextUI::paintNamingBackdrop(QPainter& p, int winW, int winH)
+{
+    if (fullBackdrop) return;
+    if (state.naming.rival)
     {
-        qreal h = ch * 0.8, w = h * mon->width() / mon->height();
+        const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        paintRivalBackdrop(p, winW, winH, nowMs);
+        return;
+    }
+    QLinearGradient bg(0, 0, 0, winH);
+    bg.setColorAt(0, QColor(40, 84, 150));
+    bg.setColorAt(0.4, QColor(22, 28, 44));
+    bg.setColorAt(1, QColor(14, 16, 24));
+    p.fillRect(QRectF(0, 0, winW, winH), bg);
+}
+
+QString TextUI::namingQuestion() const
+{
+    const Naming& nm = state.naming;
+    return nm.species ? QString("What do you want to name %1?").arg(SpeciesOr(nm.species, QString("it")))
+         : nm.rival   ? QString("What's his name?")
+                      : QString("What's your name?");
+}
+
+// The name screen on a PC: a small name card along the top (who, the question, the name read
+// back from the game with a caret and the count, a hint) and our full keys below it (2026-11-28)
+void TextUI::paintNaming(QPainter& p, int winW, int winH)
+{
+    syncRomPictures();
+    if (keyboard.flat()) { paintNamingPhone(p, winW, winH); return; }
+    const Naming& nm = state.naming;
+    const qreal margin = std::max<qreal>(6, winH * 0.025);
+    // the card keeps the top ~30% (no buttons: the keys have them)
+    const qreal s = std::min(panelScale(winH), (winH * 0.29 - margin) / 92.0);
+    const int unit = std::max(1, int(s + 0.5));
+    paintNamingBackdrop(p, winW, winH);
+
+    // the card: who on the left, the name on the right
+    const qreal cw = std::min<qreal>(winW - 20 * s, (nm.species ? 400 : 330) * s),   // (wider for "What do you want to name ...?")
+                ch = 92 * s;
+    QRectF card(winW / 2 - cw / 2, margin, cw, ch);
+    QPainterPath cp;
+    cp.addRoundedRect(card, 10 * s, 10 * s);
+    p.fillPath(cp, QColor(250, 250, 252, 248));
+    p.setPen(QPen(QColor(96, 112, 136), std::max(1.5, 1.2 * s)));
+    p.drawPath(cp);
+
+    qreal left = card.left() + 12 * s;
+    {
         p.save();
-        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        p.drawImage(QRectF(card.left() + 10 * s, card.center().y() - h / 2, w, h), *mon);
+        p.setClipPath(cp);
+        const QRectF box = nm.species ? QRectF(card.left() + 10 * s, card.center().y() - ch * 0.4, 0, ch * 0.8)
+                                      : QRectF(card.left() + 8 * s, card.top() + 5 * s, 0, ch - 10 * s);
+        if (const qreal w = paintNamingWho(p, box, false)) left = card.left() + w + (nm.species ? 20 : 18) * s;
         p.restore();
-        left = card.left() + w + 20 * s;
-    }
-    if (who >= 0 && who <= 2)
-    {
-        // its battle intro once when the card shows, then it stands; whole device pixels per DS pixel
-        const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        if (const QImage* img = trainerFrame(who, playCard.elapsed(who, now), now))
-        {
-            const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-            // whole, inside the card (2026-12-03: was 112% of its height, the head stuck out over its top)
-            const int k = std::max(1, int(std::floor((ch - 10 * s) * dpr / img->height())));
-            const qreal w = img->width() * k / dpr, h = img->height() * k / dpr;
-            p.save();
-            p.setClipPath(cp);
-            DrawSprite(p, *img, QPointF(card.left() + 8 * s, card.bottom() - 5 * s - h), k, dpr);
-            p.restore();
-            left = card.left() + w + 18 * s;
-        }
     }
     QFont big = pixelFont(unit), small = pixelFont(std::max(1, unit * 2 / 3)), name = pixelFont(unit * 2);
     qreal right = card.right() - 12 * s;
-    const QString title = nm.species ? QString("What do you want to name %1?").arg(SpeciesOr(nm.species, QString("it")))
-                        : nm.rival ? QString("What's his name?") : QString("What's your name?");
+    const QString title = namingQuestion();
     {
         // the title in the pixel font, scaled down only if it still doesn't fit
         QFont tf = big;
@@ -4639,32 +4622,68 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     p.setPen(QColor(120, 128, 146));
     p.drawText(QRectF(left, field.bottom() + 2 * s, right - left, 12 * s), Qt::AlignRight | Qt::AlignVCenter,
                QString("%1 / %2").arg(nm.len).arg(nm.max));
-    QString hint;
-    if (keys && keyboard.padShown()) hint = "A type  B delete  L shift  R symbols  START OK";
-    else if (keys) hint = NameKeyboard::PhoneKeys() ? "Tap the keys below" : "Type, or click the keys below";
-    else hint = "Type on the keyboard";
+    const QString hint = keyboard.padShown() ? "A type  B delete  L shift  R symbols  START OK" : "Type, or click the keys below";
     p.drawText(QRectF(left, field.bottom() + 2 * s, right - left, 12 * s), Qt::AlignLeft | Qt::AlignVCenter, hint);
-    if (keys)
-    {
-        // the keyboard: below the card, to the window's foot
-        QRectF area(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin);
-        keyboard.paintFull(p, area);
-        return;
-    }
-
-    // buttons: Delete, Done
-    const char* labels[2] = {"Delete", "Done"};
-    qreal bw = (right - left - 8 * s) / 2, bh = 22 * s, by = card.bottom() - bh - 10 * s;
-    for (int i = 0; i < 2; i++)
-    {
-        QRectF b(left + i * (bw + 8 * s), by, bw, bh);
-        QPainterPath bp;
-        bp.addRoundedRect(b, bh / 2, bh / 2);
-        p.fillPath(bp, i == 1 ? QColor(40, 104, 224) : QColor(226, 230, 238));
-        p.setFont(big);
-        p.setPen(i == 1 ? Qt::white : TextColor);
-        p.drawText(b, Qt::AlignCenter, QString(labels[i]) + (i == 0 ? "  ⌫" : "  ↵"));
-        namingRects.push_back({b, i});
-    }
+    // the keyboard: below the card, to the window's foot
+    keyboard.paint(p, QRectF(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin));
 }
 
+// The name screen on a phone (card ku0k6y6i): the caught screen's nickname step's look
+// (Playwright's mock-up build/mockups/caught/PhoneName, CaughtScreen::paintName): one DuoCard of
+// 776 x 362 design pixels (the 844 x 390 design less its margins) scaled into the window; left
+// the name box and our flat keys, right the question, who is being named and Done (the keys have
+// no OK; START is Done too). Colours: the Duo tokens; text never under MenuStyle::PhoneTextMin.
+void TextUI::paintNamingPhone(QPainter& p, int winW, int winH)
+{
+    using namespace PanelStyle;
+    const Naming& nm = state.naming;
+    paintNamingBackdrop(p, winW, winH);
+    const qreal W = 776, H = 362;
+    const qreal s = std::min(winW / 844.0, winH / 390.0);
+    const QRectF card(winW / 2.0 - W * s / 2, winH / 2.0 - H * s / 2, W * s, H * s);
+    auto R = [&](qreal x, qreal y, qreal w, qreal h) { return QRectF(card.x() + x * s, card.y() + y * s, w * s, h * s); };
+    const qreal minPx = MenuStyle::PhoneTextMin();
+    auto font = [&](qreal px) { QFont f; SetGameFont(f, int(std::max(minPx, px * s))); return f; };
+    auto rounded = [&](const QRectF& r, qreal radius, const QColor& fill, const QColor& line, qreal width) {
+        QPainterPath path;
+        path.addRoundedRect(r, radius, radius);
+        p.fillPath(path, fill);
+        p.setPen(QPen(line, width));
+        p.drawPath(path);
+    };
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    DuoCard(p, card, 18 * s, 255);
+    rounded(card, 18 * s, Qt::transparent, Duo::Line, std::max<qreal>(1, s));
+
+    // left: the name box (the name read back from the game, a caret, the count) and our keys
+    const qreal colR = 150, left = 14, right = W - 14 - colR - 12;
+    const QRectF box = R(left, 16, right - left, 48);
+    rounded(box, 12 * s, Duo::Card, Duo::Blue, 2 * s);
+    const QRectF tr = box.adjusted(16 * s, 0, -16 * s, 0);
+    const QFont nameFont = font(22), countFont = font(13);
+    p.setFont(nameFont);
+    p.setPen(Duo::Text);
+    p.drawText(tr, Qt::AlignLeft | Qt::AlignVCenter, nm.name);
+    const QFontMetricsF nfm(nameFont);
+    if (nm.len < nm.max)
+        p.fillRect(QRectF(tr.left() + nfm.horizontalAdvance(nm.name) + 2 * s, box.center().y() - nfm.height() * 0.4, std::max<qreal>(2, 2 * s), nfm.height() * 0.8), Duo::Text);
+    p.setFont(countFont);
+    p.setPen(Duo::Dim);
+    p.drawText(tr, Qt::AlignRight | Qt::AlignVCenter, QString("%1 / %2").arg(nm.len).arg(nm.max));
+    keyboard.paint(p, R(left, 76, right - left, H - 76 - 14));
+
+    // right: the question, who, Done
+    const qreal cx = W - 14 - colR;
+    p.setFont(font(17));
+    p.setPen(Duo::Text);
+    p.drawText(R(cx, 12, colR, 60), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, namingQuestion());
+    const QRectF done = R(cx, H - 14 - 56, colR, 56);
+    paintNamingWho(p, R(cx, 76, colR, (done.top() - card.top()) / s - 76 - 10), true);
+    rounded(done, 12 * s, Tint(Duo::Card, Duo::Blue, 0.2), Duo::Blue, 2 * s);
+    p.setFont(font(17));
+    p.setPen(Duo::Text);
+    p.drawText(done, Qt::AlignCenter, "Done");
+    namingDone = done;
+    p.restore();
+}

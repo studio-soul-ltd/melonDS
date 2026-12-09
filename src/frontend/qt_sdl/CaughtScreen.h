@@ -39,10 +39,10 @@
          a row that opens its description (battle_data.tsv's A lines, AffixScreens::affixOf);
       3. Nickname: a PC gets a text box with the species' name shown selected (typing replaces
          it: the game's name starts empty) and no keys until the controller is used (then the
-         name card's keys under the box); a phone gets our keys ten across (TextUI::NameKeys::
-         Compact: flat keys in the card, set when the step opens or the name screen comes; the
-         symbols page leads to a page of the game's pictures) with Done / Keep name beside them;
-         only these keys type (a tap on the name box does nothing: no phone keyboard).
+         name card's keys under the box); a phone gets our keys ten across (NameKeyboard's flat
+         phone keys, as every name screen on a phone: flat keys in the card; the symbols page
+         leads to a page of the game's pictures) with Done / Keep name beside them; only these
+         keys type (a tap on the name box does nothing: no phone keyboard).
     Keys typed or A / Done pressed while Starting are kept and replayed when the name screen comes.
     Game-code battles (IRON_ENGINE_BATTLES=0) go the same way (same procs). IRON_NO_CAUGHT=1 = off
     (the game's own screens, as before).
@@ -136,7 +136,6 @@ private:
     QString category() const;         // "the Devious Pokemon"
     static const QString& Line(const std::vector<QString>& v, int i);   // a text file's line i ("" past its end)
     static const char* NatureName(int nature);
-    static TextUI::NameKeys nameKeys();
     void start(melonDS::NDS* nds, melonDS::u32 setup);
     void sendKeep(TextUI& text, bool keep);
     void nameScreenUp(TextUI& text, int len);   // Starting -> Naming

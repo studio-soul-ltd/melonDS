@@ -26,8 +26,6 @@
 #include <QPainter>
 #include <QElapsedTimer>
 #include <QGuiApplication>
-#include <QInputMethod>
-#include <QInputMethodEvent>
 #include <QTimer>
 #ifdef __ANDROID__
 #include <QJniObject>
@@ -73,80 +71,6 @@ const int kLogoWidth = 192;
 
 
 #ifdef __ANDROID__
-// Duotone: the name screen draws its own keys; its keyboard key (2026-11-28) asks for the phone's
-// own keyboard instead, and what that types goes to the name card like a PC keyboard
-// (AppShell::typeKey: letters, Backspace, Enter = Done). Suggestions are off so each letter
-// is committed at once; the card moves above the keyboard. Closing the phone's keyboard (its
-// back / hide key) brings our keys back.
-void ScreenPanel::imeCheck()
-{
-    QString name;
-    bool up = emuInstance->appShell.namingName(name) && emuInstance->appShell.namingPhoneKeyboard();
-    QInputMethod* im = QGuiApplication::inputMethod();
-    if (up != imeUp)
-    {
-        imeUp = up;
-        setAttribute(Qt::WA_InputMethodEnabled, up);
-        imeSeen = false;
-        if (up)
-        {
-            setFocus(Qt::OtherFocusReason);
-            imeName = name;
-            im->update(Qt::ImQueryAll);
-            im->show();
-        }
-        else
-        {
-            im->hide();
-            emuInstance->appShell.setKeyboardTop(0);
-        }
-    }
-    if (!up) return;
-    if (im->isVisible()) imeSeen = true;
-    else if (imeSeen)
-    {
-        // dismissed: our keys again (the next imeCheck sees it's no longer wanted)
-        imeSeen = false;
-        emuInstance->appShell.namingPhoneKeyboardOff();
-        return;
-    }
-    if (name != imeName) { imeName = name; im->update(Qt::ImSurroundingText | Qt::ImCursorPosition | Qt::ImAnchorPosition); }
-    QRectF kb = im->keyboardRectangle();
-    int top = (im->isVisible() && kb.height() > 0) ? (int)mapFromGlobal(kb.topLeft().toPoint()).y() : 0;
-    emuInstance->appShell.setKeyboardTop(top);
-}
-
-QVariant ScreenPanel::inputMethodQuery(Qt::InputMethodQuery query) const
-{
-    if (!imeUp) return QWidget::inputMethodQuery(query);
-    switch (query)
-    {
-    case Qt::ImEnabled: return true;
-    case Qt::ImHints: return (int)(Qt::ImhNoPredictiveText | Qt::ImhSensitiveData);
-    case Qt::ImSurroundingText: return imeName;
-    case Qt::ImCursorPosition:
-    case Qt::ImAnchorPosition: return (int)imeName.size();
-    case Qt::ImEnterKeyType: return (int)Qt::EnterKeyDone;
-    case Qt::ImCursorRectangle: return QRect(width() / 2, height() / 4, 1, 20);
-    default: return QWidget::inputMethodQuery(query);
-    }
-}
-
-void ScreenPanel::inputMethodEvent(QInputMethodEvent* event)
-{
-    if (!imeUp) { event->ignore(); return; }
-    // a delete before the cursor comes as a replacement of the text before it
-    if (event->replacementStart() < 0 && event->replacementLength() > 0)
-        for (int i = 0; i < std::min<int>(-event->replacementStart(), event->replacementLength()); i++)
-            emuInstance->appShell.typeKey(QString(), Qt::Key_Backspace);
-    QString text = event->commitString();
-    if (text.contains('\n')) { text.remove('\n'); if (!text.isEmpty()) emuInstance->appShell.typeKey(text, 0); emuInstance->appShell.typeKey(QString(), Qt::Key_Return); }
-    else if (!text.isEmpty()) emuInstance->appShell.typeKey(text, 0);
-    event->accept();
-}
-#endif
-
-#ifdef __ANDROID__
 // Duotone: the phone's screen stays on while a game runs (FLAG_KEEP_SCREEN_ON on the activity's
 // window), so it never times out mid battle, in a cutscene or while played with a controller; the
 // flag is cleared when the game is paused (or not running) and Android drops it by itself when
@@ -178,9 +102,8 @@ ScreenPanel::ScreenPanel(QWidget* parent) : QWidget(parent)
 #ifdef __ANDROID__
     showTouchControls = true;   // Duotone: no keyboard or gamepad on a phone
     {
-        QTimer* ime = new QTimer(this);
-        connect(ime, &QTimer::timeout, this, [this] {
-            imeCheck();
+        QTimer* tick = new QTimer(this);   // every 100 ms
+        connect(tick, &QTimer::timeout, this, [this] {
             // the cutout and rounded corners (TouchControls::ReadAndroidInsets): at once, then
             // about once a second (turning the phone over moves the cutout to the other side)
             if (insetTicks-- <= 0)
@@ -191,7 +114,7 @@ ScreenPanel::ScreenPanel(QWidget* parent) : QWidget(parent)
             }
             keepScreenOnCheck();
         });
-        ime->start(100);
+        tick->start(100);
     }
 #else
     // Duotone tests / trying the phone's controls on a PC: the on-screen buttons and stick shown
@@ -721,9 +644,6 @@ void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpd
             if (emuInstance->appShell.click(x, y))
             {
                 pointerOnPanel = true;
-#ifdef __ANDROID__
-                if (imeUp) QGuiApplication::inputMethod()->show();   // dismissed: a tap brings it back
-#endif
                 continue;
             }
             if (layout.GetTouchCoords(x, y, false))

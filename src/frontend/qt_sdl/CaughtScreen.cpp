@@ -13,7 +13,6 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "TextUI.h"
-#include "TouchControls.h"
 
 using namespace melonDS;
 
@@ -77,9 +76,6 @@ std::vector<QString> TextFile(const u8* narc, u32 n, int file)
 }  // namespace
 
 // ---------------------------------------------------------------- data
-
-// a phone's keys are the compact ones, ten across beside Done / Keep name
-TextUI::NameKeys CaughtScreen::nameKeys() { return TouchControls::PhoneLayout() ? TextUI::NameKeys::Compact : TextUI::NameKeys::Full; }
 
 const QString& CaughtScreen::Line(const std::vector<QString>& v, int i)
 {
@@ -348,8 +344,7 @@ void CaughtScreen::nameScreenUp(TextUI& text, int len)
 {
     phase = Naming;
     namingFrames = 0;
-    text.setNameKeys(nameKeys());   // (TextUI started this name screen on the full keys)
-    text.namingFocusOK(padUsed && step == Step::Name);   // (the controller: A on OK = Done; Compact: the first key)
+    text.namingFocusOK(padUsed && step == Step::Name);   // (the controller: A on OK = Done; a phone's flat keys: the first key)
     for (int i = 0; i < len; i++) text.typeKey(QString(), Qt::Key_Backspace);
     for (const auto& [k, s] : early) text.typeKey(s, k);
     early.clear();
@@ -394,13 +389,9 @@ void CaughtScreen::go(Step to, bool byPad, TextUI& text)
     if (to == Step::Name)
     {
         heldOff = ~lastMask & 0xFFF;
-        // our keys and the controller's key on OK (Compact: the first key), shown when the
+        // our keys and the controller's key on OK (a phone's flat keys: the first key), shown when the
         // controller opened the step (still Starting: nameScreenUp does it)
-        if (phase == Naming)
-        {
-            text.setNameKeys(nameKeys());
-            text.namingFocusOK(byPad);
-        }
+        if (phase == Naming) text.namingFocusOK(byPad);
     }
     ver++;
 }

@@ -117,16 +117,9 @@ protected:
     void startSlide(int dir);
     void slideTick();
 #ifdef __ANDROID__
-    // Duotone: the phone keyboard types on the name screen
-    bool imeUp = false;
-    bool imeSeen = false;   // the phone keyboard has been seen up since it was asked for
-    QString imeName;
-    void imeCheck();
     int insetTicks = 0;   // ticks until the phone's cutout / corners are read again
     bool keepScreenOn = false;   // FLAG_KEEP_SCREEN_ON set (a game running: keepScreenOnCheck)
     void keepScreenOnCheck();
-    QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
-    void inputMethodEvent(QInputMethodEvent* event) override;
 #endif
     int pointerId = -1;           // the finger used as pointer (overlays / DS touch screen)
     bool pointerOnDS = false;     // ...and it is touching the DS screen

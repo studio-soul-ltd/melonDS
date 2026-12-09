@@ -1023,7 +1023,9 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                     QJsonArray keys;
                     for (const auto& k : kb.keys)
                         keys.append(QJsonArray{k.second, int(k.first.center().x()), int(k.first.center().y())});
-                    nm["kb"] = QJsonObject{{"page", kb.page}, {"sel", kb.sel}, {"pad", kb.pad}, {"phone", kb.phone}, {"keys", keys}};
+                    nm["kb"] = QJsonObject{{"page", kb.page}, {"sel", kb.sel}, {"pad", kb.pad}, {"flat", kb.flat}, {"keys", keys}};
+                    if (!in.done.isEmpty())   // a phone's name card's Done (its centre)
+                        nm["done"] = QJsonArray{int(in.done.center().x()), int(in.done.center().y())};
                 }
                 o["naming"] = nm;
                 if (in.choiceSet >= 0)   // the starter's (set 0) / the gift's (set 1) choice screen (tests)

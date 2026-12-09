@@ -70,12 +70,6 @@ public:
     void drag(int x, int y);
     void release(int x, int y);
     void wheel(int steps);
-    // the name screen is up (GUI thread): its name so far, for the phone keyboard
-    bool namingName(QString& name);
-    // Android: the name screen wants the phone's own keyboard (its keyboard key was pressed);
-    // Off = it was dismissed (the on-screen keys come back)
-    bool namingPhoneKeyboard();
-    void namingPhoneKeyboardOff();
     // tests (control port naming_pad): DS buttons as the controller would press them on the
     // name keyboard (each held 3 frames, then 3 up; the control port's own presses reach the
     // game after the overlay has read the buttons)
@@ -85,16 +79,11 @@ public:
     // the keys' tap areas put back after a picture of another size (the caught screen's restoreHits)
     void restoreKeyRects(const NameKeyboard::Rects& keys);
     // The caught screen (CaughtScreen.h, docs/MENUS.md "The caught screen") draws the name keyboard
-    // in its own layout. setNameKeys (any thread) picks the keys: the name card's (Full, as every
-    // new name screen starts) or ten across with no OK (Compact: the phone's nickname step, whose
-    // Done / Keep name are beside them; flat keys in the caught card, no card of their own; no
-    // phone keyboard: a phone types nicknames on these keys only).
+    // in its own layout (the device's keys, as on every name screen: NameKeyboard.h).
     // paintNameKeys only paints them in `area` (painting thread; tap areas as for the name card;
     // an empty area = none to tap). namingText: the name typed so far (len characters of max;
     // false = no name screen); namingFocusOK: the controller's key put on OK (or the first key:
-    // Compact has no OK), its highlight shown (`pad`) or not.
-    using NameKeys = NameKeyboard::Layout;
-    void setNameKeys(NameKeys keys);
+    // a phone's flat keys have no OK), its highlight shown (`pad`) or not.
     void paintNameKeys(QPainter& p, QRectF area);
     bool namingText(QString& name, int& len, int& max);
     void namingFocusOK(bool pad);
@@ -110,11 +99,10 @@ public:
                        QRectF area, message, keyboard;          // as last painted: the text's area, the message box, the name keyboard (window coordinates; tests)
                        std::vector<std::pair<QRectF, int>> buttons;   // the intro's big buttons as last painted (window coordinates; 0 Boy, 1 Girl, 2 OK, 3 Yes, 4 No; tests)
                        bool naming = false, rival = false; int species = 0; QString name;
+                       QRectF done;                             // a phone's name card's Done as last painted (empty: none; tests)
                        // the starter's / the gift's choice screen (tests): set 0 starter / 1 gift, -1 none; sel = its cursor; step = the starter's psel step / the gift's phase
                        int choiceSet = -1, choiceSel = 0, choiceStep = 0; bool choiceChosen = false, choiceOpen = false; };
     IntroInfo introInfo();
-    // the phone keyboard's top edge in window pixels (0 = no keyboard): the name card moves above it
-    void setKeyboardTop(int y) { keyboardTop = y; }
     // emulator thread, after frame(): the touch the overlay wants on the bottom screen this
     // frame (name screen typing): 1 = press at x, y; 0 = release; -1 = leave it to the player
     int touchRequest(int& x, int& y);
@@ -341,6 +329,10 @@ private:
     long long genderLastMs = 0;
     bool genderAnimating = false;                 // a fade is running: version() keeps changing
     void paintNaming(QPainter& p, int winW, int winH);
+    void paintNamingPhone(QPainter& p, int winW, int winH);   // a phone's name card (the caught screen's PhoneName look)
+    void paintNamingBackdrop(QPainter& p, int winW, int winH);
+    qreal paintNamingWho(QPainter& p, const QRectF& box, bool centred);
+    QString namingQuestion() const;
     bool readIntro(melonDS::NDS* nds, Intro& in);
     bool readNaming(melonDS::NDS* nds, Naming& nm);
     void namingInput(melonDS::NDS* nds);           // emulator thread: typed keys -> taps (NameKeyboard::tapGame)
@@ -350,7 +342,6 @@ private:
     melonDS::u32 lastIntroCmd = 0;                 // the intro's last command (whose name is being entered)
     Intro introShown;                              // the last intro screen drawn, held through the script's
     int introHold = 0;                             // jumps between screens (frames left)
-    int keyboardTop = 0;
     QRectF safeRect;                               // the safe area (window coordinates; empty = all of it)
     QPointF safeOff;                               // where the safe area starts (paint offset)
     bool fullBackdrop = false;                     // paintNaming: the caller filled the backdrop
@@ -417,7 +408,8 @@ private:
     int romPicsVer = 0, romPicsUsed = 0;
     void renderRomPictures(melonDS::NDS* nds);
     void syncRomPictures();
-    std::vector<std::pair<QRectF, int>> introRects, namingRects;   // painting thread
+    std::vector<std::pair<QRectF, int>> introRects;   // painting thread
+    QRectF namingDone;                             // painting thread: a phone's name card's Done (empty: none)
     // the boy / girl screen's touch buttons (painting thread, window coordinates): 0 Boy, 1 Girl,
     // 2 OK; 3 Yes, 4 No (any Yes / No during the intro, drawn large instead of the game's menu)
     std::vector<std::pair<QRectF, int>> introButtons;
