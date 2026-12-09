@@ -153,6 +153,49 @@ protected:
 private:
     int w, h;
 };
+
+// panel_shot's device: a window as the phone paints it (AndroidGLView, a QOpenGLWidget). The
+// painter's device() is the window, w x h window units at the image's density, and its pixels
+// land in the image (dpr times bigger), as a widget's land in its backing store. A test picture
+// then sees what the phone does: a screen that sized itself from p.device() as an image of device
+// pixels covered a third of the phone at density 3 (2026-12-09, the Rare Pokemon pages' dim).
+class WindowDevice : public QPaintDevice
+{
+public:
+    WindowDevice(QImage& img, int w, int h) : img(img), w(w), h(h) {}
+    // (QPainter::begin paints on redirected()'s device, the image, with that image's engine)
+    QPaintEngine* paintEngine() const override { return img.paintEngine(); }
+protected:
+    int metric(PaintDeviceMetric m) const override
+    {
+        const qreal dpr = img.devicePixelRatio();
+        switch (m)
+        {
+        case PdmWidth: return w;
+        case PdmHeight: return h;
+        case PdmWidthMM: return img.widthMM();
+        case PdmHeightMM: return img.heightMM();
+        case PdmNumColors: return img.colorCount();
+        case PdmDepth: return img.depth();
+        case PdmDpiX: return img.logicalDpiX();
+        case PdmDpiY: return img.logicalDpiY();
+        case PdmPhysicalDpiX: return img.physicalDpiX();
+        case PdmPhysicalDpiY: return img.physicalDpiY();
+        case PdmDevicePixelRatio: return int(dpr);
+        case PdmDevicePixelRatioScaled: return int(dpr * devicePixelRatioFScale());
+        case PdmDevicePixelRatioF_EncodedA: case PdmDevicePixelRatioF_EncodedB: return encodeMetricF(m, dpr);
+        default: return QPaintDevice::metric(m);
+        }
+    }
+    QPaintDevice* redirected(QPoint* offset) const override
+    {
+        if (offset) *offset = QPoint();
+        return &img;
+    }
+private:
+    QImage& img;
+    int w, h;
+};
 }
 
 namespace IronControl
@@ -1195,13 +1238,15 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             int w = c["w"].toInt(1280), h = c["h"].toInt(720);
             // dpr: device pixels per window unit (a Retina Mac 2, the user's phone ~2.75): the image
-            // is w x h units at that density, painted as the window paints it (laid out in units)
+            // is w x h units at that density, painted as the window paints it (laid out in units, the
+            // painter's device the window: WindowDevice)
             const qreal dpr = std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0);
             QImage img(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)), QImage::Format_ARGB32_Premultiplied);
             img.setDevicePixelRatio(dpr);
             img.fill(c["transparent"].toBool() ? QColor(0, 0, 0, 0) : QColor(0, 0, 0));   // transparent: to lay over a screenshot
             {
-                QPainter p(&img);
+                WindowDevice window(img, w, h);
+                QPainter p(&window);
                 // controls: the phone's on-screen buttons under the overlays, as the phone shows them
                 // (ScreenPanel's paint: not while an overlay hides them)
                 if (c["controls"].toBool() && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
