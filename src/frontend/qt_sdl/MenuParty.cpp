@@ -354,7 +354,7 @@ public:
         const Layout L = layout(c);
         Hits hits;
         p.setRenderHint(QPainter::Antialiasing);
-        MenuStyle::Dim(p, c.screen);
+        MenuStyle::Dim(p, c);
         MenuStyle::Panel(p, c, L.panel, t);
 
         // header: the title in the Pokemon accent (the X menu's icon), the hints
@@ -1198,7 +1198,7 @@ private:
     {
         Layout M = L;
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
-        MenuStyle::Dim(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.5);
+        MenuStyle::Shade(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.5);
         const qreal cx = c.phone ? 640 : 512;
         const QRectF box = M.at(cx - 300, 70, 600, 440);
         hits.modalBox = box;
@@ -1249,7 +1249,7 @@ private:
     {
         Layout M = L;
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
-        MenuStyle::Dim(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.5);
+        MenuStyle::Shade(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.5);
         const qreal cx = c.phone ? 640 : 512;
         const QRectF box = M.at(cx - 230, 170, 460, 220);
         hits.modalBox = box;

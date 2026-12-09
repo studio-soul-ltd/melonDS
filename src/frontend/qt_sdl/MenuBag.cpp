@@ -457,7 +457,7 @@ public:
         const Layout L = layout(c);
         Hits hits;
         p.setRenderHint(QPainter::Antialiasing);
-        MenuStyle::Dim(p, c.screen);
+        MenuStyle::Dim(p, c);
         MenuStyle::Panel(p, c, L.panel, t);
 
         // header: the title in the player's colour, the pocket (phone), the name and the money
@@ -1248,7 +1248,7 @@ private:
         Layout M = L;
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
         const BagDb& db = Db();
-        MenuStyle::Dim(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.5);
+        MenuStyle::Shade(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.5);
         const qreal cx = c.phone ? 640 : 512;
         if (modal == SortMenu)
         {

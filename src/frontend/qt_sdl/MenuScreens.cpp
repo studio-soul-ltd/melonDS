@@ -483,9 +483,14 @@ void Panel(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t)
     p.restore();
 }
 
-void Dim(QPainter& p, const QRectF& window, qreal amount)
+void Dim(QPainter& p, const Canvas& c, qreal amount)
 {
-    p.fillRect(window, QColor(10, 12, 18, int(255 * amount)));
+    Shade(p, c.screen, amount);
+}
+
+void Shade(QPainter& p, const QRectF& r, qreal amount)
+{
+    p.fillRect(r, QColor(10, 12, 18, int(255 * amount)));
 }
 
 void Focus(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const Theme& t)

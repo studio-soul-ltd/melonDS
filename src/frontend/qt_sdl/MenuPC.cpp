@@ -401,7 +401,7 @@ public:
         if (crt)
         {
             const qreal dimK = offAt >= 0 ? std::max(0.0, 1 - (now - offAt) / qreal(OffMs)) : std::min(1.0, (now - onAt) / 200.0);
-            MenuStyle::Dim(p, c.screen, 0.8 * dimK);
+            MenuStyle::Dim(p, c, 0.8 * dimK);
             if (sy <= 0.01)
             {
                 // just the beam: a thin line in the Duotone blue -> pink, glowing

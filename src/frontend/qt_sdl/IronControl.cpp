@@ -173,8 +173,9 @@ protected:
         {
         case PdmWidth: return w;
         case PdmHeight: return h;
-        case PdmWidthMM: return img.widthMM();
-        case PdmHeightMM: return img.heightMM();
+        // (the window's size at its own dots per inch, as a widget's: units, not the image's pixels)
+        case PdmWidthMM: return qRound(w * 25.4 / img.logicalDpiX());
+        case PdmHeightMM: return qRound(h * 25.4 / img.logicalDpiY());
         case PdmNumColors: return img.colorCount();
         case PdmDepth: return img.depth();
         case PdmDpiX: return img.logicalDpiX();

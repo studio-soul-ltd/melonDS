@@ -372,7 +372,7 @@ public:
         Hits hits;
         hits.panel = L.panel;
         p.setRenderHint(QPainter::Antialiasing);
-        MenuStyle::Dim(p, c.screen);
+        MenuStyle::Dim(p, c);
         MenuStyle::Panel(p, c, L.panel, t);
         if (view == Entry) paintEntry(p, c, t, L, hits);
         else paintList(p, c, t, L, hits);

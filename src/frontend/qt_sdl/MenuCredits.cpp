@@ -912,7 +912,7 @@ public:
         Hits H;
         lastK = c.k;
         p.setRenderHint(QPainter::Antialiasing);
-        Dim(p, c.screen);
+        Dim(p, c);
         const qreal ox = c.area.center().x() - c.u(c.phone ? 640 : 512), oy = c.top576();
         const qreal E = c.extraH();   // (height past the 576 design: to the body, the strip on the bottom)
         auto at = [&](qreal x, qreal y, qreal w, qreal hh) { return QRectF(ox + c.u(x), oy + c.u(y), c.u(w), c.u(hh)); };

@@ -415,7 +415,7 @@ public:
         const QColor accent = MenuStyle::OwnPalette() != 0 && MenuStyle::SettingsPage() ? t.title : t.accent(AccentOptions);   // (Settings in a colour direction: its row's)
         Hits H;
         p.setRenderHint(QPainter::Antialiasing);
-        Dim(p, c.screen);
+        Dim(p, c);
         const qreal ox = c.area.center().x() - c.u(c.phone ? 640 : 512), oy = c.top576();
         const qreal E = c.extraH();   // (height past the 576 design: to the rows, the strip on the bottom)
         auto at = [&](qreal x, qreal y, qreal w, qreal hh) { return QRectF(ox + c.u(x), oy + c.u(y), c.u(w), c.u(hh)); };

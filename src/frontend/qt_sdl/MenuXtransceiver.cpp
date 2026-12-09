@@ -277,7 +277,7 @@ private:
         const Theme& t = host.theme();
         const QRectF card = incomingRect(c);
         const std::vector<QRectF> B = buttons(c);
-        MenuStyle::Dim(p, c.area.adjusted(-4000, -4000, 4000, 4000), 0.85);
+        MenuStyle::Dim(p, c, 0.85);
         MenuStyle::Panel(p, c, card, t);
         Caption(p, c, QRectF(card.left() + c.u(28), card.top() + c.u(20), card.width() - c.u(56), c.u(18)), t, "XTRANSCEIVER");
         // the ring: three arcs that pulse (about twice a second)
