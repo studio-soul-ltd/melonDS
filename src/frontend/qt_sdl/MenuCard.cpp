@@ -151,11 +151,10 @@ public:
         d.card = card;
         d.rank = b[3];
         d.badges = u16at(0x08);
-        for (int i = 0; i < 8; i++)
         {
-            const u16 ch = u16(u16at(0x0A + 2 * i));
-            if (ch == 0xFFFF || ch == 0) break;
-            d.name += QChar(ch);
+            u16 name[9] = {};
+            for (int i = 0; i < 8; i++) name[i] = u16(u16at(0x0A + 2 * i));
+            d.name = GameData::Name(name, 8);
         }
         d.money = u32at(0x20);
         d.dex = u32at(0x24);

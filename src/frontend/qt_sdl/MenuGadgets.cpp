@@ -227,18 +227,6 @@ int Navigate(const std::vector<QRectF>& rects, int from, int dx, int dy)
     return best;
 }
 
-QString GameName(const MenuReader& r, u32 addr, int max)
-{
-    QString s;
-    for (int i = 0; i < max && MenuReader::ram(addr); i++)
-    {
-        const u16 ch = r.rd16(addr + 2 * i);
-        if (ch == 0xFFFF || ch == 0) break;
-        s += QChar(ch);
-    }
-    return s;
-}
-
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 
 void CoopFeed(CoopSession& coop, const std::string& partnersFile)

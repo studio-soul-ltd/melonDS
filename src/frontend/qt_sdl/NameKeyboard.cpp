@@ -10,6 +10,7 @@
 #include <QPainterPath>
 
 #include "NameKeyboard.h"
+#include "GameData.h"
 #include "PanelStyle.h"
 #include "MenuScreens.h"
 #include "TouchControls.h"
@@ -35,23 +36,6 @@ const char16_t* const GameKeys[3][5] = {
     {u",.:;!?   ⑭⑮  ", u"“”‘'()       ", u"⑬･~#%+-*/=   ",
      u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹  ",
      u"⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃  "}};
-// How a game code is shown: the game's own symbols (its font draws them; ours has none) as
-// Unicode look-alikes, picked from the Others page's pictures. Anything else is itself.
-const std::pair<char16_t, const char16_t*> NameGlyphs[] = {
-    {0x2486, u"PK"}, {0x2487, u"MN"}, {0x246D, u"♂"}, {0x246E, u"♀"}, {0x246C, u"…"}, {0xFF65, u"·"},
-    {0x2474, u"◎"}, {0x2475, u"○"}, {0x2476, u"□"}, {0x2477, u"△"}, {0x2478, u"◇"},
-    {0x246F, u"♠"}, {0x2471, u"♥"}, {0x2472, u"♦"}, {0x2470, u"♣"}, {0x2473, u"★"},
-    {0x2479, u"♪"}, {0x247A, u"☀"}, {0x247B, u"☁"}, {0x247C, u"☂"}, {0x247D, u"☃"},
-    {0x247E, u"☺"}, {0x247F, u"☻"}, {0x2480, u"⊙"}, {0x2481, u"☹"}, {0x2484, u"Zz"},
-    {0x2482, u"⤴"}, {0x2483, u"⤵"}};
-// a typed character (a PC / phone keyboard's, or our keys' look-alike) -> the game's code
-char16_t GameCode(char32_t c)
-{
-    for (const auto& g : NameGlyphs)
-        if (QString::fromUtf16(g.second) == QString::fromUcs4(&c, 1)) return g.first;
-    if (c == 0x2019) return '\'';   // a phone's curly apostrophe
-    return c < 0x10000 ? char16_t(c) : 0;
-}
 // The cell that types `code`, on page `prefer` if it has one (no page switch), else the first
 // page that does
 bool GameKeyFor(char16_t code, int prefer, int& page, int& row, int& col)
@@ -95,18 +79,6 @@ const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnStart = 1 << 3, BtnRight = 1 << 4, Bt
           BtnDown = 1 << 7, BtnR = 1 << 8, BtnL = 1 << 9, BtnY = 1 << 11;
 }  // namespace
 
-QString NameKeyboard::Glyph(char16_t c)
-{
-    for (const auto& g : NameGlyphs)
-        if (g.first == c)
-        {
-            // + VS15: drawn as a text symbol, not a colour emoji (macOS / Android would)
-            QString s = QString::fromUtf16(g.second);
-            return s.size() == 1 && s[0].unicode() >= 0x2190 ? s + QChar(0xFE0E) : s;
-        }
-    return QString(QChar(c));
-}
-
 NameKeyboard::NameKeyboard(u32& version) : version(version), isFlat(TouchControls::PhoneLayout()) {}
 
 void NameKeyboard::reset()
@@ -149,7 +121,7 @@ void NameKeyboard::tapGame(int gamePage, std::deque<std::pair<int, int>>& taps)
         if (c == Delete) { taps.push_back(TapDelete); typed.pop_front(); return; }
         if (c == OK) { taps.push_back(TapOK); typed.pop_front(); return; }
         int pg = -1, row = -1, col = -1;
-        if (!GameKeyFor(GameCode(char32_t(c)), gamePage, pg, row, col)) { typed.pop_front(); continue; }   // no such key: skip
+        if (!GameKeyFor(GameData::GlyphCode(char32_t(c)), gamePage, pg, row, col)) { typed.pop_front(); continue; }   // no such key: skip
         if (pg != gamePage && pageTries < 3)
         {
             taps.push_back(TapPage[pg]);
@@ -412,7 +384,7 @@ void NameKeyboard::paintFull(QPainter& p, QRectF area)
         else if (c.code == ' ') label = "Space";
         else
         {
-            label = Glyph(char16_t(c.code));
+            label = GameData::Glyph(char16_t(c.code));
             symbol = c.code >= 0x2400 || c.code == 0xFF65;
         }
         const bool pressed = touch.on && touch.code == c.code;
@@ -465,13 +437,13 @@ void NameKeyboard::paintFlat(QPainter& p, QRectF area)
         const QFont* font = &small;
         if (c.code == Shift) label = page == 0 ? "abc" : "ABC";
         else if (c.code == Page - 2) label = QString::fromUtf8("1 ? !");
-        else if (c.code == Page - 3) { label = Glyph(u'⑳') + ' ' + Glyph(u'⑹'); font = &sym; }
+        else if (c.code == Page - 3) { label = GameData::Glyph(u'⑳') + ' ' + GameData::Glyph(u'⑹'); font = &sym; }
         else if (c.code <= Page) label = letters == 1 ? "abc" : "ABC";
         else if (c.code == Delete) { label = QString::fromUtf16(u"⌫"); font = &sym; }
         else if (c.code == ' ') label = "Space";
         else
         {
-            label = Glyph(char16_t(c.code));
+            label = GameData::Glyph(char16_t(c.code));
             font = c.code >= 0x2400 || c.code == 0xFF65 ? &sym : &big;
         }
         QColor fill = c.row == 3 ? Duo::Card : Duo::Card2;

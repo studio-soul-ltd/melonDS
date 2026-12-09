@@ -287,12 +287,7 @@ QString TeamPreview::speciesName(unsigned sp) const
 QString TeamPreview::ourName(int i) const
 {
     const auto& m = info.ours[i];
-    if (m.nick[0])
-    {
-        int n = 0;
-        while (n < 10 && m.nick[n]) n++;
-        return QString::fromUtf16(reinterpret_cast<const char16_t*>(m.nick), n);
-    }
+    if (m.nick[0]) return GameData::Name(m.nick, 10);
     return speciesName(m.species);
 }
 

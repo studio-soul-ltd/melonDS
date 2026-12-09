@@ -93,12 +93,7 @@ public:
         if (u32 tc = r.d32(SaveData::OffTrainerCard); MenuReader::ram(tc)) { d.money = r.rd32(tc); d.badges = r.rd32(tc + 4); }
         if (u32 pi = r.d32(SaveData::OffPlayerInfo); MenuReader::ram(pi))
         {
-            for (int i = 0; i < 8; i++)
-            {
-                const u16 ch = r.rd16(pi + 2 * i);
-                if (ch == 0xFFFF || ch == 0) break;
-                d.name += QChar(ch);
-            }
+            d.name = r.name(pi);
             d.rosa = r.rd8(pi + 0x1D) == 1;
         }
         if (u32 pt = r.d32(SaveData::OffPlayTime); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }

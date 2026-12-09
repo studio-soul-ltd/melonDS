@@ -349,11 +349,7 @@ void BattlePanel::readNickname(NDS* nds, u32 recStart, u16 out[11]) const
 QString BattlePanel::displayName(u16 species, const u16* nick) const
 {
     if (nick && nick[0])
-    {
-        int n = 0;
-        while (n < 10 && nick[n]) n++;
-        return QString::fromUtf16(reinterpret_cast<const char16_t*>(nick), n);
-    }
+        return GameData::Name(nick, 10);
     return GameData::SpeciesNamed(species);
 }
 

@@ -183,9 +183,7 @@ QString PlainText(NDS* nds, u32 sb)
         if (c == 0xFFFF) break;
         if (c == 0xFFFE) { s += ' '; continue; }
         if (c == 0xF000) { if (i + 2 >= len) break; i += 2 + Rd16(nds, sb + 8 + 2 * (i + 2)); continue; }
-        if (c < 0x20) continue;
-        if (c >= 0xE000 && c < 0xF900) continue;
-        s += NameKeyboard::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ ♥ ★ ..., a name may hold them)
+        s += GameData::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ ♥ ★ ..., a name may hold them)
     }
     return s;
 }
@@ -384,10 +382,11 @@ void TextUI::parseText(NDS* nds, u32 start, u32 len, u32 end, bool firstPage, Me
             i += 2 + count;
             continue;
         }
-        if (c >= 0xE000 && c < 0xF900) continue;
+        const QString g = GameData::Glyph(c);
+        if (g.isEmpty()) continue;
         Line& line = pages.back().back();
         if (line.empty() || line.back().color != color) line.push_back({QString(), color});
-        line.back().text += NameKeyboard::Glyph(c);
+        line.back().text += g;
     }
     auto hasText = [](const std::vector<Line>& pg) {
         for (const Line& l : pg) for (const Run& r : l) if (!r.text.trimmed().isEmpty()) return true;
@@ -2935,7 +2934,7 @@ bool TextUI::readNaming(NDS* nds, Naming& nm)
     {
         u16 c = Rd16(nds, w + NameinName + 2 * i);
         if (c == 0xFFFF) break;
-        nm.name += NameKeyboard::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ … ♥ ★ ...)
+        nm.name += GameData::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ … ♥ ★ ...)
         nm.len++;
     }
     nm.page = Rd32(nds, w + NameinPage);

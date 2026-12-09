@@ -896,6 +896,7 @@ QJsonObject AffixScreens::state() const
         for (int id : m.suffixes) names.append(affixName(m, id));
         j["affixes"] = names;
         j["name"] = fullName(m);
+        j["nickname"] = m.nickname;   // (tests: as the card draws it, GameData::Name)
         return j;
     };
     if (summary.valid)

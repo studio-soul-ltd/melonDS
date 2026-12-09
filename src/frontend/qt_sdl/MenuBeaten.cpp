@@ -100,12 +100,7 @@ public:
         const u32 gd = ps - 0x114;
         Data d;
         const u32 info = gd + 0x134;
-        for (int i = 0; i < 8; i++)
-        {
-            const u16 ch = r.rd16(info + 2 * i);
-            if (ch == 0xFFFF || ch == 0) break;
-            d.name += QChar(ch);
-        }
+        d.name = r.name(info);
         d.rosa = r.rd8(info + 0x1D) == 1;
         if (const char* sx = getenv("IRON_PANEL_SEX")) d.rosa = std::atoi(sx) == 1;
         if (u32 pt = r.rd32(gd + 0x2F0); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); }

@@ -95,12 +95,7 @@ public:
         if (u32 pi = r.d32(XMenuData::OffPlayerInfo); MenuReader::ram(pi))
         {
             d.rosa = r.rd8(pi + 0x1D) == 1;   // (the player's info +0x1D: sex, 1 = Rosa)
-            for (int i = 0; i < 8; i++)
-            {
-                const u16 ch = r.rd16(pi + 2 * i);
-                if (ch == 0xFFFF || ch == 0) break;
-                d.name += QChar(ch);
-            }
+            d.name = r.name(pi);
         }
         if (u32 party = r.d32(XMenuData::OffParty); MenuReader::ram(party))
         {

@@ -389,12 +389,7 @@ void BattlePanel::paintMessage(QPainter& p, const QRect& r, const Dock& d)
             i += 1 + state.message[i + 1];
             continue;
         }
-        if (c < 0x20) continue;
-        if (c == 0x2486 || c == 0x2487) { text += c == 0x2486 ? "PK" : "MN"; continue; }   // the game's PK / MN pictures: "PKMN Trainer"
-        if (c == 0x246D) { text += QChar(0x2642); continue; }
-        if (c == 0x246E) { text += QChar(0x2640); continue; }
-        if (c >= 0xE000 && c < 0xF900) continue;   // other private-use codes
-        text += QChar(c);
+        text += GameData::Glyph(c);   // (the game's own symbols as look-alikes: PK MN ♂ ♀ ★ ...; control units none)
     }
     if (text.trimmed().isEmpty()) return;
     p.save();
@@ -1885,12 +1880,7 @@ QString BattlePanel::MessageTextOf(const State& state, bool whole)
             i += 1 + state.message[i + 1];
             continue;
         }
-        if (c < 0x20) continue;
-        if (c == 0x2486 || c == 0x2487) { text += c == 0x2486 ? "PK" : "MN"; continue; }   // the game's PK / MN pictures: "PKMN Trainer"
-        if (c == 0x246D) { text += QChar(0x2642); continue; }
-        if (c == 0x246E) { text += QChar(0x2640); continue; }
-        if (c >= 0xE000 && c < 0xF900) continue;
-        text += QChar(c);
+        text += GameData::Glyph(c);   // (the game's own symbols as look-alikes: PK MN ♂ ♀ ★ ...; control units none)
     }
     return text;
 }
@@ -3788,9 +3778,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
         if (c == 0xFFFF) break;
         if (c == 0xFFFE) { msg += QChar('\n'); continue; }
         if (c == 0xF000) { if (i + 2 >= state.messageLen) break; i += 2 + state.message[i + 2]; continue; }
-        if (c == 0x2486 || c == 0x2487) { msg += c == 0x2486 ? "PK" : "MN"; continue; }
-        if (c < 0x20 || (c >= 0xE000 && c < 0xF900)) continue;
-        msg += QChar(c);
+        msg += GameData::Glyph(c);
     }
     o["message"] = state.showMessage ? msg : QString();
     o["message_raw"] = msg;   // the battle's message buffer, shown or not (debugging)

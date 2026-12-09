@@ -99,16 +99,45 @@ QString Text(int kind, int id)
     }
 }
 
+namespace
+{
+// The game's own symbols (its font draws them; ours has none) as Unicode look-alikes, the
+// pictures as on the game's name keyboard's Others page (Duotone's docs/GAME_DATA_READER.md
+// "GameData::Glyph"; the codes: docs/EMULATOR_OVERLAYS.md "The game's keyboard").
+const std::pair<char16_t, const char16_t*> Glyphs[] = {
+    {0x2486, u"PK"}, {0x2487, u"MN"}, {0x246D, u"♂"}, {0x246E, u"♀"}, {0x246C, u"…"}, {0xFF65, u"·"},
+    {0x2474, u"◎"}, {0x2475, u"○"}, {0x2476, u"□"}, {0x2477, u"△"}, {0x2478, u"◇"},
+    {0x246F, u"♠"}, {0x2471, u"♥"}, {0x2472, u"♦"}, {0x2470, u"♣"}, {0x2473, u"★"},
+    {0x2479, u"♪"}, {0x247A, u"☀"}, {0x247B, u"☁"}, {0x247C, u"☂"}, {0x247D, u"☃"},
+    {0x247E, u"☺"}, {0x247F, u"☻"}, {0x2480, u"⊙"}, {0x2481, u"☹"}, {0x2484, u"Zz"},
+    {0x2482, u"⤴"}, {0x2483, u"⤵"}};
+}
+
+QString Glyph(char16_t c)
+{
+    for (const auto& g : Glyphs)
+        if (g.first == c)
+        {
+            // + VS15: drawn as a text symbol, not a colour emoji (macOS / Android would)
+            QString s = QString::fromUtf16(g.second);
+            return s.size() == 1 && s[0].unicode() >= 0x2190 ? s + QChar(0xFE0E) : s;
+        }
+    if (c < 0x20 || (c >= 0xE000 && c < 0xF900)) return QString();   // control units
+    return QString(QChar(c));
+}
+
+char16_t GlyphCode(char32_t c)
+{
+    for (const auto& g : Glyphs)
+        if (QString::fromUtf16(g.second) == QString::fromUcs4(&c, 1)) return g.first;
+    if (c == 0x2019) return '\'';   // a phone's curly apostrophe
+    return c < 0x10000 ? char16_t(c) : 0;
+}
+
 QString Name(const u16* units, int max)
 {
     QString s;
-    for (int i = 0; i < max && units[i] && units[i] != 0xFFFF; i++)
-    {
-        const u16 c = units[i];
-        if (c == 0x246D) s += QChar(0x2642);        // the game's own male sign
-        else if (c == 0x246E) s += QChar(0x2640);   // and female
-        else if (c >= 0x20 && !(c >= 0xE000 && c < 0xF900)) s += QChar(c);
-    }
+    for (int i = 0; i < max && units[i] && units[i] != 0xFFFF; i++) s += Glyph(units[i]);
     return s;
 }
 

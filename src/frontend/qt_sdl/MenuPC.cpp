@@ -216,8 +216,7 @@ public:
                 for (int s = 0; s < Slots; s++) boxes[b][s] = ReadMon(raw.data() + s * BoxedSize, false);
                 u16 name[20];
                 r.read(mainSave + 4 + u32(b) * 0x28, name, 40);
-                QString n;
-                for (u16 ch : name) { if (ch == 0xFFFF || ch == 0) break; n += QChar(ch); }
+                const QString n = GameData::Name(name, 20);
                 names[b] = n.isEmpty() ? QString("Box %1").arg(b + 1) : n;
                 walls[b] = r.rd8(mainSave + 0x3C4 + b) % Wallpapers;
             }
@@ -233,7 +232,7 @@ public:
             // a Pokemon picked up that isn't there any more (released, moved by an answer) is let go
             if (held >= 0 && !monAt(held)) held = -1;
             readBag(r);
-            if (MenuReader::ram(playerInfo)) playerName = GameName(r, playerInfo, 8);
+            if (MenuReader::ram(playerInfo)) playerName = r.name(playerInfo);
             redrawWanted = true;
         }
         return true;

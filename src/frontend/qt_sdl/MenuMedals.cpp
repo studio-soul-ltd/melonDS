@@ -30,6 +30,7 @@
 #include <QPainterPath>
 #include <array>
 
+#include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
@@ -77,7 +78,7 @@ std::vector<QString> loadText(PokeSprite& ps, const u8* narc, u32 n, int file)
             key = u16(key << 3 | key >> 13);
             if (ch == 0xFFFF) break;
             if (ch == 0xFFFE) { s += ' '; continue; }   // a new line: our box wraps by itself
-            s += QChar(ch);
+            s += GameData::Glyph(ch);
         }
         out.push_back(s);
     }

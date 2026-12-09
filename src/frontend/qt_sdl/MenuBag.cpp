@@ -243,7 +243,7 @@ struct BagDb
                         const u16 ch = u16at(off + 2 * k) ^ key;
                         key = u16(key << 3 | key >> 13);
                         if (ch == 0xFFFF) break;
-                        s += QChar(ch);
+                        s += GameData::Glyph(ch);
                     }
                     bagText.push_back(s);
                 }
@@ -364,13 +364,7 @@ public:
                 d.view[s.inFree ? FreeSpace : p].push_back(s);
             }
         if (u32 tc = r.d32(BagData::OffTrainerCard); MenuReader::ram(tc)) d.money = r.rd32(tc);
-        if (u32 pi = r.d32(BagData::OffPlayerInfo); MenuReader::ram(pi))
-            for (int i = 0; i < 8; i++)
-            {
-                const u16 ch = r.rd16(pi + 2 * i);
-                if (ch == 0xFFFF || ch == 0) break;
-                d.name += QChar(ch);
-            }
+        if (u32 pi = r.d32(BagData::OffPlayerInfo); MenuReader::ram(pi)) d.name = r.name(pi);
         if (u32 party = r.d32(BagData::OffParty); MenuReader::ram(party))
         {
             for (const DuoMon& g : GameData::Party(r.nds, party))

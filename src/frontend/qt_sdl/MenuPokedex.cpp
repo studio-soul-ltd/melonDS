@@ -170,10 +170,8 @@ struct DexDb
                 key = u16(key << 3 | key >> 13);
                 if (ch == 0xFFFF) break;
                 if (ch == 0xFFFE) s += '\n';
-                else if (ch == 0x246D) s += QChar(0x2642);
-                else if (ch == 0x246E) s += QChar(0x2640);
                 else if (ch == 0xF000) break;   // (codes: none in these files)
-                else s += QChar(ch);
+                else s += GameData::Glyph(ch);
             }
             out.push_back(s);
         }

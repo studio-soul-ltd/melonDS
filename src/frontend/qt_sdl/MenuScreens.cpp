@@ -2,6 +2,7 @@
     Duotone: the menu screens' framework (GPL-3.0, same as melonDS). MenuScreens.h, docs/MENUS.md.
 */
 #include "MenuScreens.h"
+#include "GameData.h"
 #include <QFontMetricsF>
 #include <QStringList>
 #include <QTextLayout>
@@ -600,6 +601,13 @@ void MenuReader::read(u32 addr, void* out, int len) const
 {
     u8* o = (u8*)out;
     for (int i = 0; i < len; i++) o[i] = rd8(addr + u32(i));
+}
+
+QString MenuReader::name(u32 addr, int max) const
+{
+    std::vector<u16> units(size_t(max) + 1, 0);
+    read(addr, units.data(), 2 * max);
+    return GameData::Name(units.data(), max);
 }
 
 std::vector<MenuScreenInfo>& MenuRegistry()

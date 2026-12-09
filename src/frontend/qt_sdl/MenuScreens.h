@@ -295,6 +295,8 @@ public:
     melonDS::u16 rd16(melonDS::u32 addr) const;
     melonDS::u32 rd32(melonDS::u32 addr) const;
     void read(melonDS::u32 addr, void* out, int len) const;
+    // a name in RAM (up to `max` text units, 0 / 0xFFFF-ended) as GameData::Name draws it
+    QString name(melonDS::u32 addr, int max = 8) const;
     static bool ram(melonDS::u32 addr) { return addr >= 0x02000000 && addr < 0x02400000; }
     melonDS::NDS* nds;
     // true = the game asks for this screen (the mailbox's question, data block = this screen's);

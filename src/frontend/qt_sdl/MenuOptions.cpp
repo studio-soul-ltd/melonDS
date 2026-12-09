@@ -119,14 +119,7 @@ public:
         if (MenuReader::ram(gameData)) settings = NewGameSetup::CurrentSettings(r.nds, gameData + 0x114);
         if (u32 pi = r.d32(OptionsData::OffPlayerInfo); MenuReader::ram(pi))
         {
-            QString n;
-            for (int i = 0; i < 8; i++)
-            {
-                const u16 ch = r.rd16(pi + 2 * i);
-                if (ch == 0xFFFF || ch == 0) break;
-                n += QChar(ch);
-            }
-            name = n;
+            name = r.name(pi);
         }
         return true;
     }

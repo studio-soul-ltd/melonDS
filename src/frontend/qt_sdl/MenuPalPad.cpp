@@ -39,7 +39,7 @@ public:
         if (!MenuGadgetsWanted() || r.d8(GadgetData::OffPart) != 1) return false;
         const u32 info = r.d32(GadgetData::OffPlayerInfo);
         if (!MenuReader::ram(info)) return false;
-        const QString n = GameName(r, info);
+        const QString n = r.name(info);
         const int i = r.rd16(info + 0x10);
         if (n != name || i != id) { name = n; id = i; changed = true; }
         const CoopFacts f = MenuGadgets::Coop();

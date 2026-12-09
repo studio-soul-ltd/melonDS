@@ -44,10 +44,6 @@ public:
     // the phone's flat keys, and each key as last painted
     struct Info { int page = 0, sel = 0; bool pad = false, flat = false; Rects keys; };
 
-    // How a game code is shown: the game's own symbols (♂ ♀ … the pictures) as Unicode
-    // look-alikes (+ VS15: a text symbol, not a colour emoji); anything else is itself
-    static QString Glyph(char16_t code);
-
     // A new name screen: capitals first, no controller highlight, and no taps for a moment (it
     // is found while still fading in)
     void reset();

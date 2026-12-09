@@ -160,7 +160,7 @@ struct PartyDb
                         const u16 ch = u16at(off + 2 * k) ^ key;
                         key = u16(key << 3 | key >> 13);
                         if (ch == 0xFFFF) break;
-                        s += QChar(ch);
+                        s += GameData::Glyph(ch);
                     }
                     text.push_back(s);
                 }
@@ -283,13 +283,7 @@ public:
                     d.bag.push_back({item, count});
                 }
         }
-        if (u32 pi = r.d32(PartyData::OffPlayerInfo); MenuReader::ram(pi))
-            for (int i = 0; i < 8; i++)
-            {
-                const u16 ch = r.rd16(pi + 2 * i);
-                if (ch == 0xFFFF || ch == 0) break;
-                d.player += QChar(ch);
-            }
+        if (u32 pi = r.d32(PartyData::OffPlayerInfo); MenuReader::ram(pi)) d.player = r.name(pi);
         data = d;
         cursor = std::clamp(cursor, 0, std::max(0, int(data.mons.size()) - 1));
         // the last command's result, once

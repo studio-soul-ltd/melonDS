@@ -14,8 +14,14 @@
       Text(kind, id)   a name or text (DUO_TEXT_*); SpeciesName / MoveName / ... for the common ones
       MonIcon / ItemIcon / TypeIcon   the one icon cache for every screen: emptied when the reader
                        says the tables or an icon folder changed (duo_data_generation)
-      Name(units)      a name field (the game's text units, 0-ended) as text, with its own male /
-                       female signs
+      Name(units)      a name field (the game's text units, 0-ended) as text: every name a screen
+                       shows (a Pokemon's, a trainer's, a box's) goes through it
+      Glyph(code)      one game text unit as we draw it: the game's own symbols (♂ ♀ … PK MN and
+                       the name keyboard's 22 pictures ★ ♪ ☀ …) as Unicode look-alikes, control
+                       units as nothing; every decoder of the game's text uses it (card dcf0nusz:
+                       the units are also Unicode's circled numbers, ⑳ for ★, so a plain QChar
+                       showed a circled number or a box)
+      GlyphCode(c)     the other way: a look-alike (or a PC keyboard's character) -> the game's unit
 */
 #ifndef GAMEDATA_H
 #define GAMEDATA_H
@@ -51,6 +57,8 @@ inline QString AbilityName(int id) { return Text(DUO_TEXT_ABILITY, id); }
 inline QString TypeName(int id) { return Text(DUO_TEXT_TYPE, id); }
 
 QString Name(const melonDS::u16* units, int max);
+QString Glyph(char16_t code);
+char16_t GlyphCode(char32_t c);   // 0 = no game unit for it
 
 // One Pokemon record copied out of memory (220 bytes, or a box's 136) decoded by the reader;
 // false = an empty slot or not a record (doesn't decrypt).
