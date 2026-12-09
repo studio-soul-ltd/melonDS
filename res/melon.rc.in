@@ -5,6 +5,10 @@
 100 ICON MOVEABLE PURE LOADONCALL DISCARDABLE "${CMAKE_SOURCE_DIR}/res/melon.ico"
 
 //include version information in .exe, modify these values to match your needs
+// Duotone: the exe's Properties / Task Manager name Duotone and Studio Soul (card lrctj5hc);
+// melonDS is named in the copyright line and keeps its place in the credits and the About box (GPL).
+// Duotone's emulator/windows/build.sh --release writes only the version numbers into this file.
+// The release build renames melonDS.exe to Duotone.exe, hence OriginalFilename.
 1 VERSIONINFO
 FILEVERSION ${MELON_RC_VERSION}
 PRODUCTVERSION ${MELON_RC_VERSION}
@@ -14,14 +18,14 @@ FILETYPE VFT_APP
 	{
 		BLOCK "040904E4"
 		{
-			VALUE "CompanyName", "Melon Factory of Kuribo64"
+			VALUE "CompanyName", "Studio Soul"
 			VALUE "FileVersion", "${melonDS_VERSION}"
-			VALUE "FileDescription", "melonDS emulator"
-			VALUE "InternalName", "SDnolem"
-			VALUE "LegalCopyright", "2016-2025 melonDS team"
+			VALUE "FileDescription", "Duotone"
+			VALUE "InternalName", "Duotone"
+			VALUE "LegalCopyright", "Studio Soul. Duotone is built on melonDS (2016-2025 melonDS team). GPLv3"
 			VALUE "LegalTrademarks", ""
-			VALUE "OriginalFilename", "melonDS.exe"
-			VALUE "ProductName", "melonDS"
+			VALUE "OriginalFilename", "Duotone.exe"
+			VALUE "ProductName", "Duotone"
 			VALUE "ProductVersion", "${melonDS_VERSION}"
 		}
 	}

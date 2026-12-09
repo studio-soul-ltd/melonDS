@@ -11,7 +11,7 @@
     <key>CFBundleIconFile</key>
     <string>melon.icns</string>
     <key>CFBundleIdentifier</key>
-    <string>net.kuribo64.melonDS</string>
+    <string>ltd.studiosoul.duotone</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>English</string>
     <key>CFBundlePackageType</key>
