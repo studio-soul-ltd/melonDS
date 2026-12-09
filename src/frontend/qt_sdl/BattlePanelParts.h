@@ -1,7 +1,8 @@
 /*
     Duotone battle panel for melonDS (GPL-3.0, same as melonDS): the facts its files share.
     Included by AppShell.cpp (the App shell), BattleRead.cpp (reading the battle from RAM)
-    and BattlePanel.cpp (the Battle panel's screens, its side panel and direct controls) only:
+    and BattlePanel.cpp (the Battle panel's screens, its side panel and direct controls) only (three
+    classes' files: the shell, the panel and its reading):
     the game's battle handlers and record offsets, the touch-screen positions, the type colours,
     RAM reads. Refactor 6, branch 5b (docs/MENUS.md "App screens in the shell").
 */
