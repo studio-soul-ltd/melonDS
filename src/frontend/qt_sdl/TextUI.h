@@ -86,6 +86,7 @@ public:
     // a phone's flat keys have no OK), its highlight shown (`pad`) or not.
     void paintNameKeys(QPainter& p, QRectF area);
     bool namingText(QString& name, int& len, int& max);
+    bool namingUp();   // a name screen is up (GameFacts::naming)
     void namingFocusOK(bool pad);
     // the event editor's "skip the introduction" (control port state): the boy / girl part
     // (choosing = waiting for Left / Right / A) and the name screen (whose name, typed so far)

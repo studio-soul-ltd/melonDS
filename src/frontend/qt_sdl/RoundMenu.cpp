@@ -52,6 +52,9 @@ bool RoundMenu::testBattle() const
 bool RoundMenu::visible() const
 {
     const GameFacts& g = host.game();
+    // never over a name screen (the starter's nickname, a gift's, a trade's: on a phone its round
+    // button sat on the name card's Done; card ku0k6y6i)
+    if (g.naming) return false;
     return g.scene == GameScene::Battle || (g.scene == GameScene::Field && !g.seasonCard && !g.training);
 }
 

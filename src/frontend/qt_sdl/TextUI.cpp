@@ -2950,7 +2950,9 @@ bool TextUI::readNaming(NDS* nds, Naming& nm)
         {
             u32 mode = Rd32(nds, c);
             nm.rival = mode == 3;
-            if (mode == 1) { nm.species = (int)Rd32(nds, c + 4); nm.rival = false; }
+            // (+4 is a u16: +6 can hold 0x0100, read with it the starter's species was 0x10001F2 and
+            // its card said "name it?" with no picture; 2026-12-09)
+            if (mode == 1) { nm.species = Rd16(nds, c + 4); nm.rival = false; }
             break;
         }
     return true;
@@ -2999,6 +3001,12 @@ void TextUI::paintNameKeys(QPainter& p, QRectF area)
     namingDone = QRectF();
     if (area.isEmpty() || !state.naming.valid) return;
     keyboard.paint(p, area);
+}
+
+bool TextUI::namingUp()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return state.naming.valid;
 }
 
 bool TextUI::namingText(QString& name, int& len, int& max)

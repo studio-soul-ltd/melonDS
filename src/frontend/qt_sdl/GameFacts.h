@@ -34,6 +34,7 @@ struct GameFacts
     // change: AppShell::noteScreenFacts)
     bool seasonCard = false;            // the place banner's season card is up (PlaceBanner.h)
     bool training = false;              // stat training is open (StatTraining.h)
+    bool naming = false;                // a name screen is up (TextUI::namingUp: the player's, Hugh's, a nickname)
     bool rosa = false;                  // the save's player is Rosa (the save's player block +0x21: cards' colours)
     bool coop = false;                  // a co-op session is on (CoopSession: not Off)
     bool devRoom = false;               // in one of the dev rooms (isDevRoomZone)

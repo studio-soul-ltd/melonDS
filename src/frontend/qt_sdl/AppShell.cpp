@@ -456,6 +456,7 @@ void AppShell::noteScreenFacts()
 {
     facts.seasonCard = placeBanner.enabled() && placeBanner.seasonCardUp();
     facts.training = training.active();
+    facts.naming = textUI.namingUp();
     facts.coop = coop.status().phase != CoopSession::Off;
     facts.devRoom = isDevRoomZone(routeDex.zone());
 }
@@ -843,6 +844,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["battle"] = facts.inBattle;
     o["field"] = facts.field;
     o["scene"] = SceneName(facts.scene);   // (GameFacts::scene)
+    o["round_button"] = roundMenu.visible();   // (tests: the round menu button shows)
     o["paint_win"] = QJsonArray{paintWin.width(), paintWin.height()};   // (the window's size as paint() last laid it out)
     o["battle_loaded"] = facts.battleLoaded;
     battle.controlState(o, nds);   // the battle's keys: its panel, the direct controls, the message, the engine's numbers (BattlePanel.cpp)
