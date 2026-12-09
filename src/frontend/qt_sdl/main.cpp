@@ -474,7 +474,7 @@ MelonApplication::MelonApplication(int& argc, char** argv)
 #if !defined(Q_OS_APPLE)
     setWindowIcon(QIcon(":/melon-icon"));
     #if defined(Q_OS_UNIX)
-        setDesktopFileName(QString("net.kuribo64.melonDS"));
+        setDesktopFileName(QString("ltd.studiosoul.duotone"));   // Duotone: the app id, as the Mac bundle id (card lrctj5hc)
     #endif
 #endif
 }
