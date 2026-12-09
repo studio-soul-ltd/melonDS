@@ -1284,7 +1284,11 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
             s.showMessage = true;
         };
         const QString who = sharedPartner.isEmpty() ? QString("your partner") : sharedPartner;
-        if (shared && IronEngine::WaitingForPartner(nds)) waitLine = QString("Waiting for %1\u2026").arg(who);
+        // the partner choosing a move for their Pokemon (a move offer: docs/MOVES_SCREEN.md "Co-op")
+        // says so instead, also while our game shows no message of its own
+        const QString choosing = sharedLearning.isEmpty() ? QString() : QString("%1 is choosing a move for %2").arg(who, sharedLearning);
+        if (shared && IronEngine::WaitingForPartner(nds)) waitLine = choosing.isEmpty() ? QString("Waiting for %1\u2026").arg(who) : choosing;
+        else if (shared && !choosing.isEmpty() && !s.showMessage) waitLine = choosing;
         // (state.waiting_partner: the message box's wait only; the opening's is coop_wait's)
         if (!waitLine.isEmpty() && !opening && s.mode == Hidden && !s.engineEnding)
         {

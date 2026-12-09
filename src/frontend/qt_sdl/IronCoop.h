@@ -25,7 +25,8 @@ class CoopSession
 public:
     enum Phase { Off, Connecting, Connected, Failed };
     struct Peer { std::string name; bool hasState = false; int zone = 0, x = 0, z = 0, facing = 1, model = 0, height = 0;
-                  int smoothMs = -1; };   // how long their steps are held back to smooth the network (ms, -1 unknown)
+                  int smoothMs = -1;      // how long their steps are held back to smooth the network (ms, -1 unknown)
+                  std::string learning; };   // coop protocol 20: the Pokemon of theirs whose move offer is up in a battle together (empty: none)
     // messages to show for a few seconds (incoming chats, "You wave at ...")
     struct Toast { std::string text; int framesLeft = 0; };
     // the room's settings (protocol 10): the host decides, both games follow (roller: 0 host,
@@ -77,6 +78,10 @@ public:
     VsAsk incomingVs() { std::lock_guard<std::mutex> lock(mutex); return VsAsk{inVsPending, inVsName, inVsLevel50}; }
     void answerVs(bool accept);
     bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return myVs != 0; }   // ours, unanswered
+    // any thread, every frame: our own Pokemon's move offer in a battle together (the Moves
+    // screen's, MovesScreen::coopOffer: species, its name as shown; species 0 = none). The partner
+    // shows "<us> is choosing a move for <name>" (coop protocol 20, docs/MOVES_SCREEN.md "Co-op").
+    void setLearning(int species, const std::string& name) { std::lock_guard<std::mutex> lock(mutex); learnSpecies = species; learnName = name; }
     // Engine 12: how a battle together / VS with the partner can run now (coop_together_route: 0 no
     // partner, 1 the engine, 2 waiting for their word, 3 refused: our game has no engine battles,
     // 4 refused: theirs hasn't) and the player's "update your game" message when refused (else empty)
@@ -205,6 +210,8 @@ private:
     // one player per dungeon (dungeonGate): what the game last said, the last ask answered, and
     // whether the game's mailbox fed the client this frame (else frame() keeps it answering)
     melonDS::u16 dungeonHeld = 0, dungeonAnswered = 0;
+    int learnSpecies = 0;          // our move offer for the partner (setLearning; sent by frame)
+    std::string learnName;
     bool dungeonInside = false, dungeonFed = false;
     void dungeonGate(melonDS::NDS* nds);
     void enginePump(melonDS::NDS* nds);

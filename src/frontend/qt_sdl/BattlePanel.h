@@ -273,6 +273,9 @@ public:
     bool setFastForward(bool on, int speed) { const bool c = on != ffOn || speed != ffSpeed; ffOn = on; ffSpeed = speed; return c; }
     bool setFastForwardLocked(bool locked) { const bool c = locked != ffLocked; ffLocked = locked; return c; }
     void setPartnerName(const QString& name) { sharedPartner = name; }   // co-op: the other player's (the battle's messages)
+    // co-op: the partner's Pokemon whose move offer is up in a battle together (coop protocol 20;
+    // empty = none): the wait line says "<partner> is choosing a move for <name>"
+    void setPartnerLearning(const QString& name) { sharedLearning = name; }
 
     // --- its settings (Settings page, Game; the shell reads them from the config and sets them)
     void setDirect(bool on) { directOn = on; }                          // direct battle controls (Duotone.DirectBattle)
@@ -305,6 +308,7 @@ public:
 
 private:
     QString sharedPartner;                  // the other player's name (cached for the battle's messages)
+    QString sharedLearning;                 // the partner's Pokemon choosing a move (setPartnerLearning; empty none)
     static constexpr int CursorBack = 6, CursorShift = 7, CursorMega = 8;   // (Mega: left of Shift / Back on the move list)
     struct Step { int kind; melonDS::u32 handler, sub; int x, y; int timer; int tries = 0; };   // tap: handler / sub = the screen it was made on
     struct MoveInfo { std::string name; int type = 0; std::string target, category, desc; int power = 0, accuracy = 0, pp = 0, priority = 0; };

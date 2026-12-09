@@ -760,6 +760,9 @@ void CoopSession::frame(NDS* nds, u32 playerState)
         if (busy != lastBusy) IronDebug::Event(debugId, "busy", "we're %s", busy ? "busy" : "free");
         if (busy != lastBusy || ++busyAge >= 120) { coop_send_busy(client, busy ? 1 : 0); lastBusy = busy; busyAge = 0; }
     }
+    // our own Pokemon's move offer in a battle together (protocol 20: rides on busy, sent when it
+    // changes and repeated by every busy; the partner's battle says who is choosing)
+    coop_set_learning(client, u16(learnSpecies), learnName.c_str());
     // battles together: starting on both games, and the prizes of the partner's side
     battleStarts(nds);
     battlePrizes(nds, InRAM(playerState));
@@ -1098,6 +1101,8 @@ CoopSession::Status CoopSession::status()
             v.hasState = p.has_state;
             v.zone = p.state.zone; v.x = p.state.x; v.z = p.state.z; v.facing = p.state.facing; v.model = p.state.model; v.height = p.state.height;
             v.smoothMs = coop_peer_smoothing_ms(client, i);
+            char learning[64] = "";
+            if (coop_peer_learning(client, i, learning, sizeof learning) > 0) v.learning = learning;
             s.peers.push_back(v);
             if (s.tagName.empty()) s.tagName = v.name;   // the game draws the first partner
         }

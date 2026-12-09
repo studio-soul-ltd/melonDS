@@ -366,12 +366,21 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                               || MenuGadgets::WantsFinder();   // (the C-Gear's page counts the games nearby)
         if (wantFind != coop.finding()) { if (wantFind) coop.findStart(); else coop.findStop(); }
     }
+    {
+        // our Pokemon's move offer in a battle: the partner's battle says who is choosing (MovesScreen::coopOffer)
+        int species = 0;
+        QString name;
+        movesScreen.coopOffer(species, name);
+        coop.setLearning(species, name.toStdString());
+    }
     coop.frame(nds, onMap ? routeDex.playerState(nds) : 0);
     // the gadget screens' co-op facts (the C-Gear's status, the Pal Pad's partners: MenuGadgets.h)
     if (!romDataDir.empty()) MenuGadgets::CoopFeed(coop, romDataDir + "/coop_partners" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
     {
         CoopSession::Status cs = coop.status();
         if (!cs.peers.empty()) battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
+        // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
+        battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
         // a room's fast forward is its host's (CoopSession::fastForward): a guest's >> is greyed
         const bool lockFF = cs.phase == CoopSession::Connected && !cs.host && !cs.room.empty();
         if (battle.setFastForwardLocked(lockFF)) stateVersion++;

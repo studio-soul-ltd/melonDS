@@ -358,6 +358,16 @@ bool MovesScreen::battleOffer() const
     return offerUp() && offer.where == Mb::WhereBattle;
 }
 
+bool MovesScreen::coopOffer(int& species, QString& name) const
+{
+    species = 0;
+    name.clear();
+    if (!battleOffer()) return false;
+    species = mon.species;
+    name = mon.name;
+    return species > 0;
+}
+
 bool MovesScreen::visible() const
 {
     return cardUp() || (hintAt >= 0 && Now() - hintAt < HintMs);

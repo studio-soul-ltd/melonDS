@@ -75,6 +75,10 @@ public:
     static constexpr int PartBase = 600;   // its tap ids: PartBase + slot (0-3), PartLearn, PartSkip
     static constexpr int PartLearn = PartBase + 10, PartSkip = PartBase + 11;
     bool battleOffer() const;              // a battle's offer waits for the player (BattlePanel opens its panel for it when it can)
+    // co-op (docs/MOVES_SCREEN.md "Co-op"): a battle's offer waiting for us: its Pokemon's species
+    // and name as shown (the partner's battle says "<us> is choosing a move for <name>"); false and
+    // species 0 when none. Any thread holding the shell's lock.
+    bool coopOffer(int& species, QString& name) const;
     // what can be tapped, in panel units of the side panel `panel` at scale k (window pixels)
     std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const;
     // the panel's content (its frame, dim and slide are the battle panel's); accent = the player's
