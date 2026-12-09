@@ -954,6 +954,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["menus"] = menus.state();
     o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
     o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
+    o["opening_spike"] = openingSpike.state();   // SPIKE (work/opening-spike)
     QJsonObject bianca = story.deckState();   // Bianca's lesson (BiancaLesson.h, screen 96; StoryPages.h)
     bianca["champion"] = battle.championDemo().state();
     bianca["ask"] = textUI.popups().state()["ask"];

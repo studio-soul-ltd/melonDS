@@ -74,6 +74,7 @@ set(SOURCES_QT_SDL
     SaveSelect.cpp
     FirstStart.cpp
     KyuremView.cpp
+    OpeningSpike.cpp
     sseq/Channel.cpp
     sseq/FATSection.cpp
     sseq/INFOEntry.cpp
@@ -228,6 +229,7 @@ target_link_libraries(melonDS PRIVATE net-utils)
 
 if (WIN32)
     target_link_libraries(melonDS PUBLIC opengl32)
+    target_link_libraries(melonDS PRIVATE psapi)   # SPIKE: OpeningSpike.cpp's memory reading
 
     target_sources(melonDS PRIVATE
         ../duckstation/gl/context_wgl.cpp

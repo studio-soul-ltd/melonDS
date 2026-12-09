@@ -1076,6 +1076,17 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             for (u32 i = 0; i < n; i++) b.append(char(nds->MainRAM[(a + i) & nds->MainRAMMask]));
             req->reply.set_value(answer({{"hex", QString::fromLatin1(b.toHex())}}));
         }
+        else if (cmd == "spike_gpu3d")   // SPIKE (work/opening-spike): the 3D engine's matrices now
+        {
+            QJsonArray proj, pos, clip;
+            for (int i = 0; i < 16; i++)
+            {
+                proj.append(nds->GPU.GPU3D.ProjMatrix[i] / 4096.0);
+                pos.append(nds->GPU.GPU3D.PosMatrix[i] / 4096.0);
+                clip.append(nds->GPU.GPU3D.ClipMatrix[i] / 4096.0);
+            }
+            req->reply.set_value(answer({{"proj", proj}, {"pos", pos}, {"clip", clip}}));
+        }
         else if (cmd == "write")   // tests / research: bytes (hex) into main RAM
         {
             u32 a = number(c["addr"]);

@@ -85,7 +85,14 @@ private:
     melonDS::u16 modeBits() const { return mode == ModeHouse ? melonDS::u16(StartHouse) : mode == ModeVeteran ? melonDS::u16(StartVeteran) : 0; }
     int modeRows() const { return mode == ModeVeteran ? 3 : 1; }
     void pickIn(int modeRow, int i);   // row 0 the start, 1 the starter, 2 the partner
-    melonDS::u32 picksWord() const { return melonDS::u32(starter + 1) | melonDS::u32(partner + 1) << 8; }
+    // SPIKE (work/opening-spike): IRON_SPIKE_GENDER=boy|girl -> bits 16-17 (1 boy, 2 girl), read by
+    // the spike's GenderMain (Duotone src/code/save/new_game.cpp on the spike branch)
+    melonDS::u32 picksWord() const
+    {
+        const QString g = qEnvironmentVariable("IRON_SPIKE_GENDER");
+        const melonDS::u32 gender = g == "boy" ? 1 : g == "girl" ? 2 : 0;
+        return melonDS::u32(starter + 1) | melonDS::u32(partner + 1) << 8 | gender << 16;
+    }
     void defaultsFromEnv();
     bool ask(melonDS::NDS* nds);      // the live box waits: show the page (or answer the skip-intro boot)
     bool follow(melonDS::NDS* nds);   // the page is up: the game gave up, or Start was pressed

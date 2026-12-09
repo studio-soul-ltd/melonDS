@@ -195,6 +195,9 @@ void IronMusic::frame(NDS* nds)
             inst->gain = inst->shownGain = gain;
             inst->paused = paused;
             inst->tempoRatio = ratio;
+            // SPIKE (work/opening-spike): which music the game plays, by name
+            printf("IronMusic: player %u plays %s (%d)\n", p, seqs[id].name.c_str(), id);
+            fflush(stdout);
             std::lock_guard<std::mutex> g(lock);
             instances[p] = std::move(inst);
         }

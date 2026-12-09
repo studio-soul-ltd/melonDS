@@ -42,6 +42,7 @@
 #include "MenuScreens.h"
 #include "TitleScreen.h"
 #include "LoadingScreen.h"
+#include "OpeningSpike.h"   // SPIKE (work/opening-spike, never merged)
 #include "VsPrompt.h"
 #include "CoopWait.h"
 #include "LevelUpCard.h"
@@ -299,6 +300,7 @@ private:
     bool quickChecked = false;
     LoadingScreen loadingScreen{*this};   // (two App screens in the list: the cover and its fade)
     LoadingFade loadingFade{loadingScreen};
+    OpeningSpikeScreen openingSpike;   // SPIKE (work/opening-spike, never merged)
     bool skipTitle = true;          // Settings page, Game: straight into the game (else L + R at boot)
     bool skipIntro = false;         // IRON_SKIP_INTRO=1: Select at boot, a new game skips the introduction
     QString bannerTitle, bannerSub, bannerEvent, bannerClickedEvent;   // the editor's banner (showBanner)
@@ -549,6 +551,7 @@ private:
         &menusScreen,         // 26 the Menus (a cover)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
+        &openingSpike,        // SPIKE: the town drawn by Map Studio's renderer
     };
     // The floor (Q1 a, 2026-12-08; the written exception next to D6): these back places are drawn
     // under every cover, as they always were, though a cover hides everything else behind it.
@@ -557,7 +560,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote};
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &openingSpike};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen};
 };
