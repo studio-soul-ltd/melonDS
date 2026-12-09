@@ -581,11 +581,13 @@ void PlaceBanner::paintDungeon(QPainter& p, int winW, int winH)
     p.save();
     p.setOpacity(fade);
     const qreal top = c.area.top() + c.u(phone ? 70 : 96), mid = c.area.center().x();
-    // the dark veil from the top (Bg 0.75 -> 0)
+    // the dark veil from the window's top, its whole width (Bg 0.75 -> 0, gone 300 units below the
+    // area's top; a phone's area is inset from the window: the veil stopped short of its edges)
     {
-        QLinearGradient g(0, c.area.top(), 0, c.area.top() + c.u(300));
+        const qreal vb = c.area.top() + c.u(300);
+        QLinearGradient g(0, c.screen.top(), 0, vb);
         g.setColorAt(0, QColor(10, 12, 18, 191)); g.setColorAt(0.6, QColor(10, 12, 18, 89)); g.setColorAt(1, QColor(10, 12, 18, 0));
-        p.fillRect(QRectF(c.area.left(), c.area.top(), c.area.width(), c.u(300)), g);
+        p.fillRect(QRectF(c.screen.left(), c.screen.top(), c.screen.width(), vb - c.screen.top()), g);
     }
     // two rules fading out from a 14-unit diamond, growing from it over 0.9 s
     const qreal grow = EaseOut(e / 0.9), ruleW = c.u(phone ? 110 : 170) * grow, gap = c.u(18);
