@@ -27,6 +27,7 @@
 #include "TouchControls.h"
 #include "TouchFrame.h"
 #include "BattlePanel.h"
+#include "MovesScreen.h"
 
 #include <QClipboard>
 #include <QRegularExpression>
@@ -2826,6 +2827,12 @@ void BattlePanel::sideAction(int id)
         driveHidden = true;
     };
     auto tap = [&](int x, int y, int after) { drive.push_back({0, x, y, after}); };
+    if (game == SideMoves)   // the Moves screen's offer: its parts; a tap outside does nothing (it must be answered)
+    {
+        if (id != SideOutside) moves.sideAction(id);
+        host.redraw();
+        return;
+    }
     if (state.direct && directSide(id)) { host.redraw(); return; }   // direct battle controls: the game's own setters
     if (id == SideOutside || id == SideClose) { sidePanel = 0; sideUseItem = 0; host.redraw(); return; }
     if (game == 1 && sideCat < 0 && id >= SideCat && id < SideCat + 4) { sideCat = id - SideCat; sidePage = 0; sideItem = -1; sideCursor = 0; }
@@ -2959,6 +2966,7 @@ void BattlePanel::runDrive(EmuInstance* inst, NDS* nds, const State& s)
 void BattlePanel::sidePad(u32 pressed)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
+    if (sidePanel == SideMoves) { moves.sidePad(pressed); return; }   // (its own 2 x 2 walk, A Learn, B Skip)
     std::vector<std::pair<QRectF, int>> hits;
     for (const auto& h : sideHits()) if (h.second >= 0) hits.push_back(h);
     if (hits.empty()) return;
@@ -3046,6 +3054,8 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideParts(const SideGeom& g) co
         }
         else hits.push_back({g.monClose, SideBack});
     }
+    else if (sidePanel == SideMoves)
+        for (const auto& h : moves.sideParts(g.panel, g.panel.width() / 420)) hits.push_back(h);
     if (sidePanel) hits.push_back({g.panel, -1});
     return hits;
 }
@@ -3117,6 +3127,12 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     top.setColorAt(1, accHi);
     p.fillRect(QRectF(panel.x(), panel.y(), panel.width(), 4 * k), top);
     p.restore();
+    if (sidePanel == SideMoves)   // the Moves screen's offer: its own content and highlight (MovesScreen.h)
+    {
+        moves.paintSide(p, panel, k, acc, accHi, playerSex == 1);
+        p.restore();
+        return;
+    }
     const QString who = playerSex == 1 ? QString("Rosa") : QString("Nate");
     // main = the gender-coloured gradient (Use, Switch in); else a dark button with a neutral
     // outline, `edge` = the accent outline (the mock's Close); `glyph` = the label in the accent (◀ ▶)
@@ -3349,7 +3365,7 @@ void BattlePanel::directState(NDS* nds, State& s)
     if (ask != dirc.ask)
     {
         dirc.ask = ask; directMode = Actions; directSlot = -1; chosenMove = 0; directEtherItem = directEtherMember = -1; directMegaArmed = false;
-        if (sidePanel && !driveHidden) { sidePanel = 0; sideUseItem = 0; }   // (last question's panel)
+        if (sidePanel && sidePanel != SideMoves && !driveHidden) { sidePanel = 0; sideUseItem = 0; }   // (last question's panel)
     }
     // refused (the game wouldn't take it): ask again
     if (dirc.sent == ask && Rd32(nds, mb + Dirc::OffDone) == ~ask) dirc.sent = 0;

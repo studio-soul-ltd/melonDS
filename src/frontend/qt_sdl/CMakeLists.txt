@@ -46,6 +46,8 @@ set(SOURCES_QT_SDL
     BiancaLesson.cpp
     UnovaMap.cpp
     MenuParty.cpp
+    MovesScreen.cpp
+    MovesScreenPaint.cpp
     GameData.cpp
     MenuCard.cpp
     MenuSave.cpp

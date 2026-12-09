@@ -171,6 +171,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                 !(facts.gameSettings & NewGameSetup::NoLevelCap), !(facts.gameSettings & NewGameSetup::NoAffixes)))
             stateVersion++;
         if (const int cry = affixScreens.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the card's flip)
+        // the Moves screen (MovesScreen.h): the IRONMOVE mailbox's offers, anytime swaps, the skip hint
+        movesScreen.step(nds, routeDex.playerState(nds));
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -955,6 +957,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
     o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
+    o["moves"] = movesScreen.state();       // the Moves screen (MovesScreen.h)
     o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
     QJsonObject bianca = story.deckState();   // Bianca's lesson (BiancaLesson.h, screen 96; StoryPages.h)
     bianca["champion"] = battle.championDemo().state();

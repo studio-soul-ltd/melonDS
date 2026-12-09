@@ -1362,6 +1362,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         else if (cmd == "panel_drag") { inst->appShell.drag(c["x"].toInt(), c["y"].toInt()); req->reply.set_value(answer({})); }   // tests: the finger moved
         else if (cmd == "panel_release") { inst->appShell.release(c["x"].toInt(-1), c["y"].toInt(-1)); req->reply.set_value(answer({})); }   // tests: lifted
         else if (cmd == "menu") { inst->appShell.toggleMenu(); req->reply.set_value(answer({})); }
+        else if (cmd == "moves")   // the Moves screen (MovesScreen.h): {"act": "offer" | "learn" | "skip" | "anytime" | "swap" | "close" | "enable" ...}
+        {
+            const QString err = inst->appShell.movesAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "menu_state")   // our menu screens: what state.menus says (the mailbox, the screen, its rects)
             req->reply.set_value(answer({{"menus", inst->appShell.menuState()}}));
         else if (cmd == "menu_act")   // our menu screens (MenuScreens.h): {"act": "choose" | "duotone" | "focus" | "close" | "enable", ...}

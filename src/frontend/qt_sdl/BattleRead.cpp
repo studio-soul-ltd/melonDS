@@ -23,6 +23,7 @@
 #include <QLinearGradient>
 
 #include "BattlePanel.h"
+#include "MovesScreen.h"
 
 #include <QClipboard>
 #include <QRegularExpression>
@@ -1418,6 +1419,9 @@ void BattlePanel::runGame(EmuInstance* inst, NDS* nds, const State& s)
     }
     dirc.write(nds, inst ? inst->getInstanceID() : 0);   // the direct controls' answers waiting
     runScript(inst, nds);
+    // the Moves screen's offer in a battle held sideways (MovesScreen.h): it is our side panel
+    if (moves.battleOffer() && s.inBattle && sidePanel != SideMoves) { drive.clear(); driveHidden = false; sideOpen(SideMoves); }
+    else if (sidePanel == SideMoves && !moves.battleOffer()) { sidePanel = 0; host.redraw(); }
     if (!s.inBattle) { sidePanel = 0; drive.clear(); driveHidden = false; sideUseItem = 0; playerSex = -1; }
     else if (script.empty()) runDrive(inst, nds, s);
 }

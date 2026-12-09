@@ -56,6 +56,8 @@
 #include "GameFacts.h"
 #include "AppScreen.h"   // (AppPicture)
 
+class MovesScreen;
+
 #include "types.h"
 
 class EmuInstance;
@@ -67,7 +69,7 @@ class BattlePanel : public AppScreen
 public:
     // host: the shell (a redraw, the window's bottom screen, the game's facts); menus: the
     // level-up card's MenuHost (Duotone's menu screens: their canvas, their style)
-    BattlePanel(AppShellHost& host, MenuHost& menus);
+    BattlePanel(AppShellHost& host, MenuHost& menus, MovesScreen& moves);
     void attach(EmuInstance* emu) { inst = emu; }   // the shell's first frame: the emulator's instance
     BattlePanel(const BattlePanel&) = delete;
     BattlePanel& operator=(const BattlePanel&) = delete;
@@ -427,7 +429,8 @@ private:
     // (Nate blue, Rosa pink) for its outline, title, top line, the picked one and the main button.
     // They drive the game's own Bag / Pokemon screens underneath with taps (`drive`), which stay
     // hidden: the game's own rules decide (an item it refuses, a Pokemon that can't come in).
-    int sidePanel = 0;                   // 0 none, 1 Bag, 2 Pokemon
+    int sidePanel = 0;                   // 0 none, 1 Bag, 2 Pokemon, SideMoves the Moves screen's offer
+    static constexpr int SideMoves = 3;  // (the Moves screen's offer in a sideways battle: MovesScreen.h draws and answers it)
     int sideCat = -1, sidePage = 0, sideItem = -1, sideMon = -1, sideCursor = -1;
     int sideUseItem = 0;                 // an item picked that goes on a party member: the Pokemon panel asks which
     qint64 sideOpenMs = 0;
@@ -687,6 +690,7 @@ private:
 
     AppShellHost& host;
     MenuHost& menus;                     // (the level-up card's)
+    MovesScreen& moves;                  // the Moves screen: its battle offer is our side panel (SideMoves)
     EmuInstance* inst = nullptr;         // (attach: set by the shell's first frame)
     // how the running paint is laid out (beginPaint): what it is (the window; a recording
     // keeps the window's tap areas; a test's panel_shot is laid out as another window), the
