@@ -175,35 +175,27 @@ void AffixScreens::applyEdits(NDS* nds)
 
 bool AffixScreens::rewrite(NDS* nds, const Edit& e)
 {
-    const u32 at = summary.record;
-    if (!InRAM(at) || !extrasOn()) return false;
-    u8 old[BoxRecord];
-    for (u32 i = 0; i < BoxRecord; i++) old[i] = Rd8(nds, at + i);
-    if (Get32(old) != e.pid) return false;   // (the game moved on to another Pokemon)
+    if (!InRAM(summary.record) || !extrasOn()) return false;
     // the change itself is the game data reader's (duo_record_*: decrypt, change, encrypt again)
-    u8 neu[BoxRecord];
-    memcpy(neu, old, BoxRecord);
     QString what;
-    if (e.kind == 1)   // the game's swap: move, PP and PP Ups trade places
-    {
-        DuoMon d;
-        if (!GameData::Decode(old, d, BoxRecord) || !duo_record_swap_moves(neu, BoxRecord, e.a, e.b)) return false;
-        auto n = [](int mv) { const QString s = GameData::MoveName(mv); return s.isEmpty() ? QString("?") : s; };
-        what = QString("Swapped %1 and %2.").arg(n(d.moves[e.a])).arg(n(d.moves[e.b]));
-    }
-    else if (e.kind == 2)   // markings: bit k
-    {
-        const int on = duo_record_toggle_marking(neu, BoxRecord, u8(e.a));
-        if (on < 0) return false;
-        what = QString("%1 %2.").arg(on ? "Marked" : "Unmarked").arg(MarkNames[e.a]);
-    }
-    else return false;
-    // every copy of this record in main RAM, found by its exact old bytes
-    u8* ram = nds->MainRAM;
-    const u32 size = std::min<u32>(nds->MainRAMMask + 1, 0x400000);
-    int n = 0;
-    for (u32 off = 0; off + BoxRecord <= size; off += 4)
-        if (memcmp(ram + off, old, 8) == 0 && memcmp(ram + off, old, BoxRecord) == 0) { memcpy(ram + off, neu, BoxRecord); n++; }
+    const int n = GameData::RewriteRecord(nds, summary.record, e.pid, [&](const u8* old, u8* neu) {
+        if (e.kind == 1)   // the game's swap: move, PP and PP Ups trade places
+        {
+            DuoMon d;
+            if (!GameData::Decode(old, d, BoxRecord) || !duo_record_swap_moves(neu, BoxRecord, e.a, e.b)) return false;
+            auto name = [](int mv) { const QString s = GameData::MoveName(mv); return s.isEmpty() ? QString("?") : s; };
+            what = QString("Swapped %1 and %2.").arg(name(d.moves[e.a])).arg(name(d.moves[e.b]));
+            return true;
+        }
+        if (e.kind == 2)   // markings: bit k
+        {
+            const int on = duo_record_toggle_marking(neu, BoxRecord, u8(e.a));
+            if (on < 0) return false;
+            what = QString("%1 %2.").arg(on ? "Marked" : "Unmarked").arg(MarkNames[e.a]);
+            return true;
+        }
+        return false;
+    });
     if (!n) return false;
     note = what;
     noteAt = clock.elapsed();

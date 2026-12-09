@@ -32,10 +32,9 @@ bool StoryPages::beatenFrame(NDS* nds, const Field& f, MenuScreens& menus)
     static const bool envOff = qEnvironmentVariableIntValue("IRON_NO_BEATEN") == 1;
     const u32 ps = f.playerState;
     MenuBeatenSetPlayerState(ps);
-    const u32 ew = ps ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
-    if (!ps || ew < 0x02000000 || ew >= 0x02400000) { beaten.idle = 0; return false; }
+    const u32 ew = EventWork(nds, ps);
+    if (!ew) { beaten.idle = 0; return false; }
     auto flagAddr = [&](u32 f) { return ew + 0x35E + f / 8; };
-    const u32 varAddr = ew + (BeatenVar - 0x4000) * 2;
     if (beaten.wantCheren)
     {
         const u32 f = 0x5F0 + CherenIds[0];
@@ -44,8 +43,7 @@ bool StoryPages::beatenFrame(NDS* nds, const Field& f, MenuScreens& menus)
     }
     if (beaten.wantReset)
     {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 0;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
+        SetStoryVar(nds, ew, BeatenVar, 0);
         beaten.wantReset = false;
     }
     bool cheren = false;
@@ -55,7 +53,7 @@ bool StoryPages::beatenFrame(NDS* nds, const Field& f, MenuScreens& menus)
         if (Rd8(nds, flagAddr(f)) >> (f & 7) & 1) cheren = true;
     }
     beaten.cheren = cheren;
-    beaten.var = Rd16(nds, varAddr);
+    beaten.var = StoryVar(nds, ew, BeatenVar);
     const bool free = f.free;
     const bool due = beaten.autoOn && !envOff && cheren && beaten.var == 0 && !f.devRoom;
     if (!(due || beaten.wantShow) || !free) { beaten.idle = 0; return false; }
@@ -63,8 +61,7 @@ bool StoryPages::beatenFrame(NDS* nds, const Field& f, MenuScreens& menus)
     if (!menus.openLocal(95)) return false;
     if (!beaten.wantShow)   // (the real trigger: once per save)
     {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 1;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
+        SetStoryVar(nds, ew, BeatenVar, 1);
         beaten.var = 1;
     }
     beaten.last = beaten.wantShow ? "shown on request" : "shown after Cheren";
@@ -96,17 +93,15 @@ bool StoryPages::deckFrame(NDS* nds, const Field& f, MenuScreens& menus)
 {
     static const bool envOff = qEnvironmentVariableIntValue("IRON_NO_BIANCA") == 1;
     const u32 ps = f.playerState;
-    const u32 ew = ps ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
-    if (!ps || ew < 0x02000000 || ew >= 0x02400000) { deck.idle = 0; return false; }
-    const u32 lessonAddr = ew + (LessonVar - 0x4000) * 2, varAddr = ew + (DeckVar - 0x4000) * 2;
+    const u32 ew = EventWork(nds, ps);
+    if (!ew) { deck.idle = 0; return false; }
     if (deck.wantReset)
     {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 0;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
+        SetStoryVar(nds, ew, DeckVar, 0);
         deck.wantReset = false;
     }
-    deck.lesson = Rd16(nds, lessonAddr);
-    deck.var = Rd16(nds, varAddr);
+    deck.lesson = StoryVar(nds, ew, LessonVar);
+    deck.var = StoryVar(nds, ew, DeckVar);
     if (deck.lesson == 0 && f.zone == LessonZone) deck.armed = true;
     const bool free = f.free;
     const bool affixes = f.affixes;
@@ -116,8 +111,7 @@ bool StoryPages::deckFrame(NDS* nds, const Field& f, MenuScreens& menus)
     if (!menus.openLocal(96)) return false;
     if (!deck.wantShow)   // (the real trigger: once per save)
     {
-        nds->MainRAM[varAddr & nds->MainRAMMask] = 1;
-        nds->MainRAM[(varAddr + 1) & nds->MainRAMMask] = 0;
+        SetStoryVar(nds, ew, DeckVar, 1);
         deck.var = 1;
     }
     deck.last = deck.wantShow ? "shown on request" : "shown after Bianca's lesson";

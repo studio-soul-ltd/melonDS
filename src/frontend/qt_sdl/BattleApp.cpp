@@ -150,7 +150,7 @@ bool BattlePanel::press(QPoint at)
     if (!host.game().inBattle) return false;   // (the intro's message: a tap anywhere moves it on, tapAnywhere)
     if (affixPopup >= 0 && affixPopupBig) { affixPopup = -1; host.redraw(); return true; }   // the phone's middle card: any tap closes it
     if (driveHidden) return true;   // the game's screen is being driven: wait
-    if (sidePanel) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it
+    if (sideUp()) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
     // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
     // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
@@ -195,7 +195,7 @@ bool BattlePanel::wantsPoint(QPoint at) const
 {
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle) return false;
-    if (sidePanel || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
+    if (sideUp() || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
     if (hitFF(x, y)) return true;   // >> (also while a message is up)
     for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
         if (r.contains(x, y) && affixInfo.count(id) && affixInfo.at(id).rarity > 0) return true;

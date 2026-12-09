@@ -16,6 +16,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "MenuScreens.h"
+#include "DsRam.h"
 #include "MovesScreen.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
@@ -51,9 +52,6 @@ const u32 PlateRecord = 0x00, PlatePlace = 0x04;
 const u32 PartyWorkPlates = 0x164, PartyCursor = 0x30, PartyTouchMode = 0x08;
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
-u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 4); return v; }
-u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, &nds->MainRAM[a & nds->MainRAMMask], 2); return v; }
-u8 Rd8(NDS* nds, u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; }
 u32 Get32(const u8* p) { u32 v; memcpy(&v, p, 4); return v; }
 
 bool HeapBlockUsed(NDS* nds, u32 data, const char* name)

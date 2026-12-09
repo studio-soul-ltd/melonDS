@@ -202,8 +202,9 @@ private:
     // declared first: the screens below hold references to them
     MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
     // the Moves screen (MovesScreen.h, docs/MOVES_SCREEN.md): move offers and changing moves any
-    // time (an App screen in the list, 26b; in a sideways battle the battle's side panel draws it)
-    MovesScreen movesScreen{*this};
+    // time (an App screen in the list, 26b; while the battle panel shows the wide battle, its side
+    // panel draws the battle's offer: BattlePanel::showsMoves, the one owner of where)
+    MovesScreen movesScreen{*this, [this] { return battle.showsMoves(); }};
     BattlePanel battle{*this, menus, movesScreen};    // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,

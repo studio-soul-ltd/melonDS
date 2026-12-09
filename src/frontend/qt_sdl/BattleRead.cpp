@@ -387,7 +387,7 @@ void BattlePanel::handle(int r)
         const bool gameScreens = gameScreensOnce.exchange(false);
         if (!battleUpright && !gameScreens && (a == 1 || a == 2) && (a == 1 ? state.bagKnown : state.partyKnown) && !driveHidden)
         {
-            sideOpen(a == 1 ? 1 : 2);
+            sideOpen(a == 1 ? Side::Bag : Side::Mon);
             return;
         }
         queueWait(HandlerMain, SubMainReady); queueTap(TapAction[a]);
@@ -1419,9 +1419,12 @@ void BattlePanel::runGame(EmuInstance* inst, NDS* nds, const State& s)
     }
     dirc.write(nds, inst ? inst->getInstanceID() : 0);   // the direct controls' answers waiting
     runScript(inst, nds);
-    // the Moves screen's offer in a battle held sideways (MovesScreen.h): it is our side panel
-    if (moves.battleOffer() && s.inBattle && sidePanel != SideMoves) { drive.clear(); driveHidden = false; sideOpen(SideMoves); }
-    else if (sidePanel == SideMoves && !moves.battleOffer()) { sidePanel = 0; host.redraw(); }
-    if (!s.inBattle) { sidePanel = 0; drive.clear(); driveHidden = false; sideUseItem = 0; playerSex = -1; }
+    // the Moves screen's battle offer (MovesScreen.h): our side panel while the wide battle shows;
+    // otherwise (upright, the game's own screen up) closed, and the Moves screen's card shows it
+    // (showsMoves: the one test both ask)
+    const bool movesHere = moves.battleOffer() && s.inBattle && movesFits();
+    if (movesHere && sidePanel != Side::Moves) { drive.clear(); driveHidden = false; sideOpen(Side::Moves); }
+    else if (!movesHere && sidePanel == Side::Moves) { sidePanel = Side::None; host.redraw(); }
+    if (!s.inBattle) { sidePanel = Side::None; drive.clear(); driveHidden = false; sideUseItem = 0; playerSex = -1; }
     else if (script.empty()) runDrive(inst, nds, s);
 }

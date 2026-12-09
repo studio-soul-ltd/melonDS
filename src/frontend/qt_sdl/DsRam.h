@@ -24,6 +24,20 @@ inline melonDS::u16 Rd16(melonDS::NDS* nds, melonDS::u32 addr)
 }
 inline melonDS::u8 Rd8(melonDS::NDS* nds, melonDS::u32 addr) { return nds->MainRAM[addr & nds->MainRAMMask]; }
 inline void Wr32(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u32 v) { std::memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 4); }
+inline void Wr16(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u16 v) { std::memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 2); }
+
+// Story variables (Duotone's src/events_vars.json) live in the event work, saved with the game:
+// the event work = *(GameData + 0x1AC), GameData = the field's player state - 0x114; variable v
+// (0x4000 and up) at + (v - 0x4000) * 2, a u16.
+// The event work's address for the player state `ps` (0 = no player state or not in main RAM).
+inline melonDS::u32 EventWork(melonDS::NDS* nds, melonDS::u32 ps)
+{
+    const melonDS::u32 ew = ps ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
+    return ew >= 0x02000000 && ew < 0x02400000 ? ew : 0;
+}
+inline melonDS::u32 StoryVarAt(melonDS::u32 eventWork, melonDS::u32 var) { return eventWork + (var - 0x4000) * 2; }
+inline melonDS::u16 StoryVar(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 var) { return Rd16(nds, StoryVarAt(eventWork, var)); }
+inline void SetStoryVar(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 var, melonDS::u16 v) { Wr16(nds, StoryVarAt(eventWork, var), v); }
 
 // Our game modules live in PMC's pool at the top of main RAM (Duotone's docs/SAVE_BLOCK.md
 // "Memory"), so a mailbox scan looks at the top 512 KB; `full` = the whole of RAM (the slow

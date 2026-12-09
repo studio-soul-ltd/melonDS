@@ -107,6 +107,16 @@ std::vector<DuoMon> Party(melonDS::NDS* nds, melonDS::u32 addr);
 // Every copy of the player's party in main RAM, as offsets into it (u32 capacity 6, u32 count
 // 1-6, then records that all decode): the battle's, the field's, the save's.
 std::vector<melonDS::u32> FindParties(const melonDS::NDS* nds);
+// A change to a Pokemon's record written wherever the game keeps it: the record's first
+// BoxRecordSize bytes (PID, flags, checksum, the blocks) read at `at` (main RAM), refused unless
+// its PID is still `pid` (the game moved on to another Pokemon); `change(old, neu)` changes `neu`, a
+// copy of `old` (duo_record_*: decrypt, change, encrypt again; false = nothing to write); then every
+// 4-aligned copy of the old bytes in main RAM (the party, the battle's, the save data's buffer) is
+// replaced. Returns the copies written (0 = none). Emulator thread. (The summary card's swaps and
+// markings, AffixScreens; the Moves screen's anytime swaps, MovesScreen.)
+constexpr melonDS::u32 BoxRecordSize = 136;
+int RewriteRecord(melonDS::NDS* nds, melonDS::u32 at, melonDS::u32 pid,
+                  const std::function<bool(const melonDS::u8* old, melonDS::u8* neu)>& change);
 
 // A move's facts with its words (M lines); false when the tables don't have it.
 struct MoveInfo

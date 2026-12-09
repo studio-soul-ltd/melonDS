@@ -319,6 +319,11 @@ void PokeSprite::setRom(const u8* r, u32 len)
 
 const u8* PokeSprite::romFile(const std::string& path, u32& len) const
 {
+    return RomFile(rom, romLen, path, len);
+}
+
+const u8* PokeSprite::RomFile(const u8* rom, u32 romLen, const std::string& path, u32& len)
+{
     len = 0;
     if (!rom || romLen < 0x200) return nullptr;
     const u32 fntOff = Rd32(rom + 0x40), fntSize = Rd32(rom + 0x44), fatOff = Rd32(rom + 0x48), fatSize = Rd32(rom + 0x4C);

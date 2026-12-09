@@ -7,13 +7,13 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <algorithm>
-#include <cstring>
 
 #include "DsRam.h"
 #include "GameData.h"
 #include "IRONMOVE_reader.h"
 #include "NDS.h"
 #include "NDSCart.h"
+#include "PokeSprite.h"
 #include "duo_engine.h"
 
 using namespace melonDS;
@@ -23,9 +23,8 @@ namespace
 {
 const u32 KeyA = 1u << 0, KeyB = 1u << 1, KeyRight = 1u << 4, KeyLeft = 1u << 5, KeyUp = 1u << 6, KeyDown = 1u << 7;
 const u32 KeyDirs = KeyRight | KeyLeft | KeyUp | KeyDown;
-const int RecordSize = 220, BoxRecord = 136;   // a party record; its first 136 bytes (PID, flags, checksum, blocks)
-// the hint's story variable (src/events_vars.json): the event work = GameData +0x1AC, GameData =
-// the player state - 0x114 (StoryPages.cpp), variable n at + (n - 0x4000) * 2
+const int RecordSize = 220;   // a party record
+// the hint's story variable (src/events_vars.json; DsRam.h StoryVar)
 const u32 HintVar = 0x4080;
 const qint64 HintMs = 4500, ToastMs = 2500;
 // held D-pad repeats: after 18 frames, then every 5 (the menus' framework)
@@ -42,7 +41,7 @@ AnytimeAsk& Asked() { static AnytimeAsk a; return a; }
 qint64 Now() { return QDateTime::currentMSecsSinceEpoch(); }
 }
 
-MovesScreen::MovesScreen(AppShellHost& host) : host(host)
+MovesScreen::MovesScreen(AppShellHost& host, std::function<bool()> battleShows) : host(host), battleShows(std::move(battleShows))
 {
     enabled = qEnvironmentVariableIntValue("IRON_NO_MOVES_SCREEN") != 1;
     clock.start();
@@ -65,13 +64,13 @@ void MovesScreen::loadRom(NDS* nds)
     personalLen = learnsetsLen = evolutionsLen = 0;
     movePp.clear();
     if (!r) return;
-    romFiles.setRom(r, cart->GetROMLength());
-    personal = romFiles.romFile("a/0/1/6", personalLen);
-    learnsets = romFiles.romFile("a/0/1/8", learnsetsLen);
-    evolutions = romFiles.romFile("a/0/1/9", evolutionsLen);
+    const u32 len = cart->GetROMLength();
+    personal = PokeSprite::RomFile(r, len, "a/0/1/6", personalLen);
+    learnsets = PokeSprite::RomFile(r, len, "a/0/1/8", learnsetsLen);
+    evolutions = PokeSprite::RomFile(r, len, "a/0/1/9", evolutionsLen);
     // the move data (a/0/2/1, 36 bytes a move: +5 the PP; Duotone's tools/data/moves.py)
     u32 n = 0;
-    if (const u8* narc = romFiles.romFile("a/0/2/1", n))
+    if (const u8* narc = PokeSprite::RomFile(r, len, "a/0/2/1", n))
         for (int i = 0; i < 1024; i++)
         {
             const std::vector<u8> m = PokeSprite::NarcMember(narc, n, i);
@@ -89,7 +88,7 @@ int MovesScreen::basePp(int move) const
 
 // --- the mailbox ---------------------------------------------------------------------------------
 
-bool MovesScreen::live(NDS* nds, u32 a) const
+bool MovesScreen::boxLive(NDS* nds, u32 a) const
 {
     return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
            Rd32(nds, a + Mb::OffVersion) == Mb::Version && Rd32(nds, a + Mb::OffSelf) == a;
@@ -143,11 +142,60 @@ void MovesScreen::readOffer(NDS* nds, u32 b)
 
 void MovesScreen::writeAnswer(NDS* nds)
 {
+    const u32 box = watch.box;
     if (mode != Mode::Offer || offer.answered < 0 || offer.sent || offer.pretend || !box) return;
     if (Rd32(nds, box + Mb::OffAsk) != offer.ask) return;   // (the game moved on: step() closes it)
     nds->MainRAM[(box + Mb::OffChoice) & nds->MainRAMMask] = u8(offer.answered);
     Wr32(nds, box + Mb::OffAnswer, offer.ask);   // (last: the game reads the choice once this matches)
     offer.sent = true;
+}
+
+void MovesScreen::openOffer(NDS* nds, u32 box)
+{
+    if (mode == Mode::Anytime) closeAnytime();
+    readOffer(nds, box);
+    mode = Mode::Offer;
+    sel = 0;
+    padUsed = false;
+    openedAt = Now();
+    offers++;
+    ver++;
+}
+
+// What shows comes from the mailbox's state, every frame, never from a change of `ask` (a save
+// state loaded mid-offer, a lost frame, an offer this app forgot all meet the same rules):
+//   - our offer is over: the game carried our answer out (done), moved on or gave up (`ask`
+//     changed), the mailbox went (a reset), or our answer isn't in RAM any more (a save state from
+//     before it): closed; in the last case it opens again just below;
+//   - asking and not attached (attach neither ask nor ~ask): attach and open; switched off, decline
+//     (~ask: the game's own screens run);
+//   - attached, not answered, not on screen: open (switched off or not: the game waits for us).
+// A test's pretend offer on screen holds a real one back (not attached in time, it falls back).
+// The mailbox is found and kept by a MailboxWatch (DsRam.h): it looks every other frame until it
+// knows the live copy, well inside the game's attach wait (kAttachFrames).
+void MovesScreen::mailbox(NDS* nds)
+{
+    auto at = [&](u32 b, u32 off) { return Rd32(nds, b + off); };
+    auto waiting = [&](u32 b) { const u32 ask = at(b, Mb::OffAsk); return ask && at(b, Mb::OffAnswer) != ask && at(b, Mb::OffAttach) != ~ask; };
+    bool lost = false;
+    const u32 asking = watch.step(nds, Mb::MagicA, Mb::Size, [&](u32 a) { return boxLive(nds, a); }, waiting, false, &lost);
+    if (lost) ver++;
+    if (mode == Mode::Offer && !offer.pretend)
+    {
+        const u32 b = watch.box;
+        const bool over = !b || at(b, Mb::OffAsk) != offer.ask ||
+                          (offer.sent && (at(b, Mb::OffDone) == offer.ask || at(b, Mb::OffAnswer) != offer.ask));
+        if (over) { mode = Mode::None; ver++; }
+    }
+    if (!asking || (mode == Mode::Offer && offer.pretend)) return;
+    const u32 ask = at(asking, Mb::OffAsk);
+    if (at(asking, Mb::OffAttach) != ask)
+    {
+        if (!enabled) { Wr32(nds, asking + Mb::OffAttach, ~ask); declined++; return; }
+        Wr32(nds, asking + Mb::OffAttach, ask);
+        openOffer(nds, asking);
+    }
+    else if (mode != Mode::Offer) openOffer(nds, asking);   // (an open offer here is this one: other stamps closed above)
 }
 
 u32 MovesScreen::findParty(NDS* nds) const
@@ -162,39 +210,7 @@ void MovesScreen::step(NDS* nds, u32 playerState)
     loadRom(nds);
     const GameFacts& g = host.game();
 
-    // the mailbox: a scan of the top of RAM every 30 frames until found (all of it every 15th), kept while live
-    if (box && !live(nds, box)) { box = 0; ver++; }
-    if (!box && --scanWait <= 0)
-    {
-        scanWait = 30;
-        box = FindMailbox(nds, Mb::MagicA, Mb::Size, ++scans % 15 == 0, [&](u32 a) { return live(nds, a); });
-    }
-    if (box)
-    {
-        const u32 ask = Rd32(nds, box + Mb::OffAsk);
-        if (mode == Mode::Offer && !offer.pretend)
-        {
-            // the offer is over: the game carried our answer out, or gave up waiting (its own screens)
-            if (ask != offer.ask || (offer.sent && Rd32(nds, box + Mb::OffDone) == offer.ask)) { mode = Mode::None; ver++; }
-        }
-        if (ask && ask != lastAsk && !(mode == Mode::Offer && offer.pretend))
-        {
-            lastAsk = ask;
-            if (!enabled) { Wr32(nds, box + Mb::OffAttach, ~ask); declined++; }
-            else
-            {
-                if (mode == Mode::Anytime) closeAnytime();
-                readOffer(nds, box);
-                Wr32(nds, box + Mb::OffAttach, ask);
-                mode = Mode::Offer;
-                sel = 0;
-                padUsed = false;
-                openedAt = Now();
-                offers++;
-                ver++;
-            }
-        }
-    }
+    mailbox(nds);
     writeAnswer(nds);
 
     // a test's pretend offer (act "offer"): from the party in RAM, nothing to answer
@@ -286,24 +302,15 @@ void MovesScreen::buildList()
 
 void MovesScreen::applySwaps(NDS* nds)
 {
-    for (const auto& [slot, move] : swaps)
+    for (const auto& sw : swaps)
     {
-        u8 old[BoxRecord];
-        for (u32 i = 0; i < u32(BoxRecord); i++) old[i] = Rd8(nds, mon.record + i);
-        u32 pid = 0;
-        std::memcpy(&pid, old, 4);
-        u8 neu[BoxRecord];
-        std::memcpy(neu, old, BoxRecord);
-        const int was = pid == mon.pid ? duo_record_set_move(neu, BoxRecord, slot, u16(move), u8(std::min(255, basePp(move)))) : -1;
-        int copies = 0;
-        if (was >= 0)
-        {
-            // every copy of this record in main RAM (the party, the save data's buffer), found by its exact old bytes
-            u8* ram = nds->MainRAM;
-            const u32 size = std::min<u32>(nds->MainRAMMask + 1, 0x400000);
-            for (u32 off = 0; off + BoxRecord <= size; off += 4)
-                if (std::memcmp(ram + off, old, 8) == 0 && std::memcmp(ram + off, old, BoxRecord) == 0) { std::memcpy(ram + off, neu, BoxRecord); copies++; }
-        }
+        const int slot = sw.first, move = sw.second;
+        // (the move's slot with full PP, no PP Ups; every copy in main RAM: GameData::RewriteRecord)
+        int was = -1;
+        const int copies = GameData::RewriteRecord(nds, mon.record, mon.pid, [&](const u8*, u8* neu) {
+            was = duo_record_set_move(neu, GameData::BoxRecordSize, slot, u16(move), u8(std::min(255, basePp(move))));
+            return was >= 0;
+        });
         if (copies)
         {
             writes++;
@@ -323,29 +330,32 @@ void MovesScreen::applySwaps(NDS* nds)
 void MovesScreen::hintStep(NDS* nds, u32 ps)
 {
     if (!InRAM(ps)) return;
-    const u32 ew = Rd32(nds, ps - 0x114 + 0x1AC);
-    if (!InRAM(ew)) return;
-    const u32 at = ew + (HintVar - 0x4000) * 2;
+    const u32 ew = EventWork(nds, ps);
+    if (!ew) return;
     if (hintWrite >= 0)
     {
-        nds->MainRAM[at & nds->MainRAMMask] = u8(hintWrite);
-        nds->MainRAM[(at + 1) & nds->MainRAMMask] = 0;
+        SetStoryVar(nds, ew, HintVar, u8(hintWrite));
         hintWrite = -1;
     }
-    hintVar = Rd16(nds, at);
+    hintVar = StoryVar(nds, ew, HintVar);
 }
 
 // --- input ---------------------------------------------------------------------------------------
 
+bool MovesScreen::offerUp() const
+{
+    return mode == Mode::Offer && offer.answered < 0;
+}
+
+// The battle panel is the one owner of "where": its side panel when it shows the offer, else our card.
 bool MovesScreen::cardUp() const
 {
-    if (mode == Mode::Anytime) return true;
-    return mode == Mode::Offer && offer.answered < 0 && !battleSideways();
+    return mode == Mode::Anytime || (offerUp() && !(battleShows && battleShows()));
 }
 
 bool MovesScreen::battleOffer() const
 {
-    return mode == Mode::Offer && offer.answered < 0 && battleSideways();
+    return offerUp() && offer.where == Mb::WhereBattle;
 }
 
 bool MovesScreen::visible() const
@@ -543,11 +553,10 @@ QJsonObject MovesScreen::state() const
     QJsonObject o;
     o["enabled"] = enabled;
     o["mode"] = mode == Mode::Offer ? "offer" : mode == Mode::Anytime ? "anytime" : "none";
-    o["mailbox"] = box ? QString::number(box, 16) : QString();
+    o["mailbox"] = watch.box ? QString::number(watch.box, 16) : QString();
     o["visible"] = visible();
     o["card"] = cardUp();
-    o["battle_panel"] = battleOffer();
-    o["upright"] = upright;
+    o["battle_panel"] = offerUp() && !cardUp();   // (the battle panel shows it: BattlePanel::showsMoves)
     o["offers"] = offers;
     o["declined"] = declined;
     QJsonObject of{{"ask", double(offer.ask)}, {"where", offer.where}, {"move", offer.move}, {"move_name", GameData::MoveName(offer.move)},

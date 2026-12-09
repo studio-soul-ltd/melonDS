@@ -10,11 +10,14 @@
         asks; we attach at once (attach = ask), show the screen, and answer with `choice` (0-3 =
         forget that slot and learn the move, 4 = don't learn it) then answer = ask (last). The game
         writes the move with its own code and messages and sets done = answer.
-        In a battle held sideways the screen is the battle's side panel (BattlePanel, sidePanel ==
-        SideMoves: the Bag / Pokemon panels' place, slide and dim, our HP boxes on top; it asks the
-        side* methods below). Everywhere else (the field, an upright battle window: never the game's
+        Where it shows has one owner, the battle panel: while it paints the wide battle the offer is
+        its side panel (BattlePanel::showsMoves, sidePanel == Side::Moves: the Bag / Pokemon panels'
+        place, slide and dim, our HP boxes on top; it asks the side* methods below). Whenever it
+        doesn't (the field, an upright window, the game's own screen up in battle: never the game's
         hidden touch screen) it is this App screen: the same panel as a card in the middle of the
-        window over the dimmed game.
+        window over the dimmed game. So an offer is always drawn by one of the two.
+        What shows is worked out from the mailbox every frame, not from a change of `ask`: an offer
+        attached but not answered (a save state loaded mid-offer, say) opens again.
         Controls: the D-pad walks the four known moves (2 x 2), A = Learn (forget the selected
         one), B = Skip; taps on a move, Learn, Skip.
       - Anytime (no offer): our party screen's "Moves" action (MenuParty.cpp) and the summary card's
@@ -43,18 +46,20 @@
 #include <QPainter>
 #include <QRectF>
 #include <QString>
+#include <functional>
 #include <utility>
 #include <vector>
 
 #include "AppScreen.h"
+#include "DsRam.h"
 #include "MenuScreens.h"
-#include "PokeSprite.h"
 #include "types.h"
 
 class MovesScreen : public AppScreen
 {
 public:
-    explicit MovesScreen(AppShellHost& host);
+    // battleShows: the battle panel shows the battle's offer itself (BattlePanel::showsMoves)
+    MovesScreen(AppShellHost& host, std::function<bool()> battleShows);
 
     // Anytime: open over whatever is up (our party screen, the summary card) for the party record
     // at `record` (220 bytes, in main RAM), its place `slot` in the party; `pick` = a move to put
@@ -66,10 +71,10 @@ public:
     // playerState = the field's player state (0 off the map): the hint's story variable.
     void step(melonDS::NDS* nds, melonDS::u32 playerState);
 
-    // --- the battle's side panel (BattlePanel, sidePanel == SideMoves), sideways windows ---
+    // --- the battle's side panel (BattlePanel, sidePanel == Side::Moves) ---
     static constexpr int PartBase = 600;   // its tap ids: PartBase + slot (0-3), PartLearn, PartSkip
     static constexpr int PartLearn = PartBase + 10, PartSkip = PartBase + 11;
-    bool battleOffer() const;              // a battle's offer waits for the player (the panel shows it)
+    bool battleOffer() const;              // a battle's offer waits for the player (BattlePanel opens its panel for it when it can)
     // what can be tapped, in panel units of the side panel `panel` at scale k (window pixels)
     std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const;
     // the panel's content (its frame, dim and slide are the battle panel's); accent = the player's
@@ -123,11 +128,13 @@ private:
         bool sent = false;                  // ... and written into the mailbox
     };
 
+    bool offerUp() const;                   // an offer waits for the player's answer
     bool cardUp() const;                    // this App screen draws the Moves card / page now
-    bool battleSideways() const { return offer.where == 1 && !upright; }   // (1 = WhereBattle)
 
     // the mailbox (MovesScreen.cpp)
-    bool live(melonDS::NDS* nds, melonDS::u32 a) const;
+    bool boxLive(melonDS::NDS* nds, melonDS::u32 a) const;
+    void mailbox(melonDS::NDS* nds);        // every frame: close, attach, open (from the mailbox's state)
+    void openOffer(melonDS::NDS* nds, melonDS::u32 box);
     void readOffer(melonDS::NDS* nds, melonDS::u32 box);
     void writeAnswer(melonDS::NDS* nds);
     bool readMon(melonDS::NDS* nds, melonDS::u32 record, int slot, Mon& m) const;
@@ -153,6 +160,7 @@ private:
     QString sayLine() const;                // "X forgets Y and learns Z."
 
     AppShellHost& host;
+    std::function<bool()> battleShows;      // BattlePanel::showsMoves
     bool enabled = true;
     Mode mode = Mode::None;
     Offer offer;
@@ -178,14 +186,11 @@ private:
     QString hintText;
     qint64 hintAt = -1;
 
-    // the mailbox
-    melonDS::u32 box = 0;
-    int scanWait = 0, scans = 0;
-    melonDS::u32 lastAsk = 0;               // the last ask handled (attached or declined)
+    // the mailbox: the live IRONMOVE (DsRam.h)
+    MailboxWatch watch;
     int offers = 0, declined = 0;
 
-    // the ROM's files (the running cart's, read in place)
-    PokeSprite romFiles;                    // (only its romFile: the ROM's file table)
+    // the ROM's files (the running cart's, read in place: PokeSprite::RomFile)
     const melonDS::u8* rom = nullptr;
     const melonDS::u8* personal = nullptr; melonDS::u32 personalLen = 0;
     const melonDS::u8* learnsets = nullptr; melonDS::u32 learnsetsLen = 0;
@@ -199,7 +204,6 @@ private:
     int anytimeTestSlot = 0;
 
     // the window as last painted
-    bool upright = false;
     struct Hit { QRectF r; int id; };       // ids: PartBase.. (offer), 700 + slot, 800 + row, 900 close
     std::vector<Hit> hits, savedHits;
     QRectF listRect;                        // anytime: the list's area (drag / wheel)

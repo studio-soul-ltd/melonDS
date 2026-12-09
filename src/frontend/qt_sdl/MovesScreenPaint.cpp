@@ -112,7 +112,7 @@ void MovesScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const QCo
                                   .arg(nm.category.isEmpty() ? QString() : nm.category.left(1).toUpper() + nm.category.mid(1));
         WText(p, QRectF(nc.x() + 16 * k, nc.y() + 42 * k, nc.width() - 32 * k, 18 * k), Qt::AlignLeft | Qt::AlignVCenter, facts, 12.5 * k, Duo::Dim);
         WText(p, QRectF(nc.x() + 16 * k, nc.y() + 64 * k, nc.width() - 32 * k, nc.height() - 70 * k), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-              QString(nm.description).replace('\n', ' '), 13.5 * k, QColor(201, 207, 219));
+              QString(nm.description).replace('\n', ' '), 13.5 * k, Duo::Text);
     }
 
     // the four known moves, 2 x 2: the type's colour, name, power and PP; the selected one glows
@@ -178,7 +178,6 @@ void MovesScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const QCo
 
 void MovesScreen::beginPaint(const AppView& v)
 {
-    if (v.asWindow()) upright = v.upright;
     if (v.keeps()) { hits.clear(); listRect = QRectF(); }
 }
 

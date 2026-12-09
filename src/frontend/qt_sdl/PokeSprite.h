@@ -91,6 +91,8 @@ public:
 
     // A ROM file by its path ("a/0/0/4"): pointer + length, null when missing.
     const melonDS::u8* romFile(const std::string& path, melonDS::u32& len) const;
+    // ... in any ROM image (`rom`, `romLen` bytes): no PokeSprite needed just for its file table
+    static const melonDS::u8* RomFile(const melonDS::u8* rom, melonDS::u32 romLen, const std::string& path, melonDS::u32& len);
     // A NARC member (unpacked when LZ10 / LZ11 compressed). Empty when missing.
     static std::vector<melonDS::u8> NarcMember(const melonDS::u8* narc, melonDS::u32 len, int index);
     static std::vector<melonDS::u8> Unpack(const melonDS::u8* d, melonDS::u32 len);

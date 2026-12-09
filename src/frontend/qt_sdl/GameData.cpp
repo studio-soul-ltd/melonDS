@@ -256,6 +256,26 @@ std::vector<u32> FindParties(const NDS* nds)
     return out;
 }
 
+int RewriteRecord(NDS* nds, u32 at, u32 pid, const std::function<bool(const u8* old, u8* neu)>& change)
+{
+    if (at < 0x02000000 || at >= 0x02400000) return 0;
+    u8 old[BoxRecordSize];
+    for (u32 i = 0; i < BoxRecordSize; i++) old[i] = nds->MainRAM[(at + i) & nds->MainRAMMask];
+    u32 was = 0;
+    std::memcpy(&was, old, 4);
+    if (was != pid) return 0;   // (the game moved on to another Pokemon)
+    u8 neu[BoxRecordSize];
+    std::memcpy(neu, old, BoxRecordSize);
+    if (!change(old, neu)) return 0;
+    // every copy of this record in main RAM, found by its exact old bytes
+    u8* ram = nds->MainRAM;
+    const u32 size = std::min<u32>(nds->MainRAMMask + 1, 0x400000);
+    int n = 0;
+    for (u32 off = 0; off + BoxRecordSize <= size; off += 4)
+        if (std::memcmp(ram + off, old, 8) == 0 && std::memcmp(ram + off, old, BoxRecordSize) == 0) { std::memcpy(ram + off, neu, BoxRecordSize); n++; }
+    return n;
+}
+
 bool Move(int id, MoveInfo& out)
 {
     DuoMoveFacts f;
