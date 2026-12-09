@@ -33,6 +33,7 @@
       the money / badges block.
 */
 #include "MenuScreens.h"
+#include "MovesScreen.h"
 
 #include <QFile>
 #include <QImage>
@@ -201,6 +202,7 @@ public:
         if (db.items.empty()) return false;   // (not our ROM's layout: the game's screen)
         if (tmMoves.empty()) for (int i = 0; i < 101; i++) tmMoves.push_back(r.rd16(TMTable + 2 * i));
         Data d;
+        d.party = party;
         d.mode = r.d8(PartyData::OffMode);
         d.shareOk = r.d8(PartyData::OffShareOk);
         d.item = r.d16(PartyData::OffItem);
@@ -392,9 +394,13 @@ public:
                 y += c.u(22);
             }
             QRectF r;
-            if (a.half >= 0) r = QRectF(L.rightX + (a.half ? L.rightW / 2 + c.u(4) : 0), y, L.rightW / 2 - c.u(4), c.u(c.phone ? 48 : 40));
+            if (a.col >= 0)
+            {
+                const qreal w = (L.rightW - c.u(8) * (a.cols - 1)) / a.cols;
+                r = QRectF(L.rightX + a.col * (w + c.u(8)), y, w, c.u(c.phone ? 48 : 40));
+            }
             else r = QRectF(L.rightX, y, L.rightW, c.u(c.phone ? 48 : 40));
-            if (a.half != 0) y += r.height() + c.u(8);
+            if (a.col < 0 || a.col == a.cols - 1) y += r.height() + c.u(8);
             hits.actions.push_back({a.key, r});
             paintButton(p, c, t, r, a.label, a.accent, a.enabled, zone == Actions && int(i) == actionFocus && modal == NoModal);
         }
@@ -592,6 +598,7 @@ private:
     {
         std::vector<Mon> mons;
         std::vector<BagItem> bag;
+        u32 party = 0;   // the party's address (u32 capacity, u32 count, 220-byte records): the Moves screen's record
         int mode = 0, item = 0, shareOk = 0;
         u8 checks[11] = {};
         u32 results = 0;
@@ -600,7 +607,8 @@ private:
     enum Zone { Cards, Actions };
     enum Modal { NoModal, GivePick, SwapAsk };
     enum { GiveCols = 6, GiveRows = 4 };
-    struct Action { QString key, label, section; QColor accent; bool enabled = true; int half = -1; };   // half: 0 left, 1 right, -1 full
+    // col / cols: its place in a row of `cols` buttons (0 the left one; -1 = a whole row)
+    struct Action { QString key, label, section; QColor accent; bool enabled = true; int col = -1, cols = 1; };
     struct Hits
     {
         QRectF close, panel, modalBox, giveArea;
@@ -743,9 +751,12 @@ private:
             out.push_back({"item_back", "Back", "", QColor(), true});
             return out;
         }
-        Action sum{"summary", "Summary", "", t.accent(AccentPokemon), true, 0};
-        Action sw{"switch", "Switch", "", QColor(), data.mons.size() > 1, 1};
+        // Summary | Moves (the Moves screen, MovesScreen.h: changing moves any time) | Switch
+        Action sum{"summary", "Summary", "", t.accent(AccentPokemon), true, 0, 3};
+        Action mv{"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, 3};
+        Action sw{"switch", "Switch", "", QColor(), data.mons.size() > 1, 2, 3};
         out.push_back(sum);
+        out.push_back(mv);
         out.push_back(sw);
         if (!m->egg)
             for (int code : fieldCodes(*m))
@@ -759,14 +770,20 @@ private:
         return out;
     }
     static const Theme& themeFallback() { static const Theme th = MenuStyle::ForPlayer(false); return th; }
-    int actionCol(int i) const { const auto acts = actions(); return i >= 0 && i < int(acts.size()) && acts[i].half == 1 ? 1 : 0; }
+    int actionCol(int i) const { const auto acts = actions(); return i >= 0 && i < int(acts.size()) ? std::max(0, acts[i].col) : 0; }
     int stepAction(const std::vector<Action>& acts, int i, int dx, int dy) const
     {
         const int n = int(acts.size());
-        if (dx > 0 && acts[i].half == 0 && i + 1 < n) return i + 1;
-        if (dx < 0 && acts[i].half == 1) return i - 1;
-        if (dy > 0) { int j = i + 1; if (acts[i].half == 0 && j < n && acts[j].half == 1) j++; return std::min(n - 1, j); }
-        if (dy < 0) { int j = i - 1; if (j >= 0 && acts[j].half == 1 && acts[i].half != 1) j--; return std::max(0, j); }
+        const int col = std::max(0, acts[i].col);
+        if (dx > 0 && acts[i].col >= 0 && col < acts[i].cols - 1 && i + 1 < n) return i + 1;
+        if (dx < 0 && col > 0) return i - 1;
+        if (dy > 0) { const int j = acts[i].col >= 0 ? i + (acts[i].cols - col) : i + 1; return std::min(n - 1, j); }   // (the next row's first)
+        if (dy < 0)
+        {
+            int j = i - col - 1;   // (the row above's last; then its first)
+            if (j >= 0 && acts[j].col > 0) j -= acts[j].col;
+            return std::max(0, j);
+        }
         return i;
     }
 
@@ -790,6 +807,12 @@ private:
         messageSticky = false;
         sent = key;
         if (key == "summary") { h.answer(CmdPartyLeave, u32(cursor), u32(CodeSummary)); return; }   // (our summary card draws itself over the game's)
+        if (key == "moves")   // the Moves screen over this one (MovesScreen.h); the party shows again when it closes
+        {
+            if (!m->egg && MenuReader::ram(data.party)) MovesScreen::AskAnytime(data.party + 8 + 220 * u32(cursor), cursor);
+            h.redraw();
+            return;
+        }
         if (key == "switch") { moving = cursor; zone = Cards; h.redraw(); return; }
         if (key == "item") { itemMenu = true; actionFocus = 0; h.redraw(); return; }
         if (key == "item_back") { itemMenu = false; actionFocus = 0; h.redraw(); return; }

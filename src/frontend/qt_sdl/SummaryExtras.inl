@@ -296,6 +296,13 @@ bool AffixScreens::pressExtras(int x, int y)
             if (markRects[k].contains(pt)) { markFocus = k; queueMark(k); return true; }
     if (cur == 2)
     {
+        if (changeButton.contains(pt) && !summary.mon.boxForm)   // the Moves screen over the card (MovesScreen.h)
+        {
+            MovesScreen::AskAnytime(summary.record, summary.pos);
+            grab = -1;
+            ver++;
+            return true;
+        }
         if (swapButton.contains(pt))
         {
             moveMode = true;
@@ -399,7 +406,7 @@ void AffixScreens::paintStrip(QPainter& p, QPointF origin, qreal s, const Mon& m
         for (QRectF& r : moveRects) r = QRectF();
         for (QRectF& r : markRects) r = QRectF();
         for (QRectF& r : stripRects) r = QRectF();
-        swapButton = detailRect = QRectF();
+        swapButton = detailRect = changeButton = QRectF();
         cardRect = c.r(32, 22, 330, 532);
     }
     const MenuStyle::Theme th = MenuStyle::ForPlayer(rosa);
@@ -602,17 +609,26 @@ void AffixScreens::paintMovesTab(QPainter& p, QPointF origin, qreal s, qreal px,
     // last write's line / a hint
     if (on)
     {
-        const QRectF b = c.r(px, btnY, 200, 46);
+        // "Move" (reorder) and "Change moves" (the Moves screen: a party Pokemon only, not a box's)
+        const bool change = !m.boxForm;
+        const QRectF b = c.r(px, btnY, change ? 120 : 200, 46), cb = c.r(px + 130, btnY, 160, 46);
         if (keepRects) swapButton = b;
+        if (keepRects && change) changeButton = cb;
         const QColor acc = th.accent(MenuStyle::AccentPokemon);
         GameButton(p, b.toRect(), grab >= 0 ? Duo::Amber : acc, 10 * s);
         Text(p, b, Qt::AlignCenter, grab >= 0 ? "Put back" : "Move", 16, s, Duo::Text);
+        if (change)
+        {
+            GameButton(p, cb.toRect(), acc, 10 * s);
+            Text(p, cb, Qt::AlignCenter, "Change moves", 15, s, Duo::Text);
+        }
+        const qreal hx = change ? 304 : 214;
         QString hint;
         if (noteAt >= 0 && clock.elapsed() - noteAt < 2500) hint = note;
         else if (grab >= 0) hint = QString("Now pick where %1 goes.").arg(GameData::MoveName(m.moves[grab]).isEmpty() ? QString("it") : GameData::MoveName(m.moves[grab]));
         else hint = Phone() ? QString("Tap a move: its details. Hold and drag: reorder. Swipe the card: the next Pokémon.")
                             : QString("Tap a move for its details · drag one onto another to swap");
-        Text(p, c.r(px + 214, btnY, pw - 214, 46), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, hint, 12, s,
+        Text(p, c.r(px + hx, btnY, pw - hx, 46), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, hint, 12, s,
              noteAt >= 0 && clock.elapsed() - noteAt < 2500 ? Duo::Green : Duo::Dim, false);
     }
 }
@@ -668,6 +684,7 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     e["mark_rects"] = krects;
     e["strip_rects"] = srects;
     e["swap_button"] = rect(swapButton);
+    e["change_button"] = rect(changeButton);
     e["card_rect"] = rect(cardRect);
     QJsonArray trects;   // the tabs' tap areas (window units, as last painted; phone 56 tall, PC 40)
     for (const QRectF& r : tabRects) trects.append(rect(r));

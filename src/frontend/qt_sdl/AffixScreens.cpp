@@ -16,6 +16,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "MenuScreens.h"
+#include "MovesScreen.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
 #include "TouchControls.h"
@@ -1021,6 +1022,7 @@ void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
         for (QRectF& r : markRects) r.translate(a.topLeft());
         for (QRectF& r : stripRects) r.translate(a.topLeft());
         swapButton.translate(a.topLeft());
+        changeButton.translate(a.topLeft());
         detailRect.translate(a.topLeft());
         cardRect.translate(a.topLeft());
         // the type icons' tap areas and the name's label (window coordinates)
