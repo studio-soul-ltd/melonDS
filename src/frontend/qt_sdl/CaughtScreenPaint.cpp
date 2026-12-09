@@ -231,7 +231,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
     const bool toPC = partyBefore >= 6;
     // where things go: a PC's card = header, then sprite + facts, then the buttons; a phone's =
     // the sprite on the left, the header, facts and buttons on the right (all centred down it)
-    qreal sx, sy, sz, tx, ty, tw, by;
+    qreal sx = 0, sy = 0, sz = 0, tx = 0, ty = 0, tw = 0, by = 0;
     if (phone)
     {
         sz = 170; sx = 22; sy = (ch - sz) / 2 + 2;
