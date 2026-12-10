@@ -125,7 +125,9 @@ struct Link
     melonDS::u32 romLen = 0;
     QByteArray json;          // the timeline file's text
     int month = 0;            // the DS clock's month (1-12): the season unless the file names one
+    int hour = -1;            // the DS clock's hour (0-23): a "clock" light's part of the day
     QString name;             // its file (logs, state)
+    Role you = Role::None;    // who "you" are (the boy / girl actor; None = the file's cast as it is)
     QString shaderDir;        // the app's shaders/ (flyover_sky.glsl)
     float fixedScale = 0;     // > 0: render size = pixels x this (IRON_OPENING_SCALE); 0 = adapt
 
