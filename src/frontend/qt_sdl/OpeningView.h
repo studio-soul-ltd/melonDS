@@ -10,14 +10,19 @@
     screen's Kyurem does (KyuremView.h: never a QOpenGLWidget in the main window).
 
     The context: macOS gives GLSL 3.30 (the renderer's desktop shaders) only in a 4.1 core
-    profile; Windows asks for desktop OpenGL (main.cpp sets Qt::AA_UseDesktopOpenGL); Android
-    takes the default format main.cpp sets (GLES 3), whose shaders the renderer has too.
+    profile; Windows asks for desktop OpenGL 3.3 compatibility (main.cpp sets
+    Qt::AA_UseDesktopOpenGL); Linux 3.3 core (Mesa's compatibility profile stops at 3.0); Android
+    takes the default format main.cpp sets (GLES 3), whose shaders the renderer has too. A lost
+    context (Android drops it with its surface, a Windows driver reset) is made again.
 
     One opening = one Link, shared by the screen (any thread, under the shell's lock) and the view
     (a QObject on the GUI thread, made by Start()). Each side touches only the Link, under its own
-    mutex, so neither ever holds a pointer to the other: the screen asks (size, skip, pick, stop,
-    the game's clock) and the view answers (the picture, the moment's cards / actors / phase, the
-    music cues, how fast). The view deletes itself once stop is asked (or it fails to start).
+    mutex, so neither ever holds a pointer to the other. The screen writes the Ask (the size to
+    draw at, skip, pick, hold, stop, the game's clock); the view publishes its whole Answer each
+    tick (the picture, the moment's phase / cards / actors, how fast) and queues the music cues.
+    The JSON's names become enums once, in the view (Phase, Role, CardKind); Name() turns them
+    back for the control port's state. The view deletes itself once stop is asked (or it fails),
+    and frees everything when the app quits.
 
     The ROM's bytes (rom / romLen) are the emulator's own cart (not copied); the library reads
     them on its loading thread for ~0.1 s (Mac). The screen stops an opening whose cart went away
@@ -45,6 +50,18 @@
 
 namespace Opening
 {
+// duo_engine.h's phases: the flight, the choice, a pick's tail (after_boy / after_girl / ...), the end
+enum class Phase { Loading, Playing, Choosing, After, Done };   // After: of the pick (Answer::pick)
+// an actor's role; also the pick (Boy / Girl, None before it)
+enum class Role { None, Boy, Girl, Pokemon, Extra };
+// a title card (presents / based_on / logo)
+enum class CardKind { Presents, BasedOn, Logo };
+enum class Status { Loading, Playing, Failed };
+const char* Name(Phase p);
+const char* Name(Role r);
+const char* Name(CardKind k);
+const char* Name(Status s);
+
 // A music cue from the timeline (duo_engine.h's "music": {"cue":"play", seq, fade_in} or
 // {"cue":"fade_out", secs})
 struct Cue
@@ -57,7 +74,7 @@ struct Cue
 // A title card showing (the words come only from the library: flyview's cards)
 struct Card
 {
-    QString kind;      // presents / based_on / logo
+    CardKind kind = CardKind::Presents;
     float opacity = 0;
     QString line, small;   // small: the not-affiliated line under "Based on the work of Game Freak"
 };
@@ -65,8 +82,40 @@ struct Card
 // An actor on the picture
 struct Actor
 {
-    QString id, role, who;   // role boy / girl / pokemon / extra; who you / partner / ""
+    QString id;
+    Role role = Role::None;
+    QString who;             // you / partner / ""
     QRectF rect;             // in the picture's pixels, from its top-left
+};
+
+// The screen's requests (the screen writes, the view reads; skip and pick are taken once)
+struct Ask
+{
+    float holdAt = -1;        // >= 0: hold this moment (IRON_OPENING_AT, the act "hold")
+    QSize pixels;             // the size to draw at (device pixels of the window or the recording)
+    bool stop = false;        // end it: the view frees everything and deletes itself
+    bool skip = false;        // Start: jump to the timeline's skip
+    Role pick = Role::None;   // the boy or the girl
+    bool gameClock = false;   // time from the game's frames (recording), else the wall clock
+    double gameSeconds = 0;   // emulated frames / 60 since the screen started it
+};
+
+// What the view shows (published whole by the view each tick; the screen copies it once a frame)
+struct Answer
+{
+    Status status = Status::Loading;
+    int progress = 0;         // 0-100 while loading
+    QString error, gl;        // why it failed; the context's renderer and version
+    QImage image;             // the latest picture (empty until the first frame)
+    float t = 0, skip = 0, duration = 0, end = -1;   // end -1 = waiting for the pick
+    Phase phase = Phase::Loading;
+    Role pick = Role::None;
+    std::vector<Card> cards;
+    std::vector<Actor> actors;
+    double drawMs = 0, everyMs = 0;   // draw + read-back, time between frames (ms, smoothed)
+    float scale = 1;          // the sharpness drawn at
+    int frames = 0, drawErrors = 0;
+    bool gone = false;        // the view has freed everything (after stop or a failure)
 };
 
 struct Link
@@ -80,28 +129,9 @@ struct Link
     float fixedScale = 0;     // > 0: render size = pixels x this (IRON_OPENING_SCALE); 0 = adapt
 
     QMutex lock;              // everything below
-    // --- the screen asks ---
-    float holdAt = -1;        // >= 0: hold this moment (IRON_OPENING_AT, the act "hold")
-    QSize pixels;             // the size to draw at (device pixels of the window or the recording)
-    bool stop = false;        // end it: the view frees everything and deletes itself
-    bool skipAsked = false;   // Start: jump to the timeline's skip
-    int pickAsked = 0;        // 1 the boy, 2 the girl
-    bool gameClock = false;   // time from the game's frames (recording), else the wall clock
-    double gameSeconds = 0;   // emulated frames / 60 since the screen started it
-    // --- the view answers ---
-    int status = 0;           // 0 loading, 1 playing, -1 failed
-    int progress = 0;         // 0-100 while loading
-    QString error, info, gl;  // why it failed; duo_opening_info; the context's renderer and version
-    QImage image;             // the latest picture (empty until the first frame)
-    float t = 0, skip = 0, duration = 0, end = -1;   // end -1 = waiting for the pick
-    QString phase, pick;      // duo_engine.h's phase; "boy" / "girl" once picked
-    std::vector<Card> cards;
-    std::vector<Actor> actors;
-    std::vector<Cue> cues;    // not yet taken by the screen (takeCues)
-    double drawMs = 0, everyMs = 0;   // draw + read-back, time between frames (ms, smoothed)
-    float scale = 1;          // the sharpness drawn at
-    int frames = 0, drawErrors = 0;
-    bool gone = false;        // the view has freed everything (after stop or a failure)
+    Ask ask;
+    Answer answer;
+    std::vector<Cue> cues;    // a queue (not a snapshot): the screen takes them each frame
 };
 
 // Make the view for `link` on the GUI thread (from any thread: queued there).

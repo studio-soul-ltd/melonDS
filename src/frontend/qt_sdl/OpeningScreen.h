@@ -80,8 +80,9 @@ private:
     void skip();                                      // Start / the Skip button: on to the timeline's skip
     void fit(const AppView& v);                       // where the picture goes in this paint
     QRectF toWindow(const QRectF& r) const;           // a rect in the picture -> window pixels (the last window paint's fit)
-    int actorAt(QPoint at) const;                     // the boy (1) / girl (2) whose box holds `at`, else 0
-    void choose(int who);                             // pick (1 boy, 2 girl)
+    Opening::Role actorAt(QPoint at) const;           // the boy / girl whose box holds `at`, else None
+    void choose(Opening::Role who);                   // pick the boy or the girl
+    bool choosing() const;                            // at the choice, nothing picked yet
 
     AppShellHost& host;
     const LoadingScreen& loading;
@@ -90,14 +91,11 @@ private:
     QString file;                          // what is playing
     const melonDS::u8* rom = nullptr;      // the cart it reads (a different one ends it)
     bool musicOn = false;                  // our music is playing (faded out when it ends)
-    int cursor = 0;                        // at the choice: 1 boy, 2 girl (0 before it)
-    // what the last read of the link said (copied under the shell's lock for paint and state)
-    QImage image;
-    QString phase, pick, error;
-    int status = 0;
-    std::vector<Opening::Card> cards;
-    std::vector<Opening::Actor> actors;
-    QSize pictureSize;
+    bool gameClockAsked = false;           // IRON_OPENING_GAMECLOCK (read when it starts)
+    Opening::Role cursor = Opening::Role::None;   // at the choice: the boy or the girl
+    // the view's answer as this frame took it (once a frame, under the shell's lock: paint,
+    // buttons, press, state and act all read this one); kept after the end for the fade
+    Opening::Answer shown;
     // the picture's fit: window = offset + picture px x scale, in the last window paint (taps,
     // the state's rects) and in this paint (a recording's or a shot's may differ)
     QPointF fitOffset, paintOffset;

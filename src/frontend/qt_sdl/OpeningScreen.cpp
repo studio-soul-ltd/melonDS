@@ -59,7 +59,7 @@ OpeningScreen::~OpeningScreen()
     if (link)
     {
         QMutexLocker g(&link->lock);
-        link->stop = true;
+        link->ask.stop = true;
     }
 }
 
@@ -93,14 +93,17 @@ void OpeningScreen::close(bool fade)
     if (!link) return;
     {
         QMutexLocker g(&link->lock);
-        link->stop = true;
+        link->ask.stop = true;
     }
     link.reset();
-    if (fade && !image.isNull()) fadeClock.start();
-    else image = QImage();
-    cards.clear();
-    actors.clear();
-    cursor = 0;
+    const QImage last = shown.image;
+    shown = Opening::Answer();
+    if (fade && !last.isNull())
+    {
+        shown.image = last;   // (only the picture, fading)
+        fadeClock.start();
+    }
+    cursor = Opening::Role::None;
     host.redraw();
 }
 
@@ -133,16 +136,15 @@ void OpeningScreen::frame(const AppFrame& f)
             link->json = in.readAll();
             link->name = wantFile;
             link->shaderDir = QDir::cleanPath(QString::fromStdString(host.dataDir()) + "/../shaders");
-            link->holdAt = EnvFloat("IRON_OPENING_AT", -1);
+            link->ask.holdAt = EnvFloat("IRON_OPENING_AT", -1);
             link->fixedScale = EnvFloat("IRON_OPENING_SCALE", 0);
             fixedSize = FixedSize();
-            link->pixels = fixedSize.isEmpty() ? QSize(1280, 720) : fixedSize;   // (until the first paint)
+            link->ask.pixels = fixedSize.isEmpty() ? QSize(1280, 720) : fixedSize;   // (until the first paint)
+            gameClockAsked = qEnvironmentVariableIntValue("IRON_OPENING_GAMECLOCK") != 0;
             file = wantFile;
             rom = romNow;
             fadeClock.invalidate();
-            image = QImage();
-            status = 0;
-            phase = pick = error = QString();
+            shown = Opening::Answer();
             Opening::Start(link);
             IronDebug::Event(f.instance, "panel", "opening: %s", file.toUtf8().constData());
         }
@@ -162,66 +164,68 @@ void OpeningScreen::frame(const AppFrame& f)
         return;
     }
     std::vector<Opening::Cue> cues;
-    bool gone = false;
     {
         QMutexLocker g(&link->lock);
-        link->gameSeconds += 1.0 / 60.0;
-        link->gameClock = IronControl::IsRecording(f.instance) || qEnvironmentVariableIntValue("IRON_OPENING_GAMECLOCK") != 0;
+        link->ask.gameSeconds += 1.0 / 60.0;
+        link->ask.gameClock = IronControl::IsRecording(f.instance) || gameClockAsked;
         cues.swap(link->cues);
-        status = link->status;
-        error = link->error;
-        phase = link->phase;
-        pick = link->pick;
-        gone = link->gone;
+        shown = link->answer;
     }
-    // the timeline's music, on the app's own account (the game's is held silent meanwhile)
-    if (f.inst)
-        for (const Opening::Cue& c : cues)
-        {
-            if (c.play)
-            {
-                musicOn = f.inst->ironMusic.playBgm(f.nds, c.seq.toStdString(), c.secs);
-                if (!musicOn) Platform::Log(Platform::LogLevel::Warn, "Opening: no music %s\n", c.seq.toUtf8().constData());
-            }
-            else if (musicOn)
-            {
-                f.inst->ironMusic.stopBgm(c.secs);
-                musicOn = false;
-            }
-        }
-    const bool failed = status < 0 || gone;
-    if (failed || phase == "done")
+    // the timeline's music, on the app's own account (the game's fades under it). Only a frame's
+    // last cue counts (a skip hands over every cue it jumped past; each play would load a
+    // sequence only for the next to replace it)
+    if (f.inst && !cues.empty())
     {
-        if (failed) IronDebug::Event(f.instance, "panel", "opening failed: %s", error.toUtf8().constData());
+        const Opening::Cue& c = cues.back();
+        if (c.play)
+        {
+            musicOn = f.inst->ironMusic.playBgm(f.nds, c.seq.toStdString(), c.secs);
+            if (!musicOn) Platform::Log(Platform::LogLevel::Warn, "Opening: no music %s\n", c.seq.toUtf8().constData());
+        }
+        else if (musicOn)
+        {
+            f.inst->ironMusic.stopBgm(c.secs);
+            musicOn = false;
+        }
+    }
+    const bool failed = shown.status == Opening::Status::Failed || shown.gone;
+    if (failed || shown.phase == Opening::Phase::Done)
+    {
+        if (failed) IronDebug::Event(f.instance, "panel", "opening failed: %s", shown.error.toUtf8().constData());
         if (musicOn && f.inst) f.inst->ironMusic.stopBgm(1.0f);
         musicOn = false;
         close(!failed);
         return;
     }
-    if (phase == "choosing" && cursor == 0) cursor = 1;   // (the boy first: Left / Right move)
+    if (choosing() && cursor == Opening::Role::None) cursor = Opening::Role::Boy;   // (the boy first: Left / Right move)
+}
+
+bool OpeningScreen::choosing() const
+{
+    return shown.phase == Opening::Phase::Choosing && shown.pick == Opening::Role::None;
 }
 
 bool OpeningScreen::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
     if (!covers()) return false;
     if (b.pressed & BtnStart) skip();
-    if (phase == "choosing" && pick.isEmpty())
+    if (choosing())
     {
         if (b.pressed & (BtnLeft | BtnRight))
         {
             // the one to that side on screen (the boy and the girl stand where the timeline put them)
             const Opening::Actor* boy = nullptr;
             const Opening::Actor* girl = nullptr;
-            for (const Opening::Actor& a : actors)
+            for (const Opening::Actor& a : shown.actors)
             {
-                if (a.role == "boy") boy = &a;
-                if (a.role == "girl") girl = &a;
+                if (a.role == Opening::Role::Boy) boy = &a;
+                if (a.role == Opening::Role::Girl) girl = &a;
             }
             const bool boyLeft = !boy || !girl || boy->rect.center().x() <= girl->rect.center().x();
-            cursor = ((b.pressed & BtnLeft) != 0) == boyLeft ? 1 : 2;
+            cursor = ((b.pressed & BtnLeft) != 0) == boyLeft ? Opening::Role::Boy : Opening::Role::Girl;
             host.redraw();
         }
-        if ((b.pressed & BtnA) && cursor) choose(cursor);
+        if ((b.pressed & BtnA) && cursor != Opening::Role::None) choose(cursor);
     }
     return true;   // every button is the opening's (the game gets none)
 }
@@ -230,15 +234,15 @@ void OpeningScreen::skip()
 {
     if (!link) return;
     QMutexLocker g(&link->lock);
-    link->skipAsked = true;
+    link->ask.skip = true;
 }
 
-void OpeningScreen::choose(int who)
+void OpeningScreen::choose(Opening::Role who)
 {
     if (!link) return;
     cursor = who;
     QMutexLocker g(&link->lock);
-    link->pickAsked = who;
+    link->ask.pick = who;
 }
 
 bool OpeningScreen::visible() const
@@ -255,31 +259,32 @@ QRectF OpeningScreen::toWindow(const QRectF& r) const
 // and the state's rects
 void OpeningScreen::fit(const AppView& v)
 {
-    if (pictureSize.isEmpty()) return;
-    const qreal k = std::max(v.winW / qreal(pictureSize.width()), v.winH / qreal(pictureSize.height()));
+    const QSize pic = shown.image.size();
+    if (pic.isEmpty()) return;
+    const qreal k = std::max(v.winW / qreal(pic.width()), v.winH / qreal(pic.height()));
     paintScale = k;
-    paintOffset = QPointF((v.winW - pictureSize.width() * k) / 2, (v.winH - pictureSize.height() * k) / 2);
+    paintOffset = QPointF((v.winW - pic.width() * k) / 2, (v.winH - pic.height() * k) / 2);
     if (v.keeps()) { fitScale = paintScale; fitOffset = paintOffset; }
 }
 
-int OpeningScreen::actorAt(QPoint at) const
+Opening::Role OpeningScreen::actorAt(QPoint at) const
 {
-    for (const Opening::Actor& a : actors)
+    for (const Opening::Actor& a : shown.actors)
     {
-        if (a.role != "boy" && a.role != "girl") continue;
+        if (a.role != Opening::Role::Boy && a.role != Opening::Role::Girl) continue;
         const QRectF r = toWindow(a.rect);
         const qreal grow = std::max<qreal>(12, r.width() * 0.25);   // (a finger is wider than a sprite)
-        if (r.adjusted(-grow, -grow, grow, grow).contains(at)) return a.role == "boy" ? 1 : 2;
+        if (r.adjusted(-grow, -grow, grow, grow).contains(at)) return a.role;
     }
-    return 0;
+    return Opening::Role::None;
 }
 
 bool OpeningScreen::press(QPoint at)
 {
     if (!covers()) return false;
     if (skipRect.contains(at)) skip();
-    else if (phase == "choosing" && pick.isEmpty())
-        if (const int who = actorAt(at)) choose(who);
+    else if (choosing())
+        if (const Opening::Role who = actorAt(at); who != Opening::Role::None) choose(who);
     return true;
 }
 
@@ -290,8 +295,8 @@ void OpeningScreen::paint(QPainter& p, const AppView& v)
     if (fading())
     {
         const qreal k = fadeClock.elapsed() / double(FadeMs);
-        if (k >= 1) { fadeClock.invalidate(); image = QImage(); return; }
-        paintPicture(p, v, image, 1 - k * k * (3 - 2 * k));
+        if (k >= 1) { fadeClock.invalidate(); shown.image = QImage(); return; }
+        paintPicture(p, v, shown.image, 1 - k * k * (3 - 2 * k));
         return;
     }
     if (!link) return;
@@ -301,18 +306,11 @@ void OpeningScreen::paint(QPainter& p, const AppView& v)
         // it shows the picture drawn for the window, fitted
         QMutexLocker g(&link->lock);
         if (v.picture == AppPicture::Recording) { recordSize = px; recordSeen.start(); }
-        if (!fixedSize.isEmpty()) link->pixels = fixedSize;
-        else if (v.picture == AppPicture::Recording || (recordSeen.isValid() && recordSeen.elapsed() < 500)) link->pixels = recordSize;
-        else if (v.keeps()) link->pixels = px;
-        image = link->image;
-        cards = link->cards;
-        actors = link->actors;
-        pictureSize = link->image.size();
-        status = link->status;
-        phase = link->phase;
-        pick = link->pick;
+        if (!fixedSize.isEmpty()) link->ask.pixels = fixedSize;
+        else if (v.picture == AppPicture::Recording || (recordSeen.isValid() && recordSeen.elapsed() < 500)) link->ask.pixels = recordSize;
+        else if (v.keeps()) link->ask.pixels = px;
     }
-    if (image.isNull())
+    if (shown.image.isNull())
     {
         // loading (~0.1 s on a Mac): the Duotone dark with the spinner, as the loading cover
         p.fillRect(QRect(0, 0, v.winW, v.winH), PanelStyle::Duo::Bg);
@@ -321,7 +319,7 @@ void OpeningScreen::paint(QPainter& p, const AppView& v)
         return;
     }
     fit(v);
-    paintPicture(p, v, image, 1.0);
+    paintPicture(p, v, shown.image, 1.0);
     paintCards(p, v);
     paintChoice(p, v);
     paintSkip(p, v);
@@ -344,10 +342,10 @@ void OpeningScreen::paintPicture(QPainter& p, const AppView& v, const QImage& im
 // The title cards (the words from the library: flyview's cards), in our font, over a veil
 void OpeningScreen::paintCards(QPainter& p, const AppView& v)
 {
-    if (cards.empty()) return;
+    if (shown.cards.empty()) return;
     const QRectF a = v.area;
     const qreal m = std::min(a.width(), a.height());
-    for (const Opening::Card& c : cards)
+    for (const Opening::Card& c : shown.cards)
     {
         if (c.opacity <= 0.f) continue;
         p.save();
@@ -355,7 +353,7 @@ void OpeningScreen::paintCards(QPainter& p, const AppView& v)
         QColor veil = PanelStyle::Duo::Edge;
         veil.setAlphaF(CardVeil);
         p.fillRect(QRect(0, 0, v.winW, v.winH), veil);
-        if (c.kind == "logo")
+        if (c.kind == Opening::CardKind::Logo)
         {
             if (!logoTried)
             {
@@ -397,14 +395,14 @@ void OpeningScreen::paintCards(QPainter& p, const AppView& v)
 // the other with the panel's line; once picked, only the picked one
 void OpeningScreen::paintChoice(QPainter& p, const AppView& v)
 {
-    if (phase != "choosing" && pick.isEmpty()) return;
+    const bool picked = shown.pick != Opening::Role::None;
+    if (shown.phase != Opening::Phase::Choosing && !picked) return;
     const qreal m = std::min(v.area.width(), v.area.height());
-    for (const Opening::Actor& a : actors)
+    for (const Opening::Actor& a : shown.actors)
     {
-        const int who = a.role == "boy" ? 1 : a.role == "girl" ? 2 : 0;
-        if (!who) continue;
-        const bool on = pick.isEmpty() ? cursor == who : pick == a.role;
-        if (!pick.isEmpty() && !on) continue;
+        if (a.role != Opening::Role::Boy && a.role != Opening::Role::Girl) continue;
+        const bool on = a.role == (picked ? shown.pick : cursor);
+        if (picked && !on) continue;
         const qreal pad = std::max<qreal>(6, m * 0.012);
         const QRectF r = QRectF(paintOffset + a.rect.topLeft() * paintScale, a.rect.size() * paintScale).adjusted(-pad, -pad, pad, pad);
         if (on)
@@ -419,7 +417,7 @@ void OpeningScreen::paintChoice(QPainter& p, const AppView& v)
             p.restore();
         }
     }
-    if (!pick.isEmpty()) return;
+    if (picked) return;
     // the question, on a card at the bottom of the area (Juniper no longer asks it)
     QFont font = p.font();
     const int px = std::max(PanelStyle::MinTextPx(12), int(m * 0.045));
@@ -437,7 +435,7 @@ void OpeningScreen::paintChoice(QPainter& p, const AppView& v)
 void OpeningScreen::paintSkip(QPainter& p, const AppView& v)
 {
     if (v.keeps()) skipRect = QRect();
-    if (!v.phone || phase != "playing") return;
+    if (!v.phone || shown.phase != Opening::Phase::Playing) return;
     const qreal m = std::min(v.area.width(), v.area.height());
     QFont font = p.font();
     const int px = std::max(PanelStyle::MinTextPx(12), int(m * 0.04));
@@ -455,36 +453,37 @@ QJsonObject OpeningScreen::state() const
 {
     QJsonObject o{{"up", link != nullptr}, {"fading", fading()}, {"file", file}};
     if (!link) return o;
-    QMutexLocker g(&link->lock);
-    static const char* statuses[3] = {"failed", "loading", "playing"};
-    o["status"] = statuses[std::clamp(link->status + 1, 0, 2)];
-    o["progress"] = link->progress;
-    o["error"] = link->error;
-    o["t"] = link->t;
-    o["phase"] = link->phase;
-    o["pick"] = link->pick.isEmpty() ? QJsonValue() : QJsonValue(link->pick);
-    o["choice"] = cursor == 1 ? QJsonValue("boy") : cursor == 2 ? QJsonValue("girl") : QJsonValue();
-    o["skip"] = link->skip;
-    o["end"] = link->end < 0 ? QJsonValue() : QJsonValue(link->end);
-    o["duration"] = link->duration;
+    const Opening::Answer& a = shown;
+    const bool picked = a.pick != Opening::Role::None;
+    o["status"] = Opening::Name(a.status);
+    o["progress"] = a.progress;
+    o["error"] = a.error;
+    o["t"] = a.t;
+    // (a pick's tail is "after_" + the pick, as the library names it)
+    o["phase"] = a.phase == Opening::Phase::After ? QString("after_") + Opening::Name(a.pick) : QString(Opening::Name(a.phase));
+    o["pick"] = picked ? QJsonValue(Opening::Name(a.pick)) : QJsonValue();
+    o["choice"] = cursor != Opening::Role::None ? QJsonValue(Opening::Name(cursor)) : QJsonValue();
+    o["skip"] = a.skip;
+    o["end"] = a.end < 0 ? QJsonValue() : QJsonValue(a.end);
+    o["duration"] = a.duration;
     QJsonArray cs, as;
-    for (const Opening::Card& c : link->cards)
-        cs.append(QJsonObject{{"kind", c.kind}, {"opacity", c.opacity}, {"line", c.line}, {"small", c.small}});
-    for (const Opening::Actor& a : link->actors)
+    for (const Opening::Card& c : a.cards)
+        cs.append(QJsonObject{{"kind", Opening::Name(c.kind)}, {"opacity", c.opacity}, {"line", c.line}, {"small", c.small}});
+    for (const Opening::Actor& ac : a.actors)
     {
-        const QRectF r = toWindow(a.rect);
-        as.append(QJsonObject{{"id", a.id}, {"role", a.role}, {"who", a.who},
+        const QRectF r = toWindow(ac.rect);
+        as.append(QJsonObject{{"id", ac.id}, {"role", Opening::Name(ac.role)}, {"who", ac.who},
                               {"rect", QJsonArray{r.x(), r.y(), r.width(), r.height()}}});
     }
     o["cards"] = cs;
     o["actors"] = as;
-    o["draw_ms"] = link->drawMs;
-    o["every_ms"] = link->everyMs;
-    o["size"] = QJsonArray{link->image.width(), link->image.height()};
-    o["scale"] = link->scale;
-    o["frames"] = link->frames;
-    o["draw_errors"] = link->drawErrors;
-    o["gl"] = link->gl;
+    o["draw_ms"] = a.drawMs;
+    o["every_ms"] = a.everyMs;
+    o["size"] = QJsonArray{a.image.width(), a.image.height()};
+    o["scale"] = a.scale;
+    o["frames"] = a.frames;
+    o["draw_errors"] = a.drawErrors;
+    o["gl"] = a.gl;
     o["music"] = musicOn;
     o["skip_button"] = skipRect.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{skipRect.x(), skipRect.y(), skipRect.width(), skipRect.height()});
     return o;
@@ -500,15 +499,16 @@ QString OpeningScreen::act(const QJsonObject& args)
     if (a == "hold")   // tests: hold the moment t (seconds; -1 = play on from there), as IRON_OPENING_AT
     {
         QMutexLocker g(&link->lock);
-        link->holdAt = float(args["t"].toDouble(-1));
+        link->ask.holdAt = float(args["t"].toDouble(-1));
         return QString();
     }
     if (a == "pick")
     {
         const QString who = args["who"].toString();
         if (who != "boy" && who != "girl") return "pick: who = boy or girl";
-        if (phase != "choosing") return "pick: not at the choice (phase " + phase + ")";
-        choose(who == "boy" ? 1 : 2);
+        if (shown.phase != Opening::Phase::Choosing)
+            return QString("pick: not at the choice (phase %1)").arg(Opening::Name(shown.phase));
+        choose(who == "boy" ? Opening::Role::Boy : Opening::Role::Girl);
         return QString();
     }
     return QString("the opening has no act '%1' (play, skip, pick, hold, stop)").arg(a);
