@@ -200,9 +200,9 @@ static QImage TownCut(const QImage& town, int qW, int qH)
         .convertToFormat(QImage::Format_RGB32);
 }
 
-QImage IntroDream::gradeTown(int qW, int qH) const
+QImage IntroDream::gradeTown(QImage img)
 {
-    QImage img = TownCut(town, qW, qH);
+    const int qW = img.width(), qH = img.height();
     for (int i = 0; i < 4; i++) BoxBlur(img);
     // less colour (0.7), then less contrast (0.78 about the mean grey), a touch darker (0.98)
     double mean = 0;
@@ -289,7 +289,8 @@ void IntroDream::rebuild(QSize device, qreal dpr, int winW, int winH)
     const qreal W = winW, H = winH, u = H / 720.0;   // u: the mockup's pixels
     const int qH = BlurRows, qW = std::max(1, int(std::lround(BlurRows * W / H)));
 
-    base = gradeTown(qW, qH).scaled(device, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+    const QImage cut = TownCut(town, qW, qH);   // (graded below, and searched for its lights)
+    base = gradeTown(cut).scaled(device, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                .convertToFormat(QImage::Format_ARGB32_Premultiplied);
 
     // the haze (pastel, from the top: 120 x (1 - y / 0.45 H)^2) and the vignette (Duo Edge,
@@ -318,7 +319,6 @@ void IntroDream::rebuild(QSize device, qreal dpr, int winW, int winH)
     // the bokeh: amber on the lights, then eleven faint ones (the mockup's ranges)
     discs.clear();
     Rng rnd{3};
-    const QImage cut = TownCut(town, qW, qH);
     for (const QPointF& l : town.isNull() ? std::vector<QPointF>() : lights(cut))
     {
         Disc d;

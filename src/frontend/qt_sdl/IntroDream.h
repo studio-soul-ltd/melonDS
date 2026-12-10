@@ -85,7 +85,7 @@ private:
     struct Disc { QPointF at; qreal r = 0; QColor colour; qreal alpha = 0; bool lamp = false; double period = 0, phase = 0; QImage sprite; };
     struct Mote { QPointF at; qreal size = 0; int alpha = 0; double speed = 0, phase = 0; };
     void rebuild(QSize device, qreal dpr, int winW, int winH);
-    QImage gradeTown(int qW, int qH) const;                  // the blurred, graded town at qW x qH
+    static QImage gradeTown(QImage cut);                     // the town cut (TownCut), blurred and graded
     std::vector<QPointF> lights(const QImage& small) const;  // the brightest lights (fractions of the picture)
     // the two figures' layout: Juniper's DS-pixel scale and where each stands (feet, window pixels)
     struct Stage { int k = 0; qreal dpr = 1, feetY = 0, juniperX = 0, pokemonX = 0; };
