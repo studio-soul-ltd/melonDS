@@ -11,6 +11,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetricsF>
+#include <QPainterPath>
+#include <QRadialGradient>
 #include <QJsonArray>
 
 #include "EmuInstance.h"
@@ -393,31 +395,104 @@ void OpeningScreen::paintCards(QPainter& p, const AppView& v)
     }
 }
 
-// The choice: both characters lit, the one the cursor is on with the selection (DuoHighlight),
-// the other with the panel's line; once picked, only the picked one
+// The chosen character's look (Playwright picked mockup E, 2026-12-10: "the spotlight with the
+// marker's small ring"), as fractions of the actor's sprite rectangle (its 32-pixel frame:
+// the feet sit about 90 % down it, the figure fills about the middle 60 % of its width)
+namespace Spot
+{
+constexpr qreal FeetDown = 0.90;           // the feet, down the rectangle
+constexpr qreal RingWide = 0.40;           // the ring's half-width, of the rectangle's width
+constexpr qreal RingHigh = 0.14;           // its half-height, of the rectangle's height (lying on the floor)
+constexpr qreal FigureWide = 0.30;         // half the figure's width, of the rectangle's (the ring's back arc hides behind it)
+constexpr qreal LightUp = 0.50;            // the light's middle, above the feet, of the rectangle's height
+constexpr qreal LightReach = 1.70;         // where the dark is full, of the rectangle's height
+constexpr int Dark = 150;                  // the dark's alpha far from the light
+constexpr int Warm = 30;                   // the light's tint (the character's colour) at its middle
+}
+
+// The spotlight on `r` (an actor's rectangle on screen): the scene darkens away from it, with a
+// faint tint of `col` where the light falls
+static void paintSpotlight(QPainter& p, const QRectF& all, const QRectF& r, const QColor& col)
+{
+    const QPointF c(r.center().x(), r.top() + r.height() * (Spot::FeetDown - Spot::LightUp));
+    const qreal reach = r.height() * Spot::LightReach;
+    QRadialGradient dark(c, reach);
+    dark.setColorAt(0.0, QColor(0, 0, 0, 0));
+    dark.setColorAt(0.35, QColor(0, 0, 0, 0));
+    dark.setColorAt(1.0, QColor(0, 0, 0, Spot::Dark));   // (past the radius the gradient pads with this)
+    p.fillRect(all, dark);
+    QRadialGradient warm(c, reach * 0.6);
+    warm.setColorAt(0.0, QColor(col.red(), col.green(), col.blue(), Spot::Warm));
+    warm.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0));
+    p.fillRect(all, warm);
+}
+
+// The small ring on the floor round `r`'s feet: the front half over everything, the back half
+// left off where the figure stands (it is behind the legs)
+static void paintRing(QPainter& p, const QRectF& all, const QRectF& r, const QColor& col, qreal width)
+{
+    const QPointF feet(r.center().x(), r.top() + r.height() * Spot::FeetDown);
+    const qreal rx = r.width() * Spot::RingWide, ry = r.height() * Spot::RingHigh;
+    const QRectF ell(feet.x() - rx, feet.y() - ry, rx * 2, ry * 2);
+    QPainterPath open;
+    open.addRect(all);
+    QPainterPath figure;
+    figure.addRect(QRectF(r.center().x() - r.width() * Spot::FigureWide, r.top(), r.width() * Spot::FigureWide * 2, r.height()));
+    const QColor glow(col.red(), col.green(), col.blue(), 90);
+    for (int half = 0; half < 2; half++)   // 0: the back arc (top half), 1: the front arc
+    {
+        p.save();
+        if (half == 0) p.setClipPath(open.subtracted(figure));
+        p.setPen(QPen(glow, width * 3, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(ell, half * 180 * 16, 180 * 16);
+        p.setPen(QPen(col, width, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(ell, half * 180 * 16, 180 * 16);
+        p.restore();
+    }
+}
+
+// The name under the chosen one, on a pill in the Duotone look with its colour round it
+static void paintNameTag(QPainter& p, const QRectF& r, const QString& name, const QColor& col, qreal m)
+{
+    QFont font = p.font();
+    const int px = std::max(PanelStyle::MinTextPx(12), int(m * 0.035));
+    PanelStyle::SetGameFont(font, px);
+    p.setFont(font);
+    const qreal w = QFontMetricsF(font).horizontalAdvance(name) + px * 1.6, h = px * 1.7;
+    const qreal top = r.top() + r.height() * (Spot::FeetDown + Spot::RingHigh) + px * 0.4;
+    const QRectF tag(r.center().x() - w / 2, top, w, h);
+    PanelStyle::DuoCard(p, tag, h / 2);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(col, std::max<qreal>(2, px * 0.12)));
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(tag, h / 2, h / 2);
+    p.restore();
+    PanelStyle::OutlinedText(p, tag.toRect(), Qt::AlignCenter, name, PanelStyle::Duo::Text, PanelStyle::Duo::Edge);
+}
+
+// The choice: a spotlight on the one the cursor is on (once picked, the picked one), a small
+// ring at its feet and its name below, in its colour (pink for Rosa, blue for Nate: the lead,
+// 2026-12-03); the other stands in the dimmed scene
 void OpeningScreen::paintChoice(QPainter& p, const AppView& v)
 {
     const bool picked = shown.pick != Opening::Role::None;
     if (shown.phase != Opening::Phase::Choosing && !picked) return;
     const qreal m = std::min(v.area.width(), v.area.height());
+    const QRectF all(0, 0, v.winW, v.winH);
     for (const Opening::Actor& a : shown.actors)
     {
         if (a.role != Opening::Role::Boy && a.role != Opening::Role::Girl) continue;
-        const bool on = a.role == (picked ? shown.pick : cursor);
-        if (picked && !on) continue;
-        const qreal pad = std::max<qreal>(6, m * 0.012);
-        const QRectF r = QRectF(paintOffset + a.rect.topLeft() * paintScale, a.rect.size() * paintScale).adjusted(-pad, -pad, pad, pad);
-        if (on)
-            PanelStyle::DuoHighlight(p, r, pad * 1.5, std::max<qreal>(3, m * 0.006));
-        else
-        {
-            p.save();
-            p.setRenderHint(QPainter::Antialiasing);
-            p.setPen(QPen(PanelStyle::Duo::Line, std::max<qreal>(2, m * 0.004)));
-            p.setBrush(Qt::NoBrush);
-            p.drawRoundedRect(r, pad * 1.5, pad * 1.5);
-            p.restore();
-        }
+        if (a.role != (picked ? shown.pick : cursor)) continue;
+        const bool girl = a.role == Opening::Role::Girl;
+        const QColor col = girl ? PanelStyle::Duo::Pink : PanelStyle::Duo::Blue;
+        const QRectF r(paintOffset + a.rect.topLeft() * paintScale, a.rect.size() * paintScale);
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        paintSpotlight(p, all, r, col);
+        paintRing(p, all, r, col, std::max<qreal>(2, m * 0.005));
+        p.restore();
+        paintNameTag(p, r, girl ? "Rosa" : "Nate", col, m);
     }
     if (picked) return;
     // the question, on a card at the bottom of the area (Juniper no longer asks it)
