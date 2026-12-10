@@ -15,6 +15,7 @@ set(SOURCES_QT_SDL
     PokeSprite.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
+    CharacterPicker.cpp
     AppSignal.cpp
     TitleScreen.cpp
     LoadingScreen.cpp

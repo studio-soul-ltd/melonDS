@@ -22,18 +22,9 @@
 using namespace melonDS;
 using namespace PanelStyle;
 
-namespace
+namespace NewGamePage
 {
-// The game's mailbox (src/code/save/new_game.cpp NewGameMailbox): IronMailbox::Newg, made from
-// src/mailboxes/IRONNEWG.json (version 2, 2026-12-02: the Veteran's picks; the skip-intro boot;
-// version 3, 2026-12-10: the prologue's pick, `prologue`, the flight to Mom)
-using namespace IronMailbox::Newg;
-// (found and kept by a MailboxWatch, DsRam.h)
-
-// The canvas (scaled to fit): sideways, or upright on a phone held that way
-constexpr qreal LandW = 1024, LandH = 576, UpW = 360, UpH = 760;
-
-bool PhoneLayoutNG()
+bool PhoneLayout()
 {
 #if defined(__ANDROID__) || defined(IRON_PHONE_LAYOUT)
     return true;
@@ -42,6 +33,51 @@ bool PhoneLayoutNG()
     return phone;
 #endif
 }
+
+Canvas Fit(int winW, int winH, qreal w, qreal h)
+{
+    const QRectF area = PhoneLayout() ? TouchControls::ContentArea(winW, winH) : QRectF(0, 0, winW, winH);   // (clear of the cutout and the corners)
+    Canvas cv;
+    cv.s = std::min(area.width() / w, area.height() / h);
+    cv.o = QPointF(area.x() + (area.width() - w * cv.s) / 2, area.y() + (area.height() - h * cv.s) / 2);
+    return cv;
+}
+
+QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
+
+// the pixel font at `px` canvas units with a faint shadow, in device pixels (PanelStyle::DeviceScale)
+void Text(QPainter& p, const QRectF& r, int flags, const QString& s, qreal px, qreal scale, const QColor& c)
+{
+    const qreal d = DeviceScale(p);
+    // (a phone: the menus' text rule, MenuStyle::FontPx: bigger, never under the minimum)
+    const qreal size = PhoneLayout() ? std::max(MenuStyle::PhoneTextMin(), px * scale * MenuStyle::PhoneTextScale()) : px * scale;
+    const QFont f = DeviceGameFont(p, size, d);
+    const QRectF rd(r.x() * d, r.y() * d, r.width() * d, r.height() * d);
+    const QString t = flags & Qt::TextWordWrap ? s : QFontMetrics(f).elidedText(s, Qt::ElideRight, int(rd.width()));
+    const qreal sh = std::round(std::max<qreal>(1, scale * 0.8) * d);
+    p.save();
+    p.scale(1 / d, 1 / d);
+    p.setFont(f);
+    p.setPen(QColor(0, 0, 0, 150));
+    p.drawText(rd.translated(sh, sh), flags, t);
+    p.setPen(c);
+    p.drawText(rd, flags, t);
+    p.restore();
+}
+
+}   // namespace NewGamePage
+
+namespace
+{
+// The game's mailbox (src/code/save/new_game.cpp NewGameMailbox): IronMailbox::Newg, made from
+// src/mailboxes/IRONNEWG.json (version 2, 2026-12-02: the Veteran's picks; the skip-intro boot;
+// version 3, 2026-12-10: the prologue's pick, `prologue`, the flight to Mom)
+using namespace IronMailbox::Newg;
+// (found and kept by a MailboxWatch, DsRam.h)
+
+// The canvas (scaled to fit): sideways (NewGamePage::LandW x LandH), or upright on a phone held that way
+constexpr qreal UpW = 360, UpH = 760;
+using namespace NewGamePage;
 
 struct Feature { const char* key; const char* name; const char* shortName; const char* on; const char* off; };
 // The words for each feature: its name in the list, and the explanation box's sentence for it
@@ -115,34 +151,6 @@ bool Live(NDS* nds, u32 a)
 bool Waiting(NDS* nds, u32 a)
 {
     return Rd32(nds, a + OffState) == StateAsk && Rd32(nds, a + OffAttach) == 0 && Rd32(nds, a + OffAnswer) == 0;
-}
-
-QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
-
-struct Canvas
-{
-    QPointF o; qreal s = 1;
-    QRectF r(qreal x, qreal y, qreal w, qreal h) const { return QRectF(o.x() + x * s, o.y() + y * s, w * s, h * s); }
-};
-
-// the pixel font at `px` canvas units with a faint shadow, in device pixels (PanelStyle::DeviceScale)
-void Text(QPainter& p, const QRectF& r, int flags, const QString& s, qreal px, qreal scale, const QColor& c)
-{
-    const qreal d = DeviceScale(p);
-    // (a phone: the menus' text rule, MenuStyle::FontPx: bigger, never under the minimum)
-    const qreal size = PhoneLayoutNG() ? std::max(MenuStyle::PhoneTextMin(), px * scale * MenuStyle::PhoneTextScale()) : px * scale;
-    const QFont f = DeviceGameFont(p, size, d);
-    const QRectF rd(r.x() * d, r.y() * d, r.width() * d, r.height() * d);
-    const QString t = flags & Qt::TextWordWrap ? s : QFontMetrics(f).elidedText(s, Qt::ElideRight, int(rd.width()));
-    const qreal sh = std::round(std::max<qreal>(1, scale * 0.8) * d);
-    p.save();
-    p.scale(1 / d, 1 / d);
-    p.setFont(f);
-    p.setPen(QColor(0, 0, 0, 150));
-    p.drawText(rd.translated(sh, sh), flags, t);
-    p.setPen(c);
-    p.drawText(rd, flags, t);
-    p.restore();
 }
 
 // an on / off switch: a rounded track (green when on), the knob at that end, ON / OFF on the track
@@ -392,9 +400,7 @@ bool NewGameSetup::answerOrPick(NDS* nds)
         return true;
     }
     phase = Picking;
-    pickerChoice = GenderBoy;
-    pickerDone = false;
-    pressTarget = HitNone;
+    picker.open();
     printf("Duotone: the character picker is up\n");
     ver++;
     return true;
@@ -404,26 +410,12 @@ bool NewGameSetup::picking(NDS* nds)
 {
     const u32 st = Rd32(nds, watch.box + OffState);
     if (st != StateAsk && st != StateShown) { phase = Answered; ver++; return true; }   // (gave up)
-    if (!pickerDone) return false;
-    answer(nds, settingsWord(), pickerChoice, false);
+    if (!picker.done()) return false;
+    answer(nds, settingsWord(), picker.choice(), false);
     phase = Answered;
-    printf("Duotone: picked in the picker: %s\n", GenderName(pickerChoice));
+    printf("Duotone: picked in the picker: %s\n", GenderName(picker.choice()));
     ver++;
     return true;
-}
-
-void NewGameSetup::pickerMove(int dx)
-{
-    if (phase != Picking || pickerDone || !dx) return;
-    pickerChoice = dx < 0 ? GenderBoy : GenderGirl;
-    ver++;
-}
-
-void NewGameSetup::pickerConfirm()
-{
-    if (phase != Picking || pickerDone) return;
-    pickerDone = true;
-    ver++;
 }
 
 // The game waits at the new game's first event for the flight to Mom (state Flight, after a
@@ -569,13 +561,7 @@ void NewGameSetup::pad(u32 mask)
     const u32 pressed = ~mask & 0xFFF, edge = pressed & ~prevPressed;
     prevPressed = pressed;
     if (!shown()) return;
-    if (phase == Picking)
-    {
-        if (edge & Left) pickerMove(-1);
-        if (edge & Right) pickerMove(1);
-        if (edge & (BtnA | Start)) pickerConfirm();
-        return;
-    }
+    if (phase == Picking) { picker.pad(edge); return; }
     const u32 dirs = pressed & (Up | Down | Left | Right);
     const int dir = dirs & Right ? 1 : dirs & Left ? 2 : dirs & Up ? 3 : dirs & Down ? 4 : 0;
     bool step = false;
@@ -591,11 +577,6 @@ void NewGameSetup::pad(u32 mask)
 int NewGameSetup::hit(int x, int y) const
 {
     const QPointF pt(x, y);
-    if (phase == Picking)
-    {
-        for (int i = 0; i < 2; i++) if (pickRects[i].contains(pt)) return HitPick + i;
-        return pickGoRect.contains(pt) ? HitPickGo : HitNone;
-    }
     for (int i = 0; i < Presets; i++) if (presetRects[i].contains(pt)) return HitPreset + i;
     for (int i = 0; i < Features; i++) if (rowRects[i].contains(pt)) return HitRow + i;
     if (startRect.contains(pt)) return HitStart;
@@ -607,12 +588,6 @@ int NewGameSetup::hit(int x, int y) const
 
 void NewGameSetup::act(int t)
 {
-    if (phase == Picking)   // a tap on Nate / Rosa picks; Start confirms
-    {
-        if (t == HitPick || t == HitPick + 1) pickerMove(t == HitPick ? -1 : 1);
-        else if (t == HitPickGo) pickerConfirm();
-        return;
-    }
     if (t >= HitPreset && t < HitPreset + Presets) { area = AreaPresets; choose(t - HitPreset); }
     else if (t >= HitRow && t < HitRow + Features) { if (preset == PresetCustom) { area = AreaRows; row = t; toggle(t); } }
     else if (t == HitStart) { area = AreaStart; start(); }
@@ -625,10 +600,15 @@ void NewGameSetup::act(int t)
     ver++;
 }
 
-void NewGameSetup::press(int x, int y) { pressTarget = hit(x, y); }
+void NewGameSetup::press(int x, int y)
+{
+    if (phase == Picking) { picker.press(x, y); return; }
+    pressTarget = hit(x, y);
+}
 
 void NewGameSetup::lift(int x, int y)
 {
+    if (phase == Picking) { picker.lift(x, y); return; }
     const int t = x < 0 || y < 0 ? HitNone - 1 : hit(x, y);   // (a lost touch acts on nothing)
     const int was = pressTarget;
     pressTarget = HitNone;
@@ -640,12 +620,7 @@ void NewGameSetup::lift(int x, int y)
 bool NewGameSetup::typeKey(const QString&, int qtKey)
 {
     if (!shown()) return false;
-    if (phase == Picking)
-    {
-        if (qtKey == Qt::Key_Left || qtKey == Qt::Key_Right) pickerMove(qtKey == Qt::Key_Left ? -1 : 1);
-        else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter || qtKey == Qt::Key_Space) pickerConfirm();
-        return true;
-    }
+    if (phase == Picking) return picker.typeKey(qtKey);
     if (qtKey >= Qt::Key_1 && qtKey < Qt::Key_1 + Presets) { area = AreaPresets; choose(qtKey - Qt::Key_1); return true; }
     if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { start(); return true; }
     if (qtKey == Qt::Key_Up) { move(0, -1); return true; }
@@ -659,14 +634,7 @@ bool NewGameSetup::typeKey(const QString&, int qtKey)
 QString NewGameSetup::testPick(const QJsonObject& a)
 {
     if (!shown()) return "the new-game setup page isn't shown";
-    if (phase == Picking)   // {"character": "boy|girl"}: the picker's pick, confirmed
-    {
-        const QString c = a["character"].toString().toLower();
-        if (c != "boy" && c != "girl") return "the picker is up: give \"character\": \"boy\" or \"girl\"";
-        pickerMove(c == "boy" ? -1 : 1);
-        pickerConfirm();
-        return QString();
-    }
+    if (phase == Picking) return picker.testPick(a);
     if (startPressed) return "Start was already pressed";
     if (a.contains("preset"))
     {
@@ -721,14 +689,7 @@ QString NewGameSetup::explanation() const
 void NewGameSetup::paint(QPainter& p, int winW, int winH, bool keepRects)
 {
     if (!shown()) return;
-    if (phase == Picking)
-    {
-        const QRectF keep[3] = {pickRects[0], pickRects[1], pickGoRect};
-        const qreal sc = scale;
-        paintPicker(p, winW, winH);
-        if (!keepRects) { pickRects[0] = keep[0]; pickRects[1] = keep[1]; pickGoRect = keep[2]; scale = sc; }
-        return;
-    }
+    if (phase == Picking) { picker.paint(p, winW, winH, keepRects); return; }
     if (keepRects) { paintScreen(p, winW, winH); return; }
     QRectF rows[Features], pres[Presets], st = startRect, cr = cardRect, modes[3][3];
     std::copy(rowRects, rowRects + Features, rows);
@@ -746,7 +707,7 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
 {
     p.save();
     p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
-    const QRectF area0 = PhoneLayoutNG() ? TouchControls::ContentArea(winW, winH) : QRectF(0, 0, winW, winH);   // (clear of the cutout and the corners)
+    const QRectF area0 = PhoneLayout() ? TouchControls::ContentArea(winW, winH) : QRectF(0, 0, winW, winH);   // (clear of the cutout and the corners)
     upright = area0.height() > area0.width();
     const qreal vw = upright ? UpW : LandW, vh = upright ? UpH : LandH;
     Canvas cv;
@@ -908,45 +869,13 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
     p.restore();
 }
 
-// The picker (landscape: the page's 1024 x 576 canvas, fitted): the question, Nate's and Rosa's
-// cards side by side (the choice highlighted), Start
-void NewGameSetup::paintPicker(QPainter& p, int winW, int winH)
-{
-    p.save();
-    p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
-    const QRectF area0 = PhoneLayoutNG() ? TouchControls::ContentArea(winW, winH) : QRectF(0, 0, winW, winH);
-    Canvas cv;
-    cv.s = std::min(area0.width() / LandW, area0.height() / LandH);
-    cv.o = QPointF(area0.x() + (area0.width() - LandW * cv.s) / 2, area0.y() + (area0.height() - LandH * cv.s) / 2);
-    const qreal s = scale = cv.s;
-    p.setRenderHint(QPainter::Antialiasing);
-    Text(p, cv.r(112, 70, 800, 44), Qt::AlignCenter, "Who are you?", 30, s, Duo::Text);
-    Text(p, cv.r(112, 116, 800, 26), Qt::AlignCenter, "Professor Juniper is about to meet you.", 15, s, Duo::Dim);
-    const char* const names[2] = {"Nate", "Rosa"};
-    for (int i = 0; i < 2; i++)
-    {
-        pickRects[i] = cv.r(i == 0 ? 222 : 542, 170, 260, 200);
-        const bool sel = pickerChoice == (i == 0 ? GenderBoy : GenderGirl);
-        DuoCard(p, pickRects[i], 14 * s, 250);
-        Text(p, pickRects[i], Qt::AlignCenter, names[i], 30, s, sel ? Duo::Text : Duo::Dim);
-        if (sel) DuoHighlight(p, pickRects[i].adjusted(-5 * s, -5 * s, 5 * s, 5 * s), 16 * s, std::max<qreal>(3, 3 * s));
-    }
-    pickGoRect = cv.r(427, 410, 170, 46);
-    GameButton(p, pickGoRect.toRect(), Duo::Green, 10 * s, !pickerDone);
-    Text(p, pickGoRect, Qt::AlignCenter, pickerDone ? "Starting…" : "Start", 20, s, pickerDone ? Duo::Dim : Duo::Text);
-    Text(p, cv.r(112, 490, 800, 24), Qt::AlignCenter, "You can't change this after you start.", 14, s, Duo::Dim);
-    p.restore();
-}
-
 QJsonObject NewGameSetup::state() const
 {
     QJsonObject o;
     o["shown"] = shown();
     o["phase"] = phase == Looking ? "looking" : phase == Showing ? "showing" : phase == Prologue ? "prologue"
                : phase == Flight ? "flight" : phase == Picking ? "picking" : "answered";
-    if (phase == Picking)   // the picker: its choice and where Nate, Rosa and Start are
-        o["picker"] = QJsonObject{{"choice", GenderName(pickerChoice)}, {"nate", RectJson(pickRects[0])},
-                                  {"rosa", RectJson(pickRects[1])}, {"start", RectJson(pickGoRect)}};
+    if (phase == Picking) o["picker"] = picker.state();
     o["gender"] = GenderName(gender);         // the answer's character (none before it, or none chosen)
     o["prologue"] = prologuePlayed;           // the answer said the prologue played
     o["mailbox"] = int(watch.box);

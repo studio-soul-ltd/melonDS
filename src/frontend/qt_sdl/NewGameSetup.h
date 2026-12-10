@@ -15,7 +15,9 @@
     where the player picks Nate or Rosa; only then does the answer go, with the pick (`gender`) and
     `prologue` = 1 (IRONNEWG v3). Later, while the game waits at the new game's first event
     (state Flight), the opening plays the flight to Mom (opening/to_mom.json) if there is one.
-    IRON_OPENING=0: no prologue and no flight (a boy, or IRON_NEW_GAME_CHARACTER's).
+    IRON_OPENING=0: no prologue and no flight. With no prologue pick and no test character
+    (IRON_NEW_GAME_CHARACTER) the page hands over to its "Nate or Rosa" picker (CharacterPicker.h,
+    phase Picking), which it forwards its input, paint and state to.
 
     Threads: every call is made with the battle panel's mutex held. update() and pad() run on the
     emulator thread, paint() / press() / lift() / typeKey() on the GUI thread.
@@ -29,8 +31,26 @@
 #include <QString>
 
 #include "DsRam.h"
+#include "CharacterPicker.h"
 
 class OpeningScreen;
+class QJsonArray;
+
+// The page's drawing, shared with its picker (CharacterPicker): a canvas of fixed units scaled to
+// fit the window (on a phone, clear of the cutout and the corners), the pixel font with a shadow
+namespace NewGamePage
+{
+constexpr qreal LandW = 1024, LandH = 576;   // the landscape canvas
+struct Canvas
+{
+    QPointF o; qreal s = 1;
+    QRectF r(qreal x, qreal y, qreal w, qreal h) const { return QRectF(o.x() + x * s, o.y() + y * s, w * s, h * s); }
+};
+bool PhoneLayout();   // the phone's layout (Android, IRON_PHONE_LAYOUT)
+Canvas Fit(int winW, int winH, qreal w, qreal h);
+void Text(QPainter& p, const QRectF& r, int flags, const QString& s, qreal px, qreal scale, const QColor& c);
+QJsonArray RectJson(const QRectF& r);
+}
 
 class NewGameSetup
 {
@@ -83,7 +103,7 @@ public:
     // "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
     QJsonObject state() const;
     QString testPick(const QJsonObject& args);
-    melonDS::u32 version() const { return ver; }
+    melonDS::u32 version() const { return ver + picker.version(); }
 
 private:
     // Prologue: Start was pressed, the opening plays (the answer waits for its pick); Picking: no
@@ -95,7 +115,7 @@ private:
     // features on the right ("In this game", switches in Custom), an explanation, Start
     enum Preset { PresetDuotone = 0, PresetBlack2 = 1, PresetCustom = 2, Presets = 3 };
     enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3 };
-    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50, HitPick = 60, HitPickGo = 62 };
+    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50 };
     // how the story starts (the "Start" rows under the presets; Veteran shows two more: starter, partner)
     enum Mode { ModeStory = 0, ModeHouse = 1, ModeVeteran = 2, Modes = 3 };
     melonDS::u16 modeBits() const { return mode == ModeHouse ? melonDS::u16(StartHouse) : mode == ModeVeteran ? melonDS::u16(StartVeteran) : 0; }
@@ -109,9 +129,6 @@ private:
     bool flight(melonDS::NDS* nds);   // the game waits for the flight to Mom, or it is playing
     bool answerOrPick(melonDS::NDS* nds);   // no prologue pick: the test's character, else the picker
     bool picking(melonDS::NDS* nds);  // the picker is up: the game gave up, or the pick was confirmed
-    void pickerMove(int dx);          // Left = Nate, Right = Rosa
-    void pickerConfirm();
-    void paintPicker(QPainter& p, int winW, int winH);
     // the answer (picks, and from v3 the character and whether the prologue played), `answer` last
     void answer(melonDS::NDS* nds, melonDS::u32 settings, melonDS::u32 gender, bool prologue);
     melonDS::u32 settingsWord() const;   // the page's answer: the switches, the start, Chosen
@@ -145,13 +162,11 @@ private:
     melonDS::u32 character = 0;     // IRON_NEW_GAME_CHARACTER (NewGameGender): GenderBoy / GenderGirl / GenderNone
     melonDS::u32 gender = 0;        // the answer's character (state; NewGameGender)
     bool prologuePlayed = false;    // the answer said the prologue played (state)
-    melonDS::u32 pickerChoice = 0;  // the picker's character (NewGameGender: GenderBoy / GenderGirl)
-    bool pickerDone = false;        // confirmed: the answer goes to the game on the next frame
+    CharacterPicker picker;         // phase Picking: "Nate or Rosa" (its own screen and input)
 
     // the layout, window pixels (set by paint)
     qreal scale = 1;
     QRectF presetRects[Presets], rowRects[Features], startRect, cardRect, modeRects[3][3];
-    QRectF pickRects[2], pickGoRect;   // the picker: Nate, Rosa; its Start
     bool upright = false;
 };
 
