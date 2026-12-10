@@ -84,7 +84,7 @@ OpeningScreen::~OpeningScreen()
     }
 }
 
-QString OpeningScreen::play(const QString& name, Opening::Role you, bool throughWhite)
+QString OpeningScreen::play(const QString& name, Opening::Role you, Handover how)
 {
     if (name.isEmpty()) return "no file given";
     QString path = name;
@@ -101,9 +101,31 @@ QString OpeningScreen::play(const QString& name, Opening::Role you, bool through
     if (!QFileInfo::exists(path)) return "no such file: " + path;
     wantFile = std::move(path);
     wantYou = you;
-    wantWhite = throughWhite;
+    wantHandover = how;
     endedPick = Opening::Role::None;
     return QString();
+}
+
+// A hand-over through white: the last picture fades to white (paint), the white stays until the
+// game flashes into Mom's scene (its own white fade-in carries on from ours: off at once), or
+// fades off if the game shows its picture without a flash or never comes (HoldWhiteMs). Then
+// the next opening fades as usual.
+void OpeningScreen::stepThroughWhite(melonDS::NDS* nds)
+{
+    const GameJump jump = nds ? JumpOf(nds) : GameJump::Shown;
+    if (fadeClock.elapsed() >= FadeMs && !revealClock.isValid())
+    {
+        if (jump == GameJump::Flashing) fadeClock.invalidate();
+        else if (jump == GameJump::Shown || fadeClock.elapsed() >= FadeMs + HoldWhiteMs) revealClock.start();
+        shown.image = QImage();
+    }
+    if (revealClock.isValid() && revealClock.elapsed() >= RevealMs)
+    {
+        fadeClock.invalidate();
+        revealClock.invalidate();
+    }
+    if (!fading()) handover = Handover::Fade;
+    host.redraw();
 }
 
 void OpeningScreen::stop()
@@ -143,25 +165,7 @@ void OpeningScreen::frame(const AppFrame& f)
             if (!err.isEmpty()) Platform::Log(Platform::LogLevel::Error, "Opening: IRON_OPENING_FILE: %s\n", err.toUtf8().constData());
         }
     }
-    // a hand-over through white (the flight to Mom): the last picture fades to white, the white
-    // stays until the game flashes into Mom's scene (its own white fade-in carries on from ours),
-    // or fades off if the game shows its picture without one (or never comes)
-    if (fading() && endsWhite)
-    {
-        const GameJump jump = f.nds ? JumpOf(f.nds) : GameJump::Shown;
-        if (fadeClock.elapsed() >= FadeMs && !revealClock.isValid())
-        {
-            if (jump == GameJump::Flashing) fadeClock.invalidate();
-            else if (jump == GameJump::Shown || fadeClock.elapsed() >= FadeMs + HoldWhiteMs) revealClock.start();
-            shown.image = QImage();
-        }
-        if (revealClock.isValid() && revealClock.elapsed() >= RevealMs)
-        {
-            fadeClock.invalidate();
-            revealClock.invalidate();
-        }
-        host.redraw();
-    }
+    if (fading() && handover == Handover::ThroughWhite) stepThroughWhite(f.nds);
     auto* cart = f.nds ? f.nds->NDSCartSlot.GetCart() : nullptr;
     const u8* romNow = cart ? cart->GetROM() : nullptr;
     // asked for: started once the game runs (not under the loading cover, which is in front)
@@ -183,7 +187,7 @@ void OpeningScreen::frame(const AppFrame& f)
             f.nds->RTC.GetDateTime(year, link->month, day, link->hour, minute, second);
             link->name = wantFile;
             link->you = wantYou;
-            endsWhite = wantWhite;
+            handover = wantHandover;
             link->shaderDir = QDir::cleanPath(QString::fromStdString(host.dataDir()) + "/../shaders");
             link->ask.holdAt = EnvFloat("IRON_OPENING_AT", -1);
             link->fixedScale = EnvFloat("IRON_OPENING_SCALE", 0);
@@ -345,7 +349,7 @@ void OpeningScreen::paint(QPainter& p, const AppView& v)
     if (fading())
     {
         const qreal k = fadeClock.elapsed() / double(FadeMs);
-        if (endsWhite)   // (to white, white until frame() lets go, then off at once or fading)
+        if (handover == Handover::ThroughWhite)   // (to white, white until stepThroughWhite lets go)
         {
             const qreal white = revealClock.isValid() ? 1 - std::min<qreal>(1, revealClock.elapsed() / double(RevealMs))
                                                       : std::min<qreal>(1, k);

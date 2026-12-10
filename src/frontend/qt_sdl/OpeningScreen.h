@@ -45,11 +45,16 @@ public:
     ~OpeningScreen() override;
     const char* name() const override { return "opening"; }
 
+    // How an opening hands over to the game at its end: its last picture fading off the game
+    // (the prologue, the opener), or through white into the game's own flash (the flight to
+    // Mom: the game jumps into Mom's scene with a fade in from white)
+    enum class Handover { Fade, ThroughWhite };
+
     // Play a timeline (a path or a name, see above) from the next frame; an error, or empty.
     // `you`: who "you" are (Boy / Girl: cast in your look; None: the file's cast as it is).
-    // `throughWhite`: at its end it fades to white and stays white until the game's own flash
-    // (the flight to Mom: the game jumps into Mom's scene with a fade in from white)
-    QString play(const QString& file, Opening::Role you = Opening::Role::None, bool throughWhite = false);
+    // `handover`: how it ends (above). A skip ends it the same way (the game's flash still
+    // comes); one that never showed a picture (a failed load) has nothing to fade or whiten
+    QString play(const QString& file, Opening::Role you = Opening::Role::None, Handover handover = Handover::Fade);
     void stop();   // end it now (its music fades)
     // Asked for, loading or playing (its last picture's fade into the game doesn't count)
     bool busy() const { return link || !wantFile.isEmpty(); }
@@ -93,14 +98,15 @@ private:
     Opening::Role actorAt(QPoint at) const;           // the boy / girl whose box holds `at`, else None
     void choose(Opening::Role who);                   // pick the boy or the girl
     bool choosing() const;                            // at the choice, nothing picked yet
+    void stepThroughWhite(melonDS::NDS* nds);         // a hand-over through white, a frame on
 
     AppShellHost& host;
     const LoadingScreen& loading;
     std::shared_ptr<Opening::Link> link;   // the opening playing (null: none)
     QString wantFile;                      // asked for, started by the next frame
     Opening::Role wantYou = Opening::Role::None;   // ... and who "you" are in it
-    bool wantWhite = false;                // ... and whether it hands over through white
-    bool endsWhite = false;                // the one playing (or fading) hands over through white
+    Handover wantHandover = Handover::Fade;   // ... and how it hands over
+    Handover handover = Handover::Fade;       // the one playing (or ending) hands over so
     QString file;                          // what is playing
     const melonDS::u8* rom = nullptr;      // the cart it reads (a different one ends it)
     bool musicOn = false;                  // our music is playing (faded out when it ends)

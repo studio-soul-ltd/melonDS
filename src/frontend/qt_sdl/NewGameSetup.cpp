@@ -447,7 +447,8 @@ bool NewGameSetup::flight(NDS* nds)
     if (fl != FlightNone) return false;
     // the character the game was answered with walks home: you, in your look (0 = a boy)
     const bool girl = Rd32(nds, watch.box + OffGender) == GenderGirl;
-    const QString err = opening.play(ToMomFile(), girl ? Opening::Role::Girl : Opening::Role::Boy, true);
+    const QString err = opening.play(ToMomFile(), girl ? Opening::Role::Girl : Opening::Role::Boy,
+                                     OpeningScreen::Handover::ThroughWhite);
     if (!err.isEmpty())
     {
         Wr32(nds, watch.box + OffFlight, FlightDone);
