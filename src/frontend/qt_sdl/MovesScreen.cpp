@@ -29,8 +29,6 @@ const u32 HintVar = 0x4080;
 const qint64 HintMs = 4500, ToastMs = 2500;
 // held D-pad repeats: after 18 frames, then every 5 (the menus' framework)
 const int RepeatFirst = 18, RepeatNext = 5;
-// anytime hit ids (MovesScreen.h Hit)
-const int HitSlot = 700, HitRow = 800, HitClose = 900;
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
@@ -284,7 +282,7 @@ void MovesScreen::step(NDS* nds, u32 playerState)
 void MovesScreen::buildList()
 {
     rows.clear();
-    std::vector<DuoLearnable> out(256);
+    std::vector<DuoLearnable> out(HitRows);
     const int n = duo_learnable(personal, personalLen, learnsets, learnsetsLen, evolutions, evolutionsLen, u16(mon.species), u8(mon.form),
                                 u8(mon.level), out.data(), out.size());
     for (int i = 0; i < std::min<int>(n, int(out.size())); i++) rows.push_back(Row{out[i].mv, out[i].level, out[i].from});
@@ -296,6 +294,7 @@ void MovesScreen::buildList()
         if (it != rows.end()) rows.erase(it);
         rows.insert(rows.begin(), r);
     }
+    if (int(rows.size()) > HitRows) rows.resize(HitRows);   // (every row tappable: HitRow + row)
     rowCursor = 0;
     scroll = 0;
 }
@@ -527,9 +526,9 @@ void MovesScreen::release(QPoint at, bool lost)
     if (mode == Mode::Offer) sideAction(id);
     else if (mode == Mode::Anytime)
     {
+        if (id == HitClose) { closeAnytime(); return; }
         if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
-        else if (id >= HitRow && id < HitRow + 256) { rowCursor = id - HitRow; zone = 1; swapIn(rowCursor); }
-        else if (id == HitClose) { closeAnytime(); return; }
+        else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; swapIn(rowCursor); }
     }
     ver++;
     host.redraw();
@@ -593,6 +592,7 @@ QJsonObject MovesScreen::state() const
     QJsonArray hs;
     for (const Hit& h : hits) hs.append(QJsonArray{int(h.r.x()), int(h.r.y()), int(h.r.width()), int(h.r.height()), h.id});
     o["hits"] = hs;
+    o["ids"] = QJsonObject{{"slot", HitSlot}, {"close", HitClose}, {"row", HitRow}};   // (tests read them)
     return o;
 }
 

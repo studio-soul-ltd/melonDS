@@ -209,7 +209,11 @@ private:
     int anytimeTestSlot = 0;
 
     // the window as last painted
-    struct Hit { QRectF r; int id; };       // ids: PartBase.. (offer), 700 + slot, 800 + row, 900 close
+    struct Hit { QRectF r; int id; };       // ids: PartBase.. (offer), HitSlot + slot, HitClose, HitRow + row
+    // the anytime page's tap ids: apart, so no row can be read as another part (rows took 800-1055
+    // and Close was 900: a tap on Close was row 100's and did nothing, 2026-12-10)
+    static constexpr int HitSlot = 700, HitClose = 900, HitRow = 1000, HitRows = 256;
+    static_assert(PartSkip < HitSlot && HitSlot + 4 <= HitClose && HitClose < HitRow, "tap ids apart");
     std::vector<Hit> hits, savedHits;
     QRectF listRect;                        // anytime: the list's area (drag / wheel)
     qreal rowH = 40;                        // anytime: a row's height as painted (window px)

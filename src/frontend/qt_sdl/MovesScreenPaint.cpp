@@ -240,7 +240,7 @@ void MovesScreen::paintAnytime(QPainter& p, const AppView& v)
     Flat(p, c, close, c.u(12), t);
     Font(p, c, 16);
     Text(p, close, Qt::AlignCenter, "Close", t.text);
-    keep(close, 900);
+    keep(close, HitClose);
     Font(p, c, 12);
     if (!phone) Text(p, at(px0 + pw - 24 - 104 - 330, 30, 318, 40), Qt::AlignRight | Qt::AlignVCenter, QString::fromUtf8("Changes apply at once · B closes"), t.textDim);
 
@@ -281,7 +281,7 @@ void MovesScreen::paintAnytime(QPainter& p, const AppView& v)
             Text(p, QRectF(r.right() - c.u(90), r.y() + c.u(7), c.u(78), c.u(24)), Qt::AlignRight | Qt::AlignVCenter, "Replace", t.you);
         }
         if (padUsed && zone == 0 && i == slotPick) Focus(p, c, r, c.u(10), t);
-        keep(r, 700 + i);
+        keep(r, HitSlot + i);
     }
     const bool toastOn = toastAt >= 0 && QDateTime::currentMSecsSinceEpoch() - toastAt < 2500 + 4000;
     if (toastOn && !toast.isEmpty())
@@ -332,7 +332,7 @@ void MovesScreen::paintAnytime(QPainter& p, const AppView& v)
         Text(p, QRectF(r.right() - c.u(140), r.y(), c.u(128), r.height()), Qt::AlignRight | Qt::AlignVCenter, when,
              row.from ? Duo::Pink : row.level < 0 ? Duo::Amber : t.textDim);
         if (padUsed && zone == 1 && i == rowCursor) Focus(p, c, r, c.u(9), t);
-        if (!knows && r.bottom() <= list.bottom() + 1 && r.top() >= list.top() - 1) keep(r, 800 + i);
+        if (!knows && r.bottom() <= list.bottom() + 1 && r.top() >= list.top() - 1) keep(r, HitRow + i);
     }
     p.restore();
     p.restore();
