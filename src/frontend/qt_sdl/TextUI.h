@@ -403,9 +403,11 @@ private:
     // Nate's / Rosa's picture from the game's own intro (PokeSprite::introArt: the texture the
     // game shows when Juniper asks "Are you a boy or a girl?", 128 x 256, trimmed to the figure;
     // 2026-12-02, the lead): the boy / girl screen and the player-alone screen show it in place of
-    // the battle sprite (the name card keeps the small sprite; Hugh has no intro art). Null = the
-    // ROM lacks it: the battle sprite as before.
+    // the battle sprite (Hugh has no intro art); null = the ROM lacks it: the battle sprite as
+    // before. Cut to a portrait for the player's name card (Playwright, 2026-12-10: their art
+    // there, the face only: head and shoulders); null = the battle sprite there too (as Hugh's card).
     QImage romIntroArt[2], introArt[2];
+    QImage namePortrait[2];
     // Juniper's own picture from the intro (PokeSprite::introProfessor: [0] her throw, [1] her
     // empty-handed pose, [2] her idle loop) and the Pokemon she sends out (its battle front),
     // handed to the dream in syncRomPictures
@@ -432,6 +434,7 @@ private:
     // draws a 1x sprite frame `k` device pixels per DS pixel (sharp, whole pixels), its top left
     // snapped to the device pixel grid
     static void DrawSprite(QPainter& p, const QImage& img, QPointF topLeft, int k, qreal dpr);
+    static QImage HeadAndShoulders(const QImage& figure);   // the name card's portrait from the intro art
     int romPicsVer = 0, romPicsUsed = 0;
     void renderRomPictures(melonDS::NDS* nds);
     void syncRomPictures();

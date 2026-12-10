@@ -610,7 +610,7 @@ void TextUI::syncRomPictures()
     romPicsUsed = romPicsVer;
     for (int i = 0; i < 3; i++) { portraits[i] = romPortrait[i]; trainerAnim[i] = romTrainer[i]; }
     for (int set = 0; set < 2; set++) for (int k = 0; k < 3; k++) monMore[set][k] = romMore[set][k];
-    for (int g = 0; g < 2; g++) introArt[g] = romIntroArt[g];
+    for (int g = 0; g < 2; g++) { introArt[g] = romIntroArt[g]; namePortrait[g] = HeadAndShoulders(introArt[g]); }
     dream.setProfessor(romJuniper[0], romJuniper[1], romJuniper[2]);
     dream.setPokemon(romJuniperPokemon);
     for (int set = 0; set < 2; set++)
@@ -4615,6 +4615,21 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
     }
 }
 
+// A portrait from a whole standing figure (the intro art, trimmed): its top 34 % (the head and the
+// shoulders), about square, centred on the head (the middle of the top fifth's opaque pixels:
+// the arms and the bag reach out lower down)
+QImage TextUI::HeadAndShoulders(const QImage& figure)
+{
+    if (figure.isNull()) return QImage();
+    const int w = figure.width(), h = figure.height(), ch = std::max(1, int(std::lround(h * 0.34)));
+    long long sum = 0, n = 0;
+    for (int y = 0; y < h / 5; y++)
+        for (int x = 0; x < w; x++)
+            if (qAlpha(figure.pixel(x, y)) > 0) { sum += x; n++; }
+    const int cw = std::min(w, ch), mid = n ? int(sum / n) : w / 2;
+    return figure.copy(std::clamp(mid - cw / 2, 0, w - cw), 0, cw, ch);
+}
+
 // Who is being named, in `box` (whole device pixels): a starter's picture (a Pokemon's nickname,
 // from the ROM: as tall as the box) or the trainer (the player, Hugh: his battle intro once when
 // the card shows, then he stands, feet on the box's foot). Returns the width drawn (0: none).
@@ -4641,10 +4656,19 @@ qreal TextUI::paintNamingWho(QPainter& p, const QRectF& box, bool centred)
     }
     const int who = nm.rival ? 2 : nm.gender;
     if (who < 0 || who > 2) return 0;
+    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    if (who <= 1 && !namePortrait[who].isNull())
+    {
+        // the player: their intro art's head and shoulders, whole pixels, on the box's foot
+        const QImage& face = namePortrait[who];
+        const int k = std::max(1, int(std::floor(std::min(box.height() / face.height(), box.width() / face.width()) * dpr)));
+        const qreal w = face.width() * k / dpr, h = face.height() * k / dpr;
+        DrawSprite(p, face, QPointF(centred ? box.center().x() - w / 2 : box.left(), box.bottom() - h), k, dpr);
+        return w;
+    }
     const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     const QImage* img = trainerFrame(who, playCard.elapsed(who, now), now);
     if (!img) return 0;
-    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
     // whole, inside the box (2026-12-03: was 112% of the card's height, the head stuck out over its top)
     const int k = std::max(1, int(std::floor(box.height() * dpr / img->height())));
     const qreal w = img->width() * k / dpr, h = img->height() * k / dpr;
