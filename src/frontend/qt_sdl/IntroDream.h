@@ -24,7 +24,7 @@
         ROM, the same scale, its own light and shadow) grows out of it as a pastel silhouette,
         takes its colours and plays its loop; she holds her empty-handed pose (sequence 1) until
         it goes back into the ball (the reverse, shorter), then tosses her ball again and steps
-        back to the middle. When is TextUI's (the intro's own commands: Talk);
+        back to the middle. When: follow() reads it from the intro's own commands (Talk);
       the way in: a pastel bloom that clears in 0.8 s (over the opening's last picture fading out,
         it reads as the focus pulling out); the way out: TextUI's scene fade whitens it.
 
@@ -56,15 +56,22 @@ public:
     // the Pokemon she sends out: its battle front's loop
     void setPokemon(const PokeSprite::Anim& loop) { pokemon = loop; }
 
+    // the species she sends out: the game's intro makes its model 1 of it (overlay 294, command
+    // 62 `23 [1, 573, x, y]`; Duotone tests/test_intro_edit.py pins the two together)
+    static const int Pokemon = 573;
+
     // Where her talk is: milliseconds since each moment began, -1 = not now
     struct Talk
     {
-        long long shownMs = 0;   // her talk on screen (her entrance)
+        long long shownMs = 0;   // her talk on screen (her entrance; the caller's)
         double aside = 0;        // 0 in the middle .. 1 stepped aside (for the Pokemon)
         long long throwMs = -1;  // her throw
         long long outMs = -1;    // the ball opened: the Pokemon out
-        long long awayMs = -1;   // the Pokemon going back into the ball
+        long long awayMs = -1;   // the Pokemon going back into the ball (out and posed long since)
     };
+    // Where her talk is at `now` (ms), from the intro script's current command (overlay 294's
+    // address; 0 = none): the moments' timers start as the game reaches them. Painting thread.
+    Talk follow(quint32 cmd, long long now);
 
     // The backdrop over the whole window; shownMs = how long the dream has been up (the bloom)
     void paintBackdrop(QPainter& p, int winW, int winH, long long shownMs, long long nowMs);
@@ -94,6 +101,19 @@ private:
     QImage town;                  // the prologue's picture (implicitly shared)
     qint64 townKey = 0;           // its cacheKey (0: none)
     PokeSprite::Anim throwing, pose, idle, pokemon;
+    // follow(): since a moment began (now) or -1 while it isn't on
+    struct Since
+    {
+        long long start = -1;
+        long long ms(bool on, long long now)
+        {
+            if (!on) { start = -1; return -1; }
+            if (start < 0) start = now;
+            return now - start;
+        }
+    };
+    Since asideSince, backSince, throwSince, outSince, awaySince;
+    bool released = false;   // her Pokemon came out (its way back in is drawn only then)
     // built for `builtFor` (device pixels) and `builtTown`
     QSize builtFor;
     qreal builtDpr = 0;

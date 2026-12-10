@@ -284,19 +284,6 @@ private:
     IntroDream dream;                                   // painting thread, mutex held (setDreamTown: the emulator thread, under it too)
     QRectF juniperRect, pokemonRect;                    // as last painted (tests)
     int juniperScale = 0, pokemonScale = 0;
-    // since a moment of her talk began (now) or -1 while it isn't on; painting thread
-    struct Since
-    {
-        long long start = -1;
-        long long ms(bool on, long long now)
-        {
-            if (!on) { start = -1; return -1; }
-            if (start < 0) start = now;
-            return now - start;
-        }
-    };
-    Since dreamAside, dreamBack, dreamThrow, dreamOut, dreamAway;
-    bool dreamReleased = false;   // her Pokemon came out (its way back in is drawn only then)
     bool rivalScene() const { return (state.intro.valid && state.intro.who == 2) || (state.naming.valid && state.naming.rival); }
     QImage rivalBase, rivalTile;                  // painting thread: the backdrop's gradient + vignette, one checker tile (per window size)
     qreal rivalTileDpr = 0;

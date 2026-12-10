@@ -30,6 +30,21 @@ const int BurstMs = 450;            // the ball's burst of light
 const int FlashMs = 250;            // the faint flash of the whole dream (the game's own fade from white)
 const qreal FlashAlpha = 0.3;
 const int AwayMs = 300;             // back into the ball
+const int StepMs = 500;             // her step aside / back
+
+// Her Pokemon (2026-12-10, overlay 294's command list and handlers read from the ROM; Playwright:
+// "She doesn't release a Pokemon when she sends her pokeball out"; Duotone docs/GAME_FACTS.md
+// "Juniper's introduction"). Section 2 (commands 61-72) is her hello. Section 3 (commands
+// 100-118, before line 8 "That's right! This world is widely inhabited..."): 102 moves her aside,
+// 104 plays her sequence 2 (the throw: the ball goes up and lands by her feet), sounds at +52 /
+// +60 frames, 110 her sequence 1 (the empty-handed pose), 112 shows model 1, 113 the ball's
+// burst, 114 a fade from white, 115 its cry (PokeVoice_StartPlayback: the game's own sound, heard
+// as ever: the app plays none); lines 8 and 9 with it out. Section 4 (commands 22-28) begins with
+// 22 (`29 [1, 0]`: model 1 fades out over 16 frames), then 24 moves her back.
+constexpr quint32 IntroCommand(int n) { return 0x21A3FB4 + 24 * n; }   // command n's address
+const quint32 Hello = IntroCommand(61), HelloEnd = IntroCommand(72);
+const quint32 World = IntroCommand(100), Throw = IntroCommand(104), BallOpen = IntroCommand(112), WorldEnd = IntroCommand(118);
+const quint32 Recall = IntroCommand(22), Back = IntroCommand(24);
 const int BloomMs = 800;            // the way in: the pastel bloom clears
 const qreal BloomAlpha = 0.42;
 
@@ -411,6 +426,21 @@ void IntroDream::paintBackdrop(QPainter& p, int winW, int winH, long long shownM
     p.restore();
 }
 
+IntroDream::Talk IntroDream::follow(quint32 cmd, long long now)
+{
+    const bool world = cmd >= World && cmd <= WorldEnd, recall = cmd >= Recall && cmd < Back;
+    const bool out = cmd >= BallOpen && cmd <= WorldEnd;
+    if (out) released = true;
+    else if (cmd >= Hello && cmd <= HelloEnd) released = false;   // (a new talk)
+    Talk talk;
+    const long long aside = asideSince.ms(world || recall, now), back = backSince.ms(!(world || recall), now);
+    talk.aside = aside >= 0 ? std::min(1.0, aside / double(StepMs)) : released && back >= 0 ? std::max(0.0, 1 - back / double(StepMs)) : 0;
+    talk.throwMs = throwSince.ms(cmd >= Throw && cmd <= WorldEnd, now);
+    talk.outMs = outSince.ms(out, now);
+    talk.awayMs = awaySince.ms(released && recall, now);
+    return talk;
+}
+
 IntroDream::Stage IntroDream::stage(QPainter& p, int winW, int winH, double aside) const
 {
     Stage st;
@@ -443,11 +473,13 @@ QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& t
     auto steps = [](long long ms) { return std::max(0LL, ms) * 60 / 1000; };   // MCSS steps: 1/60 s
     const PokeSprite::Anim* a = &idle;
     int frame = idle.frameAt(steps(talk.shownMs));
-    const bool thrown = talk.throwMs >= 0 && throwing.ok && !throwing.frames.empty();
-    if (thrown && talk.awayMs < AwayMs)
+    // (calling it back: posed long since, until it's in the ball)
+    const bool recalling = talk.awayMs >= 0;
+    if (recalling ? talk.awayMs < AwayMs : talk.throwMs >= 0)
     {
-        if (talk.outMs < 0 && steps(talk.throwMs) < throwing.total) { a = &throwing; frame = throwing.frameOnce(steps(talk.throwMs)); }
-        else if (pose.ok && !pose.frames.empty()) { a = &pose; frame = pose.frameAt(steps(talk.throwMs)); }
+        const bool throwPlays = !recalling && talk.outMs < 0 && throwing.ok && !throwing.frames.empty() && steps(talk.throwMs) < throwing.total;
+        if (throwPlays) { a = &throwing; frame = throwing.frameOnce(steps(talk.throwMs)); }
+        else if (pose.ok && !pose.frames.empty()) { a = &pose; frame = pose.frameAt(steps(recalling ? talk.awayMs : talk.throwMs)); }
     }
     const QImage& img = a->frames[frame];
 
@@ -468,7 +500,8 @@ QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& tal
 {
     scale = 0;
     const Stage st = stage(p, winW, winH, talk.aside);
-    if (!st.k || !pokemon.ok || pokemon.frames.empty() || talk.outMs < 0 || talk.awayMs >= AwayMs) return QRectF();
+    const bool recalling = talk.awayMs >= 0;   // (out long since: its loop goes on as it shrinks)
+    if (!st.k || !pokemon.ok || pokemon.frames.empty() || (talk.outMs < 0 && !recalling) || talk.awayMs >= AwayMs) return QRectF();
     const qreal W = winW, H = winH, dpr = st.dpr;
     const int k = st.k;
     const qreal h = pokemon.box.height() * k / dpr;
@@ -476,20 +509,20 @@ QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& tal
     // out of the ball: grows as a pastel silhouette, then takes its colours; back in: the reverse
     double grow = EaseOut(double(talk.outMs) / EmergeMs), tint = 1 - std::clamp(double(talk.outMs - EmergeMs) / ColourMs, 0.0, 1.0);
     long long burst = talk.outMs;
-    if (talk.awayMs >= 0)
+    if (recalling)
     {
         const double t = std::clamp(double(talk.awayMs) / AwayMs, 0.0, 1.0);
         grow = 1 - t * t;
         tint = std::min(1.0, t * 2.5);
         burst = talk.awayMs + BurstMs / 3;   // (a shorter, fainter burst)
     }
-    const long long step = std::max(0LL, talk.outMs) * 60 / 1000;
+    const long long step = std::max(0LL, recalling ? talk.awayMs : talk.outMs) * 60 / 1000;
     const QImage& img = pokemon.frames[pokemon.frameAt(step)];
     const QRectF whole(std::round((st.pokemonX - (pokemon.box.width() / 2.0) * k / dpr) * dpr) / dpr,
                        std::round((st.feetY + pokemon.box.top() * k / dpr) * dpr) / dpr, img.width() * k / dpr, img.height() * k / dpr);
 
     p.save();
-    if (talk.awayMs < 0 && talk.outMs < FlashMs)   // the ball opening lights the whole dream a moment
+    if (!recalling && talk.outMs < FlashMs)   // the ball opening lights the whole dream a moment
         p.fillRect(QRectF(0, 0, W, H), WithAlpha(Wash(), FlashAlpha * (1 - double(talk.outMs) / FlashMs)));
     p.setOpacity(grow);
     drawGround(p, pokemonGround, feet, h, dpr, grow);
