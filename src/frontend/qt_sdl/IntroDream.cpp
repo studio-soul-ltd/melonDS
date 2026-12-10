@@ -23,6 +23,13 @@ const qreal Zoom = 1.08;            // ...after cutting its middle 1 / 1.08 (the
 const qreal FeetRow = 133.0 / 192;  // Juniper's feet (DS row 133: above the message box, as Hugh's)
 const qreal MaxHeight = 0.56;       // her idle figure at most this much of the window's height
 const int SlideMs = 450;            // her slide up and fade in (as Hugh's)
+const int GapPixels = 6;            // DS pixels between her figure and her Pokemon's
+const int EmergeMs = 300;           // the Pokemon grows out of the ball (a pastel silhouette)...
+const int ColourMs = 250;           // ...then takes its colours
+const int BurstMs = 450;            // the ball's burst of light
+const int FlashMs = 250;            // the faint flash of the whole dream (the game's own fade from white)
+const qreal FlashAlpha = 0.3;
+const int AwayMs = 300;             // back into the ball
 const int BloomMs = 800;            // the way in: the pastel bloom clears
 const qreal BloomAlpha = 0.42;
 
@@ -80,6 +87,41 @@ QColor WithAlpha(QColor c, double a)
     c.setAlphaF(std::clamp(a, 0.0, 1.0));
     return c;
 }
+
+// `img` with `amount` (0-1) of `colour` over its pixels (the clear ones stay clear)
+QImage Tinted(const QImage& img, const QColor& colour, double amount)
+{
+    QImage out = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QPainter c(&out);
+    c.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+    c.setOpacity(std::clamp(amount, 0.0, 1.0));
+    c.fillRect(out.rect(), colour);
+    return out;
+}
+
+// A figure's ground: a pastel light behind it (radius 0.8 x its height, centred half its height
+// up) and a soft dark shadow at its feet (0.55 x its height wide)
+void Ground(QPainter& p, QPointF feet, qreal h)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    const QPointF mid(feet.x(), feet.y() - h * 0.5);
+    QRadialGradient glow(mid, h * 0.8);
+    glow.setColorAt(0, WithAlpha(Duo::Pastel, 150.0 / 255));
+    glow.setColorAt(1, WithAlpha(Duo::Pastel, 0));
+    p.fillRect(QRectF(mid.x() - h * 0.8, mid.y() - h * 0.8, h * 1.6, h * 1.6), glow);
+    const qreal sw = h * 0.55 / 2, sh = h * 0.09 / 2;
+    QRadialGradient shadow(QPointF(0, 0), sw * 1.15);
+    shadow.setColorAt(0, QColor(14, 8, 24, 150));
+    shadow.setColorAt(0.7, QColor(14, 8, 24, 110));
+    shadow.setColorAt(1, QColor(14, 8, 24, 0));
+    p.translate(feet);
+    p.scale(1, sh / sw);
+    p.setPen(Qt::NoPen);
+    p.setBrush(shadow);
+    p.drawEllipse(QPointF(0, 0), sw * 1.15, sw * 1.15);
+    p.restore();
+}
 }
 
 QColor IntroDream::Wash() { return Duo::Pastel; }
@@ -92,9 +134,10 @@ void IntroDream::setTown(const QImage& picture)
     townKey = key;
 }
 
-void IntroDream::setProfessor(const PokeSprite::Anim& waveIn, const PokeSprite::Anim& idleIn)
+void IntroDream::setProfessor(const PokeSprite::Anim& throwIn, const PokeSprite::Anim& poseIn, const PokeSprite::Anim& idleIn)
 {
-    wave = waveIn;
+    throwing = throwIn;
+    pose = poseIn;
     idle = idleIn;
 }
 
@@ -335,56 +378,107 @@ void IntroDream::paintBackdrop(QPainter& p, int winW, int winH, long long shownM
     p.restore();
 }
 
-QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, long long shownMs, int& scale)
+IntroDream::Stage IntroDream::stage(QPainter& p, int winW, int winH, double aside) const
+{
+    Stage st;
+    if (!idle.ok || idle.frames.empty()) return st;
+    st.dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    // whole device pixels per DS pixel, from her idle figure (her throw reaches higher: same size)
+    st.k = std::max(1, int(std::floor(winH * MaxHeight * st.dpr / idle.box.height())));
+    st.feetY = winH * FeetRow;
+    // stepped aside, the two stand as a pair round the middle: she on the right, it on the left
+    const qreal half = pokemon.ok ? (idle.box.width() / 2.0 + GapPixels + pokemon.box.width() / 2.0) * st.k / st.dpr / 2 : 0;
+    st.juniperX = winW / 2.0 + half * EaseOut(aside);
+    st.pokemonX = winW / 2.0 - half;
+    return st;
+}
+
+QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& talk, int& scale)
 {
     scale = 0;
-    if (!idle.ok || idle.frames.empty()) return QRectF();
-    const qreal W = winW, H = winH;
-    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    // whole device pixels per DS pixel, from her idle figure (the wave reaches higher: same size)
-    const int k = std::max(1, int(std::floor(H * MaxHeight * dpr / idle.box.height())));
-    const qreal feetY = H * FeetRow;
+    const Stage st = stage(p, winW, winH, talk.aside);
+    if (!st.k) return QRectF();
+    const qreal H = winH, dpr = st.dpr;
+    const int k = st.k;
     const qreal h = idle.box.height() * k / dpr;
-    // the origin (PokeSprite's) on the window: her idle figure centred, its feet on feetY
-    const QPointF origin(W / 2 - (idle.box.left() + idle.box.width() / 2.0) * k / dpr, feetY - (idle.box.bottom() + 1) * k / dpr);
-    // sliding up and fading in; her wave once, then her idle loop
-    const double e = EaseOut(double(shownMs) / SlideMs);
+    // the origin (PokeSprite's) on the window: her idle figure centred on juniperX, feet on feetY
+    const QPointF origin(st.juniperX - (idle.box.left() + idle.box.width() / 2.0) * k / dpr, st.feetY - (idle.box.bottom() + 1) * k / dpr);
+    // sliding up and fading in on her idle loop; her throw once, her empty-handed pose while the
+    // Pokemon is out, her idle loop again once it's back in the ball
+    const double e = EaseOut(double(talk.shownMs) / SlideMs);
     const qreal lift = (1 - e) * H * 0.06;
-    const long long step = std::max(0LL, shownMs) * 60 / 1000;   // MCSS steps: 1/60 s
-    const bool waving = wave.ok && !wave.frames.empty() && step < wave.total;
-    const PokeSprite::Anim& a = waving ? wave : idle;
-    const QImage& img = a.frames[waving ? a.frameOnce(step) : a.frameAt(step - (wave.ok ? wave.total : 0))];
+    auto steps = [](long long ms) { return std::max(0LL, ms) * 60 / 1000; };   // MCSS steps: 1/60 s
+    const PokeSprite::Anim* a = &idle;
+    int frame = idle.frameAt(steps(talk.shownMs));
+    const bool thrown = talk.throwMs >= 0 && throwing.ok && !throwing.frames.empty();
+    if (thrown && talk.awayMs < AwayMs)
+    {
+        if (talk.outMs < 0 && steps(talk.throwMs) < throwing.total) { a = &throwing; frame = throwing.frameOnce(steps(talk.throwMs)); }
+        else if (pose.ok && !pose.frames.empty()) { a = &pose; frame = pose.frameAt(steps(talk.throwMs)); }
+    }
+    const QImage& img = a->frames[frame];
 
     p.save();
-    p.setRenderHint(QPainter::Antialiasing);
     p.setOpacity(e);
-    {
-        // a pastel light behind her
-        const QPointF mid(W / 2, feetY - h * 0.5);
-        QRadialGradient glow(mid, h * 0.8);
-        glow.setColorAt(0, WithAlpha(Duo::Pastel, 150.0 / 255));
-        glow.setColorAt(1, WithAlpha(Duo::Pastel, 0));
-        p.fillRect(QRectF(mid.x() - h * 0.8, mid.y() - h * 0.8, h * 1.6, h * 1.6), glow);
-        // her shadow: a soft dark ellipse at her feet
-        const qreal sw = h * 0.55 / 2, sh = h * 0.09 / 2;
-        QRadialGradient shadow(QPointF(0, 0), sw * 1.15);
-        shadow.setColorAt(0, QColor(14, 8, 24, 150));
-        shadow.setColorAt(0.7, QColor(14, 8, 24, 110));
-        shadow.setColorAt(1, QColor(14, 8, 24, 0));
-        p.save();
-        p.translate(W / 2, feetY);
-        p.scale(1, sh / sw);
-        p.setPen(Qt::NoPen);
-        p.setBrush(shadow);
-        p.drawEllipse(QPointF(0, 0), sw * 1.15, sw * 1.15);
-        p.restore();
-    }
+    Ground(p, QPointF(st.juniperX, st.feetY), h);
     // the frame, its top left snapped to the device pixel grid, sharp
-    const qreal x = std::round((origin.x() + a.box.left() * k / dpr) * dpr) / dpr;
-    const qreal y = std::round((origin.y() + a.box.top() * k / dpr - lift) * dpr) / dpr;
+    const qreal x = std::round((origin.x() + a->box.left() * k / dpr) * dpr) / dpr;
+    const qreal y = std::round((origin.y() + a->box.top() * k / dpr - lift) * dpr) / dpr;
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
     p.drawImage(QRectF(x, y, img.width() * k / dpr, img.height() * k / dpr), img);
     p.restore();
     scale = k;
     return QRectF(x, y, img.width() * k / dpr, img.height() * k / dpr);
+}
+
+QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& talk, int& scale)
+{
+    scale = 0;
+    const Stage st = stage(p, winW, winH, talk.aside);
+    if (!st.k || !pokemon.ok || pokemon.frames.empty() || talk.outMs < 0 || talk.awayMs >= AwayMs) return QRectF();
+    const qreal W = winW, H = winH, dpr = st.dpr;
+    const int k = st.k;
+    const qreal h = pokemon.box.height() * k / dpr;
+    const QPointF feet(st.pokemonX, st.feetY), mid(st.pokemonX, st.feetY - h / 2);
+    // out of the ball: grows as a pastel silhouette, then takes its colours; back in: the reverse
+    double grow = EaseOut(double(talk.outMs) / EmergeMs), tint = 1 - std::clamp(double(talk.outMs - EmergeMs) / ColourMs, 0.0, 1.0);
+    long long burst = talk.outMs;
+    if (talk.awayMs >= 0)
+    {
+        const double t = std::clamp(double(talk.awayMs) / AwayMs, 0.0, 1.0);
+        grow = 1 - t * t;
+        tint = std::min(1.0, t * 2.5);
+        burst = talk.awayMs + BurstMs / 3;   // (a shorter, fainter burst)
+    }
+    const long long step = std::max(0LL, talk.outMs) * 60 / 1000;
+    const QImage& img = pokemon.frames[pokemon.frameAt(step)];
+    const QRectF whole(std::round((st.pokemonX - (pokemon.box.width() / 2.0) * k / dpr) * dpr) / dpr,
+                       std::round((st.feetY + pokemon.box.top() * k / dpr) * dpr) / dpr, img.width() * k / dpr, img.height() * k / dpr);
+
+    p.save();
+    if (talk.awayMs < 0 && talk.outMs < FlashMs)   // the ball opening lights the whole dream a moment
+        p.fillRect(QRectF(0, 0, W, H), WithAlpha(Wash(), FlashAlpha * (1 - double(talk.outMs) / FlashMs)));
+    p.setOpacity(grow);
+    Ground(p, feet, h * grow);
+    p.setOpacity(1);
+    if (burst < BurstMs)
+    {
+        // the ball's burst: a pastel light that swells and fades
+        const double b = double(burst) / BurstMs;
+        const qreal r = h * (0.4 + 0.8 * EaseOut(b));
+        QRadialGradient g(mid, r);
+        g.setColorAt(0, WithAlpha(Duo::Pastel, 0.9 * (1 - b)));
+        g.setColorAt(0.45, WithAlpha(Duo::Pastel, 0.5 * (1 - b)));
+        g.setColorAt(1, WithAlpha(Duo::Pastel, 0));
+        p.fillRect(QRectF(mid.x() - r, mid.y() - r, 2 * r, 2 * r), g);
+    }
+    // grown about the ball, at its feet; sharp pixels (whole ones once grown)
+    const qreal s = 0.25 + 0.75 * grow;
+    const QRectF drawn(feet.x() + (whole.left() - feet.x()) * s, feet.y() + (whole.top() - feet.y()) * s, whole.width() * s, whole.height() * s);
+    p.setOpacity(grow);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    p.drawImage(drawn, tint > 0 ? Tinted(img, Duo::Pastel, tint) : img);
+    p.restore();
+    scale = k;
+    return drawn;
 }

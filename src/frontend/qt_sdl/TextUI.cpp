@@ -143,6 +143,23 @@ const u32 IntroRivalNaming = 0x21A47C4, IntroRivalShown = 0x21A4884, IntroRivalC
 // stays on their screen up to 0x21A42B4, and Hugh's red screen starts there.
 const u32 IntroPlayerNamed = 0x21A426C;
 const u32 IntroRivalAsk = 0x21A42B4, IntroRivalAskEnd = 0x21A432C;
+// Juniper's Pokemon (2026-12-10, overlay 294's command list and handlers read from the ROM;
+// Playwright: "She doesn't release a Pokemon when she sends her pokeball out"). Command 62
+// (0x21A4584, `23 [1, 573, x, y]`) makes the intro's model 1 from species 573 (Cinccino: ARM9
+// 0x201C2CC builds a Pokemon of it, then its battle MCSS). Section 2 (commands 61-72, 0x21A456C ..
+// 0x21A4674) is her hello. Section 3 (commands 100-118, 0x21A4914 .. 0x21A4AC4, before line 8
+// "That's right! This world is widely inhabited..."): 102 moves her aside, 104 (0x21A4974) plays
+// her sequence 2 (the throw: the ball goes up and lands by her feet), sounds at +52 / +60 frames,
+// 110 her sequence 1 (the empty-handed pose), 112 (0x21A4A34) shows model 1, 113 the ball's burst,
+// 114 a fade from white, 115 its cry (PokeVoice_StartPlayback: the game's own sound, heard as
+// ever: the app plays none); lines 8 and 9 with it out. Section 4 (commands 22-28) begins with
+// 22 (0x21A41C4, `29 [1, 0]`: model 1 fades out over 16 frames), then 24 (0x21A41F4) moves her
+// back. The dream follows those commands; the species is the game's.
+const int JuniperPokemon = 573;
+const u32 JuniperHello = 0x21A456C, JuniperHelloEnd = 0x21A4674;
+const u32 JuniperWorld = 0x21A4914, JuniperThrow = 0x21A4974, JuniperBallOpen = 0x21A4A34, JuniperWorldEnd = 0x21A4AC4;
+const u32 JuniperRecall = 0x21A41C4, JuniperBack = 0x21A41F4;
+const int JuniperStepMs = 500;   // her step aside / back
 // name screen: heap block "namein_graphic.c"; the screen's work is a "procsys.c" block whose +0
 // points at it: +0x74 the name (u16 per character, 0xFFFF ends it), +0x92 u16 length, +0x96 u16
 // most characters, +0x1CC keyboard page (0 UPPER, 1 lower, 2 Others, 3 qwerty).
@@ -568,11 +585,16 @@ void TextUI::renderRomPictures(NDS* nds)
                 for (size_t k = 0; k + 4 <= l.size() && u16at(l, k) != 0xFFFF; k += 4) m.learn.push_back({u16at(l, k + 2), u16at(l, k)});
             }
         }
+    // the Pokemon Juniper sends out in her talk (IntroDream.h): its battle front's loop
+    PokeSprite::Anim juniperPokemon, unusedBack;
+    ps.render(JuniperPokemon, 0, false, false, false, juniperPokemon, unusedBack);
     std::lock_guard<std::mutex> lock(mutex);
     for (int i = 0; i < 3; i++) { romPortrait[i] = portrait[i]; romTrainer[i] = trainer[i]; }
     for (int g = 0; g < 2; g++) romIntroArt[g] = art[g];
-    ps.introProfessor(2, romJuniper[0]);   // her wave (played once as she comes in)
-    ps.introProfessor(0, romJuniper[1]);   // her idle loop
+    ps.introProfessor(2, romJuniper[0]);   // her throw
+    ps.introProfessor(1, romJuniper[1]);   // her empty-handed pose
+    ps.introProfessor(0, romJuniper[2]);   // her idle loop
+    romJuniperPokemon = juniperPokemon;
     for (int set = 0; set < 2; set++)
         for (int i = 0; i < 3; i++) { romMon[set][i] = mon[set][i]; romMonAnim[set][i] = monLoop[set][i]; romMore[set][i] = more[set][i]; }
     romPicsVer++;
@@ -587,7 +609,8 @@ void TextUI::syncRomPictures()
     for (int i = 0; i < 3; i++) { portraits[i] = romPortrait[i]; trainerAnim[i] = romTrainer[i]; }
     for (int set = 0; set < 2; set++) for (int k = 0; k < 3; k++) monMore[set][k] = romMore[set][k];
     for (int g = 0; g < 2; g++) introArt[g] = romIntroArt[g];
-    dream.setProfessor(romJuniper[0], romJuniper[1]);
+    dream.setProfessor(romJuniper[0], romJuniper[1], romJuniper[2]);
+    dream.setPokemon(romJuniperPokemon);
     for (int set = 0; set < 2; set++)
         for (int i = 0; i < 3; i++) monAnim[set][i] = romMonAnim[set][i];
     bustCache.clear();
@@ -2880,6 +2903,7 @@ bool TextUI::readIntro(NDS* nds, Intro& in)
     }
     u32 cmd = slotCmd(introWork);
     lastIntroCmd = cmd;
+    in.cmd = cmd;
     u32 g3dw = Rd32(nds, introWork + 0xC), animNow = InRAM(g3dw) ? Rd32(nds, g3dw + 0x1C) : 0;
     // the choice cut (the ROM's lead-in command is the cut's "go to section 6"): an uncut ROM keeps
     // the old path exactly
@@ -3078,7 +3102,11 @@ TextUI::IntroInfo TextUI::introInfo()
     if (rivalScene()) { i.rivalRect = rivalSprite; i.rivalScale = rivalScale; }
     i.dream = dreamScene();
     i.dreamTown = dream.hasTown();
-    if (state.intro.valid && state.intro.who == 3) { i.juniperRect = juniperRect; i.juniperScale = juniperScale; }
+    if (state.intro.valid && state.intro.who == 3)
+    {
+        i.juniperRect = juniperRect; i.juniperScale = juniperScale;
+        i.pokemonRect = pokemonRect; i.pokemonScale = pokemonScale;
+    }
     i.genderK[0] = genderK[0]; i.genderK[1] = genderK[1];
     i.genderLog.assign(genderLog.begin(), genderLog.end());
     i.area = safeRect.isEmpty() ? QRectF(0, 0, paintW, paintH) : safeRect;
@@ -3641,8 +3669,24 @@ void TextUI::paintDream(QPainter& p, int winW, int winH)
 {
     paintDreamBackdrop(p, winW, winH);
     const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    // her entrance from when her talk shows (again after a gap: back from a name screen)
-    juniperRect = dream.paintProfessor(p, winW, winH, playDream.elapsed(3, now), juniperScale);
+    // her entrance from when her talk shows (again after a gap: back from a name screen); her
+    // Pokemon from where the intro's own commands are (the constants' comment)
+    const u32 cmd = state.intro.cmd;
+    const bool world = cmd >= JuniperWorld && cmd <= JuniperWorldEnd, recall = cmd >= JuniperRecall && cmd < JuniperBack;
+    const bool out = cmd >= JuniperBallOpen && cmd <= JuniperWorldEnd;
+    if (out) dreamReleased = true;
+    else if (cmd >= JuniperHello && cmd <= JuniperHelloEnd) dreamReleased = false;   // (a new talk)
+    IntroDream::Talk talk;
+    talk.shownMs = playDream.elapsed(3, now);
+    const long long aside = dreamAside.ms(world || recall, now), back = dreamBack.ms(!(world || recall), now);
+    talk.aside = aside >= 0 ? std::min(1.0, aside / double(JuniperStepMs))
+               : dreamReleased && back >= 0 ? std::max(0.0, 1 - back / double(JuniperStepMs)) : 0;
+    talk.throwMs = dreamThrow.ms(cmd >= JuniperThrow && cmd <= JuniperWorldEnd, now);
+    talk.outMs = dreamOut.ms(out, now);
+    talk.awayMs = dreamAway.ms(dreamReleased && recall, now);
+    if (talk.awayMs >= 0) talk.outMs = talk.throwMs = talk.awayMs + 100000;   // (its loop and her pose go on, their beginnings long over)
+    juniperRect = dream.paintProfessor(p, winW, winH, talk, juniperScale);
+    pokemonRect = dream.paintPokemon(p, winW, winH, talk, pokemonScale);
 }
 
 void TextUI::paintRival(QPainter& p, int winW, int winH)

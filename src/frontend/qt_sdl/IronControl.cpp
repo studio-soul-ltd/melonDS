@@ -1054,12 +1054,15 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                     o["intro"] = io;
                 }
                 // Juniper's dream (IntroDream.h; tools/debug/intro_dream.py): up, its town is the
-                // prologue's picture, Juniper as painted on her talk (window pixels; null: not there)
+                // prologue's picture, Juniper and her Pokemon as painted on her talk (window
+                // pixels; null: not there)
+                auto figure = [](const QRectF& r, int scale) {
+                    return r.isEmpty() ? QJsonValue()
+                                       : QJsonValue(QJsonObject{{"x", r.x()}, {"y", r.y()}, {"w", r.width()}, {"h", r.height()}, {"scale", scale}});
+                };
                 if (in.dream)
-                    o["dream"] = QJsonObject{{"town", in.dreamTown},
-                                             {"juniper", in.juniperRect.isEmpty() ? QJsonValue()
-                                                 : QJsonValue(QJsonObject{{"x", in.juniperRect.x()}, {"y", in.juniperRect.y()}, {"w", in.juniperRect.width()},
-                                                                          {"h", in.juniperRect.height()}, {"scale", in.juniperScale}})}};
+                    o["dream"] = QJsonObject{{"town", in.dreamTown}, {"juniper", figure(in.juniperRect, in.juniperScale)},
+                                             {"pokemon", figure(in.pokemonRect, in.pokemonScale)}};
                 if (!in.rivalRect.isEmpty())   // Hugh as painted on his screens (tests: whole, inside the window)
                     o["rival"] = QJsonObject{{"x", in.rivalRect.x()}, {"y", in.rivalRect.y()}, {"w", in.rivalRect.width()},
                                              {"h", in.rivalRect.height()}, {"scale", in.rivalScale}};

@@ -15,8 +15,16 @@
         motes rising, a pastel haze from the top and a soft dark vignette;
       Juniper: her own picture from the game's intro (PokeSprite::introProfessor), whole device
         pixels per DS pixel (~56 % of the height), feet at DS row 133, a pastel light behind her
-        and a soft shadow; she slides up and fades in over 0.45 s while her wave plays once, then
-        her idle loop;
+        and a soft shadow; she slides up and fades in over 0.45 s on her idle loop (she tosses her
+        Poke Ball);
+      her Pokemon, as the game's intro sends it out (Playwright 2026-12-10: "She doesn't release a
+        Pokemon when she sends her pokeball out"): she steps aside, throws (her sequence 2: the
+        ball lands by her feet, on the window's left), the ball opens in a pastel
+        burst with a faint flash of the whole dream, and the Pokemon (its battle front from the
+        ROM, the same scale, its own light and shadow) grows out of it as a pastel silhouette,
+        takes its colours and plays its loop; she holds her empty-handed pose (sequence 1) until
+        it goes back into the ball (the reverse, shorter), then tosses her ball again and steps
+        back to the middle. When is TextUI's (the intro's own commands: Talk);
       the way in: a pastel bloom that clears in 0.8 s (over the opening's last picture fading out,
         it reads as the focus pulling out); the way out: TextUI's scene fade whitens it.
 
@@ -41,14 +49,29 @@ public:
     // The town picture (null: none yet, the stand-in). The same picture again changes nothing.
     void setTown(const QImage& picture);
     bool hasTown() const { return !town.isNull(); }
-    // Juniper's wave (played once on entry) and her idle loop (PokeSprite::introProfessor 2 / 0)
-    void setProfessor(const PokeSprite::Anim& wave, const PokeSprite::Anim& idle);
+    // Juniper's throw, her empty-handed pose and her idle loop (PokeSprite::introProfessor 2 / 1 / 0)
+    void setProfessor(const PokeSprite::Anim& throwing, const PokeSprite::Anim& pose, const PokeSprite::Anim& idle);
+    // the Pokemon she sends out: its battle front's loop
+    void setPokemon(const PokeSprite::Anim& loop) { pokemon = loop; }
+
+    // Where her talk is: milliseconds since each moment began, -1 = not now
+    struct Talk
+    {
+        long long shownMs = 0;   // her talk on screen (her entrance)
+        double aside = 0;        // 0 in the middle .. 1 stepped aside (for the Pokemon)
+        long long throwMs = -1;  // her throw
+        long long outMs = -1;    // the ball opened: the Pokemon out
+        long long awayMs = -1;   // the Pokemon going back into the ball
+    };
 
     // The backdrop over the whole window; shownMs = how long the dream has been up (the bloom)
     void paintBackdrop(QPainter& p, int winW, int winH, long long shownMs, long long nowMs);
-    // Juniper, shownMs into her entrance. Her rectangle as drawn (window pixels; empty: no
-    // picture) and the device pixels per DS pixel in `scale`.
-    QRectF paintProfessor(QPainter& p, int winW, int winH, long long shownMs, int& scale);
+    // Juniper. Her rectangle as drawn (window pixels; empty: no picture) and the device pixels
+    // per DS pixel in `scale`.
+    QRectF paintProfessor(QPainter& p, int winW, int winH, const Talk& talk, int& scale);
+    // Her Pokemon (after paintProfessor), with the ball's burst and flash. Its rectangle as drawn
+    // (empty: not out) and its scale.
+    QRectF paintPokemon(QPainter& p, int winW, int winH, const Talk& talk, int& scale);
 
     // the dream's pastel (Duo::Pastel): the way out whitens to it
     static QColor Wash();
@@ -59,10 +82,13 @@ private:
     void rebuild(QSize device, qreal dpr, int winW, int winH);
     QImage gradeTown(int qW, int qH) const;                  // the blurred, graded town at qW x qH
     std::vector<QPointF> lights(const QImage& small) const;  // the brightest lights (fractions of the picture)
+    // the two figures' layout: Juniper's DS-pixel scale and where each stands (feet, window pixels)
+    struct Stage { int k = 0; qreal dpr = 1, feetY = 0, juniperX = 0, pokemonX = 0; };
+    Stage stage(QPainter& p, int winW, int winH, double aside) const;
 
     QImage town;                  // the prologue's picture (implicitly shared)
     qint64 townKey = 0;           // its cacheKey (0: none)
-    PokeSprite::Anim wave, idle;
+    PokeSprite::Anim throwing, pose, idle, pokemon;
     // built for `builtFor` (device pixels) and `builtTown`
     QSize builtFor;
     qreal builtDpr = 0;

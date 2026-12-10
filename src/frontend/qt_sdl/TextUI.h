@@ -97,8 +97,8 @@ public:
                        melonDS::u32 cmd = 0;
                        QRectF rivalRect; int rivalScale = 0;   // Hugh as last painted on his screens (window coordinates)
                        // Juniper's dream (IntroDream.h): up, its backdrop is the prologue's town (not the stand-in),
-                       // Juniper as last painted (window coordinates; empty: not on screen) and her scale
-                       bool dream = false, dreamTown = false; QRectF juniperRect; int juniperScale = 0;
+                       // Juniper and her Pokemon as last painted (window coordinates; empty: not on screen) and their scale
+                       bool dream = false, dreamTown = false; QRectF juniperRect, pokemonRect; int juniperScale = 0, pokemonScale = 0;
                        double genderK[2] = {0, 0};             // boy / girl screen: each character's size as last painted (device pixels per picture pixel; fractional mid-tween)
                        std::vector<std::array<double, 3>> genderLog;   // ...the last paints' (ms, size 0, size 1) (tests: the tween frame by frame)
                        QRectF area, message, keyboard;          // as last painted: the text's area, the message box, the name keyboard (window coordinates; tests)
@@ -213,7 +213,7 @@ private:
     // choosing: the boy / girl step (both shown); input: it waits for keys (not mid-animation)
     // who: 0 the boy / girl choice, 1 "Your name is ..., right?", 2 the rival's "..., right?"
     // pre: the lead-in ("Are you a boy? Or a girl?" before the choice): both shown, nothing picked
-    struct Intro { bool valid = false; bool choosing = false, input = false, pre = false; int sel = 0, who = 0; };
+    struct Intro { bool valid = false; bool choosing = false, input = false, pre = false; int sel = 0, who = 0; melonDS::u32 cmd = 0; };   // cmd: the script's current command
     // set 0: the starter (psel); set 1: the second partner (Bianca's support gift, a script
     // menu + messages + Yes/No: msg = her current message, yesNo = the game's Yes/No cursor)
     struct Starter { bool valid = false; int set = 0; int step = 0, sel = 0; bool chosen = false; int white = 0, black = 0;   // white / black: the game's fade, 0-16
@@ -280,8 +280,21 @@ private:
     void paintDreamBackdrop(QPainter& p, int winW, int winH);
     void paintDream(QPainter& p, int winW, int winH);   // her talk: the backdrop and Juniper
     IntroDream dream;                                   // painting thread, mutex held (setDreamTown: the emulator thread, under it too)
-    QRectF juniperRect;                                 // as last painted (tests)
-    int juniperScale = 0;
+    QRectF juniperRect, pokemonRect;                    // as last painted (tests)
+    int juniperScale = 0, pokemonScale = 0;
+    // since a moment of her talk began (now) or -1 while it isn't on; painting thread
+    struct Since
+    {
+        long long start = -1;
+        long long ms(bool on, long long now)
+        {
+            if (!on) { start = -1; return -1; }
+            if (start < 0) start = now;
+            return now - start;
+        }
+    };
+    Since dreamAside, dreamBack, dreamThrow, dreamOut, dreamAway;
+    bool dreamReleased = false;   // her Pokemon came out (its way back in is drawn only then)
     bool rivalScene() const { return (state.intro.valid && state.intro.who == 2) || (state.naming.valid && state.naming.rival); }
     QImage rivalBase, rivalTile;                  // painting thread: the backdrop's gradient + vignette, one checker tile (per window size)
     qreal rivalTileDpr = 0;
@@ -403,9 +416,10 @@ private:
     // the battle sprite (the name card keeps the small sprite; Hugh has no intro art). Null = the
     // ROM lacks it: the battle sprite as before.
     QImage romIntroArt[2], introArt[2];
-    // Juniper's own picture from the intro (PokeSprite::introProfessor: [0] her wave, played once
-    // on entry, [1] her idle loop), handed to the dream in syncRomPictures
-    PokeSprite::Anim romJuniper[2];
+    // Juniper's own picture from the intro (PokeSprite::introProfessor: [0] her throw, [1] her
+    // empty-handed pose, [2] her idle loop) and the Pokemon she sends out (its battle front),
+    // handed to the dream in syncRomPictures
+    PokeSprite::Anim romJuniper[3], romJuniperPokemon;
     // Plays a trainer's intro once from when its key (who / which side is picked) changes or the
     // screen comes back after a gap; painting thread.
     struct PlayOnce
