@@ -22,7 +22,7 @@ const int BlurRows = 180;           // the town is blurred at this height (the m
 const qreal Zoom = 1.08;            // ...after cutting its middle 1 / 1.08 (the dream sits a little closer)
 const qreal FeetRow = 133.0 / 192;  // Juniper's feet (DS row 133: above the message box, as Hugh's)
 const qreal MaxHeight = 0.56;       // her idle figure at most this much of the window's height
-const int SlideMs = 450;            // her slide up and fade in (as Hugh's)
+const int SlideMs = 450;            // her entrance: the slide and fade in (Hugh's length)
 const int GapPixels = 6;            // DS pixels between her figure and her Pokemon's
 const int EmergeMs = 300;           // the Pokemon grows out of the ball (a pastel silhouette)...
 const int ColourMs = 250;           // ...then takes its colours
@@ -466,7 +466,7 @@ QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& t
     const qreal h = idle.box.height() * k / dpr;
     // the origin (PokeSprite's) on the window: her idle figure centred on juniperX, feet on feetY
     const QPointF origin(st.juniperX - (idle.box.left() + idle.box.width() / 2.0) * k / dpr, st.feetY - (idle.box.bottom() + 1) * k / dpr);
-    // sliding up and fading in on her idle loop; her throw once, her empty-handed pose while the
+    // settling down from a little above and fading in on her idle loop; her throw once, her empty-handed pose while the
     // Pokemon is out, her idle loop again once it's back in the ball
     const double e = EaseOut(double(talk.shownMs) / SlideMs);
     const qreal lift = (1 - e) * H * 0.06;
@@ -488,6 +488,9 @@ QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& t
     drawGround(p, juniperGround, QPointF(st.juniperX, st.feetY), h, dpr);
     // the frame, its top left snapped to the device pixel grid, sharp
     const qreal x = std::round((origin.x() + a->box.left() * k / dpr) * dpr) / dpr;
+    // `- lift`: she settles DOWN into place, where Hugh (TextUI::paintRival) and the player
+    // (paintFigure) rise up into theirs. Kept on purpose: Playwright approved her entrance as it is
+    // in the video (2026-12-10; re-review 2 S1: to be confirmed with them)
     const qreal y = std::round((origin.y() + a->box.top() * k / dpr - lift) * dpr) / dpr;
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
     p.drawImage(QRectF(x, y, img.width() * k / dpr, img.height() * k / dpr), img);

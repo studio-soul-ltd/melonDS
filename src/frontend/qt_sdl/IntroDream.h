@@ -15,8 +15,9 @@
         motes rising, a pastel haze from the top and a soft dark vignette;
       Juniper: her own picture from the game's intro (PokeSprite::introProfessor), whole device
         pixels per DS pixel (~56 % of the height), feet at DS row 133, a pastel light behind her
-        and a soft shadow; she slides up and fades in over 0.45 s on her idle loop (she tosses her
-        Poke Ball);
+        and a soft shadow; she settles down from a little above and fades in over 0.45 s on her
+        idle loop (she tosses her Poke Ball): down, where Hugh and the player rise (Playwright
+        approved her motion in the video, 2026-12-10; to be confirmed with them);
       her Pokemon, as the game's intro sends it out (Playwright 2026-12-10: "She doesn't release a
         Pokemon when she sends her pokeball out"): she steps aside, throws (her sequence 2: the
         ball lands by her feet, on the window's left), the ball opens in a pastel
