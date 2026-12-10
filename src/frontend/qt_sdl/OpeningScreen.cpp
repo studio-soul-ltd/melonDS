@@ -179,7 +179,7 @@ void OpeningScreen::frame(const AppFrame& f)
             link->json = in.readAll();
             // the season and the part of the day as the game picks them, from the DS clock it
             // reads (the engine library decides: a file that names its own season or light keeps it)
-            int year, day, minute, second;
+            int year = 0, day = 0, minute = 0, second = 0;
             f.nds->RTC.GetDateTime(year, link->month, day, link->hour, minute, second);
             link->name = wantFile;
             link->you = wantYou;
