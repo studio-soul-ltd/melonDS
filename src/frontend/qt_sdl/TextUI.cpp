@@ -156,6 +156,22 @@ const u32 IntroRivalAsk = 0x21A42B4, IntroRivalAskEnd = 0x21A432C;
 // 22 (0x21A41C4, `29 [1, 0]`: model 1 fades out over 16 frames), then 24 (0x21A41F4) moves her
 // back. The dream follows those commands; the species is the game's.
 const int JuniperPokemon = 573;
+// Juniper's own talk, the dream's who 3 (card ub0etf90; review 3: named, not "the rest"), section
+// by section as the intro plays it (docs/GAME_FACTS.md "Juniper's introduction"; command n at
+// 0x21A3FB4 + 24 n): commands 0-1 (her model loaded, a go to section 2), section 2 (61-72) her
+// hello, 3 (100-118) the world of Pokemon with her Pokemon, 4 (22-28) "Well, that's enough from
+// me...", 12 (39-49, after Hugh's name) "I'm going to entrust you with a Pokemon", 13 (9-12) the
+// end. Not hers: the boy / girl part, the player's and Hugh's stretches (matched above), the No
+// answers' sections 8 and 11 and the go-tos between the name screens (the game's screens there).
+struct IntroRange { u32 from, to; };
+const IntroRange JuniperTalk[] = {{0x21A3FB4, 0x21A3FCC}, {0x21A456C, 0x21A4674}, {0x21A4914, 0x21A4AC4},
+                                  {0x21A41C4, 0x21A4254}, {0x21A435C, 0x21A444C}, {0x21A408C, 0x21A40D4}};
+bool JuniperTalks(u32 cmd)
+{
+    for (const IntroRange& r : JuniperTalk)
+        if (cmd >= r.from && cmd <= r.to) return true;
+    return false;
+}
 const u32 JuniperHello = 0x21A456C, JuniperHelloEnd = 0x21A4674;
 const u32 JuniperWorld = 0x21A4914, JuniperThrow = 0x21A4974, JuniperBallOpen = 0x21A4A34, JuniperWorldEnd = 0x21A4AC4;
 const u32 JuniperRecall = 0x21A41C4, JuniperBack = 0x21A41F4;
@@ -2926,9 +2942,9 @@ bool TextUI::readIntro(NDS* nds, Intro& in)
     else if (cmd >= IntroRivalNaming && cmd <= IntroRivalConfirm) in.who = 2;
     else if (cmd >= IntroRivalAsk && cmd <= IntroRivalAskEnd) in.who = 2;
     else if (cmd >= IntroPlayerNamed && cmd < IntroRivalAsk) in.who = 1;   // "So your name's ...!"
-    // the rest of the script is the professor's own talk: our dream (IntroDream.h, card ub0etf90);
-    // only with the choice cut, so an uncut ROM keeps the game's screens
-    else if (choiceCut) in.who = 3;
+    // the professor's own talk: our dream (IntroDream.h, card ub0etf90; JuniperTalk); only with the
+    // choice cut, so an uncut ROM keeps the game's screens
+    else if (choiceCut && JuniperTalks(cmd)) in.who = 3;
     else return false;
     in.valid = true;
     // +0x44 is the choosing command's own scratch (later commands reuse it): once the choice is
