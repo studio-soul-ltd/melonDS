@@ -99,6 +99,10 @@ private:
     qreal builtDpr = 0;
     qint64 builtTown = -1;
     QImage base, overlay;         // the graded town; the haze + vignette over the bokeh
+    // a figure's light and shadow, drawn once for its height (window pixels) and pixel ratio
+    struct Ground { QImage img; qreal h = 0, dpr = 0; };
+    Ground juniperGround, pokemonGround;
+    static void drawGround(QPainter& p, Ground& g, QPointF feet, qreal h, qreal dpr, qreal scale = 1);
     std::vector<Disc> discs;
     std::vector<Mote> motes;
 };

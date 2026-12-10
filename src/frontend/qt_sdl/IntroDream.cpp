@@ -99,9 +99,12 @@ QImage Tinted(const QImage& img, const QColor& colour, double amount)
     return out;
 }
 
-// A figure's ground: a pastel light behind it (radius 0.8 x its height, centred half its height
-// up) and a soft dark shadow at its feet (0.55 x its height wide)
-void Ground(QPainter& p, QPointF feet, qreal h)
+// A figure's ground, relative to its feet in fractions of its height h: a pastel light behind it
+// (radius 0.8, centred 0.5 up) and a soft dark shadow at its feet (0.55 wide); the sprite spans
+// -0.8 .. 0.8 across and -1.3 .. 0.06 down
+const qreal GroundLeft = -0.8, GroundTop = -1.3, GroundWidth = 1.6, GroundHeight = 1.36;
+
+void PaintGround(QPainter& p, QPointF feet, qreal h)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -124,6 +127,25 @@ void Ground(QPainter& p, QPointF feet, qreal h)
 }
 }
 
+// the ground drawn once into a sprite per (height, pixel ratio), then blitted each paint (the
+// gradients cost a phone's software painter more than the rest of the figure)
+void IntroDream::drawGround(QPainter& p, Ground& g, QPointF feet, qreal h, qreal dpr, qreal scale)
+{
+    if (g.img.isNull() || g.h != h || g.dpr != dpr)
+    {
+        g.h = h;
+        g.dpr = dpr;
+        g.img = QImage(std::max(1, int(std::ceil(GroundWidth * h * dpr))), std::max(1, int(std::ceil(GroundHeight * h * dpr))),
+                       QImage::Format_ARGB32_Premultiplied);
+        g.img.fill(Qt::transparent);
+        QPainter c(&g.img);
+        c.scale(dpr, dpr);
+        PaintGround(c, QPointF(-GroundLeft * h, -GroundTop * h), h);
+    }
+    p.drawImage(QRectF(feet.x() + GroundLeft * h * scale, feet.y() + GroundTop * h * scale, GroundWidth * h * scale,
+                       GroundHeight * h * scale), g.img);
+}
+
 QColor IntroDream::Wash() { return Duo::Pastel; }
 
 void IntroDream::setTown(const QImage& picture)
@@ -141,6 +163,7 @@ void IntroDream::release()
     discs.clear();
     discs.shrink_to_fit();
     motes.clear();
+    juniperGround = pokemonGround = Ground();
     builtFor = QSize();
 }
 
@@ -430,7 +453,7 @@ QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& t
 
     p.save();
     p.setOpacity(e);
-    Ground(p, QPointF(st.juniperX, st.feetY), h);
+    drawGround(p, juniperGround, QPointF(st.juniperX, st.feetY), h, dpr);
     // the frame, its top left snapped to the device pixel grid, sharp
     const qreal x = std::round((origin.x() + a->box.left() * k / dpr) * dpr) / dpr;
     const qreal y = std::round((origin.y() + a->box.top() * k / dpr - lift) * dpr) / dpr;
@@ -469,7 +492,7 @@ QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& tal
     if (talk.awayMs < 0 && talk.outMs < FlashMs)   // the ball opening lights the whole dream a moment
         p.fillRect(QRectF(0, 0, W, H), WithAlpha(Wash(), FlashAlpha * (1 - double(talk.outMs) / FlashMs)));
     p.setOpacity(grow);
-    Ground(p, feet, h * grow);
+    drawGround(p, pokemonGround, feet, h, dpr, grow);
     p.setOpacity(1);
     if (burst < BurstMs)
     {
