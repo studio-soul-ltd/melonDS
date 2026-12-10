@@ -114,7 +114,7 @@ const char IntroCmdName[] = "intro_cmd.c";
 const u32 IntroCmd = 0x20, IntroStep = 0x40, IntroChoice = 0x44;
 const u32 IntroChooseCmd = 0x21A44AC, IntroConfirmCmd = 0x21A450C, IntroChooseOp = 0x26;
 // the lead-in: 0x23 at 0x21A4464 brings in the game's 2D portraits, 0x1E at 0x21A4494 asks "Are you a boy? Or a girl?"
-const u32 IntroLeadIn = 0x21A4464;
+const u32 IntroLeadIn = 0x21A4464, IntroLeadInOp = 0x23;
 // after the choice the intro jumps (command 1) to a stretch where the chosen character stands alone
 // while the professor talks ("I'd like to know your name.", state 1 of 2026-11-19 23:15)
 const u32 IntroAloneStart = 0x21A3FB4, IntroAloneEnd = 0x21A420C;
@@ -2854,6 +2854,9 @@ bool TextUI::readIntro(NDS* nds, Intro& in)
     u32 cmd = slotCmd(introWork);
     lastIntroCmd = cmd;
     u32 g3dw = Rd32(nds, introWork + 0xC), animNow = InRAM(g3dw) ? Rd32(nds, g3dw + 0x1C) : 0;
+    // (with the choice cut, the lead-in's command is the cut's "go to section 6": the intro passes
+    // it for a frame and no boy / girl screen comes, so none is drawn or held)
+    if (cmd >= IntroLeadIn && cmd <= IntroConfirmCmd && Rd32(nds, IntroLeadIn) != IntroLeadInOp) return false;
     if (cmd >= IntroLeadIn && cmd <= IntroConfirmCmd) { in.who = 0; in.pre = cmd < IntroChooseCmd; }
     else if (cmd >= IntroAloneStart && cmd < IntroAloneEnd && (animNow == 3 || animNow == 4)) in.who = 1;
     else if (cmd >= IntroKnowName && cmd < IntroAloneEnd && animNow == 0) in.who = 1;   // (the choice cut: no animation)
