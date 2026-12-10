@@ -1,0 +1,237 @@
+/*
+    Duotone: the Moves page: the record, the writes, input and the control port (GPL-3.0, same as
+    melonDS). What it is: MovesPage.h; the drawing: MovesPagePaint.cpp.
+*/
+#include "MovesPage.h"
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <algorithm>
+
+#include "GameData.h"
+#include "duo_engine.h"
+
+using namespace melonDS;
+
+namespace
+{
+qint64 Now() { return QDateTime::currentMSecsSinceEpoch(); }
+}
+
+void MovesPage::open(const MovesMon& m, int pick)
+{
+    who = m;
+    isOpen = true;
+    slotPick = 0;
+    zone = pick ? 1 : 0;
+    rowCursor = 0;
+    padUsed = false;
+    swaps.clear();
+    toast.clear();
+    rows = rom.learnable(who, pick, HitRows);   // (every row tappable: HitRow + row)
+    list.reset();
+    pad.swallow();
+    ver++;
+}
+
+void MovesPage::close()
+{
+    if (!isOpen) return;
+    isOpen = false;
+    rows.clear();
+    swaps.clear();
+    ver++;
+    host.redraw();
+}
+
+void MovesPage::step(NDS* nds, bool offerOpen)
+{
+    const GameFacts& g = host.game();
+    const bool battle = g.inBattle || g.battleLoaded;
+    if (request.want)
+    {
+        Request a = request;
+        request.want = false;
+        if (!a.record)
+            if (const u32 party = MovesRom::FindParty(nds)) a.record = MovesRom::PartyRecord(party, a.slot);
+        MovesMon m;
+        if (!offerOpen && !battle && rom.readMon(nds, a.record, a.slot, m)) open(m, a.pick);
+    }
+    if (!isOpen) return;
+    if (offerOpen || battle) { close(); return; }
+    applySwaps(nds);
+    // the record as it is now (PP used meanwhile, our writes): the same Pokemon only
+    MovesMon m;
+    if (rom.readMon(nds, who.record, who.slot, m) && m.pid == who.pid)
+    {
+        bool same = true;
+        for (int k = 0; k < 4; k++) same = same && m.known[k].move == who.known[k].move && m.known[k].pp == who.known[k].pp;
+        if (!same) { for (int k = 0; k < 4; k++) who.known[k] = m.known[k]; ver++; }
+    }
+}
+
+void MovesPage::applySwaps(NDS* nds)
+{
+    for (const auto& sw : swaps)
+    {
+        const int slot = sw.first, move = sw.second;
+        // (the move's slot with full PP, no PP Ups; every copy in main RAM: GameData::RewriteRecord)
+        int was = -1;
+        const int copies = GameData::RewriteRecord(nds, who.record, who.pid, [&](const u8*, u8* neu) {
+            was = duo_record_set_move(neu, GameData::BoxRecordSize, slot, u16(move), u8(std::min(255, rom.basePp(move))));
+            return was >= 0;
+        });
+        if (copies)
+        {
+            writes++;
+            toast = was ? QString("%1 forgot %2 and learned %3.").arg(who.name, GameData::MoveName(was), GameData::MoveName(move))
+                        : QString("%1 learned %2.").arg(who.name, GameData::MoveName(move));
+        }
+        else { writeFails++; toast = "Couldn't change it here."; }
+        toastAt = Now();
+        MovesMon m;
+        if (rom.readMon(nds, who.record, who.slot, m)) who = m;
+        ver++;
+    }
+    swaps.clear();
+}
+
+bool MovesPage::animating()
+{
+    if (!isOpen) return false;
+    return list.moving() || (toastAt >= 0 && Now() - toastAt < ToastMs + 100);
+}
+
+// --- input ---------------------------------------------------------------------------------------
+
+void MovesPage::swapIn(int row)
+{
+    if (!isOpen || row < 0 || row >= int(rows.size())) return;
+    const int mv = rows[size_t(row)].move;
+    if (who.knows(mv)) return;   // (known: greyed)
+    swaps.push_back({slotPick, mv});
+    ver++;
+}
+
+void MovesPage::onPad(const MenuPad& p)
+{
+    if (p.b) { close(); return; }
+    padUsed = true;
+    if (p.dx > 0 && zone == 0 && !rows.empty()) zone = 1;
+    else if (p.dx < 0 && zone == 1) zone = 0;
+    if (p.dy)
+    {
+        if (zone == 0) slotPick = std::clamp(slotPick + p.dy, 0, 3);
+        else { rowCursor = std::clamp(rowCursor + p.dy, 0, std::max(0, int(rows.size()) - 1)); list.show(rowCursor); }
+    }
+    if (p.a)
+    {
+        if (zone == 0) { if (!rows.empty()) zone = 1; }
+        else swapIn(rowCursor);
+    }
+    ver++;
+}
+
+bool MovesPage::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
+{
+    (void)f;
+    const MenuPad p = pad.step(~b.held & 0xFFF);
+    if (!isOpen) return false;
+    if (p.dx || p.dy || p.a || p.b) onPad(p);
+    mask |= 0xFFF;   // (no button reaches the game meanwhile)
+    return true;
+}
+
+bool MovesPage::press(QPoint at)
+{
+    if (!isOpen) return false;
+    pressId = -1;
+    for (const Hit& h : hits) if (h.r.contains(at)) { pressId = h.id; break; }
+    list.press(at, listRect);
+    return true;
+}
+
+void MovesPage::drag(QPoint at)
+{
+    if (isOpen && list.drag(at)) { ver++; host.redraw(); }
+}
+
+void MovesPage::release(QPoint at, bool lost)
+{
+    const int id = pressId;
+    pressId = -1;
+    const bool scrolled = list.lift(at);
+    if (lost || scrolled || id < 0) { ver++; host.redraw(); return; }
+    bool still = false;
+    for (const Hit& h : hits) if (h.id == id && h.r.contains(at)) still = true;
+    if (!still) return;
+    padUsed = false;
+    if (id == HitClose) { close(); return; }
+    if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
+    else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; swapIn(rowCursor); }
+    ver++;
+    host.redraw();
+}
+
+bool MovesPage::wheel(int steps)
+{
+    if (!isOpen) return false;
+    list.wheel(steps);
+    ver++;
+    return true;
+}
+
+bool MovesPage::key(int qtKey, const QString& text)
+{
+    (void)text;
+    if (!isOpen) return false;
+    if (qtKey == Qt::Key_Escape) { close(); return true; }
+    return false;   // (the keyboard plays the DS buttons: buttons() takes them)
+}
+
+// --- the control port ----------------------------------------------------------------------------
+
+void MovesPage::addState(QJsonObject& o) const
+{
+    QJsonArray rs;
+    for (const MoveRow& r : rows) rs.append(QJsonObject{{"move", r.move}, {"name", GameData::MoveName(r.move)}, {"level", r.level}, {"from", r.from}});
+    o["rows"] = rs;
+    o["slot_pick"] = slotPick;
+    o["zone"] = zone;
+    o["row_cursor"] = rowCursor;
+    o["scroll"] = list.json()["pos"];
+    o["toast"] = toast;
+    o["writes"] = writes;
+    o["write_fails"] = writeFails;
+    o["ids"] = QJsonObject{{"slot", HitSlot}, {"close", HitClose}, {"row", HitRow}};   // (tests read them)
+}
+
+QJsonArray MovesPage::hitsJson() const
+{
+    QJsonArray hs;
+    for (const Hit& h : hits) hs.append(QJsonArray{int(h.r.x()), int(h.r.y()), int(h.r.width()), int(h.r.height()), h.id});
+    return hs;
+}
+
+QString MovesPage::act(const QJsonObject& a)
+{
+    const QString what = a["act"].toString();
+    if (what == "anytime") { ask(0, std::clamp(a["slot"].toInt(0), 0, 5)); return {}; }
+    if (what == "pad") { padUsed = a["on"].toBool(true); ver++; return {}; }
+    if (!isOpen) return "not open";
+    if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; ver++; return {}; }
+    if (what == "swap")   // {"row": n} or {"move": id}, into the picked slot (or "slot")
+    {
+        if (a.contains("slot")) slotPick = std::clamp(a["slot"].toInt(), 0, 3);
+        int row = a["row"].toInt(-1);
+        if (a.contains("move"))
+            for (int i = 0; i < int(rows.size()); i++) if (rows[size_t(i)].move == a["move"].toInt()) row = i;
+        if (row < 0 || row >= int(rows.size())) return "no such row";
+        rowCursor = row;
+        swapIn(row);
+        return {};
+    }
+    if (what == "scroll") { list.jump(std::max<qreal>(0, a["to"].toDouble())); ver++; return {}; }
+    if (what == "close") { close(); return {}; }
+    return "unknown act";
+}

@@ -915,7 +915,7 @@ bool MenuScreens::openLocal(u16 id)
     local = true;
     phase = Shown;
     pending.on = false;
-    prevPressed = 0xFFF;   // (the buttons that opened it aren't presses on it)
+    padRepeat.swallow();   // (the buttons that opened it aren't presses on it)
     s->opened();
     ver++;
     return true;
@@ -941,7 +941,7 @@ bool MenuScreens::openOver(u16 id)
     under.emplace_back(screen, screenId);
     screen = s;
     screenId = id;
-    prevPressed = 0xFFF;   // (the buttons that opened it aren't presses on it)
+    padRepeat.swallow();   // (the buttons that opened it aren't presses on it)
     pressOn = false;
     s->opened();
     ver++;
@@ -954,7 +954,7 @@ void MenuScreens::closeOver()
     screen = under.back().first;
     screenId = under.back().second;
     under.pop_back();
-    prevPressed = 0xFFF;
+    padRepeat.swallow();
     pressOn = false;
     ver++;
     if (screen) screen->uncovered(*this);   // (it may answer the game now: under is the rest)
@@ -1199,15 +1199,13 @@ int MenuScreens::takeTap(int& x, int& y)
     return f > 3 ? 1 : 0;   // 6 frames down, 3 up
 }
 
-MenuPad MenuScreens::padStep(u32 mask)
+MenuPad MenuPadRepeat::step(u32 mask)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Select = 1 << 2, Start = 1 << 3, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6,
               Down = 1 << 7, BtnR = 1 << 8, BtnL = 1 << 9, BtnX = 1 << 10, BtnY = 1 << 11;
     const u32 pressed = ~mask & 0xFFF, edge = pressed & ~prevPressed;
     prevPressed = pressed;
     MenuPad pad;
-    // a held direction: a step at once, then after 18 frames every 5 (the analog stick and fast
-    // forward already pace it in real time: IronStick pulses it, so each pulse is a fresh press)
     const u32 dirs = pressed & (Up | Down | Left | Right);
     const int dir = dirs & Right ? 1 : dirs & Left ? 2 : dirs & Up ? 3 : dirs & Down ? 4 : 0;
     bool step = false;
@@ -1228,7 +1226,7 @@ MenuPad MenuScreens::padStep(u32 mask)
 
 void MenuScreens::pad(u32 mask)
 {
-    const MenuPad p = padStep(mask);
+    const MenuPad p = padRepeat.step(mask);
     if (!shown() || pending.on) return;
     if (p.any()) screen->pad(*this, p);
 }

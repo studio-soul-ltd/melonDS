@@ -61,6 +61,12 @@ inline QString SpeciesNamed(int id)
     return name.isEmpty() ? QString("#%1").arg(id) : name;
 }
 inline QString MoveName(int id) { return Text(DUO_TEXT_MOVE, id); }
+// a move's name, else "Move 488" (no name in the data)
+inline QString MoveNamed(int id)
+{
+    const QString name = MoveName(id);
+    return name.isEmpty() ? QString("Move %1").arg(id) : name;
+}
 inline QString ItemName(int id) { return Text(DUO_TEXT_ITEM, id); }
 inline QString AbilityName(int id) { return Text(DUO_TEXT_ABILITY, id); }
 inline QString TypeName(int id) { return Text(DUO_TEXT_TYPE, id); }
@@ -113,7 +119,7 @@ std::vector<melonDS::u32> FindParties(const melonDS::NDS* nds);
 // copy of `old` (duo_record_*: decrypt, change, encrypt again; false = nothing to write); then every
 // 4-aligned copy of the old bytes in main RAM (the party, the battle's, the save data's buffer) is
 // replaced. Returns the copies written (0 = none). Emulator thread. (The summary card's swaps and
-// markings, AffixScreens; the Moves screen's anytime swaps, MovesScreen.)
+// markings, AffixScreens; the Moves page's swaps, MovesPage.)
 constexpr melonDS::u32 BoxRecordSize = 136;
 int RewriteRecord(melonDS::NDS* nds, melonDS::u32 at, melonDS::u32 pid,
                   const std::function<bool(const melonDS::u8* old, melonDS::u8* neu)>& change);

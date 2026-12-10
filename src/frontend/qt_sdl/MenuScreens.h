@@ -47,6 +47,7 @@
 
 #include "types.h"
 #include "IRONMENU_reader.h"
+#include "MenuPad.h"
 
 namespace melonDS { class NDS; }
 class RouteDex;
@@ -246,6 +247,9 @@ public:
     virtual bool openOver(melonDS::u16 id) { (void)id; return false; }
     // a tap on the game's own touch screen (DS pixels), for a screen that stands in for it (the C-Gear)
     virtual void tapGame(int x, int y) { (void)x; (void)y; }
+    // The Moves page (MovesPage.h, an App screen of the shell's) over this screen for the party
+    // record at `record`, its place `slot` (our party screen's "Moves")
+    virtual void openMovesPage(melonDS::u32 record, int slot) { (void)record; (void)slot; }
     // The X menu beside the player (docs/MENUS.md "The X menu beside the player"): how far the X
     // menu's list has slid in (0 out .. 1 in, eased in real time: it slides in when the X menu
     // comes up, out when it closes or Save is chosen; the X menu draws itself at that place)
@@ -276,14 +280,6 @@ void MenuBeatenSetPlayerState(melonDS::u32 playerState);
 // Off (IRON_NO_MENU_GADGETS=1, menu_act gadgets off) = the game's own screens.
 bool MenuGadgetsWanted();
 void MenuGadgetsSetWanted(bool on);
-
-// The DS buttons of one frame, as the screen gets them (presses, with repeats for held directions)
-struct MenuPad
-{
-    int dx = 0, dy = 0;                   // a step (D-pad / stick, repeated while held)
-    bool a = false, b = false, x = false, y = false, l = false, r = false, start = false, select = false;
-    bool any() const { return dx || dy || a || b || x || y || l || r || start || select; }
-};
 
 // RAM access for a screen's read() (emulator thread)
 class MenuReader
@@ -420,6 +416,8 @@ public:
     // a tap the screen asked for on the game's touch screen: 1 touch at x, y; 0 release; -1 nothing
     int takeTap(int& x, int& y);
     void tapGame(int x, int y) override { tapX = x; tapY = y; tapFrames = 9; }
+    void openMovesPage(melonDS::u32 record, int slot) override { if (movesPage) movesPage(record, slot); }
+    std::function<void(melonDS::u32, int)> movesPage;   // AppShell sets it: its Moves page's ask()
     bool isEnabled() const { return enabled; }
 
     // MenuHost
@@ -508,7 +506,6 @@ private:
     void write32(melonDS::NDS* nds, melonDS::u32 off, melonDS::u32 v);
     void write16(melonDS::NDS* nds, melonDS::u32 off, melonDS::u16 v);
     Menu* screenFor(melonDS::u16 id);
-    MenuPad padStep(melonDS::u32 mask);
 
     bool enabled = true;
     melonDS::u32 box = 0;                // the live mailbox (0 = not found)
@@ -541,8 +538,7 @@ private:
     void pickTheme(bool forXMenu = false);
     bool rosa = false;
     // the pad: held directions repeat (18 frames, then every 5) when nothing paces them
-    melonDS::u32 prevPressed = 0;
-    int repeatDir = 0, repeatFrames = 0;
+    MenuPadRepeat padRepeat;          // the buttons of each frame as a MenuPad
     // touch
     bool pressOn = false;
     QPointF pressAt;

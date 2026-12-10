@@ -1362,7 +1362,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         else if (cmd == "panel_drag") { inst->appShell.drag(c["x"].toInt(), c["y"].toInt()); req->reply.set_value(answer({})); }   // tests: the finger moved
         else if (cmd == "panel_release") { inst->appShell.release(c["x"].toInt(-1), c["y"].toInt(-1)); req->reply.set_value(answer({})); }   // tests: lifted
         else if (cmd == "menu") { inst->appShell.toggleMenu(); req->reply.set_value(answer({})); }
-        else if (cmd == "moves")   // the Moves screen (MovesScreen.h): {"act": "offer" | "learn" | "skip" | "anytime" | "swap" | "close" | "enable" ...}
+        else if (cmd == "moves")   // the Moves screen (Moves.h): {"act": "offer" | "learn" | "skip" | "anytime" | "swap" | "close" | "enable" ...}
         {
             const QString err = inst->appShell.movesAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));

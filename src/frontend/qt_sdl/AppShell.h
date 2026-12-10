@@ -57,7 +57,7 @@
 #include "GameFacts.h"
 #include "AppScreen.h"
 #include "BattlePanel.h"
-#include "MovesScreen.h"
+#include "Moves.h"
 #include "ShellScreens.h"
 #include <QRect>
 #include <vector>
@@ -73,7 +73,7 @@ namespace melonDS { class NDS; }
 class AppShell : private AppShellHost
 {
 public:
-    AppShell() = default;
+    AppShell();
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
@@ -202,11 +202,11 @@ public:
 private:
     // declared first: the screens below hold references to them
     MenuScreens menus;                   // Duotone's menu screens (MenuScreens.h, docs/MENUS.md): the X menu first
-    // the Moves screen (MovesScreen.h, docs/MOVES_SCREEN.md): move offers and changing moves any
-    // time (an App screen in the list, 26b; while the battle panel shows the wide battle, its side
-    // panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
-    MovesScreen movesScreen{*this, [this] { return battle.showsSide(movesScreen); }};
-    BattlePanel battle{*this, menus, {&movesScreen}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
+    // the Moves screen (Moves.h, docs/MOVES_SCREEN.md): move offers and changing moves any time
+    // (two App screens in the list, 26b / 26c; while the battle panel shows the wide battle, its
+    // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
+    Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
+    BattlePanel battle{*this, menus, {&moves.offer}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
@@ -345,8 +345,8 @@ public:
     // X keeps toggling the touch screen as before)
     bool menuWantsX() { std::lock_guard<std::mutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
     QString menuAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); return menus.act(a); }
-    // the Moves screen (MovesScreen.h): control port moves {"act": ...}
-    QString movesAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); const QString r = movesScreen.act(a); stateVersion++; return r; }
+    // the Moves screen (Moves.h): control port moves {"act": ...}
+    QString movesAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); const QString r = moves.act(a); stateVersion++; return r; }
     // control port opening: play {file} / skip / pick {who} / stop (OpeningScreen::act)
     QString openingAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
@@ -555,7 +555,8 @@ private:
         &newGameScreen,       // 25 the new-game page (a cover)
         &opening,             // 25a the opening (a cover; in front of the new-game page it follows)
         &menusScreen,         // 26 the Menus (a cover)
-        &movesScreen,         // 26b the Moves screen (a cover while up: over our party screen and the summary card; its skip hint)
+        &moves.offer,         // 26b a move offer's card (a cover while up; the first Skip's hint)
+        &moves.page,          // 26c the Moves page (a cover while up: over our party screen and the summary card)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
     };

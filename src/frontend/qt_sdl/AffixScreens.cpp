@@ -17,7 +17,6 @@
 #include "NDSCart.h"
 #include "MenuScreens.h"
 #include "DsRam.h"
-#include "MovesScreen.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
 #include "TouchControls.h"

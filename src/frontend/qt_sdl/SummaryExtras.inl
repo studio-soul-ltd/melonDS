@@ -288,9 +288,9 @@ bool AffixScreens::pressExtras(int x, int y)
             if (markRects[k].contains(pt)) { markFocus = k; queueMark(k); return true; }
     if (cur == 2)
     {
-        if (changeButton.contains(pt) && !summary.mon.boxForm)   // the Moves screen over the card (MovesScreen.h)
+        if (changeButton.contains(pt) && !summary.mon.boxForm)   // the Moves page over the card (MovesPage.h)
         {
-            MovesScreen::AskAnytime(summary.record, summary.pos);
+            if (movesPage) movesPage(summary.record, summary.pos);
             grab = -1;
             ver++;
             return true;
