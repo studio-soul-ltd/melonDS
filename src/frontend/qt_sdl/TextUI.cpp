@@ -2028,10 +2028,36 @@ void TextUI::paint(QPainter& p, int winW, int winH)
 // The new-game screens (boy / girl, a character alone, the name card, Hugh) change with a
 // dip through black like the game's own scene changes: the old one fades out (FadeOutMs),
 // the new one fades in (FadeInMs). Into and out of the game's own screens they cross-fade.
-namespace { const int FadeOutMs = 200, FadeInMs = 260;
-// Juniper's dream ending (back to the game: the flight to Mom, or the game's own movie): it whitens
-// to the dream's pastel, then the pastel clears off the game (mockup 3, card ub0etf90)
-const int DreamWhitenMs = 600, DreamClearMs = 400; }
+// Juniper's dream (card ub0etf90, mockup 3): between its own screens the dip is its pastel; back
+// to the game (the flight to Mom, or the game's own movie) it whitens to the pastel, then the
+// pastel clears off the game.
+namespace
+{
+const int FadeOutMs = 200, FadeInMs = 260;
+const int DreamWhitenMs = 600, DreamClearMs = 400;
+
+// One scene change, chosen once: the old scene goes (outMs: over the game, see-through, when
+// crossOut; else under the dip coming up as 1 - (1 - t)^outEase), the game shows under the dip
+// clearing (clearMs), the new scene comes (inMs: see-through to opaque when crossIn, else from
+// under the dip). 0 ms = that part isn't there.
+struct Fade
+{
+    int outMs = 0, clearMs = 0, inMs = 0;
+    QColor dip;
+    int outEase = 1;
+    bool crossOut = false, crossIn = false;
+};
+
+Fade PickFade(bool fromGame, bool toGame, bool dreamOld, bool dreamNew)
+{
+    Fade f;
+    if (fromGame) { f.inMs = FadeInMs; f.crossIn = true; }
+    else if (toGame && dreamOld) { f.outMs = DreamWhitenMs; f.clearMs = DreamClearMs; f.dip = IntroDream::Wash(); f.outEase = 2; }
+    else if (toGame) { f.outMs = FadeOutMs + FadeInMs / 2; f.crossOut = true; }
+    else { f.outMs = FadeOutMs; f.inMs = FadeInMs; f.dip = dreamOld && dreamNew ? IntroDream::Wash() : QColor(0, 0, 0); }
+    return f;
+}
+}
 namespace
 {
 // A species' name from the reader's tables, `fallback` when they don't have it.
@@ -2070,43 +2096,42 @@ void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
     if (!fading) { paintScene(p, winW, winH, safe); releaseDream(); return; }
 
     const int ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(now - fadeStart).count();
-    const bool fromGame = fadeOldKey.isEmpty(), toGame = key.isEmpty();
-    // the dream's own changes dip to its pastel, not to black; leaving it whitens
-    const bool whiten = toGame && DreamKey(fadeOldKey);
-    QColor dip = DreamKey(fadeOldKey) && DreamKey(key) ? IntroDream::Wash() : QColor(0, 0, 0);
-    const int outMs = fromGame ? 0 : whiten ? DreamWhitenMs : toGame ? FadeOutMs + FadeInMs / 2 : FadeOutMs;
+    const Fade f = PickFade(fadeOldKey.isEmpty(), key.isEmpty(), DreamScene(fadeOld), DreamScene(state));
+    auto cover = [&](double alpha) {
+        QColor c = f.dip;
+        c.setAlphaF(std::clamp(alpha, 0.0, 1.0));
+        p.fillRect(QRectF(0, 0, winW, winH), c);
+    };
     p.save();
-    if (ms < outMs)
+    if (ms < f.outMs)
     {
-        // the old scene: to black (the dream: to its pastel), or (back to the game) see-through
-        qreal t = qreal(ms) / outMs;
-        if (toGame && !whiten) paintScene(p, winW, winH, safe);   // the game's text windows under it (the game's own are cut out)
+        // the old scene: over the game, see-through (its text windows under it: the game's own are
+        // cut out), or under the dip
+        const double t = double(ms) / f.outMs;
+        if (f.crossOut) paintScene(p, winW, winH, safe);
         State cur = state;
         state = fadeOld;
-        if (toGame && !whiten) p.setOpacity(1 - t * t);
+        if (f.crossOut) p.setOpacity(1 - t * t);
         paintScene(p, winW, winH, safe);
         state = cur;
         p.setOpacity(1);
-        if (whiten) { dip = IntroDream::Wash(); dip.setAlphaF(1 - (1 - t) * (1 - t)); p.fillRect(QRectF(0, 0, winW, winH), dip); }
-        else if (!toGame) { dip.setAlphaF(t); p.fillRect(QRectF(0, 0, winW, winH), dip); }
+        if (!f.crossOut) cover(1 - std::pow(1 - t, f.outEase));
     }
-    else if (whiten && ms < outMs + DreamClearMs)
+    else if (ms < f.outMs + f.clearMs)
     {
-        // the game under the dream's pastel, clearing
-        const qreal t = qreal(ms - outMs) / DreamClearMs;
+        // the game under the dip, clearing
+        const double t = double(ms - f.outMs) / f.clearMs;
         paintScene(p, winW, winH, safe);
-        dip = IntroDream::Wash();
-        dip.setAlphaF((1 - t) * (1 - t));
-        p.fillRect(QRectF(0, 0, winW, winH), dip);
+        cover((1 - t) * (1 - t));
     }
-    else if (!toGame && ms < outMs + FadeInMs)
+    else if (ms < f.outMs + f.clearMs + f.inMs)
     {
-        // the new scene: from black (or the dream's pastel), or (from the game) from see-through
-        qreal t = qreal(ms - outMs) / FadeInMs;
-        if (fromGame) p.setOpacity(t);
+        // the new scene: from see-through, or from under the dip
+        const double t = double(ms - f.outMs - f.clearMs) / f.inMs;
+        if (f.crossIn) p.setOpacity(t);
         paintScene(p, winW, winH, safe);
         p.setOpacity(1);
-        if (!fromGame) { dip.setAlphaF((1 - t) * (1 - t)); p.fillRect(QRectF(0, 0, winW, winH), dip); }
+        if (!f.crossIn) cover((1 - t) * (1 - t));
     }
     else
     {

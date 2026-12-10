@@ -271,13 +271,14 @@ private:
     void paintRivalBackdrop(QPainter& p, int winW, int winH, long long now);
     // Juniper's dream (IntroDream.h): her own talk (who 3), the player alone (who 1) and the
     // player's name card are on it, only when the ROM has the choice cut (an uncut ROM keeps its
-    // old screens: the game's talk, the checkered panel, the blue name card); dreamScene says so
-    bool dreamScene() const
+    // old screens: the game's talk, the checkered panel, the blue name card); DreamScene says so
+    // for a state (the scene fade asks it of the old one too)
+    static bool DreamScene(const State& s)
     {
-        return (state.intro.valid && state.intro.cut && (state.intro.who == 3 || state.intro.who == 1))
-            || (state.naming.valid && state.naming.cut && !state.naming.rival && !state.naming.species);
+        return (s.intro.valid && s.intro.cut && (s.intro.who == 3 || s.intro.who == 1))
+            || (s.naming.valid && s.naming.cut && !s.naming.rival && !s.naming.species);
     }
-    static bool DreamKey(const QString& sceneKey) { return sceneKey == "I3-0" || sceneKey.startsWith("I1-") || sceneKey == "N1"; }
+    bool dreamScene() const { return DreamScene(state); }
     void paintDreamBackdrop(QPainter& p, int winW, int winH);
     void paintDream(QPainter& p, int winW, int winH);   // her talk: the backdrop and Juniper
     IntroDream dream;                                   // painting thread, mutex held (setDreamTown: the emulator thread, under it too)
