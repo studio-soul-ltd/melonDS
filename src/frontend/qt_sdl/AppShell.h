@@ -205,7 +205,7 @@ private:
     // time (an App screen in the list, 26b; while the battle panel shows the wide battle, its side
     // panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
     MovesScreen movesScreen{*this, [this] { return battle.showsSide(movesScreen); }};
-    BattlePanel battle{*this, menus, {&movesScreen}};   // (its outside side panels, BattleSide.h: first wins)    // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus)
+    BattlePanel battle{*this, menus, {&movesScreen}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
