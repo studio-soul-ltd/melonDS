@@ -45,8 +45,11 @@ public:
     ~OpeningScreen() override;
     const char* name() const override { return "opening"; }
 
-    // Play a timeline (a path or a name, see above) from the next frame; an error, or empty
-    QString play(const QString& file);
+    // Play a timeline (a path or a name, see above) from the next frame; an error, or empty.
+    // `you`: who "you" are (Boy / Girl: cast in your look; None: the file's cast as it is).
+    // `throughWhite`: at its end it fades to white and stays white until the game's own flash
+    // (the flight to Mom: the game jumps into Mom's scene with a fade in from white)
+    QString play(const QString& file, Opening::Role you = Opening::Role::None, bool throughWhite = false);
     void stop();   // end it now (its music fades)
     // Asked for, loading or playing (its last picture's fade into the game doesn't count)
     bool busy() const { return link || !wantFile.isEmpty(); }
@@ -95,6 +98,9 @@ private:
     const LoadingScreen& loading;
     std::shared_ptr<Opening::Link> link;   // the opening playing (null: none)
     QString wantFile;                      // asked for, started by the next frame
+    Opening::Role wantYou = Opening::Role::None;   // ... and who "you" are in it
+    bool wantWhite = false;                // ... and whether it hands over through white
+    bool endsWhite = false;                // the one playing (or fading) hands over through white
     QString file;                          // what is playing
     const melonDS::u8* rom = nullptr;      // the cart it reads (a different one ends it)
     bool musicOn = false;                  // our music is playing (faded out when it ends)
@@ -112,6 +118,7 @@ private:
     QSize recordSize;                      // a recording's size (it wins over the window's while it runs)
     QElapsedTimer recordSeen;
     QElapsedTimer fadeClock;               // the last picture fading out (invalid = not fading)
+    QElapsedTimer revealClock;             // a hand-over through white: the white fading off the game
     QRect skipRect;                        // the Skip button as last painted (a phone; empty = none)
     QImage logo;                           // assets/logos/duotone.png (ours)
     QImage spot;                           // the choice's spotlight, drawn at a quarter size and stretched (smooth: it can't show)

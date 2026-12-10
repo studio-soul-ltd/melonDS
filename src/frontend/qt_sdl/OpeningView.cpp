@@ -121,7 +121,12 @@ private:
 
 OpeningView::OpeningView(std::shared_ptr<Opening::Link> l) : link(std::move(l))
 {
-    opening = duo_opening_load_in(link->rom, link->romLen, link->json.constData(), link->shaderDir.toUtf8().constData(), nullptr, link->month);
+    // "you" in your own look (overworld models: Nate walking 231, Rosa 240); a solo timeline
+    // (the flight to Mom: one character) casts you as its character (duo_engine.h)
+    const bool girl = link->you == Opening::Role::Girl;
+    const DuoOpeningWho who{girl ? 2 : 1, uint16_t(girl ? 240 : 231), 0};
+    const bool cast = link->you == Opening::Role::Boy || girl;
+    opening = duo_opening_load_at(link->rom, link->romLen, link->json.constData(), link->shaderDir.toUtf8().constData(), cast ? &who : nullptr, link->month, link->hour);
     if (!opening)
         fail("the timeline: " + LastError());
     else

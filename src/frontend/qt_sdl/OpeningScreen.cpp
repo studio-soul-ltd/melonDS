@@ -35,6 +35,25 @@ const u32 BtnA = 1 << 0, BtnStart = 1 << 3, BtnRight = 1 << 4, BtnLeft = 1 << 5;
 // the picture's shorter side: the main line, the small line, the logo's width, the veil behind
 const qreal CardLine = 0.055, CardSmall = 0.022, CardLogo = 0.62, CardVeil = 0.38;
 const qint64 FadeMs = 700;   // the cover fading into the game at the end (as the loading cover's)
+const qint64 HoldWhiteMs = 4000;   // a hand-over through white waits at most this long for the game
+const qint64 RevealMs = 400;       // ... then, if the game never flashed, the white fades off it
+
+// Where the game's top screen is in the jump into Mom's scene. Measured after the flight to Mom
+// (2026-12-10): the top stays darkened (BLDCNT effect 3, bits 6-7, at EVY 16) while the game sets
+// her scene up, then the scene comes in with the game's own flash: a quick fade from white
+// (MASTER_BRIGHT mode 1, bits 14-15, factor 16 → 0). A display blanked (DISPCNT bit 7) counts as
+// waiting too
+enum class GameJump { Waiting, Flashing, Shown };
+GameJump JumpOf(melonDS::NDS* nds)
+{
+    const auto& a = nds->GPU.GPU2D_A;
+    const u16 mb = a.MasterBrightness;
+    if ((mb >> 14) == 1 && (mb & 0x1F) != 0) return GameJump::Flashing;
+    const bool blank = (a.DispCnt >> 7 & 1) != 0;
+    const bool dark = (a.BlendCnt >> 6 & 3) == 3 && a.EVY >= 16;
+    const bool black = (mb >> 14) == 2 && (mb & 0x1F) != 0;
+    return blank || dark || black ? GameJump::Waiting : GameJump::Shown;
+}
 
 // IRON_OPENING_SIZE=<w>x<h>: always drawn at this size, whatever paints it (tests: a headless
 // window paints itself at its own small size between the test's shots); empty = follow the paints
@@ -65,7 +84,7 @@ OpeningScreen::~OpeningScreen()
     }
 }
 
-QString OpeningScreen::play(const QString& name)
+QString OpeningScreen::play(const QString& name, Opening::Role you, bool throughWhite)
 {
     if (name.isEmpty()) return "no file given";
     QString path = name;
@@ -81,6 +100,8 @@ QString OpeningScreen::play(const QString& name)
     }
     if (!QFileInfo::exists(path)) return "no such file: " + path;
     wantFile = std::move(path);
+    wantYou = you;
+    wantWhite = throughWhite;
     endedPick = Opening::Role::None;
     return QString();
 }
@@ -122,6 +143,25 @@ void OpeningScreen::frame(const AppFrame& f)
             if (!err.isEmpty()) Platform::Log(Platform::LogLevel::Error, "Opening: IRON_OPENING_FILE: %s\n", err.toUtf8().constData());
         }
     }
+    // a hand-over through white (the flight to Mom): the last picture fades to white, the white
+    // stays until the game flashes into Mom's scene (its own white fade-in carries on from ours),
+    // or fades off if the game shows its picture without one (or never comes)
+    if (fading() && endsWhite)
+    {
+        const GameJump jump = f.nds ? JumpOf(f.nds) : GameJump::Shown;
+        if (fadeClock.elapsed() >= FadeMs && !revealClock.isValid())
+        {
+            if (jump == GameJump::Flashing) fadeClock.invalidate();
+            else if (jump == GameJump::Shown || fadeClock.elapsed() >= FadeMs + HoldWhiteMs) revealClock.start();
+            shown.image = QImage();
+        }
+        if (revealClock.isValid() && revealClock.elapsed() >= RevealMs)
+        {
+            fadeClock.invalidate();
+            revealClock.invalidate();
+        }
+        host.redraw();
+    }
     auto* cart = f.nds ? f.nds->NDSCartSlot.GetCart() : nullptr;
     const u8* romNow = cart ? cart->GetROM() : nullptr;
     // asked for: started once the game runs (not under the loading cover, which is in front)
@@ -137,11 +177,13 @@ void OpeningScreen::frame(const AppFrame& f)
             link->rom = romNow;
             link->romLen = cart->GetROMLength();
             link->json = in.readAll();
-            // the season as the game picks it, from the DS clock it reads (the engine library
-            // decides: a file that names its own season keeps it)
-            int year, day, hour, minute, second;
-            f.nds->RTC.GetDateTime(year, link->month, day, hour, minute, second);
+            // the season and the part of the day as the game picks them, from the DS clock it
+            // reads (the engine library decides: a file that names its own season or light keeps it)
+            int year, day, minute, second;
+            f.nds->RTC.GetDateTime(year, link->month, day, link->hour, minute, second);
             link->name = wantFile;
+            link->you = wantYou;
+            endsWhite = wantWhite;
             link->shaderDir = QDir::cleanPath(QString::fromStdString(host.dataDir()) + "/../shaders");
             link->ask.holdAt = EnvFloat("IRON_OPENING_AT", -1);
             link->fixedScale = EnvFloat("IRON_OPENING_SCALE", 0);
@@ -303,6 +345,14 @@ void OpeningScreen::paint(QPainter& p, const AppView& v)
     if (fading())
     {
         const qreal k = fadeClock.elapsed() / double(FadeMs);
+        if (endsWhite)   // (to white, white until frame() lets go, then off at once or fading)
+        {
+            const qreal white = revealClock.isValid() ? 1 - std::min<qreal>(1, revealClock.elapsed() / double(RevealMs))
+                                                      : std::min<qreal>(1, k);
+            if (!shown.image.isNull()) paintPicture(p, v, shown.image, 1.0);
+            p.fillRect(QRectF(0, 0, v.winW, v.winH), QColor(255, 255, 255, int(255 * white)));
+            return;
+        }
         if (k >= 1) { fadeClock.invalidate(); shown.image = QImage(); return; }
         paintPicture(p, v, shown.image, 1 - k * k * (3 - 2 * k));
         return;
