@@ -91,6 +91,16 @@ void OpeningScreen::stop()
     close(false);
 }
 
+// The dream blurs the town at 180 rows, so it's kept at 360 (~0.5 MB, not a window-sized picture
+// for the session): made small once, when it's taken or the opening closes; until then it's
+// shown.image, shared
+namespace { const int TownRows = 360; }
+
+static QImage SmallTown(const QImage& img)
+{
+    return img.height() > TownRows ? img.scaledToHeight(TownRows, Qt::SmoothTransformation) : img;
+}
+
 void OpeningScreen::close(bool fade)
 {
     if (!link) return;
@@ -99,6 +109,7 @@ void OpeningScreen::close(bool fade)
         link->ask.stop = true;
     }
     link.reset();
+    if (!townKept && !town.isNull()) { town = SmallTown(town); townKept = true; }
     const QImage last = shown.image;
     shown = Opening::Answer();
     if (fade && !last.isNull())
@@ -117,8 +128,8 @@ void OpeningScreen::keepTown()
 {
     const float TownAt = 6;
     if (shown.image.isNull() || townKept) return;
-    town = shown.image;   // (shared, not copied)
     townKept = shown.t >= TownAt;
+    town = townKept ? SmallTown(shown.image) : shown.image;
 }
 
 void OpeningScreen::frame(const AppFrame& f)

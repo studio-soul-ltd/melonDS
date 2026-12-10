@@ -134,6 +134,16 @@ void IntroDream::setTown(const QImage& picture)
     townKey = key;
 }
 
+void IntroDream::release()
+{
+    if (builtFor.isEmpty()) return;
+    base = overlay = QImage();
+    discs.clear();
+    discs.shrink_to_fit();
+    motes.clear();
+    builtFor = QSize();
+}
+
 void IntroDream::setProfessor(const PokeSprite::Anim& throwIn, const PokeSprite::Anim& poseIn, const PokeSprite::Anim& idleIn)
 {
     throwing = throwIn;

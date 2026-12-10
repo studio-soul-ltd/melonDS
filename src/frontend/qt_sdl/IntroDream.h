@@ -29,8 +29,10 @@
         it reads as the focus pulling out); the way out: TextUI's scene fade whitens it.
 
     Everything is drawn on the painting thread with TextUI's mutex held (TextUI owns one).
-    Rebuilt only when the window, its pixel ratio or the town picture changes: per paint two
-    window-sized images and a few small ones are drawn (a phone paints in software).
+    Rebuilt only when the window, its pixel ratio or the town picture changes. Held while built:
+    two window-sized images (the graded town, the haze + vignette) and the disc sprites, drawn
+    each paint with a few small ones (a phone paints in software); release() drops them when the
+    dream is over (TextUI: no dream screen and no fade), and the next paint rebuilds them.
 */
 #ifndef INTRODREAM_H
 #define INTRODREAM_H
@@ -72,6 +74,9 @@ public:
     // Her Pokemon (after paintProfessor), with the ball's burst and flash. Its rectangle as drawn
     // (empty: not out) and its scale.
     QRectF paintPokemon(QPainter& p, int winW, int winH, const Talk& talk, int& scale);
+
+    // Frees the built images (the town picture and the figures stay): the dream is over
+    void release();
 
     // the dream's pastel (Duo::Pastel): the way out whitens to it
     static QColor Wash();

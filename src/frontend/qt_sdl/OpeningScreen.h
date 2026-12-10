@@ -55,7 +55,8 @@ public:
     Opening::Role lastPick() const { return busy() ? Opening::Role::None : endedPick; }
     // The town as the last opening showed it, for Juniper's dream (IntroDream.h): its picture at
     // TownAt seconds (the prologue's view over Aspertia), else its last one (skipped past it).
-    // Null until an opening has drawn one; a new opening forgets it.
+    // At most 360 rows high once taken (the dream blurs it at 180). Null until an opening has
+    // drawn one; a new opening forgets it.
     QImage townPicture() const { return town; }
 
     void frame(const AppFrame& f) override;   // starts what was asked, the clock, music, the end

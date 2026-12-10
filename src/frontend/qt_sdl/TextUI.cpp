@@ -2047,7 +2047,9 @@ void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
         fading = !(fadeOldKey.isEmpty() && key.isEmpty());
     }
     if (!key.isEmpty()) lastScene = state;
-    if (!fading) { paintScene(p, winW, winH, safe); return; }
+    // the dream's images are held only while it's up or fading (IntroDream::release)
+    auto releaseDream = [&] { if (!fading && !dreamScene()) dream.release(); };
+    if (!fading) { paintScene(p, winW, winH, safe); releaseDream(); return; }
 
     const int ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(now - fadeStart).count();
     const bool fromGame = fadeOldKey.isEmpty(), toGame = key.isEmpty();
@@ -2097,6 +2099,7 @@ void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
         paintScene(p, winW, winH, safe);
     }
     p.restore();
+    releaseDream();
 }
 
 void TextUI::paintScene(QPainter& p, int winW, int winH, const QRectF& safe)
