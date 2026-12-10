@@ -79,6 +79,7 @@ QString OpeningScreen::play(const QString& name)
     }
     if (!QFileInfo::exists(path)) return "no such file: " + path;
     wantFile = std::move(path);
+    endedPick = Opening::Role::None;
     return QString();
 }
 
@@ -192,6 +193,7 @@ void OpeningScreen::frame(const AppFrame& f)
     if (failed || shown.phase == Opening::Phase::Done)
     {
         if (failed) IronDebug::Event(f.instance, "panel", "opening failed: %s", shown.error.toUtf8().constData());
+        endedPick = failed ? Opening::Role::None : shown.pick;
         if (musicOn && f.inst) f.inst->ironMusic.stopBgm(1.0f);
         musicOn = false;
         close(!failed);

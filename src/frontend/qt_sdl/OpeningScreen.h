@@ -10,7 +10,9 @@
     on with the selection (DuoHighlight), Left / Right + A or a tap on one picks; then its short
     tail, and the cover fades into the game.
 
-    Not yet wired into the new game or the loading cover (branches 6 and 9): it plays on request.
+    The new game plays the prologue after its settings page and the flight to Mom after Juniper
+    (NewGameSetup.cpp, Duotone docs/EMULATOR_OPENING.md "The prologue in the new game"); not yet
+    the loading cover (branch 9). On request:
       - IRON_OPENING_FILE=<file>: once the game runs (after the loading cover), at the start.
       - the control port's "opening" command: {"act": "play", "file": ...} / "skip" / "pick"
         {"who": "boy" | "girl"} / "hold" {"t": seconds} / "stop"; its state is control
@@ -46,6 +48,11 @@ public:
     // Play a timeline (a path or a name, see above) from the next frame; an error, or empty
     QString play(const QString& file);
     void stop();   // end it now (its music fades)
+    // Asked for, loading or playing (its last picture's fade into the game doesn't count)
+    bool busy() const { return link || !wantFile.isEmpty(); }
+    // Who was picked in the last opening that ran to its end (None: no choice, not picked, failed,
+    // stopped, or one is still busy). The new game reads it once busy() is over.
+    Opening::Role lastPick() const { return busy() ? Opening::Role::None : endedPick; }
 
     void frame(const AppFrame& f) override;   // starts what was asked, the clock, music, the end
     // While up every DS button is its own: Start skips, Left / Right + A pick at the choice
@@ -93,6 +100,7 @@ private:
     bool musicOn = false;                  // our music is playing (faded out when it ends)
     bool gameClockAsked = false;           // IRON_OPENING_GAMECLOCK (read when it starts)
     Opening::Role cursor = Opening::Role::None;   // at the choice: the boy or the girl
+    Opening::Role endedPick = Opening::Role::None;   // the last opening's pick, kept when it ended (lastPick)
     // the view's answer as this frame took it (once a frame, under the shell's lock: paint,
     // buttons, press, state and act all read this one); kept after the end for the fade
     Opening::Answer shown;

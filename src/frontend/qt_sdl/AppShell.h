@@ -313,7 +313,7 @@ private:
 
     StatTraining training;               // EV mini-games (outside battle)
     TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
-    NewGameSetup newGame;                // the new-game setup page (before the professor's introduction)
+    NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)

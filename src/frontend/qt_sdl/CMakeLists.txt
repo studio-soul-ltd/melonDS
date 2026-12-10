@@ -204,11 +204,14 @@ if (ANDROID)
         set(DUOTONE_VERSION_NAME "0.1.0")
         set(DUOTONE_VERSION_CODE 100)
     endif()
+    # the package id (emulator/android/build.sh: DUOTONE_ANDROID_PACKAGE): another one installs a test
+    # app beside the player's, with its own data folder (the Java classes keep com.duotone.melonds)
+    set(IRON_ANDROID_PACKAGE "com.duotone.melonds" CACHE STRING "the Android app's package id")
     qt_add_executable(melonDS ${SOURCES_QT_SDL})
     target_include_directories(melonDS PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/android")
     set_target_properties(melonDS PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android/package"
-        QT_ANDROID_PACKAGE_NAME "com.duotone.melonds"
+        QT_ANDROID_PACKAGE_NAME "${IRON_ANDROID_PACKAGE}"
         QT_ANDROID_VERSION_NAME "${DUOTONE_VERSION_NAME}"
         QT_ANDROID_VERSION_CODE ${DUOTONE_VERSION_CODE}
         QT_ANDROID_TARGET_SDK_VERSION 35
