@@ -1206,7 +1206,6 @@ MenuPad MenuPadRepeat::step(u32 mask)
     const u32 pressed = ~mask & 0xFFF, edge = pressed & ~prevPressed;
     prevPressed = pressed;
     MenuPad pad;
-    // (a held direction: MenuScreens.h MenuPadRepeat)
     const u32 dirs = pressed & (Up | Down | Left | Right);
     const int dir = dirs & Right ? 1 : dirs & Left ? 2 : dirs & Up ? 3 : dirs & Down ? 4 : 0;
     bool step = false;
