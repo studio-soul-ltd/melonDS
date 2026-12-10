@@ -121,6 +121,12 @@ void MoveOfferLink::takePretend(NDS* nds)
 
 void MoveOfferLink::step(NDS* nds)
 {
+    if (!listen)
+    {
+        if (isOpen && !offer.pretend) { isOpen = false; changeCount++; }
+        takePretend(nds);
+        return;
+    }
     mailbox(nds);
     writeAnswer(nds);
     takePretend(nds);

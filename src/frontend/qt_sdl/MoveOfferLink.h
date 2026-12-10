@@ -60,6 +60,11 @@ public:
 
     bool enabled() const { return on; }
     void setEnabled(bool v) { on = v; }
+    // Tests only (control `moves {"act": "listen", "on": false}`): the app leaves the mailbox
+    // alone, neither attaching nor declining, so a test script can attach and answer in its place
+    // (tools/debug/move_offer.py's game-side steps). Not listening, an open offer closes.
+    bool listening() const { return listen; }
+    void setListening(bool v) { listen = v; }
     melonDS::u32 box() const { return watch.box; }
     int offers() const { return offerCount; }        // offers attached and opened
     int declined() const { return declineCount; }    // offers declined (switched off)
@@ -87,6 +92,7 @@ private:
 
     const MovesRom& rom;
     bool on = true;
+    bool listen = true;
     bool isOpen = false;
     Offer offer;
     MovesMon who;

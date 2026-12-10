@@ -15,7 +15,8 @@
     the parts, as before the split (tools/debug/moves_screen.py, move_offer.py read it).
 
     Off: IRON_NO_MOVES_SCREEN=1, control `moves {"act": "enable", "on": false}` (offers are declined:
-    the game's own screens run; the page still opens).
+    the game's own screens run; the page still opens). Tests: `moves {"act": "listen", "on": false}`
+    leaves the mailbox to a test script (MoveOfferLink::setListening).
 
     Threads: step() on the emulator thread; state() / act() with the shell's lock held.
 */

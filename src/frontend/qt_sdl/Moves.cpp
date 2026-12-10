@@ -30,6 +30,7 @@ QJsonObject Moves::state() const
 {
     QJsonObject o;
     o["enabled"] = link.enabled();
+    o["listening"] = link.listening();
     o["mode"] = link.open() ? "offer" : page.up() ? "anytime" : "none";
     o["mailbox"] = link.box() ? QString::number(link.box(), 16) : QString();
     o["offers"] = link.offers();
@@ -55,6 +56,7 @@ QString Moves::act(const QJsonObject& a)
 {
     const QString what = a["act"].toString();
     if (what == "enable") { link.setEnabled(a["on"].toBool(true)); return {}; }
+    if (what == "listen") { link.setListening(a["on"].toBool(true)); return {}; }   // (tests: MoveOfferLink::setListening)
     if (what == "offer")   // a pretend offer from the party: {"slot": 0, "move": 488, "where": 1}
     {
         link.pretend(a["slot"].toInt(0), a["move"].toInt(488), a["where"].toInt(Mb::WhereLevelUp));
@@ -64,5 +66,5 @@ QString Moves::act(const QJsonObject& a)
     if (what == "select" || what == "learn" || what == "skip" || what == "hint_reset") return offer.act(a);
     if (what == "anytime" || what == "pick" || what == "swap" || what == "scroll") return page.act(a);
     if (what == "close") return page.up() ? page.act(a) : link.open() ? offer.act(a) : QString();
-    return "unknown act (enable, offer, select, learn, skip, anytime, pick, swap, scroll, close, hint_reset, pad)";
+    return "unknown act (enable, listen, offer, select, learn, skip, anytime, pick, swap, scroll, close, hint_reset, pad)";
 }
