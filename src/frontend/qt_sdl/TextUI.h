@@ -97,8 +97,10 @@ public:
                        melonDS::u32 cmd = 0;
                        QRectF rivalRect; int rivalScale = 0;   // Hugh as last painted on his screens (window coordinates)
                        // Juniper's dream (IntroDream.h): up, its backdrop is the prologue's town (not the stand-in),
-                       // Juniper and her Pokemon as last painted (window coordinates; empty: not on screen) and their scale
-                       bool dream = false, dreamTown = false; QRectF juniperRect, pokemonRect; int juniperScale = 0, pokemonScale = 0;
+                       // Juniper and her Pokemon, and the player alone (their battle sprite, IntroDream::paintFigure),
+                       // as last painted (window coordinates; empty: not on screen) and their scale
+                       bool dream = false, dreamTown = false; QRectF juniperRect, pokemonRect, playerRect;
+                       int juniperScale = 0, pokemonScale = 0, playerScale = 0;
                        double genderK[2] = {0, 0};             // boy / girl screen: each character's size as last painted (device pixels per picture pixel; fractional mid-tween)
                        std::vector<std::array<double, 3>> genderLog;   // ...the last paints' (ms, size 0, size 1) (tests: the tween frame by frame)
                        QRectF area, message, keyboard;          // as last painted: the text's area, the message box, the name keyboard (window coordinates; tests)
@@ -408,7 +410,7 @@ private:
     // (as Hugh's card).
     QImage romIntroArt[2], introArt[2];
     QImage namePortrait[2];
-    QRectF playerRect;   // the player alone as last painted (tests)
+    QRectF playerRect;   // the player alone as last painted (introInfo: state dream.player, for tests)
     int playerScale = 0;
     // Juniper's own picture from the intro (PokeSprite::introProfessor: [0] her throw, [1] her
     // empty-handed pose, [2] her idle loop) and the Pokemon she sends out (its battle front),

@@ -3126,6 +3126,8 @@ TextUI::IntroInfo TextUI::introInfo()
         i.juniperRect = juniperRect; i.juniperScale = juniperScale;
         i.pokemonRect = pokemonRect; i.pokemonScale = pokemonScale;
     }
+    // the player alone (intro who 1: Nate or Rosa by themselves, paintIntro's `alone`)
+    if (state.intro.valid && state.intro.who == 1) { i.playerRect = playerRect; i.playerScale = playerScale; }
     i.genderK[0] = genderK[0]; i.genderK[1] = genderK[1];
     i.genderLog.assign(genderLog.begin(), genderLog.end());
     i.area = safeRect.isEmpty() ? QRectF(0, 0, paintW, paintH) : safeRect;
