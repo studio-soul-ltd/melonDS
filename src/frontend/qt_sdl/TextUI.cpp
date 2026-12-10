@@ -2074,8 +2074,9 @@ void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
         fading = !(fadeOldKey.isEmpty() && key.isEmpty());
     }
     if (!key.isEmpty()) lastScene = state;
-    // the dream's images are held only while it's up or fading (IntroDream::release)
-    auto releaseDream = [&] { if (!fading && !dreamScene()) dream.release(); };
+    // the dream's images are held only while the intro runs (IntroDream::release): not dropped on
+    // Hugh's screens, which come back to the dream (section 12) and would rebuild it under the mutex
+    auto releaseDream = [&] { if (!fading && !state.intro.valid && !state.naming.valid) dream.release(); };
     if (!fading) { paintScene(p, winW, winH, safe); releaseDream(); return; }
 
     const int ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(now - fadeStart).count();

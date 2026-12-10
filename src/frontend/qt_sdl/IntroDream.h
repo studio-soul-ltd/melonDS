@@ -32,7 +32,7 @@
     Rebuilt only when the window, its pixel ratio or the town picture changes. Held while built:
     two window-sized images (the graded town, the haze + vignette) and the disc sprites, drawn
     each paint with a few small ones (a phone paints in software); release() drops them when the
-    dream is over (TextUI: no dream screen and no fade), and the next paint rebuilds them.
+    intro is over (TextUI: no intro or name screen and no fade), and the next paint rebuilds them.
 */
 #ifndef INTRODREAM_H
 #define INTRODREAM_H
