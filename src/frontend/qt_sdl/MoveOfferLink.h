@@ -8,7 +8,8 @@
     this link attaches at once (attach = ask) and answers with `choice` (0-3 = forget that slot and
     learn the move, 4 = don't learn it), then answer = ask (last). The game writes the move with its
     own code and messages and sets done = answer. Switched off, it declines (attach = ~ask): the
-    game's own screens run.
+    game's own screens run. Not listening (tests only: setListening), it leaves the mailbox alone
+    and a test script attaches in its place.
 
     What is open is worked out from the mailbox every frame, not from a change of `ask`: an offer
     attached but not answered (a save state loaded mid-offer, say) opens again (step()).
@@ -43,7 +44,8 @@ public:
     explicit MoveOfferLink(const MovesRom& rom) : rom(rom) {}
 
     // Emulator thread, every frame: close / attach / open from the mailbox's state, write a queued
-    // answer, take a test's pretend offer
+    // answer, take a test's pretend offer; not listening, only the pretend offer (an open real one
+    // closes)
     void step(melonDS::NDS* nds);
 
     bool open() const { return isOpen; }                                // an offer is on (answered or not)
