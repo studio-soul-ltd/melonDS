@@ -68,7 +68,8 @@ public:
     // inField = a zone has been known (RouteDex keeps the last one, so it stays true after a reset):
     // only the full-RAM scans slow down. true = what shows changed.
     bool update(melonDS::NDS* nds, bool inField);
-    bool shown() const { return watch.box != 0 && phase == Showing; }
+    // the page, or the picker after it (Picking: no prologue picked the character)
+    bool shown() const { return watch.box != 0 && (phase == Showing || phase == Picking); }
     // Emulator thread: the DS buttons (active low) while shown. Up / Down pick a preset, Right goes
     // into the rows in Custom (A flips one) and on to Start, Left back, START = Start.
     void pad(melonDS::u32 mask);
@@ -85,15 +86,16 @@ public:
     melonDS::u32 version() const { return ver; }
 
 private:
-    // Prologue: Start was pressed, the opening plays (the answer waits for its pick); Flight: the
+    // Prologue: Start was pressed, the opening plays (the answer waits for its pick); Picking: no
+    // prologue picked (none, or it failed), so the plain picker asks "Nate or Rosa"; Flight: the
     // opening plays the flight to Mom while the game waits at its first event
-    enum Phase { Looking, Showing, Prologue, Answered, Flight };
+    enum Phase { Looking, Showing, Prologue, Answered, Flight, Picking };
     // the layout the user picked (2026-12-01, mockup "C · Presets + custom"): three presets on the
     // left (Duotone = everything on, the default; Closer to Black 2 = all four off; Custom), the
     // features on the right ("In this game", switches in Custom), an explanation, Start
     enum Preset { PresetDuotone = 0, PresetBlack2 = 1, PresetCustom = 2, Presets = 3 };
     enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3 };
-    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50 };
+    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50, HitPick = 60, HitPickGo = 62 };
     // how the story starts (the "Start" rows under the presets; Veteran shows two more: starter, partner)
     enum Mode { ModeStory = 0, ModeHouse = 1, ModeVeteran = 2, Modes = 3 };
     melonDS::u16 modeBits() const { return mode == ModeHouse ? melonDS::u16(StartHouse) : mode == ModeVeteran ? melonDS::u16(StartVeteran) : 0; }
@@ -105,6 +107,11 @@ private:
     bool follow(melonDS::NDS* nds);   // the page is up: the game gave up, or Start was pressed
     bool prologueOver(melonDS::NDS* nds);   // the prologue played: the answer goes with its pick
     bool flight(melonDS::NDS* nds);   // the game waits for the flight to Mom, or it is playing
+    bool answerOrPick(melonDS::NDS* nds);   // no prologue pick: the test's character, else the picker
+    bool picking(melonDS::NDS* nds);  // the picker is up: the game gave up, or the pick was confirmed
+    void pickerMove(int dx);          // Left = Nate, Right = Rosa
+    void pickerConfirm();
+    void paintPicker(QPainter& p, int winW, int winH);
     // the answer (picks, and from v3 the character and whether the prologue played), `answer` last
     void answer(melonDS::NDS* nds, melonDS::u32 settings, melonDS::u32 gender, bool prologue);
     melonDS::u32 settingsWord() const;   // the page's answer: the switches, the start, Chosen
@@ -138,10 +145,13 @@ private:
     melonDS::u32 character = 0;     // IRON_NEW_GAME_CHARACTER (NewGameGender): GenderBoy / GenderGirl / GenderNone
     melonDS::u32 gender = 0;        // the answer's character (state; NewGameGender)
     bool prologuePlayed = false;    // the answer said the prologue played (state)
+    melonDS::u32 pickerChoice = 0;  // the picker's character (NewGameGender: GenderBoy / GenderGirl)
+    bool pickerDone = false;        // confirmed: the answer goes to the game on the next frame
 
     // the layout, window pixels (set by paint)
     qreal scale = 1;
     QRectF presetRects[Presets], rowRects[Features], startRect, cardRect, modeRects[3][3];
+    QRectF pickRects[2], pickGoRect;   // the picker: Nate, Rosa; its Start
     bool upright = false;
 };
 

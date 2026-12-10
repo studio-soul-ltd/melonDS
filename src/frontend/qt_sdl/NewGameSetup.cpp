@@ -275,6 +275,7 @@ bool NewGameSetup::update(NDS* nds, bool inField)
     if (waiting) return ask(nds);
     if (phase == Showing) changed |= follow(nds);
     else if (phase == Prologue) changed |= prologueOver(nds);
+    else if (phase == Picking) changed |= picking(nds);
     if (watch.box) changed |= flight(nds);
     return changed;
 }
@@ -353,11 +354,9 @@ bool NewGameSetup::follow(NDS* nds)
             phase = Prologue;
             return true;
         }
-        Platform::Log(Platform::LogLevel::Error, "Duotone: no prologue (%s): the new game starts without the pick\n", err.toUtf8().constData());
+        Platform::Log(Platform::LogLevel::Error, "Duotone: no prologue (%s): the picker asks instead\n", err.toUtf8().constData());
     }
-    answer(nds, settingsWord(), character, false);
-    phase = Answered;
-    return true;
+    return answerOrPick(nds);
 }
 
 // The prologue is over (picked, or failed / stopped: then no pick, and the game's own movie stays)
@@ -365,12 +364,66 @@ bool NewGameSetup::prologueOver(NDS* nds)
 {
     if (opening.busy()) return false;
     const Opening::Role who = opening.lastPick();
-    const u32 g = who == Opening::Role::Boy ? GenderBoy : who == Opening::Role::Girl ? GenderGirl : character;
-    answer(nds, settingsWord(), g, who != Opening::Role::None);
+    if (who == Opening::Role::None)   // (failed or stopped before its choice)
+    {
+        printf("Duotone: the prologue ended with no pick\n");
+        return answerOrPick(nds);
+    }
+    const u32 g = who == Opening::Role::Girl ? GenderGirl : GenderBoy;
+    answer(nds, settingsWord(), g, true);
     phase = Answered;
     printf("Duotone: prologue over, character: %s\n", GenderName(g));
     ver++;
     return true;
+}
+
+// ---- the picker (Playwright, 2026-12-10, review L5) ----
+// No prologue picked (IRON_OPENING=0, no timeline, a load or GL failure, a prologue stopped before
+// its choice): a test's IRON_NEW_GAME_CHARACTER answers, else a plain "Nate or Rosa" in the
+// Duotone look before Juniper, so the pick is never lost (`gender` 0 would mean a boy, unasked).
+// A v2 game has no `gender` (and still asks itself): the answer goes as before.
+bool NewGameSetup::answerOrPick(NDS* nds)
+{
+    if (character != GenderNone || !v3(nds))
+    {
+        answer(nds, settingsWord(), character, false);
+        phase = Answered;
+        ver++;
+        return true;
+    }
+    phase = Picking;
+    pickerChoice = GenderBoy;
+    pickerDone = false;
+    pressTarget = HitNone;
+    printf("Duotone: the character picker is up\n");
+    ver++;
+    return true;
+}
+
+bool NewGameSetup::picking(NDS* nds)
+{
+    const u32 st = Rd32(nds, watch.box + OffState);
+    if (st != StateAsk && st != StateShown) { phase = Answered; ver++; return true; }   // (gave up)
+    if (!pickerDone) return false;
+    answer(nds, settingsWord(), pickerChoice, false);
+    phase = Answered;
+    printf("Duotone: picked in the picker: %s\n", GenderName(pickerChoice));
+    ver++;
+    return true;
+}
+
+void NewGameSetup::pickerMove(int dx)
+{
+    if (phase != Picking || pickerDone || !dx) return;
+    pickerChoice = dx < 0 ? GenderBoy : GenderGirl;
+    ver++;
+}
+
+void NewGameSetup::pickerConfirm()
+{
+    if (phase != Picking || pickerDone) return;
+    pickerDone = true;
+    ver++;
 }
 
 // The game waits at the new game's first event for the flight to Mom (state Flight, after a
@@ -516,6 +569,13 @@ void NewGameSetup::pad(u32 mask)
     const u32 pressed = ~mask & 0xFFF, edge = pressed & ~prevPressed;
     prevPressed = pressed;
     if (!shown()) return;
+    if (phase == Picking)
+    {
+        if (edge & Left) pickerMove(-1);
+        if (edge & Right) pickerMove(1);
+        if (edge & (BtnA | Start)) pickerConfirm();
+        return;
+    }
     const u32 dirs = pressed & (Up | Down | Left | Right);
     const int dir = dirs & Right ? 1 : dirs & Left ? 2 : dirs & Up ? 3 : dirs & Down ? 4 : 0;
     bool step = false;
@@ -531,6 +591,11 @@ void NewGameSetup::pad(u32 mask)
 int NewGameSetup::hit(int x, int y) const
 {
     const QPointF pt(x, y);
+    if (phase == Picking)
+    {
+        for (int i = 0; i < 2; i++) if (pickRects[i].contains(pt)) return HitPick + i;
+        return pickGoRect.contains(pt) ? HitPickGo : HitNone;
+    }
     for (int i = 0; i < Presets; i++) if (presetRects[i].contains(pt)) return HitPreset + i;
     for (int i = 0; i < Features; i++) if (rowRects[i].contains(pt)) return HitRow + i;
     if (startRect.contains(pt)) return HitStart;
@@ -542,6 +607,12 @@ int NewGameSetup::hit(int x, int y) const
 
 void NewGameSetup::act(int t)
 {
+    if (phase == Picking)   // a tap on Nate / Rosa picks; Start confirms
+    {
+        if (t == HitPick || t == HitPick + 1) pickerMove(t == HitPick ? -1 : 1);
+        else if (t == HitPickGo) pickerConfirm();
+        return;
+    }
     if (t >= HitPreset && t < HitPreset + Presets) { area = AreaPresets; choose(t - HitPreset); }
     else if (t >= HitRow && t < HitRow + Features) { if (preset == PresetCustom) { area = AreaRows; row = t; toggle(t); } }
     else if (t == HitStart) { area = AreaStart; start(); }
@@ -569,6 +640,12 @@ void NewGameSetup::lift(int x, int y)
 bool NewGameSetup::typeKey(const QString&, int qtKey)
 {
     if (!shown()) return false;
+    if (phase == Picking)
+    {
+        if (qtKey == Qt::Key_Left || qtKey == Qt::Key_Right) pickerMove(qtKey == Qt::Key_Left ? -1 : 1);
+        else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter || qtKey == Qt::Key_Space) pickerConfirm();
+        return true;
+    }
     if (qtKey >= Qt::Key_1 && qtKey < Qt::Key_1 + Presets) { area = AreaPresets; choose(qtKey - Qt::Key_1); return true; }
     if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { start(); return true; }
     if (qtKey == Qt::Key_Up) { move(0, -1); return true; }
@@ -582,6 +659,14 @@ bool NewGameSetup::typeKey(const QString&, int qtKey)
 QString NewGameSetup::testPick(const QJsonObject& a)
 {
     if (!shown()) return "the new-game setup page isn't shown";
+    if (phase == Picking)   // {"character": "boy|girl"}: the picker's pick, confirmed
+    {
+        const QString c = a["character"].toString().toLower();
+        if (c != "boy" && c != "girl") return "the picker is up: give \"character\": \"boy\" or \"girl\"";
+        pickerMove(c == "boy" ? -1 : 1);
+        pickerConfirm();
+        return QString();
+    }
     if (startPressed) return "Start was already pressed";
     if (a.contains("preset"))
     {
@@ -636,6 +721,14 @@ QString NewGameSetup::explanation() const
 void NewGameSetup::paint(QPainter& p, int winW, int winH, bool keepRects)
 {
     if (!shown()) return;
+    if (phase == Picking)
+    {
+        const QRectF keep[3] = {pickRects[0], pickRects[1], pickGoRect};
+        const qreal sc = scale;
+        paintPicker(p, winW, winH);
+        if (!keepRects) { pickRects[0] = keep[0]; pickRects[1] = keep[1]; pickGoRect = keep[2]; scale = sc; }
+        return;
+    }
     if (keepRects) { paintScreen(p, winW, winH); return; }
     QRectF rows[Features], pres[Presets], st = startRect, cr = cardRect, modes[3][3];
     std::copy(rowRects, rowRects + Features, rows);
@@ -815,12 +908,45 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
     p.restore();
 }
 
+// The picker (landscape: the page's 1024 x 576 canvas, fitted): the question, Nate's and Rosa's
+// cards side by side (the choice highlighted), Start
+void NewGameSetup::paintPicker(QPainter& p, int winW, int winH)
+{
+    p.save();
+    p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
+    const QRectF area0 = PhoneLayoutNG() ? TouchControls::ContentArea(winW, winH) : QRectF(0, 0, winW, winH);
+    Canvas cv;
+    cv.s = std::min(area0.width() / LandW, area0.height() / LandH);
+    cv.o = QPointF(area0.x() + (area0.width() - LandW * cv.s) / 2, area0.y() + (area0.height() - LandH * cv.s) / 2);
+    const qreal s = scale = cv.s;
+    p.setRenderHint(QPainter::Antialiasing);
+    Text(p, cv.r(112, 70, 800, 44), Qt::AlignCenter, "Who are you?", 30, s, Duo::Text);
+    Text(p, cv.r(112, 116, 800, 26), Qt::AlignCenter, "Professor Juniper is about to meet you.", 15, s, Duo::Dim);
+    const char* const names[2] = {"Nate", "Rosa"};
+    for (int i = 0; i < 2; i++)
+    {
+        pickRects[i] = cv.r(i == 0 ? 222 : 542, 170, 260, 200);
+        const bool sel = pickerChoice == (i == 0 ? GenderBoy : GenderGirl);
+        DuoCard(p, pickRects[i], 14 * s, 250);
+        Text(p, pickRects[i], Qt::AlignCenter, names[i], 30, s, sel ? Duo::Text : Duo::Dim);
+        if (sel) DuoHighlight(p, pickRects[i].adjusted(-5 * s, -5 * s, 5 * s, 5 * s), 16 * s, std::max<qreal>(3, 3 * s));
+    }
+    pickGoRect = cv.r(427, 410, 170, 46);
+    GameButton(p, pickGoRect.toRect(), Duo::Green, 10 * s, !pickerDone);
+    Text(p, pickGoRect, Qt::AlignCenter, pickerDone ? "Starting…" : "Start", 20, s, pickerDone ? Duo::Dim : Duo::Text);
+    Text(p, cv.r(112, 490, 800, 24), Qt::AlignCenter, "You can't change this after you start.", 14, s, Duo::Dim);
+    p.restore();
+}
+
 QJsonObject NewGameSetup::state() const
 {
     QJsonObject o;
     o["shown"] = shown();
     o["phase"] = phase == Looking ? "looking" : phase == Showing ? "showing" : phase == Prologue ? "prologue"
-               : phase == Flight ? "flight" : "answered";
+               : phase == Flight ? "flight" : phase == Picking ? "picking" : "answered";
+    if (phase == Picking)   // the picker: its choice and where Nate, Rosa and Start are
+        o["picker"] = QJsonObject{{"choice", GenderName(pickerChoice)}, {"nate", RectJson(pickRects[0])},
+                                  {"rosa", RectJson(pickRects[1])}, {"start", RectJson(pickGoRect)}};
     o["gender"] = GenderName(gender);         // the answer's character (none before it, or none chosen)
     o["prologue"] = prologuePlayed;           // the answer said the prologue played
     o["mailbox"] = int(watch.box);
