@@ -30,7 +30,6 @@ const qint64 HintMs = 4500, ToastMs = 2500;
 // held D-pad repeats: after 18 frames, then every 5 (the menus' framework)
 const int RepeatFirst = 18, RepeatNext = 5;
 // anytime hit ids (MovesScreen.h Hit)
-const int HitSlot = 700, HitRow = 800, HitClose = 900;
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
@@ -527,9 +526,9 @@ void MovesScreen::release(QPoint at, bool lost)
     if (mode == Mode::Offer) sideAction(id);
     else if (mode == Mode::Anytime)
     {
+        if (id == HitClose) { closeAnytime(); return; }
         if (id >= HitSlot && id < HitSlot + 4) { slotPick = id - HitSlot; zone = 0; }
-        else if (id >= HitRow && id < HitRow + 256) { rowCursor = id - HitRow; zone = 1; swapIn(rowCursor); }
-        else if (id == HitClose) { closeAnytime(); return; }
+        else if (id >= HitRow && id < HitRow + HitRows) { rowCursor = id - HitRow; zone = 1; swapIn(rowCursor); }
     }
     ver++;
     host.redraw();
