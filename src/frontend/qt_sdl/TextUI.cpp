@@ -585,15 +585,17 @@ void TextUI::renderRomPictures(NDS* nds)
                 for (size_t k = 0; k + 4 <= l.size() && u16at(l, k) != 0xFFFF; k += 4) m.learn.push_back({u16at(l, k + 2), u16at(l, k)});
             }
         }
-    // the Pokemon Juniper sends out in her talk (IntroDream.h): its battle front's loop
-    PokeSprite::Anim juniperPokemon, unusedBack;
+    // Juniper's dream (IntroDream.h): her throw, her empty-handed pose, her idle loop, and the
+    // Pokemon she sends out (its battle front's loop)
+    PokeSprite::Anim juniper[3], juniperPokemon, unusedBack;
+    ps.introProfessor(2, juniper[0]);
+    ps.introProfessor(1, juniper[1]);
+    ps.introProfessor(0, juniper[2]);
     ps.render(JuniperPokemon, 0, false, false, false, juniperPokemon, unusedBack);
     std::lock_guard<std::mutex> lock(mutex);
     for (int i = 0; i < 3; i++) { romPortrait[i] = portrait[i]; romTrainer[i] = trainer[i]; }
     for (int g = 0; g < 2; g++) romIntroArt[g] = art[g];
-    ps.introProfessor(2, romJuniper[0]);   // her throw
-    ps.introProfessor(1, romJuniper[1]);   // her empty-handed pose
-    ps.introProfessor(0, romJuniper[2]);   // her idle loop
+    for (int i = 0; i < 3; i++) romJuniper[i] = juniper[i];
     romJuniperPokemon = juniperPokemon;
     for (int set = 0; set < 2; set++)
         for (int i = 0; i < 3; i++) { romMon[set][i] = mon[set][i]; romMonAnim[set][i] = monLoop[set][i]; romMore[set][i] = more[set][i]; }
