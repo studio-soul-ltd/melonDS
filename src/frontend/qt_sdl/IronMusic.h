@@ -22,6 +22,7 @@
 #ifndef IRONMUSIC_H
 #define IRONMUSIC_H
 
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -59,6 +60,16 @@ public:
     // volume like the cries (the rarity flashes' sounds). Several may play together; at most 4
     // s each. false = no such sequence / it couldn't be loaded.
     bool playSe(melonDS::NDS* nds, const std::string& name, float gain = 1.0f);
+    // emulator thread: play one of the game's music sequences on the app's own account (the
+    // opening, OpeningScreen.h): a SEQ_BGM_* by name, looping as the sequence itself loops,
+    // fading in over fadeIn seconds, mixed at the music volume. The game's own music fades out
+    // over the same time and stays silent meanwhile (its players go on underneath, so it comes
+    // back where the game is). A second call replaces the first. false = no such music / it
+    // couldn't be loaded.
+    bool playBgm(melonDS::NDS* nds, const std::string& name, float fadeIn);
+    // emulator thread: fade the app's music out over `secs` (0 = at once) while the game's
+    // music fades back in over the same time (a cross-fade: the prologue hands over to the game)
+    void stopBgm(float secs);
 
     bool enabled = true;
 
@@ -93,11 +104,26 @@ private:
 
     std::mutex lock;                              // instances: emulator thread vs audio thread
     std::map<int, std::unique_ptr<Instance>> instances;   // by game player number
-    int rate = 0;
+    std::atomic<int> rate{0};                     // the output's rate (mix writes it, the loaders read it)
     struct Cry { std::vector<float> pcm; int rate = 0; double pos = 0; };
     std::vector<Cry> cries;                       // playing (under `lock`)
     struct Se { std::unique_ptr<SDAT> sdat; std::unique_ptr<Player> player; float gain = 1; double secs = 0; };
     std::vector<std::unique_ptr<Se>> ses;         // sound effects playing (playSe; under `lock`)
+    // a gain eased toward its target, one output sample at a time (the app's music and the game's
+    // under it: playBgm / stopBgm move both, so one rises as the other falls)
+    struct Ramp
+    {
+        float gain = 1, target = 1, perSecond = 0;   // perSecond 0 = at once
+        void to(float t, float secs);                // reach t in secs
+        float next(int outRate);                     // one sample on: the gain to use
+        bool silent() const { return gain <= 0.f && target <= 0.f; }
+    };
+    // the app's own music (playBgm; under `lock`); gone once faded out
+    struct Bgm { std::unique_ptr<SDAT> sdat; std::unique_ptr<Player> player; Ramp ramp; };
+    std::unique_ptr<Bgm> bgm;
+    Ramp gameRamp;                                // the game's music (instances) under it (under `lock`)
+    // load a sequence by its name into an SDAT + Player (playSe, playBgm); false = no such name / it failed
+    bool loadSeq(melonDS::NDS* nds, const std::string& name, std::unique_ptr<SDAT>& sdat, std::unique_ptr<Player>& player);
 };
 
 #endif

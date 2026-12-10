@@ -187,7 +187,7 @@ void IronMusic::frame(NDS* nds)
                 pf.data = sdatData; pf.size = sdatSize; pf.pos = 0;
                 inst->sdat = std::make_unique<SDAT>(pf, (uint32_t)id);
                 inst->player = std::make_unique<Player>();
-                inst->player->sampleRate = rate > 0 ? rate : 48000;
+                inst->player->sampleRate = rate.load() > 0 ? rate.load() : 48000;
                 inst->player->interpolation = INTERPOLATION_SINC;
                 if (!inst->player->Setup(inst->sdat->sseq.get())) { failed.insert(id); continue; }
             }
@@ -297,29 +297,70 @@ bool IronMusic::playCry(NDS* nds, int species)
     return true;
 }
 
-bool IronMusic::playSe(NDS* nds, const std::string& name, float gain)
+bool IronMusic::loadSeq(NDS* nds, const std::string& name, std::unique_ptr<SDAT>& sdat, std::unique_ptr<Player>& player)
 {
     if (!archiveTried && nds) loadArchive(nds);
     if (!sdatData) return false;
     int id = -1;
     for (size_t i = 0; i < seqs.size(); i++) if (seqs[i].name == name) { id = int(i); break; }
     if (id < 0) return false;
-    auto se = std::make_unique<Se>();
     try
     {
         PseudoFile pf;
         pf.data = sdatData; pf.size = sdatSize; pf.pos = 0;
-        se->sdat = std::make_unique<SDAT>(pf, (uint32_t)id);
-        se->player = std::make_unique<Player>();
-        se->player->sampleRate = rate > 0 ? rate : 48000;
-        se->player->interpolation = INTERPOLATION_SINC;
-        if (!se->player->Setup(se->sdat->sseq.get())) return false;
+        sdat = std::make_unique<SDAT>(pf, (uint32_t)id);
+        player = std::make_unique<Player>();
+        player->sampleRate = rate.load() > 0 ? rate.load() : 48000;
+        player->interpolation = INTERPOLATION_SINC;
+        if (!player->Setup(sdat->sseq.get())) return false;
     }
     catch (...) { return false; }
+    return true;
+}
+
+bool IronMusic::playSe(NDS* nds, const std::string& name, float gain)
+{
+    auto se = std::make_unique<Se>();
+    if (!loadSeq(nds, name, se->sdat, se->player)) return false;
     se->gain = gain;
     std::lock_guard<std::mutex> g(lock);
     ses.push_back(std::move(se));
     return true;
+}
+
+bool IronMusic::playBgm(NDS* nds, const std::string& name, float fadeIn)
+{
+    if (!enabled || name.rfind("SEQ_BGM_", 0) != 0) return false;
+    auto b = std::make_unique<Bgm>();   // (loaded outside the lock: decoding the samples takes a moment)
+    if (!loadSeq(nds, name, b->sdat, b->player)) return false;
+    b->ramp.gain = 0.f;
+    b->ramp.to(1.f, fadeIn);
+    std::lock_guard<std::mutex> g(lock);
+    bgm = std::move(b);
+    gameRamp.to(0.f, fadeIn);
+    return true;
+}
+
+void IronMusic::stopBgm(float secs)
+{
+    std::lock_guard<std::mutex> g(lock);
+    if (!bgm) return;
+    bgm->ramp.to(0.f, secs);
+    gameRamp.to(1.f, secs);
+}
+
+void IronMusic::Ramp::to(float t, float secs)
+{
+    target = t;
+    perSecond = secs > 0 ? std::fabs(t - gain) / secs : 0.f;
+}
+
+float IronMusic::Ramp::next(int outRate)
+{
+    if (perSecond <= 0) gain = target;
+    else if (gain < target) gain = std::min(target, gain + perSecond / std::max(1, outRate));
+    else gain = std::max(target, gain - perSecond / std::max(1, outRate));
+    return gain;
 }
 
 void IronMusic::mix(s16* out, int frames, int outRate, int volume256, bool muted, int fxVolume256)
@@ -370,10 +411,30 @@ void IronMusic::mix(s16* out, int frames, int outRate, int volume256, bool muted
         }
     }
     cries.erase(std::remove_if(cries.begin(), cries.end(), [](const Cry& c) { return c.pos >= c.pcm.size(); }), cries.end());
-    if (instances.empty()) return;
+    if (instances.empty() && !bgm) return;
     std::vector<uint8_t> buf(frames * 4);
     std::vector<s32> acc(frames * 2, 0);
     bool any = false;
+    // the app's own music (playBgm), eased by its ramp; gone once faded out
+    if (bgm)
+    {
+        Player& pl = *bgm->player;
+        if ((int)pl.sampleRate != outRate) { pl.sampleRate = outRate; pl.secondsPerSample = 1.0 / outRate; }
+        pl.GenerateSamples(buf, 0, frames);
+        for (int i = 0; i < frames; i++)
+        {
+            const float k = bgm->ramp.next(outRate);
+            s16 l = (s16)(buf[i * 4] | (buf[i * 4 + 1] << 8)), r = (s16)(buf[i * 4 + 2] | (buf[i * 4 + 3] << 8));
+            acc[i * 2] += (s32)(l * k);
+            acc[i * 2 + 1] += (s32)(r * k);
+        }
+        any = true;
+        if (bgm->ramp.silent()) bgm.reset();
+    }
+    // the game's music under it: one gain per sample, shared by all its players
+    std::vector<float> game(frames);
+    for (int i = 0; i < frames; i++) game[i] = gameRamp.next(outRate);
+    const bool gameSilent = gameRamp.silent();
     for (auto& kv : instances)
     {
         Instance& in = *kv.second;
@@ -386,13 +447,15 @@ void IronMusic::mix(s16* out, int frames, int outRate, int volume256, bool muted
         }
         pl.tempoRate = in.tempoRatio;
         pl.GenerateSamples(buf, 0, frames);
+        if (gameSilent) continue;   // (played on underneath the app's music, not heard)
         const float step = 1.0f / 256;   // fades follow the game smoothly (~5 ms)
         for (int i = 0; i < frames; i++)
         {
             in.shownGain += (in.gain - in.shownGain) * step * 16;
+            const float k = in.shownGain * game[i];
             s16 l = (s16)(buf[i * 4] | (buf[i * 4 + 1] << 8)), r = (s16)(buf[i * 4 + 2] | (buf[i * 4 + 3] << 8));
-            acc[i * 2] += (s32)(l * in.shownGain);
-            acc[i * 2 + 1] += (s32)(r * in.shownGain);
+            acc[i * 2] += (s32)(l * k);
+            acc[i * 2 + 1] += (s32)(r * k);
         }
         any = true;
     }

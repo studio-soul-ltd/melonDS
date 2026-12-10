@@ -1,6 +1,7 @@
 // Duotone: the save screen's 3D Black Kyurem (see KyuremView.h).
 #include "KyuremView.h"
 #include "Platform.h"
+#include "Sharpness.h"
 
 #include <QElapsedTimer>
 #include <QImage>
@@ -57,19 +58,18 @@ private:
 
     // How sharp he's drawn (2026-12-01: on a Pixel 9 Pro XL he ran slowly). Every frame is made
     // off-screen, read back to the CPU and painted stretched over the save screen, so its cost grows
-    // with the pixels made: renderScale x the screen's pixels. A phone starts at about a million
-    // pixels (the Pixel's screen is ~4 million); then the frame rate is watched, and while it stays
-    // under ~45 fps the scale steps down (to about 300,000 pixels), then the effects thin out
-    // (fxLevel). It never steps back up, so the picture doesn't flick between sharpnesses.
-    // IRON_KYUREM_SCALE=<0.1..1> fixes the scale (tests); the choices go to the log ("Kyurem:").
+    // with the pixels made: sharp.scale x the screen's pixels. Sharpness.h has the rule (shared
+    // with the opening): a phone starts at about a million pixels (the Pixel's screen is ~4
+    // million); while frames stay under ~45 fps the scale steps down (to about 300,000 pixels),
+    // then the effects thin out (fxLevel). It never steps back up, so the picture doesn't flick
+    // between sharpnesses. IRON_KYUREM_SCALE=<0.1..1> fixes the scale (tests); the choices go to
+    // the log ("Kyurem:").
     void adapt();
-    float renderScale = 1.f;
-    bool scaleChosen = false, scaleFixed = false;
+    Sharpness sharp;
+    bool scaleChosen = false;
     int fxLevel = 0;            // 0 every effect, 1 half the particles and mist, 2 a quarter
-    QSize renderSize;           // what the framebuffer object is (pixelSize x renderScale)
+    QSize renderSize;           // what the framebuffer object is (pixelSize x sharp.scale)
     QElapsedTimer frameClock;   // time between frames, painting included (all on the GUI thread)
-    double frameAvg = 16.7;     // ms, smoothed
-    int framesSeen = 0, slowFrames = 0;
     QByteArray gpuName;
 
 private:
@@ -552,8 +552,8 @@ void KyuremView::renderFrame()
         gpuName = r ? QByteArray(reinterpret_cast<const char*>(r)) : QByteArray("?");
     }
     adapt();
-    renderSize = QSize(std::max(64, int(pixelSize.width() * renderScale + 0.5f)),
-                       std::max(36, int(pixelSize.height() * renderScale + 0.5f)));
+    renderSize = QSize(std::max(64, int(std::lround(pixelSize.width() * sharp.scale))),
+                       std::max(36, int(std::lround(pixelSize.height() * sharp.scale))));
     if (!fbo || fbo->size() != renderSize)
     {
         delete fbo;
@@ -575,31 +575,25 @@ void KyuremView::adapt()
         scaleChosen = true;
         bool ok = false;
         const float fixed = qEnvironmentVariable("IRON_KYUREM_SCALE").toFloat(&ok);
-        if (ok && fixed > 0.f) { renderScale = std::clamp(fixed, 0.1f, 1.f); scaleFixed = true; }
 #ifdef __ANDROID__
-        else renderScale = float(std::min(1.0, std::sqrt(1.0e6 / std::max(1.0, pixels))));
+        sharp.begin(pixels, ok ? fixed : 0.f, true);
+#else
+        sharp.begin(pixels, ok ? fixed : 0.f, false);
 #endif
         melonDS::Platform::Log(melonDS::Platform::LogLevel::Info,
             "Kyurem: screen %dx%d, drawn at %.0f%% (%dx%d), GPU %s\n", pixelSize.width(), pixelSize.height(),
-            renderScale * 100.0, int(pixelSize.width() * renderScale), int(pixelSize.height() * renderScale),
+            sharp.scale * 100.0, int(pixelSize.width() * sharp.scale), int(pixelSize.height() * sharp.scale),
             gpuName.constData());
     }
     if (!frameClock.isValid()) { frameClock.start(); return; }
-    const double ms = double(frameClock.restart());
-    if (ms > 250.0) return;   // a pause (the app in the background), not a slow frame
-    frameAvg += (ms - frameAvg) * 0.1;
-    if (++framesSeen < 30 || scaleFixed) return;   // the first frames compile shaders, load textures
-    slowFrames = frameAvg > 22.0 ? slowFrames + 1 : 0;
-    if (slowFrames < 30) return;   // about half a second under ~45 fps
-    slowFrames = 0;
-    framesSeen = 10;               // let the new setting settle before judging it
+    if (!sharp.slow(double(frameClock.restart()))) return;
     const char* what;
-    if (pixels * renderScale * renderScale > 3.0e5 * 1.2) { renderScale *= 0.8f; what = "sharpness"; }
+    if (sharp.canLower(pixels)) { sharp.lower(); what = "sharpness"; }
     else if (fxLevel < 2) { fxLevel++; what = "effects"; }
     else return;
     melonDS::Platform::Log(melonDS::Platform::LogLevel::Info,
-        "Kyurem: %.1f ms a frame, less %s: drawn at %.0f%% (%dx%d), effects level %d\n", frameAvg, what,
-        renderScale * 100.0, int(pixelSize.width() * renderScale), int(pixelSize.height() * renderScale), fxLevel);
+        "Kyurem: %.1f ms a frame, less %s: drawn at %.0f%% (%dx%d), effects level %d\n", sharp.frameAvg, what,
+        sharp.scale * 100.0, int(pixelSize.width() * sharp.scale), int(pixelSize.height() * sharp.scale), fxLevel);
 }
 
 KyuremView::~KyuremView()

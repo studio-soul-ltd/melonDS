@@ -1369,6 +1369,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         }
         else if (cmd == "menu_state")   // our menu screens: what state.menus says (the mailbox, the screen, its rects)
             req->reply.set_value(answer({{"menus", inst->appShell.menuState()}}));
+        else if (cmd == "opening")   // the opening (OpeningScreen.h): {"act": "play" (file) | "skip" | "pick" (who) | "hold" (t) | "stop"}
+        {
+            const QString err = inst->appShell.openingAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "menu_act")   // our menu screens (MenuScreens.h): {"act": "choose" | "duotone" | "focus" | "close" | "enable", ...}
         {
             const QString err = inst->appShell.menuAct(c);
