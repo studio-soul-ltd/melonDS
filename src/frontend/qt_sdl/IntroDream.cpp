@@ -543,6 +543,7 @@ QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& tal
     const QRectF drawn(feet.x() + (whole.left() - feet.x()) * s, feet.y() + (whole.top() - feet.y()) * s, whole.width() * s, whole.height() * s);
     p.setOpacity(grow);
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    // (not cached: the tint changes every paint, and only for ~0.55 s out / 0.3 s back, on a small sprite)
     p.drawImage(drawn, tint > 0 ? Tinted(img, Duo::Pastel, tint) : img);
     p.restore();
     scale = k;
