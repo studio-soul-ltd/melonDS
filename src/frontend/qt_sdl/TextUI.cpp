@@ -151,8 +151,9 @@ const u32 IntroRivalAsk = 0x21A42B4, IntroRivalAskEnd = 0x21A432C;
 // end. Not hers: the boy / girl part, the player's and Hugh's stretches (matched above), the No
 // answers' sections 8 and 11 and the go-tos between the name screens (the game's screens there).
 struct IntroRange { u32 from, to; };
-const IntroRange JuniperTalk[] = {{0x21A3FB4, 0x21A3FCC}, {0x21A456C, 0x21A4674}, {0x21A4914, 0x21A4AC4},
-                                  {0x21A41C4, 0x21A4254}, {0x21A435C, 0x21A444C}, {0x21A408C, 0x21A40D4}};
+constexpr u32 Cmd(int n) { return IntroDream::Command(n); }
+const IntroRange JuniperTalk[] = {{Cmd(0), Cmd(1)}, {Cmd(61), Cmd(72)}, {Cmd(100), Cmd(118)},
+                                  {Cmd(22), Cmd(28)}, {Cmd(39), Cmd(49)}, {Cmd(9), Cmd(12)}};
 bool JuniperTalks(u32 cmd)
 {
     for (const IntroRange& r : JuniperTalk)

@@ -41,10 +41,10 @@ const int StepMs = 500;             // her step aside / back
 // burst, 114 a fade from white, 115 its cry (PokeVoice_StartPlayback: the game's own sound, heard
 // as ever: the app plays none); lines 8 and 9 with it out. Section 4 (commands 22-28) begins with
 // 22 (`29 [1, 0]`: model 1 fades out over 16 frames), then 24 moves her back.
-constexpr quint32 IntroCommand(int n) { return 0x21A3FB4 + 24 * n; }   // command n's address
-const quint32 Hello = IntroCommand(61), HelloEnd = IntroCommand(72);
-const quint32 World = IntroCommand(100), Throw = IntroCommand(104), BallOpen = IntroCommand(112), WorldEnd = IntroCommand(118);
-const quint32 Recall = IntroCommand(22), Back = IntroCommand(24);
+const quint32 Hello = IntroDream::Command(61), HelloEnd = IntroDream::Command(72);
+const quint32 World = IntroDream::Command(100), Throw = IntroDream::Command(104), BallOpen = IntroDream::Command(112),
+              WorldEnd = IntroDream::Command(118);
+const quint32 Recall = IntroDream::Command(22), Back = IntroDream::Command(24);
 const int BloomMs = 800;            // the way in: the pastel bloom clears
 const qreal BloomAlpha = 0.42;
 

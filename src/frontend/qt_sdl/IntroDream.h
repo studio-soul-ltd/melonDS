@@ -60,6 +60,9 @@ public:
     // 62 `23 [1, 573, x, y]`; Duotone tests/test_intro_edit.py pins the two together)
     static const int Pokemon = 573;
 
+    // the address of the intro script's command n (overlay 294: 24-byte commands from 0x21A3FB4)
+    static constexpr quint32 Command(int n) { return 0x21A3FB4 + 24 * n; }
+
     // Where her talk is: milliseconds since each moment began, -1 = not now
     struct Talk
     {
