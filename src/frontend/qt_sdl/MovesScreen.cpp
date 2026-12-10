@@ -476,7 +476,8 @@ bool MovesScreen::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
     const u32 dirs = b.held & KeyDirs;
     if (dirs && dirs == (heldPrev & KeyDirs))
     {
-        if (++repeatFrames >= RepeatFirst && (repeatFrames - RepeatFirst) % RepeatNext == 0) pressed |= dirs;
+        repeatFrames++;
+        if (repeatFrames >= RepeatFirst && (repeatFrames - RepeatFirst) % RepeatNext == 0) pressed |= dirs;
     }
     else repeatFrames = 0;
     heldPrev = b.held;
