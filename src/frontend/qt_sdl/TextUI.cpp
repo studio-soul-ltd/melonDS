@@ -2172,24 +2172,9 @@ void TextUI::paintScene(QPainter& p, int winW, int winH, const QRectF& safe)
     if (!full)
     {
         // backdrops fill the whole window (the controls are drawn over them), the rest goes in the safe area
-        if (state.naming.valid && state.naming.rival)
+        if (state.naming.valid)
         {
-            const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            paintRivalBackdrop(p, winW, winH, nowMs);   // Hugh's red, behind his name card
-            fullBackdrop = true;
-        }
-        else if (dreamScene() && state.naming.valid)
-        {
-            paintDreamBackdrop(p, winW, winH);   // the player's name card: in Juniper's dream
-            fullBackdrop = true;
-        }
-        else if (state.naming.valid)
-        {
-            QLinearGradient bg(0, 0, 0, winH);
-            bg.setColorAt(0, QColor(40, 84, 150));
-            bg.setColorAt(0.4, QColor(22, 28, 44));
-            bg.setColorAt(1, QColor(14, 16, 24));
-            p.fillRect(QRectF(0, 0, winW, winH), bg);
+            paintNamingBackdrop(p, winW, winH);   // (the name card's: one place decides it)
             fullBackdrop = true;
         }
         else if (state.intro.valid)
@@ -4695,6 +4680,9 @@ qreal TextUI::paintNamingWho(QPainter& p, const QRectF& box, bool centred)
 }
 
 // The backdrop behind a name card: Hugh's red, else blue to dark (unless the caller filled it)
+// The name card's backdrop: Hugh's red behind his, Juniper's dream behind the player's (with the
+// choice cut), else the blue gradient. paintScene draws it over the whole window when the card
+// sits in a safe area (fullBackdrop), the name screen otherwise.
 void TextUI::paintNamingBackdrop(QPainter& p, int winW, int winH)
 {
     if (fullBackdrop) return;
