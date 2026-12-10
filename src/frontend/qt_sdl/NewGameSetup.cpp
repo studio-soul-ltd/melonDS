@@ -82,9 +82,6 @@ const PresetWords PresetText[3] = {
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
-// `gender` and `flight` (IRONNEWG v3)
-constexpr u32 GenderNone = 0, GenderBoy = 1, GenderGirl = 2;
-constexpr u32 FlightPlaying = 1, FlightDone = 2;
 // the opening's timelines (OpeningScreen::play: opening/<name>.json beside the ROM's folder)
 const char* const PrologueFile = "prologue";
 // Q21's flight: not made yet (content, branch 8): absent = no flight. IRON_OPENING_TO_MOM=<file>
@@ -102,7 +99,7 @@ bool OpeningOff()
     return off;
 }
 
-const char* GenderName(int g) { return g == int(GenderBoy) ? "boy" : g == int(GenderGirl) ? "girl" : "none"; }
+const char* GenderName(u32 g) { return g == GenderBoy ? "boy" : g == GenderGirl ? "girl" : "none"; }
 
 bool Live(NDS* nds, u32 a)
 {
@@ -272,8 +269,7 @@ bool NewGameSetup::update(NDS* nds, bool inField)
                                     [nds](u32 a) { return Waiting(nds, a); }, inField, &lost) != 0;
     if (lost && phase != Looking && phase != Answered)   // (a reset: the page's question is gone)
     {
-        if (phase != Showing) opening.stop();   // (its prologue or flight too)
-        phase = Looking;
+        drop();
         changed = true;
     }
     if (waiting) return ask(nds);
@@ -283,19 +279,31 @@ bool NewGameSetup::update(NDS* nds, bool inField)
     return changed;
 }
 
+// The page's question is gone (a reset), or another copy asks: the prologue or the flight stops too
+void NewGameSetup::drop()
+{
+    if (phase == Prologue || phase == Flight) opening.stop();
+    phase = Looking;
+}
+
+u32 NewGameSetup::settingsWord() const
+{
+    return u32(bits() & Known) | modeBits() | Chosen;
+}
+
 bool NewGameSetup::v3(NDS* nds) const
 {
     return watch.box && Rd32(nds, watch.box + OffVersion) >= 3;
 }
 
-void NewGameSetup::answer(NDS* nds, u32 settings, int g, bool played)
+void NewGameSetup::answer(NDS* nds, u32 settings, u32 g, bool played)
 {
     // (picks and the character before the answer: the game reads them all once it sees `answer`;
     // a v2 game's box ends before `gender`, so nothing is written past it)
     Wr32(nds, watch.box + OffPicks, picksWord());
     if (v3(nds))
     {
-        Wr32(nds, watch.box + OffGender, u32(g));
+        Wr32(nds, watch.box + OffGender, g);
         Wr32(nds, watch.box + OffPrologue, played ? 1 : 0);
     }
     gender = g;
@@ -307,6 +315,7 @@ void NewGameSetup::answer(NDS* nds, u32 settings, int g, bool played)
 // gets the page, fresh (a page still up for an older question is dropped)
 bool NewGameSetup::ask(NDS* nds)
 {
+    drop();   // (a copy a reset moved can ask with no `lost`: whatever played for the old one stops)
     defaultsFromEnv();
     if (Rd32(nds, watch.box + OffSkipIntro) == 1)
     {
@@ -319,7 +328,7 @@ bool NewGameSetup::ask(NDS* nds)
         return true;
     }
     phase = Showing;
-    gender = 0;
+    gender = GenderNone;
     prologuePlayed = false;
     preset = PresetDuotone; customOff = 0; startPressed = false; area = AreaPresets; row = 0; padShown = false; pressTarget = HitNone;
     Wr32(nds, watch.box + OffAttach, 1);   // the page is up: the game waits as long as it takes
@@ -346,7 +355,7 @@ bool NewGameSetup::follow(NDS* nds)
         }
         Platform::Log(Platform::LogLevel::Error, "Duotone: no prologue (%s): the new game starts without the pick\n", err.toUtf8().constData());
     }
-    answer(nds, u32(bits() & Known) | modeBits() | Chosen, character, false);
+    answer(nds, settingsWord(), character, false);
     phase = Answered;
     return true;
 }
@@ -356,8 +365,8 @@ bool NewGameSetup::prologueOver(NDS* nds)
 {
     if (opening.busy()) return false;
     const Opening::Role who = opening.lastPick();
-    const int g = who == Opening::Role::Boy ? int(GenderBoy) : who == Opening::Role::Girl ? int(GenderGirl) : character;
-    answer(nds, u32(bits() & Known) | modeBits() | Chosen, g, who != Opening::Role::None);
+    const u32 g = who == Opening::Role::Boy ? GenderBoy : who == Opening::Role::Girl ? GenderGirl : character;
+    answer(nds, settingsWord(), g, who != Opening::Role::None);
     phase = Answered;
     printf("Duotone: prologue over, character: %s\n", GenderName(g));
     ver++;
@@ -380,7 +389,17 @@ bool NewGameSetup::flight(NDS* nds)
         ver++;
         return true;
     }
-    if (st != StateFlight || Rd32(nds, watch.box + OffFlight) != 0) return false;
+    if (st != StateFlight) return false;
+    const u32 fl = Rd32(nds, watch.box + OffFlight);
+    if (fl == FlightPlaying)
+    {
+        // (the game waits on a flight this app isn't playing: a save state made during it, loaded
+        // into a fresh app): say done, or it would wait for ever
+        Wr32(nds, watch.box + OffFlight, FlightDone);
+        printf("Duotone: a flight to Mom nobody plays: on to her scene\n");
+        return true;
+    }
+    if (fl != FlightNone) return false;
     const QString err = opening.play(ToMomFile());
     if (!err.isEmpty())
     {
@@ -417,10 +436,10 @@ void NewGameSetup::toggle(int i)
 void NewGameSetup::defaultsFromEnv()
 {
     mode = ModeStory; starter = 1; partner = 1; modeRow = 0;
-    // IRON_NEW_GAME_CHARACTER=boy|girl: the character when no prologue picks one (IRON_OPENING=0,
-    // the skip-intro boot)
+    // IRON_NEW_GAME_CHARACTER=boy|girl (Nate / Rosa; tools/debug/testapp.py CHARACTERS): the
+    // character when no prologue picks one (IRON_OPENING=0, the skip-intro boot)
     const QString c = qEnvironmentVariable("IRON_NEW_GAME_CHARACTER").toLower();
-    character = c == "girl" || c == "rosa" ? int(GenderGirl) : c == "boy" || c == "nate" ? int(GenderBoy) : int(GenderNone);
+    character = c == "girl" ? GenderGirl : c == "boy" ? GenderBoy : GenderNone;
     const QString m = qEnvironmentVariable("IRON_NEW_GAME_START").toLower();
     for (int i = 0; i < Modes; i++) if (m == ModeText[i].key) mode = i;
     const QStringList picks = qEnvironmentVariable("IRON_NEW_GAME_PICKS").toLower().split(',');

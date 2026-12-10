@@ -118,10 +118,12 @@ const u32 IntroLeadIn = 0x21A4464, IntroLeadInOp = 0x23;
 // after the choice the intro jumps (command 1) to a stretch where the chosen character stands alone
 // while the professor talks ("I'd like to know your name.", state 1 of 2026-11-19 23:15)
 const u32 IntroAloneStart = 0x21A3FB4, IntroAloneEnd = 0x21A420C;
-// where the choice goes on (section 6, command 17: "I'd like to know your name."). With the choice
-// cut (src/events_intro.json: the app's prologue picks the character, card 9692tdep) the intro
-// reaches it with no 3D animation recorded (spike c): the profile's sex says who stands there
-const u32 IntroKnowName = 0x21A414C;
+// where the choice goes on (section 6, commands 17-21: "I'd like to know your name.", then the name
+// screen). With the choice cut (src/events_intro.json: the app's prologue picks the character,
+// card 9692tdep) the intro reaches it with no 3D animation recorded (spike c): the profile's sex
+// says who stands there. Command 22 (0x21A41C4) starts section 4, which runs before the cut's
+// "go to 6" during Juniper's own talk, also with no animation: it must not count.
+const u32 IntroKnowName = 0x21A414C, IntroKnowNameEnd = 0x21A41C4;
 // the intro script also names the player (command 5 at 0x21A468C, then 0x14 shows the player at
 // 0x21A4704 and 3 asks "..., right?" at 0x21A477C) and the rival (command 5 at 0x21A47C4, 0x14
 // shows Hugh at 0x21A4884, "Hugh? Did I get that right?" at 0x21A48CC)
@@ -2854,12 +2856,16 @@ bool TextUI::readIntro(NDS* nds, Intro& in)
     u32 cmd = slotCmd(introWork);
     lastIntroCmd = cmd;
     u32 g3dw = Rd32(nds, introWork + 0xC), animNow = InRAM(g3dw) ? Rd32(nds, g3dw + 0x1C) : 0;
-    // (with the choice cut, the lead-in's command is the cut's "go to section 6": the intro passes
-    // it for a frame and no boy / girl screen comes, so none is drawn or held)
-    if (cmd >= IntroLeadIn && cmd <= IntroConfirmCmd && Rd32(nds, IntroLeadIn) != IntroLeadInOp) return false;
-    if (cmd >= IntroLeadIn && cmd <= IntroConfirmCmd) { in.who = 0; in.pre = cmd < IntroChooseCmd; }
+    // the choice cut (the ROM's lead-in command is the cut's "go to section 6"): an uncut ROM keeps
+    // the old path exactly
+    const bool choiceCut = Rd32(nds, IntroLeadIn) != IntroLeadInOp;
+    if (cmd >= IntroLeadIn && cmd <= IntroConfirmCmd)
+    {
+        if (choiceCut) return false;   // (the go-to is passed for a frame: no boy / girl screen comes)
+        in.who = 0; in.pre = cmd < IntroChooseCmd;
+    }
     else if (cmd >= IntroAloneStart && cmd < IntroAloneEnd && (animNow == 3 || animNow == 4)) in.who = 1;
-    else if (cmd >= IntroKnowName && cmd < IntroAloneEnd && animNow == 0) in.who = 1;   // (the choice cut: no animation)
+    else if (choiceCut && cmd >= IntroKnowName && cmd < IntroKnowNameEnd && animNow == 0) in.who = 1;   // (no animation)
     // from the name screen on (its fade-in, then the character shown and "..., right?"): the
     // game brings the professor back for a moment in between, which isn't drawn
     else if (cmd >= IntroPlayerNaming && cmd <= IntroPlayerConfirm) in.who = 1;

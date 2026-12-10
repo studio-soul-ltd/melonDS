@@ -106,7 +106,9 @@ private:
     bool prologueOver(melonDS::NDS* nds);   // the prologue played: the answer goes with its pick
     bool flight(melonDS::NDS* nds);   // the game waits for the flight to Mom, or it is playing
     // the answer (picks, and from v3 the character and whether the prologue played), `answer` last
-    void answer(melonDS::NDS* nds, melonDS::u32 settings, int gender, bool prologue);
+    void answer(melonDS::NDS* nds, melonDS::u32 settings, melonDS::u32 gender, bool prologue);
+    melonDS::u32 settingsWord() const;   // the page's answer: the switches, the start, Chosen
+    void drop();   // the question is gone: back to Looking (and the prologue / flight stopped)
     bool v3(melonDS::NDS* nds) const;   // the live box has `gender`, `prologue`, `flight`
     melonDS::u16 bits() const { return preset == PresetDuotone ? 0 : preset == PresetBlack2 ? melonDS::u16(Known) : customOff; }
     void choose(int preset);
@@ -133,8 +135,8 @@ private:
     melonDS::u32 ver = 1;
     int mode = ModeStory, starter = 1, partner = 1;   // (Tepig, Mienfoo)
     int modeRow = 0;                // AreaMode: which of its rows the controller is on
-    int character = 0;              // IRON_NEW_GAME_CHARACTER: 1 boy, 2 girl, 0 none (no prologue)
-    int gender = 0;                 // the answer's character (state)
+    melonDS::u32 character = 0;     // IRON_NEW_GAME_CHARACTER (NewGameGender): GenderBoy / GenderGirl / GenderNone
+    melonDS::u32 gender = 0;        // the answer's character (state; NewGameGender)
     bool prologuePlayed = false;    // the answer said the prologue played (state)
 
     // the layout, window pixels (set by paint)
