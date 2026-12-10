@@ -11,8 +11,8 @@
         forget that slot and learn the move, 4 = don't learn it) then answer = ask (last). The game
         writes the move with its own code and messages and sets done = answer.
         Where it shows has one owner, the battle panel: while it paints the wide battle the offer is
-        its side panel (BattlePanel::showsMoves, sidePanel == Side::Moves: the Bag / Pokemon panels'
-        place, slide and dim, our HP boxes on top; it asks the side* methods below). Whenever it
+        its side panel (BattleSide.h: BattlePanel::showsSide; the Bag / Pokemon panels' place, slide
+        and dim, our HP boxes on top; it asks the side* methods below). Whenever it
         doesn't (the field, an upright window, the game's own screen up in battle: never the game's
         hidden touch screen) it is this App screen: the same panel as a card in the middle of the
         window over the dimmed game. So an offer is always drawn by one of the two.
@@ -51,14 +51,15 @@
 #include <vector>
 
 #include "AppScreen.h"
+#include "BattleSide.h"
 #include "DsRam.h"
 #include "MenuScreens.h"
 #include "types.h"
 
-class MovesScreen : public AppScreen
+class MovesScreen : public AppScreen, public BattleSide
 {
 public:
-    // battleShows: the battle panel shows the battle's offer itself (BattlePanel::showsMoves)
+    // battleShows: the battle panel shows the battle's offer itself (BattlePanel::showsSide)
     MovesScreen(AppShellHost& host, std::function<bool()> battleShows);
 
     // Anytime: open over whatever is up (our party screen, the summary card) for the party record
@@ -71,20 +72,20 @@ public:
     // playerState = the field's player state (0 off the map): the hint's story variable.
     void step(melonDS::NDS* nds, melonDS::u32 playerState);
 
-    // --- the battle's side panel (BattlePanel, sidePanel == Side::Moves) ---
+    // --- the battle's side panel (BattleSide.h: BattlePanel shows it, AppShell hands us to it) ---
     static constexpr int PartBase = 600;   // its tap ids: PartBase + slot (0-3), PartLearn, PartSkip
     static constexpr int PartLearn = PartBase + 10, PartSkip = PartBase + 11;
-    bool battleOffer() const;              // a battle's offer waits for the player (BattlePanel opens its panel for it when it can)
+    bool wantsSide() const override;       // a battle's offer waits for the player (BattlePanel opens its panel for it when it can)
     // co-op (docs/MOVES_SCREEN.md "Co-op"): a battle's offer waiting for us: its Pokemon's species
     // and name as shown (the partner's battle says "<us> is choosing a move for <name>"); false and
     // species 0 when none. Any thread holding the shell's lock.
     bool coopOffer(int& species, QString& name) const;
     // what can be tapped, in panel units of the side panel `panel` at scale k (window pixels)
-    std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const;
+    std::vector<std::pair<QRectF, int>> sideParts(const QRectF& panel, qreal k) const override;
     // the panel's content (its frame, dim and slide are the battle panel's); accent = the player's
-    void paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& accent, const QColor& light, bool rosa);
-    void sideAction(int id);               // a tap on a part (sideParts' ids)
-    void sidePad(melonDS::u32 pressed);    // the DS buttons just pressed (active high)
+    void paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& accent, const QColor& light, bool rosa) override;
+    void sideAction(int id) override;      // a tap on a part (sideParts' ids)
+    void sidePad(melonDS::u32 pressed) override;   // the DS buttons just pressed (active high)
 
     // --- AppScreen ---
     const char* name() const override { return "moves"; }
@@ -164,7 +165,7 @@ private:
     QString sayLine() const;                // "X forgets Y and learns Z."
 
     AppShellHost& host;
-    std::function<bool()> battleShows;      // BattlePanel::showsMoves
+    std::function<bool()> battleShows;      // BattlePanel::showsSide
     bool enabled = true;
     Mode mode = Mode::None;
     Offer offer;

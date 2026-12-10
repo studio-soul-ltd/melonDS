@@ -55,8 +55,7 @@
 #include "PanelStyle.h"
 #include "GameFacts.h"
 #include "AppScreen.h"   // (AppPicture)
-
-class MovesScreen;
+#include "BattleSide.h"
 
 #include "types.h"
 
@@ -68,8 +67,9 @@ class BattlePanel : public AppScreen
 {
 public:
     // host: the shell (a redraw, the window's bottom screen, the game's facts); menus: the
-    // level-up card's MenuHost (Duotone's menu screens: their canvas, their style)
-    BattlePanel(AppShellHost& host, MenuHost& menus, MovesScreen& moves);
+    // level-up card's MenuHost (Duotone's menu screens: their canvas, their style); sides: the
+    // side panels from outside (BattleSide.h), the first that wants the panel wins
+    BattlePanel(AppShellHost& host, MenuHost& menus, std::vector<BattleSide*> sides);
     void attach(EmuInstance* emu) { inst = emu; }   // the shell's first frame: the emulator's instance
     BattlePanel(const BattlePanel&) = delete;
     BattlePanel& operator=(const BattlePanel&) = delete;
@@ -135,11 +135,11 @@ public:
     // the game's own Bag / Pokemon screen (or the fainted one's) is up in battle, not driven by our
     // panel: nothing of ours is drawn over it (GameScene::BattleGameScreen and paint() both ask this)
     bool gameScreenUp() const { return overlayVisible || faintShown || (state.subMenu && !driveHidden); }
-    // The one answer to "where does the Moves screen's battle offer show" (MovesScreen.h): true =
-    // this panel shows it, as its Moves side panel in the wide battle (paint() draws the side panel
-    // exactly then: in battle, sideways, the game's own screen not up); false = the Moves screen's
-    // card does. runGame opens / closes the panel by the same test, so no offer goes undrawn.
-    bool showsMoves() const { return sidePanel == Side::Moves && movesFits(); }
+    // The one answer to "does an outside side panel show here" (BattleSide.h): true = this panel
+    // shows `side` in the wide battle (paint() draws the side panel exactly then: in battle,
+    // sideways, the game's own screen not up); false = its owner shows it its own way (the Moves
+    // screen: its card). runGame opens / closes the panel by the same test, so nothing goes undrawn.
+    bool showsSide(const BattleSide& side) const { return sidePanel == Side::Outside && sideFrom == &side && sideFits(); }
     // a press on a battle sprite while choosing (sideways): its credits' hold starts (true = taken).
     bool pressSprite(int x, int y);
 
@@ -438,10 +438,11 @@ private:
     // (Nate blue, Rosa pink) for its outline, title, top line, the picked one and the main button.
     // They drive the game's own Bag / Pokemon screens underneath with taps (`drive`), which stay
     // hidden: the game's own rules decide (an item it refuses, a Pokemon that can't come in).
-    // Which panel is up. Moves = the Moves screen's offer in the wide battle (MovesScreen.h draws
-    // and answers it; runGame opens it). The numbers are state's side_panel.open (tests read them).
-    enum class Side { None = 0, Bag = 1, Mon = 2, Moves = 3 };
+    // Which panel is up. Outside = one from `sides` (BattleSide.h: `sideFrom` draws and answers it;
+    // runGame opens it). The numbers are state's side_panel.open (tests read them).
+    enum class Side { None = 0, Bag = 1, Mon = 2, Outside = 3 };
     Side sidePanel = Side::None;
+    BattleSide* sideFrom = nullptr;      // the Outside panel's content (else none)
     bool sideUp() const { return sidePanel != Side::None; }
     int sideCat = -1, sidePage = 0, sideItem = -1, sideMon = -1, sideCursor = -1;
     int sideUseItem = 0;                 // an item picked that goes on a party member: the Pokemon panel asks which
@@ -470,8 +471,9 @@ private:
     bool driveHidden = false;            // the game's Bag / party screen is being driven underneath (our panel stays)
     void paintSidePanel(QPainter& p, const Dock& d);
     void sideAction(int id);
-    void sideOpen(Side which);
-    bool movesFits() const { return host.game().inBattle && !battleUpright && !gameScreenUp(); }   // (showsMoves)
+    void sideOpen(Side which, BattleSide* from = nullptr);   // from: Outside's content
+    bool sideFits() const { return host.game().inBattle && !battleUpright && !gameScreenUp(); }   // (showsSide)
+    void sideOutside(const State& s);    // runGame: open / close the outside panels (BattleSide.h)
     void runDrive(EmuInstance* inst, melonDS::NDS* nds, const State& s);
     void sidePad(melonDS::u32 pressed);
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
@@ -703,7 +705,7 @@ private:
 
     AppShellHost& host;
     MenuHost& menus;                     // (the level-up card's)
-    MovesScreen& moves;                  // the Moves screen: its battle offer is our side panel (SideMoves)
+    const std::vector<BattleSide*> sides;   // the side panels from outside (BattleSide.h), in order
     EmuInstance* inst = nullptr;         // (attach: set by the shell's first frame)
     // how the running paint is laid out (beginPaint): what it is (the window; a recording
     // keeps the window's tap areas; a test's panel_shot is laid out as another window), the

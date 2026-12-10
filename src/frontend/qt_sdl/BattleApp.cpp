@@ -15,7 +15,8 @@
 #include "SpriteCredits.h"
 #include "TouchControls.h"
 
-BattlePanel::BattlePanel(AppShellHost& host, MenuHost& menus, MovesScreen& moves) : host(host), menus(menus), moves(moves)
+BattlePanel::BattlePanel(AppShellHost& host, MenuHost& menus, std::vector<BattleSide*> sides)
+    : host(host), menus(menus), sides(std::move(sides))
 {
     // the level-up card's names: as the battle shows them
     levelUp.name = [this](melonDS::u16 species, const melonDS::u16* nick) { return displayName(species, nick); };

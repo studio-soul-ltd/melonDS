@@ -23,7 +23,6 @@
 #include <QLinearGradient>
 
 #include "BattlePanel.h"
-#include "MovesScreen.h"
 
 #include <QClipboard>
 #include <QRegularExpression>
@@ -1372,6 +1371,19 @@ bool BattlePanel::levelUpFrame(NDS* nds, const State& s)
     return levelUp.frame(nds, s.inBattle || s.battleLoaded, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0, inst ? inst->getInstanceID() : 0);
 }
 
+// The outside side panels (BattleSide.h): the first that wants it is our side panel while the wide
+// battle shows; otherwise (upright, the game's own screen up) closed, and its owner shows it its own
+// way (showsSide: the one test both ask)
+void BattlePanel::sideOutside(const State& s)
+{
+    BattleSide* want = nullptr;
+    if (s.inBattle && sideFits())
+        for (BattleSide* side : sides)
+            if (side->wantsSide()) { want = side; break; }
+    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; sideOpen(Side::Outside, want); }
+    else if (!want && sidePanel == Side::Outside) { sidePanel = Side::None; sideFrom = nullptr; host.redraw(); }
+}
+
 // The lock held, after the shell's other screens: the game's Bag / Pokemon screen the panel
 // opened, a fainted Pokemon's switch, the requests from the GUI, the taps on the game (script),
 // the Bag / Pokemon panels driving the game's screens
@@ -1423,12 +1435,7 @@ void BattlePanel::runGame(EmuInstance* inst, NDS* nds, const State& s)
     }
     dirc.write(nds, inst ? inst->getInstanceID() : 0);   // the direct controls' answers waiting
     runScript(inst, nds);
-    // the Moves screen's battle offer (MovesScreen.h): our side panel while the wide battle shows;
-    // otherwise (upright, the game's own screen up) closed, and the Moves screen's card shows it
-    // (showsMoves: the one test both ask)
-    const bool movesHere = moves.battleOffer() && s.inBattle && movesFits();
-    if (movesHere && sidePanel != Side::Moves) { drive.clear(); driveHidden = false; sideOpen(Side::Moves); }
-    else if (!movesHere && sidePanel == Side::Moves) { sidePanel = Side::None; host.redraw(); }
+    sideOutside(s);
     if (!s.inBattle) { sidePanel = Side::None; drive.clear(); driveHidden = false; sideUseItem = 0; playerSex = -1; }
     else if (script.empty()) runDrive(inst, nds, s);
 }

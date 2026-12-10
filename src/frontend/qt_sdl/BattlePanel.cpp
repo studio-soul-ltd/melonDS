@@ -27,7 +27,6 @@
 #include "TouchControls.h"
 #include "TouchFrame.h"
 #include "BattlePanel.h"
-#include "MovesScreen.h"
 
 #include <QClipboard>
 #include <QRegularExpression>
@@ -2800,9 +2799,10 @@ enum { SideCat = 100, SideItem = 200, SideUse = 300, SideClose = 301, SidePrev =
 bool PpItem(int item) { return item == 38 || item == 39 || item == 154; }   // Ether, Max Ether, Leppa Berry: a move to pick
 }
 
-void BattlePanel::sideOpen(Side which)
+void BattlePanel::sideOpen(Side which, BattleSide* from)
 {
     sidePanel = which;
+    sideFrom = from;
     sideCat = -1;
     sidePage = 0;
     sideItem = -1;
@@ -2827,9 +2827,9 @@ void BattlePanel::sideAction(int id)
         driveHidden = true;
     };
     auto tap = [&](int x, int y, int after) { drive.push_back({0, x, y, after}); };
-    if (game == Side::Moves)   // the Moves screen's offer: its parts; a tap outside does nothing (it must be answered)
+    if (game == Side::Outside)   // an outside panel's parts; a tap outside it does nothing (it must be answered)
     {
-        if (id != SideOutside) moves.sideAction(id);
+        if (id != SideOutside) sideFrom->sideAction(id);
         host.redraw();
         return;
     }
@@ -2966,7 +2966,7 @@ void BattlePanel::runDrive(EmuInstance* inst, NDS* nds, const State& s)
 void BattlePanel::sidePad(u32 pressed)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
-    if (sidePanel == Side::Moves) { moves.sidePad(pressed); return; }   // (its own 2 x 2 walk, A Learn, B Skip)
+    if (sidePanel == Side::Outside) { sideFrom->sidePad(pressed); return; }   // (its own walk)
     std::vector<std::pair<QRectF, int>> hits;
     for (const auto& h : sideHits()) if (h.second >= 0) hits.push_back(h);
     if (hits.empty()) return;
@@ -3054,8 +3054,8 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideParts(const SideGeom& g) co
         }
         else hits.push_back({g.monClose, SideBack});
     }
-    else if (sidePanel == Side::Moves)
-        for (const auto& h : moves.sideParts(g.panel, g.panel.width() / 420)) hits.push_back(h);
+    else if (sidePanel == Side::Outside)
+        for (const auto& h : sideFrom->sideParts(g.panel, g.panel.width() / 420)) hits.push_back(h);
     if (sideUp()) hits.push_back({g.panel, -1});
     return hits;
 }
@@ -3127,9 +3127,9 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     top.setColorAt(1, accHi);
     p.fillRect(QRectF(panel.x(), panel.y(), panel.width(), 4 * k), top);
     p.restore();
-    if (sidePanel == Side::Moves)   // the Moves screen's offer: its own content and highlight (MovesScreen.h)
+    if (sidePanel == Side::Outside)   // an outside panel: its own content and highlight (BattleSide.h)
     {
-        moves.paintSide(p, panel, k, acc, accHi, playerSex == 1);
+        sideFrom->paintSide(p, panel, k, acc, accHi, playerSex == 1);
         p.restore();
         return;
     }
@@ -3365,7 +3365,7 @@ void BattlePanel::directState(NDS* nds, State& s)
     if (ask != dirc.ask)
     {
         dirc.ask = ask; directMode = Actions; directSlot = -1; chosenMove = 0; directEtherItem = directEtherMember = -1; directMegaArmed = false;
-        if (sideUp() && sidePanel != Side::Moves && !driveHidden) { sidePanel = Side::None; sideUseItem = 0; }   // (last question's panel)
+        if (sideUp() && sidePanel != Side::Outside && !driveHidden) { sidePanel = Side::None; sideUseItem = 0; }   // (last question's panel; an outside one stays: BattleSide.h)
     }
     // refused (the game wouldn't take it): ask again
     if (dirc.sent == ask && Rd32(nds, mb + Dirc::OffDone) == ~ask) dirc.sent = 0;

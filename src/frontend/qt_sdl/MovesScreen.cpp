@@ -353,7 +353,7 @@ bool MovesScreen::cardUp() const
     return mode == Mode::Anytime || (offerUp() && !(battleShows && battleShows()));
 }
 
-bool MovesScreen::battleOffer() const
+bool MovesScreen::wantsSide() const
 {
     return offerUp() && offer.where == Mb::WhereBattle;
 }
@@ -362,7 +362,7 @@ bool MovesScreen::coopOffer(int& species, QString& name) const
 {
     species = 0;
     name.clear();
-    if (!battleOffer()) return false;
+    if (!wantsSide()) return false;
     species = mon.species;
     name = mon.name;
     return species > 0;
@@ -408,7 +408,7 @@ void MovesScreen::moveSel(int dx, int dy)
 
 void MovesScreen::sidePad(u32 pressed)
 {
-    if (!battleOffer()) return;
+    if (!wantsSide()) return;
     const int dx = (pressed & KeyRight) ? 1 : (pressed & KeyLeft) ? -1 : 0, dy = (pressed & KeyDown) ? 1 : (pressed & KeyUp) ? -1 : 0;
     if (dx || dy) { padUsed = true; moveSel(dx, dy); host.redraw(); return; }
     if (pressed & KeyA) choose(sel);
@@ -566,7 +566,7 @@ QJsonObject MovesScreen::state() const
     o["mailbox"] = watch.box ? QString::number(watch.box, 16) : QString();
     o["visible"] = visible();
     o["card"] = cardUp();
-    o["battle_panel"] = offerUp() && !cardUp();   // (the battle panel shows it: BattlePanel::showsMoves)
+    o["battle_panel"] = offerUp() && !cardUp();   // (the battle panel shows it: BattlePanel::showsSide)
     o["offers"] = offers;
     o["declined"] = declined;
     QJsonObject of{{"ask", double(offer.ask)}, {"where", offer.where}, {"move", offer.move}, {"move_name", GameData::MoveName(offer.move)},
