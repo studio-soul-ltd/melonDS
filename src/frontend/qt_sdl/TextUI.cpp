@@ -4649,11 +4649,15 @@ qreal TextUI::paintNamingWho(QPainter& p, const QRectF& box, bool centred)
     const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
     if (who <= 1 && !namePortrait[who].isNull())
     {
-        // the player: their intro art's head and shoulders, whole pixels, on the box's foot
+        // the player: their intro art's head and shoulders, whole pixels, at most 85 % of the box
+        // high, a little room above the hair (Playwright, 2026-12-10: "a bit higher ... so it can
+        // breathe"; on the box's foot the hair nearly touched the card's top)
         const QImage& face = namePortrait[who];
-        const int k = std::max(1, int(std::floor(std::min(box.height() / face.height(), box.width() / face.width()) * dpr)));
+        const qreal room = box.height() * 0.08;
+        const int k = std::max(1, int(std::floor(std::min((box.height() * 0.85) / face.height(), box.width() / face.width()) * dpr)));
         const qreal w = face.width() * k / dpr, h = face.height() * k / dpr;
-        DrawSprite(p, face, QPointF(centred ? box.center().x() - w / 2 : box.left(), box.bottom() - h), k, dpr);
+        const qreal y = box.top() + std::max(room, (box.height() - h) * 0.35);
+        DrawSprite(p, face, QPointF(centred ? box.center().x() - w / 2 : box.left(), y), k, dpr);
         return w;
     }
     const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
