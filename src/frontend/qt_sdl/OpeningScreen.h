@@ -114,6 +114,8 @@ private:
     QElapsedTimer fadeClock;               // the last picture fading out (invalid = not fading)
     QRect skipRect;                        // the Skip button as last painted (a phone; empty = none)
     QImage logo;                           // assets/logos/duotone.png (ours)
+    QImage spot;                           // the choice's spotlight, drawn at a quarter size and stretched (smooth: it can't show)
+    QString spotKey;                       // what `spot` was drawn for (window, spot, colour): redrawn only when it changes
     bool logoTried = false;
     bool envTried = false;                 // IRON_OPENING_FILE was looked at
 };

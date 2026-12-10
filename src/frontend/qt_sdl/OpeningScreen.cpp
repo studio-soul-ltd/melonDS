@@ -411,20 +411,38 @@ constexpr int Warm = 30;                   // the light's tint (the character's 
 }
 
 // The spotlight on `r` (an actor's rectangle on screen): the scene darkens away from it, with a
-// faint tint of `col` where the light falls
-static void paintSpotlight(QPainter& p, const QRectF& all, const QRectF& r, const QColor& col)
+// faint tint of `col` where the light falls. Two window-sized gradient fills are too dear for
+// every frame of a phone's software paint, so they go into `cache` at a quarter of the size,
+// drawn again only when the window, the spot or the colour changes (`key`), and stretched
+static void paintSpotlight(QPainter& p, const QRectF& all, const QRectF& r, const QColor& col, QImage& cache, QString& key)
 {
-    const QPointF c(r.center().x(), r.top() + r.height() * (Spot::FeetDown - Spot::LightUp));
-    const qreal reach = r.height() * Spot::LightReach;
-    QRadialGradient dark(c, reach);
-    dark.setColorAt(0.0, QColor(0, 0, 0, 0));
-    dark.setColorAt(0.35, QColor(0, 0, 0, 0));
-    dark.setColorAt(1.0, QColor(0, 0, 0, Spot::Dark));   // (past the radius the gradient pads with this)
-    p.fillRect(all, dark);
-    QRadialGradient warm(c, reach * 0.6);
-    warm.setColorAt(0.0, QColor(col.red(), col.green(), col.blue(), Spot::Warm));
-    warm.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0));
-    p.fillRect(all, warm);
+    constexpr qreal Shrink = 0.25;
+    const QString want = QString("%1x%2 %3,%4,%5 %6").arg(all.width()).arg(all.height())
+        .arg(qRound(r.center().x())).arg(qRound(r.bottom())).arg(qRound(r.height())).arg(col.rgba());
+    if (want != key || cache.isNull())
+    {
+        const QSize small(std::max(1, qRound(all.width() * Shrink)), std::max(1, qRound(all.height() * Shrink)));
+        cache = QImage(small, QImage::Format_ARGB32_Premultiplied);
+        cache.fill(Qt::transparent);
+        QPainter q(&cache);
+        q.scale(Shrink, Shrink);
+        const QPointF c(r.center().x(), r.top() + r.height() * (Spot::FeetDown - Spot::LightUp));
+        const qreal reach = r.height() * Spot::LightReach;
+        QRadialGradient dark(c, reach);
+        dark.setColorAt(0.0, QColor(0, 0, 0, 0));
+        dark.setColorAt(0.35, QColor(0, 0, 0, 0));
+        dark.setColorAt(1.0, QColor(0, 0, 0, Spot::Dark));   // (past the radius the gradient pads with this)
+        q.fillRect(all, dark);
+        QRadialGradient warm(c, reach * 0.6);
+        warm.setColorAt(0.0, QColor(col.red(), col.green(), col.blue(), Spot::Warm));
+        warm.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0));
+        q.fillRect(all, warm);
+        key = want;
+    }
+    p.save();
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(all, cache);
+    p.restore();
 }
 
 // The small ring on the floor round `r`'s feet: the front half over everything, the back half
@@ -487,9 +505,10 @@ void OpeningScreen::paintChoice(QPainter& p, const AppView& v)
         const bool girl = a.role == Opening::Role::Girl;
         const QColor col = girl ? PanelStyle::Duo::Pink : PanelStyle::Duo::Blue;
         const QRectF r(paintOffset + a.rect.topLeft() * paintScale, a.rect.size() * paintScale);
+        if (r.isEmpty()) continue;   // (an actor with no picture: its spotlight would cover everything)
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
-        paintSpotlight(p, all, r, col);
+        paintSpotlight(p, all, r, col, spot, spotKey);
         paintRing(p, all, r, col, std::max<qreal>(2, m * 0.005));
         p.restore();
         paintNameTag(p, r, girl ? "Rosa" : "Nate", col, m);
