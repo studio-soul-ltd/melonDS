@@ -20,9 +20,10 @@ namespace
 const double Pi = 3.14159265358979;
 const int BlurRows = 180;           // the town is blurred at this height (the mockup: a quarter of 720)
 const qreal Zoom = 1.08;            // ...after cutting its middle 1 / 1.08 (the dream sits a little closer)
-const qreal FeetRow = 133.0 / 192;  // Juniper's feet (DS row 133: above the message box, as Hugh's)
-const qreal MaxHeight = 0.56;       // her idle figure at most this much of the window's height
-const int SlideMs = 450;            // her entrance: the slide and fade in (Hugh's length)
+const qreal FeetRow = 133.0 / 192;  // a standing figure's feet (DS row 133: above the message box)
+const qreal MaxHeight = 0.55;       // a standing figure at most this much of the window's height
+const int SlideMs = 450;            // a standing figure's entrance: the slide and fade in...
+const qreal SlideBy = 0.06;         // ...over this much of the window's height
 const int GapPixels = 6;            // DS pixels between her figure and her Pokemon's
 const int EmergeMs = 300;           // the Pokemon grows out of the ball (a pastel silhouette)...
 const int ColourMs = 250;           // ...then takes its colours
@@ -441,17 +442,30 @@ IntroDream::Talk IntroDream::follow(quint32 cmd, long long now)
     return talk;
 }
 
-IntroDream::Stage IntroDream::stage(QPainter& p, int winW, int winH, double aside) const
+IntroDream::Placement IntroDream::Place(const QPainter& p, int winH, int figureH, long long shownMs, Slide slide)
+{
+    Placement at;
+    if (figureH <= 0) return at;
+    at.dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    at.k = std::max(1, int(std::floor(winH * MaxHeight * at.dpr / figureH)));
+    at.feetY = winH * FeetRow;
+    at.opacity = EaseOut(double(shownMs) / SlideMs);
+    const qreal lift = (1 - at.opacity) * winH * SlideBy;
+    at.dy = slide == Slide::Up ? lift : -lift;
+    return at;
+}
+
+IntroDream::Stage IntroDream::stage(const QPainter& p, int winW, int winH, const Talk& talk) const
 {
     Stage st;
     if (!idle.ok || idle.frames.empty()) return st;
-    st.dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    // whole device pixels per DS pixel, from her idle figure (her throw reaches higher: same size)
-    st.k = std::max(1, int(std::floor(winH * MaxHeight * st.dpr / idle.box.height())));
-    st.feetY = winH * FeetRow;
+    // her idle figure sets the scale (her throw reaches higher: the same size). Slide::Down: she
+    // settles down into place, where Hugh and the player rise (kept on purpose: Playwright approved
+    // her entrance as it is in the video, 2026-12-10; re-review 2 S1: to be confirmed with them)
+    st.at = Place(p, winH, idle.box.height(), talk.shownMs, Slide::Down);
     // stepped aside, the two stand as a pair round the middle: she on the right, it on the left
-    const qreal half = pokemon.ok ? (idle.box.width() / 2.0 + GapPixels + pokemon.box.width() / 2.0) * st.k / st.dpr / 2 : 0;
-    st.juniperX = winW / 2.0 + half * EaseOut(aside);
+    const qreal half = pokemon.ok ? st.at.size(idle.box.width() / 2.0 + GapPixels + pokemon.box.width() / 2.0) / 2 : 0;
+    st.juniperX = winW / 2.0 + half * EaseOut(talk.aside);
     st.pokemonX = winW / 2.0 - half;
     return st;
 }
@@ -459,17 +473,15 @@ IntroDream::Stage IntroDream::stage(QPainter& p, int winW, int winH, double asid
 QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& talk, int& scale)
 {
     scale = 0;
-    const Stage st = stage(p, winW, winH, talk.aside);
-    if (!st.k) return QRectF();
-    const qreal H = winH, dpr = st.dpr;
-    const int k = st.k;
-    const qreal h = idle.box.height() * k / dpr;
+    const Stage st = stage(p, winW, winH, talk);
+    if (!st.at.k) return QRectF();
+    const qreal dpr = st.at.dpr;
+    const int k = st.at.k;
+    const qreal h = st.at.size(idle.box.height());
     // the origin (PokeSprite's) on the window: her idle figure centred on juniperX, feet on feetY
-    const QPointF origin(st.juniperX - (idle.box.left() + idle.box.width() / 2.0) * k / dpr, st.feetY - (idle.box.bottom() + 1) * k / dpr);
+    const QPointF origin(st.juniperX - st.at.size(idle.box.left() + idle.box.width() / 2.0), st.at.feetY - st.at.size(idle.box.bottom() + 1));
     // settling down from a little above and fading in on her idle loop; her throw once, her empty-handed pose while the
     // Pokemon is out, her idle loop again once it's back in the ball
-    const double e = EaseOut(double(talk.shownMs) / SlideMs);
-    const qreal lift = (1 - e) * H * 0.06;
     auto steps = [](long long ms) { return std::max(0LL, ms) * 60 / 1000; };   // MCSS steps: 1/60 s
     const PokeSprite::Anim* a = &idle;
     int frame = idle.frameAt(steps(talk.shownMs));
@@ -484,14 +496,12 @@ QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& t
     const QImage& img = a->frames[frame];
 
     p.save();
-    p.setOpacity(e);
-    drawGround(p, juniperGround, QPointF(st.juniperX, st.feetY), h, dpr);
+    p.setOpacity(st.at.opacity);
+    drawGround(p, juniperGround, QPointF(st.juniperX, st.at.feetY), h, dpr);
     // the frame, its top left snapped to the device pixel grid, sharp
     const qreal x = std::round((origin.x() + a->box.left() * k / dpr) * dpr) / dpr;
-    // `- lift`: she settles DOWN into place, where Hugh (TextUI::paintRival) and the player
-    // (paintFigure) rise up into theirs. Kept on purpose: Playwright approved her entrance as it is
-    // in the video (2026-12-10; re-review 2 S1: to be confirmed with them)
-    const qreal y = std::round((origin.y() + a->box.top() * k / dpr - lift) * dpr) / dpr;
+    // (st.at.dy: she settles down into place, Slide::Down in stage())
+    const qreal y = std::round((origin.y() + a->box.top() * k / dpr + st.at.dy) * dpr) / dpr;
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
     p.drawImage(QRectF(x, y, img.width() * k / dpr, img.height() * k / dpr), img);
     p.restore();
@@ -503,15 +513,14 @@ QRectF IntroDream::paintFigure(QPainter& p, int winW, int winH, const QImage& fr
 {
     scale = 0;
     if (frame.isNull()) return QRectF();
-    const qreal W = winW, H = winH, dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    const int k = std::max(1, int(std::floor(H * 0.55 * dpr / frame.height())));
-    const qreal w = frame.width() * k / dpr, h = frame.height() * k / dpr, feetY = H * FeetRow;
-    const double e = EaseOut(double(shownMs) / SlideMs);
-    const qreal lift = (1 - e) * H * 0.06;
-    const qreal x = std::round((W / 2 - originX * k / dpr) * dpr) / dpr, y = std::round((feetY - h + lift) * dpr) / dpr;
+    const Placement at = Place(p, winH, frame.height(), shownMs, Slide::Up);
+    const qreal W = winW, dpr = at.dpr;
+    const int k = at.k;
+    const qreal w = at.size(frame.width()), h = at.size(frame.height());
+    const qreal x = std::round((W / 2 - at.size(originX)) * dpr) / dpr, y = std::round((at.feetY - h + at.dy) * dpr) / dpr;
     p.save();
-    p.setOpacity(e);
-    drawGround(p, figureGround, QPointF(W / 2, feetY), h, dpr);
+    p.setOpacity(at.opacity);
+    drawGround(p, figureGround, QPointF(W / 2, at.feetY), h, dpr);
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
     p.drawImage(QRectF(x, y, w, h), frame);
     p.restore();
@@ -522,13 +531,13 @@ QRectF IntroDream::paintFigure(QPainter& p, int winW, int winH, const QImage& fr
 QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& talk, int& scale)
 {
     scale = 0;
-    const Stage st = stage(p, winW, winH, talk.aside);
+    const Stage st = stage(p, winW, winH, talk);
     const bool recalling = talk.awayMs >= 0;   // (out long since: its loop goes on as it shrinks)
-    if (!st.k || !pokemon.ok || pokemon.frames.empty() || (talk.outMs < 0 && !recalling) || talk.awayMs >= AwayMs) return QRectF();
-    const qreal W = winW, H = winH, dpr = st.dpr;
-    const int k = st.k;
-    const qreal h = pokemon.box.height() * k / dpr;
-    const QPointF feet(st.pokemonX, st.feetY), mid(st.pokemonX, st.feetY - h / 2);
+    if (!st.at.k || !pokemon.ok || pokemon.frames.empty() || (talk.outMs < 0 && !recalling) || talk.awayMs >= AwayMs) return QRectF();
+    const qreal W = winW, H = winH, dpr = st.at.dpr;
+    const int k = st.at.k;
+    const qreal h = st.at.size(pokemon.box.height());
+    const QPointF feet(st.pokemonX, st.at.feetY), mid(st.pokemonX, st.at.feetY - h / 2);
     // out of the ball: grows as a pastel silhouette, then takes its colours; back in: the reverse
     double grow = EaseOut(double(talk.outMs) / EmergeMs), tint = 1 - std::clamp(double(talk.outMs - EmergeMs) / ColourMs, 0.0, 1.0);
     long long burst = talk.outMs;
@@ -542,7 +551,7 @@ QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& tal
     const long long step = std::max(0LL, recalling ? talk.awayMs : talk.outMs) * 60 / 1000;
     const QImage& img = pokemon.frames[pokemon.frameAt(step)];
     const QRectF whole(std::round((st.pokemonX - (pokemon.box.width() / 2.0) * k / dpr) * dpr) / dpr,
-                       std::round((st.feetY + pokemon.box.top() * k / dpr) * dpr) / dpr, img.width() * k / dpr, img.height() * k / dpr);
+                       std::round((st.at.feetY + pokemon.box.top() * k / dpr) * dpr) / dpr, img.width() * k / dpr, img.height() * k / dpr);
 
     p.save();
     if (!recalling && talk.outMs < FlashMs)   // the ball opening lights the whole dream a moment

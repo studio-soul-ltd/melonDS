@@ -3700,8 +3700,7 @@ void TextUI::paintDream(QPainter& p, int winW, int winH)
 void TextUI::paintRival(QPainter& p, int winW, int winH)
 {
     const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    const qreal W = winW, H = winH;
-    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    const qreal W = winW;
     paintRivalBackdrop(p, winW, winH, now);
     // his battle intro from when the screen shows (again after a gap: the name card, the confirm)
     const long long ms = playAlone.elapsed(2, now);
@@ -3710,16 +3709,16 @@ void TextUI::paintRival(QPainter& p, int winW, int winH)
     rivalScale = 0;
     if (!img) return;
     const TrainerAnim& a = trainerAnim[2];
-    // feet above the message box (the DS's text window starts at row ~140; his shadow shows),
-    // the whole figure at most ~56% of the height: whole device pixels per DS pixel
-    const qreal feetY = H * (133.0 / 192.0), maxH = H * 0.55;
-    const int k = std::max(1, int(std::floor(maxH * dpr / img->height())));
-    const qreal w = img->width() * k / dpr, h = img->height() * k / dpr;
+    // standing whole as Juniper and the player do (IntroDream::Place: whole device pixels, at most
+    // 55 % of the height, feet on DS row 133 above the message box, where his shadow shows),
+    // rising into place and fading in over 0.45 s
+    const IntroDream::Placement at = IntroDream::Place(p, winH, img->height(), ms, IntroDream::Slide::Up);
+    const qreal dpr = at.dpr, feetY = at.feetY;
+    const int k = at.k;
+    const double e = at.opacity;
+    const qreal w = at.size(img->width()), h = at.size(img->height());
     const qreal footX = W / 2;
-    // sliding up and fading in over 0.45 s
-    const double e = EaseOut(ms / 450.0);
-    const qreal lift = (1 - e) * H * 0.06;
-    const qreal left = footX - a.originX * k / dpr, top = feetY - h + lift;
+    const qreal left = footX - at.size(a.originX), top = feetY - h + at.dy;
     // a light behind him, and his shadow on the floor (a soft dark ellipse, breathing slowly)
     {
         p.save();
