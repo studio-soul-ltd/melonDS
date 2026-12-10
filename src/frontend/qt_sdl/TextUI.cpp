@@ -684,6 +684,7 @@ void TextUI::frame(NDS* nds, bool enabled)
             kbClosed = 0;
         }
         // the name screen: the overlay draws the top screen; typed keys become taps
+        s.naming.cut = introCut;
         namingInput(nds);
         hide(nds, s);
         // when it closes, the intro takes a moment to come back and then fades in on the
@@ -694,6 +695,7 @@ void TextUI::frame(NDS* nds, bool enabled)
             introShown.valid = true;
             introShown.who = s.naming.rival ? 2 : 1;
             introShown.sel = s.naming.gender == 1 ? 1 : 0;
+            introShown.cut = introCut;
             introHold = 90;
             introAfterNaming = true;
         }
@@ -2929,6 +2931,7 @@ bool TextUI::readIntro(NDS* nds, Intro& in)
     // the choice cut (the ROM's lead-in command is the cut's "go to section 6"): an uncut ROM keeps
     // the old path exactly
     const bool choiceCut = Rd32(nds, IntroLeadIn) != IntroLeadInOp;
+    in.cut = introCut = choiceCut;
     if (cmd >= IntroLeadIn && cmd <= IntroConfirmCmd)
     {
         if (choiceCut) return false;   // (the go-to is passed for a frame: no boy / girl screen comes)
@@ -3434,9 +3437,18 @@ void TextUI::paintGender(QPainter& p, int winW, int winH)
     if (in.who == 3) { paintDream(p, winW, winH); return; }   // Juniper's own talk: the dream
     if (alone >= 0)
     {
-        // one character, in the middle of Juniper's dream (2026-12-10, card ub0etf90; was a
-        // full-width checkered panel between white lines, which the boy / girl screen keeps)
-        paintDreamBackdrop(p, winW, winH);
+        // one character, in the middle of Juniper's dream (2026-12-10, card ub0etf90) when the ROM
+        // has the choice cut; an uncut ROM keeps the full-width checkered panel between white lines
+        if (dreamScene()) paintDreamBackdrop(p, winW, winH);
+        else
+        {
+            QPainterPath panel;
+            panel.addRect(QRectF(0, topY, W, bottomY - topY));
+            checker(panel, false);
+            p.setPen(borderPen);
+            p.drawLine(QPointF(0, topY), QPointF(W, topY));
+            p.drawLine(QPointF(0, bottomY), QPointF(W, bottomY));
+        }
         const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
         // Nate / Rosa: the game's own intro picture (a still); Hugh: his battle sprite's intro
         const QImage* img = alone <= 1 && !introArt[alone].isNull() ? &introArt[alone]

@@ -213,13 +213,13 @@ private:
     // choosing: the boy / girl step (both shown); input: it waits for keys (not mid-animation)
     // who: 0 the boy / girl choice, 1 "Your name is ..., right?", 2 the rival's "..., right?"
     // pre: the lead-in ("Are you a boy? Or a girl?" before the choice): both shown, nothing picked
-    struct Intro { bool valid = false; bool choosing = false, input = false, pre = false; int sel = 0, who = 0; melonDS::u32 cmd = 0; };   // cmd: the script's current command
+    struct Intro { bool valid = false; bool choosing = false, input = false, pre = false; int sel = 0, who = 0; melonDS::u32 cmd = 0; bool cut = false; };   // cmd: the script's current command; cut: the ROM has the choice cut (Juniper's dream is only then)
     // set 0: the starter (psel); set 1: the second partner (Bianca's support gift, a script
     // menu + messages + Yes/No: msg = her current message, yesNo = the game's Yes/No cursor)
     struct Starter { bool valid = false; int set = 0; int step = 0, sel = 0; bool chosen = false; int white = 0, black = 0;   // white / black: the game's fade, 0-16
                      std::vector<std::vector<Run>> msg; bool more = false; int yesNo = 0;
                      bool rosa = false; };   // rosa: the player is Rosa (player status +0x1D): Yes / No in her colours
-    struct Naming { bool valid = false; QString name; int len = 0; int max = 7; int page = 0; int gender = -1; bool rival = false; int species = 0; };   // species: a Pokemon's nickname; len: characters (name may show one as two: "Zz")
+    struct Naming { bool valid = false; QString name; int len = 0; int max = 7; int page = 0; int gender = -1; bool rival = false; int species = 0; bool cut = false; };   // cut: the intro's, as last read (Intro::cut)   // species: a Pokemon's nickname; len: characters (name may show one as two: "Zz")
     struct State
     {
         Intro intro;
@@ -270,11 +270,12 @@ private:
     void paintRival(QPainter& p, int winW, int winH);
     void paintRivalBackdrop(QPainter& p, int winW, int winH, long long now);
     // Juniper's dream (IntroDream.h): her own talk (who 3), the player alone (who 1) and the
-    // player's name card are on it; dreamScene says so
+    // player's name card are on it, only when the ROM has the choice cut (an uncut ROM keeps its
+    // old screens: the game's talk, the checkered panel, the blue name card); dreamScene says so
     bool dreamScene() const
     {
-        return (state.intro.valid && (state.intro.who == 3 || state.intro.who == 1))
-            || (state.naming.valid && !state.naming.rival && !state.naming.species);
+        return (state.intro.valid && state.intro.cut && (state.intro.who == 3 || state.intro.who == 1))
+            || (state.naming.valid && state.naming.cut && !state.naming.rival && !state.naming.species);
     }
     static bool DreamKey(const QString& sceneKey) { return sceneKey == "I3-0" || sceneKey.startsWith("I1-") || sceneKey == "N1"; }
     void paintDreamBackdrop(QPainter& p, int winW, int winH);
@@ -372,6 +373,7 @@ private:
     melonDS::u32 introWork = 0, nameinWork = 0;
     int lastGender = -1;                           // chosen in the intro (0 boy, 1 girl)
     melonDS::u32 lastIntroCmd = 0;                 // the intro's last command (whose name is being entered)
+    bool introCut = false;                         // the intro last read had the choice cut (Intro::cut; the name screens carry it)
     Intro introShown;                              // the last intro screen drawn, held through the script's
     int introHold = 0;                             // jumps between screens (frames left)
     QRectF safeRect;                               // the safe area (window coordinates; empty = all of it)
