@@ -121,7 +121,7 @@ private:
 
 OpeningView::OpeningView(std::shared_ptr<Opening::Link> l) : link(std::move(l))
 {
-    opening = duo_opening_load(link->rom, link->romLen, link->json.constData(), link->shaderDir.toUtf8().constData(), nullptr, link->month);
+    opening = duo_opening_load_in(link->rom, link->romLen, link->json.constData(), link->shaderDir.toUtf8().constData(), nullptr, link->month);
     if (!opening)
         fail("the timeline: " + LastError());
     else
