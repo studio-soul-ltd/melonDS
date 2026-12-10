@@ -14,8 +14,6 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include "EmuInstance.h"
 #include "IronControl.h"
@@ -87,22 +85,6 @@ QString OpeningScreen::play(const QString& name)
     return QString();
 }
 
-// The opening's season comes from the DS clock the game reads (as the game picks a map's
-// season: month 1, 5, 9 spring, 2, 6, 10 summer, 3, 7, 11 autumn, 4, 8, 12 winter).
-// A file that names its own "season" keeps it (for testing one season).
-static QByteArray WithSeason(const QByteArray& json, melonDS::NDS* nds)
-{
-    QJsonDocument doc = QJsonDocument::fromJson(json);
-    if (!nds || !doc.isObject() || doc.object().contains("season")) return json;
-    int year, month, day, hour, minute, second;
-    nds->RTC.GetDateTime(year, month, day, hour, minute, second);
-    if (month < 1 || month > 12) return json;   // (a clock never set: the file's spring)
-    static const char* const names[4] = {"spring", "summer", "autumn", "winter"};
-    QJsonObject top = doc.object();
-    top.insert("season", names[(month - 1) % 4]);
-    return QJsonDocument(top).toJson(QJsonDocument::Compact);
-}
-
 void OpeningScreen::stop()
 {
     wantFile.clear();
@@ -154,7 +136,11 @@ void OpeningScreen::frame(const AppFrame& f)
             link = std::make_shared<Opening::Link>();
             link->rom = romNow;
             link->romLen = cart->GetROMLength();
-            link->json = WithSeason(in.readAll(), f.nds);
+            link->json = in.readAll();
+            // the season as the game picks it, from the DS clock it reads (the engine library
+            // decides: a file that names its own season keeps it)
+            int year, day, hour, minute, second;
+            f.nds->RTC.GetDateTime(year, link->month, day, hour, minute, second);
             link->name = wantFile;
             link->shaderDir = QDir::cleanPath(QString::fromStdString(host.dataDir()) + "/../shaders");
             link->ask.holdAt = EnvFloat("IRON_OPENING_AT", -1);

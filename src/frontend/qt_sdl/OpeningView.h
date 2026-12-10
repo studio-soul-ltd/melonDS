@@ -124,6 +124,7 @@ struct Link
     const melonDS::u8* rom = nullptr;
     melonDS::u32 romLen = 0;
     QByteArray json;          // the timeline file's text
+    int month = 0;            // the DS clock's month (1-12): the season unless the file names one
     QString name;             // its file (logs, state)
     QString shaderDir;        // the app's shaders/ (flyover_sky.glsl)
     float fixedScale = 0;     // > 0: render size = pixels x this (IRON_OPENING_SCALE); 0 = adapt
