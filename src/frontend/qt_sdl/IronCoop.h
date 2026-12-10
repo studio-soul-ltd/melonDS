@@ -79,7 +79,7 @@ public:
     void answerVs(bool accept);
     bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return myVs != 0; }   // ours, unanswered
     // any thread, every frame: our own Pokemon's move offer in a battle together (the Moves
-    // screen's, MovesScreen::coopOffer: species, its name as shown; species 0 = none). The partner
+    // screen's, MoveOfferScreen::coopOffer: species, its name as shown; species 0 = none). The partner
     // shows "<us> is choosing a move for <name>" (coop protocol 20, docs/MOVES_SCREEN.md "Co-op").
     void setLearning(int species, const std::string& name) { std::lock_guard<std::mutex> lock(mutex); learnSpecies = species; learnName = name; }
     // Engine 12: how a battle together / VS with the partner can run now (coop_together_route: 0 no

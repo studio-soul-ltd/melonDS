@@ -1,7 +1,7 @@
 #pragma once
 
 // A side panel that comes from outside the battle panel (BattlePanel.h, the wide battle's right-hand
-// panel, the Bag's and the Pokemon panel's place): the Moves screen's battle offer (MovesScreen.h);
+// panel, the Bag's and the Pokemon panel's place): the Moves screen's battle offer (MoveOfferScreen.h);
 // later the Pocket Dimension, co-op. The battle panel draws its frame, slide and dim and asks it for
 // the rest; it knows no content by name (review of work/moves-screen, M3).
 //
@@ -10,7 +10,7 @@
 //   frame, in the order AppShell gives them; the first that wants it wins) and closes when it no
 //   longer wants to.
 // - It must be answered: a tap outside it and a new question of the battle don't close it.
-// - Its tap ids are its own (MovesScreen::PartBase on: keep them clear of BattlePanel's Side* ids,
+// - Its tap ids are its own (MoveOfferScreen::PartBase on: keep them clear of BattlePanel's Side* ids,
 //   100-502 and 900).
 // Every method is called with the shell's lock held (paint, taps and buttons on the GUI thread;
 // wantsSide from runGame on the emulator thread): an implementer takes no lock of its own here.

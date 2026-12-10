@@ -285,6 +285,22 @@ struct MenuPad
     bool any() const { return dx || dy || a || b || x || y || l || r || start || select; }
 };
 
+// The DS buttons of each frame turned into a MenuPad: presses, and a held direction as a step at
+// once, then after 18 frames every 5 (the analog stick and fast forward already pace it in real
+// time: IronStick pulses it, so each pulse is a fresh press). The menus' screens get theirs from
+// MenuScreens; a screen outside the menus (the Moves page, MovesPage.h) keeps its own.
+class MenuPadRepeat
+{
+public:
+    // the DS buttons of this frame (active low, bits 0-11)
+    MenuPad step(melonDS::u32 mask);
+    // the buttons down now are not presses (the ones that opened a screen)
+    void swallow() { prevPressed = 0xFFF; }
+private:
+    melonDS::u32 prevPressed = 0;
+    int repeatDir = 0, repeatFrames = 0;
+};
+
 // RAM access for a screen's read() (emulator thread)
 class MenuReader
 {
@@ -508,7 +524,6 @@ private:
     void write32(melonDS::NDS* nds, melonDS::u32 off, melonDS::u32 v);
     void write16(melonDS::NDS* nds, melonDS::u32 off, melonDS::u16 v);
     Menu* screenFor(melonDS::u16 id);
-    MenuPad padStep(melonDS::u32 mask);
 
     bool enabled = true;
     melonDS::u32 box = 0;                // the live mailbox (0 = not found)
@@ -541,8 +556,7 @@ private:
     void pickTheme(bool forXMenu = false);
     bool rosa = false;
     // the pad: held directions repeat (18 frames, then every 5) when nothing paces them
-    melonDS::u32 prevPressed = 0;
-    int repeatDir = 0, repeatFrames = 0;
+    MenuPadRepeat padRepeat;          // the buttons of each frame as a MenuPad
     // touch
     bool pressOn = false;
     QPointF pressAt;

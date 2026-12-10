@@ -1,0 +1,93 @@
+/*
+    Duotone: the Moves screen's ROM files and party records (GPL-3.0, same as melonDS). What it is:
+    MovesRom.h.
+*/
+#include "MovesRom.h"
+
+#include <algorithm>
+
+#include "GameData.h"
+#include "NDS.h"
+#include "NDSCart.h"
+#include "PokeSprite.h"
+#include "duo_engine.h"
+
+using namespace melonDS;
+
+u32 MovesRom::FindParty(NDS* nds)
+{
+    const std::vector<u32> parties = GameData::FindParties(nds);
+    return parties.empty() ? 0 : 0x02000000 + parties.front();
+}
+
+void MovesRom::load(NDS* nds)
+{
+    auto* cart = nds->NDSCartSlot.GetCart();
+    const u8* r = cart ? cart->GetROM() : nullptr;
+    if (r == rom) return;
+    rom = r;
+    personal = learnsets = evolutions = nullptr;
+    personalLen = learnsetsLen = evolutionsLen = 0;
+    movePp.clear();
+    if (!r) return;
+    const u32 len = cart->GetROMLength();
+    personal = PokeSprite::RomFile(r, len, "a/0/1/6", personalLen);
+    learnsets = PokeSprite::RomFile(r, len, "a/0/1/8", learnsetsLen);
+    evolutions = PokeSprite::RomFile(r, len, "a/0/1/9", evolutionsLen);
+    // the move data (a/0/2/1, 36 bytes a move: +5 the PP; Duotone's tools/data/moves.py)
+    u32 n = 0;
+    if (const u8* narc = PokeSprite::RomFile(r, len, "a/0/2/1", n))
+        for (int i = 0; i < 1024; i++)
+        {
+            const std::vector<u8> m = PokeSprite::NarcMember(narc, n, i);
+            if (m.empty()) break;
+            movePp.push_back(m.size() > 5 ? m[5] : 0);
+        }
+}
+
+int MovesRom::basePp(int move) const
+{
+    if (move > 0 && move < int(movePp.size()) && movePp[move]) return movePp[move];
+    GameData::MoveInfo mi;
+    return GameData::Move(move, mi) ? mi.pp : 0;
+}
+
+bool MovesRom::readMon(NDS* nds, u32 record, int slot, MovesMon& m) const
+{
+    DuoMon d;
+    if (!InRAM(record) || !GameData::Record(nds, record, d, true) || !d.species || d.egg) return false;
+    m.valid = true;
+    m.record = record;
+    m.pid = d.pid;
+    m.slot = slot;
+    m.species = d.species;
+    m.form = d.form;
+    m.level = d.level;
+    m.name = GameData::Name(d.nickname, 11);
+    if (m.name.isEmpty()) m.name = GameData::SpeciesNamed(d.species);
+    for (int k = 0; k < 4; k++)
+    {
+        const int base = basePp(d.moves[k]);
+        m.known[k] = MoveKnown{d.moves[k], d.pp[k], base * (5 + d.pp_ups[k]) / 5};
+    }
+    return true;
+}
+
+std::vector<MoveRow> MovesRom::learnable(const MovesMon& m, int pick, int max) const
+{
+    std::vector<MoveRow> rows;
+    std::vector<DuoLearnable> out(size_t(std::max(0, max)));
+    const int n = duo_learnable(personal, personalLen, learnsets, learnsetsLen, evolutions, evolutionsLen, u16(m.species), u8(m.form),
+                                u8(m.level), out.data(), out.size());
+    for (int i = 0; i < std::min<int>(n, int(out.size())); i++) rows.push_back(MoveRow{out[i].mv, out[i].level, out[i].from});
+    // the move asked for (the Pocket Dimension's "!") first
+    if (pick)
+    {
+        auto it = std::find_if(rows.begin(), rows.end(), [&](const MoveRow& r) { return r.move == pick; });
+        const MoveRow r = it != rows.end() ? *it : MoveRow{pick, -1, 0};
+        if (it != rows.end()) rows.erase(it);
+        rows.insert(rows.begin(), r);
+    }
+    if (int(rows.size()) > max) rows.resize(size_t(max));
+    return rows;
+}

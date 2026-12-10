@@ -171,8 +171,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                 !(facts.gameSettings & NewGameSetup::NoLevelCap), !(facts.gameSettings & NewGameSetup::NoAffixes)))
             stateVersion++;
         if (const int cry = affixScreens.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the card's flip)
-        // the Moves screen (MovesScreen.h): the IRONMOVE mailbox's offers, anytime swaps, the skip hint
-        movesScreen.step(nds, routeDex.playerState(nds));
+        // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
+        moves.step(nds, routeDex.playerState(nds));
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -367,10 +367,10 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (wantFind != coop.finding()) { if (wantFind) coop.findStart(); else coop.findStop(); }
     }
     {
-        // our Pokemon's move offer in a battle: the partner's battle says who is choosing (MovesScreen::coopOffer)
+        // our Pokemon's move offer in a battle: the partner's battle says who is choosing (MoveOfferScreen::coopOffer)
         int species = 0;
         QString name;
-        movesScreen.coopOffer(species, name);
+        moves.offer.coopOffer(species, name);
         coop.setLearning(species, name.toStdString());
     }
     coop.frame(nds, onMap ? routeDex.playerState(nds) : 0);
@@ -967,7 +967,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
     o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
-    o["moves_screen"] = movesScreen.state();   // the Moves screen (MovesScreen.h; "moves" is the battle panel's four moves)
+    o["moves_screen"] = moves.state();   // the Moves screen (Moves.h; "moves" is the battle panel's four moves)
     o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
     o["opening"] = opening.state();         // the opening (OpeningScreen.h)
     QJsonObject bianca = story.deckState();   // Bianca's lesson (BiancaLesson.h, screen 96; StoryPages.h)

@@ -33,7 +33,7 @@
       the money / badges block.
 */
 #include "MenuScreens.h"
-#include "MovesScreen.h"
+#include "MovesPage.h"
 
 #include <QFile>
 #include <QImage>
@@ -751,7 +751,7 @@ private:
             out.push_back({"item_back", "Back", "", QColor(), true});
             return out;
         }
-        // Summary | Moves (the Moves screen, MovesScreen.h: changing moves any time) | Switch
+        // Summary | Moves (the Moves page, MovesPage.h: changing moves any time) | Switch
         Action sum{"summary", "Summary", "", t.accent(AccentPokemon), true, 0, 3};
         Action mv{"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, 3};
         Action sw{"switch", "Switch", "", QColor(), data.mons.size() > 1, 2, 3};
@@ -807,9 +807,9 @@ private:
         messageSticky = false;
         sent = key;
         if (key == "summary") { h.answer(CmdPartyLeave, u32(cursor), u32(CodeSummary)); return; }   // (our summary card draws itself over the game's)
-        if (key == "moves")   // the Moves screen over this one (MovesScreen.h); the party shows again when it closes
+        if (key == "moves")   // the Moves page over this one (MovesPage.h); the party shows again when it closes
         {
-            if (!m->egg && MenuReader::ram(data.party)) MovesScreen::AskAnytime(data.party + 8 + 220 * u32(cursor), cursor);
+            if (!m->egg && MenuReader::ram(data.party)) MovesPage::Ask(MovesRom::PartyRecord(data.party, cursor), cursor);
             h.redraw();
             return;
         }
