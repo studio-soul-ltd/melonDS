@@ -178,7 +178,7 @@ void IntroDream::release()
     discs.clear();
     discs.shrink_to_fit();
     motes.clear();
-    juniperGround = pokemonGround = Ground();
+    juniperGround = pokemonGround = figureGround = Ground();
     builtFor = QSize();
 }
 
@@ -494,6 +494,26 @@ QRectF IntroDream::paintProfessor(QPainter& p, int winW, int winH, const Talk& t
     p.restore();
     scale = k;
     return QRectF(x, y, img.width() * k / dpr, img.height() * k / dpr);
+}
+
+QRectF IntroDream::paintFigure(QPainter& p, int winW, int winH, const QImage& frame, int originX, long long shownMs, int& scale)
+{
+    scale = 0;
+    if (frame.isNull()) return QRectF();
+    const qreal W = winW, H = winH, dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    const int k = std::max(1, int(std::floor(H * 0.55 * dpr / frame.height())));
+    const qreal w = frame.width() * k / dpr, h = frame.height() * k / dpr, feetY = H * FeetRow;
+    const double e = EaseOut(double(shownMs) / SlideMs);
+    const qreal lift = (1 - e) * H * 0.06;
+    const qreal x = std::round((W / 2 - originX * k / dpr) * dpr) / dpr, y = std::round((feetY - h + lift) * dpr) / dpr;
+    p.save();
+    p.setOpacity(e);
+    drawGround(p, figureGround, QPointF(W / 2, feetY), h, dpr);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    p.drawImage(QRectF(x, y, w, h), frame);
+    p.restore();
+    scale = k;
+    return QRectF(x, y, w, h);
 }
 
 QRectF IntroDream::paintPokemon(QPainter& p, int winW, int winH, const Talk& talk, int& scale)

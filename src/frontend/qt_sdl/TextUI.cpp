@@ -3444,23 +3444,14 @@ void TextUI::paintGender(QPainter& p, int winW, int winH)
             p.drawLine(QPointF(0, topY), QPointF(W, topY));
             p.drawLine(QPointF(0, bottomY), QPointF(W, bottomY));
         }
-        const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-        // Nate / Rosa: the game's own intro picture (a still); Hugh: his battle sprite's intro
-        const QImage* img = alone <= 1 && !introArt[alone].isNull() ? &introArt[alone]
-                          : trainerFrame(alone, playAlone.elapsed(alone, now), now);
-        if (img)
-        {
-            // the whole figure (the ROM's battle sprite, 2026-12-02: was a bust of official art),
-            // ~70% of the height from just under the top line, whole device pixels per DS pixel;
-            // its battle intro plays once on entry, then it stands; the message box covers the feet
-            const int k = std::max(1, int(std::lround(H * 0.70 * dpr / img->height())));
-            p.save();
-            p.setClipRect(QRectF(0, 0, W, bottomY));
-            // (the intro picture is a tall full figure: its hair just under the top line)
-            const qreal y = img == &introArt[alone] ? topY + H * 0.02 : H * 0.10;
-            DrawSprite(p, *img, QPointF(W / 2 - img->width() * k / dpr / 2, y), k, dpr);
-            p.restore();
-        }
+        // Nate / Rosa: their battle sprite standing whole as Hugh's does (Playwright, 2026-12-10:
+        // their intro art moved to the name card), its battle intro once as it slides in, on the
+        // dream's light and shadow (IntroDream::paintFigure)
+        const long long ms = playAlone.elapsed(alone, now);
+        playerRect = QRectF();
+        playerScale = 0;
+        if (const QImage* img = trainerFrame(alone, ms, now))
+            playerRect = dream.paintFigure(p, winW, winH, *img, trainerAnim[alone].originX, ms, playerScale);
         return;
     }
     // the two panels and their chevron frames (mirrored), the grey line behind the busts
@@ -3510,9 +3501,9 @@ void TextUI::paintGender(QPainter& p, int winW, int winH)
     const long long pickedMs = playGender.elapsed(in.pre ? -1 : in.sel, now);
     for (int i = 0; i < 2; i++)
     {
-        // the game's own intro picture when the ROM has it (a still, as in the game), else the
-        // battle sprite playing its intro
-        const QImage* img = !introArt[i].isNull() ? &introArt[i] : trainerFrame(i, !in.pre && i == in.sel ? pickedMs : -1, now);
+        // the battle sprite playing its intro (Playwright, 2026-12-10: their intro art is the
+        // name card's portrait now)
+        const QImage* img = trainerFrame(i, !in.pre && i == in.sel ? pickedMs : -1, now);
         if (!img || genderAlpha[i] <= 0.001) continue;
         // the whole figure (the ROM's battle sprite, 2026-12-02: was a bust of official art), 58%
         // of the height (71% once picked) from just under the top line
@@ -3533,7 +3524,6 @@ void TextUI::paintGender(QPainter& p, int winW, int winH)
         // panel (measured from its resting picture, so the two meet with no jump at rest size)
         const qreal restH = img->height() * kRest / dpr, restMid = base.center().y();
         qreal dy = kf < kRest ? restMid + restH / 2 - dh : restMid - dh / 2;
-        if (img == &introArt[i]) dy = std::max(dy, topY + H * 0.015);   // (the tall intro picture: hair under the top line)
         p.save();
         // each stays on its own side: the upper half a little past the middle (the game's busts
         // overlap the frames there), the lower half inside its panel

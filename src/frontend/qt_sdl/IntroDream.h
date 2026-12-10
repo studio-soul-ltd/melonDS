@@ -81,6 +81,11 @@ public:
     // Juniper. Her rectangle as drawn (window pixels; empty: no picture) and the device pixels
     // per DS pixel in `scale`.
     QRectF paintProfessor(QPainter& p, int winW, int winH, const Talk& talk, int& scale);
+    // A trainer's battle sprite frame standing whole in the middle as Hugh's does (the player
+    // alone, 2026-12-10): whole device pixels, at most 55 % of the height, feet at DS row 133,
+    // sliding up and fading in over 0.45 s from shownMs, on the same light and shadow as Juniper.
+    // originX: its feet's x in the frame (DS pixels). Its rectangle as drawn and its scale.
+    QRectF paintFigure(QPainter& p, int winW, int winH, const QImage& frame, int originX, long long shownMs, int& scale);
     // Her Pokemon (after paintProfessor), with the ball's burst and flash. Its rectangle as drawn
     // (empty: not out) and its scale.
     QRectF paintPokemon(QPainter& p, int winW, int winH, const Talk& talk, int& scale);
@@ -124,7 +129,7 @@ private:
     QImage base, overlay;         // the graded town; the haze + vignette over the bokeh
     // a figure's light and shadow, drawn once for its height (window pixels) and pixel ratio
     struct Ground { QImage img; qreal h = 0, dpr = 0; };
-    Ground juniperGround, pokemonGround;
+    Ground juniperGround, pokemonGround, figureGround;
     static void drawGround(QPainter& p, Ground& g, QPointF feet, qreal h, qreal dpr, qreal scale = 1);
     std::vector<Disc> discs;
     std::vector<Mote> motes;
