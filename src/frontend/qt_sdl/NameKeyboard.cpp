@@ -359,7 +359,7 @@ void NameKeyboard::paintFull(QPainter& p, QRectF area)
     kh = std::min(kh, ku * 1.15);
     const qreal w = ku * units + gap, h = kh * rowCount + gap * (rowCount + 1);
     const QRectF board(area.center().x() - w / 2, area.top() + (area.height() - h) / 2, w, h);
-    PanelStyle::DuoCard(p, board.adjusted(-gap, -gap, gap, gap), std::max<qreal>(6, kh * 0.25), 235);
+    PanelStyle::DuoCard(p, board.adjusted(-gap, -gap, gap, gap), std::max<qreal>(6, kh * 0.25), cardAlpha);
 
     QFont f;
     PanelStyle::SetGameFont(f, int(kh * 0.46));

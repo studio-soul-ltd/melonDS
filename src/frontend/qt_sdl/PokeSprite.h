@@ -83,6 +83,11 @@ public:
     // BMD0 in a/1/6/8 that holds the texture is used. ARGB32 premultiplied, 1 texel = 1 pixel,
     // null when missing. Juniper herself is the archive's one MCSS set (24-30, ov294 0x21A3FA8).
     QImage introArt(int gender, bool dim = false) const;
+    // Professor Juniper as the game's intro draws her: the archive's MCSS set (a/1/6/8 24-30, the
+    // trainer fronts' format; she has no battle front: none of a/0/7/1's 188 is her). Body
+    // sequence `seq`: 0 her idle loop (116 steps: she tosses her Poke Ball and catches it), 2 a
+    // wave (148 steps), 1 a short pose. Frames as renderTrainer's; false = none readable.
+    bool introProfessor(int seq, Anim& out) const;
     // `img` cut to its non-clear pixels (null stays null)
     static QImage Trim(const QImage& img);
     // A texture of an NSBMD's TEX0 by name (+ "_pl" palette), formats 2 / 3 / 4 (2 / 4 / 8 bit
@@ -100,6 +105,10 @@ public:
     static const int Canvas = 256, OriginX = 128, OriginY = 176;
 
 private:
+    // the members of one MCSS set in a NARC (femaleSheet -1: none)
+    struct SetFiles { int sheet = -1, femaleSheet = -1, cellAnims = -1, puppets = -1, body = -1, cells = -1, pal = -1; };
+    // one body sequence of a set, every step drawn, repeats merged, cropped to its box
+    bool renderSet(const melonDS::u8* narc, melonDS::u32 len, const SetFiles& files, int seqIndex, Anim& out) const;
     bool renderSide(const melonDS::u8* narc, melonDS::u32 len, const Entries& e, int side, bool female,
                     bool shiny, Anim& out, bool trainer = false) const;
 

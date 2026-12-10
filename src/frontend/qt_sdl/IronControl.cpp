@@ -1053,6 +1053,13 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                     io["gender_log"] = gl;   // the last paints' (ms, size 0, size 1)
                     o["intro"] = io;
                 }
+                // Juniper's dream (IntroDream.h; tools/debug/intro_dream.py): up, its town is the
+                // prologue's picture, Juniper as painted on her talk (window pixels; null: not there)
+                if (in.dream)
+                    o["dream"] = QJsonObject{{"town", in.dreamTown},
+                                             {"juniper", in.juniperRect.isEmpty() ? QJsonValue()
+                                                 : QJsonValue(QJsonObject{{"x", in.juniperRect.x()}, {"y", in.juniperRect.y()}, {"w", in.juniperRect.width()},
+                                                                          {"h", in.juniperRect.height()}, {"scale", in.juniperScale}})}};
                 if (!in.rivalRect.isEmpty())   // Hugh as painted on his screens (tests: whole, inside the window)
                     o["rival"] = QJsonObject{{"x", in.rivalRect.x()}, {"y", in.rivalRect.y()}, {"w", in.rivalRect.width()},
                                              {"h", in.rivalRect.height()}, {"scale", in.rivalScale}};

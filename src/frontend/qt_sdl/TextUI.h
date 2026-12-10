@@ -29,6 +29,7 @@
 #include <QRect>
 #include <QString>
 
+#include "IntroDream.h"
 #include "NameKeyboard.h"
 
 #include "types.h"
@@ -95,6 +96,9 @@ public:
     struct IntroInfo { bool intro = false, choosing = false, input = false; int sel = 0, who = 0;
                        melonDS::u32 cmd = 0;
                        QRectF rivalRect; int rivalScale = 0;   // Hugh as last painted on his screens (window coordinates)
+                       // Juniper's dream (IntroDream.h): up, its backdrop is the prologue's town (not the stand-in),
+                       // Juniper as last painted (window coordinates; empty: not on screen) and her scale
+                       bool dream = false, dreamTown = false; QRectF juniperRect; int juniperScale = 0;
                        double genderK[2] = {0, 0};             // boy / girl screen: each character's size as last painted (device pixels per picture pixel; fractional mid-tween)
                        std::vector<std::array<double, 3>> genderLog;   // ...the last paints' (ms, size 0, size 1) (tests: the tween frame by frame)
                        QRectF area, message, keyboard;          // as last painted: the text's area, the message box, the name keyboard (window coordinates; tests)
@@ -128,6 +132,8 @@ public:
         return o;
     }
     void setPlayerState(melonDS::u32 ps) { playerStateNow = ps; }
+    // the town behind Juniper's dream: OpeningScreen::townPicture(), each frame (emulator thread)
+    void setDreamTown(const QImage& town) { std::lock_guard<std::mutex> lock(mutex); dream.setTown(town); }
     // A shop's talk (2026-12-03, the lead: "only our text system in the shop"): our shop page is up
     // or the clerk's script still runs after it (AppShell latches it). Meanwhile the game's
     // text window, its frame and the speech tail (the top screen's BG1-3 + OBJ) are hidden whole;
@@ -263,6 +269,19 @@ private:
     // and fading in), pixel-sharp at a whole-pixel scale, feet above the message box.
     void paintRival(QPainter& p, int winW, int winH);
     void paintRivalBackdrop(QPainter& p, int winW, int winH, long long now);
+    // Juniper's dream (IntroDream.h): her own talk (who 3), the player alone (who 1) and the
+    // player's name card are on it; dreamScene says so
+    bool dreamScene() const
+    {
+        return (state.intro.valid && (state.intro.who == 3 || state.intro.who == 1))
+            || (state.naming.valid && !state.naming.rival && !state.naming.species);
+    }
+    static bool DreamKey(const QString& sceneKey) { return sceneKey == "I3-0" || sceneKey.startsWith("I1-") || sceneKey == "N1"; }
+    void paintDreamBackdrop(QPainter& p, int winW, int winH);
+    void paintDream(QPainter& p, int winW, int winH);   // her talk: the backdrop and Juniper
+    IntroDream dream;                                   // painting thread, mutex held (setDreamTown: the emulator thread, under it too)
+    QRectF juniperRect;                                 // as last painted (tests)
+    int juniperScale = 0;
     bool rivalScene() const { return (state.intro.valid && state.intro.who == 2) || (state.naming.valid && state.naming.rival); }
     QImage rivalBase, rivalTile;                  // painting thread: the backdrop's gradient + vignette, one checker tile (per window size)
     qreal rivalTileDpr = 0;
@@ -384,6 +403,9 @@ private:
     // the battle sprite (the name card keeps the small sprite; Hugh has no intro art). Null = the
     // ROM lacks it: the battle sprite as before.
     QImage romIntroArt[2], introArt[2];
+    // Juniper's own picture from the intro (PokeSprite::introProfessor: [0] her wave, played once
+    // on entry, [1] her idle loop), handed to the dream in syncRomPictures
+    PokeSprite::Anim romJuniper[2];
     // Plays a trainer's intro once from when its key (who / which side is picked) changes or the
     // screen comes back after a gap; painting thread.
     struct PlayOnce
@@ -398,6 +420,7 @@ private:
         }
     };
     PlayOnce playGender, playAlone, playCard;
+    PlayOnce playDream, dreamUp;   // Juniper's entrance (again after a gap, as Hugh's); the dream's bloom
     long long spriteUntilMs = 0;   // a trainer's intro is playing until then: version() keeps changing
     // trainer `who`'s frame `ms` into its intro (< 0: the last, the standing pose); null = none.
     // Arms spriteUntilMs while it plays.

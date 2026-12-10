@@ -571,6 +571,8 @@ void TextUI::renderRomPictures(NDS* nds)
     std::lock_guard<std::mutex> lock(mutex);
     for (int i = 0; i < 3; i++) { romPortrait[i] = portrait[i]; romTrainer[i] = trainer[i]; }
     for (int g = 0; g < 2; g++) romIntroArt[g] = art[g];
+    ps.introProfessor(2, romJuniper[0]);   // her wave (played once as she comes in)
+    ps.introProfessor(0, romJuniper[1]);   // her idle loop
     for (int set = 0; set < 2; set++)
         for (int i = 0; i < 3; i++) { romMon[set][i] = mon[set][i]; romMonAnim[set][i] = monLoop[set][i]; romMore[set][i] = more[set][i]; }
     romPicsVer++;
@@ -585,6 +587,7 @@ void TextUI::syncRomPictures()
     for (int i = 0; i < 3; i++) { portraits[i] = romPortrait[i]; trainerAnim[i] = romTrainer[i]; }
     for (int set = 0; set < 2; set++) for (int k = 0; k < 3; k++) monMore[set][k] = romMore[set][k];
     for (int g = 0; g < 2; g++) introArt[g] = romIntroArt[g];
+    dream.setProfessor(romJuniper[0], romJuniper[1]);
     for (int set = 0; set < 2; set++)
         for (int i = 0; i < 3; i++) monAnim[set][i] = romMonAnim[set][i];
     bustCache.clear();
@@ -1190,7 +1193,7 @@ u32 TextUI::version(u32& popups)
     std::lock_guard<std::mutex> lock(mutex);
     if (starterNextMs && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() >= starterNextMs)
         ++stateVersion;   // a starter's / gift's idle loop shows its next frame
-    if (genderAnimating || starterAnimating || fading || rivalScene()) ++stateVersion;   // (Hugh's moving backdrop)
+    if (genderAnimating || starterAnimating || fading || rivalScene() || dreamScene()) ++stateVersion;   // (Hugh's / the dream's moving backdrop)
     if (fieldPopups.animating()) ++popupTick;   // the popups' rays / fades / balls: their own tick
     if (spriteUntilMs && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() < spriteUntilMs)
         ++stateVersion;   // a trainer's intro is playing   // a portrait or a scene is fading: redraw every frame
@@ -1233,7 +1236,8 @@ bool TextUI::selectionNoLock() const
     // (the name screen too, 2026-11-28: its keyboard needs the room, and the controls' buttons
     // would only type through the game's own small keyboard)
     // (Hugh's screens too, 2026-12-03: the backdrop and Hugh fill the window, a tap anywhere is A)
-    return state.starter.valid || (state.intro.valid && (state.intro.who == 0 || state.intro.who == 2)) || state.naming.valid;
+    // (Juniper's dream too, 2026-12-10: the town and Juniper fill the window, a tap anywhere is A)
+    return state.starter.valid || (state.intro.valid && (state.intro.who == 0 || state.intro.who >= 2)) || state.naming.valid;
 }
 
 bool TextUI::tapAnywhere()
@@ -1981,7 +1985,10 @@ void TextUI::paint(QPainter& p, int winW, int winH)
 // The new-game screens (boy / girl, a character alone, the name card, Hugh) change with a
 // dip through black like the game's own scene changes: the old one fades out (FadeOutMs),
 // the new one fades in (FadeInMs). Into and out of the game's own screens they cross-fade.
-namespace { const int FadeOutMs = 200, FadeInMs = 260; }
+namespace { const int FadeOutMs = 200, FadeInMs = 260;
+// Juniper's dream ending (back to the game: the flight to Mom, or the game's own movie): it whitens
+// to the dream's pastel, then the pastel clears off the game (mockup 3, card ub0etf90)
+const int DreamWhitenMs = 600, DreamClearMs = 400; }
 namespace
 {
 // A species' name from the reader's tables, `fallback` when they don't have it.
@@ -2019,29 +2026,42 @@ void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
 
     const int ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(now - fadeStart).count();
     const bool fromGame = fadeOldKey.isEmpty(), toGame = key.isEmpty();
-    const int outMs = fromGame ? 0 : toGame ? FadeOutMs + FadeInMs / 2 : FadeOutMs;
+    // the dream's own changes dip to its pastel, not to black; leaving it whitens
+    const bool whiten = toGame && DreamKey(fadeOldKey);
+    QColor dip = DreamKey(fadeOldKey) && DreamKey(key) ? IntroDream::Wash() : QColor(0, 0, 0);
+    const int outMs = fromGame ? 0 : whiten ? DreamWhitenMs : toGame ? FadeOutMs + FadeInMs / 2 : FadeOutMs;
     p.save();
     if (ms < outMs)
     {
-        // the old scene: to black, or (back to the game) see-through
+        // the old scene: to black (the dream: to its pastel), or (back to the game) see-through
         qreal t = qreal(ms) / outMs;
-        if (toGame) paintScene(p, winW, winH, safe);   // the game's text windows under it (the game's own are cut out)
+        if (toGame && !whiten) paintScene(p, winW, winH, safe);   // the game's text windows under it (the game's own are cut out)
         State cur = state;
         state = fadeOld;
-        if (toGame) p.setOpacity(1 - t * t);
+        if (toGame && !whiten) p.setOpacity(1 - t * t);
         paintScene(p, winW, winH, safe);
         state = cur;
         p.setOpacity(1);
-        if (!toGame) p.fillRect(QRectF(0, 0, winW, winH), QColor(0, 0, 0, int(255 * t)));
+        if (whiten) { dip = IntroDream::Wash(); dip.setAlphaF(1 - (1 - t) * (1 - t)); p.fillRect(QRectF(0, 0, winW, winH), dip); }
+        else if (!toGame) { dip.setAlphaF(t); p.fillRect(QRectF(0, 0, winW, winH), dip); }
+    }
+    else if (whiten && ms < outMs + DreamClearMs)
+    {
+        // the game under the dream's pastel, clearing
+        const qreal t = qreal(ms - outMs) / DreamClearMs;
+        paintScene(p, winW, winH, safe);
+        dip = IntroDream::Wash();
+        dip.setAlphaF((1 - t) * (1 - t));
+        p.fillRect(QRectF(0, 0, winW, winH), dip);
     }
     else if (!toGame && ms < outMs + FadeInMs)
     {
-        // the new scene: from black, or (from the game) from see-through
+        // the new scene: from black (or the dream's pastel), or (from the game) from see-through
         qreal t = qreal(ms - outMs) / FadeInMs;
         if (fromGame) p.setOpacity(t);
         paintScene(p, winW, winH, safe);
         p.setOpacity(1);
-        if (!fromGame) p.fillRect(QRectF(0, 0, winW, winH), QColor(0, 0, 0, int(255 * (1 - t) * (1 - t))));
+        if (!fromGame) { dip.setAlphaF((1 - t) * (1 - t)); p.fillRect(QRectF(0, 0, winW, winH), dip); }
     }
     else
     {
@@ -2085,6 +2105,11 @@ void TextUI::paintScene(QPainter& p, int winW, int winH, const QRectF& safe)
         {
             const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             paintRivalBackdrop(p, winW, winH, nowMs);   // Hugh's red, behind his name card
+            fullBackdrop = true;
+        }
+        else if (dreamScene() && state.naming.valid)
+        {
+            paintDreamBackdrop(p, winW, winH);   // the player's name card: in Juniper's dream
             fullBackdrop = true;
         }
         else if (state.naming.valid)
@@ -2872,6 +2897,9 @@ bool TextUI::readIntro(NDS* nds, Intro& in)
     else if (cmd >= IntroRivalNaming && cmd <= IntroRivalConfirm) in.who = 2;
     else if (cmd >= IntroRivalAsk && cmd <= IntroRivalAskEnd) in.who = 2;
     else if (cmd >= IntroPlayerNamed && cmd < IntroRivalAsk) in.who = 1;   // "So your name's ...!"
+    // the rest of the script is the professor's own talk: our dream (IntroDream.h, card ub0etf90);
+    // only with the choice cut, so an uncut ROM keeps the game's screens
+    else if (choiceCut) in.who = 3;
     else return false;
     in.valid = true;
     // +0x44 is the choosing command's own scratch (later commands reuse it): once the choice is
@@ -3048,6 +3076,9 @@ TextUI::IntroInfo TextUI::introInfo()
     i.cmd = lastIntroCmd;
     if (state.starter.valid) { i.choiceSet = state.starter.set; i.choiceSel = state.starter.sel; i.choiceStep = state.starter.step; i.choiceChosen = state.starter.chosen; i.choiceOpen = descOpen; }
     if (rivalScene()) { i.rivalRect = rivalSprite; i.rivalScale = rivalScale; }
+    i.dream = dreamScene();
+    i.dreamTown = dream.hasTown();
+    if (state.intro.valid && state.intro.who == 3) { i.juniperRect = juniperRect; i.juniperScale = juniperScale; }
     i.genderK[0] = genderK[0]; i.genderK[1] = genderK[1];
     i.genderLog.assign(genderLog.begin(), genderLog.end());
     i.area = safeRect.isEmpty() ? QRectF(0, 0, paintW, paintH) : safeRect;
@@ -3351,15 +3382,12 @@ void TextUI::paintGender(QPainter& p, int winW, int winH)
     const qreal topY = H * 0.075, bottomY = H * 0.925, tipY = (topY + bottomY) / 2, panelBottom = bottomY;
     (void)lineY;
     if (alone == 2) { paintRival(p, winW, winH); return; }   // Hugh: our own red screen
+    if (in.who == 3) { paintDream(p, winW, winH); return; }   // Juniper's own talk: the dream
     if (alone >= 0)
     {
-        // one character: a full-width checkered panel between the white lines, the character in the middle
-        QPainterPath panel;
-        panel.addRect(QRectF(0, topY, W, bottomY - topY));
-        checker(panel, false);
-        p.setPen(borderPen);
-        p.drawLine(QPointF(0, topY), QPointF(W, topY));
-        p.drawLine(QPointF(0, bottomY), QPointF(W, bottomY));
+        // one character, in the middle of Juniper's dream (2026-12-10, card ub0etf90; was a
+        // full-width checkered panel between white lines, which the boy / girl screen keeps)
+        paintDreamBackdrop(p, winW, winH);
         const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
         // Nate / Rosa: the game's own intro picture (a still); Hugh: his battle sprite's intro
         const QImage* img = alone <= 1 && !introArt[alone].isNull() ? &introArt[alone]
@@ -3599,6 +3627,22 @@ void TextUI::paintRivalBackdrop(QPainter& p, int winW, int winH, long long now)
         p.drawLine(QPointF(0, bottomY), QPointF(W, bottomY));
     }
     p.restore();
+}
+
+void TextUI::paintDreamBackdrop(QPainter& p, int winW, int winH)
+{
+    syncRomPictures();
+    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    // the bloom only as the dream first comes (not between its own screens)
+    dream.paintBackdrop(p, winW, winH, dreamUp.elapsed(0, now), now);
+}
+
+void TextUI::paintDream(QPainter& p, int winW, int winH)
+{
+    paintDreamBackdrop(p, winW, winH);
+    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    // her entrance from when her talk shows (again after a gap: back from a name screen)
+    juniperRect = dream.paintProfessor(p, winW, winH, playDream.elapsed(3, now), juniperScale);
 }
 
 void TextUI::paintRival(QPainter& p, int winW, int winH)
@@ -4558,6 +4602,7 @@ void TextUI::paintNamingBackdrop(QPainter& p, int winW, int winH)
         paintRivalBackdrop(p, winW, winH, nowMs);
         return;
     }
+    if (dreamScene()) { paintDreamBackdrop(p, winW, winH); return; }   // the player's: in Juniper's dream
     QLinearGradient bg(0, 0, 0, winH);
     bg.setColorAt(0, QColor(40, 84, 150));
     bg.setColorAt(0.4, QColor(22, 28, 44));
@@ -4664,5 +4709,6 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     const QString hint = keyboard.padShown() ? "A type  B delete  L shift  R symbols  START OK" : "Type, or click the keys below";
     p.drawText(QRectF(left, field.bottom() + 2 * s, right - left, 12 * s), Qt::AlignLeft | Qt::AlignVCenter, hint);
     // the keyboard: below the card, to the window's foot
+    keyboard.setCardAlpha(dreamScene() ? 150 : 235);   // (frosted over Juniper's dream: the mockup's)
     keyboard.paint(p, QRectF(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin));
 }

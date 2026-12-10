@@ -401,22 +401,54 @@ std::vector<u8> PokeSprite::NarcMember(const u8* narc, u32 len, int index)
 bool PokeSprite::renderSide(const u8* narc, u32 len, const Entries& e, int side, bool female, bool shiny, Anim& out,
                             bool trainer) const
 {
-    out = Anim();
     // a Pokemon's side: +2 sheet (+3 female), +4 NCER, +5 NANR, +6 NMCR, +7 NMAR, +8 NCEC;
     // a trainer's 8 files: +1 sheet, +2 NCER, +3 NANR, +4 NMCR, +5 NMAR, +6 NCEC, +7 NCLR
     // (tools/data/pokegra.py _TRAINER_ROLES): the sheet one file earlier, the rest two
     const int base = trainer ? e.base - 2 : e.base + 9 * side;
+    SetFiles f;
+    f.sheet = trainer ? e.base + 1 : base + 2;
+    f.femaleSheet = female && !trainer ? base + 3 : -1;
+    f.cellAnims = base + 5;
+    f.puppets = base + 6;
+    f.body = base + 7;
+    f.cells = base + 8;
+    f.pal = shiny ? e.shiny : e.pal;
+    return renderSet(narc, len, f, 0, out);   // body sequence 0: the battle idle loop (a trainer's intro)
+}
+
+bool PokeSprite::introProfessor(int seq, Anim& out) const
+{
+    out = Anim();
+    u32 len = 0;
+    const u8* narc = romFile("a/1/6/8", len);
+    if (!narc) return false;
+    // the intro archive's one MCSS set (ov294 0x21A3FA8), found 2026-12-10 by drawing it:
+    // 24 NANR, 25 sheet, 26 NCEC, 27 NCER (unused here, as for every set), 28 NCLR, 29 NMAR, 30 NMCR
+    SetFiles f;
+    f.sheet = 25;
+    f.cellAnims = 24;
+    f.puppets = 30;
+    f.body = 29;
+    f.cells = 26;
+    f.pal = 28;
+    return renderSet(narc, len, f, seq, out);
+}
+
+bool PokeSprite::renderSet(const u8* narc, u32 len, const SetFiles& files, int seqIndex, Anim& out) const
+{
+    out = Anim();
     std::vector<u8> sheetFile;
-    if (female && !trainer) sheetFile = NarcMember(narc, len, base + 3);   // the female sheet, when there is one
-    if (sheetFile.empty()) sheetFile = NarcMember(narc, len, trainer ? e.base + 1 : base + 2);
+    if (files.femaleSheet >= 0) sheetFile = NarcMember(narc, len, files.femaleSheet);   // the female sheet, when there is one
+    if (sheetFile.empty()) sheetFile = NarcMember(narc, len, files.sheet);
     Sheet sheet;
     QRgb pal[16];
     std::vector<Seq> cellAnims, body;
     std::vector<std::vector<Node>> puppets;
     std::vector<std::vector<Rect>> cells;
-    if (!Ncgr(sheetFile, sheet) || !Nclr(NarcMember(narc, len, shiny ? e.shiny : e.pal), pal)
-        || !AnimBank(NarcMember(narc, len, base + 5), cellAnims) || !Nmcr(NarcMember(narc, len, base + 6), puppets)
-        || !AnimBank(NarcMember(narc, len, base + 7), body) || !Ncec(NarcMember(narc, len, base + 8), cells) || body.empty())
+    if (!Ncgr(sheetFile, sheet) || !Nclr(NarcMember(narc, len, files.pal), pal)
+        || !AnimBank(NarcMember(narc, len, files.cellAnims), cellAnims) || !Nmcr(NarcMember(narc, len, files.puppets), puppets)
+        || !AnimBank(NarcMember(narc, len, files.body), body) || !Ncec(NarcMember(narc, len, files.cells), cells)
+        || seqIndex < 0 || seqIndex >= (int)body.size())
         return false;
 
     // a flipbook: the PILF block after the CHAR block (flipbook.cpp's layout)
@@ -459,7 +491,7 @@ bool PokeSprite::renderSide(const u8* narc, u32 len, const Entries& e, int side,
         if (flip.total <= 0) flip.steps.clear();
     }
 
-    const Seq& seq = body[0];   // the battle idle loop
+    const Seq& seq = body[seqIndex];
     const int total = !flip.steps.empty() ? flip.total : std::max(1, seq.total);
     const int N = Canvas;
     std::vector<std::vector<u8>> uniq;

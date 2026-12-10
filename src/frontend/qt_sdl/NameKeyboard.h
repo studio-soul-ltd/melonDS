@@ -70,6 +70,8 @@ public:
     // painting (painting thread) in `area`: a PC's keys on a DuoCard of their own, a phone's
     // flat ones on the caller's card (PhoneNameCard's keys rect: 194 design pixels tall)
     void paint(QPainter& p, QRectF area);
+    // the PC keys' card's opacity (0-255): 235, or see-through over Juniper's dream (TextUI)
+    void setCardAlpha(int alpha) { cardAlpha = alpha; }
     void clearRects() { rects.clear(); }
     void shiftRects(QPointF by);
     void restoreRects(const Rects& keys) { rects = keys; }
@@ -85,6 +87,7 @@ public:
     Info info() const { return {page, sel, padOn, isFlat, rects}; }
 
 private:
+    int cardAlpha = 235;   // setCardAlpha
     // One key: row, x from / to (units), code: >= 0 a character, else Delete / OK / Shift,
     // Page - p = show page p. Characters go into `typed` as a PC keyboard's do.
     struct Cell { int row; qreal x0, x1; int code; };

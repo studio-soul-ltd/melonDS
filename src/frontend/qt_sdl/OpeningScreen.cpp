@@ -110,6 +110,17 @@ void OpeningScreen::close(bool fade)
     host.redraw();
 }
 
+// Juniper's dream (IntroDream.h, Duotone card ub0etf90) shows the town out of focus: the picture
+// at 6 s of the prologue (over Aspertia's streets, its lamps lit; Playwright's mockup), or the
+// latest one until then (an opening skipped to its choice ends on the overlook)
+void OpeningScreen::keepTown()
+{
+    const float TownAt = 6;
+    if (shown.image.isNull() || townKept) return;
+    town = shown.image;   // (shared, not copied)
+    townKept = shown.t >= TownAt;
+}
+
 void OpeningScreen::frame(const AppFrame& f)
 {
     if (!envTried && !host.dataDir().empty())
@@ -152,6 +163,8 @@ void OpeningScreen::frame(const AppFrame& f)
             rom = romNow;
             fadeClock.invalidate();
             shown = Opening::Answer();
+            town = QImage();
+            townKept = false;
             Opening::Start(link);
             IronDebug::Event(f.instance, "panel", "opening: %s", file.toUtf8().constData());
         }
@@ -178,6 +191,7 @@ void OpeningScreen::frame(const AppFrame& f)
         cues.swap(link->cues);
         shown = link->answer;
     }
+    keepTown();
     // the timeline's music, on the app's own account (the game's fades under it). Only a frame's
     // last cue counts (a skip hands over every cue it jumped past; each play would load a
     // sequence only for the next to replace it)

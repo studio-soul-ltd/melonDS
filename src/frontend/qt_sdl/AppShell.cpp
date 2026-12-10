@@ -261,6 +261,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (onMap && (menus.shopUp() || textUI.shopOpener())) shopTalk = true;
     else if (shopTalk && (!onMap || !facts.fieldEvent)) shopTalk = false;
     textUI.setShopTalk(shopTalk);
+    textUI.setDreamTown(this->opening.townPicture());   // the town behind Juniper's dream (IntroDream.h)
     textUI.frame(nds, ((!s.inBattle && !s.battleLoaded) || caught.frameEnabled()) && !training.active());
     {
         const u32 cv = caught.version();

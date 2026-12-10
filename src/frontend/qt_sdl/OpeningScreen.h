@@ -53,6 +53,10 @@ public:
     // Who was picked in the last opening that ran to its end (None: no choice, not picked, failed,
     // stopped, or one is still busy). The new game reads it once busy() is over.
     Opening::Role lastPick() const { return busy() ? Opening::Role::None : endedPick; }
+    // The town as the last opening showed it, for Juniper's dream (IntroDream.h): its picture at
+    // TownAt seconds (the prologue's view over Aspertia), else its last one (skipped past it).
+    // Null until an opening has drawn one; a new opening forgets it.
+    QImage townPicture() const { return town; }
 
     void frame(const AppFrame& f) override;   // starts what was asked, the clock, music, the end
     // While up every DS button is its own: Start skips, Left / Right + A pick at the choice
@@ -118,6 +122,9 @@ private:
     QString spotKey;                       // what `spot` was drawn for (window, spot, colour): redrawn only when it changes
     bool logoTried = false;
     bool envTried = false;                 // IRON_OPENING_FILE was looked at
+    QImage town;                           // townPicture()
+    bool townKept = false;                 // ...taken at TownAt (later pictures don't replace it)
+    void keepTown();                       // frame(): takes the picture for townPicture()
 };
 
 #endif

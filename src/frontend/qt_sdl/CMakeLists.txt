@@ -68,6 +68,7 @@ set(SOURCES_QT_SDL
     RouteDex.cpp
     PlaceBanner.cpp
     TextUI.cpp
+    IntroDream.cpp
     NameKeyboard.cpp
     PhoneNameCard.cpp
     FieldPopups.cpp
