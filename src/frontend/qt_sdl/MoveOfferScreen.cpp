@@ -20,7 +20,6 @@ namespace
 const u32 KeyA = 1u << 0, KeyB = 1u << 1, KeyRight = 1u << 4, KeyLeft = 1u << 5, KeyUp = 1u << 6, KeyDown = 1u << 7;
 // the hint's story variable (src/events_vars.json; DsRam.h StoryVar)
 const u32 HintVar = 0x4080;
-const qint64 HintMs = 4500;
 
 qint64 Now() { return QDateTime::currentMSecsSinceEpoch(); }
 }
@@ -176,15 +175,17 @@ bool MoveOfferScreen::key(int qtKey, const QString& text)
 
 void MoveOfferScreen::addState(QJsonObject& o) const
 {
-    o["visible"] = visible();
-    o["card"] = cardUp();
     o["battle_panel"] = link.waiting() && !cardUp();   // (the battle panel shows it: BattlePanel::showsSide)
     o["sel"] = sel;
     o["say"] = sayLine();
     o["hint"] = QJsonObject{{"var", hintVar}, {"text", hintText}, {"shown", hintAt >= 0 && Now() - hintAt < HintMs}, {"pending_write", hintWrite}};
+}
+
+QJsonArray MoveOfferScreen::hitsJson() const
+{
     QJsonArray hs;
     for (const Hit& h : hits) hs.append(QJsonArray{int(h.r.x()), int(h.r.y()), int(h.r.width()), int(h.r.height()), h.id});
-    o["hits"] = hs;
+    return hs;
 }
 
 QString MoveOfferScreen::act(const QJsonObject& a)

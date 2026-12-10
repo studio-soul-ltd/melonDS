@@ -61,6 +61,12 @@ inline QString SpeciesNamed(int id)
     return name.isEmpty() ? QString("#%1").arg(id) : name;
 }
 inline QString MoveName(int id) { return Text(DUO_TEXT_MOVE, id); }
+// a move's name, else "Move 488" (no name in the data)
+inline QString MoveNamed(int id)
+{
+    const QString name = MoveName(id);
+    return name.isEmpty() ? QString("Move %1").arg(id) : name;
+}
 inline QString ItemName(int id) { return Text(DUO_TEXT_ITEM, id); }
 inline QString AbilityName(int id) { return Text(DUO_TEXT_ABILITY, id); }
 inline QString TypeName(int id) { return Text(DUO_TEXT_TYPE, id); }

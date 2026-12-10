@@ -33,7 +33,7 @@
       the money / badges block.
 */
 #include "MenuScreens.h"
-#include "MovesPage.h"
+#include "MovesRom.h"
 
 #include <QFile>
 #include <QImage>
@@ -170,7 +170,6 @@ PartyDb& Db()
 // names from the game data reader, with a stand-in when the tables don't have one
 QString Or(const QString& s, const QString& fallback) { return s.isEmpty() ? fallback : s; }
 QString ItemNamed(int item) { return Or(GameData::ItemName(item), QString("Item %1").arg(item)); }
-QString MoveNamed(int move) { return Or(GameData::MoveName(move), QString("Move %1").arg(move)); }
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 
@@ -762,7 +761,7 @@ private:
             for (int code : fieldCodes(*m))
             {
                 const Skill* s = SkillForCode(code);
-                Action a{s->key, MoveNamed(s->move), "Field moves", t.accent(AccentBag), true};   // (the mock-up: blue)
+                Action a{s->key, GameData::MoveNamed(s->move), "Field moves", t.accent(AccentBag), true};   // (the mock-up: blue)
                 out.push_back(a);
             }
         if (!m->egg) out.push_back({"item", m->item ? "Held item · " + ItemNamed(m->item) : "Held item · Give", "Held item", t.accent(AccentTrainer), true});
@@ -809,7 +808,7 @@ private:
         if (key == "summary") { h.answer(CmdPartyLeave, u32(cursor), u32(CodeSummary)); return; }   // (our summary card draws itself over the game's)
         if (key == "moves")   // the Moves page over this one (MovesPage.h); the party shows again when it closes
         {
-            if (!m->egg && MenuReader::ram(data.party)) MovesPage::Ask(MovesRom::PartyRecord(data.party, cursor), cursor);
+            if (!m->egg && MenuReader::ram(data.party)) h.openMovesPage(MovesRom::PartyRecord(data.party, cursor), cursor);
             h.redraw();
             return;
         }
@@ -824,7 +823,7 @@ private:
             {
                 if (s.code == ShareMilk || s.code == ShareSoft) { sharing = cursor; zone = Cards; message = Db().expand(17, {}); messageSticky = true; h.redraw(); return; }
                 const int line = data.checks[s.code - SkillFirst];
-                if (line) { message = Db().expand(line, {MoveNamed(s.move)}); h.redraw(); return; }
+                if (line) { message = Db().expand(line, {GameData::MoveNamed(s.move)}); h.redraw(); return; }
                 if (s.code == 15)
                 {
                     // Fly: our Town Map in its fly mode over this screen (uncovered() sends the place
@@ -943,7 +942,7 @@ private:
         if (result != PResultMessage) return;
         if (line == 45) message = db.expand(line, {who, QString::number(amount)});
         else if (line == 65) message = db.expand(line, {who, ItemNamed(item), ItemNamed(askItem)});
-        else if (line == 171) { const Skill* s = SkillForCode(amount); message = db.expand(line, {s ? MoveNamed(s->move) : QString()}); }
+        else if (line == 171) { const Skill* s = SkillForCode(amount); message = db.expand(line, {s ? GameData::MoveNamed(s->move) : QString()}); }
         else message = db.expand(line, {who, ItemNamed(item)});
         if (data.mode == PickGive && (line == 92 || line == 65)) { pickDone = true; messageSticky = true; }
         if (line == 92 || line == 65 || line == 63) itemMenu = false;
@@ -1173,7 +1172,7 @@ private:
             typeBadge(p, c, QRectF(r.left() + pad, r.top() + c.u(34), c.u(64), c.u(22)), m.kind);
             Font(p, c, 16);
             Text(p, QRectF(r.left() + pad + c.u(70), r.top() + c.u(30), r.width() - 2 * pad - c.u(70), c.u(32)), Qt::AlignLeft | Qt::AlignVCenter,
-                 QString("%1 %2").arg(ItemNamed(data.item), MoveNamed(mv)), t.text);
+                 QString("%1 %2").arg(ItemNamed(data.item), GameData::MoveNamed(mv)), t.text);
             Font(p, c, 10);
             const QString nums = QString("Power %1 · Accuracy %2 · PP %3").arg(m.power ? QString::number(m.power) : QString("—"),
                                                                             m.accuracy ? QString::number(m.accuracy) : QString("—")).arg(m.pp);

@@ -21,6 +21,7 @@
 #ifndef MOVEOFFERSCREEN_H
 #define MOVEOFFERSCREEN_H
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QPainter>
 #include <QRectF>
@@ -31,7 +32,7 @@
 
 #include "AppScreen.h"
 #include "BattleSide.h"
-#include "MenuScreens.h"
+#include "MenuPad.h"
 #include "MoveOfferLink.h"
 #include "types.h"
 
@@ -70,6 +71,7 @@ public:
     bool takesEveryTap() const override { return cardUp(); }
     bool hidesControls(const AppView& v) const override { (void)v; return cardUp(); }
     AppArea area() const override { return AppArea::Window; }
+    // (both only grow, so their sum changes whenever either does)
     melonDS::u32 version() const override { return ver + link.changes(); }
     bool animating() override;
     void beginPaint(const AppView& v) override;
@@ -82,7 +84,8 @@ public:
     bool key(int qtKey, const QString& text) override;
 
     // the control port (Moves.h puts the parts' fields together under state.moves_screen)
-    void addState(QJsonObject& o) const;    // sel, say, hint, card, battle_panel, visible; hits when the card is up
+    void addState(QJsonObject& o) const;    // its own keys: sel, say, hint, battle_panel
+    QJsonArray hitsJson() const;            // the card's parts as last painted ([x, y, w, h, id] each)
     QString act(const QJsonObject& a) override;   // select, learn, skip, hint_reset, pad; "" done, else why not
 
 private:
@@ -92,6 +95,7 @@ private:
     void paintCard(QPainter& p, const AppView& v);
     void paintHint(QPainter& p, const AppView& v);
     QString sayLine() const;                // "X forgets Y and learns Z."
+    static constexpr qint64 HintMs = 4500;  // the skip hint's time on screen
 
     AppShellHost& host;
     MoveOfferLink& link;

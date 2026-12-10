@@ -14,6 +14,7 @@
 
 #include "BattleDraw.h"
 #include "GameData.h"
+#include "MenuScreens.h"
 #include "MovesDraw.h"
 #include "PanelStyle.h"
 
@@ -43,6 +44,13 @@ OfferGeom offerGeom(const QRectF& panel, qreal k)
     g.skip = P(284, 452, 116, 58);
     return g;
 }
+
+// a type's pill: the type's colour, its name in capitals
+void TypePill(QPainter& p, const QRectF& r, int type, qreal k)
+{
+    p.fillPath(RoundBox(r, 6 * k), TypeColour(type));
+    WText(p, r, Qt::AlignCenter, GameData::TypeName(type).toUpper(), 11 * k, Qt::white, false);
+}
 }
 
 // --- the offer's panel ---------------------------------------------------------------------------
@@ -64,8 +72,8 @@ QString MoveOfferScreen::sayLine() const
     const MoveOfferLink::Offer& offer = link.current();
     const int forget = sel >= 0 && sel < 4 ? mon.known[sel].move : 0;
     if (!offer.move) return {};
-    if (!forget) return QString("%1 learns %2.").arg(mon.name, MoveNamed(offer.move));
-    return QString("%1 forgets %2 and learns %3.").arg(mon.name, MoveNamed(forget), MoveNamed(offer.move));
+    if (!forget) return QString("%1 learns %2.").arg(mon.name, GameData::MoveNamed(offer.move));
+    return QString("%1 forgets %2 and learns %3.").arg(mon.name, GameData::MoveNamed(forget), GameData::MoveNamed(offer.move));
 }
 
 void MoveOfferScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const QColor& acc, const QColor& light, bool rosa)
@@ -87,7 +95,7 @@ void MoveOfferScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const
     const bool known = GameData::Move(offer.move, nm);
     const QRectF nc = g.newCard;
     WShape(p, RoundBox(nc, 16 * k), Duo::Card, Duo::Line, 1.5 * k, 0);
-    const QString name = MoveNamed(offer.move);
+    const QString name = GameData::MoveNamed(offer.move);
     const qreal nw = std::min(WTextWidth(p, name, 21 * k), nc.width() - 120 * k);
     WText(p, QRectF(nc.x() + 16 * k, nc.y() + 10 * k, nw + 2, 28 * k), Qt::AlignLeft | Qt::AlignVCenter, name, 21 * k, Duo::Text);
     if (known)
@@ -130,7 +138,7 @@ void MoveOfferScreen::paintSide(QPainter& p, const QRectF& panel, qreal k, const
         p.setPen(Qt::NoPen);
         p.setBrush(tc);
         p.drawEllipse(QPointF(r.x() + 19 * k, r.y() + 22 * k), 5 * k, 5 * k);
-        WText(p, QRectF(r.x() + 32 * k, r.y() + 10 * k, r.width() - (on ? 98 : 42) * k, 24 * k), Qt::AlignLeft | Qt::AlignVCenter, MoveNamed(kn.move), 17 * k, Duo::Text);
+        WText(p, QRectF(r.x() + 32 * k, r.y() + 10 * k, r.width() - (on ? 98 : 42) * k, 24 * k), Qt::AlignLeft | Qt::AlignVCenter, GameData::MoveNamed(kn.move), 17 * k, Duo::Text);
         if (on)
         {
             const QRectF tag(r.right() - 66 * k, r.y() + 13 * k, 54 * k, 18 * k);
@@ -203,8 +211,8 @@ void MoveOfferScreen::paintCard(QPainter& p, const AppView& v)
 void MoveOfferScreen::paintHint(QPainter& p, const AppView& v)
 {
     const qint64 ms = hintAt >= 0 ? QDateTime::currentMSecsSinceEpoch() - hintAt : -1;
-    if (ms < 0 || ms >= 4500 || hintText.isEmpty()) return;
-    const qreal a = std::clamp<qreal>(std::min(ms / 200.0, (4500 - ms) / 400.0), 0, 1);
+    if (ms < 0 || ms >= HintMs || hintText.isEmpty()) return;
+    const qreal a = std::clamp<qreal>(std::min(ms / 200.0, (HintMs - ms) / 400.0), 0, 1);
     const qreal k = std::min(v.winW / 1024.0, v.winH / 576.0) * (v.phone ? 1.15 : 1.0);
     const qreal w = std::min<qreal>(v.winW * 0.9, 600 * k), h = 64 * k;
     const bool top = v.game.inBattle || v.game.battleLoaded;

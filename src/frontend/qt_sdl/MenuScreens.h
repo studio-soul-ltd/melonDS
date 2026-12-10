@@ -47,6 +47,7 @@
 
 #include "types.h"
 #include "IRONMENU_reader.h"
+#include "MenuPad.h"
 
 namespace melonDS { class NDS; }
 class RouteDex;
@@ -246,6 +247,9 @@ public:
     virtual bool openOver(melonDS::u16 id) { (void)id; return false; }
     // a tap on the game's own touch screen (DS pixels), for a screen that stands in for it (the C-Gear)
     virtual void tapGame(int x, int y) { (void)x; (void)y; }
+    // The Moves page (MovesPage.h, an App screen of the shell's) over this screen for the party
+    // record at `record`, its place `slot` (our party screen's "Moves")
+    virtual void openMovesPage(melonDS::u32 record, int slot) { (void)record; (void)slot; }
     // The X menu beside the player (docs/MENUS.md "The X menu beside the player"): how far the X
     // menu's list has slid in (0 out .. 1 in, eased in real time: it slides in when the X menu
     // comes up, out when it closes or Save is chosen; the X menu draws itself at that place)
@@ -276,30 +280,6 @@ void MenuBeatenSetPlayerState(melonDS::u32 playerState);
 // Off (IRON_NO_MENU_GADGETS=1, menu_act gadgets off) = the game's own screens.
 bool MenuGadgetsWanted();
 void MenuGadgetsSetWanted(bool on);
-
-// The DS buttons of one frame, as the screen gets them (presses, with repeats for held directions)
-struct MenuPad
-{
-    int dx = 0, dy = 0;                   // a step (D-pad / stick, repeated while held)
-    bool a = false, b = false, x = false, y = false, l = false, r = false, start = false, select = false;
-    bool any() const { return dx || dy || a || b || x || y || l || r || start || select; }
-};
-
-// The DS buttons of each frame turned into a MenuPad: presses, and a held direction as a step at
-// once, then after 18 frames every 5 (the analog stick and fast forward already pace it in real
-// time: IronStick pulses it, so each pulse is a fresh press). The menus' screens get theirs from
-// MenuScreens; a screen outside the menus (the Moves page, MovesPage.h) keeps its own.
-class MenuPadRepeat
-{
-public:
-    // the DS buttons of this frame (active low, bits 0-11)
-    MenuPad step(melonDS::u32 mask);
-    // the buttons down now are not presses (the ones that opened a screen)
-    void swallow() { prevPressed = 0xFFF; }
-private:
-    melonDS::u32 prevPressed = 0;
-    int repeatDir = 0, repeatFrames = 0;
-};
 
 // RAM access for a screen's read() (emulator thread)
 class MenuReader
@@ -436,6 +416,8 @@ public:
     // a tap the screen asked for on the game's touch screen: 1 touch at x, y; 0 release; -1 nothing
     int takeTap(int& x, int& y);
     void tapGame(int x, int y) override { tapX = x; tapY = y; tapFrames = 9; }
+    void openMovesPage(melonDS::u32 record, int slot) override { if (movesPage) movesPage(record, slot); }
+    std::function<void(melonDS::u32, int)> movesPage;   // AppShell sets it: its Moves page's ask()
     bool isEnabled() const { return enabled; }
 
     // MenuHost

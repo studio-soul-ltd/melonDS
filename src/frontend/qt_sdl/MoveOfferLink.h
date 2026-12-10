@@ -61,7 +61,22 @@ public:
     bool enabled() const { return on; }
     void setEnabled(bool v) { on = v; }
     melonDS::u32 box() const { return watch.box; }
-    int offers = 0, declined = 0;
+    int offers() const { return offerCount; }        // offers attached and opened
+    int declined() const { return declineCount; }    // offers declined (switched off)
+
+    // The mailbox's rules apart from RAM (mailbox() reads the fields and carries the answer out),
+    // so they can be checked without a running game. Its four stamps:
+    struct Stamps { melonDS::u32 ask = 0, attach = 0, answer = 0, done = 0; };
+    // Is our open offer (stamp `ask`, our answer written: `sent`) over? present = the live mailbox
+    // is still there. Over: it went (a reset), the game moved on or gave up (`ask` changed), it
+    // carried our answer out (done), or our answer isn't in RAM any more (a save state from before
+    // it: the offer opens again by Next).
+    static bool Over(bool present, const Stamps& b, melonDS::u32 ask, bool sent);
+    // A mailbox that asks (ask set, not answered, not declined): what to do with it.
+    enum class Next { Nothing, Attach, Decline, Reopen };
+    // not attached yet: attach (on) or decline (off); attached and we have nothing open: open it
+    // again (switched off or not: the game waits for us)
+    static Next ForAsking(const Stamps& b, bool on, bool open);
 
 private:
     bool boxLive(melonDS::NDS* nds, melonDS::u32 a) const;
@@ -76,6 +91,7 @@ private:
     Offer offer;
     MovesMon who;
     melonDS::u32 opened = 0, changeCount = 0;
+    int offerCount = 0, declineCount = 0;
     MailboxWatch watch;                     // the live IRONMOVE (DsRam.h)
 
     // a test's pretend offer, waiting for step()

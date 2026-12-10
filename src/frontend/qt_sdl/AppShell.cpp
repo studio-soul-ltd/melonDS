@@ -849,6 +849,13 @@ QString AppShell::beatenControl(const QJsonObject& c)
     return story.beatenControl(c);
 }
 
+AppShell::AppShell()
+{
+    // the Moves page for our party screen's "Moves" and the summary card's "Change moves" (Moves.h)
+    menus.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
+    affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
+}
+
 QJsonObject AppShell::controlState(NDS* nds)
 {
     std::lock_guard<std::mutex> lock(mutex);

@@ -13,6 +13,7 @@
 
 #include "BattleDraw.h"
 #include "GameData.h"
+#include "MenuScreens.h"
 #include "MovesDraw.h"
 #include "PanelStyle.h"
 
@@ -91,7 +92,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         const bool has = kn.move && GameData::Move(kn.move, mi);
         p.fillPath(RoundBox(QRectF(r.x() + c.u(12), r.y() + c.u(12), c.u(5), r.height() - c.u(24)), c.u(2.5)), has ? TypeColour(mi.type) : Duo::Line);
         Font(p, c, 16);
-        Text(p, QRectF(r.x() + c.u(28), r.y() + c.u(7), r.width() - c.u(120), c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, kn.move ? MoveNamed(kn.move) : QString("(empty)"), kn.move ? t.text : t.textDim);
+        Text(p, QRectF(r.x() + c.u(28), r.y() + c.u(7), r.width() - c.u(120), c.u(24)), Qt::AlignLeft | Qt::AlignVCenter, kn.move ? GameData::MoveNamed(kn.move) : QString("(empty)"), kn.move ? t.text : t.textDim);
         Font(p, c, 12);
         if (kn.move)
             Text(p, QRectF(r.x() + c.u(28), r.y() + c.u(31), r.width() - c.u(40), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter,
@@ -104,7 +105,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         if (padUsed && zone == 0 && i == slotPick) Focus(p, c, r, c.u(10), t);
         keep(r, HitSlot + i);
     }
-    const bool toastOn = toastAt >= 0 && QDateTime::currentMSecsSinceEpoch() - toastAt < 2500 + 4000;
+    const bool toastOn = toastAt >= 0 && QDateTime::currentMSecsSinceEpoch() - toastAt < ToastMs;
     if (toastOn && !toast.isEmpty())
     {
         Font(p, c, 13);
@@ -115,7 +116,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
     const qreal R = L + colW + 24, rw = px0 + pw - 24 - R;
     Font(p, c, 11);
     Text(p, at(R, 84, rw, 20), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("CAN LEARN · NEWEST FIRST"), t.textDim);
-    const QString into = who.known[slotPick].move ? MoveNamed(who.known[slotPick].move) : QString("the empty");
+    const QString into = who.known[slotPick].move ? GameData::MoveNamed(who.known[slotPick].move) : QString("the empty");
     Font(p, c, 12);
     Text(p, at(R, 84, rw, 20), Qt::AlignRight | Qt::AlignVCenter, QString("A puts it in %1's slot, full PP").arg(into), t.textDim);
     const QRectF area = at(R, 112, rw, 420 + E);
@@ -145,7 +146,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         const QColor txt = knows ? t.textDim : t.text;
         p.fillPath(RoundBox(QRectF(r.x() + c.u(10), r.y() + c.u(8), c.u(5), r.height() - c.u(16)), c.u(2.5)), knows || !has ? Duo::Line : TypeColour(mi.type));
         Font(p, c, 15);
-        Text(p, QRectF(r.x() + c.u(26), r.y(), c.u(170), r.height()), Qt::AlignLeft | Qt::AlignVCenter, MoveNamed(row.move), txt);
+        Text(p, QRectF(r.x() + c.u(26), r.y(), c.u(170), r.height()), Qt::AlignLeft | Qt::AlignVCenter, GameData::MoveNamed(row.move), txt);
         Font(p, c, 11);
         Text(p, QRectF(r.x() + c.u(200), r.y(), c.u(80), r.height()), Qt::AlignLeft | Qt::AlignVCenter, has ? GameData::TypeName(mi.type).toUpper() : QString(), txt);
         Font(p, c, 12);

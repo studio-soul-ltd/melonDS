@@ -73,7 +73,7 @@ namespace melonDS { class NDS; }
 class AppShell : private AppShellHost
 {
 public:
-    AppShell() = default;
+    AppShell();
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.

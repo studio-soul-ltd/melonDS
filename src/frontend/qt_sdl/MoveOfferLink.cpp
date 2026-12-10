@@ -42,7 +42,7 @@ void MoveOfferLink::openFrom(NDS* nds, u32 b)
     for (int k = 0; k < 4; k++)
         who.known[k] = MoveKnown{Rd16(nds, b + Mb::OffMoves + 2 * k), Rd8(nds, b + Mb::OffPp + k), Rd8(nds, b + Mb::OffMaxPp + k)};
     isOpen = true;
-    offers++;
+    offerCount++;
     opened++;
     changeCount++;
 }
@@ -68,29 +68,37 @@ void MoveOfferLink::writeAnswer(NDS* nds)
 // A test's pretend offer open holds a real one back (not attached in time, it falls back).
 // The mailbox is found and kept by a MailboxWatch (DsRam.h): it looks every other frame until it
 // knows the live copy, well inside the game's attach wait (kAttachFrames).
+bool MoveOfferLink::Over(bool present, const Stamps& b, u32 ask, bool sent)
+{
+    return !present || b.ask != ask || (sent && (b.done == ask || b.answer != ask));
+}
+
+MoveOfferLink::Next MoveOfferLink::ForAsking(const Stamps& b, bool on, bool open)
+{
+    if (b.attach != b.ask) return on ? Next::Attach : Next::Decline;
+    return open ? Next::Nothing : Next::Reopen;   // (an open offer here is this one: other stamps closed first)
+}
+
 void MoveOfferLink::mailbox(NDS* nds)
 {
-    auto at = [&](u32 b, u32 off) { return Rd32(nds, b + off); };
-    auto waitingIn = [&](u32 b) { const u32 ask = at(b, Mb::OffAsk); return ask && at(b, Mb::OffAnswer) != ask && at(b, Mb::OffAttach) != ~ask; };
+    auto stamps = [&](u32 b) {
+        return Stamps{Rd32(nds, b + Mb::OffAsk), Rd32(nds, b + Mb::OffAttach), Rd32(nds, b + Mb::OffAnswer), Rd32(nds, b + Mb::OffDone)};
+    };
+    auto waitingIn = [&](u32 b) { const Stamps s = stamps(b); return s.ask && s.answer != s.ask && s.attach != ~s.ask; };
     bool lost = false;
     const u32 asking = watch.step(nds, Mb::MagicA, Mb::Size, [&](u32 a) { return boxLive(nds, a); }, waitingIn, false, &lost);
     if (lost) changeCount++;
-    if (isOpen && !offer.pretend)
+    if (isOpen && !offer.pretend && Over(watch.box != 0, watch.box ? stamps(watch.box) : Stamps{}, offer.ask, offer.sent))
     {
-        const u32 b = watch.box;
-        const bool over = !b || at(b, Mb::OffAsk) != offer.ask ||
-                          (offer.sent && (at(b, Mb::OffDone) == offer.ask || at(b, Mb::OffAnswer) != offer.ask));
-        if (over) { isOpen = false; changeCount++; }
+        isOpen = false;
+        changeCount++;
     }
     if (!asking || (isOpen && offer.pretend)) return;
-    const u32 ask = at(asking, Mb::OffAsk);
-    if (at(asking, Mb::OffAttach) != ask)
-    {
-        if (!on) { Wr32(nds, asking + Mb::OffAttach, ~ask); declined++; return; }
-        Wr32(nds, asking + Mb::OffAttach, ask);
-        openFrom(nds, asking);
-    }
-    else if (!isOpen) openFrom(nds, asking);   // (an open offer here is this one: other stamps closed above)
+    const Stamps s = stamps(asking);
+    const Next next = ForAsking(s, on, isOpen);
+    if (next == Next::Decline) { Wr32(nds, asking + Mb::OffAttach, ~s.ask); declineCount++; return; }
+    if (next == Next::Attach) Wr32(nds, asking + Mb::OffAttach, s.ask);
+    if (next != Next::Nothing) openFrom(nds, asking);
 }
 
 void MoveOfferLink::takePretend(NDS* nds)

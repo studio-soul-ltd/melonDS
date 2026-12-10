@@ -32,8 +32,8 @@ QJsonObject Moves::state() const
     o["enabled"] = link.enabled();
     o["mode"] = link.open() ? "offer" : page.up() ? "anytime" : "none";
     o["mailbox"] = link.box() ? QString::number(link.box(), 16) : QString();
-    o["offers"] = link.offers;
-    o["declined"] = link.declined;
+    o["offers"] = link.offers();
+    o["declined"] = link.declined();
     const MoveOfferLink::Offer& of = link.current();
     o["offer"] = QJsonObject{{"ask", double(of.ask)}, {"where", of.where}, {"move", of.move}, {"move_name", GameData::MoveName(of.move)},
                              {"item", of.item}, {"battle_id", of.battleId}, {"pretend", of.pretend}, {"answered", of.answered}, {"sent", of.sent}};
@@ -42,8 +42,12 @@ QJsonObject Moves::state() const
     for (const MoveKnown& k : mon.known) known.append(QJsonObject{{"move", k.move}, {"name", GameData::MoveName(k.move)}, {"pp", k.pp}, {"max_pp", k.maxPp}});
     o["mon"] = QJsonObject{{"valid", mon.valid}, {"name", mon.name}, {"species", mon.species}, {"form", mon.form}, {"level", mon.level},
                            {"slot", mon.slot}, {"record", QString::number(mon.record, 16)}, {"known", known}};
+    // the keys both screens have: from the one up (the page and an offer are never up together: step())
+    o["visible"] = offer.visible() || page.visible();
+    o["card"] = offer.cardUp() || page.up();
+    o["hits"] = page.up() ? page.hitsJson() : offer.hitsJson();
     offer.addState(o);
-    page.addState(o);   // (after the offer's: while the page is up its visible, card and hits count)
+    page.addState(o);
     return o;
 }
 

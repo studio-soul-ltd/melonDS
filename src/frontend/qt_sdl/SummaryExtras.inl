@@ -290,7 +290,7 @@ bool AffixScreens::pressExtras(int x, int y)
     {
         if (changeButton.contains(pt) && !summary.mon.boxForm)   // the Moves page over the card (MovesPage.h)
         {
-            MovesPage::Ask(summary.record, summary.pos);
+            if (movesPage) movesPage(summary.record, summary.pos);
             grab = -1;
             ver++;
             return true;

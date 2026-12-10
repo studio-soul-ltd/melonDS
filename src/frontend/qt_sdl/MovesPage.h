@@ -22,6 +22,7 @@
 #ifndef MOVESPAGE_H
 #define MOVESPAGE_H
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QPainter>
 #include <QRectF>
@@ -30,7 +31,7 @@
 #include <vector>
 
 #include "AppScreen.h"
-#include "MenuScreens.h"
+#include "MenuPad.h"
 #include "MenuScroll.h"
 #include "MovesRom.h"
 #include "types.h"
@@ -41,10 +42,11 @@ public:
     MovesPage(AppShellHost& host, const MovesRom& rom) : host(host), rom(rom) {}
 
     // Open over whatever is up (our party screen, the summary card) for the party record at
-    // `record` (220 bytes, in main RAM), its place `slot` in the party; `pick` = a move to put the
-    // list's cursor on (0 none). Taken by the next step() (outside a battle only). Any thread
-    // holding the shell's lock (MenuParty, AffixScreens).
-    static void Ask(melonDS::u32 record, int slot, int pick = 0);
+    // `record` (220 bytes, in main RAM; 0 = the party's `slot` as found in RAM), its place `slot`
+    // in the party; `pick` = a move to put the list's cursor on (0 none). Taken by the next
+    // step() (outside a battle only). Any thread holding the shell's lock (MenuParty and the
+    // summary card reach it through the shell: AppShell's MenuScreens / AffixScreens hooks).
+    void ask(melonDS::u32 record, int slot, int pick = 0) { request = Request{true, record, slot, pick}; }
 
     // Emulator thread, every frame: opens on an Ask, closes in a battle or with an offer open,
     // writes the queued swaps, follows the record (PP used meanwhile)
@@ -74,7 +76,8 @@ public:
 
     // the control port (Moves.h puts the parts' fields together under state.moves_screen)
     const MovesMon& mon() const { return who; }
-    void addState(QJsonObject& o) const;    // rows, slot_pick, zone, row_cursor, scroll, toast, writes; hits and ids when up
+    void addState(QJsonObject& o) const;    // its own keys: rows, slot_pick, zone, row_cursor, scroll, toast, writes, ids
+    QJsonArray hitsJson() const;            // the page's parts as last painted ([x, y, w, h, id] each)
     QString act(const QJsonObject& a) override;   // anytime, pick, swap, scroll, close, pad; "" done, else why not
 
     // the page's tap ids (state "ids": tests read them): apart, so no row can be read as another
@@ -104,8 +107,9 @@ private:
     QString toast;                          // the last change ("Pignite forgot Ember and learned Smog.")
     qint64 toastAt = -1;
     int writes = 0, writeFails = 0;
-    bool testWant = false;                  // act "anytime": open for this party slot
-    int testSlot = 0;
+    struct Request { bool want = false; melonDS::u32 record = 0; int slot = 0, pick = 0; };
+    Request request;                        // ask()'s, waiting for step()
+    static constexpr qint64 ToastMs = 6500; // the last change's line on screen
 
     // the window as last painted
     struct Hit { QRectF r; int id; };

@@ -15,18 +15,7 @@ using namespace melonDS;
 
 namespace
 {
-const qint64 ToastMs = 2500;
-
-// Ask's request (the shell's lock held by whoever writes or reads it)
-struct PageAsk { bool want = false; u32 record = 0; int slot = 0, pick = 0; };
-PageAsk& Asked() { static PageAsk a; return a; }
-
 qint64 Now() { return QDateTime::currentMSecsSinceEpoch(); }
-}
-
-void MovesPage::Ask(u32 record, int slot, int pick)
-{
-    Asked() = PageAsk{true, record, slot, pick};
 }
 
 void MovesPage::open(const MovesMon& m, int pick)
@@ -59,15 +48,12 @@ void MovesPage::step(NDS* nds, bool offerOpen)
 {
     const GameFacts& g = host.game();
     const bool battle = g.inBattle || g.battleLoaded;
-    if (testWant)
+    if (request.want)
     {
-        testWant = false;
-        if (const u32 party = MovesRom::FindParty(nds)) Ask(MovesRom::PartyRecord(party, testSlot), testSlot);
-    }
-    if (Asked().want)
-    {
-        const PageAsk a = Asked();
-        Asked().want = false;
+        Request a = request;
+        request.want = false;
+        if (!a.record)
+            if (const u32 party = MovesRom::FindParty(nds)) a.record = MovesRom::PartyRecord(party, a.slot);
         MovesMon m;
         if (!offerOpen && !battle && rom.readMon(nds, a.record, a.slot, m)) open(m, a.pick);
     }
@@ -218,18 +204,19 @@ void MovesPage::addState(QJsonObject& o) const
     o["writes"] = writes;
     o["write_fails"] = writeFails;
     o["ids"] = QJsonObject{{"slot", HitSlot}, {"close", HitClose}, {"row", HitRow}};   // (tests read them)
-    if (!isOpen) return;
-    o["visible"] = true;
-    o["card"] = true;
+}
+
+QJsonArray MovesPage::hitsJson() const
+{
     QJsonArray hs;
     for (const Hit& h : hits) hs.append(QJsonArray{int(h.r.x()), int(h.r.y()), int(h.r.width()), int(h.r.height()), h.id});
-    o["hits"] = hs;
+    return hs;
 }
 
 QString MovesPage::act(const QJsonObject& a)
 {
     const QString what = a["act"].toString();
-    if (what == "anytime") { testWant = true; testSlot = std::clamp(a["slot"].toInt(0), 0, 5); return {}; }
+    if (what == "anytime") { ask(0, std::clamp(a["slot"].toInt(0), 0, 5)); return {}; }
     if (what == "pad") { padUsed = a["on"].toBool(true); ver++; return {}; }
     if (!isOpen) return "not open";
     if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; ver++; return {}; }

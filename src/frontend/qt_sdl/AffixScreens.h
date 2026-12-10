@@ -47,6 +47,7 @@
 #include <QPainter>
 #include <QRectF>
 #include <QString>
+#include <functional>
 #include <array>
 #include <map>
 #include <optional>
@@ -232,6 +233,9 @@ private:
 public:
     static bool Phone();
     bool phoneSummary() const { return Phone() && summaryShown(); }
+    // The summary card's "Change moves": the Moves page (MovesPage.h) for the record at `record`,
+    // party place `slot` (AppShell sets it: its Moves page's ask())
+    std::function<void(melonDS::u32, int)> movesPage;
 private:
     QRectF phoneButtons[3];                // Up, Down, B (window coordinates; empty = not painted)
     melonDS::u32 pendKey = 0;              // a DS key a phone button presses (pad() holds it)
@@ -252,7 +256,7 @@ private:
     int moveFocus = 0, grab = -1, markFocus = 0;
     bool moveMode = false, markMode = false;
     QRectF moveRects[4], markRects[6], stripRects[6], swapButton, detailRect, cardRect;   // (window; empty = not painted)
-    QRectF changeButton;   // "Change moves": the Moves page (MovesPage.h) for a party Pokemon (window; empty = not painted)
+    QRectF changeButton;   // "Change moves": the Moves page (movesPage) for a party Pokemon (window; empty = not painted)
     // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card), a
     // drag (a move held and moved)
     struct Touch { bool on = false; QPointF at; qint64 ms = 0; int kind = 0, index = -1, over = -1; bool dragging = false; };
