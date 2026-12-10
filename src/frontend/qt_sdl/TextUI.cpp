@@ -4799,6 +4799,6 @@ void TextUI::paintNaming(QPainter& p, int winW, int winH)
     const QString hint = keyboard.padShown() ? "A type  B delete  L shift  R symbols  START OK" : "Type, or click the keys below";
     p.drawText(QRectF(left, field.bottom() + 2 * s, right - left, 12 * s), Qt::AlignLeft | Qt::AlignVCenter, hint);
     // the keyboard: below the card, to the window's foot
-    keyboard.setCardAlpha(dreamScene() ? 150 : 235);   // (frosted over Juniper's dream: the mockup's)
-    keyboard.paint(p, QRectF(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin));
+    keyboard.paint(p, QRectF(margin, card.bottom() + margin, winW - 2 * margin, winH - card.bottom() - 2 * margin),
+                   dreamScene() ? 150 : 235);   // (frosted over Juniper's dream: the mockup's)
 }

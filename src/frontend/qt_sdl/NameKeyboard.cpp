@@ -339,15 +339,15 @@ void NameKeyboard::pad(u32& mask, bool nameUp, int nameLen)
     if (edge & BtnY) press(' ', nameLen);
 }
 
-void NameKeyboard::paint(QPainter& p, QRectF area)
+void NameKeyboard::paint(QPainter& p, QRectF area, int cardAlpha)
 {
     if (isFlat) paintFlat(p, area);
-    else paintFull(p, area);
+    else paintFull(p, area, cardAlpha);
 }
 
 // Our keys in `area` (painting thread): GameButton keys in the Duotone look on a DuoCard, the
 // controller's key outlined with DuoHighlight, the one under a finger pressed in.
-void NameKeyboard::paintFull(QPainter& p, QRectF area)
+void NameKeyboard::paintFull(QPainter& p, QRectF area, int cardAlpha)
 {
     const std::vector<Cell> cells = layout(page);
     const int rowCount = 5;

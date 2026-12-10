@@ -68,10 +68,9 @@ public:
     bool flat() const { return isFlat; }   // the phone's flat keys (else a PC's full ones)
 
     // painting (painting thread) in `area`: a PC's keys on a DuoCard of their own, a phone's
-    // flat ones on the caller's card (PhoneNameCard's keys rect: 194 design pixels tall)
-    void paint(QPainter& p, QRectF area);
-    // the PC keys' card's opacity (0-255): 235, or see-through over Juniper's dream (TextUI)
-    void setCardAlpha(int alpha) { cardAlpha = alpha; }
+    // flat ones on the caller's card (PhoneNameCard's keys rect: 194 design pixels tall).
+    // cardAlpha: the PC keys' card's opacity (0-255; see-through over Juniper's dream: TextUI)
+    void paint(QPainter& p, QRectF area, int cardAlpha = 235);
     void clearRects() { rects.clear(); }
     void shiftRects(QPointF by);
     void restoreRects(const Rects& keys) { rects = keys; }
@@ -87,7 +86,6 @@ public:
     Info info() const { return {page, sel, padOn, isFlat, rects}; }
 
 private:
-    int cardAlpha = 235;   // setCardAlpha
     // One key: row, x from / to (units), code: >= 0 a character, else Delete / OK / Shift,
     // Page - p = show page p. Characters go into `typed` as a PC keyboard's do.
     struct Cell { int row; qreal x0, x1; int code; };
@@ -96,7 +94,7 @@ private:
     int rows() const { return isFlat ? 4 : 5; }   // layout's rows (the last = the function keys)
     int find(const std::vector<Cell>& cells, int row, qreal x) const;   // the cell in `row` nearest x
     void press(int code, int nameLen);
-    void paintFull(QPainter& p, QRectF area);
+    void paintFull(QPainter& p, QRectF area, int cardAlpha);
     void paintFlat(QPainter& p, QRectF area);
 
     melonDS::u32& version;
