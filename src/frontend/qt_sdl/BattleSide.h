@@ -12,7 +12,8 @@
 // - It must be answered: a tap outside it and a new question of the battle don't close it.
 // - Its tap ids are its own (MovesScreen::PartBase on: keep them clear of BattlePanel's Side* ids,
 //   100-502 and 900).
-// Every method runs on the GUI thread, or on the emulator thread holding the shell's lock (wantsSide).
+// Every method is called with the shell's lock held (paint, taps and buttons on the GUI thread;
+// wantsSide from runGame on the emulator thread): an implementer takes no lock of its own here.
 
 #include <QColor>
 #include <QPainter>

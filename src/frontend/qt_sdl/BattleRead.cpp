@@ -1436,6 +1436,6 @@ void BattlePanel::runGame(EmuInstance* inst, NDS* nds, const State& s)
     dirc.write(nds, inst ? inst->getInstanceID() : 0);   // the direct controls' answers waiting
     runScript(inst, nds);
     sideOutside(s);
-    if (!s.inBattle) { sidePanel = Side::None; drive.clear(); driveHidden = false; sideUseItem = 0; playerSex = -1; }
+    if (!s.inBattle) { sidePanel = Side::None; sideFrom = nullptr; drive.clear(); driveHidden = false; sideUseItem = 0; playerSex = -1; }
     else if (script.empty()) runDrive(inst, nds, s);
 }
