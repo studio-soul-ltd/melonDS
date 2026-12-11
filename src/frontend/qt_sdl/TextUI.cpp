@@ -597,7 +597,7 @@ void TextUI::renderRomPictures(NDS* nds)
 // Juniper's dream (IntroDream.h): her throw, her empty-handed pose, her idle loop, and the Pokemon
 // she sends out (its battle front's loop), once per ROM, when the new game's intro is first seen
 // with the choice cut (the only time the dream shows). Not with the other ROM pictures at the
-// ROM's load: their ~270 frames (52 ms on the Mac, more on the Shed PC) held up every game's
+// ROM's load: their ~270 frames (52 ms measured, more on slower computers) held up every game's
 // first frames on the emulator thread, and a co-op partner still loading was busy when the
 // other game started a battle together, so it started alone (coop_e12 run, 2026-12-11)
 void TextUI::renderDreamPictures(NDS* nds)
