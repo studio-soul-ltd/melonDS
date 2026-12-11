@@ -752,8 +752,9 @@ void EmuThread::handleMessages()
 
         case msg_ImportSavefile:
             {
-                // Duotone: EmuInstance::importSave (the save's store file comes with it)
-                msgResult = emuInstance->importSave(msg.param.value<QString>().toStdString()) ? 1 : 0;
+                // Duotone: EmuInstance::importSave (the save's store file comes with it):
+                // 0 failed, 1 imported, 2 imported without its store (MainWindow warns)
+                msgResult = emuInstance->importSave(msg.param.value<QString>().toStdString());
             }
             break;
 

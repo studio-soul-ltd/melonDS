@@ -1807,11 +1807,18 @@ void MainWindow::onImportSavefile()
         }
     }
 
-    if (!emuThread->importSavefile(path))
+    const int imported = emuThread->importSavefile(path);
+    if (imported == EmuInstance::ImportFailed)
     {
         QMessageBox::critical(this, "melonDS", "Could not import the given savefile.");
         return;
     }
+    // Duotone: the save came but its Pocket Dimension store file didn't (EmuInstance::importSave;
+    // why is in the log): the game goes on with an empty store
+    if (imported == EmuInstance::ImportedWithoutStore)
+        QMessageBox::warning(this, "Duotone",
+                             "The savefile was imported, but its Pocket Dimension store file couldn't be copied. "
+                             "The store starts empty; the old one is still beside the imported file.");
 }
 
 void MainWindow::onQuit()

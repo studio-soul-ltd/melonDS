@@ -973,6 +973,41 @@ bool IsRecording(int instance)
     return it != g_recs.end() && it->second.pipe;
 }
 
+namespace
+{
+// The `pocket` command (tests: tools/debug/pocket_store.py; PocketKeeper.h), the whole test
+// protocol here so the keeper stays only the handle:
+//   {do: "info"} (the default)        -> {info}
+//   {do: "commit", trainer}           -> {tie {generation, pokemon, hash}, info}  (2b's save handshake)
+//   {do: "import", path}              -> {info, store: "" or why its store didn't come}  (Import savefile)
+// "" = done, else why not.
+QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
+{
+    const QString what = c["do"].toString("info");
+    if (what == "import")
+    {
+        QString storeError;
+        if (inst->importSave(c["path"].toString().toStdString(), &storeError) == EmuInstance::ImportFailed)
+            return "couldn't read " + c["path"].toString();
+        out["store"] = storeError;
+    }
+    else if (what == "commit")
+    {
+        if (!c.contains("trainer")) return "commit needs the game's trainer (trainer + secret ID, save +0x19414)";
+        DuoPocketTie tie{};
+        const QString why = inst->pocket.commit(u32(c["trainer"].toDouble()), &tie);
+        if (!why.isEmpty()) return "not written: " + why;
+        out["tie"] = QJsonObject{{"generation", double(tie.generation)}, {"pokemon", double(tie.pokemon)},
+                                 {"hash", QString::fromLatin1(QByteArray((const char*)tie.hash, 16).toHex())}};
+    }
+    else if (what != "info")
+        return "unknown pocket action (info, commit, import)";
+    if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
+    out["info"] = inst->pocket.info();
+    return "";
+}
+}  // namespace
+
 void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
 {
     captureFrame(instance, inst, nds);
@@ -1611,12 +1646,10 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const QString err = inst->appShell.beatenControl(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
-        else if (cmd == "pocket")   // tests: the store file beside the save (PocketKeeper.h): do info / commit {trainer} / import {path}
+        else if (cmd == "pocket")   // tests: the store file beside the save (PocketControl below)
         {
             QJsonObject o;
-            const bool import = c["do"].toString() == "import";
-            QString err = import && !inst->importSave(c["path"].toString().toStdString()) ? "couldn't read " + c["path"].toString() : "";
-            if (err.isEmpty()) err = inst->pocket.control(import ? QJsonObject{} : c, o);
+            const QString err = PocketControl(inst, c, o);
             req->reply.set_value(err.isEmpty() ? answer(o) : failure(err));
         }
         else if (cmd == "bianca")   // Bianca's lesson (BiancaLesson.h): deck / reset / arm / auto / champion_any

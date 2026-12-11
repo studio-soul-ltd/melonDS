@@ -228,6 +228,13 @@ public:
 
     QMutex renderLock;
 
+    // Duotone: "Import savefile" (Window menu; the control port's `pocket` {do: "import"}): the
+    // file's bytes into the save memory, and its store file beside it into the slot's
+    // (PocketKeeper::importFrom). The result is msg_ImportSavefile's: the window warns when the
+    // save came but its store didn't (`storeError` then says why).
+    enum ImportResult : int { ImportFailed = 0, Imported = 1, ImportedWithoutStore = 2 };
+    ImportResult importSave(const std::string& path, QString* storeError = nullptr);
+
 private:
     static int lastSep(const std::string& path);
     std::string getAssetPath(bool gba, const std::string& configpath, const std::string& ext, const std::string& file);
@@ -264,11 +271,6 @@ private:
     // Duotone: the DS save now goes to `path` (read from it when `reload`): ndsSave and the
     // store file beside it move together (PocketKeeper.h)
     void setSavePath(const std::string& path, bool reload);
-public:
-    // Duotone: "Import savefile" (Window menu; the control port's `pocket` {do: "import"}): the
-    // file's bytes into the save memory, and its store file beside it into the slot's
-    bool importSave(const std::string& path);
-private:
     std::pair<std::unique_ptr<melonDS::Firmware>, std::string> generateDefaultFirmware();
     bool parseMacAddress(void* data);
     void customizeFirmware(melonDS::Firmware& firmware, bool overridesettings) noexcept;

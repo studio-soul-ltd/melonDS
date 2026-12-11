@@ -72,9 +72,10 @@ public:
     static melonDS::u16 CurrentSettings(melonDS::NDS* nds, melonDS::u32 playerState);
     // Where CurrentSettings reads them (tests write there): the mailbox's +0x58, else the variable; 0 none
     static melonDS::u32 SettingsAddress(melonDS::NDS* nds, melonDS::u32 playerState);
-    // Record 2 in a .sav (the save screen): the copy save_block.cpp would load (this game's trainer
-    // ID, the newer main copy's counter, sealed, checksum right; the newest generation). false = none
-    // (the caller then reads the variable).
+    // Record 2 in a .sav (the save screen), through the engine library's save-block reader
+    // (duo_save_record): the copy save_block.cpp would load (this game's trainer ID, the counter
+    // of the newer main copy that holds a game, sealed, checksum right; the newest generation).
+    // false = none (the caller then reads the variable).
     static bool SaveRecordSettings(const unsigned char* sav, size_t size, melonDS::u16& bits);
     // "All on" / "Off: Affixes, Level cap" for the save screen and the logs
     static QString Describe(melonDS::u16 bits, bool shortNames = false);

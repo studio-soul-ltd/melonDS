@@ -1603,16 +1603,20 @@ u32 EmuInstance::decompressROM(const u8* inContent, const u32 inSize, unique_ptr
 void EmuInstance::setSavePath(const std::string& path, bool reload)
 {
     ndsSave->SetPath(path, reload);
-    if (reload)
-        pocket.open(path, nullptr, 0);   // (the file the save memory was just read from)
-    else
+    if (!reload)
         pocket.retarget(path);
+    else if (nds && nds->GetNDSSave())
+        // the save the game goes on with: the emulator's save memory (a state's, after a state
+        // load or its undo), not the file, which may not exist or may differ
+        pocket.open(path, nds->GetNDSSave(), nds->GetNDSSaveLength());
+    else
+        pocket.open(path, nullptr, 0);
 }
 
-bool EmuInstance::importSave(const std::string& path)
+EmuInstance::ImportResult EmuInstance::importSave(const std::string& path, QString* storeError)
 {
     FileHandle* f = Platform::OpenFile(path, FileMode::Read);
-    if (!f) return false;
+    if (!f) return ImportFailed;
     const u32 len = (u32)FileLength(f);
     std::unique_ptr<u8[]> data = std::make_unique<u8[]>(len);
     FileRewind(f);
@@ -1620,8 +1624,10 @@ bool EmuInstance::importSave(const std::string& path)
     CloseFile(f);
     assert(nds != nullptr);
     nds->SetNDSSave(data.get(), len);
-    pocket.importFrom(path, data.get(), len);
-    return true;
+    const QString why = pocket.importFrom(path, data.get(), len);
+    if (why.isEmpty()) return Imported;
+    if (storeError) *storeError = why;
+    return ImportedWithoutStore;
 }
 
 void EmuInstance::clearBackupState()
@@ -1930,6 +1936,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     savname += instanceFileSuffix();
 
     FileHandle* sav = Platform::OpenFile(savname, FileMode::Read);
+    bool fromOrigin = false;   // Duotone: started from another window's save (its store comes too)
     if (!sav && ironSlotChosen)
     {
         // a new game in this slot
@@ -1948,6 +1955,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         }
 
         sav = Platform::OpenFile(origsav, FileMode::Read);
+        fromOrigin = sav && origsav != savname;
     }
     else if (!Platform::CheckFileWritable(savname))
     {
@@ -1965,8 +1973,12 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         FileRead(savedata.get(), savelen, 1, sav);
         CloseFile(sav);
     }
-    // Duotone: the store file beside the save it will be written to (PocketKeeper.h)
-    pocket.open(savname, savedata.get(), savelen);
+    // Duotone: the store file beside the save it will be written to (PocketKeeper.h); a save
+    // started from the first window's brings that save's store under this window's names
+    if (fromOrigin)
+        pocket.openCopy(savname, origsav, savedata.get(), savelen);
+    else
+        pocket.open(savname, savedata.get(), savelen);
     // Duotone: a save with a game in it: the quick start skips the title and continues it
     // (LoadingScreen.h, AppShell.h "quick start"). It has a game when the player has a name: u16 characters at the
     // player block (0x19400) + 4, in the first or the backup copy (+0x26000). A blank save (all

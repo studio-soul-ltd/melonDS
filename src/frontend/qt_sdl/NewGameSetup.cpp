@@ -18,6 +18,7 @@
 #include "MenuScreens.h"
 #include "OpeningScreen.h"
 #include "Platform.h"
+#include "duo_engine.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -215,36 +216,18 @@ u16 NewGameSetup::CurrentSettings(NDS* nds, u32 ps)
 
 bool NewGameSetup::SaveRecordSettings(const unsigned char* d, size_t size, u16& bits)
 {
-    // docs/SAVE_BLOCK.md; the same rules as save_block.cpp load() and tools/debug/save_block.py
-    // (the seal isn't checked here: an edited save still shows its settings)
-    auto r16 = [&](u32 o) { u16 v; std::memcpy(&v, d + o, 2); return v; };
-    auto r32 = [&](u32 o) { u32 v; std::memcpy(&v, d + o, 4); return v; };
-    const u32 Areas[2] = {0x4C000, 0x4DA00}, AreaSize = 0x1A00, Main[2] = {0, 0x26000};
-    const u32 Counter = 0x25F94, Trainer = 0x19414;
-    if (size < 0x4DA00 + AreaSize) return false;
-    const int newer = r32(Main[1] + Counter) > r32(Main[0] + Counter) ? 1 : 0;
-    const u32 counter = r32(Main[newer] + Counter), trainer = r32(Main[newer] + Trainer);
-    int best = -1;
-    u32 bestGen = 0;
-    for (int s = 0; s < 2; s++)
-    {
-        const u32 a = Areas[s], len = r32(a + 20);
-        if (r32(a) != 0x544F5544 || r16(a + 4) > 1 || !(r16(a + 6) & 2) || len < 40 || len > AreaSize) continue;
-        u32 h = 0x811C9DC5;   // FNV-1a over the used bytes, the checksum field (24-27) as 0
-        for (u32 i = 0; i < len; i++) h = (h ^ (i >= 24 && i < 28 ? 0 : d[a + i])) * 0x01000193;
-        if (h != r32(a + 24) || r32(a + 16) != trainer || r32(a + 12) != counter) continue;
-        if (best < 0 || r32(a + 8) > bestGen) { best = s; bestGen = r32(a + 8); }
-    }
-    if (best < 0) return false;
-    const u32 a = Areas[best], len = r32(a + 20);
-    for (u32 at = 40; at + 8 <= len;)
-    {
-        const u16 id = r16(a + at), ver = r16(a + at + 2);
-        const u32 n = r32(a + at + 4);
-        if (id == 2 && ver >= 1 && n >= 4 && at + 8 + 4 <= len) { bits = u16(r32(a + at + 8)); return true; }
-        at += 8 + ((n + 3) & ~3u);
-    }
-    return false;
+    // record 2 (u32 bits, u32 spare) of our save block, read by the engine library's save-block
+    // reader (duo_save_record: engine/pocket-keep/src/save.rs, the app's only one; the copy
+    // save_block.cpp would load, of the main save that holds a game; the seal isn't checked: an
+    // edited save still shows its settings)
+    u8 record[8];
+    u16 version = 0;
+    const int n = duo_save_record(d, size, 2, record, sizeof record, &version);
+    if (n < 4 || version < 1) return false;
+    u32 v;
+    std::memcpy(&v, record, 4);
+    bits = u16(v);
+    return true;
 }
 
 const char* NewGameSetup::Key(int i) { return i >= 0 && i < Features ? ::Features[i].key : ""; }
