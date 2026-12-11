@@ -16,10 +16,18 @@
       retarget  when the emulator starts writing the save to another file without reading it
       importFrom  after "Import savefile" put another file's bytes in the save memory
                 (EmuInstance::importSave)
-      commit    when the game saves: piece 2b's game side asks through its mailbox and puts the
-                returned tie in record 3 of our save block (until then only the control port's
-                `pocket` command calls it: IronControl, tools/debug/pocket_store.py)
+      commit    by hand: the control port's `pocket` command (IronControl,
+                tools/debug/pocket_store.py); in play the game's save asks through `frame`
       close     when the cart is ejected
+      frame     once an emulated frame (EmuThread, after IronEngine::Frame): the game's IRONPOCK
+                mailbox (duo_pocket_frame, engine/capi/src/pocket_link.rs): the Pokemon the game
+                hands over instead of a PC box go into the store, and each save asks for the
+                store's write first (the tie goes into record 3; a failed write = the game's
+                "couldn't save"). Only ROMs built with the build switch pocket_store have the
+                mailbox; without it this does nothing.
+      forgetGame  after a save state is loaded (EmuInstance::loadState): the game in memory is
+                another moment's, so the store opens again from the save memory if it took
+                anything since its last write
 
     SaveFiles: for every place in the app that renames a save (the save screen's delete; an
     import goes through PocketKeeper): the save and its store files move together, and nothing
@@ -38,6 +46,8 @@
 #include <QString>
 
 #include "types.h"
+
+namespace melonDS { class NDS; }
 
 struct DuoPocket;
 
@@ -70,6 +80,12 @@ public:
     QString commit(melonDS::u32 trainer, struct DuoPocketTie* tie);
     void close();
     bool isOpen() const { return handle != nullptr; }
+    // Once an emulated frame: the game's IRONPOCK mailbox (see above).
+    void frame(melonDS::NDS* nds);
+    // A save state was loaded.
+    void forgetGame();
+    // The game would hand a Pokemon to the store now, not a PC box (the caught screen's words).
+    bool willTake(melonDS::NDS* nds) const;
 
     // duo_pocket_info's JSON (empty when closed).
     QJsonObject info() const;

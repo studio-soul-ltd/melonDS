@@ -206,6 +206,17 @@ void Frame(melonDS::NDS* nds)
     printLog(g);
 }
 
+const DuoEngine* LoadedEngine()
+{
+    bool loading = false;
+    return loadedEngine(loading);
+}
+
+DuoGameMemory LinkMemory(melonDS::NDS* nds)
+{
+    return memory(nds);
+}
+
 void Forget(melonDS::NDS* nds)
 {
     // (a new NDS may be given the deleted one's address: without this it would take over the old

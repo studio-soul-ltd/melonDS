@@ -9,6 +9,8 @@
 #include <QStringList>
 
 #include "duo_engine.h"
+#include "IronEngine.h"
+#include "NDS.h"
 
 using namespace melonDS;
 
@@ -93,6 +95,36 @@ QString PocketKeeper::commit(u32 trainer, DuoPocketTie* tie)
     const QString why = LastError();
     fprintf(stderr, "Duotone: the store file wasn't written: %s\n", why.toUtf8().constData());
     return why;
+}
+
+void PocketKeeper::frame(NDS* nds)
+{
+    if (!handle || !nds) return;
+    DuoGameMemory mem = IronEngine::LinkMemory(nds);
+    DuoPocketFrame in{};
+    in.sav = nds->GetNDSSave();
+    in.sav_len = in.sav ? nds->GetNDSSaveLength() : 0;
+    in.engine = IronEngine::LoadedEngine();
+    duo_pocket_frame(handle, &mem, &in);
+    if (char* log = duo_pocket_take_log(handle))
+    {
+        // one "Duotone: pocket: ..." line each (test tools read them off stderr)
+        for (const QString& line : QString::fromUtf8(log).split('\n'))
+            fprintf(stderr, "Duotone: %s\n", line.toUtf8().constData());
+        duo_string_free(log);
+    }
+}
+
+bool PocketKeeper::willTake(NDS* nds) const
+{
+    if (!handle || !nds) return false;
+    DuoGameMemory mem = IronEngine::LinkMemory(nds);
+    return duo_pocket_will_take(handle, &mem) == 1;
+}
+
+void PocketKeeper::forgetGame()
+{
+    if (handle) duo_pocket_forget_game(handle);
 }
 
 void PocketKeeper::close()
