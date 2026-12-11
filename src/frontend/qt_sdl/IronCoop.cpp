@@ -422,8 +422,7 @@ void CoopSession::writeMailbox(NDS* nds)
             IronDebug::Event(debugId, "start", "battles together: route %d%s%s", route, refusal.empty() ? "" : " - ", refusal.c_str());
             lastRoute = route;
         }
-        const bool partnerBusy = (coop_peer_busy(client, 0) && !pretendPartnerFree) || refused;
-        Wr16(nds, mailbox + Coop::OffPartnerBusy, partnerBusy ? 1 : 0);
+        Wr16(nds, mailbox + Coop::OffPartnerBusy, (coop_peer_busy(client, 0) && !pretendPartnerFree) || refused ? 1 : 0);
         CoopSettings cs = {1, 0, 1, 0};
         coop_settings(client, &cs);
         bool host = coop_is_host(client) != 0;
@@ -445,10 +444,8 @@ void CoopSession::writeMailbox(NDS* nds)
         int n = coop_peer_party(client, 0, party, sizeof party);
         Wr16(nds, mailbox + Coop::OffPartyCount, (u16)n);
         memcpy(&nds->MainRAM[(mailbox + Coop::OffPartyData) & nds->MainRAMMask], party, n * PartyBytes);
-        toldPartnerFree = !partnerBusy && n > 0 && n <= 6;
     }
 #endif
-    if (!present) toldPartnerFree = false;
     Wr16(nds, mailbox + Coop::OffPresent, present ? 1 : 0);
     Wr32(nds, mailbox + Coop::OffSeq, Rd32(nds, mailbox + Coop::OffSeq) + 1);
 }
@@ -1109,7 +1106,6 @@ CoopSession::Status CoopSession::status()
             s.peers.push_back(v);
             if (s.tagName.empty()) s.tagName = v.name;   // the game draws the first partner
         }
-        s.partnerFree = toldPartnerFree;
         if (lanHost)
         {
             // the address shown to the host: looked up again every ~10 s (Wi-Fi changed)
