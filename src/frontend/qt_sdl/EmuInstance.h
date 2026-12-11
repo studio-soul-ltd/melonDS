@@ -229,8 +229,8 @@ public:
     QMutex renderLock;
 
     // Duotone: "Import savefile" (Window menu; the control port's `pocket` {do: "import"}): the
-    // file's bytes into the save memory, and its store file beside it into the slot's
-    // (PocketKeeper::importFrom). The result is msg_ImportSavefile's: the window warns when the
+    // file's bytes into the save memory, then the save and its store file beside it into the
+    // slot's files (PocketKeeper::importFrom: the keeper writes the .sav first). The result is msg_ImportSavefile's: the window warns when the
     // save came but its store didn't (`storeError` then says why).
     enum ImportResult : int { ImportFailed = 0, Imported = 1, ImportedWithoutStore = 2 };
     ImportResult importSave(const std::string& path, QString* storeError = nullptr);

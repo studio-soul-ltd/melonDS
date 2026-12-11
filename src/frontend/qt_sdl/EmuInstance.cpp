@@ -1624,7 +1624,12 @@ EmuInstance::ImportResult EmuInstance::importSave(const std::string& path, QStri
     CloseFile(f);
     assert(nds != nullptr);
     nds->SetNDSSave(data.get(), len);
-    const QString why = pocket.importFrom(path, data.get(), len);
+    // the keeper writes the imported save to the slot's .sav first (crash-safe, then the store
+    // beside it: Keeper::import), with exactly the bytes SaveManager will flush again later:
+    // SetNDSSave hands it the file's first min(length, the cart's save size) bytes
+    // (CartRetail::SetSaveMemory -> Platform::WriteNDSSave), so the second write is the same
+    const u32 cart = nds->GetNDSSaveLength();
+    const QString why = pocket.importFrom(path, data.get(), cart ? std::min(len, cart) : len);
     if (why.isEmpty()) return Imported;
     if (storeError) *storeError = why;
     return ImportedWithoutStore;
