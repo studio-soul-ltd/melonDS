@@ -267,6 +267,9 @@ void EmuInstance::audioRecordStart(NDS* nds)
 {
     // (no device: a muted fast test window; nothing else reads the SPU or IronMusic then)
     if (audioDevice) SDL_LockAudioDevice(audioDevice);
+    // without a device nothing has played IronMusic's effects since boot: dropped, as start()
+    // drops the SPU's backlog, so they don't all play at once on the recording's first frame
+    if (!audioDevice) ironMusic.dropEffects();
     recorderSound.start(nds);
     if (audioDevice) SDL_UnlockAudioDevice(audioDevice);
 }

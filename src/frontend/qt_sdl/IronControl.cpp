@@ -877,13 +877,15 @@ struct SoundTrack
         inst->audioRecordStart(nds);   // (the next frame's sound is the first: recordFrame)
         rate = inst->recorderSound.rate();
     }
-    // one emulated frame's sound into the .pcm; false = it couldn't be written, or the window's
-    // RecorderSound isn't running for it (a recording left over from a closed window)
-    bool write(EmuInstance* inst, NDS* nds)
+    // one emulated frame's sound into the .pcm; "" = written, else why not: the window's
+    // RecorderSound isn't running for it (a recording left over from a closed window), or the
+    // file couldn't be written
+    std::string write(EmuInstance* inst, NDS* nds)
     {
-        if (!inst->recorderSound.active()) return false;
+        if (!inst->recorderSound.active()) return "this window's sound isn't recording (a recording left from another window)";
         inst->recorderSound.frame(nds, inst->ironMusic, block);
-        return fwrite(block.data(), sizeof(s16), block.size(), file) == block.size();
+        if (fwrite(block.data(), sizeof(s16), block.size(), file) != block.size()) return "can't write " + soundPath;
+        return "";
     }
     // before the video's ffmpeg is closed: the mix back to the speakers, the .pcm closed
     Result close(EmuInstance* inst, NDS* nds)
@@ -1070,12 +1072,15 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
     Recording& r = g_recs[instance];
     if (!r.pipe) return;
     // the sound: every emulated frame, a picture or not (30 fps: 2 frames' sound a picture)
-    if (r.sound && !r.sound->write(inst, nds))
+    if (r.sound)
     {
-        IronDebug::Event(instance, "panel", "recording: the sound to %s couldn't be written (or isn't this window's); stopped",
-                         r.sound->soundPath.c_str());
-        recordStop(instance, inst, nds);
-        return;
+        const std::string why = r.sound->write(inst, nds);
+        if (!why.empty())
+        {
+            IronDebug::Event(instance, "panel", "recording: sound stopped: %s; the recording stops", why.c_str());
+            recordStop(instance, inst, nds);
+            return;
+        }
     }
     if (r.tick++ % 2 && r.fps != 60) return;   // 30 fps: every 2nd frame (smaller files, still game speed)
     QImage top, bottom;

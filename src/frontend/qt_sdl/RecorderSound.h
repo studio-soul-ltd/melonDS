@@ -10,9 +10,9 @@
 
     - The clock: one emulated frame = 1/60 s of sound, the video's own clock (a picture a frame at
       fps 60, one every 2 frames at 30). The SPU's resampler is pinned to that rate (skew 60 / the
-      DS's frame rate: what the callback sets at normal speed), and IronMusic is rendered for exactly
-      as many samples each frame. IronMusic's "normal speed" is then the game's time, which at normal
-      speed is what a player hears.
+      DS's frame rate: what the callback sets at normal speed), and IronMusic is rendered for
+      exactly as many samples each frame. IronMusic's "normal speed" is then the game's time,
+      which at normal speed is what a player hears.
     - Each frame (emulator thread, IronControl::Frame, before the next frame runs): the SPU's new
       samples go through a small queue that gives out exactly one frame's worth (a frame that didn't
       run, e.g. a shader compile, is padded with its last sample; drift past the queue's slack is
@@ -26,7 +26,8 @@
       pressing F9 still hears the game; the emulator's audio sync paces on that queue as it did on
       the SPU's. When the emulator runs slower than real time the speakers have gaps (the monitor
       runs dry); the recording never does. Faster (fast forward while recording), old blocks are
-      dropped from the monitor. Off a recording nothing here runs: the callback's paths are the same.
+      dropped from the monitor. Off a recording nothing here runs: the callback's paths are the
+      same.
 
     Threads: start / stop / frame on the emulator thread; monitor / monitorQueued on the audio
     callback's; active() on both. start / stop are called through EmuInstance::audioRecordStart /
@@ -59,9 +60,9 @@ public:
     // samples per second of the blocks (the SPU's output rate, 48000)
     int rate() const { return outRate; }
 
-    // emulator thread, once per emulated frame while active (not active: `out` emptied, nothing read): the frame's whole mix (stereo s16,
+    // emulator thread, once per emulated frame while active: the frame's whole mix (stereo s16,
     // interleaved; rate() / 60 frames, the fraction carried) into `out`, which is replaced. The
-    // same block is queued for the speakers.
+    // same block is queued for the speakers. Not active: `out` emptied, nothing read.
     void frame(melonDS::NDS* nds, IronMusic& music, std::vector<melonDS::s16>& out);
 
     // audio callback: `frames` stereo frames of the queued blocks into `out` (silence where the

@@ -46,7 +46,8 @@ void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
     if (!active()) { out.clear(); return; }
     // the skew stays pinned on whatever DS this is (a reset or a new ROM swaps it; the callback
     // can't set its own while this is active: start / stop switch with the device locked)
-    if (nds->SPU.GetOutputSkew() != ClockRate / DsFrameRate) nds->SPU.SetOutputSkew(ClockRate / DsFrameRate);
+    const double skew = ClockRate / DsFrameRate;
+    if (nds->SPU.GetOutputSkew() != skew) nds->SPU.SetOutputSkew(skew);
 
     // this frame's length: rate / 60, the fraction carried (48000 Hz: 800 exactly)
     carry += perFrame;

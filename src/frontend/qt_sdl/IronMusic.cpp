@@ -349,6 +349,13 @@ void IronMusic::stopBgm(float secs)
     gameRamp.to(1.f, secs);
 }
 
+void IronMusic::dropEffects()
+{
+    std::lock_guard<std::mutex> g(lock);
+    ses.clear();
+    cries.clear();
+}
+
 void IronMusic::Ramp::to(float t, float secs)
 {
     target = t;
