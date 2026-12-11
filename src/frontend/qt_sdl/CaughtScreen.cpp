@@ -225,7 +225,8 @@ void CaughtScreen::start(NDS* nds, u32 setup)
     ver++;
 }
 
-void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onField, u32 playerState, TextUI& text)
+void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onField, u32 playerState, TextUI& text,
+                         bool storeTakes)
 {
     if (Disabled()) return;
     if (auto* cart = nds->NDSCartSlot.GetCart()) loadRom(cart->GetROM(), cart->GetROMLength());
@@ -238,6 +239,7 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
         if (phase == Done) phase = Idle;
         caughtBefore.clear();
         partyBefore = -1;
+        toStore = storeTakes;
         if (playerState)
         {
             const u32 party = Rd32(nds, playerState - 0x114 + GameDataParty);
@@ -519,7 +521,8 @@ QJsonObject CaughtScreen::state() const
     o["nature"] = NatureName(mon.nature);
     o["rarity"] = mon.rarity;
     o["new"] = isNew;
-    o["to_pc"] = partyBefore >= 6;
+    o["to_pc"] = partyBefore >= 6 && !toStore;
+    o["to_store"] = partyBefore >= 6 && toStore;   // the Pocket Dimension's store takes it
     bool typed = false;
     o["name"] = finalName;
     o["shown_name"] = nameShown(typed);

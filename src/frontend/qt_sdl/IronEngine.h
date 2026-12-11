@@ -21,6 +21,8 @@
 #include <vector>
 
 namespace melonDS { class NDS; }
+struct DuoEngine;
+struct DuoGameMemory;
 
 namespace IronEngine
 {
@@ -48,6 +50,11 @@ bool WaitReady(int timeoutMs);
 // Battles the host can't play yet (link / co-op battles, triples) and the moments before the
 // engine has loaded go to the game's own rules, so nothing is left without a battle.
 void Frame(melonDS::NDS* nds);
+// The engine once it has loaded, else null (still loading, or it failed): for the other links
+// that need its data (the Pocket link's Dex: PocketKeeper::frame).
+const DuoEngine* LoadedEngine();
+// Game memory as the engine's links use it: read anything, write main RAM only.
+DuoGameMemory LinkMemory(melonDS::NDS* nds);
 // The NDS is being deleted (EmuInstance, before each `delete nds`): its game's link goes (freed
 // once no other thread still holds it). The next Frame with a new NDS starts a new one.
 void Forget(melonDS::NDS* nds);

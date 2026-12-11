@@ -83,7 +83,10 @@ public:
     // Emulator thread, every frame. inBattle = the battle panel's client is up (the battle's own
     // menus), battleLoaded = the battle overlay is in RAM, onField = back on the map; playerState = the field's player state
     // (0 = not known); text = the text overlay (its name screen), after its frame().
-    void frame(melonDS::NDS* nds, bool inBattle, bool battleLoaded, bool onField, melonDS::u32 playerState, TextUI& text);
+    // storeTakes = the game would hand a Pokemon to the Pocket Dimension's store now, not a PC box
+    // (PocketKeeper::willTake; read as the battle starts, beside the party's count).
+    void frame(melonDS::NDS* nds, bool inBattle, bool battleLoaded, bool onField, melonDS::u32 playerState, TextUI& text,
+               bool storeTakes);
     // the text overlay should run while this screen does (it reads the name screen)
     bool frameEnabled() const { return phase != Idle && phase != Done; }
     bool shown() const { return phase == Starting || phase == Naming || phase == Finishing; }
@@ -170,7 +173,8 @@ private:
     int scanFrames = 0;
     bool wasLoaded = false;
     std::vector<melonDS::u8> caughtBefore;   // the Pokedex's caught bits when the battle started
-    int partyBefore = -1;           // the party's count then (6 = the PC)
+    int partyBefore = -1;           // the party's count then (6 = the PC, or the store: toStore)
+    bool toStore = false;           // with six: the store takes it (the Pocket Dimension), not a PC box
     Mon mon;
     bool isNew = false;
     int startFrames = 0, finishFrames = 0, pressTimer = 0, namingFrames = 0, readTries = 0;
