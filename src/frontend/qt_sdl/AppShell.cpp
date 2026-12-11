@@ -887,6 +887,9 @@ QJsonObject AppShell::controlState(NDS* nds)
         peers.append(QJsonObject{{"name", QString::fromStdString(p.name)}, {"zone", p.zone}, {"x", p.x}, {"z", p.z}, {"smoothing_ms", p.smoothMs}});
     co["peers"] = peers;
     co["rtt_ms"] = cs.rttMs;
+    // tests: a battle starting now would take the partner along (CoopSession::Status::partnerFree);
+    // without it the game starts its battle alone (the partner busy, e.g. still settling after the join)
+    co["partner_free"] = cs.partnerFree;
     // Engine 5: battles on the engine on both games, a VS challenge waiting, ours asked
     co["engine_together"] = coop.engineTogether();
     // Engine 12: how a battle together / VS could run now (coop_together_route: 1 engine, 2 waiting,
