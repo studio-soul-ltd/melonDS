@@ -1107,8 +1107,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
             TouchControls tc;
             tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false);
         }
-        // for Viewers: a video leaves out what is the player's alone (the co-op status line and page,
-        // the tools' notes: AppAudience in AppScreen.h); the window keeps showing them
+        // (for Viewers: see "What a video leaves out" above)
         inst->appShell.paintAs(p, r.topW, r.h, QTransform::fromScale(r.topW / 256.0, r.h / 192.0), AppAudience::Viewers);
         if (r.both)
         {

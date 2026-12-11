@@ -1467,16 +1467,7 @@ void AppShell::coopConfig(std::string& address, std::string& name)
     }
 }
 
-// The co-op status line, top left over the map, and the partner's name over their head.
-//
-// The field camera follows the player, so the partner's place on the top screen depends only on
-// how far away they are (both characters' world positions, in tiles, read every frame so the tag
-// moves with the sprite). Measured 2026-11-21 in Aspertia (the 16:9 field view, DS pixels):
-// the player's head is at (127.5, 72.5); a tile is 13.5 pixels across on the player's row and
-// the rows shrink going up the screen (the camera is tilted): partner heads at offsets (3, 0),
-// (0, -3), (0, 3), (-4, -2), (5, 2) tiles were at (168, 72.5), (128, 37.5), (128, 120),
-// (77.5, 49), (200, 102.5), which x = 13.5 dx (1 + 0.037 dz), y = 13.5 dz + 0.6 dz^2 fits within
-// ~2 pixels. Maps with another camera (some interiors) put it a little off.
+// The co-op status line's font and place; see paintCoop for the partner's name tag.
 QFont AppShell::coopFont(int winH, int& px) const
 {
     QFont f;
@@ -1515,6 +1506,16 @@ void AppShell::paintCoopStatus(QPainter& p, int winH)
     p.restore();
 }
 
+// The co-op status line, top left over the map, the toasts under it and the partner's name over their head.
+//
+// The field camera follows the player, so the partner's place on the top screen depends only on
+// how far away they are (both characters' world positions, in tiles, read every frame so the tag
+// moves with the sprite). Measured 2026-11-21 in Aspertia (the 16:9 field view, DS pixels):
+// the player's head is at (127.5, 72.5); a tile is 13.5 pixels across on the player's row and
+// the rows shrink going up the screen (the camera is tilted): partner heads at offsets (3, 0),
+// (0, -3), (0, 3), (-4, -2), (5, 2) tiles were at (168, 72.5), (128, 37.5), (128, 120),
+// (77.5, 49), (200, 102.5), which x = 13.5 dx (1 + 0.037 dz), y = 13.5 dz + 0.6 dz^2 fits within
+// ~2 pixels. Maps with another camera (some interiors) put it a little off.
 void AppShell::paintCoop(QPainter& p, int winW, int winH)
 {
     if (coopTag && !coopTagName.isEmpty() && topScreenShown)
