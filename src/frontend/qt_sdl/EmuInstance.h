@@ -185,6 +185,11 @@ public:
     // Duotone: a recording with sound running (RecorderSound.h): the emulator thread mixes the DS's
     // sound and ironMusic in the game's time for the video; the speakers play that mix
     RecorderSound recorderSound;
+    // Duotone: a recording with sound starts / ends (RecorderSound.h; IronControl's recorder):
+    // the mix of the SPU and ironMusic moves to the emulator thread and back, with the sound
+    // device locked so no callback is running across the switch (one reader of each at a time)
+    void audioRecordStart(melonDS::NDS* nds);
+    void audioRecordStop(melonDS::NDS* nds);
     // Duotone: DS keys held through the on-screen buttons (Android), active low like the others
     std::atomic<melonDS::u32> touchInputMask {0xFFF};
     // ...and keys newly pressed there (bits set = pressed): held for a few frames even if the

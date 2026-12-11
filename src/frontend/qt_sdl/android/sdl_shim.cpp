@@ -65,6 +65,7 @@ class CallbackDevice : public QIODevice
 public:
     SDL_AudioSpec spec {};
     std::atomic<bool> paused {true};
+    std::mutex lock;   // held around each callback: SDL_LockAudioDevice waits for it, as SDL's does
 
     qint64 readData(char* data, qint64 maxlen) override
     {
@@ -74,7 +75,11 @@ public:
         len -= len % frame;
         if (len <= 0) return 0;
         if (paused || !spec.callback) memset(data, 0, (size_t)len);
-        else spec.callback(spec.userdata, (Uint8*)data, (int)len);
+        else
+        {
+            std::lock_guard<std::mutex> g(lock);
+            spec.callback(spec.userdata, (Uint8*)data, (int)len);
+        }
         return len;
     }
     qint64 writeData(const char*, qint64) override { return -1; }
@@ -124,6 +129,17 @@ SDL_AudioDeviceID SDL_OpenAudioDevice(const char*, int iscapture, const SDL_Audi
 void SDL_PauseAudioDevice(SDL_AudioDeviceID dev, int pause_on)
 {
     if (dev == 1 && g_device) g_device->paused = pause_on != 0;
+}
+
+// no callback runs between these two (the recorder's sound switches the mix over: RecorderSound.h)
+void SDL_LockAudioDevice(SDL_AudioDeviceID dev)
+{
+    if (dev == 1 && g_device) g_device->lock.lock();
+}
+
+void SDL_UnlockAudioDevice(SDL_AudioDeviceID dev)
+{
+    if (dev == 1 && g_device) g_device->lock.unlock();
 }
 
 void SDL_CloseAudioDevice(SDL_AudioDeviceID dev)

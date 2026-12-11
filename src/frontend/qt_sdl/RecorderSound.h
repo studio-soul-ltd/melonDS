@@ -29,7 +29,9 @@
       dropped from the monitor. Off a recording nothing here runs: the callback's paths are the same.
 
     Threads: start / stop / frame on the emulator thread; monitor / monitorQueued on the audio
-    callback's; active() on both.
+    callback's; active() on both. start / stop are called through EmuInstance::audioRecordStart /
+    audioRecordStop, which lock the sound device: no callback runs across the switch, so the SPU
+    and IronMusic have exactly one reader at any moment. frame() does nothing unless active.
 */
 
 #ifndef RECORDERSOUND_H
@@ -57,7 +59,7 @@ public:
     // samples per second of the blocks (the SPU's output rate, 48000)
     int rate() const { return outRate; }
 
-    // emulator thread, once per emulated frame while active: the frame's whole mix (stereo s16,
+    // emulator thread, once per emulated frame while active (not active: `out` emptied, nothing read): the frame's whole mix (stereo s16,
     // interleaved; rate() / 60 frames, the fraction carried) into `out`, which is replaced. The
     // same block is queued for the speakers.
     void frame(melonDS::NDS* nds, IronMusic& music, std::vector<melonDS::s16>& out);

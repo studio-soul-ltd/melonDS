@@ -108,6 +108,8 @@ const char* SDL_GetAudioDeviceName(int index, int iscapture);
 SDL_AudioDeviceID SDL_OpenAudioDevice(const char* device, int iscapture, const SDL_AudioSpec* desired,
                                       SDL_AudioSpec* obtained, int allowed_changes);
 void SDL_PauseAudioDevice(SDL_AudioDeviceID dev, int pause_on);
+void SDL_LockAudioDevice(SDL_AudioDeviceID dev);
+void SDL_UnlockAudioDevice(SDL_AudioDeviceID dev);
 void SDL_CloseAudioDevice(SDL_AudioDeviceID dev);
 SDL_AudioSpec* SDL_LoadWAV(const char* file, SDL_AudioSpec* spec, Uint8** audio_buf, Uint32* audio_len);
 void SDL_FreeWAV(Uint8* audio_buf);

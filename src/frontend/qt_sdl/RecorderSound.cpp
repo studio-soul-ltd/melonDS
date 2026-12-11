@@ -42,8 +42,10 @@ void RecorderSound::stop(NDS* nds)
 
 void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
 {
-    // the skew stays pinned (a speakers' callback that was running as the recording started may
-    // have set its own since; blip_set_rates only when it differs)
+    // not started (or stopped): the speakers' callback reads the SPU and IronMusic, not this
+    if (!active()) { out.clear(); return; }
+    // the skew stays pinned on whatever DS this is (a reset or a new ROM swaps it; the callback
+    // can't set its own while this is active: start / stop switch with the device locked)
     if (nds->SPU.GetOutputSkew() != ClockRate / DsFrameRate) nds->SPU.SetOutputSkew(ClockRate / DsFrameRate);
 
     // this frame's length: rate / 60, the fraction carried (48000 Hz: 800 exactly)

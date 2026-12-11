@@ -185,21 +185,25 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
     const int fx = inst->ironVolEffects.load(), musicVol = inst->audioVolume * inst->ironVolMusic.load() / 100;
     auto scaleGame = [fx](s16* p, int n) { if (fx < 100) for (int i = 0; i < n; i++) p[i] = s16(p[i] * fx / 100); };
     len /= (sizeof(s16) * 2);
+    // the window's DS volume (Audio.Volume, 256 = as made) on n samples
+    auto applyDsVolume = [inst](s16* samples, int n) {
+        if (inst->audioVolume < 256)
+            for (int i = 0; i < n; i++) samples[i] = ((s32)samples[i] * inst->audioVolume) >> 8;
+    };
 
     // Duotone: a recording with sound (RecorderSound.h): the emulator thread mixes the DS's sound
     // and the music in the game's time for the video; the speakers play the same blocks as they
     // come, at the window's DS volume (and the master volume / mute above). Nothing here reads the
-    // SPU, IronMusic or sets the SPU's skew meanwhile: the recording owns them.
+    // SPU, IronMusic or sets the SPU's skew meanwhile: the recording owns them (the switch is made
+    // with the device locked, audioRecordStart / audioRecordStop, so no callback straddles it).
     if (inst->recorderSound.active())
     {
         inst->recorderSound.monitor((s16*)stream, len);
         SDL_LockMutex(inst->audioSyncLock);
         SDL_CondSignal(inst->audioSyncCond);
         SDL_UnlockMutex(inst->audioSyncLock);
-        s16* samples = (s16*)stream;
         if (inst->audioMuted) memset(stream, 0, len * sizeof(s16) * 2);
-        else if (inst->audioVolume < 256)
-            for (int i = 0; i < len * 2; i++) samples[i] = ((s32)samples[i] * inst->audioVolume) >> 8;
+        else applyDsVolume((s16*)stream, len * 2);
         return;
     }
 
@@ -232,12 +236,7 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
         return;
     }
 
-    if (inst->audioVolume < 256)
-    {
-        s16* samples = (s16*) stream;
-        for (int i = 0; i < num_in * 2; i++)
-            samples[i] = ((s32) samples[i] * inst->audioVolume) >> 8;
-    }
+    applyDsVolume((s16*)stream, num_in * 2);
 
     int margin = 6;
     if (num_in < len_in-margin)
@@ -262,6 +261,21 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
 namespace
 {
 const int FFWin = 2048, FFHop = FFWin / 2, FFSearch = 512;
+}
+
+void EmuInstance::audioRecordStart(NDS* nds)
+{
+    // (no device: a muted fast test window; nothing else reads the SPU or IronMusic then)
+    if (audioDevice) SDL_LockAudioDevice(audioDevice);
+    recorderSound.start(nds);
+    if (audioDevice) SDL_UnlockAudioDevice(audioDevice);
+}
+
+void EmuInstance::audioRecordStop(NDS* nds)
+{
+    if (audioDevice) SDL_LockAudioDevice(audioDevice);
+    recorderSound.stop(nds);
+    if (audioDevice) SDL_UnlockAudioDevice(audioDevice);
 }
 
 void EmuInstance::audioFFReset()
