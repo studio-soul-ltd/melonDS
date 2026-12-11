@@ -29,6 +29,7 @@
 #include "PanelStyle.h"
 #include "GameData.h"
 #include "NewGameSetup.h"
+#include "PocketKeeper.h"
 #include "PokeSprite.h"
 
 using namespace melonDS;
@@ -789,14 +790,16 @@ void SaveSelect::askDelete()
     update();
 }
 
-// "Delete": the file is renamed (<file>.deleted-<date>-<time>), so a slip can be undone by hand
+// "Delete": the save and its store files are renamed (<file>.deleted-<date>-<time>,
+// PocketKeeper.h SaveFiles), so a slip can be undone by hand
 void SaveSelect::doDelete()
 {
     confirming = false;
     const QString path = QString::fromStdString(saves[sel].path);
     const QString to = path + ".deleted-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
-    notice = QFile::rename(path, to) ? QString("Save %1 deleted (kept as %2).").arg(sel + 1).arg(QFileInfo(to).fileName())
-                                     : QString("Couldn't delete save %1.").arg(sel + 1);
+    notice = SaveFiles::Rename(path.toStdString(), to.toStdString())
+                 ? QString("Save %1 deleted (kept as %2).").arg(sel + 1).arg(QFileInfo(to).fileName())
+                 : QString("Couldn't delete save %1.").arg(sel + 1);
     reload();
     update();
 }

@@ -770,7 +770,7 @@ bool EmuInstance::loadState(const std::string& filename)
         std::string savefile = filename.substr(lastSep(filename)+1);
         savefile = getAssetPath(false, localCfg.GetString("SaveFilePath"), ".sav", savefile);
         savefile += instanceFileSuffix();
-        ndsSave->SetPath(savefile, true);
+        setSavePath(savefile, true);
     }
 
     savestateLoaded = true;
@@ -821,7 +821,7 @@ bool EmuInstance::saveState(const std::string& filename)
         std::string savefile = filename.substr(lastSep(filename)+1);
         savefile = getAssetPath(false, localCfg.GetString("SaveFilePath"), ".sav", savefile);
         savefile += instanceFileSuffix();
-        ndsSave->SetPath(savefile, false);
+        setSavePath(savefile, false);
     }
 
     return true;
@@ -840,7 +840,7 @@ void EmuInstance::undoStateLoad()
 
     if (ndsSave && (!previousSaveFile.empty()))
     {
-        ndsSave->SetPath(previousSaveFile, true);
+        setSavePath(previousSaveFile, true);
     }
 }
 
@@ -1443,7 +1443,7 @@ void EmuInstance::reset()
         std::string newsave = getAssetPath(false, localCfg.GetString("SaveFilePath"), ironSlotTag() + ".sav");
         newsave += instanceFileSuffix();
         if (oldsave != newsave)
-            ndsSave->SetPath(newsave, false);
+            setSavePath(newsave, false);
     }
 
     if ((gbaCartType != -1) && gbaSave)
@@ -1598,6 +1598,30 @@ u32 EmuInstance::decompressROM(const u8* inContent, const u32 inSize, unique_ptr
 
         return outBuf.size;
     }
+}
+
+void EmuInstance::setSavePath(const std::string& path, bool reload)
+{
+    ndsSave->SetPath(path, reload);
+    if (reload)
+        pocket.open(path, nullptr, 0);   // (the file the save memory was just read from)
+    else
+        pocket.retarget(path);
+}
+
+bool EmuInstance::importSave(const std::string& path)
+{
+    FileHandle* f = Platform::OpenFile(path, FileMode::Read);
+    if (!f) return false;
+    const u32 len = (u32)FileLength(f);
+    std::unique_ptr<u8[]> data = std::make_unique<u8[]>(len);
+    FileRewind(f);
+    FileRead(data.get(), len, 1, f);
+    CloseFile(f);
+    assert(nds != nullptr);
+    nds->SetNDSSave(data.get(), len);
+    pocket.importFrom(path, data.get(), len);
+    return true;
 }
 
 void EmuInstance::clearBackupState()
@@ -1941,6 +1965,8 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
         FileRead(savedata.get(), savelen, 1, sav);
         CloseFile(sav);
     }
+    // Duotone: the store file beside the save it will be written to (PocketKeeper.h)
+    pocket.open(savname, savedata.get(), savelen);
     // Duotone: a save with a game in it: the quick start skips the title and continues it
     // (LoadingScreen.h, AppShell.h "quick start"). It has a game when the player has a name: u16 characters at the
     // player block (0x19400) + 4, in the first or the backup copy (+0x26000). A blank save (all
@@ -2017,6 +2043,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
 void EmuInstance::ejectCart()
 {
     ndsSave = nullptr;
+    pocket.close();
 
     if (emuIsActive())
     {

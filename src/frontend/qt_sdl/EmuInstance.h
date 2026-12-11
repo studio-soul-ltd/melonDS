@@ -33,6 +33,7 @@
 #include "Window.h"
 #include "Config.h"
 #include "SaveManager.h"
+#include "PocketKeeper.h"
 
 const int kMaxWindows = 4;
 
@@ -260,6 +261,14 @@ private:
     bool bootToMenu(QString& errorstr);
     melonDS::u32 decompressROM(const melonDS::u8* inContent, const melonDS::u32 inSize, std::unique_ptr<melonDS::u8[]>& outContent);
     void clearBackupState();
+    // Duotone: the DS save now goes to `path` (read from it when `reload`): ndsSave and the
+    // store file beside it move together (PocketKeeper.h)
+    void setSavePath(const std::string& path, bool reload);
+public:
+    // Duotone: "Import savefile" (Window menu; the control port's `pocket` {do: "import"}): the
+    // file's bytes into the save memory, and its store file beside it into the slot's
+    bool importSave(const std::string& path);
+private:
     std::pair<std::unique_ptr<melonDS::Firmware>, std::string> generateDefaultFirmware();
     bool parseMacAddress(void* data);
     void customizeFirmware(melonDS::Firmware& firmware, bool overridesettings) noexcept;
@@ -367,6 +376,8 @@ private:
     // HACK
 public:
     std::unique_ptr<SaveManager> ndsSave;
+    // Duotone: the Pocket Dimension's store file beside ndsSave's file (PocketKeeper.h)
+    PocketKeeper pocket;
     std::unique_ptr<SaveManager> gbaSave;
     std::unique_ptr<SaveManager> firmwareSave;
 

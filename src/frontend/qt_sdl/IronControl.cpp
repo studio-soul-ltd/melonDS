@@ -1611,6 +1611,14 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const QString err = inst->appShell.beatenControl(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "pocket")   // tests: the store file beside the save (PocketKeeper.h): do info / commit {trainer} / import {path}
+        {
+            QJsonObject o;
+            const bool import = c["do"].toString() == "import";
+            QString err = import && !inst->importSave(c["path"].toString().toStdString()) ? "couldn't read " + c["path"].toString() : "";
+            if (err.isEmpty()) err = inst->pocket.control(import ? QJsonObject{} : c, o);
+            req->reply.set_value(err.isEmpty() ? answer(o) : failure(err));
+        }
         else if (cmd == "bianca")   // Bianca's lesson (BiancaLesson.h): deck / reset / arm / auto / champion_any
         {
             const QString err = inst->appShell.biancaControl(c);

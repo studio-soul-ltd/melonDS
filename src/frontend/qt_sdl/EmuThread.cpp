@@ -752,21 +752,8 @@ void EmuThread::handleMessages()
 
         case msg_ImportSavefile:
             {
-                msgResult = 0;
-                auto f = Platform::OpenFile(msg.param.value<QString>().toStdString(), Platform::FileMode::Read);
-                if (!f) break;
-
-                u32 len = FileLength(f);
-
-                std::unique_ptr<u8[]> data = std::make_unique<u8[]>(len);
-                Platform::FileRewind(f);
-                Platform::FileRead(data.get(), len, 1, f);
-
-                assert(emuInstance->nds != nullptr);
-                emuInstance->nds->SetNDSSave(data.get(), len);
-
-                CloseFile(f);
-                msgResult = 1;
+                // Duotone: EmuInstance::importSave (the save's store file comes with it)
+                msgResult = emuInstance->importSave(msg.param.value<QString>().toStdString()) ? 1 : 0;
             }
             break;
 

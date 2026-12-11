@@ -17,6 +17,7 @@ set(SOURCES_QT_SDL
     NewGameSetup.cpp
     CharacterPicker.cpp
     AppSignal.cpp
+    PocketKeeper.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp
