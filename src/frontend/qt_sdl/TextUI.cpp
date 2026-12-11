@@ -725,9 +725,10 @@ void TextUI::frame(NDS* nds, bool enabled)
             introShown = s.intro;
             introHold = 90;
             introAfterNaming = false;
+            // with the choice cut the dream shows: its pictures are made here (once per ROM, before
+            // `state = s` publishes the intro), not at the ROM's load, which must stay quick
+            if (s.intro.cut) renderDreamPictures(nds);
         }
-        // (the intro's work found this frame, with the choice cut: the dream will show)
-        if (!gameIntro && introWork && introCut) renderDreamPictures(nds);
         // (also a one-character screen whose intro work just went: the name screen loading after
         // "Would you mind telling me his name?" showed the game's black screen and the phone's
         // controls for a moment, 2026-12-03)
