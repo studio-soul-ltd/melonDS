@@ -112,7 +112,7 @@ void PocketKeeper::logOpened(const char* how) const
 {
     const QJsonObject i = info();
     QStringList notices;
-    for (const QJsonValue& n : i["notices"].toArray()) notices << n.toString();
+    for (const auto& n : i["notices"].toArray()) notices << n.toString();
     fprintf(stderr, "Duotone: store file %s (%s): from %s, save %s, generation %u, %u Pokemon%s%s%s\n",
             i["files"].toObject()["pocket"].toString().toUtf8().constData(), how,
             i["from"].toString().toUtf8().constData(), i["save"].toString().toUtf8().constData(),
