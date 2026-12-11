@@ -265,7 +265,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     textUI.frame(nds, ((!s.inBattle && !s.battleLoaded) || caught.frameEnabled()) && !training.active());
     {
         const u32 cv = caught.version();
-        caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI);
+        caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI, inst && inst->pocket.willTake(nds));
         if (cv != caught.version() || caught.animating()) stateVersion++;
     }
     // the level-up card (LevelUpCard.h): our party's levels, the game's box hidden (after the text overlay's rects)

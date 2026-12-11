@@ -774,6 +774,8 @@ bool EmuInstance::loadState(const std::string& filename)
     }
 
     savestateLoaded = true;
+    // Duotone: the game in memory is the state's moment, not the one the store followed (PocketKeeper.h)
+    pocket.forgetGame();
 
     return true;
 }

@@ -1142,8 +1142,11 @@ namespace
 // The `pocket` command (tests: tools/debug/pocket_store.py; PocketKeeper.h), the whole test
 // protocol here so the keeper stays only the handle:
 //   {do: "info"} (the default)        -> {info}
-//   {do: "commit", trainer}           -> {tie {generation, pokemon, hash}, info}  (2b's save handshake)
+//   {do: "commit", trainer}           -> {tie {generation, pokemon, hash}, info}  (what the save gate does)
 //   {do: "import", path}              -> {info, store: "" or why its store didn't come}  (Import savefile)
+//   {do: "link", serve, room_cap}     -> {info}  the Pocket link's test switches (tools/debug/pocket_game.py):
+//                                        serve false = it answers nothing (an app that hangs);
+//                                        room_cap >= 0 caps the store's room, -1 or none = no cap
 // "" = done, else why not.
 QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
 {
@@ -1164,8 +1167,10 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         out["tie"] = QJsonObject{{"generation", double(tie.generation)}, {"pokemon", double(tie.pokemon)},
                                  {"hash", QString::fromLatin1(QByteArray((const char*)tie.hash, 16).toHex())}};
     }
+    else if (what == "link")
+        inst->pocket.linkTest(c["serve"].toBool(true), (long long)c["room_cap"].toDouble(-1));
     else if (what != "info")
-        return "unknown pocket action (info, commit, import)";
+        return "unknown pocket action (info, commit, import, link)";
     if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
     out["info"] = inst->pocket.info();
     return "";
