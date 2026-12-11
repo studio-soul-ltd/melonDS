@@ -585,20 +585,36 @@ void TextUI::renderRomPictures(NDS* nds)
                 for (size_t k = 0; k + 4 <= l.size() && u16at(l, k) != 0xFFFF; k += 4) m.learn.push_back({u16at(l, k + 2), u16at(l, k)});
             }
         }
-    // Juniper's dream (IntroDream.h): her throw, her empty-handed pose, her idle loop, and the
-    // Pokemon she sends out (its battle front's loop)
+    std::lock_guard<std::mutex> lock(mutex);
+    for (int i = 0; i < 3; i++) { romPortrait[i] = portrait[i]; romTrainer[i] = trainer[i]; }
+    for (int g = 0; g < 2; g++) romIntroArt[g] = art[g];
+    for (int set = 0; set < 2; set++)
+        for (int i = 0; i < 3; i++) { romMon[set][i] = mon[set][i]; romMonAnim[set][i] = monLoop[set][i]; romMore[set][i] = more[set][i]; }
+    romPicsVer++;
+    stateVersion++;
+}
+
+// Juniper's dream (IntroDream.h): her throw, her empty-handed pose, her idle loop, and the Pokemon
+// she sends out (its battle front's loop), once per ROM, when the new game's intro is first seen
+// with the choice cut (the only time the dream shows). Not with the other ROM pictures at the
+// ROM's load: their ~270 frames (52 ms on the Mac, more on the Shed PC) held up every game's
+// first frames on the emulator thread, and a co-op partner still loading was busy when the
+// other game started a battle together, so it started alone (coop_e12 run, 2026-12-11)
+void TextUI::renderDreamPictures(NDS* nds)
+{
+    auto* cart = nds->NDSCartSlot.GetCart();
+    if (!cart || cart->GetROM() == dreamPicsFor) return;
+    dreamPicsFor = cart->GetROM();
+    PokeSprite ps;
+    ps.setRom(cart->GetROM(), cart->GetROMLength());
     PokeSprite::Anim juniper[3], juniperPokemon, unusedBack;
     ps.introProfessor(2, juniper[0]);
     ps.introProfessor(1, juniper[1]);
     ps.introProfessor(0, juniper[2]);
     ps.render(IntroDream::Pokemon, 0, false, false, false, juniperPokemon, unusedBack);
     std::lock_guard<std::mutex> lock(mutex);
-    for (int i = 0; i < 3; i++) { romPortrait[i] = portrait[i]; romTrainer[i] = trainer[i]; }
-    for (int g = 0; g < 2; g++) romIntroArt[g] = art[g];
     for (int i = 0; i < 3; i++) romJuniper[i] = juniper[i];
     romJuniperPokemon = juniperPokemon;
-    for (int set = 0; set < 2; set++)
-        for (int i = 0; i < 3; i++) { romMon[set][i] = mon[set][i]; romMonAnim[set][i] = monLoop[set][i]; romMore[set][i] = more[set][i]; }
     romPicsVer++;
     stateVersion++;
 }
@@ -710,6 +726,8 @@ void TextUI::frame(NDS* nds, bool enabled)
             introHold = 90;
             introAfterNaming = false;
         }
+        // (the intro's work found this frame, with the choice cut: the dream will show)
+        if (!gameIntro && introWork && introCut) renderDreamPictures(nds);
         // (also a one-character screen whose intro work just went: the name screen loading after
         // "Would you mind telling me his name?" showed the game's black screen and the phone's
         // controls for a moment, 2026-12-03)

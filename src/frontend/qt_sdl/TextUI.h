@@ -441,6 +441,8 @@ private:
     static QImage HeadAndShoulders(const QImage& figure);   // the name card's portrait from the intro art
     int romPicsVer = 0, romPicsUsed = 0;
     void renderRomPictures(melonDS::NDS* nds);
+    void renderDreamPictures(melonDS::NDS* nds);   // Juniper and her Pokemon: when the intro is first seen
+    const melonDS::u8* dreamPicsFor = nullptr;     // ...for this ROM
     void syncRomPictures();
     std::vector<std::pair<QRectF, int>> introRects;   // painting thread
     QRectF namingDone;                             // painting thread: a phone's name card's Done (empty: none)
