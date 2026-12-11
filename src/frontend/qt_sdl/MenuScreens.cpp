@@ -1273,7 +1273,7 @@ struct PaintClock
 PaintClock s_paintClock;
 }
 
-void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool forViewers)
+void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool viewers)
 {
     const bool ghost = ghostShown();
     if (!shown() && !ghost) return;
@@ -1282,12 +1282,11 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool fo
     struct Timed { QElapsedTimer& t; bool on; ~Timed() { if (on) s_paintClock.add(t.nsecsElapsed() / 1e6, QDateTime::currentMSecsSinceEpoch()); } } timed{timer, keepRects};
     paintW = winW;
     paintH = winH;
-    paintForViewers = forViewers;
-    struct Back { bool& v; ~Back() { v = false; } } back{paintForViewers};   // (the window's paints are the Player's)
     if (keepRects) { realW = winW; realH = winH; }
     LoadGameFont(QString::fromStdString(fontDir));
     p.save();
-    const MenuStyle::Canvas c = MenuStyle::MakeCanvas(winW, winH, phone());
+    MenuStyle::Canvas c = MenuStyle::MakeCanvas(winW, winH, phone());
+    c.viewers = viewers;
     MenuIcons::LogBegin();   // (the icons' places, for tests: menu_state -> icons)
     if (ghost) { themeShown = themeNow; p.save(); xmenu->paint(p, c, *this, false); p.restore(); }   // (the list sliding out)
     if (shown()) { pickTheme(); MenuScroll::PaintLive = keepRects; screen->paint(p, c, *this, keepRects); MenuScroll::PaintLive = true; }

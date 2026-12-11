@@ -157,6 +157,9 @@ struct Canvas
     QRectF screen;        // the whole window, cutout and corners included (full-bleed backgrounds)
     qreal size = 1;       // the desk's menu size (MenuSize(): 1 = fill the window; phones always 1)
     bool phone = false;
+    // this paint is a video's (AppAudience in AppScreen.h): leave out what is the player's alone
+    // (the C-Gear's room and address rows); set by MenuScreens::paint
+    bool viewers = false;
     qreal u(qreal v) const { return v * k; }
     // a rect `w` x `h` units, `right` / `top` units from the area's right / top edge (a phone: the
     // safe rect's: clear of the cutout and the corners)
@@ -247,9 +250,6 @@ public:
     virtual bool openOver(melonDS::u16 id) { (void)id; return false; }
     // a tap on the game's own touch screen (DS pixels), for a screen that stands in for it (the C-Gear)
     virtual void tapGame(int x, int y) { (void)x; (void)y; }
-    // the running paint is for Viewers (a video, AppAudience in AppScreen.h): leave out what is the
-    // player's alone (the C-Gear's room and address rows)
-    virtual bool forViewers() const { return false; }
     // The Moves page (MovesPage.h, an App screen of the shell's) over this screen for the party
     // record at `record`, its place `slot` (our party screen's "Moves")
     virtual void openMovesPage(melonDS::u32 record, int slot) { (void)record; (void)slot; }
@@ -388,8 +388,8 @@ public:
     bool wantsX() const { return enabled && box != 0; }
     // Emulator thread: the DS buttons (active low); every button is the screen's while shown
     void pad(melonDS::u32 mask);
-    // GUI thread. forViewers = a video's paint (MenuHost::forViewers)
-    void paint(QPainter& p, int winW, int winH, bool keepRects = true, bool forViewers = false);
+    // GUI thread. viewers = a video's paint (Canvas::viewers)
+    void paint(QPainter& p, int winW, int winH, bool keepRects, bool viewers);
     void press(int x, int y);
     void drag(int x, int y);
     void wheel(int steps);
@@ -430,7 +430,6 @@ public:
     void openDuotonePage(int page) override { pendingPage = page; }
     const MenuStyle::Theme& theme() const override { return themeShown; }
     bool phone() const override;
-    bool forViewers() const override { return paintForViewers; }
     const std::string& dataDir() const override { return romDir; }
     void redraw() override { ver++; }
     RouteDex* routeDex() override { return dex; }
@@ -497,7 +496,6 @@ private:
     QTransform topXf;                  // DS top-screen pixels -> window (AppShell::setTopScreen)
     bool topShown = false;
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
-    bool paintForViewers = false;      // this paint is a video's (paint(); MenuHost::forViewers)
     Menu* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
     qreal slideValue() const;
     void setSlide(float to);

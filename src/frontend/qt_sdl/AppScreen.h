@@ -74,13 +74,14 @@ enum class AppPicture
 //   - a whole screen that is private says so (AppScreen::privateToPlayer): the shell leaves it out
 //     of such a paint (AppShell::paintScreens, paintTouchPicture), as if it weren't up;
 //   - a public screen with a private part asks its view (AppView::forViewers) and leaves the part
-//     out (the C-Gear page's room and address rows).
+//     out (the co-op status line in AppShell::paintCoop; the C-Gear page's room and address rows,
+//     through MenuStyle::Canvas::viewers).
 // Orthogonal to AppPicture: a test's screenshot is a Recording picture for the Player (it checks
 // what the window shows); the window itself is always the Player's, recording or not.
 enum class AppAudience
 {
-    Player,    // the window, tests' screenshots and panel_shot
-    Viewers    // a video (IronControl's recorder)
+    Player,    // the window, tests' screenshots, panel_shot / ui_audit
+    Viewers    // a video (IronControl's recorder); panel_shot / ui_audit with viewers: true
 };
 
 // The window as one paint or one tap sees it.

@@ -677,7 +677,7 @@ void screenshot(EmuInstance* inst, NDS* nds, const QString& path)
         QPainter p(&img);
         p.drawImage(QRect(0, 0, 1024, 576), top);
         // the top screen fills this picture: DS pixels scaled 4 x 3 (256 x 192 -> 1024 x 576)
-        inst->appShell.paintAs(p, 1024, 576, QTransform::fromScale(1024.0 / 256.0, 576.0 / 192.0));
+        inst->appShell.paintAs(p, 1024, 576, QTransform::fromScale(1024.0 / 256.0, 576.0 / 192.0), AppAudience::Player);   // (tests check what the window shows)
     }
     img.save(path + ".panel.png");
 }
@@ -1488,7 +1488,8 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                     TouchControls tc;
                     tc.paint(p, w, h, 0, !inst->appShell.menuShown(), false);
                 }
-                inst->appShell.paintShot(p, w, h);   // (the window's tap areas stay the window's)
+                // viewers: true = as a video shows them (the player's private overlays left out: AppAudience)
+                inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);   // (the window's tap areas stay the window's)
                 if (c["mask"].toBool())
                 {
                     // the phone's own edges (tests: as the phone shows it): the cutout's band and the
@@ -1629,13 +1630,14 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const bool ok = PanelStyle::TypeSheet(size).save(path);
             req->reply.set_value(ok ? answer({{"path", path}}) : failure("couldn't write " + path));
         }
-        else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size
+        else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size;
+                                      // viewers: true = as a video paints them (AppAudience: what is left out)
         {
             const int w = c["w"].toInt(869), h = c["h"].toInt(400);
             AuditDevice dev(w, h);
             {
                 QPainter p(&dev);
-                inst->appShell.paintShot(p, w, h);
+                inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);
             }
             const QRectF safe = TouchControls::ContentArea(w, h);
             req->reply.set_value(answer({{"texts", dev.engine.texts},
