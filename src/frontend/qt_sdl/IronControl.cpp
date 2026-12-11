@@ -936,22 +936,24 @@ bool recordStart(int instance, EmuInstance* inst, NDS* nds, const std::string& p
 // the sound AAC). false = ffmpeg failed: the silent video is moved to the path, the .pcm kept.
 bool joinSound(int instance, const Recording& r)
 {
+    const QString video = QString::fromStdString(r.videoPath), sound = QString::fromStdString(r.soundPath),
+                  out = QString::fromStdString(r.path);
     QProcess ff;
     ff.start(QString::fromStdString(ffmpegPath()),
-             {"-loglevel", "error", "-y", "-i", QString::fromStdString(r.videoPath),
-              "-f", "s16le", "-ar", QString::number(r.soundRate), "-ac", "2", "-i", QString::fromStdString(r.soundPath),
+             {"-loglevel", "error", "-y", "-i", video,
+              "-f", "s16le", "-ar", QString::number(r.soundRate), "-ac", "2", "-i", sound,
               "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-              "-movflags", "+faststart", QString::fromStdString(r.path)});
+              "-movflags", "+faststart", out});
     const bool ok = ff.waitForFinished(-1) && ff.exitStatus() == QProcess::NormalExit && ff.exitCode() == 0
-                    && QFileInfo(QString::fromStdString(r.path)).size() > 0;
+                    && QFileInfo(out).size() > 0;
     if (ok)
     {
-        QFile::remove(QString::fromStdString(r.videoPath));
-        QFile::remove(QString::fromStdString(r.soundPath));
+        QFile::remove(video);
+        QFile::remove(sound);
         return true;
     }
-    QFile::remove(QString::fromStdString(r.path));
-    QFile::rename(QString::fromStdString(r.videoPath), QString::fromStdString(r.path));
+    QFile::remove(out);
+    QFile::rename(video, out);
     IronDebug::Event(instance, "panel", "recording: couldn't add the sound (%s); the video is silent, the sound is %s",
                      ff.readAllStandardError().trimmed().constData(), r.soundPath.c_str());
     return false;
