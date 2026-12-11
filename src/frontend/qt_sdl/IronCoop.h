@@ -38,6 +38,11 @@ public:
                     // others whose connection dropped and who may come back
                     bool reconnecting = false; std::vector<std::string> away;
                     std::string room; bool host = false; Settings settings;
+                    // what our game was last told about the partner (writeMailbox): there, free and
+                    // its party sent, so a battle starting now takes them along (partner.cpp
+                    // partnerJoins' mailbox side; the distance and the room's setting aside).
+                    // Tests wait for it before starting a battle together (state's coop.partner_free).
+                    bool partnerFree = false;
                     // our tile and facing
                     int myZone = -1, myX = 0, myZ = 0;
                     // where the partner's character is drawn relative to ours, in tiles, from both
@@ -207,6 +212,7 @@ private:
     bool engineTogetherLocked();
     int togetherRouteLocked(std::string* message);
     int lastRoute = -1;   // the route last seen (a toast when it turns to refused)
+    bool toldPartnerFree = false;   // Status::partnerFree: the mailbox last said present, not busy, a party
     // one player per dungeon (dungeonGate): what the game last said, the last ask answered, and
     // whether the game's mailbox fed the client this frame (else frame() keeps it answering)
     melonDS::u16 dungeonHeld = 0, dungeonAnswered = 0;
