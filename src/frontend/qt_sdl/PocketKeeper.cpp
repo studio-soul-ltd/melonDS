@@ -55,6 +55,7 @@ void PocketKeeper::open(const std::string& sav, const u8* bytes, size_t len)
         fprintf(stderr, "Duotone: the store file of %s wasn't opened: %s\n", sav.c_str(), duo_last_error());
         return;
     }
+    applyTest();
     logOpened("opened");
 }
 
@@ -67,6 +68,7 @@ void PocketKeeper::openCopy(const std::string& sav, const std::string& origin, c
         fprintf(stderr, "Duotone: the store file of %s wasn't opened: %s\n", sav.c_str(), duo_last_error());
         return;
     }
+    applyTest();
     logOpened("copied from the first window's save");
 }
 
@@ -125,6 +127,18 @@ bool PocketKeeper::willTake(NDS* nds) const
 void PocketKeeper::forgetGame()
 {
     if (handle) duo_pocket_forget_game(handle);
+}
+
+void PocketKeeper::linkTest(bool serve, long long roomCap)
+{
+    testServe = serve;
+    testRoomCap = roomCap;
+    applyTest();
+}
+
+void PocketKeeper::applyTest()
+{
+    if (handle) duo_pocket_link_test(handle, testServe ? 1 : 0, testRoomCap);
 }
 
 void PocketKeeper::close()

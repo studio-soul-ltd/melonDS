@@ -26,8 +26,11 @@
                 "couldn't save"). Only ROMs built with the build switch pocket_store have the
                 mailbox; without it this does nothing.
       forgetGame  after a save state is loaded (EmuInstance::loadState): the game in memory is
-                another moment's, so the store opens again from the save memory if it took
-                anything since its last write
+                another moment's, so the next frame takes it as a new session (the store opens
+                again from the save memory)
+      linkTest  tests only (the control port's `pocket` `link`, dev apps): the link not answering
+                at all, and a cap on the store's room; kept for every store this keeper opens
+                (a reset opens the store again)
 
     SaveFiles: for every place in the app that renames a save (the save screen's delete; an
     import goes through PocketKeeper): the save and its store files move together, and nothing
@@ -86,13 +89,19 @@ public:
     void forgetGame();
     // The game would hand a Pokemon to the store now, not a PC box (the caught screen's words).
     bool willTake(melonDS::NDS* nds) const;
+    // Tests: serve = the link answers; roomCap >= 0 caps the store's room (< 0: no cap).
+    void linkTest(bool serve, long long roomCap);
 
     // duo_pocket_info's JSON (empty when closed).
     QJsonObject info() const;
 
 private:
     void logOpened(const char* how) const;
+    // the test switches put on a store just opened
+    void applyTest();
     DuoPocket* handle = nullptr;
+    bool testServe = true;
+    long long testRoomCap = -1;
 };
 
 #endif
