@@ -137,7 +137,10 @@ void EmuInstance::audioSync()
     if (audioDevice)
     {
         SDL_LockMutex(audioSyncLock);
-        while (nds->SPU.GetOutputSize() >= audioFreq / INTERNAL_FRAME_RATE)
+        // (Duotone: while a recording with sound runs the speakers play its blocks, not the SPU's:
+        // RecorderSound.h; the pacing waits on that queue the same way)
+        auto queued = [this]() { return recorderSound.active() ? recorderSound.monitorQueued() : nds->SPU.GetOutputSize(); };
+        while (queued() >= audioFreq / INTERNAL_FRAME_RATE)
         {
             int ret = SDL_CondWaitTimeout(audioSyncCond, audioSyncLock, 500);
             if (ret == SDL_MUTEX_TIMEDOUT) break;
@@ -182,6 +185,23 @@ void EmuInstance::audioCallback(void* data, Uint8* stream, int len)
     const int fx = inst->ironVolEffects.load(), musicVol = inst->audioVolume * inst->ironVolMusic.load() / 100;
     auto scaleGame = [fx](s16* p, int n) { if (fx < 100) for (int i = 0; i < n; i++) p[i] = s16(p[i] * fx / 100); };
     len /= (sizeof(s16) * 2);
+
+    // Duotone: a recording with sound (RecorderSound.h): the emulator thread mixes the DS's sound
+    // and the music in the game's time for the video; the speakers play the same blocks as they
+    // come, at the window's DS volume (and the master volume / mute above). Nothing here reads the
+    // SPU, IronMusic or sets the SPU's skew meanwhile: the recording owns them.
+    if (inst->recorderSound.active())
+    {
+        inst->recorderSound.monitor((s16*)stream, len);
+        SDL_LockMutex(inst->audioSyncLock);
+        SDL_CondSignal(inst->audioSyncCond);
+        SDL_UnlockMutex(inst->audioSyncLock);
+        s16* samples = (s16*)stream;
+        if (inst->audioMuted) memset(stream, 0, len * sizeof(s16) * 2);
+        else if (inst->audioVolume < 256)
+            for (int i = 0; i < len * 2; i++) samples[i] = ((s32)samples[i] * inst->audioVolume) >> 8;
+        return;
+    }
 
     double skew = std::clamp(inst->targetFPS / INTERNAL_FRAME_RATE, 0.995, 1.005);
     inst->nds->SPU.SetOutputSkew(skew);
@@ -254,6 +274,7 @@ void EmuInstance::audioFFReset()
 
 void EmuInstance::audioFFCollect()
 {
+    if (recorderSound.active()) return;   // (a recording with sound reads the SPU itself: RecorderSound.h)
     int avail = nds->SPU.GetOutputSize();
     if (avail <= 0) return;
     std::vector<s16> buf(avail * 2);

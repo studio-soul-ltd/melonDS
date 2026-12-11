@@ -21,8 +21,11 @@
       record_start path [both]       a real video (H.264, 30 fps = game speed) of every frame from now:
                                      the top screen as the window shows it (1024 x 576, overlays
                                      included), both = the bottom screen beside it; needs ffmpeg;
-                                     fps 60 = every frame, crf 0-51 / preset = quality (24 / veryfast)
-      record_stop                    finish the video; answers frames / seconds
+                                     fps 60 = every frame, crf 0-51 / preset = quality (24 / veryfast);
+                                     sound = the sound track too, in the game's time (RecorderSound.h;
+                                     default off, F9 always on)
+      record_stop                    finish the video; answers frames / seconds (and sound {seconds,
+                                     joined, padded, trimmed} with sound)
       screenshot path                the top and bottom screens (path.top.png / .bottom.png) and
                                      the overlay as the window draws it (path.panel.png)
       reset                          tests: as System → Reset (the emulator's reset; the game boots again)
@@ -74,7 +77,8 @@ void Frame(int instance, EmuInstance* inst, melonDS::NDS* nds, melonDS::u32& inp
 void Capture(int frames);
 
 // Any thread: start / stop a video of player 1's window (F9, the feature menu's "Record video"):
-// build/debug/<date>-<time>-video/video.mp4, every frame at the game's speed (record_start above).
+// build/debug/<date>-<time>-video/video.mp4, every frame at the game's speed, with its sound
+// (record_start above).
 void ToggleRecording();
 // Emulator thread: is this window recording?
 bool IsRecording(int instance);

@@ -260,6 +260,10 @@ public:
     int ReadOutput(s16* data, int samples);
     void SetOutputSampleRate(double rate);
     void SetOutputSkew(double skew);
+    // Duotone: the output's rate and skew as set (the recorder's sound, RecorderSound.h, pins the
+    // skew to its own clock while it records and puts the old one back after)
+    double GetOutputSampleRate() const { return OutputSampleRate; }
+    double GetOutputSkew() const { return OutputSkew; }
 
     u8 Read8(u32 addr);
     u16 Read16(u32 addr);

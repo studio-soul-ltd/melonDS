@@ -1,0 +1,105 @@
+/*
+    Duotone: the sound of a video recording. See RecorderSound.h.
+*/
+
+#include "RecorderSound.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "NDS.h"
+#include "SPU.h"
+#include "IronMusic.h"
+
+using namespace melonDS;
+
+void RecorderSound::start(NDS* nds)
+{
+    outRate = std::max(8000, int(std::lround(nds->SPU.GetOutputSampleRate())));
+    perFrame = outRate / ClockRate;
+    carry = 0;
+    oldSkew = nds->SPU.GetOutputSkew();
+    nds->SPU.SetOutputSkew(ClockRate / DsFrameRate);
+    nds->SPU.DrainOutput();   // (what the speakers hadn't played yet: from before the recording)
+    spu.assign(Reserve * 2, 0);
+    st = Stats();
+    {
+        std::lock_guard<std::mutex> g(monitorLock);
+        monitorQueue.clear();
+    }
+    on.store(true, std::memory_order_release);
+}
+
+void RecorderSound::stop(NDS* nds)
+{
+    if (!on.load(std::memory_order_acquire)) return;
+    on.store(false, std::memory_order_release);
+    if (nds) nds->SPU.SetOutputSkew(oldSkew);   // (a sound device's callback sets its own again)
+    std::lock_guard<std::mutex> g(monitorLock);
+    monitorQueue.clear();
+}
+
+void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
+{
+    // the skew stays pinned (a speakers' callback that was running as the recording started may
+    // have set its own since; blip_set_rates only when it differs)
+    if (nds->SPU.GetOutputSkew() != ClockRate / DsFrameRate) nds->SPU.SetOutputSkew(ClockRate / DsFrameRate);
+
+    // this frame's length: rate / 60, the fraction carried (48000 Hz: 800 exactly)
+    carry += perFrame;
+    const int n = int(carry);
+    carry -= n;
+
+    // everything the SPU made since the last frame, onto the queue
+    const int avail = nds->SPU.GetOutputSize();
+    if (avail > 0)
+    {
+        read.resize(size_t(avail) * 2);
+        const int got = nds->SPU.ReadOutput(read.data(), avail);
+        spu.insert(spu.end(), read.begin(), read.begin() + std::max(0, got) * 2);
+    }
+    // ...and exactly n frames off it: short = padded with its last sample (no click), held back
+    // beyond the slack (half a frame past the reserve) = trimmed back to the reserve
+    const int have = int(spu.size() / 2);
+    if (have < n)
+    {
+        const s16 l = have ? spu[(have - 1) * 2] : 0, r = have ? spu[(have - 1) * 2 + 1] : 0;
+        for (int i = have; i < n; i++) { spu.push_back(l); spu.push_back(r); }
+        st.padded += n - have;
+    }
+    out.assign(spu.begin(), spu.begin() + n * 2);
+    spu.erase(spu.begin(), spu.begin() + n * 2);
+    const int left = int(spu.size() / 2);
+    if (left > Reserve + n / 2)
+    {
+        spu.erase(spu.begin(), spu.begin() + (left - Reserve) * 2);
+        st.trimmed += left - Reserve;
+    }
+
+    // our music, effects and cries on top, in the game's time: n samples a frame, full volume
+    music.mix(out.data(), n, outRate, 256, false, 256);
+    st.written += n;
+
+    // the same block for the speakers
+    std::lock_guard<std::mutex> g(monitorLock);
+    monitorQueue.insert(monitorQueue.end(), out.begin(), out.end());
+    const int over = int(monitorQueue.size() / 2) - monitorMax();
+    if (over > 0) monitorQueue.erase(monitorQueue.begin(), monitorQueue.begin() + over * 2);
+}
+
+int RecorderSound::monitor(s16* out, int frames)
+{
+    std::lock_guard<std::mutex> g(monitorLock);
+    const int n = std::min(frames, int(monitorQueue.size() / 2));
+    if (n > 0) memcpy(out, monitorQueue.data(), size_t(n) * 4);
+    if (n < frames) memset(out + n * 2, 0, size_t(frames - n) * 4);
+    monitorQueue.erase(monitorQueue.begin(), monitorQueue.begin() + n * 2);
+    return n;
+}
+
+int RecorderSound::monitorQueued()
+{
+    std::lock_guard<std::mutex> g(monitorLock);
+    return int(monitorQueue.size() / 2);
+}

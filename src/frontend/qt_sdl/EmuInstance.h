@@ -30,6 +30,7 @@
 #include "EmuThread.h"
 #include "AppShell.h"
 #include "IronMusic.h"
+#include "RecorderSound.h"
 #include "Window.h"
 #include "Config.h"
 #include "SaveManager.h"
@@ -181,6 +182,9 @@ public:
     AppShell appShell;   // Duotone: the App shell (AppShell.h): the battle panel and every App screen over the game
     IronMusic ironMusic;       // Duotone: the game's music played by the emulator (normal speed in fast forward)
     melonDS::NDS* ironMusicNDS = nullptr;   // the DS the SPU mute hook is installed on
+    // Duotone: a recording with sound running (RecorderSound.h): the emulator thread mixes the DS's
+    // sound and ironMusic in the game's time for the video; the speakers play that mix
+    RecorderSound recorderSound;
     // Duotone: DS keys held through the on-screen buttons (Android), active low like the others
     std::atomic<melonDS::u32> touchInputMask {0xFFF};
     // ...and keys newly pressed there (bits set = pressed): held for a few frames even if the

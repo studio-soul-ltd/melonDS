@@ -74,6 +74,7 @@ set(SOURCES_QT_SDL
     PhoneNameCard.cpp
     FieldPopups.cpp
     IronMusic.cpp
+    RecorderSound.cpp
     IronSaveMusic.cpp
     IronFx.cpp
     IronLeave.cpp

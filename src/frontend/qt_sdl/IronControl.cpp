@@ -27,6 +27,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -754,6 +755,13 @@ void captureFrame(int instance, EmuInstance* inst, NDS* nds)
 // The frames go to ffmpeg from a writer thread (FrameWriter), so the emulator thread only paints:
 // writing 8 MB a frame into the pipe on the emulator thread held 1080p60 recordings at 0.4-0.7x
 // real time on Windows (the overlays' wall-time animations then ran fast in the video).
+// Sound (record_start's sound, F9 always; 2026-12-11, marketing videos): everything a player hears,
+// mixed in the game's time by RecorderSound (RecorderSound.h: the clock, the levels, the speakers
+// meanwhile): one frame's block each emulated frame, written raw (s16 stereo, the SPU's 48000 Hz)
+// beside the video as <name>.sound.pcm while the video goes to <name>.video.<ext>; record_stop
+// joins them into <name>.<ext> (the video copied, the sound AAC 192k) and deletes both. A join that
+// fails keeps the silent video at the path and the .pcm beside it (and says so in the event log).
+// Off (record_start's default): the same file as before, written directly.
 
 #include <condition_variable>
 #include <deque>
@@ -813,7 +821,13 @@ struct Recording
 {
     FILE* pipe = nullptr;
     std::unique_ptr<FrameWriter> writer;
-    std::string path;
+    std::string path;          // the finished video
+    // sound (RecorderSound.h): the video goes to videoPath and the sound to soundPath until
+    // record_stop joins them at `path`; soundFile null = no sound (the video is written at `path`)
+    std::string videoPath, soundPath;
+    FILE* soundFile = nullptr;
+    int soundRate = 48000;
+    std::vector<s16> soundBlock;   // (reused: one frame's sound)
     int frames = 0;      // frames written (every 2nd emulated frame: 30 fps; every one at fps 60)
     int tick = 0;
     int fps = 30;         // 30 = every 2nd emulated frame, 60 = every one
@@ -834,9 +848,11 @@ std::string ffmpegPath()
 }
 
 // w x h: the top screen's frame size (default 1024 x 576; a phone's window, e.g. 869 x 400, with
-// controls = its on-screen buttons: the overlays are laid out for that window as the phone does)
-bool recordStart(int instance, const std::string& path, bool both, std::string& err, int w = 1024, int h = 576,
-                 bool controls = false, int fps = 30, int crf = 24, const std::string& preset = "veryfast")
+// controls = its on-screen buttons: the overlays are laid out for that window as the phone does);
+// sound = the sound track too (RecorderSound.h)
+bool recordStart(int instance, EmuInstance* inst, NDS* nds, const std::string& path, bool both, std::string& err,
+                 int w = 1024, int h = 576, bool controls = false, int fps = 30, int crf = 24,
+                 const std::string& preset = "veryfast", bool sound = false)
 {
     Recording& r = g_recs[instance];
     if (r.pipe) { err = "already recording to " + r.path; return false; }
@@ -872,12 +888,24 @@ bool recordStart(int instance, const std::string& path, bool both, std::string& 
     const char* pre = "veryfast";
     for (const char* x : presets)
         if (preset == x) pre = x;
+    // with sound: the video and the sound beside the path until record_stop joins them there
+    std::string videoOut = path;
+    if (sound)
+    {
+        const QFileInfo fi(qpath);
+        const QString stem = fi.absolutePath() + "/" + fi.completeBaseName();
+        const QString ext = fi.suffix().isEmpty() ? QString("mp4") : fi.suffix();
+        r.videoPath = videoOut = (stem + ".video." + ext).toStdString();
+        r.soundPath = (stem + ".sound.pcm").toStdString();
+        r.soundFile = fopen(r.soundPath.c_str(), "wb");
+        if (!r.soundFile) { err = "can't write " + r.soundPath; r = Recording(); return false; }
+    }
     // raw BGRA frames on stdin (QImage ARGB32 on a little-endian machine), H.264, plays anywhere
     char cmd[2048];
     snprintf(cmd, sizeof cmd,
              "\"%s\" -loglevel error -y -f rawvideo -pix_fmt bgra -s %dx%d -r %d -i - "
              "-c:v libx264 -preset %s -crf %d -pix_fmt yuv420p -movflags +faststart \"%s\"",
-             ffmpegPath().c_str(), r.w, r.h, r.fps, pre, crf, path.c_str());
+             ffmpegPath().c_str(), r.w, r.h, r.fps, pre, crf, videoOut.c_str());
 #ifdef _WIN32
     // binary mode: a text-mode pipe would turn every 0x0A byte of the frames into 0x0D 0x0A;
     // cmd.exe drops the outer quotes of a line that starts with one, so the line is quoted again
@@ -886,45 +914,122 @@ bool recordStart(int instance, const std::string& path, bool both, std::string& 
 #else
     r.pipe = popen(cmd, "w");
 #endif
-    if (!r.pipe) { err = "couldn't start ffmpeg"; return false; }
+    if (!r.pipe)
+    {
+        err = "couldn't start ffmpeg";
+        if (r.soundFile) { fclose(r.soundFile); QFile::remove(QString::fromStdString(r.soundPath)); }
+        r = Recording();
+        return false;
+    }
     // a big buffer: a frame (1920 x 1080 x 4 = 8 MB at 60 fps) in a few writes, not thousands
     setvbuf(r.pipe, nullptr, _IOFBF, 4 << 20);
     r.writer = std::make_unique<FrameWriter>(r.pipe);
+    if (r.soundFile)
+    {
+        inst->recorderSound.start(nds);   // (the next frame's sound is the first: recordFrame)
+        r.soundRate = inst->recorderSound.rate();
+    }
     return true;
 }
 
-int recordStop(int instance, int* fpsOut = nullptr)
+// record_stop with sound: the silent video and the raw sound -> the path (the video stream copied,
+// the sound AAC). false = ffmpeg failed: the silent video is moved to the path, the .pcm kept.
+bool joinSound(int instance, const Recording& r)
+{
+    QProcess ff;
+    ff.start(QString::fromStdString(ffmpegPath()),
+             {"-loglevel", "error", "-y", "-i", QString::fromStdString(r.videoPath),
+              "-f", "s16le", "-ar", QString::number(r.soundRate), "-ac", "2", "-i", QString::fromStdString(r.soundPath),
+              "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+              "-movflags", "+faststart", QString::fromStdString(r.path)});
+    const bool ok = ff.waitForFinished(-1) && ff.exitStatus() == QProcess::NormalExit && ff.exitCode() == 0
+                    && QFileInfo(QString::fromStdString(r.path)).size() > 0;
+    if (ok)
+    {
+        QFile::remove(QString::fromStdString(r.videoPath));
+        QFile::remove(QString::fromStdString(r.soundPath));
+        return true;
+    }
+    QFile::remove(QString::fromStdString(r.path));
+    QFile::rename(QString::fromStdString(r.videoPath), QString::fromStdString(r.path));
+    IronDebug::Event(instance, "panel", "recording: couldn't add the sound (%s); the video is silent, the sound is %s",
+                     ff.readAllStandardError().trimmed().constData(), r.soundPath.c_str());
+    return false;
+}
+
+// What record_stop answers about the sound (sound = false when the recording had none).
+struct SoundResult
+{
+    bool sound = false, joined = false;
+    double seconds = 0;
+    long padded = 0, trimmed = 0;   // samples (RecorderSound::Stats)
+};
+
+int recordStop(int instance, EmuInstance* inst, NDS* nds, int* fpsOut = nullptr, SoundResult* soundOut = nullptr)
 {
     Recording& r = g_recs[instance];
     if (!r.pipe) return -1;
     if (fpsOut) *fpsOut = r.fps;
+    SoundResult snd;
+    if (r.soundFile)
+    {
+        const RecorderSound::Stats st = inst->recorderSound.stats();
+        inst->recorderSound.stop(nds);
+        fclose(r.soundFile);
+        snd.sound = true;
+        snd.seconds = st.written / double(r.soundRate);
+        snd.padded = st.padded;
+        snd.trimmed = st.trimmed;
+    }
     if (r.writer) { r.writer->finish(); r.writer.reset(); }   // the queued frames first
 #ifdef _WIN32
     _pclose(r.pipe);   // waits for ffmpeg to finish the file
 #else
     pclose(r.pipe);   // waits for ffmpeg to finish the file
 #endif
+    if (snd.sound) snd.joined = joinSound(instance, r);
     int n = r.frames;
-    IronDebug::Event(instance, "panel", "recorded %d frames (%.1f s) to %s", n, n / double(r.fps), r.path.c_str());
+    if (snd.sound)
+        IronDebug::Event(instance, "panel", "recorded %d frames (%.1f s) with %.1f s of sound (%s; padded %ld, trimmed %ld samples) to %s",
+                         n, n / double(r.fps), snd.seconds, snd.joined ? "joined" : "NOT joined", snd.padded, snd.trimmed, r.path.c_str());
+    else
+        IronDebug::Event(instance, "panel", "recorded %d frames (%.1f s) to %s", n, n / double(r.fps), r.path.c_str());
+    if (soundOut) *soundOut = snd;
     r = Recording();
     return n;
 }
 
 void recordFrame(int instance, EmuInstance* inst, NDS* nds)
 {
-    // F9 / the feature menu: start or stop a recording into build/debug/<date>-<time>-video/
+    // F9 / the feature menu: start or stop a recording into build/debug/<date>-<time>-video/, with
+    // its sound (a person's video of the game: what they heard). The first frame is the next one,
+    // as with record_start (its sound starts there: RecorderSound::start).
     if (instance == 0 && g_recordToggle.exchange(0))
     {
-        if (g_recs[instance].pipe) { std::string at = g_recs[instance].path; int n = recordStop(instance); inst->appShell.noteFrames(true, n, at); }
+        if (g_recs[instance].pipe) { std::string at = g_recs[instance].path; int n = recordStop(instance, inst, nds); inst->appShell.noteFrames(true, n, at); }
         else
         {
             std::string dir = IronDebug::NewFolder("video"), err;
-            if (dir.empty() || !recordStart(instance, QFileInfo(QString::fromStdString(dir + "/video.mp4")).absoluteFilePath().toStdString(), false, err))
+            if (dir.empty() || !recordStart(instance, inst, nds, QFileInfo(QString::fromStdString(dir + "/video.mp4")).absoluteFilePath().toStdString(),
+                                            false, err, 1024, 576, false, 30, 24, "veryfast", true))
                 inst->appShell.noteFrames(false, 0, "");
+            return;
         }
     }
     Recording& r = g_recs[instance];
     if (!r.pipe) return;
+    // the sound: every emulated frame, a picture or not (30 fps: 2 frames' sound a picture)
+    if (r.soundFile)
+    {
+        inst->recorderSound.frame(nds, inst->ironMusic, r.soundBlock);
+        const size_t n = r.soundBlock.size();
+        if (fwrite(r.soundBlock.data(), sizeof(s16), n, r.soundFile) != n)
+        {
+            IronDebug::Event(instance, "panel", "recording: can't write the sound to %s; stopped", r.soundPath.c_str());
+            recordStop(instance, inst, nds);
+            return;
+        }
+    }
     if (r.tick++ % 2 && r.fps != 60) return;   // 30 fps: every 2nd frame (smaller files, still game speed)
     QImage top, bottom;
     if (!screensGL(inst, nds, top, bottom, true))
@@ -952,7 +1057,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
             inst->appShell.paintTouchPicture(p, QRectF(1024, 0, 768, 576));   // (the party plates' tier words, a cover's backdrop)
         }
     }
-    if (!r.writer || !r.writer->push(std::move(img))) { recordStop(instance); return; }
+    if (!r.writer || !r.writer->push(std::move(img))) { recordStop(instance, inst, nds); return; }
     r.frames++;
 }
 }  // namespace
@@ -1264,12 +1369,14 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         }
         else if (cmd == "record_start")   // a real video of every frame: path (.mp4), both = bottom screen beside;
                                           // w / h = the frame (a phone's window), controls = its on-screen buttons,
-                                          // fps 60 = every emulated frame, crf / preset = x264's quality
+                                          // fps 60 = every emulated frame, crf / preset = x264's quality,
+                                          // sound = the sound track too (default off: a test's video stays
+                                          // the file it was; F9 records sound)
         {
             std::string err;
-            if (recordStart(instance, c["path"].toString().toStdString(), c["both"].toBool(), err, c["w"].toInt(1024),
+            if (recordStart(instance, inst, nds, c["path"].toString().toStdString(), c["both"].toBool(), err, c["w"].toInt(1024),
                             c["h"].toInt(576), c["controls"].toBool(), c["fps"].toInt(30), c["crf"].toInt(24),
-                            c["preset"].toString("veryfast").toStdString()))
+                            c["preset"].toString("veryfast").toStdString(), c["sound"].toBool(false)))
                 req->reply.set_value(answer({}));
             else
                 req->reply.set_value(failure(QString::fromStdString(err)));
@@ -1277,9 +1384,19 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         else if (cmd == "record_stop")
         {
             int fps = 30;
-            int n = recordStop(instance, &fps);
+            SoundResult snd;
+            int n = recordStop(instance, inst, nds, &fps, &snd);
             if (n < 0) req->reply.set_value(failure("not recording"));
-            else req->reply.set_value(answer({{"frames", n}, {"seconds", n / double(fps)}, {"fps", fps}}));
+            else
+            {
+                QJsonObject o{{"frames", n}, {"seconds", n / double(fps)}, {"fps", fps}};
+                // with sound: its length, whether it joined the video, samples padded / trimmed
+                // (RecorderSound::Stats: a few at most; many = the clock went wrong)
+                if (snd.sound)
+                    o["sound"] = QJsonObject{{"seconds", snd.seconds}, {"joined", snd.joined},
+                                             {"padded", double(snd.padded)}, {"trimmed", double(snd.trimmed)}};
+                req->reply.set_value(answer(o));
+            }
         }
         else if (cmd == "panel_shot")   // the overlays alone, painted into an image (never the screen)
         {
