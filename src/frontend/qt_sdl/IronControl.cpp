@@ -1110,13 +1110,16 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
     {
         QPainter p(&img);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
+        // the touch screen at `at`, with what the screens show on it (the party plates' tier words,
+        // a cover's backdrop)
+        auto drawTouch = [&](const QRectF& at)
+        {
+            p.drawImage(at, bottom);
+            inst->appShell.paintTouchPicture(p, at, AppAudience::Viewers);
+        };
         std::optional<QTransform> topAt;   // where the frame shows the top screen (none: it doesn't)
         if (touchAlone)
-        {
-            const QRectF at = shown.inPicture(shown.touch, QSizeF(r.topW, r.h));
-            p.drawImage(at, bottom);
-            inst->appShell.paintTouchPicture(p, at, AppAudience::Viewers);   // (as with both, below)
-        }
+            drawTouch(shown.inPicture(shown.touch, QSizeF(r.topW, r.h)));
         else
         {
             p.drawImage(QRect(0, 0, r.topW, r.h), top);
@@ -1129,11 +1132,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         }
         // (for Viewers: see "What a video leaves out" above)
         inst->appShell.paintAs(p, r.topW, r.h, topAt, AppAudience::Viewers);
-        if (r.both)
-        {
-            p.drawImage(QRect(1024, 0, 768, 576), bottom);
-            inst->appShell.paintTouchPicture(p, QRectF(1024, 0, 768, 576), AppAudience::Viewers);   // (the party plates' tier words, a cover's backdrop)
-        }
+        if (r.both) drawTouch(QRectF(1024, 0, 768, 576));
     }
     if (!r.writer || !r.writer->push(std::move(img))) { recordStop(instance, inst, nds); return; }
     r.frames++;

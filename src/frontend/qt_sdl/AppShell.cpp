@@ -1620,8 +1620,10 @@ void AppShell::paintAs(QPainter& p, int w, int h, const std::optional<QTransform
 {
     std::lock_guard<std::mutex> lock(mutex);
     PictureScope scope(*this, AppPicture::Recording, who, true);
-    topScreenShown = top.has_value();   // (the scope puts the window's back)
-    if (top) topScreen = *top;
+    // (the scope puts the window's back; none = no window transform left for a screen that reads it
+    // without asking topScreenShown)
+    topScreenShown = top.has_value();
+    topScreen = top.value_or(QTransform());
     paintLocked(p, w, h);
 }
 
