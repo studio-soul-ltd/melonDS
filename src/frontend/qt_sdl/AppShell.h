@@ -149,12 +149,14 @@ public:
     // window, with the DS top screen at `top` in that picture. Overlays that point at things in
     // the game picture (the co-op partner's name tag) use the top-screen transform; painting a
     // 1024 x 576 picture with the window's transform put the tag off the partner (2026-11-28).
-    void paintAs(QPainter& p, int w, int h, const QTransform& top) { paintKeeping(p, w, h, &top, false); }
+    // The recorder paints for Viewers: what is the player's alone is left out (AppAudience).
+    void paintAs(QPainter& p, int w, int h, const QTransform& top, AppAudience audience = AppAudience::Player)
+    { paintKeeping(p, w, h, &top, false, audience); }
     // Tests' panel_shot: the overlays painted as a window of w x h would show them (its own layout,
     // the phone's cards), with the real window's tap areas, fades and size kept: before 2026-12-01
     // a panel_shot left its own sizes' tap areas behind (the Bag / Pokemon panels' parts, the HP
     // boxes, the window size the panels' taps are worked out from).
-    void paintShot(QPainter& p, int w, int h) { paintKeeping(p, w, h, nullptr, true); }
+    void paintShot(QPainter& p, int w, int h) { paintKeeping(p, w, h, nullptr, true, AppAudience::Player); }
     bool click(int x, int y);   // window coordinates; true if the panel used it
     // a button / menu row of an overlay is at (x, y): touches there go to click() before the
     // on-screen DS buttons (the message box doesn't count, so the D-pad still works under it)
@@ -280,7 +282,7 @@ public:
     bool screenLocked() { std::lock_guard<std::mutex> lock(mutex); return titleScreen.up(); }   // the title screen: no screen switching
     // the recorder's picture of the touch screen at `r`: what the visible screens show there
     // (AppScreen::paintTouchPicture, back to front)
-    void paintTouchPicture(QPainter& p, const QRectF& r);
+    void paintTouchPicture(QPainter& p, const QRectF& r, AppAudience audience);
     // where the window shows the DS screens (Screen.cpp, GUI thread): every screen in the list is
     // told (AppScreen::dsLayout); redrawn when that changed which are visible
     void setDsLayout(const AppDsLayout& l);
@@ -318,11 +320,14 @@ private:
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     AffixScreens affixScreens;           // Engine 9: affixes on the summary and party screens (AffixScreens.h)
-    void paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow);   // paintAs / paintShot
+    void paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow, AppAudience audience);   // paintAs / paintShot
     // what the running paint is: the window; a recording (paintAs: a screenshot / the recorder, its
     // layout isn't the window's, keep the tap areas); a test's panel_shot (paintShot: laid out as
     // another window, not this one)
     AppPicture picture = AppPicture::Window;
+    AppAudience audience = AppAudience::Player;   // who the running paint is for (paintAs: the recorder's Viewers)
+    // a screen is drawn in the running paint: up, and not left out of it as the player's alone
+    bool paintsNow(const AppScreen& s) const { return s.visible() && !(audience == AppAudience::Viewers && s.privateToPlayer()); }
     RouteDex routeDex;                   // wild Pokemon per area (outside battle)
     PlaceBanner placeBanner;             // the place-name banners over the game's band (PlaceBanner.h)
     bool bannerQuickWas = false;         // a quick start was running (its end = the season card's moment)
@@ -376,6 +381,7 @@ private:
     std::string coopFile;
     QString coopLine;
     QStringList coopToasts;              // chats and waves under the status line
+    QRectF coopLineRect;                 // where this paint puts the status line (CoopStatusScreen::layout); empty = not drawn
     QString coopTagName;                 // the partner's name over their head, at (dx, dz) tiles from us
     double coopTagDx = 0, coopTagDz = 0;
     bool coopTag = false;
@@ -391,7 +397,10 @@ private:
     void writeViewMailbox(melonDS::NDS* nds);
     bool topScreenShown = true;
     void coopToggle();
-    void paintCoop(QPainter& p, int winW, int winH);
+    // the co-op overlays' pixel font for a window winH high (the status line and the toasts)
+    QFont coopFont(int winH, int& px) const;
+    void paintCoopStatus(QPainter& p, int winH);   // the status line at coopLineRect
+    void paintCoop(QPainter& p, int winW, int winH);   // the partner's name tag and the toasts
     TextUI textUI;                       // the game's text windows (outside battle)
     bool controlTurbo = false;           // setTurbo
 
@@ -433,14 +442,30 @@ private:
         void paint(QPainter& p, const AppView& v) override;
         bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     };
-    // 10: the co-op status line, its toasts and the partner's name tag over the field (draw only)
-    class CoopLineScreen : public ShellPlace
+    // 10: the co-op toasts (chats, waves) and the partner's name tag over the field (draw only).
+    // The toasts sit under the status line (10a) when this paint draws it, else in its place.
+    class CoopToastsScreen : public ShellPlace
     {
     public:
         using ShellPlace::ShellPlace;
-        const char* name() const override { return "coop_line"; }
+        const char* name() const override { return "coop_toasts"; }
         bool visible() const override;
         void paint(QPainter& p, const AppView& v) override { shell.paintCoop(p, v.winW, v.winH); }
+    };
+    // 10a: the co-op status line top left (room, host, ping, each partner's place: draw only).
+    // The player's alone (AppAudience, card a172xi85): a video leaves it out, so nobody watching
+    // learns the room code or where the partner stands. Its rect is laid out before any screen
+    // paints, so the toasts (10, drawn first) read where it goes in this paint.
+    class CoopStatusScreen : public ShellPlace
+    {
+    public:
+        using ShellPlace::ShellPlace;
+        const char* name() const override { return "coop_status"; }
+        bool visible() const override;
+        bool privateToPlayer() const override { return true; }
+        void beginPaint(const AppView&) override { shell.coopLineRect = QRectF(); }
+        void layout(const AppView& v) override;
+        void paint(QPainter& p, const AppView& v) override { shell.paintCoopStatus(p, v.winH); }
     };
     // 10b: portrait, the touch screen's top band slides it down. Drawn at the back (the frame, 2),
     // tapped here: after every screen in front of the text box, before the text box and the
@@ -463,6 +488,7 @@ private:
         using ShellPlace::ShellPlace;
         const char* name() const override { return "editor_banner"; }
         bool visible() const override { return shell.bannerClock.isValid(); }
+        bool privateToPlayer() const override { return true; }   // the editor's note to the developer
         void paint(QPainter& p, const AppView& v) override { shell.paintEditorBanner(p, v.winW, v.winH); }
         bool wantsPoint(QPoint at) const override { return shell.bannerRect.contains(at); }
         bool press(QPoint at) override;
@@ -511,7 +537,8 @@ private:
     ChampionScreen championBack{battle.championDemo(), false};
     TextBoxScreen textBox{*this, textUI, battle};
     RouteDexScreen routeDexScreen{*this};
-    CoopLineScreen coopLineScreen{*this};
+    CoopToastsScreen coopToastsScreen{*this};
+    CoopStatusScreen coopStatusScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
     ChampionScreen championFront{battle.championDemo(), true};
@@ -536,7 +563,8 @@ private:
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
         &textBox,             // 8  the game's text windows
         &routeDexScreen,      // 9  the route Pokedex: the old NEW toast, Select + L
-        &coopLineScreen,      // 10 the co-op line (draw only)
+        &coopToastsScreen,    // 10 the co-op toasts and name tag (draw only)
+        &coopStatusScreen,    // 10a the co-op status line (draw only; the player's alone)
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
         &testQuick,           // 13 a test battle's quick bar

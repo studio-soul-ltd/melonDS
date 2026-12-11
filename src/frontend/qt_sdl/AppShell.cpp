@@ -1477,6 +1477,44 @@ void AppShell::coopConfig(std::string& address, std::string& name)
 // (0, -3), (0, 3), (-4, -2), (5, 2) tiles were at (168, 72.5), (128, 37.5), (128, 120),
 // (77.5, 49), (200, 102.5), which x = 13.5 dx (1 + 0.037 dz), y = 13.5 dz + 0.6 dz^2 fits within
 // ~2 pixels. Maps with another camera (some interiors) put it a little off.
+QFont AppShell::coopFont(int winH, int& px) const
+{
+    QFont f;
+    px = std::max(12, int(winH / 192.0 * 7));
+    PanelStyle::SetGameFont(f, px);
+    return f;
+}
+
+// the status line's place: top left, as wide as its text (at most 90% of the window)
+void AppShell::CoopStatusScreen::layout(const AppView& v)
+{
+    int px = 0;
+    QFontMetricsF fm(shell.coopFont(v.winH, px));
+    const qreal pad = px * 0.5, w = std::min<qreal>(fm.horizontalAdvance(shell.coopLine) + 2 * pad, v.winW * 0.9);
+    shell.coopLineRect = QRectF(px * 0.6, px * 0.6, w, fm.height() + pad);
+}
+
+void AppShell::paintCoopStatus(QPainter& p, int winH)
+{
+    if (coopLineRect.isEmpty()) return;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    int px = 0;
+    const QFont f = coopFont(winH, px);
+    p.setFont(f);
+    QFontMetricsF fm(f);
+    const qreal pad = px * 0.5;
+    const QRectF r = coopLineRect;
+    QPainterPath bg;
+    bg.addRoundedRect(r, r.height() / 2, r.height() / 2);
+    p.fillPath(bg, QColor(16, 40, 30, 200));
+    p.setPen(QPen(QColor(52, 168, 112), std::max(1.0, px / 10.0)));
+    p.drawPath(bg);
+    p.setPen(QColor(236, 248, 240));
+    p.drawText(r.adjusted(pad, 0, -pad, 0), Qt::AlignLeft | Qt::AlignVCenter, fm.elidedText(coopLine, Qt::ElideRight, r.width() - 2 * pad));
+    p.restore();
+}
+
 void AppShell::paintCoop(QPainter& p, int winW, int winH)
 {
     if (coopTag && !coopTagName.isEmpty() && topScreenShown)
@@ -1507,29 +1545,22 @@ void AppShell::paintCoop(QPainter& p, int winW, int winH)
         p.drawText(tr, Qt::AlignCenter, coopTagName);
         p.restore();
     }
-    if (coopLine.isEmpty()) return;
+    if (coopLine.isEmpty()) return;   // (no session: no toasts)
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    QFont f = p.font();
-    const int px = std::max(12, int(winH / 192.0 * 7));
-    PanelStyle::SetGameFont(f, px);
+    int px = 0;
+    const QFont f = coopFont(winH, px);
     p.setFont(f);
     QFontMetricsF fm(f);
-    const qreal pad = px * 0.5, w = std::min<qreal>(fm.horizontalAdvance(coopLine) + 2 * pad, winW * 0.9);
-    QRectF r(px * 0.6, px * 0.6, w, fm.height() + pad);
-    QPainterPath bg;
-    bg.addRoundedRect(r, r.height() / 2, r.height() / 2);
-    p.fillPath(bg, QColor(16, 40, 30, 200));
-    p.setPen(QPen(QColor(52, 168, 112), std::max(1.0, px / 10.0)));
-    p.drawPath(bg);
-    p.setPen(QColor(236, 248, 240));
-    p.drawText(r.adjusted(pad, 0, -pad, 0), Qt::AlignLeft | Qt::AlignVCenter, fm.elidedText(coopLine, Qt::ElideRight, r.width() - 2 * pad));
-    // chats and waves, newest last, under it
-    qreal y = r.bottom() + px * 0.4;
+    const qreal pad = px * 0.5;
+    // chats and waves, newest last, under the status line; where it would be when this paint
+    // leaves it out (a video: CoopStatusScreen is the player's alone)
+    const qreal left = px * 0.6;
+    qreal y = coopLineRect.isEmpty() ? px * 0.6 : coopLineRect.bottom() + px * 0.4;
     for (const QString& t : coopToasts)
     {
         const qreal tw = std::min<qreal>(fm.horizontalAdvance(t) + 2 * pad, winW * 0.9);
-        QRectF tr(r.left(), y, tw, fm.height() + pad);
+        QRectF tr(left, y, tw, fm.height() + pad);
         QPainterPath tb;
         tb.addRoundedRect(tr, tr.height() / 2, tr.height() / 2);
         p.fillPath(tb, QColor(250, 250, 252, 230));
@@ -1603,7 +1634,8 @@ void AppShell::paintEditorBanner(QPainter& p, int winW, int winH)
 // everything the window's input reads from its last paint is put back afterwards (the tap areas,
 // the window's size, the battle area's place, the fades). asWindow = laid out as a window of that
 // size (panel_shot); else as a picture of the window (a Recording: the top screen at `top`).
-void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow)
+// who = who it is for: the recorder's Viewers get no private screen or part (AppAudience).
+void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow, AppAudience who)
 {
     struct Keep
     {
@@ -1622,22 +1654,25 @@ void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bo
         for (AppScreen* sc : screens) sc->saveHits();
         if (top) { topScreen = *top; topScreenShown = true; }
         picture = asWindow ? AppPicture::Shot : AppPicture::Recording;
+        audience = who;
     }
     paint(p, w, h);
     {
         std::lock_guard<std::mutex> lock(mutex);
         for (AppScreen* sc : screens) sc->restoreHits();   // (before `picture` goes back: a Shot's parts are kept for the tests)
-        topScreen = k.topScreen; topScreenShown = k.topShown; picture = AppPicture::Window;
+        topScreen = k.topScreen; topScreenShown = k.topShown; picture = AppPicture::Window; audience = AppAudience::Player;
         bannerRect = k.banner;
         paintWin = k.win;
     }
 }
 
-void AppShell::paintTouchPicture(QPainter& p, const QRectF& r)
+void AppShell::paintTouchPicture(QPainter& p, const QRectF& r, AppAudience who)
 {
     std::lock_guard<std::mutex> lock(mutex);
+    audience = who;   // (paintsNow: a private screen's backdrop stays out of a video too)
     for (AppScreen* s : screens)
-        if (s->visible()) s->paintTouchPicture(p, r);
+        if (paintsNow(*s)) s->paintTouchPicture(p, r);
+    audience = AppAudience::Player;
 }
 
 void AppShell::setDsLayout(const AppDsLayout& l)
@@ -1709,10 +1744,12 @@ bool AppShell::RouteDexScreen::buttons(const AppFrame& f, u32&, const AppButtons
     return true;
 }
 
-bool AppShell::CoopLineScreen::visible() const
+bool AppShell::CoopToastsScreen::visible() const
 {
-    return shell.overField() && (!shell.coopLine.isEmpty() || (shell.coopTag && !shell.coopTagName.isEmpty() && shell.topScreenShown));
+    return shell.overField() && ((!shell.coopLine.isEmpty() && !shell.coopToasts.isEmpty()) || (shell.coopTag && !shell.coopTagName.isEmpty() && shell.topScreenShown));
 }
+
+bool AppShell::CoopStatusScreen::visible() const { return shell.overField() && !shell.coopLine.isEmpty(); }
 
 bool AppShell::TouchBandScreen::visible() const { return !TouchFrame::Band(shell.touchOverlay).isEmpty(); }
 bool AppShell::TouchBandScreen::wantsPoint(QPoint at) const { return TouchFrame::Band(shell.touchOverlay).contains(at); }
@@ -1743,6 +1780,7 @@ AppView AppShell::viewFor(const AppScreen& s, int winW, int winH) const
     v.phone = PhoneLayout();
     v.upright = winH > winW;
     v.picture = picture;
+    v.audience = audience;
     v.topScreen = topScreen;
     v.topScreenShown = topScreenShown;
     v.game = facts;
@@ -1771,12 +1809,13 @@ void AppShell::paintScreens(QPainter& p, int winW, int winH)
     // from the front-most visible screen that covers the rest (or the back), back to front, with
     // the floor's visible places under a cover: first every one lays itself out (a screen may place
     // itself by another's rect), then paints
+    // (a paint for Viewers leaves the player's private screens out: paintsNow, AppAudience)
     size_t from = 0;
     for (size_t i = screens.size(); i-- > 0;)
-        if (screens[i]->visible() && screens[i]->covers()) { from = i; break; }
+        if (paintsNow(*screens[i]) && screens[i]->covers()) { from = i; break; }
     std::vector<AppScreen*> drawn;
     for (size_t i = 0; i < screens.size(); i++)
-        if (screens[i]->visible() && (i >= from || std::find(floor.begin(), floor.end(), screens[i]) != floor.end()))
+        if (paintsNow(*screens[i]) && (i >= from || std::find(floor.begin(), floor.end(), screens[i]) != floor.end()))
             drawn.push_back(screens[i]);
     for (AppScreen* s : drawn) s->layout(viewFor(*s, winW, winH));
     for (AppScreen* s : drawn)

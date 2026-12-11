@@ -66,6 +66,23 @@ enum class AppPicture
     Shot         // a test's panel_shot: laid out as a window of that size
 };
 
+// Who a paint is for (AppView::audience; card a172xi85, 2026-12-11). The player at this window
+// sees everything; a picture made for other people to see (a video: the recorder, record_start and
+// F9) leaves out what is the player's alone: their connection (the co-op room code, addresses,
+// ping, where the partner stands) and the tools' own notes (the editor's banner, "Recording video").
+// What a player of the game sees (dialogue, menus, toasts, the partner's name tag) stays.
+//   - a whole screen that is private says so (AppScreen::privateToPlayer): the shell leaves it out
+//     of such a paint (AppShell::paintScreens, paintTouchPicture), as if it weren't up;
+//   - a public screen with a private part asks its view (AppView::forViewers) and leaves the part
+//     out (the C-Gear page's room and address rows).
+// Orthogonal to AppPicture: a test's screenshot is a Recording picture for the Player (it checks
+// what the window shows); the window itself is always the Player's, recording or not.
+enum class AppAudience
+{
+    Player,    // the window, tests' screenshots and panel_shot
+    Viewers    // a video (IronControl's recorder)
+};
+
 // The window as one paint or one tap sees it.
 struct AppView
 {
@@ -74,11 +91,13 @@ struct AppView
     bool phone = false;              // PhoneLayout()
     bool upright = false;            // winH > winW
     AppPicture picture = AppPicture::Window;
+    AppAudience audience = AppAudience::Player;
     QTransform topScreen;            // DS top-screen pixels -> window pixels
     bool topScreenShown = true;
     GameFacts game;                  // what the game is doing (GameFacts.h)
     bool keeps() const { return picture == AppPicture::Window; }   // tap areas may be kept
     bool asWindow() const { return picture != AppPicture::Recording; }   // laid out as a window (not a picture of one)
+    bool forViewers() const { return audience == AppAudience::Viewers; }   // leave the player's private parts out (AppAudience)
 };
 
 // Where the window shows the two DS screens (Screen.cpp's layout, sent each time it is set up):
@@ -145,6 +164,9 @@ public:
     virtual bool covers() const { return false; }         // nothing behind is drawn or tapped
     virtual bool takesEveryTap() const { return false; }  // every tap, key and wheel step is mine while visible
     virtual bool takesEveryFinger() const { return false; }   // multi-touch: every finger goes to fingers()
+    // all it shows is the player's alone (AppAudience): a paint for Viewers (a video) leaves it out,
+    // as if it weren't up; the window still shows it, and it still takes taps
+    virtual bool privateToPlayer() const { return false; }
     virtual bool hidesControls(const AppView& v) const { (void)v; return false; }   // a phone's on-screen controls hidden
     virtual AppArea area() const { return AppArea::Window; }
     virtual melonDS::u32 version() const { return 0; }    // changes when what it shows changed (asked while hidden too)

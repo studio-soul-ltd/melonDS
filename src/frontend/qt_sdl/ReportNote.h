@@ -37,6 +37,9 @@ public:
     void frame(const AppFrame& f) override;
 
     bool visible() const override;   // up, where the round button shows (it is drawn by it)
+    // the tools' note to the person at the keyboard ("Recording video: F9 again to stop" for the
+    // first 2.5 s of every F9 video, "Report saved"): the player's alone (AppAudience), never in a video
+    bool privateToPlayer() const override { return true; }
     // the pill left of the round button (it keeps no tap areas: draw only)
     void paint(QPainter& p, const AppView& v) override;
     // control port state.report_note: up, ok, text

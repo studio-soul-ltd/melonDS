@@ -1273,7 +1273,7 @@ struct PaintClock
 PaintClock s_paintClock;
 }
 
-void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
+void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool forViewers)
 {
     const bool ghost = ghostShown();
     if (!shown() && !ghost) return;
@@ -1282,6 +1282,8 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
     struct Timed { QElapsedTimer& t; bool on; ~Timed() { if (on) s_paintClock.add(t.nsecsElapsed() / 1e6, QDateTime::currentMSecsSinceEpoch()); } } timed{timer, keepRects};
     paintW = winW;
     paintH = winH;
+    paintForViewers = forViewers;
+    struct Back { bool& v; ~Back() { v = false; } } back{paintForViewers};   // (the window's paints are the Player's)
     if (keepRects) { realW = winW; realH = winH; }
     LoadGameFont(QString::fromStdString(fontDir));
     p.save();

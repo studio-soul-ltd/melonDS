@@ -195,7 +195,7 @@ bool CatchCardScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
 bool MenusScreen::visible() const { return menus.shown(); }
 u32 MenusScreen::version() const { return menus.version(); }
 bool MenusScreen::animating() { return menus.animating(); }
-void MenusScreen::paint(QPainter& p, const AppView& v) { menus.paint(p, v.winW, v.winH, v.asWindow()); }
+void MenusScreen::paint(QPainter& p, const AppView& v) { menus.paint(p, v.winW, v.winH, v.asWindow(), v.forViewers()); }
 bool MenusScreen::press(QPoint at) { menus.press(at.x(), at.y()); return true; }   // decided when lifted
 void MenusScreen::drag(QPoint at) { menus.drag(at.x(), at.y()); }   // (a list of ours dragged along)
 void MenusScreen::release(QPoint at, bool) { menus.lift(at.x(), at.y()); }
@@ -209,4 +209,4 @@ bool MenusScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
 }
 
 bool MenusGhostScreen::visible() const { return menus.ghostShown() && !menus.shown(); }
-void MenusGhostScreen::paint(QPainter& p, const AppView& v) { menus.paint(p, v.winW, v.winH, false); }
+void MenusGhostScreen::paint(QPainter& p, const AppView& v) { menus.paint(p, v.winW, v.winH, false, v.forViewers()); }

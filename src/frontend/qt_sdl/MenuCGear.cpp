@@ -164,11 +164,12 @@ public:
         const Frame f = MakeFrame(c);
         const std::vector<QRectF> R = rects(c);
         const bool on = coop.phase == 2;
+        const bool mine = !host.forViewers();   // the room and the addresses: the player's alone (AppAudience)
         PaintFrame(p, c, t, f, "C-Gear", t.title, "the bottom screen's link tool", hint(), c.phone ? QString() : "A open · ↑↓←→ choose · B close",
                    padShown && focus == Close);
         auto sel = [&](int i) { return padShown && focus == i; };
         // the four ways: Co-op is ours; the game's three are gone
-        TitleTile(p, c, R[Coop], t, "Co-op", on ? QString("Playing%1 · open the co-op page").arg(coop.room.isEmpty() ? QString() : " in room " + coop.room)
+        TitleTile(p, c, R[Coop], t, "Co-op", on ? QString("Playing%1 · open the co-op page").arg(coop.room.isEmpty() || !mine ? QString() : " in room " + coop.room)
                                                  : QString("Play with a friend · room or Wi-Fi"), true, sel(Coop) || !padShown);
         TitleTile(p, c, R[Infrared], t, "Infrared", "Black 2's IR: not used", false, false);
         TitleTile(p, c, R[Wireless], t, "Wireless", "Black 2's local play: not used", false, false);
@@ -208,15 +209,15 @@ public:
         const qreal cw = c.u(chip.size() > 3 ? 110 : 52);
         Chip(p, c, QRectF(sx + sw - cw, y + rh / 2 - c.u(11), cw, c.u(22)), chip, on ? t.accent(AccentOptions) : t.surfaceHigh, on ? t.edge : t.textDim);
         y += rh;
-        if (on && !coop.room.isEmpty()) { Row(p, c, QRectF(sx, y, sw, rh), t, coop.host ? "Room (yours)" : "Room", coop.room); y += rh; }
+        if (on && mine && !coop.room.isEmpty()) { Row(p, c, QRectF(sx, y, sw, rh), t, coop.host ? "Room (yours)" : "Room", coop.room); y += rh; }
         Row(p, c, QRectF(sx, y, sw, rh), t, "Partner", coop.peers.isEmpty() ? QString("—") : coop.peers.join(", "));
         y += rh;
         Row(p, c, QRectF(sx, y, sw, rh), t, "Games nearby", coop.nearby < 0 ? QString("—") : QString::number(coop.nearby));
         y += rh;
         // a host: the addresses a friend types, with the port (the co-op page's Host lines)
         const QString port = coop.hostPort > 0 ? ":" + QString::number(coop.hostPort) : QString();
-        if (coop.lanHost && !coop.lanAddress.isEmpty()) { Row(p, c, QRectF(sx, y, sw, rh), t, "Your address", coop.lanAddress + port); y += rh; }
-        if (coop.lanHost && !coop.tailAddress.isEmpty()) { Row(p, c, QRectF(sx, y, sw, rh), t, "Tailscale", coop.tailAddress + port); y += rh; }
+        if (mine && coop.lanHost && !coop.lanAddress.isEmpty()) { Row(p, c, QRectF(sx, y, sw, rh), t, "Your address", coop.lanAddress + port); y += rh; }
+        if (mine && coop.lanHost && !coop.tailAddress.isEmpty()) { Row(p, c, QRectF(sx, y, sw, rh), t, "Tailscale", coop.tailAddress + port); y += rh; }
         Row(p, c, QRectF(sx, y, sw, rh), t, "Clock", QTime::currentTime().toString("HH:mm"));
         y += rh + c.u(6);
         const QRectF note(sx, y, sw, R[Game].top() - c.u(10) - y);

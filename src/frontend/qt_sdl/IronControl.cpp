@@ -763,6 +763,11 @@ void captureFrame(int instance, EmuInstance* inst, NDS* nds)
 // joins them into <name>.<ext> (the video copied, the sound AAC 192k) and deletes both. A join that
 // fails keeps the silent video at the path and the .pcm beside it (and says so in the event log).
 // Off (record_start's default): the same file as before, written directly.
+// What a video leaves out (2026-12-11, card a172xi85; F9 and record_start alike): the overlays are
+// painted again for each frame, apart from the window's own paint, for Viewers (AppAudience in
+// AppScreen.h): what is the player's alone stays on the window and out of the video (the co-op
+// status line with its room code and the partner's place, the co-op page, the C-Gear's room and
+// address rows, the tools' notes, the editor's banner). It costs nothing: those just aren't painted.
 
 #include <condition_variable>
 #include <deque>
@@ -1102,11 +1107,13 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
             TouchControls tc;
             tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false);
         }
-        inst->appShell.paintAs(p, r.topW, r.h, QTransform::fromScale(r.topW / 256.0, r.h / 192.0));
+        // for Viewers: a video leaves out what is the player's alone (the co-op status line and page,
+        // the tools' notes: AppAudience in AppScreen.h); the window keeps showing them
+        inst->appShell.paintAs(p, r.topW, r.h, QTransform::fromScale(r.topW / 256.0, r.h / 192.0), AppAudience::Viewers);
         if (r.both)
         {
             p.drawImage(QRect(1024, 0, 768, 576), bottom);
-            inst->appShell.paintTouchPicture(p, QRectF(1024, 0, 768, 576));   // (the party plates' tier words, a cover's backdrop)
+            inst->appShell.paintTouchPicture(p, QRectF(1024, 0, 768, 576), AppAudience::Viewers);   // (the party plates' tier words, a cover's backdrop)
         }
     }
     if (!r.writer || !r.writer->push(std::move(img))) { recordStop(instance, inst, nds); return; }

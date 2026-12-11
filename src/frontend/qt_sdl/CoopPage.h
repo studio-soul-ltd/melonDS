@@ -58,6 +58,10 @@ public:
     // --- the App screen interface (AppScreen.h) ---
     bool visible() const override { return openNow; }
     bool takesEveryTap() const override { return true; }   // (while open: visible())
+    // every view shows the connection: the room code, this machine's Wi-Fi / Tailscale address,
+    // the games nearby with theirs, the address being typed. The player's alone (AppAudience): a
+    // video leaves the whole page out and shows the field under it (card a172xi85)
+    bool privateToPlayer() const override { return true; }
     bool hidesControls(const AppView&) const override { return true; }   // played by touch: tap, Close
     // Emulator thread: every DS button is the page's while it's open (it redraws every frame: a
     // room being created / joined)
