@@ -768,6 +768,12 @@ void captureFrame(int instance, EmuInstance* inst, NDS* nds)
 // AppScreen.h): what is the player's alone stays on the window and out of the video (the co-op
 // status line with its room code and the partner's place, the co-op page, the C-Gear's room and
 // address rows, the tools' notes, the editor's banner). It costs nothing: those just aren't painted.
+// Which screen (2026-12-11, card ps1glfed): the one the window shows. The window shows the touch
+// screen alone during Bianca's starter scene and the title (3D drawn there, stretched to the
+// window's shape) and the battle Bag's plain switch (MainWindow::onOverlayRequest); the recorder
+// asks the window's layout (AppShell::dsLayout, Screen.cpp's) and draws that screen where the
+// window has it, scaled to the frame, the overlays over it with no top screen (as the window).
+// Before, those scenes were recorded as the top screen: Bianca's reveal was ~6 s of black.
 
 #include <condition_variable>
 #include <deque>
@@ -1095,20 +1101,34 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         top = QImage((const uchar*)nds->GPU.Framebuffer[fb][0].get(), 256, 192, QImage::Format_RGB32).copy();
         bottom = QImage((const uchar*)nds->GPU.Framebuffer[fb][1].get(), 256, 192, QImage::Format_RGB32).copy();
     }
-    fxTop(inst, nds, top);   // a screen effect running: as the window shows it
+    // the screen the window shows (see "Which screen" above; both = the two side by side, as asked)
+    const AppDsLayout shown = inst->appShell.dsLayout();
+    const bool touchAlone = !r.both && shown.touchAlone();
+    if (!touchAlone) fxTop(inst, nds, top);   // a screen effect running: as the window shows it
     QImage img(r.w, r.h, QImage::Format_ARGB32);
     img.fill(Qt::black);
     {
         QPainter p(&img);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        p.drawImage(QRect(0, 0, r.topW, r.h), top);
+        std::optional<QTransform> topAt;   // where the frame shows the top screen (none: it doesn't)
+        if (touchAlone)
+        {
+            const QRectF at = shown.inPicture(shown.touch, QSizeF(r.topW, r.h));
+            p.drawImage(at, bottom);
+            inst->appShell.paintTouchPicture(p, at, AppAudience::Viewers);   // (as with both, below)
+        }
+        else
+        {
+            p.drawImage(QRect(0, 0, r.topW, r.h), top);
+            topAt = QTransform::fromScale(r.topW / 256.0, r.h / 192.0);
+        }
         if (r.controls && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
         {
             TouchControls tc;
             tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false);
         }
         // (for Viewers: see "What a video leaves out" above)
-        inst->appShell.paintAs(p, r.topW, r.h, QTransform::fromScale(r.topW / 256.0, r.h / 192.0), AppAudience::Viewers);
+        inst->appShell.paintAs(p, r.topW, r.h, topAt, AppAudience::Viewers);
         if (r.both)
         {
             p.drawImage(QRect(1024, 0, 768, 576), bottom);

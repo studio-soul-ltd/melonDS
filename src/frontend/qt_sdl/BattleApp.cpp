@@ -253,7 +253,7 @@ bool BattlePanel::animating()
         || (tickerRunning && host.game().inBattle && state.mode == Moves);
 }
 
-// What a picture of another size must not change (AppShell::paintKeeping): the tap areas, where
+// What a picture of another size must not change (AppShell::paintAs / paintShot): the tap areas, where
 // the battle was painted, the fades. A test's panel_shot keeps its own parts (shotPartsKept).
 void BattlePanel::saveHits()
 {

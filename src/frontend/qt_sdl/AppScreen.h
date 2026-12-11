@@ -108,7 +108,18 @@ struct AppDsLayout
 {
     QRectF top, touch;
     bool overlay = false;
+    QSizeF window;   // the window's size (the rects are in it)
     bool topAlone() const { return !top.isEmpty() && !overlay; }   // the top screen shows with nothing over it
+    // the touch screen shows and the top screen doesn't (MainWindow::onOverlayRequest: Bianca's
+    // starter scene and the title, in the window's shape; the battle Bag's plain switch, at 4:3)
+    bool touchAlone() const { return top.isEmpty() && !touch.isEmpty(); }
+    // `r` (window pixels) in a picture of the whole window at another size (the recorder's frame)
+    QRectF inPicture(const QRectF& r, const QSizeF& picture) const
+    {
+        if (window.isEmpty()) return QRectF(QPointF(0, 0), picture);
+        const qreal sx = picture.width() / window.width(), sy = picture.height() / window.height();
+        return QRectF(r.x() * sx, r.y() * sy, r.width() * sx, r.height() * sy);
+    }
 };
 
 // One emulated frame (emulator thread).
@@ -189,7 +200,7 @@ public:
     virtual void paintTouchPicture(QPainter& p, const QRectF& touch) { (void)p; (void)touch; }
     // A Recording / Shot paint keeps the window's tap areas: the shell calls saveHits() on every
     // screen in the list before the whole picture (before any beginPaint() and layout()) and
-    // restoreHits() after it (AppShell::paintKeeping; design section 8, risk 6)
+    // restoreHits() after it (AppShell::paintAs / paintShot; design section 8, risk 6)
     virtual void saveHits() {}
     virtual void restoreHits() {}
     virtual bool wantsPoint(QPoint at) const { (void)at; return takesEveryTap(); }   // a part of mine is there (no side effects)

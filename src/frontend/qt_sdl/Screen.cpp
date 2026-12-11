@@ -318,7 +318,7 @@ void ScreenPanel::setupScreenLayout()
             // "covered" and the summary was the game's own at those sizes: 2026-12-01)
             const QRectF common = topRect.intersected(botRect);
             const bool overlay = !topRect.isEmpty() && !botRect.isEmpty() && common.width() > 2 && common.height() > 2;
-            emuInstance->appShell.setDsLayout(AppDsLayout{topRect, botRect, overlay});
+            emuInstance->appShell.setDsLayout(AppDsLayout{topRect, botRect, overlay, QSizeF(w, h)});
         }
         // the shape each screen is shown at (width / height in the window; 0 = not shown), so
         // the game's 3D cameras fill it (src/code/field/widescreen.cpp)

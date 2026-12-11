@@ -159,8 +159,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
         menus.setTopAspect(topAspectShown);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;
-        if (const int w = menus.takeTouchWant(); w > 0 && !touchOverlayUp) touchToggleReq = true;   // the game's own screen for an entry
-        else if (w < 0 && touchOverlayUp) touchCloseReq = true;
+        if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlay) touchToggleReq = true;   // the game's own screen for an entry
+        else if (w < 0 && dsShown.overlay) touchCloseReq = true;
         if (const int page = menus.takeDuotonePage(); page >= 0) menuActivate(page);   // a Duotone row, after the menu closed
         // this save's settings (the battle numbers are the panel's to leave out)
         const u16 gs = NewGameSetup::CurrentSettings(nds, routeDex.playerState(nds));
@@ -178,8 +178,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
         // (the summary is played with buttons: Up / Down, L / R, B), and comes back afterwards
         const bool sum = affixScreens.summaryFound();
-        if (sum && !affixSummaryWas && touchOverlayUp) { touchCloseReq = true; affixReopenTouch = true; }
-        if (!sum && affixSummaryWas && affixReopenTouch) { if (!touchOverlayUp) touchToggleReq = true; affixReopenTouch = false; }
+        if (sum && !affixSummaryWas && dsShown.overlay) { touchCloseReq = true; affixReopenTouch = true; }
+        if (!sum && affixSummaryWas && affixReopenTouch) { if (!dsShown.overlay) touchToggleReq = true; affixReopenTouch = false; }
         affixSummaryWas = sum;
     }
     // the battle (BattlePanel.h): its mailboxes, then the game's view mailbox (the shell's), then
@@ -1608,21 +1608,31 @@ void AppShell::paintEditorBanner(QPainter& p, int winW, int winH)
 
 // A paint for something other than the window (a screenshot, the recorder, a test's panel_shot):
 // everything the window's input reads from its last paint is put back afterwards (the tap areas,
-// the window's size, the battle area's place, the fades). asWindow = laid out as a window of that
-// size (panel_shot); else as a picture of the window (a Recording: the top screen at `top`).
+// the window's size, the battle area's place, the fades). paintShot = laid out as a window of that
+// size (panel_shot); paintAs = a picture of the window (a Recording: the top screen at `top`, or
+// not in it).
 // who = who it is for: the recorder's Viewers get no private screen or part (AppAudience).
 // The lock is held for the whole picture (review M1, 2026-12-11): before, it was let go between
 // setting the picture up, the paint and the putting back, and a window paint waiting on it could
 // run in a gap with the recorder's audience (the private overlays gone from the window for a frame)
 // or its top screen (a misplaced name tag).
-void AppShell::paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow, AppAudience who)
+void AppShell::paintAs(QPainter& p, int w, int h, const std::optional<QTransform>& top, AppAudience who)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    PictureScope scope(*this, asWindow ? AppPicture::Shot : AppPicture::Recording, who, top, true);
+    PictureScope scope(*this, AppPicture::Recording, who, true);
+    topScreenShown = top.has_value();   // (the scope puts the window's back)
+    if (top) topScreen = *top;
     paintLocked(p, w, h);
 }
 
-AppShell::PictureScope::PictureScope(AppShell& shell, AppPicture picture, AppAudience audience, const QTransform* top, bool hits)
+void AppShell::paintShot(QPainter& p, int w, int h, AppAudience who)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    PictureScope scope(*this, AppPicture::Shot, who, true);
+    paintLocked(p, w, h);
+}
+
+AppShell::PictureScope::PictureScope(AppShell& shell, AppPicture picture, AppAudience audience, bool hits)
     : shell(shell), topScreen(shell.topScreen), topShown(shell.topScreenShown), picture(shell.picture),
       audience(shell.audience), banner(shell.bannerRect), win(shell.paintWin), hits(hits)
 {
@@ -1630,7 +1640,6 @@ AppShell::PictureScope::PictureScope(AppShell& shell, AppPicture picture, AppAud
     // painted, its fades), round the whole picture: a screen's layout() and the shell's clears
     // in paint() change them before any screen paints
     if (hits) for (AppScreen* sc : shell.screens) sc->saveHits();
-    if (top) { shell.topScreen = *top; shell.topScreenShown = true; }
     shell.picture = picture;
     shell.audience = audience;
 }
@@ -1647,7 +1656,7 @@ AppShell::PictureScope::~PictureScope()
 void AppShell::paintTouchPicture(QPainter& p, const QRectF& r, AppAudience who)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    PictureScope scope(*this, picture, who, nullptr, false);   // (paintsNow: a private screen's backdrop stays out of a video too)
+    PictureScope scope(*this, picture, who, false);   // (paintsNow: a private screen's backdrop stays out of a video too)
     for (AppScreen* s : screens)
         if (paintsNow(*s)) s->paintTouchPicture(p, r);
 }
@@ -1659,7 +1668,7 @@ void AppShell::setDsLayout(const AppDsLayout& l)
     was.reserve(screens.size());
     for (const AppScreen* s : screens) was.push_back(s->visible());
     for (AppScreen* s : screens) s->dsLayout(l);
-    touchOverlayUp = l.overlay;
+    dsShown = l;
     for (size_t i = 0; i < screens.size(); i++)
         if (screens[i]->visible() != was[i]) { stateVersion++; break; }
 }
@@ -1682,7 +1691,7 @@ void AppShell::paintLocked(QPainter& p, int winW, int winH)
     paintNow = QSize(winW, winH);   // (this paint's own size: a recording's may differ from the window's)
     if (picture == AppPicture::Window) battle.holdTick();   // (a held move's details: the phone never calls pictureChanges())
     // last paint's tap areas and parts: set again as each screen paints (a Recording / Shot:
-    // paintKeeping keeps the window's)
+    // paintAs / paintShot keep the window's)
     for (AppScreen* s : screens) s->beginPaint(viewFor(*s, winW, winH));
     paintScreens(p, winW, winH);
 }
@@ -1801,7 +1810,7 @@ void AppShell::paintScreens(QPainter& p, int winW, int winH)
     for (AppScreen* s : drawn)
     {
         p.save();
-        s->paint(p, viewFor(*s, winW, winH));   // (a Recording / Shot: paintKeeping keeps the tap areas)
+        s->paint(p, viewFor(*s, winW, winH));   // (a Recording / Shot: paintAs / paintShot keep the tap areas)
         p.restore();
     }
 }

@@ -150,14 +150,16 @@ public:
     // the game picture (the co-op partner's name tag) use the top-screen transform; painting a
     // 1024 x 576 picture with the window's transform put the tag off the partner (2026-11-28).
     // The recorder paints for Viewers: what is the player's alone is left out (AppAudience).
-    void paintAs(QPainter& p, int w, int h, const QTransform& top, AppAudience audience)
-    { paintKeeping(p, w, h, &top, false, audience); }
+    // top = none: the picture shows no top screen (the recorder follows the window when it shows
+    // the touch screen alone: AppDsLayout::touchAlone), so what sits on the top screen (the
+    // partner's name tag) isn't drawn, as in the window.
+    void paintAs(QPainter& p, int w, int h, const std::optional<QTransform>& top, AppAudience audience);
     // Tests' panel_shot: the overlays painted as a window of w x h would show them (its own layout,
     // the phone's cards), with the real window's tap areas, fades and size kept: before 2026-12-01
     // a panel_shot left its own sizes' tap areas behind (the Bag / Pokemon panels' parts, the HP
     // boxes, the window size the panels' taps are worked out from).
     // audience: the tests' panel_shot / ui_audit `viewers` (what a video leaves out, AppAudience)
-    void paintShot(QPainter& p, int w, int h, AppAudience audience) { paintKeeping(p, w, h, nullptr, true, audience); }
+    void paintShot(QPainter& p, int w, int h, AppAudience audience);
     bool click(int x, int y);   // window coordinates; true if the panel used it
     // a button / menu row of an overlay is at (x, y): touches there go to click() before the
     // on-screen DS buttons (the message box doesn't count, so the D-pad still works under it)
@@ -221,7 +223,7 @@ private:
     QSize paintWin;                      // the window paint() last drew (the phone pop-up's card)
     // the summary opened with the touch screen overlay up: it slides away (the card is on the top
     // screen; the summary is played with buttons) and comes back when the summary closes
-    bool touchOverlayUp = false, affixSummaryWas = false, affixReopenTouch = false;
+    bool affixSummaryWas = false, affixReopenTouch = false;
 private:
     std::string romDataDir;                 // the ROM's folder (item_icons/, icons/)
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
@@ -287,6 +289,8 @@ public:
     // where the window shows the DS screens (Screen.cpp, GUI thread): every screen in the list is
     // told (AppScreen::dsLayout); redrawn when that changed which are visible
     void setDsLayout(const AppDsLayout& l);
+    // the layout last set (either thread): the recorder shows the screen the window shows
+    AppDsLayout dsLayout() { std::lock_guard<std::mutex> lock(mutex); return dsShown; }
     // the window's screen layout: DS top-screen pixels -> window coordinates (GUI thread)
     void setTopScreen(const QTransform& t, bool shown) { std::lock_guard<std::mutex> lock(mutex); topScreen = t; topScreenShown = shown; menus.setTopScreen(t, shown); battle.setTopScreen(t, shown); stateVersion++; }
     // the shape (width / height, 0 = not shown) each DS screen is shown at in the window, from the
@@ -313,6 +317,7 @@ private:
     int bannerClicks = 0;
     void paintEditorBanner(QPainter& p, int winW, int winH);
     int overlayRequest = 0;   // +1 bottom screen, +2 bottom screen at 16:9, -1 back
+    AppDsLayout dsShown;      // setDsLayout
 
     StatTraining training;               // EV mini-games (outside battle)
     TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
@@ -321,16 +326,16 @@ private:
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     AffixScreens affixScreens;           // Engine 9: affixes on the summary and party screens (AffixScreens.h)
-    void paintKeeping(QPainter& p, int w, int h, const QTransform* top, bool asWindow, AppAudience audience);   // paintAs / paintShot
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
-    // throughout: paintKeeping, paintTouchPicture): what the paint is (picture, audience, the top
-    // screen's place); when it ends the previous values come back, with the window's size, the
-    // banner's rect and (hits) every screen's tap areas (AppScreen::saveHits / restoreHits).
+    // throughout: paintAs, paintShot, paintTouchPicture): what the paint is (picture, audience;
+    // paintAs then sets the top screen's place); when it ends the previous values come back, with
+    // the top screen's place, the window's size, the banner's rect and (hits) every screen's tap
+    // areas (AppScreen::saveHits / restoreHits).
     class PictureScope
     {
     public:
-        PictureScope(AppShell& shell, AppPicture picture, AppAudience audience, const QTransform* top, bool hits);
+        PictureScope(AppShell& shell, AppPicture picture, AppAudience audience, bool hits);
         ~PictureScope();
         PictureScope(const PictureScope&) = delete;
         PictureScope& operator=(const PictureScope&) = delete;
@@ -386,7 +391,7 @@ public:
     void openSettings(int tab) { std::lock_guard<std::mutex> lock(mutex); settingsPage.open(std::max(tab, 0)); stateVersion++; }   // control port settings
     // the touch screen asked for on the map while the game's C-Gear is what it shows: our C-Gear
     // page instead (MenuCGear.cpp). true = ours opened (the touch screen stays down)
-    bool cgearInstead() { std::lock_guard<std::mutex> lock(mutex); return !touchOverlayUp && facts.field && !facts.fieldEvent && menus.openCGear(); }
+    bool cgearInstead() { std::lock_guard<std::mutex> lock(mutex); return !dsShown.overlay && facts.field && !facts.fieldEvent && menus.openCGear(); }
     StatTraining& trainingForTests() { return training; }   // control port stat_training
     void requestTouchToggle() { std::lock_guard<std::mutex> lock(mutex); touchToggleReq = true; }   // control port touch_screen
     void endTestBattleNow() { std::lock_guard<std::mutex> lock(mutex); endTestBattle(); }   // control port end_test
