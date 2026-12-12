@@ -146,6 +146,13 @@ bool PocketKeeper::willTake(NDS* nds) const
     return duo_pocket_will_take(handle, &mem) == 1;
 }
 
+QJsonObject PocketKeeper::pcHead(NDS* nds) const
+{
+    if (!handle || !nds) return {};
+    DuoGameMemory mem = IronEngine::LinkMemory(nds);
+    return TakeJson(duo_pocket_pc_head(handle, &mem));
+}
+
 QJsonObject PocketKeeper::pcView(NDS* nds) const
 {
     if (!handle || !nds) return {};

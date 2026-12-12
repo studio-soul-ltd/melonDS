@@ -29,14 +29,24 @@
       Out     a stored Pokemon into a game place T: hand = its record, CmdPcMove(0x600, T).
               After: the hand empty = it went (store: take); else the game's Pokemon that was at
               T is in the hand (store: swap, the newcomer keeps the Place)
-      In      a game Pokemon from F into Place P: CmdPcMove(F, 0x600). After: store admit(P,
-              hand); refused (no room after all) = CmdPcMove(0x600, F) gives it back
+      In      a game Pokemon from F into Place P (the page checked first: P has room, the store
+              is under its limit and can be written): CmdPcMove(F, 0x600). After: store
+              receive(P, hand), which takes it over P's capacity if need be. Refused all the
+              same (the store's absolute limit, the file no longer writable): GiveBack
+      GiveBack  the hand's Pokemon back to an empty game place (`back`: the party's end, or the
+              Battle Box / box space it left, empty now), confirmed like any step. Refused too:
+              the hand is held (MenuPC `handHeld`): no step uses it until the page closes
       Edit    an item or markings on a stored Pokemon: hand = its record, the command on 0x600.
               After: store set(id, hand)
       Release hand = its record, CmdPcRelease(0x600) (the item to the Bag). After: store take
       Store   no game part: a stored Pokemon to another Place (move) or the order (order)
     One step is in flight at a time (the hand is one record); the next waits for its end. The
     order never loses a Pokemon: the game's half first, so at worst one is briefly in both.
+    The hand's rule: the game writes a Pokemon into it only as a step's half (In, an Out swap),
+    and the step's end always gives that Pokemon a home (the store takes it, or GiveBack). What
+    stays in the hand afterwards is a copy of a stored record, never the only one: so the game
+    side may take the hand as empty (pc_screen.h), and the page never sends a plain move into
+    it.
 */
 #ifndef MENUPCSTORE_H
 #define MENUPCSTORE_H
@@ -66,12 +76,13 @@ inline int seatKey(int place, int n) { return KeySeat | place << 12 | n; }
 inline int seatPlace(int key) { return (key & KeyIdMask) >> 12; }
 
 // The orders the page can show a Place in (duo_pocket::PcOrder's keys; the store remembers it)
-const char* const OrderKeys[5] = {"arrival", "dex", "level", "type", "name"};
-const char* const OrderNames[5] = {"Arrival", "Pokedex", "Level", "Type", "Name"};
-inline int orderNumber(const QString& key)
+enum class Order { Arrival, Dex, Level, Type, Name, Count };
+const char* const OrderKeys[int(Order::Count)] = {"arrival", "dex", "level", "type", "name"};
+const char* const OrderNames[int(Order::Count)] = {"Arrival", "Pokedex", "Level", "Type", "Name"};
+inline Order orderNamed(const QString& key)
 {
-    for (int i = 0; i < 5; i++) if (key == OrderKeys[i]) return i;
-    return 0;
+    for (int i = 0; i < int(Order::Count); i++) if (key == OrderKeys[i]) return Order(i);
+    return Order::Arrival;
 }
 
 struct Place
@@ -123,13 +134,13 @@ inline int placeCell(const Page& page, const Place& place, const std::vector<int
     return -1;
 }
 
-enum class StepKind { Out, In, Edit, Release, Store };
+enum class StepKind { Out, In, GiveBack, Edit, Release, Store };
 struct Step
 {
     StepKind kind = StepKind::Store;
     melonDS::u32 id = 0;           // the stored Pokemon (Out, Edit, Release, Store move)
     int place = 0;                 // the Place (In, Store move)
-    int back = -1;                 // In: the game place it came from (a refused admit gives it back)
+    int back = -1;                 // In, GiveBack: an empty game place to give it back to
     melonDS::u16 cmd = 0;          // the game's command (not Store)
     melonDS::u32 a0 = 0, a1 = 0, a2 = 0;
     std::vector<melonDS::u8> lend; // the record the hand gets first (Out, Edit, Release)
@@ -158,7 +169,9 @@ inline QJsonObject storeHalf(const Step& s, const std::vector<melonDS::u8>& hand
         if (handHolds) return {{"do", "swap"}, {"id", double(s.id)}, {"mon", hex(hand)}};
         return {{"do", "take"}, {"id", double(s.id)}};
     case StepKind::In:
-        return handHolds ? QJsonObject{{"do", "admit"}, {"place", s.place}, {"mon", hex(hand)}} : QJsonObject{};
+        return handHolds ? QJsonObject{{"do", "receive"}, {"place", s.place}, {"mon", hex(hand)}} : QJsonObject{};
+    case StepKind::GiveBack:
+        return {};
     case StepKind::Edit:
         // (only the same Pokemon back: a record's first 4 bytes are its PID, never encrypted)
         if (!handHolds || hand.size() < 4 || s.lend.size() < 4 || !std::equal(hand.begin(), hand.begin() + 4, s.lend.begin())) return {};

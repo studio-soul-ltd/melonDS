@@ -241,8 +241,10 @@ public:
     // answer goes out): a buffer the game's side made for this (the card's signature)
     virtual void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) = 0;
     // The Pocket Dimension's store, for the PC page's Store mode (MenuPC.cpp "Store mode";
-    // PocketKeeper::pcView / pcChange): what it holds (empty: no store), and one change (its
+    // PocketKeeper::pcHead / pcView / pcChange): whether to show it and whether it changed
+    // ({serving, writable, revision}), what it holds (empty: no store), and one change (its
     // answer: {ok, error?, id?, mon?}). Emulator thread only: a screen's read() and tick().
+    virtual QJsonObject storeHead() { return {}; }
     virtual QJsonObject storeView() { return {}; }
     virtual QJsonObject storeChange(const QJsonObject& change) { (void)change; return {{"ok", false}, {"error", "no store"}}; }
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
@@ -441,6 +443,7 @@ public:
     const std::string& dataDir() const override { return romDir; }
     void redraw() override { ver++; }
     RouteDex* routeDex() override { return dex; }
+    QJsonObject storeHead() override;
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
@@ -537,7 +540,7 @@ private:
     void closeOver();
     RouteDex* dex = nullptr;
     PocketKeeper* keeper = nullptr;
-    melonDS::NDS* ndsNow = nullptr;      // update()'s, for storeView (emulator thread)
+    melonDS::NDS* ndsNow = nullptr;      // update()'s NDS while it runs (null otherwise): storeHead / storeView
     struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;
     melonDS::u32 sentAsk = 0;            // the question our last answer went to
     bool gameScreenNext = false;         // the answer opens the game's own screen

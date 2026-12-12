@@ -989,6 +989,11 @@ void MenuScreens::flushRamWrites(NDS* nds)
     ramWrites.clear();
 }
 
+QJsonObject MenuScreens::storeHead()
+{
+    return keeper ? keeper->pcHead(ndsNow) : QJsonObject{};
+}
+
 QJsonObject MenuScreens::storeView()
 {
     return keeper ? keeper->pcView(ndsNow) : QJsonObject{};
@@ -1002,6 +1007,8 @@ QJsonObject MenuScreens::storeChange(const QJsonObject& change)
 bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
     const u32 verBefore = ver;
+    // (the store's calls read the game through it: only while update() runs)
+    struct Now { NDS*& at; ~Now() { at = nullptr; } } now{ndsNow};
     ndsNow = nds;
     if (closedFrames < 1000) closedFrames++;
     // pages over a screen go with it (the game closed it, a battle began)
