@@ -2242,7 +2242,8 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
         btnAlpha = btnFade.value(now);
         // (a Poke Ball out: the box slides to the top left in 0.15 s and back, msgTop)
         // (judged on the whole message (State::ballOut), so a box printing the throw's line goes up at once)
-        const qreal topWant = msgAlpha > 0 && (!text.trimmed().isEmpty() ? state.ballOut : ballMessage(msgText)) ? 1 : 0;
+        // (want, not only msgAlpha: a box's first paint has alpha 0 and must still start at the top: review N1)
+        const qreal topWant = (want || msgAlpha > 0) && (!text.trimmed().isEmpty() ? state.ballOut : ballMessage(msgText)) ? 1 : 0;
         if (boxWasDown) topSlide.jump(topWant, now);   // (a box coming up starts where it belongs)
         else topSlide.aim(topWant, 1 / 0.15, now);
         msgTop = topSlide.value(now);
