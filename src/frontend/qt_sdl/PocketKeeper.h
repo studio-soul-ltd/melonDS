@@ -39,6 +39,10 @@
       linkTest  tests only (the control port's `pocket` `link`, dev apps): the link not answering
                 at all, and a cap on the store's room; kept for every store this keeper opens
                 (a reset opens the store again)
+      whereNow  where a Pokemon the game puts away now goes, and why the PC box when there is a
+                store (duo_pocket_where_now: the caught screen's words)
+      warnings  what the player hears (PocketWarnings.h): fed here after each open and with each
+                frame's bits; the App shell hands it to the screens that show it
 
     SaveFiles: for every place in the app that renames a save (the save screen's delete; an
     import goes through PocketKeeper): the save and its store files move together, and nothing
@@ -56,6 +60,7 @@
 #include <QJsonObject>
 #include <QString>
 
+#include "PocketWarnings.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -100,8 +105,10 @@ public:
     void frame(melonDS::NDS* nds, SaveManager* save);
     // A save state was loaded.
     void forgetGame();
-    // The game would hand a Pokemon to the store now, not a PC box (the caught screen's words).
-    bool willTake(melonDS::NDS* nds) const;
+    // Where the game would put a Pokemon away now (the caught screen's words; NoStore when closed).
+    PocketWarnings::Goes whereNow(melonDS::NDS* nds) const;
+    // What the player should hear (PocketWarnings.h); emulator thread
+    PocketWarnings& warnings() { return said; }
     // The PC page: duo_pocket_pc_head's JSON (serving, writable, revision: asked often) and
     // duo_pocket_view's for the game in `nds` (empty when closed), and one change
     // (duo_pocket_pc's request and answer; {ok: false, error} when closed or not JSON).
@@ -115,12 +122,15 @@ public:
     QJsonObject info() const;
 
 private:
+    // after an open: the log line, and the notices for the player (fresh: a new open of the slot)
+    void opened(const char* how, bool fresh);
     void logOpened(const char* how) const;
     // the test switches put on a store just opened
     void applyTest();
     DuoPocket* handle = nullptr;
     bool testServe = true;
     long long testRoomCap = -1;
+    PocketWarnings said;
 };
 
 #endif

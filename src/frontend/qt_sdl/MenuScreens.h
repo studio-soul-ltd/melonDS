@@ -48,6 +48,7 @@
 #include "types.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
+#include "PocketWarnings.h"
 
 namespace melonDS { class NDS; }
 class RouteDex;
@@ -250,6 +251,9 @@ public:
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
+    // what the Pocket Dimension says while the game saves ("Trying again…", "Waiting for room in a
+    // box": PocketWarnings::SaveNote; nothing = wait None), under the Save screen's progress
+    virtual PocketWarnings::SaveNote pocketSave() const { return {}; }
     // One of our own pages OVER the screen that is up (the Town Map over the Bag, the route
     // Pokedex over the Town Map): it gets every button and touch; when it closes (its
     // host.close()) the screen under it shows again as it was. The game notices nothing: a
@@ -451,6 +455,9 @@ public:
     int saveSlot() const override { return saveSlotNow; }
     // AppShell tells us (each frame): this window's save file and slot
     void setSave(const std::string& path, int slot) { if (path != saveFile) saveFile = path; saveSlotNow = slot; }
+    // AppShell tells us (each frame): the Pocket Dimension's note at a save (PocketWarnings.h)
+    void setPocketSave(const PocketWarnings::SaveNote& n) { if (n != pocketNote) { pocketNote = n; ver++; } }
+    PocketWarnings::SaveNote pocketSave() const override { return pocketNote; }
     bool openOver(melonDS::u16 id) override;
     // The X menu beside the player: the list's slide, the camera pan (AppShell writes fieldPan()
     // into the game's IRONVIEW mailbox +0x24 every frame), the player's head for the Save bubble
@@ -568,6 +575,7 @@ private:
     void flushRamWrites(melonDS::NDS* nds);
     std::string saveFile;
     int saveSlotNow = 1;
+    PocketWarnings::SaveNote pocketNote;
     bool cgearOffer = false;             // the C-Gear's page may stand in for the touch screen now
     std::atomic<int> tapX{0}, tapY{0}, tapFrames{0};
 };

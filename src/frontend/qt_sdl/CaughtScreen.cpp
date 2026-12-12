@@ -226,9 +226,10 @@ void CaughtScreen::start(NDS* nds, u32 setup)
 }
 
 void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onField, u32 playerState, TextUI& text,
-                         bool storeTakes)
+                         PocketWarnings::Goes whereNow)
 {
     if (Disabled()) return;
+    sinceShown = shown() ? 0 : std::min(sinceShown + 1, 1 << 20);
     if (auto* cart = nds->NDSCartSlot.GetCart()) loadRom(cart->GetROM(), cart->GetROMLength());
     // a battle starts: forget the last one; note what the Pokedex and the party hold now
     if (inBattle && !wasLoaded)
@@ -239,7 +240,7 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
         if (phase == Done) phase = Idle;
         caughtBefore.clear();
         partyBefore = -1;
-        toStore = storeTakes;
+        goes = whereNow;
         if (playerState)
         {
             const u32 party = Rd32(nds, playerState - 0x114 + GameDataParty);
@@ -452,6 +453,20 @@ QString CaughtScreen::nameShown(bool& typed) const
 
 // ---------------------------------------------------------------- input (GUI thread)
 
+bool CaughtScreen::wentToBox(PocketWarnings::Goes why)
+{
+    // the deposit comes as the catch's battle ends: the screen may have gone a few frames before
+    // (the store's bits reach the shell a frame late); 90 frames is far shorter than any arrival
+    // that isn't the catch could follow it
+    if (!shown() && sinceShown > 90) return false;
+    if (partyBefore >= 6 && goes != why)
+    {
+        goes = why;
+        ver++;
+    }
+    return true;
+}
+
 bool CaughtScreen::click(int x, int y, TextUI& text)
 {
     if (!shown()) return false;
@@ -521,8 +536,9 @@ QJsonObject CaughtScreen::state() const
     o["nature"] = NatureName(mon.nature);
     o["rarity"] = mon.rarity;
     o["new"] = isNew;
-    o["to_pc"] = partyBefore >= 6 && !toStore;
-    o["to_store"] = partyBefore >= 6 && toStore;   // the Pocket Dimension's store takes it
+    o["to_pc"] = partyBefore >= 6 && goes != PocketWarnings::Goes::Store;
+    o["to_store"] = partyBefore >= 6 && goes == PocketWarnings::Goes::Store;   // the Pocket Dimension's store takes it
+    o["goes"] = partyBefore >= 6 ? PocketWarnings::Key(goes) : "party";   // and why the PC (PocketWarnings::Goes)
     bool typed = false;
     o["name"] = finalName;
     o["shown_name"] = nameShown(typed);

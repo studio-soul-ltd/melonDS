@@ -18,6 +18,8 @@ set(SOURCES_QT_SDL
     CharacterPicker.cpp
     AppSignal.cpp
     PocketKeeper.cpp
+    PocketWarnings.cpp
+    PocketCard.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp

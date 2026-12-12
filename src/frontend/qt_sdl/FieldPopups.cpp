@@ -46,6 +46,7 @@ const char* const AskWords = "how it's done";   // Bianca's lesson question (src
 const int HealTextFile = 512, HealTextLine = 7;   // story text (a/0/0/3): the nurse, "Thank you for
                                                   // waiting. / We've restored your Pokemon to full health."
 const int FadeInMs = 180, FadeOutMs = 220;
+const int NoteMs = 5000;   // the Pocket Dimension's note stays this long once drawn, then fades
 const char* const PocketNames[5] = {"Items pocket", "Medicine pocket", "TMs & HMs", "Berries pocket", "Key Items"};
 
 QString Simple(const QString& s) { return s.simplified(); }
@@ -361,7 +362,19 @@ bool FieldPopups::showsCards() const
     const qint64 now = clock.nowMs();
     auto live = [&](bool on, qint64 start, qint64 end) { return on || (end && now - end < FadeOutMs && end > start); };
     return live(card.on && card.messageSeen, card.startMs, card.endMs) || live(heal.on, heal.startMs, heal.endMs)
-           || (heal.on && now - heal.startMs < 1200);
+           || (heal.on && now - heal.startMs < 1200) || noteUp(now);
+}
+
+bool FieldPopups::noteUp(qint64 now) const
+{
+    return note.on && (!note.startMs || now - note.startMs < NoteMs + FadeOutMs);
+}
+
+void FieldPopups::boxNote(const QString& title, const QString& line)
+{
+    std::lock_guard<std::mutex> g(lock);
+    note = Note{title, line, true, 0};
+    notesShown++;
 }
 
 namespace { thread_local bool PartialPaint = false; }
@@ -372,7 +385,7 @@ qint64 FieldPopups::cardsKey(qint64 now) const
 {
     const bool cardUp = card.item && (card.on ? card.messageSeen : (card.endMs > card.startMs && now - card.endMs < FadeOutMs));
     const bool healUp = heal.on || (heal.endMs && now - heal.endMs < FadeOutMs);
-    return (cardUp ? card.startMs : 0) * 3 + (healUp ? heal.startMs : 0);
+    return (cardUp ? card.startMs : 0) * 3 + (healUp ? heal.startMs : 0) + (noteUp(now) ? note.startMs * 7 + 1 : 0);
 }
 
 bool FieldPopups::animating() const
@@ -383,8 +396,11 @@ bool FieldPopups::animating() const
     const bool cardFading = !card.on && card.endMs > card.startMs && now - card.endMs < FadeOutMs;
     // (the heal note stands still once its balls are lit (~1.1 s) until its line closes)
     const bool healMoving = (heal.on && now - heal.startMs < 1300) || (!heal.on && heal.endMs && now - heal.endMs < FadeOutMs);
-    const bool visible = cardShown || cardFading || heal.on || healMoving;
-    return cardShown || cardFading || healMoving || (paintedVisible && !visible);
+    // (the Pocket Dimension's note: its first paint, its fade in, its fade out)
+    const qint64 noteAge = note.startMs ? now - note.startMs : 0;
+    const bool noteMoving = note.on && (!note.startMs || noteAge < FadeInMs || (noteAge >= NoteMs && noteAge < NoteMs + FadeOutMs));
+    const bool visible = cardShown || cardFading || heal.on || healMoving || noteUp(now);
+    return cardShown || cardFading || healMoving || noteMoving || (paintedVisible && !visible);
 }
 
 QRect FieldPopups::animRect(int w, int h) const
@@ -577,14 +593,19 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
     QRectF cardRect;
     Card cd;
     Heal hl;
+    Note nt;
     bool isRosa;
+    const qint64 now = clock.nowMs();
     {
         std::lock_guard<std::mutex> g(lock);
         cd = card;
         hl = heal;
+        // the note's time starts at its first whole paint over the map (it waits meanwhile)
+        if (note.on && !note.startMs && !PartialPaint) note.startMs = now;
+        if (note.on && !noteUp(now)) note.on = false;
+        nt = note;
         isRosa = rosa;
     }
-    const qint64 now = clock.nowMs();
     const bool phone = Phone();
     const qreal u = Unit(full, phone);
     const MenuStyle::Theme t = MenuStyle::ForPlayer(isRosa);
@@ -816,12 +837,36 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         p.restore();
         notePaint(3, tm.nsecsElapsed() / 1e6);
     }
+
+    // ---- the Pocket Dimension's note: a Pokemon went to the PC instead (PocketWarnings.h)
+    const bool noteShown = nt.on && nt.startMs;
+    if (noteShown)
+    {
+        const qreal a = std::min(FadeAlpha(now, nt.startMs, 0), std::clamp<qreal>(1 - qreal(now - nt.startMs - NoteMs) / FadeOutMs, 0, 1));
+        const qreal w = std::min((phone ? 560 : 480) * u, area.width() - 24 * u), pad = 20 * u;
+        Font(p, 15 * u);
+        const qreal lineH = p.fontMetrics().boundingRect(QRectF(0, 0, w - 2 * pad, 1e5).toRect(), Qt::TextWordWrap, nt.line).height();
+        const qreal h = pad + 20 * u + 8 * u + lineH + pad;
+        const qreal y = msgTop ? bandTop + 16 * u : area.top() + 24 * u;
+        const QRectF r(area.center().x() - w / 2, y, w, h);
+        drawn |= r.adjusted(-30 * u, -20 * u, 30 * u, 40 * u);
+        p.save();
+        p.setOpacity(a);
+        MenuStyle::Panel(p, c, r, t);
+        Font(p, 12 * u);
+        p.setPen(PanelStyle::Duo::Amber);
+        p.drawText(QRectF(r.left() + pad, r.top() + pad, w - 2 * pad, 20 * u), Qt::AlignLeft | Qt::AlignVCenter, nt.title);
+        Font(p, 15 * u);
+        p.setPen(t.text);
+        p.drawText(QRectF(r.left() + pad, r.top() + pad + 28 * u, w - 2 * pad, lineH + 2), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, nt.line);
+        p.restore();
+    }
     p.restore();
     {
         std::lock_guard<std::mutex> g(lock);
         if (PartialPaint) return cardRect;   // (a part of the picture: nothing to record)
         const bool vis = !drawn.isEmpty();
-        paintedKey = (cardUp ? cd.startMs : 0) * 3 + (healUp ? hl.startMs : 0);
+        paintedKey = (cardUp ? cd.startMs : 0) * 3 + (healUp ? hl.startMs : 0) + (noteShown ? nt.startMs * 7 + 1 : 0);
         const QSize sz0 = p.device() ? QSize(p.device()->width(), p.device()->height()) : QSize();
         // the last rect stays the one to clear once the cards have gone (one more paint, then
         // animating() stops); a picture of another size with nothing on it (a screenshot) leaves
@@ -984,6 +1029,8 @@ QJsonObject FieldPopups::state() const
     o["rects"] = rs;
     o["cursor"] = lastCursor;
     o["menu_ms"] = lastPaintMs ? qint64(RealMs() - lastPaintMs) : qint64(-1);   // since the last popup menu was drawn
+    o["pocket_note"] = QJsonObject{{"on", note.on}, {"shown", note.on && note.startMs != 0}, {"title", note.title},
+                                   {"line", note.line}, {"count_shown", notesShown}};
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},
                             {"stands_in", card.on && card.standsIn}, {"waiting", card.waiting}};

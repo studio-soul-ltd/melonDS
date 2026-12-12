@@ -158,6 +158,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setRouteDex(&routeDex);
         menus.setPocket(inst ? &inst->pocket : nullptr);   // (the PC page's Store mode)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
+        menus.setPocketSave(inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote());   // (Save: what the Pocket Dimension waits for)
         menus.setTopAspect(topAspectShown);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;
         if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlay) touchToggleReq = true;   // the game's own screen for an entry
@@ -266,7 +267,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     textUI.frame(nds, ((!s.inBattle && !s.battleLoaded) || caught.frameEnabled()) && !training.active());
     {
         const u32 cv = caught.version();
-        caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI, inst && inst->pocket.willTake(nds));
+        caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI,
+                     inst ? inst->pocket.whereNow(nds) : PocketWarnings::Goes::NoStore);
+        // a Pokemon sent to the game's box instead of the Pocket Dimension (PocketWarnings.h): the
+        // caught screen's if it was the catch, else the map's note (a gift, a trade)
+        if (inst)
+            if (const PocketWarnings::Goes why = inst->pocket.warnings().takeToBox(); PocketWarnings::ToBox(why) && !caught.wentToBox(why))
+                textUI.popups().boxNote(PocketWarnings::BoxNoteTitle(), PocketWarnings::BoxNoteLine(why));
         if (cv != caught.version() || caught.animating()) stateVersion++;
     }
     // the level-up card (LevelUpCard.h): our party's levels, the game's box hidden (after the text overlay's rects)
@@ -904,6 +911,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     }
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
+    o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:

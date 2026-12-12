@@ -70,6 +70,7 @@
 #include <string>
 #include <vector>
 
+#include "PocketWarnings.h"
 #include "PokeSprite.h"
 #include "TextUI.h"
 #include "types.h"
@@ -84,10 +85,14 @@ public:
     // Emulator thread, every frame. inBattle = the battle panel's client is up (the battle's own
     // menus), battleLoaded = the battle overlay is in RAM, onField = back on the map; playerState = the field's player state
     // (0 = not known); text = the text overlay (its name screen), after its frame().
-    // storeTakes = the game would hand a Pokemon to the Pocket Dimension's store now, not a PC box
-    // (PocketKeeper::willTake; read as the battle starts, beside the party's count).
+    // goes = where the game would put a Pokemon away now: the Pocket Dimension's store, the PC, or
+    // the PC and why (PocketKeeper::whereNow; read as the battle starts, beside the party's count).
     void frame(melonDS::NDS* nds, bool inBattle, bool battleLoaded, bool onField, melonDS::u32 playerState, TextUI& text,
-               bool storeTakes);
+               PocketWarnings::Goes goes);
+    // Emulator thread. A Pokemon just went to the game's box instead of the store (PocketWarnings::
+    // takeToBox): while this screen is up or has just gone it is the catch's, and the screen says
+    // so (true); else it is another arrival's (a gift, a trade: the map's note says it)
+    bool wentToBox(PocketWarnings::Goes why);
     // the text overlay should run while this screen does (it reads the name screen)
     bool frameEnabled() const { return phase != Idle && phase != Done; }
     bool shown() const { return phase == Starting || phase == Naming || phase == Finishing; }
@@ -175,7 +180,11 @@ private:
     bool wasLoaded = false;
     std::vector<melonDS::u8> caughtBefore;   // the Pokedex's caught bits when the battle started
     int partyBefore = -1;           // the party's count then (6 = the PC, or the store: toStore)
-    bool toStore = false;           // with six: the store takes it (the Pocket Dimension), not a PC box
+    // with six: where it goes (the Pocket Dimension's store, the PC, or the PC because of the
+    // store: PocketWarnings's words), as predicted when the battle started, put right if the
+    // store sends it to the box after all (wentToBox)
+    PocketWarnings::Goes goes = PocketWarnings::Goes::NoStore;
+    int sinceShown = 1 << 20;       // frames since the screen was last up (wentToBox's window)
     Mon mon;
     bool isNew = false;
     int startFrames = 0, finishFrames = 0, pressTimer = 0, namingFrames = 0, readTries = 0;

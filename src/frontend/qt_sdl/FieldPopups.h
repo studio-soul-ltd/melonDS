@@ -12,6 +12,9 @@
         name, how many and its pocket, above the game's own message (which stays)
       - the Pokemon Center's healing: a small "party healed" note while the nurse says the line
         that ends the heal (story text 512 line 7's last page, read from the running ROM)
+      - the Pocket Dimension's note: a Pokemon went to the game's PC box instead of the store (a gift,
+        a trade: not a catch, whose screen says it), with why (PocketWarnings.h's words): a small
+        card at the top for 5 s from the moment it is first drawn on the map, then it fades
       - Bianca's question before her Poke Ball lesson on Route 19 (src/events/bianca_lesson.py:
         "Shall I show you how it's done, or are you raring to go?" + the game's Yes / No): two tall
         cards, "Watch Bianca" (Yes: her sprite from the ROM, trainer front 38) and "I know how"
@@ -80,6 +83,9 @@ public:
     struct MenuView { QStringList items; int top = 0, rows = 0, cursor = 0; };
     std::vector<QRectF> paintMenu(QPainter& p, const QRectF& area, QSizeF full, const MenuView& m,
                                   const std::vector<QRectF>& msgs);
+    // Emulator thread (any time): the Pocket Dimension's note (PocketWarnings::BoxNoteTitle /
+    // BoxNoteLine); a second one before the first has gone takes its place
+    void boxNote(const QString& title, const QString& line);
     // the item card and the heal note (drawn under the menus, over the map)
     // returns the item card's rect (empty: none), for TextUI's taps
     QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
@@ -143,6 +149,14 @@ private:
         int party = 0, quiet = 0;
         qint64 startMs = 0, endMs = 0;
     } heal;
+    struct Note
+    {
+        QString title, line;
+        bool on = false;
+        qint64 startMs = 0;             // first drawn (0: not yet: it waits for the map)
+    } note;
+    int notesShown = 0;                 // tests: how many came
+    bool noteUp(qint64 now) const;      // (under lock) waiting or not yet faded out
     bool rosa = false;
     melonDS::u32 playerState = 0;       // (tests: state.popups.player_state)
     int cardsShown = 0, healsShown = 0; // tests: how many came

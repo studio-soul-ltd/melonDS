@@ -263,7 +263,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
     y += lineH;
     if (toPC)
         Write(p, R(tx, y + (phone ? 6 : 4), tw, lineH), Qt::AlignLeft | Qt::AlignVCenter,
-              toStore ? "Goes to the Pocket Dimension: your party is full." : "Goes to the PC: your party is full.", linePx * s, Duo::Dim);
+              PocketWarnings::CatchGoes(goes), linePx * s, PocketWarnings::ToBox(goes) ? Duo::Amber : Duo::Dim);
 
     // the buttons, or what happens now
     const qreal bx = phone ? tx : 36, bw = phone ? tw : cw - 72, bh = phone ? 52 : 48;
@@ -272,7 +272,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
         QString msg;
         const QString nm = nameLen > 0 ? finalName : speciesName(mon.species);
         if (phase != Finishing) msg = "Getting things ready…";
-        else if (toPC) msg = (toStore ? QString("%1 was sent to the Pocket Dimension.") : QString("%1 was sent to the PC.")).arg(nm);
+        else if (toPC) msg = PocketWarnings::CatchWent(goes, nm);
         else if (partyBefore >= 0) msg = QString("%1 joined your party!").arg(nm);
         else msg = QString("%1 is yours!").arg(nm);
         const QRectF r = R(bx, by, bw, bh);

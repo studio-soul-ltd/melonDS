@@ -70,7 +70,7 @@ void PocketKeeper::open(const std::string& sav, const u8* bytes, size_t len)
         return;
     }
     applyTest();
-    logOpened("opened");
+    opened("opened", true);
 }
 
 void PocketKeeper::openCopy(const std::string& sav, const std::string& origin, const u8* bytes, size_t len)
@@ -83,7 +83,7 @@ void PocketKeeper::openCopy(const std::string& sav, const std::string& origin, c
         return;
     }
     applyTest();
-    logOpened("copied from the first window's save");
+    opened("copied from the first window's save", true);
 }
 
 void PocketKeeper::retarget(const std::string& sav)
@@ -100,7 +100,7 @@ QString PocketKeeper::importFrom(const std::string& from, const u8* bytes, size_
         why = LastError();
         fprintf(stderr, "Duotone: the store of %s didn't come with it: %s\n", from.c_str(), why.toUtf8().constData());
     }
-    logOpened("imported");
+    opened("imported", true);
     return why;
 }
 
@@ -129,7 +129,20 @@ void PocketKeeper::frame(NDS* nds, SaveManager* save)
         in.write_sav = WriteSav;
         in.write_sav_user = &out;
     }
-    duo_pocket_frame(handle, &mem, &in);
+    const u32 bits = duo_pocket_frame(handle, &mem, &in);
+    // what the player hears (PocketWarnings.h): the notices again when the store may have
+    // changed them, the save problem's reason while a retry is told
+    if (PocketWarnings::MayChangeNotices(bits)) said.opened(info(), false);
+    QString problem;
+    if (PocketWarnings::Retrying(bits) || said.saveNote().wait == PocketWarnings::SaveWait::Retrying)
+    {
+        if (char* why = duo_pocket_save_problem(handle))
+        {
+            problem = QString::fromUtf8(why);
+            duo_string_free(why);
+        }
+    }
+    said.framed(bits, problem);
     if (char* log = duo_pocket_take_log(handle))
     {
         // one "Duotone: pocket: ..." line each (test tools read them off stderr)
@@ -139,11 +152,11 @@ void PocketKeeper::frame(NDS* nds, SaveManager* save)
     }
 }
 
-bool PocketKeeper::willTake(NDS* nds) const
+PocketWarnings::Goes PocketKeeper::whereNow(NDS* nds) const
 {
-    if (!handle || !nds) return false;
+    if (!handle || !nds) return PocketWarnings::Goes::NoStore;
     DuoGameMemory mem = IronEngine::LinkMemory(nds);
-    return duo_pocket_will_take(handle, &mem) == 1;
+    return PocketWarnings::GoesFrom(duo_pocket_where_now(handle, &mem));
 }
 
 QJsonObject PocketKeeper::pcHead(NDS* nds) const
@@ -190,6 +203,13 @@ void PocketKeeper::close()
 {
     duo_pocket_free(handle);
     handle = nullptr;
+    said.clear();
+}
+
+void PocketKeeper::opened(const char* how, bool fresh)
+{
+    logOpened(how);
+    said.opened(info(), fresh);
 }
 
 QJsonObject PocketKeeper::info() const

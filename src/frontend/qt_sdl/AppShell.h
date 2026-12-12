@@ -44,6 +44,7 @@
 #include "LoadingScreen.h"
 #include "OpeningScreen.h"
 #include "VsPrompt.h"
+#include "PocketCard.h"
 #include "CoopWait.h"
 #include "LevelUpCard.h"
 #include "StoryPages.h"
@@ -221,6 +222,9 @@ private:
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
     // D8 b; the co-op page hides it, its answer goes to the co-op session)
     VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); }};
+    // the Pocket Dimension's load card (PocketCard.h; an App screen in the list, just behind the
+    // Menus): what the store said as the save loaded, before the player moves
+    PocketCard pocketCard{*this};
     // a shared battle's white opening: "Waiting for <partner>..." while our game waits there
     // (CoopWait.h; the list's entry 7a, just in front of the BattlePanel: draw only)
     CoopWait coopWait{animClock};
@@ -595,6 +599,7 @@ private:
         &teamPreviewScreen,   // 24 Pick four (a cover)
         &newGameScreen,       // 25 the new-game page (a cover)
         &opening,             // 25a the opening (a cover; in front of the new-game page it follows)
+        &pocketCard,          // 25b the Pocket Dimension's load card (behind the Menus: a Menu hides it)
         &menusScreen,         // 26 the Menus (a cover)
         &moves.offer,         // 26b a move offer's card (a cover while up; the first Skip's hint)
         &moves.page,          // 26c the Moves page (a cover while up: over our party screen and the summary card)
@@ -610,7 +615,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard};
 };
 
 #endif
