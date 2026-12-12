@@ -2011,8 +2011,8 @@ private:
     int curPage = 0, storeRefresh = 0, membersMax = 0;
     PcStore::Order order = PcStore::Order::Arrival;
     u32 storeRevision = 0;
-    bool handHeld = false;
-    bool closeWanted = false;              // Close pressed while a step ran: the switch-off waits for it                 // a give-back was refused: the hand holds a Pokemon nothing else does (no step uses it)
+    bool handHeld = false;                 // a give-back was refused: the hand holds a Pokemon nothing else does (no step uses it)
+    bool closeWanted = false;              // Close pressed while a step ran: the switch-off waits for it
     bool storeDirty = true, storePagesWanted = false, confirmed = false;
     std::optional<PcStore::Step> inFlight; // the step the game is carrying out (one at a time: the hand)
     std::vector<u8> handAfter;             // the hand when the game's half went through (read())
