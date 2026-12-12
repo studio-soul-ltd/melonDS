@@ -39,6 +39,11 @@ bool PocketWarnings::Retrying(u32 bits)
     return bits & BitRetrying;
 }
 
+bool PocketWarnings::NewGame(u32 bits)
+{
+    return bits & BitNewGame;
+}
+
 void PocketWarnings::opened(const QJsonObject& info, bool fresh)
 {
     if (fresh) clear();
@@ -70,12 +75,6 @@ void PocketWarnings::addNotices(const QJsonObject& info)
 void PocketWarnings::framed(u32 bits, const QString& problemNow)
 {
     QString problem = problemNow;
-    if (testFrames > 0)
-    {
-        testFrames--;
-        bits |= testBits;
-        if (problem.isEmpty()) problem = testProblem;
-    }
     // to the game's box: the latest reason wins (one Pokemon a frame in practice)
     if (bits & (BitStoreFull | BitStoreRefused | BitQueueFull | BitGaveBack))
     {
@@ -105,24 +104,38 @@ void PocketWarnings::framed(u32 bits, const QString& problemNow)
 void PocketWarnings::clear()
 {
     told.clear();
-    dismissLoadCard();
+    card.notices.clear();
+    card.kept.clear();
     save = SaveNote();
+    forBoxFrames = 0;
     toBox = Goes::NoStore;
+    boxesTold = 0;
 }
 
-void PocketWarnings::inject(u32 bits, const QStringList& notices, const QString& problem, int frames)
+void PocketWarnings::dismissLoadCard(int notices, int kept)
 {
-    if (!notices.isEmpty())
-    {
-        QJsonArray a;
-        for (const QString& n : notices) a.append(n);
-        // (tests: told again even if told before, so a card can be shown on demand)
-        for (const QString& n : notices) told.removeAll(n);
-        addNotices(QJsonObject{{"notices", a}, {"kept", QJsonArray{QJsonObject{{"copy", "Duotone.pocket.kept-test"}}}}});
-    }
-    testBits = bits;
-    testFrames = bits ? std::max(1, frames) : 0;
-    testProblem = problem;
+    card.notices.erase(card.notices.begin(), card.notices.begin() + std::clamp(notices, 0, int(card.notices.size())));
+    card.kept.erase(card.kept.begin(), card.kept.begin() + std::clamp(kept, 0, int(card.kept.size())));
+    if (card.notices.isEmpty()) card.kept.clear();   // (a copy only goes with a card)
+}
+
+void PocketWarnings::tellToBox(const std::function<bool(Goes)>& catchClaims,
+                               const std::function<void(const QString&, const QString&)>& mapNote)
+{
+    const Goes why = toBox;
+    if (!ToBox(why)) return;
+    toBox = Goes::NoStore;
+    if (!catchClaims(why)) mapNote(BoxNoteTitle(), BoxNoteLine(why));
+}
+
+void PocketWarnings::injectNotices(const QStringList& notices)
+{
+    if (notices.isEmpty()) return;
+    QJsonArray a;
+    for (const QString& n : notices) a.append(n);
+    // (tests: told again even if told before, so a card can be shown on demand)
+    for (const QString& n : notices) told.removeAll(n);
+    addNotices(QJsonObject{{"notices", a}, {"kept", QJsonArray{QJsonObject{{"copy", "Duotone.pocket.kept-test"}}}}});
 }
 
 // --- the words ---------------------------------------------------------------------------------

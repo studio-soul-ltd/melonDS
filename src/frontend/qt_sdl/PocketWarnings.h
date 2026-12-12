@@ -16,14 +16,16 @@
       to a box   BoxWhy: a Pokemon went to the game's PC box instead of the store (bits 16 full,
                  512 refused, 1024 queue full, 4096 given back): the caught screen says so
                  (CaughtScreen.h, which also asks where a catch will go before it happens:
-                 PocketKeeper::whereNow); outside a catch, a short note on the map (FieldPopups.h)
+                 PocketKeeper::whereNow); outside a catch, a short note on the map (FieldPopups.h).
+                 Who says it is decided here (tellToBox): the shell only hands over the two.
 
     Collected as they happen (review N8 of 2b-1: a new session replaces the keeper's notices, so
     nothing waits to read them later): PocketKeeper feeds opened() after each open and after a
     frame whose bits say the store was opened again, written or followed a new game (a commit can
     keep the slot's old files aside), and framed() with every frame's bits. A notice already told
     since the last open (PocketKeeper::open / openCopy / importFrom: fresh = true) isn't told again:
-    a boot reads the save twice, and each read opens the store again with the same notices.
+    a boot reads the save twice, and each read opens the store again with the same notices. A new
+    game in the same slot (bit 64, newGame()) forgets what was told too: its notices are its own.
 
     The notice keys and the bits are append-only on the Rust side (pocket-keep's Notice::key,
     pocket_link::happened, pocket_link::Goes): a key this app doesn't know gets a general line,
@@ -37,6 +39,8 @@
 #ifndef POCKETWARNINGS_H
 #define POCKETWARNINGS_H
 
+#include <functional>
+
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -47,8 +51,8 @@ class PocketWarnings
 {
 public:
     // Why a Pokemon went to (or goes to) the game's PC box while there is a store. The first five
-    // are duo_pocket_where_now's numbers (pocket_link::Goes); GaveBack has no prediction (the
-    // store took it, then gave it back: bit 4096).
+    // are duo_pocket_where_now's numbers (pocket_link::Goes, append-only: 5 is reserved there for
+    // this one); GaveBack has no prediction (the store took it, then gave it back: bit 4096).
     enum class Goes
     {
         NoStore = 0,        // the box as with no app: no warning (another emulator, the store off)
@@ -92,21 +96,28 @@ public:
     static bool MayChangeNotices(melonDS::u32 bits);
     // a frame's bit 2048 (PocketKeeper reads duo_pocket_save_problem then)
     static bool Retrying(melonDS::u32 bits);
-    // the store closed (the cart ejected): nothing is waiting any more
+    // a frame's bit 64: a new game started in this slot (PocketKeeper calls newGame())
+    static bool NewGame(melonDS::u32 bits);
+    // a new game: what was told is forgotten (its notices, a set_aside of the old game's files,
+    // are its own), before the notices are read again
+    void newGame() { told.clear(); }
+    // the store closed (the cart ejected), or a fresh open: nothing is waiting any more
     void clear();
 
     // --- what the screens ask (emulator thread) ---
     const LoadCard& loadCard() const { return card; }
-    void dismissLoadCard() { card.notices.clear(); card.kept.clear(); }
+    // the player said OK to a card that showed its first `notices` notices and `kept` copies: those
+    // go; any that came after it (a commit's set_aside between the OK and this) stay for a next card
+    void dismissLoadCard(int notices, int kept);
     const SaveNote& saveNote() const { return save; }
-    // the latest Pokemon sent to the game's box that no screen has told yet (NoStore: none); told
-    // by whoever takes it (the caught screen while it is up, else the map's note)
-    Goes takeToBox() { const Goes g = toBox; toBox = Goes::NoStore; return g; }
+    // the latest Pokemon sent to the game's box, told once, by one of two: the caught screen if it
+    // was the catch (catchClaims: true = the screen says it), else the map's note (mapNote with
+    // the words). Called each frame by the shell
+    void tellToBox(const std::function<bool(Goes)>& catchClaims,
+                   const std::function<void(const QString& title, const QString& line)>& mapNote);
     // tests (the control port): the notices as if an open had said so (told again even if told
-    // before), and `bits` (with `problem` as the save problem's reason) as if each of the next
-    // `frames` frames had said so (the cases a test window can't make: a gift to the box, every
-    // box full)
-    void inject(melonDS::u32 bits, const QStringList& notices, const QString& problem, int frames);
+    // before). The bits are put in by PocketKeeper::warnTest, before this sees a frame
+    void injectNotices(const QStringList& notices);
 
     // --- the words (one place; every screen takes them from here) ---
     static QString CardTitle();                                   // the load card's title
@@ -132,11 +143,7 @@ private:
     SaveNote save;
     int forBoxFrames = 0;      // frames since the last bit 8192 (the note stays a moment)
     Goes toBox = Goes::NoStore;
-    int boxesTold = 0;         // tests: how many Pokemon went to the box so far
-    // inject(): bits added to the next frames, and the reason they bring
-    melonDS::u32 testBits = 0;
-    int testFrames = 0;
-    QString testProblem;
+    int boxesTold = 0;         // tests: how many Pokemon went to the box since the last open
 };
 
 #endif

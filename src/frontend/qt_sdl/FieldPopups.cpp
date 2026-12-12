@@ -47,6 +47,7 @@ const int HealTextFile = 512, HealTextLine = 7;   // story text (a/0/0/3): the n
                                                   // waiting. / We've restored your Pokemon to full health."
 const int FadeInMs = 180, FadeOutMs = 220;
 const int NoteMs = 5000;   // the Pocket Dimension's note stays this long once drawn, then fades
+const int NotePendingMs = 20000;   // ... and is dropped if it couldn't be drawn this long after it came
 const char* const PocketNames[5] = {"Items pocket", "Medicine pocket", "TMs & HMs", "Berries pocket", "Key Items"};
 
 QString Simple(const QString& s) { return s.simplified(); }
@@ -367,13 +368,15 @@ bool FieldPopups::showsCards() const
 
 bool FieldPopups::noteUp(qint64 now) const
 {
-    return note.on && (!note.startMs || now - note.startMs < NoteMs + FadeOutMs);
+    if (!note.on || !enabled) return false;
+    return note.startMs ? now - note.startMs < NoteMs + FadeOutMs : now - note.cameMs < NotePendingMs;
 }
 
 void FieldPopups::boxNote(const QString& title, const QString& line)
 {
+    if (!enabled) return;
     std::lock_guard<std::mutex> g(lock);
-    note = Note{title, line, true, 0};
+    note = Note{title, line, true, clock.nowMs(), 0};
     notesShown++;
 }
 
@@ -398,7 +401,7 @@ bool FieldPopups::animating() const
     const bool healMoving = (heal.on && now - heal.startMs < 1300) || (!heal.on && heal.endMs && now - heal.endMs < FadeOutMs);
     // (the Pocket Dimension's note: its first paint, its fade in, its fade out)
     const qint64 noteAge = note.startMs ? now - note.startMs : 0;
-    const bool noteMoving = note.on && (!note.startMs || noteAge < FadeInMs || (noteAge >= NoteMs && noteAge < NoteMs + FadeOutMs));
+    const bool noteMoving = noteUp(now) && (!note.startMs || noteAge < FadeInMs || noteAge >= NoteMs);
     const bool visible = cardShown || cardFading || heal.on || healMoving || noteUp(now);
     return cardShown || cardFading || healMoving || noteMoving || (paintedVisible && !visible);
 }
@@ -600,9 +603,10 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         std::lock_guard<std::mutex> g(lock);
         cd = card;
         hl = heal;
-        // the note's time starts at its first whole paint over the map (it waits meanwhile)
-        if (note.on && !note.startMs && !PartialPaint) note.startMs = now;
+        // the note's time starts at its first whole paint over the map (it waits meanwhile; one
+        // that waited too long, or is over, is dropped first)
         if (note.on && !noteUp(now)) note.on = false;
+        if (note.on && !note.startMs && !PartialPaint) note.startMs = now;
         nt = note;
         isRosa = rosa;
     }
@@ -1029,7 +1033,8 @@ QJsonObject FieldPopups::state() const
     o["rects"] = rs;
     o["cursor"] = lastCursor;
     o["menu_ms"] = lastPaintMs ? qint64(RealMs() - lastPaintMs) : qint64(-1);   // since the last popup menu was drawn
-    o["pocket_note"] = QJsonObject{{"on", note.on}, {"shown", note.on && note.startMs != 0}, {"title", note.title},
+    const bool noteOn = noteUp(clock.nowMs());
+    o["pocket_note"] = QJsonObject{{"on", noteOn}, {"shown", noteOn && note.startMs != 0}, {"title", note.title},
                                    {"line", note.line}, {"count_shown", notesShown}};
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},

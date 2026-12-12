@@ -18,16 +18,20 @@ using namespace PanelStyle;
 
 namespace
 {
-// the DS buttons that say OK (active high bits: A, B, Start, X)
-const u32 OkButtons = (1u << 0) | (1u << 1) | (1u << 3) | (1u << 10);
-const u32 AllButtons = 0xFFF;
+// the DS buttons that say OK
+const u32 OkButtons = DsButton::A | DsButton::B | DsButton::Start | DsButton::X;
 }
 
 void PocketCard::frame(const AppFrame& f)
 {
     if (!f.inst) return;
     PocketWarnings& w = f.inst->pocket.warnings();
-    if (okSeq && okSeq == w.loadCard().seq) w.dismissLoadCard();
+    if (okHanded != okSeq)
+    {
+        // what the player saw goes; a notice that came after the OK stays for its own card
+        w.dismissLoadCard(okNotices, okKept);
+        okHanded = okSeq;
+    }
     const PocketWarnings::LoadCard& c = w.loadCard();
     const bool now = !c.empty();
     if (now == waiting && c.seq == seq) return;
@@ -36,6 +40,8 @@ void PocketCard::frame(const AppFrame& f)
     title = PocketWarnings::CardTitle();
     lines = PocketWarnings::CardLines(c);
     kept = PocketWarnings::CardKept(c);
+    shownNotices = int(c.notices.size());
+    shownKept = int(c.kept.size());
     ver++;
     host.redraw();
 }
@@ -50,7 +56,7 @@ bool PocketCard::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
 {
     (void)f;
     if (!visible()) return false;
-    mask |= AllButtons;   // (the player doesn't move while the card is up)
+    mask |= DsButton::All;   // (the player doesn't move while the card is up)
     if (b.pressed & OkButtons) ok();
     return true;
 }
@@ -58,6 +64,8 @@ bool PocketCard::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
 void PocketCard::ok()
 {
     okSeq = seq;   // (the emulator thread's next frame() tells PocketWarnings)
+    okNotices = shownNotices;
+    okKept = shownKept;
     ver++;
     host.redraw();
 }

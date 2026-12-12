@@ -58,6 +58,9 @@ private:
     bool waiting = false;          // a card is waiting (its words below)
     melonDS::u32 seq = 0;          // which card (PocketWarnings::LoadCard::seq)
     melonDS::u32 okSeq = 0;        // the card the player said OK to (handed over at the next frame())
+    melonDS::u32 okHanded = 0;     // the last okSeq handed over
+    int shownNotices = 0, shownKept = 0;   // what the card shows (its notices, its kept copies)
+    int okNotices = 0, okKept = 0;         // what it showed when the player said OK
     QString title, kept;
     QStringList lines;
     melonDS::u32 ver = 0;

@@ -1177,7 +1177,7 @@ namespace
 //                                        room_cap >= 0 caps the store's room, -1 or none = no cap
 //   {do: "warn", bits, frames, notices, problem} -> {info}  the player's warnings as if an open
 //                                        had said `notices` and each of the next `frames` frames
-//                                        (1 by default) `bits` (PocketWarnings::inject;
+//                                        (1 by default) `bits` (PocketKeeper::warnTest;
 //                                        tools/debug/pocket_warnings.py: the cases a window can't make)
 // Every answer has `warnings` (PocketWarnings::state: the load card waiting, the save's note,
 // the last Pokemon sent to the box).
@@ -1212,9 +1212,10 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         inst->pocket.linkTest(c["serve"].toBool(true), (long long)c["room_cap"].toDouble(-1));
     else if (what == "warn")
     {
+        if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
         QStringList notices;
         for (const auto& n : c["notices"].toArray()) notices << n.toString();
-        inst->pocket.warnings().inject(u32(c["bits"].toDouble()), notices, c["problem"].toString(), c["frames"].toInt(1));
+        inst->pocket.warnTest(u32(c["bits"].toDouble()), notices, c["problem"].toString(), c["frames"].toInt(1));
     }
     else if (what != "info")
         return "unknown pocket action (info, commit, import, link, warn)";

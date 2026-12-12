@@ -137,6 +137,14 @@ struct AppFrame
 // button): pressed = just pressed this frame, held = held now. (The DS's own mask, the `mask` a
 // screen takes buttons from, is active low: the shell flips it once, AppShell::buttonsScreens.)
 struct AppButtons { melonDS::u32 pressed = 0, held = 0; };
+// The DS's buttons as AppButtons' bits (the DS key register's order: A B Select Start Right Left
+// Up Down R L, then X Y), and all twelve.
+namespace DsButton
+{
+constexpr melonDS::u32 A = 1u << 0, B = 1u << 1, Select = 1u << 2, Start = 1u << 3, Right = 1u << 4, Left = 1u << 5,
+                       Up = 1u << 6, Down = 1u << 7, R = 1u << 8, L = 1u << 9, X = 1u << 10, Y = 1u << 11,
+                       All = 0xFFF;
+}
 
 // What a screen may ask of the shell (the lock is already held when the screen asks).
 class AppShellHost

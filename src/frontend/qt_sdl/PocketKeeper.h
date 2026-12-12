@@ -59,6 +59,7 @@
 #include <string>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include "PocketWarnings.h"
 #include "types.h"
@@ -117,6 +118,11 @@ public:
     QJsonObject pcChange(const QJsonObject& change);
     // Tests: serve = the link answers; roomCap >= 0 caps the store's room (< 0: no cap).
     void linkTest(bool serve, long long roomCap);
+    // Tests (the control port's `pocket` `warn`): the notices as if an open had said them, and
+    // `bits` as if each of the next `frames` frames' duo_pocket_frame had said them too (with
+    // `problem` as the save problem's reason while the store gives none): the cases a test window
+    // can't make (a gift to the box, every box full). Emulator thread.
+    void warnTest(melonDS::u32 bits, const QStringList& notices, const QString& problem, int frames);
 
     // duo_pocket_info's JSON (empty when closed).
     QJsonObject info() const;
@@ -130,6 +136,10 @@ private:
     DuoPocket* handle = nullptr;
     bool testServe = true;
     long long testRoomCap = -1;
+    // warnTest: bits added to the next frames, and the reason they bring
+    melonDS::u32 testBits = 0;
+    int testFrames = 0;
+    QString testProblem;
     PocketWarnings said;
 };
 

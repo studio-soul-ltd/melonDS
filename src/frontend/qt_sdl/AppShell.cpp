@@ -158,7 +158,10 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setRouteDex(&routeDex);
         menus.setPocket(inst ? &inst->pocket : nullptr);   // (the PC page's Store mode)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
-        menus.setPocketSave(inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote());   // (Save: what the Pocket Dimension waits for)
+        {   // (Save: what the Pocket Dimension waits for, in its words)
+            const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
+            menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
+        }
         menus.setTopAspect(topAspectShown);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;
         if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlay) touchToggleReq = true;   // the game's own screen for an entry
@@ -269,11 +272,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         const u32 cv = caught.version();
         caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI,
                      inst ? inst->pocket.whereNow(nds) : PocketWarnings::Goes::NoStore);
-        // a Pokemon sent to the game's box instead of the Pocket Dimension (PocketWarnings.h): the
-        // caught screen's if it was the catch, else the map's note (a gift, a trade)
+        // a Pokemon sent to the game's box instead of the Pocket Dimension: PocketWarnings decides
+        // who tells it (the caught screen, or the map's note)
         if (inst)
-            if (const PocketWarnings::Goes why = inst->pocket.warnings().takeToBox(); PocketWarnings::ToBox(why) && !caught.wentToBox(why))
-                textUI.popups().boxNote(PocketWarnings::BoxNoteTitle(), PocketWarnings::BoxNoteLine(why));
+            inst->pocket.warnings().tellToBox([this](PocketWarnings::Goes why) { return caught.wentToBox(why); },
+                                              [this](const QString& title, const QString& line) { textUI.popups().boxNote(title, line); });
         if (cv != caught.version() || caught.animating()) stateVersion++;
     }
     // the level-up card (LevelUpCard.h): our party's levels, the game's box hidden (after the text overlay's rects)

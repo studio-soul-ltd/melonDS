@@ -90,8 +90,9 @@ public:
     void frame(melonDS::NDS* nds, bool inBattle, bool battleLoaded, bool onField, melonDS::u32 playerState, TextUI& text,
                PocketWarnings::Goes goes);
     // Emulator thread. A Pokemon just went to the game's box instead of the store (PocketWarnings::
-    // takeToBox): while this screen is up or has just gone it is the catch's, and the screen says
-    // so (true); else it is another arrival's (a gift, a trade: the map's note says it)
+    // tellToBox asks): with a full party, while this screen is up or has just gone, it is the
+    // catch's, and the screen says so (true); else it is another arrival's (a gift, a trade: the
+    // map's note says it)
     bool wentToBox(PocketWarnings::Goes why);
     // the text overlay should run while this screen does (it reads the name screen)
     bool frameEnabled() const { return phase != Idle && phase != Done; }
@@ -185,6 +186,10 @@ private:
     // store sends it to the box after all (wentToBox)
     PocketWarnings::Goes goes = PocketWarnings::Goes::NoStore;
     int sinceShown = 1 << 20;       // frames since the screen was last up (wentToBox's window)
+    // wentToBox's window after the screen goes: the deposit lands as the battle ends and its bit
+    // reaches the shell a frame late, while any arrival that isn't the catch (a gift, a trade)
+    // needs far longer than 1.5 s after a battle to come
+    static constexpr int ClaimFrames = 90;
     Mon mon;
     bool isNew = false;
     int startFrames = 0, finishFrames = 0, pressTimer = 0, namingFrames = 0, readTries = 0;

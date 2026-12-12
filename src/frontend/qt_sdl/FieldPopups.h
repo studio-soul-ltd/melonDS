@@ -84,7 +84,8 @@ public:
     std::vector<QRectF> paintMenu(QPainter& p, const QRectF& area, QSizeF full, const MenuView& m,
                                   const std::vector<QRectF>& msgs);
     // Emulator thread (any time): the Pocket Dimension's note (PocketWarnings::BoxNoteTitle /
-    // BoxNoteLine); a second one before the first has gone takes its place
+    // BoxNoteLine); a second one before the first has gone takes its place. With the setting off,
+    // nothing (the game's own "sent to the PC" line stays)
     void boxNote(const QString& title, const QString& line);
     // the item card and the heal note (drawn under the menus, over the map)
     // returns the item card's rect (empty: none), for TextUI's taps
@@ -153,10 +154,13 @@ private:
     {
         QString title, line;
         bool on = false;
+        qint64 cameMs = 0;              // when boxNote() gave it
         qint64 startMs = 0;             // first drawn (0: not yet: it waits for the map)
     } note;
     int notesShown = 0;                 // tests: how many came
-    bool noteUp(qint64 now) const;      // (under lock) waiting or not yet faded out
+    // (under lock) waiting to be drawn (for at most NotePendingMs: a long shop or bag, the setting
+    // turned off meanwhile, drop it) or drawn and not yet faded out; never with the setting off
+    bool noteUp(qint64 now) const;
     bool rosa = false;
     melonDS::u32 playerState = 0;       // (tests: state.popups.player_state)
     int cardsShown = 0, healsShown = 0; // tests: how many came

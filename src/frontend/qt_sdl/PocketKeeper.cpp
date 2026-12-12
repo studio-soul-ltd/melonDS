@@ -3,6 +3,7 @@
 */
 #include "PocketKeeper.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -129,9 +130,17 @@ void PocketKeeper::frame(NDS* nds, SaveManager* save)
         in.write_sav = WriteSav;
         in.write_sav_user = &out;
     }
-    const u32 bits = duo_pocket_frame(handle, &mem, &in);
-    // what the player hears (PocketWarnings.h): the notices again when the store may have
-    // changed them, the save problem's reason while a retry is told
+    u32 bits = duo_pocket_frame(handle, &mem, &in);
+    // tests (warnTest): bits put in take the real path from here on
+    const bool testing = testFrames > 0;
+    if (testing)
+    {
+        testFrames--;
+        bits |= testBits;
+    }
+    // what the player hears (PocketWarnings.h): a new game forgets what was told; the notices
+    // again when the store may have changed them; the save problem's reason while a retry is told
+    if (PocketWarnings::NewGame(bits)) said.newGame();
     if (PocketWarnings::MayChangeNotices(bits)) said.opened(info(), false);
     QString problem;
     if (PocketWarnings::Retrying(bits) || said.saveNote().wait == PocketWarnings::SaveWait::Retrying)
@@ -141,6 +150,7 @@ void PocketKeeper::frame(NDS* nds, SaveManager* save)
             problem = QString::fromUtf8(why);
             duo_string_free(why);
         }
+        if (problem.isEmpty() && testing) problem = testProblem;
     }
     said.framed(bits, problem);
     if (char* log = duo_pocket_take_log(handle))
@@ -194,6 +204,14 @@ void PocketKeeper::linkTest(bool serve, long long roomCap)
     applyTest();
 }
 
+void PocketKeeper::warnTest(u32 bits, const QStringList& notices, const QString& problem, int frames)
+{
+    said.injectNotices(notices);
+    testBits = bits;
+    testFrames = bits ? std::max(1, frames) : 0;
+    testProblem = problem;
+}
+
 void PocketKeeper::applyTest()
 {
     if (handle) duo_pocket_link_test(handle, testServe ? 1 : 0, testRoomCap);
@@ -204,6 +222,9 @@ void PocketKeeper::close()
     duo_pocket_free(handle);
     handle = nullptr;
     said.clear();
+    testBits = 0;
+    testFrames = 0;
+    testProblem.clear();
 }
 
 void PocketKeeper::opened(const char* how, bool fresh)

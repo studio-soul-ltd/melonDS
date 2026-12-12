@@ -350,6 +350,20 @@ void CaughtScreen::sendKeep(TextUI& text, bool keep)
     text.typeKey(QString(), Qt::Key_Return);
 }
 
+bool CaughtScreen::wentToBox(PocketWarnings::Goes why)
+{
+    // the catch's only with a full party (else it joined the party: not this Pokemon), and while
+    // the screen is up or has just gone (the deposit comes as the battle ends, its bit a frame
+    // later)
+    if (partyBefore < 6 || (!shown() && sinceShown > ClaimFrames)) return false;
+    if (goes != why)
+    {
+        goes = why;
+        ver++;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------- the steps
 
 void CaughtScreen::go(Step to, bool byPad, TextUI& text)
@@ -452,20 +466,6 @@ QString CaughtScreen::nameShown(bool& typed) const
 }
 
 // ---------------------------------------------------------------- input (GUI thread)
-
-bool CaughtScreen::wentToBox(PocketWarnings::Goes why)
-{
-    // the deposit comes as the catch's battle ends: the screen may have gone a few frames before
-    // (the store's bits reach the shell a frame late); 90 frames is far shorter than any arrival
-    // that isn't the catch could follow it
-    if (!shown() && sinceShown > 90) return false;
-    if (partyBefore >= 6 && goes != why)
-    {
-        goes = why;
-        ver++;
-    }
-    return true;
-}
 
 bool CaughtScreen::click(int x, int y, TextUI& text)
 {
