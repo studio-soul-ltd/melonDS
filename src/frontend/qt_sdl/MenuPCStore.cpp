@@ -169,6 +169,14 @@ QString StoreGrid::pageLabel(int i) const
     }
     return pg.kind == PcStore::PageKind::BattleBox ? QString("Battle Box") : game.names[pg.which];
 }
+std::vector<int> StoreGrid::results(const std::function<bool(const Mon&)>& match) const
+{
+    std::vector<int> out;
+    for (const auto& keys : placeKeys)
+        for (int key : keys)
+            if (const Mon* m = own(key); m && match(*m)) out.push_back(key);
+    return out;
+}
 int StoreGrid::placeOfKey(int key) const
 {
     if (PcStore::isSeat(key)) return PcStore::seatPlace(key);

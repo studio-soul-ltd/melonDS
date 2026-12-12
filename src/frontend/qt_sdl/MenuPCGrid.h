@@ -55,6 +55,10 @@ public:
     // the window the pill and Options open: the box options (jump / rename / wallpaper) or Sort
     enum class Options { Box, Sort };
     virtual Options options() const = 0;
+    // what Search does: dims what doesn't match on the grid (the game's boxes: Y / the button open
+    // the filters), or lists the matches on a page of their own (the store: decisions 5, 6)
+    enum class Search { Dim, List };
+    virtual Search search() const = 0;
 
     // A move (a tap's, a drag's, the controller's): false = refused (`message` says why). `done`
     // is the line for when it went through (a step that ends here keeps it)
@@ -86,6 +90,7 @@ public:
     QString where(const QString& who) const override { return QString("%1 · %2 of %3 boxes").arg(who).arg(curBox + 1).arg(game.boxCount); }
     Pill pill() const override { return {QString("%1  ·  %2/30").arg(game.names[curBox]).arg(game.monsIn(curBox)), QString(), false, game.walls[curBox]}; }
     Options options() const override { return Options::Box; }
+    Search search() const override { return Search::Dim; }
     bool move(PcSteps& steps, int from, int to, QString& done, QString& message) override
     {
         (void)done; (void)message;
@@ -128,6 +133,7 @@ public:
     QString where(const QString& who) const override;
     Pill pill() const override;
     Options options() const override { return Options::Sort; }
+    Search search() const override { return Search::List; }
     bool move(PcSteps& steps, int from, int to, QString& done, QString& message) override;
     void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) override;
     QString destination(int from, int to) const override;
@@ -136,6 +142,11 @@ public:
     int placeOfKey(int key) const;
     bool placeHasRoom(int p) const { return p >= 0 && p < int(places.size()) && places[p].count < places[p].capacity; }
     QString placeLabel(int p) const { return p >= 0 && p < int(places.size()) ? PcStore::placeName(places[p].kind) : QString("That Place"); }
+    int placeCount() const { return int(places.size()); }
+    const PcStore::Place& place(int p) const { return places[p]; }
+
+    // ---- Search's results page: the members `match` takes, Place by Place in the order shown
+    std::vector<int> results(const std::function<bool(const Mon&)>& match) const;
 
     // ---- Sort (the order the Places are shown in; a page to jump to)
     PcStore::Order order() const { return order_; }
