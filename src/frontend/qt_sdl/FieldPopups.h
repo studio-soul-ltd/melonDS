@@ -158,6 +158,10 @@ private:
         qint64 startMs = 0;             // first drawn (0: not yet: it waits for the map)
     } note;
     int notesShown = 0;                 // tests: how many came
+    int notesDropped = 0;               // ... and how many went unseen (dropStaleNote, a replaced one)
+    // (under lock) a note that can no longer be drawn goes; one never drawn is counted and logged
+    void dropStaleNote(qint64 now);
+    void noteDropped(const char* why);
     // (under lock) waiting to be drawn (for at most NotePendingMs: a long shop or bag, the setting
     // turned off meanwhile, drop it) or drawn and not yet faded out; never with the setting off
     bool noteUp(qint64 now) const;

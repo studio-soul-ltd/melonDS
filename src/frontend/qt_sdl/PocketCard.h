@@ -60,7 +60,9 @@ private:
     melonDS::u32 okSeq = 0;        // the card the player said OK to (handed over at the next frame())
     melonDS::u32 okHanded = 0;     // the last okSeq handed over
     int shownNotices = 0, shownKept = 0;   // what the card shows (its notices, its kept copies)
+    melonDS::u32 shownGeneration = 0;      // ... of which PocketWarnings::LoadCard::generation
     int okNotices = 0, okKept = 0;         // what it showed when the player said OK
+    melonDS::u32 okGeneration = 0;
     QString title, kept;
     QStringList lines;
     melonDS::u32 ver = 0;

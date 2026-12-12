@@ -106,14 +106,16 @@ void PocketWarnings::clear()
     told.clear();
     card.notices.clear();
     card.kept.clear();
+    card.generation++;
     save = SaveNote();
     forBoxFrames = 0;
     toBox = Goes::NoStore;
     boxesTold = 0;
 }
 
-void PocketWarnings::dismissLoadCard(int notices, int kept)
+void PocketWarnings::dismissLoadCard(u32 generation, int notices, int kept)
 {
+    if (generation != card.generation) return;   // (the notices it was for are gone already)
     card.notices.erase(card.notices.begin(), card.notices.begin() + std::clamp(notices, 0, int(card.notices.size())));
     card.kept.erase(card.kept.begin(), card.kept.begin() + std::clamp(kept, 0, int(card.kept.size())));
     if (card.notices.isEmpty()) card.kept.clear();   // (a copy only goes with a card)

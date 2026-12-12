@@ -29,17 +29,18 @@ void PocketCard::frame(const AppFrame& f)
     if (okHanded != okSeq)
     {
         // what the player saw goes; a notice that came after the OK stays for its own card
-        w.dismissLoadCard(okNotices, okKept);
+        w.dismissLoadCard(okGeneration, okNotices, okKept);
         okHanded = okSeq;
     }
     const PocketWarnings::LoadCard& c = w.loadCard();
     const bool now = !c.empty();
-    if (now == waiting && c.seq == seq) return;
+    if (now == waiting && c.seq == seq && c.generation == shownGeneration) return;
     waiting = now;
     seq = c.seq;
     title = PocketWarnings::CardTitle();
     lines = PocketWarnings::CardLines(c);
     kept = PocketWarnings::CardKept(c);
+    shownGeneration = c.generation;
     shownNotices = int(c.notices.size());
     shownKept = int(c.kept.size());
     ver++;
@@ -64,6 +65,7 @@ bool PocketCard::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
 void PocketCard::ok()
 {
     okSeq = seq;   // (the emulator thread's next frame() tells PocketWarnings)
+    okGeneration = shownGeneration;
     okNotices = shownNotices;
     okKept = shownKept;
     ver++;

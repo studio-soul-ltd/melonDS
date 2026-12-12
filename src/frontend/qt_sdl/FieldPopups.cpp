@@ -221,6 +221,7 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
     }
 
     std::lock_guard<std::mutex> g(lock);
+    dropStaleNote(now);   // (also where nothing paints the popups: a long bag or shop)
     rosa = sx ? std::atoi(sx) == 1 : r;
     this->playerState = playerState;
     if (in.shop || in.bag) shopCool = 0;
@@ -376,8 +377,25 @@ void FieldPopups::boxNote(const QString& title, const QString& line)
 {
     if (!enabled) return;
     std::lock_guard<std::mutex> g(lock);
-    note = Note{title, line, true, clock.nowMs(), 0};
+    const qint64 now = clock.nowMs();
+    dropStaleNote(now);
+    if (note.on && !note.startMs) noteDropped("another came before it was drawn");
+    note = Note{title, line, true, now, 0};
     notesShown++;
+}
+
+void FieldPopups::dropStaleNote(qint64 now)
+{
+    if (!note.on || noteUp(now)) return;
+    if (!note.startMs) noteDropped(enabled ? "not drawn in time" : "the popups were turned off");
+    note.on = false;
+}
+
+void FieldPopups::noteDropped(const char* why)
+{
+    notesDropped++;
+    // (analyze.py --latest and the tests read it: a warning the player never saw)
+    fprintf(stderr, "Duotone: pocket note dropped (%s): %s\n", why, note.line.toUtf8().constData());
 }
 
 namespace { thread_local bool PartialPaint = false; }
@@ -605,7 +623,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         hl = heal;
         // the note's time starts at its first whole paint over the map (it waits meanwhile; one
         // that waited too long, or is over, is dropped first)
-        if (note.on && !noteUp(now)) note.on = false;
+        dropStaleNote(now);
         if (note.on && !note.startMs && !PartialPaint) note.startMs = now;
         nt = note;
         isRosa = rosa;
@@ -1035,7 +1053,7 @@ QJsonObject FieldPopups::state() const
     o["menu_ms"] = lastPaintMs ? qint64(RealMs() - lastPaintMs) : qint64(-1);   // since the last popup menu was drawn
     const bool noteOn = noteUp(clock.nowMs());
     o["pocket_note"] = QJsonObject{{"on", noteOn}, {"shown", noteOn && note.startMs != 0}, {"title", note.title},
-                                   {"line", note.line}, {"count_shown", notesShown}};
+                                   {"line", note.line}, {"count_shown", notesShown}, {"dropped", notesDropped}};
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},
                             {"stands_in", card.on && card.standsIn}, {"waiting", card.waiting}};

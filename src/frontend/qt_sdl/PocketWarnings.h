@@ -72,6 +72,9 @@ public:
         QStringList kept;      // the kept copies' file names (beside the save)
         bool fromNew = false;  // the store loaded is a new, empty one (info `from` "new")
         melonDS::u32 seq = 0;  // changes with each new card (0: none yet)
+        // changes at each clear() (a fresh open, the store closed): an OK given before it is for
+        // notices that are gone, never for the new ones (dismissLoadCard)
+        melonDS::u32 generation = 0;
         bool empty() const { return notices.isEmpty(); }
     };
 
@@ -106,9 +109,10 @@ public:
 
     // --- what the screens ask (emulator thread) ---
     const LoadCard& loadCard() const { return card; }
-    // the player said OK to a card that showed its first `notices` notices and `kept` copies: those
-    // go; any that came after it (a commit's set_aside between the OK and this) stay for a next card
-    void dismissLoadCard(int notices, int kept);
+    // the player said OK to a card of `generation` that showed its first `notices` notices and
+    // `kept` copies: those go; any that came after it (a commit's set_aside between the OK and
+    // this) stay for a next card. An OK from before a clear() changes nothing
+    void dismissLoadCard(melonDS::u32 generation, int notices, int kept);
     const SaveNote& saveNote() const { return save; }
     // the latest Pokemon sent to the game's box, told once, by one of two: the caught screen if it
     // was the catch (catchClaims: true = the screen says it), else the map's note (mapNote with
