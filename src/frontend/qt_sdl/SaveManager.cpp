@@ -19,6 +19,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <QSaveFile>
+
 #include "SaveManager.h"
 #include "Platform.h"
 
@@ -177,19 +179,55 @@ void SaveManager::FlushSecondaryBuffer(u8* dst, u32 dstLength)
     {
         memcpy(dst, SecondaryBuffer.get(), SecondaryBufferLength);
     }
-    else
+    else if (WriteFile(SecondaryBuffer.get(), SecondaryBufferLength))
     {
-        FileHandle* f = Platform::OpenFile(Path, FileMode::Write);
-        if (f)
-        {
-            FileWrite(SecondaryBuffer.get(), SecondaryBufferLength, 1, f);
-            Log(LogLevel::Info, "SaveManager: Wrote %u bytes to %s\n", SecondaryBufferLength, Path.c_str());
-            CloseFile(f);
-        }
+        Log(LogLevel::Info, "SaveManager: Wrote %u bytes to %s\n", SecondaryBufferLength, Path.c_str());
     }
     PreviousFlushVersion = FlushVersion;
     TimeAtLastFlushRequest = 0;
     SecondaryBufferLock->unlock();
+}
+
+bool SaveManager::WriteFile(const u8* data, u32 len)
+{
+    // QSaveFile writes to a temporary file in the same folder; commit() flushes it to the disk
+    // (fsync) and renames it over Path, keeping Path's permissions. On any error nothing is
+    // renamed and Path keeps its old bytes. (The folder itself is flushed by the Pocket
+    // Dimension's store write that follows a FlushNow: pocket-keep's sync_folder, same folder.)
+    QSaveFile f(QString::fromStdString(Path));
+    if (f.open(QIODevice::WriteOnly)
+        && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
+        && f.commit())
+        return true;
+    Log(LogLevel::Error, "SaveManager: couldn't write %s: %s\n", Path.c_str(), f.errorString().toUtf8().constData());
+    return false;
+}
+
+bool SaveManager::FlushNow()
+{
+    // no card write since the file was read: the file already holds the save memory
+    if (!Buffer || Path.empty()) return true;
+
+    SecondaryBufferLock->lock();
+    if (SecondaryBufferLength != Length)
+    {
+        SecondaryBufferLength = Length;
+        SecondaryBuffer = std::make_unique<u8[]>(SecondaryBufferLength);
+    }
+    // Buffer = the save memory: RequestFlush copies every card write into it
+    memcpy(SecondaryBuffer.get(), Buffer.get(), Length);
+    FlushRequested = false;
+    FlushVersion++;
+    const bool written = WriteFile(SecondaryBuffer.get(), SecondaryBufferLength);
+    if (written)
+    {
+        PreviousFlushVersion = FlushVersion;
+        TimeAtLastFlushRequest = 0;
+    }
+    else
+        TimeAtLastFlushRequest = time(nullptr);   // the usual write tries again 2 s later
+    SecondaryBufferLock->unlock();
+    return written;
 }
 
 bool SaveManager::NeedsFlush()

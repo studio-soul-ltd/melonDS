@@ -1185,7 +1185,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
     {
         if (!c.contains("trainer")) return "commit needs the game's trainer (trainer + secret ID, save +0x19414)";
         DuoPocketTie tie{};
-        const QString why = inst->pocket.commit(u32(c["trainer"].toDouble()), &tie);
+        const QString why = inst->pocket.commit(u32(c["trainer"].toDouble()), &tie, inst->ndsSave.get());
         if (!why.isEmpty()) return "not written: " + why;
         out["tie"] = QJsonObject{{"generation", double(tie.generation)}, {"pokemon", double(tie.pokemon)},
                                  {"hash", QString::fromLatin1(QByteArray((const char*)tie.hash, 16).toHex())}};

@@ -49,7 +49,20 @@ public:
     bool NeedsFlush();
     void FlushSecondaryBuffer(melonDS::u8* dst = nullptr, melonDS::u32 dstLength = 0);
 
+    // Duotone: the save memory written to the file now, not 2 s after the game's last card write,
+    // and the write that was waiting for those 2 s dropped (it would only put the same or an
+    // older copy on the disk later). On the emulator thread (where RequestFlush and CheckFlush
+    // run). False = the file couldn't be written (the waiting write then still runs). The Pocket
+    // Dimension's store calls it just before each store commit, so the .sav on the disk names the
+    // store file the commit keeps as its backup (PocketKeeper.h; docs/POCKET_DIMENSION.md "Built:
+    // save safety", the save-safety review's L2).
+    bool FlushNow();
+
 private:
+    // Duotone: Path written crash-safe (a temporary file beside it, flushed to the disk, renamed
+    // over it): the file is always a whole save, the old one or the new one, never a cut one.
+    bool WriteFile(const melonDS::u8* data, melonDS::u32 len);
+
     std::string Path;
 
     std::atomic_bool Running;

@@ -11,6 +11,7 @@
 #include "duo_engine.h"
 #include "IronEngine.h"
 #include "NDS.h"
+#include "SaveManager.h"
 
 using namespace melonDS;
 
@@ -28,6 +29,12 @@ QJsonObject TakeJson(char* s)
 QString LastError()
 {
     return QString::fromUtf8(duo_last_error());
+}
+
+// DuoPocketFrame's write_sav: the save memory to the .sav now (user = the SaveManager)
+int WriteSav(void* user)
+{
+    return static_cast<SaveManager*>(user)->FlushNow() ? 1 : 0;
 }
 }
 
@@ -90,16 +97,20 @@ QString PocketKeeper::importFrom(const std::string& from, const u8* bytes, size_
     return why;
 }
 
-QString PocketKeeper::commit(u32 trainer, DuoPocketTie* tie)
+QString PocketKeeper::commit(u32 trainer, DuoPocketTie* tie, SaveManager* save)
 {
     if (!handle) return "no store open (no game loaded)";
+    // as the link does before a save ask's commit (duo_pocket_frame's write_sav): a failed
+    // write-out is logged and the commit decides from the .sav as the disk has it
+    if (save && !save->FlushNow())
+        fprintf(stderr, "Duotone: pocket: the save memory wasn't written to the .sav first\n");
     if (duo_pocket_commit(handle, trainer, tie) == 0) return "";
     const QString why = LastError();
     fprintf(stderr, "Duotone: the store file wasn't written: %s\n", why.toUtf8().constData());
     return why;
 }
 
-void PocketKeeper::frame(NDS* nds)
+void PocketKeeper::frame(NDS* nds, SaveManager* save)
 {
     if (!handle || !nds) return;
     DuoGameMemory mem = IronEngine::LinkMemory(nds);
@@ -107,6 +118,11 @@ void PocketKeeper::frame(NDS* nds)
     in.sav = nds->GetNDSSave();
     in.sav_len = in.sav ? nds->GetNDSSaveLength() : 0;
     in.engine = IronEngine::LoadedEngine();
+    if (save)
+    {
+        in.write_sav = WriteSav;
+        in.write_sav_user = save;
+    }
     duo_pocket_frame(handle, &mem, &in);
     if (char* log = duo_pocket_take_log(handle))
     {

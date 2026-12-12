@@ -214,7 +214,7 @@ void EmuThread::run()
             // the game's battle relay asks at each battle's start whether an engine is attached (IronEngine.h)
             IronEngine::Frame(emuInstance->nds);
             // the Pocket Dimension's store: the game's deposits and save asks (PocketKeeper.h)
-            emuInstance->pocket.frame(emuInstance->nds);
+            emuInstance->pocket.frame(emuInstance->nds, emuInstance->ndsSave.get());
             // Duotone tests: the remote control (IronControl.h; only with IRON_CONTROL set)
             IronControl::Frame(emuInstance->instanceID, emuInstance, emuInstance->nds, emuInstance->inputMask);
             emuInstance->appShell.watchMenuKey(emuInstance->inputMask);
