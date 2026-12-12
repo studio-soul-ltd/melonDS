@@ -32,6 +32,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QCryptographicHash>
 #include <QJsonObject>
 #include <QPainter>
 
@@ -1165,7 +1166,9 @@ namespace
 // The `pocket` command (tests: tools/debug/pocket_store.py; PocketKeeper.h), the whole test
 // protocol here so the keeper stays only the handle:
 //   {do: "info"} (the default)        -> {info}
-//   {do: "commit", trainer}           -> {tie {generation, pokemon, hash}, info}  (what the save gate does)
+//   {do: "commit", trainer}           -> {tie {generation, pokemon, hash}, save_memory_sha256, info}
+//                                        (what the save gate does: the save memory written to the
+//                                        .sav first, then the store)
 //   {do: "import", path}              -> {info, store: "" or why its store didn't come}  (Import savefile)
 //   {do: "link", serve, room_cap}     -> {info}  the Pocket link's test switches (tools/debug/pocket_game.py):
 //                                        serve false = it answers nothing (an app that hangs);
@@ -1185,10 +1188,17 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
     {
         if (!c.contains("trainer")) return "commit needs the game's trainer (trainer + secret ID, save +0x19414)";
         DuoPocketTie tie{};
-        const QString why = inst->pocket.commit(u32(c["trainer"].toDouble()), &tie, inst->ndsSave.get());
+        NDS* nds = inst->getNDS();
+        const QString why = inst->pocket.commit(u32(c["trainer"].toDouble()), &tie, nds, inst->ndsSave.get());
         if (!why.isEmpty()) return "not written: " + why;
         out["tie"] = QJsonObject{{"generation", double(tie.generation)}, {"pokemon", double(tie.pokemon)},
                                  {"hash", QString::fromLatin1(QByteArray((const char*)tie.hash, 16).toHex())}};
+        // the save memory as the commit wrote it out (tools/debug/pocket_store.py `flush`
+        // compares the .sav on the disk with it at once)
+        if (nds && nds->GetNDSSave())
+            out["save_memory_sha256"] = QString::fromLatin1(QCryptographicHash::hash(
+                QByteArray::fromRawData((const char*)nds->GetNDSSave(), int(nds->GetNDSSaveLength())),
+                QCryptographicHash::Sha256).toHex());
     }
     else if (what == "link")
         inst->pocket.linkTest(c["serve"].toBool(true), (long long)c["room_cap"].toDouble(-1));

@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <QFile>
 #include <QSaveFile>
 
 #include "SaveManager.h"
@@ -27,24 +28,11 @@
 using namespace melonDS;
 using namespace melonDS::Platform;
 
-SaveManager::SaveManager(const std::string& path) : QThread()
+SaveManager::SaveManager(const std::string& path)
+    : QThread(), Path(path), Running(false), Buffer(nullptr), Length(0), FlushRequested(false),
+      SecondaryBufferLock(new QMutex()), SecondaryBuffer(nullptr), SecondaryBufferLength(0),
+      TimeAtLastFlushRequest(0), PreviousFlushVersion(0), FlushVersion(0), FileHoldsSecondary(false)
 {
-    SecondaryBuffer = nullptr;
-    SecondaryBufferLength = 0;
-    SecondaryBufferLock = new QMutex();
-
-    Running = false;
-
-    Path = path;
-
-    Buffer = nullptr;
-    Length = 0;
-    FlushRequested = false;
-
-    FlushVersion = 0;
-    PreviousFlushVersion = 0;
-    TimeAtLastFlushRequest = 0;
-
     if (!path.empty())
     {
         Running = true;
@@ -68,7 +56,7 @@ SaveManager::~SaveManager()
     Buffer = nullptr;
 }
 
-std::string SaveManager::GetPath()
+const std::string& SaveManager::GetPath() const
 {
     return Path;
 }
@@ -132,17 +120,7 @@ void SaveManager::CheckFlush()
 
     Log(LogLevel::Info, "SaveManager: Flush requested\n");
 
-    if (SecondaryBufferLength != Length)
-    {
-        SecondaryBufferLength = Length;
-        SecondaryBuffer = std::make_unique<u8[]>(SecondaryBufferLength);
-    }
-
-    memcpy(SecondaryBuffer.get(), Buffer.get(), Length);
-
-    FlushRequested = false;
-    FlushVersion++;
-    TimeAtLastFlushRequest = time(nullptr);
+    CopyToSecondary(Buffer.get(), Length);
 
     SecondaryBufferLock->unlock();
 }
@@ -178,54 +156,107 @@ void SaveManager::FlushSecondaryBuffer(u8* dst, u32 dstLength)
     if (dst)
     {
         memcpy(dst, SecondaryBuffer.get(), SecondaryBufferLength);
+        PreviousFlushVersion = FlushVersion;
+        TimeAtLastFlushRequest = 0;
     }
-    else if (WriteFile(SecondaryBuffer.get(), SecondaryBufferLength))
+    else
+        WriteSecondary();
+    SecondaryBufferLock->unlock();
+}
+
+void SaveManager::CopyToSecondary(const u8* data, u32 len)
+{
+    if (SecondaryBufferLength != len)
+    {
+        SecondaryBufferLength = len;
+        SecondaryBuffer = std::make_unique<u8[]>(SecondaryBufferLength);
+    }
+
+    memcpy(SecondaryBuffer.get(), data, len);
+
+    FlushRequested = false;
+    FlushVersion++;
+    TimeAtLastFlushRequest = time(nullptr);
+    FileHoldsSecondary = false;
+}
+
+bool SaveManager::WriteSecondary()
+{
+    FileHoldsSecondary = WriteFile(SecondaryBuffer.get(), SecondaryBufferLength);
+    if (FileHoldsSecondary)
     {
         Log(LogLevel::Info, "SaveManager: Wrote %u bytes to %s\n", SecondaryBufferLength, Path.c_str());
+        PreviousFlushVersion = FlushVersion;
+        TimeAtLastFlushRequest = 0;
     }
-    PreviousFlushVersion = FlushVersion;
-    TimeAtLastFlushRequest = 0;
-    SecondaryBufferLock->unlock();
+    else
+        TimeAtLastFlushRequest = time(nullptr);   // the flush thread tries again 2 s later, until it works
+    return FileHoldsSecondary;
 }
 
 bool SaveManager::WriteFile(const u8* data, u32 len)
 {
     // QSaveFile writes to a temporary file in the same folder; commit() flushes it to the disk
-    // (fsync) and renames it over Path, keeping Path's permissions. On any error nothing is
-    // renamed and Path keeps its old bytes. (The folder itself is flushed by the Pocket
-    // Dimension's store write that follows a FlushNow: pocket-keep's sync_folder, same folder.)
-    QSaveFile f(QString::fromStdString(Path));
-    if (f.open(QIODevice::WriteOnly)
+    // (fsync) and renames it over Path. On an error nothing is renamed and Path keeps its old
+    // bytes. Path's permissions are kept and a link is followed, but the file is a new one: a hard
+    // link to it breaks, and its owner, ACLs and extended attributes (macOS tags) are a new
+    // file's. The folder isn't flushed here: after a power cut the old whole save may come back,
+    // never a cut one (FlushNow's write is followed by the Pocket Dimension's store write, which
+    // flushes the same folder). DirectWriteFallback: in a folder that takes no new file, the file
+    // is written in place as before.
+    const QString path = QString::fromStdString(Path);
+    QString why;
+    for (int i = 0; i < 3; i++)
+    {
+        // on Windows the rename is refused while another program has the file open (a scanner,
+        // a sync tool, a test tool reading it): it is usually gone in a moment
+        if (i) QThread::msleep(20);
+        QSaveFile f(path);
+        f.setDirectWriteFallback(true);
+        if (f.open(QIODevice::WriteOnly)
+            && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
+            && f.commit())
+            return true;
+        why = f.errorString();
+    }
+    // the old way (truncate and write in place), not crash-safe but what melonDS always did
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)
         && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
-        && f.commit())
+        && f.flush())
+    {
+        Log(LogLevel::Warn, "SaveManager: %s written in place (the crash-safe write failed: %s)\n",
+            Path.c_str(), why.toUtf8().constData());
         return true;
+    }
     Log(LogLevel::Error, "SaveManager: couldn't write %s: %s\n", Path.c_str(), f.errorString().toUtf8().constData());
     return false;
 }
 
-bool SaveManager::FlushNow()
+bool SaveManager::FlushNow(const u8* mem, u32 len)
 {
-    // no card write since the file was read: the file already holds the save memory
-    if (!Buffer || Path.empty()) return true;
+    if (Path.empty() || !mem || !len) return false;
 
+    // (The flush thread checks NeedsFlush and the timer without the lock: one that passed its
+    // checks just before this may write the same bytes again once it gets the lock. Harmless.)
     SecondaryBufferLock->lock();
-    if (SecondaryBufferLength != Length)
+    // the file already holds exactly these bytes (a held save asks again about twice a second)
+    bool written = FileHoldsSecondary && SecondaryBufferLength == len
+                   && memcmp(SecondaryBuffer.get(), mem, len) == 0;
+    if (!written)
     {
-        SecondaryBufferLength = Length;
-        SecondaryBuffer = std::make_unique<u8[]>(SecondaryBufferLength);
+        // the save memory itself, not Buffer: the two differ after a state load with
+        // "Savestate.RelocSRAM" (SetPath reloads Buffer from the file, the cart keeps the
+        // state's memory), and the store reads the save memory. Buffer follows it from now on.
+        if (Length != len)
+        {
+            Length = len;
+            Buffer = std::make_unique<u8[]>(Length);
+        }
+        memcpy(Buffer.get(), mem, len);
+        CopyToSecondary(mem, len);
+        written = WriteSecondary();
     }
-    // Buffer = the save memory: RequestFlush copies every card write into it
-    memcpy(SecondaryBuffer.get(), Buffer.get(), Length);
-    FlushRequested = false;
-    FlushVersion++;
-    const bool written = WriteFile(SecondaryBuffer.get(), SecondaryBufferLength);
-    if (written)
-    {
-        PreviousFlushVersion = FlushVersion;
-        TimeAtLastFlushRequest = 0;
-    }
-    else
-        TimeAtLastFlushRequest = time(nullptr);   // the usual write tries again 2 s later
     SecondaryBufferLock->unlock();
     return written;
 }

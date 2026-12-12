@@ -18,9 +18,10 @@
                 (EmuInstance::importSave)
       commit    by hand: the control port's `pocket` command (IronControl,
                 tools/debug/pocket_store.py); in play the game's save asks through `frame`.
-                Before each commit (both ways) the save memory is written to the .sav
-                (SaveManager::FlushNow), so the disk's save names the store file the commit
-                keeps as its backup (docs/POCKET_DIMENSION.md "Built: save safety", L2)
+                Each commit (both ways) has the save memory written to the .sav first
+                (SaveManager::FlushNow, handed to the engine as write_sav), so the disk's save
+                names the store file the commit keeps as its backup (docs/POCKET_DIMENSION.md
+                "Built: save safety", the save-safety review's L2)
       close     when the cart is ejected
       frame     once an emulated frame (EmuThread, after IronEngine::Frame): the game's IRONPOCK
                 mailbox (duo_pocket_frame, engine/capi/src/pocket_link.rs): the Pokemon the game
@@ -82,10 +83,10 @@ public:
     // "" = it did; else why not (the store is then opened as the imported save says: never the
     // slot's old one).
     QString importFrom(const std::string& from, const melonDS::u8* bytes, size_t len);
-    // The game is saving (the trainer + secret ID of the game in memory): the save memory
-    // written to `save`'s file first (null: no save file), then the store written as its next
-    // generation; `tie` (24 bytes, record 3's layout) filled. "" = written, else why not.
-    QString commit(melonDS::u32 trainer, struct DuoPocketTie* tie, SaveManager* save);
+    // The game is saving (the trainer + secret ID of the game in memory): `nds`'s save memory
+    // written to `save`'s file first (either null: not written), then the store written as its
+    // next generation; `tie` (24 bytes, record 3's layout) filled. "" = written, else why not.
+    QString commit(melonDS::u32 trainer, struct DuoPocketTie* tie, melonDS::NDS* nds, SaveManager* save);
     void close();
     bool isOpen() const { return handle != nullptr; }
     // Once an emulated frame: the game's IRONPOCK mailbox (see above). `save` = the save memory's

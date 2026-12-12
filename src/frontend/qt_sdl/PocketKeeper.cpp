@@ -31,10 +31,17 @@ QString LastError()
     return QString::fromUtf8(duo_last_error());
 }
 
-// DuoPocketFrame's write_sav: the save memory to the .sav now (user = the SaveManager)
+// The engine's write_sav (duo_pocket_frame, duo_pocket_commit): the save memory to the .sav now
+struct SaveOut
+{
+    SaveManager* save;
+    NDS* nds;
+};
+
 int WriteSav(void* user)
 {
-    return static_cast<SaveManager*>(user)->FlushNow() ? 1 : 0;
+    const SaveOut* out = static_cast<const SaveOut*>(user);
+    return out->save->FlushNow(out->nds->GetNDSSave(), out->nds->GetNDSSaveLength()) ? 1 : 0;
 }
 }
 
@@ -97,14 +104,12 @@ QString PocketKeeper::importFrom(const std::string& from, const u8* bytes, size_
     return why;
 }
 
-QString PocketKeeper::commit(u32 trainer, DuoPocketTie* tie, SaveManager* save)
+QString PocketKeeper::commit(u32 trainer, DuoPocketTie* tie, NDS* nds, SaveManager* save)
 {
     if (!handle) return "no store open (no game loaded)";
-    // as the link does before a save ask's commit (duo_pocket_frame's write_sav): a failed
-    // write-out is logged and the commit decides from the .sav as the disk has it
-    if (save && !save->FlushNow())
-        fprintf(stderr, "Duotone: pocket: the save memory wasn't written to the .sav first\n");
-    if (duo_pocket_commit(handle, trainer, tie) == 0) return "";
+    SaveOut out{save, nds};
+    const bool canWrite = save && nds && nds->GetNDSSave();
+    if (duo_pocket_commit(handle, trainer, tie, canWrite ? WriteSav : nullptr, &out) == 0) return "";
     const QString why = LastError();
     fprintf(stderr, "Duotone: the store file wasn't written: %s\n", why.toUtf8().constData());
     return why;
@@ -118,10 +123,11 @@ void PocketKeeper::frame(NDS* nds, SaveManager* save)
     in.sav = nds->GetNDSSave();
     in.sav_len = in.sav ? nds->GetNDSSaveLength() : 0;
     in.engine = IronEngine::LoadedEngine();
-    if (save)
+    SaveOut out{save, nds};
+    if (save && in.sav)
     {
         in.write_sav = WriteSav;
-        in.write_sav_user = save;
+        in.write_sav_user = &out;
     }
     duo_pocket_frame(handle, &mem, &in);
     if (char* log = duo_pocket_take_log(handle))

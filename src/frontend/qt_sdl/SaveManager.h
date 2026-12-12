@@ -40,7 +40,7 @@ public:
     SaveManager(const std::string& path);
     ~SaveManager();
 
-    std::string GetPath();
+    const std::string& GetPath() const;
     void SetPath(const std::string& path, bool reload);
 
     void RequestFlush(const melonDS::u8* savedata, melonDS::u32 savelen, melonDS::u32 writeoffset, melonDS::u32 writelen);
@@ -49,18 +49,26 @@ public:
     bool NeedsFlush();
     void FlushSecondaryBuffer(melonDS::u8* dst = nullptr, melonDS::u32 dstLength = 0);
 
-    // Duotone: the save memory written to the file now, not 2 s after the game's last card write,
-    // and the write that was waiting for those 2 s dropped (it would only put the same or an
-    // older copy on the disk later). On the emulator thread (where RequestFlush and CheckFlush
-    // run). False = the file couldn't be written (the waiting write then still runs). The Pocket
-    // Dimension's store calls it just before each store commit, so the .sav on the disk names the
-    // store file the commit keeps as its backup (PocketKeeper.h; docs/POCKET_DIMENSION.md "Built:
-    // save safety", the save-safety review's L2).
-    bool FlushNow();
+    // Duotone: the save memory `mem` (`len` bytes, the cart's as the store reads it) written to
+    // the file now, not 2 s after the game's last card write, and the write waiting for those 2 s
+    // dropped (it could only put the same or an older copy on the disk later). Nothing is written
+    // when the file already holds exactly these bytes. On the emulator thread (where RequestFlush
+    // and CheckFlush run). False = the file couldn't be written (the flush thread then tries
+    // again every 2 s). The Pocket Dimension's store calls it just before each store commit, so
+    // the .sav on the disk names the store file the commit keeps as its backup (PocketKeeper.h;
+    // docs/POCKET_DIMENSION.md "Built: save safety", the save-safety review's L2).
+    bool FlushNow(const melonDS::u8* mem, melonDS::u32 len);
 
 private:
+    // Duotone: with SecondaryBufferLock held. `data` becomes the write waiting for its 2 s.
+    void CopyToSecondary(const melonDS::u8* data, melonDS::u32 len);
+    // Duotone: with SecondaryBufferLock held. The waiting write written now; false = it wasn't
+    // (it stays waiting: tried again 2 s later).
+    bool WriteSecondary();
     // Duotone: Path written crash-safe (a temporary file beside it, flushed to the disk, renamed
-    // over it): the file is always a whole save, the old one or the new one, never a cut one.
+    // over it): the file is a whole save, the old one or the new one, never a cut one. When that
+    // can't be done (the rename refused three times: Windows, another program has the file open)
+    // it is written in place, as melonDS always did, and logged.
     bool WriteFile(const melonDS::u8* data, melonDS::u32 len);
 
     std::string Path;
@@ -81,6 +89,8 @@ private:
     // a flush cycle is finished.
     melonDS::u32 PreviousFlushVersion;
     melonDS::u32 FlushVersion;
+    // Duotone: the file holds SecondaryBuffer (its last write worked and nothing came since)
+    bool FileHoldsSecondary;
 };
 
 #endif // SAVEMANAGER_H
