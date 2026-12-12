@@ -254,11 +254,12 @@ inline void HPBar(QPainter& p, const QRect& r, float frac)
 
 // A loading spinner (things are working in the background): 12 short dashes (blue and pink) round a circle
 // of radius r, the brightest one going round once a second, the others fading behind it. Call it
-// every frame while something loads (the caller keeps redrawing).
-inline void Spinner(QPainter& p, QPointF c, qreal r, QColor col = Duo::Blue)
+// every frame while something loads (the caller keeps redrawing). nowMs: the time it turns by (an
+// App screen's overlay clock, AppShellHost::clock; real time where no video shows it).
+inline void Spinner(QPainter& p, QPointF c, qreal r, qint64 nowMs, QColor col = Duo::Blue)
 {
     const int n = 12;
-    const qint64 ms = QDateTime::currentMSecsSinceEpoch();
+    const qint64 ms = nowMs;
     const int lead = int(ms / (1000 / n) % n);
     p.save();
     p.setRenderHint(QPainter::Antialiasing);

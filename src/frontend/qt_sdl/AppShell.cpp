@@ -867,6 +867,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["round_button"] = roundMenu.visible();   // (tests: the round menu button shows)
     o["paint_win"] = QJsonArray{paintWin.width(), paintWin.height()};   // (the window's size as paint() last laid it out)
     o["battle_loaded"] = facts.battleLoaded;
+    o["overlay_clock"] = animClock.followsFrames() ? "frames" : "real";   // (tests: OverlayClock.h)
     battle.controlState(o, nds);   // the battle's keys: its panel, the direct controls, the message, the engine's numbers (BattlePanel.cpp)
     if (u32 ps = facts.field ? routeDex.playerState(nds) : 0)
     {

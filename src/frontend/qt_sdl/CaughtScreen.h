@@ -61,7 +61,7 @@
 #ifndef CAUGHTSCREEN_H
 #define CAUGHTSCREEN_H
 
-#include <QElapsedTimer>
+#include "OverlayClock.h"
 #include <QJsonObject>
 #include <QPainter>
 #include <QRectF>
@@ -79,6 +79,7 @@ namespace melonDS { class NDS; }
 class CaughtScreen
 {
 public:
+    explicit CaughtScreen(const OverlayClock& c) : clock(c) {}
     void load(const std::string& romDir);
     // Emulator thread, every frame. inBattle = the battle panel's client is up (the battle's own
     // menus), battleLoaded = the battle overlay is in RAM, onField = back on the map; playerState = the field's player state
@@ -193,7 +194,7 @@ private:
     int focus = 0;                  // the controller's place on step 1 (0-2) / step 2 (detailItems())
     bool padUsed = false;           // the controller moved last (its place shows)
     int cryReq = 0;
-    QElapsedTimer clock;            // the screen's animation (sprite loop, slide in)
+    OverlayClock::Timer clock;      // the screen's animation (sprite loop, slide in; OverlayClock.h)
 
     // data (the game data reader, the ROM)
     bool loaded = false;

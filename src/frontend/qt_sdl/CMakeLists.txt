@@ -68,6 +68,7 @@ set(SOURCES_QT_SDL
     MenuIcons.cpp
     RouteDex.cpp
     PlaceBanner.cpp
+    OverlayClock.cpp
     TextUI.cpp
     IntroDream.cpp
     NameKeyboard.cpp

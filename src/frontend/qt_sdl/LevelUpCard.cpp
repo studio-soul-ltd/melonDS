@@ -168,11 +168,11 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
     if (place.animate)
     {
         const qreal want = pageNow ? 1 : 0;
-        const qreal dt = clock.isValid() ? std::min<qreal>(1 / 30.0, clock.restart() / 1000.0) : 0;
-        if (!clock.isValid()) clock.start();
+        const qreal dt = slidMs >= 0 ? std::min<qreal>(1 / 30.0, (place.nowMs - slidMs) / 1000.0) : 0;
+        slidMs = place.nowMs;
         shownT = want > shownT ? std::min(want, shownT + dt / 0.15) : std::max(want, shownT - dt / 0.12);
         if (shownT != want) isSliding = true;   // (the shell keeps the window redrawing)
-        else clock.invalidate();
+        else slidMs = -1;
     }
     const qreal t = place.shot ? (pageNow ? 1 : 0) : shownT;
     if (t <= 0.001 || !card.to) return;

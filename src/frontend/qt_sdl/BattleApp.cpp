@@ -263,7 +263,7 @@ void BattlePanel::saveHits()
     k.backS = backShape; k.shiftS = shiftShape; k.megaS = megaShape;
     k.off = battleOff; k.hp = hpBoxRects;
     k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright;
-    k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha; k.msgClk = msgClock;
+    k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha; k.msgStep = msgStepMs;
     k.parts = drawnParts;
     k.win = paintWin;
 }
@@ -280,5 +280,5 @@ void BattlePanel::restoreHits()
     backShape = k.backS; shiftShape = k.shiftS; megaShape = k.megaS;
     battleOff = k.off; hpBoxRects = k.hp;
     affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright;
-    sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA; msgClock = k.msgClk;
+    sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA; msgStepMs = k.msgStep;
 }

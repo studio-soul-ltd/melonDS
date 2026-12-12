@@ -103,14 +103,14 @@ private:
     melonDS::u32 seen = 0;                  // the link's serial() last taken
     int sel = 0;                            // the selected slot (0-3)
     bool padUsed = false;                   // the controller moved last (its glow shows on the card it is on)
-    qint64 openedAt = 0;
+    qint64 openedAt = 0;   // (overlay clock ms)
     MenuPadRepeat pad;
 
     // the hint after the first Skip
     int hintVar = -1;                       // story variable 0x4080 as last read (-1 unknown)
     int hintWrite = -1;                     // the value to write into the variable once the field is known (-1 none)
     QString hintText;
-    qint64 hintAt = -1;
+    qint64 hintAt = -1;                     // (overlay clock ms: AppShellHost::clock)
 
     struct Hit { QRectF r; int id; };       // the card's parts (sideParts' ids)
     std::vector<Hit> hits, savedHits;

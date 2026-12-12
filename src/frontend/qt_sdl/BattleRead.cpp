@@ -1350,7 +1350,7 @@ void BattlePanel::runToEnd(const State& s)
 // The lock held: the >> hint's time is up (true once: redraw to take it away)
 bool BattlePanel::hintExpired()
 {
-    if (!ffHintUntil || QDateTime::currentMSecsSinceEpoch() < ffHintUntil) return false;
+    if (!ffHintUntil || host.clock().nowMs() < ffHintUntil) return false;
     ffHintUntil = 0;
     return true;
 }

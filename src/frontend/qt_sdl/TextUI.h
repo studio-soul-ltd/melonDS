@@ -41,7 +41,11 @@ namespace melonDS { class NDS; }
 
 class TextUI
 {
+    // what the new game's screens, the starters, the fades and the field popups animate by
+    // (OverlayClock.h; first: the members below are made with it). The grid's hold stays real.
+    const OverlayClock& clock;
 public:
+    explicit TextUI(const OverlayClock& c) : clock(c), fieldPopups(c) {}
     // Folder with the pixel font (any .otf / .ttf; Duotone assets/). Loaded on first paint.
     void setFontDir(const std::string& dir);
 
@@ -504,7 +508,7 @@ private:
     bool menuPickA = false;               // choose() with the field popups: A once menuWalk arrives
     int menuCursorFor(int top) const;
     struct GridPress { bool on = false, bag = false, dragged = false, held = false; int cell = -1; QPointF start; qreal startPos = 0;
-                       std::chrono::steady_clock::time_point at; } press;
+                       std::chrono::steady_clock::time_point at; } press;   // (at: real time, a hold is a finger's)
     int lastBagPocket = -1;
     int holdItem = 0;                     // item shown by a held card (0 none)
     void tapCell(bool bag, int cell);
@@ -521,7 +525,7 @@ private:
     void paintScene(QPainter& p, int winW, int winH, const QRectF& safe);
     QString fadeKey, fadeOldKey;
     State fadeOld, lastScene;
-    std::chrono::steady_clock::time_point fadeStart;
+    qint64 fadeStart = 0;                // (overlay clock ms)
     bool fading = false;
     QString lastSignature;
     melonDS::u32 stateVersion = 1;

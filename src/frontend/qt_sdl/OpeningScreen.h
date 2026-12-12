@@ -127,9 +127,9 @@ private:
     qreal fitScale = 1, paintScale = 1;
     QSize fixedSize;                       // IRON_OPENING_SIZE (empty: the paints say)
     QSize recordSize;                      // a recording's size (it wins over the window's while it runs)
-    QElapsedTimer recordSeen;
-    QElapsedTimer fadeClock;               // the last picture fading out (invalid = not fading)
-    QElapsedTimer revealClock;             // a hand-over through white: the white fading off the game
+    QElapsedTimer recordSeen;              // (real time: when the recorder last painted, not an animation)
+    OverlayClock::Timer fadeClock{host.clock()};     // the last picture fading out (invalid = not fading)
+    OverlayClock::Timer revealClock{host.clock()};   // a hand-over through white: the white fading off the game
     QRect skipRect;                        // the Skip button as last painted (a phone; empty = none)
     QImage logo;                           // assets/logos/duotone.png (ours)
     QImage spot;                           // the choice's spotlight, drawn at a quarter size and stretched (smooth: it can't show)

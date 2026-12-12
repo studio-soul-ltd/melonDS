@@ -659,7 +659,8 @@ void FirstStart::paintEvent(QPaintEvent*)
             p.fillPath(fp, DuoGradient(track));
         }
         y += u * 2.5;
-        Spinner(p, QPointF(card.center().x(), std::min<qreal>(y + u * 1.5, card.bottom() - u * 2)), u * 1.2);
+        Spinner(p, QPointF(card.center().x(), std::min<qreal>(y + u * 1.5, card.bottom() - u * 2)), u * 1.2,
+                QDateTime::currentMSecsSinceEpoch());   // (real time: before the game starts, no video)
         return;
     }
 

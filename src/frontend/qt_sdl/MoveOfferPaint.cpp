@@ -190,7 +190,7 @@ void MoveOfferScreen::paintCard(QPainter& p, const AppView& v)
 {
     const MenuStyle::Canvas c = MenuStyle::MakeCanvas(v.winW, v.winH, v.phone);
     const MenuStyle::Theme t = MenuStyle::ForPlayer(host.game().rosa);
-    const qreal fade = std::clamp<qreal>((QDateTime::currentMSecsSinceEpoch() - openedAt) / 220.0, 0, 1);
+    const qreal fade = std::clamp<qreal>((host.clock().nowMs() - openedAt) / 220.0, 0, 1);
     p.save();
     p.setOpacity(p.opacity() * (1 - (1 - fade) * (1 - fade)));
     MenuStyle::Dim(p, c, 0.55);
@@ -210,7 +210,7 @@ void MoveOfferScreen::paintCard(QPainter& p, const AppView& v)
 // bottom of the field; fades in and out by itself.
 void MoveOfferScreen::paintHint(QPainter& p, const AppView& v)
 {
-    const qint64 ms = hintAt >= 0 ? QDateTime::currentMSecsSinceEpoch() - hintAt : -1;
+    const qint64 ms = hintAt >= 0 ? host.clock().nowMs() - hintAt : -1;
     if (ms < 0 || ms >= HintMs || hintText.isEmpty()) return;
     const qreal a = std::clamp<qreal>(std::min(ms / 200.0, (HintMs - ms) / 400.0), 0, 1);
     const qreal k = std::min(v.winW / 1024.0, v.winH / 576.0) * (v.phone ? 1.15 : 1.0);

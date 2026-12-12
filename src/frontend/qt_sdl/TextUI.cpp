@@ -1237,11 +1237,11 @@ QStringList TextUI::menuRows()
 u32 TextUI::version(u32& popups)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    if (starterNextMs && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() >= starterNextMs)
+    if (starterNextMs && clock.nowMs() >= starterNextMs)
         ++stateVersion;   // a starter's / gift's idle loop shows its next frame
     if (genderAnimating || starterAnimating || fading || rivalScene() || dreamScene()) ++stateVersion;   // (Hugh's / the dream's moving backdrop)
     if (fieldPopups.animating()) ++popupTick;   // the popups' rays / fades / balls: their own tick
-    if (spriteUntilMs && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() < spriteUntilMs)
+    if (spriteUntilMs && clock.nowMs() < spriteUntilMs)
         ++stateVersion;   // a trainer's intro is playing   // a portrait or a scene is fading: redraw every frame
     if (press.on && !press.dragged && !press.held && press.cell >= 0
         && std::chrono::steady_clock::now() - press.at >= std::chrono::milliseconds(380))
@@ -2083,7 +2083,7 @@ void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
 {
     std::lock_guard<std::mutex> lock(mutex);
     const QString key = sceneKey(state);
-    const auto now = std::chrono::steady_clock::now();
+    const qint64 now = clock.nowMs();
     if (key != fadeKey)
     {
         // what was on screen fades out first (the last scene painted, kept as a copy)
@@ -2099,7 +2099,7 @@ void TextUI::paint(QPainter& p, int winW, int winH, const QRectF& safe)
     auto releaseDream = [&] { if (!fading && !state.intro.valid && !state.naming.valid) dream.release(); };
     if (!fading) { paintScene(p, winW, winH, safe); releaseDream(); return; }
 
-    const int ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(now - fadeStart).count();
+    const int ms = int(now - fadeStart);
     const Fade f = PickFade(fadeOldKey.isEmpty(), key.isEmpty(), DreamScene(fadeOld), DreamScene(state));
     auto cover = [&](double alpha) {
         QColor c = f.dip;
@@ -3341,7 +3341,7 @@ void TextUI::paintGender(QPainter& p, int winW, int winH)
 
     // the one picked grows and brightens, the other shrinks back and dims (out once confirmed).
     // Eased out (fast start, settles in ~0.15 s) so it answers the key at once.
-    long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    long long now = clock.nowMs();
     double targetA[2], targetS[2];
     for (int i = 0; i < 2; i++)
     {
@@ -3699,7 +3699,7 @@ void TextUI::paintRivalBackdrop(QPainter& p, int winW, int winH, long long now)
 void TextUI::paintDreamBackdrop(QPainter& p, int winW, int winH)
 {
     syncRomPictures();
-    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const long long now = clock.nowMs();
     // the bloom only as the dream first comes (not between its own screens)
     dream.paintBackdrop(p, winW, winH, dreamUp.elapsed(0, now), now);
 }
@@ -3707,7 +3707,7 @@ void TextUI::paintDreamBackdrop(QPainter& p, int winW, int winH)
 void TextUI::paintDream(QPainter& p, int winW, int winH)
 {
     paintDreamBackdrop(p, winW, winH);
-    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const long long now = clock.nowMs();
     // her Pokemon from where the intro's own commands are (IntroDream::follow); her entrance from
     // when her talk shows (again after a gap: back from a name screen)
     IntroDream::Talk talk = dream.follow(state.intro.cmd, now);
@@ -3718,7 +3718,7 @@ void TextUI::paintDream(QPainter& p, int winW, int winH)
 
 void TextUI::paintRival(QPainter& p, int winW, int winH)
 {
-    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const long long now = clock.nowMs();
     const qreal W = winW;
     paintRivalBackdrop(p, winW, winH, now);
     // his battle intro from when the screen shows (again after a gap: the name card, the confirm)
@@ -4029,7 +4029,7 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
     }
     const QColor tc = pre ? QColor(34, 88, 170) : set[st.sel].band;
     const double tT[3] = {double(tc.red()), double(tc.green()), double(tc.blue())};
-    long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    long long now = clock.nowMs();
     bool first = starterLastMs == 0;
     long long dt = first ? 0 : std::min<long long>(now - starterLastMs, 33);
     starterLastMs = now;
@@ -4240,7 +4240,7 @@ void TextUI::paintStarter(QPainter& p, int winW, int winH)
     // then the new in (FadeIn ms), by the clock, so it looks the same whatever the paint rate (a
     // headless test window paints only for its pictures). Not once it's been received.
     const int want = cardBtnOn ? (st.set ? 4 : 0) + st.sel : -1;
-    const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const long long nowMs = clock.nowMs();
     if (want != descShown)
     {
         // (the first card of a screen, or back from Yes / No: no fade out, it just fades in)
@@ -4680,7 +4680,7 @@ qreal TextUI::paintNamingWho(QPainter& p, const QRectF& box, bool centred)
         DrawSprite(p, face, QPointF(centred ? box.center().x() - w / 2 : box.left(), y), k, dpr);
         return w;
     }
-    const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const long long now = clock.nowMs();
     const QImage* img = trainerFrame(who, playCard.elapsed(who, now), now);
     if (!img) return 0;
     // whole, inside the box (2026-12-03: was 112% of the card's height, the head stuck out over its top)
@@ -4699,7 +4699,7 @@ void TextUI::paintNamingBackdrop(QPainter& p, int winW, int winH)
     if (fullBackdrop) return;
     if (state.naming.rival)
     {
-        const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const long long nowMs = clock.nowMs();
         paintRivalBackdrop(p, winW, winH, nowMs);
         return;
     }

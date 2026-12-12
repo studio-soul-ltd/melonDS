@@ -305,7 +305,7 @@ bool AffixScreens::pressExtras(int x, int y)
         for (int i = 0; i < 4; i++)
             if (moveRects[i].contains(pt) && summary.mon.moves[i])
             {
-                touch.on = true; touch.at = pt; touch.ms = clock.elapsed(); touch.kind = 1; touch.index = i; touch.over = i;
+                touch.on = true; touch.at = pt; touch.ms = holdClock.elapsed(); touch.kind = 1; touch.index = i; touch.over = i;
                 return true;   // decided when lifted (a tap) or dragged (hold + drag)
             }
         if (detailRect.contains(pt)) return true;
@@ -314,7 +314,7 @@ bool AffixScreens::pressExtras(int x, int y)
     // press on the sprite keeps its flip / credits, a swipe that starts there steps instead)
     if (cardRect.contains(pt) && !summary.mon.boxForm && summary.count > 1)
     {
-        touch.on = true; touch.at = pt; touch.ms = clock.elapsed(); touch.kind = 2;
+        touch.on = true; touch.at = pt; touch.ms = holdClock.elapsed(); touch.kind = 2;
         return !spriteRect.contains(pt);
     }
     return false;
@@ -327,7 +327,7 @@ bool AffixScreens::drag(int x, int y)
     if (touch.kind == 1)
     {
         const qreal unit = std::max<qreal>(8, moveRects[0].height() * 0.15);
-        if (!touch.dragging && (std::abs(pt.y() - touch.at.y()) > unit || clock.elapsed() - touch.ms >= 300))
+        if (!touch.dragging && (std::abs(pt.y() - touch.at.y()) > unit || holdClock.elapsed() - touch.ms >= 300))
             touch.dragging = std::abs(pt.y() - touch.at.y()) > unit;
         int over = -1;
         for (int i = 0; i < 4; i++)

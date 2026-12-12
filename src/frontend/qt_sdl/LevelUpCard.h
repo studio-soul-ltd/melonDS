@@ -27,7 +27,6 @@
 #include <functional>
 #include <map>
 
-#include <QElapsedTimer>
 #include <QRectF>
 #include <QString>
 
@@ -60,6 +59,7 @@ public:
         qreal k = 1;
         const PanelStyle::PlayerTheme* theme = nullptr;
         bool animate = true, shot = false;
+        qint64 nowMs = 0;   // the paint's time (the battle's overlay clock: AppShellHost::clock)
     };
     void setPlace(const Place& pl) { place = pl; }
     // after paint(): where the card was drawn (empty: not drawn), and whether it is still sliding
@@ -91,7 +91,7 @@ private:
     melonDS::u32 dbg[4] = {};          // (tests: the top engine's DISPCNT, BG1-3 CNT)
     Place place;
     qreal shownT = 0;                  // the card's slide 0 .. 1 (GUI thread)
-    QElapsedTimer clock;
+    qint64 slidMs = -1;                // the slide's last step (Place::nowMs; -1 = not sliding)
     QRectF drawnRect;
     bool isSliding = false;
 };

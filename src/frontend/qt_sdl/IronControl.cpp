@@ -1029,6 +1029,9 @@ bool recordStart(int instance, EmuInstance* inst, NDS* nds, const std::string& p
     setvbuf(r.pipe, nullptr, _IOFBF, 4 << 20);
     r.writer = std::make_unique<FrameWriter>(r.pipe);
     if (r.sound) r.sound->start(inst, nds);
+    // the overlays animate on the game's clock while it records: the video shows them at their
+    // designed speed however fast the emulator runs (OverlayClock.h)
+    inst->appShell.overlayClock().setRecording(true);
     return true;
 }
 
@@ -1059,6 +1062,7 @@ int recordStop(int instance, EmuInstance* inst, NDS* nds, int* fpsOut = nullptr,
         IronDebug::Event(instance, "panel", "recorded %d frames (%.1f s) to %s", n, n / double(r.fps), r.path.c_str());
     if (soundOut) *soundOut = snd;
     r = Recording();
+    inst->appShell.overlayClock().setRecording(false);   // (back on real time: OverlayClock.h)
     return n;
 }
 
@@ -1082,6 +1086,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
     }
     Recording& r = g_recs[instance];
     if (!r.pipe) return;
+    inst->appShell.overlayClock().frameEmulated();   // (the overlays' clock: one more game frame, before it is painted)
     // the sound: every emulated frame, a picture or not (30 fps: 2 frames' sound a picture)
     if (r.sound)
     {

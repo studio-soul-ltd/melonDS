@@ -278,7 +278,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
         const QRectF r = R(bx, by, bw, bh);
         Write(p, r.adjusted(0, 0, -40 * s, 0), Qt::AlignLeft | Qt::AlignVCenter, msg, (phase == Finishing ? 20 : 16) * s,
               phase == Finishing ? Duo::Text : Duo::Dim);
-        Spinner(p, QPointF(r.right() - 16 * s, r.center().y()), 10 * s);
+        Spinner(p, QPointF(r.right() - 16 * s, r.center().y()), 10 * s, clock.now());
         return;
     }
     const qreal gap = (phone ? 10 : 12);
@@ -518,7 +518,7 @@ void CaughtScreen::paintName(QPainter& p, const QRectF& card, qreal s, bool phon
         paintSprite(p, parts.who, s, ms);
         fieldRect = parts.box;
         text.paintNameKeys(p, keys ? parts.keys : QRectF());
-        if (phase == Starting) Spinner(p, parts.keys.center(), 10 * s);
+        if (phase == Starting) Spinner(p, parts.keys.center(), 10 * s, clock.now());
         hits.push_back({parts.buttons[0], Hit::Done});
         hits.push_back({parts.buttons[1], Hit::Keep});
         return;

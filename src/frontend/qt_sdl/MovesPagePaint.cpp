@@ -105,7 +105,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         if (padUsed && zone == 0 && i == slotPick) Focus(p, c, r, c.u(10), t);
         keep(r, HitSlot + i);
     }
-    const bool toastOn = toastAt >= 0 && QDateTime::currentMSecsSinceEpoch() - toastAt < ToastMs;
+    const bool toastOn = toastAt >= 0 && host.clock().nowMs() - toastAt < ToastMs;
     if (toastOn && !toast.isEmpty())
     {
         Font(p, c, 13);

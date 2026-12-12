@@ -49,13 +49,16 @@
 #include <QString>
 #include <QStringList>
 
+#include "OverlayClock.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
 
 class FieldPopups
 {
+    const OverlayClock& clock;   // the cards' and notes' animations (OverlayClock.h; first: the members below may use it)
 public:
+    explicit FieldPopups(const OverlayClock& c) : clock(c) {}
     // the setting (default on); any thread
     bool on() const { return enabled.load(); }
     void setOn(bool v) { enabled = v; }
@@ -149,7 +152,7 @@ private:
     std::vector<QRectF> lastRects;
     int lastCursor = -1;
     bool rectsFresh = false;            // drawn this paint, not yet moved to window coordinates
-    qint64 lastPaintMs = 0;             // when paintMenu last drew (state: menu_ms)
+    qint64 lastPaintMs = 0;             // when paintMenu last drew (state: menu_ms; real time, a test's wait)
 
     // what paintCards drew last (animating(), animRect())
     bool paintedVisible = false;

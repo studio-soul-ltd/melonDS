@@ -43,6 +43,7 @@
 #include <QTransform>
 
 #include "GameFacts.h"
+#include "OverlayClock.h"
 #include "BattleDraw.h"   // (PanelStyle::PlayerTheme: the player's colours)
 #include "types.h"
 
@@ -153,6 +154,9 @@ public:
     // starter scene (the text box, the toasts, the place banner, the VS prompt)
     virtual bool overField() const = 0;
     virtual const PanelStyle::PlayerTheme& theme() const = 0;  // this player's colours
+    // what animations run by: this instance's overlay clock (OverlayClock.h; the game's clock
+    // while it records). Input timing (holds, taps) stays on real time.
+    virtual const OverlayClock& clock() const = 0;
 };
 
 class AppScreen

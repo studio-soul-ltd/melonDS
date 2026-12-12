@@ -33,7 +33,6 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <chrono>
-#include <QElapsedTimer>
 #include <deque>
 #include <functional>
 #include <array>
@@ -164,7 +163,7 @@ private:
         bool popupBig = false, upright = false, sliding = false, fading = false;
         QRectF popup;
         qreal msgA = 0, btnA = 1;
-        QElapsedTimer msgClk;
+        qint64 msgStep = -1;
         std::vector<std::pair<QString, QRectF>> parts;
         QSize win;
     } kept;
@@ -423,8 +422,8 @@ private:
     qreal msgAlpha = 0, btnAlpha = 1;
     bool msgFading = false;
     QString msgText;
-    QElapsedTimer msgClock;
-    std::chrono::steady_clock::time_point msgSeen;
+    // (overlay clock ms, AppShellHost::clock: the fades' last step, -1 = none; the last message seen)
+    qint64 msgStepMs = -1, msgSeen = 0;
     // A Poke Ball out (2026-12-03, the lead: "the Pokemon on the floor after the throwing animation
     // goes away"): the thrown ball lands and shakes on the foe's platform at the middle of the
     // zoomed picture, right where the message box sits (bottom left, to 584 from the right edge),
@@ -446,7 +445,7 @@ private:
     bool sideUp() const { return sidePanel != Side::None; }
     int sideCat = -1, sidePage = 0, sideItem = -1, sideMon = -1, sideCursor = -1;
     int sideUseItem = 0;                 // an item picked that goes on a party member: the Pokemon panel asks which
-    qint64 sideOpenMs = 0;
+    qint64 sideOpenMs = 0;               // its slide-in's start (overlay clock ms)
     bool sidePadUsed = false;            // the controller moved on this panel: show its highlight
     bool lastInputPad = false;           // the last battle input was the controller (a press), not a tap: a panel it opens shows its highlight
     bool sideSliding = false;
@@ -494,7 +493,7 @@ private:
     QRectF ffRect;                       // the disc as drawn (window pixels; empty = not shown)
     bool ffOn = false, ffLocked = false; // (frame(): emulator thread)
     int ffSpeed = 0;                     // x the normal speed (0 = Max)
-    qint64 ffHintUntil = 0;              // "The room's host decides" shown until (ms)
+    qint64 ffHintUntil = 0;              // "The room's host decides" shown until (overlay clock ms)
     bool hitFF(int x, int y) const;
     void paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha);
     // --- the level-up card (LevelUpCard.h): painted in the battle screen above `above` (its bottom
@@ -506,7 +505,7 @@ private:
     void drawnPart(const char* name, const QRectF& r) { if (picture != AppPicture::Recording && !r.isEmpty()) drawnParts.push_back({QString(name), r}); }
     QRectF wideTextRect;                 // the text box painted over our HP boxes' side (a message, a held move, the target hint)
     qreal hsShown = 0;                   // the HP boxes' size as painted (eased toward dockWide's)
-    QElapsedTimer hsClock;
+    qint64 hsStepMs = -1;                // its last step (overlay clock ms; -1 = none yet)
     int hpBoxSize = 0;                   // Settings, Game "HP box size" (Duotone.HpBoxSize): 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large
     qreal touchSlop() const;
     int nearBattleButton(int x, int y) const;   // the battle button a tap means: 0-5 grid / targets, 10 Back, 11 Shift, 12 Mega, -1 none
@@ -526,7 +525,7 @@ private:
     // a move button held down: its details (power, accuracy, ... description) are shown
     int movePress = -1;                  // button pressed (-1 none)
     bool moveInfoShown = false;
-    std::chrono::steady_clock::time_point movePressAt;
+    std::chrono::steady_clock::time_point movePressAt;   // (real time: a hold is a finger's, not an animation)
     static constexpr int HoldMs = 380;
     int tapA = 0;                        // frames left of an A press (a tap on the battle screen)
     // a tap made on a battle message (pressTapA): A only while that message is still up, never
@@ -536,7 +535,7 @@ private:
     melonDS::u32 tapAMsg = 0;            // the message's hash when tapped (MessageHash)
     void pressTapA(bool onMessage);      // (the mutex held)
     int sinceMessage = 1 << 20;          // emulated frames since a battle message was up (panel hidden)
-    std::chrono::steady_clock::time_point msgTapAt;   // the last tap taken as A on a message
+    std::chrono::steady_clock::time_point msgTapAt;   // the last tap taken as A on a message (real time: input)
     // a tap on the action menu this soon after a message, while tapping through messages (the
     // last message tap < TapStreakMs ago): meant for the message, not for Fight
     static constexpr int TapAfterMessageFrames = 12;   // (~0.2 s)
@@ -553,7 +552,7 @@ private:
     QPainterPath buttonShapes[6], backShape, shiftShape, megaShape;   // wide: the buttons as drawn (window pixels; else empty)
     // the move description scrolls sideways (a ticker) when it doesn't fit: painting thread
     int tickerMove = -1;                 // the move id it's scrolling for (restarts on a change)
-    std::chrono::steady_clock::time_point tickerStart;
+    qint64 tickerStart = 0;              // (overlay clock ms)
     bool tickerRunning = false;          // pictureChanges() keeps changing while it scrolls
     melonDS::u16 chosenMove = 0;         // last move picked through the panel (for its targets)
     int effectiveness(int moveType, const Mon& target) const;   // x4 units: 0, 1 (1/4), 2, 4, 8, 16; -1 unknown
@@ -599,7 +598,7 @@ private:
     struct CreditSprite { QRectF ds; int species = 0, form = 0; bool shiny = false, ours = false; };
     std::vector<CreditSprite> creditSprites;
     void readCreditSprites(melonDS::NDS* nds, const State& s, std::vector<CreditSprite>& out);
-    struct SpriteHold { bool on = false, shown = false; std::chrono::steady_clock::time_point at; CreditSprite who; };
+    struct SpriteHold { bool on = false, shown = false; std::chrono::steady_clock::time_point at; CreditSprite who; };   // (at: real time, a hold)
     SpriteHold spriteHold;
     // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h)
     ChampionDemo champDemo;

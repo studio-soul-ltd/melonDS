@@ -30,6 +30,7 @@
 class CoopWait : public AppScreen
 {
 public:
+    explicit CoopWait(const OverlayClock& c) : clock(c) {}
     // shown only after this much of the opening (a normal start's white lasts ~1.05 s, with no wait)
     static constexpr int ShowAfterMs = 1000;
 
@@ -66,8 +67,10 @@ private:
     bool isShown = false;
     melonDS::u32 shownVersion = 0;   // +1 each time isShown changes (the window redraws)
     QString line;
+    // (real time: how long we have really waited for the partner, not an animation)
     QElapsedTimer opened;   // since the opening began (invalid = none)
     QElapsedTimer waited;   // since our game started waiting in it (invalid = not waiting)
+    const OverlayClock& clock;   // the spinner's (OverlayClock.h)
 };
 
 #endif

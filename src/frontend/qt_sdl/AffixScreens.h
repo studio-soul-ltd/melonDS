@@ -42,6 +42,7 @@
 
 #include <QColor>
 #include <QElapsedTimer>
+#include "OverlayClock.h"
 #include <QImage>
 #include <QJsonObject>
 #include <QPainter>
@@ -63,6 +64,7 @@ namespace melonDS { class NDS; }
 class AffixScreens
 {
 public:
+    explicit AffixScreens(const OverlayClock& c) : clock(c) {}
     // One affix as battle_data.tsv's A lines give it (src/affixes.json).
     struct Affix { int id = 0; bool prefix = true; QString weight, name, text; };
 
@@ -215,12 +217,13 @@ private:
     std::tuple<int, int, bool, bool, bool> spriteKey{-1, -1, false, false, false};
     bool spriteOk = false;
     bool showBack = false;                 // the side shown (a flip ends on the other one)
-    QElapsedTimer clock;                   // wall clock: the idle loops and the flip
+    OverlayClock::Timer clock;             // the idle loops and the flip (OverlayClock.h)
+    QElapsedTimer holdClock;               // real time: the holds below (a finger's or Y's, not an animation)
     qint64 animStart = 0, flipStart = -1;  // clock ms; flipStart -1 = not flipping
     int shownStep = -1;                    // (version() moves on when the frame shown changes)
     int cryReq = 0;
     QRectF spriteRect;                     // the sprite's tap area (window coordinates)
-    // the sprite's credits (SpriteCredits.h): a touch held on it since holdStart (clock ms, -1 none)
+    // the sprite's credits (SpriteCredits.h): a touch held on it since holdStart (holdClock ms, -1 none)
     // or Y since yDownAt; shown with the side shown then (creditsBack); rosa = the player's colours
     qint64 holdStart = -1, yDownAt = -1;
     bool creditsShown = false, creditsBack = false, creditsFromY = false, rosa = false, swallowB = false;
@@ -259,7 +262,7 @@ private:
     QRectF changeButton;   // "Change moves": the Moves page (movesPage) for a party Pokemon (window; empty = not painted)
     // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card), a
     // drag (a move held and moved)
-    struct Touch { bool on = false; QPointF at; qint64 ms = 0; int kind = 0, index = -1, over = -1; bool dragging = false; };
+    struct Touch { bool on = false; QPointF at; qint64 ms = 0; int kind = 0, index = -1, over = -1; bool dragging = false; };   // (ms: holdClock)
     Touch touch;
     QString note; qint64 noteAt = -1;      // a line after a write ("Swapped …"), shown ~2.5 s
     int writes = 0, writeFails = 0;        // (tests) records rewritten, writes that found nothing

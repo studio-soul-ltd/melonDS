@@ -105,7 +105,7 @@ private:
     MenuPadRepeat pad;
     std::vector<std::pair<int, int>> swaps; // (slot, move) waiting for step()
     QString toast;                          // the last change ("Pignite forgot Ember and learned Smog.")
-    qint64 toastAt = -1;
+    qint64 toastAt = -1;   // (overlay clock ms: AppShellHost::clock)
     int writes = 0, writeFails = 0;
     struct Request { bool want = false; melonDS::u32 record = 0; int slot = 0, pick = 0; };
     Request request;                        // ask()'s, waiting for step()

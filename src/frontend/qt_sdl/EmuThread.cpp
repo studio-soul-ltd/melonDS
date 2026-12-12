@@ -172,6 +172,9 @@ void EmuThread::run()
             MPInterface::Get().Process();
 
         emuInstance->inputProcess();
+        // the overlays' clock follows the game's frames only while it runs (paused: real time, so the
+        // window's menus keep moving; OverlayClock.h)
+        emuInstance->appShell.overlayClock().setRunning(emuStatus == emuStatus_Running);
 
 
         // Duotone: battle panel (reads battle RAM, presses the game's touch menu)

@@ -72,8 +72,13 @@ namespace melonDS { class NDS; }
 // only the screens it hands itself to (as an AppShellHost&) can call those.
 class AppShell : private AppShellHost
 {
+    // the overlays' clock (OverlayClock.h): first, so every member below may be made with it
+    OverlayClock animClock;
 public:
     AppShell();
+    // the recorder and the emulator's loop switch it (IronControl recordStart / recordStop /
+    // recordFrame, EmuThread); it locks itself, so no shell lock
+    OverlayClock& overlayClock() { return animClock; }
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
@@ -218,7 +223,7 @@ private:
     VsPrompt vsPrompt{*this, [this] { return coopPage.isOpen(); }, [this](bool accept) { coop.answerVs(accept); }};
     // a shared battle's white opening: "Waiting for <partner>..." while our game waits there
     // (CoopWait.h; the list's entry 7a, just in front of the BattlePanel: draw only)
-    CoopWait coopWait;
+    CoopWait coopWait{animClock};
     QSize paintNow;                      // the size the running paint() lays out (a recording's or a shot's too)
     QSize paintWin;                      // the window paint() last drew (the phone pop-up's card)
     // the summary opened with the touch screen overlay up: it slides away (the card is on the top
@@ -324,8 +329,8 @@ private:
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
-    CaughtScreen caught;                 // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
-    AffixScreens affixScreens;           // Engine 9: affixes on the summary and party screens (AffixScreens.h)
+    CaughtScreen caught{animClock};                // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
+    AffixScreens affixScreens{animClock};          // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
     // throughout: paintAs, paintShot, paintTouchPicture): what the paint is (picture, audience;
@@ -425,7 +430,7 @@ private:
     bool topScreenShown = true;
     void coopToggle();
     void paintCoop(QPainter& p, const AppView& v);
-    TextUI textUI;                       // the game's text windows (outside battle)
+    TextUI textUI{animClock};            // the game's text windows (outside battle)
     bool controlTurbo = false;           // setTurbo
 
     melonDS::u32 lastPad = 0xFFF;
@@ -534,6 +539,7 @@ private:
     const std::string& dataDir() const override { return romDataDir; }
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
+    const OverlayClock& clock() const override { return animClock; }
     bool overField() const override;
 
     // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---

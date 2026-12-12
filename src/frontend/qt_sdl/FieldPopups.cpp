@@ -27,7 +27,8 @@ using namespace melonDS;
 
 namespace
 {
-qint64 NowMs()
+// real time, for the tests' menu_ms only (the popups' animations run on the overlay clock: clock.nowMs())
+qint64 RealMs()
 {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -193,7 +194,7 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
     const u32 frameNo = nds->NumFrames;
     const bool fresh = !haveCounts || frameNo != lastFrame + 1;   // a frame (or many) missed: counts only
     lastFrame = frameNo;
-    const qint64 now = NowMs();
+    const qint64 now = clock.nowMs();
     const u32 gd = InRam(playerState) ? playerState - GameDataFromPlayerState : 0;
     const u32 bag = gd ? Rd32(nds, gd + GameDataBag) : 0;
     const bool r = InRam(playerState) && nds->MainRAM[(playerState + 0x20 + 0x1D) & nds->MainRAMMask] == 1;
@@ -357,7 +358,7 @@ void FieldPopups::notePaint(int part, double ms)
 bool FieldPopups::showsCards() const
 {
     std::lock_guard<std::mutex> g(lock);
-    const qint64 now = NowMs();
+    const qint64 now = clock.nowMs();
     auto live = [&](bool on, qint64 start, qint64 end) { return on || (end && now - end < FadeOutMs && end > start); };
     return live(card.on && card.messageSeen, card.startMs, card.endMs) || live(heal.on, heal.startMs, heal.endMs)
            || (heal.on && now - heal.startMs < 1200);
@@ -377,7 +378,7 @@ qint64 FieldPopups::cardsKey(qint64 now) const
 bool FieldPopups::animating() const
 {
     std::lock_guard<std::mutex> g(lock);
-    const qint64 now = NowMs();
+    const qint64 now = clock.nowMs();
     const bool cardShown = card.on && card.messageSeen;
     const bool cardFading = !card.on && card.endMs > card.startMs && now - card.endMs < FadeOutMs;
     // (the heal note stands still once its balls are lit (~1.1 s) until its line closes)
@@ -390,7 +391,7 @@ QRect FieldPopups::animRect(int w, int h) const
 {
     std::lock_guard<std::mutex> g(lock);
     // only for the card / note painted last (a new one, or one gone: painted whole)
-    return paintedDev == QSize(w, h) && paintedVisible && cardsKey(NowMs()) == paintedKey ? paintedRect : QRect();
+    return paintedDev == QSize(w, h) && paintedVisible && cardsKey(clock.nowMs()) == paintedKey ? paintedRect : QRect();
 }
 
 std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSizeF full, const MenuView& m,
@@ -421,7 +422,7 @@ std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSiz
         std::lock_guard<std::mutex> g(lock);
         lastRects = rects;
         lastCursor = m.cursor - m.top;
-        lastPaintMs = NowMs();
+        lastPaintMs = RealMs();
         rectsFresh = true;
         lastKind = "bianca_ask";
         return rects;
@@ -564,7 +565,7 @@ std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSiz
     std::lock_guard<std::mutex> g(lock);
     lastRects = rects;
     lastCursor = m.cursor - m.top;
-    lastPaintMs = NowMs();
+    lastPaintMs = RealMs();
     rectsFresh = true;
     lastKind = IsYesNo(m.items) ? "yesno" : "list";
     return rects;
@@ -583,7 +584,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         hl = heal;
         isRosa = rosa;
     }
-    const qint64 now = NowMs();
+    const qint64 now = clock.nowMs();
     const bool phone = Phone();
     const qreal u = Unit(full, phone);
     const MenuStyle::Theme t = MenuStyle::ForPlayer(isRosa);
@@ -982,7 +983,7 @@ QJsonObject FieldPopups::state() const
     for (const QRectF& r : lastRects) rs.append(QJsonArray{r.x(), r.y(), r.width(), r.height()});
     o["rects"] = rs;
     o["cursor"] = lastCursor;
-    o["menu_ms"] = lastPaintMs ? qint64(NowMs() - lastPaintMs) : qint64(-1);   // since the last popup menu was drawn
+    o["menu_ms"] = lastPaintMs ? qint64(RealMs() - lastPaintMs) : qint64(-1);   // since the last popup menu was drawn
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},
                             {"stands_in", card.on && card.standsIn}, {"waiting", card.waiting}};

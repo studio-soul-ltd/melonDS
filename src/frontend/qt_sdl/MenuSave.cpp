@@ -368,7 +368,7 @@ public:
             // spinner + "Don't close the game." + the bar
             const qreal now = QDateTime::currentMSecsSinceEpoch();
             const QPointF sc(bottom.left() + bottom.width() * 0.30, bottom.top() + c.u(14));
-            Spinner(p, sc, c.u(18), acc);
+            Spinner(p, sc, c.u(18), QDateTime::currentMSecsSinceEpoch(), acc);   // (the Menus are still on real time: card mpywyqvz's second branch)
             Font(p, c, 16);
             Text(p, QRectF(sc.x() + c.u(34), sc.y() - c.u(14), w, c.u(28)), Qt::AlignLeft | Qt::AlignVCenter, "Don't close the game.", t.textDim);
             const QRectF bar(x, bottom.bottom() - c.u(10), w, c.u(10));

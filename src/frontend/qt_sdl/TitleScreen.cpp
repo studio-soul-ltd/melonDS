@@ -73,7 +73,7 @@ void TitleScreen::paint(QPainter& p, const AppView& v)
     QFont f = p.font();
     PanelStyle::SetGameFont(f, int(16 * unit));
     p.setFont(f);
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const double t = host.clock().nowMs() / 1000.0;
     const int alpha = int(150 + 105 * (0.5 + 0.5 * std::sin(t * 3.2)));
     alphaShown = alpha;
     const QString txt = "PRESS START";

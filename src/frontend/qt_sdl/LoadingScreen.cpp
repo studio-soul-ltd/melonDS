@@ -25,7 +25,7 @@ void LoadingScreen::frame(const AppFrame& f)
     {
         isUp = false;
         fadeClock.start();   // fade into the game: the cover fades out (paint), the sound fades in from silence
-        if (f.inst) f.inst->ironFadeInStart = QDateTime::currentMSecsSinceEpoch();
+        if (f.inst) f.inst->ironFadeInStart = QDateTime::currentMSecsSinceEpoch();   // (real time: the sound plays in it)
         host.redraw();
         const char* why = onMapFrames > 20 ? "on the map" : "gave up";
         IronDebug::Event(f.instance, "panel", "quick start: %s after %d frames", why, frameCount);
@@ -84,11 +84,12 @@ void LoadingScreen::paintCover(QPainter& p, int winW, int winH)
         if (logoScaled.width() != lw) logoScaled = logo.scaledToWidth(lw, Qt::SmoothTransformation);
         p.drawImage(QPoint((winW - logoScaled.width()) / 2, winH / 2 - logoScaled.height() / 2 - m / 12), logoScaled);
     }
-    PanelStyle::Spinner(p, QPointF(winW / 2.0, winH / 2.0 + m * 0.2), m * 0.035);
+    const qint64 now = host.clock().nowMs();
+    PanelStyle::Spinner(p, QPointF(winW / 2.0, winH / 2.0 + m * 0.2), m * 0.035, now);
     QFont font = p.font();
     PanelStyle::SetGameFont(font, std::max(12, m / 22));
     p.setFont(font);
-    int dots = int(QDateTime::currentMSecsSinceEpoch() / 350 % 4);
+    int dots = int(now / 350 % 4);
     PanelStyle::OutlinedText(p, QRect(0, winH / 2 + int(m * 0.26), winW, m / 10), Qt::AlignCenter,
                              QString("Continuing") + QString(".").repeated(dots), PanelStyle::Duo::Pastel, PanelStyle::Duo::Edge);
 }

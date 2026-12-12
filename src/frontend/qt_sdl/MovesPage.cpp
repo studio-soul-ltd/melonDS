@@ -13,11 +13,6 @@
 
 using namespace melonDS;
 
-namespace
-{
-qint64 Now() { return QDateTime::currentMSecsSinceEpoch(); }
-}
-
 void MovesPage::open(const MovesMon& m, int pick)
 {
     who = m;
@@ -88,7 +83,7 @@ void MovesPage::applySwaps(NDS* nds)
                         : QString("%1 learned %2.").arg(who.name, GameData::MoveName(move));
         }
         else { writeFails++; toast = "Couldn't change it here."; }
-        toastAt = Now();
+        toastAt = host.clock().nowMs();
         MovesMon m;
         if (rom.readMon(nds, who.record, who.slot, m)) who = m;
         ver++;
@@ -99,7 +94,7 @@ void MovesPage::applySwaps(NDS* nds)
 bool MovesPage::animating()
 {
     if (!isOpen) return false;
-    return list.moving() || (toastAt >= 0 && Now() - toastAt < ToastMs + 100);
+    return list.moving() || (toastAt >= 0 && host.clock().nowMs() - toastAt < ToastMs + 100);
 }
 
 // --- input ---------------------------------------------------------------------------------------

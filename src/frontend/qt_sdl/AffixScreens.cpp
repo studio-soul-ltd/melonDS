@@ -241,6 +241,7 @@ void AffixScreens::load(const std::string& romDir)
     GameData::Open(romDir);
     GameData::SpriteForms(sprites);
     clock.start();
+    holdClock.start();
 }
 
 std::optional<AffixScreens::Affix> AffixScreens::affixOf(int id)
@@ -524,7 +525,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, bo
     // u8 +0x1D sex, 1 = Rosa), which a new game has before its first save; IRON_PANEL_SEX (tests)
     if (playerState && InRAM(playerState) && InRAM(Rd32(nds, playerState + 0x20))) rosa = Rd8(nds, Rd32(nds, playerState + 0x20) + 0x1D) == 1;
     if (const char* sx = getenv("IRON_PANEL_SEX")) rosa = std::atoi(sx) == 1;
-    if (holdStart >= 0 && !creditsShown && clock.elapsed() - holdStart >= SpriteCredits::HoldMs) showCredits();
+    if (holdStart >= 0 && !creditsShown && holdClock.elapsed() - holdStart >= SpriteCredits::HoldMs) showCredits();
     tickTip();   // a type's name: a picture every frame while it fades, gone after its time
     if (creditsShown && (!summary.valid || summary.mon.species != oldSum.mon.species || summary.mon.pid != oldSum.mon.pid))
         { hideCredits(); holdStart = -1; }
@@ -676,7 +677,7 @@ u32 AffixScreens::pad(u32 mask)
     // sprite's credits while it's held (SpriteCredits.h); B closes them (the game doesn't see it)
     const bool yHeld = !(mask & Y);
     if (!SpriteCredits::HoldEnabled()) { if (down & Y) flip(); }
-    else if (down & Y) yDownAt = clock.elapsed();
+    else if (down & Y) yDownAt = holdClock.elapsed();
     else if (!yHeld && yDownAt >= 0)
     {
         if (creditsFromY && creditsShown) hideCredits();
@@ -684,7 +685,7 @@ u32 AffixScreens::pad(u32 mask)
         yDownAt = -1;
         creditsFromY = false;
     }
-    else if (yHeld && yDownAt >= 0 && !creditsShown && clock.elapsed() - yDownAt >= SpriteCredits::HoldMs)
+    else if (yHeld && yDownAt >= 0 && !creditsShown && holdClock.elapsed() - yDownAt >= SpriteCredits::HoldMs)
         { showCredits(); creditsFromY = true; }
     if (creditsShown && (down & B)) { hideCredits(); holdStart = -1; yDownAt = -1; swallowB = true; }
     if (swallowB) { if (mask & B) swallowB = false; else mask |= B; }   // (the B that closed them: never the game's)
@@ -706,7 +707,7 @@ bool AffixScreens::press(int x, int y)
     if (spriteRect.contains(x, y))
     {
         // a tap flips (decided when lifted: release()); held HoldMs = its credits (SpriteCredits.h)
-        if (SpriteCredits::HoldEnabled()) holdStart = clock.elapsed();
+        if (SpriteCredits::HoldEnabled()) holdStart = holdClock.elapsed();
         else flip();
         return true;
     }

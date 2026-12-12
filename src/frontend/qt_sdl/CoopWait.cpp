@@ -58,7 +58,7 @@ void CoopWait::paint(QPainter& p, const AppView& v)
     const qreal cardW = std::min(area.width() * 0.92, pad * 3 + spin * 2 + textW), cardH = m * 0.16;
     const QRectF card(area.center().x() - cardW / 2, area.center().y() - cardH / 2, cardW, cardH);
     PanelStyle::DuoCard(p, card, m * 0.025);
-    PanelStyle::Spinner(p, QPointF(card.x() + pad + spin, card.center().y()), spin);
+    PanelStyle::Spinner(p, QPointF(card.x() + pad + spin, card.center().y()), spin, clock.nowMs());
     const QRectF text = card.adjusted(pad * 2 + spin * 2, 0, -pad, 0);
     PanelStyle::OutlinedText(p, text.toRect(), Qt::AlignLeft | Qt::AlignVCenter, line,
                              PanelStyle::Duo::Text, PanelStyle::Duo::Edge);

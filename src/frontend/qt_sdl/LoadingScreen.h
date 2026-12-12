@@ -23,7 +23,6 @@
 #ifndef LOADINGSCREEN_H
 #define LOADINGSCREEN_H
 
-#include <QElapsedTimer>
 #include <QImage>
 
 #include "AppScreen.h"
@@ -66,7 +65,7 @@ private:
     AppShellHost& host;
     bool isUp = false;
     int frameCount = 0, onMapFrames = 0;
-    QElapsedTimer fadeClock;   // the cover fading out (invalid = not fading)
+    OverlayClock::Timer fadeClock{host.clock()};   // the cover fading out (invalid = not fading)
     QImage logo, logoScaled;   // painting thread (assets/logos, scaled once per size)
     bool logoTried = false;
 };

@@ -1289,7 +1289,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
         const QString desc = ranges.isEmpty() ? QString::fromStdString(mi->desc)
                                               : ranges + QString::fromUtf8("  \u00b7  ") + QString::fromStdString(mi->desc);
         const qreal textW = QFontMetricsF(font).horizontalAdvance(desc);
-        const auto now = std::chrono::steady_clock::now();
+        const qint64 now = host.clock().nowMs();
         if (tickerMove != m.id) { tickerMove = m.id; tickerStart = now; }
         if (textW <= l2.width())
         {
@@ -1300,7 +1300,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
         {
             tickerRunning = true;
             const qreal gapW = 48 * s, loop = textW + gapW, speed = 34 * s;   // window pixels per second
-            const qreal t = std::chrono::duration<double>(now - tickerStart).count() - 1.0;   // 1 s pause first
+            const qreal t = (now - tickerStart) / 1000.0 - 1.0;   // 1 s pause first
             const qreal off = t <= 0 ? 0 : std::fmod(t * speed, loop);
             p.save();
             p.setClipRect(l2.adjusted(0, -4 * s, 0, 4 * s));
@@ -1672,7 +1672,7 @@ void BattlePanel::paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha)
         p.restore();
     }
     p.restore();
-    if (ffLocked && QDateTime::currentMSecsSinceEpoch() < ffHintUntil)   // a tap on it: why it doesn't
+    if (ffLocked && host.clock().nowMs() < ffHintUntil)   // a tap on it: why it doesn't
     {
         const QString hint = "The room's host decides";
         const qreal d = PanelStyle::DeviceScale(p);
@@ -1702,7 +1702,7 @@ void BattlePanel::paintFF(QPainter& p, QPointF c, qreal r, qreal k, qreal alpha)
 // screen's scale k; the shell keeps redrawing while it slides and lists where it was drawn
 void BattlePanel::paintLevelUp(QPainter& p, const QRectF& above, qreal k)
 {
-    levelUp.setPlace({above, k, &theme(), picture == AppPicture::Window, picture == AppPicture::Shot});
+    levelUp.setPlace({above, k, &theme(), picture == AppPicture::Window, picture == AppPicture::Shot, host.clock().nowMs()});
     levelUp.paint(p, MenuStyle::MakeCanvas(int(paintWin.width()), int(paintWin.height()), PhoneLayout()), menus, picture != AppPicture::Recording);
     if (levelUp.sliding()) msgFading = true;   // (keeps the window redrawing)
     if (!levelUp.drawn().isNull()) drawnPart("levelup", levelUp.drawn());
@@ -1964,7 +1964,7 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     const HitInfo h = mode == 1 ? hitInfo(slot, t) : HitInfo();
     if (h.range && frac > 0)
     {
-        const qreal a = 0.575 + 0.425 * std::cos(std::fmod(QDateTime::currentMSecsSinceEpoch() / 900.0, 1.0) * 2 * Pi);
+        const qreal a = 0.575 + 0.425 * std::cos(std::fmod(host.clock().nowMs() / 900.0, 1.0) * 2 * Pi);
         const qreal lo = std::max<qreal>(0, frac - h.hi);
         p.save();
         p.setClipPath(RoundBox(bar, 5 * k));
@@ -2031,7 +2031,7 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
     u8* vram;
     u32 vmask;
     top.GetBGVRAM(vram, vmask);
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = host.clock().nowMs();
     for (int side = 0; side < 2; side++)
     {
         // the layer's tiles in use (columns) and whether the scroll puts >= 16 pixels of them on screen
@@ -2130,7 +2130,7 @@ void BattlePanel::paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal o
 {
     if (abilityTabs.empty()) return;
     const qreal k = d.k;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = host.clock().nowMs();
     const qreal W = 312 * k, H = 64 * k, arrow = 20 * k, gap = 10 * k;
     // the foe's: under their boxes (20 + 60), balls (+8 + 16) and the field strip (+10 + 22)
     const bool strip = state.engine && (state.fieldAll[0] || state.fieldOurs[0] || state.fieldTheirs[0]);
@@ -2229,14 +2229,14 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     if (mode == Hidden && state.showMessage) text = messageText();
     if (picture != AppPicture::Recording)   // (a recording's paint shows the window's fades, it doesn't move them)
     {
-        const auto now = std::chrono::steady_clock::now();
+        const qint64 now = host.clock().nowMs();
         bool want = !text.trimmed().isEmpty();
         if (want) { msgText = text; msgSeen = now; }
-        else if (msgAlpha > 0 && mode == Hidden && now - msgSeen < std::chrono::milliseconds(150)) want = true;
+        else if (msgAlpha > 0 && mode == Hidden && now - msgSeen < 150) want = true;
         // (a step of up to 0.1 s: a window that paints seldom (hidden, Windows' services session)
         // still finishes a fade in about its time; 1/30 s steps left the box up for seconds there)
-        const qreal dt = msgClock.isValid() ? std::min<qreal>(0.1, msgClock.restart() / 1000.0) : 0;
-        if (!msgClock.isValid()) msgClock.start();
+        const qreal dt = msgStepMs >= 0 ? std::min<qreal>(0.1, (now - msgStepMs) / 1000.0) : 0;
+        msgStepMs = now;
         const bool boxWasDown = msgAlpha <= 0;
         msgAlpha = std::clamp<qreal>(msgAlpha + (want ? dt / 0.12 : -dt / 0.20), 0, 1);
         const qreal btnWant = mode == Hidden ? 0.25 : 1.0;
@@ -2247,7 +2247,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
         if (boxWasDown) msgTop = topWant;   // (a box coming up starts where it belongs)
         else msgTop = msgTop < topWant ? std::min(topWant, msgTop + dt / 0.15) : std::max(topWant, msgTop - dt / 0.15);
         msgFading = (want ? msgAlpha < 1 : msgAlpha > 0) || btnAlpha != btnWant || (want && text.trimmed().isEmpty()) || msgTop != topWant;
-        if (!msgFading) msgClock.invalidate();   // (the next fade starts from its first frame)
+        if (!msgFading) msgStepMs = -1;   // (the next fade starts from its first frame)
     }
     auto ease = [](qreal t) { return t * t * (3 - 2 * t); };
     if (picture == AppPicture::Window) wideAnim = false;   // (an ability tab moving sets it again: paintAbilityTabs)
@@ -2281,8 +2281,9 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     // or the held move's details coming up shrinks them at once, then they ease back (~0.15 s)
     if (picture == AppPicture::Window)
     {
-        const qreal dt = hsClock.isValid() ? std::min<qreal>(1 / 30.0, hsClock.restart() / 1000.0) : 1;
-        if (!hsClock.isValid()) hsClock.start();
+        const qint64 now = host.clock().nowMs();
+        const qreal dt = hsStepMs >= 0 ? std::min<qreal>(1 / 30.0, (now - hsStepMs) / 1000.0) : 1;
+        hsStepMs = now;
         // (shrinking is at once, so a text box coming up never covers them; growing back eases)
         hsShown = hsShown <= 0 || d.hs < hsShown ? d.hs : hsShown + (d.hs - hsShown) * std::min<qreal>(1, dt / 0.08);
         if (std::abs(hsShown - d.hs) < 0.004) hsShown = d.hs; else msgFading = true;   // (keep redrawing)
@@ -2725,7 +2726,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
                 if (frac > 0) p.fillPath(RoundBox(QRectF(bar.x(), bar.y(), bar.width() * frac, bar.height()), 3.5 * k), HpColour(frac));
                 if (h.range && frac > 0)
                 {
-                    const qreal a = 0.575 + 0.425 * std::cos(std::fmod(QDateTime::currentMSecsSinceEpoch() / 900.0, 1.0) * 2 * Pi);
+                    const qreal a = 0.575 + 0.425 * std::cos(std::fmod(host.clock().nowMs() / 900.0, 1.0) * 2 * Pi);
                     const qreal lo = std::max<qreal>(0, frac - h.hi);
                     p.save();
                     p.setClipPath(RoundBox(bar, 3.5 * k));
@@ -2810,7 +2811,7 @@ void BattlePanel::sideOpen(Side which, BattleSide* from)
     sideUseItem = 0;
     sideCursor = 0;
     sidePadUsed = lastInputPad;   // (opened with the controller: its highlight shows at once; a tap: not until a press)
-    sideOpenMs = QDateTime::currentMSecsSinceEpoch();
+    sideOpenMs = host.clock().nowMs();
     sideSliding = true;
     host.redraw();
 }
@@ -3106,7 +3107,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     const QColor acc = theme().you;      // (the player theme: STYLE.md)
     const QColor accHi = theme().light;
     const QColor tileBg(31, 36, 48), line(53, 61, 80);
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 now = host.clock().nowMs();
     const qreal t = std::clamp<qreal>((now - sideOpenMs) / 220.0, 0, 1), e = 1 - (1 - t) * (1 - t) * (1 - t);
     if (picture != AppPicture::Recording) sideSliding = t < 1;
     const SideGeom g = sideGeom(d, (1 - e) * (420 * k + 40 * k));
@@ -3322,7 +3323,7 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
         p.restore();
     }
     if (driveHidden)   // the game's screen is being driven: a moment
-        Spinner(p, panel.center(), 18 * k, acc);
+        Spinner(p, panel.center(), 18 * k, host.clock().nowMs(), acc);
     p.restore();
 }
 
@@ -3756,7 +3757,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
     {
         auto rf = [](const QRectF& r) { return QJsonArray{std::round(r.x() * 10) / 10, std::round(r.y() * 10) / 10, std::round(r.width() * 10) / 10, std::round(r.height() * 10) / 10}; };
         o["ff"] = QJsonObject{{"rect", rf(ffRect)}, {"on", ffOn}, {"locked", ffLocked}, {"speed", ffSpeed},
-                              {"fps", inst ? inst->curFPS : 0.0}, {"hint", QDateTime::currentMSecsSinceEpoch() < ffHintUntil}};
+                              {"fps", inst ? inst->curFPS : 0.0}, {"hint", host.clock().nowMs() < ffHintUntil}};
         QJsonArray parts;
         for (const auto& [n, r] : drawnParts) parts.append(QJsonArray{n, rf(r)[0], rf(r)[1], rf(r)[2], rf(r)[3]});
         o["drawn_parts"] = parts;
@@ -4058,7 +4059,7 @@ bool BattlePanel::pressBattle(int x, int y)
 {
     if (!sideUp() && !driveHidden && hitFF(x, y))   // >> : the same toggle as Tab / Space / the on-screen >>
     {
-        if (ffLocked) ffHintUntil = QDateTime::currentMSecsSinceEpoch() + 2200;   // a co-op guest: the room's host decides
+        if (ffLocked) ffHintUntil = host.clock().nowMs() + 2200;   // a co-op guest: the room's host decides
         else if (inst) inst->ironFFToggleReq = true;
         host.redraw();
         return true;

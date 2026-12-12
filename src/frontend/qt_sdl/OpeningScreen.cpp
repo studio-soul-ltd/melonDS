@@ -402,7 +402,7 @@ void OpeningScreen::paint(QPainter& p, const AppView& v)
         // loading (~0.1 s on a Mac): the Duotone dark with the spinner, as the loading cover
         p.fillRect(QRect(0, 0, v.winW, v.winH), PanelStyle::Duo::Bg);
         const int m = std::min(v.winW, v.winH);
-        PanelStyle::Spinner(p, QPointF(v.winW / 2.0, v.winH / 2.0), m * 0.035);
+        PanelStyle::Spinner(p, QPointF(v.winW / 2.0, v.winH / 2.0), m * 0.035, host.clock().nowMs());
         return;
     }
     fit(v);

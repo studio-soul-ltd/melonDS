@@ -21,7 +21,6 @@ const u32 KeyA = 1u << 0, KeyB = 1u << 1, KeyRight = 1u << 4, KeyLeft = 1u << 5,
 // the hint's story variable (src/events_vars.json; DsRam.h StoryVar)
 const u32 HintVar = 0x4080;
 
-qint64 Now() { return QDateTime::currentMSecsSinceEpoch(); }
 }
 
 MoveOfferScreen::MoveOfferScreen(AppShellHost& host, MoveOfferLink& link, std::function<bool()> battleShows)
@@ -36,7 +35,7 @@ void MoveOfferScreen::step(NDS* nds, u32 playerState)
         seen = link.serial();
         sel = 0;
         padUsed = false;
-        openedAt = Now();
+        openedAt = host.clock().nowMs();
         pad.swallow();
         ver++;
     }
@@ -79,12 +78,12 @@ bool MoveOfferScreen::coopOffer(int& species, QString& name) const
 
 bool MoveOfferScreen::visible() const
 {
-    return cardUp() || (hintAt >= 0 && Now() - hintAt < HintMs);
+    return cardUp() || (hintAt >= 0 && host.clock().nowMs() - hintAt < HintMs);
 }
 
 bool MoveOfferScreen::animating()
 {
-    const qint64 now = Now();
+    const qint64 now = host.clock().nowMs();
     if (hintAt >= 0 && now - hintAt < HintMs + 100) return true;
     return cardUp() && now - openedAt < 400;   // (the card's fade in)
 }
@@ -97,7 +96,7 @@ void MoveOfferScreen::choose(int choice)
     {
         // the first Skip of this save: the line once (story variable 0x4080; written on the field)
         hintText = QString("%1 skipped. You can learn it any time: Party › Moves.").arg(GameData::MoveName(move));
-        hintAt = Now();
+        hintAt = host.clock().nowMs();
         hintWrite = 1;
         hintVar = 1;
     }
@@ -178,7 +177,7 @@ void MoveOfferScreen::addState(QJsonObject& o) const
     o["battle_panel"] = link.waiting() && !cardUp();   // (the battle panel shows it: BattlePanel::showsSide)
     o["sel"] = sel;
     o["say"] = sayLine();
-    o["hint"] = QJsonObject{{"var", hintVar}, {"text", hintText}, {"shown", hintAt >= 0 && Now() - hintAt < HintMs}, {"pending_write", hintWrite}};
+    o["hint"] = QJsonObject{{"var", hintVar}, {"text", hintText}, {"shown", hintAt >= 0 && host.clock().nowMs() - hintAt < HintMs}, {"pending_write", hintWrite}};
 }
 
 QJsonArray MoveOfferScreen::hitsJson() const
