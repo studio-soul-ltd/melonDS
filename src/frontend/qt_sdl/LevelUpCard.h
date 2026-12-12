@@ -32,6 +32,7 @@
 
 #include "BattleDraw.h"
 #include "MenuScreens.h"
+#include "OverlayClock.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -90,8 +91,8 @@ private:
     int bgTiles[4] = {};               // (tests: tiles in the box's place per BG)
     melonDS::u32 dbg[4] = {};          // (tests: the top engine's DISPCNT, BG1-3 CNT)
     Place place;
-    qreal shownT = 0;                  // the card's slide 0 .. 1 (GUI thread)
-    qint64 slidMs = -1;                // the slide's last step (Place::nowMs; -1 = not sliding)
+    OverlayClock::Ramp slide;          // the card's slide 0 .. 1 (GUI thread; on the overlay clock: Place::nowMs)
+    qreal shownT = 0;                  // where the last paint had it (state: shown)
     QRectF drawnRect;
     bool isSliding = false;
 };

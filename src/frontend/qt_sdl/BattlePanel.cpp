@@ -2227,27 +2227,26 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     // 150 ms between two messages keeps the box up (no blink); smoothstep.
     QString text;
     if (mode == Hidden && state.showMessage) text = messageText();
-    if (picture != AppPicture::Recording)   // (a recording's paint shows the window's fades, it doesn't move them)
+    // (Ramps on the overlay clock: every paint, the recorder's too, shows where they are now, and
+    // a window that paints seldom (hidden, Windows' services session) still finishes on time)
     {
         const qint64 now = host.clock().nowMs();
         bool want = !text.trimmed().isEmpty();
         if (want) { msgText = text; msgSeen = now; }
-        else if (msgAlpha > 0 && mode == Hidden && now - msgSeen < 150) want = true;
-        // (a step of up to 0.1 s: a window that paints seldom (hidden, Windows' services session)
-        // still finishes a fade in about its time; 1/30 s steps left the box up for seconds there)
-        const qreal dt = msgStepMs >= 0 ? std::min<qreal>(0.1, (now - msgStepMs) / 1000.0) : 0;
-        msgStepMs = now;
-        const bool boxWasDown = msgAlpha <= 0;
-        msgAlpha = std::clamp<qreal>(msgAlpha + (want ? dt / 0.12 : -dt / 0.20), 0, 1);
+        else if (msgFade.value(now) > 0 && mode == Hidden && now - msgSeen < 150) want = true;
+        const bool boxWasDown = msgFade.value(now) <= 0;
+        msgFade.aim(want ? 1 : 0, want ? 1 / 0.12 : 1 / 0.20, now);
+        msgAlpha = msgFade.value(now);
         const qreal btnWant = mode == Hidden ? 0.25 : 1.0;
-        btnAlpha = btnAlpha < btnWant ? std::min(btnWant, btnAlpha + dt / 0.2 * 0.75) : std::max(btnWant, btnAlpha - dt / 0.12 * 0.75);
+        btnFade.aim(btnWant, btnFade.value(now) < btnWant ? 0.75 / 0.2 : 0.75 / 0.12, now);
+        btnAlpha = btnFade.value(now);
         // (a Poke Ball out: the box slides to the top left in 0.15 s and back, msgTop)
         // (judged on the whole message (State::ballOut), so a box printing the throw's line goes up at once)
         const qreal topWant = msgAlpha > 0 && (!text.trimmed().isEmpty() ? state.ballOut : ballMessage(msgText)) ? 1 : 0;
-        if (boxWasDown) msgTop = topWant;   // (a box coming up starts where it belongs)
-        else msgTop = msgTop < topWant ? std::min(topWant, msgTop + dt / 0.15) : std::max(topWant, msgTop - dt / 0.15);
-        msgFading = (want ? msgAlpha < 1 : msgAlpha > 0) || btnAlpha != btnWant || (want && text.trimmed().isEmpty()) || msgTop != topWant;
-        if (!msgFading) msgStepMs = -1;   // (the next fade starts from its first frame)
+        if (boxWasDown) topSlide.jump(topWant, now);   // (a box coming up starts where it belongs)
+        else topSlide.aim(topWant, 1 / 0.15, now);
+        msgTop = topSlide.value(now);
+        msgFading = msgAlpha != msgFade.target() || btnAlpha != btnWant || (want && text.trimmed().isEmpty()) || msgTop != topWant;
     }
     auto ease = [](qreal t) { return t * t * (3 - 2 * t); };
     if (picture == AppPicture::Window) wideAnim = false;   // (an ability tab moving sets it again: paintAbilityTabs)
@@ -2279,14 +2278,23 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     const int n = tri ? 3 : 2;
     // the HP boxes' size (Settings, Game "HP box size"; dockWide fits it to this moment): a message
     // or the held move's details coming up shrinks them at once, then they ease back (~0.15 s)
-    if (picture == AppPicture::Window)
+    // (aimed by the window's paint only: a recording's or a shot's size has its own d.hs; every
+    // paint shows where it is now, from the overlay clock)
     {
         const qint64 now = host.clock().nowMs();
-        const qreal dt = hsStepMs >= 0 ? std::min<qreal>(1 / 30.0, (now - hsStepMs) / 1000.0) : 1;
-        hsStepMs = now;
-        // (shrinking is at once, so a text box coming up never covers them; growing back eases)
-        hsShown = hsShown <= 0 || d.hs < hsShown ? d.hs : hsShown + (d.hs - hsShown) * std::min<qreal>(1, dt / 0.08);
-        if (std::abs(hsShown - d.hs) < 0.004) hsShown = d.hs; else msgFading = true;   // (keep redrawing)
+        auto hsAtNow = [&] {   // (eases out, time constant 80 ms; within 0.004 = there)
+            const qreal v = hsTo + (hsFrom - hsTo) * std::exp(-qreal(std::max<qint64>(0, now - hsAt)) / 80.0);
+            return std::abs(v - hsTo) < 0.004 ? hsTo : v;
+        };
+        if (picture == AppPicture::Window)
+        {
+            // (shrinking is at once, so a text box coming up never covers them; growing back eases)
+            const qreal cur = hsAtNow();
+            if (hsTo <= 0 || d.hs < cur) { hsFrom = hsTo = d.hs; hsAt = now; }
+            else if (d.hs != hsTo) { hsFrom = cur; hsTo = d.hs; hsAt = now; }
+        }
+        hsShown = hsAtNow();
+        if (picture == AppPicture::Window && hsShown != hsTo) msgFading = true;   // (keep redrawing)
     }
     const qreal hs = hsShown > 0 ? hsShown : d.hs;
     Dock dh = d;

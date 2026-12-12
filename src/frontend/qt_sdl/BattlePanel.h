@@ -163,7 +163,6 @@ private:
         bool popupBig = false, upright = false, sliding = false, fading = false;
         QRectF popup;
         qreal msgA = 0, btnA = 1;
-        qint64 msgStep = -1;
         std::vector<std::pair<QString, QRectF>> parts;
         QSize win;
     } kept;
@@ -422,8 +421,9 @@ private:
     qreal msgAlpha = 0, btnAlpha = 1;
     bool msgFading = false;
     QString msgText;
-    // (overlay clock ms, AppShellHost::clock: the fades' last step, -1 = none; the last message seen)
-    qint64 msgStepMs = -1, msgSeen = 0;
+    // their ramps on the overlay clock (OverlayClock::Ramp; msgTop's too) and when a message was last seen (ms)
+    OverlayClock::Ramp msgFade, btnFade{1}, topSlide;
+    qint64 msgSeen = 0;
     // A Poke Ball out (2026-12-03, the lead: "the Pokemon on the floor after the throwing animation
     // goes away"): the thrown ball lands and shakes on the foe's platform at the middle of the
     // zoomed picture, right where the message box sits (bottom left, to 584 from the right edge),
@@ -505,7 +505,8 @@ private:
     void drawnPart(const char* name, const QRectF& r) { if (picture != AppPicture::Recording && !r.isEmpty()) drawnParts.push_back({QString(name), r}); }
     QRectF wideTextRect;                 // the text box painted over our HP boxes' side (a message, a held move, the target hint)
     qreal hsShown = 0;                   // the HP boxes' size as painted (eased toward dockWide's)
-    qint64 hsStepMs = -1;                // its last step (overlay clock ms; -1 = none yet)
+    qreal hsFrom = 0, hsTo = 0;          // its ease: from, to (0 = not painted yet), since hsAt (overlay clock ms)
+    qint64 hsAt = 0;
     int hpBoxSize = 0;                   // Settings, Game "HP box size" (Duotone.HpBoxSize): 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large
     qreal touchSlop() const;
     int nearBattleButton(int x, int y) const;   // the battle button a tap means: 0-5 grid / targets, 10 Back, 11 Shift, 12 Mega, -1 none

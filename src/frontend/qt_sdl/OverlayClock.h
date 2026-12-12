@@ -22,6 +22,15 @@
     velocity: a finger moves in real time), profiling, dates, sound, debug, the screens no video
     shows (before boot, the private screens).
 
+    How a screen reaches it (one rule, review L2):
+      - a screen that holds the shell (AppShellHost&) asks it: host.clock();
+      - one that doesn't takes `const OverlayClock&` in its constructor (the shell passes its own;
+        an OverlayClock::Timer member is made from it);
+      - a helper shared by many screens takes the time as an argument (PanelStyle::Spinner's
+        nowMs, LevelUpCard::Place::nowMs).
+    Something that moves toward a target over time (a fade, a slide) is a Ramp below, worked out
+    from the time, never stepped per paint.
+
     Threads: read on any thread (the GUI thread's paint, the emulator thread's frame and the
     recorder's paint); switched and stepped on the emulator thread. A small lock.
 
@@ -32,6 +41,7 @@
 #ifndef OVERLAYCLOCK_H
 #define OVERLAYCLOCK_H
 
+#include <algorithm>
 #include <chrono>
 #include <mutex>
 
@@ -65,12 +75,37 @@ public:
         qint64 elapsed() const { return valid ? clock->nowMs() - at : 0; }
         bool hasExpired(qint64 ms) const { return valid && elapsed() > ms; }
         bool isValid() const { return valid; }
-        qint64 now() const { return clock->nowMs(); }   // its clock's time (a spinner's, beside the timer's own animation)
         void invalidate() { valid = false; }
     private:
         const OverlayClock* clock;   // (a pointer, not a reference: a Timer can be assigned)
         qint64 at = 0;
         bool valid = false;
+    };
+
+    // A value moving toward its target at a set speed, worked out from the clock's time rather
+    // than stepped at each paint: it arrives on time however seldom it is painted (a hidden
+    // window), and any paint (the window's, the recorder's) shows where it is at that moment, so a
+    // video shows it at its designed speed, fast forward too (review M1, card mpywyqvz). Aiming
+    // again at the same target and speed changes nothing; a new one starts from where it is.
+    class Ramp
+    {
+    public:
+        explicit Ramp(qreal start = 0) : from(start), to(start) {}
+        void aim(qreal target, qreal perSecond, qint64 nowMs)
+        {
+            if (target == to && perSecond == speed) return;
+            from = value(nowMs); to = target; speed = perSecond; at = nowMs;
+        }
+        void jump(qreal v, qint64 nowMs) { from = to = v; at = nowMs; }   // there at once
+        qreal value(qint64 nowMs) const
+        {
+            const qreal d = speed * qreal(std::max<qint64>(0, nowMs - at)) / 1000.0;
+            return from < to ? std::min(to, from + d) : std::max(to, from - d);
+        }
+        qreal target() const { return to; }
+    private:
+        qreal from = 0, to = 0, speed = 0;
+        qint64 at = 0;
     };
 
 private:

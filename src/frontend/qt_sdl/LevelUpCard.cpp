@@ -165,15 +165,14 @@ void LevelUpCard::paint(QPainter& p, const MenuStyle::Canvas&, MenuHost&, bool)
     const qreal k = place.k;
     drawnRect = QRectF();
     isSliding = false;
+    // (aimed by the window's paint; every paint shows where it is now, from the overlay clock)
     if (place.animate)
     {
         const qreal want = pageNow ? 1 : 0;
-        const qreal dt = slidMs >= 0 ? std::min<qreal>(1 / 30.0, (place.nowMs - slidMs) / 1000.0) : 0;
-        slidMs = place.nowMs;
-        shownT = want > shownT ? std::min(want, shownT + dt / 0.15) : std::max(want, shownT - dt / 0.12);
-        if (shownT != want) isSliding = true;   // (the shell keeps the window redrawing)
-        else slidMs = -1;
+        slide.aim(want, want > slide.value(place.nowMs) ? 1 / 0.15 : 1 / 0.12, place.nowMs);
+        if (slide.value(place.nowMs) != want) isSliding = true;   // (the shell keeps the window redrawing)
     }
+    shownT = slide.value(place.nowMs);
     const qreal t = place.shot ? (pageNow ? 1 : 0) : shownT;
     if (t <= 0.001 || !card.to) return;
     const PanelStyle::PlayerTheme& th = place.theme ? *place.theme : PanelStyle::ThemeFor(0);
