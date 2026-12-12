@@ -86,6 +86,8 @@ public:
     // The game is saving (the trainer + secret ID of the game in memory): `nds`'s save memory
     // written to `save`'s file first (either null: not written), then the store written as its
     // next generation; `tie` (24 bytes, record 3's layout) filled. "" = written, else why not.
+    // A failed write-out doesn't stop the commit and isn't logged here: info()'s `written_out`
+    // says how it went (a save ask's commit through frame() is logged by the link).
     QString commit(melonDS::u32 trainer, struct DuoPocketTie* tie, melonDS::NDS* nds, SaveManager* save);
     void close();
     bool isOpen() const { return handle != nullptr; }

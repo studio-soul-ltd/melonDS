@@ -28,6 +28,7 @@
 #include <memory>
 #include <QThread>
 #include <QMutex>
+#include <QString>
 
 #include "types.h"
 
@@ -68,8 +69,9 @@ private:
     // Duotone: Path written crash-safe (a temporary file beside it, flushed to the disk, renamed
     // over it): the file is a whole save, the old one or the new one, never a cut one. When that
     // can't be done (the rename refused three times: Windows, another program has the file open)
-    // it is written in place, as melonDS always did, and logged.
-    bool WriteFile(const melonDS::u8* data, melonDS::u32 len);
+    // it is written in place, as melonDS always did. `problem`: empty for a crash-safe write,
+    // else what went wrong, in words for the log (WriteSecondary logs it when it changes).
+    bool WriteFile(const melonDS::u8* data, melonDS::u32 len, QString& problem);
 
     std::string Path;
 
@@ -89,8 +91,11 @@ private:
     // a flush cycle is finished.
     melonDS::u32 PreviousFlushVersion;
     melonDS::u32 FlushVersion;
-    // Duotone: the file holds SecondaryBuffer (its last write worked and nothing came since)
+    // Duotone: the file holds SecondaryBuffer (its last write worked, nothing came since, and the
+    // path is the same)
     bool FileHoldsSecondary;
+    // Duotone: the last write's problem as logged ("" = none)
+    QString WriteProblem;
 };
 
 #endif // SAVEMANAGER_H

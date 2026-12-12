@@ -18,6 +18,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <utility>
 
 #include <QFile>
 #include <QSaveFile>
@@ -64,6 +65,10 @@ const std::string& SaveManager::GetPath() const
 void SaveManager::SetPath(const std::string& path, bool reload)
 {
     Path = path;
+    // Duotone: the file at the new path holds nothing we wrote (FlushNow writes again)
+    SecondaryBufferLock->lock();
+    FileHoldsSecondary = false;
+    SecondaryBufferLock->unlock();
 
     if (reload)
     { // If we should load whatever file is at the new path...
@@ -182,7 +187,19 @@ void SaveManager::CopyToSecondary(const u8* data, u32 len)
 
 bool SaveManager::WriteSecondary()
 {
-    FileHoldsSecondary = WriteFile(SecondaryBuffer.get(), SecondaryBufferLength);
+    QString problem;
+    FileHoldsSecondary = WriteFile(SecondaryBuffer.get(), SecondaryBufferLength, problem);
+    // a problem is logged when it starts or changes, and when it ends (a file that can never be
+    // written is tried every 2 s for the whole session)
+    if (problem != WriteProblem)
+    {
+        if (problem.isEmpty())
+            Log(LogLevel::Info, "SaveManager: %s written again\n", Path.c_str());
+        else
+            Log(FileHoldsSecondary ? LogLevel::Warn : LogLevel::Error, "SaveManager: %s %s\n", Path.c_str(),
+                problem.toUtf8().constData());
+        WriteProblem = std::move(problem);
+    }
     if (FileHoldsSecondary)
     {
         Log(LogLevel::Info, "SaveManager: Wrote %u bytes to %s\n", SecondaryBufferLength, Path.c_str());
@@ -194,7 +211,7 @@ bool SaveManager::WriteSecondary()
     return FileHoldsSecondary;
 }
 
-bool SaveManager::WriteFile(const u8* data, u32 len)
+bool SaveManager::WriteFile(const u8* data, u32 len, QString& problem)
 {
     // QSaveFile writes to a temporary file in the same folder; commit() flushes it to the disk
     // (fsync) and renames it over Path. On an error nothing is renamed and Path keeps its old
@@ -216,7 +233,10 @@ bool SaveManager::WriteFile(const u8* data, u32 len)
         if (f.open(QIODevice::WriteOnly)
             && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
             && f.commit())
+        {
+            problem.clear();
             return true;
+        }
         why = f.errorString();
     }
     // the old way (truncate and write in place), not crash-safe but what melonDS always did
@@ -225,11 +245,10 @@ bool SaveManager::WriteFile(const u8* data, u32 len)
         && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
         && f.flush())
     {
-        Log(LogLevel::Warn, "SaveManager: %s written in place (the crash-safe write failed: %s)\n",
-            Path.c_str(), why.toUtf8().constData());
+        problem = "written in place (the crash-safe write failed: " + why + ")";
         return true;
     }
-    Log(LogLevel::Error, "SaveManager: couldn't write %s: %s\n", Path.c_str(), f.errorString().toUtf8().constData());
+    problem = "couldn't be written: " + f.errorString();
     return false;
 }
 
