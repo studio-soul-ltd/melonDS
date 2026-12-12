@@ -1057,7 +1057,6 @@ public:
         }
         if (overlay == OvSearch)
         {
-            // (the store's filters lead to its results page; the boxes' dim the boxes)
             const bool list = grid().search() == PcGrid::Search::List;
             Font(p, c, 20);
             Text(p, QRectF(in.left(), in.top(), in.width(), c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, list ? "Find in the Pocket Dimension" : "Search every box", t.title);
