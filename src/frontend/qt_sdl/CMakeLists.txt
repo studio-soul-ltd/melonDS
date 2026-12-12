@@ -66,6 +66,7 @@ set(SOURCES_QT_SDL
     MenuMedals.cpp
     MenuPC.cpp
     MenuPCStore.cpp
+    MenuPCSteps.cpp
     MenuIcons.cpp
     RouteDex.cpp
     PlaceBanner.cpp

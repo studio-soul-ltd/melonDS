@@ -45,7 +45,7 @@ public:
     // pages: L / R, the wheel, the arrows go to page() ± 1 (wrapping)
     virtual int page() const = 0;
     virtual int pageCount() const = 0;
-    virtual void goTo(int n, PcSteps& steps) = 0;
+    virtual void goTo(PcSteps& steps, int n) = 0;
 
     // the header: the subtitle's words for where the page is (`who`: "Name's Pokemon"), the pill
     // (its name; a count on the right, or none: the name centred) and the wallpaper's row
@@ -58,7 +58,7 @@ public:
 
     // A move (a tap's, a drag's, the controller's): false = refused (`message` says why). `done`
     // is the line for when it went through (a step that ends here keeps it)
-    virtual bool move(int from, int to, PcSteps& steps, QString& done, QString& message) = 0;
+    virtual bool move(PcSteps& steps, int from, int to, QString& done, QString& message) = 0;
     // A command on the Pokemon at `key` (release, an item, markings)
     virtual void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) = 0;
     // A move's destination as the player says it ("the Meadow"); empty: the plain "Moved X."
@@ -78,7 +78,7 @@ public:
     int keyAt(int cell) const override { return cell >= 0 && cell < Slots ? PcGame::cellPlace(curBox, cell) : -1; }
     int page() const override { return curBox; }
     int pageCount() const override { return game.boxCount; }
-    void goTo(int n, PcSteps& steps) override
+    void goTo(PcSteps& steps, int n) override
     {
         curBox = ((n % game.boxCount) + game.boxCount) % game.boxCount;
         steps.send(IronMailbox::Menu::CmdPcBox, u32(curBox));
@@ -86,7 +86,7 @@ public:
     QString where(const QString& who) const override { return QString("%1 · %2 of %3 boxes").arg(who).arg(curBox + 1).arg(game.boxCount); }
     Pill pill() const override { return {QString("%1  ·  %2/30").arg(game.names[curBox]).arg(game.monsIn(curBox)), QString(), false, game.walls[curBox]}; }
     Options options() const override { return Options::Box; }
-    bool move(int from, int to, PcSteps& steps, QString& done, QString& message) override
+    bool move(PcSteps& steps, int from, int to, QString& done, QString& message) override
     {
         (void)done; (void)message;
         steps.send(IronMailbox::Menu::CmdPcMove, u32(from), u32(to));
@@ -124,11 +124,11 @@ public:
     const Mon* own(int key) const override;
     int page() const override { return curPage; }
     int pageCount() const override { return int(pages.size()); }
-    void goTo(int n, PcSteps& steps) override;
+    void goTo(PcSteps& steps, int n) override;
     QString where(const QString& who) const override;
     Pill pill() const override;
     Options options() const override { return Options::Sort; }
-    bool move(int from, int to, PcSteps& steps, QString& done, QString& message) override;
+    bool move(PcSteps& steps, int from, int to, QString& done, QString& message) override;
     void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) override;
     QString destination(int from, int to) const override;
 

@@ -3,7 +3,7 @@
     and does when the Pocket Dimension's store stands in for the game's boxes (docs/POCKET_DIMENSION.md
     "Built: the Store's page"; the decisions: "Plan: piece 4", 4a's 1–4 and 8). Plain functions of
     plain data; StoreGrid (MenuPCGrid.h) shows the pages and turns moves into steps, PcSteps
-    (MenuPCSteps.h) carries the steps out (both: MenuPCStore.cpp).
+    (MenuPCSteps.h) carries the steps out (MenuPCStore.cpp, MenuPCSteps.cpp).
 
     The page shows the store while the Pocket link serves the live game (duo_pocket_pc_head's
     `serving` and `writable`); otherwise it shows the game's boxes as before.

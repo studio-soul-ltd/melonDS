@@ -1106,7 +1106,7 @@ public:
         doneLine = other ? QString("%1 and %2 swapped places.").arg(monName(*m)).arg(monName(*other))
                  : !dest.isEmpty() ? QString("%1 went to %2.").arg(monName(*m)).arg(dest)
                                    : QString("Moved %1.").arg(monName(*m));
-        if (!grid().move(from, to, steps, doneLine, message)) { doneLine.clear(); return; }
+        if (!grid().move(steps, from, to, doneLine, message)) { doneLine.clear(); return; }
         // the one moved stays picked where it lands (into an empty party row: the party's end)
         selected = isParty(to) && !other ? int(PlaceParty) + std::min(isParty(from) ? game.leftCount - 1 : game.leftCount, 5) : to;
     }
@@ -1127,7 +1127,7 @@ public:
     // the grid's page n (wrapping): L / R, the wheel, the arrows, a jump
     void goTo(MenuHost& host, int n)
     {
-        grid().goTo(n, steps);
+        grid().goTo(steps, n);
         host.redraw();
     }
     // the pill / Options / START: the grid's own window (the box options, or Sort); `jump` = the
