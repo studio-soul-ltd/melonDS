@@ -1,0 +1,167 @@
+/*
+    Duotone: what the middle of the PC page shows (GPL-3.0, same as melonDS). MenuPC.cpp draws a
+    grid of cells and the pill above it, and moves Pokemon between keys (MenuPCStore.h); what is
+    in the grid, how many pages it has, and what a move or a command on a Pokemon becomes are a
+    PcGrid's:
+
+      GameBoxGrid  the game's boxes (6 x 5, one page a box; L / R tell the game the box shown);
+      StoreGrid    the Pocket Dimension's store, while its link serves the live game (MenuPCStore.h:
+                   its Places in pages of 16, then the Battle Box, then the game boxes still
+                   holding Pokemon; a move or a change through the store steps, MenuPCSteps.h).
+
+    MenuPC shows the StoreGrid while it serves (StoreGrid::serving), else the GameBoxGrid. The
+    party on the left, the details, the actions and the windows are MenuPC's, the same for both.
+*/
+#ifndef MENUPCGRID_H
+#define MENUPCGRID_H
+
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QString>
+#include <functional>
+#include <map>
+#include <vector>
+
+#include "MenuPCGame.h"
+#include "MenuPCSteps.h"
+#include "MenuPCStore.h"
+#include "MenuScreens.h"
+
+namespace PcPage
+{
+class PcGrid
+{
+public:
+    virtual ~PcGrid() = default;
+    // the grid's shape (the page shown)
+    virtual int cols() const = 0;
+    virtual int rows() const = 0;
+    int cells() const { return cols() * rows(); }
+    // the key in a cell: -1 = none (past the cells, or a seat past a Place's room: shown greyed)
+    virtual int keyAt(int cell) const = 0;
+    // a Pokemon only this grid knows (a stored one); nullptr: the game's (PcGame::monAt)
+    virtual const Mon* own(int key) const { (void)key; return nullptr; }
+
+    // pages: L / R, the wheel, the arrows go to page() ± 1 (wrapping)
+    virtual int page() const = 0;
+    virtual int pageCount() const = 0;
+    virtual void goTo(int n, PcSteps& steps) = 0;
+
+    // the header: the subtitle's words for where the page is (`who`: "Name's Pokemon"), the pill
+    // (its name; a count on the right, or none: the name centred) and the wallpaper's row
+    struct Pill { QString name, count; bool over = false; int wall = WallSimple; };
+    virtual QString where(const QString& who) const = 0;
+    virtual Pill pill() const = 0;
+    // the window the pill and Options open: the box options (jump / rename / wallpaper) or Sort
+    enum class Options { Box, Sort };
+    virtual Options options() const = 0;
+
+    // A move (a tap's, a drag's, the controller's): false = refused (`message` says why). `done`
+    // is the line for when it went through (a step that ends here keeps it)
+    virtual bool move(int from, int to, PcSteps& steps, QString& done, QString& message) = 0;
+    // A command on the Pokemon at `key` (release, an item, markings)
+    virtual void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) = 0;
+    // A move's destination as the player says it ("the Meadow"); empty: the plain "Moved X."
+    virtual QString destination(int from, int to) const { (void)from; (void)to; return {}; }
+};
+
+// The game's boxes: one page each; the game is told which is shown (CmdPcBox)
+class GameBoxGrid : public PcGrid
+{
+public:
+    explicit GameBoxGrid(const PcGame& game) : game(game) {}
+    int box() const { return curBox; }
+    void setBox(int b) { curBox = std::clamp(b, 0, game.boxCount - 1); }   // (the game's own choice: nothing to tell it)
+
+    int cols() const override { return Cols; }
+    int rows() const override { return Rows; }
+    int keyAt(int cell) const override { return cell >= 0 && cell < Slots ? PcGame::cellPlace(curBox, cell) : -1; }
+    int page() const override { return curBox; }
+    int pageCount() const override { return game.boxCount; }
+    void goTo(int n, PcSteps& steps) override
+    {
+        curBox = ((n % game.boxCount) + game.boxCount) % game.boxCount;
+        steps.send(IronMailbox::Menu::CmdPcBox, u32(curBox));
+    }
+    QString where(const QString& who) const override { return QString("%1 · %2 of %3 boxes").arg(who).arg(curBox + 1).arg(game.boxCount); }
+    Pill pill() const override { return {QString("%1  ·  %2/30").arg(game.names[curBox]).arg(game.monsIn(curBox)), QString(), false, game.walls[curBox]}; }
+    Options options() const override { return Options::Box; }
+    bool move(int from, int to, PcSteps& steps, QString& done, QString& message) override
+    {
+        (void)done; (void)message;
+        steps.send(IronMailbox::Menu::CmdPcMove, u32(from), u32(to));
+        return true;
+    }
+    void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) override { steps.send(cmd, u32(key), a1, a2); }
+
+private:
+    const PcGame& game;
+    int curBox = 0;
+};
+
+// The Pocket Dimension's store (MenuPCStore.h), while its link serves the live game
+class StoreGrid : public PcGrid
+{
+public:
+    explicit StoreGrid(const PcGame& game) : game(game) {}
+
+    // ---- what the store holds
+    // Whether to show the store (its head: twice a second, and after each step), and what it
+    // holds again when its revision moved. It shows only while the link serves the live game,
+    // its file can be written (else nothing on the page could change it: review B2) and the game
+    // publishes the hand (a ROM without it can't carry out a step).
+    enum class Polled { Same, Read, Switched };
+    Polled poll(MenuHost& host);
+    void touch() { dirty = true; }               // ask the head now (a step ended)
+    void gameChanged() { pagesWanted = true; }   // the game's side was read again (the waiting boxes)
+    void restart() { dirty = true; curPage = 0; }   // a new opening
+    bool serving() const { return shown; }
+
+    // ---- PcGrid
+    int cols() const override { const PcStore::Page* pg = page_(); return pg ? pg->cols() : 4; }
+    int rows() const override { const PcStore::Page* pg = page_(); return pg ? pg->rows() : 4; }
+    int keyAt(int cell) const override;
+    const Mon* own(int key) const override;
+    int page() const override { return curPage; }
+    int pageCount() const override { return int(pages.size()); }
+    void goTo(int n, PcSteps& steps) override;
+    QString where(const QString& who) const override;
+    Pill pill() const override;
+    Options options() const override { return Options::Sort; }
+    bool move(int from, int to, PcSteps& steps, QString& done, QString& message) override;
+    void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) override;
+    QString destination(int from, int to) const override;
+
+    // ---- the Place a key lives in, its room, its name
+    int placeOfKey(int key) const;
+    bool placeHasRoom(int p) const { return p >= 0 && p < int(places.size()) && places[p].count < places[p].capacity; }
+    QString placeLabel(int p) const { return p >= 0 && p < int(places.size()) ? PcStore::placeName(places[p].kind) : QString("That Place"); }
+
+    // ---- Sort (the order the Places are shown in; a page to jump to)
+    PcStore::Order order() const { return order_; }
+    void setOrder(PcSteps& steps, PcStore::Order o) const;
+    QString pageLabel(int i) const;
+
+    // the control port's view: the page shown, the Places, the pages, every member
+    QJsonObject state(const std::function<QJsonObject(const Mon&)>& monJson) const;
+
+private:
+    struct StoreMon { Mon mon; int place = 0, arrival = 0; std::vector<u8> rec; };
+    void read(const QJsonObject& view);
+    void buildPages();
+    const PcStore::Page* page_() const { return curPage < int(pages.size()) ? &pages[curPage] : nullptr; }
+
+    const PcGame& game;
+    bool shown = false;                      // the store's Places are shown (head: serving, writable; the hand)
+    std::map<u32, StoreMon> members;         // by member id
+    std::vector<PcStore::Place> places;
+    std::vector<std::vector<int>> placeKeys; // each Place's members' keys, in the order shown
+    std::vector<PcStore::Page> pages;
+    int curPage = 0, refresh = 0, membersMax = 0;
+    PcStore::Order order_ = PcStore::Order::Arrival;
+    u32 revision = 0;
+    bool dirty = true, pagesWanted = false;
+};
+}  // namespace PcPage
+
+#endif

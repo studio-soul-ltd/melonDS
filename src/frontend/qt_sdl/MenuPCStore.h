@@ -1,12 +1,15 @@
 /*
-    Duotone: the PC page's Store mode (GPL-3.0, same as melonDS): what MenuPC.cpp shows and does
-    when the Pocket Dimension's store stands in for the game's boxes (docs/POCKET_DIMENSION.md
-    "Built: the Store's page"; the decisions: "Plan: piece 4", 4a's 1–4 and 8).
+    Duotone: the PC page's Store mode (GPL-3.0, same as melonDS): the rules of what the page shows
+    and does when the Pocket Dimension's store stands in for the game's boxes (docs/POCKET_DIMENSION.md
+    "Built: the Store's page"; the decisions: "Plan: piece 4", 4a's 1–4 and 8). Plain functions of
+    plain data; StoreGrid (MenuPCGrid.h) shows the pages and turns moves into steps, PcSteps
+    (MenuPCSteps.h) carries the steps out (both: MenuPCStore.cpp).
 
-    The page is in Store mode while the Pocket link serves the live game (duo_pocket_view's
-    `serving`); otherwise it shows the game's boxes as before.
+    The page shows the store while the Pocket link serves the live game (duo_pocket_pc_head's
+    `serving` and `writable`); otherwise it shows the game's boxes as before.
 
-    Keys. Everything the page can pick is one int (MenuPC's `selected`, `held`, `focus`'s place):
+    Keys. Everything the page can pick is one int (MenuPC's `selected`, `held`, `focus`'s place;
+    a PcGrid's cells):
       < 0x400            a game box space (box * 32 + slot): only on a "waiting" page (below)
       0x400 + i          the party's row i (mode 4: the Battle Box's team on the left)
       0x500 + s          the Battle Box's slot s (its page; not in mode 4)
@@ -23,8 +26,8 @@
     be moved into a Place like any game Pokemon.
 
     Store steps. A change that touches the game is the game's first (its rules: the last Pokemon,
-    Mail, Eggs in the Battle Box, the lock), then the store's (MenuPC tick, after read() saw the
-    game's `changes` move on). The page lends the game a stored record through the hand
+    Mail, Eggs in the Battle Box, the lock), then the store's (PcSteps::finishConfirmed, after
+    MenuPC::read saw the game's `changes` move on). The page lends the game a stored record through the hand
     (PcData.hand, pc_screen.h "The hand"; place 0x600). Kinds:
       Out     a stored Pokemon into a game place T: hand = its record, CmdPcMove(0x600, T).
               After: the hand empty = it went (store: take); else the game's Pokemon that was at
@@ -36,7 +39,7 @@
       GiveBack  the hand's Pokemon back to an empty game place (`back`: the party's end, or the
               Battle Box / box space it left, empty now; an Out swap the store refused: T itself,
               which undoes the swap, the stored record back in the hand as a copy), confirmed
-              like any step. Refused too: the hand is held (MenuPC `handHeld`): no step uses it
+              like any step. Refused too: the hand is held (PcSteps::handHeld): no step uses it
               and the page won't close (Close also waits for every step to end)
       Edit    an item or markings on a stored Pokemon: hand = its record, the command on 0x600.
               After: store set(id, hand)
