@@ -849,6 +849,8 @@ struct RecordOptions
     int crf = 24;             // x264's quality, 0-51 (lower = better)
     std::string preset = "veryfast";   // x264's preset (only its own names are taken)
     bool sound = false;       // the sound track too (RecorderSound.h)
+    bool music = true;        // the sound track's music (the game's songs, the app's own); false =
+                              // the DS's sound effects, cries and jingles only (a trailer's own music)
 };
 
 // A recording's sound track (RecorderSound.h): the video goes to videoPath and the sound, raw,
@@ -883,9 +885,9 @@ struct SoundTrack
         QFile::remove(QString::fromStdString(soundPath));
     }
     // the speakers' callback hands the mix to the emulator thread (EmuInstance::audioRecordStart)
-    void start(EmuInstance* inst, NDS* nds)
+    void start(EmuInstance* inst, NDS* nds, bool music)
     {
-        inst->audioRecordStart(nds);   // (the next frame's sound is the first: recordFrame)
+        inst->audioRecordStart(nds, music);   // (the next frame's sound is the first: recordFrame)
         rate = inst->recorderSound.rate();
     }
     // one emulated frame's sound into the .pcm; "" = written, else why not: the window's
@@ -1028,7 +1030,7 @@ bool recordStart(int instance, EmuInstance* inst, NDS* nds, const std::string& p
     // a big buffer: a frame (1920 x 1080 x 4 = 8 MB at 60 fps) in a few writes, not thousands
     setvbuf(r.pipe, nullptr, _IOFBF, 4 << 20);
     r.writer = std::make_unique<FrameWriter>(r.pipe);
-    if (r.sound) r.sound->start(inst, nds);
+    if (r.sound) r.sound->start(inst, nds, o.music);
     // the overlays animate on the game's clock while it records: the video shows them at their
     // designed speed however fast the emulator runs (OverlayClock.h)
     inst->appShell.overlayClock().setRecording(true);
@@ -1458,7 +1460,8 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                                           // w / h = the frame (a phone's window), controls = its on-screen buttons,
                                           // fps 60 = every emulated frame, crf / preset = x264's quality,
                                           // sound = the sound track too (default off: a test's video stays
-                                          // the file it was; F9 records sound)
+                                          // the file it was; F9 records sound), music = its music (default on;
+                                          // false = effects, cries and jingles only)
         {
             RecordOptions o;
             o.both = c["both"].toBool(o.both);
@@ -1469,6 +1472,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             o.crf = c["crf"].toInt(o.crf);
             o.preset = c["preset"].toString(QString::fromStdString(o.preset)).toStdString();
             o.sound = c["sound"].toBool(o.sound);
+            o.music = c["music"].toBool(o.music);
             std::string err;
             if (recordStart(instance, inst, nds, c["path"].toString().toStdString(), o, err))
                 req->reply.set_value(answer({}));

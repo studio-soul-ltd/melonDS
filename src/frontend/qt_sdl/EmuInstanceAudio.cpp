@@ -263,14 +263,14 @@ namespace
 const int FFWin = 2048, FFHop = FFWin / 2, FFSearch = 512;
 }
 
-void EmuInstance::audioRecordStart(NDS* nds)
+void EmuInstance::audioRecordStart(NDS* nds, bool music)
 {
     // (no device: a muted fast test window; nothing else reads the SPU or IronMusic then)
     if (audioDevice) SDL_LockAudioDevice(audioDevice);
     // without a device nothing has played IronMusic's effects since boot: dropped, as start()
     // drops the SPU's backlog, so they don't all play at once on the recording's first frame
     if (!audioDevice) ironMusic.dropEffects();
-    recorderSound.start(nds);
+    recorderSound.start(nds, music);
     if (audioDevice) SDL_UnlockAudioDevice(audioDevice);
 }
 

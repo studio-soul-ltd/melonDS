@@ -14,8 +14,9 @@
 
 using namespace melonDS;
 
-void RecorderSound::start(NDS* nds)
+void RecorderSound::start(NDS* nds, bool music)
 {
+    withMusic = music;
     outRate = std::max(8000, int(std::lround(nds->SPU.GetOutputSampleRate())));
     perFrame = outRate / ClockRate;
     carry = 0;
@@ -81,7 +82,8 @@ void RecorderSound::frame(NDS* nds, IronMusic& music, std::vector<s16>& out)
     }
 
     // our music, effects and cries on top, in the game's time: n samples a frame, full volume
-    music.mix(out.data(), n, outRate, 256, false, 256);
+    // (the songs left out of a recording started without music)
+    music.mix(out.data(), n, outRate, withMusic ? 256 : 0, false, 256);
     st.written += n;
 
     // the same block for the speakers
