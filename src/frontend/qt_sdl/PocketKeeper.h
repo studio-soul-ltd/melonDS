@@ -32,6 +32,9 @@
       forgetGame  after a save state is loaded (EmuInstance::loadState): the game in memory is
                 another moment's, so the next frame takes it as a new session (the store opens
                 again from the save memory)
+      pcView / pcChange  the PC page's Store mode (MenuPC.cpp "Store mode", through MenuHost's
+                storeView / storeChange): what the store holds, and one change the page makes
+                (duo_pocket_view / duo_pocket_pc, engine/capi/src/pocket_pc.rs)
       linkTest  tests only (the control port's `pocket` `link`, dev apps): the link not answering
                 at all, and a cap on the store's room; kept for every store this keeper opens
                 (a reset opens the store again)
@@ -98,6 +101,10 @@ public:
     void forgetGame();
     // The game would hand a Pokemon to the store now, not a PC box (the caught screen's words).
     bool willTake(melonDS::NDS* nds) const;
+    // The PC page: duo_pocket_view's JSON for the game in `nds` (empty when closed), and one
+    // change (duo_pocket_pc's request and answer; {ok: false, error} when closed or not JSON).
+    QJsonObject pcView(melonDS::NDS* nds) const;
+    QJsonObject pcChange(const QJsonObject& change);
     // Tests: serve = the link answers; roomCap >= 0 caps the store's room (< 0: no cap).
     void linkTest(bool serve, long long roomCap);
 

@@ -51,6 +51,7 @@
 
 namespace melonDS { class NDS; }
 class RouteDex;
+class PocketKeeper;
 
 // ---- the player's colours (STYLE.md "Player theme", build/mockups/player-theme.css) -----------
 // From Black 2's own gender-themed Bag screen palettes (a/0/8/7 #16 + #4 Nate, #12 + #1 Rosa):
@@ -239,6 +240,11 @@ public:
     // write bytes into the DS's RAM (queued; the emulator thread writes them before the next
     // answer goes out): a buffer the game's side made for this (the card's signature)
     virtual void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) = 0;
+    // The Pocket Dimension's store, for the PC page's Store mode (MenuPC.cpp "Store mode";
+    // PocketKeeper::pcView / pcChange): what it holds (empty: no store), and one change (its
+    // answer: {ok, error?, id?, mon?}). Emulator thread only: a screen's read() and tick().
+    virtual QJsonObject storeView() { return {}; }
+    virtual QJsonObject storeChange(const QJsonObject& change) { (void)change; return {{"ok", false}, {"error", "no store"}}; }
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
@@ -402,6 +408,8 @@ public:
     void closeLocal();
     bool localShown() const { return local && shown(); }
     void setRouteDex(RouteDex* d) { dex = d; }
+    // Emulator thread, each frame before update(): this window's store (null: none)
+    void setPocket(PocketKeeper* k) { keeper = k; }
     void lift(int x, int y);
     bool typeKey(const QString& text, int qtKey);
     // What AppShell does for us (taken once each): +1 show the touch screen (the game's own
@@ -433,6 +441,8 @@ public:
     const std::string& dataDir() const override { return romDir; }
     void redraw() override { ver++; }
     RouteDex* routeDex() override { return dex; }
+    QJsonObject storeView() override;
+    QJsonObject storeChange(const QJsonObject& change) override;
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
     std::string savePath() const override { return saveFile; }
     int saveSlot() const override { return saveSlotNow; }
@@ -526,6 +536,8 @@ private:
     std::vector<std::pair<Menu*, melonDS::u16>> under;
     void closeOver();
     RouteDex* dex = nullptr;
+    PocketKeeper* keeper = nullptr;
+    melonDS::NDS* ndsNow = nullptr;      // update()'s, for storeView (emulator thread)
     struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;
     melonDS::u32 sentAsk = 0;            // the question our last answer went to
     bool gameScreenNext = false;         // the answer opens the game's own screen
@@ -548,6 +560,9 @@ private:
     std::string fontDir, romDir;
     int answersSent = 0, refusals = 0;
     std::vector<std::pair<melonDS::u32, std::vector<melonDS::u8>>> ramWrites;   // writeRam, queued
+    // writeRam's bytes into RAM now: each frame, and again just before an answer goes out (a
+    // screen's tick() may ask for both in the same frame: the answer relies on the bytes)
+    void flushRamWrites(melonDS::NDS* nds);
     std::string saveFile;
     int saveSlotNow = 1;
     bool cgearOffer = false;             // the C-Gear's page may stand in for the touch screen now

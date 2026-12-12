@@ -12,6 +12,11 @@
       match, across every box, and the jump tiles count the matches per box;
       the PC switches on (a beam opening up) and off (an old TV) at the start and on Close.
 
+    Store mode (MenuPCStore.h): while the Pocket Dimension's store serves the live game, the
+    middle shows the store's Places in pages of 16 (then the Battle Box, then any game box still
+    holding Pokemon) in place of the game's boxes; "Sort" replaces the box options. The keys,
+    pages and the store steps (the game's half through the hand, then the store's) are there.
+
     The game's side (src/code/menu/pc_screen.h) runs our proc in place of the box app's (overlay
     255) when a PC's "Someone's PC" opens storage; every change is a command it carries out with the
     game's own box / party / Bag functions and the box app's rules. Its data (the mailbox's +0x40
@@ -30,6 +35,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QPainterPath>
 #include <algorithm>
 #include <array>
@@ -37,11 +43,13 @@
 #include <cstring>
 #include <deque>
 #include <map>
+#include <optional>
 
 #include "AffixScreens.h"
 #include "GameData.h"
 #include "MenuGadgets.h"
 #include "MenuIcons.h"
+#include "MenuPCStore.h"
 #include "MenuScroll.h"
 #include "NDS.h"
 #include "PanelStyle.h"
@@ -164,7 +172,7 @@ enum : int { HitCell = 0, HitParty = 100, HitAction = 200, HitPrev = 300, HitNex
              HitClose = 304, HitName = 305, HitOv = 1000 };
 enum Action : int { ActMove = 0, ActItem, ActMark, ActRelease, ActDetails, ActGame, ActCount };
 const char* ActionNames[ActCount] = {"Move", "Item", "Marking", "Release", "Details", "Game's PC"};
-enum Overlay : int { OvNone = 0, OvDetails, OvRelease, OvItem, OvMarks, OvOptions, OvSearch, OvSwap };
+enum Overlay : int { OvNone = 0, OvDetails, OvRelease, OvItem, OvMarks, OvOptions, OvSearch, OvSwap, OvSort };
 enum OptTab : int { TabJump = 0, TabRename, TabWallpaper };
 
 class MenuPC : public Menu
@@ -193,11 +201,21 @@ public:
             selected = -1; held = -1; overlay = OvNone; focus = HitCell; message.clear(); queue.clear();
             onAt = clock.elapsed(); offAt = -1; leaving = false; lastChanges = changesNow;
             dirty = true;
+            inFlight.reset(); confirmed = false; storeDirty = true; curPage = 0;
         }
+        hand = r.d32(PcData::OffHand);
+        battleBox = mode == ModeBattleBox ? 0 : r.d32(PcData::OffBattleBox);
         boxCount = open;
         if (changesNow != lastChanges)
         {
             lastChanges = changesNow;
+            if (inFlight && MenuReader::ram(hand))
+            {
+                // the game carried out the step's half: the hand as it left it (tick does the store's)
+                handAfter.assign(PcStore::RecordBytes, 0);
+                r.read(hand, handAfter.data(), PcStore::RecordBytes);
+                confirmed = true;
+            }
             const int kind = r.d8(PcData::OffLastKind), item = r.d16(PcData::OffLastItem);
             message = doneLine;
             if ((kind == 2 || kind == 3 || kind == 4) && item) message += QString(" The %1 went into the Bag.").arg(Db().itemName(item));
@@ -229,6 +247,13 @@ public:
                 left[i] = ReadMon(pr.data(), true);
             }
             leftCount = count;
+            for (int s = 0; s < PcStore::BattleBoxSlots; s++)
+            {
+                if (!MenuReader::ram(battleBox)) { bbMons[s] = Mon(); continue; }
+                r.read(battleBox + u32(s) * BoxedSize, raw.data(), BoxedSize);
+                bbMons[s] = ReadMon(raw.data(), false);
+            }
+            storePagesWanted = true;
             // a Pokemon picked up that isn't there any more (released, moved by an answer) is let go
             if (held >= 0 && !monAt(held)) held = -1;
             readBag(r);
@@ -269,10 +294,18 @@ public:
             host.answer(IronMailbox::Menu::CmdClose);
             return;
         }
-        if (!queue.empty() && offAt < 0)
+        storeTick(host);
+        if (!queue.empty() && offAt < 0 && !inFlight)
         {
             const Answer a = queue.front();
             queue.pop_front();
+            if (a.step && a.step->kind == PcStore::StepKind::Store) { finishStep(host, *a.step, {}, false); return; }
+            if (a.step)
+            {
+                // a step: the hand gets its record first (writeRam goes before the answer)
+                if (!a.step->lend.empty() && MenuReader::ram(hand)) host.writeRam(hand, a.step->lend);
+                inFlight = a.step;
+            }
             if (a.cmd == CmdPcGame || a.cmd == CmdPcBack) { leaving = true; if (a.cmd == CmdPcGame) host.showGameScreen(); }
             host.answer(a.cmd, a.a0, a.a1, a.a2);
         }
@@ -286,10 +319,13 @@ public:
 
     // ---- places ------------------------------------------------------------------------------------
     static int cellPlace(int box, int slot) { return box * 32 + slot; }
-    static bool isParty(int place) { return place >= int(PlaceParty); }
+    static bool isParty(int place) { return PcStore::isParty(place); }
     const Mon* monAt(int place) const
     {
-        if (place < 0) return nullptr;
+        if (place < 0 || PcStore::isSeat(place)) return nullptr;
+        if (PcStore::isMember(place)) { auto it = storeMons.find(PcStore::memberId(place)); return it == storeMons.end() ? nullptr : &it->second.mon; }
+        if (PcStore::isBattleBox(place)) { const Mon& m = bbMons[place - PcStore::PlaceBattleBox]; return m.valid ? &m : nullptr; }
+        if (place >= int(PcStore::PlaceBattleBox)) return nullptr;
         if (isParty(place)) { const int i = place - PlaceParty; return i < 6 && left[i].valid ? &left[i] : nullptr; }
         const int b = place >> 5, s = place & 31;
         return b < Boxes && s < Slots && boxes[b][s].valid ? &boxes[b][s] : nullptr;
@@ -301,11 +337,12 @@ public:
     }
     int placeOfHit(int hit) const
     {
-        if (hit >= HitCell && hit < HitCell + Slots) return cellPlace(curBox, hit - HitCell);
+        if (hit >= HitCell && hit < HitCell + Slots) return store ? storeCell(hit - HitCell) : cellPlace(curBox, hit - HitCell);
         if (hit >= HitParty && hit < HitParty + 6) return int(PlaceParty) + hit - HitParty;
         return -1;
     }
-    void send(u16 cmd, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0) { queue.push_back({cmd, a0, a1, a2}); }
+    void send(u16 cmd, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0) { queue.push_back({cmd, a0, a1, a2, std::nullopt}); }
+    void sendStep(PcStore::Step st) { queue.push_back({st.cmd, st.a0, st.a1, st.a2, std::move(st)}); }
 
     // ---- search ------------------------------------------------------------------------------------
     bool searching() const { return !searchText.isEmpty() || searchTier >= 0 || searchType >= 0; }
@@ -327,6 +364,223 @@ public:
     int matchesIn(int b) const { int n = 0; for (const Mon& m : boxes[b]) n += matches(m) ? 1 : 0; return n; }
     int monsIn(int b) const { int n = 0; for (const Mon& m : boxes[b]) n += m.valid ? 1 : 0; return n; }
 
+
+    // ---- Store mode (MenuPCStore.h) ------------------------------------------------------------
+    // The store's view, again when it changed (a step, a new opening) and now and then (the
+    // link's `serving` can change while the page is up: the store then stands down)
+    void storeTick(MenuHost& host)
+    {
+        if (confirmed && inFlight)
+        {
+            const PcStore::Step st = *inFlight;
+            finishStep(host, st, handAfter, ReadMon(handAfter.data(), false).valid);
+            inFlight.reset();
+            confirmed = false;
+        }
+        if (++storeRefresh >= 120) { storeRefresh = 0; storeDirty = true; }
+        if (storeDirty)
+        {
+            storeDirty = false;
+            readStore(host.storeView());
+        }
+        if (storePagesWanted) { storePagesWanted = false; buildStorePages(); }
+    }
+    void readStore(const QJsonObject& v)
+    {
+        const bool was = store;
+        store = v["serving"].toBool();
+        if (!store) { storeMons.clear(); places.clear(); pages.clear(); if (was) { selected = held = -1; } return; }
+        if (!was) { selected = held = -1; curPage = 0; }
+        order = PcStore::orderNumber(v["order"].toString());
+        places.clear();
+        for (const auto& pv : v["places"].toArray())
+        {
+            const QJsonObject o = pv.toObject();
+            places.push_back({o["kind"].toString(), o["capacity"].toInt(), o["count"].toInt()});
+        }
+        storeMons.clear();
+        int arrival = 0;
+        for (const auto& mv : v["members"].toArray())
+        {
+            const QJsonObject o = mv.toObject();
+            StoreMon sm;
+            sm.place = o["place"].toInt();
+            sm.arrival = arrival++;
+            sm.rec = PcStore::unhex(o["mon"].toString());
+            if (int(sm.rec.size()) != BoxedSize) continue;
+            sm.mon = ReadMon(sm.rec.data(), false);
+            storeMons[u32(o["id"].toDouble())] = std::move(sm);
+        }
+        // a Pokemon picked up that left the store is let go
+        if (held >= 0 && !monAt(held)) held = -1;
+        storePagesWanted = true;
+        redrawWanted = true;
+    }
+    // Each Place's members in the order shown (the order never moves anyone in the store)
+    void buildStorePages()
+    {
+        if (!store) return;
+        placeKeys.assign(places.size(), {});
+        for (const auto& [id, sm] : storeMons)
+            if (sm.place < int(places.size())) placeKeys[sm.place].push_back(PcStore::memberKey(id));
+        auto smOf = [&](int key) -> const StoreMon& { return storeMons.at(PcStore::memberId(key)); };
+        for (auto& keys : placeKeys)
+            std::stable_sort(keys.begin(), keys.end(), [&](int a, int b) {
+                const StoreMon &x = smOf(a), &y = smOf(b);
+                switch (order)
+                {
+                case 1: if (x.mon.species != y.mon.species) return x.mon.species < y.mon.species; break;
+                case 2: if (x.mon.level != y.mon.level) return x.mon.level > y.mon.level; break;
+                case 3:
+                {
+                    const int tx = x.mon.egg ? 99 : Db().typesOf(x.mon.species)[0], ty = y.mon.egg ? 99 : Db().typesOf(y.mon.species)[0];
+                    if (tx != ty) return tx < ty;
+                    if (x.mon.species != y.mon.species) return x.mon.species < y.mon.species;
+                    break;
+                }
+                case 4:
+                {
+                    const int c = monName(x.mon).compare(monName(y.mon), Qt::CaseInsensitive);
+                    if (c != 0) return c < 0;
+                    break;
+                }
+                default: break;
+                }
+                return x.arrival < y.arrival;
+            });
+        std::vector<int> waiting;
+        for (int b = 0; b < boxCount; b++) if (monsIn(b) > 0) waiting.push_back(b);
+        const PcStore::Page was = curPage < int(pages.size()) ? pages[curPage] : PcStore::Page{};
+        pages = PcStore::buildPages(places, mode != ModeBattleBox && MenuReader::ram(battleBox), waiting);
+        // the same page stays up when the pages change around it (a Place grew a page, a box emptied)
+        int keep = -1;
+        for (int i = 0; i < int(pages.size()); i++) if (pages[i].same(was)) keep = i;
+        curPage = keep >= 0 ? keep : std::clamp(curPage, 0, std::max(0, int(pages.size()) - 1));
+        redrawWanted = true;
+    }
+    const PcStore::Page* page() const { return curPage < int(pages.size()) ? &pages[curPage] : nullptr; }
+    // the key in a cell of the page shown (-1: none, or a seat past the Place's capacity)
+    int storeCell(int cell) const
+    {
+        const PcStore::Page* pg = page();
+        if (!pg || cell >= pg->cells()) return -1;
+        switch (pg->kind)
+        {
+        case PcStore::PageKind::Place: return PcStore::placeCell(*pg, places[pg->which], placeKeys[pg->which], cell);
+        case PcStore::PageKind::BattleBox: return int(PcStore::PlaceBattleBox) + cell;
+        case PcStore::PageKind::GameBox: return cellPlace(pg->which, cell);
+        }
+        return -1;
+    }
+    // the Place a key lives in (-1: not the store's)
+    int placeOfKey(int key) const
+    {
+        if (PcStore::isSeat(key)) return PcStore::seatPlace(key);
+        if (PcStore::isMember(key)) { auto it = storeMons.find(PcStore::memberId(key)); return it == storeMons.end() ? -1 : it->second.place; }
+        return -1;
+    }
+    bool placeHasRoom(int p) const { return p >= 0 && p < int(places.size()) && places[p].count < places[p].capacity; }
+    QString placeLabel(int p) const { return p >= 0 && p < int(places.size()) ? PcStore::placeName(places[p].kind) : QString("That Place"); }
+    void finishStep(MenuHost& host, const PcStore::Step& st, const std::vector<u8>& handNow, bool handHolds)
+    {
+        const QJsonObject change = PcStore::storeHalf(st, handNow, handHolds);
+        storeDirty = true;
+        redrawWanted = true;
+        if (change.isEmpty())
+        {
+            if (st.kind == PcStore::StepKind::Edit)
+            {
+                fprintf(stderr, "Duotone: pc page: the hand didn't hold member %u after the game's change: the store left as it was\n", st.id);
+                message = "The change didn't reach the Pocket Dimension: nothing was changed there.";
+                doneLine.clear();
+            }
+            return;
+        }
+        const QJsonObject a = host.storeChange(change);
+        if (a["ok"].toBool()) { if (st.kind == PcStore::StepKind::Store) message = st.done; return; }
+        const QString why = a["error"].toString();
+        fprintf(stderr, "Duotone: pc page: the store refused %s: %s\n", QJsonDocument(change).toJson(QJsonDocument::Compact).constData(), why.toUtf8().constData());
+        if (st.kind == PcStore::StepKind::In && st.back >= 0)
+        {
+            // no room after all: the game gets it back where it came from
+            send(CmdPcMove, PcStore::PlaceHand, u32(st.back));
+            message = why == "store_full" ? QString("The Pocket Dimension is full.") : QString("%1 has no room.").arg(placeLabel(st.place));
+        }
+        else if (st.kind == PcStore::StepKind::Store) message = why == "no_room" ? QString("%1 has no room.").arg(placeLabel(st.place)) : QString("That didn't work (%1).").arg(why);
+        else message = QString("The store didn't follow (%1). Nothing was lost; tell the team.").arg(why);
+        doneLine.clear();
+    }
+    // A command on the picked Pokemon: a stored one goes through the hand (Edit / Release)
+    void sendOn(u16 cmd, int key, u32 a1 = 0, u32 a2 = 0)
+    {
+        if (!PcStore::isMember(key)) { send(cmd, u32(key), a1, a2); return; }
+        const auto it = storeMons.find(PcStore::memberId(key));
+        if (it == storeMons.end()) return;
+        PcStore::Step st;
+        st.kind = cmd == CmdPcRelease ? PcStore::StepKind::Release : PcStore::StepKind::Edit;
+        st.id = it->first;
+        st.cmd = cmd; st.a0 = PcStore::PlaceHand; st.a1 = a1; st.a2 = a2;
+        st.lend = it->second.rec;
+        sendStep(std::move(st));
+    }
+    // A move in Store mode (the steps: MenuPCStore.h). false = refused (message says why).
+    bool storeMove(int from, int to)
+    {
+        const int toPlace = placeOfKey(to), fromPlace = placeOfKey(from);
+        if (PcStore::isMember(from))
+        {
+            if (PcStore::isGame(to))
+            {
+                // out to the party / the Battle Box (a Pokemon there comes back in its place)
+                PcStore::Step st;
+                st.kind = PcStore::StepKind::Out;
+                st.id = PcStore::memberId(from);
+                st.cmd = CmdPcMove; st.a0 = PcStore::PlaceHand; st.a1 = u32(to);
+                st.lend = storeMons.at(st.id).rec;
+                sendStep(std::move(st));
+                return true;
+            }
+            if (toPlace < 0 || toPlace == fromPlace) return false;
+            if (!placeHasRoom(toPlace)) { message = QString("%1 has no room.").arg(placeLabel(toPlace)); return false; }
+            PcStore::Step st;
+            st.id = PcStore::memberId(from);
+            st.place = toPlace;
+            st.change = {{"do", "move"}, {"id", double(st.id)}, {"place", toPlace}};
+            st.done = doneLine;
+            doneLine.clear();
+            sendStep(std::move(st));
+            return true;
+        }
+        if (!PcStore::isGame(from)) return false;
+        if (PcStore::isMember(to)) return storeMove(to, from);   // a swap with a stored Pokemon: it comes out
+        if (PcStore::isSeat(to))
+        {
+            if (!placeHasRoom(toPlace)) { message = QString("%1 has no room.").arg(placeLabel(toPlace)); return false; }
+            PcStore::Step st;
+            st.kind = PcStore::StepKind::In;
+            st.place = toPlace;
+            st.back = from;
+            st.cmd = CmdPcMove; st.a0 = u32(from); st.a1 = PcStore::PlaceHand;
+            sendStep(std::move(st));
+            return true;
+        }
+        if (PcStore::isGame(to)) { send(CmdPcMove, u32(from), u32(to)); return true; }
+        return false;
+    }
+    void changePage(MenuHost& host, int to)
+    {
+        const int n = std::max(1, int(pages.size()));
+        curPage = ((to % n) + n) % n;
+        host.redraw();
+    }
+    void setOrder(int o)
+    {
+        PcStore::Step st;
+        st.change = {{"do", "order"}, {"order", PcStore::OrderKeys[o]}};
+        st.done = QString("Sorted by %1.").arg(PcStore::OrderNames[o]);
+        sendStep(std::move(st));
+    }
+
     // ---- layout ------------------------------------------------------------------------------------
     struct Layout
     {
@@ -334,6 +588,7 @@ public:
         QRectF leftPanel, mid, right, header, prev, next, name, search, options, grid;
         QRectF party[6], cells[Slots], actions[ActCount], details;
         QRectF dialog;
+        int cellCount = Slots;
     };
     Layout layout(const Canvas& c) const
     {
@@ -353,9 +608,13 @@ public:
         L.next = QRectF(L.search.left() - c.u(8) - bw, L.header.top(), bw, hh);
         L.name = QRectF(L.prev.right() + c.u(6), L.header.top(), L.next.left() - c.u(6) - L.prev.right() - c.u(6), hh);
         L.grid = QRectF(L.mid.left(), L.header.bottom() + c.u(10), L.mid.width(), L.mid.bottom() - L.header.bottom() - c.u(10));
-        const qreal cw = L.grid.width() / Cols, ch = L.grid.height() / Rows, inset = c.u(4);
-        for (int s = 0; s < Slots; s++)
-            L.cells[s] = QRectF(L.grid.left() + (s % Cols) * cw + inset, L.grid.top() + (s / Cols) * ch + inset, cw - 2 * inset, ch - 2 * inset);
+        // the grid's shape: a game box's 6 x 5, or the Store mode page's (MenuPCStore.h Page)
+        const PcStore::Page* pg = store ? page() : nullptr;
+        const int cols = pg ? pg->cols() : Cols, rows = pg ? pg->rows() : Rows;
+        L.cellCount = cols * rows;
+        const qreal cw = L.grid.width() / cols, ch = L.grid.height() / rows, inset = c.u(4);
+        for (int s = 0; s < L.cellCount; s++)
+            L.cells[s] = QRectF(L.grid.left() + (s % cols) * cw + inset, L.grid.top() + (s / cols) * ch + inset, cw - 2 * inset, ch - 2 * inset);
         // the party: a title row, then six rows
         const qreal top = L.leftPanel.top() + c.u(34), rh = (L.leftPanel.bottom() - top) / 6;
         for (int i = 0; i < 6; i++) L.party[i] = QRectF(L.leftPanel.left() + c.u(6), top + i * rh + c.u(3), L.leftPanel.width() - c.u(12), rh - c.u(6));
@@ -444,8 +703,10 @@ public:
     void paintPage(QPainter& p, const Canvas& c, MenuHost& host, const Theme& t, const Layout& L, bool keep)
     {
         const Mon* sel = monAt(selected);
+        const QString who = playerName.isEmpty() ? QString("Someone's PC") : playerName + "'s Pokemon";
         const QString sub = mode == ModeBattleBox ? QString("Battle Box%1").arg(locked ? " · locked" : "")
-                                                   : QString("%1 · %2 of %3 boxes").arg(playerName.isEmpty() ? QString("Someone's PC") : playerName + "'s Pokemon").arg(curBox + 1).arg(boxCount);
+                            : store ? QString("%1 · the Pocket Dimension · page %2 of %3").arg(who).arg(curPage + 1).arg(std::max<int>(1, pages.size()))
+                                    : QString("%1 · %2 of %3 boxes").arg(who).arg(curBox + 1).arg(boxCount);
         QString msg = message;
         if (msg.isEmpty())
         {
@@ -470,15 +731,15 @@ public:
             const int place = int(PlaceParty) + i;
             const QRectF r = L.party[i];
             if (keep) hits.push_back({HitParty + i, r});
-            paintSlot(p, c, t, r, place, true);
+            paintSlot(p, c, t, r, place, true, HitParty + i);
         }
 
         // ---- the box
-        const Wall& wall = Walls[walls[curBox]];
+        const Wall& wall = Walls[store ? storeWall() : walls[curBox]];
         Button(p, c, L.prev, t, "◀", true, focus == HitPrev && padShown);
         Button(p, c, L.next, t, "▶", true, focus == HitNext && padShown);
         Button(p, c, L.search, t, searching() ? "Search •" : "Search", true, (focus == HitSearch && padShown) || overlay == OvSearch, false, 15);
-        Button(p, c, L.options, t, "Box ▾", true, (focus == HitOptions && padShown) || overlay == OvOptions, false, 15);
+        Button(p, c, L.options, t, store ? "Sort ▾" : "Box ▾", true, (focus == HitOptions && padShown) || overlay == OvOptions, false, 15);
         {
             p.save();
             p.setRenderHint(QPainter::Antialiasing);
@@ -492,8 +753,8 @@ public:
             p.drawPath(path);
             p.restore();
             Font(p, c, 18);
-            const int n = monsIn(curBox);
-            Text(p, L.name, Qt::AlignCenter, QString("%1  ·  %2/30").arg(names[curBox]).arg(n), White);
+            if (store) paintPageName(p, c, t, L.name);
+            else Text(p, L.name, Qt::AlignCenter, QString("%1  ·  %2/30").arg(names[curBox]).arg(monsIn(curBox)), White);
             if (focus == HitName && padShown) Focus(p, c, L.name, c.u(10), t);
         }
         if (keep) { hits.push_back({HitPrev, L.prev}); hits.push_back({HitNext, L.next}); hits.push_back({HitName, L.name});
@@ -527,10 +788,12 @@ public:
             p.drawPath(path);
             p.restore();
         }
-        for (int s = 0; s < Slots; s++)
+        for (int s = 0; s < L.cellCount; s++)
         {
             if (keep) hits.push_back({HitCell + s, L.cells[s]});
-            paintSlot(p, c, t, L.cells[s], cellPlace(curBox, s), false);
+            const int key = store ? storeCell(s) : cellPlace(curBox, s);
+            if (key < 0) { paintPastCapacity(p, c, L.cells[s]); continue; }
+            paintSlot(p, c, t, L.cells[s], key, false, HitCell + s);
         }
 
         // ---- the details and the actions
@@ -575,8 +838,65 @@ public:
     QRectF rectOf(const Layout& L, int place) const
     {
         if (isParty(place)) return L.party[place - PlaceParty];
+        if (store)
+        {
+            for (int s = 0; s < L.cellCount; s++) if (storeCell(s) == place) return L.cells[s];
+            return QRectF();
+        }
         if ((place >> 5) != curBox) return QRectF();
         return L.cells[place & 31];
+    }
+
+    // Store mode: the page's name on the pill ("Meadow · 2 of 4"), its count against the room
+    // (in the warning colour when over: decision 3)
+    void paintPageName(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r)
+    {
+        const PcStore::Page* pg = page();
+        if (!pg) { Text(p, r, Qt::AlignCenter, "The Pocket Dimension", White); return; }
+        QString name, count;
+        bool over = false;
+        if (pg->kind == PcStore::PageKind::Place)
+        {
+            const PcStore::Place& pl = places[pg->which];
+            name = pg->of > 1 ? QString("%1 · %2 of %3").arg(PcStore::placeName(pl.kind)).arg(pg->index + 1).arg(pg->of) : PcStore::placeName(pl.kind);
+            count = QString("%1 / %2").arg(pl.count).arg(pl.capacity);
+            over = pl.count > pl.capacity;
+        }
+        else if (pg->kind == PcStore::PageKind::BattleBox)
+        {
+            int n = 0;
+            for (const Mon& m : bbMons) n += m.valid ? 1 : 0;
+            name = locked ? QString("Battle Box · locked") : QString("Battle Box");
+            count = QString("%1 / 6").arg(n);
+        }
+        else
+        {
+            name = QString("%1 · waiting to move in").arg(names[pg->which]);
+            count = QString("%1").arg(monsIn(pg->which));
+        }
+        const QRectF in = r.adjusted(c.u(14), 0, -c.u(14), 0);
+        Text(p, in, Qt::AlignLeft | Qt::AlignVCenter, name, White);
+        Text(p, in, Qt::AlignRight | Qt::AlignVCenter, count, over ? Duo::Amber : White);
+        (void)t;
+    }
+    // the wallpaper of the page shown: a Place's kind has its own (the Meadow: Forest)
+    int storeWall() const
+    {
+        const PcStore::Page* pg = page();
+        if (!pg) return 15;
+        if (pg->kind == PcStore::PageKind::GameBox) return walls[pg->which];
+        if (pg->kind == PcStore::PageKind::BattleBox) return 12;
+        return places[pg->which].kind == "meadow" ? 0 : 15;
+    }
+    // a seat past a Place's capacity (its page goes on to a multiple of 16): greyed
+    void paintPastCapacity(QPainter& p, const Canvas& c, const QRectF& r)
+    {
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.fillPath(path_(r, c.u(12)), QColor(6, 8, 12, 150));
+        p.setPen(QPen(QColor(255, 255, 255, 30), c.u(1), Qt::DashLine));
+        p.drawPath(path_(r.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), c.u(10)));
+        p.restore();
     }
 
     static void drawEgg(QPainter& p, const QRectF& r)
@@ -594,11 +914,10 @@ public:
     }
 
     // one place: a box space or a party row
-    void paintSlot(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int place, bool row)
+    void paintSlot(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int place, bool row, int hit)
     {
         const Mon* m = monAt(place);
         const bool isSel = place == selected, isHeld = place == held;
-        const int hit = isParty(place) ? HitParty + (place - PlaceParty) : HitCell + (place & 31);
         const bool dim = searching() && !(m && matches(*m));
         p.save();
         if (dim && m) p.setOpacity(0.28);
@@ -965,6 +1284,36 @@ public:
             bottomButtons(bs, optTab == TabRename ? 7 : 1);
             return;
         }
+        if (overlay == OvSort)
+        {
+            Font(p, c, 20);
+            Text(p, QRectF(in.left(), in.top(), in.width(), c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, "Show each Place by", t.title);
+            const qreal ow = (in.width() - 4 * c.u(8)) / 5;
+            for (int o = 0; o < 5; o++)
+            {
+                const QRectF r(in.left() + o * (ow + c.u(8)), in.top() + c.u(40), ow, bh);
+                Button(p, c, r, t, PcStore::OrderNames[o], true, (padShown && ovFocus == 500 + o) || order == o, order == o, c.phone ? 16 : 14);
+                if (keep) hits.push_back({HitOv + 500 + o, r});
+            }
+            Font(p, c, 12);
+            Text(p, QRectF(in.left(), in.top() + c.u(48) + bh, in.width(), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter,
+                 "Only how they're shown: nobody moves.", t.textDim);
+            // the pages, to jump to
+            const QRectF body(in.left(), in.top() + c.u(80) + bh, in.width(), in.height() - c.u(90) - 2 * bh);
+            const int cols = 6;
+            const qreal cw = body.width() / cols, ch = std::min(c.u(c.phone ? 60 : 50), body.height() / 4);
+            for (int i = 0; i < int(pages.size()) && i < 24; i++)
+            {
+                const PcStore::Page& pg = pages[i];
+                const QRectF r(body.left() + (i % cols) * cw + c.u(3), body.top() + (i / cols) * ch + c.u(3), cw - c.u(6), ch - c.u(6));
+                const QString label = pg.kind == PcStore::PageKind::Place ? (pg.of > 1 ? QString("%1 %2").arg(PcStore::placeName(places[pg.which].kind)).arg(pg.index + 1) : PcStore::placeName(places[pg.which].kind))
+                                      : pg.kind == PcStore::PageKind::BattleBox ? QString("Battle Box") : names[pg.which];
+                Button(p, c, r, t, label, true, (padShown && ovFocus == 600 + i) || i == curPage, false, 12);
+                if (keep) hits.push_back({HitOv + 600 + i, r});
+            }
+            bottomButtons({{1, "Done"}}, 1);
+            return;
+        }
         if (overlay == OvSearch)
         {
             Font(p, c, 20);
@@ -1087,8 +1436,11 @@ public:
         const Mon* m = monAt(from);
         if (!m || from == to) return;
         const Mon* other = monAt(to);
-        doneLine = other ? QString("%1 and %2 swapped places.").arg(monName(*m)).arg(monName(*other)) : QString("Moved %1.").arg(monName(*m));
-        send(CmdPcMove, u32(from), u32(to));
+        doneLine = other ? QString("%1 and %2 swapped places.").arg(monName(*m)).arg(monName(*other))
+                         : PcStore::isSeat(to) || (PcStore::isMember(from) && !PcStore::isGame(to)) ? QString("%1 went to %2.").arg(monName(*m)).arg(placeLabel(placeOfKey(to)))
+                                                 : QString("Moved %1.").arg(monName(*m));
+        if (store) { if (!storeMove(from, to)) { doneLine.clear(); return; } }
+        else send(CmdPcMove, u32(from), u32(to));
         // the one moved stays picked where it lands (into an empty party row: the party's end)
         selected = isParty(to) && !other ? int(PlaceParty) + std::min(isParty(from) ? leftCount - 1 : leftCount, 5) : to;
     }
@@ -1108,6 +1460,7 @@ public:
     }
     void changeBox(MenuHost& host, int b)
     {
+        if (store) { changePage(host, b); return; }
         curBox = ((b % boxCount) + boxCount) % boxCount;
         send(CmdPcBox, u32(curBox));
         host.redraw();
@@ -1124,32 +1477,32 @@ public:
         const Mon* m = monAt(selected);
         if (overlay == OvRelease)
         {
-            if (id == 2 && m) { doneLine = QString("%1 was released. Bye-bye, %1!").arg(monName(*m)); send(CmdPcRelease, u32(selected)); }
+            if (id == 2 && m) { doneLine = QString("%1 was released. Bye-bye, %1!").arg(monName(*m)); sendOn(CmdPcRelease, selected); }
             if (id == 1 || id == 2) overlay = OvNone;
         }
         else if (overlay == OvSwap)
         {
-            if (id == 2 && m) { doneLine = QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(giveItem)); send(CmdPcGive, u32(selected), u32(giveItem), 1); }
+            if (id == 2 && m) { doneLine = QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(giveItem)); sendOn(CmdPcGive, selected, u32(giveItem), 1); }
             if (id == 1 || id == 2) overlay = OvNone;
         }
         else if (overlay == OvDetails) { if (id == 1) overlay = OvNone; }
         else if (overlay == OvMarks)
         {
             if (id >= 10 && id < 16) markDraft ^= 1 << (id - 10);
-            if (id == 2 && m) { doneLine = "Markings changed."; send(CmdPcMark, u32(selected), u32(markDraft)); }
+            if (id == 2 && m) { doneLine = "Markings changed."; sendOn(CmdPcMark, selected, u32(markDraft)); }
             if (id == 1 || id == 2) overlay = OvNone;
         }
         else if (overlay == OvItem)
         {
             if (id == 1) overlay = OvNone;
-            if (id == 2 && m && m->item) { doneLine = QString("Took the %1 from %2.").arg(Db().itemName(m->item)).arg(monName(*m)); send(CmdPcTake, u32(selected)); overlay = OvNone; }
+            if (id == 2 && m && m->item) { doneLine = QString("Took the %1 from %2.").arg(Db().itemName(m->item)).arg(monName(*m)); sendOn(CmdPcTake, selected); overlay = OvNone; }
             if (id == 3) itemScroll.wheel(-1);
             if (id == 4) itemScroll.wheel(1);
             if (id >= 100 && id - 100 < int(bagItems.size()) && m)
             {
                 giveItem = bagItems[id - 100].first;
                 doneLine = QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(giveItem));
-                send(CmdPcGive, u32(selected), u32(giveItem), 0);
+                sendOn(CmdPcGive, selected, u32(giveItem), 0);
                 overlay = OvNone;
             }
         }
@@ -1169,6 +1522,12 @@ public:
             if (id == 5) lower = !lower;
             if (id == 6) nameDraft.chop(1);
             if (id == 7) saveName();
+        }
+        else if (overlay == OvSort)
+        {
+            if (id == 1) overlay = OvNone;
+            if (id >= 500 && id < 505) { setOrder(id - 500); overlay = OvNone; }
+            if (id >= 600 && id < 600 + int(pages.size())) { changePage(host, id - 600); overlay = OvNone; }
         }
         else if (overlay == OvSearch)
         {
@@ -1249,8 +1608,9 @@ public:
             return;
         }
         if (a >= HitAction && a < HitAction + ActCount) { action(host, a - HitAction); return; }
-        if (a == HitPrev) changeBox(host, curBox - 1);
-        else if (a == HitNext) changeBox(host, curBox + 1);
+        if (a == HitPrev) changeBox(host, (store ? curPage : curBox) - 1);
+        else if (a == HitNext) changeBox(host, (store ? curPage : curBox) + 1);
+        else if (store && (a == HitName || a == HitOptions)) { overlay = OvSort; ovFocus = 500 + order; }
         else if (a == HitName) { overlay = OvOptions; optTab = TabJump; ovFocus = 200 + curBox; }
         else if (a == HitSearch) { overlay = OvSearch; ovFocus = 1; }
         else if (a == HitOptions) { overlay = OvOptions; ovFocus = 20 + optTab; if (optTab == TabRename) nameDraft = names[curBox].left(8); }
@@ -1260,7 +1620,7 @@ public:
     void wheel(MenuHost& host, int steps) override
     {
         if (overlay == OvItem) itemScroll.wheel(steps);
-        else if (overlay == OvNone) changeBox(host, curBox + (steps > 0 ? 1 : -1));
+        else if (overlay == OvNone) changeBox(host, (store ? curPage : curBox) + (steps > 0 ? 1 : -1));
         host.redraw();
     }
     bool key(MenuHost& host, int qtKey, const QString& text) override
@@ -1310,9 +1670,9 @@ public:
             host.redraw();
             return;
         }
-        if (pd.l || pd.r) { changeBox(host, curBox + (pd.r ? 1 : -1)); return; }
+        if (pd.l || pd.r) { changeBox(host, (store ? curPage : curBox) + (pd.r ? 1 : -1)); return; }
         if (pd.y) { overlay = OvSearch; ovFocus = 1; host.redraw(); return; }
-        if (pd.start) { overlay = OvOptions; ovFocus = 20 + optTab; host.redraw(); return; }
+        if (pd.start) { if (store) { overlay = OvSort; ovFocus = 500 + order; } else { overlay = OvOptions; ovFocus = 20 + optTab; } host.redraw(); return; }
         if (pd.x) { if (monAt(selected)) { overlay = OvDetails; ovFocus = 1; } host.redraw(); return; }
         if (pd.select) { send(CmdPcGame); return; }
         if (pd.b)
@@ -1349,9 +1709,10 @@ public:
                 else selected = place;
             }
             else if (focus >= HitAction && focus < HitAction + ActCount) action(host, focus - HitAction);
-            else if (focus == HitPrev) changeBox(host, curBox - 1);
-            else if (focus == HitNext) changeBox(host, curBox + 1);
+            else if (focus == HitPrev) changeBox(host, (store ? curPage : curBox) - 1);
+            else if (focus == HitNext) changeBox(host, (store ? curPage : curBox) + 1);
             else if (focus == HitSearch) { overlay = OvSearch; ovFocus = 1; }
+            else if (store && (focus == HitOptions || focus == HitName)) { overlay = OvSort; ovFocus = 500 + order; }
             else if (focus == HitOptions || focus == HitName) { overlay = OvOptions; ovFocus = 20 + optTab; }
             else if (focus == HitClose) close(host);
             host.redraw();
@@ -1361,6 +1722,8 @@ public:
     void refused(int why) override
     {
         doneLine.clear();
+        inFlight.reset();   // (the game did nothing: the store does nothing)
+        confirmed = false;
         const Mon* m = monAt(selected);
         switch (why)
         {
@@ -1411,12 +1774,40 @@ public:
         QJsonArray bagJ;
         for (const auto& [it, n] : bagItems) bagJ.append(QJsonArray{it, n});
         o["bag"] = bagJ;
+        o["store"] = storeState(monJson);
+        return o;
+    }
+    // Store mode for tests: the page shown (its cells' keys and Pokemon), the Places, the pages,
+    // every member (id, Place, Pokemon) and the step in flight
+    template <class MonJson> QJsonValue storeState(const MonJson& monJson) const
+    {
+        if (!store) return QJsonValue();
+        QJsonObject o{{"page", curPage}, {"order", PcStore::OrderKeys[order]}, {"in_flight", inFlight.has_value()}};
+        QJsonArray pl, pg, cellsJ, members;
+        for (const auto& p : places) pl.append(QJsonObject{{"kind", p.kind}, {"capacity", p.capacity}, {"count", p.count}});
+        const char* kinds[3] = {"place", "battle_box", "game_box"};
+        for (const auto& p : pages) pg.append(QJsonObject{{"kind", kinds[int(p.kind)]}, {"which", p.which}, {"index", p.index}, {"of", p.of}});
+        if (const PcStore::Page* now = page())
+            for (int s = 0; s < now->cells(); s++)
+            {
+                const int key = storeCell(s);
+                const Mon* m = monAt(key);
+                cellsJ.append(QJsonObject{{"key", key}, {"mon", m ? QJsonValue(monJson(*m)) : QJsonValue()}});
+            }
+        for (const auto& [id, sm] : storeMons)
+            members.append(QJsonObject{{"id", double(id)}, {"key", PcStore::memberKey(id)}, {"place", sm.place}, {"mon", monJson(sm.mon)}});
+        o["places"] = pl;
+        o["pages"] = pg;
+        o["cells"] = cellsJ;
+        o["members"] = members;
         return o;
     }
     // menu_act: {"act": "tap", "id": hit id} (as a tap, through the same code), {"act": "move", "from", "to"},
     // {"act": "release" | "take", "place"}, {"act": "give", "place", "item", "swap"}, {"act": "mark", "place", "marks"},
     // {"act": "rename", "box", "name"}, {"act": "wallpaper", "box", "wallpaper"}, {"act": "box", "to"},
-    // {"act": "search", "text", "tier", "type"}, {"act": "close" | "back" | "game"}
+    // {"act": "search", "text", "tier", "type"}, {"act": "close" | "back" | "game"};
+    // Store mode (places are keys: MenuPCStore.h; state's "store"): {"act": "page", "to"},
+    // {"act": "order", "order": "arrival" | "dex" | "level" | "type" | "name"}
     QString act(MenuHost& host, const QJsonObject& a) override
     {
         const QString w = a["act"].toString();
@@ -1461,18 +1852,21 @@ public:
             lift(host, r1.center(), r2.center());
             return {};
         }
-        if (w == "move") { send(CmdPcMove, place("from"), place("to")); return {}; }
+        // (Store mode: keys, MenuPCStore.h; a move goes through the store steps as a drag would)
+        if (w == "move") { if (store) { moveTo(a["from"].toInt(), a["to"].toInt()); return {}; } send(CmdPcMove, place("from"), place("to")); return {}; }
         // (these pick the place first, as a tap would: a refusal's question (the swap) is about it)
-        if (w == "release") { selected = int(place("place")); held = -1; send(CmdPcRelease, place("place")); return {}; }
-        if (w == "take") { selected = int(place("place")); send(CmdPcTake, place("place")); return {}; }
+        if (w == "release") { selected = int(place("place")); held = -1; sendOn(CmdPcRelease, selected); return {}; }
+        if (w == "take") { selected = int(place("place")); sendOn(CmdPcTake, selected); return {}; }
         if (w == "give")
         {
             selected = int(place("place"));
             giveItem = a["item"].toInt();
-            send(CmdPcGive, place("place"), u32(giveItem), a["swap"].toBool() ? 1 : 0);
+            sendOn(CmdPcGive, selected, u32(giveItem), a["swap"].toBool() ? 1 : 0);
             return {};
         }
-        if (w == "mark") { send(CmdPcMark, place("place"), u32(a["marks"].toInt())); return {}; }
+        if (w == "mark") { sendOn(CmdPcMark, int(place("place")), u32(a["marks"].toInt())); return {}; }
+        if (w == "page") { changePage(host, a["to"].toInt()); return {}; }
+        if (w == "order") { const int o = PcStore::orderNumber(a["order"].toString()); if (!store || PcStore::OrderKeys[o] != a["order"].toString()) return "no Store, or no such order"; setOrder(o); return {}; }
         if (w == "rename") { curBox = std::clamp(a["box"].toInt(curBox), 0, boxCount - 1); nameDraft = a["name"].toString(); saveName(); return {}; }
         if (w == "wallpaper") { send(CmdPcWallpaper, u32(a["box"].toInt(curBox)), u32(a["wallpaper"].toInt())); return {}; }
         if (w == "box") { changeBox(host, a["to"].toInt()); return {}; }
@@ -1481,11 +1875,11 @@ public:
         if (w == "close") { close(host); return {}; }
         if (w == "back") { send(CmdPcBack); return {}; }
         if (w == "game") { send(CmdPcGame); return {}; }
-        return "unknown act (tap, hold, drag, move, release, take, give, mark, rename, wallpaper, box, search, overlay, close, back, game)";
+        return "unknown act (tap, hold, drag, move, release, take, give, mark, rename, wallpaper, box, page, order, search, overlay, close, back, game)";
     }
 
 private:
-    struct Answer { u16 cmd; u32 a0, a1, a2; };
+    struct Answer { u16 cmd; u32 a0, a1, a2; std::optional<PcStore::Step> step; };
     std::array<std::array<Mon, Slots>, Boxes> boxes{};
     std::array<Mon, 6> left{};
     std::array<QString, Boxes> names{};
@@ -1511,6 +1905,19 @@ private:
     QSize keptSize;        // the window's size (logical) at the last painting that kept its places (act's repaint)
     QElapsedTimer clock;
     std::deque<Answer> queue;
+    // Store mode (MenuPCStore.h)
+    struct StoreMon { Mon mon; int place = 0, arrival = 0; std::vector<u8> rec; };
+    bool store = false;                    // the store's Places are shown (duo_pocket_view's serving)
+    std::map<u32, StoreMon> storeMons;     // by member id
+    std::vector<PcStore::Place> places;
+    std::vector<std::vector<int>> placeKeys;   // each Place's members' keys, in the order shown
+    std::vector<PcStore::Page> pages;
+    int curPage = 0, order = 0, storeRefresh = 0;
+    bool storeDirty = true, storePagesWanted = false, confirmed = false;
+    std::optional<PcStore::Step> inFlight; // the step the game is carrying out (one at a time: the hand)
+    std::vector<u8> handAfter;             // the hand when the game's half went through (read())
+    u32 hand = 0, battleBox = 0;
+    std::array<Mon, PcStore::BattleBoxSlots> bbMons{};
     std::vector<std::pair<int, QRectF>> hits;
     Canvas lastCanvas;
     Layout kept;

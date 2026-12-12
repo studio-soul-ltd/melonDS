@@ -146,6 +146,22 @@ bool PocketKeeper::willTake(NDS* nds) const
     return duo_pocket_will_take(handle, &mem) == 1;
 }
 
+QJsonObject PocketKeeper::pcView(NDS* nds) const
+{
+    if (!handle || !nds) return {};
+    DuoGameMemory mem = IronEngine::LinkMemory(nds);
+    return TakeJson(duo_pocket_view(handle, &mem));
+}
+
+QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
+{
+    if (!handle) return {{"ok", false}, {"error", "no store open"}};
+    const QByteArray request = QJsonDocument(change).toJson(QJsonDocument::Compact);
+    char* answer = duo_pocket_pc(handle, request.constData(), IronEngine::LoadedEngine());
+    if (!answer) return {{"ok", false}, {"error", LastError()}};
+    return TakeJson(answer);
+}
+
 void PocketKeeper::forgetGame()
 {
     if (handle) duo_pocket_forget_game(handle);

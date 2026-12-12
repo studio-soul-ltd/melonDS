@@ -156,6 +156,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                 }, Qt::QueuedConnection);
             };
         menus.setRouteDex(&routeDex);
+        menus.setPocket(inst ? &inst->pocket : nullptr);   // (the PC page's Store mode)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
         menus.setTopAspect(topAspectShown);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;

@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QTextLayout>
 #include "MenuTownMap.h"
+#include "PocketKeeper.h"
 
 #include <algorithm>
 #include <array>
@@ -980,9 +981,28 @@ void MenuScreens::answer(u16 cmd, u32 a0, u32 a1, u32 a2)
 }
 
 
+void MenuScreens::flushRamWrites(NDS* nds)
+{
+    for (const auto& [addr, bytes] : ramWrites)
+        if (MenuReader::ram(addr) && MenuReader::ram(addr + u32(bytes.size()) - 1))
+            for (size_t i = 0; i < bytes.size(); i++) nds->MainRAM[(addr + i) & nds->MainRAMMask] = bytes[i];
+    ramWrites.clear();
+}
+
+QJsonObject MenuScreens::storeView()
+{
+    return keeper ? keeper->pcView(ndsNow) : QJsonObject{};
+}
+
+QJsonObject MenuScreens::storeChange(const QJsonObject& change)
+{
+    return keeper ? keeper->pcChange(change) : MenuHost::storeChange(change);
+}
+
 bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
     const u32 verBefore = ver;
+    ndsNow = nds;
     if (closedFrames < 1000) closedFrames++;
     // pages over a screen go with it (the game closed it, a battle began)
     if (!under.empty() && (phase != Shown || !field))
@@ -1047,10 +1067,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         return ver != verBefore;
     }
     // RAM writes a screen asked for (before any answer that relies on them)
-    for (const auto& [addr, bytes] : ramWrites)
-        if (MenuReader::ram(addr) && MenuReader::ram(addr + u32(bytes.size()) - 1))
-            for (size_t i = 0; i < bytes.size(); i++) nds->MainRAM[(addr + i) & nds->MainRAMMask] = bytes[i];
-    ramWrites.clear();
+    flushRamWrites(nds);
     const u32 frames = le32(mb + OffFrames);
     stillFrames = frames == lastFrames ? stillFrames + 1 : 0;
     lastFrames = frames;
@@ -1097,6 +1114,7 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
         else if (!pending.on) screen->tick(*this);
         if (pending.on && sentAsk != ask)
         {
+            flushRamWrites(nds);   // (the tick above may have asked for some with this answer)
             for (u32 i = 0; i < ArgsCount; i++) write32(nds, OffArgs + 4 * i, pending.args[i]);
             write16(nds, OffCmd, pending.cmd);
             write32(nds, OffAnswer, ask);   // (last: the game reads cmd / args once this matches)
