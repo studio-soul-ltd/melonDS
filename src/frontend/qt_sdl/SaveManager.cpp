@@ -64,9 +64,10 @@ const std::string& SaveManager::GetPath() const
 
 void SaveManager::SetPath(const std::string& path, bool reload)
 {
-    Path = path;
-    // Duotone: the file at the new path holds nothing we wrote (FlushNow writes again)
+    // Duotone: under the lock (the flush thread writes to Path), and the file at the new path
+    // holds nothing we wrote (FlushNow writes again)
     SecondaryBufferLock->lock();
+    Path = path;
     FileHoldsSecondary = false;
     SecondaryBufferLock->unlock();
 
