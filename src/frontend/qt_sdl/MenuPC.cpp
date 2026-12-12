@@ -389,7 +389,7 @@ public:
     {
         const bool was = store;
         store = v["serving"].toBool();
-        if (!store) { storeMons.clear(); places.clear(); pages.clear(); if (was) { selected = held = -1; } return; }
+        if (!store) { storeMons.clear(); places.clear(); pages.clear(); if (was) selected = held = -1; return; }
         if (!was) { selected = held = -1; curPage = 0; }
         order = PcStore::orderNumber(v["order"].toString());
         places.clear();
@@ -507,7 +507,7 @@ public:
             message = why == "store_full" ? QString("The Pocket Dimension is full.") : QString("%1 has no room.").arg(placeLabel(st.place));
         }
         else if (st.kind == PcStore::StepKind::Store) message = why == "no_room" ? QString("%1 has no room.").arg(placeLabel(st.place)) : QString("That didn't work (%1).").arg(why);
-        else message = QString("The store didn't follow (%1). Nothing was lost; tell the team.").arg(why);
+        else message = QString("The Pocket Dimension didn't follow (%1); nothing was lost.").arg(why);
         doneLine.clear();
     }
     // A command on the picked Pokemon: a stored one goes through the hand (Edit / Release)
@@ -753,7 +753,7 @@ public:
             p.drawPath(path);
             p.restore();
             Font(p, c, 18);
-            if (store) paintPageName(p, c, t, L.name);
+            if (store) paintPageName(p, c, L.name);
             else Text(p, L.name, Qt::AlignCenter, QString("%1  ·  %2/30").arg(names[curBox]).arg(monsIn(curBox)), White);
             if (focus == HitName && padShown) Focus(p, c, L.name, c.u(10), t);
         }
@@ -849,7 +849,7 @@ public:
 
     // Store mode: the page's name on the pill ("Meadow · 2 of 4"), its count against the room
     // (in the warning colour when over: decision 3)
-    void paintPageName(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r)
+    void paintPageName(QPainter& p, const Canvas& c, const QRectF& r)
     {
         const PcStore::Page* pg = page();
         if (!pg) { Text(p, r, Qt::AlignCenter, "The Pocket Dimension", White); return; }
@@ -877,7 +877,6 @@ public:
         const QRectF in = r.adjusted(c.u(14), 0, -c.u(14), 0);
         Text(p, in, Qt::AlignLeft | Qt::AlignVCenter, name, White);
         Text(p, in, Qt::AlignRight | Qt::AlignVCenter, count, over ? Duo::Amber : White);
-        (void)t;
     }
     // the wallpaper of the page shown: a Place's kind has its own (the Meadow: Forest)
     int storeWall() const
