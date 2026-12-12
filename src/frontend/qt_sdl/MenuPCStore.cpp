@@ -197,6 +197,7 @@ bool StoreGrid::move(PcSteps& steps, int from, int to, QString& done, QString& m
     {
         const auto it = members.find(PcStore::memberId(from));
         if (it == members.end()) return false;
+        if (steps.touching(it->first)) { message = QString("%1 is still on its way.").arg(monName(it->second.mon)); return false; }
         if (PcStore::isGame(to))
         {
             // out to the party / the Battle Box (a Pokemon there comes back in its place)
@@ -207,6 +208,7 @@ bool StoreGrid::move(PcSteps& steps, int from, int to, QString& done, QString& m
             st.lend = it->second.rec;
             st.place = it->second.place;
             st.back = to;
+            st.toPartyEnd = PcStore::isParty(to) && to - int(PcStore::PlaceParty) >= game.leftCount;
             steps.step(std::move(st));
             return true;
         }
@@ -244,7 +246,7 @@ void StoreGrid::sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2
 {
     if (!PcStore::isMember(key)) { steps.send(cmd, u32(key), a1, a2); return; }
     const auto it = members.find(PcStore::memberId(key));
-    if (it == members.end()) return;
+    if (it == members.end() || steps.touching(it->first)) return;   // (one step at a time on a Pokemon: review B1)
     PcStore::Step st;
     st.kind = cmd == CmdPcRelease ? PcStore::StepKind::Release : PcStore::StepKind::Edit;
     st.id = it->first;

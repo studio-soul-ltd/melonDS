@@ -151,6 +151,14 @@ struct Step
     std::vector<melonDS::u8> lend; // the record the hand gets first (Out, Edit, Release)
     QJsonObject change;            // Store: the store's change
     QString done;                  // the line shown when it went through
+    bool toPartyEnd = false;       // Out to an empty party row: the party's end, as it is when sent
+
+    // the stored Pokemon this step reads or changes (a second step on it waits for none: refused)
+    bool touches(melonDS::u32 member) const
+    {
+        if (kind == StepKind::Out || kind == StepKind::Edit || kind == StepKind::Release) return id == member;
+        return kind == StepKind::Store && change["do"].toString() == "move" && id == member;
+    }
 };
 
 inline QString hex(const std::vector<melonDS::u8>& bytes)

@@ -73,6 +73,9 @@ public:
     bool handHeld() const { return held; }
     bool busy() const { return inFlight.has_value(); }
     int queued() const { return int(queue.size()); }
+    // A step queued or in flight reads or changes this stored Pokemon: its record and its place
+    // are taken when it is queued, so a second one would act on a stale copy (review B1)
+    bool touching(u32 member) const;
 
     // The next answer, once nothing is in flight. The page sends a Game one itself (after its own
     // leaving: CmdPcGame / CmdPcBack)

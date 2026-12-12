@@ -21,11 +21,18 @@ bool PcSteps::pending() const
     return false;
 }
 
+bool PcSteps::touching(u32 member) const
+{
+    if (inFlight && inFlight->touches(member)) return true;
+    for (const Answer& a : queue) if (a.step && a.step->touches(member)) return true;
+    return false;
+}
+
 PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame& game)
 {
     Next n;
     if (queue.empty() || inFlight) return n;
-    const Answer a = queue.front();
+    Answer a = queue.front();
     queue.pop_front();
     if ((a.cmd == CmdPcGame || a.cmd == CmdPcBack) && held)
     {
@@ -46,6 +53,18 @@ PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame
         n.sent = Sent::Dropped;
         n.message = "A Pokemon is held in the PC: nothing more can be moved now.";
         return n;
+    }
+    if (a.step && a.step->toPartyEnd)
+    {
+        // (the party as it is now: an earlier step may have filled the row it was queued for)
+        if (game.leftCount >= 6)
+        {
+            n.sent = Sent::Dropped;
+            n.message = "The party is full.";
+            return n;
+        }
+        a.step->back = int(PcStore::PlaceParty) + game.leftCount;
+        a.a1 = a.step->a1 = u32(a.step->back);
     }
     if (a.step)
     {
