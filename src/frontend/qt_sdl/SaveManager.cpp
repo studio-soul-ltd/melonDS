@@ -284,3 +284,11 @@ bool SaveManager::NeedsFlush()
 {
     return FlushVersion != PreviousFlushVersion;
 }
+
+bool SaveManager::Pending()
+{
+    SecondaryBufferLock->lock();
+    const bool pending = FlushRequested || NeedsFlush();
+    SecondaryBufferLock->unlock();
+    return pending;
+}

@@ -48,6 +48,8 @@ public:
     void CheckFlush();
 
     bool NeedsFlush();
+    // Duotone: card writes the file doesn't hold yet (not yet copied, or copied and not written)
+    bool Pending();
     void FlushSecondaryBuffer(melonDS::u8* dst = nullptr, melonDS::u32 dstLength = 0);
 
     // Duotone: the save memory `mem` (`len` bytes, the cart's as the store reads it) written to
