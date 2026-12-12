@@ -19,8 +19,10 @@
       trimmed: both counted), IronMusic is mixed on top, and the block goes to the recording. So the
       sound is exactly as long as the frames recorded and can't drift from the pictures.
     - The recording's levels are full: the DS's sound, our music and our effects at the levels the
-      game was mixed at. The Settings page's volumes, mute and the multi-window mute are the
-      listener's and don't change a video (a muted test window records its sound too).
+      game was mixed at. A recording started without music (record_start music=false: a trailer
+      that brings its own) leaves IronMusic's songs out; its effects and cries and the DS's own
+      sound (jingles included) stay. The Settings page's volumes, mute and the multi-window mute
+      are the listener's and don't change a video (a muted test window records its sound too).
     - The speakers: the callback stops reading the SPU and IronMusic (one reader each) and plays the
       same blocks from a short queue (monitor) at the window's master and DS volume, so a player
       pressing F9 still hears the game; the emulator's audio sync paces on that queue as it did on
@@ -52,7 +54,8 @@ class RecorderSound
 public:
     // emulator thread: a recording with sound starts. Pins the SPU's output to the video's clock
     // and drops what it had queued: the next frame's samples are the recording's first.
-    void start(melonDS::NDS* nds);
+    // music = false: IronMusic's songs left out of the recording (its effects stay)
+    void start(melonDS::NDS* nds, bool music = true);
     // emulator thread: the recording ended; the SPU's skew as it was, the speakers' callback reads
     // the SPU and IronMusic again
     void stop(melonDS::NDS* nds);
@@ -86,6 +89,7 @@ private:
     double perFrame = 800.0;     // stereo frames of sound per emulated frame (rate / 60)
     double carry = 0;            // the fraction of a sample carried to the next frame
     double oldSkew = 1.0;        // the SPU's skew before start (stop puts it back)
+    bool withMusic = true;       // start's music: IronMusic's songs in the mix
     // the SPU's samples not yet given out. It starts with Reserve frames of silence (1.3 ms), so a
     // frame whose resampler gives one sample less than the last (it rounds) isn't padded
     std::vector<melonDS::s16> spu;

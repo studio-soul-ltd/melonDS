@@ -23,7 +23,8 @@
                                      included), both = the bottom screen beside it; needs ffmpeg;
                                      fps 60 = every frame, crf 0-51 / preset = quality (24 / veryfast);
                                      sound = the sound track too, in the game's time (RecorderSound.h;
-                                     default off, F9 always on)
+                                     default off, F9 always on); music = the songs in it (default
+                                     on; false = effects, cries and jingles only)
       record_stop                    finish the video; answers frames / seconds (and sound {seconds,
                                      joined, padded, trimmed} with sound)
       screenshot path                the top and bottom screens (path.top.png / .bottom.png) and
