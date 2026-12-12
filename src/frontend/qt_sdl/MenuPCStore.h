@@ -34,8 +34,10 @@
               receive(P, hand), which takes it over P's capacity if need be. Refused all the
               same (the store's absolute limit, the file no longer writable): GiveBack
       GiveBack  the hand's Pokemon back to an empty game place (`back`: the party's end, or the
-              Battle Box / box space it left, empty now), confirmed like any step. Refused too:
-              the hand is held (MenuPC `handHeld`): no step uses it until the page closes
+              Battle Box / box space it left, empty now; an Out swap the store refused: T itself,
+              which undoes the swap, the stored record back in the hand as a copy), confirmed
+              like any step. Refused too: the hand is held (MenuPC `handHeld`): no step uses it
+              and the page won't close (Close also waits for every step to end)
       Edit    an item or markings on a stored Pokemon: hand = its record, the command on 0x600.
               After: store set(id, hand)
       Release hand = its record, CmdPcRelease(0x600) (the item to the Bag). After: store take

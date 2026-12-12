@@ -202,7 +202,7 @@ public:
             selected = -1; held = -1; overlay = OvNone; focus = HitCell; message.clear(); queue.clear();
             onAt = clock.elapsed(); offAt = -1; leaving = false; lastChanges = changesNow;
             dirty = true;
-            inFlight.reset(); confirmed = false; storeDirty = true; curPage = 0; handHeld = false;
+            inFlight.reset(); confirmed = false; storeDirty = true; curPage = 0; handHeld = false; closeWanted = false;
         }
         hand = r.d32(PcData::OffHand);
         battleBox = mode == ModeBattleBox ? 0 : r.d32(PcData::OffBattleBox);
@@ -296,9 +296,18 @@ public:
             return;
         }
         storeTick(host);
+        if (closeWanted && !stepsPending()) { closeWanted = false; if (handHeld) close(host); else if (offAt < 0) offAt = clock.elapsed(); }
         if (!queue.empty() && offAt < 0 && !inFlight)
         {
             const Answer a = queue.front();
+            if ((a.cmd == CmdPcGame || a.cmd == CmdPcBack) && handHeld)
+            {
+                // (leaving would end our page: the next opening clears the hand)
+                queue.pop_front();
+                message = "A Pokemon is held in the PC: it can't close now. Please report this.";
+                redrawWanted = true;
+                return;
+            }
             queue.pop_front();
             if (a.step && a.step->kind == PcStore::StepKind::Store) { finishStep(host, *a.step, {}, false); return; }
             if (a.step && handHeld)
@@ -544,7 +553,7 @@ public:
                 in.place = st.place;
                 in.back = st.back;
                 const QJsonObject r = host.storeChange(PcStore::storeHalf(in, handNow, true));
-                if (!r["ok"].toBool()) giveBack(in);
+                if (!r["ok"].toBool()) giveBack(in, true);   // (the swap undone: T itself, the stored record back in the hand: a copy)
                 message = QString("The swap went only halfway (%1): both are kept, nothing was lost.").arg(why);
             }
             else message = QString("It came out, but the Pocket Dimension still lists it (%1).").arg(why);
@@ -558,11 +567,14 @@ public:
     // The hand's Pokemon back to an empty game place, as a step of its own (MenuPCStore.h
     // GiveBack): the party's end, the Battle Box's first free slot (it is kept packed), or the
     // box space it left
-    void giveBack(const PcStore::Step& in)
+    // `undo` = an Out swap's own place T (the stored Pokemon's record comes back into the hand: it
+    // is still in the store, a copy)
+    void giveBack(const PcStore::Step& in, bool undo = false)
     {
         int bbCount = 0;
         for (const Mon& m : bbMons) bbCount += m.valid ? 1 : 0;
-        const int back = PcStore::isParty(in.back) ? int(PlaceParty) + leftCount
+        const int back = undo ? in.back
+                       : PcStore::isParty(in.back) ? int(PlaceParty) + leftCount
                        : PcStore::isBattleBox(in.back) ? int(PcStore::PlaceBattleBox) + bbCount : in.back;
         PcStore::Step gb;
         gb.kind = PcStore::StepKind::GiveBack;
@@ -1528,12 +1540,22 @@ public:
         send(CmdPcBox, u32(curBox));
         host.redraw();
     }
+    // Close: never while the hand holds the only copy of a Pokemon, and only once every step has
+    // ended (a give-back may still be queued: the next opening clears the hand; review R1)
     void close(MenuHost& host)
     {
-        if (offAt < 0) offAt = clock.elapsed();
         overlay = OvNone;
         held = -1;
+        if (handHeld) { message = "A Pokemon is held in the PC: it can't close now. Please report this."; host.redraw(); return; }
+        if (stepsPending()) closeWanted = true;
+        else if (offAt < 0) offAt = clock.elapsed();
         host.redraw();
+    }
+    bool stepsPending() const
+    {
+        if (inFlight) return true;
+        for (const Answer& a : queue) if (a.step && a.step->kind != PcStore::StepKind::Store) return true;
+        return false;
     }
     void overlayHit(MenuHost& host, int id)
     {
@@ -1989,7 +2011,8 @@ private:
     int curPage = 0, storeRefresh = 0, membersMax = 0;
     PcStore::Order order = PcStore::Order::Arrival;
     u32 storeRevision = 0;
-    bool handHeld = false;                 // a give-back was refused: the hand holds a Pokemon nothing else does (no step uses it)
+    bool handHeld = false;
+    bool closeWanted = false;              // Close pressed while a step ran: the switch-off waits for it                 // a give-back was refused: the hand holds a Pokemon nothing else does (no step uses it)
     bool storeDirty = true, storePagesWanted = false, confirmed = false;
     std::optional<PcStore::Step> inFlight; // the step the game is carrying out (one at a time: the hand)
     std::vector<u8> handAfter;             // the hand when the game's half went through (read())
