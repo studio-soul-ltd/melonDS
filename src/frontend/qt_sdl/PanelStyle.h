@@ -259,8 +259,7 @@ inline void HPBar(QPainter& p, const QRect& r, float frac)
 inline void Spinner(QPainter& p, QPointF c, qreal r, qint64 nowMs, QColor col = Duo::Blue)
 {
     const int n = 12;
-    const qint64 ms = nowMs;
-    const int lead = int(ms / (1000 / n) % n);
+    const int lead = int(nowMs / (1000 / n) % n);
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     for (int k = 0; k < n; k++)

@@ -329,8 +329,8 @@ private:
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
-    CaughtScreen caught{animClock};                // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
-    AffixScreens affixScreens{animClock};          // Engine 9: affixes on the summary and party screens (AffixScreens.h)
+    CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
+    AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
     // throughout: paintAs, paintShot, paintTouchPicture): what the paint is (picture, audience;
@@ -430,7 +430,7 @@ private:
     bool topScreenShown = true;
     void coopToggle();
     void paintCoop(QPainter& p, const AppView& v);
-    TextUI textUI{animClock};            // the game's text windows (outside battle)
+    TextUI textUI{animClock};     // the game's text windows (outside battle)
     bool controlTurbo = false;           // setTurbo
 
     melonDS::u32 lastPad = 0xFFF;
