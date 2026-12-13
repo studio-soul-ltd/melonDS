@@ -73,7 +73,7 @@ PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame
         inFlight = a.step;
     }
     n.sent = Sent::Game;
-    n.answer = a;
+    n.answer = std::move(a);
     return n;
 }
 
