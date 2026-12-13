@@ -8,8 +8,8 @@
     does to a Pokemon goes through the page (PcView, MenuPCWindow.h), the same way the page's own
     windows do, and its windows (Details, Release, Move to) open on the page's window stack.
 
-      the camera   a drag pans (the ground under the finger follows it), the wheel / a pinch zooms
-                   about the pointer;
+      the camera   a drag pans (the ground under the finger follows it), the wheel zooms about
+                   the middle (a pinch, about the fingers: 4b-2's touch);
       a tap        on a Pokemon: its card beside it (its short summary, Details / To party / Move /
                    Release; decision 2); anywhere else: the card closes;
       List         the store's page (search, sort: MenuPC's list view); its close comes back here.
