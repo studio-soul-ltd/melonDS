@@ -160,7 +160,7 @@ void MenuPC::paintIsland(QPainter& p, const Canvas& c, const Theme& t, bool keep
     WinRects rects;
     island.paint(p, c, t, chrome, keep, padShown, rects);
     if (keep) for (const auto& [id, r] : rects) hits.push_back({HitIsland + id, r});
-    // (the island is full-screen: its windows dim all of it and sit in its middle, clear of a cutout)
+    // (a phone's dialog clear of its cutout)
     paintWindows(p, c, t, c.screen, DialogIn(c, c.phone ? c.safe : c.window), keep);
 }
 
