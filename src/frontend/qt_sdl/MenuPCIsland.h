@@ -18,24 +18,40 @@
                    round its own shape (the island's shader: duo_island_select; a strip row's icon:
                    DrawMonIconSelected); a Pokemon the player puts down on the island lands with a
                    poof (duo_island_poof, once it is there);
+      the aim      (piece 4b-4) while one is carried, what is under the finger (a drag) or the
+                   pad's marker is asked of the island each tick: the island Pokemon a drop there
+                   would swap with is outlined in Duotone's blue, and so is the carried one (its
+                   strip icon, or itself on the island): "blue means these two swap"; else a blue
+                   ring on the ground marks the free spot where it would stand (duo_island_marker);
       a tap        on a Pokemon: its card beside it (its short summary, Details / To party / Move /
                    Release; decision 2); anywhere else: the card closes;
       the strip    the party (opened as the Battle Box: its team) along the bottom, always on
                    screen (decision 3). A drag that starts on a Pokemon (the island's or the
                    strip's) carries it; a tap on a party Pokemon picks it up (and To party with a
-                   full party picks the island's up): the next tap puts it down. Put down on a party
-                   row: there (a swap, or the party's end); on an island Pokemon: a party one swaps
-                   with it, an island one goes to its Place; on a Place's ground: there. The page's
-                   rules hold (its moves: PcView::moveTo); a Pokemon on its way is drawn faded
-                   where it was (the island's and the strip's);
-      the pad      (decision 4) the focus walks the Pokemon on screen and the strip (and, while
-                   one is carried, the Places), the camera following it; A: a Pokemon's card, a
-                   party Pokemon picked up, or the carried one put down; L / R zoom out / in; Y the
-                   list; B puts the carried one back, closes the card, or leaves;
+                   full party, or the card's Move, picks the island's up): the next tap puts it
+                   down. Put down on a party row: there (a swap, or the party's end); on an island
+                   Pokemon: a party one swaps with it (and stands where it stood), an island one of
+                   the same Place trades spots with it, one of another Place stands beside it; on a
+                   Place's ground: **exactly there** (piece 4b-4, Duotone ADR 0004: the free spot
+                   nearest the point, the island's duo_island_free_spot; its own Place too: it only
+                   stands somewhere else). The page's rules hold (its moves: PcView::moveTo,
+                   PcView::placeAt); a Pokemon on its way is drawn faded where it was (the island's
+                   and the strip's);
+      the pad      (decision 4) the focus walks the Pokemon on screen and the strip, the camera
+                   following it; A: a Pokemon's card, or a party Pokemon picked up; L / R zoom out
+                   / in; Y the list; B puts the carried one back, closes the card, or leaves.
+                   While one is carried (piece 4b-4, Playwright's choice): up from the strip (or
+                   any press after the card's Move) shows the ground marker, which the D-pad / stick
+                   moves freely in half-tile steps, the camera following it near the edges; down
+                   past the island's bottom goes back to the strip; A puts the carried one down at
+                   the marker (or swaps with the blue one under it);
       List         the store's page (search, sort: MenuPC's list view); its close comes back here.
 
     The island is built again whenever what it shows changes (the layout, not a nickname or an
-    item), keeping the camera. It is stopped whenever it isn't drawn: the list shown, the PC closed,
+    item), keeping the camera. A Pokemon the store has no spot for (a deposit, a catch, the list's
+    Move, a store from before 4b-4) stands on an automatic one, which the page then asks the store to
+    remember (one quiet step per layout: PcView::rememberSpots), so nobody moves when another
+    comes or goes. It is stopped whenever it isn't drawn: the list shown, the PC closed,
     or the screen hidden under the page (Menu::hidden: a battle, the title).
 */
 #ifndef MENUPCISLAND_H
@@ -138,11 +154,11 @@ public:
     QJsonObject state() const;
 
 private:
-    // What the pad's focus is on: a Pokemon (its store id), a strip row, a Place (while one is
-    // carried), one of the card's buttons (its id) or List / Leave (Control: its id)
+    // What the pad's focus is on: a Pokemon (its store id), a strip row, the ground marker (Aim:
+    // while one is carried), one of the card's buttons (its id) or List / Leave (Control: its id)
     struct Focus
     {
-        enum class On { Nothing, Member, Strip, Place, Button, Control } on = On::Nothing;
+        enum class On { Nothing, Member, Strip, Aim, Button, Control } on = On::Nothing;
         qint64 n = -1;
         bool operator==(const Focus& o) const { return on == o.on && n == o.n; }
     };
@@ -160,6 +176,7 @@ private:
         int key = -1;       // its key (a party row's, a stored one's)
         u32 pid = 0;        // and its Pokemon's (a party row's key moves on as the party closes up)
         QPointF at;         // Dragged: under the touch (the page's pixels)
+        PocketIsland::Ground from;   // an island one: where it stood (none: a party one)
     };
     // The touch: a tap until it goes past the slop, then a look around, a carry, or dead (its
     // Pokemon went mid-drag: nothing till the lift)
@@ -179,7 +196,8 @@ private:
     PocketIsland::Answer answerNow() const;
     // a point of the page in the picture's pixels (as the window shows it)
     QPointF inPicture(QPointF at) const { return toPage.inverted().map(at); }
-    void cardAct(int id);
+    // a card button (`byPad`: A on it; Move then shows the marker at once)
+    void cardAct(int id, bool byPad = false);
     // what is under `at`, for a card or a put-down (tick() acts on its answer); a newer pick
     // replaces an older one (a put-down it replaces is put back). false: nothing asked (no
     // island, or no picture yet: a tap then would be answered seconds later)
@@ -195,20 +213,34 @@ private:
     // the carried one put down by a touch (a lift, a tap) on `id` at `at`: a strip row, else the
     // ground the picture's pick finds; on a button, a panel or outside the picture: put back
     void putDown(int id, QPointF at);
-    // `from` put down on island Pokemon `member` (-1: none) / the ground of Place `place` (-1: off
-    // the Places)
-    void dropOn(int from, qint64 member, int place);
+    // `c` (the carry just ended) put down on island Pokemon `member` (-1: none), else at `spot`
+    // (the free ground the island found: none = off the Places, nothing happens)
+    void dropOn(const Carry& c, qint64 member, PocketIsland::Ground spot);
     // the pad's walk (dx, dy) to the nearest target that way; none: the camera looks that way
     void walk(int dx, int dy);
+    // where the carried one is aimed (the page's pixels): under the dragging finger, or the pad's
+    // marker; none: not carried, or held without the marker (a tap puts it down)
+    std::optional<QPointF> aimPoint() const;
+    // the carried one, if it is an island Pokemon: its store id (left out of the free ground's
+    // search); -1: none
+    qint64 carriedOnIsland() const;
+    // the island Pokemon a drop at the aim would swap with (its store id: outlined in blue, as the
+    // carried one), -1: none (then the ring marks the free spot)
+    qint64 swapTarget() const;
+    // the pad's marker shown at `at` (the page's pixels), the focus on it
+    void aimAt(QPointF at);
+    // the pad's marker moved a half-tile step (dx, dy): the camera follows it near the edges; down
+    // past the island's bottom, the strip's row under it
+    void moveAim(int dx, int dy);
     // the camera follows the focused Pokemon (it stays clear of the edges and the strip)
     void follow(const QRectF& r);
     // the focused target's rect as painted (empty: none)
     QRectF focusRect() const;
     // the island Pokemon selected now (store ids): the card's, the pad's, the one held
     std::vector<quint32> selectedIds() const;
-    // a put-down on the island: `key`'s Pokemon lands on Place `place` with a poof, once the
-    // island drawn is the newest layout and shows it there (review B1)
-    void poofWhenThere(int key, int place);
+    // a put-down on the island: `key`'s Pokemon lands at `spot` with a poof, once the island drawn
+    // is the newest layout and shows it there (review B1; 4b-4: at that spot, not where it stood)
+    void poofWhenThere(int key, PocketIsland::Ground spot);
     bool onItsWay(int key) const { return std::find(ways.begin(), ways.end(), key) != ways.end(); }
     // the strip's row drawn faded: its Pokemon on its way (`on`: PcView::onTheirWay's keys), or
     // dragged
@@ -226,16 +258,20 @@ private:
     Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick
     Focus focus;                         // the pad's
+    QPointF aimPad;                      // the pad's marker (the page's pixels), while focus is Aim
+    PocketIsland::Under aimed;           // what the island answered for the aim (last tick)
+    int settledLayout = 0;               // the last layout whose automatic spots were sent
     QElapsedTimer clock;                 // the selection's pulse; how long a landing waits
-    // A Pokemon put down on the island, waiting to land (its poof): its PID, the Place it goes
-    // to, when (forgotten after PoofWaitMs: the store refused, or it was taken away)
+    // A Pokemon put down on the island, waiting to land (its poof): its PID, the spot it goes to,
+    // when (forgotten after PoofWaitMs: the store refused, or it was taken away). Two at most: a
+    // trade of spots lands both.
     struct Landing
     {
         u32 pid = 0;
-        int place = -1;
+        PocketIsland::Ground spot;
         qint64 since = 0;
     };
-    std::optional<Landing> landing;
+    std::vector<Landing> landings;
     int poofNumber = 0;                  // the last poof asked (the Ask's number)
     // as the window painted last (the page's pixels: what input meets)
     QRectF shownArea;                    // the picture's area

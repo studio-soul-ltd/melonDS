@@ -63,12 +63,13 @@ std::pair<qreal, qreal> SelectPulse(qint64 ms)
 
 namespace
 {
-// `m`'s icon's white silhouette at `px` device pixels (DrawMonIcon's picture, made white): made
-// once per (species, egg, size), kept (a handful: the strip's rows and the carried icon)
-const QImage& Silhouette(const Mon& m, QSize px)
+// `m`'s icon's silhouette in `colour` at `px` device pixels (DrawMonIcon's picture, filled):
+// made once per (species, egg, size, colour), kept (a handful: the strip's rows and the carried
+// icon, white or the swap's blue)
+const QImage& Silhouette(const Mon& m, QSize px, QColor colour)
 {
-    static std::map<std::tuple<int, bool, int, int>, QImage> made;
-    const auto key = std::make_tuple(int(m.species), m.egg, px.width(), px.height());
+    static std::map<std::tuple<int, bool, int, int, QRgb>, QImage> made;
+    const auto key = std::make_tuple(int(m.species), m.egg, px.width(), px.height(), colour.rgba());
     if (const auto it = made.find(key); it != made.end()) return it->second;
     if (made.size() >= 64) made.clear();   // (sizes change with the window: the old ones go)
     QImage white(px, QImage::Format_ARGB32_Premultiplied);
@@ -77,18 +78,18 @@ const QImage& Silhouette(const Mon& m, QSize px)
         QPainter ip(&white);
         DrawMonIcon(ip, QRectF(QPointF(), QSizeF(px)), m);
         ip.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        ip.fillRect(white.rect(), Qt::white);
+        ip.fillRect(white.rect(), colour);
     }
     return made.emplace(key, std::move(white)).first->second;
 }
 }
 
-void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms)
+void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms, QColor colour)
 {
     const qreal ratio = p.device() ? p.device()->devicePixelRatioF() : 1.0;
     const QSize px = (box.size() * ratio).toSize();
     if (px.isEmpty()) return;
-    const QImage& white = Silhouette(m, px);
+    const QImage& outline = Silhouette(m, px, colour);
     const auto [bright, alpha] = SelectPulse(ms);
     const qreal w = std::max(1.5, box.width() / 22);
     p.save();
@@ -96,7 +97,7 @@ void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms
     for (int i = 0; i < 8; i++)
     {
         const qreal a = i * M_PI / 4;
-        p.drawImage(QRectF(box.topLeft() + QPointF(std::cos(a) * w, std::sin(a) * w), box.size()), white);
+        p.drawImage(QRectF(box.topLeft() + QPointF(std::cos(a) * w, std::sin(a) * w), box.size()), outline);
     }
     p.restore();
     DrawMonIcon(p, box, m);   // (the icon itself as any other: as sharp)

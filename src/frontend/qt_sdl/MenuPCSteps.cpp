@@ -151,6 +151,7 @@ PcSteps::Done PcSteps::finish(MenuHost& host, const PcStore::Step& st, const std
         return d;
     }
     const QJsonObject a = host.storeChange(change);
+    if (st.quiet) return d;   // (the island's automatic spots: a refusal is reported again next layout)
     if (a["ok"].toBool())
     {
         if (st.kind == PcStore::StepKind::Store) say(st.done);

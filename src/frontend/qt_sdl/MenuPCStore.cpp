@@ -243,6 +243,50 @@ bool StoreGrid::move(PcSteps& steps, int from, int to, QString& done, QString& m
     if (PcStore::isGame(to)) { steps.send(CmdPcMove, u32(from), u32(to)); return true; }
     return false;
 }
+bool StoreGrid::placeAt(PcSteps& steps, int key, int place, PcStore::Spot spot, QString& done, QString& message)
+{
+    if (place < 0 || place >= int(places.size()) || !spot.on()) return false;
+    if (PcStore::isMember(key))
+    {
+        const auto it = members.find(PcStore::memberId(key));
+        if (it == members.end()) return false;
+        if (steps.touching(it->first)) { message = QString("%1 is still on its way.").arg(monName(it->second.mon)); return false; }
+        if (place != it->second.place && !placeHasRoom(place)) { message = QString("%1 has no room.").arg(placeLabel(place)); return false; }
+        PcStore::Step st;
+        st.id = it->first;
+        st.place = place;
+        st.change = {{"do", "move"}, {"id", double(st.id)}, {"place", place}, {"spot", spot.json()}};
+        st.done = done;
+        done.clear();
+        steps.step(std::move(st));
+        return true;
+    }
+    if (!PcStore::isGame(key)) return false;
+    // (what the store would refuse, checked before the game's half: as move()'s, review B1)
+    if (!placeHasRoom(place)) { message = QString("%1 has no room.").arg(placeLabel(place)); return false; }
+    if (int(members.size()) >= membersMax) { message = "The Pocket Dimension is full."; return false; }
+    PcStore::Step st;
+    st.kind = PcStore::StepKind::In;
+    st.place = place;
+    st.back = key;
+    st.spot = spot;
+    st.cmd = CmdPcMove; st.a0 = u32(key); st.a1 = PcStore::PlaceHand;
+    steps.step(std::move(st));
+    return true;
+}
+
+void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<PcStore::SpotOf>& spots) const
+{
+    if (spots.empty()) return;
+    QJsonArray all;
+    for (const PcStore::SpotOf& s : spots)
+        all.append(QJsonObject{{"id", double(s.id)}, {"place", s.place}, {"spot", s.spot.json()}});
+    PcStore::Step st;
+    st.change = {{"do", "spots"}, {"spots", all}};
+    st.quiet = true;
+    steps.step(std::move(st));
+}
+
 // A command on the picked Pokemon: a stored one goes through the hand (Edit / Release)
 bool StoreGrid::sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2, QString& message)
 {

@@ -146,6 +146,8 @@ public:
     // is picked up, and the party Pokemon tapped next swaps with it (the page's own move)
     void toParty(int key) override;
     void moveToPlace(int key, int place) override { moveTo(key, PcStore::seatKey(place, 0)); }
+    void placeAt(int key, int place, PcStore::Spot spot) override;
+    void rememberSpots(const std::vector<PcStore::SpotOf>& spots) override { storeGrid.rememberSpots(steps, spots); }
     std::vector<int> onTheirWay() const override { return steps.onTheirWay(); }
     void goToPage(int n) override { grid().goTo(steps, n); }
     void setOrder(PcStore::Order o) override { storeGrid.setOrder(steps, o); }

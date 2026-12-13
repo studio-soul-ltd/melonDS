@@ -164,6 +164,15 @@ public:
     bool sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2, QString& message) override;
     QString destination(int from, int to) const override;
 
+    // ---- the island (piece 4b-4): where a Pokemon stands
+    // `key` (a stored one, or one from the party / the Battle Box) to stand at `spot` on Place
+    // `place`: within its own Place only where it stands changes; into another it needs room.
+    // false = refused (`message` says why); `done` as move()'s
+    bool placeAt(PcSteps& steps, int key, int place, PcStore::Spot spot, QString& done, QString& message);
+    // the island's automatic spots remembered, quietly (all or nothing: one that moved meanwhile is
+    // given one again with the next layout)
+    void rememberSpots(PcSteps& steps, const std::vector<PcStore::SpotOf>& spots) const;
+
     // ---- the Place a key lives in, its room, its name
     int placeOfKey(int key) const;
     bool placeHasRoom(int p) const { return p >= 0 && p < int(places.size()) && places[p].count < places[p].capacity; }

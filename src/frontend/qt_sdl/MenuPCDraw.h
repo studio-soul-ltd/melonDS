@@ -44,8 +44,10 @@ void DrawMonIcon(QPainter& p, const QRectF& box, const Mon& m);
 // The same with the island's selection (docs/POCKET_DIMENSION.md "Plan: piece 4b-3"): a white
 // outline round the icon's own shape, pulsing with `ms` (any running clock, in ms). The outline
 // is the icon's white silhouette, made once per species and size (kept: DrawMonIconSelected
-// paints every frame while the island shows), drawn at eight offsets under the icon
-void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms);
+// paints every frame while the island shows), drawn at eight offsets under the icon. `colour`:
+// white for the selection, PanelStyle::Duo::Blue for a swap (piece 4b-4: the carried one and the
+// one it would swap with, as the island outlines them)
+void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms, QColor colour = Qt::white);
 // The selection's pulse at `ms`: its brightness and its alpha, the island's own curve (flyview's
 // effects::pulse: one cycle every SelectCycleMs; each its own clock)
 constexpr qint64 SelectCycleMs = 700;
