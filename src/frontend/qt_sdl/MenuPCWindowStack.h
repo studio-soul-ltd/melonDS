@@ -51,6 +51,9 @@ public:
                bool padShown, bool pickedThere);
     // the open window's tappable rects as painted last (its ids)
     const WinRects& rects() const { return rects_; }
+    // the area dimmed and the full dialog, as painted last (the page's state: tests)
+    QRectF shownPage() const { return page_; }
+    QRectF shownDialog() const { return dialog_; }
     // the open window's list that scrolls, if it has one
     ShownList list() { return open_ ? open_->list(focus_) : ShownList{}; }
 
@@ -71,6 +74,7 @@ private:
     int focus_ = 1, underFocus_ = 1;
     WinRects rects_;
     QRectF dialog_;               // the full dialog's rect as painted last (a tap outside it closes)
+    QRectF page_;                 // the area dimmed under it, as painted last
 };
 }  // namespace PcPage
 

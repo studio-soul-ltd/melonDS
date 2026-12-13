@@ -41,9 +41,14 @@ MenuPC::Layout MenuPC::layout(const Canvas& c) const
     for (int i = 0; i < ActCount; i++)
         L.actions[i] = QRectF(L.right.left() + c.u(10) + (i % 2) * (aw + bg), actTop + (i / 2) * (bh + bg), aw, bh);
     L.details = QRectF(L.right.left(), L.right.top(), L.right.width(), actTop - c.u(10) - L.right.top());
-    const qreal dw = std::min(L.f.panel.width() - c.u(80), c.u(c.phone ? 760 : 640)), dh = std::min(L.f.panel.height() - c.u(60), c.u(c.phone ? 440 : 400));
-    L.dialog = QRectF(L.f.panel.center().x() - dw / 2, L.f.panel.center().y() - dh / 2, dw, dh);
+    L.dialog = DialogIn(c, L.f.panel);
     return L;
+}
+
+QRectF MenuPC::DialogIn(const Canvas& c, const QRectF& page)
+{
+    const qreal dw = std::min(page.width() - c.u(80), c.u(c.phone ? 760 : 640)), dh = std::min(page.height() - c.u(60), c.u(c.phone ? 440 : 400));
+    return QRectF(page.center().x() - dw / 2, page.center().y() - dh / 2, dw, dh);
 }
 
 void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
@@ -54,7 +59,7 @@ void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
     const qint64 now = clock.elapsed();
     if (keep) { lastCanvas = c; kept = L; hits.clear(); keptSize = c.screen.size().toSize(); }
 
-    if (onIsland()) { paintIslandScreen(p, c, t, L, keep, now); return; }
+    if (onIsland()) { paintIslandScreen(p, c, t, keep, now); return; }
 
     // the CRT: on = a beam opening into the picture; off = the picture squeezed to a line, then a dot
     qreal sy = 1, sx = 1, flash = 0, beam = 0;
@@ -118,7 +123,7 @@ void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
     }
 }
 
-void MenuPC::paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep, qint64 now)
+void MenuPC::paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, bool keep, qint64 now)
 {
     // a door of light: the island comes in out of a white flash (shown: the opening, the Island
     // button) and goes into one (closing); nothing is kept while it does
@@ -137,7 +142,7 @@ void MenuPC::paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, con
     const bool still = offAt < 0 && !islandFlashing(now);
     p.save();
     p.setOpacity(show);
-    paintIsland(p, c, t, L, keep && still);
+    paintIsland(p, c, t, keep && still);
     p.restore();
     if (flash > 0) p.fillRect(c.screen, QColor(t.onAccent.red(), t.onAccent.green(), t.onAccent.blue(), int(255 * flash)));
 }
@@ -148,25 +153,26 @@ PcIsland::Chrome MenuPC::islandChrome() const
             "Drag: look around or move a Pokemon · wheel: zoom · tap: a Pokemon", byKey};
 }
 
-void MenuPC::paintIsland(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
+void MenuPC::paintIsland(QPainter& p, const Canvas& c, const Theme& t, bool keep)
 {
     PcIsland::Chrome chrome = islandChrome();
     if (c.phone) chrome.hint.clear();
     WinRects rects;
     island.paint(p, c, t, chrome, keep, padShown, rects);
     if (keep) for (const auto& [id, r] : rects) hits.push_back({HitIsland + id, r});
-    paintWindows(p, c, t, L, keep);
+    // (the island is full-screen: its windows dim all of it and sit in its middle, clear of a cutout)
+    paintWindows(p, c, t, c.screen, DialogIn(c, c.phone ? c.safe : c.window), keep);
 }
 
-void MenuPC::paintWindows(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
+void MenuPC::paintWindows(QPainter& p, const Canvas& c, const Theme& t, const QRectF& page, const QRectF& dialog, bool keep)
 {
-    windows.paint(p, c, t, L.f.panel, L.dialog, keep, padShown, monAt(selected) != nullptr);
+    windows.paint(p, c, t, page, dialog, keep, padShown, monAt(selected) != nullptr);
     if (keep) for (const auto& [id, r] : windows.rects()) hits.push_back({HitOv + id, r});
 }
 
 void MenuPC::paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
 {
-    if (onIsland()) { paintIsland(p, c, t, L, keep); return; }
+    if (onIsland()) { paintIsland(p, c, t, keep); return; }
     const Mon* sel = monAt(selected);
     const QString who = playerName.isEmpty() ? QString("Someone's PC") : playerName + "'s Pokemon";
     const QString sub = game.mode == ModeBattleBox ? QString("Battle Box%1").arg(game.locked ? " · locked" : "") : grid().where(who);
@@ -306,7 +312,7 @@ void MenuPC::paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layou
         }
     }
 
-    paintWindows(p, c, t, L, keep);
+    paintWindows(p, c, t, L.f.panel, L.dialog, keep);
 }
 
 void MenuPC::paintPastCapacity(QPainter& p, const Canvas& c, const QRectF& r)

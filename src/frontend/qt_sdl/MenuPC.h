@@ -177,15 +177,19 @@ public:
         int cellCount = Slots;
     };
     Layout layout(const Canvas& c) const;
+    // a window's full dialog, centred in the area the page covers (the list page: its frame; the
+    // island: the whole window, as it is full-screen since 4b-3)
+    static QRectF DialogIn(const Canvas& c, const QRectF& page);
 
     // ---- painting ----------------------------------------------------------------------------------
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
 
     // the island over the whole window (MenuPCIsland.h), its windows over it; ...Screen: with its
     // way in and out (a white flash)
-    void paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep, qint64 now);
-    void paintIsland(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep);
-    void paintWindows(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep);
+    void paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, bool keep, qint64 now);
+    void paintIsland(QPainter& p, const Canvas& c, const Theme& t, bool keep);
+    // the open window over `page` (dimmed), its dialog `dialog` (DialogIn)
+    void paintWindows(QPainter& p, const Canvas& c, const Theme& t, const QRectF& page, const QRectF& dialog, bool keep);
 
     void paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep);
 

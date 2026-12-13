@@ -48,7 +48,7 @@ void WindowStack::tick(bool pickedThere)
 void WindowStack::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF& page, const QRectF& dialog, bool keep, bool padShown,
                         bool pickedThere)
 {
-    if (keep) { rects_.clear(); dialog_ = dialog; }
+    if (keep) { rects_.clear(); dialog_ = dialog; page_ = page; }
     if (!open_ || (open_->aboutPicked() && !pickedThere)) return;   // (its Pokemon has gone: tick closes it)
     p.fillRect(page, QColor(6, 8, 12, 150));
     QRectF d = dialog;

@@ -9,7 +9,7 @@ QJsonObject MenuPC::state() const
 {
     const int curBox = boxGrid.box();
     QJsonObject o{{"mode", game.mode}, {"box", curBox}, {"boxes", game.boxCount}, {"locked", game.locked}, {"selected", selected}, {"held", held},
-                  {"overlay", overlayNumber()}, {"message", message}, {"focus", focus}, {"ov_focus", windows.focus()}, {"scroller", item.scrolled().json()}, {"queue", steps.queued()},
+                  {"overlay", overlayNumber()}, {"message", message}, {"focus", focus}, {"ov_focus", windows.focus()}, {"ov_page", RectJson(windows.shownPage())}, {"ov_dialog", RectJson(windows.shownDialog())}, {"scroller", item.scrolled().json()}, {"queue", steps.queued()},
                   {"search", QJsonObject{{"text", filters.text}, {"tier", filters.tier}, {"type", filters.type}}}, {"party_count", game.leftCount},
                   {"crt", offAt >= 0 ? "off" : comingIn() ? "on" : "none"}, {"serial", int(serial)}, {"last_tap", lastTap}};
     auto monJson = [&](const Mon& m) {
