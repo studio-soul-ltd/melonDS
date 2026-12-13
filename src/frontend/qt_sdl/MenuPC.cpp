@@ -443,7 +443,7 @@ public:
             p.scale(sx, sy);
             p.translate(-mid);
         }
-        paintPage(p, c, host, t, L, keep && !crt);
+        paintPage(p, c, t, L, keep && !crt);
         if (crt)
         {
             // scanlines and the flash
@@ -456,7 +456,7 @@ public:
         }
     }
 
-    void paintPage(QPainter& p, const Canvas& c, MenuHost& host, const Theme& t, const Layout& L, bool keep)
+    void paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
     {
         const Mon* sel = monAt(selected);
         const QString who = playerName.isEmpty() ? QString("Someone's PC") : playerName + "'s Pokemon";
