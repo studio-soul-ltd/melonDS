@@ -244,9 +244,10 @@ bool StoreGrid::move(PcSteps& steps, int from, int to, QString& done, QString& m
     return false;
 }
 
-bool StoreGrid::placeAt(PcSteps& steps, int key, int place, PcStore::Spot spot, QString& done, QString& message)
+bool StoreGrid::placeAt(PcSteps& steps, int key, PlaceSpot spot, QString& done, QString& message)
 {
-    if (place < 0 || place >= int(places.size()) || !spot.on()) return false;
+    const int place = spot.place;
+    if (!spot.on() || place >= int(places.size())) return false;
     if (PcStore::isMember(key))
     {
         const auto it = members.find(PcStore::memberId(key));
@@ -276,12 +277,29 @@ bool StoreGrid::placeAt(PcSteps& steps, int key, int place, PcStore::Spot spot, 
     return true;
 }
 
-void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<PcStore::SpotOf>& spots) const
+bool StoreGrid::trade(PcSteps& steps, int a, int b, QString& message)
+{
+    if (!PcStore::isMember(a) || !PcStore::isMember(b) || a == b) return false;
+    const auto ma = members.find(PcStore::memberId(a)), mb = members.find(PcStore::memberId(b));
+    if (ma == members.end() || mb == members.end() || ma->second.place != mb->second.place) return false;
+    for (const auto& m : {ma, mb})
+        if (steps.touching(m->first)) { message = QString("%1 is still on its way.").arg(monName(m->second.mon)); return false; }
+    PcStore::Step st;
+    st.id = ma->first;
+    st.with = mb->first;
+    st.place = ma->second.place;
+    st.change = {{"do", "trade"}, {"a", double(ma->first)}, {"b", double(mb->first)}};
+    st.done = QString("%1 and %2 traded places.").arg(monName(ma->second.mon)).arg(monName(mb->second.mon));
+    steps.step(std::move(st));
+    return true;
+}
+
+void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const
 {
     if (spots.empty()) return;
     QJsonArray all;
-    for (const PcStore::SpotOf& s : spots)
-        all.append(QJsonObject{{"id", double(s.id)}, {"place", s.place}, {"spot", s.spot.json()}});
+    for (const SpotOf& s : spots)
+        all.append(QJsonObject{{"id", double(s.id)}, {"place", s.spot.place}, {"spot", s.spot.json()}});
     PcStore::Step st;
     st.change = {{"do", "spots"}, {"spots", all}};
     st.quiet = true;

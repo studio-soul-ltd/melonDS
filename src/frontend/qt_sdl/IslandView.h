@@ -38,6 +38,8 @@
 #include <QSize>
 #include <QString>
 
+#include "PocketSpot.h"
+
 struct DuoRomLease;
 
 namespace PocketIsland
@@ -52,23 +54,15 @@ struct Zoom
     QPointF at;
 };
 
-// A point of a Place's ground, as the store says a Pokemon's spot (1/16 tiles from the Place's
-// north-west corner: duo_island_marker); place -1: none
-struct Ground
-{
-    int place = -1;
-    int x = 0, z = 0;
-    bool on() const { return place >= 0; }
-    bool operator==(const Ground& o) const { return place == o.place && x == o.x && z == o.z; }
-};
-
-// What is under a point, for a Pokemon carried (piece 4b-4): the island Pokemon there (its store id,
-// -1: none) and the free ground nearest the point where the carried one would stand
+// What is under a point (a tap, a drop, a carried Pokemon's aim): the island Pokemon there (its
+// store id, -1: none), whether it is the carried one's own picture (looked past: let go on itself,
+// piece 4b-4) and the free ground nearest the point where the carried one would stand
 // (duo_island_free_spot: off the edge, off things, apart from the others, the carried one left out)
 struct Under
 {
     qint64 member = -1;
-    Ground spot;
+    bool own = false;
+    PlaceSpot spot;
 };
 
 // The page's requests (the gestures and the pick are taken once)
@@ -89,7 +83,7 @@ struct Ask
     std::vector<quint32> faded; // the Pokemon drawn faded (store ids: those on their way)
     std::vector<quint32> selected;   // the Pokemon outlined in white (store ids: duo_island_select)
     std::vector<quint32> swap;  // the Pokemon outlined in blue (store ids: duo_island_swap)
-    Ground marker;              // the ground marker (duo_island_marker), none: hidden
+    PlaceSpot marker;           // the ground marker (duo_island_marker), none: hidden
     int poof = 0;               // a poof's number (0: none), asked till the Answer's poofNumber
     quint32 poofId = 0;         // says it (duo_island_poof on member poofId of the island drawn)
     bool stop = false;          // the view frees everything and deletes itself
@@ -102,7 +96,7 @@ struct OnScreen
     quint32 id = 0;
     int place = 0;
     QRectF rect;
-    Ground spot;                // where it stands (its Place, its spot)
+    PlaceSpot spot;             // where it stands
 };
 
 // A Place on the picture (the store's Place number; the box round its grass top, as OnScreen's:
@@ -127,18 +121,16 @@ struct Answer
     std::vector<quint32> selected;   // the selected set the island holds (its state's)
     std::vector<quint32> poofs;      // the poofs playing (their members; the island's state)
     std::vector<quint32> swap;       // the blue-outlined set the island holds (its state's)
-    Ground marker;              // the ground marker as drawn (none: hidden)
+    PlaceSpot marker;           // the ground marker as drawn (none: hidden)
     int poofNumber = 0;         // the last poof given to the island (the Ask's number)
     float zoom = 0, zoomMin = 0, zoomMax = 0;   // the camera (duo_island_state's), for the controls
     int layoutNumber = 0;       // the layout drawn
     int pickNumber = 0;         // the last pick answered (the Ask's number)
-    qint64 picked = -1;         // the last pick's Pokemon (its store id), -1: none
-    int pickedPlace = -1;       // the Place of the ground under it, -1: off the Places
-    Ground pickedSpot;          // the free ground nearest the pick's point (the Ask's `moving` left out)
+    Under picked;               // what is under the last pick's point
     bool aimed = false;         // `under` answers this tick's aim
     Under under;                // what is under the aim
-    std::vector<Ground> autoSpots;   // every Pokemon on an automatic spot: where (duo_island_state's
-    std::vector<quint32> autoIds;    // auto), and who: for the page to remember
+    std::vector<SpotOf> autoSpots;   // every Pokemon on an automatic spot (duo_island_state's auto): for
+                                     // the page to remember
     int frames = 0;
     double drawMs = 0;
 };

@@ -37,8 +37,11 @@ std::vector<int> PcSteps::onTheirWay() const
             keys.push_back(PcStore::memberKey(st.id));
             keys.push_back(st.back);   // (the game place it goes to: a Pokemon there comes into the store)
         }
-        else if (st.kind == PcStore::StepKind::Store && st.change["do"].toString() == "move")
+        else if (st.moves())
+        {
             keys.push_back(PcStore::memberKey(st.id));
+            if (st.with != 0) keys.push_back(PcStore::memberKey(st.with));
+        }
         else if (st.kind == PcStore::StepKind::In)
             keys.push_back(st.back);
     };

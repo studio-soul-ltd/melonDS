@@ -46,7 +46,7 @@ private:
     void loadNext(const PocketIsland::Ask& ask);
     bool takeNext(QSize size);
     void readState(float t, QSize size);
-    PocketIsland::Ground freeSpot(const QJsonValue& ground, qint64 moving);
+    PocketIsland::Under under(const QJsonObject& pick, qint64 moving);
 
     std::shared_ptr<PocketIsland::Link> link;
     PocketIsland::Answer answer;
@@ -188,10 +188,7 @@ void IslandGlView::tick()
     {
         const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.pickAt.x()) * s,
                                                           float(ask.pickAt.y()) * s, ask.moving));
-        answer.picked = p["member"].isDouble() ? qint64(p["member"].toDouble()) : -1;
-        const QJsonValue tile = p["tile"];
-        answer.pickedPlace = tile.isObject() ? tile.toObject()["place"].toInt(-1) : -1;
-        answer.pickedSpot = freeSpot(p["ground"], ask.moving);
+        answer.picked = under(p, ask.moving);
         answer.pickNumber = ask.pick;
     }
     // what is under the aim (a carried Pokemon's: the finger, or the pad's marker), each tick
@@ -201,8 +198,7 @@ void IslandGlView::tick()
     {
         const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.aimAt.x()) * s,
                                                           float(ask.aimAt.y()) * s, ask.moving));
-        answer.under.member = p["member"].isDouble() ? qint64(p["member"].toDouble()) : -1;
-        answer.under.spot = freeSpot(p["ground"], ask.moving);
+        answer.under = under(p, ask.moving);
     }
 
     QElapsedTimer draw;
@@ -225,28 +221,31 @@ void IslandGlView::tick()
 }
 
 // A ground point in the island's JSON ({place, at [x, z]}, or null: none)
-static PocketIsland::Ground GroundAt(const QJsonValue& v)
+static PlaceSpot GroundAt(const QJsonValue& v)
 {
     const QJsonObject g = v.toObject();
     const QJsonArray at = g["at"].toArray();
-    return at.size() == 2 ? PocketIsland::Ground{g["place"].toInt(-1), at[0].toInt(), at[1].toInt()} : PocketIsland::Ground{};
-}
-
-// The free ground nearest a pick's `ground` for the Pokemon `moving` (its store id, -1: not on the
-// island): none when off the Places
-PocketIsland::Ground IslandGlView::freeSpot(const QJsonValue& ground, qint64 moving)
-{
-    const PocketIsland::Ground at = GroundAt(ground);
-    uint16_t out[2] = {0, 0};
-    if (!at.on() || duo_island_free_spot(island, at.place, at.x, at.z, moving, out) != 0) return {};
-    return {at.place, out[0], out[1]};
+    return at.size() == 2 ? PlaceSpot{g["place"].toInt(-1), at[0].toInt(), at[1].toInt()} : PlaceSpot{};
 }
 
 // A spot in the state's JSON ({place} beside {spot [x, z]})
-static PocketIsland::Ground GroundOf(const QJsonObject& v)
+static PlaceSpot SpotIn(const QJsonObject& v)
 {
     const QJsonArray sp = v["spot"].toArray();
-    return sp.size() == 2 ? PocketIsland::Ground{v["place"].toInt(-1), sp[0].toInt(), sp[1].toInt()} : PocketIsland::Ground{};
+    return sp.size() == 2 ? PlaceSpot{v["place"].toInt(-1), sp[0].toInt(), sp[1].toInt()} : PlaceSpot{};
+}
+
+// What a pick ({member, own, ground}, duo_island_pick's) found for the Pokemon `moving` (its store
+// id, -1: not on the island): the spot is the free ground nearest its point (none off the Places)
+PocketIsland::Under IslandGlView::under(const QJsonObject& pick, qint64 moving)
+{
+    PocketIsland::Under u;
+    u.member = pick["member"].isDouble() ? qint64(pick["member"].toDouble()) : -1;
+    u.own = pick["own"].toBool();
+    const PlaceSpot at = GroundAt(pick["ground"]);
+    uint16_t out[2] = {0, 0};
+    if (at.on() && duo_island_free_spot(island, at.place, at.x, at.z, moving, out) == 0) u.spot = {at.place, out[0], out[1]};
+    return u;
 }
 
 // The Pokemon on the picture and the camera (duo_engine.h's state JSON), in the page's pixels
@@ -268,16 +267,12 @@ void IslandGlView::readState(float t, QSize size)
     for (const auto& v : o["members"].toArray())
     {
         const QJsonObject m = v.toObject();
-        PocketIsland::OnScreen on{quint32(m["id"].toDouble()), m["place"].toInt(), {}, GroundOf(m)};
+        PocketIsland::OnScreen on{quint32(m["id"].toDouble()), m["place"].toInt(), {}, SpotIn(m)};
         if (rectOf(m, on.rect)) answer.members.push_back(on);
     }
     answer.autoSpots.clear();
-    answer.autoIds.clear();
     for (const auto& v : o["auto"].toArray())
-    {
-        answer.autoIds.push_back(quint32(v.toObject()["id"].toDouble()));
-        answer.autoSpots.push_back(GroundOf(v.toObject()));
-    }
+        answer.autoSpots.push_back({quint32(v.toObject()["id"].toDouble()), SpotIn(v.toObject())});
     auto ids = [&o](const char* key, auto id) {
         std::vector<quint32> out;
         for (const auto& v : o[key].toArray()) out.push_back(id(v));

@@ -285,13 +285,13 @@ void MenuPC::moveTo(int from, int to)
     selected = isParty(to) && !other ? int(PlaceParty) + std::min(isParty(from) ? game.leftCount - 1 : game.leftCount, 5) : to;
 }
 
-void MenuPC::placeAt(int key, int place, PcStore::Spot spot)
+void MenuPC::placeAt(int key, PlaceSpot spot)
 {
     const Mon* m = monAt(key);
     if (!m) return;
-    doneLine = storeGrid.placeOfKey(key) == place ? QString("Moved %1.").arg(monName(*m))
-                                                  : QString("%1 went to %2.").arg(monName(*m)).arg(storeGrid.placeLabel(place));
-    if (!storeGrid.placeAt(steps, key, place, spot, doneLine, message)) { doneLine.clear(); return; }
+    doneLine = storeGrid.placeOfKey(key) == spot.place ? QString("Moved %1.").arg(monName(*m))
+                                                       : QString("%1 went to %2.").arg(monName(*m)).arg(storeGrid.placeLabel(spot.place));
+    if (!storeGrid.placeAt(steps, key, spot, doneLine, message)) { doneLine.clear(); return; }
     if (PcStore::isMember(key)) selected = key;   // (one from the party: the In step selects it where it lands)
 }
 

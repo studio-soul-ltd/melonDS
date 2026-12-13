@@ -97,13 +97,16 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
     if (w == "drag")
     {
         // from one hit id's centre to another's, or to a point ({"to_at": [x, y]} page pixels:
-        // the island's ground)
+        // the island's ground); through {"via_at": [x, y]} first if given (out and back: a drag
+        // that passes the slop and ends where it began)
         QRectF r1, r2;
         for (const auto& [hid, hr] : hits) { if (hid == a["from"].toInt()) r1 = hr; if (hid == a["to"].toInt()) r2 = hr; }
         const QJsonArray at = a["to_at"].toArray();
         if (at.size() == 2) r2 = QRectF(QPointF(at[0].toDouble(), at[1].toDouble()), QSizeF(1, 1));
         if (r1.isEmpty() || r2.isEmpty()) return "no such targets";
         press(host, r1.center());
+        if (const QJsonArray via = a["via_at"].toArray(); via.size() == 2)
+            drag(host, r1.center(), QPointF(via[0].toDouble(), via[1].toDouble()));
         drag(host, r1.center(), r2.center());
         lift(host, r1.center(), r2.center());
         return {};

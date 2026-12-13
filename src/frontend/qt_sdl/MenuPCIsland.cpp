@@ -42,20 +42,8 @@ constexpr qint64 PoofWaitMs = 8000;
 // the pad: the camera's step when nothing is that way, and the margin it keeps round the focus
 // (fractions of the area's shorter side)
 constexpr qreal LookStep = 0.3, FollowMargin = 0.08;
-// the pad's marker: a step is half a tile on the ground (world units: a tile is 16), never under
-// this many page pixels (zoomed far out); the marker starts this far above the strip's row
-constexpr qreal AimStepUnits = 8, AimStepMin = 6, AimAboveStrip = 0.12;
-// a put-down within this of where it stood (spot units: 1/16 tile) is no move (half a tile)
-constexpr int SameSpot = 8;
 // a landing shows where it was put down within this (spot units: the island may nudge it)
 constexpr int LandsNear = 24;
-
-using Ground = PocketIsland::Ground;
-
-bool Near(const Ground& a, const Ground& b, int within)
-{
-    return a.on() && b.on() && a.place == b.place && std::abs(a.x - b.x) <= within && std::abs(a.z - b.z) <= within;
-}
 
 // The picture (`pixels`: the size it was drawn for) in `area`: scaled to cover it, centred. The
 // window's own paint asks for its area's device pixels, so there it is the device pixel ratio and
@@ -127,9 +115,8 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
     for (int key : ways) if (PcStore::isMember(key)) faded.push_back(PcStore::memberId(key));
     std::sort(faded.begin(), faded.end());
     // the answer to the pick asked, if it has come (acted on after the lock: it calls the page)
-    struct Answered { qint64 member; PocketIsland::Ground spot; };
-    std::optional<Answered> answered;
-    std::vector<PcStore::SpotOf> settle;   // automatic spots to remember (after the lock)
+    std::optional<PocketIsland::Under> answered;
+    std::vector<SpotOf> settle;   // automatic spots to remember (after the lock)
     const std::optional<QPointF> aim = aimPoint();
     {
         QMutexLocker g(&link->lock);
@@ -141,19 +128,20 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         link->ask.faded = std::move(faded);
         const PocketIsland::Answer& a = link->answer;
         // what is under the aim (the island answers each tick while asked); then the marks from it
+        // (the drop's one rule, MenuPCIslandDrop.h: what is shown is what a drop there does)
         aimed = aim && a.aimed ? a.under : PocketIsland::Under{};
+        aimPlan = aim ? PlanDrop(carried(), aimed, membersShown, ways) : DropPlan{};
         link->ask.aiming = aim.has_value();
         if (aim) link->ask.aimAt = inPicture(*aim);
-        link->ask.moving = carriedOnIsland();
+        link->ask.moving = carried().id;
         link->ask.selected = selectedIds();
-        const qint64 with = swapTarget();
         link->ask.swap.clear();
-        if (with >= 0)
+        if (aimPlan.pair())
         {
-            link->ask.swap.push_back(quint32(with));
-            if (carriedOnIsland() >= 0) link->ask.swap.push_back(quint32(carriedOnIsland()));
+            link->ask.swap.push_back(quint32(aimPlan.with));
+            if (carried().id >= 0) link->ask.swap.push_back(quint32(carried().id));
         }
-        link->ask.marker = with < 0 && aim ? aimed.spot : PocketIsland::Ground{};
+        link->ask.marker = markerFor(aimPlan);
         // the Pokemon put down lands with a poof once the island drawn is the newest layout asked
         // and has it at its spot, there for good (not on its way); the island plays it on that
         // handle (review B1). One a tick (the Ask holds one poof).
@@ -166,7 +154,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
                 const int key = PcStore::memberKey(o.id);
                 const Mon* m = view.monAt(key);
                 const auto l = std::find_if(landings.begin(), landings.end(), [&](const Landing& w) {
-                    return m && m->pid == w.pid && Near(o.spot, w.spot, LandsNear);
+                    return m && m->pid == w.pid && o.spot.near(w.spot, LandsNear);
                 });
                 if (l == landings.end() || onItsWay(key)) continue;
                 link->ask.poof = ++poofNumber;
@@ -178,10 +166,9 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         if (a.layoutNumber == layoutNumber && layoutNumber != settledLayout && a.status == PocketIsland::Status::Ready)
         {
             settledLayout = layoutNumber;
-            for (size_t i = 0; i < a.autoIds.size() && i < a.autoSpots.size(); i++)
-                settle.push_back({a.autoIds[i], a.autoSpots[i].place, {a.autoSpots[i].x, a.autoSpots[i].z}});
+            settle = a.autoSpots;
         }
-        if (asked.number != 0 && a.pickNumber == asked.number) answered = Answered{a.picked, a.pickedSpot};
+        if (asked.number != 0 && a.pickNumber == asked.number) answered = a.picked;
     }
     if (!settle.empty()) view.rememberSpots(settle);
     if (answered)
@@ -189,7 +176,11 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         const PickAsked was = std::exchange(asked, PickAsked{});
         if (was.drop)
         {
-            if (carry.is == Carry::Is::Dropping) dropOn(std::exchange(carry, Carry{}), answered->member, answered->spot);
+            if (carry.is == Carry::Is::Dropping)
+            {
+                const DropPlan plan = PlanDrop(carried(), *answered, membersShown, ways);
+                carryOut(std::exchange(carry, Carry{}), plan);
+            }
         }
         else if (answered->member >= 0)
         {
@@ -210,30 +201,6 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         }
     }
     if (carry.is != Carry::Is::Held && focus.on == Focus::On::Aim) focus = {};   // (put down, or back)
-}
-
-std::optional<QPointF> PcIsland::aimPoint() const
-{
-    if (carry.is == Carry::Is::Dragged) return carry.at;
-    if (carry.is == Carry::Is::Held && focus.on == Focus::On::Aim) return aimPad;
-    return std::nullopt;
-}
-
-qint64 PcIsland::carriedOnIsland() const
-{
-    return carry.is != Carry::Is::Nothing && PcStore::isMember(carry.key) ? qint64(PcStore::memberId(carry.key)) : -1;
-}
-
-qint64 PcIsland::swapTarget() const
-{
-    if (carry.is == Carry::Is::Nothing || aimed.member < 0) return -1;
-    const int to = PcStore::memberKey(quint32(aimed.member));
-    if (to == carry.key || onItsWay(to)) return -1;
-    if (PcStore::isParty(carry.key)) return aimed.member;   // (a party one swaps with it)
-    // an island one trades spots with one of its own Place (one of another: beside it, no swap)
-    for (const PocketIsland::OnScreen& o : membersShown)
-        if (o.id == quint32(aimed.member)) return o.spot.place == carry.from.place ? aimed.member : -1;
-    return -1;
 }
 
 PocketIsland::Answer PcIsland::answerNow() const
@@ -319,7 +286,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
     }
     // (while one is carried, the island marks where it would go: the blue pair, or the ring on
     // the ground, duo_island_swap / duo_island_marker from tick(); nothing is boxed)
-    const bool blue = swapTarget() >= 0;
+    const bool blue = aimPlan.pair();
 
     // the title (its line under it), List (the store's page) and Leave
     Card(p, c, title, t);
@@ -540,45 +507,6 @@ void PcIsland::putDown(int id, QPointF at)
     carry.is = Carry::Is::Dropping;   // (after the pick: a pick puts back a put-down it replaces)
 }
 
-void PcIsland::dropOn(const Carry& c, qint64 member, Ground spot)
-{
-    const int from = c.key;
-    if (!view.monAt(from)) return;
-    if (member >= 0)
-    {
-        const int to = PcStore::memberKey(quint32(member));
-        if (to == from) return;   // (let go on itself: no move; the ground under it is behind its feet)
-        Ground at;
-        for (const PocketIsland::OnScreen& o : membersShown)
-            if (o.id == quint32(member)) at = o.spot;
-        if (at.on())
-        {
-            // a party Pokemon swaps with it, and the newcomer takes its spot (the store keeps it)
-            if (PcStore::isParty(from)) { poofWhenThere(from, at); view.moveTo(from, to); return; }
-            // an island one of the same Place: the two trade spots
-            if (at.place == c.from.place)
-            {
-                poofWhenThere(from, at);
-                poofWhenThere(to, c.from);
-                view.placeAt(from, at.place, {at.x, at.z});
-                view.placeAt(to, c.from.place, {c.from.x, c.from.z});
-                return;
-            }
-        }
-        // (one of another Place: it stands beside it, on the free ground the island found)
-    }
-    if (!spot.on()) return;
-    if (Near(spot, c.from, SameSpot)) return;   // (where it stood: no move, no poof)
-    poofWhenThere(from, spot);
-    view.placeAt(from, spot.place, {spot.x, spot.z});
-}
-
-void PcIsland::poofWhenThere(int key, Ground spot)
-{
-    const Mon* m = view.monAt(key);
-    if (m) landings.push_back({m->pid, spot, clock.elapsed()});
-}
-
 std::vector<quint32> PcIsland::selectedIds() const
 {
     std::vector<quint32> ids;
@@ -646,62 +574,7 @@ void PcIsland::walk(int dx, int dy)
     if (focus.on == Focus::On::Member) follow(rects[size_t(to)]);
 }
 
-QPointF PcIsland::aimStart(const QRectF& row) const
-{
-    // above the row, then onto the nearest Place's ground (above the strip may be the sea: no
-    // ring would show there)
-    const qreal x = row.isEmpty() ? clearArea.center().x() : row.center().x();
-    const QPointF at(x, clearArea.bottom() - std::min(clearArea.width(), clearArea.height()) * AimAboveStrip);
-    qreal best = -1;
-    QPointF onPlace = at;
-    const PocketIsland::Answer now = answerNow();
-    for (const PocketIsland::PlaceShown& pl : now.places)
-    {
-        const QRectF r = toPage.mapRect(pl.rect) & clearArea;
-        if (r.isEmpty()) continue;
-        const QPointF edge(std::clamp(at.x(), r.left(), r.right()), std::clamp(at.y(), r.top(), r.bottom()));
-        const QPointF in = edge + (r.center() - edge) * 0.25;   // (a little in from its edge)
-        const qreal d = QLineF(in, at).length();
-        if (best < 0 || d < best) { best = d; onPlace = in; }
-    }
-    return onPlace;
-}
-
-void PcIsland::aimAt(QPointF at)
-{
-    focus = {Focus::On::Aim, 0};
-    aimPad = at;
-    moveAim(0, 0);   // (kept inside the island's clear part)
-}
-
-void PcIsland::moveAim(int dx, int dy)
-{
-    // a half-tile step on the ground, as the camera shows it now (its zoom: half the view's
-    // height, world units), never too small to see move
-    const PocketIsland::Answer a = answerNow();
-    qreal step = AimStepMin;
-    if (a.zoom > 0 && a.pixels.height() > 0)
-        step = std::max(AimStepMin, AimStepUnits * a.pixels.height() / 2 / a.zoom * toPage.m11());
-    QPointF at = aimPad + QPointF(dx * step, dy * step);
-    // down past the island's bottom: the strip's row under it
-    if (dy > 0 && at.y() > clearArea.bottom())
-    {
-        int best = -1;
-        for (int i = 0; i < 6; i++)
-            if (!stripShown[size_t(i)].isEmpty()
-                && (best < 0 || std::abs(stripShown[size_t(i)].center().x() - at.x()) < std::abs(stripShown[size_t(best)].center().x() - at.x())))
-                best = i;
-        if (best >= 0) { focus = {Focus::On::Strip, best}; return; }
-    }
-    // near an edge the camera follows (the ground moves under the marker, which stays inside)
-    const qreal m = std::min(clearArea.width(), clearArea.height()) * FollowMargin;
-    const QRectF keep = clearArea.adjusted(m, m, -m, -m);
-    const QPointF inside(std::clamp(at.x(), keep.left(), keep.right()), std::clamp(at.y(), keep.top(), keep.bottom()));
-    if (inside != at) pan(inside - at);
-    aimPad = inside;
-}
-
-void PcIsland::follow(const QRectF& r)
+QPointF PcIsland::follow(const QRectF& r)
 {
     const qreal m = std::min(clearArea.width(), clearArea.height()) * FollowMargin;
     const QRectF keep = clearArea.adjusted(m, m, -m, -m);
@@ -711,6 +584,7 @@ void PcIsland::follow(const QRectF& r)
     if (r.top() < keep.top()) by.ry() = keep.top() - r.top();
     else if (r.bottom() > keep.bottom()) by.ry() = keep.bottom() - r.bottom();
     if (!by.isNull()) pan(by);
+    return by;
 }
 
 PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
@@ -736,11 +610,9 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
     {
         if (pd.dx || pd.dy) { moveAim(pd.dx, pd.dy); return Asked::Nothing; }
         if (carry.is != Carry::Is::Held) return Asked::Nothing;
-        // put down where the marker shows: on the one outlined in blue, else at the ring
-        const qint64 with = swapTarget();
-        const Ground spot = aimed.spot;
+        // put down as the marker shows (the blue pair, the ring): the plan it was drawn from
         focus = {};
-        dropOn(std::exchange(carry, Carry{}), with, with >= 0 ? Ground{} : spot);
+        carryOut(std::exchange(carry, Carry{}), aimPlan);
         return Asked::Nothing;
     }
     if (pd.dx || pd.dy) { walk(pd.dx, pd.dy); return Asked::Nothing; }
@@ -803,7 +675,7 @@ QJsonObject PcIsland::state() const
     auto ids = [](const std::vector<quint32>& v) { QJsonArray j; for (quint32 id : v) j.append(double(id)); return j; };
     const PocketIsland::Answer a = answerNow();
     const std::vector<int> waysNow = view.onTheirWay();   // (now: a move just asked is already on its way)
-    auto ground = [](const Ground& g) {
+    auto ground = [](const PlaceSpot& g) {
         return g.on() ? QJsonValue(QJsonObject{{"place", g.place}, {"x", g.x}, {"z", g.z}}) : QJsonValue();
     };
     QJsonArray members, places, strip, faded, drawn;
@@ -828,8 +700,8 @@ QJsonObject PcIsland::state() const
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"clear_rect", RectJson(clearArea)},
             {"card", card}, {"card_rect", RectJson(cardShown)}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
             {"poof_waiting", !landings.empty()}, {"aim", aim ? QJsonArray{aim->x(), aim->y()} : QJsonValue()},
-            {"aimed", QJsonObject{{"member", double(aimed.member)}, {"place", aimed.spot.place}, {"x", aimed.spot.x}, {"z", aimed.spot.z}}},
-            {"swap_with", double(swapTarget())}, {"swap_drawn", ids(a.swap)}, {"marker_drawn", ground(a.marker)},
+            {"aimed", QJsonObject{{"member", double(aimed.member)}, {"own", aimed.own}, {"place", aimed.spot.place}, {"x", aimed.spot.x}, {"z", aimed.spot.z}}},
+            {"swap_with", aimPlan.pair() ? double(aimPlan.with) : -1.0}, {"swap_drawn", ids(a.swap)}, {"marker_drawn", ground(a.marker)},
             {"poofs", ids(a.poofs)}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
 }
 }  // namespace PcPage

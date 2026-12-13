@@ -165,13 +165,16 @@ public:
     QString destination(int from, int to) const override;
 
     // ---- the island (piece 4b-4): where a Pokemon stands
-    // `key` (a stored one, or one from the party / the Battle Box) to stand at `spot` on Place
-    // `place`: within its own Place only where it stands changes; into another it needs room.
-    // false = refused (`message` says why); `done` as move()'s
-    bool placeAt(PcSteps& steps, int key, int place, PcStore::Spot spot, QString& done, QString& message);
+    // `key` (a stored one, or one from the party / the Battle Box) to stand at `spot`: within its
+    // own Place only where it stands changes; into another it needs room. false = refused
+    // (`message` says why); `done` as move()'s
+    bool placeAt(PcSteps& steps, int key, PlaceSpot spot, QString& done, QString& message);
+    // two stored Pokemon of one Place trade spots, in one step (all or nothing). false = refused
+    // (`message` says why: one still on its way, or not both stored in one Place)
+    bool trade(PcSteps& steps, int a, int b, QString& message);
     // the island's automatic spots remembered, quietly (all or nothing: one that moved meanwhile is
-    // given one again with the next layout)
-    void rememberSpots(PcSteps& steps, const std::vector<PcStore::SpotOf>& spots) const;
+    // given one again with the next layout; one placed meanwhile keeps its own)
+    void rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const;
 
     // ---- the Place a key lives in, its room, its name
     int placeOfKey(int key) const;

@@ -62,6 +62,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "PocketSpot.h"
 #include "types.h"
 
 namespace PcStore
@@ -141,21 +142,6 @@ inline int placeCell(const Page& page, const Place& place, const std::vector<int
 
 enum class StepKind { Out, In, GiveBack, Edit, Release, Store };
 
-// Where a stored Pokemon stands on its Place's ground (piece 4b-4, Duotone ADR 0004): as the store
-// says a spot (1/16 tiles from the Place's north-west corner); x -1: none (the island gives it one)
-struct Spot
-{
-    int x = -1, z = -1;
-    bool on() const { return x >= 0 && z >= 0; }
-    QJsonArray json() const { return QJsonArray{x, z}; }
-};
-// One automatic spot the island gave a stored Pokemon (its member id, its Place, where)
-struct SpotOf
-{
-    melonDS::u32 id = 0;
-    int place = 0;
-    Spot spot;
-};
 struct Step
 {
     StepKind kind = StepKind::Store;
@@ -168,15 +154,23 @@ struct Step
     QJsonObject change;            // Store: the store's change
     QString done;                  // the line shown when it went through
     bool toPartyEnd = false;       // Out to an empty party row: the party's end, as it is when sent
-    Spot spot;                     // In: where it stands on the island (a drop's); none: the island gives one
+    PlaceSpot spot;                // In: where it stands on the island (a drop's); none: the island gives one
+    melonDS::u32 with = 0;         // Store trade: the other stored Pokemon (they trade spots)
     bool quiet = false;            // Store: the island's own bookkeeping (its automatic spots): nothing
                                    // said, whether it went through or not
 
+    // a Store step that moves stored Pokemon on the island: a move, or a trade of spots (its
+    // Pokemon are on their way till it is done)
+    bool moves() const
+    {
+        const QString what = change["do"].toString();
+        return kind == StepKind::Store && (what == "move" || what == "trade");
+    }
     // the stored Pokemon this step reads or changes (a second step on it waits for none: refused)
     bool touches(melonDS::u32 member) const
     {
         if (kind == StepKind::Out || kind == StepKind::Edit || kind == StepKind::Release) return id == member;
-        return kind == StepKind::Store && change["do"].toString() == "move" && id == member;
+        return moves() && (id == member || (with != 0 && with == member));
     }
 };
 
