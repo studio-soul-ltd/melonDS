@@ -3,6 +3,9 @@
 */
 #include "MenuPCDraw.h"
 
+#include <cmath>
+#include <QPaintDevice>
+
 #include "AffixScreens.h"
 #include "MenuGadgets.h"
 #include "PanelStyle.h"
@@ -48,6 +51,44 @@ void DrawMonIcon(QPainter& p, const QRectF& box, const Mon& m)
     const qreal s = box.width();
     if (m.egg || img.isNull()) DrawEgg(p, QRectF(box.center().x() - s * 0.22, box.center().y() - s * 0.3, s * 0.44, s * 0.56));
     else MenuIcons::Draw(p, box, img);
+}
+
+qreal SelectPulse(qint64 ms)
+{
+    const qreal phase = qreal(ms % SelectCycleMs) / SelectCycleMs;
+    return 0.6 + 0.4 * std::cos(phase * 2 * M_PI);
+}
+
+void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms)
+{
+    // the icon drawn once into a picture of its own (the painter's device pixels), its shape made
+    // white, then that shape drawn round it at eight offsets: an outline that follows the icon
+    const qreal ratio = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    const QSize px = (box.size() * ratio).toSize() + QSize(1, 1);
+    if (px.isEmpty()) return;
+    QImage icon(px, QImage::Format_ARGB32_Premultiplied);
+    icon.fill(Qt::transparent);
+    {
+        QPainter ip(&icon);
+        ip.scale(ratio, ratio);
+        DrawMonIcon(ip, QRectF(QPointF(), box.size()), m);
+    }
+    QImage white = icon;
+    {
+        QPainter wp(&white);
+        wp.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        wp.fillRect(white.rect(), Qt::white);
+    }
+    const qreal w = std::max(1.5, box.width() / 22);
+    p.save();
+    p.setOpacity(p.opacity() * SelectPulse(ms));
+    for (int i = 0; i < 8; i++)
+    {
+        const qreal a = i * M_PI / 4;
+        p.drawImage(QRectF(box.topLeft() + QPointF(std::cos(a) * w, std::sin(a) * w), box.size()), white);
+    }
+    p.restore();
+    p.drawImage(box, icon);
 }
 
 void PaintTypes(QPainter& p, QPointF at, const Mon& m, qreal r)

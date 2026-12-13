@@ -2,15 +2,22 @@
     Duotone: the PC page's island view (GPL-3.0, same as melonDS; Duotone docs/POCKET_DIMENSION.md
     "4b's decisions" 1, 2 and "Built: the island screen (piece 4b-1)").
 
-    With the Pocket Key (the store's head says `island`), the PC opens on the island ("Someone's PC",
-    and the Battle Box: its card then says "To Battle Box", 4b-2's strip is its team): the
-    store's places as floating plates with their Pokemon, drawn by IslandView.h. It is the PC page's
+    With the Pocket Key (the store's head says `island`), the island is a place of its own, drawn
+    over the whole window (piece 4b-3: no page frame round it): the store's places as floating
+    plates with their Pokemon, drawn by IslandView.h, and over it the title, List and Leave, the
+    message line and the strip. The PC page opens it with its Island button (Leave then says
+    "Back to PC"); the Pocket Key opens the PC straight onto it (Leave closes it; the card says
+    "To Battle Box" when opened as the Battle Box, 4b-2's strip is then its team). It is the PC page's
     second view (decision 1: one PC session, the game's PC side running under it): everything it
     does to a Pokemon goes through the page (PcView, MenuPCWindow.h), the same way the page's own
     windows do, and its windows (Details, Release, Move to) open on the page's window stack.
 
       the camera   a drag on the ground pans (the ground under the finger follows it), the
                    wheel zooms about the middle (a pinch, about the fingers: the gestures' C calls);
+      selected     the card's Pokemon, the pad's and the one held: a white outline that pulses,
+                   round its own shape (the island's shader: duo_island_select; a strip row's icon:
+                   DrawMonIconSelected); a Pokemon the player puts down on the island lands with a
+                   poof (duo_island_poof, once it is there);
       a tap        on a Pokemon: its card beside it (its short summary, Details / To party / Move /
                    Release; decision 2); anywhere else: the card closes;
       the strip    the party (opened as the Battle Box: its team) along the bottom, always on
@@ -40,6 +47,7 @@
 #include <vector>
 
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QTransform>
 #include <QJsonObject>
 #include <QPainter>
@@ -57,14 +65,14 @@ class PcIsland
 public:
     // What the island's input asks of the page: nothing more, the list (List, Y), the PC closed (B
     // or Escape with nothing open)
-    enum class Asked { Nothing, List, Close };
+    enum class Asked { Nothing, List, Close, Leave };
     // Its hit ids (the page adds them to its own under its offset): the List button, the card's
     // buttons, the strip's six rows, the Pokemon on screen (by their place in the answer's list)
     // (the card's and the strip's panels take taps too: what is behind them isn't tapped through)
-    enum : int { List = 1, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
+    enum : int { List = 1, Leave = 2, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
     static bool isStrip(int id) { return id >= StripIds && id < StripIds + 6; }
 
-    explicit PcIsland(PcView& view) : view(view) {}
+    explicit PcIsland(PcView& view) : view(view) { clock.start(); }
     ~PcIsland() { stop(); }
     PcIsland(const PcIsland&) = delete;
     PcIsland& operator=(const PcIsland&) = delete;
@@ -82,8 +90,17 @@ public:
     // still drawing (the Pokemon breathe): the page keeps painting
     bool animating() const { return shown(); }
 
-    // into `area` (the frame's body); its rects (its own ids) into `rects` while `keep`
-    void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& area, bool keep, bool padShown,
+    // What the page puts over the island: the title and its line (top left), Leave's label (top
+    // right), List beside it or not (opened from the PC's page, Leave is the way back to it), the
+    // message line (bottom left) and the hint (bottom right; empty: none)
+    struct Chrome
+    {
+        QString title, sub, leave, line, hint;
+        bool list = true;
+    };
+    // over the whole window (the picture: `c.screen`; the controls: `c.safe`); its rects (its own
+    // ids) into `rects` while `keep`
+    void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const Chrome& chrome, bool keep, bool padShown,
                WinRects& rects);
     // the frame's line while nothing else is said: what a tap does, or where the carried one goes
     QString hint() const;
@@ -112,7 +129,7 @@ public:
     // the card's Pokemon (its store key; -1: none)
     int cardKey() const { return card; }
 
-    // the control port's state: {status, progress, layout, frames, members [{id, key, place,
+    // the control port's state: {area (the picture's: the whole window), list (List shown), status, progress, layout, frames, members [{id, key, place,
     // rect}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on, n},
@@ -121,10 +138,10 @@ public:
 
 private:
     // What the pad's focus is on: a Pokemon (its store id), a strip row, a Place (while one is
-    // carried) or one of the card's buttons (its id)
+    // carried), one of the card's buttons (its id) or List / Leave (Control: its id)
     struct Focus
     {
-        enum class On { Nothing, Member, Strip, Place, Button } on = On::Nothing;
+        enum class On { Nothing, Member, Strip, Place, Button, Control } on = On::Nothing;
         qint64 n = -1;
         bool operator==(const Focus& o) const { return on == o.on && n == o.n; }
     };
@@ -186,6 +203,10 @@ private:
     void follow(const QRectF& r);
     // the focused target's rect as painted (empty: none)
     QRectF focusRect() const;
+    // the island Pokemon selected now (store ids): the card's, the pad's, the one held
+    std::vector<quint32> selectedIds() const;
+    // a put-down on the island: its Pokemon (its PID) lands with a poof once the island shows it
+    void poofWhenThere(int key);
     bool onItsWay(int key) const { return std::find(ways.begin(), ways.end(), key) != ways.end(); }
     // the strip's row drawn faded: its Pokemon on its way (`on`: PcView::onTheirWay's keys), or
     // dragged
@@ -203,11 +224,15 @@ private:
     Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick
     Focus focus;                         // the pad's
+    QElapsedTimer clock;                 // the selection's pulse; how long a poof waits
+    u32 poofPid = 0;                     // the Pokemon put down on the island (its PID; 0: none)
+    qint64 poofSince = 0;                // when (a poof never shown in PoofWaitMs is forgotten)
     // as the window painted last (the page's pixels: what input meets)
     QRectF shownArea;                    // the picture's area
     QRectF clearArea;                    // its part above the strip (the camera keeps the focus in it)
     QTransform toPage;                   // the picture's pixels to the page's
     QRectF cardShown;                    // the card (empty: none)
+    bool listShown = true;               // List shown (Chrome::list)
     std::vector<PocketIsland::OnScreen> membersShown;   // the Pokemon (their hit ids: MemberIds + index)
     std::array<QRectF, 6> stripShown;    // the strip's rows
     std::vector<Target> targets;         // the pad's

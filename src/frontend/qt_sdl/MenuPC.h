@@ -96,7 +96,7 @@ inline QColor Mix(const QColor& a, const QColor& b, qreal t)
 
 // Hit ids (lift / the controller's focus)
 enum : int { HitCell = 0, HitParty = 100, HitAction = 200, HitPrev = 300, HitNext = 301, HitSearch = 302, HitOptions = 303,
-             HitClose = 304, HitName = 305, HitOv = 1000, HitIsland = 100000 };
+             HitClose = 304, HitName = 305, HitIsle = 306, HitOv = 1000, HitIsland = 100000 };
 // the open window's ids (HitOv + its own; a results page's rows reach past 1000) and the island's
 inline bool IsWindowHit(int id) { return id >= HitOv && id < HitIsland; }
 enum Action : int { ActMove = 0, ActItem, ActMark, ActRelease, ActDetails, ActGame, ActCount };
@@ -168,7 +168,7 @@ public:
     struct Layout
     {
         Frame f;
-        QRectF leftPanel, mid, right, header, prev, next, name, search, options, grid;
+        QRectF leftPanel, mid, right, header, prev, next, name, search, options, isle, grid;   // (isle: the Island button, with the island open)
         QRectF party[6], cells[Slots], actions[ActCount], details;
         QRectF dialog;
         int cellCount = Slots;
@@ -178,7 +178,9 @@ public:
     // ---- painting ----------------------------------------------------------------------------------
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
 
-    // the island in place of the page (MenuPCIsland.h), its windows over it
+    // the island over the whole window (MenuPCIsland.h), its windows over it; ...Screen: with its
+    // way in and out (a white flash)
+    void paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep, qint64 now);
     void paintIsland(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep);
     void paintWindows(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep);
 
@@ -206,15 +208,20 @@ public:
     // the pill / Options / START: the grid's own window (the box options, or Sort); `jump` = the
     // box options open on Jump (the pill)
     void openOptions(bool jump);
-    // The island (the Pocket Key) or the list over it: the island shown, it taking the input (no
-    // window over it), and the one way to go to each
-    bool onIsland() const { return storeGrid.islandOpen() && !listShown; }
+    // The island (the Pocket Key: docs/POCKET_DIMENSION.md "Plan: piece 4b-3") or the page: the
+    // island shown (over the whole window), it taking the input (no window over it), and the one
+    // way to go to each. The page opens on its list and its Island button shows the island (Leave
+    // comes back); opened by the Pocket Key, it opens on the island (Leave closes the PC, the
+    // list's Close comes back to the island)
+    bool onIsland() const { return storeGrid.islandOpen() && islandShown; }
     bool islandInput() const { return onIsland() && !windows.any(); }
     void showList();
     void showIsland();
     // what the island's input asked (PcIsland::Asked)
     void islandAsked(MenuHost& host, PcIsland::Asked a);
-    // The page's Close / B / Escape: from the list back to the island, else the PC closes
+    // what the island shows over it (its title, Leave's label, the lines)
+    PcIsland::Chrome islandChrome() const;
+    // The page's Close / B / Escape: opened by the Pocket Key, back to the island, else the PC closes
     void back(MenuHost& host);
     // Close: never while the hand holds the only copy of a Pokemon, and only once every step has
     // ended (a give-back may still be queued: the next opening clears the hand; review R1)
@@ -273,7 +280,9 @@ private:
         {OvSearch, &search},   {OvSwap, &swapItem},   {OvSort, &sort},   {OvResults, &results}, {OvMoveTo, &moveToWin}};
     WindowStack windows;
     PcIsland island{*this};         // the island view (MenuPCIsland.h)
-    bool listShown = false;         // with the island open: the store's page shown over it (List)
+    bool islandShown = false;       // the island shown (in place of the page; onIsland())
+    bool byKey = false;             // this opening is the Pocket Key's (it opens on the island)
+    qint64 islandAt = -1;           // when the island was last shown (its fade in)
     bool padShown = false, pressOn = false, dragging = false, leaving = false;
     bool closeWanted = false;       // Close pressed while a step ran: the switch-off waits for it
     QPointF dragAt;

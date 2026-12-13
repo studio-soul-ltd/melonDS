@@ -32,7 +32,13 @@ constexpr qreal CardW = 300, CardH = 236, CardGap = 12;
 // the strip: a row's size (units; phone, else), the gap between rows and from the bottom
 constexpr qreal RowPhone = 76, RowDesk = 62, RowGap = 8, StripMargin = 10;
 // the carried Pokemon's icon under the finger (units); a Pokemon on its way: its opacity
-constexpr qreal CarriedIcon = 64, WayOpacity = 0.35;
+constexpr qreal CarriedIcon = 84, WayOpacity = 0.35;
+// the controls over the island: their margin from the window's edges, the title's size, the
+// buttons' (units)
+constexpr qreal Edge = 16, TitleW = 300, TitleH = 64, ButtonW = 110, ButtonH = 44, LineH = 44;
+// a poof waits this long for its Pokemon to show on the island (the store's answer, the island
+// built again), then is forgotten
+constexpr qint64 PoofWaitMs = 8000;
 // the pad: the camera's step when nothing is that way, and the margin it keeps round the focus
 // (fractions of the area's shorter side)
 constexpr qreal LookStep = 0.3, FollowMargin = 0.08;
@@ -113,7 +119,18 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
             link->ask.layoutNumber = ++layoutNumber;
         }
         link->ask.faded = std::move(faded);
+        link->ask.selected = selectedIds();
         const PocketIsland::Answer& a = link->answer;
+        // the Pokemon put down lands with a poof, once the island shows it (and it is there, not
+        // on its way)
+        if (poofPid != 0 && clock.elapsed() - poofSince > PoofWaitMs) poofPid = 0;
+        if (poofPid != 0)
+            for (const PocketIsland::OnScreen& o : a.members)
+            {
+                const int key = PcStore::memberKey(o.id);
+                const Mon* m = view.monAt(key);
+                if (m && m->pid == poofPid && !onItsWay(key)) { link->ask.poofs.push_back(o.id); poofPid = 0; break; }
+            }
         if (asked.number != 0 && a.pickNumber == asked.number) answered = std::make_pair(a.picked, a.pickedPlace);
     }
     if (answered)
@@ -156,8 +173,10 @@ QString PcIsland::nameOf(int key) const
     return m ? monName(*m) : QString();
 }
 
-void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF& area, bool keep, bool padShown, WinRects& rects)
+void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome& chrome, bool keep, bool padShown, WinRects& rects)
 {
+    const QRectF area = c.screen;   // the picture: the whole window
+    const QRectF safe = c.phone ? c.safe : c.window;   // the controls: to the window's edges (a phone: clear of its cutout)
     const PocketIsland::Answer a = answerNow();
     const QTransform fit = Fit(area, a.pixels);
     if (keep)
@@ -181,10 +200,10 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
 
     p.save();
     p.setClipRect(area);
+    p.fillRect(area, t.surfaceBand);   // (till its first picture)
     if (!a.image.isNull()) p.drawImage(fit.mapRect(QRectF(QPointF(), QSizeF(a.pixels))), a.image);
     else
     {
-        Card(p, c, area, t);
         Font(p, c, 16);
         const QString words = a.status == PocketIsland::Status::Failed ? QString("The island can't be shown: %1").arg(a.error)
                                                                        : QString("Taking you to the island… %1%").arg(a.progress);
@@ -195,9 +214,19 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
     // the strip's place (this paint's: a screenshot paints at another size than the window)
     const qreal row = c.u(c.phone ? RowPhone : RowDesk), gap = c.u(RowGap);
     const QSizeF stripSize(6 * row + 7 * gap, row + 2 * gap);
-    const QRectF strip(area.center().x() - stripSize.width() / 2, area.bottom() - c.u(StripMargin) - stripSize.height(), stripSize.width(),
+    const QRectF strip(safe.center().x() - stripSize.width() / 2, safe.bottom() - c.u(StripMargin) - stripSize.height(), stripSize.width(),
                        stripSize.height());
-    const QRectF clear(area.left(), area.top(), area.width(), strip.top() - area.top());
+    // the title, List and Leave across the top; the message line and the hint along the bottom,
+    // either side of the strip
+    const QRectF title(safe.left() + c.u(Edge), safe.top() + c.u(Edge), c.u(TitleW), c.u(TitleH));
+    const qreal bw = c.u(c.phone ? ButtonW + 20 : ButtonW), bh = c.u(c.phone ? ButtonH + 6 : ButtonH);
+    const QRectF leave(safe.right() - c.u(Edge) - bw, safe.top() + c.u(Edge), bw, bh);
+    const QRectF list(leave.left() - c.u(10) - bw, leave.top(), bw, bh);
+    const QRectF line(safe.left() + c.u(Edge), strip.center().y() - c.u(LineH) / 2,
+                      std::max(c.u(120), strip.left() - c.u(Edge) - c.u(Edge) - safe.left()), c.u(LineH));
+    const QRectF hintAt(strip.right() + c.u(Edge), line.top(), safe.right() - c.u(Edge) - strip.right() - c.u(Edge), line.height());
+    // the picture between the top's controls and the strip (the camera keeps the focus in it)
+    const QRectF clear(area.left(), title.bottom(), area.width(), strip.top() - title.bottom());
     if (keep) clearArea = clear;
 
     // the Pokemon on screen, to tap (the picture's own pick decides who is under a tap) and walk,
@@ -209,9 +238,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
         if (keep) membersShown.push_back({o.id, o.place, r});
         tappable(MemberIds + int(&o - a.members.data()), r);
         const Focus f{Focus::On::Member, qint64(o.id)};
-        target(f, r);
-        if (focused(f) || (held && carry.key == PcStore::memberKey(o.id)))
-            DrawSelection(p, RoundPath(r.adjusted(-c.u(4), -c.u(4), c.u(4), c.u(4)), c.u(12)), c.u(3), t);
+        target(f, r);   // (its selection is the island's own outline: selectedIds())
     }
     // the Places, for the pad while one is held (a party Pokemon put on a Place's ground)
     if (held)
@@ -223,11 +250,34 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
             if (focused(f)) DrawSelection(p, RoundPath(r.adjusted(c.u(6), c.u(6), -c.u(6), -c.u(6)), c.u(18)), c.u(3), t);
         }
 
-    // List: the store's page
-    const qreal listW = c.u(c.phone ? 130 : 110);
-    const QRectF list(area.right() - listW - c.u(12), area.top() + c.u(12), listW, c.u(c.phone ? 50 : 40));
-    Button(p, c, list, t, "List", true, false, false, c.phone ? 16 : 14);
-    tappable(List, list);
+    // the title (its line under it), List (the store's page) and Leave
+    Card(p, c, title, t);
+    Font(p, c, c.phone ? 26 : 24);
+    Text(p, title.adjusted(c.u(16), c.u(6), -c.u(12), -title.height() / 2 + c.u(4)), Qt::AlignLeft | Qt::AlignBottom, chrome.title, t.title);
+    Font(p, c, c.phone ? 15 : 14);
+    Text(p, title.adjusted(c.u(16), title.height() / 2 + c.u(2), -c.u(12), -c.u(6)), Qt::AlignLeft | Qt::AlignTop, chrome.sub, t.textDim);
+    if (chrome.list)
+    {
+        Button(p, c, list, t, "List", true, focused({Focus::On::Control, List}), false, c.phone ? 16 : 14);
+        tappable(List, list);
+        target({Focus::On::Control, List}, list);
+    }
+    if (keep) listShown = chrome.list;
+    Button(p, c, leave, t, chrome.leave, true, focused({Focus::On::Control, Leave}), false, c.phone ? 16 : 14);
+    tappable(Leave, leave);
+    target({Focus::On::Control, Leave}, leave);
+    // the message line and the hint
+    if (!chrome.line.isEmpty())
+    {
+        Card(p, c, line, t);
+        Font(p, c, c.phone ? 15 : 13);
+        Text(p, line.adjusted(c.u(14), 0, -c.u(10), 0), Qt::AlignLeft | Qt::AlignVCenter, chrome.line, t.text);
+    }
+    if (!chrome.hint.isEmpty() && hintAt.width() > c.u(120))
+    {
+        Font(p, c, 11);
+        Text(p, hintAt, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, chrome.hint, t.textDim);
+    }
 
     // the strip (decision 3): the party, or the Battle Box's team, on screen whatever the camera
     Card(p, c, strip, t);
@@ -245,10 +295,12 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
         {
             p.save();
             if (away) p.setOpacity(WayOpacity);
-            DrawMonIcon(p, r.adjusted(c.u(4), c.u(4), -c.u(4), -c.u(4)), *m);
+            const QRectF ib = r.adjusted(c.u(4), c.u(4), -c.u(4), -c.u(4));
+            if (focused(f) || (held && carry.key == key)) DrawMonIconSelected(p, ib, *m, clock.elapsed());
+            else DrawMonIcon(p, ib, *m);
             p.restore();
         }
-        if (focused(f) || (held && carry.key == key)) DrawSelection(p, RoundPath(r, c.u(10)), c.u(3), t);
+        else if (focused(f)) DrawSelection(p, RoundPath(r, c.u(10)), c.u(3), t);   // (an empty row: its tile)
         tappable(StripIds + i, r);
         target(f, r);
     }
@@ -263,9 +315,9 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
             if (PcStore::memberKey(o.id) == card) at = fit.mapRect(o.rect);
         if (at.isEmpty()) at = QRectF(clear.center(), QSizeF(1, 1));   // (off screen: in the middle)
         const QSizeF size(c.u(CardW), c.u(CardH));
-        const qreal x = at.right() + c.u(CardGap) + size.width() <= area.right() ? at.right() + c.u(CardGap) : at.left() - c.u(CardGap) - size.width();
-        const QRectF r(std::clamp(x, area.left(), area.right() - size.width()),
-                       std::clamp(at.center().y() - size.height() / 2, area.top(), std::max(area.top(), strip.top() - size.height())),
+        const qreal x = at.right() + c.u(CardGap) + size.width() <= safe.right() ? at.right() + c.u(CardGap) : at.left() - c.u(CardGap) - size.width();
+        const QRectF r(std::clamp(x, safe.left(), safe.right() - size.width()),
+                       std::clamp(at.center().y() - size.height() / 2, safe.top(), std::max(safe.top(), strip.top() - size.height())),
                        size.width(), size.height());
         if (keep) cardShown = r;
         Panel(p, c, r, t);
@@ -295,7 +347,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
         if (const Mon* cm = view.monAt(carry.key))
         {
             const qreal s = c.u(CarriedIcon);
-            DrawMonIcon(p, QRectF(carry.at.x() - s / 2, carry.at.y() - s * 0.8, s, s), *cm);
+            DrawMonIconSelected(p, QRectF(carry.at.x() - s / 2, carry.at.y() - s * 0.8, s, s), *cm, clock.elapsed());
         }
 }
 
@@ -351,6 +403,7 @@ PcIsland::Asked PcIsland::lift(int id, QPointF at)
     if (was == Touch::Is::Carry) { if (carry.is == Carry::Is::Dragged) putDown(id, at); return Asked::Nothing; }
     if (was != Touch::Is::Tap) return Asked::Nothing;   // (a look around, or a carry whose Pokemon went: no tap)
     if (id == List) return Asked::List;   // (the list stops the island: the carry goes back)
+    if (id == Leave) return Asked::Leave;
     if (id >= CardDetails && id <= CardRelease) { cardAct(id); return Asked::Nothing; }
     if (isStrip(id)) { tapStrip(id - StripIds); return Asked::Nothing; }
     if (id == CardPanel || id == StripPanel) return Asked::Nothing;   // (their gaps: nothing behind is tapped)
@@ -414,11 +467,32 @@ void PcIsland::dropOn(int from, qint64 member, int place)
         const int to = PcStore::memberKey(quint32(member));
         if (to == from) return;
         // a party Pokemon swaps with it; an island one goes to its Place
-        if (PcStore::isParty(from)) { view.moveTo(from, to); return; }
+        if (PcStore::isParty(from)) { poofWhenThere(from); view.moveTo(from, to); return; }
         for (const PocketIsland::OnScreen& o : membersShown)
             if (o.id == quint32(member)) place = o.place;
     }
-    if (place >= 0) view.moveToPlace(from, place);   // (its own Place again: the store refuses, nothing moves)
+    if (place < 0) return;
+    poofWhenThere(from);
+    view.moveToPlace(from, place);   // (its own Place again: the store refuses, nothing moves)
+}
+
+void PcIsland::poofWhenThere(int key)
+{
+    const Mon* m = view.monAt(key);
+    poofPid = m ? m->pid : 0;
+    poofSince = clock.elapsed();
+}
+
+std::vector<quint32> PcIsland::selectedIds() const
+{
+    std::vector<quint32> ids;
+    auto add = [&](int key) { if (PcStore::isMember(key)) ids.push_back(PcStore::memberId(key)); };
+    if (card >= 0) add(card);
+    if (carry.is != Carry::Is::Nothing) add(carry.key);
+    if (focus.on == Focus::On::Member) ids.push_back(quint32(focus.n));
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    return ids;
 }
 
 QRectF PcIsland::focusRect() const
@@ -454,7 +528,7 @@ void PcIsland::walk(int dx, int dy)
     if (to == from)
     {
         // nothing that way on screen: the camera looks that way
-        if (!onCard && focus.on != Focus::On::Strip)
+        if (!onCard && focus.on != Focus::On::Strip && focus.on != Focus::On::Control)
         {
             const qreal step = std::min(clearArea.width(), clearArea.height()) * LookStep;
             pan(QPointF(-dx * step, -dy * step));
@@ -479,7 +553,7 @@ void PcIsland::follow(const QRectF& r)
 
 PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
 {
-    if (pd.y) return Asked::List;
+    if (pd.y) return listShown ? Asked::List : Asked::Leave;   // (from the PC's page: Leave is its list)
     if (pd.b) return back();
     if (pd.l || pd.r)
     {
@@ -495,6 +569,8 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
     // the first press only shows the focus (on the nearest target if it has none)
     if (first) { walk(0, 0); return Asked::Nothing; }
     if (pd.dx || pd.dy) { walk(pd.dx, pd.dy); return Asked::Nothing; }
+    if (focus == Focus{Focus::On::Control, List}) return Asked::List;
+    if (focus == Focus{Focus::On::Control, Leave}) return Asked::Leave;
     if (focus.on == Focus::On::Button) { if (card >= 0) { const int id = int(focus.n); focus = {}; cardAct(id); } return Asked::Nothing; }
     if (focus.on == Focus::On::Strip) { tapStrip(int(focus.n)); return Asked::Nothing; }
     if (carry.is == Carry::Is::Held)
@@ -523,7 +599,7 @@ PcIsland::Asked PcIsland::back()
         card = -1;
         return Asked::Nothing;
     }
-    return Asked::Close;
+    return Asked::Leave;
 }
 
 void PcIsland::cardAct(int id)
@@ -546,6 +622,7 @@ void PcIsland::wheel(int notches)
 
 QJsonObject PcIsland::state() const
 {
+    auto ids = [](const std::vector<quint32>& v) { QJsonArray j; for (quint32 id : v) j.append(double(id)); return j; };
     const PocketIsland::Answer a = answerNow();
     const std::vector<int> waysNow = view.onTheirWay();   // (now: a move just asked is already on its way)
     QJsonArray members, places, strip, faded, drawn;
@@ -560,12 +637,13 @@ QJsonObject PcIsland::state() const
     }
     for (int key : waysNow) if (PcStore::isMember(key)) faded.append(double(PcStore::memberId(key)));
     for (quint32 id : a.faded) drawn.append(double(id));
-    static const char* const ons[] = {"nothing", "member", "strip", "place", "button"};
+    static const char* const ons[] = {"nothing", "member", "strip", "place", "button", "control"};
     static const char* const carries[] = {"nothing", "held", "dragged", "dropping"};
-    return {{"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
+    return {{"area", RectJson(shownArea)}, {"list", listShown}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
             {"frames", a.frames}, {"members", members}, {"places", places}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"clear_rect", RectJson(clearArea)},
-            {"card", card}, {"card_rect", RectJson(cardShown)}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
+            {"card", card}, {"card_rect", RectJson(cardShown)}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
+            {"poof_waiting", poofPid != 0}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
 }
 }  // namespace PcPage

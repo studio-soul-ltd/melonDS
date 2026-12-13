@@ -20,7 +20,9 @@ MenuPC::Layout MenuPC::layout(const Canvas& c) const
     L.options = QRectF(L.header.right() - ow, L.header.top(), ow, hh);
     L.search = QRectF(L.options.left() - c.u(8) - ow, L.header.top(), ow, hh);
     L.prev = QRectF(L.header.left(), L.header.top(), bw, hh);
-    L.next = QRectF(L.search.left() - c.u(8) - bw, L.header.top(), bw, hh);
+    // the Island button (the island open), left of Search
+    L.isle = storeGrid.islandOpen() ? QRectF(L.search.left() - c.u(8) - ow, L.header.top(), ow, hh) : QRectF();
+    L.next = QRectF((L.isle.isEmpty() ? L.search.left() : L.isle.left()) - c.u(8) - bw, L.header.top(), bw, hh);
     L.name = QRectF(L.prev.right() + c.u(6), L.header.top(), L.next.left() - c.u(6) - L.prev.right() - c.u(6), hh);
     L.grid = QRectF(L.mid.left(), L.header.bottom() + c.u(10), L.mid.width(), L.mid.bottom() - L.header.bottom() - c.u(10));
     // the grid's shape: a game box's 6 x 5, or the store page's (MenuPCStore.h Page)
@@ -51,6 +53,8 @@ void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
     const Layout L = layout(c);
     const qint64 now = clock.elapsed();
     if (keep) { lastCanvas = c; kept = L; hits.clear(); keptSize = c.screen.size().toSize(); }
+
+    if (onIsland()) { paintIslandScreen(p, c, t, L, keep, now); return; }
 
     // the CRT: on = a beam opening into the picture; off = the picture squeezed to a line, then a dot
     qreal sy = 1, sx = 1, flash = 0, beam = 0;
@@ -114,14 +118,42 @@ void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
     }
 }
 
+void MenuPC::paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep, qint64 now)
+{
+    // a door of light: the island comes in out of a white flash (shown: the opening, the Island
+    // button) and goes into one (closing); nothing is kept while it does
+    qreal show = 1, flash = 0;
+    if (offAt >= 0)
+    {
+        const qreal k = std::min(1.0, (now - offAt) / qreal(OffMs));
+        show = 1 - k;
+        flash = std::sin(k * M_PI) * 0.85;
+    }
+    else if (islandAt >= 0 && now - islandAt < OnMs)
+    {
+        const qreal k = (now - islandAt) / qreal(OnMs);
+        flash = 0.9 * (1 - k) * (1 - k);
+    }
+    const bool still = offAt < 0 && !(islandAt >= 0 && now - islandAt < OnMs);
+    p.save();
+    p.setOpacity(show);
+    paintIsland(p, c, t, L, keep && still);
+    p.restore();
+    if (flash > 0) p.fillRect(c.screen, QColor(t.onAccent.red(), t.onAccent.green(), t.onAccent.blue(), int(255 * flash)));
+}
+
+PcIsland::Chrome MenuPC::islandChrome() const
+{
+    return {"Pocket Dimension", "Your Pokemon's island", byKey ? "Leave" : "Back to PC", message.isEmpty() ? island.hint() : message,
+            "Drag: look around or move a Pokemon · wheel: zoom · tap: a Pokemon", byKey};
+}
+
 void MenuPC::paintIsland(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
 {
-    PaintFrame(p, c, t, L.f, "Pokemon Storage", t.title, "The Pocket Dimension",
-               message.isEmpty() ? island.hint() : message,
-               c.phone ? QString() : "Drag: look around or move a Pokemon · wheel: zoom · tap: a Pokemon · List: search and sort", false);
-    if (keep) hits.push_back({HitClose, L.f.close});
+    PcIsland::Chrome chrome = islandChrome();
+    if (c.phone) chrome.hint.clear();
     WinRects rects;
-    island.paint(p, c, t, L.f.body, keep, padShown, rects);
+    island.paint(p, c, t, chrome, keep, padShown, rects);
     if (keep) for (const auto& [id, r] : rects) hits.push_back({HitIsland + id, r});
     paintWindows(p, c, t, L, keep);
 }
@@ -171,6 +203,7 @@ void MenuPC::paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layou
     Button(p, c, L.prev, t, "◀", true, focus == HitPrev && padShown);
     Button(p, c, L.next, t, "▶", true, focus == HitNext && padShown);
     Button(p, c, L.search, t, filters.any() ? "Search •" : "Search", true, (focus == HitSearch && padShown) || windows.top() == &search, false, 15);
+    if (!L.isle.isEmpty()) Button(p, c, L.isle, t, "Island", true, focus == HitIsle && padShown, true, 15);
     Button(p, c, L.options, t, grid().options() == PcGrid::Options::Sort ? "Sort ▾" : "Box ▾", true, (focus == HitOptions && padShown) || windows.top() == &options, false, 15);
     {
         p.save();
@@ -197,7 +230,8 @@ void MenuPC::paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layou
         if (focus == HitName && padShown) Focus(p, c, L.name, c.u(10), t);
     }
     if (keep) { hits.push_back({HitPrev, L.prev}); hits.push_back({HitNext, L.next}); hits.push_back({HitName, L.name});
-                hits.push_back({HitSearch, L.search}); hits.push_back({HitOptions, L.options}); }
+                hits.push_back({HitSearch, L.search}); hits.push_back({HitOptions, L.options});
+                if (!L.isle.isEmpty()) hits.push_back({HitIsle, L.isle}); }
     {
         // the wallpaper
         p.save();

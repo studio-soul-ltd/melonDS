@@ -357,7 +357,8 @@ public:
                 // (the Pal Pad 437, the Xtransceiver 621 / 626 and the Medal Box 627 open OUR screens:
                 // MenuPalPad.cpp ..., no touch screen)
                 const bool gadget = MenuGadgetsWanted() && (leaveItem == 437 || leaveItem == 621 || leaveItem == 626 || leaveItem == 627);
-                if (leaveKind != LeaveMap && !gadget) host->showGameScreen();
+                // (the Pocket Key's door: the PC's page comes up over the map, on the island)
+                if (leaveKind != LeaveMap && leaveKind != LeaveIsland && !gadget) host->showGameScreen();
                 host->answer(CmdBagUse, u32(leaveItem), 1);
             }
         }

@@ -14,6 +14,7 @@ bool MenuPC::read(const MenuReader& r)
     const int open = std::clamp<int>(r.d8(PcData::OffBoxCount), 1, Boxes);
     const u32 serialNow = r.d32(PcData::OffSerial), changesNow = r.d32(PcData::OffChanges);
     game.mode = r.d8(PcData::OffMode);
+    byKey = game.mode == PcModeDoor;   // (the Pocket Key's door: pc_screen.h pcOpenDoor; otherwise a Move opening)
     game.locked = r.d8(PcData::OffLocked) != 0;
     bag = r.d32(PcData::OffBag);
     playerInfo = r.d32(PcData::OffPlayerInfo);
@@ -21,7 +22,8 @@ bool MenuPC::read(const MenuReader& r)
     {
         // a new opening: everything fresh, the PC switches on
         serial = serialNow;
-        listShown = false;   // (with the island open, a new opening shows it first)
+        islandShown = byKey;   // (the Pocket Key's opening shows the island first, the PC's its list)
+        islandAt = clock.elapsed();
         game.boxCount = open;
         boxGrid.setBox(r.d8(PcData::OffCurBox));
         selected = -1; held = -1; windows.closeAll(); focus = HitCell; message.clear();
@@ -312,7 +314,7 @@ void MenuPC::openOptions(bool jump)
 
 void MenuPC::showList()
 {
-    listShown = true;
+    islandShown = false;
     island.stop();   // (built again when it shows again)
 }
 
@@ -320,19 +322,21 @@ void MenuPC::showIsland()
 {
     windows.closeAll();
     held = -1;       // (a Pokemon held on the list is let go: the island has no hand)
-    listShown = false;
+    islandShown = true;
+    islandAt = clock.elapsed();
+    message.clear();
 }
 
 void MenuPC::islandAsked(MenuHost& host, PcIsland::Asked a)
 {
     if (a == PcIsland::Asked::List) showList();
-    else if (a == PcIsland::Asked::Close) close(host);
+    else if (a == PcIsland::Asked::Leave) { if (byKey) close(host); else showList(); }
     host.redraw();
 }
 
 void MenuPC::back(MenuHost& host)
 {
-    if (storeGrid.islandOpen() && listShown) { showIsland(); host.redraw(); return; }
+    if (storeGrid.islandOpen() && byKey && !islandShown) { showIsland(); host.redraw(); return; }
     close(host);
 }
 

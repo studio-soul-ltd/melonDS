@@ -137,6 +137,7 @@ void IslandGlView::tick()
         link->ask.pan = QPointF();
         link->ask.zooms.clear();
         link->ask.whole = false;   // (a pick stays asked till it is answered)
+        link->ask.poofs.clear();   // (asked only once the Pokemon is on the picture: the island is there)
     }
     if (ask.stop || answer.status == PocketIsland::Status::Failed) { finish(); return; }
     if (!ask.layout.isEmpty() && ask.layoutNumber != answer.layoutNumber && ask.layoutNumber != nextNumber) loadNext(ask);
@@ -171,6 +172,9 @@ void IslandGlView::tick()
     // (each tick: the island keeps it, and only changes what it draws when it differs)
     duo_island_fade(island, ask.faded.data(), ask.faded.size());
     answer.faded = ask.faded;
+    duo_island_select(island, ask.selected.data(), ask.selected.size());
+    answer.selected = ask.selected;
+    for (quint32 id : ask.poofs) duo_island_poof(island, id);
 
     const float t = float(clock.elapsed()) / 1000.f;
     if (ask.pick != 0 && ask.pick != answer.pickNumber)
