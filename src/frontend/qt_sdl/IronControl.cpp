@@ -1175,6 +1175,9 @@ namespace
 //   {do: "link", serve, room_cap}     -> {info}  the Pocket link's test switches (tools/debug/pocket_game.py):
 //                                        serve false = it answers nothing (an app that hangs);
 //                                        room_cap >= 0 caps the store's room, -1 or none = no cap
+//   {do: "island", stat}              -> {info}  the island opened now (the PC shows it: MenuPCIsland.h),
+//                                        its first machine on stat 0-5 (3 by default), as the
+//                                        Pocket Key will (tools/debug/pocket_island.py)
 //   {do: "warn", bits, frames, notices, problem} -> {info}  the player's warnings as if an open
 //                                        had said `notices` and each of the next `frames` frames
 //                                        (1 by default) `bits` (PocketKeeper::warnTest;
@@ -1210,6 +1213,11 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
     }
     else if (what == "link")
         inst->pocket.linkTest(c["serve"].toBool(true), (long long)c["room_cap"].toDouble(-1));
+    else if (what == "island")
+    {
+        const QString why = inst->pocket.islandTest(c["stat"].toInt(3));
+        if (!why.isEmpty()) return "the island didn't open: " + why;
+    }
     else if (what == "warn")
     {
         if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
@@ -1218,7 +1226,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         inst->pocket.warnTest(u32(c["bits"].toDouble()), notices, c["problem"].toString(), c["frames"].toInt(1));
     }
     else if (what != "info")
-        return "unknown pocket action (info, commit, import, link, warn)";
+        return "unknown pocket action (info, commit, import, link, island, warn)";
     if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
     out["info"] = inst->pocket.info();
     out["warnings"] = inst->pocket.warnings().state();

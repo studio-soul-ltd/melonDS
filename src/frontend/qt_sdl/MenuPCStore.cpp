@@ -22,6 +22,7 @@ StoreGrid::Polled StoreGrid::poll(MenuHost& host)
         const QJsonObject h = host.storeHead();
         const bool show = h["serving"].toBool() && h["writable"].toBool() && MenuReader::ram(game.hand);
         const u32 rev = u32(h["revision"].toDouble());
+        if (h["island"].toBool() != island) { island = h["island"].toBool(); out = Polled::Read; }
         if (show != shown || (show && (rev != revision || places.empty())))
         {
             const bool was = shown;

@@ -247,6 +247,12 @@ public:
     virtual QJsonObject storeHead() { return {}; }
     virtual QJsonObject storeView() { return {}; }
     virtual QJsonObject storeChange(const QJsonObject& change) { (void)change; return {{"ok", false}, {"error", "no store"}}; }
+    // The island's layout of the store (PocketKeeper::pcIsland: empty when there's none) and the
+    // cart's ROM as the emulator holds it (not copied: the island's models and pictures are read
+    // from it; null when there's no cart), for the PC page's island view. Emulator thread only, as
+    // storeHead.
+    virtual QByteArray storeIsland() { return {}; }
+    virtual const melonDS::u8* cartRom(melonDS::u32& len) { len = 0; return nullptr; }
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
@@ -456,6 +462,8 @@ public:
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
+    QByteArray storeIsland() override;
+    const melonDS::u8* cartRom(melonDS::u32& len) override;
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
     std::string savePath() const override { return saveFile; }
     int saveSlot() const override { return saveSlotNow; }

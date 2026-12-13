@@ -18,6 +18,7 @@
 #include <QtGlobal>
 
 #include "NDS.h"
+#include "NDSCart.h"
 #include "MenuIcons.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
@@ -997,6 +998,18 @@ QJsonObject MenuScreens::storeHead()
 QJsonObject MenuScreens::storeView()
 {
     return keeper ? keeper->pcView(ndsNow) : QJsonObject{};
+}
+
+QByteArray MenuScreens::storeIsland()
+{
+    return keeper ? keeper->pcIsland() : QByteArray();
+}
+
+const u8* MenuScreens::cartRom(u32& len)
+{
+    auto* cart = ndsNow ? ndsNow->NDSCartSlot.GetCart() : nullptr;
+    len = cart ? cart->GetROMLength() : 0;
+    return cart ? cart->GetROM() : nullptr;
 }
 
 QJsonObject MenuScreens::storeChange(const QJsonObject& change)

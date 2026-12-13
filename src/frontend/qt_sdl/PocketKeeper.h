@@ -116,8 +116,14 @@ public:
     QJsonObject pcHead(melonDS::NDS* nds) const;
     QJsonObject pcView(melonDS::NDS* nds) const;
     QJsonObject pcChange(const QJsonObject& change);
+    // The island's layout of what the store holds (duo_pocket_island_layout's JSON; empty when
+    // closed): the PC page's island view (MenuPCIsland.h). Emulator thread.
+    QByteArray pcIsland() const;
     // Tests: serve = the link answers; roomCap >= 0 caps the store's room (< 0: no cap).
     void linkTest(bool serve, long long roomCap);
+    // Tests (the control port's `pocket` `island`): the island opened now, its first machine on
+    // `stat` (0-5), as the Pocket Key will (duo_pocket_island_test); "" or why not. Emulator thread.
+    QString islandTest(int stat);
     // Tests (the control port's `pocket` `warn`): the notices as if an open had said them, and
     // `bits` as if each of the next `frames` frames' duo_pocket_frame had said them too (with
     // `problem` as the save problem's reason while the store gives none): the cases a test window

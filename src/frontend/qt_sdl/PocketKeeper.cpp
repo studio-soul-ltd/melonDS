@@ -183,6 +183,16 @@ QJsonObject PocketKeeper::pcView(NDS* nds) const
     return TakeJson(duo_pocket_view(handle, &mem));
 }
 
+QByteArray PocketKeeper::pcIsland() const
+{
+    if (!handle) return {};
+    char* s = duo_pocket_island_layout(handle);
+    if (!s) return {};
+    QByteArray layout(s);
+    duo_string_free(s);
+    return layout;
+}
+
 QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
 {
     if (!handle) return {{"ok", false}, {"error", "no store open"}};
@@ -195,6 +205,14 @@ QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
 void PocketKeeper::forgetGame()
 {
     if (handle) duo_pocket_forget_game(handle);
+}
+
+QString PocketKeeper::islandTest(int stat)
+{
+    if (!handle) return "no store open";
+    if (duo_pocket_island_test(handle, stat) == 0) return {};
+    const char* e = duo_last_error();
+    return e ? QString::fromUtf8(e) : QString("refused");
 }
 
 void PocketKeeper::linkTest(bool serve, long long roomCap)

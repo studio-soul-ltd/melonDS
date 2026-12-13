@@ -73,6 +73,7 @@ set(SOURCES_QT_SDL
     MenuPCSteps.cpp
     MenuPCWindows.cpp
     MenuPCWindowStack.cpp
+    MenuPCIsland.cpp
     MenuIcons.cpp
     RouteDex.cpp
     PlaceBanner.cpp
@@ -97,6 +98,8 @@ set(SOURCES_QT_SDL
     FirstStart.cpp
     KyuremView.cpp
     OpeningView.cpp
+    IslandView.cpp
+    OffscreenGl.cpp
     OpeningScreen.cpp
     sseq/Channel.cpp
     sseq/FATSection.cpp

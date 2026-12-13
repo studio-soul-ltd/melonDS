@@ -141,6 +141,8 @@ public:
     void gameChanged() { pagesWanted = true; }   // the game's side was read again (the waiting boxes)
     void restart() { dirty = true; curPage = 0; }   // a new opening
     bool serving() const { return shown; }
+    // the island is open (the Pocket Key; the head's `island`): the PC shows it first (MenuPCIsland.h)
+    bool islandOpen() const { return shown && island; }
     // +1 each time the store's view is read again (what was worked out from it is out of date)
     int generation() const { return generation_; }
 
@@ -193,6 +195,7 @@ private:
     PcStore::Order order_ = PcStore::Order::Arrival;
     u32 revision = 0;
     bool dirty = true, pagesWanted = false;
+    bool island = false;   // the head's `island`
 };
 }  // namespace PcPage
 
