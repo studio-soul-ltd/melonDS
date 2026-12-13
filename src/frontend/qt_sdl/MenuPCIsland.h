@@ -90,6 +90,11 @@ public:
     // (the card's and the strip's panels take taps too: what is behind them isn't tapped through)
     enum : int { List = 1, Leave = 2, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
     static bool isStrip(int id) { return id >= StripIds && id < StripIds + 6; }
+    // the island's two areas: its picture (the whole window, a phone's cutout included) and its
+    // controls (to the window's edges; a phone: clear of its cutout), which the page's windows
+    // over the island share (MenuPC::paintIsland)
+    static QRectF PictureArea(const MenuStyle::Canvas& c) { return c.screen; }
+    static QRectF ControlsArea(const MenuStyle::Canvas& c) { return c.phone ? c.safe : c.window; }
 
     explicit PcIsland(PcView& view) : view(view) { clock.start(); }
     ~PcIsland() { stop(); }
@@ -285,6 +290,7 @@ private:
     int poofNumber = 0;                  // the last poof asked (the Ask's number)
     // as the window painted last (the page's pixels: what input meets)
     QRectF shownArea;                    // the picture's area
+    QRectF shownControls;                // the controls' area
     QRectF clearArea;                    // its part above the strip (the camera keeps the focus in it)
     QTransform toPage;                   // the picture's pixels to the page's
     QRectF cardShown;                    // the card (empty: none)

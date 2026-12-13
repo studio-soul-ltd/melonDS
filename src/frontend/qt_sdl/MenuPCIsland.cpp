@@ -218,13 +218,13 @@ QString PcIsland::nameOf(int key) const
 
 void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome& chrome, bool keep, bool padShown, WinRects& rects)
 {
-    const QRectF area = c.screen;   // the picture: the whole window
-    const QRectF safe = c.phone ? c.safe : c.window;   // the controls: to the window's edges (a phone: clear of its cutout)
+    const QRectF area = PictureArea(c), safe = ControlsArea(c);
     const PocketIsland::Answer a = answerNow();
     const QTransform fit = Fit(area, a.pixels);
     if (keep)
     {
         shownArea = area;
+        shownControls = safe;
         toPage = fit;
         targets.clear();
         membersShown.clear();
@@ -694,7 +694,7 @@ QJsonObject PcIsland::state() const
     for (quint32 id : a.faded) drawn.append(double(id));
     static const char* const ons[] = {"nothing", "member", "strip", "aim", "button", "control"};
     static const char* const carries[] = {"nothing", "held", "dragged", "dropping"};
-    return {{"area", RectJson(shownArea)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
+    return {{"area", RectJson(shownArea)}, {"controls", RectJson(shownControls)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
             {"frames", a.frames}, {"members", members}, {"places", places}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"clear_rect", RectJson(clearArea)},

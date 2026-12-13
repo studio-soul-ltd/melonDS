@@ -160,8 +160,7 @@ void MenuPC::paintIsland(QPainter& p, const Canvas& c, const Theme& t, bool keep
     WinRects rects;
     island.paint(p, c, t, chrome, keep, padShown, rects);
     if (keep) for (const auto& [id, r] : rects) hits.push_back({HitIsland + id, r});
-    // (a phone's dialog clear of its cutout)
-    paintWindows(p, c, t, c.screen, DialogIn(c, c.phone ? c.safe : c.window), keep);
+    paintWindows(p, c, t, PcIsland::PictureArea(c), DialogIn(c, PcIsland::ControlsArea(c)), keep);
 }
 
 void MenuPC::paintWindows(QPainter& p, const Canvas& c, const Theme& t, const QRectF& page, const QRectF& dialog, bool keep)

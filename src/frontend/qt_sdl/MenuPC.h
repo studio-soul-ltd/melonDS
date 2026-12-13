@@ -178,7 +178,7 @@ public:
     };
     Layout layout(const Canvas& c) const;
     // a window's full dialog, centred in the area the page covers (the list page: its frame; the
-    // island: the whole window, as it is full-screen since 4b-3)
+    // island: its controls' area, PcIsland::ControlsArea, as it is full-screen since 4b-3)
     static QRectF DialogIn(const Canvas& c, const QRectF& page);
 
     // ---- painting ----------------------------------------------------------------------------------
