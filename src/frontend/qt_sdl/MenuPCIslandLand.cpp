@@ -25,12 +25,6 @@ namespace
 constexpr int RefreshTicks = 30;
 constexpr qreal CardW = 300, Gap = 12, Pad = 14, Line = 20;
 
-QString Capitalised(QString s)
-{
-    if (!s.isEmpty()) s[0] = s[0].toUpper();
-    return s;
-}
-
 // "3 min", "1 min 30 s", "45 s"
 QString Duration(int seconds)
 {
@@ -49,9 +43,9 @@ QString OrList(const QJsonArray& types)
     return names.join(", ") + " or " + last;
 }
 
-QString Stars(int n)
+QString Stars(int n, int most)
 {
-    return QString(n, QChar(0x2605)) + QString(std::max(0, 4 - n), QChar(0x2606));
+    return QString(n, QChar(0x2605)) + QString(std::max(0, most - n), QChar(0x2606));
 }
 }  // namespace
 
@@ -122,8 +116,11 @@ void LandCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView&
     // what it is
     QString leaves;
     for (const auto& d : info["drops"].toArray())
-        leaves += QString(leaves.isEmpty() ? "%1 %2" : ", %1 %2").arg(d["count"].toInt()).arg(d["name"].toString());
-    text(c.phone ? 18 : 16, t.title, Capitalised(info["kind"].toString()));
+    {
+        const QJsonObject drop = d.toObject();
+        leaves += QString(leaves.isEmpty() ? "%1 %2" : ", %1 %2").arg(drop["count"].toInt()).arg(drop["name"].toString());
+    }
+    text(c.phone ? 18 : 16, t.title, info["name"].toString());
     text(c.phone ? 13 : 12, t.textDim, QString("%1 types can clear it").arg(OrList(info["types"].toArray())));
     const int badges = info["badges"].toInt();
     text(c.phone ? 13 : 12, locked ? t.selection : t.textDim,
@@ -157,7 +154,7 @@ void LandCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView&
         const QJsonObject w = who[i].toObject();
         const Mon* m = view.monAt(PcStore::memberKey(quint32(w["id"].toDouble())));
         const QRectF b(in.left(), y, in.width(), bh);
-        QString label = QString("%1  %2  %3").arg(m ? monName(*m) : QString("?"), Stars(w["stars"].toInt()), Duration(w["seconds"].toInt()));
+        QString label = QString("%1  %2  %3").arg(m ? monName(*m) : QString("?"), Stars(w["stars"].toInt(), info["stars_max"].toInt()), Duration(w["seconds"].toInt()));
         if (w["busy"].toBool()) label += " · leaves its job";
         MenuGadgets::Button(p, c, b, t, label, true, focusedId == Rows + i, false, c.phone ? 14 : 12);
         if (keep) rowRects.push_back(b);

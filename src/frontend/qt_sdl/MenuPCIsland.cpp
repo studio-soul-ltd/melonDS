@@ -180,7 +180,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
             if (carry.is == Carry::Is::Dropping)
             {
                 const DropPlan plan = PlanDrop(carried(), *answered, membersShown, ways);
-                carryOut(std::exchange(carry, Carry{}), plan);
+                carryOut(std::exchange(carry, Carry{}), plan, was.at);
             }
         }
         else if (answered->member >= 0)
@@ -625,7 +625,7 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
         if (carry.is != Carry::Is::Held) return Asked::Nothing;
         // put down as the marker shows (the blue pair, the ring): the plan it was drawn from
         focus = {};
-        carryOut(std::exchange(carry, Carry{}), aimPlan);
+        carryOut(std::exchange(carry, Carry{}), aimPlan, aimPad);
         return Asked::Nothing;
     }
     if (pd.dx || pd.dy) { walk(pd.dx, pd.dy); return Asked::Nothing; }

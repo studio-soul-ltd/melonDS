@@ -1231,7 +1231,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         const QString kind = c["what"].toString();
         const int code = kind == "battle" ? 0 : kind == "room" ? 1 : kind == "gym" ? 2 : -1;
         if (code < 0) return "play: what is battle, room or gym";
-        for (int i = 0; i < std::max(1, c["times"].toInt(1)); i++)
+        for (int i = 0; i < std::clamp(c["times"].toInt(1), 1, 48); i++)   // (a day of Gyms at most)
             if (!inst->pocket.play(code)) return "the island's clock didn't move (no island?)";
     }
     else if (what == "warn")

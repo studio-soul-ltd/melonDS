@@ -31,9 +31,11 @@ struct Carried
 //   Nothing  let go on itself, within half a tile of where it stood, or off the Places
 //   Swap     a party Pokemon on an island one: they swap, the newcomer standing on its spot
 //   Trade    an island Pokemon on another of its own Place: they trade spots
-//   Clear    an island Pokemon on what covers the land (a tree, a rock: Pocket piece 4c-1): it
-//            is set to clear that tile (a party Pokemon there stands on the free ground nearest
-//            instead: only the island's Pokemon work its land)
+//   Clear    an island Pokemon on what covers the land (a tree, a rock: Pocket piece 4c-1): the
+//            land's card opens there and asks who clears it (nothing starts by a drop alone: a
+//            Pokemon let go near a tree never leaves its job by accident); a party Pokemon
+//            there stands on the free ground nearest instead: only the island's Pokemon work
+//            its land
 //   Place    anywhere else: it stands at `at` (the free ground nearest the point; on an island
 //            Pokemon of another Place, or one still on its way: beside it)
 // Swap and Trade are the "these two swap" pair the island outlines in blue.

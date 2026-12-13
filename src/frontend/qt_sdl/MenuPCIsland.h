@@ -231,9 +231,9 @@ private:
     // ---- carrying (MenuPCIslandDrop.cpp)
     // the carried one as the drop's rule needs it (PlanDrop)
     Carried carried() const;
-    // `c` (the carry just ended) put down as `plan` says (PlanDrop's: the same rule the aim was
-    // shown with)
-    void carryOut(const Carry& c, const DropPlan& plan);
+    // `c` (the carry just ended) put down at `at` (the page's pixels) as `plan` says (PlanDrop's:
+    // the same rule the aim was shown with)
+    void carryOut(const Carry& c, const DropPlan& plan, QPointF at);
     // where the ring shows for `plan` while aiming: where the carried one would stand (an island
     // one that wouldn't move: where it stands); none: hidden (a pair, or off the Places)
     PlaceSpot markerFor(const DropPlan& plan) const;

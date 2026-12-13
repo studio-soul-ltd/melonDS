@@ -71,7 +71,7 @@ PlaceSpot PcIsland::markerFor(const DropPlan& plan) const
     return {};
 }
 
-void PcIsland::carryOut(const Carry& c, const DropPlan& plan)
+void PcIsland::carryOut(const Carry& c, const DropPlan& plan, QPointF at)
 {
     if (!view.monAt(c.key)) return;
     const int with = plan.with >= 0 ? PcStore::memberKey(quint32(plan.with)) : -1;
@@ -89,7 +89,10 @@ void PcIsland::carryOut(const Carry& c, const DropPlan& plan)
         view.tradeSpots(c.key, c.from, with, plan.at);
         return;
     case DropPlan::Is::Clear:
-        view.clearTile(c.key, plan.tile, plan.what);
+        // asked first (review S1): the land card beside it, the carried one back where it was;
+        // "Clear with" is the confirmation, and the card says who can
+        land.openAt(plan.tile, at);
+        view.say("Who should clear it?");
         return;
     case DropPlan::Is::Place:
         poofWhenThere(c.key, plan.at);
