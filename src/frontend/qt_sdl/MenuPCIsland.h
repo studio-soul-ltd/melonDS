@@ -163,8 +163,11 @@ private:
     QPointF inPicture(QPointF at) const { return toPage.inverted().map(at); }
     void cardAct(int id);
     // what is under `at`, for a card or a put-down (tick() acts on its answer); a newer pick
-    // replaces an older one (a put-down it replaces is put back)
-    void pick(QPointF at, bool drop);
+    // replaces an older one (a put-down it replaces is put back). false: nothing asked (no
+    // island, or no picture yet: a tap then would be answered seconds later)
+    bool pick(QPointF at, bool drop);
+    // a card's pick in flight is forgotten (a carry began, or the pad opened another card)
+    void forgetCardPick() { if (!asked.drop) asked = {}; }
     // `key` picked up (`how`: held, or dragged); false (and said) when there is none or it is on
     // its way
     bool takeUp(int key, Carry::Is how);

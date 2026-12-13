@@ -350,7 +350,7 @@ PcIsland::Asked PcIsland::lift(int id, QPointF at)
     const Touch::Is was = std::exchange(touch, Touch{}).is;
     if (was == Touch::Is::Carry) { if (carry.is == Carry::Is::Dragged) putDown(id, at); return Asked::Nothing; }
     if (was != Touch::Is::Tap) return Asked::Nothing;   // (a look around, or a carry whose Pokemon went: no tap)
-    if (id == List) { putBack(); return Asked::List; }
+    if (id == List) return Asked::List;   // (the list stops the island: the carry goes back)
     if (id >= CardDetails && id <= CardRelease) { cardAct(id); return Asked::Nothing; }
     if (isStrip(id)) { tapStrip(id - StripIds); return Asked::Nothing; }
     if (id == CardPanel || id == StripPanel) return Asked::Nothing;   // (their gaps: nothing behind is tapped)
@@ -360,14 +360,16 @@ PcIsland::Asked PcIsland::lift(int id, QPointF at)
     return Asked::Nothing;
 }
 
-void PcIsland::pick(QPointF at, bool drop)
+bool PcIsland::pick(QPointF at, bool drop)
 {
-    if (!link) return;
+    if (!link) return false;
+    QMutexLocker g(&link->lock);
+    if (link->answer.image.isNull()) return false;
     if (carry.is == Carry::Is::Dropping) putBack();   // (its pick is replaced: it stays where it was)
     asked = {++pickNumber, drop};
-    QMutexLocker g(&link->lock);
     link->ask.pick = asked.number;
     link->ask.pickAt = inPicture(at);
+    return true;
 }
 
 bool PcIsland::takeUp(int key, Carry::Is how)
@@ -377,6 +379,7 @@ bool PcIsland::takeUp(int key, Carry::Is how)
     if (onItsWay(key)) { view.say(QString("%1 is still on its way.").arg(monName(*m))); return false; }
     carry = {how, key, m->pid, {}};
     card = -1;
+    forgetCardPick();   // (a tap's card answering late would open mid-carry)
     return true;
 }
 
@@ -399,8 +402,7 @@ void PcIsland::putDown(int id, QPointF at)
     if (isStrip(id)) { carry.is = Carry::Is::Held; tapStrip(id - StripIds); return; }
     // on a button, a panel, the card, or outside the picture above the strip: back where it was
     const bool ground = (id < 0 || id >= MemberIds) && clearArea.contains(at) && !cardShown.contains(at);
-    if (!ground) { putBack(); return; }
-    pick(at, true);
+    if (!ground || !pick(at, true)) { putBack(); return; }
     carry.is = Carry::Is::Dropping;   // (after the pick: a pick puts back a put-down it replaces)
 }
 
@@ -477,7 +479,7 @@ void PcIsland::follow(const QRectF& r)
 
 PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
 {
-    if (pd.y) { putBack(); return Asked::List; }
+    if (pd.y) return Asked::List;
     if (pd.b) return back();
     if (pd.l || pd.r)
     {
@@ -504,6 +506,7 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
     }
     if (focus.on == Focus::On::Member)
     {
+        forgetCardPick();   // (a tap's card answering late would replace this one)
         card = PcStore::memberKey(quint32(focus.n));
         view.pick(card);
         focus = {Focus::On::Button, CardDetails};   // (the card's buttons walked as usual)
@@ -525,6 +528,7 @@ PcIsland::Asked PcIsland::back()
 
 void PcIsland::cardAct(int id)
 {
+    if (card < 0) return;   // (no card shown: its buttons do nothing)
     const Mon* m = view.picked();
     if (!m) { card = -1; return; }
     if (id == CardDetails) view.openWindow(Win::Details);

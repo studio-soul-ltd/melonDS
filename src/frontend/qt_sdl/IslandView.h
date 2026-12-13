@@ -77,7 +77,7 @@ struct OnScreen
 };
 
 // A Place on the picture (the store's Place number; the box round its grass top, as OnScreen's:
-// it may reach past the picture)
+// clamped to the picture)
 struct PlaceShown
 {
     int place = 0;
