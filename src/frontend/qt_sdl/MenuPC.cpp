@@ -916,9 +916,11 @@ public:
     }
     void wheel(MenuHost& host, int notches) override
     {
-        if (windows.wheel(notches) || windows.any()) {}
-        else if (onIsland()) island.wheel(notches, kept.f.body.center());   // (no pointer: about the middle)
-        else goTo(host, grid().page() + (notches > 0 ? 1 : -1));
+        if (!windows.wheel(notches) && !windows.any())
+        {
+            if (onIsland()) island.wheel(notches, kept.f.body.center());   // (no pointer: about the middle)
+            else goTo(host, grid().page() + (notches > 0 ? 1 : -1));
+        }
         host.redraw();
     }
     bool key(MenuHost& host, int qtKey, const QString& text) override
