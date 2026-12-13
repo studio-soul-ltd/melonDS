@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
+#include <utility>
 
 #include "MenuIcons.h"
 #include "MenuPCGame.h"
@@ -41,12 +42,14 @@ void DrawEgg(QPainter& p, const QRectF& r);
 // `m`'s icon in the square `box` (an Egg, or a species without an icon: the drawn egg)
 void DrawMonIcon(QPainter& p, const QRectF& box, const Mon& m);
 // The same with the island's selection (docs/POCKET_DIMENSION.md "Plan: piece 4b-3"): a white
-// outline round the icon's own shape, its brightness pulsing with `ms` (any running clock, in ms;
-// the island's billboards pulse the same way: SelectPulse)
+// outline round the icon's own shape, pulsing with `ms` (any running clock, in ms). The outline
+// is the icon's white silhouette, made once per species and size (kept: DrawMonIconSelected
+// paints every frame while the island shows), drawn at eight offsets under the icon
 void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms);
-// the selection's brightness (0-1) at `ms`: one cycle every SelectCycleMs
+// The selection's pulse at `ms`: its brightness and its alpha, the island's own curve (flyview's
+// effects::pulse: one cycle every SelectCycleMs; each its own clock)
 constexpr qint64 SelectCycleMs = 700;
-qreal SelectPulse(qint64 ms);
+std::pair<qreal, qreal> SelectPulse(qint64 ms);
 // its type badges from `at` (none for an Egg), radius `r`
 void PaintTypes(QPainter& p, QPointF at, const Mon& m, qreal r);
 // The summary at a glance (the page's right column, the island's card): icon, name, species and

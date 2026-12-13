@@ -214,6 +214,13 @@ public:
     // comes back); opened by the Pocket Key, it opens on the island (Leave closes the PC, the
     // list's Close comes back to the island)
     bool onIsland() const { return storeGrid.islandOpen() && islandShown; }
+    // the PC switching on, or the island coming in (its flash): no input yet (what was painted
+    // last isn't what shows)
+    bool comingIn() const
+    {
+        const qint64 now = clock.elapsed();
+        return (onAt >= 0 && now - onAt < OnMs) || (onIsland() && islandAt >= 0 && now - islandAt < OnMs);
+    }
     bool islandInput() const { return onIsland() && !windows.any(); }
     void showList();
     void showIsland();

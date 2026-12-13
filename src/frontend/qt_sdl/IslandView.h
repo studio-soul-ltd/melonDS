@@ -65,7 +65,8 @@ struct Ask
     QPointF pickAt;             // Answer's pickNumber says it (a newer pick replaces it)
     std::vector<quint32> faded; // the Pokemon drawn faded (store ids: those on their way)
     std::vector<quint32> selected;   // the Pokemon outlined (store ids: duo_island_select)
-    std::vector<quint32> poofs;      // a poof each, once (taken: duo_island_poof)
+    int poof = 0;               // a poof's number (0: none), asked till the Answer's poofNumber
+    quint32 poofId = 0;         // says it (duo_island_poof on member poofId of the island drawn)
     bool stop = false;          // the view frees everything and deletes itself
 };
 
@@ -97,7 +98,9 @@ struct Answer
     std::vector<OnScreen> members;
     std::vector<PlaceShown> places;
     std::vector<quint32> faded; // the faded set the island was given (drawn from this frame on)
-    std::vector<quint32> selected;   // the selected set it was given
+    std::vector<quint32> selected;   // the selected set the island holds (its state's)
+    std::vector<quint32> poofs;      // the poofs playing (their members; the island's state)
+    int poofNumber = 0;         // the last poof given to the island (the Ask's number)
     float zoom = 0, zoomMin = 0, zoomMax = 0;   // the camera (duo_island_state's), for the controls
     int layoutNumber = 0;       // the layout drawn
     int pickNumber = 0;         // the last pick answered (the Ask's number)

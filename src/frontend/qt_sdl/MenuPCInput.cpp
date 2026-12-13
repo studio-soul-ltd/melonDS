@@ -46,7 +46,7 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
     pressOn = false;
     if (const ShownList l = windows.list(); l.scroll && l.scroll->lift(to)) { host.redraw(); return; }   // (a scroll of a list: no tap)
     padShown = false;
-    if (offAt >= 0 || (onAt >= 0 && clock.elapsed() - onAt < OnMs)) { dragging = false; return; }
+    if (offAt >= 0 || comingIn()) { dragging = false; return; }
     const int a = hitAt(from), b = hitAt(to);
     lastTap = QString("hit %1/%2 overlay %3 held %4 dragging %5 hits %6").arg(a).arg(b).arg(overlayNumber()).arg(held).arg(dragging).arg(hits.size());
     if (islandInput())
@@ -113,7 +113,7 @@ bool MenuPC::key(MenuHost& host, int qtKey, const QString& text)
 void MenuPC::pad(MenuHost& host, const MenuPad& pd)
 {
     if (!pd.any() || offAt >= 0) return;
-    if (onAt >= 0 && clock.elapsed() - onAt < OnMs) return;
+    if (comingIn()) return;
     if (windows.pad(pd, padShown)) { host.redraw(); return; }
     if (islandInput())
     {

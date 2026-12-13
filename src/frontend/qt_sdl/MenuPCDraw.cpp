@@ -4,6 +4,8 @@
 #include "MenuPCDraw.h"
 
 #include <cmath>
+#include <map>
+#include <tuple>
 #include <QPaintDevice>
 
 #include "AffixScreens.h"
@@ -53,42 +55,51 @@ void DrawMonIcon(QPainter& p, const QRectF& box, const Mon& m)
     else MenuIcons::Draw(p, box, img);
 }
 
-qreal SelectPulse(qint64 ms)
+std::pair<qreal, qreal> SelectPulse(qint64 ms)
 {
-    const qreal phase = qreal(ms % SelectCycleMs) / SelectCycleMs;
-    return 0.6 + 0.4 * std::cos(phase * 2 * M_PI);
+    const qreal k = 0.5 + 0.5 * std::cos(qreal(ms % SelectCycleMs) / SelectCycleMs * 2 * M_PI);
+    return {0.75 + 0.25 * k, 0.8 + 0.17 * k};
+}
+
+namespace
+{
+// `m`'s icon's white silhouette at `px` device pixels (DrawMonIcon's picture, made white): made
+// once per (species, egg, size), kept (a handful: the strip's rows and the carried icon)
+const QImage& Silhouette(const Mon& m, QSize px)
+{
+    static std::map<std::tuple<int, bool, int, int>, QImage> made;
+    const auto key = std::make_tuple(int(m.species), m.egg, px.width(), px.height());
+    if (const auto it = made.find(key); it != made.end()) return it->second;
+    if (made.size() >= 64) made.clear();   // (sizes change with the window: the old ones go)
+    QImage white(px, QImage::Format_ARGB32_Premultiplied);
+    white.fill(Qt::transparent);
+    {
+        QPainter ip(&white);
+        DrawMonIcon(ip, QRectF(QPointF(), QSizeF(px)), m);
+        ip.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        ip.fillRect(white.rect(), Qt::white);
+    }
+    return made.emplace(key, std::move(white)).first->second;
+}
 }
 
 void DrawMonIconSelected(QPainter& p, const QRectF& box, const Mon& m, qint64 ms)
 {
-    // the icon drawn once into a picture of its own (the painter's device pixels), its shape made
-    // white, then that shape drawn round it at eight offsets: an outline that follows the icon
     const qreal ratio = p.device() ? p.device()->devicePixelRatioF() : 1.0;
-    const QSize px = (box.size() * ratio).toSize() + QSize(1, 1);
+    const QSize px = (box.size() * ratio).toSize();
     if (px.isEmpty()) return;
-    QImage icon(px, QImage::Format_ARGB32_Premultiplied);
-    icon.fill(Qt::transparent);
-    {
-        QPainter ip(&icon);
-        ip.scale(ratio, ratio);
-        DrawMonIcon(ip, QRectF(QPointF(), box.size()), m);
-    }
-    QImage white = icon;
-    {
-        QPainter wp(&white);
-        wp.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        wp.fillRect(white.rect(), Qt::white);
-    }
+    const QImage& white = Silhouette(m, px);
+    const auto [bright, alpha] = SelectPulse(ms);
     const qreal w = std::max(1.5, box.width() / 22);
     p.save();
-    p.setOpacity(p.opacity() * SelectPulse(ms));
+    p.setOpacity(p.opacity() * alpha * bright);
     for (int i = 0; i < 8; i++)
     {
         const qreal a = i * M_PI / 4;
         p.drawImage(QRectF(box.topLeft() + QPointF(std::cos(a) * w, std::sin(a) * w), box.size()), white);
     }
     p.restore();
-    p.drawImage(box, icon);
+    DrawMonIcon(p, box, m);   // (the icon itself as any other: as sharp)
 }
 
 void PaintTypes(QPainter& p, QPointF at, const Mon& m, qreal r)

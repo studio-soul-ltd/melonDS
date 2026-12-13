@@ -44,6 +44,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QByteArray>
@@ -65,7 +66,7 @@ class PcIsland
 public:
     // What the island's input asks of the page: nothing more, the list (List, Y), the PC closed (B
     // or Escape with nothing open)
-    enum class Asked { Nothing, List, Close, Leave };
+    enum class Asked { Nothing, List, Leave };
     // Its hit ids (the page adds them to its own under its offset): the List button, the card's
     // buttons, the strip's six rows, the Pokemon on screen (by their place in the answer's list)
     // (the card's and the strip's panels take taps too: what is behind them isn't tapped through)
@@ -129,7 +130,7 @@ public:
     // the card's Pokemon (its store key; -1: none)
     int cardKey() const { return card; }
 
-    // the control port's state: {area (the picture's: the whole window), list (List shown), status, progress, layout, frames, members [{id, key, place,
+    // the control port's state: {area (the picture's: the whole window), status, progress, layout, frames, members [{id, key, place,
     // rect}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on, n},
@@ -205,8 +206,9 @@ private:
     QRectF focusRect() const;
     // the island Pokemon selected now (store ids): the card's, the pad's, the one held
     std::vector<quint32> selectedIds() const;
-    // a put-down on the island: its Pokemon (its PID) lands with a poof once the island shows it
-    void poofWhenThere(int key);
+    // a put-down on the island: `key`'s Pokemon lands on Place `place` with a poof, once the
+    // island drawn is the newest layout and shows it there (review B1)
+    void poofWhenThere(int key, int place);
     bool onItsWay(int key) const { return std::find(ways.begin(), ways.end(), key) != ways.end(); }
     // the strip's row drawn faded: its Pokemon on its way (`on`: PcView::onTheirWay's keys), or
     // dragged
@@ -224,15 +226,22 @@ private:
     Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick
     Focus focus;                         // the pad's
-    QElapsedTimer clock;                 // the selection's pulse; how long a poof waits
-    u32 poofPid = 0;                     // the Pokemon put down on the island (its PID; 0: none)
-    qint64 poofSince = 0;                // when (a poof never shown in PoofWaitMs is forgotten)
+    QElapsedTimer clock;                 // the selection's pulse; how long a landing waits
+    // A Pokemon put down on the island, waiting to land (its poof): its PID, the Place it goes
+    // to, when (forgotten after PoofWaitMs: the store refused, or it was taken away)
+    struct Landing
+    {
+        u32 pid = 0;
+        int place = -1;
+        qint64 since = 0;
+    };
+    std::optional<Landing> landing;
+    int poofNumber = 0;                  // the last poof asked (the Ask's number)
     // as the window painted last (the page's pixels: what input meets)
     QRectF shownArea;                    // the picture's area
     QRectF clearArea;                    // its part above the strip (the camera keeps the focus in it)
     QTransform toPage;                   // the picture's pixels to the page's
     QRectF cardShown;                    // the card (empty: none)
-    bool listShown = true;               // List shown (Chrome::list)
     std::vector<PocketIsland::OnScreen> membersShown;   // the Pokemon (their hit ids: MemberIds + index)
     std::array<QRectF, 6> stripShown;    // the strip's rows
     std::vector<Target> targets;         // the pad's

@@ -26,7 +26,9 @@ using melonDS::u32;
 using melonDS::u8;
 
 const int Boxes = 24, Slots = 30, Cols = 6, Rows = 5, BoxedSize = 136, PartySize = 220, Wallpapers = 16;
-const int ModeBattleBox = 4;   // PcData's mode: opened as the Battle Box (its team on the left)
+// PcData's mode: opened as the Battle Box (its team on the left); the Pocket Key's door (the
+// island first): IRONMENU's PcMode
+const int ModeBattleBox = IronMailbox::Menu::PcModeBattleBox;
 // The rows of MenuPC.cpp's wallpaper table that a page picks by name
 enum : int { WallForest = 0, WallPokeCenter = 12, WallSimple = 15 };
 

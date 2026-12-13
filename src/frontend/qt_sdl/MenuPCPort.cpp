@@ -11,7 +11,7 @@ QJsonObject MenuPC::state() const
     QJsonObject o{{"mode", game.mode}, {"box", curBox}, {"boxes", game.boxCount}, {"locked", game.locked}, {"selected", selected}, {"held", held},
                   {"overlay", overlayNumber()}, {"message", message}, {"focus", focus}, {"ov_focus", windows.focus()}, {"scroller", item.scrolled().json()}, {"queue", steps.queued()},
                   {"search", QJsonObject{{"text", filters.text}, {"tier", filters.tier}, {"type", filters.type}}}, {"party_count", game.leftCount},
-                  {"crt", offAt >= 0 ? "off" : (onAt >= 0 && clock.elapsed() - onAt < OnMs) ? "on" : "none"}, {"serial", int(serial)}, {"last_tap", lastTap}};
+                  {"crt", offAt >= 0 ? "off" : comingIn() ? "on" : "none"}, {"serial", int(serial)}, {"last_tap", lastTap}};
     auto monJson = [&](const Mon& m) {
         QJsonArray pre, suf;
         for (int a : m.prefixes) pre.append(a);
@@ -53,6 +53,7 @@ QJsonObject MenuPC::state() const
     // the island (the Pocket Key): "island" while it shows, "list" for the store's page over it
     o["view"] = onIsland() ? "island" : storeGrid.islandOpen() ? "list" : "page";
     o["by_key"] = byKey;   // (the Pocket Key's opening: Leave closes the PC)
+    o["list"] = byKey;     // (the island shows List: only by the key; from the page, Leave is its way back)
     o["leave"] = islandChrome().leave;
     o["island"] = island.shown() ? QJsonValue(island.state()) : QJsonValue();
     return o;
