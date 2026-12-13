@@ -307,7 +307,8 @@ void IslandGlView::readState(float t, QSize size)
     answer.zoomMax = float(cam["zoom_max"].toDouble());
     const double s = sharp.scale;
     answer.members.clear();
-    for (const QJsonValue& v : o["members"].toArray())
+    const QJsonArray onScreen = o["members"].toArray();
+    for (const auto& v : onScreen)
     {
         const QJsonObject m = v.toObject();
         const QJsonArray r = m["rect"].toArray();

@@ -8,6 +8,7 @@
 #include <QPaintDevice>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "MenuGadgets.h"
 #include "MenuPCDraw.h"
@@ -63,7 +64,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
     QMutexLocker g(&link->lock);
     if (!layout.isEmpty())
     {
-        link->ask.layout = layout;
+        link->ask.layout = std::move(layout);
         link->ask.layoutNumber = ++layoutNumber;
     }
     const PocketIsland::Answer& a = link->answer;
