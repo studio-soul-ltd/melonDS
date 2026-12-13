@@ -56,9 +56,14 @@ public:
     enum class Options { Box, Sort };
     virtual Options options() const = 0;
     // what Search does: dims what doesn't match on the grid (the game's boxes: Y / the button open
-    // the filters), or lists the matches on a page of their own (the store: decisions 5, 6)
+    // the filters), or lists the matches on a page of their own (the store: decisions 5, 6,
+    // MenuPCResults.h)
     enum class Search { Dim, List };
     virtual Search search() const = 0;
+    // the Search window's title, and the keys of every Pokemon in the grid `match` takes (its count
+    // is the window's "found"; the store's are the results page's rows, Place by Place as shown)
+    virtual QString searchTitle() const = 0;
+    virtual std::vector<int> find(const std::function<bool(const Mon&)>& match) const = 0;
 
     // A move (a tap's, a drag's, the controller's): false = refused (`message` says why). `done`
     // is the line for when it went through (a step that ends here keeps it)
@@ -91,6 +96,15 @@ public:
     Pill pill() const override { return {QString("%1  ·  %2/30").arg(game.names[curBox]).arg(game.monsIn(curBox)), QString(), false, game.walls[curBox]}; }
     Options options() const override { return Options::Box; }
     Search search() const override { return Search::Dim; }
+    QString searchTitle() const override { return "Search every box"; }
+    std::vector<int> find(const std::function<bool(const Mon&)>& match) const override
+    {
+        std::vector<int> out;
+        for (int b = 0; b < game.boxCount; b++)
+            for (int s = 0; s < Slots; s++)
+                if (match(game.boxes[b][s])) out.push_back(PcGame::cellPlace(b, s));
+        return out;
+    }
     bool move(PcSteps& steps, int from, int to, QString& done, QString& message) override
     {
         (void)done; (void)message;
@@ -121,6 +135,8 @@ public:
     void gameChanged() { pagesWanted = true; }   // the game's side was read again (the waiting boxes)
     void restart() { dirty = true; curPage = 0; }   // a new opening
     bool serving() const { return shown; }
+    // +1 each time the store's view is read again (what was worked out from it is out of date)
+    int generation() const { return generation_; }
 
     // ---- PcGrid
     int cols() const override { const PcStore::Page* pg = page_(); return pg ? pg->cols() : 4; }
@@ -134,6 +150,8 @@ public:
     Pill pill() const override;
     Options options() const override { return Options::Sort; }
     Search search() const override { return Search::List; }
+    QString searchTitle() const override { return "Find in the Pocket Dimension"; }
+    std::vector<int> find(const std::function<bool(const Mon&)>& match) const override;
     bool move(PcSteps& steps, int from, int to, QString& done, QString& message) override;
     void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) override;
     QString destination(int from, int to) const override;
@@ -144,9 +162,6 @@ public:
     QString placeLabel(int p) const { return p >= 0 && p < int(places.size()) ? PcStore::placeName(places[p].kind) : QString("That Place"); }
     int placeCount() const { return int(places.size()); }
     const PcStore::Place& place(int p) const { return places[p]; }
-
-    // ---- Search's results page: the members `match` takes, Place by Place in the order shown
-    std::vector<int> results(const std::function<bool(const Mon&)>& match) const;
 
     // ---- Sort (the order the Places are shown in; a page to jump to)
     PcStore::Order order() const { return order_; }
@@ -168,7 +183,7 @@ private:
     std::vector<PcStore::Place> places;
     std::vector<std::vector<int>> placeKeys; // each Place's members' keys, in the order shown
     std::vector<PcStore::Page> pages;
-    int curPage = 0, refresh = 0, membersMax = 0;
+    int curPage = 0, refresh = 0, membersMax = 0, generation_ = 0;
     PcStore::Order order_ = PcStore::Order::Arrival;
     u32 revision = 0;
     bool dirty = true, pagesWanted = false;

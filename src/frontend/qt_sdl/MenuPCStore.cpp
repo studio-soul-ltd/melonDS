@@ -42,6 +42,7 @@ StoreGrid::Polled StoreGrid::poll(MenuHost& host)
 // `v` = duo_pocket_view's JSON; empty: the game's boxes again
 void StoreGrid::read(const QJsonObject& v)
 {
+    generation_++;
     const bool was = shown;
     shown = !v.isEmpty();
     if (!shown) { members.clear(); places.clear(); pages.clear(); return; }
@@ -169,7 +170,7 @@ QString StoreGrid::pageLabel(int i) const
     }
     return pg.kind == PcStore::PageKind::BattleBox ? QString("Battle Box") : game.names[pg.which];
 }
-std::vector<int> StoreGrid::results(const std::function<bool(const Mon&)>& match) const
+std::vector<int> StoreGrid::find(const std::function<bool(const Mon&)>& match) const
 {
     std::vector<int> out;
     for (const auto& keys : placeKeys)
