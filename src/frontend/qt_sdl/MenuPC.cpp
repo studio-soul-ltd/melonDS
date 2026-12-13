@@ -230,10 +230,11 @@ public:
             redrawWanted = true;
         }
         if (windowOnMon(overlay) && !monAt(selected)) closeOverlay();   // (its Pokemon has gone: released, moved off the page)
+        if (overlay == OvResults) ovFocus = results.focusBack(ovFocus, int(resultRows().size()));   // (a row gone since: review S2)
         if (closeWanted && !steps.pending()) { closeWanted = false; if (steps.handHeld()) close(host); else if (offAt < 0) offAt = clock.elapsed(); }
         if (offAt >= 0) return;
         const PcSteps::Next n = steps.next(host, storeGrid, game);
-        if (n.sent == PcSteps::Sent::Dropped) { message = n.message; redrawWanted = true; return; }
+        if (n.sent == PcSteps::Sent::Dropped) { message = n.message; doneLine.clear(); redrawWanted = true; return; }   // (its line never applies: review R1)
         if (n.sent == PcSteps::Sent::Store) { stepEnded(n.done); return; }
         if (n.sent != PcSteps::Sent::Game) return;
         const PcSteps::Answer& a = n.answer;
@@ -273,7 +274,11 @@ public:
         if (hit >= HitParty && hit < HitParty + 6) return int(PlaceParty) + hit - HitParty;
         return -1;
     }
-    void sendOn(u16 cmd, int key, u32 a1 = 0, u32 a2 = 0) { grid().sendOn(steps, cmd, key, a1, a2); }
+    // a command on a Pokemon; refused: the line for "it went through" goes (review R2)
+    void sendOn(u16 cmd, int key, u32 a1 = 0, u32 a2 = 0)
+    {
+        if (!grid().sendOn(steps, cmd, key, a1, a2, message)) doneLine.clear();
+    }
 
     // ---- search ------------------------------------------------------------------------------------
     bool searching() const { return !searchText.isEmpty() || searchTier >= 0 || searchType >= 0; }
@@ -325,7 +330,7 @@ public:
     void closeOverlay()
     {
         overlay = ovBack;
-        ovFocus = overlay == OvResults ? results.focusBack(backFocus, int(resultRows().size())) : backFocus;
+        ovFocus = backFocus;   // (on the results page, tick keeps it on a row that is there)
         ovBack = OvNone;
         backFocus = 1;
     }
@@ -1642,6 +1647,10 @@ public:
             const K k = d == "party" ? K::Party : d == "move" ? K::Move : d == "release" ? K::Release : d == "details" ? K::Details : K::None;
             if (k == K::None) return "do: party, move, release or details";
             if (k == K::Release && monAt(key)->egg) return "an Egg can't be released";
+            // (the focus on that row's button, as the pad's A on it: what a window closing gives back)
+            const int row = int(std::find(rowsNow.begin(), rowsNow.end(), key) - rowsNow.begin());
+            const int button = k == K::Party ? PcResults::RowParty : k == K::Move ? PcResults::RowMove : k == K::Release ? PcResults::RowRelease : PcResults::RowTap;
+            ovFocus = PcResults::RowIds + row * PcResults::RowStride + button;
             resultAsk({k, key});
             host.redraw();
             return {};

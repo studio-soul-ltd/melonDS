@@ -243,17 +243,19 @@ bool StoreGrid::move(PcSteps& steps, int from, int to, QString& done, QString& m
     return false;
 }
 // A command on the picked Pokemon: a stored one goes through the hand (Edit / Release)
-void StoreGrid::sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2)
+bool StoreGrid::sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2, QString& message)
 {
-    if (!PcStore::isMember(key)) { steps.send(cmd, u32(key), a1, a2); return; }
+    if (!PcStore::isMember(key)) { steps.send(cmd, u32(key), a1, a2); return true; }
     const auto it = members.find(PcStore::memberId(key));
-    if (it == members.end() || steps.touching(it->first)) return;   // (one step at a time on a Pokemon: review B1)
+    if (it == members.end()) return false;
+    if (steps.touching(it->first)) { message = QString("%1 is still on its way.").arg(monName(it->second.mon)); return false; }   // (review B1)
     PcStore::Step st;
     st.kind = cmd == CmdPcRelease ? PcStore::StepKind::Release : PcStore::StepKind::Edit;
     st.id = it->first;
     st.cmd = cmd; st.a0 = PcStore::PlaceHand; st.a1 = a1; st.a2 = a2;
     st.lend = it->second.rec;
     steps.step(std::move(st));
+    return true;
 }
 void StoreGrid::setOrder(PcSteps& steps, PcStore::Order o) const
 {

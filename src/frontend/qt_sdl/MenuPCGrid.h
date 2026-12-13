@@ -68,8 +68,9 @@ public:
     // A move (a tap's, a drag's, the controller's): false = refused (`message` says why). `done`
     // is the line for when it went through (a step that ends here keeps it)
     virtual bool move(PcSteps& steps, int from, int to, QString& done, QString& message) = 0;
-    // A command on the Pokemon at `key` (release, an item, markings)
-    virtual void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) = 0;
+    // A command on the Pokemon at `key` (release, an item, markings): false = refused (`message`
+    // says why)
+    virtual bool sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2, QString& message) = 0;
     // A move's destination as the player says it ("the Meadow"); empty: the plain "Moved X."
     virtual QString destination(int from, int to) const { (void)from; (void)to; return {}; }
 };
@@ -111,7 +112,12 @@ public:
         steps.send(IronMailbox::Menu::CmdPcMove, u32(from), u32(to));
         return true;
     }
-    void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) override { steps.send(cmd, u32(key), a1, a2); }
+    bool sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2, QString& message) override
+    {
+        (void)message;
+        steps.send(cmd, u32(key), a1, a2);
+        return true;
+    }
 
 private:
     const PcGame& game;
@@ -153,7 +159,7 @@ public:
     QString searchTitle() const override { return "Find in the Pocket Dimension"; }
     std::vector<int> find(const std::function<bool(const Mon&)>& match) const override;
     bool move(PcSteps& steps, int from, int to, QString& done, QString& message) override;
-    void sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2) override;
+    bool sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2, QString& message) override;
     QString destination(int from, int to) const override;
 
     // ---- the Place a key lives in, its room, its name

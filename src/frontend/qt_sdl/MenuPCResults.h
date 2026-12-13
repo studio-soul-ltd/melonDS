@@ -88,8 +88,8 @@ public:
 
     // Opened fresh (Search): the top of the list
     void open() { scroll_.reset(); }
-    // The focus back on the list after a row's window closed (its row gone: the same button on
-    // the row now in its place, the last row, or Filters when none is left)
+    // The focus on the list kept on a row that is there (a row's window closed, a step ended: its
+    // row gone, the same button on the row now in its place, the last row, or Filters when none is left)
     int focusBack(int focus, int count) const;
     // the row a focus id is on (-1: not a row)
     static int rowOf(int focus) { return focus >= RowIds ? (focus - RowIds) / RowStride : -1; }
