@@ -1,0 +1,164 @@
+/*
+    Duotone: the PC page, touch, keys and the pad (GPL-3.0, same as melonDS; the page: MenuPC.h).
+*/
+#include "MenuPC.h"
+
+namespace PcScreen
+{
+int MenuPC::hitAt(QPointF pt) const
+{
+    for (auto it = hits.rbegin(); it != hits.rend(); ++it)
+        if (it->second.contains(pt)) return it->first;
+    return -1;
+}
+
+void MenuPC::press(MenuHost& host, QPointF at)
+{
+    if (const ShownList l = windows.list(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
+    pressOn = true;
+    dragAt = at;
+    pressMs = clock.elapsed();
+    dragging = false;
+    if (islandInput()) island.press(at);
+    (void)host;
+}
+
+void MenuPC::drag(MenuHost& host, QPointF from, QPointF to)
+{
+    const QPointF last = dragAt;
+    dragAt = to;
+    if (islandInput())
+    {
+        if (offAt < 0 && island.drag(from, to, lastCanvas.u(14))) host.redraw();
+        return;
+    }
+    if (const ShownList l = windows.list(); l.scroll && l.scroll->drag(to)) { host.redraw(); return; }
+    if (!dragging && QLineF(from, to).length() > lastCanvas.u(14) && !windows.any() && offAt < 0)
+    {
+        const int place = placeOfHit(hitAt(from));
+        if (place >= 0 && monAt(place)) { dragging = true; held = place; selected = place; }
+    }
+    if (dragging) host.redraw();
+}
+
+void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
+{
+    pressOn = false;
+    if (const ShownList l = windows.list(); l.scroll && l.scroll->lift(to)) { host.redraw(); return; }   // (a scroll of a list: no tap)
+    padShown = false;
+    if (offAt >= 0 || (onAt >= 0 && clock.elapsed() - onAt < OnMs)) { dragging = false; return; }
+    const int a = hitAt(from), b = hitAt(to);
+    lastTap = QString("hit %1/%2 overlay %3 held %4 dragging %5 hits %6").arg(a).arg(b).arg(overlayNumber()).arg(held).arg(dragging).arg(hits.size());
+    if (islandInput())
+    {
+        // (the frame's Close is the page's; a drag that ends on it is no tap)
+        islandAsked(host, b == HitClose && !island.dragging() ? PcIsland::Asked::Close : island.lift(b >= HitIsland ? b - HitIsland : -1, to));
+        return;
+    }
+    if (dragging)
+    {
+        dragging = false;
+        const int target = placeOfHit(b);
+        if (target >= 0 && target != held) moveTo(held, target);
+        held = -1;
+        host.redraw();
+        return;
+    }
+    if (a < 0 || a != b)
+    {
+        if (windows.any() && a < 0 && b < 0) { windows.tapOutside(to); host.redraw(); }
+        return;
+    }
+    if (windows.any()) { if (IsWindowHit(a)) { windows.tap(a - HitOv); host.redraw(); } return; }
+    const int place = placeOfHit(a);
+    if (place >= 0)
+    {
+        if (clock.elapsed() - pressMs >= HoldMs && monAt(place) && held < 0) { selected = place; windows.open(details, 1); host.redraw(); return; }
+        tapPlace(host, place);
+        return;
+    }
+    if (a >= HitAction && a < HitAction + ActCount) { action(host, a - HitAction); return; }
+    if (a == HitPrev) goTo(host, grid().page() - 1);
+    else if (a == HitNext) goTo(host, grid().page() + 1);
+    else if (a == HitName) openOptions(true);
+    else if (a == HitSearch) openSearch();
+    else if (a == HitOptions) openOptions(false);
+    else if (a == HitClose) back(host);
+    host.redraw();
+}
+
+void MenuPC::wheel(MenuHost& host, int notches)
+{
+    if (!windows.wheel(notches) && !windows.any())
+    {
+        if (onIsland()) island.wheel(notches);
+        else goTo(host, grid().page() + (notches > 0 ? 1 : -1));
+    }
+    host.redraw();
+}
+
+bool MenuPC::key(MenuHost& host, int qtKey, const QString& text)
+{
+    if (windows.key(qtKey, text)) { host.redraw(); return true; }
+    if (windows.any() || qtKey != Qt::Key_Escape) return false;
+    if (held >= 0) held = -1;
+    else if (islandInput()) { islandAsked(host, island.back()); return true; }
+    else back(host);
+    host.redraw();
+    return true;
+}
+
+void MenuPC::pad(MenuHost& host, const MenuPad& pd)
+{
+    if (!pd.any() || offAt >= 0) return;
+    if (onAt >= 0 && clock.elapsed() - onAt < OnMs) return;
+    if (windows.pad(pd, padShown)) { host.redraw(); return; }
+    if (islandInput()) { islandAsked(host, island.pad(pd)); return; }
+    if (pd.l || pd.r) { goTo(host, grid().page() + (pd.r ? 1 : -1)); return; }
+    if (pd.y) { openSearch(); host.redraw(); return; }
+    if (pd.start) { openOptions(false); host.redraw(); return; }
+    if (pd.x) { if (monAt(selected)) windows.open(details, 1); host.redraw(); return; }
+    if (pd.select) { steps.send(CmdPcGame); return; }
+    if (pd.b)
+    {
+        if (held >= 0) held = -1;
+        else back(host);
+        host.redraw();
+        return;
+    }
+    if (pd.dx || pd.dy)
+    {
+        if (!padShown) padShown = true;
+        else
+        {
+            std::vector<QRectF> rects;
+            std::vector<int> ids;
+            for (const auto& [id, r] : hits) if (id < HitOv) { ids.push_back(id); rects.push_back(r); }
+            int at = int(std::find(ids.begin(), ids.end(), focus) - ids.begin());
+            if (!ids.empty()) focus = ids[Navigate(rects, at < int(ids.size()) ? at : 0, pd.dx, pd.dy)];
+            const int place = placeOfHit(focus);
+            if (place >= 0 && held < 0) selected = place;
+        }
+        host.redraw();
+        return;
+    }
+    if (pd.a)
+    {
+        padShown = true;
+        const int place = placeOfHit(focus);
+        if (place >= 0)
+        {
+            if (held >= 0) { if (place != held) moveTo(held, place); held = -1; }
+            else if (monAt(place)) { selected = place; held = place; }
+            else selected = place;
+        }
+        else if (focus >= HitAction && focus < HitAction + ActCount) action(host, focus - HitAction);
+        else if (focus == HitPrev) goTo(host, grid().page() - 1);
+        else if (focus == HitNext) goTo(host, grid().page() + 1);
+        else if (focus == HitSearch) openSearch();
+        else if (focus == HitOptions || focus == HitName) openOptions(false);
+        else if (focus == HitClose) back(host);
+        host.redraw();
+    }
+}
+}  // namespace PcScreen
