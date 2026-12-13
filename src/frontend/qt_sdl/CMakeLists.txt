@@ -78,6 +78,7 @@ set(SOURCES_QT_SDL
     MenuPCWindowStack.cpp
     MenuPCIsland.cpp
     MenuPCIslandDrop.cpp
+    MenuPCIslandLand.cpp
     MenuIcons.cpp
     RouteDex.cpp
     PlaceBanner.cpp

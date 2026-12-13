@@ -31,14 +31,19 @@ struct Carried
 //   Nothing  let go on itself, within half a tile of where it stood, or off the Places
 //   Swap     a party Pokemon on an island one: they swap, the newcomer standing on its spot
 //   Trade    an island Pokemon on another of its own Place: they trade spots
+//   Clear    an island Pokemon on what covers the land (a tree, a rock: Pocket piece 4c-1): it
+//            is set to clear that tile (a party Pokemon there stands on the free ground nearest
+//            instead: only the island's Pokemon work its land)
 //   Place    anywhere else: it stands at `at` (the free ground nearest the point; on an island
 //            Pokemon of another Place, or one still on its way: beside it)
 // Swap and Trade are the "these two swap" pair the island outlines in blue.
 struct DropPlan
 {
-    enum class Is { Nothing, Swap, Trade, Place } is = Is::Nothing;
+    enum class Is { Nothing, Swap, Trade, Clear, Place } is = Is::Nothing;
     qint64 with = -1;   // Swap, Trade: the island Pokemon (its store id)
     PlaceSpot at;       // Swap, Trade: where `with` stands; Place: where the carried one goes
+    QPoint tile{-1, -1};   // Clear: the land's tile
+    QString what;       // Clear: what covers it ("tree")
     bool pair() const { return is == Is::Swap || is == Is::Trade; }
 };
 

@@ -1181,6 +1181,10 @@ namespace
 //                                        the save (for good, on the wall clock): test saves only, so
 //                                        refused unless the window has its own config folder
 //                                        (IRON_CONFIG_DIR: testapp.py's test windows)
+//   {do: "play", what, times}         -> {info}  the island's clock moved on as for what the player
+//                                        did, `times` times (1 by default): what "battle" 2 min,
+//                                        "room" 15, "gym" 30 (PocketKeeper::play; tools/debug/
+//                                        pocket_land.py: a clearing done without waiting)
 //   {do: "warn", bits, frames, notices, problem} -> {info}  the player's warnings as if an open
 //                                        had said `notices` and each of the next `frames` frames
 //                                        (1 by default) `bits` (PocketKeeper::warnTest;
@@ -1222,6 +1226,14 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         const QString why = inst->pocket.islandTest(c["stat"].toInt(3));
         if (!why.isEmpty()) return "the island didn't open: " + why;
     }
+    else if (what == "play")
+    {
+        const QString kind = c["what"].toString();
+        const int code = kind == "battle" ? 0 : kind == "room" ? 1 : kind == "gym" ? 2 : -1;
+        if (code < 0) return "play: what is battle, room or gym";
+        for (int i = 0; i < std::max(1, c["times"].toInt(1)); i++)
+            if (!inst->pocket.play(code)) return "the island's clock didn't move (no island?)";
+    }
     else if (what == "warn")
     {
         if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
@@ -1230,7 +1242,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         inst->pocket.warnTest(u32(c["bits"].toDouble()), notices, c["problem"].toString(), c["frames"].toInt(1));
     }
     else if (what != "info")
-        return "unknown pocket action (info, commit, import, link, island, warn)";
+        return "unknown pocket action (info, commit, import, link, island, play, warn)";
     if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
     out["info"] = inst->pocket.info();
     out["warnings"] = inst->pocket.warnings().state();

@@ -37,6 +37,13 @@ DropPlan PlanDrop(const Carried& c, const PocketIsland::Under& under, const std:
         }
         // (one of another Place, or on its way: it stands beside it, on the free ground found)
     }
+    if (under.onObstacle() && !c.party)
+    {
+        DropPlan plan{DropPlan::Is::Clear};
+        plan.tile = under.obstacle;
+        plan.what = under.obstacleKind;
+        return plan;
+    }
     if (!under.spot.on() || under.spot.near(c.from, SameSpot)) return {};
     return {DropPlan::Is::Place, -1, under.spot};
 }
@@ -80,6 +87,9 @@ void PcIsland::carryOut(const Carry& c, const DropPlan& plan)
         poofWhenThere(c.key, plan.at);
         poofWhenThere(with, c.from);
         view.tradeSpots(c.key, c.from, with, plan.at);
+        return;
+    case DropPlan::Is::Clear:
+        view.clearTile(c.key, plan.tile, plan.what);
         return;
     case DropPlan::Is::Place:
         poofWhenThere(c.key, plan.at);

@@ -235,13 +235,20 @@ static PlaceSpot SpotIn(const QJsonObject& v)
     return sp.size() == 2 ? PlaceSpot{v["place"].toInt(-1), sp[0].toInt(), sp[1].toInt()} : PlaceSpot{};
 }
 
-// What a pick ({member, own, ground}, duo_island_pick's) found for the Pokemon `moving` (its store
+// What a pick ({member, own, ground, obstacle}, duo_island_pick's) found for the Pokemon `moving` (its store
 // id, -1: not on the island): the spot is the free ground nearest its point (none off the Places)
 PocketIsland::Under IslandGlView::under(const QJsonObject& pick, qint64 moving)
 {
     PocketIsland::Under u;
     u.member = pick["member"].isDouble() ? qint64(pick["member"].toDouble()) : -1;
     u.own = pick["own"].toBool();
+    const QJsonObject ob = pick["obstacle"].toObject();
+    const QJsonArray tile = ob["tile"].toArray();
+    if (tile.size() == 2)
+    {
+        u.obstacle = QPoint(tile[0].toInt(), tile[1].toInt());
+        u.obstacleKind = ob["kind"].toString();
+    }
     const PlaceSpot at = GroundAt(pick["ground"]);
     uint16_t out[2] = {0, 0};
     if (at.on() && duo_island_free_spot(island, at.place, at.x, at.z, moving, out) == 0) u.spot = {at.place, out[0], out[1]};

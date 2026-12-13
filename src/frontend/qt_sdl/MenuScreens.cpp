@@ -1029,6 +1029,11 @@ void MenuScreens::tellHidden(const std::vector<Menu*>& before)
         if (std::find(now.begin(), now.end(), m) == now.end()) m->hidden();
 }
 
+QJsonObject MenuScreens::storeObstacle(QPoint tile)
+{
+    return keeper ? keeper->obstacle(tile.x(), tile.y()) : QJsonObject{};
+}
+
 QJsonObject MenuScreens::storeChange(const QJsonObject& change)
 {
     return keeper ? keeper->pcChange(change) : MenuHost::storeChange(change);

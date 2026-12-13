@@ -23,7 +23,10 @@
                 names the store file the commit keeps as its backup (docs/POCKET_DIMENSION.md
                 "Built: save safety", the save-safety review's L2)
       close     when the cart is ejected
-      frame     once an emulated frame (EmuThread, after IronEngine::Frame): the game's IRONPOCK
+      frame     once an emulated frame (EmuThread, after IronEngine::Frame): the island's clock
+                once a second (runClock: duo_pocket_clock, the device's clock and a timer that
+                keeps counting in sleep; the first tick of an open store and one after a long gap
+                are wakes; docs/POCKET_DIMENSION.md "Plan: piece 4c-1"), and the game's IRONPOCK
                 mailbox (duo_pocket_frame, engine/capi/src/pocket_link.rs): the Pokemon the game
                 hands over instead of a PC box go into the store, and each save asks for the
                 store's write first (the tie goes into record 3; a failed write = the game's
@@ -116,6 +119,12 @@ public:
     QJsonObject pcHead(melonDS::NDS* nds) const;
     QJsonObject pcView(melonDS::NDS* nds) const;
     QJsonObject pcChange(const QJsonObject& change);
+    // What covers tile (x, z) of the island's land and who can clear it (duo_pocket_obstacle's
+    // JSON; empty: nothing there, or closed). Emulator thread.
+    QJsonObject obstacle(int x, int z) const;
+    // The island's clock moved on for what the player did (0 a battle won, 1 a dungeon room, 2 a
+    // Gym won: duo_pocket_play). False when refused (closed, an unknown `what`). Emulator thread.
+    bool play(int what);
     // The island's layout of what the store holds (duo_pocket_island_layout's JSON; empty when
     // closed): the PC page's island view (MenuPCIsland.h). Emulator thread.
     QByteArray pcIsland() const;
@@ -139,7 +148,12 @@ private:
     void logOpened(const char* how) const;
     // the test switches put on a store just opened
     void applyTest();
+    // the island's clock, once a second (duo_pocket_clock; see frame above)
+    void runClock();
     DuoPocket* handle = nullptr;
+    // the timer's second at the last clock call (NoClock: none since the store opened)
+    static constexpr melonDS::u64 NoClock = ~melonDS::u64(0);
+    melonDS::u64 clockAt = NoClock;
     bool testServe = true;
     long long testRoomCap = -1;
     // warnTest: bits added to the next frames, and the reason they bring

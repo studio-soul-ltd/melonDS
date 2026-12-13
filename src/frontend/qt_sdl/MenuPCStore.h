@@ -159,12 +159,13 @@ struct Step
     bool quiet = false;            // Store: the island's own bookkeeping (its automatic spots): nothing
                                    // said, whether it went through or not
 
-    // a Store step that moves stored Pokemon on the island: a move, or a trade of spots (its
-    // Pokemon are on their way till it is done)
+    // a Store step that moves stored Pokemon on the island: a move, a trade of spots, or one
+    // set to clear a tile of the land (it goes to stand there: Pocket piece 4c-1); its Pokemon are
+    // on their way till it is done
     bool moves() const
     {
         const QString what = change["do"].toString();
-        return kind == StepKind::Store && (what == "move" || what == "trade");
+        return kind == StepKind::Store && (what == "move" || what == "trade" || what == "clear");
     }
     // the stored Pokemon this step reads or changes (a second step on it waits for none: refused)
     bool touches(melonDS::u32 member) const

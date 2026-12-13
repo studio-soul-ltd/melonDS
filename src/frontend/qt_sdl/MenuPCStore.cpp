@@ -296,6 +296,29 @@ bool StoreGrid::trade(PcSteps& steps, int a, PlaceSpot atA, int b, PlaceSpot atB
     return true;
 }
 
+bool StoreGrid::clearTile(PcSteps& steps, int key, QPoint tile, const QString& what, QString& message)
+{
+    if (!PcStore::isMember(key)) { message = "Only a Pokemon living on the island can clear the land."; return false; }
+    const auto m = members.find(PcStore::memberId(key));
+    if (m == members.end()) return false;
+    if (steps.touching(m->first)) { message = QString("%1 is still on its way.").arg(monName(m->second.mon)); return false; }
+    PcStore::Step st;
+    st.id = m->first;
+    st.place = m->second.place;
+    st.change = {{"do", "clear"}, {"id", double(m->first)}, {"tile", QJsonArray{tile.x(), tile.y()}}};
+    st.done = QString("%1 is clearing the %2.").arg(monName(m->second.mon), what);
+    steps.step(std::move(st));
+    return true;
+}
+
+void StoreGrid::stopClearing(PcSteps& steps, QPoint tile) const
+{
+    PcStore::Step st;
+    st.change = {{"do", "stop_clearing"}, {"tile", QJsonArray{tile.x(), tile.y()}}};
+    st.done = "It stopped clearing.";
+    steps.step(std::move(st));
+}
+
 void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const
 {
     if (spots.empty()) return;

@@ -12,6 +12,21 @@
 
 namespace PcPage
 {
+// A refused store change in words: the room, the land's clearing (Pocket piece 4c-1: the card
+// offers only those who can, so these come from a drop, or a race), else the store's own key
+static QString StoreRefusal(const PcStore::Step& st, const QString& why, const StoreGrid& store)
+{
+    if (why == "no_room") return QString("%1 has no room.").arg(store.placeLabel(st.place));
+    if (st.change["do"].toString() == "clear")
+    {
+        if (why == "not_fitting") return "Its type can't clear that.";
+        if (why == "locked") return "That needs another badge first.";
+        if (why == "too_many") return "Too many Pokemon are clearing already.";
+        if (why == "nothing_to_clear") return "There's nothing left to clear there.";
+    }
+    return QString("That didn't work (%1).").arg(why);
+}
+
 using namespace IronMailbox::Menu;
 
 bool PcSteps::pending() const
@@ -186,7 +201,7 @@ PcSteps::Done PcSteps::finish(MenuHost& host, const PcStore::Step& st, const std
         break;
     case PcStore::StepKind::Release: say(QString("Released, but the Pocket Dimension still lists it (%1).").arg(why)); break;
     case PcStore::StepKind::Edit: say(QString("That change reached only the game's copy (%1).").arg(why)); break;
-    case PcStore::StepKind::Store: say(why == "no_room" ? QString("%1 has no room.").arg(store.placeLabel(st.place)) : QString("That didn't work (%1).").arg(why)); break;
+    case PcStore::StepKind::Store: say(StoreRefusal(st, why, store)); break;
     case PcStore::StepKind::GiveBack: break;
     }
     return d;

@@ -24,7 +24,9 @@
                    strip icon, or itself on the island): "blue means these two swap"; else a blue
                    ring on the ground marks the free spot where it would stand (duo_island_marker);
       a tap        on a Pokemon: its card beside it (its short summary, Details / To party / Move /
-                   Release; decision 2); anywhere else: the card closes;
+                   Release; decision 2); on a tree or rock with no Pokemon in front: the land's
+                   card (MenuPCIslandLand.h: who can clear it; piece 4c-1); anywhere else: the
+                   cards close;
       the strip    the party (opened as the Battle Box: its team) along the bottom, always on
                    screen (decision 3). A drag that starts on a Pokemon (the island's or the
                    strip's) carries it; a tap on a party Pokemon picks it up (and To party with a
@@ -74,6 +76,7 @@
 
 #include "IslandView.h"
 #include "MenuPCIslandDrop.h"
+#include "MenuPCIslandLand.h"
 #include "MenuPCWindow.h"
 #include "MenuScreens.h"
 
@@ -158,7 +161,8 @@ public:
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
     // "member" / "strip" / "aim" / "button" / "control"), n}, clear_rect (the picture above the strip),
-    // card, card_rect, selected, selected_drawn, poof_waiting, aim ([x, y] or null), aimed {member,
+    // card, card_rect, land_card (LandCard::state, null when closed), selected, selected_drawn,
+    // poof_waiting, aim ([x, y] or null), aimed {member,
     // place, x, z} (under the aim), swap_with (-1: none), swap_drawn, marker_drawn ({place, x, z} or
     // null), poofs, zoom} (the page's pixels)
     QJsonObject state() const;
@@ -201,6 +205,7 @@ private:
     {
         int number = 0;     // 0: none
         bool drop = false;  // the carried one put down there (else: a card)
+        QPointF at;         // where (the page's pixels: a land card opens beside it)
     };
 
     PocketIsland::Answer answerNow() const;
@@ -268,6 +273,7 @@ private:
     int pickNumber = 0;                  // the last pick's number
     PickAsked asked;                     // the pick waiting for its answer
     int card = -1;                       // the card's Pokemon (store key), -1: none
+    LandCard land;                       // the land's card (a tree, a rock: piece 4c-1)
     Carry carry;
     Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick
