@@ -43,7 +43,7 @@ QString Duration(int seconds)
 QString OrList(const QJsonArray& types)
 {
     QStringList names;
-    for (const QJsonValue& t : types) names << PcDb::typeNamed(t.toInt());
+    for (const auto& t : types) names << PcDb::typeNamed(t.toInt());
     if (names.size() < 2) return names.join("");
     const QString last = names.takeLast();
     return names.join(", ") + " or " + last;
@@ -121,7 +121,7 @@ void LandCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView&
     };
     // what it is
     QString leaves;
-    for (const QJsonValue& d : info["drops"].toArray())
+    for (const auto& d : info["drops"].toArray())
         leaves += QString(leaves.isEmpty() ? "%1 %2" : ", %1 %2").arg(d["count"].toInt()).arg(d["name"].toString());
     text(c.phone ? 18 : 16, t.title, Capitalised(info["kind"].toString()));
     text(c.phone ? 13 : 12, t.textDim, QString("%1 types can clear it").arg(OrList(info["types"].toArray())));
