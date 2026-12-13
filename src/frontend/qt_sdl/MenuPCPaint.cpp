@@ -106,7 +106,8 @@ void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
         // scanlines and the flash
         p.save();
         p.setClipRect(L.f.panel);
-        for (qreal y = L.f.panel.top(); y < L.f.panel.bottom(); y += c.u(4)) p.fillRect(QRectF(L.f.panel.left(), y, L.f.panel.width(), c.u(1.5)), QColor(0, 0, 0, 60));
+        for (int i = 0; L.f.panel.top() + i * c.u(4) < L.f.panel.bottom(); i++)
+            p.fillRect(QRectF(L.f.panel.left(), L.f.panel.top() + i * c.u(4), L.f.panel.width(), c.u(1.5)), QColor(0, 0, 0, 60));
         if (flash > 0) p.fillRect(L.f.panel, QColor(235, 240, 255, int(200 * flash)));
         p.restore();
         p.restore();
@@ -116,11 +117,11 @@ void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 void MenuPC::paintIsland(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
 {
     PaintFrame(p, c, t, L.f, "Pokemon Storage", t.title, "The Pocket Dimension",
-               message.isEmpty() ? QString("Tap a Pokemon to see it.") : message,
-               c.phone ? QString() : "Drag: look around · wheel: zoom · tap: a Pokemon · List: search and sort", focus == HitClose && padShown);
+               message.isEmpty() ? island.hint() : message,
+               c.phone ? QString() : "Drag: look around or move a Pokemon · wheel: zoom · tap: a Pokemon · List: search and sort", false);
     if (keep) hits.push_back({HitClose, L.f.close});
     WinRects rects;
-    island.paint(p, c, t, L.f.body, keep, padShown, focus - HitIsland, rects);
+    island.paint(p, c, t, L.f.body, keep, padShown, rects);
     if (keep) for (const auto& [id, r] : rects) hits.push_back({HitIsland + id, r});
     paintWindows(p, c, t, L, keep);
 }
@@ -210,8 +211,9 @@ void MenuPC::paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layou
         p.setClipPath(path);
         // a soft pattern: diagonal light bands
         p.setPen(Qt::NoPen);
-        for (qreal x = L.grid.left() - L.grid.height(); x < L.grid.right(); x += c.u(46))
+        for (int i = 0; L.grid.left() - L.grid.height() + i * c.u(46) < L.grid.right(); i++)
         {
+            const qreal x = L.grid.left() - L.grid.height() + i * c.u(46);
             QPainterPath band;
             band.moveTo(x, L.grid.bottom());
             band.lineTo(x + c.u(18), L.grid.bottom());

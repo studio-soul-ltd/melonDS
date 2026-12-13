@@ -125,7 +125,7 @@ public:
     // the middle: the store's pages while it serves the live game, else the game's boxes (MenuPCGrid.h)
     PcGrid& grid() { return storeGrid.serving() ? static_cast<PcGrid&>(storeGrid) : boxGrid; }
     const PcGrid& grid() const override { return storeGrid.serving() ? static_cast<const PcGrid&>(storeGrid) : boxGrid; }
-    const Mon* monAt(int key) const;
+    const Mon* monAt(int key) const override;
     int placeOfHit(int hit) const;
     // a command on a Pokemon; refused: the line for "it went through" goes (review R2)
     void sendOn(u16 cmd, int key, u32 a1 = 0, u32 a2 = 0);
@@ -146,6 +146,7 @@ public:
     // is picked up, and the party Pokemon tapped next swaps with it (the page's own move)
     void toParty(int key) override;
     void moveToPlace(int key, int place) override { moveTo(key, PcStore::seatKey(place, 0)); }
+    std::vector<int> onTheirWay() const override { return steps.onTheirWay(); }
     void goToPage(int n) override { grid().goTo(steps, n); }
     void setOrder(PcStore::Order o) override { storeGrid.setOrder(steps, o); }
     // a box's name: two commands of four characters each (0xFFFF past its end; pc_screen.h), shown
@@ -198,7 +199,7 @@ public:
 
     // ---- doing things ------------------------------------------------------------------------------
     void tapPlace(MenuHost& host, int place);
-    void moveTo(int from, int to);
+    void moveTo(int from, int to) override;
     void action(MenuHost& host, int a);
     // the grid's page n (wrapping): L / R, the wheel, the arrows, a jump
     void goTo(MenuHost& host, int n);

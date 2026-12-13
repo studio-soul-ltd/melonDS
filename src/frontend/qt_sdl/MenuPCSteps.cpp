@@ -28,6 +28,20 @@ bool PcSteps::touching(u32 member) const
     return false;
 }
 
+std::vector<int> PcSteps::onTheirWay() const
+{
+    std::vector<int> keys;
+    auto add = [&keys](const PcStore::Step& st) {
+        if (st.kind == PcStore::StepKind::Out || (st.kind == PcStore::StepKind::Store && st.change["do"].toString() == "move"))
+            keys.push_back(PcStore::memberKey(st.id));
+        else if (st.kind == PcStore::StepKind::In)
+            keys.push_back(st.back);
+    };
+    if (inFlight) add(*inFlight);
+    for (const Answer& a : queue) if (a.step) add(*a.step);
+    return keys;
+}
+
 PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame& game)
 {
     Next n;

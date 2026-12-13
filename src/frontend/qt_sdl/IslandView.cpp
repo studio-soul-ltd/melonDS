@@ -54,6 +54,8 @@ private:
     int nextNumber = 0;
     QElapsedTimer clock;
     QString lastDrawError;
+    std::vector<quint32> fadedSent;   // the faded set given to `island` (given again when it changes)
+    bool fadeGiven = false;           // `island` has been given it (a new island: not yet)
 };
 
 void IslandGlView::freeHandles()
@@ -122,6 +124,7 @@ bool IslandGlView::takeNext(QSize size)
     island = next;
     next = nullptr;
     gpuReady = false;
+    fadeGiven = false;
     answer.layoutNumber = nextNumber;
     answer.status = PocketIsland::Status::Ready;
     answer.progress = 100;
@@ -169,11 +172,20 @@ void IslandGlView::tick()
     for (const PocketIsland::Zoom& z : ask.zooms)
         duo_island_zoom(island, want.width(), want.height(), z.factor, float(z.at.x()) * s, float(z.at.y()) * s);
 
+    if (!fadeGiven || ask.faded != fadedSent)
+    {
+        duo_island_fade(island, ask.faded.data(), ask.faded.size());
+        fadedSent = ask.faded;
+        fadeGiven = true;
+    }
+
     const float t = float(clock.elapsed()) / 1000.f;
     if (ask.pick)
     {
         const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.pickAt.x()) * s, float(ask.pickAt.y()) * s));
         answer.picked = p["member"].isDouble() ? qint64(p["member"].toDouble()) : -1;
+        const QJsonValue tile = p["tile"];
+        answer.pickedPlace = tile.isObject() ? tile.toObject()["place"].toInt(-1) : -1;
         answer.pickNumber++;
     }
 
@@ -205,14 +217,25 @@ void IslandGlView::readState(float t, QSize size)
     answer.zoomMin = float(cam["zoom_min"].toDouble());
     answer.zoomMax = float(cam["zoom_max"].toDouble());
     const double s = sharp.scale;
+    auto rectOf = [s](const QJsonObject& v, QRectF& out) {
+        const QJsonArray r = v["rect"].toArray();
+        if (r.size() != 4) return false;
+        out = QRectF(r[0].toDouble() / s, r[1].toDouble() / s, r[2].toDouble() / s, r[3].toDouble() / s);
+        return true;
+    };
     answer.members.clear();
-    const QJsonArray onScreen = o["members"].toArray();
-    for (const auto& v : onScreen)
+    for (const auto& v : o["members"].toArray())
     {
         const QJsonObject m = v.toObject();
-        const QJsonArray r = m["rect"].toArray();
-        if (r.size() != 4) continue;
-        answer.members.push_back({quint32(m["id"].toDouble()), QRectF(r[0].toDouble() / s, r[1].toDouble() / s, r[2].toDouble() / s, r[3].toDouble() / s)});
+        PocketIsland::OnScreen on{quint32(m["id"].toDouble()), m["place"].toInt(), {}};
+        if (rectOf(m, on.rect)) answer.members.push_back(on);
+    }
+    answer.places.clear();
+    for (const auto& v : o["places"].toArray())
+    {
+        const QJsonObject pl = v.toObject();
+        PocketIsland::PlaceShown shown{pl["place"].toInt(), {}};
+        if (rectOf(pl, shown.rect)) answer.places.push_back(shown);
     }
 }
 }

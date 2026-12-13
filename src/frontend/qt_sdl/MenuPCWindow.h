@@ -96,6 +96,13 @@ public:
     // party's end (a full party: picked up, the party Pokemon tapped next swaps), to a Place
     virtual void toParty(int key) = 0;
     virtual void moveToPlace(int key, int place) = 0;
+    // any move by keys (a party row's: PlaceParty + i, a stored Pokemon's, a Place's seat): onto a
+    // Pokemon swaps with it, onto an empty party row goes to the party's end (the island's strip)
+    virtual void moveTo(int from, int to) = 0;
+    // the Pokemon at a key (nullptr: none there)
+    virtual const Mon* monAt(int key) const = 0;
+    // the keys of the Pokemon on their way (PcSteps::onTheirWay: shown faded where they were)
+    virtual std::vector<int> onTheirWay() const = 0;
     // the middle's page n; the store's order (Sort)
     virtual void goToPage(int n) = 0;
     virtual void setOrder(PcStore::Order o) = 0;

@@ -19,7 +19,7 @@ void MenuPC::press(MenuHost& host, QPointF at)
     dragAt = at;
     pressMs = clock.elapsed();
     dragging = false;
-    if (islandInput()) island.press(at);
+    if (islandInput()) { const int id = hitAt(at); island.press(at, id >= HitIsland ? id - HitIsland : -1); }
     (void)host;
 }
 
@@ -51,7 +51,8 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
     lastTap = QString("hit %1/%2 overlay %3 held %4 dragging %5 hits %6").arg(a).arg(b).arg(overlayNumber()).arg(held).arg(dragging).arg(hits.size());
     if (islandInput())
     {
-        // (the frame's Close is the page's; a drag that ends on it is no tap)
+        // (the frame's Close is the page's; a drag that ends on it is no tap; the last line goes)
+        if (!island.looking()) message.clear();
         islandAsked(host, b == HitClose && !island.dragging() ? PcIsland::Asked::Close : island.lift(b >= HitIsland ? b - HitIsland : -1, to));
         return;
     }
@@ -113,7 +114,14 @@ void MenuPC::pad(MenuHost& host, const MenuPad& pd)
     if (!pd.any() || offAt >= 0) return;
     if (onAt >= 0 && clock.elapsed() - onAt < OnMs) return;
     if (windows.pad(pd, padShown)) { host.redraw(); return; }
-    if (islandInput()) { islandAsked(host, island.pad(pd)); return; }
+    if (islandInput())
+    {
+        const bool first = !padShown;
+        padShown = true;
+        if (pd.a || pd.b) message.clear();
+        islandAsked(host, island.pad(pd, first));
+        return;
+    }
     if (pd.l || pd.r) { goTo(host, grid().page() + (pd.r ? 1 : -1)); return; }
     if (pd.y) { openSearch(); host.redraw(); return; }
     if (pd.start) { openOptions(false); host.redraw(); return; }

@@ -192,9 +192,9 @@ void MenuPC::toParty(int key)
     if (!m) return;
     if (game.leftCount < 6) { moveTo(key, int(PlaceParty) + game.leftCount); return; }
     windows.closeAll();
-    if (onIsland()) showList();   // (the swap is picked on the list: it shows the Pokemon held)
-    selected = held = key;
     message = QString("The party is full. Pick who swaps with %1.").arg(monName(*m));
+    if (onIsland()) { island.hold(key); return; }   // (the swap is picked on the island's strip)
+    selected = held = key;
 }
 
 void MenuPC::renameBox(int box, const QString& name)
