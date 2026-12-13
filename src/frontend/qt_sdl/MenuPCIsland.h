@@ -147,10 +147,13 @@ public:
     int cardKey() const { return card; }
 
     // the control port's state: {area (the picture's: the whole window), status, progress, layout, frames, members [{id, key, place,
-    // rect}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
+    // rect, spot [x, z]}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
-    // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on, n},
-    // clear_rect (the picture above the strip), card, card_rect, zoom} (the page's pixels)
+    // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
+    // "member" / "strip" / "aim" / "button" / "control"), n}, clear_rect (the picture above the strip),
+    // card, card_rect, selected, selected_drawn, poof_waiting, aim ([x, y] or null), aimed {member,
+    // place, x, z} (under the aim), swap_with (-1: none), swap_drawn, marker_drawn ({place, x, z} or
+    // null), poofs, zoom} (the page's pixels)
     QJsonObject state() const;
 
 private:
@@ -227,6 +230,9 @@ private:
     // the island Pokemon a drop at the aim would swap with (its store id: outlined in blue, as the
     // carried one), -1: none (then the ring marks the free spot)
     qint64 swapTarget() const;
+    // where the pad's marker starts, up from strip row `row` (as painted; empty: the middle): on
+    // the nearest Place's ground (the page's pixels)
+    QPointF aimStart(const QRectF& row) const;
     // the pad's marker shown at `at` (the page's pixels), the focus on it
     void aimAt(QPointF at);
     // the pad's marker moved a half-tile step (dx, dy): the camera follows it near the edges; down

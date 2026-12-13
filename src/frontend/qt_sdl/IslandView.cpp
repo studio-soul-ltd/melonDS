@@ -186,7 +186,8 @@ void IslandGlView::tick()
     const float t = float(clock.elapsed()) / 1000.f;
     if (ask.pick != 0 && ask.pick != answer.pickNumber)
     {
-        const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.pickAt.x()) * s, float(ask.pickAt.y()) * s, ask.moving));
+        const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.pickAt.x()) * s,
+                                                          float(ask.pickAt.y()) * s, ask.moving));
         answer.picked = p["member"].isDouble() ? qint64(p["member"].toDouble()) : -1;
         const QJsonValue tile = p["tile"];
         answer.pickedPlace = tile.isObject() ? tile.toObject()["place"].toInt(-1) : -1;
@@ -198,7 +199,8 @@ void IslandGlView::tick()
     answer.under = {};
     if (ask.aiming)
     {
-        const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.aimAt.x()) * s, float(ask.aimAt.y()) * s, ask.moving));
+        const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.aimAt.x()) * s,
+                                                          float(ask.aimAt.y()) * s, ask.moving));
         answer.under.member = p["member"].isDouble() ? qint64(p["member"].toDouble()) : -1;
         answer.under.spot = freeSpot(p["ground"], ask.moving);
     }
@@ -222,17 +224,22 @@ void IslandGlView::tick()
     publish();
 }
 
-// The free ground nearest a pick's `ground` ({place, at [x, z]}, or null) for the Pokemon `moving`
-// (its store id, -1: not on the island): none when off the Places
+// A ground point in the island's JSON ({place, at [x, z]}, or null: none)
+static PocketIsland::Ground GroundAt(const QJsonValue& v)
+{
+    const QJsonObject g = v.toObject();
+    const QJsonArray at = g["at"].toArray();
+    return at.size() == 2 ? PocketIsland::Ground{g["place"].toInt(-1), at[0].toInt(), at[1].toInt()} : PocketIsland::Ground{};
+}
+
+// The free ground nearest a pick's `ground` for the Pokemon `moving` (its store id, -1: not on the
+// island): none when off the Places
 PocketIsland::Ground IslandGlView::freeSpot(const QJsonValue& ground, qint64 moving)
 {
-    if (!ground.isObject()) return {};
-    const QJsonObject g = ground.toObject();
-    const QJsonArray at = g["at"].toArray();
-    const int place = g["place"].toInt(-1);
+    const PocketIsland::Ground at = GroundAt(ground);
     uint16_t out[2] = {0, 0};
-    if (place < 0 || at.size() != 2 || duo_island_free_spot(island, place, at[0].toInt(), at[1].toInt(), moving, out) != 0) return {};
-    return {place, out[0], out[1]};
+    if (!at.on() || duo_island_free_spot(island, at.place, at.x, at.z, moving, out) != 0) return {};
+    return {at.place, out[0], out[1]};
 }
 
 // A spot in the state's JSON ({place} beside {spot [x, z]})
@@ -279,10 +286,7 @@ void IslandGlView::readState(float t, QSize size)
     answer.selected = ids("selected", [](const QJsonValue& v) { return quint32(v.toDouble()); });
     answer.poofs = ids("poofs", [](const QJsonValue& v) { return quint32(v.toObject()["id"].toDouble()); });
     answer.swap = ids("swap", [](const QJsonValue& v) { return quint32(v.toDouble()); });
-    const QJsonObject marker = o["marker"].toObject();   // ({place, at [x, z]}: a ground point)
-    const QJsonArray markerAt = marker["at"].toArray();
-    answer.marker = markerAt.size() == 2 ? PocketIsland::Ground{marker["place"].toInt(-1), markerAt[0].toInt(), markerAt[1].toInt()}
-                                         : PocketIsland::Ground{};
+    answer.marker = GroundAt(o["marker"]);
     answer.places.clear();
     for (const auto& v : o["places"].toArray())
     {

@@ -243,6 +243,7 @@ bool StoreGrid::move(PcSteps& steps, int from, int to, QString& done, QString& m
     if (PcStore::isGame(to)) { steps.send(CmdPcMove, u32(from), u32(to)); return true; }
     return false;
 }
+
 bool StoreGrid::placeAt(PcSteps& steps, int key, int place, PcStore::Spot spot, QString& done, QString& message)
 {
     if (place < 0 || place >= int(places.size()) || !spot.on()) return false;

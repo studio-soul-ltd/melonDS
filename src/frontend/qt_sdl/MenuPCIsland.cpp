@@ -165,8 +165,8 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
             {
                 const int key = PcStore::memberKey(o.id);
                 const Mon* m = view.monAt(key);
-                const auto l = std::find_if(landings.begin(), landings.end(), [&](const Landing& l) {
-                    return m && m->pid == l.pid && Near(o.spot, l.spot, LandsNear);
+                const auto l = std::find_if(landings.begin(), landings.end(), [&](const Landing& w) {
+                    return m && m->pid == w.pid && Near(o.spot, w.spot, LandsNear);
                 });
                 if (l == landings.end() || onItsWay(key)) continue;
                 link->ask.poof = ++poofNumber;
@@ -572,6 +572,7 @@ void PcIsland::dropOn(const Carry& c, qint64 member, Ground spot)
     poofWhenThere(from, spot);
     view.placeAt(from, spot.place, {spot.x, spot.z});
 }
+
 void PcIsland::poofWhenThere(int key, Ground spot)
 {
     const Mon* m = view.monAt(key);
@@ -599,30 +600,13 @@ QRectF PcIsland::focusRect() const
 
 void PcIsland::walk(int dx, int dy)
 {
-    // the card's buttons while it is open, else the Pokemon, the strip (and the Places)
-    // (while one is held: the strip and List / Leave; the island's ground is the marker's)
+    // the card's buttons while it is open; while one is held, the strip and List / Leave (up
+    // from the strip: the marker); else the Pokemon and the strip
     const bool onCard = card >= 0 && carry.is == Carry::Is::Nothing;
     const bool held = carry.is == Carry::Is::Held;
     if (held && (focus.on == Focus::On::Strip || focus.on == Focus::On::Nothing) && dy < 0)
     {
-        // the marker starts on the ground of the Place nearest the point above the row (above the
-        // strip may be the sea: no ring would show)
-        const QRectF from = focus.on == Focus::On::Strip ? focusRect() : QRectF();
-        const qreal x = from.isEmpty() ? clearArea.center().x() : from.center().x();
-        QPointF at(x, clearArea.bottom() - std::min(clearArea.width(), clearArea.height()) * AimAboveStrip);
-        qreal best = -1;
-        QPointF onPlace = at;
-        const PocketIsland::Answer now = answerNow();   // (kept: the loop reads its places)
-        for (const PocketIsland::PlaceShown& pl : now.places)
-        {
-            const QRectF r = toPage.mapRect(pl.rect) & clearArea;
-            if (r.isEmpty()) continue;
-            const QPointF c(std::clamp(at.x(), r.left(), r.right()), std::clamp(at.y(), r.top(), r.bottom()));
-            const QPointF in = c + (r.center() - c) * 0.25;   // (a little in from its edge)
-            const qreal d = QLineF(in, at).length();
-            if (best < 0 || d < best) { best = d; onPlace = in; }
-        }
-        aimAt(onPlace);
+        aimAt(aimStart(focus.on == Focus::On::Strip ? focusRect() : QRectF()));
         return;
     }
     std::vector<QRectF> rects;
@@ -660,6 +644,27 @@ void PcIsland::walk(int dx, int dy)
     }
     focus = foci[size_t(to)];
     if (focus.on == Focus::On::Member) follow(rects[size_t(to)]);
+}
+
+QPointF PcIsland::aimStart(const QRectF& row) const
+{
+    // above the row, then onto the nearest Place's ground (above the strip may be the sea: no
+    // ring would show there)
+    const qreal x = row.isEmpty() ? clearArea.center().x() : row.center().x();
+    const QPointF at(x, clearArea.bottom() - std::min(clearArea.width(), clearArea.height()) * AimAboveStrip);
+    qreal best = -1;
+    QPointF onPlace = at;
+    const PocketIsland::Answer now = answerNow();
+    for (const PocketIsland::PlaceShown& pl : now.places)
+    {
+        const QRectF r = toPage.mapRect(pl.rect) & clearArea;
+        if (r.isEmpty()) continue;
+        const QPointF edge(std::clamp(at.x(), r.left(), r.right()), std::clamp(at.y(), r.top(), r.bottom()));
+        const QPointF in = edge + (r.center() - edge) * 0.25;   // (a little in from its edge)
+        const qreal d = QLineF(in, at).length();
+        if (best < 0 || d < best) { best = d; onPlace = in; }
+    }
+    return onPlace;
 }
 
 void PcIsland::aimAt(QPointF at)
@@ -798,6 +803,9 @@ QJsonObject PcIsland::state() const
     auto ids = [](const std::vector<quint32>& v) { QJsonArray j; for (quint32 id : v) j.append(double(id)); return j; };
     const PocketIsland::Answer a = answerNow();
     const std::vector<int> waysNow = view.onTheirWay();   // (now: a move just asked is already on its way)
+    auto ground = [](const Ground& g) {
+        return g.on() ? QJsonValue(QJsonObject{{"place", g.place}, {"x", g.x}, {"z", g.z}}) : QJsonValue();
+    };
     QJsonArray members, places, strip, faded, drawn;
     const std::optional<QPointF> aim = aimPoint();
     for (const PocketIsland::OnScreen& m : membersShown)
@@ -819,9 +827,9 @@ QJsonObject PcIsland::state() const
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"clear_rect", RectJson(clearArea)},
             {"card", card}, {"card_rect", RectJson(cardShown)}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
-            {"poof_waiting", !landings.empty()}, {"landings", int(landings.size())},
-            {"aim", aim ? QJsonArray{aim->x(), aim->y()} : QJsonValue()},
+            {"poof_waiting", !landings.empty()}, {"aim", aim ? QJsonArray{aim->x(), aim->y()} : QJsonValue()},
             {"aimed", QJsonObject{{"member", double(aimed.member)}, {"place", aimed.spot.place}, {"x", aimed.spot.x}, {"z", aimed.spot.z}}},
-            {"swap_with", double(swapTarget())}, {"swap_drawn", ids(a.swap)}, {"marker_drawn", a.marker.on() ? QJsonValue(QJsonObject{{"place", a.marker.place}, {"x", a.marker.x}, {"z", a.marker.z}}) : QJsonValue()}, {"poofs", ids(a.poofs)}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
+            {"swap_with", double(swapTarget())}, {"swap_drawn", ids(a.swap)}, {"marker_drawn", ground(a.marker)},
+            {"poofs", ids(a.poofs)}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
 }
 }  // namespace PcPage
