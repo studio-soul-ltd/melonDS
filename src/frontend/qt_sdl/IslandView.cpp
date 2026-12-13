@@ -54,8 +54,6 @@ private:
     int nextNumber = 0;
     QElapsedTimer clock;
     QString lastDrawError;
-    std::vector<quint32> fadedSent;   // the faded set given to `island` (given again when it changes)
-    bool fadeGiven = false;           // `island` has been given it (a new island: not yet)
 };
 
 void IslandGlView::freeHandles()
@@ -124,7 +122,6 @@ bool IslandGlView::takeNext(QSize size)
     island = next;
     next = nullptr;
     gpuReady = false;
-    fadeGiven = false;
     answer.layoutNumber = nextNumber;
     answer.status = PocketIsland::Status::Ready;
     answer.progress = 100;
@@ -139,8 +136,7 @@ void IslandGlView::tick()
         ask = link->ask;
         link->ask.pan = QPointF();
         link->ask.zooms.clear();
-        link->ask.whole = false;
-        link->ask.pick = false;
+        link->ask.whole = false;   // (a pick stays asked till it is answered)
     }
     if (ask.stop || answer.status == PocketIsland::Status::Failed) { finish(); return; }
     if (!ask.layout.isEmpty() && ask.layoutNumber != answer.layoutNumber && ask.layoutNumber != nextNumber) loadNext(ask);
@@ -172,21 +168,18 @@ void IslandGlView::tick()
     for (const PocketIsland::Zoom& z : ask.zooms)
         duo_island_zoom(island, want.width(), want.height(), z.factor, float(z.at.x()) * s, float(z.at.y()) * s);
 
-    if (!fadeGiven || ask.faded != fadedSent)
-    {
-        duo_island_fade(island, ask.faded.data(), ask.faded.size());
-        fadedSent = ask.faded;
-        fadeGiven = true;
-    }
+    // (each tick: the island keeps it, and only changes what it draws when it differs)
+    duo_island_fade(island, ask.faded.data(), ask.faded.size());
+    answer.faded = ask.faded;
 
     const float t = float(clock.elapsed()) / 1000.f;
-    if (ask.pick)
+    if (ask.pick != 0 && ask.pick != answer.pickNumber)
     {
         const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.pickAt.x()) * s, float(ask.pickAt.y()) * s));
         answer.picked = p["member"].isDouble() ? qint64(p["member"].toDouble()) : -1;
         const QJsonValue tile = p["tile"];
         answer.pickedPlace = tile.isObject() ? tile.toObject()["place"].toInt(-1) : -1;
-        answer.pickNumber++;
+        answer.pickNumber = ask.pick;
     }
 
     QElapsedTimer draw;

@@ -77,8 +77,8 @@ public:
     // are taken when it is queued, so a second one would act on a stale copy (review B1)
     bool touching(u32 member) const;
     // The Pokemon on their way (a move queued or in flight: the island and its strip show them
-    // faded where they were): a stored one's key (Out, a Store move), the game place an In
-    // leaves (a party row)
+    // faded where they were): a stored one's key (Out, a Store move), the game place an Out
+    // goes to (a Pokemon there swaps into the store), the game place an In leaves (a party row)
     std::vector<int> onTheirWay() const;
 
     // The next answer, once nothing is in flight. The page sends a Game one itself (after its own

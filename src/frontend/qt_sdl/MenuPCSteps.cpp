@@ -32,7 +32,12 @@ std::vector<int> PcSteps::onTheirWay() const
 {
     std::vector<int> keys;
     auto add = [&keys](const PcStore::Step& st) {
-        if (st.kind == PcStore::StepKind::Out || (st.kind == PcStore::StepKind::Store && st.change["do"].toString() == "move"))
+        if (st.kind == PcStore::StepKind::Out)
+        {
+            keys.push_back(PcStore::memberKey(st.id));
+            keys.push_back(st.back);   // (the game place it goes to: a Pokemon there comes into the store)
+        }
+        else if (st.kind == PcStore::StepKind::Store && st.change["do"].toString() == "move")
             keys.push_back(PcStore::memberKey(st.id));
         else if (st.kind == PcStore::StepKind::In)
             keys.push_back(st.back);

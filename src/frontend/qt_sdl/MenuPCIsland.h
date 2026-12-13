@@ -34,6 +34,7 @@
 #ifndef MENUPCISLAND_H
 #define MENUPCISLAND_H
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <vector>
@@ -59,7 +60,9 @@ public:
     enum class Asked { Nothing, List, Close };
     // Its hit ids (the page adds them to its own under its offset): the List button, the card's
     // buttons, the strip's six rows, the Pokemon on screen (by their place in the answer's list)
-    enum : int { List = 1, CardDetails = 10, CardParty, CardMove, CardRelease, StripIds = 20, MemberIds = 1000 };
+    // (the card's and the strip's panels take taps too: what is behind them isn't tapped through)
+    enum : int { List = 1, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
+    static bool isStrip(int id) { return id >= StripIds && id < StripIds + 6; }
 
     explicit PcIsland(PcView& view) : view(view) {}
     ~PcIsland() { stop(); }
@@ -91,9 +94,9 @@ public:
     //   ids, -1: none) puts the carried one down, else is a tap unless it was a drag (dragging())
     void press(QPointF at, int id);
     bool drag(QPointF from, QPointF to, qreal slop);
-    bool dragging() const { return draggingNow; }
+    bool dragging() const { return touch.is != Touch::Is::Tap; }
     // the touch is looking around (a drag that carries nothing)
-    bool looking() const { return draggingNow && !carryDrag; }
+    bool looking() const { return touch.is == Touch::Is::Look; }
     Asked lift(int id, QPointF at);
     // the wheel: zoom about the middle
     void wheel(int notches);
@@ -103,14 +106,17 @@ public:
     Asked back();
     // the control port: a drag of `by` page pixels
     void pan(QPointF by);
-    // `key` picked up (To party with a full party: the party Pokemon tapped next swaps with it)
+    // `key` picked up (To party with a full party: the party Pokemon tapped next swaps with it);
+    // refused (said) while it is on its way
     void hold(int key);
     // the card's Pokemon (its store key; -1: none)
     int cardKey() const { return card; }
 
     // the control port's state: {status, progress, layout, frames, members [{id, key, place,
-    // rect}], places [{place, rect}], strip [{row, key, rect, faded}], faded [ids], carried,
-    // focus, card, card_rect, zoom} (rects in the page's pixels, as the window painted them)
+    // rect}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
+    // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
+    // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on, n},
+    // clear_rect (the picture above the strip), card, card_rect, zoom} (the page's pixels)
     QJsonObject state() const;
 
 private:
@@ -128,18 +134,46 @@ private:
         Focus focus;
         QRectF rect;
     };
+    // The Pokemon carried: held (a tap or A picked it up: the next tap / A puts it down), dragged
+    // (under the touch), or dropping (put down on the ground: the picture's pick says where)
+    struct Carry
+    {
+        enum class Is { Nothing, Held, Dragged, Dropping } is = Is::Nothing;
+        int key = -1;       // its key (a party row's, a stored one's)
+        u32 pid = 0;        // and its Pokemon's (a party row's key moves on as the party closes up)
+        QPointF at;         // Dragged: under the touch (the page's pixels)
+    };
+    // The touch: a tap until it goes past the slop, then a look around, a carry, or dead (its
+    // Pokemon went mid-drag: nothing till the lift)
+    struct Touch
+    {
+        enum class Is { Tap, Look, Carry, Dead } is = Is::Tap;
+        int key = -1;       // the Pokemon it began on (as painted then), -1: none
+        QPointF last;       // its last point (a look pans by each step)
+    };
+    // The pick asked of the picture (its number: the answer says it back) and what it is for
+    struct PickAsked
+    {
+        int number = 0;     // 0: none
+        bool drop = false;  // the carried one put down there (else: a card)
+    };
 
     PocketIsland::Answer answerNow() const;
     // a point of the page in the picture's pixels (as the window shows it)
     QPointF inPicture(QPointF at) const { return toPage.inverted().map(at); }
     void cardAct(int id);
-    // what is under `at` (the picture's own pick: tick() opens its card, or puts `dropKey` down)
-    void pick(QPointF at);
+    // what is under `at`, for a card or a put-down (tick() acts on its answer); a newer pick
+    // replaces an older one (a put-down it replaces is put back)
+    void pick(QPointF at, bool drop);
+    // `key` picked up (`how`: held, or dragged); false (and said) when there is none or it is on
+    // its way
+    bool takeUp(int key, Carry::Is how);
+    void putBack() { carry = {}; }
     // the strip's row `row` tapped (or A on it): the carried one put there, else its Pokemon held
     void tapStrip(int row);
-    // the carried one put down on a touch's lift / a tap: on a strip row, else where the picture
-    // says (a pick)
-    void drop(int id, QPointF at);
+    // the carried one put down by a touch (a lift, a tap) on `id` at `at`: a strip row, else the
+    // ground the picture's pick finds; on a button, a panel or outside the picture: put back
+    void putDown(int id, QPointF at);
     // `from` put down on island Pokemon `member` (-1: none) / the ground of Place `place` (-1: off
     // the Places)
     void dropOn(int from, qint64 member, int place);
@@ -147,29 +181,33 @@ private:
     void walk(int dx, int dy);
     // the camera follows the focused Pokemon (it stays clear of the edges and the strip)
     void follow(const QRectF& r);
+    // the focused target's rect as painted (empty: none)
+    QRectF focusRect() const;
+    bool onItsWay(int key) const { return std::find(ways.begin(), ways.end(), key) != ways.end(); }
+    // the strip's row drawn faded: its Pokemon on its way (`on`: PcView::onTheirWay's keys), or
+    // dragged
+    bool rowFaded(int row, const std::vector<int>& on) const;
     QString nameOf(int key) const;
 
     PcView& view;
     std::shared_ptr<PocketIsland::Link> link;
     int revision = -1, layoutNumber = 0;
     QByteArray shownLayout;              // the last layout asked for (the same again isn't built)
-    int pickSeen = 0;
+    int pickNumber = 0;                  // the last pick's number
+    PickAsked asked;                     // the pick waiting for its answer
     int card = -1;                       // the card's Pokemon (store key), -1: none
-    int carried = -1;                    // the Pokemon picked up (a store or party key), -1: none
-    bool carryDrag = false;              // it follows the touch (else: held till the next tap / A)
-    QPointF carryAt;                     // where the touch is (the page's pixels)
-    int dropKey = -1;                    // carried, put down where the pick in flight says
-    int pressId = -1;                    // what the touch began on (its own ids, -1: none)
+    Carry carry;
+    Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick
     Focus focus;                         // the pad's
-    QPointF lastAt;                      // the touch's last point (a drag pans by each step)
-    bool draggingNow = false;            // the touch has gone past the tap's slop
-    QRectF shownArea;                    // where the window painted the picture last (the page's pixels)
+    // as the window painted last (the page's pixels: what input meets)
+    QRectF shownArea;                    // the picture's area
     QRectF clearArea;                    // its part above the strip (the camera keeps the focus in it)
-    QTransform toPage;                   // the picture's pixels to the page's, as the window painted it
-    QRectF cardShown;                    // where the window painted the card last (empty: none)
-    std::array<QRectF, 6> stripShown;    // the strip's rows as painted last
-    std::vector<Target> targets;         // the pad's, as painted last
+    QTransform toPage;                   // the picture's pixels to the page's
+    QRectF cardShown;                    // the card (empty: none)
+    std::vector<PocketIsland::OnScreen> membersShown;   // the Pokemon (their hit ids: MemberIds + index)
+    std::array<QRectF, 6> stripShown;    // the strip's rows
+    std::vector<Target> targets;         // the pad's
 };
 }  // namespace PcPage
 

@@ -61,8 +61,8 @@ struct Ask
     QPointF pan;                // drags since the last tick (pixels; the ground under the finger follows)
     std::vector<Zoom> zooms;
     bool whole = false;         // the whole island again
-    bool pick = false;          // what is under `pickAt` (the Answer's pickNumber moves on)
-    QPointF pickAt;
+    int pick = 0;               // a pick's number (0: none): what is under `pickAt`, asked till the
+    QPointF pickAt;             // Answer's pickNumber says it (a newer pick replaces it)
     std::vector<quint32> faded; // the Pokemon drawn faded (store ids: those on their way)
     bool stop = false;          // the view frees everything and deletes itself
 };
@@ -94,9 +94,10 @@ struct Answer
     QSize pixels;               // the Ask's pixels it was drawn for (its rects are in them)
     std::vector<OnScreen> members;
     std::vector<PlaceShown> places;
+    std::vector<quint32> faded; // the faded set the island was given (drawn from this frame on)
     float zoom = 0, zoomMin = 0, zoomMax = 0;   // the camera (duo_island_state's), for the controls
     int layoutNumber = 0;       // the layout drawn
-    int pickNumber = 0;         // moves on with each pick answered
+    int pickNumber = 0;         // the last pick answered (the Ask's number)
     qint64 picked = -1;         // the last pick's Pokemon (its store id), -1: none
     int pickedPlace = -1;       // the Place of the ground under it, -1: off the Places
     int frames = 0;

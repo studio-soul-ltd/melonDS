@@ -71,9 +71,11 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
     }
     if (w == "tap")
     {
+        // on a hit id's centre, or at a point ({"at": [x, y]} page pixels)
         const int id = a["id"].toInt();
         QRectF r;
         for (const auto& [hid, hr] : hits) if (hid == id) r = hr;
+        if (const QJsonArray at = a["at"].toArray(); at.size() == 2) r = QRectF(QPointF(at[0].toDouble(), at[1].toDouble()), QSizeF(1, 1));
         if (r.isEmpty()) return "no such tap target on screen";
         press(host, r.center());
         lift(host, r.center(), r.center());
