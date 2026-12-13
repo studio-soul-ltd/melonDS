@@ -18,7 +18,7 @@
 #include <QtGlobal>
 
 #include "NDS.h"
-#include "NDSCart.h"
+#include "CartLease.h"
 #include "MenuIcons.h"
 #include "PanelStyle.h"
 #include "TouchControls.h"
@@ -926,12 +926,14 @@ bool MenuScreens::openLocal(u16 id)
 void MenuScreens::closeLocal()
 {
     if (!local) return;
+    const std::vector<Menu*> before = drawnNow();
     under.clear();
     local = false;
     phase = Hidden;
     screen = nullptr;
     pressOn = false;
     ver++;
+    tellHidden(before);
 }
 
 bool MenuScreens::openOver(u16 id)
@@ -953,12 +955,14 @@ bool MenuScreens::openOver(u16 id)
 void MenuScreens::closeOver()
 {
     if (under.empty()) return;
+    const std::vector<Menu*> before = drawnNow();
     screen = under.back().first;
     screenId = under.back().second;
     under.pop_back();
     padRepeat.swallow();
     pressOn = false;
     ver++;
+    tellHidden(before);
     if (screen) screen->uncovered(*this);   // (it may answer the game now: under is the rest)
 }
 
@@ -1005,11 +1009,24 @@ QByteArray MenuScreens::storeIsland()
     return keeper ? keeper->pcIsland() : QByteArray();
 }
 
-const u8* MenuScreens::cartRom(u32& len)
+DuoRomLease* MenuScreens::cartLease()
 {
-    auto* cart = ndsNow ? ndsNow->NDSCartSlot.GetCart() : nullptr;
-    len = cart ? cart->GetROMLength() : 0;
-    return cart ? cart->GetROM() : nullptr;
+    return cart && ndsNow ? cart->share(ndsNow) : nullptr;
+}
+
+std::vector<Menu*> MenuScreens::drawnNow() const
+{
+    std::vector<Menu*> v;
+    if (phase != Hidden && screen) v.push_back(screen);
+    for (const auto& u : under) v.push_back(u.first);
+    return v;
+}
+
+void MenuScreens::tellHidden(const std::vector<Menu*>& before)
+{
+    const std::vector<Menu*> now = drawnNow();
+    for (Menu* m : before)
+        if (std::find(now.begin(), now.end(), m) == now.end()) m->hidden();
 }
 
 QJsonObject MenuScreens::storeChange(const QJsonObject& change)
@@ -1018,6 +1035,15 @@ QJsonObject MenuScreens::storeChange(const QJsonObject& change)
 }
 
 bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
+{
+    // (a screen no longer drawn once this frame is read is told)
+    const std::vector<Menu*> before = drawnNow();
+    const bool changed = updateScreens(nds, field, playerState);
+    tellHidden(before);
+    return changed;
+}
+
+bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
 {
     const u32 verBefore = ver;
     // (the store's calls read the game through it: only while update() runs)

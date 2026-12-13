@@ -41,8 +41,7 @@ public:
     // The window's ids: the bottom row, the rows (RowIds + row * RowStride + Row*)
     enum : int { Done = 1, Clear = 3, Filters = 4, Up = 5, Down = 6, RowIds = 1000 };
     enum Row : int { RowTap = 0, RowParty, RowMove, RowRelease, RowStride };
-    ResultsWindow(PcView& view, const StoreGrid& store, PcFilters& filters, const PcGame& game)
-        : PcWindow(view), store(store), filters(filters), game(game) {}
+    ResultsWindow(PcView& view, const StoreGrid& store, PcFilters& filters) : PcWindow(view), store(store), filters(filters) {}
 
     // The rows: the stored Pokemon the filters take (all of them with none set), Place by Place as
     // shown; worked out again only when the store or the filters change
@@ -69,7 +68,6 @@ public:
 private:
     const StoreGrid& store;
     PcFilters& filters;
-    const PcGame& game;
     MenuScroll scroll;
     QRectF listRect;                // the list's rect as painted last (the scroll's drag area)
     std::vector<int> shown;         // the rows as painted live (keys): what the kept rects mean

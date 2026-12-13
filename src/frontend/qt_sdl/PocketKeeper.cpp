@@ -13,25 +13,12 @@
 #include "IronEngine.h"
 #include "NDS.h"
 #include "SaveManager.h"
+#include "DuoStrings.h"
 
 using namespace melonDS;
 
 namespace
 {
-// A string the engine library returned, as JSON (freed here).
-QJsonObject TakeJson(char* s)
-{
-    if (!s) return {};
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray(s)).object();
-    duo_string_free(s);
-    return o;
-}
-
-QString LastError()
-{
-    return QString::fromUtf8(duo_last_error());
-}
-
 // The engine's write_sav (duo_pocket_frame, duo_pocket_commit): the save memory to the .sav now
 struct SaveOut
 {
@@ -51,7 +38,7 @@ namespace SaveFiles
 bool Rename(const std::string& from, const std::string& to, QString* error)
 {
     if (duo_pocket_rename_save(from.c_str(), to.c_str()) == 0) return true;
-    if (error) *error = LastError();
+    if (error) *error = DuoLastError();
     return false;
 }
 }
@@ -98,7 +85,7 @@ QString PocketKeeper::importFrom(const std::string& from, const u8* bytes, size_
     QString why;
     if (duo_pocket_import(handle, from.c_str(), bytes, bytes ? len : 0) != 0)
     {
-        why = LastError();
+        why = DuoLastError();
         fprintf(stderr, "Duotone: the store of %s didn't come with it: %s\n", from.c_str(), why.toUtf8().constData());
     }
     opened("imported", true);
@@ -111,7 +98,7 @@ QString PocketKeeper::commit(u32 trainer, DuoPocketTie* tie, NDS* nds, SaveManag
     SaveOut out{save, nds};
     const bool canWrite = save && nds && nds->GetNDSSave();
     if (duo_pocket_commit(handle, trainer, tie, canWrite ? WriteSav : nullptr, &out) == 0) return "";
-    const QString why = LastError();
+    const QString why = DuoLastError();
     fprintf(stderr, "Duotone: the store file wasn't written: %s\n", why.toUtf8().constData());
     return why;
 }
@@ -173,24 +160,20 @@ QJsonObject PocketKeeper::pcHead(NDS* nds) const
 {
     if (!handle || !nds) return {};
     DuoGameMemory mem = IronEngine::LinkMemory(nds);
-    return TakeJson(duo_pocket_pc_head(handle, &mem));
+    return DuoTakeJson(duo_pocket_pc_head(handle, &mem));
 }
 
 QJsonObject PocketKeeper::pcView(NDS* nds) const
 {
     if (!handle || !nds) return {};
     DuoGameMemory mem = IronEngine::LinkMemory(nds);
-    return TakeJson(duo_pocket_view(handle, &mem));
+    return DuoTakeJson(duo_pocket_view(handle, &mem));
 }
 
 QByteArray PocketKeeper::pcIsland() const
 {
     if (!handle) return {};
-    char* s = duo_pocket_island_layout(handle);
-    if (!s) return {};
-    QByteArray layout(s);
-    duo_string_free(s);
-    return layout;
+    return DuoTake(duo_pocket_island_layout(handle));
 }
 
 QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
@@ -198,8 +181,8 @@ QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
     if (!handle) return {{"ok", false}, {"error", "no store open"}};
     const QByteArray request = QJsonDocument(change).toJson(QJsonDocument::Compact);
     char* answer = duo_pocket_pc(handle, request.constData(), IronEngine::LoadedEngine());
-    if (!answer) return {{"ok", false}, {"error", LastError()}};
-    return TakeJson(answer);
+    if (!answer) return {{"ok", false}, {"error", DuoLastError()}};
+    return DuoTakeJson(answer);
 }
 
 void PocketKeeper::forgetGame()
@@ -253,7 +236,7 @@ void PocketKeeper::opened(const char* how, bool fresh)
 
 QJsonObject PocketKeeper::info() const
 {
-    return handle ? TakeJson(duo_pocket_info(handle)) : QJsonObject{};
+    return handle ? DuoTakeJson(duo_pocket_info(handle)) : QJsonObject{};
 }
 
 // One line for the log (and the debug report): where the store came from, and anything kept

@@ -1,8 +1,8 @@
 /*
     Duotone: an OpenGL context of its own on an off-screen surface, with a framebuffer object to
-    draw into and read back (GPL-3.0, same as melonDS). The island's view (IslandView.cpp) uses it;
-    the opening (OpeningView.cpp) and Kyurem (KyuremView.cpp) still make theirs themselves (the
-    same rules, written before this file).
+    draw into and read back (GPL-3.0, same as melonDS). The off-screen views (OffscreenView.h: the
+    island, the opening) use it; Kyurem (KyuremView.cpp) still makes its own (the same rules,
+    written before this file).
 
     The context: macOS gives GLSL 3.30 (the renderer's desktop shaders) only in a 4.1 core
     profile; Windows asks for desktop OpenGL 3.3 compatibility (main.cpp sets
@@ -42,7 +42,8 @@ public:
     void bind(QSize size);
     // what was drawn into it, then unbound
     QImage readBack();
-    // everything forgotten (its GL objects went with the context; no GL call)
+    // everything freed: the framebuffer with the context current while it is valid (a lost
+    // context: only Qt's records)
     void drop();
     // the library's GL loader's `user` (Loader below)
     QOpenGLContext* context() const { return ctx; }

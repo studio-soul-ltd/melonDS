@@ -35,6 +35,7 @@
 #include "Config.h"
 #include "SaveManager.h"
 #include "PocketKeeper.h"
+#include "CartLease.h"
 
 const int kMaxWindows = 4;
 
@@ -389,6 +390,8 @@ public:
     std::unique_ptr<SaveManager> ndsSave;
     // Duotone: the Pocket Dimension's store file beside ndsSave's file (PocketKeeper.h)
     PocketKeeper pocket;
+    // the cart's ROM lent to loaders on other threads (the island): ended wherever a cart dies (CartLease.h)
+    CartLease cartLease;
     std::unique_ptr<SaveManager> gbaSave;
     std::unique_ptr<SaveManager> firmwareSave;
 

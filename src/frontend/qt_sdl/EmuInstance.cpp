@@ -170,6 +170,7 @@ EmuInstance::~EmuInstance()
     {
         saveRTCData();
         IronEngine::Forget(nds);
+        cartLease.end();   // (the cart goes with the console)
         delete nds;
     }
 }
@@ -1266,6 +1267,7 @@ bool EmuInstance::updateConsole() noexcept
     }
     else
     {
+        cartLease.end();   // (the console's cart goes: replaced below, or deleted with the console)
         nextndscart = std::move(nextCart);
         changeCart = false;
     }
@@ -2043,6 +2045,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     {
         if (emuIsActive())
         {
+            cartLease.end();   // (the old cart goes)
             nds->SetNDSCart(std::move(cart));
             loadCheats();
         }
@@ -2066,6 +2069,7 @@ void EmuInstance::ejectCart()
 
     if (emuIsActive())
     {
+        cartLease.end();   // (the cart goes)
         nds->EjectCart();
         unloadCheats();
     }

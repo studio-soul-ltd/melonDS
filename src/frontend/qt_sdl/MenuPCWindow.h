@@ -105,8 +105,12 @@ public:
 
     // ---- the page
     virtual void say(const QString& message) = 0;
-    // a window over this one (its Pokemon: the picked one)
+    // a window over this one (its Pokemon: the picked one); canOpen: whether it may open now
+    // (Release: never on an Egg, the game refuses it)
     virtual void openWindow(Win w) = 0;
+    virtual bool canOpen(Win w) const = 0;
+    // toParty's button: "To party", or "To Battle Box" when the PC opened as the Battle Box
+    virtual QString toPartyLabel() const = 0;
     // the window closes: back to the one under it, else the view; closeToFresh: the one under it
     // shown from its top (Search's "Show them": the new list)
     virtual void closeWindow() = 0;

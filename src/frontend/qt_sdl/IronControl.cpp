@@ -1177,7 +1177,10 @@ namespace
 //                                        room_cap >= 0 caps the store's room, -1 or none = no cap
 //   {do: "island", stat}              -> {info}  the island opened now (the PC shows it: MenuPCIsland.h),
 //                                        its first machine on stat 0-5 (3 by default), as the
-//                                        Pocket Key will (tools/debug/pocket_island.py)
+//                                        Pocket Key will (tools/debug/pocket_island.py). Writes to
+//                                        the save (for good, on the wall clock): test saves only, so
+//                                        refused unless the window has its own config folder
+//                                        (IRON_CONFIG_DIR: testapp.py's test windows)
 //   {do: "warn", bits, frames, notices, problem} -> {info}  the player's warnings as if an open
 //                                        had said `notices` and each of the next `frames` frames
 //                                        (1 by default) `bits` (PocketKeeper::warnTest;
@@ -1215,6 +1218,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         inst->pocket.linkTest(c["serve"].toBool(true), (long long)c["room_cap"].toDouble(-1));
     else if (what == "island")
     {
+        if (qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty()) return "the island switch writes to the save: test windows only (IRON_CONFIG_DIR)";
         const QString why = inst->pocket.islandTest(c["stat"].toInt(3));
         if (!why.isEmpty()) return "the island didn't open: " + why;
     }

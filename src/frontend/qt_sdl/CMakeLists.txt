@@ -99,7 +99,9 @@ set(SOURCES_QT_SDL
     KyuremView.cpp
     OpeningView.cpp
     IslandView.cpp
+    CartLease.cpp
     OffscreenGl.cpp
+    OffscreenView.cpp
     OpeningScreen.cpp
     sseq/Channel.cpp
     sseq/FATSection.cpp

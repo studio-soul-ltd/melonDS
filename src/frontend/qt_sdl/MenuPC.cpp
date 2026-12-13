@@ -244,6 +244,7 @@ public:
         if (d.select >= 0) selected = d.select;
     }
     bool keepWhileWaiting() const override { return !leaving; }
+    void hidden() override { island.stop(); }   // (a battle, the title, the game closed the PC: no island drawing unseen)
     bool animating() override
     {
         const qint64 now = clock.elapsed();
@@ -302,6 +303,7 @@ public:
         if (!m) return;
         if (game.leftCount < 6) { moveTo(key, int(PlaceParty) + game.leftCount); return; }
         windows.closeAll();
+        if (onIsland()) showList();   // (the swap is picked on the list: it shows the Pokemon held)
         selected = held = key;
         message = QString("The party is full. Pick who swaps with %1.").arg(monName(*m));
     }
@@ -329,10 +331,12 @@ public:
     void openWindow(Win w) override
     {
         if (w == Win::Details) windows.open(details, 1, true);
-        else if (w == Win::Release) { if (actionEnabled(ActRelease)) windows.open(release, 1, true); }
+        else if (w == Win::Release) { if (canOpen(w)) windows.open(release, 1, true); }
         else if (w == Win::MoveTo) windows.open(moveToWin, MoveToWindow::Back, true);
         else if (w == Win::Search) windows.open(search, 1, true);
     }
+    bool canOpen(Win w) const override { return w != Win::Release || actionEnabled(ActRelease); }
+    QString toPartyLabel() const override { return game.mode == ModeBattleBox ? "To Battle Box" : "To party"; }
     void closeWindow() override { windows.close(); }
     void closeToFresh() override { windows.closeToFresh(); }
 
@@ -812,12 +816,32 @@ public:
         const int f = options.open(jump);
         windows.open(options, f);
     }
-    // The island shown (the Pocket Key, not the list), and the page's Close / B / Escape: from the
-    // list back to the island, else the PC closes
+    // The island (the Pocket Key) or the list over it: the island shown, it taking the input (no
+    // window over it), and the one way to go to each
     bool onIsland() const { return storeGrid.islandOpen() && !listShown; }
+    bool islandInput() const { return onIsland() && !windows.any(); }
+    void showList()
+    {
+        listShown = true;
+        island.stop();   // (built again when it shows again)
+    }
+    void showIsland()
+    {
+        windows.closeAll();
+        held = -1;       // (a Pokemon held on the list is let go: the island has no hand)
+        listShown = false;
+    }
+    // what the island's input asked (PcIsland::Asked)
+    void islandAsked(MenuHost& host, PcIsland::Asked a)
+    {
+        if (a == PcIsland::Asked::List) showList();
+        else if (a == PcIsland::Asked::Close) close(host);
+        host.redraw();
+    }
+    // The page's Close / B / Escape: from the list back to the island, else the PC closes
     void back(MenuHost& host)
     {
-        if (storeGrid.islandOpen() && listShown) { windows.closeAll(); held = -1; listShown = false; host.redraw(); return; }
+        if (storeGrid.islandOpen() && listShown) { showIsland(); host.redraw(); return; }
         close(host);
     }
     // Close: never while the hand holds the only copy of a Pokemon, and only once every step has
@@ -846,17 +870,16 @@ public:
         dragAt = at;
         pressMs = clock.elapsed();
         dragging = false;
+        if (islandInput()) island.press(at);
         (void)host;
     }
     void drag(MenuHost& host, QPointF from, QPointF to) override
     {
         const QPointF last = dragAt;
         dragAt = to;
-        if (onIsland() && !windows.any() && offAt < 0)
+        if (islandInput())
         {
-            // (the island: a drag looks around; past the tap's slop it is no tap)
-            if (QLineF(from, to).length() > lastCanvas.u(14)) dragging = true;
-            if (dragging) { island.drag(last, to); host.redraw(); }
+            if (offAt < 0 && island.drag(from, to, lastCanvas.u(14))) host.redraw();
             return;
         }
         if (const ShownList l = windows.list(); l.scroll && l.scroll->drag(to)) { host.redraw(); return; }
@@ -875,12 +898,10 @@ public:
         if (offAt >= 0 || (onAt >= 0 && clock.elapsed() - onAt < OnMs)) { dragging = false; return; }
         const int a = hitAt(from), b = hitAt(to);
         lastTap = QString("hit %1/%2 overlay %3 held %4 dragging %5 hits %6").arg(a).arg(b).arg(overlayNumber()).arg(held).arg(dragging).arg(hits.size());
-        if (onIsland() && !windows.any())
+        if (islandInput())
         {
-            if (dragging) { dragging = false; return; }
-            if (b == HitClose) close(host);
-            else if (island.tap(b >= HitIsland ? b - HitIsland : -1, to) == PcIsland::Asked::List) { listShown = true; island.stop(); }
-            host.redraw();
+            // (the frame's Close is the page's; a drag that ends on it is no tap)
+            islandAsked(host, b == HitClose && !island.dragging() ? PcIsland::Asked::Close : island.lift(b >= HitIsland ? b - HitIsland : -1, to));
             return;
         }
         if (dragging)
@@ -918,7 +939,7 @@ public:
     {
         if (!windows.wheel(notches) && !windows.any())
         {
-            if (onIsland()) island.wheel(notches, kept.f.body.center());   // (no pointer: about the middle)
+            if (onIsland()) island.wheel(notches);
             else goTo(host, grid().page() + (notches > 0 ? 1 : -1));
         }
         host.redraw();
@@ -928,7 +949,7 @@ public:
         if (windows.key(qtKey, text)) { host.redraw(); return true; }
         if (windows.any() || qtKey != Qt::Key_Escape) return false;
         if (held >= 0) held = -1;
-        else if (onIsland() && island.cardKey() >= 0) island.closeCard();
+        else if (islandInput()) { islandAsked(host, island.back()); return true; }
         else back(host);
         host.redraw();
         return true;
@@ -940,14 +961,7 @@ public:
         if (!pd.any() || offAt >= 0) return;
         if (onAt >= 0 && clock.elapsed() - onAt < OnMs) return;
         if (windows.pad(pd, padShown)) { host.redraw(); return; }
-        if (onIsland())
-        {
-            // (the island's controller, the focus between Pokemon: piece 4b-2)
-            if (pd.y) { listShown = true; island.stop(); }
-            else if (pd.b) { if (island.cardKey() >= 0) island.closeCard(); else close(host); }
-            host.redraw();
-            return;
-        }
+        if (islandInput()) { islandAsked(host, island.pad(pd)); return; }
         if (pd.l || pd.r) { goTo(host, grid().page() + (pd.r ? 1 : -1)); return; }
         if (pd.y) { openSearch(); host.redraw(); return; }
         if (pd.start) { openOptions(false); host.redraw(); return; }
@@ -1195,11 +1209,11 @@ public:
         if (w == "island")
         {
             if (!storeGrid.islandOpen()) return "no island (the Pocket Key)";
-            if (a.contains("view")) { listShown = a["view"].toString() == "list"; if (listShown) island.stop(); host.redraw(); return {}; }
+            if (a.contains("view")) { if (a["view"].toString() == "list") showList(); else showIsland(); host.redraw(); return {}; }
             if (!onIsland()) return "the island isn't shown";
             const QJsonArray pan = a["pan"].toArray();
-            if (pan.size() == 2) island.drag(QPointF(), QPointF(pan[0].toDouble(), pan[1].toDouble()));
-            if (a.contains("zoom")) island.wheel(a["zoom"].toInt(), kept.f.body.center());
+            if (pan.size() == 2) island.pan(QPointF(pan[0].toDouble(), pan[1].toDouble()));
+            if (a.contains("zoom")) island.wheel(a["zoom"].toInt());
             host.redraw();
             return {};
         }
@@ -1230,13 +1244,13 @@ private:
     SearchWindow search{*this, filters};
     SwapItemWindow swapItem{*this};
     SortWindow sort{*this, storeGrid};
-    ResultsWindow results{*this, storeGrid, filters, game};
+    ResultsWindow results{*this, storeGrid, filters};
     MoveToWindow moveToWin{*this, storeGrid};
     const std::pair<Overlay, PcWindow*> windowNumbers[OvMoveTo] = {
         {OvDetails, &details}, {OvRelease, &release}, {OvItem, &item},   {OvMarks, &marks},     {OvOptions, &options},
         {OvSearch, &search},   {OvSwap, &swapItem},   {OvSort, &sort},   {OvResults, &results}, {OvMoveTo, &moveToWin}};
     WindowStack windows;
-    PcIsland island{*this, game};   // the island view (MenuPCIsland.h)
+    PcIsland island{*this};         // the island view (MenuPCIsland.h)
     bool listShown = false;         // with the island open: the store's page shown over it (List)
     bool padShown = false, pressOn = false, dragging = false, leaving = false;
     bool closeWanted = false;       // Close pressed while a step ran: the switch-off waits for it

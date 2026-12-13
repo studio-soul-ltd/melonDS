@@ -69,8 +69,12 @@ QImage OffscreenGl::readBack()
 
 void OffscreenGl::drop()
 {
-    delete fbo;   // (its GL objects went with the context, or go now with it; Qt frees its own record)
+    // the framebuffer freed with its context current (a lost context: its GL objects went with it,
+    // Qt frees only its own record)
+    if (fbo && ctx && ctx->isValid()) ctx->makeCurrent(surface);
+    delete fbo;
     fbo = nullptr;
+    if (ctx && ctx->isValid()) ctx->doneCurrent();
     delete surface;
     surface = nullptr;
     delete ctx;

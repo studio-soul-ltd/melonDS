@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QJsonArray>
+#include <QLineF>
 #include <QPaintDevice>
 #include <algorithm>
 #include <cmath>
@@ -31,19 +32,17 @@ constexpr qreal CardW = 300, CardH = 236, CardGap = 12;
 void PcIsland::show(MenuHost& host)
 {
     if (link) return;
-    melonDS::u32 len = 0;
-    const melonDS::u8* rom = host.cartRom(len);
-    link = std::make_shared<PocketIsland::Link>();
-    link->rom = rom;
-    link->romLen = rom ? len : 0;
-    link->shaderDir = QDir::cleanPath(QString::fromStdString(host.dataDir()) + "/../shaders");
+    link = std::make_shared<PocketIsland::Link>(host.cartLease(), QDir::cleanPath(QString::fromStdString(host.dataDir()) + "/../shaders"));
     revision = -1;
+    shownLayout.clear();
     card = -1;
     PocketIsland::Start(link);
 }
 
 void PcIsland::stop()
 {
+    card = -1;
+    draggingNow = false;
     if (!link) return;
     {
         QMutexLocker g(&link->lock);
@@ -60,6 +59,9 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
     {
         revision = storeRevision;
         layout = host.storeIsland();
+        // (a change the island doesn't show, a name or an item: nothing to build)
+        if (layout == shownLayout) layout.clear();
+        else shownLayout = layout;
     }
     QMutexLocker g(&link->lock);
     if (!layout.isEmpty())
@@ -114,12 +116,14 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
     }
     p.restore();
 
-    // the Pokemon on screen, to tap (the picture's own pick decides who is under a tap)
-    for (const PocketIsland::OnScreen& m : a.members)
-        tappable(MemberIds + int(m.id & 0xFFFF), m.rect.translated(area.topLeft()) & area);
+    // the Pokemon on screen, to tap (the picture's own pick decides who is under a tap), numbered
+    // by their place in the answer's list (4b-2's pad focus walks them)
+    for (size_t i = 0; i < a.members.size(); i++)
+        tappable(MemberIds + int(i), a.members[i].rect.translated(area.topLeft()) & area);
 
     // List: the store's page
-    const QRectF list(area.right() - c.u(c.phone ? 130 : 110) - c.u(12), area.top() + c.u(12), c.u(c.phone ? 130 : 110), c.u(c.phone ? 50 : 40));
+    const qreal listW = c.u(c.phone ? 130 : 110);
+    const QRectF list(area.right() - listW - c.u(12), area.top() + c.u(12), listW, c.u(c.phone ? 50 : 40));
     Button(p, c, list, t, "List", true, focused(List), false, c.phone ? 16 : 14);
     tappable(List, list);
 
@@ -141,9 +145,9 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
     const qreal bw = (in.width() - c.u(8)) / 2;
     const struct { int id; QString label; bool enabled; } buttons[4] = {
         {CardDetails, "Details", true},
-        {CardParty, game.mode == ModeBattleBox ? "To Battle Box" : "To party", true},
+        {CardParty, view.toPartyLabel(), true},
         {CardMove, "Move", true},
-        {CardRelease, "Release", !m->egg}};
+        {CardRelease, "Release", view.canOpen(Win::Release)}};
     for (int i = 0; i < 4; i++)
     {
         const QRectF b(in.left() + (i % 2) * (bw + c.u(8)), in.bottom() - (2 - i / 2) * bh - (1 - i / 2) * c.u(8), bw, bh);
@@ -154,23 +158,57 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
     }
 }
 
-void PcIsland::drag(QPointF from, QPointF to)
+void PcIsland::press(QPointF at)
+{
+    lastAt = at;
+    draggingNow = false;
+}
+
+bool PcIsland::drag(QPointF from, QPointF to, qreal slop)
+{
+    if (QLineF(from, to).length() > slop) draggingNow = true;
+    if (!draggingNow) return false;
+    pan(to - lastAt);
+    lastAt = to;
+    return true;
+}
+
+void PcIsland::pan(QPointF by)
 {
     if (!link) return;
     QMutexLocker g(&link->lock);
-    link->ask.pan += (to - from) * ratio;
+    link->ask.pan += by * ratio;
 }
 
-PcIsland::Asked PcIsland::tap(int id, QPointF at)
+PcIsland::Asked PcIsland::lift(int id, QPointF at)
 {
+    if (draggingNow) { draggingNow = false; return Asked::Nothing; }   // (a look around: no tap)
     if (id == List) return Asked::List;
     if (id >= CardDetails && id <= CardRelease) { cardAct(id); return Asked::Nothing; }
-    // anywhere else (a Pokemon, the ground): the picture says who is under the tap
+    pick(at);   // (anywhere else, a Pokemon or the ground: the picture says who is under the tap)
+    return Asked::Nothing;
+}
+
+void PcIsland::pick(QPointF at)
+{
     card = -1;
-    if (!link) return Asked::Nothing;
+    if (!link) return;
     QMutexLocker g(&link->lock);
     link->ask.pick = true;
     link->ask.pickAt = inPicture(at);
+}
+
+PcIsland::Asked PcIsland::pad(const MenuPad& pd)
+{
+    if (pd.y) return Asked::List;
+    if (pd.b) return back();
+    return Asked::Nothing;
+}
+
+PcIsland::Asked PcIsland::back()
+{
+    if (card < 0) return Asked::Close;
+    card = -1;
     return Asked::Nothing;
 }
 
@@ -180,15 +218,15 @@ void PcIsland::cardAct(int id)
     if (!m) { card = -1; return; }
     if (id == CardDetails) view.openWindow(Win::Details);
     else if (id == CardMove) view.openWindow(Win::MoveTo);
-    else if (id == CardRelease && !m->egg) view.openWindow(Win::Release);
+    else if (id == CardRelease) view.openWindow(Win::Release);   // (refused on an Egg: canOpen)
     else if (id == CardParty) { view.toParty(card); card = -1; }
 }
 
-void PcIsland::wheel(int notches, QPointF at)
+void PcIsland::wheel(int notches)
 {
     if (!link || notches == 0) return;
     QMutexLocker g(&link->lock);
-    link->ask.zooms.push_back({float(std::pow(NotchZoom, notches)), inPicture(at)});
+    link->ask.zooms.push_back({float(std::pow(NotchZoom, notches)), inPicture(shownArea.center())});
 }
 
 QJsonObject PcIsland::state() const

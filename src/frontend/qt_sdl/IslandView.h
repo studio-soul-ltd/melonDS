@@ -5,8 +5,8 @@
     The island (its places as floating plates, the stations, the Pokemon as billboards of their
     battle pictures) is built from the ROM the emulator holds and drawn by Map Studio's renderer
     inside the engine library (duo_island_*, engine/capi/include/duo_engine.h). This file is the GL
-    side, as the opening's (OpeningView.h): its own context on an off-screen surface (OffscreenGl.h),
-    each frame read back into an image the PC page's island view (MenuPCIsland.h) paints.
+    side, an off-screen view as the opening's (OffscreenView.h), each frame read back into an image
+    the PC page's island view (MenuPCIsland.h) paints.
 
     One island = one Link, shared by the page (the emulator thread, under the menu's lock) and the
     view (a QObject on the GUI thread, made by Start()). Each side touches only the Link, under its
@@ -19,12 +19,15 @@
     Pokemon moving doesn't move the player's view.
 
     The ROM's bytes are the emulator's own cart (not copied), read on the loading thread for a moment
-    (about 0.1 s on the Mac); the page stops the island when the PC closes, before any cart swap.
+    (about 0.1 s on the Mac) through a share of the cart's lease (CartLease.h): a cart that goes
+    meanwhile waits for that read, and every later build fails ("the cart has gone"). The page stops
+    the island when it isn't drawn (MenuPCIsland.h).
 */
 #ifndef ISLANDVIEW_H
 #define ISLANDVIEW_H
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <QByteArray>
@@ -35,7 +38,7 @@
 #include <QSize>
 #include <QString>
 
-#include "types.h"
+struct DuoRomLease;
 
 namespace PocketIsland
 {
@@ -84,15 +87,19 @@ struct Answer
     qint64 picked = -1;         // the last pick's Pokemon (its store id), -1: none
     int frames = 0;
     double drawMs = 0;
-    bool gone = false;          // the view has freed everything (after stop or a failure)
 };
 
 struct Link
 {
-    // --- set once by the page, before Start() ---
-    const melonDS::u8* rom = nullptr;
-    melonDS::u32 romLen = 0;
-    QString shaderDir;          // the app's shaders/
+    // `rom`: a share of the cart's lease (MenuHost::cartLease; null: the stand-ins), the Link's own
+    explicit Link(DuoRomLease* rom, QString shaderDir) : rom(rom), shaderDir(std::move(shaderDir)) {}
+    ~Link();
+    Link(const Link&) = delete;
+    Link& operator=(const Link&) = delete;
+
+    // --- set once, before Start() ---
+    DuoRomLease* const rom;
+    const QString shaderDir;    // the app's shaders/
 
     QMutex lock;                // everything below
     Ask ask;

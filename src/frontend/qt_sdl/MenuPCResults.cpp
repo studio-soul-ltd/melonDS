@@ -36,7 +36,7 @@ void ResultsWindow::paint(WinPaint& w)
     if (w.keep) shown = rowsNow;
     const int n = int(rowsNow.size());
     const QString words = filters.inWords();
-    const QString toParty = game.mode == ModeBattleBox ? "To Battle Box" : "To party";
+    const QString toParty = view.toPartyLabel();
     Font(p, c, 20);
     Text(p, QRectF(in.left(), in.top(), in.width(), c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, "In the Pocket Dimension", t.title);
     Font(p, c, 13);

@@ -52,6 +52,8 @@
 namespace melonDS { class NDS; }
 class RouteDex;
 class PocketKeeper;
+class CartLease;
+struct DuoRomLease;
 
 // ---- the player's colours (STYLE.md "Player theme", build/mockups/player-theme.css) -----------
 // From Black 2's own gender-themed Bag screen palettes (a/0/8/7 #16 + #4 Nate, #12 + #1 Rosa):
@@ -247,12 +249,12 @@ public:
     virtual QJsonObject storeHead() { return {}; }
     virtual QJsonObject storeView() { return {}; }
     virtual QJsonObject storeChange(const QJsonObject& change) { (void)change; return {{"ok", false}, {"error", "no store"}}; }
-    // The island's layout of the store (PocketKeeper::pcIsland: empty when there's none) and the
-    // cart's ROM as the emulator holds it (not copied: the island's models and pictures are read
-    // from it; null when there's no cart), for the PC page's island view. Emulator thread only, as
-    // storeHead.
+    // The island's layout of the store (PocketKeeper::pcIsland: empty when there's none) and a
+    // share of the lease on the cart's ROM (CartLease.h: the island's models and pictures are read
+    // from it, never after the cart goes; drop it with duo_rom_lease_drop; null when there's no
+    // cart), for the PC page's island view. Emulator thread only, as storeHead.
     virtual QByteArray storeIsland() { return {}; }
-    virtual const melonDS::u8* cartRom(melonDS::u32& len) { len = 0; return nullptr; }
+    virtual DuoRomLease* cartLease() { return nullptr; }
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
@@ -369,6 +371,10 @@ public:
     // A page opened over this screen (MenuHost::openOver) was closed: this screen shows again. It
     // may answer the game from here (the party's Fly reads the Town Map's choice)
     virtual void uncovered(MenuHost& host) { (void)host; }
+    // The screen stopped being drawn (the game closed it, a battle or the title came, our page was
+    // closed): let go of what only drawing needs (the PC's island). It may be shown again later, and
+    // told more than once.
+    virtual void hidden() {}
     // control port: state.menus.screen (entries, focus, rects in window pixels ...) and menu_act
     virtual QJsonObject state() const = 0;
     virtual QString act(MenuHost& host, const QJsonObject& args) = 0;
@@ -428,6 +434,8 @@ public:
     void setRouteDex(RouteDex* d) { dex = d; }
     // Emulator thread, each frame before update(): this window's store (null: none)
     void setPocket(PocketKeeper* k) { keeper = k; }
+    // Emulator thread, each frame before update(): this window's cart lease (null: none)
+    void setCart(CartLease* c) { cart = c; }
     void lift(int x, int y);
     bool typeKey(const QString& text, int qtKey);
     // What AppShell does for us (taken once each): +1 show the touch screen (the game's own
@@ -463,7 +471,7 @@ public:
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
     QByteArray storeIsland() override;
-    const melonDS::u8* cartRom(melonDS::u32& len) override;
+    DuoRomLease* cartLease() override;
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
     std::string savePath() const override { return saveFile; }
     int saveSlot() const override { return saveSlotNow; }
@@ -561,6 +569,13 @@ private:
     void closeOver();
     RouteDex* dex = nullptr;
     PocketKeeper* keeper = nullptr;
+    CartLease* cart = nullptr;
+    // the screens drawn now (the one up, the ones under it), and hidden() to each of `before`
+    // that isn't any more
+    std::vector<Menu*> drawnNow() const;
+    void tellHidden(const std::vector<Menu*>& before);
+    // update()'s frame, before the screens no longer drawn are told
+    bool updateScreens(melonDS::NDS* nds, bool field, melonDS::u32 playerState);
     melonDS::NDS* ndsNow = nullptr;      // update()'s NDS while it runs (null otherwise): storeHead / storeView
     struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;
     melonDS::u32 sentAsk = 0;            // the question our last answer went to

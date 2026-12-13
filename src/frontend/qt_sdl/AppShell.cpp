@@ -157,6 +157,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             };
         menus.setRouteDex(&routeDex);
         menus.setPocket(inst ? &inst->pocket : nullptr);   // (the PC page's Store mode)
+        menus.setCart(inst ? &inst->cartLease : nullptr);   // (the PC's island reads the cart through it)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
         {   // (Save: what the Pocket Dimension waits for, in its words)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
