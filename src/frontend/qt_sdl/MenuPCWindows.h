@@ -13,7 +13,7 @@
       SortWindow      the store's: the order each Place is shown in, and its pages to jump to;
       SearchWindow    the filters (MenuPCFilters.h); over the store's results page, "Show them".
 
-    The ids each window answers to are the ones the page has always used (the control port's taps
+    They act only through the view (PcView, MenuPCWindow.h). The ids each window answers to are the ones the page has always used (the control port's taps
     and the tests name them): 1 the bottom row's close / back / done, 2 its other button.
 */
 #ifndef MENUPCWINDOWS_H
@@ -21,14 +21,12 @@
 
 #include <QRectF>
 #include <QString>
-#include <functional>
 #include <utility>
 #include <vector>
 
 #include "MenuPCFilters.h"
 #include "MenuPCGame.h"
 #include "MenuPCGrid.h"
-#include "MenuPCSteps.h"
 #include "MenuPCWindow.h"
 #include "MenuScroll.h"
 
@@ -72,8 +70,6 @@ public:
     // `bag`: the Bag's items a Pokemon can hold (item, count), as the page read them
     ItemWindow(PcView& view, const std::vector<std::pair<int, int>>& bag) : PcWindow(view), bag(bag) {}
     void open() { scroll.reset(); }
-    int given() const { return item; }   // the item last given (SwapItemWindow's question)
-    void setGiven(int i) { item = i; }   // (a Give sent by the control port)
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
     void hit(int id) override;
@@ -82,33 +78,33 @@ public:
     const MenuScroll& scrolled() const { return scroll; }
 
 private:
-    int cols() const { return phone ? 5 : 6; }
     const std::vector<std::pair<int, int>>& bag;
     MenuScroll scroll;   // the Give list (rows; MenuScroll.h)
     QRectF listRect;
-    bool phone = false;  // the last paint's (the columns)
-    int item = 0;
+    int cols = 6;        // the items in a row as painted last (5 on a phone)
 };
 
 class SwapItemWindow : public PcWindow
 {
 public:
-    SwapItemWindow(PcView& view, const ItemWindow& items) : PcWindow(view), items(items) {}
+    using PcWindow::PcWindow;
+    // the item the game refused to give (WhyPcHolding: the picked Pokemon holds one)
+    void open(int given) { item = given; }
     Size size() const override { return Size::Question; }
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
     void hit(int id) override;
 
 private:
-    const ItemWindow& items;
+    int item = 0;
 };
 
 class OptionsWindow : public PcWindow
 {
 public:
     enum Tab : int { TabJump = 0, TabRename, TabWallpaper };
-    OptionsWindow(PcView& view, PcGame& game, GameBoxGrid& boxes, PcSteps& steps, const PcFilters& filters, std::function<void(int)> goTo)
-        : PcWindow(view), game(game), boxes(boxes), steps(steps), filters(filters), goTo(std::move(goTo)) {}
+    OptionsWindow(PcView& view, const PcGame& game, GameBoxGrid& boxes, const PcFilters& filters)
+        : PcWindow(view), game(game), boxes(boxes), filters(filters) {}
     // opened: on Jump (`jump`: the pill), else on the tab last shown; the focus to start on
     int open(bool jump);
     void setTab(int t);
@@ -116,16 +112,16 @@ public:
     void rename(int box, const QString& name);
     void paint(WinPaint& w) override;
     void hit(int id) override;
-    QString* text(int& max) override;
+    bool typing() const override { return tab == TabRename; }
+    bool type(QChar ch) override;
+    void backspace() override { nameDraft.chop(1); }
     void enter() override { saveName(); }
 
 private:
     void saveName();
-    PcGame& game;
-    GameBoxGrid& boxes;
-    PcSteps& steps;
+    const PcGame& game;
+    GameBoxGrid& boxes;   // (the box shown: Jump's ring, Rename's and Wallpaper's box)
     const PcFilters& filters;
-    std::function<void(int)> goTo;
     int tab = TabJump;
     QString nameDraft;
     bool lower = false;   // the keyboard's letters in lower case
@@ -134,36 +130,29 @@ private:
 class SortWindow : public PcWindow
 {
 public:
-    SortWindow(PcView& view, const StoreGrid& store, PcSteps& steps, std::function<void(int)> goTo)
-        : PcWindow(view), store(store), steps(steps), goTo(std::move(goTo)) {}
+    SortWindow(PcView& view, const StoreGrid& store) : PcWindow(view), store(store) {}
     int open() const { return 500 + int(store.order()); }   // the focus to start on: the order now
     void paint(WinPaint& w) override;
     void hit(int id) override;
 
 private:
     const StoreGrid& store;
-    PcSteps& steps;
-    std::function<void(int)> goTo;
 };
 
 class SearchWindow : public PcWindow
 {
 public:
-    // `grid`: the middle shown (its title and what the filters find); `overResults`: opened from
-    // the results page ("Show them"); `done`: the window's Done / Show them
-    SearchWindow(PcView& view, PcFilters& filters, std::function<const PcGrid&()> grid, std::function<bool()> overResults,
-                 std::function<void()> done)
-        : PcWindow(view), filters(filters), grid(std::move(grid)), overResults(std::move(overResults)), done(std::move(done)) {}
+    // (over the results page its Done is "Show them": the new list, from its top)
+    SearchWindow(PcView& view, PcFilters& filters) : PcWindow(view), filters(filters) {}
     void paint(WinPaint& w) override;
     void hit(int id) override;
-    QString* text(int& max) override { max = 12; return &filters.text; }
+    bool typing() const override { return true; }
+    bool type(QChar ch) override;
+    void backspace() override { filters.text.chop(1); }
     void enter() override { hit(1); }
 
 private:
     PcFilters& filters;
-    std::function<const PcGrid&()> grid;
-    std::function<bool()> overResults;
-    std::function<void()> done;
 };
 }  // namespace PcPage
 

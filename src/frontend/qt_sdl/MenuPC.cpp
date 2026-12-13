@@ -18,8 +18,9 @@
     which it shows. Every answer to the game, and the store steps among them (the game's half
     through the hand, then the store's: MenuPCStore.h), go through PcSteps (MenuPCSteps.h). What
     was read from the game: MenuPCGame.h. Search, on the store, opens the results page (its own
-    window: MenuPCResults.h); on the game's boxes it dims what doesn't match. The windows: one at a
-    time, over the page or over the results page (openOverlay / closeOverlay).
+    window: MenuPCResults.h); on the game's boxes it dims what doesn't match. The windows
+    (MenuPCWindows.h, MenuPCResults.h): one at a time, over the page or over the results page
+    (WindowStack, MenuPCWindowStack.h); this page is the view they act through (PcView).
 
     The game's side (src/code/menu/pc_screen.h) runs our proc in place of the box app's (overlay
     255) when a PC's "Someone's PC" opens storage; every change is a command it carries out with the
@@ -56,6 +57,7 @@
 #include "MenuPCGrid.h"
 #include "MenuPCResults.h"
 #include "MenuPCWindow.h"
+#include "MenuPCWindowStack.h"
 #include "MenuPCWindows.h"
 #include "MenuPCSteps.h"
 #include "MenuPCStore.h"
@@ -89,6 +91,7 @@ enum : int { HitCell = 0, HitParty = 100, HitAction = 200, HitPrev = 300, HitNex
              HitClose = 304, HitName = 305, HitOv = 1000 };
 enum Action : int { ActMove = 0, ActItem, ActMark, ActRelease, ActDetails, ActGame, ActCount };
 const char* ActionNames[ActCount] = {"Move", "Item", "Marking", "Release", "Details", "Game's PC"};
+// the windows' numbers for the control port (state's "overlay", act "overlay"; the tests name them)
 enum Overlay : int { OvNone = 0, OvDetails, OvRelease, OvItem, OvMarks, OvOptions, OvSearch, OvSwap, OvSort, OvResults, OvMoveTo };
 
 class MenuPC : public Menu, public PcView
@@ -114,7 +117,7 @@ public:
             serial = serialNow;
             game.boxCount = open;
             boxGrid.setBox(r.d8(PcData::OffCurBox));
-            selected = -1; held = -1; closeAll(); focus = HitCell; message.clear();
+            selected = -1; held = -1; windows.closeAll(); focus = HitCell; message.clear();
             onAt = clock.elapsed(); offAt = -1; leaving = false; lastChanges = changesNow;
             dirty = true;
             steps.restart(); storeGrid.restart(); closeWanted = false;
@@ -207,14 +210,13 @@ public:
         // a step's game half went through: its store half (MenuPCSteps.h), then the store again
         if (auto d = steps.finishConfirmed(host, storeGrid, game)) stepEnded(*d);
         const StoreGrid::Polled polled = storeGrid.poll(host);
-        if (polled == StoreGrid::Polled::Switched) { selected = held = -1; closeAll(); }   // (the other grid: its keys and windows mean nothing here)
+        if (polled == StoreGrid::Polled::Switched) { selected = held = -1; windows.closeAll(); }   // (the other grid: its keys and windows mean nothing here)
         if (polled != StoreGrid::Polled::Same)
         {
             if (held >= 0 && !monAt(held)) held = -1;   // a Pokemon picked up that left the store is let go
             redrawWanted = true;
         }
-        if (PcWindow* w = window(); w && w->aboutPicked() && !monAt(selected)) closeOverlay();   // (its Pokemon has gone: released, moved off the page)
-        if (overlay == OvResults) ovFocus = results.focusBack(ovFocus);   // (a row gone since: review S2)
+        windows.tick(monAt(selected) != nullptr);   // (a window about a Pokemon that has gone closes; a row gone: review S2)
         if (closeWanted && !steps.pending()) { closeWanted = false; if (steps.handHeld()) close(host); else if (offAt < 0) offAt = clock.elapsed(); }
         if (offAt >= 0) return;
         const PcSteps::Next n = steps.next(host, storeGrid, game);
@@ -238,7 +240,7 @@ public:
     bool animating() override
     {
         const qint64 now = clock.elapsed();
-        const ShownList l = scrollShown();
+        const ShownList l = windows.list();
         return (onAt >= 0 && now - onAt < OnMs + 40) || offAt >= 0 || held >= 0 || pressOn || (l.scroll && l.scroll->moving());
     }
 
@@ -246,7 +248,7 @@ public:
     static bool isParty(int place) { return PcStore::isParty(place); }
     // the middle: the store's pages while it serves the live game, else the game's boxes (MenuPCGrid.h)
     PcGrid& grid() { return storeGrid.serving() ? static_cast<PcGrid&>(storeGrid) : boxGrid; }
-    const PcGrid& grid() const { return storeGrid.serving() ? static_cast<const PcGrid&>(storeGrid) : boxGrid; }
+    const PcGrid& grid() const override { return storeGrid.serving() ? static_cast<const PcGrid&>(storeGrid) : boxGrid; }
     const Mon* monAt(int key) const
     {
         if (const Mon* m = grid().own(key)) return m;
@@ -270,72 +272,72 @@ public:
     // the filters over the game's boxes (they dim what doesn't match)
     void openSearch()
     {
-        if (grid().search() == PcGrid::Search::List) { openOverlay(OvResults, ResultsWindow::Filters); results.open(); return; }
-        openOverlay(OvSearch, 1);
+        if (grid().search() == PcGrid::Search::List) { windows.open(results, ResultsWindow::Filters); results.open(); return; }
+        windows.open(search, 1);
     }
 
-    // ---- the windows -------------------------------------------------------------------------------
-    // One at a time, over the page, or over the one it was opened from (`overCurrent`: a results
-    // row's window, the filters from the results); closing goes back to that one with the pad's
-    // focus where it was (its row gone: ResultsWindow::focusBack)
-    void openOverlay(int which, int focusOn, bool overCurrent = false)
-    {
-        ovBack = overCurrent ? overlay : int(OvNone);
-        backFocus = overCurrent ? ovFocus : 1;
-        overlay = which;
-        ovFocus = focusOn;
-    }
-    void closeOverlay()
-    {
-        overlay = ovBack;
-        ovFocus = backFocus;   // (on the results page, tick keeps it on a row that is there)
-        ovBack = OvNone;
-        backFocus = 1;
-    }
-    void closeAll()
-    {
-        overlay = ovBack = OvNone;
-        backFocus = 1;
-    }
-    // ---- the windows (MenuPCWindow.h): the one open, the view they ask things of (PcView) -----------
-    PcWindow* window()
-    {
-        PcWindow* const ws[] = {nullptr, &details, &release, &item, &marks, &options, &search, &swapItem, &sort, &results, &moveToWin};
-        return overlay > OvNone && overlay <= OvMoveTo ? ws[overlay] : nullptr;
-    }
-    // the open window's list that scrolls, if it has one
-    ShownList scrollShown() { PcWindow* w = window(); return w ? w->list(ovFocus) : ShownList{}; }
+    // ---- the view the windows act through (PcView, MenuPCWindow.h) ---------------------------------
     const Mon* picked() const override { return monAt(selected); }
     int pickedKey() const override { return selected; }
-    void command(u16 cmd, u32 a1, u32 a2, const QString& done) override { doneLine = done; sendOn(cmd, selected, a1, a2); }
-    void setDoneLine(const QString& line) override { doneLine = line; }
-    void say(const QString& m) override { message = m; }
-    void closeWindow() override { closeOverlay(); }
-
-    // what a tap on the results page or Move to asked for
-    void resultAsk(const ResultsAsk& a)
+    void pick(int key) override { selected = key; }
+    void command(u16 cmd, u32 a1, u32 a2, const QString& done) override
     {
-        using K = ResultsAsk::Kind;
-        if (a.key >= 0) selected = a.key;
-        if (a.kind == K::Done) closeOverlay();
-        else if (a.kind == K::Clear) filters.clear();
-        else if (a.kind == K::Filters) openOverlay(OvSearch, 1, true);
-        else if (a.kind == K::Party) resultToParty(a.key);
-        else if (a.kind == K::Move) openOverlay(OvMoveTo, MoveToWindow::Back, true);
-        else if (a.kind == K::Release && actionEnabled(ActRelease)) openOverlay(OvRelease, 1, true);
-        else if (a.kind == K::Details) openOverlay(OvDetails, 1, true);
-        else if (a.kind == K::MoveTo) { moveTo(selected, PcStore::seatKey(a.place, 0)); closeOverlay(); }
+        doneLine = done;
+        if (cmd == CmdPcGive) lastGiven = int(a1);   // (a refusal's swap question names it: WhyPcHolding)
+        sendOn(cmd, selected, a1, a2);
     }
-    // A row's "To party": the party's end (MenuPCSteps: as it is when the step is sent); with a
-    // full party it is picked up, and the party Pokemon tapped next swaps with it (the page's own move)
-    void resultToParty(int key)
+    // To party: the party's end (MenuPCSteps: as it is when the step is sent); with a full party it
+    // is picked up, and the party Pokemon tapped next swaps with it (the page's own move)
+    void toParty(int key) override
     {
         const Mon* m = monAt(key);
         if (!m) return;
         if (game.leftCount < 6) { moveTo(key, int(PlaceParty) + game.leftCount); return; }
-        closeAll();
+        windows.closeAll();
         selected = held = key;
         message = QString("The party is full. Pick who swaps with %1.").arg(monName(*m));
+    }
+    void moveToPlace(int key, int place) override { moveTo(key, PcStore::seatKey(place, 0)); }
+    void goToPage(int n) override { grid().goTo(steps, n); }
+    void setOrder(PcStore::Order o) override { storeGrid.setOrder(steps, o); }
+    // a box's name: two commands of four characters each (0xFFFF past its end; pc_screen.h), shown
+    // at once (the next read brings the game's)
+    void renameBox(int box, const QString& name) override
+    {
+        u16 ch[8];
+        for (int i = 0; i < 8; i++) ch[i] = i < name.size() ? name[i].unicode() : 0xFFFF;
+        doneLine = QString("Box renamed %1.").arg(name);
+        steps.send(CmdPcRename, u32(box), ch[0] | u32(ch[1]) << 16, ch[2] | u32(ch[3]) << 16);
+        steps.send(CmdPcRename, u32(box) | 1u << 8, ch[4] | u32(ch[5]) << 16, ch[6] | u32(ch[7]) << 16);
+        game.names[box] = name;
+    }
+    void setWallpaper(int box, int wallpaper) override
+    {
+        doneLine = "Wallpaper changed.";
+        steps.send(CmdPcWallpaper, u32(box), u32(wallpaper));
+        game.walls[box] = wallpaper;
+    }
+    void say(const QString& m) override { message = m; }
+    void openWindow(Win w) override
+    {
+        if (w == Win::Details) windows.open(details, 1, true);
+        else if (w == Win::Release) { if (actionEnabled(ActRelease)) windows.open(release, 1, true); }
+        else if (w == Win::MoveTo) windows.open(moveToWin, MoveToWindow::Back, true);
+        else windows.open(search, 1, true);
+    }
+    void closeWindow() override { windows.close(); }
+    void closeToFresh() override { windows.closeToFresh(); }
+
+    // the window a control-port number names (nullptr: none), and the open one's number
+    PcWindow* numbered(int n) const
+    {
+        for (const auto& [o, w] : windowNumbers) if (o == n) return w;
+        return nullptr;
+    }
+    int overlayNumber() const
+    {
+        for (const auto& [o, w] : windowNumbers) if (w == windows.top()) return o;
+        return OvNone;
     }
 
     // ---- layout ------------------------------------------------------------------------------------
@@ -493,8 +495,8 @@ public:
         const Wall& wall = Walls[pill.wall];
         Button(p, c, L.prev, t, "◀", true, focus == HitPrev && padShown);
         Button(p, c, L.next, t, "▶", true, focus == HitNext && padShown);
-        Button(p, c, L.search, t, filters.any() ? "Search •" : "Search", true, (focus == HitSearch && padShown) || overlay == OvSearch, false, 15);
-        Button(p, c, L.options, t, grid().options() == PcGrid::Options::Sort ? "Sort ▾" : "Box ▾", true, (focus == HitOptions && padShown) || overlay == OvOptions, false, 15);
+        Button(p, c, L.search, t, filters.any() ? "Search •" : "Search", true, (focus == HitSearch && padShown) || windows.top() == &search, false, 15);
+        Button(p, c, L.options, t, grid().options() == PcGrid::Options::Sort ? "Sort ▾" : "Box ▾", true, (focus == HitOptions && padShown) || windows.top() == &options, false, 15);
         {
             p.save();
             p.setRenderHint(QPainter::Antialiasing);
@@ -594,7 +596,8 @@ public:
             }
         }
 
-        if (overlay != OvNone) paintOverlay(p, c, t, L, keep);
+        windows.paint(p, c, t, L.f.panel, L.dialog, keep, padShown, monAt(selected) != nullptr);
+        if (keep) for (const auto& [id, r] : windows.rects()) hits.push_back({HitOv + id, r});
     }
 
     QRectF rectOf(const Layout& L, int place) const
@@ -726,23 +729,6 @@ public:
         Text(p, in, Qt::AlignCenter | Qt::TextWordWrap, held >= 0 ? "Pick a space to put it in." : "Nothing picked.", t.textDim);
     }
 
-    // ---- the window over the page: the dim, the dialog, its inside (the window's own) --------------
-    void paintOverlay(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
-    {
-        PcWindow* w = window();
-        if (!w || (w->aboutPicked() && !monAt(selected))) return;   // (its Pokemon has gone: tick closes it)
-        p.fillRect(L.f.panel, QColor(6, 8, 12, 150));
-        QRectF d = L.dialog;
-        if (w->size() == PcWindow::Size::Question)
-            d = QRectF(L.dialog.center().x() - c.u(220), L.dialog.center().y() - c.u(100), c.u(440), c.u(200));
-        MenuStyle::Panel(p, c, d, t);
-        const qreal pad = c.u(20);
-        WinPaint wp{p, c, t, d.adjusted(pad, pad, -pad, -pad), c.u(c.phone ? 50 : 40), keep,
-                    [this](int id) { return padShown && ovFocus == id; },
-                    [this](int id, const QRectF& r) { hits.push_back({HitOv + id, r}); }};
-        w->paint(wp);
-    }
-
     // ---- doing things ------------------------------------------------------------------------------
     void tapPlace(MenuHost& host, int place)
     {
@@ -779,10 +765,10 @@ public:
         const Mon* m = monAt(selected);
         message.clear();
         if (a == ActMove) { held = held >= 0 ? -1 : selected; }
-        else if (a == ActItem) { openOverlay(OvItem, 1); item.open(); }
-        else if (a == ActMark && m) { openOverlay(OvMarks, 1); marks.open(m->marks); }
-        else if (a == ActRelease) openOverlay(OvRelease, 1);
-        else if (a == ActDetails) openOverlay(OvDetails, 1);
+        else if (a == ActItem) { windows.open(item, 1); item.open(); }
+        else if (a == ActMark && m) { windows.open(marks, 1); marks.open(m->marks); }
+        else if (a == ActRelease) windows.open(release, 1);
+        else if (a == ActDetails) windows.open(details, 1);
         else if (a == ActGame) steps.send(CmdPcGame);
         host.redraw();
     }
@@ -796,24 +782,19 @@ public:
     // box options open on Jump (the pill)
     void openOptions(bool jump)
     {
-        if (grid().options() == PcGrid::Options::Sort) { openOverlay(OvSort, sort.open()); return; }
+        if (grid().options() == PcGrid::Options::Sort) { windows.open(sort, sort.open()); return; }
         const int f = options.open(jump);
-        openOverlay(OvOptions, f);
+        windows.open(options, f);
     }
     // Close: never while the hand holds the only copy of a Pokemon, and only once every step has
     // ended (a give-back may still be queued: the next opening clears the hand; review R1)
     void close(MenuHost& host)
     {
-        closeAll();
+        windows.closeAll();
         held = -1;
         if (steps.handHeld()) { message = "A Pokemon is held in the PC: it can't close now. Please report this."; host.redraw(); return; }
         if (steps.pending()) closeWanted = true;
         else if (offAt < 0) offAt = clock.elapsed();
-        host.redraw();
-    }
-    void overlayHit(MenuHost& host, int id)
-    {
-        if (PcWindow* w = window()) w->hit(id);
         host.redraw();
     }
 
@@ -826,7 +807,7 @@ public:
     }
     void press(MenuHost& host, QPointF at) override
     {
-        if (const ShownList l = scrollShown(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
+        if (const ShownList l = windows.list(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
         pressOn = true;
         dragAt = at;
         pressMs = clock.elapsed();
@@ -836,8 +817,8 @@ public:
     void drag(MenuHost& host, QPointF from, QPointF to) override
     {
         dragAt = to;
-        if (const ShownList l = scrollShown(); l.scroll && l.scroll->drag(to)) { host.redraw(); return; }
-        if (!dragging && QLineF(from, to).length() > lastCanvas.u(14) && overlay == OvNone && offAt < 0)
+        if (const ShownList l = windows.list(); l.scroll && l.scroll->drag(to)) { host.redraw(); return; }
+        if (!dragging && QLineF(from, to).length() > lastCanvas.u(14) && !windows.any() && offAt < 0)
         {
             const int place = placeOfHit(hitAt(from));
             if (place >= 0 && monAt(place)) { dragging = true; held = place; selected = place; }
@@ -847,11 +828,11 @@ public:
     void lift(MenuHost& host, QPointF from, QPointF to) override
     {
         pressOn = false;
-        if (const ShownList l = scrollShown(); l.scroll && l.scroll->lift(to)) { host.redraw(); return; }   // (a scroll of a list: no tap)
+        if (const ShownList l = windows.list(); l.scroll && l.scroll->lift(to)) { host.redraw(); return; }   // (a scroll of a list: no tap)
         padShown = false;
         if (offAt >= 0 || (onAt >= 0 && clock.elapsed() - onAt < OnMs)) { dragging = false; return; }
         const int a = hitAt(from), b = hitAt(to);
-        lastTap = QString("hit %1/%2 overlay %3 held %4 dragging %5 hits %6").arg(a).arg(b).arg(overlay).arg(held).arg(dragging).arg(hits.size());
+        lastTap = QString("hit %1/%2 overlay %3 held %4 dragging %5 hits %6").arg(a).arg(b).arg(overlayNumber()).arg(held).arg(dragging).arg(hits.size());
         if (dragging)
         {
             dragging = false;
@@ -863,14 +844,14 @@ public:
         }
         if (a < 0 || a != b)
         {
-            if (overlay != OvNone && a < 0 && b < 0 && !kept.dialog.contains(to)) { closeOverlay(); host.redraw(); }
+            if (windows.any() && a < 0 && b < 0) { windows.tapOutside(to); host.redraw(); }
             return;
         }
-        if (overlay != OvNone) { if (a >= HitOv) overlayHit(host, a - HitOv); return; }
+        if (windows.any()) { if (a >= HitOv) { windows.tap(a - HitOv); host.redraw(); } return; }
         const int place = placeOfHit(a);
         if (place >= 0)
         {
-            if (clock.elapsed() - pressMs >= HoldMs && monAt(place) && held < 0) { selected = place; openOverlay(OvDetails, 1); host.redraw(); return; }
+            if (clock.elapsed() - pressMs >= HoldMs && monAt(place) && held < 0) { selected = place; windows.open(details, 1); host.redraw(); return; }
             tapPlace(host, place);
             return;
         }
@@ -885,28 +866,17 @@ public:
     }
     void wheel(MenuHost& host, int notches) override
     {
-        if (const ShownList l = scrollShown(); l.scroll) l.scroll->wheel(notches);
-        else if (overlay == OvNone) goTo(host, grid().page() + (notches > 0 ? 1 : -1));
+        if (!windows.wheel(notches) && !windows.any()) goTo(host, grid().page() + (notches > 0 ? 1 : -1));
         host.redraw();
     }
     bool key(MenuHost& host, int qtKey, const QString& text) override
     {
-        if (qtKey == Qt::Key_Escape)
-        {
-            if (overlay != OvNone) closeOverlay();
-            else if (held >= 0) held = -1;
-            else close(host);
-            host.redraw();
-            return true;
-        }
-        int max = 0;
-        QString* typed = window() ? window()->text(max) : nullptr;
-        if (!typed) return false;
-        QString& s = *typed;
-        if (qtKey == Qt::Key_Backspace) { s.chop(1); host.redraw(); return true; }
-        if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { window()->enter(); host.redraw(); return true; }
-        if (text.size() == 1 && text[0].isPrint() && s.size() < max) { s += text; host.redraw(); return true; }
-        return false;
+        if (windows.key(qtKey, text)) { host.redraw(); return true; }
+        if (windows.any() || qtKey != Qt::Key_Escape) return false;
+        if (held >= 0) held = -1;
+        else close(host);
+        host.redraw();
+        return true;
     }
 
     // the controller: the focus walks the rects on screen (MenuGadgets::Navigate)
@@ -914,27 +884,11 @@ public:
     {
         if (!pd.any() || offAt >= 0) return;
         if (onAt >= 0 && clock.elapsed() - onAt < OnMs) return;
-        if (overlay != OvNone)
-        {
-            std::vector<QRectF> rects;
-            std::vector<int> ids;
-            for (const auto& [id, r] : hits) if (id >= HitOv) { ids.push_back(id - HitOv); rects.push_back(r); }
-            int at = int(std::find(ids.begin(), ids.end(), ovFocus) - ids.begin());
-            if (pd.dx || pd.dy)
-            {
-                if (!padShown) padShown = true;
-                else if (!ids.empty()) ovFocus = ids[Navigate(rects, at < int(ids.size()) ? at : 0, pd.dx, pd.dy)];
-                if (const ShownList l = scrollShown(); l.scroll && l.row >= 0) l.scroll->show(l.row);   // (a half-shown row comes into view)
-            }
-            if (pd.a) { padShown = true; overlayHit(host, ovFocus); }
-            if (pd.b) closeOverlay();
-            host.redraw();
-            return;
-        }
+        if (windows.pad(pd, padShown)) { host.redraw(); return; }
         if (pd.l || pd.r) { goTo(host, grid().page() + (pd.r ? 1 : -1)); return; }
         if (pd.y) { openSearch(); host.redraw(); return; }
         if (pd.start) { openOptions(false); host.redraw(); return; }
-        if (pd.x) { if (monAt(selected)) openOverlay(OvDetails, 1); host.redraw(); return; }
+        if (pd.x) { if (monAt(selected)) windows.open(details, 1); host.redraw(); return; }
         if (pd.select) { steps.send(CmdPcGame); return; }
         if (pd.b)
         {
@@ -999,7 +953,7 @@ public:
         case WhyPcEgg: message = m && m->egg ? "That can't be done with an Egg." : "Eggs can't go in the Battle Box."; break;
         case WhyPcKyurem: message = "You can't release the fused Kyurem."; break;
         case WhyPcLocked: message = "Your Battle Box is locked. You cannot move your Pokemon."; break;
-        case WhyPcHolding: openOverlay(OvSwap, 2); message.clear(); break;
+        case WhyPcHolding: swapItem.open(lastGiven); windows.open(swapItem, 2); message.clear(); break;
         case WhyPcNoItem: message = "That item can't be held here."; break;
         case WhyPcName: message = "That name can't be used."; break;
         default: message = QString("The game didn't take that (reason %1).").arg(why); break;
@@ -1012,7 +966,7 @@ public:
     {
         const int curBox = boxGrid.box();
         QJsonObject o{{"mode", game.mode}, {"box", curBox}, {"boxes", game.boxCount}, {"locked", game.locked}, {"selected", selected}, {"held", held},
-                      {"overlay", overlay}, {"message", message}, {"focus", focus}, {"ov_focus", ovFocus}, {"scroller", item.scrolled().json()}, {"queue", steps.queued()},
+                      {"overlay", overlayNumber()}, {"message", message}, {"focus", focus}, {"ov_focus", windows.focus()}, {"scroller", item.scrolled().json()}, {"queue", steps.queued()},
                       {"search", QJsonObject{{"text", filters.text}, {"tier", filters.tier}, {"type", filters.type}}}, {"party_count", game.leftCount},
                       {"crt", offAt >= 0 ? "off" : (onAt >= 0 && clock.elapsed() - onAt < OnMs) ? "on" : "none"}, {"serial", int(serial)}, {"last_tap", lastTap}};
         auto monJson = [&](const Mon& m) {
@@ -1114,8 +1068,8 @@ public:
         if (w == "give")
         {
             selected = int(place("place"));
-            item.setGiven(a["item"].toInt());
-            sendOn(CmdPcGive, selected, u32(item.given()), a["swap"].toBool() ? 1 : 0);
+            lastGiven = a["item"].toInt();
+            sendOn(CmdPcGive, selected, u32(lastGiven), a["swap"].toBool() ? 1 : 0);
             return {};
         }
         if (w == "mark") { sendOn(CmdPcMark, int(place("place")), u32(a["marks"].toInt())); return {}; }
@@ -1132,29 +1086,28 @@ public:
         {
             // a results row's action as its button would ({"key", "do": "party" | "move" | "release"
             // | "details"}); "move" then {"act": "move_to", "place"}
-            using K = ResultsAsk::Kind;
+            using R = ResultsWindow;
             const std::vector<int>& rowsNow = results.rows();
             const int key = a["key"].toInt(-1);
-            if (overlay != OvResults || std::find(rowsNow.begin(), rowsNow.end(), key) == rowsNow.end()) return "the results page isn't up, or no such row";
+            if (windows.top() != &results || std::find(rowsNow.begin(), rowsNow.end(), key) == rowsNow.end()) return "the results page isn't up, or no such row";
             const QString d = a["do"].toString();
-            const K k = d == "party" ? K::Party : d == "move" ? K::Move : d == "release" ? K::Release : d == "details" ? K::Details : K::None;
-            if (k == K::None) return "do: party, move, release or details";
-            if (k == K::Release && monAt(key)->egg) return "an Egg can't be released";
+            const R::Row button = d == "party" ? R::RowParty : d == "move" ? R::RowMove : d == "release" ? R::RowRelease : d == "details" ? R::RowTap : R::RowStride;
+            if (button == R::RowStride) return "do: party, move, release or details";
+            if (button == R::RowRelease && monAt(key)->egg) return "an Egg can't be released";
             // (the focus on that row's button, as the pad's A on it: what a window closing gives back)
             const int row = int(std::find(rowsNow.begin(), rowsNow.end(), key) - rowsNow.begin());
-            using R = ResultsWindow;
-            ovFocus = R::idOf(row, k == K::Party ? R::RowParty : k == K::Move ? R::RowMove : k == K::Release ? R::RowRelease : R::RowTap);
-            resultAsk({k, key});
+            windows.setFocus(R::idOf(row, button));
+            results.act(key, button);
             host.redraw();
             return {};
         }
         if (w == "move_to")
         {
             const int place = a["place"].toInt(-1);
-            if (overlay != OvMoveTo) return "no Move window";
+            if (windows.top() != &moveToWin) return "no Move window";
             if (!moveToWin.canTake(selected, place))
                 return "that Place can't take it (its own Place, a full one, or none)";
-            resultAsk({ResultsAsk::Kind::MoveTo, -1, place});
+            moveToWin.hit(MoveToWindow::PlaceIds + place);
             host.redraw();
             return {};
         }
@@ -1164,8 +1117,8 @@ public:
         if (w == "overlay")
         {
             const int which = a["which"].toInt();
-            if (which == OvNone) closeAll();
-            else openOverlay(which, 1);
+            if (PcWindow* win = numbered(which)) windows.open(*win, 1);
+            else windows.closeAll();
             if (a.contains("tab")) options.setTab(a["tab"].toInt());
             host.redraw();
             return {};
@@ -1186,22 +1139,24 @@ private:
     QString playerName, message, doneLine;
     bool dirty = true, redrawWanted = false;
     int refresh = 0;
-    int selected = -1, held = -1, focus = HitCell, ovFocus = 1;
-    int overlay = OvNone;
+    int selected = -1, held = -1, focus = HitCell;
+    int lastGiven = 0;              // the item last given (the swap question's, WhyPcHolding)
     PcFilters filters;              // Search's (MenuPCFilters.h)
-    // the windows (MenuPCWindows.h, MenuPCResults.h), by `overlay` (window())
+    // the windows (MenuPCWindows.h, MenuPCResults.h; their numbers: numbered()) and the one open
     DetailsWindow details{*this};
     ReleaseWindow release{*this};
     ItemWindow item{*this, bagItems};
     MarksWindow marks{*this};
-    OptionsWindow options{*this, game, boxGrid, steps, filters, [this](int n) { grid().goTo(steps, n); }};
-    SearchWindow search{*this, filters, [this]() -> const PcGrid& { return grid(); }, [this] { return ovBack == OvResults; },
-                        [this] { closeOverlay(); if (overlay == OvResults) results.open(); }};   // ("Show them": the new list from its top)
-    SwapItemWindow swapItem{*this, item};
-    SortWindow sort{*this, storeGrid, steps, [this](int n) { grid().goTo(steps, n); }};
-    ResultsWindow results{*this, storeGrid, filters, game, [this](const ResultsAsk& a) { resultAsk(a); }};
-    MoveToWindow moveToWin{*this, storeGrid, [this](const ResultsAsk& a) { resultAsk(a); }};
-    int ovBack = OvNone, backFocus = 1;   // the window under the one open (the results page), and its focus
+    OptionsWindow options{*this, game, boxGrid, filters};
+    SearchWindow search{*this, filters};
+    SwapItemWindow swapItem{*this};
+    SortWindow sort{*this, storeGrid};
+    ResultsWindow results{*this, storeGrid, filters, game};
+    MoveToWindow moveToWin{*this, storeGrid};
+    const std::pair<Overlay, PcWindow*> windowNumbers[OvMoveTo] = {
+        {OvDetails, &details}, {OvRelease, &release}, {OvItem, &item},   {OvMarks, &marks},     {OvOptions, &options},
+        {OvSearch, &search},   {OvSwap, &swapItem},   {OvSort, &sort},   {OvResults, &results}, {OvMoveTo, &moveToWin}};
+    WindowStack windows;
     bool padShown = false, pressOn = false, dragging = false, leaving = false;
     bool closeWanted = false;       // Close pressed while a step ran: the switch-off waits for it
     QPointF dragAt;

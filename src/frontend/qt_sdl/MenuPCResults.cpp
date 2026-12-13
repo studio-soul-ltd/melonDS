@@ -99,20 +99,26 @@ void ResultsWindow::paint(WinPaint& w)
 
 void ResultsWindow::hit(int id)
 {
-    using K = Ask::Kind;
     if (id == Up) { scroll.wheel(-1); return; }
     if (id == Down) { scroll.wheel(1); return; }
-    if (id == Done) { ask({K::Done}); return; }
-    if (id == Clear) { scroll.reset(); ask({K::Clear}); return; }
-    if (id == Filters) { ask({K::Filters}); return; }
+    if (id == Done) { view.closeWindow(); return; }
+    if (id == Clear) { scroll.reset(); filters.clear(); return; }
+    if (id == Filters) { view.openWindow(Win::Search); return; }
     const int row = rowOf(id);
     if (row < 0 || row >= int(shown.size())) return;
-    const int key = shown[row];
-    const int button = (id - RowIds) % RowStride;
-    ask({button == RowParty ? K::Party : button == RowMove ? K::Move : button == RowRelease ? K::Release : K::Details, key});
+    act(shown[row], Row((id - RowIds) % RowStride));
 }
 
-int ResultsWindow::focusBack(int focus) const
+void ResultsWindow::act(int key, Row button)
+{
+    view.pick(key);
+    if (button == RowParty) view.toParty(key);
+    else if (button == RowMove) view.openWindow(Win::MoveTo);
+    else if (button == RowRelease) view.openWindow(Win::Release);
+    else view.openWindow(Win::Details);
+}
+
+int ResultsWindow::keepFocus(int focus) const
 {
     const int row = rowOf(focus);
     if (row < 0) return focus;
@@ -152,7 +158,7 @@ void MoveToWindow::paint(WinPaint& w)
 
 void MoveToWindow::hit(int id)
 {
-    if (id == Back) ask({ResultsAsk::Kind::Done});
-    else if (id >= PlaceIds && id < PlaceIds + store.placeCount()) ask({ResultsAsk::Kind::MoveTo, -1, id - PlaceIds});
+    if (id == Back) view.closeWindow();
+    else if (id >= PlaceIds && id < PlaceIds + store.placeCount()) { view.moveToPlace(view.pickedKey(), id - PlaceIds); view.closeWindow(); }
 }
 }  // namespace PcPage
