@@ -13,8 +13,9 @@
       SortWindow      the store's: the order each Place is shown in, and its pages to jump to;
       SearchWindow    the filters (MenuPCFilters.h); over the store's results page, "Show them".
 
-    They act only through the view (PcView, MenuPCWindow.h). The ids each window answers to are the ones the page has always used (the control port's taps
-    and the tests name them): 1 the bottom row's close / back / done, 2 its other button.
+    They act only through the view (PcView, MenuPCWindow.h). The ids each window answers to are
+    the ones the page has always used (the control port's taps and the tests name them): 1 the
+    bottom row's close / back / done, 2 its other button.
 */
 #ifndef MENUPCWINDOWS_H
 #define MENUPCWINDOWS_H
@@ -108,8 +109,8 @@ public:
     // opened: on Jump (`jump`: the pill), else on the tab last shown; the focus to start on
     int open(bool jump);
     void setTab(int t);
-    // a box's new name, sent (the control port's "rename")
-    void rename(int box, const QString& name);
+    // the box shown's new name, sent (the control port's "rename")
+    void rename(const QString& name);
     void paint(WinPaint& w) override;
     void hit(int id) override;
     bool typing() const override { return tab == TabRename; }

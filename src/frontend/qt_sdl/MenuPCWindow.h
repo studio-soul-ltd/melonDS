@@ -89,6 +89,9 @@ public:
     // ---- to the game; `done` is the line once the game has carried it out
     // a command on the picked Pokemon (PcGrid::sendOn)
     virtual void command(melonDS::u16 cmd, u32 a1, u32 a2, const QString& done) = 0;
+    // an item from the Bag to the picked Pokemon (`swap`: for the one it holds; refused while it
+    // holds one, the view asks: SwapItemWindow)
+    virtual void give(int item, bool swap, const QString& done) = 0;
     // a Pokemon's moves (the page's rules: the last that can fight stays, one step each): to the
     // party's end (a full party: picked up, the party Pokemon tapped next swaps), to a Place
     virtual void toParty(int key) = 0;

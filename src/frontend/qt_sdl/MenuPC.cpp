@@ -280,11 +280,12 @@ public:
     const Mon* picked() const override { return monAt(selected); }
     int pickedKey() const override { return selected; }
     void pick(int key) override { selected = key; }
-    void command(u16 cmd, u32 a1, u32 a2, const QString& done) override
+    void command(u16 cmd, u32 a1, u32 a2, const QString& done) override { doneLine = done; sendOn(cmd, selected, a1, a2); }
+    void give(int it, bool swap, const QString& done) override
     {
         doneLine = done;
-        if (cmd == CmdPcGive) lastGiven = int(a1);   // (a refusal's swap question names it: WhyPcHolding)
-        sendOn(cmd, selected, a1, a2);
+        lastGiven = it;   // (a refusal's swap question names it: WhyPcHolding)
+        sendOn(CmdPcGive, selected, u32(it), swap ? 1 : 0);
     }
     // To party: the party's end (MenuPCSteps: as it is when the step is sent); with a full party it
     // is picked up, and the party Pokemon tapped next swaps with it (the page's own move)
@@ -323,7 +324,7 @@ public:
         if (w == Win::Details) windows.open(details, 1, true);
         else if (w == Win::Release) { if (actionEnabled(ActRelease)) windows.open(release, 1, true); }
         else if (w == Win::MoveTo) windows.open(moveToWin, MoveToWindow::Back, true);
-        else windows.open(search, 1, true);
+        else if (w == Win::Search) windows.open(search, 1, true);
     }
     void closeWindow() override { windows.close(); }
     void closeToFresh() override { windows.closeToFresh(); }
@@ -1111,7 +1112,7 @@ public:
             host.redraw();
             return {};
         }
-        if (w == "rename") { options.rename(a["box"].toInt(boxGrid.box()), a["name"].toString()); return {}; }
+        if (w == "rename") { boxGrid.setBox(a["box"].toInt(boxGrid.box())); options.rename(a["name"].toString()); return {}; }
         if (w == "wallpaper") { steps.send(CmdPcWallpaper, u32(a["box"].toInt(boxGrid.box())), u32(a["wallpaper"].toInt())); return {}; }
         if (w == "search") { filters.text = a["text"].toString(); filters.tier = a["tier"].toInt(-1); filters.type = a["type"].toInt(-1); host.redraw(); return {}; }
         if (w == "overlay")

@@ -139,7 +139,7 @@ void ItemWindow::hit(int id)
     if (id >= 100 && id - 100 < int(bag.size()) && m)
     {
         const int item = bag[id - 100].first;
-        view.command(CmdPcGive, u32(item), 0, QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(item)));
+        view.give(item, false, QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(item)));
         view.closeWindow();
     }
 }
@@ -160,7 +160,7 @@ void SwapItemWindow::paint(WinPaint& w)
 void SwapItemWindow::hit(int id)
 {
     const Mon* m = view.picked();
-    if (id == 2 && m) view.command(CmdPcGive, u32(item), 1, QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(item)));
+    if (id == 2 && m) view.give(item, true, QString("Gave %1 the %2.").arg(monName(*m)).arg(Db().itemName(item)));
     if (id == 1 || id == 2) view.closeWindow();
 }
 
@@ -175,9 +175,8 @@ void OptionsWindow::setTab(int t)
 {
     tab = std::clamp(t, int(TabJump), int(TabWallpaper));
 }
-void OptionsWindow::rename(int box, const QString& name)
+void OptionsWindow::rename(const QString& name)
 {
-    boxes.setBox(box);
     nameDraft = name;
     saveName();
 }
