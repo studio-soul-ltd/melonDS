@@ -32,7 +32,8 @@ constexpr qreal CardW = 300, CardH = 236, CardGap = 12;
 // The picture (`pixels`: the size it was drawn for) in `area`: scaled to cover it, centred. The
 // window's own paint asks for its area's device pixels, so there it is the device pixel ratio and
 // nothing is cut; a paint of another size (a screenshot, a recording) shows the window's picture
-// fitted, its Pokemon and the card where the picture has them
+// fitted, its Pokemon and the card where the picture has them (a paint of another shape, only a
+// screenshot's, cuts the picture's edges off)
 QTransform Fit(const QRectF& area, QSize pixels)
 {
     if (pixels.isEmpty()) return QTransform::fromTranslate(area.left(), area.top());
