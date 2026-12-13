@@ -79,7 +79,7 @@ void PcIsland::carryOut(const Carry& c, const DropPlan& plan)
     case DropPlan::Is::Trade:
         poofWhenThere(c.key, plan.at);
         poofWhenThere(with, c.from);
-        view.tradeSpots(c.key, with);
+        view.tradeSpots(c.key, c.from, with, plan.at);
         return;
     case DropPlan::Is::Place:
         poofWhenThere(c.key, plan.at);

@@ -147,7 +147,7 @@ public:
     void toParty(int key) override;
     void moveToPlace(int key, int place) override { moveTo(key, PcStore::seatKey(place, 0)); }
     void placeAt(int key, PlaceSpot spot) override;
-    void tradeSpots(int a, int b) override { storeGrid.trade(steps, a, b, message); }
+    void tradeSpots(int a, PlaceSpot atA, int b, PlaceSpot atB) override { storeGrid.trade(steps, a, atA, b, atB, message); }
     void rememberSpots(const std::vector<SpotOf>& spots) override { storeGrid.rememberSpots(steps, spots); }
     std::vector<int> onTheirWay() const override { return steps.onTheirWay(); }
     void goToPage(int n) override { grid().goTo(steps, n); }

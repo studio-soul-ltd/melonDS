@@ -100,10 +100,10 @@ public:
     // Pokemon swaps with it, onto an empty party row goes to the party's end (the island's strip)
     virtual void moveTo(int from, int to) = 0;
     // the island's (piece 4b-4): `key` to stand at `spot` (StoreGrid::placeAt); two stored ones of
-    // one Place trade spots (StoreGrid::trade); the island's automatic spots remembered
-    // (StoreGrid::rememberSpots)
+    // one Place trade spots, each shown at `atA` / `atB` (StoreGrid::trade); the island's automatic
+    // spots remembered (StoreGrid::rememberSpots)
     virtual void placeAt(int key, PlaceSpot spot) = 0;
-    virtual void tradeSpots(int a, int b) = 0;
+    virtual void tradeSpots(int a, PlaceSpot atA, int b, PlaceSpot atB) = 0;
     virtual void rememberSpots(const std::vector<SpotOf>& spots) = 0;
     // the Pokemon at a key (nullptr: none there)
     virtual const Mon* monAt(int key) const = 0;

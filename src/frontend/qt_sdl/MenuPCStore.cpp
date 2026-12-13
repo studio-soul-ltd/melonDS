@@ -277,7 +277,7 @@ bool StoreGrid::placeAt(PcSteps& steps, int key, PlaceSpot spot, QString& done, 
     return true;
 }
 
-bool StoreGrid::trade(PcSteps& steps, int a, int b, QString& message)
+bool StoreGrid::trade(PcSteps& steps, int a, PlaceSpot atA, int b, PlaceSpot atB, QString& message)
 {
     if (!PcStore::isMember(a) || !PcStore::isMember(b) || a == b) return false;
     const auto ma = members.find(PcStore::memberId(a)), mb = members.find(PcStore::memberId(b));
@@ -289,6 +289,8 @@ bool StoreGrid::trade(PcSteps& steps, int a, int b, QString& message)
     st.with = mb->first;
     st.place = ma->second.place;
     st.change = {{"do", "trade"}, {"a", double(ma->first)}, {"b", double(mb->first)}};
+    if (atA.on() && atA.place == ma->second.place) st.change["at_a"] = atA.json();
+    if (atB.on() && atB.place == mb->second.place) st.change["at_b"] = atB.json();
     st.done = QString("%1 and %2 traded places.").arg(monName(ma->second.mon)).arg(monName(mb->second.mon));
     steps.step(std::move(st));
     return true;
