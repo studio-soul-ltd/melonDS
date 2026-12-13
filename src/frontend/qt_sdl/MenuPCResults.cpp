@@ -1,6 +1,6 @@
 /*
     Duotone: the store's Search, its results page and its Move-to window (GPL-3.0, same as
-    melonDS): PcResults (MenuPCResults.h).
+    melonDS): ResultsWindow, MoveToWindow (MenuPCResults.h).
 */
 #include "MenuPCResults.h"
 
@@ -14,48 +14,52 @@ using namespace MenuGadgets;
 
 namespace PcPage
 {
-const std::vector<int>& PcResults::rows(const Match& match, const QString& key) const
+const std::vector<int>& ResultsWindow::rows() const
 {
+    const QString key = filters.key();
     if (foundView != store.generation() || foundKey != key)
     {
-        found = store.find(match);
+        found = store.find([this](const Mon& m) { return !filters.any() || filters.matches(m); });
         foundView = store.generation();
         foundKey = key;
     }
     return found;
 }
 
-void PcResults::paintList(Paint& w, const std::vector<int>& rowsNow, const QString& filters, const QString& toParty)
+void ResultsWindow::paint(WinPaint& w)
 {
     QPainter& p = w.p;
     const Canvas& c = w.c;
     const Theme& t = w.t;
     const QRectF& in = w.in;
+    const std::vector<int>& rowsNow = rows();
     if (w.keep) shown = rowsNow;
     const int n = int(rowsNow.size());
+    const QString words = filters.inWords();
+    const QString toParty = game.mode == ModeBattleBox ? "To Battle Box" : "To party";
     Font(p, c, 20);
     Text(p, QRectF(in.left(), in.top(), in.width(), c.u(30)), Qt::AlignLeft | Qt::AlignVCenter, "In the Pocket Dimension", t.title);
     Font(p, c, 13);
     Text(p, QRectF(in.left(), in.top(), in.width(), c.u(30)), Qt::AlignRight | Qt::AlignVCenter,
-         filters.isEmpty() ? QString("%1 Pokemon").arg(n) : QString("%1 found · %2").arg(n).arg(filters), t.textDim);
-    list = QRectF(in.left(), in.top() + c.u(40), in.width(), in.height() - c.u(40) - w.buttonH - c.u(12));
+         words.isEmpty() ? QString("%1 Pokemon").arg(n) : QString("%1 found · %2").arg(n).arg(words), t.textDim);
+    listRect = QRectF(in.left(), in.top() + c.u(40), in.width(), in.height() - c.u(40) - w.buttonH - c.u(12));
+    const QRectF& list = listRect;
     Card(p, c, list, t);
     const qreal rh = c.u(c.phone ? 62 : 52);
     const int fit = std::max(1, int((list.height() - c.u(12)) / rh));
-    scroll_.layout(rh, fit, n);
-    scroll_.step();
-    const int top = scroll_.top();
+    scroll.layout(rh, fit, n);
+    scroll.step();
+    const int top = scroll.top();
     p.save();
     p.setClipRect(list);
     const qreal abw = c.u(c.phone ? 108 : 92), gap = c.u(6);
-    for (int k = top; k < n && k < top + scroll_.drawCount(); k++)
+    for (int k = top; k < n && k < top + scroll.drawCount(); k++)
     {
         const int key = rowsNow[k];
         const Mon* m = store.own(key);
-        const QRectF r(list.left() + c.u(6), list.top() + c.u(6) + (k - top) * rh - scroll_.offsetPx(), list.width() - c.u(12), rh - c.u(6));
-        const int base = RowIds + k * RowStride;
-        Tile(p, c, r, c.u(10), t, true, w.focused(base + RowTap));
-        if (w.keep) w.hit(base + RowTap, r.intersected(list));
+        const QRectF r(list.left() + c.u(6), list.top() + c.u(6) + (k - top) * rh - scroll.offsetPx(), list.width() - c.u(12), rh - c.u(6));
+        Tile(p, c, r, c.u(10), t, true, w.focused(idOf(k, RowTap)));
+        w.tappable(idOf(k, RowTap), r.intersected(list));
         if (!m) continue;
         const qreal isz = r.height() - c.u(6);
         DrawMonIcon(p, QRectF(r.left() + c.u(4), r.top() + c.u(3), isz, isz), *m);
@@ -72,37 +76,63 @@ void PcResults::paintList(Paint& w, const std::vector<int>& rowsNow, const QStri
         for (int a = 0; a < 3; a++)
         {
             const QRectF br(r.right() - (3 - a) * (abw + gap), r.top() + c.u(6), abw, r.height() - c.u(12));
-            const int id = base + acts[a].row;
+            const int id = idOf(k, acts[a].row);
             const bool release = acts[a].row == RowRelease;
             Button(p, c, br, t, acts[a].label, acts[a].enabled, w.focused(id), false, c.phone ? 14 : 12,
                    release && acts[a].enabled ? ReleaseFill : QColor());
-            if (w.keep && acts[a].enabled) w.hit(id, br.intersected(list));
+            if (acts[a].enabled) w.tappable(id, br.intersected(list));
         }
     }
     if (n == 0)
     {
         Font(p, c, 14);
-        Text(p, list, Qt::AlignCenter, filters.isEmpty() ? "No one lives here yet." : "No one matches.", t.textDim);
+        Text(p, list, Qt::AlignCenter, words.isEmpty() ? "No one lives here yet." : "No one matches.", t.textDim);
     }
     p.restore();
-}
-
-std::vector<std::pair<int, QString>> PcResults::buttons(bool filtersSet) const
-{
     std::vector<std::pair<int, QString>> bs;
-    if (scroll_.maxTop() > 0) { bs.push_back({Up, "▲"}); bs.push_back({Down, "▼"}); }
-    if (filtersSet) bs.push_back({Clear, "Clear"});
+    if (scroll.maxTop() > 0) { bs.push_back({Up, "▲"}); bs.push_back({Down, "▼"}); }
+    if (filters.any()) bs.push_back({Clear, "Clear"});
     bs.push_back({Filters, "Filters"});
     bs.push_back({Done, "Done"});
-    return bs;
+    w.bottom(bs, Done);
 }
 
-void PcResults::paintMoveTo(Paint& w, int key)
+void ResultsWindow::hit(int id)
+{
+    using K = Ask::Kind;
+    if (id == Up) { scroll.wheel(-1); return; }
+    if (id == Down) { scroll.wheel(1); return; }
+    if (id == Done) { ask({K::Done}); return; }
+    if (id == Clear) { scroll.reset(); ask({K::Clear}); return; }
+    if (id == Filters) { ask({K::Filters}); return; }
+    const int row = rowOf(id);
+    if (row < 0 || row >= int(shown.size())) return;
+    const int key = shown[row];
+    const int button = (id - RowIds) % RowStride;
+    ask({button == RowParty ? K::Party : button == RowMove ? K::Move : button == RowRelease ? K::Release : K::Details, key});
+}
+
+int ResultsWindow::focusBack(int focus) const
+{
+    const int row = rowOf(focus);
+    if (row < 0) return focus;
+    const int count = int(rows().size());
+    if (count == 0) return Filters;
+    return idOf(std::min(row, count - 1), Row((focus - RowIds) % RowStride));
+}
+
+bool MoveToWindow::canTake(int key, int place) const
+{
+    return place >= 0 && place < store.placeCount() && place != store.placeOfKey(key) && store.placeHasRoom(place);
+}
+
+void MoveToWindow::paint(WinPaint& w)
 {
     QPainter& p = w.p;
     const Canvas& c = w.c;
     const Theme& t = w.t;
     const QRectF& in = w.in;
+    const int key = view.pickedKey();
     const Mon* m = store.own(key);
     if (!m) return;
     Font(p, c, 18);
@@ -111,54 +141,18 @@ void PcResults::paintMoveTo(Paint& w, int key)
     for (int i = 0; i < store.placeCount(); i++)
     {
         const QRectF r(in.left() + (i % 4) * (pw + c.u(8)), in.top() + c.u(44) + (i / 4) * (w.buttonH + c.u(8)), pw, w.buttonH);
-        const bool can = canTake(key, i);
         const PcStore::Place& pl = store.place(i);
-        const int id = PlaceIds + i;
-        Button(p, c, r, t, QString("%1  %2/%3").arg(store.placeLabel(i)).arg(pl.count).arg(pl.capacity), can, w.focused(id), false, c.phone ? 16 : 14);
-        if (w.keep && can) w.hit(id, r);
+        w.button(r, PlaceIds + i, QString("%1  %2/%3").arg(store.placeLabel(i)).arg(pl.count).arg(pl.capacity), canTake(key, i));
     }
     Font(p, c, 12);
     Text(p, QRectF(in.left(), in.bottom() - w.buttonH - c.u(30), in.width(), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter,
          store.placeCount() < 2 ? QString("There's only one Place for now.") : QString("Only a Place with room takes it."), t.textDim);
+    w.bottom({{Back, "Back"}}, Back);
 }
 
-PcResults::Ask PcResults::hitList(int id)
+void MoveToWindow::hit(int id)
 {
-    using K = Ask::Kind;
-    if (id == Up) { scroll_.wheel(-1); return {}; }
-    if (id == Down) { scroll_.wheel(1); return {}; }
-    if (id == Done) return {K::Done};
-    if (id == Clear) { scroll_.reset(); return {K::Clear}; }
-    if (id == Filters) return {K::Filters};
-    const int row = rowOf(id);
-    if (row < 0 || row >= int(shown.size())) return {};
-    const int key = shown[row];
-    switch ((id - RowIds) % RowStride)
-    {
-    case RowParty: return {K::Party, key};
-    case RowMove: return {K::Move, key};
-    case RowRelease: return {K::Release, key};
-    default: return {K::Details, key};
-    }
-}
-
-PcResults::Ask PcResults::hitMoveTo(int id) const
-{
-    if (id == Done) return {Ask::Kind::Done};
-    if (id >= PlaceIds && id < PlaceIds + store.placeCount()) return {Ask::Kind::MoveTo, -1, id - PlaceIds};
-    return {};
-}
-
-bool PcResults::canTake(int key, int place) const
-{
-    return place >= 0 && place < store.placeCount() && place != store.placeOfKey(key) && store.placeHasRoom(place);
-}
-
-int PcResults::focusBack(int focus, int count) const
-{
-    const int row = rowOf(focus);
-    if (row < 0) return focus;
-    if (count == 0) return Filters;
-    return RowIds + std::min(row, count - 1) * RowStride + (focus - RowIds) % RowStride;
+    if (id == Back) ask({ResultsAsk::Kind::Done});
+    else if (id >= PlaceIds && id < PlaceIds + store.placeCount()) ask({ResultsAsk::Kind::MoveTo, -1, id - PlaceIds});
 }
 }  // namespace PcPage

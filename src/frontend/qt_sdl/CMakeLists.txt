@@ -67,9 +67,11 @@ set(SOURCES_QT_SDL
     MenuXtransceiver.cpp
     MenuMedals.cpp
     MenuPC.cpp
+    MenuPCDraw.cpp
     MenuPCResults.cpp
     MenuPCStore.cpp
     MenuPCSteps.cpp
+    MenuPCWindows.cpp
     MenuIcons.cpp
     RouteDex.cpp
     PlaceBanner.cpp
