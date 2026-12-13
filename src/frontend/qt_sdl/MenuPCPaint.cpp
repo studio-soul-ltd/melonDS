@@ -129,12 +129,12 @@ void MenuPC::paintIslandScreen(QPainter& p, const Canvas& c, const Theme& t, con
         show = 1 - k;
         flash = std::sin(k * M_PI) * 0.85;
     }
-    else if (islandAt >= 0 && now - islandAt < OnMs)
+    else if (islandFlashing(now))
     {
         const qreal k = (now - islandAt) / qreal(OnMs);
         flash = 0.9 * (1 - k) * (1 - k);
     }
-    const bool still = offAt < 0 && !(islandAt >= 0 && now - islandAt < OnMs);
+    const bool still = offAt < 0 && !islandFlashing(now);
     p.save();
     p.setOpacity(show);
     paintIsland(p, c, t, L, keep && still);

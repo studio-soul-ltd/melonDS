@@ -219,8 +219,10 @@ public:
     bool comingIn() const
     {
         const qint64 now = clock.elapsed();
-        return (onAt >= 0 && now - onAt < OnMs) || (onIsland() && islandAt >= 0 && now - islandAt < OnMs);
+        return (onAt >= 0 && now - onAt < OnMs) || (onIsland() && islandFlashing(now));
     }
+    // the island's flash in, OnMs from when it was shown
+    bool islandFlashing(qint64 now) const { return islandAt >= 0 && now - islandAt < OnMs; }
     bool islandInput() const { return onIsland() && !windows.any(); }
     void showList();
     void showIsland();

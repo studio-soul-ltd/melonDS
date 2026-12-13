@@ -52,8 +52,7 @@ QJsonObject MenuPC::state() const
     else o["store"] = QJsonValue();
     // the island (the Pocket Key): "island" while it shows, "list" for the store's page over it
     o["view"] = onIsland() ? "island" : storeGrid.islandOpen() ? "list" : "page";
-    o["by_key"] = byKey;   // (the Pocket Key's opening: Leave closes the PC)
-    o["list"] = byKey;     // (the island shows List: only by the key; from the page, Leave is its way back)
+    o["by_key"] = byKey;   // (the Pocket Key's opening: Leave closes the PC, and the island shows List)
     o["leave"] = islandChrome().leave;
     o["island"] = island.shown() ? QJsonValue(island.state()) : QJsonValue();
     return o;

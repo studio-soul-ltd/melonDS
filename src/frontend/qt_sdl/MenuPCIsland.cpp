@@ -232,8 +232,8 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
                       std::max(c.u(120), strip.left() - c.u(Edge) - c.u(Edge) - safe.left()), c.u(LineH));
     const QRectF hintAt(strip.right() + c.u(Edge), line.top(), safe.right() - c.u(Edge) - strip.right() - c.u(Edge), line.height());
     // the picture between the top's controls and the strip (the camera keeps the focus in it)
-    const QRectF clear(area.left(), std::max(title.bottom(), leave.bottom()) + c.u(8), area.width(),
-                       strip.top() - std::max(title.bottom(), leave.bottom()) - c.u(8));
+    const qreal clearTop = std::max(title.bottom(), leave.bottom()) + c.u(8);
+    const QRectF clear(area.left(), clearTop, area.width(), strip.top() - clearTop);
     if (keep) clearArea = clear;
 
     // the Pokemon on screen, to tap (the picture's own pick decides who is under a tap) and walk,
