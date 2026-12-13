@@ -66,7 +66,7 @@ struct Ask
     bool stop = false;          // the view frees everything and deletes itself
 };
 
-// A Pokemon on the picture (its store id; its rect in the Ask's pixels)
+// A Pokemon on the picture (its store id; its rect in the Ask's pixels, from the picture's top-left)
 struct OnScreen
 {
     quint32 id = 0;
@@ -80,6 +80,7 @@ struct Answer
     int progress = 0;           // 0-100 while the first island loads
     QString error, gl;
     QImage image;               // the latest picture (empty until the first frame)
+    QSize pixels;               // the Ask's pixels it was drawn for (its rects are in them)
     std::vector<OnScreen> members;
     float zoom = 0, zoomMin = 0, zoomMax = 0;   // the camera (duo_island_state's), for the controls
     int layoutNumber = 0;       // the layout drawn

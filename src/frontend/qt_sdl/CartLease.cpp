@@ -18,7 +18,8 @@ DuoRomLease* CartLease::share(melonDS::NDS* nds)
     if (!cart || !cart->GetROM() || cart->GetROMLength() == 0) return nullptr;
     if (lease && rom != cart->GetROM())
     {
-        // (a cart went without end(): a place in EmuInstance that drops carts isn't covered)
+        // (a cart went without end(): a place in EmuInstance that drops carts isn't covered. Only a
+        // log line, not a guarantee: a new cart at the old one's address isn't seen here)
         Log(LogLevel::Error, "CartLease: a new cart without the old lease ended\n");
         end();
     }

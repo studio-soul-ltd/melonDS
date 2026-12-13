@@ -187,6 +187,7 @@ void IslandGlView::tick()
         lastDrawError = e;
     }
     answer.image = gl.readBack();
+    answer.pixels = ask.pixels;
     gl.done();
     const double ms = draw.nsecsElapsed() / 1.0e6;
     answer.drawMs = answer.frames ? answer.drawMs + (ms - answer.drawMs) * 0.1 : ms;

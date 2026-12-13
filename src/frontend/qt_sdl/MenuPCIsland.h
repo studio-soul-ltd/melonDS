@@ -25,6 +25,7 @@
 #include <memory>
 
 #include <QByteArray>
+#include <QTransform>
 #include <QJsonObject>
 #include <QPainter>
 #include <QPointF>
@@ -87,13 +88,13 @@ public:
     int cardKey() const { return card; }
 
     // the control port's state: {status, progress, layout, frames, members [{id, key, rect}],
-    // card, zoom}
+    // card, card_rect, zoom} (rects in the page's pixels, as the window painted them)
     QJsonObject state() const;
 
 private:
     PocketIsland::Answer answerNow() const;
-    // a point of the page in the picture's pixels (device pixels from the area's top-left)
-    QPointF inPicture(QPointF at) const { return (at - shownArea.topLeft()) * ratio; }
+    // a point of the page in the picture's pixels (as the window shows it)
+    QPointF inPicture(QPointF at) const { return toPage.inverted().map(at); }
     void cardAct(int id);
     // what is under `at` (the picture's own pick: tick() opens its card)
     void pick(QPointF at);
@@ -106,8 +107,9 @@ private:
     int card = -1;                       // the card's Pokemon (store key), -1: none
     QPointF lastAt;                      // the touch's last point (a drag pans by each step)
     bool draggingNow = false;            // the touch has gone past the tap's slop
-    QRectF shownArea;                    // where the picture was painted last (the page's pixels)
-    qreal ratio = 1;                     // device pixels per page pixel
+    QRectF shownArea;                    // where the window painted the picture last (the page's pixels)
+    QTransform toPage;                   // the picture's pixels to the page's, as the window painted it
+    QRectF cardShown;                    // where the window painted the card last (empty: none)
 };
 }  // namespace PcPage
 

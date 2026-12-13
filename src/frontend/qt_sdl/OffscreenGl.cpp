@@ -35,7 +35,7 @@ bool OffscreenGl::make(QObject* parent, QString& gl)
     QOpenGLFunctions* fn = ctx->functions();
     const auto* r = fn->glGetString(GL_RENDERER);
     const auto* v = fn->glGetString(GL_VERSION);
-    gl = QString("%1 | %2").arg(r ? (const char*)r : "?", v ? (const char*)v : "?");
+    gl = QString("%1 | %2 (asked %3.%4)").arg(r ? (const char*)r : "?", v ? (const char*)v : "?").arg(f.majorVersion()).arg(f.minorVersion());
     return true;
 }
 

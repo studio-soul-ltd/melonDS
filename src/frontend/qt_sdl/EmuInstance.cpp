@@ -1257,6 +1257,9 @@ bool EmuInstance::updateConsole() noexcept
 {
     // update the console type
     consoleType = globalCfg.GetInt("Emu.ConsoleType");
+    // the cart's loaders let go first: a kept cart is taken out below, and any early return (a BIOS,
+    // the firmware, the DSi's NAND or SD failing) destroys it (re-review R1)
+    cartLease.end();
 
     // Let's get the cart we want to use;
     // if we want to keep the cart, we'll eject it from the existing console first.
@@ -1267,7 +1270,6 @@ bool EmuInstance::updateConsole() noexcept
     }
     else
     {
-        cartLease.end();   // (the console's cart goes: replaced below, or deleted with the console)
         nextndscart = std::move(nextCart);
         changeCart = false;
     }

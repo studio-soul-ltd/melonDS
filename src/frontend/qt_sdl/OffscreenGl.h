@@ -32,7 +32,7 @@ public:
     OffscreenGl& operator=(const OffscreenGl&) = delete;
 
     // the context and its surface, made current (false: no OpenGL here); `gl`: its renderer and
-    // version, for the log
+    // version, and the version asked for, for the log
     bool make(QObject* parent, QString& gl);
     bool made() const { return ctx != nullptr; }
     // made current again (false: the context was lost: drop() it, make a new one)

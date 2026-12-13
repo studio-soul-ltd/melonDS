@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QLineF>
+#include <QStringList>
 #include <QPaintDevice>
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,28 @@ namespace
 constexpr float NotchZoom = 1.15f;
 // the card: its size (units) and its gap from the Pokemon
 constexpr qreal CardW = 300, CardH = 236, CardGap = 12;
+
+// The picture (`pixels`: the size it was drawn for) in `area`: scaled to cover it, centred. The
+// window's own paint asks for its area's device pixels, so there it is the device pixel ratio and
+// nothing is cut; a paint of another size (a screenshot, a recording) shows the window's picture
+// fitted, its Pokemon and the card where the picture has them
+QTransform Fit(const QRectF& area, QSize pixels)
+{
+    if (pixels.isEmpty()) return QTransform::fromTranslate(area.left(), area.top());
+    const qreal k = std::max(area.width() / pixels.width(), area.height() / pixels.height());
+    const QPointF at = area.center() - QPointF(pixels.width(), pixels.height()) * k / 2;
+    return QTransform(k, 0, 0, k, at.x(), at.y());
+}
+
+// IRON_ISLAND_SIZE=<w>x<h>: the island always drawn at this size, whatever paints it (tests: a
+// headless window paints itself at its own small size between the test's shots, as the opening's
+// IRON_OPENING_SIZE); empty = the window's
+QSize FixedSize()
+{
+    const QStringList sz = qEnvironmentVariable("IRON_ISLAND_SIZE").split('x');
+    if (sz.size() == 2 && sz[0].toInt() > 0 && sz[1].toInt() > 0) return QSize(sz[0].toInt(), sz[1].toInt());
+    return QSize();
+}
 }
 
 void PcIsland::show(MenuHost& host)
@@ -90,14 +113,17 @@ PocketIsland::Answer PcIsland::answerNow() const
 void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF& area, bool keep, bool padShown, int focus, WinRects& rects)
 {
     const PocketIsland::Answer a = answerNow();
+    const QTransform fit = Fit(area, a.pixels);
     if (keep)
     {
         shownArea = area;
-        ratio = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+        toPage = fit;
+        static const QSize fixed = FixedSize();
+        const qreal ratio = p.device() ? p.device()->devicePixelRatioF() : 1.0;
         if (link)
         {
             QMutexLocker g(&link->lock);
-            link->ask.pixels = (area.size() * ratio).toSize();
+            link->ask.pixels = fixed.isEmpty() ? (area.size() * ratio).toSize() : fixed;
         }
     }
     auto tappable = [&](int id, const QRectF& r) { if (keep) rects.push_back({id, r}); };
@@ -105,7 +131,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
 
     p.save();
     p.setClipRect(area);
-    if (!a.image.isNull()) p.drawImage(area, a.image);
+    if (!a.image.isNull()) p.drawImage(fit.mapRect(QRectF(QPointF(), QSizeF(a.pixels))), a.image);
     else
     {
         Card(p, c, area, t);
@@ -119,7 +145,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
     // the Pokemon on screen, to tap (the picture's own pick decides who is under a tap), numbered
     // by their place in the answer's list (4b-2's pad focus walks them)
     for (size_t i = 0; i < a.members.size(); i++)
-        tappable(MemberIds + int(i), a.members[i].rect.translated(area.topLeft()) & area);
+        tappable(MemberIds + int(i), fit.mapRect(a.members[i].rect) & area);
 
     // List: the store's page
     const qreal listW = c.u(c.phone ? 130 : 110);
@@ -129,15 +155,17 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const QRectF&
 
     // the card, beside its Pokemon (decision 2)
     const Mon* m = card >= 0 ? view.picked() : nullptr;
+    if (keep) cardShown = QRectF();
     if (!m) return;
     QRectF at;
     for (const PocketIsland::OnScreen& o : a.members)
-        if (PcStore::memberKey(o.id) == card) at = o.rect.translated(area.topLeft());
+        if (PcStore::memberKey(o.id) == card) at = fit.mapRect(o.rect);
     if (at.isEmpty()) at = QRectF(area.center(), QSizeF(1, 1));   // (off screen: in the middle)
     const QSizeF size(c.u(CardW), c.u(CardH));
     const qreal x = at.right() + c.u(CardGap) + size.width() <= area.right() ? at.right() + c.u(CardGap) : at.left() - c.u(CardGap) - size.width();
     const QRectF r(std::clamp(x, area.left(), area.right() - size.width()), std::clamp(at.center().y() - size.height() / 2, area.top(), area.bottom() - size.height()),
                    size.width(), size.height());
+    if (keep) cardShown = r;
     Panel(p, c, r, t);
     const QRectF in = r.adjusted(c.u(14), c.u(12), -c.u(14), -c.u(12));
     const qreal bh = c.u(c.phone ? 44 : 36);
@@ -177,7 +205,7 @@ void PcIsland::pan(QPointF by)
 {
     if (!link) return;
     QMutexLocker g(&link->lock);
-    link->ask.pan += by * ratio;
+    link->ask.pan += by / toPage.m11();   // (page pixels to the picture's)
 }
 
 PcIsland::Asked PcIsland::lift(int id, QPointF at)
@@ -234,8 +262,8 @@ QJsonObject PcIsland::state() const
     const PocketIsland::Answer a = answerNow();
     QJsonArray members;
     for (const PocketIsland::OnScreen& m : a.members)
-        members.append(QJsonObject{{"id", double(m.id)}, {"key", PcStore::memberKey(m.id)}, {"rect", RectJson(m.rect.translated(shownArea.topLeft()))}});
+        members.append(QJsonObject{{"id", double(m.id)}, {"key", PcStore::memberKey(m.id)}, {"rect", RectJson(toPage.mapRect(m.rect))}});
     return {{"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
-            {"frames", a.frames}, {"members", members}, {"card", card}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
+            {"frames", a.frames}, {"members", members}, {"card", card}, {"card_rect", RectJson(cardShown)}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
 }
 }  // namespace PcPage

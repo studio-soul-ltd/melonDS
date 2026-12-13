@@ -6,10 +6,11 @@
     loading thread, while the emulator runs on. The cart can go meanwhile (a new ROM, Eject, the
     console remade, quitting): its bytes would be freed under the loader. So the loader never holds
     the bytes, only a share of a lease (duo_rom_lease_*, engine/capi/include/duo_engine.h). The
-    EmuInstance keeps one CartLease and ends it wherever a cart object dies (EmuInstance.cpp:
-    updateConsole with a new cart, loadROM, ejectCart, the destructor). Ending waits for a loader
-    still reading (only the engine's thread: never the GUI thread, which may itself be waiting on
-    the emulator thread), then every later read fails ("the cart has gone"). Nothing is copied
+    EmuInstance keeps one CartLease and ends it wherever a cart object may die (EmuInstance.cpp:
+    updateConsole, where even a kept cart is taken out and an early return destroys it; loadROM;
+    ejectCart; the destructor). Ending waits for a loader still reading (only the engine's thread:
+    never the GUI thread, which may itself be waiting on the emulator thread), then every later
+    read fails ("the cart has gone"). Nothing is copied
     (the island alone reads ~80 MB of the ~300 MB ROM).
 
     Emulator thread only (where the cart lives).
