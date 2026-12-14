@@ -1355,6 +1355,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                     o["choice"] = QJsonObject{{"set", in.choiceSet}, {"sel", in.choiceSel}, {"step", in.choiceStep}, {"chosen", in.choiceChosen}, {"open", in.choiceOpen}};
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
+            o["reveal"] = inst->appShell.revealState();   // a boss revealed in the mist (RevealScreen.h)
             req->reply.set_value(answer(o));
         }
         else if (cmd == "press" || cmd == "walk")

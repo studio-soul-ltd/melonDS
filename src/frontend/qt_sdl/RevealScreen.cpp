@@ -19,6 +19,7 @@
 #include "RouteDex.h"
 
 using namespace melonDS;
+using namespace PanelStyle;   // (Duo: the Duotone look's colours)
 using DuoPaint::EaseInOut;
 using DuoPaint::EaseOut;
 using DuoPaint::WithAlpha;
