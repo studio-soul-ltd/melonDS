@@ -11,12 +11,16 @@
 #include <algorithm>
 #include <cmath>
 
+#include "DuoPaint.h"
 #include "PanelStyle.h"
 
 using namespace PanelStyle;
 
 namespace
 {
+using DuoPaint::EaseOut;
+using DuoPaint::Tinted;
+using DuoPaint::WithAlpha;
 const double Pi = 3.14159265358979;
 const int BlurRows = 180;           // the town is blurred at this height (the mockup: a quarter of 720)
 const qreal Zoom = 1.08;            // ...after cutting its middle 1 / 1.08 (the dream sits a little closer)
@@ -48,8 +52,6 @@ const quint32 World = IntroDream::Command(100), Throw = IntroDream::Command(104)
 const quint32 Recall = IntroDream::Command(22), Back = IntroDream::Command(24);
 const int BloomMs = 800;            // the way in: the pastel bloom clears
 const qreal BloomAlpha = 0.42;
-
-double EaseOut(double t) { t = std::clamp(t, 0.0, 1.0); return 1 - (1 - t) * (1 - t) * (1 - t); }
 
 // The same discs and motes on every device: a 64-bit LCG, not <random>'s distributions (their
 // output differs between the Mac's and Android's standard libraries)
@@ -96,23 +98,6 @@ void BoxBlur(QImage& img)
 double SoftLight(double a, double b)
 {
     return (255 - a) * (a * b) / 65536 + a * (255 - (255 - a) * (255 - b) / 255) / 255;
-}
-
-QColor WithAlpha(QColor c, double a)
-{
-    c.setAlphaF(std::clamp(a, 0.0, 1.0));
-    return c;
-}
-
-// `img` with `amount` (0-1) of `colour` over its pixels (the clear ones stay clear)
-QImage Tinted(const QImage& img, const QColor& colour, double amount)
-{
-    QImage out = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    QPainter c(&out);
-    c.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-    c.setOpacity(std::clamp(amount, 0.0, 1.0));
-    c.fillRect(out.rect(), colour);
-    return out;
 }
 
 // A figure's ground, relative to its feet in fractions of its height h: a pastel light behind it

@@ -31,6 +31,7 @@
 #include "StatTraining.h"
 #include "RouteDex.h"
 #include "PlaceBanner.h"
+#include "RevealScreen.h"
 #include "IronCoop.h"
 #include "TextUI.h"
 #include "TeamPreview.h"
@@ -559,6 +560,7 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
+    RevealScreen reveal{*this, routeDex};   // a boss revealed in the mist (RevealScreen.h)
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
@@ -584,6 +586,7 @@ private:
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
+        &reveal,              // 11a a boss revealed in the mist (over the field; the player is held meanwhile)
         &testQuick,           // 13 a test battle's quick bar
         &reportNote,          // 14 "Report saved" (draw only)
         &roundMenu,           // 15 the round button and its menu
@@ -613,7 +616,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening};
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &reveal};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard};
 };

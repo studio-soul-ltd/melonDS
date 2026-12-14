@@ -92,6 +92,7 @@ set(SOURCES_QT_SDL
     IronSaveMusic.cpp
     IronFx.cpp
     IronLeave.cpp
+    RevealScreen.cpp
     IronStick.cpp
     IronCoop.cpp
     IronEngine.cpp
