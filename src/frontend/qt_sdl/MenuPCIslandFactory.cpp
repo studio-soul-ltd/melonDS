@@ -135,7 +135,7 @@ QString FactoryCards::rowsTitle() const
     if (page == Page::Where) return "Send it where?";
     if (page == Page::Carrier) return info["carriers"].toArray().isEmpty() ? "No Pokemon here can carry." : "Who carries it?";
     if (page == Page::PickUp) return QString("Pick up the %1? Half its cost comes back, and what it holds.").arg(m["name"].toString());
-    if (m["who"].toArray().isEmpty() || m["locked"].toBool()) return {};   // (a node before its badges: nobody)
+    if (m["who"].toArray().isEmpty()) return {};   // (nobody fits, or a node before its badges: the store offers none)
     return m["worker"].isNull() ? "Work it with" : "Or work it with";
 }
 
@@ -172,7 +172,6 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
     {
     case Page::Main:
     {
-        if (m["locked"].toBool()) break;   // (a node before its badges: nobody can work it)
         const QJsonArray who = m["who"].toArray();
         for (int i = 0; i < std::min<int>(WorkersMain, who.size()); i++)
         {
@@ -297,7 +296,6 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
         return Acted::Done;
     case Move:
     {
-        if (m["node"].toBool()) return Acted::Nothing;   // (the land placed it: it stays)
         const QJsonArray size = m["size"].toArray();
         const Placing moved{m["kind"].toInt(), QSize(size[0].toInt(), size[1].toInt()), name, machine, m["turn"].toInt()};
         close();
@@ -306,7 +304,6 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
         return Acted::Placing;
     }
     case PickUp:
-        if (m["node"].toBool()) return Acted::Nothing;
         page = Page::PickUp;
         return Acted::Done;
     case MoreRoutes:

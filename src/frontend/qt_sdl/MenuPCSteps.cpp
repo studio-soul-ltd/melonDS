@@ -32,6 +32,7 @@ static QString StoreRefusal(const PcStore::Step& st, const QString& why, const S
     if (why == "no_such_machine") return "That machine isn't there any more.";
     if (why == "no_such_route") return "That route isn't there any more.";
     if (why == "bad_route") return "Nothing can be carried that way.";
+    if (why == "not_placeable") return "The land placed that: it stays where it is.";
     if (why == "too_many") return what == "add_route" ? "The island has too many routes." : "The island has too many machines.";
     return QString("That didn't work (%1).").arg(why);
 }
