@@ -135,7 +135,8 @@ QString FactoryCards::rowsTitle() const
     if (page == Page::Where) return "Send it where?";
     if (page == Page::Carrier) return info["carriers"].toArray().isEmpty() ? "No Pokemon here can carry." : "Who carries it?";
     if (page == Page::PickUp) return QString("Pick up the %1? Half its cost comes back, and what it holds.").arg(m["name"].toString());
-    return m["who"].toArray().isEmpty() ? QString() : (m["worker"].isNull() ? "Work it with" : "Or work it with");
+    if (m["who"].toArray().isEmpty() || m["locked"].toBool()) return {};   // (a node before its badges: nobody)
+    return m["worker"].isNull() ? "Work it with" : "Or work it with";
 }
 
 std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
@@ -171,6 +172,7 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
     {
     case Page::Main:
     {
+        if (m["locked"].toBool()) break;   // (a node before its badges: nobody can work it)
         const QJsonArray who = m["who"].toArray();
         for (int i = 0; i < std::min<int>(WorkersMain, who.size()); i++)
         {
@@ -295,6 +297,7 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
         return Acted::Done;
     case Move:
     {
+        if (m["node"].toBool()) return Acted::Nothing;   // (the land placed it: it stays)
         const QJsonArray size = m["size"].toArray();
         const Placing moved{m["kind"].toInt(), QSize(size[0].toInt(), size[1].toInt()), name, machine, m["turn"].toInt()};
         close();
@@ -303,6 +306,7 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
         return Acted::Placing;
     }
     case PickUp:
+        if (m["node"].toBool()) return Acted::Nothing;
         page = Page::PickUp;
         return Acted::Done;
     case MoreRoutes:
@@ -373,6 +377,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     };
     const QJsonObject m = machineInfo();
     const bool machineCard = shows == Shows::Machine;
+    const bool node = m["node"].toBool();   // (a node: piece 4c-3a)
 
     // the title: Build, or the machine's name
     text(c.phone ? 18 : 16, t.title, machineCard ? m["name"].toString() : QString("Build"));
@@ -380,10 +385,15 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         text(c.phone ? 13 : 12, t.textDim, QString("Pouch: %1").arg(Amounts(info["pouch"].toArray(), "empty (clear the land for wood and stone)")), 2);
     else if (page == Page::Main)
     {
-        // what it makes, what it holds and how far, who works it
-        text(c.phone ? 13 : 12, t.textDim,
-             QString("%1 → %2 · %3 alone")
-                 .arg(Amounts(m["inputs"].toArray()), Amounts(m["outputs"].toArray()), Duration(m["seconds"].toInt())));
+        // what it makes, what it holds and how far, who works it (a node, piece 4c-3a: found on
+        // the land, worked only by a Pokemon, locked till its badges)
+        if (node)
+            text(c.phone ? 13 : 12, t.textDim,
+                 QString("Found on the land · gives %1 · %2 a batch").arg(Amounts(m["outputs"].toArray()), Duration(m["seconds"].toInt())));
+        else
+            text(c.phone ? 13 : 12, t.textDim,
+                 QString("%1 → %2 · %3 alone")
+                     .arg(Amounts(m["inputs"].toArray()), Amounts(m["outputs"].toArray()), Duration(m["seconds"].toInt())));
         text(c.phone ? 13 : 12, t.text,
              QString("Holds %1 · made %2").arg(Amounts(m["input"].toArray(), "nothing"), Amounts(m["output"].toArray(), "nothing")));
         if (p)
@@ -399,7 +409,10 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
             p->restore();
         }
         y += c.u(18);
-        if (m["worker"].isNull()) text(c.phone ? 14 : 13, t.text, "It works alone, slowly.");
+        const int badges = m["badges"].toInt();
+        if (node && m["locked"].toBool())
+            text(c.phone ? 14 : 13, t.selection, QString("Needs %1 badge%2 before a Pokemon can work it.").arg(badges).arg(badges == 1 ? "" : "s"));
+        else if (m["worker"].isNull()) text(c.phone ? 14 : 13, t.text, node ? "It needs a Pokemon to work it." : "It works alone, slowly.");
         else
         {
             const QRectF stop(in.right() - in.width() * 0.3, y, in.width() * 0.3, bh);
@@ -472,8 +485,8 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         const struct { int hit; QString label; bool enabled; } four[4] = {
             {Bring, "Bring", !m["inputs"].toArray().isEmpty()},
             {Send, "Send", !m["outputs"].toArray().isEmpty()},
-            {Move, "Move", true},
-            {PickUp, "Pick up", true}};
+            {Move, "Move", !node},
+            {PickUp, "Pick up", !node}};
         for (int i = 0; i < 4; i++) button(four[i].hit, QRectF(in.left() + i * (bw + c.u(6)), y, bw, bh), four[i].label, four[i].enabled, c.phone ? 14 : 12);
         return y + bh;
     }
