@@ -348,6 +348,14 @@ void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) 
     steps.step(std::move(st));
 }
 
+void StoreGrid::fitTipSeen(PcSteps& steps, bool never) const
+{
+    PcStore::Step st;
+    st.change = {{"do", "fit_tip_seen"}, {"never", never}};
+    st.quiet = true;
+    steps.step(std::move(st));
+}
+
 // A command on the picked Pokemon: a stored one goes through the hand (Edit / Release)
 bool StoreGrid::sendOn(PcSteps& steps, melonDS::u16 cmd, int key, u32 a1, u32 a2, QString& message)
 {

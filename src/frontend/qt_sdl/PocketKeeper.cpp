@@ -230,11 +230,6 @@ bool PocketKeeper::fitTip() const
     return handle && duo_pocket_fit_tip(handle) == 1;
 }
 
-bool PocketKeeper::fitTipSeen(bool never)
-{
-    return handle && duo_pocket_fit_tip_seen(handle, never ? 1 : 0) == 1;
-}
-
 QByteArray PocketKeeper::walks() const
 {
     if (!handle) return {};

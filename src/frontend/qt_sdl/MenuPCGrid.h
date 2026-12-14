@@ -185,6 +185,10 @@ public:
     // the island's automatic spots remembered, quietly (all or nothing: one that moved meanwhile is
     // given one again with the next layout; one placed meanwhile keeps its own)
     void rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const;
+    // the "isn't a good fit" heads-up shown, or (`never`) Don't tell me again, quietly (the
+    // store's {"do":"fit_tip_seen"}: refused only while the store can't be written, and then
+    // shown again later)
+    void fitTipSeen(PcSteps& steps, bool never) const;
 
     // ---- the Place a key lives in, its room, its name
     int placeOfKey(int key) const;

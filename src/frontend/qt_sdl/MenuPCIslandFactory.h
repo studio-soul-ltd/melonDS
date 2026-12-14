@@ -63,6 +63,7 @@ public:
                  Rows = 50, RouteStops = 60 };
     static constexpr int RowsMax = 8, RoutesMax = 4;
     static_assert(Rows + RowsMax <= RouteStops, "the rows end before the routes' Stops");
+    static_assert(FitPages::RowsMost <= RowsMax, "the fit pages' rows fit the card's");
     static bool owns(int id) { return id >= Panel && id < RouteStops + RoutesMax; }
 
     // What a tap (or A) on one of its ids did: nothing, something (the card stays or closes as
@@ -94,7 +95,7 @@ public:
         rowsPainted.clear();
         routesPainted.clear();
         routeFirst = 0;
-        fit.close();   // (the heads-up's count still to be sent is kept)
+        fit.close();
     }
     void stopPlacing() { place = {}; }
     // B: a page back (the fit pages: to the page they came from; the others: to the machine
@@ -126,9 +127,9 @@ public:
 
 private:
     enum class Shows { Nothing, Build, Machine };
-    // the machine card's pages: its facts; all who could work it (More Pokemon); which material,
-    // where to, who carries (Bring, Send); Pick up asked
-    enum class Page { Main, Workers, Material, Where, Carrier, PickUp };
+    // the machine card's pages: its facts and the offer (More Pokemon and the fit pages are
+    // FitPages'); which material, where to, who carries (Bring, Send); Pick up asked
+    enum class Page { Main, Material, Where, Carrier, PickUp };
     // a route being made (Bring, Send): its ends ("house" or a machine's id), its material (-1:
     // not chosen yet), whether it is a Send (where it goes is chosen)
     struct Draft
@@ -155,8 +156,8 @@ private:
     };
 
     QJsonObject machineInfo() const;
-    // the card's machine as the fit pages see it, and setting one of its Pokemon working
-    FitPages::Task task() const;
+    // what the card's machine offers (FitPages), and setting one of its Pokemon working
+    FitPages::Offer offer() const;
     FitPages::SetWorking setWorking() const;
     // the card's machine's routes (to it or from it), RoutesMax of them shown at a time
     std::vector<QJsonObject> routesOf() const;
@@ -175,7 +176,7 @@ private:
     qint64 machine = -1;          // the card's machine
     Draft draft;
     Placing place;
-    FitPages fit;                 // the heads-up, Recommend (over the machine card's pages)
+    FitPages fit;                 // the offer, More Pokemon, the heads-up, Recommend
     QPointF anchor;               // a machine card's tap (the page's pixels)
     QJsonObject info;             // duo_pocket_factory's answer (empty: not read yet)
     int askedRevision = -2;       // the store's revision when last asked (-2: ask again)

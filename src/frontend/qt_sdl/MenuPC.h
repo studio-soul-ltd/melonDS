@@ -152,6 +152,7 @@ public:
     void clearTile(int key, QPoint tile, const QString& what) override { storeGrid.clearTile(steps, key, tile, what, message); }
     void stopClearing(QPoint tile) override { storeGrid.stopClearing(steps, tile); }
     void factory(const PcStore::FactoryOrder& order) override { storeGrid.factory(steps, order, message); }
+    void fitTipSeen(bool never) override { storeGrid.fitTipSeen(steps, never); }
     std::vector<int> onTheirWay() const override { return steps.onTheirWay(); }
     void goToPage(int n) override { grid().goTo(steps, n); }
     void setOrder(PcStore::Order o) override { storeGrid.setOrder(steps, o); }

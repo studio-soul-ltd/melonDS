@@ -21,6 +21,9 @@ namespace PcPage
 {
 namespace
 {
+// the Pokemon a card's main page offers (More Pokemon: all the store offers)
+constexpr int BestMain = 3;
+
 QString NameOf(const PcView& view, qint64 member)
 {
     const Mon* m = member >= 0 ? view.monAt(PcStore::memberKey(quint32(member))) : nullptr;
@@ -62,11 +65,12 @@ int WrappedLines(const MenuStyle::Canvas& c, qreal px, qreal width, const QStrin
 
 void FitPages::close()
 {
-    const bool keepTip = tip;
-    const std::optional<bool> keepSeen = sendSeen;
-    *this = FitPages{};
-    tip = keepTip;
-    sendSeen = keepSeen;
+    page = Page::Nothing;
+    task = {};
+    set = {};
+    member = -1;
+    recommend = {};
+    said = {};
 }
 
 bool FitPages::back()
@@ -78,42 +82,52 @@ bool FitPages::back()
 
 void FitPages::tick(MenuHost& host, int storeRevision)
 {
-    if (sendSeen)
-    {
-        host.storeFitTipSeen(*sendSeen);
-        sendSeen.reset();
-        askedRevision = -2;
-    }
     if (askedRevision == storeRevision) return;
     askedRevision = storeRevision;
     tip = host.storeFitTip();
     if (page == Page::Recommend) recommend = host.storeRecommend(task.asked);
 }
 
-bool FitPages::holdBack(Task t, qint64 who, int stars, SetWorking setWorking)
+std::vector<FitPages::Entry> FitPages::entries(const Offer& offer) const
 {
-    if (stars > 0 || !tip) return false;
-    close();
-    page = Page::HeadsUp;
-    task = std::move(t);
-    member = who;
-    set = std::move(setWorking);
-    sendSeen = false;   // (counted as shown: three times at most)
-    tip = false;        // (asked again at the next tick)
-    return true;
+    std::vector<Entry> out;
+    if (!offer.open || (page != Page::Nothing && page != Page::All)) return out;
+    const int shown = std::min<int>(page == Page::All ? RowsMost : BestMain, offer.who.size());
+    for (int i = 0; i < shown; i++) out.push_back({Entry::Does::Member, offer.who[i].toObject()});
+    if (page == Page::All) return out;
+    if (offer.who.size() > BestMain) out.push_back({Entry::Does::More, {}});
+    out.push_back({Entry::Does::Recommend, {}});
+    return out;
 }
 
-void FitPages::openRecommend(Task t, SetWorking setWorking)
+bool FitPages::choose(PcView& view, const Task& t, const SetWorking& setWorking, qint64 who, int stars)
 {
-    close();
+    if (stars > 0 || !tip)
+    {
+        close();
+        setWorking(view, who);
+        return true;
+    }
+    page = Page::HeadsUp;
+    task = t;
+    member = who;
+    set = setWorking;
+    view.fitTipSeen(false);   // (counted as shown: three times at most)
+    return false;
+}
+
+void FitPages::openRecommend(const Task& t, const SetWorking& setWorking)
+{
     page = Page::Recommend;
-    task = std::move(t);
-    set = std::move(setWorking);
+    task = t;
+    set = setWorking;
+    recommend = {};
     askedRevision = -2;
 }
 
-QString FitPages::words(const PcView& view) const
+QString FitPages::wordsOf(const PcView& view) const
 {
+    if (page == Page::All) return task.kind == "clearing" ? "Clear with" : "Work it with";
     if (page == Page::HeadsUp)
     {
         // D1's words; F1's for the land (a clearing takes twice as long), a node's slowly
@@ -127,8 +141,6 @@ QString FitPages::words(const PcView& view) const
     }
     if (page != Page::Recommend) return {};
     if (recommend.isEmpty()) return "Asking the island…";
-    if (recommend["locked"].toBool()) return QString("Nobody can work the %1 until its badges are won.").arg(task.name);
-    if (!recommend["reached"].toBool()) return "Clear a way to it first.";
     // what is good for it: each a star
     QStringList good{QString("%1 types").arg(TypesOr(recommend["types"].toArray()))};
     if (!recommend["moves"].toArray().isEmpty()) good << QString("knowing %1").arg(MovesOr(recommend["moves"].toArray()));
@@ -139,7 +151,13 @@ QString FitPages::words(const PcView& view) const
     return head;
 }
 
-std::vector<FitPages::Row> FitPages::rows(const PcView& view)
+QString FitPages::words(const PcView& view)
+{
+    said = wordsOf(view);
+    return said;
+}
+
+std::vector<FitPages::Row> FitPages::rows(const PcView& view, const Offer& offer, const SetWorking& setWorking)
 {
     std::vector<Row> out;
     if (page == Page::HeadsUp)
@@ -158,39 +176,91 @@ std::vector<FitPages::Row> FitPages::rows(const PcView& view)
         out.push_back({"Don't tell me again", true, [this, who](PcView& v) {
                            const SetWorking s = set;
                            close();
-                           sendSeen = true;
+                           v.fitTipSeen(true);
                            s(v, who);
                            return true;
                        }});
         return out;
     }
-    if (page != Page::Recommend) return out;
-    const int most = recommend["stars_max"].toInt();
-    for (const auto& value : recommend["who"].toArray())
+    if (page == Page::Recommend)
     {
-        const QJsonObject w = value.toObject();
-        const qint64 who = qint64(w["id"].toDouble());
-        QStringList why;
-        if (w["evolved"].toBool()) why << "fully evolved";
-        if (!w["knows"].isNull()) why << QString("knows %1").arg(GameData::MoveNamed(w["knows"].toInt()));
-        if (w["rare"].toBool()) why << "Gifted or rarer";
-        QString label = QString("%1  %2").arg(NameOf(view, who), Stars(w["stars"].toInt(), most));
-        if (!why.isEmpty()) label += " · " + why.join(", ");
-        if (w["busy"].toBool()) label += " · leaves its job";
-        out.push_back({label, true, [this, who](PcView& v) {
-                           const SetWorking s = set;
-                           close();
-                           s(v, who);
-                           return true;
-                       }});
+        const int most = recommend["stars_max"].toInt();
+        for (const auto& value : recommend["who"].toArray())
+        {
+            const QJsonObject w = value.toObject();
+            const qint64 who = qint64(w["id"].toDouble());
+            QStringList why;
+            if (w["evolved"].toBool()) why << "fully evolved";
+            if (!w["knows"].isNull()) why << QString("knows %1").arg(GameData::MoveNamed(w["knows"].toInt()));
+            if (w["rare"].toBool()) why << "Gifted or rarer";
+            QString label = QString("%1  %2").arg(NameOf(view, who), Stars(w["stars"].toInt(), most));
+            if (!why.isEmpty()) label += " · " + why.join(", ");
+            if (w["busy"].toBool()) label += " · leaves its job";
+            out.push_back({label, true, [this, who](PcView& v) {
+                               const SetWorking s = set;
+                               close();
+                               s(v, who);
+                               return true;
+                           }});
+        }
+        return out;
+    }
+    // the card's offer (its main page, or More Pokemon's)
+    for (const Entry& e : entries(offer))
+    {
+        if (e.does == Entry::Does::More)
+        {
+            const Task t = offer.task;
+            out.push_back({QString("More Pokemon (%1)").arg(std::min<int>(RowsMost, offer.who.size())), true, [this, t](PcView&) {
+                               page = Page::All;
+                               task = t;
+                               return false;
+                           }});
+            continue;
+        }
+        if (e.does == Entry::Does::Recommend)
+        {
+            const Task t = offer.task;
+            out.push_back({"Recommend", true, [this, t, setWorking](PcView&) {
+                               openRecommend(t, setWorking);
+                               return false;
+                           }});
+            continue;
+        }
+        const int stars = e.who["stars"].toInt();
+        const qint64 who = qint64(e.who["id"].toDouble());
+        QString label = QString("%1  %2").arg(NameOf(view, who), Stars(stars, offer.most));
+        if (offer.extra) label += "  " + offer.extra(e.who);
+        if (stars == 0) label += " · not a good fit";
+        if (e.who["busy"].toBool()) label += " · leaves its job";
+        const Task t = offer.task;
+        out.push_back({label, true, [this, t, setWorking, who, stars](PcView& v) { return choose(v, t, setWorking, who, stars); }});
+    }
+    return out;
+}
+
+QJsonArray FitPages::offerState(const Offer& offer) const
+{
+    QJsonArray out;
+    for (const Entry& e : entries(offer))
+    {
+        if (e.does == Entry::Does::More) out.append(QJsonObject{{"does", "more"}});
+        else if (e.does == Entry::Does::Recommend) out.append(QJsonObject{{"does", "recommend"}});
+        else
+        {
+            QJsonObject row = e.who;
+            row["does"] = "member";
+            out.append(row);
+        }
     }
     return out;
 }
 
 QJsonObject FitPages::state() const
 {
-    if (!shown()) return {};
-    return {{"page", page == Page::HeadsUp ? "heads_up" : "recommend"}, {"task", task.asked}, {"kind", task.kind},
-            {"member", double(member)}, {"recommend", recommend}};
+    if (!shown()) return {{"tip", tip}};
+    static const char* const pages[] = {"", "all", "heads_up", "recommend"};
+    return {{"page", pages[int(page)]}, {"task", task.asked}, {"kind", task.kind}, {"member", double(member)},
+            {"words", said}, {"recommend", recommend}, {"tip", tip}};
 }
 }  // namespace PcPage

@@ -7,12 +7,11 @@
       what it is   its name, the types that clear it best, the badges it needs (locked: said, and
                    no one can be set to it), how long a one-star Pokemon takes, what it leaves;
       clearing     who is clearing it and how far (a bar), Stop;
-      Clear with   the best three of the island's Pokemon (any may clear it, F1: the store offers
-                   the best eight, those that fit first; their stars and time, "not a good fit"
-                   for one without a star, "leaves its job" for a busy one), then More Pokemon (all
-                   eight) and Recommend (MenuPCIslandFit.h); a tap sets one clearing
-                   (PcView::clearTile), after the "isn't a good fit" heads-up when it doesn't fit.
-                   A tile no cleared ground touches yet says "Clear a way to it first" instead.
+      Clear with   the offer (MenuPCIslandFit.h: the best three of the island's Pokemon, any may
+                   clear it, F1; their stars and time; then More Pokemon and Recommend); a tap sets
+                   one clearing (PcView::clearTile), after the "isn't a good fit" heads-up when it
+                   doesn't fit. A tile no cleared ground touches yet says "Clear a way to it first"
+                   instead.
     The facts come from the store (MenuHost::storeObstacle: duo_pocket_obstacle), asked when it
     opens, when the store changes and every RefreshTicks (the bar moves); it closes by itself once
     the tile is clear. A carried island Pokemon put down on an obstacle is set to clear it too
@@ -49,7 +48,7 @@ public:
     // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
     // tapped), Stop, the rows (the page's: Clear with's, More Pokemon's, the fit pages'), Back
     enum : int { Panel = 29, Stop = 30, Rows = 31, Back = 39 };
-    static constexpr int RowsMax = 8;
+    static constexpr int RowsMax = FitPages::RowsMost;
     static_assert(Rows + RowsMax <= Back, "the rows end before Back");
     static bool owns(int id) { return id >= Panel && id <= Back; }
 
@@ -57,8 +56,7 @@ public:
     QPoint tileShown() const { return tile; }
     // opens on `tileAt` of the land, beside `at` (the page's pixels: where it was tapped)
     void openAt(QPoint tileAt, QPointF at);
-    // closed (the heads-up's count still to be sent to the store is kept)
-    void close();
+    void close() { *this = LandCard{}; }
     // B: a page back (More Pokemon, the fit pages: to the card), else closed; false: nothing open
     bool back();
     // once a tick: the store asked again when the card opened, the store changed
@@ -78,30 +76,20 @@ public:
     QRectF shown() const { return shownRect; }
 
     // the control port: {tile [x, z], kind, locked, reached, worker, progress, page ("main" /
-    // "workers"), rows [{hit, does ("member" / "more" / "recommend"), and a member's id, key,
-    // stars, seconds, busy; rect (empty till painted)}], fit (FitPages::state: its rows are the
-    // hits Rows + n), stop_rect, rect} (null when closed)
+    // "workers": More Pokemon), rows [{hit, does ("member" / "more" / "recommend"), and a
+    // member's id, key, stars, seconds, busy; rect (empty till painted)}] (the offer's),
+    // fit (FitPages::state: the heads-up's and Recommend's rows are the hits Rows + n),
+    // stop_rect, rect} (null when closed)
     QJsonObject state() const;
 
 private:
-    // the card's own pages: its facts and the best three; all the store offers
-    enum class Page { Main, Workers };
-    // a row of a page: a Pokemon (the store's entry for it), or another page
-    struct Entry
-    {
-        enum class Does { Member, More, Recommend } does = Does::Member;
-        QJsonObject who;
-    };
-    std::vector<Entry> entries() const;
-    QString label(const Entry& e, const PcView& view) const;
-    FitPages::Task task() const;
+    FitPages::Offer offer() const;
     FitPages::SetWorking setWorking();
     // the card's insides from the top of `in`, painted when `p` is set (else only measured: the
     // card's height); returns the y below them
     qreal lay(QPainter* p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF in, int focusedId,
               bool keep, const Tappable& tappable);
 
-    Page page = Page::Main;
     FitPages fit;
     QPoint tile{-1, -1};
     QPointF anchor;              // the tap (the page's pixels)

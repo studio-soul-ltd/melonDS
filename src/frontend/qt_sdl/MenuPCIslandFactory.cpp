@@ -18,11 +18,9 @@ namespace PcPage
 namespace
 {
 // the store asked again this often while a card is open (ticks: the bar moves); the card's size
-// and spacing (units, as the land's card); the workers the machine card's main page offers (the
-// other pages offer RowsMax)
+// and spacing (units, as the land's card)
 constexpr int RefreshTicks = 30;
 constexpr qreal CardW = 340, BuildW = 300, Gap = 12, Pad = 14, Line = 20;
-constexpr int WorkersMain = 3;
 
 QJsonArray Rect(const QRectF& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; }
 
@@ -84,8 +82,8 @@ bool FactoryCards::back()
 
 void FactoryCards::tick(MenuHost& host, int storeRevision)
 {
-    fit.tick(host, storeRevision);   // (also closed: a heads-up's count is still sent)
     if (!open()) return;
+    fit.tick(host, storeRevision);
     if (askedRevision == storeRevision && ++ticks < RefreshTicks) return;
     askedRevision = storeRevision;
     ticks = 0;
@@ -112,10 +110,12 @@ QJsonObject FactoryCards::machineInfo() const
     return {};
 }
 
-FitPages::Task FactoryCards::task() const
+FitPages::Offer FactoryCards::offer() const
 {
     const QJsonObject m = machineInfo();
-    return {QJsonObject{{"machine", double(machine)}}, m["node"].toBool() ? "node" : "machine", m["name"].toString(), m["types"].toArray()};
+    const FitPages::Task task{QJsonObject{{"machine", double(machine)}}, m["node"].toBool() ? "node" : "machine", m["name"].toString(),
+                              m["types"].toArray()};
+    return {task, !m.isEmpty() && !m["locked"].toBool(), m["who"].toArray(), info["stars_max"].toInt(), nullptr};
 }
 
 FitPages::SetWorking FactoryCards::setWorking() const
@@ -149,7 +149,6 @@ QString FactoryCards::rowsTitle() const
     case Shows::Machine: break;
     }
     const QJsonObject m = machineInfo();
-    if (page == Page::Workers) return "Work it with";
     if (page == Page::Material) return draft.send ? "Send which?" : "Bring which?";
     if (page == Page::Where) return "Send it where?";
     if (page == Page::Carrier) return info["carriers"].toArray().isEmpty() ? "No Pokemon here can carry." : "Who carries it?";
@@ -161,7 +160,6 @@ QString FactoryCards::rowsTitle() const
 std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
 {
     std::vector<Row> out;
-    const int most = info["stars_max"].toInt();
     if (shows == Shows::Build)
     {
         for (const auto& v : info["offer"].toArray())
@@ -184,10 +182,10 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
         return out;
     }
     if (shows != Shows::Machine) return out;
-    // the fit pages over the card (their rows: set one working, or Recommend)
-    if (fit.shown())
+    // the offer (the main page's, MenuPCIslandFit.h) and the fit pages over the card
+    if (fit.shown() || page == Page::Main)
     {
-        for (FitPages::Row& r : fit.rows(view))
+        for (FitPages::Row& r : fit.rows(view, offer(), setWorking()))
             out.push_back({r.label, r.enabled, [choose = std::move(r.choose)](PcView& v) {
                                choose(v);
                                return Acted::Done;
@@ -198,37 +196,7 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
     const qint64 id = machine;
     switch (page)
     {
-    case Page::Main:
-    case Page::Workers:
-    {
-        // the best (three on the main page, all the store offers on More Pokemon's)
-        const QJsonArray who = m["who"].toArray();
-        const int shown = std::min<int>(page == Page::Main ? WorkersMain : RowsMax, who.size());
-        for (int i = 0; i < shown; i++)
-        {
-            const QJsonObject w = who[i].toObject();
-            const int stars = w["stars"].toInt();
-            QString label = QString("%1  %2").arg(NameOf(view, w["id"]), Stars(stars, most));
-            if (stars == 0) label += " · not a good fit";
-            if (w["busy"].toBool()) label += " · leaves its job";
-            const qint64 member = qint64(w["id"].toDouble());
-            out.push_back({label, true, [this, member, stars](PcView& v) {
-                               if (!fit.holdBack(task(), member, stars, setWorking())) setWorking()(v, member);   // (else the heads-up asks first)
-                               return Acted::Done;
-                           }});
-        }
-        if (page != Page::Main || m["locked"].toBool()) break;
-        if (who.size() > WorkersMain)
-            out.push_back({QString("More Pokemon (%1)").arg(std::min<int>(RowsMax, who.size())), true, [this](PcView&) {
-                               page = Page::Workers;
-                               return Acted::Done;
-                           }});
-        out.push_back({"Recommend", true, [this](PcView&) {
-                           fit.openRecommend(task(), setWorking());
-                           return Acted::Done;
-                       }});
-        break;
-    }
+    case Page::Main: break;
     case Page::Material:
         for (const auto& a : m[draft.send ? "outputs" : "inputs"].toArray())
         {
@@ -571,7 +539,7 @@ void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcV
 
 QJsonObject FactoryCards::state() const
 {
-    static const char* const pages[] = {"main", "workers", "material", "where", "carrier", "pick_up"};
+    static const char* const pages[] = {"main", "material", "where", "carrier", "pick_up"};
     QJsonArray rowsJson, buttons;
     for (const Shown& s : rowsShown) rowsJson.append(QJsonObject{{"hit", s.hit}, {"label", s.label}, {"enabled", s.enabled}, {"rect", Rect(s.rect)}});
     for (const Shown& s : buttonsShown)
@@ -580,7 +548,8 @@ QJsonObject FactoryCards::state() const
         placing() ? QJsonValue(QJsonObject{{"kind", place.kind}, {"size", QJsonArray{place.size.width(), place.size.height()}}, {"moved", double(place.moved)}})
                   : QJsonValue();
     return {{"shows", shows == Shows::Build ? QJsonValue("build") : shows == Shows::Machine ? QJsonValue("machine") : QJsonValue()},
-            {"page", pages[int(page)]}, {"fit", fit.shown() ? QJsonValue(fit.state()) : QJsonValue()}, {"machine", double(machineShown())}, {"placing", placingJson}, {"pouch", info["pouch"]},
+            {"page", fit.allShown() ? "workers" : pages[int(page)]}, {"fit", fit.state()}, {"machine", double(machineShown())},
+            {"placing", placingJson}, {"pouch", info["pouch"]},
             {"facts", shows == Shows::Machine ? QJsonValue(machineInfo()) : QJsonValue()}, {"rows", rowsJson}, {"buttons", buttons},
             {"rect", Rect(shownRect)}};
 }
