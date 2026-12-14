@@ -119,6 +119,7 @@ struct OnScreen
     int place = 0;
     QRectF rect;
     PlaceSpot spot;             // where it stands
+    QPointF foot;               // where its feet are on the land now (tiles: a carrier walking)
 };
 
 // A Place on the picture (the store's Place number; the box round its grass top, as OnScreen's:

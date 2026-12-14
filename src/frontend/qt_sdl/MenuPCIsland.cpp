@@ -44,9 +44,6 @@ constexpr qint64 PoofWaitMs = 8000;
 constexpr qreal LookStep = 0.3, FollowMargin = 0.08;
 // a landing shows where it was put down within this (spot units: the island may nudge it)
 constexpr int LandsNear = 24;
-// where the carriers are is asked of the store this often (ticks: about twice a second; the
-// store's clock moves once a second: review B1)
-constexpr int WalkTicks = 30;
 
 // The picture (`pixels`: the size it was drawn for) in `area`: scaled to cover it, centred. The
 // window's own paint asks for its area's device pixels, so there it is the device pixel ratio and
@@ -79,7 +76,7 @@ void PcIsland::show(MenuHost& host)
     revision = -1;
     shownLayout.clear();
     shownWalks.clear();
-    walkTicks = 0;
+    walkStep = -1;
     card = -1;
     asked = {};   // (a new view answers from nothing)
     PocketIsland::Start(link);
@@ -115,12 +112,13 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         if (layout == shownLayout) layout.clear();
         else shownLayout = layout;
     }
-    // where the carriers are now (sent on only when it changed: each sending restarts their walks
-    // from the store's word)
+    // where the carriers are now, asked as the island's clock runs (review R8) and with each new
+    // layout; sent on only when it changed (each sending restarts their walks from the store's word)
     QByteArray walks;
-    if (++walkTicks >= WalkTicks || !layout.isEmpty())
+    const int step = host.storeClockStep();
+    if (step != walkStep || !layout.isEmpty())
     {
-        walkTicks = 0;
+        walkStep = step;
         walks = host.storeWalks();
         if (walks == shownWalks) walks.clear();
         else shownWalks = walks;
@@ -320,7 +318,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
     for (const PocketIsland::OnScreen& o : a.members)
     {
         const QRectF r = fit.mapRect(o.rect) & clear;
-        if (keep) membersShown.push_back({o.id, o.place, r, o.spot});
+        if (keep) membersShown.push_back({o.id, o.place, r, o.spot, o.foot});
         tappable(MemberIds + int(&o - a.members.data()), r);
         const Focus f{Focus::On::Member, qint64(o.id)};
         target(f, r);   // (its selection is the island's own outline: selectedIds())
@@ -832,7 +830,7 @@ QJsonObject PcIsland::state() const
     const std::optional<QPointF> aim = aimPoint();
     for (const PocketIsland::OnScreen& m : membersShown)
         members.append(QJsonObject{{"id", double(m.id)}, {"key", PcStore::memberKey(m.id)}, {"place", m.place}, {"rect", RectJson(m.rect)},
-                                   {"spot", QJsonArray{m.spot.x, m.spot.z}}});
+                                   {"spot", QJsonArray{m.spot.x, m.spot.z}}, {"foot", QJsonArray{m.foot.x(), m.foot.y()}}});
     for (const PocketIsland::PlaceShown& pl : a.places)
         places.append(QJsonObject{{"place", pl.place}, {"rect", RectJson(toPage.mapRect(pl.rect))}});
     for (int i = 0; i < 6; i++)

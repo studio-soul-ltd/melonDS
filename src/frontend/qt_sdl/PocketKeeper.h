@@ -128,6 +128,9 @@ public:
     // Where every route's carrier is now (duo_pocket_island_walks's JSON, for the island view;
     // empty: no store). Emulator thread.
     QByteArray walks() const;
+    // How many times the island's clock has run (once a second, and for each play): the
+    // island's page asks for the walks again when it moves on (review R8). Emulator thread.
+    int clockStep() const { return clockSteps; }
     // The island's clock moved on for what the player did (0 a battle won, 1 a dungeon room, 2 a
     // Gym won: duo_pocket_play). False when refused (closed, an unknown `what`). Emulator thread.
     bool play(int what);
@@ -149,6 +152,7 @@ public:
     QJsonObject info() const;
 
 private:
+    int clockSteps = 0;           // see clockStep()
     // after an open: the log line, and the notices for the player (fresh: a new open of the slot)
     void opened(const char* how, bool fresh);
     void logOpened(const char* how) const;

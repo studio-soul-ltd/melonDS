@@ -161,7 +161,7 @@ public:
     int cardKey() const { return card; }
 
     // the control port's state: {area (the picture's: the whole window), status, progress, layout, frames, members [{id, key, place,
-    // rect, spot [x, z]}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
+    // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
     // "member" / "strip" / "aim" / "button" / "control"), n}, clear_rect (the picture above the strip),
@@ -286,7 +286,7 @@ private:
     int revision = -1, layoutNumber = 0;
     QByteArray shownLayout;              // the last layout asked for (the same again isn't built)
     QByteArray shownWalks;               // the carriers' walks last sent (the same again isn't sent)
-    int walkTicks = 0;                   // ticks since the walks were last asked of the store
+    int walkStep = -1;                   // the island clock's step the walks were last asked at
     int pickNumber = 0;                  // the last pick's number
     PickAsked asked;                     // the pick waiting for its answer
     int card = -1;                       // the card's Pokemon (store key), -1: none

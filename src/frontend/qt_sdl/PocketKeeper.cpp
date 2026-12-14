@@ -198,7 +198,7 @@ QJsonObject PocketKeeper::pcView(NDS* nds) const
 QByteArray PocketKeeper::pcIsland() const
 {
     if (!handle) return {};
-    return DuoTake(duo_pocket_island_layout(handle, IronEngine::LoadedEngine()));
+    return DuoTake(duo_pocket_island_layout(handle));
 }
 
 QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
@@ -232,7 +232,9 @@ QJsonObject PocketKeeper::obstacle(int x, int z) const
 
 bool PocketKeeper::play(int what)
 {
-    return handle && duo_pocket_play(handle, IronEngine::LoadedEngine(), what) >= 0;
+    if (!handle || duo_pocket_play(handle, IronEngine::LoadedEngine(), what) < 0) return false;
+    clockSteps++;
+    return true;
 }
 
 void PocketKeeper::runClock()
@@ -242,6 +244,7 @@ void PocketKeeper::runClock()
     const bool woke = clockAt == NoClock || timer > clockAt + WakeGapSeconds;
     clockAt = timer;
     duo_pocket_clock(handle, IronEngine::LoadedEngine(), int64_t(std::time(nullptr)), timer, woke ? 1 : 0);
+    clockSteps++;
 }
 
 void PocketKeeper::forgetGame()

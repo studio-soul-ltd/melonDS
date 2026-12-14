@@ -310,7 +310,9 @@ void IslandGlView::readState(float t, QSize size)
     for (const auto& v : o["members"].toArray())
     {
         const QJsonObject m = v.toObject();
-        PocketIsland::OnScreen on{quint32(m["id"].toDouble()), m["place"].toInt(), {}, SpotIn(m)};
+        const QJsonArray foot = m["foot"].toArray();
+        PocketIsland::OnScreen on{quint32(m["id"].toDouble()), m["place"].toInt(), {}, SpotIn(m),
+                                  QPointF(foot.at(0).toDouble(), foot.at(1).toDouble())};
         if (rectOf(m, on.rect)) answer.members.push_back(on);
     }
     answer.autoSpots.clear();
