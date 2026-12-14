@@ -72,7 +72,7 @@ public:
     bool placing() const { return place.kind >= 0; }
     QSize placingSize() const { return placing() ? place.size : QSize(); }
     qint64 placingMoved() const { return place.moved; }
-    QString placingName() const { return place.name; }
+    const QString& placingName() const { return place.name; }
 
     // Build's panel (below its button: `buildButton` as paint() is given it); a machine's card
     // beside `at` (the page's pixels: where it was tapped). Either stops placing.
