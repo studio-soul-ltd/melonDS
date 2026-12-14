@@ -73,9 +73,9 @@ public:
     qint64 placingMoved() const { return place.moved; }
     QString placingName() const { return place.name; }
 
-    // Build's panel, below `at` (the page's pixels: the button); a machine's card beside `at`
-    // (where it was tapped). Either stops placing.
-    void openBuild(QPointF at);
+    // Build's panel (below its button: `buildButton` as paint() is given it); a machine's card
+    // beside `at` (the page's pixels: where it was tapped). Either stops placing.
+    void openBuild();
     void openMachine(qint64 id, QPointF at);
     void close() { shows = Shows::Nothing; page = Page::Main; draft = {}; info = {}; askedRevision = -2; }
     void stopPlacing() { place = {}; }
@@ -94,14 +94,16 @@ public:
     // A target the pad may walk to: its id and rect (the island makes its Focus of them)
     using Tappable = std::function<void(int id, const QRectF& r)>;
     // the card over the island, kept inside `clear` (the picture above the strip) and `safe` (the
-    // controls' area); `focusedId` the pad's focus (-1: none); its ids and rects to `tappable` while `keep`
+    // controls' area; Build's panel below `buildButton`, as this paint draws it); `focusedId` the
+    // pad's focus (-1: none); its ids and rects to `tappable` while `keep`
     void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
-               QRectF clear, int focusedId, bool keep, const Tappable& tappable);
+               QRectF clear, QRectF buildButton, int focusedId, bool keep, const Tappable& tappable);
     QRectF shown() const { return shownRect; }
 
     // the control port: {shows ("build" / "machine"), page ("main" / "material" / "where" /
-    // "carrier" / "pick_up"), machine, placing ({kind, size [w, d], moved} or null), pouch,
-    // rows [{hit, label, enabled, rect}], buttons [{hit, label, rect}], rect} (shows null when closed)
+    // "carrier" / "pick_up"), machine, placing ({kind, size [w, d], moved} or null), pouch, facts
+    // (the machine's, as duo_pocket_factory says it; null: no machine's card), rows [{hit, label,
+    // enabled, rect}], buttons [{hit, label, enabled, rect}], rect} (shows null when closed)
     QJsonObject state() const;
 
 private:
@@ -152,7 +154,7 @@ private:
     qint64 machine = -1;          // the card's machine
     Draft draft;
     Placing place;
-    QPointF anchor;               // the tap, or Build's button (the page's pixels)
+    QPointF anchor;               // a machine card's tap (the page's pixels)
     QJsonObject info;             // duo_pocket_factory's answer (empty: not read yet)
     int askedRevision = -2;       // the store's revision when last asked (-2: ask again)
     int ticks = 0;                // since it was last asked

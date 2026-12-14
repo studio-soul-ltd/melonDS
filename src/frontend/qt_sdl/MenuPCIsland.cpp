@@ -327,7 +327,6 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
     Button(p, c, build, t, "Build", true, focused({Focus::On::Control, Build}), false, c.phone ? 16 : 14);
     tappable(Build, build);
     target({Focus::On::Control, Build}, build);
-    if (keep) buildShown = build;
     // the message line and the hint
     if (!chrome.line.isEmpty())
     {
@@ -413,7 +412,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
                    tappable(id, r);
                    if (id != LandCard::Panel) target({Focus::On::Button, id}, r);
                });
-    factory.paint(p, c, t, view, safe, clear, focus.on == Focus::On::Button ? int(focus.n) : -1, keep,
+    factory.paint(p, c, t, view, safe, clear, build, focus.on == Focus::On::Button ? int(focus.n) : -1, keep,
                   [&](int id, const QRectF& r) {
                       tappable(id, r);
                       if (id != FactoryCards::Panel) target({Focus::On::Button, id}, r);
@@ -537,7 +536,7 @@ void PcIsland::closeCards()
 void PcIsland::openBuild()
 {
     closeCards();
-    factory.openBuild(QPointF(buildShown.right(), buildShown.bottom()));
+    factory.openBuild();
 }
 
 void PcIsland::factoryAct(int id, bool byPad)

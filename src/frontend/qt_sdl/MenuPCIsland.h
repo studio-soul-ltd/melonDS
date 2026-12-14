@@ -290,7 +290,6 @@ private:
     int card = -1;                       // the card's Pokemon (store key), -1: none
     LandCard land;                       // the land's card (a tree, a rock: piece 4c-1)
     FactoryCards factory;                // Build, placing, a machine's card (piece 4c-2)
-    QRectF buildShown;                   // Build's button, as painted (its panel opens below it)
     Carry carry;
     Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick

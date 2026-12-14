@@ -52,12 +52,11 @@ QJsonObject Order(const char* what, std::initializer_list<std::pair<const char*,
 }
 }  // namespace
 
-void FactoryCards::openBuild(QPointF at)
+void FactoryCards::openBuild()
 {
     close();
     stopPlacing();
     shows = Shows::Build;
-    anchor = at;
 }
 
 void FactoryCards::openMachine(qint64 id, QPointF at)
@@ -468,8 +467,8 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     return y + bh;
 }
 
-void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView& view, QRectF safe, QRectF clear, int focusedId,
-                         bool keep, const Tappable& tappable)
+void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView& view, QRectF safe, QRectF clear,
+                         QRectF buildButton, int focusedId, bool keep, const Tappable& tappable)
 {
     if (keep) { shownRect = QRectF(); rowsShown.clear(); buttonsShown.clear(); }
     if (!open() || info.isEmpty()) return;
@@ -477,11 +476,11 @@ void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcV
     const qreal h = lay(nullptr, c, t, view, QRectF(0, 0, w - 2 * pad, 0), -1, false, tappable) + 2 * pad;
     const QSizeF size(w, h);
     const qreal gap = c.u(Gap);
-    // Build's below its button (its right edge there); a machine's beside the tap
-    const qreal x = shows == Shows::Build ? anchor.x() - size.width()
+    // Build's below its button (their right edges lined up); a machine's beside the tap
+    const qreal x = shows == Shows::Build ? buildButton.right() - size.width()
                     : anchor.x() + gap + size.width() <= safe.right() ? anchor.x() + gap
                                                                       : anchor.x() - gap - size.width();
-    const qreal y = shows == Shows::Build ? anchor.y() + gap : anchor.y() - size.height() / 2;
+    const qreal y = shows == Shows::Build ? buildButton.bottom() + gap : anchor.y() - size.height() / 2;
     const QRectF r(std::clamp(x, safe.left(), safe.right() - size.width()),
                    std::clamp(y, clear.top(), std::max(clear.top(), clear.bottom() - size.height())), size.width(), size.height());
     if (keep) shownRect = r;
@@ -502,6 +501,7 @@ QJsonObject FactoryCards::state() const
                   : QJsonValue();
     return {{"shows", shows == Shows::Build ? QJsonValue("build") : shows == Shows::Machine ? QJsonValue("machine") : QJsonValue()},
             {"page", pages[int(page)]}, {"machine", double(machineShown())}, {"placing", placingJson}, {"pouch", info["pouch"]},
-            {"rows", rowsJson}, {"buttons", buttons}, {"rect", Rect(shownRect)}};
+            {"facts", shows == Shows::Machine ? QJsonValue(machineInfo()) : QJsonValue()}, {"rows", rowsJson}, {"buttons", buttons},
+            {"rect", Rect(shownRect)}};
 }
 }  // namespace PcPage
