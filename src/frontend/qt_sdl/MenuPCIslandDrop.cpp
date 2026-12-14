@@ -39,9 +39,8 @@ DropPlan PlanDrop(const Carried& c, const PocketIsland::Under& under, const std:
     }
     if (under.onObstacle() && !c.party)
     {
-        DropPlan plan{DropPlan::Is::Clear};
+        DropPlan plan{DropPlan::Is::AskClear};
         plan.tile = under.obstacle;
-        plan.what = under.obstacleKind;
         return plan;
     }
     if (!under.spot.on() || under.spot.near(c.from, SameSpot)) return {};
@@ -88,7 +87,7 @@ void PcIsland::carryOut(const Carry& c, const DropPlan& plan, QPointF at)
         poofWhenThere(with, c.from);
         view.tradeSpots(c.key, c.from, with, plan.at);
         return;
-    case DropPlan::Is::Clear:
+    case DropPlan::Is::AskClear:
         // asked first (review S1): the land card beside it, the carried one back where it was;
         // "Clear with" is the confirmation, and the card says who can
         land.openAt(plan.tile, at);
