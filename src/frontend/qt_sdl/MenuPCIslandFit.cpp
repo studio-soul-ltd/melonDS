@@ -70,7 +70,6 @@ void FitPages::close()
     set = {};
     member = -1;
     recommend = {};
-    said = {};
 }
 
 bool FitPages::back()
@@ -125,7 +124,7 @@ void FitPages::openRecommend(const Task& t, const SetWorking& setWorking)
     askedRevision = -2;
 }
 
-QString FitPages::wordsOf(const PcView& view) const
+QString FitPages::words(const PcView& view) const
 {
     if (page == Page::All) return task.kind == "clearing" ? "Clear with" : "Work it with";
     if (page == Page::HeadsUp)
@@ -149,12 +148,6 @@ QString FitPages::wordsOf(const PcView& view) const
     if (recommend["who"].toArray().isEmpty())
         return head + QString(" Nobody here fits: bring %1 types.").arg(TypesOr(recommend["types"].toArray()));
     return head;
-}
-
-QString FitPages::words(const PcView& view)
-{
-    said = wordsOf(view);
-    return said;
 }
 
 std::vector<FitPages::Row> FitPages::rows(const PcView& view, const Offer& offer, const SetWorking& setWorking)
@@ -256,11 +249,11 @@ QJsonArray FitPages::offerState(const Offer& offer) const
     return out;
 }
 
-QJsonObject FitPages::state() const
+QJsonObject FitPages::state(const PcView& view) const
 {
     if (!shown()) return {{"tip", tip}};
     static const char* const pages[] = {"", "all", "heads_up", "recommend"};
     return {{"page", pages[int(page)]}, {"task", task.asked}, {"kind", task.kind}, {"member", double(member)},
-            {"words", said}, {"recommend", recommend}, {"tip", tip}};
+            {"words", words(view)}, {"recommend", recommend}, {"tip", tip}};
 }
 }  // namespace PcPage

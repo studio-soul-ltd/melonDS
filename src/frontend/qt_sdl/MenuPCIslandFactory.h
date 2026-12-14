@@ -123,7 +123,7 @@ public:
     // "where" / "carrier" / "pick_up"), fit (FitPages::state; null: not shown), machine, placing ({kind, size [w, d], moved} or null), pouch, facts
     // (the machine's, as duo_pocket_factory says it; null: no machine's card), rows [{hit, label,
     // enabled, rect}], buttons [{hit, label, enabled, rect}], rect} (shows null when closed)
-    QJsonObject state() const;
+    QJsonObject state(const PcView& view) const;
 
 private:
     enum class Shows { Nothing, Build, Machine };

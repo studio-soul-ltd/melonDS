@@ -21,7 +21,7 @@
                     Gifted or rarer: each a star), then the best Pokemon that fit, each with the
                     reasons for its stars (duo_pocket_recommend); a tap sets one working. With
                     nobody that fits, it says which types to bring. Offered only while a Pokemon
-                    can be set to the task (not locked, reached).
+                    can be set to the task (the store's takes_workers).
     The store is asked only in tick() (the emulator thread's).
 */
 #ifndef MENUPCISLANDFIT_H
@@ -57,9 +57,9 @@ public:
         QJsonArray types;
     };
     // What a card offers for its task, as the store last said it: the task, whether a Pokemon can
-    // be set to it now (its badges won, and for a tile, reached), the best eight (`who`: [{id,
-    // stars, busy, ...}], best first), the most stars, and what a row adds after its stars (the
-    // land card's time; null: nothing)
+    // be set to it now (the store's `takes_workers`: the rules' answer, never rebuilt here), the
+    // best eight (`who`: [{id, stars, busy, ...}], best first), the most stars, and what a row
+    // adds after its stars (the land card's time; null: nothing)
     struct Offer
     {
         Task task;
@@ -94,17 +94,17 @@ public:
     // the rows for `offer` of the page shown: the card's main page (the offer), More Pokemon's,
     // the heads-up's, Recommend's; `set` sets one working (the card's)
     std::vector<Row> rows(const PcView& view, const Offer& offer, const SetWorking& set);
-    // the shown page's words (wrapped by the card; empty on the card's main page), kept for the
-    // control port as last painted
-    QString words(const PcView& view);
+    // the shown page's words (wrapped by the card; empty on the card's main page): what the card
+    // paints and what the control port says, from this one function
+    QString words(const PcView& view) const;
     // the control port's rows of the card's main page or More Pokemon's ({does: "member" / "more"
     // / "recommend", and a member's store fields: id, stars, busy, ...}, as rows() lists them);
     // empty on the heads-up and Recommend (state() has theirs)
     QJsonArray offerState(const Offer& offer) const;
-    // the control port: {page ("all" / "heads_up" / "recommend"), task, kind, member, words (as
-    // last painted: a headless window paints only for pictures and taps), recommend (the store's
-    // answer), tip (the heads-up is due, as the store last said)} ({tip} alone when none is shown)
-    QJsonObject state() const;
+    // the control port: {page ("all" / "heads_up" / "recommend"), task, kind, member, words (the
+    // page's now: words()), recommend (the store's answer), tip (the heads-up is due, as the store
+    // last said)} ({tip} alone when none is shown)
+    QJsonObject state(const PcView& view) const;
 
 private:
     enum class Page { Nothing, All, HeadsUp, Recommend };
@@ -115,7 +115,6 @@ private:
         QJsonObject who;
     };
     std::vector<Entry> entries(const Offer& offer) const;
-    QString wordsOf(const PcView& view) const;
     // `member` (with `stars`) chosen from the offer: the heads-up when it doesn't fit and the
     // heads-up is due (counted in the store as shown), else set working
     bool choose(PcView& view, const Task& task, const SetWorking& set, qint64 member, int stars);
@@ -127,7 +126,6 @@ private:
     qint64 member = -1;     // the heads-up's Pokemon
     bool tip = false;       // the store's duo_pocket_fit_tip, as last asked
     QJsonObject recommend;  // duo_pocket_recommend's answer (empty: not read yet)
-    QString said;           // words() as last painted
     int askedRevision = -2; // the store's revision when last asked (-2: ask again)
 };
 

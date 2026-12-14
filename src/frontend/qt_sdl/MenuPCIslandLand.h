@@ -80,7 +80,7 @@ public:
     // member's id, key, stars, seconds, busy; rect (empty till painted)}] (the offer's),
     // fit (FitPages::state: the heads-up's and Recommend's rows are the hits Rows + n),
     // stop_rect, rect} (null when closed)
-    QJsonObject state() const;
+    QJsonObject state(const PcView& view) const;
 
 private:
     FitPages::Offer offer() const;

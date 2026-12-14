@@ -70,7 +70,7 @@ FitPages::Offer LandCard::offer() const
     const FitPages::Task task{QJsonObject{{"tile", QJsonArray{tile.x(), tile.y()}}}, "clearing", info["name"].toString(),
                               info["types"].toArray()};
     // (each row says its time too)
-    return {task, !info.isEmpty() && !info["locked"].toBool() && info["reached"].toBool(), info["who"].toArray(),
+    return {task, info["takes_workers"].toBool(), info["who"].toArray(),
             info["stars_max"].toInt(), [](const QJsonObject& who) { return Duration(who["seconds"].toInt()); }};
 }
 
@@ -216,7 +216,7 @@ void LandCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView&
     lay(&p, c, t, view, r.adjusted(pad, pad, -pad, -pad), focusedId, keep, tappable);
 }
 
-QJsonObject LandCard::state() const
+QJsonObject LandCard::state(const PcView& view) const
 {
     if (!open()) return {};
     auto rect = [](const QRectF& r) { return QJsonArray{r.x(), r.y(), r.width(), r.height()}; };
@@ -234,6 +234,6 @@ QJsonObject LandCard::state() const
     }
     return {{"tile", QJsonArray{tile.x(), tile.y()}}, {"kind", info["kind"]}, {"locked", info["locked"]}, {"reached", info["reached"]},
             {"worker", info["worker"]}, {"progress", info["progress"]}, {"page", fit.allShown() ? "workers" : "main"},
-            {"rows", rows}, {"fit", fit.state()}, {"stop_rect", rect(stopRect)}, {"rect", rect(shownRect)}};
+            {"rows", rows}, {"fit", fit.state(view)}, {"stop_rect", rect(stopRect)}, {"rect", rect(shownRect)}};
 }
 }  // namespace PcPage

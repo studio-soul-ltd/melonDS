@@ -115,7 +115,7 @@ FitPages::Offer FactoryCards::offer() const
     const QJsonObject m = machineInfo();
     const FitPages::Task task{QJsonObject{{"machine", double(machine)}}, m["node"].toBool() ? "node" : "machine", m["name"].toString(),
                               m["types"].toArray()};
-    return {task, !m.isEmpty() && !m["locked"].toBool(), m["who"].toArray(), info["stars_max"].toInt(), nullptr};
+    return {task, m["takes_workers"].toBool(), m["who"].toArray(), info["stars_max"].toInt(), nullptr};
 }
 
 FitPages::SetWorking FactoryCards::setWorking() const
@@ -537,7 +537,7 @@ void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcV
     lay(&p, c, t, view, r.adjusted(pad, pad, -pad, -pad), focusedId, keep, tappable);
 }
 
-QJsonObject FactoryCards::state() const
+QJsonObject FactoryCards::state(const PcView& view) const
 {
     static const char* const pages[] = {"main", "material", "where", "carrier", "pick_up"};
     QJsonArray rowsJson, buttons;
@@ -548,7 +548,7 @@ QJsonObject FactoryCards::state() const
         placing() ? QJsonValue(QJsonObject{{"kind", place.kind}, {"size", QJsonArray{place.size.width(), place.size.height()}}, {"moved", double(place.moved)}})
                   : QJsonValue();
     return {{"shows", shows == Shows::Build ? QJsonValue("build") : shows == Shows::Machine ? QJsonValue("machine") : QJsonValue()},
-            {"page", fit.allShown() ? "workers" : pages[int(page)]}, {"fit", fit.state()}, {"machine", double(machineShown())},
+            {"page", fit.allShown() ? "workers" : pages[int(page)]}, {"fit", fit.state(view)}, {"machine", double(machineShown())},
             {"placing", placingJson}, {"pouch", info["pouch"]},
             {"facts", shows == Shows::Machine ? QJsonValue(machineInfo()) : QJsonValue()}, {"rows", rowsJson}, {"buttons", buttons},
             {"rect", Rect(shownRect)}};
