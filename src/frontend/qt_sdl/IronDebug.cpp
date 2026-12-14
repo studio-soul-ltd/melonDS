@@ -93,15 +93,13 @@ void RegisterInstance(int instance, NDS* nds, const std::string& name)
     if (!nds)
     {
         g_instances.erase(instance);
-        CrashGuard::RegisterRam(instance, nullptr, 0, nullptr, 0);
+        CrashGuard::RegisterDs(instance, nullptr);
         return;
     }
     Instance& in = g_instances[instance];
     in.nds = nds;
     in.name = name;
-    // the crash handler writes these raw if the app itself crashes (CrashSignals.h)
-    CrashGuard::RegisterRam(instance, nds->MainRAM, std::min<u32>(nds->MainRAMMask + 1, 0x400000), nds->ARM9.DTCM,
-                            nds->ARM9.DTCM ? 0x4000 : 0);
+    CrashGuard::RegisterDs(instance, nds);   // (the crash handler writes its RAM raw if the app itself crashes)
 }
 
 void SetFrame(int instance, u32 frame)
@@ -212,6 +210,7 @@ std::string Report(int instance, const std::string& reason, const std::string& d
         << "reason: " << reason << "\n"
         << "detail: " << detail << "\n"
         << "raised by: " << nameOf(instance) << "\n"
+        << "scene: " << CrashGuard::Scene() << "\n"
         << "time: " << stamp << ", " << secondsSinceStart() << " s after the emulator started\n"
         << "analyse with: .venv/bin/python tools/debug/analyze.py " << dir.string() << "\n\n";
     for (auto& [id, in] : g_instances)

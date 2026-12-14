@@ -98,6 +98,8 @@ set(SOURCES_QT_SDL
     IronDebug.cpp
     CrashGuard.cpp
     CrashSignals.cpp
+    DeviceInfo.cpp
+    DuoReport.cpp
     IronControl.cpp
     IronPatch.cpp
     SaveSelect.cpp

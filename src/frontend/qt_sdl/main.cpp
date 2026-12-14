@@ -606,6 +606,7 @@ int main(int argc, char** argv)
         QMessageBox::critical(nullptr,
                               "melonDS",
                               "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");
+    CrashGuard::ReportDeadRuns();   // (after the config: device.txt names the renderer and JIT)
 
     camStarted[0] = false;
     camStarted[1] = false;

@@ -15,7 +15,7 @@
                 exit-info.txt      Android: why the system says it ended (DuotoneReports.java)
             pending.txt            the report folder the "Something went wrong" screen offers
 
-    Begin() looks at the runs that died (their pid is gone), decides what happened (Classify) and
+    ReportDeadRuns() looks at the runs that died (their pid is gone), decides what happened (Classify) and
     turns each one that needs the screen into a report folder (<reports>/<date>-<time>-<kind>/);
     the newest is pending. A game crash or freeze noticed while the app runs (IronDebug::Watch)
     is offered at once (Offer: the GUI's handler shows the screen over the game).
@@ -57,9 +57,12 @@ constexpr const char* GameFreeze = "freeze";             // the game stopped wai
 // One line a player reads, for a kind ("Duotone crashed last time.").
 std::string Describe(const std::string& kind);
 
-// main(), after pathInit: the crash folder in `configDir`, this run's mark, the handlers, the thread;
-// then the runs that died are made into report folders. appVersion: shown in version.txt.
+// main(), after pathInit: the crash folder in `configDir`, this run's mark, the handlers, the
+// thread. appVersion: shown in version.txt.
 void Begin(const std::string& configDir, const std::string& appVersion);
+// main(), once the config is loaded (device.txt reads the renderer and JIT from it): the runs that
+// died are made into report folders; the newest is pending.
+void ReportDeadRuns();
 // A clean quit (main's end): this run's folder goes, the thread stops.
 void End();
 
@@ -67,6 +70,8 @@ void End();
 void SetReportDir(const std::string& dir);
 // What the game is doing, one word (the title, field, battle ...), for the mark and crash.txt.
 void SetScene(const char* scene);
+// The scene last set (IronDebug's summary.txt names it).
+std::string Scene();
 // Android: the activity went to the background / came back (DuotoneActivity's onPause / onResume).
 void SetForeground(bool foreground);
 
@@ -76,8 +81,9 @@ void NameThisThread(Thread t);
 // `running` = it is emulating (paused or stopped: its silence isn't a freeze).
 void Beat(Thread t, bool running = true);
 
-// The emulator thread: player `instance`'s RAM for the crash handler (nullptr: gone).
-void RegisterRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize);
+// The emulator thread: player `instance`'s DS for the crash handler (its RAM, DTCM and ARM9
+// registers; nullptr: gone).
+void RegisterDs(int instance, melonDS::NDS* nds);
 
 // The report the screen should offer: its folder and kind ("" when none).
 struct Pending

@@ -29,6 +29,7 @@
 #endif
 
 #include "CrashSignals.h"
+#include "DeviceInfo.h"
 #include "IronDebug.h"
 #include "NDS.h"
 
@@ -49,6 +50,7 @@ std::mutex g_mutex;   // the fields below that aren't atomics
 fs::path g_crashDir, g_runDir, g_configDir;
 std::string g_appVersion, g_reportDir, g_scene = "start", g_started;
 bool g_markDirty = false;
+std::pair<std::string, std::string> g_gpuNoted;   // DeviceInfo::Gpu() as the mark has it
 std::function<void(const std::string&, const std::string&)> g_offer;
 
 std::atomic<bool> g_begun{false}, g_foreground{true}, g_emuRunning{false};
@@ -145,6 +147,9 @@ std::string markText()
     m << "pid=" << thisPid() << "\n"
       << "started=" << g_started << "\n"
       << "app=" << g_appVersion << "\n"
+      << "fork=" << DUOTONE_FORK_REV << "\n"
+      << "gpu=" << g_gpuNoted.first << "\n"
+      << "gpu_driver=" << g_gpuNoted.second << "\n"
       << "reports=" << g_reportDir << "\n"
       << "scene=" << g_scene << "\n";
     return m.str();
@@ -228,7 +233,9 @@ void threadMain()
         {
             std::string mark;
             {
+                const auto gpu = DeviceInfo::Gpu();   // (noted once the renderer's context exists)
                 std::lock_guard<std::mutex> g(g_mutex);
+                if (gpu != g_gpuNoted) { g_gpuNoted = gpu; g_markDirty = true; }
                 if (g_markDirty) { mark = markText(); g_markDirty = false; }
             }
             if (!mark.empty()) writeWhole(g_runDir / "mark.txt", mark);
@@ -273,7 +280,10 @@ std::string makeReportFolder(const fs::path& run, const std::string& kind)
     if (!freeze.empty()) sum << "\nfreeze.txt:\n" << freeze;
     if (!exitInfo.empty()) sum << "\nexit-info.txt:\n" << exitInfo;
     writeWhole(dir / "summary.txt", sum.str());
-    writeWhole(dir / "version.txt", "app: " + field(mark, "app") + "\n");
+    // the dead run's versions and GPU (this start's device is the same one; its GPU isn't known yet)
+    writeWhole(dir / "version.txt", "app: " + field(mark, "app") + "\nfork: " + field(mark, "fork") + "\n");
+    writeWhole(dir / "device.txt", DeviceInfo::Text(DeviceInfo::Collect(g_configDir.string(), field(mark, "gpu"),
+                                                                        field(mark, "gpu_driver"))));
     fs::remove_all(run, ec);
     return dir.string();
 }
@@ -403,8 +413,12 @@ void Begin(const std::string& configDir, const std::string& appVersion)
     CrashSignals::Install(g_runDir.string().c_str());
     NameThisThread(Thread::Gui);
     g_beat[0] = g_beat[1] = nowMs();
-    processDeadRuns();
     g_thread = std::thread(threadMain);
+}
+
+void ReportDeadRuns()
+{
+    if (g_begun && !g_crashDir.empty()) processDeadRuns();
 }
 
 void End()
@@ -437,6 +451,12 @@ void SetScene(const char* scene)
     g_markDirty = true;
 }
 
+std::string Scene()
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_scene;
+}
+
 void SetForeground(bool foreground)
 {
     g_foreground = foreground;
@@ -458,9 +478,16 @@ void Beat(Thread t, bool running)
     if (t == Thread::Emu) g_emuRunning = running;
 }
 
-void RegisterRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize)
+void RegisterDs(int instance, melonDS::NDS* nds)
 {
-    CrashSignals::SetRam(instance, ram, ramSize, dtcm, dtcmSize);
+    if (!nds)
+    {
+        CrashSignals::SetRam(instance, nullptr, 0, nullptr, 0, nullptr, nullptr);
+        return;
+    }
+    static_assert(sizeof(nds->ARM9.R[0]) == sizeof(unsigned), "the handler reads the registers as unsigned");
+    CrashSignals::SetRam(instance, nds->MainRAM, std::min<melonDS::u32>(nds->MainRAMMask + 1, 0x400000), nds->ARM9.DTCM,
+                         nds->ARM9.DTCM ? 0x4000 : 0, nds->ARM9.R, &nds->ARM9.CPSR);
 }
 
 Pending PendingReport()

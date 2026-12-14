@@ -49,6 +49,8 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #endif
 #include "IronDebug.h"
 #include "CrashGuard.h"
+#include "DuoReport.h"
+#include "main.h"
 #include "IronStickGame.h"
 #include "IronEngine.h"
 #include "GameData.h"
@@ -2019,6 +2021,20 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const std::string why = CrashGuard::CrashNowCheck(kind);
             req->reply.set_value(why.empty() ? answer({{"kind", QString::fromStdString(kind)}}) : failure(QString::fromStdString(why)));
             if (why.empty()) CrashGuard::CrashNow(kind);
+        }
+        else if (cmd == "duoreport")
+        {
+            // Duotone crash reports' tests: a report folder ("dir"; default: write one now) made
+            // into a .duoreport with a note, as Send does (DuoReport.h)
+            std::string dir = c["dir"].toString().toStdString();
+            if (dir.empty()) dir = IronDebug::Report(instance, "manual", "requested by a test script");
+            DuoReport::About about{dir, c.contains("kind") ? c["kind"].toString().toStdString() : "manual",
+                                   c["note"].toString().toStdString(), emuDirectory.toStdString()};
+            std::string error;
+            const std::string path = dir.empty() ? std::string() : DuoReport::Make(about, error);
+            req->reply.set_value(path.empty() ? failure(QString::fromStdString(dir.empty() ? "no report written" : error))
+                                              : answer({{"path", QString::fromStdString(path)},
+                                                        {"summary", QString::fromStdString(DuoReport::SummaryJson(about))}}));
         }
         else if (cmd == "report")
         {

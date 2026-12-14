@@ -44,6 +44,8 @@ struct RamSlot
     std::size_t ramSize = 0;
     const void* dtcm = nullptr;
     std::size_t dtcmSize = 0;
+    const unsigned* regs = nullptr;   // r0-r15
+    const unsigned* cpsr = nullptr;
 };
 
 char g_runDir[1024];
@@ -71,6 +73,13 @@ struct Line
         int at = 2;
         while (k) b[at++] = digits[--k];
         b[at] = 0;
+        add(b);
+    }
+    void hex8(std::uint32_t v)   // eight digits, no 0x (IronDebug's regs.<n>.txt)
+    {
+        char b[9];
+        for (int k = 7; k >= 0; k--) { b[k] = "0123456789abcdef"[v & 15]; v >>= 4; }
+        b[8] = 0;
         add(b);
     }
     void dec(std::int64_t v)
@@ -150,6 +159,15 @@ void writeRam()
         dname[5] = wchar_t(L'0' + i);
         f = openIn(dname);
         if (f != INVALID_HANDLE_VALUE) { put(f, s.dtcm, s.dtcmSize); CloseHandle(f); }
+        if (!s.regs || !s.cpsr) continue;
+        wchar_t rname[16] = L"regs.0.txt";
+        rname[5] = wchar_t(L'0' + i);
+        f = openIn(rname);
+        if (f == INVALID_HANDLE_VALUE) continue;
+        Line l;
+        for (int k = 0; k < 16; k++) { l.add("r"); l.dec(k); l.add(" "); l.hex8(s.regs[k]); putLine(f, l); }
+        l.add("cpsr "); l.hex8(*s.cpsr); putLine(f, l);
+        CloseHandle(f);
     }
 }
 
@@ -336,6 +354,15 @@ void writeRam()
         dname[5] = char('0' + i);
         fd = openIn(dname);
         if (fd >= 0) { put(fd, s.dtcm, s.dtcmSize); close(fd); }
+        if (!s.regs || !s.cpsr) continue;
+        char rname[16] = "regs.0.txt";
+        rname[5] = char('0' + i);
+        fd = openIn(rname);
+        if (fd < 0) continue;
+        Line l;
+        for (int k = 0; k < 16; k++) { l.add("r"); l.dec(k); l.add(" "); l.hex8(s.regs[k]); putLine(fd, l); }
+        l.add("cpsr "); l.hex8(*s.cpsr); putLine(fd, l);
+        close(fd);
     }
 }
 
@@ -528,13 +555,16 @@ void NameThisThread(int which)
 #endif
 }
 
-void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize)
+void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize,
+            const unsigned* regs, const unsigned* cpsr)
 {
     if (instance < 0 || instance >= MaxPlayers) return;
     g_ram[instance].ram = nullptr;   // (a crash meanwhile skips it rather than reading half)
     g_ram[instance].ramSize = ramSize;
     g_ram[instance].dtcm = dtcm;
     g_ram[instance].dtcmSize = dtcmSize;
+    g_ram[instance].regs = regs;
+    g_ram[instance].cpsr = cpsr;
     g_ram[instance].ram = ram;
 }
 }  // namespace CrashSignals

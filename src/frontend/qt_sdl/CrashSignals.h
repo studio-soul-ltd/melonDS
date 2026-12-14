@@ -31,8 +31,10 @@ void Install(const char* runDir);
 void SetScene(const char* scene);
 // The thread calling this is the GUI (0) or the emulator (1) thread.
 void NameThisThread(int which);
-// Player `instance`'s memory (0-3; nullptr = gone): plain stores the handler reads.
-void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize);
+// Player `instance`'s memory (0-3; nullptr = gone) and its ARM9's r0-r15 and CPSR (`regs`, `cpsr`;
+// nullptr = not written): plain stores the handler reads.
+void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize,
+            const unsigned* regs, const unsigned* cpsr);
 }
 
 #endif
