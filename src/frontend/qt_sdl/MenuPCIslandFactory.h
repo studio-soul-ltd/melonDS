@@ -98,7 +98,6 @@ public:
     // pad's focus (-1: none); its ids and rects to `tappable` while `keep`
     void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
                QRectF clear, QRectF buildButton, int focusedId, bool keep, const Tappable& tappable);
-    QRectF shown() const { return shownRect; }
 
     // the control port: {shows ("build" / "machine"), page ("main" / "material" / "where" /
     // "carrier" / "pick_up"), machine, placing ({kind, size [w, d], moved} or null), pouch, facts
