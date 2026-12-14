@@ -202,7 +202,13 @@ Fields Collect(const std::string& dataDir, const std::string& gpu, const std::st
 std::string Text(const Fields& f)
 {
     std::string out;
-    for (const auto& [k, v] : f) out += k + ": " + v + "\n";
+    for (const auto& [k, v] : f)
+    {
+        out += k;
+        out += ": ";
+        out += v;
+        out += '\n';
+    }
     return out;
 }
 

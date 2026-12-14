@@ -713,12 +713,20 @@ int main(int argc, char** argv)
         // a game's crash or freeze while it runs (IronDebug::Watch): the same screen over the game,
         // the emulator paused until it closes
         CrashGuard::SetOfferHandler([win, fontDir](const std::string& folder, const std::string& kind) {
-            QMetaObject::invokeMethod(win, [win, fontDir, folder, kind] {
-                EmuThread* emu = win->getEmuInstance()->getEmuThread();
-                const bool wasRunning = emu->emuIsRunning();
-                if (wasRunning) emu->emuPause();
-                auto* page = new ReportPage(QString::fromStdString(folder), QString::fromStdString(kind), emuDirectory, fontDir, win);
-                QObject::connect(page, &ReportPage::closed, win, [emu, wasRunning] { if (wasRunning) emu->emuUnpause(); });
+            // (its body catches everything; clang-tidy still flags the lambda Qt moves into the event)
+            QMetaObject::invokeMethod(win, [win, fontDir, folder, kind] {   // NOLINT(bugprone-exception-escape)
+                try
+                {
+                    EmuThread* emu = win->getEmuInstance()->getEmuThread();
+                    const bool wasRunning = emu->emuIsRunning();
+                    if (wasRunning) emu->emuPause();
+                    auto* page = new ReportPage(QString::fromStdString(folder), QString::fromStdString(kind), emuDirectory, fontDir, win);
+                    QObject::connect(page, &ReportPage::closed, win, [emu, wasRunning] { if (wasRunning) emu->emuUnpause(); });
+                }
+                catch (...)   // (no screen: the report stays in its folder, offered at the next start)
+                {
+                    fprintf(stderr, "Duotone report page: can't show it\n");
+                }
             }, Qt::QueuedConnection);
         });
         const CrashGuard::Pending pending = CrashGuard::PendingReport();

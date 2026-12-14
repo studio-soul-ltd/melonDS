@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Duotone crash reports: the share sheet's files (DuotoneReports.share). Only the data folder's
+     debug/ (where the report folders and their .duoreport live: CrashGuard.cpp), nothing else. -->
+<paths>
+    <external-files-path name="reports" path="debug/" />
+</paths>

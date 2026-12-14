@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <chrono>
 #include <condition_variable>
 #include <ctime>
@@ -332,7 +333,7 @@ void processDeadRuns()
     {
         const std::string name = e.path().filename().string();
         if (!e.is_directory() || name.rfind("run-", 0) != 0 || e.path() == g_runDir) continue;
-        if (pidAlive(std::atol(name.c_str() + 4))) continue;   // (another app on this config, still running)
+        if (pidAlive(std::strtol(name.c_str() + 4, nullptr, 10))) continue;   // (another app on this config, still running)
         dead.push_back(e.path());
     }
     std::sort(dead.begin(), dead.end(), [](const fs::path& a, const fs::path& b) {
@@ -542,7 +543,7 @@ void EmuFrame(melonDS::NDS* nds)
     case Segv:
     {
         volatile int* volatile nowhere = nullptr;
-        *nowhere = 1;
+        *nowhere = 1;   // NOLINT(clang-analyzer-core.NullDereference): the crash asked for
         break;
     }
     case EmuFreeze:
@@ -572,7 +573,7 @@ std::string CrashNowCheck(const std::string& kind)
 void CrashNow(const std::string& kind)
 {
     // the GUI thread's ones wait 200 ms: the control port's answer goes out first
-    const auto onGui = [](std::function<void()> f) {
+    const auto onGui = [](const std::function<void()>& f) {
         QMetaObject::invokeMethod(qApp, [f] { QTimer::singleShot(200, f); }, Qt::QueuedConnection);
     };
     if (kind == "segv") g_emuAction = Segv;
@@ -584,3 +585,14 @@ void CrashNow(const std::string& kind)
     else if (kind == "exit") onGui([] { _exit(1); });
 }
 }  // namespace CrashGuard
+
+#ifdef __ANDROID__
+// The activity's onPause / onResume (android/package/src/com/duotone/melonds/DuotoneReports.java),
+// found by its name: called on Android's UI thread
+#include <jni.h>
+
+extern "C" JNIEXPORT void JNICALL Java_com_duotone_melonds_DuotoneReports_nativeForeground(JNIEnv*, jclass, jboolean foreground)
+{
+    CrashGuard::SetForeground(foreground == JNI_TRUE);
+}
+#endif

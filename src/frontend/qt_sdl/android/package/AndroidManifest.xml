@@ -74,5 +74,18 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/qtprovider_paths"/>
         </provider>
+
+        <!-- Duotone crash reports: the share sheet for a .duoreport (DuotoneReports.share), the
+             data folder's debug/ only (res/xml/duotone_reports.xml); Qt's own provider above is
+             left as it is -->
+        <provider
+            android:name="com.duotone.melonds.DuotoneReportsProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/duotone_reports"/>
+        </provider>
     </application>
 </manifest>
