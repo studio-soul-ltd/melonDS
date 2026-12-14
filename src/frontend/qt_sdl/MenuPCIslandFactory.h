@@ -54,7 +54,8 @@ public:
     // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
     // tapped), the machine card's buttons, the rows (the offers, the workers, the destinations,
     // the carriers: what the page shows), each route's Stop
-    enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, Rows = 50, RouteStops = 60 };
+    enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, MoreRoutes = 48,
+                 Rows = 50, RouteStops = 60 };
     static constexpr int RowsMax = 6, RoutesMax = 4;
     static bool owns(int id) { return id >= Panel && id < RouteStops + RoutesMax; }
 
@@ -77,7 +78,17 @@ public:
     // beside `at` (the page's pixels: where it was tapped). Either stops placing.
     void openBuild();
     void openMachine(qint64 id, QPointF at);
-    void close() { shows = Shows::Nothing; page = Page::Main; draft = {}; info = {}; askedRevision = -2; }
+    void close()
+    {
+        shows = Shows::Nothing;
+        page = Page::Main;
+        draft = {};
+        info = {};
+        askedRevision = -2;
+        rowsPainted.clear();
+        routesPainted.clear();
+        routeFirst = 0;
+    }
     void stopPlacing() { place = {}; }
     // B: a page back (to the machine card's main page), else closed; false: nothing was open
     bool back();
@@ -136,8 +147,8 @@ private:
     };
 
     QJsonObject machineInfo() const;
-    // the card's machine's routes (to it or from it), the first RoutesMax: its route rows
-    std::vector<QJsonObject> routesShown() const;
+    // the card's machine's routes (to it or from it), RoutesMax of them shown at a time
+    std::vector<QJsonObject> routesOf() const;
     // the rows of the page shown (as the store last said things), the page's line above them
     std::vector<Row> rows(const PcView& view);
     QString rowsTitle() const;
@@ -167,6 +178,9 @@ private:
         QRectF rect;
     };
     std::vector<Shown> rowsShown, buttonsShown;
+    std::vector<Row> rowsPainted;             // the rows as painted (a tap acts on these)
+    std::vector<QJsonObject> routesPainted;   // the routes as painted (their Stop)
+    int routeFirst = 0;                       // the first route shown (More moves it on)
 };
 }  // namespace PcPage
 

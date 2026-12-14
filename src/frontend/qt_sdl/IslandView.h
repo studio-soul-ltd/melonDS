@@ -88,6 +88,8 @@ struct Ask
     QSize pixels;               // the size to draw at (device pixels)
     QByteArray layout;          // duo_pocket_island_layout's JSON
     int layoutNumber = 0;       // moves on with each new layout: built again
+    QByteArray walks;           // duo_pocket_island_walks's JSON (where the carriers are now:
+    int walksNumber = 0;        // given to the island when its number moves on, and to each new one)
     QPointF pan;                // drags since the last tick (pixels; the ground under the finger follows)
     std::vector<Zoom> zooms;
     bool whole = false;         // the whole island again

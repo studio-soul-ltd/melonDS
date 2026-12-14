@@ -44,6 +44,9 @@ constexpr qint64 PoofWaitMs = 8000;
 constexpr qreal LookStep = 0.3, FollowMargin = 0.08;
 // a landing shows where it was put down within this (spot units: the island may nudge it)
 constexpr int LandsNear = 24;
+// where the carriers are is asked of the store this often (ticks: about twice a second; the
+// store's clock moves once a second: review B1)
+constexpr int WalkTicks = 30;
 
 // The picture (`pixels`: the size it was drawn for) in `area`: scaled to cover it, centred. The
 // window's own paint asks for its area's device pixels, so there it is the device pixel ratio and
@@ -75,6 +78,8 @@ void PcIsland::show(MenuHost& host)
     link = std::make_shared<PocketIsland::Link>(host.cartLease(), QDir::cleanPath(QString::fromStdString(host.dataDir()) + "/../shaders"));
     revision = -1;
     shownLayout.clear();
+    shownWalks.clear();
+    walkTicks = 0;
     card = -1;
     asked = {};   // (a new view answers from nothing)
     PocketIsland::Start(link);
@@ -110,6 +115,16 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         if (layout == shownLayout) layout.clear();
         else shownLayout = layout;
     }
+    // where the carriers are now (sent on only when it changed: each sending restarts their walks
+    // from the store's word)
+    QByteArray walks;
+    if (++walkTicks >= WalkTicks || !layout.isEmpty())
+    {
+        walkTicks = 0;
+        walks = host.storeWalks();
+        if (walks == shownWalks) walks.clear();
+        else shownWalks = walks;
+    }
     ways = view.onTheirWay();
     std::vector<quint32> faded;
     for (int key : ways) if (PcStore::isMember(key)) faded.push_back(PcStore::memberId(key));
@@ -124,6 +139,11 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         {
             link->ask.layout = std::move(layout);
             link->ask.layoutNumber = ++layoutNumber;
+        }
+        if (!walks.isEmpty())
+        {
+            link->ask.walks = std::move(walks);
+            link->ask.walksNumber++;
         }
         link->ask.faded = std::move(faded);
         const PocketIsland::Answer& a = link->answer;

@@ -1039,6 +1039,11 @@ QJsonObject MenuScreens::storeFactory()
     return keeper ? keeper->factory() : QJsonObject{};
 }
 
+QByteArray MenuScreens::storeWalks()
+{
+    return keeper ? keeper->walks() : QByteArray{};
+}
+
 QJsonObject MenuScreens::storeChange(const QJsonObject& change)
 {
     return keeper ? keeper->pcChange(change) : MenuHost::storeChange(change);

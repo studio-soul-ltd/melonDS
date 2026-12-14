@@ -91,14 +91,14 @@ void FactoryCards::tick(MenuHost& host, int storeRevision)
     if (info.isEmpty() || (shows == Shows::Machine && machineInfo().isEmpty())) close();   // (the island closed, the machine gone)
 }
 
-std::vector<QJsonObject> FactoryCards::routesShown() const
+std::vector<QJsonObject> FactoryCards::routesOf() const
 {
     std::vector<QJsonObject> out;
     const QJsonValue mine = double(machine);
     for (const auto& v : info["routes"].toArray())
     {
         const QJsonObject r = v.toObject();
-        if ((r["from"] == mine || r["to"] == mine) && int(out.size()) < RoutesMax) out.push_back(r);
+        if (r["from"] == mine || r["to"] == mine) out.push_back(r);
     }
     return out;
 }
@@ -257,10 +257,12 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
     if (!open() || info.isEmpty()) return Acted::Nothing;
     if (id >= Rows && id < Rows + RowsMax)
     {
-        std::vector<Row> rs = rows(view);
+        // (the rows as painted: a refresh since, which may sort them anew, doesn't change what a
+        // tap on one does: review N6)
         const size_t i = size_t(id - Rows);
-        if (i >= rs.size() || !rs[i].enabled) return Acted::Nothing;
-        return rs[i].choose(view);
+        if (i >= rowsPainted.size() || !rowsPainted[i].enabled) return Acted::Nothing;
+        const Row row = rowsPainted[i];
+        return row.choose(view);
     }
     if (shows != Shows::Machine) return Acted::Nothing;
     const QJsonObject m = machineInfo();
@@ -269,10 +271,10 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
     const double mid = double(machine);
     if (id >= RouteStops && id < RouteStops + RoutesMax)
     {
-        const std::vector<QJsonObject> routes = routesShown();
         const size_t n = size_t(id - RouteStops);
-        if (n >= routes.size()) return Acted::Nothing;
-        view.factory({Order("remove_route", {{"id", routes[n]["id"]}}), QString("The %1 isn't carried that way any more.").arg(routes[n]["name"].toString())});
+        if (n >= routesPainted.size()) return Acted::Nothing;
+        const QJsonObject r = routesPainted[n];
+        view.factory({Order("remove_route", {{"id", r["id"]}}), QString("The %1 isn't carried that way any more.").arg(r["name"].toString())});
         return Acted::Done;
     }
     switch (id)
@@ -302,6 +304,9 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
     }
     case PickUp:
         page = Page::PickUp;
+        return Acted::Done;
+    case MoreRoutes:
+        routeFirst += RoutesMax;
         return Acted::Done;
     case Yes:
         if (page != Page::PickUp) return Acted::Nothing;
@@ -413,6 +418,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     const QString title = rowsTitle();
     if (!title.isEmpty()) text(c.phone ? 14 : 13, t.text, title, page == Page::PickUp ? 2 : 1);
     const std::vector<Row> rs = rows(view);
+    if (p && keep) rowsPainted = rs;
     for (size_t i = 0; i < rs.size(); i++)
     {
         const QRectF b(in.left(), y, in.width(), bh);
@@ -431,7 +437,13 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
                 if (v.toObject()["id"] == e) return QString("the %1").arg(v.toObject()["name"].toString());
             return QString("?");
         };
-        for (const QJsonObject& r : routesShown())
+        // (RoutesMax at a time: More shows the next ones, review N7)
+        const std::vector<QJsonObject> all = routesOf();
+        if (routeFirst >= int(all.size())) routeFirst = 0;
+        const auto first = all.begin() + routeFirst;
+        const std::vector<QJsonObject> shownRoutes(first, first + std::min<int>(RoutesMax, int(all.end() - first)));
+        if (p && keep) routesPainted = shownRoutes;
+        for (const QJsonObject& r : shownRoutes)
         {
             const QString words = QString("%1: %2 → %3 · %4")
                                       .arg(r["name"].toString(), endName(r["from"]), endName(r["to"]), NameOf(view, r["carrier"]));
@@ -444,6 +456,15 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
             button(RouteStops + n, stop, "Stop", true, c.phone ? 14 : 12);
             y += bh + gapRow;
             n++;
+        }
+        if (int(all.size()) > RoutesMax)
+        {
+            const QString more = QString("More routes (%1–%2 of %3)")
+                                     .arg(routeFirst + 1)
+                                     .arg(routeFirst + int(shownRoutes.size()))
+                                     .arg(all.size());
+            button(MoreRoutes, QRectF(in.left(), y, in.width(), bh), more, true, c.phone ? 14 : 12);
+            y += bh + gapRow;
         }
         // Bring, Send, Move, Pick up
         y += c.u(4);

@@ -217,6 +217,12 @@ QJsonObject PocketKeeper::factory() const
     return answer ? DuoTakeJson(answer) : QJsonObject{};
 }
 
+QByteArray PocketKeeper::walks() const
+{
+    if (!handle) return {};
+    return DuoTake(duo_pocket_island_walks(handle, IronEngine::LoadedEngine()));
+}
+
 QJsonObject PocketKeeper::obstacle(int x, int z) const
 {
     if (!handle || x < 0 || z < 0 || x > 0xFFFF || z > 0xFFFF) return {};

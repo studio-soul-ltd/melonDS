@@ -55,6 +55,7 @@ private:
     DuoIsland* island = nullptr;    // the one drawn
     DuoIsland* next = nullptr;      // one loading from a newer layout
     int nextNumber = 0;
+    int walksNumber = 0;            // the Ask's walks last given to the island drawn (0: none yet)
     QElapsedTimer clock;
     QString lastDrawError;
 };
@@ -123,6 +124,7 @@ bool IslandGlView::takeNext(QSize size)
         duo_island_free(island);
     }
     island = next;
+    walksNumber = 0;   // (a new island: the latest walks again)
     next = nullptr;
     gpuReady = false;
     answer.layoutNumber = nextNumber;
@@ -177,6 +179,12 @@ void IslandGlView::tick()
     duo_island_select(island, ask.selected.data(), ask.selected.size());
     duo_island_swap(island, ask.swap.data(), ask.swap.size());
     duo_island_marker(island, ask.marker.place, ask.marker.x, ask.marker.z);
+    // where the carriers are, as the store runs them (review B1: no new layout for it)
+    if (!ask.walks.isEmpty() && ask.walksNumber != walksNumber)
+    {
+        duo_island_walks(island, ask.walks.constData());
+        walksNumber = ask.walksNumber;
+    }
     // (a poof stays asked till it reaches the island drawn here: the page asks once this island
     // shows the Pokemon where it landed)
     if (ask.poof != 0 && ask.poof != answer.poofNumber)

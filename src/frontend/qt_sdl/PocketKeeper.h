@@ -125,6 +125,9 @@ public:
     // What the island's factory shows (duo_pocket_factory's JSON: the pouch, what can be built,
     // the machines, the routes, who could carry; empty: closed). Emulator thread.
     QJsonObject factory() const;
+    // Where every route's carrier is now (duo_pocket_island_walks's JSON, for the island view;
+    // empty: no store). Emulator thread.
+    QByteArray walks() const;
     // The island's clock moved on for what the player did (0 a battle won, 1 a dungeon room, 2 a
     // Gym won: duo_pocket_play). False when refused (closed, an unknown `what`). Emulator thread.
     bool play(int what);
