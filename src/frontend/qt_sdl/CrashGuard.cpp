@@ -210,11 +210,17 @@ void watchdogTick()
           << stampNow("%Y-%m-%dT%H:%M:%SZ") << "\n";
         writeWhole(freeze, f.str());
         flushEvents();
+        CrashSignals::WriteRamNow();   // (where the game was when it stopped)
         fprintf(stderr, "Duotone crash guard: the %s thread has been silent for %lld s\n", who, silentMs / 1000);
     }
     else if (!who && marked)
     {
-        fs::remove(freeze, ec);   // it came back: not a freeze after all
+        fs::remove(freeze, ec);   // it came back: not a freeze after all (nor its memory)
+        for (const auto& e : fs::directory_iterator(g_runDir, ec))
+        {
+            const std::string n = e.path().filename().string();
+            if (n.rfind("ram.", 0) == 0 || n.rfind("dtcm.", 0) == 0 || n.rfind("regs.", 0) == 0) fs::remove(e.path(), ec);
+        }
         fprintf(stderr, "Duotone crash guard: it answers again\n");
     }
 }

@@ -525,6 +525,11 @@ void Install(const char* runDir)
 #endif
 }
 
+void WriteRamNow()
+{
+    writeRam();
+}
+
 void SetScene(const char* scene)
 {
     std::size_t n = std::strlen(scene);

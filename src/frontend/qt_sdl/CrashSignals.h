@@ -31,6 +31,9 @@ void Install(const char* runDir);
 void SetScene(const char* scene);
 // The thread calling this is the GUI (0) or the emulator (1) thread.
 void NameThisThread(int which);
+// Each registered player's RAM, DTCM and registers into the run's folder now, as the handler
+// writes them (the freeze watchdog: the app is hung, its memory still readable).
+void WriteRamNow();
 // Player `instance`'s memory (0-3; nullptr = gone) and its ARM9's r0-r15 and CPSR (`regs`, `cpsr`;
 // nullptr = not written): plain stores the handler reads.
 void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize,

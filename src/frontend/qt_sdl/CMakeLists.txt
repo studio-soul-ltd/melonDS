@@ -100,6 +100,8 @@ set(SOURCES_QT_SDL
     CrashSignals.cpp
     DeviceInfo.cpp
     DuoReport.cpp
+    ReportSender.cpp
+    ReportPage.cpp
     IronControl.cpp
     IronPatch.cpp
     SaveSelect.cpp

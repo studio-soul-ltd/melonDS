@@ -62,6 +62,7 @@
 #include "IronPatch.h"
 #include "FirstStart.h"
 #include "CrashGuard.h"
+#include "ReportPage.h"
 #include "IronEngine.h"
 #include <QFileInfo>
 #include <QDirIterator>
@@ -660,49 +661,78 @@ int main(int argc, char** argv)
 
         // Duotone: a player's app (it has a bundle: the APK, make release's packages) makes its game
         // and files from the player's Black 2 (FirstStart.h), then starts it straight away; a
-        // developer's build takes the ROM from the command line as before
-        QStringList ironRom = dsfile;
-        bool ironBoot = options->boot;
+        // developer's build takes the ROM from the command line as before. The last run's crash
+        // report comes first, when there is one (ReportPage.h): the game starts when it closes.
 #ifdef __ANDROID__
         IronPrepareEngineData(emuDirectory);
 #endif
-        const QString ironBundle = ironRom.isEmpty() ? FirstStart::BundleDir() : QString();
+        const QString ironBundle = dsfile.isEmpty() ? FirstStart::BundleDir() : QString();
         if (!ironBundle.isEmpty()) FirstStart::CopyBundle(emuDirectory, ironBundle);   // (before the engine loads its data)
         // battles on the engine (Settings → Game, default on; IRON_ENGINE_BATTLES=0 / 1 wins)
         IronEngine::UseSetting(IronEngineBattlesSetting());
-        if (!ironBundle.isEmpty() && FirstStart::Ready(emuDirectory, ironBundle))
-        {
-            ironRom = {FirstStart::RomPath(emuDirectory)};
-            ironBoot = true;
-        }
-        else if (!ironBundle.isEmpty())
-        {
-            auto* first = new FirstStart(emuDirectory, ironBundle, win);
-            QObject::connect(first, &FirstStart::ready, win, [win](const QString& rom) { win->preloadROMs({rom}, {}, true); });
-        }
+        // where the pixel font is before a game runs: the bundle's copy, else beside a developer's ROM
+        const QString fontDir = dsfile.isEmpty() ? emuDirectory + "/assets" : QFileInfo(dsfile[0]).absolutePath() + "/../assets";
+        const bool fullscreen = options->fullscreen, bootOption = options->boot;
+        auto bootGame = [=]() {
+            QStringList ironRom = dsfile;
+            bool ironBoot = bootOption;
+            if (!ironBundle.isEmpty() && FirstStart::Ready(emuDirectory, ironBundle))
+            {
+                ironRom = {FirstStart::RomPath(emuDirectory)};
+                ironBoot = true;
+            }
+            else if (!ironBundle.isEmpty())
+            {
+                auto* first = new FirstStart(emuDirectory, ironBundle, win);
+                QObject::connect(first, &FirstStart::ready, win, [win](const QString& rom) { win->preloadROMs({rom}, {}, true); });
+            }
 #ifdef __ANDROID__
-        else if (ironRom.isEmpty() && QFile::exists(emuDirectory + "/build/Duotone.nds"))   // (a developer's push)
-        {
-            ironRom = {emuDirectory + "/build/Duotone.nds"};
-            ironBoot = true;
-        }
-        win->preloadROMs(ironRom, gbafile, ironBoot);
-        win->showFullScreen();   // hides Android's status and navigation bars
+            else if (ironRom.isEmpty() && QFile::exists(emuDirectory + "/build/Duotone.nds"))   // (a developer's push)
+            {
+                ironRom = {emuDirectory + "/build/Duotone.nds"};
+                ironBoot = true;
+            }
+            win->preloadROMs(ironRom, gbafile, ironBoot);
 #else
-        win->preloadROMs(ironRom, gbafile, ironBoot);
-        // Duotone co-op on one machine (make coop-play): a second player in a second window
-        // of this melonDS, with the same ROM; it saves to <ROM>.sav.2 (melonDS's own rule for a
-        // second instance), so the two saves stay apart
-        if (qEnvironmentVariableIsSet("IRON_COOP_PAIR") && !dsfile.isEmpty() && createEmuInstance())
-        {
-            MainWindow* win2 = emuInstances[1]->getMainWindow();
-            win2->preloadROMs(dsfile, {}, true);
-            win2->move(win->x() + win->width() / 2 + 40, win->y() + 40);   // offset so both are visible
-        }
+            win->preloadROMs(ironRom, gbafile, ironBoot);
+            // Duotone co-op on one machine (make coop-play): a second player in a second window
+            // of this melonDS, with the same ROM; it saves to <ROM>.sav.2 (melonDS's own rule for a
+            // second instance), so the two saves stay apart
+            if (qEnvironmentVariableIsSet("IRON_COOP_PAIR") && !dsfile.isEmpty() && createEmuInstance())
+            {
+                MainWindow* win2 = emuInstances[1]->getMainWindow();
+                win2->preloadROMs(dsfile, {}, true);
+                win2->move(win->x() + win->width() / 2 + 40, win->y() + 40);   // offset so both are visible
+            }
 #endif
-
-        if (options->fullscreen)
-            win->toggleFullscreen();
+            if (fullscreen) win->toggleFullscreen();
+        };
+#ifdef __ANDROID__
+        win->showFullScreen();   // hides Android's status and navigation bars
+#endif
+        // a game's crash or freeze while it runs (IronDebug::Watch): the same screen over the game,
+        // the emulator paused until it closes
+        CrashGuard::SetOfferHandler([win, fontDir](const std::string& folder, const std::string& kind) {
+            QMetaObject::invokeMethod(win, [win, fontDir, folder, kind] {
+                EmuThread* emu = win->getEmuInstance()->getEmuThread();
+                const bool wasRunning = emu->emuIsRunning();
+                if (wasRunning) emu->emuPause();
+                auto* page = new ReportPage(QString::fromStdString(folder), QString::fromStdString(kind), emuDirectory, fontDir, win);
+                QObject::connect(page, &ReportPage::closed, win, [emu, wasRunning] { if (wasRunning) emu->emuUnpause(); });
+            }, Qt::QueuedConnection);
+        });
+        const CrashGuard::Pending pending = CrashGuard::PendingReport();
+        bool showPending = pending.any();
+#ifndef IRON_RELEASE
+        if (qEnvironmentVariable("IRON_REPORT_PAGE") == "0") showPending = false;   // (test windows: not at start)
+#endif
+        if (showPending)
+        {
+            auto* page = new ReportPage(QString::fromStdString(pending.folder), QString::fromStdString(pending.kind), emuDirectory,
+                                        fontDir, win);
+            QObject::connect(page, &ReportPage::closed, win, bootGame);
+        }
+        else bootGame();
     }
 
     int ret = melon.exec();
