@@ -17,6 +17,8 @@
 #include "NDSCart.h"
 #include "PanelStyle.h"
 #include "RouteDex.h"
+#include "UnownFlock.h"
+#include "UnownFlock.h"
 
 using namespace melonDS;
 using namespace PanelStyle;   // (Duo: the Duotone look's colours)
@@ -42,6 +44,13 @@ const int FlashMs = 350, ShakeMs = 1000, ColourFromMs = 120, ColourToMs = 650;
 const double FlashAlpha = 0.45, ShakeHeight = 0.018, ShakeDecayMs = 420;
 // the mist: its body (Dim) at most this opaque, the vignette (Edge) at the window's edges
 const double MistBody = 0.62, MistEdge = 0.55;
+// the Unown round the boss: how many, how fast (rad / s), the ellipse against the sprite's size
+// (across, up and down: seen from a little above), each Unown's height against the sprite's
+const int VortexCount = 40;
+const double VortexSpin = 2.2, VortexAcross = 0.78, VortexDepth = 0.26, VortexUnown = 0.13;
+// the roar throws them outward this far (times their ring) and they fade over VortexGoneMs
+const double VortexBurst = 1.6;
+const int VortexGoneMs = 900;
 }
 
 void RevealScreen::load(const std::string& romDir)
@@ -89,6 +98,8 @@ RevealScreen::Look RevealScreen::look(qint64 ms) const
     case Mist:
         l.mist = EaseOut(t / 900);
         l.shape = 0.85 * EaseInOut((t - 350) / 900);
+        l.vortex = 0.85 * EaseInOut((t - 500) / 900);
+        l.spread = 1.15 - 0.15 * EaseInOut(t / MistMs);   // (closing in)
         break;
     case Rush:
         l.mist = 1;
@@ -96,6 +107,7 @@ RevealScreen::Look RevealScreen::look(qint64 ms) const
         else if (t < RushBackMs) l.zoom = RushZoom;
         else l.zoom = RushZoom - (RushZoom - 1) * EaseInOut((t - RushBackMs) / (RushEndMs - RushBackMs));
         l.shape = 0.85 + 0.15 * (l.zoom - 1) / (RushZoom - 1);
+        l.vortex = 1;
         break;
     case Roar:
     {
@@ -103,6 +115,8 @@ RevealScreen::Look RevealScreen::look(qint64 ms) const
         l.shape = 1;
         l.dark = 1 - EaseInOut((t - ColourFromMs) / (ColourToMs - ColourFromMs));
         l.flash = t < FlashMs ? FlashAlpha * (1 - t / FlashMs) : 0;
+        l.vortex = 1 - EaseInOut((t - 200) / VortexGoneMs);
+        l.spread = 1 + VortexBurst * EaseOut(t / 700);
         if (t < ShakeMs)
         {
             // a deterministic wobble (the same on every device and in a video), decaying
@@ -160,6 +174,27 @@ void RevealScreen::paintMist(QPainter& p, const QRectF& r, double strength, qint
     p.fillRect(r, v);
 }
 
+void RevealScreen::paintVortex(QPainter& p, const QRectF& at, bool front, double strength, double spread, qint64 nowMs) const
+{
+    if (strength <= 0 || !flock.ready()) return;
+    const QPointF mid = at.center();
+    const qreal rx = at.width() * VortexAcross * spread, ry = at.height() * VortexDepth * spread;
+    const qreal h = at.height() * VortexUnown;
+    const double t = (nowMs - shownAt) / 1000.0;
+    for (int i = 0; i < VortexCount; i++)
+    {
+        DuoPaint::Rng r{0xD1A16AULL * 2654435761u + unsigned(i) * 40503u};   // (the same on every device)
+        const double a = r(0, 2 * M_PI) + VortexSpin * r(0.8, 1.2) * t;
+        const double s = std::sin(a), c = std::cos(a);
+        if ((s > 0) != front) continue;   // (the near half in front of the boss)
+        const double ring = r(0.75, 1.25);
+        const QPointF pos(mid.x() + rx * ring * c, mid.y() + ry * ring * s + h * r(-1.2, 1.2));
+        const UnownFlock::Look look = s > 0.3 ? UnownFlock::Near : s < -0.3 ? UnownFlock::Far : UnownFlock::Mid;
+        const double alpha = strength * (look == UnownFlock::Near ? 0.95 : look == UnownFlock::Mid ? 0.8 : 0.5);
+        flock.paint(p, pos, h * (0.85 + 0.3 * std::max(0.0, s)), int(r(0, 1000)), look, nowMs, int(r(0, 360)), alpha);
+    }
+}
+
 void RevealScreen::paint(QPainter& p, const AppView& v)
 {
     drawn = QRectF();
@@ -187,11 +222,13 @@ void RevealScreen::paint(QPainter& p, const AppView& v)
         QRectF at(feet.x() + front.box.left() * k / dpr, feet.y() + front.box.top() * k / dpr, w, h);
         const QPointF mid = at.center();
         at = QRectF(mid.x() - w * l.zoom / 2, mid.y() - h * l.zoom / 2, w * l.zoom, h * l.zoom);
+        paintVortex(p, at, false, l.vortex, l.spread, now);   // (the far half, behind it)
         p.setOpacity(l.shape);
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);
         // (not cached: the tint changes during the roar only, ~0.5 s, on one sprite)
         p.drawImage(at, l.dark > 0 ? DuoPaint::Tinted(img, Duo::Edge, l.dark) : img);
         p.setOpacity(1);
+        paintVortex(p, at, true, l.vortex, l.spread, now);    // (the near half, in front)
         drawn = at;
     }
     if (l.flash > 0) p.fillRect(bleed, WithAlpha(Duo::Pastel, l.flash));

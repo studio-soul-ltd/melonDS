@@ -31,7 +31,9 @@
 #include "StatTraining.h"
 #include "RouteDex.h"
 #include "PlaceBanner.h"
+#include "FieldSwarm.h"
 #include "RevealScreen.h"
+#include "UnownFlock.h"
 #include "IronCoop.h"
 #include "TextUI.h"
 #include "TeamPreview.h"
@@ -395,6 +397,7 @@ public:
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
     QJsonObject revealState() { std::lock_guard<std::mutex> lock(mutex); return reveal.state(); }   // control state.reveal (RevealScreen.h)
+    QJsonObject swarmState() { std::lock_guard<std::mutex> lock(mutex); return swarm.state(); }     // control state.swarm (FieldSwarm.h)
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
     // control port test_wild with list / mine: as the list's Fight / As mine buttons (fast start too)
@@ -561,7 +564,9 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
-    RevealScreen reveal{*this, routeDex};   // a boss revealed in the mist (RevealScreen.h)
+    UnownFlock unownFlock;                  // the Unown the swarm and the reveal draw (UnownFlock.h)
+    RevealScreen reveal{*this, routeDex, unownFlock};   // a boss revealed in the mist (RevealScreen.h)
+    FieldSwarm swarm{*this, routeDex, unownFlock, reveal};   // Unown streaming round a boss's ruin (FieldSwarm.h)
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
@@ -582,6 +587,7 @@ private:
         &championBack,        // 6  Bianca's demo: the spotlight (draw only)
         &battle,              // 7  the battle panel (with its level-up card)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
+        &swarm,               // 7b Unown streaming round a boss's ruin (draw only; under the text box)
         &textBox,             // 8  the game's text windows
         &routeDexScreen,      // 9  the route Pokedex: the old NEW toast, Select + L
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
@@ -617,7 +623,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &reveal};
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &reveal, &swarm};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard};
 };

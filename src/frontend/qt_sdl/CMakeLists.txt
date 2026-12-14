@@ -93,6 +93,8 @@ set(SOURCES_QT_SDL
     IronFx.cpp
     IronLeave.cpp
     RevealScreen.cpp
+    FieldSwarm.cpp
+    UnownFlock.cpp
     IronStick.cpp
     IronCoop.cpp
     IronEngine.cpp

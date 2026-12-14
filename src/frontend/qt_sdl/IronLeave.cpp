@@ -8,6 +8,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "FieldPlace.h"
 #include "IronDebug.h"
 #include "IronFx.h"
 #include "NDS.h"
@@ -26,14 +27,6 @@ constexpr u32 VarStyle = 0x406B, VarX = 0x406C, VarZ = 0x406D, VarH = 0x406E;
 struct Style { int hideAt, length; const char* sound; };
 const Style Styles[3] = {{0, 0, nullptr}, {16, 48, "SEQ_SE_W100_01"}, {18, 45, "SEQ_SE_W250_UZUSHIO"}};
 
-// The trainer's sprite on the top screen, from the co-op name tag's fit (AppShell::paintCoop):
-// the player's head at (127.5, 72.5) DS pixels, 13.5 pixels a tile across on the player's row,
-// x = 13.5 dx (1 + 0.037 dz), y = 13.5 dz + 0.6 dz^2 (measured at 16:9; a wider screen fits more
-// tiles across). A tile of height lifts the sprite ~12 pixels (the camera looks down at ~60
-// degrees). The sprite's middle is ~6 pixels under the head mark, ~26 pixels tall on the
-// player's row. (Tune in game: docs/MAP_STUDIO.md "Trainers who leave".)
-constexpr float HeadX = 127.5f, HeadY = 72.5f, TilePx = 13.5f, BodyDown = 6.0f, BodyPx = 26.0f, LiftPx = 12.0f;
-
 std::mutex lock;
 u16 lastStyle = 0;
 bool haveTest = false;
@@ -45,20 +38,11 @@ u32 Rd32(NDS* nds, u32 a) { u32 v; std::memcpy(&v, nds->MainRAM + (a & nds->Main
 u16 Rd16(NDS* nds, u32 a) { u16 v; std::memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 2); return v; }
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
-void Place(float dx, float dz, float dh, float topAspect, float& x, float& y, float& size)
-{
-    const float across = topAspect > 0.1f ? (16.0f / 9.0f) / topAspect : 1.0f;
-    const float persp = 1.0f + 0.037f * dz;
-    x = HeadX + TilePx * across * dx * persp;
-    y = HeadY + TilePx * dz + 0.6f * dz * dz - LiftPx * dh + BodyDown * persp;
-    size = BodyPx * persp;
-}
-
 void Begin(int style, float dx, float dz, float dh, float topAspect, const char* why)
 {
     if (style < 1 || style > 2) return;
     float x, y, size;
-    Place(dx, dz, dh, topAspect, x, y, size);
+    FieldPlace::Place(dx, dz, dh, topAspect, x, y, size);   // (the trainer's sprite on the top screen: FieldPlace.h)
     const Style& st = Styles[style];
     IronFx::StartLeave(style, x, y, size, st.length / 30.0f, float(st.hideAt) / st.length);
     char buf[200];
@@ -113,8 +97,8 @@ void Frame(NDS* nds, u32 ps, bool field, float topAspect)
     {
         // the player's place in tiles (fx32: tile = >> 16), the trainer's tile middle and its
         // ground (1/16 tiles)
-        const float px = s32(Rd32(nds, ps + 4)) / 65536.0f, ph = s32(Rd32(nds, ps + 8)) / 65536.0f,
-                    pz = s32(Rd32(nds, ps + 0xC)) / 65536.0f;
+        float px = 0, pz = 0, ph = 0;
+        FieldPlace::Player(nds, ps, px, pz, ph);
         const float tx = var(VarX) + 0.5f, tz = var(VarZ) + 0.5f, th = s16(var(VarH)) / 16.0f;
         Begin(style, tx - px, tz - pz, th - ph, topAspect, "game");
     }

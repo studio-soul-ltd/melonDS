@@ -39,6 +39,7 @@
 #include "types.h"
 
 class RouteDex;
+class UnownFlock;
 
 class RevealScreen : public AppScreen
 {
@@ -49,7 +50,11 @@ public:
     // roar's is its own animation's; the script waits for the cry, which is longer)
     static constexpr int MistMs = 1600, RushMs = 1200, RoarMs = 1100, ClearMs = 1000;
 
-    RevealScreen(AppShellHost& host, RouteDex& routeDex) : host(host), routeDex(routeDex) {}
+    RevealScreen(AppShellHost& host, RouteDex& routeDex, UnownFlock& flock) : host(host), routeDex(routeDex), flock(flock) {}
+
+    // what plays now (the boss swarm sways with it: FieldSwarm.h)
+    int phaseNow() const { return phase; }
+    qint64 phaseMs() const { return phase == None ? 0 : host.clock().nowMs() - phaseAt; }
 
     // --- AppScreen ---
     const char* name() const override { return "reveal"; }
@@ -76,12 +81,18 @@ private:
         double flash = 0;      // the roar's pale flash
         double shake = 0;      // the roar's shake, in fractions of the window's height (signed, x)
         double shakeY = 0;
+        double vortex = 0;     // the Unown round it: how many show (0-1)
+        double spread = 1;     // ... and how wide they fly
     };
     Look look(qint64 ms) const;
     void paintMist(QPainter& p, const QRectF& r, double strength, qint64 nowMs) const;
+    // the vortex of Unown round the boss's sprite `at` (window pixels): its far half (front =
+    // false, drawn before the boss) or its near half (after), `strength` 0-1, `spread` its size
+    void paintVortex(QPainter& p, const QRectF& at, bool front, double strength, double spread, qint64 nowMs) const;
 
     AppShellHost& host;
     RouteDex& routeDex;
+    UnownFlock& flock;                // the Unown streaming round the boss in the mist (UnownFlock.h)
     bool loaded = false;
     PokeSprite sprites;
     PokeSprite::Anim front, back;   // (back unused: render() makes both)
