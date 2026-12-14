@@ -48,6 +48,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "GPU3D_OpenGL.h"
 #endif
 #include "IronDebug.h"
+#include "CrashGuard.h"
 #include "IronStickGame.h"
 #include "IronEngine.h"
 #include "GameData.h"
@@ -2008,6 +2009,16 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             inst->fastForwardFPS = c["fps"].toDouble(240);
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "crash_now")
+        {
+            // Duotone crash reports' tests (Duotone docs/CRASH_REPORTS.md "The developer's crash now
+            // switch"; tools/debug/crash_paths.py): one way of dying, taken at the next frame or on
+            // the GUI thread. The reply comes first (the app may be gone a moment later).
+            const std::string kind = c["kind"].toString().toStdString();
+            const std::string why = CrashGuard::CrashNowCheck(kind);
+            req->reply.set_value(why.empty() ? answer({{"kind", QString::fromStdString(kind)}}) : failure(QString::fromStdString(why)));
+            if (why.empty()) CrashGuard::CrashNow(kind);
         }
         else if (cmd == "report")
         {

@@ -96,6 +96,8 @@ set(SOURCES_QT_SDL
     IronCoop.cpp
     IronEngine.cpp
     IronDebug.cpp
+    CrashGuard.cpp
+    CrashSignals.cpp
     IronControl.cpp
     IronPatch.cpp
     SaveSelect.cpp
@@ -183,6 +185,20 @@ if (IRON_RELEASE)
     list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp)
 endif()
 
+# Duotone: the app's version (emulator/android/build.sh and the release scripts: DUOTONE_VERSION
+# X.Y.Z, Android's code X*10000+Y*100+Z) and the fork's commit at configure time, both for crash
+# reports' version.txt (CrashGuard, Duotone docs/CRASH_REPORTS.md); the commit is as of the last
+# cmake run (a release build always configures fresh)
+if(NOT DUOTONE_VERSION_NAME)
+    set(DUOTONE_VERSION_NAME "0.1.0")
+    set(DUOTONE_VERSION_CODE 100)
+endif()
+execute_process(COMMAND git rev-parse --short=12 HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE DUOTONE_FORK_REV OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT DUOTONE_FORK_REV)
+    set(DUOTONE_FORK_REV "unknown")
+endif()
+
 option(USE_QT6 "Use Qt 6 instead of Qt 5" ON)
 
 if (USE_QT6)
@@ -226,11 +242,6 @@ if (ANDROID)
     list(APPEND SOURCES_QT_SDL android/sdl_shim.cpp android/aac_stub.cpp AndroidGLView.cpp)
     # the OpenGL renderer runs on OpenGL ES 3 (its desktop-only calls under MELONDS_GLES)
     target_compile_definitions(core PUBLIC MELONDS_GLES)
-    # the app's version (emulator/android/build.sh: DUOTONE_VERSION X.Y.Z, code X*10000+Y*100+Z)
-    if(NOT DUOTONE_VERSION_NAME)
-        set(DUOTONE_VERSION_NAME "0.1.0")
-        set(DUOTONE_VERSION_CODE 100)
-    endif()
     # the package id (emulator/android/build.sh: DUOTONE_ANDROID_PACKAGE): another one installs a test
     # app beside the player's, with its own data folder (the Java classes keep com.duotone.melonds)
     set(IRON_ANDROID_PACKAGE "com.duotone.melonds" CACHE STRING "the Android app's package id")
@@ -363,6 +374,8 @@ else()
     target_link_libraries(melonDS PRIVATE PkgConfig::SDL2 PkgConfig::LibArchive PkgConfig::Zstd PkgConfig::Faad)
 endif()
 target_link_libraries(melonDS PRIVATE ${QT_LINK_LIBS} ${CMAKE_DL_LIBS})
+
+target_compile_definitions(melonDS PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}" DUOTONE_FORK_REV="${DUOTONE_FORK_REV}")
 
 if (IRON_RELEASE)
     target_compile_definitions(melonDS PRIVATE IRON_RELEASE=1)

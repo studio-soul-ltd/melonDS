@@ -41,6 +41,7 @@
 #include <QProcessEnvironment>
 #include <QCommandLineParser>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QSurfaceFormat>
 #include <QDir>
 #include <QFile>
@@ -60,6 +61,7 @@
 #include "main.h"
 #include "IronPatch.h"
 #include "FirstStart.h"
+#include "CrashGuard.h"
 #include "IronEngine.h"
 #include <QFileInfo>
 #include <QDirIterator>
@@ -554,6 +556,12 @@ int main(int argc, char** argv)
     }
 #endif
     pathInit();
+    // Duotone crash reports (CrashGuard.h, Duotone docs/CRASH_REPORTS.md): this run's mark, the
+    // native crash handler and the watchdog; the last run's death made into a report
+    CrashGuard::Begin(emuDirectory.toStdString(), DUOTONE_APP_VERSION);
+    QTimer crashGuardBeat;   // the GUI thread's sign of life for the watchdog
+    QObject::connect(&crashGuardBeat, &QTimer::timeout, [] { CrashGuard::Beat(CrashGuard::Thread::Gui); });
+    crashGuardBeat.start(1000);
 
     CLI::CommandLineOptions* options = CLI::ManageArgs(melon);
 
@@ -710,5 +718,6 @@ int main(int argc, char** argv)
     Config::Save();
 
     SDL_Quit();
+    CrashGuard::End();   // a clean quit: no report next time
     return ret;
 }

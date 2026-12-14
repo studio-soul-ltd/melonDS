@@ -18,6 +18,7 @@
 
 #include "NDS.h"
 #include "GPU.h"
+#include "CrashGuard.h"
 #include "IronEngine.h"
 #include "IronFx.h"
 
@@ -35,11 +36,19 @@ struct Instance
     bool crashReported = false;
     int screenFrames = 0;        // frames the master brightness has been at full white / black
     bool screenReported = false;
+    u32 lastHalts = 0;           // the ARM9's HaltCount at the last frame
+    int haltlessFrames = 0;      // frames in a row it didn't halt (the game froze: GameFreezeFrames)
+    bool freezeReported = false;
 };
+
+// 10 s of game time with no halt to wait for a frame (a DS game halts every frame)
+const int GameFreezeFrames = 600;
 
 std::mutex g_mutex;
 std::deque<std::string> g_events;          // the recorder, oldest first
 const size_t MaxEvents = 20000;
+unsigned long long g_eventsTotal = 0;      // lines ever recorded (the flusher's position: TakeNewLines)
+unsigned long long g_eventsFlushed = 0;
 std::map<int, Instance> g_instances;
 std::map<std::string, std::chrono::steady_clock::time_point> g_lastReport;   // per reason
 std::string g_dir;
@@ -81,10 +90,18 @@ const char* modeName(u32 cpsr)
 void RegisterInstance(int instance, NDS* nds, const std::string& name)
 {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!nds) { g_instances.erase(instance); return; }
+    if (!nds)
+    {
+        g_instances.erase(instance);
+        CrashGuard::RegisterRam(instance, nullptr, 0, nullptr, 0);
+        return;
+    }
     Instance& in = g_instances[instance];
     in.nds = nds;
     in.name = name;
+    // the crash handler writes these raw if the app itself crashes (CrashSignals.h)
+    CrashGuard::RegisterRam(instance, nds->MainRAM, std::min<u32>(nds->MainRAMMask + 1, 0x400000), nds->ARM9.DTCM,
+                            nds->ARM9.DTCM ? 0x4000 : 0);
 }
 
 void SetFrame(int instance, u32 frame)
@@ -95,8 +112,25 @@ void SetFrame(int instance, u32 frame)
 
 void SetReportDir(const std::string& dir)
 {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_dir = dir;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_dir = dir;
+    }
+    CrashGuard::SetReportDir(dir);
+}
+
+bool TakeNewLines(std::string& out)
+{
+    std::unique_lock<std::mutex> lock(g_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return false;
+    const unsigned long long fresh = std::min<unsigned long long>(g_eventsTotal - g_eventsFlushed, g_events.size());
+    for (size_t i = g_events.size() - size_t(fresh); i < g_events.size(); i++)
+    {
+        out += g_events[i];
+        out += '\n';
+    }
+    g_eventsFlushed = g_eventsTotal;
+    return true;
 }
 
 void Event(int instance, const char* category, const char* fmt, ...)
@@ -112,6 +146,7 @@ void Event(int instance, const char* category, const char* fmt, ...)
     snprintf(line, sizeof line, "%9.3f f%-7u %-3s %-6s %s", secondsSinceStart(), it != g_instances.end() ? it->second.frame : 0,
              nameOf(instance).c_str(), category, text);
     g_events.emplace_back(line);
+    g_eventsTotal++;
     if (g_events.size() > MaxEvents) g_events.pop_front();
 }
 
@@ -217,7 +252,8 @@ std::string Report(int instance, const std::string& reason, const std::string& d
 
 void Watch(int instance, NDS* nds)
 {
-    bool crash = false, screen = false;
+    bool crash = false, screen = false, freeze = false;
+    std::string freezeDetail;
     std::string detail;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -242,8 +278,36 @@ void Watch(int instance, NDS* nds)
             screen = true;
             detail = top.white >= 16 ? "the screen has been white for 15 s" : "the screen has been black for 15 s";
         }
+        // the game froze: its CPU hasn't halted to wait for a frame for GameFreezeFrames (a crashed
+        // CPU doesn't halt either: that is the crash report's, not this one's)
+        if (nds->ARM9.HaltCount != in.lastHalts)
+        {
+            in.lastHalts = nds->ARM9.HaltCount;
+            in.haltlessFrames = 0;
+            in.freezeReported = false;
+        }
+        else if (++in.haltlessFrames == GameFreezeFrames && !in.freezeReported && !in.crashReported)
+        {
+            in.freezeReported = true;
+            freeze = true;
+            char b[160];
+            snprintf(b, sizeof b, "the game froze: its CPU hasn't waited for a frame for %d frames (pc %08x, lr %08x)",
+                     GameFreezeFrames, nds->ARM9.R[15], nds->ARM9.R[14]);
+            freezeDetail = b;
+        }
     }
-    if (crash) { Event(instance, "debug", "%s", detail.c_str()); Report(instance, "crash", detail); }
+    if (crash)
+    {
+        Event(instance, "debug", "%s", detail.c_str());
+        const std::string dir = Report(instance, CrashGuard::Kind::GameCrash, detail);
+        if (!dir.empty()) CrashGuard::Offer(dir, CrashGuard::Kind::GameCrash);
+    }
     if (screen) { Event(instance, "debug", "%s", detail.c_str()); Report(instance, "screen", detail); }
+    if (freeze)
+    {
+        Event(instance, "debug", "%s", freezeDetail.c_str());
+        const std::string dir = Report(instance, CrashGuard::Kind::GameFreeze, freezeDetail);
+        if (!dir.empty()) CrashGuard::Offer(dir, CrashGuard::Kind::GameFreeze);
+    }
 }
 }  // namespace IronDebug

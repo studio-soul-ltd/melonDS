@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include "IronDebug.h"
+#include "CrashGuard.h"
 #include "IronControl.h"
 #include <set>
 #include <functional>
@@ -466,6 +467,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     else if (pselBottom) facts.scene = GameScene::StarterScene;
     else if (facts.battleLoaded) facts.scene = GameScene::BattleIntro;
     else facts.scene = facts.field ? GameScene::Field : GameScene::Other;
+    CrashGuard::SetScene(SceneWord(facts.scene));   // (what a crash report says the game was doing)
     fieldSteps(nds);
     noteScreenFacts();
     // open implies shown: a round menu hidden while open (a faint's game screen in battle, the
