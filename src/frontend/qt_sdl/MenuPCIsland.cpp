@@ -776,10 +776,9 @@ PcIsland::Asked PcIsland::back()
         if (!factory.open()) focus = {};
         return Asked::Nothing;
     }
-    if (land.open())
+    if (land.back())
     {
-        land.close();
-        focus = {};
+        if (!land.open()) focus = {};
         return Asked::Nothing;
     }
     if (card >= 0)

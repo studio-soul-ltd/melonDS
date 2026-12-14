@@ -1,6 +1,6 @@
 /*
     Duotone: the island's factory cards (GPL-3.0, same as melonDS; Duotone docs/POCKET_DIMENSION.md
-    "Plan: piece 4c-2, machines and one carried chain").
+    "Plan: piece 4c-2, machines and one carried chain", "Plan: the fit piece").
 
     Machines stand on cleared land, take materials in and make others; Pokemon work them (faster)
     and carry along routes between the house and the machines. Three things on the island page:
@@ -14,7 +14,11 @@
                    stops. The store checks again (the pouch, the land) and says why it refused;
       the machine  a tap on a machine (no Pokemon in front) opens its card beside it: what it
        card        makes, its boxes and how far its batch is, its worker (Stop) and who could work
-                   it (best first: a tap sets one working), its routes (Stop on each), and four
+                   it (any Pokemon may: the store offers the best eight, those that fit first; the
+                   card shows three, then More Pokemon (all eight) and Recommend, MenuPCIslandFit.h;
+                   "not a good fit" for one without a star, "leaves its job" for a busy one; a tap
+                   sets one working, after the "isn't a good fit" heads-up when it doesn't fit),
+                   its routes (Stop on each), and four
                    buttons: Bring (a route from the house with what it takes), Send (a route with
                    what it makes: to the house or a machine that takes it), Move (placing again,
                    the same machine), Pick up (asked first: half its cost comes back). Bring and
@@ -42,6 +46,7 @@
 #include <QString>
 
 #include "IslandView.h"
+#include "MenuPCIslandFit.h"
 #include "MenuScreens.h"
 
 namespace PcPage
@@ -56,7 +61,8 @@ public:
     // the carriers: what the page shows), each route's Stop
     enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, MoreRoutes = 48,
                  Rows = 50, RouteStops = 60 };
-    static constexpr int RowsMax = 6, RoutesMax = 4;
+    static constexpr int RowsMax = 8, RoutesMax = 4;
+    static_assert(Rows + RowsMax <= RouteStops, "the rows end before the routes' Stops");
     static bool owns(int id) { return id >= Panel && id < RouteStops + RoutesMax; }
 
     // What a tap (or A) on one of its ids did: nothing, something (the card stays or closes as
@@ -88,9 +94,11 @@ public:
         rowsPainted.clear();
         routesPainted.clear();
         routeFirst = 0;
+        fit.close();   // (the heads-up's count still to be sent is kept)
     }
     void stopPlacing() { place = {}; }
-    // B: a page back (to the machine card's main page), else closed; false: nothing was open
+    // B: a page back (the fit pages: to the page they came from; the others: to the machine
+    // card's main page), else closed; false: nothing was open
     bool back();
     // once a tick: the store asked again when a card opened or placing began, the store changed
     // (`storeRevision`), or every RefreshTicks; a machine's card closes once the machine has gone
@@ -110,17 +118,17 @@ public:
     void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
                QRectF clear, QRectF buildButton, int focusedId, bool keep, const Tappable& tappable);
 
-    // the control port: {shows ("build" / "machine"), page ("main" / "material" / "where" /
-    // "carrier" / "pick_up"), machine, placing ({kind, size [w, d], moved} or null), pouch, facts
+    // the control port: {shows ("build" / "machine"), page ("main" / "workers" / "material" /
+    // "where" / "carrier" / "pick_up"), fit (FitPages::state; null: not shown), machine, placing ({kind, size [w, d], moved} or null), pouch, facts
     // (the machine's, as duo_pocket_factory says it; null: no machine's card), rows [{hit, label,
     // enabled, rect}], buttons [{hit, label, enabled, rect}], rect} (shows null when closed)
     QJsonObject state() const;
 
 private:
     enum class Shows { Nothing, Build, Machine };
-    // the machine card's pages: its facts; which material, where to, who carries (Bring, Send);
-    // Pick up asked
-    enum class Page { Main, Material, Where, Carrier, PickUp };
+    // the machine card's pages: its facts; all who could work it (More Pokemon); which material,
+    // where to, who carries (Bring, Send); Pick up asked
+    enum class Page { Main, Workers, Material, Where, Carrier, PickUp };
     // a route being made (Bring, Send): its ends ("house" or a machine's id), its material (-1:
     // not chosen yet), whether it is a Send (where it goes is chosen)
     struct Draft
@@ -147,6 +155,9 @@ private:
     };
 
     QJsonObject machineInfo() const;
+    // the card's machine as the fit pages see it, and setting one of its Pokemon working
+    FitPages::Task task() const;
+    FitPages::SetWorking setWorking() const;
     // the card's machine's routes (to it or from it), RoutesMax of them shown at a time
     std::vector<QJsonObject> routesOf() const;
     // the rows of the page shown (as the store last said things), the page's line above them
@@ -164,6 +175,7 @@ private:
     qint64 machine = -1;          // the card's machine
     Draft draft;
     Placing place;
+    FitPages fit;                 // the heads-up, Recommend (over the machine card's pages)
     QPointF anchor;               // a machine card's tap (the page's pixels)
     QJsonObject info;             // duo_pocket_factory's answer (empty: not read yet)
     int askedRevision = -2;       // the store's revision when last asked (-2: ask again)

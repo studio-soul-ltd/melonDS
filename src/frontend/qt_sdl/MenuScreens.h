@@ -255,6 +255,12 @@ public:
     // What the island's factory shows (PocketKeeper::factory: duo_pocket_factory's JSON; empty:
     // no island). Emulator thread only.
     virtual QJsonObject storeFactory() { return {}; }
+    // Who fits an island task (PocketKeeper::recommend / fitTip / fitTipSeen: duo_pocket_recommend's
+    // JSON for `asked`, empty: no store; whether the "isn't a good fit" heads-up is due; it was
+    // shown, or Don't tell me again). Emulator thread only.
+    virtual QJsonObject storeRecommend(const QJsonObject& asked) { (void)asked; return {}; }
+    virtual bool storeFitTip() { return false; }
+    virtual void storeFitTipSeen(bool never) { (void)never; }
     // Where the island's carriers are now (PocketKeeper::walks: duo_pocket_island_walks's JSON;
     // empty: no store). Emulator thread only.
     virtual QByteArray storeWalks() { return {}; }
@@ -484,6 +490,9 @@ public:
     QJsonObject storeChange(const QJsonObject& change) override;
     QJsonObject storeObstacle(QPoint tile) override;
     QJsonObject storeFactory() override;
+    QJsonObject storeRecommend(const QJsonObject& asked) override;
+    bool storeFitTip() override;
+    void storeFitTipSeen(bool never) override;
     QByteArray storeWalks() override;
     int storeClockStep() override;
     QByteArray storeIsland() override;

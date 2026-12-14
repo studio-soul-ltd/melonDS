@@ -217,6 +217,24 @@ QJsonObject PocketKeeper::factory() const
     return answer ? DuoTakeJson(answer) : QJsonObject{};
 }
 
+QJsonObject PocketKeeper::recommend(const QJsonObject& asked) const
+{
+    if (!handle) return {};
+    const QByteArray request = QJsonDocument(asked).toJson(QJsonDocument::Compact);
+    char* answer = duo_pocket_recommend(handle, IronEngine::LoadedEngine(), request.constData());
+    return answer ? DuoTakeJson(answer) : QJsonObject{};
+}
+
+bool PocketKeeper::fitTip() const
+{
+    return handle && duo_pocket_fit_tip(handle) == 1;
+}
+
+bool PocketKeeper::fitTipSeen(bool never)
+{
+    return handle && duo_pocket_fit_tip_seen(handle, never ? 1 : 0) == 1;
+}
+
 QByteArray PocketKeeper::walks() const
 {
     if (!handle) return {};

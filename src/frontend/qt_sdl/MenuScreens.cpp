@@ -1039,6 +1039,21 @@ QJsonObject MenuScreens::storeFactory()
     return keeper ? keeper->factory() : QJsonObject{};
 }
 
+QJsonObject MenuScreens::storeRecommend(const QJsonObject& asked)
+{
+    return keeper ? keeper->recommend(asked) : QJsonObject{};
+}
+
+bool MenuScreens::storeFitTip()
+{
+    return keeper && keeper->fitTip();
+}
+
+void MenuScreens::storeFitTipSeen(bool never)
+{
+    if (keeper) keeper->fitTipSeen(never);   // (refused only while the store can't be written: shown again later)
+}
+
 int MenuScreens::storeClockStep()
 {
     return keeper ? keeper->clockStep() : 0;

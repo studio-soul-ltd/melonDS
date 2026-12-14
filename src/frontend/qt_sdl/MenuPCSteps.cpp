@@ -22,7 +22,7 @@ static QString StoreRefusal(const PcStore::Step& st, const QString& why, const S
     const QString what = st.change["do"].toString();
     if (what == "clear")
     {
-        if (why == "not_fitting") return "Its type can't clear that.";
+        if (why == "not_reached") return "Clear a way to it first.";
         if (why == "too_many") return "Too many Pokemon are clearing already.";
         if (why == "nothing_to_clear") return "There's nothing left to clear there.";
     }

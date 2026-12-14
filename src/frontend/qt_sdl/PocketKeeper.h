@@ -125,6 +125,14 @@ public:
     // What the island's factory shows (duo_pocket_factory's JSON: the pouch, what can be built,
     // the machines, the routes, who could carry; empty: closed). Emulator thread.
     QJsonObject factory() const;
+    // Who fits an island task (docs/POCKET_DIMENSION.md "Plan: the fit piece", D1c):
+    // duo_pocket_recommend's JSON for `asked` ({"machine": N} or {"tile": [X, Z]}; empty: closed,
+    // or nothing there); whether the "isn't a good fit" heads-up is due (duo_pocket_fit_tip); the
+    // heads-up shown, or Don't tell me again (`never`: duo_pocket_fit_tip_seen; false: refused).
+    // Emulator thread.
+    QJsonObject recommend(const QJsonObject& asked) const;
+    bool fitTip() const;
+    bool fitTipSeen(bool never);
     // Where every route's carrier is now (duo_pocket_island_walks's JSON, for the island view;
     // empty: no store). Emulator thread.
     QByteArray walks() const;
