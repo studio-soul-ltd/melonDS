@@ -63,10 +63,8 @@ struct Under
     qint64 member = -1;
     bool own = false;
     PlaceSpot spot;
-    // what covers the land there (Pocket piece 4c-1): its tile on the land ((-1, -1): none) and
-    // kind ("tree", "rock", ...)
+    // what covers the land there (Pocket piece 4c-1): its tile on the land ((-1, -1): none)
     QPoint obstacle{-1, -1};
-    QString obstacleKind;
     bool onObstacle() const { return obstacle.x() >= 0; }
 };
 

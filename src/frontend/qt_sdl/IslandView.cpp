@@ -244,11 +244,7 @@ PocketIsland::Under IslandGlView::under(const QJsonObject& pick, qint64 moving)
     u.own = pick["own"].toBool();
     const QJsonObject ob = pick["obstacle"].toObject();
     const QJsonArray tile = ob["tile"].toArray();
-    if (tile.size() == 2)
-    {
-        u.obstacle = QPoint(tile[0].toInt(), tile[1].toInt());
-        u.obstacleKind = ob["kind"].toString();
-    }
+    if (tile.size() == 2) u.obstacle = QPoint(tile[0].toInt(), tile[1].toInt());
     const PlaceSpot at = GroundAt(pick["ground"]);
     uint16_t out[2] = {0, 0};
     if (at.on() && duo_island_free_spot(island, at.place, at.x, at.z, moving, out) == 0) u.spot = {at.place, out[0], out[1]};
