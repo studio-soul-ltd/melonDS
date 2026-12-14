@@ -213,7 +213,7 @@ void FieldSwarm::paint(QPainter& p, const AppView& v)
             const double s = std::sin(a), c = std::cos(a);
             const double wx = r.x + rad * c, wz = r.z + rad * s * (r.boss ? DepthSquash : 1.0);
             const double wh = r.h + r.lift + fl.lift + fl.tilt * std::sin(a + fl.tiltPhase) + fl.bobAmp * std::sin(2 * M_PI * fl.bobHz * (now / 1000.0) + fl.bobPhase);
-            float x, y, size;
+            float x = 0, y = 0, size = 0;
             FieldPlace::Place(float(wx - px), float(wz - pz), float(wh - ph), aspect, x, y, size);
             if (x < -Margin || x > 256 + Margin || y < -Margin || y > 192 + Margin || size <= 0) continue;
             Drawn d;
