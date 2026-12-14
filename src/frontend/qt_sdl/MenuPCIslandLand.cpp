@@ -39,6 +39,25 @@ QString Stars(int n, int most)
     return QString(n, QChar(0x2605)) + QString(std::max(0, most - n), QChar(0x2606));
 }
 
+QString Drops(const QJsonArray& drops)
+{
+    QStringList parts;
+    for (const auto& d : drops)
+    {
+        const QJsonObject drop = d.toObject();
+        const int least = drop["count"].toInt(), most = std::max(least, drop["most"].toInt());
+        const QString count = most > least ? QString("%1–%2").arg(least).arg(most) : QString::number(least);
+        parts << QString("%1 %2").arg(count, drop["name"].toString());
+    }
+    return parts.join(", ");
+}
+
+QString SizeWord(const QJsonValue& size)
+{
+    const QString s = size.toString();
+    return s.isEmpty() ? QString() : s.left(1).toUpper() + s.mid(1);
+}
+
 void LandCard::openAt(QPoint tileAt, QPointF at)
 {
     close();
@@ -150,14 +169,17 @@ qreal LandCard::lay(QPainter* p, const Canvas& c, const Theme& t, const PcView& 
         return y;
     }
 
-    const bool locked = info["locked"].toBool();
     // what it is
-    QString leaves;
-    for (const auto& d : info["drops"].toArray())
+    const QString leaves = Drops(info["drops"].toArray());
+    if (isNode())
     {
-        const QJsonObject drop = d.toObject();
-        leaves += QString(leaves.isEmpty() ? "%1 %2" : ", %1 %2").arg(drop["count"].toInt()).arg(drop["name"].toString());
+        // (an ore stone not reached yet: its size, what a batch gives, and the way to it)
+        const QString size = SizeWord(info["size"]);
+        text(c.phone ? 13 : 12, t.textDim, QString("%1%2 a batch").arg(size.isEmpty() ? QString() : size + " · ", leaves));
+        text(c.phone ? 14 : 13, t.selection, "Clear a way to it first.");
+        return y;
     }
+    const bool locked = info["locked"].toBool();
     text(c.phone ? 13 : 12, t.textDim, QString("%1 types clear it best").arg(TypesOr(info["types"].toArray())));
     const int badges = info["badges"].toInt();
     text(c.phone ? 13 : 12, locked ? t.selection : t.textDim,
@@ -232,7 +254,8 @@ QJsonObject LandCard::state(const PcView& view) const
         if (row["does"] == "member") row["key"] = PcStore::memberKey(quint32(row["id"].toDouble()));
         rows.append(row);
     }
-    return {{"tile", QJsonArray{tile.x(), tile.y()}}, {"kind", info["kind"]}, {"locked", info["locked"]}, {"reached", info["reached"]},
+    return {{"tile", QJsonArray{tile.x(), tile.y()}}, {"what", info["what"]}, {"kind", info["kind"]}, {"size", info["size"]},
+            {"drops", info["drops"]}, {"locked", info["locked"]}, {"reached", info["reached"]},
             {"worker", info["worker"]}, {"progress", info["progress"]}, {"page", fit.allShown() ? "workers" : "main"},
             {"rows", rows}, {"fit", fit.state(view)}, {"stop_rect", rect(stopRect)}, {"rect", rect(shownRect)}};
 }

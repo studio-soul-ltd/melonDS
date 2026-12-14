@@ -48,6 +48,90 @@ QJsonObject Order(const char* what, std::initializer_list<std::pair<const char*,
     for (const auto& [k, v] : args) o[k] = v;
     return o;
 }
+
+// " · needs 3 badges" (empty when none are needed)
+QString Needs(int badges)
+{
+    return badges > 0 ? QString(" · needs %1 badge%2").arg(badges).arg(badges == 1 ? "" : "s") : QString();
+}
+
+// a batch's time at `rate` (one-unit seconds a second: duo_pocket_factory's rate_alone or rate_worked)
+QString BatchTime(const QJsonObject& m, int rate)
+{
+    return Duration((m["seconds"].toInt() + std::max(rate, 1) - 1) / std::max(rate, 1));
+}
+
+// which card a machine has (duo_pocket_factory's `card`, decided there once: review finding 6
+// of the ore piece): every part of the card below follows it
+enum class CardKind { Machine, Node, NodeWithBuilding };
+
+CardKind KindOf(const QJsonObject& m)
+{
+    const QString card = m["card"].toString();
+    if (card == "node") return CardKind::Node;
+    if (card == "node_with_building") return CardKind::NodeWithBuilding;
+    return CardKind::Machine;
+}
+
+// one of the card's buttons under its routes
+struct CardButton
+{
+    int hit;
+    QString label;
+    bool enabled;
+};
+
+// the buttons under a card's routes: a machine's Bring, Send, Move, Pick up; a node's Bring, Send
+// and Build (the building that fits it, if any: never Move or Pick up, the land placed it); a node
+// with a building's Bring, Send, Upgrade, Take down
+std::vector<CardButton> ButtonsOf(CardKind kind, const QJsonObject& m)
+{
+    std::vector<CardButton> out{{FactoryCards::Bring, "Bring", !m["inputs"].toArray().isEmpty()},
+                                {FactoryCards::Send, "Send", !m["outputs"].toArray().isEmpty()}};
+    if (kind == CardKind::Machine)
+    {
+        out.push_back({FactoryCards::Move, "Move", true});
+        out.push_back({FactoryCards::PickUp, "Pick up", true});
+    }
+    else if (kind == CardKind::Node)
+    {
+        const QJsonArray offers = m["can_build"].toArray();
+        if (!offers.isEmpty())
+        {
+            const QJsonObject o = offers[0].toObject();
+            out.push_back({FactoryCards::BuildOn, QString("Build %1").arg(o["name"].toString()), !o["locked"].toBool() && o["can_pay"].toBool()});
+        }
+    }
+    else
+    {
+        const QJsonObject next = m["building"].toObject()["next"].toObject();
+        out.push_back({FactoryCards::Upgrade, "Upgrade", !next.isEmpty() && !next["locked"].toBool() && next["can_pay"].toBool()});
+        out.push_back({FactoryCards::TakeDown, "Take down", true});
+    }
+    return out;
+}
+
+// a node's line about the building that can go over it: "Build over it: Mine · 20 Stone, 10
+// Planks · needs 3 badges" (empty: none fits); no article, so any name reads right (finding 7)
+QString BuildOverWords(const QJsonObject& m)
+{
+    const QJsonArray offers = m["can_build"].toArray();
+    if (offers.isEmpty()) return {};
+    const QJsonObject o = offers[0].toObject();
+    return QString("Build over it: %1 · %2%3").arg(o["name"].toString(), Amounts(o["cost"].toArray(), "free"), Needs(o["badges"].toInt()));
+}
+
+// a building's line about its next upgrade: "Upgrade 2 of 3: 10 Bricks, 10 Iron Ore · needs 4 badges"
+QString UpgradeWords(const QJsonObject& m)
+{
+    const QJsonObject b = m["building"].toObject();
+    const QJsonObject next = b["next"].toObject();
+    if (next.isEmpty()) return QString("Fully upgraded (%1 of %1).").arg(b["steps"].toInt());
+    return QString("Upgrade %1 of %2: %3%4")
+        .arg(b["step"].toInt() + 1)
+        .arg(b["steps"].toInt())
+        .arg(Amounts(next["cost"].toArray(), "free"), Needs(next["badges"].toInt()));
+}
 }  // namespace
 
 void FactoryCards::openBuild()
@@ -113,8 +197,10 @@ QJsonObject FactoryCards::machineInfo() const
 FitPages::Offer FactoryCards::offer() const
 {
     const QJsonObject m = machineInfo();
-    const FitPages::Task task{QJsonObject{{"machine", double(machine)}}, m["node"].toBool() ? "node" : "machine", m["name"].toString(),
-                              m["types"].toArray()};
+    // (a node worked by hand gets the node's heads-up words; a building over one runs alone, so it
+    // gets a machine's)
+    const QString kind = KindOf(m) == CardKind::Node ? "node" : "machine";
+    const FitPages::Task task{QJsonObject{{"machine", double(machine)}}, kind, m["name"].toString(), m["types"].toArray()};
     return {task, m["takes_workers"].toBool(), m["who"].toArray(), info["stars_max"].toInt(), nullptr};
 }
 
@@ -153,6 +239,9 @@ QString FactoryCards::rowsTitle() const
     if (page == Page::Where) return "Send it where?";
     if (page == Page::Carrier) return info["carriers"].toArray().isEmpty() ? "No Pokemon here can carry." : "Who carries it?";
     if (page == Page::PickUp) return QString("Pick up the %1? Half its cost comes back, and what it holds.").arg(m["name"].toString());
+    if (page == Page::TakeDown)
+        return QString("Take down the %1? Half of it and its upgrades come back; the %2 stays.")
+            .arg(m["name"].toString(), m["node_name"].toString().toLower());
     if (m["who"].toArray().isEmpty()) return {};   // (nobody on the island, or a node before its badges: the store offers none)
     return m["worker"].isNull() ? "Work it with" : "Or work it with";
 }
@@ -170,6 +259,19 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
             QString label = QString("%1 · %2").arg(o["name"].toString(), Amounts(o["cost"].toArray(), "free"));
             if (locked) label += QString(" · needs %1 badge%2").arg(badges).arg(badges == 1 ? "" : "s");
             else if (!o["can_pay"].toBool()) label += " · not enough";
+            // (a building goes over a node, from the node's card: choosing it says so)
+            const QString over = o["over"].toString();
+            if (!over.isEmpty())
+            {
+                label += QString(" · builds over: %1").arg(over);
+                const QString hint = QString("Tap the %1 you want the %2 on.").arg(over, o["name"].toString());
+                out.push_back({label, !locked && o["can_pay"].toBool(), [this, hint](PcView& v) {
+                                   close();
+                                   v.say(hint);
+                                   return Acted::Done;
+                               }});
+                continue;
+            }
             const QJsonArray size = o["size"].toArray();
             const Placing next{o["kind"].toInt(), QSize(size[0].toInt(), size[1].toInt()), o["name"].toString(), -1, 0};
             out.push_back({label, !locked && o["can_pay"].toBool(), [this, next](PcView& v) {
@@ -257,7 +359,8 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
         }
         break;
     }
-    case Page::PickUp: break;
+    case Page::PickUp:
+    case Page::TakeDown: break;
     }
     if (int(out.size()) > RowsMax) out.resize(size_t(RowsMax));
     return out;
@@ -316,10 +419,33 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
     case PickUp:
         page = Page::PickUp;
         return Acted::Done;
+    case BuildOn:
+    {
+        const QJsonArray offers = m["can_build"].toArray();
+        if (offers.isEmpty()) return Acted::Nothing;
+        const QJsonObject o = offers[0].toObject();
+        view.factory({Order("build_on", {{"id", mid}, {"kind", o["kind"]}}),
+                      QString("The %1 is built over the %2.").arg(o["name"].toString(), m["node_name"].toString())});
+        return Acted::Done;
+    }
+    case Upgrade:
+        if (m["building"].toObject()["next"].toObject().isEmpty()) return Acted::Nothing;
+        view.factory({Order("upgrade_machine", {{"id", mid}}), QString("The %1 is upgraded.").arg(name)});
+        return Acted::Done;
+    case TakeDown:
+        if (m["building"].toObject().isEmpty()) return Acted::Nothing;
+        page = Page::TakeDown;
+        return Acted::Done;
     case MoreRoutes:
         routeFirst += RoutesMax;
         return Acted::Done;
     case Yes:
+        if (page == Page::TakeDown)
+        {
+            view.factory({Order("remove_building", {{"id", mid}}), QString("The %1 was taken down.").arg(name)});
+            page = Page::Main;
+            return Acted::Done;
+        }
         if (page != Page::PickUp) return Acted::Nothing;
         view.factory({Order("remove_machine", {{"id", mid}}), QString("The %1 was picked up.").arg(name)});
         close();
@@ -373,6 +499,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         {
             Font(*p, c, px);
             Text(*p, QRectF(in.left(), y, in.width(), line * lines), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, s, colour);
+            if (keep) linesShown.append(s);
         }
         y += line * lines;
     };
@@ -384,7 +511,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     };
     const QJsonObject m = machineInfo();
     const bool machineCard = shows == Shows::Machine;
-    const bool node = m["node"].toBool();   // (a node: piece 4c-3a)
+    const CardKind kind = KindOf(m);
 
     // the title: Build, or the machine's name
     text(c.phone ? 18 : 16, t.title, machineCard ? m["name"].toString() : QString("Build"));
@@ -393,10 +520,18 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     else if (page == Page::Main && !fit.shown())
     {
         // what it makes, what it holds and how far, who works it (a node, piece 4c-3a: found on
-        // the land, worked only by a Pokemon, locked till its badges)
-        if (node)
+        // the land, worked only by a Pokemon, locked till its badges; the ore piece: its size,
+        // and a building over it that runs it alone)
+        const QString size = SizeWord(m["node_size"]);
+        const QString sized = size.isEmpty() ? QString() : size + " · ";
+        if (kind == CardKind::NodeWithBuilding)
             text(c.phone ? 13 : 12, t.textDim,
-                 QString("Found on the land · gives %1 · %2 a batch").arg(Amounts(m["outputs"].toArray()), Duration(m["seconds"].toInt())));
+                 QString("Built on: %1 · %2gives %3 · %4 a batch alone")
+                     .arg(m["node_name"].toString(), sized, Amounts(m["outputs"].toArray()), BatchTime(m, m["rate_alone"].toInt())));
+        else if (kind == CardKind::Node)
+            text(c.phone ? 13 : 12, t.textDim,
+                 QString("Found on the land · %1gives %2 · %3 a batch")
+                     .arg(sized, Amounts(m["outputs"].toArray()), BatchTime(m, m["rate_worked"].toInt())));
         else
             text(c.phone ? 13 : 12, t.textDim,
                  QString("%1 → %2 · %3 alone")
@@ -417,9 +552,10 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         }
         y += c.u(18);
         const int badges = m["badges"].toInt();
-        if (node && m["locked"].toBool())
+        if (kind != CardKind::Machine && m["locked"].toBool())
             text(c.phone ? 14 : 13, t.selection, QString("Needs %1 badge%2 before a Pokemon can work it.").arg(badges).arg(badges == 1 ? "" : "s"));
-        else if (m["worker"].isNull()) text(c.phone ? 14 : 13, t.text, node ? "It needs a Pokemon to work it." : "It works alone, slowly.");
+        else if (m["worker"].isNull())
+            text(c.phone ? 14 : 13, t.text, kind == CardKind::Node ? "It needs a Pokemon to work it." : "It works alone, slowly.");
         else
         {
             const QRectF stop(in.right() - in.width() * 0.3, y, in.width() * 0.3, bh);
@@ -432,6 +568,11 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
             button(Stop, stop, "Stop", true, c.phone ? 15 : 13);
             y += bh + gapRow;
         }
+        // a node's building: the one that can go over it, or the next upgrade of the one there
+        const QString building = kind == CardKind::Node             ? BuildOverWords(m)
+                                 : kind == CardKind::NodeWithBuilding ? UpgradeWords(m)
+                                                                      : QString();
+        if (!building.isEmpty()) text(c.phone ? 13 : 12, t.textDim, building, 2);
     }
 
     // the page's rows (offers, workers, materials, destinations, carriers, the fit pages'), or
@@ -443,7 +584,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         y += c.u(4);
     }
     else if (const QString title = rowsTitle(); !title.isEmpty())
-        text(c.phone ? 14 : 13, t.text, title, page == Page::PickUp ? 2 : 1);
+        text(c.phone ? 14 : 13, t.text, title, page == Page::PickUp || page == Page::TakeDown ? 2 : 1);
     const std::vector<Row> rs = rows(view);
     if (p && keep) rowsPainted = rs;
     for (size_t i = 0; i < rs.size(); i++)
@@ -493,22 +634,20 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
             button(MoreRoutes, QRectF(in.left(), y, in.width(), bh), more, true, c.phone ? 14 : 12);
             y += bh + gapRow;
         }
-        // Bring, Send, Move, Pick up
+        // the card's buttons (ButtonsOf), each a quarter of the width, from the left
         y += c.u(4);
         const qreal bw = (in.width() - 3 * c.u(6)) / 4;
-        const struct { int hit; QString label; bool enabled; } four[4] = {
-            {Bring, "Bring", !m["inputs"].toArray().isEmpty()},
-            {Send, "Send", !m["outputs"].toArray().isEmpty()},
-            {Move, "Move", !node},
-            {PickUp, "Pick up", !node}};
-        for (int i = 0; i < 4; i++) button(four[i].hit, QRectF(in.left() + i * (bw + c.u(6)), y, bw, bh), four[i].label, four[i].enabled, c.phone ? 14 : 12);
+        const std::vector<CardButton> buttons = ButtonsOf(kind, m);
+        for (size_t i = 0; i < buttons.size(); i++)
+            button(buttons[i].hit, QRectF(in.left() + qreal(i) * (bw + c.u(6)), y, bw, bh), buttons[i].label, buttons[i].enabled,
+                   c.phone ? 14 : 12);
         return y + bh;
     }
-    // the other pages: Back (Pick up's: Pick up and Keep it)
-    if (page == Page::PickUp)
+    // the other pages: Back (Pick up's: Pick up and Keep it; Take down's alike)
+    if (page == Page::PickUp || page == Page::TakeDown)
     {
         const qreal bw = (in.width() - c.u(8)) / 2;
-        button(Yes, QRectF(in.left(), y, bw, bh), "Pick up", true, c.phone ? 15 : 13);
+        button(Yes, QRectF(in.left(), y, bw, bh), page == Page::PickUp ? "Pick up" : "Take down", true, c.phone ? 15 : 13);
         button(No, QRectF(in.left() + bw + c.u(8), y, bw, bh), "Keep it", true, c.phone ? 15 : 13);
     }
     else button(No, QRectF(in.left(), y, in.width() * 0.4, bh), "Back", true, c.phone ? 15 : 13);
@@ -518,7 +657,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
 void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView& view, QRectF safe, QRectF clear,
                          QRectF buildButton, int focusedId, bool keep, const Tappable& tappable)
 {
-    if (keep) { shownRect = QRectF(); rowsShown.clear(); buttonsShown.clear(); }
+    if (keep) { shownRect = QRectF(); rowsShown.clear(); buttonsShown.clear(); linesShown.clear(); }
     if (!open() || info.isEmpty()) return;
     const qreal pad = c.u(Pad), w = c.u(shows == Shows::Build ? BuildW : CardW);
     const qreal h = lay(nullptr, c, t, view, QRectF(0, 0, w - 2 * pad, 0), -1, false, tappable) + 2 * pad;
@@ -539,7 +678,7 @@ void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcV
 
 QJsonObject FactoryCards::state(const PcView& view) const
 {
-    static const char* const pages[] = {"main", "material", "where", "carrier", "pick_up"};
+    static const char* const pages[] = {"main", "material", "where", "carrier", "pick_up", "take_down"};
     QJsonArray rowsJson, buttons;
     for (const Shown& s : rowsShown) rowsJson.append(QJsonObject{{"hit", s.hit}, {"label", s.label}, {"enabled", s.enabled}, {"rect", Rect(s.rect)}});
     for (const Shown& s : buttonsShown)
@@ -551,6 +690,7 @@ QJsonObject FactoryCards::state(const PcView& view) const
             {"page", fit.allShown() ? "workers" : pages[int(page)]}, {"fit", fit.state(view)}, {"machine", double(machineShown())},
             {"placing", placingJson}, {"pouch", info["pouch"]},
             {"facts", shows == Shows::Machine ? QJsonValue(machineInfo()) : QJsonValue()}, {"rows", rowsJson}, {"buttons", buttons},
+            {"lines", QJsonArray::fromStringList(linesShown)},
             {"rect", Rect(shownRect)}};
 }
 }  // namespace PcPage

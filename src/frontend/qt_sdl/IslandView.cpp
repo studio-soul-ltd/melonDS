@@ -262,7 +262,7 @@ static PocketIsland::Under::Fit FitNamed(const QString& why)
     return Fit::OffLand;
 }
 
-// What a pick ({member, own, ground, obstacle, machine, land_tile}, duo_island_pick's) found, as
+// What a pick ({member, own, ground, obstacle, machine, node, land_tile}, duo_island_pick's) found, as
 // `ask` wants it: for the carried Pokemon (its `moving`), the free ground nearest the point (none
 // off the Places); for a machine being placed (its `placing`), where it would stand and whether it fits
 PocketIsland::Under IslandGlView::under(const QJsonObject& pick, const PocketIsland::Ask& ask)
@@ -273,6 +273,7 @@ PocketIsland::Under IslandGlView::under(const QJsonObject& pick, const PocketIsl
     u.obstacle = TileAt(pick["obstacle"].toObject()["tile"]);
     u.machine = pick["machine"].isDouble() ? qint64(pick["machine"].toDouble()) : -1;
     u.landTile = TileAt(pick["land_tile"]);
+    u.node = TileAt(pick["node"]);
     const PlaceSpot at = GroundAt(pick["ground"]);
     uint16_t out[2] = {0, 0};
     if (at.on() && duo_island_free_spot(island, at.place, at.x, at.z, ask.moving, out) == 0) u.spot = {at.place, out[0], out[1]};

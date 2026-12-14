@@ -71,6 +71,10 @@ struct Under
     qint64 machine = -1;
     QPoint landTile{-1, -1};
     bool onMachine() const { return machine >= 0; }
+    // a node seen from afar, not found yet (the ore piece: an ore stone's pillar): its tile
+    // ((-1, -1): none); its card is the land's
+    QPoint node{-1, -1};
+    bool onNode() const { return node.x() >= 0; }
     // while a machine is being placed (the Ask's `placing`): the corner it would stand at
     // (CornerFor the land tile; (-1, -1): off the land) and whether it fits there
     // (duo_island_can_place: Fit::Yes, or why not)

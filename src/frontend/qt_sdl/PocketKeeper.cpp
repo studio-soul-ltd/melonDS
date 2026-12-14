@@ -273,6 +273,22 @@ QString PocketKeeper::islandTest(int stat)
     return e ? QString::fromUtf8(e) : QString("refused");
 }
 
+QString PocketKeeper::badgesTest(int badges)
+{
+    if (!handle) return "no store open";
+    if (duo_pocket_test_badges(handle, badges) == 0) return {};
+    const char* e = duo_last_error();
+    return e ? QString::fromUtf8(e) : QString("refused");
+}
+
+QString PocketKeeper::materialsTest(int material, int count)
+{
+    if (!handle) return "no store open";
+    if (duo_pocket_test_materials(handle, material, count) == 0) return {};
+    const char* e = duo_last_error();
+    return e ? QString::fromUtf8(e) : QString("refused");
+}
+
 void PocketKeeper::linkTest(bool serve, long long roomCap)
 {
     testServe = serve;

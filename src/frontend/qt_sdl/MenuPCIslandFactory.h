@@ -12,18 +12,27 @@
                    there, the island answering each tick whether it fits (duo_island_can_place:
                    said beside the marker). A place it doesn't fit is said and placing goes on; B
                    stops. The store checks again (the pouch, the land) and says why it refused;
+      a building   a building over a node (the ore piece: the Mine over an ore stone) is in Build
+       over a node with the node it goes over; choosing it says to tap such a node: its card's
+                   Build button builds it there (the node keeps its number, boxes, worker and
+                   routes; the building runs it from then on). The node's card then shows the
+                   building's upgrades (Upgrade: the next step, at once) and Take down (asked
+                   first: half of it and its upgrades come back; the node stays as it was);
       the machine  a tap on a machine (no Pokemon in front) opens its card beside it: what it
        card        makes, its boxes and how far its batch is, its worker (Stop) and who could work
                    it (any Pokemon may: the store offers the best eight, those that fit first; the
                    card shows three, then More Pokemon (all eight) and Recommend, MenuPCIslandFit.h;
                    "not a good fit" for one without a star, "leaves its job" for a busy one; a tap
                    sets one working, after the "isn't a good fit" heads-up when it doesn't fit),
-                   its routes (Stop on each), and four
-                   buttons: Bring (a route from the house with what it takes), Send (a route with
-                   what it makes: to the house or a machine that takes it), Move (placing again,
-                   the same machine), Pick up (asked first: half its cost comes back). Bring and
-                   Send ask which material (when it takes or makes more than one), where to
-                   (Send), then who carries (the best carriers, as the store ranks them).
+                   its routes (Stop on each), and its buttons, by the card's kind
+                   (duo_pocket_factory's `card`, decided once): a machine's Bring (a route from the
+                   house with what it takes), Send (a route with what it makes: to the house or a
+                   machine that takes it), Move (placing again, the same machine), Pick up (asked
+                   first: half its cost comes back); a node's Bring, Send and Build (the building
+                   that fits it; never Move or Pick up: the land placed it); a node with a
+                   building's Bring, Send, Upgrade, Take down. Bring and Send ask which material
+                   (when it takes or makes more than one), where to (Send), then who carries (the
+                   best carriers, as the store ranks them).
     The facts come from the store (MenuHost::storeFactory: duo_pocket_factory), asked when a card
     opens, when the store changes and every RefreshTicks while one is open (the bar moves). The
     changes go through PcView::factory (PcStore::FactoryOrder: a store step; a Pokemon sent to a
@@ -43,6 +52,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QSize>
+#include <QStringList>
 #include <QString>
 
 #include "IslandView.h"
@@ -60,9 +70,9 @@ public:
     // tapped), the machine card's buttons, the rows (the offers, the workers, the destinations,
     // the carriers: what the page shows), each route's Stop
     enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, MoreRoutes = 48,
-                 Rows = 50, RouteStops = 60 };
+                 Rows = 50, BuildOn = 58, Upgrade = 59, TakeDown = 60, RouteStops = 61 };
     static constexpr int RowsMax = 8, RoutesMax = 4;
-    static_assert(Rows + RowsMax <= RouteStops, "the rows end before the routes' Stops");
+    static_assert(Rows + RowsMax <= BuildOn && TakeDown < RouteStops, "the rows' hit ids end before the buttons'");
     static_assert(FitPages::RowsMost <= RowsMax, "the fit pages' rows fit the card's");
     static bool owns(int id) { return id >= Panel && id < RouteStops + RoutesMax; }
 
@@ -120,16 +130,19 @@ public:
                QRectF clear, QRectF buildButton, int focusedId, bool keep, const Tappable& tappable);
 
     // the control port: {shows ("build" / "machine"), page ("main" / "workers" / "material" /
-    // "where" / "carrier" / "pick_up"), fit (FitPages::state; null: not shown), machine, placing ({kind, size [w, d], moved} or null), pouch, facts
-    // (the machine's, as duo_pocket_factory says it; null: no machine's card), rows [{hit, label,
-    // enabled, rect}], buttons [{hit, label, enabled, rect}], rect} (shows null when closed)
+    // "where" / "carrier" / "pick_up" / "take_down"), fit (FitPages::state; null: not shown),
+    // machine, placing ({kind, size [w, d], moved} or null), pouch, facts (the machine's, as
+    // duo_pocket_factory says it; null: no machine's card), rows [{hit, label, enabled, rect}],
+    // buttons [{hit, label, enabled, rect}], lines [the card's text as painted], rect} (shows null
+    // when closed)
     QJsonObject state(const PcView& view) const;
 
 private:
     enum class Shows { Nothing, Build, Machine };
     // the machine card's pages: its facts and the offer (More Pokemon and the fit pages are
-    // FitPages'); which material, where to, who carries (Bring, Send); Pick up asked
-    enum class Page { Main, Material, Where, Carrier, PickUp };
+    // FitPages'); which material, where to, who carries (Bring, Send); Pick up asked; Take down
+    // asked (a building over a node)
+    enum class Page { Main, Material, Where, Carrier, PickUp, TakeDown };
     // a route being made (Bring, Send): its ends ("house" or a machine's id), its material (-1:
     // not chosen yet), whether it is a Send (where it goes is chosen)
     struct Draft
@@ -191,6 +204,7 @@ private:
         QRectF rect;
     };
     std::vector<Shown> rowsShown, buttonsShown;
+    QStringList linesShown;                   // the card's lines of text as painted (state's `lines`: tests)
     std::vector<Row> rowsPainted;             // the rows as painted (a tap acts on these)
     std::vector<QJsonObject> routesPainted;   // the routes as painted (their Stop)
     int routeFirst = 0;                       // the first route shown (More moves it on)

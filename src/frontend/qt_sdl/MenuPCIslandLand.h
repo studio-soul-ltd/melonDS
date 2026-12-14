@@ -12,10 +12,13 @@
                    one clearing (PcView::clearTile), after the "isn't a good fit" heads-up when it
                    doesn't fit. A tile no cleared ground touches yet says "Clear a way to it first"
                    instead.
+    An ore stone seen from afar that no Pokemon has reached yet (the ore piece: a tap on its pillar)
+    opens the same card with what it is, its size and what a batch gives, and "Clear a way to it
+    first": it is found once a tile next to it is reached, and its card is the factory's then.
     The facts come from the store (MenuHost::storeObstacle: duo_pocket_obstacle), asked when it
     opens, when the store changes and every RefreshTicks (the bar moves); it closes by itself once
-    the tile is clear. A carried island Pokemon put down on an obstacle is set to clear it too
-    (MenuPCIslandDrop.h's rule).
+    the tile is clear (or the stone found). A carried island Pokemon put down on an obstacle is set
+    to clear it too (MenuPCIslandDrop.h's rule).
 */
 #ifndef MENUPCISLANDLAND_H
 #define MENUPCISLANDLAND_H
@@ -23,6 +26,7 @@
 #include <functional>
 #include <vector>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QPainter>
 #include <QPoint>
@@ -41,6 +45,9 @@ class PcView;
 // (n of `most`)
 QString Duration(int seconds);
 QString Stars(int n, int most);
+// "2–3 Iron Ore, 1 Stone" (duo_pocket_obstacle's drops: count to most); "Large" (a node's size key)
+QString Drops(const QJsonArray& drops);
+QString SizeWord(const QJsonValue& size);
 
 class LandCard
 {
@@ -75,7 +82,8 @@ public:
                QRectF clear, int focusedId, bool keep, const Tappable& tappable);
     QRectF shown() const { return shownRect; }
 
-    // the control port: {tile [x, z], kind, locked, reached, worker, progress, page ("main" /
+    // the control port: {tile [x, z], what ("obstacle", or "node": an ore stone not reached yet),
+    // kind, size (a node's, or null), drops, locked, reached, worker, progress, page ("main" /
     // "workers": More Pokemon), rows [{hit, does ("member" / "more" / "recommend"), and a
     // member's id, key, stars, seconds, busy; rect (empty till painted)}] (the offer's),
     // fit (FitPages::state: the heads-up's and Recommend's rows are the hits Rows + n),
@@ -83,6 +91,9 @@ public:
     QJsonObject state(const PcView& view) const;
 
 private:
+    // duo_pocket_obstacle answered with a node seen from afar's card ("what": "node"), not an
+    // obstacle's: its facts only, nobody to set to it (its takes_workers is absent: no offer)
+    bool isNode() const { return info["what"].toString() == "node"; }
     FitPages::Offer offer() const;
     FitPages::SetWorking setWorking();
     // the card's insides from the top of `in`, painted when `p` is set (else only measured: the

@@ -1185,6 +1185,15 @@ namespace
 //                                        did, `times` times (1 by default): what "battle" 2 min,
 //                                        "room" 15, "gym" 30 (PocketKeeper::play; tools/debug/
 //                                        pocket_land.py: a clearing done without waiting)
+//   {do: "badges", n}                 -> {info}  the island's rules count n Gym badges (0-8; -1 = the
+//                                        game's own count again), so a test can unlock the Mine
+//                                        (duo_pocket_test_badges; tools/debug/pocket_ore.py). Test
+//                                        windows only (IRON_CONFIG_DIR); refused in release builds
+//   {do: "materials", material, count} -> {info} `count` (1-999) of material `material` (its
+//                                        catalog id: 0 Stone, 1 Iron Ore, 4 Planks, 5 Bricks...)
+//                                        put in the island's pouch as a dungeon's drops are
+//                                        (duo_pocket_test_materials; tools/debug/pocket_ore.py:
+//                                        paying for the Mine). Writes to the save: test windows only
 //   {do: "warn", bits, frames, notices, problem} -> {info}  the player's warnings as if an open
 //                                        had said `notices` and each of the next `frames` frames
 //                                        (1 by default) `bits` (PocketKeeper::warnTest;
@@ -1234,6 +1243,18 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         for (int i = 0; i < std::clamp(c["times"].toInt(1), 1, 48); i++)   // (a day of Gyms at most)
             if (!inst->pocket.play(code)) return "the island's clock didn't move (no island?)";
     }
+    else if (what == "badges")
+    {
+        if (qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty()) return "badges: test windows only (IRON_CONFIG_DIR)";
+        const QString why = inst->pocket.badgesTest(c["n"].toInt(-1));
+        if (!why.isEmpty()) return "badges: " + why;
+    }
+    else if (what == "materials")
+    {
+        if (qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty()) return "materials write to the save: test windows only (IRON_CONFIG_DIR)";
+        const QString why = inst->pocket.materialsTest(c["material"].toInt(-1), c["count"].toInt(0));
+        if (!why.isEmpty()) return "materials: " + why;
+    }
     else if (what == "warn")
     {
         if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
@@ -1242,7 +1263,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         inst->pocket.warnTest(u32(c["bits"].toDouble()), notices, c["problem"].toString(), c["frames"].toInt(1));
     }
     else if (what != "info")
-        return "unknown pocket action (info, commit, import, link, island, play, warn)";
+        return "unknown pocket action (info, commit, import, link, island, play, badges, materials, warn)";
     if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
     out["info"] = inst->pocket.info();
     out["warnings"] = inst->pocket.warnings().state();

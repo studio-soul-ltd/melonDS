@@ -148,6 +148,14 @@ public:
     // Tests (the control port's `pocket` `island`): the island opened now, its first machine on
     // `stat` (0-5), as the Pocket Key will (duo_pocket_island_test); "" or why not. Emulator thread.
     QString islandTest(int stat);
+    // Tests (the control port's `pocket` `badges`): the island's rules count `badges` Gym badges
+    // (0-8; -1 the game's own count again), so a test can unlock a building
+    // (duo_pocket_test_badges); "" or why not. Emulator thread.
+    QString badgesTest(int badges);
+    // Tests (the control port's `pocket` `materials`): `count` of material `material` put in the
+    // island's pouch as a dungeon's drops are (duo_pocket_test_materials); "" or why not. Writes
+    // to the save: test windows only. Emulator thread.
+    QString materialsTest(int material, int count);
     // Tests (the control port's `pocket` `warn`): the notices as if an open had said them, and
     // `bits` as if each of the next `frames` frames' duo_pocket_frame had said them too (with
     // `problem` as the save problem's reason while the store gives none): the cases a test window
