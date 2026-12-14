@@ -160,12 +160,13 @@ struct Step
                                    // said, whether it went through or not
 
     // a Store step that moves stored Pokemon on the island: a move, a trade of spots, or one
-    // set to clear a tile of the land (it goes to stand there: Pocket piece 4c-1); its Pokemon are
-    // on their way till it is done
+    // given a job (it goes there): clearing a tile of the land (Pocket piece 4c-1), working a
+    // machine or carrying along a route (4c-2); its Pokemon are on their way till it is done
     bool moves() const
     {
         const QString what = change["do"].toString();
-        return kind == StepKind::Store && (what == "move" || what == "trade" || what == "clear");
+        return kind == StepKind::Store
+               && (what == "move" || what == "trade" || what == "clear" || what == "work_machine" || what == "add_route");
     }
     // the stored Pokemon this step reads or changes (a second step on it waits for none: refused)
     bool touches(melonDS::u32 member) const
@@ -173,6 +174,16 @@ struct Step
         if (kind == StepKind::Out || kind == StepKind::Edit || kind == StepKind::Release) return id == member;
         return moves() && (id == member || (with != 0 && with == member));
     }
+};
+
+// A change to the island's factory (Pocket piece 4c-2, duo_pocket_pc's place_machine ...
+// remove_route: MenuPCIslandFactory.cpp makes them), the line said when it went through, and the
+// stored Pokemon it sends to a job (work_machine's member, add_route's carrier; -1: none)
+struct FactoryOrder
+{
+    QJsonObject change;
+    QString done;
+    qint64 member = -1;
 };
 
 inline QString hex(const std::vector<melonDS::u8>& bytes)

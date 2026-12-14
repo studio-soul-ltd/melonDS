@@ -4,6 +4,8 @@
 */
 #include "IslandView.h"
 
+#include <algorithm>
+
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -46,7 +48,7 @@ private:
     void loadNext(const PocketIsland::Ask& ask);
     bool takeNext(QSize size);
     void readState(float t, QSize size);
-    PocketIsland::Under under(const QJsonObject& pick, qint64 moving);
+    PocketIsland::Under under(const QJsonObject& pick, const PocketIsland::Ask& ask);
 
     std::shared_ptr<PocketIsland::Link> link;
     PocketIsland::Answer answer;
@@ -188,7 +190,7 @@ void IslandGlView::tick()
     {
         const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.pickAt.x()) * s,
                                                           float(ask.pickAt.y()) * s, ask.moving));
-        answer.picked = under(p, ask.moving);
+        answer.picked = under(p, ask);
         answer.pickNumber = ask.pick;
     }
     // what is under the aim (a carried Pokemon's: the finger, or the pad's marker), each tick
@@ -198,7 +200,7 @@ void IslandGlView::tick()
     {
         const QJsonObject p = DuoTakeJson(duo_island_pick(island, t, want.width(), want.height(), float(ask.aimAt.x()) * s,
                                                           float(ask.aimAt.y()) * s, ask.moving));
-        answer.under = under(p, ask.moving);
+        answer.under = under(p, ask);
     }
 
     QElapsedTimer draw;
@@ -235,19 +237,49 @@ static PlaceSpot SpotIn(const QJsonObject& v)
     return sp.size() == 2 ? PlaceSpot{v["place"].toInt(-1), sp[0].toInt(), sp[1].toInt()} : PlaceSpot{};
 }
 
-// What a pick ({member, own, ground, obstacle}, duo_island_pick's) found for the Pokemon `moving` (its store
-// id, -1: not on the island): the spot is the free ground nearest its point (none off the Places)
-PocketIsland::Under IslandGlView::under(const QJsonObject& pick, qint64 moving)
+// A tile [x, z] of a pick's JSON ((-1, -1): null)
+static QPoint TileAt(const QJsonValue& v)
+{
+    const QJsonArray a = v.toArray();
+    return a.size() == 2 ? QPoint(a[0].toInt(), a[1].toInt()) : QPoint(-1, -1);
+}
+
+// duo_island_can_place's "why not", as the Under says it
+static PocketIsland::Under::Fit FitNamed(const QString& why)
+{
+    using Fit = PocketIsland::Under::Fit;
+    if (why == "covered") return Fit::Covered;
+    if (why == "machine") return Fit::Machine;
+    if (why == "building") return Fit::Building;
+    return Fit::OffLand;
+}
+
+// What a pick ({member, own, ground, obstacle, machine, land_tile}, duo_island_pick's) found, as
+// `ask` wants it: for the carried Pokemon (its `moving`), the free ground nearest the point (none
+// off the Places); for a machine being placed (its `placing`), where it would stand and whether it fits
+PocketIsland::Under IslandGlView::under(const QJsonObject& pick, const PocketIsland::Ask& ask)
 {
     PocketIsland::Under u;
     u.member = pick["member"].isDouble() ? qint64(pick["member"].toDouble()) : -1;
     u.own = pick["own"].toBool();
-    const QJsonObject ob = pick["obstacle"].toObject();
-    const QJsonArray tile = ob["tile"].toArray();
-    if (tile.size() == 2) u.obstacle = QPoint(tile[0].toInt(), tile[1].toInt());
+    u.obstacle = TileAt(pick["obstacle"].toObject()["tile"]);
+    u.machine = pick["machine"].isDouble() ? qint64(pick["machine"].toDouble()) : -1;
+    u.landTile = TileAt(pick["land_tile"]);
     const PlaceSpot at = GroundAt(pick["ground"]);
     uint16_t out[2] = {0, 0};
-    if (at.on() && duo_island_free_spot(island, at.place, at.x, at.z, moving, out) == 0) u.spot = {at.place, out[0], out[1]};
+    if (at.on() && duo_island_free_spot(island, at.place, at.x, at.z, ask.moving, out) == 0) u.spot = {at.place, out[0], out[1]};
+    if (!ask.placing.isEmpty())
+    {
+        using Fit = PocketIsland::Under::Fit;
+        u.fit = Fit::OffLand;
+        if (u.landTile.x() >= 0)
+        {
+            u.corner = PocketIsland::CornerFor(u.landTile, ask.placing);
+            const int fits = duo_island_can_place(island, u.corner.x(), u.corner.y(), ask.placing.width(), ask.placing.height(),
+                                                  int(ask.placingMoved));
+            u.fit = fits == 0 ? Fit::Yes : fits == 1 ? FitNamed(QString::fromUtf8(duo_last_error())) : Fit::NotAsked;
+        }
+    }
     return u;
 }
 
@@ -300,6 +332,11 @@ namespace PocketIsland
 Link::~Link()
 {
     duo_rom_lease_drop(rom);   // (any thread: the island keeps its own share while it builds)
+}
+
+QPoint CornerFor(QPoint tile, QSize size)
+{
+    return QPoint(std::max(0, tile.x() - (size.width() - 1) / 2), std::max(0, tile.y() - (size.height() - 1) / 2));
 }
 
 const char* Name(Status s)

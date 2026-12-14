@@ -1034,6 +1034,11 @@ QJsonObject MenuScreens::storeObstacle(QPoint tile)
     return keeper ? keeper->obstacle(tile.x(), tile.y()) : QJsonObject{};
 }
 
+QJsonObject MenuScreens::storeFactory()
+{
+    return keeper ? keeper->factory() : QJsonObject{};
+}
+
 QJsonObject MenuScreens::storeChange(const QJsonObject& change)
 {
     return keeper ? keeper->pcChange(change) : MenuHost::storeChange(change);

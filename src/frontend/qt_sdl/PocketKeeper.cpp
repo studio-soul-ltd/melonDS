@@ -198,7 +198,7 @@ QJsonObject PocketKeeper::pcView(NDS* nds) const
 QByteArray PocketKeeper::pcIsland() const
 {
     if (!handle) return {};
-    return DuoTake(duo_pocket_island_layout(handle));
+    return DuoTake(duo_pocket_island_layout(handle, IronEngine::LoadedEngine()));
 }
 
 QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
@@ -208,6 +208,13 @@ QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
     char* answer = duo_pocket_pc(handle, request.constData(), IronEngine::LoadedEngine());
     if (!answer) return {{"ok", false}, {"error", DuoLastError()}};
     return DuoTakeJson(answer);
+}
+
+QJsonObject PocketKeeper::factory() const
+{
+    if (!handle) return {};
+    char* answer = duo_pocket_factory(handle, IronEngine::LoadedEngine());
+    return answer ? DuoTakeJson(answer) : QJsonObject{};
 }
 
 QJsonObject PocketKeeper::obstacle(int x, int z) const

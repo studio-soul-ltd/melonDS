@@ -252,6 +252,9 @@ public:
     // What covers tile `tile` of the island's land and who can clear it (PocketKeeper::obstacle:
     // duo_pocket_obstacle's JSON; empty: nothing there, or no store). Emulator thread only.
     virtual QJsonObject storeObstacle(QPoint tile) { (void)tile; return {}; }
+    // What the island's factory shows (PocketKeeper::factory: duo_pocket_factory's JSON; empty:
+    // no island). Emulator thread only.
+    virtual QJsonObject storeFactory() { return {}; }
     // The island's layout of the store (PocketKeeper::pcIsland: empty when there's none) and a
     // share of the lease on the cart's ROM (CartLease.h: the island's models and pictures are read
     // from it, never after the cart goes; drop it with duo_rom_lease_drop; null when there's no
@@ -474,6 +477,7 @@ public:
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
     QJsonObject storeObstacle(QPoint tile) override;
+    QJsonObject storeFactory() override;
     QByteArray storeIsland() override;
     DuoRomLease* cartLease() override;
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }

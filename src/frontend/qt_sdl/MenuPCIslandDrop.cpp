@@ -57,7 +57,7 @@ Carried PcIsland::carried() const
 std::optional<QPointF> PcIsland::aimPoint() const
 {
     if (carry.is == Carry::Is::Dragged) return carry.at;
-    if (carry.is == Carry::Is::Held && focus.on == Focus::On::Aim) return aimPad;
+    if ((carry.is == Carry::Is::Held || factory.placing()) && focus.on == Focus::On::Aim) return aimPad;
     return std::nullopt;
 }
 
@@ -143,8 +143,9 @@ void PcIsland::moveAim(int dx, int dy)
     if (a.zoom > 0 && a.pixels.height() > 0)
         step = std::max(AimStepMin, AimStepUnits * a.pixels.height() / 2 / a.zoom * toPage.m11());
     const QPointF at = aimPad + QPointF(dx * step, dy * step);
-    // down past the island's bottom: the strip's row under it
-    if (dy > 0 && at.y() > clearArea.bottom())
+    // down past the island's bottom: the strip's row under it (a carried Pokemon's: a machine
+    // being placed stays on the island)
+    if (dy > 0 && at.y() > clearArea.bottom() && carry.is == Carry::Is::Held)
     {
         int best = -1;
         for (int i = 0; i < 6; i++)

@@ -13,17 +13,26 @@
 namespace PcPage
 {
 // A refused store change in words: the room, the land's clearing (Pocket piece 4c-1: the card
-// offers only those who can, so these come from a drop, or a race), else the store's own key
+// offers only those who can, so these come from a drop, or a race), the factory's (4c-2: the
+// cards check first, the store again), else the store's own key
 static QString StoreRefusal(const PcStore::Step& st, const QString& why, const StoreGrid& store)
 {
     if (why == "no_room") return QString("%1 has no room.").arg(store.placeLabel(st.place));
-    if (st.change["do"].toString() == "clear")
+    if (why == "locked") return "That needs another badge first.";
+    const QString what = st.change["do"].toString();
+    if (what == "clear")
     {
         if (why == "not_fitting") return "Its type can't clear that.";
-        if (why == "locked") return "That needs another badge first.";
         if (why == "too_many") return "Too many Pokemon are clearing already.";
         if (why == "nothing_to_clear") return "There's nothing left to clear there.";
     }
+    if (why == "not_cleared") return "The land there isn't cleared yet.";
+    if (why == "tile_taken") return "Something already stands there.";
+    if (why == "not_enough") return "There aren't enough materials in the pouch.";
+    if (why == "no_such_machine") return "That machine isn't there any more.";
+    if (why == "no_such_route") return "That route isn't there any more.";
+    if (why == "bad_route") return "Nothing can be carried that way.";
+    if (why == "too_many") return what == "add_route" ? "The island has too many routes." : "The island has too many machines.";
     return QString("That didn't work (%1).").arg(why);
 }
 

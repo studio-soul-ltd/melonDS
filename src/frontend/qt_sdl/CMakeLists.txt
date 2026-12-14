@@ -79,6 +79,7 @@ set(SOURCES_QT_SDL
     MenuPCIsland.cpp
     MenuPCIslandDrop.cpp
     MenuPCIslandLand.cpp
+    MenuPCIslandFactory.cpp
     MenuIcons.cpp
     RouteDex.cpp
     PlaceBanner.cpp

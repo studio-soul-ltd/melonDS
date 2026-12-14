@@ -109,6 +109,9 @@ public:
     // name), and a tile's clearing stopped (StoreGrid::clearTile / stopClearing)
     virtual void clearTile(int key, QPoint tile, const QString& what) = 0;
     virtual void stopClearing(QPoint tile) = 0;
+    // the island's factory (piece 4c-2): a machine placed, moved, worked ..., a route added
+    // (StoreGrid::factory)
+    virtual void factory(const PcStore::FactoryOrder& order) = 0;
     virtual void rememberSpots(const std::vector<SpotOf>& spots) = 0;
     // the Pokemon at a key (nullptr: none there)
     virtual const Mon* monAt(int key) const = 0;

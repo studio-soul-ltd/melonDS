@@ -122,6 +122,9 @@ public:
     // What covers tile (x, z) of the island's land and who can clear it (duo_pocket_obstacle's
     // JSON; empty: nothing there, or closed). Emulator thread.
     QJsonObject obstacle(int x, int z) const;
+    // What the island's factory shows (duo_pocket_factory's JSON: the pouch, what can be built,
+    // the machines, the routes, who could carry; empty: closed). Emulator thread.
+    QJsonObject factory() const;
     // The island's clock moved on for what the player did (0 a battle won, 1 a dungeon room, 2 a
     // Gym won: duo_pocket_play). False when refused (closed, an unknown `what`). Emulator thread.
     bool play(int what);

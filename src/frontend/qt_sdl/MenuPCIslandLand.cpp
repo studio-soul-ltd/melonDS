@@ -25,14 +25,6 @@ namespace
 constexpr int RefreshTicks = 30;
 constexpr qreal CardW = 300, Gap = 12, Pad = 14, Line = 20;
 
-// "3 min", "1 min 30 s", "45 s"
-QString Duration(int seconds)
-{
-    const int m = seconds / 60, s = seconds % 60;
-    if (m == 0) return QString("%1 s").arg(s);
-    return s ? QString("%1 min %2 s").arg(m).arg(s) : QString("%1 min").arg(m);
-}
-
 // "Grass, Bug, Fire or Fighting"
 QString OrList(const QJsonArray& types)
 {
@@ -42,12 +34,19 @@ QString OrList(const QJsonArray& types)
     const QString last = names.takeLast();
     return names.join(", ") + " or " + last;
 }
+}  // namespace
+
+QString Duration(int seconds)
+{
+    const int m = seconds / 60, s = seconds % 60;
+    if (m == 0) return QString("%1 s").arg(s);
+    return s ? QString("%1 min %2 s").arg(m).arg(s) : QString("%1 min").arg(m);
+}
 
 QString Stars(int n, int most)
 {
     return QString(n, QChar(0x2605)) + QString(std::max(0, most - n), QChar(0x2606));
 }
-}  // namespace
 
 void LandCard::openAt(QPoint tileAt, QPointF at)
 {

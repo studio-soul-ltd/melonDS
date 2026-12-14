@@ -33,6 +33,11 @@ namespace PcPage
 {
 class PcView;
 
+// The island's cards' words (the land's, the factory's): "3 min", "1 min 30 s", "45 s"; "★★☆☆"
+// (n of `most`)
+QString Duration(int seconds);
+QString Stars(int n, int most);
+
 class LandCard
 {
 public:

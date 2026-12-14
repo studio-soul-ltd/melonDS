@@ -179,6 +179,9 @@ public:
     bool clearTile(PcSteps& steps, int key, QPoint tile, const QString& what, QString& message);
     // stop clearing `tile` (its worker idle, the progress kept)
     void stopClearing(PcSteps& steps, QPoint tile) const;
+    // a change to the island's factory (piece 4c-2). false = refused (`message` says why: its
+    // Pokemon not a stored one, or on its way)
+    bool factory(PcSteps& steps, const PcStore::FactoryOrder& order, QString& message);
     // the island's automatic spots remembered, quietly (all or nothing: one that moved meanwhile is
     // given one again with the next layout; one placed meanwhile keeps its own)
     void rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const;

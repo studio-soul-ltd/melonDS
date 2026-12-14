@@ -1,0 +1,172 @@
+/*
+    Duotone: the island's factory cards (GPL-3.0, same as melonDS; Duotone docs/POCKET_DIMENSION.md
+    "Plan: piece 4c-2, machines and one carried chain").
+
+    Machines stand on cleared land, take materials in and make others; Pokemon work them (faster)
+    and carry along routes between the house and the machines. Three things on the island page:
+      Build        the top bar's button opens this panel: the pouch (what clearing gave), and each
+                   machine on offer with its cost (locked: the badges it needs; too dear: dimmed);
+                   a tap on one starts placing it;
+      placing      the next tap on the land puts the machine there, its middle on the tapped tile
+                   (PocketIsland::CornerFor); with the pad, a marker the pad moves and A puts it
+                   there, the island answering each tick whether it fits (duo_island_can_place:
+                   said beside the marker). A place it doesn't fit is said and placing goes on; B
+                   stops. The store checks again (the pouch, the land) and says why it refused;
+      the machine  a tap on a machine (no Pokemon in front) opens its card beside it: what it
+       card        makes, its boxes and how far its batch is, its worker (Stop) and who could work
+                   it (best first: a tap sets one working), its routes (Stop on each), and four
+                   buttons: Bring (a route from the house with what it takes), Send (a route with
+                   what it makes: to the house or a machine that takes it), Move (placing again,
+                   the same machine), Pick up (asked first: half its cost comes back). Bring and
+                   Send ask which material (when it takes or makes more than one), where to
+                   (Send), then who carries (the best carriers, as the store ranks them).
+    The facts come from the store (MenuHost::storeFactory: duo_pocket_factory), asked when a card
+    opens, when the store changes and every RefreshTicks while one is open (the bar moves). The
+    changes go through PcView::factory (PcStore::FactoryOrder: a store step; a Pokemon sent to a
+    job is on its way till the step is done).
+*/
+#ifndef MENUPCISLANDFACTORY_H
+#define MENUPCISLANDFACTORY_H
+
+#include <functional>
+#include <vector>
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QPainter>
+#include <QPoint>
+#include <QPointF>
+#include <QRectF>
+#include <QSize>
+#include <QString>
+
+#include "IslandView.h"
+#include "MenuScreens.h"
+
+namespace PcPage
+{
+class PcView;
+
+class FactoryCards
+{
+public:
+    // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
+    // tapped), the machine card's buttons, the rows (the offers, the workers, the destinations,
+    // the carriers: what the page shows), each route's Stop
+    enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, Rows = 50, RouteStops = 60 };
+    static constexpr int RowsMax = 6, RoutesMax = 4;
+    static bool owns(int id) { return id >= Panel && id < RouteStops + RoutesMax; }
+
+    // What a tap (or A) on one of its ids did: nothing, something (the card stays or closes as
+    // it says), or placing began (the pad then shows its marker)
+    enum class Acted { Nothing, Done, Placing };
+
+    // a card is shown (Build's panel, or a machine's)
+    bool open() const { return shows != Shows::Nothing; }
+    // the machine whose card is shown (-1: none)
+    qint64 machineShown() const { return shows == Shows::Machine ? machine : -1; }
+    // a machine is being placed: its footprint (tiles, as turned; empty: none), the one moved
+    // (its id; -1: a new one), its name
+    bool placing() const { return place.kind >= 0; }
+    QSize placingSize() const { return placing() ? place.size : QSize(); }
+    qint64 placingMoved() const { return place.moved; }
+    QString placingName() const { return place.name; }
+
+    // Build's panel, below `at` (the page's pixels: the button); a machine's card beside `at`
+    // (where it was tapped). Either stops placing.
+    void openBuild(QPointF at);
+    void openMachine(qint64 id, QPointF at);
+    void close() { shows = Shows::Nothing; page = Page::Main; draft = {}; info = {}; askedRevision = -2; }
+    void stopPlacing() { place = {}; }
+    // B: a page back (to the machine card's main page), else closed; false: nothing was open
+    bool back();
+    // once a tick: the store asked again when a card opened or placing began, the store changed
+    // (`storeRevision`), or every RefreshTicks; a machine's card closes once the machine has gone
+    void tick(MenuHost& host, int storeRevision);
+    Acted act(int id, PcView& view);
+    // the machine being placed put where `under` (the island's answer for a tap or the pad's
+    // marker) says, when it fits there (placing ends); else why not said (placing goes on)
+    void placeAt(const PocketIsland::Under& under, PcView& view);
+    // the words for where the placed machine would stand ("The Sawmill fits here"; empty: not asked)
+    QString fitWords(const PocketIsland::Under& under) const;
+
+    // A target the pad may walk to: its id and rect (the island makes its Focus of them)
+    using Tappable = std::function<void(int id, const QRectF& r)>;
+    // the card over the island, kept inside `clear` (the picture above the strip) and `safe` (the
+    // controls' area); `focusedId` the pad's focus (-1: none); its ids and rects to `tappable` while `keep`
+    void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
+               QRectF clear, int focusedId, bool keep, const Tappable& tappable);
+    QRectF shown() const { return shownRect; }
+
+    // the control port: {shows ("build" / "machine"), page ("main" / "material" / "where" /
+    // "carrier" / "pick_up"), machine, placing ({kind, size [w, d], moved} or null), pouch,
+    // rows [{hit, label, enabled, rect}], buttons [{hit, label, rect}], rect} (shows null when closed)
+    QJsonObject state() const;
+
+private:
+    enum class Shows { Nothing, Build, Machine };
+    // the machine card's pages: its facts; which material, where to, who carries (Bring, Send);
+    // Pick up asked
+    enum class Page { Main, Material, Where, Carrier, PickUp };
+    // a route being made (Bring, Send): its ends ("house" or a machine's id), its material (-1:
+    // not chosen yet), whether it is a Send (where it goes is chosen)
+    struct Draft
+    {
+        QJsonValue from, to;
+        int material = -1;
+        bool send = false;
+    };
+    // a machine being placed: its kind (-1: none), footprint, name, the one moved and its turn
+    struct Placing
+    {
+        int kind = -1;
+        QSize size;
+        QString name;
+        qint64 moved = -1;
+        int turn = 0;
+    };
+    // a row of the shown page: its words, whether it can be chosen, and what choosing does
+    struct Row
+    {
+        QString label;
+        bool enabled = true;
+        std::function<Acted(PcView&)> choose;
+    };
+
+    QJsonObject machineInfo() const;
+    // the card's machine's routes (to it or from it), the first RoutesMax: its route rows
+    std::vector<QJsonObject> routesShown() const;
+    // the rows of the page shown (as the store last said things), the page's line above them
+    std::vector<Row> rows(const PcView& view);
+    QString rowsTitle() const;
+    // the route draft's next page (or the carrier's, once the ends and the material are known)
+    void nextDraftPage();
+    // the card's insides from the top of `in`, painted when `p` is set (else only measured: the
+    // card's height); returns the y below them
+    qreal lay(QPainter* p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF in, int focusedId,
+              bool keep, const Tappable& tappable);
+
+    Shows shows = Shows::Nothing;
+    Page page = Page::Main;
+    qint64 machine = -1;          // the card's machine
+    Draft draft;
+    Placing place;
+    QPointF anchor;               // the tap, or Build's button (the page's pixels)
+    QJsonObject info;             // duo_pocket_factory's answer (empty: not read yet)
+    int askedRevision = -2;       // the store's revision when last asked (-2: ask again)
+    int ticks = 0;                // since it was last asked
+    // as painted last
+    QRectF shownRect;
+    struct Shown
+    {
+        int hit;
+        QString label;
+        bool enabled;
+        QRectF rect;
+    };
+    std::vector<Shown> rowsShown, buttonsShown;
+};
+}  // namespace PcPage
+
+#endif

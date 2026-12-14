@@ -319,6 +319,23 @@ void StoreGrid::stopClearing(PcSteps& steps, QPoint tile) const
     steps.step(std::move(st));
 }
 
+bool StoreGrid::factory(PcSteps& steps, const PcStore::FactoryOrder& order, QString& message)
+{
+    PcStore::Step st;
+    st.change = order.change;
+    st.done = order.done;
+    if (order.member >= 0)
+    {
+        const auto m = members.find(u32(order.member));
+        if (m == members.end()) { message = "Only a Pokemon living on the island can do that."; return false; }
+        if (steps.touching(m->first)) { message = QString("%1 is still on its way.").arg(monName(m->second.mon)); return false; }
+        st.id = m->first;
+        st.place = m->second.place;
+    }
+    steps.step(std::move(st));
+    return true;
+}
+
 void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const
 {
     if (spots.empty()) return;
