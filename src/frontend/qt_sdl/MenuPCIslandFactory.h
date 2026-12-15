@@ -53,6 +53,7 @@
 #define MENUPCISLANDFACTORY_H
 
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -96,8 +97,8 @@ public:
 
     // a card is shown (Build's panel, or a machine's)
     bool open() const { return shows != Shows::Nothing; }
-    // the machine whose card is shown (-1: none)
-    qint64 machineShown() const { return shows == Shows::Machine ? machine : -1; }
+    // the machine whose card is shown, a crate's Crate Terminal too (-1: none)
+    qint64 machineShown() const { return cardId(); }
     // a machine is being placed: its footprint (tiles, as turned; empty: none), the one moved
     // (its id; -1: a new one), its name
     bool placing() const { return place.kind >= 0; }
@@ -105,15 +106,17 @@ public:
     qint64 placingMoved() const { return place.moved; }
     const QString& placingName() const { return place.name; }
 
-    // Build's panel (below its button: `buildButton` as paint() is given it); a machine's card,
-    // or the house's Crate Terminal, beside `at` (the page's pixels: where it was tapped). Each
-    // stops placing.
+    // Build's panel (below its button: `buildButton` as paint() is given it); a machine's card
+    // (a crate's: its Crate Terminal, once the store says it is a crate), or the house's Crate
+    // Terminal, beside `at` (the page's pixels: where it was tapped). Each stops placing.
     void openBuild();
     void openMachine(qint64 id, QPointF at);
     void openTerminal(QPointF at);
     void close()
     {
         shows = Shows::Nothing;
+        machine = -1;
+        crate.reset();
         page = Page::Main;
         draft = {};
         info = {};
@@ -147,15 +150,18 @@ public:
 
     // the control port: {shows ("build" / "machine" / "terminal"), page ("main" / "workers" /
     // "want" / "from" / "where" / "carrier" / "pick_up" / "take_down"), fit (FitPages::state;
-    // null: not shown), machine, placing ({kind, size [w, d], moved} or null), materials and
-    // crates (duo_pocket_factory's), facts (the machine's, as
-    // duo_pocket_factory says it; null: no machine's card), rows [{hit, label, enabled, rect}],
+    // null: not shown), machine (machineShown), placing ({kind, size [w, d], moved} or null),
+    // materials and crates (duo_pocket_factory's), facts (that machine's, as duo_pocket_factory
+    // says it; null: none), rows [{hit, label, enabled, rect}],
     // buttons [{hit, label, enabled, rect}], lines [the card's text as painted], rect} (shows null
     // when closed)
     QJsonObject state(const PcView& view) const;
 
 private:
-    // (Terminal: the house's Crate Terminal; a crate's is its machine card)
+    // Machine: a machine's card (a machine, a node, a node with a building, a plant:
+    // duo_pocket_factory's `card`), `machine`'s; Terminal: the Crate Terminal, the house's
+    // (`crate` none) or a crate's (its card: Move and Pick up too). One state each (review of
+    // 4c-3b branch 1, finding 11).
     enum class Shows { Nothing, Build, Machine, Terminal };
     // the machine card's pages: its facts and the offer (More Pokemon and the fit pages are
     // FitPages'); which thing, where from (Bring), where to (Send), who carries; Pick up asked;
@@ -187,6 +193,9 @@ private:
         std::function<Acted(PcView&)> choose;
     };
 
+    // the machine whose facts the card shows: a machine card's, a crate's Crate Terminal's (-1:
+    // none); its facts (duo_pocket_factory's machine; empty: none)
+    qint64 cardId() const;
     QJsonObject machineInfo() const;
     // what the card's machine offers (FitPages), and setting one of its Pokemon working
     FitPages::Offer offer() const;
@@ -203,13 +212,20 @@ private:
     // the route draft's next page (or the carrier's, once the ends and the thing are known)
     void nextDraftPage();
     // the card's insides from the top of `in`, painted when `p` is set (else only measured: the
-    // card's height); returns the y below them
+    // card's height); returns the y below them. Its body is one part for each card (Build's, the
+    // Crate Terminal's, a plant's, a machine's), laid with a Pen (the .cpp's)
     qreal lay(QPainter* p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF in, int focusedId,
               bool keep, const Tappable& tappable);
+    struct Pen;
+    void layBuild(Pen& pen) const;
+    void layTerminal(Pen& pen) const;
+    void layPlant(Pen& pen, const PcView& view) const;
+    void layMachine(Pen& pen, const PcView& view) const;
 
     Shows shows = Shows::Nothing;
     Page page = Page::Main;
-    qint64 machine = -1;          // the card's machine (-1: the house's Crate Terminal)
+    qint64 machine = -1;          // a machine card's machine (Shows::Machine)
+    std::optional<qint64> crate;  // the Crate Terminal's crate (none: the house's)
     Draft draft;
     Placing place;
     FitPages fit;                 // the offer, More Pokemon, the heads-up, Recommend

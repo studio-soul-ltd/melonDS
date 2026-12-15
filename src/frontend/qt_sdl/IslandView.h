@@ -129,11 +129,13 @@ struct OnScreen
 };
 
 // A Place on the picture (the store's Place number; the box round its grass top, as OnScreen's:
-// clamped to the picture)
+// clamped to the picture; the box round its house, empty when not on the picture: 4c-3b, a tap
+// there opens the Crate Terminal)
 struct PlaceShown
 {
     int place = 0;
     QRectF rect;
+    QRectF house;
 };
 
 // What the view shows (published whole each tick)

@@ -162,7 +162,7 @@ public:
     int cardKey() const { return card; }
 
     // the control port's state: {area (the picture's: the whole window), status, progress, layout, frames, members [{id, key, place,
-    // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
+    // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect, house (its house's box; null: off the picture)}], strip [{row,
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
     // "member" / "strip" / "aim" / "button" / "control"), n}, clear_rect (the picture above the strip),

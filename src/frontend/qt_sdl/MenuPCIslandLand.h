@@ -45,6 +45,9 @@ class PcView;
 // (n of `most`)
 QString Duration(int seconds);
 QString Stars(int n, int most);
+// a thing's name (an amount of duo_pocket_factory's or duo_pocket_obstacle's, 4c-3b): an item's
+// from the game's text (the store leaves it null), a material's ours, a group's "Apricorn (any)"
+QString ThingName(const QJsonObject& amount);
 // "2–3 Iron Ore, 1 Stone" (duo_pocket_obstacle's drops: count to most); "Large" (a node's size key)
 QString Drops(const QJsonArray& drops);
 QString SizeWord(const QJsonValue& size);

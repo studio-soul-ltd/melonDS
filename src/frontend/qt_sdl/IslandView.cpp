@@ -334,7 +334,11 @@ void IslandGlView::readState(float t, QSize size)
     for (const auto& v : o["places"].toArray())
     {
         const QJsonObject pl = v.toObject();
-        PocketIsland::PlaceShown shown{pl["place"].toInt(), {}};
+        PocketIsland::PlaceShown shown{pl["place"].toInt(), {}, {}};
+        // (its house's box, when on the picture: 4c-3b, the Crate Terminal's tap)
+        const QJsonArray house = pl["house"].toArray();
+        if (house.size() == 4)
+            shown.house = QRectF(house[0].toDouble() / s, house[1].toDouble() / s, house[2].toDouble() / s, house[3].toDouble() / s);
         if (rectOf(pl, shown.rect)) answer.places.push_back(shown);
     }
 }

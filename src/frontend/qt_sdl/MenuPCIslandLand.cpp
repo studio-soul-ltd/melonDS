@@ -39,6 +39,13 @@ QString Stars(int n, int most)
     return QString(n, QChar(0x2605)) + QString(std::max(0, most - n), QChar(0x2606));
 }
 
+QString ThingName(const QJsonObject& a)
+{
+    const QString thing = a["thing"].toString();
+    if (thing == "item") return PcDb::itemName(a["id"].toInt());
+    return thing == "group" ? QString("%1 (any)").arg(a["name"].toString()) : a["name"].toString();
+}
+
 QString Drops(const QJsonArray& drops)
 {
     QStringList parts;
@@ -47,7 +54,7 @@ QString Drops(const QJsonArray& drops)
         const QJsonObject drop = d.toObject();
         const int least = drop["count"].toInt(), most = std::max(least, drop["most"].toInt());
         const QString count = most > least ? QString("%1–%2").arg(least).arg(most) : QString::number(least);
-        parts << QString("%1 %2").arg(count, drop["name"].toString());
+        parts << QString("%1 %2").arg(count, ThingName(drop));
     }
     return parts.join(", ");
 }
@@ -177,7 +184,7 @@ qreal LandCard::lay(QPainter* p, const Canvas& c, const Theme& t, const PcView& 
         // Apricorn tree, 4c-3b: how often a fruit ripens)
         const QString size = SizeWord(info["size"]);
         if (info["ripens"].isDouble() && !info["drops"].toArray().isEmpty())
-            text(c.phone ? 13 : 12, t.textDim, QString("One %1 ripens every %2").arg(info["drops"].toArray().first().toObject()["name"].toString(), Duration(info["ripens"].toInt())));
+            text(c.phone ? 13 : 12, t.textDim, QString("One %1 ripens every %2").arg(ThingName(info["drops"].toArray().first().toObject()), Duration(info["ripens"].toInt())));
         else
             text(c.phone ? 13 : 12, t.textDim, QString("%1%2 a batch").arg(size.isEmpty() ? QString() : size + " · ", leaves));
         text(c.phone ? 14 : 13, t.selection, "Clear a way to it first.");

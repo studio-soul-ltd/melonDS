@@ -837,7 +837,8 @@ QJsonObject PcIsland::state() const
         members.append(QJsonObject{{"id", double(m.id)}, {"key", PcStore::memberKey(m.id)}, {"place", m.place}, {"rect", RectJson(m.rect)},
                                    {"spot", QJsonArray{m.spot.x, m.spot.z}}, {"foot", QJsonArray{m.foot.x(), m.foot.y()}}});
     for (const PocketIsland::PlaceShown& pl : a.places)
-        places.append(QJsonObject{{"place", pl.place}, {"rect", RectJson(toPage.mapRect(pl.rect))}});
+        places.append(QJsonObject{{"place", pl.place}, {"rect", RectJson(toPage.mapRect(pl.rect))},
+                                  {"house", pl.house.isEmpty() ? QJsonValue() : QJsonValue(RectJson(toPage.mapRect(pl.house)))}});
     for (int i = 0; i < 6; i++)
     {
         const int key = int(PcStore::PlaceParty) + i;
