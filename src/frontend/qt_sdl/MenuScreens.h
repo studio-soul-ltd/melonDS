@@ -249,6 +249,23 @@ public:
     virtual QJsonObject storeHead() { return {}; }
     virtual QJsonObject storeView() { return {}; }
     virtual QJsonObject storeChange(const QJsonObject& change) { (void)change; return {{"ok", false}, {"error", "no store"}}; }
+    // What covers tile `tile` of the island's land and who can clear it (PocketKeeper::obstacle:
+    // duo_pocket_obstacle's JSON; empty: nothing there, or no store). Emulator thread only.
+    virtual QJsonObject storeObstacle(QPoint tile) { (void)tile; return {}; }
+    // What the island's factory shows (PocketKeeper::factory: duo_pocket_factory's JSON; empty:
+    // no island). Emulator thread only.
+    virtual QJsonObject storeFactory() { return {}; }
+    // Who fits an island task (PocketKeeper::recommend / fitTip: duo_pocket_recommend's JSON for
+    // `asked`, empty: no store; whether the "isn't a good fit" heads-up is due: each showing is a
+    // store change, PcView::fitTipSeen). Emulator thread only.
+    virtual QJsonObject storeRecommend(const QJsonObject& asked) { (void)asked; return {}; }
+    virtual bool storeFitTip() { return false; }
+    // Where the island's carriers are now (PocketKeeper::walks: duo_pocket_island_walks's JSON;
+    // empty: no store). Emulator thread only.
+    virtual QByteArray storeWalks() { return {}; }
+    // How many times the island's clock has run (PocketKeeper::clockStep: the walks are asked
+    // again when it moves on). Emulator thread only.
+    virtual int storeClockStep() { return 0; }
     // The island's layout of the store (PocketKeeper::pcIsland: empty when there's none) and a
     // share of the lease on the cart's ROM (CartLease.h: the island's models and pictures are read
     // from it, never after the cart goes; drop it with duo_rom_lease_drop; null when there's no
@@ -470,6 +487,12 @@ public:
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
+    QJsonObject storeObstacle(QPoint tile) override;
+    QJsonObject storeFactory() override;
+    QJsonObject storeRecommend(const QJsonObject& asked) override;
+    bool storeFitTip() override;
+    QByteArray storeWalks() override;
+    int storeClockStep() override;
     QByteArray storeIsland() override;
     DuoRomLease* cartLease() override;
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
