@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -315,8 +316,11 @@ void testModulesNow(const fs::path& root)
     {
         lines++;
         unsigned long long lo = 0, hi = 0;
-        char name[512] = {};
-        if (sscanf(line.c_str(), "%llx %llx %511[^\n]", &lo, &hi, name) != 3 || hi <= lo || std::string(name).find_first_of("/\\") != std::string::npos)
+        std::string name;
+        std::istringstream in(line);
+        in >> std::hex >> lo >> hi >> std::ws;
+        std::getline(in, name);
+        if (in.fail() || name.empty() || hi <= lo || name.find_first_of("/\\") != std::string::npos)
         {
             bad++;
             continue;
