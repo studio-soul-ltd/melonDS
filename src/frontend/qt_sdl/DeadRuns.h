@@ -7,10 +7,11 @@
             run-<pid>-<start ms>/      a run's folder (CrashGuard.h lists its files)
             run-<pid>-<start ms>.lock  its lock, held for the run's life (RunLock.h)
 
-    A run whose lock can be taken has ended (one whose lock can't be tried: Settings says). Classify reads its files and says what happened (a
-    kind, ReportKind.h), or nothing (a quit asked for, or Android says it wasn't ours); one that
-    needs the screen becomes a report folder <reports>/<yyyymmdd>-<hhmmss>-<kind>/ with the run's
-    files, summary.txt, version.txt and device.txt. Only the newest `keep` crash folders stay.
+    A run whose lock can be taken has ended (one whose lock can't be tried: Collectable). Classify
+    reads its files and says what happened (a kind, ReportKind.h), or nothing (a quit asked for, or
+    Android says it wasn't ours); one that needs the screen becomes a report folder
+    <reports>/<yyyymmdd>-<hhmmss>-<kind>/ with the run's files, summary.txt, version.txt and
+    device.txt. Only the newest `keep` crash folders stay.
 
     GPL-3.0, like melonDS.
 */
@@ -23,6 +24,8 @@
 #include <string>
 #include <vector>
 
+#include "RunLock.h"
+
 namespace DeadRuns
 {
 // A run's name, its folder's: run-<pid>-<start, ms since 1970> (unique even when the system gives
@@ -30,6 +33,12 @@ namespace DeadRuns
 std::string RunName(long pid, long long startMs);
 // Its lock file, beside the folder: crash/<run name>.lock.
 std::filesystem::path LockFile(const std::filesystem::path& crashDir, const std::string& runName);
+
+// Whether a run whose lock gave `r` can be collected by a later start: Taken, or Unavailable when
+// `unavailableLockMeansEnded` (Settings). One rule for both ends: CrashGuard::Begin guards its own
+// run only when this is true (else its folder would never be collected), and ProcessAll counts a
+// run as ended only when this is true.
+bool Collectable(RunLock::Result r, bool unavailableLockMeansEnded);
 
 // What happened to a run that ended, from its folder's files: a kind (ReportKind.h), or "" =
 // nothing to show (a quit asked for, Android closing it on purpose or in the background).

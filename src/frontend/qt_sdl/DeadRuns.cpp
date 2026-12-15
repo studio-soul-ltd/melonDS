@@ -45,7 +45,7 @@ struct Dead
 // Whether a run whose lock gave `r` has ended (Held: it is still going)
 bool ended(RunLock::Result r, const Settings& settings)
 {
-    return r == RunLock::Result::Taken || (r == RunLock::Result::Unavailable && settings.unavailableLockMeansEnded);
+    return Collectable(r, settings.unavailableLockMeansEnded);
 }
 
 // A finished run's folder and lock go (mark.txt first: a start that takes the lock in between
@@ -67,6 +67,11 @@ std::string RunName(long pid, long long startMs)
 fs::path LockFile(const fs::path& crashDir, const std::string& runName)
 {
     return crashDir / (runName + ".lock");
+}
+
+bool Collectable(RunLock::Result r, bool unavailableLockMeansEnded)
+{
+    return r == RunLock::Result::Taken || (r == RunLock::Result::Unavailable && unavailableLockMeansEnded);
 }
 
 std::string Classify(const fs::path& run)

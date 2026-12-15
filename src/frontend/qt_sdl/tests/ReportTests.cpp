@@ -7,7 +7,8 @@
         left alone, a quit leaves nothing, a stale lock goes; DeadRuns::Prune keeps the newest crash
         folders and never a manual one;
       - RunLock: one holder at a time, Held vs Unavailable; a run whose lock can't be tried
-        (left alone unless the settings say it has ended); ReportKind's folder names;
+        (left alone unless the settings say it has ended); DeadRuns::Collectable, the rule Begin
+        and ProcessAll share; ReportKind's folder names;
       - ReportPrivacy::Scrub on cases written by hand (never its own patterns): home folders, a
         Windows user name with a space, addresses, MAC addresses, and what must stay;
         BlankFirmwareUser's exact bytes.
@@ -237,6 +238,21 @@ void testUnavailableLock(const fs::path& root)
     check(!fs::exists(run), "and its folder is finished");
 }
 
+// Collectable, the one rule Begin (guard this run?) and ProcessAll (has it ended?) share: a run is
+// guarded only when a later start, with the same setting, would collect it
+void testCollectable()
+{
+    using R = RunLock::Result;
+    for (const bool means : {false, true})
+    {
+        const std::string with = means ? " (unavailableLockMeansEnded)" : "";
+        check(DeadRuns::Collectable(R::Taken, means), "a lock taken: collectable" + with);
+        check(!DeadRuns::Collectable(R::Held, means), "a lock held: not collectable" + with);
+    }
+    check(!DeadRuns::Collectable(R::Unavailable, false), "a lock that can't be tried, off Android: not collectable (no guard)");
+    check(DeadRuns::Collectable(R::Unavailable, true), "a lock that can't be tried, on Android: collectable");
+}
+
 void testScrub()
 {
     const std::string home = "/Volumes/Data/people/carol";
@@ -293,6 +309,7 @@ int main()
         testRunLock(root);
         testProcessAll(root);
         testUnavailableLock(root);
+        testCollectable();
         testScrub();
         testBlankFirmwareUser();
         std::error_code ec;
