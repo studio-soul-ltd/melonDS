@@ -26,7 +26,10 @@
       pixel n from the left; the save block holds the same).
     The card's save block (SaveControl block 33): +0x604 + 4 x badge = year - 2000, month, day the
     badge was earned. The play time: card data +0x1C -> the game's live play time (u16 hours, u8 minutes, u8 seconds).
-    The level cap per badge: battle_data.tsv L lines (src/level_cap.json).
+    The level cap per badge: battle_data.tsv L lines (src/level_cap.json). The level cap now is the
+    game's own (CardData.levelCap = IronLevelCap(): the Champion beaten or the new-game setting off =
+    none, 100), with capOff = the save has no cap at all (then no badge brings one); a game too old to
+    write it (levelCap 0) falls back to the L line for the badges earned.
 
     The signature is written the game's way: the new picture into the card data's copy (+0x74,
     MenuHost::writeRam), then command 62: the game's side copies it over the save block's 0x600
@@ -36,7 +39,8 @@
     The game's data (the mailbox's +0x40 block for screen 60, card_screen.h CardData):
       +0x00 the card data, +0x04 the card's save block, +0x08 money / badges block, +0x0C the
       player's info, +0x10 GameData, +0x14 u8 editable, +0x15 u8 sex, +0x16 u16 result, +0x18 u32
-      results, +0x1C party, +0x20 u16 zone.
+      results, +0x1C party, +0x20 u16 zone, +0x22 u8 levelCap (1-100, 100 = none; 0 = not written),
+      +0x23 u8 capOff.
 */
 #include "MenuScreens.h"
 
@@ -176,6 +180,8 @@ public:
         d.editable = r.d8(CardData::OffEditable) != 0;
         d.rosa = r.d8(CardData::OffSex) == 1;
         d.results = r.d32(CardData::OffResults);
+        d.levelCap = r.d8(CardData::OffLevelCap);
+        d.capOff = r.d8(CardData::OffCapOff) != 0;
         // the play time: the card data +0x1C points at the game's live play time (GameData +0x2F0;
         // the card's TIME row reads it there, overlay 186 0x21AADE0): u16 hours, u8 minutes, u8 seconds
         if (u32 pt = u32at(0x1C); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
@@ -408,7 +414,7 @@ public:
         QJsonArray badges;
         for (int i = 0; i < 8; i++)
             badges.append(QJsonObject{{"earned", bool(data.badges >> i & 1)}, {"date", Date(data.badgeDate[i].y, data.badgeDate[i].m, data.badgeDate[i].d)},
-                                      {"cap", capWith(i + 1)}, {"rect", i < int(lastHits.badges.size()) ? RectJson(lastHits.badges[i]) : QJsonArray()}});
+                                      {"cap", badgeCap(i)}, {"rect", i < int(lastHits.badges.size()) ? RectJson(lastHits.badges[i]) : QJsonArray()}});
         int bits = 0;
         for (u8 v : data.sig) bits += v;
         static const char* views[] = {"front", "back", "badges", "sign"};
@@ -421,7 +427,7 @@ public:
                            {"editable", data.editable}, {"rosa", data.rosa}, {"art", !art[data.rosa ? 1 : 0].isNull()},
                            {"card", int(data.card)}, {"results", int(data.results)}, {"message", message},
                            {"focus", focus}, {"pad_shown", padShown}, {"buttons", buttons}, {"badge_case", badges},
-                           {"badge_sel", badgeSel}, {"level_cap_now", capWith(__builtin_popcount(data.badges & 0xFF))},
+                           {"badge_sel", badgeSel}, {"level_cap_now", capNow()}, {"cap_off", data.capOff}, {"cap_line", capLine()},
                            {"sig_box", RectJson(lastHits.sig)}, {"card_box", RectJson(lastHits.card)},
                            {"close", RectJson(lastHits.close)}, {"pen", QJsonArray{pen.x(), pen.y()}}, {"pen_down", penDown},
                            {"eraser", eraser}, {"back_scroll", backScroll.top()}, {"scroller", backScroll.json()}, {"scroll_list", RectJson(keptBackList)}, {"scroll_bar", RectJson(keptBackBar)}};
@@ -484,6 +490,8 @@ private:
         std::array<u8, SigW * SigH> sig{};
         Ymd badgeDate[8];
         bool editable = false, rosa = false;
+        int levelCap = 0;      // CardData.levelCap: IronLevelCap() (100 = none); 0 = the game didn't write it
+        bool capOff = false;   // CardData.capOff: the save has no level cap at all
     };
     struct Btn { QString key, label; QColor colour; bool solid = false, centre = false, enabled = true, toggle = false; };
     enum HitKind { HitNone, HitButton, HitBadge, HitCard, HitClose, HitOutside };
@@ -943,7 +951,7 @@ private:
             Font(p, c, 15);
             Text(p, QRectF(r.left(), r.top() + th * 0.66, r.width(), c.u(22)), Qt::AlignCenter, on ? QString(Badges[i].leader) : QString("?????"), on ? t.text : t.textDim);
             Font(p, c, 11);
-            Text(p, QRectF(r.left(), r.top() + th * 0.66 + c.u(22), r.width(), c.u(18)), Qt::AlignCenter, QString("Cap %1").arg(capWith(i + 1)), t.textDim);
+            Text(p, QRectF(r.left(), r.top() + th * 0.66 + c.u(22), r.width(), c.u(18)), Qt::AlignCenter, data.capOff ? QString("No cap") : QString("Cap %1").arg(CapText(badgeCap(i))), t.textDim);
         }
         // the chosen badge's details
         const QRectF d = L.side;
@@ -969,14 +977,14 @@ private:
         };
         const Ymd& dt = data.badgeDate[i];
         fact(d.top() + c.u(96), "EARNED", on ? Date(dt.y, dt.m, dt.d) : QString("Not yet"), t.text);
-        fact(d.top() + c.u(130), "LEVEL CAP WITH IT", QString::number(capWith(i + 1)), QColor(0xff, 0xc6, 0x6e));
-        fact(d.top() + c.u(164), "LEVEL CAP NOW", QString::number(capWith(__builtin_popcount(data.badges & 0xFF))), QColor(0xff, 0xc6, 0x6e));
+        fact(d.top() + c.u(130), "LEVEL CAP WITH IT", CapText(badgeCap(i)), QColor(0xff, 0xc6, 0x6e));
+        fact(d.top() + c.u(164), "LEVEL CAP NOW", CapText(capNow()), QColor(0xff, 0xc6, 0x6e));
         Font(p, c, 13);
         const QString obey = Badges[i].obey ? QString("Traded Pokémon up to Lv. %1 will obey you.").arg(Badges[i].obey)
                                             : QString("All traded Pokémon, regardless of level, will obey you.");
         Text(p, QRectF(x, d.top() + c.u(206), w, c.u(60)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, obey, t.textDim);
         Text(p, QRectF(x, d.bottom() - c.u(80), w, c.u(64)), Qt::AlignLeft | Qt::AlignBottom | Qt::TextWordWrap,
-             "Your Pokémon can't grow past the level cap until you earn the next badge.", t.textDim);
+             capLine(), t.textDim);
     }
 
     void paintSign(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits)
@@ -1028,6 +1036,21 @@ private:
 
     // the level cap with n badges (battle_data.tsv L lines, through the game data reader; 0 unknown)
     static int capWith(int n) { return n < 0 || n > 255 ? 0 : duo_data_level_cap(u8(n), nullptr); }
+    // The cap the battles and Rare Candies obey now: the game's IronLevelCap(); a game too old to
+    // write it, the L line for the badges earned (that one can't see the Champion or the setting).
+    int capNow() const { return data.levelCap > 0 ? data.levelCap : capWith(__builtin_popcount(data.badges & 0xFF)); }
+    // The cap badge i (0-7) brings: none (100) when the save has no cap at all.
+    int badgeCap(int i) const { return data.capOff ? 100 : capWith(i + 1); }
+    // The badge case's last line. Not capOff with no cap = the Champion beaten (IronLevelCap()'s
+    // only other "none"); capOff covers the new-game setting and a build without the cap alike.
+    QString capLine() const
+    {
+        if (data.capOff) return "This adventure has no level cap.";
+        if (capNow() >= 100) return "No level cap any more: you beat the Champion.";
+        return "Your Pokémon can't grow past the level cap until you earn the next badge.";
+    }
+    // A cap as the card writes it: 100 or more = none; 0 = unknown (no L line).
+    static QString CapText(int cap) { return cap >= 100 ? QString("None") : cap > 0 ? QString::number(cap) : QString("?"); }
 
     MenuHost* host = nullptr;
     Data data;
