@@ -80,14 +80,12 @@ public:
     // live copy: the record has them only as of the last save). 0 = everything on (also before the
     // map is known).
     static melonDS::u16 CurrentSettings(melonDS::NDS* nds, melonDS::u32 playerState);
-    // Emulator thread: turns the play bits `bits` (within Play) on or off in the story variable, for
-    // the save to keep at its next save. false = no game's variable to write (no map known yet).
-    // Only PlayBitWrites::write calls it.
-    static bool SetPlayBits(melonDS::NDS* nds, melonDS::u32 playerState, melonDS::u16 bits, bool on);
     // The play bits' one writer (the app shell owns one): changes asked for while playing (Pick
     // four's question answered: on; Settings > Game "Show the pick-four tutorial again": off), kept
     // until the emulator thread has written them into the story variable, for the save to keep at
-    // its next save (save_block.cpp syncPlayBits). Only bits within Play are ever written.
+    // its next save (save_block.cpp syncPlayBits). Only bits within Play are ever written. What is
+    // asked belongs to the game it was asked in: clear() drops it when another game takes its place
+    // (AppShell::forgetGame: a boot, a save state loaded), so it never lands in another save.
     class PlayBitWrites
     {
     public:
@@ -96,9 +94,12 @@ public:
         bool pending() const { return on || off; }
         // the settings as they will read once what is asked is written
         melonDS::u16 over(melonDS::u16 settings) const { return melonDS::u16((settings | on) & ~off); }
-        // Emulator thread: writes what is asked. false = no game's variable to write (no map known
-        // yet): everything stays asked, for a later frame.
+        // Emulator thread: writes what is asked into the story variable (one read, one write of
+        // over(it)). false = no game's variable to write (no map known yet): everything stays
+        // asked, for a later frame.
         bool write(melonDS::NDS* nds, melonDS::u32 playerState);
+        // drops everything asked (nothing is written)
+        void clear() { on = off = 0; }
 
     private:
         melonDS::u16 on = 0, off = 0;   // (within Play; never both for one bit)

@@ -57,6 +57,19 @@ void MenuPokedexCryResult(bool ok);
 #include "IRONVIEW_reader.h"
 #include "BattlePanelParts.h"
 
+void AppShell::forgetGame()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    forgetPlayBits();
+}
+
+void AppShell::forgetPlayBits()
+{
+    // a play bit belongs to the save it was asked in: never written into another one
+    playBits.clear();
+    playBitsKeptLogged = false;
+}
+
 void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 {
     this->inst = inst;
@@ -118,6 +131,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
 
     {
+        // the game waits at power-on (and after any reset) for the app to say it's here
+        // (src/code/save/app_check.cpp); answered = a new boot: the game before it is gone
+        if (appSignal.update(nds)) forgetPlayBits();
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
@@ -135,8 +151,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                  "play bits not written yet (no game's story variable 0x4066): kept for a later frame");
             playBitsKeptLogged = !written;
         }
-        // the game waits at power-on (and after any reset) for the app to say it's here (src/code/save/app_check.cpp)
-        appSignal.update(nds);
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
         if (newGame.update(nds, routeDex.inField())) stateVersion++;
         // Duotone's menu screens (MenuScreens.h): the game's X menu asks, we attach and draw ours

@@ -38,11 +38,13 @@ void Answer(NDS* nds, u32 a)
 }
 }
 
-void AppSignal::update(NDS* nds)
+bool AppSignal::update(NDS* nds)
 {
     static const bool disabled = qEnvironmentVariable("IRON_APP_SIGNAL") == "0";
-    if (!nds || disabled) return;
+    if (!nds || disabled) return false;
     // (no box known: a ROM without IRONBOOT pays the fast look for good, the price of never missing a question)
-    if (const u32 box = watch.step(nds, MagicA, Size, [nds](u32 a) { return Live(nds, a); }, [nds](u32 a) { return Waiting(nds, a); }))
-        Answer(nds, box);
+    const u32 box = watch.step(nds, MagicA, Size, [nds](u32 a) { return Live(nds, a); }, [nds](u32 a) { return Waiting(nds, a); });
+    if (!box) return false;
+    Answer(nds, box);   // (once per boot: answered, the copy is no longer Waiting)
+    return true;
 }

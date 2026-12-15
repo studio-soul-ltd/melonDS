@@ -777,6 +777,7 @@ bool EmuInstance::loadState(const std::string& filename)
     savestateLoaded = true;
     // Duotone: the game in memory is the state's moment, not the one the store followed (PocketKeeper.h)
     pocket.forgetGame();
+    appShell.forgetGame();   // (the play bits asked for the game before: AppShell.h)
 
     return true;
 }
@@ -840,6 +841,8 @@ void EmuInstance::undoStateLoad()
     // what do we do if it doesn't???
     // but it should work.
     nds->DoSavestate(backupState.get());
+    // Duotone: the game in memory is the backup's moment (AppShell.h forgetGame)
+    appShell.forgetGame();
 
     if (ndsSave && (!previousSaveFile.empty()))
     {
