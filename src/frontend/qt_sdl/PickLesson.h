@@ -7,8 +7,8 @@
     "Played VGC-style battles before?". Yes: the pick screen. No: a tutorial of four steps over
     the pick screen (a spotlight on what each step is about, a caption bar with Next and Skip),
     then the pick screen. Either answer is kept for the save (NewGameSetup::PickFourTaught, a play
-    bit of the new-game settings: the owner writes it, see takeAnswered); Settings > Game "Show
-    the pick-four tutorial again" clears it (MenuOptions.cpp).
+    bit of the new-game settings: see takeAnswered); Settings > Game "Show the pick-four tutorial
+    again" clears it (MenuOptions.cpp / SettingsPage, AppShell::applySetting).
 
     The team preview owns it (TeamPreview.h) and draws it over itself; while it is up every input
     is its own and the pick screen under it takes none. It knows nothing of the game: the team
@@ -58,8 +58,8 @@ public:
     // How many example picks the pick screen shows under the tutorial now: step 3 the leads,
     // step 4 four (the first places, in order), else none (the player's own picks show)
     int examplePicks() const;
-    // Emulator thread: true once after the question was answered (either way): the owner sets the
-    // save's play bit (NewGameSetup::SetPlayBits PickFourTaught)
+    // Emulator thread: true once after the question was answered (either way): the app shell asks
+    // for the save's play bit (NewGameSetup::PlayBitWrites, PickFourTaught), kept until written
     bool takeAnswered();
 
     // The controller (emulator thread): `edge` = buttons pressed since the last frame (bit 0 A,

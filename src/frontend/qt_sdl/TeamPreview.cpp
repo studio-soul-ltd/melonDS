@@ -292,23 +292,23 @@ void TeamPreview::act(int t)
 
 void TeamPreview::press(int x, int y)
 {
-    if (lesson.up()) { lesson.press(x, y); pressTarget = HitNone - 1; return; }
+    if (lesson.up()) { lesson.press(x, y); pressTarget = HitLesson; return; }
     pressTarget = hit(x, y);
 }
 
 void TeamPreview::lift(int x, int y)
 {
-    if (lesson.up() || pressTarget == HitNone - 1)
+    if (lesson.up() || pressTarget == HitLesson)
     {
         // (a touch that began on the question / tutorial ends there, even if it closed meanwhile)
         pressTarget = HitNone;
         lesson.lift(x, y);
         return;
     }
-    const int t = x < 0 || y < 0 ? HitNone - 1 : hit(x, y);   // (a lost touch acts on nothing)
+    const int t = x < 0 || y < 0 ? HitLost : hit(x, y);
     const int pressed = pressTarget;
     pressTarget = HitNone;
-    if (t == HitNone - 1 || t != pressed) return;
+    if (t == HitLost || t != pressed) return;
     if (t == HitNone) { if (popup >= 0) { popup = -1; ver++; } return; }   // nothing there: never Confirm
     // a touch: the cursor follows what was touched, its highlight hides until the controller's back
     if (padShown) { padShown = false; ver++; }
@@ -658,16 +658,16 @@ QJsonObject TeamPreview::state() const
     QJsonArray pk;
     for (int i : picks) pk.append(i);
     o["picks"] = pk;
+    const std::vector<int> shown = shownPicks();   // the badges on the cards (the tutorial's example while it shows one)
     QJsonArray shownArr;
-    for (int i : shownPicks()) shownArr.append(i);
-    o["shown_picks"] = shownArr;         // the badges on the cards (the tutorial's example while it shows one)
+    for (int i : shown) shownArr.append(i);
+    o["shown_picks"] = shownArr;
     QJsonArray ours, theirs;
-    const bool full = int(shownPicks().size()) >= need();
+    const bool full = int(shown.size()) >= need();
     for (int i = 0; i < int(info.ourCount); i++)
     {
         const auto& m = info.ours[i];
-        const std::vector<int> sp = shownPicks();
-        const bool picked = std::find(sp.begin(), sp.end(), i) != sp.end();
+        const bool picked = std::find(shown.begin(), shown.end(), i) != shown.end();
         ours.append(QJsonObject{{"species", int(m.species)}, {"form", int(m.form)}, {"name", ourName(i)}, {"level", int(m.level)},
                                 {"gender", int(m.gender)}, {"item", int(m.item)}, {"hp", int(m.hp)}, {"max_hp", int(m.maxHP)},
                                 {"faded", !picked && (full || sent)},   // the unpicked, once four are in

@@ -57,14 +57,15 @@ class NewGameSetup
 public:
     explicit NewGameSetup(OpeningScreen& opening) : opening(opening) {}
 
-    // The settings bits (src/code/save/new_game.cpp, iron_level_cap.h IRON_SETTING_*; append-only).
+    // The settings bits (src/code/save/new_game.cpp, iron_level_cap.h IRON_SETTING_*; append-only;
+    // Duotone's tests/test_save_block.py checks every one against the game's header).
     // The play bits (`Play`: iron_level_cap.h IRON_SETTING_PLAY) are not on this page: the app sets
-    // them while the player plays (SetPlayBits), in the story variable; the game's save block takes
+    // them while the player plays (PlayBitWrites), in the story variable; the game's save block takes
     // them into record 2 at each save (save_block.cpp syncPlayBits).
     enum : melonDS::u16 { NoAffixes = 1, NoLevelCap = 2, NoNumbers = 4, NoPickFour = 8, Known = 0xF,
                           StartHouse = 0x10, StartVeteran = 0x20, Starts = 0x30,
                           PickFourTaught = 0x40,   // Pick four's "Played VGC-style battles before?" was answered (PickLesson.h)
-                          Play = 0x40,
+                          Play = PickFourTaught,   // every play bit: the OR of the named ones
                           Chosen = 0x8000 };
     static constexpr int Features = 4;
     // the story variable in the event work (0x4066 = Works[0x66]) and, in a .sav, the event work
@@ -81,7 +82,27 @@ public:
     static melonDS::u16 CurrentSettings(melonDS::NDS* nds, melonDS::u32 playerState);
     // Emulator thread: turns the play bits `bits` (within Play) on or off in the story variable, for
     // the save to keep at its next save. false = no game's variable to write (no map known yet).
+    // Only PlayBitWrites::write calls it.
     static bool SetPlayBits(melonDS::NDS* nds, melonDS::u32 playerState, melonDS::u16 bits, bool on);
+    // The play bits' one writer (the app shell owns one): changes asked for while playing (Pick
+    // four's question answered: on; Settings > Game "Show the pick-four tutorial again": off), kept
+    // until the emulator thread has written them into the story variable, for the save to keep at
+    // its next save (save_block.cpp syncPlayBits). Only bits within Play are ever written.
+    class PlayBitWrites
+    {
+    public:
+        // `bits` on or off (a later ask for the same bit wins)
+        void ask(melonDS::u16 bits, bool on);
+        bool pending() const { return on || off; }
+        // the settings as they will read once what is asked is written
+        melonDS::u16 over(melonDS::u16 settings) const { return melonDS::u16((settings | on) & ~off); }
+        // Emulator thread: writes what is asked. false = no game's variable to write (no map known
+        // yet): everything stays asked, for a later frame.
+        bool write(melonDS::NDS* nds, melonDS::u32 playerState);
+
+    private:
+        melonDS::u16 on = 0, off = 0;   // (within Play; never both for one bit)
+    };
     // Where CurrentSettings reads them (tests write there): the mailbox's +0x58, else the variable; 0 none
     static melonDS::u32 SettingsAddress(melonDS::NDS* nds, melonDS::u32 playerState);
     // Record 2 in a .sav (the save screen), through the engine library's save-block reader

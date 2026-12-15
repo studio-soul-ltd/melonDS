@@ -119,13 +119,22 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 
     {
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
-        // its question (PickLesson.h) unless this save has answered it: the answer is the save's
-        // play bit, written into the settings' story variable here (the save keeps it at its next save)
+        // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
+        // written): the answer is the save's play bit
         std::lock_guard<std::mutex> lock(mutex);
         teamPreview.load(romDir);
-        if (teamPreview.update(nds, facts.gameSettings & NewGameSetup::PickFourTaught)) stateVersion++;
-        if (teamPreview.takeLessonAnswered())
-            NewGameSetup::SetPlayBits(nds, routeDex.playerState(nds), NewGameSetup::PickFourTaught, true);
+        if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
+        if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);
+        // the play bits asked for, into the settings' story variable (the save keeps them at its next
+        // save); kept until there is a game's variable to write, and the flight recorder told once
+        if (playBits.pending())
+        {
+            const bool written = playBits.write(nds, routeDex.playerState(nds));
+            if (!written && !playBitsKeptLogged)
+                IronDebug::Event(inst ? inst->getInstanceID() : 0, "settings",
+                                 "play bits not written yet (no game's story variable 0x4066): kept for a later frame");
+            playBitsKeptLogged = !written;
+        }
         // the game waits at power-on (and after any reset) for the app to say it's here (src/code/save/app_check.cpp)
         appSignal.update(nds);
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
@@ -139,7 +148,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
-                                           battle.hpScaleWanted(), rosaSave, creditsRomDir};
+                                           battle.hpScaleWanted(), rosaSave, creditsRomDir,
+                                           bool(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)};
             };
         if (!tests.wild)
         {
@@ -720,7 +730,15 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
-    if (tab == 2 && row == 6)   // battles on the engine (developers only: IronEngine::DevSwitches)
+    if (tab == 2 && row == SettingsPage::GamePickLessonRow)   // Pick four's question again (PickLesson.h): the save's play bit cleared
+    {
+        // (only once answered: a save is known then; the old page calls for its greyed rows too)
+        if (!(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) return;
+        playBits.ask(NewGameSetup::PickFourTaught, false);
+        stateVersion++;
+        return;
+    }
+    if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
         cfg.SetBool("Duotone.EngineBattles", on);

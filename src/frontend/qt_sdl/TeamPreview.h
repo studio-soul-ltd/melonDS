@@ -65,13 +65,16 @@ public:
     melonDS::u32 version() const { return ver + lesson.version(); }
     // Pick four's question or tutorial is up (co-op: the partner's game says so while it waits)
     bool lessonUp() const { return shown() && lesson.up(); }
-    // Emulator thread: true once after the question was answered: the shell sets the save's play bit
+    // Emulator thread: true once after the question was answered: the shell asks for the save's
+    // play bit (NewGameSetup::PlayBitWrites), which it keeps until it's written
     bool takeLessonAnswered() { return lesson.takeAnswered(); }
 
 private:
     // what the controller is on: row 0 theirs, 1 ours, 2 the buttons (col 0 Auto-pick, 1 Battle!)
     struct Cursor { int row = 1, col = 0; };
-    enum { HitNone = -1, HitTheirs = 0, HitOurs = 10, HitAuto = 30, HitConfirm = 31 };
+    // what a touch is on (hit()); HitLesson / HitLost are a touch's, never a place on the screen:
+    // it began on the question / tutorial (it ends there), it was lost (it acts on nothing)
+    enum { HitLost = -3, HitLesson = -2, HitNone = -1, HitTheirs = 0, HitOurs = 10, HitAuto = 30, HitConfirm = 31 };
 
     void reset();
     int leads() const { return info.style == 0 ? 1 : 2; }

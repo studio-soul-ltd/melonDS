@@ -217,6 +217,13 @@ u16 NewGameSetup::CurrentSettings(NDS* nds, u32 ps)
     return bits;
 }
 
+void NewGameSetup::PlayBitWrites::ask(u16 bits, bool turnOn)
+{
+    bits &= Play;   // (never a bit the new-game page chose)
+    if (turnOn) { on |= bits; off &= u16(~bits); }
+    else { off |= bits; on &= u16(~bits); }
+}
+
 bool NewGameSetup::SetPlayBits(NDS* nds, u32 ps, u16 bits, bool on)
 {
     if (!nds || !InRAM(ps)) return false;
@@ -225,6 +232,15 @@ bool NewGameSetup::SetPlayBits(NDS* nds, u32 ps, u16 bits, bool on)
     bits &= Play;   // (never a bit the new-game page chose)
     const u16 was = StoryVar(nds, ew, SettingsVar);
     SetStoryVar(nds, ew, SettingsVar, on ? u16(was | bits) : u16(was & ~bits));
+    return true;
+}
+
+bool NewGameSetup::PlayBitWrites::write(NDS* nds, u32 ps)
+{
+    if (!pending()) return true;
+    // (both fail or both succeed: the same variable)
+    if (!SetPlayBits(nds, ps, on, true) || !SetPlayBits(nds, ps, off, false)) return false;
+    on = off = 0;
     return true;
 }
 

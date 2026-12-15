@@ -171,8 +171,16 @@ QString PickLesson::title() const
 
 QString PickLesson::body() const
 {
-    // "VGC" in the question only: plain words everywhere else (card 2el81a6e)
-    if (phase == Phase::Question) return "This battle works like VGC: both sides see each other's six, and each brings four.";
+    // "VGC" in the question only: plain words everywhere else (card 2el81a6e). The numbers are the
+    // battle's (`counts`); the usual six and four read as Playwright's agreed line: "This battle
+    // works like VGC: both sides see each other's six, and each brings four."
+    if (phase == Phase::Question)
+    {
+        const QString seen = counts.ours == counts.theirs
+                                 ? QString("both sides see each other's %1").arg(Words(counts.ours))
+                                 : QString("you see their %1, they see your %2").arg(Words(counts.theirs), Words(counts.ours));
+        return QString("This battle works like VGC: %1, and each brings %2.").arg(seen, Words(counts.bring));
+    }
     switch (stepNow)
     {
     case 0:

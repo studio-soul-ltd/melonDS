@@ -330,6 +330,10 @@ private:
 
     StatTraining training;               // EV mini-games (outside battle)
     TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
+    // the save's play bits asked for (the pick-four question answered, Settings' "Show the pick-four
+    // tutorial again"), written in frame() on the emulator thread: their one writer
+    NewGameSetup::PlayBitWrites playBits;
+    bool playBitsKeptLogged = false;     // the flight recorder was told they couldn't be written yet
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)

@@ -36,7 +36,7 @@ int SettingsPage::rowCount() const
     // Controls: the analog stick (IronStick.h), on Android + the controller's buttons, on a phone
     // (or IRON_PHONE_LAYOUT) + the on-screen stick's two rows (TouchControls)
     if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : 0);
-    if (tabNow == 2) return IronEngine::DevSwitches() ? 7 : 6;   // (Engine 12: the engine row is a developer's)
+    if (tabNow == 2) return IronEngine::DevSwitches() ? GameEngineRow + 1 : GamePickLessonRow + 1;   // (Engine 12: the engine row is a developer's)
     return FxRow + 4;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners
 }
 
@@ -277,6 +277,9 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         // the map's Yes / No, choice lists, item card and heal note in the Duotone look (FieldPopups.h);
         // off = the game's own look (white menus)
         rows.push_back({"Duotone popups", cfg.GetBool("Duotone.FieldPopups") ? "On" : "Off", true, -1});
+        // Pick four's question and tutorial (PickLesson.h), asked once a save: asked again (GamePickLessonRow)
+        rows.push_back({"Show the pick-four tutorial again", facts.pickLessonAnswered ? "Show again" : "Shows before your next pick",
+                        facts.pickLessonAnswered, -1});
         // the battle engine (docs/BATTLE_ENGINE.md): a developer's switch since Engine 12 (players
         // always battle on the engine); off = the game's own battle code ("Game rules")
 #ifndef IRON_RELEASE   // (not in the player build: tools/release/check.py DEV_STRINGS)
