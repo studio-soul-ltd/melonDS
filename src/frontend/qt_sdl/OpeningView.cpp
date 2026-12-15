@@ -258,13 +258,21 @@ void OpeningView::readState(float at, QSize size, bool playing)
     for (const auto& v : o["music"].toArray())
     {
         const QJsonObject c = v.toObject();
-        const bool play = c["cue"].toString() == "play";
-        cues.push_back({play, c["seq"].toString(), float(play ? c["fade_in"].toDouble() : c["secs"].toDouble())});
+        const QString kind = c["cue"].toString();
+        Opening::Cue cue;
+        cue.t = float(c["t"].toDouble());
+        if (kind == "play") { cue.kind = Opening::Cue::Kind::Play; cue.seq = c["seq"].toString(); cue.secs = float(c["fade_in"].toDouble()); }
+        else if (kind == "fade_out") { cue.kind = Opening::Cue::Kind::FadeOut; cue.secs = float(c["secs"].toDouble()); }
+        else if (kind == "cry") { cue.kind = Opening::Cue::Kind::Cry; cue.species = c["species"].toInt(); }
+        else continue;   // (a cue this app doesn't know: a newer library's)
+        cues.push_back(cue);
     }
     if (!playing)
     {
-        // (a held moment plays no music: its latest cue waits for the release)
-        if (!cues.empty()) heldCue = cues.back();
+        // (a held moment plays no sound: its latest music cue waits for the release; a cry is
+        // only ever heard at its moment)
+        for (auto it = cues.rbegin(); it != cues.rend(); ++it)
+            if (it->music()) { heldCue = *it; break; }
         cues.clear();
     }
     else if (heldCue)

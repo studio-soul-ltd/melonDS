@@ -37,6 +37,7 @@ const qreal CardLine = 0.055, CardSmall = 0.022, CardLogo = 0.62, CardVeil = 0.3
 const qint64 FadeMs = 700;   // the cover fading into the game at the end (as the loading cover's)
 const qint64 HoldWhiteMs = 4000;   // a hand-over through white waits at most this long for the game
 const qint64 RevealMs = 400;       // ... then, if the game never flashed, the white fades off it
+const float CryLate = 0.25f;       // a cry handed over later than this after its moment (a skip, a hitch) stays unheard
 
 // Where the game's top screen is in the jump into Mom's scene. Measured after the flight to Mom
 // (2026-12-10): the top stays darkened (BLDCNT effect 3, bits 6-7, at EVY 16) while the game sets
@@ -103,6 +104,8 @@ QString OpeningScreen::play(const QString& name, Opening::Role you, Handover how
     wantYou = you;
     wantHandover = how;
     endedPick = Opening::Role::None;
+    endedFailed = false;
+    heard = QJsonArray();
     return QString();
 }
 
@@ -250,12 +253,22 @@ void OpeningScreen::frame(const AppFrame& f)
     }
     keepTown();
     // the timeline's music, on the app's own account (the game's fades under it). Only a frame's
-    // last cue counts (a skip hands over every cue it jumped past; each play would load a
-    // sequence only for the next to replace it)
-    if (f.inst && !cues.empty())
+    // last music cue counts (a skip hands over every cue it jumped past; each play would load a
+    // sequence only for the next to replace it). A cry plays only at its moment: one a skip
+    // jumped past stays unheard
+    const Opening::Cue* last = nullptr;
+    for (const Opening::Cue& c : cues)
     {
-        const Opening::Cue& c = cues.back();
-        if (c.play)
+        if (c.music()) { last = &c; continue; }
+        if (!f.inst || shown.t - c.t >= CryLate) continue;
+        if (f.inst->ironMusic.playCry(f.nds, c.species)) heard.append(QJsonObject{{"cue", "cry"}, {"t", c.t}, {"species", c.species}});
+        else Platform::Log(Platform::LogLevel::Warn, "Opening: no cry for species %d\n", c.species);
+    }
+    if (f.inst && last)
+    {
+        const Opening::Cue& c = *last;
+        heard.append(QJsonObject{{"cue", c.kind == Opening::Cue::Kind::Play ? "play" : "fade_out"}, {"t", c.t}});
+        if (c.kind == Opening::Cue::Kind::Play)
         {
             musicOn = f.inst->ironMusic.playBgm(f.nds, c.seq.toStdString(), c.secs);
             if (!musicOn) Platform::Log(Platform::LogLevel::Warn, "Opening: no music %s\n", c.seq.toUtf8().constData());
@@ -271,6 +284,7 @@ void OpeningScreen::frame(const AppFrame& f)
     {
         if (failed) IronDebug::Event(f.instance, "panel", "opening failed: %s", shown.error.toUtf8().constData());
         endedPick = failed ? Opening::Role::None : shown.pick;
+        endedFailed = failed;
         if (musicOn && f.inst) f.inst->ironMusic.stopBgm(1.0f);
         musicOn = false;
         close(!failed);
@@ -664,6 +678,7 @@ QJsonObject OpeningScreen::state() const
     o["draw_errors"] = a.drawErrors;
     o["gl"] = a.gl;
     o["music"] = musicOn;
+    o["cues"] = heard;
     o["skip_button"] = skipRect.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{skipRect.x(), skipRect.y(), skipRect.width(), skipRect.height()});
     return o;
 }

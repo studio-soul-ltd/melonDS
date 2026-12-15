@@ -32,7 +32,7 @@
 #include "RouteDex.h"
 #include "PlaceBanner.h"
 #include "FieldSwarm.h"
-#include "RevealScreen.h"
+#include "FieldCutscene.h"
 #include "UnownFlock.h"
 #include "IronCoop.h"
 #include "TextUI.h"
@@ -396,7 +396,7 @@ public:
     QString openingAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
-    QJsonObject revealState() { std::lock_guard<std::mutex> lock(mutex); return reveal.state(); }   // control state.reveal (RevealScreen.h)
+    QJsonObject cutsceneState() { std::lock_guard<std::mutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
     QJsonObject swarmState() { std::lock_guard<std::mutex> lock(mutex); return swarm.state(); }     // control state.swarm (FieldSwarm.h)
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
@@ -564,9 +564,9 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
-    UnownFlock unownFlock;                  // the Unown the swarm and the reveal draw (UnownFlock.h)
-    RevealScreen reveal{*this, routeDex, unownFlock};   // a boss revealed in the mist (RevealScreen.h)
-    FieldSwarm swarm{*this, routeDex, unownFlock, reveal};   // Unown streaming round a boss's ruin (FieldSwarm.h)
+    UnownFlock unownFlock;                  // the Unown the swarm draws (UnownFlock.h)
+    FieldSwarm swarm{*this, routeDex, unownFlock};   // Unown streaming round a boss's ruin (FieldSwarm.h)
+    FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
@@ -593,7 +593,6 @@ private:
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
-        &reveal,              // 11a a boss revealed in the mist (over the field; the player is held meanwhile)
         &testQuick,           // 13 a test battle's quick bar
         &reportNote,          // 14 "Report saved" (draw only)
         &roundMenu,           // 15 the round button and its menu
@@ -623,7 +622,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &reveal, &swarm};
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene, &swarm};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard};
 };

@@ -32,6 +32,7 @@
 
 #include <QElapsedTimer>
 #include <QImage>
+#include <QJsonArray>
 
 #include "AppScreen.h"
 #include "OpeningView.h"
@@ -61,6 +62,9 @@ public:
     // Who was picked in the last opening that ran to its end (None: no choice, not picked, failed,
     // stopped, or one is still busy). The new game reads it once busy() is over.
     Opening::Role lastPick() const { return busy() ? Opening::Role::None : endedPick; }
+    // The last opening that ended failed (no timeline it could read, a load or GL failure): the
+    // game is told so (FieldCutscene: the script then shows the moment its own way)
+    bool lastFailed() const { return !busy() && endedFailed; }
     // The town as the last opening showed it, for Juniper's dream (IntroDream.h): its picture at
     // TownAt seconds (the prologue's view over Aspertia), else its last one (skipped past it).
     // At most 360 rows high once taken (the dream blurs it at 180). Null until an opening has
@@ -85,6 +89,7 @@ public:
     // control state.opening: up, file, status (loading / playing / failed), progress, error, t,
     // phase, pick, choice (the character the cursor is on), skip, end, duration, cards, actors
     // (rects in window pixels), draw_ms, every_ms, size, scale, frames, draw_errors, gl, music,
+    // cues (the sound cues acted on in this opening: {cue play / fade_out / cry, t}),
     // skip_button (a phone's, window pixels, or null)
     QJsonObject state() const override;
     // play {file} / skip / pick {who: boy | girl} / hold {t} (tests: one moment; -1 plays on) / stop
@@ -115,9 +120,11 @@ private:
     QString file;                          // what is playing
     const melonDS::u8* rom = nullptr;      // the cart it reads (a different one ends it)
     bool musicOn = false;                  // our music is playing (faded out when it ends)
+    QJsonArray heard;                      // the sound cues acted on in this opening ({cue, t}: control state.opening.cues)
     bool gameClockAsked = false;           // IRON_OPENING_GAMECLOCK (read when it starts)
     Opening::Role cursor = Opening::Role::None;   // at the choice: the boy or the girl
     Opening::Role endedPick = Opening::Role::None;   // the last opening's pick, kept when it ended (lastPick)
+    bool endedFailed = false;                        // ... and whether it failed (lastFailed)
     // the view's answer as this frame took it (once a frame, under the shell's lock: paint,
     // buttons, press, state and act all read this one); kept after the end for the fade
     Opening::Answer shown;

@@ -1,6 +1,6 @@
 /*
     Duotone: small painting helpers shared by our App screens (GPL-3.0, same as melonDS).
-    Moved out of IntroDream.cpp (2026-12-14) when the boss reveal (RevealScreen) needed the same
+    Moved out of IntroDream.cpp (2026-12-14) when the boss reveal (RevealScreen, since gone) needed the same
     silhouette tint; PlaceBanner.cpp and TextUI.cpp still keep their own EaseOut.
 */
 #ifndef DUOPAINT_H

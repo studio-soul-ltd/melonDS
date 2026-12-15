@@ -92,7 +92,7 @@ set(SOURCES_QT_SDL
     IronSaveMusic.cpp
     IronFx.cpp
     IronLeave.cpp
-    RevealScreen.cpp
+    FieldCutscene.cpp
     FieldSwarm.cpp
     UnownFlock.cpp
     IronStick.cpp

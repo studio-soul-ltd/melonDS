@@ -13,8 +13,7 @@
     every Unown over the map where its spot shows on the top screen (FieldPlace.h: the camera
     follows the player), nearer ones (south of their centre) bigger, brighter and in front, farther
     ones dim shadows behind. Drawn over the map, never in the way: the game knows nothing of them.
-    While a boss reveal plays (RevealScreen.h) the swarm quickens in the mist, bursts outward at
-    the roar and settles as the mist clears.
+    (A boss's reveal is a cutscene over the game, with its own swarm: FieldCutscene.h.)
 
     The motion of each Unown is fixed by its number (a 64-bit LCG, the same on every device) and
     the overlay clock (the game's while it records).
@@ -34,15 +33,14 @@
 #include "AppScreen.h"
 #include "types.h"
 
-class RevealScreen;
 class RouteDex;
 class UnownFlock;
 
 class FieldSwarm : public AppScreen
 {
 public:
-    FieldSwarm(AppShellHost& host, RouteDex& routeDex, UnownFlock& flock, const RevealScreen& reveal)
-        : host(host), routeDex(routeDex), flock(flock), reveal(reveal)
+    FieldSwarm(AppShellHost& host, RouteDex& routeDex, UnownFlock& flock)
+        : host(host), routeDex(routeDex), flock(flock)
     {
     }
 
@@ -59,23 +57,19 @@ private:
     struct Ring { float x = 0, z = 0, h = 0, radius = 1, lift = 1; int count = 0; bool boss = false; };
     struct Zone { melonDS::u32 goneFlag = 0; std::vector<int> files; std::vector<Ring> rings; };
     void readFile(melonDS::NDS* nds);   // duo/swarms.json from the ROM (again only for another ROM)
-    // the reveal's sway on the swarm at `nowMs`: speed and radius multipliers
-    void revealSway(qint64 nowMs, double& speed, double& spread) const;
 
     AppShellHost& host;
     RouteDex& routeDex;
     UnownFlock& flock;
-    const RevealScreen& reveal;
     const melonDS::u8* readRom = nullptr;
     std::map<int, Zone> zones;            // by zone
     bool active = false;
     int zone = -1;
     float px = 0, pz = 0, ph = 0;         // the player's place (tiles) this frame
     int drawnCount = 0;                   // Unown in the last paint (state)
-    // the swarm's own clock: it runs at `speed` (1 = their own pace; the reveal quickens it) and
-    // the rings are `spread` times their radius (both follow the reveal smoothly: revealSway)
+    // the swarm's own clock (ms; a step is at most 100 ms, so a pause doesn't throw them round)
     qint64 lastMs = 0;
-    double swarmMs = 0, speed = 1, spread = 1;
+    double swarmMs = 0;
     melonDS::u32 ver = 1;
 };
 

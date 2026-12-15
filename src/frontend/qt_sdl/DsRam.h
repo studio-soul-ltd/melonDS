@@ -26,6 +26,9 @@ inline melonDS::u8 Rd8(melonDS::NDS* nds, melonDS::u32 addr) { return nds->MainR
 inline void Wr32(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u32 v) { std::memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 4); }
 inline void Wr16(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u16 v) { std::memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 2); }
 
+// Whether `addr` is a game address in main RAM (a pointer read from the game, checked before use).
+inline bool InMainRam(melonDS::u32 addr) { return addr >= 0x02000000 && addr < 0x02400000; }
+
 // Story variables (Duotone's src/events_vars.json) live in the event work, saved with the game:
 // the event work = *(GameData + 0x1AC), GameData = the field's player state - 0x114; variable v
 // (0x4000 and up) at + (v - 0x4000) * 2, a u16.

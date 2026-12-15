@@ -16,7 +16,6 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PokeSprite.h"
-#include "RevealScreen.h"
 #include "RouteDex.h"
 #include "UnownFlock.h"
 
@@ -32,8 +31,6 @@ const u32 FlagsAt = 0x35E;                   // the event work's flags: a bit ea
 const double UnownScale = 0.8;
 // the boss's ring is an ellipse, flatter across the camera's view (a vortex seen from above)
 const double DepthSquash = 0.85;
-// how quickly the swarm's speed and spread follow the reveal (ms, an exponential's time constant)
-const double SwayMs = 220;
 // beyond the top screen by this many DS pixels a Unown isn't drawn
 const float Margin = 24;
 
@@ -157,34 +154,11 @@ void FieldSwarm::frame(const AppFrame& f)
             }
         }
     }
-    // the swarm's own clock, at the reveal's speed (continuous: the speed changes, the angle doesn't jump)
+    // the swarm's own clock
     const qint64 now = host.clock().nowMs();
-    const double dt = std::clamp<double>(double(now - lastMs), 0, 100);
+    swarmMs += std::clamp<double>(double(now - lastMs), 0, 100);
     lastMs = now;
-    double wantSpeed = 1, wantSpread = 1;
-    revealSway(now, wantSpeed, wantSpread);
-    const double k = 1 - std::exp(-dt / SwayMs);
-    speed += (wantSpeed - speed) * k;
-    spread += (wantSpread - spread) * k;
-    swarmMs += dt * speed;
     if (active != was) ver++;
-}
-
-void FieldSwarm::revealSway(qint64 nowMs, double& wantSpeed, double& wantSpread) const
-{
-    (void)nowMs;
-    const qint64 ms = reveal.phaseMs();
-    switch (reveal.phaseNow())
-    {
-    case RevealScreen::Mist: wantSpeed = 2.4; wantSpread = 0.8; break;   // quickening in the mist
-    case RevealScreen::Rush: wantSpeed = 3.2; wantSpread = 0.7; break;
-    case RevealScreen::Roar:                                             // thrown outward, then settling
-        wantSpeed = ms < 350 ? 1.5 : 1.8;
-        wantSpread = ms < 350 ? 1.8 : 1.0;
-        break;
-    case RevealScreen::Clear: wantSpeed = 1.2; wantSpread = 1; break;
-    default: break;
-    }
 }
 
 void FieldSwarm::paint(QPainter& p, const AppView& v)
@@ -209,7 +183,7 @@ void FieldSwarm::paint(QPainter& p, const AppView& v)
         {
             const Flyer fl = FlyerOf(ri, i, r.boss ? BossStreams : PillarStreams);
             const double a = fl.angle0 + fl.speed * t;
-            const double rad = r.radius * fl.radius * spread;
+            const double rad = r.radius * fl.radius;
             const double s = std::sin(a), c = std::cos(a);
             const double wx = r.x + rad * c, wz = r.z + rad * s * (r.boss ? DepthSquash : 1.0);
             const double wh = r.h + r.lift + fl.lift + fl.tilt * std::sin(a + fl.tiltPhase) + fl.bobAmp * std::sin(2 * M_PI * fl.bobHz * (now / 1000.0) + fl.bobPhase);
@@ -240,8 +214,6 @@ QJsonObject FieldSwarm::state() const
     o["zones"] = int(zones.size());
     o["letters"] = flock.count();
     o["drawn"] = drawnCount;
-    o["speed"] = speed;
-    o["spread"] = spread;
     int unown = 0;
     if (auto it = zones.find(zone); it != zones.end())
         for (const Ring& r : it->second.rings) unown += r.count;
