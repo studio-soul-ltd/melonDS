@@ -427,7 +427,7 @@ public:
                            {"editable", data.editable}, {"rosa", data.rosa}, {"art", !art[data.rosa ? 1 : 0].isNull()},
                            {"card", int(data.card)}, {"results", int(data.results)}, {"message", message},
                            {"focus", focus}, {"pad_shown", padShown}, {"buttons", buttons}, {"badge_case", badges},
-                           {"badge_sel", badgeSel}, {"level_cap_now", capNow()}, {"cap_off", data.capOff},
+                           {"badge_sel", badgeSel}, {"level_cap_now", capNow()}, {"cap_off", data.capOff}, {"cap_line", capLine()},
                            {"sig_box", RectJson(lastHits.sig)}, {"card_box", RectJson(lastHits.card)},
                            {"close", RectJson(lastHits.close)}, {"pen", QJsonArray{pen.x(), pen.y()}}, {"pen_down", penDown},
                            {"eraser", eraser}, {"back_scroll", backScroll.top()}, {"scroller", backScroll.json()}, {"scroll_list", RectJson(keptBackList)}, {"scroll_bar", RectJson(keptBackBar)}};
@@ -984,9 +984,7 @@ private:
                                             : QString("All traded Pokémon, regardless of level, will obey you.");
         Text(p, QRectF(x, d.top() + c.u(206), w, c.u(60)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, obey, t.textDim);
         Text(p, QRectF(x, d.bottom() - c.u(80), w, c.u(64)), Qt::AlignLeft | Qt::AlignBottom | Qt::TextWordWrap,
-             data.capOff ? QString("This adventure has no level cap: you chose that when it began.")
-             : capNow() >= 100 ? QString("No level cap any more: you beat the Champion.")
-                               : QString("Your Pokémon can't grow past the level cap until you earn the next badge."), t.textDim);
+             capLine(), t.textDim);
     }
 
     void paintSign(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits)
@@ -1044,6 +1042,14 @@ private:
     // The cap badge i (0-7) brings: none (100) when the save has no cap at all.
     int badgeCap(int i) const { return data.capOff ? 100 : capWith(i + 1); }
     // A cap as the card writes it: 100 or more = none; 0 = unknown (no L line).
+    // The badge case's last line. Not capOff with no cap = the Champion beaten (IronLevelCap()'s
+    // only other "none"); capOff covers the new-game setting and a build without the cap alike.
+    QString capLine() const
+    {
+        if (data.capOff) return "This adventure has no level cap.";
+        if (capNow() >= 100) return "No level cap any more: you beat the Champion.";
+        return "Your Pokémon can't grow past the level cap until you earn the next badge.";
+    }
     static QString CapText(int cap) { return cap >= 100 ? QString("None") : cap > 0 ? QString::number(cap) : QString("?"); }
 
     MenuHost* host = nullptr;
