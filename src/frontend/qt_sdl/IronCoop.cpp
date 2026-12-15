@@ -763,6 +763,8 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     // our own Pokemon's move offer in a battle together (protocol 20: rides on busy, sent when it
     // changes and repeated by every busy; the partner's battle says who is choosing)
     coop_set_learning(client, u16(learnSpecies), learnName.c_str());
+    // the tutorial our player is in (protocol 21: rides on busy as the move offer does)
+    coop_set_lesson(client, int(lesson));
     // battles together: starting on both games, and the prizes of the partner's side
     battleStarts(nds);
     battlePrizes(nds, InRAM(playerState));
@@ -1103,6 +1105,8 @@ CoopSession::Status CoopSession::status()
             v.smoothMs = coop_peer_smoothing_ms(client, i);
             char learning[64] = "";
             if (coop_peer_learning(client, i, learning, sizeof learning) > 0) v.learning = learning;
+            const int lesson = coop_peer_lesson(client, i);
+            v.lesson = lesson == COOP_LESSON_PICK_FOUR ? Lesson::PickFour : lesson == COOP_LESSON_NONE ? Lesson::None : Lesson::Other;
             s.peers.push_back(v);
             if (s.tagName.empty()) s.tagName = v.name;   // the game draws the first partner
         }

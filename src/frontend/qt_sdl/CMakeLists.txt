@@ -9,6 +9,7 @@ set(SOURCES_QT_SDL
     AppShell.cpp
     StatTraining.cpp
     TeamPreview.cpp
+    PickLesson.cpp
     AffixScreens.cpp
     CaughtScreen.cpp
     CaughtScreenPaint.cpp

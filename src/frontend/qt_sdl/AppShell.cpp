@@ -118,10 +118,14 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
 
     {
-        // Pick four (Engine 14): the team preview screen while the engine's host waits for our four
+        // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
+        // its question (PickLesson.h) unless this save has answered it: the answer is the save's
+        // play bit, written into the settings' story variable here (the save keeps it at its next save)
         std::lock_guard<std::mutex> lock(mutex);
         teamPreview.load(romDir);
-        if (teamPreview.update(nds)) stateVersion++;
+        if (teamPreview.update(nds, facts.gameSettings & NewGameSetup::PickFourTaught)) stateVersion++;
+        if (teamPreview.takeLessonAnswered())
+            NewGameSetup::SetPlayBits(nds, routeDex.playerState(nds), NewGameSetup::PickFourTaught, true);
         // the game waits at power-on (and after any reset) for the app to say it's here (src/code/save/app_check.cpp)
         appSignal.update(nds);
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
@@ -387,6 +391,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         QString name;
         moves.offer.coopOffer(species, name);
         coop.setLearning(species, name.toStdString());
+        // the pick-four question / tutorial up here: the partner waiting for our picks says so (coop protocol 21)
+        coop.setLesson(teamPreview.lessonUp() ? CoopSession::Lesson::PickFour : CoopSession::Lesson::None);
     }
     coop.frame(nds, onMap ? routeDex.playerState(nds) : 0);
     // the gadget screens' co-op facts (the C-Gear's status, the Pal Pad's partners: MenuGadgets.h)
@@ -396,6 +402,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!cs.peers.empty()) battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
+        // the partner in a tutorial (coop protocol 21): their picks wait for it
+        battle.setPartnerLesson(cs.peers.empty() ? QString() : QString(CoopSession::LessonTopic(cs.peers[0].lesson)));
         // a room's fast forward is its host's (CoopSession::fastForward): a guest's >> is greyed
         const bool lockFF = cs.phase == CoopSession::Connected && !cs.host && !cs.room.empty();
         if (battle.setFastForwardLocked(lockFF)) stateVersion++;

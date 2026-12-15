@@ -103,6 +103,7 @@ public:
         int oldTab = -1, oldRow = -1;// a Duotone setting: the old Settings page's row
         bool toggle = false;         // (Duotone) one change flips it, whichever way
         int page = MoreInPlace;      // (More) menuActivate's number once the menu has closed
+        u16 clearPlayBits = 0;       // (Action) clears these play bits of the save's settings (NewGameSetup::Play)
     };
 
     // ---- reading (emulator thread) -------------------------------------------------------------
@@ -116,7 +117,14 @@ public:
         if (res != results) pendingSet = false;   // (a change carried out: its result counts up)
         results = res;
         const u32 gameData = r.d32(OptionsData::OffGameData);
-        if (MenuReader::ram(gameData)) settings = NewGameSetup::CurrentSettings(r.nds, gameData + 0x114);
+        if (MenuReader::ram(gameData))
+        {
+            settings = NewGameSetup::CurrentSettings(r.nds, gameData + 0x114);
+            // the settings' story variable (the play bits' live copy): an Action row clears a play bit there
+            const u32 ew = EventWork(r.nds, gameData + 0x114);
+            settingsVar = ew ? StoryVarAt(ew, NewGameSetup::SettingsVar) : 0;
+            settingsVarBits = settingsVar ? Rd16(r.nds, settingsVar) : 0;
+        }
         if (u32 pi = r.d32(OptionsData::OffPlayerInfo); MenuReader::ram(pi))
         {
             name = r.name(pi);
@@ -185,6 +193,19 @@ public:
                  "Save before connecting: the game saves before the C-Gear's infrared link starts.", OptSaveBeforeIR, {"Save", "Don't"}, {1, 0});
             onOff("sprite_credits", "Hold a sprite to see its artists", "Duotone",
                   "Hold a Pokémon's sprite (summary, battle) for a card with the people who made it.", OldGame, 4, cfg.GetBool("Duotone.SpriteCredits"));
+            {
+                // Pick four's question and tutorial (PickLesson.h, card 2el81a6e): asked once a save;
+                // this clears the save's play bit, so the question comes back before the next pick
+                const bool taught = settingsVar && (settings & NewGameSetup::PickFourTaught);
+                Row r;
+                r.key = "pick_lesson"; r.label = "Show the pick-four tutorial again"; r.kind = Action; r.opts = {"Show again"};
+                r.note = taught ? "Duotone · the question comes back before your next pick" : "Duotone · it shows before your next pick";
+                r.help = taught ? "The \"Played VGC-style battles before?\" question and its tutorial come back before your next Pick four."
+                                : "The pick-four question shows before your next Pick four already.";
+                r.enabled = taught;
+                r.clearPlayBits = NewGameSetup::PickFourTaught;
+                out.push_back(r);
+            }
             locked("affixes", "Affixes and rarity", "Affixes and rarity: chosen when the game was started, kept for this save.", NewGameSetup::NoAffixes);
             locked("level_cap", "Level cap", "Level cap: chosen when the game was started, kept for this save.", NewGameSetup::NoLevelCap);
         }
@@ -348,6 +369,19 @@ public:
         if (!r.enabled) { message = r.help; h.redraw(); return; }
         if (r.kind == Action)
         {
+            if (r.clearPlayBits)
+            {
+                // into the story variable (the emulator thread writes it before the next answer); the
+                // save keeps it at its next save (src/code/save/save_block.cpp syncPlayBits)
+                if (!settingsVar) return;
+                const u16 v = u16(settingsVarBits & ~(r.clearPlayBits & NewGameSetup::Play));
+                h.writeRam(settingsVar, {u8(v & 0xFF), u8(v >> 8)});
+                settingsVarBits = v;
+                settings = u16(settings & ~r.clearPlayBits);   // (shown at once; read() confirms it)
+                message = "Done: the pick-four question comes back before your next Pick four.";
+                h.redraw();
+                return;
+            }
             if (r.page == MoreInPlace)
             {
                 if (MenuOptionsBridge::change) MenuOptionsBridge::change(OldMore, r.oldRow, 1);
@@ -795,6 +829,8 @@ public:
 private:
     u32 results = 0;   // the game's changes carried out (OptionsData +0x08)
     u16 bits = 0, settings = 0;
+    u32 settingsVar = 0;      // the settings' story variable (NewGameSetup::SettingsVar; 0 = no game's)
+    u16 settingsVarBits = 0;  // its value as last read
     bool haveBits = false;
     QString name, message;
     int tab = TabGame, focus = 0;

@@ -24,9 +24,16 @@ class CoopSession
 {
 public:
     enum Phase { Off, Connecting, Connected, Failed };
+    // A tutorial a player is in (coop protocol 21, coop.h COOP_LESSON_*): the partner's game says
+    // so while it waits for them
+    enum class Lesson { None = 0, PickFour = 1, Other = 255 };   // (PickFour: Pick four's question and tutorial, PickLesson.h)
+    // What a lesson teaches, for "<Name> is learning <topic>…" ("how picking works"); empty for
+    // none, or one this build doesn't know (the plain "Waiting for <Name>…" then)
+    static const char* LessonTopic(Lesson l) { return l == Lesson::PickFour ? "how picking works" : ""; }
     struct Peer { std::string name; bool hasState = false; int zone = 0, x = 0, z = 0, facing = 1, model = 0, height = 0;
                   int smoothMs = -1;      // how long their steps are held back to smooth the network (ms, -1 unknown)
-                  std::string learning; };   // coop protocol 20: the Pokemon of theirs whose move offer is up in a battle together (empty: none)
+                  std::string learning;   // coop protocol 20: the Pokemon of theirs whose move offer is up in a battle together (empty: none)
+                  Lesson lesson = Lesson::None; };   // coop protocol 21: the tutorial they are in
     // messages to show for a few seconds (incoming chats, "You wave at ...")
     struct Toast { std::string text; int framesLeft = 0; };
     // the room's settings (protocol 10): the host decides, both games follow (roller: 0 host,
@@ -82,6 +89,9 @@ public:
     // screen's, MoveOfferScreen::coopOffer: species, its name as shown; species 0 = none). The partner
     // shows "<us> is choosing a move for <name>" (coop protocol 20, docs/MOVES_SCREEN.md "Co-op").
     void setLearning(int species, const std::string& name) { std::lock_guard<std::mutex> lock(mutex); learnSpecies = species; learnName = name; }
+    // any thread, every frame: the tutorial our player is in (Pick four's question and tutorial).
+    // The partner, waiting for us, shows "<us> is learning how picking works…" (coop protocol 21).
+    void setLesson(Lesson l) { std::lock_guard<std::mutex> lock(mutex); lesson = l; }
     // Engine 12: how a battle together / VS with the partner can run now (coop_together_route: 0 no
     // partner, 1 the engine, 2 waiting for their word, 3 refused: our game has no engine battles,
     // 4 refused: theirs hasn't) and the player's "update your game" message when refused (else empty)
@@ -212,6 +222,7 @@ private:
     melonDS::u16 dungeonHeld = 0, dungeonAnswered = 0;
     int learnSpecies = 0;          // our move offer for the partner (setLearning; sent by frame)
     std::string learnName;
+    Lesson lesson = Lesson::None;  // the tutorial our player is in (setLesson; sent by frame)
     bool dungeonInside = false, dungeonFed = false;
     void dungeonGate(melonDS::NDS* nds);
     void enginePump(melonDS::NDS* nds);
