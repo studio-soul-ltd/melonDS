@@ -225,6 +225,12 @@ private:
     // replaces an older one (a put-down it replaces is put back). false: nothing asked (no
     // island, or no picture yet: a tap then would be answered seconds later)
     bool pick(QPointF at, PickAsked::For why);
+    // what a pick's (and the aim's) answer depends on, into the Ask (the lock held): the carried
+    // Pokemon (let go on itself: `own`; its free ground leaves it out) and the machine being placed.
+    // Both tick() and pick() write it: a drag pressed and let go between two ticks (a quick flick,
+    // the control port's drag) is picked knowing what it carries (2026-12-15: pocket_island's
+    // "dragged out and back onto itself" moved it, the pick answered with moving = -1, under load)
+    void askForPicks(PocketIsland::Ask& ask) const;
     // a card's pick in flight is forgotten (a carry began, or the pad opened another card)
     void forgetCardPick() { if (asked.is == PickAsked::For::Card) asked = {}; }
     // the cards (the Pokemon's, the land's, the factory's) closed, placing stopped

@@ -153,9 +153,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         aimPlan = aim && carrying ? PlanDrop(carried(), aimed, membersShown, ways) : DropPlan{};
         link->ask.aiming = aim.has_value();
         if (aim) link->ask.aimAt = inPicture(*aim);
-        link->ask.moving = carried().id;
-        link->ask.placing = factory.placingSize();
-        link->ask.placingMoved = factory.placingMoved();
+        askForPicks(link->ask);
         link->ask.selected = selectedIds();
         link->ask.swap.clear();
         if (aimPlan.pair())
@@ -573,10 +571,16 @@ bool PcIsland::pick(QPointF at, PickAsked::For why)
     if (carry.is == Carry::Is::Dropping) putBack();   // (its pick is replaced: it stays where it was)
     asked = {++pickNumber, why, at};
     link->ask.pick = asked.number;
-    link->ask.placing = factory.placingSize();   // (as tick() does: this pick's answer knows it)
-    link->ask.placingMoved = factory.placingMoved();
+    askForPicks(link->ask);   // (this pick's answer knows the carried one, not the last tick's)
     link->ask.pickAt = inPicture(at);
     return true;
+}
+
+void PcIsland::askForPicks(PocketIsland::Ask& ask) const
+{
+    ask.moving = carried().id;
+    ask.placing = factory.placingSize();
+    ask.placingMoved = factory.placingMoved();
 }
 
 bool PcIsland::takeUp(int key, Carry::Is how)
