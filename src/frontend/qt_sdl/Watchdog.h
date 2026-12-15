@@ -2,9 +2,9 @@
     Duotone crash reports (Duotone docs/CRASH_REPORTS.md "The freeze watchdog"): the guard's own
     thread. It wakes once a second and:
       - looks for a thread that stopped (the GUI thread, or the emulator thread while it emulates,
-        silent for 10 s): writes freeze.txt in the run's folder, flushes the events and writes the
-        players' RAM (CrashSignals::WriteRamNow: where the game was); if the beats come back,
-        freeze.txt and that RAM go again;
+        silent for 10 s): flushes the events, writes the players' RAM (CrashSignals::WriteRamNow:
+        where the game was), then freeze.txt in the run's folder (last: once it is there, the
+        record is whole); if the beats come back, freeze.txt and that RAM go again;
       - every 3 s appends the flight recorder's new lines to events.log (IronDebug::TakeNewLines,
         which never waits for the recorder's lock: a thread stuck holding it can't stop this one);
       - runs the guard's own once-a-second work (CrashGuard: the mark, the background marker, the

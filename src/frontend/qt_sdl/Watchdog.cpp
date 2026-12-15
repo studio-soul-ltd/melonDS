@@ -97,11 +97,13 @@ void look()
     const bool marked = fs::exists(freeze, ec);
     if (who && !marked)
     {
+        // freeze.txt last: once it is there the freeze's record is whole (the player, or a test,
+        // may close the app the moment it appears)
+        flushEvents();
+        CrashSignals::WriteRamNow();   // (where the game was when it stopped)
         std::ostringstream f;
         f << "thread: " << who << "\nsilent_s: " << silentMs / 1000 << "\nwhen: " << ReportFiles::StampUtc() << "\n";
         ReportFiles::WriteWhole(freeze, f.str());
-        flushEvents();
-        CrashSignals::WriteRamNow();   // (where the game was when it stopped)
         fprintf(stderr, "Duotone crash guard: the %s thread has been silent for %lld s\n", who, silentMs / 1000);
     }
     else if (!who && marked)
