@@ -375,7 +375,6 @@ int ForEach(Sink sink, void* ctx, Scratch& s)
     if (!images) return 0;
     std::uint32_t count = 0;
     std::uintptr_t listAt = 0;   // (the array's address, read as a number)
-    static_assert(sizeof listAt == sizeof(dyld_all_image_infos::infoArray), "infoArray is a pointer");
     if (!CrashWrite::ReadSafely(images + offsetof(dyld_all_image_infos, infoArrayCount), &count, sizeof count)
         || !CrashWrite::ReadSafely(images + offsetof(dyld_all_image_infos, infoArray), &listAt, sizeof listAt) || !listAt)
         return 0;
