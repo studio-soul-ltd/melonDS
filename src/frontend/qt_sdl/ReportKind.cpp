@@ -14,19 +14,20 @@ struct Info
 {
     const char* kind;
     const char* sentence;   // what the player reads
-    bool crashFolder;       // pruned to the newest few (DeadRuns::Prune)
 };
 
-// Every kind the crash reports make. A new kind: one line here.
+// Every kind the crash reports make, and so every crash folder's kind (pruned to the newest few:
+// DeadRuns::Prune). The reports a player or a tool asks for (manual, screen) are not crash
+// reports: they aren't here, and never pruned. A new kind: one line here.
 const Info Kinds[] = {
-    {AppCrash, "Duotone crashed last time.", true},
-    {AppFreeze, "Duotone stopped responding last time, and was closed.", true},
-    {AppGone, "Duotone closed unexpectedly last time.", true},
-    {AndroidCrash, "Duotone crashed last time.", true},
-    {AndroidAnr, "Duotone stopped responding last time, and Android closed it.", true},
-    {AndroidMemory, "Android closed Duotone to free memory.", true},
-    {GameCrash, "The game crashed.", true},
-    {GameFreeze, "The game stopped (it froze).", true},
+    {AppCrash, "Duotone crashed last time."},
+    {AppFreeze, "Duotone stopped responding last time, and was closed."},
+    {AppGone, "Duotone closed unexpectedly last time."},
+    {AndroidCrash, "Duotone crashed last time."},
+    {AndroidAnr, "Duotone stopped responding last time, and Android closed it."},
+    {AndroidMemory, "Android closed Duotone to free memory."},
+    {GameCrash, "The game crashed."},
+    {GameFreeze, "The game stopped (it froze)."},
 };
 
 const Info* find(const std::string& kind)
@@ -56,8 +57,7 @@ std::string Describe(const std::string& kind)
 
 bool IsCrashFolder(const std::string& kind)
 {
-    const Info* i = find(kind);
-    return i && i->crashFolder;
+    return find(kind) != nullptr;
 }
 
 std::string FromFolderName(const std::string& name)

@@ -34,6 +34,7 @@
 #define REPORTPAGE_H
 
 #include <functional>
+#include <optional>
 
 #include <QElapsedTimer>
 #include <QQueue>
@@ -121,7 +122,8 @@ public:
     // win: the window the pages cover (its game is the one paused). dataDir, fontDir: as ReportPage's.
     ReportOffers(MainWindow* win, const QString& dataDir, const QString& fontDir);
 
-    // Shows the report now, or after the pages before it; `then` runs when its page closes.
+    // Shows the report now, or after the pages before it; `then` runs when its page closes. A
+    // folder already on screen or waiting isn't shown twice (its `then` joins the first offer's).
     void offer(const QString& folder, const QString& kind, std::function<void()> then = {});
 
 private:
@@ -135,7 +137,7 @@ private:
     MainWindow* win;
     QString dataDir, fontDir;
     QQueue<Entry> waiting;
-    bool showing = false;
+    std::optional<Entry> current;   // the page on screen
     bool paused = false;   // the game was running when the first page came: it runs again after the last
 };
 

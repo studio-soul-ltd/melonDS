@@ -460,32 +460,39 @@ ReportOffers::ReportOffers(MainWindow* win, const QString& dataDir, const QStrin
 
 void ReportOffers::offer(const QString& folder, const QString& kind, std::function<void()> then)
 {
-    for (const Entry& e : waiting)
-        if (e.folder == folder) return;   // (offered twice: once is enough)
+    // (offered twice: once is enough, and whatever the second offer waits for runs with the first)
+    auto join = [&then](Entry& e) {
+        if (!then) return;
+        if (!e.then) e.then = std::move(then);
+        else e.then = [first = std::move(e.then), second = std::move(then)] { first(); second(); };
+    };
+    if (current && current->folder == folder) return join(*current);
+    for (Entry& e : waiting)
+        if (e.folder == folder) return join(e);
     waiting.enqueue({folder, kind, std::move(then)});
-    if (!showing) showNext();
+    if (!current) showNext();
 }
 
 void ReportOffers::showNext()
 {
     if (waiting.isEmpty())
     {
-        showing = false;
         if (paused) win->getEmuInstance()->getEmuThread()->emuUnpause();
         paused = false;
         return;
     }
     EmuThread* emu = win->getEmuInstance()->getEmuThread();
-    if (!showing && emu->emuIsRunning())
+    if (!current && emu->emuIsRunning())
     {
         emu->emuPause();
         paused = true;
     }
-    showing = true;
-    const Entry e = waiting.dequeue();
-    auto* page = new ReportPage(e.folder, e.kind, dataDir, fontDir, win);
-    connect(page, &ReportPage::closed, this, [this, then = e.then] {
+    current = waiting.dequeue();
+    auto* page = new ReportPage(current->folder, current->kind, dataDir, fontDir, win);
+    connect(page, &ReportPage::closed, this, [this] {
+        const std::function<void()> then = std::move(current->then);
+        current.reset();
         if (then) then();
-        showNext();
+        if (!current) showNext();   // (`then` may have offered a page itself: it is up already)
     });
 }

@@ -34,55 +34,54 @@ RunLock& RunLock::operator=(RunLock&& other) noexcept
     return *this;
 }
 
-bool RunLock::tryLock(const fs::path& file)
+RunLock::Result RunLock::tryLock(const fs::path& file)
 {
     release();
+    Result r = Result::Taken;
 #ifdef _WIN32
     // every share mode: other starts must be able to open it to try the lock, and delete it once free
     HANDLE h = CreateFileW(file.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
     OVERLAPPED at{};
-    if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at))
+    if (h == INVALID_HANDLE_VALUE) r = Result::Unavailable;
+    else if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at))
     {
+        r = GetLastError() == ERROR_LOCK_VIOLATION ? Result::Held : Result::Unavailable;
         CloseHandle(h);
-        return false;
     }
-    handle = h;
+    else handle = h;
 #else
     const int fd = open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-    if (fd < 0) return false;
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK)
+    if (fd < 0) r = Result::Unavailable;
+    else if (flock(fd, LOCK_EX | LOCK_NB) != 0)
     {
+        r = errno == EWOULDBLOCK ? Result::Held : Result::Unavailable;
         close(fd);
-        return false;
     }
-    handle = fd;
+    else handle = fd;
 #endif
-    path = file;
-    return true;
+    if (r != Result::Held) path = file;   // (release(true) may remove it: no other process holds it)
+    return r;
 }
 
 void RunLock::release(bool remove)
 {
-    if (handle == Invalid) return;
-#ifdef _WIN32
-    OVERLAPPED at{};
-    UnlockFileEx(handle, 0, 1, 0, &at);
-    CloseHandle(handle);
-#else
-    // (POSIX: removed while still locked, so no other start can lock this file in between)
-    if (remove) unlink(path.c_str());
-    flock(handle, LOCK_UN);
-    close(handle);
-#endif
-    handle = Invalid;
-#ifdef _WIN32
-    if (remove)
+    if (handle != Invalid)
     {
-        std::error_code ec;
-        fs::remove(path, ec);
-    }
+#ifdef _WIN32
+        OVERLAPPED at{};
+        UnlockFileEx(handle, 0, 1, 0, &at);
+        CloseHandle(handle);
+#else
+        // (POSIX: removed while still locked, so no other start can lock this file in between)
+        if (remove) unlink(path.c_str());
+        remove = false;
+        flock(handle, LOCK_UN);
+        close(handle);
 #endif
+        handle = Invalid;
+    }
+    std::error_code ec;
+    if (remove && !path.empty()) fs::remove(path, ec);   // (Windows, or a lock that couldn't be tried)
     path.clear();
 }

@@ -7,7 +7,7 @@
             run-<pid>-<start ms>/      a run's folder (CrashGuard.h lists its files)
             run-<pid>-<start ms>.lock  its lock, held for the run's life (RunLock.h)
 
-    A run whose lock can be taken has ended. Classify reads its files and says what happened (a
+    A run whose lock can be taken has ended (one whose lock can't be tried: Settings says). Classify reads its files and says what happened (a
     kind, ReportKind.h), or nothing (a quit asked for, or Android says it wasn't ours); one that
     needs the screen becomes a report folder <reports>/<yyyymmdd>-<hhmmss>-<kind>/ with the run's
     files, summary.txt, version.txt and device.txt. Only the newest `keep` crash folders stay.
@@ -41,6 +41,10 @@ struct Settings
     std::string ownRun;                  // this run's name (never touched)
     std::string fallbackReports;         // the reports folder for a run that didn't name one
     std::size_t keep = 5;                // crash folders kept (pick 6)
+    // A run whose lock can't be tried (RunLock::Result::Unavailable: no locks on this file system)
+    // has ended. False: such a run is left alone, as if it were still going (it may be: another
+    // copy of the app on this config). Only a platform where no other copy can be running sets it.
+    bool unavailableLockMeansEnded = false;
     // device.txt for a dead run's report: this device now, with the dead run's GPU (its mark's
     // gpu / gpu_driver: this start hasn't made its GL context yet)
     std::function<std::string(const std::string& gpu, const std::string& gpuDriver)> deviceText;

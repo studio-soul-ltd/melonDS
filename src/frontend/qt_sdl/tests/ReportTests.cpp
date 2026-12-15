@@ -6,7 +6,8 @@
       - DeadRuns::ProcessAll: a dead run becomes one report folder, a live one (its lock held) is
         left alone, a quit leaves nothing, a stale lock goes; DeadRuns::Prune keeps the newest crash
         folders and never a manual one;
-      - RunLock: one holder at a time; ReportKind's folder names;
+      - RunLock: one holder at a time, Held vs Unavailable; a run whose lock can't be tried
+        (left alone unless the settings say it has ended); ReportKind's folder names;
       - ReportPrivacy::Scrub on cases written by hand (never its own patterns): home folders, a
         Windows user name with a space, addresses, MAC addresses, and what must stay;
         BlankFirmwareUser's exact bytes.
@@ -141,15 +142,23 @@ void testPrune(const fs::path& root)
 
 void testRunLock(const fs::path& root)
 {
+    using R = RunLock::Result;
     const fs::path file = root / "lock" / "run-1-2.lock";
     fs::create_directories(file.parent_path());
     RunLock a, b;
-    check(a.tryLock(file), "a free lock is taken");
-    check(!b.tryLock(file), "a held lock isn't");
+    check(a.tryLock(file) == R::Taken, "a free lock is taken");
+    check(b.tryLock(file) == R::Held, "a held lock is Held");
+    b.release(true);
+    check(fs::exists(file), "release(remove) after Held leaves the other's lock file");
     a.release();
-    check(b.tryLock(file), "a released lock is taken again");
+    check(b.tryLock(file) == R::Taken, "a released lock is taken again");
     b.release(true);
     check(!fs::exists(file), "release(remove) removes the file");
+    // a lock that can't be tried (here: a folder where the file should be, which no open takes)
+    const fs::path folder = root / "lock" / "run-3-4.lock";
+    fs::create_directories(folder);
+    check(a.tryLock(folder) == R::Unavailable, "a lock that can't be tried is Unavailable");
+    check(!a.held(), "Unavailable holds nothing");
 }
 
 void testProcessAll(const fs::path& root)
@@ -171,7 +180,7 @@ void testProcessAll(const fs::path& root)
     fs::create_directories(crash / "run-13-1300");   // (no mark: died while starting)
     touch(crash / "run-14-1400.lock", "");           // (a lock with no folder)
     RunLock liveLock;
-    check(liveLock.tryLock(DeadRuns::LockFile(crash, "run-20-2000")), "the live run's lock");
+    check(liveLock.tryLock(DeadRuns::LockFile(crash, "run-20-2000")) == RunLock::Result::Taken, "the live run's lock");
 
     const std::vector<DeadRuns::Made> made = DeadRuns::ProcessAll(s);
     check(made.size() == 2, "two reports made (got " + std::to_string(made.size()) + ")");
@@ -206,6 +215,26 @@ void testProcessAll(const fs::path& root)
     liveLock.release();
     const std::vector<DeadRuns::Made> later = DeadRuns::ProcessAll(s);
     check(later.size() == 1 && later[0].kind == ReportKind::AppGone, "the live run, once its lock is free: app-gone");
+}
+
+// A run whose lock can't be tried (no locks on the config's file system): left alone, as if it
+// were still going, unless the settings say it has ended (Android: one process per app)
+void testUnavailableLock(const fs::path& root)
+{
+    const fs::path crash = root / "nolock" / "crash";
+    DeadRuns::Settings s;
+    s.crashDir = crash;
+    s.ownRun = "run-2-200";
+    s.fallbackReports = (root / "nolock" / "reports").string();
+    const fs::path run = makeRun(crash, "run-1-100", {});
+    fs::create_directories(DeadRuns::LockFile(crash, "run-1-100"));   // (a folder: no open takes it)
+
+    check(DeadRuns::ProcessAll(s).empty(), "a run whose lock can't be tried: no report");
+    check(fs::exists(run / "mark.txt"), "and it is left alone (it may still be going)");
+    s.unavailableLockMeansEnded = true;
+    const std::vector<DeadRuns::Made> made = DeadRuns::ProcessAll(s);
+    check(made.size() == 1 && made[0].kind == ReportKind::AppGone, "unavailableLockMeansEnded: it has ended (app-gone)");
+    check(!fs::exists(run), "and its folder is finished");
 }
 
 void testScrub()
@@ -263,6 +292,7 @@ int main()
         testPrune(root);
         testRunLock(root);
         testProcessAll(root);
+        testUnavailableLock(root);
         testScrub();
         testBlankFirmwareUser();
         std::error_code ec;

@@ -39,8 +39,14 @@ std::string localStamp()
 struct Dead
 {
     fs::path run;
-    RunLock lock;
+    RunLock lock;   // held, unless the lock couldn't be tried and the settings say that means ended
 };
+
+// Whether a run whose lock gave `r` has ended (Held: it is still going)
+bool ended(RunLock::Result r, const Settings& settings)
+{
+    return r == RunLock::Result::Taken || (r == RunLock::Result::Unavailable && settings.unavailableLockMeansEnded);
+}
 
 // A finished run's folder and lock go (mark.txt first: a start that takes the lock in between
 // finds no mark and nothing to report)
@@ -159,7 +165,8 @@ std::vector<Made> ProcessAll(const Settings& settings)
             continue;
         }
         Dead d{e.path(), RunLock()};
-        if (!d.lock.tryLock(LockFile(settings.crashDir, name))) continue;   // (still running: another app on this config)
+        // (not ended: still running, another app on this config)
+        if (!ended(d.lock.tryLock(LockFile(settings.crashDir, name)), settings)) continue;
         dead.push_back(std::move(d));
     }
     // a lock whose run folder is gone (a run that died while starting, before it made its folder)
@@ -167,7 +174,7 @@ std::vector<Made> ProcessAll(const Settings& settings)
     {
         if (l.stem().string() == settings.ownRun || fs::exists(settings.crashDir / l.stem(), ec)) continue;
         RunLock stale;
-        if (stale.tryLock(l)) stale.release(true);
+        if (ended(stale.tryLock(l), settings)) stale.release(true);
     }
     std::sort(dead.begin(), dead.end(), [](const Dead& a, const Dead& b) {
         std::error_code e1, e2;

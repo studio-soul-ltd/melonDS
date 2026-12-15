@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -41,7 +42,6 @@ namespace CrashGuard
 namespace
 {
 const std::size_t KeptCrashFolders = 5;   // (pick 6)
-const int ModulesEverySeconds = 5;        // the module list's refresh (a library loaded later)
 
 std::mutex g_mutex;   // the fields below (set by Begin before any other thread reads them)
 fs::path g_crashDir, g_runDir, g_configDir;
@@ -54,8 +54,7 @@ std::atomic<bool> g_begun{false};
 RunLock g_lock;
 // the watchdog thread's own (only it touches them after Begin)
 bool g_markedBackground = false;
-std::string g_modules;
-int g_ticks = 0;
+std::uint64_t g_modulesStamp = 0;   // CrashSignals::ModulesStamp() when modules.txt was written
 
 long thisPid()
 {
@@ -93,32 +92,33 @@ void setMarker(const char* name, bool on)
     else fs::remove(g_runDir / name, ec);
 }
 
+// modules.txt, as loaded now (the stamp first: a library loading meanwhile changes it again)
+void writeModules()
+{
+    g_modulesStamp = CrashSignals::ModulesStamp();
+    ReportFiles::WriteWhole(g_runDir / "modules.txt", CrashSignals::ModuleList());
+}
+
 // The watchdog's once-a-second work for the guard: the mark when it changed, the background
-// marker when the app went or came back, the module list when a library came
+// marker when the app went or came back, the module list when a library loaded or unloaded (the
+// GPU's driver comes with the renderer's context: a crash making it is the common native crash)
 void everySecond()
 {
     std::string mark;
+    bool gpuNew = false;
     {
         const auto gpu = DeviceInfo::Gpu();   // (noted once the renderer's context exists)
         std::lock_guard<std::mutex> lock(g_mutex);
-        if (gpu != g_gpuNoted) { g_gpuNoted = gpu; g_markDirty = true; }
+        if (gpu != g_gpuNoted) { g_gpuNoted = gpu; g_markDirty = true; gpuNew = true; }
         if (g_markDirty) { mark = markText(); g_markDirty = false; }
     }
+    if (gpuNew || CrashSignals::ModulesStamp() != g_modulesStamp) writeModules();
     if (!mark.empty()) ReportFiles::WriteWhole(g_runDir / "mark.txt", mark);
     const bool background = !Watchdog::Foreground();
     if (background != g_markedBackground)
     {
         setMarker("background", background);
         g_markedBackground = background;
-    }
-    if (++g_ticks % ModulesEverySeconds == 0)
-    {
-        std::string modules = CrashSignals::ModuleList();
-        if (modules != g_modules)
-        {
-            ReportFiles::WriteWhole(g_runDir / "modules.txt", modules);
-            g_modules = std::move(modules);
-        }
     }
 }
 
@@ -180,7 +180,10 @@ Session Begin(const std::string& configDir, const std::string& appVersion)
     std::error_code ec;
     fs::create_directories(g_crashDir, ec);
     // the lock before the folder: a start that sees the folder always finds it held
-    if (!g_lock.tryLock(DeadRuns::LockFile(g_crashDir, g_runName)) || !fs::create_directories(g_runDir, ec))
+    const RunLock::Result locked = g_lock.tryLock(DeadRuns::LockFile(g_crashDir, g_runName));
+    if (locked == RunLock::Result::Unavailable)   // (a later start leaves this run alone: DeadRuns' settings)
+        fprintf(stderr, "Duotone crash guard: no lock on %s's file system: running without one\n", g_crashDir.string().c_str());
+    if (locked == RunLock::Result::Held || !fs::create_directories(g_runDir, ec))
     {
         fprintf(stderr, "Duotone crash guard: can't make %s (%s): off\n", g_runDir.string().c_str(), ec.message().c_str());
         g_lock.release(true);
@@ -197,8 +200,7 @@ Session Begin(const std::string& configDir, const std::string& appVersion)
     g_markedBackground = !Watchdog::Foreground();
     if (g_markedBackground) setMarker("background", true);
     CrashSignals::Install(g_runDir.string().c_str());
-    g_modules = CrashSignals::ModuleList();
-    ReportFiles::WriteWhole(g_runDir / "modules.txt", g_modules);
+    writeModules();
     NameThisThread(Thread::Gui);
     Watchdog::Start(g_runDir, everySecond);
 #ifdef _WIN32
@@ -217,6 +219,10 @@ void ReportDeadRuns()
     s.ownRun = g_runName;
     s.fallbackReports = ReportFiles::DefaultReportsDir(g_configDir.string());
     s.keep = KeptCrashFolders;
+#ifdef __ANDROID__
+    // Android runs one process per app: no other copy can be holding a run whose lock can't be tried
+    s.unavailableLockMeansEnded = true;
+#endif
     s.deviceText = [](const std::string& gpu, const std::string& driver) {
         return DeviceInfo::Text(DeviceInfo::Collect(g_configDir.string(), gpu, driver));
     };

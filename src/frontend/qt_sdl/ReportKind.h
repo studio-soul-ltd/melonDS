@@ -1,8 +1,9 @@
 /*
     Duotone crash reports (Duotone docs/CRASH_REPORTS.md "At the next start"): what happened to a
-    run, as a report folder's kind. One table (ReportKind.cpp) holds each kind's word, the line a
-    player reads and whether its folders are crash folders (kept to the newest few: DeadRuns::Prune);
-    everything else (the screen, pruning, reading a folder's name, report.json) asks it.
+    run, as a report folder's kind. One table (ReportKind.cpp) holds each kind's word and the line
+    a player reads. A kind in it is a crash folder's (kept to the newest few: DeadRuns::Prune); a
+    manual or screen report is not in it, and is never pruned. Everything else (the screen,
+    pruning, reading a folder's name, report.json) asks it.
 
     Plain C++ (no Qt): DeadRuns' unit tests link it alone.
 
@@ -27,7 +28,8 @@ constexpr const char* GameFreeze = "freeze";             // the game stopped wai
 // One line a player reads ("Duotone crashed last time."); a kind not in the table: "Something
 // went wrong."
 std::string Describe(const std::string& kind);
-// A crash folder's kind (the newest few are kept; manual and screen reports are never pruned).
+// A crash folder's kind: any kind in the table (the newest few are kept; manual and screen
+// reports aren't in it, and are never pruned).
 bool IsCrashFolder(const std::string& kind);
 // The kind in a report folder's name, <yyyymmdd>-<hhmmss>-<kind>[-<n>] ("" when it isn't one).
 std::string FromFolderName(const std::string& name);

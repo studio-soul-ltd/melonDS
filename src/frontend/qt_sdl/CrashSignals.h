@@ -12,7 +12,7 @@
         crash.txt (end)    the call stack as raw addresses ("stack:" lines), last: a walk that meets a
                            broken stack can't lose what came before
     and modules.txt (each loaded module's address range and file name, never its folder) is kept
-    up to date beforehand (ModuleList, written by CrashGuard), so Duotone's analyze.py turns the
+    up to date beforehand (ModuleList, written by CrashGuard whenever ModulesStamp changes), so Duotone's analyze.py turns the
     addresses into module+offset later.
 
     Then it hands the crash on to whatever handled it before (the system's own crash report:
@@ -33,6 +33,7 @@
 #define CRASHSIGNALS_H
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace CrashSignals
@@ -51,6 +52,9 @@ void WriteRamNow();
 // nullptr = not written). Lock-free: the handler sees either the old slot or the new one, never half.
 void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize,
             const unsigned* regs, const unsigned* cpsr);
+// A number that changes when a module loads or unloads (cheap: CrashGuard asks it every second and
+// writes modules.txt again when it changed). Not for the handler.
+std::uint64_t ModulesStamp();
 // Every loaded module as "<start> <end> <file name>" lines (hex addresses; the file's name only):
 // modules.txt. Not for the handler (it asks the loader).
 std::string ModuleList();

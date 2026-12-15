@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -354,13 +355,14 @@ void onAbort(int)
 // filter sees): written up, then the process ends the same way
 void onInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, unsigned, uintptr_t)
 {
-    if (claim() == Claim::Mine)
+    const Claim c = claim();
+    if (c == Claim::Mine)
     {
         RtlCaptureContext(&g_walk);
         writeCrash("invalid parameter (C runtime)", 0, 0, &g_walk);
         g_written = true;
     }
-    else waitForOwner();
+    else if (c == Claim::Other) waitForOwner();   // (Again: this thread is the writer; never wait for itself)
     TerminateProcess(GetCurrentProcess(), 0xC0000417);   // (STATUS_INVALID_CRUNTIME_PARAMETER)
 }
 
@@ -653,6 +655,23 @@ void addModule(std::string& out, std::uintptr_t start, std::uintptr_t end, const
     out.append(l.text, l.n);
     out += '\n';
 }
+
+// One more value into a module set's stamp (FNV-1a's step, a 64-bit word at a time)
+std::uint64_t mix(std::uint64_t h, std::uint64_t v)
+{
+    return (h ^ v) * 0x100000001b3ull;
+}
+
+#ifdef __APPLE__
+// dyld's own count of loads and unloads (its callbacks: the add one runs for every image already
+// loaded when it is registered, then for each new one)
+std::atomic<std::uint64_t> g_dyldEvents{0};
+
+void onImageEvent(const mach_header*, intptr_t)
+{
+    g_dyldEvents.fetch_add(1, std::memory_order_relaxed);
+}
+#endif
 }  // namespace
 
 void Install(const char* runDir)
@@ -740,6 +759,47 @@ void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm
     s.regs.store(regs, std::memory_order_relaxed);
     s.cpsr.store(cpsr, std::memory_order_relaxed);
     s.seq.fetch_add(1, std::memory_order_release);
+}
+
+std::uint64_t ModulesStamp()
+{
+#if defined(_WIN32)
+    // (toolhelp's snapshot is cheap enough once a second; no count of loads to ask for)
+    std::uint64_t h = 0xcbf29ce484222325ull;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    MODULEENTRY32W m{};
+    m.dwSize = sizeof m;
+    for (BOOL ok = Module32FirstW(snap, &m); ok; ok = Module32NextW(snap, &m))
+        h = mix(mix(h, reinterpret_cast<std::uintptr_t>(m.modBaseAddr)), m.modBaseSize);
+    CloseHandle(snap);
+    return h;
+#elif defined(__APPLE__)
+    static const bool registered = [] {
+        _dyld_register_func_for_add_image(onImageEvent);
+        _dyld_register_func_for_remove_image(onImageEvent);
+        return true;
+    }();
+    (void)registered;
+    return g_dyldEvents.load(std::memory_order_relaxed);
+#else
+    // the loader's own count of loads and unloads (glibc; Android 11+); before Android 11 the
+    // struct ends at dlpi_phnum, and the stamp is each object's address instead
+    std::uint64_t h = 0xcbf29ce484222325ull;
+    dl_iterate_phdr(
+        [](dl_phdr_info* info, size_t size, void* data) {
+            auto& h = *static_cast<std::uint64_t*>(data);
+            if (size >= offsetof(dl_phdr_info, dlpi_subs) + sizeof info->dlpi_subs)
+            {
+                h = mix(mix(h, info->dlpi_adds), info->dlpi_subs);
+                return 1;   // (the counts are the same for every object: one is enough)
+            }
+            h = mix(mix(h, info->dlpi_addr), info->dlpi_phnum);
+            return 0;
+        },
+        &h);
+    return h;
+#endif
 }
 
 std::string ModuleList()
