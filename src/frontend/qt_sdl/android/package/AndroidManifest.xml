@@ -76,7 +76,7 @@
         </provider>
 
         <!-- Duotone crash reports: the share sheet for a .duoreport (DuotoneReports.share), the
-             data folder's debug/ only (res/xml/duotone_reports.xml); Qt's own provider above is
+             reports folder, build/debug/, only (res/xml/duotone_reports.xml); Qt's own provider above is
              left as it is -->
         <provider
             android:name="com.duotone.melonds.DuotoneReportsProvider"

@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include "IronDebug.h"
 #include "CrashGuard.h"
+#include "ReportFiles.h"
 #include "IronControl.h"
 #include <set>
 #include <functional>
@@ -105,7 +106,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         IronFx::SetShaderDir(romDir + "/../shaders");   // the shared shaders (shaders/README.md)
         // co-op settings: coop.txt, and coop.2.txt for a second player in this melonDS
         coopFile = romDir + (inst && inst->getInstanceID() > 0 ? "/coop." + std::to_string(inst->getInstanceID() + 1) + ".txt" : "/coop.txt");
-        IronDebug::SetReportDir(romDir + "/debug");   // problem reports (IronDebug.h)
+        IronDebug::SetReportDir(ReportFiles::ReportsDir(romDir));   // problem reports (IronDebug.h; the one reports folder)
         coop.debugId = inst ? inst->getInstanceID() : 0;
     }
     if (const uint32_t gen = duo_data_generation(); gen != dataGeneration)

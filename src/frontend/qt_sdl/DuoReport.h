@@ -5,7 +5,11 @@
     A report folder (IronDebug's, or one CrashGuard made from a dead run) + the player's note +
     device.txt + version.txt + report.json become one zip, <folder>/<folder name>.duoreport,
     deflated (libarchive, linked on every platform). Text files (.txt, .log, .json) are scrubbed
-    as they go in (Scrub): the home folder in a path becomes "~", network addresses "<address>".
+    as they go in (ReportPrivacy::Scrub: the home folder in a path becomes "~", network and MAC
+    addresses "<address>"); RAM dumps lose the DS firmware's user settings (ReportPrivacy::
+    BlankFirmwareUser: the owner's DS name, birthday, message). Once the zip is made the raw RAM
+    files (ram.<n>.bin, dtcm.<n>.bin: 4-8 MB a folder) are removed from the folder: the zip holds
+    them (pick 6); a later Make takes them from the earlier zip.
     Duotone's tools/debug/duoreport.py reads it (analyze.py, make replay, fetch_reports.py).
 
     GPL-3.0, like melonDS.
@@ -25,7 +29,7 @@ constexpr size_t SummaryNoteMax = 300;
 struct About
 {
     std::string folder;   // the report folder
-    std::string kind;     // CrashGuard::Kind
+    std::string kind;     // ReportKind.h
     std::string note;     // the player's words ("" = none)
     std::string dataDir;  // the data folder (device.txt's free storage)
 };
@@ -37,10 +41,6 @@ std::string Make(const About& about, std::string& error);
 // The upload's X-Duotone-Summary: report.json's short fields + the device in one line + the
 // note's start, as JSON (docs "What the app sends").
 std::string SummaryJson(const About& about);
-
-// `text` with personal bits taken out: `home` (and any /Users/<x>, /home/<x>, C:\Users\<x>) -> "~",
-// IPv4 / IPv6 addresses -> "<address>".
-std::string Scrub(const std::string& text, const std::string& home);
 }
 
 #endif

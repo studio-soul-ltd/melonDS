@@ -55,6 +55,9 @@
 #include "Savestate.h"
 #include "IronDebug.h"
 #include "CrashGuard.h"
+#ifndef IRON_RELEASE
+#include "CrashNow.h"
+#endif
 #include "IronStickGame.h"
 #include "IronControl.h"
 #include "IronEngine.h"
@@ -197,7 +200,9 @@ void EmuThread::run()
                 }
                 IronDebug::SetFrame(id, emuInstance->nds->NumFrames);
                 IronDebug::Watch(id, emuInstance->nds);
-                CrashGuard::EmuFrame(emuInstance->nds);   // (a developer's crash_now waiting)
+#ifndef IRON_RELEASE
+                CrashNow::EmuFrame(emuInstance->nds);   // (a developer's crash_now waiting: not in the player build)
+#endif
             }
             emuInstance->appShell.frame(emuInstance, emuInstance->nds, emuInstance->baseROMDir);
             {

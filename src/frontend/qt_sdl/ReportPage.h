@@ -10,11 +10,13 @@
       - Send and Don't send. Nothing uploads without Send.
     Send makes the .duoreport (DuoReport::Make) and uploads it (ReportSender); then "Sent. Thank
     you!" and Close, or why it failed with the fallbacks: Share (Android) / Show the file (PC) and
-    Close. A report is never lost: the file stays in its folder either way.
+    Close. A report is never lost: the file stays in its folder either way, and when Share / Show
+    the file can't open, the page says where the file is.
 
-    Two places show it (main.cpp): at start, for the last run's death (before the save screen;
-    the game boots when it closes), and over a running game whose game crashed or froze
-    (CrashGuard::Offer: the emulator pauses, the game's view is hidden, Close goes back).
+    Shown only through ReportOffers (below), from two places (main.cpp): at start, for the last
+    run's death (before the save screen; the game boots when it closes), and over a running game
+    whose game crashed or froze (CrashGuard::Offer: the emulator pauses, the game's view is
+    hidden, Close goes back).
 
     Touch, mouse, keys (Tab / arrows between the buttons, Enter, Esc = Don't send / Close) and a
     controller (D-pad, A / Start, B = Don't send / Close).
@@ -31,7 +33,10 @@
 #ifndef REPORTPAGE_H
 #define REPORTPAGE_H
 
+#include <functional>
+
 #include <QElapsedTimer>
+#include <QQueue>
 #include <QRect>
 #include <QString>
 #include <QStringList>
@@ -39,6 +44,7 @@
 #include <QVector>
 #include <QWidget>
 
+class MainWindow;
 class QPlainTextEdit;
 class ReportSender;
 
@@ -84,6 +90,7 @@ private:
     static const char* word(Button b);
 
     QString folder, kind, dataDir, file, failure;
+    QString notice;                   // Share / Show the file couldn't open: where the file is
     State state = State::Asking;
     QPlainTextEdit* box = nullptr;
     ReportSender* sender = nullptr;
@@ -101,6 +108,35 @@ private:
     int pressMs = 1500;
     qint64 nextPressAt = 0;
     QString shotPrefix;
+};
+
+// The one place report pages are shown: one at a time, the others wait their turn (a co-op pair's
+// two players in one app, a game crash then a freeze). While pages are up the game is paused (when
+// it was running); it goes on when the last one closes.
+class ReportOffers : public QObject
+{
+    Q_OBJECT
+
+public:
+    // win: the window the pages cover (its game is the one paused). dataDir, fontDir: as ReportPage's.
+    ReportOffers(MainWindow* win, const QString& dataDir, const QString& fontDir);
+
+    // Shows the report now, or after the pages before it; `then` runs when its page closes.
+    void offer(const QString& folder, const QString& kind, std::function<void()> then = {});
+
+private:
+    struct Entry
+    {
+        QString folder, kind;
+        std::function<void()> then;
+    };
+    void showNext();
+
+    MainWindow* win;
+    QString dataDir, fontDir;
+    QQueue<Entry> waiting;
+    bool showing = false;
+    bool paused = false;   // the game was running when the first page came: it runs again after the last
 };
 
 #endif

@@ -14,7 +14,9 @@
 #include "CrashGuard.h"
 #include "DuoReport.h"
 #include "EmuInstance.h"
+#include "EmuThread.h"
 #include "PanelStyle.h"
+#include "ReportKind.h"
 #include "ReportSender.h"
 #include "TouchControls.h"
 #include "Window.h"
@@ -145,8 +147,17 @@ void ReportPage::activate(Button b)
     case Button::Send: send(); break;
     case Button::DontSend: finish("not sent"); break;
     case Button::Close: finish(state == State::Sent ? "sent" : "closed"); break;
-    case Button::Share: ReportSender::Share(file); break;
-    case Button::Show: ReportSender::Reveal(file); break;
+    case Button::Share:
+    case Button::Show:
+    {
+        // (no file when making it failed: the folder holds the report's files)
+        const QString where = file.isEmpty() ? folder : file;
+        const bool opened = b == Button::Share ? ReportSender::Share(where) : ReportSender::Reveal(where);
+        notice = opened ? QString() : QString("It couldn't be opened. The report is at: %1").arg(QDir::toNativeSeparators(where));
+        if (!opened) fprintf(stderr, "Duotone report page: %s didn't open\n", word(b));
+        update();
+        break;
+    }
     }
 }
 
@@ -196,7 +207,7 @@ void ReportPage::sent(bool ok, const QString& message, const QString& id)
 void ReportPage::finish(const char* how)
 {
     fprintf(stderr, "Duotone report page: closed (%s)\n", how);
-    CrashGuard::ClearPending();
+    CrashGuard::ClearPending(folder.toStdString());
     timer.stop();
     if (parentWidget()) parentWidget()->removeEventFilter(this);
     if (hidden) hidden->show();
@@ -363,7 +374,7 @@ void ReportPage::paintEvent(QPaintEvent*)
     SetGameFont(font, std::max(7, int(u * 1.25)));
     p.setFont(font);
     p.setPen(Duo::Dim);
-    p.drawText(QRect(inner.x(), y, inner.width(), u * 2), Qt::AlignCenter, QString::fromStdString(CrashGuard::Describe(kind.toStdString())));
+    p.drawText(QRect(inner.x(), y, inner.width(), u * 2), Qt::AlignCenter, QString::fromStdString(ReportKind::Describe(kind.toStdString())));
     y += int(u * 2.6);
 
     const QVector<Button> bs = buttons();
@@ -408,8 +419,9 @@ void ReportPage::paintEvent(QPaintEvent*)
         SetGameFont(font, std::max(7, int(u * 1.1)));
         p.setFont(font);
         p.setPen(Duo::Dim);
-        const QString more = ok ? "The developer will look at it."
-                                : ReportSender::CanShare()
+        const QString more = ok                  ? "The developer will look at it."
+                             : !notice.isEmpty() ? notice
+                             : ReportSender::CanShare()
                                       ? "The report is saved on this phone. Share sends it another way (an email, a chat)."
                                       : "The report is saved on this computer. Show the file opens its folder: send it to the "
                                         "developer another way (an email, a chat).";
@@ -428,8 +440,9 @@ void ReportPage::paintEvent(QPaintEvent*)
         const QRect r(x, by, bw, bh);
         const bool main = bs[i] == Button::Send || (bs[i] == Button::Close && bs.size() == 1) || bs[i] == Button::Share
                           || bs[i] == Button::Show;
-        GameButton(p, r, main ? Duo::Blue : Duo::Pink, bh * 0.3);
-        if (pressed == i) p.fillRect(r.adjusted(u / 2, u / 2, -u / 2, -u / 2), QColor(255, 255, 255, 24));
+        const QColor& base = main ? Duo::Blue : Duo::Pink;
+        // (held down: the same button shaded toward the page's background, Duo tokens only)
+        GameButton(p, r, pressed == i ? Tint(base, Duo::Bg, 0.3) : base, bh * 0.3);
         if (keysUsed && focus == i && !box->hasFocus())
             DuoHighlight(p, QRectF(r).adjusted(-u * 0.45, -u * 0.45, u * 0.45, u * 0.45), bh * 0.36, std::max(2, u / 3));
         SetGameFont(font, std::max(8, int(bh * 0.42)));
@@ -438,4 +451,41 @@ void ReportPage::paintEvent(QPaintEvent*)
         shown.push_back({bs[i], r});
         x += bw + u * 2;
     }
+}
+
+ReportOffers::ReportOffers(MainWindow* win, const QString& dataDir, const QString& fontDir)
+    : QObject(win), win(win), dataDir(dataDir), fontDir(fontDir)
+{
+}
+
+void ReportOffers::offer(const QString& folder, const QString& kind, std::function<void()> then)
+{
+    for (const Entry& e : waiting)
+        if (e.folder == folder) return;   // (offered twice: once is enough)
+    waiting.enqueue({folder, kind, std::move(then)});
+    if (!showing) showNext();
+}
+
+void ReportOffers::showNext()
+{
+    if (waiting.isEmpty())
+    {
+        showing = false;
+        if (paused) win->getEmuInstance()->getEmuThread()->emuUnpause();
+        paused = false;
+        return;
+    }
+    EmuThread* emu = win->getEmuInstance()->getEmuThread();
+    if (!showing && emu->emuIsRunning())
+    {
+        emu->emuPause();
+        paused = true;
+    }
+    showing = true;
+    const Entry e = waiting.dequeue();
+    auto* page = new ReportPage(e.folder, e.kind, dataDir, fontDir, win);
+    connect(page, &ReportPage::closed, this, [this, then = e.then] {
+        if (then) then();
+        showNext();
+    });
 }

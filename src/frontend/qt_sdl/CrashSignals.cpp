@@ -2,33 +2,41 @@
     Duotone crash reports: the native crash handler (see CrashSignals.h).
 
     Everything the handlers use is set up before a crash: the run folder's path in a fixed buffer
-    (wide paths on Windows), the players' RAM pointers and the scene in plain globals. In the
-    handler only async-signal-safe calls (POSIX) or plain kernel32 calls (Windows): numbers are
-    formatted by hand, nothing is allocated, no lock is taken.
+    (wide paths on Windows), the players' RAM slots (a sequence lock: atomics only), the scene, a
+    pipe to test memory before reading it (POSIX). In the handler only async-signal-safe calls
+    (POSIX) or plain kernel32 calls (Windows): numbers are formatted by hand, nothing is allocated,
+    no lock is taken, the loader is never asked (module names come from modules.txt, written
+    earlier: ModuleList).
 
     GPL-3.0, like melonDS.
 */
 #include "CrashSignals.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <tlhelp32.h>
 #include <csignal>
+#include <cstdlib>
 #else
-#include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <time.h>
 #ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #include <sys/ucontext.h>
 #else
+#include <link.h>
 #include <ucontext.h>
 #endif
 #include <unistd.h>
-#include <unwind.h>
 #endif
 
 namespace CrashSignals
@@ -36,29 +44,65 @@ namespace CrashSignals
 namespace
 {
 constexpr int MaxPlayers = 4;
-constexpr int MaxFrames = 48;
+constexpr int MaxFrames = 64;
+constexpr int OtherThreadWaitMs = 5000;   // a second crashing thread waits this long for the first
 
+// One player's memory for the handler. A sequence lock: SetRam makes `seq` odd, stores, makes it
+// even again; a reader that sees it odd, or changed by the end, skips the slot (never half of it).
 struct RamSlot
 {
-    const void* ram = nullptr;
-    std::size_t ramSize = 0;
-    const void* dtcm = nullptr;
-    std::size_t dtcmSize = 0;
-    const unsigned* regs = nullptr;   // r0-r15
-    const unsigned* cpsr = nullptr;
+    std::atomic<unsigned> seq{0};
+    std::atomic<const void*> ram{nullptr};
+    std::atomic<std::size_t> ramSize{0};
+    std::atomic<const void*> dtcm{nullptr};
+    std::atomic<std::size_t> dtcmSize{0};
+    std::atomic<const unsigned*> regs{nullptr};   // r0-r15
+    std::atomic<const unsigned*> cpsr{nullptr};
+};
+
+struct RamView
+{
+    const void* ram;
+    std::size_t ramSize;
+    const void* dtcm;
+    std::size_t dtcmSize;
+    const unsigned* regs;
+    const unsigned* cpsr;
 };
 
 char g_runDir[1024];
 char g_scene[64] = "start";
 RamSlot g_ram[MaxPlayers];
-std::atomic<bool> g_entered{false};   // (a crash inside the handler doesn't loop)
+std::atomic<std::uintptr_t> g_guiThread{0}, g_emuThread{0};
+// the thread writing a crash (0 = none) and whether it has finished
+std::atomic<std::uintptr_t> g_owner{0};
+std::atomic<bool> g_written{false};
+
+static_assert(std::atomic<const void*>::is_always_lock_free && std::atomic<std::size_t>::is_always_lock_free
+                  && std::atomic<unsigned>::is_always_lock_free && std::atomic<std::uintptr_t>::is_always_lock_free,
+              "the handler reads these: they must be lock-free");
+
+bool readSlot(int i, RamView& v)
+{
+    const RamSlot& s = g_ram[i];
+    const unsigned before = s.seq.load(std::memory_order_acquire);
+    if (before & 1) return false;
+    v.ram = s.ram.load(std::memory_order_relaxed);
+    v.ramSize = s.ramSize.load(std::memory_order_relaxed);
+    v.dtcm = s.dtcm.load(std::memory_order_relaxed);
+    v.dtcmSize = s.dtcmSize.load(std::memory_order_relaxed);
+    v.regs = s.regs.load(std::memory_order_relaxed);
+    v.cpsr = s.cpsr.load(std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    return s.seq.load(std::memory_order_relaxed) == before && v.ram;
+}
 
 // --- writing without the C library's formatting -------------------------------------------------
 
 // A line being built in a fixed buffer.
 struct Line
 {
-    char text[512];
+    char text[256];
     std::size_t n = 0;
     void add(const char* s)
     {
@@ -98,12 +142,33 @@ struct Line
     }
 };
 
-const char* baseName(const char* path)
+// Who may write the crash: the first thread in. The same thread again (a crash inside the handler)
+// or another one (two crashing at once) doesn't write.
+enum class Claim { Mine, Again, Other };
+
+std::uintptr_t selfId();
+void sleepMs(int ms);
+
+Claim claim()
 {
-    const char* b = path;
-    for (const char* p = path; *p; p++)
-        if (*p == '/' || *p == '\\') b = p + 1;
-    return b;
+    const std::uintptr_t me = selfId();
+    std::uintptr_t expected = 0;
+    if (g_owner.compare_exchange_strong(expected, me)) return Claim::Mine;
+    return expected == me ? Claim::Again : Claim::Other;
+}
+
+// Another thread is writing the crash: wait for it (the process ends when it hands the crash on)
+void waitForOwner()
+{
+    for (int waited = 0; waited < OtherThreadWaitMs && !g_written.load(); waited += 10) sleepMs(10);
+}
+
+const char* threadName()
+{
+    const std::uintptr_t t = selfId();
+    if (t == g_guiThread.load()) return "gui";
+    if (t == g_emuThread.load()) return "emulator";
+    return "other";
 }
 
 #ifdef _WIN32
@@ -111,8 +176,19 @@ const char* baseName(const char* path)
 // Windows
 // ------------------------------------------------------------------------------------------------
 wchar_t g_wRunDir[1024];
-DWORD g_guiThread = 0, g_emuThread = 0;
 LPTOP_LEVEL_EXCEPTION_FILTER g_previousFilter = nullptr;
+CONTEXT g_walk;   // the stack walk's copy of the context (static: a stack overflow has no room for it)
+constexpr ULONG StackGuarantee = 64 * 1024;
+
+std::uintptr_t selfId()
+{
+    return std::uintptr_t(GetCurrentThreadId());
+}
+
+void sleepMs(int ms)
+{
+    Sleep(DWORD(ms));
+}
 
 HANDLE openIn(const wchar_t* name)
 {
@@ -148,8 +224,8 @@ void writeRam()
 {
     for (int i = 0; i < MaxPlayers; i++)
     {
-        const RamSlot s = g_ram[i];
-        if (!s.ram) continue;
+        RamView s;
+        if (!readSlot(i, s)) continue;
         wchar_t name[16] = L"ram.0.bin";
         name[4] = wchar_t(L'0' + i);
         HANDLE f = openIn(name);
@@ -171,81 +247,64 @@ void writeRam()
     }
 }
 
-// One stack frame: "  #n module+0xoffset"
 void putFrame(HANDLE f, int n, DWORD64 pc)
 {
     Line l;
     l.add("  #");
     l.dec(n);
     l.add(" ");
-    HMODULE mod = nullptr;
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(pc), &mod) && mod)
-    {
-        wchar_t wpath[MAX_PATH];
-        char path[MAX_PATH * 3];
-        DWORD len = GetModuleFileNameW(mod, wpath, MAX_PATH);
-        int u = len ? WideCharToMultiByte(CP_UTF8, 0, wpath, int(len), path, int(sizeof path) - 1, nullptr, nullptr) : 0;
-        path[u > 0 ? u : 0] = 0;
-        l.add(u > 0 ? baseName(path) : "?");
-        l.add("+");
-        l.hex(pc - DWORD64(mod));
-    }
-    else
-    {
-        l.add("? ");
-        l.hex(pc);
-    }
+    l.hex(pc);
     putLine(f, l);
 }
 
-// The stack from `ctx` (x64: the unwind tables every function has; a leaf has none and returns
-// through the word at rsp)
-void putStack(HANDLE f, CONTEXT ctx)
+// The stack from `ctx` as raw addresses (x64: the unwind tables every function has; a leaf has
+// none and returns through the word at rsp, read with ReadProcessMemory: a broken stack fails, it
+// doesn't fault)
+void putStack(HANDLE f, const CONTEXT* ctx)
 {
 #if defined(_M_X64) || defined(__x86_64__)
-    for (int i = 0; i < MaxFrames && ctx.Rip; i++)
+    g_walk = *ctx;
+    for (int i = 0; i < MaxFrames && g_walk.Rip; i++)
     {
-        putFrame(f, i, ctx.Rip);
+        putFrame(f, i, g_walk.Rip);
         DWORD64 imageBase = 0;
-        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &imageBase, nullptr);
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(g_walk.Rip, &imageBase, nullptr);
         if (!fn)
         {
-            ctx.Rip = *reinterpret_cast<DWORD64*>(ctx.Rsp);
-            ctx.Rsp += 8;
+            DWORD64 ret = 0;
+            SIZE_T got = 0;
+            if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(g_walk.Rsp), &ret, sizeof ret, &got) || got != sizeof ret)
+                break;
+            g_walk.Rip = ret;
+            g_walk.Rsp += 8;
         }
         else
         {
             PVOID handlerData = nullptr;
             DWORD64 establisher = 0;
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, ctx.Rip, fn, &ctx, &handlerData, &establisher, nullptr);
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, g_walk.Rip, fn, &g_walk, &handlerData, &establisher, nullptr);
         }
     }
 #else
-    putFrame(f, 0, DWORD64(0));
+    (void)f;
+    (void)ctx;   // (32-bit Windows: no walk)
 #endif
-}
-
-const char* threadName()
-{
-    const DWORD t = GetCurrentThreadId();
-    return t == g_guiThread ? "gui" : t == g_emuThread ? "emulator" : "other";
 }
 
 void writeCrash(const char* what, DWORD64 code, DWORD64 address, const CONTEXT* ctx)
 {
     HANDLE f = openIn(L"crash.txt");
-    if (f == INVALID_HANDLE_VALUE) return;
+    if (f == INVALID_HANDLE_VALUE) { writeRam(); return; }
     Line l;
     l.add("what: "); l.add(what); putLine(f, l);
     l.add("code: "); l.hex(code); putLine(f, l);
     l.add("address: "); l.hex(address); putLine(f, l);
     l.add("thread: "); l.add(threadName()); putLine(f, l);
     l.add("scene: "); l.add(g_scene); putLine(f, l);
+    writeRam();   // (before the walk: a broken stack can't cost the memory)
     l.add("stack:"); putLine(f, l);
-    if (ctx) putStack(f, *ctx);
+    if (ctx) putStack(f, ctx);
     CloseHandle(f);
-    writeRam();
 }
 
 const char* exceptionName(DWORD code)
@@ -263,27 +322,58 @@ const char* exceptionName(DWORD code)
 
 LONG WINAPI onException(EXCEPTION_POINTERS* ep)
 {
-    if (!g_entered.exchange(true))
+    const Claim c = claim();
+    if (c == Claim::Mine)
     {
         const EXCEPTION_RECORD* r = ep->ExceptionRecord;
         const DWORD64 addr = r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2
                                  ? DWORD64(r->ExceptionInformation[1])
                                  : DWORD64(reinterpret_cast<std::uintptr_t>(r->ExceptionAddress));
         writeCrash(exceptionName(r->ExceptionCode), r->ExceptionCode, addr, ep->ContextRecord);
+        g_written = true;
     }
+    else if (c == Claim::Other) waitForOwner();
     return g_previousFilter ? g_previousFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
 void onAbort(int)
 {
-    if (!g_entered.exchange(true))
+    const Claim c = claim();
+    if (c == Claim::Mine)
     {
-        CONTEXT ctx;
-        RtlCaptureContext(&ctx);
-        writeCrash("abort", 0, 0, &ctx);
+        RtlCaptureContext(&g_walk);
+        writeCrash("abort", 0, 0, &g_walk);
+        g_written = true;
     }
+    else if (c == Claim::Other) waitForOwner();
     signal(SIGABRT, SIG_DFL);
     raise(SIGABRT);
+}
+
+// The C runtime found a bad argument (its default ends the process with __fastfail, which no
+// filter sees): written up, then the process ends the same way
+void onInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, unsigned, uintptr_t)
+{
+    if (claim() == Claim::Mine)
+    {
+        RtlCaptureContext(&g_walk);
+        writeCrash("invalid parameter (C runtime)", 0, 0, &g_walk);
+        g_written = true;
+    }
+    else waitForOwner();
+    TerminateProcess(GetCurrentProcess(), 0xC0000417);   // (STATUS_INVALID_CRUNTIME_PARAMETER)
+}
+
+// An uncaught C++ exception: written up, then abort (onAbort sees this thread again and passes on)
+[[noreturn]] void onTerminate()
+{
+    if (claim() == Claim::Mine)
+    {
+        RtlCaptureContext(&g_walk);
+        writeCrash("uncaught C++ exception (std::terminate)", 0, 0, &g_walk);
+        g_written = true;
+    }
+    std::abort();
 }
 
 BOOL WINAPI onConsole(DWORD type)
@@ -301,13 +391,29 @@ BOOL WINAPI onConsole(DWORD type)
 // ------------------------------------------------------------------------------------------------
 // POSIX: the Mac, Linux, Android
 // ------------------------------------------------------------------------------------------------
-pthread_t g_guiThread{}, g_emuThread{};
-bool g_guiSet = false, g_emuSet = false;
 const int CrashSignalList[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP};
 constexpr int CrashSignalCount = int(sizeof CrashSignalList / sizeof CrashSignalList[0]);
 struct sigaction g_old[CrashSignalCount];
 struct sigaction g_oldTerm, g_oldInt;
 char g_altStack[64 * 1024];
+int g_probe[2] = {-1, -1};   // a pipe: memory written into it first is memory that can be read
+
+std::uintptr_t selfId()
+{
+    // (pthread_t is a pointer on the Mac, a number on Linux / Android: its bytes either way)
+    const pthread_t t = pthread_self();
+    std::uintptr_t id = 0;
+    const unsigned char* from = reinterpret_cast<const unsigned char*>(&t);
+    unsigned char* to = reinterpret_cast<unsigned char*>(&id);
+    for (std::size_t i = 0; i < sizeof(pthread_t) && i < sizeof id; i++) to[i] = from[i];
+    return id;
+}
+
+void sleepMs(int ms)
+{
+    timespec ts{0, long(ms) * 1000000L};
+    nanosleep(&ts, nullptr);
+}
 
 int openIn(const char* name)
 {
@@ -339,12 +445,21 @@ void putLine(int fd, Line& l)
     l.n = 0;
 }
 
+// `size` bytes at `at` copied into `out` when they can be read: write() into the probe pipe fails
+// with EFAULT on memory that isn't mapped, where reading it would fault
+bool readSafely(std::uintptr_t at, void* out, std::size_t size)
+{
+    if (g_probe[1] < 0) return false;
+    if (write(g_probe[1], reinterpret_cast<const void*>(at), size) != ssize_t(size)) return false;
+    return read(g_probe[0], out, size) == ssize_t(size);
+}
+
 void writeRam()
 {
     for (int i = 0; i < MaxPlayers; i++)
     {
-        const RamSlot s = g_ram[i];
-        if (!s.ram) continue;
+        RamView s;
+        if (!readSlot(i, s)) continue;
         char name[16] = "ram.0.bin";
         name[4] = char('0' + i);
         int fd = openIn(name);
@@ -380,104 +495,130 @@ const char* signalName(int sig)
     }
 }
 
-std::uintptr_t contextPc(void* uctx)
+// The registers a stack walk starts from
+struct Regs
 {
-    if (!uctx) return 0;
+    std::uintptr_t pc = 0, lr = 0, sp = 0, fp = 0;
+};
+
+Regs contextRegs(void* uctx)
+{
+    Regs r;
+    if (!uctx) return r;
     auto* u = static_cast<ucontext_t*>(uctx);
 #if defined(__APPLE__) && defined(__aarch64__)
-    return std::uintptr_t(u->uc_mcontext->__ss.__pc);
+    r.pc = u->uc_mcontext->__ss.__pc;
+    r.lr = u->uc_mcontext->__ss.__lr;
+    r.sp = u->uc_mcontext->__ss.__sp;
+    r.fp = u->uc_mcontext->__ss.__fp;
 #elif defined(__APPLE__) && defined(__x86_64__)
-    return std::uintptr_t(u->uc_mcontext->__ss.__rip);
+    r.pc = u->uc_mcontext->__ss.__rip;
+    r.sp = u->uc_mcontext->__ss.__rsp;
+    r.fp = u->uc_mcontext->__ss.__rbp;
 #elif defined(__aarch64__)
-    return std::uintptr_t(u->uc_mcontext.pc);
-#elif defined(__arm__)
-    return std::uintptr_t(u->uc_mcontext.arm_pc);
+    r.pc = u->uc_mcontext.pc;
+    r.lr = u->uc_mcontext.regs[30];
+    r.sp = u->uc_mcontext.sp;
+    r.fp = u->uc_mcontext.regs[29];
 #elif defined(__x86_64__)
-    return std::uintptr_t(u->uc_mcontext.gregs[REG_RIP]);
+    r.pc = std::uintptr_t(u->uc_mcontext.gregs[REG_RIP]);
+    r.sp = std::uintptr_t(u->uc_mcontext.gregs[REG_RSP]);
+    r.fp = std::uintptr_t(u->uc_mcontext.gregs[REG_RBP]);
+#elif defined(__arm__)
+    r.pc = u->uc_mcontext.arm_pc;
+    r.lr = u->uc_mcontext.arm_lr;
+    r.sp = u->uc_mcontext.arm_sp;   // (no frame walk on 32-bit ARM: its frame layout varies)
 #else
     (void)u;
-    return 0;
+#endif
+    return r;
+}
+
+// A code address without a pointer's tag / signature bits (arm64's top byte, pointer
+// authentication): what the modules' ranges hold
+std::uintptr_t untag(std::uintptr_t a)
+{
+#if defined(__aarch64__)
+    return a & ((std::uintptr_t(1) << 48) - 1);
+#else
+    return a;
 #endif
 }
 
-// One frame: "  #n module+0xoffset symbol" (the module's file name only: never its folder)
-void putFrame(int fd, int n, std::uintptr_t pc)
+void putAddress(int fd, Line& l, const char* label, std::uintptr_t a)
 {
-    Line l;
-    l.add("  #");
-    l.dec(n);
-    l.add(" ");
-    Dl_info info;
-    if (dladdr(reinterpret_cast<void*>(pc), &info) && info.dli_fname)
-    {
-        l.add(baseName(info.dli_fname));
-        l.add("+");
-        l.hex(pc - std::uintptr_t(info.dli_fbase));
-        if (info.dli_sname)
-        {
-            l.add(" ");
-            l.add(info.dli_sname);
-        }
-    }
-    else
-    {
-        l.add("? ");
-        l.hex(pc);
-    }
+    l.add(label);
+    l.hex(untag(a));
     putLine(fd, l);
 }
 
-struct Walk
+// The frame records from `r`: each holds the caller's frame pointer and the return address (arm64,
+// x86-64 with frame pointers: the Mac and Android keep them). Every record is tested before it is
+// read (readSafely), so a broken chain ends the walk, never the handler.
+void putStack(int fd, const Regs& r)
 {
-    int fd;
-    int n;
-};
-
-_Unwind_Reason_Code walkFrame(struct _Unwind_Context* ctx, void* arg)
-{
-    auto* w = static_cast<Walk*>(arg);
-    const std::uintptr_t pc = _Unwind_GetIP(ctx);
-    if (!pc) return _URC_END_OF_STACK;
-    putFrame(w->fd, w->n++, pc);
-    return w->n >= MaxFrames ? _URC_END_OF_STACK : _URC_NO_REASON;
-}
-
-const char* threadName()
-{
-    const pthread_t t = pthread_self();
-    if (g_guiSet && pthread_equal(t, g_guiThread)) return "gui";
-    if (g_emuSet && pthread_equal(t, g_emuThread)) return "emulator";
-    return "other";
-}
-
-void onCrash(int sig, siginfo_t* info, void* uctx)
-{
-    if (!g_entered.exchange(true))
+    Line l;
+    l.add("stack:");
+    putLine(fd, l);
+#if defined(__aarch64__) || defined(__x86_64__)
+    std::uintptr_t fp = r.fp, below = r.sp;
+    for (int n = 0; n < MaxFrames; n++)
     {
-        const int fd = openIn("crash.txt");
-        if (fd >= 0)
-        {
-            Line l;
-            l.add("what: "); l.add(signalName(sig)); putLine(fd, l);
-            l.add("code: "); l.dec(info ? info->si_code : 0); putLine(fd, l);
-            l.add("address: "); l.hex(info ? std::uintptr_t(info->si_addr) : 0); putLine(fd, l);
-            l.add("thread: "); l.add(threadName()); putLine(fd, l);
-            l.add("scene: "); l.add(g_scene); putLine(fd, l);
-            l.add("pc:"); putLine(fd, l);
-            putFrame(fd, 0, contextPc(uctx));
-            l.add("stack:"); putLine(fd, l);
-            Walk w{fd, 0};
-            _Unwind_Backtrace(walkFrame, &w);
-            close(fd);
-        }
-        writeRam();
+        if (!fp || (fp & (sizeof(void*) - 1)) || fp < below) break;
+        std::uintptr_t record[2];
+        if (!readSafely(fp, record, sizeof record) || !record[1]) break;
+        l.add("  #");
+        l.dec(n);
+        l.add(" ");
+        putAddress(fd, l, "", record[1]);
+        below = fp + sizeof record;
+        fp = record[0];
     }
-    // hand it on to whoever handled it before us (the system's crash report / tombstone)
+#else
+    (void)r;
+#endif
+}
+
+// Hands the signal on to whoever handled it before us (the system's crash report / tombstone)
+void handOn(int sig, siginfo_t* info)
+{
     for (int i = 0; i < CrashSignalCount; i++)
         if (CrashSignalList[i] == sig) sigaction(sig, &g_old[i], nullptr);
     // a fault comes back when the instruction runs again; a sent signal is sent again (it is
     // blocked until this handler returns)
     if (sig == SIGABRT || sig == SIGTRAP || (info && info->si_code <= 0)) raise(sig);
+}
+
+void onCrash(int sig, siginfo_t* info, void* uctx)
+{
+    const Claim c = claim();
+    if (c == Claim::Other) waitForOwner();
+    if (c != Claim::Mine)
+    {
+        handOn(sig, info);
+        return;
+    }
+    const Regs regs = contextRegs(uctx);
+    const int fd = openIn("crash.txt");
+    if (fd >= 0)
+    {
+        Line l;
+        l.add("what: "); l.add(signalName(sig)); putLine(fd, l);
+        l.add("code: "); l.dec(info ? info->si_code : 0); putLine(fd, l);
+        l.add("address: "); l.hex(info ? std::uintptr_t(info->si_addr) : 0); putLine(fd, l);
+        l.add("thread: "); l.add(threadName()); putLine(fd, l);
+        l.add("scene: "); l.add(g_scene); putLine(fd, l);
+        putAddress(fd, l, "pc: ", regs.pc);
+        if (regs.lr) putAddress(fd, l, "lr: ", regs.lr);
+    }
+    writeRam();   // (before the walk: a broken stack can't cost the memory)
+    if (fd >= 0)
+    {
+        putStack(fd, regs);
+        close(fd);
+    }
+    g_written = true;
+    handOn(sig, info);
 }
 
 void onTerm(int sig)
@@ -487,7 +628,31 @@ void onTerm(int sig)
     sigaction(sig, sig == SIGTERM ? &g_oldTerm : &g_oldInt, nullptr);
     raise(sig);
 }
+
+void giveSignalStack()
+{
+    stack_t ss{};
+    ss.ss_size = 64 * 1024;
+    ss.ss_sp = new char[ss.ss_size];
+    sigaltstack(&ss, nullptr);
+}
 #endif
+
+// "0x<start> 0x<end> <name>" (the module list's line)
+void addModule(std::string& out, std::uintptr_t start, std::uintptr_t end, const char* path)
+{
+    const char* name = path;
+    for (const char* p = path; *p; p++)
+        if (*p == '/' || *p == '\\') name = p + 1;
+    Line l;
+    l.hex(start);
+    l.add(" ");
+    l.hex(end);
+    l.add(" ");
+    l.add(*name ? name : "(main)");
+    out.append(l.text, l.n);
+    out += '\n';
+}
 }  // namespace
 
 void Install(const char* runDir)
@@ -503,8 +668,16 @@ void Install(const char* runDir)
         if (*p == L'/') *p = L'\\';
     g_previousFilter = SetUnhandledExceptionFilter(onException);
     signal(SIGABRT, onAbort);
+    _set_invalid_parameter_handler(onInvalidParameter);
+    std::set_terminate(onTerminate);
     SetConsoleCtrlHandler(onConsole, TRUE);
 #else
+    if (pipe(g_probe) == 0)
+        for (int fd : g_probe)
+        {
+            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+            fcntl(fd, F_SETFD, FD_CLOEXEC);
+        }
     stack_t ss{};
     ss.ss_sp = g_altStack;
     ss.ss_size = sizeof g_altStack;
@@ -540,23 +713,16 @@ void SetScene(const char* scene)
 
 void NameThisThread(int which)
 {
+    (which == 0 ? g_guiThread : g_emuThread) = selfId();
 #ifdef _WIN32
-    (which == 0 ? g_guiThread : g_emuThread) = GetCurrentThreadId();
+    // a stack overflow's filter runs on what is left of the stack: keep enough for it
+    ULONG guarantee = StackGuarantee;
+    SetThreadStackGuarantee(&guarantee);
 #else
-    if (which == 0) { g_guiThread = pthread_self(); g_guiSet = true; }
-    else { g_emuThread = pthread_self(); g_emuSet = true; }
-#endif
-#ifndef _WIN32
     // each thread needs its own alternate stack for a stack overflow to be written up
     // (sigaltstack is per thread; the GUI thread's is Install's). Kept for the process's life:
     // an emulator thread that ends leaves 64 KB behind, once per window opened.
-    if (which == 1)
-    {
-        stack_t ss{};
-        ss.ss_size = 64 * 1024;
-        ss.ss_sp = new char[ss.ss_size];
-        sigaltstack(&ss, nullptr);
-    }
+    if (which == 1) giveSignalStack();
 #endif
 }
 
@@ -564,12 +730,73 @@ void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm
             const unsigned* regs, const unsigned* cpsr)
 {
     if (instance < 0 || instance >= MaxPlayers) return;
-    g_ram[instance].ram = nullptr;   // (a crash meanwhile skips it rather than reading half)
-    g_ram[instance].ramSize = ramSize;
-    g_ram[instance].dtcm = dtcm;
-    g_ram[instance].dtcmSize = dtcmSize;
-    g_ram[instance].regs = regs;
-    g_ram[instance].cpsr = cpsr;
-    g_ram[instance].ram = ram;
+    RamSlot& s = g_ram[instance];
+    s.seq.fetch_add(1, std::memory_order_acq_rel);   // (odd: the handler skips the slot meanwhile)
+    std::atomic_thread_fence(std::memory_order_release);
+    s.ram.store(ram, std::memory_order_relaxed);
+    s.ramSize.store(ramSize, std::memory_order_relaxed);
+    s.dtcm.store(dtcm, std::memory_order_relaxed);
+    s.dtcmSize.store(dtcmSize, std::memory_order_relaxed);
+    s.regs.store(regs, std::memory_order_relaxed);
+    s.cpsr.store(cpsr, std::memory_order_relaxed);
+    s.seq.fetch_add(1, std::memory_order_release);
+}
+
+std::string ModuleList()
+{
+    std::string out;
+#if defined(_WIN32)
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+    if (snap == INVALID_HANDLE_VALUE) return out;
+    MODULEENTRY32W m{};
+    m.dwSize = sizeof m;
+    for (BOOL ok = Module32FirstW(snap, &m); ok; ok = Module32NextW(snap, &m))
+    {
+        char name[MAX_PATH * 3];
+        const int u = WideCharToMultiByte(CP_UTF8, 0, m.szModule, -1, name, int(sizeof name), nullptr, nullptr);
+        const auto start = reinterpret_cast<std::uintptr_t>(m.modBaseAddr);
+        addModule(out, start, start + m.modBaseSize, u > 0 ? name : "?");
+    }
+    CloseHandle(snap);
+#elif defined(__APPLE__)
+    for (uint32_t i = 0, count = _dyld_image_count(); i < count; i++)
+    {
+        const auto* h = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(i));
+        const char* path = _dyld_get_image_name(i);
+        if (!h || !path || h->magic != MH_MAGIC_64) continue;
+        // the image's extent: its segments from __TEXT (where the header is) on
+        std::uint64_t text = 0, end = 0;
+        const auto* cmd = reinterpret_cast<const load_command*>(h + 1);
+        for (uint32_t c = 0; c < h->ncmds; c++)
+        {
+            if (cmd->cmd == LC_SEGMENT_64)
+            {
+                const auto* seg = reinterpret_cast<const segment_command_64*>(cmd);
+                if (std::strcmp(seg->segname, "__TEXT") == 0) text = seg->vmaddr;
+                if (std::strcmp(seg->segname, "__PAGEZERO") != 0 && seg->vmaddr + seg->vmsize > end) end = seg->vmaddr + seg->vmsize;
+            }
+            cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const char*>(cmd) + cmd->cmdsize);
+        }
+        const auto start = reinterpret_cast<std::uintptr_t>(h);
+        addModule(out, start, start + std::uintptr_t(end > text ? end - text : 0), path);
+    }
+#else
+    dl_iterate_phdr(
+        [](dl_phdr_info* info, size_t, void* data) {
+            std::uintptr_t lo = ~std::uintptr_t(0), hi = 0;
+            for (int i = 0; i < info->dlpi_phnum; i++)
+            {
+                const auto& ph = info->dlpi_phdr[i];
+                if (ph.p_type != PT_LOAD) continue;
+                lo = std::min<std::uintptr_t>(lo, ph.p_vaddr);
+                hi = std::max<std::uintptr_t>(hi, ph.p_vaddr + ph.p_memsz);
+            }
+            if (hi > lo) addModule(*static_cast<std::string*>(data), info->dlpi_addr + lo, info->dlpi_addr + hi,
+                                   info->dlpi_name ? info->dlpi_name : "");
+            return 0;
+        },
+        &out);
+#endif
+    return out;
 }
 }  // namespace CrashSignals

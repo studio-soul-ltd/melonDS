@@ -63,6 +63,7 @@
 #include "FirstStart.h"
 #include "CrashGuard.h"
 #include "ReportPage.h"
+#include "ReportSender.h"
 #include "IronEngine.h"
 #include <QFileInfo>
 #include <QDirIterator>
@@ -557,9 +558,9 @@ int main(int argc, char** argv)
     }
 #endif
     pathInit();
-    // Duotone crash reports (CrashGuard.h, Duotone docs/CRASH_REPORTS.md): this run's mark, the
-    // native crash handler and the watchdog; the last run's death made into a report
-    CrashGuard::Begin(emuDirectory.toStdString(), DUOTONE_APP_VERSION);
+    // Duotone crash reports (CrashGuard.h, Duotone docs/CRASH_REPORTS.md): this run's lock and mark,
+    // the native crash handler and the watchdog, ended by any return from main or exit()
+    const CrashGuard::Session crashGuard = CrashGuard::Begin(emuDirectory.toStdString(), DUOTONE_APP_VERSION);
     QTimer crashGuardBeat;   // the GUI thread's sign of life for the watchdog
     QObject::connect(&crashGuardBeat, &QTimer::timeout, [] { CrashGuard::Beat(CrashGuard::Thread::Gui); });
     crashGuardBeat.start(1000);
@@ -608,6 +609,7 @@ int main(int argc, char** argv)
                               "melonDS",
                               "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");
     CrashGuard::ReportDeadRuns();   // (after the config: device.txt names the renderer and JIT)
+    ReportSender::NoteTls();        // (whether a report could go out: https)
 
     camStarted[0] = false;
     camStarted[1] = false;
@@ -710,18 +712,16 @@ int main(int argc, char** argv)
 #ifdef __ANDROID__
         win->showFullScreen();   // hides Android's status and navigation bars
 #endif
-        // a game's crash or freeze while it runs (IronDebug::Watch): the same screen over the game,
-        // the emulator paused until it closes
-        CrashGuard::SetOfferHandler([win, fontDir](const std::string& folder, const std::string& kind) {
+        // the "Something went wrong" screen, one page at a time (ReportOffers): a game's crash or
+        // freeze while it runs (IronDebug::Watch) comes over the game, the emulator paused until the
+        // last page closes
+        auto* offers = new ReportOffers(win, emuDirectory, fontDir);
+        CrashGuard::SetOfferHandler([offers](const std::string& folder, const std::string& kind) {
             // (its body catches everything; clang-tidy still flags the lambda Qt moves into the event)
-            QMetaObject::invokeMethod(win, [win, fontDir, folder, kind] {   // NOLINT(bugprone-exception-escape)
+            QMetaObject::invokeMethod(offers, [offers, folder, kind] {   // NOLINT(bugprone-exception-escape)
                 try
                 {
-                    EmuThread* emu = win->getEmuInstance()->getEmuThread();
-                    const bool wasRunning = emu->emuIsRunning();
-                    if (wasRunning) emu->emuPause();
-                    auto* page = new ReportPage(QString::fromStdString(folder), QString::fromStdString(kind), emuDirectory, fontDir, win);
-                    QObject::connect(page, &ReportPage::closed, win, [emu, wasRunning] { if (wasRunning) emu->emuUnpause(); });
+                    offers->offer(QString::fromStdString(folder), QString::fromStdString(kind));
                 }
                 catch (...)   // (no screen: the report stays in its folder, offered at the next start)
                 {
@@ -734,12 +734,8 @@ int main(int argc, char** argv)
 #ifndef IRON_RELEASE
         if (qEnvironmentVariable("IRON_REPORT_PAGE") == "0") showPending = false;   // (test windows: not at start)
 #endif
-        if (showPending)
-        {
-            auto* page = new ReportPage(QString::fromStdString(pending.folder), QString::fromStdString(pending.kind), emuDirectory,
-                                        fontDir, win);
-            QObject::connect(page, &ReportPage::closed, win, bootGame);
-        }
+        // the last run's report first: the game starts when its page closes
+        if (showPending) offers->offer(QString::fromStdString(pending.folder), QString::fromStdString(pending.kind), bootGame);
         else bootGame();
     }
 
@@ -757,6 +753,5 @@ int main(int argc, char** argv)
     Config::Save();
 
     SDL_Quit();
-    CrashGuard::End();   // a clean quit: no report next time
-    return ret;
+    return ret;   // (crashGuard ends here: a clean quit, no report next time)
 }

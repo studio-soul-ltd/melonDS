@@ -3,15 +3,17 @@
 // Three jobs, all called from elsewhere:
 // - recordExits (DuotoneActivity.onCreate, before Qt starts the native side): Android's own record of
 //   how earlier runs ended (ApplicationExitInfo, Android 11+) written into each dead run's folder
-//   (<data>/crash/run-<pid>/exit-info.txt, plus its trace), where CrashGuard.cpp's Classify reads it
-//   at this start.
+//   (<data>/crash/run-<pid>-<start ms>/exit-info.txt, plus its trace), where DeadRuns.cpp's Classify
+//   reads it at this start.
 // - deviceInfo (DeviceInfo.cpp, JNI): what the C++ side can't read itself ("key: value" lines; the
 //   C++ side keeps only the keys on its list).
 // - share (ReportSender.cpp, JNI): the share sheet for a .duoreport, the fallback when it can't be
 //   sent, through our own FileProvider (${applicationId}.reports, res/xml/duotone_reports.xml: the
-//   data folder's debug/ only).
+//   reports folder, <data>/build/debug, only: ReportFiles::ReportsDir).
 // And the foreground switch: DuotoneActivity's onPause / onResume tell CrashGuard (nativeForeground)
-// so a run that dies in the background (a system kill) isn't taken for a crash.
+// so a run that dies in the background (a system kill) isn't taken for a crash. The state is also
+// kept here (isBackground): an onPause before the app's library is loaded can't reach the native
+// side, so CrashGuard::Begin asks.
 package com.duotone.melonds;
 
 import android.app.Activity;
@@ -40,8 +42,10 @@ import java.util.TimeZone;
 public final class DuotoneReports
 {
     // CrashGuard.cpp (Java_com_duotone_melonds_DuotoneReports_nativeForeground). Before Qt has loaded
-    // the app's library it doesn't exist yet (the first onResume): the guard starts in the foreground.
+    // the app's library it doesn't exist yet (the first onResume): CrashGuard::Begin reads
+    // isBackground instead.
     static native void nativeForeground(boolean foreground);
+    private static volatile boolean background = false;
 
     // the trace / tombstone Android keeps for a dead run: at most this much of it goes in a report (pick 8)
     private static final int TraceMax = 512 * 1024;
@@ -52,7 +56,14 @@ public final class DuotoneReports
 
     static void setForeground(boolean foreground)
     {
+        background = !foreground;
         try { nativeForeground(foreground); } catch (UnsatisfiedLinkError e) { }
+    }
+
+    // CrashGuard::Begin (JNI): the activity is in the background now
+    static boolean isBackground()
+    {
+        return background;
     }
 
     // ApplicationExitInfo's reason as the guard's word (CrashGuard::Classify)
@@ -99,13 +110,32 @@ public final class DuotoneReports
             {
                 newest = Math.max(newest, e.getTimestamp());
                 if (e.getTimestamp() <= seen) continue;
-                File run = new File(data, "crash/run-" + e.getPid());
-                if (!run.isDirectory()) continue;
-                writeExit(run, e);
+                File run = runOf(new File(data, "crash"), e.getPid(), e.getTimestamp());
+                if (run != null) writeExit(run, e);
             }
             if (newest != seen) prefs.edit().putLong(LastSeen, newest).apply();
         }
         catch (Exception e) { }
+    }
+
+    // The run folder of process `pid` that ended at `ended`: run-<pid>-<start ms> (DeadRuns::RunName),
+    // the latest one started before then (the system may give a later process the same id)
+    private static File runOf(File crash, int pid, long ended)
+    {
+        File[] runs = crash.listFiles();
+        if (runs == null) return null;
+        final String prefix = "run-" + pid + "-";
+        File best = null;
+        long bestStart = -1;
+        for (File f : runs)
+        {
+            String name = f.getName();
+            if (!f.isDirectory() || !name.startsWith(prefix)) continue;
+            long start;
+            try { start = Long.parseLong(name.substring(prefix.length())); } catch (NumberFormatException x) { continue; }
+            if (start <= ended && start > bestStart) { best = f; bestStart = start; }
+        }
+        return best;
     }
 
     private static void writeExit(File run, ApplicationExitInfo e) throws java.io.IOException
@@ -198,8 +228,8 @@ public final class DuotoneReports
         s.append(key).append(": ").append(value == null ? "" : value.replace('\n', ' ').trim()).append('\n');
     }
 
-    // The share sheet for one .duoreport; false when it can't (the file outside debug/, no app to
-    // take it): the page then says where the file is.
+    // The share sheet for one .duoreport; false when it can't (the file outside build/debug/, no app
+    // to take it): the page then says where the file is.
     static boolean share(Context ctx, String path)
     {
         try

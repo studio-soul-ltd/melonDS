@@ -13,6 +13,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QSslSocket>
 #include <QTimer>
 #include <QUrl>
 
@@ -109,6 +110,13 @@ void ReportSender::answered(QNetworkReply* reply)
     else why = "no connection to the service";
     fprintf(stderr, "Duotone report: upload failed (%d, %s)\n", status, reply->errorString().toUtf8().constData());
     emit finished(false, why, QString());
+}
+
+void ReportSender::NoteTls()
+{
+    const bool tls = QSslSocket::supportsSsl();
+    fprintf(stderr, "Duotone report: https %s (%s)\n", tls ? "works" : "DOESN'T WORK: reports can't be sent",
+            QSslSocket::sslLibraryVersionString().toUtf8().constData());
 }
 
 bool ReportSender::CanShare()

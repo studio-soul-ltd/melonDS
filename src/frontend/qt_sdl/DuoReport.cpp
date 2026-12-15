@@ -10,7 +10,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
+#include <map>
 #include <sstream>
 #include <vector>
 
@@ -18,55 +18,36 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 
-#include "CrashGuard.h"
 #include "DeviceInfo.h"
+#include "ReportFiles.h"
+#include "ReportKind.h"
+#include "ReportPrivacy.h"
 
 namespace fs = std::filesystem;
+using ReportFiles::Field;
+using ReportFiles::Read;
 
 namespace DuoReport
 {
 namespace
 {
-std::string readFile(const fs::path& p)
+bool endsWith(const std::string& s, const char* end)
 {
-    std::ifstream in(p, std::ios::binary);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
-}
-
-void writeFile(const fs::path& p, const std::string& text)
-{
-    std::ofstream out(p, std::ios::binary | std::ios::trunc);
-    out << text;
-}
-
-// "key: value" -> value ("" when missing)
-std::string field(const std::string& text, const std::string& key)
-{
-    std::istringstream in(text);
-    std::string line;
-    while (std::getline(in, line))
-        if (line.compare(0, key.size() + 1, key + ":") == 0)
-        {
-            std::string v = line.substr(key.size() + 1);
-            while (!v.empty() && v.front() == ' ') v.erase(v.begin());
-            while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
-            return v;
-        }
-    return "";
+    const size_t n = std::strlen(end);
+    return s.size() >= n && s.compare(s.size() - n, n, end) == 0;
 }
 
 bool isText(const std::string& name)
 {
-    for (const char* ext : {".txt", ".log", ".json"})
-    {
-        const size_t n = std::strlen(ext);
-        if (name.size() >= n && name.compare(name.size() - n, n, ext) == 0) return true;
-    }
-    return name == "terminated" || name == "background";
+    return endsWith(name, ".txt") || endsWith(name, ".log") || endsWith(name, ".json") || name == "terminated"
+           || name == "background";
+}
+
+// A raw memory dump: ram.<n>.bin (main RAM) or dtcm.<n>.bin
+bool isMemory(const std::string& name)
+{
+    return (name.rfind("ram.", 0) == 0 || name.rfind("dtcm.", 0) == 0) && endsWith(name, ".bin");
 }
 
 // `s` cut to `max` bytes without splitting a UTF-8 character
@@ -78,37 +59,49 @@ std::string cut(const std::string& s, size_t max)
     return s.substr(0, n);
 }
 
-const char* platformName()
-{
-#if defined(__ANDROID__)
-    return "android";
-#elif defined(__APPLE__)
-    return "mac";
-#elif defined(_WIN32)
-    return "windows";
-#else
-    return "linux";
-#endif
-}
-
 // What happened, in more words than the kind: the report's own detail line, else the crash's.
 std::string detailOf(const fs::path& folder)
 {
-    const std::string sum = readFile(folder / "summary.txt");
-    std::string d = field(sum, "detail");
-    const std::string crashWhat = field(readFile(folder / "crash.txt"), "what");
+    std::string d = Field(Read(folder / "summary.txt"), "detail");
+    const std::string crashWhat = Field(Read(folder / "crash.txt"), "what");
     if (!crashWhat.empty()) d += " (" + crashWhat + ")";
-    const std::string exitReason = field(readFile(folder / "exit-info.txt"), "reason");
+    const std::string exitReason = Field(Read(folder / "exit-info.txt"), "reason");
     if (!exitReason.empty()) d += " (Android: " + exitReason + ")";
     return d;
 }
 
 std::string sceneOf(const fs::path& folder)
 {
-    std::string s = field(readFile(folder / "summary.txt"), "scene");
-    if (s.empty()) s = field(readFile(folder / "crash.txt"), "scene");
-    if (s.empty()) s = field(readFile(folder / "freeze.txt"), "scene");
+    std::string s = Field(Read(folder / "summary.txt"), "scene");
+    if (s.empty()) s = Field(Read(folder / "crash.txt"), "scene");
     return s;
+}
+
+// The memory dumps an earlier .duoreport of this folder holds (its raw files went once it was
+// made), but for `have`: name -> bytes
+std::map<std::string, std::string> earlierMemory(const fs::path& zip, const std::vector<std::string>& have)
+{
+    std::map<std::string, std::string> out;
+    std::error_code ec;
+    if (!fs::exists(zip, ec)) return out;
+    archive* a = archive_read_new();
+    archive_read_support_format_zip(a);
+    if (archive_read_open_filename(a, zip.string().c_str(), 1 << 16) == ARCHIVE_OK)
+    {
+        archive_entry* e = nullptr;
+        while (archive_read_next_header(a, &e) == ARCHIVE_OK)
+        {
+            const std::string name = archive_entry_pathname(e);
+            if (!isMemory(name) || std::find(have.begin(), have.end(), name) != have.end()) continue;
+            std::string data;
+            std::vector<char> buf(1 << 16);
+            la_ssize_t n = 0;
+            while ((n = archive_read_data(a, buf.data(), buf.size())) > 0) data.append(buf.data(), size_t(n));
+            if (n == 0) out[name] = std::move(data);
+        }
+    }
+    archive_read_free(a);
+    return out;
 }
 
 bool addEntry(archive* a, const std::string& name, const std::string& data)
@@ -126,42 +119,10 @@ bool addEntry(archive* a, const std::string& name, const std::string& data)
 }
 }  // namespace
 
-std::string Scrub(const std::string& text, const std::string& home)
-{
-    QString s = QString::fromUtf8(text.data(), int(text.size()));
-    if (home.size() > 3)
-    {
-        const QString h = QString::fromStdString(home);
-        s.replace(h, "~");
-        s.replace(QDir::toNativeSeparators(h), "~");
-    }
-    static const QRegularExpression homes(R"((/Users/|/home/)[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)");
-    s.replace(homes, "~");
-    static const QRegularExpression v4(R"((?<![\d.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?![\d.]))");
-    s.replace(v4, "<address>");
-    // IPv6 (and MAC addresses): hex groups and colons; a time (22:33:48) is left alone
-    static const QRegularExpression v6(R"((?<![\w:.])[0-9A-Fa-f]{1,4}:(?:[0-9A-Fa-f]{0,4}:){1,6}[0-9A-Fa-f]{0,4}(?![\w:]))");
-    static const QRegularExpression hexLetter("[A-Fa-f]");
-    QString out;
-    qsizetype at = 0;
-    for (auto it = v6.globalMatch(s); it.hasNext();)
-    {
-        const QRegularExpressionMatch m = it.next();
-        const QString t = m.captured();
-        const qsizetype colons = t.count(':');
-        if (!(t.contains("::") || colons >= 5 || t.contains(hexLetter))) continue;
-        out += s.mid(at, m.capturedStart() - at) + "<address>";
-        at = m.capturedEnd();
-    }
-    out += s.mid(at);
-    const QByteArray u = out.toUtf8();
-    return std::string(u.constData(), size_t(u.size()));
-}
-
 std::string SummaryJson(const About& about)
 {
     const fs::path folder(about.folder);
-    const std::string device = readFile(folder / "device.txt");
+    const std::string device = Read(folder / "device.txt");
     DeviceInfo::Fields f;
     std::istringstream in(device);
     std::string line;
@@ -173,13 +134,13 @@ std::string SummaryJson(const About& about)
     QJsonObject o;
     o["format"] = Format;
     o["kind"] = QString::fromStdString(about.kind);
-    o["what"] = QString::fromStdString(CrashGuard::Describe(about.kind));
+    o["what"] = QString::fromStdString(ReportKind::Describe(about.kind));
     o["scene"] = QString::fromStdString(sceneOf(folder));
     o["app"] = DUOTONE_APP_VERSION;
-    o["game"] = QString::fromStdString(field(device, "game"));
-    o["platform"] = platformName();
+    o["game"] = QString::fromStdString(Field(device, "game"));
+    o["platform"] = ReportFiles::PlatformName();
     o["device"] = QString::fromStdString(DeviceInfo::OneLine(f));
-    o["note"] = QString::fromStdString(Scrub(cut(about.note, SummaryNoteMax), QDir::homePath().toStdString()));
+    o["note"] = QString::fromStdString(ReportPrivacy::Scrub(cut(about.note, SummaryNoteMax), QDir::homePath().toStdString()));
     return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
 }
 
@@ -192,10 +153,11 @@ std::string Make(const About& about, std::string& error)
 
     // the parts the player and this start add
     const std::string note = cut(about.note, NoteMax);
-    if (!note.empty()) writeFile(folder / "note.txt", note);
+    if (!note.empty()) ReportFiles::WriteWhole(folder / "note.txt", note);
     else fs::remove(folder / "note.txt", ec);
-    if (!fs::exists(folder / "device.txt", ec)) writeFile(folder / "device.txt", DeviceInfo::Text(DeviceInfo::Collect(about.dataDir)));
-    std::string version = readFile(folder / "version.txt");
+    if (!fs::exists(folder / "device.txt", ec))
+        ReportFiles::WriteWhole(folder / "device.txt", DeviceInfo::Text(DeviceInfo::Collect(about.dataDir)));
+    std::string version = Read(folder / "version.txt");
     if (version.find("fork:") == std::string::npos)
     {
         // a live report (or a dead run's, which knew only its app version): this build's
@@ -206,38 +168,36 @@ std::string Make(const About& about, std::string& error)
 #else
         version += "build: developer\n";
 #endif
-        writeFile(folder / "version.txt", version);
+        ReportFiles::WriteWhole(folder / "version.txt", version);
     }
 
     std::vector<std::string> names;
     for (const auto& e : fs::directory_iterator(folder, ec))
     {
         const std::string name = e.path().filename().string();
-        if (!e.is_regular_file() || name.size() > 10 && name.compare(name.size() - 10, 10, ".duoreport") == 0) continue;
-        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".tmp") == 0) continue;
+        if (!e.is_regular_file() || endsWith(name, ".duoreport") || endsWith(name, ".tmp")) continue;
         names.push_back(name);
     }
+    const fs::path out = folder / (folder.filename().string() + ".duoreport");
+    std::map<std::string, std::string> carried = earlierMemory(out, names);
+    for (const auto& c : carried) names.push_back(c.first);
     std::sort(names.begin(), names.end());
 
     QJsonObject rj;
     rj["format"] = Format;
     rj["kind"] = QString::fromStdString(about.kind);
-    rj["what"] = QString::fromStdString(CrashGuard::Describe(about.kind));
-    rj["detail"] = QString::fromStdString(Scrub(detailOf(folder), home));
-    char when[32];
-    std::time_t t = std::time(nullptr);
-    std::strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&t));
-    rj["when"] = when;
+    rj["what"] = QString::fromStdString(ReportKind::Describe(about.kind));
+    rj["detail"] = QString::fromStdString(ReportPrivacy::Scrub(detailOf(folder), home));
+    rj["when"] = QString::fromStdString(ReportFiles::StampUtc());
     rj["scene"] = QString::fromStdString(sceneOf(folder));
     rj["app"] = DUOTONE_APP_VERSION;
     rj["fork"] = DUOTONE_FORK_REV;
-    rj["game"] = QString::fromStdString(field(readFile(folder / "device.txt"), "game"));
-    rj["platform"] = platformName();
+    rj["game"] = QString::fromStdString(Field(Read(folder / "device.txt"), "game"));
+    rj["platform"] = ReportFiles::PlatformName();
     QJsonArray files;
     for (const std::string& n : names) files.append(QString::fromStdString(n));
     rj["files"] = files;
 
-    const fs::path out = folder / (folder.filename().string() + ".duoreport");
     const fs::path tmp = folder / (folder.filename().string() + ".duoreport.tmp");
     archive* a = archive_write_new();
     archive_write_set_format_zip(a);
@@ -247,8 +207,10 @@ std::string Make(const About& about, std::string& error)
     for (const std::string& n : names)
     {
         if (!ok) break;
-        std::string data = readFile(folder / n);
-        if (isText(n)) data = Scrub(data, home);
+        const auto c = carried.find(n);
+        std::string data = c != carried.end() ? c->second : Read(folder / n);
+        if (isText(n)) data = ReportPrivacy::Scrub(data, home);
+        if (n.rfind("ram.", 0) == 0) ReportPrivacy::BlankFirmwareUser(data);
         ok = addEntry(a, n, data);
     }
     if (!ok) error = archive_error_string(a) ? archive_error_string(a) : "couldn't write the zip";
@@ -265,6 +227,9 @@ std::string Make(const About& about, std::string& error)
     }
     fs::rename(tmp, out, ec);
     if (ec) { error = ec.message(); return ""; }
+    // the zip holds the memory now: the raw dumps go (4-8 MB a folder; pick 6)
+    for (const std::string& n : names)
+        if (isMemory(n)) fs::remove(folder / n, ec);
     return out.string();
 }
 }  // namespace DuoReport

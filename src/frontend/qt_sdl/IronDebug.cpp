@@ -19,6 +19,7 @@
 #include "NDS.h"
 #include "GPU.h"
 #include "CrashGuard.h"
+#include "ReportKind.h"
 #include "IronEngine.h"
 #include "IronFx.h"
 
@@ -298,15 +299,15 @@ void Watch(int instance, NDS* nds)
     if (crash)
     {
         Event(instance, "debug", "%s", detail.c_str());
-        const std::string dir = Report(instance, CrashGuard::Kind::GameCrash, detail);
-        if (!dir.empty()) CrashGuard::Offer(dir, CrashGuard::Kind::GameCrash);
+        const std::string dir = Report(instance, ReportKind::GameCrash, detail);
+        if (!dir.empty()) CrashGuard::Offer(dir, ReportKind::GameCrash);
     }
     if (screen) { Event(instance, "debug", "%s", detail.c_str()); Report(instance, "screen", detail); }
     if (freeze)
     {
         Event(instance, "debug", "%s", freezeDetail.c_str());
-        const std::string dir = Report(instance, CrashGuard::Kind::GameFreeze, freezeDetail);
-        if (!dir.empty()) CrashGuard::Offer(dir, CrashGuard::Kind::GameFreeze);
+        const std::string dir = Report(instance, ReportKind::GameFreeze, freezeDetail);
+        if (!dir.empty()) CrashGuard::Offer(dir, ReportKind::GameFreeze);
     }
 }
 }  // namespace IronDebug

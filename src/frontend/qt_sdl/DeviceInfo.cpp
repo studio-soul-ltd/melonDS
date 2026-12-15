@@ -2,6 +2,7 @@
     Duotone crash reports: the device details (see DeviceInfo.h). GPL-3.0, like melonDS.
 */
 #include "DeviceInfo.h"
+#include "ReportFiles.h"
 
 #include <fstream>
 #include <mutex>
@@ -93,19 +94,6 @@ void memory(unsigned long long& total, unsigned long long& free)
 #endif
 }
 
-const char* platformName()
-{
-#if defined(__ANDROID__)
-    return "android";
-#elif defined(__APPLE__)
-    return "mac";
-#elif defined(_WIN32)
-    return "windows";
-#else
-    return "linux";
-#endif
-}
-
 std::string get(const Fields& f, const std::string& key)
 {
     for (const auto& [k, v] : f)
@@ -141,7 +129,7 @@ std::pair<std::string, std::string> Gpu()
 Fields Collect(const std::string& dataDir, const std::string& gpu, const std::string& gpuDriver)
 {
     Fields f;
-    f.emplace_back("platform", platformName());
+    f.emplace_back("platform", ReportFiles::PlatformName());
     f.emplace_back("os", QSysInfo::prettyProductName().toStdString());
     f.emplace_back("cpu", cpuName());
     f.emplace_back("cores", std::to_string(std::thread::hardware_concurrency()));

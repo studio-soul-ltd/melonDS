@@ -40,6 +40,10 @@ public:
     // Uploads `file` with its summary (the JSON): finished() comes once, on the GUI thread.
     void send(const QString& url, const QString& file, const QByteArray& summaryJson);
 
+    // At start, to stderr (and so the flight recorder): whether this build can speak https
+    // (QSslSocket::supportsSsl; Android: the APK's own OpenSSL, emulator/android/build.sh).
+    static void NoteTls();
+
     // The fallbacks: Android's share sheet (CanShare: only there), a PC's file manager.
     static bool CanShare();
     static bool Share(const QString& file);

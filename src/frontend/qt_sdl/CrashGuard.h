@@ -4,33 +4,35 @@
     A run leaves a trace on disk while it lives, so that the next start knows how it ended:
 
         <config dir>/crash/
-            run-<pid>/             this run (removed by a clean quit, End())
+            run-<pid>-<ms>.lock    this run's lock, held for its life (RunLock.h): a run whose lock
+                                   is free has ended
+            run-<pid>-<ms>/        this run (removed by a clean quit, End())
                 mark.txt           pid, start time, app version, the reports folder, the scene
-                events.log         the flight recorder's lines, appended every 3 s (IronDebug)
+                modules.txt        the loaded modules' address ranges (the crash's stack: analyze.py)
+                events.log         the flight recorder's lines, appended every 3 s (Watchdog)
                 crash.txt          written by the native crash handler (CrashSignals.cpp)
                 ram.<n>.bin ...    each player's main RAM and DTCM, by the crash handler
                 freeze.txt         the app stopped (a thread didn't beat for 10 s); gone if it came back
-                terminated         a quit was asked for (SIGTERM / SIGINT / console close): not a crash
+                terminated         a quit was asked for (SIGTERM / SIGINT / console close / Windows
+                                   ending the session): not a crash
                 background         Android: the app is in the background (a kill then isn't ours)
                 exit-info.txt      Android: why the system says it ended (DuotoneReports.java)
             pending.txt            the report folder the "Something went wrong" screen offers
 
-    ReportDeadRuns() looks at the runs that died (their pid is gone), decides what happened (Classify) and
-    turns each one that needs the screen into a report folder (<reports>/<date>-<time>-<kind>/);
-    the newest is pending. A game crash or freeze noticed while the app runs (IronDebug::Watch)
-    is offered at once (Offer: the GUI's handler shows the screen over the game).
+    The parts: DeadRuns (the runs that died made into report folders: pure, unit-tested),
+    Watchdog (the guard's thread: freezes, the events' flush), CrashSignals (the native handler),
+    ReportKind (what happened, in words); CrashNow (developers' test switch) is not in the player build.
+    This file ties them to the app: begin / end, the mark, the pending report, offers.
 
-    Threads: Begin / End / the pending calls on the GUI thread; Beat, SetScene, SetReportDir,
-    RegisterRam from any thread. The guard's own thread wakes once a second (the watchdog) and
-    flushes the events every 3 s. The crash handler reads only what RegisterRam / Begin put in
-    plain globals (no lock in a signal handler).
+    Threads: Begin / End / ReportDeadRuns / the pending calls on the GUI thread; Beat, SetScene,
+    SetReportDir, RegisterDs, SetForeground from any thread (SetForeground and Beat only store
+    atomics: Android's UI thread may call them before Begin).
 
     GPL-3.0, like melonDS.
 */
 #ifndef CRASHGUARD_H
 #define CRASHGUARD_H
 
-#include <cstddef>
 #include <functional>
 #include <string>
 
@@ -41,29 +43,30 @@ namespace CrashGuard
 // The threads whose beat the watchdog listens to.
 enum class Thread { Gui = 0, Emu = 1 };
 
-// What happened to a run (a report folder's kind; docs/CRASH_REPORTS.md "At the next start").
-namespace Kind
+// The guard for main()'s life: End() when it goes (a return from main), as std::atexit does for
+// exit() (QCommandLineParser's --help, the command line's errors). Only a crash, a kill or _exit
+// leave the run behind.
+class [[nodiscard]] Session
 {
-constexpr const char* AppCrash = "app-crash";            // the native handler ran
-constexpr const char* AppFreeze = "app-freeze";          // stopped responding, then closed
-constexpr const char* AppGone = "app-gone";              // ended with no trace (killed, power, a missed crash)
-constexpr const char* AndroidCrash = "android-crash";    // Android says: a crash (native or Java)
-constexpr const char* AndroidAnr = "android-anr";        // Android says: not responding
-constexpr const char* AndroidMemory = "android-memory";  // Android closed it for memory, in the foreground
-constexpr const char* GameCrash = "crash";               // the game's CPU crashed (IronDebug::Watch), app alive
-constexpr const char* GameFreeze = "freeze";             // the game stopped waiting for frames, app alive
-}
+public:
+    explicit Session(bool active) : active(active) {}
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    Session(Session&& other) noexcept : active(other.active) { other.active = false; }
+    Session& operator=(Session&&) = delete;
 
-// One line a player reads, for a kind ("Duotone crashed last time.").
-std::string Describe(const std::string& kind);
+private:
+    bool active;
+};
 
-// main(), after pathInit: the crash folder in `configDir`, this run's mark, the handlers, the
-// thread. appVersion: shown in version.txt.
-void Begin(const std::string& configDir, const std::string& appVersion);
+// main(), after pathInit: the crash folder in `configDir`, this run's lock and mark, the handlers,
+// the watchdog. appVersion: shown in version.txt.
+Session Begin(const std::string& configDir, const std::string& appVersion);
 // main(), once the config is loaded (device.txt reads the renderer and JIT from it): the runs that
 // died are made into report folders; the newest is pending.
 void ReportDeadRuns();
-// A clean quit (main's end): this run's folder goes, the thread stops.
+// A clean quit: this run's folder and lock go, the thread stops (Session's destructor, atexit; once).
 void End();
 
 // Where this run's reports go (IronDebug::SetReportDir passes it on).
@@ -92,27 +95,14 @@ struct Pending
     bool any() const { return !folder.empty(); }
 };
 Pending PendingReport();
-// The screen is done with it (sent, or the player said no).
-void ClearPending();
+// The screen is done with `folder` (sent, or the player said no): no longer pending, unless another
+// report has been made pending since.
+void ClearPending(const std::string& folder);
 
 // A report written while the app runs (the game crashed or froze): `handler` (set by the GUI,
 // called on the caller's thread: it must queue to the GUI) shows the screen.
 void SetOfferHandler(std::function<void(const std::string& folder, const std::string& kind)> handler);
 void Offer(const std::string& folder, const std::string& kind);
-
-// The emulator thread, each frame before the game runs: a developer's crash_now waiting (below).
-void EmuFrame(melonDS::NDS* nds);
-
-// Developers only (the control port's crash_now; the player build has no control port): make one
-// path happen. kind: segv, abort, emu-freeze, gui-freeze, game-freeze, game-crash, exit.
-// CrashNowCheck: "" when `kind` is one of them, else why not. CrashNow: queues it (the emulator
-// thread's next frame, or the GUI thread a moment later), so the caller can answer first.
-std::string CrashNowCheck(const std::string& kind);
-void CrashNow(const std::string& kind);
-
-// For tests and the pure logic (CrashGuardFiles.cpp): what happened to a dead run's folder, from
-// its files; "" = nothing to show (a quit asked for, or Android says it wasn't ours).
-std::string Classify(const std::string& runFolder);
 }
 
 #endif

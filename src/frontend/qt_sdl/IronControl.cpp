@@ -48,7 +48,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "GPU3D_OpenGL.h"
 #endif
 #include "IronDebug.h"
-#include "CrashGuard.h"
+#include "CrashNow.h"
 #include "DuoReport.h"
 #include "main.h"
 #include "IronStickGame.h"
@@ -2018,9 +2018,9 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             // switch"; tools/debug/crash_paths.py): one way of dying, taken at the next frame or on
             // the GUI thread. The reply comes first (the app may be gone a moment later).
             const std::string kind = c["kind"].toString().toStdString();
-            const std::string why = CrashGuard::CrashNowCheck(kind);
+            const std::string why = CrashNow::Check(kind);
             req->reply.set_value(why.empty() ? answer({{"kind", QString::fromStdString(kind)}}) : failure(QString::fromStdString(why)));
-            if (why.empty()) CrashGuard::CrashNow(kind);
+            if (why.empty()) CrashNow::Queue(kind);
         }
         else if (cmd == "duoreport")
         {
