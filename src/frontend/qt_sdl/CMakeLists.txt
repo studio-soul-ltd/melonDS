@@ -99,6 +99,19 @@ set(SOURCES_QT_SDL
     IronCoop.cpp
     IronEngine.cpp
     IronDebug.cpp
+    CrashGuard.cpp
+    CrashNow.cpp
+    CrashSignals.cpp
+    DeadRuns.cpp
+    DeviceInfo.cpp
+    DuoReport.cpp
+    ReportFiles.cpp
+    ReportKind.cpp
+    ReportPrivacy.cpp
+    ReportSender.cpp
+    ReportPage.cpp
+    RunLock.cpp
+    Watchdog.cpp
     IronControl.cpp
     IronPatch.cpp
     SaveSelect.cpp
@@ -183,7 +196,22 @@ set(SOURCES_QT_SDL
 # tools out at compile time (the control port here; the rest is #ifdef IRON_RELEASE in the code)
 option(IRON_RELEASE "Duotone player build: no control port, test tools, save states or cheats" OFF)
 if (IRON_RELEASE)
-    list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp)
+    # (and the crash reports' crash_now switch: a player's app has no way to crash itself)
+    list(REMOVE_ITEM SOURCES_QT_SDL IronControl.cpp CrashNow.cpp)
+endif()
+
+# Duotone: the app's version (emulator/android/build.sh and the release scripts: DUOTONE_VERSION
+# X.Y.Z, Android's code X*10000+Y*100+Z) and the fork's commit at configure time, both for crash
+# reports' version.txt (CrashGuard, Duotone docs/CRASH_REPORTS.md); the commit is as of the last
+# cmake run (a release build always configures fresh)
+if(NOT DUOTONE_VERSION_NAME)
+    set(DUOTONE_VERSION_NAME "0.1.0")
+    set(DUOTONE_VERSION_CODE 100)
+endif()
+execute_process(COMMAND git rev-parse --short=12 HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE DUOTONE_FORK_REV OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT DUOTONE_FORK_REV)
+    set(DUOTONE_FORK_REV "unknown")
 endif()
 
 option(USE_QT6 "Use Qt 6 instead of Qt 5" ON)
@@ -229,11 +257,6 @@ if (ANDROID)
     list(APPEND SOURCES_QT_SDL android/sdl_shim.cpp android/aac_stub.cpp AndroidGLView.cpp)
     # the OpenGL renderer runs on OpenGL ES 3 (its desktop-only calls under MELONDS_GLES)
     target_compile_definitions(core PUBLIC MELONDS_GLES)
-    # the app's version (emulator/android/build.sh: DUOTONE_VERSION X.Y.Z, code X*10000+Y*100+Z)
-    if(NOT DUOTONE_VERSION_NAME)
-        set(DUOTONE_VERSION_NAME "0.1.0")
-        set(DUOTONE_VERSION_CODE 100)
-    endif()
     # the package id (emulator/android/build.sh: DUOTONE_ANDROID_PACKAGE): another one installs a test
     # app beside the player's, with its own data folder (the Java classes keep com.duotone.melonds)
     set(IRON_ANDROID_PACKAGE "com.duotone.melonds" CACHE STRING "the Android app's package id")
@@ -296,6 +319,7 @@ elseif (APPLE)
     target_link_libraries(melonDS PRIVATE ${OPENGL_LIB})
     target_sources(melonDS PRIVATE
         ../duckstation/gl/context_agl.mm
+        AppNap.mm   # (crash reports' watchdog: no App Nap, Watchdog.cpp)
     )
     set_source_files_properties(
         ../duckstation/gl/context_agl.mm
@@ -366,6 +390,33 @@ else()
     target_link_libraries(melonDS PRIVATE PkgConfig::SDL2 PkgConfig::LibArchive PkgConfig::Zstd PkgConfig::Faad)
 endif()
 target_link_libraries(melonDS PRIVATE ${QT_LINK_LIBS} ${CMAKE_DL_LIBS})
+
+target_compile_definitions(melonDS PRIVATE DUOTONE_APP_VERSION="${DUOTONE_VERSION_NAME}" DUOTONE_FORK_REV="${DUOTONE_FORK_REV}")
+
+if (ANDROID)
+    # Duotone: OpenSSL in the APK (Qt Network's only TLS on Android: without it every https://
+    # request fails, crash reports can't be sent). Built by Duotone's emulator/android/build.sh
+    # (libcrypto_3.so / libssl_3.so, the names Qt loads), never kept in this repository.
+    set(DUOTONE_ANDROID_OPENSSL "" CACHE PATH "Folder with OpenSSL's libcrypto_3.so and libssl_3.so for Android")
+    if (DUOTONE_ANDROID_OPENSSL AND EXISTS "${DUOTONE_ANDROID_OPENSSL}/libssl_3.so" AND EXISTS "${DUOTONE_ANDROID_OPENSSL}/libcrypto_3.so")
+        set_property(TARGET melonDS APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
+            "${DUOTONE_ANDROID_OPENSSL}/libcrypto_3.so" "${DUOTONE_ANDROID_OPENSSL}/libssl_3.so")
+    else()
+        message(WARNING "Duotone: no OpenSSL for Android (DUOTONE_ANDROID_OPENSSL): the app can't use https")
+    endif()
+endif()
+
+# Duotone crash reports' unit tests (tests/ReportTests.cpp): the pure parts (DeadRuns, ReportKind,
+# RunLock, ReportFiles, ReportPrivacy) on folders the test makes. Not built by default:
+#   cmake --build <build> --target duotone-report-tests && <build>/duotone-report-tests
+# (Duotone: make emulator-report-test)
+if (NOT ANDROID)
+    add_executable(duotone-report-tests EXCLUDE_FROM_ALL
+        tests/ReportTests.cpp DeadRuns.cpp ReportFiles.cpp ReportKind.cpp ReportPrivacy.cpp RunLock.cpp)
+    target_include_directories(duotone-report-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    list(GET QT_LINK_LIBS 0 QT_CORE_LIB)   # (QtCore only: ReportPrivacy's regular expressions)
+    target_link_libraries(duotone-report-tests PRIVATE ${QT_CORE_LIB})
+endif()
 
 if (IRON_RELEASE)
     target_compile_definitions(melonDS PRIVATE IRON_RELEASE=1)

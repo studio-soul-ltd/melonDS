@@ -56,13 +56,21 @@ std::string NewFolder(const std::string& name);
 // logs one line (stderr + an event) and writes a report ("mailbox-version"); later calls do nothing.
 void MailboxRefused(const char* magic, melonDS::u32 version, melonDS::u32 known);
 
-// Where reports go: <ROM dir>/debug (set once the ROM directory is known).
+// Where reports go: <ROM dir>/debug (set once the ROM directory is known; CrashGuard is told too).
 void SetReportDir(const std::string& dir);
 
 // The emulator thread, every frame, for each instance: watches for a crash (the CPU in its abort /
-// undefined-instruction handler) and a screen left white or black (master brightness at full for
-// 15 s) and writes a report the first time each happens.
+// undefined-instruction handler), a screen left white or black (master brightness at full for
+// 15 s) and a game that froze (its CPU never halted to wait for a frame for 600 frames: Duotone
+// docs/CRASH_REPORTS.md "The freeze watchdog") and writes a report the first time each happens.
+// A crash or a freeze is offered to the player (CrashGuard::Offer: the "Something went wrong"
+// screen over the game).
 void Watch(int instance, melonDS::NDS* nds);
+
+// The crash guard's flusher (CrashGuard.cpp): the recorder's lines added since the last call,
+// one per line, appended to `out`. Never waits for the recorder's lock (a thread stuck holding it
+// must not stop the watchdog): false when it was busy, try again later.
+bool TakeNewLines(std::string& out);
 }
 
 #endif

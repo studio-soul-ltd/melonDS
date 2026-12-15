@@ -34,6 +34,7 @@
 
 #include <QDateTime>
 
+#include "DeviceInfo.h"
 #include "OpenGLSupport.h"
 #include "duckstation/gl/context.h"
 
@@ -1284,6 +1285,8 @@ void ScreenPanelGL::initOpenGL()
     if (glInited) return;
 
     glContext->MakeCurrent();
+    // crash reports' device.txt: the GPU and its driver (DeviceInfo.h)
+    DeviceInfo::NoteGpu(reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
 
     OpenGL::CompileVertexFragmentProgram(screenShaderProgram,
                                          kScreenVS, kScreenFS,
