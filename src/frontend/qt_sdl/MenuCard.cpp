@@ -1041,7 +1041,6 @@ private:
     int capNow() const { return data.levelCap > 0 ? data.levelCap : capWith(__builtin_popcount(data.badges & 0xFF)); }
     // The cap badge i (0-7) brings: none (100) when the save has no cap at all.
     int badgeCap(int i) const { return data.capOff ? 100 : capWith(i + 1); }
-    // A cap as the card writes it: 100 or more = none; 0 = unknown (no L line).
     // The badge case's last line. Not capOff with no cap = the Champion beaten (IronLevelCap()'s
     // only other "none"); capOff covers the new-game setting and a build without the cap alike.
     QString capLine() const
@@ -1050,6 +1049,7 @@ private:
         if (capNow() >= 100) return "No level cap any more: you beat the Champion.";
         return "Your Pokémon can't grow past the level cap until you earn the next badge.";
     }
+    // A cap as the card writes it: 100 or more = none; 0 = unknown (no L line).
     static QString CapText(int cap) { return cap >= 100 ? QString("None") : cap > 0 ? QString::number(cap) : QString("?"); }
 
     MenuHost* host = nullptr;
