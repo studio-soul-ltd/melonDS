@@ -26,8 +26,9 @@
       a tap        on a Pokemon: its card beside it (its short summary, Details / To party / Move /
                    Release; decision 2); on a tree or rock with no Pokemon in front: the land's
                    card (MenuPCIslandLand.h: who can clear it; piece 4c-1); on a machine: its card
-                   (MenuPCIslandFactory.h: piece 4c-2); anywhere else: the cards close;
-      Build        (piece 4c-2) the top bar's button: the machines on offer and the pouch; one
+                   (MenuPCIslandFactory.h: piece 4c-2; a crate's and a plant's, 4c-3b); on the
+                   house: the Crate Terminal (4c-3b); anywhere else: the cards close;
+      Build        (piece 4c-2) the top bar's button: the machines and crates on offer; one
                    chosen is placed by the next tap on cleared land (or the pad's marker and A:
                    whether it fits is said beside the marker); B stops placing;
       the strip    the party (opened as the Battle Box: its team) along the bottom, always on

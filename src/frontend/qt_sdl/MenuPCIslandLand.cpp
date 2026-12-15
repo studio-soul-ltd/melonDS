@@ -173,9 +173,13 @@ qreal LandCard::lay(QPainter* p, const Canvas& c, const Theme& t, const PcView& 
     const QString leaves = Drops(info["drops"].toArray());
     if (isNode())
     {
-        // (an ore stone not reached yet: its size, what a batch gives, and the way to it)
+        // (an ore stone not reached yet: its size, what a batch gives, and the way to it; an
+        // Apricorn tree, 4c-3b: how often a fruit ripens)
         const QString size = SizeWord(info["size"]);
-        text(c.phone ? 13 : 12, t.textDim, QString("%1%2 a batch").arg(size.isEmpty() ? QString() : size + " · ", leaves));
+        if (info["ripens"].isDouble() && !info["drops"].toArray().isEmpty())
+            text(c.phone ? 13 : 12, t.textDim, QString("One %1 ripens every %2").arg(info["drops"].toArray().first().toObject()["name"].toString(), Duration(info["ripens"].toInt())));
+        else
+            text(c.phone ? 13 : 12, t.textDim, QString("%1%2 a batch").arg(size.isEmpty() ? QString() : size + " · ", leaves));
         text(c.phone ? 14 : 13, t.selection, "Clear a way to it first.");
         return y;
     }
@@ -255,7 +259,7 @@ QJsonObject LandCard::state(const PcView& view) const
         rows.append(row);
     }
     return {{"tile", QJsonArray{tile.x(), tile.y()}}, {"what", info["what"]}, {"kind", info["kind"]}, {"size", info["size"]},
-            {"drops", info["drops"]}, {"locked", info["locked"]}, {"reached", info["reached"]},
+            {"drops", info["drops"]}, {"ripens", info["ripens"]}, {"locked", info["locked"]}, {"reached", info["reached"]},
             {"worker", info["worker"]}, {"progress", info["progress"]}, {"page", fit.allShown() ? "workers" : "main"},
             {"rows", rows}, {"fit", fit.state(view)}, {"stop_rect", rect(stopRect)}, {"rect", rect(shownRect)}};
 }

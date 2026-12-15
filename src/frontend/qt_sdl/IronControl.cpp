@@ -1194,7 +1194,7 @@ namespace
 //                                        windows only (IRON_CONFIG_DIR); refused in release builds
 //   {do: "materials", material, count} -> {info} `count` (1-999) of material `material` (its
 //                                        catalog id: 0 Stone, 1 Iron Ore, 4 Planks, 5 Bricks...)
-//                                        put in the island's pouch as a dungeon's drops are
+//                                        put in the player's Materials as a dungeon's drops are
 //                                        (duo_pocket_test_materials; tools/debug/pocket_ore.py:
 //                                        paying for the Mine). Writes to the save: test windows only
 //   {do: "warn", bits, frames, notices, problem} -> {info}  the player's warnings as if an open

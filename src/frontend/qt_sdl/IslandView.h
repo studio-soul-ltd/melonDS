@@ -75,6 +75,8 @@ struct Under
     // ((-1, -1): none); its card is the land's
     QPoint node{-1, -1};
     bool onNode() const { return node.x() >= 0; }
+    // the house (4c-3b: its tap opens the Crate Terminal)
+    bool house = false;
     // while a machine is being placed (the Ask's `placing`): the corner it would stand at
     // (CornerFor the land tile; (-1, -1): off the land) and whether it fits there
     // (duo_island_can_place: Fit::Yes, or why not)

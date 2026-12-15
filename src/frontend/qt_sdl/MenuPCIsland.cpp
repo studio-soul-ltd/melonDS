@@ -211,6 +211,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
                 view.pick(card);
             }
             else if (answered->onMachine()) factory.openMachine(answered->machine, was.at);
+            else if (answered->house) factory.openTerminal(was.at);
             else if (answered->onObstacle()) land.openAt(answered->obstacle, was.at);
             else if (answered->onNode()) land.openAt(answered->node, was.at);   // (an ore stone not reached yet)
             break;

@@ -122,8 +122,8 @@ public:
     // What covers tile (x, z) of the island's land and who can clear it (duo_pocket_obstacle's
     // JSON; empty: nothing there, or closed). Emulator thread.
     QJsonObject obstacle(int x, int z) const;
-    // What the island's factory shows (duo_pocket_factory's JSON: the pouch, what can be built,
-    // the machines, the routes, who could carry; empty: closed). Emulator thread.
+    // What the island's factory shows (duo_pocket_factory's JSON: the Materials and the Crates,
+    // what can be built, the machines, the routes, who could carry; empty: closed). Emulator thread.
     QJsonObject factory() const;
     // Who fits an island task (docs/POCKET_DIMENSION.md "Plan: the fit piece", D1c):
     // duo_pocket_recommend's JSON for `asked` ({"machine": N} or {"tile": [X, Z]}; empty: closed,
@@ -153,7 +153,7 @@ public:
     // (duo_pocket_test_badges); "" or why not. Emulator thread.
     QString badgesTest(int badges);
     // Tests (the control port's `pocket` `materials`): `count` of material `material` put in the
-    // island's pouch as a dungeon's drops are (duo_pocket_test_materials); "" or why not. Writes
+    // player's Materials as a dungeon's drops are (duo_pocket_test_materials); "" or why not. Writes
     // to the save: test windows only. Emulator thread.
     QString materialsTest(int material, int count);
     // Tests (the control port's `pocket` `warn`): the notices as if an open had said them, and

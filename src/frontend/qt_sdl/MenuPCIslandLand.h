@@ -83,7 +83,7 @@ public:
     QRectF shown() const { return shownRect; }
 
     // the control port: {tile [x, z], what ("obstacle", or "node": an ore stone not reached yet),
-    // kind, size (a node's, or null), drops, locked, reached, worker, progress, page ("main" /
+    // kind, size (a node's, or null), drops, ripens (an Apricorn tree's seconds a fruit, else null), locked, reached, worker, progress, page ("main" /
     // "workers": More Pokemon), rows [{hit, does ("member" / "more" / "recommend"), and a
     // member's id, key, stars, seconds, busy; rect (empty till painted)}] (the offer's),
     // fit (FitPages::state: the heads-up's and Recommend's rows are the hits Rows + n),
