@@ -101,6 +101,7 @@ set(SOURCES_QT_SDL
     IronDebug.cpp
     CrashGuard.cpp
     CrashNow.cpp
+    CrashModules.cpp
     CrashSignals.cpp
     DeadRuns.cpp
     DeviceInfo.cpp
@@ -412,7 +413,7 @@ endif()
 # (Duotone: make emulator-report-test)
 if (NOT ANDROID)
     add_executable(duotone-report-tests EXCLUDE_FROM_ALL
-        tests/ReportTests.cpp CrashSignals.cpp DeadRuns.cpp ReportFiles.cpp ReportKind.cpp ReportPrivacy.cpp RunLock.cpp)
+        tests/ReportTests.cpp CrashModules.cpp CrashSignals.cpp DeadRuns.cpp ReportFiles.cpp ReportKind.cpp ReportPrivacy.cpp RunLock.cpp)
     target_include_directories(duotone-report-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 0 QT_CORE_LIB)   # (QtCore only: ReportPrivacy's regular expressions)
     target_link_libraries(duotone-report-tests PRIVATE ${QT_CORE_LIB})

@@ -5,20 +5,20 @@
     runtime's invalid parameter handler and std::terminate's).
 
     When the app crashes, the handler writes into the run's folder, with only calls that are safe
-    there (open / read / write / rename / nanosleep, or CreateFile / WriteFile / MoveFileEx /
-    VirtualQuery / ReadProcessMemory / K32GetMappedFileName / Sleep; no malloc, no locks, nothing
-    that takes the dynamic loader's lock: no dladdr, no _Unwind_Backtrace, no GetModuleHandleEx):
+    there (POSIX: open / read / write / rename / unlink / nanosleep; Windows: CreateFile /
+    WriteFile / MoveFileEx / DeleteFile / VirtualQuery / ReadProcessMemory / ntdll's
+    NtQueryVirtualMemory / Sleep; no malloc, no locks, nothing that takes the dynamic loader's
+    lock: no dladdr, no _Unwind_Backtrace, no GetModuleHandleEx, no toolhelp snapshot), the most
+    useful first, in case the rest fails:
         crash.txt          what happened (signal / exception, address, the thread, the scene)
         ram.<n>.bin        each registered player's main RAM, dtcm.<n>.bin its DTCM, regs.<n>.txt
         crash.txt (end)    the call stack as raw addresses ("stack:" lines), last: a walk that meets a
                            broken stack can't lose what came before
-        modules.txt        each loaded module's address range and file name (never its folder), from
-                           the loader's own records read in place (the Mac's dyld_all_image_infos,
-                           /proc/self/maps; Windows: the address space's images, VirtualQuery, and
-                           their mapped files' names; no loader lock), written beside and moved
-                           over the one CrashGuard keeps (ModuleList, written whenever
-                           ModulesStamp changes), so a library that crashed the moment it loaded
-                           (a GPU driver making its context) is named too
+        modules.txt        last: each loaded module's address range and file name, as loaded now
+                           (CrashModules::ForEach: no loader), written beside and moved over the one
+                           CrashGuard keeps (CrashModules::List, rewritten whenever a module loads),
+                           so a library that crashed the moment it loaded (a GPU driver making its
+                           context) is named too; a list that fails keeps CrashGuard's
     so Duotone's analyze.py turns the addresses into module+offset later.
 
     Then it hands the crash on to whatever handled it before (the system's own crash report:
@@ -40,7 +40,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
+
+#include "CrashModules.h"
 
 namespace CrashSignals
 {
@@ -54,18 +55,15 @@ void NameThisThread(int which);
 // Each registered player's RAM, DTCM and registers into the run's folder now, as the handler
 // writes them (the freeze watchdog: the app is hung, its memory still readable).
 void WriteRamNow();
-// modules.txt from the loader's records, as the handler writes it. For tests.
-void WriteModulesNow();
+// Where a module list comes from: each module into `sink`, returns how many (0: none, and the list
+// written before stays). The handler's own is CrashModules::ForEach.
+using ModuleSource = int (*)(CrashModules::Sink sink, void* ctx);
+// modules.txt now, as the handler writes it (from `source`; nullptr: the handler's own). For tests.
+void WriteModulesNow(ModuleSource source = nullptr);
 // Player `instance`'s memory (0-3; nullptr = gone) and its ARM9's r0-r15 and CPSR (`regs`, `cpsr`;
 // nullptr = not written). Lock-free: the handler sees either the old slot or the new one, never half.
 void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm, std::size_t dtcmSize,
             const unsigned* regs, const unsigned* cpsr);
-// A number that changes when a module loads or unloads (cheap: CrashGuard asks it every second and
-// writes modules.txt again when it changed). Not for the handler.
-std::uint64_t ModulesStamp();
-// Every loaded module as "<start> <end> <file name>" lines (hex addresses; the file's name only):
-// modules.txt. Not for the handler (it asks the loader).
-std::string ModuleList();
 }
 
 #endif
