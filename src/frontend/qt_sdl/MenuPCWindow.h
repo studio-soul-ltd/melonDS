@@ -21,6 +21,7 @@
 #define MENUPCWINDOW_H
 
 #include <QPainter>
+#include <QPoint>
 #include <QRectF>
 #include <QString>
 #include <utility>
@@ -104,6 +105,16 @@ public:
     // spots remembered (StoreGrid::rememberSpots)
     virtual void placeAt(int key, PlaceSpot spot) = 0;
     virtual void tradeSpots(int a, PlaceSpot atA, int b, PlaceSpot atB) = 0;
+    // the island's land (Pocket piece 4c-1): `key` set to clear `tile` (`what`: the obstacle's
+    // name), and a tile's clearing stopped (StoreGrid::clearTile / stopClearing)
+    virtual void clearTile(int key, QPoint tile, const QString& what) = 0;
+    virtual void stopClearing(QPoint tile) = 0;
+    // the island's factory (piece 4c-2): a machine placed, moved, worked ..., a route added
+    // (StoreGrid::factory)
+    virtual void factory(const PcStore::FactoryOrder& order) = 0;
+    // the "isn't a good fit" heads-up was shown, or (`never`) Don't tell me again: the store
+    // counts it (the fit piece, D1; StoreGrid::fitTipSeen)
+    virtual void fitTipSeen(bool never) = 0;
     virtual void rememberSpots(const std::vector<SpotOf>& spots) = 0;
     // the Pokemon at a key (nullptr: none there)
     virtual const Mon* monAt(int key) const = 0;

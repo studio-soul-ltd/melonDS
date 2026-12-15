@@ -37,6 +37,12 @@ DropPlan PlanDrop(const Carried& c, const PocketIsland::Under& under, const std:
         }
         // (one of another Place, or on its way: it stands beside it, on the free ground found)
     }
+    if (under.onObstacle() && !c.party)
+    {
+        DropPlan plan{DropPlan::Is::AskClear};
+        plan.tile = under.obstacle;
+        return plan;
+    }
     if (!under.spot.on() || under.spot.near(c.from, SameSpot)) return {};
     return {DropPlan::Is::Place, -1, under.spot};
 }
@@ -51,7 +57,7 @@ Carried PcIsland::carried() const
 std::optional<QPointF> PcIsland::aimPoint() const
 {
     if (carry.is == Carry::Is::Dragged) return carry.at;
-    if (carry.is == Carry::Is::Held && focus.on == Focus::On::Aim) return aimPad;
+    if ((carry.is == Carry::Is::Held || factory.placing()) && focus.on == Focus::On::Aim) return aimPad;
     return std::nullopt;
 }
 
@@ -64,7 +70,7 @@ PlaceSpot PcIsland::markerFor(const DropPlan& plan) const
     return {};
 }
 
-void PcIsland::carryOut(const Carry& c, const DropPlan& plan)
+void PcIsland::carryOut(const Carry& c, const DropPlan& plan, QPointF at)
 {
     if (!view.monAt(c.key)) return;
     const int with = plan.with >= 0 ? PcStore::memberKey(quint32(plan.with)) : -1;
@@ -80,6 +86,12 @@ void PcIsland::carryOut(const Carry& c, const DropPlan& plan)
         poofWhenThere(c.key, plan.at);
         poofWhenThere(with, c.from);
         view.tradeSpots(c.key, c.from, with, plan.at);
+        return;
+    case DropPlan::Is::AskClear:
+        // asked first (review S1): the land card beside it, the carried one back where it was;
+        // "Clear with" is the confirmation, and the card says who can
+        land.openAt(plan.tile, at);
+        view.say("Who should clear it?");
         return;
     case DropPlan::Is::Place:
         poofWhenThere(c.key, plan.at);
@@ -131,8 +143,9 @@ void PcIsland::moveAim(int dx, int dy)
     if (a.zoom > 0 && a.pixels.height() > 0)
         step = std::max(AimStepMin, AimStepUnits * a.pixels.height() / 2 / a.zoom * toPage.m11());
     const QPointF at = aimPad + QPointF(dx * step, dy * step);
-    // down past the island's bottom: the strip's row under it
-    if (dy > 0 && at.y() > clearArea.bottom())
+    // down past the island's bottom: the strip's row under it (a carried Pokemon's: a machine
+    // being placed stays on the island)
+    if (dy > 0 && at.y() > clearArea.bottom() && carry.is == Carry::Is::Held)
     {
         int best = -1;
         for (int i = 0; i < 6; i++)

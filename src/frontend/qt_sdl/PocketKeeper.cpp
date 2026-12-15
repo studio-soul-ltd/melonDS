@@ -5,6 +5,10 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStringList>
@@ -30,6 +34,26 @@ int WriteSav(void* user)
 {
     const SaveOut* out = static_cast<const SaveOut*>(user);
     return out->save->FlushNow(out->nds->GetNDSSave(), out->nds->GetNDSSaveLength()) ? 1 : 0;
+}
+
+// The island's clock (duo_pocket_clock): a tick each second of the timer; a gap longer than this
+// (the app in the background, the device asleep, the emulator paused) is a wake, so the time
+// away counts as time away (capped by the rules)
+constexpr u64 WakeGapSeconds = 60;
+
+// Seconds of a timer that keeps counting while the device sleeps (duo_engine.h duo_pocket_clock:
+// not a steady clock, which stops in sleep on macOS and Android)
+u64 SleepingTimerSeconds()
+{
+#if defined(_WIN32)
+    return GetTickCount64() / 1000;
+#elif defined(__APPLE__)
+    return clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000000ull;
+#else
+    timespec ts{};
+    clock_gettime(CLOCK_BOOTTIME, &ts);
+    return u64(ts.tv_sec);
+#endif
 }
 }
 
@@ -140,6 +164,7 @@ void PocketKeeper::frame(NDS* nds, SaveManager* save)
         if (problem.isEmpty() && testing) problem = testProblem;
     }
     said.framed(bits, problem);
+    runClock();
     if (char* log = duo_pocket_take_log(handle))
     {
         // one "Duotone: pocket: ..." line each (test tools read them off stderr)
@@ -185,6 +210,56 @@ QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
     return DuoTakeJson(answer);
 }
 
+QJsonObject PocketKeeper::factory() const
+{
+    if (!handle) return {};
+    char* answer = duo_pocket_factory(handle, IronEngine::LoadedEngine());
+    return answer ? DuoTakeJson(answer) : QJsonObject{};
+}
+
+QJsonObject PocketKeeper::recommend(const QJsonObject& asked) const
+{
+    if (!handle) return {};
+    const QByteArray request = QJsonDocument(asked).toJson(QJsonDocument::Compact);
+    char* answer = duo_pocket_recommend(handle, IronEngine::LoadedEngine(), request.constData());
+    return answer ? DuoTakeJson(answer) : QJsonObject{};
+}
+
+bool PocketKeeper::fitTip() const
+{
+    return handle && duo_pocket_fit_tip(handle) == 1;
+}
+
+QByteArray PocketKeeper::walks() const
+{
+    if (!handle) return {};
+    return DuoTake(duo_pocket_island_walks(handle, IronEngine::LoadedEngine()));
+}
+
+QJsonObject PocketKeeper::obstacle(int x, int z) const
+{
+    if (!handle || x < 0 || z < 0 || x > 0xFFFF || z > 0xFFFF) return {};
+    char* answer = duo_pocket_obstacle(handle, IronEngine::LoadedEngine(), uint16_t(x), uint16_t(z));
+    return answer ? DuoTakeJson(answer) : QJsonObject{};
+}
+
+bool PocketKeeper::play(int what)
+{
+    if (!handle || duo_pocket_play(handle, IronEngine::LoadedEngine(), what) < 0) return false;
+    clockSteps++;
+    return true;
+}
+
+void PocketKeeper::runClock()
+{
+    const u64 timer = SleepingTimerSeconds();
+    if (clockAt != NoClock && timer < clockAt + 1) return;   // (once a second)
+    const bool woke = clockAt == NoClock || timer > clockAt + WakeGapSeconds;
+    clockAt = timer;
+    duo_pocket_clock(handle, IronEngine::LoadedEngine(), int64_t(std::time(nullptr)), timer, woke ? 1 : 0);
+    clockSteps++;
+}
+
 void PocketKeeper::forgetGame()
 {
     if (handle) duo_pocket_forget_game(handle);
@@ -194,6 +269,22 @@ QString PocketKeeper::islandTest(int stat)
 {
     if (!handle) return "no store open";
     if (duo_pocket_island_test(handle, stat) == 0) return {};
+    const char* e = duo_last_error();
+    return e ? QString::fromUtf8(e) : QString("refused");
+}
+
+QString PocketKeeper::badgesTest(int badges)
+{
+    if (!handle) return "no store open";
+    if (duo_pocket_test_badges(handle, badges) == 0) return {};
+    const char* e = duo_last_error();
+    return e ? QString::fromUtf8(e) : QString("refused");
+}
+
+QString PocketKeeper::materialsTest(int material, int count)
+{
+    if (!handle) return "no store open";
+    if (duo_pocket_test_materials(handle, material, count) == 0) return {};
     const char* e = duo_last_error();
     return e ? QString::fromUtf8(e) : QString("refused");
 }
@@ -222,6 +313,7 @@ void PocketKeeper::close()
 {
     duo_pocket_free(handle);
     handle = nullptr;
+    clockAt = NoClock;
     said.clear();
     testBits = 0;
     testFrames = 0;

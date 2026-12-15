@@ -173,9 +173,22 @@ public:
     // the island showed each, standing in for a spot the store hasn't remembered yet (re-review 1).
     // false = refused (`message` says why: one still on its way, or not both stored in one Place)
     bool trade(PcSteps& steps, int a, PlaceSpot atA, int b, PlaceSpot atB, QString& message);
+    // the stored Pokemon at `key` set to clear `tile` of the island's land (Pocket piece 4c-1; it
+    // leaves any other job), `what` the obstacle's name ("tree"). false = refused (`message` says
+    // why: not a stored Pokemon, or on its way)
+    bool clearTile(PcSteps& steps, int key, QPoint tile, const QString& what, QString& message);
+    // stop clearing `tile` (its worker idle, the progress kept)
+    void stopClearing(PcSteps& steps, QPoint tile) const;
+    // a change to the island's factory (piece 4c-2). false = refused (`message` says why: its
+    // Pokemon not a stored one, or on its way)
+    bool factory(PcSteps& steps, const PcStore::FactoryOrder& order, QString& message);
     // the island's automatic spots remembered, quietly (all or nothing: one that moved meanwhile is
     // given one again with the next layout; one placed meanwhile keeps its own)
     void rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const;
+    // the "isn't a good fit" heads-up shown, or (`never`) Don't tell me again, quietly (the
+    // store's {"do":"fit_tip_seen"}: refused only while the store can't be written, and then
+    // shown again later)
+    void fitTipSeen(PcSteps& steps, bool never) const;
 
     // ---- the Place a key lives in, its room, its name
     int placeOfKey(int key) const;
