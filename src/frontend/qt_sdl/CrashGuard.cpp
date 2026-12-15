@@ -27,6 +27,7 @@
 #include <QJniObject>
 #endif
 
+#include "CrashModules.h"
 #include "CrashSignals.h"
 #include "DeadRuns.h"
 #include "DeviceInfo.h"
@@ -62,7 +63,7 @@ std::atomic<bool> g_begun{false};
 RunLock g_lock;
 // the watchdog thread's own (only it touches them after Begin)
 bool g_markedBackground = false;
-std::uint64_t g_modulesStamp = 0;   // CrashSignals::ModulesStamp() when modules.txt was written
+std::uint64_t g_modulesStamp = 0;   // CrashModules::Stamp() when modules.txt was written
 
 long thisPid()
 {
@@ -100,13 +101,13 @@ void setMarker(const char* name, bool on)
     else fs::remove(g_runDir / name, ec);
 }
 
-// modules.txt, as loaded now (the stamp first: a library loading meanwhile changes it again). An
-// empty list (Windows' snapshot can fail while a module loads) leaves the file and the stamp as
-// they were: the next second tries again.
+// modules.txt, as loaded now (the stamp first: a library loading meanwhile changes it again). A
+// list that finds nothing or stopped half-way ("") keeps the file and the stamp as they were (the
+// handler's rule too): the next second tries again.
 void writeModules()
 {
-    const std::uint64_t stamp = CrashSignals::ModulesStamp();
-    const std::string list = CrashSignals::ModuleList();
+    const std::uint64_t stamp = CrashModules::Stamp();
+    const std::string list = CrashModules::List();
     if (list.empty()) return;
     g_modulesStamp = stamp;
     ReportFiles::WriteWhole(g_runDir / "modules.txt", list);
@@ -124,7 +125,7 @@ void everySecond()
         if (gpu != g_gpuNoted) { g_gpuNoted = gpu; g_markDirty = true; }
         if (g_markDirty) { mark = markText(); g_markDirty = false; }
     }
-    if (CrashSignals::ModulesStamp() != g_modulesStamp) writeModules();
+    if (CrashModules::Stamp() != g_modulesStamp) writeModules();
     if (!mark.empty()) ReportFiles::WriteWhole(g_runDir / "mark.txt", mark);
     const bool background = !Watchdog::Foreground();
     if (background != g_markedBackground)

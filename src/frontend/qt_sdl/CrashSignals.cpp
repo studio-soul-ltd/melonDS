@@ -2,26 +2,27 @@
     Duotone crash reports: the native crash handler (see CrashSignals.h).
 
     Everything the handlers use is set up before a crash: the run folder's path in a fixed buffer
-    (wide paths on Windows), the players' RAM slots (a sequence lock: atomics only), the scene, a
-    pipe to test memory before reading it (POSIX). In the handler only async-signal-safe calls
+    (wide paths on Windows), the players' RAM slots (a sequence lock: atomics only), the scene, the
+    probe pipe ReadSafely tests memory with (CrashWrite, POSIX). In the handler only async-signal-safe calls
     (POSIX) or plain kernel32 calls (Windows): numbers are formatted by hand, nothing is allocated,
-    no lock is taken, the loader is never asked (module names come from modules.txt, written
-    earlier: ModuleList).
+    no lock is taken, the loader is never asked (the module list: CrashModules::ForEach, written
+    last).
 
     GPL-3.0, like melonDS.
 */
 #include "CrashSignals.h"
 
-#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <exception>
 
+#include "CrashModules.h"
+#include "CrashWrite.h"
+
 #ifdef _WIN32
 #include <windows.h>
-#include <tlhelp32.h>
 #include <csignal>
 #include <cstdlib>
 #else
@@ -30,11 +31,8 @@
 #include <signal.h>
 #include <time.h>
 #ifdef __APPLE__
-#include <mach-o/dyld.h>
-#include <mach-o/loader.h>
 #include <sys/ucontext.h>
 #else
-#include <link.h>
 #include <ucontext.h>
 #endif
 #include <unistd.h>
@@ -98,50 +96,16 @@ bool readSlot(int i, RamView& v)
     return s.seq.load(std::memory_order_relaxed) == before && v.ram;
 }
 
-// --- writing without the C library's formatting -------------------------------------------------
+using CrashWrite::Line;
 
-// A line being built in a fixed buffer.
-struct Line
+// The handler's module list: CrashModules::ForEach in buffers of its own (the watchdog's List()
+// has others)
+CrashModules::Scratch g_moduleScratch;
+
+int handlerModules(CrashModules::Sink sink, void* ctx)
 {
-    char text[256];
-    std::size_t n = 0;
-    void add(const char* s)
-    {
-        while (*s && n < sizeof text - 1) text[n++] = *s++;
-    }
-    void hex(std::uint64_t v)
-    {
-        char b[19] = "0x";
-        int k = 0;
-        char digits[16];
-        do { digits[k++] = "0123456789abcdef"[v & 15]; v >>= 4; } while (v && k < 16);
-        int at = 2;
-        while (k) b[at++] = digits[--k];
-        b[at] = 0;
-        add(b);
-    }
-    void hex8(std::uint32_t v)   // eight digits, no 0x (IronDebug's regs.<n>.txt)
-    {
-        char b[9];
-        for (int k = 7; k >= 0; k--) { b[k] = "0123456789abcdef"[v & 15]; v >>= 4; }
-        b[8] = 0;
-        add(b);
-    }
-    void dec(std::int64_t v)
-    {
-        char digits[24];
-        int k = 0;
-        const bool neg = v < 0;
-        std::uint64_t u = neg ? std::uint64_t(-v) : std::uint64_t(v);
-        do { digits[k++] = char('0' + u % 10); u /= 10; } while (u && k < 23);
-        if (neg) add("-");
-        char b[24];
-        int at = 0;
-        while (k) b[at++] = digits[--k];
-        b[at] = 0;
-        add(b);
-    }
-};
+    return CrashModules::ForEach(sink, ctx, g_moduleScratch);
+}
 
 // Who may write the crash: the first thread in. The same thread again (a crash inside the handler)
 // or another one (two crashing at once) doesn't write.
@@ -191,14 +155,20 @@ void sleepMs(int ms)
     Sleep(DWORD(ms));
 }
 
-HANDLE openIn(const wchar_t* name)
+// `name` in the run's folder, into `path` (1100 wide characters)
+void pathIn(const wchar_t* name, wchar_t* path)
 {
-    wchar_t path[1100];
     std::size_t n = 0;
     for (const wchar_t* p = g_wRunDir; *p && n < 1000; p++) path[n++] = *p;
     path[n++] = L'\\';
     for (const wchar_t* p = name; *p && n < 1090; p++) path[n++] = *p;
     path[n] = 0;
+}
+
+HANDLE openIn(const wchar_t* name)
+{
+    wchar_t path[1100];
+    pathIn(name, path);
     return CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
@@ -248,6 +218,31 @@ void writeRam()
     }
 }
 
+// --- The module list at crash time (Windows) ---------------------------------------------------
+// CrashModules::ForEach (the address space's images, no loader) written to modules.crash.tmp and
+// moved over modules.txt only when it is whole: a list that finds nothing or stops half-way
+// (CrashModules::Incomplete) keeps the one CrashGuard wrote. Static
+// paths: one writer at a time (the claim), and a stack overflow's 64 KB stays for the rest.
+wchar_t g_modTmp[1100], g_modDest[1100];
+
+void moduleToFile(void* ctx, std::uintptr_t start, std::uintptr_t end, const char* path)
+{
+    Line l;
+    CrashModules::PutLine(l, start, end, path);
+    putLine(*static_cast<HANDLE*>(ctx), l);
+}
+
+void writeModules(ModuleSource source)
+{
+    pathIn(L"modules.crash.tmp", g_modTmp);
+    pathIn(L"modules.txt", g_modDest);
+    HANDLE f = CreateFileW(g_modTmp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    const int written = source(moduleToFile, &f);
+    CloseHandle(f);
+    if (written <= 0 || !MoveFileExW(g_modTmp, g_modDest, MOVEFILE_REPLACE_EXISTING)) DeleteFileW(g_modTmp);
+}
+
 void putFrame(HANDLE f, int n, DWORD64 pc)
 {
     Line l;
@@ -295,7 +290,12 @@ void putStack(HANDLE f, const CONTEXT* ctx)
 void writeCrash(const char* what, DWORD64 code, DWORD64 address, const CONTEXT* ctx)
 {
     HANDLE f = openIn(L"crash.txt");
-    if (f == INVALID_HANDLE_VALUE) { writeRam(); return; }
+    if (f == INVALID_HANDLE_VALUE)
+    {
+        writeRam();
+        writeModules(handlerModules);
+        return;
+    }
     Line l;
     l.add("what: "); l.add(what); putLine(f, l);
     l.add("code: "); l.hex(code); putLine(f, l);
@@ -306,6 +306,9 @@ void writeCrash(const char* what, DWORD64 code, DWORD64 address, const CONTEXT* 
     l.add("stack:"); putLine(f, l);
     if (ctx) putStack(f, ctx);
     CloseHandle(f);
+    // last: the list as loaded now (a library that crashed as it loaded is in it); a fault in it
+    // can't cost what is written already
+    writeModules(handlerModules);
 }
 
 const char* exceptionName(DWORD code)
@@ -398,7 +401,6 @@ constexpr int CrashSignalCount = int(sizeof CrashSignalList / sizeof CrashSignal
 struct sigaction g_old[CrashSignalCount];
 struct sigaction g_oldTerm, g_oldInt;
 char g_altStack[64 * 1024];
-int g_probe[2] = {-1, -1};   // a pipe: memory written into it first is memory that can be read
 
 std::uintptr_t selfId()
 {
@@ -417,14 +419,20 @@ void sleepMs(int ms)
     nanosleep(&ts, nullptr);
 }
 
-int openIn(const char* name)
+// The run folder's file `name` into `path` (1100 bytes)
+void pathIn(const char* name, char* path)
 {
-    char path[1100];
     std::size_t n = 0;
     for (const char* p = g_runDir; *p && n < 1000; p++) path[n++] = *p;
     path[n++] = '/';
     for (const char* p = name; *p && n < 1090; p++) path[n++] = *p;
     path[n] = 0;
+}
+
+int openIn(const char* name)
+{
+    char path[1100];
+    pathIn(name, path);
     return open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 }
 
@@ -447,14 +455,6 @@ void putLine(int fd, Line& l)
     l.n = 0;
 }
 
-// `size` bytes at `at` copied into `out` when they can be read: write() into the probe pipe fails
-// with EFAULT on memory that isn't mapped, where reading it would fault
-bool readSafely(std::uintptr_t at, void* out, std::size_t size)
-{
-    if (g_probe[1] < 0) return false;
-    if (write(g_probe[1], reinterpret_cast<const void*>(at), size) != ssize_t(size)) return false;
-    return read(g_probe[0], out, size) == ssize_t(size);
-}
 
 void writeRam()
 {
@@ -481,6 +481,29 @@ void writeRam()
         l.add("cpsr "); l.hex8(*s.cpsr); putLine(fd, l);
         close(fd);
     }
+}
+
+// --- The module list at crash time ---------------------------------------------------------------
+// CrashModules::ForEach (dyld's list read in place / /proc/self/maps; no loader) written to
+// modules.crash.tmp and moved over modules.txt (rename) only when it is whole: a list that finds
+// nothing or stops half-way (CrashModules::Incomplete) keeps the one CrashGuard wrote.
+void moduleToFile(void* ctx, std::uintptr_t start, std::uintptr_t end, const char* path)
+{
+    Line l;
+    CrashModules::PutLine(l, start, end, path);
+    putLine(*static_cast<int*>(ctx), l);
+}
+
+void writeModules(ModuleSource source)
+{
+    char tmp[1100], dest[1100];
+    pathIn("modules.crash.tmp", tmp);
+    pathIn("modules.txt", dest);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    const int written = source(moduleToFile, &fd);
+    close(fd);
+    if (written <= 0 || rename(tmp, dest) != 0) unlink(tmp);
 }
 
 const char* signalName(int sig)
@@ -568,7 +591,7 @@ void putStack(int fd, const Regs& r)
     {
         if (!fp || (fp & (sizeof(void*) - 1)) || fp < below) break;
         std::uintptr_t record[2];
-        if (!readSafely(fp, record, sizeof record) || !record[1]) break;
+        if (!CrashWrite::ReadSafely(fp, record, sizeof record) || !record[1]) break;
         l.add("  #");
         l.dec(n);
         l.add(" ");
@@ -619,6 +642,9 @@ void onCrash(int sig, siginfo_t* info, void* uctx)
         putStack(fd, regs);
         close(fd);
     }
+    // last: the list as loaded now (a library that crashed as it loaded is in it); a fault in it
+    // can't cost what is written already
+    writeModules(handlerModules);
     g_written = true;
     handOn(sig, info);
 }
@@ -640,42 +666,12 @@ void giveSignalStack()
 }
 #endif
 
-// "0x<start> 0x<end> <name>" (the module list's line)
-void addModule(std::string& out, std::uintptr_t start, std::uintptr_t end, const char* path)
-{
-    const char* name = path;
-    for (const char* p = path; *p; p++)
-        if (*p == '/' || *p == '\\') name = p + 1;
-    Line l;
-    l.hex(start);
-    l.add(" ");
-    l.hex(end);
-    l.add(" ");
-    l.add(*name ? name : "(main)");
-    out.append(l.text, l.n);
-    out += '\n';
-}
-
-// One more value into a module set's stamp (FNV-1a's step, a 64-bit word at a time)
-std::uint64_t mix(std::uint64_t h, std::uint64_t v)
-{
-    return (h ^ v) * 0x100000001b3ull;
-}
-
-#ifdef __APPLE__
-// dyld's own count of loads and unloads (its callbacks: the add one runs for every image already
-// loaded when it is registered, then for each new one)
-std::atomic<std::uint64_t> g_dyldEvents{0};
-
-void onImageEvent(const mach_header*, intptr_t)
-{
-    g_dyldEvents.fetch_add(1, std::memory_order_relaxed);
-}
-#endif
 }  // namespace
 
 void Install(const char* runDir)
 {
+    CrashWrite::Prepare();
+    CrashModules::Prepare();
     std::size_t n = std::strlen(runDir);
     if (n >= 1000) n = 999;
     std::memcpy(g_runDir, runDir, n);
@@ -691,12 +687,6 @@ void Install(const char* runDir)
     std::set_terminate(onTerminate);
     SetConsoleCtrlHandler(onConsole, TRUE);
 #else
-    if (pipe(g_probe) == 0)
-        for (int fd : g_probe)
-        {
-            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-            fcntl(fd, F_SETFD, FD_CLOEXEC);
-        }
     stack_t ss{};
     ss.ss_sp = g_altStack;
     ss.ss_size = sizeof g_altStack;
@@ -720,6 +710,11 @@ void Install(const char* runDir)
 void WriteRamNow()
 {
     writeRam();
+}
+
+void WriteModulesNow(ModuleSource source)
+{
+    writeModules(source ? source : handlerModules);
 }
 
 void SetScene(const char* scene)
@@ -761,102 +756,5 @@ void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm
     s.seq.fetch_add(1, std::memory_order_release);
 }
 
-std::uint64_t ModulesStamp()
-{
-#if defined(_WIN32)
-    // (toolhelp's snapshot is cheap enough once a second; no count of loads to ask for)
-    std::uint64_t h = 0xcbf29ce484222325ull;
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
-    if (snap == INVALID_HANDLE_VALUE) return 0;
-    MODULEENTRY32W m{};
-    m.dwSize = sizeof m;
-    for (BOOL ok = Module32FirstW(snap, &m); ok; ok = Module32NextW(snap, &m))
-        h = mix(mix(h, reinterpret_cast<std::uintptr_t>(m.modBaseAddr)), m.modBaseSize);
-    CloseHandle(snap);
-    return h;
-#elif defined(__APPLE__)
-    static const bool registered = [] {
-        _dyld_register_func_for_add_image(onImageEvent);
-        _dyld_register_func_for_remove_image(onImageEvent);
-        return true;
-    }();
-    (void)registered;
-    return g_dyldEvents.load(std::memory_order_relaxed);
-#else
-    // the loader's own count of loads and unloads (glibc; Android 11+); before Android 11 the
-    // struct ends at dlpi_phnum, and the stamp is each object's address instead
-    std::uint64_t h = 0xcbf29ce484222325ull;
-    dl_iterate_phdr(
-        [](dl_phdr_info* info, size_t size, void* data) {
-            auto& h = *static_cast<std::uint64_t*>(data);
-            if (size >= offsetof(dl_phdr_info, dlpi_subs) + sizeof info->dlpi_subs)
-            {
-                h = mix(mix(h, info->dlpi_adds), info->dlpi_subs);
-                return 1;   // (the counts are the same for every object: one is enough)
-            }
-            h = mix(mix(h, info->dlpi_addr), info->dlpi_phnum);
-            return 0;
-        },
-        &h);
-    return h;
-#endif
-}
-
-std::string ModuleList()
-{
-    std::string out;
-#if defined(_WIN32)
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
-    if (snap == INVALID_HANDLE_VALUE) return out;
-    MODULEENTRY32W m{};
-    m.dwSize = sizeof m;
-    for (BOOL ok = Module32FirstW(snap, &m); ok; ok = Module32NextW(snap, &m))
-    {
-        char name[MAX_PATH * 3];
-        const int u = WideCharToMultiByte(CP_UTF8, 0, m.szModule, -1, name, int(sizeof name), nullptr, nullptr);
-        const auto start = reinterpret_cast<std::uintptr_t>(m.modBaseAddr);
-        addModule(out, start, start + m.modBaseSize, u > 0 ? name : "?");
-    }
-    CloseHandle(snap);
-#elif defined(__APPLE__)
-    for (uint32_t i = 0, count = _dyld_image_count(); i < count; i++)
-    {
-        const auto* h = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(i));
-        const char* path = _dyld_get_image_name(i);
-        if (!h || !path || h->magic != MH_MAGIC_64) continue;
-        // the image's extent: its segments from __TEXT (where the header is) on
-        std::uint64_t text = 0, end = 0;
-        const auto* cmd = reinterpret_cast<const load_command*>(h + 1);
-        for (uint32_t c = 0; c < h->ncmds; c++)
-        {
-            if (cmd->cmd == LC_SEGMENT_64)
-            {
-                const auto* seg = reinterpret_cast<const segment_command_64*>(cmd);
-                if (std::strcmp(seg->segname, "__TEXT") == 0) text = seg->vmaddr;
-                if (std::strcmp(seg->segname, "__PAGEZERO") != 0 && seg->vmaddr + seg->vmsize > end) end = seg->vmaddr + seg->vmsize;
-            }
-            cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const char*>(cmd) + cmd->cmdsize);
-        }
-        const auto start = reinterpret_cast<std::uintptr_t>(h);
-        addModule(out, start, start + std::uintptr_t(end > text ? end - text : 0), path);
-    }
-#else
-    dl_iterate_phdr(
-        [](dl_phdr_info* info, size_t, void* data) {
-            std::uintptr_t lo = ~std::uintptr_t(0), hi = 0;
-            for (int i = 0; i < info->dlpi_phnum; i++)
-            {
-                const auto& ph = info->dlpi_phdr[i];
-                if (ph.p_type != PT_LOAD) continue;
-                lo = std::min<std::uintptr_t>(lo, ph.p_vaddr);
-                hi = std::max<std::uintptr_t>(hi, ph.p_vaddr + ph.p_memsz);
-            }
-            if (hi > lo) addModule(*static_cast<std::string*>(data), info->dlpi_addr + lo, info->dlpi_addr + hi,
-                                   info->dlpi_name ? info->dlpi_name : "");
-            return 0;
-        },
-        &out);
-#endif
-    return out;
-}
 }  // namespace CrashSignals
+

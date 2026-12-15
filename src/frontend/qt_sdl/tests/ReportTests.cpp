@@ -11,7 +11,12 @@
         and ProcessAll share; ReportKind's folder names;
       - ReportPrivacy::Scrub on cases written by hand (never its own patterns): home folders, a
         Windows user name with a space, addresses, MAC addresses, and what must stay;
-        BlankFirmwareUser's exact bytes.
+        BlankFirmwareUser's exact bytes;
+      - the module list (CrashModules, CrashSignals::WriteModulesNow): MapsParser on /proc/self/maps
+        lines written by hand (every platform), PutLine's names; the handler's list on this
+        system holds this program's own code in a line naming it and agrees with CrashGuard's;
+        a list that finds nothing or stops half-way keeps the one written before, and leaves no
+        temporary file; Utf8From16 (2-, 3- and 4-byte characters, lone surrogates, a cut at the end).
 
         cmake --build <build> --target duotone-report-tests && <build>/duotone-report-tests
         (Duotone: make emulator-report-test)
@@ -20,13 +25,20 @@
 
     GPL-3.0, like melonDS.
 */
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#include "CrashModules.h"
+#include "CrashSignals.h"
+#include "CrashWrite.h"
 #include "DeadRuns.h"
 #include "ReportFiles.h"
 #include "ReportKind.h"
@@ -293,6 +305,205 @@ void testBlankFirmwareUser()
     ReportPrivacy::BlankFirmwareUser(odd);
     check(odd == std::string(1000, 'x'), "a buffer that isn't a RAM dump is left alone");
 }
+// --- The module list ---------------------------------------------------------------------------
+
+struct Module
+{
+    std::uintptr_t start, end;
+    std::string path;
+    bool operator==(const Module& o) const { return start == o.start && end == o.end && path == o.path; }
+};
+
+void collect(void* ctx, std::uintptr_t start, std::uintptr_t end, const char* path)
+{
+    static_cast<std::vector<Module>*>(ctx)->push_back({start, end, path});
+}
+
+// `text` through a MapsParser, `chunk` bytes at a time (0: all at once)
+std::vector<Module> parseMaps(const std::string& text, std::size_t chunk = 0)
+{
+    std::vector<Module> got;
+    auto parser = std::make_unique<CrashModules::MapsParser>();
+    parser->Reset(collect, &got);
+    if (!chunk) parser->Feed(text.data(), text.size());
+    for (std::size_t at = 0; chunk && at < text.size(); at += chunk)
+        parser->Feed(text.data() + at, std::min(chunk, text.size() - at));
+    const int found = parser->Finish();
+    check(found == int(got.size()), "MapsParser::Finish counts what it found");
+    return got;
+}
+
+std::string describe(const std::vector<Module>& ms)
+{
+    std::string out;
+    for (const Module& m : ms)
+    {
+        char b[64];
+        snprintf(b, sizeof b, "%llx-%llx ", (unsigned long long)m.start, (unsigned long long)m.end);
+        out += b + m.path + "; ";
+    }
+    return out;
+}
+
+// /proc/self/maps as Linux and Android write it, by hand
+void testMapsParser()
+{
+    const std::string lib = "/data/app/~~x/com.duotone.melonds/lib/arm64/libmelonDS.so";
+    const std::string text =
+        "5f00000000-5f00100000 r--p 00000000 fd:05 1234   " + lib + "\n"
+        "5f00100000-5f00400000 r-xp 00100000 fd:05 1234   " + lib + "\n"
+        "5f00400000-5f00410000 rw-p 00400000 fd:05 1234   " + lib + "\n"
+        "5f00410000-5f00500000 rw-p 00000000 00:00 0 \n"                          // its .bss
+        "7000000000-7000001000 rw-p 00000000 00:00 0      [anon:scudo:primary]\n"
+        "7000100000-7000200000 r-xp 00000000 fd:05 99     /vendor/lib64/egl/libGLESv2_adreno.so (deleted)\n"
+        "7ffff0000-7ffff2000 rw-p 00000000 00:00 0        [stack]\n"
+        "7ffff3000-7ffff4000 r-xp 00000000 00:00 0        [vdso]\n"
+        "7100000000-7100800000 r--p 00000000 fd:05 51     /system/fonts/Roboto-Regular.ttf\n"   // data: no code
+        "7200000000-7200001000 rw-s 00000000 00:0e 12     /dev/kgsl-3d0\n"                    // a GPU's device node
+        "8000000000-8000001000 r-xp 00000000 fd:05 7      /system/lib64/libc.so";   // (no newline at the end)
+    const std::vector<Module> want = {
+        {0x5f00000000, 0x5f00410000, lib},
+        {0x7000100000, 0x7000200000, "/vendor/lib64/egl/libGLESv2_adreno.so"},
+        {0x8000000000, 0x8000001000, "/system/lib64/libc.so"},
+    };
+    const auto got = parseMaps(text);
+    check(got == want, "maps: one module per file (its .bss passed over, from its first start to its last end), "
+                       "[anon:]/[stack]/[vdso] skipped, a font and a device node (no executable mapping) skipped, "
+                       "' (deleted)' taken off, a last line with no newline: "
+                           + describe(got));
+    check(parseMaps(text, 7) == want, "maps: the same fed 7 bytes at a time (a line cut anywhere)");
+
+    // two files whose mappings interleave: three lines, no range over another's
+    const auto mixed = parseMaps("1000-2000 r-xp 0 0:0 1 /a.so\n2000-3000 r-xp 0 0:0 2 /b.so\n3000-4000 r-xp 1000 0:0 1 /a.so\n");
+    const std::vector<Module> wantMixed = {{0x1000, 0x2000, "/a.so"}, {0x2000, 0x3000, "/b.so"}, {0x3000, 0x4000, "/a.so"}};
+    check(mixed == wantMixed, "maps: interleaved files make a line each time, never overlapping: " + describe(mixed));
+
+    // a line past the buffer is skipped whole; a long path (past the 1023 of old) is kept whole
+    const std::string longPath = "/" + std::string(1500, 'd') + "/libfar.so";
+    const auto edge = parseMaps("1000-2000 r-xp 0 0:0 1 /" + std::string(5000, 'x') + "/huge.so\n"
+                                "3000-4000 r-xp 0 0:0 2 " + longPath + "\n");
+    const std::vector<Module> wantEdge = {{0x3000, 0x4000, longPath}};
+    check(edge == wantEdge, "maps: a line longer than the buffer is skipped, the next one read; a 1500-character "
+                            "folder keeps its file's name: " + std::to_string(edge.size()) + " module(s)");
+    check(parseMaps("").empty() && parseMaps("garbage\n\n-\n").empty(), "maps: nothing or nonsense finds no module");
+}
+
+// UTF-16 to UTF-8 by hand (the handler's Windows names)
+void testUtf8From16()
+{
+    auto conv = [](std::vector<std::uint16_t> w, std::size_t cap = 64) {
+        std::string out(cap, '\xFF');
+        const std::size_t n = CrashModules::Utf8From16(w.data(), w.size(), out.data(), cap);
+        const bool ended = out[n] == '\0';
+        return ended ? out.substr(0, n) : std::string("(no NUL)");
+    };
+    same(conv({'k', 'e', 'r', 'n', '.', 'd', 'l', 'l'}), "kern.dll", "UTF-16: ASCII");
+    same(conv({0x00E9}), "\xC3\xA9", "UTF-16: e acute, 2 bytes");
+    same(conv({0x4E2D}), "\xE4\xB8\xAD", "UTF-16: a CJK character, 3 bytes");
+    same(conv({0xD83D, 0xDE00}), "\xF0\x9F\x98\x80", "UTF-16: U+1F600 from its pair, 4 bytes");
+    same(conv({'a', 0xD83D}), "a?", "UTF-16: a lone high surrogate at the end is '?'");
+    same(conv({0xDE00, 'b'}), "?b", "UTF-16: a lone low surrogate is '?'");
+    same(conv({0xD83D, 'x'}), "?x", "UTF-16: a lone high surrogate before an ordinary unit is '?', the unit kept");
+    same(conv({0x07FF}), "\xDF\xBF", "UTF-16: U+07FF, the last 2-byte character");
+    same(conv({0x0800}), "\xE0\xA0\x80", "UTF-16: U+0800, the first 3-byte one");
+    same(conv({0xFFFF}), "\xEF\xBF\xBF", "UTF-16: U+FFFF, the last 3-byte one");
+    same(conv({'a', 'b', 0x4E2D, 'c'}, 5), "ab", "UTF-16: a 3-byte character that doesn't fit whole is left out (cap 5)");
+    same(conv({'a', 'b', 0x4E2D}, 6), "ab\xE4\xB8\xAD", "UTF-16: one that just fits is kept (cap 6)");
+    same(conv({'a'}, 1), "", "UTF-16: a cap of 1 holds only the NUL");
+}
+
+// One formatter: the file's name after the last '/' or '\'; none: "?"
+void testModuleLine()
+{
+    auto line = [](const char* path) {
+        CrashWrite::Line l;
+        CrashModules::PutLine(l, 0x1000, 0x2fff, path);
+        return std::string(l.text, l.n);
+    };
+    same(line("/usr/lib/libz.so"), "0x1000 0x2fff libz.so", "PutLine: a POSIX path's file name");
+    same(line("\\Device\\HarddiskVolume3\\Windows\\System32\\kernel32.dll"), "0x1000 0x2fff kernel32.dll",
+         "PutLine: a Windows path's file name");
+    same(line(""), "0x1000 0x2fff ?", "PutLine: no name is '?'");
+}
+
+// The handler's module list on this system (CrashSignals::Install was called by main: its crash
+// handlers stay installed in this test program, writing into the test's run folder)
+void testModulesNow(const fs::path& run)
+{
+    touch(run / "modules.txt", "0x1 0x2 old\n");
+    CrashSignals::WriteModulesNow();
+    std::ifstream f(run / "modules.txt");
+    const auto here = reinterpret_cast<std::uintptr_t>(&testModulesNow);
+    std::vector<Module> list;
+    int bad = 0;
+    std::string ours, line;
+    while (std::getline(f, line))
+    {
+        unsigned long long lo = 0, hi = 0;
+        std::string name;
+        std::istringstream in(line);
+        in >> std::hex >> lo >> hi >> std::ws;
+        std::getline(in, name);
+        if (in.fail() || name.empty() || hi <= lo || name.find_first_of("/\\") != std::string::npos)
+        {
+            bad++;
+            continue;
+        }
+        list.push_back({std::uintptr_t(lo), std::uintptr_t(hi), name});
+        if (lo <= here && here < hi) ours = name;
+    }
+    check(list.size() > 1, "the handler's module list has the loaded modules (" + std::to_string(list.size()) + " lines)");
+    check(bad == 0, "each line: start < end and a file name with no folder (" + std::to_string(bad) + " bad)");
+#ifdef _WIN32
+    const char* self = "duotone-report-tests.exe";
+#else
+    const char* self = "duotone-report-tests";
+#endif
+    same(ours, self, "this program's own code is in its line");
+    check(!fs::exists(run / "modules.crash.tmp"), "no temporary file left");
+
+    // CrashGuard's list (CrashModules::List) agrees: each of its modules starts inside the handler
+    // list's line of the same name (the Mac's two sources; elsewhere one source, the same)
+    std::istringstream guard(CrashModules::List());
+    int missing = 0, guardLines = 0;
+    std::string first;
+    while (std::getline(guard, line))
+    {
+        unsigned long long lo = 0, hi = 0;
+        std::string name;
+        std::istringstream in(line);
+        in >> std::hex >> lo >> hi >> std::ws;
+        std::getline(in, name);
+        guardLines++;
+        const bool found = std::any_of(list.begin(), list.end(), [&](const Module& m) {
+            return m.start <= lo && lo < m.end && m.path == name;
+        });
+        if (!found && missing++ == 0) first = line;
+    }
+    check(guardLines > 1 && missing == 0, "CrashGuard's list and the handler's agree (" + std::to_string(missing) + " of "
+                                              + std::to_string(guardLines) + " missing" + (first.empty() ? "" : ", first: " + first) + ")");
+}
+
+// A list that finds nothing, or stops half-way, keeps the one written before and leaves no temporary
+// file; a whole one replaces it
+void testModulesKeepOld(const fs::path& run)
+{
+    touch(run / "modules.txt", "0x1 0x2 old\n");
+    CrashSignals::WriteModulesNow([](CrashModules::Sink, void*) { return 0; });
+    same(ReportFiles::Read(run / "modules.txt"), "0x1 0x2 old\n", "a list that finds nothing keeps the old one");
+    check(!fs::exists(run / "modules.crash.tmp"), "and leaves no temporary file");
+    CrashSignals::WriteModulesNow([](CrashModules::Sink sink, void* ctx) {
+        sink(ctx, 0x10, 0x20, "/x/one.so");
+        return CrashModules::Incomplete;   // (stopped half-way: dyld's array freed, a read that failed)
+    });
+    same(ReportFiles::Read(run / "modules.txt"), "0x1 0x2 old\n", "a list that stops half-way keeps the old one");
+    check(!fs::exists(run / "modules.crash.tmp"), "and leaves no temporary file either");
+    CrashSignals::WriteModulesNow([](CrashModules::Sink sink, void* ctx) {
+        sink(ctx, 0x10, 0x20, "/x/one.so");
+        return 1;
+    });
+    same(ReportFiles::Read(run / "modules.txt"), "0x10 0x20 one.so\n", "a list that finds modules replaces it");
+}
 }  // namespace
 
 int main()
@@ -312,6 +523,14 @@ int main()
         testCollectable();
         testScrub();
         testBlankFirmwareUser();
+        testMapsParser();
+        testModuleLine();
+        testUtf8From16();
+        const fs::path run = root / "modules-run";
+        fs::create_directories(run);
+        CrashSignals::Install(run.string().c_str());   // (the handlers stay installed for the rest of the run)
+        testModulesNow(run);
+        testModulesKeepOld(run);
         std::error_code ec;
         fs::remove_all(root, ec);
     }
