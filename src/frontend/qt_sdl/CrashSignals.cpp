@@ -5,8 +5,8 @@
     (wide paths on Windows), the players' RAM slots (a sequence lock: atomics only), the scene, a
     pipe to test memory before reading it (POSIX). In the handler only async-signal-safe calls
     (POSIX) or plain kernel32 calls (Windows): numbers are formatted by hand, nothing is allocated,
-    no lock is taken, the loader is never asked (module names come from modules.txt, written
-    earlier: ModuleList).
+    no lock is taken, the loader is never asked (the module list is read from the loader's records
+    or the kernel: writeModules; ModuleList, through the loader, is CrashGuard's, written earlier).
 
     GPL-3.0, like melonDS.
 */
@@ -22,6 +22,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <tlhelp32.h>
+#include <psapi.h>
 #include <csignal>
 #include <cstdlib>
 #else
@@ -222,14 +223,20 @@ void sleepMs(int ms)
     Sleep(DWORD(ms));
 }
 
-HANDLE openIn(const wchar_t* name)
+// `name` in the run's folder, into `path` (1100 wide characters)
+void pathIn(const wchar_t* name, wchar_t* path)
 {
-    wchar_t path[1100];
     std::size_t n = 0;
     for (const wchar_t* p = g_wRunDir; *p && n < 1000; p++) path[n++] = *p;
     path[n++] = L'\\';
     for (const wchar_t* p = name; *p && n < 1090; p++) path[n++] = *p;
     path[n] = 0;
+}
+
+HANDLE openIn(const wchar_t* name)
+{
+    wchar_t path[1100];
+    pathIn(name, path);
     return CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
@@ -277,6 +284,84 @@ void writeRam()
         l.add("cpsr "); l.hex8(*s.cpsr); putLine(f, l);
         CloseHandle(f);
     }
+}
+
+// --- The module list at crash time (Windows) -------------------------------------------------
+// As on POSIX (below), the handler writes modules.txt again without the loader: the address space
+// walked with VirtualQuery, each image's start (a MEM_IMAGE region that begins its allocation), its
+// size from its own PE header (SizeOfImage, read with ReadProcessMemory: a bad header fails, it
+// doesn't fault) and its file from K32GetMappedFileNameW (the kernel's name for the mapping). All
+// three are plain system calls (NtQueryVirtualMemory, NtReadVirtualMemory): no loader lock, unlike
+// the toolhelp snapshot CrashGuard's list comes from. The buffers are static (a stack overflow's
+// 64 KB is all there is; one writer at a time: the claim).
+wchar_t g_modPath[1100];
+char g_modName[MAX_PATH * 3];
+
+// An image's SizeOfImage, 0 = not a PE image we can read
+std::uintptr_t imageSize(std::uintptr_t base)
+{
+    IMAGE_DOS_HEADER dos{};
+    SIZE_T got = 0;
+    HANDLE self = GetCurrentProcess();
+    if (!ReadProcessMemory(self, reinterpret_cast<LPCVOID>(base), &dos, sizeof dos, &got) || got != sizeof dos
+        || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 || dos.e_lfanew > 4096)
+        return 0;
+    IMAGE_NT_HEADERS nt{};
+    if (!ReadProcessMemory(self, reinterpret_cast<LPCVOID>(base + std::uintptr_t(dos.e_lfanew)), &nt, sizeof nt, &got)
+        || got != sizeof nt || nt.Signature != IMAGE_NT_SIGNATURE)
+        return 0;
+    return nt.OptionalHeader.SizeOfImage;
+}
+
+void putModule(HANDLE f, std::uintptr_t start, std::uintptr_t end, const wchar_t* path)
+{
+    const wchar_t* name = path;
+    for (const wchar_t* p = path; *p; p++)
+        if (*p == L'\\' || *p == L'/') name = p + 1;
+    const int u = WideCharToMultiByte(CP_UTF8, 0, name, -1, g_modName, int(sizeof g_modName), nullptr, nullptr);
+    Line l;
+    l.hex(start);
+    l.add(" ");
+    l.hex(end);
+    l.add(" ");
+    l.add(u > 1 ? g_modName : "?");
+    putLine(f, l);
+}
+
+int putModules(HANDLE f)
+{
+    int written = 0;
+    MEMORY_BASIC_INFORMATION m{};
+    for (std::uintptr_t at = 0; VirtualQuery(reinterpret_cast<LPCVOID>(at), &m, sizeof m) == sizeof m;)
+    {
+        const auto base = reinterpret_cast<std::uintptr_t>(m.BaseAddress);
+        if (m.Type == MEM_IMAGE && m.BaseAddress == m.AllocationBase)
+            if (const std::uintptr_t size = imageSize(base))
+            {
+                const DWORD n = K32GetMappedFileNameW(GetCurrentProcess(), m.BaseAddress, g_modPath, 1099);
+                g_modPath[n < 1099 ? n : 1099] = 0;
+                putModule(f, base, base + size, n ? g_modPath : L"?");
+                written++;
+            }
+        const std::uintptr_t next = base + m.RegionSize;
+        if (next <= at) break;   // (the top of the address space)
+        at = next;
+    }
+    return written;
+}
+
+// modules.txt from the walk now: written beside it, then moved over it, so a list that fails
+// half-way leaves the one CrashGuard wrote
+void writeModules()
+{
+    wchar_t tmp[1100];
+    pathIn(L"modules.crash.tmp", tmp);
+    HANDLE f = CreateFileW(tmp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    const int written = putModules(f);
+    CloseHandle(f);
+    pathIn(L"modules.txt", g_modPath);
+    if (!written || !MoveFileExW(tmp, g_modPath, MOVEFILE_REPLACE_EXISTING)) DeleteFileW(tmp);
 }
 
 void putFrame(HANDLE f, int n, DWORD64 pc)
@@ -333,6 +418,7 @@ void writeCrash(const char* what, DWORD64 code, DWORD64 address, const CONTEXT* 
     l.add("address: "); l.hex(address); putLine(f, l);
     l.add("thread: "); l.add(threadName()); putLine(f, l);
     l.add("scene: "); l.add(g_scene); putLine(f, l);
+    writeModules();   // (the list as loaded now: a library that crashed as it loaded is in it)
     writeRam();   // (before the walk: a broken stack can't cost the memory)
     l.add("stack:"); putLine(f, l);
     if (ctx) putStack(f, ctx);
@@ -526,7 +612,8 @@ void writeRam()
 // making its context: card dy0faa6c). So the handler writes the list again from the loader's own
 // records, without its lock: the Mac's dyld_all_image_infos (read in place, as KSCrash and
 // PLCrashReporter do), Linux / Android's /proc/self/maps (open / read, as Breakpad and Crashpad
-// do). Each line as ModuleList writes it: "0x<start> 0x<end> <file name>" (never the folder).
+// do); Windows: the address space's images (above). Each line as ModuleList writes it:
+// "0x<start> 0x<end> <file name>" (never the folder).
 
 void putModule(int fd, std::uintptr_t start, std::uintptr_t end, const char* path)
 {
@@ -902,9 +989,7 @@ void WriteRamNow()
 
 void WriteModulesNow()
 {
-#ifndef _WIN32
     writeModules();
-#endif
 }
 
 void SetScene(const char* scene)

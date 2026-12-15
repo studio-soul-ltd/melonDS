@@ -302,7 +302,6 @@ void testBlankFirmwareUser()
 // its file name only. (Windows: the handler writes none; CrashGuard's snapshot stands.)
 void testModulesNow(const fs::path& root)
 {
-#ifndef _WIN32
     const fs::path run = root / "modules-run";
     fs::create_directories(run);
     touch(run / "modules.txt", "0x1 0x2 old\n");
@@ -317,7 +316,7 @@ void testModulesNow(const fs::path& root)
         lines++;
         unsigned long long lo = 0, hi = 0;
         char name[512] = {};
-        if (sscanf(line.c_str(), "%llx %llx %511[^\n]", &lo, &hi, name) != 3 || hi <= lo || std::string(name).find('/') != std::string::npos)
+        if (sscanf(line.c_str(), "%llx %llx %511[^\n]", &lo, &hi, name) != 3 || hi <= lo || std::string(name).find_first_of("/\\") != std::string::npos)
         {
             bad++;
             continue;
@@ -326,11 +325,13 @@ void testModulesNow(const fs::path& root)
     }
     check(lines > 1, "the handler's module list has the loaded modules (" + std::to_string(lines) + " lines)");
     check(bad == 0, "each line: start < end and a file name with no folder (" + std::to_string(bad) + " bad)");
-    same(ours, "duotone-report-tests", "this program's own code is in its line");
-    check(!fs::exists(run / "modules.crash.tmp"), "no temporary file left");
+#ifdef _WIN32
+    const char* self = "duotone-report-tests.exe";
 #else
-    (void)root;
+    const char* self = "duotone-report-tests";
 #endif
+    same(ours, self, "this program's own code is in its line");
+    check(!fs::exists(run / "modules.crash.tmp"), "no temporary file left");
 }
 }  // namespace
 

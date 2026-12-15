@@ -5,18 +5,20 @@
     runtime's invalid parameter handler and std::terminate's).
 
     When the app crashes, the handler writes into the run's folder, with only calls that are safe
-    there (open / read / write / rename / nanosleep, or CreateFile / WriteFile / Sleep; no malloc, no locks, nothing
+    there (open / read / write / rename / nanosleep, or CreateFile / WriteFile / MoveFileEx /
+    VirtualQuery / ReadProcessMemory / K32GetMappedFileName / Sleep; no malloc, no locks, nothing
     that takes the dynamic loader's lock: no dladdr, no _Unwind_Backtrace, no GetModuleHandleEx):
         crash.txt          what happened (signal / exception, address, the thread, the scene)
         ram.<n>.bin        each registered player's main RAM, dtcm.<n>.bin its DTCM, regs.<n>.txt
         crash.txt (end)    the call stack as raw addresses ("stack:" lines), last: a walk that meets a
                            broken stack can't lose what came before
         modules.txt        each loaded module's address range and file name (never its folder), from
-                           the loader's own records read in place (POSIX: the Mac's
-                           dyld_all_image_infos, /proc/self/maps; no loader lock), written beside
-                           and moved over the one CrashGuard keeps (ModuleList, written whenever
-                           ModulesStamp changes: Windows' only one), so a library that crashed the
-                           moment it loaded (a GPU driver making its context) is named too
+                           the loader's own records read in place (the Mac's dyld_all_image_infos,
+                           /proc/self/maps; Windows: the address space's images, VirtualQuery, and
+                           their mapped files' names; no loader lock), written beside and moved
+                           over the one CrashGuard keeps (ModuleList, written whenever
+                           ModulesStamp changes), so a library that crashed the moment it loaded
+                           (a GPU driver making its context) is named too
     so Duotone's analyze.py turns the addresses into module+offset later.
 
     Then it hands the crash on to whatever handled it before (the system's own crash report:
@@ -52,8 +54,7 @@ void NameThisThread(int which);
 // Each registered player's RAM, DTCM and registers into the run's folder now, as the handler
 // writes them (the freeze watchdog: the app is hung, its memory still readable).
 void WriteRamNow();
-// modules.txt from the loader's records, as the handler writes it (POSIX; Windows: nothing, the list
-// CrashGuard keeps stands). For tests.
+// modules.txt from the loader's records, as the handler writes it. For tests.
 void WriteModulesNow();
 // Player `instance`'s memory (0-3; nullptr = gone) and its ARM9's r0-r15 and CPSR (`regs`, `cpsr`;
 // nullptr = not written). Lock-free: the handler sees either the old slot or the new one, never half.
