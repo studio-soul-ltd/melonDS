@@ -599,7 +599,7 @@ void TeamPreview::paintScreen(QPainter& p, int winW, int winH)
             theirRects[i] = i < int(info.theirCount) ? cv.r(24 + i * 100, 72, 92, 62) : QRectF();
             ourRects[i] = i < int(info.ourCount) ? cv.r(24 + i * 100, 156, 92, 128) : QRectF();
         }
-        autoRect = cv.r(24, 300, 96, 34);
+        autoRect = cv.r(24, 294, 96, 44);   // (as tall as Battle!: a fingertip on a phone, tools/debug/phone_touch.py)
         confirmRect = cv.r(456, 294, 160, 44);
     }
     else
