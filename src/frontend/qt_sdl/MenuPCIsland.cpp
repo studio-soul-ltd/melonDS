@@ -571,7 +571,7 @@ bool PcIsland::pick(QPointF at, PickAsked::For why)
     if (carry.is == Carry::Is::Dropping) putBack();   // (its pick is replaced: it stays where it was)
     asked = {++pickNumber, why, at};
     link->ask.pick = asked.number;
-    askForPicks(link->ask);   // (this pick's answer knows the carried one, not the last tick's)
+    askForPicks(link->ask);
     link->ask.pickAt = inPicture(at);
     return true;
 }
