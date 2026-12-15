@@ -30,7 +30,9 @@
 #include <signal.h>
 #include <time.h>
 #ifdef __APPLE__
+#include <mach/mach.h>
 #include <mach-o/dyld.h>
+#include <mach-o/dyld_images.h>
 #include <mach-o/loader.h>
 #include <sys/ucontext.h>
 #else
@@ -171,6 +173,35 @@ const char* threadName()
     if (t == g_emuThread.load()) return "emulator";
     return "other";
 }
+
+// Two strings the same, up to `max` characters (the handler's own: no library call; a segment's
+// name fills 16 bytes with no end when it is 16 long)
+bool SameText(const char* a, const char* b, std::size_t max = ~std::size_t(0))
+{
+    for (; max && *a && *a == *b; max--) { a++; b++; }
+    return !max || *a == *b;
+}
+
+#ifdef __APPLE__
+// An image's code: its __TEXT segment, where the header is (the addresses a stack holds). Not to
+// its last segment: in the shared cache an image's other segments lie far off, past other
+// images, and a range that wide named the wrong library. Plain reads of the image's load
+// commands: the handler uses it too.
+std::uintptr_t TextSize(const mach_header_64* h)
+{
+    const auto* cmd = reinterpret_cast<const load_command*>(h + 1);
+    for (std::uint32_t c = 0; c < h->ncmds; c++)
+    {
+        if (cmd->cmd == LC_SEGMENT_64)
+        {
+            const auto* seg = reinterpret_cast<const segment_command_64*>(cmd);
+            if (SameText(seg->segname, "__TEXT", sizeof seg->segname)) return std::uintptr_t(seg->vmsize);
+        }
+        cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const char*>(cmd) + cmd->cmdsize);
+    }
+    return 0;
+}
+#endif
 
 #ifdef _WIN32
 // ------------------------------------------------------------------------------------------------
@@ -417,14 +448,20 @@ void sleepMs(int ms)
     nanosleep(&ts, nullptr);
 }
 
-int openIn(const char* name)
+// The run folder's file `name` into `path` (1100 bytes)
+void pathIn(const char* name, char* path)
 {
-    char path[1100];
     std::size_t n = 0;
     for (const char* p = g_runDir; *p && n < 1000; p++) path[n++] = *p;
     path[n++] = '/';
     for (const char* p = name; *p && n < 1090; p++) path[n++] = *p;
     path[n] = 0;
+}
+
+int openIn(const char* name)
+{
+    char path[1100];
+    pathIn(name, path);
     return open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 }
 
@@ -481,6 +518,140 @@ void writeRam()
         l.add("cpsr "); l.hex8(*s.cpsr); putLine(fd, l);
         close(fd);
     }
+}
+
+// --- The module list at crash time ------------------------------------------------------------
+// modules.txt is written by CrashGuard whenever a library loads (ModuleList, through the loader),
+// but a check once a second can't catch a library that crashes the moment it loads (a GPU driver
+// making its context: card dy0faa6c). So the handler writes the list again from the loader's own
+// records, without its lock: the Mac's dyld_all_image_infos (read in place, as KSCrash and
+// PLCrashReporter do), Linux / Android's /proc/self/maps (open / read, as Breakpad and Crashpad
+// do). Each line as ModuleList writes it: "0x<start> 0x<end> <file name>" (never the folder).
+
+void putModule(int fd, std::uintptr_t start, std::uintptr_t end, const char* path)
+{
+    const char* name = path;
+    for (const char* p = path; *p; p++)
+        if (*p == '/') name = p + 1;
+    Line l;
+    l.hex(start);
+    l.add(" ");
+    l.hex(end);
+    l.add(" ");
+    l.add(*name ? name : "(main)");
+    putLine(fd, l);
+}
+
+#ifdef __APPLE__
+const dyld_all_image_infos* g_images = nullptr;   // dyld's own list of images (Install: task_info)
+
+// The images dyld lists now. dyld empties infoArray while it changes the list: then none (false)
+// and the list CrashGuard wrote stays.
+int putModules(int fd)
+{
+    const dyld_all_image_infos* infos = g_images;
+    if (!infos) return 0;
+    const dyld_image_info* list = infos->infoArray;
+    const std::uint32_t count = infos->infoArrayCount;
+    if (!list) return 0;
+    int written = 0;
+    for (std::uint32_t i = 0; i < count; i++)
+    {
+        const auto* h = reinterpret_cast<const mach_header_64*>(list[i].imageLoadAddress);
+        const char* path = list[i].imageFilePath;
+        if (!h || !path || h->magic != MH_MAGIC_64) continue;
+        const auto start = reinterpret_cast<std::uintptr_t>(h);
+        putModule(fd, start, start + TextSize(h), path);
+        written++;
+    }
+    return written;
+}
+#else
+// A number in hex at `p` (as /proc/self/maps writes it), `p` moved past it
+std::uintptr_t readHex(const char*& p)
+{
+    std::uintptr_t v = 0;
+    for (;; p++)
+    {
+        const char c = *p;
+        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (d < 0) return v;
+        v = v << 4 | std::uintptr_t(d);
+    }
+}
+
+// /proc/self/maps, one module per file: the mappings of one file follow each other (its segments;
+// the anonymous ones between them, its .bss, are passed over), from its first one's start to its
+// last one's end, as ModuleList's PT_LOAD ranges give.
+struct MapsModules
+{
+    int fd;
+    int written = 0;
+    char path[1024] = {};
+    std::uintptr_t lo = 0, hi = 0;
+
+    void flush()
+    {
+        if (path[0]) { putModule(fd, lo, hi, path); written++; }
+        path[0] = 0;
+    }
+    // one line: "<start>-<end> <perms> <offset> <dev> <inode>   <path>"
+    void line(const char* p)
+    {
+        const std::uintptr_t start = readHex(p);
+        if (*p++ != '-') return;
+        const std::uintptr_t end = readHex(p);
+        for (int field = 0; field < 4; field++)   // perms, offset, dev, inode
+        {
+            while (*p == ' ') p++;
+            while (*p && *p != ' ') p++;
+        }
+        while (*p == ' ') p++;
+        if (*p != '/') return;   // (anonymous, [heap], [stack], ...: not a module)
+        if (path[0] && SameText(path, p)) { hi = end; return; }
+        flush();
+        std::size_t n = 0;
+        while (p[n] && n < sizeof path - 1) { path[n] = p[n]; n++; }
+        path[n] = 0;
+        lo = start;
+        hi = end;
+    }
+};
+
+int putModules(int fd)
+{
+    const int maps = open("/proc/self/maps", O_RDONLY);
+    if (maps < 0) return 0;
+    MapsModules m{fd};
+    char buf[4096], line[1200];
+    std::size_t n = 0;
+    for (ssize_t got; (got = read(maps, buf, sizeof buf)) > 0;)
+        for (ssize_t i = 0; i < got; i++)
+        {
+            if (buf[i] != '\n') { if (n < sizeof line - 1) line[n++] = buf[i]; continue; }
+            line[n] = 0;
+            m.line(line);
+            n = 0;
+        }
+    close(maps);
+    m.flush();
+    return m.written;
+}
+#endif
+
+// modules.txt from the loader's records now: written beside it, then moved over it (rename), so a
+// list that fails half-way leaves the one CrashGuard wrote
+void writeModules()
+{
+    char tmp[1100], dest[1100];
+    pathIn("modules.crash.tmp", tmp);
+    pathIn("modules.txt", dest);
+    const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    const int written = putModules(fd);
+    close(fd);
+    if (written > 0) rename(tmp, dest);
+    else unlink(tmp);
 }
 
 const char* signalName(int sig)
@@ -613,6 +784,7 @@ void onCrash(int sig, siginfo_t* info, void* uctx)
         putAddress(fd, l, "pc: ", regs.pc);
         if (regs.lr) putAddress(fd, l, "lr: ", regs.lr);
     }
+    writeModules();   // (the list as loaded now: a library that crashed as it loaded is in it)
     writeRam();   // (before the walk: a broken stack can't cost the memory)
     if (fd >= 0)
     {
@@ -697,6 +869,12 @@ void Install(const char* runDir)
             fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
             fcntl(fd, F_SETFD, FD_CLOEXEC);
         }
+#ifdef __APPLE__
+    task_dyld_info_data_t dyld{};
+    mach_msg_type_number_t size = TASK_DYLD_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_DYLD_INFO, reinterpret_cast<task_info_t>(&dyld), &size) == KERN_SUCCESS)
+        g_images = reinterpret_cast<const dyld_all_image_infos*>(dyld.all_image_info_addr);
+#endif
     stack_t ss{};
     ss.ss_sp = g_altStack;
     ss.ss_size = sizeof g_altStack;
@@ -720,6 +898,13 @@ void Install(const char* runDir)
 void WriteRamNow()
 {
     writeRam();
+}
+
+void WriteModulesNow()
+{
+#ifndef _WIN32
+    writeModules();
+#endif
 }
 
 void SetScene(const char* scene)
@@ -824,21 +1009,8 @@ std::string ModuleList()
         const auto* h = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(i));
         const char* path = _dyld_get_image_name(i);
         if (!h || !path || h->magic != MH_MAGIC_64) continue;
-        // the image's extent: its segments from __TEXT (where the header is) on
-        std::uint64_t text = 0, end = 0;
-        const auto* cmd = reinterpret_cast<const load_command*>(h + 1);
-        for (uint32_t c = 0; c < h->ncmds; c++)
-        {
-            if (cmd->cmd == LC_SEGMENT_64)
-            {
-                const auto* seg = reinterpret_cast<const segment_command_64*>(cmd);
-                if (std::strcmp(seg->segname, "__TEXT") == 0) text = seg->vmaddr;
-                if (std::strcmp(seg->segname, "__PAGEZERO") != 0 && seg->vmaddr + seg->vmsize > end) end = seg->vmaddr + seg->vmsize;
-            }
-            cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const char*>(cmd) + cmd->cmdsize);
-        }
         const auto start = reinterpret_cast<std::uintptr_t>(h);
-        addModule(out, start, start + std::uintptr_t(end > text ? end - text : 0), path);
+        addModule(out, start, start + TextSize(h), path);
     }
 #else
     dl_iterate_phdr(

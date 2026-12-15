@@ -11,7 +11,10 @@
         and ProcessAll share; ReportKind's folder names;
       - ReportPrivacy::Scrub on cases written by hand (never its own patterns): home folders, a
         Windows user name with a space, addresses, MAC addresses, and what must stay;
-        BlankFirmwareUser's exact bytes.
+        BlankFirmwareUser's exact bytes;
+      - CrashSignals::WriteModulesNow (the handler's module list, POSIX): this test program's own
+        code is in a line naming it (the file name only), each range is a range, and a list
+        written earlier is replaced.
 
         cmake --build <build> --target duotone-report-tests && <build>/duotone-report-tests
         (Duotone: make emulator-report-test)
@@ -21,12 +24,14 @@
     GPL-3.0, like melonDS.
 */
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
 
+#include "CrashSignals.h"
 #include "DeadRuns.h"
 #include "ReportFiles.h"
 #include "ReportKind.h"
@@ -293,6 +298,40 @@ void testBlankFirmwareUser()
     ReportPrivacy::BlankFirmwareUser(odd);
     check(odd == std::string(1000, 'x'), "a buffer that isn't a RAM dump is left alone");
 }
+// The handler's module list (as it writes it at a crash) holds this program's code, named by
+// its file name only. (Windows: the handler writes none; CrashGuard's snapshot stands.)
+void testModulesNow(const fs::path& root)
+{
+#ifndef _WIN32
+    const fs::path run = root / "modules-run";
+    fs::create_directories(run);
+    touch(run / "modules.txt", "0x1 0x2 old\n");
+    CrashSignals::Install(run.string().c_str());
+    CrashSignals::WriteModulesNow();
+    std::ifstream f(run / "modules.txt");
+    const auto here = reinterpret_cast<std::uintptr_t>(&testModulesNow);
+    int lines = 0, bad = 0;
+    std::string ours, line;
+    while (std::getline(f, line))
+    {
+        lines++;
+        unsigned long long lo = 0, hi = 0;
+        char name[512] = {};
+        if (sscanf(line.c_str(), "%llx %llx %511[^\n]", &lo, &hi, name) != 3 || hi <= lo || std::string(name).find('/') != std::string::npos)
+        {
+            bad++;
+            continue;
+        }
+        if (lo <= here && here < hi) ours = name;
+    }
+    check(lines > 1, "the handler's module list has the loaded modules (" + std::to_string(lines) + " lines)");
+    check(bad == 0, "each line: start < end and a file name with no folder (" + std::to_string(bad) + " bad)");
+    same(ours, "duotone-report-tests", "this program's own code is in its line");
+    check(!fs::exists(run / "modules.crash.tmp"), "no temporary file left");
+#else
+    (void)root;
+#endif
+}
 }  // namespace
 
 int main()
@@ -312,6 +351,7 @@ int main()
         testCollectable();
         testScrub();
         testBlankFirmwareUser();
+        testModulesNow(root);
         std::error_code ec;
         fs::remove_all(root, ec);
     }
