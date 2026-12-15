@@ -403,6 +403,10 @@ void testUtf8From16()
     same(conv({0xD83D, 0xDE00}), "\xF0\x9F\x98\x80", "UTF-16: U+1F600 from its pair, 4 bytes");
     same(conv({'a', 0xD83D}), "a?", "UTF-16: a lone high surrogate at the end is '?'");
     same(conv({0xDE00, 'b'}), "?b", "UTF-16: a lone low surrogate is '?'");
+    same(conv({0xD83D, 'x'}), "?x", "UTF-16: a lone high surrogate before an ordinary unit is '?', the unit kept");
+    same(conv({0x07FF}), "\xDF\xBF", "UTF-16: U+07FF, the last 2-byte character");
+    same(conv({0x0800}), "\xE0\xA0\x80", "UTF-16: U+0800, the first 3-byte one");
+    same(conv({0xFFFF}), "\xEF\xBF\xBF", "UTF-16: U+FFFF, the last 3-byte one");
     same(conv({'a', 'b', 0x4E2D, 'c'}, 5), "ab", "UTF-16: a 3-byte character that doesn't fit whole is left out (cap 5)");
     same(conv({'a', 'b', 0x4E2D}, 6), "ab\xE4\xB8\xAD", "UTF-16: one that just fits is kept (cap 6)");
     same(conv({'a'}, 1), "", "UTF-16: a cap of 1 holds only the NUL");

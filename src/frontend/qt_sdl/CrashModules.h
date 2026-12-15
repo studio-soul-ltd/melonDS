@@ -19,7 +19,7 @@
         ReadSafely, as KSCrash and PLCrashReporter do); List() asks dyld's API instead, because
         reading that list from a live thread races dyld freeing an old copy of it. A Mac image's
         range is its __TEXT segment (TextSize), in both; dyld itself, in neither of its lists, is
-        added to both (its header: the list's dyldImageLoadAddress, at Prepare).
+        added to both (its range worked out once, at Prepare, from the list's dyldImageLoadAddress).
     Either writer keeps the modules.txt it had when its list finds nothing or stops half-way.
 
     GPL-3.0, like melonDS.
@@ -102,6 +102,7 @@ void Prepare();
 // ForEach's answer when the list stopped half-way (dyld's array freed while it was read, a read of
 // /proc/self/maps that failed): what went into the sink is not the whole list.
 constexpr int Incomplete = -1;
+static_assert(Incomplete < 0, "the writers keep the old modules.txt on written <= 0: Incomplete must be below 0");
 
 // Every loaded module into `sink`, without the loader (safe in the crash handler); returns how many,
 // or Incomplete.

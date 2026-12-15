@@ -1,7 +1,7 @@
 /*
     Duotone crash reports: what the crash handler's parts share (CrashSignals, CrashModules; the
-    probe pipe and ReadSafely in CrashWrite.cpp). Internal: everything here is safe in a crash handler (no allocation, no lock, no library
-    formatting).
+    probe pipe and ReadSafely in CrashWrite.cpp). Internal: everything here is safe in a crash
+    handler (no allocation, no lock, no library formatting).
 
     GPL-3.0, like melonDS.
 */

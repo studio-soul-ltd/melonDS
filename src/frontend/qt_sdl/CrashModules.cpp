@@ -100,7 +100,7 @@ const char* mappedFile(void* base, Scratch& s)
     const auto from = reinterpret_cast<std::uintptr_t>(text->buffer);
     const auto lo = reinterpret_cast<std::uintptr_t>(s.nameInfo) + sizeof(CountedText);
     const auto hi = reinterpret_cast<std::uintptr_t>(s.nameInfo) + sizeof s.nameInfo;
-    if (from < lo || from > hi) return s.path;
+    if (from < lo || from >= hi || from % alignof(std::uint16_t)) return s.path;
     std::size_t units = text->length / 2;
     if (units > (hi - from) / 2) units = (hi - from) / 2;
     static_assert(sizeof(wchar_t) == sizeof(std::uint16_t), "Windows' wchar_t is UTF-16");
@@ -139,7 +139,9 @@ void stampImage(void* ctx, std::uintptr_t start, std::uintptr_t end, const char*
 // The Mac: dyld's images
 // ------------------------------------------------------------------------------------------------
 const dyld_all_image_infos* g_images = nullptr;   // dyld's own list (Prepare: task_info)
-std::uintptr_t g_dyld = 0;   // dyld's own header (Prepare: the list's dyldImageLoadAddress): in neither of dyld's lists
+// dyld's own __TEXT (Prepare: the list's dyldImageLoadAddress, its header read and checked there,
+// outside any crash): in neither of dyld's lists, never moved or unloaded. 0: not known.
+std::uintptr_t g_dyld = 0, g_dyldEnd = 0;
 constexpr const char* DyldPath = "/usr/lib/dyld";
 
 using Reader = bool (*)(std::uintptr_t at, void* out, std::size_t size);
@@ -390,7 +392,14 @@ void Prepare()
         && dyld.all_image_info_format == TASK_DYLD_ALL_IMAGE_INFO_64)
     {
         g_images = reinterpret_cast<const dyld_all_image_infos*>(dyld.all_image_info_addr);
-        g_dyld = reinterpret_cast<std::uintptr_t>(g_images->dyldImageLoadAddress);
+        const auto* h = reinterpret_cast<const mach_header_64*>(g_images->dyldImageLoadAddress);
+        const auto start = reinterpret_cast<std::uintptr_t>(h);
+        if (h && h->magic == MH_MAGIC_64)
+            if (const std::uintptr_t size = TextSize(start, *h, readPlainly))
+            {
+                g_dyld = start;
+                g_dyldEnd = start + size;
+            }
     }
 #endif
 }
@@ -420,20 +429,20 @@ int ForEach(Sink sink, void* ctx, Scratch& s)
         if (!CrashWrite::ReadSafely(reinterpret_cast<std::uintptr_t>(list + i), &info, sizeof info)) return Incomplete;
         const auto start = reinterpret_cast<std::uintptr_t>(info.imageLoadAddress);
         mach_header_64 h{};
-        if (!start || !info.imageFilePath || !CrashWrite::ReadSafely(start, &h, sizeof h) || h.magic != MH_MAGIC_64)
-            continue;
+        if (!start || !CrashWrite::ReadSafely(start, &h, sizeof h) || h.magic != MH_MAGIC_64) continue;
         const std::uintptr_t size = TextSize(start, h, CrashWrite::ReadSafely);
-        if (!size || !copyText(reinterpret_cast<std::uintptr_t>(info.imageFilePath), s.path, sizeof s.path)) continue;
+        if (!size) continue;
+        // a path that can't be read: the image is still there, and its line reads "?"
+        if (!info.imageFilePath || !copyText(reinterpret_cast<std::uintptr_t>(info.imageFilePath), s.path, sizeof s.path))
+            s.path[0] = 0;
         sink(ctx, start, start + size, s.path);
         found++;
     }
-    mach_header_64 h{};
-    if (g_dyld && CrashWrite::ReadSafely(g_dyld, &h, sizeof h) && h.magic == MH_MAGIC_64)
-        if (const std::uintptr_t size = TextSize(g_dyld, h, CrashWrite::ReadSafely))
-        {
-            sink(ctx, g_dyld, g_dyld + size, DyldPath);
-            found++;
-        }
+    if (g_dyldEnd)
+    {
+        sink(ctx, g_dyld, g_dyldEnd, DyldPath);
+        found++;
+    }
     return found;
 #else
     const int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
@@ -461,9 +470,7 @@ std::string List()
         const auto start = reinterpret_cast<std::uintptr_t>(h);
         if (const std::uintptr_t size = TextSize(start, *h, readPlainly)) appendLine(&out, start, start + size, path);
     }
-    if (g_dyld)
-        if (const std::uintptr_t size = TextSize(g_dyld, *reinterpret_cast<const mach_header_64*>(g_dyld), readPlainly))
-            appendLine(&out, g_dyld, g_dyld + size, DyldPath);
+    if (g_dyldEnd) appendLine(&out, g_dyld, g_dyldEnd, DyldPath);
 #else
     const auto scratch = std::make_unique<Scratch>();   // (the handler's own stays its own)
     if (ForEach(appendLine, &out, *scratch) == Incomplete) out.clear();
