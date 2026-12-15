@@ -4,6 +4,7 @@
 
 #include "AndroidGLView.h"
 #include "IronFx.h"
+#include "DeviceInfo.h"
 
 #include <QCoreApplication>
 #include <QLineF>
@@ -246,6 +247,9 @@ bool InitEmuContext(QWidget*)
         if (!*e.ptr && std::string(e.name) == "glColorMaski")
             *e.ptr = (void*)emuContext->getProcAddress("glColorMaskiEXT");
     }
+    // crash reports' device.txt: the GPU and its driver (DeviceInfo.h)
+    DeviceInfo::NoteGpu(reinterpret_cast<const char*>(emuContext->functions()->glGetString(GL_RENDERER)),
+                        reinterpret_cast<const char*>(emuContext->functions()->glGetString(GL_VERSION)));
     return true;
 }
 

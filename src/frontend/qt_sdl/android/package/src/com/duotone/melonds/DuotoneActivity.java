@@ -34,6 +34,9 @@ public class DuotoneActivity extends QtActivity implements InputManager.InputDev
     @Override
     public void onCreate(Bundle savedInstanceState)
     {
+        // crash reports: Android's record of how the last run ended, written before Qt starts the
+        // native side (which reads it: CrashGuard::ReportDeadRuns; DuotoneReports.java)
+        DuotoneReports.recordExits(this);
         super.onCreate(savedInstanceState);
         m_inputManager = (InputManager) getSystemService(INPUT_SERVICE);
         if (m_inputManager != null) m_inputManager.registerInputDeviceListener(this, null);
@@ -44,6 +47,15 @@ public class DuotoneActivity extends QtActivity implements InputManager.InputDev
     {
         super.onResume();
         countDevices(null);   // (one may have come or gone while the app was away)
+        DuotoneReports.setForeground(true);
+    }
+
+    @Override
+    protected void onPause()
+    {
+        // crash reports: a run that dies from here on was put away (a system kill isn't our crash)
+        DuotoneReports.setForeground(false);
+        super.onPause();
     }
 
     @Override

@@ -22,6 +22,19 @@ enum class GameScene
     Battle,             // a battle with its menu
     BattleGameScreen    // the game's own Bag / Pokemon screen in battle: nothing of ours over it
 };
+// The scene as one word (crash reports: CrashGuard::SetScene, Duotone docs/CRASH_REPORTS.md).
+inline const char* SceneWord(GameScene s)
+{
+    switch (s)
+    {
+    case GameScene::Field: return "field";
+    case GameScene::StarterScene: return "starter-scene";
+    case GameScene::BattleIntro: return "battle-intro";
+    case GameScene::Battle: return "battle";
+    case GameScene::BattleGameScreen: return "battle-game-screen";
+    default: return "other";
+    }
+}
 struct GameFacts
 {
     GameScene scene = GameScene::Other;

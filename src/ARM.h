@@ -83,7 +83,9 @@ public:
     {
         if (halt==2 && Halted==1) return;
         Halted = halt;
+        if (halt == 1) HaltCount++;   // Duotone: see HaltCount
     }
+
 
     void NocashPrint(u32 addr) noexcept;
 
@@ -184,6 +186,13 @@ public:
     u32 ExceptionBase;
 
     MemRegion CodeMem;
+
+    // Duotone crash reports (Duotone docs/CRASH_REPORTS.md "The freeze watchdog"): how many times
+    // the CPU halted to wait for an interrupt (Halt). A DS game halts at the end of each frame
+    // (IntrWait); a count that stops moving for seconds while the emulator runs means the game is
+    // stuck in a loop (IronDebug::Watch). Not saved in save states: only its changes are read.
+    // (Here, after the registers: the JIT's code reaches the fields above by fixed offsets.)
+    u32 HaltCount = 0;
 
 #ifdef JIT_ENABLED
     u32 FastBlockLookupStart, FastBlockLookupSize;

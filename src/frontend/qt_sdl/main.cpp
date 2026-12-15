@@ -41,6 +41,7 @@
 #include <QProcessEnvironment>
 #include <QCommandLineParser>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QSurfaceFormat>
 #include <QDir>
 #include <QFile>
@@ -60,6 +61,9 @@
 #include "main.h"
 #include "IronPatch.h"
 #include "FirstStart.h"
+#include "CrashGuard.h"
+#include "ReportPage.h"
+#include "ReportSender.h"
 #include "IronEngine.h"
 #include <QFileInfo>
 #include <QDirIterator>
@@ -554,6 +558,12 @@ int main(int argc, char** argv)
     }
 #endif
     pathInit();
+    // Duotone crash reports (CrashGuard.h, Duotone docs/CRASH_REPORTS.md): this run's lock and mark,
+    // the native crash handler and the watchdog, ended by any return from main or exit()
+    const CrashGuard::Session crashGuard = CrashGuard::Begin(emuDirectory.toStdString(), DUOTONE_APP_VERSION);
+    QTimer crashGuardBeat;   // the GUI thread's sign of life for the watchdog
+    QObject::connect(&crashGuardBeat, &QTimer::timeout, [] { CrashGuard::Beat(CrashGuard::Thread::Gui); });
+    crashGuardBeat.start(1000);
 
     CLI::CommandLineOptions* options = CLI::ManageArgs(melon);
 
@@ -598,6 +608,8 @@ int main(int argc, char** argv)
         QMessageBox::critical(nullptr,
                               "melonDS",
                               "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");
+    CrashGuard::ReportDeadRuns();   // (after the config: device.txt names the renderer and JIT)
+    ReportSender::NoteTls();        // (whether a report could go out: https)
 
     camStarted[0] = false;
     camStarted[1] = false;
@@ -651,49 +663,80 @@ int main(int argc, char** argv)
 
         // Duotone: a player's app (it has a bundle: the APK, make release's packages) makes its game
         // and files from the player's Black 2 (FirstStart.h), then starts it straight away; a
-        // developer's build takes the ROM from the command line as before
-        QStringList ironRom = dsfile;
-        bool ironBoot = options->boot;
+        // developer's build takes the ROM from the command line as before. The last run's crash
+        // report comes first, when there is one (ReportPage.h): the game starts when it closes.
 #ifdef __ANDROID__
         IronPrepareEngineData(emuDirectory);
 #endif
-        const QString ironBundle = ironRom.isEmpty() ? FirstStart::BundleDir() : QString();
+        const QString ironBundle = dsfile.isEmpty() ? FirstStart::BundleDir() : QString();
         if (!ironBundle.isEmpty()) FirstStart::CopyBundle(emuDirectory, ironBundle);   // (before the engine loads its data)
         // battles on the engine (Settings → Game, default on; IRON_ENGINE_BATTLES=0 / 1 wins)
         IronEngine::UseSetting(IronEngineBattlesSetting());
-        if (!ironBundle.isEmpty() && FirstStart::Ready(emuDirectory, ironBundle))
-        {
-            ironRom = {FirstStart::RomPath(emuDirectory)};
-            ironBoot = true;
-        }
-        else if (!ironBundle.isEmpty())
-        {
-            auto* first = new FirstStart(emuDirectory, ironBundle, win);
-            QObject::connect(first, &FirstStart::ready, win, [win](const QString& rom) { win->preloadROMs({rom}, {}, true); });
-        }
+        // where the pixel font is before a game runs: the bundle's copy, else beside a developer's ROM
+        const QString fontDir = dsfile.isEmpty() ? emuDirectory + "/assets" : QFileInfo(dsfile[0]).absolutePath() + "/../assets";
+        const bool fullscreen = options->fullscreen, bootOption = options->boot;
+        auto bootGame = [=]() {
+            QStringList ironRom = dsfile;
+            bool ironBoot = bootOption;
+            if (!ironBundle.isEmpty() && FirstStart::Ready(emuDirectory, ironBundle))
+            {
+                ironRom = {FirstStart::RomPath(emuDirectory)};
+                ironBoot = true;
+            }
+            else if (!ironBundle.isEmpty())
+            {
+                auto* first = new FirstStart(emuDirectory, ironBundle, win);
+                QObject::connect(first, &FirstStart::ready, win, [win](const QString& rom) { win->preloadROMs({rom}, {}, true); });
+            }
 #ifdef __ANDROID__
-        else if (ironRom.isEmpty() && QFile::exists(emuDirectory + "/build/Duotone.nds"))   // (a developer's push)
-        {
-            ironRom = {emuDirectory + "/build/Duotone.nds"};
-            ironBoot = true;
-        }
-        win->preloadROMs(ironRom, gbafile, ironBoot);
-        win->showFullScreen();   // hides Android's status and navigation bars
+            else if (ironRom.isEmpty() && QFile::exists(emuDirectory + "/build/Duotone.nds"))   // (a developer's push)
+            {
+                ironRom = {emuDirectory + "/build/Duotone.nds"};
+                ironBoot = true;
+            }
+            win->preloadROMs(ironRom, gbafile, ironBoot);
 #else
-        win->preloadROMs(ironRom, gbafile, ironBoot);
-        // Duotone co-op on one machine (make coop-play): a second player in a second window
-        // of this melonDS, with the same ROM; it saves to <ROM>.sav.2 (melonDS's own rule for a
-        // second instance), so the two saves stay apart
-        if (qEnvironmentVariableIsSet("IRON_COOP_PAIR") && !dsfile.isEmpty() && createEmuInstance())
-        {
-            MainWindow* win2 = emuInstances[1]->getMainWindow();
-            win2->preloadROMs(dsfile, {}, true);
-            win2->move(win->x() + win->width() / 2 + 40, win->y() + 40);   // offset so both are visible
-        }
+            win->preloadROMs(ironRom, gbafile, ironBoot);
+            // Duotone co-op on one machine (make coop-play): a second player in a second window
+            // of this melonDS, with the same ROM; it saves to <ROM>.sav.2 (melonDS's own rule for a
+            // second instance), so the two saves stay apart
+            if (qEnvironmentVariableIsSet("IRON_COOP_PAIR") && !dsfile.isEmpty() && createEmuInstance())
+            {
+                MainWindow* win2 = emuInstances[1]->getMainWindow();
+                win2->preloadROMs(dsfile, {}, true);
+                win2->move(win->x() + win->width() / 2 + 40, win->y() + 40);   // offset so both are visible
+            }
 #endif
-
-        if (options->fullscreen)
-            win->toggleFullscreen();
+            if (fullscreen) win->toggleFullscreen();
+        };
+#ifdef __ANDROID__
+        win->showFullScreen();   // hides Android's status and navigation bars
+#endif
+        // the "Something went wrong" screen, one page at a time (ReportOffers): a game's crash or
+        // freeze while it runs (IronDebug::Watch) comes over the game, the emulator paused until the
+        // last page closes
+        auto* offers = new ReportOffers(win, emuDirectory, fontDir);
+        CrashGuard::SetOfferHandler([offers](const std::string& folder, const std::string& kind) {
+            // (its body catches everything; clang-tidy still flags the lambda Qt moves into the event)
+            QMetaObject::invokeMethod(offers, [offers, folder, kind] {   // NOLINT(bugprone-exception-escape)
+                try
+                {
+                    offers->offer(QString::fromStdString(folder), QString::fromStdString(kind));
+                }
+                catch (...)   // (no screen: the report stays in its folder, offered at the next start)
+                {
+                    fprintf(stderr, "Duotone report page: can't show it\n");
+                }
+            }, Qt::QueuedConnection);
+        });
+        const CrashGuard::Pending pending = CrashGuard::PendingReport();
+        bool showPending = pending.any();
+#ifndef IRON_RELEASE
+        if (qEnvironmentVariable("IRON_REPORT_PAGE") == "0") showPending = false;   // (test windows: not at start)
+#endif
+        // the last run's report first: the game starts when its page closes
+        if (showPending) offers->offer(QString::fromStdString(pending.folder), QString::fromStdString(pending.kind), bootGame);
+        else bootGame();
     }
 
     int ret = melon.exec();
@@ -710,5 +753,5 @@ int main(int argc, char** argv)
     Config::Save();
 
     SDL_Quit();
-    return ret;
+    return ret;   // (crashGuard ends here: a clean quit, no report next time)
 }
