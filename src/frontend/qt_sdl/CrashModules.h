@@ -18,7 +18,9 @@
       - Mac: the handler reads dyld's own list in place (dyld_all_image_infos, every read through
         ReadSafely, as KSCrash and PLCrashReporter do); List() asks dyld's API instead, because
         reading that list from a live thread races dyld freeing an old copy of it. A Mac image's
-        range is its __TEXT segment (TextSize), in both.
+        range is its __TEXT segment (TextSize), in both; dyld itself, in neither of its lists, is
+        added to both (its header: the list's dyldImageLoadAddress, at Prepare).
+    Either writer keeps the modules.txt it had when its list finds nothing or stops half-way.
 
     GPL-3.0, like melonDS.
 */
@@ -43,6 +45,9 @@ void PutLine(CrashWrite::Line& l, std::uintptr_t start, std::uintptr_t end, cons
 // /proc/self/maps, text in, modules out: one module per file, from its first mapping's start to its
 // last one's end while its mappings follow each other (anonymous mappings between them, its .bss,
 // are passed over; another file's mapping in between makes a new line, so ranges never overlap).
+// Only code: a file none of whose mappings is executable ("r-xp") is no module (fonts, .oat data,
+// a GPU's device node, ashmem): the list stays the loaded libraries, as the loader's would be. A
+// library still starts at its first mapping (its "r--p" header), so offsets are the loader's.
 // Lines whose path isn't a file ([stack], [anon:...], [vdso], none) aren't modules. A file deleted
 // since it was mapped keeps its name: the " (deleted)" the kernel adds is taken off (the name is
 // what the build's symbols are looked up by). A line longer than the buffer is skipped whole.
@@ -67,7 +72,13 @@ private:
     bool tooLong_ = false;
     char path_[4200] = {};
     std::uintptr_t lo_ = 0, hi_ = 0;
+    bool code_ = false;   // one of the file's mappings so far is executable
 };
+
+// UTF-16 (`count` units) into UTF-8 in `out`, always NUL-ended (`cap` bytes with the NUL); a lone
+// surrogate becomes '?', a character that doesn't fit whole is left out with everything after it.
+// Returns the bytes written. Pure, no library call (the handler's Windows names; tested everywhere).
+std::size_t Utf8From16(const std::uint16_t* w, std::size_t count, char* out, std::size_t cap);
 
 // The buffers one ForEach() call works in (fixed: the handler allocates nothing). One per caller at
 // a time: the handler has its own, List() and Stamp() theirs.
@@ -88,10 +99,16 @@ struct Scratch
 // 64-bit layout), Windows' NtQueryVirtualMemory. CrashSignals::Install calls it, before any list.
 void Prepare();
 
-// Every loaded module into `sink`, without the loader (safe in the crash handler); returns how many.
+// ForEach's answer when the list stopped half-way (dyld's array freed while it was read, a read of
+// /proc/self/maps that failed): what went into the sink is not the whole list.
+constexpr int Incomplete = -1;
+
+// Every loaded module into `sink`, without the loader (safe in the crash handler); returns how many,
+// or Incomplete.
 int ForEach(Sink sink, void* ctx, Scratch& scratch);
 
-// Every loaded module's line, newline-ended: CrashGuard's modules.txt. Not for the handler.
+// Every loaded module's line, newline-ended: CrashGuard's modules.txt ("" when the list stopped
+// half-way). Not for the handler.
 std::string List();
 
 // A number that changes when a module loads or unloads (cheap: CrashGuard asks it every second and

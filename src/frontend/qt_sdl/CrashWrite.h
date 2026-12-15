@@ -1,6 +1,6 @@
 /*
-    Duotone crash reports: what the crash handler's parts share (CrashSignals, CrashModules).
-    Internal: everything here is safe in a crash handler (no allocation, no lock, no library
+    Duotone crash reports: what the crash handler's parts share (CrashSignals, CrashModules; the
+    probe pipe and ReadSafely in CrashWrite.cpp). Internal: everything here is safe in a crash handler (no allocation, no lock, no library
     formatting).
 
     GPL-3.0, like melonDS.
@@ -56,11 +56,14 @@ struct Line
     }
 };
 
+// The probe pipe ReadSafely needs (POSIX; nothing on Windows). CrashSignals::Install calls it, once,
+// outside any crash.
+void Prepare();
+
 // `size` bytes at `at` copied into `out` when they can be read, false (and nothing read) when they
-// can't: never a fault. POSIX: written through a pipe first (write() fails with EFAULT on memory
-// that isn't mapped; CrashSignals::Install makes the pipe, so false before it). Windows:
-// ReadProcessMemory on this process. Not for two threads at once on POSIX (one pipe): the
-// handler's walks only.
+// can't: never a fault. POSIX: written through the probe pipe first (write() fails with EFAULT on
+// memory that isn't mapped; false before Prepare). Windows: ReadProcessMemory on this process. Not
+// for two threads at once on POSIX (one pipe): the handler's walks only.
 bool ReadSafely(std::uintptr_t at, void* out, std::size_t size);
 }  // namespace CrashWrite
 

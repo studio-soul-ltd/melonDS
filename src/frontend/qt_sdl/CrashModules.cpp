@@ -10,6 +10,7 @@
 #include "CrashModules.h"
 
 #include <atomic>
+#include <cerrno>
 #include <cstddef>
 #include <memory>
 
@@ -71,36 +72,6 @@ struct CountedText   // (winternl.h's UNICODE_STRING, without pulling that heade
 };
 static_assert(sizeof(CountedText) <= 16, "Scratch::nameInfo keeps 16 bytes for the header");
 
-// UTF-16 to UTF-8 by hand (no library call in the handler); a lone surrogate becomes '?'
-void utf8From16(const wchar_t* w, std::size_t count, char* out, std::size_t cap)
-{
-    std::size_t n = 0;
-    for (std::size_t i = 0; i < count && n + 4 < cap; i++)
-    {
-        std::uint32_t c = std::uint16_t(w[i]);
-        if (c >= 0xD800 && c < 0xDC00 && i + 1 < count && std::uint16_t(w[i + 1]) >= 0xDC00 && std::uint16_t(w[i + 1]) < 0xE000)
-            c = 0x10000 + ((c - 0xD800) << 10) + (std::uint16_t(w[++i]) - 0xDC00);
-        else if (c >= 0xD800 && c < 0xE000)
-            c = '?';
-        if (c < 0x80) out[n++] = char(c);
-        else if (c < 0x800) { out[n++] = char(0xC0 | c >> 6); out[n++] = char(0x80 | (c & 0x3F)); }
-        else if (c < 0x10000)
-        {
-            out[n++] = char(0xE0 | c >> 12);
-            out[n++] = char(0x80 | ((c >> 6) & 0x3F));
-            out[n++] = char(0x80 | (c & 0x3F));
-        }
-        else
-        {
-            out[n++] = char(0xF0 | c >> 18);
-            out[n++] = char(0x80 | ((c >> 12) & 0x3F));
-            out[n++] = char(0x80 | ((c >> 6) & 0x3F));
-            out[n++] = char(0x80 | (c & 0x3F));
-        }
-    }
-    out[n] = 0;
-}
-
 // An image's SizeOfImage from its own PE header, 0 = not a PE image that can be read
 std::uintptr_t imageSize(std::uintptr_t base)
 {
@@ -122,8 +93,18 @@ const char* mappedFile(void* base, Scratch& s)
     SIZE_T got = 0;
     if (g_ntQueryVirtualMemory(GetCurrentProcess(), base, MemoryMappedFilenameInformation, s.nameInfo, sizeof s.nameInfo, &got) < 0)
         return s.path;
+    // the kernel's answer trusted no further than the buffer: its text inside nameInfo, its length
+    // at most what follows the header (a name too long for the buffer fails above: STATUS_BUFFER_OVERFLOW,
+    // and the line reads "?")
     const auto* text = reinterpret_cast<const CountedText*>(s.nameInfo);
-    if (text->buffer) utf8From16(text->buffer, text->length / sizeof(wchar_t), s.path, sizeof s.path);
+    const auto from = reinterpret_cast<std::uintptr_t>(text->buffer);
+    const auto lo = reinterpret_cast<std::uintptr_t>(s.nameInfo) + sizeof(CountedText);
+    const auto hi = reinterpret_cast<std::uintptr_t>(s.nameInfo) + sizeof s.nameInfo;
+    if (from < lo || from > hi) return s.path;
+    std::size_t units = text->length / 2;
+    if (units > (hi - from) / 2) units = (hi - from) / 2;
+    static_assert(sizeof(wchar_t) == sizeof(std::uint16_t), "Windows' wchar_t is UTF-16");
+    Utf8From16(reinterpret_cast<const std::uint16_t*>(text->buffer), units, s.path, sizeof s.path);
     return s.path;
 }
 
@@ -158,6 +139,8 @@ void stampImage(void* ctx, std::uintptr_t start, std::uintptr_t end, const char*
 // The Mac: dyld's images
 // ------------------------------------------------------------------------------------------------
 const dyld_all_image_infos* g_images = nullptr;   // dyld's own list (Prepare: task_info)
+std::uintptr_t g_dyld = 0;   // dyld's own header (Prepare: the list's dyldImageLoadAddress): in neither of dyld's lists
+constexpr const char* DyldPath = "/usr/lib/dyld";
 
 using Reader = bool (*)(std::uintptr_t at, void* out, std::size_t size);
 
@@ -179,12 +162,16 @@ bool sameName(const char* a, const char* b, std::size_t max)
 // An image's code: its __TEXT segment, where the header is (the addresses a stack holds). Not to its
 // last segment: in the shared cache an image's other segments lie far off, past other images, and
 // a range that wide named the wrong library. Each load command read with `read`; a command whose
-// size is 0 or runs past the header's sizeofcmds ends the search (a header written over).
+// size is 0 or runs past the header's sizeofcmds ends the search (a header written over), and so do
+// MaxLoadCommands. 0: no __TEXT found (the image isn't listed: its range would be empty).
+constexpr std::uint32_t MaxLoadCommands = 512;   // (a real image has a few dozen; a header written over, no more)
+
 std::uintptr_t TextSize(std::uintptr_t image, const mach_header_64& h, Reader read)
 {
     std::uintptr_t at = image + sizeof h;
     const std::uintptr_t end = at + h.sizeofcmds;
-    for (std::uint32_t c = 0; c < h.ncmds; c++)
+    const std::uint32_t commands = h.ncmds < MaxLoadCommands ? h.ncmds : MaxLoadCommands;
+    for (std::uint32_t c = 0; c < commands; c++)
     {
         load_command cmd{};
         if (at + sizeof cmd > end || !read(at, &cmd, sizeof cmd)) return 0;
@@ -258,6 +245,43 @@ void PutLine(CrashWrite::Line& l, std::uintptr_t start, std::uintptr_t end, cons
     l.add(*name ? name : "?");
 }
 
+std::size_t Utf8From16(const std::uint16_t* w, std::size_t count, char* out, std::size_t cap)
+{
+    if (!cap) return 0;
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < count; i++)
+    {
+        std::uint32_t c = w[i];
+        if (c >= 0xD800 && c < 0xDC00 && i + 1 < count && w[i + 1] >= 0xDC00 && w[i + 1] < 0xE000)
+            c = 0x10000 + ((c - 0xD800) << 10) + (w[++i] - 0xDC00u);
+        else if (c >= 0xD800 && c < 0xE000)
+            c = '?';
+        const std::size_t bytes = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+        if (n + bytes > cap - 1) break;   // (a character that doesn't fit whole isn't begun)
+        if (bytes == 1) out[n++] = char(c);
+        else if (bytes == 2)
+        {
+            out[n++] = char(0xC0 | c >> 6);
+            out[n++] = char(0x80 | (c & 0x3F));
+        }
+        else if (bytes == 3)
+        {
+            out[n++] = char(0xE0 | c >> 12);
+            out[n++] = char(0x80 | ((c >> 6) & 0x3F));
+            out[n++] = char(0x80 | (c & 0x3F));
+        }
+        else
+        {
+            out[n++] = char(0xF0 | c >> 18);
+            out[n++] = char(0x80 | ((c >> 12) & 0x3F));
+            out[n++] = char(0x80 | ((c >> 6) & 0x3F));
+            out[n++] = char(0x80 | (c & 0x3F));
+        }
+    }
+    out[n] = 0;
+    return n;
+}
+
 // --- MapsParser ---------------------------------------------------------------------------------
 
 void MapsParser::Reset(Sink sink, void* ctx)
@@ -269,6 +293,7 @@ void MapsParser::Reset(Sink sink, void* ctx)
     tooLong_ = false;
     path_[0] = 0;
     lo_ = hi_ = 0;
+    code_ = false;
 }
 
 void MapsParser::Feed(const char* data, std::size_t size)
@@ -298,7 +323,7 @@ int MapsParser::Finish()
 
 void MapsParser::flush()
 {
-    if (path_[0])
+    if (path_[0] && code_)
     {
         sink_(ctx_, lo_, hi_, path_);
         found_++;
@@ -314,6 +339,8 @@ void MapsParser::line()
     const std::uintptr_t start = readHex(p);
     if (*p++ != '-') return;
     const std::uintptr_t end = readHex(p);
+    while (*p == ' ') p++;
+    const bool code = p[0] && p[1] && p[2] == 'x';   // (perms: "r-xp": the third letter)
     for (int field = 0; field < 4; field++)   // perms, offset, dev, inode
     {
         while (*p == ' ') p++;
@@ -337,6 +364,7 @@ void MapsParser::line()
     if (same)
     {
         hi_ = end;
+        code_ = code_ || code;
         return;
     }
     flush();
@@ -344,6 +372,7 @@ void MapsParser::line()
     path_[len] = 0;
     lo_ = start;
     hi_ = end;
+    code_ = code;
 }
 
 // --- The platforms' lists -------------------------------------------------------------------------
@@ -359,7 +388,10 @@ void Prepare()
     mach_msg_type_number_t size = TASK_DYLD_INFO_COUNT;
     if (task_info(mach_task_self(), TASK_DYLD_INFO, reinterpret_cast<task_info_t>(&dyld), &size) == KERN_SUCCESS
         && dyld.all_image_info_format == TASK_DYLD_ALL_IMAGE_INFO_64)
+    {
         g_images = reinterpret_cast<const dyld_all_image_infos*>(dyld.all_image_info_addr);
+        g_dyld = reinterpret_cast<std::uintptr_t>(g_images->dyldImageLoadAddress);
+    }
 #endif
 }
 
@@ -384,23 +416,35 @@ int ForEach(Sink sink, void* ctx, Scratch& s)
     for (std::uint32_t i = 0; i < count; i++)
     {
         dyld_image_info info{};
-        if (!CrashWrite::ReadSafely(reinterpret_cast<std::uintptr_t>(list + i), &info, sizeof info)) break;
+        // an entry that can't be read: dyld freed the array while changing it, the list stops half-way
+        if (!CrashWrite::ReadSafely(reinterpret_cast<std::uintptr_t>(list + i), &info, sizeof info)) return Incomplete;
         const auto start = reinterpret_cast<std::uintptr_t>(info.imageLoadAddress);
         mach_header_64 h{};
         if (!start || !info.imageFilePath || !CrashWrite::ReadSafely(start, &h, sizeof h) || h.magic != MH_MAGIC_64)
             continue;
-        if (!copyText(reinterpret_cast<std::uintptr_t>(info.imageFilePath), s.path, sizeof s.path)) continue;
-        sink(ctx, start, start + TextSize(start, h, CrashWrite::ReadSafely), s.path);
+        const std::uintptr_t size = TextSize(start, h, CrashWrite::ReadSafely);
+        if (!size || !copyText(reinterpret_cast<std::uintptr_t>(info.imageFilePath), s.path, sizeof s.path)) continue;
+        sink(ctx, start, start + size, s.path);
         found++;
     }
+    mach_header_64 h{};
+    if (g_dyld && CrashWrite::ReadSafely(g_dyld, &h, sizeof h) && h.magic == MH_MAGIC_64)
+        if (const std::uintptr_t size = TextSize(g_dyld, h, CrashWrite::ReadSafely))
+        {
+            sink(ctx, g_dyld, g_dyld + size, DyldPath);
+            found++;
+        }
     return found;
 #else
     const int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
     s.maps.Reset(sink, ctx);
-    for (ssize_t got; (got = read(fd, s.chunk, sizeof s.chunk)) > 0;) s.maps.Feed(s.chunk, std::size_t(got));
+    ssize_t got;
+    while ((got = read(fd, s.chunk, sizeof s.chunk)) > 0 || (got < 0 && errno == EINTR))
+        if (got > 0) s.maps.Feed(s.chunk, std::size_t(got));
     close(fd);
-    return s.maps.Finish();
+    const int found = s.maps.Finish();
+    return got < 0 ? Incomplete : found;   // (a read that failed: the list stopped half-way)
 #endif
 }
 
@@ -415,11 +459,14 @@ std::string List()
         const char* path = _dyld_get_image_name(i);
         if (!h || !path || h->magic != MH_MAGIC_64) continue;
         const auto start = reinterpret_cast<std::uintptr_t>(h);
-        appendLine(&out, start, start + TextSize(start, *h, readPlainly), path);
+        if (const std::uintptr_t size = TextSize(start, *h, readPlainly)) appendLine(&out, start, start + size, path);
     }
+    if (g_dyld)
+        if (const std::uintptr_t size = TextSize(g_dyld, *reinterpret_cast<const mach_header_64*>(g_dyld), readPlainly))
+            appendLine(&out, g_dyld, g_dyld + size, DyldPath);
 #else
     const auto scratch = std::make_unique<Scratch>();   // (the handler's own stays its own)
-    ForEach(appendLine, &out, *scratch);
+    if (ForEach(appendLine, &out, *scratch) == Incomplete) out.clear();
 #endif
     return out;
 }

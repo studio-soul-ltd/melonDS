@@ -15,7 +15,8 @@
       - the module list (CrashModules, CrashSignals::WriteModulesNow): MapsParser on /proc/self/maps
         lines written by hand (every platform), PutLine's names; the handler's list on this
         system holds this program's own code in a line naming it and agrees with CrashGuard's;
-        a list that fails keeps the one written before, and leaves no temporary file.
+        a list that finds nothing or stops half-way keeps the one written before, and leaves no
+        temporary file; Utf8From16 (2-, 3- and 4-byte characters, lone surrogates, a cut at the end).
 
         cmake --build <build> --target duotone-report-tests && <build>/duotone-report-tests
         (Duotone: make emulator-report-test)
@@ -357,7 +358,9 @@ void testMapsParser()
         "7000100000-7000200000 r-xp 00000000 fd:05 99     /vendor/lib64/egl/libGLESv2_adreno.so (deleted)\n"
         "7ffff0000-7ffff2000 rw-p 00000000 00:00 0        [stack]\n"
         "7ffff3000-7ffff4000 r-xp 00000000 00:00 0        [vdso]\n"
-        "8000000000-8000001000 r--p 00000000 fd:05 7      /system/lib64/libc.so";   // (no newline at the end)
+        "7100000000-7100800000 r--p 00000000 fd:05 51     /system/fonts/Roboto-Regular.ttf\n"   // data: no code
+        "7200000000-7200001000 rw-s 00000000 00:0e 12     /dev/kgsl-3d0\n"                    // a GPU's device node
+        "8000000000-8000001000 r-xp 00000000 fd:05 7      /system/lib64/libc.so";   // (no newline at the end)
     const std::vector<Module> want = {
         {0x5f00000000, 0x5f00410000, lib},
         {0x7000100000, 0x7000200000, "/vendor/lib64/egl/libGLESv2_adreno.so"},
@@ -365,12 +368,13 @@ void testMapsParser()
     };
     const auto got = parseMaps(text);
     check(got == want, "maps: one module per file (its .bss passed over, from its first start to its last end), "
-                       "[anon:]/[stack]/[vdso] skipped, ' (deleted)' taken off, a last line with no newline: "
+                       "[anon:]/[stack]/[vdso] skipped, a font and a device node (no executable mapping) skipped, "
+                       "' (deleted)' taken off, a last line with no newline: "
                            + describe(got));
     check(parseMaps(text, 7) == want, "maps: the same fed 7 bytes at a time (a line cut anywhere)");
 
     // two files whose mappings interleave: three lines, no range over another's
-    const auto mixed = parseMaps("1000-2000 r-xp 0 0:0 1 /a.so\n2000-3000 r-xp 0 0:0 2 /b.so\n3000-4000 rw-p 1000 0:0 1 /a.so\n");
+    const auto mixed = parseMaps("1000-2000 r-xp 0 0:0 1 /a.so\n2000-3000 r-xp 0 0:0 2 /b.so\n3000-4000 r-xp 1000 0:0 1 /a.so\n");
     const std::vector<Module> wantMixed = {{0x1000, 0x2000, "/a.so"}, {0x2000, 0x3000, "/b.so"}, {0x3000, 0x4000, "/a.so"}};
     check(mixed == wantMixed, "maps: interleaved files make a line each time, never overlapping: " + describe(mixed));
 
@@ -382,6 +386,26 @@ void testMapsParser()
     check(edge == wantEdge, "maps: a line longer than the buffer is skipped, the next one read; a 1500-character "
                             "folder keeps its file's name: " + std::to_string(edge.size()) + " module(s)");
     check(parseMaps("").empty() && parseMaps("garbage\n\n-\n").empty(), "maps: nothing or nonsense finds no module");
+}
+
+// UTF-16 to UTF-8 by hand (the handler's Windows names)
+void testUtf8From16()
+{
+    auto conv = [](std::vector<std::uint16_t> w, std::size_t cap = 64) {
+        std::string out(cap, '\xFF');
+        const std::size_t n = CrashModules::Utf8From16(w.data(), w.size(), out.data(), cap);
+        const bool ended = out[n] == '\0';
+        return ended ? out.substr(0, n) : std::string("(no NUL)");
+    };
+    same(conv({'k', 'e', 'r', 'n', '.', 'd', 'l', 'l'}), "kern.dll", "UTF-16: ASCII");
+    same(conv({0x00E9}), "\xC3\xA9", "UTF-16: e acute, 2 bytes");
+    same(conv({0x4E2D}), "\xE4\xB8\xAD", "UTF-16: a CJK character, 3 bytes");
+    same(conv({0xD83D, 0xDE00}), "\xF0\x9F\x98\x80", "UTF-16: U+1F600 from its pair, 4 bytes");
+    same(conv({'a', 0xD83D}), "a?", "UTF-16: a lone high surrogate at the end is '?'");
+    same(conv({0xDE00, 'b'}), "?b", "UTF-16: a lone low surrogate is '?'");
+    same(conv({'a', 'b', 0x4E2D, 'c'}, 5), "ab", "UTF-16: a 3-byte character that doesn't fit whole is left out (cap 5)");
+    same(conv({'a', 'b', 0x4E2D}, 6), "ab\xE4\xB8\xAD", "UTF-16: one that just fits is kept (cap 6)");
+    same(conv({'a'}, 1), "", "UTF-16: a cap of 1 holds only the NUL");
 }
 
 // One formatter: the file's name after the last '/' or '\'; none: "?"
@@ -456,14 +480,20 @@ void testModulesNow(const fs::path& run)
                                               + std::to_string(guardLines) + " missing" + (first.empty() ? "" : ", first: " + first) + ")");
 }
 
-// A list that fails (no module found) keeps the one written before, and leaves no temporary file;
-// one that finds modules replaces it
+// A list that finds nothing, or stops half-way, keeps the one written before and leaves no temporary
+// file; a whole one replaces it
 void testModulesKeepOld(const fs::path& run)
 {
     touch(run / "modules.txt", "0x1 0x2 old\n");
     CrashSignals::WriteModulesNow([](CrashModules::Sink, void*) { return 0; });
     same(ReportFiles::Read(run / "modules.txt"), "0x1 0x2 old\n", "a list that finds nothing keeps the old one");
     check(!fs::exists(run / "modules.crash.tmp"), "and leaves no temporary file");
+    CrashSignals::WriteModulesNow([](CrashModules::Sink sink, void* ctx) {
+        sink(ctx, 0x10, 0x20, "/x/one.so");
+        return CrashModules::Incomplete;   // (stopped half-way: dyld's array freed, a read that failed)
+    });
+    same(ReportFiles::Read(run / "modules.txt"), "0x1 0x2 old\n", "a list that stops half-way keeps the old one");
+    check(!fs::exists(run / "modules.crash.tmp"), "and leaves no temporary file either");
     CrashSignals::WriteModulesNow([](CrashModules::Sink sink, void* ctx) {
         sink(ctx, 0x10, 0x20, "/x/one.so");
         return 1;
@@ -491,6 +521,7 @@ int main()
         testBlankFirmwareUser();
         testMapsParser();
         testModuleLine();
+        testUtf8From16();
         const fs::path run = root / "modules-run";
         fs::create_directories(run);
         CrashSignals::Install(run.string().c_str());   // (the handlers stay installed for the rest of the run)

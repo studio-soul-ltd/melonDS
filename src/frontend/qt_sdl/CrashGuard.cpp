@@ -101,11 +101,16 @@ void setMarker(const char* name, bool on)
     else fs::remove(g_runDir / name, ec);
 }
 
-// modules.txt, as loaded now (the stamp first: a library loading meanwhile changes it again)
+// modules.txt, as loaded now (the stamp first: a library loading meanwhile changes it again). A
+// list that finds nothing or stopped half-way ("") keeps the file and the stamp as they were (the
+// handler's rule too): the next second tries again.
 void writeModules()
 {
-    g_modulesStamp = CrashModules::Stamp();
-    ReportFiles::WriteWhole(g_runDir / "modules.txt", CrashModules::List());
+    const std::uint64_t stamp = CrashModules::Stamp();
+    const std::string list = CrashModules::List();
+    if (list.empty()) return;
+    g_modulesStamp = stamp;
+    ReportFiles::WriteWhole(g_runDir / "modules.txt", list);
 }
 
 // The watchdog's once-a-second work for the guard: the mark when it changed, the background

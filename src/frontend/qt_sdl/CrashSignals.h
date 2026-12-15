@@ -18,7 +18,8 @@
                            (CrashModules::ForEach: no loader), written beside and moved over the one
                            CrashGuard keeps (CrashModules::List, rewritten whenever a module loads),
                            so a library that crashed the moment it loaded (a GPU driver making its
-                           context) is named too; a list that fails keeps CrashGuard's
+                           context) is named too; a list that finds nothing or stops half-way keeps
+                           CrashGuard's
     so Duotone's analyze.py turns the addresses into module+offset later.
 
     Then it hands the crash on to whatever handled it before (the system's own crash report:
@@ -55,8 +56,9 @@ void NameThisThread(int which);
 // Each registered player's RAM, DTCM and registers into the run's folder now, as the handler
 // writes them (the freeze watchdog: the app is hung, its memory still readable).
 void WriteRamNow();
-// Where a module list comes from: each module into `sink`, returns how many (0: none, and the list
-// written before stays). The handler's own is CrashModules::ForEach.
+// Where a module list comes from: each module into `sink`, returns how many, or
+// CrashModules::Incomplete when it stopped half-way. Only a whole list of at least one module
+// replaces modules.txt. The handler's own is CrashModules::ForEach.
 using ModuleSource = int (*)(CrashModules::Sink sink, void* ctx);
 // modules.txt now, as the handler writes it (from `source`; nullptr: the handler's own). For tests.
 void WriteModulesNow(ModuleSource source = nullptr);

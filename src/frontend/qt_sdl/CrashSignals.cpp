@@ -2,8 +2,8 @@
     Duotone crash reports: the native crash handler (see CrashSignals.h).
 
     Everything the handlers use is set up before a crash: the run folder's path in a fixed buffer
-    (wide paths on Windows), the players' RAM slots (a sequence lock: atomics only), the scene, a
-    pipe to test memory before reading it (POSIX). In the handler only async-signal-safe calls
+    (wide paths on Windows), the players' RAM slots (a sequence lock: atomics only), the scene, the
+    probe pipe ReadSafely tests memory with (CrashWrite, POSIX). In the handler only async-signal-safe calls
     (POSIX) or plain kernel32 calls (Windows): numbers are formatted by hand, nothing is allocated,
     no lock is taken, the loader is never asked (the module list: CrashModules::ForEach, written
     last).
@@ -220,7 +220,8 @@ void writeRam()
 
 // --- The module list at crash time (Windows) ---------------------------------------------------
 // CrashModules::ForEach (the address space's images, no loader) written to modules.crash.tmp and
-// moved over modules.txt, so a list that fails half-way keeps the one CrashGuard wrote. Static
+// moved over modules.txt only when it is whole: a list that finds nothing or stops half-way
+// (CrashModules::Incomplete) keeps the one CrashGuard wrote. Static
 // paths: one writer at a time (the claim), and a stack overflow's 64 KB stays for the rest.
 wchar_t g_modTmp[1100], g_modDest[1100];
 
@@ -400,7 +401,6 @@ constexpr int CrashSignalCount = int(sizeof CrashSignalList / sizeof CrashSignal
 struct sigaction g_old[CrashSignalCount];
 struct sigaction g_oldTerm, g_oldInt;
 char g_altStack[64 * 1024];
-int g_probe[2] = {-1, -1};   // a pipe: memory written into it first is memory that can be read
 
 std::uintptr_t selfId()
 {
@@ -485,8 +485,8 @@ void writeRam()
 
 // --- The module list at crash time ---------------------------------------------------------------
 // CrashModules::ForEach (dyld's list read in place / /proc/self/maps; no loader) written to
-// modules.crash.tmp and moved over modules.txt (rename), so a list that fails half-way keeps the
-// one CrashGuard wrote.
+// modules.crash.tmp and moved over modules.txt (rename) only when it is whole: a list that finds
+// nothing or stops half-way (CrashModules::Incomplete) keeps the one CrashGuard wrote.
 void moduleToFile(void* ctx, std::uintptr_t start, std::uintptr_t end, const char* path)
 {
     Line l;
@@ -670,6 +670,7 @@ void giveSignalStack()
 
 void Install(const char* runDir)
 {
+    CrashWrite::Prepare();
     CrashModules::Prepare();
     std::size_t n = std::strlen(runDir);
     if (n >= 1000) n = 999;
@@ -686,12 +687,6 @@ void Install(const char* runDir)
     std::set_terminate(onTerminate);
     SetConsoleCtrlHandler(onConsole, TRUE);
 #else
-    if (pipe(g_probe) == 0)
-        for (int fd : g_probe)
-        {
-            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-            fcntl(fd, F_SETFD, FD_CLOEXEC);
-        }
     stack_t ss{};
     ss.ss_sp = g_altStack;
     ss.ss_size = sizeof g_altStack;
@@ -763,20 +758,3 @@ void SetRam(int instance, const void* ram, std::size_t ramSize, const void* dtcm
 
 }  // namespace CrashSignals
 
-namespace CrashWrite
-{
-bool ReadSafely(std::uintptr_t at, void* out, std::size_t size)
-{
-#ifdef _WIN32
-    SIZE_T got = 0;
-    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(at), out, size, &got) && got == size;
-#else
-    // write() into the probe pipe fails with EFAULT on memory that isn't mapped, where reading it
-    // would fault; what went in is read back out
-    const int* probe = CrashSignals::g_probe;
-    if (probe[1] < 0) return false;
-    if (write(probe[1], reinterpret_cast<const void*>(at), size) != ssize_t(size)) return false;
-    return read(probe[0], out, size) == ssize_t(size);
-#endif
-}
-}  // namespace CrashWrite
