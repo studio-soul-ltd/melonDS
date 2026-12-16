@@ -502,7 +502,12 @@ const char* AppShell::SceneName(GameScene s)
 void AppShell::writeViewMailbox(NDS* nds)
 {
     auto valid = [&](u32 a) { return Rd32(nds, a) == View::MagicA && Rd32(nds, a + 4) == View::MagicB; };
-    if (viewMailbox && !valid(viewMailbox)) viewMailbox = 0;
+    if (viewMailbox && !valid(viewMailbox))
+    {
+        viewMailbox = 0;
+        std::lock_guard<std::mutex> lock(mutex);
+        viewGiven = {};   // (lost: a reset or another ROM; the game widens to 16:9 until it's found again)
+    }
     if (!viewMailbox)
     {
         if (viewScan > 0) { viewScan--; return; }
@@ -539,12 +544,11 @@ void AppShell::writeViewMailbox(NDS* nds)
     // signed, - = left) so the player stands in the middle of the space left of our list. Written
     // only when the mailbox says it has the field (size = the whole layout, widescreen.cpp since
     // 2026-12-03): an older ROM's mailbox ends at panX, and the word there isn't ours
-    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewPanNow = 0; viewGiven = {top, 0}; menus.setAppliedPan(0); return; }
+    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewGiven = {top, 0}; menus.setAppliedPan(0); return; }
     float pan = 0;
     {
         std::lock_guard<std::mutex> lock(mutex);
         pan = inBattle || top <= 0 || top < 4.f / 3.f ? 0.f : menus.fieldPan();
-        viewPanNow = pan;
         viewGiven = {top, pan};
         menus.setAppliedPan(pan);
     }

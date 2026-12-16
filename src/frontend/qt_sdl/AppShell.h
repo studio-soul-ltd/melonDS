@@ -429,7 +429,6 @@ private:
     float topAspectShown = 0, bottomAspectShown = 0;   // setScreenAspects
     melonDS::u32 viewMailbox = 0; int viewScan = 0;     // the game's IRONVIEW mailbox (writeViewMailbox)
     FieldPlace::View viewGiven;                          // what writeViewMailbox last wrote for the top screen (lock held; topViewGiven)
-    float viewPanNow = 0;                                // the camera pan written there last (+0x24; the co-op name tag follows it)
     int menuPreHide = 0;                                 // frames the band stays hidden after X, before our menu attaches
     bool xWasDown = false;
     bool menuBandSet = false;                            // the game's band / dim under its field menu hidden (our X menu is up)
