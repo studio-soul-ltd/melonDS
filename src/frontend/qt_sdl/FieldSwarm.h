@@ -45,9 +45,6 @@ class FieldSwarm : public AppScreen
 public:
     FieldSwarm(AppShellHost& host, RouteDex& routeDex) : host(host), routeDex(routeDex) {}
 
-    // one Unown of a ring, fixed by its ring and number (FieldSwarm.cpp FlyerOf)
-    struct Flyer { double angle0, speed, radius, lift, tilt, tiltPhase, bobAmp, bobHz, bobPhase; int letter, beat; };
-
     // --- AppScreen ---
     const char* name() const override { return "swarm"; }
     void frame(const AppFrame& f) override;
@@ -58,7 +55,10 @@ public:
     QJsonObject state() const override;   // control state.swarm: zone, rings, unown, drawn, letters
 
 private:
-    struct Ring { float x = 0, z = 0, h = 0, radius = 1, lift = 1; int count = 0; bool boss = false; std::vector<Flyer> flyers; };
+    // one Unown of a ring, fixed by its ring and number (FlyerOf)
+    struct Flyer { double angle0, speed, radius, lift, tilt, tiltPhase, bobAmp, bobHz, bobPhase; int letter, beat; };
+    struct Ring { float x = 0, z = 0, h = 0, radius = 1, lift = 1; bool boss = false; std::vector<Flyer> flyers; };
+    static Flyer FlyerOf(int ring, int i, int streams);
     struct Zone { melonDS::u32 goneFlag = 0; std::vector<int> files; std::vector<Ring> rings; };
     void readFile(melonDS::NDS* nds);   // duo/swarms.json from the ROM (again only for another ROM)
 

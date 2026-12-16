@@ -66,6 +66,10 @@ bool FieldCutscene::writePending(const AppFrame& f)
 
 void FieldCutscene::frame(const AppFrame& f)
 {
+    // another ROM (or none): an answer for the last game is not this one's
+    auto* cart = f.nds->NDSCartSlot.GetCart();
+    const u8* rom = cart ? cart->GetROM() : nullptr;
+    if (rom != frameRom) { frameRom = rom; pending = None; }
     // ours ended (its last picture may still be fading into the game): only one that played to its
     // end (or was skipped) is Done; failed or stopped is a can't, so the script shows the moment
     // its own way

@@ -41,6 +41,17 @@ inline melonDS::u32 EventWork(melonDS::NDS* nds, melonDS::u32 ps)
 inline melonDS::u32 StoryVarAt(melonDS::u32 eventWork, melonDS::u32 var) { return eventWork + (var - 0x4000) * 2; }
 inline melonDS::u16 StoryVar(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 var) { return Rd16(nds, StoryVarAt(eventWork, var)); }
 inline void SetStoryVar(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 var, melonDS::u16 v) { Wr16(nds, StoryVarAt(eventWork, var), v); }
+// The player's place in tiles (x, z: a tile's middle is n + 0.5) and ground height (tiles), from
+// the field's player state `ps` (+4 / +8 / +0xC, fx32: 65536 a tile). false = not in main RAM.
+inline bool PlayerPlace(melonDS::NDS* nds, melonDS::u32 ps, float& x, float& z, float& h)
+{
+    if (!InMainRam(ps)) return false;
+    x = melonDS::s32(Rd32(nds, ps + 4)) / 65536.0f;
+    h = melonDS::s32(Rd32(nds, ps + 8)) / 65536.0f;
+    z = melonDS::s32(Rd32(nds, ps + 0xC)) / 65536.0f;
+    return true;
+}
+
 // Event flags: a bit each from the event work + 0x35E (flag f: bit f % 8 of byte f / 8).
 constexpr melonDS::u32 StoryFlagsAt = 0x35E;
 inline bool StoryFlag(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 flag) { return Rd8(nds, eventWork + StoryFlagsAt + flag / 8) >> (flag & 7) & 1; }

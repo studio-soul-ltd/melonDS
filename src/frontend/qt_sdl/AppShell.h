@@ -428,6 +428,7 @@ private:
     QTransform topScreen;                // DS top-screen pixels -> window (setTopScreen)
     float topAspectShown = 0, bottomAspectShown = 0;   // setScreenAspects
     melonDS::u32 viewMailbox = 0; int viewScan = 0;     // the game's IRONVIEW mailbox (writeViewMailbox)
+    FieldPlace::View viewGiven;                          // what writeViewMailbox last wrote for the top screen (lock held; topViewGiven)
     float viewPanNow = 0;                                // the camera pan written there last (+0x24; the co-op name tag follows it)
     int menuPreHide = 0;                                 // frames the band stays hidden after X, before our menu attaches
     bool xWasDown = false;
@@ -548,7 +549,7 @@ private:
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     const OverlayClock& clock() const override { return animClock; }
-    FieldPlace::View topViewGiven() const override { return viewMailbox ? FieldPlace::View{topAspectShown, viewPanNow} : FieldPlace::View{}; }
+    FieldPlace::View topViewGiven() const override { return viewGiven; }
     bool overField() const override;
 
     // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---

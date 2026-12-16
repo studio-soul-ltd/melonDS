@@ -18,6 +18,9 @@
     The numbers' names are the ROM's own table (duo/cutscenes.json, written by the build), so the
     number a script was built with and the name read here come from the same build.
 
+    The answer is how the opening ended (OpeningScreen::lastEnded), whatever ended it: an opening
+    started over ours from the control port (`opening play`, tests) answers for it.
+
     It draws nothing itself (the opening is the cover); it is an App screen only to run each frame
     and report control state.cutscene.
 
@@ -64,6 +67,7 @@ private:
     int answered = None;                     // 0x4082 as last read or written
     QString playingName;                     // what we play (empty: nothing)
     Answer pending = None;                   // the end's answer, not written yet (no event work that frame)
+    const melonDS::u8* frameRom = nullptr;   // the ROM of the last frame (another one drops `pending`)
     QString error;                           // why the last ask couldn't play
 };
 

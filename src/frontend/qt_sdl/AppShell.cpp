@@ -197,7 +197,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     const bool onMap = !s.inBattle && !s.battleLoaded && routeDex.inField() && !caught.shown();   // (the caught screen: still the battle's proc, CaughtScreen.h)
     // a beaten trainer leaving (Floccesy Woods / the Rift Grotto: IronLeave.h): the game's script
     // asks through story variables; the effect goes on the trainer's sprite
-    IronLeave::Frame(nds, onMap ? routeDex.playerState(nds) : 0, onMap, topViewGiven());
+    FieldPlace::View given;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        given = viewGiven;
+    }
+    IronLeave::Frame(nds, onMap ? routeDex.playerState(nds) : 0, onMap, given);
 
     // Field events (saving, menus, conversations, item use...): the game system's current event
     // (+0x18) or its event flag (+0x35, GSYS_GetEventRunningFlag). The game system sits 0xB0
@@ -505,7 +510,7 @@ void AppShell::writeViewMailbox(NDS* nds)
         u32 size = nds->MainRAMMask + 1;
         for (u32 o = 0; o + View::Size <= size; o += 4)
             if (valid(0x02000000 + o)) { viewMailbox = 0x02000000 + o; break; }
-        if (!viewMailbox) return;
+        if (!viewMailbox) { std::lock_guard<std::mutex> lock(mutex); viewGiven = {}; return; }   // (none: the game widens to 16:9)
     }
     float top, bottom;
     {
@@ -534,12 +539,13 @@ void AppShell::writeViewMailbox(NDS* nds)
     // signed, - = left) so the player stands in the middle of the space left of our list. Written
     // only when the mailbox says it has the field (size = the whole layout, widescreen.cpp since
     // 2026-12-03): an older ROM's mailbox ends at panX, and the word there isn't ours
-    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewPanNow = 0; menus.setAppliedPan(0); return; }
+    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewPanNow = 0; viewGiven = {top, 0}; menus.setAppliedPan(0); return; }
     float pan = 0;
     {
         std::lock_guard<std::mutex> lock(mutex);
         pan = inBattle || top <= 0 || top < 4.f / 3.f ? 0.f : menus.fieldPan();
         viewPanNow = pan;
+        viewGiven = {top, pan};
         menus.setAppliedPan(pan);
     }
     const s32 pv = s32(std::lround(pan * 65536.f));

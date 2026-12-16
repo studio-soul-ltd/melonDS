@@ -1,5 +1,5 @@
 /*
-    Duotone: the Unown of a boss's swarm, ready to draw (GPL-3.0, same as melonDS). Shared by the
+    Duotone: the Unown of a boss's swarm, ready to draw (GPL-3.0, same as melonDS). Owned by the
     swarm over the map (FieldSwarm.h);
     card rrzf4n77 (Playwright, 2026-12-14: "like the movie": a dense swarm streaming round in the
     dark, blue-violet, their eyes catching the light). Nothing is taken from any film: the

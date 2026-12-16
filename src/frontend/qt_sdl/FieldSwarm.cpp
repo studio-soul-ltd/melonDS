@@ -56,7 +56,9 @@ Stream StreamOf(int ring, int k)
     return s;
 }
 
-FieldSwarm::Flyer FlyerOf(int ring, int i, int streams)
+}
+
+FieldSwarm::Flyer FieldSwarm::FlyerOf(int ring, int i, int streams)
 {
     const int k = i % streams, at = i / streams;
     const Stream st = StreamOf(ring, k);
@@ -76,6 +78,8 @@ FieldSwarm::Flyer FlyerOf(int ring, int i, int streams)
     return f;
 }
 
+namespace
+{
 // one Unown as painted (sorted back to front)
 struct Drawn
 {
@@ -115,9 +119,9 @@ void FieldSwarm::readFile(NDS* nds)
             ring.h = float(r["h"].toDouble());
             ring.radius = float(r["radius"].toDouble(1));
             ring.lift = float(r["lift"].toDouble(1));
-            ring.count = std::clamp(r["count"].toInt(), 0, 200);
             ring.boss = r["boss"].toBool();
-            for (int i = 0; i < ring.count; i++)
+            const int count = std::clamp(r["count"].toInt(), 0, 200);
+            for (int i = 0; i < count; i++)
                 ring.flyers.push_back(FlyerOf(int(out.rings.size()), i, ring.boss ? BossStreams : PillarStreams));
             out.rings.push_back(ring);
         }
@@ -142,7 +146,7 @@ void FieldSwarm::frame(const AppFrame& f)
         {
             const Zone& z = it->second;
             const bool gone = z.goneFlag && StoryFlag(f.nds, ew, z.goneFlag);
-            if (!gone && FieldPlace::Player(f.nds, ps, px, pz, ph))
+            if (!gone && PlayerPlace(f.nds, ps, px, pz, ph))
             {
                 if (auto* cart = f.nds->NDSCartSlot.GetCart()) flock.load(cart->GetROM(), cart->GetROMLength(), z.files);
                 active = flock.ready();
@@ -208,7 +212,7 @@ QJsonObject FieldSwarm::state() const
     o["drawn"] = drawnCount;
     int unown = 0;
     if (auto it = zones.find(zone); it != zones.end())
-        for (const Ring& r : it->second.rings) unown += r.count;
+        for (const Ring& r : it->second.rings) unown += int(r.flyers.size());
     o["unown"] = unown;
     return o;
 }

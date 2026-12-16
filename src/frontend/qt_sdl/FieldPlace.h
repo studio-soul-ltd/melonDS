@@ -21,10 +21,6 @@
 #ifndef FIELDPLACE_H
 #define FIELDPLACE_H
 
-#include "DsRam.h"
-#include "NDS.h"
-#include "types.h"
-
 namespace FieldPlace
 {
 constexpr float HeadX = 127.5f, HeadY = 72.5f, TilePx = 13.5f, BodyDown = 6.0f, BodyPx = 26.0f, LiftPx = 12.0f;
@@ -54,17 +50,6 @@ inline void Place(float dx, float dz, float dh, const View& v, float& x, float& 
     Head(dx, dz, dh, v, x, y, persp);
     y += BodyDown * persp;
     size = BodyPx * persp;
-}
-
-// The player's place in tiles (x, z: a tile's middle is n + 0.5) and ground height (tiles), from
-// the field's player state `ps` (+4 / +8 / +0xC, fx32: 65536 a tile). false = not in main RAM.
-inline bool Player(melonDS::NDS* nds, melonDS::u32 ps, float& x, float& z, float& h)
-{
-    if (!InMainRam(ps)) return false;
-    x = melonDS::s32(Rd32(nds, ps + 4)) / 65536.0f;
-    h = melonDS::s32(Rd32(nds, ps + 8)) / 65536.0f;
-    z = melonDS::s32(Rd32(nds, ps + 0xC)) / 65536.0f;
-    return true;
 }
 }
 

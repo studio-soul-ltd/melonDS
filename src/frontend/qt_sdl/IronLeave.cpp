@@ -93,7 +93,7 @@ void Frame(NDS* nds, u32 ps, bool field, const FieldPlace::View& view)
         // the player's place in tiles (fx32: tile = >> 16), the trainer's tile middle and its
         // ground (1/16 tiles)
         float px = 0, pz = 0, ph = 0;
-        FieldPlace::Player(nds, ps, px, pz, ph);
+        PlayerPlace(nds, ps, px, pz, ph);
         const float tx = var(VarX) + 0.5f, tz = var(VarZ) + 0.5f, th = s16(var(VarH)) / 16.0f;
         Begin(style, tx - px, tz - pz, th - ph, view, "game");
     }
