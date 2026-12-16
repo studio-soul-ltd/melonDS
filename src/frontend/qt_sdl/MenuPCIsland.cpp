@@ -79,6 +79,7 @@ void PcIsland::show(MenuHost& host)
     walkStep = -1;
     card = -1;
     asked = {};   // (a new view answers from nothing)
+    away.reset();   // (asked again once this showing's picture is ready)
     PocketIsland::Start(link);
 }
 
@@ -131,6 +132,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
     std::optional<PocketIsland::Under> answered;
     std::vector<SpotOf> settle;   // automatic spots to remember (after the lock)
     const std::optional<QPointF> aim = aimPoint();
+    bool pictureReady = false;   // (the island drawn: the away card may ask the store)
     {
         QMutexLocker g(&link->lock);
         if (!layout.isEmpty())
@@ -145,6 +147,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
         }
         link->ask.faded = std::move(faded);
         const PocketIsland::Answer& a = link->answer;
+        pictureReady = a.status == PocketIsland::Status::Ready;
         // what is under the aim (the island answers each tick while asked); then the marks from it
         // (the drop's one rule, MenuPCIslandDrop.h: what is shown is what a drop there does)
         // (a machine being placed: where it would stand, and whether it fits, FactoryCards)
@@ -219,13 +222,19 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
     }
     land.tick(host, storeRevision);
     factory.tick(host, storeRevision);
+    // the away card gives way to any other card; closed, the store hears the player is looking
+    if (away.open() && (card >= 0 || land.open() || factory.open())) away.close();
+    away.tick(host, pictureReady);
     // a card that closed (by itself, a touch, or its Pokemon gone: moved, released) takes the
     // pad's focus on its buttons with it
     if (card >= 0 && !view.picked()) card = -1;
     if (focus.on == Focus::On::Button)
     {
         const int id = int(focus.n);
-        const bool shown = LandCard::owns(id) ? land.open() : FactoryCards::owns(id) ? factory.open() : card >= 0;
+        const bool shown = LandCard::owns(id)       ? land.open()
+                           : FactoryCards::owns(id) ? factory.open()
+                           : AwayCard::owns(id)     ? away.open()
+                                                    : card >= 0;
         if (!shown) focus = {};
     }
     // the carried one gone, or another in its party row (an earlier move closed the party up)
@@ -435,6 +444,11 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
                       tappable(id, r);
                       if (id != FactoryCards::Panel) target({Focus::On::Button, id}, r);
                   });
+    // "While you were away" (MenuPCIslandAway.h), in the middle of the picture above the strip
+    away.paint(p, c, t, view, safe, clear, focus.on == Focus::On::Button ? int(focus.n) : -1, keep, [&](int id, const QRectF& r) {
+        tappable(id, r);
+        if (id != AwayCard::Panel) target({Focus::On::Button, id}, r);
+    });
 
     // the pad's marker while a machine is placed: a ring, and whether it fits there
     if (factory.placing() && focus.on == Focus::On::Aim)
@@ -527,6 +541,7 @@ PcIsland::Asked PcIsland::lift(int id, QPointF at)
     if (id >= CardDetails && id <= CardRelease) { cardAct(id); return Asked::Nothing; }
     if (LandCard::owns(id)) { land.act(id, view); return Asked::Nothing; }   // (its panel's gaps: nothing)
     if (FactoryCards::owns(id)) { factoryAct(id, false); return Asked::Nothing; }
+    if (AwayCard::owns(id)) { away.act(id, view); return Asked::Nothing; }   // (its panel's gaps: nothing)
     if (id == Build) { openBuild(); return Asked::Nothing; }
     if (isStrip(id)) { tapStrip(id - StripIds); return Asked::Nothing; }
     if (id == CardPanel || id == StripPanel) return Asked::Nothing;   // (their gaps: nothing behind is tapped)
@@ -549,6 +564,7 @@ void PcIsland::closeCards()
     land.close();
     factory.close();
     factory.stopPlacing();
+    away.close();
 }
 
 void PcIsland::openBuild()
@@ -648,7 +664,7 @@ void PcIsland::walk(int dx, int dy)
 {
     // the card's buttons while it is open; while one is held, the strip and List / Leave (up
     // from the strip: the marker); else the Pokemon and the strip
-    const bool onCard = (card >= 0 || land.open() || factory.open()) && carry.is == Carry::Is::Nothing;
+    const bool onCard = (card >= 0 || land.open() || factory.open() || away.open()) && carry.is == Carry::Is::Nothing;
     const bool held = carry.is == Carry::Is::Held;
     if (held && (focus.on == Focus::On::Strip || focus.on == Focus::On::Nothing) && dy < 0)
     {
@@ -752,6 +768,7 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
         const int id = int(focus.n);
         if (LandCard::owns(id)) land.act(id, view);
         else if (FactoryCards::owns(id)) factoryAct(id, true);
+        else if (AwayCard::owns(id)) away.act(id, view);
         else if (card >= 0) { focus = {}; cardAct(id, true); }
         return Asked::Nothing;
     }
@@ -774,6 +791,12 @@ PcIsland::Asked PcIsland::back()
     if (factory.placing())
     {
         factory.stopPlacing();
+        focus = {};
+        return Asked::Nothing;
+    }
+    if (away.open())
+    {
+        away.close();
         focus = {};
         return Asked::Nothing;
     }
@@ -853,7 +876,7 @@ QJsonObject PcIsland::state() const
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"clear_rect", RectJson(clearArea)},
             {"card", card}, {"card_rect", RectJson(cardShown)}, {"land_card", land.open() ? QJsonValue(land.state(view)) : QJsonValue()},
-            {"factory", factory.state(view)}, {"fits", factory.placing() ? QJsonValue(factory.fitWords(aimed)) : QJsonValue()}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
+            {"factory", factory.state(view)}, {"away", away.state(view)}, {"fits", factory.placing() ? QJsonValue(factory.fitWords(aimed)) : QJsonValue()}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
             {"poof_waiting", !landings.empty()}, {"aim", aim ? QJsonArray{aim->x(), aim->y()} : QJsonValue()},
             {"aimed", QJsonObject{{"member", double(aimed.member)}, {"own", aimed.own}, {"place", aimed.spot.place}, {"x", aimed.spot.x}, {"z", aimed.spot.z}}},
             {"swap_with", aimPlan.pair() ? double(aimPlan.with) : -1.0}, {"swap_drawn", ids(a.swap)}, {"marker_drawn", ground(a.marker)},

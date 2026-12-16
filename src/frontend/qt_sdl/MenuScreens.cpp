@@ -1044,6 +1044,16 @@ QJsonObject MenuScreens::storeMaterials()
     return keeper ? keeper->materials() : QJsonObject{};
 }
 
+QJsonObject MenuScreens::storeAway()
+{
+    return keeper ? keeper->away() : QJsonObject{};
+}
+
+void MenuScreens::storeAwaySeen()
+{
+    if (keeper) keeper->awaySeen();
+}
+
 QJsonObject MenuScreens::storeRecommend(const QJsonObject& asked)
 {
     return keeper ? keeper->recommend(asked) : QJsonObject{};

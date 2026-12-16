@@ -128,6 +128,12 @@ public:
     // The player's Materials, for our Bag's Materials tab (duo_pocket_materials's JSON:
     // {materials, most}; they stand without the island; empty: closed). Emulator thread.
     QJsonObject materials() const;
+    // The "While you were away" card (Pocket 4c-3b branch 3): what happened since the player last
+    // looked at the island and whether the card is due (duo_pocket_away's JSON; empty: closed),
+    // and the player looking at it now (duo_pocket_away_seen: the counts start again; not a PC
+    // page change, the store is only written with the next save). Emulator thread.
+    QJsonObject away() const;
+    void awaySeen();
     // Who fits an island task (docs/POCKET_DIMENSION.md "Plan: the fit piece", D1c):
     // duo_pocket_recommend's JSON for `asked` ({"machine": N} or {"tile": [X, Z]}; empty: closed,
     // or nothing there); whether the "isn't a good fit" heads-up is due (duo_pocket_fit_tip; each

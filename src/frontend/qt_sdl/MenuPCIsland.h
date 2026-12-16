@@ -28,6 +28,10 @@
                    card (MenuPCIslandLand.h: who can clear it; piece 4c-1); on a machine: its card
                    (MenuPCIslandFactory.h: piece 4c-2; a crate's and a plant's, 4c-3b); on the
                    house: the Crate Terminal (4c-3b); anywhere else: the cards close;
+      away         (4c-3b branch 3) opening the island, the "While you were away" card when the
+                   store says it is due (MenuPCIslandAway.h: the counts since the player last
+                   looked, Collect all); while it is closed and the island shows, the store is told
+                   the player is looking;
       Build        (piece 4c-2) the top bar's button: the machines and crates on offer; one
                    chosen is placed by the next tap on cleared land (or the pad's marker and A:
                    whether it fits is said beside the marker); B stops placing;
@@ -79,6 +83,7 @@
 #include <QRectF>
 
 #include "IslandView.h"
+#include "MenuPCIslandAway.h"
 #include "MenuPCIslandDrop.h"
 #include "MenuPCIslandFactory.h"
 #include "MenuPCIslandLand.h"
@@ -167,6 +172,7 @@ public:
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
     // "member" / "strip" / "aim" / "button" / "control"), n}, clear_rect (the picture above the strip),
     // card, card_rect, land_card (LandCard::state, null when closed), factory (FactoryCards::state),
+    // away (AwayCard::state: the "While you were away" card),
     // fits (while a machine is placed by the pad: the words beside the marker), selected, selected_drawn,
     // poof_waiting, aim ([x, y] or null), aimed {member,
     // place, x, z} (under the aim), swap_with (-1: none), swap_drawn, marker_drawn ({place, x, z} or
@@ -297,6 +303,7 @@ private:
     int card = -1;                       // the card's Pokemon (store key), -1: none
     LandCard land;                       // the land's card (a tree, a rock: piece 4c-1)
     FactoryCards factory;                // Build, placing, a machine's card (piece 4c-2)
+    AwayCard away;                       // "While you were away" (4c-3b branch 3)
     Carry carry;
     Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick

@@ -258,6 +258,11 @@ public:
     // The player's Materials (PocketKeeper::materials: duo_pocket_materials's JSON, {materials,
     // most}; empty: no store), for the Bag's Materials tab. Emulator thread only.
     virtual QJsonObject storeMaterials() { return {}; }
+    // The island's "While you were away" card (PocketKeeper::away / awaySeen: duo_pocket_away's
+    // JSON, empty: no island; the player looking at the island now, so the counts start again).
+    // Emulator thread only.
+    virtual QJsonObject storeAway() { return {}; }
+    virtual void storeAwaySeen() {}
     // Who fits an island task (PocketKeeper::recommend / fitTip: duo_pocket_recommend's JSON for
     // `asked`, empty: no store; whether the "isn't a good fit" heads-up is due: each showing is a
     // store change, PcView::fitTipSeen). Emulator thread only.
@@ -493,6 +498,8 @@ public:
     QJsonObject storeObstacle(QPoint tile) override;
     QJsonObject storeFactory() override;
     QJsonObject storeMaterials() override;
+    QJsonObject storeAway() override;
+    void storeAwaySeen() override;
     QJsonObject storeRecommend(const QJsonObject& asked) override;
     bool storeFitTip() override;
     QByteArray storeWalks() override;

@@ -27,6 +27,8 @@
 #include <functional>
 #include <vector>
 
+#include "MenuPCBagMoves.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -55,6 +57,14 @@ public:
         bool enabled = true;
         std::function<void(PcView&)> choose;
     };
+
+    // Collect all's one rule (the terminal's button and the "While you were away" card's,
+    // MenuPCIslandAway.h): every item of `amounts` (the store's, as duo_pocket_factory's
+    // crates.all or duo_pocket_away's in_crates), one move each, at most a move's most;
+    // materials stay (Answer 12)
+    static std::vector<BagMove> CollectAll(const QJsonArray& amounts);
+    // whether `amounts` hold an item (Collect all has something to take)
+    static bool AnyItem(const QJsonArray& amounts);
 
     // a page over the terminal's list (Put in's, the count)
     bool shown() const { return page != Page::List; }

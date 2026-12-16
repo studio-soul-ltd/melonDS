@@ -55,6 +55,22 @@ int InBag(const PcView& view, int item)
 QString Times(const QJsonObject& amount, int count) { return QString("%1 ×%2").arg(ThingName(amount)).arg(count); }
 }  // namespace
 
+std::vector<BagMove> CratePages::CollectAll(const QJsonArray& amounts)
+{
+    std::vector<BagMove> moves;
+    for (const auto& v : amounts)
+    {
+        const QJsonObject a = v.toObject();
+        if (IsItem(a)) moves.push_back({a["id"].toInt(), std::min(a["count"].toInt(), MoveMost), BagMove::Way::Out});
+    }
+    return moves;
+}
+
+bool CratePages::AnyItem(const QJsonArray& amounts)
+{
+    return std::any_of(amounts.begin(), amounts.end(), [](const QJsonValue& v) { return IsItem(v.toObject()); });
+}
+
 bool CratePages::back()
 {
     if (page == Page::List) return false;
@@ -154,11 +170,7 @@ std::vector<CratePages::ButtonShown> CratePages::buttons(const PcView& view, con
     switch (page)
     {
     case Page::List:
-    {
-        bool items = false;
-        for (const auto& v : info["crates"].toObject()["all"].toArray()) items = items || IsItem(v.toObject());
-        return {{Button::CollectAll, "Collect all", here && items}, {Button::PutIn, "Put in", here}};
-    }
+        return {{Button::CollectAll, "Collect all", here && AnyItem(info["crates"].toObject()["all"].toArray())}, {Button::PutIn, "Put in", here}};
     case Page::Put: return {{Button::Back, "Back", true}};
     case Page::Count: break;
     }
@@ -178,15 +190,9 @@ void CratePages::press(Button b, PcView& view, const QJsonObject& info)
     {
     case Button::CollectAll:
     {
-        // every item, one move each (one line said at the end); materials stay (Answer 12)
+        // (one line said at the end of the batch)
         if (!view.cratesHere()) return;
-        std::vector<BagMove> moves;
-        for (const auto& v : info["crates"].toObject()["all"].toArray())
-        {
-            const QJsonObject a = v.toObject();
-            if (IsItem(a)) moves.push_back({a["id"].toInt(), std::min(a["count"].toInt(), MoveMost), BagMove::Way::Out});
-        }
-        view.bagMoves(moves);
+        view.bagMoves(CollectAll(info["crates"].toObject()["all"].toArray()));
         return;
     }
     case Button::PutIn:
