@@ -115,6 +115,14 @@ public:
     // the "isn't a good fit" heads-up was shown, or (`never`) Don't tell me again: the store
     // counts it (the fit piece, D1; StoreGrid::fitTipSeen)
     virtual void fitTipSeen(bool never) = 0;
+    // the island's Crate Terminal (Pocket 4c-3b branch 2): whether things may be taken out of the
+    // Crates or put in here (the player's own island, opened by the Pocket Key: Answers 11 and
+    // 13; a PC's Island button, or a visit, only looks); the Bag's items the Crates take, (item,
+    // count) in the Bag's order (PcGame::forCrates); items moved between the Crates and the Bag,
+    // one batch (PcSteps::bag: one line said at its end)
+    virtual bool cratesHere() const = 0;
+    virtual const std::vector<std::pair<int, int>>& bagForCrates() const = 0;
+    virtual void bagMoves(const std::vector<PcStore::BagMove>& moves) = 0;
     virtual void rememberSpots(const std::vector<SpotOf>& spots) = 0;
     // the Pokemon at a key (nullptr: none there)
     virtual const Mon* monAt(int key) const = 0;

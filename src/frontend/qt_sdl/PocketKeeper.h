@@ -125,6 +125,9 @@ public:
     // What the island's factory shows (duo_pocket_factory's JSON: the Materials and the Crates,
     // what can be built, the machines, the routes, who could carry; empty: closed). Emulator thread.
     QJsonObject factory() const;
+    // The player's Materials, for our Bag's Materials tab (duo_pocket_materials's JSON:
+    // {materials, most}; they stand without the island; empty: closed). Emulator thread.
+    QJsonObject materials() const;
     // Who fits an island task (docs/POCKET_DIMENSION.md "Plan: the fit piece", D1c):
     // duo_pocket_recommend's JSON for `asked` ({"machine": N} or {"tile": [X, Z]}; empty: closed,
     // or nothing there); whether the "isn't a good fit" heads-up is due (duo_pocket_fit_tip; each

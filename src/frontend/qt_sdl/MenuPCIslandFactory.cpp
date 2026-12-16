@@ -112,11 +112,25 @@ struct CardButton
     bool enabled;
 };
 
-// the Crate Terminal's buttons: Collect all and Put in, greyed till branch 2 of 4c-3b; a crate's
-// adds Move and Pick up
-std::vector<CardButton> TerminalButtons(bool crate)
+// a Crate Terminal button's hit id (CratePages::Button's, from CollectAll in its order; its Back
+// is the card's No), and back
+int HitOf(CratePages::Button b)
 {
-    std::vector<CardButton> out{{FactoryCards::CollectAll, "Collect all", false}, {FactoryCards::PutIn, "Put in", false}};
+    return b == CratePages::Button::Back ? FactoryCards::No : FactoryCards::CollectAll + int(b);
+}
+std::optional<CratePages::Button> CrateButtonOf(int hit)
+{
+    if (hit < FactoryCards::CollectAll || hit > FactoryCards::CrateConfirm) return std::nullopt;
+    return CratePages::Button(hit - FactoryCards::CollectAll);
+}
+static_assert(FactoryCards::CollectAll + int(CratePages::Button::Confirm) == FactoryCards::CrateConfirm, "the terminal's hit ids follow its buttons");
+
+// the Crate Terminal's buttons on its list (Collect all and Put in: CratePages's); a crate's adds
+// Move and Pick up
+std::vector<CardButton> TerminalButtons(const std::vector<CratePages::ButtonShown>& shown, bool crate)
+{
+    std::vector<CardButton> out;
+    for (const auto& b : shown) out.push_back({HitOf(b.which), b.label, b.enabled});
     if (crate)
     {
         out.push_back({FactoryCards::Move, "Move", true});
@@ -248,6 +262,7 @@ bool FactoryCards::back()
 {
     if (!open()) return false;
     if (fit.back()) return true;
+    if (shows == Shows::Terminal && page == Page::Main && terminal.back()) return true;
     if (cardId() >= 0 && page != Page::Main)
     {
         page = Page::Main;
@@ -364,7 +379,7 @@ QString FactoryCards::rowsTitle() const
     case Shows::Terminal:
         return page == Page::PickUp
                    ? QString("Pick up the %1? Half its cost comes back; what it holds goes to your other Crates.").arg(machineInfo()["name"].toString())
-                   : QString();
+                   : QString();   // (its list, Put in and the count say their own words: CratePages)
     case Shows::Machine: break;
     }
     const QJsonObject m = machineInfo();
@@ -418,7 +433,18 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
         }
         return out;
     }
-    if (shows != Shows::Machine) return out;   // (the Crate Terminal has no rows)
+    if (shows == Shows::Terminal)
+    {
+        // the Crate Terminal's list, or Put in's (CratePages)
+        if (page != Page::Main) return out;
+        for (CratePages::Row& r : terminal.rows(view, info))
+            out.push_back({r.label, r.enabled, [choose = std::move(r.choose)](PcView& v) {
+                               choose(v);
+                               return Acted::Done;
+                           }});
+        return out;
+    }
+    if (shows != Shows::Machine) return out;
     const QJsonObject m = machineInfo();
     // the offer (the main page's, MenuPCIslandFit.h) and the fit pages over the card (not a
     // plant's: nobody works it)
@@ -536,7 +562,20 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
         routeFirst += RoutesMax;
         return Acted::Done;
     }
-    // (Collect all and Put in are greyed: branch 2; the house's Crate Terminal has nothing else)
+    // the Crate Terminal's own buttons (and Back on its pages: the house's terminal has no machine)
+    if (shows == Shows::Terminal && page == Page::Main)
+    {
+        if (const auto b = CrateButtonOf(id))
+        {
+            terminal.press(*b, view, info);
+            return Acted::Done;
+        }
+        if (id == No && terminal.shown())
+        {
+            terminal.back();
+            return Acted::Done;
+        }
+    }
     const QJsonObject m = machineInfo();
     if (m.isEmpty()) return Acted::Nothing;
     const QString name = m["name"].toString();
@@ -699,14 +738,18 @@ void FactoryCards::layBuild(Pen& pen) const
     pen.wrapped(pen.small(), pen.t.textDim, QString("Materials in your Bag: %1").arg(Amounts(info["materials"].toArray(), "none")));
 }
 
-void FactoryCards::layTerminal(Pen& pen) const
+void FactoryCards::layTerminal(Pen& pen, const PcView& view) const
 {
-    // the Crates as one list, linked (a crate's: what it holds itself too)
+    // how full the Crates are (a crate's: what it holds itself too); its things are the rows
+    // below (CratePages), or the page over them says its words
     pen.text(pen.small(), pen.t.textDim, CratesWords(info["crates"].toObject()));
-    pen.wrapped(pen.small(), pen.t.text,
-                Amounts(info["crates"].toObject()["all"].toArray(), "Empty: cleared land, picked fruit and the machines' goods come here."));
-    if (crate) pen.wrapped(pen.small(), pen.t.textDim, QString("This crate holds: %1").arg(Amounts(machineInfo()["crate_holds"].toArray(), "nothing")));
-    pen.text(pen.small(), pen.t.textDim, "Collect all and Put in come soon.");
+    if (!terminal.shown())
+    {
+        if (info["crates"].toObject()["all"].toArray().isEmpty())
+            pen.wrapped(pen.small(), pen.t.text, "Empty: cleared land, picked fruit and the machines' goods come here.");
+        if (crate) pen.wrapped(pen.small(), pen.t.textDim, QString("This crate holds: %1").arg(Amounts(machineInfo()["crate_holds"].toArray(), "nothing")));
+    }
+    if (const QString words = terminal.words(view, info); !words.isEmpty()) pen.wrapped(pen.c.phone ? 14 : 13, pen.t.text, words);
 }
 
 void FactoryCards::layPlant(Pen& pen, const PcView& view) const
@@ -783,9 +826,11 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     // plant's, a machine's), on its main page
     const QString title = shows == Shows::Build ? QString("Build") : shows == Shows::Terminal && !crate ? QString("Crate Terminal") : m["name"].toString();
     pen.text(c.phone ? 18 : 16, t.title, title);
-    const bool main = page == Page::Main && !fit.shown();
+    // (the Crate Terminal's pages over its list, Put in's and the count: not its main page)
+    const bool terminalPage = shows == Shows::Terminal && page == Page::Main && terminal.shown();
+    const bool main = page == Page::Main && !fit.shown() && !terminalPage;
     if (shows == Shows::Build) layBuild(pen);
-    else if (shows == Shows::Terminal && main) layTerminal(pen);
+    else if (shows == Shows::Terminal && page == Page::Main) layTerminal(pen, view);
     else if (kind == CardKind::Plant && main) layPlant(pen, view);
     else if (main) layMachine(pen, view);
 
@@ -846,15 +891,27 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         // quarter of the width, from the left
         pen.y += c.u(4);
         const qreal bw = (in.width() - 3 * c.u(6)) / 4;
-        const std::vector<CardButton> buttons = shows == Shows::Terminal ? TerminalButtons(crate.has_value()) : ButtonsOf(kind, m);
+        const std::vector<CardButton> buttons = shows == Shows::Terminal ? TerminalButtons(terminal.buttons(view, info), crate.has_value()) : ButtonsOf(kind, m);
         if (buttons.empty()) return pen.y;
         for (size_t i = 0; i < buttons.size(); i++)
             pen.button(buttons[i].hit, QRectF(in.left() + qreal(i) * (bw + c.u(6)), pen.y, bw, bh), buttons[i].label,
                        buttons[i].enabled, c.phone ? 14 : 12);
         return pen.y + bh;
     }
-    // the other pages: Back (Pick up's: Pick up and Keep it; Take down's alike)
-    if (page == Page::PickUp || page == Page::TakeDown)
+    // the other pages: the Crate Terminal's (four to a row: the count's −10 −1 +1 +10, then the
+    // move and Back); Back (Pick up's: Pick up and Keep it; Take down's alike)
+    if (terminalPage)
+    {
+        const qreal bw = (in.width() - 3 * c.u(6)) / 4;
+        const std::vector<CratePages::ButtonShown> shown = terminal.buttons(view, info);
+        for (size_t i = 0; i < shown.size(); i++)
+        {
+            if (i > 0 && i % 4 == 0) pen.y += bh + gapRow;
+            const qreal x = in.left() + qreal(i % 4) * (bw + c.u(6));
+            pen.button(HitOf(shown[i].which), QRectF(x, pen.y, bw, bh), shown[i].label, shown[i].enabled, c.phone ? 14 : 12);
+        }
+    }
+    else if (page == Page::PickUp || page == Page::TakeDown)
     {
         const qreal bw = (in.width() - c.u(8)) / 2;
         pen.button(Yes, QRectF(in.left(), pen.y, bw, bh), page == Page::PickUp ? "Pick up" : "Take down", true, c.phone ? 15 : 13);
@@ -902,6 +959,7 @@ QJsonObject FactoryCards::state(const PcView& view) const
                                                             : QJsonValue();
     return {{"shows", showsJson},
             {"page", fit.allShown() ? "workers" : pages[int(page)]}, {"fit", fit.state(view)}, {"machine", double(machineShown())},
+            {"terminal", shows == Shows::Terminal ? terminal.state(view, info) : QJsonValue()},
             {"placing", placingJson}, {"materials", info["materials"]}, {"crates", info["crates"]},
             {"facts", cardId() >= 0 ? QJsonValue(machineInfo()) : QJsonValue()}, {"rows", rowsJson}, {"buttons", buttons},
             {"lines", QJsonArray::fromStringList(linesShown)},

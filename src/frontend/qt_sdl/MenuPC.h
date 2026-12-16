@@ -153,6 +153,9 @@ public:
     void stopClearing(QPoint tile) override { storeGrid.stopClearing(steps, tile); }
     void factory(const PcStore::FactoryOrder& order) override { storeGrid.factory(steps, order, message); }
     void fitTipSeen(bool never) override { storeGrid.fitTipSeen(steps, never); }
+    bool cratesHere() const override { return byKey && storeGrid.islandOpen(); }
+    const std::vector<std::pair<int, int>>& bagForCrates() const override { return game.forCrates; }
+    void bagMoves(const std::vector<PcStore::BagMove>& moves) override { steps.bag(moves); }
     std::vector<int> onTheirWay() const override { return steps.onTheirWay(); }
     void goToPage(int n) override { grid().goTo(steps, n); }
     void setOrder(PcStore::Order o) override { storeGrid.setOrder(steps, o); }

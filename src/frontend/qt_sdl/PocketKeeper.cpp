@@ -217,6 +217,13 @@ QJsonObject PocketKeeper::factory() const
     return answer ? DuoTakeJson(answer) : QJsonObject{};
 }
 
+QJsonObject PocketKeeper::materials() const
+{
+    if (!handle) return {};
+    char* answer = duo_pocket_materials(handle);
+    return answer ? DuoTakeJson(answer) : QJsonObject{};
+}
+
 QJsonObject PocketKeeper::recommend(const QJsonObject& asked) const
 {
     if (!handle) return {};

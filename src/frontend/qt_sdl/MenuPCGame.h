@@ -12,7 +12,9 @@
 #include <QString>
 #include <algorithm>
 #include <array>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "GameData.h"
@@ -124,6 +126,12 @@ struct PcGame
     bool locked = false;           // the Battle Box is locked
     u32 hand = 0;                  // PcData.hand: the one record the store steps go through (0: none published)
     u32 battleBoxAt = 0;           // the Battle Box's records (0 in mode 4)
+    // the Bag (MenuPC::readBag): each item's count in all five pockets (the Crate Terminal's
+    // moves read how many moved from it: Pocket 4c-3b branch 2, MenuPCSteps.h), and the items
+    // the Crates take, in the Bag's order (the Items, Medicine and Berries pockets, not Mail; the
+    // game also refuses an "important" one, pc_screen.h crateItem)
+    std::map<int, int> bag;
+    std::vector<std::pair<int, int>> forCrates;
 
     static int cellPlace(int box, int slot) { return box * 32 + slot; }
     // the Pokemon at a game key (MenuPCStore.h's keys < 0x506); nullptr: nobody, or not a game key
@@ -136,6 +144,7 @@ struct PcGame
         const int b = key >> 5, s = key & 31;
         return b < Boxes && s < Slots && boxes[b][s].valid ? &boxes[b][s] : nullptr;
     }
+    int bagCount(int item) const { const auto it = bag.find(item); return it == bag.end() ? 0 : it->second; }
     int monsIn(int b) const { int n = 0; for (const Mon& m : boxes[b]) n += m.valid ? 1 : 0; return n; }
     int battleBoxCount() const { int n = 0; for (const Mon& m : battleBox) n += m.valid ? 1 : 0; return n; }
     // the Battle Box has a page of its own (it is the left column in mode 4)

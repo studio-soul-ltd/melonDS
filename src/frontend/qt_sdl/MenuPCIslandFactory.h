@@ -39,8 +39,9 @@
                    best carriers, as the store ranks them);
       the Crate    (4c-3b) a tap on the house opens it; a crate's card is one too, with its
        Terminal    routes, Move and Pick up (asked first: half its cost comes back, what it holds
-                   goes to the other Crates): the Crates' things as one list (items by the game's
-                   names), "n of m kinds", Collect all and Put in greyed (branch 2);
+                   goes to the other Crates): "n of m kinds", the Crates' things as one list (a
+                   tap takes some out), Collect all and Put in (branch 2: their pages are
+                   CratePages', MenuPCIslandCrates.h);
       a plant's    (4c-3b) an Apricorn tree or a berry bush the land placed: its ripe fruit and
        card        how fast it ripens (its Place's Grow helpers), who picks it (its Place's free
                    Pokemon; the types that pick it faster). Nobody works it; no buttons.
@@ -69,6 +70,7 @@
 #include <QString>
 
 #include "IslandView.h"
+#include "MenuPCIslandCrates.h"
 #include "MenuPCIslandFit.h"
 #include "MenuScreens.h"
 
@@ -82,14 +84,16 @@ public:
     // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
     // tapped), the machine card's buttons, the rows (the offers, the workers, the destinations,
     // the carriers: what the page shows), each route's Stop
-    // (the Crate Terminal's Collect all and Put in after the route stops, 4c-3b)
+    // (the Crate Terminal's buttons after the route stops, 4c-3b: CratePages::Button's, in its
+    // order from CollectAll; its Back is No)
     enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, MoreRoutes = 48,
-                 Rows = 50, BuildOn = 58, Upgrade = 59, TakeDown = 60, RouteStops = 61, CollectAll = 65, PutIn = 66 };
+                 Rows = 50, BuildOn = 58, Upgrade = 59, TakeDown = 60, RouteStops = 61, CollectAll = 65, PutIn = 66,
+                 CrateLess10 = 67, CrateLess = 68, CrateMore = 69, CrateMore10 = 70, CrateConfirm = 71 };
     static constexpr int RowsMax = 8, RoutesMax = 4;
     static_assert(Rows + RowsMax <= BuildOn && TakeDown < RouteStops, "the rows' hit ids end before the buttons'");
     static_assert(RouteStops + RoutesMax <= CollectAll, "the route stops end before the terminal's buttons");
-    static_assert(FitPages::RowsMost <= RowsMax, "the fit pages' rows fit the card's");
-    static bool owns(int id) { return id >= Panel && id <= PutIn; }
+    static_assert(FitPages::RowsMost <= RowsMax && CratePages::RowsMost <= RowsMax, "the fit and crate pages' rows fit the card's");
+    static bool owns(int id) { return id >= Panel && id <= CrateConfirm; }
 
     // What a tap (or A) on one of its ids did: nothing, something (the card stays or closes as
     // it says), or placing began (the pad then shows its marker)
@@ -125,6 +129,7 @@ public:
         routesPainted.clear();
         routeFirst = 0;
         fit.close();
+        terminal.close();
     }
     void stopPlacing() { place = {}; }
     // B: a page back (the fit pages: to the page they came from; the others: to the machine
@@ -150,7 +155,8 @@ public:
 
     // the control port: {shows ("build" / "machine" / "terminal"), page ("main" / "workers" /
     // "want" / "from" / "where" / "carrier" / "pick_up" / "take_down"), fit (FitPages::state;
-    // null: not shown), machine (machineShown), placing ({kind, size [w, d], moved} or null),
+    // null: not shown), terminal (the Crate Terminal's CratePages::state; null: not shown),
+    // machine (machineShown), placing ({kind, size [w, d], moved} or null),
     // materials and crates (duo_pocket_factory's), facts (that machine's, as duo_pocket_factory
     // says it; null: none), rows [{hit, label, enabled, rect}],
     // buttons [{hit, label, enabled, rect}], lines [the card's text as painted], rect} (shows null
@@ -218,7 +224,7 @@ private:
               bool keep, const Tappable& tappable);
     struct Pen;
     void layBuild(Pen& pen) const;
-    void layTerminal(Pen& pen) const;
+    void layTerminal(Pen& pen, const PcView& view) const;
     void layPlant(Pen& pen, const PcView& view) const;
     void layMachine(Pen& pen, const PcView& view) const;
 
@@ -229,6 +235,7 @@ private:
     Draft draft;
     Placing place;
     FitPages fit;                 // the offer, More Pokemon, the heads-up, Recommend
+    CratePages terminal;          // the Crate Terminal's list, Put in, the count
     QPointF anchor;               // a machine card's tap (the page's pixels)
     QJsonObject info;             // duo_pocket_factory's answer (empty: not read yet)
     int askedRevision = -2;       // the store's revision when last asked (-2: ask again)

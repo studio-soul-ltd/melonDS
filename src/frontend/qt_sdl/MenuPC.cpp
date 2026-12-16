@@ -88,19 +88,27 @@ bool MenuPC::read(const MenuReader& r)
 void MenuPC::readBag(const MenuReader& r)
 {
     bagItems.clear();
+    game.bag.clear();
+    game.forCrates.clear();
     if (!MenuReader::ram(bag)) return;
-    // the pockets a Pokemon can hold from: items (0x000, 310), medicine (0x7D8, 48), berries (0x898, 64)
-    const u32 off[3] = {0x000, 0x7D8, 0x898};
-    const int pocketSlots[3] = {310, 48, 64};
-    for (int k = 0; k < 3; k++)
+    // the five pockets (MenuBag.cpp): items (0x000, 310), medicine (0x7D8, 48), TMs (0x624, 109),
+    // berries (0x898, 64), key items (0x4D8, 83)
+    const u32 off[5] = {0x000, 0x7D8, 0x624, 0x898, 0x4D8};
+    const int pocketSlots[5] = {310, 48, 109, 64, 83};
+    for (int k = 0; k < 5; k++)
     {
         std::vector<u8> raw(pocketSlots[k] * 4);
         r.read(bag + off[k], raw.data(), int(raw.size()));
+        const bool holdable = k == 0 || k == 1 || k == 3;   // (the pockets a Pokemon can hold from; the Crates take)
         for (int i = 0; i < pocketSlots[k]; i++)
         {
             const int it = R16(&raw[i * 4]), n = R16(&raw[i * 4 + 2]);
             if (it == 0 || n == 0) continue;
-            if ((it >= 137 && it <= 148) || (it >= 492 && it <= 500)) continue;   // Mail; the ones nothing can hold
+            game.bag[it] += n;
+            if (!holdable) continue;
+            const bool mail = it >= 137 && it <= 148;
+            if (!mail) game.forCrates.push_back({it, n});
+            if (mail || (it >= 492 && it <= 500)) continue;   // Mail; the ones nothing can hold
             bagItems.push_back({it, n});
         }
     }
@@ -363,6 +371,13 @@ void MenuPC::close(MenuHost& host)
 void MenuPC::refused(int why)
 {
     doneLine.clear();
+    if (steps.bagInFlight())
+    {
+        // (the Crate Terminal's move: its end says it, PcSteps::finishBag)
+        steps.refused(why);
+        redrawWanted = true;
+        return;
+    }
     if (steps.refused(why))
     {
         // a give-back refused: the hand holds the only copy (MenuPCSteps.h)

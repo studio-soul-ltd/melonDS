@@ -1039,6 +1039,11 @@ QJsonObject MenuScreens::storeFactory()
     return keeper ? keeper->factory() : QJsonObject{};
 }
 
+QJsonObject MenuScreens::storeMaterials()
+{
+    return keeper ? keeper->materials() : QJsonObject{};
+}
+
 QJsonObject MenuScreens::storeRecommend(const QJsonObject& asked)
 {
     return keeper ? keeper->recommend(asked) : QJsonObject{};

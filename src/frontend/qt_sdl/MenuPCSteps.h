@@ -14,7 +14,10 @@
                  pushed to the queue's front);
       refused()  the game refused the answer in flight: the store does nothing; a refused GiveBack
                  leaves the hand holding the only copy (handHeld: no step may write it, the page
-                 won't close).
+                 won't close); a refused Bag move's take out gets its items back.
+    Bag moves (the Crate Terminal, Pocket 4c-3b branch 2: MenuPCStore.h's StepKind::Bag): a take
+    out's store half comes first (in next(), before the game's), a put in's after; their ends are
+    said once a batch's last move has ended (Collect all is one batch).
 
     It talks to the host (MenuScreens.h) only through answer / writeRam / storeChange, and to the
     page through what finish returns (Done): MenuPC applies it.
@@ -64,8 +67,12 @@ public:
 
     void send(melonDS::u16 cmd, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0) { queue.push_back({cmd, a0, a1, a2, std::nullopt}); }
     void step(PcStore::Step st) { queue.push_back({st.cmd, st.a0, st.a1, st.a2, std::move(st)}); }
+    // the Crate Terminal's moves of items, one batch (one line said when the last has ended)
+    void bag(const std::vector<PcStore::BagMove>& moves);
+    // a Bag move is in flight (its refusal is the steps' to say: refused())
+    bool bagInFlight() const { return inFlight && inFlight->kind == PcStore::StepKind::Bag; }
     // a new opening: nothing queued or in flight, the hand free (the game clears it)
-    void restart() { queue.clear(); inFlight.reset(); confirmed = false; held = false; }
+    void restart() { queue.clear(); inFlight.reset(); confirmed = false; held = false; bagWhy = 0; }
 
     // A step queued or in flight (Close waits for them; a queued Store step doesn't count)
     bool pending() const;
@@ -93,6 +100,9 @@ public:
 
 private:
     Done finish(MenuHost& host, const PcStore::Step& st, const std::vector<u8>& handNow, bool handHolds, const StoreGrid& store, const PcGame& game);
+    // a Bag move's store half once the game's has gone through (or been refused: `why`), and its
+    // batch's line once it was the last
+    Done finishBag(MenuHost& host, const PcStore::Step& st, const PcGame& game, int why);
     void giveBack(const PcStore::Step& in, const PcGame& game, bool undo = false);
 
     std::deque<Answer> queue;
@@ -100,6 +110,7 @@ private:
     bool confirmed = false;                 // its half went through (gameDone)
     std::vector<u8> handAfter;              // the hand then
     bool held = false;                      // a give-back was refused (handHeld)
+    int bagWhy = 0;                         // the game refused the Bag move in flight (its refusal)
 };
 }  // namespace PcPage
 
