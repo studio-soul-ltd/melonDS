@@ -37,6 +37,7 @@
 #include "IronStickGame.h"
 #include "NewGameSetup.h"
 #include "PanelStyle.h"
+#include "SettingsPage.h"
 #include "MenuScroll.h"
 
 using namespace melonDS;
@@ -76,8 +77,9 @@ enum Tab : int { TabGame = 0, TabBattle, TabSound, TabVideo, TabControls, TabMor
 const char* const TabNames[TabCount] = {"Game", "Battle", "Sound", "Video", "Controls", "More"};
 const char* const TabKeys[TabCount] = {"game", "battle", "sound", "video", "controls", "more"};
 
-// More's actions: done in place, or after the menu has closed (AppShell::menuActivate's numbers)
-enum : int { MoreInPlace = -1 };
+// An Action row: done in place (the old Settings page's row, through MenuOptionsBridge::change), or
+// after the menu has closed (AppShell::menuActivate's numbers)
+enum : int { InPlace = -1 };
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 }
@@ -102,7 +104,8 @@ public:
         std::vector<int> gameValues; // segment -> the game's value
         int oldTab = -1, oldRow = -1;// a Duotone setting: the old Settings page's row
         bool toggle = false;         // (Duotone) one change flips it, whichever way
-        int page = MoreInPlace;      // (More) menuActivate's number once the menu has closed
+        int page = InPlace;          // (Action) menuActivate's number once the menu has closed, or InPlace
+        QString done;                // (Action, in place) what the page says once it's done
     };
 
     // ---- reading (emulator thread) -------------------------------------------------------------
@@ -185,6 +188,18 @@ public:
                  "Save before connecting: the game saves before the C-Gear's infrared link starts.", OptSaveBeforeIR, {"Save", "Don't"}, {1, 0});
             onOff("sprite_credits", "Hold a sprite to see its artists", "Duotone",
                   "Hold a Pokémon's sprite (summary, battle) for a card with the people who made it.", OldGame, 4, cfg.GetBool("Duotone.SpriteCredits"));
+            {
+                // Pick four's question and tutorial (PickLesson.h, card 2el81a6e): asked once a save;
+                // the shell clears the save's play bit (applySetting), so the question comes back
+                const bool taught = settings & NewGameSetup::PickFourTaught;
+                action("pick_lesson", "Show the pick-four tutorial again", "Show again",
+                       taught ? "The \"Played VGC-style battles before?\" question and its tutorial come back before your next Pick four."
+                              : "The pick-four question shows before your next Pick four already.",
+                       SettingsPage::GamePickLessonRow, InPlace, taught);
+                out.back().oldTab = OldGame;
+                out.back().note = taught ? "Duotone · the question comes back before your next pick" : "Duotone · it shows before your next pick";
+                out.back().done = "Done: the pick-four question comes back before your next Pick four.";
+            }
             locked("affixes", "Affixes and rarity", "Affixes and rarity: chosen when the game was started, kept for this save.", NewGameSetup::NoAffixes);
             locked("level_cap", "Level cap", "Level cap: chosen when the game was started, kept for this save.", NewGameSetup::NoLevelCap);
         }
@@ -214,7 +229,7 @@ public:
             // (not compiled into the player build: tools/release/check.py DEV_STRINGS)
             if (IronEngine::DevSwitches())
                 onOff("engine_battles", "Battles on the engine (developer)", "Duotone · developers",
-                      "Battles on the engine: off = the game's own battle code (developers only).", OldGame, 5,
+                      "Battles on the engine: off = the game's own battle code (developers only).", OldGame, SettingsPage::GameEngineRow,
                       cfg.GetBool("Duotone.EngineBattles"), true);
 #endif
         }
@@ -299,8 +314,10 @@ public:
         }
         else
         {
-            action("debug_report", "Debug report (for a bug report)", "Save", "Debug report: saves what happened for a bug report.", 0, MoreInPlace);
-            action("battle_log", "Battle log (the last engine battles)", "Save", "Battle log: saves the last battles on the engine.", 1, MoreInPlace);
+            action("debug_report", "Debug report (for a bug report)", "Save", "Debug report: saves what happened for a bug report.", 0, InPlace);
+            out.back().done = "Debug report saved.";
+            action("battle_log", "Battle log (the last engine battles)", "Save", "Battle log: saves the last battles on the engine.", 1, InPlace);
+            out.back().done = "Battle log saved.";
             action("credits", "Credits (sprites, code, licences)", "Open", "Credits: who made the sprites, the code and the licences.", 2,
                    MenuOptionsBridge::PageCredits);
 #ifndef IRON_RELEASE
@@ -348,10 +365,10 @@ public:
         if (!r.enabled) { message = r.help; h.redraw(); return; }
         if (r.kind == Action)
         {
-            if (r.page == MoreInPlace)
+            if (r.page == InPlace)
             {
-                if (MenuOptionsBridge::change) MenuOptionsBridge::change(OldMore, r.oldRow, 1);
-                message = r.key == "debug_report" ? "Debug report saved." : "Battle log saved.";
+                if (MenuOptionsBridge::change) MenuOptionsBridge::change(r.oldTab, r.oldRow, 1);
+                message = r.done;
                 h.redraw();
                 return;
             }

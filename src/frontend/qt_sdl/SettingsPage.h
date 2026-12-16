@@ -15,6 +15,8 @@
              4 Extra large; BattlePanel::hpScaleWanted)
              Hold a sprite to see its artists (Duotone.SpriteCredits, default on: SpriteCredits.h)
              Duotone popups (Duotone.FieldPopups, default on: FieldPopups.h; off = the game's white menus)
+             Show the pick-four tutorial again (GamePickLessonRow; card 2el81a6e): clears the save's
+             play bit, so Pick four's question (PickLesson.h) comes back; pressable once it was answered
              Battles on the engine (Duotone.EngineBattles: IronEngine::UseSetting, mode 2 / 0;
              IRON_ENGINE_BATTLES=0 / 1 in the environment wins). Engine 12 (2026-12-01): shown
              only to developers (IRON_DEV=1 / IRON_DEV_BUILD, IronEngine::DevSwitches); players
@@ -72,9 +74,11 @@ public:
 #else
     static constexpr int ControlsTouchRow = 5;
 #endif
+    // Game: "Show the pick-four tutorial again", then (developers) "Battles on the engine", the last
+    static constexpr int GamePickLessonRow = 6, GameEngineRow = 7;
     // the most rows a tab has (rowCount()): Video's FxRow + 4, Controls' ControlsTouchRow + 2 on a
-    // phone layout, More's MoreRows, Game's 7 (the developer's engine row). hits.rows' size
-    static constexpr int MaxRows = std::max({FxRow + 4, ControlsTouchRow + 2, MoreRows, 7});
+    // phone layout, More's MoreRows, Game's GameEngineRow + 1. hits.rows' size
+    static constexpr int MaxRows = std::max({FxRow + 4, ControlsTouchRow + 2, MoreRows, GameEngineRow + 1});
 
     // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
     std::function<void(int tab, int row, int dir)> change;
@@ -87,6 +91,7 @@ public:
         qreal hpScale = 1;              // the HP boxes' Auto size (Game: "Auto (Large)")
         bool rosa = false;              // the save's player is Rosa (the credit cards' colours)
         std::string romDir;             // battle_data.tsv's folder (the Credits page's data)
+        bool pickLessonAnswered = false;// the save answered Pick four's question (Game: "Show again" pressable)
     };
     std::function<Facts()> factsNow;   // (the shell's; no config yet = nothing to paint)
 
