@@ -195,7 +195,7 @@ QString RipeWords(const QJsonObject& m)
     int ripe = 0;
     for (const auto& v : m["output"].toArray()) ripe += v.toObject()["count"].toInt();
     const int alone = plant["seconds"].toInt(), now = std::max(1, plant["seconds_now"].toInt()), helpers = plant["helpers"].toInt();
-    QString words = QString("%1 of %2 ripe · one ripens every %3").arg(ripe).arg(m["holds"].toInt()).arg(Duration(now));
+    QString words = QString("%1 of %2 ripe · one ripens every %3").arg(ripe).arg(plant["holds"].toInt()).arg(Duration(now));
     if (helpers > 0)
         words += QString(" (+%1 %: %2 helper%3)").arg(qRound((double(alone) / now - 1) * 100)).arg(helpers).arg(helpers == 1 ? "" : "s");
     return words;
@@ -205,10 +205,11 @@ QString RipeWords(const QJsonObject& m)
 // it faster"
 QString PickedByWords(const QJsonObject& m)
 {
-    const QJsonValue place = m["plant"].toObject()["place"];
+    const QJsonObject plant = m["plant"].toObject();
+    const QJsonValue place = plant["place"];
     const QString by = place.isString() ? QString("Picked by the free Pokemon of the %1").arg(PcStore::placeName(place.toString()))
                                         : QString("Picked by the free Pokemon of the nearest Place");
-    const QJsonArray types = m["types"].toArray();
+    const QJsonArray types = plant["pickers"].toArray();
     return types.isEmpty() ? by : QString("%1 · %2 types pick it faster").arg(by, TypesOr(types));
 }
 }  // namespace
