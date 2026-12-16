@@ -13,8 +13,8 @@
     "Trainers who leave".)
 
     The one home of this fit: the co-op name tag (AppShell::paintCoop) and a trainer leaving
-    (IronLeave) place through it, with the View the game's 3D
-    was given (AppShellHost::topViewGiven: the IRONVIEW mailbox's shape and the X menu's pan; a
+    (IronLeave) place through it, with the View the game's 3D was given
+    (AppShellHost::topViewGiven: the IRONVIEW mailbox's shape and the X menu's pan; a
     test window gives the game 4:3, its recording stretches that to 16:9, so the window's own
     shape is not the one). Follow-up: the game's own field camera, which the IRONEFFX mailbox now
     hands over (camPos / camUp / camTarget / camMtx while the game draws its effects), read and

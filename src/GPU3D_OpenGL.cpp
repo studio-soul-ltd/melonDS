@@ -1245,18 +1245,12 @@ void GLRenderer::RenderFrame(GPU& gpu)
             seconds = DuoObjects::Seconds;
             on = DuoObjects::On;
         }
-        if (rebuild && !BuildRenderShaders(source))
+        if (rebuild)
         {
-            {
-                std::lock_guard<std::mutex> l(DuoObjects::Lock);
-                DuoObjects::Error = "the object hooks don't compile (melonDS's log has the compiler's message)";
-            }
-            BuildRenderShaders("");
-        }
-        else if (rebuild)
-        {
+            const bool built = BuildRenderShaders(source);
+            if (!built) BuildRenderShaders("");
             std::lock_guard<std::mutex> l(DuoObjects::Lock);
-            DuoObjects::Error.clear();
+            DuoObjects::Error = built ? "" : "the object hooks don't compile (melonDS's log has the compiler's message)";
         }
         for (int i = 0; i < 16; i++)
         {
