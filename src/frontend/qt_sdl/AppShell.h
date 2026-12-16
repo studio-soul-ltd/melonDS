@@ -31,6 +31,8 @@
 #include "StatTraining.h"
 #include "RouteDex.h"
 #include "PlaceBanner.h"
+#include "FieldSwarm.h"
+#include "FieldCutscene.h"
 #include "IronCoop.h"
 #include "TextUI.h"
 #include "TeamPreview.h"
@@ -402,6 +404,8 @@ public:
     QString openingAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
+    QJsonObject cutsceneState() { std::lock_guard<std::mutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
+    QJsonObject swarmState() { std::lock_guard<std::mutex> lock(mutex); return swarm.state(); }     // control state.swarm (FieldSwarm.h)
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
     // control port test_wild with list / mine: as the list's Fight / As mine buttons (fast start too)
@@ -433,7 +437,7 @@ private:
     QTransform topScreen;                // DS top-screen pixels -> window (setTopScreen)
     float topAspectShown = 0, bottomAspectShown = 0;   // setScreenAspects
     melonDS::u32 viewMailbox = 0; int viewScan = 0;     // the game's IRONVIEW mailbox (writeViewMailbox)
-    float viewPanNow = 0;                                // the camera pan written there last (+0x24; the co-op name tag follows it)
+    FieldPlace::View viewGiven;                          // what writeViewMailbox last wrote for the top screen (lock held; topViewGiven)
     int menuPreHide = 0;                                 // frames the band stays hidden after X, before our menu attaches
     bool xWasDown = false;
     bool menuBandSet = false;                            // the game's band / dim under its field menu hidden (our X menu is up)
@@ -553,6 +557,7 @@ private:
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     const OverlayClock& clock() const override { return animClock; }
+    FieldPlace::View topViewGiven() const override { return viewGiven; }
     bool overField() const override;
 
     // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
@@ -568,6 +573,8 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
+    FieldSwarm swarm{*this, routeDex};   // Unown streaming round a boss's ruin (FieldSwarm.h)
+    FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
@@ -588,6 +595,7 @@ private:
         &championBack,        // 6  Bianca's demo: the spotlight (draw only)
         &battle,              // 7  the battle panel (with its level-up card)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
+        &swarm,               // 7b Unown streaming round a boss's ruin (draw only; under the text box)
         &textBox,             // 8  the game's text windows
         &routeDexScreen,      // 9  the route Pokedex: the old NEW toast, Select + L
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
@@ -622,7 +630,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening};
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene, &swarm};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard};
 };

@@ -62,14 +62,22 @@ const char* Name(Role r);
 const char* Name(CardKind k);
 const char* Name(Status s);
 
-// A music cue from the timeline (duo_engine.h's "music": {"cue":"play", seq, fade_in} or
-// {"cue":"fade_out", secs})
+// A sound cue from the timeline (duo_engine.h's "music": {"cue":"play", seq, fade_in},
+// {"cue":"fade_out", secs} or {"cue":"cry", species})
 struct Cue
 {
-    bool play = true;
+    enum class Kind { Play, FadeOut, Cry };
+    Kind kind = Kind::Play;
+    float t = 0;       // when, in the timeline (seconds)
     QString seq;       // play: the SEQ_BGM_* name
     float secs = 0;    // play: its fade-in, fade_out: how long
+    int species = 0;   // cry: whose
+    bool music() const { return kind != Kind::Cry; }
 };
+// A cue kind's name in the timeline's JSON and the control port's state ("play", "fade_out",
+// "cry"), and back (false: a name this app doesn't know)
+const char* Name(Cue::Kind k);
+bool KindOf(const QString& name, Cue::Kind& k);
 
 // A title card showing (the words come only from the library: flyview's cards)
 struct Card

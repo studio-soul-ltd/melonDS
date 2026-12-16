@@ -258,13 +258,20 @@ void OpeningView::readState(float at, QSize size, bool playing)
     for (const auto& v : o["music"].toArray())
     {
         const QJsonObject c = v.toObject();
-        const bool play = c["cue"].toString() == "play";
-        cues.push_back({play, c["seq"].toString(), float(play ? c["fade_in"].toDouble() : c["secs"].toDouble())});
+        Opening::Cue cue;
+        if (!Opening::KindOf(c["cue"].toString(), cue.kind)) continue;   // (a cue this app doesn't know: a newer library's)
+        cue.t = float(c["t"].toDouble());
+        if (cue.kind == Opening::Cue::Kind::Play) { cue.seq = c["seq"].toString(); cue.secs = float(c["fade_in"].toDouble()); }
+        else if (cue.kind == Opening::Cue::Kind::FadeOut) cue.secs = float(c["secs"].toDouble());
+        else cue.species = c["species"].toInt();
+        cues.push_back(cue);
     }
     if (!playing)
     {
-        // (a held moment plays no music: its latest cue waits for the release)
-        if (!cues.empty()) heldCue = cues.back();
+        // (a held moment plays no sound: its latest music cue waits for the release; a cry is
+        // only ever heard at its moment)
+        for (auto it = cues.rbegin(); it != cues.rend(); ++it)
+            if (it->music()) { heldCue = *it; break; }
         cues.clear();
     }
     else if (heldCue)
@@ -306,6 +313,18 @@ const char* Name(CardKind k)
 const char* Name(Status s)
 {
     return s == Status::Playing ? "playing" : s == Status::Failed ? "failed" : "loading";
+}
+
+const char* Name(Cue::Kind k)
+{
+    return k == Cue::Kind::Play ? "play" : k == Cue::Kind::FadeOut ? "fade_out" : "cry";
+}
+
+bool KindOf(const QString& name, Cue::Kind& k)
+{
+    for (Cue::Kind each : {Cue::Kind::Play, Cue::Kind::FadeOut, Cue::Kind::Cry})
+        if (name == Name(each)) { k = each; return true; }
+    return false;
 }
 
 void Start(const std::shared_ptr<Link>& link)

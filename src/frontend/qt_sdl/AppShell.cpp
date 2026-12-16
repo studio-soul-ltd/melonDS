@@ -227,7 +227,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     const bool onMap = !s.inBattle && !s.battleLoaded && routeDex.inField() && !caught.shown();   // (the caught screen: still the battle's proc, CaughtScreen.h)
     // a beaten trainer leaving (Floccesy Woods / the Rift Grotto: IronLeave.h): the game's script
     // asks through story variables; the effect goes on the trainer's sprite
-    IronLeave::Frame(nds, onMap ? routeDex.playerState(nds) : 0, onMap, topAspectShown);
+    FieldPlace::View given;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        given = viewGiven;
+    }
+    IronLeave::Frame(nds, onMap ? routeDex.playerState(nds) : 0, onMap, given);
 
     // Field events (saving, menus, conversations, item use...): the game system's current event
     // (+0x18) or its event flag (+0x35, GSYS_GetEventRunningFlag). The game system sits 0xB0
@@ -532,7 +537,12 @@ const char* AppShell::SceneName(GameScene s)
 void AppShell::writeViewMailbox(NDS* nds)
 {
     auto valid = [&](u32 a) { return Rd32(nds, a) == View::MagicA && Rd32(nds, a + 4) == View::MagicB; };
-    if (viewMailbox && !valid(viewMailbox)) viewMailbox = 0;
+    if (viewMailbox && !valid(viewMailbox))
+    {
+        viewMailbox = 0;
+        std::lock_guard<std::mutex> lock(mutex);
+        viewGiven = {};   // (lost: a reset or another ROM; the game widens to 16:9 until it's found again)
+    }
     if (!viewMailbox)
     {
         if (viewScan > 0) { viewScan--; return; }
@@ -540,7 +550,7 @@ void AppShell::writeViewMailbox(NDS* nds)
         u32 size = nds->MainRAMMask + 1;
         for (u32 o = 0; o + View::Size <= size; o += 4)
             if (valid(0x02000000 + o)) { viewMailbox = 0x02000000 + o; break; }
-        if (!viewMailbox) return;
+        if (!viewMailbox) { std::lock_guard<std::mutex> lock(mutex); viewGiven = {}; return; }   // (none: the game widens to 16:9)
     }
     float top, bottom;
     {
@@ -569,12 +579,12 @@ void AppShell::writeViewMailbox(NDS* nds)
     // signed, - = left) so the player stands in the middle of the space left of our list. Written
     // only when the mailbox says it has the field (size = the whole layout, widescreen.cpp since
     // 2026-12-03): an older ROM's mailbox ends at panX, and the word there isn't ours
-    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewPanNow = 0; menus.setAppliedPan(0); return; }
+    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewGiven = {top, 0}; menus.setAppliedPan(0); return; }
     float pan = 0;
     {
         std::lock_guard<std::mutex> lock(mutex);
         pan = inBattle || top <= 0 || top < 4.f / 3.f ? 0.f : menus.fieldPan();
-        viewPanNow = pan;
+        viewGiven = {top, pan};
         menus.setAppliedPan(pan);
     }
     const s32 pv = s32(std::lround(pan * 65536.f));
@@ -1535,7 +1545,8 @@ void AppShell::coopConfig(std::string& address, std::string& name)
 // the rows shrink going up the screen (the camera is tilted): partner heads at offsets (3, 0),
 // (0, -3), (0, 3), (-4, -2), (5, 2) tiles were at (168, 72.5), (128, 37.5), (128, 120),
 // (77.5, 49), (200, 102.5), which x = 13.5 dx (1 + 0.037 dz), y = 13.5 dz + 0.6 dz^2 fits within
-// ~2 pixels. Maps with another camera (some interiors) put it a little off.
+// ~2 pixels. Maps with another camera (some interiors) put it a little off. The fit lives in
+// FieldPlace.h (with the X menu's pan).
 void AppShell::paintCoop(QPainter& p, const AppView& v)
 {
     const int winW = v.winW, winH = v.winH;
@@ -1543,11 +1554,8 @@ void AppShell::paintCoop(QPainter& p, const AppView& v)
     {
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
-        const qreal dx = coopTagDx, dz = coopTagDz;
-        // (measured at 16:9; the cameras widen to the shape the top screen is shown at, so a
-        // wider screen fits more tiles across: fewer DS pixels each; heights don't change)
-        const qreal across = topAspectShown > 0 ? (16.0 / 9.0) / topAspectShown : 1.0;
-        const qreal hx = 127.5 + 128.0 * viewPanNow + 13.5 * across * dx * (1 + 0.037 * dz), hy = 72.5 + 13.5 * dz + 0.6 * dz * dz;   // (+ the X menu's camera pan)
+        float hx = 0, hy = 0, persp = 1;
+        FieldPlace::Head(float(coopTagDx), float(coopTagDz), 0, topViewGiven(), hx, hy, persp);
         // DS pixels -> window through the top screen's place in the window (whatever the layout:
         // top screen only, both screens, letterboxed...); the first version assumed the top
         // screen filled the window, and the tag flew off vertically when it didn't
