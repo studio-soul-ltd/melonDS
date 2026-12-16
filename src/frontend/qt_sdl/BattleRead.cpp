@@ -1286,7 +1286,11 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
         // the partner choosing a move for their Pokemon (a move offer: docs/MOVES_SCREEN.md "Co-op")
         // says so instead, also while our game shows no message of its own
         const QString choosing = sharedLearning.isEmpty() ? QString() : QString("%1 is choosing a move for %2").arg(who, sharedLearning);
-        if (shared && IronEngine::WaitingForPartner(nds)) waitLine = choosing.isEmpty() ? QString("Waiting for %1\u2026").arg(who) : choosing;
+        // the partner in a tutorial (Pick four's, before the battle's first command: coop protocol 21)
+        // says so instead of the plain wait: in the white opening that is the wait card's line (CoopWait.h)
+        const QString lesson = sharedLesson.isEmpty() ? QString() : QString("%1 is learning %2\u2026").arg(who, sharedLesson);
+        if (shared && IronEngine::WaitingForPartner(nds))
+            waitLine = !lesson.isEmpty() ? lesson : !choosing.isEmpty() ? choosing : QString("Waiting for %1\u2026").arg(who);
         else if (shared && !choosing.isEmpty() && !s.showMessage) waitLine = choosing;
         // (state.waiting_partner: the message box's wait only; the opening's is coop_wait's)
         if (!waitLine.isEmpty() && !opening && s.mode == Hidden && !s.engineEnding)

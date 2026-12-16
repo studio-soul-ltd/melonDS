@@ -48,6 +48,9 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "GPU3D_OpenGL.h"
 #endif
 #include "IronDebug.h"
+#include "CrashNow.h"
+#include "DuoReport.h"
+#include "main.h"
 #include "IronStickGame.h"
 #include "IronEngine.h"
 #include "GameData.h"
@@ -1181,6 +1184,19 @@ namespace
 //                                        the save (for good, on the wall clock): test saves only, so
 //                                        refused unless the window has its own config folder
 //                                        (IRON_CONFIG_DIR: testapp.py's test windows)
+//   {do: "play", what, times}         -> {info}  the island's clock moved on as for what the player
+//                                        did, `times` times (1 by default): what "battle" 2 min,
+//                                        "room" 15, "gym" 30 (PocketKeeper::play; tools/debug/
+//                                        pocket_land.py: a clearing done without waiting)
+//   {do: "badges", n}                 -> {info}  the island's rules count n Gym badges (0-8; -1 = the
+//                                        game's own count again), so a test can unlock the Mine
+//                                        (duo_pocket_test_badges; tools/debug/pocket_ore.py). Test
+//                                        windows only (IRON_CONFIG_DIR); refused in release builds
+//   {do: "materials", material, count} -> {info} `count` (1-999) of material `material` (its
+//                                        catalog id: 0 Stone, 1 Iron Ore, 4 Planks, 5 Bricks...)
+//                                        put in the player's Materials as a dungeon's drops are
+//                                        (duo_pocket_test_materials; tools/debug/pocket_ore.py:
+//                                        paying for the Mine). Writes to the save: test windows only
 //   {do: "warn", bits, frames, notices, problem} -> {info}  the player's warnings as if an open
 //                                        had said `notices` and each of the next `frames` frames
 //                                        (1 by default) `bits` (PocketKeeper::warnTest;
@@ -1222,6 +1238,26 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         const QString why = inst->pocket.islandTest(c["stat"].toInt(3));
         if (!why.isEmpty()) return "the island didn't open: " + why;
     }
+    else if (what == "play")
+    {
+        const QString kind = c["what"].toString();
+        const int code = kind == "battle" ? 0 : kind == "room" ? 1 : kind == "gym" ? 2 : -1;
+        if (code < 0) return "play: what is battle, room or gym";
+        for (int i = 0; i < std::clamp(c["times"].toInt(1), 1, 48); i++)   // (a day of Gyms at most)
+            if (!inst->pocket.play(code)) return "the island's clock didn't move (no island?)";
+    }
+    else if (what == "badges")
+    {
+        if (qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty()) return "badges: test windows only (IRON_CONFIG_DIR)";
+        const QString why = inst->pocket.badgesTest(c["n"].toInt(-1));
+        if (!why.isEmpty()) return "badges: " + why;
+    }
+    else if (what == "materials")
+    {
+        if (qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty()) return "materials write to the save: test windows only (IRON_CONFIG_DIR)";
+        const QString why = inst->pocket.materialsTest(c["material"].toInt(-1), c["count"].toInt(0));
+        if (!why.isEmpty()) return "materials: " + why;
+    }
     else if (what == "warn")
     {
         if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
@@ -1230,7 +1266,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
         inst->pocket.warnTest(u32(c["bits"].toDouble()), notices, c["problem"].toString(), c["frames"].toInt(1));
     }
     else if (what != "info")
-        return "unknown pocket action (info, commit, import, link, island, warn)";
+        return "unknown pocket action (info, commit, import, link, island, play, badges, materials, warn)";
     if (!inst->pocket.isOpen()) return "no store open (no game loaded)";
     out["info"] = inst->pocket.info();
     out["warnings"] = inst->pocket.warnings().state();
@@ -2010,6 +2046,30 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             inst->fastForwardFPS = c["fps"].toDouble(240);
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "crash_now")
+        {
+            // Duotone crash reports' tests (Duotone docs/CRASH_REPORTS.md "The developer's crash now
+            // switch"; tools/debug/crash_paths.py): one way of dying, taken at the next frame or on
+            // the GUI thread. The reply comes first (the app may be gone a moment later).
+            const std::string kind = c["kind"].toString().toStdString();
+            const std::string why = CrashNow::Check(kind);
+            req->reply.set_value(why.empty() ? answer({{"kind", QString::fromStdString(kind)}}) : failure(QString::fromStdString(why)));
+            if (why.empty()) CrashNow::Queue(kind);
+        }
+        else if (cmd == "duoreport")
+        {
+            // Duotone crash reports' tests: a report folder ("dir"; default: write one now) made
+            // into a .duoreport with a note, as Send does (DuoReport.h)
+            std::string dir = c["dir"].toString().toStdString();
+            if (dir.empty()) dir = IronDebug::Report(instance, "manual", "requested by a test script");
+            DuoReport::About about{dir, c.contains("kind") ? c["kind"].toString().toStdString() : "manual",
+                                   c["note"].toString().toStdString(), emuDirectory.toStdString()};
+            std::string error;
+            const std::string path = dir.empty() ? std::string() : DuoReport::Make(about, error);
+            req->reply.set_value(path.empty() ? failure(QString::fromStdString(dir.empty() ? "no report written" : error))
+                                              : answer({{"path", QString::fromStdString(path)},
+                                                        {"summary", QString::fromStdString(DuoReport::SummaryJson(about))}}));
         }
         else if (cmd == "report")
         {

@@ -12,6 +12,37 @@
 
 namespace PcPage
 {
+// A refused store change in words: the room, the land's clearing (Pocket piece 4c-1: the card
+// offers only those who can, so these come from a drop, or a race), the factory's (4c-2: the
+// cards check first, the store again; 4c-3b: a crate picked up whose things the other Crates
+// can't take, a crate or a plant set a worker), else the store's own key
+static QString StoreRefusal(const PcStore::Step& st, const QString& why, const StoreGrid& store)
+{
+    const QString what = st.change["do"].toString();
+    if (why == "no_room" && what == "remove_machine") return "Your other Crates have no room for what it holds.";
+    if (why == "no_room") return QString("%1 has no room.").arg(store.placeLabel(st.place));
+    if (why == "locked") return "That needs another badge first.";
+    if (what == "clear")
+    {
+        if (why == "not_reached") return "Clear a way to it first.";
+        if (why == "too_many") return "Too many Pokemon are clearing already.";
+        if (why == "nothing_to_clear") return "There's nothing left to clear there.";
+    }
+    if (why == "not_cleared") return "The land there isn't cleared yet.";
+    if (why == "tile_taken") return "Something already stands there.";
+    if (why == "not_enough") return "There aren't enough materials in your Crates or your Bag.";
+    if (why == "no_such_machine") return "That machine isn't there any more.";
+    if (why == "no_such_route") return "That route isn't there any more.";
+    if (why == "bad_route") return "Nothing can be carried that way.";
+    if (why == "not_placeable") return "The land placed that: it stays where it is.";
+    if (why == "no_building") return "Nothing like that can be built there.";
+    if (why == "already_built" && what == "build_on") return "Something is built over it already.";
+    if (why == "no_job") return "Nobody works that.";
+    if (why == "no_more_steps") return "It's fully upgraded.";
+    if (why == "too_many") return what == "add_route" ? "The island has too many routes." : "The island has too many machines.";
+    return QString("That didn't work (%1).").arg(why);
+}
+
 using namespace IronMailbox::Menu;
 
 bool PcSteps::pending() const
@@ -186,7 +217,7 @@ PcSteps::Done PcSteps::finish(MenuHost& host, const PcStore::Step& st, const std
         break;
     case PcStore::StepKind::Release: say(QString("Released, but the Pocket Dimension still lists it (%1).").arg(why)); break;
     case PcStore::StepKind::Edit: say(QString("That change reached only the game's copy (%1).").arg(why)); break;
-    case PcStore::StepKind::Store: say(why == "no_room" ? QString("%1 has no room.").arg(store.placeLabel(st.place)) : QString("That didn't work (%1).").arg(why)); break;
+    case PcStore::StepKind::Store: say(StoreRefusal(st, why, store)); break;
     case PcStore::StepKind::GiveBack: break;
     }
     return d;

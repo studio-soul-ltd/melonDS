@@ -23,7 +23,10 @@
                 names the store file the commit keeps as its backup (docs/POCKET_DIMENSION.md
                 "Built: save safety", the save-safety review's L2)
       close     when the cart is ejected
-      frame     once an emulated frame (EmuThread, after IronEngine::Frame): the game's IRONPOCK
+      frame     once an emulated frame (EmuThread, after IronEngine::Frame): the island's clock
+                once a second (runClock: duo_pocket_clock, the device's clock and a timer that
+                keeps counting in sleep; the first tick of an open store and one after a long gap
+                are wakes; docs/POCKET_DIMENSION.md "Plan: piece 4c-1"), and the game's IRONPOCK
                 mailbox (duo_pocket_frame, engine/capi/src/pocket_link.rs): the Pokemon the game
                 hands over instead of a PC box go into the store, and each save asks for the
                 store's write first (the tie goes into record 3; a failed write = the game's
@@ -116,6 +119,27 @@ public:
     QJsonObject pcHead(melonDS::NDS* nds) const;
     QJsonObject pcView(melonDS::NDS* nds) const;
     QJsonObject pcChange(const QJsonObject& change);
+    // What covers tile (x, z) of the island's land and who can clear it (duo_pocket_obstacle's
+    // JSON; empty: nothing there, or closed). Emulator thread.
+    QJsonObject obstacle(int x, int z) const;
+    // What the island's factory shows (duo_pocket_factory's JSON: the Materials and the Crates,
+    // what can be built, the machines, the routes, who could carry; empty: closed). Emulator thread.
+    QJsonObject factory() const;
+    // Who fits an island task (docs/POCKET_DIMENSION.md "Plan: the fit piece", D1c):
+    // duo_pocket_recommend's JSON for `asked` ({"machine": N} or {"tile": [X, Z]}; empty: closed,
+    // or nothing there); whether the "isn't a good fit" heads-up is due (duo_pocket_fit_tip; each
+    // showing is the PC page's store change {"do":"fit_tip_seen"}). Emulator thread.
+    QJsonObject recommend(const QJsonObject& asked) const;
+    bool fitTip() const;
+    // Where every route's carrier is now (duo_pocket_island_walks's JSON, for the island view;
+    // empty: no store). Emulator thread.
+    QByteArray walks() const;
+    // How many times the island's clock has run (once a second, and for each play): the
+    // island's page asks for the walks again when it moves on (review R8). Emulator thread.
+    int clockStep() const { return clockSteps; }
+    // The island's clock moved on for what the player did (0 a battle won, 1 a dungeon room, 2 a
+    // Gym won: duo_pocket_play). False when refused (closed, an unknown `what`). Emulator thread.
+    bool play(int what);
     // The island's layout of what the store holds (duo_pocket_island_layout's JSON; empty when
     // closed): the PC page's island view (MenuPCIsland.h). Emulator thread.
     QByteArray pcIsland() const;
@@ -124,6 +148,14 @@ public:
     // Tests (the control port's `pocket` `island`): the island opened now, its first machine on
     // `stat` (0-5), as the Pocket Key will (duo_pocket_island_test); "" or why not. Emulator thread.
     QString islandTest(int stat);
+    // Tests (the control port's `pocket` `badges`): the island's rules count `badges` Gym badges
+    // (0-8; -1 the game's own count again), so a test can unlock a building
+    // (duo_pocket_test_badges); "" or why not. Emulator thread.
+    QString badgesTest(int badges);
+    // Tests (the control port's `pocket` `materials`): `count` of material `material` put in the
+    // player's Materials as a dungeon's drops are (duo_pocket_test_materials); "" or why not. Writes
+    // to the save: test windows only. Emulator thread.
+    QString materialsTest(int material, int count);
     // Tests (the control port's `pocket` `warn`): the notices as if an open had said them, and
     // `bits` as if each of the next `frames` frames' duo_pocket_frame had said them too (with
     // `problem` as the save problem's reason while the store gives none): the cases a test window
@@ -134,12 +166,18 @@ public:
     QJsonObject info() const;
 
 private:
+    int clockSteps = 0;           // see clockStep()
     // after an open: the log line, and the notices for the player (fresh: a new open of the slot)
     void opened(const char* how, bool fresh);
     void logOpened(const char* how) const;
     // the test switches put on a store just opened
     void applyTest();
+    // the island's clock, once a second (duo_pocket_clock; see frame above)
+    void runClock();
     DuoPocket* handle = nullptr;
+    // the timer's second at the last clock call (NoClock: none since the store opened)
+    static constexpr melonDS::u64 NoClock = ~melonDS::u64(0);
+    melonDS::u64 clockAt = NoClock;
     bool testServe = true;
     long long testRoomCap = -1;
     // warnTest: bits added to the next frames, and the reason they bring

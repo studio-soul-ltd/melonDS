@@ -84,6 +84,10 @@ public:
     OverlayClock& overlayClock() { return animClock; }
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
+    // Emulator thread: the game in memory is another one than before, and the emulator knows it
+    // (a save state loaded or undone, EmuInstance). Boots (power-on, any reset) frame() sees itself
+    // through AppSignal. Drops what was asked for the game before (the play bits not yet written).
+    void forgetGame();
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
     int takeOverlayRequest();
 
@@ -332,6 +336,11 @@ private:
 
     StatTraining training;               // EV mini-games (outside battle)
     TeamPreview teamPreview;             // Pick four's team preview (a Leader battle on the engine, before it starts)
+    // the save's play bits asked for (the pick-four question answered, Settings' "Show the pick-four
+    // tutorial again"), written in frame() on the emulator thread: their one writer
+    NewGameSetup::PlayBitWrites playBits;
+    bool playBitsKeptLogged = false;     // the flight recorder was told they couldn't be written yet
+    void forgetPlayBits();               // (shell lock held) another game: drop the play bits not yet written
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)

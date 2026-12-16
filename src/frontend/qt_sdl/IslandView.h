@@ -63,7 +63,30 @@ struct Under
     qint64 member = -1;
     bool own = false;
     PlaceSpot spot;
+    // what covers the land there (Pocket piece 4c-1): its tile on the land ((-1, -1): none)
+    QPoint obstacle{-1, -1};
+    bool onObstacle() const { return obstacle.x() >= 0; }
+    // the machine there (piece 4c-2: its id, -1: none), and the land's tile under the ground
+    // point ((-1, -1): off the land), whatever stands there
+    qint64 machine = -1;
+    QPoint landTile{-1, -1};
+    bool onMachine() const { return machine >= 0; }
+    // a node seen from afar, not found yet (the ore piece: an ore stone's pillar): its tile
+    // ((-1, -1): none); its card is the land's
+    QPoint node{-1, -1};
+    bool onNode() const { return node.x() >= 0; }
+    // the house (4c-3b: its tap opens the Crate Terminal)
+    bool house = false;
+    // while a machine is being placed (the Ask's `placing`): the corner it would stand at
+    // (CornerFor the land tile; (-1, -1): off the land) and whether it fits there
+    // (duo_island_can_place: Fit::Yes, or why not)
+    QPoint corner{-1, -1};
+    enum class Fit { NotAsked, Yes, OffLand, Covered, Machine, Building } fit = Fit::NotAsked;
 };
+
+// A machine `size` tiles big (its footprint as turned) placed by its middle on land tile `tile`:
+// its north-west corner (kept on the map's first row and column)
+QPoint CornerFor(QPoint tile, QSize size);
 
 // The page's requests (the gestures and the pick are taken once)
 struct Ask
@@ -71,6 +94,8 @@ struct Ask
     QSize pixels;               // the size to draw at (device pixels)
     QByteArray layout;          // duo_pocket_island_layout's JSON
     int layoutNumber = 0;       // moves on with each new layout: built again
+    QByteArray walks;           // duo_pocket_island_walks's JSON (where the carriers are now:
+    int walksNumber = 0;        // given to the island when its number moves on, and to each new one)
     QPointF pan;                // drags since the last tick (pixels; the ground under the finger follows)
     std::vector<Zoom> zooms;
     bool whole = false;         // the whole island again
@@ -78,7 +103,10 @@ struct Ask
     QPointF pickAt;             // Answer's pickNumber says it (a newer pick replaces it)
     qint64 moving = -1;         // the pick's and the aim's carried Pokemon, if on the island (its
                                 // store id: left out of the free ground's search), -1: none
-    bool aiming = false;        // a Pokemon is carried: what is under `aimAt` is answered each tick
+    QSize placing;              // a machine being placed: its footprint (tiles; empty: none), the
+    qint64 placingMoved = -1;   // one being moved (its id, left out of the check; -1: a new one):
+                                // the pick's and the aim's Under say where it would stand, and if it fits
+    bool aiming = false;        // a Pokemon carried, or a machine placed by the pad: what is under `aimAt` is answered each tick
     QPointF aimAt;              // (the finger, or the pad's marker)
     std::vector<quint32> faded; // the Pokemon drawn faded (store ids: those on their way)
     std::vector<quint32> selected;   // the Pokemon outlined in white (store ids: duo_island_select)
@@ -97,14 +125,17 @@ struct OnScreen
     int place = 0;
     QRectF rect;
     PlaceSpot spot;             // where it stands
+    QPointF foot;               // where its feet are on the land now (tiles: a carrier walking)
 };
 
 // A Place on the picture (the store's Place number; the box round its grass top, as OnScreen's:
-// clamped to the picture)
+// clamped to the picture; the box round its house, empty when not on the picture: 4c-3b, a tap
+// there opens the Crate Terminal)
 struct PlaceShown
 {
     int place = 0;
     QRectF rect;
+    QRectF house;
 };
 
 // What the view shows (published whole each tick)

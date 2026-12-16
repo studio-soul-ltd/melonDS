@@ -24,7 +24,13 @@
                    strip icon, or itself on the island): "blue means these two swap"; else a blue
                    ring on the ground marks the free spot where it would stand (duo_island_marker);
       a tap        on a Pokemon: its card beside it (its short summary, Details / To party / Move /
-                   Release; decision 2); anywhere else: the card closes;
+                   Release; decision 2); on a tree or rock with no Pokemon in front: the land's
+                   card (MenuPCIslandLand.h: who can clear it; piece 4c-1); on a machine: its card
+                   (MenuPCIslandFactory.h: piece 4c-2; a crate's and a plant's, 4c-3b); on the
+                   house: the Crate Terminal (4c-3b); anywhere else: the cards close;
+      Build        (piece 4c-2) the top bar's button: the machines and crates on offer; one
+                   chosen is placed by the next tap on cleared land (or the pad's marker and A:
+                   whether it fits is said beside the marker); B stops placing;
       the strip    the party (opened as the Battle Box: its team) along the bottom, always on
                    screen (decision 3). A drag that starts on a Pokemon (the island's or the
                    strip's) carries it; a tap on a party Pokemon picks it up (and To party with a
@@ -74,6 +80,8 @@
 
 #include "IslandView.h"
 #include "MenuPCIslandDrop.h"
+#include "MenuPCIslandFactory.h"
+#include "MenuPCIslandLand.h"
 #include "MenuPCWindow.h"
 #include "MenuScreens.h"
 
@@ -88,7 +96,7 @@ public:
     // Its hit ids (the page adds them to its own under its offset): the List button, the card's
     // buttons, the strip's six rows, the Pokemon on screen (by their place in the answer's list)
     // (the card's and the strip's panels take taps too: what is behind them isn't tapped through)
-    enum : int { List = 1, Leave = 2, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
+    enum : int { List = 1, Leave = 2, Build = 3, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
     static bool isStrip(int id) { return id >= StripIds && id < StripIds + 6; }
     // the island's two areas: its picture (the whole window, a phone's cutout included) and its
     // controls (to the window's edges; a phone: clear of its cutout), which the page's windows
@@ -154,11 +162,13 @@ public:
     int cardKey() const { return card; }
 
     // the control port's state: {area (the picture's: the whole window), status, progress, layout, frames, members [{id, key, place,
-    // rect, spot [x, z]}] (as the window painted them: their hit ids), places [{place, rect}], strip [{row,
+    // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect, house (its house's box; null: off the picture)}], strip [{row,
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
     // "member" / "strip" / "aim" / "button" / "control"), n}, clear_rect (the picture above the strip),
-    // card, card_rect, selected, selected_drawn, poof_waiting, aim ([x, y] or null), aimed {member,
+    // card, card_rect, land_card (LandCard::state, null when closed), factory (FactoryCards::state),
+    // fits (while a machine is placed by the pad: the words beside the marker), selected, selected_drawn,
+    // poof_waiting, aim ([x, y] or null), aimed {member,
     // place, x, z} (under the aim), swap_with (-1: none), swap_drawn, marker_drawn ({place, x, z} or
     // null), poofs, zoom} (the page's pixels)
     QJsonObject state() const;
@@ -196,11 +206,15 @@ private:
         int key = -1;       // the Pokemon it began on (as painted then), -1: none
         QPointF last;       // its last point (a look pans by each step)
     };
-    // The pick asked of the picture (its number: the answer says it back) and what it is for
+    // The pick asked of the picture (its number: the answer says it back) and what it is for: a
+    // card (a Pokemon's, the land's, a machine's), the carried one put down, the machine being
+    // placed put there
     struct PickAsked
     {
+        enum class For { Card, Drop, Place };
         int number = 0;     // 0: none
-        bool drop = false;  // the carried one put down there (else: a card)
+        For is = For::Card;
+        QPointF at;         // where (the page's pixels: a card opens beside it)
     };
 
     PocketIsland::Answer answerNow() const;
@@ -211,9 +225,19 @@ private:
     // what is under `at`, for a card or a put-down (tick() acts on its answer); a newer pick
     // replaces an older one (a put-down it replaces is put back). false: nothing asked (no
     // island, or no picture yet: a tap then would be answered seconds later)
-    bool pick(QPointF at, bool drop);
+    bool pick(QPointF at, PickAsked::For why);
+    // what a pick's (and the aim's) answer depends on, into the Ask (the lock held): the carried
+    // Pokemon and the machine being placed. tick() and pick() both write it, so a drag pressed and
+    // let go between two ticks is picked knowing what it carries
+    void askForPicks(PocketIsland::Ask& ask) const;
     // a card's pick in flight is forgotten (a carry began, or the pad opened another card)
-    void forgetCardPick() { if (!asked.drop) asked = {}; }
+    void forgetCardPick() { if (asked.is == PickAsked::For::Card) asked = {}; }
+    // the cards (the Pokemon's, the land's, the factory's) closed, placing stopped
+    void closeCards();
+    // a factory card's button (`byPad`: A on it; placing then shows the marker at once)
+    void factoryAct(int id, bool byPad);
+    // Build's panel, below its button (the other cards closed, placing stopped)
+    void openBuild();
     // `key` picked up (`how`: held, or dragged); false (and said) when there is none or it is on
     // its way
     bool takeUp(int key, Carry::Is how);
@@ -226,16 +250,17 @@ private:
     // ---- carrying (MenuPCIslandDrop.cpp)
     // the carried one as the drop's rule needs it (PlanDrop)
     Carried carried() const;
-    // `c` (the carry just ended) put down as `plan` says (PlanDrop's: the same rule the aim was
-    // shown with)
-    void carryOut(const Carry& c, const DropPlan& plan);
+    // `c` (the carry just ended) put down at `at` (the page's pixels) as `plan` says (PlanDrop's:
+    // the same rule the aim was shown with)
+    void carryOut(const Carry& c, const DropPlan& plan, QPointF at);
     // where the ring shows for `plan` while aiming: where the carried one would stand (an island
     // one that wouldn't move: where it stands); none: hidden (a pair, or off the Places)
     PlaceSpot markerFor(const DropPlan& plan) const;
     // the pad's walk (dx, dy) to the nearest target that way; none: the camera looks that way
     void walk(int dx, int dy);
-    // where the carried one is aimed (the page's pixels): under the dragging finger, or the pad's
-    // marker; none: not carried, or held without the marker (a tap puts it down)
+    // where the carried one (or the machine being placed) is aimed (the page's pixels): under the
+    // dragging finger, or the pad's marker; none: not carried, or held without the marker (a tap
+    // puts it down)
     std::optional<QPointF> aimPoint() const;
     // where the pad's marker starts, up from strip row `row` (as painted; empty: the middle): on
     // the nearest Place's ground (the page's pixels)
@@ -265,9 +290,13 @@ private:
     std::shared_ptr<PocketIsland::Link> link;
     int revision = -1, layoutNumber = 0;
     QByteArray shownLayout;              // the last layout asked for (the same again isn't built)
+    QByteArray shownWalks;               // the carriers' walks last sent (the same again isn't sent)
+    int walkStep = -1;                   // the island clock's step the walks were last asked at
     int pickNumber = 0;                  // the last pick's number
     PickAsked asked;                     // the pick waiting for its answer
     int card = -1;                       // the card's Pokemon (store key), -1: none
+    LandCard land;                       // the land's card (a tree, a rock: piece 4c-1)
+    FactoryCards factory;                // Build, placing, a machine's card (piece 4c-2)
     Carry carry;
     Touch touch;
     std::vector<int> ways;               // the keys on their way (PcView::onTheirWay), this tick

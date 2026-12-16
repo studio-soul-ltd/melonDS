@@ -6,6 +6,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include "IronDebug.h"
+#include "CrashGuard.h"
+#include "ReportFiles.h"
 #include "IronControl.h"
 #include <set>
 #include <functional>
@@ -54,6 +56,19 @@ void MenuPokedexCryResult(bool ok);
 #include "IRONDIRC_reader.h"
 #include "IRONVIEW_reader.h"
 #include "BattlePanelParts.h"
+
+void AppShell::forgetGame()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    forgetPlayBits();
+}
+
+void AppShell::forgetPlayBits()
+{
+    // a play bit belongs to the save it was asked in: never written into another one
+    playBits.clear();
+    playBitsKeptLogged = false;
+}
 
 void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
 {
@@ -104,7 +119,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         IronFx::SetShaderDir(romDir + "/../shaders");   // the shared shaders (shaders/README.md)
         // co-op settings: coop.txt, and coop.2.txt for a second player in this melonDS
         coopFile = romDir + (inst && inst->getInstanceID() > 0 ? "/coop." + std::to_string(inst->getInstanceID() + 1) + ".txt" : "/coop.txt");
-        IronDebug::SetReportDir(romDir + "/debug");   // problem reports (IronDebug.h)
+        IronDebug::SetReportDir(ReportFiles::ReportsDir(romDir));   // problem reports (IronDebug.h; the one reports folder)
         coop.debugId = inst ? inst->getInstanceID() : 0;
     }
     if (const uint32_t gen = duo_data_generation(); gen != dataGeneration)
@@ -116,12 +131,26 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
 
     {
-        // Pick four (Engine 14): the team preview screen while the engine's host waits for our four
+        // the game waits at power-on (and after any reset) for the app to say it's here
+        // (src/code/save/app_check.cpp); answered = a new boot: the game before it is gone
+        if (appSignal.update(nds)) forgetPlayBits();
+        // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
+        // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
+        // written): the answer is the save's play bit
         std::lock_guard<std::mutex> lock(mutex);
         teamPreview.load(romDir);
-        if (teamPreview.update(nds)) stateVersion++;
-        // the game waits at power-on (and after any reset) for the app to say it's here (src/code/save/app_check.cpp)
-        appSignal.update(nds);
+        if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
+        if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);
+        // the play bits asked for, into the settings' story variable (the save keeps them at its next
+        // save); kept until there is a game's variable to write, and the flight recorder told once
+        if (playBits.pending())
+        {
+            const bool written = playBits.write(nds, routeDex.playerState(nds));
+            if (!written && !playBitsKeptLogged)
+                IronDebug::Event(inst ? inst->getInstanceID() : 0, "settings",
+                                 "play bits not written yet (no game's story variable 0x4066): kept for a later frame");
+            playBitsKeptLogged = !written;
+        }
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
         if (newGame.update(nds, routeDex.inField())) stateVersion++;
         // Duotone's menu screens (MenuScreens.h): the game's X menu asks, we attach and draw ours
@@ -133,7 +162,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
-                                           battle.hpScaleWanted(), rosaSave, creditsRomDir};
+                                           battle.hpScaleWanted(), rosaSave, creditsRomDir,
+                                           bool(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)};
             };
         if (!tests.wild)
         {
@@ -390,6 +420,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         QString name;
         moves.offer.coopOffer(species, name);
         coop.setLearning(species, name.toStdString());
+        // the pick-four question / tutorial up here: the partner waiting for our picks says so (coop protocol 21)
+        coop.setLesson(teamPreview.lessonUp() ? CoopSession::Lesson::PickFour : CoopSession::Lesson::None);
     }
     coop.frame(nds, onMap ? routeDex.playerState(nds) : 0);
     // the gadget screens' co-op facts (the C-Gear's status, the Pal Pad's partners: MenuGadgets.h)
@@ -399,6 +431,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!cs.peers.empty()) battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
+        // the partner in a tutorial (coop protocol 21): their picks wait for it
+        battle.setPartnerLesson(cs.peers.empty() ? QString() : QString(CoopSession::LessonTopic(cs.peers[0].lesson)));
         // a room's fast forward is its host's (CoopSession::fastForward): a guest's >> is greyed
         const bool lockFF = cs.phase == CoopSession::Connected && !cs.host && !cs.room.empty();
         if (battle.setFastForwardLocked(lockFF)) stateVersion++;
@@ -471,6 +505,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     else if (pselBottom) facts.scene = GameScene::StarterScene;
     else if (facts.battleLoaded) facts.scene = GameScene::BattleIntro;
     else facts.scene = facts.field ? GameScene::Field : GameScene::Other;
+    CrashGuard::SetScene(SceneWord(facts.scene));   // (what a crash report says the game was doing)
     fieldSteps(nds);
     noteScreenFacts();
     // open implies shown: a round menu hidden while open (a faint's game screen in battle, the
@@ -719,7 +754,15 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
-    if (tab == 2 && row == 6)   // battles on the engine (developers only: IronEngine::DevSwitches)
+    if (tab == 2 && row == SettingsPage::GamePickLessonRow)   // Pick four's question again (PickLesson.h): the save's play bit cleared
+    {
+        // (only once answered: a save is known then; the old page calls for its greyed rows too)
+        if (!(playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) return;
+        playBits.ask(NewGameSetup::PickFourTaught, false);
+        stateVersion++;
+        return;
+    }
+    if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
         cfg.SetBool("Duotone.EngineBattles", on);

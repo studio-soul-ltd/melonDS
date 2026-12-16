@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Duotone crash reports: the share sheet's files (DuotoneReports.share). Only the reports folder,
+     <data folder>/build/debug (ReportFiles::ReportsDir: where IronDebug's reports and a dead run's
+     report folders, and their .duoreport, live), nothing else. -->
+<paths>
+    <external-files-path name="reports" path="build/debug/" />
+</paths>

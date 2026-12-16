@@ -211,7 +211,28 @@ u32 NewGameSetup::SettingsAddress(NDS* nds, u32 ps)
 u16 NewGameSetup::CurrentSettings(NDS* nds, u32 ps)
 {
     const u32 a = SettingsAddress(nds, ps);
-    return a ? Rd16(nds, a) : 0;
+    u16 bits = a ? Rd16(nds, a) : 0;
+    if (!InRAM(ps)) return bits;
+    if (const u32 ew = EventWork(nds, ps)) bits = u16((bits & ~Play) | (StoryVar(nds, ew, SettingsVar) & Play));
+    return bits;
+}
+
+void NewGameSetup::PlayBitWrites::ask(u16 bits, bool turnOn)
+{
+    bits &= Play;   // (never a bit the new-game page chose)
+    if (turnOn) { on |= bits; off &= u16(~bits); }
+    else { off |= bits; on &= u16(~bits); }
+}
+
+bool NewGameSetup::PlayBitWrites::write(NDS* nds, u32 ps)
+{
+    if (!pending()) return true;
+    if (!nds || !InRAM(ps)) return false;
+    const u32 ew = EventWork(nds, ps);
+    if (!ew) return false;
+    SetStoryVar(nds, ew, SettingsVar, over(StoryVar(nds, ew, SettingsVar)));
+    clear();
+    return true;
 }
 
 bool NewGameSetup::SaveRecordSettings(const unsigned char* d, size_t size, u16& bits)

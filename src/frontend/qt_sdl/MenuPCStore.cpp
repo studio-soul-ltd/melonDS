@@ -296,6 +296,46 @@ bool StoreGrid::trade(PcSteps& steps, int a, PlaceSpot atA, int b, PlaceSpot atB
     return true;
 }
 
+bool StoreGrid::clearTile(PcSteps& steps, int key, QPoint tile, const QString& what, QString& message)
+{
+    if (!PcStore::isMember(key)) { message = "Only a Pokemon living on the island can clear the land."; return false; }
+    const auto m = members.find(PcStore::memberId(key));
+    if (m == members.end()) return false;
+    if (steps.touching(m->first)) { message = QString("%1 is still on its way.").arg(monName(m->second.mon)); return false; }
+    PcStore::Step st;
+    st.id = m->first;
+    st.place = m->second.place;
+    st.change = {{"do", "clear"}, {"id", double(m->first)}, {"tile", QJsonArray{tile.x(), tile.y()}}};
+    st.done = QString("%1 is clearing the %2.").arg(monName(m->second.mon), what);
+    steps.step(std::move(st));
+    return true;
+}
+
+void StoreGrid::stopClearing(PcSteps& steps, QPoint tile) const
+{
+    PcStore::Step st;
+    st.change = {{"do", "stop_clearing"}, {"tile", QJsonArray{tile.x(), tile.y()}}};
+    st.done = "It stopped clearing.";
+    steps.step(std::move(st));
+}
+
+bool StoreGrid::factory(PcSteps& steps, const PcStore::FactoryOrder& order, QString& message)
+{
+    PcStore::Step st;
+    st.change = order.change;
+    st.done = order.done;
+    if (order.member >= 0)
+    {
+        const auto m = members.find(u32(order.member));
+        if (m == members.end()) { message = "Only a Pokemon living on the island can do that."; return false; }
+        if (steps.touching(m->first)) { message = QString("%1 is still on its way.").arg(monName(m->second.mon)); return false; }
+        st.id = m->first;
+        st.place = m->second.place;
+    }
+    steps.step(std::move(st));
+    return true;
+}
+
 void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) const
 {
     if (spots.empty()) return;
@@ -304,6 +344,14 @@ void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) 
         all.append(QJsonObject{{"id", double(s.id)}, {"place", s.spot.place}, {"spot", s.spot.json()}});
     PcStore::Step st;
     st.change = {{"do", "spots"}, {"spots", all}};
+    st.quiet = true;
+    steps.step(std::move(st));
+}
+
+void StoreGrid::fitTipSeen(PcSteps& steps, bool never) const
+{
+    PcStore::Step st;
+    st.change = {{"do", "fit_tip_seen"}, {"never", never}};
     st.quiet = true;
     steps.step(std::move(st));
 }

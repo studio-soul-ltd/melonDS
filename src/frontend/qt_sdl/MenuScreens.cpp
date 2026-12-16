@@ -1029,6 +1029,36 @@ void MenuScreens::tellHidden(const std::vector<Menu*>& before)
         if (std::find(now.begin(), now.end(), m) == now.end()) m->hidden();
 }
 
+QJsonObject MenuScreens::storeObstacle(QPoint tile)
+{
+    return keeper ? keeper->obstacle(tile.x(), tile.y()) : QJsonObject{};
+}
+
+QJsonObject MenuScreens::storeFactory()
+{
+    return keeper ? keeper->factory() : QJsonObject{};
+}
+
+QJsonObject MenuScreens::storeRecommend(const QJsonObject& asked)
+{
+    return keeper ? keeper->recommend(asked) : QJsonObject{};
+}
+
+bool MenuScreens::storeFitTip()
+{
+    return keeper && keeper->fitTip();
+}
+
+int MenuScreens::storeClockStep()
+{
+    return keeper ? keeper->clockStep() : 0;
+}
+
+QByteArray MenuScreens::storeWalks()
+{
+    return keeper ? keeper->walks() : QByteArray{};
+}
+
 QJsonObject MenuScreens::storeChange(const QJsonObject& change)
 {
     return keeper ? keeper->pcChange(change) : MenuHost::storeChange(change);

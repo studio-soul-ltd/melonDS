@@ -24,8 +24,10 @@
 class AppSignal
 {
 public:
-    // Every emulated frame: answers the game's question if it is asking.
-    void update(melonDS::NDS* nds);
+    // Every emulated frame: answers the game's question if it is asking. true = answered this
+    // frame: the game has just booted (power-on or any reset), so whatever game was in memory
+    // before is gone (AppShell::frame forgets it). Never true with IRON_APP_SIGNAL=0.
+    bool update(melonDS::NDS* nds);
 
 private:
     MailboxWatch watch;   // the live IRONBOOT (DsRam.h)
