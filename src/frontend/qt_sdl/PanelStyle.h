@@ -34,6 +34,8 @@ const QColor Bg(18, 20, 28), Panel(24, 27, 37), Card(31, 36, 48), Card2(39, 45, 
 const QColor Text(233, 236, 243), Dim(152, 161, 180), Pastel(246, 239, 233);
 const QColor Blue(110, 168, 255), Pink(255, 122, 168), Green(127, 217, 154), Amber(255, 198, 110);
 const QColor Edge(11, 13, 19);   // the logo's dark outer edge
+// Blue and Pink half and half (DuoGradient's middle): the boss swarm's violet
+const QColor Violet((110 + 255) / 2, (168 + 122) / 2, (255 + 168) / 2);
 }
 
 // The blue-to-pink line (the board's header underline, the cards' top edge).

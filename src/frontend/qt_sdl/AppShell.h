@@ -33,7 +33,6 @@
 #include "PlaceBanner.h"
 #include "FieldSwarm.h"
 #include "FieldCutscene.h"
-#include "UnownFlock.h"
 #include "IronCoop.h"
 #include "TextUI.h"
 #include "TeamPreview.h"
@@ -549,6 +548,7 @@ private:
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     const OverlayClock& clock() const override { return animClock; }
+    FieldPlace::View topViewGiven() const override { return viewMailbox ? FieldPlace::View{topAspectShown, viewPanNow} : FieldPlace::View{}; }
     bool overField() const override;
 
     // --- The list of App screens (AppScreen.h; Refactor 6b design sections 2 and 4) ---
@@ -564,8 +564,7 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
-    UnownFlock unownFlock;                  // the Unown the swarm draws (UnownFlock.h)
-    FieldSwarm swarm{*this, routeDex, unownFlock};   // Unown streaming round a boss's ruin (FieldSwarm.h)
+    FieldSwarm swarm{*this, routeDex};   // Unown streaming round a boss's ruin (FieldSwarm.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};

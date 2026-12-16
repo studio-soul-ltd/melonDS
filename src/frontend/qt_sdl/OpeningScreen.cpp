@@ -104,7 +104,7 @@ QString OpeningScreen::play(const QString& name, Opening::Role you, Handover how
     wantYou = you;
     wantHandover = how;
     endedPick = Opening::Role::None;
-    endedFailed = false;
+    ended = Ended::None;
     heard = QJsonArray();
     return QString();
 }
@@ -133,6 +133,7 @@ void OpeningScreen::stepThroughWhite(melonDS::NDS* nds)
 
 void OpeningScreen::stop()
 {
+    if (busy()) ended = Ended::Stopped;
     wantFile.clear();
     close(false);
 }
@@ -199,7 +200,10 @@ void OpeningScreen::frame(const AppFrame& f)
         close(false);
         QFile in(wantFile);
         if (!in.open(QIODevice::ReadOnly))
+        {
             Platform::Log(Platform::LogLevel::Error, "Opening: can't read %s\n", wantFile.toUtf8().constData());
+            ended = Ended::Failed;
+        }
         else
         {
             link = std::make_shared<Opening::Link>();
@@ -240,6 +244,7 @@ void OpeningScreen::frame(const AppFrame& f)
     if (romNow != rom)   // the cart went away (a new ROM, a reset): its bytes may be gone
     {
         Platform::Log(Platform::LogLevel::Warn, "Opening: the ROM changed; stopped\n");
+        ended = Ended::Stopped;
         close(false);
         return;
     }
@@ -261,13 +266,13 @@ void OpeningScreen::frame(const AppFrame& f)
     {
         if (c.music()) { last = &c; continue; }
         if (!f.inst || shown.t - c.t >= CryLate) continue;
-        if (f.inst->ironMusic.playCry(f.nds, c.species)) heard.append(QJsonObject{{"cue", "cry"}, {"t", c.t}, {"species", c.species}});
+        if (f.inst->ironMusic.playCry(f.nds, c.species)) heard.append(QJsonObject{{"cue", Opening::Name(c.kind)}, {"t", c.t}, {"species", c.species}});
         else Platform::Log(Platform::LogLevel::Warn, "Opening: no cry for species %d\n", c.species);
     }
     if (f.inst && last)
     {
         const Opening::Cue& c = *last;
-        heard.append(QJsonObject{{"cue", c.kind == Opening::Cue::Kind::Play ? "play" : "fade_out"}, {"t", c.t}});
+        heard.append(QJsonObject{{"cue", Opening::Name(c.kind)}, {"t", c.t}});
         if (c.kind == Opening::Cue::Kind::Play)
         {
             musicOn = f.inst->ironMusic.playBgm(f.nds, c.seq.toStdString(), c.secs);
@@ -284,7 +289,7 @@ void OpeningScreen::frame(const AppFrame& f)
     {
         if (failed) IronDebug::Event(f.instance, "panel", "opening failed: %s", shown.error.toUtf8().constData());
         endedPick = failed ? Opening::Role::None : shown.pick;
-        endedFailed = failed;
+        ended = failed ? Ended::Failed : Ended::Done;
         if (musicOn && f.inst) f.inst->ironMusic.stopBgm(1.0f);
         musicOn = false;
         close(!failed);

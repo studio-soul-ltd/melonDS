@@ -24,6 +24,7 @@
 #define IRONLEAVE_H
 
 #include <string>
+#include "FieldPlace.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -31,8 +32,9 @@ namespace melonDS { class NDS; }
 namespace IronLeave
 {
 // The emulator thread, once per emulated frame. playerState = the zone mailbox's player state
-// (0 = not on a map); `field` = on the map, no battle; topAspect = the top screen's shown shape.
-void Frame(melonDS::NDS* nds, melonDS::u32 playerState, bool field, float topAspect);
+// (0 = not on a map); `field` = on the map, no battle; `view` = what the game's 3D was given
+// (FieldPlace.h).
+void Frame(melonDS::NDS* nds, melonDS::u32 playerState, bool field, const FieldPlace::View& view);
 // Tests (control port `fx` effect "leave"): the effect at (dx, dz) tiles from the player, dh
 // tiles above, as if the game had asked (no character goes). style 1 time, 2 rift.
 void Test(int style, float dx, float dz, float dh);

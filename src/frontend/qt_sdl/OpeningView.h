@@ -74,6 +74,10 @@ struct Cue
     int species = 0;   // cry: whose
     bool music() const { return kind != Kind::Cry; }
 };
+// A cue kind's name in the timeline's JSON and the control port's state ("play", "fade_out",
+// "cry"), and back (false: a name this app doesn't know)
+const char* Name(Cue::Kind k);
+bool KindOf(const QString& name, Cue::Kind& k);
 
 // A title card showing (the words come only from the library: flyview's cards)
 struct Card

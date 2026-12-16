@@ -7,8 +7,9 @@
     0x4081 and waits, reading 0x4082, which only this side writes:
       1 Playing  the timeline is playing over the game (the script waits as long as it takes)
       2 Done     it has ended (or was skipped): the script goes on, then sets both back to 0
-      3 Cant     it can't be played (no such number, no timeline, a failed start or load): the script shows
-                 the moment its own way (the game's rumble, shake and cry)
+      3 Cant     it can't be played (no such number, no timeline, the opening busy with another) or
+                 didn't play to its end (a failed load, stopped): the script shows the moment its
+                 own way (the game's rumble, shake and cry)
     No answer at all within 90 field frames (no app, an older app) = the script's own way too.
 
     This side: each frame on the map, frame() reads the two variables. A new ask (0x4081 set, 0x4082
@@ -53,6 +54,7 @@ public:
 private:
     void readTable(melonDS::NDS* nds);   // duo/cutscenes.json from the ROM (again only for another ROM)
     void answer(melonDS::NDS* nds, melonDS::u32 eventWork, Answer a);
+    bool writePending(const AppFrame& f);   // the end's answer, once the event work can be read
 
     RouteDex& routeDex;
     OpeningScreen& opening;
@@ -61,6 +63,7 @@ private:
     int asked = 0;                           // 0x4081 as last read
     int answered = None;                     // 0x4082 as last read or written
     QString playingName;                     // what we play (empty: nothing)
+    Answer pending = None;                   // the end's answer, not written yet (no event work that frame)
     QString error;                           // why the last ask couldn't play
 };
 

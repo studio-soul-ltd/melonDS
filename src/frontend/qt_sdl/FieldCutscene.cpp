@@ -54,20 +54,32 @@ void FieldCutscene::answer(NDS* nds, u32 eventWork, Answer a)
     answered = a;
 }
 
+bool FieldCutscene::writePending(const AppFrame& f)
+{
+    if (pending == None) return true;
+    const u32 ew = EventWork(f.nds, routeDex.playerState(f.nds));
+    if (!ew) return false;   // (kept for a frame that can read it)
+    answer(f.nds, ew, pending);
+    pending = None;
+    return true;
+}
+
 void FieldCutscene::frame(const AppFrame& f)
 {
-    // ours ended (its last picture may still be fading into the game): say so; one that failed
-    // (a timeline it couldn't load) is a can't, so the script shows the moment its own way
+    // ours ended (its last picture may still be fading into the game): only one that played to its
+    // end (or was skipped) is Done; failed or stopped is a can't, so the script shows the moment
+    // its own way
     if (!playingName.isEmpty() && !opening.busy())
     {
-        const bool failed = opening.lastFailed();
-        IronDebug::Event(f.instance, "field", "cutscene %s: %s", playingName.toUtf8().constData(), failed ? "failed" : "done");
-        if (failed) error = "the opening failed";
+        const OpeningScreen::Ended how = opening.lastEnded();
+        const bool seen = how == OpeningScreen::Ended::Done;
+        IronDebug::Event(f.instance, "field", "cutscene %s: %s", playingName.toUtf8().constData(),
+                         seen ? "done" : how == OpeningScreen::Ended::Failed ? "failed" : "stopped");
+        if (!seen) error = how == OpeningScreen::Ended::Failed ? "the opening failed" : "the opening was stopped";
         playingName.clear();
-        const u32 ps = routeDex.playerState(f.nds);
-        if (const u32 ew = EventWork(f.nds, ps)) answer(f.nds, ew, failed ? Cant : Done);
-        return;
+        pending = seen ? Done : Cant;
     }
+    if (!writePending(f)) return;
     const u32 ps = f.game.field ? routeDex.playerState(f.nds) : 0;
     const u32 ew = EventWork(f.nds, ps);
     if (!ew) return;
@@ -84,7 +96,9 @@ void FieldCutscene::frame(const AppFrame& f)
     if (answered != None) return;
     readTable(f.nds);
     const auto it = names.find(asked);
+    // (an opening already busy, the new game's prologue say, is never cut short for this)
     error = it == names.end() ? QString("no cutscene %1 in the ROM's %2").arg(asked).arg(TableFile)
+            : opening.busy()  ? QString("the opening is busy")
                               : opening.play(it->second, You(f.nds, ps));
     if (!error.isEmpty())
     {

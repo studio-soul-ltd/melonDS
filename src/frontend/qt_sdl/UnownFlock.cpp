@@ -22,13 +22,6 @@ const int BackFrames[2] = {0, 1}, FrontFrames[2] = {2, 3};
 const int SixFrames = 6;
 // how much of each look's colour goes over the sprite (the eye's light stays brighter)
 const double NearTint = 0.45, MidTint = 0.6, FarTint = 0.7;
-
-// Blue and Pink half and half: the look's violet (as DuoGradient's middle)
-QColor Violet()
-{
-    return QColor((Duo::Blue.red() + Duo::Pink.red()) / 2, (Duo::Blue.green() + Duo::Pink.green()) / 2,
-                  (Duo::Blue.blue() + Duo::Pink.blue()) / 2);
-}
 }
 
 bool UnownFlock::load(const u8* rom, u32 len, const std::vector<int>& files)
@@ -41,7 +34,7 @@ bool UnownFlock::load(const u8* rom, u32 len, const std::vector<int>& files)
     u32 n = 0;
     const u8* narc = PokeSprite::RomFile(rom, len, "a/0/4/8", n);
     if (!narc) return false;
-    const QColor looks[3] = {Duo::Blue, Violet(), Duo::Blue};   // (the far ones fade into the mist, never black)
+    const QColor looks[3] = {Duo::Blue, Duo::Violet, Duo::Blue};   // (the far ones fade into the mist, never black)
     const double tints[3] = {NearTint, MidTint, FarTint};
     for (int f : files)
     {

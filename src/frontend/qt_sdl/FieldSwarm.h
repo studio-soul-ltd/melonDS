@@ -9,14 +9,17 @@
     h: its ground, tiles), `lift` tiles up.
 
     This side: each frame on the map, frame() reads the zone and the player's place (the player
-    state), and the flag; in a swarm's zone before its flag is set the screen is up and paints
-    every Unown over the map where its spot shows on the top screen (FieldPlace.h: the camera
-    follows the player), nearer ones (south of their centre) bigger, brighter and in front, farther
+    state), the flag and the view the game's 3D was given; in a swarm's zone before its flag is set
+    the screen is up and paints every Unown over the map where its spot shows on the top screen
+    (FieldPlace.h: the camera follows the player), nearer ones (south of their centre) bigger, brighter and in front, farther
     ones dim shadows behind. Drawn over the map, never in the way: the game knows nothing of them.
-    (A boss's reveal is a cutscene over the game, with its own swarm: FieldCutscene.h.)
+    (A boss's reveal is a cutscene over the game: its timeline draws its own Unown, FieldCutscene.h.)
+    To be replaced by Unown the game draws in the map itself (Duotone's
+    docs/handover/2026-12-16-in-game-effects.md).
 
-    The motion of each Unown is fixed by its number (a 64-bit LCG, the same on every device) and
-    the overlay clock (the game's while it records).
+    The motion of each Unown is fixed by its number (a 64-bit LCG, the same on every device: worked
+    out once per ROM, readFile) and the swarm's own clock (the overlay clock, the game's while it
+    records, at most 100 ms a step: a pause doesn't throw them round).
 
     Threads: frame() on the emulator thread, paint on the GUI thread, both with the shell's mutex
     held (AppScreen.h).
@@ -31,18 +34,19 @@
 #include <vector>
 
 #include "AppScreen.h"
+#include "FieldPlace.h"
+#include "UnownFlock.h"
 #include "types.h"
 
 class RouteDex;
-class UnownFlock;
 
 class FieldSwarm : public AppScreen
 {
 public:
-    FieldSwarm(AppShellHost& host, RouteDex& routeDex, UnownFlock& flock)
-        : host(host), routeDex(routeDex), flock(flock)
-    {
-    }
+    FieldSwarm(AppShellHost& host, RouteDex& routeDex) : host(host), routeDex(routeDex) {}
+
+    // one Unown of a ring, fixed by its ring and number (FieldSwarm.cpp FlyerOf)
+    struct Flyer { double angle0, speed, radius, lift, tilt, tiltPhase, bobAmp, bobHz, bobPhase; int letter, beat; };
 
     // --- AppScreen ---
     const char* name() const override { return "swarm"; }
@@ -54,18 +58,19 @@ public:
     QJsonObject state() const override;   // control state.swarm: zone, rings, unown, drawn, letters
 
 private:
-    struct Ring { float x = 0, z = 0, h = 0, radius = 1, lift = 1; int count = 0; bool boss = false; };
+    struct Ring { float x = 0, z = 0, h = 0, radius = 1, lift = 1; int count = 0; bool boss = false; std::vector<Flyer> flyers; };
     struct Zone { melonDS::u32 goneFlag = 0; std::vector<int> files; std::vector<Ring> rings; };
     void readFile(melonDS::NDS* nds);   // duo/swarms.json from the ROM (again only for another ROM)
 
     AppShellHost& host;
     RouteDex& routeDex;
-    UnownFlock& flock;
+    UnownFlock flock;                     // the Unown letters' pictures (UnownFlock.h)
     const melonDS::u8* readRom = nullptr;
     std::map<int, Zone> zones;            // by zone
     bool active = false;
     int zone = -1;
     float px = 0, pz = 0, ph = 0;         // the player's place (tiles) this frame
+    FieldPlace::View view;                // what the game's 3D was given this frame
     int drawnCount = 0;                   // Unown in the last paint (state)
     // the swarm's own clock (ms; a step is at most 100 ms, so a pause doesn't throw them round)
     qint64 lastMs = 0;

@@ -41,6 +41,9 @@ inline melonDS::u32 EventWork(melonDS::NDS* nds, melonDS::u32 ps)
 inline melonDS::u32 StoryVarAt(melonDS::u32 eventWork, melonDS::u32 var) { return eventWork + (var - 0x4000) * 2; }
 inline melonDS::u16 StoryVar(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 var) { return Rd16(nds, StoryVarAt(eventWork, var)); }
 inline void SetStoryVar(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 var, melonDS::u16 v) { Wr16(nds, StoryVarAt(eventWork, var), v); }
+// Event flags: a bit each from the event work + 0x35E (flag f: bit f % 8 of byte f / 8).
+constexpr melonDS::u32 StoryFlagsAt = 0x35E;
+inline bool StoryFlag(melonDS::NDS* nds, melonDS::u32 eventWork, melonDS::u32 flag) { return Rd8(nds, eventWork + StoryFlagsAt + flag / 8) >> (flag & 7) & 1; }
 
 // Our game modules live in PMC's pool at the top of main RAM (Duotone's docs/SAVE_BLOCK.md
 // "Memory"), so a mailbox scan looks at the top 512 KB; `full` = the whole of RAM (the slow

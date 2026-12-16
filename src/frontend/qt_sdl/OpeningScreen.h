@@ -62,9 +62,12 @@ public:
     // Who was picked in the last opening that ran to its end (None: no choice, not picked, failed,
     // stopped, or one is still busy). The new game reads it once busy() is over.
     Opening::Role lastPick() const { return busy() ? Opening::Role::None : endedPick; }
-    // The last opening that ended failed (no timeline it could read, a load or GL failure): the
-    // game is told so (FieldCutscene: the script then shows the moment its own way)
-    bool lastFailed() const { return !busy() && endedFailed; }
+    // How the last opening ended, set on every way it can end: Done (ran to its end or was
+    // skipped), Failed (no file it could read, a load or GL failure), Stopped (stop(), an act, the
+    // ROM changed). None while one is busy or none has run. FieldCutscene tells the game: only
+    // Done means it was seen; the others let the script show the moment its own way.
+    enum class Ended { None, Done, Failed, Stopped };
+    Ended lastEnded() const { return busy() ? Ended::None : ended; }
     // The town as the last opening showed it, for Juniper's dream (IntroDream.h): its picture at
     // TownAt seconds (the prologue's view over Aspertia), else its last one (skipped past it).
     // At most 360 rows high once taken (the dream blurs it at 180). Null until an opening has
@@ -124,7 +127,7 @@ private:
     bool gameClockAsked = false;           // IRON_OPENING_GAMECLOCK (read when it starts)
     Opening::Role cursor = Opening::Role::None;   // at the choice: the boy or the girl
     Opening::Role endedPick = Opening::Role::None;   // the last opening's pick, kept when it ended (lastPick)
-    bool endedFailed = false;                        // ... and whether it failed (lastFailed)
+    Ended ended = Ended::None;                       // ... and how it ended (lastEnded)
     // the view's answer as this frame took it (once a frame, under the shell's lock: paint,
     // buttons, press, state and act all read this one); kept after the end for the fade
     Opening::Answer shown;

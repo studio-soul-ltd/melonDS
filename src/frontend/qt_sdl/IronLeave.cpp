@@ -5,9 +5,9 @@
 
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <mutex>
 
+#include "DsRam.h"
 #include "FieldPlace.h"
 #include "IronDebug.h"
 #include "IronFx.h"
@@ -19,8 +19,7 @@ namespace IronLeave
 {
 namespace
 {
-// story variables (src/events_vars.json): event work = *(GameData + 0x1AC), GameData = the player
-// state - 0x114, variable v at + (v - 0x4000) * 2
+// story variables (src/events_vars.json; read through DsRam.h)
 constexpr u32 VarStyle = 0x406B, VarX = 0x406C, VarZ = 0x406D, VarH = 0x406E;
 
 // zz_areas.py LEAVE_STYLES: field frames (30 a second) to the peak / in all
@@ -34,15 +33,11 @@ int testStyle = 1;
 float testDx = 0, testDz = -2, testDh = 0;
 std::string last = "none";
 
-u32 Rd32(NDS* nds, u32 a) { u32 v; std::memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 4); return v; }
-u16 Rd16(NDS* nds, u32 a) { u16 v; std::memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 2); return v; }
-bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
-
-void Begin(int style, float dx, float dz, float dh, float topAspect, const char* why)
+void Begin(int style, float dx, float dz, float dh, const FieldPlace::View& view, const char* why)
 {
     if (style < 1 || style > 2) return;
     float x, y, size;
-    FieldPlace::Place(dx, dz, dh, topAspect, x, y, size);   // (the trainer's sprite on the top screen: FieldPlace.h)
+    FieldPlace::Place(dx, dz, dh, view, x, y, size);   // (the trainer's sprite on the top screen: FieldPlace.h)
     const Style& st = Styles[style];
     IronFx::StartLeave(style, x, y, size, st.length / 30.0f, float(st.hideAt) / st.length);
     char buf[200];
@@ -74,10 +69,10 @@ std::string Describe()
     return last;
 }
 
-void Frame(NDS* nds, u32 ps, bool field, float topAspect)
+void Frame(NDS* nds, u32 ps, bool field, const FieldPlace::View& view)
 {
     std::lock_guard<std::mutex> g(lock);
-    if (!field || !ps || !InRAM(ps))
+    if (!field || !InMainRam(ps))
     {
         // off the map (a battle, a map change): nothing carries over
         if (lastStyle && IronFx::LeaveActive()) IronFx::StopLeave();
@@ -87,11 +82,11 @@ void Frame(NDS* nds, u32 ps, bool field, float topAspect)
     if (haveTest)
     {
         haveTest = false;
-        Begin(testStyle, testDx, testDz, testDh, topAspect, "test");
+        Begin(testStyle, testDx, testDz, testDh, view, "test");
     }
-    const u32 ew = Rd32(nds, ps - 0x114 + 0x1AC);
-    if (!InRAM(ew)) return;
-    auto var = [&](u32 v) { return Rd16(nds, ew + (v - 0x4000) * 2); };
+    const u32 ew = EventWork(nds, ps);
+    if (!ew) return;
+    auto var = [&](u32 v) { return StoryVar(nds, ew, v); };
     const u16 style = var(VarStyle);
     if (style && !lastStyle)
     {
@@ -100,7 +95,7 @@ void Frame(NDS* nds, u32 ps, bool field, float topAspect)
         float px = 0, pz = 0, ph = 0;
         FieldPlace::Player(nds, ps, px, pz, ph);
         const float tx = var(VarX) + 0.5f, tz = var(VarZ) + 0.5f, th = s16(var(VarH)) / 16.0f;
-        Begin(style, tx - px, tz - pz, th - ph, topAspect, "game");
+        Begin(style, tx - px, tz - pz, th - ph, view, "game");
     }
     lastStyle = style;
 }

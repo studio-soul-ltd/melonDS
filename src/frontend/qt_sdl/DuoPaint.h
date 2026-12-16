@@ -1,7 +1,6 @@
 /*
     Duotone: small painting helpers shared by our App screens (GPL-3.0, same as melonDS).
-    Moved out of IntroDream.cpp (2026-12-14) when the boss reveal (RevealScreen, since gone) needed the same
-    silhouette tint; PlaceBanner.cpp and TextUI.cpp still keep their own EaseOut.
+    Moved out of IntroDream.cpp (2026-12-14) to be shared (the dream, the boss swarm's Unown).
 */
 #ifndef DUOPAINT_H
 #define DUOPAINT_H
@@ -15,9 +14,6 @@ namespace DuoPaint
 {
 // 0-1 eased out (a cubic: quick start, soft landing); t outside 0-1 is clamped
 inline double EaseOut(double t) { t = std::clamp(t, 0.0, 1.0); return 1 - (1 - t) * (1 - t) * (1 - t); }
-
-// 0-1 eased in and out (smoothstep); t outside 0-1 is clamped
-inline double EaseInOut(double t) { t = std::clamp(t, 0.0, 1.0); return t * t * (3 - 2 * t); }
 
 // The same numbers on every device (the dream's discs and motes, the swarm's Unown): a 64-bit
 // LCG, not <random>'s distributions (their output differs between the Mac's and Android's

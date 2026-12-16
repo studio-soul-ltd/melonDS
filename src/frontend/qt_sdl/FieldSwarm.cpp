@@ -24,7 +24,6 @@ using namespace melonDS;
 namespace
 {
 const char* SwarmFile = "duo/swarms.json";   // (Duotone's src/events/zz_areas.py SWARM_FILE)
-const u32 FlagsAt = 0x35E;                   // the event work's flags: a bit each (StoryPages.cpp)
 
 // A Unown's height on screen against a person's (FieldPlace::BodyPx for a 32-pixel walking
 // sprite): its 32-pixel frame at this share
@@ -57,19 +56,12 @@ Stream StreamOf(int ring, int k)
     return s;
 }
 
-// one Unown of a ring, fixed by its ring and number
-struct Flyer
-{
-    double angle0, speed, radius, lift, tilt, tiltPhase, bobAmp, bobHz, bobPhase;
-    int letter, beat;
-};
-
-Flyer FlyerOf(int ring, int i, int streams)
+FieldSwarm::Flyer FlyerOf(int ring, int i, int streams)
 {
     const int k = i % streams, at = i / streams;
     const Stream st = StreamOf(ring, k);
     DuoPaint::Rng r{0x9E3779B97F4A7C15ULL ^ (unsigned long long)(ring * 1315423911u + i * 2654435761u)};
-    Flyer f;
+    FieldSwarm::Flyer f;
     f.angle0 = st.angle0 - (st.speed > 0 ? 1 : -1) * at * StreamGap + r(-StreamJitter, StreamJitter);
     f.speed = st.speed;
     f.radius = st.radius * r(0.94, 1.06);
@@ -125,6 +117,8 @@ void FieldSwarm::readFile(NDS* nds)
             ring.lift = float(r["lift"].toDouble(1));
             ring.count = std::clamp(r["count"].toInt(), 0, 200);
             ring.boss = r["boss"].toBool();
+            for (int i = 0; i < ring.count; i++)
+                ring.flyers.push_back(FlyerOf(int(out.rings.size()), i, ring.boss ? BossStreams : PillarStreams));
             out.rings.push_back(ring);
         }
         zones[it.key().toInt()] = std::move(out);
@@ -139,6 +133,7 @@ void FieldSwarm::frame(const AppFrame& f)
     active = false;
     const u32 ps = f.game.field ? routeDex.playerState(f.nds) : 0;
     const u32 ew = EventWork(f.nds, ps);
+    zone = -1;   // (off the map: no zone)
     if (ew && !zones.empty())
     {
         zone = Rd16(f.nds, ps);   // (the player state's first u16: the zone)
@@ -146,11 +141,12 @@ void FieldSwarm::frame(const AppFrame& f)
         if (it != zones.end())
         {
             const Zone& z = it->second;
-            const bool gone = z.goneFlag && (Rd8(f.nds, ew + FlagsAt + z.goneFlag / 8) >> (z.goneFlag & 7) & 1);
+            const bool gone = z.goneFlag && StoryFlag(f.nds, ew, z.goneFlag);
             if (!gone && FieldPlace::Player(f.nds, ps, px, pz, ph))
             {
                 if (auto* cart = f.nds->NDSCartSlot.GetCart()) flock.load(cart->GetROM(), cart->GetROMLength(), z.files);
                 active = flock.ready();
+                view = host.topViewGiven();
             }
         }
     }
@@ -170,25 +166,21 @@ void FieldSwarm::paint(QPainter& p, const AppView& v)
     const qreal dsW = QLineF(v.topScreen.map(QPointF(0, 0)), v.topScreen.map(QPointF(256, 0))).length();
     const qreal dsH = QLineF(v.topScreen.map(QPointF(0, 0)), v.topScreen.map(QPointF(0, 192))).length();
     if (dsW <= 0 || dsH <= 0) return;
-    const float aspect = float(dsW / dsH);
     const qreal perPx = dsH / 192.0;   // window pixels per DS pixel
     const double t = swarmMs / 1000.0;
-    const qint64 now = host.clock().nowMs();
     std::vector<Drawn> all;
     const std::vector<Ring>& rings = it->second.rings;
-    for (int ri = 0; ri < int(rings.size()); ri++)
+    for (const Ring& r : rings)
     {
-        const Ring& r = rings[ri];
-        for (int i = 0; i < r.count; i++)
+        for (const Flyer& fl : r.flyers)
         {
-            const Flyer fl = FlyerOf(ri, i, r.boss ? BossStreams : PillarStreams);
             const double a = fl.angle0 + fl.speed * t;
             const double rad = r.radius * fl.radius;
             const double s = std::sin(a), c = std::cos(a);
             const double wx = r.x + rad * c, wz = r.z + rad * s * (r.boss ? DepthSquash : 1.0);
-            const double wh = r.h + r.lift + fl.lift + fl.tilt * std::sin(a + fl.tiltPhase) + fl.bobAmp * std::sin(2 * M_PI * fl.bobHz * (now / 1000.0) + fl.bobPhase);
+            const double wh = r.h + r.lift + fl.lift + fl.tilt * std::sin(a + fl.tiltPhase) + fl.bobAmp * std::sin(2 * M_PI * fl.bobHz * t + fl.bobPhase);
             float x = 0, y = 0, size = 0;
-            FieldPlace::Place(float(wx - px), float(wz - pz), float(wh - ph), aspect, x, y, size);
+            FieldPlace::Place(float(wx - px), float(wz - pz), float(wh - ph), view, x, y, size);
             if (x < -Margin || x > 256 + Margin || y < -Margin || y > 192 + Margin || size <= 0) continue;
             Drawn d;
             d.depth = wz;   // (south = nearer the camera: drawn later)
@@ -202,7 +194,7 @@ void FieldSwarm::paint(QPainter& p, const AppView& v)
         }
     }
     std::sort(all.begin(), all.end(), [](const Drawn& a, const Drawn& b) { return a.depth < b.depth; });
-    for (const Drawn& d : all) flock.paint(p, d.at, d.h, d.letter, d.look, now, d.beat, d.alpha);
+    for (const Drawn& d : all) flock.paint(p, d.at, d.h, d.letter, d.look, qint64(swarmMs), d.beat, d.alpha);
     drawnCount = int(all.size());
 }
 

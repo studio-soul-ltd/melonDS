@@ -10,12 +10,18 @@
     (the camera looks down at ~60 degrees). A person's sprite middle is ~6 pixels under the head
     mark, ~26 pixels tall on the player's row. (Tune in game: Duotone's docs/MAP_STUDIO.md
     "Trainers who leave".)
+
+    The one home of this fit: the co-op name tag (AppShell::paintCoop), a trainer leaving
+    (IronLeave) and the boss swarm (FieldSwarm) all place through it, with the View the game's 3D
+    was given (AppShellHost::topViewGiven: the IRONVIEW mailbox's shape and the X menu's pan; a
+    test window gives the game 4:3, its recording stretches that to 16:9, so the window's own
+    shape is not the one). Follow-up (Duotone's docs/handover/2026-12-16-in-game-effects.md): the
+    game's own camera at 0x2143C4C, read and projected, fits every zone exactly.
 */
 #ifndef FIELDPLACE_H
 #define FIELDPLACE_H
 
-#include <cstring>
-
+#include "DsRam.h"
 #include "NDS.h"
 #include "types.h"
 
@@ -23,15 +29,30 @@ namespace FieldPlace
 {
 constexpr float HeadX = 127.5f, HeadY = 72.5f, TilePx = 13.5f, BodyDown = 6.0f, BodyPx = 26.0f, LiftPx = 12.0f;
 
-// A spot (dx, dz) tiles from the player and dh tiles above the player's ground: its place on the
-// top screen (x, y: DS pixels; a person's middle) and a person's height there (size, DS pixels).
-// topAspect = the top screen's shown width / height (4:3 = 1.33, the widescreen 1.78).
-inline void Place(float dx, float dz, float dh, float topAspect, float& x, float& y, float& size)
+// What the game's 3D was given for the top screen: its width / height (0 = none given: the game
+// widens to 16:9) and the X menu's sideways pan (screen half-widths, - = the world slides left).
+struct View
 {
-    const float across = topAspect > 0.1f ? (16.0f / 9.0f) / topAspect : 1.0f;
-    const float persp = 1.0f + 0.037f * dz;
-    x = HeadX + TilePx * across * dx * persp;
-    y = HeadY + TilePx * dz + 0.6f * dz * dz - LiftPx * dh + BodyDown * persp;
+    float aspect = 0, panX = 0;
+};
+
+// A spot (dx, dz) tiles from the player and dh tiles above the player's ground: where a person's
+// head mark shows on the top screen (x, y: DS pixels), and how much bigger than on the player's
+// row things are there (persp).
+inline void Head(float dx, float dz, float dh, const View& v, float& x, float& y, float& persp)
+{
+    const float across = v.aspect > 0.1f ? (16.0f / 9.0f) / v.aspect : 1.0f;
+    persp = 1.0f + 0.037f * dz;
+    x = HeadX + 128.0f * v.panX + TilePx * across * dx * persp;
+    y = HeadY + TilePx * dz + 0.6f * dz * dz - LiftPx * dh;
+}
+
+// The same spot: a person's middle (x, y: DS pixels) and a person's height there (size, DS pixels).
+inline void Place(float dx, float dz, float dh, const View& v, float& x, float& y, float& size)
+{
+    float persp = 1;
+    Head(dx, dz, dh, v, x, y, persp);
+    y += BodyDown * persp;
     size = BodyPx * persp;
 }
 
@@ -39,11 +60,10 @@ inline void Place(float dx, float dz, float dh, float topAspect, float& x, float
 // the field's player state `ps` (+4 / +8 / +0xC, fx32: 65536 a tile). false = not in main RAM.
 inline bool Player(melonDS::NDS* nds, melonDS::u32 ps, float& x, float& z, float& h)
 {
-    if (ps < 0x02000000 || ps >= 0x02400000) return false;
-    auto rd = [&](melonDS::u32 a) { melonDS::s32 v; std::memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 4); return v; };
-    x = rd(ps + 4) / 65536.0f;
-    h = rd(ps + 8) / 65536.0f;
-    z = rd(ps + 0xC) / 65536.0f;
+    if (!InMainRam(ps)) return false;
+    x = melonDS::s32(Rd32(nds, ps + 4)) / 65536.0f;
+    h = melonDS::s32(Rd32(nds, ps + 8)) / 65536.0f;
+    z = melonDS::s32(Rd32(nds, ps + 0xC)) / 65536.0f;
     return true;
 }
 }
