@@ -1615,6 +1615,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             // (the battle screen's parts as this picture drew them: tests check they never overlap)
             req->reply.set_value(img.save(c["path"].toString()) ? answer({{"parts", inst->appShell.shotParts()}}) : failure("couldn't save"));
         }
+        else if (cmd == "object_shaders")   // tests: our shaders on the game's effects on / off (off: the DS's look)
+        {
+            IronObjects::SetEnabled(c["on"].toBool(true));
+            req->reply.set_value(answer({}));
+        }
         else if (cmd == "poly3d")   // research / tests: the 3D engine's last frame, polygon by polygon (screen x / y)
         {
             QJsonArray polys;

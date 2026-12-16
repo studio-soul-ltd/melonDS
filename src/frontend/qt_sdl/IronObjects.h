@@ -37,6 +37,9 @@ void Frame(melonDS::NDS* nds, const std::string& shaderDir);
 // Control state "effects": the mailbox's address, whether the game draws (on), its state, zone,
 // counts and frames, and the hooks' (built, error).
 QJsonObject State();
+// Tests: false keeps the hooks off whatever the game draws, to show the DS's own look beside ours
+// (control "object_shaders"). Any thread.
+void SetEnabled(bool enabled);
 }
 
 #endif

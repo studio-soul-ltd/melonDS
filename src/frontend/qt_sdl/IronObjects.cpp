@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <atomic>
 #include <mutex>
 #include <sstream>
 #include <sys/stat.h>
@@ -34,6 +35,7 @@ constexpr int ScanEvery = 120;   // frames between scans for a missing mailbox
 constexpr int CheckEvery = 60;   // frames between checks of the files' times
 
 std::mutex lock;
+std::atomic<bool> enabled{true};   // (SetEnabled: tests' DS look)
 u32 mailbox = 0;
 int scanIn = 0, checkIn = 0, sinceDrawn = 1 << 20;
 u32 lastFrames = 0;
@@ -161,7 +163,7 @@ void Frame(melonDS::NDS* nds, const std::string& shaderDir)
         const u16 state = Rd16(nds, mailbox + Effx::OffState);
         sinceDrawn = frames != lastFrames && state == Effx::StateReady ? 0 : sinceDrawn + 1;
         lastFrames = frames;
-        on = sinceDrawn < OnFrames;
+        on = enabled && sinceDrawn < OnFrames;
         st["mailbox"] = qint64(mailbox);
         st["frames"] = qint64(frames);
         st["state"] = int(state);
@@ -170,6 +172,7 @@ void Frame(melonDS::NDS* nds, const std::string& shaderDir)
         st["puffs"] = int(Rd16(nds, mailbox + Effx::OffPuffs));
     }
     st["on"] = on;
+    st["enabled"] = bool(enabled);
     // the hook files: (again) when they changed
     if (!shaderDir.empty() && --checkIn <= 0)
     {
@@ -194,6 +197,8 @@ void Frame(melonDS::NDS* nds, const std::string& shaderDir)
     st["error"] = QString::fromStdString(!error.empty() ? error : compile);
     last = st;
 }
+
+void SetEnabled(bool e) { enabled = e; }
 
 QJsonObject State()
 {
