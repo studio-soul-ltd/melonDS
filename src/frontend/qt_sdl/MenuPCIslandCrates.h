@@ -99,7 +99,7 @@ private:
     void choose(const QJsonObject& amount, bool put);
     int count(int of) const;
     // the rows of `all` from `first`, a More row when they don't all fit
-    std::vector<Row> paged(std::vector<Row> all);
+    std::vector<Row> paged(const std::vector<Row>& all);
 
     Page page = Page::List;
     int first = 0;   // the list's (or Put in's) first row shown

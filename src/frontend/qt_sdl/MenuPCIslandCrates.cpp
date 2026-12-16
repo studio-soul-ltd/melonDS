@@ -70,9 +70,8 @@ int CratePages::most(const PcView& view, const QJsonObject& info) const
 {
     const QJsonObject& a = chosen.amount;
     const int want = a["want"].toInt();
-    int n;
-    if (!chosen.put) n = IsItem(a) ? InCrates(info, want) : std::min(InCrates(info, want), MaterialsMost - InMaterials(info, want));
-    else n = std::min(IsItem(a) ? InBag(view, a["id"].toInt()) : InMaterials(info, want), RoomFor(info, want));
+    const int n = !chosen.put ? (IsItem(a) ? InCrates(info, want) : std::min(InCrates(info, want), MaterialsMost - InMaterials(info, want)))
+                              : std::min(IsItem(a) ? InBag(view, a["id"].toInt()) : InMaterials(info, want), RoomFor(info, want));
     return std::clamp(n, 0, MoveMost);
 }
 
@@ -87,7 +86,7 @@ int CratePages::count(int of) const
     return chosen.count < 0 ? of : std::min(chosen.count, of);
 }
 
-std::vector<CratePages::Row> CratePages::paged(std::vector<Row> all)
+std::vector<CratePages::Row> CratePages::paged(const std::vector<Row>& all)
 {
     if (int(all.size()) <= RowsMost) return all;
     const int per = RowsMost - 1, n = int(all.size());
@@ -127,7 +126,7 @@ std::vector<CratePages::Row> CratePages::rows(const PcView& view, const QJsonObj
                            [this, a](PcView&) { choose(a, true); }});
         }
     }
-    return paged(std::move(all));
+    return paged(all);
 }
 
 QString CratePages::words(const PcView& view, const QJsonObject& info) const

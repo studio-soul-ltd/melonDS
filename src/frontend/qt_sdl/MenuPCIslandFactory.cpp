@@ -130,6 +130,7 @@ static_assert(FactoryCards::CollectAll + int(CratePages::Button::Confirm) == Fac
 std::vector<CardButton> TerminalButtons(const std::vector<CratePages::ButtonShown>& shown, bool crate)
 {
     std::vector<CardButton> out;
+    out.reserve(shown.size() + 2);
     for (const auto& b : shown) out.push_back({HitOf(b.which), b.label, b.enabled});
     if (crate)
     {

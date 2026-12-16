@@ -193,7 +193,7 @@ PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame
             if (st.took <= 0)
             {
                 n.sent = Sent::Store;
-                n.answer = a;
+                n.answer = std::move(a);
                 n.done = finishBag(host, st, game, 0);
                 return n;
             }
