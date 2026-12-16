@@ -51,6 +51,7 @@ private:
     int scanIn = 0, scans = 0;          // frames to the next look for a copy; looks so far
     int checkIn = 0;                    // frames to the next check of the files' times
     int sinceDrawn = 1 << 20;           // frames since the game last drew its effects
+    int sinceMoved = 0;                 // frames since the known copy's frame count last changed
     melonDS::u32 lastFrames = 0;
     melonDS::u32 ticks = 0;             // emulated frames since the start: the hooks' clock
     long long stamp = -1;               // the files' times when last read (-1 = not read)

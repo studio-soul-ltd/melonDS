@@ -155,9 +155,10 @@ void IronObjects::findMailbox(melonDS::NDS* nds)
     // behind before the module ran again, don't count)
     auto live = [&](u32 a) { return Rd32(nds, a + 4) == Effx::MagicB && Rd32(nds, a + Effx::OffSelf) == a; };
     if (mailbox && !live(mailbox)) mailbox = 0;
-    // none known, or the known one idle for a while (a copy a reset left behind keeps a valid
-    // `self` but never moves): look for another
-    if (--scanIn > 0 || (mailbox && sinceDrawn < LookEvery)) return;
+    // none known, or the known one has stopped counting frames for a while (a copy a reset left
+    // behind keeps a valid `self` but never moves): look for another. A running copy that only
+    // draws nothing (no effects in this zone) still counts, so it is kept.
+    if (--scanIn > 0 || (mailbox && sinceMoved < LookEvery)) return;
     scanIn = LookEvery;
     const bool full = ++scans % FullEvery == 0;
     const u32 other = FindMailbox(nds, Effx::MagicA, Effx::Size, full, [&](u32 a) { return a != mailbox && live(a); });
@@ -165,6 +166,7 @@ void IronObjects::findMailbox(melonDS::NDS* nds)
     mailbox = other;
     lastFrames = Rd32(nds, mailbox + Effx::OffFrames);
     sinceDrawn = 1 << 20;
+    sinceMoved = 0;
 }
 
 void IronObjects::frame(melonDS::NDS* nds, const std::string& shaderDir)
@@ -177,7 +179,9 @@ void IronObjects::frame(melonDS::NDS* nds, const std::string& shaderDir)
     {
         const u32 frames = Rd32(nds, mailbox + Effx::OffFrames);
         const u16 state = Rd16(nds, mailbox + Effx::OffState);
-        sinceDrawn = frames != lastFrames && state == Effx::StateReady ? 0 : sinceDrawn + 1;
+        const bool moved = frames != lastFrames;
+        sinceMoved = moved ? 0 : sinceMoved + 1;
+        sinceDrawn = moved && state == Effx::StateReady ? 0 : sinceDrawn + 1;
         lastFrames = frames;
         on = enabled && sinceDrawn < OnFrames;
         st["mailbox"] = qint64(mailbox);
