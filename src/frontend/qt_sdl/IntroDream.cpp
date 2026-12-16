@@ -54,7 +54,6 @@ const quint32 Recall = IntroDream::Command(22), Back = IntroDream::Command(24);
 const int BloomMs = 800;            // the way in: the pastel bloom clears
 const qreal BloomAlpha = 0.42;
 
-
 int Luma(QRgb c) { return (qRed(c) * 299 + qGreen(c) * 587 + qBlue(c) * 114) / 1000; }
 
 // One pass of a box blur of radius 1 along x, then along y (four of them ~ a Gaussian of sigma 1.6)
