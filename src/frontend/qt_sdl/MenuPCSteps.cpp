@@ -6,8 +6,6 @@
 #include "MenuPCSteps.h"
 
 #include <QJsonDocument>
-#include <QStringList>
-#include <algorithm>
 #include <cstdio>
 #include <utility>
 
@@ -26,7 +24,7 @@ static QString StoreRefusal(const PcStore::Step& st, const QString& why, const S
     if (what == "take_from_crates" || what == "put_in")
     {
         // (a material's moves: the Crate Terminal checks first, so these come from a race)
-        if (why == "no_room") return "The Materials in your Bag hold 999 of that already.";
+        if (why == "no_room") return "The Materials in your Bag can hold no more of that.";
         if (why == "not_enough") return what == "put_in" ? "Your Bag doesn't hold that many any more." : "Your Crates don't hold that any more.";
     }
     if (why == "no_room") return QString("%1 has no room.").arg(store.placeLabel(st.place));
@@ -54,61 +52,46 @@ static QString StoreRefusal(const PcStore::Step& st, const QString& why, const S
 
 using namespace IronMailbox::Menu;
 
-// "Poke Ball ×3, Potion ×2"
-static QString BagAmounts(const std::vector<PcStore::BagTally::Line>& lines, int PcStore::BagTally::Line::*count)
+// The store and the items' names, as the Bag moves see them (MenuPCBagMoves.h)
+static StoreDoor Door(MenuHost& host)
 {
-    QStringList parts;
-    for (const auto& l : lines)
-        if (l.*count > 0) parts << QString("%1 ×%2").arg(Db().itemName(l.item)).arg(l.*count);
-    return parts.join(", ");
+    return [&host](const QJsonObject& change) { return host.storeChange(change); };
+}
+static QString ItemName(int item) { return Db().itemName(item); }
+
+void PcSteps::bag(const std::vector<BagMove>& moves)
+{
+    for (BagStep& st : BagMoves::batch(moves)) queue.push_back({0, 0, 0, 0, std::nullopt, std::move(st)});
 }
 
-// What a batch of the Crate Terminal's moves did, in one line: "Into your Bag: Poke Ball ×3. No
-// room in your Bag for Oran Berry ×5: they stay in your Crates." (a refusal's words when nothing
-// moved at all)
-static QString BagWords(const PcStore::BagTally& tally)
+void PcSteps::restart()
 {
-    std::vector<PcStore::BagTally::Line> out, in;
-    for (const auto& l : tally.lines) (l.collect ? out : in).push_back(l);
-    QStringList said;
-    if (const QString moved = BagAmounts(out, &PcStore::BagTally::Line::moved); !moved.isEmpty()) said << QString("Into your Bag: %1.").arg(moved);
-    if (const QString moved = BagAmounts(in, &PcStore::BagTally::Line::moved); !moved.isEmpty()) said << QString("Into your Crates: %1.").arg(moved);
-    if (const QString stayed = BagAmounts(out, &PcStore::BagTally::Line::stayed); !stayed.isEmpty())
-        said << QString("No room in your Bag for %1: %2 in your Crates.").arg(stayed, out.size() == 1 && out[0].stayed == 1 ? "it stays" : "they stay");
-    if (!said.isEmpty()) return said.join(" ");
-    switch (tally.why)
-    {
-    case WhyPcNotOnIsland: return "Use the Pocket Key to take things out of your Crates or put them in.";
-    case WhyPcCantStore: return "That can't go in your Crates.";
-    case WhyPcBagFull: return "Your Bag has no room for it.";
-    case WhyPcNoItem: return "That isn't in your Bag any more.";
-    case 0: return "Nothing moved.";
-    default: return QString("The game didn't take that (reason %1).").arg(tally.why);
-    }
+    if (bagMove)
+        fprintf(stderr, "Duotone: pc page: a new opening with a Bag move of item %d in flight: its end is unknown\n", bagMove->move.item);
+    queue.clear();
+    inFlight.reset();
+    bagMove.reset();
+    bagEnd.reset();
+    confirmed = false;
+    held = false;
 }
 
-void PcSteps::bag(const std::vector<PcStore::BagMove>& moves)
+PcSteps::Done PcSteps::bagEnded(BagMoves::Ended e)
 {
-    if (moves.empty()) return;
-    auto tally = std::make_shared<PcStore::BagTally>();
-    tally->left = int(moves.size());
-    for (const PcStore::BagMove& m : moves)
+    if (e.undo) queue.push_front({0, 0, 0, 0, std::nullopt, std::move(e.undo)});   // (the only copy of its items: first)
+    Done d;
+    if (e.said)
     {
-        PcStore::Step st;
-        st.kind = PcStore::StepKind::Bag;
-        st.bag = m;
-        st.cmd = m.collect ? CmdPcBagAdd : CmdPcBagSub;
-        st.a0 = u32(m.item);
-        st.a1 = u32(m.count);
-        st.tally = tally;
-        step(std::move(st));
+        d.say = true;
+        d.message = *e.said;
     }
+    return d;
 }
 
 bool PcSteps::pending() const
 {
-    if (inFlight) return true;
-    for (const Answer& a : queue) if (a.step && a.step->kind != PcStore::StepKind::Store) return true;
+    if (busy()) return true;
+    for (const Answer& a : queue) if (a.bag || (a.step && a.step->kind != PcStore::StepKind::Store)) return true;
     return false;
 }
 
@@ -144,7 +127,7 @@ std::vector<int> PcSteps::onTheirWay() const
 PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame& game)
 {
     Next n;
-    if (queue.empty() || inFlight) return n;
+    if (queue.empty() || busy()) return n;
     Answer a = queue.front();
     queue.pop_front();
     if ((a.cmd == CmdPcGame || a.cmd == CmdPcBack) && held)
@@ -152,6 +135,29 @@ PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame
         // (leaving would end our page: the next opening clears the hand)
         n.sent = Sent::Dropped;
         n.message = "A Pokemon is held in the PC: it can't close now. Please report this.";
+        return n;
+    }
+    if (a.bag)
+    {
+        // a Crate Terminal move: its first half (BagMoves::begin), then the game's command. Not
+        // while the hand holds a Pokemon (the game writes its count there): it ends unsent, its
+        // batch still says its line (an Undo's items as lost, loudly)
+        BagStep st = std::move(*a.bag);
+        n.sent = Sent::Store;
+        if (held)
+        {
+            n.done = bagEnded(BagMoves::end(Door(host), st, {BagEnd::Kind::Dropped, 0}, ItemName));
+            return n;
+        }
+        const BagMoves::Begun b = BagMoves::begin(Door(host), st, ItemName);
+        if (!b.send)
+        {
+            n.done = bagEnded({b.said, std::nullopt});
+            return n;
+        }
+        bagMove = std::move(st);
+        n.sent = Sent::Game;
+        n.answer = {b.cmd, b.a0, b.a1, 0, std::nullopt, std::nullopt};
         return n;
     }
     if (a.step && a.step->kind == PcStore::StepKind::Store)
@@ -179,35 +185,6 @@ PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame
         a.step->back = int(PcStore::PlaceParty) + game.leftCount;
         a.a1 = a.step->a1 = u32(a.step->back);
     }
-    if (a.step && a.step->kind == PcStore::StepKind::Bag)
-    {
-        // the Crate Terminal's move: a take out's store half first (the items out of the Crates,
-        // held by the step); none there any more: it ends here, no game half
-        PcStore::Step& st = *a.step;
-        if (st.backToBag) st.took = st.bag.count;
-        else if (st.bag.collect)
-        {
-            const QJsonObject took = host.storeChange(
-                {{"do", "take_from_crates"}, {"want", 0x8000 | st.bag.item}, {"count", st.bag.count}});
-            st.took = took["ok"].toBool() ? took["count"].toInt() : 0;
-            if (st.took <= 0)
-            {
-                n.sent = Sent::Store;
-                n.answer = std::move(a);
-                n.done = finishBag(host, st, game, 0);
-                return n;
-            }
-            a.a1 = st.a1 = u32(st.took);
-        }
-        // (the page's Bag as last read: read again after each of the game's answers and every 30
-        // frames; nothing but the page's own moves changes the Bag while the page is up)
-        st.before = game.bagCount(st.bag.item);
-        bagWhy = 0;
-        inFlight = st;
-        n.sent = Sent::Game;
-        n.answer = std::move(a);
-        return n;
-    }
     if (a.step)
     {
         // a step: the hand gets its record first (writeRam goes before the answer)
@@ -221,9 +198,16 @@ PcSteps::Next PcSteps::next(MenuHost& host, const StoreGrid& store, const PcGame
 
 void PcSteps::gameDone(const MenuReader& r, u32 hand)
 {
-    if (bagInFlight())
+    if (bagMove)
     {
-        // (no hand: how many moved is the Bag's, read with the page's next reading)
+        // a Bag move: how many moved, as the game says it (pc_screen.h pcMoved: the hand's first
+        // u32). No hand, or no count there (more than the Bag holds of an item: a game from
+        // before pcMoved): logged, and taken as all that was asked (the game moves all it can)
+        const u32 said = MenuReader::ram(hand) ? r.rd32(hand) : ~0u;
+        const int asked = bagMove->move.way == BagMove::Way::Out ? bagMove->took : bagMove->move.count;
+        if (said > u32(BagMoves::ItemMost))
+            fprintf(stderr, "Duotone: pc page: no count from the game for item %d (%u): taken as all %d asked\n", bagMove->move.item, said, asked);
+        bagEnd = BagEnd{BagEnd::Kind::Moved, said > u32(BagMoves::ItemMost) ? asked : int(said)};
         confirmed = true;
         return;
     }
@@ -236,32 +220,41 @@ void PcSteps::gameDone(const MenuReader& r, u32 hand)
 
 std::optional<PcSteps::Done> PcSteps::finishConfirmed(MenuHost& host, const StoreGrid& store, const PcGame& game)
 {
-    if (!confirmed || !inFlight) return std::nullopt;
+    if (!confirmed) return std::nullopt;
+    if (bagMove && bagEnd)
+    {
+        BagStep st = std::move(*bagMove);
+        const BagEnd how = *bagEnd;
+        bagMove.reset();
+        bagEnd.reset();
+        confirmed = false;
+        return bagEnded(BagMoves::end(Door(host), st, how, ItemName));
+    }
+    if (!inFlight) return std::nullopt;
     const PcStore::Step st = *inFlight;
     inFlight.reset();
     confirmed = false;
-    if (st.kind == PcStore::StepKind::Bag) return finishBag(host, st, game, std::exchange(bagWhy, 0));
     return finish(host, st, handAfter, ReadMon(handAfter.data(), false).valid, store, game);
 }
 
-bool PcSteps::refused(int why)
+PcSteps::Refusal PcSteps::refused(int why)
 {
-    if (bagInFlight())
+    if (bagMove)
     {
-        // (the game moved nothing: finishConfirmed gives a take out's items back to the Crates)
-        bagWhy = why;
+        // (the game moved nothing: finishConfirmed ends it, a take out's items back to the Crates)
+        bagEnd = BagEnd{BagEnd::Kind::Refused, why};
         confirmed = true;
-        return false;
+        return Refusal::Said;
     }
     const bool gaveBack = inFlight && inFlight->kind == PcStore::StepKind::GiveBack;
     inFlight.reset();   // (the game did nothing: the store does nothing)
     confirmed = false;
-    if (!gaveBack) return false;
+    if (!gaveBack) return Refusal::Step;
     // (never seen: the place it goes back to is empty and was just its own) the hand keeps the
     // only copy: nothing may write it, and the player is told not to close the PC
     held = true;
     fprintf(stderr, "Duotone: pc page: a give-back was refused (%d): the hand holds a Pokemon nothing else does\n", why);
-    return true;
+    return Refusal::HandHeld;
 }
 
 // A step's end: the store's half of what the game carried out (MenuPCStore.h). A refusal is said
@@ -321,68 +314,8 @@ PcSteps::Done PcSteps::finish(MenuHost& host, const PcStore::Step& st, const std
     case PcStore::StepKind::Release: say(QString("Released, but the Pocket Dimension still lists it (%1).").arg(why)); break;
     case PcStore::StepKind::Edit: say(QString("That change reached only the game's copy (%1).").arg(why)); break;
     case PcStore::StepKind::Store: say(StoreRefusal(st, why, store)); break;
-    case PcStore::StepKind::GiveBack:
-    case PcStore::StepKind::Bag: break;
+    case PcStore::StepKind::GiveBack: break;
     }
-    return d;
-}
-
-// A Bag move's end (MenuPCStore.h's StepKind::Bag): how many moved is the Bag's count of the item
-// now against when it was sent (the page read the Bag again in the read that saw the game's
-// half; `why` != 0: refused, nothing moved). A take out gives back what the Bag didn't take; a
-// put in puts in what the Bag gave. Its batch's line once it was the last.
-PcSteps::Done PcSteps::finishBag(MenuHost& host, const PcStore::Step& st, const PcGame& game, int why)
-{
-    const PcStore::BagMove& m = st.bag;
-    const int now = game.bagCount(m.item);
-    const int most = m.collect ? st.took : m.count;
-    const int moved = why != 0 ? 0 : std::clamp(m.collect ? now - st.before : st.before - now, 0, most);
-    const QJsonValue want = 0x8000 | m.item;
-    PcStore::BagTally::Line line{m.item, moved, 0, m.collect};
-    if (st.backToBag)
-    {
-        // (the Crates refused what the Bag gave: back in the Bag; nothing for the store)
-        if (moved < st.took)
-            fprintf(stderr, "Duotone: pc page: %d of item %d couldn't go back into the Bag\n", st.took - moved, m.item);
-        line = {};
-    }
-    else if (m.collect && st.took > moved)
-    {
-        line.stayed = st.took - moved;
-        const QJsonObject back = host.storeChange({{"do", "return_to_crates"}, {"want", want}, {"count", line.stayed}});
-        if (!back["ok"].toBool())
-            fprintf(stderr, "Duotone: pc page: %d of item %d couldn't go back into the Crates (%s): the store follows the save again at the next session\n",
-                    line.stayed, m.item, back["error"].toString().toUtf8().constData());
-    }
-    if (!m.collect && moved > 0)
-    {
-        const QJsonObject in = host.storeChange({{"do", "put_in"}, {"want", want}, {"count", moved}});
-        if (!in["ok"].toBool())
-        {
-            // (only when the store can't be changed now: the page checked the room) back into the
-            // Bag, before anything else
-            fprintf(stderr, "Duotone: pc page: the Crates refused %d of item %d from the Bag (%s): back into the Bag\n", moved, m.item,
-                    in["error"].toString().toUtf8().constData());
-            PcStore::Step back = st;
-            back.bag = {m.item, moved, true};
-            back.backToBag = true;
-            back.cmd = CmdPcBagAdd;
-            back.a1 = u32(moved);
-            if (back.tally) back.tally->left++;
-            line.moved = 0;
-            line.stayed = 0;
-            if (st.tally) st.tally->why = WhyPcCantStore;
-            queue.push_front({back.cmd, back.a0, back.a1, back.a2, std::move(back)});
-        }
-    }
-    Done d;
-    if (!st.tally) return d;
-    PcStore::BagTally& tally = *st.tally;
-    if (line.item != 0) tally.lines.push_back(line);
-    if (why != 0) tally.why = why;
-    if (--tally.left > 0) return d;
-    d.say = true;
-    d.message = BagWords(tally);
     return d;
 }
 
@@ -399,6 +332,6 @@ void PcSteps::giveBack(const PcStore::Step& in, const PcGame& game, bool undo)
     gb.kind = PcStore::StepKind::GiveBack;
     gb.back = back;
     gb.cmd = CmdPcMove; gb.a0 = PcStore::PlaceHand; gb.a1 = u32(back);
-    queue.push_front({gb.cmd, gb.a0, gb.a1, gb.a2, std::move(gb)});
+    queue.push_front({gb.cmd, gb.a0, gb.a1, gb.a2, std::move(gb), std::nullopt});
 }
 }  // namespace PcPage

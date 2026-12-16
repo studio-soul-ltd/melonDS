@@ -4,6 +4,9 @@
 */
 #include "MenuPC.h"
 
+#include "GameBag.h"
+#include "NDSCart.h"
+
 namespace PcScreen
 {
 bool MenuPC::read(const MenuReader& r)
@@ -88,27 +91,21 @@ bool MenuPC::read(const MenuReader& r)
 void MenuPC::readBag(const MenuReader& r)
 {
     bagItems.clear();
-    game.bag.clear();
     game.forCrates.clear();
     if (!MenuReader::ram(bag)) return;
-    // the five pockets (MenuBag.cpp): items (0x000, 310), medicine (0x7D8, 48), TMs (0x624, 109),
-    // berries (0x898, 64), key items (0x4D8, 83)
-    const u32 off[5] = {0x000, 0x7D8, 0x624, 0x898, 0x4D8};
-    const int pocketSlots[5] = {310, 48, 109, 64, 83};
-    for (int k = 0; k < 5; k++)
+    // the item facts the Crates' rule reads (GameBag.h: one table for every screen, read once per ROM)
+    if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr) GameBag::Items().loadRom(cart->GetROM(), cart->GetROMLength());
+    // the pockets a Pokemon can hold from, which are also the ones the Crates take (GameBag.h)
+    for (const int k : {GameBag::PocketItems, GameBag::PocketMedicine, GameBag::PocketBerries})
     {
-        std::vector<u8> raw(pocketSlots[k] * 4);
-        r.read(bag + off[k], raw.data(), int(raw.size()));
-        const bool holdable = k == 0 || k == 1 || k == 3;   // (the pockets a Pokemon can hold from; the Crates take)
-        for (int i = 0; i < pocketSlots[k]; i++)
+        std::vector<u8> raw(GameBag::PocketSlots[k] * 4);
+        r.read(bag + GameBag::PocketOffset[k], raw.data(), int(raw.size()));
+        for (int i = 0; i < GameBag::PocketSlots[k]; i++)
         {
             const int it = R16(&raw[i * 4]), n = R16(&raw[i * 4 + 2]);
             if (it == 0 || n == 0) continue;
-            game.bag[it] += n;
-            if (!holdable) continue;
-            const bool mail = it >= 137 && it <= 148;
-            if (!mail) game.forCrates.push_back({it, n});
-            if (mail || (it >= 492 && it <= 500)) continue;   // Mail; the ones nothing can hold
+            if (GameBag::CratesTake(it)) game.forCrates.push_back({it, n});
+            if (GameBag::IsMail(it) || !GameBag::CanBeHeld(it)) continue;   // Mail; the ones nothing can hold
             bagItems.push_back({it, n});
         }
     }
@@ -371,17 +368,12 @@ void MenuPC::close(MenuHost& host)
 void MenuPC::refused(int why)
 {
     doneLine.clear();
-    if (steps.bagInFlight())
+    const PcSteps::Refusal refusal = steps.refused(why);
+    if (refusal != PcSteps::Refusal::Step)
     {
-        // (the Crate Terminal's move: its end says it, PcSteps::finishBag)
-        steps.refused(why);
-        redrawWanted = true;
-        return;
-    }
-    if (steps.refused(why))
-    {
-        // a give-back refused: the hand holds the only copy (MenuPCSteps.h)
-        message = "A Pokemon is held in the PC: please don't close it, and report this.";
+        // a Crate Terminal move's: its end says it (MenuPCBagMoves.h); a give-back's: the hand
+        // holds the only copy (MenuPCSteps.h)
+        if (refusal == PcSteps::Refusal::HandHeld) message = "A Pokemon is held in the PC: please don't close it, and report this.";
         redrawWanted = true;
         return;
     }

@@ -14,10 +14,11 @@
                  pushed to the queue's front);
       refused()  the game refused the answer in flight: the store does nothing; a refused GiveBack
                  leaves the hand holding the only copy (handHeld: no step may write it, the page
-                 won't close); a refused Bag move's take out gets its items back.
-    Bag moves (the Crate Terminal, Pocket 4c-3b branch 2: MenuPCStore.h's StepKind::Bag): a take
-    out's store half comes first (in next(), before the game's), a put in's after; their ends are
-    said once a batch's last move has ended (Collect all is one batch).
+                 won't close).
+    The Crate Terminal's item moves (MenuPCBagMoves.h: their own protocol, BagMoves) share the
+    queue, so one thing is in flight at a time: each phase hands a Bag move to BagMoves once
+    (next: begin, or end unsent while the hand is held; gameDone: the game's count from the hand;
+    refused; finishConfirmed: end). An Undo it gives back goes to the queue's front.
 
     It talks to the host (MenuScreens.h) only through answer / writeRam / storeChange, and to the
     page through what finish returns (Done): MenuPC applies it.
@@ -30,6 +31,7 @@
 #include <optional>
 #include <vector>
 
+#include "MenuPCBagMoves.h"
 #include "MenuPCGame.h"
 #include "MenuPCStore.h"
 #include "MenuScreens.h"
@@ -46,6 +48,7 @@ public:
         melonDS::u16 cmd = 0;
         u32 a0 = 0, a1 = 0, a2 = 0;
         std::optional<PcStore::Step> step;
+        std::optional<BagStep> bag;   // a Crate Terminal move (cmd and its arguments: BagMoves::begin's)
     };
     // What the page does about a step's end
     struct Done
@@ -56,6 +59,7 @@ public:
         int select = -1;       // the key to pick (a Pokemon just stored)
     };
     // What next() did
+    // (Store: ended without the game: a Store step, or a Bag move that needed or could have no game half)
     enum class Sent { Nothing, Game, Store, Dropped };
     struct Next
     {
@@ -64,21 +68,26 @@ public:
         QString message;       // Dropped: why
         Done done;             // Store: its end
     };
+    // What a refusal of the answer in flight was (refused())
+    enum class Refusal
+    {
+        Step,       // a step's or a plain answer's: the page says it (its own words for the game's reason)
+        HandHeld,   // a give-back's: the hand holds a Pokemon nothing else does
+        Said,       // a Bag move's: its end says it (BagMoves::end, through finishConfirmed)
+    };
 
-    void send(melonDS::u16 cmd, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0) { queue.push_back({cmd, a0, a1, a2, std::nullopt}); }
-    void step(PcStore::Step st) { queue.push_back({st.cmd, st.a0, st.a1, st.a2, std::move(st)}); }
+    void send(melonDS::u16 cmd, u32 a0 = 0, u32 a1 = 0, u32 a2 = 0) { queue.push_back({cmd, a0, a1, a2, std::nullopt, std::nullopt}); }
+    void step(PcStore::Step st) { queue.push_back({st.cmd, st.a0, st.a1, st.a2, std::move(st), std::nullopt}); }
     // the Crate Terminal's moves of items, one batch (one line said when the last has ended)
-    void bag(const std::vector<PcStore::BagMove>& moves);
-    // a Bag move is in flight (its refusal is the steps' to say: refused())
-    bool bagInFlight() const { return inFlight && inFlight->kind == PcStore::StepKind::Bag; }
+    void bag(const std::vector<BagMove>& moves);
     // a new opening: nothing queued or in flight, the hand free (the game clears it)
-    void restart() { queue.clear(); inFlight.reset(); confirmed = false; held = false; bagWhy = 0; }
+    void restart();
 
-    // A step queued or in flight (Close waits for them; a queued Store step doesn't count)
+    // A step or a Bag move queued or in flight (Close waits for them; a queued Store step doesn't count)
     bool pending() const;
     // A give-back was refused: the hand holds a Pokemon nothing else does
     bool handHeld() const { return held; }
-    bool busy() const { return inFlight.has_value(); }
+    bool busy() const { return inFlight.has_value() || bagMove.has_value(); }
     int queued() const { return int(queue.size()); }
     // A step queued or in flight reads or changes this stored Pokemon: its record and its place
     // are taken when it is queued, so a second one would act on a stale copy (review B1)
@@ -95,22 +104,22 @@ public:
     void gameDone(const MenuReader& r, u32 hand);
     // The step whose game half went through: its store half now
     std::optional<Done> finishConfirmed(MenuHost& host, const StoreGrid& store, const PcGame& game);
-    // The game refused the answer in flight. true = a give-back (the hand is held now)
-    bool refused(int why);
+    // The game refused the answer in flight
+    Refusal refused(int why);
 
 private:
     Done finish(MenuHost& host, const PcStore::Step& st, const std::vector<u8>& handNow, bool handHolds, const StoreGrid& store, const PcGame& game);
-    // a Bag move's store half once the game's has gone through (or been refused: `why`), and its
-    // batch's line once it was the last
-    Done finishBag(MenuHost& host, const PcStore::Step& st, const PcGame& game, int why);
     void giveBack(const PcStore::Step& in, const PcGame& game, bool undo = false);
+    // what a Bag move's end means for the page (its batch's line), its Undo queued first
+    Done bagEnded(BagMoves::Ended e);
 
     std::deque<Answer> queue;
     std::optional<PcStore::Step> inFlight;  // the step the game is carrying out (one at a time: the hand)
     bool confirmed = false;                 // its half went through (gameDone)
     std::vector<u8> handAfter;              // the hand then
     bool held = false;                      // a give-back was refused (handHeld)
-    int bagWhy = 0;                         // the game refused the Bag move in flight (its refusal)
+    std::optional<BagStep> bagMove;         // the Bag move the game is carrying out (instead of a step)
+    std::optional<BagEnd> bagEnd;           // how its game half ended (gameDone / refused)
 };
 }  // namespace PcPage
 

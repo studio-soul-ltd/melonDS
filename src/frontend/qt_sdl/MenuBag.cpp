@@ -23,7 +23,8 @@
       +0x14 u16 result (1 done, 2 a message, 3 Use would leave), +0x16 u16 the message's line in
       the bag's text, +0x18 u16 item, +0x1A u16 count / leave kind, +0x1C u32 results (+1 each),
       +0x20 u8[12] key item slots registered to Y, +0x2C u8[12] the map's item-use checks.
-    The bag (ARM9 0x20080FC): pockets of {u16 item, u16 count}: 0 Items +0x000 x310, 1 Medicine
+    The bag (ARM9 0x20080FC; its layout and the items' facts: GameBag.h, shared with the party and
+    the PC): pockets of {u16 item, u16 count}: 0 Items +0x000 x310, 1 Medicine
     +0x7D8 x48, 2 TMs & HMs +0x624 x109, 3 Berries +0x898 x64, 4 Key Items +0x4D8 x83; an item
     whose bit is set at +0x998 (u32[20]) shows in the Free Space instead of its pocket.
 
@@ -51,6 +52,7 @@
 #include <cmath>
 #include <map>
 
+#include "GameBag.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
@@ -68,7 +70,8 @@ namespace
 {
 // the game's side (bag_screen.h): its commands, refusals and results are IronMailbox::Menu's (IRONMENU_reader.h)
 
-const int PocketCount = 7, FreeSpace = 5, PocketTMs = 2, PocketKey = 4, Materials = 6;
+// our tabs: the game's five pockets (GameBag.h's numbers), then the Free Space and the Materials
+const int PocketCount = 7, FreeSpace = 5, PocketTMs = GameBag::PocketTMs, PocketKey = GameBag::PocketKey, Materials = 6;
 const char* PocketNames[PocketCount] = {"Items", "Medicine", "TMs & HMs", "Berries", "Key Items", "Free Space", "Materials"};
 const char* PocketKeys[PocketCount] = {"items", "medicine", "tms", "berries", "key", "free", "materials"};
 // The pockets' icons (2026-12-03): our own vector pictures, drawn in code (not copied from any
@@ -180,30 +183,27 @@ void DrawPocketIcon(QPainter& p, const QRectF& box, int pocket, const Theme& t, 
     p.restore();
 }
 
-// the save's pockets (bag + offset, slots), by pocket number
-const u32 PocketOffset[5] = {0x000, 0x7D8, 0x624, 0x898, 0x4D8};
-const int PocketSlots[5] = {310, 48, 109, 64, 83};
-const u32 FreeBits = 0x998, BagBytes = 0x998 + 80;
+// the save's pockets, the Free Space bits, Mail, the items nothing can hold: GameBag.h
+using GameBag::BagBytes;
+using GameBag::FreeBits;
+using GameBag::ItemFacts;
+using GameBag::PocketOffset;
+using GameBag::PocketSlots;
 const int VanillaItems = 639;
 const u32 TMTable = 0x2090C84;        // ARM9: u16 move per TM01-92, HM01-06, TM93-95
 const u32 ShortcutTable = 0x20929F8;  // ARM9: 13 x u16, low 10 bits = an item that can be registered
-const int ItemBicycle = 450, MailFirst = 137, MailLast = 148, BallsNoHoldFirst = 492, BallsNoHoldLast = 500;
+const int ItemBicycle = 450;
 
 // the screen is turned off (the game's Bag opens from our X menu): a test window's switch, and
 // menu_act {"act": "bag_screen", "on": false}
 bool g_bagWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_BAG");
 
-struct ItemFacts
-{
-    int price = 0, pocket = 0, fieldUse = 0, sortRank = 0;
-    bool important = false, registrable = false, evolves = false;
-};
-// What doesn't change while a ROM runs: the items' data and the bag's own text (the ROM in
-// memory). Names, descriptions and pictures come from the game data reader (GameData.h).
+// What doesn't change while a ROM runs: the items' data (GameBag::Items: every screen's) and the
+// bag's own text (the ROM in memory). Names, descriptions and pictures come from the game data
+// reader (GameData.h).
 struct BagDb
 {
     const u8* rom = nullptr;
-    std::vector<ItemFacts> facts;
     std::vector<std::vector<u16>> bagText;        // system text 6, as units (expand fills its codes)
     std::vector<std::array<u8, 13>> tmCompat;     // per species: bit n = TM index n
     QImage catIcons[3];
@@ -212,31 +212,15 @@ struct BagDb
     {
         if (r == rom) return;
         rom = r;
-        facts.clear(); bagText.clear(); tmCompat.clear();
+        bagText.clear(); tmCompat.clear();
+        GameBag::Items().loadRom(r, len);
         if (!r) return;
         PokeSprite ps;
         ps.setRom(r, len);
         u32 n = 0;
-        // the items' data: a NARC of 36-byte files, read in place (FATB: start / end per member)
-        if (const u8* narc = ps.romFile("a/0/2/4", n))
-            eachMember(narc, n, [&](int, const u8* d, u32 size) {
-                ItemFacts f;
-                if (size >= 18)
-                {
-                    const u16 flags = d[8] | d[9] << 8;
-                    f.price = (d[0] | d[1] << 8) * 10;
-                    f.important = flags & 0x20;
-                    f.registrable = flags & 0x40;
-                    f.pocket = (flags >> 7) & 0xF;
-                    f.fieldUse = d[10];
-                    f.sortRank = d[15];
-                    f.evolves = d[12] == 1 && (d[17] & 0x08);
-                }
-                facts.push_back(f);
-            });
         // base data: TM / HM compatibility at +40 (13 bytes)
         if (const u8* narc = ps.romFile("a/0/1/6", n))
-            eachMember(narc, n, [&](int, const u8* d, u32 size) {
+            GameBag::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
                 std::array<u8, 13> bits{};
                 if (size >= 53) std::copy(d + 40, d + 53, bits.begin());
                 tmCompat.push_back(bits);
@@ -245,26 +229,7 @@ struct BagDb
         if (const u8* narc = ps.romFile("a/0/0/2", n)) bagText = GameData::TextFile(narc, n, 6);
     }
 
-    // each member of a NARC, in place: fn(index, data, size)
-    template <typename F> static void eachMember(const u8* narc, u32 len, F fn)
-    {
-        auto u32at = [&](u32 o) { return o + 3 < len ? u32(narc[o] | narc[o + 1] << 8 | narc[o + 2] << 16 | u32(narc[o + 3]) << 24) : 0u; };
-        if (len < 0x20 || std::memcmp(narc, "NARC", 4) != 0) return;
-        const u32 fatb = 0x10, count = u32at(fatb + 8);
-        const u32 fntb = fatb + u32at(fatb + 4), fimg = fntb + u32at(fntb + 4) + 8;
-        for (u32 i = 0; i < count && i < 4096; i++)
-        {
-            const u32 a = u32at(fatb + 12 + 8 * i), b = u32at(fatb + 16 + 8 * i);
-            if (b < a || fimg + b > len) break;
-            fn(int(i), narc + fimg + a, b - a);
-        }
-    }
-
-    const ItemFacts& fact(int item) const
-    {
-        static const ItemFacts none;
-        return item >= 0 && item < int(facts.size()) ? facts[item] : none;
-    }
+    static const ItemFacts& fact(int item) { return GameBag::Items().fact(item); }
     static QString name(int item)
     {
         const QString n = GameData::ItemName(item);
@@ -320,7 +285,7 @@ public:
             db.loadRom(cart->GetROM(), cart->GetROMLength());
             TownMap::NoteRom(cart->GetROM(), cart->GetROMLength());   // (can our Town Map be drawn from this ROM?)
         }
-        if (db.facts.empty()) return false;   // (not our ROM's layout: the game's Bag)
+        if (GameBag::Items().empty()) return false;   // (not our ROM's layout: the game's Bag)
         if (tmMoves.empty())
         {
             for (int i = 0; i < 101; i++) tmMoves.push_back(r.rd16(TMTable + 2 * i));
@@ -972,10 +937,10 @@ private:
         const Slot* s = selected();
         if (!s || moving >= 0 || s->material >= 0) return out;   // (a material: look only)
         const ItemFacts& f = Db().fact(s->item);
-        const bool mail = s->item >= MailFirst && s->item <= MailLast;
+        const bool mail = GameBag::IsMail(s->item);
         if (f.fieldUse != 0 && !(data.keyItemsOff && f.pocket == PocketKey))
             out.push_back({"use", mail ? "Check" : s->pocket == PocketTMs ? "Teach" : s->item == ItemBicycle && data.cycling ? "Walk" : "Use", StNeutral});
-        if (!f.important && !(s->item >= BallsNoHoldFirst && s->item <= BallsNoHoldLast)) out.push_back({"give", "Give", StNeutral});
+        if (!f.important && GameBag::CanBeHeld(s->item)) out.push_back({"give", "Give", StNeutral});
         if (!f.important && f.pocket != PocketTMs) out.push_back({"toss", "Trash", StDanger});
         if (canRegister(*s)) out.push_back(s->registered ? Action{"deselect", "Deselect", StNeutral} : Action{"register", "Register to Y", StNeutral});
         if (s->item < VanillaItems) out.push_back(s->inFree ? Action{"unfree", QString("Back to %1").arg(PocketNames[s->pocket]), StGrey} : Action{"free", "To Free Space", StGrey});
@@ -991,7 +956,7 @@ private:
         sent = {key, s->item, 0};
         if (key == "cancel") { zone = Grid; }
         else if (key == "use") h.answer(CmdBagUse, u32(s->item), 0);
-        else if (key == "give" && MenuPartyWanted() && !(s->item >= MailFirst && s->item <= MailLast)) h.answer(CmdBagPick, u32(s->item), 1);   // our party picks (MenuParty.cpp)
+        else if (key == "give" && MenuPartyWanted() && !GameBag::IsMail(s->item)) h.answer(CmdBagPick, u32(s->item), 1);   // our party picks (MenuParty.cpp)
         else if (key == "give") { h.showGameScreen(); h.answer(CmdBagGive, u32(s->item)); }
         else if (key == "toss") { modal = TossCount; tossCount = 1; }
         else if (key == "register" || key == "deselect") h.answer(CmdBagRegister, u32(s->item), key == "register");

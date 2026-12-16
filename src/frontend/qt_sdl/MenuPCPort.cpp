@@ -124,6 +124,13 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
         return {};
     }
     if (w == "mark") { sendOn(CmdPcMark, int(place("place")), u32(a["marks"].toInt())); return {}; }
+    // tests only: a Crate Terminal command sent as it is, without the page's Bag moves (no store
+    // half): the game's own rules alone answer it (Duotone tools/debug/pocket_bag.py's "rules")
+    if (w == "bag_command")
+    {
+        steps.send(a["way"].toString() == "sub" ? CmdPcBagSub : CmdPcBagAdd, u32(a["item"].toInt()), u32(a["count"].toInt()));
+        return {};
+    }
     if (w == "page" || w == "box") { goTo(host, a["to"].toInt()); return {}; }
     if (w == "order")
     {

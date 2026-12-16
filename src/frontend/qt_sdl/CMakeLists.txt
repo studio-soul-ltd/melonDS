@@ -41,6 +41,7 @@ set(SOURCES_QT_SDL
     MenuScreens.cpp
     MenuXMenu.cpp
     MenuBag.cpp
+    GameBag.cpp
     MenuShop.cpp
     MenuRouteDex.cpp
     MenuOptions.cpp
@@ -82,6 +83,7 @@ set(SOURCES_QT_SDL
     MenuPCIslandLand.cpp
     MenuPCIslandFit.cpp
     MenuPCIslandCrates.cpp
+    MenuPCBagMoves.cpp
     MenuPCIslandFactory.cpp
     MenuIcons.cpp
     RouteDex.cpp
@@ -498,6 +500,17 @@ if (NOT IRON_MAILBOX_DIR OR NOT EXISTS "${IRON_MAILBOX_DIR}/IRONENGN_reader.h")
 endif()
 target_include_directories(melonDS PRIVATE "${IRON_MAILBOX_DIR}")
 message(STATUS "Duotone mailboxes: ${IRON_MAILBOX_DIR}")
+
+# The Crate Terminal's item moves' unit tests (tests/PcBagMovesTests.cpp: MenuPCBagMoves alone,
+# against a store written in the test). Not built by default:
+#   cmake --build <build> --target duotone-pcbag-tests && <build>/duotone-pcbag-tests
+# (Duotone: make emulator-pcbag-test)
+if (NOT ANDROID)
+    add_executable(duotone-pcbag-tests EXCLUDE_FROM_ALL tests/PcBagMovesTests.cpp MenuPCBagMoves.cpp)
+    target_include_directories(duotone-pcbag-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${IRON_MAILBOX_DIR}")
+    list(GET QT_LINK_LIBS 0 QT_CORE_LIB)   # (QtCore only: QJsonObject, QString)
+    target_link_libraries(duotone-pcbag-tests PRIVATE ${QT_CORE_LIB})
+endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),
 # after the Rust library on the link line (MinGW's ld only takes what's already asked for)

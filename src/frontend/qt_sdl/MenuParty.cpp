@@ -46,6 +46,7 @@
 #include <map>
 
 #include "AffixScreens.h"
+#include "GameBag.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
@@ -75,68 +76,46 @@ const Skill* SkillForCode(int code) { for (const Skill& s : Skills) if (s.code =
 // the party's text (system text 178): lines used here
 const int LineChoose = 9, LineMoveWhere = 11, LineGiveWhich = 12, LineUseWhich = 13, LineTeachWhich = 14,
           LineDoWhat = 19;
-const u32 PocketOffset[5] = {0x000, 0x7D8, 0x624, 0x898, 0x4D8};
-const int PocketSlots[5] = {310, 48, 109, 64, 83};
-const u32 BagBytes = 0x998 + 80;
+// the save's pockets, Mail, the items nothing can hold, the items' facts: GameBag.h
+using GameBag::BagBytes;
+using GameBag::ItemFacts;
+using GameBag::PocketOffset;
+using GameBag::PocketSlots;
 const u32 TMTable = 0x2090C84;   // ARM9: u16 move per TM01-92, HM01-06, TM93-95
-const int MailFirst = 137, MailLast = 148;
 
 // the screen is turned off (the game's party opens from our X menu; our Bag's Use / Give / Teach use
 // the game's): a test window's switch, and menu_act {"act": "party_screen", "on": false}
 bool g_partyWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_PARTY");
 
 u16 R16(const u8* p) { return u16(p[0] | p[1] << 8); }
-u32 R32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | u32(p[3]) << 24; }
 
-struct ItemFacts { bool important = false; int pocket = 0, fieldUse = 0; };
-
-// What doesn't change while a ROM runs: the party's own text, items' data, TM compatibility,
-// evolutions (the ROM in memory). Names and pictures come from the game data reader (GameData.h).
+// What doesn't change while a ROM runs: the party's own text, TM compatibility, evolutions (the
+// ROM in memory; the items' data: GameBag::Items, every screen's). Names and pictures come from the game data reader (GameData.h).
 struct PartyDb
 {
     const u8* rom = nullptr;
-    std::vector<ItemFacts> items;
     std::vector<std::array<u8, 13>> tmCompat;
     std::vector<std::vector<std::array<u16, 3>>> evolutions;   // per species: (method, param, target)
     std::vector<std::vector<u16>> text;                        // system text 178, as units (expand fills its codes)
-
-    template <typename F> static void eachMember(const u8* narc, u32 len, F fn)
-    {
-        auto u32at = [&](u32 o) { return o + 3 < len ? R32(narc + o) : 0u; };
-        if (len < 0x20 || std::memcmp(narc, "NARC", 4) != 0) return;
-        const u32 fatb = 0x10, count = u32at(fatb + 8);
-        const u32 fntb = fatb + u32at(fatb + 4), fimg = fntb + u32at(fntb + 4) + 8;
-        for (u32 i = 0; i < count && i < 4096; i++)
-        {
-            const u32 a = u32at(fatb + 12 + 8 * i), b = u32at(fatb + 16 + 8 * i);
-            if (b < a || fimg + b > len) break;
-            fn(int(i), narc + fimg + a, b - a);
-        }
-    }
 
     void loadRom(const u8* r, u32 len)
     {
         if (r == rom) return;
         rom = r;
-        items.clear(); tmCompat.clear(); evolutions.clear(); text.clear();
+        tmCompat.clear(); evolutions.clear(); text.clear();
+        GameBag::Items().loadRom(r, len);
         if (!r) return;
         PokeSprite ps;
         ps.setRom(r, len);
         u32 n = 0;
-        if (const u8* narc = ps.romFile("a/0/2/4", n))   // items: +8 u16 flags (bit 5 important, 7-10 pocket), +10 field use
-            eachMember(narc, n, [&](int, const u8* d, u32 size) {
-                ItemFacts f;
-                if (size >= 12) { const u16 fl = R16(d + 8); f.important = fl & 0x20; f.pocket = (fl >> 7) & 0xF; f.fieldUse = d[10]; }
-                items.push_back(f);
-            });
         if (const u8* narc = ps.romFile("a/0/1/6", n))   // base data: TM / HM bits at +40 (13 bytes)
-            eachMember(narc, n, [&](int, const u8* d, u32 size) {
+            GameBag::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
                 std::array<u8, 13> bits{};
                 if (size >= 53) std::copy(d + 40, d + 53, bits.begin());
                 tmCompat.push_back(bits);
             });
         if (const u8* narc = ps.romFile("a/0/1/9", n))   // evolutions: slots of (u16 method, u16 param, u16 target)
-            eachMember(narc, n, [&](int, const u8* d, u32 size) {
+            GameBag::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
                 std::vector<std::array<u16, 3>> evo;
                 for (u32 o = 0; o + 6 <= size; o += 6) evo.push_back({R16(d + o), R16(d + o + 2), R16(d + o + 4)});
                 evolutions.push_back(evo);
@@ -158,7 +137,7 @@ struct PartyDb
         return out.simplified();
     }
 
-    const ItemFacts& fact(int item) const { static const ItemFacts none; return item >= 0 && item < int(items.size()) ? items[item] : none; }
+    static const ItemFacts& fact(int item) { return GameBag::Items().fact(item); }
 };
 
 PartyDb& Db()
@@ -198,7 +177,7 @@ public:
             db.loadRom(cart->GetROM(), cart->GetROMLength());
             TownMap::NoteRom(cart->GetROM(), cart->GetROMLength());   // (Fly: can our Town Map be drawn from this ROM?)
         }
-        if (db.items.empty()) return false;   // (not our ROM's layout: the game's screen)
+        if (GameBag::Items().empty()) return false;   // (not our ROM's layout: the game's screen)
         if (tmMoves.empty()) for (int i = 0; i < 101; i++) tmMoves.push_back(r.rd16(TMTable + 2 * i));
         Data d;
         d.party = party;
@@ -686,7 +665,7 @@ private:
     bool holdable(int item) const
     {
         const ItemFacts& f = Db().fact(item);
-        return !f.important && !(item >= MailFirst && item <= MailLast) && !(item >= 492 && item <= 500) && f.pocket != 2 && f.pocket != 4;
+        return !f.important && !GameBag::IsMail(item) && GameBag::CanBeHeld(item) && f.pocket != GameBag::PocketTMs && f.pocket != GameBag::PocketKey;
     }
     // the field moves the game lists for a Pokemon, in its move order
     std::vector<int> fieldCodes(const Mon& m) const

@@ -13,16 +13,13 @@ namespace PcPage
 {
 namespace
 {
-// the Bag's Materials hold this many of each (duo_pocket_materials' `most`)
-constexpr int MaterialsMost = 999;
-// the most one move asks for (the Bag holds 999 of an item)
-constexpr int MoveMost = 999;
-constexpr int ItemBit = 0x8000;   // a packed want's item bit (duo_pocket's Thing::pack)
+// the most one move asks for (MenuPCBagMoves.h)
+constexpr int MoveMost = BagMoves::ItemMost;
 
 // an item as the store's amounts say one (the Bag's, for Put in)
 QJsonObject ItemAmount(int item, int count)
 {
-    return {{"thing", "item"}, {"id", item}, {"want", ItemBit | item}, {"name", QJsonValue()}, {"count", count}};
+    return {{"thing", "item"}, {"id", item}, {"want", PcStore::ItemWant(item)}, {"name", QJsonValue()}, {"count", count}};
 }
 
 bool IsItem(const QJsonObject& amount) { return amount["thing"].toString() == "item"; }
@@ -70,7 +67,8 @@ int CratePages::most(const PcView& view, const QJsonObject& info) const
 {
     const QJsonObject& a = chosen.amount;
     const int want = a["want"].toInt();
-    const int n = !chosen.put ? (IsItem(a) ? InCrates(info, want) : std::min(InCrates(info, want), MaterialsMost - InMaterials(info, want)))
+    // (the Bag's Materials hold `materials_most` of each: duo_pocket_factory's)
+    const int n = !chosen.put ? (IsItem(a) ? InCrates(info, want) : std::min(InCrates(info, want), info["materials_most"].toInt() - InMaterials(info, want)))
                               : std::min(IsItem(a) ? InBag(view, a["id"].toInt()) : InMaterials(info, want), RoomFor(info, want));
     return std::clamp(n, 0, MoveMost);
 }
@@ -182,11 +180,11 @@ void CratePages::press(Button b, PcView& view, const QJsonObject& info)
     {
         // every item, one move each (one line said at the end); materials stay (Answer 12)
         if (!view.cratesHere()) return;
-        std::vector<PcStore::BagMove> moves;
+        std::vector<BagMove> moves;
         for (const auto& v : info["crates"].toObject()["all"].toArray())
         {
             const QJsonObject a = v.toObject();
-            if (IsItem(a)) moves.push_back({a["id"].toInt(), std::min(a["count"].toInt(), MoveMost), true});
+            if (IsItem(a)) moves.push_back({a["id"].toInt(), std::min(a["count"].toInt(), MoveMost), BagMove::Way::Out});
         }
         view.bagMoves(moves);
         return;
@@ -206,7 +204,7 @@ void CratePages::press(Button b, PcView& view, const QJsonObject& info)
     const QJsonObject a = chosen.amount;
     const int n = now;
     if (!view.cratesHere() || n <= 0) return;
-    if (IsItem(a)) view.bagMoves({{a["id"].toInt(), n, !chosen.put}});
+    if (IsItem(a)) view.bagMoves({{a["id"].toInt(), n, chosen.put ? BagMove::Way::In : BagMove::Way::Out}});
     else
     {
         // a material: the store's alone

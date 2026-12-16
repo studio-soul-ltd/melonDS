@@ -155,7 +155,7 @@ public:
     void fitTipSeen(bool never) override { storeGrid.fitTipSeen(steps, never); }
     bool cratesHere() const override { return byKey && storeGrid.islandOpen(); }
     const std::vector<std::pair<int, int>>& bagForCrates() const override { return game.forCrates; }
-    void bagMoves(const std::vector<PcStore::BagMove>& moves) override { steps.bag(moves); }
+    void bagMoves(const std::vector<BagMove>& moves) override { steps.bag(moves); }
     std::vector<int> onTheirWay() const override { return steps.onTheirWay(); }
     void goToPage(int n) override { grid().goTo(steps, n); }
     void setOrder(PcStore::Order o) override { storeGrid.setOrder(steps, o); }
@@ -268,7 +268,8 @@ public:
     // menu_act: {"act": "tap", "id": hit id} (as a tap, through the same code), {"act": "move", "from", "to"},
     // {"act": "release" | "take", "place"}, {"act": "give", "place", "item", "swap"}, {"act": "mark", "place", "marks"},
     // {"act": "rename", "box", "name"}, {"act": "wallpaper", "box", "wallpaper"}, {"act": "box", "to"},
-    // {"act": "search", "text", "tier", "type"}, {"act": "close" | "back" | "game"};
+    // {"act": "search", "text", "tier", "type"}, {"act": "close" | "back" | "game"}; tests only:
+    // {"act": "bag_command", "way": "add" | "sub", "item", "count"} (the game's Crate Terminal rules alone);
     // Store mode (places are keys: MenuPCStore.h; state's "store"): {"act": "page", "to"},
     // {"act": "order", "order": "arrival" | "dex" | "level" | "type" | "name"}, {"act": "results"}
     // (Search's results page), {"act": "result", "key", "do"}, {"act": "move_to", "place"}

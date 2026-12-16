@@ -45,14 +45,9 @@
               After: store set(id, hand)
       Release hand = its record, CmdPcRelease(0x600) (the item to the Bag). After: store take
       Store   no game part: a stored Pokemon to another Place (move) or the order (order)
-      Bag     an item between the island's Crates and the Bag (Pocket 4c-3b branch 2: the Crate
-              Terminal's take out, Collect all and Put in; no hand). Each side gives first, so
-              nothing is ever in both: a take out = the store takes the items out of the Crates
-              (take_from_crates: held by the step, in neither place), then CmdPcBagAdd(item, n)
-              adds what fits, then the store gets the rest back (return_to_crates); a put in =
-              CmdPcBagSub(item, n) takes them out of the Bag, then the store puts in what went
-              (put_in). How many moved is the Bag's own count of the item, before the game's half
-              and after it (PcGame::bagCount). Refused: a take out's items all go back.
+    The Crate Terminal's item moves between the island's Crates and the Bag (Pocket 4c-3b branch 2)
+    aren't steps: they hold no Pokemon and have a protocol of their own (MenuPCBagMoves.h). They
+    share the steps' queue (one thing in flight at a time) and nothing else.
     One step is in flight at a time (the hand is one record); the next waits for its end. The
     order never loses a Pokemon: the game's half first, so at worst one is briefly in both.
     The hand's rule: the game writes a Pokemon into it only as a step's half (In, an Out swap),
@@ -68,7 +63,6 @@
 #include <QJsonObject>
 #include <QString>
 #include <algorithm>
-#include <memory>
 #include <vector>
 
 #include "PocketSpot.h"
@@ -149,29 +143,11 @@ inline int placeCell(const Page& page, const Place& place, const std::vector<int
     return -1;
 }
 
-enum class StepKind { Out, In, GiveBack, Edit, Release, Store, Bag };
+enum class StepKind { Out, In, GiveBack, Edit, Release, Store };
 
-// The Crate Terminal's moves of items (StepKind::Bag): `count` of `item` out of the Crates into
-// the Bag (`collect`), or out of the Bag into the Crates
-struct BagMove
-{
-    int item = 0, count = 0;
-    bool collect = true;
-};
-// What a batch of moves did (Collect all's are one batch), said once its last move has ended:
-// each item, how many moved and how many stayed in the Crates (a take out the Bag had no room
-// for), and the game's last refusal (0: none)
-struct BagTally
-{
-    struct Line
-    {
-        int item = 0, moved = 0, stayed = 0;
-        bool collect = true;
-    };
-    int left = 0;
-    std::vector<Line> lines;
-    int why = 0;
-};
+// A game item as the store packs a thing it wants (duo_pocket's Thing::pack: the item bit, then
+// the item's number; a material is its number alone): a store change's `want`
+inline int ItemWant(int item) { return 0x8000 | item; }
 
 struct Step
 {
@@ -189,12 +165,6 @@ struct Step
     melonDS::u32 with = 0;         // Store trade: the other stored Pokemon (they trade spots)
     bool quiet = false;            // Store: the island's own bookkeeping (its automatic spots): nothing
                                    // said, whether it went through or not
-    BagMove bag;                   // Bag: the move
-    int took = 0;                  // Bag, a take out: how many the store took out of the Crates first
-    bool backToBag = false;        // Bag: a put in the store refused after the Bag gave them: they go back
-                                   // into the Bag (no store half)
-    int before = 0;                // Bag: the Bag's count of the item when the game's half was sent
-    std::shared_ptr<BagTally> tally;   // Bag: its batch (the last to end says what they all did)
 
     // a Store step that moves stored Pokemon on the island: a move, a trade of spots, or one
     // given a job (it goes there): clearing a tile of the land (Pocket piece 4c-1), working a
@@ -251,7 +221,6 @@ inline QJsonObject storeHalf(const Step& s, const std::vector<melonDS::u8>& hand
         return o;
     }
     case StepKind::GiveBack:
-    case StepKind::Bag:   // (its own halves: PcSteps)
         return {};
     case StepKind::Edit:
         // (only the same Pokemon back: a record's first 4 bytes are its PID, never encrypted)
