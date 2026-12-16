@@ -44,6 +44,25 @@ QString GameWords(int why)
 
 QString Times(const ItemNamer& name, int item, int n) { return QString("%1 ×%2").arg(name(item)).arg(n); }
 
+// what a move asked the game for (CmdPcBagAdd / CmdPcBagSub's count: begin's a1)
+int Asked(const BagStep& step) { return step.move.way == Way::Out ? step.took : step.move.count; }
+
+const char* WayName(Way w) { return w == Way::Out ? "take out" : w == Way::In ? "put in" : "undo"; }
+
+// An Undo's items that couldn't go back: onto its In's line (which said them as staying in the
+// Bag), so the batch says one thing about them. False when the line isn't in the batch
+bool CorrectInLine(BagTally& tally, int item, int lost)
+{
+    for (auto l = tally.lines.rbegin(); l != tally.lines.rend(); ++l)
+        if (l->way == Way::In && l->item == item && !l->storeWhy.isEmpty() && l->stayed >= lost)
+        {
+            l->stayed -= lost;
+            l->lost += lost;
+            return true;
+        }
+    return false;
+}
+
 // "Poke Ball ×3, Potion ×2": the lines of `way` with a count in `field`
 QString Amounts(const BagTally& tally, Way way, int Line::*field, const ItemNamer& name, int* total = nullptr)
 {
@@ -72,7 +91,7 @@ void GiveBack(const StoreDoor& store, int item, int n)
 std::optional<QString> Finish(const BagStep& step, const Line& line, const ItemNamer& name)
 {
     BagTally& tally = *step.tally;
-    if (line.moved || line.stayed || line.lost || !line.storeWhy.isEmpty()) tally.lines.push_back(line);
+    if (line.moved || line.stayed || line.lost || !line.storeWhy.isEmpty() || line.count != Line::Count::Right) tally.lines.push_back(line);
     if (--tally.left > 0) return std::nullopt;
     return BagMoves::words(tally, name);
 }
@@ -80,6 +99,12 @@ std::optional<QString> Finish(const BagStep& step, const Line& line, const ItemN
 
 namespace BagMoves
 {
+BagEnd gameCount(std::optional<melonDS::u32> said)
+{
+    if (said && *said >= 1 && *said <= melonDS::u32(ItemMost)) return {BagEnd::Kind::Moved, int(*said)};
+    return {BagEnd::Kind::NoCount, !said ? -1 : int(std::min<melonDS::u32>(*said, 0x7FFFFFFF))};
+}
+
 std::vector<BagStep> batch(const std::vector<BagMove>& moves)
 {
     std::vector<BagStep> steps;
@@ -118,64 +143,84 @@ Begun begin(const StoreDoor& store, BagStep& step, const ItemNamer& name)
 
 Ended end(const StoreDoor& store, const BagStep& step, BagEnd how, const ItemNamer& name)
 {
+    using Kind = BagEnd::Kind;
     const BagMove& m = step.move;
     BagTally& tally = *step.tally;
     Ended e;
     Line line{m.item, m.way};
-    const bool moved = how.kind == BagEnd::Kind::Moved, refused = how.kind == BagEnd::Kind::Refused;
-    if (m.way == Way::Out)
+    // the game's count: in [1, asked], else a protocol break (logged; the batch says it)
+    const int asked = Asked(step);
+    const int n = how.kind == Kind::Moved ? how.n : 0;
+    if (how.kind == Kind::NoCount)
     {
-        if (moved)
+        fprintf(stderr, "Duotone: pc page: no count from the game for the %s of item %d (%d, %d asked): taken as nothing moved\n", WayName(m.way), m.item, how.n, asked);
+        line.count = Line::Count::None;
+    }
+    else if (n > asked)
+    {
+        fprintf(stderr, "Duotone: pc page: the game says the %s of item %d moved %d, %d asked: the game's count kept\n", WayName(m.way), m.item, n, asked);
+        line.count = Line::Count::PastAsked;
+        line.asked = asked;
+    }
+    const bool sent = how.kind == Kind::Moved || how.kind == Kind::Refused || how.kind == Kind::NoCount;
+    if (m.way != Way::Undo && !sent)
+    {
+        // (never sent: an Out's Crates gave nothing yet, an In's Bag nothing)
+        (how.kind == Kind::Closed ? tally.closed : tally.dropped)++;
+    }
+    else if (m.way == Way::Out)
+    {
+        // the Bag took n of what the Crates gave (none when refused or no count); the rest goes back
+        line.moved = n;
+        if (how.kind == Kind::Refused)
         {
-            // the Bag took n of what the Crates gave; the rest goes back
-            line.moved = how.n;
-            if (how.n > step.took)
-                fprintf(stderr, "Duotone: pc page: the game says it added %d of item %d, the Crates gave %d: nothing goes back\n", how.n, m.item, step.took);
-            else line.stayed = step.took - how.n;
-            GiveBack(store, m.item, line.stayed);
-        }
-        else if (refused)
-        {
-            // nothing went into the Bag: all of it back into the Crates
-            GiveBack(store, m.item, step.took);
             if (how.n == WhyPcBagFull) line.stayed = step.took;
             tally.gameWhy = how.n;
+            GiveBack(store, m.item, step.took);
         }
-        else tally.dropped++;   // (never sent: the Crates gave nothing yet)
+        else if (how.kind == Kind::NoCount) GiveBack(store, m.item, step.took);
+        else
+        {
+            line.stayed = std::max(0, step.took - n);
+            GiveBack(store, m.item, line.stayed);
+        }
     }
     else if (m.way == Way::In)
     {
-        if (moved && how.n > 0)
+        if (how.kind == Kind::Refused) tally.gameWhy = how.n;
+        else if (n > 0)
         {
             // the Bag gave n: all of them into the Crates (the game's count is the truth, even past what was asked)
-            if (how.n > m.count)
-                fprintf(stderr, "Duotone: pc page: the game says it took %d of item %d out of the Bag, %d asked: all of them go in\n", how.n, m.item, m.count);
-            const QJsonObject in = store(Change("put_in", m.item, how.n));
-            if (in["ok"].toBool()) line.moved = how.n;
+            const QJsonObject in = store(Change("put_in", m.item, n));
+            if (in["ok"].toBool()) line.moved = n;
             else
             {
                 // (only while the store can't be written) back into the Bag, before anything else
                 line.storeWhy = in["error"].toString();
-                line.stayed = how.n;
-                fprintf(stderr, "Duotone: pc page: the Crates refused %d of item %d from the Bag (%s): back into the Bag\n", how.n, m.item,
+                line.stayed = n;
+                fprintf(stderr, "Duotone: pc page: the Crates refused %d of item %d from the Bag (%s): back into the Bag\n", n, m.item,
                         line.storeWhy.toUtf8().constData());
-                e.undo = BagStep{{m.item, how.n, Way::Undo}, 0, step.tally};
+                e.undo = BagStep{{m.item, n, Way::Undo}, 0, step.tally};
                 tally.left++;
             }
         }
-        else if (refused) tally.gameWhy = how.n;
-        else if (!moved) tally.dropped++;
     }
     else
     {
         // an Undo: the only copy of these items; whatever didn't go back is lost, and said so
-        const int back = moved ? how.n : 0;
-        if (back != m.count)
+        // (on its In's line, so the batch doesn't also say they stay in the Bag)
+        // (only fewer than asked is a loss: a count past it is said as a break above)
+        if (n < m.count)
         {
-            const char* why = refused ? "the game refused it" : moved ? "the game's count" : "never sent: a Pokemon is held in the hand";
-            fprintf(stderr, "Duotone: pc page: LOST: %d of item %d went back into the Bag of %d the Crates refused (%s, %d)\n", back, m.item, m.count, why, how.n);
-            line.lost = std::max(0, m.count - back);
+            const char* why = how.kind == Kind::Refused ? "the game refused it"
+                            : how.kind == Kind::Moved   ? "the game's count"
+                            : how.kind == Kind::NoCount ? "no count from the game"
+                            : how.kind == Kind::Closed  ? "never sent: the PC's opening ended first"
+                                                        : "never sent: a Pokemon is held in the hand";
+            fprintf(stderr, "Duotone: pc page: LOST: %d of item %d went back into the Bag of %d the Crates refused (%s, %d)\n", n, m.item, m.count, why, how.n);
+            if (!CorrectInLine(tally, m.item, m.count - n)) line.lost = m.count - n;
         }
+        line.moved = n;   // (not said: its In's line says them as staying; kept for a count past what was asked)
     }
     e.said = Finish(step, line, name);
     return e;
@@ -183,7 +228,7 @@ Ended end(const StoreDoor& store, const BagStep& step, BagEnd how, const ItemNam
 
 QString words(const BagTally& tally, const ItemNamer& name)
 {
-    QStringList said;
+    QStringList said, broke;   // (broke: protocol breaks and lost items, then "Please report this." once)
     if (const QString s = Amounts(tally, Way::Out, &Line::moved, name); !s.isEmpty()) said << QString("Into your Bag: %1.").arg(s);
     if (const QString s = Amounts(tally, Way::In, &Line::moved, name); !s.isEmpty()) said << QString("Into your Crates: %1.").arg(s);
     int stayedOut = 0;
@@ -193,17 +238,28 @@ QString words(const BagTally& tally, const ItemNamer& name)
     {
         if (l.storeWhy.isEmpty()) continue;
         if (l.way == Way::In)
-            said << QString("Your Crates couldn't take %1 (%2): %3 in your Bag.").arg(Times(name, l.item, l.stayed), StoreWords(l.storeWhy), l.stayed == 1 ? "it stays" : "they stay");
+        {
+            const QString refused = QString("Your Crates couldn't take %1 (%2)").arg(Times(name, l.item, l.stayed + l.lost), StoreWords(l.storeWhy));
+            if (l.lost == 0) said << QString("%1: %2 in your Bag.").arg(refused, l.stayed == 1 ? "it stays" : "they stay");
+            else if (l.stayed == 0) broke << QString("%1, and %2 couldn't go back into your Bag.").arg(refused, l.lost == 1 ? "it" : "they");
+            else broke << QString("%1: %2 stayed in your Bag, %3 couldn't go back into it.").arg(refused, Times(name, l.item, l.stayed), Times(name, l.item, l.lost));
+        }
         else if (l.storeWhy == "not_enough")
             said << QString("Your Crates don't hold %1 any more.").arg(name(l.item));
         else
             said << QString("%1 couldn't come out of your Crates (%2).").arg(name(l.item), StoreWords(l.storeWhy));
     }
-    if (const QString s = Amounts(tally, Way::Undo, &Line::lost, name); !s.isEmpty())
-        said << QString("%1 couldn't go back into your Bag: please report this.").arg(s);
+    if (const QString s = Amounts(tally, Way::Undo, &Line::lost, name); !s.isEmpty()) broke << QString("%1 couldn't go back into your Bag.").arg(s);
+    for (const Line& l : tally.lines)
+    {
+        if (l.count == Line::Count::PastAsked) broke << QString("The game moved %1 of the %2 asked.").arg(Times(name, l.item, l.moved)).arg(l.asked);
+        if (l.count == Line::Count::None) broke << QString("The game didn't say how many %1 moved.").arg(name(l.item));
+    }
     if (tally.dropped > 0) said << "A Pokemon is held in the PC: nothing more could be moved.";
+    if (tally.closed > 0) said << "The PC closed before the rest could be moved.";
     // (a full Bag is said by the "No room" line already)
     if (tally.gameWhy != 0 && !(tally.gameWhy == WhyPcBagFull && stayedOut > 0)) said << GameWords(tally.gameWhy);
+    if (!broke.isEmpty()) said << broke << "Please report this.";
     return said.isEmpty() ? QString("Nothing moved.") : said.join(" ");
 }
 }  // namespace BagMoves

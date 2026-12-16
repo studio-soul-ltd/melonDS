@@ -17,8 +17,9 @@
                  won't close).
     The Crate Terminal's item moves (MenuPCBagMoves.h: their own protocol, BagMoves) share the
     queue, so one thing is in flight at a time: each phase hands a Bag move to BagMoves once
-    (next: begin, or end unsent while the hand is held; gameDone: the game's count from the hand;
-    refused; finishConfirmed: end). An Undo it gives back goes to the queue's front.
+    (next: begin, or end unsent while the hand is held; gameDone: the game's count from the hand,
+    BagMoves::gameCount; refused; finishConfirmed: end; restart: the ones cut short, ended at the
+    next finishConfirmed). An Undo it gives back goes to the queue's front.
 
     It talks to the host (MenuScreens.h) only through answer / writeRam / storeChange, and to the
     page through what finish returns (Done): MenuPC applies it.
@@ -29,6 +30,7 @@
 #include <QString>
 #include <deque>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "MenuPCBagMoves.h"
@@ -80,7 +82,8 @@ public:
     void step(PcStore::Step st) { queue.push_back({st.cmd, st.a0, st.a1, st.a2, std::move(st), std::nullopt}); }
     // the Crate Terminal's moves of items, one batch (one line said when the last has ended)
     void bag(const std::vector<BagMove>& moves);
-    // a new opening: nothing queued or in flight, the hand free (the game clears it)
+    // a new opening: nothing queued or in flight, the hand free (the game clears it). The Bag moves
+    // it cuts short end at the next finishConfirmed (their batches' lines said; a lost Undo too)
     void restart();
 
     // A step or a Bag move queued or in flight (Close waits for them; a queued Store step doesn't count)
@@ -102,7 +105,7 @@ public:
     Next next(MenuHost& host, const StoreGrid& store, const PcGame& game);
     // The game's `changes` moved: a step in flight had its half carried out
     void gameDone(const MenuReader& r, u32 hand);
-    // The step whose game half went through: its store half now
+    // The step whose game half went through: its store half now (first, the Bag moves restart cut short)
     std::optional<Done> finishConfirmed(MenuHost& host, const StoreGrid& store, const PcGame& game);
     // The game refused the answer in flight
     Refusal refused(int why);
@@ -120,6 +123,7 @@ private:
     bool held = false;                      // a give-back was refused (handHeld)
     std::optional<BagStep> bagMove;         // the Bag move the game is carrying out (instead of a step)
     std::optional<BagEnd> bagEnd;           // how its game half ended (gameDone / refused)
+    std::vector<std::pair<BagStep, BagEnd>> unended;   // Bag moves a new opening cut short (restart): finishConfirmed ends them
 };
 }  // namespace PcPage
 

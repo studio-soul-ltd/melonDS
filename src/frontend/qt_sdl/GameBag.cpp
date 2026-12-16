@@ -19,7 +19,7 @@ void ItemTable::loadRom(const u8* r, u32 len)
     u32 n = 0;
     // the items' data: a NARC of 36-byte files, read in place
     if (const u8* narc = ps.romFile("a/0/2/4", n))
-        EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
+        PokeSprite::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
             ItemFacts f;
             if (size >= 18)
             {

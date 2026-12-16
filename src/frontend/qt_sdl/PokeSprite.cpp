@@ -381,21 +381,31 @@ std::vector<u8> PokeSprite::Unpack(const u8* d, u32 len)
     return std::vector<u8>(d, d + len);
 }
 
-std::vector<u8> PokeSprite::NarcMember(const u8* narc, u32 len, int index)
+const u8* PokeSprite::NarcMemberAt(const u8* narc, u32 len, int index, u32& size)
 {
-    if (!narc || len < 0x10 || memcmp(narc, "NARC", 4) || index < 0) return {};
+    size = 0;
+    if (!narc || len < 0x10 || memcmp(narc, "NARC", 4) || index < 0) return nullptr;
     const u32 hdr = Rd16(narc + 0xC);
-    if (hdr + 12 > len || memcmp(narc + hdr, "BTAF", 4)) return {};
+    if (hdr + 12 > len || memcmp(narc + hdr, "BTAF", 4)) return nullptr;
     const u8* fat = narc + hdr;
     const u32 fatSize = Rd32(fat + 4), count = Rd16(fat + 8);
-    if (hdr + fatSize + 8 > len || u32(index) >= count || 12 + u32(index) * 8 + 8 > fatSize) return {};
+    if (hdr + fatSize + 8 > len || u32(index) >= count || 12 + u32(index) * 8 + 8 > fatSize) return nullptr;
     const u8* fnt = fat + fatSize;
     const u32 fntSize = Rd32(fnt + 4);
     const u32 gmif = hdr + fatSize + fntSize;
-    if (gmif + 8 > len || memcmp(narc + gmif, "GMIF", 4)) return {};
+    if (gmif + 8 > len || memcmp(narc + gmif, "GMIF", 4)) return nullptr;
     const u32 s = Rd32(fat + 12 + index * 8), e = Rd32(fat + 12 + index * 8 + 4);
-    if (e <= s || gmif + 8 + e > len) return {};
-    return Unpack(narc + gmif + 8 + s, e - s);
+    if (e < s || gmif + 8 + e > len) return nullptr;
+    size = e - s;
+    return narc + gmif + 8 + s;
+}
+
+std::vector<u8> PokeSprite::NarcMember(const u8* narc, u32 len, int index)
+{
+    u32 size = 0;
+    const u8* d = NarcMemberAt(narc, len, index, size);
+    if (!d || size == 0) return {};
+    return Unpack(d, size);
 }
 
 bool PokeSprite::renderSide(const u8* narc, u32 len, const Entries& e, int side, bool female, bool shiny, Anim& out,

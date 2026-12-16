@@ -128,6 +128,8 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
     // half): the game's own rules alone answer it (Duotone tools/debug/pocket_bag.py's "rules")
     if (w == "bag_command")
     {
+        // (the game writes its count into the hand: never while it holds a Pokemon nothing else does)
+        if (steps.handHeld()) return "a Pokemon is held in the PC: no Bag command now";
         steps.send(a["way"].toString() == "sub" ? CmdPcBagSub : CmdPcBagAdd, u32(a["item"].toInt()), u32(a["count"].toInt()));
         return {};
     }

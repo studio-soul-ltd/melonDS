@@ -109,13 +109,13 @@ struct PartyDb
         ps.setRom(r, len);
         u32 n = 0;
         if (const u8* narc = ps.romFile("a/0/1/6", n))   // base data: TM / HM bits at +40 (13 bytes)
-            GameBag::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
+            PokeSprite::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
                 std::array<u8, 13> bits{};
                 if (size >= 53) std::copy(d + 40, d + 53, bits.begin());
                 tmCompat.push_back(bits);
             });
         if (const u8* narc = ps.romFile("a/0/1/9", n))   // evolutions: slots of (u16 method, u16 param, u16 target)
-            GameBag::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
+            PokeSprite::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
                 std::vector<std::array<u16, 3>> evo;
                 for (u32 o = 0; o + 6 <= size; o += 6) evo.push_back({R16(d + o), R16(d + o + 2), R16(d + o + 4)});
                 evolutions.push_back(evo);

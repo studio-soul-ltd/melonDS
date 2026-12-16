@@ -100,6 +100,18 @@ public:
     static const melonDS::u8* RomFile(const melonDS::u8* rom, melonDS::u32 romLen, const std::string& path, melonDS::u32& len);
     // A NARC member (unpacked when LZ10 / LZ11 compressed). Empty when missing.
     static std::vector<melonDS::u8> NarcMember(const melonDS::u8* narc, melonDS::u32 len, int index);
+    // The one NARC walker (NarcMember and EachNarcMember read through it): member `index` in place,
+    // not unpacked, `size` bytes (0: an empty member). Null when `narc` isn't a NARC (header, BTAF,
+    // GMIF) or `index` is past its file table or out of the file.
+    static const melonDS::u8* NarcMemberAt(const melonDS::u8* narc, melonDS::u32 len, int index, melonDS::u32& size);
+    // Each member of a NARC, in place and in order: fn(index, data, size) (the items' table, the
+    // species' base data, their evolutions: GameBag, MenuBag, MenuParty). Stops at the first
+    // member past the table or out of the file.
+    template <typename F> static void EachNarcMember(const melonDS::u8* narc, melonDS::u32 len, F fn)
+    {
+        melonDS::u32 size = 0;
+        for (int i = 0; const melonDS::u8* d = NarcMemberAt(narc, len, i, size); i++) fn(i, d, size);
+    }
     static std::vector<melonDS::u8> Unpack(const melonDS::u8* d, melonDS::u32 len);
 
     static const int Canvas = 256, OriginX = 128, OriginY = 176;

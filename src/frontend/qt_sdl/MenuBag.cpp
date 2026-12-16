@@ -220,7 +220,7 @@ struct BagDb
         u32 n = 0;
         // base data: TM / HM compatibility at +40 (13 bytes)
         if (const u8* narc = ps.romFile("a/0/1/6", n))
-            GameBag::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
+            PokeSprite::EachNarcMember(narc, n, [&](int, const u8* d, u32 size) {
                 std::array<u8, 13> bits{};
                 if (size >= 53) std::copy(d + 40, d + 53, bits.begin());
                 tmCompat.push_back(bits);

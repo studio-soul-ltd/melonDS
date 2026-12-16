@@ -6,6 +6,7 @@
 #include "MenuPCSteps.h"
 
 #include <QJsonDocument>
+#include <QStringList>
 #include <cstdio>
 #include <utility>
 
@@ -66,8 +67,17 @@ void PcSteps::bag(const std::vector<BagMove>& moves)
 
 void PcSteps::restart()
 {
+    // the Bag moves still queued or in flight end as everywhere else (BagMoves::end, at the next
+    // finishConfirmed: it has the store): one in flight with the end it had, or with no count (the
+    // opening that would have said it is gone), the queued ones Closed. An Undo among them is the
+    // only copy of its items: logged LOST and said with "please report this"
     if (bagMove)
-        fprintf(stderr, "Duotone: pc page: a new opening with a Bag move of item %d in flight: its end is unknown\n", bagMove->move.item);
+    {
+        fprintf(stderr, "Duotone: pc page: a new opening with a Bag move of item %d in flight\n", bagMove->move.item);
+        unended.push_back({std::move(*bagMove), bagEnd.value_or(BagEnd{BagEnd::Kind::NoCount, -1})});
+    }
+    for (Answer& a : queue)
+        if (a.bag) unended.push_back({std::move(*a.bag), BagEnd{BagEnd::Kind::Closed, 0}});
     queue.clear();
     inFlight.reset();
     bagMove.reset();
@@ -90,7 +100,7 @@ PcSteps::Done PcSteps::bagEnded(BagMoves::Ended e)
 
 bool PcSteps::pending() const
 {
-    if (busy()) return true;
+    if (busy() || !unended.empty()) return true;
     for (const Answer& a : queue) if (a.bag || (a.step && a.step->kind != PcStore::StepKind::Store)) return true;
     return false;
 }
@@ -201,13 +211,8 @@ void PcSteps::gameDone(const MenuReader& r, u32 hand)
     if (bagMove)
     {
         // a Bag move: how many moved, as the game says it (pc_screen.h pcMoved: the hand's first
-        // u32). No hand, or no count there (more than the Bag holds of an item: a game from
-        // before pcMoved): logged, and taken as all that was asked (the game moves all it can)
-        const u32 said = MenuReader::ram(hand) ? r.rd32(hand) : ~0u;
-        const int asked = bagMove->move.way == BagMove::Way::Out ? bagMove->took : bagMove->move.count;
-        if (said > u32(BagMoves::ItemMost))
-            fprintf(stderr, "Duotone: pc page: no count from the game for item %d (%u): taken as all %d asked\n", bagMove->move.item, said, asked);
-        bagEnd = BagEnd{BagEnd::Kind::Moved, said > u32(BagMoves::ItemMost) ? asked : int(said)};
+        // u32), checked by BagMoves (gameCount, then end: [1, asked], else a break, said)
+        bagEnd = BagMoves::gameCount(MenuReader::ram(hand) ? std::optional<u32>(r.rd32(hand)) : std::nullopt);
         confirmed = true;
         return;
     }
@@ -220,6 +225,18 @@ void PcSteps::gameDone(const MenuReader& r, u32 hand)
 
 std::optional<PcSteps::Done> PcSteps::finishConfirmed(MenuHost& host, const StoreGrid& store, const PcGame& game)
 {
+    if (!unended.empty())
+    {
+        // the Bag moves a new opening cut short (restart): their batches' lines, together
+        QStringList said;
+        for (auto& [st, how] : unended)
+            if (const Done one = bagEnded(BagMoves::end(Door(host), st, how, ItemName)); one.say) said << one.message;
+        unended.clear();
+        Done d;
+        d.say = !said.isEmpty();
+        d.message = said.join(" ");
+        return d;
+    }
     if (!confirmed) return std::nullopt;
     if (bagMove && bagEnd)
     {

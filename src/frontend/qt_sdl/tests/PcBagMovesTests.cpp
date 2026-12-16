@@ -8,8 +8,13 @@
       - a put in: the store takes what the game took; the store refusing (not_writable): an Undo
         back into the Bag, said in the store's words, never as "can't go in your Crates"; the
         Undo failing or never sent: lost, said loudly;
-      - the game's count out of range: logged, the game's count kept (nothing doubled by a clamp);
-      - a dropped batch (a Pokemon held in the hand): every move ends, the batch says its line.
+      - the game's count as PcSteps::gameDone reads it (gameCount): 1 to 999 a count, else none;
+        in [1, asked] said as it is; past what was asked: the game's count kept (nothing doubled
+        by a clamp), said as a break; no count: taken as nothing moved, said as a break;
+      - a failed Undo: its In's line says the items didn't stay (one story, partial or whole); an
+        Undo with a count past what it asked: nothing lost;
+      - a dropped batch (a Pokemon held in the hand) or one the PC's closing cut short: every move
+        ends, the batch says its line (a cut-short Undo: lost, said).
 
         cmake --build <build> --target duotone-pcbag-tests && <build>/duotone-pcbag-tests
         (Duotone: make emulator-pcbag-test)
@@ -91,6 +96,19 @@ struct FakeStore
 BagEnd Moved(int n) { return {BagEnd::Kind::Moved, n}; }
 BagEnd Refused(int why) { return {BagEnd::Kind::Refused, why}; }
 const BagEnd Dropped{BagEnd::Kind::Dropped, 0};
+const BagEnd Closed{BagEnd::Kind::Closed, 0};
+const BagEnd NoCount{BagEnd::Kind::NoCount, 0};
+
+const QString NotWritable = "the Pocket Dimension can't be changed just now";
+
+// a put in of `count` Potions the store refuses: its Undo, waiting (the In's line in the batch)
+BagStep RefusedPutIn(FakeStore& s, int count)
+{
+    s.putError = "not_writable";
+    auto one = BagMoves::batch({{Potion, count, Way::In}});
+    BagMoves::begin(s.door(), one[0], Name);
+    return *BagMoves::end(s.door(), one[0], Moved(count), Name).undo;
+}
 
 void testTakeOutAllFits()
 {
@@ -188,27 +206,82 @@ void testPutInStoreRefused()
               "a put in the store refused");
     check(e.said && !e.said->contains("can't go in your Crates"), "never said as the game's WhyPcCantStore");
 
-    // the Undo refused by the game, or never sent: lost, said loudly
-    for (const BagEnd how : {Refused(WhyPcBagFull), Dropped})
+}
+
+void testFailedUndoOneStory()
+{
+    // the Undo refused, never sent, cut short or without a count: the In's line says they didn't
+    // stay in the Bag (never both "they stay" and "couldn't go back")
+    for (const BagEnd how : {Refused(WhyPcBagFull), Dropped, Closed, NoCount})
     {
         FakeStore t;
-        t.putError = "not_writable";
-        auto one = BagMoves::batch({{Potion, 1, Way::In}});
-        BagMoves::begin(t.door(), one[0], Name);
-        BagStep u = *BagMoves::end(t.door(), one[0], Moved(1), Name).undo;
-        if (how.kind != BagEnd::Kind::Dropped) BagMoves::begin(t.door(), u, Name);
-        const QString said = BagMoves::end(t.door(), u, how, Name).said.value_or(QString());
-        check(said.contains("Potion ×1 couldn't go back into your Bag: please report this."), "an Undo that failed: lost, said: " + said.toStdString());
+        BagStep u = RefusedPutIn(t, 1);
+        if (how.kind == BagEnd::Kind::Refused || how.kind == BagEnd::Kind::NoCount) BagMoves::begin(t.door(), u, Name);
+        checkSaid(BagMoves::end(t.door(), u, how, Name).said,
+                  "Your Crates couldn't take Potion ×1 (" + NotWritable + "), and it couldn't go back into your Bag. " +
+                      (how.kind == BagEnd::Kind::NoCount ? "The game didn't say how many Potion moved. " : "") + "Please report this.",
+                  "an Undo that failed: one story");
     }
+
+    // part of it went back
+    FakeStore t;
+    BagStep u = RefusedPutIn(t, 3);
+    BagMoves::begin(t.door(), u, Name);
+    checkSaid(BagMoves::end(t.door(), u, Moved(1), Name).said,
+              "Your Crates couldn't take Potion ×3 (" + NotWritable + "): Potion ×1 stayed in your Bag, Potion ×2 couldn't go back into it. Please report this.",
+              "an Undo that went back in part");
+
+    // the game put back more than the Undo asked: nothing lost (a break, not LOST)
+    FakeStore v;
+    BagStep w = RefusedPutIn(v, 3);
+    BagMoves::begin(v.door(), w, Name);
+    checkSaid(BagMoves::end(v.door(), w, Moved(4), Name).said,
+              "Your Crates couldn't take Potion ×3 (" + NotWritable + "): they stay in your Bag. The game moved Potion ×4 of the 3 asked. Please report this.",
+              "an Undo past what it asked: nothing lost");
+}
+
+void testGameCount()
+{
+    // the hand's first u32 as gameDone reads it: 1 to ItemMost is a count, anything else none
+    auto is = [](BagEnd e, BagEnd::Kind kind, int n) { return e.kind == kind && e.n == n; };
+    check(is(BagMoves::gameCount(std::nullopt), BagEnd::Kind::NoCount, -1), "gameCount: no hand, no count");
+    check(is(BagMoves::gameCount(0u), BagEnd::Kind::NoCount, 0), "gameCount: 0 is no count (the game refuses instead)");
+    check(is(BagMoves::gameCount(1u), BagEnd::Kind::Moved, 1), "gameCount: 1");
+    check(is(BagMoves::gameCount(999u), BagEnd::Kind::Moved, 999), "gameCount: 999 (ItemMost)");
+    check(is(BagMoves::gameCount(1000u), BagEnd::Kind::NoCount, 1000), "gameCount: past ItemMost, no count");
+    check(is(BagMoves::gameCount(0xDEADBEEFu), BagEnd::Kind::NoCount, 0x7FFFFFFF), "gameCount: a stale PID, no count");
+
+    // in [1, asked]: said as it is, no break
+    FakeStore s;
+    auto steps = BagMoves::batch({{Ball, 3, Way::Out}});
+    BagMoves::begin(s.door(), steps[0], Name);
+    checkSaid(BagMoves::end(s.door(), steps[0], BagMoves::gameCount(3u), Name).said, "Into your Bag: Poke Ball ×3.", "a count of all asked");
+
+    // no count for a take out: all back to the Crates (not said as "no room"), said as a break
+    FakeStore t;
+    auto out = BagMoves::batch({{Ball, 3, Way::Out}});
+    BagMoves::begin(t.door(), out[0], Name);
+    checkSaid(BagMoves::end(t.door(), out[0], BagMoves::gameCount(0u), Name).said, "The game didn't say how many Poke Ball moved. Please report this.",
+              "no count for a take out");
+    check(t.total("return_to_crates") == 3, "no count for a take out: all back to the Crates");
+
+    // no count for a put in: nothing put in
+    FakeStore u;
+    auto in = BagMoves::batch({{Potion, 2, Way::In}});
+    BagMoves::begin(u.door(), in[0], Name);
+    checkSaid(BagMoves::end(u.door(), in[0], BagMoves::gameCount(std::nullopt), Name).said, "The game didn't say how many Potion moved. Please report this.",
+              "no count for a put in");
+    check(u.total("put_in") == 0, "no count for a put in: nothing put in");
 }
 
 void testCountOutOfRange()
 {
-    // the game says more than the Crates gave: nothing goes back (a clamp would have hidden it)
+    // the game says more than the Crates gave: nothing goes back (a clamp would have hidden it), said as a break
     FakeStore s;
     auto steps = BagMoves::batch({{Ball, 3, Way::Out}});
     BagMoves::begin(s.door(), steps[0], Name);
-    checkSaid(BagMoves::end(s.door(), steps[0], Moved(5), Name).said, "Into your Bag: Poke Ball ×5.", "a count past what was given: the game's");
+    checkSaid(BagMoves::end(s.door(), steps[0], Moved(5), Name).said, "Into your Bag: Poke Ball ×5. The game moved Poke Ball ×5 of the 3 asked. Please report this.",
+              "a count past what was given: the game's, said");
     check(s.total("return_to_crates") == 0, "a count past what was given: nothing back");
 
     // the game took more out of the Bag than asked: all of it goes into the Crates
@@ -236,6 +309,14 @@ void testDroppedBatch()
     BagMoves::end(t.door(), mixed[0], Moved(3), Name);
     checkSaid(BagMoves::end(t.door(), mixed[1], Dropped, Name).said, "Into your Bag: Poke Ball ×3. A Pokemon is held in the PC: nothing more could be moved.",
               "a batch dropped half-way");
+
+    // the PC's opening ended first (PcSteps::restart): the queued moves end Closed
+    FakeStore u;
+    auto cut = BagMoves::batch({{Ball, 3, Way::Out}, {Potion, 2, Way::Out}});
+    BagMoves::begin(u.door(), cut[0], Name);
+    BagMoves::end(u.door(), cut[0], Moved(3), Name);
+    checkSaid(BagMoves::end(u.door(), cut[1], Closed, Name).said, "Into your Bag: Poke Ball ×3. The PC closed before the rest could be moved.",
+              "a batch the PC's closing cut short");
 }
 }  // namespace
 
@@ -249,6 +330,8 @@ int main()
         testCratesGiveNone();
         testPutIn();
         testPutInStoreRefused();
+        testFailedUndoOneStory();
+        testGameCount();
         testCountOutOfRange();
         testDroppedBatch();
     }

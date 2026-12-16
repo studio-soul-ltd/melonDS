@@ -126,7 +126,7 @@ struct PcGame
     u32 hand = 0;                  // PcData.hand: the one record the store steps go through (0: none published)
     u32 battleBoxAt = 0;           // the Battle Box's records (0 in mode 4)
     // the Bag's items the Crates take, (item, count) in the Bag's order (MenuPC::readBag, by
-    // GameItems::CratesTake: the game's own rule, pc_screen.h crateItem)
+    // GameBag::CratesTake: the game's own rule, pc_screen.h crateItem)
     std::vector<std::pair<int, int>> forCrates;
 
     static int cellPlace(int box, int slot) { return box * 32 + slot; }
