@@ -23,7 +23,7 @@ using namespace melonDS;
 
 namespace
 {
-const char* SwarmFile = "duo/swarms.json";   // (Duotone's src/events/zz_areas.py SWARM_FILE)
+const char* SwarmFile = "duo/swarms.json";   // (Duotone's tools/data/area_swarms.py SWARM_FILE)
 
 // A Unown's height on screen against a person's (FieldPlace::BodyPx for a 32-pixel walking
 // sprite): its 32-pixel frame at this share

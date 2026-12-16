@@ -1,6 +1,6 @@
 /*
     Duotone: a cutscene a game script asks for (GPL-3.0, same as melonDS). Duotone's
-    src/cutscenes.json, src/events/zz_areas.py ask_cutscene; docs/EMULATOR_OPENING.md "Cutscenes a
+    src/cutscenes.json, tools/data/cutscenes.py ask_cutscene; docs/EMULATOR_OPENING.md "Cutscenes a
     script asks for"; card rrzf4n77 (Playwright, 2026-12-15: Dialga's reveal plays in game).
 
     The game's side: a script (a boss's reveal) writes a cutscene's number into story variable
@@ -42,7 +42,7 @@ class RouteDex;
 class FieldCutscene : public AppScreen
 {
 public:
-    // 0x4082's values (zz_areas.py PLAYING, DONE, CANT; 0 = not answered yet)
+    // 0x4082's values (tools/data/cutscenes.py CUTSCENE_PLAYING, _DONE, _CANT; 0 = not answered yet)
     enum Answer { None = 0, Playing = 1, Done = 2, Cant = 3 };
 
     FieldCutscene(RouteDex& routeDex, OpeningScreen& opening) : routeDex(routeDex), opening(opening) {}

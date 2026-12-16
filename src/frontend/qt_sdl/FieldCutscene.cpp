@@ -18,9 +18,9 @@ using namespace melonDS;
 
 namespace
 {
-// the story variables (Duotone's src/events_vars.json; zz_areas.py CUTSCENE_VAR, ANSWER_VAR)
+// the story variables (Duotone's src/events_vars.json; tools/data/cutscenes.py CUTSCENE_VAR, CUTSCENE_ANSWER_VAR)
 const u32 AskVar = 0x4081, AnswerVar = 0x4082;
-const char* TableFile = "duo/cutscenes.json";   // (zz_areas.py CUTSCENES_FILE)
+const char* TableFile = "duo/cutscenes.json";   // (Duotone's tools/data/cutscenes.py CUTSCENES_FILE)
 
 // Rosa or Nate as the game has them now: the zone mailbox's player state is GameData + 0x114, and
 // GameData + 0x134 (the player state + 0x20) is the player's info itself, u8 +0x1D sex, 1 = Rosa

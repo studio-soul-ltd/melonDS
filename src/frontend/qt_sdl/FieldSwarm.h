@@ -1,6 +1,6 @@
 /*
     Duotone: Unown streaming round a boss and its ruin (GPL-3.0, same as melonDS). Duotone's
-    src/areas/*.json `swarm`, src/events/zz_areas.py swarms; docs/EMULATOR_OVERLAYS.md "Boss
+    src/areas/*.json `swarm`, tools/data/area_swarms.py swarms; docs/EMULATOR_OVERLAYS.md "Boss
     swarm"; card rrzf4n77 (Playwright, 2026-12-14).
 
     The game's side: nothing. The build writes duo/swarms.json into the ROM: per zone, the flag that
