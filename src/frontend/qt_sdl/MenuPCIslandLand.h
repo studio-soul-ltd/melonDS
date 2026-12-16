@@ -48,6 +48,15 @@ QString Stars(int n, int most);
 // a thing's name (an amount of duo_pocket_factory's or duo_pocket_obstacle's, 4c-3b): an item's
 // from the game's text (the store leaves it null), a material's ours, a group's "Apricorn (any)"
 QString ThingName(const QJsonObject& amount);
+// The island cards' named counts, one way everywhere (the Crate Terminal, the away card): "Planks
+// ×3" (a name and its count); "Oran Berry ×3, Planks ×2" (amounts of the store's: ThingName, their
+// "count"); "Tree ×8, Rock ×3" ({name, count} entries: duo_pocket_away's cleared and batches). The
+// caller says which shape it holds: nothing is guessed from the JSON. (Drops says a range before
+// its name, "2–3 Iron Ore": what a tile may leave, not a count of things.)
+QString NamedCount(const QString& name, int count);
+QString AmountCount(const QJsonObject& amount, int count);
+QString AmountCounts(const QJsonArray& amounts);
+QString NameCounts(const QJsonArray& named);
 // "2–3 Iron Ore, 1 Stone" (duo_pocket_obstacle's drops: count to most); "Large" (a node's size key)
 QString Drops(const QJsonArray& drops);
 QString SizeWord(const QJsonValue& size);

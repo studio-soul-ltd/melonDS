@@ -23,19 +23,6 @@ namespace
 // and spacing (units, as the island's other cards)
 constexpr int RefreshTicks = 30;
 constexpr qreal CardW = 380, Pad = 16, Line = 22, ButtonGap = 10;
-
-// "Tree ×8, Rock ×3" (duo_pocket_away's named counts, or amounts)
-QString Counted(const QJsonArray& list)
-{
-    QStringList parts;
-    for (const auto& v : list)
-    {
-        const QJsonObject o = v.toObject();
-        const QString name = o.contains("thing") ? ThingName(o) : o["name"].toString();
-        parts << QString("%1 ×%2").arg(name).arg(o["count"].toInt());
-    }
-    return parts.join(", ");
-}
 }  // namespace
 
 QString AwayCard::AwayTime(qint64 seconds)
@@ -88,23 +75,23 @@ bool AwayCard::act(int id, PcView& view)
     return true;
 }
 
-QStringList AwayCard::words(const PcView& view) const
+std::vector<AwayCard::Row> AwayCard::words(const PcView& view) const
 {
-    QStringList out;
-    out << QString("%1 on the island").arg(AwayTime(qint64(info["seconds"].toDouble())));
-    const QString cleared = Counted(info["cleared"].toArray()), picked = Counted(info["picked"].toArray());
-    if (!cleared.isEmpty()) out << QString("Cleared: %1").arg(cleared);
-    if (!picked.isEmpty()) out << QString("Picked: %1").arg(picked);
+    std::vector<Row> out;
+    out.push_back({QString("%1 on the island").arg(AwayTime(qint64(info["seconds"].toDouble()))), Tone::Dim});
+    const QString cleared = NameCounts(info["cleared"].toArray()), picked = AmountCounts(info["picked"].toArray());
+    if (!cleared.isEmpty()) out.push_back({QString("Cleared: %1").arg(cleared), Tone::Plain});
+    if (!picked.isEmpty()) out.push_back({QString("Picked: %1").arg(picked), Tone::Plain});
     for (const auto& v : info["batches"].toArray())
     {
         const QJsonObject b = v.toObject();
         const int n = b["count"].toInt();
-        out << QString("%1: %2 batch%3").arg(b["name"].toString()).arg(n).arg(n == 1 ? "" : "es");
+        out.push_back({QString("%1: %2 batch%3").arg(b["name"].toString()).arg(n).arg(n == 1 ? "" : "es"), Tone::Plain});
     }
     const QJsonArray items = info["in_crates"].toArray();
-    if (!items.isEmpty()) out << QString("In your Crates: %1").arg(Counted(items));
-    if (info["crates_full"].toBool()) out << "Your Crates are full: a load waited for room.";
-    if (!items.isEmpty() && !view.cratesHere()) out << "Use the Pocket Key to collect them.";
+    if (!items.isEmpty()) out.push_back({QString("In your Crates: %1").arg(AmountCounts(items)), Tone::Plain});
+    if (info["crates_full"].toBool()) out.push_back({"Your Crates are full: a load waited for room.", Tone::Marked});
+    if (!items.isEmpty() && !view.cratesHere()) out.push_back({"Use the Pocket Key to collect them.", Tone::Marked});
     return out;
 }
 
@@ -115,11 +102,11 @@ void AwayCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView&
     if (!shows) return;
     const qreal pad = c.u(Pad), w = std::min(c.u(CardW), safe.width()), line = c.u(Line);
     const qreal bh = c.u(c.phone ? 44 : 36), title = c.phone ? 20 : 18, body = c.phone ? 14 : 13;
-    const QStringList lines = words(view);
+    const std::vector<Row> lines = words(view);
     // measured first (a long line wraps), then painted
     const qreal inW = w - 2 * pad;
     int rows = 0;
-    for (const QString& s : lines) rows += WrappedLines(c, body, inW, s);
+    for (const Row& row : lines) rows += WrappedLines(c, body, inW, row.text);
     const qreal h = 2 * pad + line * 1.4 + rows * line + c.u(12) + bh;
     const QRectF r(std::clamp(clear.center().x() - w / 2, safe.left(), safe.right() - w),
                    std::clamp(clear.center().y() - h / 2, clear.top(), std::max(clear.top(), clear.bottom() - h)), w, h);
@@ -131,14 +118,12 @@ void AwayCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView&
     Font(p, c, title);
     Text(p, QRectF(in.left(), y, in.width(), line * 1.4), Qt::AlignLeft | Qt::AlignVCenter, "While you were away", t.title);
     y += line * 1.4;
-    for (int i = 0; i < lines.size(); i++)
+    for (const Row& row : lines)
     {
-        const int n = WrappedLines(c, body, inW, lines[i]);
+        const int n = WrappedLines(c, body, inW, row.text);
         Font(p, c, body);
-        // (the time away dim, the lines plain, the full Crates and the Pocket Key's word marked)
-        const bool marked = lines[i].startsWith("Your Crates are full") || lines[i].startsWith("Use the Pocket Key");
-        Text(p, QRectF(in.left(), y, in.width(), line * n), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, lines[i],
-             i == 0 ? t.textDim : marked ? t.selection : t.text);
+        Text(p, QRectF(in.left(), y, in.width(), line * n), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, row.text,
+             row.tone == Tone::Dim ? t.textDim : row.tone == Tone::Marked ? t.selection : t.text);
         y += line * n;
     }
     const std::vector<ButtonShown> bs = buttons(view);
@@ -155,12 +140,14 @@ void AwayCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView&
 
 QJsonObject AwayCard::state(const PcView& view) const
 {
-    QJsonArray bs;
+    QJsonArray bs, lines;
+    if (shows)
+        for (const Row& row : words(view)) lines.append(row.text);
     const std::vector<ButtonShown> shown = buttons(view);
     for (size_t i = 0; i < shown.size(); i++)
         bs.append(QJsonObject{{"hit", shown[i].hit}, {"label", shown[i].label}, {"enabled", shown[i].enabled},
                               {"rect", MenuGadgets::RectJson(i < buttonRects.size() ? buttonRects[i] : QRectF())}});
-    return {{"shown", shows}, {"asked", asked}, {"info", info}, {"lines", shows ? QJsonArray::fromStringList(words(view)) : QJsonArray()},
+    return {{"shown", shows}, {"asked", asked}, {"info", info}, {"lines", lines},
             {"buttons", bs}, {"rect", MenuGadgets::RectJson(shownRect)}};
 }
 }  // namespace PcPage

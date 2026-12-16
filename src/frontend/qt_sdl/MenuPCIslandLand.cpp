@@ -46,6 +46,24 @@ QString ThingName(const QJsonObject& a)
     return thing == "group" ? QString("%1 (any)").arg(a["name"].toString()) : a["name"].toString();
 }
 
+QString NamedCount(const QString& name, int count) { return QString("%1 ×%2").arg(name).arg(count); }
+
+QString AmountCount(const QJsonObject& amount, int count) { return NamedCount(ThingName(amount), count); }
+
+QString AmountCounts(const QJsonArray& amounts)
+{
+    QStringList parts;
+    for (const auto& v : amounts) parts << AmountCount(v.toObject(), v.toObject()["count"].toInt());
+    return parts.join(", ");
+}
+
+QString NameCounts(const QJsonArray& named)
+{
+    QStringList parts;
+    for (const auto& v : named) parts << NamedCount(v.toObject()["name"].toString(), v.toObject()["count"].toInt());
+    return parts.join(", ");
+}
+
 QString Drops(const QJsonArray& drops)
 {
     QStringList parts;

@@ -223,7 +223,7 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
     land.tick(host, storeRevision);
     factory.tick(host, storeRevision);
     // the away card gives way to any other card; closed, the store hears the player is looking
-    if (away.open() && (card >= 0 || land.open() || factory.open())) away.close();
+    if (away.open() && openedCardShows()) away.close();
     away.tick(host, pictureReady);
     // a card that closed (by itself, a touch, or its Pokemon gone: moved, released) takes the
     // pad's focus on its buttons with it
@@ -664,7 +664,7 @@ void PcIsland::walk(int dx, int dy)
 {
     // the card's buttons while it is open; while one is held, the strip and List / Leave (up
     // from the strip: the marker); else the Pokemon and the strip
-    const bool onCard = (card >= 0 || land.open() || factory.open() || away.open()) && carry.is == Carry::Is::Nothing;
+    const bool onCard = anyCardOpen() && carry.is == Carry::Is::Nothing;
     const bool held = carry.is == Carry::Is::Held;
     if (held && (focus.on == Focus::On::Strip || focus.on == Focus::On::Nothing) && dy < 0)
     {

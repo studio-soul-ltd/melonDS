@@ -52,7 +52,6 @@ int InBag(const PcView& view, int item)
         if (it == item) return n;
     return 0;
 }
-QString Times(const QJsonObject& amount, int count) { return QString("%1 ×%2").arg(ThingName(amount)).arg(count); }
 }  // namespace
 
 std::vector<BagMove> CratePages::CollectAll(const QJsonArray& amounts)
@@ -121,7 +120,7 @@ std::vector<CratePages::Row> CratePages::rows(const PcView& view, const QJsonObj
         for (const auto& v : info["crates"].toObject()["all"].toArray())
         {
             const QJsonObject a = v.toObject();
-            all.push_back({Times(a, a["count"].toInt()), here, [this, a](PcView&) { choose(a, false); }});
+            all.push_back({AmountCount(a, a["count"].toInt()), here, [this, a](PcView&) { choose(a, false); }});
         }
     }
     else if (page == Page::Put)
@@ -130,13 +129,13 @@ std::vector<CratePages::Row> CratePages::rows(const PcView& view, const QJsonObj
         for (const auto& [item, n] : view.bagForCrates())
         {
             const QJsonObject a = ItemAmount(item, n);
-            all.push_back({QString("%1 · in your Bag").arg(Times(a, n)), here && RoomFor(info, a["want"].toInt()) > 0,
+            all.push_back({QString("%1 · in your Bag").arg(AmountCount(a, n)), here && RoomFor(info, a["want"].toInt()) > 0,
                            [this, a](PcView&) { choose(a, true); }});
         }
         for (const auto& v : info["materials"].toArray())
         {
             const QJsonObject a = v.toObject();
-            all.push_back({QString("%1 · Materials").arg(Times(a, a["count"].toInt())), here && RoomFor(info, a["want"].toInt()) > 0,
+            all.push_back({QString("%1 · Materials").arg(AmountCount(a, a["count"].toInt())), here && RoomFor(info, a["want"].toInt()) > 0,
                            [this, a](PcView&) { choose(a, true); }});
         }
     }
@@ -160,8 +159,8 @@ QString CratePages::words(const PcView& view, const QJsonObject& info) const
     const int of = most(view, info), n = count(of);
     if (of == 0) return chosen.put ? "Your Crates have no room for that now." : "None left in your Crates, or no room for more in your Bag.";
     if (chosen.put)
-        return QString("Put in %1 of %2 (room for %3 in your Crates).").arg(Times(a, n)).arg(of).arg(RoomFor(info, a["want"].toInt()));
-    return QString("Take out %1 of %2 %3.").arg(Times(a, n)).arg(of).arg(IsItem(a) ? "into your Bag" : "to the Materials in your Bag");
+        return QString("Put in %1 of %2 (room for %3 in your Crates).").arg(AmountCount(a, n)).arg(of).arg(RoomFor(info, a["want"].toInt()));
+    return QString("Take out %1 of %2 %3.").arg(AmountCount(a, n)).arg(of).arg(IsItem(a) ? "into your Bag" : "to the Materials in your Bag");
 }
 
 std::vector<CratePages::ButtonShown> CratePages::buttons(const PcView& view, const QJsonObject& info) const
@@ -215,7 +214,7 @@ void CratePages::press(Button b, PcView& view, const QJsonObject& info)
     {
         // a material: the store's alone
         const QJsonObject order{{"do", chosen.put ? "put_in" : "take_from_crates"}, {"want", a["want"]}, {"count", n}};
-        view.factory({order, chosen.put ? QString("Into your Crates: %1.").arg(Times(a, n)) : QString("To the Materials in your Bag: %1.").arg(Times(a, n))});
+        view.factory({order, chosen.put ? QString("Into your Crates: %1.").arg(AmountCount(a, n)) : QString("To the Materials in your Bag: %1.").arg(AmountCount(a, n))});
     }
     close();
 }

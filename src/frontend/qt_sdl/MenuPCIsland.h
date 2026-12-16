@@ -103,6 +103,12 @@ public:
     // (the card's and the strip's panels take taps too: what is behind them isn't tapped through)
     enum : int { List = 1, Leave = 2, Build = 3, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
     static bool isStrip(int id) { return id >= StripIds && id < StripIds + 6; }
+    // the island's cards' hit ids kept apart, in order: the strip's, the land card's, the
+    // factory's, the away card's, then the Pokemon on screen
+    static_assert(StripIds + 6 <= LandCard::Panel, "the strip's ids end before the land card's");
+    static_assert(LandCard::Back < FactoryCards::Panel, "the land card's ids end before the factory's");
+    static_assert(FactoryCards::CrateConfirm < AwayCard::Panel, "the factory's ids end before the away card's");
+    static_assert(AwayCard::Done < MemberIds, "the away card's ids end before the Pokemon's");
     // the island's two areas: its picture (the whole window, a phone's cutout included) and its
     // controls (to the window's edges; a phone: clear of its cutout), which the page's windows
     // over the island share (MenuPC::paintIsland)
@@ -238,6 +244,10 @@ private:
     void askForPicks(PocketIsland::Ask& ask) const;
     // a card's pick in flight is forgotten (a carry began, or the pad opened another card)
     void forgetCardPick() { if (asked.is == PickAsked::For::Card) asked = {}; }
+    // a card over the island the player opened (the Pokemon's, the land's, the factory's): the
+    // away card gives way to it; any card at all (the away card too): the pad walks its buttons
+    bool openedCardShows() const { return card >= 0 || land.open() || factory.open(); }
+    bool anyCardOpen() const { return openedCardShows() || away.open(); }
     // the cards (the Pokemon's, the land's, the factory's) closed, placing stopped
     void closeCards();
     // a factory card's button (`byPad`: A on it; placing then shows the marker at once)

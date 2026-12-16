@@ -33,7 +33,6 @@
 #include <QPainter>
 #include <QRectF>
 #include <QString>
-#include <QStringList>
 
 #include "MenuScreens.h"
 
@@ -67,9 +66,17 @@ public:
     void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
                QRectF clear, int focusedId, bool keep, const Tappable& tappable);
 
+    // how a line of the card looks, chosen where the line is made (never from its words): the
+    // time away dim, what happened plain, the full Crates and the Pocket Key's word marked
+    enum class Tone { Dim, Plain, Marked };
+    struct Row
+    {
+        QString text;
+        Tone tone;
+    };
     // the card's words (one pure function: the painter and the control port read it): the time
     // away, the lines, the Crates' items, why Collect all is greyed
-    QStringList words(const PcView& view) const;
+    std::vector<Row> words(const PcView& view) const;
     // the time away as the card says it: "2 h 10 min", "45 min"
     static QString AwayTime(qint64 seconds);
     // the control port: {shown, asked, info (duo_pocket_away's answer as last read), lines (the
