@@ -5,45 +5,43 @@
 
 #include <cstdio>
 #include <fstream>
-#include <atomic>
-#include <mutex>
 #include <sstream>
 #include <sys/stat.h>
 
 #include "DsRam.h"
-#include "GPU3D_OpenGL.h"
+#include "GPU.h"
 #include "IRONEFFX_reader.h"
 #include "NDS.h"
 
 namespace Effx = IronMailbox::Effx;
 using melonDS::u16;
 using melonDS::u32;
+using melonDS::u64;
 
-namespace IronObjects
-{
 namespace
 {
-// the files, each with the name its duo_object takes and the polygon ID it's for
-struct Hook { const char* file; const char* name; int id; };
+// the files: each with the name its duo_object takes, the polygon IDs it's for (`first`, `count`)
+// and whether those polygons are drawn in the translucent pass too (GLRenderer::SetObjectHooks:
+// the Unown's glow lies in their quads' empty texels)
+struct Hook { const char* file; const char* name; int first, count; bool translucent; };
 const Hook Hooks[] = {
-    {"unown_glow.glsl", "duo_object_unown", Effx::PolyIdUnown},
-    {"essence_smoke.glsl", "duo_object_essence", Effx::PolyIdEssence},
-    {"dark_copy.glsl", "duo_object_dark", Effx::PolyIdDarkCopy},
+    {"unown_glow.glsl", "duo_object_unown", Effx::PolyIdUnown, 1, true},
+    {"essence_smoke.glsl", "duo_object_essence", Effx::PolyIdEssence, Effx::PolyIdEssenceIds, false},
+    {"dark_copy.glsl", "duo_object_dark", Effx::PolyIdDarkCopy, 1, false},
 };
 constexpr int OnFrames = 4;      // the hooks stay on this many frames after the game last drew its effects
-constexpr int ScanEvery = 120;   // frames between scans for a missing mailbox
+constexpr int LookEvery = 120;   // frames between looks for a copy of the mailbox (none known, or the known one idle)
+constexpr int FullEvery = 15;    // every 15th look covers all of RAM (else the top 512 KB: DsRam.h)
 constexpr int CheckEvery = 60;   // frames between checks of the files' times
 
-std::mutex lock;
-std::atomic<bool> enabled{true};   // (SetEnabled: tests' DS look)
-u32 mailbox = 0;
-int scanIn = 0, checkIn = 0, sinceDrawn = 1 << 20;
-u32 lastFrames = 0;
-u32 ticks = 0;          // emulated frames since the start
-long long stamp = -1;   // the files' times when last read (-1 = not read)
-bool built = false;
-std::string error;
-QJsonObject last;       // the control state (under lock)
+u64 TranslucentIds()
+{
+    u64 ids = 0;
+    for (const Hook& h : Hooks)
+        if (h.translucent)
+            for (int i = 0; i < h.count; i++) ids |= u64(1) << (h.first + i);
+    return ids;
+}
 
 long long MTime(const std::string& path)
 {
@@ -71,9 +69,11 @@ long long FilesStamp(const std::string& dir)
 // The host's part of the shared interface for melonDS's object stage (shaders/README.md "Object
 // stage"): the uniforms a hook may read (the ones melonDS has no value for are constants: white,
 // full strength, no camera, no fog), DuoFragment (melonDS knows a pixel's colour, texel and
-// texture coordinate, not its place in the world: world / normal / to_eye / distance are 0) and
-// duo_ds_colour (what the DS draws), then each file, then the dispatch on the polygon's ID.
-// Appended after the renderer's own code, so fPolygonAttr is there.
+// texture coordinate, not its place in the world: world / normal / to_eye / distance are 0; `seed`
+// from the polygon's texture slot and ID), duo_ds_colour (what the DS draws) and duo_texel_at
+// (the polygon's texture elsewhere: melonDS's own lookup), then each file,
+// then the dispatch on the polygon's ID. Appended after the renderer's own code, so fPolygonAttr
+// is there.
 std::string Build(const std::string& dir, std::string& why)
 {
     std::string include;
@@ -100,9 +100,14 @@ struct DuoFragment {
     bool textured;
     int poly_mode;
     bool lit;
+    float seed;
 };
 vec4 duo_ds_out;
 vec4 duo_ds_colour(DuoFragment f) { return duo_ds_out; }
+vec4 duo_texel_at(vec2 uv) {
+    vec2 size = vec2(float(8 << ((fPolygonAttr.y >> 20) & 0x7)), float(8 << ((fPolygonAttr.y >> 23) & 0x7)));
+    return TextureLookup_Nearest(uv * size);
+}
 )";
     s += include;
     int source = 1;
@@ -130,11 +135,13 @@ vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv) {
     f.textured = textured;
     f.poly_mode = (fPolygonAttr.x >> 4) & 0x3;
     f.lit = false;
+    // (the texture's slot in 1 KB steps: the same for an Unown's two frames, different per letter)
+    f.seed = duo_hash(vec2(float((fPolygonAttr.y & 0xFFFF) >> 7), float(id)));
 )";
     for (const Hook& h : Hooks)
     {
-        char line[96];
-        std::snprintf(line, sizeof line, "    if (id == %d) return %s(f);\n", h.id, h.name);
+        char line[128];
+        std::snprintf(line, sizeof line, "    if (id >= %d && id < %d) return %s(f);\n", h.first, h.first + h.count, h.name);
         s += line;
     }
     s += "    return ds;\n}\n";
@@ -142,19 +149,28 @@ vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv) {
 }
 }
 
-void Frame(melonDS::NDS* nds, const std::string& shaderDir)
+void IronObjects::findMailbox(melonDS::NDS* nds)
+{
+    // a live copy: its `self` is its own address (the module's image, or a copy a reset left
+    // behind before the module ran again, don't count)
+    auto live = [&](u32 a) { return Rd32(nds, a + 4) == Effx::MagicB && Rd32(nds, a + Effx::OffSelf) == a; };
+    if (mailbox && !live(mailbox)) mailbox = 0;
+    // none known, or the known one idle for a while (a copy a reset left behind keeps a valid
+    // `self` but never moves): look for another
+    if (--scanIn > 0 || (mailbox && sinceDrawn < LookEvery)) return;
+    scanIn = LookEvery;
+    const bool full = ++scans % FullEvery == 0;
+    const u32 other = FindMailbox(nds, Effx::MagicA, Effx::Size, full, [&](u32 a) { return a != mailbox && live(a); });
+    if (!other) return;
+    mailbox = other;
+    lastFrames = Rd32(nds, mailbox + Effx::OffFrames);
+    sinceDrawn = 1 << 20;
+}
+
+void IronObjects::frame(melonDS::NDS* nds, const std::string& shaderDir)
 {
     ticks++;
-    // the mailbox: lost (a reset, another ROM) or not found yet
-    auto valid = [&](u32 a) { return Rd32(nds, a) == Effx::MagicA && Rd32(nds, a + 4) == Effx::MagicB; };
-    if (mailbox && !valid(mailbox)) mailbox = 0;
-    if (!mailbox && --scanIn <= 0)
-    {
-        scanIn = ScanEvery;
-        const u32 size = nds->MainRAMMask + 1;
-        for (u32 o = 0; o + Effx::Size <= size; o += 4)
-            if (valid(0x02000000 + o)) { mailbox = 0x02000000 + o; break; }
-    }
+    findMailbox(nds);
     bool on = false;
     QJsonObject st;
     if (mailbox)
@@ -172,7 +188,7 @@ void Frame(melonDS::NDS* nds, const std::string& shaderDir)
         st["puffs"] = int(Rd16(nds, mailbox + Effx::OffPuffs));
     }
     st["on"] = on;
-    st["enabled"] = bool(enabled);
+    st["enabled"] = enabled;
     // the hook files: (again) when they changed
     if (!shaderDir.empty() && --checkIn <= 0)
     {
@@ -181,28 +197,21 @@ void Frame(melonDS::NDS* nds, const std::string& shaderDir)
         if (now != stamp)
         {
             stamp = now;
-            std::string why;
-            const std::string source = Build(shaderDir, why);
-            melonDS::DuoObjects::SetSource(source);
-            std::lock_guard<std::mutex> l(lock);
-            built = !source.empty();
-            error = why;
+            why.clear();
+            source = Build(shaderDir, why);
+            toldRenderer = nullptr;
             if (!why.empty()) std::fprintf(stderr, "Duotone: object hooks: %s\n", why.c_str());
         }
     }
-    melonDS::DuoObjects::SetFrame(float(ticks) / 60.0f, on);
-    std::lock_guard<std::mutex> l(lock);
-    st["built"] = built;
-    const std::string compile = melonDS::DuoObjects::LastError();
-    st["error"] = QString::fromStdString(!error.empty() ? error : compile);
+    melonDS::Renderer3D& renderer = nds->GPU.GetRenderer3D();
+    if (&renderer != toldRenderer)   // (new hooks, or the renderer was replaced: a settings change)
+    {
+        renderer.SetObjectHooks(source, TranslucentIds());
+        toldRenderer = &renderer;
+    }
+    renderer.SetObjectFrame(float(ticks) / 60.0f, on);
+    st["built"] = !source.empty();
+    const std::string compile = renderer.ObjectHooksError();
+    st["error"] = QString::fromStdString(!why.empty() ? why : compile);
     last = st;
-}
-
-void SetEnabled(bool e) { enabled = e; }
-
-QJsonObject State()
-{
-    std::lock_guard<std::mutex> l(lock);
-    return last;
-}
 }

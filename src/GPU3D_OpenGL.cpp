@@ -22,7 +22,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <mutex>
 #include "NDS.h"
 #include "GPU.h"
 #include "GPU3D_OpenGL_shaders.h"
@@ -30,35 +29,12 @@
 namespace melonDS
 {
 
-// Duotone: the object hooks' source and clock (GPU3D_OpenGL.h DuoObjects)
-namespace DuoObjects
+void GLRenderer::SetObjectHooks(const std::string& glsl, u64 translucentIds)
 {
-namespace
-{
-std::mutex Lock;
-std::string Source, Error;
-u32 Version = 0;   // +1 each change of Source
-float Seconds = 0;
-bool On = false;
-}
-void SetSource(const std::string& glsl)
-{
-    std::lock_guard<std::mutex> l(Lock);
-    if (glsl == Source) return;
-    Source = glsl;
-    Version++;
-}
-void SetFrame(float seconds, bool on)
-{
-    std::lock_guard<std::mutex> l(Lock);
-    Seconds = seconds;
-    On = on;
-}
-std::string LastError()
-{
-    std::lock_guard<std::mutex> l(Lock);
-    return Error;
-}
+    ObjectsTransIds = translucentIds;
+    if (glsl == ObjectsSource) return;
+    ObjectsSource = glsl;
+    ObjectsDirty = true;
 }
 
 bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs, const std::string& objects)
@@ -452,10 +428,13 @@ void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon)
     // -- depthwrite
     // --- polyID
 
+    // (Duotone: an object hook's ID may ask for the translucent pass too: SetObjectHooks)
+    rp->Translucent = polygon->Translucent
+        || (ObjectsOn && !polygon->IsShadowMask && (ObjectsTransIds >> ((polygon->Attr >> 24) & 0x3F) & 1));
     rp->RenderKey = (polygon->Attr >> 14) & 0x1; // bit14 - depth func
     if (!polygon->IsShadowMask)
     {
-        if (polygon->Translucent)
+        if (rp->Translucent)
         {
             if (polygon->IsShadow) rp->RenderKey |= 0x20000;
             else                   rp->RenderKey |= 0x10000;
@@ -842,7 +821,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         RendererPolygon* rp = &PolygonList[i];
 
         if (rp->PolyData->IsShadowMask) { i++; continue; }
-        if (rp->PolyData->Translucent) { i++; continue; }
+        if (rp->Translucent) { i++; continue; }
 
         if (rp->PolyData->Attr & (1<<14))
             glDepthFunc(GL_LEQUAL);
@@ -929,7 +908,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                     i += RenderPolygonBatch(i);
                 }
-                else if (rp->PolyData->Translucent)
+                else if (rp->Translucent)
                 {
                     bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
 
@@ -1034,7 +1013,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                 i += RenderPolygonBatch(i);
             }
-            else if (rp->PolyData->Translucent)
+            else if (rp->Translucent)
             {
                 bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
 
@@ -1231,34 +1210,21 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
 void GLRenderer::RenderFrame(GPU& gpu)
 {
-    // Duotone: the object hooks (DuoObjects): built again when their source changed (a source that
-    // doesn't compile: its error kept, the plain programs built), then this frame's clock
+    // Duotone: the object hooks: built again when their source changed (a source that doesn't
+    // compile: its error kept, the plain programs built), then this frame's clock
+    if (ObjectsDirty)
     {
-        std::string source;
-        float seconds;
-        bool on, rebuild;
-        {
-            std::lock_guard<std::mutex> l(DuoObjects::Lock);
-            rebuild = DuoObjects::Version != ObjectsVersion;
-            if (rebuild) source = DuoObjects::Source;
-            ObjectsVersion = DuoObjects::Version;
-            seconds = DuoObjects::Seconds;
-            on = DuoObjects::On;
-        }
-        if (rebuild)
-        {
-            const bool built = BuildRenderShaders(source);
-            if (!built) BuildRenderShaders("");
-            std::lock_guard<std::mutex> l(DuoObjects::Lock);
-            DuoObjects::Error = built ? "" : "the object hooks don't compile (melonDS's log has the compiler's message)";
-        }
-        for (int i = 0; i < 16; i++)
-        {
-            if (!RenderShader[i] || (DuoTimeLoc[i] < 0 && DuoOnLoc[i] < 0)) continue;
-            glUseProgram(RenderShader[i]);
-            if (DuoTimeLoc[i] >= 0) glUniform1f(DuoTimeLoc[i], seconds);
-            if (DuoOnLoc[i] >= 0) glUniform1i(DuoOnLoc[i], on ? 1 : 0);
-        }
+        ObjectsDirty = false;
+        const bool built = BuildRenderShaders(ObjectsSource);
+        if (!built) BuildRenderShaders("");
+        ObjectsError = built ? "" : "the object hooks don't compile (melonDS's log has the compiler's message)";
+    }
+    for (int i = 0; i < 16; i++)
+    {
+        if (!RenderShader[i] || (DuoTimeLoc[i] < 0 && DuoOnLoc[i] < 0)) continue;
+        glUseProgram(RenderShader[i]);
+        if (DuoTimeLoc[i] >= 0) glUniform1f(DuoTimeLoc[i], ObjectsSeconds);
+        if (DuoOnLoc[i] >= 0) glUniform1i(DuoOnLoc[i], ObjectsOn ? 1 : 0);
     }
     CurShaderID = -1;
 
@@ -1432,7 +1398,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
             if (gpu.GPU3D.RenderPolygonRAM[i]->Degenerate) continue;
 
             SetupPolygon(&PolygonList[npolys], gpu.GPU3D.RenderPolygonRAM[i]);
-            if (firsttrans < 0 && gpu.GPU3D.RenderPolygonRAM[i]->Translucent)
+            if (firsttrans < 0 && PolygonList[npolys].Translucent)
                 firsttrans = npolys;
 
             npolys++;

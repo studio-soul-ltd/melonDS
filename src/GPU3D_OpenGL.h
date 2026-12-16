@@ -27,25 +27,26 @@ namespace melonDS
 {
 class GPU;
 
-// Duotone: the shared shaders' object hook (Duotone's shaders/README.md, "duo_object") for the
-// polygons the game tags with a polygon ID (Duotone's in-game effects, IRONEFFX: its Unown, the
-// essence, a boss's dark copy). The frontend (IronObjects.cpp) hands over the GLSL: the hooks and
-// `vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv)`, which picks one by
-// the polygon's ID and returns the pixel's colour (`ds`: what the DS draws). The renderer builds
-// its polygon programs again when the source changes (one that doesn't compile is reported and
-// the plain programs are kept). SetFrame each frame: the clock (duo_time) and whether the hooks
-// apply (`on`: only while the game draws its effects, so the same IDs elsewhere stay the DS's).
-// Thread use: any thread (a mutex); the renderer reads them at the start of each frame.
-namespace DuoObjects
-{
-void SetSource(const std::string& glsl);   // "" = none: the DS's own look
-void SetFrame(float seconds, bool on);
-std::string LastError();                  // the last compile error ("" = none)
-}
-
 class GLRenderer : public Renderer3D
 {
 public:
+    // Duotone: the object hooks: the shared shaders' `duo_object` (Duotone's shaders/README.md
+    // "Object stage") for the polygons the game tags with a polygon ID (Duotone's in-game effects,
+    // IRONEFFX: its Unown, the essence, a boss's dark copy). The frontend (IronObjects.cpp) hands
+    // over the GLSL: the hooks and `vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured,
+    // vec2 uv)`, which picks one by the polygon's ID and returns the pixel's colour (`ds`: what the
+    // DS draws). The polygon programs are built again at the next frame when the source changes
+    // (one that doesn't compile: ObjectHooksError says so and the plain programs are kept).
+    // `translucentIds`: polygons with those IDs are also drawn in the translucent pass while the
+    // hooks are on (an opaque one, as the DS's alpha-31 translucent polygons: its opaque pixels,
+    // then the ones its hook gave some alpha, e.g. a glow in its empty texels). SetObjectFrame
+    // each frame: the clock (duo_time) and whether the hooks apply (`on`: only while the game
+    // draws its effects, so the same IDs elsewhere stay the DS's). Emulator thread only (the
+    // renderer's own).
+    void SetObjectHooks(const std::string& glsl, u64 translucentIds) override;
+    void SetObjectFrame(float seconds, bool on) override { ObjectsSeconds = seconds; ObjectsOn = on; }
+    std::string ObjectHooksError() const override { return ObjectsError; }
+
     ~GLRenderer() override;
     void Reset(GPU& gpu) override;
 
@@ -88,6 +89,7 @@ private:
         u32 EdgeIndicesOffset;
 
         u32 RenderKey;
+        bool Translucent;   // drawn in the translucent pass: the DS's own, or (Duotone) an object hook's ID that asks for it
     };
 
     GLCompositor CurGLCompositor;
@@ -95,7 +97,14 @@ private:
 
     bool BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs, const std::string& objects);
     bool BuildRenderShaders(const std::string& objects);   // all eight (Duotone: with the object hooks, or none)
-    u32 ObjectsVersion = 0;                                // (Duotone) the DuoObjects source the programs were built with
+
+    // Duotone: the object hooks, per renderer (each instance of a co-op pair has its own).
+    std::string ObjectsSource;     // the hooks' GLSL ("" none)
+    bool ObjectsDirty = false;     // ObjectsSource changed: the programs are built again next frame
+    u64 ObjectsTransIds = 0;       // bit n: polygon ID n drawn in the translucent pass too, while on
+    float ObjectsSeconds = 0;
+    bool ObjectsOn = false;
+    std::string ObjectsError;      // the last build's ("" = fine)
     GLint DuoTimeLoc[16] {}, DuoOnLoc[16] {};
     void UseRenderShader(u32 flags);
     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;

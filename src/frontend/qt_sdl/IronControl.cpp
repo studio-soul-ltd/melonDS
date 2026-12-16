@@ -5,7 +5,6 @@
 #include <deque>
 #include <thread>
 #include "IronControl.h"
-#include "IronObjects.h"
 #include "IronFx.h"
 #include "IronLeave.h"
 #include "MenuTownMap.h"
@@ -1393,7 +1392,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
             o["cutscene"] = inst->appShell.cutsceneState();   // a cutscene a script asked for (FieldCutscene.h)
-            o["effects"] = IronObjects::State();     // the game's own effects and their shaders (IronObjects.h)
+            o["effects"] = inst->appShell.objectsState();   // the game's own effects and their shaders (IronObjects.h)
             req->reply.set_value(answer(o));
         }
         else if (cmd == "press" || cmd == "walk")
@@ -1617,7 +1616,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         }
         else if (cmd == "object_shaders")   // tests: our shaders on the game's effects on / off (off: the DS's look)
         {
-            IronObjects::SetEnabled(c["on"].toBool(true));
+            inst->appShell.setObjectShaders(c["on"].toBool(true));
             req->reply.set_value(answer({}));
         }
         else if (cmd == "poly3d")   // research / tests: the 3D engine's last frame, polygon by polygon (screen x / y)

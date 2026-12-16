@@ -20,6 +20,7 @@
 #define GPU3D_H
 
 #include <array>
+#include <string>
 #include <memory>
 
 #include "Savestate.h"
@@ -363,6 +364,12 @@ public:
 
     virtual bool NeedsShaderCompile() { return false; }
     virtual void ShaderCompileStep(int& current, int& count) {}
+
+    // Duotone: the object hooks (GPU3D_OpenGL.h "Duotone: the object hooks"). Only the GL renderer
+    // has them; the others keep the DS's own look and ignore these.
+    virtual void SetObjectHooks(const std::string& glsl, u64 translucentIds) {}
+    virtual void SetObjectFrame(float seconds, bool on) {}
+    virtual std::string ObjectHooksError() const { return ""; }
 
 protected:
     Renderer3D(bool Accelerated);
