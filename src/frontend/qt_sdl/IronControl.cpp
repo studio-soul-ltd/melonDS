@@ -1391,6 +1391,8 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                     o["choice"] = QJsonObject{{"set", in.choiceSet}, {"sel", in.choiceSel}, {"step", in.choiceStep}, {"chosen", in.choiceChosen}, {"open", in.choiceOpen}};
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
+            o["cutscene"] = inst->appShell.cutsceneState();   // a cutscene a script asked for (FieldCutscene.h)
+            o["swarm"] = inst->appShell.swarmState();     // Unown round a boss's ruin (FieldSwarm.h)
             req->reply.set_value(answer(o));
         }
         else if (cmd == "press" || cmd == "walk")

@@ -99,6 +99,9 @@ set(SOURCES_QT_SDL
     IronSaveMusic.cpp
     IronFx.cpp
     IronLeave.cpp
+    FieldCutscene.cpp
+    FieldSwarm.cpp
+    UnownFlock.cpp
     IronStick.cpp
     IronCoop.cpp
     IronEngine.cpp

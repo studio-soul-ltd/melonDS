@@ -606,25 +606,40 @@ static u32 InfoFind(const u8* d, u32 len, u32 at, const char* name)
     return 0;
 }
 
-QImage PokeSprite::BmdTexture(const u8* bmd, u32 len, const char* name)
+// The i-th datum of a NITRO info dictionary at `at` (InfoFind's layout); 0 when there is none.
+// count = the dictionary's entries.
+static u32 InfoAt(const u8* d, u32 len, u32 at, u32 i, u32& count)
 {
-    if (!bmd || len < 0x14 || memcmp(bmd, "BMD0", 4)) return QImage();
-    const u32 blocks = Rd16(bmd + 0xE);
-    u32 tex = 0;
+    count = 0;
+    if (at + 4 > len || d[at] != 0) return 0;
+    count = d[at + 1];
+    const u32 p = at + 4 + 8 + 4 * count;
+    if (p + 4 > len) { count = 0; return 0; }
+    const u32 size = Rd16(d + p), data = p + 4;
+    if (i >= count || data + (i + 1) * size > len) return 0;
+    return data + i * size;
+}
+
+// The TEX0 block of a BMD0 / BTX0 file (`magic`), 0 when there is none
+static u32 Tex0Block(const u8* file, u32 len, const char* magic)
+{
+    if (!file || len < 0x14 || memcmp(file, magic, 4)) return 0;
+    const u32 blocks = Rd16(file + 0xE);
     for (u32 i = 0; i < blocks && 0x10 + 4 * i + 4 <= len; i++)
     {
-        const u32 o = Rd32(bmd + 0x10 + 4 * i);
-        if (o + 0x3C <= len && !memcmp(bmd + o, "TEX0", 4)) tex = o;
+        const u32 o = Rd32(file + 0x10 + 4 * i);
+        if (o + 0x3C <= len && !memcmp(file + o, "TEX0", 4)) return o;
     }
-    if (!tex) return QImage();
-    const u8* t = bmd + tex;
-    const u32 tlen = len - tex;
-    const u32 texInfo = Rd16(t + 0x0E), texData = Rd32(t + 0x14);
-    const u32 palLen = u32(Rd16(t + 0x30)) << 3, palInfo = Rd32(t + 0x34), palData = Rd32(t + 0x38);
-    const u32 ti = InfoFind(t, tlen, texInfo, name);
-    const std::string pn = std::string(name) + "_pl";
-    const u32 pi = InfoFind(t, tlen, palInfo, pn.c_str());
+    return 0;
+}
+
+// One texture of a TEX0 block `t`: the texture whose info datum is at `ti`, in the palette whose
+// datum is at `pi` (offsets into t; 0 = none: a null image). 2, 4 and 8 bits a texel only.
+static QImage Tex0Image(const u8* t, u32 tlen, u32 ti, u32 pi)
+{
     if (!ti || !pi) return QImage();
+    const u32 texData = Rd32(t + 0x14);
+    const u32 palLen = u32(Rd16(t + 0x30)) << 3, palData = Rd32(t + 0x38);
     const u32 params = Rd32(t + ti);
     const int w = 8 << ((params >> 20) & 7), h = 8 << ((params >> 23) & 7), fmt = (params >> 26) & 7;
     const bool clear0 = (params >> 29) & 1;
@@ -650,6 +665,36 @@ QImage PokeSprite::BmdTexture(const u8* bmd, u32 len, const char* name)
         }
     }
     return img;
+}
+
+QImage PokeSprite::BmdTexture(const u8* bmd, u32 len, const char* name)
+{
+    const u32 tex = Tex0Block(bmd, len, "BMD0");
+    if (!tex) return QImage();
+    const u8* t = bmd + tex;
+    const u32 tlen = len - tex;
+    const std::string pn = std::string(name) + "_pl";
+    return Tex0Image(t, tlen, InfoFind(t, tlen, Rd16(t + 0x0E), name), InfoFind(t, tlen, Rd32(t + 0x34), pn.c_str()));
+}
+
+std::vector<QImage> PokeSprite::BtxFrames(const u8* btx, u32 len)
+{
+    std::vector<QImage> out;
+    const u32 tex = Tex0Block(btx, len, "BTX0");
+    if (!tex) return out;
+    const u8* t = btx + tex;
+    const u32 tlen = len - tex;
+    u32 count = 0, palettes = 0;
+    const u32 pi = InfoAt(t, tlen, Rd32(t + 0x34), 0, palettes);   // (one palette for every frame)
+    InfoAt(t, tlen, Rd16(t + 0x0E), 0, count);
+    for (u32 i = 0; i < count; i++)
+    {
+        u32 n = 0;
+        QImage img = Tex0Image(t, tlen, InfoAt(t, tlen, Rd16(t + 0x0E), i, n), pi);
+        if (img.isNull()) break;
+        out.push_back(std::move(img));
+    }
+    return out;
 }
 
 QImage PokeSprite::Trim(const QImage& img)

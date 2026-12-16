@@ -42,6 +42,7 @@
 #include <QString>
 #include <QTransform>
 
+#include "FieldPlace.h"
 #include "GameFacts.h"
 #include "OverlayClock.h"
 #include "BattleDraw.h"   // (PanelStyle::PlayerTheme: the player's colours)
@@ -165,6 +166,9 @@ public:
     // what animations run by: this instance's overlay clock (OverlayClock.h; the game's clock
     // while it records). Input timing (holds, taps) stays on real time.
     virtual const OverlayClock& clock() const = 0;
+    // What the game's 3D was last given for the top screen (AppShell::writeViewMailbox: the
+    // IRONVIEW shape and the X menu's pan), so where a spot of the map shows (FieldPlace.h)
+    virtual FieldPlace::View topViewGiven() const = 0;
 };
 
 class AppScreen
