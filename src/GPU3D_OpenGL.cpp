@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <mutex>
 #include "NDS.h"
 #include "GPU.h"
 #include "GPU3D_OpenGL_shaders.h"
@@ -29,7 +30,38 @@
 namespace melonDS
 {
 
-bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs)
+// Duotone: the object hooks' source and clock (GPU3D_OpenGL.h DuoObjects)
+namespace DuoObjects
+{
+namespace
+{
+std::mutex Lock;
+std::string Source, Error;
+u32 Version = 0;   // +1 each change of Source
+float Seconds = 0;
+bool On = false;
+}
+void SetSource(const std::string& glsl)
+{
+    std::lock_guard<std::mutex> l(Lock);
+    if (glsl == Source) return;
+    Source = glsl;
+    Version++;
+}
+void SetFrame(float seconds, bool on)
+{
+    std::lock_guard<std::mutex> l(Lock);
+    Seconds = seconds;
+    On = on;
+}
+std::string LastError()
+{
+    std::lock_guard<std::mutex> l(Lock);
+    return Error;
+}
+}
+
+bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs, const std::string& objects)
 {
     char shadername[32];
     snprintf(shadername, sizeof(shadername), "RenderShader%02X", flags);
@@ -43,8 +75,10 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
 
     std::string fsbuf;
     fsbuf += kShaderHeader;
+    if (!objects.empty()) fsbuf += "\n#define DUO_OBJECTS 1\n";   // (Duotone: the object hooks, after main)
     fsbuf += kRenderFSCommon;
     fsbuf += fs;
+    fsbuf += objects;
 
     GLuint prog;
     bool ret = OpenGL::CompileVertexFragmentProgram(prog,
@@ -66,8 +100,29 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
     glUniform1i(uni_id, 1);
 
     RenderShader[flags] = prog;
+    DuoTimeLoc[flags] = glGetUniformLocation(prog, "duo_time");
+    DuoOnLoc[flags] = glGetUniformLocation(prog, "duo_objects_on");
 
     return true;
+}
+
+bool GLRenderer::BuildRenderShaders(const std::string& objects)
+{
+    for (int i = 0; i < 16; i++)
+    {
+        if (RenderShader[i]) glDeleteProgram(RenderShader[i]);
+        RenderShader[i] = 0;
+        DuoTimeLoc[i] = DuoOnLoc[i] = -1;
+    }
+    CurShaderID = -1;
+    return BuildRenderShader(0, kRenderVS_Z, kRenderFS_ZO, objects)
+        && BuildRenderShader(RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WO, objects)
+        && BuildRenderShader(RenderFlag_Edge, kRenderVS_Z, kRenderFS_ZE, objects)
+        && BuildRenderShader(RenderFlag_Edge | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WE, objects)
+        && BuildRenderShader(RenderFlag_Trans, kRenderVS_Z, kRenderFS_ZT, objects)
+        && BuildRenderShader(RenderFlag_Trans | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WT, objects)
+        && BuildRenderShader(RenderFlag_ShadowMask, kRenderVS_Z, kRenderFS_ZSM, objects)
+        && BuildRenderShader(RenderFlag_ShadowMask | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WSM, objects);
 }
 
 void GLRenderer::UseRenderShader(u32 flags)
@@ -133,28 +188,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
 
     memset(result->RenderShader, 0, sizeof(RenderShader));
 
-    if (!result->BuildRenderShader(0, kRenderVS_Z, kRenderFS_ZO))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WO))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Edge, kRenderVS_Z, kRenderFS_ZE))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Edge | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WE))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Trans, kRenderVS_Z, kRenderFS_ZT))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Trans | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WT))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_ShadowMask, kRenderVS_Z, kRenderFS_ZSM))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_ShadowMask | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WSM))
+    if (!result->BuildRenderShaders(""))   // (Duotone: the object hooks come at the first frame that has them)
         return nullptr;
 
     if (!OpenGL::CompileVertexFragmentProgram(result->FinalPassEdgeShader,
@@ -527,7 +561,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
 
         u32 alpha = (polyattr >> 16) & 0x1F;
 
-        u32 vtxattr = polyattr & 0x1F00C8F0;
+        u32 vtxattr = polyattr & 0x3F00C8F0;   // (Duotone: all six bits of the polygon ID, for the object hooks)
         if (poly->FacingView) vtxattr |= (1<<8);
         if (poly->WBuffer)    vtxattr |= (1<<9);
 
@@ -1197,6 +1231,41 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
 void GLRenderer::RenderFrame(GPU& gpu)
 {
+    // Duotone: the object hooks (DuoObjects): built again when their source changed (a source that
+    // doesn't compile: its error kept, the plain programs built), then this frame's clock
+    {
+        std::string source;
+        float seconds;
+        bool on, rebuild;
+        {
+            std::lock_guard<std::mutex> l(DuoObjects::Lock);
+            rebuild = DuoObjects::Version != ObjectsVersion;
+            if (rebuild) source = DuoObjects::Source;
+            ObjectsVersion = DuoObjects::Version;
+            seconds = DuoObjects::Seconds;
+            on = DuoObjects::On;
+        }
+        if (rebuild && !BuildRenderShaders(source))
+        {
+            {
+                std::lock_guard<std::mutex> l(DuoObjects::Lock);
+                DuoObjects::Error = "the object hooks don't compile (melonDS's log has the compiler's message)";
+            }
+            BuildRenderShaders("");
+        }
+        else if (rebuild)
+        {
+            std::lock_guard<std::mutex> l(DuoObjects::Lock);
+            DuoObjects::Error.clear();
+        }
+        for (int i = 0; i < 16; i++)
+        {
+            if (!RenderShader[i] || (DuoTimeLoc[i] < 0 && DuoOnLoc[i] < 0)) continue;
+            glUseProgram(RenderShader[i]);
+            if (DuoTimeLoc[i] >= 0) glUniform1f(DuoTimeLoc[i], seconds);
+            if (DuoOnLoc[i] >= 0) glUniform1i(DuoOnLoc[i], on ? 1 : 0);
+        }
+    }
     CurShaderID = -1;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);

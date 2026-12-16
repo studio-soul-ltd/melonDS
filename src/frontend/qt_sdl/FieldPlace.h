@@ -1,6 +1,7 @@
 /*
     Duotone: where a spot of the map shows on the top screen (GPL-3.0, same as melonDS). Moved out
-    of IronLeave.cpp (2026-12-14) when the boss swarm (FieldSwarm.h) needed the same fit.
+    of IronLeave.cpp (2026-12-14) when the boss swarm (FieldSwarm.h, removed 2026-12-16: the game
+    draws it now, IronObjects.h) needed the same fit.
 
     The field camera follows the player, so a spot's place on the top screen comes from its tile
     minus the player's position, as the co-op name tag is placed (AppShell::paintCoop, measured in
@@ -11,12 +12,13 @@
     mark, ~26 pixels tall on the player's row. (Tune in game: Duotone's docs/MAP_STUDIO.md
     "Trainers who leave".)
 
-    The one home of this fit: the co-op name tag (AppShell::paintCoop), a trainer leaving
-    (IronLeave) and the boss swarm (FieldSwarm) all place through it, with the View the game's 3D
+    The one home of this fit: the co-op name tag (AppShell::paintCoop) and a trainer leaving
+    (IronLeave) place through it, with the View the game's 3D
     was given (AppShellHost::topViewGiven: the IRONVIEW mailbox's shape and the X menu's pan; a
     test window gives the game 4:3, its recording stretches that to 16:9, so the window's own
-    shape is not the one). Follow-up (Duotone's docs/handover/2026-12-16-in-game-effects.md): the
-    game's own camera at 0x2143C4C, read and projected, fits every zone exactly.
+    shape is not the one). Follow-up: the game's own field camera, which the IRONEFFX mailbox now
+    hands over (camPos / camUp / camTarget / camMtx while the game draws its effects), read and
+    projected, fits every zone exactly.
 */
 #ifndef FIELDPLACE_H
 #define FIELDPLACE_H

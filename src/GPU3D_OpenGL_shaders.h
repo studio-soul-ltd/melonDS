@@ -591,10 +591,19 @@ vec4 TextureLookup_Linear(vec2 texcoord)
     return ret;
 }
 
+#ifdef DUO_OBJECTS
+// Duotone: the object hooks (GPU3D_OpenGL.h DuoObjects), defined after main
+vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv);
+#endif
+
 vec4 FinalColor()
 {
     vec4 col;
     vec4 vcol = fColor;
+#ifdef DUO_OBJECTS
+    vec4 duoTexel = vec4(1.0);
+    bool duoTextured = false;
+#endif
     int blendmode = (fPolygonAttr.x >> 4) & 0x3;
 
     if (blendmode == 2)
@@ -621,6 +630,10 @@ vec4 FinalColor()
     {
         vec4 tcol = TextureLookup_Nearest(fTexcoord);
         //vec4 tcol = TextureLookup_Linear(fTexcoord);
+#ifdef DUO_OBJECTS
+        duoTexel = tcol;
+        duoTextured = true;
+#endif
 
         if ((blendmode & 1) != 0)
         {
@@ -644,6 +657,10 @@ vec4 FinalColor()
         }
     }
 
+#ifdef DUO_OBJECTS
+    vec2 duoSize = vec2(float(8 << ((fPolygonAttr.y >> 20) & 0x7)), float(8 << ((fPolygonAttr.y >> 23) & 0x7)));
+    col = DuoObjects(col, vcol, duoTexel, duoTextured, fTexcoord / duoSize);
+#endif
     return col.bgra;
 }
 )";

@@ -55,6 +55,7 @@ void MenuPokedexCryResult(bool ok);
 #include "IRONBATL_reader.h"
 #include "IRONDIRC_reader.h"
 #include "IRONVIEW_reader.h"
+#include "IronObjects.h"
 #include "BattlePanelParts.h"
 
 void AppShell::forgetGame()
@@ -75,6 +76,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     this->inst = inst;
     battle.attach(inst);
     IronFx::Tick();   // the screen effects' clock: one emulated frame
+    IronObjects::Frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
     if (!quickChecked && inst)

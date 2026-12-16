@@ -27,6 +27,22 @@ namespace melonDS
 {
 class GPU;
 
+// Duotone: the shared shaders' object hook (Duotone's shaders/README.md, "duo_object") for the
+// polygons the game tags with a polygon ID (Duotone's in-game effects, IRONEFFX: its Unown, the
+// essence, a boss's dark copy). The frontend (IronObjects.cpp) hands over the GLSL: the hooks and
+// `vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv)`, which picks one by
+// the polygon's ID and returns the pixel's colour (`ds`: what the DS draws). The renderer builds
+// its polygon programs again when the source changes (one that doesn't compile is reported and
+// the plain programs are kept). SetFrame each frame: the clock (duo_time) and whether the hooks
+// apply (`on`: only while the game draws its effects, so the same IDs elsewhere stay the DS's).
+// Thread use: any thread (a mutex); the renderer reads them at the start of each frame.
+namespace DuoObjects
+{
+void SetSource(const std::string& glsl);   // "" = none: the DS's own look
+void SetFrame(float seconds, bool on);
+std::string LastError();                  // the last compile error ("" = none)
+}
+
 class GLRenderer : public Renderer3D
 {
 public:
@@ -77,7 +93,10 @@ private:
     GLCompositor CurGLCompositor;
     RendererPolygon PolygonList[2048] {};
 
-    bool BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs);
+    bool BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs, const std::string& objects);
+    bool BuildRenderShaders(const std::string& objects);   // all eight (Duotone: with the object hooks, or none)
+    u32 ObjectsVersion = 0;                                // (Duotone) the DuoObjects source the programs were built with
+    GLint DuoTimeLoc[16] {}, DuoOnLoc[16] {};
     void UseRenderShader(u32 flags);
     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
     u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const;

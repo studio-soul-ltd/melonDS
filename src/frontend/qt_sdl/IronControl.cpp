@@ -5,6 +5,7 @@
 #include <deque>
 #include <thread>
 #include "IronControl.h"
+#include "IronObjects.h"
 #include "IronFx.h"
 #include "IronLeave.h"
 #include "MenuTownMap.h"
@@ -1392,7 +1393,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
             o["cutscene"] = inst->appShell.cutsceneState();   // a cutscene a script asked for (FieldCutscene.h)
-            o["swarm"] = inst->appShell.swarmState();     // Unown round a boss's ruin (FieldSwarm.h)
+            o["effects"] = IronObjects::State();     // the game's own effects and their shaders (IronObjects.h)
             req->reply.set_value(answer(o));
         }
         else if (cmd == "press" || cmd == "walk")

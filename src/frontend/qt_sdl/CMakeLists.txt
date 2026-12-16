@@ -101,8 +101,7 @@ set(SOURCES_QT_SDL
     IronFx.cpp
     IronLeave.cpp
     FieldCutscene.cpp
-    FieldSwarm.cpp
-    UnownFlock.cpp
+    IronObjects.cpp
     IronStick.cpp
     IronCoop.cpp
     IronEngine.cpp
