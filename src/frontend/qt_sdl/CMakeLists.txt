@@ -52,6 +52,7 @@ set(SOURCES_QT_SDL
     BiancaLesson.cpp
     UnovaMap.cpp
     MenuParty.cpp
+    PartyTierView.cpp
     MoveOfferLink.cpp
     MoveOfferPaint.cpp
     MoveOfferScreen.cpp
