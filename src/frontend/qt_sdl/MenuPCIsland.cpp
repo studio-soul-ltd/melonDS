@@ -413,6 +413,7 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
     // tapped, and walked by the pad unless it is a card's panel; a button is marked only while
     // the pad's focus shows
     const int focusedId = padShown && focus.on == Focus::On::Button ? int(focus.n) : -1;
+    if (keep) markedShown = focusedId;
     for (IslandCard* k : cards())
         k->paint({p, c, t, view, safe, clear, strip, build, a.members, fit, focusedId, keep, [&](int id, const QRectF& r) {
                       tappable(id, r);
@@ -808,7 +809,7 @@ QJsonObject PcIsland::state() const
     QJsonObject o{{"area", RectJson(shownArea)}, {"controls", RectJson(shownControls)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
             {"frames", a.frames}, {"members", members}, {"places", places}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
-            {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"clear_rect", RectJson(clearArea)},
+            {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"marked", markedShown}, {"clear_rect", RectJson(clearArea)},
             {"fits", factory.placing() ? QJsonValue(factory.fitWords(aimed)) : QJsonValue()}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
             {"poof_waiting", !landings.empty()}, {"aim", aim ? QJsonArray{aim->x(), aim->y()} : QJsonValue()},
             {"aimed", QJsonObject{{"member", double(aimed.member)}, {"own", aimed.own}, {"place", aimed.spot.place}, {"x", aimed.spot.x}, {"z", aimed.spot.z}}},

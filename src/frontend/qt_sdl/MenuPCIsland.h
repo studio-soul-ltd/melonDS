@@ -178,7 +178,8 @@ public:
     // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect, house (its house's box; null: off the picture)}], strip [{row,
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
-    // "member" / "strip" / "aim" / "button" / "control"), n}, clear_rect (the picture above the strip),
+    // "member" / "strip" / "aim" / "button" / "control"), n}, marked (the card's button drawn as
+    // the pad's focus: only while the pad shows; -1: none), clear_rect (the picture above the strip),
     // card, card_rect, land_card (LandCard::state, null when closed), factory (FactoryCards::state),
     // away (AwayCard::state: the "While you were away" card),
     // fits (while a machine is placed by the pad: the words beside the marker), selected, selected_drawn,
@@ -358,6 +359,7 @@ private:
     std::vector<PocketIsland::OnScreen> membersShown;   // the Pokemon (their hit ids: MemberIds + index)
     std::array<QRectF, 6> stripShown;    // the strip's rows
     std::vector<Target> targets;         // the pad's
+    int markedShown = -1;                // the card's button marked as the pad's focus (-1: none)
 };
 }  // namespace PcPage
 
