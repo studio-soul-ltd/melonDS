@@ -211,13 +211,18 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
             break;
         }
     }
-    // the cards' ticks; a card that gives way (the away card) closes first when another shows
+    // the cards' ticks: first every card that doesn't give way (each may open or close); then a
+    // card that gives way (the away card) closes if one of them now shows, and ticks (wherever
+    // the list puts it)
     const IslandCard::Tick cardTick{host, view, storeRevision, pictureReady};
     for (IslandCard* k : cards())
-    {
-        if (k->givesWay() && k->open() && openedCardShows()) k->close();
-        k->tick(cardTick);
-    }
+        if (!k->givesWay()) k->tick(cardTick);
+    for (IslandCard* k : cards())
+        if (k->givesWay())
+        {
+            if (k->open() && openedCardShows()) k->close();
+            k->tick(cardTick);
+        }
     // a card that closed (by itself, a touch, or its Pokemon gone: moved, released) takes the
     // pad's focus on its buttons with it
     if (focus.on == Focus::On::Button)

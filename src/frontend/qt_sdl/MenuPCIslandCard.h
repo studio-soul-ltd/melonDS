@@ -11,9 +11,9 @@
                    walked by the pad); the island's static_asserts keep the ranges apart;
       open         a tap's pick (what is under it) is offered to the cards in the list's order, the
                    first that takes it opens (openOn); a card may also open by itself (its tick);
-      a tick       each card in the list's order (the store asked again, closed once what it shows
-                   has gone); a card that gives way (givesWay: the away card) closes first when any
-                   other card shows;
+      a tick       each card that doesn't give way, in the list's order (the store asked again,
+                   closed once what it shows has gone); then each card that gives way (givesWay:
+                   the away card), closed first if any other card shows (wherever it is listed);
       paint        each card in the list's order (the later on top), with the island's layout as
                    this paint draws it (Paint);
       a tap / A    on one of its ids: act(), which says what the island does next (Then);
