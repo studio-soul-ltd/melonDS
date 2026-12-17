@@ -410,10 +410,11 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
     // the cards, in the list's order (the later on top): the Pokemon's beside it (decision 2),
     // the factory's (Build's panel, a machine's card), the land's beside the tapped tree or rock,
     // "While you were away" in the middle of the picture above the strip; what they paint is
-    // tapped, and walked by the pad unless it is a card's panel
-    const int focusedId = focus.on == Focus::On::Button ? int(focus.n) : -1;
+    // tapped, and walked by the pad unless it is a card's panel; a button is marked only while
+    // the pad's focus shows
+    const int focusedId = padShown && focus.on == Focus::On::Button ? int(focus.n) : -1;
     for (IslandCard* k : cards())
-        k->paint({p, c, t, view, safe, clear, strip, build, a.members, fit, focusedId, padShown, keep, [&](int id, const QRectF& r) {
+        k->paint({p, c, t, view, safe, clear, strip, build, a.members, fit, focusedId, keep, [&](int id, const QRectF& r) {
                       tappable(id, r);
                       if (id != k->panel()) target({Focus::On::Button, id}, r);
                   }});
@@ -532,6 +533,7 @@ void PcIsland::closeCards()
 void PcIsland::openBuild()
 {
     closeCards();
+    forgetCardPick();   // (a tap's card answering late would open over Build's panel)
     factory.openBuild();
 }
 

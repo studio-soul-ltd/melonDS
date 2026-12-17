@@ -74,7 +74,7 @@ void MemberCard::paint(const Paint& k)
     {
         const QRectF b(in.left() + (i % 2) * (bw + c.u(8)), in.bottom() - (2 - i / 2) * bh - (1 - i / 2) * c.u(8), bw, bh);
         const bool release = buttons[i].id == Release;
-        Button(p, c, b, t, buttons[i].label, buttons[i].enabled, k.padShown && k.focusedId == buttons[i].id, false, c.phone ? 15 : 13,
+        Button(p, c, b, t, buttons[i].label, buttons[i].enabled, k.focusedId == buttons[i].id, false, c.phone ? 15 : 13,
                release && buttons[i].enabled ? ReleaseFill : QColor());
         if (buttons[i].enabled) k.tappable(buttons[i].id, b);
     }

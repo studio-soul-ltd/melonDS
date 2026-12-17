@@ -66,8 +66,7 @@ public:
         // picture's pixels to the page's
         const std::vector<PocketIsland::OnScreen>& members;
         QTransform toPage;
-        int focusedId;    // the pad's focus on one of the cards' buttons (-1: none)
-        bool padShown;    // the pad's focus is shown (the Pokemon's card marks its focus only then)
+        int focusedId;    // the pad's focus on one of the cards' buttons, while it shows (-1: none)
         bool keep;        // the window's own paint: what is painted is what input meets
         Tappable tappable;
     };
