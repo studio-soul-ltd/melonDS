@@ -16,6 +16,7 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 
+#include "DsRam.h"
 #include "GameData.h"
 #include "MenuScreens.h"
 #include "NDS.h"
@@ -30,16 +31,16 @@ using namespace PanelStyle;
 
 namespace
 {
-u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 4); return v; }
-u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 2); return v; }
-u8 Rd8(NDS* nds, u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; }
-bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
+// a scene of ours that goes on in other maps hides place names while it runs (Duotone's
+// src/events_vars.json 0x407F, set and cleared by the event editor's scenes): the game's band
+// (its place_names.cpp) and our own banners both wait
+constexpr u32 HidePlaceNamesVar = 0x407F;
 
 // the heap block's name sits 0x1C or 0x18 bytes before its data (TextUI.cpp HeapNameToData),
 // in use = 0x5544 0x14 bytes before the name
 bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
 {
-    if (!InRAM(data)) return false;
+    if (!InMainRam(data)) return false;
     for (u32 d : {0x1Cu, 0x18u})
     {
         u32 at = data - d;
@@ -206,12 +207,12 @@ void PlaceBanner::loadHeaders(NDS* nds)
 
 u32 PlaceBanner::work(NDS* nds, u32 ps) const
 {
-    if (!InRAM(ps)) return 0;
+    if (!InMainRam(ps)) return 0;
     const u32 gd = ps - 0x114, gsys = gd - 0xB0;
     if (Rd32(nds, gsys + 0x1C) != gd) return 0;
     const u32 field = Rd32(nds, gsys + 0x20);
     dbgField = field;
-    if (!InRAM(field)) return 0;
+    if (!InMainRam(field)) return 0;
     const u32 w = Rd32(nds, field + 0x30);
     dbgWork = w;
     return HeapBlockUsed(nds, w, "field_place_name.c") ? w : 0;
@@ -345,12 +346,15 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
         else if (!cur.valid || cur.zone != zone || elapsed() > 1.0) { start(zone, Rd8(nds, w + 0x21), f, false); changed = true; }
     }
     lastGameState = gameState;
+    const u32 ew = EventWork(nds, ps);
+    namesHidden = ew && StoryVar(nds, ew, HidePlaceNamesVar) != 0;
     // a fresh area whose band the game doesn't show (or no band at all): ours on its own
     if (pendingFresh > 0)
     {
         // (counted only while the map's place-name work is idle: after a door the band comes once
-        // the field has faded in, which takes longer than walking over a border)
-        if (!f.field || !w || gameState != 0) pendingFrames = 0;
+        // the field has faded in, which takes longer than walking over a border; and not during a
+        // scene that hides place names: back in another place at its end, the notice is dropped)
+        if (!f.field || !w || gameState != 0 || namesHidden) pendingFrames = 0;
         else if (++pendingFrames > 150)
         {
             pendingFrames = 0;
@@ -396,7 +400,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     if (deferred.valid)
     {
         if (!on || ++deferredAge > 60 * 120) deferred.valid = false;
-        else if (f.field && ps && !f.choiceUp && !cur.valid && !gameBand)
+        else if (f.field && ps && !f.choiceUp && !cur.valid && !gameBand && !namesHidden)
         {
             if (++deferredWait > 30)   // (the map faded in)
             {
@@ -1975,7 +1979,7 @@ QJsonObject PlaceBanner::state() const
                   {"stamps", cur.valid && cur.arrival ? stampsLanded : 0}, {"stamp", rect(stampRect)}, {"stamp_sounds", stampSounds},
                   {"pending_arrival", QString::fromStdString(pendingArrival)},
                   {"toast", toastClock.isValid()}, {"toast_text", toastName + " -> " + toastPlace}, {"toast_count", toastCount},
-                  {"phone", phone}, {"rosa", rosa}, {"own", ownTrigger}, {"hidden_frames", hiddenFrames},
+                  {"phone", phone}, {"rosa", rosa}, {"own", ownTrigger}, {"names_hidden", namesHidden}, {"hidden_frames", hiddenFrames},
                   {"held", cur.valid && holding}, {"held_count", holdCount}, {"cut_for_choice", cutForChoice},
                   {"deferred", deferred.valid}, {"replay_count", replayCount},
                   {"paint_ms", QJsonObject{{"postcard", paintN[0] ? paintSum[0] / paintN[0] : 0.0}, {"lettering", paintN[1] ? paintSum[1] / paintN[1] : 0.0},

@@ -181,6 +181,7 @@ private:
     melonDS::u32 workAddr = 0;
     int gameState = 0, gameZone = -1, lastGameState = 0;
     bool gameBand = false;      // the game's band is up (state != 0): hidden
+    bool namesHidden = false;   // a scene hides place names (story variable 0x407F): ours wait too
     bool hidingSet = false;
 
     // ours
