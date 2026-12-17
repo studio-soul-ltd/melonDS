@@ -1392,7 +1392,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
             o["cutscene"] = inst->appShell.cutsceneState();   // a cutscene a script asked for (FieldCutscene.h)
-            o["swarm"] = inst->appShell.swarmState();     // Unown round a boss's ruin (FieldSwarm.h)
+            o["effects"] = inst->appShell.objectsState();   // the game's own effects and their shaders (IronObjects.h)
             req->reply.set_value(answer(o));
         }
         else if (cmd == "press" || cmd == "walk")
@@ -1613,6 +1613,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             // (the battle screen's parts as this picture drew them: tests check they never overlap)
             req->reply.set_value(img.save(c["path"].toString()) ? answer({{"parts", inst->appShell.shotParts()}}) : failure("couldn't save"));
+        }
+        else if (cmd == "object_shaders")   // tests: our shaders on the game's effects on / off (off: the DS's look)
+        {
+            inst->appShell.setObjectShaders(c["on"].toBool(true));
+            req->reply.set_value(answer({}));
         }
         else if (cmd == "poly3d")   // research / tests: the 3D engine's last frame, polygon by polygon (screen x / y)
         {

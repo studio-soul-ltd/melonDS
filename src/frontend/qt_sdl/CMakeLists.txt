@@ -52,6 +52,7 @@ set(SOURCES_QT_SDL
     BiancaLesson.cpp
     UnovaMap.cpp
     MenuParty.cpp
+    PartyTierView.cpp
     MoveOfferLink.cpp
     MoveOfferPaint.cpp
     MoveOfferScreen.cpp
@@ -90,6 +91,7 @@ set(SOURCES_QT_SDL
     MenuPCIslandFactory.cpp
     MenuIcons.cpp
     RouteDex.cpp
+    RouteDexTier.cpp
     PlaceBanner.cpp
     OverlayClock.cpp
     TextUI.cpp
@@ -103,8 +105,7 @@ set(SOURCES_QT_SDL
     IronFx.cpp
     IronLeave.cpp
     FieldCutscene.cpp
-    FieldSwarm.cpp
-    UnownFlock.cpp
+    IronObjects.cpp
     IronStick.cpp
     IronCoop.cpp
     IronEngine.cpp

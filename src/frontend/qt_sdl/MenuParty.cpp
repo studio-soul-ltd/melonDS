@@ -47,12 +47,14 @@
 
 #include "AffixScreens.h"
 #include "GameBag.h"
+#include "DsRam.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
+#include "PartyTierView.h"
 #include "PokeSprite.h"
 #include "MenuTownMap.h"
 
@@ -228,6 +230,9 @@ public:
                 }
         }
         if (u32 pi = r.d32(PartyData::OffPlayerInfo); MenuReader::ram(pi)) d.player = r.name(pi);
+        // the party tier and the count to the next (the engine's rule: PartyTierView.h)
+        tierView.update(r.nds, GameRam::PlayerStateOf(r.d32(PartyData::OffGameData)));
+        d.tier = tierView.now();
         data = d;
         cursor = std::clamp(cursor, 0, std::max(0, int(data.mons.size()) - 1));
         // the last command's result, once
@@ -340,6 +345,7 @@ public:
         // header: the title in the Pokemon accent (the X menu's icon), the hints
         Font(p, c, 24);
         Text(p, L.title, Qt::AlignLeft | Qt::AlignVCenter, "Pokémon", t.accent(AccentPokemon));
+        paintTier(p, c, t, QRectF(L.title.left() + p.fontMetrics().horizontalAdvance("Pokémon") + c.u(18), L.title.top(), c.u(220), L.title.height()));
         Font(p, c, 12);
         if (!c.phone) Text(p, L.title, Qt::AlignRight | Qt::AlignVCenter, hintText(), t.textDim);
 
@@ -388,6 +394,7 @@ public:
         paintButton(p, c, t, L.close, c.phone ? "✕" : "Close", QColor(), true, false, true);
         hits.close = L.close;
         hits.panel = L.panel;
+        hits.tier = tierRect;
 
         if (modal == GivePick) paintGivePick(p, c, t, L, hits);
         if (modal == SwapAsk) paintSwapAsk(p, c, t, L, hits);
@@ -507,7 +514,8 @@ public:
                            {"pick_done", pickDone}, {"confirm_yes", confirmYes}, {"share_ok", data.shareOk != 0}, {"checks", checks},
                            {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                            {"texts", int(db.text.size())}, {"player", data.player},
-                           {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}};
+                           {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
+                           {"tier_rect", RectJson(lastHits.tier)}};
     }
 
     // menu_act: {"act": "select", "slot": n}, {"act": "action", "key": "summary" | "switch" | "take" |
@@ -581,6 +589,7 @@ private:
         u8 checks[11] = {};
         u32 results = 0;
         QString player;
+        PartyTierView::Now tier;   // the party tier (the header's chip and count)
     };
     enum Zone { Cards, Actions };
     enum Modal { NoModal, GivePick, SwapAsk };
@@ -589,7 +598,7 @@ private:
     struct Action { QString key, label, section; QColor accent; bool enabled = true; int col = -1, cols = 1; };
     struct Hits
     {
-        QRectF close, panel, modalBox, giveArea;
+        QRectF close, panel, modalBox, giveArea, tier;
         std::vector<std::pair<int, QRectF>> cards;
         std::vector<std::pair<QString, QRectF>> actions, modal;
     };
@@ -1108,6 +1117,39 @@ private:
         }
         p.restore();
     }
+    // The party tier in the header (docs/PARTY_TIER.md Q8): the tier word in its colour, under it
+    // the count to the next ("2 / 3 Champion", the next tier's word in its colour). Nothing with
+    // affixes off or before the party is read. All from the engine (PartyTierView.h).
+    void paintTier(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r)
+    {
+        tierRect = QRectF();
+        const PartyTierView::Now& n = data.tier;
+        if (!n.known || n.affixesOff) return;
+        const QString word = n.tier > 0 ? QString("%1 party").arg(n.word) : QString("No tier");
+        Font(p, c, 11);
+        const qreal cw = p.fontMetrics().horizontalAdvance(word.toUpper()) + c.u(18);
+        const QRectF top(r.left(), r.top() + c.u(1), cw, c.u(19));
+        chip(p, c, top, word.toUpper(), n.tier > 0 ? AffixScreens::TierColor(n.tier) : t.textDim);
+        const QRectF under(r.left() + c.u(2), top.bottom() + c.u(2), r.width(), c.u(16));
+        Font(p, c, 11);
+        if (n.next < 0)
+            Text(p, under, Qt::AlignLeft | Qt::AlignVCenter, "the highest tier", t.textDim);
+        else
+        {
+            // "2 / 3 Champion": how many of the party reach the next tier, of how many must
+            const QString count = QString("%1 / %2 ").arg(n.reach).arg(n.minCount);
+            Text(p, under, Qt::AlignLeft | Qt::AlignVCenter, count, t.textDim);
+            const qreal x = under.left() + p.fontMetrics().horizontalAdvance(count);
+            Text(p, QRectF(x, under.top(), under.right() - x, under.height()), Qt::AlignLeft | Qt::AlignVCenter, n.nextWord, AffixScreens::TierColor(n.next));
+        }
+        // (a partner's higher tier: it counts, the count is the party's own)
+        if (n.partner > n.own)
+        {
+            Font(p, c, 10);
+            Text(p, QRectF(top.right() + c.u(8), top.top(), c.u(120), top.height()), Qt::AlignLeft | Qt::AlignVCenter, "from your partner", t.textDim);
+        }
+        tierRect = QRectF(r.left(), r.top(), std::max(cw, c.u(110)), r.height());
+    }
     void chip(QPainter& p, const Canvas& c, const QRectF& r, const QString& s, const QColor& col) const
     {
         QPainterPath path;
@@ -1266,6 +1308,8 @@ private:
 
     MenuHost* host = nullptr;
     Data data;
+    PartyTierView tierView;   // (emulator thread: read() asks the engine when the party changes)
+    QRectF tierRect;          // the header's tier block, as last drawn (the control port's tier_rect)
     std::vector<int> tmMoves;
     int cursor = 0, actionFocus = 0, moving = -1, sharing = -1, giveFocus = 0, askItem = 0;
     mutable MenuScroll giveScroll;   // the Give list's scroll (rows; moved by the const paint)

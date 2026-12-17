@@ -14,15 +14,24 @@
       grass / dust clouds, surfing, fishing; dark grass and ripples are chips on their cards), a
       grid of cards (picture, name, levels, chance bar, caught / seen / not seen, NEW = in no
       other seen area and not caught yet), the card's details at the right (the animated sprite,
-      types, here, levels, you, also in; in a dungeon its rarity odds). Shaking grass / dust
+      types, here, levels, you, also in; the odds it rolls its rarity with). Shaking grass / dust
       clouds stay a locked panel with a dot per trainer until the area's trainers are beaten.
+
+    The party tier (Duotone's docs/PARTY_TIER.md branch 6, docs/MENUS.md "The party tier on the
+    screens"): every place shows its odds at the party's tier ("Odds · Gifted party"); a dungeon
+    also its strong wild Pokemon's odds (1 in 3 of its encounters, every shaking grass / dust
+    cloud) and its levels at that tier; a place's tier-only species are cards in its grass / surf
+    groups, locked ("?", "Gifted party") until the party's tier reaches them (Q7). The tier is the
+    engine's rule (PartyTierView.h), the odds, levels and lists are the engine's too
+    (duo_wild_info, duo_wild_level: the tables the battles roll with and the game draws from);
+    nothing is counted or derived here. That part of the page, and what a card shows: RouteDexTier.h.
 
     Data: RouteDex (zones, wild tables, seen areas, trainers per zone: battle_data.tsv Z / E / R
     lines; the page is its friend), names, types and pictures from the game data reader (GameData.h:
     S / Y lines, icons/, type_icons/), the sprite from the ROM (PokeSprite), caught / seen from the
     Pokedex in RAM (our save block's record 1 through the IRONSAVE mailbox, else the game's own
-    arrays), trainers beaten from the game's trainer flags, a dungeon's odds from the engine
-    (duo_dungeon_info: the tables the battles roll with).
+    arrays), trainers beaten from the game's trainer flags, the odds and tier lists from the engine
+    (duo_wild_info).
 */
 #include "MenuScreens.h"
 
@@ -45,16 +54,14 @@
 #include "MenuTownMap.h"
 #include "NDS.h"
 #include "IRONSAVE_reader.h"
+#include "AffixScreens.h"
 #include "PanelStyle.h"
+#include "PartyTierView.h"
 #include "PlaceBanner.h"
 #include "PokeSprite.h"
 #include "RouteDex.h"
+#include "RouteDexTier.h"
 #include "UnovaMap.h"
-
-extern "C" {
-char* duo_dungeon_info(int zone);
-void duo_string_free(char* s);
-}
 
 using namespace melonDS;
 using namespace MenuStyle;
@@ -72,8 +79,6 @@ enum Group { GGrass = 0, GShaking, GSurf, GFish, GroupCount };
 const int GroupOf[7] = {GGrass, GGrass, GShaking, GSurf, GSurf, GFish, GFish};
 const char* MethodChip[7] = {"", "dark grass", "", "", "ripples", "", "ripples"};
 const char* SeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
-const char* TierNames[5] = {"Plain", "Trained", "Gifted", "Champion", "Legendary"};
-const char* TierKeys[5] = {"plain", "trained", "gifted", "champion", "legendary"};
 
 // (our own dungeons' places on the map and the flags read: RouteDex::addOurPlaces / FlagBytes)
 const int FlagBytes = RouteDex::FlagBytes;
@@ -107,7 +112,8 @@ class MenuRouteDex : public Menu
 {
     // ---- what the page shows (made on the emulator thread, drawn on the GUI thread; both under
     // the battle panel's mutex) -------------------------------------------------------------------
-    struct Card { int species = 0, method = 0, lo = 0, hi = 0, chance = 0; };
+    using Card = RouteDexTier::Card;
+    using Wild = RouteDexTier::Wild;
     struct Area
     {
         std::string place;
@@ -125,8 +131,7 @@ class MenuRouteDex : public Menu
         bool hasWild = false;
         Area area;                         // (only for places with wild Pokemon)
         bool dungeon = false, cave = false;
-        double rarity[5] = {}, rustling[5] = {};   // percent per tier (a dungeon's own)
-        bool hasRarity = false, hasRustling = false;
+        Wild wild;                         // its odds, steps and tier-only species at the party's tier
     };
 
 public:
@@ -159,11 +164,14 @@ public:
             }
         }
         const int season = RouteDex::Season();
+        // the party tier (the engine's rule, PartyTierView.h): the odds and tier-only cards follow it
+        tierView.update(r.nds, ps);
         const bool changed = caught != dexCaught || seen != dexSeen || beaten != beatenNow || fl != flagsNow || rd.curZone != zoneNow
                              || rd.visited.size() != visitedCount || rd.seen.size() != seenCount || season != seasonNow || source != dexSource
-                             || rom != builtRom;
+                             || rom != builtRom || tierView.now() != tierNow;
         if (!changed && built) return true;
         dexCaught = caught; dexSeen = seen; beatenNow = beaten; flagsNow = fl; zoneNow = rd.curZone; seasonNow = season; dexSource = source;
+        tierNow = tierView.now();
         visitedCount = rd.visited.size(); seenCount = rd.seen.size();
         build(rd);
         if (hostNow) hostNow->redraw();
@@ -335,6 +343,7 @@ public:
         o["dex_caught"] = int(dexCaught.count());
         o["dex_seen"] = int(dexSeen.count());
         o["dex_differ"] = dexDiffer;
+        o["party_tier"] = tierNow.json();
         o["map_ok"] = map.ok();
         o["cursor"] = cursor;
         o["here"] = here;
@@ -507,8 +516,9 @@ private:
         return MenuReader::ram(a) && r.rd32(a) == IronMailbox::Save::MagicA && r.rd32(a + 4) == IronMailbox::Save::MagicB && r.rd32(a + IronMailbox::Save::OffState) != 0;
     }
 
-    // One place's wild Pokemon this season (every zone of that name, one card per method + species)
-    Area areaOf(RouteDex& rd, const std::string& place) const
+    // One place's wild Pokemon this season (every zone of that name, one card per method + species),
+    // at the party's tier (`w`: the levels at the place's level rule; its tier-only species added)
+    Area areaOf(RouteDex& rd, const std::string& place, const Wild& w) const
     {
         Area a;
         a.place = place;
@@ -529,6 +539,12 @@ private:
             }
         for (auto& g : a.groups)
             std::stable_sort(g.begin(), g.end(), [](const Card& x, const Card& y) { return x.method != y.method ? x.method < y.method : x.chance > y.chance; });
+        // at the party's tier: the place's level rule (a dungeon's step up; RouteDexTier.h), its
+        // tier-only species after the place's own cards on grass / cave floor and surfing (Q3: they
+        // come there, never fishing or the patches), locked until the party's tier reaches them
+        for (int g : {int(GGrass), int(GSurf), int(GFish)}) RouteDexTier::LevelsAtTier(a.groups[g], w);
+        for (int g : {int(GGrass), int(GSurf)})
+            if (!a.groups[g].empty()) RouteDexTier::AddTierOnly(a.groups[g], g == GGrass ? 0 : 3, w);
         // the shaking grass shows once every overworld trainer of the place is beaten
         const std::set<int> ids = rd.trainersOf(place);
         a.trainers = int(ids.size());
@@ -538,7 +554,7 @@ private:
         {
             if (g == GShaking && a.locked) continue;
             for (const Card& cd : a.groups[g])
-                if (std::find(a.kinds.begin(), a.kinds.end(), cd.species) == a.kinds.end()) a.kinds.push_back(cd.species);
+                if (RouteDexTier::Counts(cd) && std::find(a.kinds.begin(), a.kinds.end(), cd.species) == a.kinds.end()) a.kinds.push_back(cd.species);
         }
         for (int sp : a.kinds)
         {
@@ -557,9 +573,10 @@ private:
         here = -1;
         // which seen places hold each species (what the player may know: locked shaking grass left out)
         inPlaces.clear();
+        wilds.reset(tierNow.tier);   // (asked again: the tier may have changed)
         std::map<std::string, Area> areas;
         for (const std::string& s : rd.seen)
-            if (rd.placeFiles.count(s)) areas[s] = areaOf(rd, s);
+            if (rd.placeFiles.count(s)) areas[s] = areaOf(rd, s, wildOf(rd, s, -1));
         for (const auto& [name, a] : areas)
             for (int sp : a.kinds) inPlaces[sp].push_back(name);
         // reached: the fog of war's one rule (RouteDex::reached, shared with the Town Map and the
@@ -586,15 +603,17 @@ private:
             s.visited = reached[i];
             s.here = int(i) == here;
             s.hasWild = rd.placeFiles.count(s.name) > 0;
+            s.wild = wildOf(rd, s.name, map.places()[i].zone);
+            s.dungeon = s.wild.dungeon;
+            s.cave = s.wild.cave;
             if (s.hasWild)
             {
                 auto it = areas.find(s.name);
-                s.area = it != areas.end() ? it->second : areaOf(rd, s.name);
+                s.area = it != areas.end() ? it->second : areaOf(rd, s.name, s.wild);
                 // NEW: kinds found in no other seen area and not caught yet
                 for (int sp : s.area.kinds)
                     if (isNew(sp, s.name)) s.area.fresh++;
             }
-            dungeonInfo(map.places()[i].zone, s);
         }
         built = true;
     }
@@ -608,34 +627,16 @@ private:
         return true;
     }
 
-    // A dungeon's own odds, from the engine (the tables its battles roll with)
-    void dungeonInfo(int zone, Spot& s)
+    // What the engine says of a place's wild Pokemon at the party's tier (RouteDexTier::WildAsker),
+    // over the map place's own zone (`mapZone`, -1 none) and every zone of that name: a dungeon by
+    // its zone, a route's tier lists by its encounter file
+    Wild wildOf(const RouteDex& rd, const std::string& place, int mapZone)
     {
-        auto it = dungeonJson.find(zone);
-        if (it == dungeonJson.end())
-        {
-            QJsonObject o;
-            if (char* text = duo_dungeon_info(zone))
-            {
-                o = QJsonDocument::fromJson(QByteArray(text)).object();
-                duo_string_free(text);
-            }
-            it = dungeonJson.emplace(zone, o).first;
-        }
-        const QJsonObject& o = it->second;
-        if (o.isEmpty()) return;
-        s.dungeon = true;
-        s.cave = o["habitat"].toString().contains("cave");
-        auto table = [&](const char* key, double* out) {
-            if (!o[key].isObject()) return false;
-            const QJsonObject t = o[key].toObject();
-            double rest = 100;
-            for (int k = 1; k < 5; k++) { out[k] = t[TierKeys[k]].toDouble(); rest -= out[k]; }
-            out[0] = std::max(0.0, rest);
-            return true;
-        };
-        s.hasRarity = table("rarity", s.rarity);
-        s.hasRustling = table("rustling_rarity", s.rustling);
+        std::vector<std::pair<int, int>> asks;   // (zone, encounter file)
+        if (mapZone >= 0) { auto z = rd.zones.find(mapZone); asks.push_back({mapZone, z == rd.zones.end() ? -1 : z->second.encFile}); }
+        for (const auto& [zone, z] : rd.zones)
+            if (z.name == place && zone != mapZone) asks.push_back({zone, z.encFile});
+        return wilds.of(asks);
     }
 
     // ---- the model's helpers -----------------------------------------------------------------------
@@ -725,6 +726,7 @@ private:
     }
     QJsonObject areaJson(const Spot& s, bool full) const
     {
+        const Theme t = MenuStyle::ForPlayer(false);   // (a card's face; the colours aren't in the JSON)
         const Area& a = s.area;
         QJsonObject o{{"kinds", int(a.kinds.size())}, {"caught", a.caught}, {"seen", a.seen}, {"new", a.fresh}, {"locked", a.locked},
                       {"trainers", a.trainers}, {"beaten", a.beaten}};
@@ -735,20 +737,24 @@ private:
             if (full && !shownLockedGroup(a, g))
             {
                 QJsonArray cards;
-                for (const Card& cd : a.groups[g])
-                    cards.append(QJsonObject{{"species", cd.species}, {"name", GameData::SpeciesNamed(cd.species)}, {"method", cd.method}, {"lo", cd.lo}, {"hi", cd.hi},
-                                             {"chance", cd.chance}, {"status", statusOf(cd.species)}, {"new", isNew(cd.species, s.name)}});
+                for (const Card& cd : a.groups[g]) cards.append(RouteDexTier::CardJson(cd, faceOf(cd, s, t)));
                 gj["cards"] = cards;
             }
             groups.append(gj);
         }
         o["groups"] = groups;
-        if (s.hasRarity) { QJsonArray r; for (double v : s.rarity) r.append(v); o["rarity"] = r; }
-        if (s.hasRustling) { QJsonArray r; for (double v : s.rustling) r.append(v); o["rustling_rarity"] = r; }
+        // the odds at the party's tier (RouteDexTier::Wild::toJson) and their label
+        s.wild.toJson(o);
+        if (s.wild.known) o["odds_label"] = RouteDexTier::OddsLabel("Odds", tierNow);
         return o;
     }
     // 2 caught, 1 seen, 0 not seen
     int statusOf(int sp) const { return sp <= 0 || sp >= 2048 ? 0 : dexCaught[sp] ? 2 : dexSeen[sp] ? 1 : 0; }
+    // What a card shows (RouteDexTier::FaceOf): its status and NEW from the Pokedex and the places seen
+    RouteDexTier::CardFace faceOf(const Card& cd, const Spot& s, const Theme& t) const
+    {
+        return RouteDexTier::FaceOf(cd, statusOf(cd.species), isNew(cd.species, s.name), MethodChip[cd.method], t);
+    }
 
     // ---- drawing: shared bits ------------------------------------------------------------------------
     static QRectF At(const Hits& H, const Canvas& c, qreal x, qreal y, qreal w, qreal h)
@@ -935,20 +941,28 @@ private:
         p.restore();
         Text(p, QRectF(x + c.u(4), r.top(), lw + c.u(4), r.height()), Qt::AlignLeft | Qt::AlignVCenter, label, Amber);
     }
-    // a dungeon's odds: four chips in the tiers' colours (plain = the rest, not shown)
-    void rarityChips(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const double* odds)
+    // odds: four chips in the rarities' colours (plain = the rest, not shown); `compact` = the
+    // percent alone (the colour names the rarity: the map's side panel)
+    qreal rarityChips(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const double* odds, bool compact = false)
     {
-        static const QColor colours[5] = {QColor(), Green, Blue, Pink, Amber};
         qreal x = r.left(), y = r.top();
         for (int k = 1; k < 5; k++)
         {
             if (odds[k] <= 0) continue;
-            const QString label = QString("%1 %2 %").arg(TierNames[k]).arg(odds[k], 0, 'g', 3);
+            const QString label = compact ? QString("%1 %").arg(odds[k], 0, 'g', 3) : QString("%1 %2 %").arg(AffixScreens::TierName(k)).arg(odds[k], 0, 'g', 3);
             Font(p, c, 12);
             const qreal w = p.fontMetrics().horizontalAdvance(label.toUpper()) + c.u(16 + 12);
             if (x + w > r.right() + 1 && x > r.left()) { x = r.left(); y += c.u(24); }
-            x += chip(p, c, t, QPointF(x, y), label, colours[k]) + c.u(6);
+            x += chip(p, c, t, QPointF(x, y), label, AffixScreens::TierColor(k)) + c.u(6);
         }
+        return y + c.u(20) - r.top();   // (the height used)
+    }
+    // a label over a row of odds chips (rarityChips; the height used)
+    qreal oddsRow(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const QString& label, const double* odds, bool compact)
+    {
+        Font(p, c, 12);
+        Text(p, QRectF(r.left(), r.top(), r.width(), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, label.toUpper(), t.textDim);
+        return c.u(18) + rarityChips(p, c, t, QRectF(r.left(), r.top() + c.u(18), r.width(), c.u(44)), odds, compact) + c.u(6);
     }
 
     // ---- drawing: the map ------------------------------------------------------------------------------
@@ -1095,19 +1109,21 @@ private:
                     }
                     else
                     {
-                        int lo = 100, hi = 0;
-                        std::set<int> kindsHere;
-                        for (const Card& cd : a.groups[g]) { lo = std::min(lo, cd.lo); hi = std::max(hi, cd.hi); kindsHere.insert(cd.species); }
-                        kv(p, c, t, row, groupName(*s, g), QString("%1 kind%2 · Lv %3").arg(kindsHere.size()).arg(kindsHere.size() == 1 ? "" : "s")
-                                                              .arg(lo == hi ? QString::number(lo) : QString("%1–%2").arg(lo).arg(hi)));
+                        const RouteDexTier::GroupSum sum = RouteDexTier::Sum(a.groups[g]);
+                        kv(p, c, t, row, groupName(*s, g), QString("%1 kind%2 · Lv %3").arg(sum.kinds.size()).arg(sum.kinds.size() == 1 ? "" : "s").arg(sum.levels()));
                     }
                     y += rowH;
                 }
-                if (s->hasRarity)
+                if (s->wild.known)
                 {
+                    // the odds at the party's tier; a dungeon also its strong ones' (1 in 3 of its
+                    // encounters and every shaking grass / dust cloud)
                     y += c.u(4);
-                    rarityChips(p, c, t, QRectF(in.left(), y, in.width(), c.u(44)), s->rarity);
-                    y += c.u(50);
+                    y += oddsRow(p, c, t, QRectF(in.left(), y, in.width(), 0), RouteDexTier::OddsLabel("Odds", tierNow), s->wild.odds, true);
+                    if (s->dungeon)
+                        y += oddsRow(p, c, t, QRectF(in.left(), y, in.width(), 0),
+                                     QString("Strong ones · %1 · all %2").arg(s->wild.strongOf > 0 ? QString("%1 in %2").arg(s->wild.strongTimes).arg(s->wild.strongOf) : QString("some"),
+                                                                               s->cave ? "dust clouds" : "shaking grass"), s->wild.strong, true);
                 }
                 // its Pokemon as small pictures with their marks (as many rows as fit)
                 y += c.u(8);
@@ -1184,11 +1200,14 @@ private:
             x += chip(p, c, t, QPointF(x, y), kindName(*s, map.places()[cursor]), t.textDim) + c.u(6);
             if (s->here) x += chip(p, c, t, QPointF(x, y), "You are here", t.youText) + c.u(6);
             if (a.fresh > 0) x += chip(p, c, t, QPointF(x, y), QString("%1 new").arg(a.fresh), t.youText) + c.u(6);
-            if (s->hasRarity)
+            if (s->wild.known)
             {
+                // "Odds · Gifted party" and the group's row (a dungeon's patches: the strong row)
                 Font(p, c, 12);
-                Text(p, QRectF(x + c.u(8), y, c.u(60), c.u(20)), Qt::AlignLeft | Qt::AlignVCenter, group == GShaking && s->hasRustling ? "Odds here" : "Rarity", t.textDim);
-                rarityChips(p, c, t, QRectF(x + c.u(62), y, H.panel.right() - x - c.u(90), c.u(20)), group == GShaking && s->hasRustling ? s->rustling : s->rarity);
+                const QString label = RouteDexTier::OddsLabel("Odds", tierNow);
+                const qreal lw = p.fontMetrics().horizontalAdvance(label) + c.u(10);
+                Text(p, QRectF(x + c.u(8), y, lw, c.u(20)), Qt::AlignLeft | Qt::AlignVCenter, label, t.textDim);
+                rarityChips(p, c, t, QRectF(x + c.u(8) + lw, y, H.panel.right() - x - lw - c.u(36), c.u(20)), s->wild.oddsFor(group == GShaking));
             }
         }
 
@@ -1246,14 +1265,14 @@ private:
                  QString("Beat every trainer %1 %2 to see what it is.").arg(nm.startsWith("Route") ? "on" : "in", nm), t.textDim);
             y += c.u(42);
             pips(p, c, QRectF(r.left(), y, r.width(), c.u(22)), a.beaten, a.trainers, true);
-            if (s->hasRustling)
+            if (s->dungeon)
             {
                 y += c.u(40);
                 Font(p, c, 12);
                 Text(p, QRectF(r.left(), y, r.width(), c.u(18)), Qt::AlignCenter, "Whatever it is, it is never ordinary here:", t.textDim);
                 // (centred: the chips' width is measured first)
                 y += c.u(22);
-                rarityChips(p, c, t, QRectF(r.center().x() - c.u(190), y, c.u(400), c.u(20)), s->rustling);
+                rarityChips(p, c, t, QRectF(r.center().x() - c.u(190), y, c.u(400), c.u(20)), s->wild.strong);
             }
             strip = s->cave ? "Dust clouds puff up as you walk through the cave." : "Shaking grass shows up as you walk through tall grass.";
             H.list = QRectF();
@@ -1300,15 +1319,17 @@ private:
             const QRectF detail = c.phone ? QRectF(H.panel.left() + c.u(740), H.panel.top() + c.u(160), H.panel.right() - c.u(22) - (H.panel.left() + c.u(740)), c.u(356 + ex))
                                           : At(H, c, 748, 128, 212, 330 + ex);
             paintDetail(p, c, t, detail, cards.empty() ? nullptr : &cards[cardFocus], *s);
-            int lo = 100, hi = 0, missing = 0;
-            std::set<int> kindsHere;
-            for (const Card& cd : cards) { lo = std::min(lo, cd.lo); hi = std::max(hi, cd.hi); kindsHere.insert(cd.species); }
-            for (int sp : kindsHere) if (statusOf(sp) != 2) missing++;
+            const RouteDexTier::GroupSum sum = RouteDexTier::Sum(cards);
+            int missing = 0;
+            for (int sp : sum.kinds) if (statusOf(sp) != 2) missing++;
             static const char* where[GroupCount] = {"in the grass", "in the shaking grass", "on the water", "on the line"};
-            strip = QString("%1 kind%2 %3 · Lv %4 · %5").arg(kindsHere.size()).arg(kindsHere.size() == 1 ? "" : "s")
+            strip = QString("%1 kind%2 %3 · Lv %4 · %5").arg(sum.kinds.size()).arg(sum.kinds.size() == 1 ? "" : "s")
                         .arg(s->cave && group == GGrass ? "on the cave floor" : s->cave && group == GShaking ? "in the dust clouds" : where[group])
-                        .arg(lo == hi ? QString::number(lo) : QString("%1–%2").arg(lo).arg(hi))
+                        .arg(sum.levels())
                         .arg(missing ? QString("%1 not caught yet").arg(missing) : QString("all caught"));
+            // a dungeon's strong ones (the levels the cards can't show: the party's strongest + the step)
+            if (s->dungeon && group != GShaking && s->wild.strongOf > 0)
+                strip += QString(" · %1: your best Lv + %2").arg(s->wild.strongWords()).arg(s->wild.strongStep);
         }
         if (!c.phone)
         {
@@ -1323,7 +1344,7 @@ private:
 
     void paintCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, const Card& cd, const Spot& s, bool focus, int maxChance)
     {
-        const int st = statusOf(cd.species);
+        const RouteDexTier::CardFace f = faceOf(cd, s, t);
         QPainterPath path;
         path.addRoundedRect(r, c.u(14), c.u(14));
         if (focus && !railFocus)
@@ -1332,38 +1353,35 @@ private:
             MenuStyle::DrawSelection(p, path, std::max<qreal>(1, c.u(3)), t, true);
         }
         else card(p, c, t, r);
-        const QString name = GameData::SpeciesNamed(cd.species);
-        const QString lv = cd.lo == cd.hi ? QString("LV %1").arg(cd.lo) : QString("LV %1–%2").arg(cd.lo).arg(cd.hi);
-        const QString chipText = MethodChip[cd.method];
-        const bool isNewHere = isNew(cd.species, s.name);
+        const QColor nameColour = f.nameColour(t.text, t.textDim);
         if (c.phone)
         {
-            monBadge(p, c, t, QRectF(r.left() + c.u(10), r.top() + c.u(10), c.u(44), c.u(44)), cd.species, st);
+            monBadge(p, c, t, QRectF(r.left() + c.u(10), r.top() + c.u(10), c.u(44), c.u(44)), cd.species, f.status);
             Font(p, c, 20);
-            Text(p, QRectF(r.left() + c.u(68), r.top() + c.u(8), c.u(240), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, name, st ? t.text : t.textDim);
+            Text(p, QRectF(r.left() + c.u(68), r.top() + c.u(8), c.u(240), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, f.name, nameColour);
             Font(p, c, 12);
-            Text(p, QRectF(r.left() + c.u(68), r.top() + c.u(36), c.u(120), c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, lv, t.textDim);
+            Text(p, QRectF(r.left() + c.u(68), r.top() + c.u(36), c.u(120), c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, f.levels, t.textDim);
             qreal x = r.left() + c.u(150);
-            if (!chipText.isEmpty()) x += chip(p, c, t, QPointF(x, r.top() + c.u(36)), chipText, t.textDim) + c.u(6);
-            if (isNewHere) chip(p, c, t, QPointF(x, r.top() + c.u(36)), "New", t.youText);
-            mark(p, c, t, QPointF(r.left() + c.u(346), r.center().y()), st, 16);
+            if (!f.chip.isEmpty()) x += chip(p, c, t, QPointF(x, r.top() + c.u(36)), f.chip, f.chipColour) + c.u(6);
+            if (f.isNew) chip(p, c, t, QPointF(x, r.top() + c.u(36)), "New", t.youText);
+            if (f.known) mark(p, c, t, QPointF(r.left() + c.u(346), r.center().y()), f.status, 16);
             Font(p, c, 16);
             Text(p, QRectF(r.right() - c.u(216), r.top() + c.u(8), c.u(200), c.u(24)), Qt::AlignRight | Qt::AlignVCenter, QString("%1 %").arg(cd.chance), t.text);
             bar(p, c, t, QRectF(r.right() - c.u(216), r.top() + c.u(40), c.u(200), c.u(6)), qreal(cd.chance) / maxChance, Green);
             return;
         }
-        monBadge(p, c, t, QRectF(r.left() + c.u(10), r.top() + c.u(9), c.u(44), c.u(44)), cd.species, st);
+        monBadge(p, c, t, QRectF(r.left() + c.u(10), r.top() + c.u(9), c.u(44), c.u(44)), cd.species, f.status);
         Font(p, c, 16);
         Text(p, QRectF(r.left() + c.u(62), r.top() + c.u(10), r.width() - c.u(68), c.u(22)), Qt::AlignLeft | Qt::AlignVCenter,
-             p.fontMetrics().elidedText(name, Qt::ElideRight, int(r.width() - c.u(68))), st ? t.text : t.textDim);
+             p.fontMetrics().elidedText(f.title, Qt::ElideRight, int(r.width() - c.u(68))), nameColour);
         Font(p, c, 12);
-        Text(p, QRectF(r.left() + c.u(62), r.top() + c.u(33), c.u(90), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, lv, t.textDim);
-        mark(p, c, t, QPointF(r.left() + c.u(20), r.bottom() - c.u(30)), st);
-        if (!chipText.isEmpty()) chip(p, c, t, QPointF(r.left() + c.u(34), r.bottom() - c.u(40)), chipText, t.textDim);
+        Text(p, QRectF(r.left() + c.u(62), r.top() + c.u(33), r.width() - c.u(68), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, f.levelsLine, t.textDim);
+        if (f.known) mark(p, c, t, QPointF(r.left() + c.u(20), r.bottom() - c.u(30)), f.status);
+        if (!f.chip.isEmpty()) chip(p, c, t, QPointF(r.left() + c.u(34), r.bottom() - c.u(40)), f.chip, f.chipColour);
         Font(p, c, 12);
         Text(p, QRectF(r.right() - c.u(72), r.bottom() - c.u(40), c.u(60), c.u(18)), Qt::AlignRight | Qt::AlignVCenter, QString("%1 %").arg(cd.chance), t.text);
         bar(p, c, t, QRectF(r.left() + c.u(12), r.bottom() - c.u(17), r.width() - c.u(24), c.u(6)), qreal(cd.chance) / maxChance, Green);
-        if (isNewHere)
+        if (f.isNew)
         {
             // the NEW tag on the card's top edge, in the player's colour
             Font(p, c, 12);
@@ -1380,7 +1398,8 @@ private:
         card(p, c, t, r);
         spriteShown = false;
         if (!cd) return;
-        const int st = statusOf(cd->species);
+        const RouteDexTier::CardFace f = faceOf(*cd, s, t);
+        const int st = f.status;
         const qreal pad = c.u(c.phone ? 18 : 14);
         const qreal art = c.u(c.phone ? 96 : 88);
         const QRectF pic = c.phone ? QRectF(r.left() + pad, r.top() + pad, art, art) : QRectF(r.center().x() - art / 2, r.top() + pad, art, art);
@@ -1395,7 +1414,7 @@ private:
         const QRectF nameBox = c.phone ? QRectF(pic.right() + c.u(20), r.top() + c.u(26), r.right() - pic.right() - c.u(30), c.u(32))
                                        : QRectF(r.left() + pad, pic.bottom() + c.u(6), r.width() - 2 * pad, c.u(26));
         Font(p, c, c.phone ? 26 : 20);
-        Text(p, nameBox, (c.phone ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, GameData::SpeciesNamed(cd->species), st ? MenuStyle::White : t.textDim);
+        Text(p, nameBox, (c.phone ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter, f.name, f.nameColour(MenuStyle::White, t.textDim));
         const QRectF typeBox = c.phone ? QRectF(nameBox.left(), nameBox.bottom() + c.u(6), nameBox.width(), c.u(32))
                                        : QRectF(r.left() + pad, nameBox.bottom() + c.u(2), r.width() - 2 * pad, c.u(32));
         DuoSpeciesFacts ty;
@@ -1415,26 +1434,39 @@ private:
         QString method = groupName(s, GroupOf[cd->method]);
         if (*MethodChip[cd->method]) method = QString(MethodChip[cd->method]).left(1).toUpper() + QString(MethodChip[cd->method]).mid(1);
         kv(p, c, t, in.translated(0, 0), "Here", QString("%1 %2 %").arg(method).arg(cd->chance));
-        kv(p, c, t, in.translated(0, rowH), "Levels", cd->lo == cd->hi ? QString::number(cd->lo) : QString("%1–%2").arg(cd->lo).arg(cd->hi));
-        kv(p, c, t, in.translated(0, 2 * rowH), "You", st == 2 ? "Caught" : st == 1 ? "Seen" : "Not seen", st == 2 ? QColor(MenuStyle::White) : t.textDim);
-        if (st == 2) mark(p, c, t, QPointF(in.right() - p.fontMetrics().horizontalAdvance("Caught") - c.u(12), in.center().y() + 2 * rowH), 2, 12);
-        QStringList also;
-        auto ip = inPlaces.find(cd->species);
-        if (ip != inPlaces.end()) for (const std::string& n : ip->second) if (n != s.name) also << QString::fromStdString(n);
-        QString alsoText = also.isEmpty() ? QString("nowhere else yet") : also.size() <= 2 ? also.join(", ") : QString("%1 +%2").arg(also[0]).arg(also.size() - 1);
-        kv(p, c, t, in.translated(0, 3 * rowH), "Also in", alsoText, also.isEmpty() ? t.textDim : QColor());
-        // a dungeon's odds for what turns up (the shaking grass / dust clouds have their own)
-        const bool rust = GroupOf[cd->method] == GShaking && s.hasRustling;
-        if (s.hasRarity || rust)
+        kv(p, c, t, in.translated(0, rowH), "Levels", f.levelsWords);
+        if (!f.known)
         {
-            y += 4 * rowH + c.u(4);
-            if (c.phone)
+            // a tier-only species the party's tier doesn't reach yet (Q7): what it waits for
+            kv(p, c, t, in.translated(0, 2 * rowH), "Comes with", f.onlyWith, f.tierColour);
+            kv(p, c, t, in.translated(0, 3 * rowH), "Your party", tierNow.tier > 0 ? tierNow.word : QString("no tier yet"), tierNow.tier > 0 ? AffixScreens::TierColor(tierNow.tier) : t.textDim);
+        }
+        else
+        {
+            kv(p, c, t, in.translated(0, 2 * rowH), "You", st == 2 ? "Caught" : st == 1 ? "Seen" : "Not seen", st == 2 ? QColor(MenuStyle::White) : t.textDim);
+            if (st == 2) mark(p, c, t, QPointF(in.right() - p.fontMetrics().horizontalAdvance("Caught") - c.u(12), in.center().y() + 2 * rowH), 2, 12);
+            if (!f.onlyWith.isEmpty())   // (only here, and only from its tier on)
+                kv(p, c, t, in.translated(0, 3 * rowH), "Only with", f.onlyWith, f.tierColour);
+            else
             {
-                Font(p, c, 12);
-                Text(p, QRectF(in.left(), y, in.width(), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, rust ? (s.cave ? "ODDS IN A DUST CLOUD" : "ODDS IN THE SHAKING GRASS") : "RARITY HERE", t.textDim);
-                rarityChips(p, c, t, QRectF(in.left(), y + c.u(20), in.width(), c.u(44)), rust ? s.rustling : s.rarity);
+                QStringList also;
+                auto ip = inPlaces.find(cd->species);
+                if (ip != inPlaces.end()) for (const std::string& n : ip->second) if (n != s.name) also << QString::fromStdString(n);
+                QString alsoText = also.isEmpty() ? QString("nowhere else yet") : also.size() <= 2 ? also.join(", ") : QString("%1 +%2").arg(also[0]).arg(also.size() - 1);
+                kv(p, c, t, in.translated(0, 3 * rowH), "Also in", alsoText, also.isEmpty() ? t.textDim : QColor());
             }
-            else rarityChips(p, c, t, QRectF(in.left(), y, in.width(), c.u(44)), rust ? s.rustling : s.rarity);
+        }
+        // the odds what turns up rolls its rarity with, at the party's tier (a dungeon's shaking
+        // grass / dust clouds: the strong row)
+        if (s.wild.known)
+        {
+            const bool rust = s.dungeon && GroupOf[cd->method] == GShaking;
+            y += 4 * rowH + c.u(4);
+            const double* odds = s.wild.oddsFor(GroupOf[cd->method] == GShaking);
+            if (c.phone)
+                oddsRow(p, c, t, QRectF(in.left(), y, in.width(), 0),
+                        rust ? (s.cave ? "Odds in a dust cloud" : "Odds in the shaking grass") : RouteDexTier::OddsLabel("Odds", tierNow), odds, false);
+            else rarityChips(p, c, t, QRectF(in.left(), y, in.width(), c.u(44)), odds, true);   // (the percents alone: one row in the narrow column)
         }
     }
 
@@ -1481,7 +1513,9 @@ private:
     bool mapTexture = qEnvironmentVariableIsSet("IRON_MAP_TEXTURE");   // (the game's own map picture under the lines: off unless asked)
     std::vector<Spot> spots;                       // one per place of the map
     std::map<int, std::vector<std::string>> inPlaces;   // species -> the seen places it lives in
-    std::map<int, QJsonObject> dungeonJson;
+    RouteDexTier::WildAsker wilds;     // the engine's answers per (zone, file), at tierNow (reset by build())
+    PartyTierView tierView;             // (emulator thread) the party tier, the engine's rule
+    PartyTierView::Now tierNow;         // ... as the model was built
     int here = -1;
     std::string lastHere;
     bool built = false;

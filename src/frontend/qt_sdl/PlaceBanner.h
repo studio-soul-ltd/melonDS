@@ -113,6 +113,9 @@ public:
         // from the start once the choice is gone (a battle in between: when back on that map);
         // one already stamped, the lettering and a dungeon's card just go (2026-12-04)
         bool choiceUp = false;
+        // a scene hides place names (GameFacts::placeNamesHidden): a banner of ours already up goes,
+        // none starts (a pending notice waits; one whose place the scene left is dropped)
+        bool namesHidden = false;
     };
     // Emulator thread, every frame: follows the game's band. True = something changed (redraw).
     bool update(melonDS::NDS* nds, const Frame& f);
@@ -154,6 +157,8 @@ private:
     void loadHeaders(melonDS::NDS* nds);
     melonDS::u32 work(melonDS::NDS* nds, melonDS::u32 ps) const;
     void start(int zone, int season, const Frame& f, bool own);
+    // the held postcard kept for when the player is back on its map with nothing in the way (`deferred`)
+    void deferCurrent();
     Kind kindOf(int zone, const QString& name) const;
     qreal elapsed() const;   // seconds since ours started
 
@@ -181,6 +186,7 @@ private:
     melonDS::u32 workAddr = 0;
     int gameState = 0, gameZone = -1, lastGameState = 0;
     bool gameBand = false;      // the game's band is up (state != 0): hidden
+    bool namesHidden = false;   // the last Frame's namesHidden (state)
     bool hidingSet = false;
 
     // ours

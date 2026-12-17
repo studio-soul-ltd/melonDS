@@ -395,8 +395,9 @@ bool AffixScreens::readShown(NDS* nds, u32 work, u32& record, Mon& m) const
     return readMon(nds, record, true, m);
 }
 
-bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, bool affixesNow)
+bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, int capNow, bool affixesNow)
 {
+    gameCap = capNow;
     affixesOn = affixesNow;
     const Summary oldSum = summary;
     const bool oldParty = party.valid;
@@ -854,11 +855,11 @@ void AffixScreens::paintSprite(QPainter& p, const QRectF& area, qreal s, const M
 QString AffixScreens::capLine(const Mon& m, bool& capped) const
 {
     capped = false;
-    if (!capOn || badges < 0) return QString();
+    if (!capOn) return QString();
     uint32_t leader = 0;
-    const int cap = badges > 255 ? 0 : duo_data_level_cap(u8(badges), &leader);
-    if (cap == 0) return QString();
-    const QString who = GameData::Text(DUO_TEXT_TRAINER_NAME, int(leader));
+    const int cap = GameData::LevelCapNow(gameCap, badges, &leader);
+    if (cap == 0 || cap >= 100) return QString();   // not known yet, or none: the Champion beaten
+    const QString who = leader ? GameData::Text(DUO_TEXT_TRAINER_NAME, int(leader)) : QString();
     const QString until = who.isEmpty() ? QString() : " until " + who + " is beaten";
     QString s;
     if (m.level >= cap) { capped = true; s = "Capped" + until; }
