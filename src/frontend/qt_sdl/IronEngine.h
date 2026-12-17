@@ -112,6 +112,11 @@ std::string BattleLogsJson();
 // {id, rarity 0-4, affixes: [names]}; plain ones left out; a foe's affixes once shown). Empty
 // when there's no battle on the engine (or a guest's game: follow-up). Cheap enough each frame.
 std::string AffixJson(melonDS::NDS* nds);
+// Level sync (Duotone docs/PARTY_TIER.md "Built: branch 4"): the battle's Pokemon IDs whose HP box
+// shows the "Synced" mark (above their player's level cap, battling at the cap; never in VS), as a
+// JSON array ("[0,6]"); a guest's game: the host's marks from its side. Empty when there's no
+// battle on the engine. Cheap enough each frame.
+std::string SyncedJson(melonDS::NDS* nds);
 // The panel's Mega button for our place as it is now (while the player picks; every frame is
 // fine): the numbers are worked out again for the Mega form (Engine 7). The choice itself still
 // goes with SetMega.

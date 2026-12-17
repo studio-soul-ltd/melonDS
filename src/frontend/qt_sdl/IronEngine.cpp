@@ -585,6 +585,14 @@ std::string AffixJson(melonDS::NDS* nds)
     return takeJson(duo_link_affixes(g->link));
 }
 
+std::string SyncedJson(melonDS::NDS* nds)
+{
+    std::shared_ptr<Game> g = game(nds, false);
+    if (!g) return std::string();
+    std::lock_guard<std::mutex> lock(g->lock);
+    return takeJson(duo_link_synced(g->link));
+}
+
 std::string PanelJson(melonDS::NDS* nds)
 {
     std::shared_ptr<Game> g = game(nds, false);
