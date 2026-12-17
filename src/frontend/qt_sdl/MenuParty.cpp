@@ -47,6 +47,7 @@
 
 #include "AffixScreens.h"
 #include "GameBag.h"
+#include "DsRam.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
@@ -230,7 +231,7 @@ public:
         }
         if (u32 pi = r.d32(PartyData::OffPlayerInfo); MenuReader::ram(pi)) d.player = r.name(pi);
         // the party tier and the count to the next (the engine's rule: PartyTierView.h)
-        tierView.update(r.nds, r.d32(PartyData::OffGameData));
+        tierView.update(r.nds, GameRam::PlayerStateOf(r.d32(PartyData::OffGameData)));
         d.tier = tierView.now();
         data = d;
         cursor = std::clamp(cursor, 0, std::max(0, int(data.mons.size()) - 1));

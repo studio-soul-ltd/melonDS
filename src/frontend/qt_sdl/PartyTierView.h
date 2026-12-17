@@ -33,7 +33,7 @@ public:
         int tier = 0;              // 0 none ... 4 Legendary: the tier that counts (own or the partner's)
         int own = 0, partner = 0;  // the party's own, the partner's (0 with none)
         int next = -1;             // the tier above (-1: Legendary, or affixes off)
-        int reach = 0, minCount = 3;   // how many of the party reach `next`, how many must
+        int reach = 0, minCount = 0;   // how many of the party reach `next`, how many must (the engine's min_count; 0 = not known)
         QString word, nextWord;    // "Gifted" ("none"), "Champion"
         bool operator==(const Now& o) const
         {
@@ -44,9 +44,9 @@ public:
         QJsonObject json() const;   // the control port's `party_tier`
     };
 
-    // Reads the party of the game's GameData (`gameData`: the field's player state - 0x114) and
-    // asks the engine when anything it depends on changed. true = `now()` changed.
-    bool update(melonDS::NDS* nds, melonDS::u32 gameData);
+    // Reads the party of the field's player state `playerState` (DsRam.h GameRam: 0 = none yet)
+    // and asks the engine when anything it depends on changed. true = `now()` changed.
+    bool update(melonDS::NDS* nds, melonDS::u32 playerState);
     const Now& now() const { return current; }
 
 private:

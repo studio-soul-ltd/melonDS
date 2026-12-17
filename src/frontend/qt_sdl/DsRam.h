@@ -29,13 +29,33 @@ inline void Wr16(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u16 v) { std::me
 // Whether `addr` is a game address in main RAM (a pointer read from the game, checked before use).
 inline bool InMainRam(melonDS::u32 addr) { return addr >= 0x02000000 && addr < 0x02400000; }
 
+// The game's GameData in RAM (the game's data while it runs): the field's player state sits inside
+// it at +0x114 (so GameData = player state - 0x114), the party at +0x194 (u32 capacity 6, u32
+// count, then 220-byte Pokemon records), a pointer to the event work at +0x1AC. The one place for
+// these offsets (older screens still carry their own copies: move them here as they are touched).
+namespace GameRam
+{
+constexpr melonDS::u32 PlayerStateAt = 0x114, PartyAt = 0x194, EventWorkAt = 0x1AC;
+constexpr melonDS::u32 PartyCount = 4, PartyRecords = 8, RecordBytes = 220;   // in the party
+// GameData from the player state `ps`, and back (0 stays 0: nothing read yet)
+inline melonDS::u32 GameDataOf(melonDS::u32 ps) { return ps ? ps - PlayerStateAt : 0; }
+inline melonDS::u32 PlayerStateOf(melonDS::u32 gameData) { return gameData ? gameData + PlayerStateAt : 0; }
+// The party's address for the player state `ps` (0 = none, or not in main RAM)
+inline melonDS::u32 Party(melonDS::NDS* nds, melonDS::u32 ps)
+{
+    const melonDS::u32 gd = GameDataOf(ps);
+    const melonDS::u32 party = gd >= 0x02000000 && gd < 0x02400000 ? Rd32(nds, gd + PartyAt) : 0;
+    return party >= 0x02000000 && party < 0x02400000 ? party : 0;
+}
+}  // namespace GameRam
+
 // Story variables (Duotone's src/events_vars.json) live in the event work, saved with the game:
-// the event work = *(GameData + 0x1AC), GameData = the field's player state - 0x114; variable v
-// (0x4000 and up) at + (v - 0x4000) * 2, a u16.
+// the event work = *(GameData + 0x1AC) (GameRam); variable v (0x4000 and up) at + (v - 0x4000) *
+// 2, a u16.
 // The event work's address for the player state `ps` (0 = no player state or not in main RAM).
 inline melonDS::u32 EventWork(melonDS::NDS* nds, melonDS::u32 ps)
 {
-    const melonDS::u32 ew = ps ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
+    const melonDS::u32 ew = ps ? Rd32(nds, GameRam::GameDataOf(ps) + GameRam::EventWorkAt) : 0;
     return ew >= 0x02000000 && ew < 0x02400000 ? ew : 0;
 }
 inline melonDS::u32 StoryVarAt(melonDS::u32 eventWork, melonDS::u32 var) { return eventWork + (var - 0x4000) * 2; }

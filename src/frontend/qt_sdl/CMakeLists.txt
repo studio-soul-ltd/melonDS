@@ -90,6 +90,7 @@ set(SOURCES_QT_SDL
     MenuPCIslandFactory.cpp
     MenuIcons.cpp
     RouteDex.cpp
+    RouteDexTier.cpp
     PlaceBanner.cpp
     OverlayClock.cpp
     TextUI.cpp
