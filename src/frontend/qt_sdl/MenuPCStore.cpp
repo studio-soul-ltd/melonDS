@@ -371,7 +371,7 @@ void StoreGrid::seen(PcSteps& steps, int key) const
 {
     if (!unseen(key)) return;
     PcStore::Step st;
-    st.change = {{"do", "seen"}, {"id", double(PcStore::memberId(key))}};
+    st.change = PocketKeeper::SeenChange(PcStore::memberId(key));
     st.quiet = true;
     steps.step(std::move(st));
 }

@@ -307,8 +307,9 @@ bool MenuPC::openNewMoves(int key, int move)
         message = QString("%1 is still on its way.").arg(monName(*m));
         return false;
     }
-    storeGrid.seen(steps, key);
-    movesWanted = {PcStore::memberId(key), move};   // (opened by the next tick: the host's)
+    // (opened by the next tick, the host's; its level-ups are marked seen by the page once it
+    // shows: MovesHome's StoredHome::opened)
+    movesWanted = {PcStore::memberId(key), move};
     return true;
 }
 

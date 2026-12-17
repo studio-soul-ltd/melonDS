@@ -65,6 +65,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "PocketKeeper.h"   // (SetChange: the store's "set", one shape)
 #include "PocketSpot.h"
 #include "types.h"
 
@@ -225,7 +226,7 @@ inline QJsonObject storeHalf(const Step& s, const std::vector<melonDS::u8>& hand
     case StepKind::Edit:
         // (only the same Pokemon back: a record's first 4 bytes are its PID, never encrypted)
         if (!handHolds || hand.size() < 4 || s.lend.size() < 4 || !std::equal(hand.begin(), hand.begin() + 4, s.lend.begin())) return {};
-        return {{"do", "set"}, {"id", double(s.id)}, {"mon", hex(hand)}};
+        return PocketKeeper::SetChange(melonDS::u32(s.id), hand);
     case StepKind::Release:
         return {{"do", "take"}, {"id", double(s.id)}};
     case StepKind::Store:

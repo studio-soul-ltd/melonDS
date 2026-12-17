@@ -56,6 +56,7 @@ set(SOURCES_QT_SDL
     MoveOfferPaint.cpp
     MoveOfferScreen.cpp
     Moves.cpp
+    MovesHome.cpp
     MovesPage.cpp
     MovesPagePaint.cpp
     MovesRom.cpp

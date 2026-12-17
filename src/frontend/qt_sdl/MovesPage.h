@@ -10,8 +10,8 @@
     first (MovesRom::learnable). A on a row (or a tap) puts it into the picked slot at once with
     full PP (the ROM's move data a/0/2/1 +5) and no PP Ups (duo_record_set_move, written into every
     copy of the record in main RAM, as the summary card's reorder does; a stored Pokemon's record
-    is the store's: written back as the store's change {"do":"set"}, PocketKeeper::pcChange, and
-    the store's view shows it); B closes. Not in a battle,
+    is the store's, written back through the store: where a record lives is MovesHome.h); B
+    closes. Not in a battle,
     and not while a move offer is open (Moves::step closes it).
 
     An App screen of its own, not one of the menus' pages: the summary card that opens it is drawn
@@ -36,6 +36,7 @@
 #include "AppScreen.h"
 #include "MenuPad.h"
 #include "MenuScroll.h"
+#include "MovesHome.h"
 #include "MovesRom.h"
 #include "types.h"
 
@@ -51,18 +52,20 @@ public:
     // in the party; `pick` = a move to put the list's cursor on (0 none). Taken by the next
     // step() (outside a battle only). Any thread holding the shell's lock (MenuParty and the
     // summary card reach it through the shell: AppShell's MenuScreens / AffixScreens hooks).
-    void ask(melonDS::u32 record, int slot, int pick = 0) { request = Request{true, record, slot, pick, 0}; }
+    void ask(melonDS::u32 record, int slot, int pick = 0) { request = Request{true, PartyHome{record, slot}, pick}; }
     // The same for the Pocket Dimension's stored Pokemon `member` (its store member id), the
-    // cursor on `pick`; it opens only while the store is open (setPocket). The asker keeps its
-    // record still meanwhile (the PC page: no step on it, MenuPC::openNewMoves; the page covers
-    // the PC page while up, so none starts).
-    void askStored(melonDS::u32 member, int pick) { request = Request{true, 0, 0, pick, member}; }
+    // cursor on `pick`; it opens only while the store is open (setPocket), and then marks its
+    // level-ups from work seen (the island's "!" goes). The asker keeps its record still
+    // meanwhile (the PC page: no step on it, MenuPC::openNewMoves; the page covers the PC page
+    // while up, so none starts).
+    void askStored(melonDS::u32 member, int pick) { request = Request{true, StoredHome{member}, pick}; }
     // The store a stored Pokemon's record is read from and written to (AppShell, each frame
     // before step(): the window's PocketKeeper; null: none)
     void setPocket(PocketKeeper* k) { keeper = k; }
 
     // Emulator thread, every frame: opens on an Ask, closes in a battle or with an offer open,
-    // writes the queued swaps, follows the record (PP used meanwhile)
+    // writes the queued swaps, follows the record (PP used meanwhile; the Pokemon gone from its
+    // home: closed)
     void step(melonDS::NDS* nds, bool offerOpen);
     bool up() const { return isOpen; }
     void close();
@@ -100,14 +103,9 @@ public:
 
 private:
     void open(const MovesMon& m, int pick);
-    void applySwaps(melonDS::NDS* nds);
-    // a stored Pokemon's record as the store holds it now (empty: no store, or not there)
-    std::vector<melonDS::u8> storedRecord(melonDS::NDS* nds, melonDS::u32 member) const;
-    // move `move` with `pp` into `slot` of who's record, wherever it lives: the old move (0 none),
-    // -1 not written
-    int writeMove(melonDS::NDS* nds, int slot, int move, int pp);
-    // who as its record is now (false: gone, or another Pokemon there)
-    bool reread(melonDS::NDS* nds, MovesMon& m) const;
+    void applySwaps(const MovesWhere& w);
+    // who as its home holds it now (false: gone, or another Pokemon there)
+    bool reread(const MovesWhere& w, MovesMon& m);
     void swapIn(int row);                   // row's move into the picked slot
     int freeSlot() const;                   // the first empty slot no swap waits for (-1: none)
     void onPad(const MenuPad& p);
@@ -117,6 +115,7 @@ private:
     const MovesRom& rom;
     PocketKeeper* keeper = nullptr;
     bool isOpen = false;
+    MovesHome home;                         // where who lives (the party, the store)
     MovesMon who;
     std::vector<MoveRow> rows;
     int slotPick = 0;                       // the slot a row goes into (opens on the first empty one)
@@ -129,8 +128,7 @@ private:
     QString toast;                          // the last change ("Pignite forgot Ember and learned Smog.")
     qint64 toastAt = -1;   // (overlay clock ms: AppShellHost::clock)
     int writes = 0, writeFails = 0;
-    // (member: a stored Pokemon's member id, else 0: the party's)
-    struct Request { bool want = false; melonDS::u32 record = 0; int slot = 0, pick = 0; melonDS::u32 member = 0; };
+    struct Request { bool want = false; MovesHome home; int pick = 0; };
     Request request;                        // ask()'s, waiting for step()
     static constexpr qint64 ToastMs = 6500; // the last change's line on screen
 

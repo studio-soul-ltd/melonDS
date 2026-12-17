@@ -46,96 +46,43 @@ void MovesPage::step(NDS* nds, bool offerOpen)
 {
     const GameFacts& g = host.game();
     const bool battle = g.inBattle || g.battleLoaded;
+    const MovesWhere w{nds, &rom, keeper};
     if (request.want)
     {
         Request a = request;
         request.want = false;
         MovesMon m;
-        bool found = false;
-        if (a.member)
+        if (!offerOpen && !battle && a.home.read(w, m))
         {
-            const std::vector<u8> rec = storedRecord(nds, a.member);
-            found = rom.readBytes(rec.data(), rec.size(), m);
-            m.stored = true;
-            m.member = a.member;
+            home = a.home;
+            open(m, a.pick);
+            home.opened(w);   // (a stored Pokemon: its "!" seen, now that the page shows it)
         }
-        else
-        {
-            if (!a.record)
-                if (const u32 party = MovesRom::FindParty(nds)) a.record = MovesRom::PartyRecord(party, a.slot);
-            found = rom.readMon(nds, a.record, a.slot, m);
-        }
-        if (!offerOpen && !battle && found) open(m, a.pick);
     }
     if (!isOpen) return;
     if (offerOpen || battle) { close(); return; }
-    applySwaps(nds);
-    // the record as it is now (PP used meanwhile, our writes): the same Pokemon only (a stored
-    // one changes only by our writes: applySwaps reads it again)
+    applySwaps(w);
+    // the record as it is now (PP used meanwhile, our writes): the same Pokemon only; gone from
+    // its home (released, the store closed, another Pokemon there): closed
     MovesMon m;
-    if (!who.stored && reread(nds, m))
-    {
-        bool same = true;
-        for (int k = 0; k < 4; k++) same = same && m.known[k].move == who.known[k].move && m.known[k].pp == who.known[k].pp;
-        if (!same) { for (int k = 0; k < 4; k++) who.known[k] = m.known[k]; ver++; }
-    }
+    if (!reread(w, m)) { close(); return; }
+    bool same = true;
+    for (int k = 0; k < 4; k++) same = same && m.known[k].move == who.known[k].move && m.known[k].pp == who.known[k].pp;
+    if (!same) { for (int k = 0; k < 4; k++) who.known[k] = m.known[k]; ver++; }
 }
 
-std::vector<u8> MovesPage::storedRecord(NDS* nds, u32 member) const
+bool MovesPage::reread(const MovesWhere& w, MovesMon& m)
 {
-    if (!keeper) return {};
-    for (const auto& mv : keeper->pcView(nds)["members"].toArray())
-    {
-        const QJsonObject o = mv.toObject();
-        if (u32(o["id"].toDouble()) != member) continue;
-        const QByteArray b = QByteArray::fromHex(o["mon"].toString().toLatin1());
-        return std::vector<u8>(b.begin(), b.end());
-    }
-    return {};
+    return home.read(w, m) && m.pid == who.pid;
 }
 
-int MovesPage::writeMove(NDS* nds, int slot, int move, int pp)
-{
-    if (!who.stored)
-    {
-        // every copy in main RAM (GameData::RewriteRecord)
-        int was = -1;
-        const int copies = GameData::RewriteRecord(nds, who.record, who.pid, [&](const u8*, u8* neu) {
-            was = duo_record_set_move(neu, GameData::BoxRecordSize, slot, u16(move), u8(pp));
-            return was >= 0;
-        });
-        return copies ? was : -1;
-    }
-    // the store's record, as it is now (the PC page may have changed its item or markings)
-    std::vector<u8> rec = storedRecord(nds, who.member);
-    if (rec.size() != size_t(GameData::BoxRecordSize) || !keeper) return -1;
-    const int was = duo_record_set_move(rec.data(), rec.size(), slot, u16(move), u8(pp));
-    if (was < 0) return -1;
-    const QString hex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(rec.data()), int(rec.size())).toHex());
-    const QJsonObject answer = keeper->pcChange(QJsonObject{{"do", "set"}, {"id", double(who.member)}, {"mon", hex}});
-    return answer["ok"].toBool() ? was : -1;
-}
-
-bool MovesPage::reread(NDS* nds, MovesMon& m) const
-{
-    if (who.stored)
-    {
-        const std::vector<u8> rec = storedRecord(nds, who.member);
-        if (!rom.readBytes(rec.data(), rec.size(), m) || m.pid != who.pid) return false;
-        m.stored = true;
-        m.member = who.member;
-        return true;
-    }
-    return rom.readMon(nds, who.record, who.slot, m) && m.pid == who.pid;
-}
-
-void MovesPage::applySwaps(NDS* nds)
+void MovesPage::applySwaps(const MovesWhere& w)
 {
     for (const auto& sw : swaps)
     {
         const int slot = sw.first, move = sw.second;
         // (the move's slot with full PP, no PP Ups)
-        const int was = writeMove(nds, slot, move, std::min(255, rom.basePp(move)));
+        const int was = home.write(w, who, slot, move, std::min(255, rom.basePp(move)));
         if (was >= 0)
         {
             writes++;
@@ -145,7 +92,7 @@ void MovesPage::applySwaps(NDS* nds)
         else { writeFails++; toast = "Couldn't change it here."; }
         toastAt = host.clock().nowMs();
         MovesMon m;
-        if (reread(nds, m)) who = m;
+        if (reread(w, m)) who = m;
         ver++;
     }
     swaps.clear();
@@ -276,7 +223,7 @@ void MovesPage::addState(QJsonObject& o) const
     o["writes"] = writes;
     o["write_fails"] = writeFails;
     o["ids"] = QJsonObject{{"slot", HitSlot}, {"close", HitClose}, {"row", HitRow}};   // (tests read them)
-    o["stored"] = who.stored ? QJsonValue(double(who.member)) : QJsonValue();   // (a stored Pokemon's member id; null: the party's)
+    o["stored"] = home.stored();   // (a stored Pokemon's member id; null: the party's)
 }
 
 QJsonArray MovesPage::hitsJson() const

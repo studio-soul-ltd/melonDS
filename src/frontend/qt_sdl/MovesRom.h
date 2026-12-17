@@ -35,10 +35,6 @@ struct MovesMon
 {
     bool valid = false;
     melonDS::u32 record = 0, pid = 0;   // its party record (main RAM), its PID (the record is still it)
-    // a Pokemon in the Pocket Dimension's store instead (its member id; `record` and `slot` unused):
-    // the Moves page opened from the island's "!" (MovesPage::askStored)
-    bool stored = false;
-    melonDS::u32 member = 0;
     int slot = 0, species = 0, form = 0, level = 0;
     QString name;
     MoveKnown known[4];

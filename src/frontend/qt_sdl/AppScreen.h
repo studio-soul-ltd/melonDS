@@ -102,6 +102,10 @@ struct AppView
     // of it is tapped meanwhile, so it keeps no tap areas
     bool underCover = false;
     bool keeps() const { return picture == AppPicture::Window && !underCover; }   // tap areas may be kept
+    // laid out as the live window, so the window's own state is kept (a menu's tap rects, which a
+    // Shot keeps too): not a Recording, and not drawn under a cover. The one rule for a screen
+    // that shows under covers (AppScreen::showsUnderCovers)
+    bool live() const { return asWindow() && !underCover; }
     bool asWindow() const { return picture != AppPicture::Recording; }   // laid out as a window (not a picture of one)
     bool forViewers() const { return audience == AppAudience::Viewers; }   // leave the player's private parts out (AppAudience)
 };
