@@ -9,7 +9,10 @@
         Pokemon's data), a/0/1/8 (level-up moves), a/0/1/9 (evolutions) for "Can learn"
         (duo_learnable), a/0/2/1 (36 bytes a move: +5 its PP) for full PP.
       - A party record (220 bytes in main RAM) as a MovesMon: species, level, name, the four moves
-        with their PP and max PP (PP Ups counted).
+        with their PP and max PP (PP Ups counted). The same 220 bytes serve a Pokemon stored in
+        the Pocket Dimension (MovesPage reads them from the PC page's member hex).
+      - newMoves: the level-up moves a Pokemon passed (above one level, up to another) and doesn't
+        know, lowest first: the Pocket's "!" badge and its card's "New move" button.
 
     Threads: load() and readMon() on the emulator thread; the rest from any thread holding the
     shell's lock.
