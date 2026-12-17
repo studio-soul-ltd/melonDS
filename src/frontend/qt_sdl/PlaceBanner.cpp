@@ -31,11 +31,6 @@ using namespace PanelStyle;
 
 namespace
 {
-// a scene of ours that goes on in other maps hides place names while it runs (Duotone's
-// src/events_vars.json 0x407F, set and cleared by the event editor's scenes): the game's band
-// (its place_names.cpp) and our own banners both wait
-constexpr u32 HidePlaceNamesVar = 0x407F;
-
 // the heap block's name sits 0x1C or 0x18 bytes before its data (TextUI.cpp HeapNameToData),
 // in use = 0x5544 0x14 bytes before the name
 bool HeapBlockUsed(NDS* nds, u32 data, const char* name)
@@ -346,8 +341,13 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
         else if (!cur.valid || cur.zone != zone || elapsed() > 1.0) { start(zone, Rd8(nds, w + 0x21), f, false); changed = true; }
     }
     lastGameState = gameState;
-    const u32 ew = EventWork(nds, ps);
-    namesHidden = ew && StoryVar(nds, ew, HidePlaceNamesVar) != 0;
+    namesHidden = f.namesHidden;
+    // a scene hides place names: one of ours already up (begun before it) goes as at a map change
+    if (namesHidden && cur.valid && cur.kind != KDungeon)
+    {
+        const qreal end = std::max(elapsed(), cur.arrival ? ArriveIn : LetterIn);
+        if (end < outAt) { outAt = end; changed = true; }
+    }
     // a fresh area whose band the game doesn't show (or no band at all): ours on its own
     if (pendingFresh > 0)
     {
@@ -482,7 +482,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
         if (was == theirs) continue;
         const bool first = was.empty();
         was = theirs;
-        if (first || !on || !f.field) continue;
+        if (first || !on || !f.field || namesHidden) continue;   // (a scene's trip: no toast)
         if (PlaceOf(ps ? int(Rd16(nds, ps)) : -1) == theirs) continue;   // they joined us: the chip says so
         if (toastGap.isValid() && toastGap.elapsed() < 10000) continue;
         toastName = QString::fromStdString(pr.name);

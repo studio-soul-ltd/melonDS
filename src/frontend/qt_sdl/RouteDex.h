@@ -47,7 +47,7 @@ public:
     bool takeOpenRequest() { const bool r = openReq; openReq = false; return r; }
     // Emulator thread, every frame (AppShell::fieldSteps): tracks the zone and the toast; P / the X
     // menu's row (requestToggle) ask for the page
-    void track(melonDS::NDS* nds, bool inBattle);
+    void track(melonDS::NDS* nds, bool inBattle, bool namesHidden = false);
     // Emulator thread, the DS buttons (active high: held, just pressed; the shell's list place 9):
     // true = Select + L asked for the page, and the game doesn't get them
     bool takeButtons(melonDS::u32 held, melonDS::u32 pressed, bool inBattle);

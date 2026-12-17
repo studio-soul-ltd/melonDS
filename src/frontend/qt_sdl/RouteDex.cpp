@@ -295,12 +295,15 @@ void RouteDex::enterZone(int zone)
     QMetaObject::invokeMethod(qApp, [] { QApplication::beep(); }, Qt::QueuedConnection);
 }
 
-void RouteDex::track(NDS* nds, bool inBattle)
+void RouteDex::track(NDS* nds, bool inBattle, bool namesHidden)
 {
     if (toastFrames > 0) toastFrames--;
 
+    // `namesHidden`: a scene of ours goes through other maps (GameFacts::placeNamesHidden): those
+    // aren't visits (Playwright, 2026-12-17, card rt3xt7az: no seen, no fog, no beep; walking
+    // there later is the first visit). The zone is taken once the scene is over.
     int z = readZone(nds);
-    if (z >= 0 && z != curZone)
+    if (z >= 0 && z != curZone && !namesHidden)
     {
         curZone = z;
         if (!inBattle)

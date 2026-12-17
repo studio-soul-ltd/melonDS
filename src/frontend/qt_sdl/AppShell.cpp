@@ -324,6 +324,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         PlaceBanner::Frame bf;
         bf.field = onMap && !s.inBattle;
         bf.playerState = bf.field ? routeDex.playerState(nds) : 0;
+        {
+            constexpr u32 HidePlaceNamesVar = 0x407F;   // (Duotone's src/events_vars.json)
+            const u32 ew = EventWork(nds, bf.playerState);
+            facts.placeNamesHidden = ew && StoryVar(nds, ew, HidePlaceNamesVar) != 0;
+        }
+        bf.namesHidden = facts.placeNamesHidden;
         bf.rosa = battle.rosa();
         bf.phone = PhoneLayout();
         bf.quickStartDone = bannerQuickWas && !loadingScreen.up() && bf.field;
@@ -1257,7 +1263,7 @@ void AppShell::gamepad(NDS* nds, u32& mask)
 void AppShell::fieldSteps(NDS* nds)
 {
     const bool hadToast = routeDex.toastVisible();
-    routeDex.track(nds, facts.inBattle);
+    routeDex.track(nds, facts.inBattle, facts.placeNamesHidden);
     if (routeDex.toastVisible() || hadToast) stateVersion++;   // the toast fades: redraw
     if (coverUp()) return;
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
