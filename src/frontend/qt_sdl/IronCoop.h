@@ -7,6 +7,7 @@
 #ifndef IRON_COOP_H
 #define IRON_COOP_H
 
+#include <atomic>
 #include <mutex>
 #include <map>
 #include <string>
@@ -31,6 +32,11 @@ public:
     // What a lesson teaches, for "<Name> is learning <topic>…" ("how picking works"); empty for
     // none, or one this build doesn't know (the plain "Waiting for <Name>…" then)
     static const char* LessonTopic(Lesson l) { return l == Lesson::PickFour ? "how picking works" : ""; }
+    // Our level cap as the game publishes it (IronLevelCap(), IRONCOOP v12 levelCap: 1-100, 100 =
+    // none: the Champion beaten or the new-game setting off; 0 = not read yet, or a build without
+    // co-op). Read every frame the mailbox is live, connected or not, and kept through battles.
+    // Any thread (Duotone card zds40j8i: the party and summary screens' cap line).
+    int gameLevelCap() const { return gameCap.load(std::memory_order_relaxed); }
     struct Peer { std::string name; bool hasState = false; int zone = 0, x = 0, z = 0, facing = 1, model = 0, height = 0;
                   int smoothMs = -1;      // how long their steps are held back to smooth the network (ms, -1 unknown)
                   std::string learning;   // coop protocol 20: the Pokemon of theirs whose move offer is up in a battle together (empty: none)
@@ -234,6 +240,7 @@ private:
     int engineOnSent = -1, engineCapSent = -1, engineCapOffSent = -1;
     int ourLevelCap = 0;
     bool ourCapOff = false;
+    std::atomic<int> gameCap{0};   // ourLevelCap for other threads (gameLevelCap)
     bool startLevel50 = true;
     bool startSelf = false;           // the pending start is our own (a VS battle we host)
     melonDS::u32 myVs = 0;            // our VS challenge waiting for its answer (its battle number)

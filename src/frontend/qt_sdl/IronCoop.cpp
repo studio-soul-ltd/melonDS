@@ -699,6 +699,14 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     SetMulticastLock(lanHost != nullptr || finder != nullptr);   // hosting or looking: hear the network's broadcasts
 #endif
     writeMailbox(nds);   // every frame, also "nobody" when not connected
+    // the cap the game publishes (IRONCOOP v12), read connected or not: our engine message says it
+    // to the others (enginePump), the party and summary screens show it (gameLevelCap)
+    if (mailboxLive())
+    {
+        ourLevelCap = Rd8(nds, mailbox + Coop::OffLevelCap);
+        ourCapOff = Rd8(nds, mailbox + Coop::OffCapOff) != 0;
+        gameCap.store(ourLevelCap, std::memory_order_relaxed);
+    }
     // the dungeon claim must answer the partner's asks also while the field code isn't running
     // (a battle, a menu): with what the game last said, and no ask of ours
     if (!dungeonFed && client) coop_dungeon_frame(client, dungeonHeld, dungeonInside ? 1 : 0, 0, 0);
@@ -974,13 +982,8 @@ void CoopSession::enginePump(NDS* nds)
 {
 #ifdef IRON_COOP
     // tell the others whether engine battles are on here and our level cap (protocol 22: the game's
-    // own, IRONCOOP v12, read on the map and kept through battles), after joining, when either
+    // own, IRONCOOP v12, read by frame() and kept through battles), after joining, when either
     // changes, and to newcomers (lastPeerCount went up resets engineOnSent)
-    if (mailboxLive())
-    {
-        ourLevelCap = Rd8(nds, mailbox + Coop::OffLevelCap);
-        ourCapOff = Rd8(nds, mailbox + Coop::OffCapOff) != 0;
-    }
     int on = IronEngine::RelayMode() == 2 ? 1 : 0;
     int peers = coop_peer_count(client);
     if (peers > engineLastPeers) engineOnSent = -1;
