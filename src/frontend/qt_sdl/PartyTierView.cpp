@@ -5,6 +5,7 @@
 
 #include <QJsonDocument>
 #include <algorithm>
+#include <utility>
 
 #include "DsRam.h"
 #include "NewGameSetup.h"
@@ -70,6 +71,6 @@ bool PartyTierView::update(NDS* nds, u32 gameData)
         n.reach = o["reach"].toInt();
         n.minCount = o["min_count"].toInt(3);
     }
-    current = n;
+    current = std::move(n);
     return current != before;
 }

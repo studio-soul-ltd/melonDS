@@ -713,7 +713,7 @@ private:
                     w.strongStep = o["strong_step"].toInt();
                 }
             }
-            for (const QJsonValue& v : o["tier_only"].toArray())
+            for (const auto& v : o["tier_only"].toArray())
             {
                 const QJsonObject t = v.toObject();
                 TierOnly to;
