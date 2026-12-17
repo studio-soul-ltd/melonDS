@@ -84,9 +84,11 @@
 
 #include "IslandView.h"
 #include "MenuPCIslandAway.h"
+#include "MenuPCIslandCard.h"
 #include "MenuPCIslandDrop.h"
 #include "MenuPCIslandFactory.h"
 #include "MenuPCIslandLand.h"
+#include "MenuPCIslandMember.h"
 #include "MenuPCWindow.h"
 #include "MenuScreens.h"
 
@@ -98,13 +100,15 @@ public:
     // What the island's input asks of the page: nothing more, the list (List, Y), the PC closed (B
     // or Escape with nothing open)
     enum class Asked { Nothing, List, Leave };
-    // Its hit ids (the page adds them to its own under its offset): the List button, the card's
-    // buttons, the strip's six rows, the Pokemon on screen (by their place in the answer's list)
-    // (the card's and the strip's panels take taps too: what is behind them isn't tapped through)
-    enum : int { List = 1, Leave = 2, Build = 3, CardPanel = 9, CardDetails = 10, CardParty, CardMove, CardRelease, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
+    // Its hit ids (the page adds them to its own under its offset): the List button, the strip's
+    // six rows, the Pokemon on screen (by their place in the answer's list), and between them
+    // the cards' (MenuPCIslandCard.h) (the cards' and the strip's panels take taps too: what is
+    // behind them isn't tapped through)
+    enum : int { List = 1, Leave = 2, Build = 3, StripPanel = 19, StripIds = 20, MemberIds = 1000 };
     static bool isStrip(int id) { return id >= StripIds && id < StripIds + 6; }
-    // the island's cards' hit ids kept apart, in order: the strip's, the land card's, the
-    // factory's, the away card's, then the Pokemon on screen
+    // the island's hit ids kept apart, in order: its buttons, the Pokemon's card's, the strip's,
+    // the land card's, the factory's, the away card's, then the Pokemon on screen
+    static_assert(Build < MemberCard::Panel && MemberCard::Release < StripPanel, "the Pokemon's card's ids sit between the buttons and the strip");
     static_assert(StripIds + 6 <= LandCard::Panel, "the strip's ids end before the land card's");
     static_assert(LandCard::Back < FactoryCards::Panel, "the land card's ids end before the factory's");
     static_assert(FactoryCards::CrateConfirm < AwayCard::Panel, "the factory's ids end before the away card's");
@@ -169,8 +173,6 @@ public:
     // `key` picked up (To party with a full party: the party Pokemon tapped next swaps with it);
     // refused (said) while it is on its way
     void hold(int key);
-    // the card's Pokemon (its store key; -1: none)
-    int cardKey() const { return card; }
 
     // the control port's state: {area (the picture's: the whole window), status, progress, layout, frames, members [{id, key, place,
     // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect, house (its house's box; null: off the picture)}], strip [{row,
@@ -232,8 +234,16 @@ private:
     PocketIsland::Answer answerNow() const;
     // a point of the page in the picture's pixels (as the window shows it)
     QPointF inPicture(QPointF at) const { return toPage.inverted().map(at); }
-    // a card button (`byPad`: A on it; Move then shows the marker at once)
-    void cardAct(int id, bool byPad = false);
+    // the cards, in the list's order (MenuPCIslandCard.h: a tap's pick is offered in it, they
+    // tick and paint in it, B asks them from its end): a new card is a member below and its place
+    // here
+    std::array<IslandCard*, 4> cards() { return {&member, &factory, &land, &away}; }
+    std::array<const IslandCard*, 4> cards() const { return {&member, &factory, &land, &away}; }
+    // the card that owns hit id `id` (null: none)
+    IslandCard* owner(int id);
+    // what a card's button (a tap, `byPad`: A) asks next: the pad's focus let go, a Pokemon
+    // picked up, placing begun (with A, the pad's marker shown at once)
+    void then(const IslandCard::Then& next, bool byPad);
     // what is under `at`, for a card or a put-down (tick() acts on its answer); a newer pick
     // replaces an older one (a put-down it replaces is put back). false: nothing asked (no
     // island, or no picture yet: a tap then would be answered seconds later)
@@ -244,14 +254,12 @@ private:
     void askForPicks(PocketIsland::Ask& ask) const;
     // a card's pick in flight is forgotten (a carry began, or the pad opened another card)
     void forgetCardPick() { if (asked.is == PickAsked::For::Card) asked = {}; }
-    // a card over the island the player opened (the Pokemon's, the land's, the factory's): the
-    // away card gives way to it; any card at all (the away card too): the pad walks its buttons
-    bool openedCardShows() const { return card >= 0 || land.open() || factory.open(); }
-    bool anyCardOpen() const { return openedCardShows() || away.open(); }
-    // the cards (the Pokemon's, the land's, the factory's) closed, placing stopped
+    // a card over the island the player opened (one that doesn't give way: the away card gives
+    // way to it); any card at all (the away card too): the pad walks its buttons
+    bool openedCardShows() const;
+    bool anyCardOpen() const;
+    // the cards closed, placing stopped
     void closeCards();
-    // a factory card's button (`byPad`: A on it; placing then shows the marker at once)
-    void factoryAct(int id, bool byPad);
     // Build's panel, below its button (the other cards closed, placing stopped)
     void openBuild();
     // `key` picked up (`how`: held, or dragged); false (and said) when there is none or it is on
@@ -310,9 +318,10 @@ private:
     int walkStep = -1;                   // the island clock's step the walks were last asked at
     int pickNumber = 0;                  // the last pick's number
     PickAsked asked;                     // the pick waiting for its answer
-    int card = -1;                       // the card's Pokemon (store key), -1: none
-    LandCard land;                       // the land's card (a tree, a rock: piece 4c-1)
+    // the cards (cards(): their order)
+    MemberCard member;                   // the Pokemon's (decision 2)
     FactoryCards factory;                // Build, placing, a machine's card (piece 4c-2)
+    LandCard land;                       // the land's card (a tree, a rock: piece 4c-1)
     AwayCard away;                       // "While you were away" (4c-3b branch 3)
     Carry carry;
     Touch touch;
@@ -339,7 +348,6 @@ private:
     QRectF shownControls;                // the controls' area
     QRectF clearArea;                    // its part above the strip (the camera keeps the focus in it)
     QTransform toPage;                   // the picture's pixels to the page's
-    QRectF cardShown;                    // the card (empty: none)
     std::vector<PocketIsland::OnScreen> membersShown;   // the Pokemon (their hit ids: MemberIds + index)
     std::array<QRectF, 6> stripShown;    // the strip's rows
     std::vector<Target> targets;         // the pad's

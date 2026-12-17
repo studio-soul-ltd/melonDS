@@ -253,35 +253,43 @@ void FactoryCards::openTerminal(QPointF at)
     anchor = at;
 }
 
+bool FactoryCards::openOn(const PocketIsland::Under& under, QPointF at, PcView&)
+{
+    if (under.onMachine()) openMachine(under.machine, at);
+    else if (under.house) openTerminal(at);
+    else return false;
+    return true;
+}
+
 qint64 FactoryCards::cardId() const
 {
     if (shows == Shows::Machine) return machine;
     return shows == Shows::Terminal && crate ? *crate : -1;
 }
 
-bool FactoryCards::back()
+IslandCard::Went FactoryCards::back()
 {
-    if (!open()) return false;
-    if (fit.back()) return true;
-    if (shows == Shows::Terminal && page == Page::Main && terminal.back()) return true;
+    if (!open()) return {};
+    if (fit.back()) return {Went::Is::Page};
+    if (shows == Shows::Terminal && page == Page::Main && terminal.back()) return {Went::Is::Page};
     if (cardId() >= 0 && page != Page::Main)
     {
         page = Page::Main;
         draft = {};
-        return true;
+        return {Went::Is::Page};
     }
     close();
-    return true;
+    return {Went::Is::Closed};
 }
 
-void FactoryCards::tick(MenuHost& host, int storeRevision)
+void FactoryCards::tick(const Tick& k)
 {
     if (!open()) return;
-    fit.tick(host, storeRevision);
-    if (askedRevision == storeRevision && ++ticks < RefreshTicks) return;
-    askedRevision = storeRevision;
+    fit.tick(k.host, k.storeRevision);
+    if (askedRevision == k.storeRevision && ++ticks < RefreshTicks) return;
+    askedRevision = k.storeRevision;
     ticks = 0;
-    info = host.storeFactory();
+    info = k.host.storeFactory();
     if (info.isEmpty() || (cardId() >= 0 && machineInfo().isEmpty()))
     {
         close();   // (the island closed, the machine gone)
@@ -537,7 +545,16 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
     return out;
 }
 
-FactoryCards::Acted FactoryCards::act(int id, PcView& view)
+IslandCard::Then FactoryCards::act(int id, bool, PcView& view)
+{
+    if (press(id, view) != Acted::Placing) return {};
+    Then then;
+    then.is = Then::Is::Placing;
+    then.padLetGo = true;
+    return then;
+}
+
+FactoryCards::Acted FactoryCards::press(int id, PcView& view)
 {
     if (!open() || info.isEmpty()) return Acted::Nothing;
     if (id >= Rows && id < Rows + RowsMax)
@@ -639,7 +656,7 @@ FactoryCards::Acted FactoryCards::act(int id, PcView& view)
         close();
         return Acted::Done;
     case No:
-        return back() ? Acted::Done : Acted::Nothing;
+        return back().is != Went::Is::Nothing ? Acted::Done : Acted::Nothing;
     default: return Acted::Nothing;
     }
 }
@@ -922,9 +939,16 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     return pen.y + bh;
 }
 
-void FactoryCards::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView& view, QRectF safe, QRectF clear,
-                         QRectF buildButton, int focusedId, bool keep, const Tappable& tappable)
+void FactoryCards::paint(const Paint& k)
 {
+    QPainter& p = k.p;
+    const Canvas& c = k.c;
+    const Theme& t = k.t;
+    const PcView& view = k.view;
+    const QRectF safe = k.safe, clear = k.clear, buildButton = k.build;
+    const int focusedId = k.focusedId;
+    const bool keep = k.keep;
+    const Tappable& tappable = k.tappable;
     if (keep) { shownRect = QRectF(); rowsShown.clear(); buttonsShown.clear(); linesShown.clear(); }
     if (!open() || info.isEmpty()) return;
     const qreal pad = c.u(Pad), w = c.u(shows == Shows::Build ? BuildW : CardW);   // (the Crate Terminal beside the house, as a card)

@@ -90,22 +90,30 @@ void LandCard::openAt(QPoint tileAt, QPointF at)
     anchor = at;
 }
 
-bool LandCard::back()
+bool LandCard::openOn(const PocketIsland::Under& under, QPointF at, PcView&)
 {
-    if (!open()) return false;
-    if (fit.back()) return true;
-    close();
+    if (under.onObstacle()) openAt(under.obstacle, at);
+    else if (under.onNode()) openAt(under.node, at);   // (an ore stone not reached yet)
+    else return false;
     return true;
 }
 
-void LandCard::tick(MenuHost& host, int storeRevision)
+IslandCard::Went LandCard::back()
+{
+    if (!open()) return {};
+    if (fit.back()) return {Went::Is::Page};
+    close();
+    return {Went::Is::Closed};
+}
+
+void LandCard::tick(const Tick& k)
 {
     if (!open()) return;
-    fit.tick(host, storeRevision);
-    if (askedRevision == storeRevision && ++ticks < RefreshTicks) return;
-    askedRevision = storeRevision;
+    fit.tick(k.host, k.storeRevision);
+    if (askedRevision == k.storeRevision && ++ticks < RefreshTicks) return;
+    askedRevision = k.storeRevision;
     ticks = 0;
-    info = host.storeObstacle(tile);
+    info = k.host.storeObstacle(tile);
     if (info.isEmpty()) close();   // (cleared meanwhile: nothing to say)
 }
 
@@ -128,23 +136,27 @@ FitPages::SetWorking LandCard::setWorking()
     };
 }
 
-bool LandCard::act(int id, PcView& view)
+IslandCard::Then LandCard::act(int id, bool, PcView& view)
 {
-    if (!open() || info.isEmpty()) return false;
-    if (id == Back) return back();
+    if (!open() || info.isEmpty()) return {};
+    if (id == Back)
+    {
+        back();
+        return {};
+    }
     if (id == Stop)
     {
-        if (fit.shown() || info["worker"].isNull()) return false;
+        if (fit.shown() || info["worker"].isNull()) return {};
         view.stopClearing(tile);
         askedRevision = -2;   // (asked again next tick)
-        return true;
+        return {};
     }
     const int row = id - Rows;
-    if (row < 0 || row >= RowsMax) return false;
+    if (row < 0 || row >= RowsMax) return {};
     const std::vector<FitPages::Row> rows = fit.rows(view, offer(), setWorking());
-    if (row >= int(rows.size()) || !rows[size_t(row)].enabled) return false;
+    if (row >= int(rows.size()) || !rows[size_t(row)].enabled) return {};
     rows[size_t(row)].choose(view);
-    return true;
+    return {};
 }
 
 qreal LandCard::lay(QPainter* p, const Canvas& c, const Theme& t, const PcView& view, QRectF in, int focusedId, bool keep,
@@ -248,9 +260,16 @@ qreal LandCard::lay(QPainter* p, const Canvas& c, const Theme& t, const PcView& 
     return y;
 }
 
-void LandCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView& view, QRectF safe, QRectF clear,
-                     int focusedId, bool keep, const Tappable& tappable)
+void LandCard::paint(const Paint& k)
 {
+    QPainter& p = k.p;
+    const Canvas& c = k.c;
+    const Theme& t = k.t;
+    const PcView& view = k.view;
+    const QRectF safe = k.safe, clear = k.clear;
+    const int focusedId = k.focusedId;
+    const bool keep = k.keep;
+    const Tappable& tappable = k.tappable;
     if (keep) { shownRect = stopRect = QRectF(); rowRects.clear(); }
     if (!open() || info.isEmpty()) return;
     const qreal pad = c.u(Pad), w = c.u(CardW);
@@ -287,5 +306,10 @@ QJsonObject LandCard::state(const PcView& view) const
             {"drops", info["drops"]}, {"ripens", info["ripens"]}, {"locked", info["locked"]}, {"reached", info["reached"]},
             {"worker", info["worker"]}, {"progress", info["progress"]}, {"page", fit.allShown() ? "workers" : "main"},
             {"rows", rows}, {"fit", fit.state(view)}, {"stop_rect", rect(stopRect)}, {"rect", rect(shownRect)}};
+}
+
+void LandCard::stateInto(QJsonObject& into, const PcView& view) const
+{
+    into["land_card"] = open() ? QJsonValue(state(view)) : QJsonValue();
 }
 }  // namespace PcPage

@@ -70,6 +70,7 @@
 #include <QString>
 
 #include "IslandView.h"
+#include "MenuPCIslandCard.h"
 #include "MenuPCIslandCrates.h"
 #include "MenuPCIslandFit.h"
 #include "MenuScreens.h"
@@ -78,7 +79,7 @@ namespace PcPage
 {
 class PcView;
 
-class FactoryCards
+class FactoryCards final : public IslandCard
 {
 public:
     // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
@@ -93,14 +94,15 @@ public:
     static_assert(Rows + RowsMax <= BuildOn && TakeDown < RouteStops, "the rows' hit ids end before the buttons'");
     static_assert(RouteStops + RoutesMax <= CollectAll, "the route stops end before the terminal's buttons");
     static_assert(FitPages::RowsMost <= RowsMax && CratePages::RowsMost <= RowsMax, "the fit and crate pages' rows fit the card's");
-    static bool owns(int id) { return id >= Panel && id <= CrateConfirm; }
+    bool owns(int id) const override { return id >= Panel && id <= CrateConfirm; }
+    int panel() const override { return Panel; }
 
-    // What a tap (or A) on one of its ids did: nothing, something (the card stays or closes as
-    // it says), or placing began (the pad then shows its marker)
+    // What a tap (or A) on one of its ids (or a row's choice) did: nothing, something (the card
+    // stays or closes as it says), or placing began (the pad then shows its marker)
     enum class Acted { Nothing, Done, Placing };
 
     // a card is shown (Build's panel, or a machine's)
-    bool open() const { return shows != Shows::Nothing; }
+    bool open() const override { return shows != Shows::Nothing; }
     // the machine whose card is shown, a crate's Crate Terminal too (-1: none)
     qint64 machineShown() const { return cardId(); }
     // a machine is being placed: its footprint (tiles, as turned; empty: none), the one moved
@@ -116,7 +118,9 @@ public:
     void openBuild();
     void openMachine(qint64 id, QPointF at);
     void openTerminal(QPointF at);
-    void close()
+    // a tap on a machine (openMachine) or the house (openTerminal)
+    bool openOn(const PocketIsland::Under& under, QPointF at, PcView& view) override;
+    void close() override
     {
         shows = Shows::Nothing;
         machine = -1;
@@ -133,25 +137,22 @@ public:
     }
     void stopPlacing() { place = {}; }
     // B: a page back (the fit pages: to the page they came from; the others: to the machine
-    // card's main page), else closed; false: nothing was open
-    bool back();
+    // card's main page), else closed
+    Went back() override;
     // once a tick: the store asked again when a card opened or placing began, the store changed
     // (`storeRevision`), or every RefreshTicks; a machine's card closes once the machine has gone
-    void tick(MenuHost& host, int storeRevision);
-    Acted act(int id, PcView& view);
+    void tick(const Tick& k) override;
+    // a tap (or A) on one of its ids (press's Placing: the pad's focus lets go)
+    Then act(int id, bool byPad, PcView& view) override;
     // the machine being placed put where `under` (the island's answer for a tap or the pad's
     // marker) says, when it fits there (placing ends); else why not said (placing goes on)
     void placeAt(const PocketIsland::Under& under, PcView& view);
     // the words for where the placed machine would stand ("The Sawmill fits here"; empty: not asked)
     QString fitWords(const PocketIsland::Under& under) const;
 
-    // A target the pad may walk to: its id and rect (the island makes its Focus of them)
-    using Tappable = std::function<void(int id, const QRectF& r)>;
     // the card over the island, kept inside `clear` (the picture above the strip) and `safe` (the
-    // controls' area; Build's panel below `buildButton`, as this paint draws it); `focusedId` the
-    // pad's focus (-1: none); its ids and rects to `tappable` while `keep`
-    void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
-               QRectF clear, QRectF buildButton, int focusedId, bool keep, const Tappable& tappable);
+    // controls' area; Build's panel below the Build button, as this paint draws it)
+    void paint(const Paint& k) override;
 
     // the control port: {shows ("build" / "machine" / "terminal"), page ("main" / "workers" /
     // "want" / "from" / "where" / "carrier" / "pick_up" / "take_down"), fit (FitPages::state;
@@ -162,8 +163,12 @@ public:
     // buttons [{hit, label, enabled, rect}], lines [the card's text as painted], rect} (shows null
     // when closed)
     QJsonObject state(const PcView& view) const;
+    // the island's state's `factory`: state()
+    void stateInto(QJsonObject& into, const PcView& view) const override { into["factory"] = state(view); }
 
 private:
+    // a tap (or A) on one of its ids, what it did
+    Acted press(int id, PcView& view);
     // Machine: a machine's card (a machine, a node, a node with a building, a plant:
     // duo_pocket_factory's `card`), `machine`'s; Terminal: the Crate Terminal, the house's
     // (`crate` none) or a crate's (its card: Move and Pick up too). One state each (review of

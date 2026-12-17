@@ -83,6 +83,7 @@ set(SOURCES_QT_SDL
     MenuPCIslandLand.cpp
     MenuPCIslandFit.cpp
     MenuPCIslandAway.cpp
+    MenuPCIslandMember.cpp
     MenuPCIslandCrates.cpp
     MenuPCBagMoves.cpp
     MenuPCIslandFactory.cpp

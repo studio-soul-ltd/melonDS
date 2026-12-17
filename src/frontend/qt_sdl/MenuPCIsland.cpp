@@ -27,8 +27,6 @@ namespace
 {
 // a wheel notch's zoom (nearer: > 1)
 constexpr float NotchZoom = 1.15f;
-// the card: its size (units) and its gap from the Pokemon
-constexpr qreal CardW = 300, CardH = 236, CardGap = 12;
 // the strip: a row's size (units; phone, else), the gap between rows and from the bottom
 constexpr qreal RowPhone = 76, RowDesk = 62, RowGap = 8, StripMargin = 10;
 // the carried Pokemon's icon under the finger (units); a Pokemon on its way: its opacity
@@ -77,9 +75,8 @@ void PcIsland::show(MenuHost& host)
     shownLayout.clear();
     shownWalks.clear();
     walkStep = -1;
-    card = -1;
     asked = {};   // (a new view answers from nothing)
-    away.reset();   // (asked again once this showing's picture is ready)
+    for (IslandCard* k : cards()) k->showing();   // (the away card: asked again once this showing's picture is ready)
     PocketIsland::Start(link);
 }
 
@@ -208,34 +205,25 @@ void PcIsland::tick(MenuHost& host, int storeRevision)
             break;
         case PickAsked::For::Place: factory.placeAt(*answered, view); break;
         case PickAsked::For::Card:
-            if (answered->member >= 0)
-            {
-                card = PcStore::memberKey(quint32(answered->member));
-                view.pick(card);
-            }
-            else if (answered->onMachine()) factory.openMachine(answered->machine, was.at);
-            else if (answered->house) factory.openTerminal(was.at);
-            else if (answered->onObstacle()) land.openAt(answered->obstacle, was.at);
-            else if (answered->onNode()) land.openAt(answered->node, was.at);   // (an ore stone not reached yet)
+            // (the first card it is for opens: a Pokemon, a machine or the house, what covers the land)
+            for (IslandCard* k : cards())
+                if (k->openOn(*answered, was.at, view)) break;
             break;
         }
     }
-    land.tick(host, storeRevision);
-    factory.tick(host, storeRevision);
-    // the away card gives way to any other card; closed, the store hears the player is looking
-    if (away.open() && openedCardShows()) away.close();
-    away.tick(host, pictureReady);
+    // the cards' ticks; a card that gives way (the away card) closes first when another shows
+    const IslandCard::Tick cardTick{host, view, storeRevision, pictureReady};
+    for (IslandCard* k : cards())
+    {
+        if (k->givesWay() && k->open() && openedCardShows()) k->close();
+        k->tick(cardTick);
+    }
     // a card that closed (by itself, a touch, or its Pokemon gone: moved, released) takes the
     // pad's focus on its buttons with it
-    if (card >= 0 && !view.picked()) card = -1;
     if (focus.on == Focus::On::Button)
     {
-        const int id = int(focus.n);
-        const bool shown = LandCard::owns(id)       ? land.open()
-                           : FactoryCards::owns(id) ? factory.open()
-                           : AwayCard::owns(id)     ? away.open()
-                                                    : card >= 0;
-        if (!shown) focus = {};
+        const IslandCard* k = owner(int(focus.n));
+        if (!k || !k->open()) focus = {};
     }
     // the carried one gone, or another in its party row (an earlier move closed the party up)
     if (carry.is != Carry::Is::Nothing)
@@ -255,6 +243,25 @@ PocketIsland::Answer PcIsland::answerNow() const
     if (!link) return {};
     QMutexLocker g(&link->lock);
     return link->answer;
+}
+
+IslandCard* PcIsland::owner(int id)
+{
+    for (IslandCard* k : cards())
+        if (k->owns(id)) return k;
+    return nullptr;
+}
+
+bool PcIsland::openedCardShows() const
+{
+    const auto c = cards();
+    return std::any_of(c.begin(), c.end(), [](const IslandCard* k) { return !k->givesWay() && k->open(); });
+}
+
+bool PcIsland::anyCardOpen() const
+{
+    const auto c = cards();
+    return std::any_of(c.begin(), c.end(), [](const IslandCard* k) { return k->open(); });
 }
 
 QString PcIsland::nameOf(int key) const
@@ -395,60 +402,16 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
         target(f, r);
     }
 
-    // the card, beside its Pokemon (decision 2)
-    const Mon* m = card >= 0 ? view.picked() : nullptr;
-    if (keep) cardShown = QRectF();
-    if (m)
-    {
-        QRectF at;
-        for (const PocketIsland::OnScreen& o : a.members)
-            if (PcStore::memberKey(o.id) == card) at = fit.mapRect(o.rect);
-        if (at.isEmpty()) at = QRectF(clear.center(), QSizeF(1, 1));   // (off screen: in the middle)
-        const QSizeF size(c.u(CardW), c.u(CardH));
-        const qreal x = at.right() + c.u(CardGap) + size.width() <= safe.right() ? at.right() + c.u(CardGap) : at.left() - c.u(CardGap) - size.width();
-        const QRectF r(std::clamp(x, safe.left(), safe.right() - size.width()),
-                       std::clamp(at.center().y() - size.height() / 2, clear.top(), std::max(clear.top(), strip.top() - size.height())),
-                       size.width(), size.height());
-        if (keep) cardShown = r;
-        Panel(p, c, r, t);
-        tappable(CardPanel, r);
-        const QRectF in = r.adjusted(c.u(14), c.u(12), -c.u(14), -c.u(12));
-        const qreal bh = c.u(c.phone ? 44 : 36);
-        PaintMonShort(p, c, t, QRectF(in.left(), in.top(), in.width(), in.height() - 2 * bh - c.u(16)), *m);
-        const qreal bw = (in.width() - c.u(8)) / 2;
-        const struct { int id; QString label; bool enabled; } buttons[4] = {
-            {CardDetails, "Details", true},
-            {CardParty, view.toPartyLabel(), true},
-            {CardMove, "Move", true},
-            {CardRelease, "Release", view.canOpen(Win::Release)}};
-        for (int i = 0; i < 4; i++)
-        {
-            const QRectF b(in.left() + (i % 2) * (bw + c.u(8)), in.bottom() - (2 - i / 2) * bh - (1 - i / 2) * c.u(8), bw, bh);
-            const bool release = buttons[i].id == CardRelease;
-            const Focus f{Focus::On::Button, buttons[i].id};
-            Button(p, c, b, t, buttons[i].label, buttons[i].enabled, focused(f), false, c.phone ? 15 : 13,
-                   release && buttons[i].enabled ? ReleaseFill : QColor());
-            if (buttons[i].enabled) { tappable(buttons[i].id, b); target(f, b); }
-        }
-    }
-
-    // the land's card, beside the tapped tree or rock (MenuPCIslandLand.h); the factory's
-    // (MenuPCIslandFactory.h: Build's panel, a machine's card)
-    land.paint(p, c, t, view, safe, clear, focus.on == Focus::On::Button ? int(focus.n) : -1, keep,
-               [&](int id, const QRectF& r) {
-                   tappable(id, r);
-                   if (id != LandCard::Panel) target({Focus::On::Button, id}, r);
-               });
-    factory.paint(p, c, t, view, safe, clear, build, focus.on == Focus::On::Button ? int(focus.n) : -1, keep,
-                  [&](int id, const QRectF& r) {
+    // the cards, in the list's order (the later on top): the Pokemon's beside it (decision 2),
+    // the factory's (Build's panel, a machine's card), the land's beside the tapped tree or rock,
+    // "While you were away" in the middle of the picture above the strip; what they paint is
+    // tapped, and walked by the pad unless it is a card's panel
+    const int focusedId = focus.on == Focus::On::Button ? int(focus.n) : -1;
+    for (IslandCard* k : cards())
+        k->paint({p, c, t, view, safe, clear, strip, build, a.members, fit, focusedId, padShown, keep, [&](int id, const QRectF& r) {
                       tappable(id, r);
-                      if (id != FactoryCards::Panel) target({Focus::On::Button, id}, r);
-                  });
-    // "While you were away" (MenuPCIslandAway.h), in the middle of the picture above the strip
-    away.paint(p, c, t, view, safe, clear, focus.on == Focus::On::Button ? int(focus.n) : -1, keep, [&](int id, const QRectF& r) {
-        tappable(id, r);
-        if (id != AwayCard::Panel) target({Focus::On::Button, id}, r);
-    });
+                      if (id != k->panel()) target({Focus::On::Button, id}, r);
+                  }});
 
     // the pad's marker while a machine is placed: a ring, and whether it fits there
     if (factory.placing() && focus.on == Focus::On::Aim)
@@ -538,13 +501,10 @@ PcIsland::Asked PcIsland::lift(int id, QPointF at)
     if (was != Touch::Is::Tap) return Asked::Nothing;   // (a look around, or a carry whose Pokemon went: no tap)
     if (id == List) return Asked::List;   // (the list stops the island: the carry goes back)
     if (id == Leave) return Asked::Leave;
-    if (id >= CardDetails && id <= CardRelease) { cardAct(id); return Asked::Nothing; }
-    if (LandCard::owns(id)) { land.act(id, view); return Asked::Nothing; }   // (its panel's gaps: nothing)
-    if (FactoryCards::owns(id)) { factoryAct(id, false); return Asked::Nothing; }
-    if (AwayCard::owns(id)) { away.act(id, view); return Asked::Nothing; }   // (its panel's gaps: nothing)
+    if (IslandCard* k = owner(id)) { then(k->act(id, false, view), false); return Asked::Nothing; }   // (its panel's gaps: nothing)
     if (id == Build) { openBuild(); return Asked::Nothing; }
     if (isStrip(id)) { tapStrip(id - StripIds); return Asked::Nothing; }
-    if (id == CardPanel || id == StripPanel) return Asked::Nothing;   // (their gaps: nothing behind is tapped)
+    if (id == StripPanel) return Asked::Nothing;   // (its gaps: nothing behind is tapped)
     if (carry.is == Carry::Is::Held) { putDown(id, at); return Asked::Nothing; }
     // placing a machine: there (the picture's pick says the land's tile; a button or outside the
     // picture above the strip does nothing)
@@ -560,11 +520,8 @@ PcIsland::Asked PcIsland::lift(int id, QPointF at)
 
 void PcIsland::closeCards()
 {
-    card = -1;
-    land.close();
-    factory.close();
+    for (IslandCard* k : cards()) k->close();
     factory.stopPlacing();
-    away.close();
 }
 
 void PcIsland::openBuild()
@@ -573,11 +530,17 @@ void PcIsland::openBuild()
     factory.openBuild();
 }
 
-void PcIsland::factoryAct(int id, bool byPad)
+void PcIsland::then(const IslandCard::Then& next, bool byPad)
 {
-    if (factory.act(id, view) != FactoryCards::Acted::Placing) return;
-    focus = {};
-    if (byPad) aimAt(clearArea.center());
+    if (next.padLetGo) focus = {};
+    if (next.is == IslandCard::Then::Is::Carry)
+    {
+        QRectF at;
+        for (const PocketIsland::OnScreen& o : membersShown)
+            if (PcStore::memberKey(o.id) == next.key) at = o.rect;
+        if (takeUp(next.key, Carry::Is::Held) && byPad) aimAt(at.isEmpty() ? clearArea.center() : at.center());
+    }
+    else if (next.is == IslandCard::Then::Is::Placing && byPad) aimAt(clearArea.center());
 }
 
 bool PcIsland::pick(QPointF at, PickAsked::For why)
@@ -609,7 +572,7 @@ bool PcIsland::takeUp(int key, Carry::Is how)
     factory.stopPlacing();   // (one thing aimed at a time)
     for (const PocketIsland::OnScreen& o : membersShown)
         if (PcStore::memberKey(o.id) == key) carry.from = o.spot;
-    card = -1;
+    member.close();
     forgetCardPick();   // (a tap's card answering late would open mid-carry)
     return true;
 }
@@ -622,7 +585,7 @@ void PcIsland::hold(int key)
 void PcIsland::tapStrip(int row)
 {
     const int key = int(PcStore::PlaceParty) + row;
-    card = -1;
+    member.close();
     if (carry.is != Carry::Is::Held) { takeUp(key, Carry::Is::Held); return; }
     const int from = std::exchange(carry, Carry{}).key;
     if (from == key) return;   // (the same row again: put back)
@@ -636,7 +599,7 @@ void PcIsland::putDown(int id, QPointF at)
 {
     if (isStrip(id)) { carry.is = Carry::Is::Held; tapStrip(id - StripIds); return; }
     // on a button, a panel, the card, or outside the picture above the strip: back where it was
-    const bool ground = (id < 0 || id >= MemberIds) && clearArea.contains(at) && !cardShown.contains(at);
+    const bool ground = (id < 0 || id >= MemberIds) && clearArea.contains(at) && !member.shown().contains(at);
     if (!ground || !pick(at, PickAsked::For::Drop)) { putBack(); return; }
     carry.is = Carry::Is::Dropping;   // (after the pick: a pick puts back a put-down it replaces)
 }
@@ -645,7 +608,7 @@ std::vector<quint32> PcIsland::selectedIds() const
 {
     std::vector<quint32> ids;
     auto add = [&](int key) { if (PcStore::isMember(key)) ids.push_back(PcStore::memberId(key)); };
-    if (card >= 0) add(card);
+    if (member.open()) add(member.key());
     if (carry.is != Carry::Is::Nothing) add(carry.key);
     if (focus.on == Focus::On::Member) ids.push_back(quint32(focus.n));
     std::sort(ids.begin(), ids.end());
@@ -766,10 +729,7 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
     if (focus.on == Focus::On::Button)
     {
         const int id = int(focus.n);
-        if (LandCard::owns(id)) land.act(id, view);
-        else if (FactoryCards::owns(id)) factoryAct(id, true);
-        else if (AwayCard::owns(id)) away.act(id, view);
-        else if (card >= 0) { focus = {}; cardAct(id, true); }
+        if (IslandCard* k = owner(id)) then(k->act(id, true, view), true);
         return Asked::Nothing;
     }
     if (focus.on == Focus::On::Strip) { tapStrip(int(focus.n)); return Asked::Nothing; }
@@ -778,9 +738,8 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
     {
         forgetCardPick();   // (a tap's card answering late would replace this one)
         closeCards();
-        card = PcStore::memberKey(quint32(focus.n));
-        view.pick(card);
-        focus = {Focus::On::Button, CardDetails};   // (the card's buttons walked as usual)
+        member.openFor(PcStore::memberKey(quint32(focus.n)), view);
+        focus = {Focus::On::Button, MemberCard::Details};   // (the card's buttons walked as usual)
     }
     return Asked::Nothing;
 }
@@ -794,49 +753,17 @@ PcIsland::Asked PcIsland::back()
         focus = {};
         return Asked::Nothing;
     }
-    if (away.open())
+    // the cards from the top down: the first open one goes back a page or closes
+    const auto c = cards();
+    for (auto k = c.rbegin(); k != c.rend(); ++k)
     {
-        away.close();
-        focus = {};
-        return Asked::Nothing;
-    }
-    if (factory.back())
-    {
-        if (!factory.open()) focus = {};
-        return Asked::Nothing;
-    }
-    if (land.back())
-    {
-        if (!land.open()) focus = {};
-        return Asked::Nothing;
-    }
-    if (card >= 0)
-    {
-        if (focus.on == Focus::On::Button) focus = {Focus::On::Member, qint64(PcStore::memberId(card))};
-        card = -1;
+        const IslandCard::Went went = (*k)->back();
+        if (went.is == IslandCard::Went::Is::Nothing) continue;
+        if (went.is == IslandCard::Went::Is::Closed) focus = {};
+        else if (went.is == IslandCard::Went::Is::ClosedToMember && focus.on == Focus::On::Button) focus = {Focus::On::Member, went.member};
         return Asked::Nothing;
     }
     return Asked::Leave;
-}
-
-void PcIsland::cardAct(int id, bool byPad)
-{
-    if (card < 0) return;   // (no card shown: its buttons do nothing)
-    const Mon* m = view.picked();
-    if (!m) { card = -1; return; }
-    if (id == CardDetails) view.openWindow(Win::Details);
-    else if (id == CardMove)
-    {
-        // picked up on the island (put down by a tap, a drag or the pad's marker: 4b-4); moving
-        // to a Place by name stays on the List page
-        const int key = card;
-        QRectF at;
-        for (const PocketIsland::OnScreen& o : membersShown)
-            if (PcStore::memberKey(o.id) == key) at = o.rect;
-        if (takeUp(key, Carry::Is::Held) && byPad) aimAt(at.isEmpty() ? clearArea.center() : at.center());
-    }
-    else if (id == CardRelease) view.openWindow(Win::Release);   // (refused on an Egg: canOpen)
-    else if (id == CardParty) { const int key = std::exchange(card, -1); view.toParty(key); }
 }
 
 void PcIsland::wheel(int notches)
@@ -871,15 +798,16 @@ QJsonObject PcIsland::state() const
     for (quint32 id : a.faded) drawn.append(double(id));
     static const char* const ons[] = {"nothing", "member", "strip", "aim", "button", "control"};
     static const char* const carries[] = {"nothing", "held", "dragged", "dropping"};
-    return {{"area", RectJson(shownArea)}, {"controls", RectJson(shownControls)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
+    QJsonObject o{{"area", RectJson(shownArea)}, {"controls", RectJson(shownControls)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
             {"frames", a.frames}, {"members", members}, {"places", places}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"clear_rect", RectJson(clearArea)},
-            {"card", card}, {"card_rect", RectJson(cardShown)}, {"land_card", land.open() ? QJsonValue(land.state(view)) : QJsonValue()},
-            {"factory", factory.state(view)}, {"away", away.state(view)}, {"fits", factory.placing() ? QJsonValue(factory.fitWords(aimed)) : QJsonValue()}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
+            {"fits", factory.placing() ? QJsonValue(factory.fitWords(aimed)) : QJsonValue()}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
             {"poof_waiting", !landings.empty()}, {"aim", aim ? QJsonArray{aim->x(), aim->y()} : QJsonValue()},
             {"aimed", QJsonObject{{"member", double(aimed.member)}, {"own", aimed.own}, {"place", aimed.spot.place}, {"x", aimed.spot.x}, {"z", aimed.spot.z}}},
             {"swap_with", aimPlan.pair() ? double(aimPlan.with) : -1.0}, {"swap_drawn", ids(a.swap)}, {"marker_drawn", ground(a.marker)},
             {"poofs", ids(a.poofs)}, {"zoom", a.zoom}, {"zoom_min", a.zoomMin}, {"zoom_max", a.zoomMax}};
+    for (const IslandCard* k : cards()) k->stateInto(o, view);   // (card, card_rect, land_card, factory, away)
+    return o;
 }
 }  // namespace PcPage

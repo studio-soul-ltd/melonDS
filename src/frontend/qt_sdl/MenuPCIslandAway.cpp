@@ -32,11 +32,12 @@ QString AwayCard::AwayTime(qint64 seconds)
     return m ? QString("%1 h %2 min").arg(h).arg(m) : QString("%1 h").arg(h);
 }
 
-void AwayCard::tick(MenuHost& host, bool ready)
+void AwayCard::tick(const Tick& k)
 {
+    MenuHost& host = k.host;
     if (!asked)
     {
-        if (!ready) return;
+        if (!k.pictureReady) return;
         asked = true;
         info = host.storeAway();
         shows = info["due"].toBool();
@@ -59,20 +60,27 @@ std::vector<AwayCard::ButtonShown> AwayCard::buttons(const PcView& view) const
     return {{CollectAll, "Collect all", view.cratesHere() && items}, {Done, "OK", true}};
 }
 
-bool AwayCard::act(int id, PcView& view)
+IslandCard::Then AwayCard::act(int id, bool, PcView& view)
 {
-    if (!shows || id == Panel) return false;
+    if (!shows || id == Panel) return {};
     if (id == Done)
     {
         close();
-        return true;
+        return {};
     }
-    if (id != CollectAll) return false;
+    if (id != CollectAll) return {};
     const std::vector<ButtonShown> bs = buttons(view);
-    if (!bs.front().enabled) return false;
+    if (!bs.front().enabled) return {};
     view.bagMoves(CratePages::CollectAll(info["in_crates"].toArray()));
     close();
-    return true;
+    return {};
+}
+
+IslandCard::Went AwayCard::back()
+{
+    if (!shows) return {};
+    close();
+    return {Went::Is::Closed};
 }
 
 std::vector<AwayCard::Row> AwayCard::words(const PcView& view) const
@@ -95,9 +103,16 @@ std::vector<AwayCard::Row> AwayCard::words(const PcView& view) const
     return out;
 }
 
-void AwayCard::paint(QPainter& p, const Canvas& c, const Theme& t, const PcView& view, QRectF safe, QRectF clear, int focusedId,
-                     bool keep, const Tappable& tappable)
+void AwayCard::paint(const Paint& k)
 {
+    QPainter& p = k.p;
+    const Canvas& c = k.c;
+    const Theme& t = k.t;
+    const PcView& view = k.view;
+    const QRectF safe = k.safe, clear = k.clear;
+    const int focusedId = k.focusedId;
+    const bool keep = k.keep;
+    const Tappable& tappable = k.tappable;
     if (keep) { shownRect = QRectF(); buttonRects.clear(); }
     if (!shows) return;
     const qreal pad = c.u(Pad), w = std::min(c.u(CardW), safe.width()), line = c.u(Line);
