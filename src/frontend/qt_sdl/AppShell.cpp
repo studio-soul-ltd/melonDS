@@ -208,6 +208,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             stateVersion++;
         if (const int cry = affixScreens.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the card's flip)
         // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
+        moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
         moves.step(nds, routeDex.playerState(nds));
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
@@ -919,6 +920,12 @@ AppShell::AppShell()
 {
     // the Moves page for our party screen's "Moves" and the summary card's "Change moves" (Moves.h)
     menus.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
+    // the island card's new moves from work (the Pocket Dimension's "!": Moves.h, MenuPCIslandMember.h)
+    menus.storedMovesPage = [this](melonDS::u32 member, int pick) { moves.page.askStored(member, pick); };
+    menus.movesLearned = [this](const melonDS::u8* record, size_t len, int fromLevel) {
+        MovesMon m;
+        return moves.rom.readBytes(record, len, m) ? moves.rom.newMoves(m, fromLevel) : std::vector<int>{};
+    };
     affixScreens.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
 }
 

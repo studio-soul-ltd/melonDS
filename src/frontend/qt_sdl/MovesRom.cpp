@@ -52,14 +52,14 @@ int MovesRom::basePp(int move) const
     return GameData::Move(move, mi) ? mi.pp : 0;
 }
 
-bool MovesRom::readMon(NDS* nds, u32 record, int slot, MovesMon& m) const
+namespace
 {
-    DuoMon d;
-    if (!InRAM(record) || !GameData::Record(nds, record, d, true) || !d.species || d.egg) return false;
+// a decoded record's own fields into `m` (false: an egg or nothing)
+bool Fill(const MovesRom& rom, const DuoMon& d, MovesMon& m)
+{
+    if (!d.species || d.egg) return false;
     m.valid = true;
-    m.record = record;
     m.pid = d.pid;
-    m.slot = slot;
     m.species = d.species;
     m.form = d.form;
     m.level = d.level;
@@ -67,10 +67,38 @@ bool MovesRom::readMon(NDS* nds, u32 record, int slot, MovesMon& m) const
     if (m.name.isEmpty()) m.name = GameData::SpeciesNamed(d.species);
     for (int k = 0; k < 4; k++)
     {
-        const int base = basePp(d.moves[k]);
+        const int base = rom.basePp(d.moves[k]);
         m.known[k] = MoveKnown{d.moves[k], d.pp[k], base * (5 + d.pp_ups[k]) / 5};
     }
     return true;
+}
+}  // namespace
+
+bool MovesRom::readMon(NDS* nds, u32 record, int slot, MovesMon& m) const
+{
+    DuoMon d;
+    if (!InRAM(record) || !GameData::Record(nds, record, d, true) || !Fill(*this, d, m)) return false;
+    m.record = record;
+    m.slot = slot;
+    return true;
+}
+
+bool MovesRom::readBytes(const u8* bytes, size_t len, MovesMon& m) const
+{
+    DuoMon d;
+    return bytes && GameData::Decode(bytes, d, len) && Fill(*this, d, m);
+}
+
+std::vector<int> MovesRom::newMoves(const MovesMon& m, int fromLevel) const
+{
+    std::vector<MoveRow> rows = learnable(m, 0, 256);
+    std::vector<int> out;
+    // (learnable is newest first: walked back, lowest level first)
+    for (auto it = rows.rbegin(); it != rows.rend(); ++it)
+        if (it->from == 0 && it->level > fromLevel && it->level <= m.level && !m.knows(it->move)
+            && std::find(out.begin(), out.end(), it->move) == out.end())
+            out.push_back(it->move);
+    return out;
 }
 
 std::vector<MoveRow> MovesRom::learnable(const MovesMon& m, int pick, int max) const

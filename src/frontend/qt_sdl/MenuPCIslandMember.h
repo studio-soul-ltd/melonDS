@@ -7,6 +7,13 @@
     the page's picked one (PcView::pick): the card closes once the page's pick is gone (moved,
     released), and when the Pokemon is picked up. Move picks it up on the island (the island
     carries it: Then::Carry); Details and Release open the page's windows; To party sends it.
+
+    The "!" (Duotone docs/POCKET_DIMENSION.md Q19d, docs/MOVES_SCREEN.md "Pocket Dimension's
+    badge"): a Pokemon that came to new moves by levelling up from work shows "!" on the island
+    (PcIsland), and its card a primary button over the four, "New move: Smog" ("New moves: Smog
+    +1"), that opens the Moves page with the first picked (PcView::openNewMoves: its level-ups
+    seen, the "!" goes). Opened with no new moves, its level-ups are seen at once (nothing to
+    show).
 */
 #ifndef MENUPCISLANDMEMBER_H
 #define MENUPCISLANDMEMBER_H
@@ -23,8 +30,8 @@ class MemberCard final : public IslandCard
 public:
     // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
     // tapped), the four buttons
-    enum : int { Panel = 9, Details = 10, Party, Move, Release };
-    bool owns(int id) const override { return id >= Panel && id <= Release; }
+    enum : int { Panel = 9, Details = 10, Party, Move, Release, NewMoves };
+    bool owns(int id) const override { return id >= Panel && id <= NewMoves; }
     int panel() const override { return Panel; }
 
     bool open() const override { return card >= 0; }

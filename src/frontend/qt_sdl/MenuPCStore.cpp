@@ -27,6 +27,9 @@ StoreGrid::Polled StoreGrid::poll(MenuHost& host)
         {
             const bool was = shown;
             read(show ? host.storeView() : QJsonObject{});
+            // (what each one's level-ups brought: the ROM's learnsets, the shell's MovesRom)
+            for (auto& [id, sm] : members)
+                if (sm.unseenFrom) sm.newMoves = host.newMoves(sm.rec.data(), sm.rec.size(), sm.unseenFrom);
             out = shown != was ? Polled::Switched : Polled::Read;
         }
         revision = rev;
@@ -65,6 +68,7 @@ void StoreGrid::read(const QJsonObject& v)
         sm.place = o["place"].toInt();
         sm.arrival = arrival++;
         sm.rec = PcStore::unhex(o["mon"].toString());
+        sm.unseenFrom = o["unseen_from"].toInt();
         if (int(sm.rec.size()) != BoxedSize) continue;
         sm.mon = ReadMon(sm.rec.data(), false);
         members[u32(o["id"].toDouble())] = std::move(sm);
@@ -344,6 +348,30 @@ void StoreGrid::rememberSpots(PcSteps& steps, const std::vector<SpotOf>& spots) 
         all.append(QJsonObject{{"id", double(s.id)}, {"place", s.spot.place}, {"spot", s.spot.json()}});
     PcStore::Step st;
     st.change = {{"do", "spots"}, {"spots", all}};
+    st.quiet = true;
+    steps.step(std::move(st));
+}
+
+const std::vector<int>& StoreGrid::newMoves(int key) const
+{
+    static const std::vector<int> none;
+    if (!PcStore::isMember(key)) return none;
+    const auto it = members.find(PcStore::memberId(key));
+    return it == members.end() ? none : it->second.newMoves;
+}
+
+bool StoreGrid::unseen(int key) const
+{
+    if (!PcStore::isMember(key)) return false;
+    const auto it = members.find(PcStore::memberId(key));
+    return it != members.end() && it->second.unseenFrom > 0;
+}
+
+void StoreGrid::seen(PcSteps& steps, int key) const
+{
+    if (!unseen(key)) return;
+    PcStore::Step st;
+    st.change = {{"do", "seen"}, {"id", double(PcStore::memberId(key))}};
     st.quiet = true;
     steps.step(std::move(st));
 }

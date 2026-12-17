@@ -53,7 +53,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
     // the title: "Party › Pignite ›  Moves", the hint, Close
     const qreal L = px0 + 24;   // the left column's x (units)
     Font(p, c, 13);
-    const QString crumb = QString::fromUtf8("Party › %1 ›").arg(who.name);
+    const QString crumb = QString::fromUtf8(who.stored ? "Pocket Dimension › %1 ›" : "Party › %1 ›").arg(who.name);
     const qreal cw = QFontMetricsF(p.font()).horizontalAdvance(crumb);
     Text(p, at(L, 30, 400, 40), Qt::AlignLeft | Qt::AlignVCenter, crumb, t.textDim);
     Font(p, c, 26);
@@ -79,7 +79,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
     Font(p, c, 20);
     Text(p, at(L + 60, 84, colW - 60, 26), Qt::AlignLeft | Qt::AlignVCenter, QString("%1  Lv. %2").arg(who.name).arg(who.level), t.text);
     Font(p, c, 12);
-    Text(p, at(L + 60, 110, colW - 60, 22), Qt::AlignLeft | Qt::AlignVCenter, QString("Slot %1 of your party").arg(who.slot + 1), t.textDim);
+    Text(p, at(L + 60, 110, colW - 60, 22), Qt::AlignLeft | Qt::AlignVCenter, who.stored ? QString("In the Pocket Dimension") : QString("Slot %1 of your party").arg(who.slot + 1), t.textDim);
     Font(p, c, 11);
     Text(p, at(L, 142, colW, 20), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("KNOWS · PICK A SLOT"), t.textDim);
     for (int i = 0; i < 4; i++)

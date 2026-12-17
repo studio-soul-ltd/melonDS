@@ -153,6 +153,9 @@ public:
     void stopClearing(QPoint tile) override { storeGrid.stopClearing(steps, tile); }
     void factory(const PcStore::FactoryOrder& order) override { storeGrid.factory(steps, order, message); }
     void fitTipSeen(bool never) override { storeGrid.fitTipSeen(steps, never); }
+    const std::vector<int>& newMoves(int key) const override { return storeGrid.newMoves(key); }
+    void levelUpsSeen(int key) override { storeGrid.seen(steps, key); }
+    bool openNewMoves(int key, int move) override;
     bool cratesHere() const override { return byKey && storeGrid.islandOpen(); }
     const std::vector<std::pair<int, int>>& bagForCrates() const override { return game.forCrates; }
     void bagMoves(const std::vector<BagMove>& moves) override { steps.bag(moves); }
@@ -283,6 +286,9 @@ private:
     std::vector<std::pair<int, int>> bagItems;
     u32 bag = 0, playerInfo = 0, serial = 0xFFFFFFFF, lastChanges = 0;
     QString playerName, message, doneLine;
+    // the Moves page for a stored Pokemon, asked by openNewMoves and opened by the next tick (it
+    // needs the host); member 0: none
+    struct MovesWanted { u32 member = 0; int move = 0; } movesWanted;
     bool dirty = true, redrawWanted = false;
     int refresh = 0;
     int selected = -1, held = -1, focus = HitCell;

@@ -116,6 +116,14 @@ public:
     // the "isn't a good fit" heads-up was shown, or (`never`) Don't tell me again: the store
     // counts it (the fit piece, D1; StoreGrid::fitTipSeen)
     virtual void fitTipSeen(bool never) = 0;
+    // the Pocket Dimension's "!" (Q19d, the island's Pokemon card): the moves a stored Pokemon came
+    // to by levelling up from work and doesn't know, lowest level first (StoreGrid::newMoves;
+    // empty: none, or nothing new); the player looked at its level-ups (the store's "seen": the
+    // "!" goes); the Moves page opened for it, its cursor on `move` (seen too; refused while a
+    // step reads or changes it: its record would be a stale copy, `false` and the page says so)
+    virtual const std::vector<int>& newMoves(int key) const = 0;
+    virtual void levelUpsSeen(int key) = 0;
+    virtual bool openNewMoves(int key, int move) = 0;
     // the island's Crate Terminal (Pocket 4c-3b branch 2): whether things may be taken out of the
     // Crates or put in here (the player's own island, opened by the Pocket Key: Answers 11 and
     // 13; a PC's Island button, or a visit, only looks); the Bag's items the Crates take, (item,

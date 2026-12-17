@@ -3,6 +3,7 @@
 */
 #include "MenuPCIslandMember.h"
 
+#include <QJsonArray>
 #include <algorithm>
 #include <utility>
 
@@ -26,7 +27,19 @@ void MemberCard::openFor(int key, PcView& view)
 {
     card = key;
     view.pick(card);
+    // (levelled up from work with no new move: nothing more to show, its level-ups are seen)
+    if (view.newMoves(card).empty()) view.levelUpsSeen(card);
 }
+
+namespace
+{
+// the new-move button's words: "New move: Smog", "New moves: Smog +2"
+QString NewMovesLabel(const std::vector<int>& moves)
+{
+    const QString first = PcDb::named(GameData::MoveName(moves.front()), QString("Move %1").arg(moves.front()));
+    return moves.size() == 1 ? QString("New move: %1").arg(first) : QString("New moves: %1 +%2").arg(first).arg(moves.size() - 1);
+}
+}  // namespace
 
 bool MemberCard::openOn(const PocketIsland::Under& under, QPointF, PcView& view)
 {
@@ -53,7 +66,10 @@ void MemberCard::paint(const Paint& k)
     for (const PocketIsland::OnScreen& o : k.members)
         if (PcStore::memberKey(o.id) == card) at = k.toPage.mapRect(o.rect);
     if (at.isEmpty()) at = QRectF(k.clear.center(), QSizeF(1, 1));   // (off screen: in the middle)
-    const QSizeF size(c.u(CardW), c.u(CardH));
+    const std::vector<int>& learned = k.view.newMoves(card);
+    const qreal bh = c.u(c.phone ? 44 : 36);
+    const qreal extra = learned.empty() ? 0 : bh + c.u(8);   // (the new-move button's row)
+    const QSizeF size(c.u(CardW), c.u(CardH) + extra);
     const qreal x = at.right() + c.u(CardGap) + size.width() <= k.safe.right() ? at.right() + c.u(CardGap) : at.left() - c.u(CardGap) - size.width();
     const QRectF r(std::clamp(x, k.safe.left(), k.safe.right() - size.width()),
                    std::clamp(at.center().y() - size.height() / 2, k.clear.top(), std::max(k.clear.top(), k.strip.top() - size.height())),
@@ -62,8 +78,13 @@ void MemberCard::paint(const Paint& k)
     MenuStyle::Panel(p, c, r, t);
     k.tappable(Panel, r);
     const QRectF in = r.adjusted(c.u(14), c.u(12), -c.u(14), -c.u(12));
-    const qreal bh = c.u(c.phone ? 44 : 36);
-    PaintMonShort(p, c, t, QRectF(in.left(), in.top(), in.width(), in.height() - 2 * bh - c.u(16)), *m);
+    PaintMonShort(p, c, t, QRectF(in.left(), in.top(), in.width(), in.height() - 2 * bh - c.u(16) - extra), *m);
+    if (!learned.empty())
+    {
+        const QRectF b(in.left(), in.bottom() - 3 * bh - 2 * c.u(8), in.width(), bh);
+        Button(p, c, b, t, NewMovesLabel(learned), true, k.focusedId == NewMoves, true, c.phone ? 15 : 13);
+        k.tappable(NewMoves, b);
+    }
     const qreal bw = (in.width() - c.u(8)) / 2;
     const struct { int id; QString label; bool enabled; } buttons[4] = {
         {Details, "Details", true},
@@ -95,6 +116,11 @@ IslandCard::Then MemberCard::act(int id, bool byPad, PcView& view)
         then.key = card;
     }
     else if (id == Release) view.openWindow(Win::Release);   // (refused on an Egg: canOpen)
+    else if (id == NewMoves)
+    {
+        const std::vector<int>& learned = view.newMoves(card);
+        if (!learned.empty()) view.openNewMoves(card, learned.front());
+    }
     else if (id == Party) { const int key = std::exchange(card, -1); view.toParty(key); }
     return then;
 }
@@ -107,9 +133,12 @@ IslandCard::Went MemberCard::back()
     return {Went::Is::ClosedToMember, member};
 }
 
-void MemberCard::stateInto(QJsonObject& into, const PcView&) const
+void MemberCard::stateInto(QJsonObject& into, const PcView& view) const
 {
     into["card"] = card;
     into["card_rect"] = RectJson(shownRect);
+    QJsonArray learned;
+    for (int mv : card >= 0 ? view.newMoves(card) : std::vector<int>{}) learned.append(mv);
+    into["card_new_moves"] = learned;   // (the new-move button's moves; empty: no button)
 }
 }  // namespace PcPage

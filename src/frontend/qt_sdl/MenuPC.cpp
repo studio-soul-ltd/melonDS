@@ -7,6 +7,8 @@
 #include "GameBag.h"
 #include "NDSCart.h"
 
+#include <utility>
+
 namespace PcScreen
 {
 bool MenuPC::read(const MenuReader& r)
@@ -121,6 +123,12 @@ void MenuPC::tick(MenuHost& host)
         leaving = true;
         host.answer(IronMailbox::Menu::CmdClose);
         return;
+    }
+    // the Moves page asked for a stored Pokemon (the island's "!": openNewMoves)
+    if (movesWanted.member)
+    {
+        const MovesWanted w = std::exchange(movesWanted, {});
+        host.openStoredMoves(w.member, w.move);
     }
     // a step's game half went through: its store half (MenuPCSteps.h), then the store again
     if (auto d = steps.finishConfirmed(host, storeGrid, game)) stepEnded(*d);
@@ -288,6 +296,20 @@ void MenuPC::moveTo(int from, int to)
     if (!grid().move(steps, from, to, doneLine, message)) { doneLine.clear(); return; }
     // the one moved stays picked where it lands (into an empty party row: the party's end)
     selected = isParty(to) && !other ? int(PlaceParty) + std::min(isParty(from) ? game.leftCount - 1 : game.leftCount, 5) : to;
+}
+
+bool MenuPC::openNewMoves(int key, int move)
+{
+    const Mon* m = monAt(key);
+    if (!m || !PcStore::isMember(key)) return false;
+    if (steps.touching(PcStore::memberId(key)))
+    {
+        message = QString("%1 is still on its way.").arg(monName(*m));
+        return false;
+    }
+    storeGrid.seen(steps, key);
+    movesWanted = {PcStore::memberId(key), move};   // (opened by the next tick: the host's)
+    return true;
 }
 
 void MenuPC::placeAt(int key, PlaceSpot spot)

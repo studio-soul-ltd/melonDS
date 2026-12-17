@@ -108,7 +108,7 @@ public:
     static bool isStrip(int id) { return id >= StripIds && id < StripIds + 6; }
     // the island's hit ids kept apart, in order: its buttons, the Pokemon's card's, the strip's,
     // the land card's, the factory's, the away card's, then the Pokemon on screen
-    static_assert(Build < MemberCard::Panel && MemberCard::Release < StripPanel, "the Pokemon's card's ids sit between the buttons and the strip");
+    static_assert(Build < MemberCard::Panel && MemberCard::NewMoves < StripPanel, "the Pokemon's card's ids sit between the buttons and the strip");
     static_assert(StripIds + 6 <= LandCard::Panel, "the strip's ids end before the land card's");
     static_assert(LandCard::Back < FactoryCards::Panel, "the land card's ids end before the factory's");
     static_assert(FactoryCards::CrateConfirm < AwayCard::Panel, "the factory's ids end before the away card's");
@@ -179,7 +179,8 @@ public:
     // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
     // "member" / "strip" / "aim" / "button" / "control"), n}, marked (the card's button drawn as
-    // the pad's focus: only while the pad shows; -1: none), clear_rect (the picture above the strip),
+    // the pad's focus: only while the pad shows; -1: none), badges (the member ids drawn with the
+    // "!": new moves from work), clear_rect (the picture above the strip),
     // card, card_rect, land_card (LandCard::state, null when closed), factory (FactoryCards::state),
     // away (AwayCard::state: the "While you were away" card),
     // fits (while a machine is placed by the pad: the words beside the marker), selected, selected_drawn,
@@ -360,6 +361,7 @@ private:
     std::array<QRectF, 6> stripShown;    // the strip's rows
     std::vector<Target> targets;         // the pad's
     int markedShown = -1;                // the card's button marked as the pad's focus (-1: none)
+    std::vector<quint32> badgesShown;    // the Pokemon drawn with the "!" (their member ids)
 };
 }  // namespace PcPage
 

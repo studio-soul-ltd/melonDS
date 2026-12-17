@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "GameData.h"
+#include "PocketKeeper.h"
 #include "duo_engine.h"
 
 using namespace melonDS;
@@ -47,17 +48,30 @@ void MovesPage::step(NDS* nds, bool offerOpen)
     {
         Request a = request;
         request.want = false;
-        if (!a.record)
-            if (const u32 party = MovesRom::FindParty(nds)) a.record = MovesRom::PartyRecord(party, a.slot);
         MovesMon m;
-        if (!offerOpen && !battle && rom.readMon(nds, a.record, a.slot, m)) open(m, a.pick);
+        bool found = false;
+        if (a.member)
+        {
+            const std::vector<u8> rec = storedRecord(nds, a.member);
+            found = rom.readBytes(rec.data(), rec.size(), m);
+            m.stored = true;
+            m.member = a.member;
+        }
+        else
+        {
+            if (!a.record)
+                if (const u32 party = MovesRom::FindParty(nds)) a.record = MovesRom::PartyRecord(party, a.slot);
+            found = rom.readMon(nds, a.record, a.slot, m);
+        }
+        if (!offerOpen && !battle && found) open(m, a.pick);
     }
     if (!isOpen) return;
     if (offerOpen || battle) { close(); return; }
     applySwaps(nds);
-    // the record as it is now (PP used meanwhile, our writes): the same Pokemon only
+    // the record as it is now (PP used meanwhile, our writes): the same Pokemon only (a stored
+    // one changes only by our writes: applySwaps reads it again)
     MovesMon m;
-    if (rom.readMon(nds, who.record, who.slot, m) && m.pid == who.pid)
+    if (!who.stored && reread(nds, m))
     {
         bool same = true;
         for (int k = 0; k < 4; k++) same = same && m.known[k].move == who.known[k].move && m.known[k].pp == who.known[k].pp;
@@ -65,18 +79,62 @@ void MovesPage::step(NDS* nds, bool offerOpen)
     }
 }
 
+std::vector<u8> MovesPage::storedRecord(NDS* nds, u32 member) const
+{
+    if (!keeper) return {};
+    for (const auto& mv : keeper->pcView(nds)["members"].toArray())
+    {
+        const QJsonObject o = mv.toObject();
+        if (u32(o["id"].toDouble()) != member) continue;
+        const QByteArray b = QByteArray::fromHex(o["mon"].toString().toLatin1());
+        return std::vector<u8>(b.begin(), b.end());
+    }
+    return {};
+}
+
+int MovesPage::writeMove(NDS* nds, int slot, int move, int pp)
+{
+    if (!who.stored)
+    {
+        // every copy in main RAM (GameData::RewriteRecord)
+        int was = -1;
+        const int copies = GameData::RewriteRecord(nds, who.record, who.pid, [&](const u8*, u8* neu) {
+            was = duo_record_set_move(neu, GameData::BoxRecordSize, slot, u16(move), u8(pp));
+            return was >= 0;
+        });
+        return copies ? was : -1;
+    }
+    // the store's record, as it is now (the PC page may have changed its item or markings)
+    std::vector<u8> rec = storedRecord(nds, who.member);
+    if (rec.size() != size_t(GameData::BoxRecordSize) || !keeper) return -1;
+    const int was = duo_record_set_move(rec.data(), rec.size(), slot, u16(move), u8(pp));
+    if (was < 0) return -1;
+    const QString hex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(rec.data()), int(rec.size())).toHex());
+    const QJsonObject answer = keeper->pcChange(QJsonObject{{"do", "set"}, {"id", double(who.member)}, {"mon", hex}});
+    return answer["ok"].toBool() ? was : -1;
+}
+
+bool MovesPage::reread(NDS* nds, MovesMon& m) const
+{
+    if (who.stored)
+    {
+        const std::vector<u8> rec = storedRecord(nds, who.member);
+        if (!rom.readBytes(rec.data(), rec.size(), m) || m.pid != who.pid) return false;
+        m.stored = true;
+        m.member = who.member;
+        return true;
+    }
+    return rom.readMon(nds, who.record, who.slot, m) && m.pid == who.pid;
+}
+
 void MovesPage::applySwaps(NDS* nds)
 {
     for (const auto& sw : swaps)
     {
         const int slot = sw.first, move = sw.second;
-        // (the move's slot with full PP, no PP Ups; every copy in main RAM: GameData::RewriteRecord)
-        int was = -1;
-        const int copies = GameData::RewriteRecord(nds, who.record, who.pid, [&](const u8*, u8* neu) {
-            was = duo_record_set_move(neu, GameData::BoxRecordSize, slot, u16(move), u8(std::min(255, rom.basePp(move))));
-            return was >= 0;
-        });
-        if (copies)
+        // (the move's slot with full PP, no PP Ups)
+        const int was = writeMove(nds, slot, move, std::min(255, rom.basePp(move)));
+        if (was >= 0)
         {
             writes++;
             toast = was ? QString("%1 forgot %2 and learned %3.").arg(who.name, GameData::MoveName(was), GameData::MoveName(move))
@@ -85,7 +143,7 @@ void MovesPage::applySwaps(NDS* nds)
         else { writeFails++; toast = "Couldn't change it here."; }
         toastAt = host.clock().nowMs();
         MovesMon m;
-        if (rom.readMon(nds, who.record, who.slot, m)) who = m;
+        if (reread(nds, m)) who = m;
         ver++;
     }
     swaps.clear();
@@ -199,6 +257,7 @@ void MovesPage::addState(QJsonObject& o) const
     o["writes"] = writes;
     o["write_fails"] = writeFails;
     o["ids"] = QJsonObject{{"slot", HitSlot}, {"close", HitClose}, {"row", HitRow}};   // (tests read them)
+    o["stored"] = who.stored ? QJsonValue(double(who.member)) : QJsonValue();   // (a stored Pokemon's member id; null: the party's)
 }
 
 QJsonArray MovesPage::hitsJson() const
@@ -211,7 +270,13 @@ QJsonArray MovesPage::hitsJson() const
 QString MovesPage::act(const QJsonObject& a)
 {
     const QString what = a["act"].toString();
-    if (what == "anytime") { ask(0, std::clamp(a["slot"].toInt(0), 0, 5)); return {}; }
+    if (what == "anytime")
+    {
+        // {"slot": n} a party Pokemon; {"member": id, "pick": move} a stored one (the island's "!")
+        if (a.contains("member")) askStored(u32(a["member"].toDouble()), a["pick"].toInt());
+        else ask(0, std::clamp(a["slot"].toInt(0), 0, 5));
+        return {};
+    }
     if (what == "pad") { padUsed = a["on"].toBool(true); ver++; return {}; }
     if (!isOpen) return "not open";
     if (what == "pick") { slotPick = std::clamp(a["slot"].toInt(), 0, 3); zone = 0; ver++; return {}; }

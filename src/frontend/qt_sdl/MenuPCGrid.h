@@ -189,6 +189,15 @@ public:
     // store's {"do":"fit_tip_seen"}: refused only while the store can't be written, and then
     // shown again later)
     void fitTipSeen(PcSteps& steps, bool never) const;
+    // ---- the "!" (Q19d): what a stored Pokemon's level-ups from work brought, not looked at yet
+    // the moves it came to and doesn't know, lowest level first (MenuHost::newMoves, worked out
+    // when the store is read); empty: none, or not a stored Pokemon
+    const std::vector<int>& newMoves(int key) const;
+    // it levelled up from work since the player last looked (the store's unseen_from)
+    bool unseen(int key) const;
+    // the player looked: the store's {"do":"seen"}, quietly (refused only while the store can't
+    // be written: the "!" then stays)
+    void seen(PcSteps& steps, int key) const;
 
     // ---- the Place a key lives in, its room, its name
     int placeOfKey(int key) const;
@@ -206,7 +215,8 @@ public:
     QJsonObject state(const std::function<QJsonObject(const Mon&)>& monJson) const;
 
 private:
-    struct StoreMon { Mon mon; int place = 0, arrival = 0; std::vector<u8> rec; };
+    // (unseenFrom: the store's unseen_from, 0 none; newMoves: what it brought, MenuHost::newMoves)
+    struct StoreMon { Mon mon; int place = 0, arrival = 0, unseenFrom = 0; std::vector<u8> rec; std::vector<int> newMoves; };
     void read(const QJsonObject& view);
     void buildPages();
     const PcStore::Page* page_() const { return curPage < int(pages.size()) ? &pages[curPage] : nullptr; }

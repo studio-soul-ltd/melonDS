@@ -25,6 +25,23 @@ namespace PcPage
 {
 namespace
 {
+// the "!" (a Pokemon's new moves from work): its radius, units
+constexpr qreal BadgeR = 11;
+
+// The "!" centred on `at`: the player's solid colour, its dark edge, the "!" in the text on it
+void PaintNewMovesBadge(QPainter& p, const Canvas& c, const Theme& t, QPointF at)
+{
+    const qreal r = c.u(BadgeR);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(t.edge, c.u(2)));
+    p.setBrush(t.primary);
+    p.drawEllipse(at, r, r);
+    Font(p, c, 15);
+    Text(p, QRectF(at.x() - r, at.y() - r, 2 * r, 2 * r), Qt::AlignCenter, "!", t.onAccent);
+    p.restore();
+}
+
 // a wheel notch's zoom (nearer: > 1)
 constexpr float NotchZoom = 1.15f;
 // the strip: a row's size (units; phone, else), the gap between rows and from the bottom
@@ -343,6 +360,16 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
         tappable(MemberIds + int(&o - a.members.data()), r);
         const Focus f{Focus::On::Member, qint64(o.id)};
         target(f, r);   // (its selection is the island's own outline: selectedIds())
+    }
+    // the "!" over a Pokemon that came to new moves from work (Q19d: its card offers them;
+    // MenuPCIslandMember.h), at its picture's top right, under the cards
+    if (keep) badgesShown.clear();
+    for (const PocketIsland::OnScreen& o : a.members)
+    {
+        const QRectF r = fit.mapRect(o.rect) & clear;
+        if (r.isEmpty() || view.newMoves(PcStore::memberKey(o.id)).empty()) continue;
+        PaintNewMovesBadge(p, c, t, QPointF(r.right() - c.u(BadgeR), r.top() + c.u(BadgeR)));
+        if (keep) badgesShown.push_back(o.id);
     }
     // (while one is carried, the island marks where it would go: the blue pair, or the ring on
     // the ground, duo_island_swap / duo_island_marker from tick(); nothing is boxed)
@@ -809,7 +836,7 @@ QJsonObject PcIsland::state() const
     QJsonObject o{{"area", RectJson(shownArea)}, {"controls", RectJson(shownControls)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
             {"frames", a.frames}, {"members", members}, {"places", places}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
-            {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"marked", markedShown}, {"clear_rect", RectJson(clearArea)},
+            {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"marked", markedShown}, {"badges", ids(badgesShown)}, {"clear_rect", RectJson(clearArea)},
             {"fits", factory.placing() ? QJsonValue(factory.fitWords(aimed)) : QJsonValue()}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},
             {"poof_waiting", !landings.empty()}, {"aim", aim ? QJsonArray{aim->x(), aim->y()} : QJsonValue()},
             {"aimed", QJsonObject{{"member", double(aimed.member)}, {"own", aimed.own}, {"place", aimed.spot.place}, {"x", aimed.spot.x}, {"z", aimed.spot.z}}},

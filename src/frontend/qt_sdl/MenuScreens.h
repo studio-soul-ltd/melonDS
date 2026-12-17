@@ -304,6 +304,17 @@ public:
     // The Moves page (MovesPage.h, an App screen of the shell's) over this screen for the party
     // record at `record`, its place `slot` (our party screen's "Moves")
     virtual void openMovesPage(melonDS::u32 record, int slot) { (void)record; (void)slot; }
+    // The same for a Pokemon in the Pocket Dimension's store (its member id), its cursor on the
+    // move `pick` (the island card's new move from work: the "!", POCKET_DIMENSION.md Q19d)
+    virtual void openStoredMoves(melonDS::u32 member, int pick) { (void)member; (void)pick; }
+    // The moves a Pokemon (its record: 136 or 220 bytes) came to by levelling up from `fromLevel`
+    // and doesn't know, lowest level first (MovesRom::newMoves; empty without the ROM's files).
+    // Any thread holding the shell's lock.
+    virtual std::vector<int> newMoves(const melonDS::u8* record, size_t len, int fromLevel)
+    {
+        (void)record; (void)len; (void)fromLevel;
+        return {};
+    }
     // The X menu beside the player (docs/MENUS.md "The X menu beside the player"): how far the X
     // menu's list has slid in (0 out .. 1 in, eased in real time: it slides in when the X menu
     // comes up, out when it closes or Save is chosen; the X menu draws itself at that place)
@@ -480,6 +491,13 @@ public:
     void tapGame(int x, int y) override { tapX = x; tapY = y; tapFrames = 9; }
     void openMovesPage(melonDS::u32 record, int slot) override { if (movesPage) movesPage(record, slot); }
     std::function<void(melonDS::u32, int)> movesPage;   // AppShell sets it: its Moves page's ask()
+    void openStoredMoves(melonDS::u32 member, int pick) override { if (storedMovesPage) storedMovesPage(member, pick); }
+    std::function<void(melonDS::u32, int)> storedMovesPage;   // AppShell sets it: its Moves page's askStored()
+    std::vector<int> newMoves(const melonDS::u8* record, size_t len, int fromLevel) override
+    {
+        return movesLearned ? movesLearned(record, len, fromLevel) : std::vector<int>{};
+    }
+    std::function<std::vector<int>(const melonDS::u8*, size_t, int)> movesLearned;   // AppShell sets it: its MovesRom's newMoves
     bool isEnabled() const { return enabled; }
 
     // MenuHost

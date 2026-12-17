@@ -32,6 +32,10 @@ struct MovesMon
 {
     bool valid = false;
     melonDS::u32 record = 0, pid = 0;   // its party record (main RAM), its PID (the record is still it)
+    // a Pokemon in the Pocket Dimension's store instead (its member id; `record` and `slot` unused):
+    // the Moves page opened from the island's "!" (MovesPage::askStored)
+    bool stored = false;
+    melonDS::u32 member = 0;
     int slot = 0, species = 0, form = 0, level = 0;
     QString name;
     MoveKnown known[4];
@@ -57,8 +61,16 @@ public:
     int basePp(int move) const;
     // the record at `record` (party place `slot`); false = not a Pokemon (an egg, no record)
     bool readMon(melonDS::NDS* nds, melonDS::u32 record, int slot, MovesMon& m) const;
+    // a record held outside main RAM (a stored Pokemon's 136 bytes, or a party record's 220); false
+    // as readMon. Only the Pokemon's own fields are set: who holds it is the caller's.
+    bool readBytes(const melonDS::u8* bytes, size_t len, MovesMon& m) const;
     // "Can learn" for `m`, newest first, at most `max` rows; `pick` (a move, 0 none) goes first
     std::vector<MoveRow> learnable(const MovesMon& m, int pick, int max) const;
+    // The moves `m` came to by levelling from `fromLevel` up to its level and doesn't know: its
+    // own level-up moves above fromLevel, lowest level first (the Pocket Dimension's "!": Q19d;
+    // an earlier evolution's moves and those on evolving aren't learned by levelling). Empty
+    // without the ROM's files.
+    std::vector<int> newMoves(const MovesMon& m, int fromLevel) const;
 
 private:
     const melonDS::u8* rom = nullptr;
