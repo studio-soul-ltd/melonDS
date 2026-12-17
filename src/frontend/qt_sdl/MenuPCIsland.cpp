@@ -506,7 +506,7 @@ PcIsland::Asked PcIsland::lift(int id, QPointF at)
     if (was != Touch::Is::Tap) return Asked::Nothing;   // (a look around, or a carry whose Pokemon went: no tap)
     if (id == List) return Asked::List;   // (the list stops the island: the carry goes back)
     if (id == Leave) return Asked::Leave;
-    if (IslandCard* k = owner(id)) { then(k->act(id, false, view), false); return Asked::Nothing; }   // (its panel's gaps: nothing)
+    if (IslandCard* k = owner(id)) { doNext(k->act(id, false, view), false); return Asked::Nothing; }   // (its panel's gaps: nothing)
     if (id == Build) { openBuild(); return Asked::Nothing; }
     if (isStrip(id)) { tapStrip(id - StripIds); return Asked::Nothing; }
     if (id == StripPanel) return Asked::Nothing;   // (its gaps: nothing behind is tapped)
@@ -535,9 +535,9 @@ void PcIsland::openBuild()
     factory.openBuild();
 }
 
-void PcIsland::then(const IslandCard::Then& next, bool byPad)
+void PcIsland::doNext(const IslandCard::Then& next, bool byPad)
 {
-    if (next.padLetGo) focus = {};
+    if (next.focusLetGo) focus = {};
     if (next.is == IslandCard::Then::Is::Carry)
     {
         QRectF at;
@@ -734,7 +734,7 @@ PcIsland::Asked PcIsland::pad(const MenuPad& pd, bool first)
     if (focus.on == Focus::On::Button)
     {
         const int id = int(focus.n);
-        if (IslandCard* k = owner(id)) then(k->act(id, true, view), true);
+        if (IslandCard* k = owner(id)) doNext(k->act(id, true, view), true);
         return Asked::Nothing;
     }
     if (focus.on == Focus::On::Strip) { tapStrip(int(focus.n)); return Asked::Nothing; }

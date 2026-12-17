@@ -83,12 +83,13 @@ public:
 
     // What a tap (or A) on one of a card's ids asks of the island next: nothing; a Pokemon picked
     // up (`key`: held; with A, the pad's marker shown at it); placing began (with A, the pad's
-    // marker shown in the middle). `padLetGo`: first, the pad's focus leaves the card's buttons
+    // marker shown in the middle). `focusLetGo`: first, the pad's focus leaves the card's buttons,
+    // whatever acted (a tap or A: the factory lets it go on placing either way)
     struct Then
     {
         enum class Is { Nothing, Carry, Placing } is = Is::Nothing;
         int key = -1;
-        bool padLetGo = false;
+        bool focusLetGo = false;
     };
 
     // What B did: nothing open (the next card is asked); a page back (the card stays open);

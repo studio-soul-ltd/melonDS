@@ -248,9 +248,9 @@ private:
     static std::array<K*, sizeof...(Card)> listOf(Card&... k) { return {&k...}; }
     // the card that owns hit id `id` (null: none)
     IslandCard* owner(int id);
-    // what a card's button (a tap, `byPad`: A) asks next: the pad's focus let go, a Pokemon
-    // picked up, placing begun (with A, the pad's marker shown at once)
-    void then(const IslandCard::Then& next, bool byPad);
+    // carries out what a card's button (a tap, `byPad`: A) asked next (its act()'s Then): the
+    // pad's focus let go, a Pokemon picked up, placing begun (with A, the pad's marker shown at once)
+    void doNext(const IslandCard::Then& next, bool byPad);
     // what is under `at`, for a card or a put-down (tick() acts on its answer); a newer pick
     // replaces an older one (a put-down it replaces is put back). false: nothing asked (no
     // island, or no picture yet: a tap then would be answered seconds later)

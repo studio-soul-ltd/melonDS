@@ -84,7 +84,7 @@ IslandCard::Then MemberCard::act(int id, bool byPad, PcView& view)
 {
     if (id == Panel || card < 0) return {};   // (its panel's gaps; no card shown: its buttons do nothing)
     Then then;
-    then.padLetGo = byPad;
+    then.focusLetGo = byPad;
     if (!view.picked()) { card = -1; return then; }
     if (id == Details) view.openWindow(Win::Details);
     else if (id == Move)

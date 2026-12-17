@@ -550,7 +550,7 @@ IslandCard::Then FactoryCards::act(int id, bool, PcView& view)
     if (press(id, view) != Acted::Placing) return {};
     Then then;
     then.is = Then::Is::Placing;
-    then.padLetGo = true;
+    then.focusLetGo = true;
     return then;
 }
 
