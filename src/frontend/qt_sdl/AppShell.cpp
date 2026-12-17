@@ -61,6 +61,7 @@ void AppShell::forgetGame()
 {
     std::lock_guard<std::mutex> lock(mutex);
     forgetPlayBits();
+    coop.forgetGame();   // the last save's level cap (the screens' cap line)
 }
 
 void AppShell::forgetPlayBits()

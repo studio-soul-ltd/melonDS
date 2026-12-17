@@ -71,6 +71,17 @@ inline QString ItemName(int id) { return Text(DUO_TEXT_ITEM, id); }
 inline QString AbilityName(int id) { return Text(DUO_TEXT_ABILITY, id); }
 inline QString TypeName(int id) { return Text(DUO_TEXT_TYPE, id); }
 
+// The level cap now, for every screen that shows it (Duotone card zds40j8i): the game's
+// IronLevelCap() once published (`gameCap` > 0: GameFacts::levelCap; 100 = none, the new-game
+// setting off or the Champion beaten), else the L line for `badges` badges (battle_data.tsv through
+// the game data reader; 0 = unknown). `leader`: the trainer that L line names (0 = none).
+inline int LevelCapNow(int gameCap, int badges, uint32_t* leader = nullptr)
+{
+    if (leader) *leader = 0;
+    const int line = badges < 0 || badges > 255 ? 0 : duo_data_level_cap(melonDS::u8(badges), leader);
+    return gameCap > 0 ? gameCap : line;
+}
+
 QString Name(const melonDS::u16* units, int max);
 QString Name(const QString& raw);
 

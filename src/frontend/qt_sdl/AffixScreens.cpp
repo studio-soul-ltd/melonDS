@@ -855,14 +855,11 @@ void AffixScreens::paintSprite(QPainter& p, const QRectF& area, qreal s, const M
 QString AffixScreens::capLine(const Mon& m, bool& capped) const
 {
     capped = false;
-    if (!capOn || gameCap >= 100) return QString();   // no cap: the setting, or the Champion beaten
-    // the badges' L line names the leader; the cap itself is the game's (IronLevelCap(): it also
-    // knows the Champion, card zds40j8i) once published, else the L line's
+    if (!capOn) return QString();
     uint32_t leader = 0;
-    const int line = badges < 0 || badges > 255 ? 0 : duo_data_level_cap(u8(badges), &leader);
-    const int cap = gameCap > 0 ? gameCap : line;
-    if (cap == 0) return QString();
-    const QString who = cap == line ? GameData::Text(DUO_TEXT_TRAINER_NAME, int(leader)) : QString();
+    const int cap = GameData::LevelCapNow(gameCap, badges, &leader);
+    if (cap == 0 || cap >= 100) return QString();   // not known yet, or none: the Champion beaten
+    const QString who = leader ? GameData::Text(DUO_TEXT_TRAINER_NAME, int(leader)) : QString();
     const QString until = who.isEmpty() ? QString() : " until " + who + " is beaten";
     QString s;
     if (m.level >= cap) { capped = true; s = "Capped" + until; }

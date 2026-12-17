@@ -688,8 +688,8 @@ void CoopSession::setSettings(const Settings& st)
 
 void CoopSession::frame(NDS* nds, u32 playerState)
 {
-#ifdef IRON_COOP
     std::lock_guard<std::mutex> lock(mutex);
+#ifdef IRON_COOP
     // The partner's steps wait in the client's queue and come out at the pace they were taken
     // (protocol 13, coop/client/src/playout.rs: Wi-Fi delivers them in bursts), at most one per
     // call: once per field frame, so the game code sees every tile.
@@ -698,15 +698,17 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     SetWifiLowLatency(client != nullptr);   // only while connected (see SetWifiLowLatency)
     SetMulticastLock(lanHost != nullptr || finder != nullptr);   // hosting or looking: hear the network's broadcasts
 #endif
-    writeMailbox(nds);   // every frame, also "nobody" when not connected
-    // the cap the game publishes (IRONCOOP v12), read connected or not: our engine message says it
-    // to the others (enginePump), the party and summary screens show it (gameLevelCap)
+#endif
+    // every frame and in every build (a build without co-op too): "nobody" when not connected,
+    // and the cap the game publishes (IRONCOOP v12): our engine message says it to the others
+    // (enginePump), the party, summary and card screens show it (gameLevelCap)
+    writeMailbox(nds);
     if (mailboxLive())
     {
         ourLevelCap = Rd8(nds, mailbox + Coop::OffLevelCap);
         ourCapOff = Rd8(nds, mailbox + Coop::OffCapOff) != 0;
-        gameCap.store(ourLevelCap, std::memory_order_relaxed);
     }
+#ifdef IRON_COOP
     // the dungeon claim must answer the partner's asks also while the field code isn't running
     // (a battle, a menu): with what the game last said, and no ask of ours
     if (!dungeonFed && client) coop_dungeon_frame(client, dungeonHeld, dungeonInside ? 1 : 0, 0, 0);

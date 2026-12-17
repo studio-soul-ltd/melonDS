@@ -1038,7 +1038,7 @@ private:
     static int capWith(int n) { return n < 0 || n > 255 ? 0 : duo_data_level_cap(u8(n), nullptr); }
     // The cap the battles and Rare Candies obey now: the game's IronLevelCap(); a game too old to
     // write it, the L line for the badges earned (that one can't see the Champion or the setting).
-    int capNow() const { return data.levelCap > 0 ? data.levelCap : capWith(__builtin_popcount(data.badges & 0xFF)); }
+    int capNow() const { return GameData::LevelCapNow(data.levelCap, __builtin_popcount(data.badges & 0xFF)); }
     // The cap badge i (0-7) brings: none (100) when the save has no cap at all.
     int badgeCap(int i) const { return data.capOff ? 100 : capWith(i + 1); }
     // The badge case's last line. Not capOff with no cap = the Champion beaten (IronLevelCap()'s
