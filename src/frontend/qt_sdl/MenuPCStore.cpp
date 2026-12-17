@@ -67,7 +67,7 @@ void StoreGrid::read(const QJsonObject& v)
         StoreMon sm;
         sm.place = o["place"].toInt();
         sm.arrival = arrival++;
-        sm.rec = PcStore::unhex(o["mon"].toString());
+        sm.rec = PocketKeeper::RecordBytes(o["mon"].toString());
         sm.unseenFrom = o["unseen_from"].toInt();
         if (int(sm.rec.size()) != BoxedSize) continue;
         sm.mon = ReadMon(sm.rec.data(), false);

@@ -123,13 +123,16 @@ public:
     // One stored Pokemon, by its member id (the Moves page's StoredHome: MovesHome.h): its record
     // as the store's view holds it (empty: closed, or no such member); its record written back
     // (the store's "set": refused for another PID; false = not written); its level-ups from work
-    // seen (the store's "seen": the island's "!" goes). The change's JSON shapes are SetChange /
+    // seen (the store's "seen", sent only when it has some: the island's "!" goes). The change's JSON shapes are SetChange /
     // SeenChange, shared with the PC page's steps (PcStore::storeHalf, StoreGrid::seen).
     std::vector<melonDS::u8> memberRecord(melonDS::NDS* nds, melonDS::u32 member) const;
     bool setMemberRecord(melonDS::u32 member, const std::vector<melonDS::u8>& record);
-    void memberSeen(melonDS::u32 member);
+    void memberSeen(melonDS::NDS* nds, melonDS::u32 member);
     static QJsonObject SetChange(melonDS::u32 member, const std::vector<melonDS::u8>& record);
     static QJsonObject SeenChange(melonDS::u32 member);
+    // A record as the store's JSON carries it (hex), and back (empty: not hex).
+    static QString RecordText(const std::vector<melonDS::u8>& record);
+    static std::vector<melonDS::u8> RecordBytes(const QString& text);
     // What covers tile (x, z) of the island's land and who can clear it (duo_pocket_obstacle's
     // JSON; empty: nothing there, or closed). Emulator thread.
     QJsonObject obstacle(int x, int z) const;

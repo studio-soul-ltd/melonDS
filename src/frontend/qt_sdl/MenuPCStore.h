@@ -65,7 +65,7 @@
 #include <algorithm>
 #include <vector>
 
-#include "PocketKeeper.h"   // (SetChange: the store's "set", one shape)
+#include "PocketKeeper.h"   // (SetChange, RecordText: the store's change shapes, one place)
 #include "PocketSpot.h"
 #include "types.h"
 
@@ -194,15 +194,6 @@ struct FactoryOrder
     qint64 member = -1;
 };
 
-inline QString hex(const std::vector<melonDS::u8>& bytes)
-{
-    return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(bytes.data()), int(bytes.size())).toHex());
-}
-inline std::vector<melonDS::u8> unhex(const QString& text)
-{
-    const QByteArray b = QByteArray::fromHex(text.toLatin1());
-    return std::vector<melonDS::u8>(b.begin(), b.end());
-}
 
 // The store's half of a step the game carried out: `hand` = the hand's record after it,
 // `handHolds` = a Pokemon is in it. Empty = nothing for the store (an Edit whose hand doesn't
@@ -212,12 +203,12 @@ inline QJsonObject storeHalf(const Step& s, const std::vector<melonDS::u8>& hand
     switch (s.kind)
     {
     case StepKind::Out:
-        if (handHolds) return {{"do", "swap"}, {"id", double(s.id)}, {"mon", hex(hand)}};
+        if (handHolds) return {{"do", "swap"}, {"id", double(s.id)}, {"mon", PocketKeeper::RecordText(hand)}};
         return {{"do", "take"}, {"id", double(s.id)}};
     case StepKind::In:
     {
         if (!handHolds) return {};
-        QJsonObject o{{"do", "receive"}, {"place", s.place}, {"mon", hex(hand)}};
+        QJsonObject o{{"do", "receive"}, {"place", s.place}, {"mon", PocketKeeper::RecordText(hand)}};
         if (s.spot.on()) o["spot"] = s.spot.json();
         return o;
     }

@@ -41,9 +41,9 @@ struct MovesWhere
 struct PartyHome
 {
     melonDS::u32 record = 0;   // (0: the party's `slot` as found in RAM, pinned on the first read)
-    int slot = 0;
+    int slot = 0;              // its place in the party
     bool read(const MovesWhere& w, MovesMon& m);
-    int write(const MovesWhere& w, const MovesMon& who, int slot, int move, int pp) const;
+    int write(const MovesWhere& w, const MovesMon& who, int moveSlot, int move, int pp) const;
     void opened(const MovesWhere&) const {}
     QString crumb() const { return QStringLiteral("Party"); }
     QString where() const { return QString("Slot %1 of your party").arg(slot + 1); }
@@ -58,7 +58,7 @@ struct StoredHome
     std::vector<melonDS::u8> record;
     double revision = -1;
     bool read(const MovesWhere& w, MovesMon& m);
-    int write(const MovesWhere& w, const MovesMon& who, int slot, int move, int pp) const;
+    int write(const MovesWhere& w, const MovesMon& who, int moveSlot, int move, int pp) const;
     void opened(const MovesWhere& w) const;
     QString crumb() const { return QStringLiteral("Pocket Dimension"); }
     QString where() const { return QStringLiteral("In the Pocket Dimension"); }
@@ -76,10 +76,10 @@ public:
 
     // the Pokemon as its home holds it now (false: gone, or not a Pokemon)
     bool read(const MovesWhere& w, MovesMon& m) { return std::visit([&](auto& h) { return h.read(w, m); }, home); }
-    // `move` with `pp` into `slot` of `who`'s record: the old move (0 none), -1 not written
-    int write(const MovesWhere& w, const MovesMon& who, int slot, int move, int pp) const
+    // `move` with `pp` into move slot `moveSlot` of `who`'s record: the old move (0 none), -1 not written
+    int write(const MovesWhere& w, const MovesMon& who, int moveSlot, int move, int pp) const
     {
-        return std::visit([&](const auto& h) { return h.write(w, who, slot, move, pp); }, home);
+        return std::visit([&](const auto& h) { return h.write(w, who, moveSlot, move, pp); }, home);
     }
     // the page opened on it (a stored Pokemon: its level-ups from work seen)
     void opened(const MovesWhere& w) const { std::visit([&](const auto& h) { h.opened(w); }, home); }

@@ -18,7 +18,6 @@
 #include "NDS.h"
 #include "SaveManager.h"
 #include "DuoStrings.h"
-#include "MenuPCStore.h"   // (PcStore::hex / unhex: the store view's record text)
 
 using namespace melonDS;
 
@@ -201,7 +200,7 @@ std::vector<u8> PocketKeeper::memberRecord(NDS* nds, u32 member) const
     for (const auto& v : pcView(nds)["members"].toArray())
     {
         const QJsonObject o = v.toObject();
-        if (u32(o["id"].toDouble()) == member) return PcStore::unhex(o["mon"].toString());
+        if (u32(o["id"].toDouble()) == member) return RecordBytes(o["mon"].toString());
     }
     return {};
 }
@@ -211,14 +210,32 @@ bool PocketKeeper::setMemberRecord(u32 member, const std::vector<u8>& record)
     return pcChange(SetChange(member, record))["ok"].toBool();
 }
 
-void PocketKeeper::memberSeen(u32 member)
+void PocketKeeper::memberSeen(NDS* nds, u32 member)
 {
-    pcChange(SeenChange(member));   // (refused only while the store can't be written: the "!" stays)
+    for (const auto& v : pcView(nds)["members"].toArray())
+    {
+        const QJsonObject o = v.toObject();
+        if (u32(o["id"].toDouble()) != member) continue;
+        // (refused only while the store can't be written: the "!" stays)
+        if (o.contains("unseen_from")) pcChange(SeenChange(member));
+        return;
+    }
 }
 
 QJsonObject PocketKeeper::SetChange(u32 member, const std::vector<u8>& record)
 {
-    return {{"do", "set"}, {"id", double(member)}, {"mon", PcStore::hex(record)}};
+    return {{"do", "set"}, {"id", double(member)}, {"mon", RecordText(record)}};
+}
+
+QString PocketKeeper::RecordText(const std::vector<u8>& record)
+{
+    return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(record.data()), int(record.size())).toHex());
+}
+
+std::vector<u8> PocketKeeper::RecordBytes(const QString& text)
+{
+    const QByteArray b = QByteArray::fromHex(text.toLatin1());
+    return std::vector<u8>(b.begin(), b.end());
 }
 
 QJsonObject PocketKeeper::SeenChange(u32 member)
