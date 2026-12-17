@@ -93,6 +93,23 @@ inline void WGlow(QPainter& p, const QPainterPath& path, const QColor& c, qreal 
 inline QPainterPath Pill(const QRectF& r) { QPainterPath p; p.addRoundedRect(r, r.height() / 2, r.height() / 2); return p; }
 inline QPainterPath RoundBox(const QRectF& r, qreal rad) { QPainterPath p; p.addRoundedRect(r, rad, rad); return p; }
 inline QPainterPath Disc(QPointF c, qreal r) { QPainterPath p; p.addEllipse(c, r, r); return p; }
+// A neutral chip: a small word in a pill in the Duotone look's tokens (Card2 fill, a Line rim, Text):
+// a fact about something, never a rarity (the tier words own the colours). ChipWidth: the width
+// a chip of `text` at `px` takes. First use: the battle screen's "SYNCED" mark on an HP box (level
+// sync, Duotone docs/PARTY_TIER.md "Built: branch 4").
+inline qreal ChipWidth(const QPainter& p, const QString& text, qreal px) { return WTextWidth(p, text, px) + px; }
+inline void Chip(QPainter& p, const QRectF& r, const QString& text, qreal px)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    const QPainterPath pill = Pill(r);
+    p.fillPath(pill, PanelStyle::Duo::Card2);
+    p.setPen(QPen(PanelStyle::Duo::Line, std::max<qreal>(1, px / 10)));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(pill);
+    WText(p, r, Qt::AlignCenter, text, px, PanelStyle::Duo::Text, false);
+    p.restore();
+}
 // a circle button's fill: lighter at 40% / 35% (the mock-ups' radial gradient)
 inline QRadialGradient DiscFill(QPointF c, qreal r, const QColor& hi, const QColor& lo)
 {

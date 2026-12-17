@@ -362,19 +362,20 @@ QJsonObject SelfTest()
 }
 
 // --- the co-op session's side: shared battles (docs/BATTLE_ENGINE.md "Engine 5") ----------------
-void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool level50, const QString& partner, bool partnerPanel,
-               bool partnerAffixes)
+void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool level50, const SharedPartner& partner)
 {
     std::shared_ptr<Game> g = game(nds, true);
-    const QByteArray name = partner.toUtf8();
+    const QByteArray name = partner.name.toUtf8();
     DuoShared s{};
     s.battle = battle;
     s.host = host ? 1 : 0;
     s.kind = uint32_t(kind);
     s.level50 = level50 ? 1 : 0;
-    s.partner_panel = partnerPanel ? 1 : 0;
-    s.partner_affixes = partnerAffixes ? 1 : 0;
+    s.partner_panel = partner.panel ? 1 : 0;
+    s.partner_affixes = partner.affixes ? 1 : 0;
     s.partner = name.constData();
+    s.partner_level_cap = uint32_t(partner.levelCap);
+    s.partner_level_cap_off = partner.levelCapOff ? 1 : 0;
     std::lock_guard<std::mutex> lock(g->lock);
     duo_link_set_shared(g->link, &s);
     printLog(g);
@@ -583,6 +584,14 @@ std::string AffixJson(melonDS::NDS* nds)
     if (!g) return std::string();
     std::lock_guard<std::mutex> lock(g->lock);
     return takeJson(duo_link_affixes(g->link));
+}
+
+std::string SyncedJson(melonDS::NDS* nds)
+{
+    std::shared_ptr<Game> g = game(nds, false);
+    if (!g) return std::string();
+    std::lock_guard<std::mutex> lock(g->lock);
+    return takeJson(duo_link_synced(g->link));
 }
 
 std::string PanelJson(melonDS::NDS* nds)

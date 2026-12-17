@@ -510,6 +510,35 @@ QColor BattlePanel::TierColor(int rarity)
     }
 }
 
+// Level sync (Duotone docs/PARTY_TIER.md "Built: branch 4", decision Q6): a Pokemon above its
+// player's level cap battles at the cap, and its HP box says so with a small "Synced" mark, so a
+// player knows why their Lv 30 shows Lv 17. Which ones: the engine's host decides (each player's
+// own cap; a guest's game gets the host's marks from its side), read with the affixes.
+// (the mark is a neutral BattleDraw::Chip: the tier words own the colours)
+const QString BattlePanel::SyncedWord = QStringLiteral("SYNCED");
+
+void BattlePanel::applySynced(NDS* nds, State& s)
+{
+    if (!(s.inBattle || s.battleLoaded))
+    {
+        syncedIds.clear();
+        syncedJson.clear();
+        return;
+    }
+    if (--syncedRefresh <= 0)   // (every 10 frames, as the affixes)
+    {
+        syncedRefresh = 10;
+        std::string j = IronEngine::SyncedJson(nds);
+        if (j != syncedJson)
+        {
+            syncedJson = j;
+            syncedIds.clear();
+            for (const QJsonValue& v : QJsonDocument::fromJson(QByteArray::fromStdString(j)).array()) syncedIds.insert(v.toInt());
+        }
+    }
+    for (Mon& m : s.targets) m.synced = m.valid && syncedIds.count(m.id) > 0;
+}
+
 // Engine 9 (docs/BATTLE_ENGINE.md "Engine 9: affixes"): the host's view of the battle's rarities
 // (IronEngine::AffixJson: every Pokemon with a rarity, ours with all its affixes, a foe's once they
 // showed themselves). Each Pokemon on the field gets its tier for the HP box, and a send-out message
@@ -840,6 +869,12 @@ void BattlePanel::paintHPBoxes(QPainter& p, const Dock& d)
         QRectF top(in.x(), in.y(), in.width(), lineH);
         QString lv = m.level ? QString("Lv%1").arg(m.level) : QString();
         qreal lvW = QFontMetricsF(small).horizontalAdvance(lv) + 4 * s;
+        if (m.synced)   // level sync: the "Synced" mark left of the level (lvW grows to hold it)
+        {
+            const qreal size = std::max<qreal>(8, 10 * d.unit), w = BattleDraw::ChipWidth(p, SyncedWord, size);
+            BattleDraw::Chip(p, QRectF(in.right() - lvW - w, top.center().y() - size * 0.7, w, size * 1.4), SyncedWord, size);
+            lvW += w + 4 * s;
+        }
         // status: an icon before the level (FNT in words)
         const bool statusIcon = !fainted && m.status >= 1 && m.status <= 5;
         const qreal iconD = std::min(lineH * 0.9, 15 * s);
@@ -1929,6 +1964,14 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     const qreal lvW = WTextWidth(p, lv, 16 * k);
     WText(p, top, Qt::AlignRight | Qt::AlignVCenter, lv, 16 * k, Duo::Dim);
     qreal right = top.right() - lvW - 6 * k;
+    if (m.synced)   // level sync: battling at its player's level cap
+    {
+        const qreal w = BattleDraw::ChipWidth(p, SyncedWord, 10 * k);
+        const QRectF sr(right - w, top.center().y() - 7 * k, w, 14 * k);
+        BattleDraw::Chip(p, sr, SyncedWord, 10 * k);
+        drawnPart(ours ? "synced_ours" : "synced_foe", sr);
+        right = sr.left() - 4 * k;
+    }
     if (fainted)
     {
         const qreal w = WTextWidth(p, "FNT", 12 * k) + 8 * k;
@@ -3899,6 +3942,13 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             boxes.append(QJsonObject{{"id", id}, {"ours", ours}, {"rect", QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}}});
         o["hp_boxes"] = boxes;
         o["affix_view"] = QJsonDocument::fromJson(QByteArray::fromStdString(affixJson)).array();   // (the host's view, as read)
+        o["synced"] = QJsonDocument::fromJson(QByteArray::fromStdString(syncedJson)).array();   // level sync: the "Synced" marks
+        QJsonArray field;   // the Pokemon on the field as their HP boxes show them (panel order)
+        for (const Mon& m : state.targets)
+            if (m.valid)
+                field.append(QJsonObject{{"id", m.id}, {"species", m.species}, {"level", m.level}, {"hp", m.hp},
+                                         {"max_hp", m.maxHP}, {"synced", m.synced}});
+        o["field_mons"] = field;
         auto it = affixPopup >= 0 ? affixInfo.find(affixPopup) : affixInfo.end();
         if (it != affixInfo.end())
         {

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "types.h"
+#include "IronEngine.h"   // IronEngine::SharedPartner
 
 namespace melonDS { class NDS; }
 struct CoopClient;
@@ -227,7 +228,12 @@ private:
     void dungeonGate(melonDS::NDS* nds);
     void enginePump(melonDS::NDS* nds);
     void startVs(melonDS::u32 battle, bool level50);   // the room's host: the VS start, sent and ours
-    int engineOnSent = -1;            // what we last told the others (protocol 15 engine)
+    // what we last told the others in our `engine` message (protocol 15 `on`, 22 our level cap
+    // and "level cap off"; -1 = not said), and the cap the game last published (IRONCOOP v12
+    // levelCap / capOff: kept while the mailbox is gone, in a battle)
+    int engineOnSent = -1, engineCapSent = -1, engineCapOffSent = -1;
+    int ourLevelCap = 0;
+    bool ourCapOff = false;
     bool startLevel50 = true;
     bool startSelf = false;           // the pending start is our own (a VS battle we host)
     melonDS::u32 myVs = 0;            // our VS challenge waiting for its answer (its battle number)
@@ -245,8 +251,9 @@ private:
     bool engineWasReconnecting = false;
     int engineLastAway = 0, engineLastPeers = 0;
     std::string partnerName();
-    bool partnerPanel();                // the partner's game takes battle panel numbers (protocol 16, Engine 7)
-    bool partnerAffixes();              // the partner's game takes the affix view and wild rolls (protocol 17, Engine 9)
+    // the partner as their game said it (name, protocol 16 panel, 17 affixes, 22 level cap), for
+    // the shared battle (IronEngine::SetShared)
+    IronEngine::SharedPartner partnerInfo();
 };
 
 #endif

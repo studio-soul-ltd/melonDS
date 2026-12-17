@@ -1308,6 +1308,7 @@ QString BattlePanel::readShared(NDS* nds, State& s, bool opening)
     }
     applyEngine(nds, s);   // Engine 7: the engine's numbers for this choice (battles on the engine)
     applyAffixes(nds, s);  // Engine 9: tier words (HP boxes, send-out messages)
+    applySynced(nds, s);   // level sync: the "Synced" mark on the HP boxes
     rarityFxWatch(nds, s); // Engine 8 / 9: the rarity flashes as rare Pokemon appear
     champDemoFrame(nds, s); // Bianca's demo catch: the Champion Purrloin's show (BiancaLesson.h)
     creditSpritesNext.clear();   // the sprites a hold can credit (SpriteCredits.h)

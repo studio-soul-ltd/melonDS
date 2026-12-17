@@ -38,6 +38,7 @@
 #include <array>
 #include <atomic>
 #include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -174,6 +175,7 @@ public:
     struct Mon { bool valid = false; melonDS::u16 species = 0, hp = 0, maxHP = 0; melonDS::u8 level = 0, status = 0; melonDS::u16 nick[11] = {};
                  melonDS::u8 types[2] = {0xFF, 0xFF}; melonDS::u8 stages[7] = {6, 6, 6, 6, 6, 6, 6};   // battle types; Atk Def SpA SpD Spe Acc Eva, 6 = no change
                  melonDS::u8 id = 0xFF, rarity = 0;
+                 bool synced = false;   // level sync: above its player's level cap, battling at the cap (the HP box's "Synced" mark)
                  melonDS::u32 ptr = 0; };   // ptr: its BattleMon (direct battle controls)   // its ID in the battle (BattleMon +0x19); Engine 9: 1 Trained .. 4 Legendary
     // Engine 7: one of our moves against one Pokemon on the field, from the engine (panel slot
     // order as State::targets). flags: 1 damage known, 2 the move reaches it, 4 the lowest roll
@@ -357,6 +359,13 @@ private:
     std::string affixJson;
     int affixRefresh = 0;
     void applyAffixes(melonDS::NDS* nds, State& s);
+    // Level sync (Duotone docs/PARTY_TIER.md "Built: branch 4"): the IDs whose HP box shows the
+    // "Synced" mark (IronEngine::SyncedJson, read with the affixes), and the mark itself
+    std::set<int> syncedIds;
+    std::string syncedJson;
+    int syncedRefresh = 0;
+    void applySynced(melonDS::NDS* nds, State& s);
+    static const QString SyncedWord;   // the mark's word (a BattleDraw::Chip)
     // Engine 9: a tap on an HP box with a rarity (or L, walking the Pokemon with one) opens its
     // affix pop-up: the tier, and the affixes the player may see (ours all, a foe's once shown)
     std::vector<std::tuple<QRectF, int, bool>> hpBoxRects;   // window pixels, battle ID, ours

@@ -112,6 +112,11 @@ std::string BattleLogsJson();
 // {id, rarity 0-4, affixes: [names]}; plain ones left out; a foe's affixes once shown). Empty
 // when there's no battle on the engine (or a guest's game: follow-up). Cheap enough each frame.
 std::string AffixJson(melonDS::NDS* nds);
+// Level sync (Duotone docs/PARTY_TIER.md "Built: branch 4"): the battle's Pokemon IDs whose HP box
+// shows the "Synced" mark (above their player's level cap, battling at the cap; never in VS), as a
+// JSON array ("[0,6]"); a guest's game: the host's marks from its side. Empty when there's no
+// battle on the engine. Cheap enough each frame.
+std::string SyncedJson(melonDS::NDS* nds);
 // The panel's Mega button for our place as it is now (while the player picks; every frame is
 // fine): the numbers are worked out again for the Mega form (Engine 7). The choice itself still
 // goes with SetMega.
@@ -154,11 +159,18 @@ struct Preview
 // own); the link runs either. A VS battle is always hosted by the room's host.
 // SetShared: the next battle this game asks about is that shared battle (`host`: we run the
 // engine; kind 0 together, 1 VS). Forgotten after ~30 s without a battle (it never came).
-// `partnerPanel`: the other game takes / sends battle panel numbers (coop protocol 16's `engine`
-// `panel`, Engine 7): the host works the guest's numbers out and sends them. `partnerAffixes`: the
-// other game takes the host's affix view and wild rolls (coop protocol 17's `engine` `affixes`, Engine 9).
-void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool level50 = true, const QString& partner = QString(),
-               bool partnerPanel = false, bool partnerAffixes = false);
+// `partner`: the other player as their game said it over co-op (CoopSession::partnerInfo).
+struct SharedPartner
+{
+    QString name;              // their name (the VS team preview's title)
+    bool panel = false;        // their game takes / sends battle panel numbers (coop protocol 16's
+                               // `engine` `panel`, Engine 7): the host works the guest's numbers out
+    bool affixes = false;      // ... the host's affix view and wild rolls (protocol 17, Engine 9)
+    int levelCap = 0;          // their level cap (protocol 22's `engine` `level_cap`: 1-100, 0 = not
+    bool levelCapOff = false;  // said) and "level cap off": a battle together we host syncs their
+                               // Pokemon above it (level sync, docs/COOP.md "The partner's level cap")
+};
+void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool level50, const SharedPartner& partner);
 void Receive(melonDS::NDS* nds, const char* body);   // one piece from the other game (queued)
 // the pieces for the other game since the last call, in order
 std::vector<std::pair<unsigned, std::string>> TakeOutgoing(melonDS::NDS* nds);   // (battle number, piece)
