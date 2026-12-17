@@ -135,7 +135,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         // the game waits at power-on (and after any reset) for the app to say it's here
         // (src/code/save/app_check.cpp); answered = a new boot: the game before it is gone
-        if (appSignal.update(nds)) forgetPlayBits();
+        // (its play bits and its level cap: the screens' cap line, card zds40j8i)
+        if (appSignal.update(nds)) { forgetPlayBits(); coop.forgetGame(); }
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit

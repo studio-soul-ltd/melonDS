@@ -1035,7 +1035,7 @@ private:
     }
 
     // the level cap with n badges (battle_data.tsv L lines, through the game data reader; 0 unknown)
-    static int capWith(int n) { return n < 0 || n > 255 ? 0 : duo_data_level_cap(u8(n), nullptr); }
+    static int capWith(int n) { return GameData::LevelCapNow(0, n); }
     // The cap the battles and Rare Candies obey now: the game's IronLevelCap(); a game too old to
     // write it, the L line for the badges earned (that one can't see the Champion or the setting).
     int capNow() const { return GameData::LevelCapNow(data.levelCap, __builtin_popcount(data.badges & 0xFF)); }

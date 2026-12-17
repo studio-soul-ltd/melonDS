@@ -699,9 +699,12 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     SetMulticastLock(lanHost != nullptr || finder != nullptr);   // hosting or looking: hear the network's broadcasts
 #endif
 #endif
-    // every frame and in every build (a build without co-op too): "nobody" when not connected,
-    // and the cap the game publishes (IRONCOOP v12): our engine message says it to the others
-    // (enginePump), the party, summary and card screens show it (gameLevelCap)
+    // every frame and in every build (a build without co-op too, since 2026-12-17: before, such a
+    // build never wrote the mailbox): "nobody" when not connected, the tests' and the dev room's
+    // requests, the dungeon door's answer (dungeonGate: alone, always "go in"), and the cap the
+    // game publishes (IRONCOOP v12): our engine message says it to the others (enginePump), the
+    // party, summary and card screens show it (gameLevelCap). No shipped build lacks co-op (the
+    // engine needs the same Rust setup); a build without it is untested beyond compiling.
     writeMailbox(nds);
     if (mailboxLive())
     {

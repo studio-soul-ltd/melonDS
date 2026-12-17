@@ -36,7 +36,8 @@ public:
     // every frame the mailbox is live, in every build (co-op or not), kept through battles, cleared
     // by forgetGame (Duotone card zds40j8i: the screens' cap line).
     int gameLevelCap() { std::lock_guard<std::mutex> lock(mutex); return ourLevelCap; }
-    // Another save or save state: what the last one's mailbox said is forgotten (the cap).
+    // Another save, a save state or a new boot (AppShell): what the last game's mailbox said is
+    // forgotten (the cap).
     void forgetGame() { std::lock_guard<std::mutex> lock(mutex); ourLevelCap = 0; ourCapOff = false; mailbox = 0; }
     struct Peer { std::string name; bool hasState = false; int zone = 0, x = 0, z = 0, facing = 1, model = 0, height = 0;
                   int smoothMs = -1;      // how long their steps are held back to smooth the network (ms, -1 unknown)
