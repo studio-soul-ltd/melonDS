@@ -19,7 +19,7 @@ bool MenuPC::read(const MenuReader& r)
     const int open = std::clamp<int>(r.d8(PcData::OffBoxCount), 1, Boxes);
     const u32 serialNow = r.d32(PcData::OffSerial), changesNow = r.d32(PcData::OffChanges);
     game.mode = r.d8(PcData::OffMode);
-    byKey = game.mode == PcModeDoor;   // (the Pocket Key's door: pc_screen.h pcOpenDoor; otherwise a Move opening)
+    byKey = game.mode == PcModeDoor;   // (a PC used with the Pocket Key in the Bag: pc_screen.h pcBagHoldsDoorKey, g_pc.door)
     game.locked = r.d8(PcData::OffLocked) != 0;
     bag = r.d32(PcData::OffBag);
     playerInfo = r.d32(PcData::OffPlayerInfo);
