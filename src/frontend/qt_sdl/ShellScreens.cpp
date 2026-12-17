@@ -195,7 +195,9 @@ bool CatchCardScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
 bool MenusScreen::visible() const { return menus.shown(); }
 u32 MenusScreen::version() const { return menus.version(); }
 bool MenusScreen::animating() { return menus.animating(); }
-void MenusScreen::paint(QPainter& p, const AppView& v) { menus.paint(p, v.winW, v.winH, v.asWindow(), v.forViewers()); }
+bool MenusScreen::showsUnderCovers() const { return menus.placeShown(); }
+// (under a cover it keeps no tap areas: the cover in front has the input)
+void MenusScreen::paint(QPainter& p, const AppView& v) { menus.paint(p, v.winW, v.winH, v.asWindow() && !v.underCover, v.forViewers()); }
 bool MenusScreen::press(QPoint at) { menus.press(at.x(), at.y()); return true; }   // decided when lifted
 void MenusScreen::drag(QPoint at) { menus.drag(at.x(), at.y()); }   // (a list of ours dragged along)
 void MenusScreen::release(QPoint at, bool) { menus.lift(at.x(), at.y()); }

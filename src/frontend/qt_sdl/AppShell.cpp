@@ -1050,6 +1050,13 @@ QJsonObject AppShell::controlState(NDS* nds)
     }
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
+    {
+        // the places drawn under a cover in front now (AppScreen::showsUnderCovers: the island
+        // under the Moves page)
+        QJsonArray under;
+        for (const Painted& d : paintList()) if (d.under) under.append(d.screen->name());
+        o["under_covers"] = under;
+    }
     o["title"] = titleScreen.state();       // the title screen (TitleScreen.h)
     o["moves_screen"] = moves.state();   // the Moves screen (Moves.h; "moves" is the battle panel's four moves)
     o["loading"] = loadingScreen.state();   // the quick start's loading screen (LoadingScreen.h)
@@ -1869,24 +1876,40 @@ AppFrame AppShell::frameFacts(NDS* nds) const
     return f;
 }
 
-void AppShell::paintScreens(QPainter& p, int winW, int winH)
+std::vector<AppShell::Painted> AppShell::paintList() const
 {
-    // from the front-most visible screen that covers the rest (or the back), back to front, with
-    // the floor's visible places under a cover: first every one lays itself out (a screen may place
-    // itself by another's rect), then paints
-    // (a paint for Viewers leaves the player's private screens out: paintsNow, AppAudience)
     size_t from = 0;
     for (size_t i = screens.size(); i-- > 0;)
         if (paintsNow(*screens[i]) && screens[i]->covers()) { from = i; break; }
-    std::vector<AppScreen*> drawn;
+    std::vector<Painted> drawn;
     for (size_t i = 0; i < screens.size(); i++)
-        if (paintsNow(*screens[i]) && (i >= from || std::find(floor.begin(), floor.end(), screens[i]) != floor.end()))
-            drawn.push_back(screens[i]);
-    for (AppScreen* s : drawn) s->layout(viewFor(*s, winW, winH));
-    for (AppScreen* s : drawn)
+    {
+        AppScreen* s = screens[i];
+        if (!paintsNow(*s)) continue;
+        if (i >= from || std::find(floor.begin(), floor.end(), s) != floor.end()) drawn.push_back({s, false});
+        else if (s->showsUnderCovers()) drawn.push_back({s, true});   // (a place behind the cover)
+    }
+    return drawn;
+}
+
+void AppShell::paintScreens(QPainter& p, int winW, int winH)
+{
+    // from the front-most visible screen that covers the rest (or the back), back to front, with
+    // the floor's and the places' (showsUnderCovers) visible screens under a cover: paintList.
+    // First every one lays itself out (a screen may place
+    // itself by another's rect), then paints
+    // (a paint for Viewers leaves the player's private screens out: paintsNow, AppAudience)
+    const std::vector<Painted> drawn = paintList();
+    auto view = [&](const Painted& d) {
+        AppView v = viewFor(*d.screen, winW, winH);
+        v.underCover = d.under;
+        return v;
+    };
+    for (const Painted& d : drawn) d.screen->layout(view(d));
+    for (const Painted& d : drawn)
     {
         p.save();
-        s->paint(p, viewFor(*s, winW, winH));   // (a Recording / Shot: paintAs / paintShot keep the tap areas)
+        d.screen->paint(p, view(d));   // (a Recording / Shot: paintAs / paintShot keep the tap areas)
         p.restore();
     }
 }

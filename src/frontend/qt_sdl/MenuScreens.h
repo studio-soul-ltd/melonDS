@@ -418,6 +418,10 @@ public:
     // code, until the game asks again (Save: its own save runs while ours shows the progress).
     // Input still reaches the screen; it can't answer meanwhile.
     virtual bool keepWhileWaiting() const { return false; }
+    // A place, not a page: while it shows, a cover opened in front of it (the Moves page over the
+    // PC's island) keeps it drawn behind (AppScreen::showsUnderCovers). Painted then with
+    // keep = false (no tap areas: the cover has the input)
+    virtual bool isPlace() const { return false; }
 };
 
 // Each screen file registers itself: DUO_MENU_SCREEN(1, "xmenu", MenuXMenu)
@@ -449,6 +453,7 @@ public:
     // Rosa), 0 unknown. true = what shows changed.
     bool update(melonDS::NDS* nds, bool field, melonDS::u32 playerState);
     bool shown() const { return screen && (phase == Shown || (phase == Waiting && screen->keepWhileWaiting())); }
+    bool placeShown() const { return shown() && screen->isPlace(); }   // the screen up is a place (Menu::isPlace)
     bool busy() const { return screen && phase != Hidden; }   // shown, or carrying out an answer (the field popups wait)
     // The DS X press on the map shouldn't open the touch screen: our X menu will show instead
     bool wantsX() const { return enabled && box != 0; }

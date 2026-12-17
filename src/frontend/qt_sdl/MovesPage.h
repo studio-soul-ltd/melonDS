@@ -109,6 +109,7 @@ private:
     // who as its record is now (false: gone, or another Pokemon there)
     bool reread(melonDS::NDS* nds, MovesMon& m) const;
     void swapIn(int row);                   // row's move into the picked slot
+    int freeSlot() const;                   // the first empty slot no swap waits for (-1: none)
     void onPad(const MenuPad& p);
     void paintPage(QPainter& p, const AppView& v);
 
@@ -118,7 +119,7 @@ private:
     bool isOpen = false;
     MovesMon who;
     std::vector<MoveRow> rows;
-    int slotPick = 0;                       // the slot a row goes into
+    int slotPick = 0;                       // the slot a row goes into (opens on the first empty one)
     int zone = 0;                           // the controller: 0 the slots, 1 the list
     int rowCursor = 0;
     bool padUsed = false;                   // the controller moved last (its focus shows)

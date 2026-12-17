@@ -98,7 +98,10 @@ struct AppView
     QTransform topScreen;            // DS top-screen pixels -> window pixels
     bool topScreenShown = true;
     GameFacts game;                  // what the game is doing (GameFacts.h)
-    bool keeps() const { return picture == AppPicture::Window; }   // tap areas may be kept
+    // drawn as a place under a cover in front (AppScreen::showsUnderCovers): shown only, nothing
+    // of it is tapped meanwhile, so it keeps no tap areas
+    bool underCover = false;
+    bool keeps() const { return picture == AppPicture::Window && !underCover; }   // tap areas may be kept
     bool asWindow() const { return picture != AppPicture::Recording; }   // laid out as a window (not a picture of one)
     bool forViewers() const { return audience == AppAudience::Viewers; }   // leave the player's private parts out (AppAudience)
 };
@@ -191,6 +194,10 @@ public:
     // --- what the shell asks (either thread) ---
     virtual bool visible() const = 0;                     // up now: drawn and asked (it may draw nothing at a moment: the text box off the field, the band)
     virtual bool covers() const { return false; }         // nothing behind is drawn or tapped
+    // A place (the Pocket Dimension's island): while visible it stays drawn under a cover in front
+    // of it (a page opened over the island keeps the island behind it), painted with
+    // AppView::underCover; it still gets no input while covered
+    virtual bool showsUnderCovers() const { return false; }
     virtual bool takesEveryTap() const { return false; }  // every tap, key and wheel step is mine while visible
     virtual bool takesEveryFinger() const { return false; }   // multi-touch: every finger goes to fingers()
     // all it shows is the player's alone (AppAudience): a paint for Viewers (a video) leaves it out,

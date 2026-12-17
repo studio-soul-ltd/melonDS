@@ -241,6 +241,7 @@ public:
     // the island's flash in, OnMs from when it was shown
     bool islandFlashing(qint64 now) const { return islandAt >= 0 && now - islandAt < OnMs; }
     bool islandInput() const { return onIsland() && !windows.any(); }
+    bool isPlace() const override { return onIsland(); }   // (a page over the island keeps it behind)
     void showList();
     void showIsland();
     // what the island's input asked (PcIsland::Asked)

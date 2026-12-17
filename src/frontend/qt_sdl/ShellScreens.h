@@ -230,6 +230,7 @@ public:
     const char* name() const override { return "menus"; }
     bool visible() const override;
     bool covers() const override { return true; }
+    bool showsUnderCovers() const override;   // the Menu up is a place (Menu::isPlace: the PC's island)
     bool takesEveryTap() const override { return true; }
     bool hidesControls(const AppView& v) const override { return v.phone; }   // touch-sized, no DS buttons
     melonDS::u32 version() const override;

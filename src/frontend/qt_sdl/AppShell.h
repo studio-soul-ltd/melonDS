@@ -528,8 +528,12 @@ private:
     AppView viewFor(const AppScreen& s, int winW, int winH) const;   // the window as this screen sees it now
     AppFrame frameFacts(melonDS::NDS* nds) const;              // this frame as the screens' frame() sees it
     // The whole list, back to front from the front-most visible screen that covers the rest, with
-    // the floor (below) under it
+    // the floor (below) and the places (AppScreen::showsUnderCovers) under it
     void paintScreens(QPainter& p, int winW, int winH);
+    // What paintScreens draws, back to front: each screen and whether it is drawn under the cover
+    // (a place behind it: AppView::underCover). Also state.under_covers (tests)
+    struct Painted { AppScreen* screen; bool under; };
+    std::vector<Painted> paintList() const;
     // How an input walk ended: no screen took it / a screen took it / a visible every-tap screen or
     // cover stopped it (nothing behind gets it; a key still goes on to the emulator: the window's)
     enum class WalkEnd { Passed, Taken, Stopped };

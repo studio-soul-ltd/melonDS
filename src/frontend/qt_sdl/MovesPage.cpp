@@ -18,11 +18,13 @@ void MovesPage::open(const MovesMon& m, int pick)
 {
     who = m;
     isOpen = true;
-    slotPick = 0;
+    swaps.clear();
+    // the first empty slot when there is one (a move tapped then fills it, replacing nothing),
+    // else the first (Playwright 2026-12-17: every way the page opens)
+    slotPick = std::max(0, freeSlot());
     zone = pick ? 1 : 0;
     rowCursor = 0;
     padUsed = false;
-    swaps.clear();
     toast.clear();
     rows = rom.learnable(who, pick, HitRows);   // (every row tappable: HitRow + row)
     list.reset();
@@ -162,8 +164,25 @@ void MovesPage::swapIn(int row)
     if (!isOpen || row < 0 || row >= int(rows.size())) return;
     const int mv = rows[size_t(row)].move;
     if (who.knows(mv)) return;   // (known: greyed)
+    const bool filling = !who.known[slotPick].move;
     swaps.push_back({slotPick, mv});
+    // an empty slot filled: the pick moves on to the next empty one, so the next move tapped
+    // doesn't replace the one just learned (none left: it stays)
+    if (filling)
+        if (const int next = freeSlot(); next >= 0) slotPick = next;
     ver++;
+}
+
+int MovesPage::freeSlot() const
+{
+    for (int k = 0; k < 4; k++)
+    {
+        if (who.known[k].move) continue;
+        bool queued = false;   // (a swap into it waits for the next step)
+        for (const auto& sw : swaps) queued = queued || sw.first == k;
+        if (!queued) return k;
+    }
+    return -1;
 }
 
 void MovesPage::onPad(const MenuPad& p)

@@ -100,7 +100,7 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
         if (picked)
         {
             Font(p, c, 12);
-            Text(p, QRectF(r.right() - c.u(90), r.y() + c.u(7), c.u(78), c.u(24)), Qt::AlignRight | Qt::AlignVCenter, "Replace", t.you);
+            Text(p, QRectF(r.right() - c.u(90), r.y() + c.u(7), c.u(78), c.u(24)), Qt::AlignRight | Qt::AlignVCenter, kn.move ? "Replace" : "Learn here", t.you);
         }
         if (padUsed && zone == 0 && i == slotPick) Focus(p, c, r, c.u(10), t);
         keep(r, HitSlot + i);
@@ -116,9 +116,9 @@ void MovesPage::paintPage(QPainter& p, const AppView& v)
     const qreal R = L + colW + 24, rw = px0 + pw - 24 - R;
     Font(p, c, 11);
     Text(p, at(R, 84, rw, 20), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("CAN LEARN · NEWEST FIRST"), t.textDim);
-    const QString into = who.known[slotPick].move ? GameData::MoveNamed(who.known[slotPick].move) : QString("the empty");
+    const QString into = who.known[slotPick].move ? GameData::MoveNamed(who.known[slotPick].move) + "'s slot" : QString("the empty slot");
     Font(p, c, 12);
-    Text(p, at(R, 84, rw, 20), Qt::AlignRight | Qt::AlignVCenter, QString("A puts it in %1's slot, full PP").arg(into), t.textDim);
+    Text(p, at(R, 84, rw, 20), Qt::AlignRight | Qt::AlignVCenter, QString("A puts it in %1, full PP").arg(into), t.textDim);
     const QRectF area = at(R, 112, rw, 420 + E);
     if (v.keeps()) listRect = area;
     const qreal rowH = c.u(44);
