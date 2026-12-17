@@ -162,7 +162,7 @@ void testTakeOutRefused()
     auto other = BagMoves::batch({{Potion, 5, Way::Out}});
     BagMoves::begin(t.door(), other[0], Name);
     checkSaid(BagMoves::end(t.door(), other[0], Refused(WhyPcNotOnIsland), Name).said,
-              "Use the Pocket Key to take things out of your Crates or put them in.", "the game's WhyPcNotOnIsland in its words");
+              "Use the Pocket Key at a PC to take things out of your Crates or put them in.", "the game's WhyPcNotOnIsland in its words");
     check(t.total("return_to_crates") == 5, "refused: all back into the Crates");
 }
 

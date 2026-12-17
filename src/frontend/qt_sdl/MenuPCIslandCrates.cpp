@@ -148,7 +148,7 @@ QString CratePages::words(const PcView& view, const QJsonObject& info) const
     switch (page)
     {
     case Page::List:
-        if (!here) return "Use the Pocket Key to take things out of your Crates or put them in.";
+        if (!here) return "Use the Pocket Key at a PC to take things out of your Crates or put them in.";
         return info["crates"].toObject()["all"].toArray().isEmpty() ? QString() : QString("Tap a thing to take some out.");
     case Page::Put:
         return view.bagForCrates().empty() && info["materials"].toArray().isEmpty() ? "Your Bag holds nothing your Crates take."

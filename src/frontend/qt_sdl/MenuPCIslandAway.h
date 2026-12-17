@@ -14,7 +14,7 @@
       Collect all  every item in the Crates into the Bag (CratePages::CollectAll, the terminal's
                    one rule; PcView::bagMoves: its line says what moved and what stayed), live only
                    where PcView::cratesHere() (Answer 11: the Pocket Key's island; a PC's Island
-                   button: "Use the Pocket Key to collect them."); the card then closes;
+                   button: "Use the Pocket Key at a PC to collect them."); the card then closes;
       OK           closes it (so do B, a tap elsewhere and another card opening);
       looking      while the card is closed and the island shows, the store is told each tick the
                    player is looking (MenuHost::storeAwaySeen): what the player watches isn't news,

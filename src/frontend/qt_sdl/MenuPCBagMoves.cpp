@@ -35,7 +35,7 @@ QString StoreWords(const QString& why)
 // a game refusal of an Out or In in words (IRONMENU's WhyPc...)
 QString GameWords(int why)
 {
-    if (why == WhyPcNotOnIsland) return "Use the Pocket Key to take things out of your Crates or put them in.";
+    if (why == WhyPcNotOnIsland) return "Use the Pocket Key at a PC to take things out of your Crates or put them in.";
     if (why == WhyPcCantStore) return "That can't go in your Crates.";
     if (why == WhyPcBagFull) return "Your Bag has no room for it.";
     if (why == WhyPcNoItem) return "That isn't in your Bag any more.";

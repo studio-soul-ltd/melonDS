@@ -99,7 +99,7 @@ std::vector<AwayCard::Row> AwayCard::words(const PcView& view) const
     const QJsonArray items = info["in_crates"].toArray();
     if (!items.isEmpty()) out.push_back({QString("In your Crates: %1").arg(AmountCounts(items)), Tone::Plain});
     if (info["crates_full"].toBool()) out.push_back({"Your Crates are full: a load waited for room.", Tone::Marked});
-    if (!items.isEmpty() && !view.cratesHere()) out.push_back({"Use the Pocket Key to collect them.", Tone::Marked});
+    if (!items.isEmpty() && !view.cratesHere()) out.push_back({"Use the Pocket Key at a PC to collect them.", Tone::Marked});
     return out;
 }
 
