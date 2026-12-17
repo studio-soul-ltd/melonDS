@@ -26,7 +26,6 @@
 #ifndef MENUPCISLANDAWAY_H
 #define MENUPCISLANDAWAY_H
 
-#include <functional>
 #include <vector>
 
 #include <QJsonObject>
@@ -34,37 +33,41 @@
 #include <QRectF>
 #include <QString>
 
+#include "MenuPCIslandCard.h"
 #include "MenuScreens.h"
 
 namespace PcPage
 {
 class PcView;
 
-class AwayCard
+class AwayCard final : public IslandCard
 {
 public:
     // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
     // tapped), Collect all, OK
     enum : int { Panel = 80, CollectAll = 81, Done = 82 };
-    static bool owns(int id) { return id >= Panel && id <= Done; }
+    bool owns(int id) const override { return id >= Panel && id <= Done; }
+    int panel() const override { return Panel; }
 
-    bool open() const { return shows; }
-    // the island stopped (closed, the list shown, hidden): asked again when it next shows
-    void reset() { *this = AwayCard{}; }
-    void close() { shows = false; }
-    // once a tick while the island shows, `ready`: its picture is drawn. The first ready tick asks
-    // the store; due, the card opens (asked again every RefreshTicks while open: the Crates'
-    // items move); then, while closed, the store is told the player is looking
-    void tick(MenuHost& host, bool ready);
-    // a tap (or A) on one of its ids; true: something was done
-    bool act(int id, PcView& view);
+    bool open() const override { return shows; }
+    // it gives way to any card the player opens
+    bool givesWay() const override { return true; }
+    // the island shows again: asked again once its picture is ready
+    void showing() override { *this = AwayCard{}; }
+    void close() override { shows = false; }
+    // never opened by a tap (only by its tick)
+    bool openOn(const PocketIsland::Under&, QPointF, PcView&) override { return false; }
+    // once a tick while the island shows (`pictureReady`: its picture is drawn). The first ready
+    // tick asks the store; due, the card opens (asked again every RefreshTicks while open: the
+    // Crates' items move); then, while closed, the store is told the player is looking
+    void tick(const Tick& k) override;
+    // a tap (or A) on one of its ids
+    Then act(int id, bool byPad, PcView& view) override;
+    // B: closed
+    Went back() override;
 
-    // A target the pad may walk to: its id and rect (the island makes its Focus of them)
-    using Tappable = std::function<void(int id, const QRectF& r)>;
-    // over the island, in the middle of `clear` (the picture above the strip), inside `safe`;
-    // `focusedId` the pad's focus (-1: none); its ids and rects to `tappable` while `keep`
-    void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
-               QRectF clear, int focusedId, bool keep, const Tappable& tappable);
+    // over the island, in the middle of `clear` (the picture above the strip), inside `safe`
+    void paint(const Paint& k) override;
 
     // how a line of the card looks, chosen where the line is made (never from its words): the
     // time away dim, what happened plain, the full Crates and the Pocket Key's word marked
@@ -82,6 +85,8 @@ public:
     // the control port: {shown, asked, info (duo_pocket_away's answer as last read), lines (the
     // words), buttons [{hit, label, enabled, rect}], rect}
     QJsonObject state(const PcView& view) const;
+    // the island's state's `away`: state()
+    void stateInto(QJsonObject& into, const PcView& view) const override { into["away"] = state(view); }
 
 private:
     struct ButtonShown

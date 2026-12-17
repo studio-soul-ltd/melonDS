@@ -34,6 +34,7 @@
 #include <QRectF>
 #include <QString>
 
+#include "MenuPCIslandCard.h"
 #include "MenuPCIslandFit.h"
 #include "MenuScreens.h"
 
@@ -61,7 +62,7 @@ QString NameCounts(const QJsonArray& named);
 QString Drops(const QJsonArray& drops);
 QString SizeWord(const QJsonValue& size);
 
-class LandCard
+class LandCard final : public IslandCard
 {
 public:
     // its hit ids, among the island's (MenuPCIsland.h): the panel (its gaps: nothing behind is
@@ -69,29 +70,28 @@ public:
     enum : int { Panel = 29, Stop = 30, Rows = 31, Back = 39 };
     static constexpr int RowsMax = FitPages::RowsMost;
     static_assert(Rows + RowsMax <= Back, "the rows end before Back");
-    static bool owns(int id) { return id >= Panel && id <= Back; }
+    bool owns(int id) const override { return id >= Panel && id <= Back; }
+    int panel() const override { return Panel; }
 
-    bool open() const { return tile.x() >= 0; }
+    bool open() const override { return tile.x() >= 0; }
     QPoint tileShown() const { return tile; }
     // opens on `tileAt` of the land, beside `at` (the page's pixels: where it was tapped)
     void openAt(QPoint tileAt, QPointF at);
-    void close() { *this = LandCard{}; }
-    // B: a page back (More Pokemon, the fit pages: to the card), else closed; false: nothing open
-    bool back();
+    void close() override { *this = LandCard{}; }
+    // a tap on what covers the land (a tree, a rock), or on a node seen from afar
+    bool openOn(const PocketIsland::Under& under, QPointF at, PcView& view) override;
+    // B: a page back (More Pokemon, the fit pages: to the card), else closed
+    Went back() override;
     // once a tick: the store asked again when the card opened, the store changed
     // (`storeRevision`), or every RefreshTicks; closed once nothing covers the tile
-    void tick(MenuHost& host, int storeRevision);
+    void tick(const Tick& k) override;
     // a tap (or A) on one of its ids: a row (a Pokemon set to clear the tile, another page), Stop,
-    // Back; true: something was done (the card closes once a Pokemon is on its way)
-    bool act(int id, PcView& view);
+    // Back (the card closes once a Pokemon is on its way)
+    Then act(int id, bool byPad, PcView& view) override;
 
-    // A target the pad may walk to: its id and rect (the island makes its Focus of them)
-    using Tappable = std::function<void(int id, const QRectF& r)>;
     // over the island, beside the tapped point, kept inside `clear` (the picture above the strip)
-    // and `safe` (the controls' area); `focusedId` the pad's focus (-1: none); its ids and rects
-    // to `tappable` while `keep`
-    void paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF safe,
-               QRectF clear, int focusedId, bool keep, const Tappable& tappable);
+    // and `safe` (the controls' area)
+    void paint(const Paint& k) override;
     QRectF shown() const { return shownRect; }
 
     // the control port: {tile [x, z], what ("obstacle", or "node": an ore stone not reached yet),
@@ -101,6 +101,8 @@ public:
     // fit (FitPages::state: the heads-up's and Recommend's rows are the hits Rows + n),
     // stop_rect, rect} (null when closed)
     QJsonObject state(const PcView& view) const;
+    // the island's state's `land_card`: state() while open, else null
+    void stateInto(QJsonObject& into, const PcView& view) const override;
 
 private:
     // duo_pocket_obstacle answered with a node seen from afar's card ("what": "node"), not an
