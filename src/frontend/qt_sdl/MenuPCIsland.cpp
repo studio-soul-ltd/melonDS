@@ -834,6 +834,7 @@ QJsonObject PcIsland::state() const
     static const char* const ons[] = {"nothing", "member", "strip", "aim", "button", "control"};
     static const char* const carries[] = {"nothing", "held", "dragged", "dropping"};
     QJsonObject o{{"area", RectJson(shownArea)}, {"controls", RectJson(shownControls)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
+            {"layout_asked", layoutNumber},
             {"frames", a.frames}, {"members", members}, {"places", places}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"marked", markedShown}, {"badges", ids(badgesShown)}, {"clear_rect", RectJson(clearArea)},

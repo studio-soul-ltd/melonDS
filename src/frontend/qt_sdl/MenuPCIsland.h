@@ -321,7 +321,8 @@ private:
 
     PcView& view;
     std::shared_ptr<PocketIsland::Link> link;
-    int revision = -1, layoutNumber = 0;
+    int revision = -1;
+    int layoutNumber = 0;               // the newest layout asked for (state: layout_asked; the one drawn: layout)
     QByteArray shownLayout;              // the last layout asked for (the same again isn't built)
     QByteArray shownWalks;               // the carriers' walks last sent (the same again isn't sent)
     int walkStep = -1;                   // the island clock's step the walks were last asked at
