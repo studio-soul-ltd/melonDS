@@ -490,6 +490,9 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
             }
 
             if (poly->YBottom > 192) poly->Degenerate = true;
+
+            // (Duotone: Polygon::TexRect isn't saved; from the stored, clipped, vertices)
+            if (poly->NumVertices) TexCoordBounds(poly->Vertices, poly->NumVertices, poly->TexRect);
         }
     }
 
@@ -950,6 +953,19 @@ bool ClipCoordsEqual(Vertex* a, Vertex* b)
            a->Position[3] == b->Position[3];
 }
 
+void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept
+{
+    out[0] = out[1] = 0x7FFF;
+    out[2] = out[3] = -0x8000;
+    for (u32 j = 0; j < n; j++)
+        for (int k = 0; k < 2; k++)
+        {
+            const s16 c = vertices[j]->TexCoords[k];
+            if (c < out[k]) out[k] = c;
+            if (c > out[2 + k]) out[2 + k] = c;
+        }
+}
+
 void GPU3D::SubmitPolygon() noexcept
 {
     Vertex clippedvertices[10];
@@ -1079,6 +1095,15 @@ void GPU3D::SubmitPolygon() noexcept
     else if (nverts == 4)
     {
         // TODO
+    }
+
+    // (Duotone: the texture rectangle of the polygon's own vertices, before clipping moves any:
+    // a strip's two shared ones are reused only when unclipped, so all are still whole here)
+    s16 texRect[4];
+    {
+        const Vertex* whole[4];
+        for (int i = 0; i < nverts; i++) whole[i] = &clippedvertices[i];
+        TexCoordBounds(whole, nverts, texRect);
     }
 
     // clipping
@@ -1211,6 +1236,7 @@ void GPU3D::SubmitPolygon() noexcept
     poly->Attr = CurPolygonAttr;
     poly->TexParam = TexParam;
     poly->TexPalette = TexPalette;
+    for (int k = 0; k < 4; k++) poly->TexRect[k] = texRect[k];
 
     poly->Degenerate = false;
     poly->Type = 0;

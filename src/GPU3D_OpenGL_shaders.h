@@ -234,10 +234,12 @@ in uvec4 vPosition;
 in uvec4 vColor;
 in ivec2 vTexcoord;
 in ivec3 vPolygonAttr;
+in ivec4 vTexRect;   // (Duotone: the polygon's texture rectangle, GPU3D_OpenGL.h's vertex buffer)
 
 smooth out vec4 fColor;
 smooth out vec2 fTexcoord;
 flat out ivec3 fPolygonAttr;
+flat out ivec4 fTexRect;
 )";
 
 const char* kRenderFSCommon = R"(
@@ -260,6 +262,7 @@ layout(std140) uniform uConfig
 smooth in vec4 fColor;
 smooth in vec2 fTexcoord;
 flat in ivec3 fPolygonAttr;
+flat in ivec4 fTexRect;
 
 out vec4 oColor;
 out vec4 oAttr;
@@ -591,10 +594,19 @@ vec4 TextureLookup_Linear(vec2 texcoord)
     return ret;
 }
 
+#ifdef DUO_OBJECTS
+// Duotone: the object hooks (GPU3D_OpenGL.h DuoObjects), defined after main
+vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv, vec4 rect, vec2 texelSize);
+#endif
+
 vec4 FinalColor()
 {
     vec4 col;
     vec4 vcol = fColor;
+#ifdef DUO_OBJECTS
+    vec4 duoTexel = vec4(1.0);
+    bool duoTextured = false;
+#endif
     int blendmode = (fPolygonAttr.x >> 4) & 0x3;
 
     if (blendmode == 2)
@@ -621,6 +633,10 @@ vec4 FinalColor()
     {
         vec4 tcol = TextureLookup_Nearest(fTexcoord);
         //vec4 tcol = TextureLookup_Linear(fTexcoord);
+#ifdef DUO_OBJECTS
+        duoTexel = tcol;
+        duoTextured = true;
+#endif
 
         if ((blendmode & 1) != 0)
         {
@@ -644,6 +660,13 @@ vec4 FinalColor()
         }
     }
 
+#ifdef DUO_OBJECTS
+    vec2 duoSize = vec2(float(8 << ((fPolygonAttr.y >> 20) & 0x7)), float(8 << ((fPolygonAttr.y >> 23) & 0x7)));
+    // (uv over the whole texture; rect = the polygon's own part of it, as uv: lowest, highest;
+    // texelSize = one texel, as uv; 0 untextured)
+    col = DuoObjects(col, vcol, duoTexel, duoTextured, fTexcoord / duoSize,
+                     (vec4(fTexRect) / 16.0) / duoSize.xyxy, duoTextured ? 1.0 / duoSize : vec2(0.0));
+#endif
     return col.bgra;
 }
 )";
@@ -665,6 +688,7 @@ void main()
     fColor = vec4(vColor) / vec4(255.0,255.0,255.0,31.0);
     fTexcoord = vec2(vTexcoord) / 16.0;
     fPolygonAttr = vPolygonAttr;
+    fTexRect = vTexRect;
 
     gl_Position = fpos;
 }
@@ -689,6 +713,7 @@ void main()
     fColor = vec4(vColor) / vec4(255.0,255.0,255.0,31.0);
     fTexcoord = vec2(vTexcoord) / 16.0;
     fPolygonAttr = vPolygonAttr;
+    fTexRect = vTexRect;
 
     gl_Position = fpos;
 }

@@ -75,6 +75,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     this->inst = inst;
     battle.attach(inst);
     IronFx::Tick();   // the screen effects' clock: one emulated frame
+    objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
     if (!quickChecked && inst)

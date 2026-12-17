@@ -29,7 +29,15 @@
 namespace melonDS
 {
 
-bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs)
+void GLRenderer::SetObjectHooks(const std::string& glsl, u64 translucentIds)
+{
+    ObjectsTransIds = translucentIds;
+    if (glsl == ObjectsSource) return;
+    ObjectsSource = glsl;
+    ObjectsDirty = true;
+}
+
+bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::string& fs, const std::string& objects)
 {
     char shadername[32];
     snprintf(shadername, sizeof(shadername), "RenderShader%02X", flags);
@@ -43,14 +51,16 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
 
     std::string fsbuf;
     fsbuf += kShaderHeader;
+    if (!objects.empty()) fsbuf += "\n#define DUO_OBJECTS 1\n";   // (Duotone: the object hooks, after main)
     fsbuf += kRenderFSCommon;
     fsbuf += fs;
+    fsbuf += objects;
 
     GLuint prog;
     bool ret = OpenGL::CompileVertexFragmentProgram(prog,
         vsbuf, fsbuf,
         shadername,
-        {{"vPosition", 0}, {"vColor", 1}, {"vTexcoord", 2}, {"vPolygonAttr", 3}},
+        {{"vPosition", 0}, {"vColor", 1}, {"vTexcoord", 2}, {"vPolygonAttr", 3}, {"vTexRect", 4}},
         {{"oColor", 0}, {"oAttr", 1}});
 
     if (!ret) return false;
@@ -66,8 +76,29 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
     glUniform1i(uni_id, 1);
 
     RenderShader[flags] = prog;
+    DuoTimeLoc[flags] = glGetUniformLocation(prog, "duo_time");
+    DuoOnLoc[flags] = glGetUniformLocation(prog, "duo_objects_on");
 
     return true;
+}
+
+bool GLRenderer::BuildRenderShaders(const std::string& objects)
+{
+    for (int i = 0; i < 16; i++)
+    {
+        if (RenderShader[i]) glDeleteProgram(RenderShader[i]);
+        RenderShader[i] = 0;
+        DuoTimeLoc[i] = DuoOnLoc[i] = -1;
+    }
+    CurShaderID = -1;
+    return BuildRenderShader(0, kRenderVS_Z, kRenderFS_ZO, objects)
+        && BuildRenderShader(RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WO, objects)
+        && BuildRenderShader(RenderFlag_Edge, kRenderVS_Z, kRenderFS_ZE, objects)
+        && BuildRenderShader(RenderFlag_Edge | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WE, objects)
+        && BuildRenderShader(RenderFlag_Trans, kRenderVS_Z, kRenderFS_ZT, objects)
+        && BuildRenderShader(RenderFlag_Trans | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WT, objects)
+        && BuildRenderShader(RenderFlag_ShadowMask, kRenderVS_Z, kRenderFS_ZSM, objects)
+        && BuildRenderShader(RenderFlag_ShadowMask | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WSM, objects);
 }
 
 void GLRenderer::UseRenderShader(u32 flags)
@@ -133,28 +164,7 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
 
     memset(result->RenderShader, 0, sizeof(RenderShader));
 
-    if (!result->BuildRenderShader(0, kRenderVS_Z, kRenderFS_ZO))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WO))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Edge, kRenderVS_Z, kRenderFS_ZE))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Edge | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WE))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Trans, kRenderVS_Z, kRenderFS_ZT))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_Trans | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WT))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_ShadowMask, kRenderVS_Z, kRenderFS_ZSM))
-        return nullptr;
-
-    if (!result->BuildRenderShader(RenderFlag_ShadowMask | RenderFlag_WBuffer, kRenderVS_W, kRenderFS_WSM))
+    if (!result->BuildRenderShaders(""))   // (Duotone: the object hooks come at the first frame that has them)
         return nullptr;
 
     if (!OpenGL::CompileVertexFragmentProgram(result->FinalPassEdgeShader,
@@ -226,13 +236,15 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
     glGenVertexArrays(1, &result->VertexArrayID);
     glBindVertexArray(result->VertexArrayID);
     glEnableVertexAttribArray(0); // position
-    glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, 7*4, (void*)(0));
+    glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, VertexWords*4, (void*)(0));
     glEnableVertexAttribArray(1); // color
-    glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, 7*4, (void*)(2*4));
+    glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, VertexWords*4, (void*)(2*4));
     glEnableVertexAttribArray(2); // texcoords
-    glVertexAttribIPointer(2, 2, GL_SHORT, 7*4, (void*)(3*4));
+    glVertexAttribIPointer(2, 2, GL_SHORT, VertexWords*4, (void*)(3*4));
     glEnableVertexAttribArray(3); // attrib
-    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, 7*4, (void*)(4*4));
+    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, VertexWords*4, (void*)(4*4));
+    glEnableVertexAttribArray(4); // (Duotone) the polygon's texture rectangle
+    glVertexAttribIPointer(4, 4, GL_SHORT, VertexWords*4, (void*)(7*4));
 
     glGenBuffers(1, &result->IndexBufferID);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, result->IndexBufferID);
@@ -418,10 +430,13 @@ void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon)
     // -- depthwrite
     // --- polyID
 
+    // (Duotone: an object hook's ID may ask for the translucent pass too: SetObjectHooks)
+    rp->Translucent = polygon->Translucent
+        || (ObjectsOn && !polygon->IsShadowMask && (ObjectsTransIds >> ((polygon->Attr >> 24) & 0x3F) & 1));
     rp->RenderKey = (polygon->Attr >> 14) & 0x1; // bit14 - depth func
     if (!polygon->IsShadowMask)
     {
-        if (polygon->Translucent)
+        if (rp->Translucent)
         {
             if (polygon->IsShadow) rp->RenderKey |= 0x20000;
             else                   rp->RenderKey |= 0x10000;
@@ -444,7 +459,16 @@ void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon)
     }
 }
 
-u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const
+// Duotone: the polygon's texture rectangle (Polygon::TexRect, taken before clipping) packed as
+// vertex buffer words 7, 8, so its object hook knows where the polygon's own picture sits in the
+// texture (e.g. one frame of a sprite whose frames are stacked in one texture).
+void GLRenderer::TexRect(const Polygon* poly, u32 out[2])
+{
+    out[0] = (u16)poly->TexRect[0] | ((u32)(u16)poly->TexRect[1] << 16);
+    out[1] = (u16)poly->TexRect[2] | ((u32)(u16)poly->TexRect[3] << 16);
+}
+
+u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, const u32 texRect[2], u32* vptr) const
 {
     u32 z = poly->FinalZ[vid];
     u32 w = poly->FinalW[vid];
@@ -501,6 +525,8 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
     *vptr++ = vtxattr | (zshift << 16);
     *vptr++ = poly->TexParam;
     *vptr++ = poly->TexPalette;
+    *vptr++ = texRect[0];
+    *vptr++ = texRect[1];
 
     return vptr;
 }
@@ -527,9 +553,11 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
 
         u32 alpha = (polyattr >> 16) & 0x1F;
 
-        u32 vtxattr = polyattr & 0x1F00C8F0;
+        u32 vtxattr = polyattr & 0x3F00C8F0;   // (Duotone: all six bits of the polygon ID, for the object hooks)
         if (poly->FacingView) vtxattr |= (1<<8);
         if (poly->WBuffer)    vtxattr |= (1<<9);
+        u32 texRect[2];   // (Duotone: the polygon's texture rectangle, on each of its vertices)
+        TexRect(poly, texRect);
 
         // assemble vertices
         if (poly->Type == 1) // line
@@ -551,7 +579,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 lastx = vtx->FinalPosition[0];
                 lasty = vtx->FinalPosition[1];
 
-                vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
 
                 IndexBuffer[iidx++] = vidx;
                 rp->NumIndices++;
@@ -569,7 +597,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
             {
                 Vertex* vtx = poly->Vertices[j];
 
-                vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
                 vidx++;
             }
 
@@ -591,7 +619,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                    vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
 
                     if (j >= 2)
                     {
@@ -677,6 +705,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 *vptr++ = vtxattr | (zshift << 16);
                 *vptr++ = poly->TexParam;
                 *vptr++ = poly->TexPalette;
+                *vptr++ = texRect[0];
+                *vptr++ = texRect[1];
 
                 vidx++;
 
@@ -685,7 +715,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                    vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
 
                     if (j >= 1)
                     {
@@ -808,7 +838,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
         RendererPolygon* rp = &PolygonList[i];
 
         if (rp->PolyData->IsShadowMask) { i++; continue; }
-        if (rp->PolyData->Translucent) { i++; continue; }
+        if (rp->Translucent) { i++; continue; }
 
         if (rp->PolyData->Attr & (1<<14))
             glDepthFunc(GL_LEQUAL);
@@ -895,7 +925,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                     i += RenderPolygonBatch(i);
                 }
-                else if (rp->PolyData->Translucent)
+                else if (rp->Translucent)
                 {
                     bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
 
@@ -1000,7 +1030,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                 i += RenderPolygonBatch(i);
             }
-            else if (rp->PolyData->Translucent)
+            else if (rp->Translucent)
             {
                 bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
 
@@ -1197,6 +1227,22 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
 void GLRenderer::RenderFrame(GPU& gpu)
 {
+    // Duotone: the object hooks: built again when their source changed (a source that doesn't
+    // compile: its error kept, the plain programs built), then this frame's clock
+    if (ObjectsDirty)
+    {
+        ObjectsDirty = false;
+        const bool built = BuildRenderShaders(ObjectsSource);
+        if (!built) BuildRenderShaders("");
+        ObjectsError = built ? "" : "the object hooks don't compile (melonDS's log has the compiler's message)";
+    }
+    for (int i = 0; i < 16; i++)
+    {
+        if (!RenderShader[i] || (DuoTimeLoc[i] < 0 && DuoOnLoc[i] < 0)) continue;
+        glUseProgram(RenderShader[i]);
+        if (DuoTimeLoc[i] >= 0) glUniform1f(DuoTimeLoc[i], ObjectsSeconds);
+        if (DuoOnLoc[i] >= 0) glUniform1i(DuoOnLoc[i], ObjectsOn ? 1 : 0);
+    }
     CurShaderID = -1;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
@@ -1369,7 +1415,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
             if (gpu.GPU3D.RenderPolygonRAM[i]->Degenerate) continue;
 
             SetupPolygon(&PolygonList[npolys], gpu.GPU3D.RenderPolygonRAM[i]);
-            if (firsttrans < 0 && gpu.GPU3D.RenderPolygonRAM[i]->Translucent)
+            if (firsttrans < 0 && PolygonList[npolys].Translucent)
                 firsttrans = npolys;
 
             npolys++;
@@ -1379,7 +1425,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
 
         BuildPolygons(&PolygonList[0], npolys);
         glBindBuffer(GL_ARRAY_BUFFER, VertexBufferID);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*7*4, VertexBuffer);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*VertexWords*4, VertexBuffer);
 
         // bind to access the index buffer
         glBindVertexArray(VertexArrayID);
