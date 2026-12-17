@@ -70,7 +70,9 @@ long long FilesStamp(const std::string& dir)
 // stage"): the uniforms a hook may read (the ones melonDS has no value for are constants: white,
 // full strength, no camera, no fog), DuoFragment (melonDS knows a pixel's colour, texel and
 // texture coordinate, not its place in the world: world / normal / to_eye / distance are 0; `seed`
-// from the polygon's texture slot and ID), duo_ds_colour (what the DS draws) and duo_texel_at
+// from the polygon's texture slot and ID; `uv_rect` the polygon's own part of its texture, from its
+// vertices' texture coordinates (GLRenderer::TexRect), `local` 0..1 across it, `texel_size` one
+// texel in uv), duo_ds_colour (what the DS draws) and duo_texel_at
 // (the polygon's texture elsewhere: melonDS's own lookup), then each file,
 // then the dispatch on the polygon's ID. Appended after the renderer's own code, so fPolygonAttr
 // is there.
@@ -96,6 +98,8 @@ struct DuoFragment {
     vec3 world, normal, face_normal, to_eye;
     float distance;
     vec2 uv;
+    vec4 uv_rect;
+    vec2 local, texel_size;
     vec4 color, texel;
     bool textured;
     int poly_mode;
@@ -122,7 +126,7 @@ vec4 duo_texel_at(vec2 uv) {
         s += "\n#undef duo_object\n";
     }
     s += R"(
-vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv) {
+vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv, vec4 rect, vec2 texelSize) {
     if (duo_objects_on == 0) return ds;
     int id = (fPolygonAttr.x >> 24) & 0x3F;
     duo_ds_out = ds;
@@ -130,6 +134,10 @@ vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv) {
     f.world = vec3(0.0); f.normal = vec3(0.0); f.face_normal = vec3(0.0); f.to_eye = vec3(0.0);
     f.distance = 0.0;
     f.uv = uv;
+    f.uv_rect = rect;
+    // (a polygon with no width in S or T, e.g. a line: 0 across it)
+    f.local = clamp((uv - rect.xy) / max(rect.zw - rect.xy, texelSize * 0.0625), 0.0, 1.0);
+    f.texel_size = texelSize;
     f.color = vcol;
     f.texel = texel;
     f.textured = textured;

@@ -34,8 +34,10 @@ public:
     // "Object stage") for the polygons the game tags with a polygon ID (Duotone's in-game effects,
     // IRONEFFX: its Unown, the essence, a boss's dark copy). The frontend (IronObjects.cpp) hands
     // over the GLSL: the hooks and `vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured,
-    // vec2 uv)`, which picks one by the polygon's ID and returns the pixel's colour (`ds`: what the
-    // DS draws). The polygon programs are built again at the next frame when the source changes
+    // vec2 uv, vec4 rect, vec2 texelSize)`, which picks one by the polygon's ID and returns the
+    // pixel's colour (`ds`: what the DS draws; `uv` over the polygon's whole texture, `rect` the
+    // polygon's own part of it (its vertices' lowest and highest uv), `texelSize` one texel in uv:
+    // so no hook assumes how a texture is laid out). The polygon programs are built again at the next frame when the source changes
     // (one that doesn't compile: ObjectHooksError says so and the plain programs are kept).
     // `translucentIds`: polygons with those IDs are also drawn in the translucent pass while the
     // hooks are on (an opaque one, as the DS's alpha-31 translucent polygons: its opaque pixels,
@@ -108,7 +110,8 @@ private:
     GLint DuoTimeLoc[16] {}, DuoOnLoc[16] {};
     void UseRenderShader(u32 flags);
     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
-    u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const;
+    u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, const u32 texRect[2], u32* vptr) const;
+    static void TexRect(const Polygon* poly, u32 out[2]);
     void BuildPolygons(RendererPolygon* polygons, int npolys);
     int RenderSinglePolygon(int i) const;
     int RenderPolygonBatch(int i) const;
@@ -158,6 +161,9 @@ private:
     // * RGBA: 4x8bit
     // * ST: 2x16bit
     // * polygon data: 3x32bit (polygon/texture attributes)
+    // * (Duotone) the polygon's texture rectangle: 4x16bit, the lowest S, T then the highest S, T
+    //   of all its vertices (12.4 texels, as ST): the same on every vertex of a polygon, so the
+    //   object hooks know where the polygon's own picture sits in its texture (DuoObjects `rect`)
     //
     // polygon attributes:
     // * bit4-7, 11, 14-15, 24-29: POLYGON_ATTR
@@ -165,8 +171,10 @@ private:
     // * bit8: front-facing (?)
     // * bit9: W-buffering (?)
 
+    // (32-bit words a vertex: 7 of melonDS's, 2 for Duotone's texture rectangle)
+    static constexpr int VertexWords = 9;
     GLuint VertexBufferID {};
-    u32 VertexBuffer[10240 * 7] {};
+    u32 VertexBuffer[10240 * VertexWords] {};
     u32 NumVertices {};
 
     GLuint VertexArrayID {};

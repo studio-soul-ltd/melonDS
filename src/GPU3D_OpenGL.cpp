@@ -60,7 +60,7 @@ bool GLRenderer::BuildRenderShader(u32 flags, const std::string& vs, const std::
     bool ret = OpenGL::CompileVertexFragmentProgram(prog,
         vsbuf, fsbuf,
         shadername,
-        {{"vPosition", 0}, {"vColor", 1}, {"vTexcoord", 2}, {"vPolygonAttr", 3}},
+        {{"vPosition", 0}, {"vColor", 1}, {"vTexcoord", 2}, {"vPolygonAttr", 3}, {"vTexRect", 4}},
         {{"oColor", 0}, {"oAttr", 1}});
 
     if (!ret) return false;
@@ -236,13 +236,15 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
     glGenVertexArrays(1, &result->VertexArrayID);
     glBindVertexArray(result->VertexArrayID);
     glEnableVertexAttribArray(0); // position
-    glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, 7*4, (void*)(0));
+    glVertexAttribIPointer(0, 4, GL_UNSIGNED_SHORT, VertexWords*4, (void*)(0));
     glEnableVertexAttribArray(1); // color
-    glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, 7*4, (void*)(2*4));
+    glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, VertexWords*4, (void*)(2*4));
     glEnableVertexAttribArray(2); // texcoords
-    glVertexAttribIPointer(2, 2, GL_SHORT, 7*4, (void*)(3*4));
+    glVertexAttribIPointer(2, 2, GL_SHORT, VertexWords*4, (void*)(3*4));
     glEnableVertexAttribArray(3); // attrib
-    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, 7*4, (void*)(4*4));
+    glVertexAttribIPointer(3, 3, GL_UNSIGNED_INT, VertexWords*4, (void*)(4*4));
+    glEnableVertexAttribArray(4); // (Duotone) the polygon's texture rectangle
+    glVertexAttribIPointer(4, 4, GL_SHORT, VertexWords*4, (void*)(7*4));
 
     glGenBuffers(1, &result->IndexBufferID);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, result->IndexBufferID);
@@ -457,7 +459,24 @@ void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon)
     }
 }
 
-u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, u32* vptr) const
+// Duotone: the lowest and highest S, T of a polygon's vertices (vertex buffer words 7, 8), so its
+// object hook knows where the polygon's own picture sits in the texture (e.g. one frame of a
+// sprite whose frames are stacked in one texture).
+void GLRenderer::TexRect(const Polygon* poly, u32 out[2])
+{
+    s16 lo[2] = {0x7FFF, 0x7FFF}, hi[2] = {-0x8000, -0x8000};
+    for (u32 j = 0; j < poly->NumVertices; j++)
+        for (int k = 0; k < 2; k++)
+        {
+            const s16 c = poly->Vertices[j]->TexCoords[k];
+            if (c < lo[k]) lo[k] = c;
+            if (c > hi[k]) hi[k] = c;
+        }
+    out[0] = (u16)lo[0] | ((u32)(u16)lo[1] << 16);
+    out[1] = (u16)hi[0] | ((u32)(u16)hi[1] << 16);
+}
+
+u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, const u32 texRect[2], u32* vptr) const
 {
     u32 z = poly->FinalZ[vid];
     u32 w = poly->FinalW[vid];
@@ -514,6 +533,8 @@ u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u3
     *vptr++ = vtxattr | (zshift << 16);
     *vptr++ = poly->TexParam;
     *vptr++ = poly->TexPalette;
+    *vptr++ = texRect[0];
+    *vptr++ = texRect[1];
 
     return vptr;
 }
@@ -543,6 +564,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
         u32 vtxattr = polyattr & 0x3F00C8F0;   // (Duotone: all six bits of the polygon ID, for the object hooks)
         if (poly->FacingView) vtxattr |= (1<<8);
         if (poly->WBuffer)    vtxattr |= (1<<9);
+        u32 texRect[2];   // (Duotone: the polygon's texture rectangle, on each of its vertices)
+        TexRect(poly, texRect);
 
         // assemble vertices
         if (poly->Type == 1) // line
@@ -564,7 +587,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 lastx = vtx->FinalPosition[0];
                 lasty = vtx->FinalPosition[1];
 
-                vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
 
                 IndexBuffer[iidx++] = vidx;
                 rp->NumIndices++;
@@ -582,7 +605,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
             {
                 Vertex* vtx = poly->Vertices[j];
 
-                vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
                 vidx++;
             }
 
@@ -604,7 +627,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                    vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
 
                     if (j >= 2)
                     {
@@ -690,6 +713,8 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 *vptr++ = vtxattr | (zshift << 16);
                 *vptr++ = poly->TexParam;
                 *vptr++ = poly->TexPalette;
+                *vptr++ = texRect[0];
+                *vptr++ = texRect[1];
 
                 vidx++;
 
@@ -698,7 +723,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, vtxattr, vptr);
+                    vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
 
                     if (j >= 1)
                     {
@@ -1408,7 +1433,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
 
         BuildPolygons(&PolygonList[0], npolys);
         glBindBuffer(GL_ARRAY_BUFFER, VertexBufferID);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*7*4, VertexBuffer);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, NumVertices*VertexWords*4, VertexBuffer);
 
         // bind to access the index buffer
         glBindVertexArray(VertexArrayID);
