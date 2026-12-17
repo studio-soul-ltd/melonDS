@@ -514,6 +514,9 @@ QColor BattlePanel::TierColor(int rarity)
 // player's level cap battles at the cap, and its HP box says so with a small "Synced" mark, so a
 // player knows why their Lv 30 shows Lv 17. Which ones: the engine's host decides (each player's
 // own cap; a guest's game gets the host's marks from its side), read with the affixes.
+// (the mark is a neutral BattleDraw::Chip: the tier words own the colours)
+const QString BattlePanel::SyncedWord = QStringLiteral("SYNCED");
+
 void BattlePanel::applySynced(NDS* nds, State& s)
 {
     if (!(s.inBattle || s.battleLoaded))
@@ -534,25 +537,6 @@ void BattlePanel::applySynced(NDS* nds, State& s)
         }
     }
     for (Mon& m : s.targets) m.synced = m.valid && syncedIds.count(m.id) > 0;
-}
-
-// The "Synced" mark: a small pill in the Duo look (a neutral chip: the tier words own the colours).
-qreal BattlePanel::SyncedMarkWidth(QPainter& p, qreal size)
-{
-    return BattleDraw::WTextWidth(p, "SYNCED", size) + size;
-}
-
-void BattlePanel::PaintSyncedMark(QPainter& p, const QRectF& r, qreal size)
-{
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    const QPainterPath pill = BattleDraw::Pill(r);
-    p.fillPath(pill, Duo::Card2);
-    p.setPen(QPen(Duo::Line, std::max<qreal>(1, size / 10)));
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(pill);
-    BattleDraw::WText(p, r, Qt::AlignCenter, "SYNCED", size, Duo::Text, false);
-    p.restore();
 }
 
 // Engine 9 (docs/BATTLE_ENGINE.md "Engine 9: affixes"): the host's view of the battle's rarities
@@ -887,8 +871,8 @@ void BattlePanel::paintHPBoxes(QPainter& p, const Dock& d)
         qreal lvW = QFontMetricsF(small).horizontalAdvance(lv) + 4 * s;
         if (m.synced)   // level sync: the "Synced" mark left of the level (lvW grows to hold it)
         {
-            const qreal size = std::max<qreal>(8, 10 * d.unit), w = SyncedMarkWidth(p, size);
-            PaintSyncedMark(p, QRectF(in.right() - lvW - w, top.center().y() - size * 0.7, w, size * 1.4), size);
+            const qreal size = std::max<qreal>(8, 10 * d.unit), w = BattleDraw::ChipWidth(p, SyncedWord, size);
+            BattleDraw::Chip(p, QRectF(in.right() - lvW - w, top.center().y() - size * 0.7, w, size * 1.4), SyncedWord, size);
             lvW += w + 4 * s;
         }
         // status: an icon before the level (FNT in words)
@@ -1982,9 +1966,9 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     qreal right = top.right() - lvW - 6 * k;
     if (m.synced)   // level sync: battling at its player's level cap
     {
-        const qreal w = SyncedMarkWidth(p, 10 * k);
+        const qreal w = BattleDraw::ChipWidth(p, SyncedWord, 10 * k);
         const QRectF sr(right - w, top.center().y() - 7 * k, w, 14 * k);
-        PaintSyncedMark(p, sr, 10 * k);
+        BattleDraw::Chip(p, sr, SyncedWord, 10 * k);
         drawnPart(ours ? "synced_ours" : "synced_foe", sr);
         right = sr.left() - 4 * k;
     }

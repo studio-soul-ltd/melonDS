@@ -365,8 +365,7 @@ private:
     std::string syncedJson;
     int syncedRefresh = 0;
     void applySynced(melonDS::NDS* nds, State& s);
-    static qreal SyncedMarkWidth(QPainter& p, qreal size);
-    static void PaintSyncedMark(QPainter& p, const QRectF& r, qreal size);
+    static const QString SyncedWord;   // the mark's word (a BattleDraw::Chip)
     // Engine 9: a tap on an HP box with a rarity (or L, walking the Pokemon with one) opens its
     // affix pop-up: the tier, and the affixes the player may see (ours all, a foe's once shown)
     std::vector<std::tuple<QRectF, int, bool>> hpBoxRects;   // window pixels, battle ID, ours

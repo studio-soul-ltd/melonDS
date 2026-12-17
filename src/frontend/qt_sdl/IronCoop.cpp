@@ -529,7 +529,7 @@ void CoopSession::battleStarts(NDS* nds)
             u32 at = mailbox + (trainer ? Coop::OffOutFoes : Coop::OffOutWild);
             u16 t1 = Rd16(nds, mailbox + Coop::OffOutTrainer);
             if (n > 0) coop_send_engine_start(client, out, trainer ? 1 : 0, &ram[at & nds->MainRAMMask], n, trainer ? t1 : 0, 0);
-            IronEngine::SetShared(nds, out, true, 0, true, QString::fromStdString(partnerName()), partnerPanel(), partnerAffixes());
+            IronEngine::SetShared(nds, out, true, 0, true, partnerInfo());
             IronDebug::Event(debugId, "start", "our %s battle together #%u on the engine: sent to the partner (%d Pokemon)",
                              trainer ? "trainer" : "wild", out, n);
         }
@@ -604,8 +604,7 @@ void CoopSession::battleStarts(NDS* nds)
         Wr16(nds, mailbox + Coop::OffInEngine, 1);
         Wr32(nds, mailbox + Coop::OffInBattle, Rd32(nds, mailbox + Coop::OffInDone) + 1);
         // Engine 5: our game's next battle is this shared one (the guest's, or a VS battle we host)
-        IronEngine::SetShared(nds, startNumber, startSelf, startKind == 2 ? 1 : 0, startLevel50, QString::fromStdString(partnerName()),
-                              partnerPanel(), partnerAffixes());
+        IronEngine::SetShared(nds, startNumber, startSelf, startKind == 2 ? 1 : 0, startLevel50, partnerInfo());
         IronDebug::Event(debugId, "start", "handed the partner's battle to our game (on the engine)");
         startPending = false;
     }
@@ -861,26 +860,27 @@ std::string CoopSession::partnerName()
     return "your partner";
 }
 
-// the partner's game takes / sends battle panel numbers in a shared battle (coop protocol 16's
-// `engine` `panel`; a protocol 15 game doesn't: its panel keeps reading RAM). Engine 7.
-bool CoopSession::partnerPanel()
+// The partner as their game said it, for a shared battle: their name; their game takes / sends
+// battle panel numbers (coop protocol 16's `engine` `panel`; a 15 game doesn't: its panel keeps
+// reading RAM, Engine 7) and the host's affix view and wild rolls (17's `affixes`; a 15 / 16 game
+// doesn't: no tier words there, Engine 9); their level cap (22's `level_cap`; 0 = not said: an
+// older app or ROM, whose Pokemon then battle at their own levels; docs/COOP.md "The partner's
+// level cap").
+IronEngine::SharedPartner CoopSession::partnerInfo()
 {
+    IronEngine::SharedPartner p;
+    p.name = QString::fromStdString(partnerName());
 #ifdef IRON_COOP
-    return client && coop_peer_count(client) > 0 && coop_peer_engine_panel(client, 0);
-#else
-    return false;
+    if (client && coop_peer_count(client) > 0)
+    {
+        int off = 0;
+        p.panel = coop_peer_engine_panel(client, 0) != 0;
+        p.affixes = coop_peer_engine_affixes(client, 0) != 0;
+        p.levelCap = coop_peer_level_cap(client, 0, &off);
+        p.levelCapOff = off != 0;
+    }
 #endif
-}
-
-// the partner's game takes the host's affix view and wild rolls in a shared battle (coop protocol
-// 17's `engine` `affixes`; a 15 / 16 game doesn't: no tier words there). Engine 9.
-bool CoopSession::partnerAffixes()
-{
-#ifdef IRON_COOP
-    return client && coop_peer_count(client) > 0 && coop_peer_engine_affixes(client, 0);
-#else
-    return false;
-#endif
+    return p;
 }
 
 bool CoopSession::engineTogetherLocked()
@@ -973,12 +973,24 @@ void CoopSession::startVs(u32 battle, bool level50)
 void CoopSession::enginePump(NDS* nds)
 {
 #ifdef IRON_COOP
-    // tell the others whether engine battles are on here (after joining, when it changes, and to
-    // newcomers: lastPeerCount went up resets engineOnSent)
+    // tell the others whether engine battles are on here and our level cap (protocol 22: the game's
+    // own, IRONCOOP v12, read on the map and kept through battles), after joining, when either
+    // changes, and to newcomers (lastPeerCount went up resets engineOnSent)
+    if (mailboxLive())
+    {
+        ourLevelCap = Rd8(nds, mailbox + Coop::OffLevelCap);
+        ourCapOff = Rd8(nds, mailbox + Coop::OffCapOff) != 0;
+    }
     int on = IronEngine::RelayMode() == 2 ? 1 : 0;
     int peers = coop_peer_count(client);
     if (peers > engineLastPeers) engineOnSent = -1;
-    if (on != engineOnSent && coop_send_engine_on(client, on)) engineOnSent = on;
+    if ((on != engineOnSent || ourLevelCap != engineCapSent || int(ourCapOff) != engineCapOffSent)
+        && coop_send_engine_on(client, on, ourLevelCap, ourCapOff ? 1 : 0))
+    {
+        engineOnSent = on;
+        engineCapSent = ourLevelCap;
+        engineCapOffSent = ourCapOff ? 1 : 0;
+    }
 
     // VS challenges and answers
     {
