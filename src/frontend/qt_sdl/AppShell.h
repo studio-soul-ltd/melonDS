@@ -31,8 +31,8 @@
 #include "StatTraining.h"
 #include "RouteDex.h"
 #include "PlaceBanner.h"
-#include "FieldSwarm.h"
 #include "FieldCutscene.h"
+#include "IronObjects.h"
 #include "IronCoop.h"
 #include "TextUI.h"
 #include "TeamPreview.h"
@@ -405,7 +405,9 @@ public:
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
     QJsonObject cutsceneState() { std::lock_guard<std::mutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
-    QJsonObject swarmState() { std::lock_guard<std::mutex> lock(mutex); return swarm.state(); }     // control state.swarm (FieldSwarm.h)
+    // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())
+    QJsonObject objectsState() const { return objects.state(); }
+    void setObjectShaders(bool on) { objects.setEnabled(on); }
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
     // control port test_wild with list / mine: as the list's Fight / As mine buttons (fast start too)
@@ -573,8 +575,8 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
-    FieldSwarm swarm{*this, routeDex};   // Unown streaming round a boss's ruin (FieldSwarm.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
+    IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
@@ -595,7 +597,6 @@ private:
         &championBack,        // 6  Bianca's demo: the spotlight (draw only)
         &battle,              // 7  the battle panel (with its level-up card)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
-        &swarm,               // 7b Unown streaming round a boss's ruin (draw only; under the text box)
         &textBox,             // 8  the game's text windows
         &routeDexScreen,      // 9  the route Pokedex: the old NEW toast, Select + L
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
@@ -630,7 +631,7 @@ private:
     // two hand-written lists the shell runs at two points of frame(), between its own steps, so
     // every read stays where it was (Q2 a, 2026-12-08). Just after the battle's read and store
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
-    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene, &swarm};
+    std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
     std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard};
 };

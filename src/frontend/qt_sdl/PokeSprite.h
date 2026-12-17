@@ -93,9 +93,6 @@ public:
     // A texture of an NSBMD's TEX0 by name (+ "_pl" palette), formats 2 / 3 / 4 (2 / 4 / 8 bit
     // palette). Null when missing or another format.
     static QImage BmdTexture(const melonDS::u8* bmd, melonDS::u32 len, const char* name);
-    // Every frame of a BTX0 (an overworld sprite, a/0/4/8: one texture a frame, one palette), in
-    // the file's order; empty when it isn't one (FieldSwarm's Unown)
-    static std::vector<QImage> BtxFrames(const melonDS::u8* btx, melonDS::u32 len);
 
     // A ROM file by its path ("a/0/0/4"): pointer + length, null when missing.
     const melonDS::u8* romFile(const std::string& path, melonDS::u32& len) const;
