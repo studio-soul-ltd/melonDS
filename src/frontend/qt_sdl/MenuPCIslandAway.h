@@ -26,7 +26,6 @@
 #ifndef MENUPCISLANDAWAY_H
 #define MENUPCISLANDAWAY_H
 
-#include <functional>
 #include <vector>
 
 #include <QJsonObject>

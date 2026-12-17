@@ -265,25 +265,21 @@ void LandCard::paint(const Paint& k)
     QPainter& p = k.p;
     const Canvas& c = k.c;
     const Theme& t = k.t;
-    const PcView& view = k.view;
     const QRectF safe = k.safe, clear = k.clear;
-    const int focusedId = k.focusedId;
-    const bool keep = k.keep;
-    const Tappable& tappable = k.tappable;
-    if (keep) { shownRect = stopRect = QRectF(); rowRects.clear(); }
+    if (k.keep) { shownRect = stopRect = QRectF(); rowRects.clear(); }
     if (!open() || info.isEmpty()) return;
     const qreal pad = c.u(Pad), w = c.u(CardW);
-    const qreal h = lay(nullptr, c, t, view, QRectF(0, 0, w - 2 * pad, 0), -1, false, tappable) + 2 * pad;
+    const qreal h = lay(nullptr, c, t, k.view, QRectF(0, 0, w - 2 * pad, 0), -1, false, k.tappable) + 2 * pad;
     const QSizeF size(w, h);
     const qreal gap = c.u(Gap);
     const qreal x = anchor.x() + gap + size.width() <= safe.right() ? anchor.x() + gap : anchor.x() - gap - size.width();
     const QRectF r(std::clamp(x, safe.left(), safe.right() - size.width()),
                    std::clamp(anchor.y() - size.height() / 2, clear.top(), std::max(clear.top(), clear.bottom() - size.height())),
                    size.width(), size.height());
-    if (keep) shownRect = r;
+    if (k.keep) shownRect = r;
     MenuStyle::Panel(p, c, r, t);
-    tappable(Panel, r);
-    lay(&p, c, t, view, r.adjusted(pad, pad, -pad, -pad), focusedId, keep, tappable);
+    k.tappable(Panel, r);
+    lay(&p, c, t, k.view, r.adjusted(pad, pad, -pad, -pad), k.focusedId, k.keep, k.tappable);
 }
 
 QJsonObject LandCard::state(const PcView& view) const

@@ -108,16 +108,12 @@ void AwayCard::paint(const Paint& k)
     QPainter& p = k.p;
     const Canvas& c = k.c;
     const Theme& t = k.t;
-    const PcView& view = k.view;
     const QRectF safe = k.safe, clear = k.clear;
-    const int focusedId = k.focusedId;
-    const bool keep = k.keep;
-    const Tappable& tappable = k.tappable;
-    if (keep) { shownRect = QRectF(); buttonRects.clear(); }
+    if (k.keep) { shownRect = QRectF(); buttonRects.clear(); }
     if (!shows) return;
     const qreal pad = c.u(Pad), w = std::min(c.u(CardW), safe.width()), line = c.u(Line);
     const qreal bh = c.u(c.phone ? 44 : 36), title = c.phone ? 20 : 18, body = c.phone ? 14 : 13;
-    const std::vector<Row> lines = words(view);
+    const std::vector<Row> lines = words(k.view);
     // measured first (a long line wraps), then painted
     const qreal inW = w - 2 * pad;
     int rows = 0;
@@ -125,9 +121,9 @@ void AwayCard::paint(const Paint& k)
     const qreal h = 2 * pad + line * 1.4 + rows * line + c.u(12) + bh;
     const QRectF r(std::clamp(clear.center().x() - w / 2, safe.left(), safe.right() - w),
                    std::clamp(clear.center().y() - h / 2, clear.top(), std::max(clear.top(), clear.bottom() - h)), w, h);
-    if (keep) shownRect = r;
+    if (k.keep) shownRect = r;
     MenuStyle::Panel(p, c, r, t);
-    tappable(Panel, r);
+    k.tappable(Panel, r);
     const QRectF in = r.adjusted(pad, pad, -pad, -pad);
     qreal y = in.top();
     Font(p, c, title);
@@ -141,15 +137,15 @@ void AwayCard::paint(const Paint& k)
              row.tone == Tone::Dim ? t.textDim : row.tone == Tone::Marked ? t.selection : t.text);
         y += line * n;
     }
-    const std::vector<ButtonShown> bs = buttons(view);
+    const std::vector<ButtonShown> bs = buttons(k.view);
     const qreal gap = c.u(ButtonGap), bw = (in.width() - gap) / 2;
     for (size_t i = 0; i < bs.size(); i++)
     {
         const QRectF b(in.left() + qreal(i) * (bw + gap), in.bottom() - bh, bw, bh);
-        MenuGadgets::Button(p, c, b, t, bs[i].label, bs[i].enabled, focusedId == bs[i].hit, bs[i].hit == CollectAll && bs[i].enabled,
+        MenuGadgets::Button(p, c, b, t, bs[i].label, bs[i].enabled, k.focusedId == bs[i].hit, bs[i].hit == CollectAll && bs[i].enabled,
                             c.phone ? 15 : 13);
-        if (bs[i].enabled) tappable(bs[i].hit, b);
-        if (keep) buttonRects.push_back(b);
+        if (bs[i].enabled) k.tappable(bs[i].hit, b);
+        if (k.keep) buttonRects.push_back(b);
     }
 }
 

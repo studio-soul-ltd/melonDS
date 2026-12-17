@@ -944,28 +944,24 @@ void FactoryCards::paint(const Paint& k)
     QPainter& p = k.p;
     const Canvas& c = k.c;
     const Theme& t = k.t;
-    const PcView& view = k.view;
-    const QRectF safe = k.safe, clear = k.clear, buildButton = k.build;
-    const int focusedId = k.focusedId;
-    const bool keep = k.keep;
-    const Tappable& tappable = k.tappable;
-    if (keep) { shownRect = QRectF(); rowsShown.clear(); buttonsShown.clear(); linesShown.clear(); }
+    const QRectF safe = k.safe, clear = k.clear;
+    if (k.keep) { shownRect = QRectF(); rowsShown.clear(); buttonsShown.clear(); linesShown.clear(); }
     if (!open() || info.isEmpty()) return;
     const qreal pad = c.u(Pad), w = c.u(shows == Shows::Build ? BuildW : CardW);   // (the Crate Terminal beside the house, as a card)
-    const qreal h = lay(nullptr, c, t, view, QRectF(0, 0, w - 2 * pad, 0), -1, false, tappable) + 2 * pad;
+    const qreal h = lay(nullptr, c, t, k.view, QRectF(0, 0, w - 2 * pad, 0), -1, false, k.tappable) + 2 * pad;
     const QSizeF size(w, h);
     const qreal gap = c.u(Gap);
     // Build's below its button (their right edges lined up); a machine's beside the tap
-    const qreal x = shows == Shows::Build ? buildButton.right() - size.width()
+    const qreal x = shows == Shows::Build ? k.build.right() - size.width()
                     : anchor.x() + gap + size.width() <= safe.right() ? anchor.x() + gap
                                                                       : anchor.x() - gap - size.width();
-    const qreal y = shows == Shows::Build ? buildButton.bottom() + gap : anchor.y() - size.height() / 2;
+    const qreal y = shows == Shows::Build ? k.build.bottom() + gap : anchor.y() - size.height() / 2;
     const QRectF r(std::clamp(x, safe.left(), safe.right() - size.width()),
                    std::clamp(y, clear.top(), std::max(clear.top(), clear.bottom() - size.height())), size.width(), size.height());
-    if (keep) shownRect = r;
+    if (k.keep) shownRect = r;
     MenuStyle::Panel(p, c, r, t);
-    tappable(Panel, r);
-    lay(&p, c, t, view, r.adjusted(pad, pad, -pad, -pad), focusedId, keep, tappable);
+    k.tappable(Panel, r);
+    lay(&p, c, t, k.view, r.adjusted(pad, pad, -pad, -pad), k.focusedId, k.keep, k.tappable);
 }
 
 QJsonObject FactoryCards::state(const PcView& view) const

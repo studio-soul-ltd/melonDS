@@ -97,10 +97,6 @@ public:
     bool owns(int id) const override { return id >= Panel && id <= CrateConfirm; }
     int panel() const override { return Panel; }
 
-    // What a tap (or A) on one of its ids (or a row's choice) did: nothing, something (the card
-    // stays or closes as it says), or placing began (the pad then shows its marker)
-    enum class Acted { Nothing, Done, Placing };
-
     // a card is shown (Build's panel, or a machine's)
     bool open() const override { return shows != Shows::Nothing; }
     // the machine whose card is shown, a crate's Crate Terminal too (-1: none)
@@ -167,6 +163,9 @@ public:
     void stateInto(QJsonObject& into, const PcView& view) const override { into["factory"] = state(view); }
 
 private:
+    // What press() or a row's choice did: nothing, something (the card stays or closes as it
+    // says), or placing began (act() turns that into the island's Then::Is::Placing)
+    enum class Acted { Nothing, Done, Placing };
     // a tap (or A) on one of its ids, what it did
     Acted press(int id, PcView& view);
     // Machine: a machine's card (a machine, a node, a node with a building, a plant:
