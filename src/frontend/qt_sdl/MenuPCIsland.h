@@ -235,10 +235,17 @@ private:
     // a point of the page in the picture's pixels (as the window shows it)
     QPointF inPicture(QPointF at) const { return toPage.inverted().map(at); }
     // the cards, in the list's order (MenuPCIslandCard.h: a tap's pick is offered in it, they
-    // tick and paint in it, B asks them from its end): a new card is a member below and its place
-    // here
-    std::array<IslandCard*, 4> cards() { return {&member, &factory, &land, &away}; }
-    std::array<const IslandCard*, 4> cards() const { return {&member, &factory, &land, &away}; }
+    // tick and paint in it, B asks them from its end): a new card is a member below, its place in
+    // cardsOf's one list and CardCount one more (the compiler stops a count that differs)
+    static constexpr std::size_t CardCount = 4;
+    std::array<IslandCard*, CardCount> cards() { return cardsOf<IslandCard>(*this); }
+    std::array<const IslandCard*, CardCount> cards() const { return cardsOf<const IslandCard>(*this); }
+    // the one list, for both: `K` is IslandCard or const IslandCard (listOf's array is as long as
+    // the cards it is given: another length than CardCount doesn't convert)
+    template <typename K, typename Self>
+    static std::array<K*, CardCount> cardsOf(Self& self) { return listOf<K>(self.member, self.factory, self.land, self.away); }
+    template <typename K, typename... Card>
+    static std::array<K*, sizeof...(Card)> listOf(Card&... k) { return {&k...}; }
     // the card that owns hit id `id` (null: none)
     IslandCard* owner(int id);
     // what a card's button (a tap, `byPad`: A) asks next: the pad's focus let go, a Pokemon
