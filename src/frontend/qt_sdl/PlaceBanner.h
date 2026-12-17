@@ -157,6 +157,8 @@ private:
     void loadHeaders(melonDS::NDS* nds);
     melonDS::u32 work(melonDS::NDS* nds, melonDS::u32 ps) const;
     void start(int zone, int season, const Frame& f, bool own);
+    // the held postcard kept for when the player is back on its map with nothing in the way (`deferred`)
+    void deferCurrent();
     Kind kindOf(int zone, const QString& name) const;
     qreal elapsed() const;   // seconds since ours started
 

@@ -345,14 +345,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     // a scene hides place names: one of ours already up (begun before it) goes as at a map change;
     // a postcard held for a choice is kept for when the player is back on its map (as when a
     // battle took the map), not restarted mid-scene when the choice goes
-    if (namesHidden && cur.valid && holding)
-    {
-        deferred = cur;
-        deferredWait = deferredAge = 0;
-        holding = false;
-        cur.valid = false;
-        changed = true;
-    }
+    if (namesHidden && cur.valid && holding) { deferCurrent(); changed = true; }
     else if (namesHidden && cur.valid && cur.kind != KDungeon)
     {
         const qreal end = std::max(elapsed(), cur.arrival ? ArriveIn : LetterIn);
@@ -399,14 +392,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     }
     // held when the map went (her battle after the question, a screen): kept for when the player
     // is back on that map with no choice up
-    if (holding && cur.valid && !f.field)
-    {
-        deferred = cur;
-        deferredWait = deferredAge = 0;
-        holding = false;
-        cur.valid = false;
-        changed = true;
-    }
+    if (holding && cur.valid && !f.field) { deferCurrent(); changed = true; }
     if (deferred.valid)
     {
         if (!on || ++deferredAge > 60 * 120) deferred.valid = false;
@@ -506,6 +492,14 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     if (toastClock.isValid() && toastClock.elapsed() / 1000.0 > ToastOutAt + ToastOut) { toastClock.invalidate(); changed = true; }
 
     return changed || wasAnimating || animating();
+}
+
+void PlaceBanner::deferCurrent()
+{
+    deferred = cur;
+    deferredWait = deferredAge = 0;
+    holding = false;
+    cur.valid = false;
 }
 
 bool PlaceBanner::animating() const
