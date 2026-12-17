@@ -43,6 +43,7 @@ struct GameFacts
     bool field = false;                 // on a map outside battle (not in a battle, not the catch card)
     bool fieldEvent = true;             // a field event runs now (or not on the map): IronStick's context
     melonDS::u16 gameSettings = 0;      // this save's new-game settings (story variable 0x4066; 0 = all on)
+    int levelCap = 0;                   // the game's level cap now (IronLevelCap() through IRONCOOP v12: 100 = none, 0 = not known)
     // a scene of ours that goes on in other maps hides place names while it runs (story variable
     // 0x407F, set and cleared by Duotone's zz_npcs.add_scene; the game's band hides itself): our
     // banners, the partner toast and the route Pokedex wait (Duotone card rt3xt7az). Read whenever

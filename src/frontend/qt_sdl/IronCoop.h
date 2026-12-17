@@ -31,6 +31,14 @@ public:
     // What a lesson teaches, for "<Name> is learning <topic>…" ("how picking works"); empty for
     // none, or one this build doesn't know (the plain "Waiting for <Name>…" then)
     static const char* LessonTopic(Lesson l) { return l == Lesson::PickFour ? "how picking works" : ""; }
+    // Our level cap as the game publishes it (IronLevelCap(), IRONCOOP v12 levelCap: 1-100, 100 =
+    // none: the Champion beaten or the new-game setting off; 0 = not read yet). Read by frame()
+    // every frame the mailbox is live, in every build (co-op or not), kept through battles, cleared
+    // by forgetGame (Duotone card zds40j8i: the screens' cap line).
+    int gameLevelCap() { std::lock_guard<std::mutex> lock(mutex); return ourLevelCap; }
+    // Another save, a save state or a new boot (AppShell): what the last game's mailbox said is
+    // forgotten (the cap).
+    void forgetGame() { std::lock_guard<std::mutex> lock(mutex); ourLevelCap = 0; ourCapOff = false; mailbox = 0; }
     struct Peer { std::string name; bool hasState = false; int zone = 0, x = 0, z = 0, facing = 1, model = 0, height = 0;
                   int smoothMs = -1;      // how long their steps are held back to smooth the network (ms, -1 unknown)
                   std::string learning;   // coop protocol 20: the Pokemon of theirs whose move offer is up in a battle together (empty: none)
