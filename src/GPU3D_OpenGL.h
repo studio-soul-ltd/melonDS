@@ -36,8 +36,9 @@ public:
     // over the GLSL: the hooks and `vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured,
     // vec2 uv, vec4 rect, vec2 texelSize)`, which picks one by the polygon's ID and returns the
     // pixel's colour (`ds`: what the DS draws; `uv` over the polygon's whole texture, `rect` the
-    // polygon's own part of it (its vertices' lowest and highest uv), `texelSize` one texel in uv:
-    // so no hook assumes how a texture is laid out). The polygon programs are built again at the next frame when the source changes
+    // polygon's own part of it (its vertices' lowest and highest uv before clipping: per
+    // polygon, so a sprite's frame, not a mesh's picture), `texelSize` one texel in uv (0 when
+    // untextured): so no hook assumes how a texture is laid out). The polygon programs are built again at the next frame when the source changes
     // (one that doesn't compile: ObjectHooksError says so and the plain programs are kept).
     // `translucentIds`: polygons with those IDs are also drawn in the translucent pass while the
     // hooks are on (an opaque one, as the DS's alpha-31 translucent polygons: its opaque pixels,
@@ -162,8 +163,10 @@ private:
     // * ST: 2x16bit
     // * polygon data: 3x32bit (polygon/texture attributes)
     // * (Duotone) the polygon's texture rectangle: 4x16bit, the lowest S, T then the highest S, T
-    //   of all its vertices (12.4 texels, as ST): the same on every vertex of a polygon, so the
-    //   object hooks know where the polygon's own picture sits in its texture (DuoObjects `rect`)
+    //   of its vertices before clipping (12.4 texels, as ST; Polygon::TexRect): the same on every
+    //   vertex of a polygon, so the object hooks know where the polygon's own picture sits in its
+    //   texture (DuoObjects `rect`). Per polygon: a sprite drawn as one quad gets its frame's
+    //   picture; each triangle of a mesh gets only its own corner of the texture
     //
     // polygon attributes:
     // * bit4-7, 11, 14-15, 24-29: POLYGON_ATTR

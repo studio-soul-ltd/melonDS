@@ -459,21 +459,13 @@ void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon)
     }
 }
 
-// Duotone: the lowest and highest S, T of a polygon's vertices (vertex buffer words 7, 8), so its
-// object hook knows where the polygon's own picture sits in the texture (e.g. one frame of a
-// sprite whose frames are stacked in one texture).
+// Duotone: the polygon's texture rectangle (Polygon::TexRect, taken before clipping) packed as
+// vertex buffer words 7, 8, so its object hook knows where the polygon's own picture sits in the
+// texture (e.g. one frame of a sprite whose frames are stacked in one texture).
 void GLRenderer::TexRect(const Polygon* poly, u32 out[2])
 {
-    s16 lo[2] = {0x7FFF, 0x7FFF}, hi[2] = {-0x8000, -0x8000};
-    for (u32 j = 0; j < poly->NumVertices; j++)
-        for (int k = 0; k < 2; k++)
-        {
-            const s16 c = poly->Vertices[j]->TexCoords[k];
-            if (c < lo[k]) lo[k] = c;
-            if (c > hi[k]) hi[k] = c;
-        }
-    out[0] = (u16)lo[0] | ((u32)(u16)lo[1] << 16);
-    out[1] = (u16)hi[0] | ((u32)(u16)hi[1] << 16);
+    out[0] = (u16)poly->TexRect[0] | ((u32)(u16)poly->TexRect[1] << 16);
+    out[1] = (u16)poly->TexRect[2] | ((u32)(u16)poly->TexRect[3] << 16);
 }
 
 u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, const u32 texRect[2], u32* vptr) const

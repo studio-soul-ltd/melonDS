@@ -663,9 +663,9 @@ vec4 FinalColor()
 #ifdef DUO_OBJECTS
     vec2 duoSize = vec2(float(8 << ((fPolygonAttr.y >> 20) & 0x7)), float(8 << ((fPolygonAttr.y >> 23) & 0x7)));
     // (uv over the whole texture; rect = the polygon's own part of it, as uv: lowest, highest;
-    // texelSize = one texel, as uv)
+    // texelSize = one texel, as uv; 0 untextured)
     col = DuoObjects(col, vcol, duoTexel, duoTextured, fTexcoord / duoSize,
-                     (vec4(fTexRect) / 16.0) / duoSize.xyxy, 1.0 / duoSize);
+                     (vec4(fTexRect) / 16.0) / duoSize.xyxy, duoTextured ? 1.0 / duoSize : vec2(0.0));
 #endif
     return col.bgra;
 }

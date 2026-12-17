@@ -80,8 +80,18 @@ struct Polygon
 
     u32 SortKey;
 
+    // Duotone: the lowest S, T and highest S, T (12.4 texels) of the polygon's own vertices,
+    // taken before clipping (GPU3D::SubmitPolygon), so the object hooks know the whole picture a
+    // polygon draws even when the screen's edge or the near plane cuts it (GLRenderer: the vertex
+    // buffer's words 7-8). Not in savestates (their format stays melonDS's): a loaded state's are
+    // taken from its stored, clipped vertices, for the one frame before the game draws again.
+    s16 TexRect[4];
+
     void DoSavestate(Savestate* file) noexcept;
 };
+
+// Duotone: the bounds of `n` vertices' texture coordinates into `out` (Polygon::TexRect's order).
+void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept;
 
 class Renderer3D;
 class NDS;

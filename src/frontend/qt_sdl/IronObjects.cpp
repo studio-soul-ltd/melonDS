@@ -71,8 +71,8 @@ long long FilesStamp(const std::string& dir)
 // full strength, no camera, no fog), DuoFragment (melonDS knows a pixel's colour, texel and
 // texture coordinate, not its place in the world: world / normal / to_eye / distance are 0; `seed`
 // from the polygon's texture slot and ID; `uv_rect` the polygon's own part of its texture, from its
-// vertices' texture coordinates (GLRenderer::TexRect), `local` 0..1 across it, `texel_size` one
-// texel in uv), duo_ds_colour (what the DS draws) and duo_texel_at
+// vertices' texture coordinates before clipping (Polygon::TexRect), `local` 0..1 across it,
+// `texel_size` one texel in uv; untextured: `local` and `texel_size` 0), duo_ds_colour (what the DS draws) and duo_texel_at
 // (the polygon's texture elsewhere: melonDS's own lookup), then each file,
 // then the dispatch on the polygon's ID. Appended after the renderer's own code, so fPolygonAttr
 // is there.
@@ -135,8 +135,8 @@ vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv, vec4 rec
     f.distance = 0.0;
     f.uv = uv;
     f.uv_rect = rect;
-    // (a polygon with no width in S or T, e.g. a line: 0 across it)
-    f.local = clamp((uv - rect.xy) / max(rect.zw - rect.xy, texelSize * 0.0625), 0.0, 1.0);
+    // (a polygon with no width in S or T, e.g. a line: 0 across it; untextured: 0)
+    f.local = textured ? clamp((uv - rect.xy) / max(rect.zw - rect.xy, texelSize * 0.0625), 0.0, 1.0) : vec2(0.0);
     f.texel_size = texelSize;
     f.color = vcol;
     f.texel = texel;
