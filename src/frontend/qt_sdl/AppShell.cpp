@@ -325,8 +325,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.field = onMap && !s.inBattle;
         bf.playerState = bf.field ? routeDex.playerState(nds) : 0;
         {
+            // (from the save's event work whenever there is a player state: in a battle too)
             constexpr u32 HidePlaceNamesVar = 0x407F;   // (Duotone's src/events_vars.json)
-            const u32 ew = EventWork(nds, bf.playerState);
+            const u32 ew = EventWork(nds, routeDex.playerState(nds));
             facts.placeNamesHidden = ew && StoryVar(nds, ew, HidePlaceNamesVar) != 0;
         }
         bf.namesHidden = facts.placeNamesHidden;

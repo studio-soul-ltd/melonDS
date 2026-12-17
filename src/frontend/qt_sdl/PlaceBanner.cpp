@@ -342,8 +342,18 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     }
     lastGameState = gameState;
     namesHidden = f.namesHidden;
-    // a scene hides place names: one of ours already up (begun before it) goes as at a map change
-    if (namesHidden && cur.valid && cur.kind != KDungeon)
+    // a scene hides place names: one of ours already up (begun before it) goes as at a map change;
+    // a postcard held for a choice is kept for when the player is back on its map (as when a
+    // battle took the map), not restarted mid-scene when the choice goes
+    if (namesHidden && cur.valid && holding)
+    {
+        deferred = cur;
+        deferredWait = deferredAge = 0;
+        holding = false;
+        cur.valid = false;
+        changed = true;
+    }
+    else if (namesHidden && cur.valid && cur.kind != KDungeon)
     {
         const qreal end = std::max(elapsed(), cur.arrival ? ArriveIn : LetterIn);
         if (end < outAt) { outAt = end; changed = true; }

@@ -45,7 +45,8 @@ struct GameFacts
     melonDS::u16 gameSettings = 0;      // this save's new-game settings (story variable 0x4066; 0 = all on)
     // a scene of ours that goes on in other maps hides place names while it runs (story variable
     // 0x407F, set and cleared by Duotone's zz_npcs.add_scene; the game's band hides itself): our
-    // banners, the partner toast and the route Pokedex wait (Duotone card rt3xt7az)
+    // banners, the partner toast and the route Pokedex wait (Duotone card rt3xt7az). Read whenever
+    // there is a player state (a battle too), false without one
     bool placeNamesHidden = false;
     // Two of the app's own moments every screen may need (the shell keeps them current where they
     // change: AppShell::noteScreenFacts)
