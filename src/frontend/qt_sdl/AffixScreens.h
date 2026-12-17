@@ -73,9 +73,10 @@ public:
     void load(const std::string& romDir);
     // Emulator thread, every frame outside battle: which screen is up and the Pokemon on it.
     // `playerState` = the field's player state (RouteDex::playerState; 0 = not known), `capOn` =
-    // this save's level cap is on (the new-game settings). true = what shows changed.
-    // `affixesOn` = this save has affixes (off: every Pokemon shows plain).
-    bool update(melonDS::NDS* nds, bool inBattle, melonDS::u32 playerState, bool capOn, bool affixesOn = true);
+    // this save's level cap is on (the new-game settings), `gameCap` = the cap the game publishes
+    // (GameFacts::levelCap: 100 = none, 0 = not known: the badges' L line then). true = what shows
+    // changed. `affixesOn` = this save has affixes (off: every Pokemon shows plain).
+    bool update(melonDS::NDS* nds, bool inBattle, melonDS::u32 playerState, bool capOn, int gameCap = 0, bool affixesOn = true);
     // The window shows the top screen alone (Screen.cpp: no bottom screen in the layout).
     void setTopOnly(bool on, const QRectF& topRect, const QRectF& bottomRect = QRectF()) { topOnly = on; if (area != topRect || bottomArea != bottomRect) drawnArea = QRectF(); area = topRect; bottomArea = bottomRect; }
     // The party list's plates on the touch screen (wherever the window shows it: the overlay, or
@@ -206,6 +207,7 @@ private:
     Box pcBox;
     int badges = -1;
     bool capOn = true, affixesOn = true;
+    int gameCap = 0;   // the game's own cap (update's `gameCap`)
     int tab = -1;          // -1 = the Pokemon's default (Affixes when it has some, else Info)
     melonDS::u32 lastMask = 0xFFF;
     QRectF tabRects[4];
