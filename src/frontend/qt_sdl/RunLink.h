@@ -17,8 +17,18 @@
       - hands the run to the engine whenever it changes (IronEngine::SetRun: the next battle in
         the dungeon's rooms plays with the roll);
       - keeps what the run card and badge show (RunCard.h): the run, its roll, the loot held, and
-        a roll that arrived while this app watched (the card shows it once).
-    Nothing here decides a rule: what a roll does and which battle it touches are the engine's.
+        a roll that arrived while this app watched (the card shows it once);
+      - carries the run loot ("Built: run-loot"): a run battle's drops the engine held
+        (IronEngine::TakeRunFinds) handed one at a time to the game's finds inbox (findSeq ...
+        findDone; a developer's Material too: addTestFind); the game's store asks answered
+        through the Pocket's store (PocketKeeper::pcChange run_loot: a Material into the
+        Materials then the Crates, an item into the Crates if the Crates take it), storeTaken then
+        storeAnswer in the same step as the store's change; and the clear's report read into
+        payout() (what went to the Bag, the Materials, the Crates, what waits), for the payout card.
+        Each find held and each prize held is an event (takeEvents: the card's notes).
+    Nothing here decides a rule: what a roll does and which battle it touches are the engine's;
+    what is held, paid and owed is the game's (run.cpp rules 12-14); where the store puts a thing
+    is the store's.
 
     Threads: step() on the emulator thread; run(), version(), state() with the shell's lock held
     (the shell steps it inside its frame(), under that lock).
@@ -26,12 +36,15 @@
 #ifndef RUNLINK_H
 #define RUNLINK_H
 
+#include <deque>
 #include <vector>
 
 #include <QJsonObject>
 
 #include "DsRam.h"
 #include "types.h"
+
+class PocketKeeper;
 
 class RunLink
 {
@@ -57,7 +70,26 @@ public:
         bool operator==(const Run& o) const;
     };
 
-    void step(melonDS::NDS* nds);
+    // What happened to the run loot that the player should hear (RunCard's notes, Q12).
+    struct Event
+    {
+        enum Kind { Held, Money, Stored } kind = Held;
+        Loot loot;                  // Held: the find held; Stored: owed loot the store took later
+        melonDS::u32 money = 0;     // Money: the prize money just held
+        bool crates = false;        // Stored: into the Crates (else the Materials)
+    };
+    // A run won: what its clear paid and where (the payout card; run.cpp rule 14).
+    struct Payout
+    {
+        melonDS::u32 run = 0;                 // its run number (0: none yet)
+        melonDS::u32 money = 0;               // the prize money paid
+        std::vector<Loot> bag;                // into the Bag
+        std::vector<Loot> materials, crates;  // into the store (the Materials, the Crates)
+        std::vector<Loot> waiting;            // still owed: waiting for room (Q7)
+    };
+
+    // `pocket`: the Pocket's store for the game's store asks (null: none answered).
+    void step(melonDS::NDS* nds, PocketKeeper* pocket);
 
     const Run& run() const { return now; }
     melonDS::u32 version() const { return ver; }   // changes when run() or freshRoll() changes
@@ -65,9 +97,18 @@ public:
     // went up: not a roll already in a loaded save), until the card says it was shown; 0 = none.
     melonDS::u32 freshRoll() const { return fresh; }
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
+    // The run loot's events since the last call (emulator thread).
+    std::vector<Event> takeEvents() { std::vector<Event> e; e.swap(events); return e; }
+    // The last run won's payout, and a number that changes with each new one.
+    const Payout& payout() const { return paid; }
+    melonDS::u32 payoutVersion() const { return paidVer; }
+    // Developer builds (control port run_find): a find handed to the game as a run battle's would
+    // be (kind IRONRUNS LootItem / LootMaterial), for the run on now.
+    void addTestFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count);
 
     // control port: state.run {found, on, dungeon, number, roll_state, codes, held, money, fresh,
-    // answered, answers, handed}
+    // answered, answers, handed, finds_waiting, finds_handed, find_results, store_answers,
+    // payout {run, money, bag, materials, crates, waiting}}
     QJsonObject state() const;
 
 private:
@@ -75,6 +116,17 @@ private:
     void readRun(melonDS::NDS* nds, melonDS::u32 box, Run& out) const;
     void answer(melonDS::NDS* nds, melonDS::u32 box);
     void hand(melonDS::NDS* nds);
+    void handFinds(melonDS::NDS* nds, melonDS::u32 box);
+    void answerStore(melonDS::NDS* nds, melonDS::u32 box, PocketKeeper* pocket);
+    void readPayout(melonDS::NDS* nds, melonDS::u32 box);
+    void noteMoney(const Run& next);
+
+    // A find on its way to the game's inbox.
+    struct Find
+    {
+        melonDS::u32 run = 0;
+        Loot loot;
+    };
 
     MailboxWatch watch;
     Run now;
@@ -90,6 +142,19 @@ private:
     melonDS::u16 handedDungeon = 0xFFFF;
     unsigned handedLink = 0;
     melonDS::u16 handedCodes[4] = {};
+    // the run loot (see the top)
+    std::deque<Find> finds;              // waiting for the inbox
+    Find inFlight;                       // the one handed, until findDone says it was taken
+    melonDS::u32 inFlightSeq = 0;        // its findSeq (0: none in flight)
+    melonDS::u32 findsHanded = 0;        // handed since start (tests)
+    std::vector<int> findResults;        // FindResult of each taken (tests; the last 16)
+    melonDS::u32 storeAnswered = 0;      // the last store ask answered (its number)
+    melonDS::u32 storeAnswers = 0;       // answered since start (tests)
+    melonDS::u32 clearsSeen = 0;         // the mailbox's clears when its last report was read
+    Payout coming;                       // a clear's store part, until its report comes
+    Payout paid;
+    melonDS::u32 paidVer = 0;
+    std::vector<Event> events;
 };
 
 #endif

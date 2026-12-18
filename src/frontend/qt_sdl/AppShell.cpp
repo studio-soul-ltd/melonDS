@@ -215,8 +215,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
         moves.step(nds, routeDex.playerState(nds));
-        // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine
-        runs.step(nds);
+        // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
+        // loot carried (finds in, the store's part out through the Pocket's store)
+        runs.step(nds, inst ? &inst->pocket : nullptr);
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows

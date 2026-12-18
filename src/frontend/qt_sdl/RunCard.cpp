@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QPainterPath>
 
+#include "FieldPopups.h"
 #include "GameData.h"
 #include "IRONRUNS_reader.h"
 #include "IronEngine.h"
@@ -63,6 +64,7 @@ void RunCard::show(bool on)
     open = on;
     if (on) { openIn = host.game().scene; openInEvent = host.game().fieldEvent; }
     if (!on && preview) { preview = false; rebuild = true; }
+    if (!on && payoutMode) { payoutMode = false; rebuild = true; }
     ver++;
     host.redraw();
 }
@@ -72,7 +74,10 @@ void RunCard::words(u16 dungeon, const u16 codes[4], const std::vector<RunLink::
 {
     const QJsonObject v = IronEngine::RunView(dungeon, codes);
     const QJsonObject w = v["words"].toObject();
+    if (!w.isEmpty()) lines = w;   // (kept from the last run's view: the payout comes after it)
+    if (v.contains("materials")) materialNames = v["materials"].toObject();
     title = v["dungeon"].toString();
+    if (!title.isEmpty()) lastTitle = title;
     effects.clear();
     for (const QJsonValue& e : v["effects"].toArray())
     {
@@ -80,18 +85,60 @@ void RunCard::words(u16 dungeon, const u16 codes[4], const std::vector<RunLink::
         effects.push_back(Effect{o["list"].toString(), o["name"].toString(), o["text"].toString()});
     }
     note = effects.empty() ? w["card_none"].toString() : v["fixed"].toBool() ? w["card_fixed"].toString() : w["card_rolled"].toString();
-    heldTitle = w["card_held"].toString();
     badgeWord = w["badge"].toString();
     okWord = w["card_ok"].toString();
-    held.clear();
-    for (const RunLink::Loot& l : loot)
-    {
-        const QString name = l.kind == IronMailbox::Runs::LootItem ? GameData::ItemName(l.id) : QString();   // (Materials: work/run-loot)
-        held << QString("%1 \u00d7%2").arg(name.isEmpty() ? QString("#%1").arg(l.id) : name).arg(l.count);
-    }
-    if (money) held << QString(w["card_money"].toString()).replace("{money}", QString::number(money));
-    if (held.isEmpty()) held << w["card_nothing_held"].toString();
+    Section held{w["card_held"].toString(), {}};
+    for (const RunLink::Loot& l : loot) held.lines << lootLine(l);
+    if (money) held.lines << QString(w["card_money"].toString()).replace("{money}", QString::number(money));
+    if (held.lines.isEmpty()) held.lines << w["card_nothing_held"].toString();
+    sections = {held};
     ver++;
+}
+
+QString RunCard::lootLine(const RunLink::Loot& l) const
+{
+    const QString name = l.kind == IronMailbox::Runs::LootMaterial ? materialNames[QString::number(l.id)].toString()
+                                                                   : GameData::ItemName(l.id);
+    return QString("%1 \u00d7%2").arg(name.isEmpty() ? QString("#%1").arg(l.id) : name).arg(l.count);
+}
+
+// The payout card's words (a run won: RunLink::Payout), by where things went.
+void RunCard::payoutWords(const RunLink::Payout& p)
+{
+    title = word("pay_title");
+    note = p.money ? word("pay_money").replace("{money}", QString::number(p.money)) : QString();
+    effects.clear();
+    sections.clear();
+    auto add = [&](const char* head, const std::vector<RunLink::Loot>& ls) {
+        if (ls.empty()) return;
+        Section s{word(head), {}};
+        for (const RunLink::Loot& l : ls) s.lines << lootLine(l);
+        sections.push_back(s);
+    };
+    add("pay_bag", p.bag);
+    add("pay_materials", p.materials);
+    add("pay_crates", p.crates);
+    add("pay_waiting", p.waiting);
+    if (sections.empty() && !p.money) sections.push_back(Section{QString(), {word("pay_nothing")}});
+    ver++;
+}
+
+// A run loot event as a note (Q12: "+1 Potion (held)"), under the dungeon's name.
+void RunCard::noteEvent(const RunLink::Event& e)
+{
+    QString line;
+    if (e.kind == RunLink::Event::Money)
+        line = word("note_money").replace("{money}", QString::number(e.money));
+    else if (e.kind == RunLink::Event::Held)
+    {
+        const QString item = lootLine(e.loot).section(" \u00d7", 0, 0);
+        line = word("note_held").replace("{count}", QString::number(e.loot.count)).replace("{item}", item);
+    }
+    else
+        line = word(e.crates ? "pay_crates" : "pay_materials") + " " + lootLine(e.loot);
+    popups.boxNote(lastTitle, line);
+    notesShown << line;
+    while (notesShown.size() > 6) notesShown.removeFirst();
 }
 
 void RunCard::frame(const AppFrame& f)
@@ -102,9 +149,26 @@ void RunCard::frame(const AppFrame& f)
         seen = link.version();
         rebuild = false;
         const RunLink::Run& r = link.run();
-        words(r.dungeon, r.codes, r.held, r.money);
-        if (!r.on) show(false);
+        if (!payoutMode)
+        {
+            words(r.dungeon, r.codes, r.held, r.money);
+            if (!r.on) show(false);
+        }
         host.redraw();
+    }
+    // the run loot: notes, and a run won's payout once the player stands free on the map
+    for (const RunLink::Event& e : link.takeEvents()) noteEvent(e);
+    if (link.payoutVersion() != payoutSeen)
+    {
+        payoutSeen = link.payoutVersion();
+        payoutDue = link.payout().run != 0;
+    }
+    if (payoutDue && !open && freeOnMap())
+    {
+        payoutDue = false;
+        payoutWords(link.payout());
+        payoutMode = true;
+        show(true);
     }
     // the card belongs where it opened: a scene that starts behind it (a battle, a script that
     // starts on the map: a timed event, or a test's input that goes round the App screens) closes
@@ -209,11 +273,15 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
         effectH.push_back({nh, th});
         effectsH += nh + c.u(2) + th + c.u(12);
     }
-    const qreal heldTitleH = measure(HeldPx, heldTitle, nullptr);
     qreal heldH = 0;
-    for (const QString& l : held) heldH += measure(HeldPx, l, nullptr) + c.u(2);
+    for (const Section& sec : sections)
+    {
+        if (!sec.head.isEmpty()) heldH += measure(HeldPx, sec.head, nullptr) + c.u(4);
+        for (const QString& l : sec.lines) heldH += measure(HeldPx, l, nullptr) + c.u(2);
+        heldH += c.u(6);
+    }
     const qreal okH = c.u(v.phone ? 52 : 44);
-    const qreal h = pad + titleH + c.u(4) + noteH + c.u(14) + effectsH + c.u(6) + heldTitleH + c.u(4) + heldH + c.u(16) + okH + pad;
+    const qreal h = pad + titleH + c.u(4) + noteH + c.u(14) + effectsH + c.u(6) + heldH + c.u(10) + okH + pad;
     const QRectF card(c.safe.center().x() - w / 2, c.safe.center().y() - h / 2, w, h);
     DuoCard(p, card, c.u(18));
     const qreal x = card.left() + pad;
@@ -233,18 +301,26 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
         MenuStyle::Text(p, QRectF(x, y, textW, effectH[i].second + 1), wrap, effects[i].text, Duo::Text);
         y += effectH[i].second + c.u(12);
     }
-    // the run loot held so far (Q12)
+    // the run loot held so far (Q12), or a payout's parts (each under its head)
     p.setPen(QPen(Duo::Line, c.u(1.5)));
     p.drawLine(QPointF(x, y), QPointF(x + textW, y));
     y += c.u(6);
     MenuStyle::Font(p, c, HeldPx);
-    MenuStyle::Text(p, QRectF(x, y, textW, heldTitleH + 1), wrap, heldTitle, Duo::Dim);
-    y += heldTitleH + c.u(4);
-    for (const QString& l : held)
+    for (const Section& sec : sections)
     {
-        const qreal lh = measure(HeldPx, l, nullptr);
-        MenuStyle::Text(p, QRectF(x + c.u(12), y, textW - c.u(12), lh + 1), wrap, l, Duo::Text);
-        y += lh + c.u(2);
+        if (!sec.head.isEmpty())
+        {
+            const qreal hh = measure(HeldPx, sec.head, nullptr);
+            MenuStyle::Text(p, QRectF(x, y, textW, hh + 1), wrap, sec.head, Duo::Dim);
+            y += hh + c.u(4);
+        }
+        for (const QString& l : sec.lines)
+        {
+            const qreal lh = measure(HeldPx, l, nullptr);
+            MenuStyle::Text(p, QRectF(x + c.u(12), y, textW - c.u(12), lh + 1), wrap, l, Duo::Text);
+            y += lh + c.u(2);
+        }
+        y += c.u(6);
     }
     // OK: the only button, so the controller is always on it
     const qreal okW = c.u(140);
@@ -299,9 +375,14 @@ QJsonObject RunCard::state() const
         list.append(QJsonObject{{"list", effects[i].list}, {"name", effects[i].name}, {"text", effects[i].text},
                                 {"text_lines", i < textLines.size() ? textLines[i] : -1},
                                 {"name_lines", i < nameLines.size() ? nameLines[i] : -1}});
+    QJsonArray secs;
+    for (const Section& sec : sections)
+        secs.append(QJsonObject{{"head", sec.head}, {"lines", QJsonArray::fromStringList(sec.lines)}});
+    const Section first = sections.empty() ? Section{} : sections.front();
     return QJsonObject{{"badge", badgeUp() && !cardUp()}, {"card", cardUp()}, {"preview", preview},
-                       {"title", title}, {"note", note}, {"effects", list}, {"held_title", heldTitle},
-                       {"held", QJsonArray::fromStringList(held)}, {"badge_word", badgeWord},
+                       {"mode", payoutMode ? "payout" : "run"}, {"title", title}, {"note", note}, {"effects", list},
+                       {"held_title", first.head}, {"held", QJsonArray::fromStringList(first.lines)}, {"sections", secs},
+                       {"notes", QJsonArray::fromStringList(notesShown)}, {"badge_word", badgeWord},
                        {"badge_rect", rect(hits.badge)}, {"card_rect", rect(hits.card)}, {"ok", rect(hits.ok)}};
 }
 

@@ -205,6 +205,10 @@ unsigned LinkGeneration(melonDS::NDS* nds);
 // Medicine, Q8; the engine's host decides). Whether a ball can be thrown now is the game's own
 // answer (the direct controls' canBall): the battle panel puts the two together.
 bool RunRefusesItems(melonDS::NDS* nds);
+// A run battle's drops the engine's host held for the run instead of putting them in the Bag
+// (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot"), oldest first, each taken once: (item,
+// count). RunLink hands them to the game's run loot.
+std::vector<std::pair<unsigned short, unsigned short>> TakeRunFinds(melonDS::NDS* nds);
 // The engine's draw for a dungeon's roll (duo_run_draw: seeded, the same seed the same roll) into
 // out[4]: how many effects, -1 = the dungeon has no run effects (out zeroed). Any thread: the
 // lists are the engine's data, no battle or loaded engine needed.

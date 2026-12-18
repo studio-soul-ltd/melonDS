@@ -408,6 +408,8 @@ public:
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return runCard.act(a); }
+    // tests (control port run_find, developer builds): a find for the run loot (RunLink::addTestFind)
+    void runFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count) { std::lock_guard<std::mutex> lock(mutex); runs.addTestFind(kind, id, count); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
     QJsonObject cutsceneState() { std::lock_guard<std::mutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
     // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())
@@ -584,7 +586,7 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
-    RunCard runCard{*this, runs};                    // a dungeon run's card and badge (RunCard.h)
+    RunCard runCard{*this, runs, textUI.popups()};                    // a dungeon run's card and badge (RunCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     ChampionScreen championFront{battle.championDemo(), true};

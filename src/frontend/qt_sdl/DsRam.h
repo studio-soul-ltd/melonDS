@@ -25,6 +25,7 @@ inline melonDS::u16 Rd16(melonDS::NDS* nds, melonDS::u32 addr)
 inline melonDS::u8 Rd8(melonDS::NDS* nds, melonDS::u32 addr) { return nds->MainRAM[addr & nds->MainRAMMask]; }
 inline void Wr32(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u32 v) { std::memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 4); }
 inline void Wr16(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u16 v) { std::memcpy(&nds->MainRAM[addr & nds->MainRAMMask], &v, 2); }
+inline void Wr8(melonDS::NDS* nds, melonDS::u32 addr, melonDS::u8 v) { nds->MainRAM[addr & nds->MainRAMMask] = v; }
 
 // Whether `addr` is a game address in main RAM (a pointer read from the game, checked before use).
 inline bool InMainRam(melonDS::u32 addr) { return addr >= 0x02000000 && addr < 0x02400000; }

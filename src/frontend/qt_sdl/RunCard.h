@@ -19,6 +19,12 @@
     no season card, stat training or name screen). It closes by itself when the scene it opened
     in changes (a battle starts, or a script starts on the map). OK closes it (a tap on OK; A, B, X or Start;
     Enter, Space or Escape); while it is up it takes every DS button and tap.
+
+    The run loot ("Built: run-loot", Q7, Q12): each find the app handed and the game held, and
+    each prize held, is a note (FieldPopups::boxNote: the dungeon's name, "+1 Potion (held)").
+    When a run is won the card opens once more by itself, at the first free moment on the map, as
+    the payout card: what the clear paid, by where it went (the money, the Bag, the Materials, the
+    Crates) and what waits for room (RunLink::payout); the same OK closes it.
     Every word comes from the data (the engine's duo_run_view: the effect lists and Duotone's
     src/dungeons.json "lines"); the colours are the Duotone look's (PanelStyle::Duo).
 
@@ -39,10 +45,12 @@
 #include "AppScreen.h"
 #include "RunLink.h"
 
+class FieldPopups;
+
 class RunCard : public AppScreen
 {
 public:
-    RunCard(AppShellHost& host, RunLink& link) : host(host), link(link) {}
+    RunCard(AppShellHost& host, RunLink& link, FieldPopups& popups) : host(host), link(link), popups(popups) {}
     const char* name() const override { return "run_card"; }
 
     void frame(const AppFrame& f) override;
@@ -60,8 +68,9 @@ public:
     bool press(QPoint at) override;   // the badge opens the card; on the card OK closes it, any other tap is taken
     bool key(int qtKey, const QString& text) override;
 
-    // control port: state.run_card {badge, card, title, note, effects [{list, name, text, text_lines,
-    // name_lines}], held [lines], badge_rect, card_rect, ok}; act {"act": "open" | "close"}, and in a
+    // control port: state.run_card {badge, card, mode ("run" | "payout"), title, note, effects [{list,
+    // name, text, text_lines, name_lines}], held_title, held [lines] (the first section's),
+    // sections [{head, lines}], notes (the last few notes' lines), badge_rect, card_rect, ok}; act {"act": "open" | "close"}, and in a
     // developer build {"act": "preview", "dungeon": id, "codes": [...]} (the card for any roll: the
     // width check of every effect)
     QJsonObject state() const override;
@@ -79,11 +88,16 @@ private:
     bool freeOnMap() const;   // the player stands free on the map (a card may open by itself)
     void show(bool on);
     void words(melonDS::u16 dungeon, const melonDS::u16 codes[4], const std::vector<RunLink::Loot>& held, melonDS::u32 money);
+    void payoutWords(const RunLink::Payout& p);
+    void noteEvent(const RunLink::Event& e);
+    QString lootLine(const RunLink::Loot& l) const;   // "Potion ×2" (an item's name, a Material's)
+    QString word(const char* key) const { return lines[key].toString(); }
     QSizeF paintCard(QPainter& p, const AppView& v);
     void paintBadge(QPainter& p, const AppView& v);
 
     AppShellHost& host;
     RunLink& link;
+    FieldPopups& popups;
     bool open = false;
     GameScene openIn = GameScene::Other;   // the scene the card opened in (it closes when that changes)
     bool openInEvent = false;              // a field event ran when it opened (else one starting closes it)
@@ -94,9 +108,22 @@ private:
     // Select pressed alone opens the card: held since, and whether another button came meanwhile
     bool selectDown = false, selectSpoilt = false;
     // the words (made on the emulator thread when the run changes)
-    QString title, note, heldTitle, badgeWord, okWord;
+    QString title, note, badgeWord, okWord;
     std::vector<Effect> effects;
-    QStringList held;
+    // the card's lower part: the run loot held (one section), or the payout's (by where it went)
+    struct Section
+    {
+        QString head;
+        QStringList lines;
+    };
+    std::vector<Section> sections;
+    QJsonObject lines;                  // the run's words (src/dungeons.json "lines"), the last run's
+    QJsonObject materialNames;          // the Pocket's materials by id (the run view's)
+    QString lastTitle;                  // the last run's dungeon (the notes' and payout's title)
+    bool payoutMode = false;            // the card shows a run won's payout
+    bool payoutDue = false;             // a payout arrived: shown at the first free moment on the map
+    melonDS::u32 payoutSeen = 0;        // the RunLink payoutVersion taken
+    QStringList notesShown;             // the last few notes (tests)
     // what the last window paint laid out (tests: the card's real width)
     std::vector<int> textLines, nameLines;
     struct Hits { QRect badge, card, ok; } hits, savedHits;

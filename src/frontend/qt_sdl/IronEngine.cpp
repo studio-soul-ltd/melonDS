@@ -631,6 +631,18 @@ unsigned LinkGeneration(melonDS::NDS* nds)
     return g ? g->generation : 0;
 }
 
+std::vector<std::pair<unsigned short, unsigned short>> TakeRunFinds(melonDS::NDS* nds)
+{
+    std::shared_ptr<Game> g = game(nds, false);
+    if (!g) return {};
+    DuoRunFind got[16];
+    std::lock_guard<std::mutex> lock(g->lock);
+    const size_t n = duo_link_take_run_finds(g->link, got, 16);   // (more wait for the next call)
+    std::vector<std::pair<unsigned short, unsigned short>> out;
+    for (size_t i = 0; i < n; i++) out.push_back({got[i].item, got[i].count});
+    return out;
+}
+
 bool RunRefusesItems(melonDS::NDS* nds)
 {
     DuoLinkState s;

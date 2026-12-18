@@ -38,6 +38,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 
 #include "EmuInstance.h"
 #include "EmuThread.h"
+#include "IRONRUNS_reader.h"   // (run_find's LootKind)
 #include "TouchControls.h"
 #include "MenuScreens.h"
 #include "Screen.h"
@@ -1711,6 +1712,22 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const QString err = inst->appShell.runCardAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+#ifndef IRON_RELEASE
+        // tests: a find handed to the game's run loot as a run battle's would be (RunLink::addTestFind):
+        // {"kind": "material" | "item", "id": N, "count": N} (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot")
+        else if (cmd == "run_find")
+        {
+            const QString kind = c["kind"].toString("item");
+            const int id = c["id"].toInt(), count = c["count"].toInt(1);
+            if ((kind != "item" && kind != "material") || id <= 0 || id > 0xFFFF || count <= 0 || count > 255)
+                req->reply.set_value(failure("run_find: kind item | material, id 1-65535, count 1-255"));
+            else
+            {
+                inst->appShell.runFind(kind == "material" ? IronMailbox::Runs::LootMaterial : IronMailbox::Runs::LootItem, u16(id), u16(count));
+                req->reply.set_value(answer({}));
+            }
+        }
+#endif
         else if (cmd == "moves")   // the Moves screen (Moves.h): {"act": "offer" | "learn" | "skip" | "anytime" | "swap" | "close" | "enable" ...}
         {
             const QString err = inst->appShell.movesAct(c);
