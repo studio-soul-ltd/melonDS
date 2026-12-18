@@ -123,9 +123,9 @@ void TestBattles::loadTestMons()
         m.still = stills.count({m.species, m.form}) ? stills[{m.species, m.form}] : 0;
         testMons.push_back(m);
     };
-    // every Gen 6 Pokemon: all have sprites of ours since White 2 Upgrade went (C5), and the
-    // phone has no src/narc to look in
-    for (int sp = 650; sp <= 721; sp++)
+    // every Pokemon from #650 to the last (GameData::SpeciesCount, the H line): all have sprites
+    // of ours since White 2 Upgrade went (C5), and the phone has no src/narc to look in
+    for (int sp = 650; sp <= GameData::SpeciesCount(); sp++)
     {
         TestMon m;
         m.species = sp;
