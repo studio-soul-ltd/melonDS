@@ -95,11 +95,16 @@ void RunCard::words(u16 dungeon, const u16 codes[4], const std::vector<RunLink::
     ver++;
 }
 
-QString RunCard::lootLine(const RunLink::Loot& l) const
+QString RunCard::lootName(const RunLink::Loot& l) const
 {
     const QString name = l.kind == IronMailbox::Runs::LootMaterial ? materialNames[QString::number(l.id)].toString()
                                                                    : GameData::ItemName(l.id);
-    return QString("%1 \u00d7%2").arg(name.isEmpty() ? QString("#%1").arg(l.id) : name).arg(l.count);
+    return name.isEmpty() ? QString("#%1").arg(l.id) : name;
+}
+
+QString RunCard::lootLine(const RunLink::Loot& l) const
+{
+    return QString("%1 \u00d7%2").arg(lootName(l)).arg(l.count);
 }
 
 // The payout card's words (a run won: RunLink::Payout), by where things went.
@@ -130,10 +135,7 @@ void RunCard::noteEvent(const RunLink::Event& e)
     if (e.kind == RunLink::Event::Money)
         line = word("note_money").replace("{money}", QString::number(e.money));
     else if (e.kind == RunLink::Event::Held)
-    {
-        const QString item = lootLine(e.loot).section(" \u00d7", 0, 0);
-        line = word("note_held").replace("{count}", QString::number(e.loot.count)).replace("{item}", item);
-    }
+        line = word("note_held").replace("{count}", QString::number(e.loot.count)).replace("{item}", lootName(e.loot));
     else
         line = word(e.crates ? "pay_crates" : "pay_materials") + " " + lootLine(e.loot);
     popups.boxNote(lastTitle, line);

@@ -90,7 +90,8 @@ private:
     void words(melonDS::u16 dungeon, const melonDS::u16 codes[4], const std::vector<RunLink::Loot>& held, melonDS::u32 money);
     void payoutWords(const RunLink::Payout& p);
     void noteEvent(const RunLink::Event& e);
-    QString lootLine(const RunLink::Loot& l) const;   // "Potion ×2" (an item's name, a Material's)
+    QString lootName(const RunLink::Loot& l) const;   // an item's name, a Material's ("#id" if unknown)
+    QString lootLine(const RunLink::Loot& l) const;   // "Potion ×2"
     QString word(const char* key) const { return lines[key].toString(); }
     QSizeF paintCard(QPainter& p, const AppView& v);
     void paintBadge(QPainter& p, const AppView& v);

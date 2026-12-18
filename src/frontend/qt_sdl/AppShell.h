@@ -586,7 +586,7 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
-    RunCard runCard{*this, runs, textUI.popups()};                    // a dungeon run's card and badge (RunCard.h)
+    RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     ChampionScreen championFront{battle.championDemo(), true};
