@@ -82,6 +82,19 @@ inline int LevelCapNow(int gameCap, int badges, uint32_t* leader = nullptr)
     return gameCap > 0 ? gameCap : line;
 }
 
+// The game's limits (battle_data.tsv's H line, Duotone's src/species.json `count` and the last
+// move data entry, a/0/2/1), with the counts before the H line when the tables don't say them.
+inline int SpeciesCount()
+{
+    const uint32_t n = duo_data_species_count();
+    return n ? int(n) : 721;
+}
+inline int LastMove()
+{
+    const uint32_t n = duo_data_last_move();
+    return n ? int(n) : 621;
+}
+
 QString Name(const melonDS::u16* units, int max);
 QString Name(const QString& raw);
 

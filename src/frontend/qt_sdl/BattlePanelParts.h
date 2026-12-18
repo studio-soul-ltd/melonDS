@@ -110,8 +110,6 @@ const QColor TypeColors[TypeCount] = {
     QColor(0xFA, 0xC0, 0x00), QColor(0xEF, 0x41, 0x79), QColor(0x3D, 0xCE, 0xF3),
     QColor(0x50, 0x60, 0xE1), QColor(0x62, 0x4D, 0x4E), QColor(0xEF, 0x70, 0xEF)};
 
-// Highest species / move id: White 2 Upgrade goes up to #721 and adds moves up to #621.
-const u16 MaxSpecies = 721, MaxMove = 700;
 
 inline bool KnownHandler(u32 h) { return h == HandlerMain || h == HandlerMoves || h == HandlerBag; }
 
@@ -124,11 +122,12 @@ inline bool KnownHandler(u32 h) { return h == HandlerMain || h == HandlerMoves |
 inline bool ValidRecord(NDS* nds, u32 rec, bool loose = false)
 {
     u16 species = Rd16(nds, rec), maxHP = Rd16(nds, rec + 2), hp = Rd16(nds, rec + 4);
-    if (species < 1 || species > MaxSpecies || maxHP < 1 || maxHP > 999 || hp > maxHP) return false;
+    // the game's limits (GameData: battle_data.tsv's H line): a record past them is something else
+    if (species < 1 || species > GameData::SpeciesCount() || maxHP < 1 || maxHP > 999 || hp > maxHP) return false;
     u16 move = Rd16(nds, rec + RecMoves);
     u8 pp = Rd8(nds, rec + RecMoves + 2), maxPP = Rd8(nds, rec + RecMoves + 3);
-    if (loose) return move > 0 && move <= MaxMove && maxPP > 0 && pp <= 64;
-    return move > 0 && move <= MaxMove && maxPP > 0 && pp <= maxPP;
+    const bool moveOk = move > 0 && move <= GameData::LastMove() && maxPP > 0;
+    return moveOk && pp <= (loose ? 64 : maxPP);
 }
 }
 
