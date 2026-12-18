@@ -10,6 +10,7 @@
 #include <QPainterPath>
 
 #include "GameData.h"
+#include "IRONRUNS_reader.h"
 #include "IronEngine.h"
 #include "MenuScreens.h"
 #include "PanelStyle.h"
@@ -45,9 +46,9 @@ constexpr qreal BadgeX = 16, BadgeY = 80, BadgeH = 34;
 bool RunCard::badgeUp() const
 {
     if (!link.run().on) return false;
-    const GameFacts& g = host.game();
-    // on the map (the text box and the round menu stay in front) and in battle with its menu
-    return (g.field && !g.seasonCard && !g.training && !g.naming) || g.scene == GameScene::Battle;
+    // on the map while the player stands free (not over the game's own field menus, the Bag, a
+    // talk: run-roll review findings 2 and 16), and in battle with its menu
+    return freeOnMap() || host.game().scene == GameScene::Battle;
 }
 
 bool RunCard::freeOnMap() const
@@ -85,7 +86,7 @@ void RunCard::words(u16 dungeon, const u16 codes[4], const std::vector<RunLink::
     held.clear();
     for (const RunLink::Loot& l : loot)
     {
-        const QString name = l.kind == 1 ? GameData::ItemName(l.id) : QString();   // (Materials: work/run-loot)
+        const QString name = l.kind == IronMailbox::Runs::LootItem ? GameData::ItemName(l.id) : QString();   // (Materials: work/run-loot)
         held << QString("%1 \u00d7%2").arg(name.isEmpty() ? QString("#%1").arg(l.id) : name).arg(l.count);
     }
     if (money) held << QString(w["card_money"].toString()).replace("{money}", QString::number(money));
@@ -113,6 +114,14 @@ void RunCard::frame(const AppFrame& f)
         const GameFacts& g = host.game();
         if (g.scene != openIn || (g.fieldEvent && !openInEvent)) show(false);
     }
+    // the badge comes and goes with the game's own field menus and scripts (badgeUp): paint again
+    // when it does (the window keeps the last picture, and its tap area, until a screen changes)
+    if (badgeUp() != badgeShown)
+    {
+        badgeShown = !badgeShown;
+        ver++;
+        host.redraw();
+    }
     // a roll that just arrived: once, at the first free moment on the map
     if (link.freshRoll() && freeOnMap())
     {
@@ -126,8 +135,9 @@ bool RunCard::buttons(const AppFrame& f, u32& mask, const AppButtons& b)
     (void)f;
     // Select pressed and let go with no other button meanwhile opens the card (watched while hidden
     // too, so a Select held before the badge showed doesn't count)
+    // (any other button held with it spoils it, pressed in the same frame too: Select + L at once)
     if (b.pressed & DsButton::Select) { selectDown = true; selectSpoilt = false; }
-    else if (selectDown && (b.pressed & DsButton::All)) selectSpoilt = true;
+    if (selectDown && (b.held & DsButton::All & ~DsButton::Select)) selectSpoilt = true;
     const bool selectLetGo = selectDown && !(b.held & DsButton::Select);
     if (selectLetGo) selectDown = false;
     if (cardUp())

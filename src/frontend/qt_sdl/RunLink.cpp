@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <tuple>
 
 #include <QFile>
 #include <QJsonArray>
@@ -50,14 +51,12 @@ bool testRoll(u16 out[4])
 }
 }  // namespace
 
+// (the fork builds as C++17: no defaulted ==; every field is in the one tie, the loot lines
+// compared by Loot's own ==)
 bool RunLink::Run::operator==(const Run& o) const
 {
-    if (on != o.on || dungeon != o.dungeon || number != o.number || rollState != o.rollState || money != o.money ||
-        held.size() != o.held.size() || std::memcmp(codes, o.codes, sizeof(codes)) != 0)
-        return false;
-    for (size_t i = 0; i < held.size(); i++)
-        if (held[i].id != o.held[i].id || held[i].count != o.held[i].count || held[i].kind != o.held[i].kind) return false;
-    return true;
+    auto fields = [](const Run& r) { return std::tie(r.on, r.dungeon, r.number, r.rollState, r.money, r.held); };
+    return fields(*this) == fields(o) && std::memcmp(codes, o.codes, sizeof(codes)) == 0;
 }
 
 bool RunLink::boxLive(melonDS::NDS* nds, u32 a) const
@@ -109,13 +108,15 @@ void RunLink::answer(melonDS::NDS* nds, u32 box)
     answers++;
 }
 
-// The engine gets the run whenever it changed (dungeon 0 = none; a run before its roll point: its
-// dungeon with an empty roll, which no battle plays with).
+// The engine gets the run whenever it changed, or its link is a new one (dungeon 0 = none; a run
+// before its roll point: its dungeon with an empty roll, which no battle plays with).
 void RunLink::hand(melonDS::NDS* nds)
 {
     const u16 dungeon = now.on ? now.dungeon : 0;
-    if (dungeon == handedDungeon && std::memcmp(now.codes, handedCodes, sizeof(handedCodes)) == 0) return;
-    IronEngine::SetRun(nds, dungeon, now.codes);
+    if (dungeon == handedDungeon && std::memcmp(now.codes, handedCodes, sizeof(handedCodes)) == 0 &&
+        IronEngine::LinkGeneration(nds) == handedLink)
+        return;
+    handedLink = IronEngine::SetRun(nds, dungeon, now.codes);
     handedDungeon = dungeon;
     std::memcpy(handedCodes, now.codes, sizeof(handedCodes));
 }
@@ -132,13 +133,17 @@ void RunLink::step(melonDS::NDS* nds)
         answer(nds, watch.box);
         readRun(nds, watch.box, next);
     }
-    if (next.on && next.rollState == Mb::RollAsked) askedRun = next.number;
-    // a roll drawn while watched (asked, then drawn): the card shows it once
-    if (next.on && next.rollState == Mb::RollDrawn && next.number == askedRun && fresh != next.number &&
-        !(now.on && now.number == next.number && now.rollState == Mb::RollDrawn))
+    // a roll taken while watched (the game counts each in the mailbox's `rolls`; a new mailbox, as
+    // after a reload, starts the count afresh): the card shows it once
+    if (watch.box != seenBox)
     {
-        fresh = next.number;
-        ver++;
+        seenBox = watch.box;
+        seenRolls = seenBox ? Rd32(nds, seenBox + Mb::OffRolls) : 0;
+    }
+    else if (seenBox && Rd32(nds, seenBox + Mb::OffRolls) != seenRolls)
+    {
+        seenRolls = Rd32(nds, seenBox + Mb::OffRolls);
+        if (next.on && next.rollState == Mb::RollDrawn) { fresh = next.number; ver++; }
     }
     if (!next.on && fresh) { fresh = 0; ver++; }   // (the run ended before the card showed)
     if (!(next == now)) { now = next; ver++; }

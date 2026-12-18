@@ -3,10 +3,11 @@
     docs/DUNGEON_REVAMP.md D11, D16, Q9, Q12 and "Built: run-roll"; GLOSSARY.md Run, Roll.
 
     While a dungeon run is on (RunLink.h reads it from the game's record 4), a small badge sits in
-    a corner of the window, on the map and in battle: the word "Effects" and a dot per effect of
-    the run's roll in its colour (Green a buff, Pink a debuff, Dim a neutral one: Q9). Tapping it,
-    or Select pressed and let go alone (Select + L / R stay the route Pokedex's and stat training's),
-    opens the card:
+    a corner of the window, in battle and on the map while the player stands free (not over the
+    game's own field menus, its Bag, a talk): the word "Effects" and a dot per effect of the run's
+    roll in its colour (Green a buff, Pink a debuff, Dim a neutral one: Q9). Tapping it, or Select
+    pressed and let go with no other button while it shows (Select + L / R stay the route
+    Pokedex's and stat training's; in the game's Bag Select moves an item), opens the card:
       - the dungeon's name;
       - a line on what follows: a dungeon with a fixed effect (Dialga's, Palkia's: D16) says it
         has one of its own and that dungeons ahead have more; a rolled run "This run's effects:";
@@ -99,6 +100,7 @@ private:
     // what the last window paint laid out (tests: the card's real width)
     std::vector<int> textLines, nameLines;
     struct Hits { QRect badge, card, ok; } hits, savedHits;
+    bool badgeShown = false;   // badgeUp() as last painted for (frame(): a change repaints)
 };
 
 #endif

@@ -42,6 +42,7 @@ public:
         melonDS::u16 id = 0;
         melonDS::u8 count = 0;
         melonDS::u8 kind = 0;   // IRONRUNS LootKind (LootItem, LootMaterial)
+        bool operator==(const Loot& o) const { return id == o.id && count == o.count && kind == o.kind; }
     };
     // The run as record 4 has it now.
     struct Run
@@ -60,8 +61,8 @@ public:
 
     const Run& run() const { return now; }
     melonDS::u32 version() const { return ver; }   // changes when run() or freshRoll() changes
-    // The run number whose roll was drawn while this app watched the run (it was asked, then
-    // drawn: not a roll already in a loaded save), until the card says it was shown; 0 = none.
+    // The run number whose roll was taken while this app watched the mailbox (its `rolls` count
+    // went up: not a roll already in a loaded save), until the card says it was shown; 0 = none.
     melonDS::u32 freshRoll() const { return fresh; }
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
 
@@ -79,11 +80,15 @@ private:
     Run now;
     melonDS::u32 ver = 0;
     melonDS::u32 fresh = 0;
-    melonDS::u32 askedRun = 0;           // the run seen asking (RollAsked) while watched
+    melonDS::u32 seenBox = 0;            // the mailbox whose `rolls` count seenRolls is
+    melonDS::u32 seenRolls = 0;          // its rolls taken when last looked (more = a fresh roll)
     melonDS::u32 answered = 0;           // the last ask this app answered (a run number)
     melonDS::u32 answers = 0;            // answers written since start (tests)
-    // what the engine was last handed (dungeon 0 = no run), so it is handed only on a change
+    // what the engine was last handed (dungeon 0 = no run) and to which of its links
+    // (IronEngine::LinkGeneration: a link made anew, after IronEngine::Forget, is handed the run
+    // again), so it is handed only on a change
     melonDS::u16 handedDungeon = 0xFFFF;
+    unsigned handedLink = 0;
     melonDS::u16 handedCodes[4] = {};
 };
 

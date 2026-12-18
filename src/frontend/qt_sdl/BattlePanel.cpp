@@ -3450,11 +3450,12 @@ void BattlePanel::directState(NDS* nds, State& s)
     s.canRun = Rd8(nds, mb + Dirc::OffCanRun) != 0;
     s.struggle = Rd8(nds, mb + Dirc::OffStruggle) != 0;
     s.canBag = s.vs ? 0 : Rd8(nds, mb + Dirc::OffCanBag);
-    s.runBag = IronEngine::RunBagNow(nds);
+    s.runRefusesItems = IronEngine::RunRefusesItems(nds);
     for (int i = 0; i < 6; i++) s.partyFlags[i] = i < Rd8(nds, mb + Dirc::OffPartyCount) ? Rd8(nds, mb + Dirc::OffMember + i) : 0;
     // the bag with the game's verdicts: listed when the Bag panel opens (ItemGetParam reads each
     // item's data file, ~22 reads an item: once a question)
-    if (sidePanel == Side::Bag || sideUseItem || directEtherItem >= 0)
+    // (and under a run's No Medicine at every question: whether a ball can be thrown greys the Bag)
+    if (sidePanel == Side::Bag || sideUseItem || directEtherItem >= 0 || s.runRefusesItems)
     {
         if (Rd32(nds, mb + Dirc::OffBagDone) != ask) Wr32(nds, mb + Dirc::OffBagWant, ask);
         else
@@ -3505,7 +3506,7 @@ bool BattlePanel::directItemUsable(int item) const
     const int i = directBagIndex(item);
     if (i < 0) return false;
     const auto& b = state.dbag[i];
-    if (state.runBag != IronEngine::RunBagOpen && !(b.use & 64)) return false;   // (a run's No Medicine: balls only, Q8)
+    if (state.runRefusesItems && !(b.use & 64)) return false;   // (a run's No Medicine: balls only, Q8)
     return (b.use & 64) ? state.canBall : b.targets != 0;
 }
 
@@ -3788,7 +3789,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             bag.append(QJsonObject{{"item", state.dbag[i].item}, {"count", state.dbag[i].count}, {"use", state.dbag[i].use},
                                    {"targets", state.dbag[i].targets}, {"usable", directItemUsable(state.dbag[i].item)}});
         o["direct_info"] = QJsonObject{{"party_flags", flags}, {"moves_usable", usable}, {"can_switch", state.canSwitch},
-                                       {"can_run", state.canRun}, {"can_bag", state.canBag}, {"can_ball", state.canBall}, {"run_bag", state.runBag},
+                                       {"can_run", state.canRun}, {"can_bag", state.canBag}, {"can_ball", state.canBall}, {"run_refuses_items", state.runRefusesItems},
                                        {"can_back", state.canBack}, {"poke_idx", state.pokeIdx},
                                        {"struggle", state.struggle}, {"bag_ready", state.bagReady}, {"bag", bag},
                                        {"repl_count", state.replCount}, {"repl_picked", state.replPicked},

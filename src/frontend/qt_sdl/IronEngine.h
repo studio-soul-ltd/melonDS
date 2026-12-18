@@ -196,12 +196,15 @@ void SendTeamPreview(melonDS::NDS* nds, const std::vector<unsigned char>& picks)
 // The run that is on in this game (record 4: its dungeon id, 0 = none, and its roll's four codes,
 // list << 12 | id), for every battle from the next one on: a battle in the dungeon's rooms plays
 // with the roll (the engine's host decides: never a VS battle). Hand it in whenever it changes.
-void SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short codes[4]);
-// What a run's roll leaves of the Bag in the battle hosted here (No Medicine, Q8; the engine's
-// host decides): RunBagOpen, RunBagBallsOnly (every item but a Poke Ball refused: the battle
-// panel greys them) or RunBagClosed (not a wild battle, so no ball either: the Bag button greys).
-enum RunBag { RunBagOpen = 0, RunBagBallsOnly = 1, RunBagClosed = 2 };
-RunBag RunBagNow(melonDS::NDS* nds);
+// (returns the link it went to: LinkGeneration's number)
+unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short codes[4]);
+// Which engine link this game has: a number new for each link made (one is made again after
+// Forget, e.g. on a console-type change), 0 = none yet. RunLink hands the run to a new one.
+unsigned LinkGeneration(melonDS::NDS* nds);
+// Whether the battle hosted here is a run's whose roll refuses every Bag item but a Poke Ball (No
+// Medicine, Q8; the engine's host decides). Whether a ball can be thrown now is the game's own
+// answer (the direct controls' canBall): the battle panel puts the two together.
+bool RunRefusesItems(melonDS::NDS* nds);
 // The engine's draw for a dungeon's roll (duo_run_draw: seeded, the same seed the same roll) into
 // out[4]: how many effects, -1 = the dungeon has no run effects (out zeroed). Any thread: the
 // lists are the engine's data, no battle or loaded engine needed.
