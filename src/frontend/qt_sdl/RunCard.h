@@ -15,7 +15,8 @@
       - "Held until you win:" and the run loot held so far, or "Nothing yet." (Q12).
     The card also opens by itself once when a roll arrives (the run reached its roll point while
     this app watched: RunLink::freshRoll), at the first free moment on the map (no event running,
-    no season card, stat training or name screen). OK closes it (a tap on OK; A, B, X or Start;
+    no season card, stat training or name screen). It closes by itself when the scene it opened
+    in changes (a battle starts, or a script starts on the map). OK closes it (a tap on OK; A, B, X or Start;
     Enter, Space or Escape); while it is up it takes every DS button and tap.
     Every word comes from the data (the engine's duo_run_view: the effect lists and Duotone's
     src/dungeons.json "lines"); the colours are the Duotone look's (PanelStyle::Duo).
@@ -83,6 +84,8 @@ private:
     AppShellHost& host;
     RunLink& link;
     bool open = false;
+    GameScene openIn = GameScene::Other;   // the scene the card opened in (it closes when that changes)
+    bool openInEvent = false;              // a field event ran when it opened (else one starting closes it)
     bool preview = false;               // a developer's preview is shown (not the run's)
     bool rebuild = false;               // the run's words are to be made again (a preview closed)
     melonDS::u32 seen = 0;              // the RunLink version the words were made for

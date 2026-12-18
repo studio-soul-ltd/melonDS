@@ -60,6 +60,7 @@ void RunCard::show(bool on)
 {
     if (open == on) return;
     open = on;
+    if (on) { openIn = host.game().scene; openInEvent = host.game().fieldEvent; }
     if (!on && preview) { preview = false; rebuild = true; }
     ver++;
     host.redraw();
@@ -103,6 +104,14 @@ void RunCard::frame(const AppFrame& f)
         words(r.dungeon, r.codes, r.held, r.money);
         if (!r.on) show(false);
         host.redraw();
+    }
+    // the card belongs where it opened: a scene that starts behind it (a battle, a script that
+    // starts on the map: a timed event, or a test's input that goes round the App screens) closes
+    // it, so it never hides what the game is doing (the badge reopens it)
+    if (open && !preview)
+    {
+        const GameFacts& g = host.game();
+        if (g.scene != openIn || (g.fieldEvent && !openInEvent)) show(false);
     }
     // a roll that just arrived: once, at the first free moment on the map
     if (link.freshRoll() && freeOnMap())
