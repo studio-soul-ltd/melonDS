@@ -192,6 +192,23 @@ bool TeamPreview(melonDS::NDS* nds, Preview& out);
 // host on the next emulated frame, before it steps)
 void SendTeamPreview(melonDS::NDS* nds, const std::vector<unsigned char>& picks);
 
+// ---- Dungeon runs (Duotone docs/DUNGEON_REVAMP.md "Built: run-roll"; RunLink.h carries them) ----
+// The run that is on in this game (record 4: its dungeon id, 0 = none, and its roll's four codes,
+// list << 12 | id), for every battle from the next one on: a battle in the dungeon's rooms plays
+// with the roll (the engine's host decides: never a VS battle). Hand it in whenever it changes.
+void SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short codes[4]);
+// What a run's roll leaves of the Bag in the battle hosted here (No Medicine, Q8; the engine's
+// host decides): RunBagOpen, RunBagBallsOnly (every item but a Poke Ball refused: the battle
+// panel greys them) or RunBagClosed (not a wild battle, so no ball either: the Bag button greys).
+enum RunBag { RunBagOpen = 0, RunBagBallsOnly = 1, RunBagClosed = 2 };
+RunBag RunBagNow(melonDS::NDS* nds);
+// The engine's draw for a dungeon's roll (duo_run_draw: seeded, the same seed the same roll) into
+// out[4]: how many effects, -1 = the dungeon has no run effects (out zeroed). Any thread: the
+// lists are the engine's data, no battle or loaded engine needed.
+int RunDraw(unsigned dungeon, unsigned long long seed, unsigned short out[4]);
+// What the run card and badge show (duo_run_view): {"dungeon", "fixed", "effects", "words"}.
+QJsonObject RunView(unsigned dungeon, const unsigned short codes[4]);
+
 // The live mailbox's address in the first game (0 = none found in this battle).
 unsigned RelayMailbox();
 

@@ -709,6 +709,9 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
         if (em.isEmpty()) continue;
         const std::optional<MoveInfo> mi = moveOf(s.moves[k].id);
         if (mi && EngineId(mi->name) != em["id"].toString()) continue;   // (not the same move: trust nothing)
+        // the engine's own refusals greyed as the game's (Taunt, Disable): any rule that disables a
+        // move (a dungeon run's No Reset, Hesitant, Off Guard); not an Ether's other Pokemon's moves
+        if (em["disabled"].toBool() && s.etherMember < 0) s.moves[k].locked = true;
         const bool fixed = em["fixed"].toBool();
         for (const QJsonValue& tv : em["targets"].toArray())
         {
@@ -3447,6 +3450,7 @@ void BattlePanel::directState(NDS* nds, State& s)
     s.canRun = Rd8(nds, mb + Dirc::OffCanRun) != 0;
     s.struggle = Rd8(nds, mb + Dirc::OffStruggle) != 0;
     s.canBag = s.vs ? 0 : Rd8(nds, mb + Dirc::OffCanBag);
+    s.runBag = IronEngine::RunBagNow(nds);
     for (int i = 0; i < 6; i++) s.partyFlags[i] = i < Rd8(nds, mb + Dirc::OffPartyCount) ? Rd8(nds, mb + Dirc::OffMember + i) : 0;
     // the bag with the game's verdicts: listed when the Bag panel opens (ItemGetParam reads each
     // item's data file, ~22 reads an item: once a question)
@@ -3501,6 +3505,7 @@ bool BattlePanel::directItemUsable(int item) const
     const int i = directBagIndex(item);
     if (i < 0) return false;
     const auto& b = state.dbag[i];
+    if (state.runBag != IronEngine::RunBagOpen && !(b.use & 64)) return false;   // (a run's No Medicine: balls only, Q8)
     return (b.use & 64) ? state.canBall : b.targets != 0;
 }
 
@@ -3772,6 +3777,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
     o["replace"] = state.replace;
     o["can_back"] = state.canBack;   // Back on this action menu: the previous Pokemon chooses again
     o["poke_idx"] = state.pokeIdx;
+    o["actions_off"] = QJsonArray{actionOff(0), actionOff(1), actionOff(2), actionOff(3)};   // Fight, Bag, Pokemon, Run greyed
     if (state.direct)
     {
         QJsonArray flags, usable;
@@ -3782,7 +3788,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             bag.append(QJsonObject{{"item", state.dbag[i].item}, {"count", state.dbag[i].count}, {"use", state.dbag[i].use},
                                    {"targets", state.dbag[i].targets}, {"usable", directItemUsable(state.dbag[i].item)}});
         o["direct_info"] = QJsonObject{{"party_flags", flags}, {"moves_usable", usable}, {"can_switch", state.canSwitch},
-                                       {"can_run", state.canRun}, {"can_bag", state.canBag}, {"can_ball", state.canBall},
+                                       {"can_run", state.canRun}, {"can_bag", state.canBag}, {"can_ball", state.canBall}, {"run_bag", state.runBag},
                                        {"can_back", state.canBack}, {"poke_idx", state.pokeIdx},
                                        {"struggle", state.struggle}, {"bag_ready", state.bagReady}, {"bag", bag},
                                        {"repl_count", state.replCount}, {"repl_picked", state.replPicked},

@@ -215,6 +215,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
         moves.step(nds, routeDex.playerState(nds));
+        // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine
+        runs.step(nds);
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -988,6 +990,8 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["engine"] = IronEngine::SharedState(nds);
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
     o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
+    o["run"] = runs.state();               // a dungeon run (RunLink.h)
+    o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:

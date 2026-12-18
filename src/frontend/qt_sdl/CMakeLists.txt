@@ -21,6 +21,8 @@ set(SOURCES_QT_SDL
     PocketKeeper.cpp
     PocketWarnings.cpp
     PocketCard.cpp
+    RunCard.cpp
+    RunLink.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp

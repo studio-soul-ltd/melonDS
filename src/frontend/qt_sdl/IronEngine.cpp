@@ -612,6 +612,34 @@ std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds)
     return out;
 }
 
+// --- dungeon runs (RunLink.h) --------------------------------------------------------------------
+void SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short codes[4])
+{
+    std::shared_ptr<Game> g = game(nds, true);
+    std::lock_guard<std::mutex> lock(g->lock);
+    duo_link_set_run(g->link, uint16_t(dungeon), codes, 4);
+    printLog(g);   // ("[engine] the run: ...": tests read it)
+}
+
+RunBag RunBagNow(melonDS::NDS* nds)
+{
+    DuoLinkState s;
+    if (!state(nds, false, s) || !s.run_refuses_items) return RunBagOpen;
+    return s.run_refuses_bag ? RunBagClosed : RunBagBallsOnly;
+}
+
+int RunDraw(unsigned dungeon, unsigned long long seed, unsigned short out[4])
+{
+    const int n = duo_run_draw(uint16_t(dungeon), seed, out);
+    if (n < 0) for (int i = 0; i < 4; i++) out[i] = 0;
+    return n;
+}
+
+QJsonObject RunView(unsigned dungeon, const unsigned short codes[4])
+{
+    return QJsonDocument::fromJson(QByteArray::fromStdString(takeJson(duo_run_view(uint16_t(dungeon), codes, 4)))).object();
+}
+
 // --- battle logs (Engine 11) ------------------------------------------------------------------
 int SaveBattleLogs(const std::string& dir)
 {
