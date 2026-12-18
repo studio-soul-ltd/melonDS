@@ -126,7 +126,7 @@ private:
     void answer(melonDS::NDS* nds, melonDS::u32 box);
     void hand(melonDS::NDS* nds);
     void seeBox(melonDS::NDS* nds, melonDS::u32 box);
-    void handFinds(melonDS::NDS* nds, melonDS::u32 box);
+    void handFinds(melonDS::NDS* nds, melonDS::u32 box, const Run& next);
     void answerStore(melonDS::NDS* nds, melonDS::u32 box, PocketKeeper* pocket);
     void readPayout(melonDS::NDS* nds, melonDS::u32 box);
     void noteMoney(const Run& next);

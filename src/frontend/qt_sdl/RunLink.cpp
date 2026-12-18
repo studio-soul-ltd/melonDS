@@ -138,12 +138,15 @@ void RunLink::hand(melonDS::NDS* nds)
 // --- the run loot ("Built: run-loot"; run.cpp rules 12-14) ---------------------------------------
 
 // The finds inbox, a batch at a time (findSeq ... findDone). A batch the game has taken: each
-// find's result read (a held one is an event: the card's note). Then the finds waiting go in: added
+// find's result read (a held one is an event, the card's note, while `next`, the run as it is now,
+// is still the one that held it: a run that ended in the same game step gets no note, as loot
+// dropped with a lost run (the blackout's hook takes a batch, then resets) or won at once (the
+// payout card lists it)). Then the finds waiting go in: added
 // to the batch the game hasn't taken yet (one run's, FindLines at most), else into a new one; its
 // lines and count, then findSeq (last: the game takes what it names, the whole batch at once).
 // Never over a batch this app didn't hand (a save state's, findSeq ahead of findDone): the game
 // takes that first.
-void RunLink::handFinds(melonDS::NDS* nds, u32 box)
+void RunLink::handFinds(melonDS::NDS* nds, u32 box, const Run& next)
 {
     u32 seq = Rd32(nds, box + Mb::OffFindSeq);
     const u32 done = Rd32(nds, box + Mb::OffFindDone);
@@ -154,7 +157,8 @@ void RunLink::handFinds(melonDS::NDS* nds, u32 box)
         {
             const u8 result = Rd8(nds, box + Mb::OffFindResults + i);
             findResults.push_back(result);
-            if (result == Mb::FindHeld) events.push_back(Event{Event::Held, batch.lines[i], 0, false});
+            if (result == Mb::FindHeld && next.on && next.number == batch.run)
+                events.push_back(Event{Event::Held, batch.lines[i], 0, false});
         }
         while (findResults.size() > 16) findResults.erase(findResults.begin());
         batch = Batch{};
@@ -337,7 +341,7 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket)
     if (!next.on && fresh) { fresh = 0; ver++; }   // (the run ended before the card showed)
     if (watch.box)
     {
-        handFinds(nds, watch.box);
+        handFinds(nds, watch.box, next);
         answerStore(nds, watch.box, pocket);
         readPayout(nds, watch.box);
     }
