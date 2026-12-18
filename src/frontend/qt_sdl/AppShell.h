@@ -88,7 +88,8 @@ public:
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
     // Emulator thread: the game in memory is another one than before, and the emulator knows it
     // (a save state loaded or undone, EmuInstance). Boots (power-on, any reset) frame() sees itself
-    // through AppSignal. Drops what was asked for the game before (the play bits not yet written).
+    // through AppSignal. Drops what was asked for the game before (the play bits not yet written)
+    // and what was under way with it (the run loot's finds and store asks: RunLink::forgetGame).
     void forgetGame();
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
     int takeOverlayRequest();

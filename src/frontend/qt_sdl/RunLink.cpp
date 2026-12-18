@@ -16,6 +16,7 @@
 #include "GameBag.h"
 #include "IRONRUNS_reader.h"
 #include "IronEngine.h"
+#include "NDS.h"
 #include "PocketKeeper.h"
 
 using melonDS::u8;
@@ -52,6 +53,14 @@ bool testRoll(u16 out[4])
     return true;
 #endif
 }
+// `l` onto `lines`: onto a line of the same thing if its count stays a line's (two owed lines of
+// one item, an earlier run's and this one's, are one line on the card), else a line of its own.
+void addLine(std::vector<RunLink::Loot>& lines, const RunLink::Loot& l)
+{
+    for (RunLink::Loot& x : lines)
+        if (x.id == l.id && x.kind == l.kind && x.count + l.count <= 255) { x.count = u8(x.count + l.count); return; }
+    lines.push_back(l);
+}
 }  // namespace
 
 // (the fork builds as C++17: no defaulted ==; every field is in the one tie, the loot lines
@@ -64,7 +73,9 @@ bool RunLink::Run::operator==(const Run& o) const
 
 bool RunLink::boxLive(melonDS::NDS* nds, u32 a) const
 {
-    // (version 2 brings the roll's ask; a later version only adds fields after it)
+    // (version 3 brings the run loot's fields, which this app uses; a later version only adds
+    // fields after them. A ROM before it has no mailbox here, so no roll either: a release pairs
+    // the ROM and the app)
     return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
            Rd32(nds, a + Mb::OffVersion) >= Mb::Version && Rd32(nds, a + Mb::OffSelf) == a;
 }
@@ -126,32 +137,52 @@ void RunLink::hand(melonDS::NDS* nds)
 
 // --- the run loot ("Built: run-loot"; run.cpp rules 12-14) ---------------------------------------
 
-// The finds inbox, one find at a time: the last one's result read once the game took it (a held
-// one is an event: the card's note), then the next handed (its fields, then findSeq: last).
+// The finds inbox, a batch at a time (findSeq ... findDone). A batch the game has taken: each
+// find's result read (a held one is an event: the card's note). Then the finds waiting go in: added
+// to the batch the game hasn't taken yet (one run's, FindLines at most), else into a new one; its
+// lines and count, then findSeq (last: the game takes what it names, the whole batch at once).
+// Never over a batch this app didn't hand (a save state's, findSeq ahead of findDone): the game
+// takes that first.
 void RunLink::handFinds(melonDS::NDS* nds, u32 box)
 {
-    if (inFlightSeq)
+    u32 seq = Rd32(nds, box + Mb::OffFindSeq);
+    const u32 done = Rd32(nds, box + Mb::OffFindDone);
+    if (batch.seq && seq != batch.seq) batch = Batch{};   // (not ours any more: a state loaded over it)
+    if (batch.seq && done == batch.seq)
     {
-        if (Rd32(nds, box + Mb::OffFindDone) != inFlightSeq) return;
-        const u8 result = Rd8(nds, box + Mb::OffFindResult);
-        findResults.push_back(result);
-        if (findResults.size() > 16) findResults.erase(findResults.begin());
-        if (result == Mb::FindHeld) events.push_back(Event{Event::Held, inFlight.loot, 0, false});
-        inFlightSeq = 0;
+        for (u32 i = 0; i < batch.lines.size(); i++)
+        {
+            const u8 result = Rd8(nds, box + Mb::OffFindResults + i);
+            findResults.push_back(result);
+            if (result == Mb::FindHeld) events.push_back(Event{Event::Held, batch.lines[i], 0, false});
+        }
+        while (findResults.size() > 16) findResults.erase(findResults.begin());
+        batch = Batch{};
         ver++;
     }
-    if (finds.empty()) return;
-    inFlight = finds.front();
-    finds.pop_front();
-    u32 seq = Rd32(nds, box + Mb::OffFindSeq) + 1;
-    if (!seq) seq = 1;
-    Wr32(nds, box + Mb::OffFindRun, inFlight.run);
-    Wr16(nds, box + Mb::OffFindId, inFlight.loot.id);
-    Wr16(nds, box + Mb::OffFindCount, inFlight.loot.count);
-    Wr8(nds, box + Mb::OffFindKind, inFlight.loot.kind);
-    Wr32(nds, box + Mb::OffFindSeq, seq);   // (last: the game takes what this names)
-    inFlightSeq = seq;
-    findsHanded++;
+    if (finds.empty() || (!batch.seq && seq != done)) return;
+    if (!batch.seq) batch.run = finds.front().run;
+    const size_t had = batch.lines.size();
+    while (!finds.empty() && finds.front().run == batch.run && batch.lines.size() < Mb::FindLines)
+    {
+        batch.lines.push_back(finds.front().loot);
+        finds.pop_front();
+    }
+    if (batch.lines.size() == had) return;   // (the next run's finds wait for this batch to be taken)
+    for (u32 i = had; i < batch.lines.size(); i++)
+    {
+        const u32 l = box + Mb::OffFindLines + Line::Size * i;
+        Wr16(nds, l + Line::OffId, batch.lines[i].id);
+        Wr8(nds, l + Line::OffCount, batch.lines[i].count);
+        Wr8(nds, l + Line::OffKind, batch.lines[i].kind);
+    }
+    Wr32(nds, box + Mb::OffFindRun, batch.run);
+    Wr8(nds, box + Mb::OffFindCount, u8(batch.lines.size()));
+    if (!++seq) seq = 1;
+    Wr32(nds, box + Mb::OffFindSeq, seq);   // (last)
+    batch.seq = seq;
+    findsHanded += u32(batch.lines.size() - had);
+    batches++;
 }
 
 void RunLink::addTestFind(u8 kind, u16 id, u16 count)
@@ -176,9 +207,13 @@ void RunLink::answerStore(melonDS::NDS* nds, u32 box, PocketKeeper* pocket)
     if (!InMainRam(rec) || !InMainRam(rec + Rec::Size - 1)) return;
     const u32 lines = Rd32(nds, box + Mb::OffStoreLines);
     const u32 count = std::min<u32>(Rd8(nds, rec + Rec::OffLootCount), Rec::LootCount);
-    // (a clear's ask comes before its report: its part goes on the payout card, a later retry's
-    // is a note)
-    const bool clearing = Rd32(nds, box + Mb::OffClears) != clearsSeen;
+    // the item facts the Crates' rule reads (GameBag.h: one table for every screen, read once per
+    // ROM; without it no item is the Crates')
+    if (auto* cart = nds->NDSCartSlot.GetCart()) GameBag::Items().loadRom(cart->GetROM(), cart->GetROMLength());
+    // (a clear's ask, storeClear its run: its part goes on its payout card; a later retry's is a
+    // note)
+    const u32 clear = Rd32(nds, box + Mb::OffStoreClear);
+    if (clear && coming.run != clear) { coming = Payout{}; coming.run = clear; }
     for (u32 i = 0; i < Mb::StoreTakenCount; i++)
     {
         u32 taken = 0, toCrates = 0;
@@ -198,15 +233,14 @@ void RunLink::answerStore(melonDS::NDS* nds, u32 box, PocketKeeper* pocket)
         Wr8(nds, box + Mb::OffStoreTaken + i, u8(taken));
         if (!taken) continue;
         const u32 toMaterials = taken - toCrates;
-        Payout& into = coming;
         if (toMaterials)
         {
-            if (clearing) into.materials.push_back(Loot{id, u8(toMaterials), what});
+            if (clear) addLine(coming.materials, Loot{id, u8(toMaterials), what});
             else events.push_back(Event{Event::Stored, Loot{id, u8(toMaterials), what}, 0, false});
         }
         if (toCrates)
         {
-            if (clearing) into.crates.push_back(Loot{id, u8(toCrates), what});
+            if (clear) addLine(coming.crates, Loot{id, u8(toCrates), what});
             else events.push_back(Event{Event::Stored, Loot{id, u8(toCrates), what}, 0, true});
         }
     }
@@ -216,12 +250,13 @@ void RunLink::answerStore(melonDS::NDS* nds, u32 box, PocketKeeper* pocket)
 }
 
 // A clear's report (payRun new): what it paid into the Bag and its money (the game's), the
-// store's part (this app's, kept since its ask) and what still waits (record 4's owed lines).
+// store's part (this app's, kept since its ask for that clear) and what of the clear still waits
+// (payWaiting: record 4's lines, read now, before the game moves them).
 void RunLink::readPayout(melonDS::NDS* nds, u32 box)
 {
     const u32 run = Rd32(nds, box + Mb::OffPayRun);
     if (!run || run == paid.run) return;
-    Payout p = coming;
+    Payout p = coming.run == run ? coming : Payout{};
     coming = Payout{};
     p.run = run;
     p.money = Rd32(nds, box + Mb::OffPayMoney);
@@ -235,17 +270,38 @@ void RunLink::readPayout(melonDS::NDS* nds, u32 box)
     if (InMainRam(rec) && InMainRam(rec + Rec::Size - 1))
     {
         const u32 count = std::min<u32>(Rd8(nds, rec + Rec::OffLootCount), Rec::LootCount);
+        const u32 waiting = Rd32(nds, box + Mb::OffPayWaiting);
         for (u32 i = 0; i < count; i++)
         {
             const u32 l = rec + Rec::OffLoot + Line::Size * i;
             const u8 kind = Rd8(nds, l + Line::OffKind);
-            if (kind & Mb::LootOwed)
+            if ((waiting >> i & 1) && (kind & Mb::LootOwed))
                 p.waiting.push_back(Loot{Rd16(nds, l + Line::OffId), Rd8(nds, l + Line::OffCount), u8(kind & Mb::LootWhat)});
         }
     }
     paid = p;
     paidVer++;
-    clearsSeen = Rd32(nds, box + Mb::OffClears);
+    ver++;
+}
+
+// Every handshake starts afresh with `box` as it is now (a new mailbox, or after forgetGame): no
+// batch of ours in it, no store ask answered (the game numbers its asks from 1 at each boot), its
+// report and its rolls already seen (they are of a game before this app looked).
+void RunLink::seeBox(melonDS::NDS* nds, u32 box)
+{
+    seenBox = box;
+    seenRolls = box ? Rd32(nds, box + Mb::OffRolls) : 0;
+    paid.run = box ? Rd32(nds, box + Mb::OffPayRun) : 0;
+    batch = Batch{};
+    storeAnswered = 0;
+    coming = Payout{};
+}
+
+void RunLink::forgetGame()
+{
+    finds.clear();   // (another game's battles: a state loaded undid them, or the game rebooted)
+    fresh = 0;
+    seenBox = Unseen;   // (the next step sees the mailbox afresh: seeBox)
     ver++;
 }
 
@@ -272,17 +328,7 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket)
     }
     // a roll taken while watched (the game counts each in the mailbox's `rolls`; a new mailbox, as
     // after a reload, starts the count afresh): the card shows it once
-    if (watch.box != seenBox)
-    {
-        seenBox = watch.box;
-        seenRolls = seenBox ? Rd32(nds, seenBox + Mb::OffRolls) : 0;
-        // (a new mailbox, as after a reload: what was in flight went with the old one, and its
-        // reports are of that game)
-        inFlightSeq = 0;
-        clearsSeen = seenBox ? Rd32(nds, seenBox + Mb::OffClears) : 0;
-        paid.run = seenBox ? Rd32(nds, seenBox + Mb::OffPayRun) : 0;
-        coming = Payout{};
-    }
+    if (watch.box != seenBox) seeBox(nds, watch.box);
     else if (seenBox && Rd32(nds, seenBox + Mb::OffRolls) != seenRolls)
     {
         seenRolls = Rd32(nds, seenBox + Mb::OffRolls);
@@ -318,6 +364,7 @@ QJsonObject RunLink::state() const
                        {"roll_state", now.rollState}, {"codes", codes}, {"held", held}, {"money", int(now.money)},
                        {"fresh", int(fresh)}, {"answered", int(answered)}, {"answers", int(answers)},
                        {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)},
-                       {"finds_waiting", int(finds.size()) + (inFlightSeq ? 1 : 0)}, {"finds_handed", int(findsHanded)},
+                       {"finds_waiting", int(finds.size() + batch.lines.size())}, {"finds_handed", int(findsHanded)},
+                       {"find_batches", int(batches)},
                        {"find_results", results}, {"store_answers", int(storeAnswers)}, {"payout", payout}};
 }

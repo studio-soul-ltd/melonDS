@@ -6,7 +6,7 @@
     The game owns the run (record 4 of its save block); the engine owns the effects (the lists,
     the draw, every rule); the app only carries and shows. This is the carrying part, one per game
     (AppShell::runs), stepped every emulated frame:
-      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 2 or
+      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 3 or
         later) and reads the run through its `record` pointer (record 4: the dungeon, the run
         number, the roll and its state, the run loot);
       - answers the game's roll ask: rollAsk names the run, the draw is the engine's
@@ -19,19 +19,24 @@
       - keeps what the run card and badge show (RunCard.h): the run, its roll, the loot held, and
         a roll that arrived while this app watched (the card shows it once);
       - carries the run loot ("Built: run-loot"): a run battle's drops the engine held
-        (IronEngine::TakeRunFinds) handed one at a time to the game's finds inbox (findSeq ...
-        findDone; a developer's Material too: addTestFind); the game's store asks answered
-        through the Pocket's store (PocketKeeper::pcChange run_loot: a Material into the
-        Materials then the Crates, an item into the Crates if the Crates take it), storeTaken then
-        storeAnswer in the same step as the store's change; and the clear's report read into
-        payout() (what went to the Bag, the Materials, the Crates, what waits), for the payout card.
+        (IronEngine::TakeRunFinds) handed to the game's finds inbox in a batch (findSeq ...
+        findDone; a developer's Material too: addTestFind): finds that come while the game hasn't
+        taken the batch yet are added to it, so a battle's drops all reach the game at its first
+        field step after the battle; the game's store asks answered through the Pocket's store
+        (PocketKeeper::pcChange run_loot: a Material into the Materials then the Crates, an item
+        into the Crates if the Crates take it), storeTaken then storeAnswer in the same step as
+        the store's change; and the clear's report read into payout() (what went to the Bag, the
+        Materials, the Crates, what of the clear's waits), for the payout card.
         Each find held and each prize held is an event (takeEvents: the card's notes).
     Nothing here decides a rule: what a roll does and which battle it touches are the engine's;
     what is held, paid and owed is the game's (run.cpp rules 12-14); where the store puts a thing
     is the store's.
 
-    Threads: step() on the emulator thread; run(), version(), state() with the shell's lock held
-    (the shell steps it inside its frame(), under that lock).
+    Every handshake is with one game: a new boot or a save state loaded (AppShell::forgetGame)
+    forgets them all (forgetGame), as does a new mailbox.
+
+    Threads: step() on the emulator thread; run(), version(), state(), forgetGame() with the
+    shell's lock held (the shell steps it inside its frame(), under that lock).
 */
 #ifndef RUNLINK_H
 #define RUNLINK_H
@@ -85,11 +90,15 @@ public:
         melonDS::u32 money = 0;               // the prize money paid
         std::vector<Loot> bag;                // into the Bag
         std::vector<Loot> materials, crates;  // into the store (the Materials, the Crates)
-        std::vector<Loot> waiting;            // still owed: waiting for room (Q7)
+        std::vector<Loot> waiting;            // the clear's lines still owed: waiting for room (Q7)
     };
 
     // `pocket`: the Pocket's store for the game's store asks (null: none answered).
     void step(melonDS::NDS* nds, PocketKeeper* pocket);
+    // The game in memory is another one (a new boot, a save state loaded): the finds not yet
+    // handed (another game's battles) are dropped, and every handshake starts afresh with the
+    // mailbox as it now is (the batch handed, the store ask answered, the report seen, the rolls).
+    void forgetGame();
 
     const Run& run() const { return now; }
     melonDS::u32 version() const { return ver; }   // changes when run() or freshRoll() changes
@@ -107,8 +116,8 @@ public:
     void addTestFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count);
 
     // control port: state.run {found, on, dungeon, number, roll_state, codes, held, money, fresh,
-    // answered, answers, handed, finds_waiting, finds_handed, find_results, store_answers,
-    // payout {run, money, bag, materials, crates, waiting}}
+    // answered, answers, handed, finds_waiting, finds_handed, find_batches, find_results,
+    // store_answers, payout {run, money, bag, materials, crates, waiting}}
     QJsonObject state() const;
 
 private:
@@ -116,6 +125,7 @@ private:
     void readRun(melonDS::NDS* nds, melonDS::u32 box, Run& out) const;
     void answer(melonDS::NDS* nds, melonDS::u32 box);
     void hand(melonDS::NDS* nds);
+    void seeBox(melonDS::NDS* nds, melonDS::u32 box);
     void handFinds(melonDS::NDS* nds, melonDS::u32 box);
     void answerStore(melonDS::NDS* nds, melonDS::u32 box, PocketKeeper* pocket);
     void readPayout(melonDS::NDS* nds, melonDS::u32 box);
@@ -127,12 +137,20 @@ private:
         melonDS::u32 run = 0;
         Loot loot;
     };
+    // The batch in the inbox, from its handing until the game takes it (findDone = seq).
+    struct Batch
+    {
+        melonDS::u32 seq = 0;             // its findSeq (0: none handed)
+        melonDS::u32 run = 0;             // its finds' run
+        std::vector<Loot> lines;
+    };
 
     MailboxWatch watch;
     Run now;
     melonDS::u32 ver = 0;
     melonDS::u32 fresh = 0;
-    melonDS::u32 seenBox = 0;            // the mailbox whose `rolls` count seenRolls is
+    static constexpr melonDS::u32 Unseen = ~0u;   // (no mailbox is there)
+    melonDS::u32 seenBox = Unseen;       // the mailbox the handshakes below are with (0: none; Unseen: forgotten)
     melonDS::u32 seenRolls = 0;          // its rolls taken when last looked (more = a fresh roll)
     melonDS::u32 answered = 0;           // the last ask this app answered (a run number)
     melonDS::u32 answers = 0;            // answers written since start (tests)
@@ -144,14 +162,13 @@ private:
     melonDS::u16 handedCodes[4] = {};
     // the run loot (see the top)
     std::deque<Find> finds;              // waiting for the inbox
-    Find inFlight;                       // the one handed, until findDone says it was taken
-    melonDS::u32 inFlightSeq = 0;        // its findSeq (0: none in flight)
+    Batch batch;                         // in the inbox
     melonDS::u32 findsHanded = 0;        // handed since start (tests)
+    melonDS::u32 batches = 0;            // batches written since start, an added-to batch counted again (tests)
     std::vector<int> findResults;        // FindResult of each taken (tests; the last 16)
     melonDS::u32 storeAnswered = 0;      // the last store ask answered (its number)
     melonDS::u32 storeAnswers = 0;       // answered since start (tests)
-    melonDS::u32 clearsSeen = 0;         // the mailbox's clears when its last report was read
-    Payout coming;                       // a clear's store part, until its report comes
+    Payout coming;                       // a clear's store part (run: its storeClear), until its report comes
     Payout paid;
     melonDS::u32 paidVer = 0;
     std::vector<Event> events;

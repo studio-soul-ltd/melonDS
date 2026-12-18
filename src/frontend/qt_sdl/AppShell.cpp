@@ -62,6 +62,7 @@ void AppShell::forgetGame()
     std::lock_guard<std::mutex> lock(mutex);
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
+    runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
 }
 
 void AppShell::forgetPlayBits()
@@ -135,12 +136,14 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         // the game waits at power-on (and after any reset) for the app to say it's here
         // (src/code/save/app_check.cpp); answered = a new boot: the game before it is gone
-        // (its play bits and its level cap: the screens' cap line, card zds40j8i)
-        if (appSignal.update(nds)) { forgetPlayBits(); coop.forgetGame(); }
+        // (its play bits, its level cap: the screens' cap line, card zds40j8i; its run loot's
+        // handshakes: RunLink::forgetGame)
+        const bool booted = appSignal.update(nds);
+        std::lock_guard<std::mutex> lock(mutex);
+        if (booted) { forgetPlayBits(); coop.forgetGame(); runs.forgetGame(); }
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
-        std::lock_guard<std::mutex> lock(mutex);
         teamPreview.load(romDir);
         if (teamPreview.update(nds, playBits.over(facts.gameSettings) & NewGameSetup::PickFourTaught)) stateVersion++;
         if (teamPreview.takeLessonAnswered()) playBits.ask(NewGameSetup::PickFourTaught, true);

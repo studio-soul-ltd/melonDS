@@ -24,7 +24,8 @@
     each prize held, is a note (FieldPopups::boxNote: the dungeon's name, "+1 Potion (held)").
     When a run is won the card opens once more by itself, at the first free moment on the map, as
     the payout card: what the clear paid, by where it went (the money, the Bag, the Materials, the
-    Crates) and what waits for room (RunLink::payout); the same OK closes it.
+    Crates) and what of it waits for room (its items for the Bag's, its Materials for the
+    island's: RunLink::payout); the same OK closes it, and it doesn't open again.
     Every word comes from the data (the engine's duo_run_view: the effect lists and Duotone's
     src/dungeons.json "lines"); the colours are the Duotone look's (PanelStyle::Duo).
 
@@ -68,7 +69,7 @@ public:
     bool press(QPoint at) override;   // the badge opens the card; on the card OK closes it, any other tap is taken
     bool key(int qtKey, const QString& text) override;
 
-    // control port: state.run_card {badge, card, mode ("run" | "payout"), title, note, effects [{list,
+    // control port: state.run_card {badge, card, mode ("run" | "payout" | "preview"), preview, title, note, effects [{list,
     // name, text, text_lines, name_lines}], held_title, held [lines] (the first section's),
     // sections [{head, lines}], notes (the last few notes' lines), badge_rect, card_rect, ok}; act {"act": "open" | "close"}, and in a
     // developer build {"act": "preview", "dungeon": id, "codes": [...]} (the card for any roll: the
@@ -102,8 +103,11 @@ private:
     bool open = false;
     GameScene openIn = GameScene::Other;   // the scene the card opened in (it closes when that changes)
     bool openInEvent = false;              // a field event ran when it opened (else one starting closes it)
-    bool preview = false;               // a developer's preview is shown (not the run's)
-    bool rebuild = false;               // the run's words are to be made again (a preview closed)
+    // what the card's words are of: the run on (made again whenever it changes), a run won's
+    // payout, or a developer's preview of any roll; closing the card goes back to the run's
+    enum class Content { Run, Payout, Preview };
+    Content content = Content::Run;
+    bool rebuild = false;               // the run's words are to be made again (another content closed)
     melonDS::u32 seen = 0;              // the RunLink version the words were made for
     melonDS::u32 ver = 0;
     // Select pressed alone opens the card: held since, and whether another button came meanwhile
@@ -121,7 +125,6 @@ private:
     QJsonObject lines;                  // the run's words (src/dungeons.json "lines"), the last run's
     QJsonObject materialNames;          // the Pocket's materials by id (the run view's)
     QString lastTitle;                  // the last run's dungeon (the notes' and payout's title)
-    bool payoutMode = false;            // the card shows a run won's payout
     bool payoutDue = false;             // a payout arrived: shown at the first free moment on the map
     melonDS::u32 payoutSeen = 0;        // the RunLink payoutVersion taken
     QStringList notesShown;             // the last few notes (tests)

@@ -63,8 +63,7 @@ void RunCard::show(bool on)
     if (open == on) return;
     open = on;
     if (on) { openIn = host.game().scene; openInEvent = host.game().fieldEvent; }
-    if (!on && preview) { preview = false; rebuild = true; }
-    if (!on && payoutMode) { payoutMode = false; rebuild = true; }
+    if (!on && content != Content::Run) { content = Content::Run; rebuild = true; }
     ver++;
     host.redraw();
 }
@@ -123,7 +122,11 @@ void RunCard::payoutWords(const RunLink::Payout& p)
     add("pay_bag", p.bag);
     add("pay_materials", p.materials);
     add("pay_crates", p.crates);
-    add("pay_waiting", p.waiting);
+    // what waits: the items for room in the Bag, the Materials for the island's store
+    std::vector<RunLink::Loot> items, materials;
+    for (const RunLink::Loot& l : p.waiting) (l.kind == IronMailbox::Runs::LootMaterial ? materials : items).push_back(l);
+    add("pay_waiting", items);
+    add("pay_waiting_store", materials);
     if (sections.empty() && !p.money) sections.push_back(Section{QString(), {word("pay_nothing")}});
     ver++;
 }
@@ -146,16 +149,13 @@ void RunCard::noteEvent(const RunLink::Event& e)
 void RunCard::frame(const AppFrame& f)
 {
     (void)f;
-    if (!preview && (rebuild || seen != link.version()))
+    if (content == Content::Run && (rebuild || seen != link.version()))
     {
         seen = link.version();
         rebuild = false;
         const RunLink::Run& r = link.run();
-        if (!payoutMode)
-        {
-            words(r.dungeon, r.codes, r.held, r.money);
-            if (!r.on) show(false);
-        }
+        words(r.dungeon, r.codes, r.held, r.money);
+        if (!r.on) show(false);
         host.redraw();
     }
     // the run loot: notes, and a run won's payout once the player stands free on the map
@@ -169,13 +169,13 @@ void RunCard::frame(const AppFrame& f)
     {
         payoutDue = false;
         payoutWords(link.payout());
-        payoutMode = true;
+        content = Content::Payout;
         show(true);
     }
     // the card belongs where it opened: a scene that starts behind it (a battle, a script that
     // starts on the map: a timed event, or a test's input that goes round the App screens) closes
     // it, so it never hides what the game is doing (the badge reopens it)
-    if (open && !preview)
+    if (open && content != Content::Preview)
     {
         const GameFacts& g = host.game();
         if (g.scene != openIn || (g.fieldEvent && !openInEvent)) show(false);
@@ -381,8 +381,9 @@ QJsonObject RunCard::state() const
     for (const Section& sec : sections)
         secs.append(QJsonObject{{"head", sec.head}, {"lines", QJsonArray::fromStringList(sec.lines)}});
     const Section first = sections.empty() ? Section{} : sections.front();
-    return QJsonObject{{"badge", badgeUp() && !cardUp()}, {"card", cardUp()}, {"preview", preview},
-                       {"mode", payoutMode ? "payout" : "run"}, {"title", title}, {"note", note}, {"effects", list},
+    const char* mode = content == Content::Payout ? "payout" : content == Content::Preview ? "preview" : "run";
+    return QJsonObject{{"badge", badgeUp() && !cardUp()}, {"card", cardUp()}, {"preview", content == Content::Preview},
+                       {"mode", mode}, {"title", title}, {"note", note}, {"effects", list},
                        {"held_title", first.head}, {"held", QJsonArray::fromStringList(first.lines)}, {"sections", secs},
                        {"notes", QJsonArray::fromStringList(notesShown)}, {"badge_word", badgeWord},
                        {"badge_rect", rect(hits.badge)}, {"card_rect", rect(hits.card)}, {"ok", rect(hits.ok)}};
@@ -400,7 +401,7 @@ QString RunCard::act(const QJsonObject& args)
         const QJsonArray in = args["codes"].toArray();
         for (int i = 0; i < 4 && i < in.size(); i++) codes[i] = u16(in[i].toInt());
         words(u16(args["dungeon"].toInt()), codes, {}, 0);
-        preview = true;
+        content = Content::Preview;
         open = true;
         ver++;
         host.redraw();
