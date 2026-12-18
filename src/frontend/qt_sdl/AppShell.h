@@ -47,6 +47,8 @@
 #include "OpeningScreen.h"
 #include "VsPrompt.h"
 #include "PocketCard.h"
+#include "RunCard.h"
+#include "RunLink.h"
 #include "CoopWait.h"
 #include "LevelUpCard.h"
 #include "StoryPages.h"
@@ -223,6 +225,7 @@ private:
     // (two App screens in the list, 26b / 26c; while the battle panel shows the wide battle, its
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
+    RunLink runs;   // a dungeon run (RunLink.h): the IRONRUNS mailbox, the roll's draw, the run handed to the engine
     BattlePanel battle{*this, menus, {&moves.offer}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
     // (an App screen in the list, AppShell::screens: in front of the Settings page and Test battles,
@@ -403,6 +406,8 @@ public:
     // control port opening: play {file} / skip / pick {who} / stop (OpeningScreen::act)
     QString openingAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
+    // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
+    QString runCardAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return runCard.act(a); }
     QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
     QJsonObject cutsceneState() { std::lock_guard<std::mutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
     // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())
@@ -579,6 +584,7 @@ private:
     CoopLineScreen coopLineScreen{*this};
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
+    RunCard runCard{*this, runs};                    // a dungeon run's card and badge (RunCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     ChampionScreen championFront{battle.championDemo(), true};
@@ -606,6 +612,7 @@ private:
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
         &placeBannerScreen,   // 11 the place banner, the season card
+        &runCard,             // 11a a dungeon run's badge and card (in front of the battle panel and the text box)
         &testQuick,           // 13 a test battle's quick bar
         &reportNote,          // 14 "Report saved" (draw only)
         &roundMenu,           // 15 the round button and its menu
@@ -637,7 +644,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard};
 };
 
 #endif

@@ -54,6 +54,7 @@
 #include "DirectMailbox.h"
 #include "PanelStyle.h"
 #include "GameFacts.h"
+#include "IronEngine.h"   // (IronEngine::RunRefusesItems)
 #include "AppScreen.h"   // (AppPicture)
 #include "BattleSide.h"
 
@@ -248,6 +249,10 @@ public:
         DirBag dbag[64];                    // the game's battle bag with its verdicts (use bits, party members it helps)
         int dbagCount = 0;
         int etherMember = -1;               // an Ether's Pokemon: the move list picks the move it restores
+        // a dungeon run's No Medicine (IronEngine::RunRefusesItems, the engine's host decides):
+        // only Poke Balls may be used; with the game's canBall no, the whole Bag button greys
+        // (read with the direct controls' question, which then lists the bag for canBall)
+        bool runRefusesItems = false;
     };
     static constexpr int Targets6 = 6;      // panel target slots (see State::targets)
     static constexpr int FoeCentre = 4, AllyCentre = 5;
@@ -492,7 +497,9 @@ private:
     bool targetsByCircle = false;        // Settings, Game "Targets next to the circle" (Duotone.TargetsByCircle)
     bool actionOff(int i) const   // an action button greyed: a VS battle's Bag; direct controls: the game says no
     { return (state.vs && i == 1) || (i == 3 && state.canBack)   // (Back takes Run's place: the game runs only from the first)
-             || (state.direct && ((i == 1 && !state.canBag) || (i == 2 && !state.canSwitch) || (i == 3 && !state.canRun))); }
+             || (state.direct && ((i == 1 && !state.canBag)
+                                  || (i == 1 && state.runRefusesItems && state.bagReady && !state.canBall)   // (a run's No Medicine, no ball to throw)
+                                  || (i == 2 && !state.canSwitch) || (i == 3 && !state.canRun))); }
     // fingertips (2026-12-01, the user on a phone: "not touch-friendly"): a tap that lands just off
     // a battle button still counts when it's the nearest one within touchSlop() window pixels
     bool directMegaArmed = false;        // direct controls: Mega was on when the move was picked (sent from the target screen)

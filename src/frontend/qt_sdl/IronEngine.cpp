@@ -60,12 +60,14 @@ struct Game
 {
     std::mutex lock;
     DuoLink* link = nullptr;   // made with the entry, freed with it
+    unsigned generation = 0;   // this link's number (LinkGeneration), new for each entry made
     Game() = default;
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
     ~Game() { duo_link_free(link); }
 };
 std::mutex g_gamesMutex;   // the map itself
+unsigned g_generations = 0;   // entries made so far (under g_gamesMutex)
 // Entries are shared: Forget takes a game's out of the map when its NDS is deleted, while a call
 // on another thread may still hold it; the last holder frees it (and its link).
 std::map<melonDS::NDS*, std::shared_ptr<Game>> g_games;
@@ -87,6 +89,7 @@ std::shared_ptr<Game> game(melonDS::NDS* nds, bool make)
     s.test_give_up = envOn("IRON_ENGINE_TEST_GIVEUP") ? 1 : 0;
     s.preview_screen = envOn("IRON_NO_TEAM_PREVIEW") ? 0 : 1;
     g.link = duo_link_new(&s);
+    g.generation = ++g_generations;
     return entry;
 }
 
@@ -610,6 +613,40 @@ std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds)
     std::lock_guard<std::mutex> lock(g->lock);
     out.resize(duo_link_take_popups(g->link, out.data(), out.size()));
     return out;
+}
+
+// --- dungeon runs (RunLink.h) --------------------------------------------------------------------
+unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short codes[4])
+{
+    std::shared_ptr<Game> g = game(nds, true);
+    std::lock_guard<std::mutex> lock(g->lock);
+    duo_link_set_run(g->link, uint16_t(dungeon), codes, 4);
+    printLog(g);   // ("[engine] the run: ...": tests read it)
+    return g->generation;
+}
+
+unsigned LinkGeneration(melonDS::NDS* nds)
+{
+    std::shared_ptr<Game> g = game(nds, false);
+    return g ? g->generation : 0;
+}
+
+bool RunRefusesItems(melonDS::NDS* nds)
+{
+    DuoLinkState s;
+    return state(nds, false, s) && s.run_refuses_items;
+}
+
+int RunDraw(unsigned dungeon, unsigned long long seed, unsigned short out[4])
+{
+    const int n = duo_run_draw(uint16_t(dungeon), seed, out);
+    if (n < 0) for (int i = 0; i < 4; i++) out[i] = 0;
+    return n;
+}
+
+QJsonObject RunView(unsigned dungeon, const unsigned short codes[4])
+{
+    return QJsonDocument::fromJson(QByteArray::fromStdString(takeJson(duo_run_view(uint16_t(dungeon), codes, 4)))).object();
 }
 
 // --- battle logs (Engine 11) ------------------------------------------------------------------
