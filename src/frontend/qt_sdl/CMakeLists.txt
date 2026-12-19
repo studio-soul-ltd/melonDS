@@ -525,6 +525,11 @@ if (NOT ANDROID)
     add_executable(duotone-pager-tests EXCLUDE_FROM_ALL tests/RowPagerTests.cpp)
     target_include_directories(duotone-pager-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-pager-tests PRIVATE ${QT_CORE_LIB})
+    # the button label fit's (tests/LabelFitTests.cpp: MenuLabelFit.h alone; Duotone: make
+    # emulator-labelfit-test)
+    add_executable(duotone-labelfit-tests EXCLUDE_FROM_ALL tests/LabelFitTests.cpp)
+    target_include_directories(duotone-labelfit-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-labelfit-tests PRIVATE ${QT_CORE_LIB})
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),

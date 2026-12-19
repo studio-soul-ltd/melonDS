@@ -5,6 +5,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QFontMetricsF>
 #include <QPainterPath>
 #include <QTextStream>
 #include <atomic>
@@ -12,6 +13,7 @@
 #include <mutex>
 
 #include "IronCoop.h"
+#include "MenuLabelFit.h"
 #include "PanelStyle.h"
 
 using namespace melonDS;
@@ -156,7 +158,11 @@ void Button(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t, const
     }
     else MenuStyle::Tile(p, c, r, rad, t, enabled, selected);
     Font(p, c, font);
-    Text(p, r, Qt::AlignCenter, label, enabled ? t.text : t.textDim);
+    // a label wider than the button keeps its start and ends in "…" (MenuLabelFit.h): centred and
+    // too wide, it lost both ends (the Pocket's Build rows at a phone's size, card ifss81pm)
+    const QFontMetricsF m(p.font());
+    const QString shown = MenuLabel::Fit(label, r.width() - 2 * c.u(8), [&m](const QString& s) { return m.horizontalAdvance(s); });
+    Text(p, r, Qt::AlignCenter, shown, enabled ? t.text : t.textDim);
 }
 
 void TitleTile(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t, const QString& title, const QString& sub, bool enabled,
