@@ -57,6 +57,7 @@
 
 #include <functional>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -93,8 +94,9 @@ public:
     enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, MoreRoutes = 48,
                  Rows = 50, BuildOn = 58, Upgrade = 59, TakeDown = 60, RouteStops = 61, CollectAll = 65, PutIn = 66,
                  CrateLess10 = 67, CrateLess = 68, CrateMore = 69, CrateMore10 = 70, CrateConfirm = 71 };
-    // the rows a page shows at most (a list longer than the card's room is shown a page at a
-    // time, More last: RowPager, so the rows never take more ids than these), the routes
+    // the rows a page shows at most, the routes (a list longer than the card's room is shown a
+    // page at a time, More last: RowPager, so neither takes more ids than these; the routes'
+    // More is MoreRoutes)
     static constexpr int RowsMax = 8, RoutesMax = 4;
     static_assert(Rows + RowsMax <= BuildOn && TakeDown < RouteStops, "the rows' hit ids end before the buttons'");
     static_assert(RouteStops + RoutesMax <= CollectAll, "the route stops end before the terminal's buttons");
@@ -131,8 +133,8 @@ public:
         askedRevision = -2;
         rowsPainted.clear();
         pager.reset();
-        routesPainted.clear();
-        routeFirst = 0;
+        routesPainted = {};
+        routePager.reset();
         fit.close();
         terminal.close();
     }
@@ -216,25 +218,41 @@ private:
     FitPages::Offer offer() const;
     FitPages::SetWorking setWorking() const;
     // the card's routes (to its machine or from it; the house's Crate Terminal: to the house or
-    // from it), RoutesMax of them shown at a time
+    // from it), all of them; the page of them shown (RoutesMax at most, More last)
     std::vector<QJsonObject> routesOf() const;
+    struct RouteRow
+    {
+        QJsonObject route;               // (empty: More)
+        QString more;                    // More's words
+        std::function<void()> next;      // More's: the next page
+    };
+    struct Routes
+    {
+        std::vector<RouteRow> rows;      // the routes shown (their Stop: RouteStops + i), More last
+        std::function<void()> more;      // MoreRoutes' choice (empty: all of them shown), its words
+        QString moreWords;
+    };
+    Routes routesPage();
     // the Crates' ends a Bring may start at (From) or a Send may end at (Where): the house, then
     // each crate (nearest the card's machine first), with their words
     std::vector<std::pair<QJsonValue, QString>> crateEnds() const;
     // the rows of the page shown, all of them (as the store last said things), the page's line
-    // above them; which list they are (RowPager: another list starts on its first page); the
-    // rows a page shows (`rowsRoom` of them at most: More last when there are more)
+    // above them; which list they are (the card's page, the fit pages', the terminal's: RowPager,
+    // another list starts on its first page); the rows a page with room for `room` shows (More
+    // last when there are more)
     std::vector<Row> rows(const PcView& view);
-    int list() const;
-    std::vector<Row> pageOf(const PcView& view);
+    using ListKey = std::tuple<Shows, Page, int, int>;
+    ListKey list() const;
+    std::vector<Row> pageOf(const PcView& view, int room);
     QString rowsTitle() const;
     // the route draft's next page (or the carrier's, once the ends and the thing are known)
     void nextDraftPage();
-    // the card's insides from the top of `in`, painted when `p` is set (else only measured: the
-    // card's height); returns the y below them. Its body is one part for each card (Build's, the
-    // Crate Terminal's, a plant's, a machine's), laid with a Pen (the .cpp's)
+    // the card's insides from the top of `in` with the page of rows `rs` and of routes `routes`
+    // (paint() pages each once), painted when `p` is set (else only measured: the card's height);
+    // returns the y below them. Its body is one part for each card (Build's, the Crate
+    // Terminal's, a plant's, a machine's), laid with a Pen (the .cpp's)
     qreal lay(QPainter* p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const PcView& view, QRectF in, int focusedId,
-              bool keep, const Tappable& tappable);
+              bool keep, const Tappable& tappable, const std::vector<Row>& rs, const Routes& routes);
     struct Pen;
     void layBuild(Pen& pen) const;
     void layTerminal(Pen& pen, const PcView& view) const;
@@ -265,10 +283,9 @@ private:
     std::vector<Shown> rowsShown, buttonsShown;
     QStringList linesShown;                   // the card's lines of text as painted (state's `lines`: tests)
     std::vector<Row> rowsPainted;             // the rows as painted (a tap acts on these)
-    RowPager pager;                           // the page of rows shown
-    int rowsRoom = RowsMax;                   // the rows the card has room for (paint: the window's height)
-    std::vector<QJsonObject> routesPainted;   // the routes as painted (their Stop)
-    int routeFirst = 0;                       // the first route shown (More moves it on)
+    RowPager<ListKey> pager;                  // the page of rows shown
+    Routes routesPainted;                     // the routes as painted (their Stop, More)
+    RowPager<qint64> routePager;              // the page of routes shown (the card's machine: cardId)
 };
 }  // namespace PcPage
 

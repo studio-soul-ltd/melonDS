@@ -409,9 +409,6 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
     // the strip (decision 3): the party, or the Battle Box's team, on screen whatever the camera
     Card(p, c, strip, t);
     tappable(StripPanel, strip);
-    QJsonArray machines;
-    for (const PocketIsland::MachineShown& m : a.machines)
-        machines.append(QJsonObject{{"id", double(m.id)}, {"rect", RectJson(toPage.mapRect(m.rect))}});
     for (int i = 0; i < 6; i++)
     {
         const int key = int(PcStore::PlaceParty) + i;

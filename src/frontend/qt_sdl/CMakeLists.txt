@@ -91,6 +91,7 @@ set(SOURCES_QT_SDL
     MenuPCIslandCrates.cpp
     MenuPCBagMoves.cpp
     MenuPCIslandFactory.cpp
+    MenuPCIslandFactoryWords.cpp
     MenuIcons.cpp
     RouteDex.cpp
     RouteDexTier.cpp
