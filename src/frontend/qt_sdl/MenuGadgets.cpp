@@ -13,7 +13,6 @@
 #include <mutex>
 
 #include "IronCoop.h"
-#include "MenuLabelFit.h"
 #include "PanelStyle.h"
 
 using namespace melonDS;
@@ -158,10 +157,11 @@ void Button(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t, const
     }
     else MenuStyle::Tile(p, c, r, rad, t, enabled, selected);
     Font(p, c, font);
-    // a label wider than the button keeps its start and ends in "…" (MenuLabelFit.h): centred and
-    // too wide, it lost both ends (the Pocket's Build rows at a phone's size, card ifss81pm)
+    // a label that fits the button draws whole, as always; a wider one keeps its start and ends in
+    // "…" inside the button's padding (centred and too wide, it lost both ends: the Pocket's Build
+    // rows at a phone's size lost their names, Duotone card ifss81pm)
     const QFontMetricsF m(p.font());
-    const QString shown = MenuLabel::Fit(label, r.width() - 2 * c.u(8), [&m](const QString& s) { return m.horizontalAdvance(s); });
+    const QString shown = m.horizontalAdvance(label) <= r.width() ? label : m.elidedText(label, Qt::ElideRight, r.width() - 2 * c.u(8));
     Text(p, r, Qt::AlignCenter, shown, enabled ? t.text : t.textDim);
 }
 
