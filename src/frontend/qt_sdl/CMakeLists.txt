@@ -519,6 +519,11 @@ if (NOT ANDROID)
     target_include_directories(duotone-pcbag-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${IRON_MAILBOX_DIR}")
     list(GET QT_LINK_LIBS 0 QT_CORE_LIB)   # (QtCore only: QJsonObject, QString)
     target_link_libraries(duotone-pcbag-tests PRIVATE ${QT_CORE_LIB})
+    # the cards' row pager's (tests/RowPagerTests.cpp: MenuPCIslandPager.h alone; Duotone: make
+    # emulator-pager-test)
+    add_executable(duotone-pager-tests EXCLUDE_FROM_ALL tests/RowPagerTests.cpp)
+    target_include_directories(duotone-pager-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-pager-tests PRIVATE ${QT_CORE_LIB})
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),

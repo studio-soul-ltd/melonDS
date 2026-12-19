@@ -5,8 +5,8 @@
 
     The Crate Terminal (MenuPCIslandFactory.h: a tap on the house, or a crate's card) shows the
     Crates, linked, as one list. Its moves:
-      the list      the Crates' things as rows (items by the game's names, materials by ours; More
-                    things past a card's rows); a tap on one opens its count page to take some out;
+      the list      the Crates' things as rows (items by the game's names, materials by ours; the
+                    card shows them a page at a time: MenuPCIslandPager.h); a tap on one opens its count page to take some out;
       Collect all   every item in the Crates into the Bag, one move each, what doesn't fit staying
                     (materials stay: building takes from the Crates first, Answer 12);
       Put in        what can go in: the Bag's items of the Items, Medicine and Berries pockets
@@ -40,8 +40,6 @@ class PcView;
 class CratePages
 {
 public:
-    // the rows a page shows at most (the card's hit range for rows holds this many)
-    static constexpr int RowsMost = 8;
     // its buttons (the card gives each a hit id: FactoryCards)
     enum class Button { CollectAll, PutIn, Less10, Less, More, More10, Confirm, Back };
     struct ButtonShown
@@ -72,14 +70,16 @@ public:
     void close()
     {
         page = Page::List;
-        first = 0;
         chosen = {};
     }
     // B: a page back (the count: to the list it came from); false: on the list already
     bool back();
 
+    // which list rows() gives (another list starts on its first page: MenuPCIslandPager.h)
+    int list() const { return int(page); }
     // `info` is duo_pocket_factory's answer, as the card last read it (its `crates`, `materials`)
-    // the rows of the page shown (none on the count page)
+    // the rows of the page shown, all of them (none on the count page; the card shows them a
+    // page at a time: MenuPCIslandPager.h)
     std::vector<Row> rows(const PcView& view, const QJsonObject& info);
     // the page's words: the list's (empty, or why nothing is live here), Put in's question, the
     // count's question and count
@@ -108,11 +108,8 @@ private:
     // `amount` to its count page (all of it first); the count page's count, at most `of`
     void choose(const QJsonObject& amount, bool put);
     int count(int of) const;
-    // the rows of `all` from `first`, a More row when they don't all fit
-    std::vector<Row> paged(const std::vector<Row>& all);
 
     Page page = Page::List;
-    int first = 0;   // the list's (or Put in's) first row shown
     Chosen chosen;
 };
 }  // namespace PcPage

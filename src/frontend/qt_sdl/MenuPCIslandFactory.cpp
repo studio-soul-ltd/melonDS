@@ -541,8 +541,24 @@ std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
     case Page::PickUp:
     case Page::TakeDown: break;
     }
-    if (int(out.size()) > RowsMax) out.resize(size_t(RowsMax));
     return out;
+}
+
+int FactoryCards::list() const
+{
+    // (the card's own pages, the fit pages over a machine card, the Crate Terminal's pages)
+    return ((int(shows) * 16 + int(page)) * 16 + fit.list()) * 16 + terminal.list();
+}
+
+std::vector<FactoryCards::Row> FactoryCards::pageOf(const PcView& view)
+{
+    const auto more = [](const QString& words, std::function<void()> next) {
+        return Row{words, true, [next = std::move(next)](PcView&) {
+                       next();
+                       return Acted::Done;
+                   }};
+    };
+    return pager.page(rows(view), rowsRoom, list(), more);
 }
 
 IslandCard::Then FactoryCards::act(int id, bool, PcView& view)
@@ -862,7 +878,8 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
     }
     else if (const QString question = rowsTitle(); !question.isEmpty())
         pen.text(c.phone ? 14 : 13, t.text, question, page == Page::PickUp || page == Page::TakeDown ? 2 : 1);
-    const std::vector<Row> rs = rows(view);
+    const std::vector<Row> rs = pageOf(view);
+    Q_ASSERT(int(rs.size()) <= RowsMax);
     if (p && keep) rowsPainted = rs;
     for (size_t i = 0; i < rs.size(); i++)
     {
@@ -948,9 +965,19 @@ void FactoryCards::paint(const Paint& k)
     if (k.keep) { shownRect = QRectF(); rowsShown.clear(); buttonsShown.clear(); linesShown.clear(); }
     if (!open() || info.isEmpty()) return;
     const qreal pad = c.u(Pad), w = c.u(shows == Shows::Build ? BuildW : CardW);   // (the Crate Terminal beside the house, as a card)
-    const qreal h = lay(nullptr, c, t, k.view, QRectF(0, 0, w - 2 * pad, 0), -1, false, k.tappable) + 2 * pad;
-    const QSizeF size(w, h);
     const qreal gap = c.u(Gap);
+    // as many rows as the card has room for (Build's panel: below its button; a card: the
+    // picture's height), a page at a time past that (RowPager)
+    const qreal room = shows == Shows::Build ? clear.bottom() - std::max(clear.top(), k.build.bottom() + gap) : clear.height();
+    const auto measure = [&] { return lay(nullptr, c, t, k.view, QRectF(0, 0, w - 2 * pad, 0), -1, false, k.tappable) + 2 * pad; };
+    rowsRoom = RowsMax;
+    qreal h = measure();
+    while (h > room && rowsRoom > RowPager::RoomLeast)
+    {
+        rowsRoom--;
+        h = measure();
+    }
+    const QSizeF size(w, h);
     // Build's below its button (their right edges lined up); a machine's beside the tap
     const qreal x = shows == Shows::Build ? k.build.right() - size.width()
                     : anchor.x() + gap + size.width() <= safe.right() ? anchor.x() + gap

@@ -48,7 +48,9 @@
     The facts come from the store (MenuHost::storeFactory: duo_pocket_factory), asked when a card
     opens, when the store changes and every RefreshTicks while one is open (the bar moves). The
     changes go through PcView::factory (PcStore::FactoryOrder: a store step; a Pokemon sent to a
-    job is on its way till the step is done).
+    job is on its way till the step is done). Every list of rows (Build's offers, the route pages,
+    the fit pages, the Crate Terminal's) shows as many rows as the card has room for in the window
+    (at most RowsMax), a page at a time past that with More last (MenuPCIslandPager.h).
 */
 #ifndef MENUPCISLANDFACTORY_H
 #define MENUPCISLANDFACTORY_H
@@ -73,6 +75,7 @@
 #include "MenuPCIslandCard.h"
 #include "MenuPCIslandCrates.h"
 #include "MenuPCIslandFit.h"
+#include "MenuPCIslandPager.h"
 #include "MenuScreens.h"
 
 namespace PcPage
@@ -90,10 +93,11 @@ public:
     enum : int { Panel = 40, Stop = 41, Bring = 42, Send = 43, Move = 44, PickUp = 45, Yes = 46, No = 47, MoreRoutes = 48,
                  Rows = 50, BuildOn = 58, Upgrade = 59, TakeDown = 60, RouteStops = 61, CollectAll = 65, PutIn = 66,
                  CrateLess10 = 67, CrateLess = 68, CrateMore = 69, CrateMore10 = 70, CrateConfirm = 71 };
+    // the rows a page shows at most (a list longer than the card's room is shown a page at a
+    // time, More last: RowPager, so the rows never take more ids than these), the routes
     static constexpr int RowsMax = 8, RoutesMax = 4;
     static_assert(Rows + RowsMax <= BuildOn && TakeDown < RouteStops, "the rows' hit ids end before the buttons'");
     static_assert(RouteStops + RoutesMax <= CollectAll, "the route stops end before the terminal's buttons");
-    static_assert(FitPages::RowsMost <= RowsMax && CratePages::RowsMost <= RowsMax, "the fit and crate pages' rows fit the card's");
     bool owns(int id) const override { return id >= Panel && id <= CrateConfirm; }
     int panel() const override { return Panel; }
 
@@ -126,6 +130,7 @@ public:
         info = {};
         askedRevision = -2;
         rowsPainted.clear();
+        pager.reset();
         routesPainted.clear();
         routeFirst = 0;
         fit.close();
@@ -216,8 +221,12 @@ private:
     // the Crates' ends a Bring may start at (From) or a Send may end at (Where): the house, then
     // each crate (nearest the card's machine first), with their words
     std::vector<std::pair<QJsonValue, QString>> crateEnds() const;
-    // the rows of the page shown (as the store last said things), the page's line above them
+    // the rows of the page shown, all of them (as the store last said things), the page's line
+    // above them; which list they are (RowPager: another list starts on its first page); the
+    // rows a page shows (`rowsRoom` of them at most: More last when there are more)
     std::vector<Row> rows(const PcView& view);
+    int list() const;
+    std::vector<Row> pageOf(const PcView& view);
     QString rowsTitle() const;
     // the route draft's next page (or the carrier's, once the ends and the thing are known)
     void nextDraftPage();
@@ -256,6 +265,8 @@ private:
     std::vector<Shown> rowsShown, buttonsShown;
     QStringList linesShown;                   // the card's lines of text as painted (state's `lines`: tests)
     std::vector<Row> rowsPainted;             // the rows as painted (a tap acts on these)
+    RowPager pager;                           // the page of rows shown
+    int rowsRoom = RowsMax;                   // the rows the card has room for (paint: the window's height)
     std::vector<QJsonObject> routesPainted;   // the routes as painted (their Stop)
     int routeFirst = 0;                       // the first route shown (More moves it on)
 };

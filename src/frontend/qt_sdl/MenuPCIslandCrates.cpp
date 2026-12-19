@@ -74,7 +74,6 @@ bool CratePages::back()
 {
     if (page == Page::List) return false;
     page = page == Page::Count ? chosen.from : Page::List;
-    if (page == Page::List) first = 0;
     return true;
 }
 
@@ -97,17 +96,6 @@ void CratePages::choose(const QJsonObject& amount, bool put)
 int CratePages::count(int of) const
 {
     return chosen.count < 0 ? of : std::min(chosen.count, of);
-}
-
-std::vector<CratePages::Row> CratePages::paged(const std::vector<Row>& all)
-{
-    if (int(all.size()) <= RowsMost) return all;
-    const int per = RowsMost - 1, n = int(all.size());
-    if (first >= n) first = 0;
-    std::vector<Row> out(all.begin() + first, all.begin() + std::min(n, first + per));
-    const QString more = QString("More (%1–%2 of %3)").arg(first + 1).arg(first + int(out.size())).arg(n);
-    out.push_back({more, true, [this, per, n](PcView&) { first = first + per >= n ? 0 : first + per; }});
-    return out;
 }
 
 std::vector<CratePages::Row> CratePages::rows(const PcView& view, const QJsonObject& info)
@@ -139,7 +127,7 @@ std::vector<CratePages::Row> CratePages::rows(const PcView& view, const QJsonObj
                            [this, a](PcView&) { choose(a, true); }});
         }
     }
-    return paged(all);
+    return all;
 }
 
 QString CratePages::words(const PcView& view, const QJsonObject& info) const
@@ -197,7 +185,6 @@ void CratePages::press(Button b, PcView& view, const QJsonObject& info)
     case Button::PutIn:
         if (!view.cratesHere()) return;
         page = Page::Put;
-        first = 0;
         return;
     case Button::Less10: chosen.count = std::max(1, now - 10); return;
     case Button::Less: chosen.count = std::max(1, now - 1); return;

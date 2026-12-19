@@ -43,8 +43,8 @@ class PcView;
 class FitPages
 {
 public:
-    // The rows a page shows at most (More Pokemon's: the best eight; the cards' hit ranges hold
-    // this many)
+    // The Pokemon More Pokemon shows (the best eight; a card with less room shows them a page at
+    // a time: MenuPCIslandPager.h)
     static constexpr int RowsMost = 8;
 
     // The task a card offers Pokemon for: what Recommend asks the store about ({"machine": N} or
@@ -83,6 +83,8 @@ public:
     bool shown() const { return page != Page::Nothing; }
     // More Pokemon's page is
     bool allShown() const { return page == Page::All; }
+    // which list rows() gives (another list starts on its first page: MenuPCIslandPager.h)
+    int list() const { return int(page); }
     // off its pages (back to the card's main page)
     void close();
     // B: off its page (back to the card); false: none was shown
