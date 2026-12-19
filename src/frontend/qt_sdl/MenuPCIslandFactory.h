@@ -220,17 +220,15 @@ private:
     // the card's routes (to its machine or from it; the house's Crate Terminal: to the house or
     // from it), all of them; the page of them shown (RoutesMax at most, More last)
     std::vector<QJsonObject> routesOf() const;
-    struct RouteRow
+    struct MoreRow
     {
-        QJsonObject route;               // (empty: More)
-        QString more;                    // More's words
-        std::function<void()> next;      // More's: the next page
+        QString words;                   // "More (a–b of n)"
+        std::function<void()> next;      // the next page
     };
     struct Routes
     {
-        std::vector<RouteRow> rows;      // the routes shown (their Stop: RouteStops + i), More last
-        std::function<void()> more;      // MoreRoutes' choice (empty: all of them shown), its words
-        QString moreWords;
+        std::vector<QJsonObject> rows;   // the routes shown (their Stop: RouteStops + i)
+        std::optional<MoreRow> more;     // MoreRoutes (none: all of them shown)
     };
     Routes routesPage();
     // the Crates' ends a Bring may start at (From) or a Send may end at (Where): the house, then

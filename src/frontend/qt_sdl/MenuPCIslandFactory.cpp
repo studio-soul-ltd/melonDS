@@ -4,6 +4,7 @@
 #include "MenuPCIslandFactory.h"
 
 #include <algorithm>
+#include <variant>
 
 #include "MenuGadgets.h"
 #include "MenuPCGame.h"
@@ -448,16 +449,16 @@ std::vector<FactoryCards::Row> FactoryCards::pageOf(const PcView& view, int room
 
 FactoryCards::Routes FactoryCards::routesPage()
 {
-    std::vector<RouteRow> all;
-    for (QJsonObject& r : routesOf()) all.push_back({std::move(r), {}, {}});
-    const auto more = [](const QString& words, std::function<void()> next) { return RouteRow{{}, words, std::move(next)}; };
+    // (a paged row is a route or the page's More: the pager pages either kind)
+    using Item = std::variant<QJsonObject, MoreRow>;
+    std::vector<Item> all;
+    for (QJsonObject& r : routesOf()) all.emplace_back(std::move(r));
+    const auto more = [](const QString& words, std::function<void()> next) { return Item{MoreRow{words, std::move(next)}}; };
     Routes out;
-    out.rows = routePager.page(all, RoutesMax, cardId(), more);
-    if (!out.rows.empty() && out.rows.back().route.isEmpty())
+    for (Item& item : routePager.page(all, RoutesMax, cardId(), more))
     {
-        out.more = out.rows.back().next;
-        out.moreWords = out.rows.back().more;
-        out.rows.pop_back();
+        if (QJsonObject* route = std::get_if<QJsonObject>(&item)) out.rows.push_back(std::move(*route));
+        else out.more = std::get<MoreRow>(std::move(item));
     }
     return out;
 }
@@ -487,7 +488,7 @@ FactoryCards::Acted FactoryCards::press(int id, PcView& view)
     {
         const size_t n = size_t(id - RouteStops);
         if (n >= routesPainted.rows.size()) return Acted::Nothing;
-        const QJsonObject r = routesPainted.rows[n].route;
+        const QJsonObject r = routesPainted.rows[n];
         view.factory({Order("remove_route", {{"id", r["id"]}}),
                       QString("The %1 isn't carried that way any more.").arg(ThingName(r["want"].toObject()))});
         return Acted::Done;
@@ -495,7 +496,7 @@ FactoryCards::Acted FactoryCards::press(int id, PcView& view)
     if (id == MoreRoutes)
     {
         if (!routesPainted.more) return Acted::Nothing;
-        routesPainted.more();
+        routesPainted.more->next();
         return Acted::Done;
     }
     // the Crate Terminal's own buttons (and Back on its pages: the house's terminal has no machine)
@@ -795,7 +796,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         if (p && keep) routesPainted = routes;
         for (size_t i = 0; i < routes.rows.size(); i++)
         {
-            const QJsonObject& r = routes.rows[i].route;
+            const QJsonObject& r = routes.rows[i];
             const QString words = QString("%1: %2 → %3 · %4")
                                       .arg(ThingName(r["want"].toObject()), EndName(info, r["from"]), EndName(info, r["to"]),
                                            NameOf(view, r["carrier"]));
@@ -810,7 +811,7 @@ qreal FactoryCards::lay(QPainter* p, const Canvas& c, const Theme& t, const PcVi
         }
         if (routes.more)
         {
-            pen.button(MoreRoutes, QRectF(in.left(), pen.y, in.width(), bh), routes.moreWords, true, c.phone ? 14 : 12);
+            pen.button(MoreRoutes, QRectF(in.left(), pen.y, in.width(), bh), routes.more->words, true, c.phone ? 14 : 12);
             pen.y += bh + gapRow;
         }
         // the card's buttons (the Crate Terminal's, or a machine card's: ButtonsOf), each a
