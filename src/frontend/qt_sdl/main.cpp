@@ -319,7 +319,8 @@ static void IronPrepareEngineData(const QString& dir)
 }
 
 // First start: the PC hack's layout (make controls) and its video settings: OpenGL renderer
-// (on OpenGL ES) at 8x the DS resolution, no polygon splitting, no VSync; the JIT; no OSD.
+// (on OpenGL ES) at 4x the DS resolution (8x drew more pixels than a phone's screen shows, at four
+// times the GPU's cost), no polygon splitting, no VSync; the JIT; no OSD.
 // Changed in game through the feature menu's "Video settings".
 static void AndroidDefaultConfig()
 {
@@ -329,7 +330,7 @@ static void AndroidDefaultConfig()
             "\n[JIT]\nEnable = true\n"
             "\n[Screen]\nUseGL = false\nVSync = false\nVSyncInterval = 1\n"
             "\n[3D]\nRenderer = 1\n"
-            "\n[3D.GL]\nScaleFactor = 8\nBetterPolygons = false\n"
+            "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = false\n"
             "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
             "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n");
 }
@@ -337,7 +338,8 @@ static void AndroidDefaultConfig()
 // First start on a PC (no melonDS.toml and no old melonDS.ini in the config folder: a player's
 // fresh install): Duotone's layout and video as `make controls` sets them (tools/configure_melonds.py):
 // one big top screen in the window's shape with the bottom screen as an overlay (ScreenSizing 4,
-// ScreenAspectTop 3 "window"), OpenGL at 4x with polygon splitting, the frame limiter on, no OSD.
+// ScreenAspectTop 3 "window"), OpenGL at 4x without polygon splitting (as on a phone), the frame
+// limiter on, no OSD.
 // (A machine without OpenGL falls back to the software renderer by itself: createScreenPanel.)
 // The window's size: MainWindow (a fresh config has no Geometry).
 static void PCDefaultConfig()
@@ -348,7 +350,7 @@ static void PCDefaultConfig()
     f.write("LimitFPS = true\nFastForwardFPS = 1000.0\n"
             "\n[Screen]\nUseGL = true\n"
             "\n[3D]\nRenderer = 1\n"
-            "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = true\n"
+            "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = false\n"
             "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
             "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n");
 }
