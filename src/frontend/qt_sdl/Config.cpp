@@ -111,6 +111,7 @@ DefaultList<bool> DefaultBools =
 #else
     {"Duotone.AnimatedSelection", true},   // Duotone: the selection's colours run round its edge (Settings page, Video)
 #endif
+    {"Duotone.VideoDefaultsDone", false},   // Duotone: the 2026-12-19 video defaults were applied once (Config.cpp VideoDefaultsOnce)
     {"Duotone.SelectionClassic", false},
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
     {"Duotone.SkipTitle", true},
@@ -829,6 +830,23 @@ static void PhoneRimOffOnce()
 }
 #endif
 
+// Duotone: moves every install, existing ones included, to the video defaults of 2026-12-19 once
+// (Playwright: 4x the DS resolution and no polygon splitting on phones and PCs; a fresh install
+// writes the same in main.cpp PCDefaultConfig / AndroidDefaultConfig). A stored config keeps
+// whatever it holds, so without this the old 8x (phones) and polygon splitting (PCs) would stay.
+// Duotone.VideoDefaultsDone marks it done and is saved with the config at the next Save, so a
+// player who picks another resolution afterwards keeps it. Test windows' configs come with the
+// mark set (tools/debug/testapp.py), so a recording's own 8x is left alone.
+static void VideoDefaultsOnce()
+{
+    Table global = GetGlobalTable();
+    if (global.GetBool("Duotone.VideoDefaultsDone"))
+        return;
+    global.SetInt("3D.GL.ScaleFactor", 4);
+    global.SetBool("3D.GL.BetterPolygons", false);
+    global.SetBool("Duotone.VideoDefaultsDone", true);
+}
+
 bool Load()
 {
     auto cfgpath = Platform::GetLocalFilePath(kConfigFile);
@@ -855,6 +873,7 @@ bool Load()
 #ifdef __ANDROID__
     PhoneRimOffOnce();   // every load path, a fresh install included
 #endif
+    VideoDefaultsOnce();   // every load path and platform, a fresh install included
     return true;
 }
 
