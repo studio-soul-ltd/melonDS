@@ -409,6 +409,9 @@ void PcIsland::paint(QPainter& p, const Canvas& c, const Theme& t, const Chrome&
     // the strip (decision 3): the party, or the Battle Box's team, on screen whatever the camera
     Card(p, c, strip, t);
     tappable(StripPanel, strip);
+    QJsonArray machines;
+    for (const PocketIsland::MachineShown& m : a.machines)
+        machines.append(QJsonObject{{"id", double(m.id)}, {"rect", RectJson(toPage.mapRect(m.rect))}});
     for (int i = 0; i < 6; i++)
     {
         const int key = int(PcStore::PlaceParty) + i;
@@ -824,6 +827,9 @@ QJsonObject PcIsland::state() const
     for (const PocketIsland::PlaceShown& pl : a.places)
         places.append(QJsonObject{{"place", pl.place}, {"rect", RectJson(toPage.mapRect(pl.rect))},
                                   {"house", pl.house.isEmpty() ? QJsonValue() : QJsonValue(RectJson(toPage.mapRect(pl.house)))}});
+    QJsonArray machines;
+    for (const PocketIsland::MachineShown& m : a.machines)
+        machines.append(QJsonObject{{"id", double(m.id)}, {"rect", RectJson(toPage.mapRect(m.rect))}});
     for (int i = 0; i < 6; i++)
     {
         const int key = int(PcStore::PlaceParty) + i;
@@ -835,7 +841,7 @@ QJsonObject PcIsland::state() const
     static const char* const carries[] = {"nothing", "held", "dragged", "dropping"};
     QJsonObject o{{"area", RectJson(shownArea)}, {"controls", RectJson(shownControls)}, {"status", PocketIsland::Name(a.status)}, {"progress", a.progress}, {"error", a.error}, {"layout", a.layoutNumber},
             {"layout_asked", layoutNumber},
-            {"frames", a.frames}, {"members", members}, {"places", places}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
+            {"frames", a.frames}, {"members", members}, {"places", places}, {"machines", machines}, {"strip", strip}, {"faded", faded}, {"faded_drawn", drawn},
             {"carried", carry.is == Carry::Is::Nothing ? -1 : carry.key}, {"carry", carries[int(carry.is)]},
             {"focus", QJsonObject{{"on", ons[int(focus.on)]}, {"n", double(focus.n)}}}, {"marked", markedShown}, {"badges", ids(badgesShown)}, {"clear_rect", RectJson(clearArea)},
             {"fits", factory.placing() ? QJsonValue(factory.fitWords(aimed)) : QJsonValue()}, {"selected", ids(selectedIds())}, {"selected_drawn", ids(a.selected)},

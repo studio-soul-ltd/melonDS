@@ -138,6 +138,14 @@ struct PlaceShown
     QRectF house;
 };
 
+// A machine on the picture (the store's id; the box round the box a tap picks it by, clamped to
+// the picture: tests tap its middle, which picks it whatever covers the land in front)
+struct MachineShown
+{
+    qint64 id = -1;
+    QRectF rect;
+};
+
 // What the view shows (published whole each tick)
 struct Answer
 {
@@ -148,6 +156,7 @@ struct Answer
     QSize pixels;               // the Ask's pixels it was drawn for (its rects are in them)
     std::vector<OnScreen> members;
     std::vector<PlaceShown> places;
+    std::vector<MachineShown> machines;
     std::vector<quint32> faded; // the faded set the island was given (drawn from this frame on)
     std::vector<quint32> selected;   // the selected set the island holds (its state's)
     std::vector<quint32> poofs;      // the poofs playing (their members; the island's state)

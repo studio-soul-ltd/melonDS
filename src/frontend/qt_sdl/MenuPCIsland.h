@@ -175,8 +175,8 @@ public:
     void hold(int key);
 
     // the control port's state: {area (the picture's: the whole window), status, progress, layout, frames, members [{id, key, place,
-    // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect, house (its house's box; null: off the picture)}], strip [{row,
-    // key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
+    // rect, spot [x, z], foot [x, z] (where its feet are on the land now, tiles)}] (as the window painted them: their hit ids), places [{place, rect, house (its house's box; null: off the picture)}],
+    // machines [{id, rect (the box a tap picks it by: its middle picks it)}], strip [{row, key, rect, faded (as the next paint draws it)}], faded [ids on their way now], faded_drawn [ids the island
     // was given], carried, carry ("nothing" / "held" / "dragged" / "dropping"), focus {on ("nothing" /
     // "member" / "strip" / "aim" / "button" / "control"), n}, marked (the card's button drawn as
     // the pad's focus: only while the pad shows; -1: none), badges (the member ids drawn with the

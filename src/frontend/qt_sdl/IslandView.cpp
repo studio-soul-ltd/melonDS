@@ -341,6 +341,13 @@ void IslandGlView::readState(float t, QSize size)
             shown.house = QRectF(house[0].toDouble() / s, house[1].toDouble() / s, house[2].toDouble() / s, house[3].toDouble() / s);
         if (rectOf(pl, shown.rect)) answer.places.push_back(shown);
     }
+    answer.machines.clear();
+    for (const auto& v : o["machines"].toArray())
+    {
+        const QJsonObject m = v.toObject();
+        PocketIsland::MachineShown shown{qint64(m["id"].toDouble()), {}};
+        if (rectOf(m, shown.rect)) answer.machines.push_back(shown);
+    }
 }
 }
 
