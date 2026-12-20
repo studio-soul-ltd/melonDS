@@ -41,6 +41,7 @@ set(SOURCES_QT_SDL
     SettingsPage.cpp
     CoopPage.cpp
     MenuScreens.cpp
+    MenuPictures.cpp
     MenuXMenu.cpp
     MenuBag.cpp
     GameBag.cpp
@@ -525,6 +526,10 @@ if (NOT ANDROID)
     add_executable(duotone-pager-tests EXCLUDE_FROM_ALL tests/RowPagerTests.cpp)
     target_include_directories(duotone-pager-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-pager-tests PRIVATE ${QT_CORE_LIB})
+    # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
+    # emulator-pacer-test)
+    add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
+    target_include_directories(duotone-pacer-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),

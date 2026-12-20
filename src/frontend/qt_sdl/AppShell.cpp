@@ -399,10 +399,14 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
     }
     {
-        // the animated selection (real time, ~30 fps redraws while one was drawn in the last 0.25 s):
-        // its own tick, so the OpenGL view repaints only the rim's rect (PartSelection)
+        // the animated selection (real time, a redraw per display refresh while one was drawn in
+        // the last 0.25 s; ~30 a second until 2026-12-20, card fnv34toe: the menus looked 30 fps):
+        // its own tick, so the OpenGL view repaints only the rim's rect (PartSelection). A tick
+        // after 3/4 of a refresh: the game's frames come 15-18 ms apart, and a tick missed by a
+        // millisecond would leave a draw without its step; faster than that (fast forward) the
+        // window's draws (PresentPacer.h) still show 60 a second
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= 33)
+        if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= qint64(PresentPacer::Period * 1000 * 3 / 4))
         { selBumpAt = now; selTick++; }
     }
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
@@ -1291,7 +1295,9 @@ void AppShell::fieldSteps(NDS* nds)
 {
     const bool hadToast = routeDex.toastVisible();
     routeDex.track(nds, facts.inBattle, facts.placeNamesHidden);
-    if (routeDex.toastVisible() || hadToast) stateVersion++;   // the toast fades: redraw
+    // the toast slides in or out, appears or goes: redraw (only then: while it stood still it redrew
+    // the whole window every frame for 5.5 s, also under a menu or the place banner; card fnv34toe)
+    if (routeDex.toastMoving() || routeDex.toastVisible() != hadToast) stateVersion++;
     if (coverUp()) return;
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
     if (routeDex.takeOpenRequest() && menus.openLocal(40)) stateVersion++;

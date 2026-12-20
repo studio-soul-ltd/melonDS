@@ -36,6 +36,7 @@
 #include "SaveManager.h"
 #include "PocketKeeper.h"
 #include "CartLease.h"
+#include "PresentPacer.h"
 
 const int kMaxWindows = 4;
 
@@ -201,6 +202,8 @@ public:
     std::atomic<bool> ironFastForward {false};
     std::atomic<bool> ironFFToggleReq {false};
     std::atomic<bool> ironTurbo {false};   // a test battle starting / ending: full speed, no sound
+    // Duotone: when the emulator thread draws the window: at most once per display refresh (PresentPacer.h)
+    PresentPacer presentPacer;
     // Duotone: the analog stick (IronStick.h), read by inputProcess each frame: x right / y down,
     // -1 .. 1; valid = a controller with that stick is open (or a test's stick is set)
     float ironStickX = 0, ironStickY = 0;

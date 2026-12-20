@@ -24,6 +24,7 @@ namespace
 {
 const u32 BtnSelect = 1 << 2, BtnL = 1 << 9;
 const int ToastFrames = 330;   // about 5.5 seconds
+const int ToastDelay = 24, ToastSlide = 14;   // frames before it slides in; frames of a slide (in, then out)
 // Our own dungeons on the map, by their entrances (src/areas/<name>.json "join"): the Woods'
 // steps are at the Ranch's west edge, the Grotto's mouth on Route 20's riverbank.
 struct OurPlace { int zone, nearZone, dx, dy; };
@@ -295,6 +296,12 @@ void RouteDex::enterZone(int zone)
     QMetaObject::invokeMethod(qApp, [] { QApplication::beep(); }, Qt::QueuedConnection);
 }
 
+bool RouteDex::toastMoving() const
+{
+    const int elapsed = ToastFrames - toastFrames;
+    return toastFrames > 0 && ((elapsed >= ToastDelay && elapsed <= ToastDelay + ToastSlide) || toastFrames <= ToastSlide);
+}
+
 void RouteDex::track(NDS* nds, bool inBattle, bool namesHidden)
 {
     if (toastFrames > 0) toastFrames--;
@@ -349,9 +356,9 @@ int RouteDex::Season() { return CurrentSeason(); }
 void RouteDex::paintToast(QPainter& p, int w, int h)
 {
     if (toastFrames <= 0) return;
-    const int elapsed = ToastFrames - toastFrames, delay = 24, slide = 14;
-    if (elapsed < delay) return;
-    qreal in = std::min(1.0, (elapsed - delay) / qreal(slide)), out = std::min(1.0, toastFrames / qreal(slide));
+    const int elapsed = ToastFrames - toastFrames;
+    if (elapsed < ToastDelay) return;
+    qreal in = std::min(1.0, (elapsed - ToastDelay) / qreal(ToastSlide)), out = std::min(1.0, toastFrames / qreal(ToastSlide));
     qreal t = std::min(in, out);
     t = 1 - (1 - t) * (1 - t);   // ease out
 
