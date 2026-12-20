@@ -192,7 +192,7 @@ u32 CaughtScreen::findSetup(NDS* nds, u32* header) const
 void CaughtScreen::start(NDS* nds, u32 setup)
 {
     const u32 party = Rd32(nds, setup + SetupFoeParty);
-    const u32 place = Rd32(nds, setup + SetupPlace);
+    const u32 place = Rd8(nds, setup + SetupPlace);   // (a u8: the u16 after it carries a double's other catches)
     Mon m;
     if (place >= 6 || !readMon(nds, party + 8 + PartyRecord * place, m))
     {
@@ -202,6 +202,7 @@ void CaughtScreen::start(NDS* nds, u32 setup)
         return;
     }
     mon = m;
+    shownPlace = int(place);
     isNew = mon.species >= 1 && (mon.species - 1) / 8 < int(caughtBefore.size())
             && !(caughtBefore[(mon.species - 1) / 8] >> ((mon.species - 1) & 7) & 1);
     spriteOk = sprites.hasRom() && sprites.render(mon.species, mon.form, mon.gender == 1, mon.shiny, false, front, back);
@@ -283,6 +284,14 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
         return;
     }
     if (phase == Idle || phase == Done) return;
+    // a wild double's next catch (Duotone's catches.cpp names it in +0xAC once the last one is put
+    // away, then runs the game's steps again): the next card, as the game shows its Pokedex page
+    if ((phase == Naming || phase == Finishing) && setupAddr && Rd32(nds, setupAddr + SetupResult) == ResultCaught
+        && int(Rd8(nds, setupAddr + SetupPlace)) != shownPlace)
+    {
+        nextCatch(nds);
+        return;
+    }
     QString name;
     int len = 0, max = 10;
     const bool nameUp = text.namingText(name, len, max);
@@ -308,6 +317,19 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
         break;
     default: break;
     }
+}
+
+// The next catch of a wild double: the one shown is put away (into the party when there was room:
+// one place fewer; its species now caught), and the next one's card starts.
+void CaughtScreen::nextCatch(NDS* nds)
+{
+    if (partyBefore >= 0 && partyBefore < 6) partyBefore++;
+    const int bit = mon.species - 1;
+    if (bit >= 0 && bit / 8 < int(caughtBefore.size())) caughtBefore[bit / 8] |= u8(1 << (bit & 7));
+    pressA = false;
+    readTries = 0;
+    start(nds, setupAddr);
+    if (phase != Starting) { phase = Done; ver++; }   // (its record unreadable: the game's own screens)
 }
 
 // The game's name screen is up: our keys drive it from here. What the player did meanwhile is
@@ -531,6 +553,7 @@ QJsonObject CaughtScreen::state() const
     o["affixes"] = mon.affixCount();
     o["shown"] = shown();
     o["species"] = mon.species;
+    o["place"] = shownPlace;   // its place in the foe's party (a wild double: one card per catch)
     o["form"] = mon.form;
     o["level"] = mon.level;
     o["nature"] = NatureName(mon.nature);

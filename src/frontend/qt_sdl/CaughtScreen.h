@@ -147,6 +147,7 @@ private:
     static const QString& Line(const std::vector<QString>& v, int i);   // a text file's line i ("" past its end)
     static const char* NatureName(int nature);
     void start(melonDS::NDS* nds, melonDS::u32 setup);
+    void nextCatch(melonDS::NDS* nds);   // a wild double's next catch (Duotone's catches.cpp)
     void sendKeep(TextUI& text, bool keep);
     void nameScreenUp(TextUI& text, int len);   // Starting -> Naming
 
@@ -191,6 +192,7 @@ private:
     // needs far longer than 1.5 s after a battle to come
     static constexpr int ClaimFrames = 90;
     Mon mon;
+    int shownPlace = -1;            // the foe party place of the catch shown (BtlSetup +0xAC)
     bool isNew = false;
     int startFrames = 0, finishFrames = 0, pressTimer = 0, namingFrames = 0, readTries = 0;
     bool pressA = false;
