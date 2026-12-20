@@ -268,11 +268,12 @@ void Release()
     if (emuContext) emuContext->doneCurrent();
 }
 
-void FrameDone(QWidget* view)
+void FrameDone()
 {
     // the view samples the renderer's texture from its own context: a fence marks the end of
     // this frame's GL work, and the view's GPU commands wait for it (glFinish stalled the
-    // emulator thread every frame)
+    // emulator thread every frame). Every emulated frame, drawn or not: the view may paint
+    // any frame's texture (EmuThread::frontBuffer moves on every frame; PresentPacer.h)
     if (emuContext && QOpenGLContext::currentContext() == emuContext)
     {
         QOpenGLExtraFunctions* f = emuContext->extraFunctions();
@@ -280,6 +281,5 @@ void FrameDone(QWidget* view)
         f->glFlush();
         if (GLsync old = frameFence.exchange(fence)) f->glDeleteSync(old);   // not shown: skipped
     }
-    RequestPaint(view);
 }
 }

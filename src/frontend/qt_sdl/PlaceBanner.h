@@ -125,7 +125,7 @@ public:
     // Emulator thread, the DS buttons (0 = down): true = the season card took them (A moves on)
     bool takeButtons(melonDS::u32 mask);
 
-    bool animating() const;               // something of ours is on screen or moving
+    bool animating() const;               // something of ours is on screen or moving (not a held postcard)
     void paint(QPainter& p, int winW, int winH);
     bool hitTier(int x, int y) const;     // the tier (opens the route Pokedex): GUI thread
     bool hitCard(int x, int y) const;     // the arrival card (a tap dismisses it): GUI thread
