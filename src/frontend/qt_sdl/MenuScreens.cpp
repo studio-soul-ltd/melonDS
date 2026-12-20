@@ -490,34 +490,42 @@ static void PanelDirect(QPainter& p, const Canvas& c, const QRectF& r, const The
     p.restore();
 }
 
-// A kept picture's key (MenuPictures.h) holds everything Panel / Tile read: the whole theme, the
-// whole canvas, the selection's look and the caller's own numbers. Whole, not the fields used
-// today, so a drawing that starts reading another colour can't show a stale picture; the
-// static_asserts stop a field added to Theme / Canvas without its line here.
-// (IRON_MENU_PICTURES_CHECK=1: every copy checked against drawing it again)
+// A kept picture's key (MenuPictures.h) holds everything Panel / Tile read: the caller's own
+// numbers, the whole theme and canvas (their addKey, beside their fields in MenuScreens.h: every
+// field, not the ones read today, so a drawing that starts reading another can't show a stale
+// picture) and the selection's look. The static_asserts catch a new colour / rect / number left
+// out of addKey (not a new bool or char: it may fit in the padding);
+// IRON_MENU_PICTURES_CHECK=1 checks every copy against drawing it again (tools/debug/menu_pictures.py).
 static constexpr int ThemeColours = 6 + 3 + 2 + 6 + 3 * AccentCount + 3 + 4;
-static_assert(sizeof(Theme) == ThemeColours * sizeof(QColor) + alignof(Theme),
-              "Theme changed: add the new field to PictureKey");
-static_assert(sizeof(Canvas) == 18 * sizeof(qreal) + alignof(Canvas),
-              "Canvas changed: add the new field to PictureKey");
+static_assert(sizeof(Theme) == ThemeColours * sizeof(QColor) + alignof(Theme), "Theme changed: add the new field to Theme::addKey");
+static_assert(sizeof(Canvas) == 18 * sizeof(qreal) + alignof(Canvas), "Canvas changed: add the new field to Canvas::addKey");
+
+void Theme::addKey(std::vector<qreal>& key) const
+{
+    auto colours = [&](std::initializer_list<QColor> cs) {   // (16 bits a channel, as two exact numbers)
+        for (const QColor& q : cs) { const quint64 v = q.rgba64(); key.insert(key.end(), {qreal(v >> 32), qreal(v & 0xffffffffu)}); }
+    };
+    colours({surface, surfaceBand, surfaceRaised, surfaceHigh, frame, edge});
+    colours({frameTop[0], frameTop[1], frameTop[2], focus[0], focus[1]});
+    colours({selection, title, text, textDim, onAccent, primary});
+    for (int a = 0; a < AccentCount; a++) colours({accents[a], accentDark[a], accentPale[a]});
+    colours({selectionDeep, selectionRim, selectionPale, you, youText, youLight, youDark});
+    key.push_back(qreal(rosa));
+}
+
+void Canvas::addKey(std::vector<qreal>& key) const
+{
+    key.push_back(k);
+    for (const QRectF& r : {area, window, safe, screen}) key.insert(key.end(), {r.x(), r.y(), r.width(), r.height()});
+    key.insert(key.end(), {size, qreal(phone), qreal(viewers)});
+}
 
 static std::vector<qreal> PictureKey(const Canvas& c, const Theme& t, std::initializer_list<qreal> own)
 {
     std::vector<qreal> key(own);
     key.reserve(key.size() + 20 + 2 * ThemeColours + 2);
-    auto rect = [&](const QRectF& r) { key.insert(key.end(), {r.x(), r.y(), r.width(), r.height()}); };
-    key.push_back(c.k);
-    rect(c.area); rect(c.window); rect(c.safe); rect(c.screen);
-    key.insert(key.end(), {c.size, qreal(c.phone), qreal(c.viewers)});
-    auto colours = [&](std::initializer_list<QColor> cs) {   // (16 bits a channel, as two exact numbers)
-        for (const QColor& q : cs) { const quint64 v = q.rgba64(); key.insert(key.end(), {qreal(v >> 32), qreal(v & 0xffffffffu)}); }
-    };
-    colours({t.surface, t.surfaceBand, t.surfaceRaised, t.surfaceHigh, t.frame, t.edge});
-    colours({t.frameTop[0], t.frameTop[1], t.frameTop[2], t.focus[0], t.focus[1]});
-    colours({t.selection, t.title, t.text, t.textDim, t.onAccent, t.primary});
-    for (int a = 0; a < AccentCount; a++) colours({t.accents[a], t.accentDark[a], t.accentPale[a]});
-    colours({t.selectionDeep, t.selectionRim, t.selectionPale, t.you, t.youText, t.youLight, t.youDark});
-    key.push_back(qreal(t.rosa));
+    c.addKey(key);
+    t.addKey(key);
     key.push_back(qreal(Selection().classic));   // (SelectionFill, the glow's colour)
     return key;
 }
@@ -1532,7 +1540,7 @@ QJsonObject MenuScreens::state() const
     {   // the kept pictures (MenuPictures.h) of the thread asking: the emulator thread, which paints the window
         // on a computer (Android's window is painted on the GUI thread: not counted here)
         const MenuPictures::Counts pc = MenuPictures::ThisThread();
-        o["pictures"] = QJsonObject{{"made", double(pc.made)}, {"copied", double(pc.copied)}, {"direct", double(pc.direct)}, {"stale", double(pc.stale)}, {"kept", pc.kept}, {"bytes", double(pc.bytes)}};
+        o["pictures"] = QJsonObject{{"made", double(pc.made)}, {"copied", double(pc.copied)}, {"direct", double(pc.direct)}, {"stale", double(pc.stale)}, {"kept", pc.kept}, {"bytes", double(pc.bytes)}, {"check", pc.check}};
     }
     o["game_screen"] = gameScreenUp;
     o["rosa"] = rosa;

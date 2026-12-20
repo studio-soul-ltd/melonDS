@@ -59,8 +59,8 @@ constexpr double UnusedFor = 2.0;   // (s) Expire drops a picture not drawn for 
 void Expire();
 
 // tests and the state: pictures made / copies drawn / direct draws / stale copies (check mode)
-// on this thread
-struct Counts { long long made = 0, copied = 0, direct = 0, stale = 0; int kept = 0; long long bytes = 0; };
+// on this thread; check mode on
+struct Counts { long long made = 0, copied = 0, direct = 0, stale = 0; int kept = 0; long long bytes = 0; bool check = false; };
 Counts ThisThread();
 
 // tests: check mode on / off (else IRON_MENU_PICTURES_CHECK); the clock Expire and Draw read

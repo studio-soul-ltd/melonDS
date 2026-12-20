@@ -189,6 +189,7 @@ Counts ThisThread()
     Counts c = Here.counts;
     c.kept = int(Here.kept.size());
     c.bytes = Here.bytes;
+    c.check = Checking();
     return c;
 }
 
