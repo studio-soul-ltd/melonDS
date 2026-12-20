@@ -236,6 +236,7 @@ public:
         // Pokemon, from src/code/ai/direct.cpp's IRONDIRC mailbox; the panel answers it
         bool direct = false;
         bool canSwitch = true, canRun = true, struggle = false, canBall = false, bagReady = false;
+        melonDS::u8 ballFoes = 0;           // with the bag: bit p = the foe at battle position p may take a ball
         // Back on a later Pokemon's Fight / Bag / Pokemon / Run (a double / triple): the previous
         // Pokemon's choice taken back (direct.cpp's canBack, read with direct controls on or off:
         // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx (-1 unknown)
@@ -335,6 +336,7 @@ private:
     Mode directMode = Actions;
     int directSlot = -1;                 // the move picked, while its target is chosen
     int directEtherItem = -1, directEtherMember = -1;   // an Ether: dbag index and party member, while its move is chosen
+    int directBallItem = -1;             // a Poke Ball: dbag index, while the foe it goes to is chosen (two foes)
     // this turn's choices so far (the game's procPokeIdx, our position, Mega sent with it): Back
     // pops the last one and takes its Mega back from the engine (backAction)
     struct SentChoice { int pokeIdx, chooser; bool mega; };
@@ -355,6 +357,9 @@ private:
     void readMon(melonDS::NDS* nds, melonDS::u32 recStart, Mon& m) const;
     // Engine 7: the engine's view of this choice (IronEngine::PanelJson), parsed when it changes
     std::string engineJson;
+    // foes caught this battle while the other fought on (bit = game battle position): from the
+    // engine's numbers (made when we choose), kept for the rest of the battle (applyEngine)
+    melonDS::u8 caughtPlaces = 0;
     QJsonObject engineDoc;
     void applyEngine(melonDS::NDS* nds, State& s);
     // Engine 9: rarities and shown affixes (IronEngine::AffixJson, read every few frames): the

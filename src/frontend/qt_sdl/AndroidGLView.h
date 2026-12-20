@@ -46,7 +46,7 @@ bool InitEmuContext(QWidget* view);   // context shared with Qt's global one; gl
 void DeinitEmuContext();
 void MakeCurrent();
 void Release();
-void FrameDone(QWidget* view);        // finish this frame's GL work, then repaint the view
+void FrameDone();                     // finish this frame's GL work (every emulated frame)
 }
 
 #endif
