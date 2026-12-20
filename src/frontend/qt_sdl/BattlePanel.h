@@ -467,6 +467,7 @@ private:
     bool sideUp() const { return sidePanel != Side::None; }
     int sideCat = -1, sidePage = 0, sideItem = -1, sideMon = -1, sideCursor = -1;
     int sideUseItem = 0;                 // an item picked that goes on a party member: the Pokemon panel asks which
+    int sideLastCat = -1, sideLastItem = 0;   // the last item Use was pressed on (its category, item id): the Bag reopens on it
     qint64 sideOpenMs = 0;               // its slide-in's start (overlay clock ms)
     bool sidePadUsed = false;            // the controller moved on this panel: show its highlight
     bool lastInputPad = false;           // the last battle input was the controller (a press), not a tap: a panel it opens shows its highlight
@@ -497,6 +498,11 @@ private:
     void sideOutside(const State& s);    // runGame: open / close the outside panels (BattleSide.h)
     void runDrive(EmuInstance* inst, melonDS::NDS* nds, const State& s);
     void sidePad(melonDS::u32 pressed);
+    void sideReopenLast();               // sideOpen(Bag): on the last item used, if it is still there
+    void sideCursorOn(int id);           // the controller's highlight on a part (by its tap id)
+    int sideCursorId() const;            // tests: the part the highlight is on (its tap id; -1 none)
+    void sidePickHovered();              // the Bag's highlight on an item picks it
+    void sidePadLanded(int id, Side before, int catBefore);   // after A / B: the highlight on what was chosen
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
     bool padUsed = false;                // the D-pad moved the highlight on this screen (moves: show its details)
     bool targetsByCircle = false;        // Settings, Game "Targets next to the circle" (Duotone.TargetsByCircle)

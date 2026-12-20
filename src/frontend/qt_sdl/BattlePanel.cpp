@@ -2894,7 +2894,68 @@ void BattlePanel::sideOpen(Side which, BattleSide* from)
     sidePadUsed = lastInputPad;   // (opened with the controller: its highlight shows at once; a tap: not until a press)
     sideOpenMs = host.clock().nowMs();
     sideSliding = true;
+    if (which == Side::Bag) sideReopenLast();
     host.redraw();
+}
+
+// The Bag opens where the last item used was (Playwright 2026-12-20: "reopen the Bag -> on the
+// Potion again"): its category and page, it picked, the highlight on it. Gone from the bag (the
+// last one used): the categories, as always.
+void BattlePanel::sideReopenLast()
+{
+    if (sideLastCat < 0 || !sideLastItem) return;
+    for (int i = 0; i < state.bagCount[sideLastCat]; i++)
+        if (state.bag[sideLastCat][i].item == sideLastItem)
+        {
+            sideCat = sideLastCat;
+            sidePage = i / 12;
+            sideItem = i;
+            sideCursorOn(SideItem + i);
+            return;
+        }
+}
+
+// The controller's highlight on the part `id` (sideCursor is its place among the parts now).
+void BattlePanel::sideCursorOn(int id)
+{
+    int k = 0;
+    for (const auto& h : sideHits())
+    {
+        if (h.second < 0) continue;
+        if (h.second == id) { sideCursor = k; return; }
+        k++;
+    }
+}
+
+// The controller's highlight picks the item it is on (Playwright 2026-12-20: "hover selects"):
+// its description shows, and A goes to Use rather than using it.
+void BattlePanel::sidePickHovered()
+{
+    if (sidePanel != Side::Bag || sideCat < 0) return;
+    const int id = sideCursorId();
+    if (id >= SideItem && id < SideItem + 60) sideItem = id - SideItem;
+}
+
+int BattlePanel::sideCursorId() const
+{
+    int k = 0;
+    for (const auto& h : sideHits())
+    {
+        if (h.second < 0) continue;
+        if (k++ == sideCursor) return h.second;
+    }
+    return -1;
+}
+
+// Where the highlight lands after A / B on a panel: on what was chosen, not the first part.
+void BattlePanel::sidePadLanded(int id, Side before, int catBefore)
+{
+    if (sidePanel != Side::Bag) return;   // (the Pokemon panel: its first card, as before)
+    if (before == Side::Mon && sideItem >= 0) sideCursorOn(SideItem + sideItem);   // back from "which Pokemon": on its item
+    else if (id >= SideItem && id < SideItem + 60) sideCursorOn(SideUse);           // an item: on Use (nothing used yet)
+    else if (id == SidePrev || id == SideNext) { sideCursorOn(id); sideItem = -1; }   // paging: stays on the arrow
+    else if (sideCat < 0 && catBefore >= 0) sideCursorOn(SideCat + catBefore);       // back to the tiles: on the one it left
+    else sidePickHovered();                                                           // into a category: its first item, picked
 }
 
 // A tap (or A on the controller's highlight) on a panel's part.
@@ -2914,6 +2975,11 @@ void BattlePanel::sideAction(int id)
         if (id != SideOutside) sideFrom->sideAction(id);
         host.redraw();
         return;
+    }
+    if (game == Side::Bag && id == SideUse && sideCat >= 0 && sideItem >= 0 && sideItem < state.bagCount[sideCat])
+    {   // (the Bag opens on it next time: sideReopenLast)
+        sideLastCat = sideCat;
+        sideLastItem = state.bag[sideCat][sideItem].item;
     }
     if (state.direct && directSide(id)) { host.redraw(); return; }   // direct battle controls: the game's own setters
     if (id == SideOutside || id == SideClose) { sidePanel = Side::None; sideUseItem = 0; host.redraw(); return; }
@@ -3043,8 +3109,9 @@ void BattlePanel::runDrive(EmuInstance* inst, NDS* nds, const State& s)
     }
 }
 
-// The controller on a panel: the D-pad walks its parts (the nearest one that way), A presses, B
-// goes back / closes.
+// The controller on a panel: the D-pad walks its parts (the nearest one that way; on the Bag's
+// items it picks the one it is on), A presses (on an item: to Use), B goes back (from Use to its
+// item) / closes.
 void BattlePanel::sidePad(u32 pressed)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
@@ -3068,12 +3135,24 @@ void BattlePanel::sidePad(u32 pressed)
             const qreal score = along + 2.5 * across;
             if (score < best) { best = score; pick = i; }
         }
-        if (pick != c) { sideCursor = pick; host.redraw(); }
+        if (pick != c) { sideCursor = pick; sidePickHovered(); host.redraw(); }
         return;
     }
-    if (pressed & BtnA) { const int id = hits[c].second; sideCursor = 0; sideAction(id); return; }
-    if (pressed & BtnB)
-        sideAction(sidePanel == Side::Bag ? (sideCat >= 0 ? SideBack : SideClose) : SideBack);
+    const Side before = sidePanel;
+    const int catBefore = sideCat;
+    if (pressed & BtnA)
+    {
+        const int id = hits[c].second;
+        sideCursor = 0;
+        sideAction(id);
+        sidePadLanded(id, before, catBefore);
+        return;
+    }
+    if (!(pressed & BtnB)) return;
+    if (sidePanel == Side::Bag && hits[c].second == SideUse) { sideCursorOn(SideItem + sideItem); host.redraw(); return; }
+    const int id = sidePanel == Side::Bag ? (sideCat >= 0 ? SideBack : SideClose) : SideBack;
+    sideAction(id);
+    sidePadLanded(id, before, catBefore);
 }
 
 // The panels' layout (canvas units of the sideways battle screen, 1024 x 576): where every part
@@ -3922,7 +4001,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             }
             o["side_panel"] = QJsonObject{{"open", int(sidePanel)}, {"cat", sideCat}, {"page", sidePage}, {"item", sideItem}, {"mon", sideMon},
                                           {"use_item", sideUseItem}, {"driving", int(drive.size())}, {"hidden", driveHidden}, {"sex", playerSex},
-                                          {"cursor", sideCursor}, {"hits", hits}, {"drawn", drawn}, {"party", party}, {"bag", bag},
+                                          {"cursor", sideCursor}, {"cursor_id", sideCursorId()}, {"hits", hits}, {"drawn", drawn}, {"party", party}, {"bag", bag},
                                           // (debugging the drive: the step it's on, its frames, the touch screen's change % / still frames)
                                           {"drive", drive.empty() ? QJsonArray() : QJsonArray{drive.front().kind, drive.front().timer, drive.front().tries}},
                                           {"watch", QJsonArray{driveWatch.changed, driveWatch.stillFrames, driveWatch.quietFrames, driveWatch.lastPct}}};
