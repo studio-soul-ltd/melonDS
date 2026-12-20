@@ -56,6 +56,17 @@ QString Affords(const QJsonObject& o)
 // a Build row can be chosen: unlocked and paid for
 bool CanBuild(const QJsonObject& o) { return !o["locked"].toBool() && o["can_pay"].toBool(); }
 
+// the island's upgrades still to build that Build offers (duo_pocket_factory's `upgrades`), each
+// with its words: one with no words (IslandUpgradeWords) has no row, and Build's title counts only
+// these
+std::vector<std::pair<QJsonObject, IslandUpgrade>> WordedUpgrades(const QJsonObject& info)
+{
+    std::vector<std::pair<QJsonObject, IslandUpgrade>> out;
+    for (const auto& v : info["upgrades"].toArray())
+        if (std::optional<IslandUpgrade> words = IslandUpgradeWords(v.toObject())) out.emplace_back(v.toObject(), std::move(*words));
+    return out;
+}
+
 // one of the card's buttons under its routes
 struct CardButton
 {
@@ -280,7 +291,7 @@ QString FactoryCards::rowsTitle() const
 {
     switch (shows)
     {
-    case Shows::Build: return info["offer"].toArray().isEmpty() && info["upgrades"].toArray().isEmpty() ? "Nothing to build yet." : QString();
+    case Shows::Build: return info["offer"].toArray().isEmpty() && WordedUpgrades(info).empty() ? "Nothing to build yet." : QString();
     case Shows::Nothing: return {};
     case Shows::Terminal:
         return page == Page::PickUp
@@ -301,56 +312,56 @@ QString FactoryCards::rowsTitle() const
     return m["worker"].isNull() ? "Work it with" : "Or work it with";
 }
 
-std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
+std::vector<FactoryCards::Row> FactoryCards::buildRows()
 {
     std::vector<Row> out;
-    if (shows == Shows::Build)
+    for (const auto& v : info["offer"].toArray())
     {
-        for (const auto& v : info["offer"].toArray())
+        const QJsonObject o = v.toObject();
+        QString label = QString("%1 · %2").arg(o["name"].toString(), CostWords(o["cost"].toArray()));
+        if (o["crate_kinds"].isDouble()) label += QString(" · holds %1 kinds").arg(o["crate_kinds"].toInt());
+        label += Affords(o);
+        // (a building goes over a node, from the node's card: choosing it says so)
+        const QString over = o["over"].toString();
+        if (!over.isEmpty())
         {
-            const QJsonObject o = v.toObject();
-            QString label = QString("%1 · %2").arg(o["name"].toString(), CostWords(o["cost"].toArray()));
-            if (o["crate_kinds"].isDouble()) label += QString(" · holds %1 kinds").arg(o["crate_kinds"].toInt());
-            label += Affords(o);
-            // (a building goes over a node, from the node's card: choosing it says so)
-            const QString over = o["over"].toString();
-            if (!over.isEmpty())
-            {
-                label += QString(" · builds over: %1").arg(over);
-                const QString hint = QString("Tap the %1 you want the %2 on.").arg(over, o["name"].toString());
-                out.push_back({label, CanBuild(o), [this, hint](PcView& v) {
-                                   close();
-                                   v.say(hint);
-                                   return Acted::Done;
-                               }});
-                continue;
-            }
-            const QJsonArray size = o["size"].toArray();
-            const Placing next{o["kind"].toInt(), QSize(size[0].toInt(), size[1].toInt()), o["name"].toString(), -1, 0};
-            out.push_back({label, CanBuild(o), [this, next](PcView& v) {
+            label += QString(" · builds over: %1").arg(over);
+            const QString hint = QString("Tap the %1 you want the %2 on.").arg(over, o["name"].toString());
+            out.push_back({label, CanBuild(o), [this, hint](PcView& v) {
                                close();
-                               place = next;
-                               v.say(QString("Where should the %1 go? Pick cleared land.").arg(next.name));
-                               return Acted::Placing;
-                           }});
-        }
-        // the island's upgrades still to build (More space), after the machines: built at once
-        // (paid as a machine is, the Crates first); worded by what each does, none without words
-        for (const auto& v : info["upgrades"].toArray())
-        {
-            const QJsonObject u = v.toObject();
-            const std::optional<IslandUpgrade> words = IslandUpgradeWords(u);
-            if (!words) continue;
-            const QString label = QString("%1 · %2%3").arg(words->name, CostWords(u["cost"].toArray()), Affords(u));
-            const QJsonObject order = Order("build_upgrade", {{"upgrade", u["id"]}});
-            out.push_back({label, CanBuild(u), [this, order, done = words->built](PcView& v) {
-                               close();
-                               v.factory({order, done});
+                               v.say(hint);
                                return Acted::Done;
                            }});
+            continue;
         }
-        return out;
+        const QJsonArray size = o["size"].toArray();
+        const Placing next{o["kind"].toInt(), QSize(size[0].toInt(), size[1].toInt()), o["name"].toString(), -1, 0};
+        out.push_back({label, CanBuild(o), [this, next](PcView& v) {
+                           close();
+                           place = next;
+                           v.say(QString("Where should the %1 go? Pick cleared land.").arg(next.name));
+                           return Acted::Placing;
+                       }});
     }
+    // the island's upgrades still to build (More space), after the machines: built at once
+    // (paid as a machine is, the Crates first)
+    for (const auto& [u, words] : WordedUpgrades(info))
+    {
+        const QString label = QString("%1 · %2%3").arg(words.name, CostWords(u["cost"].toArray()), Affords(u));
+        const QJsonObject order = Order("build_upgrade", {{"upgrade", u["id"]}});
+        out.push_back({label, CanBuild(u), [this, order, done = words.built](PcView& v) {
+                           close();
+                           v.factory({order, done});
+                           return Acted::Done;
+                       }});
+    }
+    return out;
+}
+
+std::vector<FactoryCards::Row> FactoryCards::rows(const PcView& view)
+{
+    if (shows == Shows::Build) return buildRows();
+    std::vector<Row> out;
     if (shows == Shows::Terminal)
     {
         // the Crate Terminal's list, or Put in's (CratePages)

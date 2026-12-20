@@ -243,6 +243,9 @@ private:
     // another list starts on its first page); the rows a page with room for `room` shows (More
     // last when there are more)
     std::vector<Row> rows(const PcView& view);
+    // Build's rows: the machines on offer (a tap starts placing one; a building's says to tap its
+    // node), then the island's upgrades not built yet (a tap builds one)
+    std::vector<Row> buildRows();
     using ListKey = std::tuple<Shows, Page, int, int>;
     ListKey list() const;
     std::vector<Row> pageOf(const PcView& view, int room);
