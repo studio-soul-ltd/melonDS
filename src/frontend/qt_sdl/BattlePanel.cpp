@@ -2953,7 +2953,7 @@ void BattlePanel::sidePadLanded(int id, Side before, int catBefore)
     if (sidePanel != Side::Bag) return;   // (the Pokemon panel: its first card, as before)
     if (before == Side::Mon && sideItem >= 0) sideCursorOn(SideItem + sideItem);   // back from "which Pokemon": on its item
     else if (id >= SideItem && id < SideItem + 60) sideCursorOn(SideUse);           // an item: on Use (nothing used yet)
-    else if (id == SidePrev || id == SideNext) { sideCursorOn(id); sideItem = -1; }   // paging: stays on the arrow
+    else if (id == SidePrev || id == SideNext) sideCursorOn(id);                      // paging: stays on the arrow
     else if (sideCat < 0 && catBefore >= 0) sideCursorOn(SideCat + catBefore);       // back to the tiles: on the one it left
     else sidePickHovered();                                                           // into a category: its first item, picked
 }

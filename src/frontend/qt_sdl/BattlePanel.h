@@ -500,7 +500,7 @@ private:
     void sidePad(melonDS::u32 pressed);
     void sideReopenLast();               // sideOpen(Bag): on the last item used, if it is still there
     void sideCursorOn(int id);           // the controller's highlight on a part (by its tap id)
-    int sideCursorId() const;            // tests: the part the highlight is on (its tap id; -1 none)
+    int sideCursorId() const;            // the part the highlight is on (its tap id; -1 none; also state side_panel.cursor_id)
     void sidePickHovered();              // the Bag's highlight on an item picks it
     void sidePadLanded(int id, Side before, int catBefore);   // after A / B: the highlight on what was chosen
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
