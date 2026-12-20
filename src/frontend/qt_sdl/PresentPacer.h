@@ -14,7 +14,7 @@
     One rule now: the window is drawn at most once per display refresh, on real time.
       - Not paced (the emulator runs at the display's rate or slower: normal speed, slow motion):
         every emulated frame is drawn, as before (vsync paces it).
-      - Paced (faster than the display): a frame is drawn when it is the nearest one to the next
+      - Paced (the speed asked for is PacedOver the game's or more): a frame is drawn when it is the nearest one to the next
         60 Hz slot (the slots go on in steps of 1/60 s, so the rate is 60 a second, not "60 or
         less" from rounding); the frames between are emulated and not drawn. After a stall (a
         pause, a slow frame) the slots start again from now, without catching up.
@@ -40,10 +40,16 @@ public:
     static constexpr double DisplayHz = 60.0;
     static constexpr double Period = 1.0 / DisplayHz;
 
-    // After an emulated frame, at `now`: draw the window? `paced` = the emulator runs faster than
-    // the display (EmuThread: the speed asked for is over the game's own by a quarter or more)
-    bool due(double now, bool paced)
+    // Paced when the speed asked for is over the game's own by this much (fast forward is 2x or
+    // more; the game's speed and slow motion are at or under it)
+    static constexpr double PacedOver = 1.25;
+
+    // After an emulated frame, at `now`: draw the window? `fps` = the speed asked for (the last
+    // frame's), `gameFps` = the game's own (59.83). A paused emulator's draws come through here
+    // too (fps 0: never paced), so they are counted.
+    bool due(double now, double fps, double gameFps)
     {
+        const bool paced = fps > gameFps * PacedOver;
         const double frameGap = lastFrame >= 0 ? now - lastFrame : 0;
         lastFrame = now;
         if (!paced) { next = now + Period; return shown(now); }

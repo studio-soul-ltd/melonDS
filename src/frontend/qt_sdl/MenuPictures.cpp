@@ -5,7 +5,12 @@
 #include "MenuPictures.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include <QImage>
 #include <QPaintDevice>
@@ -16,8 +21,6 @@ namespace MenuPictures
 {
 namespace
 {
-constexpr std::size_t MaxKept = 48;
-constexpr long long MaxBytes = 64LL << 20;
 constexpr std::size_t Remembered = 64;   // the misses remembered (a second one makes a picture)
 
 struct Key
@@ -34,6 +37,7 @@ struct Kept
     Key key;
     QImage picture;
     unsigned long long used = 0;
+    double usedAt = 0;   // (s, Now())
 };
 
 struct Pictures
@@ -47,11 +51,53 @@ struct Pictures
 };
 thread_local Pictures Here;
 
-const QImage* Find(Pictures& pp, const Key& key)
+// (every painting thread reads these)
+std::atomic<double (*)()> Clock{nullptr};
+std::atomic<int> Check{-1};   // -1 = not read yet (IRON_MENU_PICTURES_CHECK)
+
+double Now()
+{
+    if (double (*clock)() = Clock.load()) return clock();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool Checking()
+{
+    if (Check < 0) { const char* e = std::getenv("IRON_MENU_PICTURES_CHECK"); Check = e && e[0] == '1'; }
+    return Check == 1;
+}
+
+long long Bytes(const QImage& picture) { return 4LL * picture.width() * picture.height(); }
+
+// `draw` into a fresh picture of `key`'s size and transform
+QImage Render(const Key& key, const std::function<void(QPainter&)>& draw)
+{
+    QImage picture(key.size, QImage::Format_ARGB32_Premultiplied);
+    picture.fill(Qt::transparent);
+    {
+        QPainter q(&picture);
+        q.setTransform(key.toPicture);
+        draw(q);
+    }
+    return picture;
+}
+
+Kept* Find(Pictures& pp, const Key& key)
 {
     for (Kept& k : pp.kept)
-        if (k.key == key) { k.used = ++pp.uses; return &k.picture; }
+        if (k.key == key) { k.used = ++pp.uses; k.usedAt = Now(); return &k; }
     return nullptr;
+}
+
+// check mode: the kept picture against the drawing done again now
+void CheckCopy(Pictures& pp, const Kept& k, const std::function<void(QPainter&)>& draw)
+{
+    const QImage fresh = Render(k.key, draw);
+    const qsizetype n = std::min(fresh.sizeInBytes(), k.picture.sizeInBytes());
+    if (std::memcmp(fresh.constBits(), k.picture.constBits(), size_t(n)) == 0) return;
+    if (pp.counts.stale++ < 5)
+        fprintf(stderr, "MenuPictures: a kept picture (%dx%d, key of %d numbers) differs from drawing it now: its key misses something\n",
+                k.key.size.width(), k.key.size.height(), int(k.key.caller.size()));
 }
 
 // a miss: remembered the first time (nullptr), made the second
@@ -70,19 +116,14 @@ const QImage* Make(Pictures& pp, const Key& key, const std::function<void(QPaint
     while (!pp.kept.empty() && (pp.kept.size() >= MaxKept || pp.bytes + bytes > MaxBytes))
     {
         auto oldest = std::min_element(pp.kept.begin(), pp.kept.end(), [](const Kept& a, const Kept& b) { return a.used < b.used; });
-        pp.bytes -= 4LL * oldest->picture.width() * oldest->picture.height();
+        pp.bytes -= Bytes(oldest->picture);
         pp.kept.erase(oldest);
     }
     Kept k;
     k.key = key;
     k.used = ++pp.uses;
-    k.picture = QImage(key.size, QImage::Format_ARGB32_Premultiplied);
-    k.picture.fill(Qt::transparent);
-    {
-        QPainter q(&k.picture);
-        q.setTransform(key.toPicture);
-        draw(q);
-    }
+    k.usedAt = Now();
+    k.picture = Render(key, draw);
     k.picture.setDevicePixelRatio(key.dpr);   // (set once: a GPU painter keeps a picture's texture by its cache key)
     pp.bytes += bytes;
     pp.counts.made++;
@@ -112,8 +153,13 @@ void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, cons
     k.toPicture = dev * QTransform::fromTranslate(-px.x(), -px.y());
     k.size = px.size();
     k.dpr = dpr;
-    const QImage* picture = Find(pp, k);
-    if (!picture) picture = Make(pp, k, draw);
+    const QImage* picture = nullptr;
+    if (const Kept* found = Find(pp, k))
+    {
+        if (Checking()) CheckCopy(pp, *found, draw);
+        picture = &found->picture;
+    }
+    else picture = Make(pp, k, draw);
     if (!picture)
     {
         pp.counts.direct++;
@@ -127,6 +173,17 @@ void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, cons
     p.restore();
 }
 
+void Expire()
+{
+    Pictures& pp = Here;
+    if (pp.kept.empty()) return;
+    const double now = Now();
+    // (partition, not remove_if: the dropped ones stay whole to be counted out)
+    auto gone = std::partition(pp.kept.begin(), pp.kept.end(), [&](const Kept& k) { return now - k.usedAt <= UnusedFor; });
+    for (auto it = gone; it != pp.kept.end(); ++it) pp.bytes -= Bytes(it->picture);
+    pp.kept.erase(gone, pp.kept.end());
+}
+
 Counts ThisThread()
 {
     Counts c = Here.counts;
@@ -134,4 +191,8 @@ Counts ThisThread()
     c.bytes = Here.bytes;
     return c;
 }
+
+void SetCheck(bool on) { Check = on ? 1 : 0; }
+void SetClock(double (*now)()) { Clock = now; }
+void ClearThisThread() { Here = Pictures(); }
 }

@@ -7,6 +7,7 @@
       - after a stall (a pause, a frame that took 0.2 s) the slots start again from then: one draw,
         no burst to catch up;
       - from paced back to the game's speed: every frame again, and back to paced no double draw;
+      - the threshold: 1.2x the game's speed is not paced; paused draws are counted;
       - the gaps a test reads: the count, the median and the largest of the last ones.
 
         cmake --build <build> --target duotone-pacer-tests && <build>/duotone-pacer-tests
@@ -43,7 +44,7 @@ std::vector<double> Drawn(PresentPacer& pacer, double fps, double seconds, bool 
     for (int i = 0; i < frames; i++)
     {
         const double t = start + i / fps;
-        if (pacer.due(t, paced)) out.push_back(t);
+        if (pacer.due(t, paced ? 240.0 : 59.8261, 59.8261)) out.push_back(t);
     }
     return out;
 }
@@ -104,12 +105,25 @@ void testSwitching()
     check(!again.empty() && again[0] - game.back() >= PresentPacer::Period - 0.5 / 240, "paced again: no draw sooner than a slot after the last one");
 }
 
+void testThreshold()
+{
+    // a speed under PacedOver x the game's (here 1.2x) is not paced: every frame drawn
+    PresentPacer pacer;
+    int drawn = 0;
+    for (int i = 0; i < 72; i++) drawn += pacer.due(1.0 + i / 72.0, 59.8261 * 1.2, 59.8261);
+    check(drawn == 72, "1.2x the game's speed: not paced, every frame drawn");
+    // paused (fps 0): never paced, each draw counted
+    PresentPacer paused;
+    for (int i = 0; i < 5; i++) paused.due(1.0 + i * 0.075, 0, 59.8261);
+    check(paused.gaps().draws == 5, "paused: every draw counted");
+}
+
 void testGaps()
 {
     PresentPacer pacer;
     check(pacer.gaps().draws == 0 && pacer.gaps().n == 0, "no draws yet: no gaps");
     Drawn(pacer, 60, 1, false);
-    pacer.due(1.0 + 59 / 60.0 + 0.1, false);   // one late frame
+    pacer.due(1.0 + 59 / 60.0 + 0.1, 59.8261, 59.8261);   // one late frame
     const PresentPacer::Gaps g = pacer.gaps();
     check(g.draws == 61, "61 draws counted");
     check(g.n == 60, "60 gaps kept");
@@ -126,6 +140,7 @@ int main()
     for (double fps : {120.0, 240.0, 150.0, 1000.0}) testPaced(fps);
     testStall();
     testSwitching();
+    testThreshold();
     testGaps();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

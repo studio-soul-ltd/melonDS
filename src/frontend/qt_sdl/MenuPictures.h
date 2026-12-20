@@ -19,12 +19,19 @@
         A screen repainted in parts (Screen.cpp: the same picture shifted by the part's corner)
         hits the window's pictures.
     Kept per painting thread (the emulator thread paints a window, the recorder its video,
-    Android's GUI thread its window; a co-op pair is two emulator threads), at most 48 pictures and
-    64 MB per thread, the least recently used going first.
+    Android's GUI thread its window; a co-op pair is two emulator threads), at most MaxKept
+    pictures and MaxBytes per thread, the least recently used going first; Expire drops those not
+    used for a while (a menu closed: its pictures go).
+
+    Check mode (IRON_MENU_PICTURES_CHECK=1, or SetCheck; the unit tests:
+    tests/MenuPicturesTests.cpp): every copy is also drawn again directly into a fresh picture and
+    compared; a difference (a key that misses something the drawing depends on) is counted
+    (Counts::stale) and logged.
 */
 #ifndef MENUPICTURES_H
 #define MENUPICTURES_H
 
+#include <cstddef>
 #include <functional>
 #include <vector>
 
@@ -39,9 +46,28 @@ namespace MenuPictures
 // through a kept picture where that is the same
 void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, const std::function<void(QPainter&)>& draw);
 
-// tests and the state: pictures made / copies drawn / direct draws on this thread
-struct Counts { long long made = 0, copied = 0, direct = 0; int kept = 0; long long bytes = 0; };
+constexpr std::size_t MaxKept = 48;
+#ifdef __ANDROID__
+constexpr long long MaxBytes = 32LL << 20;   // (a phone: one full-screen page frame is ~10 MB)
+#else
+constexpr long long MaxBytes = 64LL << 20;
+#endif
+constexpr double UnusedFor = 2.0;   // (s) Expire drops a picture not drawn for this long
+
+// Drop this thread's pictures not drawn for UnusedFor seconds (AppShell: after every paint and
+// every emulated frame, so a closed menu's pictures go while nothing paints them)
+void Expire();
+
+// tests and the state: pictures made / copies drawn / direct draws / stale copies (check mode)
+// on this thread
+struct Counts { long long made = 0, copied = 0, direct = 0, stale = 0; int kept = 0; long long bytes = 0; };
 Counts ThisThread();
+
+// tests: check mode on / off (else IRON_MENU_PICTURES_CHECK); the clock Expire and Draw read
+// (seconds; null = the steady clock); forget this thread's pictures and counts
+void SetCheck(bool on);
+void SetClock(double (*now)());
+void ClearThisThread();
 }
 
 #endif

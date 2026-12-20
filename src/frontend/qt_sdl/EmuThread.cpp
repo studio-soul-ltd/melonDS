@@ -418,8 +418,11 @@ void EmuThread::run()
                 // recordings read the renderer, not the window. A headless test window
                 // (IRON_HEADLESS) still draws (the panel's tap areas are set as it paints) but
                 // never presents (Screen.cpp: no SwapBuffers). (curFPS: the last frame's speed)
+                // Android: every frame's fence still goes in (the GUI thread's view waits on it
+                // before reading the DS screens); only asking it to paint is paced.
+                emuInstance->frameDoneGL();
                 const double nowDraw = SDL_GetPerformanceCounter() * perfCountsSec;
-                if (emuInstance->presentPacer.due(nowDraw, emuInstance->curFPS > emuInstance->targetFPS * 1.25))
+                if (emuInstance->presentPacer.due(nowDraw, emuInstance->curFPS, emuInstance->targetFPS))
                     emuInstance->drawScreenGL();
             }
 
@@ -568,7 +571,8 @@ void EmuThread::run()
 
             SDL_Delay(75);
 
-            if (useOpenGL)
+            // (paused: a draw every pass, at the pause's own pace; counted with the others)
+            if (useOpenGL && emuInstance->presentPacer.due(SDL_GetPerformanceCounter() * perfCountsSec, 0, emuInstance->targetFPS))
             {
                 emuInstance->drawScreenGL();
             }

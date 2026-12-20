@@ -49,6 +49,7 @@ void MenuPokedexCryResult(bool ok);
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
+#include "MenuPictures.h"
 #include "EmuInstance.h"
 #include "Window.h"
 #include "NDS.h"
@@ -77,6 +78,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     this->inst = inst;
     battle.attach(inst);
     IronFx::Tick();   // the screen effects' clock: one emulated frame
+    MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -1788,6 +1790,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
 
 void AppShell::paintLocked(QPainter& p, int winW, int winH)
 {
+    MenuPictures::Expire();   // (the painting thread's: Android's GUI thread never runs frame())
     // every overlay's DuoHighlight = the shared selection in this player's colours (MenuStyle)
     {
         const MenuStyle::Theme* mt = &battle.theme().menu;

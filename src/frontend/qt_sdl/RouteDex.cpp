@@ -296,10 +296,19 @@ void RouteDex::enterZone(int zone)
     QMetaObject::invokeMethod(qApp, [] { QApplication::beep(); }, Qt::QueuedConnection);
 }
 
+// how far the toast is in with `left` frames to go: < 0 not shown (none, or still waiting), 0..1
+// sliding in or out, 1 all in (before the ease: paintToast)
+static qreal ToastProgress(int left)
+{
+    const int elapsed = ToastFrames - left;
+    if (left <= 0 || elapsed < ToastDelay) return -1;
+    return std::min({qreal(1), (elapsed - ToastDelay) / qreal(ToastSlide), left / qreal(ToastSlide)});
+}
+
 bool RouteDex::toastMoving() const
 {
-    const int elapsed = ToastFrames - toastFrames;
-    return toastFrames > 0 && ((elapsed >= ToastDelay && elapsed <= ToastDelay + ToastSlide) || toastFrames <= ToastSlide);
+    // (against the last frame's: the frame a slide ends on is drawn too)
+    return toastFrames > 0 && toastFrames < ToastFrames && ToastProgress(toastFrames) != ToastProgress(toastFrames + 1);
 }
 
 void RouteDex::track(NDS* nds, bool inBattle, bool namesHidden)
@@ -355,11 +364,8 @@ int RouteDex::Season() { return CurrentSeason(); }
 // down, and slides back out at the end. Drawn on the DS pixel grid, like the game's text.
 void RouteDex::paintToast(QPainter& p, int w, int h)
 {
-    if (toastFrames <= 0) return;
-    const int elapsed = ToastFrames - toastFrames;
-    if (elapsed < ToastDelay) return;
-    qreal in = std::min(1.0, (elapsed - ToastDelay) / qreal(ToastSlide)), out = std::min(1.0, toastFrames / qreal(ToastSlide));
-    qreal t = std::min(in, out);
+    qreal t = ToastProgress(toastFrames);
+    if (t < 0) return;
     t = 1 - (1 - t) * (1 - t);   // ease out
 
     const qreal sx = w / 256.0, sy = h / 192.0;

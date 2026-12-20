@@ -144,6 +144,7 @@ public:
     void setVSyncGL(bool vsync);
     void makeCurrentGL();
     void releaseGL();
+    void frameDoneGL();
     void drawScreenGL();
 
     // return: empty string = setup OK, non-empty = error message
