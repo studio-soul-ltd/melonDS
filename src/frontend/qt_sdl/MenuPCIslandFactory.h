@@ -1,6 +1,7 @@
 /*
     Duotone: the island's factory cards (GPL-3.0, same as melonDS; Duotone docs/POCKET_DIMENSION.md
-    "Plan: piece 4c-2, machines and one carried chain", "Plan: the fit piece", "Plan: 4c-3b branch 1").
+    "Plan: piece 4c-2, machines and one carried chain", "Plan: the fit piece", "Plan: 4c-3b branch 1",
+    "Built: More space in the Build menu").
 
     Machines stand on cleared land, take things in and make others; Pokemon work them (faster)
     and carry along routes between the Crates (the house and every crate, linked: one store of
@@ -8,7 +9,10 @@
       Build        the top bar's button opens this panel: how full the Crates are, and each
                    machine and crate on offer with its cost (paid from the Crates first, then the
                    Materials in the Bag: a cost line says when the Bag pays part; locked: the
-                   badges it needs; too dear: dimmed); a tap on one starts placing it;
+                   badges it needs; too dear: dimmed); a tap on one starts placing it; after
+                   them the island's upgrades not built yet (More space: "More space (+8
+                   Pokemon) · 12 Stone"), built at once by a tap (duo_pocket_pc's build_upgrade;
+                   the row is gone once built);
       placing      the next tap on the land puts the machine there, its middle on the tapped tile
                    (PocketIsland::CornerFor); with the pad, a marker the pad moves and A puts it
                    there, the island answering each tick whether it fits (duo_island_can_place:

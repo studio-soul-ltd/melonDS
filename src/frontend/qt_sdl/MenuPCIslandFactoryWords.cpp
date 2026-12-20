@@ -87,6 +87,15 @@ QString UpgradeWords(const QJsonObject& m)
         .arg(CostWords(next["cost"].toArray()), Needs(next["badges"].toInt()));
 }
 
+std::optional<IslandUpgrade> IslandUpgradeWords(const QJsonObject& upgrade)
+{
+    // (the effect as duo_pocket_stations' EffectView writes it: {"space": N})
+    const QJsonValue space = upgrade["effect"].toObject()["space"];
+    if (!space.isDouble()) return std::nullopt;
+    const int by = space.toInt();
+    return IslandUpgrade{QString("More space (+%1 Pokemon)").arg(by), QString("The island has room for %1 more Pokemon.").arg(by)};
+}
+
 QString CratesWords(const QJsonObject& crates)
 {
     const int others = std::max(0, int(crates["holders"].toArray().size()) - 1);

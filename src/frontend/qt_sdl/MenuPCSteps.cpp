@@ -45,6 +45,7 @@ static QString StoreRefusal(const PcStore::Step& st, const QString& why, const S
     if (why == "not_placeable") return "The land placed that: it stays where it is.";
     if (why == "no_building") return "Nothing like that can be built there.";
     if (why == "already_built" && what == "build_on") return "Something is built over it already.";
+    if (why == "already_built" && what == "build_upgrade") return "That's built already.";
     if (why == "no_job") return "Nobody works that.";
     if (why == "no_more_steps") return "It's fully upgraded.";
     if (why == "too_many") return what == "add_route" ? "The island has too many routes." : "The island has too many machines.";

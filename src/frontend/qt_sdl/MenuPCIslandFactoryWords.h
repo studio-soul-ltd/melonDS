@@ -1,12 +1,14 @@
 /*
     Duotone: the factory cards' words (GPL-3.0, same as melonDS; Duotone docs/POCKET_DIMENSION.md
-    "Plan: piece 4c-2", "Built: Build's rows a page at a time").
+    "Plan: piece 4c-2", "Built: Build's rows a page at a time", "Built: More space in the Build menu").
 
     The store's facts (duo_pocket_factory's answer: a machine, an offer, a cost, the Crates) in the
     words the factory cards (MenuPCIslandFactory.h) say them: each a function of the facts alone.
 */
 #ifndef MENUPCISLANDFACTORYWORDS_H
 #define MENUPCISLANDFACTORYWORDS_H
+
+#include <optional>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -44,6 +46,16 @@ QString BuildOverWords(const QJsonObject& m);
 
 // a building's line about its next upgrade: "Upgrade 2 of 3: 10 Bricks, 10 Iron Ore · needs 4 badges"
 QString UpgradeWords(const QJsonObject& m);
+
+// an island upgrade (duo_pocket_factory's `upgrades`: More space) in words, by what it does (its
+// `effect`): its Build row's name, "More space (+8 Pokemon)", and the line said once it is built,
+// "The island has room for 8 more Pokemon.". None: an effect with no words here, so no row (the
+// game's catalog has no other: Playwright, 2026-12-20, badge upgrades dropped except More space)
+struct IslandUpgrade
+{
+    QString name, built;
+};
+std::optional<IslandUpgrade> IslandUpgradeWords(const QJsonObject& upgrade);
 
 // the Crates' fill and contents (the Crate Terminal, duo_pocket_factory's `crates`): "Your Crates
 // (the house and 2 crates): 7 of 30 kinds", then what they hold
