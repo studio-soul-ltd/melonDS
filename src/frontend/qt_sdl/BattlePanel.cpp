@@ -2879,6 +2879,9 @@ const int SideBagCell[6][2] = {{65, 35}, {190, 35}, {65, 85}, {190, 85}, {65, 13
 enum { SideCat = 100, SideItem = 200, SideUse = 300, SideClose = 301, SidePrev = 302, SideNext = 303,
        SideMon = 400, SideSwitch = 500, SideSummary = 501, SideBack = 502, SideOutside = 900 };
 bool PpItem(int item) { return item == 38 || item == 39 || item == 154; }   // Ether, Max Ether, Leppa Berry: a move to pick
+constexpr int SideItemIds = 60;      // SideItem + a category's place (the ids up to SideUse)
+constexpr int SidePageItems = 12;    // items on a page of the Bag panel (4 x 3)
+bool IsSideItem(int id) { return id >= SideItem && id < SideItem + SideItemIds; }
 }
 
 void BattlePanel::sideOpen(Side which, BattleSide* from)
@@ -2894,7 +2897,62 @@ void BattlePanel::sideOpen(Side which, BattleSide* from)
     sidePadUsed = lastInputPad;   // (opened with the controller: its highlight shows at once; a tap: not until a press)
     sideOpenMs = host.clock().nowMs();
     sideSliding = true;
+    if (which == Side::Bag) sideReopenLast();
     host.redraw();
+}
+
+// The Bag opens where the last item used was (Playwright 2026-12-20: "reopen the Bag -> on the
+// Potion again"): its category and page, it picked, the highlight on it. Gone from the bag (the
+// last one used): the categories, as always.
+void BattlePanel::sideReopenLast()
+{
+    if (sideLastCat < 0 || !sideLastItem) return;
+    for (int i = 0; i < state.bagCount[sideLastCat]; i++)
+        if (state.bag[sideLastCat][i].item == sideLastItem)
+        {
+            sideCat = sideLastCat;
+            sidePage = i / SidePageItems;
+            sideItem = i;
+            sideCursorOn(SideItem + i);
+            return;
+        }
+}
+
+// The controller's highlight on the part `id` (sideCursor is its place among the parts now).
+void BattlePanel::sideCursorOn(int id)
+{
+    const auto hits = sidePadHits();
+    for (int k = 0; k < int(hits.size()); k++)
+        if (hits[k].second == id) { sideCursor = k; return; }
+}
+
+// The parts the controller walks (the panel's tap areas that do something), in reading order
+std::vector<std::pair<QRectF, int>> BattlePanel::sidePadHits() const
+{
+    std::vector<std::pair<QRectF, int>> hits;
+    for (const auto& h : sideHits()) if (h.second >= 0) hits.push_back(h);
+    return hits;
+}
+
+// The Bag's picked item is there to be used (its category open, still in the bag)
+bool BattlePanel::sideUseReady() const
+{
+    return sidePanel == Side::Bag && sideCat >= 0 && sideItem >= 0 && sideItem < state.bagCount[sideCat];
+}
+
+// The controller's highlight picks the item it is on (Playwright 2026-12-20: "hover selects"):
+// its description shows, and A goes to Use rather than using it.
+void BattlePanel::sidePickHovered()
+{
+    if (sidePanel != Side::Bag || sideCat < 0) return;
+    const int id = sideCursorId();
+    if (IsSideItem(id)) sideItem = id - SideItem;
+}
+
+int BattlePanel::sideCursorId() const
+{
+    const auto hits = sidePadHits();
+    return sideCursor >= 0 && sideCursor < int(hits.size()) ? hits[sideCursor].second : -1;
 }
 
 // A tap (or A on the controller's highlight) on a panel's part.
@@ -2915,20 +2973,37 @@ void BattlePanel::sideAction(int id)
         host.redraw();
         return;
     }
+    if (id == SideUse && sideUseReady())
+    {   // (the Bag opens on it next time: sideReopenLast)
+        sideLastCat = sideCat;
+        sideLastItem = state.bag[sideCat][sideItem].item;
+    }
     if (state.direct && directSide(id)) { host.redraw(); return; }   // direct battle controls: the game's own setters
     if (id == SideOutside || id == SideClose) { sidePanel = Side::None; sideUseItem = 0; host.redraw(); return; }
-    if (game == Side::Bag && sideCat < 0 && id >= SideCat && id < SideCat + 4) { sideCat = id - SideCat; sidePage = 0; sideItem = -1; sideCursor = 0; }
+    // (each step puts the controller's highlight on what comes next: sideCursorOn; Playwright
+    // 2026-12-20, not back on the first part)
+    if (game == Side::Bag && sideCat < 0 && id >= SideCat && id < SideCat + 4)
+    {
+        sideCat = id - SideCat; sidePage = 0; sideItem = -1;
+        sideCursorOn(SideItem);   // its first item
+    }
     else if (game == Side::Bag && (id == SidePrev || id == SideNext))
     {
-        const int pages = std::max(1, (state.bagCount[std::max(0, sideCat)] + 11) / 12);
+        const int pages = std::max(1, (state.bagCount[std::max(0, sideCat)] + SidePageItems - 1) / SidePageItems);
         const int dir = id == SideNext ? 1 : -1;
         if (sidePage + dir >= 0 && sidePage + dir < pages) sidePage += dir;   // a page of this category, then the next category
-        else { sideCat = (sideCat + dir + 4) % 4; sidePage = dir > 0 ? 0 : std::max(0, (state.bagCount[sideCat] + 11) / 12 - 1); }
+        else { sideCat = (sideCat + dir + 4) % 4; sidePage = dir > 0 ? 0 : std::max(0, (state.bagCount[sideCat] + SidePageItems - 1) / SidePageItems - 1); }
         sideItem = -1;
+        sideCursorOn(id);   // (stays on the arrow)
     }
-    else if (game == Side::Bag && id == SideBack) { sideCat = -1; sideItem = -1; sideCursor = 0; }
-    else if (game == Side::Bag && id >= SideItem && id < SideItem + 60) sideItem = id - SideItem;
-    else if (game == Side::Bag && id == SideUse && sideCat >= 0 && sideItem >= 0 && sideItem < state.bagCount[sideCat])
+    else if (game == Side::Bag && id == SideBack)
+    {
+        const int left = sideCat;
+        sideCat = -1; sideItem = -1;
+        sideCursorOn(SideCat + left);   // the tiles, on the one it left
+    }
+    else if (game == Side::Bag && IsSideItem(id)) { sideItem = id - SideItem; sideCursorOn(SideUse); }   // picked: on Use, nothing used yet
+    else if (id == SideUse && sideUseReady())
     {
         const int item = state.bag[sideCat][sideItem].item;
         const bool onMon = sideCat == 1 || sideCat == 2;   // HP / PP and Status items go on a Pokemon
@@ -2965,7 +3040,7 @@ void BattlePanel::sideAction(int id)
     }
     else if (game == Side::Mon && id == SideBack)
     {
-        if (sideUseItem) { sideUseItem = 0; sidePanel = Side::Bag; sideCursor = 0; }   // back to the Bag
+        if (sideUseItem) { sideUseItem = 0; sidePanel = Side::Bag; sideCursorOn(SideItem + sideItem); }   // back to the Bag, on the item
         else if (sideMon >= 0) sideMon = -1;
         else sidePanel = Side::None;
     }
@@ -3043,14 +3118,14 @@ void BattlePanel::runDrive(EmuInstance* inst, NDS* nds, const State& s)
     }
 }
 
-// The controller on a panel: the D-pad walks its parts (the nearest one that way), A presses, B
-// goes back / closes.
+// The controller on a panel: the D-pad walks its parts (the nearest one that way; on the Bag's
+// items it picks the one it is on), A presses (on an item: to Use), B goes back (from Use to its
+// item) / closes.
 void BattlePanel::sidePad(u32 pressed)
 {
     const u32 BtnA = 1 << 0, BtnB = 1 << 1, Right = 1 << 4, Left = 1 << 5, Up = 1 << 6, Down = 1 << 7;
     if (sidePanel == Side::Outside) { sideFrom->sidePad(pressed); return; }   // (its own walk)
-    std::vector<std::pair<QRectF, int>> hits;
-    for (const auto& h : sideHits()) if (h.second >= 0) hits.push_back(h);
+    const auto hits = sidePadHits();
     if (hits.empty()) return;
     int c = std::clamp(sideCursor, 0, int(hits.size()) - 1);
     const int dx = (pressed & Right) ? 1 : (pressed & Left) ? -1 : 0, dy = (pressed & Down) ? 1 : (pressed & Up) ? -1 : 0;
@@ -3068,12 +3143,19 @@ void BattlePanel::sidePad(u32 pressed)
             const qreal score = along + 2.5 * across;
             if (score < best) { best = score; pick = i; }
         }
-        if (pick != c) { sideCursor = pick; host.redraw(); }
+        if (pick != c) { sideCursor = pick; sidePickHovered(); host.redraw(); }
         return;
     }
-    if (pressed & BtnA) { const int id = hits[c].second; sideCursor = 0; sideAction(id); return; }
-    if (pressed & BtnB)
-        sideAction(sidePanel == Side::Bag ? (sideCat >= 0 ? SideBack : SideClose) : SideBack);
+    // A presses the highlighted part, B goes back (from Use: to its item); sideAction puts the
+    // highlight where the step leads (else the first part), and on the Bag's items it picks
+    int id = -1;
+    if (pressed & BtnA) id = hits[c].second;
+    else if (pressed & BtnB && sidePanel == Side::Bag && hits[c].second == SideUse) { sideCursorOn(SideItem + sideItem); host.redraw(); return; }
+    else if (pressed & BtnB) id = sidePanel == Side::Bag ? (sideCat >= 0 ? SideBack : SideClose) : SideBack;
+    if (id < 0) return;
+    sideCursor = 0;
+    sideAction(id);
+    sidePickHovered();
 }
 
 // The panels' layout (canvas units of the sideways battle screen, 1024 x 576): where every part
@@ -3118,7 +3200,7 @@ std::vector<std::pair<QRectF, int>> BattlePanel::sideParts(const SideGeom& g) co
     {
         const int n = state.bagCount[sideCat];
         for (int i = 0; i < 12; i++)
-            if (sidePage * 12 + i < n) hits.push_back({g.items[i], SideItem + sidePage * 12 + i});
+            if (sidePage * SidePageItems + i < n) hits.push_back({g.items[i], SideItem + sidePage * SidePageItems + i});
         if (sideItem >= 0 && sideItem < n) hits.push_back({g.use, SideUse});
         hits.push_back({g.prev, SidePrev});
         hits.push_back({g.close, SideClose});
@@ -3260,13 +3342,13 @@ void BattlePanel::paintSidePanel(QPainter& p, const Dock& d)
     }
     else if (sidePanel == Side::Bag)   // BagItems: a category's items
     {
-        const int c = sideCat, n = state.bagCount[c], pages = std::max(1, (n + 11) / 12);
+        const int c = sideCat, n = state.bagCount[c], pages = std::max(1, (n + SidePageItems - 1) / SidePageItems);
         WText(p, P(22, 12, 80, 32), Qt::AlignLeft | Qt::AlignVCenter, "Bag", 24 * k, acc);
         WText(p, P(80, 12, 220, 32), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("· ") + SideCatNames[c], 18 * k, Duo::Text);
         WText(p, P(258, 12, 140, 32), Qt::AlignRight | Qt::AlignVCenter, pages > 1 ? QString("%1/%2  %3").arg(sidePage + 1).arg(pages).arg(who) : who, 13 * k, Duo::Dim);
         for (int i = 0; i < 12; i++)
         {
-            const int idx = sidePage * 12 + i;
+            const int idx = sidePage * SidePageItems + i;
             const QRectF r = g.items[i];
             QPainterPath tp = RoundBox(r, 14 * k);
             if (idx >= n)
@@ -3715,7 +3797,7 @@ bool BattlePanel::directSide(int id)
         }
         return false;
     }
-    if (sidePanel == Side::Bag && id == SideUse && sideCat >= 0 && sideItem >= 0 && sideItem < state.bagCount[sideCat])
+    if (id == SideUse && sideUseReady())
     {
         const int item = state.bag[sideCat][sideItem].item;
         const int i = directBagIndex(item);
@@ -3922,7 +4004,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             }
             o["side_panel"] = QJsonObject{{"open", int(sidePanel)}, {"cat", sideCat}, {"page", sidePage}, {"item", sideItem}, {"mon", sideMon},
                                           {"use_item", sideUseItem}, {"driving", int(drive.size())}, {"hidden", driveHidden}, {"sex", playerSex},
-                                          {"cursor", sideCursor}, {"hits", hits}, {"drawn", drawn}, {"party", party}, {"bag", bag},
+                                          {"cursor", sideCursor}, {"cursor_id", sideCursorId()}, {"hits", hits}, {"drawn", drawn}, {"party", party}, {"bag", bag},
                                           // (debugging the drive: the step it's on, its frames, the touch screen's change % / still frames)
                                           {"drive", drive.empty() ? QJsonArray() : QJsonArray{drive.front().kind, drive.front().timer, drive.front().tries}},
                                           {"watch", QJsonArray{driveWatch.changed, driveWatch.stillFrames, driveWatch.quietFrames, driveWatch.lastPct}}};
