@@ -400,11 +400,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     {
         // the animated selection (real time, a redraw per display refresh while one was drawn in
-        // the last 0.25 s; ~30 a second until 2026-12-20, card fnv34toe: the menus looked 30 fps):
-        // its own tick, so the OpenGL view repaints only the rim's rect (PartSelection). A tick
-        // after 3/4 of a refresh: the game's frames come 15-18 ms apart, and a tick missed by a
-        // millisecond would leave a draw without its step; faster than that (fast forward) the
-        // window's draws (PresentPacer.h) still show 60 a second
+        // the last 0.25 s; 30 a second until card fnv34toe): its own tick, so the OpenGL view
+        // repaints only the rim's rect (PartSelection). After 3/4 of a refresh, as the game's
+        // frames come 15-18 ms apart (in fast forward PresentPacer.h still draws 60 a second)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= qint64(PresentPacer::Period * 1000 * 3 / 4))
         { selBumpAt = now; selTick++; }
