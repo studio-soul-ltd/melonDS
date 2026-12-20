@@ -502,7 +502,8 @@ private:
     void sideCursorOn(int id);           // the controller's highlight on a part (by its tap id)
     int sideCursorId() const;            // the part the highlight is on (its tap id; -1 none; also state side_panel.cursor_id)
     void sidePickHovered();              // the Bag's highlight on an item picks it
-    void sidePadLanded(int id, Side before, int catBefore);   // after A / B: the highlight on what was chosen
+    std::vector<std::pair<QRectF, int>> sidePadHits() const;   // the parts the controller walks (tap ids >= 0)
+    bool sideUseReady() const;           // the Bag's picked item can be used (its category open, still there)
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
     bool padUsed = false;                // the D-pad moved the highlight on this screen (moves: show its details)
     bool targetsByCircle = false;        // Settings, Game "Targets next to the circle" (Duotone.TargetsByCircle)
