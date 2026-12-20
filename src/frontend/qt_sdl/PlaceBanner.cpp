@@ -504,7 +504,10 @@ void PlaceBanner::deferCurrent()
 
 bool PlaceBanner::animating() const
 {
-    return cur.valid || seasonShown || toastClock.isValid();
+    // (a postcard held while a choice is up is neither drawn nor moving: its clock is frozen. It
+    // counted until 2026-12-20 and repainted the whole window every frame under an X menu opened
+    // during a first visit's postcard: ~15-23 fps, card fnv34toe)
+    return (cur.valid && !holding) || seasonShown || toastClock.isValid();
 }
 
 void PlaceBanner::hide(NDS* nds)

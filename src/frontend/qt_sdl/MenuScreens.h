@@ -94,6 +94,9 @@ struct Theme
     QColor you, youText, youLight, youDark;
     bool rosa = false;
     const QColor& accent(int a) const { return accents[a >= 0 && a < AccentCount ? a : AccentDuotone]; }
+    // Every field above, appended to a kept picture's key (MenuPictures.h; MenuScreens.cpp
+    // PictureKey): a field added here goes into addKey too, or a picture can come back stale
+    void addKey(std::vector<qreal>& key) const;
 };
 Theme ForPlayer(bool rosa);
 // A page's theme (2026-12-03, the lead: "for Rosa's menus you aren't using the colours of her menu
@@ -173,6 +176,9 @@ struct Canvas
     qreal extraH() const { return qMax<qreal>(0, area.height() / k - 576); }
     // the top of a page's 576-unit design: the area's top when there's extra height, else centred
     qreal top576() const { return area.center().y() - u(288 + extraH() / 2); }
+    // Every field above, appended to a kept picture's key (as Theme::addKey): a field added here
+    // goes into addKey too
+    void addKey(std::vector<qreal>& key) const;
 };
 Canvas MakeCanvas(int winW, int winH, bool phone);
 // The desk's menu size (2026-12-03, the lead: "a bit too big for desktop"): 0.5 .. 1 of the window,

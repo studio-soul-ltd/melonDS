@@ -24,6 +24,7 @@ namespace
 {
 const u32 BtnSelect = 1 << 2, BtnL = 1 << 9;
 const int ToastFrames = 330;   // about 5.5 seconds
+const int ToastDelay = 24, ToastSlide = 14;   // frames before it slides in; frames of a slide (in, then out)
 // Our own dungeons on the map, by their entrances (src/areas/<name>.json "join"): the Woods'
 // steps are at the Ranch's west edge, the Grotto's mouth on Route 20's riverbank.
 struct OurPlace { int zone, nearZone, dx, dy; };
@@ -295,6 +296,21 @@ void RouteDex::enterZone(int zone)
     QMetaObject::invokeMethod(qApp, [] { QApplication::beep(); }, Qt::QueuedConnection);
 }
 
+// how far the toast is in with `left` frames to go: < 0 not shown (none, or still waiting), 0..1
+// sliding in or out, 1 all in (before the ease: paintToast)
+static qreal ToastProgress(int left)
+{
+    const int elapsed = ToastFrames - left;
+    if (left <= 0 || elapsed < ToastDelay) return -1;
+    return std::min({qreal(1), (elapsed - ToastDelay) / qreal(ToastSlide), left / qreal(ToastSlide)});
+}
+
+bool RouteDex::toastMoving() const
+{
+    // (against the last frame's: the frame a slide ends on is drawn too)
+    return toastFrames > 0 && toastFrames < ToastFrames && ToastProgress(toastFrames) != ToastProgress(toastFrames + 1);
+}
+
 void RouteDex::track(NDS* nds, bool inBattle, bool namesHidden)
 {
     if (toastFrames > 0) toastFrames--;
@@ -348,11 +364,8 @@ int RouteDex::Season() { return CurrentSeason(); }
 // down, and slides back out at the end. Drawn on the DS pixel grid, like the game's text.
 void RouteDex::paintToast(QPainter& p, int w, int h)
 {
-    if (toastFrames <= 0) return;
-    const int elapsed = ToastFrames - toastFrames, delay = 24, slide = 14;
-    if (elapsed < delay) return;
-    qreal in = std::min(1.0, (elapsed - delay) / qreal(slide)), out = std::min(1.0, toastFrames / qreal(slide));
-    qreal t = std::min(in, out);
+    qreal t = ToastProgress(toastFrames);
+    if (t < 0) return;
     t = 1 - (1 - t) * (1 - t);   // ease out
 
     const qreal sx = w / 256.0, sy = h / 192.0;

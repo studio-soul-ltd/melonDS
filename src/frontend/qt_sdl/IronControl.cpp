@@ -2043,6 +2043,10 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             QJsonObject o = IronStick::DebugState(instance);
             o["frame"] = double(nds->NumFrames);
             o["fps"] = inst->curFPS;
+            {   // the window's draws (PresentPacer.h; tools/debug/menu_fps.py): how many, the gaps between the last ones
+                const PresentPacer::Gaps g = inst->presentPacer.gaps();
+                o["present"] = QJsonObject{{"draws", double(g.draws)}, {"gaps", g.n}, {"median_ms", g.medianMs}, {"p95_ms", g.p95Ms}, {"max_ms", g.maxMs}};
+            }
             o["touch_mask"] = int(inst->touchInputMask);   // the on-screen buttons held (active low, 0xFFF = none)
             if (MainWindow* win = inst->getMainWindow(); win && win->panel)
                 o["panel"] = QJsonArray{win->panel->width(), win->panel->height()};
