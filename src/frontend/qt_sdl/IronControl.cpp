@@ -1615,6 +1615,58 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             // (the battle screen's parts as this picture drew them: tests check they never overlap)
             req->reply.set_value(img.save(c["path"].toString()) ? answer({{"parts", inst->appShell.shotParts()}}) : failure("couldn't save"));
         }
+        else if (cmd == "paint_check")
+        {
+            // tests (tools/debug/paint_lock.py; Duotone docs/EMULATOR_UI.md "Painting off the lock"):
+            // the overlays as a w x h window at pixel ratio dpr, painted directly and through a
+            // PaintRecord (as the window's paint draws them off the lock), and directly again:
+            // differ = pixels where the record's picture isn't the direct one (by up to worst in a
+            // channel); moving = pixels where the two direct ones differ (an animation: no verdict).
+            // path: the three pictures saved there as <path>-direct.png / -recorded.png / -again.png.
+            const int w = c["w"].toInt(1280), h = c["h"].toInt(720);
+            const qreal dpr = std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0);
+            QImage img[5];
+            for (QImage& i : img)
+            {
+                i = QImage(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)), QImage::Format_ARGB32_Premultiplied);
+                i.setDevicePixelRatio(dpr);
+                i.fill(QColor(0, 0, 0));
+            }
+            int steps = 0;
+            {
+                WindowDevice dev[5] = {{img[0], w, h}, {img[1], w, h}, {img[2], w, h}, {img[3], w, h}, {img[4], w, h}};
+                QPainter p[5];
+                for (int i = 0; i < 5; i++) p[i].begin(&dev[i]);
+                steps = inst->appShell.paintCheck({{&p[0], &p[1]}, &p[2], &p[3], &p[4]}, w, h);
+            }
+            auto differ = [](const QImage& a, const QImage& b, int& worst) {
+                int n = 0;
+                worst = 0;
+                for (int y = 0; y < a.height(); y++)
+                {
+                    const QRgb* ra = reinterpret_cast<const QRgb*>(a.constScanLine(y));
+                    const QRgb* rb = reinterpret_cast<const QRgb*>(b.constScanLine(y));
+                    for (int x = 0; x < a.width(); x++)
+                    {
+                        if (ra[x] == rb[x]) continue;
+                        n++;
+                        worst = std::max({worst, std::abs(qRed(ra[x]) - qRed(rb[x])), std::abs(qGreen(ra[x]) - qGreen(rb[x])),
+                                          std::abs(qBlue(ra[x]) - qBlue(rb[x])), std::abs(qAlpha(ra[x]) - qAlpha(rb[x]))});
+                    }
+                }
+                return n;
+            };
+            int worst = 0, worstMoving = 0;
+            const int pixels = differ(img[2], img[3], worst);
+            const int moving = differ(img[2], img[4], worstMoving);
+            if (const QString path = c["path"].toString(); !path.isEmpty())
+            {
+                img[2].save(path + "-direct.png");
+                img[3].save(path + "-recorded.png");
+                img[4].save(path + "-again.png");
+            }
+            req->reply.set_value(answer({{"differ", pixels}, {"worst", worst}, {"moving", moving}, {"steps", steps}}));
+        }
         else if (cmd == "object_shaders")   // tests: our shaders on the game's effects on / off (off: the DS's look)
         {
             inst->appShell.setObjectShaders(c["on"].toBool(true));

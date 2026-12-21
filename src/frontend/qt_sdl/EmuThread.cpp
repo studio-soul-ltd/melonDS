@@ -170,6 +170,7 @@ void EmuThread::run()
     // Duotone: watch for the DS X button (menu) to toggle the bottom-screen overlay
 
     CrashGuard::NameThisThread(CrashGuard::Thread::Emu);   // (crash reports name the thread: CrashGuard.h)
+    ShellMutex::MeterThisThread();   // (its waits for the App shell's lock are counted: ShellLock.h, control state shell_lock)
     while (emuStatus != emuStatus_Exit)
     {
         // Duotone crash reports: a sign of life for the freeze watchdog (only emulating counts)
