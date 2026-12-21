@@ -424,13 +424,11 @@ public:
         const bool saving = !asking && !saved;
         if (saving && !savingAt) savingAt = now;
         if (saved && !savedAtMs) savedAtMs = now;
-        // progress: the game's (never back while it saves); "starting" a little; saved = full
+        // progress: the game's, as its ring shows it (already eased there, never back while it
+        // saves: shown as it is); "starting" a little; saved = full. An older ROM (IRONEFFX
+        // version 1: known false) reports none: the bar holds at its start until "Saved!".
         lights = h.saveLights();
-        qreal prog = saved ? 1.0 : data.phase == PhaseSaving ? std::max<qreal>(0.04, lights.progress) : running ? 0.02 : 0;
-        // (eased towards it, so the bar fills smoothly, not in jumps)
-        if (prog < shownProgress || asking) shownProgress = prog;
-        else shownProgress += (prog - shownProgress) * 0.35;
-        if (saved) shownProgress = std::max<qreal>(shownProgress, 0.999);
+        shownProgress = saved ? 1.0 : data.phase == PhaseSaving ? std::max<qreal>(0.04, lights.progress) : running ? 0.02 : 0;
         // the end: "Saved" for a moment, then it fades and shrinks away (the game's closing wait)
         qreal out = 0;
         if (saved && savedAtMs) out = std::clamp<qreal>((now - savedAtMs - 750) / 260.0, 0, 1);
@@ -660,7 +658,7 @@ private:
     }
     struct Trace { int frame, step, block, blocks; };
     std::vector<Trace> trace;          // the writer's steps during the last save (tests: state.writer)
-    qreal shownProgress = 0;             // the bar's (eased toward the game's)
+    qreal shownProgress = 0;             // the bar's (the game's progress at the last paint)
     MenuHost::SaveLights lights;         // the game's save progress at the last paint (state())
     qint64 openedAt = 0, savingAt = 0, savedAtMs = 0;
     bool bubbleUp = false;   // the bubble has been drawn (playerSteady seen once since opened)
