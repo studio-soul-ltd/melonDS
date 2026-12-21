@@ -299,6 +299,19 @@ public:
         bool operator!=(const PocketSaveNote& o) const { return !(*this == o); }
     };
     virtual PocketSaveNote pocketSave() const { return {}; }
+    // the game's save as the ring of lights at the player's feet shows it (the game draws the ring
+    // itself: Duotone's src/code/field/save_lights.cpp; IronObjects reads its numbers): known =
+    // the game reports it (an older ROM doesn't); progress 0..1, never back while it runs, 1 once
+    // saved; lit = the ring's lights lit (0-16)
+    struct SaveLights
+    {
+        bool known = false;
+        qreal progress = 0;
+        int lit = 0;
+        bool operator==(const SaveLights& o) const { return known == o.known && progress == o.progress && lit == o.lit; }
+        bool operator!=(const SaveLights& o) const { return !(*this == o); }
+    };
+    virtual SaveLights saveLights() const { return {}; }
     // One of our own pages OVER the screen that is up (the Town Map over the Bag, the route
     // Pokedex over the Town Map): it gets every button and touch; when it closes (its
     // host.close()) the screen under it shows again as it was. The game notices nothing: a
@@ -332,7 +345,6 @@ public:
     // screen's place in the window, moved with the camera's pan) and window pixels per DS pixel;
     // false = the top screen isn't shown
     virtual bool playerHead(QPointF& at, qreal& dsPx) const { (void)at; (void)dsPx; return false; }
-    virtual bool playerFeet(QPointF& at) const { (void)at; return false; }   // window place of the player's feet
     // the place above is settled enough to draw something on the player (the Save bubble): the
     // camera's pan has been back at rest for a few frames (the game's picture follows a written pan
     // 2-3 frames late: a bubble drawn meanwhile slid against the player, the lead's "flash",
@@ -543,6 +555,9 @@ public:
     // AppShell tells us (each frame): the Pocket Dimension's note at a save (PocketWarnings.h)
     void setPocketSave(const PocketSaveNote& n) { if (n != pocketNote) { pocketNote = n; ver++; } }
     PocketSaveNote pocketSave() const override { return pocketNote; }
+    // AppShell tells us (each frame): the game's save lights (IronObjects::save)
+    void setSaveLights(const SaveLights& s) { if (s != saveLightsNow) { saveLightsNow = s; ver++; } }
+    SaveLights saveLights() const override { return saveLightsNow; }
     bool openOver(melonDS::u16 id) override;
     // The X menu beside the player: the list's slide, the camera pan (AppShell writes fieldPan()
     // into the game's IRONVIEW mailbox +0x24 every frame), the player's head for the Save bubble
@@ -552,7 +567,6 @@ public:
     void setTopScreen(const QTransform& t, bool shown) { topXf = t; topShown = shown; }
     void setAppliedPan(float v) { appliedPan = v; }   // what the game was given last (0: an older ROM)
     void setTopAspect(float a) { topAspect = a; }   // the top screen's shown width / height (AppShell)
-    bool playerFeet(QPointF& at) const override;
     bool playerSteady() const override;
     float fieldPan() const;            // emulator thread: the picture's sideways shift, screen half-widths (- = left)
     // our X menu / its Save over the map (the game's dimmed band under its menu buttons is hidden
@@ -583,11 +597,11 @@ private:
     int projMiss = 0;
     melonDS::u32 projKindSeen = 0;    // (control state: the last camera kind read)                  // frames in a row with no perspective camera to read
     float projHeadX = 127.5f, projHeadY = 72.5f, projFeetX = 127.5f, projFeetY = 97.5f;
-    // what's drawn (playerHead / playerFeet): eased towards the projection (or the fixed place), so a
+    // what's drawn (playerHead): eased towards the projection (or the fixed place), so a
     // change of more than a pixel or two never snaps; the frames the pan has been at rest; frames
     // with no place known (the fixed place is used only after a few); the player's feet (RAM, fx32)
     // when the projection was last read (unchanged feet = the last place still holds)
-    float shownHeadX = 127.5f, shownHeadY = 72.5f, shownFeetX = 127.5f, shownFeetY = 97.5f;
+    float shownHeadX = 127.5f, shownHeadY = 72.5f;
     bool shownValid = false;
     int panStill = 0, projUnknown = 0;
     melonDS::u32 projFeetRaw[3] = {0, 0, 0};
@@ -668,6 +682,7 @@ private:
     std::string saveFile;
     int saveSlotNow = 1;
     PocketSaveNote pocketNote;
+    SaveLights saveLightsNow;
     bool cgearOffer = false;             // the C-Gear's page may stand in for the touch screen now
     std::atomic<int> tapX{0}, tapY{0}, tapFrames{0};
 };

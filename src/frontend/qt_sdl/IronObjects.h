@@ -18,6 +18,10 @@
 
     Replaces the overlays that drew the swarm over the map (FieldSwarm / UnownFlock, 2026-12-14 to
     2026-12-16).
+
+    The save's ring of lights (Duotone's src/code/field/save_lights.cpp, since IRONEFFX version 2):
+    the game draws it at the player's feet and reports the save's progress; save() hands that to
+    the Save bubble (its bar), through AppShell and MenuHost::saveLights.
 */
 #ifndef IRONOBJECTS_H
 #define IRONOBJECTS_H
@@ -37,14 +41,25 @@ public:
     // replaced). `shaderDir` = IronFx::ShaderDir() (empty: not known yet).
     void frame(melonDS::NDS* nds, const std::string& shaderDir);
     // Control state "effects": the mailbox's address, whether the game draws (on), its state,
-    // zone, counts and frames, and the hooks' (enabled, built, error).
+    // zone, counts and frames, the save's lights ("save"), and the hooks' (enabled, built, error).
     QJsonObject state() const { return last; }
+    // The game's save as its ring of lights shows it (the mailbox's save fields; known = a live
+    // mailbox of version 2 or later): progress 0..1, never back while the save runs, 1 once saved.
+    struct Save
+    {
+        bool known = false;
+        int stage = 0;          // IronMailbox::Effx::SaveLightsStage
+        float progress = 0;
+        int lit = 0, quads = 0, sparkles = 0;
+    };
+    Save save() const { return saveSeen; }
     // Tests: false keeps the hooks off whatever the game draws, to show the DS's own look beside
     // ours (control "object_shaders").
     void setEnabled(bool e) { enabled = e; }
 
 private:
     void findMailbox(melonDS::NDS* nds);
+    void readSave(melonDS::NDS* nds);
 
     bool enabled = true;
     melonDS::u32 mailbox = 0;           // the live copy's address (0 none known)
@@ -59,6 +74,7 @@ private:
     std::string why;                    // why it couldn't be made ("" = fine)
     melonDS::Renderer3D* toldRenderer = nullptr;   // the renderer `source` was handed to
     QJsonObject last;                   // the control state
+    Save saveSeen;                      // the save's lights, this frame
 };
 
 #endif

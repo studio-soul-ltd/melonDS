@@ -775,16 +775,6 @@ bool MenuScreens::playerHead(QPointF& at, qreal& dsPx) const
     return true;
 }
 
-bool MenuScreens::playerFeet(QPointF& at) const
-{
-    if (!topShown || !shownValid || !projOk) return false;
-    at = topXf.map(QPointF(shownFeetX + 128.0 * appliedPan, shownFeetY));
-    if (realW > 0 && realH > 0 && (paintW != realW || paintH != realH))
-        at = QPointF(at.x() * qreal(paintW) / realW, at.y() * qreal(paintH) / realH);
-    at = QPointF(std::round(at.x()), std::round(at.y()));
-    return true;
-}
-
 void MenuScreens::projectPlayer(NDS* nds, u32 playerState)
 {
     // GFL's 3D system (pointer at 0x2141924; GFL_G3D_CAMERA_Switching 0x204A638 copies the camera
@@ -812,9 +802,8 @@ void MenuScreens::projectPlayer(NDS* nds, u32 playerState)
 
 void MenuScreens::easeShown()
 {
-    // where the bubble / ring go (DS pixels, pan left out): the projection, else the fixed place
+    // where the bubble goes (DS pixels, pan left out): the projection, else the fixed place
     const float hx = projOk ? projHeadX : 127.5f, hy = projOk ? projHeadY : 72.5f;
-    const float fx = projOk ? projFeetX : 127.5f, fy = projOk ? projFeetY : 97.5f;
     projUnknown = projOk ? 0 : std::min(projUnknown + 1, 1000);
     if (std::abs(appliedPan) < 1e-4f) panStill = std::min(panStill + 1, 1000);
     else panStill = 0;
@@ -822,7 +811,7 @@ void MenuScreens::easeShown()
     {
         // nothing drawn yet: the first place known (or the fixed one once waited for) at once
         if (!projOk && projUnknown < 20) return;
-        shownHeadX = hx; shownHeadY = hy; shownFeetX = fx; shownFeetY = fy;
+        shownHeadX = hx; shownHeadY = hy;
         shownValid = true;
         shownFromProj = projOk;
         std::memcpy(shownFeetRaw, projFeetRaw, sizeof shownFeetRaw);
@@ -838,8 +827,8 @@ void MenuScreens::easeShown()
         const float d = to - v;
         v = std::abs(d) <= 2.f ? to : v + d * 0.3f;
     };
-    ease(shownHeadX, hx); ease(shownHeadY, hy); ease(shownFeetX, fx); ease(shownFeetY, fy);
-    easing = shownHeadX != hx || shownHeadY != hy || shownFeetX != fx || shownFeetY != fy;   // (finish the glide)
+    ease(shownHeadX, hx); ease(shownHeadY, hy);
+    easing = shownHeadX != hx || shownHeadY != hy;   // (finish the glide)
 }
 
 bool MenuScreens::playerSteady() const
