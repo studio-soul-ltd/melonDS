@@ -82,11 +82,9 @@ const qreal SeasonH = 72;   // the season's band, bottom right
 const qreal TierAt = 0.35, TierIn = 0.24, ChipAt = 0.52, ChipIn = 0.26;
 const qreal CardIn = 0.70, CardOutAt = 3.2, CardOut = 0.60;
 const qreal SeasonIn = 0.5, SeasonOutAt = 2.8, SeasonOut = 0.4;
-const qreal StampLandAt = 0.62, MarkLandAt = 1.12;   // the postcard's stamps land (s)
 const qreal ToastIn = 0.2, ToastOutAt = 2.0, ToastOut = 0.25;
-const qreal ArriveIn = 0.35, ArriveOutAt = 3.9, ArriveOut = 0.3;   // the postcard (a first visit): in, stamped at 0.62 / 1.12 s, out at 3.9 s
-const qreal LetterIn = 0.3, LetterOutAt = 3.0, LetterOut = 0.3;   // the lettering (a later visit)
-// the sea routes (the stamp's Blue)
+const qreal LetterIn = 0.3, LetterOutAt = 3.0, LetterOut = 0.3;   // the lettering (every route / town / ranch)
+// the sea routes (the lettering's Blue outline)
 bool SeaRoute(const QString& name) { return name == "Route 17" || name == "Route 21"; }
 
 qreal Clamp01(qreal v) { return std::clamp<qreal>(v, 0, 1); }
@@ -270,22 +268,15 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
             if (!seasonal || e.season == s.season) { lo = std::min(lo, int(e.min_level)); hi = std::max(hi, int(e.max_level)); }
         if (hi > 0) { s.lvLo = lo; s.lvHi = hi; }
     }
-    // a first visit (the route Pokedex's visited list hadn't got it): the postcard
-    if (!pendingArrival.empty() && QString::fromStdString(pendingArrival) == s.name)
-    {
-        pendingArrival.clear();
-        if (s.kind != KDungeon) { s.arrival = true; arrivalCount++; }
-    }
-    // how the player is doing here (the lettering's reminder; the NEW count on either)
+    // how the player is doing here (the lettering's reminder and its NEW count)
     if (f.dex && nowNds && s.kind != KDungeon)
     {
         const RouteDex::AreaStats st = f.dex->areaStats(nowNds, s.name.toStdString());
         s.kinds = st.kinds; s.seenN = st.seen; s.caughtN = st.caught; s.dexRead = st.dex;
-        if (!s.arrival || s.fresh == 0) s.fresh = std::max(s.fresh, st.fresh);
+        s.fresh = std::max(s.fresh, st.fresh);
     }
     cur = s;
-    outAt = s.arrival ? ArriveOutAt : LetterOutAt;
-    stampSounds = 0;
+    outAt = LetterOutAt;
     ownTrigger = own;
     hiddenFrames = gameBand ? 1 : 0;
     clock.start();
@@ -313,7 +304,7 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
         // a map change freed the work under a showing band: ours goes too
         if (workAddr && cur.valid && elapsed() < outAt && cur.kind != KDungeon && !ownTrigger)
         {
-            outAt = std::max(elapsed(), cur.arrival ? ArriveIn : LetterIn);
+            outAt = std::max(elapsed(), LetterIn);
             changed = true;
         }
         workAddr = w;
@@ -331,9 +322,6 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
 
     // a first visit's NEW notice (the route Pokedex found Pokemon not seen in other areas)
     if (f.freshCount > 0) { pendingFresh = f.freshCount; pendingPlace = f.freshPlace; pendingFrames = 0; }
-    // a first visit: the arrival card when the game's band comes for it (a door's fade can take a while)
-    if (!f.firstVisit.empty()) { pendingArrival = f.firstVisit; pendingArrivalFrames = 0; }
-    else if (!pendingArrival.empty() && ++pendingArrivalFrames > 900) pendingArrival.clear();
     if (on && w && gameState == 2 && lastGameState != 2)   // the game's band starts sliding in
     {
         int zone = Rd16(nds, w + 0x22);
@@ -342,13 +330,10 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     }
     lastGameState = gameState;
     namesHidden = f.namesHidden;
-    // a scene hides place names: one of ours already up (begun before it) goes as at a map change;
-    // a postcard held for a choice is kept for when the player is back on its map (as when a
-    // battle took the map), not restarted mid-scene when the choice goes
-    if (namesHidden && cur.valid && holding) { deferCurrent(); changed = true; }
-    else if (namesHidden && cur.valid && cur.kind != KDungeon)
+    // a scene hides place names: one of ours already up (begun before it) goes as at a map change
+    if (namesHidden && cur.valid && cur.kind != KDungeon)
     {
-        const qreal end = std::max(elapsed(), cur.arrival ? ArriveIn : LetterIn);
+        const qreal end = std::max(elapsed(), LetterIn);
         if (end < outAt) { outAt = end; changed = true; }
     }
     // a fresh area whose band the game doesn't show (or no band at all): ours on its own
@@ -369,64 +354,11 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
             pendingFresh = 0;
         }
     }
-    // a choice is up (Frame::choiceUp): ours never covers it. A postcard whose stamps haven't
-    // landed (and settled) waits, not drawn, its clock frozen, and starts again once the choice
-    // has gone, so the first-visit stamp isn't lost; anything else of ours just goes
-    const qreal HoldBefore = MarkLandAt + 0.3;
-    if (cur.valid && f.field && f.choiceUp)
-    {
-        if (cur.arrival && (holding || elapsed() < HoldBefore))
-        {
-            if (!holding) { holding = true; heldFor = s64(nowFrame) - clock.at; holdCount++; changed = true; }
-            clock.at = s64(nowFrame) - heldFor;
-        }
-        else { cur.valid = false; holding = false; cutForChoice++; changed = true; }
-    }
-    else if (holding && cur.valid && f.field)
-    {
-        holding = false;   // the choice is gone: the postcard from the start (in, both stamps)
-        outAt = ArriveOutAt;
-        stampSounds = 0;
-        clock.start();
-        changed = true;
-    }
-    // held when the map went (her battle after the question, a screen): kept for when the player
-    // is back on that map with no choice up
-    if (holding && cur.valid && !f.field) { deferCurrent(); changed = true; }
-    if (deferred.valid)
-    {
-        if (!on || ++deferredAge > 60 * 120) deferred.valid = false;
-        else if (f.field && ps && !f.choiceUp && !cur.valid && !gameBand && !namesHidden)
-        {
-            if (++deferredWait > 30)   // (the map faded in)
-            {
-                if (int(Rd16(nds, ps)) == deferred.zone)
-                {
-                    cur = deferred;
-                    outAt = ArriveOutAt;
-                    stampSounds = 0;
-                    ownTrigger = true;
-                    clock.start();
-                    replayCount++;
-                    changed = true;
-                }
-                deferred.valid = false;
-            }
-        }
-        else deferredWait = 0;
-    }
-    if (!cur.valid) holding = false;
+    // a choice is up (Frame::choiceUp): ours never covers it, it just goes
+    if (cur.valid && f.field && f.choiceUp) { cur.valid = false; cutForChoice++; changed = true; }
     if (!on && cur.valid) { cur.valid = false; changed = true; }
     if (!f.field && cur.valid) { cur.valid = false; changed = true; }   // a battle / a menu screen / leaving the map
-    if (cur.valid && elapsed() > (cur.kind == KDungeon ? CardOutAt + CardOut : outAt + (cur.arrival ? ArriveOut : LetterOut)) + 0.05) { cur.valid = false; changed = true; }
-    // the postcard's thumps: the Pokedex's stamp sound as each stamp lands (IronMusic::playSe, by
-    // AppShell: takeSounds)
-    if (cur.valid && cur.arrival && elapsed() < outAt)
-    {
-        if (stampSounds < 1 && elapsed() >= StampLandAt) { sounds.push_back({"SEQ_SE_SW_ZUKANSTUMP_01", 0.9f}); stampSounds = 1; }
-        if (stampSounds < 2 && elapsed() >= MarkLandAt) { sounds.push_back({"SEQ_SE_SW_ZUKANSTUMP_01", 0.75f}); stampSounds = 2; }
-    }
-
+    if (cur.valid && elapsed() > (cur.kind == KDungeon ? CardOutAt + CardOut : outAt + LetterOut) + 0.05) { cur.valid = false; changed = true; }
     // the season card: after a quick start, when the season differs from the one seen last
     if (f.quickStartDone && !seasonChecked && ps)
     {
@@ -494,20 +426,9 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     return changed || wasAnimating || animating();
 }
 
-void PlaceBanner::deferCurrent()
-{
-    deferred = cur;
-    deferredWait = deferredAge = 0;
-    holding = false;
-    cur.valid = false;
-}
-
 bool PlaceBanner::animating() const
 {
-    // (a postcard held while a choice is up is neither drawn nor moving: its clock is frozen. It
-    // counted until 2026-12-20 and repainted the whole window every frame under an X menu opened
-    // during a first visit's postcard: ~15-23 fps, card fnv34toe)
-    return (cur.valid && !holding) || seasonShown || toastClock.isValid();
+    return cur.valid || seasonShown || toastClock.isValid();
 }
 
 void PlaceBanner::hide(NDS* nds)
@@ -561,19 +482,23 @@ void PlaceBanner::paint(QPainter& p, int winW, int winH)
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     QElapsedTimer tm;
-    if (cur.valid && !holding)   // (held back while a choice is up: Frame::choiceUp)
+    if (cur.valid)
     {
         tm.start();
-        if (cur.kind == KDungeon) { paintDungeon(p, winW, winH); notePaint(3, tm.nsecsElapsed() / 1e6); }
-        else if (cur.arrival) { paintPostcard(p, winW, winH); notePaint(0, tm.nsecsElapsed() / 1e6); }
-        else { paintLettering(p, winW, winH); notePaint(1, tm.nsecsElapsed() / 1e6); }
+        if (cur.kind == KDungeon) { paintDungeon(p, winW, winH); notePaint(PaintedDungeon, tm.nsecsElapsed() / 1e6); }
+        else { paintLettering(p, winW, winH); notePaint(PaintedLettering, tm.nsecsElapsed() / 1e6); }
     }
     if (toastClock.isValid()) paintToast(p, winW, winH);
-    if (seasonShown) { tm.start(); paintSeason(p, winW, winH); notePaint(2, tm.nsecsElapsed() / 1e6); }
+    if (seasonShown) { tm.start(); paintSeason(p, winW, winH); notePaint(PaintedSeason, tm.nsecsElapsed() / 1e6); }
     p.restore();
 }
 
-void PlaceBanner::notePaint(int kind, double ms) const
+double PlaceBanner::avgPaint(PaintKind kind) const
+{
+    return paintN[kind] ? paintSum[kind] / paintN[kind] : 0.0;
+}
+
+void PlaceBanner::notePaint(PaintKind kind, double ms) const
 {
     paintSum[kind] += ms; paintN[kind]++; paintMax[kind] = std::max(paintMax[kind], ms);
     static const bool timing = getenv("IRON_BANNER_TIMING") != nullptr;
@@ -658,11 +583,11 @@ void PlaceBanner::paintDungeon(QPainter& p, int winW, int winH)
 
 namespace
 {
-// ---- shared by the postcard (a first visit) and the lettering (a later one) -------------------
+// ---- the lettering's helpers ------------------------------------------------------------------
 
-// Where things go on a phone held sideways (the lead, 2026-12-03): the place's card / lettering
+// Where things go on a phone held sideways (the lead, 2026-12-03): the place's lettering
 // slides down from the top beside the L button (between L and the TOUCH button), the season's
-// postmark / word rises at the bottom beside the right-hand buttons (left of A B X Y, Start).
+// word rises at the bottom beside the right-hand buttons (left of A B X Y, Start).
 // Window pixels; the same sums as TouchControls::layout (landscape).
 struct PhoneSlots { QRectF top; qreal bottomRight = 0, bottom = 0; };
 PhoneSlots PhoneSlotsFor(int w, int h)
@@ -681,94 +606,11 @@ PhoneSlots PhoneSlotsFor(int w, int h)
     return s;
 }
 
-const qreal c_shadowOff = 10;   // how far a falling stamp's shadow lies (units)
 QColor KindColour(int kind, const QString& name)   // towns Amber, sea routes Blue, routes / ranches Green
 {
     if (kind == 0) return Duo::Amber;
     if (name == "Route 17" || name == "Route 21") return Duo::Blue;
     return Duo::Green;
-}
-
-// a fixed LCG (the same ink every time for a name)
-struct Lcg { u32 x; qreal next() { x = x * 1664525u + 1013904223u; return (x >> 8) / qreal(1 << 24); } };
-u32 HashOf(const QString& s) { u32 h = 2166136261u; for (QChar ch : s) { h ^= ch.unicode(); h *= 16777619u; } return h; }
-
-// Ink: knock speckles and a few pale patches out of a stamp's picture, so it reads as pressed
-// by hand (a touch uneven), not printed
-void InkUp(QImage& img, u32 seed, qreal px)
-{
-    QPainter q(&img);
-    q.setRenderHint(QPainter::Antialiasing);
-    q.setCompositionMode(QPainter::CompositionMode_DestinationOut);
-    q.setPen(Qt::NoPen);
-    Lcg r{seed | 1};
-    const int n = int(img.width() * img.height() / (px * px * 70));
-    for (int i = 0; i < n; i++)
-    {
-        const QPointF at(r.next() * img.width(), r.next() * img.height());
-        const qreal rad = px * (0.4 + 1.3 * r.next());
-        q.setBrush(QColor(0, 0, 0, int(140 + 115 * r.next())));
-        q.drawEllipse(at, rad, rad);
-    }
-    for (int i = 0; i < 4; i++)   // pale patches where the stamp met the paper less
-    {
-        const QPointF at(r.next() * img.width(), r.next() * img.height());
-        const qreal rad = img.height() * (0.25 + 0.35 * r.next());
-        QRadialGradient g(at, rad);
-        g.setColorAt(0, QColor(0, 0, 0, int(70 + 60 * r.next()))); g.setColorAt(1, QColor(0, 0, 0, 0));
-        q.setBrush(g);
-        q.drawEllipse(at, rad, rad);
-    }
-}
-
-// a shadow of a picture (its alpha in black)
-QImage ShadowOf(const QImage& img)
-{
-    QImage s = img;
-    QPainter q(&s);
-    q.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    q.fillRect(s.rect(), QColor(0, 0, 0));
-    return s;
-}
-
-// The thump: before `land` the stamp drops (1.7x -> 0.92x in `fall` s, fading in), then
-// squashes and settles to 1. Returns false while it hasn't started.
-struct Thump { qreal sx = 1, sy = 1, alpha = 1, drop = 0; bool on = false; };
-Thump ThumpAt(qreal e, qreal land, qreal fall = 0.13)
-{
-    Thump t;
-    if (e < land - fall) return t;
-    t.on = true;
-    if (e < land)
-    {
-        const qreal d = (e - (land - fall)) / fall;   // 0..1, accelerating
-        const qreal s = 1.7 - 0.78 * d * d;
-        t.sx = t.sy = s;
-        t.alpha = Clamp01(d * 1.6);
-        t.drop = 1 - d * d;
-        return t;
-    }
-    const qreal u = Clamp01((e - land) / 0.2);
-    const qreal base = 0.92 + 0.08 * EaseOut(u);
-    const qreal q = std::sin(u * 3.14159) * (1 - u) * 0.12;   // squash: wider and lower, then back
-    t.sx = base * (1 + q);
-    t.sy = base * (1 - q);
-    return t;
-}
-
-// the card's jolt from the stamps landing (decaying wobble): an offset in units and a turn in degrees
-void Jolt(qreal e, std::initializer_list<qreal> lands, qreal& dx, qreal& dy, qreal& rot)
-{
-    dx = dy = rot = 0;
-    for (qreal l : lands)
-    {
-        const qreal t = e - l;
-        if (t < 0 || t > 0.35) continue;
-        const qreal a = std::exp(-t * 14);
-        dx += 3.5 * a * std::sin(t * 75);
-        dy += 5.0 * a * std::abs(std::sin(t * 55 + 0.6));
-        rot += 0.7 * a * std::sin(t * 62 + 1.1);
-    }
 }
 
 // the logo's lettering (art/logo: pastel letters, an outline in a colour, the dark edge round
@@ -791,31 +633,6 @@ void PaintLettering(QPainter& p, const QPainterPath& path, qreal k, const QColor
     p.fillPath(path, fill);
     p.restore();
 }
-
-// a rectangle with round bites along its edges (a stamp / postcard's perforation)
-QPainterPath Perforated(const QRectF& r, qreal bite, qreal step)
-{
-    QPainterPath body;
-    body.addRect(r);
-    QPainterPath holes;
-    const int nx = std::max(2, int(r.width() / step)), ny = std::max(2, int(r.height() / step));
-    for (int i = 0; i <= nx; i++)
-    {
-        const qreal x = r.left() + r.width() * i / nx;
-        holes.addEllipse(QPointF(x, r.top()), bite, bite);
-        holes.addEllipse(QPointF(x, r.bottom()), bite, bite);
-    }
-    for (int i = 1; i < ny; i++)
-    {
-        const qreal y = r.top() + r.height() * i / ny;
-        holes.addEllipse(QPointF(r.left(), y), bite, bite);
-        holes.addEllipse(QPointF(r.right(), y), bite, bite);
-    }
-    return body.subtracted(holes);
-}
-
-const qreal StampLand = StampLandAt, MarkLand = MarkLandAt;   // the postcard: when the place stamp / the postmark hit the card
-const qreal NewAt = 1.3;                          // ... then the NEW line
 } // namespace
 
 const PlaceBanner::Lettered& PlaceBanner::lettered(const QPainter& p, const QString& text, const QFont& font, qreal k,
@@ -845,309 +662,7 @@ const PlaceBanner::Lettered& PlaceBanner::lettered(const QPainter& p, const QStr
     return letterCache.insert(key, L).value();
 }
 
-// The place stamp (a rubber stamp in the kind's colour: the kind's icon, the kind word over the
-// name, a double border; inked a touch unevenly). Cached per name / size / colour.
-const QImage& PlaceBanner::stampImage(const MenuStyle::Canvas& c, const QString& kindLine, const QString& name, const QColor& col, int kind, qreal nameSize) const
-{
-    const QString key = kindLine + "|" + name + "|" + col.name() + "|" + QString::number(c.k, 'f', 3) + "|" + QString::number(nameSize);
-    if (key == stampKey) return stampImg;
-    stampKey = key;
-    QPainter m;
-    QImage probe(1, 1, QImage::Format_ARGB32_Premultiplied);
-    m.begin(&probe);
-    SetFont(m, c, nameSize);
-    const QFont nameFont = m.font();
-    const qreal nameW = QFontMetricsF(nameFont).horizontalAdvance(name);
-    SetFont(m, c, 13, 3);
-    const QFont kindFont = m.font();
-    const qreal kindW = QFontMetricsF(kindFont).horizontalAdvance(kindLine);
-    m.end();
-    const qreal icon = c.u(nameSize * 0.95), pad = c.u(16);
-    const qreal w = pad + icon + c.u(14) + std::max(nameW, kindW) + pad + c.u(6);
-    const qreal h = c.u(18) + c.u(nameSize) + c.u(26);
-    QImage img(int(std::ceil(w)), int(std::ceil(h)), QImage::Format_ARGB32_Premultiplied);
-    img.fill(Qt::transparent);
-    QPainter q(&img);
-    q.setRenderHint(QPainter::Antialiasing);
-    q.setRenderHint(QPainter::TextAntialiasing, false);
-    const QRectF r = QRectF(img.rect()).adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2));
-    q.setBrush(Qt::NoBrush);
-    q.setPen(QPen(col, c.u(3.5)));
-    q.drawRoundedRect(r, c.u(10), c.u(10));
-    q.setPen(QPen(col, c.u(1.5)));
-    q.drawRoundedRect(r.adjusted(c.u(6), c.u(6), -c.u(6), -c.u(6)), c.u(6), c.u(6));
-    {
-        q.save();
-        q.translate(r.left() + pad, r.center().y() - icon / 2);
-        q.scale(icon / 24.0, icon / 24.0);
-        q.setPen(QPen(col, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        q.drawPath(KindIcon(kind));
-        q.restore();
-    }
-    const qreal tx = r.left() + pad + icon + c.u(14);
-    q.setFont(kindFont);
-    q.setPen(col);
-    q.drawText(QRectF(tx, r.top() + c.u(9), kindW + c.u(8), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, kindLine);
-    q.setFont(nameFont);
-    QFontMetricsF nfm(nameFont);
-    q.drawText(QPointF(tx, r.top() + c.u(26) + nfm.ascent() * (c.u(nameSize) / nfm.height())), name);
-    q.end();
-    InkUp(img, HashOf(name), std::max<qreal>(1, c.k));
-    stampShadow = ShadowOf(img);
-    stampImg = img;
-    return stampImg;
-}
-
-// The postmark: a round date stamp in the player's colour, FIRST VISIT round its ring, the
-// season's emblem and word (the weather's word where the zone has weather) in its middle
-const QImage& PlaceBanner::markImage(const MenuStyle::Canvas& c, const QString& word, const QColor& col, qreal diameter) const
-{
-    const QString key = word + "|" + col.name() + "|" + QString::number(c.k, 'f', 3) + "|" + QString::number(diameter) + "|" + QString::number(cur.season);
-    if (key == markKey) return markImg;
-    markKey = key;
-    const int s = int(std::ceil(c.u(diameter)));
-    QImage img(s, s, QImage::Format_ARGB32_Premultiplied);
-    img.fill(Qt::transparent);
-    QPainter q(&img);
-    q.setRenderHint(QPainter::Antialiasing);
-    q.setRenderHint(QPainter::TextAntialiasing, false);
-    const QPointF mid(s / 2.0, s / 2.0);
-    const qreal R = s / 2.0 - c.u(3);
-    q.setBrush(Alpha(Duo::Bg, 0.35));
-    q.setPen(QPen(col, c.u(3.5)));
-    q.drawEllipse(mid, R, R);
-    q.setBrush(Qt::NoBrush);
-    q.setPen(QPen(col, c.u(1.5)));
-    q.drawEllipse(mid, R - c.u(22), R - c.u(22));
-    // FIRST VISIT round the ring, letter by letter (two times, stars between)
-    SetFont(q, c, 13, 0);
-    QFontMetricsF fm(q.font());
-    const QString ring = QString::fromUtf8("FIRST VISIT ★ FIRST VISIT ★ ");
-    const qreal rr = R - c.u(11.5), circ = 2 * 3.14159265 * rr;
-    qreal total = 0;
-    for (QChar ch : ring) total += fm.horizontalAdvance(ch);
-    const qreal spread = circ / std::max<qreal>(1, total);
-    qreal along = 0;
-    q.setPen(col);
-    for (QChar ch : ring)
-    {
-        const qreal cw = fm.horizontalAdvance(ch);
-        const qreal ang = (along + cw / 2) * spread / rr - 3.14159265 / 2;
-        q.save();
-        q.translate(mid + QPointF(std::cos(ang) * rr, std::sin(ang) * rr));
-        q.rotate(ang * 180 / 3.14159265 + 90);
-        q.drawText(QPointF(-cw / 2, fm.ascent() / 2 - c.u(1)), QString(ch));
-        q.restore();
-        along += cw;
-    }
-    // the season's emblem over the word
-    {
-        q.save();
-        const qreal ik = c.u(30) / 24.0;
-        q.translate(mid.x() - 12 * ik, mid.y() - c.u(30));
-        q.scale(ik, ik);
-        q.setPen(QPen(col, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        q.setBrush((cur.season & 3) == 1 ? Alpha(col, 0.5) : QBrush(Qt::NoBrush));
-        q.drawPath(SeasonIcon(cur.season));
-        q.restore();
-    }
-    SetFont(q, c, 16, 2);
-    q.setPen(col);
-    q.drawText(QRectF(0, mid.y() + c.u(2), s, c.u(22)), Qt::AlignHCenter | Qt::AlignVCenter, word);
-    q.end();
-    InkUp(img, HashOf(word) ^ 0x9E3779B9u, std::max<qreal>(1, c.k));
-    markShadow = ShadowOf(img);
-    markImg = img;
-    return markImg;
-}
-
-// draws a stamp's picture centred at `at` with its thump (scale / squash), turned `rot` degrees,
-// its shadow lifted while it falls; then a faint ring going out from where it landed
-void PlaceBanner::drawStamp(QPainter& p, const QImage& img, const QImage& shadow, QPointF at, qreal rot, qreal e, qreal land, qreal k) const
-{
-    const Thump th = ThumpAt(e, land);
-    if (!th.on) return;
-    const qreal op = p.opacity();
-    p.save();
-    p.setRenderHint(QPainter::SmoothPixmapTransform);
-    // the shadow: off to the lower right while it's in the air, under it once it lands
-    {
-        p.save();
-        p.translate(at + QPointF(c_shadowOff * k * (0.2 + th.drop), c_shadowOff * k * (0.3 + 1.4 * th.drop)));
-        p.rotate(rot);
-        p.scale(th.sx * (1 + 0.1 * th.drop), th.sy * (1 + 0.1 * th.drop));
-        p.setOpacity(op * th.alpha * (0.18 + 0.22 * (1 - th.drop)) * (e < land ? 1 : std::max<qreal>(0, 1 - (e - land) * 3)));
-        p.drawImage(QPointF(-shadow.width() / 2.0, -shadow.height() / 2.0), shadow);
-        p.restore();
-    }
-    p.translate(at);
-    p.rotate(rot);
-    p.scale(th.sx, th.sy);
-    p.setOpacity(op * th.alpha * 0.94);
-    p.drawImage(QPointF(-img.width() / 2.0, -img.height() / 2.0), img);
-    p.restore();
-    const qreal t = e - land;   // the thud: a faint ring out from it
-    if (t > 0 && t < 0.3)
-    {
-        const qreal u = t / 0.3;
-        p.save();
-        p.setOpacity(op * 0.45 * (1 - u));
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(Duo::Pastel, 2 * k));
-        const qreal rx = img.width() * (0.55 + 0.25 * EaseOut(u)), ry = img.height() * (0.55 + 0.35 * EaseOut(u));
-        p.translate(at);
-        p.rotate(rot);
-        p.drawEllipse(QPointF(0, 0), rx, ry);
-        p.restore();
-    }
-}
-
-// ---- a first visit: the postcard (the lead's pick C, 2026-12-03) ---------------------------------
-// A tilted postcard with a perforated edge comes in (desk: up at the bottom right; phone: down
-// from the top beside L), then it gets stamped: the place's rubber stamp thumps onto it, then
-// the round FIRST VISIT postmark with the season (or the weather) thumps over its corner (phone:
-// at the bottom beside the right-hand buttons); each thump drops, squashes, jolts the card and
-// plays the Pokedex's stamp sound (update()). The NEW count stays on the card. A tap dismisses it.
-void PlaceBanner::paintPostcard(QPainter& p, int winW, int winH)
-{
-    const MenuStyle::Canvas c = MenuStyle::MakeCanvas(winW, winH, phone);
-    const MenuStyle::Theme t = MenuStyle::ForPlayer(rosa);
-    const qreal e = elapsed();
-    const int kindIcon = cur.kind == KTown ? 0 : cur.kind == KRoute ? 1 : cur.kind == KRanch ? 2 : 4;
-    const QColor accent = KindColour(cur.kind == KTown ? 0 : 1, cur.name);
-    const qreal in = EaseOut(e / ArriveIn), out = EaseIn((e - outAt) / ArriveOut);
-    const qreal shown = in * (1 - out);
-    if (shown <= 0) return;
-
-    // the stamp's words: the kind over the name ("ROUTE" / "20"; "CITY" / "ASPERTIA")
-    QString big = cur.name, kind = cur.kindWord.toUpper();
-    if (SeaRoute(cur.name)) kind = "SEA ROUTE";
-    if (!cur.kindWord.isEmpty())
-    {
-        if (big.startsWith(cur.kindWord + " ")) big = big.mid(cur.kindWord.size() + 1);
-        else if (big.endsWith(" " + cur.kindWord)) big.chop(cur.kindWord.size() + 1);
-    }
-    if (big.trimmed().isEmpty()) big = cur.name;
-    if (kind.isEmpty()) kind = "UNOVA";
-    const QString markWord = cur.weather ? WeatherWord(cur.weather).toUpper() : QString(SeasonWords[cur.season & 3]).toUpper();
-
-    // sizes: the stamp decides the card's width
-    const qreal nameSize = phone ? 28 : 36;
-    const QImage& stamp = stampImage(c, kind + "  ·  UNOVA", big, accent, kindIcon, nameSize);
-    const QImage& mark = markImage(c, markWord, t.you, phone ? 112 : 132);
-    const qreal newH = cur.fresh > 0 ? c.u(phone ? 34 : 38) : 0;
-    qreal cw = stamp.width() + c.u(phone ? 56 : 90), ch = stamp.height() + c.u(phone ? 52 : 60) + newH;
-    QRectF card;
-    QPointF markAt;
-    qreal markRot = 11;
-    if (phone)
-    {
-        const PhoneSlots s = PhoneSlotsFor(winW, winH);
-        cw = std::min(cw, s.top.width());
-        card = QRectF(s.top.left(), s.top.top() + c.u(4), cw, ch);
-        const qreal md = mark.width();
-        markAt = QPointF(s.bottomRight - md / 2, s.bottom - md / 2);
-        markRot = -10;
-    }
-    else
-    {
-        card = QRectF(c.area.right() - c.u(150) - cw, c.area.bottom() - c.u(36) - ch, cw, ch);
-        markAt = QPointF(card.right() - c.u(6), card.top() + c.u(10));
-    }
-    // motion: desk = up from below + fading in; phone = down from the top. Out: back the same way.
-    qreal jx, jy, jr;
-    Jolt(e, {StampLand, MarkLand}, jx, jy, jr);
-    const QPointF slide = phone ? QPointF(0, -(card.bottom() + c.u(10)) * (1 - in) - c.u(30) * out)
-                                : QPointF(0, c.u(70) * (1 - in) + c.u(40) * out);
-    const qreal op = p.opacity();
-    p.save();
-    p.setOpacity(op * Clamp01(shown * 1.3));
-    p.translate(slide + QPointF(c.u(jx), c.u(jy)));
-    p.translate(card.center());
-    p.rotate((phone ? -2.0 : -3.0) + jr);
-    p.translate(-card.center());
-
-    // the paper: perforated, a drop shadow
-    const QPainterPath paper = Perforated(card, c.u(5), c.u(14));
-    p.setPen(Qt::NoPen);
-    p.fillPath(paper.translated(c.u(6), c.u(9)), QColor(0, 0, 0, 105));
-    p.fillPath(paper, Alpha(Duo::Panel, 0.97));
-    const QRectF inner = card.adjusted(c.u(11), c.u(11), -c.u(11), -c.u(11));
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(Duo::Line, c.u(2)));
-    p.drawRoundedRect(inner, c.u(4), c.u(4));
-    {   // Duotone's blue-to-pink line along the inner top
-        QLinearGradient g(inner.left(), 0, inner.right(), 0);
-        g.setColorAt(0, Duo::Blue); g.setColorAt(1, Duo::Pink);
-        p.fillRect(QRectF(inner.left() + c.u(1), inner.top() + c.u(1), inner.width() - c.u(2), c.u(4)), g);
-    }
-    // a postcard's address lines (faint, right half), under where the stamp lands
-    p.setPen(QPen(Alpha(Duo::Line, 0.9), c.u(1.5)));
-    for (int i = 0; i < 3; i++)
-    {
-        const qreal y = inner.top() + c.u(26) + i * (inner.height() - newH - c.u(30)) / 3.2 + c.u(18);
-        p.drawLine(QPointF(inner.center().x() + c.u(10), y), QPointF(inner.right() - c.u(14), y));
-    }
-    // the place stamp
-    const QPointF stampAt(inner.left() + c.u(phone ? 8 : 14) + stamp.width() / 2.0, inner.top() + c.u(10) + (inner.height() - newH) / 2.0);
-    drawStamp(p, stamp, stampShadow, stampAt, phone ? -2.0 : -4.0, e, StampLand, c.k);
-    stampRect = QRectF(stampAt.x() - stamp.width() / 2.0, stampAt.y() - stamp.height() / 2.0, stamp.width(), stamp.height());
-    stampsLanded = (e >= StampLand) + (e >= MarkLand);
-    // the NEW line along the bottom
-    QRectF nr;
-    if (cur.fresh > 0)
-    {
-        const qreal na = EaseOut((e - NewAt) / 0.3);
-        nr = QRectF(inner.left() + c.u(12), inner.bottom() - newH, inner.width() - c.u(24), newH - c.u(6));
-        p.save();
-        p.setOpacity(p.opacity() * na);
-        p.translate(0, c.u(6) * (1 - na));
-        SetFont(p, c, 12, 1);
-        const qreal tagW = QFontMetricsF(p.font()).horizontalAdvance("NEW") + c.u(12);
-        const QRectF tag(nr.left(), nr.center().y() - c.u(9), tagW, c.u(18));
-        p.setPen(Qt::NoPen);
-        p.setBrush(t.you);
-        p.drawRoundedRect(tag, c.u(8), c.u(8));
-        p.setPen(Duo::Bg);
-        p.drawText(tag, Qt::AlignCenter, "NEW");
-        SetFont(p, c, 16);
-        const QString line = phone ? QString("%1 to find · tap").arg(cur.fresh) : QString("%1 Pokémon to find here").arg(cur.fresh);
-        p.setPen(Duo::Text);
-        const qreal lw = QFontMetricsF(p.font()).horizontalAdvance(line);
-        p.drawText(QRectF(tag.right() + c.u(10), nr.top(), lw + c.u(4), nr.height()), Qt::AlignLeft | Qt::AlignVCenter, line);
-        if (!phone)
-        {
-            const QRectF kb(tag.right() + c.u(20) + lw, nr.center().y() - c.u(10), c.u(20), c.u(20));
-            p.setPen(QPen(Duo::Line, std::max<qreal>(1, c.u(1))));
-            p.setBrush(Duo::Card2);
-            p.drawRoundedRect(kb, c.u(6), c.u(6));
-            p.setPen(Duo::Text);
-            p.drawText(kb, Qt::AlignCenter, "P");
-        }
-        p.restore();
-    }
-    // the postmark over the card's corner (desk; it jolts with the card)
-    if (!phone) drawStamp(p, mark, markShadow, markAt, markRot, e, MarkLand, c.k);
-    // where it all is in the window (taps / tests): the card's box as turned
-    const QTransform tf = p.transform();
-    bandRect = tf.mapRect(card);
-    tierRect = cur.fresh > 0 ? tf.mapRect(nr) : QRectF();
-    if (!phone) seasonBandRect = tf.mapRect(QRectF(markAt.x() - mark.width() / 2.0, markAt.y() - mark.height() / 2.0, mark.width(), mark.height()));
-    p.restore();
-    // a phone's postmark: on its own at the bottom, beside the right-hand buttons (rising a little)
-    if (phone)
-    {
-        p.save();
-        p.setOpacity(op * (1 - out));
-        p.translate(0, c.u(20) * out);
-        drawStamp(p, mark, markShadow, markAt, markRot, e, MarkLand, c.k);
-        seasonBandRect = QRectF(markAt.x() - mark.width() / 2.0, markAt.y() - mark.height() / 2.0, mark.width(), mark.height());
-        p.restore();
-    }
-    p.setOpacity(op);
-}
-
-// ---- a later visit: the logo lettering (the lead's pick B, 2026-12-03) --------------------------
+// ---- every route / town / ranch: the logo lettering (the lead's pick B, 2026-12-03) -------------
 // No box: the name in the Duotone logo's lettering (pastel, an outline in the kind's colour, the
 // dark edge, a drop shadow) over a soft dark veil, the kind line over it, Duotone's blue-to-pink
 // line drawn in under it with a spark at its tip, and a reminder of how the player is doing
@@ -1404,23 +919,6 @@ void PlaceBanner::paintLettering(QPainter& p, int winW, int winH)
         p.restore();
     }
     p.setOpacity(op);
-}
-
-bool PlaceBanner::hitCard(int x, int y) const
-{
-    return cur.valid && !holding && cur.arrival && !bandRect.isEmpty() && bandRect.contains(x, y) && !(cur.fresh > 0 && hitTier(x, y));
-}
-
-void PlaceBanner::dismissCard()
-{
-    if (cur.valid && cur.arrival) outAt = std::min(outAt, std::max<qreal>(ArriveIn, elapsed()));
-}
-
-std::vector<std::pair<std::string, float>> PlaceBanner::takeSounds()
-{
-    std::vector<std::pair<std::string, float>> s;
-    s.swap(sounds);
-    return s;
 }
 
 namespace
@@ -1964,7 +1462,7 @@ void PlaceBanner::paintToast(QPainter& p, int winW, int winH)
 
 bool PlaceBanner::hitTier(int x, int y) const
 {
-    return cur.valid && !holding && cur.fresh > 0 && !tierRect.isEmpty() && tierRect.adjusted(-6, -6, 6, 6).contains(x, y);
+    return cur.valid && cur.fresh > 0 && !tierRect.isEmpty() && tierRect.adjusted(-6, -6, 6, 6).contains(x, y);
 }
 
 QJsonObject PlaceBanner::state() const
@@ -1974,25 +1472,21 @@ QJsonObject PlaceBanner::state() const
                   {"hiding", hidingSet}, {"shown", cur.valid}, {"zone", cur.zone}, {"name", cur.name},
                   {"kind", cur.kindWord}, {"dungeon", cur.valid && cur.kind == KDungeon}, {"season", cur.season},
                   {"weather", cur.weather}, {"fresh", cur.fresh}, {"partner", cur.partner},
-                  {"elapsed", cur.valid ? elapsed() : -1.0}, {"count", shownCount}, {"tier", rect(holding ? QRectF() : tierRect)},
-                  {"band", rect(holding ? QRectF() : bandRect)}, {"season_band", rect(holding ? QRectF() : seasonBandRect)}, {"window", QJsonArray{lastW, lastH}},
+                  {"elapsed", cur.valid ? elapsed() : -1.0}, {"count", shownCount}, {"tier", rect(tierRect)},
+                  {"band", rect(bandRect)}, {"season_band", rect(seasonBandRect)}, {"window", QJsonArray{lastW, lastH}},
                   {"season_card", seasonShown}, {"season_card_season", seasonCardSeason},
                   {"season_card_elapsed", seasonShown ? seasonClock.elapsed() / 1000.0 : -1.0},
                   {"season_card_forced", seasonShown && seasonForced}, {"season_card_hold", seasonShown && seasonOutAt > 1e8},
                   {"season_particles", seasonShown ? seasonParticles : 0},
                   {"season_effect", SeasonEffect[seasonCardSeason & 3]},
-                  {"arrival", cur.valid && cur.arrival}, {"arrival_count", arrivalCount}, {"style", !cur.valid ? "" : cur.kind == KDungeon ? "dungeon" : cur.arrival ? "postcard" : "lettering"},
+                  {"style", !cur.valid ? "" : cur.kind == KDungeon ? "dungeon" : "lettering"},
                   {"stats", QJsonArray{cur.kinds, cur.seenN, cur.caughtN, cur.fresh}}, {"dex_read", cur.dexRead},
-                  {"stamps", cur.valid && cur.arrival ? stampsLanded : 0}, {"stamp", rect(stampRect)}, {"stamp_sounds", stampSounds},
-                  {"pending_arrival", QString::fromStdString(pendingArrival)},
                   {"toast", toastClock.isValid()}, {"toast_text", toastName + " -> " + toastPlace}, {"toast_count", toastCount},
                   {"phone", phone}, {"rosa", rosa}, {"own", ownTrigger}, {"names_hidden", namesHidden}, {"hidden_frames", hiddenFrames},
-                  {"held", cur.valid && holding}, {"held_count", holdCount}, {"cut_for_choice", cutForChoice},
-                  {"deferred", deferred.valid}, {"replay_count", replayCount},
-                  {"paint_ms", QJsonObject{{"postcard", paintN[0] ? paintSum[0] / paintN[0] : 0.0}, {"lettering", paintN[1] ? paintSum[1] / paintN[1] : 0.0},
-                                          {"season", paintN[2] ? paintSum[2] / paintN[2] : 0.0}, {"dungeon", paintN[3] ? paintSum[3] / paintN[3] : 0.0},
-                                          {"lettering_max", paintMax[1]}, {"season_max", paintMax[2]}, {"postcard_max", paintMax[0]},
-                                          {"n", QJsonArray{paintN[0], paintN[1], paintN[2], paintN[3]}},
+                  {"cut_for_choice", cutForChoice},
+                  {"paint_ms", QJsonObject{{"lettering", avgPaint(PaintedLettering)}, {"season", avgPaint(PaintedSeason)}, {"dungeon", avgPaint(PaintedDungeon)},
+                                          {"lettering_max", paintMax[PaintedLettering]}, {"season_max", paintMax[PaintedSeason]},
+                                          {"n", QJsonArray{paintN[PaintedLettering], paintN[PaintedSeason], paintN[PaintedDungeon]}},
                                           {"season_parts", [this] {   // per season: average ms of backdrop, back particles, card, front particles
                                                QJsonArray a;
                                                for (int s = 0; s < 4; s++)

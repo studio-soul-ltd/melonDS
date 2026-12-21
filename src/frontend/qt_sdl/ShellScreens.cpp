@@ -74,7 +74,7 @@ void PlaceBannerScreen::paint(QPainter& p, const AppView& v) { banner.paint(p, v
 bool PlaceBannerScreen::wantsPoint(QPoint at) const
 {
     const bool field = host.game().field;
-    return (field && banner.hitTier(at.x(), at.y())) || (field && banner.hitCard(at.x(), at.y())) || banner.seasonCardUp();
+    return (field && banner.hitTier(at.x(), at.y())) || banner.seasonCardUp();
 }
 
 bool PlaceBannerScreen::press(QPoint at)
@@ -83,7 +83,6 @@ bool PlaceBannerScreen::press(QPoint at)
     // the season card: a tap anywhere moves on (A on a phone sits under it)
     if (banner.seasonCardUp()) { banner.dismissSeason(); host.redraw(); return true; }
     if (field && banner.hitTier(at.x(), at.y())) { routeDex.requestToggle(); return true; }   // the NEW tier
-    if (field && banner.hitCard(at.x(), at.y())) { banner.dismissCard(); host.redraw(); return true; }   // the arrival card goes
     return false;
 }
 
