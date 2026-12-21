@@ -384,6 +384,13 @@ inline float PadFlat(float v, float flat)
     return std::fabs(v) <= flat ? 0.f : std::fmax(-1.f, std::fmin(1.f, v));
 }
 
+// shortens the vector (dx, dy) to `max` when it is longer, keeping its direction
+inline void ClampLength(float& dx, float& dy, float max)
+{
+    const float d = std::sqrt(dx * dx + dy * dy);
+    if (d > max) { dx *= max / d; dy *= max / d; }
+}
+
 
 // ---- the on-screen stick (phone; TouchControls draws it, ScreenPanel feeds it fingers) --------
 //
@@ -406,7 +413,10 @@ struct TouchStick
 
     bool active = false;
     int finger = -1;
-    float ox = 0, oy = 0;       // centre for the maths (window units)
+    float r = 0;                // the radius (window units)
+    float hx = 0, hy = 0;       // home
+    float leash = 0;            // how far the centre may be from home (0: fixed)
+    float ox = 0, oy = 0;       // centre for the maths
     float bx = 0, by = 0;       // centre as drawn
     float x = 0, y = 0;         // the value
 
@@ -417,25 +427,25 @@ struct TouchStick
     {
         active = true;
         finger = id;
-        ox = bx = homeX; oy = by = homeY;
+        r = radius;
+        hx = ox = bx = homeX; hy = oy = by = homeY;
+        leash = floating ? HomeLeash * radius : 0;
         if (floating)
         {
             float dx = px - homeX, dy = py - homeY;
-            const float d = std::sqrt(dx * dx + dy * dy), leash = HomeLeash * radius;
-            if (d > leash) { dx *= leash / d; dy *= leash / d; }
+            ClampLength(dx, dy, leash);
             ox += dx; oy += dy;
             bx = std::fmin(std::fmax(ox, minX), std::fmax(minX, maxX));
             by = std::fmin(std::fmax(oy, minY), std::fmax(minY, maxY));
         }
-        move(px, py, radius);
+        move(px, py);
     }
-    void move(float px, float py, float radius)
+    void move(float px, float py)
     {
-        if (!active || radius <= 0) return;
+        if (!active || r <= 0) return;
         float dx = px - ox, dy = py - oy;
-        const float d = std::sqrt(dx * dx + dy * dy);
-        if (d > radius) { dx *= radius / d; dy *= radius / d; }
-        x = dx / radius; y = dy / radius;
+        ClampLength(dx, dy, r);
+        x = dx / r; y = dy / r;
     }
     void end() { active = false; finger = -1; x = y = 0; }
 };

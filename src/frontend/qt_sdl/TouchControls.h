@@ -47,7 +47,7 @@ public:
     // a finger landing at `pt` takes the stick (the left area when floating, the base when fixed)
     bool stickZone(QPointF pt, int w, int h) const;
     void stickStart(int finger, QPointF pt, int w, int h);
-    void stickMove(QPointF pt, int w, int h);
+    void stickMove(QPointF pt);
     static void StickEnd();
     static const IronStick::TouchStick& Stick();
 

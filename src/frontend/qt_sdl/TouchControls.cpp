@@ -400,9 +400,9 @@ void TouchControls::stickStart(int finger, QPointF pt, int w, int h)
                   float(minX), float(minY), float(maxX), float(maxY));
 }
 
-void TouchControls::stickMove(QPointF pt, int w, int h)
+void TouchControls::stickMove(QPointF pt)
 {
-    g_stick.move(float(pt.x()), float(pt.y()), float(layout(w, h).dpadR));
+    g_stick.move(float(pt.x()), float(pt.y()));
 }
 
 void TouchControls::StickEnd() { g_stick.end(); }
