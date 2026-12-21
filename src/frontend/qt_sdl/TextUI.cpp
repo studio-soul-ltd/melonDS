@@ -932,7 +932,7 @@ void TextUI::frame(NDS* nds, bool enabled)
         shopOpenerNow = enabled && opener;
         shopTalkNow = enabled && !s.intro.valid && !s.starter.valid && !s.naming.valid && (shopTalkExt || shopOpenerNow);
     }
-    if (enabled && !s.intro.valid && !s.starter.valid)   // the field popups (FieldPopups.h): items got, the heal
+    if (enabled && !s.intro.valid && !s.starter.valid)   // the field popups (FieldPopups.h): items got, the Pocket note
     {
         FieldPopups::FrameIn in;
         for (const Message& m : s.messages)
@@ -2411,7 +2411,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     const bool duoPopups = fieldPopups.on() && !state.intro.valid && !state.starter.valid && !state.bag.valid
                            && !(state.shop.valid && state.shopList.valid);
     popupCardRect = QRectF();
-    if (duoPopups)   // the item card, the heal note (FieldPopups.h)
+    if (duoPopups)   // the item card, the Pocket note (FieldPopups.h)
         popupCardRect = fieldPopups.paintCards(p, QRectF(0, 0, winW, winH), QSizeF(paintW, paintH), messageRects,
                                [](int item) { return GameData::ItemIcon(item); },
                                [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); });

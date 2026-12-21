@@ -126,7 +126,7 @@ public:
     bool tapAnywhere();                   // A when a message is waiting (no menu, shop or bag up)
     QString dialogue();                   // the message(s) on the screen now as plain text (the event editor's debug mode)
     QStringList menuRows();               // the menu's rows now (choices, Yes / No)
-    // the field popups (FieldPopups.h): Yes / No, lists, the item card, the heal note in the
+    // the field popups (FieldPopups.h): Yes / No, lists, the item card, the Pocket note in the
     // Duotone look; playerState = the zone mailbox's (set each frame before frame())
     FieldPopups& popups() { return fieldPopups; }
     // state.popups: FieldPopups::state() + card_rect (the item card in window pixels, last paint)
