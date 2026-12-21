@@ -129,15 +129,16 @@ void testKinds()
     same(ReportKind::FromFolderName("20261214-231502-manual"), "manual", "a manual report");
     same(ReportKind::FromFolderName("2026121-231502-app-crash"), "", "not a stamp");
     same(ReportKind::FromFolderName("notes"), "", "not a report");
-    check(ReportKind::IsCrashFolder("android-memory") && !ReportKind::IsCrashFolder("manual")
-              && !ReportKind::IsCrashFolder("screen"),
+    check(ReportKind::FoldersOf("android-memory") == ReportKind::Folders::Crash
+              && ReportKind::FoldersOf("manual") != ReportKind::Folders::Crash
+              && ReportKind::FoldersOf("screen") != ReportKind::Folders::Crash,
           "which folders are crash folders");
     same(ReportKind::FolderName("20261214-231502", "crash", 3), "20261214-231502-crash-3", "a folder's name");
     same(ReportKind::Describe("app-gone"), "Duotone closed unexpectedly last time.", "a kind's sentence");
     same(ReportKind::Describe("nonsense"), "Something went wrong.", "an unknown kind's sentence");
     // the player's own report (the Debug corner): its folder's kind, never pruned, its own page words
     same(ReportKind::FromFolderName("20261221-140000-bug"), "bug", "a bug report's folder");
-    check(!ReportKind::IsCrashFolder(ReportKind::Bug), "a bug report isn't a crash folder");
+    check(ReportKind::FoldersOf(ReportKind::Bug) != ReportKind::Folders::Crash, "a bug report isn't a crash folder");
     same(ReportKind::Title(ReportKind::Bug), "Send a bug report", "a bug report's title");
     same(ReportKind::Title(ReportKind::AppCrash), "Something went wrong", "a crash's title");
     check(ReportKind::Question(ReportKind::Bug) != ReportKind::Question(ReportKind::AppCrash), "a bug report asks its own question");

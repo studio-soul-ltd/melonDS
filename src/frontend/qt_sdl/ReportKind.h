@@ -46,8 +46,6 @@ std::string Example(const std::string& kind);
 bool AskedFor(const std::string& kind);
 // The folders `kind`'s are pruned with
 Folders FoldersOf(const std::string& kind);
-// A crash folder's kind (FoldersOf: Crash)
-bool IsCrashFolder(const std::string& kind);
 // The kind in a report folder's name, <yyyymmdd>-<hhmmss>-<kind>[-<n>] ("" when it isn't one).
 std::string FromFolderName(const std::string& name);
 // A report folder's name for `kind` made at `stamp` (<yyyymmdd>-<hhmmss>), the n-th of that second.

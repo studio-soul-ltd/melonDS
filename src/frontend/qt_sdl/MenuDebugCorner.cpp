@@ -82,7 +82,7 @@ void MenuDebugCorner::paint(QPainter& p, const Canvas& c, const Theme& t, qreal 
     // lift() reads the card and rows only while the menu is open)
     button = b;
     card = cardR;
-    ready = slide >= 1;
+    ready = slide >= 1 - 0.001;   // (the menus stop sliding within 0.001: MenuScreens' animating)
     for (int i = 0; i < RowCount; i++) rows[i] = rowR[i];
 }
 
@@ -151,7 +151,7 @@ QJsonObject MenuDebugCorner::state() const
 {
     QJsonArray rs;
     for (int i = 0; i < RowCount; i++) rs.append(QJsonObject{{"key", Rows[i].key}, {"label", Rows[i].label}, {"rect", MenuGadgets::RectJson(rows[i])}});
-    return QJsonObject{{"button", MenuGadgets::RectJson(button)}, {"open", open}, {"focus", focus}, {"pad_shown", padShown},
+    return QJsonObject{{"button", MenuGadgets::RectJson(button)}, {"open", open}, {"focus", focus}, {"pad_shown", padShown}, {"ready", ready},
                        {"card", MenuGadgets::RectJson(card)}, {"rows", rs}};
 }
 

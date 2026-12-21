@@ -97,11 +97,6 @@ Folders FoldersOf(const std::string& kind)
     return i ? i->folders : Folders::None;
 }
 
-bool IsCrashFolder(const std::string& kind)
-{
-    return FoldersOf(kind) == Folders::Crash;
-}
-
 std::string FromFolderName(const std::string& name)
 {
     if (!isStamp(name)) return "";

@@ -1180,12 +1180,8 @@ void AppShell::saveBattleLog()
 // The Debug corner's Send a bug report: today's debug report, then the report page asking what went
 // wrong (CrashGuard::Show: queued to the GUI; the page pauses the game; nothing is left pending, as
 // the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
-// says so and no report is made. The newest KeptBugReports bug reports stay on the device (a
-// report made then not sent is left behind: 1-2 MB each). Mutex held.
-namespace
-{
-constexpr std::size_t KeptBugReports = 5;   // (as the crash folders: DeadRuns' Settings::keep)
-}
+// says so and no report is made. The newest DeadRuns::KeptBugReports bug reports stay on the
+// device. Mutex held.
 
 void AppShell::sendBugReport()
 {
@@ -1204,7 +1200,7 @@ void AppShell::sendBugReport()
         stateVersion++;
         return;
     }
-    DeadRuns::Prune(std::filesystem::path(dir).parent_path(), KeptBugReports, ReportKind::Folders::Bug);
+    DeadRuns::Prune(std::filesystem::path(dir).parent_path(), DeadRuns::KeptBugReports, ReportKind::Folders::Bug);
     CrashGuard::Show(dir, ReportKind::Bug);
 }
 

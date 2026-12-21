@@ -17,8 +17,8 @@
     counts a send itself when the service has it. The Debug corner asks MaySend first, so it makes
     no report the sender would refuse. The file is read and written on the GUI thread (send,
     answered) and read on the emulator thread (MaySend from the shell): a read racing a write sees
-    the old count or the new, never more harm than one send early or late. The service has its own limit by network address
-    (Duotone's tools/reports/), the one a sender who isn't this app meets.
+    the old count or the new, never more harm than one send early or late. The service has its own
+    limit by network address (Duotone's tools/reports/), the one a sender who isn't this app meets.
 
     One try ends after 45 s however slowly it moves (card 0jvmiu0o F1); two tries at most.
 
