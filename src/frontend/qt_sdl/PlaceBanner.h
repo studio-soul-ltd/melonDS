@@ -7,13 +7,14 @@
     picks from build/mockups/arrival/arrival_sheet.png):
       - every route / town / ranch, the first visit too = the LETTERING (B, paintLettering; the
         first visit's postcard with its stamps was removed 2026-12-21, Playwright): no box, the
-        name in the Duotone logo's lettering (pastel, the kind's colour as outline, the dark edge, a drop shadow) on
-        a soft veil, the kind line over it, the blue-to-pink line drawn in with a spark at its
-        tip, and a reminder pill "Seen 7 of 12 · Caught 3" (+ NEW n) from RouteDex::areaStats
-        (the area's kinds this season, locked shaking grass left out, against the Pokedex in
-        RAM: our record 1, else the game's arrays); the season lettered at the right (phone: the
-        name at the top beside L, the season at the bottom beside the right-hand buttons).
-        Out at 3.0 s. The pill / the NEW line (tierRect) opens the route Pokedex (P on a desk).
+        name in the Duotone logo's lettering (pastel, the kind's colour as outline, the dark
+        edge, a drop shadow) on a soft veil, the kind line over it, the blue-to-pink line drawn
+        in with a spark at its tip, and a reminder pill "Seen 7 of 12 · Caught 3" (+ NEW n) from
+        RouteDex::areaStats (the area's kinds this season, locked shaking grass left out,
+        against the Pokedex in RAM: our record 1, else the game's arrays); the season lettered
+        at the right (phone: the name at the top beside L, the season at the bottom beside the
+        right-hand buttons). Out at 3.0 s. The pill / the NEW line (tierRect) opens the route
+        Pokedex (P on a desk).
         A choice that takes input (Frame::choiceUp) cuts it: ours never covers one.
     Generated dungeons (Floccesy Woods, the Rift Grotto) keep their centred title card. In co-op
     a small toast when the partner reaches another place on their own (at most once every 10 s).
