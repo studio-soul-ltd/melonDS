@@ -201,6 +201,10 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
             menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
         }
+        {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
+            const IronObjects::Save s = objects.save();
+            menus.setSaveLights({s.known, s.progress});
+        }
         menus.setTopAspect(topAspectShown);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;
         if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlay) touchToggleReq = true;   // the game's own screen for an entry

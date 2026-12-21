@@ -62,19 +62,17 @@ namespace
 {
 
 bool g_saveWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_SAVE");
-// the Save question beside the player (a speech bubble over their head, the ring round their feet:
-// the lead's concept C, 2026-12-03); off = the side panel (IRON_SAVE_PANEL=1, menu_act save_style)
+// the Save question beside the player (a speech bubble over their head: the lead's concept C,
+// 2026-12-03; the ring of lights round their feet is the game's own since 2026-12-21); off = the
+// side panel (IRON_SAVE_PANEL=1, menu_act save_style)
 bool g_saveBubble = !qEnvironmentVariableIsSet("IRON_SAVE_PANEL");
 
 // The game's asynchronous save (ARM9; the save control *0x2140F60, docs/MENUS.md "Save beside the
 // player"): its writer's work = save control +0x10; +0x18 u8 the writer's step (0-11), +0x14 u32
 // the block it is at, +0x2C -> the save's layout, whose +4 = the number of blocks (73; read by
-// ARM9 0x203C3DC; +0xC is the save's size). 0x203AECC is the poll GameData_PollSave calls. Seen
-// 2026-12-03 (a whole save traced, menu_beside.py prints it): step 0, then step 1 once per block
-// 0 .. 72 (~1.5 frames each, faster at the end: the blocks are prepared), then the write: step 2,
-// steps 3 / 4 taking turns over the blocks that are written (27 .. 42 on a new game), steps 5 .. 10
-// (the footer), and the same again for the second copy (step 2 .. 10), then 11 = done. Progress =
-// the first part's blocks (55 %), then each copy's steps (2 .. 10, 3 / 4 refined by the block).
+// ARM9 0x203C3DC; +0xC is the save's size). Only traced here, for the tests (state "writer"): the
+// progress the bar shows is the game's own (MenuHost::saveLights: Duotone's save_progress.h works
+// it out from the same writer, and the ring of lights at the feet the game draws shows it).
 const u32 SaveControlPtr = 0x02140F60;
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
@@ -110,7 +108,7 @@ public:
                 d.party.push_back(g.egg ? 0 : g.species);
         }
         if (!r.d32(SaveData::OffGameData)) return false;
-        // the game's save writer, while it saves (the ring's progress)
+        // the game's save writer, while it saves (traced for the tests)
         d.wStep = -1;
         if (u32 sc = r.rd32(SaveControlPtr); MenuReader::ram(sc))
             if (u32 w = r.rd32(sc + 0x10); MenuReader::ram(w))
@@ -128,28 +126,7 @@ public:
             if (!wasSaving) trace.clear();
             if (trace.size() < 400 && (trace.empty() || trace.back().step != d.wStep || trace.back().block != d.wBlock))
                 trace.push_back({int(d.frames), d.wStep, d.wBlock, d.wBlocks});
-            // the writer's place (see SaveControlPtr): never back, so a step the game repeats doesn't
-            // make the ring go round again
-            if ((d.phase == PhaseSaving || d.phase == PhaseStarting || d.phase == PhaseSaved) && d.wBlocks > 0 && d.wBlocks < 256 && d.wStep >= 0 && d.wStep <= 11 && (writerStarted || d.wStep <= 1))
-            {
-                // (the writer keeps the last save's step 11 until this one starts: only from its
-                // step 0 / 1 on is it this save's; a second save in a session jumped to "done")
-                if (d.wStep <= 1) writerStarted = true;
-                if (d.wStep == 2 && lastWStep >= 5 && lastWStep <= 10) writerPass = std::min(1, writerPass + 1);   // (the second copy)
-                lastWStep = d.wStep;
-                const qreal blocks = std::clamp<qreal>(qreal(d.wBlock) / d.wBlocks, 0, 1);
-                qreal f = 0;
-                if (d.wStep == 1) f = 0.55 * blocks;
-                else if (d.wStep >= 2 && d.wStep <= 10)
-                {
-                    const qreal sub = d.wStep <= 4 ? (d.wStep == 2 ? 0.0 : 0.15 + 0.35 * blocks) : 0.5 + 0.5 * (d.wStep - 5) / 5.0;
-                    f = 0.55 + 0.45 * (writerPass + std::clamp<qreal>(sub, 0, 1)) / 2;
-                }
-                else if (d.wStep == 11) f = 1;
-                writerProgress = std::max(writerProgress, f);
-            }
         }
-        else if (d.phase == PhaseConfirm) { writerProgress = 0; writerPass = 0; lastWStep = -1; writerStarted = false; }
         // the player's picture for the bubble: the game's own intro art, once per ROM (as the card's)
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
             if (cart->GetROM() != artRom)
@@ -183,7 +160,6 @@ public:
         openedAt = QDateTime::currentMSecsSinceEpoch();
         bubbleUp = false;
         savingAt = savedAtMs = 0;
-        writerProgress = 0;
     }
 
     // stays drawn while the game's own save runs (its windows, the write, "saved")
@@ -415,9 +391,9 @@ public:
                            {"save", RectJson(saveRect)}, {"cancel", RectJson(cancelRect)}, {"close", RectJson(closeRect)},
                            {"panel", RectJson(panelRect)}, {"message", message}, {"style", g_saveBubble ? "bubble" : "panel"},
                            {"bubble", RectJson(bubbleRect)}, {"tail", QJsonArray{int(tailAt.x()), int(tailAt.y())}},
-                           {"head", QJsonArray{int(headAt.x()), int(headAt.y())}}, {"head_f", QJsonArray{headAt.x(), headAt.y()}}, {"ring_lit", ringLit}, {"ring_dots", RingDots},
-                           {"progress", shownProgress}, {"writer_progress", writerProgress}, {"writer", writerJson()},
-                           {"sparkles", sparkling}, {"pocket_note", pocketNoteJson()}};
+                           {"head", QJsonArray{int(headAt.x()), int(headAt.y())}}, {"head_f", QJsonArray{headAt.x(), headAt.y()}},
+                           {"progress", shownProgress}, {"game_progress", lights.known ? QJsonValue(lights.progress) : QJsonValue()},
+                           {"writer", writerJson()}, {"pocket_note", pocketNoteJson()}};
     }
 
     // menu_act: {"act": "save"}, {"act": "cancel"}
@@ -433,8 +409,10 @@ public:
 
     // The Save question beside the player (concept C, build/mockups/D/C-beside-player.html): a
     // speech bubble over the player's head (MenuHost::playerHead: the co-op name tag's mapping) with
-    // their portrait, "Save here?" and Save / No; while the game saves, a ring of lights round their
-    // feet lights up with the game's own writer (writerProgress), then "Saved!" with sparkles.
+    // their portrait, "Save here?" and Save / No; while the game saves, "Saving..." with the bar and
+    // the portrait's ring filling with the game's progress (MenuHost::saveLights), then "Saved!".
+    // (The ring of lights round the feet is the game's own since 2026-12-21: Duotone's
+    // src/code/field/save_lights.cpp draws it in the field's 3D.)
     void paintBubble(QPainter& p, const Canvas& c, MenuHost& h, bool keep, QPointF head, qreal ds)
     {
         const Theme& t = h.theme();
@@ -446,12 +424,11 @@ public:
         const bool saving = !asking && !saved;
         if (saving && !savingAt) savingAt = now;
         if (saved && !savedAtMs) savedAtMs = now;
-        // progress: the writer's place (never back); "starting" a little; saved = full
-        qreal prog = saved ? 1.0 : data.phase == PhaseSaving ? std::max<qreal>(0.04, writerProgress) : running ? 0.02 : 0;
-        // (eased towards it, so the lights come on one after another, not in jumps)
-        if (prog < shownProgress || asking) shownProgress = prog;
-        else shownProgress += (prog - shownProgress) * 0.35;
-        if (saved) shownProgress = std::max<qreal>(shownProgress, 0.999);
+        // progress: the game's, as its ring shows it (already eased there, never back while it
+        // saves: shown as it is); "starting" a little; saved = full. An older ROM (IRONEFFX
+        // version 1: known false) reports none: the bar holds at its start until "Saved!".
+        lights = h.saveLights();
+        shownProgress = saved ? 1.0 : data.phase == PhaseSaving ? std::max<qreal>(0.04, lights.progress) : running ? 0.02 : 0;
         // the end: "Saved" for a moment, then it fades and shrinks away (the game's closing wait)
         qreal out = 0;
         if (saved && savedAtMs) out = std::clamp<qreal>((now - savedAtMs - 750) / 260.0, 0, 1);
@@ -460,70 +437,6 @@ public:
         const qreal back = 1 + 2.2 * std::pow(pin - 1, 3) + 1.2 * std::pow(pin - 1, 2);   // easeOutBack
         const qreal scale = (0.6 + 0.4 * back) * (1 - 0.4 * out * out);
         const qreal alpha = std::min<qreal>(1, pin * 3) * (1 - out);
-
-        // ---- the ring round the feet (under the bubble, over the map; the sprite stays in view:
-        // the dots behind the legs aren't drawn)
-        // (the game's camera projected: indoors the camera is closer and steeper than outdoors)
-        QPointF feet(head.x(), head.y() + 25 * ds);
-        h.playerFeet(feet);
-        const qreal rx = 19 * ds, ry = 6.3 * ds, dot = std::max<qreal>(1.5, 1.7 * ds);
-        const qreal ringIn = saving || saved ? std::clamp<qreal>((now - (savingAt ? savingAt : now)) / 300.0, 0, 1) : 0;
-        const qreal ringA = ringIn * (1 - out);
-        ringLit = 0;
-        if (ringA > 0.01)
-        {
-            const int lit = int(std::floor(shownProgress * RingDots + 0.001));
-            ringLit = lit;
-            const qreal pulseT = saved && savedAtMs ? (now - savedAtMs) / 1000.0 : 0;
-            for (int i = 0; i < RingDots; i++)
-            {
-                const qreal a = -M_PI / 2 + i * 2 * M_PI / RingDots;
-                const qreal x = std::cos(a) * rx, y = std::sin(a) * ry;
-                const bool front = std::sin(a) > 0;
-                if (!front && std::abs(x) < 8 * ds) continue;   // (behind the legs)
-                const bool on = i < lit;
-                const QColor col = i < RingDots / 2 ? acc : t.you;
-                const qreal r = dot * (front ? 1 : 0.75) * (on ? 1.15 : 1);
-                p.save();
-                p.setOpacity(ringA * (front ? 1 : 0.7));
-                const QPointF at(feet.x() + x, feet.y() + y);
-                if (on)
-                {
-                    const qreal pulse = saved ? 0.5 + 0.5 * std::sin(pulseT * 10 - i * 0.6) : 0;
-                    QRadialGradient g(at, r * (2.6 + 1.4 * pulse));
-                    QColor gc = col;
-                    gc.setAlphaF(0.55);
-                    g.setColorAt(0, gc);
-                    gc.setAlphaF(0);
-                    g.setColorAt(1, gc);
-                    p.setPen(Qt::NoPen);
-                    p.setBrush(g);
-                    p.drawEllipse(at, r * (2.6 + 1.4 * pulse), r * (2.6 + 1.4 * pulse));   // (a soft glow)
-                }
-                p.setBrush(on ? col : t.frame);
-                p.setPen(QPen(t.edge, std::max<qreal>(1, r * 0.35)));
-                p.drawEllipse(at, r, r);
-                p.restore();
-            }
-        }
-        // sparkles once saved: small diamonds rising from the feet, one after another
-        sparkling = false;
-        if (saved && savedAtMs)
-            for (int i = 0; i < 10; i++)
-            {
-                const qreal k = (now - savedAtMs - 50.0 * i) / 950.0;
-                if (k <= 0 || k >= 1) continue;
-                sparkling = true;
-                const qreal a = i * 2 * M_PI / 10;
-                const QPointF at(feet.x() + std::cos(a) * (13 + 10 * k) * ds, feet.y() - 10 * ds + std::sin(a) * 5 * ds - 30 * k * ds);
-                const qreal sz = 2.6 * ds * (1 - 0.3 * k);
-                p.save();
-                p.setOpacity(1 - k);
-                p.setPen(Qt::NoPen);
-                p.setBrush(i % 2 ? t.accentPale[AccentSave] : t.youLight);
-                p.drawPolygon(QPolygonF({QPointF(at.x(), at.y() - sz), QPointF(at.x() + sz, at.y()), QPointF(at.x(), at.y() + sz), QPointF(at.x() - sz, at.y())}));
-                p.restore();
-            }
 
         // ---- the bubble over the head
         const bool ph = c.phone;
@@ -657,7 +570,7 @@ public:
         if (!message.isEmpty() && asking) Strip(p, c, QRectF(b.left(), b.bottom() + c.u(24), b.width(), c.u(44)), t, message);
         if (noting) paintPocketNote(p, c, h, QRectF(b.left() + c.u(16), b.top() + H0 - c.u(14), b.width() - c.u(32), noteH), true);
         p.restore();
-        if (saving || saved || pin < 1 || out > 0 || ringA > 0) h.redraw();   // (it moves by itself)
+        if (saving || saved || pin < 1 || out > 0) h.redraw();   // (it moves by itself)
         if (keep)
         {
             saveRect = saveR;
@@ -671,7 +584,6 @@ public:
     }
 
 private:
-    static constexpr int RingDots = 16;
     // the Pocket Dimension's note while the save waits (MenuHost::pocketSave, as noteSeen): its
     // line in amber, the detail under it, in `r` (the panel: under the bar, two tight rows; the
     // bubble: its own rows under the bar, bubble = true: a line between)
@@ -746,13 +658,10 @@ private:
     }
     struct Trace { int frame, step, block, blocks; };
     std::vector<Trace> trace;          // the writer's steps during the last save (tests: state.writer)
-    qreal writerProgress = 0, shownProgress = 0;
-    int writerPass = 0, lastWStep = -1;
-    bool writerStarted = false;          // this save's writer has begun (step 0 / 1 seen)   // the copy the writer is on (0 / 1), its step last frame
+    qreal shownProgress = 0;             // the bar's (the game's progress at the last paint)
+    MenuHost::SaveLights lights;         // the game's save progress at the last paint (state())
     qint64 openedAt = 0, savingAt = 0, savedAtMs = 0;
     bool bubbleUp = false;   // the bubble has been drawn (playerSteady seen once since opened)
-    int ringLit = 0;
-    bool sparkling = false;
     QRectF bubbleRect;
     QPointF tailAt, headAt;
     QImage art[2];

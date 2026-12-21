@@ -177,6 +177,19 @@ void IronObjects::findMailbox(melonDS::NDS* nds)
     sinceMoved = 0;
 }
 
+void IronObjects::readSave(melonDS::NDS* nds)
+{
+    saveSeen = Save();
+    // (a version 1 mailbox, an older ROM's, ends before the save's fields)
+    if (!mailbox || Rd32(nds, mailbox + Effx::OffVersion) < 2) return;
+    saveSeen.known = true;
+    saveSeen.stage = Rd8(nds, mailbox + Effx::OffSaveStage);
+    saveSeen.progress = float(Rd16(nds, mailbox + Effx::OffSaveProgress)) / 4096.0f;
+    saveSeen.lit = Rd8(nds, mailbox + Effx::OffSaveLit);
+    saveSeen.quads = Rd16(nds, mailbox + Effx::OffSaveQuads);
+    saveSeen.sparkles = Rd8(nds, mailbox + Effx::OffSaveSparkles);
+}
+
 void IronObjects::frame(melonDS::NDS* nds, const std::string& shaderDir)
 {
     ticks++;
@@ -199,6 +212,9 @@ void IronObjects::frame(melonDS::NDS* nds, const std::string& shaderDir)
         st["unown"] = int(Rd16(nds, mailbox + Effx::OffUnown));
         st["puffs"] = int(Rd16(nds, mailbox + Effx::OffPuffs));
     }
+    readSave(nds);
+    st["save"] = QJsonObject{{"known", saveSeen.known}, {"stage", saveSeen.stage}, {"progress", saveSeen.progress},
+                             {"lit", saveSeen.lit}, {"quads", saveSeen.quads}, {"sparkles", saveSeen.sparkles}};
     st["on"] = on;
     st["enabled"] = enabled;
     // the hook files: (again) when they changed
