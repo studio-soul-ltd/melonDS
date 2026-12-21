@@ -236,6 +236,7 @@ public:
         // Pokemon, from src/code/ai/direct.cpp's IRONDIRC mailbox; the panel answers it
         bool direct = false;
         bool canSwitch = true, canRun = true, struggle = false, canBall = false, bagReady = false;
+        melonDS::u8 ballFoes = 0;           // with the bag: bit p = the foe at battle position p may take a ball
         // Back on a later Pokemon's Fight / Bag / Pokemon / Run (a double / triple): the previous
         // Pokemon's choice taken back (direct.cpp's canBack, read with direct controls on or off:
         // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx (-1 unknown)
@@ -335,6 +336,7 @@ private:
     Mode directMode = Actions;
     int directSlot = -1;                 // the move picked, while its target is chosen
     int directEtherItem = -1, directEtherMember = -1;   // an Ether: dbag index and party member, while its move is chosen
+    int directBallItem = -1;             // a Poke Ball: dbag index, while the foe it goes to is chosen (two foes)
     // this turn's choices so far (the game's procPokeIdx, our position, Mega sent with it): Back
     // pops the last one and takes its Mega back from the engine (backAction)
     struct SentChoice { int pokeIdx, chooser; bool mega; };
@@ -355,6 +357,9 @@ private:
     void readMon(melonDS::NDS* nds, melonDS::u32 recStart, Mon& m) const;
     // Engine 7: the engine's view of this choice (IronEngine::PanelJson), parsed when it changes
     std::string engineJson;
+    // foes caught this battle while the other fought on (bit = game battle position): from the
+    // engine's numbers (made when we choose), kept for the rest of the battle (applyEngine)
+    melonDS::u8 caughtPlaces = 0;
     QJsonObject engineDoc;
     void applyEngine(melonDS::NDS* nds, State& s);
     // Engine 9: rarities and shown affixes (IronEngine::AffixJson, read every few frames): the
@@ -462,6 +467,7 @@ private:
     bool sideUp() const { return sidePanel != Side::None; }
     int sideCat = -1, sidePage = 0, sideItem = -1, sideMon = -1, sideCursor = -1;
     int sideUseItem = 0;                 // an item picked that goes on a party member: the Pokemon panel asks which
+    int sideLastCat = -1, sideLastItem = 0;   // the last item Use was pressed on (its category, item id): the Bag reopens on it
     qint64 sideOpenMs = 0;               // its slide-in's start (overlay clock ms)
     bool sidePadUsed = false;            // the controller moved on this panel: show its highlight
     bool lastInputPad = false;           // the last battle input was the controller (a press), not a tap: a panel it opens shows its highlight
@@ -492,6 +498,12 @@ private:
     void sideOutside(const State& s);    // runGame: open / close the outside panels (BattleSide.h)
     void runDrive(EmuInstance* inst, melonDS::NDS* nds, const State& s);
     void sidePad(melonDS::u32 pressed);
+    void sideReopenLast();               // sideOpen(Bag): on the last item used, if it is still there
+    void sideCursorOn(int id);           // the controller's highlight on a part (by its tap id)
+    int sideCursorId() const;            // the part the highlight is on (its tap id; -1 none; also state side_panel.cursor_id)
+    void sidePickHovered();              // the Bag's highlight on an item picks it
+    std::vector<std::pair<QRectF, int>> sidePadHits() const;   // the parts the controller walks (tap ids >= 0)
+    bool sideUseReady() const;           // the Bag's picked item can be used (its category open, still there)
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
     bool padUsed = false;                // the D-pad moved the highlight on this screen (moves: show its details)
     bool targetsByCircle = false;        // Settings, Game "Targets next to the circle" (Duotone.TargetsByCircle)

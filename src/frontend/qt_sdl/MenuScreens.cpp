@@ -25,6 +25,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include "MenuScroll.h"
+#include "MenuPictures.h"
 #include "IronDebug.h"
 #include <QConicalGradient>
 #include <cmath>
@@ -442,21 +443,25 @@ static const QImage& Speckle(const Theme& t)
     return img;
 }
 
-void Panel(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t)
+// The page frame as it is drawn (STYLE.md "Panel"): a phone page's bleed, the shadow, the ring,
+// the fill and its speckle, the top line, the border. About ten antialiased fills the panel's
+// size: 64-70% of a whole menu page's paint (Mac, 3200 x 1514, 2026-12-20, card fnv34toe), so
+// Panel draws it through a kept picture (MenuPictures.h).
+static void PanelDirect(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t, bool bleed)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     // a phone's full page: the window round it (the cutout's band, the corners, the gutters) in
     // the page's own dark, so the page reads as the whole screen, not a card beside an empty strip
-    if (c.phone && !c.screen.isEmpty() && r.width() >= c.safe.width() * 0.85 && r.height() >= c.safe.height() * 0.85)
+    if (bleed)
     {
-        QColor bleed = mix(t.surface, QColor(0, 0, 0), 0.45);
-        bleed.setAlpha(242);
+        QColor bleedColour = mix(t.surface, QColor(0, 0, 0), 0.45);
+        bleedColour.setAlpha(242);
         QPainterPath out;
         out.addRect(c.screen);
         QPainterPath in;
         in.addRoundedRect(r, c.u(20), c.u(20));
-        p.fillPath(out.subtracted(in), bleed);
+        p.fillPath(out.subtracted(in), bleedColour);
     }
     const qreal rad = c.u(20);
     // shadow towards the map (STYLE.md: 0 0 0 3px Bg, -12px 0 40px rgba(0,0,0,.5))
@@ -485,6 +490,57 @@ void Panel(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t)
     p.restore();
 }
 
+// A kept picture's key (MenuPictures.h) holds everything Panel / Tile read: the caller's own
+// numbers, the whole theme and canvas (their addKey, beside their fields in MenuScreens.h: every
+// field, not the ones read today, so a drawing that starts reading another can't show a stale
+// picture) and the selection's look. The static_asserts catch a new colour / rect / number left
+// out of addKey (not a new bool or char: it may fit in the padding);
+// IRON_MENU_PICTURES_CHECK=1 checks every copy against drawing it again (tools/debug/menu_pictures.py).
+static constexpr int ThemeColours = 6 + 3 + 2 + 6 + 3 * AccentCount + 3 + 4;
+static_assert(sizeof(Theme) == ThemeColours * sizeof(QColor) + alignof(Theme), "Theme changed: add the new field to Theme::addKey");
+static_assert(sizeof(Canvas) == 18 * sizeof(qreal) + alignof(Canvas), "Canvas changed: add the new field to Canvas::addKey");
+
+void Theme::addKey(std::vector<qreal>& key) const
+{
+    auto colours = [&](std::initializer_list<QColor> cs) {   // (16 bits a channel, as two exact numbers)
+        for (const QColor& q : cs) { const quint64 v = q.rgba64(); key.insert(key.end(), {qreal(v >> 32), qreal(v & 0xffffffffu)}); }
+    };
+    colours({surface, surfaceBand, surfaceRaised, surfaceHigh, frame, edge});
+    colours({frameTop[0], frameTop[1], frameTop[2], focus[0], focus[1]});
+    colours({selection, title, text, textDim, onAccent, primary});
+    for (int a = 0; a < AccentCount; a++) colours({accents[a], accentDark[a], accentPale[a]});
+    colours({selectionDeep, selectionRim, selectionPale, you, youText, youLight, youDark});
+    key.push_back(qreal(rosa));
+}
+
+void Canvas::addKey(std::vector<qreal>& key) const
+{
+    key.push_back(k);
+    for (const QRectF& r : {area, window, safe, screen}) key.insert(key.end(), {r.x(), r.y(), r.width(), r.height()});
+    key.insert(key.end(), {size, qreal(phone), qreal(viewers)});
+}
+
+static std::vector<qreal> PictureKey(const Canvas& c, const Theme& t, std::initializer_list<qreal> own)
+{
+    std::vector<qreal> key(own);
+    key.reserve(key.size() + 20 + 2 * ThemeColours + 2);
+    c.addKey(key);
+    t.addKey(key);
+    key.push_back(qreal(Selection().classic));   // (SelectionFill, the glow's colour)
+    return key;
+}
+
+void Panel(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t)
+{
+    const bool bleed = c.phone && !c.screen.isEmpty() && r.width() >= c.safe.width() * 0.85 && r.height() >= c.safe.height() * 0.85;
+    // what PanelDirect touches: the shadow reaches 48 units left, 18 up and down and 7.2 right of
+    // r, the ring 3, the border 1, antialiasing a pixel more; a phone page's bleed the screen
+    QRectF bounds = r.adjusted(-c.u(48) - 2, -c.u(18) - 2, c.u(8) + 2, c.u(18) + 2);
+    if (bleed) bounds |= c.screen;
+    const std::vector<qreal> key = PictureKey(c, t, {r.x(), r.y(), r.width(), r.height(), qreal(bleed)});
+    MenuPictures::Draw(p, bounds & c.screen, key, [&](QPainter& q) { PanelDirect(q, c, r, t, bleed); });
+}
+
 void Dim(QPainter& p, const Canvas& c, qreal amount)
 {
     Shade(p, c.screen, amount);
@@ -503,7 +559,8 @@ void Focus(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const Th
     DrawSelection(p, path, std::max<qreal>(1.5, c.u(4)), t, false);
 }
 
-void Tile(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const Theme& t, bool enabled, bool selected)
+// Tile's look without the selection's turning rim (that one moves: Tile draws it after, directly)
+static void TileBase(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const Theme& t, bool enabled, bool selected)
 {
     // Black 2's X menu tile (STYLE.md "X menu tiles") in the navy charcoal (#313746 -> #242834 ->
     // #20242f) with the #373d4e rim; selected = the game's steel blue (#215a7b -> #103952, rim #73adff, a glow)
@@ -535,12 +592,30 @@ void Tile(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const The
     else if (enabled) { g.setColorAt(0, t.surfaceHigh); g.setColorAt(0.55, t.surfaceRaised); g.setColorAt(1, t.surfaceBand); }
     else { g.setColorAt(0, t.surfaceBand); g.setColorAt(1, mix(t.surfaceBand, t.surface, 0.6)); }
     p.fillPath(path, g);
-    if (selected && enabled) { p.restore(); DrawSelection(p, path, std::max<qreal>(1, c.u(3)), t, false); return; }
-    const QColor rim = enabled ? t.frame : mix(t.frame, t.surface, 0.5);
-    p.setPen(QPen(rim, std::max<qreal>(1, c.u(3))));
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(path);
+    if (!(selected && enabled))
+    {
+        const QColor rim = enabled ? t.frame : mix(t.frame, t.surface, 0.5);
+        p.setPen(QPen(rim, std::max<qreal>(1, c.u(3))));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(path);
+    }
     p.restore();
+}
+
+void Tile(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const Theme& t, bool enabled, bool selected)
+{
+    // what TileBase touches: the glow 11 units round r, the edge 3, the rim 1.5, antialiasing a
+    // pixel more
+    const QRectF bounds = r.adjusted(-c.u(11) - 2, -c.u(11) - 2, c.u(11) + 2, c.u(11) + 2);
+    const bool lit = selected && enabled;
+    const std::vector<qreal> key = PictureKey(c, t, {r.x(), r.y(), r.width(), r.height(), radius, qreal(enabled), qreal(lit)});
+    MenuPictures::Draw(p, bounds, key, [&](QPainter& q) { TileBase(q, c, r, radius, t, enabled, selected); });
+    if (lit)
+    {
+        QPainterPath path;
+        path.addRoundedRect(r, radius, radius);
+        DrawSelection(p, path, std::max<qreal>(1, c.u(3)), t, false);
+    }
 }
 
 void Badge(QPainter& p, const Canvas& c, const QRectF& r, const QColor& accent, const QColor& dark, bool selected, const QColor& pale)
@@ -1462,6 +1537,11 @@ QJsonObject MenuScreens::state() const
     o["answers_sent"] = answersSent;
     o["refusals"] = refusals;
     o["paint"] = s_paintClock.json();
+    {   // the kept pictures (MenuPictures.h) of the thread asking: the emulator thread, which paints the window
+        // on a computer (Android's window is painted on the GUI thread: not counted here)
+        const MenuPictures::Counts pc = MenuPictures::ThisThread();
+        o["pictures"] = QJsonObject{{"made", double(pc.made)}, {"copied", double(pc.copied)}, {"direct", double(pc.direct)}, {"stale", double(pc.stale)}, {"empty", double(pc.empty)}, {"kept", pc.kept}, {"bytes", double(pc.bytes)}, {"check", pc.check}};
+    }
     o["game_screen"] = gameScreenUp;
     o["rosa"] = rosa;
     o["phone"] = phone();

@@ -125,6 +125,7 @@ public:
     void setGLSwapInterval(int intv);
     void makeCurrentGL();
     void releaseGL();
+    void frameDoneGL();    // after every emulated frame, drawn or not (Android: its GL work fenced)
     void drawScreenGL();
 
     bool preloadROMs(QStringList file, QStringList gbafile, bool boot);

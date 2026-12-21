@@ -75,7 +75,8 @@ public:
     QImage townPicture() const { return town; }
 
     void frame(const AppFrame& f) override;   // starts what was asked, the clock, music, the end
-    // While up every DS button is its own: Start skips, Left / Right + A pick at the choice
+    // While up every DS button is its own: Start skips, Left / Right + A pick at the choice, then
+    // "Play as <name>?": Left / Right between Yes and No, A answers, B = No
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool visible() const override;
     bool covers() const override { return link && !fading(); }   // (fading: the game shows through)
@@ -109,7 +110,9 @@ private:
     void fit(const AppView& v);                       // where the picture goes in this paint
     QRectF toWindow(const QRectF& r) const;           // a rect in the picture -> window pixels (the last window paint's fit)
     Opening::Role actorAt(QPoint at) const;           // the boy / girl whose box holds `at`, else None
-    void choose(Opening::Role who);                   // pick the boy or the girl
+    void ask(Opening::Role who);                      // a character picked: "Play as <name>?" (Yes / No)
+    void answer(bool yes);                            // ... answered: Yes = choose it, No = back to the choice
+    void choose(Opening::Role who);                   // pick the boy or the girl (the library plays its tail)
     bool choosing() const;                            // at the choice, nothing picked yet
     void stepThroughWhite(melonDS::NDS* nds);         // a hand-over through white, a frame on
 
@@ -126,6 +129,9 @@ private:
     QJsonArray heard;                      // the sound cues acted on in this opening ({cue, t}: control state.opening.cues)
     bool gameClockAsked = false;           // IRON_OPENING_GAMECLOCK (read when it starts)
     Opening::Role cursor = Opening::Role::None;   // at the choice: the boy or the girl
+    Opening::Role asking = Opening::Role::None;   // "Play as <name>?" is up for this one (None: not asking)
+    bool askYes = true;                           // ... the answer the highlight is on
+    QRect yesRect, noRect;                        // ... its Yes / No buttons as last painted (window px; empty = none)
     Opening::Role endedPick = Opening::Role::None;   // the last opening's pick, kept when it ended (lastPick)
     Ended ended = Ended::None;                       // ... and how it ended (lastEnded)
     // the view's answer as this frame took it (once a frame, under the shell's lock: paint,

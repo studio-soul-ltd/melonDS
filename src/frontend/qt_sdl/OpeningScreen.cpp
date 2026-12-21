@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <utility>
 
 #include <QDir>
@@ -30,7 +31,7 @@ using namespace melonDS;
 namespace
 {
 // DS buttons (AppButtons: active high)
-const u32 BtnA = 1 << 0, BtnStart = 1 << 3, BtnRight = 1 << 4, BtnLeft = 1 << 5;
+const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnStart = 1 << 3, BtnRight = 1 << 4, BtnLeft = 1 << 5;
 // the cards' sizes, as Map Studio's preview draws them (mapstudio/studio/src/cardpaint.rs), by
 // the picture's shorter side: the main line, the small line, the logo's width, the veil behind
 const qreal CardLine = 0.055, CardSmall = 0.022, CardLogo = 0.62, CardVeil = 0.38;
@@ -164,7 +165,7 @@ void OpeningScreen::close(bool fade)
         shown.image = last;   // (only the picture, fading)
         fadeClock.start();
     }
-    cursor = Opening::Role::None;
+    cursor = asking = Opening::Role::None;
     host.redraw();
 }
 
@@ -309,6 +310,13 @@ bool OpeningScreen::buttons(const AppFrame&, u32&, const AppButtons& b)
     if (b.pressed & BtnStart) skip();
     if (choosing())
     {
+        if (asking != Opening::Role::None)   // "Play as Rosa?": Left / Right between Yes and No, A answers, B = No
+        {
+            if (b.pressed & (BtnLeft | BtnRight)) { askYes = (b.pressed & BtnLeft) != 0; host.redraw(); }
+            if (b.pressed & BtnA) answer(askYes);
+            else if (b.pressed & BtnB) answer(false);
+            return true;
+        }
         if (b.pressed & (BtnLeft | BtnRight))
         {
             // the one to that side on screen (the boy and the girl stand where the timeline put them)
@@ -323,7 +331,7 @@ bool OpeningScreen::buttons(const AppFrame&, u32&, const AppButtons& b)
             cursor = ((b.pressed & BtnLeft) != 0) == boyLeft ? Opening::Role::Boy : Opening::Role::Girl;
             host.redraw();
         }
-        if ((b.pressed & BtnA) && cursor != Opening::Role::None) choose(cursor);
+        if ((b.pressed & BtnA) && cursor != Opening::Role::None) ask(cursor);
     }
     return true;   // every button is the opening's (the game gets none)
 }
@@ -333,6 +341,23 @@ void OpeningScreen::skip()
     if (!link) return;
     QMutexLocker g(&link->lock);
     link->ask.skip = true;
+}
+
+// A character picked at the choice: first "Play as <name>?" (Playwright 2026-12-20: picking one
+// went straight on to Juniper), Yes the first answer
+void OpeningScreen::ask(Opening::Role who)
+{
+    cursor = asking = who;
+    askYes = true;
+    host.redraw();
+}
+
+void OpeningScreen::answer(bool yes)
+{
+    const Opening::Role who = asking;
+    asking = Opening::Role::None;
+    if (yes) choose(who);
+    host.redraw();
 }
 
 void OpeningScreen::choose(Opening::Role who)
@@ -382,7 +407,12 @@ bool OpeningScreen::press(QPoint at)
     if (!covers()) return false;
     if (skipRect.contains(at)) skip();
     else if (choosing())
-        if (const Opening::Role who = actorAt(at); who != Opening::Role::None) choose(who);
+    {
+        const bool asked = asking != Opening::Role::None;
+        if (asked && yesRect.contains(at)) answer(true);
+        else if (asked && noRect.contains(at)) answer(false);
+        else if (const Opening::Role who = actorAt(at); who != Opening::Role::None) ask(who);   // (the other one while asked: it is asked instead)
+    }
     return true;
 }
 
@@ -591,6 +621,12 @@ static void paintNameTag(QPainter& p, const QRectF& r, const QString& name, cons
     PanelStyle::OutlinedText(p, tag.toRect(), Qt::AlignCenter, name, PanelStyle::Duo::Text, PanelStyle::Duo::Edge);
 }
 
+// The name the choice shows for a character (its tag, "Play as <name>?")
+static const char* RoleName(Opening::Role who)
+{
+    return who == Opening::Role::Girl ? "Rosa" : "Nate";
+}
+
 // The choice: a spotlight on the one the cursor is on (once picked, the picked one), a small
 // ring at its feet and its name below, in its colour (pink for Rosa, blue for Nate: the lead,
 // 2026-12-03); the other stands in the dimmed scene
@@ -613,19 +649,38 @@ void OpeningScreen::paintChoice(QPainter& p, const AppView& v)
         paintSpotlight(p, all, r, col, spot, spotKey);
         paintRing(p, all, r, col, std::max<qreal>(2, m * 0.005));
         p.restore();
-        paintNameTag(p, r, girl ? "Rosa" : "Nate", col, m);
+        paintNameTag(p, r, RoleName(a.role), col, m);
     }
+    if (v.keeps()) yesRect = noRect = QRect();
     if (picked) return;
-    // the question, on a card at the bottom of the area (Juniper no longer asks it)
+    // the question, on a card at the bottom of the area (Juniper no longer asks it); once one is
+    // picked, "Play as <name>?" with Yes / No on the card's right (the answer's highlight)
     QFont font = p.font();
     const int px = std::max(PanelStyle::MinTextPx(12), int(m * 0.045));
     PanelStyle::SetGameFont(font, px);
     p.setFont(font);
-    const QString ask = "Pick your character";
-    const qreal w = std::min(v.area.width() * 0.9, QFontMetricsF(font).horizontalAdvance(ask) + px * 2.0), h = px * 2.0;
+    const bool asked = asking != Opening::Role::None;
+    const QString line = !asked ? QString("Pick your character")
+                                : QString("Play as %1?").arg(RoleName(asking));
+    const qreal h = px * (asked ? 2.6 : 2.0), bw = px * 3.6, bh = px * 1.8, gap = px * 0.6;
+    const qreal textW = QFontMetricsF(font).horizontalAdvance(line) + px * 2.0;
+    const qreal w = std::min(v.area.width() * 0.9, textW + (asked ? 2 * bw + gap * 2 : 0));
     const QRectF card(v.area.center().x() - w / 2, v.area.bottom() - h - m * 0.04, w, h);
-    PanelStyle::DuoCard(p, card, h * 0.3);
-    PanelStyle::OutlinedText(p, card.toRect(), Qt::AlignCenter, ask, PanelStyle::Duo::Text, PanelStyle::Duo::Edge);
+    PanelStyle::DuoCard(p, card, h * 0.25);
+    const QRectF text = asked ? QRectF(card.x(), card.y(), textW, h) : card;
+    PanelStyle::OutlinedText(p, text.toRect(), Qt::AlignCenter, line, PanelStyle::Duo::Text, PanelStyle::Duo::Edge);
+    if (!asked) return;
+    const QColor col = asking == Opening::Role::Girl ? PanelStyle::Duo::Pink : PanelStyle::Duo::Blue;
+    const qreal by = card.center().y() - bh / 2;
+    const QRect yes(int(card.right() - gap - 2 * bw - gap), int(by), int(bw), int(bh));
+    const QRect no(int(card.right() - gap - bw), int(by), int(bw), int(bh));
+    for (const auto& [r, word, isYes] : {std::tuple{yes, "Yes", true}, std::tuple{no, "No", false}})
+    {
+        PanelStyle::GameButton(p, r, isYes ? col : PanelStyle::Duo::Line, bh * 0.3);   // (No neutral: Nate's Yes is blue too)
+        PanelStyle::OutlinedText(p, r, Qt::AlignCenter, word, PanelStyle::Duo::Text, PanelStyle::Duo::Edge);
+        if (isYes == askYes) PanelStyle::DuoHighlight(p, QRectF(r).adjusted(-3, -3, 3, 3), bh * 0.35);
+    }
+    if (v.keeps()) { yesRect = yes; noRect = no; }
 }
 
 // A phone has no Start key under the cover (its on-screen buttons are hidden): a Skip button in the
@@ -647,6 +702,12 @@ void OpeningScreen::paintSkip(QPainter& p, const AppView& v)
     if (v.keeps()) skipRect = r;
 }
 
+// A rect for the control state (window px), or null when there is none
+static QJsonValue RectJson(const QRect& r)
+{
+    return r.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{r.x(), r.y(), r.width(), r.height()});
+}
+
 QJsonObject OpeningScreen::state() const
 {
     QJsonObject o{{"up", link != nullptr}, {"fading", fading()}, {"file", file}};
@@ -661,6 +722,11 @@ QJsonObject OpeningScreen::state() const
     o["phase"] = a.phase == Opening::Phase::After ? QString("after_") + Opening::Name(a.pick) : QString(Opening::Name(a.phase));
     o["pick"] = picked ? QJsonValue(Opening::Name(a.pick)) : QJsonValue();
     o["choice"] = cursor != Opening::Role::None ? QJsonValue(Opening::Name(cursor)) : QJsonValue();
+    // "Play as <name>?": who is asked about (null: not asking), the answer the highlight is on, Yes / No (window px)
+    o["asking"] = asking != Opening::Role::None ? QJsonValue(Opening::Name(asking)) : QJsonValue();
+    o["ask_yes"] = askYes;
+    o["yes_button"] = RectJson(yesRect);
+    o["no_button"] = RectJson(noRect);
     o["skip"] = a.skip;
     o["end"] = a.end < 0 ? QJsonValue() : QJsonValue(a.end);
     o["duration"] = a.duration;
@@ -684,7 +750,7 @@ QJsonObject OpeningScreen::state() const
     o["gl"] = a.gl;
     o["music"] = musicOn;
     o["cues"] = heard;
-    o["skip_button"] = skipRect.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray{skipRect.x(), skipRect.y(), skipRect.width(), skipRect.height()});
+    o["skip_button"] = RectJson(skipRect);
     return o;
 }
 

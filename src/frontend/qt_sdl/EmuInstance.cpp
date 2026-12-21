@@ -421,6 +421,15 @@ void EmuInstance::releaseGL()
     }
 }
 
+void EmuInstance::frameDoneGL()
+{
+    for (int i = 0; i < kMaxWindows; i++)
+    {
+        if (windowList[i])
+            windowList[i]->frameDoneGL();
+    }
+}
+
 void EmuInstance::drawScreenGL()
 {
     for (int i = 0; i < kMaxWindows; i++)

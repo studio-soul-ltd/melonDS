@@ -42,6 +42,8 @@ public:
     // address of the game's player state (GameData + 0x114), 0 while unknown
     melonDS::u32 playerState(melonDS::NDS* nds) const;
     bool toastVisible() const { return toastFrames > 0; }
+    // the toast slides this frame (in, or out): it looks different from the last frame (paintToast)
+    bool toastMoving() const;
     void requestToggle() { toggleReq = true; }
     // The page was asked for (P, Select + L, the X menu's row) since the last call
     bool takeOpenRequest() { const bool r = openReq; openReq = false; return r; }

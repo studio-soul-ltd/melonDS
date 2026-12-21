@@ -1038,10 +1038,17 @@ void MainWindow::releaseGL()
     return glpanel->releaseGL();
 }
 
+void MainWindow::frameDoneGL()
+{
+#ifdef __ANDROID__
+    AndroidGL::FrameDone();   // (the view samples the renderer's texture: a fence after every frame's GL work)
+#endif
+}
+
 void MainWindow::drawScreenGL()
 {
 #ifdef __ANDROID__
-    if (auto* np = qobject_cast<ScreenPanelNative*>(panel)) AndroidGL::FrameDone(np->glView);
+    if (auto* np = qobject_cast<ScreenPanelNative*>(panel)) AndroidGL::RequestPaint(np->glView);
     return;
 #endif
     if (!hasOGL) return;

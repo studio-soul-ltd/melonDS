@@ -49,6 +49,7 @@ void MenuPokedexCryResult(bool ok);
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
+#include "MenuPictures.h"
 #include "EmuInstance.h"
 #include "Window.h"
 #include "NDS.h"
@@ -77,6 +78,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     this->inst = inst;
     battle.attach(inst);
     IronFx::Tick();   // the screen effects' clock: one emulated frame
+    MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -399,10 +401,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
     }
     {
-        // the animated selection (real time, ~30 fps redraws while one was drawn in the last 0.25 s):
-        // its own tick, so the OpenGL view repaints only the rim's rect (PartSelection)
+        // the animated selection (real time, a redraw per display refresh while one was drawn in
+        // the last 0.25 s; 30 a second until card fnv34toe): its own tick, so the OpenGL view
+        // repaints only the rim's rect (PartSelection). After 3/4 of a refresh, as the game's
+        // frames come 15-18 ms apart (in fast forward PresentPacer.h still draws 60 a second)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= 33)
+        if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= qint64(PresentPacer::Period * 1000 * 3 / 4))
         { selBumpAt = now; selTick++; }
     }
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
@@ -1291,7 +1295,9 @@ void AppShell::fieldSteps(NDS* nds)
 {
     const bool hadToast = routeDex.toastVisible();
     routeDex.track(nds, facts.inBattle, facts.placeNamesHidden);
-    if (routeDex.toastVisible() || hadToast) stateVersion++;   // the toast fades: redraw
+    // the toast slides in or out, appears or goes: redraw (only then: while it stood still it redrew
+    // the whole window every frame for 5.5 s, also under a menu or the place banner; card fnv34toe)
+    if (routeDex.toastMoving() || routeDex.toastVisible() != hadToast) stateVersion++;
     if (coverUp()) return;
     // the route Pokedex's page is one of our menu screens (MenuRouteDex.cpp, screen 40)
     if (routeDex.takeOpenRequest() && menus.openLocal(40)) stateVersion++;
@@ -1784,6 +1790,7 @@ void AppShell::paint(QPainter& p, int winW, int winH)
 
 void AppShell::paintLocked(QPainter& p, int winW, int winH)
 {
+    MenuPictures::Expire();   // (the painting thread's: Android's GUI thread never runs frame())
     // every overlay's DuoHighlight = the shared selection in this player's colours (MenuStyle)
     {
         const MenuStyle::Theme* mt = &battle.theme().menu;

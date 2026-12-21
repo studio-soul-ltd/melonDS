@@ -169,7 +169,6 @@ void EmuThread::run()
 
     // Duotone: watch for the DS X button (menu) to toggle the bottom-screen overlay
 
-    bool ironTestFastNow = false;   // Duotone: a fast test window, not recording (set each frame below)
     CrashGuard::NameThisThread(CrashGuard::Thread::Emu);   // (crash reports name the thread: CrashGuard.h)
     while (emuStatus != emuStatus_Exit)
     {
@@ -410,21 +409,21 @@ void EmuThread::run()
             else
             {
                 frontBuffer = emuInstance->nds->GPU.FrontBuffer;
-                // Duotone: at turbo (tests: a test battle's start, the remote control's walks and
-                // waits) the window shows at most ~60 frames a second: presenting every emulated
-                // frame blocked in the window server's SwapBuffers for ~40% of the time
-                // (2026-12-01, sampled). Screenshots / recordings read the renderer, not the window.
-                // Test windows (IRON_TEST_FAST, tools/debug/testapp.py) run flat out all the time:
-                // the same cap. A headless one (IRON_HEADLESS) still draws (the panel's tap areas
-                // are set as it paints) but never presents (Screen.cpp: no SwapBuffers).
-                thread_local double lastDraw = 0;   // (per window: each has its own emulator thread)
+                // Duotone: the window is drawn at most once per display refresh (PresentPacer.h,
+                // docs/MENUS.md "Menus at 60 fps"): faster than the game's speed (fast forward,
+                // a test battle's turbo, a fast test window) only the frame nearest each 60 Hz
+                // slot is drawn, so the menus get a steady 60 a second and the frames between cost
+                // no present and no repaint. Presenting every emulated frame blocked in the window
+                // server's SwapBuffers for ~40% of the time (2026-12-01, sampled). Screenshots /
+                // recordings read the renderer, not the window. A headless test window
+                // (IRON_HEADLESS) still draws (the panel's tap areas are set as it paints) but
+                // never presents (Screen.cpp: no SwapBuffers). (curFPS: the last frame's speed)
+                // Android: every frame's fence still goes in (the GUI thread's view waits on it
+                // before reading the DS screens); only asking it to paint is paced.
+                emuInstance->frameDoneGL();
                 const double nowDraw = SDL_GetPerformanceCounter() * perfCountsSec;
-                const bool capDraw = emuInstance->ironTurbo.load() || ironTestFastNow;
-                if (!capDraw || nowDraw - lastDraw >= 1.0 / 60)
-                {
-                    lastDraw = nowDraw;
+                if (emuInstance->presentPacer.due(nowDraw, emuInstance->curFPS, emuInstance->targetFPS))
                     emuInstance->drawScreenGL();
-                }
             }
 
 #ifdef MELONCAP
@@ -455,7 +454,7 @@ void EmuThread::run()
             // except while it records a video: then at the game's speed as before (wall-clock UI
             // animations look as a player sees them), unless turbo / fast forward is asked for
             static const bool ironTestFast = getenv("IRON_TEST_FAST") && atoi(getenv("IRON_TEST_FAST")) != 0;
-            ironTestFastNow = ironTestFast && !IronControl::IsRecording(emuInstance->instanceID);
+            const bool ironTestFastNow = ironTestFast && !IronControl::IsRecording(emuInstance->instanceID);
 
             if (useOpenGL)
             {
@@ -476,7 +475,7 @@ void EmuThread::run()
 
             if (slowmo) emuInstance->curFPS = emuInstance->slowmoFPS;
             else if (fastforward) emuInstance->curFPS = emuInstance->ironTurbo ? 1000.0 : (IronStick::WantsGameSpeed(emuInstance->instanceID) ? emuInstance->targetFPS : emuInstance->fastForwardFPS);
-            else if (ironTestFastNow) emuInstance->curFPS = 1000.0;   // Duotone: a fast test window (below)
+            else if (ironTestFastNow) emuInstance->curFPS = 1000.0;   // Duotone: a fast test window (above)
             else if (!emuInstance->doLimitFPS && !emuInstance->doAudioSync) emuInstance->curFPS = 1000.0;
             else emuInstance->curFPS = emuInstance->targetFPS;
 
@@ -572,7 +571,8 @@ void EmuThread::run()
 
             SDL_Delay(75);
 
-            if (useOpenGL)
+            // (paused: a draw every pass, at the pause's own pace; counted with the others)
+            if (useOpenGL && emuInstance->presentPacer.due(SDL_GetPerformanceCounter() * perfCountsSec, 0, emuInstance->targetFPS))
             {
                 emuInstance->drawScreenGL();
             }

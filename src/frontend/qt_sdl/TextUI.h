@@ -126,7 +126,7 @@ public:
     bool tapAnywhere();                   // A when a message is waiting (no menu, shop or bag up)
     QString dialogue();                   // the message(s) on the screen now as plain text (the event editor's debug mode)
     QStringList menuRows();               // the menu's rows now (choices, Yes / No)
-    // the field popups (FieldPopups.h): Yes / No, lists, the item card, the heal note in the
+    // the field popups (FieldPopups.h): Yes / No, lists, the item card, the Pocket note in the
     // Duotone look; playerState = the zone mailbox's (set each frame before frame())
     FieldPopups& popups() { return fieldPopups; }
     // state.popups: FieldPopups::state() + card_rect (the item card in window pixels, last paint)
@@ -236,6 +236,7 @@ private:
         Menu menu;       // any other menu (Yes / No, choices)
         Menu shopList;   // the Poke Mart's Buy list, drawn as a grid
         Shop shop;
+        bool cardAwaits = false;   // the item card waits for its message (FieldPopups::awaitsMessage, this frame)
     };
     struct Item { QString name, desc; int price = 0; };
 
@@ -543,6 +544,12 @@ private:
     int preArmedNow = 0;                             // (gameMenuState; under the mutex)
     melonDS::u32 frameNo = 0;
     static constexpr melonDS::u32 PreArmFrames = 30;
+    // the last message box on the map (hide()): cut out ahead while the item card waits for its
+    // message (FieldPopups::awaitsMessage), like the menus above
+    Box lastFieldBox;                                // (a top screen box)
+    bool haveFieldBox = false;
+    const void* fieldBoxRom = nullptr;               // the ROM it was seen in
+    static constexpr int FieldSpeechBg = 1, FieldSystemBg = 2;   // the map's message layers (hide())
     std::map<melonDS::u32, Message> lastText;        // last text seen per message window
     Message introQuestion; bool introQuestionValid = false;   // the intro's last line, kept under its Yes / No
     std::deque<melonDS::u32> presses;                // DS buttons to press (1 << bit)

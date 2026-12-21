@@ -932,7 +932,7 @@ void TextUI::frame(NDS* nds, bool enabled)
         shopOpenerNow = enabled && opener;
         shopTalkNow = enabled && !s.intro.valid && !s.starter.valid && !s.naming.valid && (shopTalkExt || shopOpenerNow);
     }
-    if (enabled && !s.intro.valid && !s.starter.valid)   // the field popups (FieldPopups.h): items got, the heal
+    if (enabled && !s.intro.valid && !s.starter.valid)   // the field popups (FieldPopups.h): items got, the Pocket note
     {
         FieldPopups::FrameIn in;
         for (const Message& m : s.messages)
@@ -947,6 +947,7 @@ void TextUI::frame(NDS* nds, bool enabled)
         const std::vector<bool> standIn = fieldPopups.frame(nds, playerStateNow, in);
         for (size_t i = 0; i < s.messages.size() && i < standIn.size(); i++)
             s.messages[i].cardHidden = standIn[i] && !s.messages[i].panel;
+        s.cardAwaits = fieldPopups.awaitsMessage();
     }
     // The intro's question stays up under its Yes / No ("You're a boy, right?", "…, right?" after a
     // name): the game closes the message window before it opens the menu, so the last line seen
@@ -1037,6 +1038,22 @@ void TextUI::hide(NDS* nds, const State& s)
                 overMessage |= m.box.frm == b.frm && b.x - 1 < m.box.x + m.box.w + 1 && m.box.x - 1 < b.x + b.w + 1
                             && b.y - 1 < m.box.y + m.box.h + 1 && m.box.y - 1 < b.y + b.h + 1;
             if (!overMessage) add(b);
+        }
+    // the item card's message, on its way: the place of the last message box on the map, on both
+    // of the map's message layers (Black 2 prints speech on BG1 and the "You got X!" line on BG2,
+    // in the same tiles: 1,19 30x4 at the Pokemon Center's desk, 2026-12-21)
+    // (the top screen's boxes only, forgotten with a new ROM)
+    const bool field = !s.shop.valid && !s.shopList.valid && !s.bag.valid && !s.naming.valid && !s.intro.valid && !s.starter.valid;
+    const void* rom = nds->NDSCartSlot.GetCart() ? nds->NDSCartSlot.GetCart()->GetROM() : nullptr;
+    if (rom != fieldBoxRom) { fieldBoxRom = rom; haveFieldBox = false; }
+    for (const Message& m : s.messages)
+        if (field && !m.panel && (m.box.frm < 4) == aOnTop) { lastFieldBox = m.box; haveFieldBox = true; }
+    if (field && s.messages.empty() && !s.menu.valid && haveFieldBox && s.cardAwaits)
+        for (int bg : {FieldSpeechBg, FieldSystemBg})
+        {
+            Box b = lastFieldBox;
+            b.frm = (b.frm & ~3) | bg;
+            add(b);
         }
 }
 
@@ -2398,7 +2415,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     const bool duoPopups = fieldPopups.on() && !state.intro.valid && !state.starter.valid && !state.bag.valid
                            && !(state.shop.valid && state.shopList.valid);
     popupCardRect = QRectF();
-    if (duoPopups)   // the item card, the heal note (FieldPopups.h)
+    if (duoPopups)   // the item card, the Pocket note (FieldPopups.h)
         popupCardRect = fieldPopups.paintCards(p, QRectF(0, 0, winW, winH), QSizeF(paintW, paintH), messageRects,
                                [](int item) { return GameData::ItemIcon(item); },
                                [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); });
