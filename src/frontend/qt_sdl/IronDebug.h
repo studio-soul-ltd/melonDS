@@ -43,7 +43,8 @@ void Event(int instance, const char* category, const char* fmt, ...)
     ;
 
 // Writes a report folder now (reason: a short word, e.g. "crash", "stall", "manual"; detail: a
-// sentence for summary.txt). The same reason is written at most once a minute. Returns the
+// sentence for summary.txt). The same reason is written at most once a minute, except the ones the
+// player asks for (ReportKind::AskedFor: each press is one report). Returns the
 // folder, or "" when skipped or failed. Any thread (it reads every player's RAM as it is).
 std::string Report(int instance, const std::string& reason, const std::string& detail);
 

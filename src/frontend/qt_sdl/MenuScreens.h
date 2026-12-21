@@ -117,6 +117,11 @@ struct OwnTone { QColor bright, dark, pale; };
 int OwnPalette();
 void SetOwnPalette(int palette);
 OwnTone OwnColours(int which, bool rosa);
+// The X menu's Debug corner's red (MenuDebugCorner.h; the lead's pick, 2026-12-21: "Black / Red !
+// in a rounded square, the style of the icons"): its icon, the icon tile's border, its menu's
+// title. Its one colour of its own, as each of Duotone's own row has its bright one; the same for
+// both players and every palette
+OwnTone DebugTone();
 bool CurrentRosa();          // the player shown in the menus now (for pages outside MenuScreens)
 void SetCurrentRosa(bool rosa);
 bool SettingsPage();         // the Options page was opened from Duotone's Settings row
@@ -225,6 +230,17 @@ void Flat(QPainter& p, const Canvas& c, const QRectF& r, qreal radius, const The
 void Strip(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t, const QString& text);
 }
 
+// ---- Duotone's own pages, by AppShell::menuActivate's numbers (MenuHost::openDuotonePage) -----
+// 0-9 are the round menu's items (RoundMenu.h: AppShell checks they agree); past them the pages
+// only the menus open
+namespace ShellPage
+{
+constexpr int StatTraining = 0, RouteDex = 1, TouchScreen = 2, Settings = 3, Coop = 4, DevRoom = 5, TestBattles = 6,
+              DebugReport = 7, BattleLog = 8, CaptureFrames = 9;
+constexpr int Credits = 100;   // Options -> More -> Credits (screen 51, MenuCredits.cpp)
+constexpr int SendBug = 101;   // the Debug corner's Send a bug report (MenuDebugCorner.h)
+}
+
 // ---- what a screen can ask of the framework -------------------------------------------------
 class MenuHost
 {
@@ -236,8 +252,7 @@ public:
     virtual void close() = 0;
     // the game's own screen comes up for this answer (the touch screen is shown meanwhile)
     virtual void showGameScreen() = 0;
-    // one of Duotone's own pages after the menu has closed (AppShell::menuActivate's numbers:
-    // 0 stat training, 1 the route Pokedex, 3 Settings, 4 Co-op)
+    // one of Duotone's own pages after the menu has closed (ShellPage's numbers)
     virtual void openDuotonePage(int page) = 0;
     virtual const MenuStyle::Theme& theme() const = 0;
     virtual bool phone() const = 0;

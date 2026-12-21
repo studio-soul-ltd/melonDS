@@ -129,12 +129,27 @@ void testKinds()
     same(ReportKind::FromFolderName("20261214-231502-manual"), "manual", "a manual report");
     same(ReportKind::FromFolderName("2026121-231502-app-crash"), "", "not a stamp");
     same(ReportKind::FromFolderName("notes"), "", "not a report");
-    check(ReportKind::IsCrashFolder("android-memory") && !ReportKind::IsCrashFolder("manual")
-              && !ReportKind::IsCrashFolder("screen"),
+    check(ReportKind::FoldersOf("android-memory") == ReportKind::Folders::Crash
+              && ReportKind::FoldersOf("manual") != ReportKind::Folders::Crash
+              && ReportKind::FoldersOf("screen") != ReportKind::Folders::Crash,
           "which folders are crash folders");
     same(ReportKind::FolderName("20261214-231502", "crash", 3), "20261214-231502-crash-3", "a folder's name");
     same(ReportKind::Describe("app-gone"), "Duotone closed unexpectedly last time.", "a kind's sentence");
     same(ReportKind::Describe("nonsense"), "Something went wrong.", "an unknown kind's sentence");
+    // the player's own report (the Debug corner): its folder's kind, never pruned, its own page words
+    same(ReportKind::FromFolderName("20261221-140000-bug"), "bug", "a bug report's folder");
+    check(ReportKind::FoldersOf(ReportKind::Bug) != ReportKind::Folders::Crash, "a bug report isn't a crash folder");
+    same(ReportKind::Title(ReportKind::Bug), "Send a bug report", "a bug report's title");
+    same(ReportKind::Title(ReportKind::AppCrash), "Something went wrong", "a crash's title");
+    check(ReportKind::Question(ReportKind::Bug) != ReportKind::Question(ReportKind::AppCrash), "a bug report asks its own question");
+    check(ReportKind::Example(ReportKind::Bug) != ReportKind::Example(ReportKind::AppCrash), "a bug report has its own example");
+    check(ReportKind::AskedFor(ReportKind::Bug) && ReportKind::AskedFor(ReportKind::Manual) && !ReportKind::AskedFor(ReportKind::GameCrash)
+              && !ReportKind::AskedFor("screen"),
+          "which reports the player asked for");
+    check(ReportKind::FoldersOf(ReportKind::Bug) == ReportKind::Folders::Bug && ReportKind::FoldersOf(ReportKind::Manual) == ReportKind::Folders::None
+              && ReportKind::FoldersOf("screen") == ReportKind::Folders::None,
+          "which folders are pruned together");
+    same(ReportKind::FromFolderName("20261221-140000-manual-2"), "manual", "a second manual report that second");
 }
 
 void testPrune(const fs::path& root)
@@ -151,6 +166,13 @@ void testPrune(const fs::path& root)
         check(fs::exists(reports / crashes[i]) == (i >= 3), "prune: " + crashes[i] + (i >= 3 ? " kept" : " removed"));
     for (const char* other : {"20261101-100000-manual", "20261102-100000-screen", "notes"})
         check(fs::exists(reports / other), std::string("prune leaves ") + other);
+    // the bug reports: kept to their own newest few, the crash folders untouched by it
+    const std::vector<std::string> bugs = {"20261210-100000-bug", "20261211-100000-bug", "20261212-100000-bug"};
+    for (const auto& b : bugs) touch(reports / b / "summary.txt");
+    DeadRuns::Prune(reports, 2, ReportKind::Folders::Bug);
+    check(!fs::exists(reports / bugs[0]) && fs::exists(reports / bugs[1]) && fs::exists(reports / bugs[2]),
+          "prune (bug reports): the oldest goes, the newest two stay");
+    check(fs::exists(reports / crashes.back()) && fs::exists(reports / "20261101-100000-manual"), "prune (bug reports) leaves the rest");
 }
 
 void testRunLock(const fs::path& root)

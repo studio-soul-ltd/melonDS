@@ -6,7 +6,8 @@
     Duotone's own row (Route Pokedex, Stat training, Co-op, Settings): since 2026-12-02 the only
     way in on a PC (the round button's feature menu was folded in here; a phone keeps the round
     button as a shortcut to this menu). Test battles / the dev room: Settings' "More" tab, in a
-    developer's build only.
+    developer's build only. The Debug corner (MenuDebugCorner.h: the red "!" at the screen's top
+    left and its small Debug menu) is this screen's: it gets the taps, pad and keys first.
 
     Icons (MenuIcons.h): the game's own X-menu icons, read from the ROM the emulator runs (Bag
     and Pokedex as the player's gender has them), whole-pixel scaled, the pale look on the
@@ -31,6 +32,7 @@
 #include <QPainterPath>
 #include <map>
 
+#include "MenuDebugCorner.h"
 #include "MenuIcons.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -65,9 +67,10 @@ const char* ItemKey(int item)
     static const char* keys[] = {"close", "pokemon", "pokedex", "bag", "trainer", "save", "options", "blank", "retire"};
     return item >= 0 && item <= 8 ? keys[item] : "?";
 }
-// Duotone's own row: AppShell::menuActivate's numbers
+// Duotone's own row: ShellPage's numbers
 struct DuoRow { const char* key; const char* label; int page; };
-const DuoRow DuoRows[] = {{"route_dex", "Route Pokédex", 1}, {"stat_training", "Stat training", 0}, {"coop", "Co-op", 4}, {"settings", "Settings", 3}};
+const DuoRow DuoRows[] = {{"route_dex", "Route Pokédex", ShellPage::RouteDex}, {"stat_training", "Stat training", ShellPage::StatTraining},
+                          {"coop", "Co-op", ShellPage::Coop}, {"settings", "Settings", ShellPage::Settings}};
 const int DuoCount = 4;
 const char* const DuoShort[DuoCount] = {"Routes", "Training", "Co-op", "Settings"};   // (the slim list's small tiles)
 }
@@ -132,10 +135,12 @@ public:
         ownRefused = 0;
         dexAsked = nullptr;
         dexRefused = false;
+        debug.reset();
     }
 
     void pad(MenuHost& host, const MenuPad& p) override
     {
+        if (debug.pad(host, p)) return;   // (Select, and everything while the Debug menu is open)
         const int n = int(data.entries.size());
         if (p.b || p.x || p.start) { host.close(); return; }
         if (p.dx || p.dy)
@@ -268,10 +273,12 @@ public:
             panelRect = L.panel.translated(dx, 0);
             closeRect = c.phone ? L.close.translated(dx, 0) : QRectF();
         }
+        debug.paint(p, c, t, slide, keep);   // (over the map at the top left, in front of the list)
     }
 
     void lift(MenuHost& host, QPointF from, QPointF to) override
     {
+        if (debug.lift(host, from, to)) return;   // (its button, and every tap while its menu is open)
         // a tap = pressed and lifted on the same thing; outside the panel = close
         auto hit = [&](QPointF pt) -> int {
             for (size_t i = 0; i < entryRects.size(); i++) if (entryRects[i].contains(pt)) return int(i);
@@ -288,6 +295,7 @@ public:
 
     bool key(MenuHost& host, int qtKey, const QString& text) override
     {
+        if (debug.key(qtKey)) { host.redraw(); return true; }
         if (qtKey == Qt::Key_Escape) { host.close(); return true; }
         const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
         if (digit >= 1 && digit <= int(data.entries.size())) { focus = digit - 1; activate(host, focus); return true; }
@@ -300,7 +308,7 @@ public:
         if (bagAsked) { MenuHost* h = bagAsked; bagAsked = nullptr; bagRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemBag)); return; }
         // our Options isn't possible (an older game module): the game's own Options, or the old Settings page
         if (optionsAsked) { MenuHost* h = optionsAsked; optionsAsked = nullptr; optionsRefused = true;
-                            if (optionsFromSettings) { h->openDuotonePage(3); h->close(); }
+                            if (optionsFromSettings) { h->openDuotonePage(ShellPage::Settings); h->close(); }
                             else { h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemOptions)); }
                             return; }
         if (partyAsked) { MenuHost* h = partyAsked; partyAsked = nullptr; partyRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokemon)); return; }
@@ -337,11 +345,12 @@ public:
                            {"game_cursor", data.gameCursor}, {"last_item", data.lastItem}, {"money", int(data.money)},
                            {"badges", int(data.badges)}, {"name", data.name}, {"party", party},
                            {"panel", rectJson(panelRect)}, {"close", rectJson(closeRect)}, {"message", message},
-                           {"rosa", data.rosa}, {"game_icons", gameIcons.loaded}, {"icons_rosa", gameIcons.rosa}};
+                           {"rosa", data.rosa}, {"game_icons", gameIcons.loaded}, {"icons_rosa", gameIcons.rosa},
+                           {"debug", debug.state()}};
     }
 
     // menu_act: {"act": "choose", "entry": 3 | "bag"}, {"act": "duotone", "page": "settings"},
-    // {"act": "focus", "to": n}; "close" is the framework's
+    // {"act": "focus", "to": n}, {"act": "debug", ...} (MenuDebugCorner::act); "close" is the framework's
     QString act(MenuHost& host, const QJsonObject& a) override
     {
         const QString what = a["act"].toString();
@@ -363,6 +372,7 @@ public:
                 if (a["page"].toString() == DuoRows[i].key) { activate(host, int(data.entries.size()) + i); return {}; }
             return "no such Duotone page";
         }
+        if (what == "debug") return debug.act(host, a);
         if (what == "bag_screen") { MenuBagSetWanted(a["on"].toBool(true)); return {}; }
         if (what == "party_screen") { MenuPartySetWanted(a["on"].toBool(true)); return {}; }   // our party on / off (tests)   // our Bag on / off (tests: the game's Bag)
         if (what == "dex_screen") { MenuPokedexSetWanted(a["on"].toBool(true)); return {}; }   // our Pokedex on / off (tests: the game's)
@@ -467,7 +477,7 @@ private:
         if (i - n < DuoCount)
         {
             // Settings = our Options screen (the game's options and Duotone's, one page)
-            if (DuoRows[i - n].page == 3 && MenuOptionsWanted() && !optionsRefused)
+            if (DuoRows[i - n].page == ShellPage::Settings && MenuOptionsWanted() && !optionsRefused)
             { optionsAsked = &host; optionsFromSettings = true; MenuStyle::SetSettingsPage(true); host.answer(CmdOptionsOpen); return; }
             host.openDuotonePage(DuoRows[i - n].page);
             host.close();
@@ -557,6 +567,7 @@ private:
     int focus = 0;
     bool padShown = false;
     QString message;
+    MenuDebugCorner debug;   // the "!" at the top left and its Debug menu
     std::vector<QRectF> entryRects;
     QRectF duoRects[DuoCount], panelRect, closeRect;
 };

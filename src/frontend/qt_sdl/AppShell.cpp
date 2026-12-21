@@ -7,7 +7,10 @@
 #include <QJsonDocument>
 #include "IronDebug.h"
 #include "CrashGuard.h"
+#include "DeadRuns.h"
 #include "ReportFiles.h"
+#include "ReportKind.h"
+#include "ReportSender.h"
 #include "IronControl.h"
 #include <set>
 #include <functional>
@@ -51,6 +54,7 @@ void MenuPokedexCryResult(bool ok);
 #include "MenuGadgets.h"
 #include "MenuPictures.h"
 #include "EmuInstance.h"
+#include "main.h"
 #include "Window.h"
 #include "NDS.h"
 #include "IRONBATL_reader.h"
@@ -1173,6 +1177,33 @@ void AppShell::saveBattleLog()
     coop.notice(n > 0 ? "Battle log saved" : n == 0 ? "No engine battles to save yet" : "Couldn't save the battle log");
 }
 
+// The Debug corner's Send a bug report: today's debug report, then the report page asking what went
+// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game; nothing is left pending, as
+// the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
+// says so and no report is made. The newest DeadRuns::KeptBugReports bug reports stay on the
+// device. Mutex held.
+
+void AppShell::sendBugReport()
+{
+    if (!ReportSender::MaySend(emuDirectory))
+    {
+        reportNote.show(QString("%1 reports sent this hour: try later").arg(ReportSender::PerHour), false, 3500);
+        stateVersion++;
+        return;
+    }
+    const int id = inst ? inst->getInstanceID() : 0;
+    if (facts.inBattle) battle.reportLine(id);
+    const std::string dir = IronDebug::Report(id, ReportKind::Bug, "the player chose Send a bug report");
+    if (dir.empty())
+    {
+        reportNote.show("Couldn't make the report", false, 2500);
+        stateVersion++;
+        return;
+    }
+    DeadRuns::Prune(std::filesystem::path(dir).parent_path(), DeadRuns::KeptBugReports, ReportKind::Folders::Bug);
+    CrashGuard::Show(dir, ReportKind::Bug);
+}
+
 void AppShell::saveReport(const char* why)
 {
     const int id = inst ? inst->getInstanceID() : 0;
@@ -1660,6 +1691,11 @@ void AppShell::paintCoop(QPainter& p, const AppView& v)
 // --- the round button's menu (RoundMenu.h) ---------------------------------------------------
 
 // what a menu item does (a tap on the PC's rows or the phone's tiles, or A on a tile)
+// (the menus open these pages by ShellPage's numbers, the round menu by its items: the same)
+static_assert(ShellPage::DevRoom == RoundMenu::DevRoomItem && ShellPage::TestBattles == RoundMenu::TestItem
+              && ShellPage::DebugReport == RoundMenu::ReportItem && ShellPage::BattleLog == RoundMenu::LogItem
+              && ShellPage::CaptureFrames == RoundMenu::CaptureItem);
+
 void AppShell::menuActivate(int i)
 {
     if (i == 0) training.requestToggle();
@@ -1667,7 +1703,7 @@ void AppShell::menuActivate(int i)
     else if (i == 2) touchToggleReq = true;
     else if (i == 3) settingsPage.open();
     else if (i == 4) coopPage.open(0);
-    else if (i == MenuOptionsBridge::PageCredits)   // (Options -> More -> Credits: screen 51, MenuCredits.cpp; else the old page)
+    else if (i == ShellPage::Credits)   // (Options -> More -> Credits: screen 51, MenuCredits.cpp; else the old page)
     {
         // (the game's menu is still closing when this comes: frame() opens the page once it has)
         if (menus.isEnabled()) creditsWant = 120;
@@ -1678,6 +1714,7 @@ void AppShell::menuActivate(int i)
     else if (i == RoundMenu::TestItem) { tests.reopen(); }
     else if (i == RoundMenu::ReportItem) saveReport("the player picked Debug report");
     else if (i == RoundMenu::LogItem) saveBattleLog();
+    else if (i == ShellPage::SendBug) sendBugReport();   // (the X menu's Debug corner)
     else captureFrames();
     roundMenu.setOpen(false);
     stateVersion++;

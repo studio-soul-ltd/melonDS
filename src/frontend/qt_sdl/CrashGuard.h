@@ -103,6 +103,10 @@ void ClearPending(const std::string& folder);
 // called on the caller's thread: it must queue to the GUI) shows the screen.
 void SetOfferHandler(std::function<void(const std::string& folder, const std::string& kind)> handler);
 void Offer(const std::string& folder, const std::string& kind);
+// A report the player asked to send (ReportKind::Bug: the Debug corner's Send a bug report): the
+// same screen through the same handler, but nothing is made pending (the app closing with it up
+// doesn't offer it again at the next start)
+void Show(const std::string& folder, const std::string& kind);
 }
 
 #endif

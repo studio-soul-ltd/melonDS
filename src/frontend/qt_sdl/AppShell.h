@@ -274,6 +274,7 @@ private:
     // debug report (F11, the feature menu; in battle the round button has only this item, since a
     // phone has no F11): saved with what the panel reads, then "Report saved" by the button
     void saveReport(const char* why);    // (mutex held)
+    void sendBugReport();                // the Debug corner's Send a bug report (mutex held)
     void saveBattleLog();
     ReportNote reportNote{*this, roundMenu};    // "Report saved" by the round button (ReportNote.h; an App screen in the list)
     void captureFrames();                // F10 / "Capture frames": IronControl::Capture (mutex held)

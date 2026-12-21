@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "ReportKind.h"
 #include "RunLock.h"
 
 namespace DeadRuns
@@ -72,8 +73,13 @@ std::vector<Made> ProcessAll(const Settings& settings);
 // Returns the folder, or "" when it couldn't be made.
 std::string MakeReportFolder(const std::filesystem::path& run, const std::string& kind, const Settings& settings);
 
-// Only the newest `keep` crash folders in `reports` stay (manual and screen reports are never touched).
-void Prune(const std::filesystem::path& reports, std::size_t keep);
+// Bug-report folders kept (AppShell::sendBugReport: a report made then not sent stays behind, 1-2 MB);
+// crash folders: Settings::keep.
+constexpr std::size_t KeptBugReports = 5;
+
+// Only the newest `keep` folders of `which` in `reports` stay (the crash folders, or the bug reports;
+// manual and screen reports are never touched).
+void Prune(const std::filesystem::path& reports, std::size_t keep, ReportKind::Folders which = ReportKind::Folders::Crash);
 }
 
 #endif

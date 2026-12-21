@@ -333,6 +333,11 @@ void SetOfferHandler(std::function<void(const std::string&, const std::string&)>
 void Offer(const std::string& folder, const std::string& kind)
 {
     if (!g_crashDir.empty()) setPending(folder, kind);   // (the app dying with the screen up: the next start offers it)
+    Show(folder, kind);
+}
+
+void Show(const std::string& folder, const std::string& kind)
+{
     std::function<void(const std::string&, const std::string&)> h;
     {
         std::lock_guard<std::mutex> lock(g_mutex);

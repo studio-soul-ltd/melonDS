@@ -319,11 +319,11 @@ public:
             action("battle_log", "Battle log (the last engine battles)", "Save", "Battle log: saves the last battles on the engine.", 1, InPlace);
             out.back().done = "Battle log saved.";
             action("credits", "Credits (sprites, code, licences)", "Open", "Credits: who made the sprites, the code and the licences.", 2,
-                   MenuOptionsBridge::PageCredits);
+                   ShellPage::Credits);
 #ifndef IRON_RELEASE
-            action("test_battles", "Test battles (developer)", "Open", "Test battles (developer).", 3, 6);
-            action("dev_room", "Dev room (developer)", "Go", "Dev room / leave it (developer).", 4, 5);
-            action("capture", "Capture 2 s of frames (developer)", "Start", "Capture 2 s of frames (developer).", 5, 9);
+            action("test_battles", "Test battles (developer)", "Open", "Test battles (developer).", 3, ShellPage::TestBattles);
+            action("dev_room", "Dev room (developer)", "Go", "Dev room / leave it (developer).", 4, ShellPage::DevRoom);
+            action("capture", "Capture 2 s of frames (developer)", "Start", "Capture 2 s of frames (developer).", 5, ShellPage::CaptureFrames);
 #endif
         }
         return out;

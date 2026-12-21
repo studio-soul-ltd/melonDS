@@ -136,6 +136,13 @@ static std::atomic<bool> g_settingsPage{false};
 bool SettingsPage() { return g_settingsPage.load(); }
 void SetSettingsPage(bool on) { g_settingsPage = on; }
 
+OwnTone DebugTone()
+{
+    const QColor bright(0xff, 0x4d, 0x5e);
+    // (dark: 45% of the bright; pale: as OwnColours' own pale)
+    return {bright, mixc(bright, QColor(0, 0, 0), 0.55), mixc(bright, QColor(255, 255, 255), 0.55)};
+}
+
 OwnTone OwnColours(int which, bool rosa)
 {
     auto hex = [](unsigned v) { return QColor((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF); };

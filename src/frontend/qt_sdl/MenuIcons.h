@@ -53,6 +53,9 @@ bool LoadGame(const melonDS::u8* rom, melonDS::u32 len, bool rosa, GameSet& out)
 enum Own { OwnRouteDex = 0, OwnStatTraining, OwnCoop, OwnSettings, OwnCount };
 const Icon& OwnIcon(int which, bool rosa = false);   // (the colours: MenuStyle::OwnColours)
 
+// The Debug corner's "!" (MenuDebugCorner.h) in MenuStyle::DebugTone, the same for both players
+const Icon& DebugIcon();
+
 // `img` centred in `box` at the largest whole-pixel scale that fits (at least 1), sharp. The scale
 // comes from the whole frame (so a set of icons stays one size); the place from its VISIBLE pixels
 // (Visible): the game's frames are not centred on their drawing (an X-menu icon or an item sits
