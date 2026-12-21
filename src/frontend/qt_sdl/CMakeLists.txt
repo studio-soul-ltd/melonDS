@@ -43,6 +43,7 @@ set(SOURCES_QT_SDL
     MenuScreens.cpp
     MenuPictures.cpp
     MenuXMenu.cpp
+    MenuDebugCorner.cpp
     MenuBag.cpp
     GameBag.cpp
     MenuShop.cpp

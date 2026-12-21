@@ -3,6 +3,7 @@
 */
 #include "ReportSender.h"
 
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -26,8 +27,13 @@
 
 namespace
 {
-const int TimeoutMs = 30000;   // one try (pick 14)
+const int TimeoutMs = 30000;   // one try with nothing moving (pick 14)
+// One try's whole time, however slowly the bytes still move: the transfer timeout above only
+// counts a silent connection, and a crawling one once sat on "Sending..." for minutes (card
+// 0jvmiu0o F1). Two tries and the pause between them: about 1.5 minutes at most.
+const int AttemptMs = 45000;
 const int MaxTries = 2;        // a timeout or a 5xx: once more
+const char* const SendsFile = "report_sends.txt";   // (in the data folder: one send's time a line, ms since the epoch)
 const qint64 MaxBytes = 8 * 1024 * 1024;   // the service's cap (the Worker's MAX_BYTES)
 }
 
@@ -81,6 +87,12 @@ void ReportSender::attempt()
     req.setTransferTimeout(TimeoutMs);
     QNetworkReply* reply = net->post(req, body);
     connect(reply, &QNetworkReply::finished, this, [this, reply] { answered(reply); });
+    int deadline = AttemptMs;
+#ifndef IRON_RELEASE
+    if (qEnvironmentVariableIsSet("IRON_REPORT_ATTEMPT_MS")) deadline = qEnvironmentVariableIntValue("IRON_REPORT_ATTEMPT_MS");   // (tests: a stalled service)
+#endif
+    // (the reply's own child: gone with it when the answer came first; abort() answers as a timeout)
+    QTimer::singleShot(deadline, reply, [reply] { if (reply->isRunning()) reply->abort(); });
 }
 
 void ReportSender::answered(QNetworkReply* reply)
@@ -110,6 +122,39 @@ void ReportSender::answered(QNetworkReply* reply)
     else why = "no connection to the service";
     fprintf(stderr, "Duotone report: upload failed (%d, %s)\n", status, reply->errorString().toUtf8().constData());
     emit finished(false, why, QString());
+}
+
+namespace
+{
+// the sends in the data folder's list newer than an hour ago, oldest first
+QList<qint64> recentSends(const QString& dataDir, qint64 now)
+{
+    QList<qint64> out;
+    QFile f(dataDir + "/" + SendsFile);
+    if (!f.open(QIODevice::ReadOnly)) return out;
+    for (const QByteArray& line : f.readAll().split('\n'))
+    {
+        bool ok = false;
+        const qint64 t = line.trimmed().toLongLong(&ok);
+        if (ok && t > now - 3600 * 1000 && t <= now) out.append(t);
+    }
+    return out;
+}
+}
+
+int ReportSender::SentLastHour(const QString& dataDir)
+{
+    return int(recentSends(dataDir, QDateTime::currentMSecsSinceEpoch()).size());
+}
+
+void ReportSender::NoteSent(const QString& dataDir)
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QList<qint64> sends = recentSends(dataDir, now);   // (older ones drop out: the file stays a few lines)
+    sends.append(now);
+    QFile f(dataDir + "/" + SendsFile);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
+    for (qint64 t : sends) f.write(QByteArray::number(t) + "\n");
 }
 
 void ReportSender::NoteTls()

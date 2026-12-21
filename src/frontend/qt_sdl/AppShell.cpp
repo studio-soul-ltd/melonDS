@@ -7,7 +7,10 @@
 #include <QJsonDocument>
 #include "IronDebug.h"
 #include "CrashGuard.h"
+#include "MenuDebugCorner.h"
 #include "ReportFiles.h"
+#include "ReportKind.h"
+#include "ReportSender.h"
 #include "IronControl.h"
 #include <set>
 #include <functional>
@@ -51,6 +54,7 @@ void MenuPokedexCryResult(bool ok);
 #include "MenuGadgets.h"
 #include "MenuPictures.h"
 #include "EmuInstance.h"
+#include "main.h"
 #include "Window.h"
 #include "NDS.h"
 #include "IRONBATL_reader.h"
@@ -1173,6 +1177,30 @@ void AppShell::saveBattleLog()
     coop.notice(n > 0 ? "Battle log saved" : n == 0 ? "No engine battles to save yet" : "Couldn't save the battle log");
 }
 
+// The Debug corner's Send a bug report: today's debug report, then the report page asking what went
+// wrong (CrashGuard::Show: queued to the GUI; the page pauses the game; nothing is left pending, as
+// the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
+// says so and no report is made. Mutex held.
+void AppShell::sendBugReport()
+{
+    if (!ReportSender::MaySend(emuDirectory))
+    {
+        reportNote.show(QString("%1 reports sent this hour: try later").arg(ReportSender::PerHour), false, 3500);
+        stateVersion++;
+        return;
+    }
+    const int id = inst ? inst->getInstanceID() : 0;
+    if (facts.inBattle) battle.reportLine(id);
+    const std::string dir = IronDebug::Report(id, ReportKind::Bug, "the player chose Send a bug report");
+    if (dir.empty())
+    {
+        reportNote.show("Couldn't make the report", false, 2500);
+        stateVersion++;
+        return;
+    }
+    CrashGuard::Show(dir, ReportKind::Bug);
+}
+
 void AppShell::saveReport(const char* why)
 {
     const int id = inst ? inst->getInstanceID() : 0;
@@ -1678,6 +1706,10 @@ void AppShell::menuActivate(int i)
     else if (i == RoundMenu::TestItem) { tests.reopen(); }
     else if (i == RoundMenu::ReportItem) saveReport("the player picked Debug report");
     else if (i == RoundMenu::LogItem) saveBattleLog();
+    // the X menu's Debug corner (MenuDebugCorner.h)
+    else if (i == MenuDebugCorner::PageSendBug) sendBugReport();
+    else if (i == MenuDebugCorner::PageSaveReport) saveReport("the player picked Save debug report (the Debug corner)");
+    else if (i == MenuDebugCorner::PageBattleLog) saveBattleLog();
     else captureFrames();
     roundMenu.setOpen(false);
     stateVersion++;

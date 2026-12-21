@@ -189,10 +189,43 @@ void Shape(QImage& m, int which)
     }
     }
 }
+
+// the Debug corner's "!" (a bar narrowing to its foot, then the dot), shaded on its right like the
+// game's icons
+void ShapeBang(QImage& m)
+{
+    QPainter p(&m);
+    p.setRenderHint(QPainter::Antialiasing, false);
+    p.setPen(Qt::NoPen);
+    auto fill = [&](QRgb c) { p.setBrush(QColor::fromRgb(c)); };
+    fill(MarkBright);
+    p.drawRect(12, 3, 8, 13);
+    p.drawRect(13, 16, 6, 3);
+    p.drawRect(14, 19, 4, 2);
+    p.drawRect(12, 24, 8, 6);
+    fill(MarkDark);
+    p.drawRect(18, 3, 2, 13);
+    p.drawRect(17, 16, 2, 3);
+    p.drawRect(17, 19, 1, 2);
+    p.drawRect(18, 24, 2, 6);
+}
 }
 
 namespace MenuIcons
 {
+const Icon& DebugIcon()
+{
+    static const Icon icon = [] {
+        QImage m(32, 32, QImage::Format_ARGB32);
+        m.fill(0);
+        ShapeBang(m);
+        const QRgb b = DebugRed.rgb(), d = Mix(b, qRgb(0, 0, 0), 0.55);
+        return Icon{Colour(m, qRgb(0x18, 0x18, 0x18), d, b),
+                    Colour(m, qRgb(0x10, 0x39, 0x52), Mix(d, qRgb(0x83, 0x96, 0xac), 0.6), Mix(b, qRgb(255, 255, 255), 0.6))};
+    }();
+    return icon;
+}
+
 bool LoadGame(const u8* rom, u32 len, bool rosa, GameSet& out)
 {
     out = GameSet();

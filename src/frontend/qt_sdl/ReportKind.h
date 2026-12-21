@@ -24,10 +24,18 @@ constexpr const char* AndroidAnr = "android-anr";        // Android says: not re
 constexpr const char* AndroidMemory = "android-memory";  // Android closed it for memory, in the foreground
 constexpr const char* GameCrash = "crash";               // the game's CPU crashed (IronDebug::Watch), app alive
 constexpr const char* GameFreeze = "freeze";             // the game stopped waiting for frames, app alive
+// A report the player asked to send (the X menu's Debug corner: Send a bug report, docs/MENUS.md
+// "The Debug corner"): not a crash folder (never pruned, as a manual one), and its page asks
+// what went wrong rather than saying something did
+constexpr const char* Bug = "bug";
 
 // One line a player reads ("Duotone crashed last time."); a kind not in the table: "Something
 // went wrong."
 std::string Describe(const std::string& kind);
+// The report page's title for `kind` ("Send a bug report"; a crash: "Something went wrong") and the
+// question over its text box
+std::string Title(const std::string& kind);
+std::string Question(const std::string& kind);
 // A crash folder's kind: any kind in the table (the newest few are kept; manual and screen
 // reports aren't in it, and are never pruned).
 bool IsCrashFolder(const std::string& kind);

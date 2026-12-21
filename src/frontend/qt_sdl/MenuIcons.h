@@ -53,6 +53,13 @@ bool LoadGame(const melonDS::u8* rom, melonDS::u32 len, bool rosa, GameSet& out)
 enum Own { OwnRouteDex = 0, OwnStatTraining, OwnCoop, OwnSettings, OwnCount };
 const Icon& OwnIcon(int which, bool rosa = false);   // (the colours: MenuStyle::OwnColours)
 
+// The Debug corner's "!" (MenuDebugCorner.h): red on the dark tile (the lead's pick, 2026-12-21:
+// "Black / Red ! in a rounded square, the style of the icons"), the same for both players.
+// DebugRed: its bright red, the tile's border (DrawApp's accent) and the corner's red line: the
+// one colour of its own the Debug corner has, as each of Duotone's own icons has its bright one
+const QColor DebugRed(0xff, 0x4d, 0x5e);
+const Icon& DebugIcon();
+
 // `img` centred in `box` at the largest whole-pixel scale that fits (at least 1), sharp. The scale
 // comes from the whole frame (so a set of icons stays one size); the place from its VISIBLE pixels
 // (Visible): the game's frames are not centred on their drawing (an X-menu icon or an item sits

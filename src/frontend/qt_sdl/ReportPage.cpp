@@ -48,7 +48,8 @@ ReportPage::ReportPage(const QString& folder, const QString& kind, const QString
 
     box = new QPlainTextEdit(this);
     box->setTabChangesFocus(true);
-    box->setPlaceholderText("For example: I was in a battle and pressed Fight.");
+    box->setPlaceholderText(kind == ReportKind::Bug ? "For example: in a battle, my Pokémon's HP bar didn't show."
+                                                    : "For example: I was in a battle and pressed Fight.");
     // the Duotone look's colours (PanelStyle::Duo) for Qt's own text box
     box->setStyleSheet(QString("QPlainTextEdit { background: %1; color: %2; border: 2px solid %3; border-radius: 8px; "
                                "padding: 6px; selection-background-color: %4; }")
@@ -183,6 +184,12 @@ void ReportPage::send()
         setState(State::Failed);
         return;
     }
+    if (!ReportSender::MaySend(dataDir))
+    {
+        failure = QString("%1 reports have been sent from here in the last hour: try again later").arg(ReportSender::PerHour);
+        setState(State::Failed);
+        return;
+    }
     if (!sender)
     {
         sender = new ReportSender(this);
@@ -197,6 +204,10 @@ void ReportPage::sent(bool ok, const QString& message, const QString& id)
     if (ok)
     {
         fprintf(stderr, "Duotone report page: the service has it as %s\n", id.toUtf8().constData());
+        // sent: counted, and no longer offered, now (the app closing before Close: not offered
+        // again at the next start, card 0jvmiu0o F2)
+        ReportSender::NoteSent(dataDir);
+        CrashGuard::ClearPending(folder.toStdString());
         setState(State::Sent);
         return;
     }
@@ -369,7 +380,7 @@ void ReportPage::paintEvent(QPaintEvent*)
     int y = card.y() + u * 2;
     SetGameFont(font, std::max(9, int(u * 2.1)));
     p.setFont(font);
-    OutlinedText(p, QRect(inner.x(), y, inner.width(), u * 3), Qt::AlignCenter, "Something went wrong");
+    OutlinedText(p, QRect(inner.x(), y, inner.width(), u * 3), Qt::AlignCenter, QString::fromStdString(ReportKind::Title(kind.toStdString())));
     y += int(u * 3.6);
     SetGameFont(font, std::max(7, int(u * 1.25)));
     p.setFont(font);
@@ -384,7 +395,7 @@ void ReportPage::paintEvent(QPaintEvent*)
         p.setFont(font);
         p.setPen(Duo::Text);
         p.drawText(QRect(inner.x(), y, inner.width(), u * 2), Qt::AlignLeft | Qt::AlignVCenter,
-                   "What were you doing? (you can leave this empty)");
+                   QString::fromStdString(ReportKind::Question(kind.toStdString())));
         // (the text box: boxRect, from y + 2.2 u)
         y = boxRect.bottom() + u;
         SetGameFont(font, std::max(6, int(u * 0.95)));

@@ -51,8 +51,19 @@ bool isStamp(const std::string& name)
 
 std::string Describe(const std::string& kind)
 {
+    if (kind == Bug) return "Tell us what went wrong, and we'll look into it.";
     const Info* i = find(kind);
     return i ? i->sentence : "Something went wrong.";
+}
+
+std::string Title(const std::string& kind)
+{
+    return kind == Bug ? "Send a bug report" : "Something went wrong";
+}
+
+std::string Question(const std::string& kind)
+{
+    return kind == Bug ? "What went wrong? What were you doing?" : "What were you doing? (you can leave this empty)";
 }
 
 bool IsCrashFolder(const std::string& kind)
