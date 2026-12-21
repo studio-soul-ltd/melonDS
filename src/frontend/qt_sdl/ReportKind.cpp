@@ -14,20 +14,32 @@ struct Info
 {
     const char* kind;
     const char* sentence;   // what the player reads
+    Folders folders;        // pruned with (DeadRuns::Prune)
+    bool asked = false;     // the player asked for it (never skipped as a repeat)
+    // the report page's words (null: a crash's, below)
+    const char* title = nullptr;
+    const char* question = nullptr;
+    const char* example = nullptr;
 };
+const char* const CrashTitle = "Something went wrong";
+const char* const CrashQuestion = "What were you doing? (you can leave this empty)";
+const char* const CrashExample = "For example: I was in a battle and pressed Fight.";
 
-// Every kind the crash reports make, and so every crash folder's kind (pruned to the newest few:
-// DeadRuns::Prune). The reports a player or a tool asks for (manual, screen) are not crash
-// reports: they aren't here, and never pruned. A new kind: one line here.
+// Every kind of report the app makes and says something about. A kind not here (screen,
+// mailbox-version, ...) is a report for us alone: "Something went wrong.", never pruned. A new
+// kind: one line here.
 const Info Kinds[] = {
-    {AppCrash, "Duotone crashed last time."},
-    {AppFreeze, "Duotone stopped responding last time, and was closed."},
-    {AppGone, "Duotone closed unexpectedly last time."},
-    {AndroidCrash, "Duotone crashed last time."},
-    {AndroidAnr, "Duotone stopped responding last time, and Android closed it."},
-    {AndroidMemory, "Android closed Duotone to free memory."},
-    {GameCrash, "The game crashed."},
-    {GameFreeze, "The game stopped (it froze)."},
+    {AppCrash, "Duotone crashed last time.", Folders::Crash},
+    {AppFreeze, "Duotone stopped responding last time, and was closed.", Folders::Crash},
+    {AppGone, "Duotone closed unexpectedly last time.", Folders::Crash},
+    {AndroidCrash, "Duotone crashed last time.", Folders::Crash},
+    {AndroidAnr, "Duotone stopped responding last time, and Android closed it.", Folders::Crash},
+    {AndroidMemory, "Android closed Duotone to free memory.", Folders::Crash},
+    {GameCrash, "The game crashed.", Folders::Crash},
+    {GameFreeze, "The game stopped (it froze).", Folders::Crash},
+    {Bug, "Tell us what went wrong, and we'll look into it.", Folders::Bug, true, "Send a bug report",
+     "What went wrong? What were you doing?", "For example: in a battle, my Pokémon's HP bar didn't show."},
+    {Manual, "A debug report you saved.", Folders::None, true},
 };
 
 const Info* find(const std::string& kind)
@@ -51,24 +63,43 @@ bool isStamp(const std::string& name)
 
 std::string Describe(const std::string& kind)
 {
-    if (kind == Bug) return "Tell us what went wrong, and we'll look into it.";
     const Info* i = find(kind);
     return i ? i->sentence : "Something went wrong.";
 }
 
 std::string Title(const std::string& kind)
 {
-    return kind == Bug ? "Send a bug report" : "Something went wrong";
+    const Info* i = find(kind);
+    return i && i->title ? i->title : CrashTitle;
 }
 
 std::string Question(const std::string& kind)
 {
-    return kind == Bug ? "What went wrong? What were you doing?" : "What were you doing? (you can leave this empty)";
+    const Info* i = find(kind);
+    return i && i->question ? i->question : CrashQuestion;
+}
+
+std::string Example(const std::string& kind)
+{
+    const Info* i = find(kind);
+    return i && i->example ? i->example : CrashExample;
+}
+
+bool AskedFor(const std::string& kind)
+{
+    const Info* i = find(kind);
+    return i && i->asked;
+}
+
+Folders FoldersOf(const std::string& kind)
+{
+    const Info* i = find(kind);
+    return i ? i->folders : Folders::None;
 }
 
 bool IsCrashFolder(const std::string& kind)
 {
-    return find(kind) != nullptr;
+    return FoldersOf(kind) == Folders::Crash;
 }
 
 std::string FromFolderName(const std::string& name)

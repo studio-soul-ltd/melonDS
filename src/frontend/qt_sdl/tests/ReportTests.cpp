@@ -141,6 +141,14 @@ void testKinds()
     same(ReportKind::Title(ReportKind::Bug), "Send a bug report", "a bug report's title");
     same(ReportKind::Title(ReportKind::AppCrash), "Something went wrong", "a crash's title");
     check(ReportKind::Question(ReportKind::Bug) != ReportKind::Question(ReportKind::AppCrash), "a bug report asks its own question");
+    check(ReportKind::Example(ReportKind::Bug) != ReportKind::Example(ReportKind::AppCrash), "a bug report has its own example");
+    check(ReportKind::AskedFor(ReportKind::Bug) && ReportKind::AskedFor(ReportKind::Manual) && !ReportKind::AskedFor(ReportKind::GameCrash)
+              && !ReportKind::AskedFor("screen"),
+          "which reports the player asked for");
+    check(ReportKind::FoldersOf(ReportKind::Bug) == ReportKind::Folders::Bug && ReportKind::FoldersOf(ReportKind::Manual) == ReportKind::Folders::None
+              && ReportKind::FoldersOf("screen") == ReportKind::Folders::None,
+          "which folders are pruned together");
+    same(ReportKind::FromFolderName("20261221-140000-manual-2"), "manual", "a second manual report that second");
 }
 
 void testPrune(const fs::path& root)
@@ -157,6 +165,13 @@ void testPrune(const fs::path& root)
         check(fs::exists(reports / crashes[i]) == (i >= 3), "prune: " + crashes[i] + (i >= 3 ? " kept" : " removed"));
     for (const char* other : {"20261101-100000-manual", "20261102-100000-screen", "notes"})
         check(fs::exists(reports / other), std::string("prune leaves ") + other);
+    // the bug reports: kept to their own newest few, the crash folders untouched by it
+    const std::vector<std::string> bugs = {"20261210-100000-bug", "20261211-100000-bug", "20261212-100000-bug"};
+    for (const auto& b : bugs) touch(reports / b / "summary.txt");
+    DeadRuns::Prune(reports, 2, ReportKind::Folders::Bug);
+    check(!fs::exists(reports / bugs[0]) && fs::exists(reports / bugs[1]) && fs::exists(reports / bugs[2]),
+          "prune (bug reports): the oldest goes, the newest two stay");
+    check(fs::exists(reports / crashes.back()) && fs::exists(reports / "20261101-100000-manual"), "prune (bug reports) leaves the rest");
 }
 
 void testRunLock(const fs::path& root)

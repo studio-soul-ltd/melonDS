@@ -271,7 +271,7 @@ private:
         if (i == n)
         {
             if (!coop.available) { message = "Co-op isn't in this build."; host.redraw(); return; }
-            host.openDuotonePage(4);   // the co-op page, once the game is back on the map
+            host.openDuotonePage(ShellPage::Coop);   // the co-op page, once the game is back on the map
             host.answer(CmdGadgetLeave);
         }
         else if (i == n + 1) { host.showGameScreen(); host.answer(CmdGadgetGame); }

@@ -305,7 +305,7 @@ private:
     void activate(MenuHost& host, int i)
     {
         message.clear();
-        if (i == Coop) { if (coop.available) { host.openDuotonePage(4); leave(host); } else message = "Co-op isn't in this build."; }
+        if (i == Coop) { if (coop.available) { host.openDuotonePage(ShellPage::Coop); leave(host); } else message = "Co-op isn't in this build."; }
         else if (i == PowerOn || i == PowerOff)
         {
             const bool want = i == PowerOn;

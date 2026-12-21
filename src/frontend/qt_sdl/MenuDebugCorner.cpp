@@ -19,14 +19,13 @@ struct Row
     const char* key;
     const char* label;
     const char* sub;
-    int page;
+    int page;   // ShellPage's
 };
-const Row Rows[3] = {
-    {"send", "Send a bug report", "Tell us what went wrong", MenuDebugCorner::PageSendBug},
-    {"save", "Save debug report", "Keeps it on this device", MenuDebugCorner::PageSaveReport},
-    {"log", "Save battle log", "The last battle, turn by turn", MenuDebugCorner::PageBattleLog},
+const Row Rows[MenuDebugCorner::RowCount] = {
+    {"send", "Send a bug report", "Tell us what went wrong", ShellPage::SendBug},
+    {"save", "Save debug report", "Keeps it on this device", ShellPage::DebugReport},
+    {"log", "Save battle log", "The last battle, turn by turn", ShellPage::BattleLog},
 };
-constexpr int RowCount = 3;
 }
 
 void MenuDebugCorner::reset()
@@ -34,6 +33,7 @@ void MenuDebugCorner::reset()
     open = false;
     focus = 0;
     padShown = false;
+    ready = false;
 }
 
 void MenuDebugCorner::paint(QPainter& p, const Canvas& c, const Theme& t, qreal slide, bool keep)
@@ -53,14 +53,15 @@ void MenuDebugCorner::paint(QPainter& p, const Canvas& c, const Theme& t, qreal 
     p.setOpacity(std::clamp<qreal>(slide, 0, 1));
     p.setRenderHint(QPainter::Antialiasing);
     // the button: the "!" on the menu's own icon tile, its border in the Debug red; lit while open
-    MenuIcons::DrawApp(p, b, open ? MenuIcons::DebugIcon().selected : MenuIcons::DebugIcon().normal, MenuIcons::DebugRed, open);
+    const QColor red = DebugTone().bright;
+    MenuIcons::DrawApp(p, b, open ? MenuIcons::DebugIcon().selected : MenuIcons::DebugIcon().normal, red, open);
     if (open)
     {
         Panel(p, c, cardR, t);
         // the title in the Debug red (the panel's top line stays the theme's)
         Font(p, c, c.phone ? 20 : 17);
         Text(p, QRectF(cardR.left() + c.u(pad + 4), cardR.top() + c.u(4), cardR.width() - c.u(2 * pad), c.u(head - 6)),
-             Qt::AlignLeft | Qt::AlignVCenter, "Debug", MenuIcons::DebugRed);
+             Qt::AlignLeft | Qt::AlignVCenter, "Debug", red);
         for (int i = 0; i < RowCount; i++)
         {
             const QRectF& r = rowR[i];
@@ -81,23 +82,25 @@ void MenuDebugCorner::paint(QPainter& p, const Canvas& c, const Theme& t, qreal 
     // lift() reads the card and rows only while the menu is open)
     button = b;
     card = cardR;
+    ready = slide >= 1;
     for (int i = 0; i < RowCount; i++) rows[i] = rowR[i];
 }
 
 bool MenuDebugCorner::lift(MenuHost& host, QPointF from, QPointF to)
 {
-    // a tap = pressed and lifted on the same thing
+    // a tap = pressed and lifted on the same thing: a row (0..RowCount - 1), else one of these
+    enum Hit { OnButton = -1, OnCard = -2, Elsewhere = -3 };
     auto hit = [&](QPointF pt) -> int {
-        if (button.contains(pt)) return -2;
+        if (button.contains(pt)) return OnButton;
         for (int i = 0; i < RowCount; i++)
             if (rows[i].contains(pt)) return i;
-        if (card.contains(pt)) return -1;   // (the Debug menu, between its rows)
-        return -3;                          // (elsewhere)
+        return card.contains(pt) ? OnCard : Elsewhere;   // (OnCard: between its rows)
     };
     const int a = hit(from), b = hit(to);
     if (!open)
     {
-        if (a != -2 || b != -2) return false;   // (not the button: the X menu's)
+        if (a != OnButton || b != OnButton) return false;   // (not the button: the X menu's)
+        if (!ready) return true;   // (the X menu still sliding in: see ready)
         open = true;
         focus = 0;
         padShown = false;
@@ -106,7 +109,7 @@ bool MenuDebugCorner::lift(MenuHost& host, QPointF from, QPointF to)
     }
     // open: every tap is the corner's; the button or a tap outside closes it, a row picks
     if (a == b && a >= 0) pick(host, a);
-    else if (a == b && (a == -2 || a == -3)) open = false;
+    else if (a == b && (a == OnButton || a == Elsewhere)) open = false;
     host.redraw();
     return true;
 }
@@ -116,6 +119,7 @@ bool MenuDebugCorner::pad(MenuHost& host, const MenuPad& p)
     if (!open)
     {
         if (!p.select) return false;
+        if (!ready) return true;
         open = true;
         focus = 0;
         padShown = true;

@@ -14,8 +14,6 @@ namespace MenuOptionsBridge
 // One of the old Settings page's rows changed as that page does (tab 0 Audio, 1 Video, 2 Game,
 // 3 Controls, 4 More; dir -1 / +1). Set by AppShell; called with its mutex held.
 extern std::function<void(int tab, int row, int dir)> change;
-// AppShell::menuActivate's number for "the Credits page" (after the menu has closed)
-constexpr int PageCredits = 100;
 }
 
 // X -> Options (and the X menu's Duotone "Settings") opens our Options screen (else the game's)

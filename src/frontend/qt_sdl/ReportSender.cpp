@@ -37,7 +37,7 @@ const char* const SendsFile = "report_sends.txt";   // (in the data folder: one 
 const qint64 MaxBytes = 8 * 1024 * 1024;   // the service's cap (the Worker's MAX_BYTES)
 }
 
-ReportSender::ReportSender(QObject* parent) : QObject(parent) {}
+ReportSender::ReportSender(const QString& dataDir, QObject* parent) : QObject(parent), dataDir(dataDir) {}
 
 QString ReportSender::ServiceUrl(const QString& dataDir)
 {
@@ -61,6 +61,13 @@ void ReportSender::send(const QString& serviceUrl, const QString& path, const QB
     file = path;
     summary = summaryJson;
     tries = 0;
+    if (!MaySend(dataDir))
+    {
+        QTimer::singleShot(0, this, [this] {
+            emit finished(false, QString("%1 reports have been sent from here in the last hour: try again later").arg(PerHour), QString());
+        });
+        return;
+    }
     QFile f(file);
     if (!f.open(QIODevice::ReadOnly))
     {
@@ -102,6 +109,7 @@ void ReportSender::answered(QNetworkReply* reply)
     if (status == 201 || status == 200)
     {
         const QString id = QJsonDocument::fromJson(reply->readAll()).object().value("id").toString();
+        noteSent();
         emit finished(true, "sent", id);
         return;
     }
@@ -142,12 +150,12 @@ QList<qint64> recentSends(const QString& dataDir, qint64 now)
 }
 }
 
-int ReportSender::SentLastHour(const QString& dataDir)
+bool ReportSender::MaySend(const QString& dataDir)
 {
-    return int(recentSends(dataDir, QDateTime::currentMSecsSinceEpoch()).size());
+    return recentSends(dataDir, QDateTime::currentMSecsSinceEpoch()).size() < PerHour;
 }
 
-void ReportSender::NoteSent(const QString& dataDir)
+void ReportSender::noteSent()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QList<qint64> sends = recentSends(dataDir, now);   // (older ones drop out: the file stays a few lines)

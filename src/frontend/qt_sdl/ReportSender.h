@@ -12,9 +12,12 @@
     bundle: tools/release/bundle.sh writes it when DUOTONE_REPORT_URL is set). None: nothing can
     be sent and the screen offers the fallbacks.
 
-    At most PerHour reports an hour leave this device (SentLastHour / NoteSent: the data folder's
-    report_sends.txt): the Debug corner doesn't open its page past it, and the report page says so
-    instead of sending (its fallbacks stay). The service has its own limit by network address
+    At most PerHour reports an hour leave this device (the data folder's report_sends.txt, one send's
+    time a line): send() refuses past it (finished with the reason: the page's fallbacks stay) and
+    counts a send itself when the service has it. The Debug corner asks MaySend first, so it makes
+    no report the sender would refuse. The file is read and written on the GUI thread (send,
+    answered) and read on the emulator thread (MaySend from the shell): a read racing a write sees
+    the old count or the new, never more harm than one send early or late. The service has its own limit by network address
     (Duotone's tools/reports/), the one a sender who isn't this app meets.
 
     One try ends after 45 s however slowly it moves (card 0jvmiu0o F1); two tries at most.
@@ -39,7 +42,8 @@ class ReportSender : public QObject
     Q_OBJECT
 
 public:
-    explicit ReportSender(QObject* parent = nullptr);
+    // dataDir: the data folder (the send count)
+    explicit ReportSender(const QString& dataDir, QObject* parent = nullptr);
 
     // Where reports go ("" = nowhere set up). dataDir: the data folder (report_url.txt).
     static QString ServiceUrl(const QString& dataDir);
@@ -47,12 +51,9 @@ public:
     // Uploads `file` with its summary (the JSON): finished() comes once, on the GUI thread.
     void send(const QString& url, const QString& file, const QByteArray& summaryJson);
 
-    // Reports this device may send an hour, and how many it sent in the last hour (dataDir: the data
-    // folder); NoteSent: one more, now (when the service has it)
+    // Reports this device may send an hour; whether another may go now (dataDir: the data folder)
     static constexpr int PerHour = 3;
-    static int SentLastHour(const QString& dataDir);
-    static bool MaySend(const QString& dataDir) { return SentLastHour(dataDir) < PerHour; }
-    static void NoteSent(const QString& dataDir);
+    static bool MaySend(const QString& dataDir);
 
     // At start, to stderr (and so the flight recorder): whether this build can speak https
     // (QSslSocket::supportsSsl; Android: the APK's own OpenSSL, emulator/android/build.sh).
@@ -70,9 +71,10 @@ signals:
 private:
     void attempt();
     void answered(QNetworkReply* reply);
+    void noteSent();   // one more send, now (in the data folder's list)
 
     QNetworkAccessManager* net = nullptr;
-    QString url, file;
+    QString dataDir, url, file;
     QByteArray body, summary;
     int tries = 0;
 };

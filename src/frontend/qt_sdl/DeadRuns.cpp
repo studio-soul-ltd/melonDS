@@ -142,13 +142,13 @@ std::string MakeReportFolder(const fs::path& run, const std::string& kind, const
     return dir.string();
 }
 
-void Prune(const fs::path& reports, std::size_t keep)
+void Prune(const fs::path& reports, std::size_t keep, ReportKind::Folders which)
 {
     std::error_code ec;
     if (!fs::is_directory(reports, ec)) return;
     std::vector<fs::path> found;
     for (const auto& e : fs::directory_iterator(reports, ec))
-        if (e.is_directory() && ReportKind::IsCrashFolder(ReportKind::FromFolderName(e.path().filename().string())))
+        if (e.is_directory() && ReportKind::FoldersOf(ReportKind::FromFolderName(e.path().filename().string())) == which)
             found.push_back(e.path());
     if (found.size() <= keep) return;
     std::sort(found.begin(), found.end());   // (the names start with the date: oldest first)

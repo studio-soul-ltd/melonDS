@@ -190,6 +190,15 @@ void Shape(QImage& m, int which)
     }
 }
 
+// a drawn icon (a Shape's marker mask) in a bright colour and its dark one: the normal look (the
+// game's near-black outline) and the selected one (the game's way: navy outline, the dark shade
+// towards blue-grey, the bright one towards white)
+MenuIcons::Icon Toned(const QImage& mask, QRgb bright, QRgb dark)
+{
+    return MenuIcons::Icon{Colour(mask, qRgb(0x18, 0x18, 0x18), dark, bright),
+                Colour(mask, qRgb(0x10, 0x39, 0x52), Mix(dark, qRgb(0x83, 0x96, 0xac), 0.6), Mix(bright, qRgb(255, 255, 255), 0.6))};
+}
+
 // the Debug corner's "!" (a bar narrowing to its foot, then the dot), shaded on its right like the
 // game's icons
 void ShapeBang(QImage& m)
@@ -219,9 +228,8 @@ const Icon& DebugIcon()
         QImage m(32, 32, QImage::Format_ARGB32);
         m.fill(0);
         ShapeBang(m);
-        const QRgb b = DebugRed.rgb(), d = Mix(b, qRgb(0, 0, 0), 0.55);
-        return Icon{Colour(m, qRgb(0x18, 0x18, 0x18), d, b),
-                    Colour(m, qRgb(0x10, 0x39, 0x52), Mix(d, qRgb(0x83, 0x96, 0xac), 0.6), Mix(b, qRgb(255, 255, 255), 0.6))};
+        const MenuStyle::OwnTone tone = MenuStyle::DebugTone();
+        return Toned(m, tone.bright.rgb(), tone.dark.rgb());
     }();
     return icon;
 }
@@ -260,8 +268,7 @@ const Icon& OwnIcon(int which, bool rosa)
 {
     // one set per colour palette (MenuStyle::OwnPalette) and player; palette 0 = the fold's
     // (Route Pokedex green, Stat training amber, Co-op pink, Settings light grey); dark = the
-    // bright one at 45%; selected = the game's way (navy outline, the dark shade towards
-    // blue-grey, the bright one towards white)
+    // bright one at 45% (Toned: the two looks)
     static std::map<int, std::array<Icon, OwnCount>> sets;
     which = std::clamp(which, 0, OwnCount - 1);
     const int pal = MenuStyle::OwnPalette();
@@ -283,8 +290,7 @@ const Icon& OwnIcon(int which, bool rosa)
                 b = tone.bright.rgb();
                 d = tone.dark.rgb();
             }
-            icons[i].normal = Colour(m, qRgb(0x18, 0x18, 0x18), d, b);
-            icons[i].selected = Colour(m, qRgb(0x10, 0x39, 0x52), Mix(d, qRgb(0x83, 0x96, 0xac), 0.6), Mix(b, qRgb(255, 255, 255), 0.6));
+            icons[i] = Toned(m, b, d);
         }
         it = sets.emplace(key, icons).first;
     }

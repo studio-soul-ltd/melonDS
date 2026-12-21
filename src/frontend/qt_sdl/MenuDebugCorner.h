@@ -9,8 +9,11 @@
         wrong (ReportPage, kind ReportKind::Bug); Send uploads it to us (ReportSender);
       - Save debug report: the debug report, kept on the device (as F11);
       - Save battle log: the last battle's log.
-    A row closes the X menu, then the shell does it (MenuHost::openDuotonePage with the pages
-    below: AppShell::menuActivate, once the game is back on the map).
+    A row closes the X menu, then the shell does it (MenuHost::openDuotonePage: ShellPage::SendBug,
+    DebugReport, BattleLog; AppShell::menuActivate, once the game is back on the map).
+
+    The button opens nothing until the X menu has slid in (`ready`): a row picked while the game's
+    own menu is still opening left its page waiting for a later close.
 
     MenuXMenu owns one and hands it its paint, taps, controller and keys first: while the Debug
     menu is open it takes every one of them (a tap outside it closes it, not the X menu).
@@ -33,8 +36,7 @@
 class MenuDebugCorner
 {
 public:
-    // The shell's pages for the three rows (AppShell::menuActivate; past MenuOptionsBridge's 100)
-    static constexpr int PageSendBug = 101, PageSaveReport = 102, PageBattleLog = 103;
+    static constexpr int RowCount = 3;   // Send a bug report, Save debug report, Save battle log
 
     void reset();   // the X menu opened: the Debug menu shut, its focus on the first row
     bool isOpen() const { return open; }
@@ -62,7 +64,8 @@ private:
     bool open = false;
     int focus = 0;
     bool padShown = false;   // the focus ring: after the controller opened the menu or moved in it
-    QRectF button, card, rows[3];   // where they are drawn (window pixels; card / rows: when open)
+    bool ready = false;      // the X menu has slid in (its last paint): the button may open the menu
+    QRectF button, card, rows[RowCount];   // where they are drawn (window pixels; card / rows: when open)
 };
 
 #endif

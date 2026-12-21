@@ -188,8 +188,7 @@ std::string Report(int instance, const std::string& reason, const std::string& d
     std::lock_guard<std::mutex> lock(g_mutex);
     auto now = std::chrono::steady_clock::now();
     auto last = g_lastReport.find(reason);
-    const bool asked = reason == "manual" || reason == ReportKind::Bug;   // (the player's own: never skipped)
-    if (!asked && last != g_lastReport.end() && now - last->second < std::chrono::seconds(60)) return "";
+    if (!ReportKind::AskedFor(reason) && last != g_lastReport.end() && now - last->second < std::chrono::seconds(60)) return "";
     g_lastReport[reason] = now;
     if (g_dir.empty()) return "";
 

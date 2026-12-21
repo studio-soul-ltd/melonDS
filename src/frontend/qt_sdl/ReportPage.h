@@ -19,7 +19,7 @@
     hidden, Close goes back); and for a bug report the player asked to send (CrashGuard::Show,
     from the X menu's Debug corner: the kind ReportKind::Bug, whose title and question are its
     own: "Send a bug report", "What went wrong?"). A device sends at most
-    ReportSender::PerHour an hour: past it Send fails with that reason (the fallbacks stay).
+    ReportSender::PerHour an hour: past it Send fails with the sender's reason (the fallbacks stay).
 
     Touch, mouse, keys (Tab / arrows between the buttons, Enter, Esc = Don't send / Close) and a
     controller (D-pad, A / Start, B = Don't send / Close).

@@ -48,8 +48,7 @@ ReportPage::ReportPage(const QString& folder, const QString& kind, const QString
 
     box = new QPlainTextEdit(this);
     box->setTabChangesFocus(true);
-    box->setPlaceholderText(kind == ReportKind::Bug ? "For example: in a battle, my Pokémon's HP bar didn't show."
-                                                    : "For example: I was in a battle and pressed Fight.");
+    box->setPlaceholderText(QString::fromStdString(ReportKind::Example(kind.toStdString())));
     // the Duotone look's colours (PanelStyle::Duo) for Qt's own text box
     box->setStyleSheet(QString("QPlainTextEdit { background: %1; color: %2; border: 2px solid %3; border-radius: 8px; "
                                "padding: 6px; selection-background-color: %4; }")
@@ -184,15 +183,9 @@ void ReportPage::send()
         setState(State::Failed);
         return;
     }
-    if (!ReportSender::MaySend(dataDir))
-    {
-        failure = QString("%1 reports have been sent from here in the last hour: try again later").arg(ReportSender::PerHour);
-        setState(State::Failed);
-        return;
-    }
     if (!sender)
     {
-        sender = new ReportSender(this);
+        sender = new ReportSender(dataDir, this);
         connect(sender, &ReportSender::finished, this, &ReportPage::sent);
     }
     setState(State::Sending);
@@ -204,9 +197,8 @@ void ReportPage::sent(bool ok, const QString& message, const QString& id)
     if (ok)
     {
         fprintf(stderr, "Duotone report page: the service has it as %s\n", id.toUtf8().constData());
-        // sent: counted, and no longer offered, now (the app closing before Close: not offered
-        // again at the next start, card 0jvmiu0o F2)
-        ReportSender::NoteSent(dataDir);
+        // sent: no longer offered, now (the app closing before Close: not offered again at the
+        // next start, card 0jvmiu0o F2)
         CrashGuard::ClearPending(folder.toStdString());
         setState(State::Sent);
         return;

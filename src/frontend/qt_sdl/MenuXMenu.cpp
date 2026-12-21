@@ -67,9 +67,10 @@ const char* ItemKey(int item)
     static const char* keys[] = {"close", "pokemon", "pokedex", "bag", "trainer", "save", "options", "blank", "retire"};
     return item >= 0 && item <= 8 ? keys[item] : "?";
 }
-// Duotone's own row: AppShell::menuActivate's numbers
+// Duotone's own row: ShellPage's numbers
 struct DuoRow { const char* key; const char* label; int page; };
-const DuoRow DuoRows[] = {{"route_dex", "Route Pokédex", 1}, {"stat_training", "Stat training", 0}, {"coop", "Co-op", 4}, {"settings", "Settings", 3}};
+const DuoRow DuoRows[] = {{"route_dex", "Route Pokédex", ShellPage::RouteDex}, {"stat_training", "Stat training", ShellPage::StatTraining},
+                          {"coop", "Co-op", ShellPage::Coop}, {"settings", "Settings", ShellPage::Settings}};
 const int DuoCount = 4;
 const char* const DuoShort[DuoCount] = {"Routes", "Training", "Co-op", "Settings"};   // (the slim list's small tiles)
 }
@@ -307,7 +308,7 @@ public:
         if (bagAsked) { MenuHost* h = bagAsked; bagAsked = nullptr; bagRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemBag)); return; }
         // our Options isn't possible (an older game module): the game's own Options, or the old Settings page
         if (optionsAsked) { MenuHost* h = optionsAsked; optionsAsked = nullptr; optionsRefused = true;
-                            if (optionsFromSettings) { h->openDuotonePage(3); h->close(); }
+                            if (optionsFromSettings) { h->openDuotonePage(ShellPage::Settings); h->close(); }
                             else { h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemOptions)); }
                             return; }
         if (partyAsked) { MenuHost* h = partyAsked; partyAsked = nullptr; partyRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokemon)); return; }
@@ -476,7 +477,7 @@ private:
         if (i - n < DuoCount)
         {
             // Settings = our Options screen (the game's options and Duotone's, one page)
-            if (DuoRows[i - n].page == 3 && MenuOptionsWanted() && !optionsRefused)
+            if (DuoRows[i - n].page == ShellPage::Settings && MenuOptionsWanted() && !optionsRefused)
             { optionsAsked = &host; optionsFromSettings = true; MenuStyle::SetSettingsPage(true); host.answer(CmdOptionsOpen); return; }
             host.openDuotonePage(DuoRows[i - n].page);
             host.close();

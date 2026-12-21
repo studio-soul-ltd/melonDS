@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include "IronDebug.h"
 #include "CrashGuard.h"
-#include "MenuDebugCorner.h"
+#include "DeadRuns.h"
 #include "ReportFiles.h"
 #include "ReportKind.h"
 #include "ReportSender.h"
@@ -1180,7 +1180,13 @@ void AppShell::saveBattleLog()
 // The Debug corner's Send a bug report: today's debug report, then the report page asking what went
 // wrong (CrashGuard::Show: queued to the GUI; the page pauses the game; nothing is left pending, as
 // the player asked for it). A device sends at most ReportSender::PerHour an hour: past it the note
-// says so and no report is made. Mutex held.
+// says so and no report is made. The newest KeptBugReports bug reports stay on the device (a
+// report made then not sent is left behind: 1-2 MB each). Mutex held.
+namespace
+{
+constexpr std::size_t KeptBugReports = 5;   // (as the crash folders: DeadRuns' Settings::keep)
+}
+
 void AppShell::sendBugReport()
 {
     if (!ReportSender::MaySend(emuDirectory))
@@ -1198,6 +1204,7 @@ void AppShell::sendBugReport()
         stateVersion++;
         return;
     }
+    DeadRuns::Prune(std::filesystem::path(dir).parent_path(), KeptBugReports, ReportKind::Folders::Bug);
     CrashGuard::Show(dir, ReportKind::Bug);
 }
 
@@ -1688,6 +1695,11 @@ void AppShell::paintCoop(QPainter& p, const AppView& v)
 // --- the round button's menu (RoundMenu.h) ---------------------------------------------------
 
 // what a menu item does (a tap on the PC's rows or the phone's tiles, or A on a tile)
+// (the menus open these pages by ShellPage's numbers, the round menu by its items: the same)
+static_assert(ShellPage::DevRoom == RoundMenu::DevRoomItem && ShellPage::TestBattles == RoundMenu::TestItem
+              && ShellPage::DebugReport == RoundMenu::ReportItem && ShellPage::BattleLog == RoundMenu::LogItem
+              && ShellPage::CaptureFrames == RoundMenu::CaptureItem);
+
 void AppShell::menuActivate(int i)
 {
     if (i == 0) training.requestToggle();
@@ -1695,7 +1707,7 @@ void AppShell::menuActivate(int i)
     else if (i == 2) touchToggleReq = true;
     else if (i == 3) settingsPage.open();
     else if (i == 4) coopPage.open(0);
-    else if (i == MenuOptionsBridge::PageCredits)   // (Options -> More -> Credits: screen 51, MenuCredits.cpp; else the old page)
+    else if (i == ShellPage::Credits)   // (Options -> More -> Credits: screen 51, MenuCredits.cpp; else the old page)
     {
         // (the game's menu is still closing when this comes: frame() opens the page once it has)
         if (menus.isEnabled()) creditsWant = 120;
@@ -1706,10 +1718,7 @@ void AppShell::menuActivate(int i)
     else if (i == RoundMenu::TestItem) { tests.reopen(); }
     else if (i == RoundMenu::ReportItem) saveReport("the player picked Debug report");
     else if (i == RoundMenu::LogItem) saveBattleLog();
-    // the X menu's Debug corner (MenuDebugCorner.h)
-    else if (i == MenuDebugCorner::PageSendBug) sendBugReport();
-    else if (i == MenuDebugCorner::PageSaveReport) saveReport("the player picked Save debug report (the Debug corner)");
-    else if (i == MenuDebugCorner::PageBattleLog) saveBattleLog();
+    else if (i == ShellPage::SendBug) sendBugReport();   // (the X menu's Debug corner)
     else captureFrames();
     roundMenu.setOpen(false);
     stateVersion++;
