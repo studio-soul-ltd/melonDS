@@ -59,9 +59,7 @@ public:
     // a first visit with Pokemon not seen in other areas (once per visit): the place banner's
     // NEW tier (PlaceBanner.h) takes it; false = nothing new since the last call
     bool takeFresh(int& count, std::string& place) { if (freshCount <= 0) return false; count = freshCount; place = toastTitle; freshCount = 0; return true; }
-    // a place walked into for the first time (not in `visited` yet): the place banner's arrival card
-    // (PlaceBanner.h) takes it; false = none since the last call
-    // The place banner's reminder on a later visit (PlaceBanner.h, 2026-12-03): the place's wild
+    // The place banner's reminder on every visit (PlaceBanner.h, 2026-12-03): the place's wild
     // kinds this season (shaking grass left out while the place's trainers aren't all beaten, as
     // the route Pokedex), how many of them the Pokedex has seen / caught (our record 1, else the
     // game's own arrays: as MenuRouteDex reads them) and how many are in no other seen area and not

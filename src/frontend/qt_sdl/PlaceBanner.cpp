@@ -662,7 +662,7 @@ const PlaceBanner::Lettered& PlaceBanner::lettered(const QPainter& p, const QStr
     return letterCache.insert(key, L).value();
 }
 
-// ---- a later visit: the logo lettering (the lead's pick B, 2026-12-03) --------------------------
+// ---- every route / town / ranch: the logo lettering (the lead's pick B, 2026-12-03) -------------
 // No box: the name in the Duotone logo's lettering (pastel, an outline in the kind's colour, the
 // dark edge, a drop shadow) over a soft dark veil, the kind line over it, Duotone's blue-to-pink
 // line drawn in under it with a spark at its tip, and a reminder of how the player is doing

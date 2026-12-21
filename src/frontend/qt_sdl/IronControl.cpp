@@ -1874,7 +1874,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             Capture(std::max(1, std::min(600, c["frames"].toInt(120))));
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "route_dex" && c.contains("forget"))   // tests: a place walked through counts as never visited (its first-visit postcard again)
+        else if (cmd == "route_dex" && c.contains("forget"))   // tests: a place walked through counts as never visited (its first visit again: the route Pokedex's NEW)
         {
             inst->appShell.forgetPlace(c["forget"].toString().toStdString());
             req->reply.set_value(answer({}));
