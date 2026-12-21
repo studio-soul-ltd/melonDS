@@ -402,7 +402,7 @@ void TouchControls::stickStart(int finger, QPointF pt, int w, int h)
 
 void TouchControls::stickMove(QPointF pt, int w, int h)
 {
-    g_stick.move(float(pt.x()), float(pt.y()), float(layout(w, h).dpadR), StickMode() == 1);
+    g_stick.move(float(pt.x()), float(pt.y()), float(layout(w, h).dpadR));
 }
 
 void TouchControls::StickEnd() { g_stick.end(); }

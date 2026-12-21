@@ -2050,6 +2050,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             o["touch_mask"] = int(inst->touchInputMask);   // the on-screen buttons held (active low, 0xFFF = none)
             if (MainWindow* win = inst->getMainWindow(); win && win->panel)
                 o["panel"] = QJsonArray{win->panel->width(), win->panel->height()};
+            {   // the on-screen stick's centre (the maths) and drawn base, window units (tools/debug/touch_stick.py)
+                const IronStick::TouchStick& ts = TouchControls::Stick();
+                o["touch_centre"] = QJsonArray{ts.ox, ts.oy};
+                o["touch_base"] = QJsonArray{ts.bx, ts.by};
+            }
             req->reply.set_value(answer(o));
         }
         else if (cmd == "android_pad")
