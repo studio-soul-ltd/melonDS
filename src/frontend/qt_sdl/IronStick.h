@@ -384,55 +384,68 @@ inline float PadFlat(float v, float flat)
     return std::fabs(v) <= flat ? 0.f : std::fmax(-1.f, std::fmin(1.f, v));
 }
 
+// shortens the vector (dx, dy) to `max` when it is longer, keeping its direction
+inline void ClampLength(float& dx, float& dy, float max)
+{
+    const float d = std::sqrt(dx * dx + dy * dy);
+    if (d > max) { dx *= max / d; dy *= max / d; }
+}
+
 
 // ---- the on-screen stick (phone; TouchControls draws it, ScreenPanel feeds it fingers) --------
 //
-// One finger holds it. Floating: the finger's landing point is the stick's centre (`origin`, the
-// maths); the base is drawn there too, moved in only as far as needed to stay whole on the screen
-// (`base`), so a thumb landing at the edge doesn't start pushed. Fixed: the centre is the base's
-// place; a finger landing off-centre is already pushing. A finger further out than the radius
-// drags a floating stick's centre after it (keeps the push at 1 the way it points, so sliding the
-// thumb back in reacts at once); a fixed one stays and clamps. The value is x right / y down,
-// -1 .. 1 inside the unit circle, exactly what a real stick hands IronStick.
+// One finger holds it. Its home is the base's resting place (the D-pad's, where the dashed ghost
+// sits). Floating: the finger's landing point becomes the stick's centre (`ox / oy`, the maths),
+// but never further than `HomeLeash` radii from home: a landing further out puts the centre at the
+// nearest point within that leash, and the offset already pushes (as a fixed stick's off-centre
+// landing does). The base is drawn at the centre, moved in only as far as needed to stay whole on
+// the screen (`bx / by`), so a thumb landing at the edge doesn't start pushed. Fixed: the centre is
+// home. Either way the centre stays put while the finger moves: past the radius the value clamps
+// at 1 the way the finger points, so sliding the thumb back in reacts at once (Playwright
+// 2026-12-21, card 9qbxwydp: a centre that followed the finger wandered over the whole screen).
+// The value is x right / y down, -1 .. 1 inside the unit circle, exactly what a real stick hands
+// IronStick.
 struct TouchStick
 {
+    // how far a floating stick's centre may land from home, in stick radii: 2 = one stick-width,
+    // room for a thumb that lands a little off without the stick leaving the left side
+    static constexpr float HomeLeash = 2.0f;
+
     bool active = false;
     int finger = -1;
-    float ox = 0, oy = 0;       // centre for the maths (window units)
+    float r = 0;                // the radius (window units)
+    float hx = 0, hy = 0;       // home
+    float leash = 0;            // how far the centre may be from home (0: fixed)
+    float ox = 0, oy = 0;       // centre for the maths
     float bx = 0, by = 0;       // centre as drawn
     float x = 0, y = 0;         // the value
 
-    // minX..maxY: where the base's centre may be (the window less the radius, cutout, corners)
-    void start(int id, float px, float py, float radius, bool floating, float fixedX, float fixedY,
+    // homeX / homeY: the base's resting place; minX..maxY: where the drawn base's centre may be
+    // (the window less the radius, cutout, corners)
+    void start(int id, float px, float py, float radius, bool floating, float homeX, float homeY,
                float minX, float minY, float maxX, float maxY)
     {
         active = true;
         finger = id;
+        r = radius;
+        hx = ox = bx = homeX; hy = oy = by = homeY;
+        leash = floating ? HomeLeash * radius : 0;
         if (floating)
         {
-            ox = px; oy = py;
-            bx = std::fmin(std::fmax(px, minX), std::fmax(minX, maxX));
-            by = std::fmin(std::fmax(py, minY), std::fmax(minY, maxY));
+            float dx = px - homeX, dy = py - homeY;
+            ClampLength(dx, dy, leash);
+            ox += dx; oy += dy;
+            bx = std::fmin(std::fmax(ox, minX), std::fmax(minX, maxX));
+            by = std::fmin(std::fmax(oy, minY), std::fmax(minY, maxY));
         }
-        else { ox = bx = fixedX; oy = by = fixedY; }
-        move(px, py, radius, floating);
+        move(px, py);
     }
-    void move(float px, float py, float radius, bool floating)
+    void move(float px, float py)
     {
-        if (!active || radius <= 0) return;
+        if (!active || r <= 0) return;
         float dx = px - ox, dy = py - oy;
-        const float d = std::sqrt(dx * dx + dy * dy);
-        if (d > radius)
-        {
-            if (floating)   // the centre follows the finger (the drawn base keeps its offset)
-            {
-                const float k = (d - radius) / d;
-                ox += dx * k; oy += dy * k; bx += dx * k; by += dy * k;
-                dx = px - ox; dy = py - oy;
-            }
-            else { dx *= radius / d; dy *= radius / d; }
-        }
-        x = dx / radius; y = dy / radius;
+        ClampLength(dx, dy, r);
+        x = dx / r; y = dy / r;
     }
     void end() { active = false; finger = -1; x = y = 0; }
 };

@@ -53,8 +53,10 @@ void PadAxes(float lx, float ly, float rx, float ry, float hx, float hy, float l
 bool PadKey(int keyCode, bool down);   // true: a controller key we use (the activity keeps it)
 void PadDevices(int count, const QString& lastName);
 // the phone's on-screen stick (TouchControls / ScreenPanel, GUI thread) -> the emulator thread's
-// input (EmuInstance::inputProcess): on = a finger holds it, x right / y down -1 .. 1
-void TouchSet(bool on, float x, float y);
+// input (EmuInstance::inputProcess): on = a finger holds it, x right / y down -1 .. 1. The whole
+// stick is copied under one lock, so `stick_state` (DebugState) sees its centre, base and home
+// from the same moment as its value
+void TouchSet(const TouchStick& stick);
 bool TouchGet(float& x, float& y);
 void PadShowTouch();                   // a touch where the hidden buttons are: show them again
 bool PadHidesTouch();                  // the on-screen buttons are hidden for the controller

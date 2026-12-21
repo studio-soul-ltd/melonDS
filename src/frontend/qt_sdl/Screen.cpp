@@ -602,7 +602,7 @@ void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpd
         if (TouchControls::Stick().active && id == TouchControls::Stick().finger)
         {
             if (released) TouchControls::StickEnd();
-            else touchControls.stickMove(pos, width(), height());
+            else touchControls.stickMove(pos);
             continue;
         }
         if (id == pointerId)
@@ -673,10 +673,7 @@ void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpd
     }
     // (a stick finger that vanished without a release: let go)
     if (TouchControls::Stick().active && !fingersDown.count(TouchControls::Stick().finger)) TouchControls::StickEnd();
-    {
-        const IronStick::TouchStick& st = TouchControls::Stick();
-        IronStick::TouchSet(st.active, st.x, st.y);
-    }
+    IronStick::TouchSet(TouchControls::Stick());
     if (u32 fresh = held & ~touchHeld)
     {
         if (fresh & TouchControls::KeyFastForward) emuInstance->ironFFToggleReq = true;
@@ -695,7 +692,7 @@ void ScreenPanel::stickRelease()
 {
     if (!TouchControls::Stick().active) return;
     TouchControls::StickEnd();
-    IronStick::TouchSet(false, 0, 0);
+    IronStick::TouchSet(TouchControls::Stick());
 }
 
 bool ScreenPanel::event(QEvent* event)
