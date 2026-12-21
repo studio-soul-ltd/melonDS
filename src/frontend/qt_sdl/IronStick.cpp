@@ -207,19 +207,23 @@ void PadDevices(int count, const QString& lastName)
 namespace
 {
 std::mutex g_touchMutex;
-bool g_touchOn = false;
-float g_touchX = 0, g_touchY = 0;
-}
-void TouchSet(bool on, float x, float y)
+TouchStick g_touch;   // the GUI thread's stick as last published
+TouchStick TouchCopy()
 {
     std::lock_guard<std::mutex> l(g_touchMutex);
-    g_touchOn = on; g_touchX = on ? x : 0; g_touchY = on ? y : 0;
+    return g_touch;
+}
+}
+void TouchSet(const TouchStick& stick)
+{
+    std::lock_guard<std::mutex> l(g_touchMutex);
+    g_touch = stick;
 }
 bool TouchGet(float& x, float& y)
 {
     std::lock_guard<std::mutex> l(g_touchMutex);
-    x = g_touchX; y = g_touchY;
-    return g_touchOn;
+    x = g_touch.x; y = g_touch.y;   // (0 when no finger holds it: TouchStick::end)
+    return g_touch.active;
 }
 
 void PadShowTouch() { std::lock_guard<std::mutex> l(g_padMutex); g_pad.used = false; }
@@ -241,7 +245,12 @@ QJsonObject DebugState(int instance)
         {"settings", QJsonObject{{"stick", s.stick}, {"side", s.side}, {"deadzone", s.deadzone},
                                  {"strength", s.strength}, {"exact_ff", s.exactFF},
                                  {"touch_stick", s.touchStick}, {"touch_look", s.touchLook}}},
-        {"touch", [] { float x, y; const bool on = TouchGet(x, y); return QJsonObject{{"on", on}, {"x", x}, {"y", y}}; }()},
+        {"touch", [] {   // (window units: centre for the maths, base as drawn, home, radius, leash)
+             const TouchStick t = TouchCopy();
+             return QJsonObject{{"on", t.active}, {"x", t.x}, {"y", t.y},
+                                {"centre", QJsonArray{t.ox, t.oy}}, {"base", QJsonArray{t.bx, t.by}},
+                                {"home", QJsonArray{t.hx, t.hy}}, {"radius", t.r}, {"leash", t.leash}};
+         }()},
         {"mapper", QJsonObject{{"dir", st.mapper.dir}, {"band", st.mapper.band}, {"push", st.mapper.push}}},
         {"in", QJsonObject{{"dir", st.in.dir}, {"stick", st.in.stick}, {"fast", st.in.fast}, {"context", st.in.context},
                            {"facing", st.in.facing}, {"pos", st.in.posKnown ? QJsonValue(QJsonArray{st.in.gx, st.in.gz}) : QJsonValue()}}},
