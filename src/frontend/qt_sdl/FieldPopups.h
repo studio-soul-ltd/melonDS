@@ -10,8 +10,6 @@
         a list card of rows
       - an item found / received: a card with the item's picture (the ROM's, build/item_icons),
         name, how many and its pocket, above the game's own message (which stays)
-      - the Pokemon Center's healing: a small "party healed" note while the nurse says the line
-        that ends the heal (story text 512 line 7's last page, read from the running ROM)
       - the Pocket Dimension's note: a Pokemon went to the game's PC box instead of the store (a gift,
         a trade: not a catch, whose screen says it), with why (PocketWarnings.h's words): a small
         card at the top for 5 s from the moment it is first drawn on the map, then it fades
@@ -76,6 +74,11 @@ public:
     // request, 2026-12-05). The next line ("Nate put the X in the ... Case.", the giver's next words)
     // shows in its box again and the card goes.
     std::vector<bool> frame(melonDS::NDS* nds, melonDS::u32 playerState, const FrameIn& in);
+    // Emulator thread, after frame(): the card is up and its message hasn't come yet (the bag's
+    // count rises a few frames before the game opens its "You got X!" window). TextUI cuts the
+    // message window's place out meanwhile, so the game's own window never shows for the frame it
+    // opens in, before TextUI reads it and the card hides it (card 71b6kvvq)
+    bool awaitsMessage() const { return enabled && card.on && !card.messageSeen; }
 
     // GUI thread. `area` = where TextUI paints (the safe area on a phone, its own coordinates),
     // full = the whole window's size (the canvas unit comes from it), msgs = the speech boxes as
@@ -87,13 +90,12 @@ public:
     // BoxNoteLine); a second one before the first has gone takes its place. With the setting off,
     // nothing (the game's own "sent to the PC" line stays)
     void boxNote(const QString& title, const QString& line);
-    // the item card and the heal note (drawn under the menus, over the map)
+    // the item card and the Pocket Dimension's note (drawn under the menus, over the map)
     // returns the item card's rect (empty: none), for TextUI's taps
     QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
                       const std::function<QImage(int)>& icon, const std::function<QString(int)>& name);
     bool showsCards() const;            // a card or note is up (or fading): the panel is drawn
-    // the picture changes by itself (the card's turning rays, a fade, the heal note's balls
-    // lighting up), or once more after it went (a clean last picture): TextUI's animation tick
+    // the picture changes by itself (the card's turning rays, a fade), or once more after it went (a clean last picture): TextUI's animation tick
     bool animating() const;
     // where the cards were painted last (device pixels of a w x h picture; empty when the last
     // paint was another size, e.g. a screenshot): the OpenGL view repaints only this rect while
@@ -116,7 +118,6 @@ private:
     // ROM facts (emulator thread; read once per ROM)
     const melonDS::u8* romFor = nullptr;
     std::vector<melonDS::u8> pocketOf;  // per item: 0 Items, 1 Medicine, 2 TMs & HMs, 3 Berries, 4 Key Items
-    QString healPage;                   // the nurse's "We've restored your Pokemon to full health."
     void loadRom(melonDS::NDS* nds);
     QImage biancaPic;                   // Bianca's battle front (trainer sprite 38), its standing frame
 
@@ -144,12 +145,6 @@ private:
         int quiet = 0, age = 0;         // frames with no message / since it began
         qint64 startMs = 0, endMs = 0;  // when it came / went (wall clock: fades)
     } card;
-    struct Heal
-    {
-        bool on = false;
-        int party = 0, quiet = 0;
-        qint64 startMs = 0, endMs = 0;
-    } heal;
     struct Note
     {
         QString title, line;
@@ -167,7 +162,7 @@ private:
     bool noteUp(qint64 now) const;
     bool rosa = false;
     melonDS::u32 playerState = 0;       // (tests: state.popups.player_state)
-    int cardsShown = 0, healsShown = 0; // tests: how many came
+    int cardsShown = 0;                 // tests: how many came
 
     // GUI thread: what paintMenu drew last (state())
     QString lastKind;
@@ -188,8 +183,8 @@ private:
     qreal raysKey = -1;                 // its radius in picture pixels
     // paint time per part (GUI / render thread; state paint_ms = sums + counts; IRON_POPUP_TIMING=1
     // also prints averages): 0 the card's rays, 1 the card (panel, ring, icon), 2 its text,
-    // 3 the heal note, 4 a Yes / No, 5 a list (card fqe2x193)
-    static constexpr int TimeParts = 6;
+    // 3 a Yes / No, 4 a list (card fqe2x193)
+    static constexpr int TimeParts = 5;
     double paintSum[TimeParts] = {}, paintMax[TimeParts] = {};
     int paintN[TimeParts] = {};
     void notePaint(int part, double ms);

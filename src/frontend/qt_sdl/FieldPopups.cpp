@@ -39,12 +39,9 @@ u16 Rd16(NDS* nds, u32 a) { u16 v; std::memcpy(&v, &nds->MainRAM[a & nds->MainRA
 // The game's facts (Black 2, US; docs/MENUS.md "Field popups")
 const u32 GameDataFromPlayerState = 0x114;   // the zone mailbox's player state = GameData + 0x114
 const u32 GameDataBag = 0x190;               // GameData_GetBag (ARM9 0x2017355): *(GameData + 0x190)
-const u32 GameDataParty = 0x194;             // the party: u32 capacity 6, u32 count, 220-byte Pokemon
 const u32 BagSlots = 614;                    // the five pockets' {u16 item, u16 count} slots in a row
 const int BiancaSprite = 38;               // a/0/7/1: Bianca's battle front (build/sprites/trainers/front/038_Bianca)
 const char* const AskWords = "how it's done";   // Bianca's lesson question (src/events/bianca_lesson.py ASK_WORDS)
-const int HealTextFile = 512, HealTextLine = 7;   // story text (a/0/0/3): the nurse, "Thank you for
-                                                  // waiting. / We've restored your Pokemon to full health."
 const int FadeInMs = 180, FadeOutMs = 220;
 const int NoteMs = 5000;   // the Pocket Dimension's note stays this long once drawn, then fades
 const int NotePendingMs = 20000;   // ... and is dropped if it couldn't be drawn this long after it came
@@ -74,6 +71,19 @@ qreal FadeAlpha(qint64 now, qint64 start, qint64 end)
 qreal Unit(QSizeF full, bool phone)
 {
     return std::max<qreal>(0.1, std::min(full.width() / (phone ? 1280.0 : 1024.0), full.height() / 576.0));
+}
+
+// The menus' canvas for a popup over the map: `area` is the whole window (TextUI passes it), so it
+// is also the screen, the window and the safe rect. Every field set: MenuStyle::Panel clips its
+// picture to `screen` (an empty one drew no panel once the menus kept pictures, 2026-12-20: card
+// 71b6kvvq, the item card's panel gone once its fade-in ended)
+MenuStyle::Canvas PopupCanvas(const QRectF& area, qreal u, bool phone)
+{
+    MenuStyle::Canvas c;
+    c.k = u;
+    c.phone = phone;
+    c.area = c.window = c.safe = c.screen = area;
+    return c;
 }
 
 bool Phone()
@@ -146,7 +156,6 @@ void FieldPopups::loadRom(NDS* nds)
     if (!cart || cart->GetROM() == romFor) return;
     romFor = cart->GetROM();
     pocketOf.clear();
-    healPage.clear();
     PokeSprite ps;
     ps.setRom(cart->GetROM(), cart->GetROMLength());
     {
@@ -175,19 +184,6 @@ void FieldPopups::loadRom(NDS* nds)
     // the items' data (a/0/2/4, 36 bytes): +8 u16 bits 7-10 = the pocket
     if (const u8* narc = ps.romFile("a/0/2/4", n))
         members(narc, n, [&](int, const u8* d, u32 size) { pocketOf.push_back(size >= 10 ? u8(((d[8] | d[9] << 8) >> 7) & 0xF) : u8(0xFF)); });
-    // the nurse's line (story text, a/0/0/3): its last page, as plain text
-    if (const u8* narc = ps.romFile("a/0/0/3", n))
-    {
-        const std::vector<std::vector<u16>> lines = GameData::TextFile(narc, n, HealTextFile);
-        if (HealTextLine < int(lines.size()))
-        {
-            // pages split at F000 BE01 (a form feed here); codes dropped; a new line is a space
-            const QString text = GameData::Plain(lines[HealTextLine], ' ', [](u16 code, const u16*, int) {
-                return code == 0xBE01 ? QString('\f') : QString();
-            });
-            for (const QString& pg : text.split('\f')) if (!Simple(pg).isEmpty()) healPage = Simple(pg);
-        }
-    }
 }
 
 std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& in)
@@ -213,13 +209,6 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
             if (item && item < now_counts.size()) now_counts[item] = u16(std::min<u32>(0xFFFF, now_counts[item] + c));
         }
     }
-    int party = 0;
-    if (gd)
-    {
-        const u32 pp = Rd32(nds, gd + GameDataParty);
-        if (InRam(pp) && Rd32(nds, pp) == 6) party = int(std::min<u32>(6, Rd32(nds, pp + 4)));
-    }
-
     std::lock_guard<std::mutex> g(lock);
     dropStaleNote(now);   // (also where nothing paints the popups: a long bag or shop)
     rosa = sx ? std::atoi(sx) == 1 : r;
@@ -306,9 +295,6 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
         }
     }
 
-    // the nurse's last line: the party healed
-    // (and the dev room's nurse, src/events/dev_room.py: "Your Pokémon are fully healed!")
-    bool healLine = false;
     {
         // Bianca's lesson question (src/events/bianca_lesson.py ASK_WORDS)
         bool ask = false;
@@ -317,30 +303,6 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
         if (ask && !askWasUp) asksShown++;
         askWasUp = ask;
         askBianca = ask && enabled;
-    }
-    for (const QString& m : in.messages)
-    {
-        const QString s = Simple(m);
-        if ((!healPage.isEmpty() && s.size() >= 8 && healPage.startsWith(s.left(std::max<int>(8, s.size() - 1))))
-            || s.contains("are fully healed", Qt::CaseInsensitive))
-        { healLine = true; break; }
-    }
-    if (healLine && enabled)
-    {
-        if (!heal.on)
-        {
-            heal = Heal();
-            heal.on = true;
-            heal.startMs = now;
-            healsShown++;
-        }
-        heal.party = party;
-        heal.quiet = 0;
-    }
-    else if (heal.on && ++heal.quiet > 8)
-    {
-        heal.on = false;
-        heal.endMs = now;
     }
     if (!card.on) std::fill(hides.begin(), hides.end(), false);
     return hides;
@@ -353,7 +315,7 @@ void FieldPopups::notePaint(int part, double ms)
     std::lock_guard<std::mutex> g(lock);
     paintSum[part] += ms; paintN[part]++; paintMax[part] = std::max(paintMax[part], ms);
     static const bool timing = getenv("IRON_POPUP_TIMING") != nullptr;
-    static const char* const names[TimeParts] = {"rays", "card", "card text", "heal", "yes/no", "list"};
+    static const char* const names[TimeParts] = {"rays", "card", "card text", "yes/no", "list"};
     if (timing && paintN[part] % 60 == 0)
         fprintf(stderr, "popup paint %s: avg %.2f ms max %.2f ms (%d paints)\n", names[part], paintSum[part] / paintN[part], paintMax[part], paintN[part]);
 }
@@ -363,8 +325,7 @@ bool FieldPopups::showsCards() const
     std::lock_guard<std::mutex> g(lock);
     const qint64 now = clock.nowMs();
     auto live = [&](bool on, qint64 start, qint64 end) { return on || (end && now - end < FadeOutMs && end > start); };
-    return live(card.on && card.messageSeen, card.startMs, card.endMs) || live(heal.on, heal.startMs, heal.endMs)
-           || (heal.on && now - heal.startMs < 1200) || noteUp(now);
+    return live(card.on && card.messageSeen, card.startMs, card.endMs) || noteUp(now);
 }
 
 bool FieldPopups::noteUp(qint64 now) const
@@ -405,8 +366,7 @@ void FieldPopups::SetPartialPaint(bool on) { PartialPaint = on; }
 qint64 FieldPopups::cardsKey(qint64 now) const
 {
     const bool cardUp = card.item && (card.on ? card.messageSeen : (card.endMs > card.startMs && now - card.endMs < FadeOutMs));
-    const bool healUp = heal.on || (heal.endMs && now - heal.endMs < FadeOutMs);
-    return (cardUp ? card.startMs : 0) * 3 + (healUp ? heal.startMs : 0) + (noteUp(now) ? note.startMs * 7 + 1 : 0);
+    return (cardUp ? card.startMs : 0) * 3 + (noteUp(now) ? note.startMs * 7 + 1 : 0);
 }
 
 bool FieldPopups::animating() const
@@ -415,13 +375,11 @@ bool FieldPopups::animating() const
     const qint64 now = clock.nowMs();
     const bool cardShown = card.on && card.messageSeen;
     const bool cardFading = !card.on && card.endMs > card.startMs && now - card.endMs < FadeOutMs;
-    // (the heal note stands still once its balls are lit (~1.1 s) until its line closes)
-    const bool healMoving = (heal.on && now - heal.startMs < 1300) || (!heal.on && heal.endMs && now - heal.endMs < FadeOutMs);
     // (the Pocket Dimension's note: its first paint, its fade in, its fade out)
     const qint64 noteAge = note.startMs ? now - note.startMs : 0;
     const bool noteMoving = noteUp(now) && (!note.startMs || noteAge < FadeInMs || noteAge >= NoteMs);
-    const bool visible = cardShown || cardFading || heal.on || healMoving || noteUp(now);
-    return cardShown || cardFading || healMoving || noteMoving || (paintedVisible && !visible);
+    const bool visible = cardShown || cardFading || noteUp(now);
+    return cardShown || cardFading || noteMoving || (paintedVisible && !visible);
 }
 
 QRect FieldPopups::animRect(int w, int h) const
@@ -564,10 +522,7 @@ std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSiz
         const qreal x = phone ? area.center().x() - w / 2 : area.right() - 20 * u - w;
         if (phone) top = std::max(top, (top + bottom - h) / 2);
         const QRectF card(x, top, w, h);
-        MenuStyle::Canvas c;
-        c.k = u;
-        c.area = area;
-        c.phone = phone;
+        const MenuStyle::Canvas c = PopupCanvas(area, u, phone);
         MenuStyle::Panel(p, c, card, t);
         Font(p, 12 * u);
         p.setPen(t.textDim);
@@ -598,7 +553,7 @@ std::vector<QRectF> FieldPopups::paintMenu(QPainter& p, const QRectF& area, QSiz
         }
     }
     p.restore();
-    notePaint(IsYesNo(m.items) ? 4 : 5, tm.nsecsElapsed() / 1e6);
+    notePaint(IsYesNo(m.items) ? 3 : 4, tm.nsecsElapsed() / 1e6);
     std::lock_guard<std::mutex> g(lock);
     lastRects = rects;
     lastCursor = m.cursor - m.top;
@@ -613,14 +568,12 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
 {
     QRectF cardRect;
     Card cd;
-    Heal hl;
     Note nt;
     bool isRosa;
     const qint64 now = clock.nowMs();
     {
         std::lock_guard<std::mutex> g(lock);
         cd = card;
-        hl = heal;
         // the note's time starts at its first whole paint over the map (it waits meanwhile; one
         // that waited too long, or is over, is dropped first)
         dropStaleNote(now);
@@ -631,10 +584,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
     const bool phone = Phone();
     const qreal u = Unit(full, phone);
     const MenuStyle::Theme t = MenuStyle::ForPlayer(isRosa);
-    MenuStyle::Canvas c;
-    c.k = u;
-    c.area = area;
-    c.phone = phone;
+    const MenuStyle::Canvas c = PopupCanvas(area, u, phone);
     qreal bandTop, bandBottom;
     bool msgTop, msgBottom;
     FreeBand(area, msgs, bandTop, bandBottom, msgTop, msgBottom);
@@ -799,67 +749,6 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         p.restore();
     }
 
-    // ---- the heal note: the party's balls light up one by one
-    const bool healUp = hl.on || (hl.endMs && now - hl.endMs < FadeOutMs);
-    if (healUp)
-    {
-        const qreal a = FadeAlpha(now, hl.startMs, hl.on ? 0 : hl.endMs);
-        const qreal w = std::min(360 * u, area.width() - 24 * u), h = 96 * u;
-        qreal y = msgTop ? bandTop + 34 * u : area.top() + 150 * u;
-        if (msgBottom && y + h > bandBottom - 24 * u) y = std::max(area.top() + 12 * u, bandBottom - 24 * u - h);
-        const QRectF r(area.center().x() - w / 2, y, w, h);
-        QElapsedTimer tm;
-        tm.start();
-        drawn |= r.adjusted(-40 * u, -30 * u, 40 * u, 50 * u);
-        p.save();
-        p.setOpacity(a);
-        MenuStyle::Panel(p, c, r, t);
-        Font(p, 12 * u);
-        p.setPen(PanelStyle::Duo::Green);
-        p.drawText(QRectF(r.left() + 22 * u, r.top() + 16 * u, w - 44 * u, 20 * u), Qt::AlignLeft | Qt::AlignVCenter, "PARTY HEALED");
-        p.setPen(t.textDim);
-        p.drawText(QRectF(r.left(), r.top() + 46 * u, w - 22 * u, 26 * u), Qt::AlignRight | Qt::AlignVCenter,
-                   QString::fromUtf8("HP · PP · STATUS"));
-        const qint64 since = now - hl.startMs;
-        for (int i = 0; i < 6; i++)
-        {
-            const QRectF b(r.left() + 22 * u + i * 36 * u, r.top() + 46 * u, 26 * u, 26 * u);
-            const bool full = i < hl.party;
-            const qreal lit = full ? Ease(qreal(since - 120 - i * 110) / 220) : 0;
-            QPainterPath ball;
-            ball.addEllipse(b);
-            if (full && lit > 0)
-            {
-                // a glow, then the ball: green over pastel (a Poke Ball's halves)
-                for (int g = 3; g >= 1; g--)
-                {
-                    QPainterPath gp;
-                    gp.addEllipse(b.adjusted(-g * 2.5 * u, -g * 2.5 * u, g * 2.5 * u, g * 2.5 * u));
-                    QColor gc = PanelStyle::Duo::Green;
-                    gc.setAlphaF(0.10 * lit);
-                    p.fillPath(gp, gc);
-                }
-                QPainterPath edge;
-                edge.addEllipse(b.adjusted(-2 * u, -2 * u, 2 * u, 2 * u));
-                p.fillPath(edge, PanelStyle::Duo::Edge);
-                p.save();
-                p.setClipPath(ball);
-                p.fillRect(QRectF(b.left(), b.top(), b.width(), b.height() / 2), PanelStyle::Duo::Green);
-                p.fillRect(QRectF(b.left(), b.center().y(), b.width(), b.height() / 2), PanelStyle::Duo::Pastel);
-                p.restore();
-                if (lit < 1) p.fillPath(ball, QColor(t.surfaceRaised.red(), t.surfaceRaised.green(), t.surfaceRaised.blue(), int(255 * (1 - lit))));
-            }
-            else
-            {
-                p.fillPath(ball, t.surfaceRaised);
-                p.setPen(QPen(t.frame, std::max<qreal>(1, 2 * u)));
-                p.drawPath(ball);
-            }
-        }
-        p.restore();
-        notePaint(3, tm.nsecsElapsed() / 1e6);
-    }
-
     // ---- the Pocket Dimension's note: a Pokemon went to the PC instead (PocketWarnings.h)
     const bool noteShown = nt.on && nt.startMs;
     if (noteShown)
@@ -888,7 +777,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         std::lock_guard<std::mutex> g(lock);
         if (PartialPaint) return cardRect;   // (a part of the picture: nothing to record)
         const bool vis = !drawn.isEmpty();
-        paintedKey = (cardUp ? cd.startMs : 0) * 3 + (healUp ? hl.startMs : 0) + (noteShown ? nt.startMs * 7 + 1 : 0);
+        paintedKey = (cardUp ? cd.startMs : 0) * 3 + (noteShown ? nt.startMs * 7 + 1 : 0);
         const QSize sz0 = p.device() ? QSize(p.device()->width(), p.device()->height()) : QSize();
         // the last rect stays the one to clear once the cards have gone (one more paint, then
         // animating() stops); a picture of another size with nothing on it (a screenshot) leaves
@@ -1057,13 +946,12 @@ QJsonObject FieldPopups::state() const
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},
                             {"stands_in", card.on && card.standsIn}, {"waiting", card.waiting}};
-    o["heal"] = QJsonObject{{"on", heal.on}, {"party", heal.party}, {"count_shown", healsShown}, {"line", healPage}};
     o["ask"] = QJsonObject{{"up", askBianca}, {"count_shown", asksShown}, {"bianca_sprite", !biancaPic.isNull()}};   // Bianca's lesson question
     o["rosa"] = rosa;
     o["player_state"] = qint64(playerState);
     {
         // paint time per part: sums (ms) + counts (a test divides two readings' differences)
-        static const char* const names[TimeParts] = {"rays", "card", "card_text", "heal", "yesno", "list"};
+        static const char* const names[TimeParts] = {"rays", "card", "card_text", "yesno", "list"};
         QJsonObject pm, pn, px;
         for (int i = 0; i < TimeParts; i++) { pm[names[i]] = paintSum[i]; pn[names[i]] = paintN[i]; px[names[i]] = paintMax[i]; }
         o["paint_ms"] = QJsonObject{{"sum", pm}, {"n", pn}, {"max", px}};

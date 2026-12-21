@@ -543,6 +543,11 @@ private:
     int preArmedNow = 0;                             // (gameMenuState; under the mutex)
     melonDS::u32 frameNo = 0;
     static constexpr melonDS::u32 PreArmFrames = 30;
+    // the last message box on the map (hide()): cut out ahead while the item card waits for its
+    // message (FieldPopups::awaitsMessage), like the menus above
+    Box lastFieldBox;
+    bool haveFieldBox = false;
+    static constexpr int FieldSpeechBg = 1, FieldSystemBg = 2;   // the map's message layers (hide())
     std::map<melonDS::u32, Message> lastText;        // last text seen per message window
     Message introQuestion; bool introQuestionValid = false;   // the intro's last line, kept under its Yes / No
     std::deque<melonDS::u32> presses;                // DS buttons to press (1 << bit)

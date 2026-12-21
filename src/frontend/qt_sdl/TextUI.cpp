@@ -1038,6 +1038,19 @@ void TextUI::hide(NDS* nds, const State& s)
                             && b.y - 1 < m.box.y + m.box.h + 1 && m.box.y - 1 < b.y + b.h + 1;
             if (!overMessage) add(b);
         }
+    // the item card's message, on its way: the place of the last message box on the map, on both
+    // of the map's message layers (Black 2 prints speech on BG1 and the "You got X!" line on BG2,
+    // in the same tiles: 1,19 30x4 at the Pokemon Center's desk, 2026-12-21)
+    const bool field = !s.shop.valid && !s.shopList.valid && !s.bag.valid && !s.naming.valid && !s.intro.valid && !s.starter.valid;
+    for (const Message& m : s.messages)
+        if (field && !m.panel) { lastFieldBox = m.box; haveFieldBox = true; }
+    if (field && s.messages.empty() && !s.menu.valid && haveFieldBox && fieldPopups.awaitsMessage())
+        for (int bg : {FieldSpeechBg, FieldSystemBg})
+        {
+            Box b = lastFieldBox;
+            b.frm = (b.frm & ~3) | bg;
+            add(b);
+        }
 }
 
 QString TextUI::signature(const State& s)
