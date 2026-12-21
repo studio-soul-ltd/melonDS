@@ -326,11 +326,8 @@ void RouteDex::track(NDS* nds, bool inBattle, bool namesHidden)
         {
             // every named place walked through, for the map (towns too); seen areas as before
             auto it = zones.find(z);
-            if (it != zones.end() && !it->second.name.empty() && visited.insert(it->second.name).second)
-            {
-                firstVisit = it->second.name;   // (the place banner's arrival card)
-                if (it->second.encFile < 0) saveSeen();
-            }
+            if (it != zones.end() && !it->second.name.empty() && visited.insert(it->second.name).second && it->second.encFile < 0)
+                saveSeen();
             enterZone(z);
         }
     }

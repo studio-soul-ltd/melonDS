@@ -61,7 +61,6 @@ public:
     bool takeFresh(int& count, std::string& place) { if (freshCount <= 0) return false; count = freshCount; place = toastTitle; freshCount = 0; return true; }
     // a place walked into for the first time (not in `visited` yet): the place banner's arrival card
     // (PlaceBanner.h) takes it; false = none since the last call
-    bool takeFirstVisit(std::string& place) { if (firstVisit.empty()) return false; place = firstVisit; firstVisit.clear(); return true; }
     // The place banner's reminder on a later visit (PlaceBanner.h, 2026-12-03): the place's wild
     // kinds this season (shaking grass left out while the place's trainers aren't all beaten, as
     // the route Pokedex), how many of them the Pokedex has seen / caught (our record 1, else the
@@ -144,7 +143,6 @@ private:
 
     int toastFrames = 0, freshCount = 0;
     std::string toastTitle, toastText;
-    std::string firstVisit;   // (takeFirstVisit)
 };
 
 #endif

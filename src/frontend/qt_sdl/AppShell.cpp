@@ -353,7 +353,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.quickStartDone = bannerQuickWas && !loadingScreen.up() && bf.field;
         if (!loadingScreen.up()) bannerQuickWas = false;
         routeDex.takeFresh(bf.freshCount, bf.freshPlace);
-        routeDex.takeFirstVisit(bf.firstVisit);   // (the arrival card)
         {
             CoopSession::Status cs = coop.status();
             if (cs.phase == CoopSession::Connected)
@@ -364,8 +363,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
-        for (const auto& se : placeBanner.takeSounds())   // the postcard's stamps landing
-            if (inst) inst->ironMusic.playSe(nds, se.first, se.second);
     }
     {
         // the X menu beside the player (MenuScreens.h, docs/MENUS.md "The X menu beside the player"):
