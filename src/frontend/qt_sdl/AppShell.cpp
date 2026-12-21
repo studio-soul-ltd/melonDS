@@ -203,7 +203,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();
-            menus.setSaveLights({s.known, s.progress, s.lit});
+            menus.setSaveLights({s.known, s.progress});
         }
         menus.setTopAspect(topAspectShown);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;

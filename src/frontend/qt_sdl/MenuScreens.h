@@ -302,13 +302,12 @@ public:
     // the game's save as the ring of lights at the player's feet shows it (the game draws the ring
     // itself: Duotone's src/code/field/save_lights.cpp; IronObjects reads its numbers): known =
     // the game reports it (an older ROM doesn't); progress 0..1, never back while it runs, 1 once
-    // saved; lit = the ring's lights lit (0-16)
+    // saved
     struct SaveLights
     {
         bool known = false;
         qreal progress = 0;
-        int lit = 0;
-        bool operator==(const SaveLights& o) const { return known == o.known && progress == o.progress && lit == o.lit; }
+        bool operator==(const SaveLights& o) const { return known == o.known && progress == o.progress; }
         bool operator!=(const SaveLights& o) const { return !(*this == o); }
     };
     virtual SaveLights saveLights() const { return {}; }

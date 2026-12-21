@@ -427,7 +427,7 @@ public:
         // progress: the game's (never back while it saves); "starting" a little; saved = full
         lights = h.saveLights();
         qreal prog = saved ? 1.0 : data.phase == PhaseSaving ? std::max<qreal>(0.04, lights.progress) : running ? 0.02 : 0;
-        // (eased towards it, so the lights come on one after another, not in jumps)
+        // (eased towards it, so the bar fills smoothly, not in jumps)
         if (prog < shownProgress || asking) shownProgress = prog;
         else shownProgress += (prog - shownProgress) * 0.35;
         if (saved) shownProgress = std::max<qreal>(shownProgress, 0.999);
