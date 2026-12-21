@@ -30,6 +30,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include <QFileInfo>
 #include <QProcess>
 #include <QImage>
+#include <QTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QCryptographicHash>
@@ -1614,6 +1615,39 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             // (the battle screen's parts as this picture drew them: tests check they never overlap)
             req->reply.set_value(img.save(c["path"].toString()) ? answer({{"parts", inst->appShell.shotParts()}}) : failure("couldn't save"));
+        }
+        else if (cmd == "gui_paints")
+        {
+            // tests (tools/debug/paint_lock.py; Duotone docs/EMULATOR_UI.md "Painting off the lock"):
+            // the window's paint (AppShell::paint) made on the GUI thread `hz` times a second into
+            // a picture of w x h window units at pixel ratio dpr (default: the window panel's size
+            // at 1), as a window without OpenGL or Android's view paints it, whether or not the
+            // system shows the window (a headless test window, a PC's locked screen: no paint
+            // events). Its tap areas are the window's (a headless window has no other paint), so
+            // taps at the painted buttons work. on: false stops it.
+            const bool on = c["on"].toBool(true);
+            const int hz = std::clamp(c["hz"].toInt(60), 1, 240);
+            const int w = c["w"].toInt(0), h = c["h"].toInt(0);
+            const qreal dpr = std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0);
+            MainWindow* win = inst->getMainWindow();
+            EmuInstance* in = inst;
+            QMetaObject::invokeMethod(win, [win, in, on, hz, w, h, dpr]() {
+                delete win->findChild<QTimer*>("duotone_gui_paints");
+                if (!on) return;
+                QTimer* t = new QTimer(win);
+                t->setObjectName("duotone_gui_paints");
+                QObject::connect(t, &QTimer::timeout, win, [win, in, w, h, dpr]() {
+                    if (!win->panel) return;
+                    const QSize size = w > 0 && h > 0 ? QSize(w, h) : win->panel->size();
+                    QImage img(int(std::ceil(size.width() * dpr)), int(std::ceil(size.height() * dpr)), QImage::Format_ARGB32_Premultiplied);
+                    img.setDevicePixelRatio(dpr);
+                    img.fill(Qt::transparent);
+                    QPainter p(&img);
+                    in->appShell.paint(p, size.width(), size.height());
+                });
+                t->start(1000 / hz);
+            }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
         }
         else if (cmd == "paint_check")
         {
