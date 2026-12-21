@@ -1121,6 +1121,8 @@ void GPU3D::SubmitPolygon() noexcept
     {
         LastStripPolygon = NULL;
         DispCnt |= (1<<13);
+        IronRejected++;   // (Duotone: the frame's budget, IronFrameStats)
+        IronRejectedById[(CurPolygonAttr >> 24) & 0x3F]++;
         return;
     }
 
@@ -2570,6 +2572,14 @@ void GPU3D::VBlank() noexcept
 
         if (FlushRequest)
         {
+            // (Duotone: the frame just stored, before its counts are reset: IronFrameStats)
+            IronHistory[IronHistoryNext] = {NumPolygons, NumVertices, IronRejected};
+            IronHistoryNext = (IronHistoryNext + 1) % IronHistoryLength;
+            if (IronHistoryCount < IronHistoryLength) IronHistoryCount++;
+            IronLastRejectedById = IronRejectedById;
+            IronRejectedById.fill(0);
+            IronRejected = 0;
+
             CurRAMBank = CurRAMBank?0:1;
             CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
             CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
