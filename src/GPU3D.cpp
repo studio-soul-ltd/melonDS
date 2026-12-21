@@ -185,8 +185,19 @@ void GPU3D::ResetRenderingState() noexcept
     RenderClearAttr2 = 0x00007FFF;
 }
 
+void GPU3D::IronResetStats() noexcept
+{
+    IronRejected = 0;
+    IronRejectedById.fill(0);
+    IronLastRejectedById.fill(0);
+    IronHistory.fill({});
+    IronHistoryNext = 0;
+    IronHistoryCount = 0;
+}
+
 void GPU3D::Reset() noexcept
 {
+    IronResetStats();   // (Duotone: the frame budget's counts, IronFrameStats)
     CmdFIFO.Clear();
     CmdPIPE.Clear();
 

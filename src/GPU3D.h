@@ -352,10 +352,12 @@ public:
     };
     static constexpr u32 IronHistoryLength = 1024;
     u32 IronRejected = 0;                       // this frame so far
-    std::array<u16, 64> IronRejectedById {};    // this frame so far
-    std::array<u16, 64> IronLastRejectedById {}; // the last swapped frame
+    std::array<u32, 64> IronRejectedById {};    // this frame so far (u32: a game that keeps sending
+                                                // without a swap for many VBlanks can't wrap it)
+    std::array<u32, 64> IronLastRejectedById {}; // the last swapped frame
     std::array<IronFrameStats, IronHistoryLength> IronHistory {};
     u32 IronHistoryNext = 0, IronHistoryCount = 0;
+    void IronResetStats() noexcept;   // (Reset: a new run's first poly_stats sees none of the last run's frames)
     IronFrameStats IronLastFrame() const noexcept
     {
         return IronHistoryCount ? IronHistory[(IronHistoryNext + IronHistoryLength - 1) % IronHistoryLength] : IronFrameStats {};
