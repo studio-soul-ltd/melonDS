@@ -236,6 +236,7 @@ private:
         Menu menu;       // any other menu (Yes / No, choices)
         Menu shopList;   // the Poke Mart's Buy list, drawn as a grid
         Shop shop;
+        bool cardAwaits = false;   // the item card waits for its message (FieldPopups::awaitsMessage, this frame)
     };
     struct Item { QString name, desc; int price = 0; };
 
@@ -545,8 +546,9 @@ private:
     static constexpr melonDS::u32 PreArmFrames = 30;
     // the last message box on the map (hide()): cut out ahead while the item card waits for its
     // message (FieldPopups::awaitsMessage), like the menus above
-    Box lastFieldBox;
+    Box lastFieldBox;                                // (a top screen box)
     bool haveFieldBox = false;
+    const void* fieldBoxRom = nullptr;               // the ROM it was seen in
     static constexpr int FieldSpeechBg = 1, FieldSystemBg = 2;   // the map's message layers (hide())
     std::map<melonDS::u32, Message> lastText;        // last text seen per message window
     Message introQuestion; bool introQuestionValid = false;   // the intro's last line, kept under its Yes / No

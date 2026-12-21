@@ -538,9 +538,7 @@ void Panel(QPainter& p, const Canvas& c, const QRectF& r, const Theme& t)
     QRectF bounds = r.adjusted(-c.u(48) - 2, -c.u(18) - 2, c.u(8) + 2, c.u(18) + 2);
     if (bleed) bounds |= c.screen;
     const std::vector<qreal> key = PictureKey(c, t, {r.x(), r.y(), r.width(), r.height(), qreal(bleed)});
-    // (clipped to the screen; a canvas with no screen set clips nothing: never a lost panel)
-    MenuPictures::Draw(p, c.screen.isEmpty() ? bounds : bounds & c.screen, key,
-                       [&](QPainter& q) { PanelDirect(q, c, r, t, bleed); });
+    MenuPictures::Draw(p, bounds & c.screen, key, [&](QPainter& q) { PanelDirect(q, c, r, t, bleed); });
 }
 
 void Dim(QPainter& p, const Canvas& c, qreal amount)
@@ -1542,7 +1540,7 @@ QJsonObject MenuScreens::state() const
     {   // the kept pictures (MenuPictures.h) of the thread asking: the emulator thread, which paints the window
         // on a computer (Android's window is painted on the GUI thread: not counted here)
         const MenuPictures::Counts pc = MenuPictures::ThisThread();
-        o["pictures"] = QJsonObject{{"made", double(pc.made)}, {"copied", double(pc.copied)}, {"direct", double(pc.direct)}, {"stale", double(pc.stale)}, {"kept", pc.kept}, {"bytes", double(pc.bytes)}, {"check", pc.check}};
+        o["pictures"] = QJsonObject{{"made", double(pc.made)}, {"copied", double(pc.copied)}, {"direct", double(pc.direct)}, {"stale", double(pc.stale)}, {"empty", double(pc.empty)}, {"kept", pc.kept}, {"bytes", double(pc.bytes)}, {"check", pc.check}};
     }
     o["game_screen"] = gameScreenUp;
     o["rosa"] = rosa;

@@ -945,7 +945,8 @@ QJsonObject FieldPopups::state() const
                                    {"line", note.line}, {"count_shown", notesShown}, {"dropped", notesDropped}};
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},
-                            {"stands_in", card.on && card.standsIn}, {"waiting", card.waiting}};
+                            {"stands_in", card.on && card.standsIn}, {"waiting", card.waiting},
+                            {"opaque", card.on && card.messageSeen && FadeAlpha(clock.nowMs(), card.startMs, 0) >= 1}};
     o["ask"] = QJsonObject{{"up", askBianca}, {"count_shown", asksShown}, {"bianca_sprite", !biancaPic.isNull()}};   // Bianca's lesson question
     o["rosa"] = rosa;
     o["player_state"] = qint64(playerState);

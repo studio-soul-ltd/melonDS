@@ -146,7 +146,15 @@ void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, cons
     // (not clipped to the device: a part of the window (Screen.cpp) is the window's picture shifted
     // by the part's corner, and finds the window's pictures; the callers keep `bounds` in the window)
     const QRect px = dev.mapRect(bounds).toAlignedRect();
-    if (px.isEmpty()) return;
+    if (px.isEmpty())
+    {
+        // nothing to draw in: a caller's empty bounds (a canvas with no screen set clipped a panel
+        // away once: card 71b6kvvq) is counted and said, never silent
+        if (pp.counts.empty++ < 5)
+            fprintf(stderr, "MenuPictures: a picture drawn into empty bounds (%g,%g %gx%g): nothing drawn\n",
+                    bounds.x(), bounds.y(), bounds.width(), bounds.height());
+        return;
+    }
     const qreal dpr = device->devicePixelRatio();
     Key k;
     k.caller = key;

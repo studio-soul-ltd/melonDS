@@ -947,6 +947,7 @@ void TextUI::frame(NDS* nds, bool enabled)
         const std::vector<bool> standIn = fieldPopups.frame(nds, playerStateNow, in);
         for (size_t i = 0; i < s.messages.size() && i < standIn.size(); i++)
             s.messages[i].cardHidden = standIn[i] && !s.messages[i].panel;
+        s.cardAwaits = fieldPopups.awaitsMessage();
     }
     // The intro's question stays up under its Yes / No ("You're a boy, right?", "…, right?" after a
     // name): the game closes the message window before it opens the menu, so the last line seen
@@ -1041,10 +1042,13 @@ void TextUI::hide(NDS* nds, const State& s)
     // the item card's message, on its way: the place of the last message box on the map, on both
     // of the map's message layers (Black 2 prints speech on BG1 and the "You got X!" line on BG2,
     // in the same tiles: 1,19 30x4 at the Pokemon Center's desk, 2026-12-21)
+    // (the top screen's boxes only, forgotten with a new ROM)
     const bool field = !s.shop.valid && !s.shopList.valid && !s.bag.valid && !s.naming.valid && !s.intro.valid && !s.starter.valid;
+    const void* rom = nds->NDSCartSlot.GetCart() ? nds->NDSCartSlot.GetCart()->GetROM() : nullptr;
+    if (rom != fieldBoxRom) { fieldBoxRom = rom; haveFieldBox = false; }
     for (const Message& m : s.messages)
-        if (field && !m.panel) { lastFieldBox = m.box; haveFieldBox = true; }
-    if (field && s.messages.empty() && !s.menu.valid && haveFieldBox && fieldPopups.awaitsMessage())
+        if (field && !m.panel && (m.box.frm < 4) == aOnTop) { lastFieldBox = m.box; haveFieldBox = true; }
+    if (field && s.messages.empty() && !s.menu.valid && haveFieldBox && s.cardAwaits)
         for (int bg : {FieldSpeechBg, FieldSystemBg})
         {
             Box b = lastFieldBox;

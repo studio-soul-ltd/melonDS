@@ -95,7 +95,8 @@ public:
     QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
                       const std::function<QImage(int)>& icon, const std::function<QString(int)>& name);
     bool showsCards() const;            // a card or note is up (or fading): the panel is drawn
-    // the picture changes by itself (the card's turning rays, a fade), or once more after it went (a clean last picture): TextUI's animation tick
+    // the picture changes by itself (the card's turning rays, a fade), or once more after it went
+    // (a clean last picture): TextUI's animation tick
     bool animating() const;
     // where the cards were painted last (device pixels of a w x h picture; empty when the last
     // paint was another size, e.g. a screenshot): the OpenGL view repaints only this rect while
