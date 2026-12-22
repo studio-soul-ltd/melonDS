@@ -1721,7 +1721,29 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 polys.append(QJsonObject{{"i", int(i)}, {"attr", qint64(p->Attr)}, {"tex", qint64(p->TexParam)}, {"pal", qint64(p->TexPalette)},
                                          {"translucent", p->Translucent}, {"tail", GPU3D::IronIsTail(p)}, {"v", vs}});
             }
-            req->reply.set_value(answer({{"polys", polys}, {"count", int(g3.RenderNumPolygons)}, {"dropped", int(g3.IronDropped)}, {"drop_tail", g3.IronDropTail}}));
+            const GPU3D::IronFrameStats last = g3.IronLastFrame();
+            QJsonObject byId;
+            for (int id = 0; id < 64; id++)
+                if (g3.IronLastRejectedById[id]) byId[QString::number(id)] = int(g3.IronLastRejectedById[id]);
+            req->reply.set_value(answer({{"polys", polys}, {"count", int(g3.RenderNumPolygons)}, {"dropped", int(g3.IronDropped)}, {"drop_tail", g3.IronDropTail},
+                                         {"vertices", int(last.Vertices)}, {"rejected", int(last.Rejected)}, {"rejected_by_id", byId}}));
+        }
+        else if (cmd == "poly_stats")   // tests: the DS's per-frame 3D budget (2,048 polygons / 6,144 vertices) over the last `frames` frames (GPU3D::IronFrameStats)
+        {
+            const GPU3D& g3 = nds->GPU.GPU3D;
+            const u32 n = std::min<u32>(u32(std::max(1, c["frames"].toInt(60))), g3.IronHistoryCount);
+            QJsonArray ps, vs, rs;
+            int maxP = 0, maxV = 0, rejectedFrames = 0, rejected = 0;
+            for (u32 k = n; k > 0; k--)   // (oldest first)
+            {
+                const GPU3D::IronFrameStats& f = g3.IronHistory[(g3.IronHistoryNext + GPU3D::IronHistoryLength - k) % GPU3D::IronHistoryLength];
+                ps.append(int(f.Polygons)); vs.append(int(f.Vertices)); rs.append(int(f.Rejected));
+                maxP = std::max(maxP, int(f.Polygons)); maxV = std::max(maxV, int(f.Vertices));
+                rejected += int(f.Rejected); rejectedFrames += f.Rejected ? 1 : 0;
+            }
+            req->reply.set_value(answer({{"frames", int(n)}, {"polygons", ps}, {"vertices", vs}, {"rejected", rs},
+                                         {"max_polygons", maxP}, {"max_vertices", maxV}, {"rejected_total", rejected}, {"rejected_frames", rejectedFrames},
+                                         {"limit_polygons", 2048}, {"limit_vertices", 6144}}));
         }
         else if (cmd == "gpu2d")   // research / tests: both 2D engines' display registers (A = unit 0)
         {

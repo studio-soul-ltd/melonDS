@@ -340,6 +340,28 @@ public:
     bool IronDropTail = false;
     u32 IronDropped = 0;
     static bool IronIsTail(const Polygon* p) noexcept;
+    // Duotone (tests: control poly3d / poly_stats; docs/MAP_STUDIO.md "The frame budget"): the
+    // DS's per-frame limits, 2,048 polygons / 6,144 vertices in polygon RAM. A polygon that
+    // doesn't fit is left out of the frame (the hardware sets DISP3DCNT bit 13): whatever the game
+    // submits last is lost. Per frame (a buffer swap): polygons and vertices stored, polygons
+    // rejected, and the rejected ones by polygon ID (attr bits 24-29: who lost them); the last
+    // IronHistoryLength frames kept in a ring.
+    struct IronFrameStats
+    {
+        u32 Polygons = 0, Vertices = 0, Rejected = 0;
+    };
+    static constexpr u32 IronHistoryLength = 1024;
+    u32 IronRejected = 0;                       // this frame so far
+    std::array<u32, 64> IronRejectedById {};    // this frame so far (u32: a game that keeps sending
+                                                // without a swap for many VBlanks can't wrap it)
+    std::array<u32, 64> IronLastRejectedById {}; // the last swapped frame
+    std::array<IronFrameStats, IronHistoryLength> IronHistory {};
+    u32 IronHistoryNext = 0, IronHistoryCount = 0;
+    void IronResetStats() noexcept;   // (Reset: a new run's first poly_stats sees none of the last run's frames)
+    IronFrameStats IronLastFrame() const noexcept
+    {
+        return IronHistoryCount ? IronHistory[(IronHistoryNext + IronHistoryLength - 1) % IronHistoryLength] : IronFrameStats {};
+    }
 
     u32 FlushRequest = 0;
     u32 FlushAttributes = 0;
