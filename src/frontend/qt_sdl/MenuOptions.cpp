@@ -202,6 +202,8 @@ public:
             }
             locked("affixes", "Affixes and rarity", "Affixes and rarity: chosen when the game was started, kept for this save.", NewGameSetup::NoAffixes);
             locked("level_cap", "Level cap", "Level cap: chosen when the game was started, kept for this save.", NewGameSetup::NoLevelCap);
+            if (settings & NewGameSetup::PocketOn)   // (only a game that has it says so; never off here)
+                locked("pocket", "Pocket Dimension (WIP)", "Pocket Dimension: unfinished. Chosen when the game was started, kept for this save.", 0);
         }
         else if (tab == TabBattle)
         {

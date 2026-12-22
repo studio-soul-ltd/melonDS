@@ -8,6 +8,9 @@
     and partner picked here, start on Route 19). The answer is
     written into the game's mailbox; the game stores it in story variable 0x4066 (bits =
     "off" switches, bit 15 = chosen), which the panel and the save screen read back.
+    Below the four, outside the presets, the Pocket Dimension's own switch (bit 7, an "on" switch):
+    unfinished (its WIP tag), so off unless turned on; there only when the game says it is built
+    with it (IRONNEWG v4 `offers`).
     docs/SAVE_BLOCK.md "New-game settings", docs/DEBUGGING.md "New-game setup page".
 
     The prologue (2026-12-10, card 9692tdep; docs/EMULATOR_OPENING.md "The prologue in the new
@@ -66,6 +69,7 @@ public:
                           StartHouse = 0x10, StartVeteran = 0x20, Starts = 0x30,
                           PickFourTaught = 0x40,   // Pick four's "Played VGC-style battles before?" was answered (PickLesson.h)
                           Play = PickFourTaught,   // every play bit: the OR of the named ones
+                          PocketOn = 0x80,         // the Pocket Dimension is in this game (an "on" switch)
                           Chosen = 0x8000 };
     static constexpr int Features = 4;
     // the story variable in the event work (0x4066 = Works[0x66]) and, in a .sav, the event work
@@ -109,9 +113,10 @@ public:
     // Record 2 in a .sav (the save screen), through the engine library's save-block reader
     // (duo_save_record): the copy save_block.cpp would load (this game's trainer ID, the counter
     // of the newer main copy that holds a game, sealed, checksum right; the newest generation).
-    // false = none (the caller then reads the variable).
+    // A save tied to a store (record 3) reads as PocketOn whatever its bit says, as the game reads
+    // it (save_block.cpp pocketOn). false = none (the caller then reads the variable).
     static bool SaveRecordSettings(const unsigned char* sav, size_t size, melonDS::u16& bits);
-    // "All on" / "Off: Affixes, Level cap" for the save screen and the logs
+    // "All on" / "Off: Affixes, Level cap", then the Pocket Dimension if on and the start, for the save screen and the logs
     static QString Describe(melonDS::u16 bits, bool shortNames = false);
     static const char* Key(int feature);   // "affixes", "level_cap", "numbers", "pick_four"
 
@@ -126,7 +131,8 @@ public:
     // the page, or the picker after it (Picking: no prologue picked the character)
     bool shown() const { return watch.box != 0 && (phase == Showing || phase == Picking); }
     // Emulator thread: the DS buttons (active low) while shown. Up / Down pick a preset, Right goes
-    // into the rows in Custom (A flips one) and on to Start, Left back, START = Start.
+    // into the rows in Custom (A flips one), then the Pocket Dimension's row (in every preset) and
+    // on to Start, Left back, START = Start.
     void pad(melonDS::u32 mask);
     // keepRects false: a picture of another size (a screenshot, the recorder)
     void paint(QPainter& p, int winW, int winH, bool keepRects = true);
@@ -135,7 +141,7 @@ public:
     // PC keyboard: arrows as the D-pad, Space / A-like = A, 1-3 presets, Enter = Start. true = taken.
     bool typeKey(const QString& text, int qtKey);
     // control port: state.new_game, and new_game_pick {"preset": "duotone|black2|custom", "off": [...],
-    // "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
+    // "pocket": true, "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
     QJsonObject state() const;
     QString testPick(const QJsonObject& args);
     melonDS::u32 version() const { return ver + picker.version(); }
@@ -149,8 +155,8 @@ private:
     // left (Duotone = everything on, the default; Closer to Black 2 = all four off; Custom), the
     // features on the right ("In this game", switches in Custom), an explanation, Start
     enum Preset { PresetDuotone = 0, PresetBlack2 = 1, PresetCustom = 2, Presets = 3 };
-    enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3 };
-    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50 };
+    enum Area { AreaPresets = 0, AreaRows = 1, AreaStart = 2, AreaMode = 3, AreaPocket = 4 };
+    enum { HitNone = -1, HitRow = 0, HitStart = 10, HitPreset = 20, HitMode = 30, HitStarter = 40, HitPartner = 50, HitPocket = 60 };
     // how the story starts (the "Start" rows under the presets; Veteran shows two more: starter, partner)
     enum Mode { ModeStory = 0, ModeHouse = 1, ModeVeteran = 2, Modes = 3 };
     melonDS::u16 modeBits() const { return mode == ModeHouse ? melonDS::u16(StartHouse) : mode == ModeVeteran ? melonDS::u16(StartVeteran) : 0; }
@@ -172,6 +178,9 @@ private:
     melonDS::u16 bits() const { return preset == PresetDuotone ? 0 : preset == PresetBlack2 ? melonDS::u16(Known) : customOff; }
     void choose(int preset);
     void toggle(int i);
+    void togglePocket();
+    melonDS::u16 pocketBits() const { return pocketOffered && pocket ? melonDS::u16(PocketOn) : 0; }
+    int belowRows() const { return pocketOffered ? AreaPocket : AreaStart; }   // the controller: under the list
     void start();
     void move(int dx, int dy);
     void activate();
@@ -179,12 +188,15 @@ private:
     void act(int target);
     QString explanation() const;
     void paintScreen(QPainter& p, int winW, int winH);
+    void paintPocketRow(QPainter& p, const QRectF& r);
 
     OpeningScreen& opening;         // plays the prologue and the flight (OpeningScreen.h)
     MailboxWatch watch;             // the live IRONNEWG (DsRam.h)
     Phase phase = Looking;
     int preset = PresetDuotone;
     melonDS::u16 customOff = 0;     // Custom's switches (bits above)
+    bool pocketOffered = false;     // the game has the Pocket Dimension (IRONNEWG `offers`): its row shows
+    bool pocket = false;            // its switch (no preset touches it)
     bool startPressed = false;      // Start: the answer goes to the game on the next frame
     int area = AreaPresets, row = 0;   // what the controller is on (row: a feature in Custom)
     bool padShown = false;          // the highlight shows after the first D-pad / A press
@@ -201,7 +213,7 @@ private:
 
     // the layout, window pixels (set by paint)
     qreal scale = 1;
-    QRectF presetRects[Presets], rowRects[Features], startRect, cardRect, modeRects[3][3];
+    QRectF presetRects[Presets], rowRects[Features], pocketRect, startRect, cardRect, modeRects[3][3];
     bool upright = false;
 };
 

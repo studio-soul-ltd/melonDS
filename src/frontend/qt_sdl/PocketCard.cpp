@@ -33,7 +33,9 @@ void PocketCard::frame(const AppFrame& f)
         okHanded = okSeq;
     }
     const PocketWarnings::LoadCard& c = w.loadCard();
-    const bool now = !c.empty();
+    // (only a game the store serves: a save without the Pocket Dimension hears nothing of the files
+    // an older game left in its slot, and they stay where they are)
+    const bool now = !c.empty() && f.inst->pocket.serving(f.nds);
     if (now == waiting && c.seq == seq && c.generation == shownGeneration) return;
     waiting = now;
     seq = c.seq;

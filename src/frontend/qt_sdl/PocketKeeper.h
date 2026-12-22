@@ -42,6 +42,7 @@
       linkTest  tests only (the control port's `pocket` `link`, dev apps): the link not answering
                 at all, and a cap on the store's room; kept for every store this keeper opens
                 (a reset opens the store again)
+      serving   whether the store serves the running game (the load card waits for it)
       whereNow  where a Pokemon the game puts away now goes, and why the PC box when there is a
                 store (duo_pocket_where_now: the caught screen's words)
       warnings  what the player hears (PocketWarnings.h): fed here after each open and with each
@@ -112,6 +113,9 @@ public:
     void forgetGame();
     // Where the game would put a Pokemon away now (the caught screen's words; NoStore when closed).
     PocketWarnings::Goes whereNow(melonDS::NDS* nds) const;
+    // The store serves the running game: a game without the Pocket Dimension, or one not reached
+    // yet, has none (pcHead's `serving`). Emulator thread.
+    bool serving(melonDS::NDS* nds) const { return pcHead(nds)["serving"].toBool(); }
     // What the player should hear (PocketWarnings.h); emulator thread
     PocketWarnings& warnings() { return said; }
     // The PC page: duo_pocket_pc_head's JSON (serving, writable, revision: asked often) and

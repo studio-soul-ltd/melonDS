@@ -77,7 +77,8 @@ using namespace IronMailbox::Newg;
 // (found and kept by a MailboxWatch, DsRam.h)
 
 // The canvas (scaled to fit): sideways (NewGamePage::LandW x LandH), or upright on a phone held that way
-constexpr qreal UpW = 360, UpH = 760;
+// (upright with the Pocket Dimension's row: its height more)
+constexpr qreal UpW = 360, UpH = 760, UpPocketH = 44;
 using namespace NewGamePage;
 
 struct Feature { const char* key; const char* name; const char* shortName; const char* on; const char* off; };
@@ -112,10 +113,16 @@ const Pick Partners[3] = {{"scraggy", "Scraggy", QColor(192, 48, 40)}, {"mienfoo
                           {"cleffa", "Cleffa", QColor(238, 153, 172)}};
 
 const PresetWords PresetText[3] = {
-    {"duotone", "Duotone", "Everything on. The way the game is meant to be played."},
+    {"duotone", "Duotone", "All four on. The way the game is meant to be played."},
     {"black2", "Closer to Black 2", "All four off. Duotone's world, the original game's rules."},
     {"custom", "Custom", "Pick each one yourself."},
 };
+
+// The Pocket Dimension's row, and the explanation box's sentence for it when on
+const char* const PocketName = "Pocket Dimension";
+const char* const PocketNote = "Unfinished. You can't change it later.";
+const char* const PocketNoteUpright = "Unfinished. Locked at Start.";
+const char* const PocketLine = "Caught Pokémon live on an island, not in PC boxes.";
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
@@ -171,6 +178,16 @@ void Switch(QPainter& p, const QRectF& r, bool on, qreal s)
     const QRectF label = on ? QRectF(r.x() + 6 * s, r.y(), r.width() - k - 12 * s, r.height())
                             : QRectF(knob.right() + 3 * s, r.y(), r.right() - knob.right() - 9 * s, r.height());
     Text(p, label, Qt::AlignCenter, on ? "ON" : "OFF", r.height() / s * 0.5, s, on ? Duo::Text : Duo::Dim);
+}
+
+// a row the player can switch: its outlined box
+void SwitchRow(QPainter& p, const QRectF& r, qreal s)
+{
+    p.save();
+    p.setPen(QPen(Duo::Line, std::max<qreal>(1, s)));
+    p.setBrush(QColor(31, 36, 48));
+    p.drawRoundedRect(r, 9 * s, 9 * s);
+    p.restore();
 }
 }
 
@@ -248,6 +265,8 @@ bool NewGameSetup::SaveRecordSettings(const unsigned char* d, size_t size, u16& 
     u32 v;
     std::memcpy(&v, record, 4);
     bits = u16(v);
+    // (the game's rule, for a save it hasn't loaded: save_block.cpp pocketOn; keep them the same)
+    if (duo_save_record(d, size, 3, nullptr, 0, nullptr) > 0) bits |= PocketOn;
     return true;
 }
 
@@ -258,7 +277,8 @@ QString NewGameSetup::Describe(u16 bits, bool shortNames)
     QStringList offList;
     for (int i = 0; i < Features; i++)
         if (bits & (1 << i)) offList << QString::fromUtf8(shortNames ? ::Features[i].shortName : ::Features[i].name);
-    const QString start = bits & StartVeteran ? " · Veteran start" : bits & StartHouse ? " · Intro skipped" : "";
+    const QString pocket = bits & PocketOn ? shortNames ? " · Pocket (WIP)" : " · Pocket Dimension (WIP)" : "";
+    const QString start = pocket + (bits & StartVeteran ? " · Veteran start" : bits & StartHouse ? " · Intro skipped" : "");
     if (offList.isEmpty()) return "All on" + start;
     if (offList.size() == Features) return "All off" + start;
     return "Off: " + offList.join(", ") + start;
@@ -301,7 +321,7 @@ void NewGameSetup::drop()
 
 u32 NewGameSetup::settingsWord() const
 {
-    return u32(bits() & Known) | modeBits() | Chosen;
+    return u32(bits() & Known) | modeBits() | pocketBits() | Chosen;
 }
 
 bool NewGameSetup::v3(NDS* nds) const
@@ -330,14 +350,16 @@ bool NewGameSetup::ask(NDS* nds)
 {
     drop();   // (a copy a reset moved can ask with no `lost`: whatever played for the old one stops)
     defaultsFromEnv();
+    pocketOffered = Rd32(nds, watch.box + OffVersion) >= 4 && (Rd32(nds, watch.box + OffOffers) & OfferPocket);
     if (Rd32(nds, watch.box + OffSkipIntro) == 1)
     {
         // the skip-intro boot (tests, src/code/save/quick_continue.cpp): the start
         // IRON_NEW_GAME_START asks for (story / house / veteran), the character
-        // IRON_NEW_GAME_CHARACTER's (else Nate)
-        answer(nds, u32(modeBits()) | Chosen, character, false);
+        // IRON_NEW_GAME_CHARACTER's (else Nate), the Pocket Dimension if IRON_NEW_GAME_POCKET=1
+        answer(nds, u32(modeBits()) | pocketBits() | Chosen, character, false);
         phase = Answered;
-        printf("Duotone: skip-intro new game, start: %s, character: %s\n", ModeText[mode].key, GenderName(character));
+        printf("Duotone: skip-intro new game, start: %s, character: %s%s\n", ModeText[mode].key, GenderName(character),
+               pocketBits() ? ", with the Pocket Dimension" : "");
         return true;
     }
     phase = Showing;
@@ -355,7 +377,7 @@ bool NewGameSetup::follow(NDS* nds)
     const u32 st = Rd32(nds, watch.box + OffState);
     if (st != StateAsk && st != StateShown) { phase = Answered; ver++; return true; }
     if (!startPressed) return false;
-    printf("Duotone: new-game settings chosen: %s\n", Describe(u16(bits() | modeBits())).toUtf8().constData());
+    printf("Duotone: new-game settings chosen: %s\n", Describe(u16(bits() | modeBits() | pocketBits())).toUtf8().constData());
     ver++;
     // the prologue next (every start keeps it: it holds the character's pick); the game waits on
     if (!OpeningOff() && v3(nds))
@@ -483,11 +505,20 @@ void NewGameSetup::toggle(int i)
     ver++;
 }
 
+void NewGameSetup::togglePocket()
+{
+    if (!shown() || startPressed || !pocketOffered) return;
+    pocket = !pocket;
+    ver++;
+}
+
 // IRON_NEW_GAME_START=story|house|veteran and IRON_NEW_GAME_PICKS=<starter>,<partner> (tests,
-// docs/DEBUGGING.md "New-game starts"): what the page starts on, and the skip-intro boot's answer
+// docs/DEBUGGING.md "New-game starts"), IRON_NEW_GAME_POCKET=1 (the Pocket Dimension on): what the
+// page starts on, and the skip-intro boot's answer
 void NewGameSetup::defaultsFromEnv()
 {
     mode = ModeStory; starter = 1; partner = 1; modeRow = 0;
+    pocket = qEnvironmentVariable("IRON_NEW_GAME_POCKET") == "1";
     // IRON_NEW_GAME_CHARACTER=boy|girl (Nate / Rosa; tools/debug/testapp.py CHARACTERS): the
     // character when no prologue picks one (IRON_OPENING=0, the skip-intro boot)
     const QString c = qEnvironmentVariable("IRON_NEW_GAME_CHARACTER").toLower();
@@ -519,7 +550,8 @@ void NewGameSetup::start()
     ver++;
 }
 
-// the D-pad: presets (Up / Down choose one), Right into the rows in Custom, then Start; Left back
+// the D-pad: presets (Up / Down choose one), Right into the card: the rows in Custom, the Pocket
+// Dimension's row, Start; Left back
 void NewGameSetup::move(int dx, int dy)
 {
     if (!padShown) { padShown = true; ver++; return; }   // the first press only shows the highlight
@@ -528,25 +560,33 @@ void NewGameSetup::move(int dx, int dy)
     {
         if (dy > 0 && preset == Presets - 1) { area = AreaMode; modeRow = 0; }   // on down to the start
         else if (dy) choose(std::clamp(preset + dy, 0, int(Presets) - 1));
-        if (dx > 0) { area = custom ? AreaRows : AreaStart; row = 0; }
+        if (dx > 0) { area = custom ? int(AreaRows) : belowRows(); row = 0; }
     }
     else if (area == AreaMode)   // Left / Right pick in the row, Up / Down between rows
     {
         const int cur = modeRow == 0 ? mode : modeRow == 1 ? starter : partner;
         if (dx) pickIn(modeRow, std::clamp(cur + dx, 0, 2));
         else if (dy < 0) { if (modeRow > 0) modeRow--; else area = AreaPresets; }
-        else if (dy > 0) { if (modeRow < modeRows() - 1) modeRow++; else area = AreaStart; }
+        else if (dy > 0) { if (modeRow < modeRows() - 1) modeRow++; else area = belowRows(); }
     }
     else if (area == AreaRows)
     {
         if (dx < 0) area = AreaPresets;
-        else if (dy > 0 && row == Features - 1) area = AreaStart;
+        else if (dy > 0 && row == Features - 1) area = belowRows();
         else if (dy) row = std::clamp(row + dy, 0, Features - 1);
         else if (dx > 0) area = AreaStart;
+    }
+    else if (area == AreaPocket)
+    {
+        if (dx < 0) area = AreaPresets;
+        else if (dy < 0 && custom) { area = AreaRows; row = Features - 1; }
+        else if (dy < 0) { area = AreaMode; modeRow = modeRows() - 1; }   // (as Down from there comes here)
+        else area = AreaStart;
     }
     else   // Start
     {
         if (dx < 0) area = AreaPresets;
+        else if (dy < 0 && pocketOffered) area = AreaPocket;
         else if (dy < 0) { area = AreaMode; modeRow = modeRows() - 1; }
     }
     ver++;
@@ -556,6 +596,7 @@ void NewGameSetup::activate()
 {
     if (!padShown) { padShown = true; ver++; return; }
     if (area == AreaRows) toggle(row);
+    else if (area == AreaPocket) togglePocket();
     else if (area == AreaMode) { if (modeRow < modeRows() - 1) modeRow++; else area = AreaStart; ver++; }
     else if (area == AreaStart) start();
     else if (preset == PresetCustom) { area = AreaRows; row = 0; ver++; }   // A on Custom: into its switches
@@ -586,6 +627,7 @@ int NewGameSetup::hit(int x, int y) const
     const QPointF pt(x, y);
     for (int i = 0; i < Presets; i++) if (presetRects[i].contains(pt)) return HitPreset + i;
     for (int i = 0; i < Features; i++) if (rowRects[i].contains(pt)) return HitRow + i;
+    if (pocketRect.contains(pt)) return HitPocket;
     if (startRect.contains(pt)) return HitStart;
     for (int r = 0; r < 3; r++)
         for (int i = 0; i < 3; i++)
@@ -597,6 +639,7 @@ void NewGameSetup::act(int t)
 {
     if (t >= HitPreset && t < HitPreset + Presets) { area = AreaPresets; choose(t - HitPreset); }
     else if (t >= HitRow && t < HitRow + Features) { if (preset == PresetCustom) { area = AreaRows; row = t; toggle(t); } }
+    else if (t == HitPocket) { area = AreaPocket; togglePocket(); }
     else if (t == HitStart) { area = AreaStart; start(); }
     else if (t >= HitMode && t < HitPartner + 3)
     {
@@ -664,6 +707,11 @@ QString NewGameSetup::testPick(const QJsonObject& a)
         customOff = b;
         ver++;
     }
+    if (a.contains("pocket") && a["pocket"].toBool() != pocket)
+    {
+        if (!pocketOffered) return "this game is built without the Pocket Dimension";
+        togglePocket();
+    }
     auto pickKey = [&](const char* name, const auto& table, int n, int& out) -> QString {
         if (!a.contains(name)) return QString();
         const QString k = a[name].toString().toLower();
@@ -683,12 +731,19 @@ QString NewGameSetup::testPick(const QJsonObject& a)
 QString NewGameSetup::explanation() const
 {
     const u16 b = bits();
-    const QString startLine = mode == ModeStory ? QString() : " " + QString::fromUtf8(ModeText[mode].line);
-    if (b == Known) return "The original game's rules: plain Pokémon, no level cap, no battle numbers, Leaders with their whole team." + startLine;
-    QStringList parts;
-    for (int i = 0; i < Features; i++) if (!(b & (1 << i))) parts << QString::fromUtf8(::Features[i].on);
-    for (int i = 0; i < Features; i++) if (b & (1 << i)) parts << QString::fromUtf8(::Features[i].off);
-    return parts.join(" ") + startLine;
+    QStringList features;
+    if (b == Known) features << "The original game's rules: plain Pokémon, no level cap, no battle numbers, Leaders with their whole team.";
+    else
+    {
+        for (int i = 0; i < Features; i++) if (!(b & (1 << i))) features << QString::fromUtf8(::Features[i].on);
+        for (int i = 0; i < Features; i++) if (b & (1 << i)) features << QString::fromUtf8(::Features[i].off);
+    }
+    const QStringList pocketLine = pocketBits() ? QStringList(QString::fromUtf8(PocketLine)) : QStringList();
+    const QStringList startLine = mode == ModeStory ? QStringList() : QStringList(QString::fromUtf8(ModeText[mode].line));
+    // (upright only about four lines fit, so what the player chose comes first: the Pocket
+    // Dimension, then a start other than the story in place of the features)
+    if (upright) return (pocketLine + (startLine.isEmpty() ? features : startLine)).join(" ");
+    return (features + pocketLine + startLine).join(" ");
 }
 
 // ---- painting ----
@@ -698,7 +753,7 @@ void NewGameSetup::paint(QPainter& p, int winW, int winH, bool keepRects)
     if (!shown()) return;
     if (phase == Picking) { picker.paint(p, winW, winH, keepRects); return; }
     if (keepRects) { paintScreen(p, winW, winH); return; }
-    QRectF rows[Features], pres[Presets], st = startRect, cr = cardRect, modes[3][3];
+    QRectF rows[Features], pres[Presets], st = startRect, cr = cardRect, pk = pocketRect, modes[3][3];
     std::copy(rowRects, rowRects + Features, rows);
     std::copy(presetRects, presetRects + Presets, pres);
     std::copy(&modeRects[0][0], &modeRects[0][0] + 9, &modes[0][0]);
@@ -707,7 +762,7 @@ void NewGameSetup::paint(QPainter& p, int winW, int winH, bool keepRects)
     std::copy(rows, rows + Features, rowRects);
     std::copy(pres, pres + Presets, presetRects);
     std::copy(&modes[0][0], &modes[0][0] + 9, &modeRects[0][0]);
-    startRect = st; cardRect = cr; scale = sc; upright = up;
+    startRect = st; cardRect = cr; pocketRect = pk; scale = sc; upright = up;
 }
 
 void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
@@ -716,7 +771,7 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
     p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
     const QRectF area0 = PhoneLayout() ? TouchControls::ContentArea(winW, winH) : QRectF(0, 0, winW, winH);   // (clear of the cutout and the corners)
     upright = area0.height() > area0.width();
-    const qreal vw = upright ? UpW : LandW, vh = upright ? UpH : LandH;
+    const qreal vw = upright ? UpW : LandW, vh = upright ? UpH + (pocketOffered ? UpPocketH : 0) : LandH;
     Canvas cv;
     cv.s = std::min(area0.width() / vw, area0.height() / vh);
     cv.o = QPointF(area0.x() + (area0.width() - vw * cv.s) / 2, area0.y() + (area0.height() - vh * cv.s) / 2);
@@ -749,8 +804,8 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
         startLabel = cv.r(20, 232, 320, 18);
         modeX = 20; modeW = 320; labelW = 0;
         modeY[0] = 252; modeH[0] = 34; modeY[1] = 292; modeH[1] = 30; modeY[2] = 328; modeH[2] = 30;
-        listCard = cv.r(20, 366, 320, 350);
-        noteR = cv.r(20, 724, 320, 24);
+        listCard = cv.r(20, 366, 320, vh - UpH + 350);
+        noteR = cv.r(20, vh - UpH + 724, 320, 24);
     }
     Text(p, titleR, Qt::AlignLeft | Qt::AlignVCenter, "How do you want to play?", upright ? 20 : 30, s, Duo::Text);
     for (int i = 0; i < Presets; i++)
@@ -827,14 +882,7 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
         const bool on = !(b & (1 << i));
         const QRectF r(lx - 8 * s, y + i * rowH, lw + 16 * s, rowH - 6 * s);
         rowRects[i] = custom ? r : QRectF();
-        if (custom)
-        {
-            p.save();
-            p.setPen(QPen(Duo::Line, std::max<qreal>(1, s)));
-            p.setBrush(QColor(31, 36, 48));
-            p.drawRoundedRect(r, 9 * s, 9 * s);
-            p.restore();
-        }
+        if (custom) SwitchRow(p, r, s);
         const qreal cy = r.center().y();
         p.save();
         p.setPen(Qt::NoPen);
@@ -849,6 +897,12 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
                   on ? "On" : "Off", 15, s, on ? Duo::Green : Duo::Dim);
     }
     y += Features * rowH + 6 * s;
+    pocketRect = pocketOffered ? QRectF(lx - 8 * s, y, lw + 16 * s, (upright ? UpPocketH - 6 : 52) * s) : QRectF();
+    if (pocketOffered)
+    {
+        paintPocketRow(p, pocketRect);
+        y = pocketRect.bottom() + (upright ? 6 : 12) * s;
+    }
     // the explanation of what this choice means
     const qreal startH = (upright ? 46 : 46) * s;
     const qreal boxBottom = listCard.bottom() - 20 * s - startH - 14 * s;
@@ -858,9 +912,8 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
     p.setBrush(QColor(31, 36, 48));
     p.drawRoundedRect(ex, 10 * s, 10 * s);
     p.restore();
-    // (upright, a start other than the story: only its line fits)
-    const QString exText = upright && mode != ModeStory ? QString::fromUtf8(ModeText[mode].line) : explanation();
-    Text(p, ex.adjusted(14 * s, 12 * s, -14 * s, -10 * s), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, exText,
+    const QRectF exIn = upright ? ex.adjusted(14 * s, 7 * s, -14 * s, -10 * s) : ex.adjusted(14 * s, 12 * s, -14 * s, -10 * s);   // (upright: four whole lines)
+    Text(p, exIn, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, explanation(),
          upright ? 12 : 14, s, Duo::Dim);
     startRect = upright ? QRectF(lx, listCard.bottom() - 20 * s - startH, lw, startH)
                         : QRectF(listCard.right() - 22 * s - 170 * s, listCard.bottom() - 20 * s - startH, 170 * s, startH);
@@ -869,11 +922,32 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
 
     if (padShown && !startPressed)   // what the controller is on
     {
-        const QRectF h = area == AreaPresets ? presetRects[preset] : area == AreaRows ? rowRects[row]
+        const QRectF h = area == AreaPresets ? presetRects[preset] : area == AreaRows ? rowRects[row] : area == AreaPocket ? pocketRect
                        : area == AreaMode ? modeRects[modeRow][modeRow == 0 ? mode : modeRow == 1 ? starter : partner] : startRect;
         if (!h.isEmpty()) DuoHighlight(p, h.adjusted(-5 * s, -5 * s, 5 * s, 5 * s), 14 * s, std::max<qreal>(3, 3 * s));
     }
     p.restore();
+}
+
+// The Pocket Dimension's row: a switch in every preset, its WIP tag, and what the player should know
+void NewGameSetup::paintPocketRow(QPainter& p, const QRectF& r)
+{
+    const qreal s = scale, x = r.x() + 14 * s, nameH = (upright ? 20 : 26) * s;
+    SwitchRow(p, r, s);
+    const QRectF sw(r.right() - 76 * s, r.center().y() - 12 * s, 66 * s, 24 * s);
+    const QRectF tag(sw.left() - 58 * s, r.center().y() - 11 * s, 46 * s, 22 * s);
+    const QRectF words(x, r.y() + 3 * s, tag.left() - 8 * s - x, r.height() - 6 * s);
+    Text(p, QRectF(words.x(), words.y(), words.width(), nameH), Qt::AlignLeft | Qt::AlignVCenter, PocketName,
+         upright ? 14 : 19, s, pocket ? Duo::Text : Duo::Dim);
+    Text(p, QRectF(words.x(), words.y() + nameH, words.width(), words.height() - nameH), Qt::AlignLeft | Qt::AlignVCenter,
+         upright ? PocketNoteUpright : PocketNote, upright ? 10 : 13, s, Duo::Dim);
+    p.save();
+    p.setPen(QPen(Duo::Amber, std::max<qreal>(1.5, 1.5 * s)));
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(tag, 6 * s, 6 * s);
+    p.restore();
+    Text(p, tag, Qt::AlignCenter, "WIP", 13, s, Duo::Amber);
+    Switch(p, sw, pocket, s);
 }
 
 QJsonObject NewGameSetup::state() const
@@ -898,6 +972,7 @@ QJsonObject NewGameSetup::state() const
     o["off"] = offKeys;
     o["rows"] = rows;
     o["presets"] = pres;
+    if (pocketOffered) o["pocket"] = QJsonObject{{"on", pocket}, {"rect", RectJson(pocketRect)}};
     o["start"] = RectJson(startRect);
     o["started"] = startPressed;
     o["explanation"] = explanation();
