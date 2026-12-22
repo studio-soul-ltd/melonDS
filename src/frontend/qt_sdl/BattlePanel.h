@@ -357,8 +357,9 @@ private:
     void readMon(melonDS::NDS* nds, melonDS::u32 recStart, Mon& m) const;
     // Engine 7: the engine's view of this choice (IronEngine::PanelJson), parsed when it changes
     std::string engineJson;
-    // foes caught this battle while the other fought on (bit = game battle position): from the
-    // engine's numbers (made when we choose), kept for the rest of the battle (applyEngine)
+    // foes caught this battle while the other fought on (bit = game battle position): the
+    // game's IRONDIRC caughtFoes, as last read (the mailbox can be lost sight of in a long turn:
+    // DirectMailbox::find)
     melonDS::u8 caughtPlaces = 0;
     QJsonObject engineDoc;
     void applyEngine(melonDS::NDS* nds, State& s);

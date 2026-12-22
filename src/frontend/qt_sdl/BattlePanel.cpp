@@ -651,14 +651,12 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
     if (!ram.engineMons || !s.inBattle) return;
     const int* pos = s.triple ? EnginePosTriple : EnginePosDouble;
     const int n = s.triple ? Targets6 : 4;
-    // a foe caught while the other fights on (balls in wild doubles): the game keeps it in its
-    // place at 0 HP; once the engine has named the place, no HP box there (it isn't fainted),
-    // through the messages too (the numbers are only made when we choose: kept till the end)
-    auto hideCaught = [&] {
-        for (int i = 0; i < n; i++)
-            if (pos[i] >= 0 && (caughtPlaces >> pos[i] & 1) && s.targets[i].hp == 0) s.targets[i].valid = false;
-    };
-    hideCaught();
+    // a foe caught while the other fights on (balls in wild doubles): the game names its place as
+    // the ball closes and keeps it there at 0 HP: no HP box (it isn't fainted). As the game has them
+    // now, not added up: a state loaded from before a catch takes it back
+    if (dirc.addr()) caughtPlaces = Rd8(nds, dirc.addr() + Dirc::OffCaughtFoes);
+    for (int i = 0; i < n; i++)
+        if (pos[i] >= 0 && (caughtPlaces >> pos[i] & 1) && s.targets[i].hp == 0) s.targets[i].valid = false;
     if (s.mode == Hidden || s.subMenu) return;
     const std::string j = IronEngine::PanelJson(nds);
     if (j.empty()) return;   // (not hosted here, or still being worked out)
@@ -666,9 +664,6 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
     {
         engineJson = j;
         engineDoc = QJsonDocument::fromJson(QByteArray::fromStdString(j)).object();
-        for (const QJsonValue& c : engineDoc["caught"].toArray())
-            if (c.toInt() >= 0 && c.toInt() < 8) caughtPlaces |= u8(1 << c.toInt());
-        hideCaught();
     }
     if (engineDoc.isEmpty()) return;
     const QJsonArray mons = engineDoc["mons"].toArray();
