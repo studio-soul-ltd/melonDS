@@ -257,14 +257,11 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
         if (!pr.known) continue;
         if (QString::fromStdString(PlaceOf(pr.zone)) == s.name) { s.partner = QString::fromStdString(pr.name); break; }
     }
-    // a dungeon's wild levels: those this party meets now (its tier, its strongest), the engine's
-    // as the route Pokedex shows them (RouteDexTier.h)
+    // a dungeon's wild levels: those this party meets now (its tier, its strongest: RouteDexTier.h)
     if (f.dex && nowNds && s.kind == KDungeon)
     {
         tierView.update(nowNds, f.playerState);
-        RouteDexTier::WildAsker asker;
-        asker.reset(tierView.now().tier, f.dex->strongest(nowNds));
-        s.levels = RouteDexTier::LevelsIn(asker.of({{zone, -1}}), f.dex->wildIn(zone)).chips();
+        s.levels = RouteDexTier::LevelsIn(zone, tierView.now().tier, f.dex->strongest(nowNds), f.dex->wildIn(zone)).chips();
     }
     // how the player is doing here (the lettering's reminder and its NEW count)
     if (f.dex && nowNds && s.kind != KDungeon)

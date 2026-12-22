@@ -9,8 +9,14 @@
 #include <QJsonDocument>
 
 #include "AffixScreens.h"
-#include "GameData.h"   // (duo_engine.h: duo_wild_info, duo_wild_level, duo_wild_strong_level, duo_wild_levels)
+#include "GameData.h"
 #include "MenuScreens.h"
+
+extern "C" {
+char* duo_wild_info(int zone, int file, int tier);
+int duo_wild_level(int zone, int tier, int level);
+void duo_string_free(char* s);
+}
 
 namespace RouteDexTier
 {
@@ -43,12 +49,6 @@ int Wild::levelAt(int level) const
     return at >= 0 ? at : level;   // (-1: a level or zone the engine refuses: as written)
 }
 
-int Wild::strongAt(int level) const
-{
-    const int at = duo_wild_strong_level(zone, tier, strongest, level);
-    return at >= 0 ? at : level;
-}
-
 void Wild::toJson(QJsonObject& o) const
 {
     if (!known) return;
@@ -59,7 +59,6 @@ void Wild::toJson(QJsonObject& o) const
         o["strong"] = RowJson(strong);
         o["strong_chance"] = QJsonArray{strongTimes, strongOf};
         o["strong_step"] = strongStep;
-        o["strongest"] = strongest;
     }
     QJsonArray only;
     for (const TierOnly& to : tierOnly)
@@ -68,10 +67,9 @@ void Wild::toJson(QJsonObject& o) const
     o["tier_only"] = only;
 }
 
-void WildAsker::reset(int t, int best)
+void WildAsker::reset(int t)
 {
     tier = t;
-    strongest = best;
     answers.clear();
 }
 
@@ -79,7 +77,6 @@ Wild WildAsker::of(const std::vector<std::pair<int, int>>& asks)
 {
     Wild w;
     w.tier = tier;
-    w.strongest = strongest;
     std::set<int> listed;
     for (const auto& ask : asks)
     {
@@ -134,14 +131,12 @@ Wild WildAsker::of(const std::vector<std::pair<int, int>>& asks)
 QStringList DungeonLevels::chips() const
 {
     if (hi <= 0) return {};
-    if (strongHi > hi) return {QString("Wild Lv %1").arg(Range(lo, hi)), QString("Strong Lv %1").arg(strongLevels())};
+    if (strongHi > hi) return {QString("Wild Lv %1").arg(Range(lo, hi)), QString("Strong Lv %1").arg(Range(strongLo, strongHi))};
     // (a strong one keeps its written level when the party is low: maybe under the tier's ordinary ones)
     return {QString("Wild Lv %1").arg(Range(strongHi > 0 ? std::min(lo, strongLo) : lo, hi))};
 }
 
-QString DungeonLevels::strongLevels() const { return strongHi > 0 ? Range(strongLo, strongHi) : QString(); }
-
-DungeonLevels LevelsIn(const Wild& w, const std::vector<RouteDex::Entry>& written)
+DungeonLevels LevelsIn(int zone, int tier, int strongest, const std::vector<RouteDex::Entry>& written)
 {
     // {lowest, highest} written: its patches (method 2), and everything else
     uint8_t ground[2] = {100, 0}, patches[2] = {100, 0};
@@ -153,17 +148,16 @@ DungeonLevels LevelsIn(const Wild& w, const std::vector<RouteDex::Entry>& writte
     }
     DungeonLevels l;
     DuoWildLevels at;
-    if (!ground[1] || !duo_wild_levels(w.zone, w.tier, w.strongest, ground, patches[1] ? patches : nullptr, &at)) return l;
+    if (!ground[1] || !duo_wild_levels(zone, tier, strongest, ground, patches[1] ? patches : nullptr, &at)) return l;
     l.lo = at.ordinary[0]; l.hi = at.ordinary[1];
     l.strongLo = at.strong[0]; l.strongHi = at.strong[1];
     return l;
 }
 
-void LevelsAtTier(std::vector<Card>& cards, const Wild& w, bool patches)
+void LevelsAtTier(std::vector<Card>& cards, const Wild& w)
 {
-    const auto at = [&](int level) { return patches ? w.strongAt(level) : w.levelAt(level); };
     for (Card& cd : cards)
-        if (!cd.tierFrom) { cd.lo = at(cd.lo); cd.hi = at(cd.hi); }
+        if (!cd.tierFrom) { cd.lo = w.levelAt(cd.lo); cd.hi = w.levelAt(cd.hi); }
 }
 
 void AddTierOnly(std::vector<Card>& cards, int method, const Wild& w)

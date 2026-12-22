@@ -6,11 +6,10 @@
     one place:
     - Wild / WildAsker: what the engine says of a place's wild Pokemon at the party's tier
       (duo_wild_info: its odds rows, a dungeon's strong ones, the tier-only species with their
-      levels at the tier) and the level a card comes at (duo_wild_level: a dungeon's level rule;
-      duo_wild_strong_level: its strong ones', from the party's strongest). Nothing is counted or
-      derived here: every number is the engine's.
+      levels at the tier) and the level an ordinary card comes at (duo_wild_level: a dungeon's
+      level rule). Nothing is counted or derived here: every number is the engine's.
     - DungeonLevels: the levels a dungeon's wild Pokemon come at for this party (duo_wild_levels),
-      in the words the dungeon's title card (PlaceBanner.cpp) and the page's strip show.
+      in the words the dungeon's title card (PlaceBanner.cpp) shows.
     - Card / CardFace: a card of the page and what it shows, worked out once (FaceOf): a tier-only
       species the tier doesn't reach yet is a "?" card named by its tier ("Gifted party", Q7),
       never counted as a kind of the place, never NEW, no caught / seen mark.
@@ -55,7 +54,6 @@ struct Wild
     bool known = false, dungeon = false, cave = false;
     int zone = -1;                         // the zone that speaks for the place (a dungeon's), asked by levelAt
     int tier = 0;                          // the party tier it was asked at
-    int strongest = 0;                     // the party's strongest it was asked for (RouteDex::strongest; 0 = not known)
     double odds[5] = {}, strong[5] = {};   // percent per rarity: its ordinary wild Pokemon's; a dungeon's strong ones'
     int strongTimes = 0, strongOf = 0;     // a dungeon: strong in `times` of `of` ordinary encounters (every patch)
     int strongStep = 0;                    // a dungeon: strong ones come at the party's best level + this
@@ -69,9 +67,6 @@ struct Wild
     // The level a wild Pokemon written at `level` in the place's encounter file comes at
     // (duo_wild_level: a dungeon's level rule at the tier; elsewhere as written)
     int levelAt(int level) const;
-    // ... and a strong one's (duo_wild_strong_level: the party's strongest + the tier's step, never
-    // below `level`); as written where none is strong or the strongest isn't known
-    int strongAt(int level) const;
     // The control port's keys (tools/debug/menu_routedex.py): odds, tier, strong, strong_chance,
     // strong_step, tier_only
     void toJson(QJsonObject& o) const;
@@ -81,14 +76,14 @@ struct Wild
 class WildAsker
 {
 public:
-    // Forget the answers (asked again: the tier, the party, the season or the ROM may have changed)
-    void reset(int tier, int strongest);
+    // Forget the answers (the page builds again: the tier, the season or the ROM may have changed)
+    void reset(int tier);
     // A place's Wild over `asks` (zone, encounter file; -1 = not known), the map place's own zone
     // first: a dungeon's zone speaks for the place, the tier-only lists of every zone are joined
     Wild of(const std::vector<std::pair<int, int>>& asks);
 
 private:
-    int tier = 0, strongest = 0;
+    int tier = 0;
     std::map<std::pair<int, int>, QJsonObject> answers;   // duo_wild_info's, by (zone, file)
 };
 
@@ -100,11 +95,10 @@ struct DungeonLevels
     // The title card's chips: "Wild Lv 15–18" while the strong ones come no higher than the
     // ordinary ones (one range holds both), else "Wild Lv 15–18" and "Strong Lv 25"
     QStringList chips() const;
-    // "16–18" / "25": the strong ones alone ("" not known)
-    QString strongLevels() const;
 };
-// ... from what its encounter file writes this season (RouteDex::wildIn)
-DungeonLevels LevelsIn(const Wild& w, const std::vector<RouteDex::Entry>& written);
+// ... from what its encounter file writes this season (RouteDex::wildIn), for a party of tier `tier`
+// whose strongest is `strongest` (RouteDex::strongest)
+DungeonLevels LevelsIn(int zone, int tier, int strongest, const std::vector<RouteDex::Entry>& written);
 
 // A card of the page: one species of one method in a place
 struct Card
@@ -115,9 +109,9 @@ struct Card
     bool partyLevel = false;   // ... and it comes at the party's level (a route's)
 };
 
-// A place's own cards at the place's level rule: its ordinary ones (Wild::levelAt), or its patches
-// (a dungeon's shaking grass / dust clouds are all strong: Wild::strongAt)
-void LevelsAtTier(std::vector<Card>& cards, const Wild& w, bool patches);
+// A place's ordinary cards at the place's level rule (Wild::levelAt). Not its patches: a dungeon's
+// shaking grass / dust clouds are strong, shown as written (their levels: the strip's words)
+void LevelsAtTier(std::vector<Card>& cards, const Wild& w);
 // The place's tier-only species, after its own cards of a group (`method`: the group's plain one)
 void AddTierOnly(std::vector<Card>& cards, int method, const Wild& w);
 
