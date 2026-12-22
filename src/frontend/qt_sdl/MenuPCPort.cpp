@@ -34,6 +34,7 @@ QJsonObject MenuPC::state() const
     QJsonObject rects;
     for (const auto& [id, r] : hits) rects[QString::number(id)] = RectJson(r);
     o["rects"] = rects;
+    o["pill"] = QJsonObject{{"name", RectJson(pillName)}, {"count", RectJson(pillCount)}};
     QJsonArray bagJ;
     for (const auto& [it, n] : bagItems) bagJ.append(QJsonArray{it, n});
     o["bag"] = bagJ;
