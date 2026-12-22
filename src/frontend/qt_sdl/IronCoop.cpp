@@ -557,13 +557,15 @@ void CoopSession::battleStarts(NDS* nds)
             // there is no other way to battle together since the link battle went: declined at once,
             // so the partner's engine ends its battle as ran away
             IronDebug::Event(debugId, "start", "the partner's battle #%u: declined (no engine battles here)", info.battle);
-            coop_send_battle_decline(client, info.battle);
+            decline(info.battle);
         }
         else if (valid)
         {
             const char* what = info.kind == 2 ? "VS battle" : info.kind == 1 ? "trainer battle together" : "battle together";
             IronDebug::Event(debugId, "start", "the partner's %s #%u started (trainer %u): joining on the engine as the guest%s",
                              what, info.battle, info.trainer, lastBusy ? " (we're busy)" : "");
+            // (a new battle under a number we declined: the numbers begin again on every map)
+            declines.erase(std::remove_if(declines.begin(), declines.end(), [&](const Declined& d) { return d.number == info.battle; }), declines.end());
             start.emplace();
             start->number = info.battle;
             start->kind = info.kind;
@@ -594,9 +596,10 @@ void CoopSession::battleStarts(NDS* nds)
     if (start && ++start->age > start->limit)
     {
         IronDebug::Event(debugId, "start", "our game couldn't take the partner's battle #%u: declined", start->number);
-        if (!start->self) coop_send_battle_decline(client, start->number);
+        if (!start->self) decline(start->number);
         forgetStart(nds);
     }
+    sendDeclines();
     // handed over only while nothing runs in our game (arriving: once the arrival is over)
     if (start && !start->handedTo && selfState(nds) == Coop::SelfFree)
     {
@@ -616,6 +619,11 @@ void CoopSession::battleStarts(NDS* nds)
         Wr32(nds, mailbox + Coop::OffInBattle, Rd32(nds, mailbox + Coop::OffInDone) + 1);
         // Engine 5: our game's next battle is this shared one (the guest's, or a VS battle we host)
         IronEngine::SetShared(nds, start->number, start->self, start->kind == 2 ? 1 : 0, start->level50, partnerInfo());
+        if (start->missed)
+        {
+            if (start->self) IronEngine::GuestAway(nds, false);
+            else IronEngine::Resume(nds);
+        }
         IronDebug::Event(debugId, "start", "handed the partner's battle to our game (on the engine)");
         start->handedTo = mailbox;
     }
@@ -637,6 +645,36 @@ void CoopSession::forgetStart(NDS* nds)
     start.reset();
 }
 
+void CoopSession::decline(u32 number)
+{
+    declines.push_back({number, false, 0});
+    for (size_t i = engineEarly.size(); i-- > 0;)
+        if (engineEarly[i].first == number)
+        {
+            engineEarly.erase(engineEarly.begin() + i);
+            engineEarlyAge.erase(engineEarlyAge.begin() + i);
+        }
+}
+
+bool CoopSession::isDeclined(u32 number) const
+{
+    return std::any_of(declines.begin(), declines.end(), [&](const Declined& d) { return d.number == number; });
+}
+
+// (a decline sent into a dropped connection never arrives: it waits until we're back)
+void CoopSession::sendDeclines()
+{
+#ifdef IRON_COOP
+    if (!client) return;
+    for (Declined& d : declines)
+    {
+        if (!d.said && !coop_is_reconnecting(client)) d.said = coop_send_battle_decline(client, d.number) != 0;
+        if (d.said) d.age++;
+    }
+    declines.erase(std::remove_if(declines.begin(), declines.end(), [](const Declined& d) { return d.age > 900; }), declines.end());
+#endif
+}
+
 // We left the room, it closed, or we're in another one by now: its battles end here as ran away (the
 // host's: abandon, which also tells nobody; the guest's: the host is out of reach), and a start or a
 // piece still waiting is dropped (battle numbers begin again at 1).
@@ -651,6 +689,8 @@ void CoopSession::roomEnded(NDS* nds)
     }
     engineEarly.clear();
     engineEarlyAge.clear();
+    declines.clear();
+    engineLastArrivals = 0;
     engineOnSent = -1; myVs = 0; inVsPending = false;
     roomLeft = false;
 }
@@ -1069,7 +1109,7 @@ void CoopSession::enginePump(NDS* nds)
         while ((n = coop_next_engine(client, &b, buf, sizeof buf)) > 0)
         {
             if (shared && b == shared) IronEngine::Receive(nds, buf);
-            else { engineEarly.emplace_back(b, std::string(buf, size_t(n))); engineEarlyAge.push_back(0); }
+            else if (!isDeclined(b)) { engineEarly.emplace_back(b, std::string(buf, size_t(n))); engineEarlyAge.push_back(0); }
         }
         for (size_t i = 0; i < engineEarly.size();)
         {
@@ -1092,8 +1132,11 @@ void CoopSession::enginePump(NDS* nds)
     // leaving; 2026-11-30 the guest took its own drop for the host leaving and ran away)
     bool ours = reconnecting || engineWasReconnecting;
     bool otherLeft = !ours && ((peers < engineLastPeers && away <= engineLastAway) || (away < engineLastAway && peers <= engineLastPeers));
-    // the other player came back after a drop of theirs (its place was kept: away - 1, peers + 1)
-    bool otherBack = !ours && away < engineLastAway && peers > engineLastPeers;
+    // Their connection is a new one, or ours is and they are here: what was sent meanwhile may be
+    // lost. Counted by the client: a player back before the relay missed them never shows as away.
+    const u32 arrivals = coop_arrivals(client);
+    const bool arrived = arrivals != engineLastArrivals;
+    if (arrived && start) start->missed = true;
     if (shared && role == 1)
     {
         if (!ours && away > engineLastAway) { IronEngine::GuestAway(nds, true); IronDebug::Event(debugId, "net", "the guest's connection dropped: its Pokemon wait"); }
@@ -1103,14 +1146,17 @@ void CoopSession::enginePump(NDS* nds)
         // also ends "away" (2026-11-30: before this the engine waited 2 minutes for an answer lost
         // in the drop)
         if (reconnecting && !engineWasReconnecting) { IronEngine::GuestAway(nds, true); IronDebug::Event(debugId, "net", "our connection dropped: the guest's Pokemon wait until it catches up"); }
+        // The guest asks to resume at once if it has this battle. One that never heard of it (the
+        // start was lost), or couldn't tell us it can't come, doesn't: the link stops waiting for its
+        // set-up after 10 s (RESUME_MS) and the battle ends as ran away.
+        if (arrived || (engineWasReconnecting && !reconnecting)) { IronEngine::GuestAway(nds, false); IronDebug::Event(debugId, "net", "a new connection: waiting for the guest to ask for what it missed"); }
         if (otherLeft) { IronEngine::GuestGone(nds); IronDebug::Event(debugId, "net", "the guest left for good"); }
     }
     if (shared && role == 2)
     {
-        if (engineWasReconnecting && !reconnecting) { IronEngine::Resume(nds); IronDebug::Event(debugId, "net", "back: asking the host for what we missed"); }
-        // the HOST's connection dropped and came back (its engine never stopped): what it sent
-        // meanwhile was lost, so we ask for everything from our next request, as after our own drop
-        if (otherBack) { IronEngine::Resume(nds); IronDebug::Event(debugId, "net", "the host is back: asking it for what we missed"); }
+        // our connection or the HOST's dropped and is back (its engine never stopped): what it sent
+        // meanwhile was lost, so we ask for everything from our next request
+        if (arrived) { IronEngine::Resume(nds); IronDebug::Event(debugId, "net", "a new connection: asking the host for what we missed"); }
         reconnectFrames = reconnecting ? reconnectFrames + 1 : 0;
         bool hostLeft = otherLeft;
         if (hostLeft || reconnectFrames > 120 * 60)
@@ -1122,6 +1168,7 @@ void CoopSession::enginePump(NDS* nds)
     engineWasReconnecting = reconnecting;
     engineLastAway = away;
     engineLastPeers = peers;
+    engineLastArrivals = arrivals;
 #else
     (void)nds;
 #endif

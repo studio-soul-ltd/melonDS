@@ -217,10 +217,18 @@ private:
         std::vector<melonDS::u8> data;
         int limit = 120, age = 0;       // frames our game has to take it
         melonDS::u32 handedTo = 0;      // the mailbox it was written to (0 = not yet), until our game takes it
+        bool missed = false;            // a connection was new meanwhile: pieces of the battle may be lost
     };
     std::optional<PendingStart> start;
     void battleStarts(melonDS::NDS* nds);
     void forgetStart(melonDS::NDS* nds);
+    // battles of the partner's we can't join: said once the connection takes it, and their pieces
+    // (the host's set-up and end, sent before it hears) dropped for 15 s
+    struct Declined { melonDS::u32 number; bool said; int age; };
+    std::vector<Declined> declines;
+    void decline(melonDS::u32 number);
+    void sendDeclines();
+    bool isDeclined(melonDS::u32 number) const;
     // the room is behind us (left, closed, a new one): nothing of its battles may reach the next
     bool roomLeft = false;            // leave() has no game at hand: the next frame ends it
     void roomEnded(melonDS::NDS* nds);
@@ -270,6 +278,7 @@ private:
     int reconnectFrames = 0;          // frames our connection has been coming back (a guest gives up after 120 s)
     bool engineWasReconnecting = false;
     int engineLastAway = 0, engineLastPeers = 0;
+    melonDS::u32 engineLastArrivals = 0;   // coop_arrivals: the other player's connection, or ours, is new
     std::string partnerName();
     // the partner as their game said it (name, protocol 16 panel, 17 affixes, 22 level cap), for
     // the shared battle (IronEngine::SetShared)

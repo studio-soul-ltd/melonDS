@@ -174,7 +174,7 @@ void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool lev
 void Receive(melonDS::NDS* nds, const char* body);   // one piece from the other game (queued)
 // the pieces for the other game since the last call, in order
 std::vector<std::pair<unsigned, std::string>> TakeOutgoing(melonDS::NDS* nds);   // (battle number, piece)
-void GuestAway(melonDS::NDS* nds, bool away);        // host: the guest's connection dropped / is back
+void GuestAway(melonDS::NDS* nds, bool away);        // host: the guest's connection dropped / a connection is new (gone unless it resumes in 10 s)
 void GuestGone(melonDS::NDS* nds);                   // host: the guest left for good (its Pokemon idle)
 void Abandon(melonDS::NDS* nds);                     // host: our game left the room: ran away on both
 void Resume(melonDS::NDS* nds);                      // guest: our connection is back
