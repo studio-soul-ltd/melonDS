@@ -144,6 +144,11 @@ private:
     void loadHeaders(melonDS::NDS* nds);
     melonDS::u32 work(melonDS::NDS* nds, melonDS::u32 ps) const;
     void start(int zone, int season, const Frame& f, bool own);
+    // The game's band asks for `zone`: starts ours, or holds a dungeon's card (`held`) until its
+    // levels can be told
+    void begin(int zone, int season, const Frame& f);
+    // The held card: starts it once the levels can be told or its time is up; true = it started
+    bool stepHeld(const Frame& f);
     // The party and the level cap can be read: a dungeon's strong wild Pokemon are measured by both
     bool partyKnown(const Frame& f) const;
     Kind kindOf(int zone, const QString& name) const;
@@ -185,6 +190,10 @@ private:
     int pendingFresh = 0, pendingFrames = 0;
     std::string pendingPlace;
     melonDS::NDS* nowNds = nullptr;   // (update(): start() asks the route Pokedex)
+    // a dungeon's card waiting for the party and the level cap (after a Continue inside a dungeon
+    // the cap is found a moment after the band): it comes whole, no chip arrives later
+    struct Held { int zone = -1, season = 0, frames = 0; };   // zone -1 = none; frames left
+    Held held;
     PartyTierView tierView;           // the party tier (a dungeon's levels follow it)
 
     // the season card (after a quick start into a new season)
