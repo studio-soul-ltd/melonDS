@@ -5,8 +5,8 @@
     (only the ones the game built for this player: Pokemon / Pokedex appear once owned), and
     Duotone's own row (Route Pokedex, Stat training, Co-op, Settings): since 2026-12-02 the only
     way in on a PC (the round button's feature menu was folded in here; a phone keeps the round
-    button as a shortcut to this menu). Test battles / the dev room: Settings' "More" tab, in a
-    developer's build only. The Debug corner (MenuDebugCorner.h: the red "!" at the screen's top
+    button as a shortcut to this menu while its on-screen X is hidden). Test
+    battles / the dev room: Settings' "More" tab, in a developer's build only. The Debug corner (MenuDebugCorner.h: the red "!" at the screen's top
     left and its small Debug menu) is this screen's: it gets the taps, pad and keys first.
 
     Icons (MenuIcons.h): the game's own X-menu icons, read from the ROM the emulator runs (Bag

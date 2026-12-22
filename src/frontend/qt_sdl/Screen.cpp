@@ -275,6 +275,7 @@ void ScreenPanel::setupScreenLayout()
     if (overlayOn && !lastOverlayOn && portrait && slideDir == 0) { overlaySlide = 0.f; startSlide(+1); }
     lastOverlayOn = overlayOn;
     portraitOverlay = portrait && overlayOn;
+    tellTouchControls();
     layout.OverlaySlide = portrait ? overlaySlide : 1.f;
 
     layout.Setup(w, h,
@@ -685,6 +686,20 @@ void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpd
     touchHeld = held;
     emuInstance->touchInputMask = 0xFFF & ~held;
     QWidget::update();
+}
+
+void ScreenPanel::setTouchControlsShown(bool on)
+{
+    showTouchControls = on;
+    if (!on) stickRelease();
+    tellTouchControls();
+}
+
+// Duotone: the shell knows whether the on-screen controls show (AppShell::controlsShown); the
+// window's part of it, told whenever it may have changed (here, setupScreenLayout)
+void ScreenPanel::tellTouchControls()
+{
+    emuInstance->appShell.setTouchControls(showTouchControls && !portraitOverlay);   // (upright: the touch screen replaces them)
 }
 
 // Duotone: the on-screen stick lets go (the controls hid, a game stopped)
@@ -1174,13 +1189,10 @@ void ScreenPanelNative::paintContent(QPainter& painter, const QRect& rect, bool 
         // Duotone: the on-screen DS buttons (Android build), then the overlays on top, in
         // window coordinates
         painter.resetTransform();
-        bool controlsShown = showTouchControls && !emuInstance->appShell.trainingOpen()   // training: own targets
-                             && !emuInstance->appShell.hidesControls()           // choice screens, touch lists: swipes and taps
-                             && !portraitOverlay                                    // portrait: the touch screen replaces them
-                             && !IronStick::PadHidesTouch();                        // a controller in use (Android)
+        const bool controlsShown = emuInstance->appShell.controlsShown();
         if (!controlsShown) stickRelease();   // (the on-screen stick lets go when they hide)
         bool face = !emuInstance->appShell.menuShown();
-        if (controlsShown) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward);
+        if (controlsShown) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward, emuInstance->appShell.menuKeyX());
         emuInstance->appShell.paint(painter, width(), height());
     }
 

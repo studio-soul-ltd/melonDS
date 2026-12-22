@@ -2,7 +2,7 @@
     Duotone on-screen DS buttons for the Android build (GPL-3.0, same as melonDS).
 
     D-pad bottom-left, L top-left, A/B/X/Y right, R top-right, Select bottom-left and Start
-    bottom-right (left of the feature menu button). Drawn see-through over the game. Works
+    bottom-right (left of the round menu button's place). Drawn see-through over the game. Works
     with several fingers at once; the D-pad gives diagonals. Key bits are the DS's:
     A, B, Select, Start, Right, Left, Up, Down, R, L, X, Y (bit 0..11, as in inputMask).
 */
@@ -26,8 +26,9 @@ public:
     static constexpr melonDS::u32 KeyFastForward = 1 << 16;   // not a DS key: toggles fast forward
     static constexpr melonDS::u32 KeyTouchScreen = 1 << 17;   // not a DS key: shows / hides the touch screen
     // `held` = DS key bits currently held through the controls (drawn pressed)
-    // Draws a cached image of the controls (redrawn only when the size or what's held changes)
-    void paint(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward);
+    // menuX = X stands in for the round menu button (AppShell::menuKeyX): drawn in its colours
+    // Draws a cached image of the controls (redrawn only when one of these changes)
+    void paint(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward, bool menuX);
     // the part of the window no control covers (between the D-pad / L / Select column on the
     // left and the A B X Y / R / Start column on the right, under the top centre button):
     // overlays lay themselves out in it so they never sit under a button
@@ -90,12 +91,12 @@ public:
 #endif
 
 private:
-    void draw(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward) const;
+    void draw(QPainter& p, int w, int h, melonDS::u32 held, bool faceButtons, bool fastForward, bool menuX) const;
     void drawStick(QPainter& p, int w, int h) const;   // every frame (it moves with the finger), not cached
     QImage cache;
     int cacheW = 0, cacheH = 0;
     melonDS::u32 cacheHeld = ~0u;
-    bool cacheFace = false, cacheFF = false;
+    bool cacheFace = false, cacheFF = false, cacheMenuX = false;
     int cacheStick = -1;
     ScreenInsets cacheInsets;
     qreal cacheDpr = 0;
