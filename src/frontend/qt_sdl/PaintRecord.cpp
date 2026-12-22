@@ -5,7 +5,9 @@
 
 #include <QPaintDevice>
 #include <QPaintEngine>
-#include <QPolygon>
+
+#include <algorithm>
+#include <cstdlib>
 
 // The engine QPainter talks to: every call becomes a step. AllFeatures: QPainter hands it
 // everything as asked (no emulating a feature by other calls), as it would the target's engine.
@@ -155,6 +157,8 @@ void PaintRecord::clear()
 
 QPainter& PaintRecord::begin(const QPainter& target)
 {
+    // (a view transform would be played twice: PaintRecord.h "Not kept")
+    Q_ASSERT(!target.viewTransformEnabled());
     if (painter->isActive()) painter->end();
     clear();
     device->mirror(*target.device());
@@ -173,7 +177,7 @@ QPainter& PaintRecord::begin(const QPainter& target)
     p.setOpacity(target.opacity());
     p.setCompositionMode(target.compositionMode());
     p.setWorldTransform(target.worldTransform());
-    if (target.hasClipping()) p.setClipPath(target.clipPath());
+    if (target.hasClipping()) p.setClipPath(target.clipPath());   // (a rect clip as a path: PaintRecord.h "Not kept")
     return p;
 }
 
@@ -229,11 +233,12 @@ void PaintRecord::replay(QPainter& t) const
         {
             if (o.ints)
             {
-                QPolygon ip(o.n);
-                for (int i = 0; i < o.n; i++) ip[i] = pts[i].toPoint();
-                if (o.mode == QPaintEngine::PolylineMode) t.drawPolyline(ip);
-                else if (o.mode == QPaintEngine::ConvexMode) t.drawConvexPolygon(ip);
-                else t.drawPolygon(ip, o.mode == QPaintEngine::WindingMode ? Qt::WindingFill : Qt::OddEvenFill);
+                intPoints.clear();
+                for (int i = 0; i < o.n; i++) intPoints.push_back(pts[i].toPoint());
+                const QPoint* ip = intPoints.data();
+                if (o.mode == QPaintEngine::PolylineMode) t.drawPolyline(ip, o.n);
+                else if (o.mode == QPaintEngine::ConvexMode) t.drawConvexPolygon(ip, o.n);
+                else t.drawPolygon(ip, o.n, o.mode == QPaintEngine::WindingMode ? Qt::WindingFill : Qt::OddEvenFill);
                 break;
             }
             if (o.mode == QPaintEngine::PolylineMode) t.drawPolyline(pts, o.n);
@@ -263,4 +268,23 @@ void PaintRecord::replay(QPainter& t) const
         }
     }
     t.restore();
+}
+
+ImageDiff ImageDiff::Of(const QImage& a, const QImage& b)
+{
+    if (a.size() != b.size()) return {-1, -1};
+    ImageDiff d;
+    for (int y = 0; y < a.height(); y++)
+    {
+        const QRgb* ra = reinterpret_cast<const QRgb*>(a.constScanLine(y));
+        const QRgb* rb = reinterpret_cast<const QRgb*>(b.constScanLine(y));
+        for (int x = 0; x < a.width(); x++)
+        {
+            if (ra[x] == rb[x]) continue;
+            d.pixels++;
+            d.worst = std::max({d.worst, std::abs(qRed(ra[x]) - qRed(rb[x])), std::abs(qGreen(ra[x]) - qGreen(rb[x])),
+                                std::abs(qBlue(ra[x]) - qBlue(rb[x])), std::abs(qAlpha(ra[x]) - qAlpha(rb[x]))});
+        }
+    }
+    return d;
 }

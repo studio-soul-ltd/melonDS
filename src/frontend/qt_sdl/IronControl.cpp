@@ -41,6 +41,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "EmuThread.h"
 #include "IRONRUNS_reader.h"   // (run_find's LootKind)
 #include "TouchControls.h"
+#include "WindowDevice.h"
 #include "MenuScreens.h"
 #include "Screen.h"
 #include "Window.h"
@@ -162,49 +163,6 @@ private:
     int w, h;
 };
 
-// panel_shot's device: a window as the phone paints it (AndroidGLView, a QOpenGLWidget). The
-// painter's device() is the window, w x h window units at the image's density, and its pixels
-// land in the image (dpr times bigger), as a widget's land in its backing store. A test picture
-// then sees what the phone does: a screen that sized itself from p.device() as an image of device
-// pixels covered a third of the phone at density 3 (2026-12-09, the Rare Pokemon pages' dim).
-class WindowDevice : public QPaintDevice
-{
-public:
-    WindowDevice(QImage& img, int w, int h) : img(img), w(w), h(h) {}
-    // (QPainter::begin paints on redirected()'s device, the image, with that image's engine)
-    QPaintEngine* paintEngine() const override { return img.paintEngine(); }
-protected:
-    int metric(PaintDeviceMetric m) const override
-    {
-        const qreal dpr = img.devicePixelRatio();
-        switch (m)
-        {
-        case PdmWidth: return w;
-        case PdmHeight: return h;
-        // (the window's size at its own dots per inch, as a widget's: units, not the image's pixels)
-        case PdmWidthMM: return qRound(w * 25.4 / img.logicalDpiX());
-        case PdmHeightMM: return qRound(h * 25.4 / img.logicalDpiY());
-        case PdmNumColors: return img.colorCount();
-        case PdmDepth: return img.depth();
-        case PdmDpiX: return img.logicalDpiX();
-        case PdmDpiY: return img.logicalDpiY();
-        case PdmPhysicalDpiX: return img.physicalDpiX();
-        case PdmPhysicalDpiY: return img.physicalDpiY();
-        case PdmDevicePixelRatio: return int(dpr);
-        case PdmDevicePixelRatioScaled: return int(dpr * devicePixelRatioFScale());
-        case PdmDevicePixelRatioF_EncodedA: case PdmDevicePixelRatioF_EncodedB: return encodeMetricF(m, dpr);
-        default: return QPaintDevice::metric(m);
-        }
-    }
-    QPaintDevice* redirected(QPoint* offset) const override
-    {
-        *offset = QPoint();
-        return &img;
-    }
-private:
-    QImage& img;
-    int w, h;
-};
 }
 
 namespace IronControl
@@ -1636,11 +1594,17 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 if (!on) return;
                 QTimer* t = new QTimer(win);
                 t->setObjectName("duotone_gui_paints");
-                QObject::connect(t, &QTimer::timeout, win, [win, in, w, h, dpr]() {
+                // (one picture kept for the timer's life, made again only when the size changes:
+                // a new one each paint was ~25 MB at 60 a second)
+                QObject::connect(t, &QTimer::timeout, win, [win, in, w, h, dpr, img = QImage()]() mutable {
                     if (!win->panel) return;
                     const QSize size = w > 0 && h > 0 ? QSize(w, h) : win->panel->size();
-                    QImage img(int(std::ceil(size.width() * dpr)), int(std::ceil(size.height() * dpr)), QImage::Format_ARGB32_Premultiplied);
-                    img.setDevicePixelRatio(dpr);
+                    const QSize pixels(int(std::ceil(size.width() * dpr)), int(std::ceil(size.height() * dpr)));
+                    if (img.size() != pixels)
+                    {
+                        img = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+                        img.setDevicePixelRatio(dpr);
+                    }
                     img.fill(Qt::transparent);
                     QPainter p(&img);
                     in->appShell.paint(p, size.width(), size.height());
@@ -1659,47 +1623,16 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             // path: the three pictures saved there as <path>-direct.png / -recorded.png / -again.png.
             const int w = c["w"].toInt(1280), h = c["h"].toInt(720);
             const qreal dpr = std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0);
-            QImage img[5];
-            for (QImage& i : img)
-            {
-                i = QImage(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)), QImage::Format_ARGB32_Premultiplied);
-                i.setDevicePixelRatio(dpr);
-                i.fill(QColor(0, 0, 0));
-            }
-            int steps = 0;
-            {
-                WindowDevice dev[5] = {{img[0], w, h}, {img[1], w, h}, {img[2], w, h}, {img[3], w, h}, {img[4], w, h}};
-                QPainter p[5];
-                for (int i = 0; i < 5; i++) p[i].begin(&dev[i]);
-                steps = inst->appShell.paintCheck({{&p[0], &p[1]}, &p[2], &p[3], &p[4]}, w, h);
-            }
-            auto differ = [](const QImage& a, const QImage& b, int& worst) {
-                int n = 0;
-                worst = 0;
-                for (int y = 0; y < a.height(); y++)
-                {
-                    const QRgb* ra = reinterpret_cast<const QRgb*>(a.constScanLine(y));
-                    const QRgb* rb = reinterpret_cast<const QRgb*>(b.constScanLine(y));
-                    for (int x = 0; x < a.width(); x++)
-                    {
-                        if (ra[x] == rb[x]) continue;
-                        n++;
-                        worst = std::max({worst, std::abs(qRed(ra[x]) - qRed(rb[x])), std::abs(qGreen(ra[x]) - qGreen(rb[x])),
-                                          std::abs(qBlue(ra[x]) - qBlue(rb[x])), std::abs(qAlpha(ra[x]) - qAlpha(rb[x]))});
-                    }
-                }
-                return n;
-            };
-            int worst = 0, worstMoving = 0;
-            const int pixels = differ(img[2], img[3], worst);
-            const int moving = differ(img[2], img[4], worstMoving);
+            const AppShell::PaintCheck pc = inst->appShell.paintCheck(w, h, dpr);
+            const ImageDiff recorded = ImageDiff::Of(pc.direct, pc.recorded);
+            const ImageDiff moving = ImageDiff::Of(pc.direct, pc.again);
             if (const QString path = c["path"].toString(); !path.isEmpty())
             {
-                img[2].save(path + "-direct.png");
-                img[3].save(path + "-recorded.png");
-                img[4].save(path + "-again.png");
+                pc.direct.save(path + "-direct.png");
+                pc.recorded.save(path + "-recorded.png");
+                pc.again.save(path + "-again.png");
             }
-            req->reply.set_value(answer({{"differ", pixels}, {"worst", worst}, {"moving", moving}, {"steps", steps}}));
+            req->reply.set_value(answer({{"differ", recorded.pixels}, {"worst", recorded.worst}, {"moving", moving.pixels}, {"steps", pc.steps}}));
         }
         else if (cmd == "object_shaders")   // tests: our shaders on the game's effects on / off (off: the DS's look)
         {

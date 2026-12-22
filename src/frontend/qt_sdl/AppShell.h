@@ -186,14 +186,14 @@ public:
     // boxes, the window size the panels' taps are worked out from).
     // audience: the tests' panel_shot / ui_audit `viewers` (what a video leaves out, AppAudience)
     void paintShot(QPainter& p, int w, int h, AppAudience audience);
-    // Tests (control paint_check, tools/debug/paint_lock.py): the window's picture painted as a
-    // shot of w x h, all under one lock: twice into `warm` (so the menus' kept pictures,
-    // MenuPictures.h, are made before the three that count), directly into `direct`, through a
-    // PaintRecord into `recorded` (as the window's paint() draws it), directly again into `again`
-    // (an animation running shows as `direct` and `again` differing). The selection's rim stands
-    // still meanwhile. Returns the record's steps.
-    struct PaintCheck { QPainter* warm[2]; QPainter* direct; QPainter* recorded; QPainter* again; };
-    int paintCheck(const PaintCheck& c, int w, int h);
+    // Tests (control paint_check, tools/debug/paint_lock.py): the window's picture as a w x h
+    // window at pixel ratio dpr (WindowDevice.h), all under one lock: painted twice to warm up (so
+    // the menus' kept pictures, MenuPictures.h, are made before the three that count), then
+    // directly (`direct`), through a PaintRecord (`recorded`, as the window's paint() draws it)
+    // and directly again (`again`: an animation running shows as direct and again differing). The
+    // selection's rim stands still meanwhile. `steps`: the record's.
+    struct PaintCheck { QImage direct, recorded, again; int steps = 0; };
+    PaintCheck paintCheck(int w, int h, qreal dpr);
     bool click(int x, int y);   // window coordinates; true if the panel used it
     // a button / menu row of an overlay is at (x, y): touches there go to click() before the
     // on-screen DS buttons (the message box doesn't count, so the D-pad still works under it)

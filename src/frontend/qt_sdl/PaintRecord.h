@@ -31,7 +31,14 @@
 
     Not kept (nothing in the App screens uses them; tests/PaintRecordTests.cpp would show it):
     justified text (Qt::TextJustificationForced), glyph runs (QPainter::drawGlyphRun: no words to
-    keep), raw OpenGL (beginNativePainting), reading back the device's pixels.
+    keep), raw OpenGL (beginNativePainting), reading back the device's pixels. And of the
+    target painter (no target has these today: the window's paint, Android's view, gui_paints):
+      - its view transform (setViewport / setWindow): the recorded transforms already have it, so
+        replay would apply it twice; begin() asserts the target has none;
+      - a rect clip as a rect: QPainter gives its clip back only as a path or region, so begin()
+        carries it as a path; at a fractional scale with antialiasing that edge may differ from
+        the target's own by a pixel row (dropping it instead would turn a screen's IntersectClip
+        into a ReplaceClip, which is worse).
 
     Threads: a record is one thread's at a time (the shell keeps one for the window's paint, made
     and played on the GUI thread). The values it holds are Qt's implicitly shared ones, copied
@@ -55,6 +62,7 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QPixmap>
+#include <QPoint>
 #include <QPointF>
 #include <QRectF>
 #include <QRegion>
@@ -119,7 +127,18 @@ private:
     std::vector<QImage> images;
     std::vector<QString> texts;
     std::vector<QFont> fonts;
+    // replay's room for an int polygon's points (kept from paint to paint: no allocation per step)
+    mutable std::vector<QPoint> intPoints;
     qreal ratio = 1;   // the device's pixel ratio (the engine's transform has it; the target's painter adds its own)
+};
+
+// How two pictures of one size differ (tests: control paint_check, tests/PaintRecordTests.cpp):
+// the pixels that aren't the same, and the largest difference of one channel. -1, -1: not the
+// same size.
+struct ImageDiff
+{
+    int pixels = 0, worst = 0;
+    static ImageDiff Of(const QImage& a, const QImage& b);
 };
 
 #endif

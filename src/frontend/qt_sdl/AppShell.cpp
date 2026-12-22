@@ -32,6 +32,7 @@
 #include "TouchControls.h"
 #include "TouchFrame.h"
 #include "AppShell.h"
+#include "WindowDevice.h"
 #include "MenuOptions.h"
 #include "MenuTownMap.h"
 
@@ -1780,22 +1781,47 @@ void AppShell::paintShot(QPainter& p, int w, int h, AppAudience who)
     paintLocked(p, w, h);
 }
 
-int AppShell::paintCheck(const PaintCheck& c, int w, int h)
+AppShell::PaintCheck AppShell::paintCheck(int w, int h, qreal dpr)
 {
+    const auto picture = [&] {
+        QImage i(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)), QImage::Format_ARGB32_Premultiplied);
+        i.setDevicePixelRatio(dpr);
+        i.fill(QColor(0, 0, 0));
+        return i;
+    };
+    // (the rim stands still while the pictures are made, whatever way this returns)
+    struct StillRim
+    {
+        MenuStyle::SelectionLook& look = MenuStyle::Selection();
+        const bool was = look.animated;
+        StillRim() { look.animated = false; }
+        ~StillRim() { look.animated = was; }
+    };
+    PaintCheck out{picture(), picture(), picture()};
     std::lock_guard<ShellMutex> lock(mutex);
     PictureScope scope(*this, AppPicture::Shot, AppAudience::Player, true);
-    MenuStyle::SelectionLook& look = MenuStyle::Selection();
-    const bool animated = look.animated;
-    look.animated = false;
-    for (QPainter* p : c.warm) paintLocked(*p, w, h);
-    paintLocked(*c.direct, w, h);
+    const StillRim still;
+    const auto paintInto = [&](QImage& img, const auto& paint) {
+        WindowDevice window(img, w, h);
+        QPainter p(&window);
+        paint(p);
+    };
+    const auto direct = [&](QPainter& p) { paintLocked(p, w, h); };
+    for (int i = 0; i < 2; i++)
+    {
+        QImage warm = picture();
+        paintInto(warm, direct);
+    }
+    paintInto(out.direct, direct);
     PaintRecord rec;
-    paintLocked(rec.begin(*c.recorded), w, h);
-    rec.end();
-    rec.replay(*c.recorded);
-    paintLocked(*c.again, w, h);
-    look.animated = animated;
-    return rec.steps();
+    paintInto(out.recorded, [&](QPainter& p) {
+        paintLocked(rec.begin(p), w, h);
+        rec.end();
+        rec.replay(p);
+    });
+    paintInto(out.again, direct);
+    out.steps = rec.steps();
+    return out;
 }
 
 AppShell::PictureScope::PictureScope(AppShell& shell, AppPicture picture, AppAudience audience, bool hits)

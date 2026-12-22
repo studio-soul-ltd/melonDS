@@ -39,6 +39,7 @@
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPolygon>
 #include <QPixmap>
 #include <QRadialGradient>
 #include <QTransform>
@@ -104,27 +105,6 @@ QImage Replayed(const Target& t, const Scene& scene, PaintRecord& rec, int times
     return img;
 }
 
-// how many pixels differ, and the largest difference of one channel (-1: not the same size)
-struct Diff { int pixels = 0, worst = 0; };
-Diff Compare(const QImage& a, const QImage& b)
-{
-    if (a.size() != b.size()) return {-1, -1};
-    Diff d;
-    for (int y = 0; y < a.height(); y++)
-    {
-        const QRgb* ra = reinterpret_cast<const QRgb*>(a.constScanLine(y));
-        const QRgb* rb = reinterpret_cast<const QRgb*>(b.constScanLine(y));
-        for (int x = 0; x < a.width(); x++)
-        {
-            if (ra[x] == rb[x]) continue;
-            d.pixels++;
-            d.worst = std::max({d.worst, std::abs(qRed(ra[x]) - qRed(rb[x])), std::abs(qGreen(ra[x]) - qGreen(rb[x])),
-                                std::abs(qBlue(ra[x]) - qBlue(rb[x])), std::abs(qAlpha(ra[x]) - qAlpha(rb[x]))});
-        }
-    }
-    return d;
-}
-
 // --- the scenes: what the App screens draw ---
 
 void Shapes(QPainter& p)
@@ -164,6 +144,10 @@ void Shapes(QPainter& p)
     p.drawPoint(QPoint(70, 45));
     p.drawPoint(QPointF(72.5, 45.5));
     p.drawEllipse(QRect(60, 38, 12, 8));
+    // int polygons (QPolygon: replayed from the record's kept room, PaintRecord::intPoints)
+    p.drawPolyline(QPolygon({QPoint(130, 5), QPoint(140, 25), QPoint(150, 8)}));
+    p.drawPolygon(QPolygon({QPoint(128, 30), QPoint(155, 32), QPoint(140, 50), QPoint(150, 28)}), Qt::OddEvenFill);
+    p.drawConvexPolygon(QPolygon({QPoint(5, 75), QPoint(25, 73), QPoint(15, 92)}));
 }
 
 void Words(QPainter& p)
@@ -299,7 +283,7 @@ void testLooksTheSame()
     for (const Target& t : targets)
         for (const auto& s : scenes)
         {
-            const Diff d = Compare(Direct(t, s.scene), Replayed(t, s.scene, rec));
+            const ImageDiff d = ImageDiff::Of(Direct(t, s.scene), Replayed(t, s.scene, rec));
             char what[200];
             snprintf(what, sizeof what, "%s at ratio %.3f, scale %.3f, shift (%.2f, %.2f): replayed = direct (%d pixels differ, by up to %d)",
                      s.name, t.dpr, t.scale, t.shift.x(), t.shift.y(), d.pixels, d.worst);
@@ -329,7 +313,7 @@ void testStatePutBack()
     // played twice: the same as drawing twice from the same state
     const Target tg;
     const auto twice = [](QPainter& q) { for (int i = 0; i < 2; i++) { q.save(); Everything(q); q.restore(); } };
-    check(Compare(Direct(tg, twice), Replayed(tg, Everything, rec, 2)).pixels == 0, "a record played twice = drawing twice");
+    check(ImageDiff::Of(Direct(tg, twice), Replayed(tg, Everything, rec, 2)).pixels == 0, "a record played twice = drawing twice");
 }
 
 void testDevice()
@@ -372,7 +356,7 @@ void testCopyOnWrite()
     path.addRect(QRectF(30, 2, 8, 8));
     rec.replay(p);
     p.end();
-    check(Compare(before, img).pixels == 0, "a value changed after the record leaves the record as it was");
+    check(ImageDiff::Of(before, img).pixels == 0, "a value changed after the record leaves the record as it was");
 }
 
 void testRoomKept()
