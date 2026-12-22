@@ -4,7 +4,9 @@
     The shell arranges the App screens drawn over the game (docs/GLOSSARY.md "App screen"): it
     holds each screen's object, calls them in order once a frame (frame(), emulator thread),
     paints them into the window's picture and hands them taps and buttons (GUI thread), all under
-    one lock (`mutex`). The battle panel itself is its own class (BattlePanel, BattlePanel.h)
+    one lock (`mutex`). The window's paint on the GUI thread holds it only to record the paint
+    (PaintRecord.h), then draws the record without it, so the emulator never waits for a paint
+    (Duotone docs/EMULATOR_UI.md "Painting off the lock"). The battle panel itself is its own class (BattlePanel, BattlePanel.h)
     since Refactor 6b; the shell holds one (`battle`). Until Refactor 6b's branch 3 this file was
     BattlePanel.h / .cpp (design docs/handover/2026-12-08-refactor-6b-design.md, Q6).
 */
@@ -64,6 +66,8 @@
 #include "BattlePanel.h"
 #include "Moves.h"
 #include "ShellScreens.h"
+#include "ShellLock.h"
+#include "PaintRecord.h"
 #include <QRect>
 #include <vector>
 
@@ -99,7 +103,7 @@ public:
     bool starterOpening();   // the starter's box opening (Bianca's animation, before the choice): tests
     bool turbo();   // a test battle is starting or being ended: run at full speed, no sound
     // the control port's `turbo` (the event editor skipping the introduction): full speed, no sound
-    void setTurbo(bool on) { std::lock_guard<std::mutex> lock(mutex); controlTurbo = on; }
+    void setTurbo(bool on) { std::lock_guard<ShellMutex> lock(mutex); controlTurbo = on; }
     // "You've beaten Duotone - for now!" (MenuBeaten.cpp, screen 95; StoryPages::beatenControl)
     QString beatenControl(const QJsonObject& c);
     // Bianca's lesson (BiancaLesson.h, MenuTierDeck.cpp screen 96; tools/debug/bianca_scene.py): the
@@ -108,8 +112,8 @@ public:
     QString biancaControl(const QJsonObject& c);
     void setFieldPopups(bool on) { textUI.popups().setOn(on); }   // tests: Settings, Game "Duotone popups" for this run (not saved)
     // tests: the season card (PlaceBanner) for season 0-3 now (-1 closes it); hold = until A
-    void forceSeasonCard(int season, bool hold) { std::lock_guard<std::mutex> lock(mutex); placeBanner.requestSeasonCard(season, hold); stateVersion++; }
-    bool turboRequested() { std::lock_guard<std::mutex> lock(mutex); return controlTurbo; }
+    void forceSeasonCard(int season, bool hold) { std::lock_guard<ShellMutex> lock(mutex); placeBanner.requestSeasonCard(season, hold); stateVersion++; }
+    bool turboRequested() { std::lock_guard<ShellMutex> lock(mutex); return controlTurbo; }
     // the remote control's walking (IronControl "go" / "pace" / "until"): the player on the map,
     // cheap enough to read every frame. zone -1 = not on the map (no player state).
     struct FieldInfo { bool field = false, battle = false, loaded = false, dialogue = false, fading = false; int zone = -1, x = 0, z = 0; };
@@ -123,7 +127,7 @@ public:
     bool hidesControls();
     // Duotone portrait: where the touch screen overlay is in the window (empty when it isn't up);
     // the panel draws a frame round it, and a tap on its top band closes it
-    void setTouchOverlay(const QRectF& r) { std::lock_guard<std::mutex> lock(mutex); if (r != touchOverlay) { touchOverlay = r; stateVersion++; } }
+    void setTouchOverlay(const QRectF& r) { std::lock_guard<ShellMutex> lock(mutex); if (r != touchOverlay) { touchOverlay = r; stateVersion++; } }
     // a tap nothing else took (not the panel, a control or the DS touch screen): A when a message
     // is waiting, so text moves on wherever the screen is touched
     bool tapAnywhere();
@@ -158,8 +162,15 @@ public:
     // date with what the last pictureChanges() saw.
     void paintPicture(QPainter& p, int winW, int winH, bool part);
 
-    // GUI thread (or the OpenGL render thread, into a QImage).
+    // The window, from the GUI thread (a desktop window without OpenGL, Android's OpenGL view):
+    // painted into windowRecord under the lock, which is let go before the record is drawn on
+    // `p` (the rasterising, the slow part on a phone, then runs beside the emulator). The
+    // emulator thread's own paints (paintPicture, paintAs, paintShot) paint directly: nothing
+    // waits on them but the emulator itself.
     void paint(QPainter& p, int winW, int winH);
+    // control state shell_lock: the emulator thread's waits for the lock (ShellLock.h) and the
+    // window's recorded paints (how many, the time under the lock, the time drawing; sums)
+    QJsonObject lockTiming() const;
     // Tests' screenshots (IronControl `screenshot`): paint into a picture of another size than the
     // window, with the DS top screen at `top` in that picture. Overlays that point at things in
     // the game picture (the co-op partner's name tag) use the top-screen transform; painting a
@@ -175,6 +186,14 @@ public:
     // boxes, the window size the panels' taps are worked out from).
     // audience: the tests' panel_shot / ui_audit `viewers` (what a video leaves out, AppAudience)
     void paintShot(QPainter& p, int w, int h, AppAudience audience);
+    // Tests (control paint_check, tools/debug/paint_lock.py): the window's picture as a w x h
+    // window at pixel ratio dpr (WindowDevice.h), all under one lock: painted twice to warm up (so
+    // the menus' kept pictures, MenuPictures.h, are made before the three that count), then
+    // directly (`direct`), through a PaintRecord (`recorded`, as the window's paint() draws it)
+    // and directly again (`again`: an animation running shows as direct and again differing). The
+    // selection's rim stands still meanwhile. `steps`: the record's.
+    struct PaintCheck { QImage direct, recorded, again; int steps = 0; };
+    PaintCheck paintCheck(int w, int h, qreal dpr);
     bool click(int x, int y);   // window coordinates; true if the panel used it
     // a button / menu row of an overlay is at (x, y): touches there go to click() before the
     // on-screen DS buttons (the message box doesn't count, so the D-pad still works under it)
@@ -215,8 +234,8 @@ public:
     bool takeTouchScreenClose();
     // the battle panel's test hooks (the control port), handed on under the lock
     void rarityFxSound(int tier) { battle.rarityFxSound(tier); }   // (an atomic: no lock)
-    QJsonArray shotParts() { std::lock_guard<std::mutex> lock(mutex); return battle.shotParts(); }
-    void setAbilityTab(qreal show, int hold) { std::lock_guard<std::mutex> lock(mutex); battle.setAbilityTab(show, hold); }
+    QJsonArray shotParts() { std::lock_guard<ShellMutex> lock(mutex); return battle.shotParts(); }
+    void setAbilityTab(qreal show, int hold) { std::lock_guard<ShellMutex> lock(mutex); battle.setAbilityTab(show, hold); }
     void setGameScreensOnce(bool on) { battle.gameScreensOnce = on; }   // (an atomic: no lock)
 
 private:
@@ -279,7 +298,12 @@ private:
     ReportNote reportNote{*this, roundMenu};    // "Report saved" by the round button (ReportNote.h; an App screen in the list)
     void captureFrames();                // F10 / "Capture frames": IronControl::Capture (mutex held)
 
-    std::mutex mutex;
+    ShellMutex mutex;                    // (ShellLock.h: a std::mutex with a meter on the emulator thread's waits)
+    // the window's paint (paint(): GUI thread only), its record kept from paint to paint for its
+    // room, and its meter (sums, read by state from the emulator thread)
+    PaintRecord windowRecord;
+    struct PaintMeter { std::atomic<long long> paints{0}, holdNs{0}, drawNs{0}, steps{0}; } paintMeter;
+    void paintWindow(QPainter& p, int winW, int winH);   // paint() without the record (paintPicture: the emulator thread)
     GameFacts facts;                     // what the game is doing, for every screen (stored with `state`)
     // GameFacts' app facts (the season card, training, co-op on, a dev room) from their owners: wherever they may
     // have changed (frame(), gamepad(), a tap dismissing the card)
@@ -302,7 +326,7 @@ private:
     // stretched to 16:9, with the logo (assets/logos) and "PRESS START" drawn over it
     TitleScreen titleScreen{*this};   // (an App screen in the list: AppShell::screens)
 public:
-    bool screenLocked() { std::lock_guard<std::mutex> lock(mutex); return titleScreen.up(); }   // the title screen: no screen switching
+    bool screenLocked() { std::lock_guard<ShellMutex> lock(mutex); return titleScreen.up(); }   // the title screen: no screen switching
     // the recorder's picture of the touch screen at `r`: what the visible screens show there
     // (AppScreen::paintTouchPicture, back to front)
     void paintTouchPicture(QPainter& p, const QRectF& r, AppAudience audience);
@@ -310,19 +334,19 @@ public:
     // told (AppScreen::dsLayout); redrawn when that changed which are visible
     void setDsLayout(const AppDsLayout& l);
     // the layout last set (either thread): the recorder shows the screen the window shows
-    AppDsLayout dsLayout() { std::lock_guard<std::mutex> lock(mutex); return dsShown; }
+    AppDsLayout dsLayout() { std::lock_guard<ShellMutex> lock(mutex); return dsShown; }
     // the window's screen layout: DS top-screen pixels -> window coordinates (GUI thread)
-    void setTopScreen(const QTransform& t, bool shown) { std::lock_guard<std::mutex> lock(mutex); topScreen = t; topScreenShown = shown; menus.setTopScreen(t, shown); battle.setTopScreen(t, shown); stateVersion++; }
+    void setTopScreen(const QTransform& t, bool shown) { std::lock_guard<ShellMutex> lock(mutex); topScreen = t; topScreenShown = shown; menus.setTopScreen(t, shown); battle.setTopScreen(t, shown); stateVersion++; }
     // the shape (width / height, 0 = not shown) each DS screen is shown at in the window, from the
     // screen layout; written into the game's IRONVIEW mailbox so its 3D cameras match
     // (src/code/field/widescreen.cpp)
-    void setScreenAspects(float top, float bottom) { std::lock_guard<std::mutex> lock(mutex); topAspectShown = top; bottomAspectShown = bottom; }
+    void setScreenAspects(float top, float bottom) { std::lock_guard<ShellMutex> lock(mutex); topAspectShown = top; bottomAspectShown = bottom; }
     // tests only (the control port): the party to `level` (StatTraining::boostParty)
-    int testBoostParty(melonDS::NDS* nds, int level, int lead = 0) { std::lock_guard<std::mutex> lock(mutex); return training.boostParty(nds, level, lead); }
+    int testBoostParty(melonDS::NDS* nds, int level, int lead = 0) { std::lock_guard<ShellMutex> lock(mutex); return training.boostParty(nds, level, lead); }
     // the event editor's debug mode: "Reached step n" banner at the top of the game; a click on it
     // is counted (controlState banner_clicks / banner_event) and the editor opens that event
     void showBanner(const QString& title, const QString& sub, const QString& event)
-    { std::lock_guard<std::mutex> lock(mutex); bannerTitle = title; bannerSub = sub; bannerEvent = event; bannerClock.start(); stateVersion++; }
+    { std::lock_guard<ShellMutex> lock(mutex); bannerTitle = title; bannerSub = sub; bannerEvent = event; bannerClock.start(); stateVersion++; }
 private:
     // quick start: a save's game is continued straight away under the loading screen (LoadingScreen.h)
     bool quickChecked = false;
@@ -394,43 +418,43 @@ public:
     // message, or empty)
     QJsonObject controlState(melonDS::NDS* nds);
     // control port team_preview_pick: Pick four's picks straight in (an error message, or empty)
-    void setHpBoxSize(int v) { std::lock_guard<std::mutex> lock(mutex); battle.setHpBoxSize(v); stateVersion++; }   // tests: the setting, for now
-    QString teamPreviewPick(const std::vector<int>& picks) { std::lock_guard<std::mutex> lock(mutex); return teamPreview.testPick(picks); }
+    void setHpBoxSize(int v) { std::lock_guard<ShellMutex> lock(mutex); battle.setHpBoxSize(v); stateVersion++; }   // tests: the setting, for now
+    QString teamPreviewPick(const std::vector<int>& picks) { std::lock_guard<ShellMutex> lock(mutex); return teamPreview.testPick(picks); }
     // control port new_game_pick: the setup page's switches (and Start) straight in
-    QString newGamePick(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); return newGame.testPick(a); }
+    QString newGamePick(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return newGame.testPick(a); }
     // the menu screens: the DS X press opens our X menu, not the touch screen; control port menu_act
     // (only on the map with no event running: then X opens the game's menu; during a talk / a script
     // X keeps toggling the touch screen as before)
-    bool menuWantsX() { std::lock_guard<std::mutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
-    QString menuAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); return menus.act(a); }
+    bool menuWantsX() { std::lock_guard<ShellMutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
+    QString menuAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return menus.act(a); }
     // the Moves screen (Moves.h): control port moves {"act": ...}
-    QString movesAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); const QString r = moves.act(a); stateVersion++; return r; }
+    QString movesAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); const QString r = moves.act(a); stateVersion++; return r; }
     // control port opening: play {file} / skip / pick {who} / stop (OpeningScreen::act)
-    QString openingAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return opening.act(a); }
-    QJsonObject menuState() { std::lock_guard<std::mutex> lock(mutex); return menus.state(); }
+    QString openingAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return opening.act(a); }
+    QJsonObject menuState() { std::lock_guard<ShellMutex> lock(mutex); return menus.state(); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
-    QString runCardAct(const QJsonObject& a) { std::lock_guard<std::mutex> lock(mutex); stateVersion++; return runCard.act(a); }
+    QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port run_find, developer builds): a find for the run loot (RunLink::addTestFind)
-    void runFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count) { std::lock_guard<std::mutex> lock(mutex); runs.addTestFind(kind, id, count); }
-    QJsonObject caughtState() { std::lock_guard<std::mutex> lock(mutex); return caught.state(); }   // control state.caught
-    QJsonObject cutsceneState() { std::lock_guard<std::mutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
+    void runFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count) { std::lock_guard<ShellMutex> lock(mutex); runs.addTestFind(kind, id, count); }
+    QJsonObject caughtState() { std::lock_guard<ShellMutex> lock(mutex); return caught.state(); }   // control state.caught
+    QJsonObject cutsceneState() { std::lock_guard<ShellMutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
     // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())
     QJsonObject objectsState() const { return objects.state(); }
     void setObjectShaders(bool on) { objects.setEnabled(on); }
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
     // control port test_wild with list / mine: as the list's Fight / As mine buttons (fast start too)
-    void testWildFromList(melonDS::u16 packed, bool mine) { std::lock_guard<std::mutex> lock(mutex); tests.startFromList(packed, mine); }
-    void openSettings(int tab) { std::lock_guard<std::mutex> lock(mutex); settingsPage.open(std::max(tab, 0)); stateVersion++; }   // control port settings
+    void testWildFromList(melonDS::u16 packed, bool mine) { std::lock_guard<ShellMutex> lock(mutex); tests.startFromList(packed, mine); }
+    void openSettings(int tab) { std::lock_guard<ShellMutex> lock(mutex); settingsPage.open(std::max(tab, 0)); stateVersion++; }   // control port settings
     // the touch screen asked for on the map while the game's C-Gear is what it shows: our C-Gear
     // page instead (MenuCGear.cpp). true = ours opened (the touch screen stays down)
-    bool cgearInstead() { std::lock_guard<std::mutex> lock(mutex); return !dsShown.overlay && facts.field && !facts.fieldEvent && menus.openCGear(); }
+    bool cgearInstead() { std::lock_guard<ShellMutex> lock(mutex); return !dsShown.overlay && facts.field && !facts.fieldEvent && menus.openCGear(); }
     StatTraining& trainingForTests() { return training; }   // control port stat_training
-    void requestTouchToggle() { std::lock_guard<std::mutex> lock(mutex); touchToggleReq = true; }   // control port touch_screen
-    void endTestBattleNow() { std::lock_guard<std::mutex> lock(mutex); endTestBattle(); }   // control port end_test
+    void requestTouchToggle() { std::lock_guard<ShellMutex> lock(mutex); touchToggleReq = true; }   // control port touch_screen
+    void endTestBattleNow() { std::lock_guard<ShellMutex> lock(mutex); endTestBattle(); }   // control port end_test
     void openTestBattles(int view = 0)   // control port test_menu
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         tests.reopen(); tests.setView(view);
     }
 private:

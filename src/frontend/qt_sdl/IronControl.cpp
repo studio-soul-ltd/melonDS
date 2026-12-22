@@ -30,6 +30,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include <QFileInfo>
 #include <QProcess>
 #include <QImage>
+#include <QTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QCryptographicHash>
@@ -40,6 +41,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "EmuThread.h"
 #include "IRONRUNS_reader.h"   // (run_find's LootKind)
 #include "TouchControls.h"
+#include "WindowDevice.h"
 #include "MenuScreens.h"
 #include "Screen.h"
 #include "Window.h"
@@ -161,49 +163,6 @@ private:
     int w, h;
 };
 
-// panel_shot's device: a window as the phone paints it (AndroidGLView, a QOpenGLWidget). The
-// painter's device() is the window, w x h window units at the image's density, and its pixels
-// land in the image (dpr times bigger), as a widget's land in its backing store. A test picture
-// then sees what the phone does: a screen that sized itself from p.device() as an image of device
-// pixels covered a third of the phone at density 3 (2026-12-09, the Rare Pokemon pages' dim).
-class WindowDevice : public QPaintDevice
-{
-public:
-    WindowDevice(QImage& img, int w, int h) : img(img), w(w), h(h) {}
-    // (QPainter::begin paints on redirected()'s device, the image, with that image's engine)
-    QPaintEngine* paintEngine() const override { return img.paintEngine(); }
-protected:
-    int metric(PaintDeviceMetric m) const override
-    {
-        const qreal dpr = img.devicePixelRatio();
-        switch (m)
-        {
-        case PdmWidth: return w;
-        case PdmHeight: return h;
-        // (the window's size at its own dots per inch, as a widget's: units, not the image's pixels)
-        case PdmWidthMM: return qRound(w * 25.4 / img.logicalDpiX());
-        case PdmHeightMM: return qRound(h * 25.4 / img.logicalDpiY());
-        case PdmNumColors: return img.colorCount();
-        case PdmDepth: return img.depth();
-        case PdmDpiX: return img.logicalDpiX();
-        case PdmDpiY: return img.logicalDpiY();
-        case PdmPhysicalDpiX: return img.physicalDpiX();
-        case PdmPhysicalDpiY: return img.physicalDpiY();
-        case PdmDevicePixelRatio: return int(dpr);
-        case PdmDevicePixelRatioScaled: return int(dpr * devicePixelRatioFScale());
-        case PdmDevicePixelRatioF_EncodedA: case PdmDevicePixelRatioF_EncodedB: return encodeMetricF(m, dpr);
-        default: return QPaintDevice::metric(m);
-        }
-    }
-    QPaintDevice* redirected(QPoint* offset) const override
-    {
-        *offset = QPoint();
-        return &img;
-    }
-private:
-    QImage& img;
-    int w, h;
-};
 }
 
 namespace IronControl
@@ -1614,6 +1573,66 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             // (the battle screen's parts as this picture drew them: tests check they never overlap)
             req->reply.set_value(img.save(c["path"].toString()) ? answer({{"parts", inst->appShell.shotParts()}}) : failure("couldn't save"));
+        }
+        else if (cmd == "gui_paints")
+        {
+            // tests (tools/debug/paint_lock.py; Duotone docs/EMULATOR_UI.md "Painting off the lock"):
+            // the window's paint (AppShell::paint) made on the GUI thread `hz` times a second into
+            // a picture of w x h window units at pixel ratio dpr (default: the window panel's size
+            // at 1), as a window without OpenGL or Android's view paints it, whether or not the
+            // system shows the window (a headless test window, a PC's locked screen: no paint
+            // events). Its tap areas are the window's (a headless window has no other paint), so
+            // taps at the painted buttons work. on: false stops it.
+            const bool on = c["on"].toBool(true);
+            const int hz = std::clamp(c["hz"].toInt(60), 1, 240);
+            const int w = c["w"].toInt(0), h = c["h"].toInt(0);
+            const qreal dpr = std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0);
+            MainWindow* win = inst->getMainWindow();
+            EmuInstance* in = inst;
+            QMetaObject::invokeMethod(win, [win, in, on, hz, w, h, dpr]() {
+                delete win->findChild<QTimer*>("duotone_gui_paints");
+                if (!on) return;
+                QTimer* t = new QTimer(win);
+                t->setObjectName("duotone_gui_paints");
+                // (one picture kept for the timer's life, made again only when the size changes:
+                // a new one each paint was ~25 MB at 60 a second)
+                QObject::connect(t, &QTimer::timeout, win, [win, in, w, h, dpr, img = QImage()]() mutable {
+                    if (!win->panel) return;
+                    const QSize size = w > 0 && h > 0 ? QSize(w, h) : win->panel->size();
+                    const QSize pixels(int(std::ceil(size.width() * dpr)), int(std::ceil(size.height() * dpr)));
+                    if (img.size() != pixels)
+                    {
+                        img = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+                        img.setDevicePixelRatio(dpr);
+                    }
+                    img.fill(Qt::transparent);
+                    QPainter p(&img);
+                    in->appShell.paint(p, size.width(), size.height());
+                });
+                t->start(1000 / hz);
+            }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "paint_check")
+        {
+            // tests (tools/debug/paint_lock.py; Duotone docs/EMULATOR_UI.md "Painting off the lock"):
+            // the overlays as a w x h window at pixel ratio dpr, painted directly and through a
+            // PaintRecord (as the window's paint draws them off the lock), and directly again:
+            // differ = pixels where the record's picture isn't the direct one (by up to worst in a
+            // channel); moving = pixels where the two direct ones differ (an animation: no verdict).
+            // path: the three pictures saved there as <path>-direct.png / -recorded.png / -again.png.
+            const int w = c["w"].toInt(1280), h = c["h"].toInt(720);
+            const qreal dpr = std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0);
+            const AppShell::PaintCheck pc = inst->appShell.paintCheck(w, h, dpr);
+            const ImageDiff recorded = ImageDiff::Of(pc.direct, pc.recorded);
+            const ImageDiff moving = ImageDiff::Of(pc.direct, pc.again);
+            if (const QString path = c["path"].toString(); !path.isEmpty())
+            {
+                pc.direct.save(path + "-direct.png");
+                pc.recorded.save(path + "-recorded.png");
+                pc.again.save(path + "-again.png");
+            }
+            req->reply.set_value(answer({{"differ", recorded.pixels}, {"worst", recorded.worst}, {"moving", moving.pixels}, {"steps", pc.steps}}));
         }
         else if (cmd == "object_shaders")   // tests: our shaders on the game's effects on / off (off: the DS's look)
         {

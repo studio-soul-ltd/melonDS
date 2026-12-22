@@ -42,6 +42,7 @@ set(SOURCES_QT_SDL
     CoopPage.cpp
     MenuScreens.cpp
     MenuPictures.cpp
+    PaintRecord.cpp
     MenuXMenu.cpp
     MenuDebugCorner.cpp
     MenuBag.cpp
@@ -537,6 +538,17 @@ if (NOT ANDROID)
     target_include_directories(duotone-pictures-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-pictures-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # a paint kept as steps and played later (tests/PaintRecordTests.cpp: PaintRecord.cpp alone,
+    # QtGui; Duotone: make emulator-paintrecord-test)
+    add_executable(duotone-paintrecord-tests EXCLUDE_FROM_ALL tests/PaintRecordTests.cpp PaintRecord.cpp)
+    target_include_directories(duotone-paintrecord-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-paintrecord-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # ... and the same under ThreadSanitizer (its two-thread test: no data race in our code)
+    add_executable(duotone-paintrecord-tests-tsan EXCLUDE_FROM_ALL tests/PaintRecordTests.cpp PaintRecord.cpp)
+    target_include_directories(duotone-paintrecord-tests-tsan PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(duotone-paintrecord-tests-tsan PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),

@@ -32,6 +32,7 @@
 #include "TouchControls.h"
 #include "TouchFrame.h"
 #include "AppShell.h"
+#include "WindowDevice.h"
 #include "MenuOptions.h"
 #include "MenuTownMap.h"
 
@@ -64,7 +65,7 @@ void MenuPokedexCryResult(bool ok);
 
 void AppShell::forgetGame()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
@@ -116,7 +117,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         const char* hold = getenv("IRON_ABILITY_HOLD");
         battle.holdAbilityTabs(hold && hold[0] == '1');
         GameData::Open(romDir);   // the game data reader's tables for every screen (GameData.h)
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         // the areas seen belong to the save: route_dex_seen.txt for the first window's slot 1, else
         // route_dex_seen.slot<n>.2.txt etc. (SaveSelect.h)
         routeDex.setSaveFile(romDir + "/route_dex_seen" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
@@ -134,7 +135,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (const uint32_t gen = duo_data_generation(); gen != dataGeneration)
     {
         // the reader's tables were (re)loaded: the route Pokedex's areas and encounters come from them
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         dataGeneration = gen;
         routeDex.sync();
     }
@@ -145,7 +146,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // (its play bits, its level cap: the screens' cap line, card zds40j8i; its run loot's
         // handshakes: RunLink::forgetGame)
         const bool booted = appSignal.update(nds);
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         if (booted) { forgetPlayBits(); coop.forgetGame(); runs.forgetGame(); }
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
@@ -192,7 +193,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             coopPage.pasteLater = [this]() {
                 QMetaObject::invokeMethod(qApp, [this]() {
                     const QString text = QGuiApplication::clipboard()->text();
-                    std::lock_guard<std::mutex> lock(mutex);
+                    std::lock_guard<ShellMutex> lock(mutex);
                     coopPage.paste(text);
                     stateVersion++;
                 }, Qt::QueuedConnection);
@@ -251,7 +252,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // asks through story variables; the effect goes on the trainer's sprite
     FieldPlace::View given;
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         given = viewGiven;
     }
     IronLeave::Frame(nds, onMap ? routeDex.playerState(nds) : 0, onMap, given);
@@ -281,7 +282,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // a battle shared with the partner, the engine's numbers, effects, Bianca's demo, the sprites
     const QString waitLine = battle.readShared(nds, s, opening);
     if (nds->GetNDSSaveLength() > 0x19421) rosaSave = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the cards' colours)
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     facts.rosa = rosaSave;
     coopWait.update(waitLine);   // (its card: shown, line, timers, under the lock)
     battle.storeSprites(s);   // (the sprites a hold can credit; the hold's card)
@@ -568,7 +569,7 @@ void AppShell::writeViewMailbox(NDS* nds)
     if (viewMailbox && !valid(viewMailbox))
     {
         viewMailbox = 0;
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         viewGiven = {};   // (lost: a reset or another ROM; the game widens to 16:9 until it's found again)
     }
     if (!viewMailbox)
@@ -578,11 +579,11 @@ void AppShell::writeViewMailbox(NDS* nds)
         u32 size = nds->MainRAMMask + 1;
         for (u32 o = 0; o + View::Size <= size; o += 4)
             if (valid(0x02000000 + o)) { viewMailbox = 0x02000000 + o; break; }
-        if (!viewMailbox) { std::lock_guard<std::mutex> lock(mutex); viewGiven = {}; return; }   // (none: the game widens to 16:9)
+        if (!viewMailbox) { std::lock_guard<ShellMutex> lock(mutex); viewGiven = {}; return; }   // (none: the game widens to 16:9)
     }
     float top, bottom;
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         top = topAspectShown;
         bottom = bottomAspectShown;
     }
@@ -598,7 +599,7 @@ void AppShell::writeViewMailbox(NDS* nds)
     // battle buttons and the controls fill the lower half)
     bool inBattle;
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         inBattle = facts.inBattle || facts.battleLoaded;
     }
     u32 focus = (top > 0 && top < 4.f / 3.f && !inBattle) ? fixed(0.40f) : 0u;
@@ -607,10 +608,10 @@ void AppShell::writeViewMailbox(NDS* nds)
     // signed, - = left) so the player stands in the middle of the space left of our list. Written
     // only when the mailbox says it has the field (size = the whole layout, widescreen.cpp since
     // 2026-12-03): an older ROM's mailbox ends at panX, and the word there isn't ours
-    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<std::mutex> lock(mutex); viewGiven = {top, 0}; menus.setAppliedPan(0); return; }
+    if (Rd32(nds, viewMailbox + View::OffSize) != View::Size) { std::lock_guard<ShellMutex> lock(mutex); viewGiven = {top, 0}; menus.setAppliedPan(0); return; }
     float pan = 0;
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         pan = inBattle || top <= 0 || top < 4.f / 3.f ? 0.f : menus.fieldPan();
         viewGiven = {top, pan};
         menus.setAppliedPan(pan);
@@ -621,20 +622,20 @@ void AppShell::writeViewMailbox(NDS* nds)
 
 void AppShell::toggleTraining()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     roundMenu.close();
     training.requestToggle();
 }
 
 void AppShell::forgetPlace(const std::string& name)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     routeDex.forget(name);
 }
 
 void AppShell::toggleRouteDex()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     roundMenu.close();
     if (menus.localShown()) { menus.closeLocal(); stateVersion++; return; }   // (P again closes our page)
     routeDex.requestToggle();
@@ -642,7 +643,7 @@ void AppShell::toggleRouteDex()
 
 void AppShell::openTownMap(bool fly)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     roundMenu.close();
     if (menus.localShown()) { menus.closeLocal(); stateVersion++; return; }
     townMapReq = fly ? 2 : 1;
@@ -650,7 +651,7 @@ void AppShell::openTownMap(bool fly)
 
 void AppShell::toggleTestBattles()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     if (facts.inBattle && tests.fighting()) { endTestBattle(); return; }   // in a test battle: end it
     if (tests.isOpen()) tests.close();
     else
@@ -664,7 +665,7 @@ void AppShell::toggleTestBattles()
 
 void AppShell::toggleMenu()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     if (!facts.field || training.active()) return;
     // on the map the feature menu is folded into the X menu (2026-12-02, docs/MENUS.md "The
     // fold"): M opens it (closes it when it's up); in battle the round button's menu as before
@@ -891,7 +892,7 @@ using PanelStyle::PhoneCard;   // (the full-window panels on a phone: PanelStyle
 // want the D-pad as it is), or anything else (menus, battles: a held direction repeats in real time)
 AppShell::MoveCtx AppShell::moveContext(NDS* nds)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
     // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
@@ -909,7 +910,7 @@ AppShell::MoveCtx AppShell::moveContext(NDS* nds)
 
 AppShell::FieldInfo AppShell::fieldInfo(NDS* nds)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     FieldInfo f;
     f.field = facts.field;
     f.battle = facts.inBattle;
@@ -932,14 +933,14 @@ AppShell::FieldInfo AppShell::fieldInfo(NDS* nds)
 
 QString AppShell::biancaControl(const QJsonObject& c)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     if (c.contains("champion_any")) battle.championDemo().setAnyBattle(c["champion_any"].toBool());
     return story.deckControl(c);
 }
 
 QString AppShell::beatenControl(const QJsonObject& c)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return story.beatenControl(c);
 }
 
@@ -958,7 +959,7 @@ AppShell::AppShell()
 
 QJsonObject AppShell::controlState(NDS* nds)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     QJsonObject o;
     o["battle"] = facts.inBattle;
     o["field"] = facts.field;
@@ -1066,6 +1067,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     }
     o["game_menu"] = textUI.gameMenuState();   // the game's menu window (tests: bianca_scene.py, first frame hidden)
     o["overlay_ms"] = overlayTiming();   // the OpenGL view's panel rebuilds (sums, n; noteOverlay)
+    o["shell_lock"] = lockTiming();   // the emulator's waits for the lock, the window's recorded paints (sums; ShellLock.h)
     o["popups"] = textUI.popupsState();   // the field popups (FieldPopups.h; tools/debug/field_popups.py)
     o["affix_screen"] = affixScreens.state();   // Engine 9: the summary / party affix screens
     {
@@ -1120,7 +1122,7 @@ QJsonObject AppShell::controlState(NDS* nds)
 
 QString AppShell::controlCoop(const QJsonObject& c)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     const QString action = c["action"].toString();
     std::string address, name;
     coopConfig(address, name);
@@ -1225,7 +1227,7 @@ void AppShell::captureFrames()
 
 void AppShell::noteFrames(bool ok, int frames, const std::string& dir)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     const bool video = dir.size() > 4 && dir.compare(dir.size() - 4, 4, ".mp4") == 0;   // a recording (F9)
     reportNote.show(video ? QString("Video saved (%1 s)").arg(frames / 30.0, 0, 'f', 1)
                           : ok ? QString("Saved %1 frames").arg(frames) : QString("Couldn't save the frames"), ok, 4000);
@@ -1236,14 +1238,14 @@ bool AppShell::typeKey(const QString& text, int qtKey)
 {
     if (qtKey == Qt::Key_F11)   // save a debug report (IronDebug.h)
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         saveReport("the player pressed F11");
         return true;
     }
 #ifndef IRON_RELEASE   // (the player build: no recording or frame capture; F11's report stays)
     if (qtKey == Qt::Key_F9)   // start / stop a video recording (IronControl::ToggleRecording)
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         IronControl::ToggleRecording();
         reportNote.show("Recording video: F9 again to stop", true, 2500);
         stateVersion++;
@@ -1251,12 +1253,12 @@ bool AppShell::typeKey(const QString& text, int qtKey)
     }
     if (qtKey == Qt::Key_F10)   // capture the next 2 s of frames (IronControl::Capture)
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<ShellMutex> lock(mutex);
         captureFrames();
         return true;
     }
 #endif
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     took.key.clear();
     // An every-tap screen or a cover ends the walk for every key (D1, D12) but doesn't take it: a
     // key no screen uses must still reach the emulator, where the keyboard plays the DS buttons
@@ -1269,7 +1271,7 @@ bool AppShell::typeKey(const QString& text, int qtKey)
 
 bool AppShell::takeTouchScreenClose()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     bool r = touchCloseReq;
     touchCloseReq = false;
     return r;
@@ -1277,7 +1279,7 @@ bool AppShell::takeTouchScreenClose()
 
 bool AppShell::takeTouchScreenToggle()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     bool r = touchToggleReq;
     touchToggleReq = false;
     return r;
@@ -1290,7 +1292,7 @@ void AppShell::watchMenuKey(u32 mask)
     // more later (the IRONMENU ask comes after the game has set up its menu's white band and dim):
     // hide them from the next frame on so the band never shows (frame() keeps them hidden until
     // fieldMenuUp(), or 30 frames if no menu of ours comes)
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     const bool xDown = !(mask & (1u << 10));
     static const bool off = qEnvironmentVariableIsSet("IRON_NO_MENU_PREHIDE");   // (tests: the flash back)
     if (!off && xDown && !xWasDown && facts.field && !facts.fieldEvent && menus.wantsX() && !menus.shown())
@@ -1300,7 +1302,7 @@ void AppShell::watchMenuKey(u32 mask)
 
 void AppShell::gamepad(NDS* nds, u32& mask)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     if ((mask & 0xFFF) != 0xFFF) took.buttons.clear();   // (a button held: who takes it, if a screen does)
     // Skip the title off (Settings page): L + R held while the game starts, which the game's own
     // check (src/code/save/quick_continue.cpp) reads as "show the title" (it checks at ~4 s)
@@ -1365,7 +1367,7 @@ bool AppShell::coverUp() const
 
 bool AppShell::wantsPoint(int x, int y)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return walk([&](AppScreen& s) { return s.wantsPoint(QPoint(x, y)); }).end == WalkEnd::Taken;
 }
 
@@ -1374,13 +1376,13 @@ bool AppShell::wantsPoint(int x, int y)
 // or cover ends it: A through the battle's closing or a message, else the text box's message
 bool AppShell::tapAnywhere()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
 }
 
 bool AppShell::turbo()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->wantsTurbo(); })   // (the list's, hidden or not)
         || controlTurbo;
 }
@@ -1396,7 +1398,7 @@ void AppShell::endTestBattle()
 
 bool AppShell::hidesControls()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     // the list's: the covers played by touch, a phone's Menus and summary, the pages, the phone
     // menu's card, a choice screen, the battle (its affix card, sideways on a phone)
     for (const AppScreen* s : screens)
@@ -1406,32 +1408,32 @@ bool AppShell::hidesControls()
 
 bool AppShell::starterOpening()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return textUI.starterOpening();
 }
 
 bool AppShell::selectionScreen()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return !facts.inBattle && !training.active() && textUI.selectionScreen();
 }
 
 bool AppShell::trainingOpen()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible() && s->takesEveryFinger(); });
 }
 
 void AppShell::trainingTouch(const std::vector<std::pair<int, QPointF>>& points)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     for (auto it = screens.rbegin(); it != screens.rend(); ++it)   // (front to back: the front-most takes them)
         if ((*it)->visible() && (*it)->takesEveryFinger()) { (*it)->fingers(points); return; }
 }
 
 bool AppShell::menuShown()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     return battle.menuUp();
 }
 
@@ -1480,7 +1482,7 @@ QJsonObject AppShell::overlayTiming()
 
 QRect AppShell::pictureChanges(int w, int h)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     battle.holdTick();
     if (bannerClock.isValid())   // the editor's banner slides in / out
     {
@@ -1512,23 +1514,23 @@ void AppShell::paintPicture(QPainter& p, int winW, int winH, bool part)
     // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the rim's here)
     FieldPopups::SetPartialPaint(part);
     if (!part) MenuStyle::SelectionRecordBegin(p.device());
-    paint(p, winW, winH);
+    paintWindow(p, winW, winH);   // (the emulator thread's own paint: directly, PaintRecord.h isn't needed)
     const QRect rim = part ? QRect() : MenuStyle::SelectionRecordEnd();
     FieldPopups::SetPartialPaint(false);
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     if (!part) selRect = rim;
     picturePainted = pictureSeen;
 }
 
 void AppShell::drag(int x, int y)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     if (pressOwner) pressOwner->drag(QPoint(x, y));   // the screen that took the press gets the drag
 }
 
 void AppShell::release(int x, int y)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     if (AppScreen* o = pressOwner)   // the screen that took the press gets the release (-1, -1 = the finger vanished)
     {
         pressOwner = nullptr;
@@ -1538,7 +1540,7 @@ void AppShell::release(int x, int y)
 
 void AppShell::wheel(int steps)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     took.wheel.clear();
     // an every-tap screen takes every wheel step (D1, D12): stopped counts as taken here
     const Walked w = walk([&](AppScreen& s) { return s.wheel(steps); });
@@ -1547,7 +1549,7 @@ void AppShell::wheel(int steps)
 
 int AppShell::takeOverlayRequest()
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     int r = overlayRequest;
     overlayRequest = 0;
     return r;
@@ -1555,7 +1557,7 @@ int AppShell::takeOverlayRequest()
 
 bool AppShell::key(int digit)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     // 1-9: a row of the game's menu (the text box), a button in battle; an every-tap screen or a
     // cover in front: the digit is nobody's (D1, D12)
     return walk([&](AppScreen& s) { return s.numberKey(digit); }).end == WalkEnd::Taken;
@@ -1563,7 +1565,7 @@ bool AppShell::key(int digit)
 
 bool AppShell::click(int x, int y)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     battle.noteTap();   // (a Bag / Pokemon panel it opens shows no highlight until a press)
     pressOwner = nullptr;          // (a new press: whoever had the last one lets go)
     took.press.clear();
@@ -1763,7 +1765,7 @@ void AppShell::paintEditorBanner(QPainter& p, int winW, int winH)
 // or its top screen (a misplaced name tag).
 void AppShell::paintAs(QPainter& p, int w, int h, const std::optional<QTransform>& top, AppAudience who)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     PictureScope scope(*this, AppPicture::Recording, who, true);
     // (the scope puts the window's back; none = no window transform left for a screen that reads it
     // without asking topScreenShown)
@@ -1774,9 +1776,52 @@ void AppShell::paintAs(QPainter& p, int w, int h, const std::optional<QTransform
 
 void AppShell::paintShot(QPainter& p, int w, int h, AppAudience who)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     PictureScope scope(*this, AppPicture::Shot, who, true);
     paintLocked(p, w, h);
+}
+
+AppShell::PaintCheck AppShell::paintCheck(int w, int h, qreal dpr)
+{
+    const auto picture = [&] {
+        QImage i(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)), QImage::Format_ARGB32_Premultiplied);
+        i.setDevicePixelRatio(dpr);
+        i.fill(QColor(0, 0, 0));
+        return i;
+    };
+    // (the rim stands still while the pictures are made, whatever way this returns)
+    struct StillRim
+    {
+        MenuStyle::SelectionLook& look = MenuStyle::Selection();
+        const bool was = look.animated;
+        StillRim() { look.animated = false; }
+        ~StillRim() { look.animated = was; }
+    };
+    PaintCheck out{picture(), picture(), picture()};
+    std::lock_guard<ShellMutex> lock(mutex);
+    PictureScope scope(*this, AppPicture::Shot, AppAudience::Player, true);
+    const StillRim still;
+    const auto paintInto = [&](QImage& img, const auto& paint) {
+        WindowDevice window(img, w, h);
+        QPainter p(&window);
+        paint(p);
+    };
+    const auto direct = [&](QPainter& p) { paintLocked(p, w, h); };
+    for (int i = 0; i < 2; i++)
+    {
+        QImage warm = picture();
+        paintInto(warm, direct);
+    }
+    paintInto(out.direct, direct);
+    PaintRecord rec;
+    paintInto(out.recorded, [&](QPainter& p) {
+        paintLocked(rec.begin(p), w, h);
+        rec.end();
+        rec.replay(p);
+    });
+    paintInto(out.again, direct);
+    out.steps = rec.steps();
+    return out;
 }
 
 AppShell::PictureScope::PictureScope(AppShell& shell, AppPicture picture, AppAudience audience, bool hits)
@@ -1802,7 +1847,7 @@ AppShell::PictureScope::~PictureScope()
 
 void AppShell::paintTouchPicture(QPainter& p, const QRectF& r, AppAudience who)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     PictureScope scope(*this, picture, who, false);   // (paintsNow: a private screen's backdrop stays out of a video too)
     for (AppScreen* s : screens)
         if (paintsNow(*s)) s->paintTouchPicture(p, r);
@@ -1810,7 +1855,7 @@ void AppShell::paintTouchPicture(QPainter& p, const QRectF& r, AppAudience who)
 
 void AppShell::setDsLayout(const AppDsLayout& l)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<ShellMutex> lock(mutex);
     std::vector<bool> was;
     was.reserve(screens.size());
     for (const AppScreen* s : screens) was.push_back(s->visible());
@@ -1820,10 +1865,52 @@ void AppShell::setDsLayout(const AppDsLayout& l)
         if (screens[i]->visible() != was[i]) { stateVersion++; break; }
 }
 
+// The window from the GUI thread: recorded under the lock, drawn without it. The record holds
+// copies of what the screens draw (Qt's shared values: shapes, pens, pictures, words), so the
+// drawing reads nothing of the shell's; everything the paint writes (the tap areas, where the
+// panels were painted, paintWin) is written while recording, under the lock, as before.
 void AppShell::paint(QPainter& p, int winW, int winH)
 {
-    std::lock_guard<std::mutex> lock(mutex);
+    QElapsedTimer t;
+    t.start();
+    // IRON_PAINT_LOCKED=1: the whole paint under the lock, as before 2026-12-21 (the A/B check:
+    // tools/debug/paint_lock.py --measure)
+    static const bool locked = getenv("IRON_PAINT_LOCKED") != nullptr;
+    if (locked)
+    {
+        paintWindow(p, winW, winH);
+        paintMeter.holdNs.fetch_add(t.nsecsElapsed(), std::memory_order_relaxed);
+        paintMeter.paints.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    {
+        std::lock_guard<ShellMutex> lock(mutex);
+        paintLocked(windowRecord.begin(p), winW, winH);
+        windowRecord.end();
+    }
+    const qint64 held = t.nsecsElapsed();
+    windowRecord.replay(p);
+    paintMeter.steps.fetch_add(windowRecord.steps(), std::memory_order_relaxed);
+    windowRecord.clear();   // (the values go now, not at the next paint: an image the emulator changes meanwhile needn't be copied)
+    paintMeter.holdNs.fetch_add(held, std::memory_order_relaxed);
+    paintMeter.drawNs.fetch_add(t.nsecsElapsed() - held, std::memory_order_relaxed);
+    paintMeter.paints.fetch_add(1, std::memory_order_relaxed);
+}
+
+void AppShell::paintWindow(QPainter& p, int winW, int winH)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
     paintLocked(p, winW, winH);
+}
+
+QJsonObject AppShell::lockTiming() const
+{
+    const ShellMutex::Waits w = mutex.meteredWaits();
+    return QJsonObject{{"emu_waits", double(w.count)}, {"emu_wait_ms", w.ms},
+                       {"paints", double(paintMeter.paints.load(std::memory_order_relaxed))},
+                       {"hold_ms", paintMeter.holdNs.load(std::memory_order_relaxed) / 1e6},
+                       {"draw_ms", paintMeter.drawNs.load(std::memory_order_relaxed) / 1e6},
+                       {"steps", double(paintMeter.steps.load(std::memory_order_relaxed))}};
 }
 
 void AppShell::paintLocked(QPainter& p, int winW, int winH)
