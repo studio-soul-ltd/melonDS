@@ -121,7 +121,8 @@ const PresetWords PresetText[3] = {
 // The Pocket Dimension's row, and the explanation box's sentence for it when on
 const char* const PocketName = "Pocket Dimension";
 const char* const PocketNote = "Unfinished. You can't change it later.";
-const char* const PocketLine = "Caught Pokémon go to an island of their own instead of the PC's boxes.";
+const char* const PocketNoteUpright = "Unfinished. Locked at Start.";
+const char* const PocketLine = "Caught Pokémon live on an island, not in the PC.";
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
@@ -264,6 +265,7 @@ bool NewGameSetup::SaveRecordSettings(const unsigned char* d, size_t size, u16& 
     u32 v;
     std::memcpy(&v, record, 4);
     bits = u16(v);
+    // (the game's rule, for a save it hasn't loaded: save_block.cpp pocketOn; keep them the same)
     if (duo_save_record(d, size, 3, nullptr, 0, nullptr) > 0) bits |= PocketOn;
     return true;
 }
@@ -577,7 +579,8 @@ void NewGameSetup::move(int dx, int dy)
     else if (area == AreaPocket)
     {
         if (dx < 0) area = AreaPresets;
-        else if (dy < 0) { area = custom ? AreaRows : AreaPresets; row = Features - 1; }
+        else if (dy < 0 && custom) { area = AreaRows; row = Features - 1; }
+        else if (dy < 0) { area = AreaMode; modeRow = modeRows() - 1; }   // (as Down from there comes here)
         else area = AreaStart;
     }
     else   // Start
@@ -905,7 +908,8 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
     p.restore();
     // (upright, a start other than the story: only its line fits)
     const QString exText = upright && mode != ModeStory ? QString::fromUtf8(ModeText[mode].line) : explanation();
-    Text(p, ex.adjusted(14 * s, 12 * s, -14 * s, -10 * s), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, exText,
+    const QRectF exIn = upright ? ex.adjusted(14 * s, 7 * s, -14 * s, -10 * s) : ex.adjusted(14 * s, 12 * s, -14 * s, -10 * s);   // (upright: four whole lines)
+    Text(p, exIn, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, exText,
          upright ? 12 : 14, s, Duo::Dim);
     startRect = upright ? QRectF(lx, listCard.bottom() - 20 * s - startH, lw, startH)
                         : QRectF(listCard.right() - 22 * s - 170 * s, listCard.bottom() - 20 * s - startH, 170 * s, startH);
@@ -932,7 +936,7 @@ void NewGameSetup::paintPocketRow(QPainter& p, const QRectF& r)
     Text(p, QRectF(words.x(), words.y(), words.width(), nameH), Qt::AlignLeft | Qt::AlignVCenter, PocketName,
          upright ? 14 : 19, s, pocket ? Duo::Text : Duo::Dim);
     Text(p, QRectF(words.x(), words.y() + nameH, words.width(), words.height() - nameH), Qt::AlignLeft | Qt::AlignVCenter,
-         PocketNote, upright ? 10 : 13, s, Duo::Dim);
+         upright ? PocketNoteUpright : PocketNote, upright ? 10 : 13, s, Duo::Dim);
     p.save();
     p.setPen(QPen(Duo::Amber, std::max<qreal>(1.5, 1.5 * s)));
     p.setBrush(Qt::NoBrush);

@@ -382,7 +382,8 @@ SaveInfo SaveSelect::Read(const std::string& path, int slot)
     info.exists = true;
     info.saved = QFileInfo(f).lastModified();
     if (!f.open(QIODevice::ReadOnly)) return info;
-    QByteArray d = f.read(SaveSize);
+    const QByteArray file = f.readAll();   // (our save block lies past the main save's copies)
+    QByteArray d = file.left(SaveSize);
     if (d.size() < SaveSize) return info;
 
     u16 name[8];
@@ -399,7 +400,7 @@ SaveInfo SaveSelect::Read(const std::string& path, int slot)
     info.badges = (u8)d[MiscOfs + 4];
     // the new-game settings: record 2 of our save block (Engine 12), else its mirror, variable 0x4066
     u16 recordBits = 0;
-    info.settings = NewGameSetup::SaveRecordSettings((const unsigned char*)d.constData(), size_t(d.size()), recordBits)
+    info.settings = NewGameSetup::SaveRecordSettings((const unsigned char*)file.constData(), size_t(file.size()), recordBits)
                         ? recordBits : Rd16(d, NewGameSetup::SaveEventWork + NewGameSetup::VarOffset);
     info.caught = PopCount(d, DexOfs + 8, DexBytes);
     QByteArray seen(DexBytes, 0);
@@ -497,6 +498,9 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
                 sel = i;
                 repaint();
                 snap().save(shot + QString("-%1.png").arg(i + 1));
+                if (saves[i].exists)   // (its Settings line in words: a test can't read a picture)
+                    fprintf(stderr, "Duotone: save screen, slot %d: %s\n", i + 1,
+                            NewGameSetup::Describe(u16(saves[i].settings), true).toUtf8().constData());
             }
             sel = keep;
             confirming = saves[sel].exists;
