@@ -122,6 +122,7 @@ class MenuRouteDex : public Menu
         int trainers = 0, beaten = 0;
         std::vector<int> kinds;            // the species the player may know of, in card order
         int caught = 0, seen = 0, fresh = 0;
+        RouteDexTier::DungeonLevels levels;   // a dungeon's, for this party (its strong ones: the strip)
         bool wild() const { for (const auto& g : groups) if (!g.empty()) return true; return false; }
     };
     struct Spot   // a place of the map
@@ -166,12 +167,13 @@ public:
         const int season = RouteDex::Season();
         // the party tier (the engine's rule, PartyTierView.h): the odds and tier-only cards follow it
         tierView.update(r.nds, ps);
+        const int strongest = rd.strongest(r.nds);   // (a dungeon's strong ones follow it)
         const bool changed = caught != dexCaught || seen != dexSeen || beaten != beatenNow || fl != flagsNow || rd.curZone != zoneNow
                              || rd.visited.size() != visitedCount || rd.seen.size() != seenCount || season != seasonNow || source != dexSource
-                             || rom != builtRom || tierView.now() != tierNow;
+                             || rom != builtRom || tierView.now() != tierNow || strongest != strongestNow;
         if (!changed && built) return true;
         dexCaught = caught; dexSeen = seen; beatenNow = beaten; flagsNow = fl; zoneNow = rd.curZone; seasonNow = season; dexSource = source;
-        tierNow = tierView.now();
+        tierNow = tierView.now(); strongestNow = strongest;
         visitedCount = rd.visited.size(); seenCount = rd.seen.size();
         build(rd);
         if (hostNow) hostNow->redraw();
@@ -524,9 +526,11 @@ private:
         a.place = place;
         auto pf = rd.placeFiles.find(place);
         if (pf == rd.placeFiles.end()) return a;
+        std::vector<RouteDex::Entry> written;
         for (int f : pf->second)
             for (const RouteDex::Entry& e : rd.entriesFor(f))
             {
+                written.push_back(e);
                 std::vector<Card>& g = a.groups[GroupOf[e.method]];
                 bool dup = false;
                 for (Card& o : g)
@@ -542,7 +546,8 @@ private:
         // at the party's tier: the place's level rule (a dungeon's step up; RouteDexTier.h), its
         // tier-only species after the place's own cards on grass / cave floor and surfing (Q3: they
         // come there, never fishing or the patches), locked until the party's tier reaches them
-        for (int g : {int(GGrass), int(GSurf), int(GFish)}) RouteDexTier::LevelsAtTier(a.groups[g], w);
+        for (int g = 0; g < GroupCount; g++) RouteDexTier::LevelsAtTier(a.groups[g], w, g == GShaking);
+        a.levels = RouteDexTier::LevelsIn(w, written);
         for (int g : {int(GGrass), int(GSurf)})
             if (!a.groups[g].empty()) RouteDexTier::AddTierOnly(a.groups[g], g == GGrass ? 0 : 3, w);
         // the shaking grass shows once every overworld trainer of the place is beaten
@@ -573,7 +578,7 @@ private:
         here = -1;
         // which seen places hold each species (what the player may know: locked shaking grass left out)
         inPlaces.clear();
-        wilds.reset(tierNow.tier);   // (asked again: the tier may have changed)
+        wilds.reset(tierNow.tier, strongestNow);   // (asked again: the tier or the party may have changed)
         std::map<std::string, Area> areas;
         for (const std::string& s : rd.seen)
             if (rd.placeFiles.count(s)) areas[s] = areaOf(rd, s, wildOf(rd, s, -1));
@@ -1327,9 +1332,12 @@ private:
                         .arg(s->cave && group == GGrass ? "on the cave floor" : s->cave && group == GShaking ? "in the dust clouds" : where[group])
                         .arg(sum.levels())
                         .arg(missing ? QString("%1 not caught yet").arg(missing) : QString("all caught"));
-            // a dungeon's strong ones (the levels the cards can't show: the party's strongest + the step)
+            // a dungeon's strong ones (the levels the ordinary cards can't show: they follow the party)
             if (s->dungeon && group != GShaking && s->wild.strongOf > 0)
-                strip += QString(" · %1: your best Lv + %2").arg(s->wild.strongWords()).arg(s->wild.strongStep);
+            {
+                strip += QString(" · %1").arg(s->wild.strongWords());
+                if (const QString lv = a.levels.strongLevels(); !lv.isEmpty()) strip += QString(": Lv %1").arg(lv);
+            }
         }
         if (!c.phone)
         {
@@ -1516,6 +1524,7 @@ private:
     RouteDexTier::WildAsker wilds;     // the engine's answers per (zone, file), at tierNow (reset by build())
     PartyTierView tierView;             // (emulator thread) the party tier, the engine's rule
     PartyTierView::Now tierNow;         // ... as the model was built
+    int strongestNow = 0;               // the party's strongest (RouteDex::strongest) as the model was built
     int here = -1;
     std::string lastHere;
     bool built = false;

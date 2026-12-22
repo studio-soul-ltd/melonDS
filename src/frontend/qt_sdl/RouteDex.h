@@ -59,6 +59,13 @@ public:
     // a first visit with Pokemon not seen in other areas (once per visit): the place banner's
     // NEW tier (PlaceBanner.h) takes it; false = nothing new since the last call
     bool takeFresh(int& count, std::string& place) { if (freshCount <= 0) return false; count = freshCount; place = toastTitle; freshCount = 0; return true; }
+    // The game's level cap now (GameFacts::levelCap: 100 = none, 0 = not known), every frame
+    void setLevelCap(int cap) { levelCap = cap; }
+    // The party's strongest as a dungeon's strong wild Pokemon measure it (the engine's
+    // duo_party_strongest: at most the level cap); 0 = no party read, or the cap not known yet
+    int strongest(melonDS::NDS* nds) const;
+    // What a zone's encounter file writes this season (levels as written)
+    std::vector<Entry> wildIn(int zone) const { auto it = zones.find(zone); return it == zones.end() ? std::vector<Entry>() : entriesFor(it->second.encFile); }
     // The place banner's reminder on every visit (PlaceBanner.h, 2026-12-03): the place's wild
     // kinds this season (shaking grass left out while the place's trainers aren't all beaten, as
     // the route Pokedex), how many of them the Pokedex has seen / caught (our record 1, else the
@@ -135,6 +142,7 @@ private:
     melonDS::u32 mailbox = 0;    // address of the IRONZONE mailbox (0 = not found yet)
     int scanDelay = 0;
     int curZone = -1;
+    int levelCap = 0;            // setLevelCap
 
     bool toggleReq = false, openReq = false;
     void askPage();   // the page asked for (openReq), the toast gone

@@ -221,6 +221,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // Engine 9: a Pokemon's affixes on the summary and party screens (AffixScreens.h)
         affixScreens.load(romDir);
         facts.levelCap = coop.gameLevelCap();
+        routeDex.setLevelCap(facts.levelCap);
         if (affixScreens.update(nds, facts.inBattle || facts.battleLoaded, routeDex.playerState(nds),
                                 !(facts.gameSettings & NewGameSetup::NoLevelCap), facts.levelCap,
                                 !(facts.gameSettings & NewGameSetup::NoAffixes)))

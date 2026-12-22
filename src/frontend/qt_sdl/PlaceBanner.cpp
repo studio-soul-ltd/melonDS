@@ -25,6 +25,7 @@
 #include "PokeSprite.h"
 #include "TouchControls.h"
 #include "RouteDex.h"
+#include "RouteDexTier.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -256,17 +257,14 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
         if (!pr.known) continue;
         if (QString::fromStdString(PlaceOf(pr.zone)) == s.name) { s.partner = QString::fromStdString(pr.name); break; }
     }
-    // a dungeon's wild levels (this season, else all): its wild table's E lines (the game data reader)
-    if (const int file = duo_data_zone_encounters(u16(zone)); file >= 0)
+    // a dungeon's wild levels: those this party meets now (its tier, its strongest), the engine's
+    // as the route Pokedex shows them (RouteDexTier.h)
+    if (f.dex && nowNds && s.kind == KDungeon)
     {
-        std::vector<DuoEncounter> lv(duo_data_encounters(u16(file), nullptr, 0));
-        lv.resize(std::min(lv.size(), duo_data_encounters(u16(file), lv.data(), lv.size())));
-        bool seasonal = false;
-        for (const DuoEncounter& e : lv) if (e.season > 0) seasonal = true;
-        int lo = 999, hi = 0;
-        for (const DuoEncounter& e : lv)
-            if (!seasonal || e.season == s.season) { lo = std::min(lo, int(e.min_level)); hi = std::max(hi, int(e.max_level)); }
-        if (hi > 0) s.levels << (lo == hi ? QString("Wild Lv %1").arg(lo) : QString("Wild Lv %1–%2").arg(lo).arg(hi));
+        tierView.update(nowNds, f.playerState);
+        RouteDexTier::WildAsker asker;
+        asker.reset(tierView.now().tier, f.dex->strongest(nowNds));
+        s.levels = RouteDexTier::LevelsIn(asker.of({{zone, -1}}), f.dex->wildIn(zone)).chips();
     }
     // how the player is doing here (the lettering's reminder and its NEW count)
     if (f.dex && nowNds && s.kind != KDungeon)

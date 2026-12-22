@@ -57,6 +57,7 @@
 
 #include "types.h"
 #include "MenuScreens.h"
+#include "PartyTierView.h"
 #include "UnovaMap.h"
 
 namespace melonDS { class NDS; }
@@ -134,7 +135,7 @@ private:
         QString name, kindWord;
         int fresh = 0;            // the tier (0 = none)
         QString partner;          // "<name> is here"
-        QStringList levels;       // a dungeon's wild levels, a chip each ("Wild Lv 15–18")
+        QStringList levels;       // a dungeon's wild levels, a chip each ("Wild Lv 15–18", "Strong Lv 25")
         int kinds = 0, seenN = 0, caughtN = 0;   // the place's wild kinds this season, seen / caught (RouteDex::areaStats)
         bool dexRead = false;
     };
@@ -181,6 +182,7 @@ private:
     int pendingFresh = 0, pendingFrames = 0;
     std::string pendingPlace;
     melonDS::NDS* nowNds = nullptr;   // (update(): start() asks the route Pokedex)
+    PartyTierView tierView;           // the party tier (a dungeon's levels follow it)
 
     // the season card (after a quick start into a new season)
     bool seasonShown = false;
