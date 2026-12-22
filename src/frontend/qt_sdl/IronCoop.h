@@ -188,7 +188,7 @@ private:
     bool lastA = false;
     int partyCheck = 0;
     melonDS::u32 partyHash = 0;   // the party we sent last (FNV-1a)
-    int lastPeerCount = 0;        // others in the room last frame (a newcomer gets our party again)
+    int lastPeerCount = 0;        // others in the room last frame, for the debug recorder
     int waveCooldown = 0;
     void toast(const std::string& text);
     int scanCooldown = 0;
@@ -257,6 +257,7 @@ private:
     bool dungeonInside = false, dungeonFed = false;
     void dungeonGate(melonDS::NDS* nds);
     void enginePump(melonDS::NDS* nds);
+    void tellArrival();
     void startVs(melonDS::u32 battle, bool level50);   // the room's host: the VS start, sent and ours
     // what we last told the others in our `engine` message (protocol 15 `on`, 22 our level cap
     // and "level cap off"; -1 = not said), and the cap the game last published (IRONCOOP v12
