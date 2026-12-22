@@ -338,8 +338,7 @@ u32 CoopSession::findPlayerActor(NDS* nds, int tileX, int tileZ)
 // running (a battle, a screen of its own).
 u16 CoopSession::selfState(NDS* nds) const
 {
-    const u16 self = mailboxLive() ? Rd16(nds, mailbox + Coop::OffSelfBusy) : Coop::SelfBusy;
-    return self == Coop::SelfFree || self == Coop::SelfArriving ? self : Coop::SelfBusy;
+    return mailboxLive() ? Rd16(nds, mailbox + Coop::OffSelfBusy) : Coop::SelfBusy;
 }
 
 // The partner (the first other player whose position we know) into the game-side mailbox, or
