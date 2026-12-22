@@ -124,6 +124,9 @@ public:
     QJsonObject pcHead(melonDS::NDS* nds) const;
     QJsonObject pcView(melonDS::NDS* nds) const;
     QJsonObject pcChange(const QJsonObject& change);
+    // The Pocket Key's first use at a PC: the island opened for good (pcChange's open_island, on the
+    // two clocks runClock reads; kept by the next save). "" or why not. Emulator thread.
+    QString openIsland();
     // One stored Pokemon, by its member id (the Moves page's StoredHome: MovesHome.h): its record
     // as the store's view holds it (empty: closed, or no such member); its record written back
     // (the store's "set": refused for another PID; false = not written); its level-ups from work
@@ -172,9 +175,6 @@ public:
     QByteArray pcIsland() const;
     // Tests: serve = the link answers; roomCap >= 0 caps the store's room (< 0: no cap).
     void linkTest(bool serve, long long roomCap);
-    // Tests (the control port's `pocket` `island`): the island opened now, its first machine on
-    // `stat` (0-5), as the Pocket Key will (duo_pocket_island_test); "" or why not. Emulator thread.
-    QString islandTest(int stat);
     // Tests (the control port's `pocket` `badges`): the island's rules count `badges` Gym badges
     // (0-8; -1 the game's own count again), so a test can unlock a building
     // (duo_pocket_test_badges); "" or why not. Emulator thread.

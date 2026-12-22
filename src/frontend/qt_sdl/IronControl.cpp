@@ -1138,11 +1138,11 @@ namespace
 //   {do: "link", serve, room_cap}     -> {info}  the Pocket link's test switches (tools/debug/pocket_game.py):
 //                                        serve false = it answers nothing (an app that hangs);
 //                                        room_cap >= 0 caps the store's room, -1 or none = no cap
-//   {do: "island", stat}              -> {info}  the island opened now (the PC shows it: MenuPCIsland.h),
-//                                        its first machine on stat 0-5 (3 by default), as the
-//                                        Pocket Key will (tools/debug/pocket_island.py). Writes to
-//                                        the save (for good, on the wall clock): test saves only, so
-//                                        refused unless the window has its own config folder
+//   {do: "island"}                    -> {info}  the island opened now, as a PC used with the Pocket
+//                                        Key opens it (PocketKeeper::openIsland): for the tests
+//                                        that need it open with no key in the Bag, where the PC is
+//                                        a plain PC (tools/debug/pocket_island.py). Writes to the
+//                                        save: refused unless the window has its own config folder
 //                                        (IRON_CONFIG_DIR: testapp.py's test windows)
 //   {do: "play", what, times}         -> {info}  the island's clock moved on as for what the player
 //                                        did, `times` times (1 by default): what "battle" 2 min,
@@ -1195,7 +1195,7 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
     else if (what == "island")
     {
         if (qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty()) return "the island switch writes to the save: test windows only (IRON_CONFIG_DIR)";
-        const QString why = inst->pocket.islandTest(c["stat"].toInt(3));
+        const QString why = inst->pocket.openIsland();
         if (!why.isEmpty()) return "the island didn't open: " + why;
     }
     else if (what == "play")

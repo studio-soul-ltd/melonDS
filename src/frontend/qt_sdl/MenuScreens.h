@@ -270,6 +270,9 @@ public:
     virtual QJsonObject storeHead() { return {}; }
     virtual QJsonObject storeView() { return {}; }
     virtual QJsonObject storeChange(const QJsonObject& change) { (void)change; return {{"ok", false}, {"error", "no store"}}; }
+    // The Pocket Key's first use at a PC: the island opened for good (PocketKeeper::openIsland);
+    // false = not (it is open already, or no store). Emulator thread only.
+    virtual bool openStoreIsland() { return false; }
     // What covers tile `tile` of the island's land and who can clear it (PocketKeeper::obstacle:
     // duo_pocket_obstacle's JSON; empty: nothing there, or no store). Emulator thread only.
     virtual QJsonObject storeObstacle(QPoint tile) { (void)tile; return {}; }
@@ -550,6 +553,7 @@ public:
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
     QJsonObject storeChange(const QJsonObject& change) override;
+    bool openStoreIsland() override;
     QJsonObject storeObstacle(QPoint tile) override;
     QJsonObject storeFactory() override;
     QJsonObject storeMaterials() override;
