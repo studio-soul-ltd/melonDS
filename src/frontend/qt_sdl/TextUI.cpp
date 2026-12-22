@@ -1039,22 +1039,11 @@ void TextUI::hide(NDS* nds, const State& s)
                             && b.y - 1 < m.box.y + m.box.h + 1 && m.box.y - 1 < b.y + b.h + 1;
             if (!overMessage) add(b);
         }
-    // the item card's message, on its way: the place of the last message box on the map, on both
-    // of the map's message layers (Black 2 prints speech on BG1 and the "You got X!" line on BG2,
-    // in the same tiles: 1,19 30x4 at the Pokemon Center's desk, 2026-12-21)
-    // (the top screen's boxes only, forgotten with a new ROM)
+    // the item card's message, on its way: the places the game's system window ("You found X!") can
+    // open in are cut out ahead
     const bool field = !s.shop.valid && !s.shopList.valid && !s.bag.valid && !s.naming.valid && !s.intro.valid && !s.starter.valid;
-    const void* rom = nds->NDSCartSlot.GetCart() ? nds->NDSCartSlot.GetCart()->GetROM() : nullptr;
-    if (rom != fieldBoxRom) { fieldBoxRom = rom; haveFieldBox = false; }
-    for (const Message& m : s.messages)
-        if (field && !m.panel && (m.box.frm < 4) == aOnTop) { lastFieldBox = m.box; haveFieldBox = true; }
-    if (field && s.messages.empty() && !s.menu.valid && haveFieldBox && s.cardAwaits)
-        for (int bg : {FieldSpeechBg, FieldSystemBg})
-        {
-            Box b = lastFieldBox;
-            b.frm = (b.frm & ~3) | bg;
-            add(b);
-        }
+    if (field && aOnTop && s.messages.empty() && !s.menu.valid && s.cardAwaits)
+        for (int row : SystemWindowRows) add({FieldSystemBg, 1, row, 30, 4});
 }
 
 QString TextUI::signature(const State& s)

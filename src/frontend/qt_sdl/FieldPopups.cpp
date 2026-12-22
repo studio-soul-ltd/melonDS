@@ -248,6 +248,7 @@ std::vector<bool> FieldPopups::frame(NDS* nds, u32 playerState, const FrameIn& i
         card.age++;
         if (anyMessage)
         {
+            if (!card.messageSeen) card.startMs = now;   // (drawn from here on: its fade-in starts now)
             card.messageSeen = true;
             card.quiet = 0;
             if (card.kind < 0)
