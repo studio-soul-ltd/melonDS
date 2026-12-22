@@ -539,6 +539,14 @@ void CoopSession::battleStarts(NDS* nds)
             u16 t1 = Rd16(nds, mailbox + Coop::OffOutTrainer);
             if (n > 0) coop_send_engine_start(client, out, trainer ? 1 : 0, &ram[at & nds->MainRAMMask], n, trainer ? t1 : 0, 0);
             IronEngine::SetShared(nds, out, true, 0, true, partnerInfo());
+            // Our game counted them in some frames ago: nobody here by now means they have just left, or
+            // a connection dropped (theirs, or ours). Later changes are enginePump's.
+            if (coop_peer_count(client) == 0)
+            {
+                if (coop_away(client, nullptr, 0) > 0 || coop_is_reconnecting(client)) IronEngine::GuestAway(nds, true);
+                else IronEngine::GuestGone(nds);
+                IronDebug::Event(debugId, "start", "the partner is gone since our game counted them in");
+            }
             IronDebug::Event(debugId, "start", "our %s battle together #%u on the engine: sent to the partner (%d Pokemon)",
                              trainer ? "trainer" : "wild", out, n);
         }
@@ -826,14 +834,9 @@ void CoopSession::frame(NDS* nds, u32 playerState)
             IronDebug::Event(debugId, "room", away > lastAway ? "%s's connection dropped (place kept)" : "a player came back or left for good", who);
         lastAway = away;
     }
-    // Someone new in the room (a friend joined, or we joined theirs): they haven't heard our party
-    // or whether we're busy, which we only send when they change, so send both again. (Without the
-    // party their game can't join a battle together: after the host made a new room and the friend
-    // joined it, the host's battles started alone and gave up, 2026-11-22.)
     {
         int peers = coop_peer_count(client);
         if (peers != lastPeerCount) IronDebug::Event(debugId, "room", "%d other player(s) in the room", peers);
-        if (peers > lastPeerCount) { partyHash = 0; partyCheck = 1000; busyAge = 1000; }
         lastPeerCount = peers;
     }
     // whether we could join a battle together now: on the map, the game code running and no event
@@ -1060,15 +1063,29 @@ void CoopSession::startVs(u32 battle, bool level50)
 #endif
 }
 
+// Someone is here who hasn't heard us (they joined, or a connection is new: their client forgot us):
+// all we otherwise send only when it changes goes out again on the next frame, once per arrival. The
+// one place for it. (Without our party and `engine` their game can't join our battles, nor we theirs:
+// 2026-11-22 after a new room, 2026-12-22 after a drop too short to change the number of players. The
+// name comes with the arrival, the room's settings from the relay, the dungeon claim from the client.)
+void CoopSession::tellArrival()
+{
+#ifdef IRON_COOP
+    partyHash = 0; partyCheck = 1000;
+    busyAge = 1000;            // (busy, with the dungeon claim, the move offer and the lesson)
+    engineOnSent = -1;         // (engine battles on, our level cap)
+    sinceSend = KeepAlive;     // (where we are)
+#endif
+}
+
 void CoopSession::enginePump(NDS* nds)
 {
 #ifdef IRON_COOP
     // tell the others whether engine battles are on here and our level cap (protocol 22: the game's
     // own, IRONCOOP v12, read by frame() and kept through battles), after joining, when either
-    // changes, and to newcomers (lastPeerCount went up resets engineOnSent)
+    // changes, and to whoever arrives (tellArrival)
     int on = IronEngine::RelayMode() == 2 ? 1 : 0;
     int peers = coop_peer_count(client);
-    if (peers > engineLastPeers) engineOnSent = -1;
     if ((on != engineOnSent || ourLevelCap != engineCapSent || int(ourCapOff) != engineCapOffSent)
         && coop_send_engine_on(client, on, ourLevelCap, ourCapOff ? 1 : 0))
     {
@@ -1136,7 +1153,11 @@ void CoopSession::enginePump(NDS* nds)
     // lost. Counted by the client: a player back before the relay missed them never shows as away.
     const u32 arrivals = coop_arrivals(client);
     const bool arrived = arrivals != engineLastArrivals;
-    if (arrived && start) start->missed = true;
+    if (arrived)
+    {
+        tellArrival();
+        if (start) start->missed = true;
+    }
     if (shared && role == 1)
     {
         if (!ours && away > engineLastAway) { IronEngine::GuestAway(nds, true); IronDebug::Event(debugId, "net", "the guest's connection dropped: its Pokemon wait"); }
