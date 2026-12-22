@@ -539,6 +539,14 @@ void CoopSession::battleStarts(NDS* nds)
             u16 t1 = Rd16(nds, mailbox + Coop::OffOutTrainer);
             if (n > 0) coop_send_engine_start(client, out, trainer ? 1 : 0, &ram[at & nds->MainRAMMask], n, trainer ? t1 : 0, 0);
             IronEngine::SetShared(nds, out, true, 0, true, partnerInfo());
+            // Our game counted them in some frames ago: nobody here by now means they have just left, or
+            // a connection dropped (theirs, or ours). Later changes are enginePump's.
+            if (coop_peer_count(client) == 0)
+            {
+                if (coop_away(client, nullptr, 0) > 0 || coop_is_reconnecting(client)) IronEngine::GuestAway(nds, true);
+                else IronEngine::GuestGone(nds);
+                IronDebug::Event(debugId, "start", "the partner is gone since our game counted them in");
+            }
             IronDebug::Event(debugId, "start", "our %s battle together #%u on the engine: sent to the partner (%d Pokemon)",
                              trainer ? "trainer" : "wild", out, n);
         }
