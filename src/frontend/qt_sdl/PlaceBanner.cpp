@@ -266,7 +266,7 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
         int lo = 999, hi = 0;
         for (const DuoEncounter& e : lv)
             if (!seasonal || e.season == s.season) { lo = std::min(lo, int(e.min_level)); hi = std::max(hi, int(e.max_level)); }
-        if (hi > 0) { s.lvLo = lo; s.lvHi = hi; }
+        if (hi > 0) s.levels << (lo == hi ? QString("Wild Lv %1").arg(lo) : QString("Wild Lv %1–%2").arg(lo).arg(hi));
     }
     // how the player is doing here (the lettering's reminder and its NEW count)
     if (f.dex && nowNds && s.kind != KDungeon)
@@ -564,12 +564,10 @@ void PlaceBanner::paintDungeon(QPainter& p, int winW, int winH)
     p.setPen(Duo::Pastel);
     p.drawText(trc, Qt::AlignCenter, title);
     p.restore();
-    // one row of chips: season, wild levels (the accent)
+    // one row of chips: season, wild levels (the accent), what's new, the partner
     std::vector<Chip> chips;
     chips.push_back({SeasonWords[cur.season], SeasonColour(cur.season), QColor(18, 20, 28, 204)});
-    if (cur.lvHi > 0)
-        chips.push_back({cur.lvLo == cur.lvHi ? QString("Wild Lv %1").arg(cur.lvLo) : QString("Wild Lv %1–%2").arg(cur.lvLo).arg(cur.lvHi),
-                         accent, Mix(accent, Duo::Card, 0.2)});
+    for (const QString& words : cur.levels) chips.push_back({words, accent, Mix(accent, Duo::Card, 0.2)});
     if (cur.fresh > 0) chips.push_back({QString("%1 new Pokémon").arg(cur.fresh), MenuStyle::ForPlayer(rosa).you, QColor(18, 20, 28, 204)});
     if (!cur.partner.isEmpty()) chips.push_back({cur.partner + " is here", MenuStyle::ForPlayer(!rosa).you, QColor(18, 20, 28, 204)});
     qreal total = 0;
@@ -1472,6 +1470,7 @@ QJsonObject PlaceBanner::state() const
                   {"hiding", hidingSet}, {"shown", cur.valid}, {"zone", cur.zone}, {"name", cur.name},
                   {"kind", cur.kindWord}, {"dungeon", cur.valid && cur.kind == KDungeon}, {"season", cur.season},
                   {"weather", cur.weather}, {"fresh", cur.fresh}, {"partner", cur.partner},
+                  {"levels", QJsonArray::fromStringList(cur.levels)},
                   {"elapsed", cur.valid ? elapsed() : -1.0}, {"count", shownCount}, {"tier", rect(tierRect)},
                   {"band", rect(bandRect)}, {"season_band", rect(seasonBandRect)}, {"window", QJsonArray{lastW, lastH}},
                   {"season_card", seasonShown}, {"season_card_season", seasonCardSeason},

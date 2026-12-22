@@ -53,6 +53,7 @@
 #include <QPainter>
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 
 #include "types.h"
 #include "MenuScreens.h"
@@ -133,7 +134,7 @@ private:
         QString name, kindWord;
         int fresh = 0;            // the tier (0 = none)
         QString partner;          // "<name> is here"
-        int lvLo = 0, lvHi = 0;   // a dungeon's wild levels
+        QStringList levels;       // a dungeon's wild levels, a chip each ("Wild Lv 15–18")
         int kinds = 0, seenN = 0, caughtN = 0;   // the place's wild kinds this season, seen / caught (RouteDex::areaStats)
         bool dexRead = false;
     };
