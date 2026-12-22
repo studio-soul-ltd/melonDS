@@ -202,6 +202,7 @@ public:
     void paintWindows(QPainter& p, const Canvas& c, const Theme& t, const QRectF& page, const QRectF& dialog, bool keep);
 
     void paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep);
+    void paintPill(QPainter& p, const Canvas& c, const QRectF& r, const PcGrid::Pill& pill, bool keep);
 
     QRectF rectOf(const Layout& L, int place) const;
 
@@ -322,6 +323,7 @@ private:
     QSize keptSize;        // the window's size (logical) at the last painting that kept its places (act's repaint)
     QElapsedTimer clock;
     std::vector<std::pair<int, QRectF>> hits;
+    QRectF pillName, pillCount;    // where the header's name and count were painted (empty: a name alone)
     Canvas lastCanvas;
     Layout kept;
 };

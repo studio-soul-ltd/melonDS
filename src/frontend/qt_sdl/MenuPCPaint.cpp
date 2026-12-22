@@ -20,9 +20,10 @@ MenuPC::Layout MenuPC::layout(const Canvas& c) const
     L.options = QRectF(L.header.right() - ow, L.header.top(), ow, hh);
     L.search = QRectF(L.options.left() - c.u(8) - ow, L.header.top(), ow, hh);
     L.prev = QRectF(L.header.left(), L.header.top(), bw, hh);
-    // the Island button (the island open), left of Search
-    L.isle = storeGrid.islandOpen() ? QRectF(L.search.left() - c.u(8) - ow, L.header.top(), ow, hh) : QRectF();
-    L.next = QRectF((L.isle.isEmpty() ? L.search.left() : L.isle.left()) - c.u(8) - bw, L.header.top(), bw, hh);
+    // the Island button (the island open), on the title's row: the header has no room for it beside
+    // the page's name
+    L.isle = storeGrid.islandOpen() ? QRectF(L.f.title.right() - ow, L.f.title.center().y() - hh / 2, ow, hh) : QRectF();
+    L.next = QRectF(L.search.left() - c.u(8) - bw, L.header.top(), bw, hh);
     L.name = QRectF(L.prev.right() + c.u(6), L.header.top(), L.next.left() - c.u(6) - L.prev.right() - c.u(6), hh);
     L.grid = QRectF(L.mid.left(), L.header.bottom() + c.u(10), L.mid.width(), L.mid.bottom() - L.header.bottom() - c.u(10));
     // the grid's shape: a game box's 6 x 5, or the store page's (MenuPCStore.h Page)
@@ -169,6 +170,36 @@ void MenuPC::paintWindows(QPainter& p, const Canvas& c, const Theme& t, const QR
     if (keep) for (const auto& [id, r] : windows.rects()) hits.push_back({HitOv + id, r});
 }
 
+// A store page's name on the left and its count against the room on the right (in the warning
+// colour when over: decision 3); where the two don't fit side by side, the count under the name.
+// A game's box: its name alone.
+void MenuPC::paintPill(QPainter& p, const Canvas& c, const QRectF& r, const PcGrid::Pill& pill, bool keep)
+{
+    Font(p, c, 18);
+    if (keep) pillName = pillCount = QRectF();
+    if (pill.count.isEmpty()) { Text(p, r, Qt::AlignCenter, pill.name, White); return; }
+    const QRectF in = r.adjusted(c.u(14), 0, -c.u(14), 0);
+    const qreal countW = QFontMetricsF(p.font()).horizontalAdvance(pill.count);
+    const bool beside = QFontMetricsF(p.font()).horizontalAdvance(pill.name) + c.u(12) + countW <= in.width();
+    QRectF name = in, count = in;
+    if (beside)
+    {
+        count.setLeft(in.right() - countW);
+        name.setRight(count.left() - c.u(12));
+    }
+    else
+    {
+        name.setBottom(in.top() + in.height() * 0.58);
+        count.setTop(name.bottom());
+        Font(p, c, 15);
+    }
+    const int side = beside ? Qt::AlignLeft : Qt::AlignHCenter;
+    Text(p, name, side | Qt::AlignVCenter, QFontMetricsF(p.font()).elidedText(pill.name, Qt::ElideRight, name.width()), White);
+    if (!beside) Font(p, c, 12);
+    Text(p, count, (beside ? Qt::AlignRight : Qt::AlignHCenter) | Qt::AlignVCenter, pill.count, pill.over ? Duo::Amber : White);
+    if (keep) { pillName = name; pillCount = count; }
+}
+
 void MenuPC::paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
 {
     if (onIsland()) { paintIsland(p, c, t, keep); return; }
@@ -222,16 +253,7 @@ void MenuPC::paintPage(QPainter& p, const Canvas& c, const Theme& t, const Layou
         p.setPen(QPen(t.frame, c.u(1.5)));
         p.drawPath(path);
         p.restore();
-        Font(p, c, 18);
-        if (pill.count.isEmpty()) Text(p, L.name, Qt::AlignCenter, pill.name, White);
-        else
-        {
-            // a store page: its name on the left, its count against the room on the right (in
-            // the warning colour when over: decision 3)
-            const QRectF in = L.name.adjusted(c.u(14), 0, -c.u(14), 0);
-            Text(p, in, Qt::AlignLeft | Qt::AlignVCenter, pill.name, White);
-            Text(p, in, Qt::AlignRight | Qt::AlignVCenter, pill.count, pill.over ? Duo::Amber : White);
-        }
+        paintPill(p, c, L.name, pill, keep);
         if (focus == HitName && padShown) Focus(p, c, L.name, c.u(10), t);
     }
     if (keep) { hits.push_back({HitPrev, L.prev}); hits.push_back({HitNext, L.next}); hits.push_back({HitName, L.name});

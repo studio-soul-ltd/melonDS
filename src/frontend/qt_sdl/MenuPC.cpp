@@ -139,6 +139,8 @@ void MenuPC::tick(MenuHost& host)
         if (held >= 0 && !monAt(held)) held = -1;   // a Pokemon picked up that left the store is let go
         redrawWanted = true;
     }
+    // the Pocket Key's first use: the island opens for good (the store asked again, it shows next tick)
+    if (byKey && storeGrid.serving() && !storeGrid.islandOpen() && host.openStoreIsland()) storeGrid.touch();
     // the island (the Pocket Key): shown in place of the page until List; built again as the store changes
     if (onIsland() && offAt < 0 && !leaving) { island.show(host); island.tick(host, storeGrid.generation()); }
     else island.stop();

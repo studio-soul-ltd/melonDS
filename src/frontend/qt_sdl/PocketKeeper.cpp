@@ -55,6 +55,12 @@ u64 SleepingTimerSeconds()
     return u64(ts.tv_sec);
 #endif
 }
+
+// The device's clock (Unix seconds): the island's other clock
+qint64 DeviceSeconds()
+{
+    return std::time(nullptr);
+}
 }
 
 namespace SaveFiles
@@ -258,6 +264,17 @@ QJsonObject PocketKeeper::pcChange(const QJsonObject& change)
     return DuoTakeJson(answer);
 }
 
+QString PocketKeeper::openIsland()
+{
+    const QJsonObject a = pcChange({{"do", "open_island"}, {"wall", DeviceSeconds()}, {"timer", qint64(SleepingTimerSeconds())}});
+    if (a["ok"].toBool())
+    {
+        fprintf(stderr, "Duotone: pocket: the island is open\n");
+        return {};
+    }
+    return a["error"].toString("refused");
+}
+
 QJsonObject PocketKeeper::factory() const
 {
     if (!handle) return {};
@@ -323,21 +340,13 @@ void PocketKeeper::runClock()
     if (clockAt != NoClock && timer < clockAt + 1) return;   // (once a second)
     const bool woke = clockAt == NoClock || timer > clockAt + WakeGapSeconds;
     clockAt = timer;
-    duo_pocket_clock(handle, IronEngine::LoadedEngine(), int64_t(std::time(nullptr)), timer, woke ? 1 : 0);
+    duo_pocket_clock(handle, IronEngine::LoadedEngine(), DeviceSeconds(), timer, woke ? 1 : 0);
     clockSteps++;
 }
 
 void PocketKeeper::forgetGame()
 {
     if (handle) duo_pocket_forget_game(handle);
-}
-
-QString PocketKeeper::islandTest(int stat)
-{
-    if (!handle) return "no store open";
-    if (duo_pocket_island_test(handle, stat) == 0) return {};
-    const char* e = duo_last_error();
-    return e ? QString::fromUtf8(e) : QString("refused");
 }
 
 QString PocketKeeper::badgesTest(int badges)
