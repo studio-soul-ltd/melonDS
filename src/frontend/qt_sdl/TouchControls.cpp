@@ -193,7 +193,8 @@ TouchControls::Layout TouchControls::layout(int w, int h) const
     qreal bw = h * 0.17, bh = h * 0.07;
     const qreal bottomY = std::min(h * 0.84, h - std::max(k, in.bottom) - bh);
     L.select = QRectF(h * 0.1 + cl, bottomY, bw, bh);
-    // Start sits left of the feature menu button (RoundMenu: bottom-right corner)
+    // Start sits left of the round menu button's place (RoundMenu: bottom-right corner; there while
+    // the on-screen X doesn't stand in for it)
     L.start = QRectF(w - h * 0.15 - cr - bw, bottomY, bw, bh);
     // the stick: the left column under L, as wide as the D-pad's column (overlays keep out of it:
     // SafeArea), down to the bottom (Select inside it is a button first)
@@ -240,28 +241,29 @@ u32 TouchControls::hit(QPointF pt, int w, int h, bool faceButtons) const
     return 0;
 }
 
-void TouchControls::paint(QPainter& p, int w, int h, u32 held, bool faceButtons, bool fastForward)
+void TouchControls::paint(QPainter& p, int w, int h, u32 held, bool faceButtons, bool fastForward, bool menuX)
 {
     qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1;
     const int stickMode = StickMode();
     if (cache.isNull() || w != cacheW || h != cacheH || held != cacheHeld || faceButtons != cacheFace
-        || dpr != cacheDpr || fastForward != cacheFF || !(g_insets == cacheInsets) || stickMode != cacheStick)
+        || dpr != cacheDpr || fastForward != cacheFF || !(g_insets == cacheInsets) || stickMode != cacheStick || menuX != cacheMenuX)
     {
         cache = QImage(int(w * dpr), int(h * dpr), QImage::Format_ARGB32_Premultiplied);
         cache.setDevicePixelRatio(dpr);
         cache.fill(Qt::transparent);
         QPainter cp(&cache);
         cp.setFont(p.font());
-        draw(cp, w, h, held, faceButtons, fastForward);
+        draw(cp, w, h, held, faceButtons, fastForward, menuX);
         cacheW = w; cacheH = h; cacheHeld = held; cacheFace = faceButtons; cacheDpr = dpr; cacheFF = fastForward;
         cacheInsets = g_insets;
         cacheStick = stickMode;
+        cacheMenuX = menuX;
     }
     p.drawImage(QPointF(0, 0), cache);
     if (stickMode) drawStick(p, w, h);
 }
 
-void TouchControls::draw(QPainter& p, int w, int h, u32 held, bool faceButtons, bool fastForward) const
+void TouchControls::draw(QPainter& p, int w, int h, u32 held, bool faceButtons, bool fastForward, bool menuX) const
 {
     Layout L = layout(w, h);
     p.save();
@@ -302,10 +304,10 @@ void TouchControls::draw(QPainter& p, int w, int h, u32 held, bool faceButtons, 
         }
     }
 
-    auto label = [&](const QRectF& r, const char* s, qreal size) {
+    auto label = [&](const QRectF& r, const char* s, qreal size, const QColor& colour) {
         PanelStyle::SetGameFont(font, std::max(10, int(size)));
         p.setFont(font);
-        p.setPen(text);
+        p.setPen(colour);
         p.drawText(r, Qt::AlignCenter, s);
     };
 
@@ -318,10 +320,26 @@ void TouchControls::draw(QPainter& p, int w, int h, u32 held, bool faceButtons, 
             QRectF r(c.x() - fr, c.y() - fr, 2 * fr, 2 * fr);
             QPainterPath circle;
             circle.addEllipse(r);
-            p.fillPath(circle, (held & FaceKey[i]) ? fillOn : fill);
-            p.setPen(QPen(edge, std::max(2.0, std::min(w, h) * 0.004)));
+            const bool on = held & FaceKey[i];
+            const qreal lw = std::max(2.0, std::min(w, h) * 0.004);
+            if (menuX && FaceKey[i] == KeyX)
+            {
+                // the round menu button's look, see-through like its neighbours (the lead, 2026-12-22)
+                QColor panel = PanelStyle::Duo::Panel;
+                panel.setAlpha(on ? 165 : 73);
+                p.fillPath(circle, panel);
+                p.setOpacity(on ? 1 : 0.7);
+                p.setPen(QPen(QBrush(PanelStyle::DuoGradient(r)), lw * 1.6));
+                p.drawPath(circle);
+                p.setOpacity(1);
+                label(r.translated(lw * 0.6, lw * 0.6), FaceName[i], fr * 0.95, PanelStyle::Duo::Edge);   // (a shadow: clear on light grass)
+                label(r, FaceName[i], fr * 0.95, PanelStyle::Duo::Pastel);
+                continue;
+            }
+            p.fillPath(circle, on ? fillOn : fill);
+            p.setPen(QPen(edge, lw));
             p.drawPath(circle);
-            label(r, FaceName[i], fr * 0.95);
+            label(r, FaceName[i], fr * 0.95, text);
         }
     }
 
@@ -331,7 +349,7 @@ void TouchControls::draw(QPainter& p, int w, int h, u32 held, bool faceButtons, 
         p.fillPath(path, (held & key) ? fillOn : fill);
         p.setPen(QPen(edge, std::max(2.0, std::min(w, h) * 0.004)));
         p.drawPath(path);
-        label(r, s, r.height() * 0.55);
+        label(r, s, r.height() * 0.55, text);
     };
     pill(L.l, KeyL, "L");
     pill(L.r, KeyR, "R");

@@ -541,6 +541,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // open implies shown: a round menu hidden while open (a faint's game screen in battle, the
     // season card on the map) would still take every DS button (RoundMenu::buttons on a phone)
     if (roundMenu.isOpen() && !roundMenu.visible()) { roundMenu.close(); stateVersion++; }
+    // the round button and the on-screen X swap (a controller used or gone): the window is drawn again
+    if (const bool now = roundMenu.xInstead(); now != menuKeyXWas) { menuKeyXWas = now; stateVersion++; }
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
@@ -965,7 +967,8 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["battle"] = facts.inBattle;
     o["field"] = facts.field;
     o["scene"] = SceneName(facts.scene);   // (GameFacts::scene)
-    o["round_button"] = roundMenu.visible();   // (tests: the round menu button shows)
+    o["round_button"] = roundMenu.buttonShown();   // (tests: the round menu button shows, unless a cover is over it)
+    o["menu_key_x"] = roundMenu.xInstead();        // (... or the on-screen X in its place, drawn like it)
     o["paint_win"] = QJsonArray{paintWin.width(), paintWin.height()};   // (the window's size as paint() last laid it out)
     o["battle_loaded"] = facts.battleLoaded;
     // (tests, tools/debug/overlay_clock.py: which clock the overlays follow, and its time)
@@ -1400,11 +1403,42 @@ void AppShell::endTestBattle()
 bool AppShell::hidesControls()
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    return controlsHidden();
+}
+
+bool AppShell::controlsHidden() const
+{
     // the list's: the covers played by touch, a phone's Menus and summary, the pages, the phone
     // menu's card, a choice screen, the battle (its affix card, sideways on a phone)
     for (const AppScreen* s : screens)
         if (s->visible() && s->hidesControls(viewFor(*s, paintWin.width(), paintWin.height()))) return true;
     return facts.inBattle && topAspectShown > 0 && topAspectShown < 1.3f;   // upright battles: the battle area replaces them
+}
+
+// The on-screen controls show: they are there (controlsThere) and no controller hides them. A controller hides them
+// once it is used (IronStick::PadHidesTouch), not by being connected; a touch where one would be,
+// or the last controller going away, brings them back.
+bool AppShell::buttonsOnScreen() const
+{
+    return controlsThere() && !IronStick::PadHidesTouch();
+}
+
+bool AppShell::controlsUp()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return controlsThere();
+}
+
+bool AppShell::controlsShown()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return buttonsOnScreen();
+}
+
+bool AppShell::menuKeyX()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return roundMenu.xInstead();
 }
 
 bool AppShell::starterOpening()
@@ -1422,6 +1456,11 @@ bool AppShell::selectionScreen()
 bool AppShell::trainingOpen()
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    return fingersTaken();
+}
+
+bool AppShell::fingersTaken() const
+{
     return std::any_of(screens.begin(), screens.end(), [](const AppScreen* s) { return s->visible() && s->takesEveryFinger(); });
 }
 

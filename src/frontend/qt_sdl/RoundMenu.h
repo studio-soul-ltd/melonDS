@@ -4,10 +4,12 @@
 
     A round button with three lines, in the Duotone look. On the map a PC has none (the feature
     menu lives in the X menu's Duotone row, "The fold"); a phone keeps it as a shortcut to the X
-    menu. In battle it opens its own small menu: Debug report, Save battle log, Capture frames
-    (in a test battle also End test battle). On a PC the menu is a column of rows by the button;
-    on a phone (PhoneLayout(), 2026-11-28: the PC's column ran off a phone's screen) a centred
-    card (PhoneCard) of big tiles with a Close button, the on-screen controls hidden meanwhile.
+    menu only while the on-screen X isn't there (a controller in use, the controls hidden): else
+    that X takes its place and its look (xInstead, 2026-12-22). In battle it opens its own
+    small menu: Debug report, Save battle log, Capture frames (in a test battle also
+    End test battle). On a PC the menu is a column of rows by the button; on a phone
+    (PhoneLayout(), 2026-11-28: the PC's column ran off a phone's screen) a centred card
+    (PhoneCard) of big tiles with a Close button, the on-screen controls hidden meanwhile.
     A phone touch is decided when lifted (a tap acts, a drag scrolls the tiles when they don't
     fit, a flick rolls on); the controller walks the tiles (D-pad, A picks, B closes).
 
@@ -59,17 +61,22 @@ public:
     // closed without a reset (the shell's other screens taking over)
     void close() { open = false; }
 
-    QRect button() const { return buttonRect; }   // (empty when it isn't shown: a PC's map)
+    QRect button() const { return buttonRect; }   // (empty when it isn't shown: buttonShown)
     int buttonSize() const { return buttonD; }    // its diameter as last laid out ("Report saved"'s size)
 
     // --- the App screen interface (AppScreen.h) ---
     // in a battle with its menu, and on the map but not under the season card or stat training
-    // (the shell's GameFacts; on a PC's map it has no button but is still laid out: "Report saved"
+    // (the shell's GameFacts; on a map without the button it is still laid out: "Report saved"
     // sits by its place)
     bool visible() const override;
+    // the button itself is drawn and takes taps: in battle; on a phone's map unless xInstead()
+    bool buttonShown() const;
+    // on a phone's map the on-screen X is up: it opens the X menu, so it stands in for the button
+    // (TouchControls draws it in the button's colours)
+    bool xInstead() const;
     // placed by the window and the battle (the button's rect: "Report saved" sits by it)
     void layout(const AppView& v) override;
-    // the button when it shows (in battle, or on a phone), then the open menu: a phone's card or
+    // the button when it shows (buttonShown), then the open menu: a phone's card or
     // the PC's rows (when the button doesn't show its rect is cleared first)
     void paint(QPainter& p, const AppView& v) override;
     void saveHits() override { savedHits = hits(); }
@@ -110,7 +117,7 @@ private:
     int buttonD = 0;                     // the button's diameter (layout())
     Hits savedHits;
     void paintButton(QPainter& p);       // the button itself (layout() placed it)
-    void paintOpen(QPainter& p, int winW, int winH, bool shown);
+    void paintOpen(QPainter& p, int winW, int winH);
     bool atTop = false;                  // the PC's rows hang below the button (it's at the top)
     QRect buttonRect, itemRects[Items];
     bool testBattle() const;             // in a test battle (its menu has End test battle)

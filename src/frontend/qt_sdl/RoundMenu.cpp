@@ -58,6 +58,16 @@ bool RoundMenu::visible() const
     return g.scene == GameScene::Battle || (g.scene == GameScene::Field && !g.seasonCard && !g.training);
 }
 
+bool RoundMenu::xInstead() const
+{
+    return PhoneLayout() && host.game().scene == GameScene::Field && host.onScreenX();
+}
+
+bool RoundMenu::buttonShown() const
+{
+    return visible() && (host.game().inBattle || (PhoneLayout() && !xInstead()));
+}
+
 int RoundMenu::first() const
 {
     // in battle only Debug report and Capture frames (the rest needs the map); in a test battle
@@ -258,19 +268,19 @@ void RoundMenu::paint(QPainter& p, const AppView& v)
 {
     p.setRenderHint(QPainter::Antialiasing);
     paintButton(p);
-    paintOpen(p, v.winW, v.winH, v.game.inBattle || v.phone);
+    paintOpen(p, v.winW, v.winH);
 }
 
 void RoundMenu::paintButton(QPainter& p)
 {
-    const bool inBattle = host.game().inBattle;
-    const int d = buttonD;
+    for (QRect& r : itemRects) r = QRect();   // (paintOpen sets them again)
     // The fold (2026-12-02, docs/MENUS.md): on the map the feature menu lives in the X menu's
-    // Duotone row, so a PC (X key / button) has no round button there; a phone keeps it as a
-    // shortcut that opens the X menu (no X button without a controller). In battle: as before.
-    const bool shown = inBattle || PhoneLayout();
+    // Duotone row, so a PC (X key / button) has no round button there, nor a phone whose
+    // on-screen X is up; else a phone keeps it as a shortcut that opens the X menu.
+    if (!buttonShown()) { buttonRect = QRect(); return; }   // ("Report saved", painted before, sat where it would be)
+    const int d = buttonD;
     QPainterPath circle;
-    if (shown) circle.addEllipse(buttonRect);
+    circle.addEllipse(buttonRect);
     // the Duotone look: a dark disc, a blue-to-pink ring, soft white lines
     p.fillPath(circle, QColor(31, 36, 48, open ? 250 : 220));
     p.setPen(QPen(PanelStyle::Duo::Edge, std::max(2, d / 16) + 2));
@@ -279,17 +289,15 @@ void RoundMenu::paintButton(QPainter& p)
     p.drawPath(circle);
     // three lines: "menu"
     p.setPen(QPen(PanelStyle::Duo::Pastel, std::max(2, d / 12), Qt::SolidLine, Qt::RoundCap));
-    for (int k = -1; k <= 1 && shown; k++)
+    for (int k = -1; k <= 1; k++)
     {
         int y = buttonRect.center().y() + k * d / 5;
         p.drawLine(buttonRect.x() + d * 0.3, y, buttonRect.right() - d * 0.3, y);
     }
-    for (QRect& r : itemRects) r = QRect();   // (paintOpen sets them again)
 }
 
-void RoundMenu::paintOpen(QPainter& p, int winW, int winH, bool shown)
+void RoundMenu::paintOpen(QPainter& p, int winW, int winH)
 {
-    if (!shown) buttonRect = QRect();   // ("Report saved" still sits where it would be)
     if (open && PhoneLayout()) paintPhone(p, winW, winH);   // a phone: a card of big tiles
     else if (open)
     {
@@ -378,7 +386,7 @@ bool RoundMenu::press(QPoint at)
 {
     if (buttonRect.contains(at))
     {
-        // on the map (a phone: the PC has no round button there) it's a shortcut to the X
+        // on the map (a phone without its on-screen X) it's a shortcut to the X
         // menu, which holds what it used to open; in battle its own small menu
         if (!host.game().inBattle) { if (openX) openX(); }
         else setOpen(!open);

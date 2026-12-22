@@ -1099,7 +1099,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         if (r.controls && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
         {
             TouchControls tc;
-            tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false);
+            tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX());
         }
         // (for Viewers: see "What a video leaves out" above)
         inst->appShell.paintAs(p, r.topW, r.h, topAt, AppAudience::Viewers);
@@ -1547,11 +1547,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 WindowDevice window(img, w, h);
                 QPainter p(&window);
                 // controls: the phone's on-screen buttons under the overlays, as the phone shows them
-                // (ScreenPanel's paint: not while an overlay hides them)
+                // (ScreenPanel's paint: a held one lit, not while an overlay hides them)
                 if (c["controls"].toBool() && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
                 {
                     TouchControls tc;
-                    tc.paint(p, w, h, 0, !inst->appShell.menuShown(), false);
+                    tc.paint(p, w, h, 0xFFF & ~inst->touchInputMask, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX());
                 }
                 // viewers: true = as a video shows them (the player's private overlays left out: AppAudience)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);   // (the window's tap areas stay the window's)

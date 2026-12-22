@@ -130,6 +130,7 @@ protected:
     // event dropped a still finger's button (the direction let go when B was pressed).
     std::map<int, melonDS::u32> fingerKeys;
     std::set<int> fingersDown;
+    void tellTouchControls();     // the shell told whether the window has the on-screen controls
     void stickRelease();          // the on-screen stick lets go (TouchControls::Stick)
 public:
     // Duotone: one touch event's fingers (touchEvent), a test's (IronControl `touch`) or the mouse
@@ -137,7 +138,7 @@ public:
     struct Finger { int id; QPointF pos; bool pressed, released; };
     void fingers(const std::vector<Finger>& pts, bool ended, bool isUpdate);
     bool touchControlsShown() const { return showTouchControls; }
-    void setTouchControlsShown(bool on) { showTouchControls = on; if (!on) stickRelease(); }
+    void setTouchControlsShown(bool on);
 protected:
     bool mouseTraining = false;
     bool mouseFinger = false;     // the mouse button went down as a finger (IRON_TOUCH_CONTROLS)   // the mouse button went down on stat training
