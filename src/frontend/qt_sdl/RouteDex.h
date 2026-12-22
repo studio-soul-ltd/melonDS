@@ -59,6 +59,8 @@ public:
     // a first visit with Pokemon not seen in other areas (once per visit): the place banner's
     // NEW tier (PlaceBanner.h) takes it; false = nothing new since the last call
     bool takeFresh(int& count, std::string& place) { if (freshCount <= 0) return false; count = freshCount; place = toastTitle; freshCount = 0; return true; }
+    // What a zone's encounter file writes this season (levels as written)
+    std::vector<Entry> wildIn(int zone) const { auto it = zones.find(zone); return it == zones.end() ? std::vector<Entry>() : entriesFor(it->second.encFile); }
     // The place banner's reminder on every visit (PlaceBanner.h, 2026-12-03): the place's wild
     // kinds this season (shaking grass left out while the place's trainers aren't all beaten, as
     // the route Pokedex), how many of them the Pokedex has seen / caught (our record 1, else the

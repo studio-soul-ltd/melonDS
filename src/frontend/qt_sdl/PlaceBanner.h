@@ -53,9 +53,11 @@
 #include <QPainter>
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 
 #include "types.h"
 #include "MenuScreens.h"
+#include "PartyTierView.h"
 #include "UnovaMap.h"
 
 namespace melonDS { class NDS; }
@@ -97,6 +99,7 @@ public:
         int freshCount = 0;             // the route Pokedex: Pokemon not seen in other areas, this place (first visit)
         std::string freshPlace;
         std::vector<Partner> partners;  // co-op (empty = not in co-op)
+        int levelCap = 0;               // the game's level cap now (100 = none, 0 = not known yet: up to 2 s after a boot)
         RouteDex* dex = nullptr;        // the route Pokedex: how the player is doing in a place (the lettering's reminder)
         // a choice that takes input is up (the game's Yes / No or a list: ours or the field popups'
         // cards, Bianca's question; our menu screens, the tier deck, the shop, the bag, our panels).
@@ -133,7 +136,7 @@ private:
         QString name, kindWord;
         int fresh = 0;            // the tier (0 = none)
         QString partner;          // "<name> is here"
-        int lvLo = 0, lvHi = 0;   // a dungeon's wild levels
+        QStringList levels;       // a dungeon's wild levels, a chip each ("Wild Lv 15–18", "Strong Lv 25")
         int kinds = 0, seenN = 0, caughtN = 0;   // the place's wild kinds this season, seen / caught (RouteDex::areaStats)
         bool dexRead = false;
     };
@@ -141,6 +144,13 @@ private:
     void loadHeaders(melonDS::NDS* nds);
     melonDS::u32 work(melonDS::NDS* nds, melonDS::u32 ps) const;
     void start(int zone, int season, const Frame& f, bool own);
+    // The game's band asks for `zone`: starts ours, or holds a dungeon's card (`held`) until its
+    // levels can be told
+    void begin(int zone, int season, const Frame& f);
+    // The held card: starts it once the levels can be told or its time is up; true = it started
+    bool stepHeld(const Frame& f);
+    // The party and the level cap can be read: a dungeon's strong wild Pokemon are measured by both
+    bool partyKnown(const Frame& f) const;
     Kind kindOf(int zone, const QString& name) const;
     qreal elapsed() const;   // seconds since ours started
 
@@ -180,6 +190,11 @@ private:
     int pendingFresh = 0, pendingFrames = 0;
     std::string pendingPlace;
     melonDS::NDS* nowNds = nullptr;   // (update(): start() asks the route Pokedex)
+    // a dungeon's card waiting for the party and the level cap (after a Continue inside a dungeon
+    // the cap is found a moment after the band): it comes whole, no chip arrives later
+    struct Held { int zone = -1, season = 0, frames = 0; };   // zone -1 = none; frames left
+    Held held;
+    PartyTierView tierView;           // the party tier (a dungeon's levels follow it)
 
     // the season card (after a quick start into a new season)
     bool seasonShown = false;

@@ -8,6 +8,8 @@
       (duo_wild_info: its odds rows, a dungeon's strong ones, the tier-only species with their
       levels at the tier) and the level an ordinary card comes at (duo_wild_level: a dungeon's
       level rule). Nothing is counted or derived here: every number is the engine's.
+    - DungeonLevels: the levels a dungeon's wild Pokemon come at for this party (duo_wild_levels),
+      in the words the dungeon's title card (PlaceBanner.cpp) shows.
     - Card / CardFace: a card of the page and what it shows, worked out once (FaceOf): a tier-only
       species the tier doesn't reach yet is a "?" card named by its tier ("Gifted party", Q7),
       never counted as a kind of the place, never NEW, no caught / seen mark.
@@ -26,8 +28,10 @@
 #include <QColor>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include "PartyTierView.h"
+#include "RouteDex.h"
 
 namespace MenuStyle { struct Theme; }
 
@@ -82,6 +86,19 @@ private:
     int tier = 0;
     std::map<std::pair<int, int>, QJsonObject> answers;   // duo_wild_info's, by (zone, file)
 };
+
+// The levels a dungeon's wild Pokemon come at for this party (duo_wild_levels)
+struct DungeonLevels
+{
+    int lo = 0, hi = 0;               // its ordinary ones (hi 0 = not a dungeon, or no wild Pokemon)
+    int strongLo = 0, strongHi = 0;   // its strong ones (0 = the party's strongest isn't known)
+    // The title card's chips: "Wild Lv 15–18" while the strong ones come no higher than the
+    // ordinary ones (one range holds both), else "Wild Lv 15–18" and "Strong Lv 25"
+    QStringList chips() const;
+};
+// ... from what its encounter file writes this season (RouteDex::wildIn), for a party of tier `tier`
+// whose strongest is `strongest` (duo_party_strongest)
+DungeonLevels LevelsIn(int zone, int tier, int strongest, const std::vector<RouteDex::Entry>& written);
 
 // A card of the page: one species of one method in a place
 struct Card

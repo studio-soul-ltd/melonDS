@@ -364,6 +364,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                 for (const CoopSession::Peer& pr : cs.peers) bf.partners.push_back({pr.name, pr.zone, pr.hasState});
         }
         bf.dex = &routeDex;
+        bf.levelCap = facts.levelCap;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
         if (placeBanner.update(nds, bf)) stateVersion++;

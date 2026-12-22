@@ -25,6 +25,7 @@
 #include "PokeSprite.h"
 #include "TouchControls.h"
 #include "RouteDex.h"
+#include "RouteDexTier.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -81,6 +82,7 @@ const qreal BandH = 96;     // the top band's height (canvas units: 32 / 192 of 
 const qreal SeasonH = 72;   // the season's band, bottom right
 const qreal TierAt = 0.35, TierIn = 0.24, ChipAt = 0.52, ChipIn = 0.26;
 const qreal CardIn = 0.70, CardOutAt = 3.2, CardOut = 0.60;
+const int HeldFrames = 180;   // a dungeon's card waits this long for the level cap (found within 120 frames of the map)
 const qreal SeasonIn = 0.5, SeasonOutAt = 2.8, SeasonOut = 0.4;
 const qreal ToastIn = 0.2, ToastOutAt = 2.0, ToastOut = 0.25;
 const qreal LetterIn = 0.3, LetterOutAt = 3.0, LetterOut = 0.3;   // the lettering (every route / town / ranch)
@@ -256,17 +258,17 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
         if (!pr.known) continue;
         if (QString::fromStdString(PlaceOf(pr.zone)) == s.name) { s.partner = QString::fromStdString(pr.name); break; }
     }
-    // a dungeon's wild levels (this season, else all): its wild table's E lines (the game data reader)
-    if (const int file = duo_data_zone_encounters(u16(zone)); file >= 0)
+    // a dungeon's wild levels: those this party meets now (its tier, its strongest: RouteDexTier.h)
+    if (f.dex && nowNds && s.kind == KDungeon)
     {
-        std::vector<DuoEncounter> lv(duo_data_encounters(u16(file), nullptr, 0));
-        lv.resize(std::min(lv.size(), duo_data_encounters(u16(file), lv.data(), lv.size())));
-        bool seasonal = false;
-        for (const DuoEncounter& e : lv) if (e.season > 0) seasonal = true;
-        int lo = 999, hi = 0;
-        for (const DuoEncounter& e : lv)
-            if (!seasonal || e.season == s.season) { lo = std::min(lo, int(e.min_level)); hi = std::max(hi, int(e.max_level)); }
-        if (hi > 0) { s.lvLo = lo; s.lvHi = hi; }
+        tierView.update(nowNds, f.playerState);
+        int strongest = 0;
+        if (partyKnown(f))
+        {
+            const std::vector<DuoMon> party = GameData::Party(nowNds, GameRam::Party(nowNds, f.playerState));
+            strongest = duo_party_strongest(party.data(), int(party.size()), f.levelCap);
+        }
+        s.levels = RouteDexTier::LevelsIn(zone, tierView.now().tier, strongest, f.dex->wildIn(zone)).chips();
     }
     // how the player is doing here (the lettering's reminder and its NEW count)
     if (f.dex && nowNds && s.kind != KDungeon)
@@ -283,10 +285,34 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
     shownCount++;
 }
 
+bool PlaceBanner::partyKnown(const Frame& f) const
+{
+    return f.levelCap > 0 && nowNds && GameRam::Party(nowNds, f.playerState) != 0;
+}
+
+void PlaceBanner::begin(int zone, int season, const Frame& f)
+{
+    held = Held();
+    if (DungeonAccent(zone).isValid() && !partyKnown(f)) held = {zone, season, HeldFrames};
+    else start(zone, season, f, false);
+}
+
+bool PlaceBanner::stepHeld(const Frame& f)
+{
+    if (held.zone < 0) return false;
+    // a battle, a menu screen, another map or a choice: the card isn't wanted any more
+    if (!on || !f.field || f.choiceUp || !f.playerState || Rd16(nowNds, f.playerState) != held.zone) { held = Held(); return false; }
+    if (!partyKnown(f) && --held.frames > 0) return false;
+    const Held h = held;
+    held = Held();
+    start(h.zone, h.season, f, false);
+    return true;
+}
+
 bool PlaceBanner::update(NDS* nds, const Frame& f)
 {
     bool changed = false;
-    if (nds->NumFrames < nowFrame) { clock.invalidate(); seasonClock.invalidate(); toastClock.invalidate(); toastGap.invalidate(); cur.valid = false; seasonShown = false; }
+    if (nds->NumFrames < nowFrame) { clock.invalidate(); seasonClock.invalidate(); toastClock.invalidate(); toastGap.invalidate(); cur.valid = false; seasonShown = false; held = Held(); }
     nowFrame = nds->NumFrames;
     nowNds = nds;
     rosa = f.rosa;
@@ -326,8 +352,9 @@ bool PlaceBanner::update(NDS* nds, const Frame& f)
     {
         int zone = Rd16(nds, w + 0x22);
         if (cur.valid && ownTrigger && cur.zone == zone) ownTrigger = false;   // ours came first (a NEW area): it's the game's now
-        else if (!cur.valid || cur.zone != zone || elapsed() > 1.0) { start(zone, Rd8(nds, w + 0x21), f, false); changed = true; }
+        else if (!cur.valid || cur.zone != zone || elapsed() > 1.0) { begin(zone, Rd8(nds, w + 0x21), f); changed = true; }
     }
+    if (stepHeld(f)) changed = true;
     lastGameState = gameState;
     namesHidden = f.namesHidden;
     // a scene hides place names: one of ours already up (begun before it) goes as at a map change
@@ -564,12 +591,10 @@ void PlaceBanner::paintDungeon(QPainter& p, int winW, int winH)
     p.setPen(Duo::Pastel);
     p.drawText(trc, Qt::AlignCenter, title);
     p.restore();
-    // one row of chips: season, wild levels (the accent)
+    // one row of chips: season, wild levels (the accent), what's new, the partner
     std::vector<Chip> chips;
     chips.push_back({SeasonWords[cur.season], SeasonColour(cur.season), QColor(18, 20, 28, 204)});
-    if (cur.lvHi > 0)
-        chips.push_back({cur.lvLo == cur.lvHi ? QString("Wild Lv %1").arg(cur.lvLo) : QString("Wild Lv %1–%2").arg(cur.lvLo).arg(cur.lvHi),
-                         accent, Mix(accent, Duo::Card, 0.2)});
+    for (const QString& words : cur.levels) chips.push_back({words, accent, Mix(accent, Duo::Card, 0.2)});
     if (cur.fresh > 0) chips.push_back({QString("%1 new Pokémon").arg(cur.fresh), MenuStyle::ForPlayer(rosa).you, QColor(18, 20, 28, 204)});
     if (!cur.partner.isEmpty()) chips.push_back({cur.partner + " is here", MenuStyle::ForPlayer(!rosa).you, QColor(18, 20, 28, 204)});
     qreal total = 0;
@@ -1472,6 +1497,7 @@ QJsonObject PlaceBanner::state() const
                   {"hiding", hidingSet}, {"shown", cur.valid}, {"zone", cur.zone}, {"name", cur.name},
                   {"kind", cur.kindWord}, {"dungeon", cur.valid && cur.kind == KDungeon}, {"season", cur.season},
                   {"weather", cur.weather}, {"fresh", cur.fresh}, {"partner", cur.partner},
+                  {"levels", QJsonArray::fromStringList(cur.levels)}, {"held", held.zone},
                   {"elapsed", cur.valid ? elapsed() : -1.0}, {"count", shownCount}, {"tier", rect(tierRect)},
                   {"band", rect(bandRect)}, {"season_band", rect(seasonBandRect)}, {"window", QJsonArray{lastW, lastH}},
                   {"season_card", seasonShown}, {"season_card_season", seasonCardSeason},
