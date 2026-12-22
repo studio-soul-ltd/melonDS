@@ -122,7 +122,7 @@ const PresetWords PresetText[3] = {
 const char* const PocketName = "Pocket Dimension";
 const char* const PocketNote = "Unfinished. You can't change it later.";
 const char* const PocketNoteUpright = "Unfinished. Locked at Start.";
-const char* const PocketLine = "Caught Pokémon live on an island, not in the PC.";
+const char* const PocketLine = "Caught Pokémon live on an island, not in PC boxes.";
 
 bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
@@ -731,13 +731,19 @@ QString NewGameSetup::testPick(const QJsonObject& a)
 QString NewGameSetup::explanation() const
 {
     const u16 b = bits();
-    const QString startLine = (pocketBits() ? " " + QString::fromUtf8(PocketLine) : QString())
-                            + (mode == ModeStory ? QString() : " " + QString::fromUtf8(ModeText[mode].line));
-    if (b == Known) return "The original game's rules: plain Pokémon, no level cap, no battle numbers, Leaders with their whole team." + startLine;
-    QStringList parts;
-    for (int i = 0; i < Features; i++) if (!(b & (1 << i))) parts << QString::fromUtf8(::Features[i].on);
-    for (int i = 0; i < Features; i++) if (b & (1 << i)) parts << QString::fromUtf8(::Features[i].off);
-    return parts.join(" ") + startLine;
+    QStringList features;
+    if (b == Known) features << "The original game's rules: plain Pokémon, no level cap, no battle numbers, Leaders with their whole team.";
+    else
+    {
+        for (int i = 0; i < Features; i++) if (!(b & (1 << i))) features << QString::fromUtf8(::Features[i].on);
+        for (int i = 0; i < Features; i++) if (b & (1 << i)) features << QString::fromUtf8(::Features[i].off);
+    }
+    const QStringList pocketLine = pocketBits() ? QStringList(QString::fromUtf8(PocketLine)) : QStringList();
+    const QStringList startLine = mode == ModeStory ? QStringList() : QStringList(QString::fromUtf8(ModeText[mode].line));
+    // (upright only about four lines fit, so what the player chose comes first: the Pocket
+    // Dimension, then a start other than the story in place of the features)
+    if (upright) return (pocketLine + (startLine.isEmpty() ? features : startLine)).join(" ");
+    return (features + pocketLine + startLine).join(" ");
 }
 
 // ---- painting ----
@@ -906,10 +912,8 @@ void NewGameSetup::paintScreen(QPainter& p, int winW, int winH)
     p.setBrush(QColor(31, 36, 48));
     p.drawRoundedRect(ex, 10 * s, 10 * s);
     p.restore();
-    // (upright, a start other than the story: only its line fits)
-    const QString exText = upright && mode != ModeStory ? QString::fromUtf8(ModeText[mode].line) : explanation();
     const QRectF exIn = upright ? ex.adjusted(14 * s, 7 * s, -14 * s, -10 * s) : ex.adjusted(14 * s, 12 * s, -14 * s, -10 * s);   // (upright: four whole lines)
-    Text(p, exIn, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, exText,
+    Text(p, exIn, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, explanation(),
          upright ? 12 : 14, s, Duo::Dim);
     startRect = upright ? QRectF(lx, listCard.bottom() - 20 * s - startH, lw, startH)
                         : QRectF(listCard.right() - 22 * s - 170 * s, listCard.bottom() - 20 * s - startH, 170 * s, startH);
