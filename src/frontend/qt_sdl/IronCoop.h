@@ -9,6 +9,7 @@
 
 #include <mutex>
 #include <map>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -205,14 +206,35 @@ private:
     // partner; one that started on theirs waits here until our game's mailbox can take it
     melonDS::u32 outSeen = 0;        // the mailbox's outBattle we last sent (per mailbox copy)
     melonDS::u32 outSeenMailbox = 0;
-    bool startPending = false;
-    int startWild = 0, startAge = 0, startLimit = 120;   // startWild: how many foe Pokemon
-    melonDS::u8 startKind = 0;             // 0 wild, 1 trainer, 2 VS
-    melonDS::u16 startTrainer = 0;         // trainer battles: the trainer
-    melonDS::u32 startNumber = 0;          // the partner's battle we're joining
-    std::vector<melonDS::u8> startData;
+    struct PendingStart
+    {
+        melonDS::u32 number = 0;        // the partner's battle we're joining (self: the VS battle we host)
+        melonDS::u8 kind = 0;           // 0 wild, 1 trainer, 2 VS
+        bool self = false;
+        bool level50 = false;
+        melonDS::u16 trainer = 0;       // trainer battles: the trainer
+        int foes = 0;                   // how many foe Pokemon, and their bytes
+        std::vector<melonDS::u8> data;
+        int limit = 120, age = 0;       // frames our game has to take it
+        melonDS::u32 handedTo = 0;      // the mailbox it was written to (0 = not yet), until our game takes it
+        bool missed = false;            // a connection was new meanwhile: pieces of the battle may be lost
+    };
+    std::optional<PendingStart> start;
     void battleStarts(melonDS::NDS* nds);
+    void forgetStart(melonDS::NDS* nds);
+    // battles of the partner's we can't join: said once the connection takes it, and their pieces
+    // (the host's set-up and end, sent before it hears) dropped for 15 s
+    struct Declined { melonDS::u32 number; bool said; int age; };
+    std::vector<Declined> declines;
+    void decline(melonDS::u32 number);
+    void sendDeclines();
+    bool isDeclined(melonDS::u32 number) const;
+    // the room is behind us (left, closed, a new one): nothing of its battles may reach the next
+    bool roomLeft = false;            // leave() has no game at hand: the next frame ends it
+    void roomEnded(melonDS::NDS* nds);
     bool lastBusy = false;    // what we last told the others (protocol 8 busy)
+    int lastSelf = -1;        // selfState last frame, for the debug recorder's events
+    melonDS::u16 selfState(melonDS::NDS* nds) const;
     int busyAge = 0;
     // the game-side mailbox is live: its frame counter moved in the last half second
     bool mailboxLive() const { return mailbox && mailboxStill < 30; }
@@ -242,8 +264,6 @@ private:
     int engineOnSent = -1, engineCapSent = -1, engineCapOffSent = -1;
     int ourLevelCap = 0;
     bool ourCapOff = false;
-    bool startLevel50 = true;
-    bool startSelf = false;           // the pending start is our own (a VS battle we host)
     melonDS::u32 myVs = 0;            // our VS challenge waiting for its answer (its battle number)
     bool myVsLevel50 = true;
     int myVsAge = 0;
@@ -258,6 +278,7 @@ private:
     int reconnectFrames = 0;          // frames our connection has been coming back (a guest gives up after 120 s)
     bool engineWasReconnecting = false;
     int engineLastAway = 0, engineLastPeers = 0;
+    melonDS::u32 engineLastArrivals = 0;   // coop_arrivals: the other player's connection, or ours, is new
     std::string partnerName();
     // the partner as their game said it (name, protocol 16 panel, 17 affixes, 22 level cap), for
     // the shared battle (IronEngine::SetShared)
