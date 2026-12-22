@@ -128,7 +128,8 @@ public:
     // The window's part of whether the on-screen controls show (ScreenPanel: it has them, and the
     // upright touch screen isn't in their place)
     void setTouchControls(bool on) { std::lock_guard<ShellMutex> lock(mutex); if (on != touchControlsOn) stateVersion++; touchControlsOn = on; }
-    bool controlsShown();   // the on-screen controls are drawn now (the one rule: buttonsOnScreen)
+    bool controlsUp();      // the on-screen controls take fingers (shown, or hidden only for a controller: a touch brings them back)
+    bool controlsShown();   // ... and are drawn now (no controller in use)
     bool menuKeyX();        // the on-screen X stands in for the round button (RoundMenu::xInstead): drawn like it
     // Duotone portrait: where the touch screen overlay is in the window (empty when it isn't up);
     // the panel draws a frame round it, and a tap on its top band closes it
@@ -605,9 +606,10 @@ private:
     bool overField() const override;
     bool onScreenX() const override { return buttonsOnScreen() && !battle.menuUp(); }
 
-    // the on-screen controls (the lock is held; hidesControls, trainingOpen, controlsShown)
+    // the on-screen controls (the lock is held; hidesControls, trainingOpen, controlsUp, controlsShown)
     bool controlsHidden() const;
     bool fingersTaken() const;
+    bool controlsThere() const { return touchControlsOn && !fingersTaken() && !controlsHidden(); }
     bool buttonsOnScreen() const;
     bool touchControlsOn = false;   // setTouchControls
     bool menuKeyXWas = false;       // menuKeyX() at the last frame's end (a change is drawn)

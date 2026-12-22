@@ -967,7 +967,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["battle"] = facts.inBattle;
     o["field"] = facts.field;
     o["scene"] = SceneName(facts.scene);   // (GameFacts::scene)
-    o["round_button"] = roundMenu.buttonShown();   // (tests: the round menu button shows)
+    o["round_button"] = roundMenu.buttonShown();   // (tests: the round menu button shows, unless a cover is over it)
     o["menu_key_x"] = roundMenu.xInstead();        // (... or the on-screen X in its place, drawn like it)
     o["paint_win"] = QJsonArray{paintWin.width(), paintWin.height()};   // (the window's size as paint() last laid it out)
     o["battle_loaded"] = facts.battleLoaded;
@@ -1415,12 +1415,18 @@ bool AppShell::controlsHidden() const
     return facts.inBattle && topAspectShown > 0 && topAspectShown < 1.3f;   // upright battles: the battle area replaces them
 }
 
-// The on-screen controls show: the window has them and nothing hides them. A controller hides them
+// The on-screen controls show: they are there (controlsThere) and no controller hides them. A controller hides them
 // once it is used (IronStick::PadHidesTouch), not by being connected; a touch where one would be,
 // or the last controller going away, brings them back.
 bool AppShell::buttonsOnScreen() const
 {
-    return touchControlsOn && !fingersTaken() && !controlsHidden() && !IronStick::PadHidesTouch();
+    return controlsThere() && !IronStick::PadHidesTouch();
+}
+
+bool AppShell::controlsUp()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return controlsThere();
 }
 
 bool AppShell::controlsShown()

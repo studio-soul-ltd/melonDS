@@ -588,7 +588,7 @@ void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpd
     u32 held = 0;
     // the on-screen stick (TouchControls::StickMode, docs/CONTROLLER.md "The on-screen stick"):
     // one finger holds it; it lets go when the controls hide (a battle, a menu, a choice screen)
-    const bool controlsUp = showTouchControls && !emuInstance->appShell.hidesControls() && !portraitOverlay;
+    const bool controlsUp = emuInstance->appShell.controlsUp();
     const bool stickOn = controlsUp && TouchControls::StickMode() != 0;
     if (!stickOn) stickRelease();
     for (const Finger& pt : pts)
