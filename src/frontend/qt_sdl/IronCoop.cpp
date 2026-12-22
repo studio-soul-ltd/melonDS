@@ -333,6 +333,15 @@ u32 CoopSession::findPlayerActor(NDS* nds, int tileX, int tileZ)
     return 0;
 }
 
+// Whether our game could join a battle together (IRONCOOP selfBusy): SelfFree, SelfArriving (free
+// for the partner; a start waits for the arrival's end) or SelfBusy, also when its field code isn't
+// running (a battle, a screen of its own).
+u16 CoopSession::selfState(NDS* nds) const
+{
+    const u16 self = mailboxLive() ? Rd16(nds, mailbox + Coop::OffSelfBusy) : Coop::SelfBusy;
+    return self == Coop::SelfFree || self == Coop::SelfArriving ? self : Coop::SelfBusy;
+}
+
 // The partner (the first other player whose position we know) into the game-side mailbox, or
 // "nobody" (present = 0) when there's none.
 //
@@ -556,6 +565,7 @@ void CoopSession::battleStarts(NDS* nds)
             IronDebug::Event(debugId, "start", "the partner's %s #%u started (trainer %u): joining on the engine as the guest%s",
                              what, info.battle, info.trainer, lastBusy ? " (we're busy)" : "");
             startPending = true;
+            startHanded = 0;
             startLevel50 = info.level50 != 0;
             startSelf = false;
             startWild = n;
@@ -577,17 +587,23 @@ void CoopSession::battleStarts(NDS* nds)
             if (IronEngine::SharedBattle(nds, &role) == declined && role == 1) IronEngine::Abandon(nds);
         }
     }
-    // A start our game can't take within the limit (busy: a battle or encounter of its own, a menu)
-    // is declined, so the host's game calls its battle off at once instead of waiting 10 s for us
-    // ("either player": both found a Pokemon at the same moment, 2026-11-22)
+    // Our game took the start handed over below (inDone caught up): the battle is on its way
+    if (startPending && startHanded && startHanded == mailbox && Rd32(nds, mailbox + Coop::OffInDone) == Rd32(nds, mailbox + Coop::OffInBattle))
+        startPending = false;
+    // A start our game doesn't take within the limit (busy: a battle or encounter of its own, a
+    // menu; an arrival that ran into a scene) is declined, so the host's game calls its battle off at
+    // once instead of waiting for us ("either player": both found a Pokemon at the same moment,
+    // 2026-11-22). Handed over already: taken back first, so it can't start later.
     if (startPending && ++startAge > startLimit)
     {
         startPending = false;
+        if (startHanded && startHanded == mailbox) Wr32(nds, mailbox + Coop::OffInBattle, Rd32(nds, mailbox + Coop::OffInDone));
+        if (startHanded && IronEngine::SharedBattle(nds) == startNumber) IronEngine::Abandon(nds);   // (our next battle is our own)
         IronDebug::Event(debugId, "start", "our game couldn't take the partner's battle #%u: declined", startNumber);
         if (!startSelf) coop_send_battle_decline(client, startNumber);
     }
-    // handed over only while our game is free (else it would drop it silently after a moment)
-    if (startPending && mailboxLive() && !lastBusy)
+    // handed over only while nothing runs in our game (arriving: once the arrival is over)
+    if (startPending && !startHanded && selfState(nds) == Coop::SelfFree)
     {
         if (startKind == 1)
         {
@@ -606,7 +622,7 @@ void CoopSession::battleStarts(NDS* nds)
         // Engine 5: our game's next battle is this shared one (the guest's, or a VS battle we host)
         IronEngine::SetShared(nds, startNumber, startSelf, startKind == 2 ? 1 : 0, startLevel50, partnerInfo());
         IronDebug::Event(debugId, "start", "handed the partner's battle to our game (on the engine)");
-        startPending = false;
+        startHanded = mailbox;
     }
 #else
     (void)nds;
@@ -766,10 +782,20 @@ void CoopSession::frame(NDS* nds, u32 playerState)
         lastPeerCount = peers;
     }
     // whether we could join a battle together now: on the map, the game code running and no event
-    // of its own (menu, conversation, encounter); sent when it changes, and every ~2 s
+    // of its own (menu, conversation, encounter), or only arriving; sent when it changes, and
+    // every ~2 s
     {
-        bool busy = !InRAM(playerState) || !mailboxLive() || Rd16(nds, mailbox + Coop::OffSelfBusy) != 0;
-        if (busy != lastBusy) IronDebug::Event(debugId, "busy", "we're %s", busy ? "busy" : "free");
+        const u16 self = InRAM(playerState) ? selfState(nds) : Coop::SelfBusy;
+        const bool busy = self == Coop::SelfBusy;
+        if (self != lastSelf)
+        {
+            const u32 at = mailboxLive() ? mailbox : 0;   // (what decides whether our battles are together: partner.cpp partnerJoins)
+            IronDebug::Event(debugId, "busy", "we're %s (the partner: present %d, busy %d, party %d, figure %d)",
+                             busy ? "busy" : self == Coop::SelfArriving ? "arriving" : "free", at ? Rd16(nds, at + Coop::OffPresent) : -1,
+                             at ? Rd16(nds, at + Coop::OffPartnerBusy) : -1, at ? Rd16(nds, at + Coop::OffPartyCount) : -1,
+                             at ? Rd32(nds, at + Coop::OffActor) != 0 : -1);
+            lastSelf = self;
+        }
         if (busy != lastBusy || ++busyAge >= 120) { coop_send_busy(client, busy ? 1 : 0); lastBusy = busy; busyAge = 0; }
     }
     // our own Pokemon's move offer in a battle together (protocol 20: rides on busy, sent when it
@@ -969,6 +995,7 @@ void CoopSession::startVs(u32 battle, bool level50)
     coop_send_engine_start(client, battle, 2, nullptr, 0, 0, level50 ? 1 : 0);
     // and on our own game: the same start as the partner's (partner.cpp startPartnerBattle, kind 2)
     startPending = true;
+    startHanded = 0;
     startLevel50 = level50;
     startSelf = true;
     startWild = 0;

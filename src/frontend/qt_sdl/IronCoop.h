@@ -206,6 +206,7 @@ private:
     melonDS::u32 outSeen = 0;        // the mailbox's outBattle we last sent (per mailbox copy)
     melonDS::u32 outSeenMailbox = 0;
     bool startPending = false;
+    melonDS::u32 startHanded = 0;    // the mailbox the pending start was written to (0 = not yet), until our game takes it
     int startWild = 0, startAge = 0, startLimit = 120;   // startWild: how many foe Pokemon
     melonDS::u8 startKind = 0;             // 0 wild, 1 trainer, 2 VS
     melonDS::u16 startTrainer = 0;         // trainer battles: the trainer
@@ -213,6 +214,8 @@ private:
     std::vector<melonDS::u8> startData;
     void battleStarts(melonDS::NDS* nds);
     bool lastBusy = false;    // what we last told the others (protocol 8 busy)
+    int lastSelf = -1;        // selfState last frame, for the debug recorder's events
+    melonDS::u16 selfState(melonDS::NDS* nds) const;
     int busyAge = 0;
     // the game-side mailbox is live: its frame counter moved in the last half second
     bool mailboxLive() const { return mailbox && mailboxStill < 30; }
