@@ -261,7 +261,13 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
     if (f.dex && nowNds && s.kind == KDungeon)
     {
         tierView.update(nowNds, f.playerState);
-        s.levels = RouteDexTier::LevelsIn(zone, tierView.now().tier, f.dex->strongest(nowNds), f.dex->wildIn(zone)).chips();
+        int strongest = 0;
+        if (partyKnown(f))
+        {
+            const std::vector<DuoMon> party = GameData::Party(nowNds, GameRam::Party(nowNds, f.playerState));
+            strongest = duo_party_strongest(party.data(), int(party.size()), f.levelCap);
+        }
+        s.levels = RouteDexTier::LevelsIn(zone, tierView.now().tier, strongest, f.dex->wildIn(zone)).chips();
     }
     // how the player is doing here (the lettering's reminder and its NEW count)
     if (f.dex && nowNds && s.kind != KDungeon)
@@ -276,6 +282,11 @@ void PlaceBanner::start(int zone, int season, const Frame& f, bool own)
     hiddenFrames = gameBand ? 1 : 0;
     clock.start();
     shownCount++;
+}
+
+bool PlaceBanner::partyKnown(const Frame& f) const
+{
+    return f.levelCap > 0 && nowNds && GameRam::Party(nowNds, f.playerState) != 0;
 }
 
 bool PlaceBanner::update(NDS* nds, const Frame& f)

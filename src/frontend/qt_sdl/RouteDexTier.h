@@ -97,7 +97,7 @@ struct DungeonLevels
     QStringList chips() const;
 };
 // ... from what its encounter file writes this season (RouteDex::wildIn), for a party of tier `tier`
-// whose strongest is `strongest` (RouteDex::strongest)
+// whose strongest is `strongest` (duo_party_strongest)
 DungeonLevels LevelsIn(int zone, int tier, int strongest, const std::vector<RouteDex::Entry>& written);
 
 // A card of the page: one species of one method in a place

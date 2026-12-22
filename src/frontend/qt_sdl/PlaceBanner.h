@@ -99,6 +99,7 @@ public:
         int freshCount = 0;             // the route Pokedex: Pokemon not seen in other areas, this place (first visit)
         std::string freshPlace;
         std::vector<Partner> partners;  // co-op (empty = not in co-op)
+        int levelCap = 0;               // the game's level cap now (100 = none, 0 = not known yet: up to 2 s after a boot)
         RouteDex* dex = nullptr;        // the route Pokedex: how the player is doing in a place (the lettering's reminder)
         // a choice that takes input is up (the game's Yes / No or a list: ours or the field popups'
         // cards, Bianca's question; our menu screens, the tier deck, the shop, the bag, our panels).
@@ -143,6 +144,8 @@ private:
     void loadHeaders(melonDS::NDS* nds);
     melonDS::u32 work(melonDS::NDS* nds, melonDS::u32 ps) const;
     void start(int zone, int season, const Frame& f, bool own);
+    // The party and the level cap can be read: a dungeon's strong wild Pokemon are measured by both
+    bool partyKnown(const Frame& f) const;
     Kind kindOf(int zone, const QString& name) const;
     qreal elapsed() const;   // seconds since ours started
 

@@ -138,17 +138,19 @@ QStringList DungeonLevels::chips() const
 
 DungeonLevels LevelsIn(int zone, int tier, int strongest, const std::vector<RouteDex::Entry>& written)
 {
-    // {lowest, highest} written: its patches (method 2), and everything else
-    uint8_t ground[2] = {100, 0}, patches[2] = {100, 0};
+    // {lowest, highest} written, as the engine takes them: the grass / cave floor (method 0) and the
+    // patches (2) can be strong, every other kind can't
+    uint8_t ground[2] = {100, 0}, patches[2] = {100, 0}, others[2] = {100, 0};
     for (const RouteDex::Entry& e : written)
     {
-        uint8_t* range = e.method == 2 ? patches : ground;
+        uint8_t* range = e.method == 0 ? ground : e.method == 2 ? patches : others;
         range[0] = std::min<int>(range[0], e.minLv);
         range[1] = std::max<int>(range[1], e.maxLv);
     }
     DungeonLevels l;
     DuoWildLevels at;
-    if (!ground[1] || !duo_wild_levels(zone, tier, strongest, ground, patches[1] ? patches : nullptr, &at)) return l;
+    auto orNone = [](const uint8_t* range) { return range[1] ? range : nullptr; };
+    if (!ground[1] || !duo_wild_levels(zone, tier, strongest, ground, orNone(patches), orNone(others), &at)) return l;
     l.lo = at.ordinary[0]; l.hi = at.ordinary[1];
     l.strongLo = at.strong[0]; l.strongHi = at.strong[1];
     return l;

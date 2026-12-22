@@ -10,7 +10,6 @@
 #include <fstream>
 #include <QApplication>
 #include <QMetaObject>
-#include "DsRam.h"
 #include "GameData.h"
 #include "NDS.h"
 #include "IRONSAVE_reader.h"
@@ -30,6 +29,10 @@ const int ToastDelay = 24, ToastSlide = 14;   // frames before it slides in; fra
 // steps are at the Ranch's west edge, the Grotto's mouth on Route 20's riverbank.
 struct OurPlace { int zone, nearZone, dx, dy; };
 const OurPlace OurPlaces[] = {{220, 444, -11, -8}, {221, 446, 6, 9}};
+
+u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 4); return v; }
+u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 2); return v; }
+bool InRAM(u32 a) { return a >= 0x02000000 && a < 0x02400000; }
 
 // Gen 5 seasons follow the month: Jan / May / Sep spring, then summer, autumn, winter.
 int CurrentSeason()
@@ -141,9 +144,9 @@ int RouteDex::readDex(NDS* nds, u32 ps, std::bitset<2048>& caught, std::bitset<2
     // +8 caught, then seen male / female x normal / shiny, 84 bytes each
     std::bitset<2048> gameCaught, gameSeen;
     bool game = false;
-    const u32 ew = InMainRam(ps) ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
+    const u32 ew = InRAM(ps) ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
     auto rd8 = [&](u32 a) { return nds->MainRAM[a & nds->MainRAMMask]; };
-    if (InMainRam(ew))
+    if (InRAM(ew))
     {
         game = true;
         const u32 dex = ew + 0x1500;
@@ -163,7 +166,7 @@ int RouteDex::readDex(NDS* nds, u32 ps, std::bitset<2048>& caught, std::bitset<2
     // our record: the mailbox "IRONSAVE" (state, block: src/mailboxes/IRONSAVE.json), records from +40
     // ({u16 id, u16 version, u32 length} + data, 4-aligned; +0x14 = bytes used); record 1 = caught,
     // then seen male / male shiny / female / female shiny, 256 bytes each
-    auto live = [&](u32 a) { return InMainRam(a) && Rd32(nds, a) == IronMailbox::Save::MagicA && Rd32(nds, a + 4) == IronMailbox::Save::MagicB && Rd32(nds, a + IronMailbox::Save::OffState) != 0; };
+    auto live = [&](u32 a) { return InRAM(a) && Rd32(nds, a) == IronMailbox::Save::MagicA && Rd32(nds, a + 4) == IronMailbox::Save::MagicB && Rd32(nds, a + IronMailbox::Save::OffState) != 0; };
     if (!live(saveBox))
     {
         saveBox = 0;
@@ -177,7 +180,7 @@ int RouteDex::readDex(NDS* nds, u32 ps, std::bitset<2048>& caught, std::bitset<2
     }
     if (saveBox)
     {
-        const u32 block = Rd32(nds, saveBox + IronMailbox::Save::OffBlock), used = InMainRam(block) ? Rd32(nds, block + 0x14) : 0;
+        const u32 block = Rd32(nds, saveBox + IronMailbox::Save::OffBlock), used = InRAM(block) ? Rd32(nds, block + 0x14) : 0;
         for (u32 at = 40; used <= 0x10000 && at + 8 <= used;)
         {
             const u32 id = Rd16(nds, block + at), len = Rd32(nds, block + at + 4);
@@ -249,7 +252,7 @@ int RouteDex::readZone(NDS* nds)
     auto valid = [&](u32 a) {
         if (Rd32(nds, a) != IronMailbox::Zone::MagicA || Rd32(nds, a + 4) != IronMailbox::Zone::MagicB) return false;
         u32 ps = Rd32(nds, a + IronMailbox::Zone::OffPlayerState);
-        return InMainRam(ps) && zones.count(Rd16(nds, ps)) > 0;
+        return InRAM(ps) && zones.count(Rd16(nds, ps)) > 0;
     };
     if (mailbox && !valid(mailbox)) mailbox = 0;
     if (!mailbox)
@@ -268,15 +271,7 @@ u32 RouteDex::playerState(NDS* nds) const
 {
     if (!mailbox) return 0;
     u32 ps = Rd32(nds, mailbox + IronMailbox::Zone::OffPlayerState);
-    return InMainRam(ps) ? ps : 0;
-}
-
-int RouteDex::strongest(NDS* nds) const
-{
-    const u32 party = GameRam::Party(nds, playerState(nds));
-    if (!party) return 0;
-    const std::vector<DuoMon> mons = GameData::Party(nds, party);
-    return duo_party_strongest(mons.data(), int(mons.size()), levelCap);
+    return InRAM(ps) ? ps : 0;
 }
 
 void RouteDex::enterZone(int zone)
@@ -423,8 +418,8 @@ bool RouteDex::readFlags(NDS* nds, std::vector<u8>& out) const
 {
     out.assign(FlagBytes, 0);
     const u32 ps = nds ? playerState(nds) : 0;
-    const u32 ew = InMainRam(ps) ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
-    if (!InMainRam(ew)) return false;
+    const u32 ew = InRAM(ps) ? Rd32(nds, ps - 0x114 + 0x1AC) : 0;
+    if (!InRAM(ew)) return false;
     for (int i = 0; i < FlagBytes; i++) out[i] = nds->MainRAM[(ew + FlagsAt + i) & nds->MainRAMMask];
     return true;
 }

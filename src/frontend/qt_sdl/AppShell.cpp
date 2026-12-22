@@ -221,7 +221,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // Engine 9: a Pokemon's affixes on the summary and party screens (AffixScreens.h)
         affixScreens.load(romDir);
         facts.levelCap = coop.gameLevelCap();
-        routeDex.setLevelCap(facts.levelCap);
         if (affixScreens.update(nds, facts.inBattle || facts.battleLoaded, routeDex.playerState(nds),
                                 !(facts.gameSettings & NewGameSetup::NoLevelCap), facts.levelCap,
                                 !(facts.gameSettings & NewGameSetup::NoAffixes)))
@@ -365,6 +364,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                 for (const CoopSession::Peer& pr : cs.peers) bf.partners.push_back({pr.name, pr.zone, pr.hasState});
         }
         bf.dex = &routeDex;
+        bf.levelCap = facts.levelCap;
         // a choice that takes input is up: the banner never covers it (PlaceBanner::Frame::choiceUp)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
         if (placeBanner.update(nds, bf)) stateVersion++;
