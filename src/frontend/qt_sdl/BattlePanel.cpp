@@ -652,8 +652,9 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
     const int* pos = s.triple ? EnginePosTriple : EnginePosDouble;
     const int n = s.triple ? Targets6 : 4;
     // a foe caught while the other fights on (balls in wild doubles): the game names its place as
-    // the ball closes and keeps it there at 0 HP: no HP box (it isn't fainted)
-    if (dirc.addr()) caughtPlaces |= Rd8(nds, dirc.addr() + Dirc::OffCaughtFoes);
+    // the ball closes and keeps it there at 0 HP: no HP box (it isn't fainted). As the game has them
+    // now, not added up: a state loaded from before a catch takes it back
+    if (dirc.addr()) caughtPlaces = Rd8(nds, dirc.addr() + Dirc::OffCaughtFoes);
     for (int i = 0; i < n; i++)
         if (pos[i] >= 0 && (caughtPlaces >> pos[i] & 1) && s.targets[i].hp == 0) s.targets[i].valid = false;
     if (s.mode == Hidden || s.subMenu) return;
