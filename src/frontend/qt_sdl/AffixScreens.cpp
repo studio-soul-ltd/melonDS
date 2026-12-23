@@ -277,13 +277,15 @@ QString AffixScreens::speciesName(int sp) const
 
 QString AffixScreens::affixName(const Mon& m, int id) const
 {
-    QString n = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
-    if (n.contains("%type%"))
-    {
-        const QString t = typeName(m.veteranType);
-        n.replace("%type%", m.veteranType >= 0 ? t : QString("?"));
-    }
-    return n;
+    return WithType(GameData::Text(DUO_TEXT_AFFIX_NAME, id), m.veteranType);
+}
+
+QString AffixScreens::WithType(QString words, int veteranType)
+{
+    if (!words.contains("%type%")) return words;
+    QString type = veteranType >= 0 ? GameData::TypeName(veteranType) : QString();
+    if (type.isEmpty()) type = veteranType == 17 ? "Fairy" : "?";   // (tables without a Fairy line)
+    return words.replace("%type%", type);
 }
 
 // "Touched by Dialga Lillipup the Swift": its first prefix, the species, its first suffix
