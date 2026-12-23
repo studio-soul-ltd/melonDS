@@ -43,7 +43,8 @@ const u32 BagSlots = 614;                    // the five pockets' {u16 item, u16
 const int BiancaSprite = 38;               // a/0/7/1: Bianca's battle front (build/sprites/trainers/front/038_Bianca)
 const char* const AskWords = "how it's done";   // Bianca's lesson question (src/events/bianca_lesson.py ASK_WORDS)
 const int FadeInMs = 180, FadeOutMs = 220;
-const int NoteMs = 5000;   // the Pocket Dimension's note stays this long once drawn, then fades
+const int NoteMs = 5000, AppNoteMs = 9000;   // the Pocket Dimension's note, the app's own: this long once drawn, then it fades
+int NoteTime(bool app) { return app ? AppNoteMs : NoteMs; }
 const int NotePendingMs = 20000;   // ... and is dropped if it couldn't be drawn this long after it came
 const char* const PocketNames[5] = {"Items pocket", "Medicine pocket", "TMs & HMs", "Berries pocket", "Key Items"};
 
@@ -326,24 +327,48 @@ bool FieldPopups::showsCards() const
     std::lock_guard<std::mutex> g(lock);
     const qint64 now = clock.nowMs();
     auto live = [&](bool on, qint64 start, qint64 end) { return on || (end && now - end < FadeOutMs && end > start); };
-    return live(card.on && card.messageSeen, card.startMs, card.endMs) || noteUp(now);
+    return live(card.on && card.messageSeen, card.startMs, card.endMs) || (noteUp(now) && !noteHidden());
 }
 
 bool FieldPopups::noteUp(qint64 now) const
 {
-    if (!note.on || !enabled) return false;
-    return note.startMs ? now - note.startMs < NoteMs + FadeOutMs : now - note.cameMs < NotePendingMs;
+    if (!note.on || !(enabled || note.app)) return false;
+    return noteAge(now) < (note.startMs ? NoteTime(note.app) + FadeOutMs : NotePendingMs);
 }
 
 void FieldPopups::boxNote(const QString& title, const QString& line)
 {
-    if (!enabled) return;
+    if (enabled) addNote(Note{title, line, true, clock.nowMs()});
+}
+
+void FieldPopups::appNote(const QString& title, const QString& line)
+{
+    addNote(Note{title, line, true, clock.nowMs(), 0, true});
+}
+
+void FieldPopups::addNote(const Note& n)
+{
     std::lock_guard<std::mutex> g(lock);
-    const qint64 now = clock.nowMs();
-    dropStaleNote(now);
-    if (note.on && !note.startMs) noteDropped("another came before it was drawn");
-    note = Note{title, line, true, now, 0};
+    dropStaleNote(n.cameMs);
     notesShown++;
+    if (note.on && n.app && !note.app) { laterNote = n; return; }
+    if (note.on && note.app && !n.app) laterNote = note;
+    else if (note.on && !note.startMs) noteDropped("another came before it was drawn");
+    note = n;
+    if (noteHidden()) note.cameMs = hiddenAt;
+}
+
+void FieldPopups::hideAppNote(bool on)
+{
+    std::lock_guard<std::mutex> g(lock);
+    if (on == (hiddenAt != 0)) return;
+    const qint64 now = clock.nowMs();
+    if (noteHidden())
+    {
+        note.cameMs += now - hiddenAt;
+        if (note.startMs) note.startMs += now - hiddenAt;
+    }
+    hiddenAt = on ? now : 0;
 }
 
 void FieldPopups::dropStaleNote(qint64 now)
@@ -351,6 +376,11 @@ void FieldPopups::dropStaleNote(qint64 now)
     if (!note.on || noteUp(now)) return;
     if (!note.startMs) noteDropped(enabled ? "not drawn in time" : "the popups were turned off");
     note.on = false;
+    if (!laterNote) return;
+    note = *laterNote;
+    laterNote.reset();
+    note.startMs = 0;
+    note.cameMs = hiddenAt ? hiddenAt : now;
 }
 
 void FieldPopups::noteDropped(const char* why)
@@ -367,7 +397,7 @@ void FieldPopups::SetPartialPaint(bool on) { PartialPaint = on; }
 qint64 FieldPopups::cardsKey(qint64 now) const
 {
     const bool cardUp = card.item && (card.on ? card.messageSeen : (card.endMs > card.startMs && now - card.endMs < FadeOutMs));
-    return (cardUp ? card.startMs : 0) * 3 + (noteUp(now) ? note.startMs * 7 + 1 : 0);
+    return (cardUp ? card.startMs : 0) * 3 + (noteUp(now) && !noteHidden() ? note.startMs * 7 + 1 : 0);
 }
 
 bool FieldPopups::animating() const
@@ -377,9 +407,10 @@ bool FieldPopups::animating() const
     const bool cardShown = card.on && card.messageSeen;
     const bool cardFading = !card.on && card.endMs > card.startMs && now - card.endMs < FadeOutMs;
     // (the Pocket Dimension's note: its first paint, its fade in, its fade out)
-    const qint64 noteAge = note.startMs ? now - note.startMs : 0;
-    const bool noteMoving = noteUp(now) && (!note.startMs || noteAge < FadeInMs || noteAge >= NoteMs);
-    const bool visible = cardShown || cardFading || noteUp(now);
+    const bool noteShows = noteUp(now) && !noteHidden();
+    const bool noteMoving = noteShows && (!note.startMs || !paintedVisible || noteAge(now) < FadeInMs || noteAge(now) >= NoteTime(note.app));
+    const bool visible = cardShown || cardFading || noteShows;
+    if (laterNote && !noteUp(now)) return true;     // (the paint that puts it up)
     return cardShown || cardFading || noteMoving || (paintedVisible && !visible);
 }
 
@@ -578,8 +609,11 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
         // the note's time starts at its first whole paint over the map (it waits meanwhile; one
         // that waited too long, or is over, is dropped first)
         dropStaleNote(now);
-        if (note.on && !note.startMs && !PartialPaint) note.startMs = now;
-        nt = note;
+        if (!noteHidden())
+        {
+            if (note.on && !note.startMs && !PartialPaint) note.startMs = now;
+            nt = note;
+        }
         isRosa = rosa;
     }
     const bool phone = Phone();
@@ -595,7 +629,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
     QRectF drawn;   // what this paint covers (logical): animRect()
 
     // ---- the item card: shown once its message is up, out when the message closes
-    const bool cardUp = cd.item && (cd.on ? cd.messageSeen : (cd.endMs > cd.startMs && now - cd.endMs < FadeOutMs));
+    const bool cardUp = enabled && cd.item && (cd.on ? cd.messageSeen : (cd.endMs > cd.startMs && now - cd.endMs < FadeOutMs));
     if (cardUp)
     {
         const qreal a = FadeAlpha(now, cd.startMs, cd.on ? 0 : cd.endMs);
@@ -754,7 +788,7 @@ QRectF FieldPopups::paintCards(QPainter& p, const QRectF& area, QSizeF full, con
     const bool noteShown = nt.on && nt.startMs;
     if (noteShown)
     {
-        const qreal a = std::min(FadeAlpha(now, nt.startMs, 0), std::clamp<qreal>(1 - qreal(now - nt.startMs - NoteMs) / FadeOutMs, 0, 1));
+        const qreal a = std::min(FadeAlpha(now, nt.startMs, 0), std::clamp<qreal>(1 - qreal(now - nt.startMs - NoteTime(nt.app)) / FadeOutMs, 0, 1));
         const qreal w = std::min((phone ? 560 : 480) * u, area.width() - 24 * u), pad = 20 * u;
         Font(p, 15 * u);
         const qreal lineH = p.fontMetrics().boundingRect(QRectF(0, 0, w - 2 * pad, 1e5).toRect(), Qt::TextWordWrap, nt.line).height();
@@ -942,7 +976,7 @@ QJsonObject FieldPopups::state() const
     o["cursor"] = lastCursor;
     o["menu_ms"] = lastPaintMs ? qint64(RealMs() - lastPaintMs) : qint64(-1);   // since the last popup menu was drawn
     const bool noteOn = noteUp(clock.nowMs());
-    o["pocket_note"] = QJsonObject{{"on", noteOn}, {"shown", noteOn && note.startMs != 0}, {"title", note.title},
+    o["pocket_note"] = QJsonObject{{"on", noteOn}, {"shown", noteOn && !noteHidden() && note.startMs != 0}, {"title", note.title},
                                    {"line", note.line}, {"count_shown", notesShown}, {"dropped", notesDropped}};
     o["card"] = QJsonObject{{"on", card.on}, {"shown", card.on && card.messageSeen}, {"item", card.item}, {"count", card.count},
                             {"total", card.total}, {"pocket", card.pocket}, {"kind", card.kind}, {"count_shown", cardsShown},

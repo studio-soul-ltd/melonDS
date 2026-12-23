@@ -3,11 +3,13 @@
 */
 #include "GPU3D_OpenGL_World.h"
 
-#include <cmath>
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
+#include "GPU.h"
 #include "GPU3D_OpenGL_World_shaders.h"
 
 namespace melonDS
@@ -42,19 +44,46 @@ void Bind(int unit, GLuint tex)
     glBindTexture(GL_TEXTURE_2D, tex);
 }
 
-float Fx(s32 v) { return float(v) / 4096.0f; }
-
-struct Vec { float x, y, z; };
-Vec Sub(const s32 a[3], const s32 b[3]) { return {Fx(a[0]) - Fx(b[0]), Fx(a[1]) - Fx(b[1]), Fx(a[2]) - Fx(b[2])}; }
-Vec Cross(Vec a, Vec b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-Vec Unit(Vec v)
-{
-    const float n = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-    return n > 0 ? Vec{v.x / n, v.y / n, v.z / n} : Vec{0, 0, 0};
+// the scene's texture units, in the order of kWorldPrelude's samplers
+enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, Units };
 }
 
-// the scene's texture units, in the order of kWorldPrelude's samplers
-enum { UnitScene, UnitDepth, UnitAttr, UnitGlow };
+void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
+{
+    for (u32 i = 0; i < bytes; i += 8)      // (a picture is 16 bytes at least, and starts at a multiple of 8)
+    {
+        const u64 eight = From->ReadVRAM_Texture<u64>(at + i);
+        memcpy(to + i, &eight, 8);
+    }
+}
+
+u16 GpuTextures::Colour(u32 at) const { return From->ReadVRAM_TexPal<u16>(at); }
+
+// Adds the time from here to the end of its block to a CpuTime (none: not measuring).
+class GLWorldPass::CpuClock
+{
+public:
+    explicit CpuClock(CpuTime* to) : To(to) { if (To) Start = std::chrono::steady_clock::now(); }
+    ~CpuClock() { if (To) To->Picture += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count(); }
+    CpuClock(const CpuClock&) = delete;
+    CpuClock& operator=(const CpuClock&) = delete;
+
+private:
+    CpuTime* To;
+    std::chrono::steady_clock::time_point Start;
+};
+
+void GLWorldPass::CpuTime::EndPicture()
+{
+    Last = float(Picture);
+    Sum += Picture;
+    Highest = std::max(Highest, Picture);
+    Picture = 0;
+    if (++Pictures < 60) return;
+    Mean = float(Sum / Pictures);
+    Most = float(Highest);
+    Sum = Highest = 0;
+    Pictures = 0;
 }
 
 GLWorldPass::~GLWorldPass()
@@ -65,7 +94,7 @@ GLWorldPass::~GLWorldPass()
     glDeleteTextures(GlowSizes * 2, &GlowTex[0][0]);
     glDeleteFramebuffers(GlowSizes * 2, &GlowFB[0][0]);
 #ifndef MELONDS_GLES
-    if (Query) glDeleteQueries(1, &Query);
+    if (HasTimer) glDeleteQueries(Queries, Query);
 #endif
 }
 
@@ -78,7 +107,16 @@ void GLWorldPass::SetShader(const std::string& glsl)
 
 WorldStatus GLWorldPass::Status() const
 {
-    return {Drawn, MeanMs, Error};
+    WorldStatus s;
+    s.Drawn = Drawn;
+    s.GpuMs = MeanMs;
+    s.SunCpuMs = SunCpu.Mean;
+    s.SunCpuMostMs = SunCpu.Most;
+    s.GpuLastMs = LastMs;
+    s.SunCpuLastMs = SunCpu.Last;
+    if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
+    s.Error = Error.empty() ? SunMap.Error() : Error;
+    return s;
 }
 
 void GLWorldPass::DeletePrograms()
@@ -105,6 +143,10 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex0"), UnitGlow);
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex1"), UnitGlow + 1);
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex2"), UnitGlow + 2);
+    glUniform1i(glGetUniformLocation(id, "DuoSunTex"), UnitSun);
+    p.Sun = glGetUniformLocation(id, "duo_sun");
+    p.SunSheet = glGetUniformLocation(id, "duo_sun_sheet");
+    p.SunFall = glGetUniformLocation(id, "duo_sun_fall");
     p.Values = glGetUniformLocation(id, "duo_values");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
@@ -135,6 +177,65 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
     return Built;
 }
 
+void GLWorldPass::Begin(const GPU& gpu)
+{
+    static const bool always = getenv("IRON_WORLD_TIMING") != nullptr;
+    Timing = Asked || always;
+    if (Timing && !TimerChecked) CheckTimer();
+    const CpuClock clock(Timing ? &SunCpu : nullptr);
+    SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
+    Textures.Set(gpu);
+    if (SunUp && !(SunKnown && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
+    SunKnown = SunUp;
+    PaintedCount = 0;
+}
+
+GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
+{
+    if (!SunUp) return {};
+    const CpuClock clock(Timing ? &SunCpu : nullptr);
+    const SunCasters::Paint paint = Casters.Painted(p);
+    if (paint == SunCasters::Paint::None) return {};
+    PaintedCount++;
+    return {1 - Look.Sun, paint == SunCasters::Paint::ShadowAndSolid};
+}
+
+// Whether the card has a timer (OpenGL 3.3: glad loads its functions from there on), and its queries.
+void GLWorldPass::CheckTimer()
+{
+    TimerChecked = true;
+#ifndef MELONDS_GLES
+    GLint bits = 0;
+    if (glGetQueryObjectui64v) glGetQueryiv(GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits);
+    // (a driver that doesn't know the question; one that lost its context may answer with an error for ever)
+    for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {}
+    HasTimer = bits > 0;
+    if (HasTimer) glGenQueries(Queries, Query);
+    else std::fprintf(stderr, "Duotone: world effects: this graphics card has no timer\n");
+#endif
+}
+
+void GLWorldPass::ReadTimes()
+{
+#ifndef MELONDS_GLES
+    for (int q = 0; q < Queries; q++)
+    {
+        GLuint ready = 0;
+        if (Waiting[q]) glGetQueryObjectuiv(Query[q], GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (!ready) continue;
+        Waiting[q] = false;
+        GLuint64 ns = 0;
+        glGetQueryObjectui64v(Query[q], GL_QUERY_RESULT, &ns);
+        LastMs = float(double(ns) / 1e6);
+        SumMs += LastMs;
+        if (++SumFrames < 60) continue;
+        MeanMs = float(SumMs / SumFrames);
+        SumMs = 0;
+        SumFrames = 0;
+    }
+#endif
+}
+
 void GLWorldPass::Resize(int width, int height)
 {
     if (width == SceneW && height == SceneH) return;
@@ -157,25 +258,24 @@ void GLWorldPass::MakeGlowTargets()
 
 void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, int height) const
 {
-    const s32* m = scene.Projection;
-    const Vec back = Unit(Sub(scene.Camera.Eye, scene.Camera.Target));
-    const Vec up0 = {Fx(scene.Camera.Up[0]), Fx(scene.Camera.Up[1]), Fx(scene.Camera.Up[2])};
-    const Vec right = Unit(Cross(up0, back));
-    const Vec up = Cross(back, right);
-    const float axes[9] = {right.x, right.y, right.z, up.x, up.y, up.z, back.x, back.y, back.z};
+    const ScenePlaces view(scene);
+    const float axes[9] = {view.Right.x, view.Right.y, view.Right.z, view.Up.x, view.Up.y, view.Up.z,
+                           view.Back.x, view.Back.y, view.Back.z};
 
     glUseProgram(p.Id);
     if (Look.NumValues > 0) glUniform4fv(p.Values, Look.NumValues, &Look.Values[0][0]);
     glUniform2f(p.Resolution, float(width), float(height));
-    // (both scales are cot(half the field of view): the wider the picture, the smaller the x one)
-    glUniform1f(p.Aspect, m[0] ? float(m[5]) / float(m[0]) : 4.0f / 3.0f);
+    glUniform1f(p.Aspect, view.Aspect());
     glUniform1i(p.WBuffer, scene.WBuffer ? 1 : 0);
-    glUniform4f(p.Unproject, Fx(m[0]), Fx(m[5]), Fx(m[10]), Fx(m[14]));
-    glUniform2f(p.Pan, Fx(m[8]), Fx(m[9]));
-    glUniform1f(p.DepthScale, Fx(-m[11]));
+    glUniform4f(p.Unproject, view.ScaleX, view.ScaleY, view.DepthScale, view.DepthShift);
+    glUniform2f(p.Pan, view.PanX, view.PanY);
+    glUniform1f(p.DepthScale, view.WScale);
     glUniformMatrix3fv(p.Camera, 1, GL_FALSE, axes);
-    glUniform3f(p.CameraPos, Fx(scene.Camera.Eye[0]), Fx(scene.Camera.Eye[1]), Fx(scene.Camera.Eye[2]));
-    glUniform3f(p.CameraTarget, Fx(scene.Camera.Target[0]), Fx(scene.Camera.Target[1]), Fx(scene.Camera.Target[2]));
+    glUniform3f(p.CameraPos, view.Eye.x, view.Eye.y, view.Eye.z);
+    glUniform3f(p.CameraTarget, view.Target.x, view.Target.y, view.Target.z);
+    glUniform1f(p.Sun, SunUp ? Look.Sun : 0.0f);
+    glUniform3f(p.SunSheet, SunMap.Where().X, SunMap.Where().Z, SunMap.Where().Size);
+    glUniform2f(p.SunFall, Look.SunFall[0], Look.SunFall[1]);
 }
 
 void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
@@ -191,9 +291,7 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
     // each size: across from the size above (the first: from itself), then down
-    const s32* m = scene.Projection;
-    const float shown = m[0] ? float(m[5]) / float(m[0]) : 4.0f / 3.0f;
-    const float narrow = (4.0f / 3.0f) / shown;   // (a wide picture's pixels are wide: fewer of them across)
+    const float narrow = (4.0f / 3.0f) / ScenePlaces(scene).Aspect();   // (a wide picture's pixels are wide: fewer of them across)
     glUseProgram(BlurProgram.Id);
     for (int s = 0; s < GlowSizes; s++)
     {
@@ -209,27 +307,22 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
     }
 }
 
-void GLWorldPass::Draw(const GPU3D::Scene& scene, const Target& to)
+void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
 {
 #ifndef MELONDS_GLES
-    if (!TimingChecked)
-    {
-        TimingChecked = true;
-        Timing = getenv("IRON_WORLD_TIMING") != nullptr;
-        if (Timing) glGenQueries(1, &Query);
-    }
-    if (Timing)
-    {
-        if (QueryPending)
-        {
-            GLuint64 ns = 0;
-            glGetQueryObjectui64v(Query, GL_QUERY_RESULT, &ns);
-            SumMs += double(ns) / 1e6;
-            if (++SumFrames == 60) { MeanMs = float(SumMs / SumFrames); SumMs = 0; SumFrames = 0; }
-        }
-        glBeginQuery(GL_TIME_ELAPSED, Query);
-    }
+    const bool timed = Timing && HasTimer && !Waiting[NextQuery];
+    if (HasTimer) ReadTimes();
+    if (timed) glBeginQuery(GL_TIME_ELAPSED, Query[NextQuery]);
 #endif
+    const GPU3D::Scene& scene = gpu3d.IronScene;
+    if (SunUp)
+    {
+        const CpuClock clock(Timing ? &SunCpu : nullptr);
+        const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent);
+        CasterCount = int(corners.size() / 3);
+        SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
+    }
+    if (Timing) SunCpu.EndPicture();
     Resize(to.Width, to.Height);
 
     // the picture, copied
@@ -257,11 +350,12 @@ void GLWorldPass::Draw(const GPU3D::Scene& scene, const Target& to)
     Bind(UnitDepth, to.DepthCopy);
     Bind(UnitAttr, to.AttrCopy);
     for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
+    if (SunUp) Bind(UnitSun, SunMap.Texture());
     Use(WorldProgram, scene, to.Width, to.Height);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
     // as the renderer has them after a picture
-    for (int unit = UnitGlow + GlowSizes - 1; unit >= 0; unit--) Bind(unit, 0);
+    for (int unit = Units - 1; unit >= 0; unit--) Bind(unit, 0);
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_STENCIL_TEST);
@@ -269,10 +363,11 @@ void GLWorldPass::Draw(const GPU3D::Scene& scene, const Target& to)
     Drawn = true;
 
 #ifndef MELONDS_GLES
-    if (Timing)
+    if (timed)
     {
         glEndQuery(GL_TIME_ELAPSED);
-        QueryPending = true;
+        Waiting[NextQuery] = true;
+        NextQuery = (NextQuery + 1) % Queries;
     }
 #endif
 }

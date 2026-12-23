@@ -8,7 +8,7 @@
              ours, IronMusic, and the game's own output is its effects and cries, so each has a knob)
       Video  renderer, internal resolution, polygon splitting, fast-forward speed, VSync (PC), battle
              effects, the selection's two, place banners
-             World effects (Duotone.WorldEffects: 0 off (the default), 1 subtle, 2 strong; IronWorld.h;
+             World effects (Duotone.WorldEffects: 0 off, 1 subtle, 2 strong; a device's default: WorldLooks.h; IronWorld.h;
              OpenGL only)
       Game   Skip the title (Duotone.SkipTitle: off = the emulator holds L + R while the game starts,
              which src/code/save/quick_continue.cpp reads as "show the title", and no quick start)
@@ -48,6 +48,7 @@
 #include <string>
 
 #include <QRect>
+#include <QStringList>
 
 #include "AppScreen.h"
 #include "types.h"
@@ -133,7 +134,7 @@ public:
     void restoreHits() override { hits = savedHits; }
 
     // where Close and the rows were painted (the shell keeps the window's across a test's picture)
-    struct Hits { QRect rows[MaxRows], close; } hits;
+    struct Hits { QRect rows[MaxRows], close; QStringList values; } hits;    // (values: what each row says)
 
     QJsonObject state() const override;   // open, tab, cursor, rows, credits, rows_at, close (window pixels)
     QString act(const QJsonObject& args) override;

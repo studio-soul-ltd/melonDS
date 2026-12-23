@@ -11,6 +11,8 @@
     before; a kind's layers first, then those of the first area naming the zone. A number: one, or
     [subtle, strong]; a colour "#rrggbb", or ["#...", "#..."]; an [r, g, b] tint, or two of them.
     What nothing names keeps its neutral value: the DS's own picture.
+    "skies": the clouds of each season's days (CloudDays.h), laid over an outdoor place's part of the
+    day and under its weather and its area.
 */
 #ifndef WORLDLOOKS_H
 #define WORLDLOOKS_H
@@ -22,12 +24,26 @@
 
 #include <QJsonObject>
 
+#include "CloudDays.h"
+
 namespace WorldLooks
 {
 enum Kind { Outdoors, Cave, Indoors, Kinds };
 enum Part { Morning, Day, Evening, Night, LateNight, Parts };   // the game's numbers (docs/GAME_FACTS.md "Time of day")
 enum Weather { Clear, Rain, Snow, Sand, Mist, Weathers };
 enum Strength { Off, Subtle, Strong };                          // the setting (Duotone.WorldEffects)
+
+// What a device has until its player chooses (Playwright, 2026-12-23): off on phones for now.
+#ifdef __ANDROID__
+constexpr Strength DeviceDefault = Off;
+#else
+constexpr Strength DeviceDefault = Subtle;
+#endif
+// The setting as the config has it. Reading a setting saves its default (Config.cpp Table::GetInt), so
+// the config's is this and not a strength: a player who never chose follows DeviceDefault when it changes
+// (EffectsStepDown.h: or has none, on a computer too slow for them).
+constexpr int NotChosen = -1;
+constexpr Strength OfSetting(int saved, Strength device = DeviceDefault) { return saved < Off || saved > Strong ? device : Strength(saved); }
 
 const char* Name(Kind k);
 const char* Name(Part p);
@@ -51,6 +67,11 @@ constexpr int Slots = 24;           // (melonDS::WorldLook::MaxValues)
 using Values = std::array<std::array<float, 4>, Slots>;
 
 Values Neutral();
+// A look's number by its name (`at`: which of a colour's three).
+float Get(const Values& v, const char* group, const char* key, int at = 0);
+// `shown` a step on its way to `wanted` (`by`: of the way, a frame). Clouds of another size can't grow
+// into it, the whole pattern would swim: the old ones fade away as they are, then the new ones come.
+void Ease(Values& shown, const Values& wanted, float by);
 // Whether a look has a glow (the pass's glow stage runs).
 bool Glows(const Values& v);
 // `#define duo_grade_exposure duo_values[0].x` ... for the shader.
@@ -62,13 +83,26 @@ std::string Defines();
 using PartWeights = std::array<float, Parts>;
 PartWeights PartsAt(const std::array<int, 24>& hours, int minute);
 
+// Where the light in the sky stands at a minute of the day: the sun from the first morning hour to
+// the last evening one (the game's table, as PartsAt), the moon over the night. It rises in the
+// east, so shadows start out to the west.
+struct Sky
+{
+    float side = 0;     // -1 rising, 0 at its highest, 1 setting: the way shadows point, west to east
+    float up = 0;       // 0 at the horizon, where sun and moon change over, 1 the rest of the time
+};
+Sky SkyAt(const std::array<int, 24>& hours, int minute);
+
 class Looks
 {
 public:
     // The file's text. "" = fine; else what is wrong with it (nothing is changed then).
     std::string load(const std::string& json);
     // A place's look. Neutral (== Neutral()) = nothing to draw.
-    Values at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength) const;
+    Values at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength,
+              const std::optional<DayClouds>& clouds = {}) const;
+    // The day's clouds, for `at` (none: the file has no "skies").
+    std::optional<DayClouds> cloudsOf(Season season, long long day) const { return days.at(season, day); }
     // The area's name for `zone` ("" none), for the control state.
     std::string areaName(int zone) const;
 
@@ -90,6 +124,7 @@ private:
 
     std::array<Layers, Kinds> kinds;
     std::vector<Area> areas;
+    CloudDays days;
     std::map<int, int> areaOf;      // zone -> areas' index
 };
 }

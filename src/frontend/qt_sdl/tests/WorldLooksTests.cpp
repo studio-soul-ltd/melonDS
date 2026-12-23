@@ -7,6 +7,8 @@
       - the part of the day goes over into the next round its change, whole the rest of the time;
       - a file with a mistake is refused by name and leaves the looks as they were;
       - every number has its own place in the shader's values;
+      - a day's clouds: the same for the same date, in their season's ranges, none on a clear day,
+        under the weather, and one day goes over into the next without a jump;
       - the file given on the command line (Duotone's shaders/world_look.json) loads.
 
         cmake --build <build> --target duotone-worldlooks-tests && <build>/duotone-worldlooks-tests [world_look.json]
@@ -16,10 +18,13 @@
 
     GPL-3.0, like melonDS.
 */
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -45,11 +50,6 @@ const Param& Of(const std::string& group, const std::string& key)
     for (const Param& p : Params()) if (group == p.group && key == p.key) return p;
     std::printf("no param %s.%s\n", group.c_str(), key.c_str());
     std::exit(2);
-}
-float Get(const Values& v, const std::string& group, const std::string& key, int i = 0)
-{
-    const Param& p = Of(group, key);
-    return v[p.slot][p.at + i];
 }
 bool Near(float a, float b) { return std::abs(a - b) < 1e-4f; }
 
@@ -118,6 +118,139 @@ void parts()
     check(Near(PartsAt(hours, 0)[Night], 0.5f) && Near(PartsAt(hours, 0)[LateNight], 0.5f), "over midnight");
 }
 
+void sky()
+{
+    std::array<int, 24> hours;      // (spring's: the sun is up from 5 to 20)
+    for (int h = 0; h < 24; h++) hours[h] = h < 5 ? LateNight : h < 10 ? Morning : h < 17 ? Day : h < 20 ? Evening : Night;
+    check(Near(SkyAt(hours, 5 * 60).side, -1) && Near(SkyAt(hours, 5 * 60).up, 0), "the sun rises in the east: shadows to the west");
+    check(Near(SkyAt(hours, 12 * 60 + 30).side, 0) && Near(SkyAt(hours, 12 * 60 + 30).up, 1), "half way it is at its highest");
+    check(SkyAt(hours, 19 * 60).side > 0.8f && SkyAt(hours, 19 * 60 + 59).up < 0.1f, "it sets in the west");
+    check(Near(SkyAt(hours, 20 * 60).side, -1) && Near(SkyAt(hours, 20 * 60).up, 0), "then the moon rises");
+    check(Near(SkyAt(hours, 30).side, 0) && Near(SkyAt(hours, 30).up, 1), "the moon is highest half way through the night, over midnight");
+    for (int m = 1; m < 24 * 60; m++)
+    {
+        const Sky a = SkyAt(hours, m - 1), b = SkyAt(hours, m);
+        if (std::abs(a.up - b.up) > 0.06f || (std::abs(a.side - b.side) > 0.01f && b.up > 0.06f))
+            { check(false, "the light jumps at minute " + std::to_string(m)); return; }
+    }
+    hours.fill(Night);
+    check(SkyAt(hours, 0).up >= 0 && SkyAt(hours, 23 * 60 + 59).up <= 1, "a table without a day");
+}
+
+// (one season without a clear day, one without any other)
+const char* Skies = R"("skies": {
+    "spring": {"clear": 0.2, "size": [6, 12], "cover": [0.3, 0.5], "soft": [0.08, 0.12], "wind": [1, 1.5]},
+    "summer": {"clear": 0.5, "size": [4, 7], "cover": [0.2, 0.3], "soft": [0.06, 0.1], "wind": [0.5, 0.8]},
+    "autumn": {"clear": 0, "size": [5, 16], "cover": [0.3, 0.6], "soft": [0.08, 0.16], "wind": [1.3, 2]},
+    "winter": {"clear": 1, "size": [11, 18], "cover": [0.5, 0.65], "soft": [0.14, 0.2], "wind": [0.6, 0.9]}})";
+const std::string SkyFile = std::string(R"({"kinds": {"outdoors": {
+    "all": {"clouds": {"size": 9, "wind": [2, 1]}, "sun": {"dark": 0.3}}, "day": {"clouds": {"dark": 0.2, "sunny": 0.05}},
+    "rain": {"clouds": {"dark": 0, "sunny": 0}}}, "cave": {"all": {"clouds": {"size": 9}}}}, )") + Skies + "}";
+constexpr long long SomeDay = 2461000;      // (November 2025; any will do)
+
+float Clouds(const Values& v, const char* key, int at = 0) { return Get(v, "clouds", key, at); }
+
+void clouds()
+{
+    Looks l;
+    check(!l.cloudsOf(Spring, SomeDay), "no skies in the file: no day's clouds");
+    const std::string why = l.load(SkyFile);
+    check(why.empty(), "the file with skies loads: " + why);
+
+    Looks again;
+    again.load(SkyFile);
+    const auto on = [&](Season s, long long day) { return *l.cloudsOf(s, day); };
+    for (int s = 0; s < Seasons; s++)
+    {
+        const DayClouds a = on(Season(s), SomeDay), b = *again.cloudsOf(Season(s), SomeDay);
+        check(a.clear == b.clear && a.size == b.size && a.cover == b.cover && a.soft == b.soft && a.wind == b.wind, "the same date has the same sky");
+    }
+    const DayClouds spring = on(Spring, SomeDay);
+    check(Near(spring.size, 11.919204f), "... on every machine (" + std::to_string(spring.size) + ")");
+
+    check(!l.at(Outdoors, 1, Whole(Day), Clear, Subtle, on(Winter, SomeDay))[Of("clouds", "dark").slot][Of("clouds", "dark").at], "a clear day draws no cloud");
+    check(Near(Clouds(l.at(Outdoors, 1, Whole(Day), Clear, Subtle, on(Winter, SomeDay)), "sunny"), 0.05f), "... and is sunny all over");
+    const DayClouds autumn = on(Autumn, SomeDay);
+    Values v = l.at(Outdoors, 1, Whole(Day), Clear, Subtle, autumn);
+    check(Near(Clouds(v, "dark"), 0.2f) && Near(Clouds(v, "size"), autumn.size) && Near(Clouds(v, "cover"), autumn.cover)
+          && Near(Clouds(v, "soft"), autumn.soft), "the day's clouds go over the place's");
+    check(Near(Clouds(v, "wind"), 2 * autumn.wind) && Near(Clouds(v, "wind", 1), autumn.wind), "the wind is times the place's, both ways");
+    check(Clouds(l.at(Outdoors, 1, Whole(Day), Rain, Subtle, autumn), "dark") == 0, "the weather goes over the day's clouds");
+    check(Near(Clouds(l.at(Cave, 1, Whole(Day), Clear, Subtle, autumn), "size"), 9), "no sky in a cave");
+    check(l.at(Outdoors, 1, Whole(Day), Clear, Off, autumn) == Neutral(), "off: none");
+}
+
+// Every season's days stay in its ranges and use the whole of them, as many are clear as it says, and
+// no two in a row have clouds alike. `seasons`: what the file says. A year's days in each.
+void aYearOfSkies(const Looks& l, const std::array<std::array<float, 9>, Seasons>& says)
+{
+    for (int s = 0; s < Seasons; s++)
+    {
+        const std::string name = Name(Season(s));
+        int clear = 0, alike = 0;
+        std::array<float, 4> least, most;
+        least.fill(1e9f); most.fill(-1e9f);
+        std::optional<DayClouds> before;
+        for (int d = 0; d < 365; d++)
+        {
+            const DayClouds c = *l.cloudsOf(Season(s), SomeDay + d);
+            const std::array<float, 4> n {c.size, c.cover, c.soft, c.wind};
+            for (int i = 0; i < 4; i++) { least[i] = std::min(least[i], n[i]); most[i] = std::max(most[i], n[i]); }
+            clear += c.clear;
+            alike += before && std::abs(before->size - c.size) < 0.2f * (says[s][2] - says[s][1]);
+            before = c;
+        }
+        check(std::abs(clear / 365.0f - says[s][0]) < 0.06f, name + ": " + std::to_string(clear) + " clear days in a year");
+        check(alike == 0, name + ": " + std::to_string(alike) + " days with clouds the size of the day before's");
+        for (int i = 0; i < 4; i++)
+        {
+            const float lo = says[s][1 + 2 * i], hi = says[s][2 + 2 * i], span = hi - lo;
+            check(least[i] >= lo && most[i] <= hi, name + ": inside its range, number " + std::to_string(i));
+            check(least[i] < lo + 0.05f * span + 1e-6f && most[i] > hi - 0.05f * span - 1e-6f, name + ": uses all of its range, number " + std::to_string(i));
+        }
+    }
+}
+
+void aYear()
+{
+    Looks l;
+    l.load(SkyFile);
+    aYearOfSkies(l, {{{0.2f, 6, 12, 0.3f, 0.5f, 0.08f, 0.12f, 1, 1.5f}, {0.5f, 4, 7, 0.2f, 0.3f, 0.06f, 0.1f, 0.5f, 0.8f},
+                      {0, 5, 16, 0.3f, 0.6f, 0.08f, 0.16f, 1.3f, 2}, {1, 11, 18, 0.5f, 0.65f, 0.14f, 0.2f, 0.6f, 0.9f}}});
+}
+
+// From one day's clouds to the next's: no jump in what is seen, and never another size while there
+// are clouds to see.
+void easing()
+{
+    Looks l;
+    l.load(SkyFile);
+    const auto day = [&](Season s) { return l.at(Outdoors, 1, Whole(Day), Clear, Subtle, l.cloudsOf(s, SomeDay)); };
+    const auto over = [&](Values shown, const Values& to, const std::string& what) {
+        int frames = 0;
+        for (; frames < 1000 && shown != to; frames++)
+        {
+            const Values before = shown;
+            Ease(shown, to, 0.05f);
+            if (std::abs(Clouds(shown, "dark") - Clouds(before, "dark")) > 0.02f || std::abs(Clouds(shown, "sunny") - Clouds(before, "sunny")) > 0.01f)
+                { check(false, what + ": jumps at frame " + std::to_string(frames)); return; }
+            if (Clouds(shown, "size") != Clouds(before, "size") && Clouds(before, "dark") > 0)
+                { check(false, what + ": another size in sight, frame " + std::to_string(frames)); return; }
+        }
+        check(shown == to && frames < 400, what + ": there after " + std::to_string(frames) + " frames");
+    };
+    over(day(Spring), day(Autumn), "clouds to clouds");
+    over(day(Spring), day(Winter), "clouds to a clear day");
+    over(day(Winter), day(Summer), "a clear day to clouds");
+    over(day(Autumn), l.at(Outdoors, 1, Whole(Day), Rain, Subtle, l.cloudsOf(Autumn, SomeDay)), "a day's clouds to rain");
+}
+
+void setting()
+{
+    check(OfSetting(NotChosen) == DeviceDefault, "no choice: the device's default");
+    for (Strength s : {Off, Subtle, Strong}) check(OfSetting(s) == s, "a player's choice stays");
+}
+
 void refused()
 {
     Looks l;
@@ -132,6 +265,13 @@ void refused()
         {R"({"kinds": {"cave": {"all": {"grade": {"exposure": [1, 2, 3]}}}}})", "grade.exposure"},
         {R"({"kinds": {"cave": {"all": {"grade": {"light": [1, 2]}}}}})", "grade.light"},
         {R"({"kinds": {"cave": {"all": {"grade": {"light": "orange"}}}}})", "grade.light"},
+        {R"({"skies": {"monsoon": {}}})", "skies.monsoon"},
+        {R"({"skies": {"spring": {"clear": 2}}})", "skies.spring.clear"},
+        {R"({"skies": {"spring": {"clear": 0.5, "size": [9, 4]}}})", "skies.spring.size"},
+        {R"({"skies": {"spring": {"clear": 0.5, "size": [4, 9], "cover": [35, 50]}}})", "skies.spring.cover"},
+        {R"({"skies": {"spring": {"clear": 0.5, "size": [4, 9], "cover": [0.3, 0.5], "soft": [0.1, 0.6]}}})", "skies.spring.soft"},
+        {R"({"skies": []})", "skies: not a set"},
+        {R"({"skies": {}})", "skies.spring"},
         {R"({"areas": [{"name": "x"}]})", "areas.x"},
         {R"({"areas": [{"name": "x", "zones": [1]}, {"name": "y", "zones": [1]}]})", "two areas"},
     };
@@ -171,6 +311,19 @@ void shipped(const char* path)
     Looks l;
     const std::string why = f ? l.load(s.str()) : "can't read it";
     check(why.empty(), std::string(path) + ": " + why);
+    if (!why.empty()) return;
+    for (int season = 0; season < Seasons; season++)
+    {
+        int clear = 0, inARow = 0, longest = 0;
+        for (int d = 0; d < 365; d++)
+        {
+            const std::optional<DayClouds> c = l.cloudsOf(Season(season), SomeDay + d);
+            if (!c) { check(false, std::string(path) + ": no skies"); return; }
+            clear += c->clear;
+            longest = std::max(longest, inARow = c->clear ? inARow + 1 : 0);
+        }
+        std::printf("  %s: %d of 365 days clear, %d in a row at most\n", Name(Season(season)), clear, longest);
+    }
 }
 }
 
@@ -178,6 +331,11 @@ int main(int argc, char** argv)
 {
     layers();
     parts();
+    sky();
+    clouds();
+    aYear();
+    easing();
+    setting();
     refused();
     places();
     if (argc > 1) shipped(argv[1]);

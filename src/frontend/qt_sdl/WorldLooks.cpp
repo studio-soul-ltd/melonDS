@@ -17,6 +17,7 @@ namespace
 const char* const KindNames[Kinds] = {"outdoors", "cave", "indoors"};
 const char* const PartNames[Parts] = {"morning", "day", "evening", "night", "late_night"};
 const char* const WeatherNames[Weathers] = {"clear", "rain", "snow", "sand", "mist"};
+constexpr float RiseMinutes = 20;   // the sun's (the moon's) light comes and goes this long at the horizon
 constexpr int BlendMinutes = 15;    // a change of the day's part is spread this far either side
 
 // one value of `size` numbers: a number, [r, g, b] or "#rrggbb"
@@ -86,6 +87,7 @@ const std::vector<Param>& Params()
         {"clouds", "sunny",     3, 3, 1, {0}},          // the ground between them brighter, 0..1
         {"clouds", "wind",      4, 0, 2, {0.4f, 0.15f}, true},   // tiles a second, east and south
         {"clouds", "size",      4, 2, 1, {12}},         // tiles across one
+        {"clouds", "shade",     14, 0, 3, {0.86f, 0.95f, 1.12f}},    // their shadows' tint, times (lit by the sky: bluer)
         {"haze", "colour",      5, 0, 3, {1, 1, 1}},
         {"haze", "amount",      5, 3, 1, {0}},          // of the colour where it is thickest, 0..1
         {"haze", "from",        6, 0, 1, {4}},          // where it starts: tiles further than the player
@@ -103,8 +105,45 @@ const std::vector<Param>& Params()
         {"motes", "blink",      9, 3, 1, {0}},          // 1 they light up and go out (fireflies)
         {"motes", "colour",     10, 0, 3, {1, 1, 1}},
         {"motes", "speed",      10, 3, 1, {0.5f}, true},// how fast they wander
+        {"sun", "dark",         11, 0, 1, {0}},         // how dark the shadows of the sun are, 0..1 (0: the game's painted ones stay)
+        {"sun", "away",         11, 1, 1, {0.5f}},      // of that, how much on a side turned away from it, 0..1
+        {"sun", "soft",         11, 2, 1, {0.06f}},     // half the width of a shadow's edge, tiles
+        {"sun", "long",         12, 0, 1, {1}},         // a shadow's length to the side when the sun is lowest, times the height
+        {"sun", "south",        12, 1, 1, {0.5f}},      // ... and towards the camera, all day
+        {"sun", "shade",        13, 0, 3, {1, 1, 1}},   // the shadows' tint, times
     };
     return params;
+}
+
+namespace
+{
+const Param* ParamOf(const std::string& group, const std::string& key)
+{
+    for (const Param& p : Params()) if (group == p.group && key == p.key) return &p;
+    return nullptr;
+}
+
+// A day's clouds over the look's own.
+void Lay(const DayClouds& day, Values& to)
+{
+    const auto number = [&](const char* key) -> float& { const Param& p = *ParamOf("clouds", key); return to[p.slot][p.at]; };
+    if (day.clear) number("dark") = 0;
+    number("size") = day.size;
+    number("cover") = day.cover;
+    number("soft") = day.soft;
+    const Param& wind = *ParamOf("clouds", "wind");
+    for (int i = 0; i < wind.size; i++) to[wind.slot][wind.at + i] *= day.wind;
+}
+
+// What the clouds themselves are like: not how dark, nor how sunny it is between them.
+void CopyClouds(const Values& from, Values& to)
+{
+    for (const char* key : {"size", "cover", "soft", "wind", "shade"})
+    {
+        const Param& p = *ParamOf("clouds", key);
+        for (int i = p.at; i < p.at + p.size; i++) to[p.slot][i] = from[p.slot][i];
+    }
+}
 }
 
 Values Neutral()
@@ -115,13 +154,37 @@ Values Neutral()
     return v;
 }
 
-bool Glows(const Values& v)
+float Get(const Values& v, const char* group, const char* key, int at)
 {
-    static const Param amount = *std::find_if(Params().begin(), Params().end(), [](const Param& p) {
-        return std::string(p.group) == "glow" && std::string(p.key) == "amount";
-    });
-    return v[amount.slot][amount.at] > 0;
+    const Param* p = ParamOf(group, key);
+    if (!p) return 0;
+    return v[p->slot][p->at + at];
 }
+
+void Ease(Values& shown, const Values& wanted, float by)
+{
+    static const Param& size = *ParamOf("clouds", "size");
+    static const Param& dark = *ParamOf("clouds", "dark");
+    Values to = wanted;
+    const float shownDark = shown[dark.slot][dark.at];
+    if (shown[size.slot][size.at] != wanted[size.slot][size.at])
+    {
+        if (shownDark > 0)      // the old clouds go, as they are
+        {
+            CopyClouds(shown, to);
+            to[dark.slot][dark.at] = 0;
+        }
+        else CopyClouds(wanted, shown);     // none to see: the new ones can take their place
+    }
+    for (int s = 0; s < Slots; s++)
+        for (int c = 0; c < 4; c++)
+        {
+            const float left = to[s][c] - shown[s][c];
+            shown[s][c] = std::abs(left) < 1e-3f * std::max(1.0f, std::abs(to[s][c])) ? to[s][c] : shown[s][c] + left * by;
+        }
+}
+
+bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
 
 std::string Defines()
 {
@@ -142,6 +205,21 @@ PartWeights PartsAt(const std::array<int, 24>& hours, int minute)
         if (part >= 0 && part < Parts) w[part] += 1.0f / (2 * BlendMinutes);
     }
     return w;
+}
+
+Sky SkyAt(const std::array<int, 24>& hours, int minute)
+{
+    const auto isDay = [&](int hour) { const int part = hours[(hour % 24 + 24) % 24]; return part == Morning || part == Day || part == Evening; };
+    const int hour = minute / 60;
+    const bool sun = isDay(hour);
+    int from = hour, to = hour + 1;     // the hours this day (or night) runs from and to
+    while (hour - from < 23 && isDay(from - 1) == sun) from--;
+    while (to - from < 24 && isDay(to) == sun) to++;
+    const float since = float(minute - from * 60), left = float(to * 60 - minute);
+    Sky sky;
+    sky.side = since / (since + left) * 2 - 1;
+    sky.up = std::clamp(std::min(since, left) / RiseMinutes, 0.0f, 1.0f);
+    return sky;
 }
 
 std::string Looks::readLayer(const QJsonObject& from, const std::string& where, Layer& out)
@@ -219,6 +297,7 @@ std::string Looks::load(const std::string& json)
         }
         next.areas.push_back(std::move(area));
     }
+    if (const std::string wrong = next.days.load(file["skies"]); !wrong.empty()) return wrong;
     *this = std::move(next);
     return "";
 }
@@ -232,7 +311,8 @@ void Looks::apply(const Layer& layer, int strength, Values& to)
     }
 }
 
-Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength) const
+Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength,
+                 const std::optional<DayClouds>& clouds) const
 {
     if (strength == Off) return Neutral();
     const int s = strength == Strong ? 1 : 0;
@@ -249,6 +329,7 @@ Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather,
             if (!l) continue;
             apply(l->all, s, v);
             apply(l->part[part], s, v);
+            if (l == both[0] && kind == Outdoors && clouds) Lay(*clouds, v);
             apply(l->weather[weather], s, v);
         }
         total += parts[part];

@@ -198,6 +198,24 @@ void GPU3D::IronLatchScene() noexcept
     next.WBuffer = RenderNumPolygons && RenderPolygonRAM[0]->WBuffer;
     IronScene = next;
     IronFirstProjectionSeen = false;
+    if (!IronSendingWhole) IronSending.clear();
+    IronSent.swap(IronSending);
+    IronSending.clear();
+    IronSendingWhole = IronKeepSent;
+}
+
+void GPU3D::IronKeepPolygon() noexcept
+{
+    constexpr size_t Most = 16384;      // (a game that never swaps doesn't fill the memory)
+    if (!IronKeepSent) { IronSendingWhole = false; return; }
+    if (ProjMatrix[11] == 0 || ProjMatrix[15] != 0 || IronSending.size() >= Most) return;
+    SentPolygon p {CurPolygonAttr, TexParam, TexPalette, PolygonMode & 1 ? 4u : 3u};
+    for (u32 i = 0; i < p.NumVertices; i++)
+    {
+        memcpy(p.Position[i], TempVertexBuffer[i].Position, sizeof(p.Position[i]));
+        memcpy(p.TexCoords[i], TempVertexBuffer[i].TexCoords, sizeof(p.TexCoords[i]));
+    }
+    IronSending.push_back(p);
 }
 
 void GPU3D::IronResetStats() noexcept
@@ -214,6 +232,9 @@ void GPU3D::Reset() noexcept
 {
     IronResetStats();   // (Duotone: the frame budget's counts, IronFrameStats)
     IronScene = {};      // (Duotone: the picture's camera, and its projection so far)
+    IronSent.clear();
+    IronSending.clear();
+    IronSendingWhole = false;
     IronFirstProjectionSeen = false;
     CmdFIFO.Clear();
     CmdPIPE.Clear();
@@ -536,6 +557,9 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     {
         ClipMatrixDirty = true;
         UpdateClipMatrix();
+        IronSent.clear();
+        IronSending.clear();
+        IronSendingWhole = false;
         IronScene = {};   // (Duotone: not saved: the loaded picture has no camera until the game's next swap)
 
         CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
@@ -1004,6 +1028,7 @@ void GPU3D::SubmitPolygon() noexcept
 
     int nverts = PolygonMode & 0x1 ? 4:3;
     int prev, next;
+    IronKeepPolygon();   // (Duotone: SunCasters.h)
 
     // submitting a polygon starts the polygon pipeline
     // noting that for now we are only reserving one vertex slot

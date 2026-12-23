@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdio>
 
+#include <QDate>
 #include <QJsonArray>
 
 #include "DsRam.h"
@@ -26,6 +27,7 @@ namespace
 constexpr u32 ViewSince = 3;            // the mailbox's first version with the camera
 constexpr int CheckEvery = 60;          // frames between looks at the files' times
 constexpr float EaseIn = 0.05f;         // of the way to a new look, a frame (about a second)
+constexpr float ShadowsUp = 0.1f;       // shadows this dark have taken the place of the game's painted ones
 constexpr int GoneFrames = 20;          // no picture of the map for this long: the next look is there at once
 constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp)
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
@@ -82,16 +84,29 @@ void IronWorld::readZones(NDS* nds)
     }
 }
 
-PartWeights IronWorld::partsNow(NDS* nds, u32 playerState) const
+int IronWorld::minuteNow(NDS* nds) const
 {
-    PartWeights w {};
-    if (askedPart >= 0) { w[askedPart] = 1; return w; }
+    if (askedMinute >= 0) return askedMinute;
     int year, month, day, hour, minute, second;
     nds->RTC.GetDateTime(year, month, day, hour, minute, second);
-    const u32 season = Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3;
+    return hour * 60 + minute;
+}
+
+// The DS's date, as the calendar's count of days.
+long long IronWorld::dayNow(NDS* nds) const
+{
+    if (askedDay >= 0) return askedDay;
+    int year, month, day, hour, minute, second;
+    nds->RTC.GetDateTime(year, month, day, hour, minute, second);
+    return std::max(0LL, (long long)QDate(year, month, day).toJulianDay());   // (a date there isn't: 0)
+}
+
+// The part of the day in each hour, this season.
+std::array<int, 24> IronWorld::hoursNow(NDS* nds, Season season)
+{
     std::array<int, 24> hours;
     for (int h = 0; h < 24; h++) hours[h] = Rd8(nds, HoursTable + season * 24 + h);
-    return PartsAt(hours, hour * 60 + minute);
+    return hours;
 }
 
 void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox, u32 playerState)
@@ -99,10 +114,13 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
-    const Strength strong = strength;
-    if (strong == Off)   // nothing is read, asked or copied; all of it is there again a frame after it's on
+    const Strength strong = strengthNow();
+    // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
+    // there again a frame after it's on
+    if (strong == Off || !renderer.HasWorldPass())
     {
         nds->GPU.GPU3D.IronCameraAddr = 0;
+        nds->GPU.GPU3D.IronKeepSent = false;
         renderer.SetWorldLook({});
         checkIn = 0;
         toldRenderer = nullptr;
@@ -134,13 +152,24 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         now.zone = Rd16(nds, playerState);
         now.kind = now.zone < int(kinds.size()) ? kinds[now.zone] : Indoors;
         now.weather = askedWeather >= 0 ? Weather(askedWeather) : OfField(Rd16(nds, effectsMailbox + Effx::OffWeather));
-        const PartWeights parts = partsNow(nds, playerState);
+        const Season season = Season(Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3);
+        const std::array<int, 24> hours = hoursNow(nds, season);
+        PartWeights parts {};
+        if (askedPart >= 0) parts[askedPart] = 1;
+        else parts = PartsAt(hours, minuteNow(nds));
         now.part = int(std::max_element(parts.begin(), parts.end()) - parts.begin());
         for (int i = 0; i < 3; i++) now.target[i] = s32(Rd32(nds, effectsMailbox + Effx::OffCamTarget + 4 * i)) / 4096.0f;
-        easeTo(looks.at(now.kind, now.zone, parts, now.weather, strong));
+        now.season = askedSeason >= 0 ? Season(askedSeason) : season;
+        const std::optional<DayClouds> clouds = looks.cloudsOf(now.season, dayNow(nds));
+        now.cloudless = clouds && clouds->clear;
+        easeTo(looks.at(now.kind, now.zone, parts, now.weather, strong, clouds));
 
         look.On = grid || shown != Neutral();
         look.Glow = Glows(shown);
+        const Sky sky = SkyAt(hours, minuteNow(nds));
+        look.Sun = sky.up * std::min(Get(shown, "sun", "dark") / ShadowsUp, 1.0f);
+        look.SunFall[0] = sky.side * Get(shown, "sun", "long");
+        look.SunFall[1] = Get(shown, "sun", "south");
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
             for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
@@ -150,6 +179,10 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.Values[GridValue][0] = grid ? 1 : 0;
     }
     now.on = look.On;
+    now.sun = look.Sun;
+    for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
+    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
+    renderer.SetWorldTimed(timed);
     renderer.SetWorldLook(look);
 }
 
@@ -158,25 +191,24 @@ void IronWorld::easeTo(const Values& wanted)
 {
     const bool atOnce = now.kind != shownKind || sinceDrawn > GoneFrames;
     shownKind = now.kind;
-    if (atOnce) { shown = wanted; return; }
-    for (int s = 0; s < Slots; s++)
-        for (int c = 0; c < 4; c++)
-        {
-            const float to = wanted[s][c], by = to - shown[s][c];
-            shown[s][c] = std::abs(by) < 1e-3f * std::max(1.0f, std::abs(to)) ? to : shown[s][c] + by * EaseIn;
-        }
+    if (atOnce) shown = wanted;
+    else Ease(shown, wanted, EaseIn);
 }
 
 QJsonObject IronWorld::state() const
 {
-    QJsonObject st {{"strength", int(strength.load())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
-                    {"pictures", pictures}, {"gpu_ms", now.did.GpuMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
+    QJsonObject st {{"strength", int(strengthNow())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
+                    {"pictures", pictures}, {"gpu_ms", now.did.GpuMs},
+                    {"sun_cpu_ms", now.did.SunCpuMs}, {"sun_cpu_most_ms", now.did.SunCpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
     st["zone"] = now.zone;
     st["kind"] = Name(now.kind);
     st["area"] = QString::fromStdString(looks.areaName(now.zone));
     st["part"] = Name(Part(now.part));
     st["weather"] = Name(now.weather);
+    st["season"] = Name(now.season);
+    st["cloudless"] = now.cloudless;
+    st["sun"] = QJsonObject {{"up", now.sun}, {"fall", QJsonArray {now.fall[0], now.fall[1]}}, {"casters", now.did.Casters}, {"painted", now.did.Painted}};
     st["target"] = QJsonArray {now.target[0], now.target[1], now.target[2]};
     QJsonObject numbers;
     for (const Param& p : Params())
@@ -206,6 +238,15 @@ std::string IronWorld::set(const QJsonObject& how)
     }
     if (!named("weather", Weathers, [](int i) { return Name(Weather(i)); }, askedWeather)) return "no such weather";
     if (!named("part", Parts, [](int i) { return Name(Part(i)); }, askedPart)) return "no such part of the day";
+    if (!named("season", Seasons, [](int i) { return Name(Season(i)); }, askedSeason)) return "no such season";
+    if (how.contains("day"))
+    {
+        const QString asked = how["day"].toString();
+        const QDate day = QDate::fromString(asked, Qt::ISODate);
+        if (!asked.isEmpty() && !day.isValid()) return "day: a date (2026-07-14), or \"\"";
+        askedDay = asked.isEmpty() ? -1 : day.toJulianDay();
+    }
+    if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
     if (how.contains("grid")) grid = how["grid"].toBool();
     return "";
 }
