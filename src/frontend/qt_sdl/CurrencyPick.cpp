@@ -92,10 +92,8 @@ CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m)
     auto add = [&](int id) {
         const auto affix = AffixScreens::affixOf(id);
         if (!affix) return;
-        QString name = affix->name;
-        name.replace("%type%", type >= 0 ? GameData::TypeName(type) : QString("?"));
-        out.names << name;
-        out.texts << affix->text;
+        out.names << AffixScreens::WithType(affix->name, type);
+        out.texts << AffixScreens::WithType(affix->text, type);
     };
     for (int i = 0; i < m.prefix_count && i < 4; i++) add(m.prefixes[i]);
     for (int i = 0; i < m.suffix_count && i < 4; i++) add(m.suffixes[i]);
@@ -236,8 +234,11 @@ QRectF CurrencyPick::paintResult(QPainter& p, const Canvas& c, const Theme& t, c
                 MenuGadgets::Chip(p, c, QRectF(cell.right() - mark, name.center().y() - c.u(9), mark, c.u(18)), now ? "NEW" : "GONE", fill, ink);
             }
             if (!texts || !changed) continue;
-            Font(p, c, 10);
-            Text(p, QRectF(cell.left(), name.bottom(), cell.width(), cell.bottom() - name.bottom()), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+            // (a long one with room for one line only: smaller, until it fits)
+            const QRectF room(cell.left(), name.bottom(), cell.width(), cell.bottom() - name.bottom());
+            qreal size = 10;
+            for (Font(p, c, size); size > 7.5 && room.height() < c.u(24) && p.fontMetrics().horizontalAdvance(mon.texts[i]) > room.width(); Font(p, c, size)) size -= 0.5;
+            Text(p, room, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
                  mon.texts[i], t.textDim);
         }
     };
