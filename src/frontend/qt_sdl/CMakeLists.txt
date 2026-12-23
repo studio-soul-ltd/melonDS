@@ -114,6 +114,7 @@ set(SOURCES_QT_SDL
     IronObjects.cpp
     IronWorld.cpp
     WorldLooks.cpp
+    WatchedFiles.cpp
     IronStick.cpp
     IronCoop.cpp
     IronEngine.cpp
@@ -545,6 +546,10 @@ if (NOT ANDROID)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp)
     target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
+    # the shader files read again when they change (tests/WatchedFilesTests.cpp: WatchedFiles.cpp
+    # alone, no Qt; the same make target)
+    add_executable(duotone-watchedfiles-tests EXCLUDE_FROM_ALL tests/WatchedFilesTests.cpp WatchedFiles.cpp)
+    target_include_directories(duotone-watchedfiles-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # a paint kept as steps and played later (tests/PaintRecordTests.cpp: PaintRecord.cpp alone,
     # QtGui; Duotone: make emulator-paintrecord-test)
     add_executable(duotone-paintrecord-tests EXCLUDE_FROM_ALL tests/PaintRecordTests.cpp PaintRecord.cpp)

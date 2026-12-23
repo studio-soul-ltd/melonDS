@@ -29,6 +29,7 @@
 #include <QJsonObject>
 #include <string>
 
+#include "WatchedFiles.h"
 #include "types.h"
 
 namespace melonDS { class NDS; class Renderer3D; }
@@ -71,7 +72,7 @@ private:
     int sinceMoved = 0;                 // frames since the known copy's frame count last changed
     melonDS::u32 lastFrames = 0;
     melonDS::u32 ticks = 0;             // emulated frames since the start: the hooks' clock
-    long long stamp = -1;               // the files' times when last read (-1 = not read)
+    WatchedFiles files;                 // the hooks' files
     std::string source;                 // the hooks' GLSL ("" none)
     std::string why;                    // why it couldn't be made ("" = fine)
     melonDS::Renderer3D* toldRenderer = nullptr;   // the renderer `source` was handed to

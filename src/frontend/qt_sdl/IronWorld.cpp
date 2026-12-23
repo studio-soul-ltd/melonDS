@@ -7,9 +7,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <fstream>
-#include <sstream>
-#include <sys/stat.h>
 
 #include <QJsonArray>
 
@@ -40,38 +37,24 @@ static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCame
               && Effx::OffCamTarget - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Target),
               "GPU3D::SceneCamera is the IRONEFFX mailbox's viewFrames .. camTarget");
 static_assert(Slots == melonDS::WorldLook::MaxValues, "WorldLooks' slots are the pass's");
-
-long long MTime(const std::string& path)
-{
-    struct stat st;
-    return stat(path.c_str(), &st) == 0 ? (long long)st.st_mtime : 0;
-}
-
-bool ReadFile(const std::string& path, std::string& out)
-{
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::stringstream s;
-    s << f.rdbuf();
-    out = s.str();
-    return true;
-}
 }
 
 void IronWorld::readFiles(const std::string& dir)
 {
     const std::string helpers = dir + "/include/duo.glsl", shader = dir + "/world_look.glsl", data = dir + "/world_look.json";
-    const long long now = (MTime(helpers) * 31 + MTime(shader)) * 31 + MTime(data);
-    if (now == stamp) return;
-    stamp = now;
+    if (!files.changed({helpers, shader, data})) return;
+    const std::string before = why;
     why.clear();
     source.clear();
     toldRenderer = nullptr;
     std::string a, b, json;
-    if (!ReadFile(helpers, a) || !ReadFile(shader, b) || !ReadFile(data, json)) why = "can't read the world look's files in " + dir;
+    if (!WatchedFiles::Read(helpers, a) || !WatchedFiles::Read(shader, b) || !WatchedFiles::Read(data, json))
+        why = "can't read the world look's files in " + dir;
     else if (const std::string wrong = looks.load(json); !wrong.empty()) why = "world_look.json: " + wrong;
     else source = Defines() + "#define duo_grid duo_values[" + std::to_string(GridValue) + "].x\n" + a + "\n#line 1 1\n" + b + "\n";
-    if (!why.empty()) std::fprintf(stderr, "Duotone: world effects: %s\n", why.c_str());
+    if (why.empty()) return;
+    files.refused();
+    if (why != before) std::fprintf(stderr, "Duotone: world effects: %s\n", why.c_str());
 }
 
 // Each zone's kind, from the ROM (docs/MAP_STUDIO.md): the zone headers (a/0/1/2 file 0, 48 bytes a
@@ -113,7 +96,19 @@ PartWeights IronWorld::partsNow(NDS* nds, u32 playerState) const
 
 void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox, u32 playerState)
 {
-    ticks++;
+    Renderer3D& renderer = nds->GPU.GetRenderer3D();
+    now = Now();
+    now.did = renderer.GetWorldStatus();
+    const Strength strong = strength;
+    if (strong == Off)   // nothing is read, asked or copied; all of it is there again a frame after it's on
+    {
+        nds->GPU.GPU3D.IronCameraAddr = 0;
+        renderer.SetWorldLook({});
+        checkIn = 0;
+        toldRenderer = nullptr;
+        shownKind = -1;
+        return;
+    }
     if (!shaderDir.empty() && --checkIn <= 0)
     {
         checkIn = CheckEvery;
@@ -121,22 +116,19 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     }
     readZones(nds);
 
-    Renderer3D& renderer = nds->GPU.GetRenderer3D();
     if (&renderer != toldRenderer)   // (a new shader, or the renderer was replaced: a settings change)
     {
         renderer.SetWorldShader(source);
         toldRenderer = &renderer;
     }
-    now = Now();
-    now.did = renderer.GetWorldStatus();
     sinceDrawn = now.did.Drawn ? 0 : sinceDrawn + 1;
+    pictures += now.did.Drawn;
 
     now.camera = effectsMailbox && Rd32(nds, effectsMailbox + Effx::OffVersion) >= ViewSince;
     nds->GPU.GPU3D.IronCameraAddr = now.camera ? effectsMailbox + Effx::OffViewFrames : 0;
 
     melonDS::WorldLook look;
-    const Strength strong = strength;
-    if (strong != Off && now.camera && !source.empty() && InMainRam(playerState))
+    if (now.camera && !source.empty() && InMainRam(playerState))
     {
         now.looked = true;
         now.zone = Rd16(nds, playerState);
@@ -149,7 +141,6 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
 
         look.On = grid || shown != Neutral();
         look.Glow = Glows(shown);
-        look.Seconds = float(ticks % (60 * 60 * 60)) / 60.0f;   // (an hour round: a float's steps stay fine)
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
             for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
@@ -179,7 +170,7 @@ void IronWorld::easeTo(const Values& wanted)
 QJsonObject IronWorld::state() const
 {
     QJsonObject st {{"strength", int(strength.load())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
-                    {"gpu_ms", now.did.GpuMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
+                    {"pictures", pictures}, {"gpu_ms", now.did.GpuMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
     st["zone"] = now.zone;
     st["kind"] = Name(now.kind);

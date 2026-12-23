@@ -1419,7 +1419,7 @@ void ScreenPanelGL::deinitOpenGL()
     glDeleteBuffers(1, &screenVertexBuffer);
 
     glDeleteProgram(screenShaderProgram);
-    if (fxProgram) { glDeleteProgram(fxProgram); fxProgram = 0; fxStamp = -1; }   // (Duotone)
+    if (fxProgram) { glDeleteProgram(fxProgram); fxProgram = 0; fxFiles = WatchedFiles(); }   // (Duotone)
 
 
     for (const auto& [key, tex] : osdTextures)
@@ -1492,13 +1492,10 @@ bool ScreenPanelGL::useFxProgram()
 {
     if (fxProgram && --fxPoll > 0) return true;
     fxPoll = 30;
-    long long stamp = IronFx::FilesStamp();
-    if (fxProgram && stamp == fxStamp) return true;
-    if (!fxProgram && stamp == fxStamp) return false;   // (failed before, nothing changed)
-    fxStamp = stamp;
+    if (!fxFiles.changed(IronFx::ShaderFiles())) return fxProgram != 0;   // (0: failed before, nothing changed)
     std::string error;
     std::string fs = IronFx::BuildFragment(false, "fTexcoord", error);
-    if (fs.empty()) { IronFx::ReportError(error); return fxProgram != 0; }
+    if (fs.empty()) { fxFiles.refused(); IronFx::ReportError(error); return fxProgram != 0; }
     GLuint prog = 0;
     if (!OpenGL::CompileVertexFragmentProgram(prog, kScreenVS, fs, "DuotoneFx",
                                               {{"vPosition", 0}, {"vTexcoord", 1}}, {{"oColor", 0}}))
