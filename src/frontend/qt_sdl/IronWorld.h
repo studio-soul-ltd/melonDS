@@ -54,8 +54,8 @@ public:
     // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
     // {"day": "2026-07-14", "season": "summer"} whose clouds, "" the game's own;
     // {"grid": true} the map's tiles drawn
-    // over it from the pass's own idea of each pixel's place; {"marks": true} each surface kind in a colour of its
-    // own; {"look": {"water.net": 0.2, ...}} numbers over the look's own, {} none. "" = done; else what's wrong.
+    // over it from the pass's own idea of each pixel's place; {"marks": true} water in magenta;
+    // {"look": {"water.net": 0.2, ...}} numbers over the look's own, {} none. "" = done; else what's wrong.
     std::string set(const QJsonObject& how);
 
 private:

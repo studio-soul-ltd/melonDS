@@ -206,6 +206,7 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 u32 GLWorldPass::Surface(const Polygon& p)
 {
     if (!Look.Surfaces) return 0;
+    const CpuClock clock(Timing ? &SunCpu : nullptr);
     const u32 kind = Kinds.Of(p.TexParam, p.TexPalette);
     SurfaceCount += kind != 0;
     return kind;
