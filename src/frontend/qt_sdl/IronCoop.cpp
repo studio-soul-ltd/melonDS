@@ -486,9 +486,9 @@ void CoopSession::dungeonGate(NDS* nds)
     }
     if (held != dungeonHeld || (ask && answer && askId != dungeonAnswered))
     {
-        static const char* const words[] = {"waiting", "go in", "refused (partner inside / first)", "no answer"};
+        static const char* const words[] = {"waiting", "go in", "refused (partner inside / first)", "no answer", "the partner's run can be joined"};
         if (ask && answer)
-            IronDebug::Event(debugId, "room", "dungeon %u: ask #%u -> %s", unsigned(ask), unsigned(askId), answer >= 0 && answer <= 3 ? words[answer] : "?");
+            IronDebug::Event(debugId, "room", "dungeon %u: ask #%u -> %s", unsigned(ask), unsigned(askId), answer >= 0 && answer <= 4 ? words[answer] : "?");
         if (held != dungeonHeld)
             IronDebug::Event(debugId, "room", "dungeon: holds %u%s", unsigned(held), inside ? " (inside)" : "");
         if (ask && answer) dungeonAnswered = askId;
@@ -496,6 +496,16 @@ void CoopSession::dungeonGate(NDS* nds)
     dungeonHeld = held;
     dungeonInside = inside != 0;
 }
+
+// (the client decides everything: coop/client/src/run.rs; this only holds the session's lock)
+#ifdef IRON_COOP
+bool CoopSession::runFrame(const CoopRunHere* here, CoopRunOrders& out)
+{
+    out = CoopRunOrders{};
+    std::lock_guard<std::mutex> lock(mutex);
+    return client && coop_run_frame(client, here, &out);
+}
+#endif
 
 // Where the partner's character stands relative to ours, from both characters' world positions
 // (FieldActor WPos, fx32 at +0x44 x / +0x4C z; a tile is 16 units): these move smoothly through

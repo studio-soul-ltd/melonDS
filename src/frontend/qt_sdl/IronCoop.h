@@ -19,6 +19,8 @@
 
 namespace melonDS { class NDS; }
 struct CoopClient;
+struct CoopRunHere;
+struct CoopRunOrders;
 struct CoopHost;
 struct CoopFinder;
 
@@ -83,6 +85,14 @@ public:
     bool finding() { std::lock_guard<std::mutex> lock(mutex); return finder != nullptr; }
     std::vector<LanGame> nearby();
     void probe(const std::string& ip);
+
+    // One dungeon run for two players (Duotone's docs/DUNGEON_REVAMP.md "Built: run-coop";
+    // coop.h coop_run_frame): RunLink's frame, once per emulated frame, also in battles and menus.
+    // here: our run as the game says it, null = the game in memory has no runs. False and an empty
+    // `out` when not in a room.
+#ifdef IRON_COOP
+    bool runFrame(const CoopRunHere* here, CoopRunOrders& out);
+#endif
 
     // Engine 5 (docs/BATTLE_ENGINE.md "Engine 5"): battles together and VS battles on the Host's
     // battle engine. engineTogether: both games have engine battles on (then a battle together is

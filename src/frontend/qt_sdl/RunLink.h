@@ -6,16 +6,22 @@
     The game owns the run (record 4 of its save block); the engine owns the effects (the lists,
     the draw, every rule); the app only carries and shows. This is the carrying part, one per game
     (AppShell::runs), stepped every emulated frame:
-      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 3 or
+      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 4 or
         later) and reads the run through its `record` pointer (record 4: the dungeon, the run
         number, the roll and its state, the run loot);
       - answers the game's roll ask: rollAsk names the run, the draw is the engine's
         (IronEngine::RunDraw, seeded rollOwner << 32 | rollAsk: a reload without saving draws the
-        same roll again), written into rollCodes and then rollAnswer = rollAsk (last). Developer
+        same roll again; a run joined in co-op by its first player's owner and number, so both
+        games draw the same), written into rollCodes and then rollAnswer = rollAsk (last). Developer
         builds: IRON_RUN_TEST_ROLL=0x1002,0x2002,... (or "@<file>" holding them) answers with those
         codes instead (tests force a roll);
       - hands the run to the engine whenever it changes (IronEngine::SetRun: the next battle in
         the dungeon's rooms plays with the roll);
+      - carries a run shared with the co-op partner ("Built: run-coop"): our run, and the last one
+        if we blacked out of it, to the co-op client (CoopSession::runFrame), and its orders into
+        the mailbox (joinDungeon ... sharedRoll: the partner's run to join at the Way in, its roll,
+        put out), all 0 when alone. Beside a partner's run without one of our own (the dungeon is
+        cleared here) the engine plays our battles with the partner's roll (help);
       - keeps what the run card and badge show (RunCard.h): the run, its roll, the loot held, and
         a roll that arrived while this app watched (the card shows it once);
       - carries the run loot ("Built: run-loot"): a run battle's drops the engine held
@@ -30,7 +36,8 @@
         Each find held and each prize held is an event (takeEvents: the card's notes).
     Nothing here decides a rule: what a roll does and which battle it touches are the engine's;
     what is held, paid and owed is the game's (run.cpp rules 12-14); where the store puts a thing
-    is the store's.
+    is the store's; what the partner's run means for ours is the co-op client's
+    (coop/client/src/run.rs).
 
     Every handshake is with one game: a new boot or a save state loaded (AppShell::forgetGame)
     forgets them all (forgetGame), as does a new mailbox.
@@ -49,6 +56,7 @@
 #include "DsRam.h"
 #include "types.h"
 
+class CoopSession;
 class PocketKeeper;
 
 class RunLink
@@ -70,6 +78,10 @@ public:
         melonDS::u32 number = 0;          // record 4's run number
         melonDS::u8 rollState = 0;        // IRONRUNS RollState (none, asked, drawn)
         melonDS::u16 codes[4] = {};       // the roll once drawn (list << 12 | id; 0 = an empty slot)
+        // the name both games know the run by: its first player's owner and run number (ours, but
+        // for a run joined in co-op)
+        melonDS::u32 firstOwner = 0, firstNumber = 0;
+        bool joined = false;              // it is the partner's run, joined at the Way in
         std::vector<Loot> held;           // the run loot held for this run
         melonDS::u32 money = 0;           // prize money held (work/run-loot fills it)
         bool operator==(const Run& o) const;
@@ -93,8 +105,9 @@ public:
         std::vector<Loot> waiting;            // the clear's lines still owed: waiting for room (Q7)
     };
 
-    // `pocket`: the Pocket's store for the game's store asks (null: none answered).
-    void step(melonDS::NDS* nds, PocketKeeper* pocket);
+    // `pocket`: the Pocket's store for the game's store asks (null: none answered). `coop`: the
+    // session a run is shared through.
+    void step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop);
     // The game in memory is another one (a new boot, a save state loaded): the finds not yet
     // handed (another game's battles) are dropped, and every handshake starts afresh with the
     // mailbox as it now is (the batch handed, the store ask answered, the report seen, the rolls).
@@ -117,13 +130,15 @@ public:
 
     // control port: state.run {found, on, dungeon, number, roll_state, codes, held, money, fresh,
     // answered, answers, handed, finds_waiting, finds_handed, find_batches, find_results,
-    // store_answers, payout {run, money, bag, materials, crates, waiting}}
+    // store_answers, payout {run, money, bag, materials, crates, waiting},
+    // joined, first_owner, first_number, coop {join, rolled, help}}
     QJsonObject state() const;
 
 private:
     bool boxLive(melonDS::NDS* nds, melonDS::u32 a) const;
     void readRun(melonDS::NDS* nds, melonDS::u32 box, Run& out) const;
-    void answer(melonDS::NDS* nds, melonDS::u32 box);
+    void answer(melonDS::NDS* nds, melonDS::u32 box, const Run& next);
+    void share(melonDS::NDS* nds, melonDS::u32 box, const Run& next, CoopSession& coop);
     void hand(melonDS::NDS* nds);
     void seeBox(melonDS::NDS* nds, melonDS::u32 box);
     void handFinds(melonDS::NDS* nds, melonDS::u32 box, const Run& next);
@@ -145,7 +160,17 @@ private:
         std::vector<Loot> lines;
     };
 
+    // The co-op client's orders of this frame (coop.h CoopRunOrders; all 0 when alone).
+    struct Shared
+    {
+        melonDS::u16 joinDungeon = 0;     // the partner's run waits to be joined here
+        bool rolled = false;              // the shared run's roll is on its way to the game
+        melonDS::u16 helpDungeon = 0;     // the partner's run we are beside without one of our own
+        melonDS::u16 helpCodes[4] = {};   // ... its roll
+    };
+
     MailboxWatch watch;
+    Shared shared;
     Run now;
     melonDS::u32 ver = 0;
     melonDS::u32 fresh = 0;
