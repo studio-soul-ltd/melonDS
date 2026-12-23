@@ -6,7 +6,7 @@
     Duotone's docs/WORLD_EFFECTS.md "Sun shadows".
 
     A painted shadow is known by what it is, never by a place or a texture's address: a see-through
-    polygon that lies on something (it faces up), whose picture is near black wherever it shows.
+    polygon that lies on something (it faces up), whose picture is near black wherever it is see-through.
     The game paints houses' and trees' shadows and the disc under people that way.
 */
 #pragma once
@@ -29,6 +29,7 @@ public:
     struct Corner
     {
         WorldVec World;
+        float Shades;           // it shades what lies below this height: its own, or a card's foot
         s16 S, T;               // the texture's place, 1/16 texels
         u32 TexParam, TexPalette;
     };
@@ -36,22 +37,33 @@ public:
     // A new picture: its camera, and nothing known of its textures yet.
     void Begin(const GPU& gpu, const GPU3D::Scene& scene);
 
-    // Whether a polygon of the picture (its clip coordinates) is a shadow the game painted.
-    bool Painted(u32 attr, u32 texParam, u32 texPalette, const s32* const corners[3]);
-    bool Painted(const Polygon& p);
+    // What of a polygon of the picture (its clip coordinates) is a shadow the game painted. One picture
+    // can hold a tree's roots, solid, and its shadow round them: only what is see-through is shadow.
+    enum class Paint { None, Shadow, ShadowAndSolid };
+    Paint Painted(u32 attr, u32 texParam, u32 texPalette, const s32* const corners[3]);
+    Paint Painted(const Polygon& p);
 
     // Three corners a triangle of all that stands in the light. A picture that faces the camera (a
     // person, a Pokemon) leans back to do so: it is stood up, on its own feet.
+    // A card (a picture with much of it cut out, hung in the world: a tree is three or four of them, a
+    // fence one) has no inside and no thickness: it shades what lies at its foot, never the other
+    // cards it makes a tree with.
     const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent);
 
     const ScenePlaces& Places() const { return View; }
 
 private:
-    bool Dark(u32 texParam, u32 texPalette, u32 alpha);
+    Paint Dark(u32 texParam, u32 texPalette, u32 alpha);
+    bool Card(const GPU3D::SentPolygon& p);
+    bool CutOut(u32 texParam) const;
+    void FindFeet(const std::vector<GPU3D::SentPolygon>& sent);
+    float FootOf(const WorldVec* at, u32 count) const;
 
     const GPU* From = nullptr;
     ScenePlaces View {GPU3D::Scene {}};
-    std::unordered_map<u64, bool> DarkPictures;     // this picture's: a texture's address says nothing in the next
+    std::unordered_map<u64, Paint> DarkPictures;     // this picture's: a texture's address says nothing in the next
+    std::unordered_map<u32, bool> CutPictures;      // (as DarkPictures)
+    std::unordered_map<u64, float> Feet;            // by tile: the lower edge of the upright cards in it
     std::vector<Corner> Corners;
 };
 

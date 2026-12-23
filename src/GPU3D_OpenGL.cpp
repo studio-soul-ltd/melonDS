@@ -413,6 +413,7 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
 void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
 {
     rp->PolyData = polygon;
+    rp->Parts = RendererPolygon::Whole;
     rp->Alpha = (polygon->Attr >> 16) & 0x1F;
 
     // render key: depending on what we're drawing
@@ -926,7 +927,8 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                 }
                 else if (rp->Translucent)
                 {
-                    bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
+                    const bool single = (rp->PolyData->Attr & 0x001F0000) == 0x001F0000;
+                    const bool needopaque = single && rp->Parts != RendererPolygon::SeeThroughOnly;
 
                     u32 polyattr = rp->PolyData->Attr;
                     u32 polyid = (polyattr >> 24) & 0x3F;
@@ -952,6 +954,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                         RenderSinglePolygon(i);
                     }
+                    if (rp->Parts == RendererPolygon::SolidOnly) { i++; continue; }
 
                     UseRenderShader(flags | RenderFlag_Trans);
 
@@ -976,7 +979,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                         if (polyattr & (1<<11)) glDepthMask(GL_TRUE);
                         else                    glDepthMask(GL_FALSE);
 
-                        i += needopaque ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
+                        i += single ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
                     }
                     else
                     {
@@ -990,7 +993,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                         if (polyattr & (1<<11)) glDepthMask(GL_TRUE);
                         else                    glDepthMask(GL_FALSE);
 
-                        i += needopaque ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
+                        i += single ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
                     }
                 }
                 else
@@ -1031,7 +1034,8 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
             }
             else if (rp->Translucent)
             {
-                bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
+                const bool single = (rp->PolyData->Attr & 0x001F0000) == 0x001F0000;
+                const bool needopaque = single && rp->Parts != RendererPolygon::SeeThroughOnly;
 
                 u32 polyattr = rp->PolyData->Attr;
                 u32 polyid = (polyattr >> 24) & 0x3F;
@@ -1057,6 +1061,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                     RenderSinglePolygon(i);
                 }
+                if (rp->Parts == RendererPolygon::SolidOnly) { i++; continue; }
 
                 UseRenderShader(flags | RenderFlag_Trans);
 
@@ -1102,7 +1107,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                     if (polyattr & (1<<11)) glDepthMask(GL_TRUE);
                     else                    glDepthMask(GL_FALSE);
 
-                    i += needopaque ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
+                    i += single ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
                 }
             }
             else
@@ -1421,19 +1426,28 @@ void GLRenderer::RenderFrame(GPU& gpu)
 
         int npolys = 0;
         int firsttrans = -1;
+        const auto add = [&](Polygon* polygon) -> RendererPolygon&
+        {
+            RendererPolygon& rp = PolygonList[npolys];
+            SetupPolygon(&rp, polygon);
+            if (firsttrans < 0 && rp.Translucent) firsttrans = npolys;
+            npolys++;
+            return rp;
+        };
         for (u32 i = 0; i < gpu.GPU3D.RenderNumPolygons; i++)
         {
-            if (gpu.GPU3D.RenderPolygonRAM[i]->Degenerate) continue;
+            Polygon* polygon = gpu.GPU3D.RenderPolygonRAM[i];
+            if (polygon->Degenerate) continue;
 
-            const float shown = world ? World.Shown(*gpu.GPU3D.RenderPolygonRAM[i]) : 1.0f;
-            if (shown <= 0) continue;
-
-            SetupPolygon(&PolygonList[npolys], gpu.GPU3D.RenderPolygonRAM[i]);
-            if (shown < 1) PolygonList[npolys].Alpha = std::max(1u, u32(PolygonList[npolys].Alpha * shown));
-            if (firsttrans < 0 && PolygonList[npolys].Translucent)
-                firsttrans = npolys;
-
-            npolys++;
+            const GLWorldPass::Share share = world ? World.Shown(*polygon) : GLWorldPass::Share {};
+            if (share.Shadow >= 1) { add(polygon); continue; }
+            if (share.Solid) add(polygon).Parts = RendererPolygon::SolidOnly;
+            // (the list has room for all the polygons left as they are: a shadow too many isn't drawn)
+            const bool room = npolys + (gpu.GPU3D.RenderNumPolygons - i) <= std::size(PolygonList);
+            if (share.Shadow <= 0 || !room) continue;
+            RendererPolygon& shadow = add(polygon);
+            shadow.Parts = RendererPolygon::SeeThroughOnly;
+            shadow.Alpha = std::max(1u, u32(shadow.Alpha * share.Shadow));
         }
         NumFinalPolys = npolys;
         NumOpaqueFinalPolys = firsttrans;

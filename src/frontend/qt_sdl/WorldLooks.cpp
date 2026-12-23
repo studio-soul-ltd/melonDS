@@ -87,6 +87,7 @@ const std::vector<Param>& Params()
         {"clouds", "sunny",     3, 3, 1, {0}},          // the ground between them brighter, 0..1
         {"clouds", "wind",      4, 0, 2, {0.4f, 0.15f}, true},   // tiles a second, east and south
         {"clouds", "size",      4, 2, 1, {12}},         // tiles across one
+        {"clouds", "shade",     14, 0, 3, {0.86f, 0.95f, 1.12f}},    // their shadows' tint, times (lit by the sky: bluer)
         {"haze", "colour",      5, 0, 3, {1, 1, 1}},
         {"haze", "amount",      5, 3, 1, {0}},          // of the colour where it is thickest, 0..1
         {"haze", "from",        6, 0, 1, {4}},          // where it starts: tiles further than the player

@@ -57,9 +57,14 @@ public:
     bool Wanted(const GPU3D::Scene& scene);
     // A picture the pass wants (Wanted), before the renderer draws its polygons.
     void Begin(const GPU& gpu);
-    // How much of a polygon the renderer draws, 0..1: less than 1 for a shadow the game painted,
-    // while the sun's own are up.
-    float Shown(const Polygon& p);
+    // How much of a polygon the renderer draws: less than all for a shadow the game painted, while
+    // the sun's own are up.
+    struct Share
+    {
+        float Shadow = 1;               // of what is see-through in it, 0..1
+        bool Solid = true;              // it has solid parts too, which stay whole
+    };
+    Share Shown(const Polygon& p);
     // No picture went through this frame.
     void Skip() { Drawn = SunUp = false; }
 

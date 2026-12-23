@@ -28,6 +28,7 @@ const char* kSunVS = R"(#version 140
 in vec3 vPosition;
 in ivec2 vTexcoord;
 in ivec2 vTexture;
+in float vShades;
 
 uniform vec3 duo_sheet;     // the sheet's corner and side
 uniform vec2 duo_fall;
@@ -44,7 +45,7 @@ void main()
     fPolygonAttr = ivec3(0, vTexture);
     fTexRect = ivec4(0);
     vec2 at = (vPosition.xz + vPosition.y * duo_fall - duo_sheet.xy) / duo_sheet.z;
-    gl_Position = vec4(at * 2.0 - 1.0, -vPosition.y / DUO_HEIGHTS, 1.0);
+    gl_Position = vec4(at * 2.0 - 1.0, -vShades / DUO_HEIGHTS, 1.0);
 }
 )";
 
@@ -77,7 +78,7 @@ bool GLSunMap::Build()
     vs.replace(vs.find("DUO_HEIGHTS"), sizeof("DUO_HEIGHTS") - 1, std::to_string(HeightRange));
     GLuint id = 0;
     if (!OpenGL::CompileVertexFragmentProgram(id, vs, std::string("#version 140") + kRenderFSCommon + kSunFS, "SunMap",
-            {{"vPosition", 0}, {"vTexcoord", 1}, {"vTexture", 2}}, {{"oColor", 0}, {"oAttr", 1}}))
+            {{"vPosition", 0}, {"vTexcoord", 1}, {"vTexture", 2}, {"vShades", 3}}, {{"oColor", 0}, {"oAttr", 1}}))
         return false;
     Program = id;
     glUseProgram(id);
@@ -114,6 +115,8 @@ bool GLSunMap::Build()
     glVertexAttribIPointer(1, 2, GL_SHORT, sizeof(Corner), (void*)offsetof(Corner, S));
     glEnableVertexAttribArray(2);
     glVertexAttribIPointer(2, 2, GL_INT, sizeof(Corner), (void*)offsetof(Corner, TexParam));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)offsetof(Corner, Shades));
     return true;
 }
 

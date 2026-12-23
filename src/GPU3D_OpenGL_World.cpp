@@ -140,11 +140,12 @@ void GLWorldPass::Begin(const GPU& gpu)
     PaintedCount = 0;
 }
 
-float GLWorldPass::Shown(const Polygon& p)
+GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
-    if (!SunUp || !Casters.Painted(p)) return 1;
+    const SunCasters::Paint paint = SunUp ? Casters.Painted(p) : SunCasters::Paint::None;
+    if (paint == SunCasters::Paint::None) return {};
     PaintedCount++;
-    return 1 - Look.Sun;
+    return {1 - Look.Sun, paint == SunCasters::Paint::ShadowAndSolid};
 }
 
 void GLWorldPass::Resize(int width, int height)

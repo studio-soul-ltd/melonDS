@@ -89,6 +89,9 @@ private:
     struct RendererPolygon
     {
         Polygon* PolyData;
+        // (Duotone: a picture with a shadow painted round something solid is drawn as two: the solid
+        // part, and the rest, fainter or not at all)
+        enum { Whole, SolidOnly, SeeThroughOnly } Parts;
         u32 Alpha;          // (Duotone: Attr's, or less: a painted shadow under the world pass's sun)
 
         u32 NumIndices;
