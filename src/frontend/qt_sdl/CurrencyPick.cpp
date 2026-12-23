@@ -1,0 +1,250 @@
+/*
+    Duotone: a currency item used from our Bag on a party Pokemon (GPL-3.0, same as melonDS).
+    CurrencyPick.h.
+*/
+#include "CurrencyPick.h"
+
+#include <QPainterPath>
+#include <QRandomGenerator>
+#include <algorithm>
+
+#include "AffixScreens.h"
+#include "DsRam.h"
+#include "IronEngine.h"
+#include "MenuGadgets.h"
+#include "MenuIcons.h"
+#include "NDS.h"
+#include "NewGameSetup.h"
+#include "PanelStyle.h"
+#include "duo_engine.h"
+
+using namespace melonDS;
+using namespace PanelStyle;
+using namespace MenuStyle;
+
+namespace
+{
+// Every job's words (DRAFT: Playwright's to settle). %n = how many affixes it has, %who = the
+// Pokemon, %r = its new rarity.
+struct JobWords
+{
+    int job;
+    const char* does;    // what will happen to the Pokemon picked
+    const char* needs;   // why it can't when its rarity isn't the one the item works on
+    const char* done;    // the result card's headline
+};
+const JobWords Words[] = {
+    {DUO_CURRENCY_REROLL_ONE, "One of its affixes (%n now) becomes a new one. Which one is luck.", "", "One of %who's affixes changed."},
+    {DUO_CURRENCY_REROLL_ALL, "All of its affixes (%n now) are rolled again.", "", "%who's affixes were rolled again."},
+    {DUO_CURRENCY_ADD_ONE, "It gains one random affix (%n now).", "", "%who gained an affix."},
+    {DUO_CURRENCY_REMOVE_ONE, "It loses one of its affixes (%n now). Which one is luck.", "", "%who lost an affix."},
+    {DUO_CURRENCY_CHANCE, "It becomes Gifted or, with luck, Champion or Legendary. All its affixes are rolled again.",
+     "Only a Trained Pokémon can take it.", "%who is now %r!"},
+    {DUO_CURRENCY_STEP_TRAINED, "It becomes Trained and gets its first affixes.", "Only a Pokémon with no rarity can take it.", "%who is now %r!"},
+    {DUO_CURRENCY_STEP_GIFTED, "It becomes Gifted. It keeps its affixes and may gain more.", "Only a Trained Pokémon can take it.", "%who is now %r!"},
+    {DUO_CURRENCY_STEP_CHAMPION, "It becomes a Champion. It keeps its affixes and may gain more.", "Only a Gifted Pokémon can take it.", "%who is now %r!"},
+    {DUO_CURRENCY_STEP_LEGENDARY, "It becomes Legendary. It keeps its affixes and may gain more.", "Only a Champion Pokémon can take it.", "%who is now %r!"},
+};
+const JobWords* WordsOf(int job)
+{
+    for (const JobWords& w : Words) if (w.job == job) return &w;
+    return nullptr;
+}
+const char* const NotReady = "Duotone is still getting ready. Try again in a moment: nothing was used.";
+const char* const NoRarity = "No rarity";
+
+// The roll's seed: luck, so saving first and loading again gives another roll (Q7 of Duotone's
+// docs/handover/2026-12-19-affix-items-plan.md). A test window's fixed dice: IRON_ENGINE_TEST_SEED,
+// as the battles', one further each use.
+u64 Seed()
+{
+#if !defined(IRON_RELEASE)
+    static u64 uses = 0;
+    bool ok = false;
+    const u64 fixed = qEnvironmentVariable("IRON_ENGINE_TEST_SEED").toULongLong(&ok, 0);
+    if (ok) return fixed + uses++;
+#endif
+    return QRandomGenerator::global()->generate64();
+}
+
+u32 Pack4(const u8* ids) { return ids[0] | ids[1] << 8 | ids[2] << 16 | u32(ids[3]) << 24; }
+
+// the tier's word on its colour, or "No rarity"
+void PaintRarity(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int rarity)
+{
+    QColor fill = rarity > 0 ? AffixScreens::TierColor(rarity) : t.textDim;
+    const QColor ink = fill;
+    fill.setAlphaF(0.18);
+    MenuGadgets::Chip(p, c, r, rarity > 0 ? AffixScreens::TierName(rarity).toUpper() : QString(NoRarity), fill, ink);
+}
+}  // namespace
+
+QJsonObject CurrencyPick::Affixed::json() const
+{
+    return QJsonObject{{"rarity", rarity}, {"affixes", names.join(" | ")}, {"count", int(names.size())}};
+}
+
+CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m)
+{
+    Affixed out;
+    out.rarity = m.rarity;
+    const int type = GameData::Signed(m.veteran_type);
+    auto add = [&](int id) {
+        const auto affix = AffixScreens::affixOf(id);
+        if (!affix) return;
+        QString name = affix->name;
+        name.replace("%type%", type >= 0 ? GameData::TypeName(type) : QString("?"));
+        out.names << name;
+        out.texts << affix->text;
+    };
+    for (int i = 0; i < m.prefix_count && i < 4; i++) add(m.prefixes[i]);
+    for (int i = 0; i < m.suffix_count && i < 4; i++) add(m.suffixes[i]);
+    return out;
+}
+
+void CurrencyPick::read(NDS* nds, u32 party, u32 gameData, int item)
+{
+    using GameRam::PartyRecords, GameRam::RecordBytes;
+    const bool off = NewGameSetup::CurrentSettings(nds, GameRam::PlayerStateOf(gameData)) & NewGameSetup::NoAffixes;
+    const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
+    std::vector<u8> records(count * RecordBytes);
+    for (u32 i = 0; i < u32(records.size()); i++) records[i] = Rd8(nds, party + PartyRecords + i);
+    if (records == asked && item == askedItem && off == affixesOff) return;
+    asked = std::move(records);
+    askedItem = item;
+    affixesOff = off;
+    job = duo_currency_job(u16(item));
+    if (duo_currency_verdicts(job, asked.data(), int(count), off, verdicts) != 0)
+        std::fill(std::begin(verdicts), std::end(verdicts), u8(DUO_CURRENCY_BROKEN));   // (not a currency item: the game never sends one)
+}
+
+bool CurrencyPick::able(int slot) const { return slot >= 0 && slot < 6 && verdicts[slot] == DUO_CURRENCY_ABLE; }
+
+QString CurrencyPick::whyNot(int code, const Affixed& mon) const
+{
+    const QString tier = AffixScreens::TierName(mon.rarity);
+    const JobWords* w = WordsOf(job);
+    switch (code)
+    {
+    case DUO_CURRENCY_NO_POKEMON: return "There's no Pokémon there.";
+    case DUO_CURRENCY_EGG: return "An Egg can't take it.";
+    case DUO_CURRENCY_AFFIXES_OFF: return "This game is played without affixes.";
+    case DUO_CURRENCY_PLAIN: return "It has no rarity, so it has no affixes.";
+    case DUO_CURRENCY_WRONG_RARITY: return w ? QString(w->needs) : QString();
+    case DUO_CURRENCY_NO_AFFIX: return "It has no affix to change.";
+    case DUO_CURRENCY_FULL: return QString("It's full: %1 is the most for %2.").arg(mon.names.size()).arg(tier);
+    case DUO_CURRENCY_AT_FEWEST: return QString("It can't lose one: %1 is the fewest for %2.").arg(mon.names.size()).arg(tier);
+    default: return "It can't be used right now.";
+    }
+}
+
+QString CurrencyPick::says(int slot, const Affixed& mon) const
+{
+    if (!able(slot)) return whyNot(slot >= 0 && slot < 6 ? verdicts[slot] : DUO_CURRENCY_NO_POKEMON, mon);
+    const JobWords* w = WordsOf(job);
+    return w ? QString(w->does).replace("%n", QString::number(mon.names.size())) : QString();
+}
+
+std::optional<CurrencyPick::Change> CurrencyPick::roll(int slot, const Affixed& mon, QString& why) const
+{
+    using GameRam::RecordBytes;
+    if (!able(slot)) { why = says(slot, mon); return std::nullopt; }
+    // -1 from duo_currency_use is also "bad arguments": ask about the engine first, so that only a
+    // real "not ready" says so
+    const DuoEngine* engine = IronEngine::LoadedEngine();
+    if (!engine) { why = NotReady; return std::nullopt; }
+    u8 out[9];
+    const int answer = duo_currency_use(engine, job, &asked[size_t(slot) * RecordBytes], affixesOff, Seed(), out);
+    if (answer != DUO_CURRENCY_ABLE) { why = whyNot(answer, mon); return std::nullopt; }
+    return Change{out[0], Pack4(out + 1), Pack4(out + 5)};
+}
+
+void CurrencyPick::paintOnCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& card, int slot, const Affixed& mon) const
+{
+    PaintRarity(p, c, t, QRectF(card.right() - c.u(112), card.top() + c.u(37), c.u(98), c.u(19)), mon.rarity);
+    const QRectF lines(card.left() + c.u(14), card.top() + c.u(66), card.width() - c.u(28), card.height() - c.u(74));
+    Font(p, c, 11);
+    const QString text = !able(slot) ? says(slot, mon) : mon.names.isEmpty() ? QString("No affixes yet") : mon.names.join(" · ");
+    Text(p, lines, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, text, able(slot) ? t.textDim : t.text);
+}
+
+void CurrencyPick::paintTarget(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int slot, const QString& who, const Affixed& mon) const
+{
+    MenuGadgets::Card(p, c, r, t);
+    const qreal pad = c.u(14), w = r.width() - 2 * pad;
+    Font(p, c, 16);
+    Text(p, QRectF(r.left() + pad, r.top() + c.u(8), w - c.u(104), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, who, t.text);
+    PaintRarity(p, c, t, QRectF(r.right() - pad - c.u(98), r.top() + c.u(11), c.u(98), c.u(20)), mon.rarity);
+    Font(p, c, 12);
+    Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, c.u(50)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, says(slot, mon),
+         able(slot) ? t.text : MenuStyle::Danger);
+    // its affixes now, in two columns of four
+    const qreal top = r.top() + c.u(94), row = std::min(c.u(20), (r.bottom() - top - c.u(6)) / 4);
+    Font(p, c, 10);
+    for (int i = 0; i < int(mon.names.size()) && i < 8; i++)
+    {
+        const QRectF cell(r.left() + pad + (i / 4) * (w / 2), top + (i % 4) * row, w / 2 - c.u(6), row);
+        Text(p, cell, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(mon.names[i], Qt::ElideRight, int(cell.width())), t.textDim);
+    }
+}
+
+QRectF CurrencyPick::paintResult(QPainter& p, const Canvas& c, const Theme& t, const QRectF& box, const Result& result) const
+{
+    MenuStyle::Panel(p, c, box, t);
+    const qreal pad = c.u(22);
+    // the headline
+    const QRectF pic(box.left() + pad, box.top() + c.u(14), c.u(40), c.u(40));
+    MenuIcons::Draw(p, pic, GameData::ItemIcon(result.item));
+    const JobWords* w = WordsOf(job);
+    QString head = w ? QString(w->done) : QString();
+    head.replace("%who", result.who).replace("%r", AffixScreens::TierName(result.after.rarity));
+    Font(p, c, 17);
+    Text(p, QRectF(pic.right() + c.u(12), pic.top(), box.right() - pic.right() - pad, pic.height()), Qt::AlignLeft | Qt::AlignVCenter, head, t.title);
+
+    const QRectF ok(box.right() - pad - c.u(140), box.bottom() - c.u(62), c.u(140), c.u(46));
+    const qreal top = box.top() + c.u(66), bottom = ok.top() - c.u(10);
+    const qreal split = box.left() + box.width() * 0.36;
+    // one side: BEFORE / NOW, the rarity, an affix a row; `other` = the side it is compared with
+    auto side = [&](const QRectF& r, const QString& title, const Affixed& mon, const Affixed& other, bool now) {
+        MenuGadgets::Caption(p, c, QRectF(r.left(), r.top(), r.width() * 0.5, c.u(22)), t, title);
+        PaintRarity(p, c, t, QRectF(r.right() - c.u(100), r.top() + c.u(1), c.u(96), c.u(20)), mon.rarity);
+        const qreal first = r.top() + c.u(28);
+        const int n = int(mon.names.size());
+        if (n == 0)
+        {
+            Font(p, c, 13);
+            Text(p, QRectF(r.left(), first, r.width(), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, "No affixes", t.textDim);
+            return;
+        }
+        const qreal row = std::min(c.u(56), (r.bottom() - first) / n);
+        // what a new affix does, under its name, while the rows are tall enough for it
+        const bool texts = now && row >= c.u(26);
+        for (int i = 0; i < n; i++)
+        {
+            const QRectF cell(r.left(), first + i * row, r.width(), row);
+            const bool changed = !other.names.contains(mon.names[i]);
+            const qreal mark = c.u(46);
+            Font(p, c, 13);
+            const QRectF name(cell.left(), cell.top(), cell.width() - (changed ? mark + c.u(6) : 0), texts ? std::min(row * 0.6, c.u(24)) : std::min(row, c.u(24)));
+            Text(p, name, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(mon.names[i], Qt::ElideRight, int(name.width())),
+                 changed && now ? Duo::Green : changed ? t.textDim : t.text);
+            if (changed)
+            {
+                const QColor ink = now ? Duo::Green : MenuStyle::Danger;
+                QColor fill = ink;
+                fill.setAlphaF(0.18);
+                MenuGadgets::Chip(p, c, QRectF(cell.right() - mark, name.center().y() - c.u(9), mark, c.u(18)), now ? "NEW" : "GONE", fill, ink);
+            }
+            if (!texts || !changed) continue;
+            Font(p, c, 10);
+            Text(p, QRectF(cell.left(), name.bottom(), cell.width(), cell.bottom() - name.bottom()), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                 mon.texts[i], t.textDim);
+        }
+    };
+    side(QRectF(box.left() + pad, top, split - box.left() - pad - c.u(14), bottom - top), "BEFORE", result.before, result.after, false);
+    p.setPen(QPen(t.frame, std::max<qreal>(1, c.u(2))));
+    p.drawLine(QPointF(split, top), QPointF(split, bottom));
+    side(QRectF(split + c.u(16), top, box.right() - pad - split - c.u(16), bottom - top), "NOW", result.after, result.before, true);
+    MenuGadgets::Button(p, c, ok, t, "OK", true, true);
+    return ok;
+}

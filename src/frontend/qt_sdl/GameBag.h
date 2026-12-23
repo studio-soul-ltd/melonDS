@@ -65,6 +65,11 @@ private:
 };
 ItemTable& Items();
 
+// A Pokemon can be given this item to hold, from any of our screens: not an important one (key items,
+// TMs, the currency items), not Mail (the game's own screens give it), not a ball nothing can hold.
+// The game's side refuses the same ones.
+inline bool CanGive(int item) { return !Items().fact(item).important && !IsMail(item) && CanBeHeld(item); }
+
 // The island's Crates take this item (Pocket 4c-3b, Answer 10): an item of the Items, Medicine or
 // Berries pocket, not important, not Mail. Line for line the game's rule (Duotone
 // src/code/menu/pc_screen.h crateItem), which is the one that holds: the page offers only these.
