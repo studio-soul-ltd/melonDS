@@ -35,7 +35,6 @@ uniform sampler2D DuoGlowTex1;
 uniform sampler2D DuoGlowTex2;
 
 uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
-uniform float duo_time;             // emulated seconds
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
 uniform float duo_aspect;           // the picture's shape as the player sees it: width / height
 uniform int duo_wbuffer;
@@ -152,14 +151,14 @@ const char* kWorldBlurFS = R"(#version 140
 
 smooth in vec2 fUv;
 out vec4 oColor;
-uniform sampler2D DuoFrom;
+uniform sampler2D DuoSceneTex;
 uniform vec2 duo_step;
 
 void main()
 {
-    vec3 c = texture(DuoFrom, fUv).rgb * 0.2270270270;
-    c += (texture(DuoFrom, fUv + duo_step * 1.3846153846).rgb + texture(DuoFrom, fUv - duo_step * 1.3846153846).rgb) * 0.3162162162;
-    c += (texture(DuoFrom, fUv + duo_step * 3.2307692308).rgb + texture(DuoFrom, fUv - duo_step * 3.2307692308).rgb) * 0.0702702703;
+    vec3 c = texture(DuoSceneTex, fUv).rgb * 0.2270270270;
+    c += (texture(DuoSceneTex, fUv + duo_step * 1.3846153846).rgb + texture(DuoSceneTex, fUv - duo_step * 1.3846153846).rgb) * 0.3162162162;
+    c += (texture(DuoSceneTex, fUv + duo_step * 3.2307692308).rgb + texture(DuoSceneTex, fUv - duo_step * 3.2307692308).rgb) * 0.0702702703;
     oColor = vec4(c, 1.0);
 }
 )";

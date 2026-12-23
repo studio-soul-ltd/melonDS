@@ -83,13 +83,11 @@ WorldStatus GLWorldPass::Status() const
 
 void GLWorldPass::DeletePrograms()
 {
-    for (Program* p : {&WorldProgram, &GlowProgram})
+    for (Program* p : {&WorldProgram, &GlowProgram, &BlurProgram})
     {
         if (p->Id) glDeleteProgram(p->Id);
         *p = Program();
     }
-    if (BlurProgram) glDeleteProgram(BlurProgram);
-    BlurProgram = 0;
     Built = false;
 }
 
@@ -108,7 +106,6 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex1"), UnitGlow + 1);
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex2"), UnitGlow + 2);
     p.Values = glGetUniformLocation(id, "duo_values");
-    p.Time = glGetUniformLocation(id, "duo_time");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -118,6 +115,7 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     p.Camera = glGetUniformLocation(id, "duo_camera");
     p.CameraPos = glGetUniformLocation(id, "duo_camera_pos");
     p.CameraTarget = glGetUniformLocation(id, "duo_camera_target");
+    p.Step = glGetUniformLocation(id, "duo_step");
     return true;
 }
 
@@ -131,13 +129,7 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
         Built = !Source.empty()
             && Build(WorldProgram, "WorldPass", std::string(kWorldPrelude) + Source + kWorldFS)
             && Build(GlowProgram, "WorldGlow", std::string(kWorldPrelude) + Source + kWorldGlowFS)
-            && OpenGL::CompileVertexFragmentProgram(BlurProgram, kWorldVS, kWorldBlurFS, "WorldBlur", {{"vPosition", 0}}, {{"oColor", 0}});
-        if (Built)
-        {
-            glUseProgram(BlurProgram);
-            glUniform1i(glGetUniformLocation(BlurProgram, "DuoFrom"), 0);
-            BlurStep = glGetUniformLocation(BlurProgram, "duo_step");
-        }
+            && Build(BlurProgram, "WorldBlur", kWorldBlurFS);
         Error = Built || Source.empty() ? "" : "the world shader doesn't compile (melonDS's log has the compiler's message)";
     }
     return Built;
@@ -174,7 +166,6 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
 
     glUseProgram(p.Id);
     if (Look.NumValues > 0) glUniform4fv(p.Values, Look.NumValues, &Look.Values[0][0]);
-    glUniform1f(p.Time, Look.Seconds);
     glUniform2f(p.Resolution, float(width), float(height));
     // (both scales are cot(half the field of view): the wider the picture, the smaller the x one)
     glUniform1f(p.Aspect, m[0] ? float(m[5]) / float(m[0]) : 4.0f / 3.0f);
@@ -203,17 +194,17 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
     const s32* m = scene.Projection;
     const float shown = m[0] ? float(m[5]) / float(m[0]) : 4.0f / 3.0f;
     const float narrow = (4.0f / 3.0f) / shown;   // (a wide picture's pixels are wide: fewer of them across)
-    glUseProgram(BlurProgram);
+    glUseProgram(BlurProgram.Id);
     for (int s = 0; s < GlowSizes; s++)
     {
         glViewport(0, 0, GlowW >> s, GlowH >> s);
         glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[s][1]);
-        Bind(0, GlowTex[s ? s - 1 : 0][0]);
-        glUniform2f(BlurStep, narrow / float(GlowW >> s), 0);
+        Bind(UnitScene, GlowTex[s ? s - 1 : 0][0]);
+        glUniform2f(BlurProgram.Step, narrow / float(GlowW >> s), 0);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[s][0]);
-        Bind(0, GlowTex[s][1]);
-        glUniform2f(BlurStep, 0, 1.0f / float(GlowH >> s));
+        Bind(UnitScene, GlowTex[s][1]);
+        glUniform2f(BlurProgram.Step, 0, 1.0f / float(GlowH >> s));
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
 }

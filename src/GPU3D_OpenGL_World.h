@@ -19,7 +19,7 @@
          (a polygon with ID 63 that belongs to the 2D box) is left out.
 
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_glow_at,
-    duo_values, duo_time, duo_resolution, duo_aspect, duo_camera, duo_camera_pos,
+    duo_values, duo_resolution, duo_aspect, duo_camera, duo_camera_pos,
     duo_camera_target, duo_project (GPU3D_OpenGL_World_shaders.h).
 */
 #pragma once
@@ -69,8 +69,9 @@ private:
     struct Program
     {
         GLuint Id = 0;
-        GLint Values = -1, Time = -1, Resolution = -1, Aspect = -1, WBuffer = -1;
+        GLint Values = -1, Resolution = -1, Aspect = -1, WBuffer = -1;
         GLint Unproject = -1, Pan = -1, DepthScale = -1, Camera = -1, CameraPos = -1, CameraTarget = -1;
+        GLint Step = -1;                // (the blur's)
     };
 
     bool Build(Program& p, const char* name, const std::string& fragment);
@@ -85,9 +86,7 @@ private:
     WorldLook Look;
     bool Drawn = false;
 
-    Program WorldProgram, GlowProgram;
-    GLuint BlurProgram = 0;
-    GLint BlurStep = -1;
+    Program WorldProgram, GlowProgram, BlurProgram;
 
     GLuint SceneTex = 0, SceneFB = 0;
     int SceneW = 0, SceneH = 0;

@@ -368,8 +368,9 @@ public:
     // IronCameraAddr is where (0: nowhere, set by the frontend), and it is copied at each buffer
     // swap, with the projection the picture's first polygon in perspective was drawn with: so the
     // two always belong to the polygons being rendered. IronScene.Ours = the game drew its map
-    // since the swap before (Count moved): a battle's, a menu's 3D is not. Not in savestates: a
-    // loaded state's picture has none until the game's next swap.
+    // since the swap before (Count moved): a battle's, a menu's 3D is not. Not in savestates: the
+    // first swap after a load, or with a new IronCameraAddr, has no count before it to have moved
+    // from, so it is never Ours.
     struct SceneCamera
     {
         u32 Count;                      // moves with every map the game draws
@@ -378,6 +379,7 @@ public:
     struct Scene
     {
         bool Ours = false;
+        u32 CameraAddr = 0;             // where Camera was read (IronCameraAddr then; 0: it wasn't)
         SceneCamera Camera {};
         s32 Projection[16] {};          // as ProjMatrix (row vectors)
         bool WBuffer = false;           // the depth buffer holds W, not Z
@@ -401,7 +403,6 @@ struct WorldLook
     static constexpr int MaxValues = 24;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
-    float Seconds = 0;          // the emulated clock
     int NumValues = 0;
     float Values[MaxValues][4] {};
 };
