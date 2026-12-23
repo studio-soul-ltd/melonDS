@@ -101,7 +101,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         battle.setTargetsByCircle(inst->getGlobalConfig().GetBool("Duotone.TargetsByCircle")   // (Settings page, Game)
                                   || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
-        world.setStrength(WorldLooks::Strength(inst->getGlobalConfig().GetInt("Duotone.WorldEffects")));   // (Settings page, Video)
+        world.setStrength(WorldLooks::OfSetting(inst->getGlobalConfig().GetInt("Duotone.WorldEffects")));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
         placeBanner.setEnabled(inst->getGlobalConfig().GetBool("Duotone.PlaceBanners")   // (Settings page, Video)
@@ -822,7 +822,7 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
     {
-        const int s = (cfg.GetInt("Duotone.WorldEffects") + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
+        const int s = (WorldLooks::OfSetting(cfg.GetInt("Duotone.WorldEffects")) + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
         cfg.SetInt("Duotone.WorldEffects", s);
         world.setStrength(WorldLooks::Strength(s));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);

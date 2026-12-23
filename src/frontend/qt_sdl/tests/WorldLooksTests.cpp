@@ -132,6 +132,12 @@ void sky()
     check(SkyAt(hours, 0).up >= 0 && SkyAt(hours, 23 * 60 + 59).up <= 1, "a table without a day");
 }
 
+void setting()
+{
+    check(OfSetting(NotChosen) == DeviceDefault, "no choice: the device's default");
+    for (Strength s : {Off, Subtle, Strong}) check(OfSetting(s) == s, "a player's choice stays");
+}
+
 void refused()
 {
     Looks l;
@@ -193,6 +199,7 @@ int main(int argc, char** argv)
     layers();
     parts();
     sky();
+    setting();
     refused();
     places();
     if (argc > 1) shipped(argv[1]);

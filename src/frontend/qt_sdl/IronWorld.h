@@ -7,7 +7,7 @@
     headers whether it is outdoors, a cave or a room), the time of day (the DS's clock through the
     game's own table), the weather (the IRONEFFX mailbox), and from them the look
     (WorldLooks, shaders/world_look.json) at the player's strength (Settings, Video: Duotone.WorldEffects,
-    off by default). It tells the core where the game writes the camera of the picture it draws
+    a device's default in WorldLooks.h). It tells the core where the game writes the camera of the picture it draws
     (GPU3D::IronCameraAddr), so only a picture of the game's map is touched: no battle, no menu.
 
     Off, no file, ROM table or mailbox is read. A look that changes nothing isn't drawn at all.

@@ -33,6 +33,7 @@
 #include <cmath>
 
 #include "Config.h"
+#include "WorldLooks.h"
 #include "IronEngine.h"
 #include "IronStickGame.h"
 #include "NewGameSetup.h"
@@ -277,7 +278,7 @@ public:
             step("world_effects", "World effects", gl ? "Duotone · light on the map" : "Duotone · OpenGL only",
                  "World effects: light and weather drawn over the map.", OldVideo, SettingsPage::WorldRow,
                  QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
-                 cfg.GetInt("Duotone.WorldEffects"), gl);
+                 gl ? WorldLooks::OfSetting(cfg.GetInt("Duotone.WorldEffects")) : WorldLooks::Off, gl);
         }
         else if (tab == TabControls)
         {

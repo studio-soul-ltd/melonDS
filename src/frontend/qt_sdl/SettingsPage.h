@@ -8,7 +8,7 @@
              ours, IronMusic, and the game's own output is its effects and cries, so each has a knob)
       Video  renderer, internal resolution, polygon splitting, fast-forward speed, VSync (PC), battle
              effects, the selection's two, place banners
-             World effects (Duotone.WorldEffects: 0 off (the default), 1 subtle, 2 strong; IronWorld.h;
+             World effects (Duotone.WorldEffects: 0 off, 1 subtle, 2 strong; a device's default: WorldLooks.h; IronWorld.h;
              OpenGL only)
       Game   Skip the title (Duotone.SkipTitle: off = the emulator holds L + R while the game starts,
              which src/code/save/quick_continue.cpp reads as "show the title", and no quick start)

@@ -28,6 +28,7 @@
 
 #include "Platform.h"
 #include "Config.h"
+#include "WorldLooks.h"
 #include "ScreenLayout.h"
 #include "main.h"
 
@@ -58,7 +59,7 @@ DefaultList<int> DefaultInts =
     // UnmuteVolume (its unmute restores that)
     {"Duotone.MasterVolume", 50},
     {"Duotone.UnmuteVolume", 50},
-    {"Duotone.WorldEffects", 0},   // Duotone: light and weather on the map: 0 off, 1 subtle, 2 strong (Settings page, Video; IronWorld.h)
+    {"Duotone.WorldEffects", WorldLooks::NotChosen},   // Duotone: light and weather on the map: 0 off, 1 subtle, 2 strong; -1 the device's own default (WorldLooks.h; Settings page, Video)
     {"Duotone.HpBoxSize", 0},   // Duotone: the battle's HP boxes: 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large (Settings page, Game)
     {"Duotone.MusicVolume", 100},
     {"Duotone.EffectsVolume", 100},
@@ -101,7 +102,7 @@ RangeList IntRanges =
     {"Instance*.Window*.ScreenAspectBot", {0, AspectRatiosNum-1}},
     {"MP.AudioMode", {0, 2}},
     {"LAN.HostNumPlayers", {2, 16}},
-    {"Duotone.WorldEffects", {0, 2}},
+    {"Duotone.WorldEffects", {WorldLooks::NotChosen, WorldLooks::Strong}},
 };
 
 DefaultList<bool> DefaultBools =

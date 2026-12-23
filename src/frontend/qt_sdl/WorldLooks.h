@@ -29,6 +29,17 @@ enum Part { Morning, Day, Evening, Night, LateNight, Parts };   // the game's nu
 enum Weather { Clear, Rain, Snow, Sand, Mist, Weathers };
 enum Strength { Off, Subtle, Strong };                          // the setting (Duotone.WorldEffects)
 
+// What a device has until its player chooses (Playwright, 2026-12-23): off on phones for now.
+#ifdef __ANDROID__
+constexpr Strength DeviceDefault = Off;
+#else
+constexpr Strength DeviceDefault = Subtle;
+#endif
+// The setting as the config has it. Reading a setting saves its default (Config.cpp Table::GetInt), so
+// the config's is this and not a strength: a player who never chose follows DeviceDefault when it changes.
+constexpr int NotChosen = -1;
+constexpr Strength OfSetting(int saved) { return saved < Off || saved > Strong ? DeviceDefault : Strength(saved); }
+
 const char* Name(Kind k);
 const char* Name(Part p);
 const char* Name(Weather w);
