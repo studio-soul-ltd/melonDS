@@ -69,6 +69,7 @@ void AppShell::forgetGame()
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
+    battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
 }
 
 void AppShell::forgetPlayBits()
