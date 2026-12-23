@@ -55,6 +55,7 @@ public:
     bool HasWorldPass() const override { return true; }
     void SetWorldShader(const std::string& glsl) override { World.SetShader(glsl); }
     void SetWorldLook(const WorldLook& look) override { World.SetLook(look); }
+    void SetWorldTimed(bool on) override { World.SetTimed(on); }
     WorldStatus GetWorldStatus() const override { return World.Status(); }
 
     ~GLRenderer() override;

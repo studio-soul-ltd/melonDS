@@ -114,6 +114,7 @@ set(SOURCES_QT_SDL
     FieldCutscene.cpp
     IronObjects.cpp
     IronWorld.cpp
+    EffectsStepDown.cpp
     WorldLooks.cpp
     CloudDays.cpp
     WatchedFiles.cpp
@@ -548,6 +549,9 @@ if (NOT ANDROID)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
+    # whether they slow the game down (tests/EffectsWatchTests.cpp: EffectsWatch.h alone; the same make target)
+    add_executable(duotone-effectswatch-tests EXCLUDE_FROM_ALL tests/EffectsWatchTests.cpp)
+    target_include_directories(duotone-effectswatch-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # what casts the sun's shadows and which the game painted (tests/SunCastersTests.cpp: the core's
     # SunCasters.cpp alone, no Qt; the same make target)
     add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp)

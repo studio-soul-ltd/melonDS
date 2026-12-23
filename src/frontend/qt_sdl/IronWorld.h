@@ -39,10 +39,12 @@ public:
     // (IronObjects::mailboxAt(), 0 none); `playerState` = the field's (RouteDex, 0 none yet).
     void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
     void setStrength(WorldLooks::Strength s) { strength = s; }
+    void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, SunCpuMs)
+    const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
 
     // Control state "world": strength, drawn (the last picture went through the pass), pictures (the
     // frames so far whose picture did), kind, zone, area, part, weather,
-    // gpu_ms, sun_cpu_ms, sun_cpu_most_ms (with IRON_WORLD_TIMING=1), error; the look's numbers by name.
+    // gpu_ms, sun_cpu_ms, sun_cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
     // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
@@ -64,6 +66,7 @@ private:
     int askedSeason = -1;
     long long askedDay = -1;                    // ... (the calendar's count of days)
     bool grid = false;
+    bool timed = false;
 
     WorldLooks::Looks looks;
     std::string source;                         // the pass's GLSL ("" none)

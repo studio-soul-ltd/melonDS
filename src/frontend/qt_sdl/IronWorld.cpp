@@ -182,6 +182,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     now.sun = look.Sun;
     for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
     nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
+    renderer.SetWorldTimed(timed);
     renderer.SetWorldLook(look);
 }
 

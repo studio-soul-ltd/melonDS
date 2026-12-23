@@ -434,7 +434,7 @@ struct WorldLook
 struct WorldStatus
 {
     bool Drawn = false;         // the last picture went through the pass
-    float GpuMs = -1;           // its GPU time, the mean of the last second's pictures (-1: not measured; IRON_WORLD_TIMING=1 measures)
+    float GpuMs = -1;           // its GPU time, the mean of the last second's pictures (-1: not measured: not asked for, or a card without a timer)
     float SunCpuMs = -1;        // the processor's time for the sun's shadows, as GpuMs
     float SunCpuMostMs = -1;    // ... and the most of any one of those pictures
     int Casters = 0;            // the sun's shadows: triangles standing in the light (0: no sun)
@@ -480,6 +480,7 @@ public:
     virtual bool HasWorldPass() const { return false; }
     virtual void SetWorldShader(const std::string& glsl) {}
     virtual void SetWorldLook(const WorldLook& look) {}
+    virtual void SetWorldTimed(bool on) {}      // WorldStatus: GpuMs, SunCpuMs
     virtual WorldStatus GetWorldStatus() const { return {}; }
 
 protected:

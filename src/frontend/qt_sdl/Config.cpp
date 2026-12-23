@@ -107,6 +107,7 @@ RangeList IntRanges =
 
 DefaultList<bool> DefaultBools =
 {
+    {"Duotone.WorldEffectsTooSlow", false},   // Duotone: the world effects were too much for this computer: off until the player chooses (EffectsStepDown.h)
     {"Duotone.BattleEffects", true},   // Duotone: screen effects in battle (Mega Evolution; Settings page, Video)
 #ifdef __ANDROID__
     {"Duotone.AnimatedSelection", false},   // Duotone: still in the Android build (battery: the running rim is a repaint and a GPU upload ~27 times a second; card i6jl46o1, the lead 2026-12-07). A desktop's --phone layout keeps it on

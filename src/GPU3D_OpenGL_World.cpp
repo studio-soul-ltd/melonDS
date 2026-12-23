@@ -93,7 +93,7 @@ GLWorldPass::~GLWorldPass()
     glDeleteTextures(GlowSizes * 2, &GlowTex[0][0]);
     glDeleteFramebuffers(GlowSizes * 2, &GlowFB[0][0]);
 #ifndef MELONDS_GLES
-    if (Query) glDeleteQueries(1, &Query);
+    if (HasTimer) glDeleteQueries(Queries, Query);
 #endif
 }
 
@@ -176,14 +176,9 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
 
 void GLWorldPass::Begin(const GPU& gpu)
 {
-    if (!TimingChecked)
-    {
-        TimingChecked = true;
-        Timing = getenv("IRON_WORLD_TIMING") != nullptr;
-#ifndef MELONDS_GLES
-        if (Timing) glGenQueries(1, &Query);
-#endif
-    }
+    static const bool always = getenv("IRON_WORLD_TIMING") != nullptr;
+    Timing = Asked || always;
+    if (Timing && !TimerChecked) CheckTimer();
     const CpuClock clock(Timing ? &SunCpu : nullptr);
     SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
     Textures.Set(gpu);
@@ -200,6 +195,40 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
     if (paint == SunCasters::Paint::None) return {};
     PaintedCount++;
     return {1 - Look.Sun, paint == SunCasters::Paint::ShadowAndSolid};
+}
+
+// Whether the card has a timer (OpenGL 3.3, or 3.2 with ARB_timer_query), and its queries.
+void GLWorldPass::CheckTimer()
+{
+    TimerChecked = true;
+#ifndef MELONDS_GLES
+    GLint bits = 0;
+    if (glGetQueryObjectui64v) glGetQueryiv(GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits);
+    while (glGetError() != GL_NO_ERROR) {}      // (a driver that doesn't know the question)
+    HasTimer = bits > 0;
+    if (HasTimer) glGenQueries(Queries, Query);
+    else std::fprintf(stderr, "Duotone: world effects: this graphics card has no timer\n");
+#endif
+}
+
+void GLWorldPass::ReadTimes()
+{
+#ifndef MELONDS_GLES
+    for (int q = 0; q < Queries; q++)
+    {
+        GLuint ready = 0;
+        if (Waiting[q]) glGetQueryObjectuiv(Query[q], GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (!ready) continue;
+        Waiting[q] = false;
+        GLuint64 ns = 0;
+        glGetQueryObjectui64v(Query[q], GL_QUERY_RESULT, &ns);
+        SumMs += double(ns) / 1e6;
+        if (++SumFrames < 60) continue;
+        MeanMs = float(SumMs / SumFrames);
+        SumMs = 0;
+        SumFrames = 0;
+    }
+#endif
 }
 
 void GLWorldPass::Resize(int width, int height)
@@ -276,17 +305,9 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
 void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
 {
 #ifndef MELONDS_GLES
-    if (Timing)
-    {
-        if (QueryPending)
-        {
-            GLuint64 ns = 0;
-            glGetQueryObjectui64v(Query, GL_QUERY_RESULT, &ns);
-            SumMs += double(ns) / 1e6;
-            if (++SumFrames == 60) { MeanMs = float(SumMs / SumFrames); SumMs = 0; SumFrames = 0; }
-        }
-        glBeginQuery(GL_TIME_ELAPSED, Query);
-    }
+    const bool timed = Timing && HasTimer && !Waiting[NextQuery];
+    if (HasTimer) ReadTimes();
+    if (timed) glBeginQuery(GL_TIME_ELAPSED, Query[NextQuery]);
 #endif
     const GPU3D::Scene& scene = gpu3d.IronScene;
     if (SunUp)
@@ -337,10 +358,11 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     Drawn = true;
 
 #ifndef MELONDS_GLES
-    if (Timing)
+    if (timed)
     {
         glEndQuery(GL_TIME_ELAPSED);
-        QueryPending = true;
+        Waiting[NextQuery] = true;
+        NextQuery = (NextQuery + 1) % Queries;
     }
 #endif
 }

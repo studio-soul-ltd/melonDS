@@ -531,6 +531,10 @@ void EmuThread::run()
                 lastTime = curtime;
             }
 
+            // Duotone: how long the frame took, its wait included (EffectsStepDown.h)
+            emuInstance->appShell.frameEnd(SDL_GetPerformanceCounter() * perfCountsSec, 1.0 / emuInstance->targetFPS,
+                !fastforward && emuInstance->curFPS == emuInstance->targetFPS && !IronControl::IsRecording(emuInstance->instanceID));
+
             nframes++;
             if (nframes >= 30)
             {

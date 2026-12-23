@@ -33,6 +33,7 @@
 #include "StatTraining.h"
 #include "RouteDex.h"
 #include "PlaceBanner.h"
+#include "EffectsStepDown.h"
 #include "FieldCutscene.h"
 #include "IronObjects.h"
 #include "IronWorld.h"
@@ -449,8 +450,15 @@ public:
     QJsonObject objectsState() const { return objects.state(); }
     void setObjectShaders(bool on) { objects.setEnabled(on); }
     // control state.world / world (IronWorld.h; the emulator thread, as frame())
-    QJsonObject worldState() const { return world.state(); }
-    std::string setWorld(const QJsonObject& how) { return world.set(how); }
+    QJsonObject worldState() const { QJsonObject st = world.state(); st["step_down"] = effectsStepDown.state(); return st; }
+    std::string setWorld(const QJsonObject& how)
+    {
+        if (how.contains("pretend")) effectsStepDown.pretend(how["pretend"].toObject());
+        return world.set(how);
+    }
+    // The end of an emulated frame, and what it takes at the game's speed (EffectsStepDown.h; the emulator thread)
+    void frameEnd(double now, double wanted, bool gameSpeed) { effectsStepDown.frame(now, wanted, gameSpeed, world.did()); }
+    void inFront(bool front, double refresh) { effectsStepDown.inFront(front, refresh); }     // (the GUI thread)
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
     // control port test_wild with list / mine: as the list's Fight / As mine buttons (fast start too)
@@ -635,6 +643,7 @@ private:
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     IronWorld world;                                 // the light and weather on the game's map (IronWorld.h)
+    EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};

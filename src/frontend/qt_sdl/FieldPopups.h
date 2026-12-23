@@ -90,10 +90,12 @@ public:
     // BoxNoteLine); a second one before the first has gone takes its place. With the setting off,
     // nothing (the game's own "sent to the PC" line stays)
     void boxNote(const QString& title, const QString& line);
+    // ... a note of the app's own, longer up, shown whatever the setting; hidden while a choice is up
+    void appNote(const QString& title, const QString& line);
     // the item card and the Pocket Dimension's note (drawn under the menus, over the map)
     // returns the item card's rect (empty: none), for TextUI's taps
     QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
-                      const std::function<QImage(int)>& icon, const std::function<QString(int)>& name);
+                      const std::function<QImage(int)>& icon, const std::function<QString(int)>& name, bool choiceUp);
     bool showsCards() const;            // a card or note is up (or fading): the panel is drawn
     // the picture changes by itself (the card's turning rays, a fade), or once more after it went
     // (a clean last picture): TextUI's animation tick
@@ -152,6 +154,7 @@ private:
         bool on = false;
         qint64 cameMs = 0;              // when boxNote() gave it
         qint64 startMs = 0;             // first drawn (0: not yet: it waits for the map)
+        bool app = false;               // the app's own (appNote)
     } note;
     int notesShown = 0;                 // tests: how many came
     int notesDropped = 0;               // ... and how many went unseen (dropStaleNote, a replaced one)
@@ -161,6 +164,7 @@ private:
     // (under lock) waiting to be drawn (for at most NotePendingMs: a long shop or bag, the setting
     // turned off meanwhile, drop it) or drawn and not yet faded out; never with the setting off
     bool noteUp(qint64 now) const;
+    void addNote(const Note& n);
     bool rosa = false;
     melonDS::u32 playerState = 0;       // (tests: state.popups.player_state)
     int cardsShown = 0;                 // tests: how many came
