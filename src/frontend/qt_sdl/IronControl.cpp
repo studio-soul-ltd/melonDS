@@ -7,6 +7,7 @@
 #include "IronControl.h"
 #include "IronFx.h"
 #include "IronLeave.h"
+#include "WatchedFiles.h"
 #include "MenuTownMap.h"
 #include <QJsonArray>
 #include <QKeySequence>
@@ -519,13 +520,11 @@ bool fxTop(EmuInstance* inst, NDS* nds, QImage& out)
     GLuint tex = gl->GetOutputTextureID(nds->GPU.FrontBuffer);
     if (!tex) return false;
     static GLuint prog = 0, vao = 0, vbo = 0, fbo = 0, color = 0;
-    static long long stamp = -1;
-    long long now = IronFx::FilesStamp();
-    if (now != stamp)
+    static WatchedFiles files;
+    if (files.changed(IronFx::ShaderFiles()))
     {
-        stamp = now;
         std::string error, fs = IronFx::BuildFragment(false, "fTexcoord", error);
-        if (fs.empty()) { IronFx::ReportError(error); return false; }
+        if (fs.empty()) { files.refused(); IronFx::ReportError(error); return false; }
         static const char* vs = R"(#version 140
 uniform vec2 uScreenSize;
 uniform mat2x3 uTransform;
@@ -1352,6 +1351,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }
             o["caught"] = inst->appShell.caughtState();   // the caught screen (CaughtScreen.h)
             o["cutscene"] = inst->appShell.cutsceneState();   // a cutscene a script asked for (FieldCutscene.h)
+            o["world"] = inst->appShell.worldState();   // the light on the game's map (IronWorld.h)
             o["effects"] = inst->appShell.objectsState();   // the game's own effects and their shaders (IronObjects.h)
             req->reply.set_value(answer(o));
         }
@@ -1638,6 +1638,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             inst->appShell.setObjectShaders(c["on"].toBool(true));
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "world")   // tests: the world effects' strength, weather, part of the day, grid (IronWorld::set)
+        {
+            const std::string wrong = inst->appShell.setWorld(c);
+            req->reply.set_value(wrong.empty() ? answer({}) : failure(QString::fromStdString(wrong)));
         }
         else if (cmd == "poly3d")   // research / tests: the 3D engine's last frame, polygon by polygon (screen x / y)
         {

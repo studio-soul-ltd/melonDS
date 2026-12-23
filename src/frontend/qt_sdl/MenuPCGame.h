@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "AffixScreens.h"
 #include "GameData.h"
 #include "MenuPCStore.h"
 #include "MenuScreens.h"
@@ -66,10 +67,8 @@ struct PcDb
     }
     static QString affixName(const Mon& m, int id)
     {
-        QString n = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
-        if (n.isEmpty()) return QString("Affix %1").arg(id);
-        if (n.contains("%type%")) n.replace("%type%", m.veteranType >= 0 ? typeNamed(m.veteranType) : QString("?"));
-        return n;
+        const QString n = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
+        return n.isEmpty() ? QString("Affix %1").arg(id) : AffixScreens::WithType(n, m.veteranType);
     }
     static QString affixText(int id) { return GameData::Text(DUO_TEXT_AFFIX_TEXT, id); }
     static QImage icon(int sp) { return GameData::MonIcon(sp); }

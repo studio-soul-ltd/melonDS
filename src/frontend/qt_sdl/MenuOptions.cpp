@@ -33,6 +33,7 @@
 #include <cmath>
 
 #include "Config.h"
+#include "EffectsStepDown.h"
 #include "IronEngine.h"
 #include "IronStickGame.h"
 #include "NewGameSetup.h"
@@ -274,6 +275,10 @@ public:
             step("selection_colour", "Selection colour", "Duotone", "Selection colour: your character's colours, or the game's steel blue.",
                  OldVideo, FxRow + 2, {"My character", "Classic"}, cfg.GetBool("Duotone.SelectionClassic") ? 1 : 0);
             out.back().toggle = true;
+            step("world_effects", "World effects", gl ? "Duotone · light on the map" : "Duotone · OpenGL only",
+                 "World effects: light and weather drawn over the map.", OldVideo, SettingsPage::WorldRow,
+                 QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
+                 gl ? EffectsStepDown::Now(cfg) : WorldLooks::Off, gl);
         }
         else if (tab == TabControls)
         {

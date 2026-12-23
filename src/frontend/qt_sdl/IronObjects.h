@@ -29,6 +29,7 @@
 #include <QJsonObject>
 #include <string>
 
+#include "WatchedFiles.h"
 #include "types.h"
 
 namespace melonDS { class NDS; class Renderer3D; }
@@ -53,6 +54,8 @@ public:
         int lit = 0, quads = 0, sparkles = 0;
     };
     Save save() const { return saveSeen; }
+    // The live IRONEFFX mailbox (0 none known): the world effects read it too (IronWorld.h).
+    melonDS::u32 mailboxAt() const { return mailbox; }
     // Tests: false keeps the hooks off whatever the game draws, to show the DS's own look beside
     // ours (control "object_shaders").
     void setEnabled(bool e) { enabled = e; }
@@ -69,7 +72,7 @@ private:
     int sinceMoved = 0;                 // frames since the known copy's frame count last changed
     melonDS::u32 lastFrames = 0;
     melonDS::u32 ticks = 0;             // emulated frames since the start: the hooks' clock
-    long long stamp = -1;               // the files' times when last read (-1 = not read)
+    WatchedFiles files;                 // the hooks' files
     std::string source;                 // the hooks' GLSL ("" none)
     std::string why;                    // why it couldn't be made ("" = fine)
     melonDS::Renderer3D* toldRenderer = nullptr;   // the renderer `source` was handed to

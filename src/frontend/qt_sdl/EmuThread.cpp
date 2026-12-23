@@ -531,6 +531,17 @@ void EmuThread::run()
                 lastTime = curtime;
             }
 
+            // Duotone: how long the frame took, its wait included (EffectsStepDown.h)
+            {
+                EffectsWatch::Reading r;
+                r.gameFps = emuInstance->targetFPS;
+                r.askedFps = emuInstance->curFPS;
+                r.vsync = emuInstance->vsyncInterval;
+                r.fastForward = fastforward;
+                r.recording = IronControl::IsRecording(emuInstance->instanceID);
+                emuInstance->appShell.frameEnd(SDL_GetPerformanceCounter() * perfCountsSec, r);
+            }
+
             nframes++;
             if (nframes >= 30)
             {

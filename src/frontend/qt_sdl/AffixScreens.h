@@ -125,6 +125,8 @@ public:
     // The tier word and colour Engine 9 uses everywhere (battle HP boxes, send-out messages):
     // 1 Trained = Duo Green, 2 Gifted = Duo Blue, 3 Champion = Duo Pink, 4 Legendary = Duo Amber.
     static QString TierName(int rarity);
+    // An affix's name or text with its "%type%" said: the Veteran's type (-1 = none: "?")
+    static QString WithType(QString words, int veteranType);
     static QColor TierColor(int rarity);
 
 private:

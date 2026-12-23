@@ -399,6 +399,7 @@ void EmuInstance::setVSyncGL(bool vsync)
         intv = globalCfg.GetInt("Screen.VSyncInterval");
     else
         intv = 0;
+    vsyncInterval = intv;
 
     for (int i = 0; i < kMaxWindows; i++)
     {
