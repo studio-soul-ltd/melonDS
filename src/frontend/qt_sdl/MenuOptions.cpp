@@ -277,7 +277,7 @@ public:
             step("world_effects", "World effects", gl ? "Duotone · light on the map" : "Duotone · OpenGL only",
                  "World effects: light and weather drawn over the map.", OldVideo, SettingsPage::WorldRow,
                  QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
-                 std::clamp(cfg.GetInt("Duotone.WorldEffects"), 0, SettingsPage::WorldChoices - 1), gl);
+                 cfg.GetInt("Duotone.WorldEffects"), gl);
         }
         else if (tab == TabControls)
         {

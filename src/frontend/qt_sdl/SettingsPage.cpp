@@ -214,7 +214,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Animated selection", cfg.GetBool("Duotone.AnimatedSelection") ? "On" : "Off", true, -1});
         rows.push_back({"Selection colour", cfg.GetBool("Duotone.SelectionClassic") ? "Classic steel blue" : "My character", true, -1});
         rows.push_back({"Duotone place banners", cfg.GetBool("Duotone.PlaceBanners") ? "On" : "Off", true, -1});
-        rows.push_back({"World effects", WorldNames[std::clamp(cfg.GetInt("Duotone.WorldEffects"), 0, WorldChoices - 1)], gl, -1});
+        rows.push_back({"World effects", WorldNames[cfg.GetInt("Duotone.WorldEffects")], gl, -1});
     }
     else if (tabNow == 4)
     {

@@ -101,6 +101,7 @@ RangeList IntRanges =
     {"Instance*.Window*.ScreenAspectBot", {0, AspectRatiosNum-1}},
     {"MP.AudioMode", {0, 2}},
     {"LAN.HostNumPlayers", {2, 16}},
+    {"Duotone.WorldEffects", {0, 2}},
 };
 
 DefaultList<bool> DefaultBools =
