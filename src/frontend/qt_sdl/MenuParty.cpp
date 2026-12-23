@@ -20,13 +20,13 @@
     with the item's card on the right and a tag per Pokemon (ABLE / NOT ABLE / LEARNED for TMs and
     evolution items, the HP it would get back for medicine): Give is carried out here, Use and
     Teach go to the game's own party screen with the pick already made (its effect, its HP bar,
-    its "forget which move?", an evolution), then the Bag comes back. A currency item (docs/
-    CURRENCY_ITEMS.md) is carried out here: CurrencyPick.h says what it does to each Pokemon and
-    rolls it, the game writes the bytes and takes the item, a card shows the affixes before and after.
+    its "forget which move?", an evolution), then the Bag comes back. An item with a rule of ours
+    (MonUse.h: a currency item, a candy) is carried out here: its MonUse says what it does to each
+    Pokemon, the game writes it and takes the item, a card shows what came of it.
 
     The game's data (the mailbox's +0x40 block for screen 30, party_screen.h PartyData):
       +0x00 the party, +0x04 the bag, +0x08 GameData, +0x0C the player's info, +0x10 u8 mode (0 X
-      menu, 1 give, 2 use, 3 teach, 4 evolution item, 5 currency item), +0x11 Milk Drink allowed here, +0x12 u16 the
+      menu, 1 give, 2 use, 3 teach, 4 evolution item, 5 an item with a rule of ours), +0x11 Milk Drink allowed here, +0x12 u16 the
       pick's item, +0x14 u16 result (1 done, 2 a message, 3 a question), +0x16 u16 its line in the
       party's text (system text 178), +0x18 u16 item, +0x1A u8 slot, +0x1B u8 slot 2, +0x1C u32
       results (+1 each), +0x20 u16[6] each Pokemon's field moves (bit code - 11, as the game's
@@ -49,6 +49,7 @@
 #include <map>
 
 #include "AffixScreens.h"
+#include "CandyPick.h"
 #include "CurrencyPick.h"
 #include "GameBag.h"
 #include "DsRam.h"
@@ -216,11 +217,11 @@ public:
                 m.level = g.level;
                 m.hp = g.hp;
                 m.maxHp = g.stats[0];
-                if (d.mode == PickCurrency) m.affixed = CurrencyPick::Of(g);
             }
             d.mons.push_back(m);
         }
-        if (d.mode == PickCurrency) currency.read(r.nds, party, r.d32(PartyData::OffGameData), d.item);
+        monUse = d.mode != PickMonUse ? nullptr : CandyPick::Is(d.item) ? static_cast<MonUse*>(&candy) : &currency;
+        if (monUse) monUse->read({r.nds, party, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, got});
         // the bag's holdable items (for Give)
         if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
         {
@@ -241,7 +242,7 @@ public:
         d.tier = tierView.now();
         data = d;
         framesSinceA++;
-        if (wasCalm != pressedCalmly()) { wasCalm = !wasCalm; if (host) host->redraw(); }   // (the currency button lights up again)
+        if (wasCalm != pressedCalmly()) { wasCalm = !wasCalm; if (host) host->redraw(); }   // (the "Use it on" button lights up again)
         cursor = std::clamp(cursor, 0, std::max(0, int(data.mons.size()) - 1));
         // the last command's result, once
         if (!resultsKnown) { resultsKnown = true; lastResults = d.results; }
@@ -304,7 +305,7 @@ public:
             h.redraw();
             return;
         }
-        if (pick == PickIsDone)   // carried out here (Give, a currency item): any button goes back to the Bag
+        if (pick == PickIsDone)   // carried out here (Give, a MonUse): any button goes back to the Bag
         {
             if (p.any()) backToBag(h);
             return;
@@ -331,7 +332,7 @@ public:
         if (p.start || p.x) { h.close(); return; }
         if (data.mode != PickNone)
         {
-            if (data.mode == PickCurrency && p.dx > 0 && cursor % 2 == 1) { zone = Actions; actionFocus = 0; h.redraw(); return; }
+            if (monUse && p.dx > 0 && cursor % 2 == 1) { zone = Actions; actionFocus = 0; h.redraw(); return; }
             if (p.dx || p.dy) { stepCursor(p); h.redraw(); }
             if (p.a) choose(h, cursor);
             return;
@@ -375,10 +376,10 @@ public:
         else if (m) paintHead(p, c, t, L.head, *m);
         const std::vector<Action> acts = actions();
         qreal y = L.actionsTop;
-        if (data.mode == PickCurrency && m)   // (under the item: the Pokemon picked, then its one button)
+        if (monUse && m)   // (under the item: the Pokemon picked, then its one button)
         {
-            const QRectF r = L.currencyTarget();
-            currency.paintTarget(p, c, t, r, cursor, monName(*m), m->affixed);
+            const QRectF r = L.monUseTarget();
+            monUse->paintTarget({p, c, t}, r, cursor, monName(*m));
             y = r.bottom() + c.u(8);
         }
         QString section;
@@ -416,7 +417,7 @@ public:
 
         if (modal == GivePick) paintGivePick(p, c, t, L, hits);
         if (modal == SwapAsk) paintSwapAsk(p, c, t, L, hits);
-        if (pick == PickIsDone && use) paintUsed(p, c, t, L, hits);
+        if (pick == PickIsDone && monUse) paintUsed(p, c, t, L, hits);
         if (keep) lastHits = hits;
     }
 
@@ -454,8 +455,8 @@ public:
         if (fromCard >= 0 && fromCard == toCard)
         {
             if (moving >= 0 || sharing >= 0) { cursor = fromCard; chooseTarget(h, fromCard); return; }
-            // (a currency item: a tap only selects, its button carries it out)
-            if (data.mode != PickNone && data.mode != PickCurrency && cursor == fromCard) { choose(h, fromCard); return; }
+            // (a MonUse: a tap only selects, its button carries it out)
+            if (data.mode != PickNone && !monUse && cursor == fromCard) { choose(h, fromCard); return; }
             cursor = fromCard;
             zone = Cards;
             h.redraw();
@@ -493,7 +494,7 @@ public:
                   : why == WhyPartyNoItem ? QString("That item isn't in the Bag any more.")
                   : why == WhyPartySlot ? QString("There's no Pokémon there.")
                   : QString("The game didn't take that (reason %1).").arg(why);
-        if (data.mode == PickCurrency) message += " Nothing was used.";
+        if (monUse) message += " Nothing was used.";
         lastRefusal = why;
     }
 
@@ -508,10 +509,10 @@ public:
             QJsonObject o{{"slot", i}, {"species", m.species}, {"name", monName(m)}, {"level", m.level}, {"hp", m.hp},
                           {"max_hp", m.maxHp}, {"item", m.item}, {"egg", m.egg}, {"status", statusName(m.status)},
                           {"rarity", m.rarity}, {"tag", tagFor(i)}};
-            if (data.mode == PickCurrency)
+            if (monUse)
             {
-                o["affixed"] = m.affixed.json();
-                o["says"] = currency.says(i, m.affixed);
+                const QJsonObject said = monUse->monJson(i);
+                for (auto it = said.begin(); it != said.end(); ++it) o[it.key()] = it.value();
             }
             QJsonArray sk, mv;
             for (int code : fieldCodes(m)) sk.append(SkillForCode(code)->key);
@@ -531,17 +532,16 @@ public:
         for (const auto& [key, r] : lastHits.modal) modalRects.append(QJsonObject{{"key", key}, {"rect", RectJson(r)}});
         QJsonArray checks;
         for (int i = 0; i < 11; i++) checks.append(data.checks[i]);
-        static const char* modes[] = {"", "give", "use", "teach", "evolve", "currency"};
-        QJsonObject result;   // a currency item's result card, while it shows
-        if (pick == PickIsDone && use) result = {{"item", use->item}, {"who", use->who}, {"before", use->before.json()}, {"after", use->after.json()},
-                            {"ok_rect", RectJson(lastHits.usedOk)}};
-        return QJsonObject{{"mode", modes[std::clamp(data.mode, 0, 5)]}, {"item", data.item}, {"mons", mons}, {"cursor", cursor},
+        static const char* modes[] = {"", "give", "use", "teach", "evolve"};
+        QJsonObject result;   // a MonUse's result card, while it shows
+        if (pick == PickIsDone && monUse) { result = monUse->resultJson(); result["ok_rect"] = RectJson(lastHits.usedOk); }
+        return QJsonObject{{"mode", monUse ? monUse->key() : QString(modes[std::clamp(data.mode, 0, 4)])}, {"item", data.item}, {"mons", mons}, {"cursor", cursor},
                            {"zone", zone == Actions ? "actions" : "cards"}, {"actions", acts}, {"action_focus", actionFocus},
                            {"moving", moving}, {"sharing", sharing},
                            {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
                            {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                            {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
-                           {"pick_done", pick == PickIsDone}, {"currency_result", result}, {"confirm_yes", confirmYes}, {"share_ok", data.shareOk != 0}, {"checks", checks},
+                           {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", data.shareOk != 0}, {"checks", checks},
                            {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                            {"texts", int(db.text.size())}, {"player", data.player},
                            {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
@@ -608,7 +608,6 @@ private:
         int moves[4] = {};
         u16 skills = 0;   // the game's field moves (bit code - 11)
         QString nickname;
-        CurrencyPick::Affixed affixed;   // (a currency item's pick only)
     };
     struct BagItem { int item, count; };
     struct Data
@@ -651,8 +650,8 @@ private:
             return phone ? at(84 + 392 * col, 92 + (132 + g) * row + g / 4, 380, 122 + g / 2) : at(42 + 308 * col, 82 + (136 + g) * row + g / 4, 296, 124 + g / 2);
         }
         QRectF pickItem() const { return QRectF(rightX, head.top(), rightW, c->u(160)); }   // a pick's item, above everything else on the right
-        // a currency item's pick: the Pokemon picked, under the item, over its one button
-        QRectF currencyTarget() const
+        // a MonUse's pick: the Pokemon picked, under the item, over its one button
+        QRectF monUseTarget() const
         {
             const qreal top = pickItem().bottom() + c->u(8);
             return QRectF(rightX, top, rightW, strip.top() - top - c->u(phone ? 64 : 56));
@@ -758,7 +757,7 @@ private:
             for (int k = 0; k < 4; k++) if (m.moves[k] == mv && mv) return "LEARNED";
             return canLearnTm(m, data.item) ? "ABLE" : "NOT ABLE";
         }
-        if (data.mode == PickCurrency) return currency.able(i) ? "ABLE" : "NOT ABLE";
+        if (monUse) return monUse->able(i) ? "ABLE" : "NOT ABLE";
         if (data.mode == PickEvolve) return !m.egg && evolvesWith(m, data.item) ? "ABLE" : "NOT ABLE";
         return {};
     }
@@ -769,9 +768,9 @@ private:
         std::vector<Action> out;
         const Mon* m = selected();
         const Theme& t = host ? host->theme() : themeFallback();
-        if (data.mode == PickCurrency && m)
+        if (monUse && m)
         {
-            out.push_back({"use_currency", QString("Use it on %1").arg(monName(*m)), "", t.accent(AccentBag), currency.able(cursor) && pressedCalmly()});
+            out.push_back({"use_item", QString("Use it on %1").arg(monName(*m)), "", t.accent(AccentBag), monUse->able(cursor) && pressedCalmly()});
             return out;
         }
         if (data.mode != PickNone || !m || moving >= 0 || sharing >= 0) return out;
@@ -836,7 +835,7 @@ private:
         if (!m) return;
         message.clear();
         messageSticky = false;
-        if (key == "use_currency") { useCurrency(h); return; }
+        if (key == "use_item") { useItem(h); return; }
         sent = key;
         if (key == "summary") { h.answer(CmdPartyLeave, u32(cursor), u32(CodeSummary)); return; }   // (our summary card draws itself over the game's)
         if (key == "moves")   // the Moves page over this one (MovesPage.h); the party shows again when it closes
@@ -919,10 +918,10 @@ private:
         cursor = slot;
         message.clear();
         if (data.mode == PickGive) { give(h, data.item, false); return; }
-        if (data.mode == PickCurrency)   // on to its button, or why not
+        if (monUse)   // on to its button, or why not
         {
-            if (currency.able(slot)) { zone = Actions; actionFocus = 0; }
-            else message = currency.says(slot, data.mons[slot].affixed);
+            if (monUse->able(slot)) { zone = Actions; actionFocus = 0; }
+            else message = monUse->says(slot);
             h.redraw();
             return;
         }
@@ -931,27 +930,24 @@ private:
         h.showGameScreen();
         h.answer(CmdPartyPick, u32(slot));
     }
-    // A currency item on the picked Pokemon: rolled here, written by the game, which takes the item
-    // with it (takeResult shows what came of it). Not able, or the engine still loading: only the
-    // reason is said; nothing is sent, so nothing is taken.
-    void useCurrency(MenuHost& h)
+    // A MonUse on the picked Pokemon: worked out here, written by the game, which takes the item with
+    // it (takeResult shows what came of it). Not able, or the engine still loading: only the reason
+    // is said; nothing is sent, so nothing is taken.
+    void useItem(MenuHost& h)
     {
-        const Mon& m = data.mons[cursor];
-        const auto change = currency.roll(cursor, m.affixed, message);
-        if (change)
+        if (const auto send = monUse->use(cursor, monName(data.mons[cursor]), message))
         {
-            sent = "currency";
+            sent = monUse->key();
             pick = PickIsSent;
-            use = CurrencyPick::Result{data.item, monName(m), m.affixed, {}};
-            h.answer(CmdPartyCurrency, u32(cursor) | change->rarity << 8, change->prefixes, change->suffixes);
+            h.answer(send->cmd, send->a, send->b, send->c);
         }
         h.redraw();
     }
-    void endPick() { pick = PickIsOpen; use.reset(); }
-    // A currency item's button takes an A only half a second after the last one, and is dim until
+    void endPick() { pick = PickIsOpen; }
+    // A MonUse's button takes an A only half a second after the last one, and is dim until
     // then: A pressed over and over from the Bag never runs through a pick. Half a second both in
     // real time (fast forward doesn't shorten it) and in frames (nor does a slow computer).
-    bool pressedCalmly() const { return data.mode != PickCurrency || !lastA.isValid() || (lastA.elapsed() >= 500 && framesSinceA >= 30); }
+    bool pressedCalmly() const { return !monUse || !lastA.isValid() || (lastA.elapsed() >= 500 && framesSinceA >= 30); }
     // A pick is over (or given up): the Bag comes back, and nothing of this pick shows on the next
     void backToBag(MenuHost& h)
     {
@@ -1005,9 +1001,9 @@ private:
         if (result == PResultDone)
         {
             if (sent == "switch" || moving >= 0) message.clear();
-            if (pick == PickIsSent && validMon(slot))
+            if (pick == PickIsSent && monUse && validMon(slot))
             {
-                use->after = data.mons[slot].affixed;   // (read back from the game, not what was rolled)
+                monUse->used(slot);
                 pick = PickIsDone;
             }
             zone = Cards;
@@ -1037,7 +1033,7 @@ private:
         if (moving >= 0) return db.expand(LineMoveWhere, {}).isEmpty() ? QString("Move to where?") : db.expand(LineMoveWhere, {});
         if (data.mode == PickGive) return db.expand(LineGiveWhich, {});
         if (data.mode == PickTeach) return db.expand(LineTeachWhich, {});
-        if (data.mode == PickUse || data.mode == PickEvolve || data.mode == PickCurrency) return db.expand(LineUseWhich, {});
+        if (data.mode == PickUse || data.mode == PickEvolve || monUse) return db.expand(LineUseWhich, {});
         const Mon* m = selected();
         if (zone == Actions && m) return db.expand(LineDoWhat, {monName(*m)});
         return db.expand(LineChoose, {});
@@ -1166,13 +1162,13 @@ private:
         {
             Text(p, QRectF(tx, r.top() + c.u(36), c.u(60), c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, QString("Lv %1").arg(m.level), t.textDim);
             const QString st = m.hp == 0 ? QString("FAINTED") : statusName(m.status);
-            if (!st.isEmpty() && data.mode != PickCurrency) chip(p, c, QRectF(tx + c.u(54), r.top() + c.u(35), c.u(62), c.u(20)), st, m.hp == 0 ? t.textDim : MenuStyle::Danger);
+            if (!st.isEmpty() && !monUse) chip(p, c, QRectF(tx + c.u(54), r.top() + c.u(35), c.u(62), c.u(20)), st, m.hp == 0 ? t.textDim : MenuStyle::Danger);
         }
         // top right: the pick's tag, else the tier; under it the held item
         const QRectF tagBox(r.right() - c.u(112), r.top() + c.u(12), c.u(98), c.u(22));
         if (!tag.isEmpty()) chip(p, c, tagBox, tag, tag == "ABLE" ? Duo::Green : tag == "LEARNED" ? Duo::Amber : t.textDim);
         else if (m.rarity > 0 && !m.egg) chip(p, c, tagBox, AffixScreens::TierName(m.rarity).toUpper(), AffixScreens::TierColor(m.rarity));
-        if (data.mode == PickCurrency) currency.paintOnCard(p, c, t, r, i, m.affixed);
+        if (monUse) monUse->paintOnCard({p, c, t}, r, i);
         else if (!m.egg)
         {
             Font(p, c, 11);
@@ -1399,16 +1395,17 @@ private:
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
         MenuStyle::Shade(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.6);
         const qreal cx = c.phone ? 664 : 512;
-        hits.usedOk = currency.paintResult(p, c, t, M.at(cx - 380, 64, 760, 448), *use);
+        hits.usedOk = monUse->paintResult({p, c, t}, M.at(cx - 380, 64, 760, 448));
     }
 
     MenuHost* host = nullptr;
     Data data;
-    CurrencyPick currency;                         // a currency item's pick: its verdicts, words and roll
-    // A pick carried out here (a Give, a currency item): open, sent to the game, done (its line or
+    CurrencyPick currency;
+    CandyPick candy;
+    MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the two above; else none
+    // A pick carried out here (a Give, a MonUse): open, sent to the game, done (its line or
     // the result card shows until any button)
     enum { PickIsOpen, PickIsSent, PickIsDone } pick = PickIsOpen;
-    std::optional<CurrencyPick::Result> use;   // a currency item's, from sent on
     QElapsedTimer lastA;                       // (pressedCalmly)
     int framesSinceA = 0;                      // ...
     bool wasCalm = true;                       // ... as last drawn
