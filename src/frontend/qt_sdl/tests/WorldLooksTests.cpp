@@ -46,11 +46,6 @@ const Param& Of(const std::string& group, const std::string& key)
     std::printf("no param %s.%s\n", group.c_str(), key.c_str());
     std::exit(2);
 }
-float Get(const Values& v, const std::string& group, const std::string& key, int i = 0)
-{
-    const Param& p = Of(group, key);
-    return v[p.slot][p.at + i];
-}
 bool Near(float a, float b) { return std::abs(a - b) < 1e-4f; }
 
 PartWeights Whole(Part p) { PartWeights w {}; w[p] = 1; return w; }
@@ -118,6 +113,25 @@ void parts()
     check(Near(PartsAt(hours, 0)[Night], 0.5f) && Near(PartsAt(hours, 0)[LateNight], 0.5f), "over midnight");
 }
 
+void sky()
+{
+    std::array<int, 24> hours;      // (spring's: the sun is up from 5 to 20)
+    for (int h = 0; h < 24; h++) hours[h] = h < 5 ? LateNight : h < 10 ? Morning : h < 17 ? Day : h < 20 ? Evening : Night;
+    check(Near(SkyAt(hours, 5 * 60).side, -1) && Near(SkyAt(hours, 5 * 60).up, 0), "the sun rises in the east: shadows to the west");
+    check(Near(SkyAt(hours, 12 * 60 + 30).side, 0) && Near(SkyAt(hours, 12 * 60 + 30).up, 1), "half way it is at its highest");
+    check(SkyAt(hours, 19 * 60).side > 0.8f && SkyAt(hours, 19 * 60 + 59).up < 0.1f, "it sets in the west");
+    check(Near(SkyAt(hours, 20 * 60).side, -1) && Near(SkyAt(hours, 20 * 60).up, 0), "then the moon rises");
+    check(Near(SkyAt(hours, 30).side, 0) && Near(SkyAt(hours, 30).up, 1), "the moon is highest half way through the night, over midnight");
+    for (int m = 1; m < 24 * 60; m++)
+    {
+        const Sky a = SkyAt(hours, m - 1), b = SkyAt(hours, m);
+        if (std::abs(a.up - b.up) > 0.06f || (std::abs(a.side - b.side) > 0.01f && b.up > 0.06f))
+            { check(false, "the light jumps at minute " + std::to_string(m)); return; }
+    }
+    hours.fill(Night);
+    check(SkyAt(hours, 0).up >= 0 && SkyAt(hours, 23 * 60 + 59).up <= 1, "a table without a day");
+}
+
 void refused()
 {
     Looks l;
@@ -178,6 +192,7 @@ int main(int argc, char** argv)
 {
     layers();
     parts();
+    sky();
     refused();
     places();
     if (argc > 1) shipped(argv[1]);

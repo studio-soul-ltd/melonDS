@@ -17,6 +17,7 @@ namespace
 const char* const KindNames[Kinds] = {"outdoors", "cave", "indoors"};
 const char* const PartNames[Parts] = {"morning", "day", "evening", "night", "late_night"};
 const char* const WeatherNames[Weathers] = {"clear", "rain", "snow", "sand", "mist"};
+constexpr float RiseMinutes = 20;   // the sun's (the moon's) light comes and goes this long at the horizon
 constexpr int BlendMinutes = 15;    // a change of the day's part is spread this far either side
 
 // one value of `size` numbers: a number, [r, g, b] or "#rrggbb"
@@ -103,6 +104,12 @@ const std::vector<Param>& Params()
         {"motes", "blink",      9, 3, 1, {0}},          // 1 they light up and go out (fireflies)
         {"motes", "colour",     10, 0, 3, {1, 1, 1}},
         {"motes", "speed",      10, 3, 1, {0.5f}, true},// how fast they wander
+        {"sun", "dark",         11, 0, 1, {0}},         // how dark the shadows of the sun are, 0..1 (0: the game's painted ones stay)
+        {"sun", "away",         11, 1, 1, {0.5f}},      // of that, how much on a side turned away from it, 0..1
+        {"sun", "soft",         11, 2, 1, {0.06f}},     // half the width of a shadow's edge, tiles
+        {"sun", "long",         12, 0, 1, {1}},         // a shadow's length to the side when the sun is lowest, times the height
+        {"sun", "south",        12, 1, 1, {0.5f}},      // ... and towards the camera, all day
+        {"sun", "shade",        13, 0, 3, {1, 1, 1}},   // the shadows' tint, times
     };
     return params;
 }
@@ -115,13 +122,14 @@ Values Neutral()
     return v;
 }
 
-bool Glows(const Values& v)
+float Get(const Values& v, const char* group, const char* key, int at)
 {
-    static const Param amount = *std::find_if(Params().begin(), Params().end(), [](const Param& p) {
-        return std::string(p.group) == "glow" && std::string(p.key) == "amount";
-    });
-    return v[amount.slot][amount.at] > 0;
+    for (const Param& p : Params())
+        if (std::string(p.group) == group && std::string(p.key) == key) return v[p.slot][p.at + at];
+    return 0;
 }
+
+bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
 
 std::string Defines()
 {
@@ -142,6 +150,21 @@ PartWeights PartsAt(const std::array<int, 24>& hours, int minute)
         if (part >= 0 && part < Parts) w[part] += 1.0f / (2 * BlendMinutes);
     }
     return w;
+}
+
+Sky SkyAt(const std::array<int, 24>& hours, int minute)
+{
+    const auto isDay = [&](int hour) { const int part = hours[(hour % 24 + 24) % 24]; return part == Morning || part == Day || part == Evening; };
+    const int hour = minute / 60;
+    const bool sun = isDay(hour);
+    int from = hour, to = hour + 1;     // the hours this day (or night) runs from and to
+    while (hour - from < 23 && isDay(from - 1) == sun) from--;
+    while (to - from < 24 && isDay(to) == sun) to++;
+    const float since = float(minute - from * 60), left = float(to * 60 - minute);
+    Sky sky;
+    sky.side = since / (since + left) * 2 - 1;
+    sky.up = std::clamp(std::min(since, left) / RiseMinutes, 0.0f, 1.0f);
+    return sky;
 }
 
 std::string Looks::readLayer(const QJsonObject& from, const std::string& where, Layer& out)

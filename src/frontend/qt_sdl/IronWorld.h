@@ -20,6 +20,7 @@
 #define IRONWORLD_H
 
 #include <QJsonObject>
+#include <array>
 #include <atomic>
 #include <string>
 #include <vector>
@@ -43,7 +44,8 @@ public:
     // frames so far whose picture did), kind, zone, area, part, weather, gpu_ms (with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
-    // game's own}, {"part": a part of the day, "" the clock's}, {"grid": true} the map's tiles drawn
+    // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
+    // {"grid": true} the map's tiles drawn
     // over it from the pass's own idea of each pixel's place. "" = done; else what's wrong.
     std::string set(const QJsonObject& how);
 
@@ -51,10 +53,11 @@ private:
     void readFiles(const std::string& shaderDir);
     void readZones(melonDS::NDS* nds);
     void easeTo(const WorldLooks::Values& wanted);
-    WorldLooks::PartWeights partsNow(melonDS::NDS* nds, melonDS::u32 playerState) const;
+    int minuteNow(melonDS::NDS* nds) const;
+    static std::array<int, 24> hoursNow(melonDS::NDS* nds, melonDS::u32 playerState);
 
     std::atomic<WorldLooks::Strength> strength {WorldLooks::Off};   // (set from the Settings page's thread too)
-    int askedWeather = -1, askedPart = -1;      // tests (-1: the game's)
+    int askedWeather = -1, askedPart = -1, askedMinute = -1;    // tests (-1: the game's)
     bool grid = false;
 
     WorldLooks::Looks looks;
@@ -79,6 +82,7 @@ private:
         bool camera = false;                    // the game hands out its camera (a ROM with IRONEFFX 3)
         bool looked = false;                    // the rest is known: on the map, with the setting on
         bool on = false;
+        float sun = 0;                          // how far the sun's shadows are up (WorldLook::Sun)
         melonDS::WorldStatus did;
         int zone = 0, part = 0;
         WorldLooks::Kind kind = WorldLooks::Indoors;

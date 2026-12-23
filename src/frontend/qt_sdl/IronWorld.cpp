@@ -26,6 +26,7 @@ namespace
 constexpr u32 ViewSince = 3;            // the mailbox's first version with the camera
 constexpr int CheckEvery = 60;          // frames between looks at the files' times
 constexpr float EaseIn = 0.05f;         // of the way to a new look, a frame (about a second)
+constexpr float ShadowsUp = 0.1f;       // shadows this dark have taken the place of the game's painted ones
 constexpr int GoneFrames = 20;          // no picture of the map for this long: the next look is there at once
 constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp)
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
@@ -82,16 +83,21 @@ void IronWorld::readZones(NDS* nds)
     }
 }
 
-PartWeights IronWorld::partsNow(NDS* nds, u32 playerState) const
+int IronWorld::minuteNow(NDS* nds) const
 {
-    PartWeights w {};
-    if (askedPart >= 0) { w[askedPart] = 1; return w; }
+    if (askedMinute >= 0) return askedMinute;
     int year, month, day, hour, minute, second;
     nds->RTC.GetDateTime(year, month, day, hour, minute, second);
+    return hour * 60 + minute;
+}
+
+// The part of the day in each hour, this season.
+std::array<int, 24> IronWorld::hoursNow(NDS* nds, u32 playerState)
+{
     const u32 season = Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3;
     std::array<int, 24> hours;
     for (int h = 0; h < 24; h++) hours[h] = Rd8(nds, HoursTable + season * 24 + h);
-    return PartsAt(hours, hour * 60 + minute);
+    return hours;
 }
 
 void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox, u32 playerState)
@@ -103,6 +109,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     if (strong == Off)   // nothing is read, asked or copied; all of it is there again a frame after it's on
     {
         nds->GPU.GPU3D.IronCameraAddr = 0;
+        nds->GPU.GPU3D.IronKeepSent = false;
         renderer.SetWorldLook({});
         checkIn = 0;
         toldRenderer = nullptr;
@@ -134,13 +141,20 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         now.zone = Rd16(nds, playerState);
         now.kind = now.zone < int(kinds.size()) ? kinds[now.zone] : Indoors;
         now.weather = askedWeather >= 0 ? Weather(askedWeather) : OfField(Rd16(nds, effectsMailbox + Effx::OffWeather));
-        const PartWeights parts = partsNow(nds, playerState);
+        const std::array<int, 24> hours = hoursNow(nds, playerState);
+        PartWeights parts {};
+        if (askedPart >= 0) parts[askedPart] = 1;
+        else parts = PartsAt(hours, minuteNow(nds));
         now.part = int(std::max_element(parts.begin(), parts.end()) - parts.begin());
         for (int i = 0; i < 3; i++) now.target[i] = s32(Rd32(nds, effectsMailbox + Effx::OffCamTarget + 4 * i)) / 4096.0f;
         easeTo(looks.at(now.kind, now.zone, parts, now.weather, strong));
 
         look.On = grid || shown != Neutral();
         look.Glow = Glows(shown);
+        const Sky sky = SkyAt(hours, minuteNow(nds));
+        look.Sun = sky.up * std::min(Get(shown, "sun", "dark") / ShadowsUp, 1.0f);
+        look.SunFall[0] = sky.side * Get(shown, "sun", "long");
+        look.SunFall[1] = Get(shown, "sun", "south");
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
             for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
@@ -150,6 +164,8 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.Values[GridValue][0] = grid ? 1 : 0;
     }
     now.on = look.On;
+    now.sun = look.Sun;
+    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
     renderer.SetWorldLook(look);
 }
 
@@ -177,6 +193,7 @@ QJsonObject IronWorld::state() const
     st["area"] = QString::fromStdString(looks.areaName(now.zone));
     st["part"] = Name(Part(now.part));
     st["weather"] = Name(now.weather);
+    st["sun"] = QJsonObject {{"up", now.sun}, {"casters", now.did.Casters}, {"painted", now.did.Painted}};
     st["target"] = QJsonArray {now.target[0], now.target[1], now.target[2]};
     QJsonObject numbers;
     for (const Param& p : Params())
@@ -206,6 +223,7 @@ std::string IronWorld::set(const QJsonObject& how)
     }
     if (!named("weather", Weathers, [](int i) { return Name(Weather(i)); }, askedWeather)) return "no such weather";
     if (!named("part", Parts, [](int i) { return Name(Part(i)); }, askedPart)) return "no such part of the day";
+    if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
     if (how.contains("grid")) grid = how["grid"].toBool();
     return "";
 }

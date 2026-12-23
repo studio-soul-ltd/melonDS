@@ -51,6 +51,8 @@ constexpr int Slots = 24;           // (melonDS::WorldLook::MaxValues)
 using Values = std::array<std::array<float, 4>, Slots>;
 
 Values Neutral();
+// A look's number by its name (`at`: which of a colour's three).
+float Get(const Values& v, const char* group, const char* key, int at = 0);
 // Whether a look has a glow (the pass's glow stage runs).
 bool Glows(const Values& v);
 // `#define duo_grade_exposure duo_values[0].x` ... for the shader.
@@ -61,6 +63,16 @@ std::string Defines();
 // goes over into the next.
 using PartWeights = std::array<float, Parts>;
 PartWeights PartsAt(const std::array<int, 24>& hours, int minute);
+
+// Where the light in the sky stands at a minute of the day: the sun from the first morning hour to
+// the last evening one (the game's table, as PartsAt), the moon over the night. It rises in the
+// east, so shadows start out to the west.
+struct Sky
+{
+    float side = 0;     // -1 rising, 0 at its highest, 1 setting: the way shadows point, west to east
+    float up = 0;       // 0 at the horizon, where sun and moon change over, 1 the rest of the time
+};
+Sky SkyAt(const std::array<int, 24>& hours, int minute);
 
 class Looks
 {
