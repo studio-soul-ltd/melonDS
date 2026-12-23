@@ -11,6 +11,8 @@
     before; a kind's layers first, then those of the first area naming the zone. A number: one, or
     [subtle, strong]; a colour "#rrggbb", or ["#...", "#..."]; an [r, g, b] tint, or two of them.
     What nothing names keeps its neutral value: the DS's own picture.
+    "skies": the clouds of each season's days (CloudDays.h), laid over an outdoor place's part of the
+    day and under its weather and its area.
 */
 #ifndef WORLDLOOKS_H
 #define WORLDLOOKS_H
@@ -21,6 +23,8 @@
 #include <vector>
 
 #include <QJsonObject>
+
+#include "CloudDays.h"
 
 namespace WorldLooks
 {
@@ -64,6 +68,9 @@ using Values = std::array<std::array<float, 4>, Slots>;
 Values Neutral();
 // A look's number by its name (`at`: which of a colour's three).
 float Get(const Values& v, const char* group, const char* key, int at = 0);
+// `shown` a step on its way to `wanted` (`by`: of the way, a frame). Clouds of another size can't grow
+// into it, the whole pattern would swim: the old ones fade away as they are, then the new ones come.
+void Ease(Values& shown, const Values& wanted, float by);
 // Whether a look has a glow (the pass's glow stage runs).
 bool Glows(const Values& v);
 // `#define duo_grade_exposure duo_values[0].x` ... for the shader.
@@ -91,7 +98,10 @@ public:
     // The file's text. "" = fine; else what is wrong with it (nothing is changed then).
     std::string load(const std::string& json);
     // A place's look. Neutral (== Neutral()) = nothing to draw.
-    Values at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength) const;
+    Values at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength,
+              const std::optional<DayClouds>& clouds = {}) const;
+    // The day's clouds, for `at` (none: the file has no "skies").
+    std::optional<DayClouds> cloudsOf(Season season, long long day) const { return days.at(season, day); }
     // The area's name for `zone` ("" none), for the control state.
     std::string areaName(int zone) const;
 
@@ -113,6 +123,7 @@ private:
 
     std::array<Layers, Kinds> kinds;
     std::vector<Area> areas;
+    CloudDays days;
     std::map<int, int> areaOf;      // zone -> areas' index
 };
 }

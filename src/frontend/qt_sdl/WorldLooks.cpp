@@ -115,6 +115,37 @@ const std::vector<Param>& Params()
     return params;
 }
 
+namespace
+{
+const Param* Find(const std::string& group, const std::string& key)
+{
+    for (const Param& p : Params()) if (group == p.group && key == p.key) return &p;
+    return nullptr;
+}
+
+// A day's clouds over the look's own.
+void Lay(const DayClouds& day, Values& to)
+{
+    const auto number = [&](const char* key) -> float& { const Param& p = *Find("clouds", key); return to[p.slot][p.at]; };
+    if (day.clear) number("dark") = 0;
+    number("size") = day.size;
+    number("cover") = day.cover;
+    number("soft") = day.soft;
+    const Param& wind = *Find("clouds", "wind");
+    for (int i = 0; i < wind.size; i++) to[wind.slot][wind.at + i] *= day.wind;
+}
+
+// What the clouds themselves are like: not how dark, nor how sunny it is between them.
+void CopyClouds(const Values& from, Values& to)
+{
+    for (const char* key : {"size", "cover", "soft", "wind", "shade"})
+    {
+        const Param& p = *Find("clouds", key);
+        for (int i = p.at; i < p.at + p.size; i++) to[p.slot][i] = from[p.slot][i];
+    }
+}
+}
+
 Values Neutral()
 {
     Values v {};
@@ -125,9 +156,31 @@ Values Neutral()
 
 float Get(const Values& v, const char* group, const char* key, int at)
 {
-    for (const Param& p : Params())
-        if (std::string(p.group) == group && std::string(p.key) == key) return v[p.slot][p.at + at];
-    return 0;
+    const Param* p = Find(group, key);
+    return p ? v[p->slot][p->at + at] : 0;
+}
+
+void Ease(Values& shown, const Values& wanted, float by)
+{
+    static const Param& size = *Find("clouds", "size");
+    static const Param& dark = *Find("clouds", "dark");
+    Values to = wanted;
+    const float shownDark = shown[dark.slot][dark.at];
+    if (shown[size.slot][size.at] != wanted[size.slot][size.at])
+    {
+        if (shownDark > 0)      // the old clouds go, as they are
+        {
+            CopyClouds(shown, to);
+            to[dark.slot][dark.at] = 0;
+        }
+        else CopyClouds(wanted, shown);     // none to see: the new ones can take their place
+    }
+    for (int s = 0; s < Slots; s++)
+        for (int c = 0; c < 4; c++)
+        {
+            const float left = to[s][c] - shown[s][c];
+            shown[s][c] = std::abs(left) < 1e-3f * std::max(1.0f, std::abs(to[s][c])) ? to[s][c] : shown[s][c] + left * by;
+        }
 }
 
 bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
@@ -243,6 +296,7 @@ std::string Looks::load(const std::string& json)
         }
         next.areas.push_back(std::move(area));
     }
+    if (const std::string wrong = next.days.load(file["skies"].toObject()); !wrong.empty()) return wrong;
     *this = std::move(next);
     return "";
 }
@@ -256,7 +310,8 @@ void Looks::apply(const Layer& layer, int strength, Values& to)
     }
 }
 
-Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength) const
+Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength,
+                 const std::optional<DayClouds>& clouds) const
 {
     if (strength == Off) return Neutral();
     const int s = strength == Strong ? 1 : 0;
@@ -273,6 +328,7 @@ Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather,
             if (!l) continue;
             apply(l->all, s, v);
             apply(l->part[part], s, v);
+            if (l == both[0] && kind == Outdoors && clouds) Lay(*clouds, v);
             apply(l->weather[weather], s, v);
         }
         total += parts[part];

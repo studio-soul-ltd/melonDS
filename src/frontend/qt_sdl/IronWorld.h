@@ -45,6 +45,7 @@ public:
     QJsonObject state() const;
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
     // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
+    // {"day": "2026-07-14", "season": "summer"} whose clouds, "" the game's own;
     // {"grid": true} the map's tiles drawn
     // over it from the pass's own idea of each pixel's place. "" = done; else what's wrong.
     std::string set(const QJsonObject& how);
@@ -54,10 +55,13 @@ private:
     void readZones(melonDS::NDS* nds);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
-    static std::array<int, 24> hoursNow(melonDS::NDS* nds, melonDS::u32 playerState);
+    long long dayNow(melonDS::NDS* nds) const;
+    static std::array<int, 24> hoursNow(melonDS::NDS* nds, WorldLooks::Season season);
 
     std::atomic<WorldLooks::Strength> strength {WorldLooks::Off};   // (set from the Settings page's thread too)
     int askedWeather = -1, askedPart = -1, askedMinute = -1;    // tests (-1: the game's)
+    int askedSeason = -1;
+    long long askedDay = -1;                    // ... (the calendar's count of days)
     bool grid = false;
 
     WorldLooks::Looks looks;
@@ -87,6 +91,8 @@ private:
         int zone = 0, part = 0;
         WorldLooks::Kind kind = WorldLooks::Indoors;
         WorldLooks::Weather weather = WorldLooks::Clear;
+        WorldLooks::Season season = WorldLooks::Spring;     // whose clouds: the game's, unless a test asked
+        bool cloudless = false;                 // the day has none
         float target[3] {};                     // the point the camera looks at, world units
     } now;
 };

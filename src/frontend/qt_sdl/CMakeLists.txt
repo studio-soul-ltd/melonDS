@@ -114,6 +114,7 @@ set(SOURCES_QT_SDL
     IronObjects.cpp
     IronWorld.cpp
     WorldLooks.cpp
+    CloudDays.cpp
     WatchedFiles.cpp
     IronStick.cpp
     IronCoop.cpp
@@ -541,9 +542,9 @@ if (NOT ANDROID)
     target_include_directories(duotone-pictures-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-pictures-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
-    # the world effects' looks (tests/WorldLooksTests.cpp: WorldLooks.cpp alone; Duotone: make
+    # the world effects' looks (tests/WorldLooksTests.cpp: WorldLooks.cpp and CloudDays.cpp alone; Duotone: make
     # emulator-worldlooks-test)
-    add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp)
+    add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
     # the shader files read again when they change (tests/WatchedFilesTests.cpp: WatchedFiles.cpp
