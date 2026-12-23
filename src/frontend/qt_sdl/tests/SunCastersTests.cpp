@@ -54,7 +54,7 @@ struct Memory : TextureMemory
         return at >> 3 | u32(format) << 26 | u32(firstClear) << 29;
     }
 };
-constexpr int A3I5 = 1, I8 = 4, A5I3 = 6;
+constexpr int A3I5 = 1, I2 = 2, I4 = 3, I8 = 4, A5I3 = 6;
 constexpr u32 Solid = 31 << 16;     // a polygon's Attr: its alpha
 enum { Black, White, Brown };       // the palette's colours
 
@@ -89,9 +89,9 @@ struct Camera
         for (int i = 0; i < 4; i++) to[i] = s32(std::lround(c[i] * 4096));
     }
 
-    GPU3D::SentPolygon polygon(const std::vector<WorldVec>& corners, u32 attr, u32 texParam) const
+    GPU3D::SentPolygon polygon(const std::vector<WorldVec>& corners, u32 attr, u32 texParam, u32 texPalette = 0) const
     {
-        GPU3D::SentPolygon p {attr, texParam, 0, u32(corners.size())};
+        GPU3D::SentPolygon p {attr, texParam, texPalette, u32(corners.size())};
         for (size_t i = 0; i < corners.size(); i++) clip(corners[i], p.Position[i]);
         return p;
     }
@@ -106,23 +106,26 @@ std::vector<WorldVec> Facing(const Camera& camera)
     return {WorldVec {-8, 0, 0} + up, {-8, 0, 0}, {8, 0, 0}, WorldVec {8, 0, 0} + up};
 }
 
-Paint Asked(const Memory& memory, const Camera& camera, const std::vector<WorldVec>& corners, u32 attr, u32 texParam)
+Paint Asked(const Memory& memory, const Camera& camera, const std::vector<WorldVec>& corners, u32 attr, u32 texParam, u32 texPalette = 0)
 {
     SunCasters casters;
     casters.Begin(memory, camera.scene);
-    const GPU3D::SentPolygon p = camera.polygon(corners, attr, texParam);
+    const GPU3D::SentPolygon p = camera.polygon(corners, attr, texParam, texPalette);
     const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
     return casters.Painted(p.Attr, p.TexParam, p.TexPalette, three);
 }
 
 struct Pictures : Memory
 {
-    u32 shadow, faint, white, roots, mostlySolid, solidDark, window, card;
+    u32 shadow, faint, white, roots, mostlySolid, solidDark, window, card, four, sixteen;
 
     Pictures()
     {
         colours = {0x0000, 0x7FFF, 0x0CC8};
-        colours.resize(256);
+        // palette 1 of a 4-colour picture is colours 4-7, of a 16-colour one 8-23: one dark in each,
+        // and bright wherever another step or another count of bits a texel would look
+        colours.resize(256, 0x7FFF);
+        colours[4 + 1] = colours[8 + 5] = 0x0000;
         const auto disc = [](int x, int y) { return (x - 3.5f) * (x - 3.5f) + (y - 3.5f) * (y - 3.5f) < 12; };
         shadow = add(A3I5, [&](int x, int y) { return disc(x, y) ? ThroughTexel(3, Black) : 0; });
         white = add(A3I5, [&](int x, int y) { return disc(x, y) ? ThroughTexel(3, White) : 0; });
@@ -131,6 +134,8 @@ struct Pictures : Memory
         faint = add(A5I3, [&](int, int) { return u8(1 << 3 | Black); });
         solidDark = add(I8, [](int, int) { return u8(Brown); });
         window = add(I8, [](int x, int y) { return u8((x == 2 || x == 3) && y >= 2 && y < 6 ? 0 : Brown); }, true);     // a wall's window: an eighth cut out
+        four = add(I2, [](int, int) { return u8(0x55); });          // (colour 1 throughout)
+        sixteen = add(I4, [](int, int) { return u8(0x55); });       // (colour 5 throughout)
         card = add(I8, [&](int x, int y) { return u8(disc(x, y) ? Brown : 0); }, true);
     }
 };
@@ -153,10 +158,17 @@ void painted()
     check(Asked(m, camera, Ground(), Solid, m.mostlySolid) == Paint::None, "solid for the most part: a thing with an edge");
     check(Asked(m, camera, Ground(), 12 << 16, m.solidDark) == Paint::Shadow, "a plain dark picture on a see-through polygon");
     check(Asked(m, camera, Ground(), 28 << 16, m.solidDark) == Paint::None, "... hardly see-through");
-    check(Asked(m, camera, Ground(), 16 << 16, m.roots) != Paint::ShadowAndSolid, "roots on a see-through polygon: no part of it is drawn as solid");
+    check(Asked(m, camera, Ground(), 26 << 16, m.roots) == Paint::None, "roots on a see-through polygon: no part of it is drawn as solid");
     check(Asked(m, camera, Ground(), Solid, m.faint) == Paint::None, "the faintest cards are left alone");
     const std::vector<WorldVec> slope = {{-16, 16, -16}, {-16, 0, 16}, {16, 0, 16}, {16, 16, -16}};
     check(Asked(m, camera, slope, Solid, m.shadow) == Paint::Shadow, "a shadow on a slope");
+    // (not at 45 degrees down: that camera faces this stair squarely, docs "Sun shadows")
+    const std::vector<WorldVec> stair = {{-16, 32, -16}, {-16, 0, 16}, {16, 0, 16}, {16, 32, -16}};
+    check(Asked(m, Camera(53), stair, Solid, m.shadow) == Paint::Shadow, "a shadow on the steepest stair, 45 degrees");
+    check(Asked(m, camera, Ground(), 12 << 16, m.four, 1) == Paint::Shadow, "a dark 4-colour picture");
+    check(Asked(m, camera, Ground(), 12 << 16, m.four, 2) == Paint::None, "... with a bright palette");
+    check(Asked(m, camera, Ground(), 12 << 16, m.sixteen, 1) == Paint::Shadow, "a dark 16-colour picture");
+    check(Asked(m, camera, Ground(), 12 << 16, m.sixteen, 2) == Paint::None, "... with a bright palette");
 }
 
 // The renderer's polygons have the corners the DS's clipping made.
