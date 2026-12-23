@@ -396,9 +396,9 @@ void BattlePanel::handle(int r)
             sideOpen(a == 1 ? Side::Bag : Side::Mon);
             return;
         }
-        queueWait(HandlerMain, SubMainReady); queueTap(TapAction[a]);
         // Bag / Pokemon are touch screens: the window switches once the game shows them (frame())
-        if (a == 1 || a == 2) { overlayShownByPanel = true; overlayVisible = false; overlayScreen = 0; overlayWait = 0; pressWatch.reset(); }
+        if (a == 1 || a == 2) openGameScreen(a);
+        else { queueWait(HandlerMain, SubMainReady); queueTap(TapAction[a]); }
     }
     else if (r >= ReqTarget)
     {

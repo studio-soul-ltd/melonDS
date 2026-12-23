@@ -242,6 +242,7 @@ public:
         // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx (-1 unknown)
         bool canBack = false;
         int pokeIdx = -1;
+        bool runAsks = false;               // Run is the game's own button: it asks "give up?" (a facility: Battle Subway, World Tournament)
         int canBag = 1;                     // 0 no (Sky Drop...), 1 the panel's bag, 2 the game's own bag screen
         melonDS::u8 partyFlags[6] = {};     // battle order: bit 0 alive, 1 on the field, 2 called in this turn
         bool replace = false;               // a replacement (a faint, U-turn...): the Pokemon panel picks who comes in
@@ -400,6 +401,7 @@ private:
     QString affixWho(const AffixInfo& a) const;
     void handle(int request);
     void queueTap(const int* xy);
+    void openGameScreen(int action);     // the game's own button (TapAction): the window shows its touch screen until it closes
     void queueWait(melonDS::u32 handler, melonDS::u32 sub);
     void runScript(EmuInstance* inst, melonDS::NDS* nds);
     bool hideGameUI(melonDS::NDS* nds, bool inBattle, bool ballOut = false);   // returns: game's message layer on

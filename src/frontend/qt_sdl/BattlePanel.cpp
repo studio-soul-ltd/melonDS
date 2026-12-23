@@ -3551,6 +3551,7 @@ void BattlePanel::directState(NDS* nds, State& s)
     for (int i = 0; i < 4; i++) s.moves[i].locked = s.moves[i].id && !Rd8(nds, mb + Dirc::OffMoveOk + i);
     s.canSwitch = Rd8(nds, mb + Dirc::OffCanSwitch) != 0;
     s.canRun = Rd8(nds, mb + Dirc::OffCanRun) != 0;
+    s.runAsks = Rd8(nds, mb + Dirc::OffCanRun) == 2;
     s.struggle = Rd8(nds, mb + Dirc::OffStruggle) != 0;
     s.canBag = s.vs ? 0 : Rd8(nds, mb + Dirc::OffCanBag);
     s.runRefusesItems = IronEngine::RunRefusesItems(nds);
@@ -3681,6 +3682,17 @@ void BattlePanel::backAction()
     else if (ram.slot && script.empty()) { queueWait(HandlerMain, SubMainReady); queueTap(TapAction[3]); }
 }
 
+void BattlePanel::openGameScreen(int action)
+{
+    queueWait(HandlerMain, SubMainReady);
+    queueTap(TapAction[action]);
+    overlayShownByPanel = true;
+    overlayVisible = false;
+    overlayScreen = 0;
+    overlayWait = 0;
+    pressWatch.reset();
+}
+
 // The battle screen's buttons in direct mode: its own screens (moves, targets) change here; a
 // finished choice goes to the game (directSend); Bag / Pokemon open our panels (directSide).
 void BattlePanel::directHandle(int r)
@@ -3722,13 +3734,9 @@ void BattlePanel::directHandle(int r)
         const int a = r - ReqAction;
         if (state.mode != Actions || actionOff(a)) return;
         if (a == 0) { if (state.struggle) directSend(1, 0xFF, 0xFF); else { directMode = Moves; host.redraw(); } }
-        else if (a == 3) directSend(4, 0, 0);
-        else if (!battleUpright && !gameScreensOnce.exchange(false) && state.canBag != 2 && (a == 1 ? state.bagKnown : state.partyKnown) && !driveHidden) sideOpen(a == 1 ? Side::Bag : Side::Mon);
-        else if (ram.slot && script.empty())   // (upright / the setup's other bag screen: the game's own screen, by a tap)
-        {
-            queueWait(HandlerMain, SubMainReady); queueTap(TapAction[a]);
-            overlayShownByPanel = true; overlayVisible = false; overlayScreen = 0; overlayWait = 0; pressWatch.reset();
-        }
+        else if (a == 3 && !state.runAsks) directSend(4, 0, 0);
+        else if (a != 3 && !battleUpright && !gameScreensOnce.exchange(false) && state.canBag != 2 && (a == 1 ? state.bagKnown : state.partyKnown) && !driveHidden) sideOpen(a == 1 ? Side::Bag : Side::Mon);
+        else if (ram.slot && script.empty()) openGameScreen(a);   // (upright, the setup's other bag screen, a facility's "give up?")
         return;
     }
     if (r >= ReqTarget)
@@ -3913,7 +3921,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             bag.append(QJsonObject{{"item", state.dbag[i].item}, {"count", state.dbag[i].count}, {"use", state.dbag[i].use},
                                    {"targets", state.dbag[i].targets}, {"usable", directItemUsable(state.dbag[i].item)}});
         o["direct_info"] = QJsonObject{{"party_flags", flags}, {"moves_usable", usable}, {"can_switch", state.canSwitch},
-                                       {"can_run", state.canRun}, {"can_bag", state.canBag}, {"can_ball", state.canBall}, {"ball_foes", int(state.ballFoes)}, {"ball_foe_pick", directBallItem >= 0}, {"run_refuses_items", state.runRefusesItems},
+                                       {"can_run", state.canRun}, {"run_asks", state.runAsks}, {"can_bag", state.canBag}, {"can_ball", state.canBall}, {"ball_foes", int(state.ballFoes)}, {"ball_foe_pick", directBallItem >= 0}, {"run_refuses_items", state.runRefusesItems},
                                        {"can_back", state.canBack}, {"poke_idx", state.pokeIdx},
                                        {"struggle", state.struggle}, {"bag_ready", state.bagReady}, {"bag", bag},
                                        {"repl_count", state.replCount}, {"repl_picked", state.replPicked},
