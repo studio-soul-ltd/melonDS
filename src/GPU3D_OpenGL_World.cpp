@@ -3,6 +3,8 @@
 */
 #include "GPU3D_OpenGL_World.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -46,6 +48,43 @@ void Bind(int unit, GLuint tex)
 enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, Units };
 }
 
+void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
+{
+    for (u32 i = 0; i < bytes; i += 8)      // (a picture is 16 bytes at least, and starts at a multiple of 8)
+    {
+        const u64 eight = From->ReadVRAM_Texture<u64>(at + i);
+        memcpy(to + i, &eight, 8);
+    }
+}
+
+u16 GpuTextures::Colour(u32 at) const { return From->ReadVRAM_TexPal<u16>(at); }
+
+// Adds the time from here to the end of its block to a CpuTime (none: not measuring).
+class GLWorldPass::CpuClock
+{
+public:
+    explicit CpuClock(CpuTime* to) : To(to) { if (To) Start = std::chrono::steady_clock::now(); }
+    ~CpuClock() { if (To) To->Picture += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count(); }
+    CpuClock(const CpuClock&) = delete;
+    CpuClock& operator=(const CpuClock&) = delete;
+
+private:
+    CpuTime* To;
+    std::chrono::steady_clock::time_point Start;
+};
+
+void GLWorldPass::CpuTime::EndPicture()
+{
+    Sum += Picture;
+    Highest = std::max(Highest, Picture);
+    Picture = 0;
+    if (++Pictures < 60) return;
+    Mean = float(Sum / Pictures);
+    Most = float(Highest);
+    Sum = Highest = 0;
+    Pictures = 0;
+}
+
 GLWorldPass::~GLWorldPass()
 {
     DeletePrograms();
@@ -70,8 +109,10 @@ WorldStatus GLWorldPass::Status() const
     WorldStatus s;
     s.Drawn = Drawn;
     s.GpuMs = MeanMs;
+    s.SunCpuMs = SunCpu.Mean;
+    s.SunCpuMostMs = SunCpu.Most;
     if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
-    s.Error = Error;
+    s.Error = Error.empty() ? SunMap.Error() : Error;
     return s;
 }
 
@@ -135,14 +176,27 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
 
 void GLWorldPass::Begin(const GPU& gpu)
 {
-    SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty();
-    if (SunUp) Casters.Begin(gpu, gpu.GPU3D.IronScene);
+    if (!TimingChecked)
+    {
+        TimingChecked = true;
+        Timing = getenv("IRON_WORLD_TIMING") != nullptr;
+#ifndef MELONDS_GLES
+        if (Timing) glGenQueries(1, &Query);
+#endif
+    }
+    const CpuClock clock(Timing ? &SunCpu : nullptr);
+    SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
+    Textures.Set(gpu);
+    if (SunUp && !(SunKnown && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
+    SunKnown = SunUp;
     PaintedCount = 0;
 }
 
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
-    const SunCasters::Paint paint = SunUp ? Casters.Painted(p) : SunCasters::Paint::None;
+    if (!SunUp) return {};
+    const CpuClock clock(Timing ? &SunCpu : nullptr);
+    const SunCasters::Paint paint = Casters.Painted(p);
     if (paint == SunCasters::Paint::None) return {};
     PaintedCount++;
     return {1 - Look.Sun, paint == SunCasters::Paint::ShadowAndSolid};
@@ -222,12 +276,6 @@ void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
 void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
 {
 #ifndef MELONDS_GLES
-    if (!TimingChecked)
-    {
-        TimingChecked = true;
-        Timing = getenv("IRON_WORLD_TIMING") != nullptr;
-        if (Timing) glGenQueries(1, &Query);
-    }
     if (Timing)
     {
         if (QueryPending)
@@ -243,10 +291,12 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     const GPU3D::Scene& scene = gpu3d.IronScene;
     if (SunUp)
     {
+        const CpuClock clock(Timing ? &SunCpu : nullptr);
         const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent);
         CasterCount = int(corners.size() / 3);
-        SunUp = SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
+        SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
     }
+    if (Timing) SunCpu.EndPicture();
     Resize(to.Width, to.Height);
 
     // the picture, copied

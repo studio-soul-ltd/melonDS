@@ -45,7 +45,7 @@ void main()
     fPolygonAttr = ivec3(0, vTexture);
     fTexRect = ivec4(0);
     vec2 at = (vPosition.xz + vPosition.y * duo_fall - duo_sheet.xy) / duo_sheet.z;
-    gl_Position = vec4(at * 2.0 - 1.0, -vShades / DUO_HEIGHTS, 1.0);
+    gl_Position = vec4(at * 2.0 - 1.0, -vShades / )" DUO_SUN_HEIGHTS R"(, 1.0);
 }
 )";
 
@@ -69,17 +69,40 @@ GLSunMap::~GLSunMap()
     glDeleteVertexArrays(1, &Array);
 }
 
-bool GLSunMap::Build()
+bool GLSunMap::Ready()
 {
-    if (Tried) return Program != 0;
-    Tried = true;
+    if (!Tried)
+    {
+        Tried = true;
+        GLint program, unit, texture, array, buffer, drawn, read;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &unit);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &array);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buffer);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawn);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+        Build();
+        glUseProgram(program);
+        glActiveTexture(unit);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glBindVertexArray(array);
+        glBindBuffer(GL_ARRAY_BUFFER, buffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawn);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
+    }
+    return Why.empty();
+}
 
-    std::string vs = kSunVS;
-    vs.replace(vs.find("DUO_HEIGHTS"), sizeof("DUO_HEIGHTS") - 1, std::to_string(HeightRange));
+void GLSunMap::Build()
+{
     GLuint id = 0;
-    if (!OpenGL::CompileVertexFragmentProgram(id, vs, std::string("#version 140") + kRenderFSCommon + kSunFS, "SunMap",
+    if (!OpenGL::CompileVertexFragmentProgram(id, kSunVS, std::string("#version 140") + kRenderFSCommon + kSunFS, "SunMap",
             {{"vPosition", 0}, {"vTexcoord", 1}, {"vTexture", 2}, {"vShades", 3}}, {{"oColor", 0}, {"oAttr", 1}}))
-        return false;
+    {
+        Why = "the sun's shadow map doesn't compile (melonDS's log has the compiler's message)";
+        return;
+    }
     Program = id;
     glUseProgram(id);
     glUniform1i(glGetUniformLocation(id, "TexMem"), 0);
@@ -103,6 +126,12 @@ bool GLSunMap::Build()
     const GLenum none = GL_NONE;
     glDrawBuffers(1, &none);
     glReadBuffer(GL_NONE);
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE)
+    {
+        Why = "this graphics card can't draw the sun's shadow map (framebuffer status " + std::to_string(status) + ")";
+        return;
+    }
 
     glGenBuffers(1, &Buffer);
     glGenVertexArrays(1, &Array);
@@ -117,7 +146,6 @@ bool GLSunMap::Build()
     glVertexAttribIPointer(2, 2, GL_INT, sizeof(Corner), (void*)offsetof(Corner, TexParam));
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)offsetof(Corner, Shades));
-    return true;
 }
 
 // The square of the sheet that holds all the picture shows.
@@ -144,10 +172,9 @@ GLSunMap::Sheet GLSunMap::Under(const ScenePlaces& view, const float fall[2])
     return s;
 }
 
-bool GLSunMap::Draw(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view, const float fall[2],
+void GLSunMap::Draw(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view, const float fall[2],
                     GLuint textures, GLuint palettes)
 {
-    if (!Build()) return false;
     At = Under(view, fall);
 
     glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
@@ -170,7 +197,6 @@ bool GLSunMap::Draw(const std::vector<SunCasters::Corner>& casters, const SceneP
     glBindBuffer(GL_ARRAY_BUFFER, Buffer);
     glBufferData(GL_ARRAY_BUFFER, casters.size() * sizeof(casters[0]), casters.data(), GL_STREAM_DRAW);
     glDrawArrays(GL_TRIANGLES, 0, GLsizei(casters.size()));
-    return true;
 }
 
 }

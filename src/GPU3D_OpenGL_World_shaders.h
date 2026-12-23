@@ -4,6 +4,8 @@
 */
 #pragma once
 
+#include "GPU3D_OpenGL_Sun.h"      // DUO_SUN_HEIGHTS
+
 namespace melonDS
 {
 
@@ -113,7 +115,7 @@ float duo_sunlit(vec3 world, float soft, float above)
 {
     vec2 at = (world.xz + world.y * duo_sun_fall - duo_sun_sheet.xy) / duo_sun_sheet.z;
     if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return 1.0;
-    float height = 0.5 - (world.y + above) / 2048.0, reach = soft * 16.0 / duo_sun_sheet.z, lit = 0.0;
+    float height = 0.5 - (world.y + above) / (2.0 * )" DUO_SUN_HEIGHTS R"(), reach = soft * 16.0 / duo_sun_sheet.z, lit = 0.0;
     for (int i = 0; i < 25; i++)
         lit += texture(DuoSunTex, vec3(at + (vec2(float(i % 5), float(i / 5)) - 2.0) / 2.0 * reach, height));
     return lit / 25.0;

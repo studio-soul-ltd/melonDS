@@ -297,7 +297,7 @@ std::string Looks::load(const std::string& json)
         }
         next.areas.push_back(std::move(area));
     }
-    if (const std::string wrong = next.days.load(file["skies"].toObject()); !wrong.empty()) return wrong;
+    if (const std::string wrong = next.days.load(file["skies"]); !wrong.empty()) return wrong;
     *this = std::move(next);
     return "";
 }

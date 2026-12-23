@@ -41,7 +41,8 @@ public:
     void setStrength(WorldLooks::Strength s) { strength = s; }
 
     // Control state "world": strength, drawn (the last picture went through the pass), pictures (the
-    // frames so far whose picture did), kind, zone, area, part, weather, gpu_ms (with IRON_WORLD_TIMING=1), error; the look's numbers by name.
+    // frames so far whose picture did), kind, zone, area, part, weather,
+    // gpu_ms, sun_cpu_ms, sun_cpu_most_ms (with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
     // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
@@ -87,6 +88,7 @@ private:
         bool looked = false;                    // the rest is known: on the map, with the setting on
         bool on = false;
         float sun = 0;                          // how far the sun's shadows are up (WorldLook::Sun)
+        float fall[2] {};                       // where they fall (WorldLook::SunFall)
         melonDS::WorldStatus did;
         int zone = 0, part = 0;
         WorldLooks::Kind kind = WorldLooks::Indoors;

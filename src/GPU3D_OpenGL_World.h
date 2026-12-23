@@ -39,6 +39,18 @@
 namespace melonDS
 {
 
+// The DS's texture memory, as SunCasters reads it.
+class GpuTextures : public TextureMemory
+{
+public:
+    void Set(const GPU& gpu) { From = &gpu; }
+    void Read(u32 at, u8* to, u32 bytes) const override;
+    u16 Colour(u32 at) const override;
+
+private:
+    const GPU* From = nullptr;
+};
+
 class GLWorldPass
 {
 public:
@@ -55,7 +67,8 @@ public:
     // Whether a picture goes through the pass: the look on, the picture the game's map, the shader
     // fine. Builds the shader the first time (so only with a current context: the renderer's).
     bool Wanted(const GPU3D::Scene& scene);
-    // A picture the pass wants (Wanted), before the renderer draws its polygons.
+    // A picture the pass wants (Wanted), before the renderer draws its polygons. When the DS shows the
+    // one before again, all that was found out about it stays.
     void Begin(const GPU& gpu);
     // How much of a polygon the renderer draws: less than all for a shadow the game painted, while
     // the sun's own are up.
@@ -66,7 +79,7 @@ public:
     };
     Share Shown(const Polygon& p);
     // No picture went through this frame.
-    void Skip() { Drawn = SunUp = false; }
+    void Skip() { Drawn = SunUp = SunKnown = false; }
 
     // What the renderer lends for one picture.
     struct Target
@@ -104,9 +117,11 @@ private:
     WorldLook Look;
     bool Drawn = false;
 
+    GpuTextures Textures;
     SunCasters Casters;
     GLSunMap SunMap;
     bool SunUp = false;             // this picture has the sun's shadows
+    bool SunKnown = false;          // ... and Casters knows it
     int PaintedCount = 0, CasterCount = 0;
 
     Program WorldProgram, GlowProgram, BlurProgram;
@@ -121,6 +136,16 @@ private:
     double SumMs = 0;
     int SumFrames = 0;
     float MeanMs = -1;
+
+    // The processor's, for the sun's shadows: every stretch of a picture's work that a CpuClock saw.
+    struct CpuTime
+    {
+        double Picture = 0, Sum = 0, Highest = 0;   // ms: this picture's so far; of the pictures since the last mean
+        int Pictures = 0;
+        float Mean = -1, Most = -1;                 // of the last 60 pictures
+        void EndPicture();
+    } SunCpu;
+    class CpuClock;
 };
 
 }

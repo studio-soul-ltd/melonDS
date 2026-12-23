@@ -48,6 +48,7 @@
 #include <string>
 
 #include <QRect>
+#include <QStringList>
 
 #include "AppScreen.h"
 #include "types.h"
@@ -133,7 +134,7 @@ public:
     void restoreHits() override { hits = savedHits; }
 
     // where Close and the rows were painted (the shell keeps the window's across a test's picture)
-    struct Hits { QRect rows[MaxRows], close; } hits;
+    struct Hits { QRect rows[MaxRows], close; QStringList values; } hits;    // (values: what each row says)
 
     QJsonObject state() const override;   // open, tab, cursor, rows, credits, rows_at, close (window pixels)
     QString act(const QJsonObject& args) override;

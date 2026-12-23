@@ -115,9 +115,9 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     now = Now();
     now.did = renderer.GetWorldStatus();
     const Strength strong = strength;
-    // Off, or the software renderer (it draws none): nothing is read, asked or copied; all of it is
+    // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
     // there again a frame after it's on
-    if (strong == Off || !renderer.Accelerated)
+    if (strong == Off || !renderer.HasWorldPass())
     {
         nds->GPU.GPU3D.IronCameraAddr = 0;
         nds->GPU.GPU3D.IronKeepSent = false;
@@ -180,6 +180,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     }
     now.on = look.On;
     now.sun = look.Sun;
+    for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
     nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
     renderer.SetWorldLook(look);
 }
@@ -196,7 +197,8 @@ void IronWorld::easeTo(const Values& wanted)
 QJsonObject IronWorld::state() const
 {
     QJsonObject st {{"strength", int(strength.load())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
-                    {"pictures", pictures}, {"gpu_ms", now.did.GpuMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
+                    {"pictures", pictures}, {"gpu_ms", now.did.GpuMs},
+                    {"sun_cpu_ms", now.did.SunCpuMs}, {"sun_cpu_most_ms", now.did.SunCpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
     st["zone"] = now.zone;
     st["kind"] = Name(now.kind);
@@ -205,7 +207,7 @@ QJsonObject IronWorld::state() const
     st["weather"] = Name(now.weather);
     st["season"] = Name(now.season);
     st["cloudless"] = now.cloudless;
-    st["sun"] = QJsonObject {{"up", now.sun}, {"casters", now.did.Casters}, {"painted", now.did.Painted}};
+    st["sun"] = QJsonObject {{"up", now.sun}, {"fall", QJsonArray {now.fall[0], now.fall[1]}}, {"casters", now.did.Casters}, {"painted", now.did.Painted}};
     st["target"] = QJsonArray {now.target[0], now.target[1], now.target[2]};
     QJsonObject numbers;
     for (const Param& p : Params())

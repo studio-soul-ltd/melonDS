@@ -427,9 +427,6 @@ std::string BuildFragment(bool es, const char* varying, std::string& error)
     for (size_t i = 0; i < files.size(); i++)
         if (!WatchedFiles::Read(files[i], texts[i])) { error = "can't read " + files[i]; return ""; }
     const auto& [include, effect, rarity, leaving] = texts;
-    const float pad = 1.0f / (192 * 2 + 2);
-    char padText[64];
-    std::snprintf(padText, sizeof(padText), "%.9f", 0.5 - pad);
     std::string s = es ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
                        : "#version 140\n";
     s += "#define DUO_STAGE_POST 1\n#define DUO_HOOK_POST 1\n#define DUO_HOST_MELONDS 1\n#define DUO_HAS_FX 1\n";
@@ -450,7 +447,7 @@ uniform vec2  duo_focus;       // the effect's centre, uv ((0,0) bottom-left)
 uniform vec4  duo_spots[4];    // the rarity flashes: (focus uv, progress (< 0 none), seconds)
 uniform vec4  duo_spot_info[4];   // (tier 1-4, strength, seed, length s)
 uniform sampler2D ScreenTex;   // both DS screens stacked, colours B, G, R
-const float DUO_TOP_V = )" + std::string(padText) + R"(;
+const float DUO_TOP_V = 0.5 - 1.0 / (192.0 * 2.0 + 2.0);     // (2 rows between the screens)
 vec4 duo_sample(vec2 uv) {
     uv = clamp(uv, vec2(0.0), vec2(1.0));
     return vec4(texture(ScreenTex, vec2(uv.x, (1.0 - uv.y) * DUO_TOP_V)).bgr, 1.0);

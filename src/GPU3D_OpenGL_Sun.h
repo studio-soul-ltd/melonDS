@@ -12,9 +12,15 @@
 #pragma once
 
 #ifdef OGLRENDERER_ENABLED
+#include <string>
+
 #include "GPU3D.h"
 #include "OpenGLSupport.h"
 #include "SunCasters.h"
+
+// The heights in the map, -1024 to 1024 world units: this stage's GLSL and duo_sunlit's
+// (GPU3D_OpenGL_World_shaders.h). Text, not a number: std::to_string writes a decimal comma under some locales.
+#define DUO_SUN_HEIGHTS "1024.0"
 
 namespace melonDS
 {
@@ -27,9 +33,15 @@ public:
     GLSunMap(const GLSunMap&) = delete;
     GLSunMap& operator=(const GLSunMap&) = delete;
 
-    // Draws the map for a picture. The game's textures: the renderer's copies of its texture and
-    // palette memory. False: the shader doesn't build.
-    bool Draw(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view, const float fall[2],
+    // Whether it can be drawn (built the first time, with a current context; what is bound stays
+    // bound). Ask before anything counts on the map: without it the game's own shadows must stay.
+    bool Ready();
+    // Why it can't ("" = fine, or not asked yet).
+    const std::string& Error() const { return Why; }
+
+    // Draws the map for a picture (Ready). The game's textures: the renderer's copies of its texture and
+    // palette memory.
+    void Draw(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view, const float fall[2],
               GLuint textures, GLuint palettes);
 
     // What `duo_sunlit` needs: the map, and where it lies.
@@ -38,13 +50,13 @@ public:
     const Sheet& Where() const { return At; }
 
     static constexpr int MapSize = 2048;
-    static constexpr float HeightRange = 1024;          // heights in it: -1024 to 1024 world units
 
 private:
-    bool Build();
+    void Build();
     static Sheet Under(const ScenePlaces& view, const float fall[2]);
 
     bool Tried = false;
+    std::string Why;
     GLuint Program = 0;
     GLint SheetAt = -1, Fall = -1;
     GLuint Map = 0, Framebuffer = 0, Buffer = 0, Array = 0;

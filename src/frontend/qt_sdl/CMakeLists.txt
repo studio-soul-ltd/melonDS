@@ -547,6 +547,10 @@ if (NOT ANDROID)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
+    # what casts the sun's shadows and which the game painted (tests/SunCastersTests.cpp: the core's
+    # SunCasters.cpp alone, no Qt; the same make target)
+    add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp)
+    target_include_directories(duotone-suncasters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     # the shader files read again when they change (tests/WatchedFilesTests.cpp: WatchedFiles.cpp
     # alone, no Qt; the same make target)
     add_executable(duotone-watchedfiles-tests EXCLUDE_FROM_ALL tests/WatchedFilesTests.cpp WatchedFiles.cpp)

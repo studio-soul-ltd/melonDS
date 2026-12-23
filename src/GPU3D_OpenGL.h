@@ -52,6 +52,7 @@ public:
     std::string ObjectHooksError() const override { return ObjectsError; }
 
     // Duotone: the world pass (GPU3D_OpenGL_World.h). Emulator thread only, as the hooks above.
+    bool HasWorldPass() const override { return true; }
     void SetWorldShader(const std::string& glsl) override { World.SetShader(glsl); }
     void SetWorldLook(const WorldLook& look) override { World.SetLook(look); }
     WorldStatus GetWorldStatus() const override { return World.Status(); }

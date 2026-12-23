@@ -268,6 +268,10 @@ void refused()
         {R"({"skies": {"monsoon": {}}})", "skies.monsoon"},
         {R"({"skies": {"spring": {"clear": 2}}})", "skies.spring.clear"},
         {R"({"skies": {"spring": {"clear": 0.5, "size": [9, 4]}}})", "skies.spring.size"},
+        {R"({"skies": {"spring": {"clear": 0.5, "size": [4, 9], "cover": [35, 50]}}})", "skies.spring.cover"},
+        {R"({"skies": {"spring": {"clear": 0.5, "size": [4, 9], "cover": [0.3, 0.5], "soft": [0.1, 0.6]}}})", "skies.spring.soft"},
+        {R"({"skies": []})", "skies: not a set"},
+        {R"({"skies": {}})", "skies.spring"},
         {R"({"areas": [{"name": "x"}]})", "areas.x"},
         {R"({"areas": [{"name": "x", "zones": [1]}, {"name": "y", "zones": [1]}]})", "two areas"},
     };

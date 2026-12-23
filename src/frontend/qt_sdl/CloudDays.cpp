@@ -5,9 +5,10 @@
 
 #include <cmath>
 #include <cstdint>
-#include <utility>
 
 #include <QJsonArray>
+#include <QJsonObject>
+#include <QString>
 
 namespace WorldLooks
 {
@@ -36,9 +37,11 @@ double Spread(long long day, Draw draw)
 
 const char* Name(Season s) { return SeasonNames[s]; }
 
-std::string CloudDays::load(const QJsonObject& skies)
+std::string CloudDays::load(const QJsonValue& given)
 {
-    if (skies.isEmpty()) { seasons.reset(); return ""; }
+    if (given.isUndefined()) { seasons.reset(); return ""; }
+    if (!given.isObject()) return "skies: not a set of seasons";
+    const QJsonObject skies = given.toObject();
     std::array<Days, Seasons> next;
     for (const QString& key : skies.keys())
     {
@@ -52,13 +55,15 @@ std::string CloudDays::load(const QJsonObject& skies)
         const QJsonObject season = skies[SeasonNames[s]].toObject();
         next[s].clear = float(season["clear"].toDouble(-1));
         if (!(next[s].clear >= 0 && next[s].clear <= 1)) return where + ".clear: a share of its days, 0 to 1";
-        for (const auto& [name, range] : {std::pair {"size", &next[s].size}, {"cover", &next[s].cover},
-                                          {"soft", &next[s].soft}, {"wind", &next[s].wind}})
+        constexpr double Any = 1e6;
+        const struct { const char* name; Range& range; double most; } numbers[] = {
+            {"size", next[s].size, Any}, {"cover", next[s].cover, 1}, {"soft", next[s].soft, 0.5}, {"wind", next[s].wind, Any}};
+        for (const auto& [name, range, most] : numbers)
         {
             const QJsonArray a = season[name].toArray();
-            if (a.size() != 2 || !a[0].isDouble() || !a[1].isDouble() || !(a[0].toDouble() > 0 && a[0].toDouble() <= a[1].toDouble()))
-                return where + "." + name + ": [least, most], above 0";
-            *range = {float(a[0].toDouble()), float(a[1].toDouble())};
+            if (a.size() != 2 || !a[0].isDouble() || !a[1].isDouble() || !(a[0].toDouble() > 0 && a[0].toDouble() <= a[1].toDouble() && a[1].toDouble() <= most))
+                return where + "." + name + ": [least, most], above 0" + (most < Any ? " and at most " + QString::number(most).toStdString() : "");
+            range = {float(a[0].toDouble()), float(a[1].toDouble())};
         }
     }
     seasons = next;

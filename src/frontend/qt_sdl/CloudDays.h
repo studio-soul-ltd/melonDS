@@ -7,7 +7,8 @@
     "skies": {"spring": {"clear": 0.17, "size": [6, 12], "cover": [0.35, 0.5], "soft": [0.08, 0.12],
               "wind": [1, 1.5]}, "summer": ..., "autumn": ..., "winter": ...}
     clear: the share of its days without a cloud; the rest [least, most] of clouds.size, cover and
-    soft, and of times clouds.wind. All four seasons, or no "skies" at all (every day the same).
+    soft, and of times clouds.wind. cover is at most 1, soft at most 0.5. All four seasons, or
+    no "skies" at all (every day the same).
 */
 #ifndef CLOUDDAYS_H
 #define CLOUDDAYS_H
@@ -16,7 +17,7 @@
 #include <optional>
 #include <string>
 
-#include <QJsonObject>
+#include <QJsonValue>
 
 namespace WorldLooks
 {
@@ -35,7 +36,7 @@ class CloudDays
 {
 public:
     // The file's "skies". "" = fine; else what is wrong with it (nothing is changed then).
-    std::string load(const QJsonObject& skies);
+    std::string load(const QJsonValue& skies);
     // The clouds of a day (`day`: any count of days, the calendar's), none without "skies".
     std::optional<DayClouds> at(Season season, long long day) const;
 
