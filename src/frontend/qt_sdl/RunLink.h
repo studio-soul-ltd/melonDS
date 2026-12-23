@@ -17,11 +17,11 @@
         codes instead (tests force a roll);
       - hands the run to the engine whenever it changes (IronEngine::SetRun: the next battle in
         the dungeon's rooms plays with the roll);
-      - carries a run shared with the co-op partner ("Built: run-coop"): our run, and the last one
-        if we blacked out of it, to the co-op client (CoopSession::runFrame), and its orders into
-        the mailbox (joinDungeon ... sharedRoll: the partner's run to join at the Way in, its roll,
-        put out), all 0 when alone. Beside a partner's run without one of our own (the dungeon is
-        cleared here) the engine plays our battles with the partner's roll (help);
+      - carries a run shared with the co-op partner ("Built: run-coop"): our run as it is
+        now, or none, to the co-op client (CoopSession::runFrame), and its orders into the mailbox
+        (joinDungeon ... sharedRolled: the partner's run, which ours joins when it starts in there,
+        and its roll once drawn), all 0 when alone. Beside a partner's run without one of our own
+        (the dungeon is cleared here) the engine plays our battles with the partner's roll (help);
       - keeps what the run card and badge show (RunCard.h): the run, its roll, the loot held, and
         a roll that arrived while this app watched (the card shows it once);
       - carries the run loot ("Built: run-loot"): a run battle's drops the engine held

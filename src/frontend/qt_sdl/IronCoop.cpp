@@ -335,8 +335,8 @@ u32 CoopSession::findPlayerActor(NDS* nds, int tileX, int tileZ)
 }
 
 // Whether our game could join a battle together (IRONCOOP selfBusy): SelfFree, SelfArriving (free
-// for the partner; a start waits for the arrival's end) or SelfBusy, also when its field code isn't
-// running (a battle, a screen of its own).
+// for the partner; a start waits for the arrival's end), SelfFainted (nobody left who can fight) or
+// SelfBusy, also when its field code isn't running (a battle, a screen of its own).
 u16 CoopSession::selfState(NDS* nds) const
 {
     return mailboxLive() ? Rd16(nds, mailbox + Coop::OffSelfBusy) : Coop::SelfBusy;
@@ -854,12 +854,12 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     // every ~2 s
     {
         const u16 self = InRAM(playerState) ? selfState(nds) : Coop::SelfBusy;
-        const bool busy = self == Coop::SelfBusy;
+        const bool busy = self != Coop::SelfFree && self != Coop::SelfArriving;
         if (self != lastSelf)
         {
             const u32 at = mailboxLive() ? mailbox : 0;   // (what decides whether our battles are together: partner.cpp partnerJoins)
             IronDebug::Event(debugId, "busy", "we're %s (the partner: present %d, busy %d, party %d, figure %d)",
-                             busy ? "busy" : self == Coop::SelfArriving ? "arriving" : "free", at ? Rd16(nds, at + Coop::OffPresent) : -1,
+                             self == Coop::SelfFainted ? "without a Pokemon that can fight" : busy ? "busy" : self == Coop::SelfArriving ? "arriving" : "free", at ? Rd16(nds, at + Coop::OffPresent) : -1,
                              at ? Rd16(nds, at + Coop::OffPartnerBusy) : -1, at ? Rd16(nds, at + Coop::OffPartyCount) : -1,
                              at ? Rd32(nds, at + Coop::OffActor) != 0 : -1);
             lastSelf = self;
@@ -1017,6 +1017,22 @@ int CoopSession::togetherRouteLocked(std::string* message)
 #endif
 }
 
+// A VS battle can't start on a game with nobody left to send out: said on ours, and to a partner who
+// has already agreed to one. True = nobody can fight here.
+bool CoopSession::refuseFainted(bool partnerWaits)
+{
+#ifdef IRON_COOP
+    if (lastSelf != Coop::SelfFainted) return false;
+    toast("None of your Pok\u00e9mon can fight.");
+    if (partnerWaits) coop_send_chat(client, (myName + " has no Pok\u00e9mon that can fight.").c_str());
+    IronDebug::Event(debugId, "start", "no VS battle: none of our Pokemon can fight");
+    return true;
+#else
+    (void)partnerWaits;
+    return false;
+#endif
+}
+
 void CoopSession::askVs(bool level50)
 {
 #ifdef IRON_COOP
@@ -1029,6 +1045,7 @@ void CoopSession::askVs(bool level50)
         toast(why.empty() ? std::string("VS battles need battles on the engine on both games") : why);
         return;
     }
+    if (refuseFainted(false)) return;
     // a number of its own (the out-battle numbers of battles together count from 1 on each game)
     myVs = 0x80000000u | (u32(coop_player_id(client) & 0xFF) << 16) | (++vsCount & 0xFFFF);
     myVsLevel50 = level50;
@@ -1047,6 +1064,7 @@ void CoopSession::answerVs(bool accept)
     std::lock_guard<std::mutex> lock(mutex);
     if (!client || !inVsPending) return;
     inVsPending = false;
+    accept = accept && !refuseFainted(true);
     coop_send_vs_answer(client, inVs, accept ? 1 : 0);
     IronDebug::Event(debugId, "start", "VS challenge #%u %s", inVs, accept ? "accepted" : "declined");
     // the room's host runs every VS battle: when that's us, it starts now; else the host starts it
@@ -1118,7 +1136,7 @@ void CoopSession::enginePump(NDS* nds)
         {
             IronDebug::Event(debugId, "start", "our VS challenge #%u was %s", b, acc ? "accepted" : "declined");
             if (!acc) toast(partnerName() + " declined the VS battle.");
-            else if (coop_is_host(client)) startVs(b, myVsLevel50);
+            else if (coop_is_host(client) && !refuseFainted(true)) startVs(b, myVsLevel50);   // (fainted since we asked)
             myVs = 0;
         }
         if (myVs && ++myVsAge > 60 * 60) myVs = 0;                 // no answer in a minute
