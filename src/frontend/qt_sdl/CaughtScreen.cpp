@@ -9,6 +9,7 @@
 #include <cstring>
 #include <iterator>
 
+#include "AffixScreens.h"
 #include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -100,13 +101,7 @@ QString CaughtScreen::speciesName(int sp) const
 
 QString CaughtScreen::affixName(int id) const
 {
-    QString s = GameData::Text(DUO_TEXT_AFFIX_NAME, id);
-    if (s.contains("%type%"))
-    {
-        const QString t = mon.veteranType >= 0 ? GameData::TypeName(mon.veteranType) : QString();
-        s.replace("%type%", t.isEmpty() ? QString("?") : t);
-    }
-    return s;
+    return AffixScreens::WithType(GameData::Text(DUO_TEXT_AFFIX_NAME, id), mon.veteranType);
 }
 
 int CaughtScreen::unovaNumber() const

@@ -58,6 +58,7 @@ set(SOURCES_QT_SDL
     UnovaMap.cpp
     MenuParty.cpp
     PartyTierView.cpp
+    CurrencyPick.cpp
     MoveOfferLink.cpp
     MoveOfferPaint.cpp
     MoveOfferScreen.cpp
