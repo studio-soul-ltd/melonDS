@@ -43,6 +43,8 @@ struct Param
     const char* key;
     int slot, at, size;             // Values[slot][at ..< at + size]
     std::array<float, 3> neutral;   // the DS's own picture
+    bool rate = false;              // a speed, a second: the shader has how far it has come, so a
+                                    // new speed never makes what moves jump
 };
 const std::vector<Param>& Params();
 constexpr int Slots = 24;           // (melonDS::WorldLook::MaxValues)

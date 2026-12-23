@@ -26,7 +26,7 @@ bool ReadValue(const QJsonValue& v, int size, std::array<float, 3>& out)
         out[0] = float(v.toDouble());
         return v.isDouble();
     }
-    if (v.isString())
+    if (v.isString() && size == 3)
     {
         const QString c = v.toString();
         bool hex = false;
@@ -79,6 +79,18 @@ const std::vector<Param>& Params()
         {"grade", "vignette",   0, 3, 1, {0}},          // the corners darker, 0..1
         {"grade", "light",      1, 0, 3, {1, 1, 1}},    // the bright parts' tint, times
         {"grade", "shade",      2, 0, 3, {1, 1, 1}},    // the dark parts' tint, times
+        {"clouds", "dark",      3, 0, 1, {0}},          // how dark a cloud's shadow is, 0..1
+        {"clouds", "cover",     3, 1, 1, {0.5f}},       // how much of the ground they shade, 0..1
+        {"clouds", "soft",      3, 2, 1, {0.15f}},      // the width of a shadow's edge, 0..1
+        {"clouds", "sunny",     3, 3, 1, {0}},          // the ground between them brighter, 0..1
+        {"clouds", "wind",      4, 0, 2, {0.4f, 0.15f}, true},   // tiles a second, east and south
+        {"clouds", "size",      4, 2, 1, {12}},         // tiles across one
+        {"haze", "colour",      5, 0, 3, {1, 1, 1}},
+        {"haze", "amount",      5, 3, 1, {0}},          // of the colour where it is thickest, 0..1
+        {"haze", "from",        6, 0, 1, {4}},          // where it starts: tiles further than the player
+        {"haze", "to",          6, 1, 1, {16}},         // ... and is thickest
+        {"haze", "patchy",      6, 2, 1, {0}},          // 0 even, 1 in drifting banks
+        {"haze", "drift",       6, 3, 1, {0.3f}, true}, // the banks' speed, tiles a second
     };
     return params;
 }

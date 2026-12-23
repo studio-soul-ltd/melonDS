@@ -64,6 +64,7 @@ private:
     const melonDS::u8* zonesOf = nullptr;       // the ROM `kinds` was read from
     std::vector<WorldLooks::Kind> kinds;        // by zone
 
+    WorldLooks::Values moved {};   // the look's speeds, summed since the start (Param::rate)
     WorldLooks::Values shown = WorldLooks::Neutral();   // the look now, on its way to the place's
     int shownKind = -1;
     int sinceDrawn = 0;                         // frames since a picture went through the pass

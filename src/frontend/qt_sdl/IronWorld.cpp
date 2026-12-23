@@ -157,6 +157,9 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
             for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
+        for (const Param& p : Params())
+            for (int i = p.at; p.rate && i < p.at + p.size; i++)
+                look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] / 60.0f;
         look.Values[GridValue][0] = grid ? 1 : 0;
 
         int most = 0;
