@@ -395,11 +395,12 @@ public:
 
 // Duotone: how the world pass draws the game's map (GPU3D_OpenGL_World.h): what the frontend hands the
 // renderer each frame. `Values` are the shader's own numbers, in vec4s, named by the frontend's part
-// of the shader (the renderer only passes them on).
+// of the shader (the renderer only passes them on); the rest switches the pass's stages.
 struct WorldLook
 {
     static constexpr int MaxValues = 24;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
+    bool Glow = false;          // the glow stage (the bright parts, blurred) runs
     float Seconds = 0;          // the emulated clock
     int NumValues = 0;
     float Values[MaxValues][4] {};

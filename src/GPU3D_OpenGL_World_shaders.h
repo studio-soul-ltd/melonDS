@@ -30,6 +30,9 @@ out vec4 oColor;
 uniform sampler2D DuoSceneTex;      // the picture, B G R
 uniform sampler2D DuoDepthTex;
 uniform sampler2D DuoAttrTex;       // r polygon ID / 63, b the polygon's fog bit
+uniform sampler2D DuoGlowTex0;
+uniform sampler2D DuoGlowTex1;
+uniform sampler2D DuoGlowTex2;
 
 uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
 uniform float duo_time;             // emulated seconds
@@ -87,6 +90,13 @@ vec3 duo_project(vec3 world)
     return vec3(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5, d);
 }
 
+// the glow round a pixel: `sizes` weighs the narrow, middle and wide blur
+vec3 duo_glow_at(vec2 uv, vec3 sizes)
+{
+    return texture(DuoGlowTex0, uv).rgb * sizes.x + texture(DuoGlowTex1, uv).rgb * sizes.y
+         + texture(DuoGlowTex2, uv).rgb * sizes.z;
+}
+
 )";
 
 // After it: the picture. The compositor cuts colours to the DS's 6 bits a channel, which turns a
@@ -122,6 +132,35 @@ void main()
     vec3 was = floor(before * 63.0);
     vec3 level = floor(was + (after - before) * 63.0 + duo_pattern(at));
     oColor = vec4((clamp(level, 0.0, 63.0) + 0.5).bgr / 63.0, 1.0);
+}
+)";
+
+const char* kWorldGlowFS = R"(
+#line 1 101
+void main()
+{
+    // four samples a DS pixel, so a small lamp keeps its share at any resolution
+    vec2 s = 0.25 / duo_resolution;
+    vec3 c = duo_glow_source(fUv + vec2(-s.x, -s.y)) + duo_glow_source(fUv + vec2(s.x, -s.y))
+           + duo_glow_source(fUv + vec2(-s.x, s.y)) + duo_glow_source(fUv + vec2(s.x, s.y));
+    oColor = vec4(c * 0.25, 1.0);
+}
+)";
+
+// one direction of a 9-wide blur (five samples between pixels)
+const char* kWorldBlurFS = R"(#version 140
+
+smooth in vec2 fUv;
+out vec4 oColor;
+uniform sampler2D DuoFrom;
+uniform vec2 duo_step;
+
+void main()
+{
+    vec3 c = texture(DuoFrom, fUv).rgb * 0.2270270270;
+    c += (texture(DuoFrom, fUv + duo_step * 1.3846153846).rgb + texture(DuoFrom, fUv - duo_step * 1.3846153846).rgb) * 0.3162162162;
+    c += (texture(DuoFrom, fUv + duo_step * 3.2307692308).rgb + texture(DuoFrom, fUv - duo_step * 3.2307692308).rgb) * 0.0702702703;
+    oColor = vec4(c, 1.0);
 }
 )";
 

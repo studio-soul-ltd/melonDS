@@ -54,7 +54,7 @@ Vec Unit(Vec v)
 }
 
 // the scene's texture units, in the order of kWorldPrelude's samplers
-enum { UnitScene, UnitDepth, UnitAttr, Units };
+enum { UnitScene, UnitDepth, UnitAttr, UnitGlow };
 }
 
 GLWorldPass::~GLWorldPass()
@@ -62,6 +62,8 @@ GLWorldPass::~GLWorldPass()
     DeletePrograms();
     glDeleteTextures(1, &SceneTex);
     glDeleteFramebuffers(1, &SceneFB);
+    glDeleteTextures(GlowSizes * 2, &GlowTex[0][0]);
+    glDeleteFramebuffers(GlowSizes * 2, &GlowFB[0][0]);
 #ifndef MELONDS_GLES
     if (Query) glDeleteQueries(1, &Query);
 #endif
@@ -81,8 +83,13 @@ WorldStatus GLWorldPass::Status() const
 
 void GLWorldPass::DeletePrograms()
 {
-    if (WorldProgram.Id) glDeleteProgram(WorldProgram.Id);
-    WorldProgram = Program();
+    for (Program* p : {&WorldProgram, &GlowProgram})
+    {
+        if (p->Id) glDeleteProgram(p->Id);
+        *p = Program();
+    }
+    if (BlurProgram) glDeleteProgram(BlurProgram);
+    BlurProgram = 0;
     Built = false;
 }
 
@@ -97,6 +104,9 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     glUniform1i(glGetUniformLocation(id, "DuoSceneTex"), UnitScene);
     glUniform1i(glGetUniformLocation(id, "DuoDepthTex"), UnitDepth);
     glUniform1i(glGetUniformLocation(id, "DuoAttrTex"), UnitAttr);
+    glUniform1i(glGetUniformLocation(id, "DuoGlowTex0"), UnitGlow);
+    glUniform1i(glGetUniformLocation(id, "DuoGlowTex1"), UnitGlow + 1);
+    glUniform1i(glGetUniformLocation(id, "DuoGlowTex2"), UnitGlow + 2);
     p.Values = glGetUniformLocation(id, "duo_values");
     p.Time = glGetUniformLocation(id, "duo_time");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
@@ -119,7 +129,15 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
         Dirty = false;
         DeletePrograms();
         Built = !Source.empty()
-            && Build(WorldProgram, "WorldPass", std::string(kWorldPrelude) + Source + kWorldFS);
+            && Build(WorldProgram, "WorldPass", std::string(kWorldPrelude) + Source + kWorldFS)
+            && Build(GlowProgram, "WorldGlow", std::string(kWorldPrelude) + Source + kWorldGlowFS)
+            && OpenGL::CompileVertexFragmentProgram(BlurProgram, kWorldVS, kWorldBlurFS, "WorldBlur", {{"vPosition", 0}}, {{"oColor", 0}});
+        if (Built)
+        {
+            glUseProgram(BlurProgram);
+            glUniform1i(glGetUniformLocation(BlurProgram, "DuoFrom"), 0);
+            BlurStep = glGetUniformLocation(BlurProgram, "duo_step");
+        }
         Error = Built || Source.empty() ? "" : "the world shader doesn't compile (melonDS's log has the compiler's message)";
     }
     return Built;
@@ -132,6 +150,17 @@ void GLWorldPass::Resize(int width, int height)
     SceneH = height;
     ScreenTexture(SceneTex, width, height, GL_NEAREST);
     ColourTarget(SceneFB, SceneTex);
+}
+
+void GLWorldPass::MakeGlowTargets()
+{
+    if (GlowTex[0][0]) return;
+    for (int s = 0; s < GlowSizes; s++)
+        for (int half = 0; half < 2; half++)
+        {
+            ScreenTexture(GlowTex[s][half], GlowW >> s, GlowH >> s, GL_LINEAR);
+            ColourTarget(GlowFB[s][half], GlowTex[s][half]);
+        }
 }
 
 void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, int height) const
@@ -156,6 +185,37 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniformMatrix3fv(p.Camera, 1, GL_FALSE, axes);
     glUniform3f(p.CameraPos, Fx(scene.Camera.Eye[0]), Fx(scene.Camera.Eye[1]), Fx(scene.Camera.Eye[2]));
     glUniform3f(p.CameraTarget, Fx(scene.Camera.Target[0]), Fx(scene.Camera.Target[1]), Fx(scene.Camera.Target[2]));
+}
+
+void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
+{
+    MakeGlowTargets();
+    // the bright parts at the largest size, into its half-way picture's partner
+    glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[0][0]);
+    glViewport(0, 0, GlowW, GlowH);
+    Bind(UnitScene, SceneTex);
+    Bind(UnitDepth, to.DepthCopy);
+    Bind(UnitAttr, to.AttrCopy);
+    Use(GlowProgram, scene, GlowW, GlowH);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+
+    // each size: across from the size above (the first: from itself), then down
+    const s32* m = scene.Projection;
+    const float shown = m[0] ? float(m[5]) / float(m[0]) : 4.0f / 3.0f;
+    const float narrow = (4.0f / 3.0f) / shown;   // (a wide picture's pixels are wide: fewer of them across)
+    glUseProgram(BlurProgram);
+    for (int s = 0; s < GlowSizes; s++)
+    {
+        glViewport(0, 0, GlowW >> s, GlowH >> s);
+        glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[s][1]);
+        Bind(0, GlowTex[s ? s - 1 : 0][0]);
+        glUniform2f(BlurStep, narrow / float(GlowW >> s), 0);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindFramebuffer(GL_FRAMEBUFFER, GlowFB[s][0]);
+        Bind(0, GlowTex[s][1]);
+        glUniform2f(BlurStep, 0, 1.0f / float(GlowH >> s));
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
 }
 
 void GLWorldPass::Draw(const GPU3D::Scene& scene, const Target& to)
@@ -195,6 +255,8 @@ void GLWorldPass::Draw(const GPU3D::Scene& scene, const Target& to)
     glBindBuffer(GL_ARRAY_BUFFER, to.QuadBuffer);
     glBindVertexArray(to.QuadArray);
 
+    if (Look.Glow) DrawGlow(scene, to);
+
     // onto the picture: its colour alone (its alpha is the compositor's: where the 2D shows through)
     glBindFramebuffer(GL_FRAMEBUFFER, to.Framebuffer);
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
@@ -203,11 +265,12 @@ void GLWorldPass::Draw(const GPU3D::Scene& scene, const Target& to)
     Bind(UnitScene, SceneTex);
     Bind(UnitDepth, to.DepthCopy);
     Bind(UnitAttr, to.AttrCopy);
+    for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
     Use(WorldProgram, scene, to.Width, to.Height);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
     // as the renderer has them after a picture
-    for (int unit = Units - 1; unit >= 0; unit--) Bind(unit, 0);
+    for (int unit = UnitGlow + GlowSizes - 1; unit >= 0; unit--) Bind(unit, 0);
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_STENCIL_TEST);

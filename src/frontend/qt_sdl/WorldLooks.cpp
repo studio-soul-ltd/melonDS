@@ -91,6 +91,11 @@ const std::vector<Param>& Params()
         {"haze", "to",          6, 1, 1, {16}},         // ... and is thickest
         {"haze", "patchy",      6, 2, 1, {0}},          // 0 even, 1 in drifting banks
         {"haze", "drift",       6, 3, 1, {0.3f}, true}, // the banks' speed, tiles a second
+        {"glow", "amount",      7, 0, 1, {0}},          // the light spilling from bright parts, times
+        {"glow", "from",        7, 1, 1, {0.8f}},       // how bright a part must be to glow, 0..1
+        {"glow", "warm",        7, 2, 1, {0}},          // how much brighter yellow and orange parts count (lamps, windows)
+        {"glow", "wide",        7, 3, 1, {0.5f}},       // 0 a tight glow, 1 a wide one
+        {"glow", "colour",      8, 0, 3, {1, 1, 1}},
     };
     return params;
 }

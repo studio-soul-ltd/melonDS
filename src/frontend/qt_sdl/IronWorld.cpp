@@ -153,6 +153,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         shownKind = kind;
 
         look.On = grid || shown != Neutral();
+        look.Glow = shown[7][0] > 0;   // (glow.amount)
         look.Seconds = float(ticks % (60 * 60 * 60)) / 60.0f;   // (an hour round: a float's steps stay fine)
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
