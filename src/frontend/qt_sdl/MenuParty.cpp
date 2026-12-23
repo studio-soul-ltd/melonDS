@@ -934,11 +934,12 @@ private:
         }
         h.redraw();
     }
-    // A pick is over (or given up): the Bag comes back
+    // A pick is over (or given up): the Bag comes back, and nothing of this pick shows on the next
     void backToBag(MenuHost& h)
     {
-        pickDone = false;
+        pickDone = tookResult = messageSticky = false;
         used.reset();
+        message.clear();
         h.answer(CmdPartyBack);
     }
     void modalTap(MenuHost& h, const QString& key)
