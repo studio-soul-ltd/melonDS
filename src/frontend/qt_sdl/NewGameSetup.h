@@ -77,6 +77,9 @@ public:
     static constexpr melonDS::u32 SettingsVar = 0x4066;   // IRON_SETTINGS_VAR (src/events_vars.json)
     static constexpr melonDS::u32 VarOffset = (SettingsVar - 0x4000) * 2, SaveEventWork = 0x1FF00;
 
+    // The game's save-block mailbox (Duotone's src/mailboxes/IRONSAVE.json) once a save is loaded, 0
+    // when it isn't found: main RAM is searched at most every 2 s until it is
+    static melonDS::u32 SaveMailbox(melonDS::NDS* nds);
     // This save's settings from RAM (Engine 12): record 2 of our save block as the game's IRONSAVE
     // mailbox reports it (+0x58 bits, +0x5C source, 0 = not read yet; src/code/save/save_block.cpp),
     // else story variable 0x4066 (the record's mirror): event work = *(GameData + 0x1AC), GameData =

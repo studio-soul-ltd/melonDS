@@ -5,11 +5,11 @@
 #include "CurrencyPick.h"
 
 #include <QPainterPath>
-#include <QRandomGenerator>
 #include <algorithm>
 
 #include "AffixScreens.h"
 #include "DsRam.h"
+#include "IRONSAVE_reader.h"
 #include "IronEngine.h"
 #include "MenuGadgets.h"
 #include "MenuIcons.h"
@@ -53,21 +53,18 @@ const JobWords* WordsOf(int job)
 const char* const NotReady = "Duotone is still getting ready. Try again in a moment: nothing was used.";
 const char* const NoRarity = "No rarity";
 
-// The roll's seed: luck, so saving first and loading again gives another roll (Q7 of Duotone's
-// docs/handover/2026-12-19-affix-items-plan.md). A test window's fixed dice: IRON_ENGINE_TEST_SEED,
-// as the battles', one further each use.
-u64 Seed()
-{
-#if !defined(IRON_RELEASE)
-    static u64 uses = 0;
-    bool ok = false;
-    const u64 fixed = qEnvironmentVariable("IRON_ENGINE_TEST_SEED").toULongLong(&ok, 0);
-    if (ok) return fixed + uses++;
-#endif
-    return QRandomGenerator::global()->generate64();
-}
-
 u32 Pack4(const u8* ids) { return ids[0] | ids[1] << 8 | ids[2] << 16 | u32(ids[3]) << 24; }
+
+// What the save says about the next use of `job` (Duotone's docs/CURRENCY_ITEMS.md "The luck of a
+// use"): none = the save block isn't found (yet), or not a job
+std::optional<CurrencyPick::Luck> NextUse(NDS* nds, int job)
+{
+    namespace Save = IronMailbox::Save;
+    const u32 box = NewGameSetup::SaveMailbox(nds);
+    const u32 record = box ? Rd32(nds, box + Save::OffCurrency) : 0;
+    if (!InMainRam(record) || job < 1 || job > int(Save::CurrencyRecord::UsesCount)) return std::nullopt;
+    return CurrencyPick::Luck{Rd32(nds, box + Save::OffTrainerId), Rd16(nds, record + Save::CurrencyRecord::OffUses + 2 * u32(job - 1))};
+}
 
 // the tier's word on its colour, or "No rarity"
 void PaintRarity(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int rarity)
@@ -107,11 +104,12 @@ void CurrencyPick::read(NDS* nds, u32 party, u32 gameData, int item)
     const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
     std::vector<u8> records(count * RecordBytes);
     for (u32 i = 0; i < u32(records.size()); i++) records[i] = Rd8(nds, party + PartyRecords + i);
+    if (item != askedItem) job = duo_currency_job(u16(item));
+    luck = NextUse(nds, job);   // (before the return below: a use may leave the party as it was)
     if (records == asked && item == askedItem && off == affixesOff) return;
     asked = std::move(records);
     askedItem = item;
     affixesOff = off;
-    job = duo_currency_job(u16(item));
     if (duo_currency_verdicts(job, asked.data(), int(count), off, verdicts) != 0)
         std::fill(std::begin(verdicts), std::end(verdicts), u8(DUO_CURRENCY_BROKEN));   // (not a currency item: the game never sends one)
 }
@@ -150,11 +148,11 @@ std::optional<CurrencyPick::Change> CurrencyPick::roll(int slot, const Affixed& 
     // -1 from duo_currency_use is also "bad arguments": ask about the engine first, so that only a
     // real "not ready" says so
     const DuoEngine* engine = IronEngine::LoadedEngine();
-    if (!engine) { why = NotReady; return std::nullopt; }
+    if (!engine || !luck) { why = NotReady; return std::nullopt; }
     u8 out[9];
-    const int answer = duo_currency_use(engine, job, &asked[size_t(slot) * RecordBytes], affixesOff, Seed(), out);
+    const int answer = duo_currency_use(engine, job, &asked[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, out);
     if (answer != DUO_CURRENCY_ABLE) { why = whyNot(answer, mon); return std::nullopt; }
-    return Change{out[0], Pack4(out + 1), Pack4(out + 5)};
+    return Change{u32(job), out[0], Pack4(out + 1), Pack4(out + 5)};
 }
 
 void CurrencyPick::paintOnCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& card, int slot, const Affixed& mon) const
