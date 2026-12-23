@@ -171,7 +171,7 @@ struct SharedPartner
                                // Pokemon above it (level sync, docs/COOP.md "The partner's level cap")
 };
 void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool level50, const SharedPartner& partner);
-void Receive(melonDS::NDS* nds, const char* body);   // one piece from the other game (queued)
+bool Receive(melonDS::NDS* nds, unsigned battle, const char* body);   // one piece from the other game; false = not a battle known here (yet)
 // the pieces for the other game since the last call, in order
 std::vector<std::pair<unsigned, std::string>> TakeOutgoing(melonDS::NDS* nds);   // (battle number, piece)
 void GuestAway(melonDS::NDS* nds, bool away);        // host: the guest's connection dropped / a connection is new (gone unless it resumes in 10 s)

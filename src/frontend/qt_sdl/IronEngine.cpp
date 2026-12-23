@@ -384,11 +384,13 @@ void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool lev
     printLog(g);
 }
 
-void Receive(melonDS::NDS* nds, const char* body)
+bool Receive(melonDS::NDS* nds, unsigned battle, const char* body)
 {
     std::shared_ptr<Game> g = game(nds, true);
     std::lock_guard<std::mutex> lock(g->lock);
-    duo_link_receive(g->link, body);
+    const bool taken = duo_link_receive(g->link, battle, body) != 0;
+    printLog(g);
+    return taken;
 }
 
 std::vector<std::pair<unsigned, std::string>> TakeOutgoing(melonDS::NDS* nds)

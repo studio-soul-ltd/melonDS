@@ -1116,22 +1116,26 @@ void CoopSession::enginePump(NDS* nds)
     }
 
     // the pieces of the shared battle, both ways (others wait a while: their battle may not have
-    // started here yet)
+    // started here yet). The link also answers a partner who asks for a battle that is over here, so
+    // it isn't shown the pieces of a VS battle we host and haven't handed to our game yet.
     int role = 0;
     u32 shared = IronEngine::SharedBattle(nds, &role);
     {
         static char buf[16 * 1024];
         u32 b = 0;
         int n;
+        const auto taken = [&](u32 battle, const char* body)
+        {
+            const bool notStarted = start && start->self && !start->handedTo && start->number == battle;
+            return !notStarted && IronEngine::Receive(nds, battle, body);
+        };
         while ((n = coop_next_engine(client, &b, buf, sizeof buf)) > 0)
         {
-            if (shared && b == shared) IronEngine::Receive(nds, buf);
-            else if (!isDeclined(b)) { engineEarly.emplace_back(b, std::string(buf, size_t(n))); engineEarlyAge.push_back(0); }
+            if (!taken(b, buf) && !isDeclined(b)) { engineEarly.emplace_back(b, std::string(buf, size_t(n))); engineEarlyAge.push_back(0); }
         }
         for (size_t i = 0; i < engineEarly.size();)
         {
-            if (shared && engineEarly[i].first == shared) IronEngine::Receive(nds, engineEarly[i].second.c_str());
-            else if (++engineEarlyAge[i] < 900) { i++; continue; }
+            if (!taken(engineEarly[i].first, engineEarly[i].second.c_str()) && ++engineEarlyAge[i] < 900) { i++; continue; }
             engineEarly.erase(engineEarly.begin() + i);
             engineEarlyAge.erase(engineEarlyAge.begin() + i);
         }
