@@ -172,6 +172,7 @@ struct SharedPartner
 };
 void SetShared(melonDS::NDS* nds, unsigned battle, bool host, int kind, bool level50, const SharedPartner& partner);
 bool Receive(melonDS::NDS* nds, unsigned battle, const char* body);   // one piece from the other game; false = not a battle known here (yet)
+void RefuseShared(melonDS::NDS* nds, unsigned battle);   // a shared battle our game was to host won't start: the other game's ends too
 // the pieces for the other game since the last call, in order
 std::vector<std::pair<unsigned, std::string>> TakeOutgoing(melonDS::NDS* nds);   // (battle number, piece)
 void GuestAway(melonDS::NDS* nds, bool away);        // host: the guest's connection dropped / a connection is new (gone unless it resumes in 10 s)

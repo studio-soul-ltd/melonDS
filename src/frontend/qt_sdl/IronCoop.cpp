@@ -603,9 +603,13 @@ void CoopSession::battleStarts(NDS* nds)
     // 2026-11-22).
     if (start && ++start->age > start->limit)
     {
-        IronDebug::Event(debugId, "start", "our game couldn't take the partner's battle #%u: declined", start->number);
-        if (!start->self) decline(start->number);
+        const u32 number = start->number;
+        const bool self = start->self;
+        IronDebug::Event(debugId, "start", self ? "our game couldn't take the VS battle #%u we host: the partner's ends too"
+                                                : "our game couldn't take the partner's battle #%u: declined", number);
+        if (!self) decline(number);
         forgetStart(nds);
+        if (self) IronEngine::RefuseShared(nds, number);
     }
     sendDeclines();
     // handed over only while nothing runs in our game (arriving: once the arrival is over)
