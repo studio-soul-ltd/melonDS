@@ -31,7 +31,7 @@ out vec4 oColor;
 
 uniform sampler2D DuoSceneTex;      // the picture, B G R
 uniform sampler2D DuoDepthTex;
-uniform sampler2D DuoAttrTex;       // r polygon ID / 63, b the polygon's fog bit
+uniform sampler2D DuoAttrTex;       // r polygon ID / 63, b the polygon's fog bit, a its surface's kind / 15
 uniform sampler2D DuoGlowTex0;
 uniform sampler2D DuoGlowTex1;
 uniform sampler2D DuoGlowTex2;
@@ -60,10 +60,12 @@ struct DuoPixel
     float distance;     // from the camera, along its view
     bool sky;           // nothing drawn there (the clear colour): `world` is far away
     int polygon;        // the polygon's ID
+    int surface;        // what it is made of: DUO_SURFACE_..., 0 nothing known (a see-through one's over what is under it)
 };
 
 vec3 duo_scene_at(vec2 uv) { return texture(DuoSceneTex, uv).bgr; }
 float duo_depth_at(vec2 uv) { return texture(DuoDepthTex, uv).r; }
+int duo_surface_at(vec2 uv) { return int(texture(DuoAttrTex, uv).a * 15.0 + 0.5); }
 
 // the distance along the view of a depth buffer value
 float duo_distance_of(float depth)
@@ -147,7 +149,8 @@ void main()
     ivec2 at = ivec2(gl_FragCoord.xy);
     vec3 before = texelFetch(DuoSceneTex, at, 0).bgr;
     float depth = texelFetch(DuoDepthTex, at, 0).r;
-    int polygon = int(texelFetch(DuoAttrTex, at, 0).r * 63.0 + 0.5);
+    vec4 attr = texelFetch(DuoAttrTex, at, 0);
+    int polygon = int(attr.r * 63.0 + 0.5);
     if (polygon == 63) discard;     // the speech bubble's tail
 
     DuoPixel p;
@@ -158,6 +161,7 @@ void main()
     p.distance = duo_distance_of(min(depth, 0.9999));
     p.world = duo_world_at(fUv, min(depth, 0.9999));
     p.polygon = polygon;
+    p.surface = int(attr.a * 15.0 + 0.5);
 
     vec3 after = clamp(duo_world(p), 0.0, 1.0);
     vec3 was = floor(before * 63.0);

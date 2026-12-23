@@ -111,8 +111,26 @@ const std::vector<Param>& Params()
         {"sun", "long",         12, 0, 1, {1}},         // a shadow's length to the side when the sun is lowest, times the height
         {"sun", "south",        12, 1, 1, {0.5f}},      // ... and towards the camera, all day
         {"sun", "shade",        13, 0, 3, {1, 1, 1}},   // the shadows' tint, times
+        {"water", "net",        15, 0, 1, {0}},         // the net of light on it: how bright, 0..1
+        {"water", "swell",      15, 1, 1, {0}},         // the wide bands lighter and darker, 0..1
+        {"water", "glints",     15, 2, 1, {0}},         // the stars of light that open and close, 0..1
+        {"water", "many",       15, 3, 1, {0.2f}},      // of the places for one, how many have it, 0..1
+        {"water", "light",      16, 0, 3, {1, 1, 1}},   // the colour of net and glints
+        {"water", "speed",      16, 3, 1, {1}, true},   // how fast they change
+        {"water", "tint",       17, 0, 3, {1, 1, 1}},   // the water itself, times, away from its edge
+        {"water", "size",       17, 3, 1, {1.6f}},      // tiles across a mesh of the net
+        {"water", "flow",       18, 0, 2, {0.12f, 0.05f}, true},     // the way it drifts: tiles a second, east and south
+        {"water", "texels",     18, 2, 1, {16}},        // drawn in squares, this many a tile (0: smooth)
+        {"water", "shadow",     18, 3, 1, {1}},         // how much of the sun's shadows lies on it, 0..1
     };
     return params;
+}
+
+int ParamNamed(const std::string& name)
+{
+    for (size_t i = 0; i < Params().size(); i++)
+        if (name == std::string(Params()[i].group) + "." + Params()[i].key) return int(i);
+    return -1;
 }
 
 namespace
@@ -185,6 +203,12 @@ void Ease(Values& shown, const Values& wanted, float by)
 }
 
 bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
+bool Moves(const Values& v)
+{
+    for (const char* key : {"net", "swell", "glints"}) if (Get(v, "water", key) > 0) return true;
+    for (int i = 0; i < 3; i++) if (Get(v, "water", "tint", i) != 1) return true;
+    return false;
+}
 
 std::string Defines()
 {
@@ -233,9 +257,7 @@ std::string Looks::readLayer(const QJsonObject& from, const std::string& where, 
         {
             if (k.key().startsWith('_')) continue;
             const std::string name = where + "." + g.key().toStdString() + "." + k.key().toStdString();
-            int found = -1;
-            for (size_t i = 0; i < Params().size() && found < 0; i++)
-                if (g.key() == QLatin1String(Params()[i].group) && k.key() == QLatin1String(Params()[i].key)) found = int(i);
+            const int found = ParamNamed((g.key() + "." + k.key()).toStdString());
             if (found < 0) return name + ": no such number";
             Setting s {found, {}};
             if (!ReadPair(k.value(), Params()[found].size, s.value)) return name + ": not a value it can take";

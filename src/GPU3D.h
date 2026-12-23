@@ -422,6 +422,7 @@ struct WorldLook
     static constexpr int MaxValues = 24;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
+    bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
     // the sun's shadows (GPU3D_OpenGL_Sun.h); needs GPU3D::IronKeepSent
     float Sun = 0;              // how far they are up, 0..1: 0 the stage doesn't run, and the game's
                                 // painted shadows fade away as they come
@@ -439,10 +440,12 @@ struct WorldStatus
     float SunCpuMostMs = -1;    // ... and the most of any one of those pictures
     float GpuLastMs = -1, SunCpuLastMs = -1;    // the newest picture's alone, once it is known
     int Casters = 0;            // the sun's shadows: triangles standing in the light (0: no sun)
+    int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     std::string Error;          // why the shader isn't used ("" = fine)
 };
 
+class SurfaceKinds;
 class Renderer3D
 {
 public:
@@ -482,6 +485,7 @@ public:
     virtual void SetWorldShader(const std::string& glsl) {}
     virtual void SetWorldLook(const WorldLook& look) {}
     virtual void SetWorldTimed(bool on) {}      // WorldStatus: GpuMs, SunCpuMs
+    virtual void SetWorldSurfaces(const SurfaceKinds& kinds) {}    // what the game's polygons are made of
     virtual WorldStatus GetWorldStatus() const { return {}; }
 
 protected:

@@ -63,6 +63,7 @@ struct Param
                                     // new speed never makes what moves jump
 };
 const std::vector<Param>& Params();
+int ParamNamed(const std::string& name);    // "water.net": its place in Params(), -1 none
 constexpr int Slots = 24;           // (melonDS::WorldLook::MaxValues)
 using Values = std::array<std::array<float, 4>, Slots>;
 
@@ -74,6 +75,8 @@ float Get(const Values& v, const char* group, const char* key, int at = 0);
 void Ease(Values& shown, const Values& wanted, float by);
 // Whether a look has a glow (the pass's glow stage runs).
 bool Glows(const Values& v);
+// Whether its water moves (the polygons' surface kinds are worked out for it).
+bool Moves(const Values& v);
 // `#define duo_grade_exposure duo_values[0].x` ... for the shader.
 std::string Defines();
 

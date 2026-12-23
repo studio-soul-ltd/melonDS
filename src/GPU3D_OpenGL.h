@@ -56,6 +56,7 @@ public:
     void SetWorldShader(const std::string& glsl) override { World.SetShader(glsl); }
     void SetWorldLook(const WorldLook& look) override { World.SetLook(look); }
     void SetWorldTimed(bool on) override { World.SetTimed(on); }
+    void SetWorldSurfaces(const SurfaceKinds& kinds) override { World.SetSurfaces(kinds); }
     WorldStatus GetWorldStatus() const override { return World.Status(); }
 
     ~GLRenderer() override;
@@ -95,6 +96,7 @@ private:
         // part, and the rest, fainter or not at all)
         enum { Whole, SolidOnly, SeeThroughOnly } Parts;
         u32 Alpha;          // (Duotone: Attr's, or less: a painted shadow under the world pass's sun)
+        u32 Surface;        // (Duotone: what it is made of, SurfaceKinds.h: 0 nothing the world pass knows)
 
         u32 NumIndices;
         u32 IndicesOffset;
@@ -186,6 +188,7 @@ private:
     // * bit16-20: Z shift
     // * bit8: front-facing (?)
     // * bit9: W-buffering (?)
+    // * bit0-3: (Duotone) the surface's kind
 
     // (32-bit words a vertex: 7 of melonDS's, 2 for Duotone's texture rectangle)
     static constexpr int VertexWords = 9;

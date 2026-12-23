@@ -379,12 +379,12 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
     glBindTexture(GL_TEXTURE_2D, DepthBufferTex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
     glBindTexture(GL_TEXTURE_2D, AttrBufferTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ScreenW, ScreenH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);   // (Duotone: with an alpha, the surface's kind)
     // Duotone: the final passes' copies, same formats (a blit needs equal depth formats)
     glBindTexture(GL_TEXTURE_2D, DepthCopyTex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, ScreenW, ScreenH, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
     glBindTexture(GL_TEXTURE_2D, AttrCopyTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, ScreenW, ScreenH, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ScreenW, ScreenH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glBindFramebuffer(GL_FRAMEBUFFER, FinalPassFramebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, AttrCopyTex, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, DepthCopyTex, 0);
@@ -415,6 +415,7 @@ void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon)
     rp->PolyData = polygon;
     rp->Parts = RendererPolygon::Whole;
     rp->Alpha = (polygon->Attr >> 16) & 0x1F;
+    rp->Surface = 0;
 
     // render key: depending on what we're drawing
     // opaque polygons:
@@ -556,6 +557,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
         u32 vtxattr = polyattr & 0x3F00C8F0;   // (Duotone: all six bits of the polygon ID, for the object hooks)
         if (poly->FacingView) vtxattr |= (1<<8);
         if (poly->WBuffer)    vtxattr |= (1<<9);
+        vtxattr |= rp->Surface;   // (Duotone: bits 0-3)
         u32 texRect[2];   // (Duotone: the polygon's texture rectangle, on each of its vertices)
         TexRect(poly, texRect);
 
@@ -826,7 +828,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
     UseRenderShader(flags);
     glLineWidth(1.0);
 
-    glColorMaski(1, GL_TRUE, GL_TRUE, fogenable, GL_FALSE);
+    glColorMaski(1, GL_TRUE, GL_TRUE, fogenable, GL_TRUE);
 
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
@@ -944,7 +946,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                         glDisable(GL_BLEND);
                         glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-                        glColorMaski(1, GL_TRUE, GL_TRUE, fogenable, GL_FALSE);
+                        glColorMaski(1, GL_TRUE, GL_TRUE, fogenable, GL_TRUE);
 
                         glStencilFunc(GL_ALWAYS, polyid, 0xFF);
                         glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
@@ -984,7 +986,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                     else
                     {
                         glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-                        glColorMaski(1, GL_FALSE, GL_FALSE, transfog, GL_FALSE);
+                        glColorMaski(1, GL_FALSE, GL_FALSE, transfog, GL_TRUE);
 
                         glStencilFunc(GL_EQUAL, 0xFF, 0xFE);
                         glStencilOp(GL_KEEP, GL_KEEP, GL_INVERT);
@@ -1051,7 +1053,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                     glDisable(GL_BLEND);
                     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-                    glColorMaski(1, GL_TRUE, GL_TRUE, fogenable, GL_FALSE);
+                    glColorMaski(1, GL_TRUE, GL_TRUE, fogenable, GL_TRUE);
 
                     glStencilFunc(GL_ALWAYS, polyid, 0xFF);
                     glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
@@ -1098,7 +1100,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                 {
                     glEnable(GL_BLEND);
                     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-                    glColorMaski(1, GL_FALSE, GL_FALSE, transfog, GL_FALSE);
+                    glColorMaski(1, GL_FALSE, GL_FALSE, transfog, GL_TRUE);
 
                     glStencilFunc(GL_NOTEQUAL, 0x40|polyid, 0x7F);
                     glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
@@ -1430,6 +1432,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
         {
             RendererPolygon& rp = PolygonList[npolys];
             SetupPolygon(&rp, polygon);
+            if (world) rp.Surface = World.Surface(*polygon);
             if (firsttrans < 0 && rp.Translucent) firsttrans = npolys;
             npolys++;
             return rp;

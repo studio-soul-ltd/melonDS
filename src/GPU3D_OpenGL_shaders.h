@@ -51,7 +51,7 @@ void main()
     oAttr.r = float(uOpaquePolyID) / 63.0;
     oAttr.g = 0.0;
     oAttr.b = float(uFogFlag);
-    oAttr.a = 1.0;
+    oAttr.a = 0.0;   // (Duotone: no surface kind)
 }
 )";
 
@@ -265,7 +265,11 @@ flat in ivec3 fPolygonAttr;
 flat in ivec4 fTexRect;
 
 out vec4 oColor;
-out vec4 oAttr;
+out vec4 oAttr;     // r polygon ID, g edge, b fog, a (Duotone) the surface's kind / 15 (SurfaceKinds.h)
+
+// Duotone: a solid polygon writes its kind, 0 too; of a see-through one's and what lies under it the
+// higher stays (the blending's GL_MAX), so a shadow on the water leaves it water
+float DuoSurface() { return float(fPolygonAttr.x & 0xF) / 15.0; }
 
 int TexcoordWrap(int c, int maxc, int mode)
 {
@@ -731,7 +735,7 @@ void main()
     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
     oAttr.g = 0.0;
     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
-    oAttr.a = 1.0;
+    oAttr.a = DuoSurface();
 }
 )";
 
@@ -748,7 +752,7 @@ void main()
     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
     oAttr.g = 0.0;
     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
-    oAttr.a = 1.0;
+    oAttr.a = DuoSurface();
     gl_FragDepth = fZ;
 }
 )";
@@ -790,7 +794,7 @@ void main()
 
     oColor = col;
     oAttr.b = 0.0;
-    oAttr.a = 1.0;
+    oAttr.a = DuoSurface();
 }
 )";
 
@@ -806,7 +810,7 @@ void main()
 
     oColor = col;
     oAttr.b = 0.0;
-    oAttr.a = 1.0;
+    oAttr.a = DuoSurface();
     gl_FragDepth = fZ;
 }
 )";

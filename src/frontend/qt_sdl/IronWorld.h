@@ -22,10 +22,12 @@
 #include <QJsonObject>
 #include <array>
 #include <atomic>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "GPU3D.h"
+#include "Surfaces.h"
 #include "WatchedFiles.h"
 #include "WorldLooks.h"
 #include "types.h"
@@ -52,12 +54,14 @@ public:
     // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
     // {"day": "2026-07-14", "season": "summer"} whose clouds, "" the game's own;
     // {"grid": true} the map's tiles drawn
-    // over it from the pass's own idea of each pixel's place. "" = done; else what's wrong.
+    // over it from the pass's own idea of each pixel's place; {"marks": true} each surface kind in a colour of its
+    // own; {"look": {"water.net": 0.2, ...}} numbers over the look's own, {} none. "" = done; else what's wrong.
     std::string set(const QJsonObject& how);
 
 private:
     void readFiles(const std::string& shaderDir);
-    void readZones(melonDS::NDS* nds);
+    void readRom(melonDS::NDS* nds);
+    void readZones(const melonDS::u8* rom, melonDS::u32 romLen);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
     long long dayNow(melonDS::NDS* nds) const;
@@ -67,17 +71,20 @@ private:
     int askedWeather = -1, askedPart = -1, askedMinute = -1;    // tests (-1: the game's)
     int askedSeason = -1;
     long long askedDay = -1;                    // ... (the calendar's count of days)
-    bool grid = false;
+    bool grid = false, marks = false;
+    std::map<int, std::array<float, 3>> askedLook;      // by Params()' index
     bool timed = false, held = false;
 
     WorldLooks::Looks looks;
+    Surfaces surfaces;                          // which of the game's textures are water
+    melonDS::SurfaceKinds surfaceKinds;         // ... and how they look in this ROM
     std::string source;                         // the pass's GLSL ("" none)
     std::string why;                            // why a file couldn't be used ("" = fine)
     WatchedFiles files;                         // the pass's files
     int checkIn = 0;
     melonDS::Renderer3D* toldRenderer = nullptr;// the renderer `source` was handed to
 
-    const melonDS::u8* zonesOf = nullptr;       // the ROM `kinds` was read from
+    const melonDS::u8* readOf = nullptr;        // the ROM `kinds` and `surfaceKinds` were read from
     std::vector<WorldLooks::Kind> kinds;        // by zone
 
     WorldLooks::Values moved {};   // the look's speeds, summed since the start (Param::rate)

@@ -114,6 +114,7 @@ WorldStatus GLWorldPass::Status() const
     s.SunCpuMostMs = SunCpu.Most;
     s.GpuLastMs = LastMs;
     s.SunCpuLastMs = SunCpu.Last;
+    s.Surfaces = Drawn ? SurfaceCount : 0;
     if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
     s.Error = Error.empty() ? SunMap.Error() : Error;
     return s;
@@ -188,6 +189,8 @@ void GLWorldPass::Begin(const GPU& gpu)
     if (SunUp && !(SunKnown && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
     SunKnown = SunUp;
     PaintedCount = 0;
+    Kinds.Begin(Textures);
+    SurfaceCount = 0;
 }
 
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
@@ -198,6 +201,14 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
     if (paint == SunCasters::Paint::None) return {};
     PaintedCount++;
     return {1 - Look.Sun, paint == SunCasters::Paint::ShadowAndSolid};
+}
+
+u32 GLWorldPass::Surface(const Polygon& p)
+{
+    if (!Look.Surfaces) return 0;
+    const u32 kind = Kinds.Of(p.TexParam, p.TexPalette);
+    SurfaceCount += kind != 0;
+    return kind;
 }
 
 // Whether the card has a timer (OpenGL 3.3: glad loads its functions from there on), and its queries.
@@ -318,7 +329,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     if (SunUp)
     {
         const CpuClock clock(Timing ? &SunCpu : nullptr);
-        const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent);
+        const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent, Kinds);
         CasterCount = int(corners.size() / 3);
         SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
     }

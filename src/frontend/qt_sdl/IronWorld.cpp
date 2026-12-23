@@ -31,7 +31,9 @@ constexpr float ShadowsUp = 0.1f;       // shadows this dark have taken the plac
 constexpr int GoneFrames = 20;          // no picture of the map for this long: the next look is there at once
 constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp)
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
-constexpr int GridValue = Slots - 1;    // the tests' grid: the last slot's x
+// the ROM's texture sets: the maps', the buildings' outdoors and indoors (docs/MAP_STUDIO.md "Buildings")
+const char* const TextureSets[] = {"a/0/1/4", "a/1/7/4", "a/1/7/5"};
+constexpr int GridValue = Slots - 1;    // the tests' grid and marks: the last slot's x and y
 
 // the core copies the camera from the mailbox as one block
 static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Eye)
@@ -43,17 +45,20 @@ static_assert(Slots == melonDS::WorldLook::MaxValues, "WorldLooks' slots are the
 
 void IronWorld::readFiles(const std::string& dir)
 {
-    const std::string helpers = dir + "/include/duo.glsl", shader = dir + "/world_look.glsl", data = dir + "/world_look.json";
-    if (!files.changed({helpers, shader, data})) return;
+    const std::string helpers = dir + "/include/duo.glsl", shader = dir + "/world_look.glsl", data = dir + "/world_look.json",
+        made = dir + "/surfaces.json";
+    if (!files.changed({helpers, shader, data, made})) return;
     const std::string before = why;
     why.clear();
     source.clear();
     toldRenderer = nullptr;
-    std::string a, b, json;
-    if (!WatchedFiles::Read(helpers, a) || !WatchedFiles::Read(shader, b) || !WatchedFiles::Read(data, json))
+    readOf = nullptr;
+    std::string a, b, json, kindsJson;
+    if (!WatchedFiles::Read(helpers, a) || !WatchedFiles::Read(shader, b) || !WatchedFiles::Read(data, json) || !WatchedFiles::Read(made, kindsJson))
         why = "can't read the world look's files in " + dir;
     else if (const std::string wrong = looks.load(json); !wrong.empty()) why = "world_look.json: " + wrong;
-    else source = Defines() + "#define duo_grid duo_values[" + std::to_string(GridValue) + "].x\n" + a + "\n#line 1 1\n" + b + "\n";
+    else if (const std::string wrong = surfaces.load(kindsJson); !wrong.empty()) why = "surfaces.json: " + wrong;
+    else source = Defines() + surfaces.defines() + "#define duo_grid duo_values[" + std::to_string(GridValue) + "].x\n#define duo_marks duo_values[" + std::to_string(GridValue) + "].y\n" + a + "\n#line 1 1\n" + b + "\n";
     if (why.empty()) return;
     files.refused();
     if (why != before) std::fprintf(stderr, "Duotone: world effects: %s\n", why.c_str());
@@ -62,17 +67,12 @@ void IronWorld::readFiles(const std::string& dir)
 // Each zone's kind, from the ROM (docs/MAP_STUDIO.md): the zone headers (a/0/1/2 file 0, 48 bytes a
 // zone): field 1 the area, field 15 bits 5-9 the battle field (9 = a room); the areas (a/0/1/3, 10
 // bytes each): +6 1 = outdoors.
-void IronWorld::readZones(NDS* nds)
+void IronWorld::readZones(const u8* rom, u32 romLen)
 {
-    auto* cart = nds->NDSCartSlot.GetCart();
-    const u8* rom = cart ? cart->GetROM() : nullptr;
-    if (rom == zonesOf) return;
-    zonesOf = rom;
     kinds.clear();
-    if (!rom) return;
     u32 areasLen = 0, narcLen = 0, len = 0;
-    const u8* areas = PokeSprite::RomFile(rom, cart->GetROMLength(), "a/0/1/3", areasLen);
-    const u8* narc = PokeSprite::RomFile(rom, cart->GetROMLength(), "a/0/1/2", narcLen);
+    const u8* areas = PokeSprite::RomFile(rom, romLen, "a/0/1/3", areasLen);
+    const u8* narc = PokeSprite::RomFile(rom, romLen, "a/0/1/2", narcLen);
     const u8* zones = narc ? PokeSprite::NarcMemberAt(narc, narcLen, 0, len) : nullptr;
     if (!areas || !zones) return;
     for (u32 z = 0; z + 48 <= len; z += 48)
@@ -81,6 +81,24 @@ void IronWorld::readZones(NDS* nds)
         const u32 battleField = (zones[z + 30] | zones[z + 31] << 8) >> 5 & 31;
         const bool outdoors = area * 10 + 6 < areasLen && areas[area * 10 + 6] == 1;
         kinds.push_back(outdoors ? Outdoors : battleField == 9 ? Indoors : Cave);
+    }
+}
+
+// What the ROM says of the game's zones and pictures: once a game, and when the files changed.
+void IronWorld::readRom(NDS* nds)
+{
+    auto* cart = nds->NDSCartSlot.GetCart();
+    const u8* rom = cart ? cart->GetROM() : nullptr;
+    if (rom == readOf) return;
+    readOf = rom;
+    toldRenderer = nullptr;
+    readZones(rom, rom ? cart->GetROMLength() : 0);
+    surfaceKinds = {};
+    for (const char* archive : TextureSets)
+    {
+        u32 len = 0;
+        const u8* narc = PokeSprite::RomFile(rom, rom ? cart->GetROMLength() : 0, archive, len);
+        PokeSprite::EachNarcMember(narc, len, [&](int, const u8* set, u32 size) { surfaces.read(set, size, surfaceKinds); });
     }
 }
 
@@ -132,11 +150,12 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         checkIn = CheckEvery;
         readFiles(shaderDir);
     }
-    readZones(nds);
+    readRom(nds);
 
     if (&renderer != toldRenderer)   // (a new shader, or the renderer was replaced: a settings change)
     {
         renderer.SetWorldShader(source);
+        renderer.SetWorldSurfaces(surfaceKinds);
         toldRenderer = &renderer;
     }
     sinceDrawn = now.did.Drawn ? 0 : sinceDrawn + 1;
@@ -162,10 +181,14 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         now.season = askedSeason >= 0 ? Season(askedSeason) : season;
         const std::optional<DayClouds> clouds = looks.cloudsOf(now.season, dayNow(nds));
         now.cloudless = clouds && clouds->clear;
-        easeTo(looks.at(now.kind, now.zone, parts, now.weather, strong, clouds));
+        Values wanted = looks.at(now.kind, now.zone, parts, now.weather, strong, clouds);
+        for (const auto& [param, value] : askedLook)
+            for (int i = 0; i < Params()[param].size; i++) wanted[Params()[param].slot][Params()[param].at + i] = value[i];
+        easeTo(wanted);
 
-        look.On = grid || shown != Neutral();
+        look.On = grid || marks || shown != Neutral();
         look.Glow = Glows(shown);
+        look.Surfaces = marks || Moves(shown);
         const Sky sky = SkyAt(hours, minuteNow(nds));
         look.Sun = sky.up * std::min(Get(shown, "sun", "dark") / ShadowsUp, 1.0f);
         look.SunFall[0] = sky.side * Get(shown, "sun", "long");
@@ -177,6 +200,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
             for (int i = p.at; p.rate && i < p.at + p.size; i++)
                 look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] / 60.0f;
         look.Values[GridValue][0] = grid ? 1 : 0;
+        look.Values[GridValue][1] = marks ? 1 : 0;
     }
     now.on = look.On;
     now.sun = look.Sun;
@@ -206,6 +230,7 @@ QJsonObject IronWorld::state() const
     st["area"] = QString::fromStdString(looks.areaName(now.zone));
     st["part"] = Name(Part(now.part));
     st["weather"] = Name(now.weather);
+    st["surfaces"] = now.did.Surfaces;
     st["season"] = Name(now.season);
     st["cloudless"] = now.cloudless;
     st["sun"] = QJsonObject {{"up", now.sun}, {"fall", QJsonArray {now.fall[0], now.fall[1]}}, {"casters", now.did.Casters}, {"painted", now.did.Painted}};
@@ -248,5 +273,18 @@ std::string IronWorld::set(const QJsonObject& how)
     }
     if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
     if (how.contains("grid")) grid = how["grid"].toBool();
+    if (how.contains("marks")) marks = how["marks"].toBool();
+    if (how.contains("look"))
+    {
+        askedLook.clear();
+        const QJsonObject numbers = how["look"].toObject();
+        for (auto n = numbers.begin(); n != numbers.end(); ++n)
+        {
+            const int param = ParamNamed(n.key().toStdString());
+            const QJsonArray given = n.value().isArray() ? n.value().toArray() : QJsonArray {n.value()};
+            if (param < 0 || given.size() != Params()[param].size) return "look: " + n.key().toStdString() + ": no such number, or not that many";
+            for (int i = 0; i < given.size(); i++) askedLook[param][i] = float(given[i].toDouble());
+        }
+    }
     return "";
 }
