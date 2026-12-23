@@ -117,7 +117,7 @@ const std::vector<Param>& Params()
 
 namespace
 {
-const Param* Find(const std::string& group, const std::string& key)
+const Param* ParamOf(const std::string& group, const std::string& key)
 {
     for (const Param& p : Params()) if (group == p.group && key == p.key) return &p;
     return nullptr;
@@ -126,12 +126,12 @@ const Param* Find(const std::string& group, const std::string& key)
 // A day's clouds over the look's own.
 void Lay(const DayClouds& day, Values& to)
 {
-    const auto number = [&](const char* key) -> float& { const Param& p = *Find("clouds", key); return to[p.slot][p.at]; };
+    const auto number = [&](const char* key) -> float& { const Param& p = *ParamOf("clouds", key); return to[p.slot][p.at]; };
     if (day.clear) number("dark") = 0;
     number("size") = day.size;
     number("cover") = day.cover;
     number("soft") = day.soft;
-    const Param& wind = *Find("clouds", "wind");
+    const Param& wind = *ParamOf("clouds", "wind");
     for (int i = 0; i < wind.size; i++) to[wind.slot][wind.at + i] *= day.wind;
 }
 
@@ -140,7 +140,7 @@ void CopyClouds(const Values& from, Values& to)
 {
     for (const char* key : {"size", "cover", "soft", "wind", "shade"})
     {
-        const Param& p = *Find("clouds", key);
+        const Param& p = *ParamOf("clouds", key);
         for (int i = p.at; i < p.at + p.size; i++) to[p.slot][i] = from[p.slot][i];
     }
 }
@@ -156,14 +156,15 @@ Values Neutral()
 
 float Get(const Values& v, const char* group, const char* key, int at)
 {
-    const Param* p = Find(group, key);
-    return p ? v[p->slot][p->at + at] : 0;
+    const Param* p = ParamOf(group, key);
+    if (!p) return 0;
+    return v[p->slot][p->at + at];
 }
 
 void Ease(Values& shown, const Values& wanted, float by)
 {
-    static const Param& size = *Find("clouds", "size");
-    static const Param& dark = *Find("clouds", "dark");
+    static const Param& size = *ParamOf("clouds", "size");
+    static const Param& dark = *ParamOf("clouds", "dark");
     Values to = wanted;
     const float shownDark = shown[dark.slot][dark.at];
     if (shown[size.slot][size.at] != wanted[size.slot][size.at])

@@ -55,6 +55,7 @@ public:
 private:
     Paint Dark(u32 texParam, u32 texPalette, u32 alpha);
     bool Card(const GPU3D::SentPolygon& p);
+    u32 Index(u32 at, u32 texel, u32 bits) const;
     bool CutOut(u32 texParam) const;
     void FindFeet(const std::vector<GPU3D::SentPolygon>& sent);
     float FootOf(const WorldVec* at, u32 count) const;

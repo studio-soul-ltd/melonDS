@@ -115,7 +115,9 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     now = Now();
     now.did = renderer.GetWorldStatus();
     const Strength strong = strength;
-    if (strong == Off || !renderer.Accelerated)   // (the software renderer draws none) nothing is read, asked or copied; all of it is there again a frame after it's on
+    // Off, or the software renderer (it draws none): nothing is read, asked or copied; all of it is
+    // there again a frame after it's on
+    if (strong == Off || !renderer.Accelerated)
     {
         nds->GPU.GPU3D.IronCameraAddr = 0;
         nds->GPU.GPU3D.IronKeepSent = false;

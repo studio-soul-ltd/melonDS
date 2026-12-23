@@ -20,9 +20,9 @@
 #define GPU3D_H
 
 #include <array>
-#include <vector>
 #include <string>
 #include <memory>
+#include <vector>
 
 #include "Savestate.h"
 #include "FIFO.h"

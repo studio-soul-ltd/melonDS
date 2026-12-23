@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "GPU.h"
 
@@ -33,6 +34,7 @@ constexpr float Tile = 16;
 enum TextureFormat { NoTexture = 0, A3I5 = 1, I2 = 2, I4 = 3, I8 = 4, Compressed = 5, A5I3 = 6, Direct = 7 };
 
 int Format(u32 texParam) { return texParam >> 26 & 7; }
+u32 IndexBits(int format) { return format == I2 ? 2 : format == I4 ? 4 : 8; }     // (the formats of plain indices)
 u32 Alpha(u32 attr) { return attr >> 16 & 0x1F; }
 bool SeeThrough(u32 attr, u32 texParam)
 {
@@ -57,19 +59,25 @@ void SunCasters::Begin(const GPU& gpu, const GPU3D::Scene& scene)
     CutPictures.clear();
 }
 
+// A texel's palette index in a picture at `at`, `bits` a texel.
+u32 SunCasters::Index(u32 at, u32 texel, u32 bits) const
+{
+    const u32 bit = texel * bits;
+    return From->ReadVRAM_Texture<u8>(at + bit / 8) >> bit % 8 & ((1 << bits) - 1);
+}
+
 // How much of a picture is cut out, by every second texel each way.
 bool SunCasters::CutOut(u32 texParam) const
 {
     const int format = Format(texParam);
     if ((format != I2 && format != I4 && format != I8) || !(texParam >> 29 & 1)) return false;
     const u32 width = 8 << (texParam >> 20 & 7), height = 8 << (texParam >> 23 & 7), at = (texParam & 0xFFFF) << 3;
-    const u32 bits = format == I2 ? 2 : format == I4 ? 4 : 8;
+    const u32 bits = IndexBits(format);
     u32 cut = 0;
     for (u32 y = 0; y < height; y += 2)
         for (u32 x = 0; x < width; x += 2)
         {
-            const u32 bit = (y * width + x) * bits;
-            cut += (From->ReadVRAM_Texture<u8>(at + bit / 8) >> bit % 8 & ((1 << bits) - 1)) == 0;
+            cut += Index(at, y * width + x, bits) == 0;
         }
     return cut * 4 >= width * height * CutLeast;
 }
@@ -139,7 +147,7 @@ SunCasters::Paint SunCasters::Dark(u32 texParam, u32 texPalette, u32 alpha)
             else if (format == A5I3) { const u8 t = From->ReadVRAM_Texture<u8>(at + n); index = t & 7; a = (t >> 3) / 31.0f; }
             else
             {
-                index = format == I2 ? From->ReadVRAM_Texture<u8>(at + n / 4) >> (n % 4 * 2) & 3 : format == I4 ? From->ReadVRAM_Texture<u8>(at + n / 2) >> (n % 2 * 4) & 15 : From->ReadVRAM_Texture<u8>(at + n);
+                index = Index(at, n, IndexBits(format));
                 a = index || !firstClear ? 1.0f : 0.0f;
             }
             a *= alpha / 31.0f;
@@ -184,8 +192,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
 
         WorldVec at[4];
-        bool card = false;
-        float shades = 0;
+        float shades = std::numeric_limits<float>::max();
         for (u32 i = 0; i < p.NumVertices; i++) at[i] = View.Of(p.Position[i]);
         if (std::abs(Dot(Unit(Cross(at[1] - at[0], at[2] - at[0])), View.Back)) > FacesCamera)
         {
@@ -193,12 +200,10 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
             for (u32 i = 1; i < p.NumVertices; i++) if (at[i].y < feet.y) feet = at[i];
             for (u32 i = 0; i < p.NumVertices; i++) at[i] = {at[i].x, feet.y - FeetUp + Dot(at[i] - feet, View.Up), feet.z - FeetUp};
         }
-        else if (Card(p))
-        {
-            shades = FootOf(at, p.NumVertices) + OverFoot;
-            card = true;
-        }
-        const auto corner = [&](int i) { return Corner {at[i], card ? std::min(at[i].y, shades) : at[i].y, p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette}; };
+        else if (Card(p)) shades = FootOf(at, p.NumVertices) + OverFoot;
+        const auto corner = [&](int i) {
+            return Corner {at[i], std::min(at[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette};
+        };
         for (int second = 1; second + 1 < int(p.NumVertices); second++)
         {
             Corners.push_back(corner(0));
