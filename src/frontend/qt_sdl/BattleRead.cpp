@@ -86,16 +86,23 @@ bool BattlePanel::locate(NDS* nds)
         ram.rec0 = FindRecords(nds, chooserAddr, ram.engineMons);
         // a tag or link battle can lay the records out differently: our first Pokemon from the
         // battle code's mailbox will do (the active Pokemon come from there too)
-        // (only a real UI slot: not the battle code's own copy of the handler address, ov167
-        // 0x21998c0-0x21db000, and with a small sub-state after it)
-        if (!ram.rec0 && ram.mbPokeCon && !(s >= 0x021998C0 && s < 0x021DB000) && Rd32(nds, s + 4) < 32)
+        // (only a real UI slot: not the battle code's own copy of the handler address, and with a
+        // small sub-state after it)
+        if (!ram.rec0 && ram.mbPokeCon && !BattleCode(s) && Rd32(nds, s + 4) < 32)
         {
             u32 p = mailboxFront(nds, ram.mbMyClient, 0);
             if (p) ram.rec0 = p + RecStartFromSpecies;
         }
         return ram.rec0 != 0;
     };
-    ram.slot = 0;
+    // The records can be unreadable for a moment in the middle of a turn while the screen is still
+    // there: keep it (its handler is still the battle code's) and find the records again. The scan
+    // below only knows the menus' handlers, not the ones that run a turn, so a screen dropped in a
+    // turn came back only with the next menu; when the game asked for a replacement first, our
+    // Pokemon panel never opened and the battle stood still (Marlon, Hugh at Victory Road: a
+    // Pokemon that faints after it won experience in the same turn; 2026-12-23)
+    if (ram.slot && BattleCode(Rd32(nds, ram.slot))) { if (valid(ram.slot)) return true; }
+    else ram.slot = 0;
     ram.rec0 = 0;
 
     if (ram.scanCooldown-- > 0) return false;
