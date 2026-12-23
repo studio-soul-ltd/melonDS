@@ -16,6 +16,8 @@
 #ifndef SHELLSCREENS_H
 #define SHELLSCREENS_H
 
+#include <type_traits>
+
 #include "AppScreen.h"
 
 class TextUI;
@@ -172,6 +174,7 @@ public:
     CatchCardScreen(CaughtScreen& caught, TextUI& text) : caught(caught), text(text) {}
     const char* name() const override { return "catch_card"; }
     bool visible() const override;
+    bool comesAfterMessages() const override { return true; }
     bool covers() const override { return true; }
     bool takesEveryTap() const override { return true; }
     bool hidesControls(const AppView&) const override { return true; }   // touch / the controller
@@ -206,6 +209,7 @@ public:
     bool covers() const override { return true; }
     bool takesEveryTap() const override { return true; }
     bool hidesControls(const AppView&) const override { return true; }   // touch / the controller
+    bool comesAfterMessages() const override { return std::is_same_v<Page, TeamPreview>; }   // (the new-game page follows none)
     melonDS::u32 version() const override { return page.version(); }
     void paint(QPainter& p, const AppView& v) override { page.paint(p, v.winW, v.winH, v.asWindow()); }
     bool press(QPoint at) override { page.press(at.x(), at.y()); return true; }

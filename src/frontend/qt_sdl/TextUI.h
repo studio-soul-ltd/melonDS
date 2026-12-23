@@ -124,6 +124,7 @@ public:
     // live) and the names typed there (not a Pokemon's nickname); AppShell gives them one area
     bool introStage();
     bool tapAnywhere();                   // A when a message is waiting (no menu, shop or bag up)
+    bool messageAt(int x, int y);         // (x, y) is on the box of such a message: click() takes it as A
     QString dialogue();                   // the message(s) on the screen now as plain text (the event editor's debug mode)
     QStringList menuRows();               // the menu's rows now (choices, Yes / No)
     // the field popups (FieldPopups.h): Yes / No, lists, the item card, the Pocket note in the

@@ -316,6 +316,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!onMap) { settingsPage.close(); coopPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
+    msgTaps.frame();
     // the facts every screen reads (GameFacts), from the same read and at the same moment as the
     // battle's snapshot, so the two always agree
     facts.inBattle = s.inBattle;
@@ -565,6 +566,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    noteAfterMessages();   // (what this frame brought up)
 }
 
 void AppShell::noteScreenFacts()
@@ -1111,6 +1113,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         sc["page_open"] = settingsPage.creditsShown();
         o["sprite_credits"] = sc;
     }
+    o["message_tap_guard"] = messageTapNow();
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
     {
@@ -1409,7 +1412,10 @@ bool AppShell::wantsPoint(int x, int y)
 bool AppShell::tapAnywhere()
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    return walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
+    const bool taken = walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
+    if (taken) msgTaps.tapped();
+    else msgTaps.tappedOn();
+    return taken;
 }
 
 bool AppShell::turbo()
@@ -2151,9 +2157,22 @@ AppShell::Walked AppShell::walk(Ask ask, bool askHidden) const
     return {};
 }
 
+// The screens that come up by themselves after a message (AppScreen::comesAfterMessages): one that
+// wasn't up the last time has just come up
+void AppShell::noteAfterMessages()
+{
+    std::vector<AppScreen*> up;
+    for (AppScreen* s : screens)
+        if (s->comesAfterMessages() && s->visible()) up.push_back(s);
+    for (AppScreen* s : up)
+        if (std::find(afterMessages.begin(), afterMessages.end(), s) == afterMessages.end()) msgTaps.cameUp();
+    afterMessages = std::move(up);
+}
+
 AppShell::WalkEnd AppShell::pressScreens(QPoint at)
 {
-    const Walked w = walk([&](AppScreen& s) { return s.press(at); });
+    noteAfterMessages();   // (one may have come up since the last frame's end)
+    const Walked w = walk([&](AppScreen& s) { return (s.comesAfterMessages() && msgTaps.meantForMessage()) || s.press(at); });
     if (w.end == WalkEnd::Taken)
     {
         pressOwner = w.by;

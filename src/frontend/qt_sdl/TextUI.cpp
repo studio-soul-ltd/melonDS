@@ -1304,6 +1304,13 @@ bool TextUI::tapAnywhere()
     return true;
 }
 
+bool TextUI::messageAt(int x, int y)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    if (state.messages.empty() || state.menu.valid || state.shopList.valid || state.bag.valid || state.naming.valid) return false;
+    return std::any_of(messageRects.begin(), messageRects.end(), [&](const QRectF& r) { return r.contains(x, y); });
+}
+
 bool TextUI::cardStandsIn() const
 {
     for (const Message& m : state.messages) if (m.cardHidden) return true;

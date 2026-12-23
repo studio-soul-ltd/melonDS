@@ -1363,10 +1363,8 @@ bool BattlePanel::hintExpired()
 // The lock held: this frame's snapshot becomes the GUI's
 void BattlePanel::store(const State& s)
 {
+    if (state.mode == Hidden && s.mode == Actions) host.messageTaps().cameUp();   // (a tap on the last message never picks Fight)
     state = s;
-    // frames since a battle message was last up with the panel hidden (click: a tap that started
-    // on a message never picks from the action menu that replaces it)
-    sinceMessage = (s.inBattle || s.battleLoaded) && s.mode == Hidden && s.showMessage ? 0 : std::min(sinceMessage + 1, 1 << 20);
 }
 
 // The lock held: the level-up card (LevelUpCard.h): our party's levels, the game's box hidden
@@ -1385,7 +1383,7 @@ void BattlePanel::sideOutside(const State& s)
     if (s.inBattle && sideFits())
         for (BattleSide* side : sides)
             if (side->wantsSide()) { want = side; break; }
-    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; sideOpen(Side::Outside, want); }
+    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; host.messageTaps().cameUp(); sideOpen(Side::Outside, want); }
     else if (!want && sidePanel == Side::Outside) { sidePanel = Side::None; sideFrom = nullptr; host.redraw(); }
 }
 

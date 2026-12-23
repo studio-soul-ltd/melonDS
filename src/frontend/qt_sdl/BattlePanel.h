@@ -567,12 +567,6 @@ private:
     bool tapAOnMessage = false;
     melonDS::u32 tapAMsg = 0;            // the message's hash when tapped (MessageHash)
     void pressTapA(bool onMessage);      // (the mutex held)
-    int sinceMessage = 1 << 20;          // emulated frames since a battle message was up (panel hidden)
-    std::chrono::steady_clock::time_point msgTapAt;   // the last tap taken as A on a message (real time: input)
-    // a tap on the action menu this soon after a message, while tapping through messages (the
-    // last message tap < TapStreakMs ago): meant for the message, not for Fight
-    static constexpr int TapAfterMessageFrames = 12;   // (~0.2 s)
-    static constexpr int TapStreakMs = 700;
     static melonDS::u32 MessageHash(const State& s);
     QPoint battleOff;                    // where the battle UI was painted (safe area offset)
     void paintBattleBackdrop(QPainter& p, const QRectF& r);   // upright battles: the battle area
