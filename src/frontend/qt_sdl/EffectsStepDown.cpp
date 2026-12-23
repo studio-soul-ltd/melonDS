@@ -13,6 +13,8 @@ namespace
 constexpr const char* Setting = "Duotone.WorldEffects";
 constexpr const char* TooSlow = "Duotone.WorldEffectsTooSlow";
 
+constexpr int LookEvery = 60;   // frames
+
 const char* Name(Phase p)
 {
     if (p == Phase::Watching) return "watching";
@@ -59,17 +61,24 @@ void EffectsStepDown::frame(double now, EffectsWatch::Reading r)
 bool EffectsStepDown::act(Config::Table& cfg)
 {
     if (chosen.exchange(false)) watch.reset();
-    if (!watch || watch->phase() == acted) return false;
+    if (!watch) return false;
+    if (--lookIn < 0)
+    {
+        // (another window of the app was first: with a choice, or with what this one would find out)
+        lookIn = LookEvery;
+        if (cfg.GetInt(Setting) != NotChosen) { watch.reset(); return false; }
+        if (cfg.GetBool(TooSlow)) { watch->giveUp(); acted = Phase::TooMuch; }
+    }
+    if (watch->phase() == acted) return false;
     acted = watch->phase();
     const EffectsWatch::Usual with = watch->with(), without = watch->without();
     if (acted == Phase::Watching) std::fprintf(stderr, "Duotone: world effects: the trial was broken off, on again\n");
     if (acted == Phase::Trial) std::fprintf(stderr, "Duotone: world effects: %.1f ms a frame, %.1f of it theirs: off for a trial\n", with.took * 1000, with.effects * 1000);
     if (acted == Phase::Kept) std::fprintf(stderr, "Duotone: world effects: %.1f ms a frame with them, %.1f without: they stay (0: not tried to the end)\n", with.took * 1000, without.took * 1000);
-    if (!watch->effectsOff()) return false;
-    // (another window of the app was first: with a choice, or with what this one is finding out)
+    if (acted != Phase::TooMuch) return false;
+    // (the other window, in the last second)
     if (cfg.GetInt(Setting) != NotChosen) { watch.reset(); return false; }
-    if (cfg.GetBool(TooSlow)) { watch->giveUp(); acted = Phase::TooMuch; return false; }
-    if (acted == Phase::Trial) return false;
+    if (cfg.GetBool(TooSlow)) return false;
     cfg.SetBool(TooSlow, true);
     std::fprintf(stderr, "Duotone: world effects: %.1f ms a frame with them, %.1f without: too much for this computer, off\n", with.took * 1000, without.took * 1000);
     return true;

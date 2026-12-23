@@ -1194,6 +1194,7 @@ void MainWindow::onFocusOut()
 // Duotone: a game in the back, or on a slow display, isn't slow because of the world effects (EffectsStepDown.h)
 void MainWindow::tellInFront(bool front)
 {
+    if (!emuInstance) return;       // (the window is closing)
     // (moved to another display: its rate. The native window is there once the window was shown)
     if (QWindow* w = windowHandle())
         connect(w, &QWindow::screenChanged, this, &MainWindow::onDisplayChanged, Qt::UniqueConnection);

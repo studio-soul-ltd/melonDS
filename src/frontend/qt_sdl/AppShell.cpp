@@ -86,12 +86,16 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
     playerFree = false;
-    if (inst && effectsStepDown.act(inst->getGlobalConfig()))
+    if (inst)
     {
-        // the world effects are too much for this computer: off, and said once (EffectsStepDown.h)
-        textUI.popups().appNote(EffectsStepDown::NoteTitle(), EffectsStepDown::NoteLine());
-        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
-        stateVersion++;
+        std::lock_guard<ShellMutex> lock(mutex);    // (a click writes the config and stateVersion under it)
+        if (effectsStepDown.act(inst->getGlobalConfig()))
+        {
+            // the world effects are too much for this computer: off, and said once (EffectsStepDown.h)
+            textUI.popups().appNote(EffectsStepDown::NoteTitle(), EffectsStepDown::NoteLine());
+            QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+            stateVersion++;
+        }
     }
     world.setTimed(effectsStepDown.watching());
     world.setHeld(effectsStepDown.held());

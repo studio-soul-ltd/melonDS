@@ -43,7 +43,8 @@ public:
     // The end of a frame, after the wait for the next one's time (`now`, s). This fills in `r.took` and
     // `r.front`, `r.refresh`.
     void frame(double now, EffectsWatch::Reading r);
-    // Once a frame, what was decided since. True: they are off for good, now remembered, and the note is due.
+    // Once a frame, what was decided since, and about once a second what another window of the app wrote
+    // to the config. True: they are off for good, now remembered, and the note is due.
     bool act(Config::Table& cfg);
 
     // The app came to the front or left it; its display's refreshes a second (0: not known). Any thread.
@@ -60,6 +61,7 @@ public:
 
 private:
     std::optional<EffectsWatch> watch;      // (none: chosen, or off when the game was loaded)
+    int lookIn = 0;                         // frames until act() reads the config again
     EffectsWatch::Phase acted = EffectsWatch::Phase::Watching;  // the last phase act() saw
     double lastEnd = -1;                    // when the frame before ended, s
     std::atomic<bool> chosen {false};       // choose() was called: act() lets the watch go

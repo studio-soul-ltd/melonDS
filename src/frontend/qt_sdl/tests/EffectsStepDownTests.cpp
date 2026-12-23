@@ -68,7 +68,7 @@ struct App
 
     App() { down.begin(g_cfg); }
     // `seconds` of 25 ms frames with 8 ms of effects, `without` ms ones while they are off
-    void play(double seconds, double without, bool free = true)
+    void play(double seconds, double without, bool free = true, int vsync = 0)
     {
         for (const double end = clock + seconds; clock < end;)
         {
@@ -76,6 +76,7 @@ struct App
             EffectsWatch::Reading r;
             r.graphicsMs = 8;
             r.free = free;
+            r.vsync = vsync;
             r.drawn = !down.held();
             down.frame(clock, r);
             notes += down.act(g_cfg);
@@ -138,9 +139,39 @@ void windows()
     first.play(60, 17);
     second.play(60, 17);
     check(first.notes == 1 && second.notes == 0 && second.down.held(), "a second window finds the same: off, not said again");
+
+    player(NotChosen);
+    App later;
+    later.play(1, 17);
+    g_cfg.SetBool("Duotone.WorldEffectsTooSlow", true);
+    later.play(2, 17, false);
+    check(later.down.held() && later.notes == 0, "... at the latest a second or so after, slow itself or not");
     g_cfg.SetInt("Duotone.WorldEffects", Strong);
+    later.play(2, 17, false);
+    check(!later.down.held(), "... and lets go when the first one's player chooses");
     third.play(60, 17);
     check(!third.down.held() && !third.down.watching() && third.notes == 0, "a choice made in the first: this one lets go");
+}
+
+// What the window tells reaches the watch.
+void told()
+{
+    player(NotChosen);
+    App back;
+    back.down.inFront(false, 60);
+    back.play(60, 17);
+    check(back.down.watching() && !stored(), "the app in the back: nothing counts");
+    back.down.inFront(true, 60);
+    back.play(42, 17);
+    check(back.down.held(), "... in front again: it does");
+
+    App slowDisplay, same;
+    slowDisplay.down.inFront(true, 40);
+    slowDisplay.play(60, 17, true, 1);
+    check(slowDisplay.down.watching() && !slowDisplay.down.held(), "a 40 Hz display with vsync: 25 ms is all it can");
+    same.down.inFront(true, 60);
+    same.play(42, 17, true, 1);
+    check(same.down.held(), "... a 60 Hz one: too slow");
 }
 
 // The setting is clicked (the GUI's thread) while frames end (the emulator's).
@@ -173,6 +204,7 @@ int main()
     outcomes();
     choices();
     windows();
+    told();
     clicked();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

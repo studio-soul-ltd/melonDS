@@ -54,6 +54,7 @@ struct Play
         for (double t = 0; t < seconds;)
         {
             const double ms = watch.effectsOff() ? c.without : c.with;
+            if (ms <= 0) { check(false, "a computer's frame takes time"); return -1; }
             frame(ms, c.effects, counts);
             t += ms / 1000;
             if (watch.phase() != was) return t;
@@ -169,14 +170,14 @@ void trials()
 
     // The quickest of the last ten seconds is what the trial is held against.
     Play uneven;
-    uneven.go(31, {30, 8, 0});
-    uneven.go(4.2, {20, 8, 0});
-    uneven.go(60, {30, 8, 0});
-    check(uneven.watch.phase() == Phase::Trial && uneven.after(60, {0, 0, 19}) == Phase::Kept, "a computer now busier, now less: the quick stretch counts");
+    uneven.go(31, {30, 8, 22});
+    uneven.go(4.2, {20, 8, 19});
+    uneven.go(60, {30, 8, 22});
+    check(uneven.watch.phase() == Phase::Trial && uneven.after(60, {30, 8, 19}) == Phase::Kept, "a computer now busier, now less: the quick stretch counts");
     Play before;
-    before.go(16, {20, 8, 0});
-    before.go(60, {30, 8, 0});
-    check(before.watch.phase() == Phase::Trial && before.after(60, {0, 0, 22}) == Phase::TooMuch, "... but not one from half a minute before");
+    before.go(16, {20, 8, 19});
+    before.go(60, {30, 8, 22});
+    check(before.watch.phase() == Phase::Trial && before.after(60, {30, 8, 22}) == Phase::TooMuch, "... but not one from half a minute before");
 }
 
 void trialsBrokenOff()
