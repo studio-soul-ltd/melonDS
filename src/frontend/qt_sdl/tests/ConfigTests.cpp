@@ -44,6 +44,7 @@
 #include "toml/toml.hpp"
 #include "Config.h"
 #include "Platform.h"
+#include "SettingsFile.h"
 
 namespace Config { extern toml::value RootTable; }
 
@@ -106,8 +107,8 @@ static void Write(const char* name, const QByteArray& text)
 // The saved file is whole: TOML with the test's settings in it
 static bool FileIsWhole()
 {
-    try { return toml::parse_str(Read("melonDS.toml").toStdString()).contains("Test"); }
-    catch (const std::exception&) { return false; }
+    toml::value saved;
+    return SettingsFile::Parse(Read("melonDS.toml"), saved) && saved.contains("Test");
 }
 
 static int64_t Volume() { return Config::GetGlobalTable().GetInt("Test.Volume"); }
@@ -439,9 +440,10 @@ static void ThreadsEachSaveTheirChange()
                 Config::Save();
             });
         for (std::thread& t : threads) t.join();
-        const toml::value saved = toml::parse_str(Read("melonDS.toml").toStdString());
+        toml::value saved;
+        const bool whole = SettingsFile::Parse(Read("melonDS.toml"), saved);
         for (int i = 0; i < Threads; i++)
-            if (saved.at("Own").at("K" + std::to_string(i)).as_integer() != round) lost++;
+            if (!whole || toml::find_or(saved, "Own", "K" + std::to_string(i), -1) != round) lost++;
     }
     Check(lost == 0, "threads that each save: " + std::to_string(lost) + " changes not in the file");
 }
