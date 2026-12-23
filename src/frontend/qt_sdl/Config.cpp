@@ -58,6 +58,7 @@ DefaultList<int> DefaultInts =
     // UnmuteVolume (its unmute restores that)
     {"Duotone.MasterVolume", 50},
     {"Duotone.UnmuteVolume", 50},
+    {"Duotone.WorldEffects", 0},   // Duotone: light and weather on the map: 0 off, 1 subtle, 2 strong (Settings page, Video; IronWorld.h)
     {"Duotone.HpBoxSize", 0},   // Duotone: the battle's HP boxes: 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large (Settings page, Game)
     {"Duotone.MusicVolume", 100},
     {"Duotone.EffectsVolume", 100},

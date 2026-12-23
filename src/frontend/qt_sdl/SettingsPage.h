@@ -6,7 +6,10 @@
       Audio  Master / Music / Sound effects volume, 0-100% in steps of 10 (global config
              Duotone.MasterVolume / MusicVolume / EffectsVolume; EmuInstance::ironVol*: the music is
              ours, IronMusic, and the game's own output is its effects and cries, so each has a knob)
-      Video  renderer, internal resolution, polygon splitting, fast-forward speed, VSync (PC)
+      Video  renderer, internal resolution, polygon splitting, fast-forward speed, VSync (PC), battle
+             effects, the selection's two, place banners
+             World effects (Duotone.WorldEffects: 0 off (the default), 1 subtle, 2 strong; IronWorld.h;
+             OpenGL only)
       Game   Skip the title (Duotone.SkipTitle: off = the emulator holds L + R while the game starts,
              which src/code/save/quick_continue.cpp reads as "show the title", and no quick start)
              Targets next to the circle (Duotone.TargetsByCircle, default off: the battle's targets
@@ -63,6 +66,9 @@ public:
 #else
     static constexpr int FxRow = 5;
 #endif
+    static constexpr int WorldRow = FxRow + 4;   // Video: "World effects", the last (after Battle effects, the selection's two, place banners)
+    static constexpr const char* WorldNames[] = {"Off", "Subtle", "Strong"};   // DRAFT wording (WorldLooks::Strength)
+    static constexpr int WorldChoices = 3;
 #ifdef IRON_RELEASE
     static constexpr int MoreRows = 3;   // More: Debug report, Save battle log, Credits
 #else
@@ -76,9 +82,9 @@ public:
 #endif
     // Game: "Show the pick-four tutorial again", then (developers) "Battles on the engine", the last
     static constexpr int GamePickLessonRow = 6, GameEngineRow = 7;
-    // the most rows a tab has (rowCount()): Video's FxRow + 4, Controls' ControlsTouchRow + 2 on a
+    // the most rows a tab has (rowCount()): Video's WorldRow + 1, Controls' ControlsTouchRow + 2 on a
     // phone layout, More's MoreRows, Game's GameEngineRow + 1. hits.rows' size
-    static constexpr int MaxRows = std::max({FxRow + 4, ControlsTouchRow + 2, MoreRows, GameEngineRow + 1});
+    static constexpr int MaxRows = std::max({WorldRow + 1, ControlsTouchRow + 2, MoreRows, GameEngineRow + 1});
 
     // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
     std::function<void(int tab, int row, int dir)> change;

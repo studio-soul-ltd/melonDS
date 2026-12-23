@@ -185,6 +185,19 @@ void GPU3D::ResetRenderingState() noexcept
     RenderClearAttr2 = 0x00007FFF;
 }
 
+// Duotone: the camera and the projection of the picture just swapped in (GPU3D.h Scene).
+void GPU3D::IronLatchScene() noexcept
+{
+    Scene next;
+    if (IronCameraAddr)
+        memcpy(&next.Camera, &NDS.MainRAM[IronCameraAddr & NDS.MainRAMMask & ~3u], sizeof(SceneCamera));
+    next.Ours = IronCameraAddr && IronFirstProjectionSeen && next.Camera.Count != IronScene.Camera.Count;
+    memcpy(next.Projection, IronFirstProjection, sizeof(next.Projection));
+    next.WBuffer = RenderNumPolygons && RenderPolygonRAM[0]->WBuffer;
+    IronScene = next;
+    IronFirstProjectionSeen = false;
+}
+
 void GPU3D::IronResetStats() noexcept
 {
     IronRejected = 0;
@@ -198,6 +211,8 @@ void GPU3D::IronResetStats() noexcept
 void GPU3D::Reset() noexcept
 {
     IronResetStats();   // (Duotone: the frame budget's counts, IronFrameStats)
+    IronScene = {};      // (Duotone: the picture's camera, and its projection so far)
+    IronFirstProjectionSeen = false;
     CmdFIFO.Clear();
     CmdPIPE.Clear();
 
@@ -519,6 +534,7 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     {
         ClipMatrixDirty = true;
         UpdateClipMatrix();
+        IronScene = {};   // (Duotone: not saved: the loaded picture has no camera until the game's next swap)
 
         CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
         CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
@@ -1350,6 +1366,13 @@ void GPU3D::SubmitPolygon() noexcept
     if (poly->Translucent) poly->SortKey |= 0x10000;
 
     poly->WBuffer = (FlushAttributes & 0x2);
+
+    // (Duotone: the frame's first perspective projection: Scene)
+    if (!IronFirstProjectionSeen && ProjMatrix[11] != 0 && ProjMatrix[15] == 0)
+    {
+        memcpy(IronFirstProjection, ProjMatrix, sizeof(IronFirstProjection));
+        IronFirstProjectionSeen = true;
+    }
 
     for (int i = 0; i < nverts; i++)
     {
@@ -2550,6 +2573,7 @@ void GPU3D::VBlank() noexcept
                     RenderNumPolygons = o;
                 }
                 RenderFrameIdentical = false;
+                IronLatchScene();
             }
             else
             {

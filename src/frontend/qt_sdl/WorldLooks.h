@@ -1,0 +1,93 @@
+/*
+    Duotone: the world effects' looks (GPL-3.0, same as melonDS): the numbers the world shader
+    draws the game's map with, by area, time of day and weather, from Duotone's
+    shaders/world_look.json (docs/WORLD_EFFECTS.md says how to write one). Pure: a file's text in, a
+    look out; what the game shows now is IronWorld's to read.
+
+    The file: {"kinds": {"outdoors": LAYERS, "cave": LAYERS, "indoors": LAYERS},
+               "areas": [{"name", "zones": [427, ...], LAYERS ...}, ...]}
+    LAYERS: "all", then the part of the day ("morning", "day", "evening", "night", "late_night"),
+    then the weather ("clear", "rain", "snow", "sand", "mist"), each a set of numbers over the ones
+    before; a kind's layers first, then those of the first area naming the zone. A number: one, or
+    [subtle, strong]; a colour "#rrggbb", or ["#...", "#..."]; an [r, g, b] tint, or two of them.
+    What nothing names keeps its neutral value: the DS's own picture.
+*/
+#ifndef WORLDLOOKS_H
+#define WORLDLOOKS_H
+
+#include <array>
+#include <map>
+#include <string>
+#include <vector>
+
+#include <QJsonObject>
+
+namespace WorldLooks
+{
+enum Kind { Outdoors, Cave, Indoors, Kinds };
+enum Part { Morning, Day, Evening, Night, LateNight, Parts };   // the game's numbers (docs/GAME_FACTS.md "Time of day")
+enum Weather { Clear, Rain, Snow, Sand, Mist, Weathers };
+enum Strength { Off, Subtle, Strong };                          // the setting (Duotone.WorldEffects)
+
+const char* Name(Kind k);
+const char* Name(Part p);
+const char* Name(Weather w);
+
+// FieldWeather's number (the IRONEFFX mailbox's `weather`) as one of ours.
+Weather OfField(int fieldWeather);
+
+// One number (or colour) of a look. The shader sees it as duo_<group>_<key> (Defines).
+struct Param
+{
+    const char* group;
+    const char* key;
+    int slot, at, size;             // Values[slot][at ..< at + size]
+    std::array<float, 3> neutral;   // the DS's own picture
+};
+const std::vector<Param>& Params();
+constexpr int Slots = 24;           // (melonDS::WorldLook::MaxValues)
+using Values = std::array<std::array<float, 4>, Slots>;
+
+Values Neutral();
+// `#define duo_grade_exposure duo_values[0].x` ... for the shader.
+std::string Defines();
+
+// The five parts of the day, weighed: how much of each it is at a minute of the day. `hours`: the
+// game's table for the season (24 parts). Whole, but for the quarter hour round a change, where one
+// goes over into the next.
+using PartWeights = std::array<float, Parts>;
+PartWeights PartsAt(const std::array<int, 24>& hours, int minute);
+
+class Looks
+{
+public:
+    // The file's text. "" = fine; else what is wrong with it (nothing is changed then).
+    std::string load(const std::string& json);
+    // A place's look. Neutral (== Neutral()) = nothing to draw.
+    Values at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength) const;
+    // The area's name for `zone` ("" none), for the control state.
+    std::string areaName(int zone) const;
+
+private:
+    // one layer's numbers: the param, its value at each strength
+    struct Setting { int param; std::array<std::array<float, 3>, 2> value; };
+    using Layer = std::vector<Setting>;
+    struct Layers
+    {
+        Layer all;
+        std::array<Layer, Parts> part;
+        std::array<Layer, Weathers> weather;
+    };
+    struct Area { std::string name; Layers layers; };
+
+    static std::string readLayers(const QJsonObject& from, const std::string& where, Layers& out);
+    static std::string readLayer(const QJsonObject& from, const std::string& where, Layer& out);
+    static void apply(const Layer& layer, int strength, Values& to);
+
+    std::array<Layers, Kinds> kinds;
+    std::vector<Area> areas;
+    std::map<int, int> areaOf;      // zone -> areas' index
+};
+}
+
+#endif

@@ -363,9 +363,54 @@ public:
         return IronHistoryCount ? IronHistory[(IronHistoryNext + IronHistoryLength - 1) % IronHistoryLength] : IronFrameStats {};
     }
 
+    // Duotone (the world pass, GPU3D_OpenGL_World.h): the camera of the picture being drawn. The
+    // game writes a SceneCamera in its memory while it draws its map (Duotone's IRONEFFX mailbox);
+    // IronCameraAddr is where (0: nowhere, set by the frontend), and it is copied at each buffer
+    // swap, with the projection the picture's first polygon in perspective was drawn with: so the
+    // two always belong to the polygons being rendered. IronScene.Ours = the game drew its map
+    // since the swap before (Count moved): a battle's, a menu's 3D is not. Not in savestates: a
+    // loaded state's picture has none until the game's next swap.
+    struct SceneCamera
+    {
+        u32 Count;                      // moves with every map the game draws
+        s32 Eye[3], Up[3], Target[3];   // fx32 (4096 a world unit; 16 units a tile)
+    };
+    struct Scene
+    {
+        bool Ours = false;
+        SceneCamera Camera {};
+        s32 Projection[16] {};          // as ProjMatrix (row vectors)
+        bool WBuffer = false;           // the depth buffer holds W, not Z
+    };
+    u32 IronCameraAddr = 0;
+    Scene IronScene {};
+    void IronLatchScene() noexcept;             // (VBlank's swap)
+    s32 IronFirstProjection[16] {};             // this frame's so far
+    bool IronFirstProjectionSeen = false;
+
     u32 FlushRequest = 0;
     u32 FlushAttributes = 0;
     u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
+};
+
+// Duotone: how the world pass draws the game's map (GPU3D_OpenGL_World.h): what the frontend hands the
+// renderer each frame. `Values` are the shader's own numbers, in vec4s, named by the frontend's part
+// of the shader (the renderer only passes them on).
+struct WorldLook
+{
+    static constexpr int MaxValues = 24;
+    bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
+    float Seconds = 0;          // the emulated clock
+    int NumValues = 0;
+    float Values[MaxValues][4] {};
+};
+
+// ... and what the renderer says back (control state, tests).
+struct WorldStatus
+{
+    bool Drawn = false;         // the last picture went through the pass
+    float GpuMs = -1;           // its GPU time, the mean of the last second's pictures (-1: not measured; IRON_WORLD_TIMING=1 measures)
+    std::string Error;          // why the shader isn't used ("" = fine)
 };
 
 class Renderer3D
@@ -402,6 +447,10 @@ public:
     virtual void SetObjectHooks(const std::string& glsl, u64 translucentIds) {}
     virtual void SetObjectFrame(float seconds, bool on) {}
     virtual std::string ObjectHooksError() const { return ""; }
+    // Duotone: the world pass (GPU3D_OpenGL_World.h). Only the GL renderer has it.
+    virtual void SetWorldShader(const std::string& glsl) {}
+    virtual void SetWorldLook(const WorldLook& look) {}
+    virtual WorldStatus GetWorldStatus() const { return {}; }
 
 protected:
     Renderer3D(bool Accelerated);

@@ -112,6 +112,8 @@ set(SOURCES_QT_SDL
     IronLeave.cpp
     FieldCutscene.cpp
     IronObjects.cpp
+    IronWorld.cpp
+    WorldLooks.cpp
     IronStick.cpp
     IronCoop.cpp
     IronEngine.cpp
@@ -538,6 +540,11 @@ if (NOT ANDROID)
     target_include_directories(duotone-pictures-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-pictures-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # the world effects' looks (tests/WorldLooksTests.cpp: WorldLooks.cpp alone; Duotone: make
+    # emulator-worldlooks-test)
+    add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp)
+    target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
     # a paint kept as steps and played later (tests/PaintRecordTests.cpp: PaintRecord.cpp alone,
     # QtGui; Duotone: make emulator-paintrecord-test)
     add_executable(duotone-paintrecord-tests EXCLUDE_FROM_ALL tests/PaintRecordTests.cpp PaintRecord.cpp)

@@ -1138,25 +1138,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
     if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
     {
-        // Duotone: copy the depth and attribute buffers first and read the copies: sampling
-        // textures attached to the framebuffer being drawn is a feedback loop (undefined),
-        // and on macOS GL / Android GLES it gave no fog at all (2026-12-02). The scissor
-        // (scene chunks) limits the copy to the chunk, which is all its passes read.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
-        glReadBuffer(GL_COLOR_ATTACHMENT1);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FinalPassFramebuffer);
-        glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);   // masks reset below anyway
-        glDepthMask(GL_TRUE);
-        glStencilMask(0xFF);
-        {
-            GLenum att = GL_COLOR_ATTACHMENT0;
-            glDrawBuffers(1, &att);
-        }
-        glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH,
-                          GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
-        glReadBuffer(GL_COLOR_ATTACHMENT0);   // MainFramebuffer's read buffer as it was
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
+        CopyForFinalPasses();
 
         glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
@@ -1224,6 +1206,30 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 #endif
 }
 
+
+// Duotone: copies of the depth and attribute buffers, for the passes over the finished picture (edge
+// marking, fog, the world pass) to read: sampling textures attached to the framebuffer being drawn
+// is a feedback loop (undefined), and on macOS GL / Android GLES it gave no fog at all (2026-12-02).
+// The scissor (scene chunks) limits the copy to the chunk, which is all its passes read.
+void GLRenderer::CopyForFinalPasses()
+{
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+    glReadBuffer(GL_COLOR_ATTACHMENT1);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FinalPassFramebuffer);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);   // masks reset by the passes anyway
+    glDepthMask(GL_TRUE);
+    glStencilMask(0xFF);
+    {
+        GLenum att = GL_COLOR_ATTACHMENT0;
+        glDrawBuffers(1, &att);
+    }
+    glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH,
+                      GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);   // MainFramebuffer's read buffer as it was
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
+    FinalCopiesMade = true;
+}
 
 void GLRenderer::RenderFrame(GPU& gpu)
 {
@@ -1432,8 +1438,21 @@ void GLRenderer::RenderFrame(GPU& gpu)
         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
 
+        FinalCopiesMade = false;
         RenderSceneChunk(gpu.GPU3D, 0, 192);
+
+        // Duotone: the world effects on the game's map (GPU3D_OpenGL_World.h)
+        if (World.Wanted(gpu.GPU3D.IronScene))
+        {
+            if (!FinalCopiesMade) CopyForFinalPasses();
+            World.Draw(gpu.GPU3D.IronScene, {MainFramebuffer, DepthCopyTex, AttrCopyTex,
+                                             ClearVertexBufferID, ClearVertexArrayID, ScreenW, ScreenH});
+        }
+        else
+            World.Skip();
     }
+    else
+        World.Skip();
 }
 
 void GLRenderer::Stop(const GPU& gpu)

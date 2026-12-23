@@ -20,6 +20,7 @@
 
 #ifdef OGLRENDERER_ENABLED
 #include "GPU3D.h"
+#include "GPU3D_OpenGL_World.h"
 #include "GPU_OpenGL.h"
 #include "OpenGLSupport.h"
 
@@ -49,6 +50,11 @@ public:
     void SetObjectHooks(const std::string& glsl, u64 translucentIds) override;
     void SetObjectFrame(float seconds, bool on) override { ObjectsSeconds = seconds; ObjectsOn = on; }
     std::string ObjectHooksError() const override { return ObjectsError; }
+
+    // Duotone: the world pass (GPU3D_OpenGL_World.h). Emulator thread only, as the hooks above.
+    void SetWorldShader(const std::string& glsl) override { World.SetShader(glsl); }
+    void SetWorldLook(const WorldLook& look) override { World.SetLook(look); }
+    WorldStatus GetWorldStatus() const override { return World.Status(); }
 
     ~GLRenderer() override;
     void Reset(GPU& gpu) override;
@@ -118,6 +124,7 @@ private:
     int RenderPolygonBatch(int i) const;
     int RenderPolygonEdgeBatch(int i) const;
     void RenderSceneChunk(const GPU3D& gpu3d, int y, int h);
+    void CopyForFinalPasses();
 
     enum
     {
@@ -204,6 +211,8 @@ private:
     // (a feedback loop: undefined in GL, and macOS / Android drivers read nothing useful,
     // so no DS fog was drawn at all)
     GLuint FinalPassFramebuffer {}, DepthCopyTex {}, AttrCopyTex {};
+    bool FinalCopiesMade = false;   // this picture's copies are made (CopyForFinalPasses)
+    GLWorldPass World;              // the effects on the game's map
     u32 Framebuffer[256*192] {};
 };
 }

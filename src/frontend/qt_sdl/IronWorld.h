@@ -1,0 +1,74 @@
+/*
+    Duotone: the world effects (GPL-3.0, same as melonDS): the game's map in a light of ours, drawn by
+    the GL renderer's world pass (GPU3D_OpenGL_World.h) on the 3D picture, under every 2D layer.
+    Duotone's docs/WORLD_EFFECTS.md.
+
+    This works out, each frame, what the pass draws with: the place (the zone, and from the ROM's zone
+    headers whether it is outdoors, a cave or a room), the time of day (the DS's clock through the
+    game's own table), the weather (the IRONEFFX mailbox), and from them the look
+    (WorldLooks, shaders/world_look.json) at the player's strength (Settings, Video: Duotone.WorldEffects,
+    off by default). It tells the core where the game writes the camera of the picture it draws
+    (GPU3D::IronCameraAddr), so only a picture of the game's map is touched: no battle, no menu.
+
+    A look that changes nothing isn't drawn at all. Where the look changes while the player walks (an
+    area's edge, a weather coming up), it goes over in about a second; through a door it is there
+    at once.
+
+    One per instance (AppShell's `world`), as IronObjects. Emulator thread only, but setStrength.
+*/
+#ifndef IRONWORLD_H
+#define IRONWORLD_H
+
+#include <QJsonObject>
+#include <atomic>
+#include <string>
+#include <vector>
+
+#include "WorldLooks.h"
+#include "types.h"
+
+namespace melonDS { class NDS; class Renderer3D; }
+
+class IronWorld
+{
+public:
+    // One emulated frame. `shaderDir` = IronFx::ShaderDir(); `effectsMailbox` = the live IRONEFFX copy
+    // (IronObjects::mailboxAt(), 0 none); `playerState` = the field's (RouteDex, 0 none yet).
+    void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
+    void setStrength(WorldLooks::Strength s) { strength = s; }
+
+    // Control state "world": strength, drawn (the last picture went through the pass), kind, zone, area,
+    // part, weather, gpu_ms (with IRON_WORLD_TIMING=1), error; the look's numbers by name.
+    QJsonObject state() const { return last; }
+    // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
+    // game's own}, {"part": a part of the day, "" the clock's}, {"grid": true} the map's tiles drawn
+    // over it from the pass's own idea of each pixel's place. "" = done; else what's wrong.
+    std::string set(const QJsonObject& how);
+
+private:
+    void readFiles(const std::string& shaderDir);
+    void readZones(melonDS::NDS* nds);
+    WorldLooks::PartWeights partsNow(melonDS::NDS* nds, melonDS::u32 playerState) const;
+
+    std::atomic<WorldLooks::Strength> strength {WorldLooks::Off};   // (set from the Settings page's thread too)
+    int askedWeather = -1, askedPart = -1;      // tests (-1: the game's)
+    bool grid = false;
+
+    WorldLooks::Looks looks;
+    std::string source;                         // the pass's GLSL ("" none)
+    std::string why;                            // why a file couldn't be used ("" = fine)
+    long long stamp = -1;                       // the files' times when last read
+    int checkIn = 0;
+    melonDS::Renderer3D* toldRenderer = nullptr;// the renderer `source` was handed to
+
+    const melonDS::u8* zonesOf = nullptr;       // the ROM `kinds` was read from
+    std::vector<WorldLooks::Kind> kinds;        // by zone
+
+    WorldLooks::Values shown = WorldLooks::Neutral();   // the look now, on its way to the place's
+    int shownKind = -1;
+    int sinceDrawn = 0;                         // frames since a picture went through the pass
+    melonDS::u32 ticks = 0;                     // emulated frames: the pass's clock
+    QJsonObject last;
+};
+
+#endif

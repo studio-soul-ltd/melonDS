@@ -85,6 +85,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     IronFx::Tick();   // the screen effects' clock: one emulated frame
     MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
+    world.frame(nds, IronFx::ShaderDir(), objects.mailboxAt(), routeDex.playerState(nds));   // the light on the game's map (IronWorld.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
     if (!quickChecked && inst)
@@ -100,6 +101,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         battle.setTargetsByCircle(inst->getGlobalConfig().GetBool("Duotone.TargetsByCircle")   // (Settings page, Game)
                                   || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
+        world.setStrength(WorldLooks::Strength(inst->getGlobalConfig().GetInt("Duotone.WorldEffects")));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
         placeBanner.setEnabled(inst->getGlobalConfig().GetBool("Duotone.PlaceBanners")   // (Settings page, Video)
@@ -814,6 +816,15 @@ void AppShell::applySetting(int tab, int row, int dir)
     if (tab == 2)   // Skip the title
     {
         cfg.SetBool("Duotone.SkipTitle", !cfg.GetBool("Duotone.SkipTitle"));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
+    if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
+    {
+        const int s = (cfg.GetInt("Duotone.WorldEffects") + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
+        cfg.SetInt("Duotone.WorldEffects", s);
+        world.setStrength(WorldLooks::Strength(s));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;

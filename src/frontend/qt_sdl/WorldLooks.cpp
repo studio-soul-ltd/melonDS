@@ -1,0 +1,236 @@
+/*
+    Duotone: the world effects' looks (WorldLooks.h).
+*/
+#include "WorldLooks.h"
+
+#include <cmath>
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QStringList>
+
+namespace WorldLooks
+{
+namespace
+{
+const char* const KindNames[Kinds] = {"outdoors", "cave", "indoors"};
+const char* const PartNames[Parts] = {"morning", "day", "evening", "night", "late_night"};
+const char* const WeatherNames[Weathers] = {"clear", "rain", "snow", "sand", "mist"};
+constexpr int BlendMinutes = 15;    // a change of the day's part is spread this far either side
+
+// one value of `size` numbers: a number, [r, g, b] or "#rrggbb"
+bool ReadValue(const QJsonValue& v, int size, std::array<float, 3>& out)
+{
+    if (size == 1)
+    {
+        out[0] = float(v.toDouble());
+        return v.isDouble();
+    }
+    if (v.isString())
+    {
+        const QString c = v.toString();
+        bool hex = false;
+        const unsigned rgb = c.mid(1).toUInt(&hex, 16);
+        if (c.size() != 7 || c[0] != '#' || !hex) return false;
+        for (int i = 0; i < 3; i++) out[i] = (rgb >> (16 - 8 * i) & 255) / 255.0f;
+        return true;
+    }
+    const QJsonArray a = v.toArray();
+    if (a.size() != size) return false;
+    for (int i = 0; i < size; i++)
+    {
+        if (!a[i].isDouble()) return false;
+        out[i] = float(a[i].toDouble());
+    }
+    return true;
+}
+
+// ... or two of them, [subtle, strong]
+bool ReadPair(const QJsonValue& v, int size, std::array<std::array<float, 3>, 2>& out)
+{
+    if (ReadValue(v, size, out[0])) { out[1] = out[0]; return true; }
+    const QJsonArray a = v.toArray();
+    return a.size() == 2 && ReadValue(a[0], size, out[0]) && ReadValue(a[1], size, out[1]);
+}
+
+template <int N> int Find(const char* const (&names)[N], const QString& name)
+{
+    for (int i = 0; i < N; i++) if (name == QLatin1String(names[i])) return i;
+    return -1;
+}
+}
+
+const char* Name(Kind k) { return KindNames[k]; }
+const char* Name(Part p) { return PartNames[p]; }
+const char* Name(Weather w) { return WeatherNames[w]; }
+
+Weather OfField(int w)
+{
+    static const Weather of[15] = {Clear, Snow, Rain, Sand, Snow, Snow, Rain, Rain, Snow, Mist, Mist, Mist, Sand, Mist, Mist};
+    return w >= 0 && w < 15 ? of[w] : Clear;
+}
+
+const std::vector<Param>& Params()
+{
+    static const std::vector<Param> params = {
+        {"grade", "exposure",   0, 0, 1, {1}},          // brightness, times
+        {"grade", "contrast",   0, 1, 1, {1}},          // away from the middle grey, times
+        {"grade", "saturation", 0, 2, 1, {1}},          // 0 grey, 1 as it is
+        {"grade", "vignette",   0, 3, 1, {0}},          // the corners darker, 0..1
+        {"grade", "light",      1, 0, 3, {1, 1, 1}},    // the bright parts' tint, times
+        {"grade", "shade",      2, 0, 3, {1, 1, 1}},    // the dark parts' tint, times
+    };
+    return params;
+}
+
+Values Neutral()
+{
+    Values v {};
+    for (const Param& p : Params())
+        for (int i = 0; i < p.size; i++) v[p.slot][p.at + i] = p.neutral[i];
+    return v;
+}
+
+std::string Defines()
+{
+    std::string s;
+    for (const Param& p : Params())
+        s += std::string("#define duo_") + p.group + "_" + p.key + " duo_values[" + std::to_string(p.slot) + "]."
+           + std::string("xyzw").substr(p.at, p.size) + "\n";
+    return s;
+}
+
+PartWeights PartsAt(const std::array<int, 24>& hours, int minute)
+{
+    PartWeights w {};
+    const int day = 24 * 60;
+    for (int m = -BlendMinutes; m < BlendMinutes; m++)
+    {
+        const int part = hours[((minute + m) % day + day) % day / 60];
+        if (part >= 0 && part < Parts) w[part] += 1.0f / (2 * BlendMinutes);
+    }
+    return w;
+}
+
+std::string Looks::readLayer(const QJsonObject& from, const std::string& where, Layer& out)
+{
+    for (auto g = from.begin(); g != from.end(); ++g)
+    {
+        if (g.key().startsWith('_')) continue;   // (a note)
+        if (!g.value().isObject()) return where + "." + g.key().toStdString() + ": not a group of numbers";
+        const QJsonObject group = g.value().toObject();
+        for (auto k = group.begin(); k != group.end(); ++k)
+        {
+            if (k.key().startsWith('_')) continue;
+            const std::string name = where + "." + g.key().toStdString() + "." + k.key().toStdString();
+            int found = -1;
+            for (size_t i = 0; i < Params().size() && found < 0; i++)
+                if (g.key() == QLatin1String(Params()[i].group) && k.key() == QLatin1String(Params()[i].key)) found = int(i);
+            if (found < 0) return name + ": no such number";
+            Setting s {found, {}};
+            if (!ReadPair(k.value(), Params()[found].size, s.value)) return name + ": not a value it can take";
+            out.push_back(s);
+        }
+    }
+    return "";
+}
+
+std::string Looks::readLayers(const QJsonObject& from, const std::string& where, Layers& out)
+{
+    for (auto it = from.begin(); it != from.end(); ++it)
+    {
+        const QString key = it.key();
+        if (key.startsWith('_') || key == "name" || key == "zones") continue;
+        const int part = Find(PartNames, key), weather = Find(WeatherNames, key);
+        Layer* layer = key == "all" ? &out.all : part >= 0 ? &out.part[part] : weather >= 0 ? &out.weather[weather] : nullptr;
+        const std::string name = where + "." + key.toStdString();
+        if (!layer) return name + ": not \"all\", a part of the day or a weather";
+        if (!it.value().isObject()) return name + ": not a set of numbers";
+        const std::string wrong = readLayer(it.value().toObject(), name, *layer);
+        if (!wrong.empty()) return wrong;
+    }
+    return "";
+}
+
+std::string Looks::load(const std::string& json)
+{
+    QJsonParseError parse;
+    const QJsonObject file = QJsonDocument::fromJson(QByteArray::fromStdString(json), &parse).object();
+    if (parse.error != QJsonParseError::NoError)
+        return "not JSON (" + parse.errorString().toStdString() + " at " + std::to_string(parse.offset) + ")";
+
+    Looks next;
+    const QJsonObject ks = file["kinds"].toObject();
+    for (auto it = ks.begin(); it != ks.end(); ++it)
+    {
+        const int kind = Find(KindNames, it.key());
+        const std::string name = "kinds." + it.key().toStdString();
+        if (kind < 0) return name + ": not outdoors, cave or indoors";
+        const std::string wrong = readLayers(it.value().toObject(), name, next.kinds[kind]);
+        if (!wrong.empty()) return wrong;
+    }
+    for (const QJsonValue& v : file["areas"].toArray())
+    {
+        const QJsonObject a = v.toObject();
+        Area area;
+        area.name = a["name"].toString().toStdString();
+        const std::string name = "areas." + area.name;
+        const QJsonArray zones = a["zones"].toArray();
+        if (area.name.empty() || zones.isEmpty()) return name + ": an area needs a name and its zones";
+        const std::string wrong = readLayers(a, name, area.layers);
+        if (!wrong.empty()) return wrong;
+        for (const QJsonValue& z : zones)
+        {
+            if (!z.isDouble()) return name + ": zones are numbers";
+            if (!next.areaOf.emplace(z.toInt(), int(next.areas.size())).second)
+                return name + ": zone " + std::to_string(z.toInt()) + " is in two areas";
+        }
+        next.areas.push_back(std::move(area));
+    }
+    *this = std::move(next);
+    return "";
+}
+
+void Looks::apply(const Layer& layer, int strength, Values& to)
+{
+    for (const Setting& s : layer)
+    {
+        const Param& p = Params()[s.param];
+        for (int i = 0; i < p.size; i++) to[p.slot][p.at + i] = s.value[strength][i];
+    }
+}
+
+Values Looks::at(Kind kind, int zone, const PartWeights& parts, Weather weather, Strength strength) const
+{
+    if (strength == Off) return Neutral();
+    const int s = strength == Strong ? 1 : 0;
+    const auto area = areaOf.find(zone);
+    Values out {};
+    float total = 0;
+    for (int part = 0; part < Parts; part++)
+    {
+        if (parts[part] <= 0) continue;
+        Values v = Neutral();
+        const Layers* both[2] = {&kinds[kind], area == areaOf.end() ? nullptr : &areas[area->second].layers};
+        for (const Layers* l : both)
+        {
+            if (!l) continue;
+            apply(l->all, s, v);
+            apply(l->part[part], s, v);
+            apply(l->weather[weather], s, v);
+        }
+        total += parts[part];
+        for (int i = 0; i < Slots; i++)
+            for (int c = 0; c < 4; c++) out[i][c] += v[i][c] * parts[part];
+    }
+    if (total <= 0) return Neutral();
+    for (auto& slot : out) for (float& c : slot) c = std::round(c / total * 1e5f) / 1e5f;   // (equal parts add up to exactly the value)
+    return out;
+}
+
+std::string Looks::areaName(int zone) const
+{
+    const auto area = areaOf.find(zone);
+    return area == areaOf.end() ? "" : areas[area->second].name;
+}
+}

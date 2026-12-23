@@ -37,7 +37,7 @@ int SettingsPage::rowCount() const
     // (or IRON_PHONE_LAYOUT) + the on-screen stick's two rows (TouchControls)
     if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : 0);
     if (tabNow == 2) return IronEngine::DevSwitches() ? GameEngineRow + 1 : GamePickLessonRow + 1;   // (Engine 12: the engine row is a developer's)
-    return FxRow + 4;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners
+    return WorldRow + 1;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners, world effects
 }
 
 bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
@@ -214,6 +214,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Animated selection", cfg.GetBool("Duotone.AnimatedSelection") ? "On" : "Off", true, -1});
         rows.push_back({"Selection colour", cfg.GetBool("Duotone.SelectionClassic") ? "Classic steel blue" : "My character", true, -1});
         rows.push_back({"Duotone place banners", cfg.GetBool("Duotone.PlaceBanners") ? "On" : "Off", true, -1});
+        rows.push_back({"World effects", WorldNames[std::clamp(cfg.GetInt("Duotone.WorldEffects"), 0, WorldChoices - 1)], gl, -1});
     }
     else if (tabNow == 4)
     {

@@ -35,6 +35,7 @@
 #include "PlaceBanner.h"
 #include "FieldCutscene.h"
 #include "IronObjects.h"
+#include "IronWorld.h"
 #include "IronCoop.h"
 #include "TextUI.h"
 #include "TeamPreview.h"
@@ -447,6 +448,9 @@ public:
     // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())
     QJsonObject objectsState() const { return objects.state(); }
     void setObjectShaders(bool on) { objects.setEnabled(on); }
+    // control state.world / world (IronWorld.h; the emulator thread, as frame())
+    QJsonObject worldState() const { return world.state(); }
+    std::string setWorld(const QJsonObject& how) { return world.set(how); }
     QString controlCoop(const QJsonObject& c);
     void testWild(melonDS::u16 species, melonDS::u16 level) { coop.requestTestWild(species, level); }   // control port test_wild
     // control port test_wild with list / mine: as the list's Fight / As mine buttons (fast start too)
@@ -630,6 +634,7 @@ private:
     RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
+    IronWorld world;                                 // the light and weather on the game's map (IronWorld.h)
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};

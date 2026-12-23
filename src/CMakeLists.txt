@@ -91,6 +91,9 @@ if (ENABLE_OGLRENDERER)
         GPU_OpenGL.cpp
         GPU_OpenGL_shaders.h
         GPU3D_OpenGL.cpp
+        GPU3D_OpenGL_World.cpp
+        GPU3D_OpenGL_World.h
+        GPU3D_OpenGL_World_shaders.h
         GPU3D_Compute.cpp
         GPU3D_TexcacheOpenGL.cpp
         GPU3D_TexcacheOpenGL.h
