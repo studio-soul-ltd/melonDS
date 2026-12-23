@@ -51,6 +51,8 @@ constexpr int Slots = 24;           // (melonDS::WorldLook::MaxValues)
 using Values = std::array<std::array<float, 4>, Slots>;
 
 Values Neutral();
+// Whether a look has a glow (the pass's glow stage runs).
+bool Glows(const Values& v);
 // `#define duo_grade_exposure duo_values[0].x` ... for the shader.
 std::string Defines();
 

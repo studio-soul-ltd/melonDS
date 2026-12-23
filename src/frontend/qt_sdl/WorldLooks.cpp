@@ -3,6 +3,7 @@
 */
 #include "WorldLooks.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <QJsonArray>
@@ -96,6 +97,12 @@ const std::vector<Param>& Params()
         {"glow", "warm",        7, 2, 1, {0}},          // how much brighter yellow and orange parts count (lamps, windows)
         {"glow", "wide",        7, 3, 1, {0.5f}},       // 0 a tight glow, 1 a wide one
         {"glow", "colour",      8, 0, 3, {1, 1, 1}},
+        {"motes", "amount",     9, 0, 1, {0}},          // the specks in the air: how bright, 0..1
+        {"motes", "many",       9, 1, 1, {0.4f}},       // of the places for one, how many have it, 0..1
+        {"motes", "size",       9, 2, 1, {0.06f}},      // tiles across
+        {"motes", "blink",      9, 3, 1, {0}},          // 1 they light up and go out (fireflies)
+        {"motes", "colour",     10, 0, 3, {1, 1, 1}},
+        {"motes", "speed",      10, 3, 1, {0.5f}, true},// how fast they wander
     };
     return params;
 }
@@ -106,6 +113,14 @@ Values Neutral()
     for (const Param& p : Params())
         for (int i = 0; i < p.size; i++) v[p.slot][p.at + i] = p.neutral[i];
     return v;
+}
+
+bool Glows(const Values& v)
+{
+    static const Param amount = *std::find_if(Params().begin(), Params().end(), [](const Param& p) {
+        return std::string(p.group) == "glow" && std::string(p.key) == "amount";
+    });
+    return v[amount.slot][amount.at] > 0;
 }
 
 std::string Defines()

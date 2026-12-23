@@ -153,9 +153,12 @@ void places()
             check(used.emplace(p.slot, p.at + i).second, std::string(p.group) + "." + p.key + " shares its place");
         check(Defines().find(std::string("#define duo_") + p.group + "_" + p.key + " ") != std::string::npos, "the shader has its name");
     }
+    Values glowing = Neutral();
+    glowing[Of("glow", "amount").slot][Of("glow", "amount").at] = 0.1f;
+    check(Glows(glowing) && !Glows(Neutral()), "a look with a glow says so, the neutral one not");
     int rates = 0;
     for (const Param& p : Params()) rates += p.rate;
-    check(rates == 2 && Of("clouds", "wind").rate && Of("haze", "drift").rate, "the speeds, and only they, are summed");
+    check(rates == 3 && Of("clouds", "wind").rate && Of("haze", "drift").rate && Of("motes", "speed").rate, "the speeds, and only they, are summed");
     check(OfField(2) == Rain && OfField(7) == Rain && OfField(5) == Snow && OfField(12) == Sand && OfField(9) == Mist, "the field's weathers");
     check(OfField(0) == Clear && OfField(0xFFFF) == Clear && OfField(-1) == Clear, "no weather, none known: clear");
 }

@@ -3,6 +3,8 @@
 */
 #include "IronWorld.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <fstream>
@@ -125,35 +127,28 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         renderer.SetWorldShader(source);
         toldRenderer = &renderer;
     }
-    const WorldStatus did = renderer.GetWorldStatus();
-    sinceDrawn = did.Drawn ? 0 : sinceDrawn + 1;
+    now = Now();
+    now.did = renderer.GetWorldStatus();
+    sinceDrawn = now.did.Drawn ? 0 : sinceDrawn + 1;
 
-    const bool camera = effectsMailbox && Rd32(nds, effectsMailbox + Effx::OffVersion) >= ViewSince;
-    nds->GPU.GPU3D.IronCameraAddr = camera ? effectsMailbox + Effx::OffViewFrames : 0;
+    now.camera = effectsMailbox && Rd32(nds, effectsMailbox + Effx::OffVersion) >= ViewSince;
+    nds->GPU.GPU3D.IronCameraAddr = now.camera ? effectsMailbox + Effx::OffViewFrames : 0;
 
-    QJsonObject st {{"strength", int(strength.load())}, {"camera", camera}, {"drawn", did.Drawn}, {"gpu_ms", did.GpuMs},
-                    {"error", QString::fromStdString(why.empty() ? did.Error : why)}};
     melonDS::WorldLook look;
     const Strength strong = strength;
-    if (strong != Off && camera && !source.empty() && InMainRam(playerState))
+    if (strong != Off && now.camera && !source.empty() && InMainRam(playerState))
     {
-        const int zone = Rd16(nds, playerState);
-        const Kind kind = zone < int(kinds.size()) ? kinds[zone] : Indoors;
-        const Weather weather = askedWeather >= 0 ? Weather(askedWeather) : OfField(Rd16(nds, effectsMailbox + Effx::OffWeather));
+        now.looked = true;
+        now.zone = Rd16(nds, playerState);
+        now.kind = now.zone < int(kinds.size()) ? kinds[now.zone] : Indoors;
+        now.weather = askedWeather >= 0 ? Weather(askedWeather) : OfField(Rd16(nds, effectsMailbox + Effx::OffWeather));
         const PartWeights parts = partsNow(nds, playerState);
-        const Values wanted = looks.at(kind, zone, parts, weather, strong);
-        if (kind != shownKind || sinceDrawn > GoneFrames) shown = wanted;
-        else
-            for (int s = 0; s < Slots; s++)
-                for (int c = 0; c < 4; c++)
-                {
-                    const float to = wanted[s][c], by = to - shown[s][c];
-                    shown[s][c] = std::abs(by) < 1e-3f * std::max(1.0f, std::abs(to)) ? to : shown[s][c] + by * EaseIn;
-                }
-        shownKind = kind;
+        now.part = int(std::max_element(parts.begin(), parts.end()) - parts.begin());
+        for (int i = 0; i < 3; i++) now.target[i] = s32(Rd32(nds, effectsMailbox + Effx::OffCamTarget + 4 * i)) / 4096.0f;
+        easeTo(looks.at(now.kind, now.zone, parts, now.weather, strong));
 
         look.On = grid || shown != Neutral();
-        look.Glow = shown[7][0] > 0;   // (glow.amount)
+        look.Glow = Glows(shown);
         look.Seconds = float(ticks % (60 * 60 * 60)) / 60.0f;   // (an hour round: a float's steps stay fine)
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
@@ -162,29 +157,45 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
             for (int i = p.at; p.rate && i < p.at + p.size; i++)
                 look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] / 60.0f;
         look.Values[GridValue][0] = grid ? 1 : 0;
-
-        int most = 0;
-        for (int p = 1; p < Parts; p++) if (parts[p] > parts[most]) most = p;
-        QJsonArray target;   // the point the camera looks at, in world units (16 a tile)
-        for (int i = 0; i < 3; i++) target.append(s32(Rd32(nds, effectsMailbox + Effx::OffCamTarget + 4 * i)) / 4096.0);
-        st["target"] = target;
-        st["zone"] = zone;
-        st["kind"] = Name(kind);
-        st["area"] = QString::fromStdString(looks.areaName(zone));
-        st["part"] = Name(Part(most));
-        st["weather"] = Name(weather);
-        QJsonObject numbers;
-        for (const Param& p : Params())
-        {
-            QJsonArray v;
-            for (int i = 0; i < p.size; i++) v.append(shown[p.slot][p.at + i]);
-            numbers[QString(p.group) + "." + p.key] = p.size == 1 ? v[0] : QJsonValue(v);
-        }
-        st["look"] = numbers;
     }
-    st["on"] = look.On;
+    now.on = look.On;
     renderer.SetWorldLook(look);
-    last = st;
+}
+
+// The look on its way to `wanted`: there at once through a door, or after a while without the map.
+void IronWorld::easeTo(const Values& wanted)
+{
+    const bool atOnce = now.kind != shownKind || sinceDrawn > GoneFrames;
+    shownKind = now.kind;
+    if (atOnce) { shown = wanted; return; }
+    for (int s = 0; s < Slots; s++)
+        for (int c = 0; c < 4; c++)
+        {
+            const float to = wanted[s][c], by = to - shown[s][c];
+            shown[s][c] = std::abs(by) < 1e-3f * std::max(1.0f, std::abs(to)) ? to : shown[s][c] + by * EaseIn;
+        }
+}
+
+QJsonObject IronWorld::state() const
+{
+    QJsonObject st {{"strength", int(strength.load())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
+                    {"gpu_ms", now.did.GpuMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
+    if (!now.looked) return st;
+    st["zone"] = now.zone;
+    st["kind"] = Name(now.kind);
+    st["area"] = QString::fromStdString(looks.areaName(now.zone));
+    st["part"] = Name(Part(now.part));
+    st["weather"] = Name(now.weather);
+    st["target"] = QJsonArray {now.target[0], now.target[1], now.target[2]};
+    QJsonObject numbers;
+    for (const Param& p : Params())
+    {
+        QJsonArray v;
+        for (int i = 0; i < p.size; i++) v.append(shown[p.slot][p.at + i]);
+        numbers[QString(p.group) + "." + p.key] = p.size == 1 ? v[0] : QJsonValue(v);
+    }
+    st["look"] = numbers;
+    return st;
 }
 
 std::string IronWorld::set(const QJsonObject& how)

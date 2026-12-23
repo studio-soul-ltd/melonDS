@@ -24,10 +24,11 @@
 #include <string>
 #include <vector>
 
+#include "GPU3D.h"
 #include "WorldLooks.h"
 #include "types.h"
 
-namespace melonDS { class NDS; class Renderer3D; }
+namespace melonDS { class NDS; }
 
 class IronWorld
 {
@@ -39,7 +40,7 @@ public:
 
     // Control state "world": strength, drawn (the last picture went through the pass), kind, zone, area,
     // part, weather, gpu_ms (with IRON_WORLD_TIMING=1), error; the look's numbers by name.
-    QJsonObject state() const { return last; }
+    QJsonObject state() const;
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
     // game's own}, {"part": a part of the day, "" the clock's}, {"grid": true} the map's tiles drawn
     // over it from the pass's own idea of each pixel's place. "" = done; else what's wrong.
@@ -48,6 +49,7 @@ public:
 private:
     void readFiles(const std::string& shaderDir);
     void readZones(melonDS::NDS* nds);
+    void easeTo(const WorldLooks::Values& wanted);
     WorldLooks::PartWeights partsNow(melonDS::NDS* nds, melonDS::u32 playerState) const;
 
     std::atomic<WorldLooks::Strength> strength {WorldLooks::Off};   // (set from the Settings page's thread too)
@@ -69,7 +71,19 @@ private:
     int shownKind = -1;
     int sinceDrawn = 0;                         // frames since a picture went through the pass
     melonDS::u32 ticks = 0;                     // emulated frames: the pass's clock
-    QJsonObject last;
+
+    // what the last frame worked out (state())
+    struct Now
+    {
+        bool camera = false;                    // the game hands out its camera (a ROM with IRONEFFX 3)
+        bool looked = false;                    // the rest is known: on the map, with the setting on
+        bool on = false;
+        melonDS::WorldStatus did;
+        int zone = 0, part = 0;
+        WorldLooks::Kind kind = WorldLooks::Indoors;
+        WorldLooks::Weather weather = WorldLooks::Clear;
+        float target[3] {};                     // the point the camera looks at, world units
+    } now;
 };
 
 #endif
