@@ -75,6 +75,7 @@ private:
 
 void GLWorldPass::CpuTime::EndPicture()
 {
+    Last = float(Picture);
     Sum += Picture;
     Highest = std::max(Highest, Picture);
     Picture = 0;
@@ -111,6 +112,8 @@ WorldStatus GLWorldPass::Status() const
     s.GpuMs = MeanMs;
     s.SunCpuMs = SunCpu.Mean;
     s.SunCpuMostMs = SunCpu.Most;
+    s.GpuLastMs = LastMs;
+    s.SunCpuLastMs = SunCpu.Last;
     if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
     s.Error = Error.empty() ? SunMap.Error() : Error;
     return s;
@@ -197,14 +200,15 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
     return {1 - Look.Sun, paint == SunCasters::Paint::ShadowAndSolid};
 }
 
-// Whether the card has a timer (OpenGL 3.3, or 3.2 with ARB_timer_query), and its queries.
+// Whether the card has a timer (OpenGL 3.3: glad loads its functions from there on), and its queries.
 void GLWorldPass::CheckTimer()
 {
     TimerChecked = true;
 #ifndef MELONDS_GLES
     GLint bits = 0;
     if (glGetQueryObjectui64v) glGetQueryiv(GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits);
-    while (glGetError() != GL_NO_ERROR) {}      // (a driver that doesn't know the question)
+    // (a driver that doesn't know the question; one that lost its context may answer with an error for ever)
+    for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {}
     HasTimer = bits > 0;
     if (HasTimer) glGenQueries(Queries, Query);
     else std::fprintf(stderr, "Duotone: world effects: this graphics card has no timer\n");
@@ -222,7 +226,8 @@ void GLWorldPass::ReadTimes()
         Waiting[q] = false;
         GLuint64 ns = 0;
         glGetQueryObjectui64v(Query[q], GL_QUERY_RESULT, &ns);
-        SumMs += double(ns) / 1e6;
+        LastMs = float(double(ns) / 1e6);
+        SumMs += LastMs;
         if (++SumFrames < 60) continue;
         MeanMs = float(SumMs / SumFrames);
         SumMs = 0;

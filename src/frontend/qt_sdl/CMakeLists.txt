@@ -552,6 +552,16 @@ if (NOT ANDROID)
     # whether they slow the game down (tests/EffectsWatchTests.cpp: EffectsWatch.h alone; the same make target)
     add_executable(duotone-effectswatch-tests EXCLUDE_FROM_ALL tests/EffectsWatchTests.cpp)
     target_include_directories(duotone-effectswatch-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # ... and what is done about it (tests/EffectsStepDownTests.cpp: EffectsStepDown.cpp with a config of the
+    # test's own, QtCore), also under ThreadSanitizer: the setting is clicked on another thread
+    add_executable(duotone-effectsstepdown-tests EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    target_include_directories(duotone-effectsstepdown-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-effectsstepdown-tests PRIVATE ${QT_CORE_LIB})
+    add_executable(duotone-effectsstepdown-tests-tsan EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    target_include_directories(duotone-effectsstepdown-tests-tsan PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(duotone-effectsstepdown-tests-tsan PRIVATE ${QT_CORE_LIB})
     # what casts the sun's shadows and which the game painted (tests/SunCastersTests.cpp: the core's
     # SunCasters.cpp alone, no Qt; the same make target)
     add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp)

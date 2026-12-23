@@ -142,7 +142,7 @@ private:
     void ReadTimes();
     double SumMs = 0;
     int SumFrames = 0;
-    float MeanMs = -1;
+    float MeanMs = -1, LastMs = -1;
 
     // The processor's, for the sun's shadows: every stretch of a picture's work that a CpuClock saw.
     struct CpuTime
@@ -150,6 +150,7 @@ private:
         double Picture = 0, Sum = 0, Highest = 0;   // ms: this picture's so far; of the pictures since the last mean
         int Pictures = 0;
         float Mean = -1, Most = -1;                 // of the last 60 pictures
+        float Last = -1;                            // of the last one
         void EndPicture();
     } SunCpu;
     class CpuClock;

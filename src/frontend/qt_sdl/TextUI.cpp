@@ -2408,8 +2408,7 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
     if (popupPlace)   // the item card, the notes (FieldPopups.h; the app's own with the setting off too)
         popupCardRect = fieldPopups.paintCards(p, QRectF(0, 0, winW, winH), QSizeF(paintW, paintH), messageRects,
                                [](int item) { return GameData::ItemIcon(item); },
-                               [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); },
-                               state.menu.valid);
+                               [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); });
     if (state.menu.valid && duoPopups)
     {
         // the game's Yes / No and lists as Duotone popups; the rows' rects take the taps as before

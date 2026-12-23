@@ -3,15 +3,22 @@
 */
 #include "EffectsStepDown.h"
 
-#include <algorithm>
 #include <cstdio>
 
 using namespace WorldLooks;
+using Phase = EffectsWatch::Phase;
 
 namespace
 {
 constexpr const char* Setting = "Duotone.WorldEffects";
 constexpr const char* TooSlow = "Duotone.WorldEffectsTooSlow";
+
+const char* Name(Phase p)
+{
+    if (p == Phase::Watching) return "watching";
+    if (p == Phase::Trial) return "trial";
+    return p == Phase::Kept ? "kept" : "too_much";
+}
 }
 
 Strength EffectsStepDown::Now(Config::Table& cfg)
@@ -22,40 +29,49 @@ Strength EffectsStepDown::Now(Config::Table& cfg)
 void EffectsStepDown::choose(Config::Table& cfg, Strength s)
 {
     cfg.SetInt(Setting, s);
-    watch.reset();
+    chosen = true;
 }
 
 void EffectsStepDown::begin(Config::Table& cfg)
 {
     watch.reset();
+    acted = Phase::Watching;
+    chosen = false;     // (before the config is read: a choice made just now is in it)
     if (cfg.GetInt(Setting) == NotChosen && Now(cfg) != Off) watch.emplace();
 }
 
-void EffectsStepDown::frame(double now, double wanted, bool gameSpeed, const melonDS::WorldStatus& did)
+void EffectsStepDown::frame(double now, EffectsWatch::Reading r)
 {
     if (!watch) return;
-    EffectsWatch::Frame f;
-    f.took = lastEnd < 0 ? 0 : now - lastEnd;
+    r.took = lastEnd < 0 ? 0 : now - lastEnd;
     lastEnd = now;
-    // (a display slower than the game holds it back, with vsync: not the effects' doing)
-    const double refresh = hz;
-    f.wanted = refresh > 0 ? std::max(wanted, 1 / refresh) : wanted;
-    // The graphics card and the processor work side by side, so the effects hold a frame up by the
-    // longer of their two times, not by both. No timer on the card: not known.
-    if (did.GpuMs >= 0) f.effects = std::max(did.GpuMs, did.SunCpuMs) / 1000;
-    bool front = isInFront;
-    if (pretending) { f.took = pretendFrame; f.effects = pretendEffects; front = pretendFront; }
-    f.counts = gameSpeed && front && did.Drawn;
-    watch->frame(f);
+    r.front = isInFront;
+    r.refresh = hz;
+    if (pretending)
+    {
+        r.took = held() ? pretendOffFrame : pretendFrame;
+        r.graphicsMs = pretendEffectsMs;
+        r.front = pretendFront;
+    }
+    watch->frame(EffectsWatch::Of(r));
 }
 
-bool EffectsStepDown::stepDown(Config::Table& cfg, bool free)
+bool EffectsStepDown::act(Config::Table& cfg)
 {
-    if (!watch || !watch->due() || !free) return false;
-    watch.reset();
-    if (cfg.GetInt(Setting) != NotChosen || cfg.GetBool(TooSlow)) return false;     // (another window of the app was first)
+    if (chosen.exchange(false)) watch.reset();
+    if (!watch || watch->phase() == acted) return false;
+    acted = watch->phase();
+    const EffectsWatch::Usual with = watch->with(), without = watch->without();
+    if (acted == Phase::Watching) std::fprintf(stderr, "Duotone: world effects: the trial was broken off, on again\n");
+    if (acted == Phase::Trial) std::fprintf(stderr, "Duotone: world effects: %.1f ms a frame, %.1f of it theirs: off for a trial\n", with.took * 1000, with.effects * 1000);
+    if (acted == Phase::Kept) std::fprintf(stderr, "Duotone: world effects: %.1f ms a frame with them, %.1f without: they stay (0: not tried to the end)\n", with.took * 1000, without.took * 1000);
+    if (!watch->effectsOff()) return false;
+    // (another window of the app was first: with a choice, or with what this one is finding out)
+    if (cfg.GetInt(Setting) != NotChosen) { watch.reset(); return false; }
+    if (cfg.GetBool(TooSlow)) { watch->giveUp(); acted = Phase::TooMuch; return false; }
+    if (acted == Phase::Trial) return false;
     cfg.SetBool(TooSlow, true);
-    std::fprintf(stderr, "Duotone: world effects: too much for this computer, off\n");
+    std::fprintf(stderr, "Duotone: world effects: %.1f ms a frame with them, %.1f without: too much for this computer, off\n", with.took * 1000, without.took * 1000);
     return true;
 }
 
@@ -65,13 +81,15 @@ QString EffectsStepDown::NoteLine() { return "They were slowing your game down, 
 
 QJsonObject EffectsStepDown::state() const
 {
-    return {{"watching", watching()}, {"slow_s", watch ? watch->slowSince() : 0}, {"due", watch && watch->due()}, {"front", isInFront.load()}, {"display_hz", hz.load()}};
+    return {{"watching", watching()}, {"phase", watch ? Name(watch->phase()) : ""}, {"slow_s", watch ? watch->slowSince() : 0},
+            {"front", isInFront.load()}, {"display_hz", hz.load()}};
 }
 
 void EffectsStepDown::pretend(const QJsonObject& readings)
 {
     pretending = !readings.isEmpty();
     pretendFrame = readings["frame_ms"].toDouble() / 1000;
-    pretendEffects = readings["effects_ms"].toDouble() / 1000;
+    pretendOffFrame = readings["off_frame_ms"].toDouble(pretendFrame * 1000) / 1000;
+    pretendEffectsMs = readings["effects_ms"].toDouble();
     pretendFront = readings["front"].toBool(true);
 }

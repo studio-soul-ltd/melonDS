@@ -6,11 +6,11 @@
     Duotone.WorldEffectsTooSlow: this computer was found too slow): Strength Now(). Only for a player
     who never chose: a chosen strength is never changed, and a choice made afterwards wins for good.
 
-    While such a player has the effects on, each frame's time and the effects' own (WorldStatus) go to
-    EffectsWatch. Once it is due, at the first moment the player walks freely, all at once: the effects
-    go off, the config remembers, a note says so. So the note comes once on a computer.
+    While such a player has the effects on, each frame's readings go to EffectsWatch, which decides.
+    act() does what it says: the effects off for its trial (held()), and once it is sure, the config
+    remembers and a note is due. So the note comes once on a computer, and never without a trial.
 
-    Threads: the emulator's, but inFront() (the GUI's).
+    Threads: the emulator's; choose() and inFront() from any (the GUI's), which leave word in atomics.
 */
 #ifndef EFFECTSSTEPDOWN_H
 #define EFFECTSSTEPDOWN_H
@@ -23,7 +23,6 @@
 
 #include "Config.h"
 #include "EffectsWatch.h"
-#include "GPU3D.h"
 #include "WorldLooks.h"
 
 class EffectsStepDown
@@ -31,38 +30,44 @@ class EffectsStepDown
 public:
     // The strength the config comes to: the player's, else this computer's.
     static WorldLooks::Strength Now(Config::Table& cfg);
-    // The player's choice, for good.
+    // The player's choice, for good. Any thread.
     void choose(Config::Table& cfg, WorldLooks::Strength s);
     // The config was read (the game is loaded): whether there is anything to watch.
     void begin(Config::Table& cfg);
 
-    bool watching() const { return watch.has_value(); }     // the effects' time is needed
+    // The effects' time is needed.
+    bool watching() const { return watch && watch->phase() == EffectsWatch::Phase::Watching; }
+    // The effects are kept off, whatever the strength is.
+    bool held() const { return watch && watch->effectsOff(); }
 
-    // The end of a frame, after the wait for the next one's time. `did`: the last picture's;
-    // `gameSpeed`: the game's own speed is what is asked for; `wanted`: s a frame then.
-    void frame(double now, double wanted, bool gameSpeed, const melonDS::WorldStatus& did);
-    // Whether to step down now (then it is done and remembered): due, and the player walks freely.
-    bool stepDown(Config::Table& cfg, bool free);
+    // The end of a frame, after the wait for the next one's time (`now`, s). This fills in `r.took` and
+    // `r.front`, `r.refresh`.
+    void frame(double now, EffectsWatch::Reading r);
+    // Once a frame, what was decided since. True: they are off for good, now remembered, and the note is due.
+    bool act(Config::Table& cfg);
 
-    // The app came to the front or left it; its display's refreshes a second (0: not known).
+    // The app came to the front or left it; its display's refreshes a second (0: not known). Any thread.
     void inFront(bool front, double refresh) { isInFront = front; hz = refresh; }
 
     static QString NoteTitle();
     static QString NoteLine();
 
-    // Control state.world.step_down (slow_s: EffectsWatch::slowSince); tests: {"frame_ms", "effects_ms", "front"} in place of what is
-    // measured, {} the real ones again.
+    // Control state.world.step_down (slow_s: EffectsWatch::slowSince); tests: {"frame_ms", "off_frame_ms"
+    // (with the effects off; frame_ms when left out), "effects_ms", "front"} in place of what is measured,
+    // {} the real ones again.
     QJsonObject state() const;
     void pretend(const QJsonObject& readings);
 
 private:
-    std::optional<EffectsWatch> watch;      // (none: chosen, off, or found too slow)
+    std::optional<EffectsWatch> watch;      // (none: chosen, or off when the game was loaded)
+    EffectsWatch::Phase acted = EffectsWatch::Phase::Watching;  // the last phase act() saw
     double lastEnd = -1;                    // when the frame before ended, s
+    std::atomic<bool> chosen {false};       // choose() was called: act() lets the watch go
     std::atomic<bool> isInFront {true};
     std::atomic<double> hz {0};
 
     bool pretending = false, pretendFront = true;
-    double pretendFrame = 0, pretendEffects = 0;    // s
+    double pretendFrame = 0, pretendOffFrame = 0, pretendEffectsMs = 0;     // s, s, ms
 };
 
 #endif

@@ -85,7 +85,16 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     IronFx::Tick();   // the screen effects' clock: one emulated frame
     MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
+    playerFree = false;
+    if (inst && effectsStepDown.act(inst->getGlobalConfig()))
+    {
+        // the world effects are too much for this computer: off, and said once (EffectsStepDown.h)
+        textUI.popups().appNote(EffectsStepDown::NoteTitle(), EffectsStepDown::NoteLine());
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+    }
     world.setTimed(effectsStepDown.watching());
+    world.setHeld(effectsStepDown.held());
     world.frame(nds, IronFx::ShaderDir(), objects.mailboxAt(), routeDex.playerState(nds));   // the light on the game's map (IronWorld.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -373,14 +382,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
-        // the world effects are too much for this computer: off, and said once (EffectsStepDown.h)
-        if (inst && effectsStepDown.stepDown(inst->getGlobalConfig(), bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating()))
-        {
-            world.setStrength(WorldLooks::Off);
-            textUI.popups().appNote(EffectsStepDown::NoteTitle(), EffectsStepDown::NoteLine());
-            QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
-            stateVersion++;
-        }
+        playerFree = bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating();
+        textUI.popups().hideAppNote(!bf.field || bf.choiceUp);
     }
     {
         // the X menu beside the player (MenuScreens.h, docs/MENUS.md "The X menu beside the player"):
