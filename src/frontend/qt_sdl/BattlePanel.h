@@ -327,6 +327,9 @@ private:
     enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50 };
 
     bool locate(melonDS::NDS* nds);
+    bool chooserOk(melonDS::NDS* nds, melonDS::u32 slot) const;
+    melonDS::u32 findScreen(melonDS::NDS* nds);
+    melonDS::u32 ourFirstRecord(melonDS::NDS* nds) const;
     // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's mailbox (IRONDIRC,
     // src/code/ai/direct.cpp: DirectMailbox.h, its answers written on the emulator thread after
     // handle()); the panel's own screens for this question (directMode); the Bag / Pokemon panels
