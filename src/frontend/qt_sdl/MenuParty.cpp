@@ -221,7 +221,7 @@ public:
             d.mons.push_back(m);
         }
         monUse = d.mode != PickMonUse ? nullptr : CandyPick::Is(d.item) ? static_cast<MonUse*>(&candy) : &currency;
-        if (monUse) monUse->read({r.nds, party, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, got});
+        if (monUse) monUse->read({r.nds, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, got, GameRam::PartyRecordsAt(r.nds, party)});
         // the bag's holdable items (for Give)
         if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
         {

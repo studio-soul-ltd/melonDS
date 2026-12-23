@@ -6,7 +6,9 @@
 #ifndef DSRAM_H
 #define DSRAM_H
 
+#include <algorithm>
 #include <cstring>
+#include <vector>
 
 #include "NDS.h"
 
@@ -41,6 +43,15 @@ constexpr melonDS::u32 PartyCount = 4, PartyRecords = 8, RecordBytes = 220;   //
 // GameData from the player state `ps`, and back (0 stays 0: nothing read yet)
 inline melonDS::u32 GameDataOf(melonDS::u32 ps) { return ps ? ps - PlayerStateAt : 0; }
 inline melonDS::u32 PlayerStateOf(melonDS::u32 gameData) { return gameData ? gameData + PlayerStateAt : 0; }
+// The party's records at `party` as they lie there (encrypted), one after another: what the engine's
+// party questions take, and what tells that the party changed. At most six; the caller has checked
+// the address. Emulator thread.
+inline std::vector<melonDS::u8> PartyRecordsAt(melonDS::NDS* nds, melonDS::u32 party)
+{
+    std::vector<melonDS::u8> records(std::min<melonDS::u32>(Rd32(nds, party + PartyCount), 6) * RecordBytes);
+    for (size_t i = 0; i < records.size(); i++) records[i] = Rd8(nds, party + PartyRecords + melonDS::u32(i));
+    return records;
+}
 // The party's address for the player state `ps` (0 = none, or not in main RAM)
 inline melonDS::u32 Party(melonDS::NDS* nds, melonDS::u32 ps)
 {

@@ -53,16 +53,13 @@ CandyPick::Numbers CandyPick::numbersOf(const DuoMon& m) const
 
 void CandyPick::read(const Source& s)
 {
-    using GameRam::PartyRecords, GameRam::RecordBytes;
+    using GameRam::RecordBytes;
     const bool capOff = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoLevelCap;
     // (the badges' bits follow the money: IRONMENU PartyData.trainerCard)
     const int badges = MenuReader::ram(s.trainerCard) ? __builtin_popcount(Rd32(s.nds, s.trainerCard + 4) & 0xFF) : -1;
     const int most = duo_ev_ceiling(badges, capOff);
-    const u32 count = std::min<u32>(Rd32(s.nds, s.party + GameRam::PartyCount), 6);
-    std::vector<u8> records(count * RecordBytes);
-    for (u32 i = 0; i < u32(records.size()); i++) records[i] = Rd8(s.nds, s.party + PartyRecords + i);
-    if (records == asked && s.item == item && most == ceiling) return;
-    asked = std::move(records);
+    if (s.records == asked && s.item == item && most == ceiling) return;
+    asked = s.records;
     item = s.item;
     ceiling = most;
     offers = {};
@@ -71,7 +68,7 @@ void CandyPick::read(const Source& s)
     duo_candy(u16(item), &of, &gives);
     stat = of;
     amount = gives;
-    duo_candy_gains(u16(item), asked.data(), int(count), u16(ceiling), gains, why);
+    duo_candy_gains(u16(item), asked.data(), int(asked.size() / RecordBytes), u16(ceiling), gains, why);
     for (size_t i = 0; i < offers.size(); i++)
     {
         Offer& o = offers[i];

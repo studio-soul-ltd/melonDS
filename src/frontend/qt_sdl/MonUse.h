@@ -29,9 +29,10 @@ public:
     struct Source
     {
         melonDS::NDS* nds;
-        melonDS::u32 party, gameData, trainerCard;   // their addresses
+        melonDS::u32 gameData, trainerCard;          // their addresses
         int item;
         const std::vector<DuoMon>& mons;             // the party, decoded
+        const std::vector<melonDS::u8>& records;     // ... and its records as they are in RAM (220 bytes each)
     };
     // What to send the game (a PartyCommand and its arguments)
     struct Command { int cmd; melonDS::u32 a = 0, b = 0, c = 0; };

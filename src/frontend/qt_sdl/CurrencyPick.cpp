@@ -108,17 +108,13 @@ const CurrencyPick::Affixed& CurrencyPick::mon(int slot) const
 
 void CurrencyPick::read(const Source& s)
 {
-    using GameRam::PartyRecords, GameRam::RecordBytes;
     const bool off = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
-    const u32 count = std::min<u32>(Rd32(s.nds, s.party + GameRam::PartyCount), 6);
-    std::vector<u8> records(count * RecordBytes);
-    for (u32 i = 0; i < u32(records.size()); i++) records[i] = Rd8(s.nds, s.party + PartyRecords + i);
-    if (records == asked && s.item == askedItem && off == affixesOff) return;
-    asked = std::move(records);
+    if (s.records == asked && s.item == askedItem && off == affixesOff) return;
+    asked = s.records;
     askedItem = s.item;
     affixesOff = off;
     job = duo_currency_job(u16(s.item));
-    if (duo_currency_verdicts(job, asked.data(), int(count), off, verdicts) != 0)
+    if (duo_currency_verdicts(job, asked.data(), int(asked.size() / GameRam::RecordBytes), off, verdicts) != 0)
         std::fill(std::begin(verdicts), std::end(verdicts), u8(DUO_CURRENCY_BROKEN));   // (not a currency item: the game never sends one)
     affixed = {};
     for (size_t i = 0; i < affixed.size() && i < s.mons.size(); i++) if (s.mons[i].species) affixed[i] = Of(s.mons[i]);
