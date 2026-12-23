@@ -139,7 +139,7 @@ public:
     // a tap nothing else took (not the panel, a control or the DS touch screen): A when a message
     // is waiting, so text moves on wherever the screen is touched
     bool tapAnywhere();
-    bool messageTapNow() const { return msgTaps.meantForMessage(); }   // tests: a tap now would count as the last message's (any thread)
+    bool messageTapNow() const { return msgTaps.meantForMessage(); }   // tests: a panel would take a tap now as the last message's; the action menu only while tapping through (any thread)
     bool trainingOpen();        // stat training is open: it takes every touch (its own targets)
     void trainingTouch(const std::vector<std::pair<int, QPointF>>& points);   // fingers down
     // The OpenGL view's cost of rebuilding the panel's picture (Screen.cpp drawScreenGL: a new
@@ -662,8 +662,8 @@ private:
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
     CatchCardScreen catchCard{caught, textUI};
-    TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview"};
-    NewGameScreen newGameScreen{newGame, "new_game"};
+    TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview", true};
+    NewGameScreen newGameScreen{newGame, "new_game", false};
     MenusScreen menusScreen{menus};
     EditorBannerScreen editorBanner{*this};
     // Back to front (design section 4's order, its numbers): drawing walks it back to front, every

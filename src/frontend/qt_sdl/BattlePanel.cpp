@@ -4266,7 +4266,7 @@ bool BattlePanel::pressBattle(int x, int y)
     // the message just gave way to the action menu (its buttons still fading up from dim) while
     // the player taps through messages: a tap now was meant for the message, not for Fight under
     // the finger; it does nothing (a first tap on a menu that has just come up still acts)
-    if (state.mode == Actions && host.messageTaps().meantForMessage()) return true;
+    if (state.mode == Actions && host.messageTaps().meantForMessageOnMenu()) return true;
     if (!battleUpright)   // the sideways screen: the button under the finger, else the nearest within a fingertip
     {
         const int b = nearBattleButton(x, y);

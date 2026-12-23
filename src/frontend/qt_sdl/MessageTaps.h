@@ -6,11 +6,17 @@
     up by itself, the next of those taps lands on it: it opened Fight (2026-12-03), and it picked
     whoever was under the finger on "Send in which?" (Kanban mkh6iv5b). This is the one place that
     knows such a tap: the shell has it (AppShellHost::messageTaps), whoever takes a tap as A for a
-    message says so (tapped), a tap nothing takes goes on from there (tappedOn), whatever comes up by itself and can be tapped says so (cameUp), and
-    before it acts on a tap it asks meantForMessage().
+    message says so (tapped), and a tap nothing takes goes on from there (tappedOn). A guarded panel
+    says when it comes up (cameUp) and asks meantForMessage() before it acts on a tap. Guarded: the
+    battle's action menu and side panels, and the App screens with comesAfterMessages(); what comes
+    up by itself and isn't guarded is listed in that page.
 
-    Only what comes up straight after a tapped message is guarded: a menu the player opened, or one
-    that follows another choice, never loses a tap. Buttons and keys don't ask: a press is never lost.
+    A panel is guarded from any tap in its first moment, however long ago the message was tapped:
+    nobody has seen it yet. The action menu is asked otherwise (meantForMessageOnMenu): Fight is
+    always in the same place, so a player who isn't tapping through may aim at it ahead of time.
+
+    Only what comes up after a tapped message is guarded: a menu the player opened, or one that
+    follows another choice, never loses a tap. Buttons and keys don't ask: a press is never lost.
 
     Threads: frame() on the emulator thread, the rest on either.
 */
@@ -47,15 +53,24 @@ public:
         frames = 0;
     }
 
+    // A panel or a screen that came up in the message's place: too new to have been seen
     bool meantForMessage(long long now = Now()) const
     {
-        return now - tapAt < StreakMs && (frames < GuardFrames || now - upAt < GuardMs);
+        const long long up = now - upAt;
+        return up < GuardMs || (frames < GuardFrames && up < LongestMs);
+    }
+
+    // The action menu: only while the player is tapping through
+    bool meantForMessageOnMenu(long long now = Now()) const
+    {
+        return now - tapAt < StreakMs && meantForMessage(now);
     }
 
 private:
     // Real time, as every finger's: fast forward and the caught screen's full speed run 12 frames in
-    // no time. Frames as well: a slow device may not have drawn the panel yet when the time is over.
-    static constexpr int StreakMs = 700, GuardMs = 200, GuardFrames = 12;
+    // no time. Frames as well: a slow device may not have drawn the panel yet when the time is over
+    // (LongestMs: a paused game runs none, and a tap must work again).
+    static constexpr int StreakMs = 700, GuardMs = 200, GuardFrames = 12, LongestMs = 700;
     static long long Now()
     {
         using namespace std::chrono;
