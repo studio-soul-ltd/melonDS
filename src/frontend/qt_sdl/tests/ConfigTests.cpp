@@ -2,19 +2,22 @@
     Duotone: the settings (Config.h), the unit tests (Duotone docs/EMULATOR_PLATFORM.md "The
     settings file"):
       - from several threads at once: two read settings that aren't there yet (a read stores the
-        default), one changes some, one saves. Every value is right, every file saved is whole. On
-        the code before the lock this ends in a toml11 exception or a crash;
+        default), one changes some, one empties and fills a list, one saves. Every value is right,
+        every file saved is whole. On the code before the lock this ends in a toml11 exception or a
+        crash. And several that each change one setting and save: the file has every change;
       - the file: a first start takes the given settings, a deleted file starts afresh, an empty or
-        damaged one gives the last good settings (the damaged one is kept beside it), an old
-        melonDS.ini still loads, a read-only window writes nothing;
+        damaged one, or one that can't be read, gives the last good settings (the file is kept beside
+        it, and never written over while it can't be), an old melonDS.ini still loads, a read-only
+        window writes nothing;
       - a save that can't be done (settings that can't be written as TOML, a full disk) leaves the
-        file as it was.
+        file as it was;
+      - Windows: a file another program holds for a moment is saved and loaded all the same.
 
         cmake --build <build> --target duotone-config-tests && <build>/duotone-config-tests
         (duotone-config-tests-tsan: the same under ThreadSanitizer)
         (Duotone: make emulator-config-test runs both)
 
-    Config.cpp is built as it is; the few Platform functions it calls are here, on a folder of the
+    Config.cpp and SettingsFile.cpp are built as they are; the few Platform functions it calls are here, on a folder of the
     test's own.
 
     Prints each failure and "N checks, M failed"; exit 1 when any failed.
@@ -26,7 +29,11 @@
 #include <cstdio>
 #include <string>
 #include <thread>
-#ifndef _WIN32
+#include <vector>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#else
 #include <csignal>
 #include <sys/resource.h>
 #endif
@@ -60,7 +67,15 @@ bool FileReadLine(char* str, int count, FileHandle* f)
 }
 
 bool FileExists(const std::string& path) { return QFile::exists(QString::fromStdString(path)); }
-bool CheckFileWritable(const std::string&) { return true; }
+
+// As the app's: a file that can't be opened counts as one that isn't there
+bool CheckFileWritable(const std::string& path)
+{
+    QFile f(QString::fromStdString(path));
+    if (!f.open(QIODevice::ReadOnly)) return true;
+    f.close();
+    return f.open(QIODevice::Append);
+}
 void Log(LogLevel, const char*, ...) {}
 }
 
@@ -144,6 +159,115 @@ static void UnusableFileWithoutALastGoodOne()
     Check(Volume() == 7, "unusable file, no last good one: the first start's settings");
 }
 
+#ifndef _WIN32
+static void SetMode(const QString& path, int owner)   // owner: 0 to 7, as chmod's first digit
+{
+    QFile::setPermissions(path, QFileDevice::Permissions(owner << 12));
+}
+
+static void UnreadableFileIsKept()
+{
+    Write("melonDS.toml", Players);
+    Write("melonDS.toml.bak", "[Test]\nVolume = 9\n");
+    SetMode(PathOf("melonDS.toml"), 0);
+    Config::Load(FirstStart);
+    Check(Volume() == 9, "a file that can't be read: the last good settings");
+    SetMode(PathOf("melonDS.toml.damaged"), 6);
+    Check(Read("melonDS.toml.damaged") == Players, "a file that can't be read: kept beside it");
+    Config::Load(FirstStart);
+    Check(Volume() == 9 && FileIsWhole(), "a file that can't be read: the new one can be");
+}
+
+static void UnreadableFileThatCantBeMovedIsLeftAlone()
+{
+    Write("melonDS.toml", Players);
+    SetMode(PathOf("melonDS.toml"), 0);
+    SetMode(Folder, 5);   // (nothing in it can be renamed or made)
+    Config::Load(FirstStart);
+    Config::Save();
+    SetMode(PathOf("melonDS.toml"), 6);
+    Config::Save();   // (it can be written in place by now, but it still isn't kept)
+    Check(Volume() == 7, "a file that can't be read or moved: the first start's settings");
+    Check(Read("melonDS.toml") == Players, "a file that can't be read or moved: untouched");
+    SetMode(Folder, 7);
+    Config::Save();
+    Check(Read("melonDS.toml.damaged") == Players && FileIsWhole(), "... kept by the first save that can");
+}
+
+static void LinkStaysALink()
+{
+    Write("real.toml", "[Test]\nVol");
+    QFile::link(PathOf("real.toml"), PathOf("melonDS.toml"));
+    Config::Load(FirstStart);
+    Check(QFile::symLinkTarget(PathOf("melonDS.toml")) == PathOf("real.toml") && FileIsWhole(),
+          "a link to a damaged file: still a link, to a good one");
+}
+#else
+// The file held by another program that lets nobody swap it (or, share = 0, open it)
+struct Held
+{
+    HANDLE File;
+    explicit Held(DWORD share)
+        : File(CreateFileW(reinterpret_cast<LPCWSTR>(PathOf("melonDS.toml").utf16()), GENERIC_READ, share, nullptr,
+                           OPEN_EXISTING, 0, nullptr))
+    {
+        Check(File != INVALID_HANDLE_VALUE, "the test holds the file");
+    }
+    ~Held() { CloseHandle(File); }
+};
+
+template<typename F> static void WhileHeldFor(int ms, DWORD share, F what)
+{
+    auto* held = new Held(share);
+    std::thread letGo([&] { Sleep(ms); delete held; });
+    what();
+    letGo.join();
+}
+
+static void HeldFileIsSaved()
+{
+    Write("melonDS.toml", Players);
+    Config::Load(FirstStart);
+    for (DWORD share : {DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), DWORD(FILE_SHARE_READ), DWORD(0)})
+    {
+        const std::string name = "held for a moment (share " + std::to_string(share) + "): ";
+        Config::GetGlobalTable().SetInt("Test.Volume", 50 + int(share));
+        WhileHeldFor(30, share, [] { Config::Save(); });
+        Config::Load(FirstStart);
+        Check(Volume() == 50 + int64_t(share), name + "saved");
+        Check(!QFile::exists(PathOf("melonDS.toml.damaged")), name + "nothing set aside");
+
+        WhileHeldFor(30, share, [&] { Check(Config::Load(FirstStart), name + "loads"); });
+        Check(Volume() == 50 + int64_t(share), name + "loaded");
+    }
+}
+
+static void HeldTooLongIsLeftAlone()
+{
+    Write("melonDS.toml", Players);
+    Config::Load(FirstStart);
+    {
+        Held held(FILE_SHARE_READ | FILE_SHARE_WRITE);
+        Config::GetGlobalTable().SetInt("Test.Volume", 60);
+        Config::Save();
+        Check(Read("melonDS.toml") == Players, "held all the while: the file is as it was");
+    }
+    Config::Save();
+    Check(FileIsWhole() && Read("melonDS.toml") != Players, "held all the while: the next save works");
+
+    Write("melonDS.toml", Players);
+    QFile::remove(PathOf("melonDS.toml.bak"));
+    {
+        Held held(0);
+        Config::Load(FirstStart);
+        Check(Volume() == 7, "can't be opened: the first start's settings");
+    }
+    Check(Read("melonDS.toml") == Players, "can't be opened: untouched");
+    Config::Save();
+    Check(Read("melonDS.toml.damaged") == Players, "can't be opened: kept by the first save that can");
+}
+#endif
+
 static void DeletedFileStartsAfresh()
 {
     Write("melonDS.toml", Players);
@@ -172,6 +296,21 @@ static void ReadOnlyWritesNothing()
     Config::ReadOnly = false;
     Check(Read("melonDS.toml") == "[Test]\nVol", "read-only: the file is untouched");
     Check(!QFile::exists(PathOf("melonDS.toml.damaged")), "read-only: nothing set aside");
+}
+
+// Taking another table's settings creates nothing on the way: an empty value would stop every save
+static void MissingDefaultsStopNoSave()
+{
+    Config::Load("[Test]\nVolume = 7\n");
+    Config::GetLocalTable(1).GetTable("Window1", "Window0");
+    Config::GetGlobalTable().SetInt("Test.Volume", 8);
+    Config::Save();
+    Config::Load();
+    Check(Volume() == 8, "no Instance0 or Window0 to copy: the save works");
+
+    Config::GetLocalTable(0).GetTable("Window0").SetInt("Kind", 3);
+    Check(Config::GetLocalTable(2).GetTable("Window0").GetInt("Kind") == 3, "a new instance: a copy of the first");
+    Check(Config::GetLocalTable(0).GetTable("Window2", "Window0").GetInt("Kind") == 3, "a new window: a copy of the first");
 }
 
 static void SettingsThatCantBeWrittenKeepTheFile()
@@ -251,7 +390,27 @@ static void ThreadsReadChangeAndSave()
             if (!FileIsWhole()) broken++;
         }
     });
-    first.join(); second.join(); changer.join(); saver.join();
+    // as MainWindow::updateRecentFilesMenu
+    std::thread lister([&]
+    {
+        for (int i = 0; i < Count || saves < Saves; i++)
+        {
+            Config::Array recent = Config::GetGlobalTable().GetArray("Recent");
+            recent.Clear();
+            for (int k = 0; k < 5; k++) recent.SetString(k, "rom" + std::to_string(k));
+            if (recent.Size() != 5) wrong++;
+            std::this_thread::yield();
+        }
+    });
+    std::thread counter([&]
+    {
+        for (int i = 0; i < Count || saves < Saves; i++)
+        {
+            if (Config::GetGlobalTable().GetArray("Recent").Size() > 5) wrong++;
+            std::this_thread::yield();
+        }
+    });
+    first.join(); second.join(); changer.join(); saver.join(); lister.join(); counter.join();
 
     Check(wrong == 0, "threads: every value read is right");
     Check(broken == 0, "threads: every file saved is whole");
@@ -262,6 +421,29 @@ static void ThreadsReadChangeAndSave()
     for (int i = 0; i < Count; i++)
         if (Config::GetGlobalTable().GetInt("Changed.K" + std::to_string(i)) == i) kept++;
     Check(kept == Count, "threads: every change is in the file");
+}
+
+// Each thread changes one setting and saves: whichever save is last, the file has every change
+static void ThreadsEachSaveTheirChange()
+{
+    static constexpr int Threads = 6, Rounds = 40;
+    Config::Load(FirstStart);
+    int lost = 0;
+    for (int round = 1; round <= Rounds; round++)
+    {
+        std::vector<std::thread> threads;
+        for (int i = 0; i < Threads; i++)
+            threads.emplace_back([=]
+            {
+                Config::GetGlobalTable().SetInt("Own.K" + std::to_string(i), round);
+                Config::Save();
+            });
+        for (std::thread& t : threads) t.join();
+        const toml::value saved = toml::parse_str(Read("melonDS.toml").toStdString());
+        for (int i = 0; i < Threads; i++)
+            if (saved.at("Own").at("K" + std::to_string(i)).as_integer() != round) lost++;
+    }
+    Check(lost == 0, "threads that each save: " + std::to_string(lost) + " changes not in the file");
 }
 
 static void Run(void (*test)())
@@ -276,10 +458,17 @@ int main()
     setvbuf(stdout, nullptr, _IONBF, 0);   // (a crash still shows the failures before it)
     for (auto test : {FirstStartTakesTheGivenSettings, GoodFileLoads, UnusableFileGivesTheLastGoodSettings,
                       UnusableFileWithoutALastGoodOne, DeletedFileStartsAfresh, OldIniLoads,
-                      ReadOnlyWritesNothing, SettingsThatCantBeWrittenKeepTheFile, FullDiskKeepsTheFile})
+                      ReadOnlyWritesNothing, MissingDefaultsStopNoSave,
+#ifdef _WIN32
+                      HeldFileIsSaved, HeldTooLongIsLeftAlone,
+#else
+                      UnreadableFileIsKept, UnreadableFileThatCantBeMovedIsLeftAlone, LinkStaysALink,
+#endif
+                      SettingsThatCantBeWrittenKeepTheFile, FullDiskKeepsTheFile})
         Run(test);
     for (int start = 0; start < 10; start++)
         Run(ThreadsReadChangeAndSave);
+    Run(ThreadsEachSaveTheirChange);
     printf("%d checks, %d failed\n", Checks, Failed);
     return Failed ? 1 : 0;
 }

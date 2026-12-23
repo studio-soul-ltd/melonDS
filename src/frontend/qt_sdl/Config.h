@@ -92,8 +92,6 @@ public:
     Table(toml::value& data, const std::string& path);
     ~Table() {}
 
-    Table& operator=(const Table& b);
-
     Array GetArray(const std::string& path);
     Table GetTable(const std::string& path, const std::string& defpath = "");
 
@@ -134,9 +132,9 @@ private:
 // one tree of settings; each call on them is whole by itself (Config.cpp DataLock), so callers
 // need no lock of their own.
 
-// Reads the settings file once, at the start. Without one (and without an old melonDS.ini) the
-// settings are `firstStart` (TOML). A file that is empty or damaged is set aside (.damaged) and the
-// last one that loaded (.bak) is taken. false = the file can't be written.
+// Reads the settings file once, at the start (SettingsFile.h: which file is taken). Without one, and
+// without an old melonDS.ini, the settings are `firstStart` (TOML). false = the file can't be written
+// (the settings are loaded all the same).
 bool Load(const std::string& firstStart = "");
 // Writes them, whole or not at all: a new file swapped in for the old one.
 void Save();

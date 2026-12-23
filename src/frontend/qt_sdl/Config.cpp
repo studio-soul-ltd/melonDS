@@ -21,16 +21,14 @@
 #include <stdlib.h>
 #include <inttypes.h>
 #include <iostream>
-#include <filesystem>
 #include <mutex>
 #include <regex>
-#include <QFile>
-#include <QSaveFile>
 #include "toml/toml.hpp"
 
 #include "Platform.h"
 #include "Config.h"
 #include "ScreenLayout.h"
+#include "SettingsFile.h"
 #include "main.h"
 
 using namespace std::string_literals;
@@ -53,9 +51,10 @@ toml::value RootTable;
 // for every touch of RootTable: by each public function of Array and Table, never by their callers
 // and never while a file is written. The private helpers (ResolvePath, FindDefault) need it held.
 static std::mutex DataLock;
-// One Save at a time, so an older picture of the settings can't land on a newer one. Always taken
-// before DataLock.
+// One Save at a time, so an older picture of the settings can't land on a newer one. Guards File.
+// Always taken before DataLock.
 static std::mutex SaveLock;
+static SettingsFile File;
 
 DefaultList<int> DefaultInts =
 {
@@ -576,15 +575,6 @@ Table::Table(toml::value& data, const std::string& path) : Data(data)
         PathPrefix = path + ".";
 }
 
-Table& Table::operator=(const Table& b)
-{
-    std::lock_guard<std::mutex> hold(DataLock);
-    Data = b.Data;
-    PathPrefix = b.PathPrefix;
-
-    return *this;
-}
-
 Array Table::GetArray(const std::string& path)
 {
     std::lock_guard<std::mutex> hold(DataLock);
@@ -595,17 +585,23 @@ Array Table::GetArray(const std::string& path)
     return Array(arr);
 }
 
+// The value at a path, or null: unlike ResolvePath it creates nothing
+static const toml::value* Find(const toml::value& root, const std::string& path)
+{
+    const size_t sep = path.find('.');
+    const std::string key = path.substr(0, sep);
+    if (!root.is_table() || !root.contains(key)) return nullptr;
+    return sep == std::string::npos ? &root.at(key) : Find(root.at(key), path.substr(sep+1));
+}
+
 Table Table::GetTable(const std::string& path, const std::string& defpath)
 {
     std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tbl = ResolvePath(path);
     if (!tbl.is_table())
     {
-        toml::value defval = toml::table();
-        if (!defpath.empty() && ResolvePath(defpath).is_table())
-            defval = ResolvePath(defpath);
-
-        tbl = defval;
+        const toml::value* def = defpath.empty() ? nullptr : Find(Data, defpath);
+        tbl = (def && def->is_table()) ? toml::value(*def) : toml::value(toml::table());
     }
 
     return Table(tbl, PathPrefix + path);
@@ -880,69 +876,22 @@ static void VideoDefaultsOnce()
     global.SetBool("Duotone.VideoDefaultsDone", true);
 }
 
-// --- the settings file (Duotone) ---
-
-// The settings in a file's text: false when there are none in it (empty, or not TOML).
-static bool ParseSettings(const QByteArray& text, toml::value& out)
-{
-    if (text.trimmed().isEmpty()) return false;
-    try
-    {
-        out = toml::parse_str(text.toStdString());
-        return out.is_table() && !out.as_table().empty();
-    }
-    catch (const std::exception& err)
-    {
-        Platform::Log(Platform::LogLevel::Error, "settings: can't be read: %s\n", err.what());
-        return false;
-    }
-}
-
-static QByteArray ReadWhole(const QString& path)
-{
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
-
-// A new file swapped in for the old one once it's complete: whatever stops the app or fills the
-// disk, `path` holds all of the old text or all of the new.
-static bool WriteWhole(const QString& path, const QByteArray& text)
-{
-    QSaveFile f(path);
-    f.setDirectWriteFallback(true);   // (a folder that takes no new files: written in place, as before)
-    return f.open(QIODevice::WriteOnly) && f.write(text) == text.size() && f.commit();
-}
-
 bool Load(const std::string& firstStart)
 {
-    const std::string cfgpath = Platform::GetLocalFilePath(kConfigFile);
-    if (!Platform::CheckFileWritable(cfgpath))
-        return false;
-
-    const QString path = QString::fromStdString(cfgpath);
-    const QString lastGood = path + ".bak", damaged = path + ".damaged";
+    const std::string path = Platform::GetLocalFilePath(kConfigFile);
+    const bool writable = SettingsFile::Retry([&] { return Platform::CheckFileWritable(path); });
 
     toml::value settings;
-    bool legacy = false, write = false;
-    const QByteArray text = ReadWhole(path);
-    if (ParseSettings(text, settings))
+    SettingsFile::From from;
     {
-        if (!ReadOnly && ReadWhole(lastGood) != text) WriteWhole(lastGood, text);
+        std::lock_guard<std::mutex> one(SaveLock);
+        File = SettingsFile(path);
+        from = File.Read(settings, writable && !ReadOnly);
     }
-    else
-    {
-        // No file: a first start, or the player deleted it to start afresh (so the last good one
-        // stays out of it). A file without settings in it: the last good one, whole.
-        const bool exists = QFile::exists(path);
-        write = true;
-        if (exists && !ReadOnly && !text.trimmed().isEmpty()) WriteWhole(damaged, text);
-        if (exists && ParseSettings(ReadWhole(lastGood), settings))
-            Platform::Log(Platform::LogLevel::Warn, "settings: %s was unusable: the last good ones are back\n", kConfigFile);
-        else if (Platform::FileExists(Platform::GetLocalFilePath(kLegacyConfigFile)))
-            legacy = true;
-        else
-            ParseSettings(QByteArray::fromStdString(firstStart), settings);
-    }
+    const bool legacy = from == SettingsFile::From::Nothing
+                     && Platform::FileExists(Platform::GetLocalFilePath(kLegacyConfigFile));
+    if (from == SettingsFile::From::Nothing && !legacy)
+        SettingsFile::Parse(QByteArray::fromStdString(firstStart), settings);
 
     {
         std::lock_guard<std::mutex> hold(DataLock);
@@ -954,8 +903,8 @@ bool Load(const std::string& firstStart)
     PhoneRimOffOnce();   // every load path, a fresh install included
 #endif
     VideoDefaultsOnce();   // every load path and platform, a fresh install included
-    if (write) Save();
-    return true;
+    if (writable && from != SettingsFile::From::File) Save();
+    return writable;
 }
 
 bool ReadOnly = false;
@@ -964,24 +913,27 @@ void Save()
 {
     if (ReadOnly) return;   // Duotone: a remote-controlled window on the player's config (main.cpp pathInit)
 
-    std::lock_guard<std::mutex> one(SaveLock);
-    QByteArray text;
+    const std::string path = Platform::GetLocalFilePath(kConfigFile);
     try
     {
-        std::lock_guard<std::mutex> hold(DataLock);
-        text = QByteArray::fromStdString(toml::format(RootTable));
+        // each try writes the settings as they are by then, and holds no lock while it waits
+        const bool saved = SettingsFile::Retry([&]
+        {
+            std::lock_guard<std::mutex> one(SaveLock);
+            QByteArray text;
+            {
+                std::lock_guard<std::mutex> hold(DataLock);
+                text = QByteArray::fromStdString(toml::format(RootTable));
+            }
+            return Platform::CheckFileWritable(path) && File.Write(text);
+        });
+        if (!saved)
+            Platform::Log(Platform::LogLevel::Error, "settings: %s couldn't be written\n", path.c_str());
     }
-    catch (const std::exception& err)   // (the file keeps what it had)
+    catch (const std::exception& err)   // (toml11 can't write them: the file keeps what it had)
     {
         Platform::Log(Platform::LogLevel::Error, "settings: not saved: %s\n", err.what());
-        return;
     }
-
-    const std::string cfgpath = Platform::GetLocalFilePath(kConfigFile);
-    if (!Platform::CheckFileWritable(cfgpath))
-        return;
-    if (!WriteWhole(QString::fromStdString(cfgpath), text))
-        Platform::Log(Platform::LogLevel::Error, "settings: %s couldn't be written\n", cfgpath.c_str());
 }
 
 
@@ -994,9 +946,10 @@ Table GetLocalTable(int instance)
     std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tbl = RootTable[key];
     if (tbl.is_empty())
-        tbl = RootTable["Instance0"];
-    if (tbl.is_empty())
-        tbl = toml::table();   // (an empty value can't be saved)
+    {
+        const toml::value* first = Find(RootTable, "Instance0");
+        tbl = (first && first->is_table()) ? toml::value(*first) : toml::value(toml::table());
+    }
 
     return Table(tbl, key);
 }
