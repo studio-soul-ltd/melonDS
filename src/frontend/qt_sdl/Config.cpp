@@ -21,9 +21,11 @@
 #include <stdlib.h>
 #include <inttypes.h>
 #include <iostream>
-#include <fstream>
 #include <filesystem>
+#include <mutex>
 #include <regex>
+#include <QFile>
+#include <QSaveFile>
 #include "toml/toml.hpp"
 
 #include "Platform.h"
@@ -45,6 +47,15 @@ const char* kLegacyConfigFile = "melonDS.ini";
 const char* kLegacyUniqueConfigFile = "melonDS.%d.ini";
 
 toml::value RootTable;
+
+// Duotone: the emulator thread, the audio and the window read and change the settings at the same
+// time, and a read writes too (a setting that isn't there yet gets its default). DataLock is held
+// for every touch of RootTable: by each public function of Array and Table, never by their callers
+// and never while a file is written. The private helpers (ResolvePath, FindDefault) need it held.
+static std::mutex DataLock;
+// One Save at a time, so an older picture of the settings can't land on a newer one. Always taken
+// before DataLock.
+static std::mutex SaveLock;
 
 DefaultList<int> DefaultInts =
 {
@@ -411,17 +422,20 @@ Array::Array(toml::value& data) : Data(data)
 
 size_t Array::Size()
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     return Data.size();
 }
 
 void Array::Clear()
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::array newarray;
     Data = newarray;
 }
 
 Array Array::GetArray(const int id)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(toml::array());
 
@@ -434,6 +448,7 @@ Array Array::GetArray(const int id)
 
 int Array::GetInt(const int id)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(0);
 
@@ -446,6 +461,7 @@ int Array::GetInt(const int id)
 
 int64_t Array::GetInt64(const int id)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(0);
 
@@ -458,6 +474,7 @@ int64_t Array::GetInt64(const int id)
 
 bool Array::GetBool(const int id)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(false);
 
@@ -470,6 +487,7 @@ bool Array::GetBool(const int id)
 
 std::string Array::GetString(const int id)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back("");
 
@@ -482,6 +500,7 @@ std::string Array::GetString(const int id)
 
 double Array::GetDouble(const int id)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(0.0);
 
@@ -494,6 +513,7 @@ double Array::GetDouble(const int id)
 
 void Array::SetInt(const int id, int val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(0);
 
@@ -503,6 +523,7 @@ void Array::SetInt(const int id, int val)
 
 void Array::SetInt64(const int id, int64_t val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(0);
 
@@ -512,6 +533,7 @@ void Array::SetInt64(const int id, int64_t val)
 
 void Array::SetBool(const int id, bool val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(false);
 
@@ -521,6 +543,7 @@ void Array::SetBool(const int id, bool val)
 
 void Array::SetString(const int id, const std::string& val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back("");
 
@@ -530,6 +553,7 @@ void Array::SetString(const int id, const std::string& val)
 
 void Array::SetDouble(const int id, double val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     while (Data.size() < id+1)
         Data.push_back(0.0);
 
@@ -554,6 +578,7 @@ Table::Table(toml::value& data, const std::string& path) : Data(data)
 
 Table& Table::operator=(const Table& b)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     Data = b.Data;
     PathPrefix = b.PathPrefix;
 
@@ -562,6 +587,7 @@ Table& Table::operator=(const Table& b)
 
 Array Table::GetArray(const std::string& path)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& arr = ResolvePath(path);
     if (!arr.is_array())
         arr = toml::array();
@@ -571,11 +597,12 @@ Array Table::GetArray(const std::string& path)
 
 Table Table::GetTable(const std::string& path, const std::string& defpath)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tbl = ResolvePath(path);
     if (!tbl.is_table())
     {
         toml::value defval = toml::table();
-        if (!defpath.empty())
+        if (!defpath.empty() && ResolvePath(defpath).is_table())
             defval = ResolvePath(defpath);
 
         tbl = defval;
@@ -586,6 +613,7 @@ Table Table::GetTable(const std::string& path, const std::string& defpath)
 
 int Table::GetInt(const std::string& path)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     if (!tval.is_integer())
         tval = FindDefault(path, 0, DefaultInts);
@@ -604,6 +632,7 @@ int Table::GetInt(const std::string& path)
 
 int64_t Table::GetInt64(const std::string& path)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     if (!tval.is_integer())
         tval = 0;
@@ -613,6 +642,7 @@ int64_t Table::GetInt64(const std::string& path)
 
 bool Table::GetBool(const std::string& path)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     if (!tval.is_boolean())
         tval = FindDefault(path, false, DefaultBools);
@@ -622,6 +652,7 @@ bool Table::GetBool(const std::string& path)
 
 std::string Table::GetString(const std::string& path)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     if (!tval.is_string())
         tval = FindDefault(path, ""s, DefaultStrings);
@@ -631,6 +662,7 @@ std::string Table::GetString(const std::string& path)
 
 double Table::GetDouble(const std::string& path)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     if (!tval.is_floating())
         tval = FindDefault(path, 0.0, DefaultDoubles);
@@ -640,6 +672,7 @@ double Table::GetDouble(const std::string& path)
 
 void Table::SetInt(const std::string& path, int val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     std::string rngkey = GetDefaultKey(PathPrefix+path);
     if (IntRanges.count(rngkey) != 0)
     {
@@ -653,24 +686,28 @@ void Table::SetInt(const std::string& path, int val)
 
 void Table::SetInt64(const std::string& path, int64_t val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     tval = val;
 }
 
 void Table::SetBool(const std::string& path, bool val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     tval = val;
 }
 
 void Table::SetString(const std::string& path, const std::string& val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     tval = val;
 }
 
 void Table::SetDouble(const std::string& path, double val)
 {
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tval = ResolvePath(path);
     toml::floating_format_info info = {.prec=10};
     tval = toml::value(val, info);
@@ -691,22 +728,18 @@ toml::value& Table::ResolvePath(const std::string& path)
     return (*ret)[tmp];
 }
 
-template<typename T> T Table::FindDefault(const std::string& path, T def, DefaultList<T> list)
+template<typename T> T Table::FindDefault(const std::string& path, T def, const DefaultList<T>& list)
 {
     std::string defkey = GetDefaultKey(PathPrefix+path);
 
-    T ret = def;
-    while (list.count(defkey) == 0)
+    while (true)
     {
-        if (defkey.empty()) break;
+        auto found = list.find(defkey);
+        if (found != list.end()) return found->second;
         size_t sep = defkey.rfind('.');
-        if (sep == std::string::npos) break;
+        if (sep == std::string::npos) return def;
         defkey = defkey.substr(0, sep);
     }
-    if (list.count(defkey) != 0)
-        ret = list[defkey];
-
-    return ret;
 }
 
 
@@ -832,7 +865,7 @@ static void PhoneRimOffOnce()
 
 // Duotone: moves every install, existing ones included, to the video defaults of 2026-12-19 once
 // (Playwright: 4x the DS resolution and no polygon splitting on phones and PCs; a fresh install
-// writes the same in main.cpp PCDefaultConfig / AndroidDefaultConfig). A stored config keeps
+// starts with the same, main.cpp FirstStartSettings). A stored config keeps
 // whatever it holds, so without this the old 8x (phones) and polygon splitting (PCs) would stay.
 // Duotone.VideoDefaultsDone marks it done and is saved with the config at the next Save, so a
 // player who picks another resolution afterwards keeps it. Test windows' configs come with the
@@ -847,33 +880,81 @@ static void VideoDefaultsOnce()
     global.SetBool("Duotone.VideoDefaultsDone", true);
 }
 
-bool Load()
-{
-    auto cfgpath = Platform::GetLocalFilePath(kConfigFile);
+// --- the settings file (Duotone) ---
 
+// The settings in a file's text: false when there are none in it (empty, or not TOML).
+static bool ParseSettings(const QByteArray& text, toml::value& out)
+{
+    if (text.trimmed().isEmpty()) return false;
+    try
+    {
+        out = toml::parse_str(text.toStdString());
+        return out.is_table() && !out.as_table().empty();
+    }
+    catch (const std::exception& err)
+    {
+        Platform::Log(Platform::LogLevel::Error, "settings: can't be read: %s\n", err.what());
+        return false;
+    }
+}
+
+static QByteArray ReadWhole(const QString& path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+// A new file swapped in for the old one once it's complete: whatever stops the app or fills the
+// disk, `path` holds all of the old text or all of the new.
+static bool WriteWhole(const QString& path, const QByteArray& text)
+{
+    QSaveFile f(path);
+    f.setDirectWriteFallback(true);   // (a folder that takes no new files: written in place, as before)
+    return f.open(QIODevice::WriteOnly) && f.write(text) == text.size() && f.commit();
+}
+
+bool Load(const std::string& firstStart)
+{
+    const std::string cfgpath = Platform::GetLocalFilePath(kConfigFile);
     if (!Platform::CheckFileWritable(cfgpath))
         return false;
 
-    RootTable = toml::value();
+    const QString path = QString::fromStdString(cfgpath);
+    const QString lastGood = path + ".bak", damaged = path + ".damaged";
 
-    if (!Platform::FileExists(cfgpath))
-        LoadLegacy();
+    toml::value settings;
+    bool legacy = false, write = false;
+    const QByteArray text = ReadWhole(path);
+    if (ParseSettings(text, settings))
+    {
+        if (!ReadOnly && ReadWhole(lastGood) != text) WriteWhole(lastGood, text);
+    }
     else
     {
-        try
-        {
-            RootTable = toml::parse(std::filesystem::u8path(cfgpath));
-        }
-        catch (toml::syntax_error& err)
-        {
-            //RootTable = toml::table();
-        }
+        // No file: a first start, or the player deleted it to start afresh (so the last good one
+        // stays out of it). A file without settings in it: the last good one, whole.
+        const bool exists = QFile::exists(path);
+        write = true;
+        if (exists && !ReadOnly && !text.trimmed().isEmpty()) WriteWhole(damaged, text);
+        if (exists && ParseSettings(ReadWhole(lastGood), settings))
+            Platform::Log(Platform::LogLevel::Warn, "settings: %s was unusable: the last good ones are back\n", kConfigFile);
+        else if (Platform::FileExists(Platform::GetLocalFilePath(kLegacyConfigFile)))
+            legacy = true;
+        else
+            ParseSettings(QByteArray::fromStdString(firstStart), settings);
+    }
+
+    {
+        std::lock_guard<std::mutex> hold(DataLock);
+        RootTable = std::move(settings);
+        if (legacy) LoadLegacy();
     }
 
 #ifdef __ANDROID__
     PhoneRimOffOnce();   // every load path, a fresh install included
 #endif
     VideoDefaultsOnce();   // every load path and platform, a fresh install included
+    if (write) Save();
     return true;
 }
 
@@ -882,14 +963,25 @@ bool ReadOnly = false;
 void Save()
 {
     if (ReadOnly) return;   // Duotone: a remote-controlled window on the player's config (main.cpp pathInit)
-    auto cfgpath = Platform::GetLocalFilePath(kConfigFile);
+
+    std::lock_guard<std::mutex> one(SaveLock);
+    QByteArray text;
+    try
+    {
+        std::lock_guard<std::mutex> hold(DataLock);
+        text = QByteArray::fromStdString(toml::format(RootTable));
+    }
+    catch (const std::exception& err)   // (the file keeps what it had)
+    {
+        Platform::Log(Platform::LogLevel::Error, "settings: not saved: %s\n", err.what());
+        return;
+    }
+
+    const std::string cfgpath = Platform::GetLocalFilePath(kConfigFile);
     if (!Platform::CheckFileWritable(cfgpath))
         return;
-
-    std::ofstream file;
-    file.open(std::filesystem::u8path(cfgpath), std::ofstream::out | std::ofstream::trunc);
-    file << RootTable;
-    file.close();
+    if (!WriteWhole(QString::fromStdString(cfgpath), text))
+        Platform::Log(Platform::LogLevel::Error, "settings: %s couldn't be written\n", cfgpath.c_str());
 }
 
 
@@ -899,9 +991,12 @@ Table GetLocalTable(int instance)
         return Table(RootTable, "");
 
     std::string key = "Instance" + std::to_string(instance);
+    std::lock_guard<std::mutex> hold(DataLock);
     toml::value& tbl = RootTable[key];
     if (tbl.is_empty())
-        RootTable[key] = RootTable["Instance0"];
+        tbl = RootTable["Instance0"];
+    if (tbl.is_empty())
+        tbl = toml::table();   // (an empty value can't be saved)
 
     return Table(tbl, key);
 }
