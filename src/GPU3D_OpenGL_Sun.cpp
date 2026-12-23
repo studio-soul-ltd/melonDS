@@ -1,0 +1,173 @@
+/*
+    Duotone: the sun's shadow map (GPU3D_OpenGL_Sun.h).
+*/
+#include "GPU3D_OpenGL_Sun.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+
+namespace melonDS
+{
+
+// The renderer's reading of the DS's textures (GPU3D_OpenGL_shaders.h, which only GPU3D_OpenGL.cpp
+// can include: it defines them): TextureLookup_Nearest, and the varyings it is given.
+extern const char* kRenderFSCommon;
+
+namespace
+{
+constexpr float Tile = 16;
+// What a picture shows lies between these heights round the ground the camera looks at, and no
+// further from it than this (a camera that looks along the ground sees to the end of the world).
+constexpr float Lowest = -4 * Tile, Highest = 8 * Tile, Furthest = 40 * Tile;
+// The sheet's side goes up in steps, so that it doesn't change with every step of the camera.
+constexpr float SideStep = 8 * Tile;
+
+const char* kSunVS = R"(#version 140
+
+in vec3 vPosition;
+in ivec2 vTexcoord;
+in ivec2 vTexture;
+
+uniform vec3 duo_sheet;     // the sheet's corner and side
+uniform vec2 duo_fall;
+
+smooth out vec4 fColor;
+smooth out vec2 fTexcoord;
+flat out ivec3 fPolygonAttr;
+flat out ivec4 fTexRect;
+
+void main()
+{
+    fColor = vec4(1.0);
+    fTexcoord = vec2(vTexcoord) / 16.0;
+    fPolygonAttr = ivec3(0, vTexture);
+    fTexRect = ivec4(0);
+    vec2 at = (vPosition.xz + vPosition.y * duo_fall - duo_sheet.xy) / duo_sheet.z;
+    gl_Position = vec4(at * 2.0 - 1.0, -vPosition.y / DUO_HEIGHTS, 1.0);
+}
+)";
+
+const char* kSunFS = R"(
+void main()
+{
+    bool textured = ((fPolygonAttr.y >> 26) & 7) != 0;
+    if (textured && TextureLookup_Nearest(fTexcoord).a < 0.5) discard;
+    oColor = vec4(0.0);
+    oAttr = vec4(0.0);
+}
+)";
+}
+
+GLSunMap::~GLSunMap()
+{
+    if (Program) glDeleteProgram(Program);
+    glDeleteTextures(1, &Map);
+    glDeleteFramebuffers(1, &Framebuffer);
+    glDeleteBuffers(1, &Buffer);
+    glDeleteVertexArrays(1, &Array);
+}
+
+bool GLSunMap::Build()
+{
+    if (Tried) return Program != 0;
+    Tried = true;
+
+    std::string vs = kSunVS;
+    vs.replace(vs.find("DUO_HEIGHTS"), sizeof("DUO_HEIGHTS") - 1, std::to_string(HeightRange));
+    GLuint id = 0;
+    if (!OpenGL::CompileVertexFragmentProgram(id, vs, std::string("#version 140") + kRenderFSCommon + kSunFS, "SunMap",
+            {{"vPosition", 0}, {"vTexcoord", 1}, {"vTexture", 2}}, {{"oColor", 0}, {"oAttr", 1}}))
+        return false;
+    Program = id;
+    glUseProgram(id);
+    glUniform1i(glGetUniformLocation(id, "TexMem"), 0);
+    glUniform1i(glGetUniformLocation(id, "TexPalMem"), 1);
+    SheetAt = glGetUniformLocation(id, "duo_sheet");
+    Fall = glGetUniformLocation(id, "duo_fall");
+
+    glGenTextures(1, &Map);
+    glBindTexture(GL_TEXTURE_2D, Map);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, MapSize, MapSize, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+
+    glGenFramebuffers(1, &Framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, Map, 0);
+    const GLenum none = GL_NONE;
+    glDrawBuffers(1, &none);
+    glReadBuffer(GL_NONE);
+
+    glGenBuffers(1, &Buffer);
+    glGenVertexArrays(1, &Array);
+    glBindVertexArray(Array);
+    glBindBuffer(GL_ARRAY_BUFFER, Buffer);
+    using Corner = SunCasters::Corner;
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)offsetof(Corner, World));
+    glEnableVertexAttribArray(1);
+    glVertexAttribIPointer(1, 2, GL_SHORT, sizeof(Corner), (void*)offsetof(Corner, S));
+    glEnableVertexAttribArray(2);
+    glVertexAttribIPointer(2, 2, GL_INT, sizeof(Corner), (void*)offsetof(Corner, TexParam));
+    return true;
+}
+
+// The square of the sheet that holds all the picture shows.
+GLSunMap::Sheet GLSunMap::Under(const ScenePlaces& view, const float fall[2])
+{
+    float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (float height : {view.Target.y + Lowest, view.Target.y + Highest})
+        for (float sx : {-1.0f, 1.0f})
+            for (float sy : {-1.0f, 1.0f})
+            {
+                const WorldVec ray = view.Ray(sx, sy);
+                float along = ray.y < -1e-3f ? (height - view.Eye.y) / ray.y : Furthest;
+                along = std::clamp(along, 0.0f, Furthest);
+                const WorldVec at = view.Eye + ray * along;
+                const float x = at.x + height * fall[0], z = at.z + height * fall[1];
+                x0 = std::min(x0, x); x1 = std::max(x1, x);
+                z0 = std::min(z0, z); z1 = std::max(z1, z);
+            }
+    Sheet s;
+    s.Size = std::ceil((std::max(x1 - x0, z1 - z0) + Tile) / SideStep) * SideStep;
+    const float spot = s.Size / MapSize;
+    s.X = std::floor((x0 + x1 - s.Size) / 2 / spot) * spot;
+    s.Z = std::floor((z0 + z1 - s.Size) / 2 / spot) * spot;
+    return s;
+}
+
+bool GLSunMap::Draw(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view, const float fall[2],
+                    GLuint textures, GLuint palettes)
+{
+    if (!Build()) return false;
+    At = Under(view, fall);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
+    glViewport(0, 0, MapSize, MapSize);
+    glDisable(GL_BLEND);
+    glDisable(GL_STENCIL_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LESS);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    glUseProgram(Program);
+    glUniform3f(SheetAt, At.X, At.Z, At.Size);
+    glUniform2f(Fall, fall[0], fall[1]);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, palettes);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, textures);
+    glBindVertexArray(Array);
+    glBindBuffer(GL_ARRAY_BUFFER, Buffer);
+    glBufferData(GL_ARRAY_BUFFER, casters.size() * sizeof(casters[0]), casters.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, GLsizei(casters.size()));
+    return true;
+}
+
+}

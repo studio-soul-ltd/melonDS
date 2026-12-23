@@ -20,6 +20,7 @@
 #define GPU3D_H
 
 #include <array>
+#include <vector>
 #include <string>
 #include <memory>
 
@@ -390,6 +391,23 @@ public:
     s32 IronFirstProjection[16] {};             // this frame's so far
     bool IronFirstProjectionSeen = false;
 
+    // Duotone (the sun's shadows, SunCasters.h): every polygon the game sent in perspective for the
+    // picture being drawn, whole: before the DS drops what is turned away or out of view, and cuts
+    // what is partly in it. The game sends the blocks of its map round the player and leaves that to
+    // the DS, so these hold what stands beyond the picture's edges too. Kept only while
+    // IronKeepSent (set by the frontend); as IronScene, theirs is the picture of the last swap.
+    struct SentPolygon
+    {
+        u32 Attr, TexParam, TexPalette;
+        u32 NumVertices;                // 3 or 4
+        s32 Position[4][4];             // clip coordinates
+        s16 TexCoords[4][2];
+    };
+    bool IronKeepSent = false;
+    std::vector<SentPolygon> IronSent;
+    std::vector<SentPolygon> IronSending;       // this frame's so far
+    void IronKeepPolygon() noexcept;            // (SubmitPolygon)
+
     u32 FlushRequest = 0;
     u32 FlushAttributes = 0;
     u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
@@ -403,6 +421,10 @@ struct WorldLook
     static constexpr int MaxValues = 24;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
+    // the sun's shadows (GPU3D_OpenGL_Sun.h); needs GPU3D::IronKeepSent
+    float Sun = 0;              // how far they are up, 0..1: 0 the stage doesn't run, and the game's
+                                // painted shadows fade away as they come
+    float SunFall[2] {};        // where a shadow falls: east and south of its caster, a unit of height
     int NumValues = 0;
     float Values[MaxValues][4] {};
 };
@@ -412,6 +434,8 @@ struct WorldStatus
 {
     bool Drawn = false;         // the last picture went through the pass
     float GpuMs = -1;           // its GPU time, the mean of the last second's pictures (-1: not measured; IRON_WORLD_TIMING=1 measures)
+    int Casters = 0;            // the sun's shadows: triangles standing in the light (0: no sun)
+    int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     std::string Error;          // why the shader isn't used ("" = fine)
 };
 

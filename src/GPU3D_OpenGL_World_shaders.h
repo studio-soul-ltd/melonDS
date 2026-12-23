@@ -33,6 +33,7 @@ uniform sampler2D DuoAttrTex;       // r polygon ID / 63, b the polygon's fog bi
 uniform sampler2D DuoGlowTex0;
 uniform sampler2D DuoGlowTex1;
 uniform sampler2D DuoGlowTex2;
+uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 
 uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
@@ -44,6 +45,9 @@ uniform float duo_depth_scale;      // clip w a unit of distance
 uniform mat3 duo_camera;            // the camera's right, up and backward (columns)
 uniform vec3 duo_camera_pos;        // world units
 uniform vec3 duo_camera_target;     // the point it looks at: about the player's feet
+uniform float duo_sun;              // how far the sun's shadows are up, 0..1 (0: there is no map)
+uniform vec3 duo_sun_sheet;         // the shadow map's north-west corner and side
+uniform vec2 duo_sun_fall;          // where a shadow falls: east and south, a unit of height
 
 struct DuoPixel
 {
@@ -87,6 +91,32 @@ vec3 duo_project(vec3 world)
     float d = -view.z;
     vec2 ndc = (view.xy * duo_unproject.xy - d * duo_pan) / (max(d, 0.001) * duo_depth_scale);
     return vec3(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5, d);
+}
+
+// Which way a pixel's surface faces, from the depths beside it: of the two neighbours across (and
+// down) the one on the same surface.
+vec3 duo_normal_at(vec2 uv, float depth)
+{
+    vec2 across = vec2(1.0 / duo_resolution.x, 0.0), down = vec2(0.0, 1.0 / duo_resolution.y);
+    float e = duo_depth_at(uv + across), w = duo_depth_at(uv - across);
+    float s = duo_depth_at(uv + down), n = duo_depth_at(uv - down);
+    vec3 here = duo_world_at(uv, depth);
+    vec3 x = abs(e - depth) < abs(w - depth) ? duo_world_at(uv + across, e) - here : here - duo_world_at(uv - across, w);
+    vec3 y = abs(s - depth) < abs(n - depth) ? duo_world_at(uv + down, s) - here : here - duo_world_at(uv - down, n);
+    return normalize(cross(y, x));
+}
+
+// How much of the sunlight reaches a place, 0..1, looked up over a square `soft` tiles to each side
+// (a shadow's edge is twice that wide). `above`: what is less than this many units over the
+// place doesn't shade it (its own surface doesn't).
+float duo_sunlit(vec3 world, float soft, float above)
+{
+    vec2 at = (world.xz + world.y * duo_sun_fall - duo_sun_sheet.xy) / duo_sun_sheet.z;
+    if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return 1.0;
+    float height = 0.5 - (world.y + above) / 2048.0, reach = soft * 16.0 / duo_sun_sheet.z, lit = 0.0;
+    for (int i = 0; i < 25; i++)
+        lit += texture(DuoSunTex, vec3(at + (vec2(float(i % 5), float(i / 5)) - 2.0) / 2.0 * reach, height));
+    return lit / 25.0;
 }
 
 // the glow round a pixel: `sizes` weighs the narrow, middle and wide blur

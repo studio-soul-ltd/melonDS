@@ -89,6 +89,7 @@ private:
     struct RendererPolygon
     {
         Polygon* PolyData;
+        u32 Alpha;          // (Duotone: Attr's, or less: a painted shadow under the world pass's sun)
 
         u32 NumIndices;
         u32 IndicesOffset;
@@ -117,7 +118,7 @@ private:
     GLint DuoTimeLoc[16] {}, DuoOnLoc[16] {};
     void UseRenderShader(u32 flags);
     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
-    u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, const u32 texRect[2], u32* vptr) const;
+    u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 alpha, u32 vtxattr, const u32 texRect[2], u32* vptr) const;
     static void TexRect(const Polygon* poly, u32 out[2]);
     void BuildPolygons(RendererPolygon* polygons, int npolys);
     int RenderSinglePolygon(int i) const;
