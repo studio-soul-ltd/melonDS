@@ -269,6 +269,21 @@ static void HeldTooLongIsLeftAlone()
 }
 #endif
 
+// A try that moved the file aside, then could neither swap nor move it back (the state it leaves is
+// made by hand): the next try saves, and keeps what was moved
+static void NextTryKeepsTheMovedFile()
+{
+    const QByteArray bad = "[Test]\nVol";
+    Write("melonDS.toml", bad);
+    SettingsFile file(PathOf("melonDS.toml").toStdString());
+    toml::value none;
+    file.Read(none, true);
+    QFile::rename(PathOf("melonDS.toml"), PathOf("melonDS.toml.damaged"));
+    Check(file.Write(Players), "moved aside by an earlier try: the next one saves");
+    Check(Read("melonDS.toml") == Players, "moved aside by an earlier try: the new file is there");
+    Check(Read("melonDS.toml.damaged") == bad, "moved aside by an earlier try: still kept");
+}
+
 static void DeletedFileStartsAfresh()
 {
     Write("melonDS.toml", Players);
@@ -459,7 +474,7 @@ int main()
 {
     setvbuf(stdout, nullptr, _IONBF, 0);   // (a crash still shows the failures before it)
     for (auto test : {FirstStartTakesTheGivenSettings, GoodFileLoads, UnusableFileGivesTheLastGoodSettings,
-                      UnusableFileWithoutALastGoodOne, DeletedFileStartsAfresh, OldIniLoads,
+                      UnusableFileWithoutALastGoodOne, NextTryKeepsTheMovedFile, DeletedFileStartsAfresh, OldIniLoads,
                       ReadOnlyWritesNothing, MissingDefaultsStopNoSave,
 #ifdef _WIN32
                       HeldFileIsSaved, HeldTooLongIsLeftAlone,

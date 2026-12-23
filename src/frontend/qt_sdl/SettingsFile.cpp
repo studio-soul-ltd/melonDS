@@ -106,8 +106,9 @@ SettingsFile::From SettingsFile::Read(toml::value& out, bool mayWrite)
 
 bool SettingsFile::Write(const QByteArray& text)
 {
-    // (moved before the new file is made: Qt makes none beside a file it may not write)
-    if (Unkept && !MoveOver(Path, Damaged)) return false;
+    // (moved before the new file is made: Qt makes none beside a file it may not write. No Path: an
+    // earlier try moved it and could neither swap nor move it back, so .damaged is the one to keep)
+    if (Unkept && QFile::exists(Path) && !MoveOver(Path, Damaged)) return false;
     if (!SwapIn(Path, text))
     {
         if (Unkept) QFile::rename(Damaged, Path);
