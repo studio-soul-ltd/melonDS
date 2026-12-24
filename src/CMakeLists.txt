@@ -99,6 +99,8 @@ if (ENABLE_OGLRENDERER)
         ScenePlaces.h
         SunCasters.cpp
         SunCasters.h
+        SunFloors.cpp
+        SunFloors.h
         SurfaceKinds.cpp
         SurfaceKinds.h
         DsPicture.h

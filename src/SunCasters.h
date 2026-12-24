@@ -17,6 +17,7 @@
 #include "DsPicture.h"
 #include "GPU3D.h"
 #include "ScenePlaces.h"
+#include "SunFloors.h"
 #include "SurfaceKinds.h"
 
 namespace melonDS
@@ -49,24 +50,30 @@ public:
     // A card (a picture with much of it cut out, hung in the world: a tree is three or four of them, a
     // fence one) has no inside and no thickness: it shades what lies at its foot, never the other
     // cards it makes a tree with.
+    // A sheet on the ground (snow, tyre tracks, fallen leaves, foam: flat, a quarter of it or more not
+    // solid, close over a floor that lies as it does) casts none: it is part of that floor.
     const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
 
     const ScenePlaces& Places() const { return View; }
 
 private:
     Paint Dark(const DsPicture& picture, u32 texPalette, u32 alpha);
-    bool Card(const GPU3D::SentPolygon& p);
-    bool CutOut(const DsPicture& picture);
+    bool Holed(u32 texParam);
+    bool Holes(const DsPicture& picture);
+    bool Card(const GPU3D::SentPolygon& p) { return DsPicture(p.TexParam).PlainIndices() && Holed(p.TexParam); }
     void Load(const DsPicture& picture);
     void FindFeet(const std::vector<GPU3D::SentPolygon>& sent);
+    void FindFloors(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
+    bool LiesOnFloor(const WorldVec* at, u32 count) const;
     float FootOf(const WorldVec* at, u32 count) const;
 
     const TextureMemory* From = nullptr;
     std::vector<u8> Texels;                         // the picture being looked at (Load)
     ScenePlaces View {GPU3D::Scene {}};
     std::unordered_map<u64, Paint> DarkPictures;     // this picture's: a texture's address says nothing in the next
-    std::unordered_map<u32, bool> CutPictures;      // (as DarkPictures)
+    std::unordered_map<u32, bool> HoledPictures;    // (as DarkPictures)
     std::unordered_map<u64, float> Feet;            // by tile: the lower edge of the upright cards in it
+    SunFloors Floors;
     std::vector<Corner> Corners;
     bool Gathered = false;                          // ... are this picture's
 };

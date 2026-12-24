@@ -575,7 +575,7 @@ if (NOT ANDROID)
     target_link_libraries(duotone-effectsstepdown-tests-tsan PRIVATE ${QT_CORE_LIB})
     # what casts the sun's shadows and which the game painted (tests/SunCastersTests.cpp: the core's
     # SunCasters.cpp alone, no Qt; the same make target)
-    add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp ../../SurfaceKinds.cpp)
+    add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp ../../SunFloors.cpp ../../SurfaceKinds.cpp)
     target_include_directories(duotone-suncasters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     # which of the game's textures are water (tests/SurfacesTests.cpp: Surfaces.cpp and the core's
     # SurfaceKinds.cpp alone, QtCore; the same make target)

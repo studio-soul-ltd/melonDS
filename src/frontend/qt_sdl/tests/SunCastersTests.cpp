@@ -4,7 +4,8 @@
         picture on the ground, whole or cut by the picture's edge, with solid roots in it or not;
       - what never does: the same upright, facing the camera at any angle it looks down, bright (water,
         glass, snow), solid, or too faint;
-      - what casts, and how: a person stood up at their feet, a card down to its foot and no further.
+      - what casts, and how: a person stood up at their feet, a card down to its foot and no further;
+      - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher.
     A made camera and a few bytes of texture memory: no game, no GPU.
 
         cmake --build <build> --target duotone-suncasters-tests && <build>/duotone-suncasters-tests
@@ -117,7 +118,7 @@ Paint Asked(const Memory& memory, const Camera& camera, const std::vector<WorldV
 
 struct Pictures : Memory
 {
-    u32 shadow, faint, white, roots, mostlySolid, solidDark, window, card, four, sixteen;
+    u32 shadow, faint, white, roots, mostlySolid, solidDark, window, card, four, sixteen, snow, tracks;
 
     Pictures()
     {
@@ -136,6 +137,8 @@ struct Pictures : Memory
         window = add(I8, [](int x, int y) { return u8((x == 2 || x == 3) && y >= 2 && y < 6 ? 0 : Brown); }, true);     // a wall's window: an eighth cut out
         four = add(I2, [](int, int) { return u8(0x55); });          // (colour 1 throughout)
         sixteen = add(I4, [](int, int) { return u8(0x55); });       // (colour 5 throughout)
+        snow = add(A3I5, [&](int x, int y) { return ThroughTexel(x > 2 && x < 5 && y > 2 && y < 5 ? 7 : disc(x, y) ? 4 : 0, White); });
+        tracks = add(I8, [](int x, int) { return u8(x == 2 || x == 6 ? Brown : 0); }, true);
         card = add(I8, [&](int x, int y) { return u8(disc(x, y) ? Brown : 0); }, true);
     }
 };
@@ -243,6 +246,78 @@ void casters()
     check(gather({camera.polygon(Upright(), Solid, m.solidDark)}).empty(), "water casts none");
     check(gather({camera.polygon(Upright(), Solid, m.window)}).size() == 6, "... what is beside it does");
 }
+
+// Sheets on the ground, over a solid square of it (6 corners).
+void sheets()
+{
+    const Pictures m;
+    const Camera camera(53);
+    SurfaceKinds kinds;
+    kinds.Begin(m);
+    const auto raised = [](std::vector<WorldVec> corners, float by) { for (WorldVec& at : corners) at.y += by; return corners; };
+    const std::vector<WorldVec> slope = {{-16, 16, -16}, {-16, 0, 16}, {16, 0, 16}, {16, 16, -16}};
+    // the corners that cast, of `sheet` over a floor
+    const auto corners = [&](const std::vector<WorldVec>& floor, const std::vector<WorldVec>& sheet, u32 picture, u32 floorPicture) {
+        SunCasters casters;
+        casters.Begin(m, camera.scene);
+        return casters.Gather({camera.polygon(sheet, Solid, picture), camera.polygon(floor, Solid, floorPicture)}, kinds).size();
+    };
+    const auto over = [&](float height, u32 picture) { return corners(Ground(64), raised(Ground(), height), picture, m.solidDark); };
+
+    for (float height : {0.0f, 2.0f, 4.0f, 8.0f})
+    {
+        const std::string at = " " + std::to_string(height) + " over the ground";
+        check(over(height, m.snow) == 6, "snow" + at + " casts none");
+        check(over(height, m.tracks) == 6, "tracks" + at + " cast none");
+        check(over(height, m.solidDark) == 12, "a slab" + at + " casts");
+        check(over(height, m.window) == 12, "... with a small hole in it too");
+    }
+    check(over(10, m.snow) == 12 && over(10, m.tracks) == 12, "the same hung higher casts: a rail, an awning, a crown's layer");
+    check(corners(Ground(64), Upright(), m.tracks, m.solidDark) == 12, "a fence on the ground casts");
+    check(corners(Ground(64), Facing(camera), m.tracks, m.solidDark) == 12, "a person on the ground casts");
+    check(corners(raised(Ground(64), 40), Ground(), m.snow, m.solidDark) == 12, "a floor overhead is none it lies on");
+    check(corners(slope, raised(slope, 4), m.snow, m.solidDark) == 6, "snow on a roof casts none");
+    const std::vector<WorldVec> steep = {{-16, 32, -16}, {-16, 0, 16}, {16, 0, 16}, {16, 32, -16}};
+    check(corners(steep, raised(Ground(8), 18), m.tracks, m.solidDark) == 12, "a level grating out of a steep slope casts");
+    check(corners(raised(Ground(), 1000), raised(Ground(), 4), m.snow, m.solidDark) == 12, "nothing under it: it casts");
+
+    // foam on water: the water's own picture is as see-through as the foam
+    check(corners(Ground(64), raised(Ground(), 4), m.snow, m.white) == 12, "over something see-through it casts");
+    const DsPicture picture(m.white);
+    std::vector<u8> texels(picture.Bytes());
+    m.Read(picture.At, texels.data(), picture.Bytes());
+    kinds.Add(m.white, SurfaceKinds::LookOf(picture, texels, [&](u32 i) { return m.Colour(picture.PaletteAt(0) + i * 2); }), 1);
+    kinds.Begin(m);
+    check(corners(Ground(64), raised(Ground(), 4), m.snow, m.white) == 0, "... unless that is water");
+}
+
+bool Lies(const SunFloors& floors, WorldVec at, float height)
+{
+    const auto floor = floors.Under(at);
+    return floor && Near(floor->Height, height);
+}
+
+void floors()
+{
+    SunFloors f;
+    f.Clear();
+    check(!f.Under({0, 0, 0}), "no floors: none");
+    const std::vector<WorldVec> wide = {{-3000, 0, -3000}, {-3000, 0, 3000}, {3000, 0, 3000}, {3000, 0, -3000}};
+    const std::vector<WorldVec> roof = {{-32, 48, -32}, {-32, 16, 32}, {32, 16, 32}, {32, 48, -32}};
+    f.Add(wide.data(), 4);
+    f.Add(roof.data(), 4);
+    check(Lies(f, {0, 60, 0}, 32) && Lies(f, {0, 60, 16}, 24), "a roof, as high as it is there");
+    check(Lies(f, {0, 31.5f, 0}, 32), "... a little over the place too");
+    check(Lies(f, {0, 20, 0}, 0), "under the roof: the ground");
+    check(Lies(f, {40, 60, 0}, 0) && Lies(f, {-1500, 5, 2900}, 0) && Lies(f, {2999, 5, -2999}, 0), "beside it, and far off: the ground");
+    check(!f.Under({3100, 5, 0}), "past the ground's edge: none");
+    const std::vector<WorldVec> corner = {{0, 8, 0}, {0, 8, 32}, {32, 8, 0}};
+    f.Add(corner.data(), 3);
+    check(Lies(f, {8, 10, 8}, 8) && Lies(f, {24, 10, 24}, 0), "a triangle has its own half only");
+    const std::vector<WorldVec> wall = {{0, 0, 0}, {0, 64, 0}, {32, 64, 0}, {32, 0, 0}};
+    f.Add(wall.data(), 4);
+    check(Lies(f, {16, 64, 0}, 32), "a wall is no floor");
+}
 }
 
 int main()
@@ -250,6 +325,8 @@ int main()
     painted();
     cut();
     casters();
+    sheets();
+    floors();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

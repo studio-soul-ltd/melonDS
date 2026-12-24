@@ -24,10 +24,15 @@ constexpr float FeetUp = 3;
 // Less than this is glass, water, a glow: the light goes through.
 constexpr u32 SolidAlpha = 16;
 
-// A card: how much of its picture is cut out at least (of 1; a house wall's windows are 0.15 at most).
-constexpr float CutLeast = 0.25f;
+// A card, a sheet on the ground: how much of its picture is cut out or see-through at least (of 1; a
+// house wall's windows are 0.15 at most, a cliff's or a lawn's edge 0.1).
+constexpr float HoledLeast = 0.25f;
 // ... what lies this far over its foot is in its shade yet (units): ground that isn't quite level.
 constexpr float OverFoot = 8;
+// A sheet on the ground: how far over it at most (units: snow, tracks and leaves are laid 2 to 7 over it,
+// a lip of rock at the sea 6 to 8; a fence's top rail is 10 or more), and how closely the two face the same
+// way (the cosine).
+constexpr float LiesOver = 8.5f, LiesAlong = 0.95f;
 constexpr float Tile = 16;
 
 u32 Alpha(u32 attr) { return attr >> 16 & 0x1F; }
@@ -54,26 +59,28 @@ void SunCasters::Begin(const TextureMemory& textures, const GPU3D::Scene& scene)
     From = &textures;
     View = ScenePlaces(scene);
     DarkPictures.clear();
-    CutPictures.clear();
+    HoledPictures.clear();
     Gathered = false;
 }
 
-// Whether enough of a picture is cut out for a card, by every second texel each way.
-bool SunCasters::CutOut(const DsPicture& picture)
+// Whether enough of a picture isn't solid, by every second texel each way.
+bool SunCasters::Holes(const DsPicture& picture)
 {
-    if (!picture.PlainIndices() || !picture.FirstClear) return false;
+    if (!picture.SeeThrough() && !(picture.PlainIndices() && picture.FirstClear)) return false;
     Load(picture);
-    u32 cut = 0;
+    // (a texel's alpha stands over its index; a cut-out picture's one hole is index 0)
+    const u32 solid = picture.SeeThrough() ? ((1u << picture.Bits()) - (1u << picture.IndexBits())) : 1;
+    u32 holes = 0;
     for (u32 y = 0; y < picture.Height; y += 2)
         for (u32 x = 0; x < picture.Width; x += 2)
-            cut += picture.Texel(Texels, y * picture.Width + x) == 0;
-    return cut * 4 >= picture.Width * picture.Height * CutLeast;
+            holes += picture.Texel(Texels, y * picture.Width + x) < solid;
+    return holes * 4 >= picture.Width * picture.Height * HoledLeast;
 }
 
-bool SunCasters::Card(const GPU3D::SentPolygon& p)
+bool SunCasters::Holed(u32 texParam)
 {
-    auto known = CutPictures.find(p.TexParam);
-    if (known == CutPictures.end()) known = CutPictures.emplace(p.TexParam, CutOut(DsPicture(p.TexParam))).first;
+    auto known = HoledPictures.find(texParam);
+    if (known == HoledPictures.end()) known = HoledPictures.emplace(texParam, Holes(DsPicture(texParam))).first;
     return known->second;
 }
 
@@ -114,6 +121,33 @@ float SunCasters::FootOf(const WorldVec* at, u32 count) const
     if (FacingUp(at) <= FacesUp) return low;
     const auto foot = Feet.find(TileOf(middle.x / count, middle.z / count));
     return foot == Feet.end() ? low : std::min(low, foot->second);
+}
+
+// The solid surfaces that face up. Water counts, whatever its picture: foam lies on it.
+void SunCasters::FindFloors(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
+{
+    Floors.Clear();
+    for (const GPU3D::SentPolygon& p : sent)
+    {
+        const u32 alpha = Alpha(p.Attr);
+        if (alpha > 0 && alpha < SolidAlpha) continue;
+        WorldVec at[4];
+        for (u32 i = 0; i < p.NumVertices; i++) at[i] = View.Of(p.Position[i]);
+        const WorldVec normal = Normal(at);
+        if (std::abs(normal.y) <= FacesUp || std::abs(Dot(normal, View.Back)) > FacesCamera) continue;
+        if (Holed(p.TexParam) && !kinds.Of(p.TexParam, p.TexPalette)) continue;
+        Floors.Add(at, p.NumVertices);
+    }
+}
+
+bool SunCasters::LiesOnFloor(const WorldVec* at, u32 count) const
+{
+    const WorldVec normal = Normal(at);
+    if (std::abs(normal.y) <= FacesUp) return false;
+    WorldVec middle;
+    for (u32 i = 0; i < count; i++) middle = middle + at[i] * (1.0f / count);
+    const auto floor = Floors.Under(middle);
+    return floor && middle.y - floor->Height <= LiesOver && std::abs(Dot(normal, floor->Normal)) >= LiesAlong;
 }
 
 // Near black wherever the picture is see-through, on average, and see-through for the most part.
@@ -175,6 +209,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
     Gathered = true;
     Corners.clear();
     FindFeet(sent);
+    FindFloors(sent, kinds);
     for (const GPU3D::SentPolygon& p : sent)
     {
         const u32 alpha = Alpha(p.Attr);
@@ -192,6 +227,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
             for (u32 i = 1; i < p.NumVertices; i++) if (at[i].y < feet.y) feet = at[i];
             for (u32 i = 0; i < p.NumVertices; i++) at[i] = {at[i].x, feet.y - FeetUp + Dot(at[i] - feet, View.Up), feet.z - FeetUp};
         }
+        else if (Holed(p.TexParam) && LiesOnFloor(at, p.NumVertices)) continue;
         else if (Card(p)) shades = FootOf(at, p.NumVertices) + OverFoot;
         const auto corner = [&](int i) {
             return Corner {at[i], std::min(at[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette};
