@@ -389,6 +389,9 @@ void lowGround()
         check(same(foot({ground(0), disc(1, view.Right * 0.8f), person(8)}), usual + up), "a disc 0.8 beside the feet is theirs" + turned);
         check(same(foot({ground(0), disc(1, view.Right * 2), person(8)}), pulled), "... 2 beside them it isn't" + turned);
         check(same(foot({ground(0), disc(1, {}, 9), person(8)}), pulled), "a shadow 18 wide is no disc" + turned);
+        const WorldVec e = view.Right * 8, n = Cross({0, 1, 0}, view.Right) * 12, over {0, 1, 0};
+        check(same(foot({ground(0), camera.polygon({over + n - e, over - n - e, over - n + e, over + n + e}, Solid, m.shadow), person(8)}), pulled), "... nor one 16 by 24" + turned);
+        check(same(foot({ground(0), camera.polygon({over - n - e, over - n + e, over + n + e, over + n - e}, Solid, m.shadow), person(8)}), pulled), "... whichever side comes first" + turned);
         check(same(foot({ground(-40), disc(-39), ground(-10), disc(1), person(0)}), usual + slid(10))
               && same(foot({ground(-10), disc(1), ground(-40), disc(-39), person(0)}), usual + slid(10)), "of two discs the higher is theirs, whichever comes first" + turned);
         check(same(foot({ground(-10), disc(40), person(0)}), usual + slid(10)), "a disc over their head isn't theirs" + turned);
@@ -404,8 +407,14 @@ void lowGround()
             casters.Begin(m, camera.scene);
             return casters.Gather({camera.polygon({high - e, WorldVec {} - e, e, e + high}, Solid, m.solidDark)}, kinds).size();
         };
-        check(wide(44) == 6 && wide(64) == 0, "a picture 97 across that faces the camera casts, one 134 across doesn't" + turned);
+        check(wide(60) == 6 && wide(62) == 0, "a picture 126 across that faces the camera casts, one 130 across doesn't" + turned);
     }
+
+    // a level camera (Castelia's alley) faces the walls squarely: they cast as walls do, where they stand
+    const Camera level(0);
+    SunCasters alley;
+    const auto wall = last(alley, level, {level.polygon({{-80, 96, 0}, {-80, 0, 0}, {80, 0, 0}, {80, 96, 0}}, Solid, m.solidDark)});
+    check(same(wall[0].World, {-80, 96, 0}) && same(wall[1].World, {-80, 0, 0}) && same(wall[2].World, {80, 0, 0}), "a wide wall a level camera faces casts where it stands");
 
     // a camera under the feet: nothing to slide along
     const Camera below(-20);

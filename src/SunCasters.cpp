@@ -21,9 +21,10 @@ constexpr float CameraLeast = 0.9999f;
 // ... its feet are drawn this far up it (units), and that much further from the camera than its lower
 // edge: the shadow of the feet lies at the feet.
 constexpr float FeetUp = 3;
-// ... wider than this it is no person or Pokemon and casts nothing (units; Castelia's waterfront has some
-// 200 to 870 wide, high over the street).
-constexpr float PersonWide = 128;
+// ... wider than this, corner to corner, it is no person or Pokemon (units; the widest glow of a street lamp
+// is 70). An upright one is a wall seen by a level camera (Castelia's alley); one that leans casts nothing
+// (its waterfront has some 200 to 870 wide, high over the street). Upright: its normal's y at most.
+constexpr float PersonWide = 128, WallLeans = 0.05f;
 // The disc painted under a person: how wide at most, each side, how far over the height they walk at, and how
 // closely its middle lies under their feet, each way (units; all of them 16 wide, 1 over it, 0 off).
 constexpr float DiscWide = 17, DiscOver = 1, DiscOff = 1;
@@ -331,11 +332,9 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
 
         float shades = std::numeric_limits<float>::max();
-        if (s.FacesCamera)
-        {
-            if (Apart(s.At[0], s.At[2]) > PersonWide) continue;
-            StandUp(s);
-        }
+        const bool wide = Apart(s.At[0], s.At[2]) > PersonWide;
+        if (s.FacesCamera && wide && std::abs(s.Normal.y) > WallLeans) continue;
+        if (s.FacesCamera && !wide) StandUp(s);
         else if (LiesOnFloor(s)) continue;
         else if (s.Card) shades = FootOf(s) + OverFoot;
         else ReachRoof(s);
