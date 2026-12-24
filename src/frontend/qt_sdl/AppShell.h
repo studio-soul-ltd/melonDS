@@ -462,7 +462,7 @@ public:
     {
         const melonDS::WorldStatus& did = world.did();
         r.graphicsMs = did.GpuLastMs;
-        r.processorMs = did.SunCpuLastMs;
+        r.processorMs = did.CpuLastMs;
         r.drawn = did.Drawn;
         r.free = playerFree;
         effectsStepDown.frame(now, r);

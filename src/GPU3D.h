@@ -436,12 +436,12 @@ struct WorldStatus
 {
     bool Drawn = false;         // the last picture went through the pass
     float GpuMs = -1;           // its GPU time, the mean of the last second's pictures (-1: not measured: not asked for, or a card without a timer)
-    float SunCpuMs = -1;        // the processor's time for the sun's shadows and the surface kinds, as GpuMs
-    float SunCpuMostMs = -1;    // ... and the most of any one of those pictures
-    float GpuLastMs = -1, SunCpuLastMs = -1;    // the newest picture's alone, once it is known
+    float CpuMs = -1;           // the processor's time for the sun's shadows and the surface kinds, as GpuMs
+    float CpuMostMs = -1;       // ... and the most of any one of those pictures
+    float GpuLastMs = -1, CpuLastMs = -1;     // the newest picture's alone, once it is known
     int Casters = 0;            // the sun's shadows: triangles standing in the light (0: no sun)
-    int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
+    int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     std::string Error;          // why the shader isn't used ("" = fine)
 };
 
@@ -484,7 +484,7 @@ public:
     virtual bool HasWorldPass() const { return false; }
     virtual void SetWorldShader(const std::string& glsl) {}
     virtual void SetWorldLook(const WorldLook& look) {}
-    virtual void SetWorldTimed(bool on) {}      // WorldStatus: GpuMs, SunCpuMs
+    virtual void SetWorldTimed(bool on) {}      // WorldStatus: GpuMs, CpuMs
     virtual void SetWorldSurfaces(const SurfaceKinds& kinds) {}    // what the game's polygons are made of
     virtual WorldStatus GetWorldStatus() const { return {}; }
 

@@ -223,7 +223,7 @@ QJsonObject IronWorld::state() const
 {
     QJsonObject st {{"strength", int(strengthNow())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
                     {"pictures", pictures}, {"gpu_ms", now.did.GpuMs},
-                    {"sun_cpu_ms", now.did.SunCpuMs}, {"sun_cpu_most_ms", now.did.SunCpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
+                    {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
     st["zone"] = now.zone;
     st["kind"] = Name(now.kind);

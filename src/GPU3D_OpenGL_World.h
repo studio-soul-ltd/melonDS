@@ -158,7 +158,7 @@ private:
         float Mean = -1, Most = -1;                 // of the last 60 pictures
         float Last = -1;                            // of the last one
         void EndPicture();
-    } SunCpu;
+    } Cpu;
     class CpuClock;
 };
 

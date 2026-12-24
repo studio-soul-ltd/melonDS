@@ -42,12 +42,12 @@ public:
     void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
     void setStrength(WorldLooks::Strength s) { strength = s; }
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
-    void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, SunCpuMs)
+    void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
 
     // Control state "world": strength, drawn (the last picture went through the pass), pictures (the
     // frames so far whose picture did), kind, zone, area, part, weather,
-    // gpu_ms, sun_cpu_ms, sun_cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
+    // gpu_ms, cpu_ms, cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
     WorldLooks::Strength strengthNow() const { return held ? WorldLooks::Off : strength.load(); }
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
