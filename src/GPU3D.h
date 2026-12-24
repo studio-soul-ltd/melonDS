@@ -423,6 +423,7 @@ struct WorldLook
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
     bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
+    bool Unfogged = false;      // tests: see-through polygons lose their fog bit, On or not
     // the sun's shadows (GPU3D_OpenGL_Sun.h); needs GPU3D::IronKeepSent
     float Sun = 0;              // how far they are up, 0..1: 0 the stage doesn't run, and the game's
                                 // painted shadows fade away as they come

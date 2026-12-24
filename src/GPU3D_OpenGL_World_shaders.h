@@ -31,7 +31,7 @@ out vec4 oColor;
 
 uniform sampler2D DuoSceneTex;      // the picture, B G R
 uniform sampler2D DuoDepthTex;
-uniform sampler2D DuoAttrTex;       // r polygon ID / 63, b the polygon's fog bit, a its surface's kind / 15
+uniform sampler2D DuoAttrTex;       // r polygon ID / 63, g its surface's kind / 255, b its fog bit
 uniform sampler2D DuoGlowTex0;
 uniform sampler2D DuoGlowTex1;
 uniform sampler2D DuoGlowTex2;
@@ -65,7 +65,7 @@ struct DuoPixel
 
 vec3 duo_scene_at(vec2 uv) { return texture(DuoSceneTex, uv).bgr; }
 float duo_depth_at(vec2 uv) { return texture(DuoDepthTex, uv).r; }
-int duo_surface_at(vec2 uv) { return int(texture(DuoAttrTex, uv).a * 15.0 + 0.5); }
+int duo_surface_at(vec2 uv) { return int(texture(DuoAttrTex, uv).g * 255.0 + 0.5); }
 
 // the distance along the view of a depth buffer value
 float duo_distance_of(float depth)
@@ -161,7 +161,7 @@ void main()
     p.distance = duo_distance_of(min(depth, 0.9999));
     p.world = duo_world_at(fUv, min(depth, 0.9999));
     p.polygon = polygon;
-    p.surface = int(attr.a * 15.0 + 0.5);
+    p.surface = int(attr.g * 255.0 + 0.5);
 
     vec3 after = clamp(duo_world(p), 0.0, 1.0);
     vec3 was = floor(before * 63.0);

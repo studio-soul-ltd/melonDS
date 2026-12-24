@@ -63,6 +63,7 @@ public:
     // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers.
     void SetShader(const std::string& glsl);
     void SetLook(const WorldLook& look) { Look = look; }
+    bool Unfogged() const { return Look.Unfogged; }
     void SetSurfaces(const SurfaceKinds& kinds) { Kinds = kinds; }
     void SetTimed(bool on) { Asked = on; }      // (IRON_WORLD_TIMING=1: always)
     WorldStatus Status() const;

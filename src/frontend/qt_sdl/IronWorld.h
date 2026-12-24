@@ -55,6 +55,8 @@ public:
     // {"day": "2026-07-14", "season": "summer"} whose clouds, "" the game's own;
     // {"grid": true} the map's tiles drawn
     // over it from the pass's own idea of each pixel's place; {"marks": true} water in magenta;
+    // {"noise": true} the shaders' noise alone; {"unfogged": true} see-through polygons without their fog bit,
+    // with the effects off too;
     // {"look": {"water.net": 0.2, ...}} numbers over the look's own, {} none. "" = done; else what's wrong.
     std::string set(const QJsonObject& how);
 
@@ -71,7 +73,7 @@ private:
     int askedWeather = -1, askedPart = -1, askedMinute = -1;    // tests (-1: the game's)
     int askedSeason = -1;
     long long askedDay = -1;                    // ... (the calendar's count of days)
-    bool grid = false, marks = false;
+    bool grid = false, marks = false, noise = false, unfogged = false;
     std::map<int, std::array<float, 3>> askedLook;      // by Params()' index
     bool timed = false, held = false;
 

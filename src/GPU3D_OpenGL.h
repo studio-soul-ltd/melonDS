@@ -107,6 +107,7 @@ private:
 
         u32 RenderKey;
         bool Translucent;   // drawn in the translucent pass: the DS's own, or (Duotone) an object hook's ID that asks for it
+        bool Fogged;        // the fog lies on it (Attr bit 15; Duotone: a test takes it off, WorldLook::Unfogged)
     };
 
     GLCompositor CurGLCompositor;
@@ -124,7 +125,7 @@ private:
     std::string ObjectsError;      // the last build's ("" = fine)
     GLint DuoTimeLoc[16] {}, DuoOnLoc[16] {};
     void UseRenderShader(u32 flags);
-    void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
+    void SetupPolygon(RendererPolygon* rp, Polygon* polygon, u32 surface) const;
     u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 alpha, u32 vtxattr, const u32 texRect[2], u32* vptr) const;
     static void TexRect(const Polygon* poly, u32 out[2]);
     void BuildPolygons(RendererPolygon* polygons, int npolys);

@@ -33,7 +33,7 @@ constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
 // the ROM's texture sets: the maps', the buildings' outdoors and indoors (docs/MAP_STUDIO.md "Buildings")
 const char* const TextureSets[] = {"a/0/1/4", "a/1/7/4", "a/1/7/5"};
-constexpr int GridValue = Slots - 1;    // the tests' grid and marks: the last slot's x and y
+constexpr int GridValue = Slots - 1;    // the tests' grid, marks and noise: the last slot's x, y and z
 
 // the core copies the camera from the mailbox as one block
 static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Eye)
@@ -41,6 +41,12 @@ static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCame
               && Effx::OffCamTarget - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Target),
               "GPU3D::SceneCamera is the IRONEFFX mailbox's viewFrames .. camTarget");
 static_assert(Slots == melonDS::WorldLook::MaxValues, "WorldLooks' slots are the pass's");
+
+std::string TestDefines()
+{
+    const std::string value = " duo_values[" + std::to_string(GridValue) + "].";
+    return "#define duo_grid" + value + "x\n#define duo_marks" + value + "y\n#define duo_noise_alone" + value + "z\n";
+}
 }
 
 void IronWorld::readFiles(const std::string& dir)
@@ -58,7 +64,7 @@ void IronWorld::readFiles(const std::string& dir)
         why = "can't read the world look's files in " + dir;
     else if (const std::string wrong = looks.load(json); !wrong.empty()) why = "world_look.json: " + wrong;
     else if (const std::string wrong = surfaces.load(kindsJson); !wrong.empty()) why = "surfaces.json: " + wrong;
-    else source = Defines() + surfaces.defines() + "#define duo_grid duo_values[" + std::to_string(GridValue) + "].x\n#define duo_marks duo_values[" + std::to_string(GridValue) + "].y\n" + a + "\n#line 1 1\n" + b + "\n";
+    else source = Defines() + surfaces.defines() + TestDefines() + a + "\n#line 1 1\n" + b + "\n";
     if (why.empty()) return;
     files.refused();
     if (why != before) std::fprintf(stderr, "Duotone: world effects: %s\n", why.c_str());
@@ -139,7 +145,9 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     {
         nds->GPU.GPU3D.IronCameraAddr = 0;
         nds->GPU.GPU3D.IronKeepSent = false;
-        renderer.SetWorldLook({});
+        melonDS::WorldLook none;
+        none.Unfogged = unfogged;
+        renderer.SetWorldLook(none);
         checkIn = 0;
         toldRenderer = nullptr;
         shownKind = -1;
@@ -165,6 +173,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     nds->GPU.GPU3D.IronCameraAddr = now.camera ? effectsMailbox + Effx::OffViewFrames : 0;
 
     melonDS::WorldLook look;
+    look.Unfogged = unfogged;
     if (now.camera && !source.empty() && InMainRam(playerState))
     {
         now.looked = true;
@@ -186,7 +195,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
             for (int i = 0; i < Params()[param].size; i++) wanted[Params()[param].slot][Params()[param].at + i] = value[i];
         easeTo(wanted);
 
-        look.On = grid || marks || shown != Neutral();
+        look.On = grid || marks || noise || shown != Neutral();
         look.Glow = Glows(shown);
         look.Surfaces = marks || Moves(shown);
         const Sky sky = SkyAt(hours, minuteNow(nds));
@@ -201,6 +210,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
                 look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] / 60.0f;
         look.Values[GridValue][0] = grid ? 1 : 0;
         look.Values[GridValue][1] = marks ? 1 : 0;
+        look.Values[GridValue][2] = noise ? 1 : 0;
     }
     now.on = look.On;
     now.sun = look.Sun;
@@ -274,6 +284,8 @@ std::string IronWorld::set(const QJsonObject& how)
     if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
     if (how.contains("grid")) grid = how["grid"].toBool();
     if (how.contains("marks")) marks = how["marks"].toBool();
+    if (how.contains("noise")) noise = how["noise"].toBool();
+    if (how.contains("unfogged")) unfogged = how["unfogged"].toBool();
     if (how.contains("look"))
     {
         askedLook.clear();
