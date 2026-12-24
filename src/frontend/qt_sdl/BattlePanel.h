@@ -261,6 +261,7 @@ public:
     // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
     void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
     State read(melonDS::NDS* nds);                // emulator thread, NO lock: this frame's snapshot
+    void forgetGame() { ram = Ram(); }            // emulator thread: another game is in memory (AppShell::forgetGame)
     // emulator thread, NO lock: shared battles, the engine, effects, sprites. opening = the battle's
     // white opening is on (CoopWait::step: its card says the wait then, not the message box).
     // Returns "Waiting for <partner>..." while our game waits for the other's in a shared battle
@@ -327,6 +328,9 @@ private:
     enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50 };
 
     bool locate(melonDS::NDS* nds);
+    bool chooserOk(melonDS::NDS* nds, melonDS::u32 slot) const;
+    melonDS::u32 findScreen(melonDS::NDS* nds);
+    melonDS::u32 ourFirstRecord(melonDS::NDS* nds) const;
     // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's mailbox (IRONDIRC,
     // src/code/ai/direct.cpp: DirectMailbox.h, its answers written on the emulator thread after
     // handle()); the panel's own screens for this question (directMode); the Bag / Pokemon panels
@@ -665,7 +669,10 @@ private:
     {
         bool found = false;              // this frame's read found the battle's menu (locate)
         melonDS::u32 slot = 0;               // address of the UI handler pointer
-        melonDS::u32 rec0 = 0;               // our first battle Pokemon record (species field)
+        // Our first Pokemon's record (its species field; ourFirstRecord). With a PokeCon it is the one in
+        // front and only says "our Pokemon are there" (locate): it isn't the start of our records, which
+        // can lie before it. Only a battle without a PokeCon counts records from it.
+        melonDS::u32 rec0 = 0;
         melonDS::u32 ourActive[3] = {};      // our Pokemon on the field by chooser position (record starts):
                                              // 0 left, 1 right, 2 centre (a triple)
         bool tripleBattle = false;           // three Pokemon per side (readTargets)

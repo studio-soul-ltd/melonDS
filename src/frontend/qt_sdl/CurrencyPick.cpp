@@ -97,21 +97,25 @@ CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m)
     return out;
 }
 
-void CurrencyPick::read(NDS* nds, u32 party, u32 gameData, int item)
+const CurrencyPick::Affixed& CurrencyPick::mon(int slot) const
 {
-    using GameRam::PartyRecords, GameRam::RecordBytes;
-    const bool off = NewGameSetup::CurrentSettings(nds, GameRam::PlayerStateOf(gameData)) & NewGameSetup::NoAffixes;
-    const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
-    std::vector<u8> records(count * RecordBytes);
-    for (u32 i = 0; i < u32(records.size()); i++) records[i] = Rd8(nds, party + PartyRecords + i);
-    if (item != askedItem) job = duo_currency_job(u16(item));
-    luck = NextUse(nds, job);   // (before the return below: a use may leave the party as it was)
-    if (records == asked && item == askedItem && off == affixesOff) return;
-    asked = std::move(records);
-    askedItem = item;
+    static const Affixed none;
+    return slot >= 0 && slot < int(affixed.size()) ? affixed[slot] : none;
+}
+
+void CurrencyPick::read(const Source& s)
+{
+    const bool off = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
+    if (s.item != askedItem) job = duo_currency_job(u16(s.item));
+    luck = NextUse(s.nds, job);   // (before the return below: a use may leave the party as it was)
+    if (s.records == asked && s.item == askedItem && off == affixesOff) return;
+    asked = s.records;
+    askedItem = s.item;
     affixesOff = off;
-    if (duo_currency_verdicts(job, asked.data(), int(count), off, verdicts) != 0)
+    if (duo_currency_verdicts(job, asked.data(), int(asked.size() / GameRam::RecordBytes), off, verdicts) != 0)
         std::fill(std::begin(verdicts), std::end(verdicts), u8(DUO_CURRENCY_BROKEN));   // (not a currency item: the game never sends one)
+    affixed = {};
+    for (size_t i = 0; i < affixed.size() && i < s.mons.size(); i++) if (s.mons[i].species) affixed[i] = Of(s.mons[i]);
 }
 
 bool CurrencyPick::able(int slot) const { return slot >= 0 && slot < 6 && verdicts[slot] == DUO_CURRENCY_ABLE; }
@@ -134,45 +138,62 @@ QString CurrencyPick::whyNot(int code, const Affixed& mon) const
     }
 }
 
-QString CurrencyPick::says(int slot, const Affixed& mon) const
+QString CurrencyPick::says(int slot) const
 {
+    const Affixed& mon = this->mon(slot);
     if (!able(slot)) return whyNot(slot >= 0 && slot < 6 ? verdicts[slot] : DUO_CURRENCY_NO_POKEMON, mon);
     const JobWords* w = WordsOf(job);
     return w ? QString(w->does).replace("%n", QString::number(mon.names.size())) : QString();
 }
 
-std::optional<CurrencyPick::Change> CurrencyPick::roll(int slot, const Affixed& mon, QString& why) const
+std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, QString& why)
 {
     using GameRam::RecordBytes;
-    if (!able(slot)) { why = says(slot, mon); return std::nullopt; }
+    if (!able(slot)) { why = says(slot); return std::nullopt; }
     // -1 from duo_currency_use is also "bad arguments": ask about the engine first, so that only a
     // real "not ready" says so
     const DuoEngine* engine = IronEngine::LoadedEngine();
     if (!engine || !luck) { why = NotReady; return std::nullopt; }
-    u8 out[9];
+    u8 out[9];   // the nine new record bytes: the rarity, the prefixes, the suffixes
     const int answer = duo_currency_use(engine, job, &asked[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, out);
-    if (answer != DUO_CURRENCY_ABLE) { why = whyNot(answer, mon); return std::nullopt; }
-    return Change{u32(job), out[0], Pack4(out + 1), Pack4(out + 5)};
+    if (answer != DUO_CURRENCY_ABLE) { why = whyNot(answer, mon(slot)); return std::nullopt; }
+    result = {askedItem, who, mon(slot), {}};
+    // (the job: the game counts its use)
+    return Command{IronMailbox::Menu::CmdPartyCurrency, u32(slot) | u32(out[0]) << 8 | u32(job) << 16, Pack4(out + 1), Pack4(out + 5)};
 }
 
-void CurrencyPick::paintOnCard(QPainter& p, const Canvas& c, const Theme& t, const QRectF& card, int slot, const Affixed& mon) const
+// (read back from the game, not what was rolled)
+void CurrencyPick::used(int slot) { result.after = mon(slot); }
+
+QJsonObject CurrencyPick::monJson(int slot) const { return {{"affixed", mon(slot).json()}, {"says", says(slot)}}; }
+
+QJsonObject CurrencyPick::resultJson() const
 {
+    return {{"item", result.item}, {"who", result.who}, {"before", result.before.json()}, {"after", result.after.json()}};
+}
+
+void CurrencyPick::paintOnCard(const Paint& on, const QRectF& card, int slot) const
+{
+    auto& [p, c, t] = on;
+    const Affixed& mon = this->mon(slot);
     PaintRarity(p, c, t, QRectF(card.right() - c.u(112), card.top() + c.u(37), c.u(98), c.u(19)), mon.rarity);
     const QRectF lines(card.left() + c.u(14), card.top() + c.u(66), card.width() - c.u(28), card.height() - c.u(74));
     Font(p, c, 11);
-    const QString text = !able(slot) ? says(slot, mon) : mon.names.isEmpty() ? QString("No affixes yet") : mon.names.join(" · ");
+    const QString text = !able(slot) ? says(slot) : mon.names.isEmpty() ? QString("No affixes yet") : mon.names.join(" · ");
     Text(p, lines, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, text, able(slot) ? t.textDim : t.text);
 }
 
-void CurrencyPick::paintTarget(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r, int slot, const QString& who, const Affixed& mon) const
+void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const
 {
+    auto& [p, c, t] = on;
+    const Affixed& mon = this->mon(slot);
     MenuGadgets::Card(p, c, r, t);
     const qreal pad = c.u(14), w = r.width() - 2 * pad;
     Font(p, c, 16);
     Text(p, QRectF(r.left() + pad, r.top() + c.u(8), w - c.u(104), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, who, t.text);
     PaintRarity(p, c, t, QRectF(r.right() - pad - c.u(98), r.top() + c.u(11), c.u(98), c.u(20)), mon.rarity);
     Font(p, c, 12);
-    Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, c.u(50)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, says(slot, mon),
+    Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, c.u(50)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, says(slot),
          able(slot) ? t.text : MenuStyle::Danger);
     // its affixes now, in two columns of four
     const qreal top = r.top() + c.u(94), row = std::min(c.u(20), (r.bottom() - top - c.u(6)) / 4);
@@ -184,8 +205,11 @@ void CurrencyPick::paintTarget(QPainter& p, const Canvas& c, const Theme& t, con
     }
 }
 
-QRectF CurrencyPick::paintResult(QPainter& p, const Canvas& c, const Theme& t, const QRectF& box, const Result& result) const
+QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
 {
+    QPainter& p = on.p;   // (plain names: the lambda below takes them)
+    const Canvas& c = on.c;
+    const Theme& t = on.t;
     MenuStyle::Panel(p, c, box, t);
     const qreal pad = c.u(22);
     // the headline
