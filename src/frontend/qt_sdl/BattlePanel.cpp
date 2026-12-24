@@ -2946,8 +2946,17 @@ constexpr int SidePageItems = 12;    // items on a page of the Bag panel (4 x 3)
 bool IsSideItem(int id) { return id >= SideItem && id < SideItem + SideItemIds; }
 }
 
-void BattlePanel::sideOpen(Side which, BattleSide* from)
+void BattlePanel::sideOpen(Side which) { sideStart(which, nullptr, false); }
+
+void BattlePanel::sideCameUp(Side which, BattleSide* from)
 {
+    host.messageTaps().cameUp();
+    sideStart(which, from, true);
+}
+
+void BattlePanel::sideStart(Side which, BattleSide* from, bool byItself)
+{
+    sideByItself = byItself;
     sidePanel = which;
     sideFrom = from;
     sideCat = -1;
@@ -3578,7 +3587,7 @@ void BattlePanel::directState(NDS* nds, State& s)
             s.partyFlags[i] = Rd8(nds, mb + Dirc::OffReplOk + i) ? 1 : 0;
             if (std::find(dirc.replPicks.begin(), dirc.replPicks.end(), i) != dirc.replPicks.end()) s.partyFlags[i] = 4;
         }
-        if (!replOpened && !battleUpright) { replOpened = true; sideOpen(Side::Mon); }
+        if (!replOpened && !battleUpright) { replOpened = true; sideCameUp(Side::Mon); }
         return;
     }
     if (s.screen != HandlerMain) return;
@@ -3972,7 +3981,7 @@ void BattlePanel::pressTapA(bool onMessage)
     tapA = 4;
     tapAOnMessage = onMessage && !state.engineEnding;   // (the closing: A whatever the message)
     tapAMsg = MessageHash(state);
-    if (tapAOnMessage) msgTapAt = std::chrono::steady_clock::now();
+    host.messageTaps().tapped();
 }
 
 void BattlePanel::holdTick()
@@ -4271,6 +4280,9 @@ void BattlePanel::partsToWindow()
 // Moved out of AppShell::click (Refactor 6b step 4).
 bool BattlePanel::pressSidePanel(int x, int y)
 {
+    // (it opened by itself under a finger still on the last message; one the player opened answers at
+    // once: the action menu before it started the guard too)
+    if (sideByItself && host.messageTaps().meantForMessage()) return true;
     const auto hits = sideHits();   // (from the window's size: never the last paint's)
     for (const auto& [r, id] : hits)
         if (id >= 0 && r.contains(x, y)) { sideAction(id); return true; }
@@ -4368,9 +4380,7 @@ bool BattlePanel::pressBattle(int x, int y)
     // the message just gave way to the action menu (its buttons still fading up from dim) while
     // the player taps through messages: a tap now was meant for the message, not for Fight under
     // the finger; it does nothing (a first tap on a menu that has just come up still acts)
-    if (state.mode == Actions && sinceMessage < TapAfterMessageFrames
-        && std::chrono::steady_clock::now() - msgTapAt < std::chrono::milliseconds(TapStreakMs))
-        return true;
+    if (state.mode == Actions && host.messageTaps().meantForMessageOnMenu()) return true;
     if (!battleUpright)   // the sideways screen: the button under the finger, else the nearest within a fingertip
     {
         const int b = nearBattleButton(x, y);

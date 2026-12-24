@@ -263,6 +263,7 @@ public:
     // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
     void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
     State read(melonDS::NDS* nds);                // emulator thread, NO lock: this frame's snapshot
+    void forgetGame() { ram = Ram(); }            // emulator thread: another game is in memory (AppShell::forgetGame)
     // emulator thread, NO lock: shared battles, the engine, effects, sprites. opening = the battle's
     // white opening is on (CoopWait::step: its card says the wait then, not the message box).
     // Returns "Waiting for <partner>..." while our game waits for the other's in a shared battle
@@ -330,6 +331,9 @@ private:
     int requestFor(int button) const;   // the screen's button i (Actions, Moves, Targets, GiveUp) as a request
 
     bool locate(melonDS::NDS* nds);
+    bool chooserOk(melonDS::NDS* nds, melonDS::u32 slot) const;
+    melonDS::u32 findScreen(melonDS::NDS* nds);
+    melonDS::u32 ourFirstRecord(melonDS::NDS* nds) const;
     // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's mailbox (IRONDIRC,
     // src/code/ai/direct.cpp: DirectMailbox.h, its answers written on the emulator thread after
     // handle()); the panel's own screens for this question (directMode); the Bag / Pokemon panels
@@ -472,6 +476,7 @@ private:
     enum class Side { None = 0, Bag = 1, Mon = 2, Outside = 3 };
     Side sidePanel = Side::None;
     BattleSide* sideFrom = nullptr;      // the Outside panel's content (else none)
+    bool sideByItself = false;           // it opened by itself (sideCameUp), not by the player: guarded (MessageTaps.h)
     bool sideUp() const { return sidePanel != Side::None; }
     int sideCat = -1, sidePage = 0, sideItem = -1, sideMon = -1, sideCursor = -1;
     int sideUseItem = 0;                 // an item picked that goes on a party member: the Pokemon panel asks which
@@ -501,7 +506,9 @@ private:
     bool driveHidden = false;            // the game's Bag / party screen is being driven underneath (our panel stays)
     void paintSidePanel(QPainter& p, const Dock& d);
     void sideAction(int id);
-    void sideOpen(Side which, BattleSide* from = nullptr);   // from: Outside's content
+    void sideOpen(Side which);           // the player opens it
+    void sideCameUp(Side which, BattleSide* from = nullptr);   // it opens by itself: a replacement, an outside one (from: its content)
+    void sideStart(Side which, BattleSide* from, bool byItself);   // (what both do)
     bool sideFits() const { return host.game().inBattle && !battleUpright && !gameScreenUp(); }   // (showsSide)
     void sideOutside(const State& s);    // runGame: open / close the outside panels (BattleSide.h)
     void runDrive(EmuInstance* inst, melonDS::NDS* nds, const State& s);
@@ -574,12 +581,6 @@ private:
     bool tapAOnMessage = false;
     melonDS::u32 tapAMsg = 0;            // the message's hash when tapped (MessageHash)
     void pressTapA(bool onMessage);      // (the mutex held)
-    int sinceMessage = 1 << 20;          // emulated frames since a battle message was up (panel hidden)
-    std::chrono::steady_clock::time_point msgTapAt;   // the last tap taken as A on a message (real time: input)
-    // a tap on the action menu this soon after a message, while tapping through messages (the
-    // last message tap < TapStreakMs ago): meant for the message, not for Fight
-    static constexpr int TapAfterMessageFrames = 12;   // (~0.2 s)
-    static constexpr int TapStreakMs = 700;
     static melonDS::u32 MessageHash(const State& s);
     QPoint battleOff;                    // where the battle UI was painted (safe area offset)
     void paintBattleBackdrop(QPainter& p, const QRectF& r);   // upright battles: the battle area
@@ -675,7 +676,10 @@ private:
     {
         bool found = false;              // this frame's read found the battle's menu (locate)
         melonDS::u32 slot = 0;               // address of the UI handler pointer
-        melonDS::u32 rec0 = 0;               // our first battle Pokemon record (species field)
+        // Our first Pokemon's record (its species field; ourFirstRecord). With a PokeCon it is the one in
+        // front and only says "our Pokemon are there" (locate): it isn't the start of our records, which
+        // can lie before it. Only a battle without a PokeCon counts records from it.
+        melonDS::u32 rec0 = 0;
         melonDS::u32 ourActive[3] = {};      // our Pokemon on the field by chooser position (record starts):
                                              // 0 left, 1 right, 2 centre (a triple)
         bool tripleBattle = false;           // three Pokemon per side (readTargets)
