@@ -377,6 +377,7 @@ private:
     // tutorial again"), written in frame() on the emulator thread: their one writer
     NewGameSetup::PlayBitWrites playBits;
     bool playBitsKeptLogged = false;     // the flight recorder was told they couldn't be written yet
+    void forgetGameLocked();             // (shell lock held) forgetGame's list, for a new boot too: a new part to forget goes here
     void forgetPlayBits();               // (shell lock held) another game: drop the play bits not yet written
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)

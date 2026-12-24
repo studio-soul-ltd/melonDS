@@ -672,7 +672,10 @@ private:
     {
         bool found = false;              // this frame's read found the battle's menu (locate)
         melonDS::u32 slot = 0;               // address of the UI handler pointer
-        melonDS::u32 rec0 = 0;               // our first battle Pokemon record (species field)
+        // Our first Pokemon's record (its species field; ourFirstRecord). With a PokeCon it is the one in
+        // front and only says "our Pokemon are there" (locate): it isn't the start of our records, which
+        // can lie before it. Only a battle without a PokeCon counts records from it.
+        melonDS::u32 rec0 = 0;
         melonDS::u32 ourActive[3] = {};      // our Pokemon on the field by chooser position (record starts):
                                              // 0 left, 1 right, 2 centre (a triple)
         bool tripleBattle = false;           // three Pokemon per side (readTargets)

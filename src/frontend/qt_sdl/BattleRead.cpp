@@ -504,11 +504,17 @@ bool BattlePanel::hideGameUI(NDS* nds, bool inBattle, bool ballOut)
 
 void BattlePanel::readMessage(NDS* nds, u32 rec0, State& s)
 {
-    u32 start0 = rec0 - RecStartFromSpecies;
-    // the field after the message points at the Pokemon currently choosing (any of our records)
-    // (or one of ours on the field from the PokeCon: a run of records found from the middle, e.g.
-    // after a strict check refused the first ones, missed the second chooser's, 2026-11-30)
+    // The field after the message points at the Pokemon that chose last. The game sets it only when a
+    // menu opens, so through a turn it can be one that has left the field since: any of ours in
+    // PokeCon's list will do
+    u32 ours[6];
+    int count = ram.mbPokeCon ? Rd8(nds, ram.ourParty + 24) : 0;
+    if (count > 6) count = 0;
+    for (int i = 0; i < count; i++) ours[i] = Rd32(nds, ram.ourParty + 4 * i);
+    const u32 start0 = rec0 - RecStartFromSpecies;
     auto ourRecord = [&](u32 ptr) {
+        if (ram.mbPokeCon) return ptr != 0 && std::find(ours, ours + count, ptr) != ours + count;
+        // nobody says which are ours: one on the field, or one of the run of records from rec0 on
         if (ptr && ram.frontTable && (ptr == ram.ourActive[0] || ptr == ram.ourActive[1] || ptr == ram.ourActive[2])) return true;
         return ptr >= start0 && (ptr - start0) % RecordStride == 0 && (ptr - start0) / RecordStride < 12;
     };
