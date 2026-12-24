@@ -29,12 +29,14 @@ constexpr u32 SolidAlpha = 16;
 constexpr float HoledLeast = 0.25f;
 // ... what lies this far over its foot is in its shade yet (units): ground that isn't quite level.
 constexpr float OverFoot = 8;
-// A sheet on the ground: how far over it at most (units: snow, tracks and leaves are laid 2 to 7 over it,
-// a lip of rock at the sea 6 to 8; a fence's top rail is 10 or more), and how closely the two face the same
-// way (the cosine).
+// A sheet on the ground: how far over it at most (units, as measured in 60 places of the game in all four
+// seasons: snow, tracks and leaves lie 1 to 7 over it, a lip of rock at the sea 6 to 8; the next is a thing
+// of its own at 9, a fence's top rail is at 10 or more), and how closely the two face the same way (the cosine).
 constexpr float LiesOver = 8.5f, LiesAlong = 0.95f;
-// A board over a roof: its lower edge is level to this (units), and what is under it slopes at least
-// this much (its normal's y at most: 14 degrees; under a gate, a bridge or a sign on posts is flat ground).
+// A board over a roof: how far over it at most (units: a school's sign hangs 9 over its roof; a bridge or
+// a sign on posts stands higher, and light falls under it), its lower edge is level to this (units), and
+// what is under it slopes at least this much (its normal's y at most: 14 degrees; under a gate is flat ground).
+constexpr float HangsOver = 12;
 constexpr float LevelEdge = 1, RoofSlopes = 0.97f;
 constexpr float Tile = 16;
 
@@ -170,7 +172,7 @@ bool SunCasters::LiesOnFloor(const Shape& s) const
     return floor && middle.y - floor->Height <= LiesOver && std::abs(Dot(s.Normal, floor->Normal)) >= LiesAlong;
 }
 
-// A board's lower edge comes down to the roof under it.
+// A board's lower edge comes down to the roof under it, if there is one from end to end.
 void SunCasters::ReachRoof(Shape& board) const
 {
     if (board.Holed || board.FacesUp || board.Count() != 4) return;
@@ -179,9 +181,14 @@ void SunCasters::ReachRoof(Shape& board) const
     WorldVec &one = board.At[low[0]], &other = board.At[low[1]];
     if (other.y - one.y > LevelEdge) return;
     const WorldVec middle = (one + other) * 0.5f;
-    const auto roof = Floors.Under(middle);
-    if (!roof || roof->Normal.y > RoofSlopes) return;
-    const float gap = middle.y - roof->Height;
+    float gap = 0;
+    for (const WorldVec& at : {one, other, middle})     // (the middle last: its gap is the one that is closed)
+    {
+        const auto roof = Floors.Under(at);
+        if (!roof || roof->Normal.y > RoofSlopes) return;
+        gap = at.y - roof->Height;
+        if (gap > HangsOver) return;
+    }
     if (gap <= 0 || gap >= board.At[low[3]].y - middle.y) return;
     one.y -= gap;
     other.y -= gap;

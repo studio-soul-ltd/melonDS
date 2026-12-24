@@ -101,6 +101,13 @@ struct Camera
 
 std::vector<WorldVec> Ground(float half = 16) { return {{-half, 0, -half}, {-half, 0, half}, {half, 0, half}, {half, 0, -half}}; }
 std::vector<WorldVec> Upright() { return {{-16, 32, 0}, {-16, 0, 0}, {16, 0, 0}, {16, 32, 0}}; }
+std::vector<WorldVec> Raised(std::vector<WorldVec> corners, float by) { for (WorldVec& at : corners) at.y += by; return corners; }
+// a square that comes down to the south, so many degrees from level
+std::vector<WorldVec> Tilted(float half, float degrees, WorldVec middle)
+{
+    const float r = degrees * 3.14159265f / 180, y = half * std::sin(r), z = half * std::cos(r);
+    return {middle + WorldVec {-half, y, -z}, middle + WorldVec {-half, -y, z}, middle + WorldVec {half, -y, z}, middle + WorldVec {half, y, -z}};
+}
 // a picture that faces the camera, its feet on the ground at the origin
 std::vector<WorldVec> Facing(const Camera& camera)
 {
@@ -255,7 +262,6 @@ void sheets()
     const Camera camera(53);
     SurfaceKinds kinds;
     kinds.Begin(m);
-    const auto raised = [](std::vector<WorldVec> corners, float by) { for (WorldVec& at : corners) at.y += by; return corners; };
     const std::vector<WorldVec> slope = {{-16, 16, -16}, {-16, 0, 16}, {16, 0, 16}, {16, 16, -16}};
     // the corners that cast, of `sheet` over a floor
     const auto corners = [&](const std::vector<WorldVec>& floor, const std::vector<WorldVec>& sheet, u32 picture, u32 floorPicture) {
@@ -263,7 +269,7 @@ void sheets()
         casters.Begin(m, camera.scene);
         return casters.Gather({camera.polygon(sheet, Solid, picture), camera.polygon(floor, Solid, floorPicture)}, kinds).size();
     };
-    const auto over = [&](float height, u32 picture) { return corners(Ground(64), raised(Ground(), height), picture, m.solidDark); };
+    const auto over = [&](float height, u32 picture) { return corners(Ground(64), Raised(Ground(), height), picture, m.solidDark); };
 
     for (float height : {0.0f, 2.0f, 4.0f, 8.0f})
     {
@@ -276,20 +282,20 @@ void sheets()
     check(over(10, m.snow) == 12 && over(10, m.tracks) == 12, "the same hung higher casts: a rail, an awning, a crown's layer");
     check(corners(Ground(64), Upright(), m.tracks, m.solidDark) == 12, "a fence on the ground casts");
     check(corners(Ground(64), Facing(camera), m.tracks, m.solidDark) == 12, "a person on the ground casts");
-    check(corners(raised(Ground(64), 40), Ground(), m.snow, m.solidDark) == 12, "a floor overhead is none it lies on");
-    check(corners(slope, raised(slope, 4), m.snow, m.solidDark) == 6, "snow on a roof casts none");
+    check(corners(Raised(Ground(64), 40), Ground(), m.snow, m.solidDark) == 12, "a floor overhead is none it lies on");
+    check(corners(slope, Raised(slope, 4), m.snow, m.solidDark) == 6, "snow on a roof casts none");
     const std::vector<WorldVec> steep = {{-16, 32, -16}, {-16, 0, 16}, {16, 0, 16}, {16, 32, -16}};
-    check(corners(steep, raised(Ground(8), 18), m.tracks, m.solidDark) == 12, "a level grating out of a steep slope casts");
-    check(corners(raised(Ground(), 1000), raised(Ground(), 4), m.snow, m.solidDark) == 12, "nothing under it: it casts");
+    check(corners(steep, Raised(Ground(8), 18), m.tracks, m.solidDark) == 12, "a level grating out of a steep slope casts");
+    check(corners(Raised(Ground(), 1000), Raised(Ground(), 4), m.snow, m.solidDark) == 12, "nothing under it: it casts");
 
     // foam on water: the water's own picture is as see-through as the foam
-    check(corners(Ground(64), raised(Ground(), 4), m.snow, m.white) == 12, "over something see-through it casts");
+    check(corners(Ground(64), Raised(Ground(), 4), m.snow, m.white) == 12, "over something see-through it casts");
     const DsPicture picture(m.white);
     std::vector<u8> texels(picture.Bytes());
     m.Read(picture.At, texels.data(), picture.Bytes());
     kinds.Add(m.white, SurfaceKinds::LookOf(picture, texels, [&](u32 i) { return m.Colour(picture.PaletteAt(0) + i * 2); }), 1);
     kinds.Begin(m);
-    check(corners(Ground(64), raised(Ground(), 4), m.snow, m.white) == 0, "... unless that is water");
+    check(corners(Ground(64), Raised(Ground(), 4), m.snow, m.white) == 0, "... unless that is water");
 }
 
 // Boards over a roof that slopes south, 45 degrees, from 48 to 16 over the ground; its middle at 32.
@@ -300,7 +306,8 @@ void boards()
     SurfaceKinds kinds;
     kinds.Begin(m);
     const std::vector<WorldVec> roof = {{-32, 48, -16}, {-32, 16, 16}, {32, 16, 16}, {32, 48, -16}};
-    const auto board = [](float low, float high, float z = 0) { return std::vector<WorldVec> {{-16, high, z}, {-16, low, z}, {16, low, z}, {16, high, z}}; };
+    const auto wide = [](float west, float east, float low, float high, float z = 0) { return std::vector<WorldVec> {{west, high, z}, {west, low, z}, {east, low, z}, {east, high, z}}; };
+    const auto board = [&](float low, float high, float z = 0) { return wide(-16, 16, low, high, z); };
     // how low the thing casts from
     const auto reaches = [&](const std::vector<WorldVec>& floor, const std::vector<WorldVec>& thing, u32 picture) {
         SunCasters casters;
@@ -319,6 +326,11 @@ void boards()
     check(Near(reaches(roof, {{-16, 60, 0}, {-16, 36, 0}, {16, 44, 0}, {16, 60, 0}}, m.solidDark), 36), "nor one whose edge slopes: a gable");
     check(Near(reaches(Ground(64), board(8, 28), m.solidDark), 8), "a sign on posts over level ground: the light under it stays");
     check(Near(reaches(Ground(64), board(40, 48), m.solidDark), 40), "a gate's beam and a bridge's side: as well");
+
+    check(Near(reaches(roof, wide(-100, 100, 40, 60), m.solidDark), 40), "a board out past both ends of the roof stays as it is");
+    check(Near(reaches(roof, wide(-16, 48, 40, 60), m.solidDark), 40), "... and past one end");
+    check(Near(reaches(Tilted(64, 20, {0, 0, 0}), board(50, 110), m.solidDark), 50), "a bridge's side high over a bank: the light under it stays");
+    check(Near(reaches(Tilted(64, 17, {0, 0, 0}), board(14, 34), m.solidDark), 14), "a sign on posts on a hill: as well");
 }
 
 bool Lies(const SunFloors& floors, WorldVec at, float height)
