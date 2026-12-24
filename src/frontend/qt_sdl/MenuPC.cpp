@@ -107,7 +107,7 @@ void MenuPC::readBag(const MenuReader& r)
             const int it = R16(&raw[i * 4]), n = R16(&raw[i * 4 + 2]);
             if (it == 0 || n == 0) continue;
             if (GameBag::CratesTake(it)) game.forCrates.push_back({it, n});
-            if (GameBag::IsMail(it) || !GameBag::CanBeHeld(it)) continue;   // Mail; the ones nothing can hold
+            if (!GameBag::CanGive(it)) continue;
             bagItems.push_back({it, n});
         }
     }

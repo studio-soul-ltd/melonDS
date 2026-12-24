@@ -402,6 +402,7 @@ public:
     bool doLimitFPS;
     double curFPS;
     double targetFPS;
+    std::atomic<int> vsyncInterval {0};     // Duotone: refreshes a picture waits for now, 0 vsync off (EffectsStepDown.h)
     double fastForwardFPS;
     double slowmoFPS;
     bool fastForwardToggled;

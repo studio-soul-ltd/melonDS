@@ -92,8 +92,6 @@ public:
     Table(toml::value& data, const std::string& path);
     ~Table() {}
 
-    Table& operator=(const Table& b);
-
     Array GetArray(const std::string& path);
     Table GetTable(const std::string& path, const std::string& defpath = "");
 
@@ -126,11 +124,19 @@ private:
     std::string PathPrefix;
 
     toml::value& ResolvePath(const std::string& path);
-    template<typename T> T FindDefault(const std::string& path, T def, DefaultList<T> list);
+    template<typename T> T FindDefault(const std::string& path, T def, const DefaultList<T>& list);
 };
 
 
-bool Load();
+// Duotone: every function here may be called from any thread. Array and Table are handles into the
+// one tree of settings; each call on them is whole by itself (Config.cpp DataLock), so callers
+// need no lock of their own.
+
+// Reads the settings file once, at the start (SettingsFile.h: which file is taken). Without one, and
+// without an old melonDS.ini, the settings are `firstStart` (TOML). false = the file can't be written
+// (the settings are loaded all the same).
+bool Load(const std::string& firstStart = "");
+// Writes them, whole or not at all: a new file swapped in for the old one.
 void Save();
 // Duotone: true = Save() does nothing (a remote-controlled window on the player's own config)
 extern bool ReadOnly;

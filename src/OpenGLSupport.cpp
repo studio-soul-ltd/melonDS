@@ -331,7 +331,7 @@ static std::string ToGLES(const std::string& src, const std::initializer_list<At
         "#version 300 es\n"
         "precision highp float;\nprecision highp int;\n"
         "precision highp sampler2D;\nprecision highp usampler2D;\nprecision highp isampler2D;\n"
-        "precision highp sampler2DArray;\nprecision highp usampler2DArray;\n";
+        "precision highp sampler2DArray;\nprecision highp usampler2DArray;\nprecision highp sampler2DShadow;\n";
     if (eol != std::string::npos) s.replace(v, eol - v + 1, head);
     else s = head + s;
     for (const AttributeTarget& t : outs)

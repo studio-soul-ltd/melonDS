@@ -199,8 +199,7 @@ void PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, const QRectF& r,
         Font(p, c, 14);
         Text(p, QRectF(r.left(), y, r.width(), c.u(18)), Qt::AlignLeft | Qt::AlignVCenter, Db().affixName(m, id), AffixScreens::TierColor(std::max(1, m.rarity)));
         Font(p, c, 11);
-        QString tx = Db().affixText(id);
-        tx.replace("%type%", m.veteranType >= 0 ? Db().typeNamed(m.veteranType) : QString("?"));
+        const QString tx = AffixScreens::WithType(Db().affixText(id), m.veteranType);
         Text(p, QRectF(r.left(), y + c.u(18), r.width(), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, tx, t.textDim);
         y += c.u(38);
     }
