@@ -59,6 +59,8 @@ std::string Surfaces::load(const std::string& json)
             if (!next.named.emplace(t.toString().toStdString(), u8(next.kinds.size())).second)
                 return name + ": " + t.toString().toStdString() + " is there twice";
     }
+    // (the shader asks for it by name)
+    if (std::find(next.kinds.begin(), next.kinds.end(), "water") == next.kinds.end()) return "water is missing";
     *this = std::move(next);
     return "";
 }

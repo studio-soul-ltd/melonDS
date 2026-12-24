@@ -156,6 +156,7 @@ void wrongFiles()
     for (const char* bad : {"{", R"({"water": {}})", R"({"water": {"textures": []}})", R"({"water": {"textures": ["a", "a"]}})",
                             R"({"glass": {"textures": ["a"]}, "water": {"textures": ["a"]}})"})
         check(!surfaces.load(bad).empty(), std::string("refused: ") + bad);
+    check(surfaces.load(R"({"lava": {"textures": ["a"]}})") == "water is missing", "a file without the kind the shader names says so");
     std::string many = "{";
     for (u32 i = 0; i <= SurfaceKinds::Most; i++)
         many += (i ? ", \"k" : "\"k") + std::to_string(i) + "\": {\"textures\": [\"t" + std::to_string(i) + "\"]}";
