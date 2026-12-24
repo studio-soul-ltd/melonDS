@@ -171,6 +171,7 @@ set(SOURCES_QT_SDL
     CheatImportDialog.cpp
     CheatsDialog.cpp
     Config.cpp
+    SettingsFile.cpp
     DateTimeDialog.cpp
     EmuSettingsDialog.cpp
     PowerManagement/PowerManagementDialog.cpp
@@ -539,6 +540,10 @@ if (NOT ANDROID)
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
     target_include_directories(duotone-pacer-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # a tap meant for the message that has just gone (tests/MessageTapsTests.cpp: MessageTaps.h
+    # alone; Duotone: make emulator-messagetaps-test)
+    add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
+    target_include_directories(duotone-messagetaps-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # the menus' kept pictures (tests/MenuPicturesTests.cpp: MenuPictures.cpp alone, QtGui;
     # Duotone: make emulator-pictures-test)
     add_executable(duotone-pictures-tests EXCLUDE_FROM_ALL tests/MenuPicturesTests.cpp MenuPictures.cpp)
@@ -587,6 +592,17 @@ if (NOT ANDROID)
     target_compile_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread)
     target_link_libraries(duotone-paintrecord-tests-tsan PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+
+    # The settings (Config.h): the file and several threads at once; plain and under ThreadSanitizer
+    # (Duotone: make emulator-config-test). Config.cpp sees the app's headers, so its include folders.
+    foreach (config_test duotone-config-tests duotone-config-tests-tsan)
+        add_executable(${config_test} EXCLUDE_FROM_ALL tests/ConfigTests.cpp Config.cpp SettingsFile.cpp)
+        target_include_directories(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,INCLUDE_DIRECTORIES>)
+        target_compile_definitions(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
+        target_link_libraries(${config_test} PRIVATE ${QT_LINK_LIBS})
+    endforeach()
+    target_compile_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread)
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),

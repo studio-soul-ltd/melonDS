@@ -44,6 +44,7 @@
 
 #include "FieldPlace.h"
 #include "GameFacts.h"
+#include "MessageTaps.h"
 #include "OverlayClock.h"
 #include "BattleDraw.h"   // (PanelStyle::PlayerTheme: the player's colours)
 #include "types.h"
@@ -173,6 +174,8 @@ public:
     // what animations run by: this instance's overlay clock (OverlayClock.h; the game's clock
     // while it records). Input timing (holds, taps) stays on real time.
     virtual const OverlayClock& clock() const = 0;
+    // a tap meant for the message that has just gone (MessageTaps.h)
+    virtual MessageTaps& messageTaps() = 0;
     // the phone's on-screen X shows now, so a finger can press it (the controls are shown, nothing
     // hides them, no controller is in use, no battle menu has taken A / B / X / Y's place)
     virtual bool onScreenX() const = 0;
@@ -206,6 +209,9 @@ public:
     // AppView::underCover; it still gets no input while covered
     virtual bool showsUnderCovers() const { return false; }
     virtual bool takesEveryTap() const { return false; }  // every tap, key and wheel step is mine while visible
+    // it comes up by itself where the player taps through messages: a tap meant for the last of them
+    // isn't its (the shell keeps it away: MessageTaps.h)
+    virtual bool comesAfterMessages() const { return false; }
     virtual bool takesEveryFinger() const { return false; }   // multi-touch: every finger goes to fingers()
     // all it shows is the player's alone (AppAudience): a paint for Viewers (a video) leaves it out,
     // as if it weren't up; the window still shows it, and it still takes taps

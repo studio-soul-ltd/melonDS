@@ -86,16 +86,23 @@ bool BattlePanel::locate(NDS* nds)
         ram.rec0 = FindRecords(nds, chooserAddr, ram.engineMons);
         // a tag or link battle can lay the records out differently: our first Pokemon from the
         // battle code's mailbox will do (the active Pokemon come from there too)
-        // (only a real UI slot: not the battle code's own copy of the handler address, ov167
-        // 0x21998c0-0x21db000, and with a small sub-state after it)
-        if (!ram.rec0 && ram.mbPokeCon && !(s >= 0x021998C0 && s < 0x021DB000) && Rd32(nds, s + 4) < 32)
+        // (only a real UI slot: not the battle code's own copy of the handler address, and with a
+        // small sub-state after it)
+        if (!ram.rec0 && ram.mbPokeCon && !BattleCode(s) && Rd32(nds, s + 4) < 32)
         {
             u32 p = mailboxFront(nds, ram.mbMyClient, 0);
             if (p) ram.rec0 = p + RecStartFromSpecies;
         }
         return ram.rec0 != 0;
     };
-    ram.slot = 0;
+    // The records can be unreadable for a moment in the middle of a turn while the screen is still
+    // there: keep it (its handler is still the battle code's) and find the records again. The scan
+    // below only knows the menus' handlers, not the ones that run a turn, so a screen dropped in a
+    // turn came back only with the next menu; when the game asked for a replacement first, our
+    // Pokemon panel never opened and the battle stood still (Marlon, Hugh at Victory Road: a
+    // Pokemon that faints after it won experience in the same turn; 2026-12-23)
+    if (ram.slot && BattleCode(Rd32(nds, ram.slot))) { if (valid(ram.slot)) return true; }
+    else ram.slot = 0;
     ram.rec0 = 0;
 
     if (ram.scanCooldown-- > 0) return false;
@@ -1363,10 +1370,8 @@ bool BattlePanel::hintExpired()
 // The lock held: this frame's snapshot becomes the GUI's
 void BattlePanel::store(const State& s)
 {
+    if (state.mode == Hidden && s.mode == Actions) host.messageTaps().cameUp();   // (a tap on the last message never picks Fight)
     state = s;
-    // frames since a battle message was last up with the panel hidden (click: a tap that started
-    // on a message never picks from the action menu that replaces it)
-    sinceMessage = (s.inBattle || s.battleLoaded) && s.mode == Hidden && s.showMessage ? 0 : std::min(sinceMessage + 1, 1 << 20);
 }
 
 // The lock held: the level-up card (LevelUpCard.h): our party's levels, the game's box hidden
@@ -1385,7 +1390,7 @@ void BattlePanel::sideOutside(const State& s)
     if (s.inBattle && sideFits())
         for (BattleSide* side : sides)
             if (side->wantsSide()) { want = side; break; }
-    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; sideOpen(Side::Outside, want); }
+    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; sideCameUp(Side::Outside, want); }
     else if (!want && sidePanel == Side::Outside) { sidePanel = Side::None; sideFrom = nullptr; host.redraw(); }
 }
 

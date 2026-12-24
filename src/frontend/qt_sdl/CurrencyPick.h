@@ -34,13 +34,15 @@ public:
     };
     static Affixed Of(const DuoMon& m);
 
-    // The nine new record bytes as CmdPartyCurrency's args take them
-    struct Change { melonDS::u32 rarity = 0, prefixes = 0, suffixes = 0; };
+    // The save's luck for the next use of the item's job (duo_currency_use): its IDs, its uses so far
+    struct Luck { melonDS::u32 trainer = 0; melonDS::u16 uses = 0; };
+    // The nine new record bytes as CmdPartyCurrency's args take them, and the job (the game counts its use)
+    struct Change { melonDS::u32 job = 0, rarity = 0, prefixes = 0, suffixes = 0; };
     // What a use did, for the result card
     struct Result { int item = 0; QString who; Affixed before, after; };
 
     // Every read of the pick: the item's job and whether each of the party may take it (the engine
-    // is asked again only when the party, the item or the setting changed)
+    // is asked again only when the party, the item or the setting changed), and the save's luck
     void read(melonDS::NDS* nds, melonDS::u32 party, melonDS::u32 gameData, int item);
     bool able(int slot) const;
     // What the item does to this Pokemon, or why it can't
@@ -62,6 +64,7 @@ private:
 
     int job = 0;                          // DUO_CURRENCY_* (0 = not a currency item)
     bool affixesOff = false;
+    std::optional<Luck> luck;             // none: the save block isn't found (yet)
     std::vector<melonDS::u8> asked;       // the party's records as the verdicts were made from them
     int askedItem = 0;
     melonDS::u8 verdicts[6] = {};         // DUO_CURRENCY_ABLE or why not, a slot each

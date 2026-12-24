@@ -943,7 +943,7 @@ private:
             sent = "currency";
             pick = PickIsSent;
             use = CurrencyPick::Result{data.item, monName(m), m.affixed, {}};
-            h.answer(CmdPartyCurrency, u32(cursor) | change->rarity << 8, change->prefixes, change->suffixes);
+            h.answer(CmdPartyCurrency, u32(cursor) | change->rarity << 8 | change->job << 16, change->prefixes, change->suffixes);
         }
         h.redraw();
     }

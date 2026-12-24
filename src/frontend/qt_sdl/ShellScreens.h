@@ -172,6 +172,7 @@ public:
     CatchCardScreen(CaughtScreen& caught, TextUI& text) : caught(caught), text(text) {}
     const char* name() const override { return "catch_card"; }
     bool visible() const override;
+    bool comesAfterMessages() const override { return true; }
     bool covers() const override { return true; }
     bool takesEveryTap() const override { return true; }
     bool hidesControls(const AppView&) const override { return true; }   // touch / the controller
@@ -200,12 +201,14 @@ template <class Page>
 class WholePageScreen : public AppScreen
 {
 public:
-    WholePageScreen(Page& page, const char* id) : page(page), id(id) {}
+    // afterMessages: it comes up by itself after a message (AppScreen::comesAfterMessages)
+    WholePageScreen(Page& page, const char* id, bool afterMessages) : page(page), id(id), afterMessages(afterMessages) {}
     const char* name() const override { return id; }
     bool visible() const override { return page.shown(); }
     bool covers() const override { return true; }
     bool takesEveryTap() const override { return true; }
     bool hidesControls(const AppView&) const override { return true; }   // touch / the controller
+    bool comesAfterMessages() const override { return afterMessages; }
     melonDS::u32 version() const override { return page.version(); }
     void paint(QPainter& p, const AppView& v) override { page.paint(p, v.winW, v.winH, v.asWindow()); }
     bool press(QPoint at) override { page.press(at.x(), at.y()); return true; }
@@ -217,6 +220,7 @@ public:
 private:
     Page& page;
     const char* id;
+    const bool afterMessages;
 };
 using TeamPreviewScreen = WholePageScreen<TeamPreview>;
 using NewGameScreen = WholePageScreen<NewGameSetup>;

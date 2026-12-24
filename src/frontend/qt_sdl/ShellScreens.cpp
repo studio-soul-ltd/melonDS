@@ -44,7 +44,14 @@ void TextBoxScreen::paint(QPainter& p, const AppView& v)
 }
 
 bool TextBoxScreen::wantsPoint(QPoint at) const { return text.wantsPoint(at.x(), at.y()); }
-bool TextBoxScreen::press(QPoint at) { return text.click(at.x(), at.y()); }
+bool TextBoxScreen::press(QPoint at)
+{
+    const bool message = text.messageAt(at.x(), at.y());
+    if (!text.click(at.x(), at.y())) return false;
+    if (message) host.messageTaps().tapped();
+    return true;
+}
+
 void TextBoxScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
 void TextBoxScreen::release(QPoint at, bool) { text.release(at.x(), at.y()); }   // (lost: -1, -1)
 bool TextBoxScreen::wheel(int steps) { text.wheel(steps); return false; }
