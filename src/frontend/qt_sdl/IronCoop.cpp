@@ -177,7 +177,7 @@ void CoopSession::join(const std::string& address, const std::string& name, cons
         }
         else { phase = Failed; message = std::string("Couldn't join: ") + error; IronDebug::Event(debugId, "room", "couldn't join: %s", error); }
         lastX = lastZ = lastZone = lastFacing = lastModel = lastGait = -1;
-        partyHash = 0; partyCheck = 110; lastPeerCount = 0;
+        partySent.reset(); lastPeerCount = 0;
     });
 #else
     (void)address; (void)name;
@@ -257,7 +257,7 @@ void CoopSession::host(const std::string& name)
             IronDebug::Event(debugId, "room", "couldn't host: %s", error);
         }
         lastX = lastZ = lastZone = lastFacing = lastModel = lastGait = -1;
-        partyHash = 0; partyCheck = 110; lastPeerCount = 0;
+        partySent.reset(); lastPeerCount = 0;
     });
 #else
     std::lock_guard<std::mutex> lock(mutex);
@@ -449,10 +449,16 @@ void CoopSession::writeMailbox(NDS* nds)
         // name (game text is UTF-16) and party, for battles together
         QString nm = QString::fromUtf8(p.name, strnlen(p.name, sizeof p.name)).left(11);
         for (int i = 0; i < 12; i++) Wr16(nds, mailbox + Coop::OffName + 2 * i, i < nm.size() ? nm[i].unicode() : 0xFFFF);
-        u8 party[6 * PartyBytes];
-        int n = coop_peer_party(client, 0, party, sizeof party);
-        Wr16(nds, mailbox + Coop::OffPartyCount, (u16)n);
-        memcpy(&nds->MainRAM[(mailbox + Coop::OffPartyData) & nds->MainRAMMask], party, n * PartyBytes);
+        // (after busy: a "free" read above came after its party. The party our game has just built a
+        // battle with stays until battleStarts has said which one it was)
+        const bool announced = mailbox == outSeenMailbox && Rd32(nds, mailbox + Coop::OffOutBattle) != outSeen;
+        if (!announced)
+        {
+            u8 party[6 * PartyBytes];
+            int n = coop_peer_party(client, 0, party, sizeof party);
+            Wr16(nds, mailbox + Coop::OffPartyCount, (u16)n);
+            memcpy(&nds->MainRAM[(mailbox + Coop::OffPartyData) & nds->MainRAMMask], party, n * PartyBytes);
+        }
     }
 #endif
     Wr16(nds, mailbox + Coop::OffPresent, present ? 1 : 0);
@@ -546,8 +552,12 @@ void CoopSession::battleStarts(NDS* nds)
             bool trainer = Rd16(nds, mailbox + Coop::OffOutKind) == 1;
             int n = std::min<int>(Rd16(nds, mailbox + Coop::OffOutCount), trainer ? 6 : 2);
             u32 at = mailbox + (trainer ? Coop::OffOutFoes : Coop::OffOutWild);
-            u16 t1 = Rd16(nds, mailbox + Coop::OffOutTrainer);
-            if (n > 0) coop_send_engine_start(client, out, trainer ? 1 : 0, &ram[at & nds->MainRAMMask], n, trainer ? t1 : 0, 0);
+            CoopBattleStart said = {};
+            said.battle = out;
+            said.kind = trainer ? 1 : 0;
+            said.trainer = trainer ? Rd16(nds, mailbox + Coop::OffOutTrainer) : 0;
+            said.guest_party = duo_party_print(&ram[(mailbox + Coop::OffPartyData) & nds->MainRAMMask], Rd16(nds, mailbox + Coop::OffPartyCount));
+            if (n > 0) coop_send_engine_start(client, &said, &ram[at & nds->MainRAMMask], n);
             IronEngine::SetShared(nds, out, true, 0, true, partnerInfo());
             // Our game counted them in some frames ago: nobody here by now means they have just left, or
             // a connection dropped (theirs, or ours). Later changes are enginePump's.
@@ -589,6 +599,7 @@ void CoopSession::battleStarts(NDS* nds)
             start->kind = info.kind;
             start->level50 = info.level50 != 0;
             start->trainer = info.trainer;
+            start->guestParty = info.guest_party;
             start->foes = n;
             start->data.assign(foes, foes + n * PartyBytes);
             // busy already (a battle or encounter of our own, a menu): a short wait, then decline
@@ -622,9 +633,17 @@ void CoopSession::battleStarts(NDS* nds)
                                                        : "our game couldn't take the partner's battle #%u: declined", start->number);
         giveUpStart(nds);
     }
+    // Built with an old party of ours (it changed while the start was on its way): what the battle's
+    // end writes back would undo the change, so it's called off as one we can't come to
+    if (start && start->guestParty && partyPrint && partyPrint != start->guestParty)
+    {
+        IronDebug::Event(debugId, "start", "the partner's battle #%u was built with an old party of ours: declined", start->number);
+        giveUpStart(nds);
+    }
     sendDeclines();
-    // handed over only while nothing runs in our game (arriving: once the arrival is over)
-    if (start && !start->handedTo && selfState(nds) == Coop::SelfFree)
+    // handed over only while nothing runs in our game (arriving: once the arrival is over), and our
+    // party is known to be the one it was built with
+    if (start && !start->handedTo && selfState(nds) == Coop::SelfFree && (partyPrint || !start->guestParty))
     {
         if (start->kind == 1)
         {
@@ -803,6 +822,27 @@ void CoopSession::setSettings(const Settings& st)
 #endif
 }
 
+// Our party as the game has it now, to the others when it changed: true = they have it (as far as our
+// connection knows). False: not on a map, the game is just writing it, or it couldn't be sent.
+bool CoopSession::shareParty(NDS* nds, u32 playerState)
+{
+    partyPrint = 0;
+#ifdef IRON_COOP
+    const DuoGameMemory mem = GameData::Memory(nds);
+    u8 records[6 * PartyBytes];
+    const int n = duo_party_read(&mem, playerState, records, &partyPrint);
+    if (n < 0) return false;
+    std::vector<u8> party(records, records + n * PartyBytes);
+    if (partySent == party) return true;
+    if (!coop_send_party(client, records, n)) return false;
+    partySent = std::move(party);
+    return true;
+#else
+    (void)nds; (void)playerState;
+    return false;
+#endif
+}
+
 void CoopSession::frame(NDS* nds, u32 playerState)
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -868,15 +908,19 @@ void CoopSession::frame(NDS* nds, u32 playerState)
     }
     // whether we could join a battle together now: on the map, the game code running and no event
     // of its own (menu, conversation, encounter), or only arriving; sent when it changes, and
-    // every ~2 s
+    // every ~2 s. Our party goes first: whoever hears "free" has the party that goes with it
+    // (docs/COOP.md "The party a battle together uses"). On a frame it can't be read we stay as we
+    // were, and nobody hears "free" before they have it.
     {
+        const bool shared = shareParty(nds, playerState);
         const u16 self = InRAM(playerState) ? selfState(nds) : Coop::SelfBusy;
-        const bool busy = self != Coop::SelfFree && self != Coop::SelfArriving;
+        const bool free = self == Coop::SelfFree || self == Coop::SelfArriving;
+        const bool busy = !free || (!shared && (lastBusy || !partySent));
         if (self != lastSelf)
         {
             const u32 at = mailboxLive() ? mailbox : 0;   // (what decides whether our battles are together: partner.cpp partnerJoins)
             IronDebug::Event(debugId, "busy", "we're %s (the partner: present %d, busy %d, party %d, figure %d)",
-                             self == Coop::SelfFainted ? "without a Pokemon that can fight" : busy ? "busy" : self == Coop::SelfArriving ? "arriving" : "free", at ? Rd16(nds, at + Coop::OffPresent) : -1,
+                             self == Coop::SelfFainted ? "without a Pokemon that can fight" : !free ? "busy" : self == Coop::SelfArriving ? "arriving" : "free", at ? Rd16(nds, at + Coop::OffPresent) : -1,
                              at ? Rd16(nds, at + Coop::OffPartnerBusy) : -1, at ? Rd16(nds, at + Coop::OffPartyCount) : -1,
                              at ? Rd32(nds, at + Coop::OffActor) != 0 : -1);
             lastSelf = self;
@@ -918,22 +962,6 @@ void CoopSession::frame(NDS* nds, u32 playerState)
             coop_send_chat(client, (myName + " waves at you!").c_str());
             toast(std::string("You wave at ") + std::string(p.name, strnlen(p.name, sizeof p.name)) + ".");
             waveCooldown = 60;
-        }
-    }
-
-    // our party, for battles together: every ~2 s on a map, sent when it changed
-    if (InRAM(playerState) && ++partyCheck >= 120)
-    {
-        partyCheck = 0;
-        auto parties = GameData::FindParties(nds);
-        if (!parties.empty())
-        {
-            u32 base = parties[0];
-            u32 n = std::min<u32>(Rd32(nds, base + 4), 6);
-            const u8* data = &nds->MainRAM[(base + 8) & nds->MainRAMMask];
-            u32 hash = 2166136261u;   // FNV-1a of the party, to notice changes
-            for (u32 i = 0; i < n * PartyBytes; i++) hash = (hash ^ data[i]) * 16777619u;
-            if (hash != partyHash && coop_send_party(client, data, (int)n)) partyHash = hash;
         }
     }
 
@@ -1102,7 +1130,11 @@ void CoopSession::startVs(NDS* nds)
         IronDebug::Event(debugId, "start", "battle #%u still waited for our game: given up for the VS battle", start->number);
         giveUpStart(nds);
     }
-    coop_send_engine_start(client, battle, 2, nullptr, 0, 0, level50 ? 1 : 0);
+    CoopBattleStart said = {};
+    said.battle = battle;
+    said.kind = 2;
+    said.level50 = level50 ? 1 : 0;
+    coop_send_engine_start(client, &said, nullptr, 0);
     // and on our own game: the same start as the partner's (partner.cpp startPartnerBattle, kind 2)
     start.emplace();
     start->number = battle;
@@ -1123,7 +1155,7 @@ void CoopSession::startVs(NDS* nds)
 void CoopSession::tellArrival()
 {
 #ifdef IRON_COOP
-    partyHash = 0; partyCheck = 1000;
+    partySent.reset();
     busyAge = 1000;            // (busy, with the dungeon claim, the move offer and the lesson)
     engineOnSent = -1;         // (engine battles on, our level cap)
     sinceSend = KeepAlive;     // (where we are)

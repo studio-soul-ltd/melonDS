@@ -196,8 +196,9 @@ private:
     std::string myName;
     std::vector<Toast> toasts;
     bool lastA = false;
-    int partyCheck = 0;
-    melonDS::u32 partyHash = 0;   // the party we sent last (FNV-1a)
+    std::optional<std::vector<melonDS::u8>> partySent;   // the party the others have from us (none: they have nothing yet)
+    melonDS::u32 partyPrint = 0;   // which version of our party our game has now (duo_party_print; 0 = not read this frame)
+    bool shareParty(melonDS::NDS* nds, melonDS::u32 playerState);
     int lastPeerCount = 0;        // others in the room last frame, for the debug recorder
     int waveCooldown = 0;
     void toast(const std::string& text);
@@ -223,6 +224,7 @@ private:
         bool self = false;
         bool level50 = false;
         melonDS::u16 trainer = 0;       // trainer battles: the trainer
+        melonDS::u32 guestParty = 0;    // which version of our party the partner's game built it with (0 = not said)
         int foes = 0;                   // how many foe Pokemon, and their bytes
         std::vector<melonDS::u8> data;
         int limit = 120, age = 0;       // frames our game has to take it
