@@ -1903,12 +1903,12 @@ BattlePanel::Dock BattlePanel::dockWide(int winW, int winH) const
     // The HP boxes' size (the user, 2026-12-01: today's layout, only scaled): the setting's, then
     // shrunk just enough for this moment that nothing overlaps. Our row (bottom left, its bottom
     // with the balls at 552) ends 30 canvas pixels before the move pills, the Bag / Pokemon bars
-    // and panels (440 from the right edge), and stays under the text box (bottom 454: a message,
+    // and panels (440 from the right edge), and stays under the text box (bottom 454: a message, "give up?",
     // the held move's details 456) and the target hint (446) by 6. Foes' row (top right) has room.
     const qreal rowW = n * bw + (n - 1) * bg, canvasW = winW / d.k;
     qreal hs = std::min(hpScaleWanted(), (canvasW - 440 - 30 - 20) / rowW);
     const bool held = state.mode == Moves && movePress >= 0 && moveInfoShown;
-    if (state.mode == Hidden || msgAlpha > 0.01 || held) hs = std::min(hs, (552 - 456 - 6) / qreal(HpRowTall));
+    if (state.mode == Hidden || state.mode == GiveUp || msgAlpha > 0.01 || held) hs = std::min(hs, (552 - 456 - 6) / qreal(HpRowTall));
     if (state.mode == Targets && !(targetsByCircle && !tri)) hs = std::min(hs, (552 - 446 - 6) / qreal(HpRowTall));
     d.hs = std::clamp<qreal>(hs, 0.7, 1.6);
     d.foeHp = d.rt(1004 - rowW * d.hs, 20, rowW * d.hs, HpBoxTall * d.hs);
