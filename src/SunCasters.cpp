@@ -21,6 +21,12 @@ constexpr float CameraLeast = 0.9999f;
 // ... its feet are drawn this far up it (units), and that much north of its lower edge: the shadow
 // of the feet lies at the feet.
 constexpr float FeetUp = 3;
+// The disc painted under a person: how wide at most, how far over the height they walk at, and how
+// closely its middle lies under their feet, each way (units; all of them 16 wide, 1 over it, 0 off).
+constexpr float DiscWide = 17, DiscOver = 1, DiscOff = 1;
+// The ground drawn lower than people walk on it: how far at most (units; Castelia's streets: 2 at the
+// sides, 10 in the middle). Further down it is another storey.
+constexpr float DrawnLower = 12;
 // Less than this is glass, water, a glow: the light goes through.
 constexpr u32 SolidAlpha = 16;
 
@@ -144,6 +150,20 @@ void SunCasters::FindFeet()
     }
 }
 
+// The shadows the game painted under people.
+void SunCasters::FindDiscs()
+{
+    Discs.clear();
+    for (const Shape& s : Shapes)
+    {
+        if (!s.FacesUp || s.FacesCamera || s.Count() != 4) continue;
+        const WorldVec across = s.At[2] - s.At[0];
+        if (std::abs(across.x) > DiscWide || std::abs(across.z) > DiscWide) continue;
+        const s32* const three[3] = {s.Sent->Position[0], s.Sent->Position[1], s.Sent->Position[2]};
+        if (Painted(s.Sent->Attr, s.Sent->TexParam, s.Sent->TexPalette, three) == Paint::Shadow) Discs.push_back(s.Middle());
+    }
+}
+
 // A card's foot: an upright one's lower edge; a flat one's (a layer of a tree's crown) is that of the
 // upright cards round it, or its own height with none there (a tuft on the ground).
 float SunCasters::FootOf(const Shape& card) const
@@ -194,15 +214,38 @@ void SunCasters::ReachRoof(Shape& board) const
     other.y -= gap;
 }
 
-// Upright, on its own feet.
+// How far the ground is drawn under the height a person walks at. Their painted disc has that height,
+// also while they hop off a ledge; one without a disc has only their feet.
+float SunCasters::OverGround(const Shape& person, WorldVec feet) const
+{
+    WorldVec from = person.Middle();
+    from.z = feet.z;
+    float walks = feet.y;
+    for (const WorldVec& disc : Discs)
+        if (std::abs(disc.x - from.x) <= DiscOff && std::abs(disc.z - from.z) <= DiscOff && disc.y <= from.y)
+        {
+            from.y = disc.y;
+            walks = disc.y - DiscOver;
+            break;
+        }
+    const auto ground = Floors.Under(from);
+    const float over = ground ? walks - ground->Height : 0;
+    return over > 0 && over <= DrawnLower ? over : 0;
+}
+
+// Upright, on its own feet. Over ground drawn lower they go down to it along the player's look, so
+// that the shadow starts where the feet are seen.
 void SunCasters::StandUp(Shape& person) const
 {
     WorldVec feet = person.At[0];
     for (u32 i = 1; i < person.Count(); i++) if (person.At[i].y < feet.y) feet = person.At[i];
+    WorldVec down {};
+    const WorldVec look = feet - View.Eye;
+    if (look.y < 0) down = look * (OverGround(person, feet) / -look.y);
     for (u32 i = 0; i < person.Count(); i++)
     {
         WorldVec& at = person.At[i];
-        at = {at.x, feet.y - FeetUp + Dot(at - feet, View.Up), feet.z - FeetUp};
+        at = WorldVec {at.x, feet.y - FeetUp + Dot(at - feet, View.Up), feet.z - FeetUp} + down;
     }
 }
 
@@ -266,6 +309,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
     Corners.clear();
     FindShapes(sent);
     FindFeet();
+    FindDiscs();
     FindFloors(kinds);
     for (Shape& s : Shapes)
     {

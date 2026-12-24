@@ -46,7 +46,8 @@ public:
     Paint Painted(const Polygon& p);
 
     // Three corners a triangle of all that stands in the light. A picture that faces the camera (a
-    // person, a Pokemon) leans back to do so: it is stood up, on its own feet.
+    // person, a Pokemon) leans back to do so: it is stood up, on its own feet, or where the player sees
+    // them stand when the game draws the ground lower than people walk on it (Castelia's streets).
     // A card (a picture with much of it cut out, hung in the world: a tree is three or four of them, a
     // fence one) has no inside and no thickness: it shades what lies at its foot, never the other
     // cards it makes a tree with.
@@ -82,10 +83,12 @@ private:
     void Load(const DsPicture& picture);
     void FindShapes(const std::vector<GPU3D::SentPolygon>& sent);
     void FindFeet();
+    void FindDiscs();
     void FindFloors(SurfaceKinds& kinds);
     bool LiesOnFloor(const Shape& s) const;
     void ReachRoof(Shape& board) const;
     float FootOf(const Shape& card) const;
+    float OverGround(const Shape& person, WorldVec feet) const;
     void StandUp(Shape& person) const;
 
     const TextureMemory* From = nullptr;
@@ -94,6 +97,7 @@ private:
     std::unordered_map<u64, Paint> DarkPictures;     // this picture's: a texture's address says nothing in the next
     std::unordered_map<u32, bool> HoledPictures;    // (as DarkPictures)
     std::unordered_map<u64, float> Feet;            // by tile: the lower edge of the upright cards in it
+    std::vector<WorldVec> Discs;                    // the middles of the shadows painted under people
     std::vector<Shape> Shapes;                      // this picture's polygons
     SunFloors Floors;
     std::vector<Corner> Corners;

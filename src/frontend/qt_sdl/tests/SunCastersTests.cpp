@@ -6,6 +6,7 @@
         glass, snow), solid, or too faint;
       - what casts, and how: a person stood up at their feet, a card down to its foot and no further;
       - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher;
+      - people where the ground is drawn lower than they walk: the shadow at the feet as seen, not in a hop;
       - a board over a roof, down to it; not a gate, a bridge or a sign on posts, on level ground or a hill;
       - all of these close to each limit, on both sides of it.
     A made camera and a few bytes of texture memory: no game, no GPU.
@@ -323,6 +324,48 @@ void sheets()
     check(corners(Ground(64), Raised(Ground(), 4), m.snow, m.white) == 0, "... unless that is water");
 }
 
+// People on ground the game draws lower than they walk on it (Castelia): their shadow starts where
+// their feet are seen.
+void lowGround()
+{
+    const Pictures m;
+    const Camera camera(53);
+    const ScenePlaces view(camera.scene);
+    SurfaceKinds kinds;
+    kinds.Begin(m);
+    using Sent = std::vector<GPU3D::SentPolygon>;
+    const auto ground = [&](float height) { return camera.polygon(Raised(Ground(64), height), Solid, m.solidDark); };
+    const auto person = [&](float up) { return camera.polygon(Raised(Facing(camera), up), Solid, m.solidDark); };
+    const auto disc = [&](float height) { return camera.polygon(Raised(Ground(8), height), Solid, m.shadow); };
+    // the lower west corner of the person that casts (the ground's own 6 corners come first)
+    const auto foot = [&](Sent sent) {
+        SunCasters casters;
+        casters.Begin(m, camera.scene);
+        const std::vector<SunCasters::Corner>& c = casters.Gather(sent, kinds);
+        check(c.size() == 12, "the ground and the person cast (" + std::to_string(c.size()) + ")");
+        WorldVec low {0, 1e9f, 0};
+        for (size_t i = 6; i < c.size(); i++) if (c[i].World.y < low.y - 0.01f || (Near(c[i].World.y, low.y) && c[i].World.x < low.x)) low = c[i].World;
+        return low;
+    };
+    const auto same = [](WorldVec a, WorldVec b) { return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z); };
+    // where the look at `at` meets the height `down` lower
+    const auto seenLower = [&](WorldVec at, float down) { const WorldVec look = at - view.Eye; return at + look * (down / -look.y); };
+
+    const WorldVec usual = foot({ground(0), person(0)});
+    check(same(foot({ground(0), person(0), disc(1)}), usual), "level ground: with a disc as without");
+    for (float down : {2.0f, 10.0f})
+    {
+        const std::string by = " (" + std::to_string(down) + " lower)";
+        const WorldVec slid = seenLower({-8, 0, 0}, down) - WorldVec {-8, 0, 0};
+        check(same(foot({ground(-down), person(0)}), usual + slid), "the shadow starts where the feet are seen" + by);
+        check(same(foot({ground(-down), person(0), disc(1)}), usual + slid), "... with a disc too" + by);
+    }
+    check(same(foot({ground(-13), person(0)}), usual), "another storey below: they stay where they are");
+    const WorldVec hopping = usual + WorldVec {0, 8, 0};
+    check(same(foot({ground(0), person(8), disc(1)}), hopping), "a hop, the disc on the ground: the shadow stays down there");
+    check(same(foot({ground(2), person(0)}), usual), "feet that dip into the ground stay");
+}
+
 // Boards over a roof that slopes south, 45 degrees, from 48 to 16 over the ground; its middle at 32.
 void boards()
 {
@@ -410,6 +453,7 @@ int main()
     cut();
     casters();
     sheets();
+    lowGround();
     boards();
     floors();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
