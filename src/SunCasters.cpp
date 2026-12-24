@@ -15,9 +15,9 @@ namespace
 {
 // A painted shadow: how solid it is at most and at least (of 1), how bright its picture on
 // average (of 1), how far it faces up (its normal's y; the steepest stairs are 0.7).
-constexpr float MaxAlpha = 0.75f, MinAlpha = 0.06f, MaxBright = 0.3f, FacesUp = 0.5f;
+constexpr float MaxAlpha = 0.75f, MinAlpha = 0.06f, MaxBright = 0.3f, UpLeast = 0.5f;
 // A picture that faces the camera: how closely (the cosine).
-constexpr float FacesCamera = 0.9999f;
+constexpr float CameraLeast = 0.9999f;
 // ... its feet are drawn this far up it (units), and that much north of its lower edge: the shadow
 // of the feet lies at the feet.
 constexpr float FeetUp = 3;
@@ -46,7 +46,6 @@ u64 TileOf(float x, float z)
 }
 
 WorldVec Normal(const WorldVec* at) { return Unit(Cross(at[1] - at[0], at[2] - at[0])); }
-float FacingUp(const WorldVec* at) { return std::abs(Normal(at).y); }
 
 float Bright(u16 c) { return ((c & 31) * 0.30f + (c >> 5 & 31) * 0.59f + (c >> 10 & 31) * 0.11f) / 31.0f; }
 }
@@ -87,22 +86,51 @@ bool SunCasters::Holed(u32 texParam)
     return known->second;
 }
 
+WorldVec SunCasters::Shape::Middle() const
+{
+    WorldVec sum = At[0];
+    for (u32 i = 1; i < Count(); i++) sum = sum + At[i];
+    return sum * (1.0f / Count());
+}
+
+float SunCasters::Shape::Lowest() const
+{
+    float low = At[0].y;
+    for (u32 i = 1; i < Count(); i++) low = std::min(low, At[i].y);
+    return low;
+}
+
+void SunCasters::FindShapes(const std::vector<GPU3D::SentPolygon>& sent)
+{
+    Shapes.clear();
+    for (const GPU3D::SentPolygon& p : sent)
+    {
+        Shape s {&p};
+        for (u32 i = 0; i < p.NumVertices; i++) s.At[i] = View.Of(p.Position[i]);
+        s.Normal = Normal(s.At);
+        const u32 alpha = Alpha(p.Attr);
+        s.Shut = alpha == 0 || alpha >= SolidAlpha;     // (0 = drawn as lines, not see-through)
+        s.FacesUp = std::abs(s.Normal.y) > UpLeast;
+        s.FacesCamera = std::abs(Dot(s.Normal, View.Back)) > CameraLeast;
+        s.Holed = Holed(p.TexParam);
+        s.Card = s.Holed && DsPicture(p.TexParam).PlainIndices();
+        Shapes.push_back(s);
+    }
+}
+
 // Where the upright cards stand. One on the line between two tiles stands in both.
-void SunCasters::FindFeet(const std::vector<GPU3D::SentPolygon>& sent)
+void SunCasters::FindFeet()
 {
     constexpr float Edge = 0.2f;
     Feet.clear();
-    for (const GPU3D::SentPolygon& p : sent)
+    for (const Shape& s : Shapes)
     {
-        if (!Card(p)) continue;
-        WorldVec at[4];
-        for (u32 i = 0; i < p.NumVertices; i++) at[i] = View.Of(p.Position[i]);
-        if (FacingUp(at) > FacesUp) continue;
-        WorldVec low = at[0], high = at[0];
-        for (u32 i = 1; i < p.NumVertices; i++)
+        if (!s.Card || s.FacesUp) continue;
+        WorldVec low = s.At[0], high = s.At[0];
+        for (u32 i = 1; i < s.Count(); i++)
         {
-            low = {std::min(low.x, at[i].x), std::min(low.y, at[i].y), std::min(low.z, at[i].z)};
-            high = {std::max(high.x, at[i].x), high.y, std::max(high.z, at[i].z)};
+            low = {std::min(low.x, s.At[i].x), std::min(low.y, s.At[i].y), std::min(low.z, s.At[i].z)};
+            high = {std::max(high.x, s.At[i].x), high.y, std::max(high.z, s.At[i].z)};
         }
         if (high.x - low.x > 64 * Tile || high.z - low.z > 64 * Tile) continue;    // (nothing that wide is a card)
         for (float x = std::floor((low.x - Edge) / Tile) * Tile; x <= high.x + Edge; x += Tile)
@@ -116,58 +144,59 @@ void SunCasters::FindFeet(const std::vector<GPU3D::SentPolygon>& sent)
 
 // A card's foot: an upright one's lower edge; a flat one's (a layer of a tree's crown) is that of the
 // upright cards round it, or its own height with none there (a tuft on the ground).
-float SunCasters::FootOf(const WorldVec* at, u32 count) const
+float SunCasters::FootOf(const Shape& card) const
 {
-    float low = at[0].y;
-    WorldVec middle = at[0];
-    for (u32 i = 1; i < count; i++) { low = std::min(low, at[i].y); middle = middle + at[i]; }
-    if (FacingUp(at) <= FacesUp) return low;
-    const auto foot = Feet.find(TileOf(middle.x / count, middle.z / count));
+    const float low = card.Lowest();
+    if (!card.FacesUp) return low;
+    const WorldVec middle = card.Middle();
+    const auto foot = Feet.find(TileOf(middle.x, middle.z));
     return foot == Feet.end() ? low : std::min(low, foot->second);
 }
 
 // The solid surfaces that face up. Water counts, whatever its picture: foam lies on it.
-void SunCasters::FindFloors(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
+void SunCasters::FindFloors(SurfaceKinds& kinds)
 {
     Floors.Clear();
-    for (const GPU3D::SentPolygon& p : sent)
-    {
-        const u32 alpha = Alpha(p.Attr);
-        if (alpha > 0 && alpha < SolidAlpha) continue;
-        WorldVec at[4];
-        for (u32 i = 0; i < p.NumVertices; i++) at[i] = View.Of(p.Position[i]);
-        const WorldVec normal = Normal(at);
-        if (std::abs(normal.y) <= FacesUp || std::abs(Dot(normal, View.Back)) > FacesCamera) continue;
-        if (Holed(p.TexParam) && !kinds.Of(p.TexParam, p.TexPalette)) continue;
-        Floors.Add(at, p.NumVertices);
-    }
+    for (const Shape& s : Shapes)
+        if (s.Shut && s.FacesUp && !s.FacesCamera && (!s.Holed || kinds.Of(s.Sent->TexParam, s.Sent->TexPalette)))
+            Floors.Add(s.At, s.Count());
 }
 
-bool SunCasters::LiesOnFloor(const WorldVec* at, u32 count) const
+bool SunCasters::LiesOnFloor(const Shape& s) const
 {
-    const WorldVec normal = Normal(at);
-    if (std::abs(normal.y) <= FacesUp) return false;
-    WorldVec middle;
-    for (u32 i = 0; i < count; i++) middle = middle + at[i] * (1.0f / count);
+    if (!s.Holed || !s.FacesUp) return false;
+    const WorldVec middle = s.Middle();
     const auto floor = Floors.Under(middle);
-    return floor && middle.y - floor->Height <= LiesOver && std::abs(Dot(normal, floor->Normal)) >= LiesAlong;
+    return floor && middle.y - floor->Height <= LiesOver && std::abs(Dot(s.Normal, floor->Normal)) >= LiesAlong;
 }
 
 // A board's lower edge comes down to the roof under it.
-void SunCasters::ReachRoof(WorldVec at[4]) const
+void SunCasters::ReachRoof(Shape& board) const
 {
-    if (FacingUp(at) > FacesUp) return;
+    if (board.Holed || board.FacesUp || board.Count() != 4) return;
     std::array<int, 4> low {0, 1, 2, 3};
-    std::sort(low.begin(), low.end(), [&](int a, int b) { return at[a].y < at[b].y; });
-    WorldVec &one = at[low[0]], &other = at[low[1]];
+    std::sort(low.begin(), low.end(), [&](int a, int b) { return board.At[a].y < board.At[b].y; });
+    WorldVec &one = board.At[low[0]], &other = board.At[low[1]];
     if (other.y - one.y > LevelEdge) return;
     const WorldVec middle = (one + other) * 0.5f;
     const auto roof = Floors.Under(middle);
     if (!roof || roof->Normal.y > RoofSlopes) return;
     const float gap = middle.y - roof->Height;
-    if (gap <= 0 || gap >= at[low[3]].y - middle.y) return;
+    if (gap <= 0 || gap >= board.At[low[3]].y - middle.y) return;
     one.y -= gap;
     other.y -= gap;
+}
+
+// Upright, on its own feet.
+void SunCasters::StandUp(Shape& person) const
+{
+    WorldVec feet = person.At[0];
+    for (u32 i = 1; i < person.Count(); i++) if (person.At[i].y < feet.y) feet = person.At[i];
+    for (u32 i = 0; i < person.Count(); i++)
+    {
+        WorldVec& at = person.At[i];
+        at = {at.x, feet.y - FeetUp + Dot(at - feet, View.Up), feet.z - FeetUp};
+    }
 }
 
 // Near black wherever the picture is see-through, on average, and see-through for the most part.
@@ -208,7 +237,7 @@ SunCasters::Paint SunCasters::Painted(u32 attr, u32 texParam, u32 texPalette, co
     const WorldVec at[3] = {View.Of(corners[0]), View.Of(corners[1]), View.Of(corners[2])};
     const WorldVec normal = Normal(at);
     // (a camera that looks down 30 degrees or more sees the pictures that face it from above: smoke, a person)
-    if (std::abs(normal.y) <= FacesUp || std::abs(Dot(normal, View.Back)) > FacesCamera) return Paint::None;
+    if (std::abs(normal.y) <= UpLeast || std::abs(Dot(normal, View.Back)) > CameraLeast) return Paint::None;
 
     const u64 key = u64(texParam) << 32 | (texPalette & 0xFFFF) << 8 | alpha;
     auto known = DarkPictures.find(key);
@@ -228,32 +257,26 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
     if (Gathered) return Corners;
     Gathered = true;
     Corners.clear();
-    FindFeet(sent);
-    FindFloors(sent, kinds);
-    for (const GPU3D::SentPolygon& p : sent)
+    FindShapes(sent);
+    FindFeet();
+    FindFloors(kinds);
+    for (Shape& s : Shapes)
     {
-        const u32 alpha = Alpha(p.Attr);
-        if (alpha > 0 && alpha < SolidAlpha) continue;
+        const GPU3D::SentPolygon& p = *s.Sent;
+        if (!s.Shut) continue;
         if (kinds.Of(p.TexParam, p.TexPalette)) continue;   // (light goes through water: its top layer would darken the ones below)
         const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
         if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
 
-        WorldVec at[4];
         float shades = std::numeric_limits<float>::max();
-        for (u32 i = 0; i < p.NumVertices; i++) at[i] = View.Of(p.Position[i]);
-        if (std::abs(Dot(Normal(at), View.Back)) > FacesCamera)
-        {
-            WorldVec feet = at[0];
-            for (u32 i = 1; i < p.NumVertices; i++) if (at[i].y < feet.y) feet = at[i];
-            for (u32 i = 0; i < p.NumVertices; i++) at[i] = {at[i].x, feet.y - FeetUp + Dot(at[i] - feet, View.Up), feet.z - FeetUp};
-        }
-        else if (Holed(p.TexParam) && LiesOnFloor(at, p.NumVertices)) continue;
-        else if (Card(p)) shades = FootOf(at, p.NumVertices) + OverFoot;
-        else if (p.NumVertices == 4 && !Holed(p.TexParam)) ReachRoof(at);
+        if (s.FacesCamera) StandUp(s);
+        else if (LiesOnFloor(s)) continue;
+        else if (s.Card) shades = FootOf(s) + OverFoot;
+        else ReachRoof(s);
         const auto corner = [&](int i) {
-            return Corner {at[i], std::min(at[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette};
+            return Corner {s.At[i], std::min(s.At[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette};
         };
-        for (int second = 1; second + 1 < int(p.NumVertices); second++)
+        for (int second = 1; second + 1 < int(s.Count()); second++)
         {
             Corners.push_back(corner(0));
             Corners.push_back(corner(second));

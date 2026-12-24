@@ -59,16 +59,33 @@ public:
     const ScenePlaces& Places() const { return View; }
 
 private:
+    // A polygon the game sent, with what all the rules ask of it.
+    struct Shape
+    {
+        const GPU3D::SentPolygon* Sent;
+        WorldVec At[4], Normal;
+        bool Shut;          // no light goes through the polygon (its picture may have holes yet)
+        bool FacesUp;       // ... or down: ground, a sheet on it, a roof
+        bool FacesCamera;   // a person, a Pokemon
+        bool Holed;         // enough of its picture isn't solid
+        bool Card;          // ... but cut out, not see-through
+
+        u32 Count() const { return Sent->NumVertices; }
+        WorldVec Middle() const;
+        float Lowest() const;
+    };
+
     Paint Dark(const DsPicture& picture, u32 texPalette, u32 alpha);
     bool Holed(u32 texParam);
     bool Holes(const DsPicture& picture);
-    bool Card(const GPU3D::SentPolygon& p) { return DsPicture(p.TexParam).PlainIndices() && Holed(p.TexParam); }
     void Load(const DsPicture& picture);
-    void FindFeet(const std::vector<GPU3D::SentPolygon>& sent);
-    void FindFloors(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
-    bool LiesOnFloor(const WorldVec* at, u32 count) const;
-    void ReachRoof(WorldVec at[4]) const;
-    float FootOf(const WorldVec* at, u32 count) const;
+    void FindShapes(const std::vector<GPU3D::SentPolygon>& sent);
+    void FindFeet();
+    void FindFloors(SurfaceKinds& kinds);
+    bool LiesOnFloor(const Shape& s) const;
+    void ReachRoof(Shape& board) const;
+    float FootOf(const Shape& card) const;
+    void StandUp(Shape& person) const;
 
     const TextureMemory* From = nullptr;
     std::vector<u8> Texels;                         // the picture being looked at (Load)
@@ -76,6 +93,7 @@ private:
     std::unordered_map<u64, Paint> DarkPictures;     // this picture's: a texture's address says nothing in the next
     std::unordered_map<u32, bool> HoledPictures;    // (as DarkPictures)
     std::unordered_map<u64, float> Feet;            // by tile: the lower edge of the upright cards in it
+    std::vector<Shape> Shapes;                      // this picture's polygons
     SunFloors Floors;
     std::vector<Corner> Corners;
     bool Gathered = false;                          // ... are this picture's
