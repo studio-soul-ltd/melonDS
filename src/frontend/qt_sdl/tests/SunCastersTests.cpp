@@ -70,11 +70,12 @@ struct Camera
 {
     GPU3D::Scene scene;
 
-    explicit Camera(float degrees)
+    // ... turned about it `turned` degrees, counter-clockwise from above
+    explicit Camera(float degrees, float turned = 0)
     {
-        const float r = degrees * 3.14159265f / 180, far = 400;
+        const float r = degrees * 3.14159265f / 180, t = turned * 3.14159265f / 180, far = 400;
         const auto put = [](s32 to[3], float x, float y, float z) { to[0] = s32(std::lround(x * 4096)); to[1] = s32(std::lround(y * 4096)); to[2] = s32(std::lround(z * 4096)); };
-        put(scene.Camera.Eye, 0, far * std::sin(r), far * std::cos(r));
+        put(scene.Camera.Eye, far * std::cos(r) * std::sin(t), far * std::sin(r), far * std::cos(r) * std::cos(t));
         put(scene.Camera.Target, 0, 0, 0);
         put(scene.Camera.Up, 0, 1, 0);
         scene.Projection[0] = 4 * 4096;
@@ -114,8 +115,9 @@ std::vector<WorldVec> Tilted(float half, float degrees, WorldVec middle)
 // a picture that faces the camera, its feet on the ground at the origin
 std::vector<WorldVec> Facing(const Camera& camera)
 {
-    const WorldVec up = ScenePlaces(camera.scene).Up * 32;
-    return {WorldVec {-8, 0, 0} + up, {-8, 0, 0}, {8, 0, 0}, WorldVec {8, 0, 0} + up};
+    const ScenePlaces view(camera.scene);
+    const WorldVec up = view.Up * 32, east = view.Right * 8, west = view.Right * -8;
+    return {west + up, west, east, east + up};
 }
 
 Paint Asked(const Memory& memory, const Camera& camera, const std::vector<WorldVec>& corners, u32 attr, u32 texParam, u32 texPalette = 0)
@@ -325,45 +327,91 @@ void sheets()
 }
 
 // People on ground the game draws lower than they walk on it (Castelia): their shadow starts where
-// their feet are seen.
+// their feet are seen, whichever way the camera is turned.
 void lowGround()
 {
     const Pictures m;
-    const Camera camera(53);
-    const ScenePlaces view(camera.scene);
     SurfaceKinds kinds;
     kinds.Begin(m);
     using Sent = std::vector<GPU3D::SentPolygon>;
-    const auto ground = [&](float height) { return camera.polygon(Raised(Ground(64), height), Solid, m.solidDark); };
-    const auto person = [&](float up) { return camera.polygon(Raised(Facing(camera), up), Solid, m.solidDark); };
-    const auto disc = [&](float height) { return camera.polygon(Raised(Ground(8), height), Solid, m.shadow); };
-    // the lower west corner of the person that casts (the ground's own 6 corners come first)
-    const auto foot = [&](Sent sent) {
-        SunCasters casters;
+    const auto same = [](WorldVec a, WorldVec b) { return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z); };
+    const auto moved = [](std::vector<WorldVec> corners, WorldVec by) { for (WorldVec& at : corners) at = at + by; return corners; };
+    // the corners of the last thing sent, a square, as it casts
+    const auto last = [&](SunCasters& casters, const Camera& camera, const Sent& sent) {
         casters.Begin(m, camera.scene);
         const std::vector<SunCasters::Corner>& c = casters.Gather(sent, kinds);
-        check(c.size() == 12, "the ground and the person cast (" + std::to_string(c.size()) + ")");
-        WorldVec low {0, 1e9f, 0};
-        for (size_t i = 6; i < c.size(); i++) if (c[i].World.y < low.y - 0.01f || (Near(c[i].World.y, low.y) && c[i].World.x < low.x)) low = c[i].World;
-        return low;
+        check(c.size() >= 6, "the last thing sent casts");
+        return c.size() < 6 ? std::vector<SunCasters::Corner>(6) : std::vector<SunCasters::Corner>(c.end() - 6, c.end());
     };
-    const auto same = [](WorldVec a, WorldVec b) { return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z); };
-    // where the look at `at` meets the height `down` lower
-    const auto seenLower = [&](WorldVec at, float down) { const WorldVec look = at - view.Eye; return at + look * (down / -look.y); };
 
-    const WorldVec usual = foot({ground(0), person(0)});
-    check(same(foot({ground(0), person(0), disc(1)}), usual), "level ground: with a disc as without");
-    for (float down : {2.0f, 10.0f})
+    for (const Camera& camera : {Camera(53), Camera(20, 45), Camera(20, 90), Camera(35, -120)})
     {
-        const std::string by = " (" + std::to_string(down) + " lower)";
-        const WorldVec slid = seenLower({-8, 0, 0}, down) - WorldVec {-8, 0, 0};
-        check(same(foot({ground(-down), person(0)}), usual + slid), "the shadow starts where the feet are seen" + by);
-        check(same(foot({ground(-down), person(0), disc(1)}), usual + slid), "... with a disc too" + by);
+        const ScenePlaces view(camera.scene);
+        const std::string turned = " (turned to " + std::to_string(view.Back.x) + ", " + std::to_string(view.Back.z) + ")";
+        const auto ground = [&](float height, float half = 64) { return camera.polygon(Raised(Ground(half), height), Solid, m.solidDark); };
+        const auto person = [&](float up) { return camera.polygon(Raised(Facing(camera), up), Solid, m.solidDark); };
+        // a disc 16 wide (or `half` * 2), turned as the camera is
+        const auto disc = [&](float height, WorldVec by = {}, float half = 8) {
+            const WorldVec e = view.Right * half, n = Cross({0, 1, 0}, view.Right) * half;
+            return camera.polygon(moved({n - e, WorldVec {} - n - e, e - n, e + n}, by + WorldVec {0, height, 0}), Solid, m.shadow);
+        };
+        // the middle of the edge the last one stands on
+        const auto foot = [&](const Sent& sent) {
+            SunCasters casters;
+            const auto c = last(casters, camera, sent);
+            return (c[1].World + c[2].World) * 0.5f;    // (Facing's corners 1 and 2)
+        };
+        const auto slid = [&](float down) { return view.Eye * (-down / view.Eye.y); };     // (the look at the origin, `down` lower)
+
+        SunCasters stood;
+        const auto c = last(stood, camera, {ground(0), person(0)});
+        const WorldVec usual = foot({ground(0), person(0)}), across = c[2].World - c[1].World, tall = c[0].World - c[1].World;
+        check(same(across, view.Right * 16) && same(tall, {0, 32, 0}), "a person stands upright and square to the camera" + turned);
+        check(same(usual, Cross({0, 1, 0}, view.Right) * 3 - WorldVec {0, 3, 0}), "... at their feet" + turned);
+        check(same(foot({ground(0), disc(1), person(0)}), usual), "level ground: with a disc as without" + turned);
+        for (float down : {2.0f, 10.0f, 15.0f})
+        {
+            const std::string by = ", " + std::to_string(down) + " lower" + turned;
+            check(same(foot({ground(-down), person(0)}), usual + slid(down)), "the shadow starts where the feet are seen" + by);
+            check(same(foot({ground(-down), disc(1), person(0)}), usual + slid(down)), "... with a disc too" + by);
+        }
+        check(same(foot({ground(-16), person(0)}), usual), "a storey below: they stay where they are" + turned);
+        check(same(foot({ground(2), person(0)}), usual), "feet that dip into the ground stay" + turned);
+        check(same(foot({ground(-8), ground(2), person(0)}), usual), "... with a floor below it too" + turned);
+
+        const WorldVec up {0, 8, 0};
+        const auto slidUp = [&](float down) { const WorldVec look = up - view.Eye; return look * (down / -look.y); };
+        check(same(foot({ground(0), disc(1), person(8)}), usual + up), "a hop, the disc on the ground: the shadow stays down there" + turned);
+        check(same(foot({ground(-10), disc(1), person(8)}), usual + up + slidUp(10)), "a hop over low ground: down by the ground's depth alone" + turned);
+        check(same(foot({ground(-10), ground(4, 12), disc(1), person(8)}), usual + up + slidUp(10)), "... past the ledge they hop off: its top isn't their ground" + turned);
+        // whose disc it is: with it a hop stays, without it the feet are pulled down 8
+        const WorldVec pulled = usual + up + slidUp(8);
+        check(same(foot({ground(0), disc(1, view.Right * 0.8f), person(8)}), usual + up), "a disc 0.8 beside the feet is theirs" + turned);
+        check(same(foot({ground(0), disc(1, view.Right * 2), person(8)}), pulled), "... 2 beside them it isn't" + turned);
+        check(same(foot({ground(0), disc(1, {}, 9), person(8)}), pulled), "a shadow 18 wide is no disc" + turned);
+        check(same(foot({ground(-40), disc(-39), ground(-10), disc(1), person(0)}), usual + slid(10))
+              && same(foot({ground(-10), disc(1), ground(-40), disc(-39), person(0)}), usual + slid(10)), "of two discs the higher is theirs, whichever comes first" + turned);
+        check(same(foot({ground(-10), disc(40), person(0)}), usual + slid(10)), "a disc over their head isn't theirs" + turned);
+
+        SunCasters next;
+        last(next, camera, {ground(0), disc(1), person(8)});
+        const auto after = last(next, camera, {ground(0), person(8)});
+        check(same((after[1].World + after[2].World) * 0.5f, pulled), "a picture's discs are not the next one's" + turned);
+
+        const auto wide = [&](float half) {
+            const WorldVec e = view.Right * half, high = view.Up * 40;
+            SunCasters casters;
+            casters.Begin(m, camera.scene);
+            return casters.Gather({camera.polygon({high - e, WorldVec {} - e, e, e + high}, Solid, m.solidDark)}, kinds).size();
+        };
+        check(wide(44) == 6 && wide(64) == 0, "a picture 97 across that faces the camera casts, one 134 across doesn't" + turned);
     }
-    check(same(foot({ground(-13), person(0)}), usual), "another storey below: they stay where they are");
-    const WorldVec hopping = usual + WorldVec {0, 8, 0};
-    check(same(foot({ground(0), person(8), disc(1)}), hopping), "a hop, the disc on the ground: the shadow stays down there");
-    check(same(foot({ground(2), person(0)}), usual), "feet that dip into the ground stay");
+
+    // a camera under the feet: nothing to slide along
+    const Camera below(-20);
+    SunCasters casters;
+    const auto c = last(casters, below, {below.polygon(Raised(Ground(64), -10), Solid, m.solidDark), below.polygon(Facing(below), Solid, m.solidDark)});
+    check(std::abs(c[1].World.y) < 4, "seen from below they stay where they are");
 }
 
 // Boards over a roof that slopes south, 45 degrees, from 48 to 16 over the ground; its middle at 32.

@@ -18,15 +18,18 @@ namespace
 constexpr float MaxAlpha = 0.75f, MinAlpha = 0.06f, MaxBright = 0.3f, UpLeast = 0.5f;
 // A picture that faces the camera: how closely (the cosine).
 constexpr float CameraLeast = 0.9999f;
-// ... its feet are drawn this far up it (units), and that much north of its lower edge: the shadow
-// of the feet lies at the feet.
+// ... its feet are drawn this far up it (units), and that much further from the camera than its lower
+// edge: the shadow of the feet lies at the feet.
 constexpr float FeetUp = 3;
-// The disc painted under a person: how wide at most, how far over the height they walk at, and how
+// ... wider than this it is no person or Pokemon and casts nothing (units; Castelia's waterfront has some
+// 200 to 870 wide, high over the street).
+constexpr float PersonWide = 128;
+// The disc painted under a person: how wide at most, each side, how far over the height they walk at, and how
 // closely its middle lies under their feet, each way (units; all of them 16 wide, 1 over it, 0 off).
 constexpr float DiscWide = 17, DiscOver = 1, DiscOff = 1;
-// The ground drawn lower than people walk on it: how far at most (units; Castelia's streets: 2 at the
-// sides, 10 in the middle). Further down it is another storey.
-constexpr float DrawnLower = 12;
+// The ground drawn lower than people walk on it: how far at most (units; 1 to 4 in many towns, up to 10 in
+// Castelia's streets, 11 and 15 on its waterfront). A storey's step is 16.
+constexpr float DrawnLower = 15.5f;
 // Less than this is glass, water, a glow: the light goes through.
 constexpr u32 SolidAlpha = 16;
 
@@ -53,6 +56,7 @@ u64 TileOf(float x, float z)
     return u64(u32(s32(std::floor(x / Tile)))) << 32 | u32(s32(std::floor(z / Tile)));
 }
 
+float Apart(WorldVec a, WorldVec b) { return std::sqrt(Dot(a - b, a - b)); }
 WorldVec Normal(const WorldVec* at) { return Unit(Cross(at[1] - at[0], at[2] - at[0])); }
 
 float Bright(u16 c) { return ((c & 31) * 0.30f + (c >> 5 & 31) * 0.59f + (c >> 10 & 31) * 0.11f) / 31.0f; }
@@ -157,8 +161,7 @@ void SunCasters::FindDiscs()
     for (const Shape& s : Shapes)
     {
         if (!s.FacesUp || s.FacesCamera || s.Count() != 4) continue;
-        const WorldVec across = s.At[2] - s.At[0];
-        if (std::abs(across.x) > DiscWide || std::abs(across.z) > DiscWide) continue;
+        if (Apart(s.At[0], s.At[1]) > DiscWide || Apart(s.At[1], s.At[2]) > DiscWide) continue;    // (it turns with the camera)
         const s32* const three[3] = {s.Sent->Position[0], s.Sent->Position[1], s.Sent->Position[2]};
         if (Painted(s.Sent->Attr, s.Sent->TexParam, s.Sent->TexPalette, three) == Paint::Shadow) Discs.push_back(s.Middle());
     }
@@ -214,21 +217,30 @@ void SunCasters::ReachRoof(Shape& board) const
     other.y -= gap;
 }
 
+// Where a picture that faces the camera stands: the middle of its lower edge.
+WorldVec SunCasters::Shape::Foot() const
+{
+    constexpr float Level = 0.1f;
+    const float low = Lowest();
+    WorldVec sum;
+    u32 corners = 0;
+    for (u32 i = 0; i < Count(); i++)
+        if (At[i].y - low < Level) { sum = sum + At[i]; corners++; }
+    return sum * (1.0f / corners);
+}
+
 // How far the ground is drawn under the height a person walks at. Their painted disc has that height,
-// also while they hop off a ledge; one without a disc has only their feet.
+// also while they hop off a ledge; one without a disc has only their feet. (Asked under the feet, not
+// where they come down: on a slope the two differ by a unit or two.)
 float SunCasters::OverGround(const Shape& person, WorldVec feet) const
 {
-    WorldVec from = person.Middle();
-    from.z = feet.z;
-    float walks = feet.y;
+    const float body = person.Middle().y;
+    const WorldVec* under = nullptr;
     for (const WorldVec& disc : Discs)
-        if (std::abs(disc.x - from.x) <= DiscOff && std::abs(disc.z - from.z) <= DiscOff && disc.y <= from.y)
-        {
-            from.y = disc.y;
-            walks = disc.y - DiscOver;
-            break;
-        }
-    const auto ground = Floors.Under(from);
+        if (std::abs(disc.x - feet.x) <= DiscOff && std::abs(disc.z - feet.z) <= DiscOff && disc.y <= body
+            && (!under || disc.y > under->y)) under = &disc;
+    const float walks = under ? under->y - DiscOver : feet.y;
+    const auto ground = Floors.Under({feet.x, under ? under->y : body, feet.z});
     const float over = ground ? walks - ground->Height : 0;
     return over > 0 && over <= DrawnLower ? over : 0;
 }
@@ -237,15 +249,14 @@ float SunCasters::OverGround(const Shape& person, WorldVec feet) const
 // that the shadow starts where the feet are seen.
 void SunCasters::StandUp(Shape& person) const
 {
-    WorldVec feet = person.At[0];
-    for (u32 i = 1; i < person.Count(); i++) if (person.At[i].y < feet.y) feet = person.At[i];
-    WorldVec down {};
-    const WorldVec look = feet - View.Eye;
-    if (look.y < 0) down = look * (OverGround(person, feet) / -look.y);
+    const WorldVec feet = person.Foot(), look = feet - View.Eye;
+    const WorldVec away = Cross({0, 1, 0}, View.Right);     // (from the camera, along the ground)
+    WorldVec stand = feet + away * FeetUp - WorldVec {0, FeetUp, 0};
+    if (look.y < 0) stand = stand + look * (OverGround(person, feet) / -look.y);
     for (u32 i = 0; i < person.Count(); i++)
     {
-        WorldVec& at = person.At[i];
-        at = WorldVec {at.x, feet.y - FeetUp + Dot(at - feet, View.Up), feet.z - FeetUp} + down;
+        const WorldVec from = person.At[i] - feet;
+        person.At[i] = stand + View.Right * Dot(from, View.Right) + WorldVec {0, Dot(from, View.Up), 0};
     }
 }
 
@@ -320,7 +331,11 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
 
         float shades = std::numeric_limits<float>::max();
-        if (s.FacesCamera) StandUp(s);
+        if (s.FacesCamera)
+        {
+            if (Apart(s.At[0], s.At[2]) > PersonWide) continue;
+            StandUp(s);
+        }
         else if (LiesOnFloor(s)) continue;
         else if (s.Card) shades = FootOf(s) + OverFoot;
         else ReachRoof(s);

@@ -75,6 +75,7 @@ private:
         u32 Count() const { return Sent->NumVertices; }
         WorldVec Middle() const;
         float Lowest() const;
+        WorldVec Foot() const;
     };
 
     Paint Dark(const DsPicture& picture, u32 texPalette, u32 alpha);
