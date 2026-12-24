@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "CoopFree.h"
 #include "types.h"
 #include "IronEngine.h"   // IronEngine::SharedPartner
 
@@ -250,6 +251,7 @@ private:
     // the room is behind us (left, closed, a new one): nothing of its battles may reach the next
     bool roomLeft = false;            // leave() has no game at hand: the next frame ends it
     void roomEnded(melonDS::NDS* nds);
+    CoopFree freeWord;        // busy or free, as we tell the others
     bool lastBusy = false;    // what we last told the others (protocol 8 busy)
     int lastSelf = -1;        // selfState last frame (a VS battle's refusal; the debug recorder's events)
     melonDS::u16 selfState(melonDS::NDS* nds) const;

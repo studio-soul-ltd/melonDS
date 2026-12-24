@@ -541,6 +541,10 @@ if (NOT ANDROID)
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
     target_include_directories(duotone-pacer-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # when a game says it is free for a battle together (tests/CoopFreeTests.cpp: CoopFree.h alone;
+    # Duotone: make emulator-coopfree-test)
+    add_executable(duotone-coopfree-tests EXCLUDE_FROM_ALL tests/CoopFreeTests.cpp)
+    target_include_directories(duotone-coopfree-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # a tap meant for the message that has just gone (tests/MessageTapsTests.cpp: MessageTaps.h
     # alone; Duotone: make emulator-messagetaps-test)
     add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)

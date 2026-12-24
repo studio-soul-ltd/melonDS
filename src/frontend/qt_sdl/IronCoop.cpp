@@ -449,10 +449,10 @@ void CoopSession::writeMailbox(NDS* nds)
         // name (game text is UTF-16) and party, for battles together
         QString nm = QString::fromUtf8(p.name, strnlen(p.name, sizeof p.name)).left(11);
         for (int i = 0; i < 12; i++) Wr16(nds, mailbox + Coop::OffName + 2 * i, i < nm.size() ? nm[i].unicode() : 0xFFFF);
-        // (after busy: a "free" read above came after its party. The party our game has just built a
-        // battle with stays until battleStarts has said which one it was)
+        // (after busy: a "free" read above came after its party. The party our game builds a battle
+        // with stays until battleStarts has said which one it was)
         const bool announced = mailbox == outSeenMailbox && Rd32(nds, mailbox + Coop::OffOutBattle) != outSeen;
-        if (!announced)
+        if (!announced && !Rd16(nds, mailbox + Coop::OffOutBuilding))
         {
             u8 party[6 * PartyBytes];
             int n = coop_peer_party(client, 0, party, sizeof party);
@@ -915,7 +915,9 @@ void CoopSession::frame(NDS* nds, u32 playerState)
         const bool shared = shareParty(nds, playerState);
         const u16 self = InRAM(playerState) ? selfState(nds) : Coop::SelfBusy;
         const bool free = self == Coop::SelfFree || self == Coop::SelfArriving;
-        const bool busy = !free || (!shared && (lastBusy || !partySent));
+        const bool busy = freeWord.busy(free, shared, partySent.has_value());
+        if (freeWord.gaveUp())
+            IronDebug::Event(debugId, "busy", "our party can't be read or sent: we tell the partner we're busy until it can");
         if (self != lastSelf)
         {
             const u32 at = mailboxLive() ? mailbox : 0;   // (what decides whether our battles are together: partner.cpp partnerJoins)
