@@ -1342,10 +1342,9 @@ bool BattlePanel::differs(const State& s) const
 // The lock held: the flight recorder's battle lines (IronDebug.h)
 void BattlePanel::recordEvents(const State& s, int id) const
 {
-    static const char* modes[] = {"hidden", "actions", "moves", "targets"};
     if (s.inBattle != state.inBattle) IronDebug::Event(id, "battle", "%s", s.inBattle ? "battle started" : "battle ended");
     if (s.inBattle && (s.mode != state.mode || s.subMenu != state.subMenu))
-        IronDebug::Event(id, "panel", "%s%s (screen %08x sub %u chooser %u)", int(s.mode) >= 0 && int(s.mode) < 4 ? modes[int(s.mode)] : "?",
+        IronDebug::Event(id, "panel", "%s%s (screen %08x sub %u chooser %u)", ModeName(s.mode),
                          s.subMenu ? " + bag/party screen" : "", s.screen, s.sub, s.chooser);
 }
 
@@ -1356,6 +1355,7 @@ void BattlePanel::runToEnd(const State& s)
     if (!s.inBattle || !requests.empty()) return;
     if (s.mode == Actions && s.sub == 4) requests.push_back(s.canBack ? ReqBack : ReqAction + 3);   // Run (from the first Pokemon)
     else if (s.mode == Moves || s.mode == Targets) requests.push_back(ReqBack);
+    else if (s.mode == GiveUp) requests.push_back(ReqAnswer);
     else if (s.mode == Hidden && s.showMessage && tapA == 0) { tapA = 4; tapAOnMessage = true; tapAMsg = MessageHash(s); }
 }
 
