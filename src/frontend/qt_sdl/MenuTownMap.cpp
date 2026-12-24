@@ -545,11 +545,8 @@ private:
             // the game's own record of it (the arrive flag; a trainer of the place beaten): the
             // fog of war's rule is RouteDex::reached below, shared with the route Pokedex and the
             // Pokedex's Area tab
-            const bool arrived = row && row->arrive != NoLine && flag(row->arrive);
-            bool beat = false;
-            for (int id : rd.trainersOf(s.name)) if (flag(0x5F0 + id)) beat = true;
             names[i] = s.name;
-            game[i] = arrived || beat;
+            game[i] = rd.gameRecord(row && row->arrive != NoLine ? row->arrive : 0, s.name, flags);
             wildOf(rd, s);
         }
         const std::vector<bool> reached = rd.reached(map, names, game, lastHere, here);
@@ -563,21 +560,22 @@ private:
     }
 
     // A place's wild Pokemon this season (every zone of that name; the shaking grass's only once
-    // every overworld trainer of the place is beaten: trainer flag 0x5F0 + id)
+    // every overworld trainer of the place is beaten: RouteDex::revealed)
     void wildOf(RouteDex& rd, Spot& s) const
     {
         auto pf = rd.placeFiles.find(s.name);
         if (pf == rd.placeFiles.end()) return;
         for (int id : rd.trainersOf(s.name)) if (!flag(0x5F0 + id)) s.trainersLeft++;
+        const bool revealed = rd.revealed(s.name, flags);
         bool shaking = false;
         for (int f : pf->second)
             for (const RouteDex::Entry& e : rd.entriesFor(f))
             {
                 s.hasWild = true;
-                if (e.method == 2) { shaking = true; if (s.trainersLeft > 0) continue; }
+                if (e.method == 2) { shaking = true; if (!revealed) continue; }
                 if (std::find(s.kinds.begin(), s.kinds.end(), e.species) == s.kinds.end()) s.kinds.push_back(e.species);
             }
-        s.locked = shaking && s.trainersLeft > 0;
+        s.locked = shaking && !revealed;
         for (int sp : s.kinds) if (statusOf(sp) == 2) s.caught++;
     }
     // 2 caught, 1 seen, 0 not seen

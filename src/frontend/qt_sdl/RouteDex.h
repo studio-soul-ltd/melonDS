@@ -80,8 +80,11 @@ public:
     bool readFlags(melonDS::NDS* nds, std::vector<melonDS::u8>& out) const;
     static bool FlagSet(const std::vector<melonDS::u8>& flags, int f) { return f > 0 && f / 8 < int(flags.size()) && (flags[f / 8] >> (f & 7) & 1); }
     // The game's own record of a place: its arrive flag (towns, fly points) or one of its overworld
-    // trainers beaten (trainer flag 0x5F0 + id)
+    // trainers beaten (trainer flag 0x5F0 + id), now or before they came back (revealed)
     bool gameRecord(int arriveFlag, const std::string& name, const std::vector<melonDS::u8>& flags) const;
+    // Whether a place's shaking grass / dust clouds are shown: every overworld trainer of it is
+    // beaten, or was before they came back with a badge (our dungeons). flags: readFlags
+    bool revealed(const std::string& place, const std::vector<melonDS::u8>& flags) const;
     // Our own places (the generated dungeons) put on `map` by their entrances (each once per map)
     void addOurPlaces(UnovaMap& map) const;
     // The rule. names: per map place its name (empty = not a place shown at all); game: per place
@@ -119,6 +122,7 @@ private:
     std::map<int, Zone> zones;
     std::map<int, std::vector<int>> zoneTrainers;      // zone -> trainer ids
     std::set<int> trainersOf(const std::string& place) const;
+    bool revealedBefore(const std::string& place, const std::vector<melonDS::u8>& flags) const;   // (our dungeons' own flag)
     std::map<int, std::vector<Entry>> encounters;     // encounter file -> entries (all seasons)
     std::map<std::string, std::set<int>> placeFiles;  // place name -> encounter files
     std::set<std::string> seen;                        // place names visited (those with wild Pokemon)

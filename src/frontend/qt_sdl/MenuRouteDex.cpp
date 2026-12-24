@@ -545,11 +545,11 @@ private:
         for (int g : {int(GGrass), int(GSurf), int(GFish)}) RouteDexTier::LevelsAtTier(a.groups[g], w);
         for (int g : {int(GGrass), int(GSurf)})
             if (!a.groups[g].empty()) RouteDexTier::AddTierOnly(a.groups[g], g == GGrass ? 0 : 3, w);
-        // the shaking grass shows once every overworld trainer of the place is beaten
+        // the shaking grass shows once every overworld trainer of the place is beaten (RouteDex::revealed)
         const std::set<int> ids = rd.trainersOf(place);
         a.trainers = int(ids.size());
         for (int id : ids) if (id >= 0 && id < 1024 && beatenNow[id]) a.beaten++;
-        a.locked = !a.groups[GShaking].empty() && a.beaten < a.trainers;
+        a.locked = !a.groups[GShaking].empty() && !rd.revealed(place, flagsNow);
         for (int g = 0; g < GroupCount; g++)
         {
             if (g == GShaking && a.locked) continue;

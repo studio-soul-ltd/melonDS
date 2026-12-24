@@ -27,8 +27,10 @@ const int ToastFrames = 330;   // about 5.5 seconds
 const int ToastDelay = 24, ToastSlide = 14;   // frames before it slides in; frames of a slide (in, then out)
 // Our own dungeons on the map, by their entrances (src/areas/<name>.json "join"): the Woods'
 // steps are at the Ranch's west edge, the Grotto's mouth on Route 20's riverbank.
-struct OurPlace { int zone, nearZone, dx, dy; };
-const OurPlace OurPlaces[] = {{220, 444, -11, -8}, {221, 446, 6, 9}};
+// Their trainers come back with each badge, which clears the beaten flags: revealedFlag is set by
+// the map's script when all of them had been beaten (src/areas/<name>.json "revealed_flag").
+struct OurPlace { int zone, nearZone, dx, dy, revealedFlag; };
+const OurPlace OurPlaces[] = {{220, 444, -11, -8, 0x248}, {221, 446, 6, 9, 0x254}};
 
 u32 Rd32(NDS* nds, u32 a) { u32 v; memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 4); return v; }
 u16 Rd16(NDS* nds, u32 a) { u16 v; memcpy(&v, nds->MainRAM + (a & nds->MainRAMMask), 2); return v; }
@@ -128,10 +130,7 @@ std::set<int> RouteDex::kindsIn(const std::string& place, const std::vector<u8>&
     std::set<int> out;
     auto it = placeFiles.find(place);
     if (it == placeFiles.end()) return out;
-    const std::set<int> ids = trainersOf(place);
-    int beaten = 0;
-    for (int id : ids) if (id >= 0 && id < 1024 && FlagSet(flags, 0x5F0 + id)) beaten++;
-    const bool locked = beaten < int(ids.size());
+    const bool locked = !revealed(place, flags);
     for (int f : it->second)
         for (const Entry& e : entriesFor(f))
             if (!(e.method == 2 && locked)) out.insert(e.species);   // (method 2 = shaking grass / dust clouds)
@@ -427,8 +426,22 @@ bool RouteDex::readFlags(NDS* nds, std::vector<u8>& out) const
 bool RouteDex::gameRecord(int arriveFlag, const std::string& name, const std::vector<u8>& flags) const
 {
     if (FlagSet(flags, arriveFlag)) return true;
-    for (int id : trainersOf(name)) if (id >= 0 && id < 1024 && FlagSet(flags, 0x5F0 + id)) return true;
+    for (int id : trainersOf(name)) if (FlagSet(flags, 0x5F0 + id)) return true;
+    return revealedBefore(name, flags);
+}
+
+bool RouteDex::revealedBefore(const std::string& place, const std::vector<u8>& flags) const
+{
+    for (const OurPlace& o : OurPlaces)
+        if (placeName(o.zone) == place && FlagSet(flags, o.revealedFlag)) return true;
     return false;
+}
+
+bool RouteDex::revealed(const std::string& place, const std::vector<u8>& flags) const
+{
+    if (revealedBefore(place, flags)) return true;
+    for (int id : trainersOf(place)) if (!FlagSet(flags, 0x5F0 + id)) return false;
+    return true;
 }
 
 void RouteDex::addOurPlaces(UnovaMap& map) const
