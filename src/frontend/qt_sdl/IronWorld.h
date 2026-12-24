@@ -22,10 +22,12 @@
 #include <QJsonObject>
 #include <array>
 #include <atomic>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "GPU3D.h"
+#include "Surfaces.h"
 #include "WatchedFiles.h"
 #include "WorldLooks.h"
 #include "types.h"
@@ -40,24 +42,28 @@ public:
     void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
     void setStrength(WorldLooks::Strength s) { strength = s; }
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
-    void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, SunCpuMs)
+    void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
 
     // Control state "world": strength, drawn (the last picture went through the pass), pictures (the
     // frames so far whose picture did), kind, zone, area, part, weather,
-    // gpu_ms, sun_cpu_ms, sun_cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
+    // gpu_ms, cpu_ms, cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
     WorldLooks::Strength strengthNow() const { return held ? WorldLooks::Off : strength.load(); }
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
     // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
     // {"day": "2026-07-14", "season": "summer"} whose clouds, "" the game's own;
     // {"grid": true} the map's tiles drawn
-    // over it from the pass's own idea of each pixel's place. "" = done; else what's wrong.
+    // over it from the pass's own idea of each pixel's place; {"marks": true} water in magenta;
+    // {"noise": true} the shaders' noise alone; {"unfogged": true} see-through polygons without their fog bit,
+    // with the effects off too;
+    // {"look": {"water.net": 0.2, ...}} numbers over the look's own, {} none. "" = done; else what's wrong.
     std::string set(const QJsonObject& how);
 
 private:
     void readFiles(const std::string& shaderDir);
-    void readZones(melonDS::NDS* nds);
+    void readRom(melonDS::NDS* nds);
+    void readZones(const melonDS::u8* rom, melonDS::u32 romLen);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
     long long dayNow(melonDS::NDS* nds) const;
@@ -67,17 +73,20 @@ private:
     int askedWeather = -1, askedPart = -1, askedMinute = -1;    // tests (-1: the game's)
     int askedSeason = -1;
     long long askedDay = -1;                    // ... (the calendar's count of days)
-    bool grid = false;
+    bool grid = false, marks = false, noise = false, unfogged = false;
+    std::map<int, std::array<float, 3>> askedLook;      // by Params()' index
     bool timed = false, held = false;
 
     WorldLooks::Looks looks;
+    Surfaces surfaces;                          // which of the game's textures are water
+    melonDS::SurfaceKinds surfaceKinds;         // ... and how they look in this ROM
     std::string source;                         // the pass's GLSL ("" none)
     std::string why;                            // why a file couldn't be used ("" = fine)
     WatchedFiles files;                         // the pass's files
     int checkIn = 0;
     melonDS::Renderer3D* toldRenderer = nullptr;// the renderer `source` was handed to
 
-    const melonDS::u8* zonesOf = nullptr;       // the ROM `kinds` was read from
+    const melonDS::u8* readOf = nullptr;        // the ROM `kinds` and `surfaceKinds` were read from
     std::vector<WorldLooks::Kind> kinds;        // by zone
 
     WorldLooks::Values moved {};   // the look's speeds, summed since the start (Param::rate)

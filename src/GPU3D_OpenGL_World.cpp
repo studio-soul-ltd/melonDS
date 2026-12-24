@@ -110,10 +110,11 @@ WorldStatus GLWorldPass::Status() const
     WorldStatus s;
     s.Drawn = Drawn;
     s.GpuMs = MeanMs;
-    s.SunCpuMs = SunCpu.Mean;
-    s.SunCpuMostMs = SunCpu.Most;
+    s.CpuMs = Cpu.Mean;
+    s.CpuMostMs = Cpu.Most;
     s.GpuLastMs = LastMs;
-    s.SunCpuLastMs = SunCpu.Last;
+    s.CpuLastMs = Cpu.Last;
+    s.Surfaces = Drawn ? SurfaceCount : 0;
     if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
     s.Error = Error.empty() ? SunMap.Error() : Error;
     return s;
@@ -136,6 +137,9 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
         return false;
     p.Id = id;
     glUseProgram(id);
+    // (the glow's program doesn't ask for the fog: no block)
+    const GLuint config = glGetUniformBlockIndex(id, "uConfig");
+    if (config != GL_INVALID_INDEX) glUniformBlockBinding(id, config, 0);
     // (a sampler the shader doesn't use has no location: -1, ignored)
     glUniform1i(glGetUniformLocation(id, "DuoSceneTex"), UnitScene);
     glUniform1i(glGetUniformLocation(id, "DuoDepthTex"), UnitDepth);
@@ -182,22 +186,33 @@ void GLWorldPass::Begin(const GPU& gpu)
     static const bool always = getenv("IRON_WORLD_TIMING") != nullptr;
     Timing = Asked || always;
     if (Timing && !TimerChecked) CheckTimer();
-    const CpuClock clock(Timing ? &SunCpu : nullptr);
+    const CpuClock clock(Timing ? &Cpu : nullptr);
     SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
     Textures.Set(gpu);
     if (SunUp && !(SunKnown && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
     SunKnown = SunUp;
     PaintedCount = 0;
+    Kinds.Begin(Textures);
+    SurfaceCount = 0;
 }
 
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
     if (!SunUp) return {};
-    const CpuClock clock(Timing ? &SunCpu : nullptr);
+    const CpuClock clock(Timing ? &Cpu : nullptr);
     const SunCasters::Paint paint = Casters.Painted(p);
     if (paint == SunCasters::Paint::None) return {};
     PaintedCount++;
     return {1 - Look.Sun, paint == SunCasters::Paint::ShadowAndSolid};
+}
+
+u32 GLWorldPass::Surface(const Polygon& p)
+{
+    if (!Look.Surfaces) return 0;
+    const CpuClock clock(Timing ? &Cpu : nullptr);
+    const u32 kind = Kinds.Of(p.TexParam, p.TexPalette);
+    SurfaceCount += kind != 0;
+    return kind;
 }
 
 // Whether the card has a timer (OpenGL 3.3: glad loads its functions from there on), and its queries.
@@ -317,12 +332,12 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     const GPU3D::Scene& scene = gpu3d.IronScene;
     if (SunUp)
     {
-        const CpuClock clock(Timing ? &SunCpu : nullptr);
-        const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent);
+        const CpuClock clock(Timing ? &Cpu : nullptr);
+        const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent, Kinds);
         CasterCount = int(corners.size() / 3);
         SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
     }
-    if (Timing) SunCpu.EndPicture();
+    if (Timing) Cpu.EndPicture();
     Resize(to.Width, to.Height);
 
     // the picture, copied

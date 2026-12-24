@@ -44,9 +44,18 @@
 #include "EmuInstance.h"
 #include "Window.h"
 #include "NDS.h"
+#include "NDSCart.h"
+#include "PokeSprite.h"
 #include "IRONDIRC_reader.h"
 #include "BattlePanelParts.h"
 #include "BattleDraw.h"
+
+namespace
+{
+// Mode GiveUp's two buttons (requestFor: + 0 yes, + 1 no)
+const char* const GiveUpLabel[2] = {"Yes", "No"};
+const QColor GiveUpColour[2] = {PanelStyle::Duo::Pink, PanelStyle::Duo::Blue};
+}
 
 // Which of the 4 field positions the chosen move can target (the game's own target screen
 // only offers these). Target kinds are the move data's, from battle_data.tsv.
@@ -157,8 +166,26 @@ bool BattlePanel::cursorUsable(int i) const
     case Actions: return !actionOff(i);   // (a VS battle: no Bag; direct controls: the game's verdict)
     case Moves:   return s.moves[i].id != 0 && !s.moves[i].locked;
     case Targets: return s.allowed[i];
+    case GiveUp:  return i < 2;
     default:      return false;
     }
+}
+
+int BattlePanel::requestFor(int button) const
+{
+    switch (state.mode)
+    {
+    case Actions: return ReqAction + button;
+    case Targets: return ReqTarget + button;
+    case GiveUp:  return ReqAnswer + button;
+    default:      return ReqMove + button;
+    }
+}
+
+const char* BattlePanel::ModeName(Mode m)
+{
+    static const char* names[] = {"hidden", "actions", "moves", "targets", "give_up"};
+    return names[int(m)];
 }
 
 // D-pad: every screen is a 2x2 grid (0 1 / 2 3); Back sits above it on the right (Up from the
@@ -171,6 +198,7 @@ void BattlePanel::moveCursor(int dx, int dy)
     };
     int c = cursor;
     padUsed = true;   // (the move list then describes the highlighted move)
+    if (state.mode == GiveUp) { cursor = dx + dy > 0 ? 1 : 0; return; }   // (Yes, then No: beside or under it)
     if (!battleUpright && state.mode == Actions)
     {
         // sideways: Fight (0) the big circle in the corner, Run (3) above it, Pokemon (2) and
@@ -1367,8 +1395,8 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
     else
     {
         p.setFont(font);
-        QString title = state.mode == Targets ? QString("Choose a target.") : QString("What will %1 do?").arg(who);
-        ShadowText(p, QRectF(descIn), Qt::AlignLeft | Qt::AlignVCenter, title);
+        QString title = state.mode == Targets ? QString("Choose a target.") : state.mode == GiveUp ? giveUpQuestion : QString("What will %1 do?").arg(who);
+        ShadowText(p, QRectF(descIn), Qt::AlignLeft | Qt::AlignVCenter | (state.mode == GiveUp ? int(Qt::TextWordWrap) : 0), title);
     }
 
     if (state.mode == Actions)
@@ -1384,6 +1412,17 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
             if (!off) buttonRects[i] = r;
             p.setFont(font);
             ShadowText(p, r, Qt::AlignCenter, QString::fromUtf8(labels[i]), off ? QColor(150, 150, 156) : QColor(248, 248, 248));
+        }
+    }
+    else if (state.mode == GiveUp)   // Yes and No, each as tall as the grid (No where Run was)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            const QRect r = cell(i).united(cell(i + 2));
+            DockCell(p, r, GiveUpColour[i], s);
+            buttonRects[i] = r;
+            p.setFont(font);
+            ShadowText(p, r, Qt::AlignCenter, GiveUpLabel[i]);
         }
     }
     else if (state.mode == Moves)
@@ -1828,6 +1867,8 @@ int BattlePanel::nearBattleButton(int x, int y) const
         if (dist < bestD || (dist == bestD && c < bestC)) { best = id; bestD = dist; bestC = c; }
     };
     const Mode m = state.mode;
+    if (m == GiveUp)
+        for (int i = 0; i < 2; i++) consider(i, buttonShapes[i], buttonRects[i]);
     if (m == Actions || m == Moves || m == Targets)
         for (int i = 0; i < (m == Targets ? Targets6 : 4); i++)
         {
@@ -1862,12 +1903,12 @@ BattlePanel::Dock BattlePanel::dockWide(int winW, int winH) const
     // The HP boxes' size (the user, 2026-12-01: today's layout, only scaled): the setting's, then
     // shrunk just enough for this moment that nothing overlaps. Our row (bottom left, its bottom
     // with the balls at 552) ends 30 canvas pixels before the move pills, the Bag / Pokemon bars
-    // and panels (440 from the right edge), and stays under the text box (bottom 454: a message,
+    // and panels (440 from the right edge), and stays under the text box (bottom 454: a message, "give up?",
     // the held move's details 456) and the target hint (446) by 6. Foes' row (top right) has room.
     const qreal rowW = n * bw + (n - 1) * bg, canvasW = winW / d.k;
     qreal hs = std::min(hpScaleWanted(), (canvasW - 440 - 30 - 20) / rowW);
     const bool held = state.mode == Moves && movePress >= 0 && moveInfoShown;
-    if (state.mode == Hidden || msgAlpha > 0.01 || held) hs = std::min(hs, (552 - 456 - 6) / qreal(HpRowTall));
+    if (state.mode == Hidden || state.mode == GiveUp || msgAlpha > 0.01 || held) hs = std::min(hs, (552 - 456 - 6) / qreal(HpRowTall));
     if (state.mode == Targets && !(targetsByCircle && !tri)) hs = std::min(hs, (552 - 446 - 6) / qreal(HpRowTall));
     d.hs = std::clamp<qreal>(hs, 0.7, 1.6);
     d.foeHp = d.rt(1004 - rowW * d.hs, 20, rowW * d.hs, HpBoxTall * d.hs);
@@ -2722,6 +2763,32 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
             WText(p, QRectF(in.x(), ly + lh + 4 * k, in.width(), in.bottom() - ly - lh - 4 * k), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, desc, 14 * k, Duo::Dim);
         }
     }
+    else if (mode == GiveUp)
+    {
+        // the question in the message box's place, Yes and No in the move pills', Run in the circle
+        const QRectF r = msgBoxRect(giveUpQuestion);
+        textBox(r, Duo::Line);
+        drawnPart("text_box", r);
+        WText(p, r.adjusted(28 * k, 10 * k, -28 * k, -10 * k), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, giveUpQuestion, 23 * k, Duo::Text);
+        const QPainterPath big = Disc(bigC, bigR);
+        drawnPart("circle", big.boundingRect());
+        WShape(p, big, DiscFill(bigC, bigR, Duo::Card2, Duo::Panel), Duo::Line, 4 * k, 4 * k);
+        WText(p, big.boundingRect(), Qt::AlignCenter, "Run", 26 * k, Duo::Dim);
+        for (int i = 0; i < 2; i++)
+        {
+            const QRectF b = pillRow(i + 1);
+            const QPainterPath pill = Pill(b);
+            drawnPart("answer", b);
+            QLinearGradient g(b.topLeft(), b.topRight());
+            g.setColorAt(0, Mix(Duo::Edge, GiveUpColour[i], 0.28));
+            g.setColorAt(1, Mix(Duo::Edge, GiveUpColour[i], 0.6));
+            WShape(p, pill, g, GiveUpColour[i], 3 * k, 3 * k);
+            WText(p, b, Qt::AlignCenter, GiveUpLabel[i], 20 * k, Duo::Text);
+            buttonShapes[i] = pill;
+            buttonRects[i] = b.toRect();
+            if (state.cursor == i) WSelected(p, pill, k);
+        }
+    }
     else   // Targets
     {
         // (a Poke Ball's foe: the ball's name where the move's would be, no type)
@@ -2879,8 +2946,17 @@ constexpr int SidePageItems = 12;    // items on a page of the Bag panel (4 x 3)
 bool IsSideItem(int id) { return id >= SideItem && id < SideItem + SideItemIds; }
 }
 
-void BattlePanel::sideOpen(Side which, BattleSide* from)
+void BattlePanel::sideOpen(Side which) { sideStart(which, nullptr, false); }
+
+void BattlePanel::sideCameUp(Side which, BattleSide* from)
 {
+    host.messageTaps().cameUp();
+    sideStart(which, from, true);
+}
+
+void BattlePanel::sideStart(Side which, BattleSide* from, bool byItself)
+{
+    sideByItself = byItself;
     sidePanel = which;
     sideFrom = from;
     sideCat = -1;
@@ -3095,11 +3171,7 @@ void BattlePanel::runDrive(EmuInstance* inst, NDS* nds, const State& s)
     case 3:   // hand over to the game's own screen (the window shows the touch screen)
         drive.pop_front();
         driveHidden = false;
-        overlayShownByPanel = true;
-        overlayVisible = false;
-        overlayScreen = 0;
-        overlayWait = 0;
-        pressWatch.reset();
+        showGameScreen();
         host.redraw();
         return;
     case 4:   // done: the game runs the turn; still on its Bag / party screen after 1.5 s (it
@@ -3515,7 +3587,7 @@ void BattlePanel::directState(NDS* nds, State& s)
             s.partyFlags[i] = Rd8(nds, mb + Dirc::OffReplOk + i) ? 1 : 0;
             if (std::find(dirc.replPicks.begin(), dirc.replPicks.end(), i) != dirc.replPicks.end()) s.partyFlags[i] = 4;
         }
-        if (!replOpened && !battleUpright) { replOpened = true; sideOpen(Side::Mon); }
+        if (!replOpened && !battleUpright) { replOpened = true; sideCameUp(Side::Mon); }
         return;
     }
     if (s.screen != HandlerMain) return;
@@ -3551,6 +3623,7 @@ void BattlePanel::directState(NDS* nds, State& s)
     for (int i = 0; i < 4; i++) s.moves[i].locked = s.moves[i].id && !Rd8(nds, mb + Dirc::OffMoveOk + i);
     s.canSwitch = Rd8(nds, mb + Dirc::OffCanSwitch) != 0;
     s.canRun = Rd8(nds, mb + Dirc::OffCanRun) != 0;
+    s.runAsks = Rd8(nds, mb + Dirc::OffCanRun) == 2;
     s.struggle = Rd8(nds, mb + Dirc::OffStruggle) != 0;
     s.canBag = s.vs ? 0 : Rd8(nds, mb + Dirc::OffCanBag);
     s.runRefusesItems = IronEngine::RunRefusesItems(nds);
@@ -3638,15 +3711,15 @@ void BattlePanel::directSend(int kind, int slot, int target, int move)
     // this Pokemon Mega Evolves before its move (the engine's host). The Mega button is on the move
     // list: a move sent from the target screen carries what it said when the move was picked
     // (canMega is only worked out on the move list; 2026-12-01: in a double every Mega was lost)
-    const bool mega = kind == 1 && ((megaOn && state.canMega) || directMegaArmed);
+    const bool mega = kind == Dirc::KindFight && ((megaOn && state.canMega) || directMegaArmed);
     directMegaArmed = false;
     if (mega)
     {
         IronEngine::SetMega(inst ? inst->getNDS() : nullptr, unsigned(state.chooser & 1), true);
         megaUsed = true;
     }
-    if (kind == 1) megaOn = false;
-    if (kind != 6) noteSent(mega);   // (6: Back itself)
+    if (kind == Dirc::KindFight) megaOn = false;
+    if (kind != Dirc::KindBack) noteSent(mega);
     dirc.send(kind, slot, target, move);
     host.redraw();
 }
@@ -3677,8 +3750,44 @@ void BattlePanel::backAction()
         sentThisTurn.erase(sentThisTurn.begin() + last);
     }
     IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "back: pokeIdx %d to an earlier one", state.pokeIdx);
-    if (state.direct) directSend(6, 0, 0);
+    if (state.direct) directSend(Dirc::KindBack, 0, 0);
     else if (ram.slot && script.empty()) { queueWait(HandlerMain, SubMainReady); queueTap(TapAction[3]); }
+}
+
+void BattlePanel::openGameScreen(int action)
+{
+    queueWait(HandlerMain, SubMainReady);
+    queueTap(TapAction[action]);
+    showGameScreen();
+}
+
+void BattlePanel::showGameScreen()
+{
+    overlayShownByPanel = true;
+    overlayVisible = false;
+    overlayScreen = 0;
+    overlayWait = 0;
+    pressWatch.reset();
+}
+
+// The game asks on its touch screen, with the words on the top screen, which our panel covers: so
+// the panel asks itself, in the game's words (its battle text's line 77, as its Run screen 0x21B4281
+// asks), and answers with KindGiveUp.
+void BattlePanel::askGiveUp()
+{
+    const int battleText = 19, giveUpLine = 77;
+    giveUpQuestion = "Do you want to give up?";
+    if (auto* cart = inst ? inst->getNDS()->NDSCartSlot.GetCart() : nullptr)
+    {
+        PokeSprite rom;
+        rom.setRom(cart->GetROM(), cart->GetROMLength());
+        u32 n = 0;
+        if (const u8* narc = rom.romFile("a/0/0/2", n))
+            if (const auto lines = GameData::TextLines(narc, n, battleText, ' '); giveUpLine < int(lines.size()))
+                giveUpQuestion = lines[giveUpLine];
+    }
+    directMode = GiveUp;
+    host.redraw();
 }
 
 // The battle screen's buttons in direct mode: its own screens (moves, targets) change here; a
@@ -3687,6 +3796,13 @@ void BattlePanel::directHandle(int r)
 {
     const int who = state.chooser & 3;
     if (state.replace || state.mode == Hidden) return;
+    if (r >= ReqAnswer)
+    {
+        if (state.mode != GiveUp) return;
+        if (r == ReqAnswer) directSend(Dirc::KindGiveUp, 0, 0);
+        else { directMode = Actions; host.redraw(); }
+        return;
+    }
     if (r >= ReqMega)
     {
         if (state.mode == Moves && state.canMega && directEtherMember < 0) { megaOn = !megaOn; state.megaOn = megaOn; host.redraw(); }
@@ -3694,7 +3810,7 @@ void BattlePanel::directHandle(int r)
     }
     if (r >= ReqShift)
     {
-        if (state.mode == Moves && state.canShift && directEtherMember < 0) directSend(5, 0, 0);
+        if (state.mode == Moves && state.canShift && directEtherMember < 0) directSend(Dirc::KindShift, 0, 0);
         return;
     }
     if (r >= ReqBack)
@@ -3721,14 +3837,10 @@ void BattlePanel::directHandle(int r)
     {
         const int a = r - ReqAction;
         if (state.mode != Actions || actionOff(a)) return;
-        if (a == 0) { if (state.struggle) directSend(1, 0xFF, 0xFF); else { directMode = Moves; host.redraw(); } }
-        else if (a == 3) directSend(4, 0, 0);
+        if (a == 0) { if (state.struggle) directSend(Dirc::KindFight, 0xFF, 0xFF); else { directMode = Moves; host.redraw(); } }
+        else if (a == 3) { if (state.runAsks) askGiveUp(); else directSend(Dirc::KindRun, 0, 0); }
         else if (!battleUpright && !gameScreensOnce.exchange(false) && state.canBag != 2 && (a == 1 ? state.bagKnown : state.partyKnown) && !driveHidden) sideOpen(a == 1 ? Side::Bag : Side::Mon);
-        else if (ram.slot && script.empty())   // (upright / the setup's other bag screen: the game's own screen, by a tap)
-        {
-            queueWait(HandlerMain, SubMainReady); queueTap(TapAction[a]);
-            overlayShownByPanel = true; overlayVisible = false; overlayScreen = 0; overlayWait = 0; pressWatch.reset();
-        }
+        else if (ram.slot && script.empty()) openGameScreen(a);   // (upright, the setup's other bag screen)
         return;
     }
     if (r >= ReqTarget)
@@ -3739,18 +3851,18 @@ void BattlePanel::directHandle(int r)
         {
             const int item = directBallItem;
             directBallItem = -1;
-            directSend(2, item, directPos(t));
+            directSend(Dirc::KindItem, item, directPos(t));
             return;
         }
         if (directSlot < 0) return;
         lastTarget[who] = t;
-        directSend(1, directSlot, directPos(t));
+        directSend(Dirc::KindFight, directSlot, directPos(t));
         return;
     }
     if (state.mode != Moves || r < 0 || r > 3 || !state.moves[r].id || state.moves[r].locked) return;
     if (directEtherMember >= 0)   // the Ether's move
     {
-        directSend(2, directEtherItem, directEtherMember, r);
+        directSend(Dirc::KindItem, directEtherItem, directEtherMember, r);
         return;
     }
     lastMove[who] = r;
@@ -3766,7 +3878,7 @@ void BattlePanel::directHandle(int r)
     int n = 0, only = -1;
     for (int k = 0; k < Targets6; k++) if (t.allowed[k]) { n++; only = k; }
     if (choose && n > 1) { directSlot = r; directMode = Targets; host.redraw(); return; }
-    directSend(1, r, choose && only >= 0 ? directPos(only) : 0xFF);
+    directSend(Dirc::KindFight, r, choose && only >= 0 ? directPos(only) : 0xFF);
 }
 
 // The Bag / Pokemon panels in direct mode: Use, the item's Pokemon, Switch in and a
@@ -3803,7 +3915,7 @@ bool BattlePanel::directSide(int id)
             sidePanel = Side::None;
             return true;
         }
-        if (state.dbag[i].use & (64 | 32)) { directSend(2, i, 0); sidePanel = Side::None; return true; }   // a Poke Ball (the only foe), a battle item (the user)
+        if (state.dbag[i].use & (64 | 32)) { directSend(Dirc::KindItem, i, 0); sidePanel = Side::None; return true; }   // a Poke Ball (the only foe), a battle item (the user)
         sideUseItem = item; sidePanel = Side::Mon; sideMon = -1; sideCursor = 0;   // who gets it
         return true;
     }
@@ -3817,13 +3929,13 @@ bool BattlePanel::directSide(int id)
             sidePanel = Side::None; sideUseItem = 0;
             return true;
         }
-        directSend(2, i, m);
+        directSend(Dirc::KindItem, i, m);
         sidePanel = Side::None; sideUseItem = 0;
         return true;
     }
     if (sidePanel == Side::Mon && !sideUseItem && id == SideSwitch && sideMon >= 0)
     {
-        if (directMonOk(sideMon)) { directSend(3, sideMon, 0); sidePanel = Side::None; }
+        if (directMonOk(sideMon)) { directSend(Dirc::KindSwitch, sideMon, 0); sidePanel = Side::None; }
         return true;
     }
     return false;
@@ -3869,7 +3981,7 @@ void BattlePanel::pressTapA(bool onMessage)
     tapA = 4;
     tapAOnMessage = onMessage && !state.engineEnding;   // (the closing: A whatever the message)
     tapAMsg = MessageHash(state);
-    if (tapAOnMessage) msgTapAt = std::chrono::steady_clock::now();
+    host.messageTaps().tapped();
 }
 
 void BattlePanel::holdTick()
@@ -3889,10 +4001,10 @@ void BattlePanel::holdTick()
 // with its lock held. JSON objects keep their keys sorted, so where the shell calls it changes nothing.
 void BattlePanel::controlState(QJsonObject& o, NDS* nds)
 {
-    static const char* modes[] = {"hidden", "actions", "moves", "targets"};
     o["ball_out"] = state.ballOut;   // a thrown Poke Ball on the field (its OBJs shown, the text box at the top)
     o["text_box_top"] = msgTop;
-    o["panel"] = modes[int(state.mode) & 3];
+    o["panel"] = ModeName(state.mode);
+    if (state.mode == GiveUp) o["give_up_question"] = giveUpQuestion;
     o["bag_or_party_screen"] = state.subMenu;
     o["engine_ending"] = state.engineEnding;   // the engine's closing: the game waits for A (tap anywhere = A)
     o["replacement"] = faintShown;   // one of our Pokemon fainted: the game's party screen asks for the next
@@ -3913,7 +4025,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             bag.append(QJsonObject{{"item", state.dbag[i].item}, {"count", state.dbag[i].count}, {"use", state.dbag[i].use},
                                    {"targets", state.dbag[i].targets}, {"usable", directItemUsable(state.dbag[i].item)}});
         o["direct_info"] = QJsonObject{{"party_flags", flags}, {"moves_usable", usable}, {"can_switch", state.canSwitch},
-                                       {"can_run", state.canRun}, {"can_bag", state.canBag}, {"can_ball", state.canBall}, {"ball_foes", int(state.ballFoes)}, {"ball_foe_pick", directBallItem >= 0}, {"run_refuses_items", state.runRefusesItems},
+                                       {"can_run", state.canRun}, {"run_asks", state.runAsks}, {"can_bag", state.canBag}, {"can_ball", state.canBall}, {"ball_foes", int(state.ballFoes)}, {"ball_foe_pick", directBallItem >= 0}, {"run_refuses_items", state.runRefusesItems},
                                        {"can_back", state.canBack}, {"poke_idx", state.pokeIdx},
                                        {"struggle", state.struggle}, {"bag_ready", state.bagReady}, {"bag", bag},
                                        {"repl_count", state.replCount}, {"repl_picked", state.replPicked},
@@ -4168,6 +4280,9 @@ void BattlePanel::partsToWindow()
 // Moved out of AppShell::click (Refactor 6b step 4).
 bool BattlePanel::pressSidePanel(int x, int y)
 {
+    // (it opened by itself under a finger still on the last message; one the player opened answers at
+    // once: the action menu before it started the guard too)
+    if (sideByItself && host.messageTaps().meantForMessage()) return true;
     const auto hits = sideHits();   // (from the window's size: never the last paint's)
     for (const auto& [r, id] : hits)
         if (id >= 0 && r.contains(x, y)) { sideAction(id); return true; }
@@ -4265,9 +4380,7 @@ bool BattlePanel::pressBattle(int x, int y)
     // the message just gave way to the action menu (its buttons still fading up from dim) while
     // the player taps through messages: a tap now was meant for the message, not for Fight under
     // the finger; it does nothing (a first tap on a menu that has just come up still acts)
-    if (state.mode == Actions && sinceMessage < TapAfterMessageFrames
-        && std::chrono::steady_clock::now() - msgTapAt < std::chrono::milliseconds(TapStreakMs))
-        return true;
+    if (state.mode == Actions && host.messageTaps().meantForMessageOnMenu()) return true;
     if (!battleUpright)   // the sideways screen: the button under the finger, else the nearest within a fingertip
     {
         const int b = nearBattleButton(x, y);
@@ -4283,7 +4396,7 @@ bool BattlePanel::pressBattle(int x, int y)
             movePressAt = std::chrono::steady_clock::now();
             return true;
         }
-        requests.push_back((state.mode == Actions ? ReqAction : ReqTarget) + b);
+        requests.push_back(requestFor(b));
         return true;
     }
     if (state.mode == Moves)
@@ -4302,8 +4415,7 @@ bool BattlePanel::pressBattle(int x, int y)
     for (int i = 0; i < (state.mode == Targets ? Targets6 : 4); i++)
     {
         if (!hitButton(i, x, y)) continue;
-        int base = state.mode == Actions ? ReqAction : state.mode == Targets ? ReqTarget : ReqMove;
-        requests.push_back(base + i);
+        requests.push_back(requestFor(i));
         return true;
     }
     return false;
@@ -4384,6 +4496,7 @@ void BattlePanel::battleButtons(u32 pressed, u32& mask)
         padUsed = false;
         cursor = -1;
         for (int i : {0, 1, 2, 3, AllyCentre}) if (cursorUsable(i)) { cursor = i; break; }
+        if (state.mode == GiveUp) cursor = 1;   // (No: an A too many gives nothing up)
         if (state.mode == Targets)   // prefer a foe (a triple: the centre one first)
             for (int i : {1, 0, FoeCentre}) if (cursorUsable(i)) cursor = i;
         // ...or what this Pokemon picked last turn, so A, A, A repeats it
@@ -4398,12 +4511,13 @@ void BattlePanel::battleButtons(u32 pressed, u32& mask)
     if (pressed & Left) moveCursor(-1, 0);
     if (pressed & Right) moveCursor(1, 0);
     if (pressed & BtnB && (state.mode == Moves || state.mode == Targets || (state.mode == Actions && state.canBack))) requests.push_back(ReqBack);
+    else if (pressed & BtnB && state.mode == GiveUp) requests.push_back(ReqAnswer + 1);
     else if (pressed & BtnA && cursorUsable(cursor))
     {
         if (cursor == CursorBack) requests.push_back(ReqBack);
         else if (cursor == CursorShift) requests.push_back(ReqShift);
         else if (cursor == CursorMega) requests.push_back(ReqMega);
-        else requests.push_back((state.mode == Actions ? ReqAction : state.mode == Targets ? ReqTarget : ReqMove) + cursor);
+        else requests.push_back(requestFor(cursor));
     }
     if (cursor != before || state.cursor != cursor) { state.cursor = cursor; host.redraw(); }
 }
@@ -4425,6 +4539,12 @@ bool BattlePanel::keyBattle(int digit)
     if ((digit == 0 || digit == 5) && (state.mode == BattlePanel::Moves || state.mode == BattlePanel::Targets || (state.mode == BattlePanel::Actions && state.canBack)))
     {
         requests.push_back(ReqBack);
+        return true;
+    }
+    if (state.mode == BattlePanel::GiveUp)   // 1 yes, 2 no; Back = no
+    {
+        if (digit > 2 && digit != 5) return false;
+        requests.push_back(ReqAnswer + (digit == 1 ? 0 : 1));
         return true;
     }
     if (state.mode == BattlePanel::Moves && digit == 7)   // Mega Evolution on / off (battles on the engine)

@@ -66,9 +66,15 @@ void MenuPokedexCryResult(bool ok);
 void AppShell::forgetGame()
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    forgetGameLocked();
+}
+
+void AppShell::forgetGameLocked()
+{
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
+    battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
 }
 
 void AppShell::forgetPlayBits()
@@ -160,11 +166,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         // the game waits at power-on (and after any reset) for the app to say it's here
         // (src/code/save/app_check.cpp); answered = a new boot: the game before it is gone
-        // (its play bits, its level cap: the screens' cap line, card zds40j8i; its run loot's
-        // handshakes: RunLink::forgetGame)
         const bool booted = appSignal.update(nds);
         std::lock_guard<ShellMutex> lock(mutex);
-        if (booted) { forgetPlayBits(); coop.forgetGame(); runs.forgetGame(); }
+        if (booted) forgetGameLocked();
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
@@ -247,8 +251,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
         moves.step(nds, routeDex.playerState(nds));
         // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
-        // loot carried (finds in, the store's part out through the Pocket's store)
-        runs.step(nds, inst ? &inst->pocket : nullptr);
+        // loot carried (finds in, the store's part out through the Pocket's store), and what a run
+        // shared with the co-op partner means for ours
+        runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -316,6 +321,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!onMap) { settingsPage.close(); coopPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
+    msgTaps.frame();
     // the facts every screen reads (GameFacts), from the same read and at the same moment as the
     // battle's snapshot, so the two always agree
     facts.inBattle = s.inBattle;
@@ -565,6 +571,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    noteAfterMessages();   // (what this frame brought up)
 }
 
 void AppShell::noteScreenFacts()
@@ -1111,6 +1118,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         sc["page_open"] = settingsPage.creditsShown();
         o["sprite_credits"] = sc;
     }
+    o["message_tap_guard"] = messageTapNow();
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
     {
@@ -1409,7 +1417,10 @@ bool AppShell::wantsPoint(int x, int y)
 bool AppShell::tapAnywhere()
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    return walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
+    const bool taken = walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
+    if (taken) msgTaps.tapped();
+    else msgTaps.tappedOn();
+    return taken;
 }
 
 bool AppShell::turbo()
@@ -2151,9 +2162,22 @@ AppShell::Walked AppShell::walk(Ask ask, bool askHidden) const
     return {};
 }
 
+// The screens that come up by themselves after a message (AppScreen::comesAfterMessages): one that
+// wasn't up the last time has just come up
+void AppShell::noteAfterMessages()
+{
+    std::vector<AppScreen*> up;
+    for (AppScreen* s : screens)
+        if (s->comesAfterMessages() && s->visible()) up.push_back(s);
+    for (AppScreen* s : up)
+        if (std::find(afterMessages.begin(), afterMessages.end(), s) == afterMessages.end()) msgTaps.cameUp();
+    afterMessages = std::move(up);
+}
+
 AppShell::WalkEnd AppShell::pressScreens(QPoint at)
 {
-    const Walked w = walk([&](AppScreen& s) { return s.press(at); });
+    noteAfterMessages();   // (one may have come up since the last frame's end)
+    const Walked w = walk([&](AppScreen& s) { return (s.comesAfterMessages() && msgTaps.meantForMessage()) || s.press(at); });
     if (w.end == WalkEnd::Taken)
     {
         pressOwner = w.by;

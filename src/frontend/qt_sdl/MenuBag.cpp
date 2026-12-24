@@ -336,15 +336,15 @@ public:
         // new question has to be attached before it can be answered)
         if (leaveWait > 0 && --leaveWait == 0 && host)
         {
-            if ((leaveKind == LeaveParty || leaveKind == LeaveCurrency) && MenuPartyWanted()) host->answer(CmdBagPick, u32(leaveItem), 2);   // our party picks (MenuParty.cpp)
+            if ((leaveKind == LeaveParty || leaveKind == LeaveMonUse) && MenuPartyWanted()) host->answer(CmdBagPick, u32(leaveItem), 2);   // our party picks (MenuParty.cpp)
             else
             {
                 // (the Pal Pad 437, the Xtransceiver 621 / 626 and the Medal Box 627 open OUR screens:
                 // MenuPalPad.cpp ..., no touch screen)
                 const bool gadget = MenuGadgetsWanted() && (leaveItem == 437 || leaveItem == 621 || leaveItem == 626 || leaveItem == 627);
                 // (the Pocket Key's door: the PC's page comes up over the map, on the island)
-                // (a currency item without our party screen: the game only says its line, in the Bag)
-                if (leaveKind != LeaveMap && leaveKind != LeaveIsland && leaveKind != LeaveCurrency && !gadget) host->showGameScreen();
+                // (a currency item or a candy without our party screen: the game only says its line, in the Bag)
+                if (leaveKind != LeaveMap && leaveKind != LeaveIsland && leaveKind != LeaveMonUse && !gadget) host->showGameScreen();
                 host->answer(CmdBagUse, u32(leaveItem), 1);
             }
         }

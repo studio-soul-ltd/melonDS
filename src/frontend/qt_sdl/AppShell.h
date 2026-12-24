@@ -139,6 +139,7 @@ public:
     // a tap nothing else took (not the panel, a control or the DS touch screen): A when a message
     // is waiting, so text moves on wherever the screen is touched
     bool tapAnywhere();
+    bool messageTapNow() const { return msgTaps.meantForMessage(); }   // tests: a panel would take a tap now as the last message's; the action menu only while tapping through (any thread)
     bool trainingOpen();        // stat training is open: it takes every touch (its own targets)
     void trainingTouch(const std::vector<std::pair<int, QPointF>>& points);   // fingers down
     // The OpenGL view's cost of rebuilding the panel's picture (Screen.cpp drawScreenGL: a new
@@ -377,6 +378,7 @@ private:
     // tutorial again"), written in frame() on the emulator thread: their one writer
     NewGameSetup::PlayBitWrites playBits;
     bool playBitsKeptLogged = false;     // the flight recorder was told they couldn't be written yet
+    void forgetGameLocked();             // (shell lock held) forgetGame's list, for a new boot too: a new part to forget goes here
     void forgetPlayBits();               // (shell lock held) another game: drop the play bits not yet written
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
@@ -461,7 +463,7 @@ public:
     {
         const melonDS::WorldStatus& did = world.did();
         r.graphicsMs = did.GpuLastMs;
-        r.processorMs = did.SunCpuLastMs;
+        r.processorMs = did.CpuLastMs;
         r.drawn = did.Drawn;
         r.free = playerFree;
         effectsStepDown.frame(now, r);
@@ -610,6 +612,9 @@ private:
     // turbo, hidesControls, the redraw tick, the picture's version, and these two:
     bool everyTapUp() const;   // a visible screen takes every tap (our page, a Menu, a cover played by touch)
     bool pageOpen() const;     // an open page: a visible every-tap screen that doesn't cover (Settings, Test battles, co-op)
+    MessageTaps msgTaps;
+    std::vector<AppScreen*> afterMessages;   // the screens up now that came after a message (noteAfterMessages)
+    void noteAfterMessages();
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     struct { std::string press, wheel, key, buttons; } took;   // the screen that took the last of each ("" = none; buttons: the last held ones; state.input_took)
     // AppShellHost: what a screen may ask (the lock is held)
@@ -622,6 +627,7 @@ private:
     const GameFacts& game() const override { return facts; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     const OverlayClock& clock() const override { return animClock; }
+    MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
     bool overField() const override;
     bool onScreenX() const override { return buttonsOnScreen() && !battle.menuUp(); }
@@ -657,8 +663,8 @@ private:
     TrainingScreen trainingScreen{*this, training};
     AffixSummaryScreen affixSummary{*this, affixScreens};
     CatchCardScreen catchCard{caught, textUI};
-    TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview"};
-    NewGameScreen newGameScreen{newGame, "new_game"};
+    TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview", true};
+    NewGameScreen newGameScreen{newGame, "new_game", false};
     MenusScreen menusScreen{menus};
     EditorBannerScreen editorBanner{*this};
     // Back to front (design section 4's order, its numbers): drawing walks it back to front, every

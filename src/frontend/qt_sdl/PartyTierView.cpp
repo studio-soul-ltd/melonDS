@@ -27,7 +27,6 @@ QJsonObject PartyTierView::Now::json() const
 
 bool PartyTierView::update(NDS* nds, u32 ps)
 {
-    using GameRam::PartyRecords, GameRam::RecordBytes;
     const Now before = current;
     const u32 party = GameRam::Party(nds, ps);
     if (!party)
@@ -36,20 +35,17 @@ bool PartyTierView::update(NDS* nds, u32 ps)
         asked.clear();
         return current != before;
     }
-    const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
     const bool off = NewGameSetup::CurrentSettings(nds, ps) & NewGameSetup::NoAffixes;
     const u32 ew = EventWork(nds, ps);
     const u16 partner = ew ? StoryVar(nds, ew, u32(duo_partner_tier_var())) : 0;
     // what the answer depends on: ask the engine again only when it changed
-    std::vector<u8> key(count * RecordBytes + 3);
-    for (u32 i = 0; i < count * RecordBytes; i++) key[i] = Rd8(nds, party + PartyRecords + i);
-    key[count * RecordBytes] = u8(partner);
-    key[count * RecordBytes + 1] = u8(partner >> 8);
-    key[count * RecordBytes + 2] = off;
+    std::vector<u8> key = GameRam::PartyRecordsAt(nds, party);
+    const int count = int(key.size() / GameRam::RecordBytes);
+    key.insert(key.end(), {u8(partner), u8(partner >> 8), u8(off)});
     if (key == asked && current.known) return false;
     asked = key;
     Now n;
-    if (char* text = duo_party_tier_json(key.data(), int(count), partner, off))
+    if (char* text = duo_party_tier_json(key.data(), count, partner, off))
     {
         const QJsonObject o = QJsonDocument::fromJson(QByteArray(text)).object();
         duo_string_free(text);

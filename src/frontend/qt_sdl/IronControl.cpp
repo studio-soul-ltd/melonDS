@@ -266,7 +266,7 @@ bool untilMet(const Op& op, const QJsonObject& st, NDS* nds)
     const bool free = field && !battle && !st["battle_loaded"].toBool() && st.contains("zone")
         && st["dialogue"].toString().isEmpty() && nds->GPU.GPU2D_A.MasterBrightness == 0 && nds->GPU.GPU2D_B.MasterBrightness == 0;
     const QString panel = st["panel"].toString();
-    const bool menu = battle && (panel == "actions" || panel == "moves" || panel == "targets" || st["replacement"].toBool());
+    const bool menu = battle && (panel == "actions" || panel == "moves" || panel == "targets" || panel == "give_up" || st["replacement"].toBool());
     const bool message = !st["message"].toString().isEmpty() || !st["dialogue"].toString().isEmpty();
     const QString& w = op.until;
     if (w == "battle") return battle;
@@ -1712,13 +1712,14 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         }
         else if (cmd == "panel_click")   // tests: a click on the overlay at window (x, y), as the mouse would
         {
+            const bool forMessage = inst->appShell.messageTapNow();   // (meant for the message just gone: MessageTaps.h)
             bool took = inst->appShell.click(c["x"].toInt(), c["y"].toInt());
             if (c["release"].toBool()) inst->appShell.release(c["x"].toInt(), c["y"].toInt());   // (and lifted there: a tap)
             // anywhere: true = a click the panel didn't take goes on to "tap anywhere", as in the
             // window when it's off the DS touch screen (Screen.cpp)
             bool anywhere = false;
             if (!took && c["anywhere"].toBool()) anywhere = inst->appShell.tapAnywhere();
-            req->reply.set_value(answer({{"took", took}, {"anywhere", anywhere}}));
+            req->reply.set_value(answer({{"took", took}, {"anywhere", anywhere}, {"for_message", forMessage}}));
         }
         else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / its state
         {

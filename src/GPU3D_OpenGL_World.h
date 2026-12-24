@@ -35,6 +35,7 @@
 #include "OpenGLSupport.h"
 #include "ScenePlaces.h"
 #include "SunCasters.h"
+#include "SurfaceKinds.h"
 
 namespace melonDS
 {
@@ -62,6 +63,8 @@ public:
     // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers.
     void SetShader(const std::string& glsl);
     void SetLook(const WorldLook& look) { Look = look; }
+    bool Unfogged() const { return Look.Unfogged; }
+    void SetSurfaces(const SurfaceKinds& kinds) { Kinds = kinds; }
     void SetTimed(bool on) { Asked = on; }      // (IRON_WORLD_TIMING=1: always)
     WorldStatus Status() const;
 
@@ -79,6 +82,8 @@ public:
         bool Solid = true;              // it has solid parts too, which stay whole
     };
     Share Shown(const Polygon& p);
+    // What it is made of (SurfaceKinds.h): the shader has it as DuoPixel.surface.
+    u32 Surface(const Polygon& p);
     // No picture went through this frame.
     void Skip() { Drawn = SunUp = SunKnown = false; }
 
@@ -124,6 +129,8 @@ private:
     bool SunUp = false;             // this picture has the sun's shadows
     bool SunKnown = false;          // ... and Casters knows it
     int PaintedCount = 0, CasterCount = 0;
+    SurfaceKinds Kinds;
+    int SurfaceCount = 0;
 
     Program WorldProgram, GlowProgram, BlurProgram;
 
@@ -152,7 +159,7 @@ private:
         float Mean = -1, Most = -1;                 // of the last 60 pictures
         float Last = -1;                            // of the last one
         void EndPicture();
-    } SunCpu;
+    } Cpu;
     class CpuClock;
 };
 

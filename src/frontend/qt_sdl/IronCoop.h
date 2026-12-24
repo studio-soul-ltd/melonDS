@@ -19,6 +19,8 @@
 
 namespace melonDS { class NDS; }
 struct CoopClient;
+struct CoopRunHere;
+struct CoopRunOrders;
 struct CoopHost;
 struct CoopFinder;
 
@@ -83,6 +85,14 @@ public:
     bool finding() { std::lock_guard<std::mutex> lock(mutex); return finder != nullptr; }
     std::vector<LanGame> nearby();
     void probe(const std::string& ip);
+
+    // One dungeon run for two players (Duotone's docs/DUNGEON_REVAMP.md "Built: run-coop";
+    // coop.h coop_run_frame): RunLink's frame, once per emulated frame, also in battles and menus.
+    // here: our run as the game says it, null = the game in memory has no runs. False and an empty
+    // `out` when not in a room.
+#ifdef IRON_COOP
+    bool runFrame(const CoopRunHere* here, CoopRunOrders& out);
+#endif
 
     // Engine 5 (docs/BATTLE_ENGINE.md "Engine 5"): battles together and VS battles on the Host's
     // battle engine. engineTogether: both games have engine battles on (then a battle together is
@@ -239,7 +249,7 @@ private:
     bool roomLeft = false;            // leave() has no game at hand: the next frame ends it
     void roomEnded(melonDS::NDS* nds);
     bool lastBusy = false;    // what we last told the others (protocol 8 busy)
-    int lastSelf = -1;        // selfState last frame, for the debug recorder's events
+    int lastSelf = -1;        // selfState last frame (a VS battle's refusal; the debug recorder's events)
     melonDS::u16 selfState(melonDS::NDS* nds) const;
     int busyAge = 0;
     // the game-side mailbox is live: its frame counter moved in the last half second
@@ -264,6 +274,7 @@ private:
     void dungeonGate(melonDS::NDS* nds);
     void enginePump(melonDS::NDS* nds);
     void tellArrival();
+    bool refuseFainted(bool partnerWaits);
     // what we last told the others in our `engine` message (protocol 15 `on`, 22 our level cap
     // and "level cap off"; -1 = not said), and the cap the game last published (IRONCOOP v12
     // levelCap / capOff: kept while the mailbox is gone, in a battle)

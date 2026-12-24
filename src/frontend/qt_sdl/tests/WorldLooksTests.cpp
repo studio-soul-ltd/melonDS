@@ -298,7 +298,16 @@ void places()
     check(Glows(glowing) && !Glows(Neutral()), "a look with a glow says so, the neutral one not");
     int rates = 0;
     for (const Param& p : Params()) rates += p.rate;
-    check(rates == 3 && Of("clouds", "wind").rate && Of("haze", "drift").rate && Of("motes", "speed").rate, "the speeds, and only they, are summed");
+    check(rates == 5 && Of("clouds", "wind").rate && Of("haze", "drift").rate && Of("motes", "speed").rate
+          && Of("water", "speed").rate && Of("water", "flow").rate, "the speeds, and only they, are summed");
+    for (const char* key : {"net", "swell", "glints", "tint"})
+    {
+        Values wet = Neutral();
+        wet[Of("water", key).slot][Of("water", key).at] = 0.5f;
+        check(Moves(wet), std::string("a look with water.") + key + " has moving water");
+    }
+    check(!Moves(Neutral()), "the neutral one has none");
+    check(ParamNamed("water.net") >= 0 && ParamNamed("water") < 0 && ParamNamed("net") < 0, "a number is found by its whole name");
     check(OfField(2) == Rain && OfField(7) == Rain && OfField(5) == Snow && OfField(12) == Sand && OfField(9) == Mist, "the field's weathers");
     check(OfField(0) == Clear && OfField(0xFFFF) == Clear && OfField(-1) == Clear, "no weather, none known: clear");
 }
