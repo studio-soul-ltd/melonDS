@@ -4,6 +4,7 @@
 */
 #pragma once
 
+#include "GPU3D_OpenGL_Fog.h"      // kFogGLSL
 #include "GPU3D_OpenGL_Sun.h"      // DUO_SUN_HEIGHTS
 
 namespace melonDS
@@ -50,7 +51,7 @@ uniform vec3 duo_camera_target;     // the point it looks at: about the player's
 uniform float duo_sun;              // how far the sun's shadows are up, 0..1 (0: there is no map)
 uniform vec3 duo_sun_sheet;         // the shadow map's north-west corner and side
 uniform vec2 duo_sun_fall;          // where a shadow falls: east and south, a unit of height
-
+)" kFogGLSL R"(
 struct DuoPixel
 {
     vec2 uv;            // 0..1, (0, 0) the picture's top left
@@ -61,6 +62,7 @@ struct DuoPixel
     bool sky;           // nothing drawn there (the clear colour): `world` is far away
     int polygon;        // the polygon's ID
     int surface;        // what it is made of: DUO_SURFACE_..., 0 nothing known (a see-through one's over what is under it)
+    float fog;          // how much of its colour is the DS's fog already, 0..1
 };
 
 vec3 duo_scene_at(vec2 uv) { return texture(DuoSceneTex, uv).bgr; }
@@ -162,6 +164,7 @@ void main()
     p.world = duo_world_at(fUv, min(depth, 0.9999));
     p.polygon = polygon;
     p.surface = int(attr.g * 255.0 + 0.5);
+    p.fog = (uDispCnt & 0xC0) == 0x80 && attr.b != 0.0 ? CalculateFog(depth).r : 0.0;
 
     vec3 after = clamp(duo_world(p), 0.0, 1.0);
     vec3 was = floor(before * 63.0);

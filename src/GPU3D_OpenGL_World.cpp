@@ -137,6 +137,9 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
         return false;
     p.Id = id;
     glUseProgram(id);
+    // (the glow's program doesn't ask for the fog: no block)
+    const GLuint config = glGetUniformBlockIndex(id, "uConfig");
+    if (config != GL_INVALID_INDEX) glUniformBlockBinding(id, config, 0);
     // (a sampler the shader doesn't use has no location: -1, ignored)
     glUniform1i(glGetUniformLocation(id, "DuoSceneTex"), UnitScene);
     glUniform1i(glGetUniformLocation(id, "DuoDepthTex"), UnitDepth);
