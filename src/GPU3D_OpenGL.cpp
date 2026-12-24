@@ -413,6 +413,8 @@ void GLRenderer::SetRenderSettings(bool betterpolygons, int scale) noexcept
 void GLRenderer::SetupPolygon(GLRenderer::RendererPolygon* rp, Polygon* polygon) const
 {
     rp->PolyData = polygon;
+    rp->Parts = RendererPolygon::Whole;
+    rp->Alpha = (polygon->Attr >> 16) & 0x1F;
 
     // render key: depending on what we're drawing
     // opaque polygons:
@@ -468,12 +470,10 @@ void GLRenderer::TexRect(const Polygon* poly, u32 out[2])
     out[1] = (u16)poly->TexRect[2] | ((u32)(u16)poly->TexRect[3] << 16);
 }
 
-u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, const u32 texRect[2], u32* vptr) const
+u32* GLRenderer::SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 alpha, u32 vtxattr, const u32 texRect[2], u32* vptr) const
 {
     u32 z = poly->FinalZ[vid];
     u32 w = poly->FinalW[vid];
-
-    u32 alpha = (poly->Attr >> 16) & 0x1F;
 
     // Z should always fit within 16 bits, so it's okay to do this
     u32 zshift = 0;
@@ -551,7 +551,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
 
         u32 polyattr = poly->Attr;
 
-        u32 alpha = (polyattr >> 16) & 0x1F;
+        u32 alpha = rp->Alpha;
 
         u32 vtxattr = polyattr & 0x3F00C8F0;   // (Duotone: all six bits of the polygon ID, for the object hooks)
         if (poly->FacingView) vtxattr |= (1<<8);
@@ -579,7 +579,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 lastx = vtx->FinalPosition[0];
                 lasty = vtx->FinalPosition[1];
 
-                vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
+                vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
 
                 IndexBuffer[iidx++] = vidx;
                 rp->NumIndices++;
@@ -597,7 +597,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
             {
                 Vertex* vtx = poly->Vertices[j];
 
-                vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
+                vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
                 vidx++;
             }
 
@@ -619,7 +619,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
+                    vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
 
                     if (j >= 2)
                     {
@@ -715,7 +715,7 @@ void GLRenderer::BuildPolygons(GLRenderer::RendererPolygon* polygons, int npolys
                 {
                     Vertex* vtx = poly->Vertices[j];
 
-                    vptr = SetupVertex(poly, j, vtx, vtxattr, texRect, vptr);
+                    vptr = SetupVertex(poly, j, vtx, alpha, vtxattr, texRect, vptr);
 
                     if (j >= 1)
                     {
@@ -927,7 +927,8 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                 }
                 else if (rp->Translucent)
                 {
-                    bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
+                    const bool single = (rp->PolyData->Attr & 0x001F0000) == 0x001F0000;
+                    const bool needopaque = single && rp->Parts != RendererPolygon::SeeThroughOnly;
 
                     u32 polyattr = rp->PolyData->Attr;
                     u32 polyid = (polyattr >> 24) & 0x3F;
@@ -953,6 +954,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                         RenderSinglePolygon(i);
                     }
+                    if (rp->Parts == RendererPolygon::SolidOnly) { i++; continue; }
 
                     UseRenderShader(flags | RenderFlag_Trans);
 
@@ -977,7 +979,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                         if (polyattr & (1<<11)) glDepthMask(GL_TRUE);
                         else                    glDepthMask(GL_FALSE);
 
-                        i += needopaque ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
+                        i += single ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
                     }
                     else
                     {
@@ -991,7 +993,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                         if (polyattr & (1<<11)) glDepthMask(GL_TRUE);
                         else                    glDepthMask(GL_FALSE);
 
-                        i += needopaque ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
+                        i += single ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
                     }
                 }
                 else
@@ -1032,7 +1034,8 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
             }
             else if (rp->Translucent)
             {
-                bool needopaque = ((rp->PolyData->Attr & 0x001F0000) == 0x001F0000);
+                const bool single = (rp->PolyData->Attr & 0x001F0000) == 0x001F0000;
+                const bool needopaque = single && rp->Parts != RendererPolygon::SeeThroughOnly;
 
                 u32 polyattr = rp->PolyData->Attr;
                 u32 polyid = (polyattr >> 24) & 0x3F;
@@ -1058,6 +1061,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
                     RenderSinglePolygon(i);
                 }
+                if (rp->Parts == RendererPolygon::SolidOnly) { i++; continue; }
 
                 UseRenderShader(flags | RenderFlag_Trans);
 
@@ -1103,7 +1107,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
                     if (polyattr & (1<<11)) glDepthMask(GL_TRUE);
                     else                    glDepthMask(GL_FALSE);
 
-                    i += needopaque ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
+                    i += single ? RenderSinglePolygon(i) : RenderPolygonBatch(i);
                 }
             }
             else
@@ -1138,25 +1142,7 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 
     if (gpu3d.RenderDispCnt & 0x00A0) // fog/edge enabled
     {
-        // Duotone: copy the depth and attribute buffers first and read the copies: sampling
-        // textures attached to the framebuffer being drawn is a feedback loop (undefined),
-        // and on macOS GL / Android GLES it gave no fog at all (2026-12-02). The scissor
-        // (scene chunks) limits the copy to the chunk, which is all its passes read.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
-        glReadBuffer(GL_COLOR_ATTACHMENT1);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FinalPassFramebuffer);
-        glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);   // masks reset below anyway
-        glDepthMask(GL_TRUE);
-        glStencilMask(0xFF);
-        {
-            GLenum att = GL_COLOR_ATTACHMENT0;
-            glDrawBuffers(1, &att);
-        }
-        glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH,
-                          GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
-        glReadBuffer(GL_COLOR_ATTACHMENT0);   // MainFramebuffer's read buffer as it was
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
+        CopyForFinalPasses();
 
         glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
@@ -1224,6 +1210,30 @@ void GLRenderer::RenderSceneChunk(const GPU3D& gpu3d, int y, int h)
 #endif
 }
 
+
+// Duotone: copies of the depth and attribute buffers, for the passes over the finished picture (edge
+// marking, fog, the world pass) to read: sampling textures attached to the framebuffer being drawn
+// is a feedback loop (undefined), and on macOS GL / Android GLES it gave no fog at all (2026-12-02).
+// The scissor (scene chunks) limits the copy to the chunk, which is all its passes read.
+void GLRenderer::CopyForFinalPasses()
+{
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, MainFramebuffer);
+    glReadBuffer(GL_COLOR_ATTACHMENT1);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FinalPassFramebuffer);
+    glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);   // masks reset by the passes anyway
+    glDepthMask(GL_TRUE);
+    glStencilMask(0xFF);
+    {
+        GLenum att = GL_COLOR_ATTACHMENT0;
+        glDrawBuffers(1, &att);
+    }
+    glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, ScreenW, ScreenH,
+                      GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);   // MainFramebuffer's read buffer as it was
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MainFramebuffer);
+    FinalCopiesMade = true;
+}
 
 void GLRenderer::RenderFrame(GPU& gpu)
 {
@@ -1408,17 +1418,36 @@ void GLRenderer::RenderFrame(GPU& gpu)
         u32 flags = 0;
         if (gpu.GPU3D.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
 
+        // Duotone: the world effects on the game's map (GPU3D_OpenGL_World.h): with the sun's shadows up,
+        // the shadows the game painted are left out, or fainter while the two change places
+        const bool world = World.Wanted(gpu.GPU3D.IronScene);
+        if (world) World.Begin(gpu);
+        else World.Skip();
+
         int npolys = 0;
         int firsttrans = -1;
+        const auto add = [&](Polygon* polygon) -> RendererPolygon&
+        {
+            RendererPolygon& rp = PolygonList[npolys];
+            SetupPolygon(&rp, polygon);
+            if (firsttrans < 0 && rp.Translucent) firsttrans = npolys;
+            npolys++;
+            return rp;
+        };
         for (u32 i = 0; i < gpu.GPU3D.RenderNumPolygons; i++)
         {
-            if (gpu.GPU3D.RenderPolygonRAM[i]->Degenerate) continue;
+            Polygon* polygon = gpu.GPU3D.RenderPolygonRAM[i];
+            if (polygon->Degenerate) continue;
 
-            SetupPolygon(&PolygonList[npolys], gpu.GPU3D.RenderPolygonRAM[i]);
-            if (firsttrans < 0 && PolygonList[npolys].Translucent)
-                firsttrans = npolys;
-
-            npolys++;
+            const GLWorldPass::Share share = world ? World.Shown(*polygon) : GLWorldPass::Share {};
+            if (share.Shadow >= 1) { add(polygon); continue; }
+            if (share.Solid) add(polygon).Parts = RendererPolygon::SolidOnly;
+            // (the list has room for all the polygons left as they are: a shadow too many isn't drawn)
+            const bool room = npolys + (gpu.GPU3D.RenderNumPolygons - i) <= std::size(PolygonList);
+            if (share.Shadow <= 0 || !room) continue;
+            RendererPolygon& shadow = add(polygon);
+            shadow.Parts = RendererPolygon::SeeThroughOnly;
+            shadow.Alpha = std::max(1u, u32(shadow.Alpha * share.Shadow));
         }
         NumFinalPolys = npolys;
         NumOpaqueFinalPolys = firsttrans;
@@ -1432,8 +1461,18 @@ void GLRenderer::RenderFrame(GPU& gpu)
         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, NumIndices * 2, IndexBuffer);
         glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, EdgeIndicesOffset * 2, NumEdgeIndices * 2, IndexBuffer + EdgeIndicesOffset);
 
+        FinalCopiesMade = false;
         RenderSceneChunk(gpu.GPU3D, 0, 192);
+
+        if (world)
+        {
+            if (!FinalCopiesMade) CopyForFinalPasses();
+            World.Draw(gpu.GPU3D, {MainFramebuffer, DepthCopyTex, AttrCopyTex, ClearVertexBufferID, ClearVertexArrayID,
+                                   TexMemID, TexPalMemID, ScreenW, ScreenH});
+        }
     }
+    else
+        World.Skip();
 }
 
 void GLRenderer::Stop(const GPU& gpu)

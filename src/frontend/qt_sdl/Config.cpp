@@ -28,6 +28,7 @@
 
 #include "Platform.h"
 #include "Config.h"
+#include "WorldLooks.h"
 #include "ScreenLayout.h"
 #include "main.h"
 
@@ -58,6 +59,7 @@ DefaultList<int> DefaultInts =
     // UnmuteVolume (its unmute restores that)
     {"Duotone.MasterVolume", 50},
     {"Duotone.UnmuteVolume", 50},
+    {"Duotone.WorldEffects", WorldLooks::NotChosen},   // Duotone: light and weather on the map: 0 off, 1 subtle, 2 strong; -1 the device's own default (WorldLooks.h; Settings page, Video)
     {"Duotone.HpBoxSize", 0},   // Duotone: the battle's HP boxes: 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large (Settings page, Game)
     {"Duotone.MusicVolume", 100},
     {"Duotone.EffectsVolume", 100},
@@ -100,10 +102,12 @@ RangeList IntRanges =
     {"Instance*.Window*.ScreenAspectBot", {0, AspectRatiosNum-1}},
     {"MP.AudioMode", {0, 2}},
     {"LAN.HostNumPlayers", {2, 16}},
+    {"Duotone.WorldEffects", {WorldLooks::NotChosen, WorldLooks::Strong}},
 };
 
 DefaultList<bool> DefaultBools =
 {
+    {"Duotone.WorldEffectsTooSlow", false},   // Duotone: the world effects were too much for this computer: off until the player chooses (EffectsStepDown.h)
     {"Duotone.BattleEffects", true},   // Duotone: screen effects in battle (Mega Evolution; Settings page, Video)
 #ifdef __ANDROID__
     {"Duotone.AnimatedSelection", false},   // Duotone: still in the Android build (battery: the running rim is a repaint and a GPU upload ~27 times a second; card i6jl46o1, the lead 2026-12-07). A desktop's --phone layout keeps it on

@@ -843,6 +843,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
     }
 
     QObject::connect(qApp, &QApplication::applicationStateChanged, this, &MainWindow::onAppStateChanged);
+    tellInFront(true);
     onUpdateInterfaceSettings();
 
     updateMPInterface(MPInterface::GetType());
@@ -1190,8 +1191,24 @@ void MainWindow::onFocusOut()
         emuInstance->audioMute();
 }
 
+// Duotone: a game in the back, or on a slow display, isn't slow because of the world effects (EffectsStepDown.h)
+void MainWindow::tellInFront(bool front)
+{
+    if (!emuInstance) return;       // (the window is closing)
+    // (moved to another display: its rate. The native window is there once the window was shown)
+    if (QWindow* w = windowHandle())
+        connect(w, &QWindow::screenChanged, this, &MainWindow::onDisplayChanged, Qt::UniqueConnection);
+    emuInstance->appShell.inFront(front, screen() ? screen()->refreshRate() : 0);
+}
+
+void MainWindow::onDisplayChanged()
+{
+    tellInFront(QGuiApplication::applicationState() == Qt::ApplicationActive);
+}
+
 void MainWindow::onAppStateChanged(Qt::ApplicationState state)
 {
+    tellInFront(state == Qt::ApplicationActive);
     if (state == Qt::ApplicationInactive)
     {
         emuInstance->keyReleaseAll();

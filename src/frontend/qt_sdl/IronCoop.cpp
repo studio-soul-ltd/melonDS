@@ -599,23 +599,28 @@ void CoopSession::battleStarts(NDS* nds)
         u32 declined = 0;
         if (coop_take_battle_decline(client, &declined))
         {
-            IronDebug::Event(debugId, "start", "the partner declined our battle together #%u%s", declined, declined == outSeen ? "" : " (an old one: ignored)");
             int role = 0;
-            if (IronEngine::SharedBattle(nds, &role) == declined && role == 1) IronEngine::Abandon(nds);
+            const bool hosted = IronEngine::SharedBattle(nds, &role) == declined && role == 1;
+            // (a VS battle we host that our game hasn't taken yet: it must not start any more)
+            const bool waiting = start && start->self && start->number == declined;
+            IronDebug::Event(debugId, "start", "the partner declined our battle together #%u%s", declined, hosted || waiting ? "" : " (an old one: ignored)");
+            if (waiting) forgetStart(nds);
+            else if (hosted) IronEngine::Abandon(nds);
         }
     }
     // Our game took the start handed over below (inDone caught up): the battle is on its way
     if (start && start->handedTo && start->handedTo == mailbox && Rd32(nds, mailbox + Coop::OffInDone) == Rd32(nds, mailbox + Coop::OffInBattle))
         start.reset();
+    if (client && vsAgreed) startVs(nds);
     // A start our game doesn't take within the limit (busy: a battle or encounter of its own, a
     // menu; an arrival that ran into a scene) is declined, so the host's game calls its battle off at
     // once instead of waiting for us ("either player": both found a Pokemon at the same moment,
     // 2026-11-22).
     if (start && ++start->age > start->limit)
     {
-        IronDebug::Event(debugId, "start", "our game couldn't take the partner's battle #%u: declined", start->number);
-        if (!start->self) decline(start->number);
-        forgetStart(nds);
+        IronDebug::Event(debugId, "start", start->self ? "our game couldn't take the VS battle #%u we host: the partner's ends too"
+                                                       : "our game couldn't take the partner's battle #%u: declined", start->number);
+        giveUpStart(nds);
     }
     sendDeclines();
     // handed over only while nothing runs in our game (arriving: once the arrival is over)
@@ -661,6 +666,18 @@ void CoopSession::forgetStart(NDS* nds)
         if (IronEngine::SharedBattle(nds) == start->number) IronEngine::Abandon(nds);
     }
     start.reset();
+}
+
+// The pending start won't be played here: dropped, and the partner's battle ends too (theirs:
+// declined, their game hosts it; a VS battle we host: its end).
+void CoopSession::giveUpStart(NDS* nds)
+{
+    if (!start) return;
+    const u32 number = start->number;
+    const bool self = start->self;
+    forgetStart(nds);
+    if (self) IronEngine::RefuseShared(nds, number);
+    else decline(number);
 }
 
 void CoopSession::decline(u32 number)
@@ -709,7 +726,7 @@ void CoopSession::roomEnded(NDS* nds)
     engineEarlyAge.clear();
     declines.clear();
     engineLastArrivals = 0;
-    engineOnSent = -1; myVs = 0; inVsPending = false;
+    engineOnSent = -1; myVs = 0; inVsPending = false; vsAgreed.reset();
     roomLeft = false;
 }
 
@@ -1067,17 +1084,24 @@ void CoopSession::answerVs(bool accept)
     accept = accept && !refuseFainted(true);
     coop_send_vs_answer(client, inVs, accept ? 1 : 0);
     IronDebug::Event(debugId, "start", "VS challenge #%u %s", inVs, accept ? "accepted" : "declined");
-    // the room's host runs every VS battle: when that's us, it starts now; else the host starts it
-    // when our answer arrives (its engine_start kind 2 comes to us)
-    if (accept && coop_is_host(client)) startVs(inVs, inVsLevel50);
+    // the room's host runs every VS battle: when that's us, it starts on the next frame; else the
+    // host starts it when our answer arrives (its engine_start kind 2 comes to us)
+    if (accept && coop_is_host(client)) vsAgreed = VsAgreed{inVs, inVsLevel50};
 #else
     (void)accept;
 #endif
 }
 
-void CoopSession::startVs(u32 battle, bool level50)
+void CoopSession::startVs(NDS* nds)
 {
 #ifdef IRON_COOP
+    const auto [battle, level50] = *vsAgreed;
+    vsAgreed.reset();
+    if (start)
+    {
+        IronDebug::Event(debugId, "start", "battle #%u still waited for our game: given up for the VS battle", start->number);
+        giveUpStart(nds);
+    }
     coop_send_engine_start(client, battle, 2, nullptr, 0, 0, level50 ? 1 : 0);
     // and on our own game: the same start as the partner's (partner.cpp startPartnerBattle, kind 2)
     start.emplace();
@@ -1087,7 +1111,7 @@ void CoopSession::startVs(u32 battle, bool level50)
     start->level50 = level50;
     IronDebug::Event(debugId, "start", "VS battle #%u starts (we host it%s)", battle, level50 ? ", level 50" : "");
 #else
-    (void)battle; (void)level50;
+    (void)nds;
 #endif
 }
 
@@ -1136,7 +1160,7 @@ void CoopSession::enginePump(NDS* nds)
         {
             IronDebug::Event(debugId, "start", "our VS challenge #%u was %s", b, acc ? "accepted" : "declined");
             if (!acc) toast(partnerName() + " declined the VS battle.");
-            else if (coop_is_host(client) && !refuseFainted(true)) startVs(b, myVsLevel50);   // (fainted since we asked)
+            else if (coop_is_host(client) && !refuseFainted(true)) vsAgreed = VsAgreed{b, myVsLevel50};   // (fainted since we asked)
             myVs = 0;
         }
         if (myVs && ++myVsAge > 60 * 60) myVs = 0;                 // no answer in a minute
@@ -1144,22 +1168,26 @@ void CoopSession::enginePump(NDS* nds)
     }
 
     // the pieces of the shared battle, both ways (others wait a while: their battle may not have
-    // started here yet)
+    // started here yet). The link also answers a partner who asks for a battle that is over here, so
+    // it isn't shown the pieces of a VS battle we host and haven't handed to our game yet.
     int role = 0;
     u32 shared = IronEngine::SharedBattle(nds, &role);
     {
         static char buf[16 * 1024];
         u32 b = 0;
         int n;
+        const auto taken = [&](u32 battle, const char* body)
+        {
+            const bool notStarted = start && start->self && !start->handedTo && start->number == battle;
+            return !notStarted && IronEngine::Receive(nds, battle, body);
+        };
         while ((n = coop_next_engine(client, &b, buf, sizeof buf)) > 0)
         {
-            if (shared && b == shared) IronEngine::Receive(nds, buf);
-            else if (!isDeclined(b)) { engineEarly.emplace_back(b, std::string(buf, size_t(n))); engineEarlyAge.push_back(0); }
+            if (!taken(b, buf) && !isDeclined(b)) { engineEarly.emplace_back(b, std::string(buf, size_t(n))); engineEarlyAge.push_back(0); }
         }
         for (size_t i = 0; i < engineEarly.size();)
         {
-            if (shared && engineEarly[i].first == shared) IronEngine::Receive(nds, engineEarly[i].second.c_str());
-            else if (++engineEarlyAge[i] < 900) { i++; continue; }
+            if (!taken(engineEarly[i].first, engineEarly[i].second.c_str()) && ++engineEarlyAge[i] < 900) { i++; continue; }
             engineEarly.erase(engineEarly.begin() + i);
             engineEarlyAge.erase(engineEarlyAge.begin() + i);
         }

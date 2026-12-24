@@ -34,6 +34,7 @@
 
 #include "glad/glad.h"
 #include "ScreenLayout.h"
+#include "WatchedFiles.h"
 #include "duckstation/gl/context.h"
 
 
@@ -289,7 +290,7 @@ private:
     // Duotone: the screen effect program (IronFx.h: shaders/mega_burst.glsl), built when an
     // effect first runs and again when the files change; 0 = none / failed (then drawn plainly)
     GLuint fxProgram = 0;
-    long long fxStamp = -1;
+    WatchedFiles fxFiles;
     int fxPoll = 0;
     bool useFxProgram();
 

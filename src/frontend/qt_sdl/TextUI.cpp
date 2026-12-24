@@ -2401,10 +2401,11 @@ void TextUI::paintArea(QPainter& p, int winW, int winH)
         painted = std::move(paintedNow);
     }
     if (state.intro.valid) paintIntroButtons(p, winW, winH);
-    const bool duoPopups = fieldPopups.on() && !state.intro.valid && !state.starter.valid && !state.bag.valid
-                           && !(state.shop.valid && state.shopList.valid);
+    const bool popupPlace = !state.intro.valid && !state.starter.valid && !state.bag.valid
+                            && !(state.shop.valid && state.shopList.valid);
+    const bool duoPopups = fieldPopups.on() && popupPlace;
     popupCardRect = QRectF();
-    if (duoPopups)   // the item card, the Pocket note (FieldPopups.h)
+    if (popupPlace)   // the item card, the notes (FieldPopups.h; the app's own with the setting off too)
         popupCardRect = fieldPopups.paintCards(p, QRectF(0, 0, winW, winH), QSizeF(paintW, paintH), messageRects,
                                [](int item) { return GameData::ItemIcon(item); },
                                [](int item) { const std::optional<Item> it = itemOf(item); return it ? it->name : QString("Item %1").arg(item); });

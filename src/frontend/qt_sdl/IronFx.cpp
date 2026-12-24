@@ -4,15 +4,13 @@
 
 #include "IronFx.h"
 #include "IronDebug.h"
+#include "WatchedFiles.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <fstream>
 #include <mutex>
-#include <sstream>
-#include <sys/stat.h>
 
 #include "NDS.h"
 
@@ -411,50 +409,24 @@ bool Current(float shownAspect, Params& out)
     return true;
 }
 
-namespace
+std::vector<std::string> ShaderFiles()
 {
-bool ReadFile(const std::string& path, std::string& out)
-{
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    out = ss.str();
-    return true;
-}
-
-long long MTime(const std::string& path)
-{
-    struct stat st;
-    if (stat(path.c_str(), &st) != 0) return 0;
-    return (long long)st.st_mtime;
-}
-}
-
-long long FilesStamp()
-{
-    std::string dir = ShaderDir();
-    if (dir.empty()) return 0;
-    return ((MTime(dir + "/include/duo.glsl") * 31 + MTime(dir + "/mega_burst.glsl")) * 31 + MTime(dir + "/rarity_flash.glsl")) * 31
-           + MTime(dir + "/trainer_leave.glsl");
+    const std::string dir = ShaderDir();
+    if (dir.empty()) return {};
+    return {dir + "/include/duo.glsl", dir + "/mega_burst.glsl", dir + "/rarity_flash.glsl", dir + "/trainer_leave.glsl"};
 }
 
 // The host's part of the shared shader interface (shaders/README.md, "What a hook can use"),
 // for melonDS's post stage: the common uniforms, duo_sample over the stacked screen texture,
 // and the effect uniforms (DUO_HAS_FX: duo_progress, duo_focus).
-std::string BuildFragment(bool es, const char* varying, std::string& error, long long* stamp)
+std::string BuildFragment(bool es, const char* varying, std::string& error)
 {
-    std::string dir = ShaderDir();
-    std::string include, effect, rarity, leaving;
-    if (dir.empty()) { error = "no shader folder"; return ""; }
-    if (!ReadFile(dir + "/include/duo.glsl", include)) { error = "can't read " + dir + "/include/duo.glsl"; return ""; }
-    if (!ReadFile(dir + "/mega_burst.glsl", effect)) { error = "can't read " + dir + "/mega_burst.glsl"; return ""; }
-    if (!ReadFile(dir + "/rarity_flash.glsl", rarity)) { error = "can't read " + dir + "/rarity_flash.glsl"; return ""; }
-    if (!ReadFile(dir + "/trainer_leave.glsl", leaving)) { error = "can't read " + dir + "/trainer_leave.glsl"; return ""; }
-    if (stamp) *stamp = FilesStamp();
-    const float pad = 1.0f / (192 * 2 + 2);
-    char padText[64];
-    std::snprintf(padText, sizeof(padText), "%.9f", 0.5 - pad);
+    const std::vector<std::string> files = ShaderFiles();
+    if (files.empty()) { error = "no shader folder"; return ""; }
+    std::string texts[4];
+    for (size_t i = 0; i < files.size(); i++)
+        if (!WatchedFiles::Read(files[i], texts[i])) { error = "can't read " + files[i]; return ""; }
+    const auto& [include, effect, rarity, leaving] = texts;
     std::string s = es ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
                        : "#version 140\n";
     s += "#define DUO_STAGE_POST 1\n#define DUO_HOOK_POST 1\n#define DUO_HOST_MELONDS 1\n#define DUO_HAS_FX 1\n";
@@ -475,7 +447,7 @@ uniform vec2  duo_focus;       // the effect's centre, uv ((0,0) bottom-left)
 uniform vec4  duo_spots[4];    // the rarity flashes: (focus uv, progress (< 0 none), seconds)
 uniform vec4  duo_spot_info[4];   // (tier 1-4, strength, seed, length s)
 uniform sampler2D ScreenTex;   // both DS screens stacked, colours B, G, R
-const float DUO_TOP_V = )" + std::string(padText) + R"(;
+const float DUO_TOP_V = 0.5 - 1.0 / (192.0 * 2.0 + 2.0);     // (2 rows between the screens)
 vec4 duo_sample(vec2 uv) {
     uv = clamp(uv, vec2(0.0), vec2(1.0));
     return vec4(texture(ScreenTex, vec2(uv.x, (1.0 - uv.y) * DUO_TOP_V)).bgr, 1.0);

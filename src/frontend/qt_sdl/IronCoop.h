@@ -232,6 +232,12 @@ private:
     std::optional<PendingStart> start;
     void battleStarts(melonDS::NDS* nds);
     void forgetStart(melonDS::NDS* nds);
+    void giveUpStart(melonDS::NDS* nds);   // ... and the partner's game is told that it won't come
+    // the room's host: a VS battle both players agreed on. battleStarts starts it on both games, as
+    // that takes the console: a start that still waits is given up for it
+    struct VsAgreed { melonDS::u32 number; bool level50; };
+    std::optional<VsAgreed> vsAgreed;
+    void startVs(melonDS::NDS* nds);
     // battles of the partner's we can't join: said once the connection takes it, and their pieces
     // (the host's set-up and end, sent before it hears) dropped for 15 s
     struct Declined { melonDS::u32 number; bool said; int age; };
@@ -269,7 +275,6 @@ private:
     void enginePump(melonDS::NDS* nds);
     void tellArrival();
     bool refuseFainted(bool partnerWaits);
-    void startVs(melonDS::u32 battle, bool level50);   // the room's host: the VS start, sent and ours
     // what we last told the others in our `engine` message (protocol 15 `on`, 22 our level cap
     // and "level cap off"; -1 = not said), and the cap the game last published (IRONCOOP v12
     // levelCap / capOff: kept while the mailbox is gone, in a battle)
