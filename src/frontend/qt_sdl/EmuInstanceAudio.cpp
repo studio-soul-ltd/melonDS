@@ -267,9 +267,6 @@ void EmuInstance::audioRecordStart(NDS* nds, bool music)
 {
     // (no device: a muted fast test window; nothing else reads the SPU or IronMusic then)
     if (audioDevice) SDL_LockAudioDevice(audioDevice);
-    // without a device nothing has played IronMusic's effects since boot: dropped, as start()
-    // drops the SPU's backlog, so they don't all play at once on the recording's first frame
-    if (!audioDevice) ironMusic.dropEffects();
     recorderSound.start(nds, music);
     if (audioDevice) SDL_UnlockAudioDevice(audioDevice);
 }
@@ -291,7 +288,7 @@ void EmuInstance::audioFFReset()
 
 void EmuInstance::audioFFCollect()
 {
-    if (recorderSound.active()) return;   // (a recording with sound reads the SPU itself: RecorderSound.h)
+    if (!audioDevice || recorderSound.active()) return;   // (audioWithoutDevice; a recording with sound reads the SPU itself: RecorderSound.h)
     int avail = nds->SPU.GetOutputSize();
     if (avail <= 0) return;
     std::vector<s16> buf(avail * 2);
@@ -303,6 +300,23 @@ void EmuInstance::audioFFCollect()
     for (int i = 0; i < got * 2; i++) ffIn[old + i] = buf[i];
     ffCollected += got;
     ffActive = true;
+}
+
+// Only the device's callback plays sound out, or a recording. With neither (a muted fast test
+// window; a player's device that didn't open) nothing would ever take it away again: fast
+// forward's sound grew by 6 KB a frame, 57 MB a minute (measured, 2026-12-24), and each sound
+// effect stayed with its samples. So the frame's sound goes here, whichever way it was kept.
+void EmuInstance::audioWithoutDevice()
+{
+    if (audioDevice || recorderSound.active()) return;
+    nds->SPU.DrainOutput();
+    ironMusic.dropEffects();
+}
+
+QJsonObject EmuInstance::audioState()
+{
+    std::lock_guard<std::mutex> lock(ffLock);
+    return {{"device", audioDevice != 0}, {"ff_kept", double(ffIn.size())}, {"effects", ironMusic.effectsWaiting()}};
 }
 
 void EmuInstance::audioFFStretch(s16* out, int frames)

@@ -56,6 +56,7 @@ public:
     void SetWorldShader(const std::string& glsl) override { World.SetShader(glsl); }
     void SetWorldLook(const WorldLook& look) override { World.SetLook(look); }
     void SetWorldTimed(bool on) override { World.SetTimed(on); }
+    void SetWorldSurfaces(const SurfaceKinds& kinds) override { World.SetSurfaces(kinds); }
     WorldStatus GetWorldStatus() const override { return World.Status(); }
 
     ~GLRenderer() override;
@@ -95,6 +96,7 @@ private:
         // part, and the rest, fainter or not at all)
         enum { Whole, SolidOnly, SeeThroughOnly } Parts;
         u32 Alpha;          // (Duotone: Attr's, or less: a painted shadow under the world pass's sun)
+        u32 Surface;        // (Duotone: what it is made of, SurfaceKinds.h: 0 nothing the world pass knows)
 
         u32 NumIndices;
         u32 IndicesOffset;
@@ -105,6 +107,7 @@ private:
 
         u32 RenderKey;
         bool Translucent;   // drawn in the translucent pass: the DS's own, or (Duotone) an object hook's ID that asks for it
+        bool Fogged;        // the fog lies on it (Attr bit 15; Duotone: a test takes it off, WorldLook::Unfogged)
     };
 
     GLCompositor CurGLCompositor;
@@ -122,7 +125,7 @@ private:
     std::string ObjectsError;      // the last build's ("" = fine)
     GLint DuoTimeLoc[16] {}, DuoOnLoc[16] {};
     void UseRenderShader(u32 flags);
-    void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
+    void SetupPolygon(RendererPolygon* rp, Polygon* polygon, u32 surface) const;
     u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 alpha, u32 vtxattr, const u32 texRect[2], u32* vptr) const;
     static void TexRect(const Polygon* poly, u32 out[2]);
     void BuildPolygons(RendererPolygon* polygons, int npolys);
@@ -186,6 +189,7 @@ private:
     // * bit16-20: Z shift
     // * bit8: front-facing (?)
     // * bit9: W-buffering (?)
+    // * bit0-3: (Duotone) the surface's kind
 
     // (32-bit words a vertex: 7 of melonDS's, 2 for Duotone's texture rectangle)
     static constexpr int VertexWords = 9;

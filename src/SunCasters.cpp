@@ -30,8 +30,6 @@ constexpr float CutLeast = 0.25f;
 constexpr float OverFoot = 8;
 constexpr float Tile = 16;
 
-enum TextureFormat { NoTexture = 0, A3I5 = 1, I2 = 2, I4 = 3, I8 = 4, Compressed = 5, A5I3 = 6, Direct = 7 };
-
 u32 Alpha(u32 attr) { return attr >> 16 & 0x1F; }
 
 u64 TileOf(float x, float z)
@@ -45,31 +43,9 @@ float FacingUp(const WorldVec* at) { return std::abs(Normal(at).y); }
 float Bright(u16 c) { return ((c & 31) * 0.30f + (c >> 5 & 31) * 0.59f + (c >> 10 & 31) * 0.11f) / 31.0f; }
 }
 
-// A texture, from a polygon's TexParam.
-struct SunCasters::Picture
+void SunCasters::Load(const DsPicture& picture)
 {
-    int Format;
-    u32 Width, Height, At;
-    bool FirstClear;        // colour 0 is cut out
-
-    explicit Picture(u32 texParam)
-        : Format(texParam >> 26 & 7), Width(8 << (texParam >> 20 & 7)), Height(8 << (texParam >> 23 & 7)),
-          At((texParam & 0xFFFF) << 3), FirstClear(texParam >> 29 & 1) {}
-
-    bool SeeThrough() const { return Format == A3I5 || Format == A5I3; }
-    bool PlainIndices() const { return Format == I2 || Format == I4 || Format == I8; }
-    u32 Bits() const { return Format == I2 ? 2 : Format == I4 ? 4 : 8; }
-    // A texel's bits: its palette index, under a see-through format's alpha.
-    u32 Texel(const std::vector<u8>& texels, u32 n) const
-    {
-        const u32 bit = n * Bits();
-        return texels[bit / 8] >> bit % 8 & ((1 << Bits()) - 1);
-    }
-};
-
-void SunCasters::Load(const Picture& picture)
-{
-    Texels.resize(picture.Width * picture.Height * picture.Bits() / 8);
+    Texels.resize(picture.Bytes());
     From->Read(picture.At, Texels.data(), u32(Texels.size()));
 }
 
@@ -83,7 +59,7 @@ void SunCasters::Begin(const TextureMemory& textures, const GPU3D::Scene& scene)
 }
 
 // Whether enough of a picture is cut out for a card, by every second texel each way.
-bool SunCasters::CutOut(const Picture& picture)
+bool SunCasters::CutOut(const DsPicture& picture)
 {
     if (!picture.PlainIndices() || !picture.FirstClear) return false;
     Load(picture);
@@ -97,7 +73,7 @@ bool SunCasters::CutOut(const Picture& picture)
 bool SunCasters::Card(const GPU3D::SentPolygon& p)
 {
     auto known = CutPictures.find(p.TexParam);
-    if (known == CutPictures.end()) known = CutPictures.emplace(p.TexParam, CutOut(Picture(p.TexParam))).first;
+    if (known == CutPictures.end()) known = CutPictures.emplace(p.TexParam, CutOut(DsPicture(p.TexParam))).first;
     return known->second;
 }
 
@@ -141,12 +117,12 @@ float SunCasters::FootOf(const WorldVec* at, u32 count) const
 }
 
 // Near black wherever the picture is see-through, on average, and see-through for the most part.
-SunCasters::Paint SunCasters::Dark(const Picture& picture, u32 texPalette, u32 alpha)
+SunCasters::Paint SunCasters::Dark(const DsPicture& picture, u32 texPalette, u32 alpha)
 {
-    if (!picture.SeeThrough() && !picture.PlainIndices()) return Paint::None;
+    if (!picture.Readable()) return Paint::None;
     Load(picture);
-    const u32 indexBits = picture.Format == A3I5 ? 5 : picture.Format == A5I3 ? 3 : picture.Bits();
-    const u32 palette = texPalette * (picture.Format == I2 ? 8 : 16);
+    const u32 indexBits = picture.IndexBits();
+    const u32 palette = picture.PaletteAt(texPalette);
     std::array<float, 256> brightness;
     for (u32 i = 0; i < 1u << indexBits; i++) brightness[i] = Bright(From->Colour(palette + i * 2));
 
@@ -172,7 +148,7 @@ SunCasters::Paint SunCasters::Dark(const Picture& picture, u32 texPalette, u32 a
 
 SunCasters::Paint SunCasters::Painted(u32 attr, u32 texParam, u32 texPalette, const s32* const corners[3])
 {
-    const Picture picture(texParam);
+    const DsPicture picture(texParam);
     const u32 alpha = Alpha(attr);
     if (!picture.SeeThrough() && (alpha == 0 || alpha == 31)) return Paint::None;
     const WorldVec at[3] = {View.Of(corners[0]), View.Of(corners[1]), View.Of(corners[2])};
@@ -193,7 +169,7 @@ SunCasters::Paint SunCasters::Painted(const Polygon& p)
     return Painted(p.Attr, p.TexParam, p.TexPalette, corners);
 }
 
-const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3D::SentPolygon>& sent)
+const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
 {
     if (Gathered) return Corners;
     Gathered = true;
@@ -203,6 +179,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
     {
         const u32 alpha = Alpha(p.Attr);
         if (alpha > 0 && alpha < SolidAlpha) continue;
+        if (kinds.Of(p.TexParam, p.TexPalette)) continue;   // (light goes through water: its top layer would darken the ones below)
         const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
         if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
 

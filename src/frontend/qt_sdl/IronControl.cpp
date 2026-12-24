@@ -266,7 +266,7 @@ bool untilMet(const Op& op, const QJsonObject& st, NDS* nds)
     const bool free = field && !battle && !st["battle_loaded"].toBool() && st.contains("zone")
         && st["dialogue"].toString().isEmpty() && nds->GPU.GPU2D_A.MasterBrightness == 0 && nds->GPU.GPU2D_B.MasterBrightness == 0;
     const QString panel = st["panel"].toString();
-    const bool menu = battle && (panel == "actions" || panel == "moves" || panel == "targets" || st["replacement"].toBool());
+    const bool menu = battle && (panel == "actions" || panel == "moves" || panel == "targets" || panel == "give_up" || st["replacement"].toBool());
     const bool message = !st["message"].toString().isEmpty() || !st["dialogue"].toString().isEmpty();
     const QString& w = op.until;
     if (w == "battle") return battle;
@@ -1287,6 +1287,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             // the game's card writes not yet in the .sav (SaveManager waits 2 s after the last):
             // tests wait for false after a save (tools/debug/game_save.py wait_written)
             o["save_pending"] = inst->ndsSave && inst->ndsSave->Pending();
+            o["sound"] = inst->audioState();   // (tools/debug/sound_kept.py: nothing is kept without a device)
             {   // tests: the touch screen shown over the top screen ("top only" + swap: the DS X / TOUCH SCREEN toggle)
                 Config::Table wc = inst->getLocalConfig().GetTable("Window0");
                 o["touch_overlay"] = wc.GetInt("ScreenSizing") == 4 && wc.GetBool("ScreenSwap");

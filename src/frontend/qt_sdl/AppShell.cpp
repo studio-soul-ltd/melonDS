@@ -66,9 +66,15 @@ void MenuPokedexCryResult(bool ok);
 void AppShell::forgetGame()
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    forgetGameLocked();
+}
+
+void AppShell::forgetGameLocked()
+{
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
+    battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
 }
 
 void AppShell::forgetPlayBits()
@@ -160,11 +166,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         // the game waits at power-on (and after any reset) for the app to say it's here
         // (src/code/save/app_check.cpp); answered = a new boot: the game before it is gone
-        // (its play bits, its level cap: the screens' cap line, card zds40j8i; its run loot's
-        // handshakes: RunLink::forgetGame)
         const bool booted = appSignal.update(nds);
         std::lock_guard<ShellMutex> lock(mutex);
-        if (booted) { forgetPlayBits(); coop.forgetGame(); runs.forgetGame(); }
+        if (booted) forgetGameLocked();
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit

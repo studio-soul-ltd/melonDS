@@ -14,20 +14,13 @@
 #include <unordered_map>
 #include <vector>
 
+#include "DsPicture.h"
 #include "GPU3D.h"
 #include "ScenePlaces.h"
+#include "SurfaceKinds.h"
 
 namespace melonDS
 {
-
-// The DS's texture memory, for reading (the pass's is GpuTextures; the unit tests' a few bytes).
-class TextureMemory
-{
-public:
-    virtual ~TextureMemory() = default;
-    virtual void Read(u32 at, u8* to, u32 bytes) const = 0;     // `at` and `bytes`: multiples of 8
-    virtual u16 Colour(u32 at) const = 0;                       // of the palettes
-};
 
 class SunCasters
 {
@@ -56,16 +49,15 @@ public:
     // A card (a picture with much of it cut out, hung in the world: a tree is three or four of them, a
     // fence one) has no inside and no thickness: it shades what lies at its foot, never the other
     // cards it makes a tree with.
-    const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent);
+    const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
 
     const ScenePlaces& Places() const { return View; }
 
 private:
-    struct Picture;
-    Paint Dark(const Picture& picture, u32 texPalette, u32 alpha);
+    Paint Dark(const DsPicture& picture, u32 texPalette, u32 alpha);
     bool Card(const GPU3D::SentPolygon& p);
-    bool CutOut(const Picture& picture);
-    void Load(const Picture& picture);
+    bool CutOut(const DsPicture& picture);
+    void Load(const DsPicture& picture);
     void FindFeet(const std::vector<GPU3D::SentPolygon>& sent);
     float FootOf(const WorldVec* at, u32 count) const;
 

@@ -171,7 +171,8 @@ private:
 
 public:
     // --- the battle as read (read(): one frame's snapshot, AppShell::frame hands it on)
-    enum Mode { Hidden, Actions, Moves, Targets };
+    enum Mode { Hidden, Actions, Moves, Targets, GiveUp };   // GiveUp: "give up?" (Run in a facility battle), Yes and No
+    static const char* ModeName(Mode m);   // the control port's state.panel, the flight recorder
     struct Move { melonDS::u16 id = 0; melonDS::u8 pp = 0, maxPP = 0; bool locked = false; };   // locked: can't be picked this turn (co-op picker)
     struct Mon { bool valid = false; melonDS::u16 species = 0, hp = 0, maxHP = 0; melonDS::u8 level = 0, status = 0; melonDS::u16 nick[11] = {};
                  melonDS::u8 types[2] = {0xFF, 0xFF}; melonDS::u8 stages[7] = {6, 6, 6, 6, 6, 6, 6};   // battle types; Atk Def SpA SpD Spe Acc Eva, 6 = no change
@@ -242,6 +243,7 @@ public:
         // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx (-1 unknown)
         bool canBack = false;
         int pokeIdx = -1;
+        bool runAsks = false;               // Run gives the battle up (a facility: Battle Subway, World Tournament): asked first (Mode GiveUp)
         int canBag = 1;                     // 0 no (Sky Drop...), 1 the panel's bag, 2 the game's own bag screen
         melonDS::u8 partyFlags[6] = {};     // battle order: bit 0 alive, 1 on the field, 2 called in this turn
         bool replace = false;               // a replacement (a faint, U-turn...): the Pokemon panel picks who comes in
@@ -261,6 +263,7 @@ public:
     // ---- its frame, in the shell's order (AppShell::frame calls them; BattleRead.cpp) ----
     void readMailboxes(melonDS::NDS* nds);        // emulator thread, NO lock: the battle code's mailboxes
     State read(melonDS::NDS* nds);                // emulator thread, NO lock: this frame's snapshot
+    void forgetGame() { ram = Ram(); }            // emulator thread: another game is in memory (AppShell::forgetGame)
     // emulator thread, NO lock: shared battles, the engine, effects, sprites. opening = the battle's
     // white opening is on (CoopWait::step: its card says the wait then, not the message box).
     // Returns "Waiting for <partner>..." while our game waits for the other's in a shared battle
@@ -324,9 +327,13 @@ private:
     static std::optional<MoveInfo> moveOf(int id);   // from the game data reader (GameData::Move); none = unknown id
 
     // requests from the GUI (handled on the emulator thread)
-    enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50 };
+    enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50, ReqAnswer = 60 };   // ReqAnswer: "give up?", + 0 yes, + 1 no
+    int requestFor(int button) const;   // the screen's button i (Actions, Moves, Targets, GiveUp) as a request
 
     bool locate(melonDS::NDS* nds);
+    bool chooserOk(melonDS::NDS* nds, melonDS::u32 slot) const;
+    melonDS::u32 findScreen(melonDS::NDS* nds);
+    melonDS::u32 ourFirstRecord(melonDS::NDS* nds) const;
     // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's mailbox (IRONDIRC,
     // src/code/ai/direct.cpp: DirectMailbox.h, its answers written on the emulator thread after
     // handle()); the panel's own screens for this question (directMode); the Bag / Pokemon panels
@@ -337,6 +344,8 @@ private:
     int directSlot = -1;                 // the move picked, while its target is chosen
     int directEtherItem = -1, directEtherMember = -1;   // an Ether: dbag index and party member, while its move is chosen
     int directBallItem = -1;             // a Poke Ball: dbag index, while the foe it goes to is chosen (two foes)
+    QString giveUpQuestion;              // Mode GiveUp's words (askGiveUp)
+    void askGiveUp();                    // Run in a facility battle: the question, on our own screen
     // this turn's choices so far (the game's procPokeIdx, our position, Mega sent with it): Back
     // pops the last one and takes its Mega back from the engine (backAction)
     struct SentChoice { int pokeIdx, chooser; bool mega; };
@@ -400,6 +409,8 @@ private:
     QString affixWho(const AffixInfo& a) const;
     void handle(int request);
     void queueTap(const int* xy);
+    void openGameScreen(int action);     // the game's own button (TapAction): the window shows its touch screen until it closes
+    void showGameScreen();               // the window goes to the game's touch screen once a screen of its own is up there
     void queueWait(melonDS::u32 handler, melonDS::u32 sub);
     void runScript(EmuInstance* inst, melonDS::NDS* nds);
     bool hideGameUI(melonDS::NDS* nds, bool inBattle, bool ballOut = false);   // returns: game's message layer on
@@ -665,7 +676,10 @@ private:
     {
         bool found = false;              // this frame's read found the battle's menu (locate)
         melonDS::u32 slot = 0;               // address of the UI handler pointer
-        melonDS::u32 rec0 = 0;               // our first battle Pokemon record (species field)
+        // Our first Pokemon's record (its species field; ourFirstRecord). With a PokeCon it is the one in
+        // front and only says "our Pokemon are there" (locate): it isn't the start of our records, which
+        // can lie before it. Only a battle without a PokeCon counts records from it.
+        melonDS::u32 rec0 = 0;
         melonDS::u32 ourActive[3] = {};      // our Pokemon on the field by chooser position (record starts):
                                              // 0 left, 1 right, 2 centre (a triple)
         bool tripleBattle = false;           // three Pokemon per side (readTargets)

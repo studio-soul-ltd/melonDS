@@ -356,6 +356,12 @@ void IronMusic::dropEffects()
     cries.clear();
 }
 
+int IronMusic::effectsWaiting()
+{
+    std::lock_guard<std::mutex> g(lock);
+    return int(ses.size() + cries.size());
+}
+
 void IronMusic::Ramp::to(float t, float secs)
 {
     target = t;

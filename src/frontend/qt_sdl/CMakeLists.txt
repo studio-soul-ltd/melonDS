@@ -58,6 +58,7 @@ set(SOURCES_QT_SDL
     UnovaMap.cpp
     MenuParty.cpp
     PartyTierView.cpp
+    CandyPick.cpp
     CurrencyPick.cpp
     MoveOfferLink.cpp
     MoveOfferPaint.cpp
@@ -116,6 +117,7 @@ set(SOURCES_QT_SDL
     IronWorld.cpp
     EffectsStepDown.cpp
     WorldLooks.cpp
+    Surfaces.cpp
     CloudDays.cpp
     WatchedFiles.cpp
     IronStick.cpp
@@ -569,8 +571,13 @@ if (NOT ANDROID)
     target_link_libraries(duotone-effectsstepdown-tests-tsan PRIVATE ${QT_CORE_LIB})
     # what casts the sun's shadows and which the game painted (tests/SunCastersTests.cpp: the core's
     # SunCasters.cpp alone, no Qt; the same make target)
-    add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp)
+    add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp ../../SurfaceKinds.cpp)
     target_include_directories(duotone-suncasters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    # which of the game's textures are water (tests/SurfacesTests.cpp: Surfaces.cpp and the core's
+    # SurfaceKinds.cpp alone, QtCore; the same make target)
+    add_executable(duotone-surfaces-tests EXCLUDE_FROM_ALL tests/SurfacesTests.cpp Surfaces.cpp ../../SurfaceKinds.cpp)
+    target_include_directories(duotone-surfaces-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    target_link_libraries(duotone-surfaces-tests PRIVATE ${QT_CORE_LIB})
     # the shader files read again when they change (tests/WatchedFilesTests.cpp: WatchedFiles.cpp
     # alone, no Qt; the same make target)
     add_executable(duotone-watchedfiles-tests EXCLUDE_FROM_ALL tests/WatchedFilesTests.cpp WatchedFiles.cpp)

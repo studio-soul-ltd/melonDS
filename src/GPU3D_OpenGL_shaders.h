@@ -19,6 +19,8 @@
 #ifndef GPU3D_OPENGL_SHADERS_H
 #define GPU3D_OPENGL_SHADERS_H
 
+#include "GPU3D_OpenGL_Fog.h"      // kFogGLSL
+
 #define kShaderHeader "#version 140"
 
 namespace melonDS
@@ -118,7 +120,7 @@ void main()
 
     int polyid = int(attr.r * 63.0);
 
-    if (attr.g != 0.0)
+    if (attr.g == 1.0)   // (Duotone: less is a surface's kind)
     {
         vec4 depthU = texelFetch(DepthBuffer, coord + ivec2(0,-scale), 0);
         vec4 attrU = texelFetch(AttrBuffer, coord + ivec2(0,-scale), 0);
@@ -154,51 +156,8 @@ const char* kFinalPassFogFS = kShaderHeader R"(
 
 uniform sampler2D DepthBuffer;
 uniform sampler2D AttrBuffer;
-
-layout(std140) uniform uConfig
-{
-    vec2 uScreenSize;
-    int uDispCnt;
-    vec4 uToonColors[32];
-    vec4 uEdgeColors[8];
-    vec4 uFogColor;
-    float uFogDensity[34];
-    int uFogOffset;
-    int uFogShift;
-};
-
+)" kFogGLSL R"(
 out vec4 oColor;
-
-vec4 CalculateFog(float depth)
-{
-    int idepth = int(depth * 16777216.0);
-    int densityid, densityfrac;
-
-    if (idepth < uFogOffset)
-    {
-        densityid = 0;
-        densityfrac = 0;
-    }
-    else
-    {
-        uint udepth = uint(idepth);
-        udepth -= uint(uFogOffset);
-        udepth = (udepth >> 2) << uint(uFogShift);
-
-        densityid = int(udepth >> 17);
-        if (densityid >= 32)
-        {
-            densityid = 32;
-            densityfrac = 0;
-        }
-        else
-            densityfrac = int(udepth & uint(0x1FFFF));
-    }
-
-    float density = mix(uFogDensity[densityid], uFogDensity[densityid+1], float(densityfrac)/131072.0);
-
-    return vec4(density, density, density, density);
-}
 
 void main()
 {
@@ -265,7 +224,11 @@ flat in ivec3 fPolygonAttr;
 flat in ivec4 fTexRect;
 
 out vec4 oColor;
-out vec4 oAttr;
+out vec4 oAttr;     // r polygon ID, g edge (1) or, Duotone, the surface's kind (SurfaceKinds.h), b fog, a 1: this buffer's own blending
+
+// Duotone: a solid polygon writes its kind, 0 too; a see-through one only when it has one
+// (RenderSceneChunk's colour mask), so a shadow on the water leaves it water
+float DuoSurface() { return float(fPolygonAttr.x & 0xF) / 255.0; }
 
 int TexcoordWrap(int c, int maxc, int mode)
 {
@@ -729,7 +692,7 @@ void main()
 
     oColor = col;
     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
-    oAttr.g = 0.0;
+    oAttr.g = DuoSurface();
     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
     oAttr.a = 1.0;
 }
@@ -746,7 +709,7 @@ void main()
 
     oColor = col;
     oAttr.r = float((fPolygonAttr.x >> 24) & 0x3F) / 63.0;
-    oAttr.g = 0.0;
+    oAttr.g = DuoSurface();
     oAttr.b = float((fPolygonAttr.x >> 15) & 0x1);
     oAttr.a = 1.0;
     gl_FragDepth = fZ;
@@ -789,6 +752,7 @@ void main()
     if (col.a >= 30.5/31.0) discard;
 
     oColor = col;
+    oAttr.g = DuoSurface();
     oAttr.b = 0.0;
     oAttr.a = 1.0;
 }
@@ -805,6 +769,7 @@ void main()
     if (col.a >= 30.5/31.0) discard;
 
     oColor = col;
+    oAttr.g = DuoSurface();
     oAttr.b = 0.0;
     oAttr.a = 1.0;
     gl_FragDepth = fZ;

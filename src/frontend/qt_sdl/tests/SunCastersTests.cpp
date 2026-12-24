@@ -201,7 +201,9 @@ void casters()
     const Pictures m;
     const Camera camera(45);
     SunCasters casters;
-    const auto gather = [&](const std::vector<GPU3D::SentPolygon>& sent) { casters.Begin(m, camera.scene); return casters.Gather(sent); };
+    SurfaceKinds kinds;
+    kinds.Begin(m);
+    const auto gather = [&](const std::vector<GPU3D::SentPolygon>& sent) { casters.Begin(m, camera.scene); return casters.Gather(sent, kinds); };
 
     check(gather({camera.polygon(Ground(), Solid, m.shadow)}).empty(), "a painted shadow casts none");
     check(gather({camera.polygon(Upright(), 8 << 16, m.solidDark)}).empty(), "glass casts none");
@@ -229,9 +231,17 @@ void casters()
 
     // the DS shows the picture again: nothing is worked out twice, and a new one starts afresh
     casters.Begin(m, camera.scene);
-    check(casters.Gather({camera.polygon(Upright(), Solid, m.solidDark)}).size() == 6 && casters.Gather({}).size() == 6, "the same picture again keeps its casters");
+    check(casters.Gather({camera.polygon(Upright(), Solid, m.solidDark)}, kinds).size() == 6 && casters.Gather({}, kinds).size() == 6, "the same picture again keeps its casters");
     casters.Begin(m, camera.scene);
-    check(casters.Gather({}).empty(), "a new one has its own");
+    check(casters.Gather({}, kinds).empty(), "a new one has its own");
+
+    const DsPicture picture(m.solidDark);
+    std::vector<u8> texels(picture.Bytes());
+    m.Read(picture.At, texels.data(), picture.Bytes());
+    kinds.Add(m.solidDark, SurfaceKinds::LookOf(picture, texels, [&](u32 i) { return m.Colour(picture.PaletteAt(0) + i * 2); }), 1);
+    kinds.Begin(m);
+    check(gather({camera.polygon(Upright(), Solid, m.solidDark)}).empty(), "water casts none");
+    check(gather({camera.polygon(Upright(), Solid, m.window)}).size() == 6, "... what is beside it does");
 }
 }
 

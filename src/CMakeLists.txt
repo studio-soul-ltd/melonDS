@@ -99,6 +99,9 @@ if (ENABLE_OGLRENDERER)
         ScenePlaces.h
         SunCasters.cpp
         SunCasters.h
+        SurfaceKinds.cpp
+        SurfaceKinds.h
+        DsPicture.h
         GPU3D_Compute.cpp
         GPU3D_TexcacheOpenGL.cpp
         GPU3D_TexcacheOpenGL.h

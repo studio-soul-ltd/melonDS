@@ -71,10 +71,10 @@ public:
     // music fades back in over the same time (a cross-fade: the prologue hands over to the game)
     void stopBgm(float secs);
     // emulator thread: forget every sound effect and cry still queued (playSe / playCry). Only
-    // mix() plays them out, so a window with no sound device (a muted fast test window) keeps every
-    // one since boot; a recording starting there drops them (EmuInstance::audioRecordStart): nobody
-    // heard them, and they'd all play at once on its first frame.
+    // mix() plays them out, so a window with no sound device (a muted fast test window) drops them
+    // every frame (EmuInstance::audioWithoutDevice), unless a recording is playing them.
     void dropEffects();
+    int effectsWaiting();   // how many are queued or playing (tests)
 
     bool enabled = true;
 

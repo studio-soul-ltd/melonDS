@@ -496,6 +496,7 @@ void EmuThread::run()
             if (emuInstance->doAudioSync && !(fastforward || slowmo))
                 emuInstance->audioSync();
             if (fastforward) emuInstance->audioFFCollect();   // Duotone: keep all of it for the time stretch
+            emuInstance->audioWithoutDevice();
             // Duotone: the music is played by the emulator (IronMusic); the SPU asks it whether a
             // channel that starts is the game's music, which is then muted
             if (emuInstance->ironMusicNDS != emuInstance->nds)
