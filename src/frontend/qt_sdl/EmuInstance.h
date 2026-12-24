@@ -19,6 +19,7 @@
 #ifndef EMUINSTANCE_H
 #define EMUINSTANCE_H
 
+#include <QJsonObject>
 #include <SDL2/SDL.h>
 #include <atomic>
 #include <vector>
@@ -323,6 +324,8 @@ private:
     // stretches it.
 public:
     void audioFFCollect();                        // emulator thread, every frame while fast-forwarding
+    void audioWithoutDevice();                    // emulator thread, every frame: with no sound device, the frame's sound is dropped
+    QJsonObject audioState();                     // tests: is there a device, and how much sound waits to be played
 private:
     void audioFFStretch(melonDS::s16* out, int frames);   // audio callback
     void audioFFReset();
