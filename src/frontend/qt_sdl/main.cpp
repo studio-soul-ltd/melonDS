@@ -322,18 +322,14 @@ static void IronPrepareEngineData(const QString& dir)
 // (on OpenGL ES) at 4x the DS resolution (8x drew more pixels than a phone's screen shows, at four
 // times the GPU's cost), no polygon splitting, no VSync; the JIT; no OSD.
 // Changed in game through the feature menu's "Video settings".
-static void AndroidDefaultConfig()
-{
-    QFile f(emuDirectory + "/melonDS.toml");
-    if (f.exists() || !f.open(QIODevice::WriteOnly | QIODevice::Text)) return;
-    f.write("LimitFPS = true\n"
-            "\n[JIT]\nEnable = true\n"
-            "\n[Screen]\nUseGL = false\nVSync = false\nVSyncInterval = 1\n"
-            "\n[3D]\nRenderer = 1\n"
-            "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = false\n"
-            "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
-            "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n");
-}
+static const char* FirstStartSettings =
+    "LimitFPS = true\n"
+    "\n[JIT]\nEnable = true\n"
+    "\n[Screen]\nUseGL = false\nVSync = false\nVSyncInterval = 1\n"
+    "\n[3D]\nRenderer = 1\n"
+    "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = false\n"
+    "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
+    "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n";
 #else
 // First start on a PC (no melonDS.toml and no old melonDS.ini in the config folder: a player's
 // fresh install): Duotone's layout and video as `make controls` sets them (tools/configure_melonds.py):
@@ -342,18 +338,13 @@ static void AndroidDefaultConfig()
 // limiter on, no OSD.
 // (A machine without OpenGL falls back to the software renderer by itself: createScreenPanel.)
 // The window's size: MainWindow (a fresh config has no Geometry).
-static void PCDefaultConfig()
-{
-    if (QFile::exists(emuDirectory + "/melonDS.ini")) return;
-    QFile f(emuDirectory + "/melonDS.toml");
-    if (f.exists() || !f.open(QIODevice::WriteOnly | QIODevice::Text)) return;
-    f.write("LimitFPS = true\nFastForwardFPS = 1000.0\n"
-            "\n[Screen]\nUseGL = true\n"
-            "\n[3D]\nRenderer = 1\n"
-            "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = false\n"
-            "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
-            "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n");
-}
+static const char* FirstStartSettings =
+    "LimitFPS = true\nFastForwardFPS = 1000.0\n"
+    "\n[Screen]\nUseGL = true\n"
+    "\n[3D]\nRenderer = 1\n"
+    "\n[3D.GL]\nScaleFactor = 4\nBetterPolygons = false\n"
+    "\n[Instance0]\n"   // explicit: toml11 can't save values into an implicit table
+    "\n[Instance0.Window0]\nScreenSizing = 4\nScreenSwap = false\nScreenAspectTop = 3\nShowOSD = false\n";
 #endif
 
 #ifdef IRON_RELEASE
@@ -601,12 +592,7 @@ int main(int argc, char** argv)
     SDL_InitSubSystem(SDL_INIT_VIDEO);
     SDL_EnableScreenSaver(); SDL_DisableScreenSaver();
 
-#ifdef __ANDROID__
-    AndroidDefaultConfig();
-#else
-    PCDefaultConfig();
-#endif
-    if (!Config::Load())
+    if (!Config::Load(FirstStartSettings))
         QMessageBox::critical(nullptr,
                               "melonDS",
                               "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");

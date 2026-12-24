@@ -170,6 +170,7 @@ set(SOURCES_QT_SDL
     CheatImportDialog.cpp
     CheatsDialog.cpp
     Config.cpp
+    SettingsFile.cpp
     DateTimeDialog.cpp
     EmuSettingsDialog.cpp
     PowerManagement/PowerManagementDialog.cpp
@@ -585,6 +586,17 @@ if (NOT ANDROID)
     target_compile_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread)
     target_link_libraries(duotone-paintrecord-tests-tsan PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+
+    # The settings (Config.h): the file and several threads at once; plain and under ThreadSanitizer
+    # (Duotone: make emulator-config-test). Config.cpp sees the app's headers, so its include folders.
+    foreach (config_test duotone-config-tests duotone-config-tests-tsan)
+        add_executable(${config_test} EXCLUDE_FROM_ALL tests/ConfigTests.cpp Config.cpp SettingsFile.cpp)
+        target_include_directories(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,INCLUDE_DIRECTORIES>)
+        target_compile_definitions(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
+        target_link_libraries(${config_test} PRIVATE ${QT_LINK_LIBS})
+    endforeach()
+    target_compile_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread)
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),
