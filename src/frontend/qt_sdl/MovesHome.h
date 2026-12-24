@@ -21,6 +21,7 @@
 
 #include <QJsonValue>
 #include <QString>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -71,8 +72,8 @@ class MovesHome
 {
 public:
     MovesHome() = default;
-    MovesHome(PartyHome h) : home(h) {}
-    MovesHome(StoredHome h) : home(h) {}
+    MovesHome(PartyHome h) : home(h) {}   // (two numbers: a copy is as cheap as a move)
+    MovesHome(StoredHome h) : home(std::move(h)) {}   // (it holds the record's bytes)
 
     // the Pokemon as its home holds it now (false: gone, or not a Pokemon)
     bool read(const MovesWhere& w, MovesMon& m) { return std::visit([&](auto& h) { return h.read(w, m); }, home); }
