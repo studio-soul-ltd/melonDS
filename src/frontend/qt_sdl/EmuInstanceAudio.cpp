@@ -297,6 +297,7 @@ void EmuInstance::audioFFCollect()
     std::vector<s16> buf(avail * 2);
     int got = nds->SPU.ReadOutput(buf.data(), avail);
     if (got <= 0) return;
+    if (!audioDevice) return;   // nobody plays it (audioFFStretch runs in the device's callback): kept, it grew by 6 KB a frame for good
     std::lock_guard<std::mutex> lock(ffLock);
     size_t old = ffIn.size();
     ffIn.resize(old + got * 2);
