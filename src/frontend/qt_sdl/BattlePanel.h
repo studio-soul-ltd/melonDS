@@ -465,6 +465,7 @@ private:
     enum class Side { None = 0, Bag = 1, Mon = 2, Outside = 3 };
     Side sidePanel = Side::None;
     BattleSide* sideFrom = nullptr;      // the Outside panel's content (else none)
+    bool sideByItself = false;           // it opened by itself (sideCameUp), not by the player: guarded (MessageTaps.h)
     bool sideUp() const { return sidePanel != Side::None; }
     int sideCat = -1, sidePage = 0, sideItem = -1, sideMon = -1, sideCursor = -1;
     int sideUseItem = 0;                 // an item picked that goes on a party member: the Pokemon panel asks which
@@ -494,7 +495,9 @@ private:
     bool driveHidden = false;            // the game's Bag / party screen is being driven underneath (our panel stays)
     void paintSidePanel(QPainter& p, const Dock& d);
     void sideAction(int id);
-    void sideOpen(Side which, BattleSide* from = nullptr);   // from: Outside's content
+    void sideOpen(Side which);           // the player opens it
+    void sideCameUp(Side which, BattleSide* from = nullptr);   // it opens by itself: a replacement, an outside one (from: its content)
+    void sideStart(Side which, BattleSide* from, bool byItself);   // (what both do)
     bool sideFits() const { return host.game().inBattle && !battleUpright && !gameScreenUp(); }   // (showsSide)
     void sideOutside(const State& s);    // runGame: open / close the outside panels (BattleSide.h)
     void runDrive(EmuInstance* inst, melonDS::NDS* nds, const State& s);

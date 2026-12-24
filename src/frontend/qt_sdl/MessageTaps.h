@@ -8,8 +8,8 @@
     knows such a tap: the shell has it (AppShellHost::messageTaps), whoever takes a tap as A for a
     message says so (tapped), and a tap nothing takes goes on from there (tappedOn). A guarded panel
     says when it comes up (cameUp) and asks meantForMessage() before it acts on a tap. Guarded: the
-    battle's action menu and side panels, and the App screens with comesAfterMessages(); what comes
-    up by itself and isn't guarded is listed in that page.
+    battle's action menu, its side panels that open by themselves, and the App screens with
+    comesAfterMessages(); what comes up by itself and isn't guarded is listed in that page.
 
     A panel is guarded from any tap in its first moment, however long ago the message was tapped:
     nobody has seen it yet. The action menu is asked otherwise (meantForMessageOnMenu): Fight is

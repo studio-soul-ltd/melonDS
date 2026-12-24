@@ -1383,7 +1383,7 @@ void BattlePanel::sideOutside(const State& s)
     if (s.inBattle && sideFits())
         for (BattleSide* side : sides)
             if (side->wantsSide()) { want = side; break; }
-    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; host.messageTaps().cameUp(); sideOpen(Side::Outside, want); }
+    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; sideCameUp(Side::Outside, want); }
     else if (!want && sidePanel == Side::Outside) { sidePanel = Side::None; sideFrom = nullptr; host.redraw(); }
 }
 

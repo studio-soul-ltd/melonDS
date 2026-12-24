@@ -2879,8 +2879,17 @@ constexpr int SidePageItems = 12;    // items on a page of the Bag panel (4 x 3)
 bool IsSideItem(int id) { return id >= SideItem && id < SideItem + SideItemIds; }
 }
 
-void BattlePanel::sideOpen(Side which, BattleSide* from)
+void BattlePanel::sideOpen(Side which) { sideStart(which, nullptr, false); }
+
+void BattlePanel::sideCameUp(Side which, BattleSide* from)
 {
+    host.messageTaps().cameUp();
+    sideStart(which, from, true);
+}
+
+void BattlePanel::sideStart(Side which, BattleSide* from, bool byItself)
+{
+    sideByItself = byItself;
     sidePanel = which;
     sideFrom = from;
     sideCat = -1;
@@ -3515,7 +3524,7 @@ void BattlePanel::directState(NDS* nds, State& s)
             s.partyFlags[i] = Rd8(nds, mb + Dirc::OffReplOk + i) ? 1 : 0;
             if (std::find(dirc.replPicks.begin(), dirc.replPicks.end(), i) != dirc.replPicks.end()) s.partyFlags[i] = 4;
         }
-        if (!replOpened && !battleUpright) { replOpened = true; host.messageTaps().cameUp(); sideOpen(Side::Mon); }
+        if (!replOpened && !battleUpright) { replOpened = true; sideCameUp(Side::Mon); }
         return;
     }
     if (s.screen != HandlerMain) return;
@@ -4168,7 +4177,9 @@ void BattlePanel::partsToWindow()
 // Moved out of AppShell::click (Refactor 6b step 4).
 bool BattlePanel::pressSidePanel(int x, int y)
 {
-    if (host.messageTaps().meantForMessage()) return true;   // (it opened by itself under a finger still on the last message)
+    // (it opened by itself under a finger still on the last message; one the player opened answers at
+    // once: the action menu before it started the guard too)
+    if (sideByItself && host.messageTaps().meantForMessage()) return true;
     const auto hits = sideHits();   // (from the window's size: never the last paint's)
     for (const auto& [r, id] : hits)
         if (id >= 0 && r.contains(x, y)) { sideAction(id); return true; }
