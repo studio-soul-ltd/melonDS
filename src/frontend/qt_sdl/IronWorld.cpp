@@ -1,0 +1,252 @@
+/*
+    Duotone: the world effects (IronWorld.h).
+*/
+#include "IronWorld.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+
+#include <QDate>
+#include <QJsonArray>
+
+#include "DsRam.h"
+#include "GPU.h"
+#include "IRONEFFX_reader.h"
+#include "NDS.h"
+#include "NDSCart.h"
+#include "PokeSprite.h"
+
+namespace Effx = IronMailbox::Effx;
+using namespace melonDS;
+using namespace WorldLooks;
+
+namespace
+{
+constexpr u32 ViewSince = 3;            // the mailbox's first version with the camera
+constexpr int CheckEvery = 60;          // frames between looks at the files' times
+constexpr float EaseIn = 0.05f;         // of the way to a new look, a frame (about a second)
+constexpr float ShadowsUp = 0.1f;       // shadows this dark have taken the place of the game's painted ones
+constexpr int GoneFrames = 20;          // no picture of the map for this long: the next look is there at once
+constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp)
+constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
+constexpr int GridValue = Slots - 1;    // the tests' grid: the last slot's x
+
+// the core copies the camera from the mailbox as one block
+static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Eye)
+              && Effx::OffCamUp - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Up)
+              && Effx::OffCamTarget - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Target),
+              "GPU3D::SceneCamera is the IRONEFFX mailbox's viewFrames .. camTarget");
+static_assert(Slots == melonDS::WorldLook::MaxValues, "WorldLooks' slots are the pass's");
+}
+
+void IronWorld::readFiles(const std::string& dir)
+{
+    const std::string helpers = dir + "/include/duo.glsl", shader = dir + "/world_look.glsl", data = dir + "/world_look.json";
+    if (!files.changed({helpers, shader, data})) return;
+    const std::string before = why;
+    why.clear();
+    source.clear();
+    toldRenderer = nullptr;
+    std::string a, b, json;
+    if (!WatchedFiles::Read(helpers, a) || !WatchedFiles::Read(shader, b) || !WatchedFiles::Read(data, json))
+        why = "can't read the world look's files in " + dir;
+    else if (const std::string wrong = looks.load(json); !wrong.empty()) why = "world_look.json: " + wrong;
+    else source = Defines() + "#define duo_grid duo_values[" + std::to_string(GridValue) + "].x\n" + a + "\n#line 1 1\n" + b + "\n";
+    if (why.empty()) return;
+    files.refused();
+    if (why != before) std::fprintf(stderr, "Duotone: world effects: %s\n", why.c_str());
+}
+
+// Each zone's kind, from the ROM (docs/MAP_STUDIO.md): the zone headers (a/0/1/2 file 0, 48 bytes a
+// zone): field 1 the area, field 15 bits 5-9 the battle field (9 = a room); the areas (a/0/1/3, 10
+// bytes each): +6 1 = outdoors.
+void IronWorld::readZones(NDS* nds)
+{
+    auto* cart = nds->NDSCartSlot.GetCart();
+    const u8* rom = cart ? cart->GetROM() : nullptr;
+    if (rom == zonesOf) return;
+    zonesOf = rom;
+    kinds.clear();
+    if (!rom) return;
+    u32 areasLen = 0, narcLen = 0, len = 0;
+    const u8* areas = PokeSprite::RomFile(rom, cart->GetROMLength(), "a/0/1/3", areasLen);
+    const u8* narc = PokeSprite::RomFile(rom, cart->GetROMLength(), "a/0/1/2", narcLen);
+    const u8* zones = narc ? PokeSprite::NarcMemberAt(narc, narcLen, 0, len) : nullptr;
+    if (!areas || !zones) return;
+    for (u32 z = 0; z + 48 <= len; z += 48)
+    {
+        const u32 area = zones[z + 2] | zones[z + 3] << 8;
+        const u32 battleField = (zones[z + 30] | zones[z + 31] << 8) >> 5 & 31;
+        const bool outdoors = area * 10 + 6 < areasLen && areas[area * 10 + 6] == 1;
+        kinds.push_back(outdoors ? Outdoors : battleField == 9 ? Indoors : Cave);
+    }
+}
+
+int IronWorld::minuteNow(NDS* nds) const
+{
+    if (askedMinute >= 0) return askedMinute;
+    int year, month, day, hour, minute, second;
+    nds->RTC.GetDateTime(year, month, day, hour, minute, second);
+    return hour * 60 + minute;
+}
+
+// The DS's date, as the calendar's count of days.
+long long IronWorld::dayNow(NDS* nds) const
+{
+    if (askedDay >= 0) return askedDay;
+    int year, month, day, hour, minute, second;
+    nds->RTC.GetDateTime(year, month, day, hour, minute, second);
+    return std::max(0LL, (long long)QDate(year, month, day).toJulianDay());   // (a date there isn't: 0)
+}
+
+// The part of the day in each hour, this season.
+std::array<int, 24> IronWorld::hoursNow(NDS* nds, Season season)
+{
+    std::array<int, 24> hours;
+    for (int h = 0; h < 24; h++) hours[h] = Rd8(nds, HoursTable + season * 24 + h);
+    return hours;
+}
+
+void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox, u32 playerState)
+{
+    Renderer3D& renderer = nds->GPU.GetRenderer3D();
+    now = Now();
+    now.did = renderer.GetWorldStatus();
+    const Strength strong = strengthNow();
+    // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
+    // there again a frame after it's on
+    if (strong == Off || !renderer.HasWorldPass())
+    {
+        nds->GPU.GPU3D.IronCameraAddr = 0;
+        nds->GPU.GPU3D.IronKeepSent = false;
+        renderer.SetWorldLook({});
+        checkIn = 0;
+        toldRenderer = nullptr;
+        shownKind = -1;
+        return;
+    }
+    if (!shaderDir.empty() && --checkIn <= 0)
+    {
+        checkIn = CheckEvery;
+        readFiles(shaderDir);
+    }
+    readZones(nds);
+
+    if (&renderer != toldRenderer)   // (a new shader, or the renderer was replaced: a settings change)
+    {
+        renderer.SetWorldShader(source);
+        toldRenderer = &renderer;
+    }
+    sinceDrawn = now.did.Drawn ? 0 : sinceDrawn + 1;
+    pictures += now.did.Drawn;
+
+    now.camera = effectsMailbox && Rd32(nds, effectsMailbox + Effx::OffVersion) >= ViewSince;
+    nds->GPU.GPU3D.IronCameraAddr = now.camera ? effectsMailbox + Effx::OffViewFrames : 0;
+
+    melonDS::WorldLook look;
+    if (now.camera && !source.empty() && InMainRam(playerState))
+    {
+        now.looked = true;
+        now.zone = Rd16(nds, playerState);
+        now.kind = now.zone < int(kinds.size()) ? kinds[now.zone] : Indoors;
+        now.weather = askedWeather >= 0 ? Weather(askedWeather) : OfField(Rd16(nds, effectsMailbox + Effx::OffWeather));
+        const Season season = Season(Rd8(nds, GameRam::GameDataOf(playerState) + SeasonAt) & 3);
+        const std::array<int, 24> hours = hoursNow(nds, season);
+        PartWeights parts {};
+        if (askedPart >= 0) parts[askedPart] = 1;
+        else parts = PartsAt(hours, minuteNow(nds));
+        now.part = int(std::max_element(parts.begin(), parts.end()) - parts.begin());
+        for (int i = 0; i < 3; i++) now.target[i] = s32(Rd32(nds, effectsMailbox + Effx::OffCamTarget + 4 * i)) / 4096.0f;
+        now.season = askedSeason >= 0 ? Season(askedSeason) : season;
+        const std::optional<DayClouds> clouds = looks.cloudsOf(now.season, dayNow(nds));
+        now.cloudless = clouds && clouds->clear;
+        easeTo(looks.at(now.kind, now.zone, parts, now.weather, strong, clouds));
+
+        look.On = grid || shown != Neutral();
+        look.Glow = Glows(shown);
+        const Sky sky = SkyAt(hours, minuteNow(nds));
+        look.Sun = sky.up * std::min(Get(shown, "sun", "dark") / ShadowsUp, 1.0f);
+        look.SunFall[0] = sky.side * Get(shown, "sun", "long");
+        look.SunFall[1] = Get(shown, "sun", "south");
+        look.NumValues = Slots;
+        for (int s = 0; s < Slots; s++)
+            for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
+        for (const Param& p : Params())
+            for (int i = p.at; p.rate && i < p.at + p.size; i++)
+                look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] / 60.0f;
+        look.Values[GridValue][0] = grid ? 1 : 0;
+    }
+    now.on = look.On;
+    now.sun = look.Sun;
+    for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
+    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
+    renderer.SetWorldTimed(timed);
+    renderer.SetWorldLook(look);
+}
+
+// The look on its way to `wanted`: there at once through a door, or after a while without the map.
+void IronWorld::easeTo(const Values& wanted)
+{
+    const bool atOnce = now.kind != shownKind || sinceDrawn > GoneFrames;
+    shownKind = now.kind;
+    if (atOnce) shown = wanted;
+    else Ease(shown, wanted, EaseIn);
+}
+
+QJsonObject IronWorld::state() const
+{
+    QJsonObject st {{"strength", int(strengthNow())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
+                    {"pictures", pictures}, {"gpu_ms", now.did.GpuMs},
+                    {"sun_cpu_ms", now.did.SunCpuMs}, {"sun_cpu_most_ms", now.did.SunCpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
+    if (!now.looked) return st;
+    st["zone"] = now.zone;
+    st["kind"] = Name(now.kind);
+    st["area"] = QString::fromStdString(looks.areaName(now.zone));
+    st["part"] = Name(Part(now.part));
+    st["weather"] = Name(now.weather);
+    st["season"] = Name(now.season);
+    st["cloudless"] = now.cloudless;
+    st["sun"] = QJsonObject {{"up", now.sun}, {"fall", QJsonArray {now.fall[0], now.fall[1]}}, {"casters", now.did.Casters}, {"painted", now.did.Painted}};
+    st["target"] = QJsonArray {now.target[0], now.target[1], now.target[2]};
+    QJsonObject numbers;
+    for (const Param& p : Params())
+    {
+        QJsonArray v;
+        for (int i = 0; i < p.size; i++) v.append(shown[p.slot][p.at + i]);
+        numbers[QString(p.group) + "." + p.key] = p.size == 1 ? v[0] : QJsonValue(v);
+    }
+    st["look"] = numbers;
+    return st;
+}
+
+std::string IronWorld::set(const QJsonObject& how)
+{
+    auto named = [&](const char* key, int count, auto name, int& to) -> bool {
+        if (!how.contains(key)) return true;
+        const QString asked = how[key].toString();
+        to = -1;
+        for (int i = 0; i < count; i++) if (asked == name(i)) to = i;
+        return to >= 0 || asked.isEmpty();
+    };
+    if (how.contains("strength"))
+    {
+        const int s = how["strength"].toInt(-1);
+        if (s < Off || s > Strong) return "strength: 0 off, 1 subtle, 2 strong";
+        strength = Strength(s);
+    }
+    if (!named("weather", Weathers, [](int i) { return Name(Weather(i)); }, askedWeather)) return "no such weather";
+    if (!named("part", Parts, [](int i) { return Name(Part(i)); }, askedPart)) return "no such part of the day";
+    if (!named("season", Seasons, [](int i) { return Name(Season(i)); }, askedSeason)) return "no such season";
+    if (how.contains("day"))
+    {
+        const QString asked = how["day"].toString();
+        const QDate day = QDate::fromString(asked, Qt::ISODate);
+        if (!asked.isEmpty() && !day.isValid()) return "day: a date (2026-07-14), or \"\"";
+        askedDay = asked.isEmpty() ? -1 : day.toJulianDay();
+    }
+    if (how.contains("minute")) askedMinute = std::min(how["minute"].toInt(-1), 24 * 60 - 1);
+    if (how.contains("grid")) grid = how["grid"].toBool();
+    return "";
+}

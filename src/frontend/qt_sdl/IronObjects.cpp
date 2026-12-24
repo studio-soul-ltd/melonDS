@@ -4,9 +4,6 @@
 #include "IronObjects.h"
 
 #include <cstdio>
-#include <fstream>
-#include <sstream>
-#include <sys/stat.h>
 
 #include "DsRam.h"
 #include "GPU.h"
@@ -43,27 +40,11 @@ u64 TranslucentIds()
     return ids;
 }
 
-long long MTime(const std::string& path)
+std::vector<std::string> Files(const std::string& dir)
 {
-    struct stat st;
-    return stat(path.c_str(), &st) == 0 ? (long long)st.st_mtime : 0;
-}
-
-bool ReadFile(const std::string& path, std::string& out)
-{
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::stringstream s;
-    s << f.rdbuf();
-    out = s.str();
-    return true;
-}
-
-long long FilesStamp(const std::string& dir)
-{
-    long long s = MTime(dir + "/include/duo.glsl");
-    for (const Hook& h : Hooks) s = s * 31 + MTime(dir + "/" + h.file);
-    return s;
+    std::vector<std::string> files {dir + "/include/duo.glsl"};
+    for (const Hook& h : Hooks) files.push_back(dir + "/" + h.file);
+    return files;
 }
 
 // The host's part of the shared interface for melonDS's object stage (shaders/README.md "Object
@@ -79,7 +60,7 @@ long long FilesStamp(const std::string& dir)
 std::string Build(const std::string& dir, std::string& why)
 {
     std::string include;
-    if (!ReadFile(dir + "/include/duo.glsl", include)) { why = "can't read " + dir + "/include/duo.glsl"; return ""; }
+    if (!WatchedFiles::Read(dir + "/include/duo.glsl", include)) { why = "can't read " + dir + "/include/duo.glsl"; return ""; }
     std::string s = R"(
 #define DUO_STAGE_OBJECT 1
 #define DUO_HOST_MELONDS 1
@@ -118,7 +99,7 @@ vec4 duo_texel_at(vec2 uv) {
     for (const Hook& h : Hooks)
     {
         std::string text;
-        if (!ReadFile(dir + "/" + h.file, text)) { why = std::string("can't read ") + dir + "/" + h.file; return ""; }
+        if (!WatchedFiles::Read(dir + "/" + h.file, text)) { why = std::string("can't read ") + dir + "/" + h.file; return ""; }
         char head[96];
         std::snprintf(head, sizeof head, "\n#define duo_object %s\n#line 1 %d\n", h.name, source++);
         s += head;
@@ -221,14 +202,14 @@ void IronObjects::frame(melonDS::NDS* nds, const std::string& shaderDir)
     if (!shaderDir.empty() && --checkIn <= 0)
     {
         checkIn = CheckEvery;
-        const long long now = FilesStamp(shaderDir);
-        if (now != stamp)
+        if (files.changed(Files(shaderDir)))
         {
-            stamp = now;
+            const std::string before = why;
             why.clear();
             source = Build(shaderDir, why);
             toldRenderer = nullptr;
-            if (!why.empty()) std::fprintf(stderr, "Duotone: object hooks: %s\n", why.c_str());
+            if (!why.empty()) files.refused();
+            if (!why.empty() && why != before) std::fprintf(stderr, "Duotone: object hooks: %s\n", why.c_str());
         }
     }
     melonDS::Renderer3D& renderer = nds->GPU.GetRenderer3D();

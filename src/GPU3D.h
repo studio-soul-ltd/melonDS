@@ -22,6 +22,7 @@
 #include <array>
 #include <string>
 #include <memory>
+#include <vector>
 
 #include "Savestate.h"
 #include "FIFO.h"
@@ -363,9 +364,83 @@ public:
         return IronHistoryCount ? IronHistory[(IronHistoryNext + IronHistoryLength - 1) % IronHistoryLength] : IronFrameStats {};
     }
 
+    // Duotone (the world pass, GPU3D_OpenGL_World.h): the camera of the picture being drawn. The
+    // game writes a SceneCamera in its memory while it draws its map (Duotone's IRONEFFX mailbox);
+    // IronCameraAddr is where (0: nowhere, set by the frontend), and it is copied at each buffer
+    // swap, with the projection the picture's first polygon in perspective was drawn with: so the
+    // two always belong to the polygons being rendered. IronScene.Ours = the game drew its map
+    // since the swap before (Count moved): a battle's, a menu's 3D is not. Not in savestates: the
+    // first swap after a load, or with a new IronCameraAddr, has no count before it to have moved
+    // from, so it is never Ours.
+    struct SceneCamera
+    {
+        u32 Count;                      // moves with every map the game draws
+        s32 Eye[3], Up[3], Target[3];   // fx32 (4096 a world unit; 16 units a tile)
+    };
+    struct Scene
+    {
+        bool Ours = false;
+        u32 CameraAddr = 0;             // where Camera was read (IronCameraAddr then; 0: it wasn't)
+        SceneCamera Camera {};
+        s32 Projection[16] {};          // as ProjMatrix (row vectors)
+        bool WBuffer = false;           // the depth buffer holds W, not Z
+    };
+    u32 IronCameraAddr = 0;
+    Scene IronScene {};
+    void IronLatchScene() noexcept;             // (VBlank's swap)
+    s32 IronFirstProjection[16] {};             // this frame's so far
+    bool IronFirstProjectionSeen = false;
+
+    // Duotone (the sun's shadows, SunCasters.h): every polygon the game sent in perspective for the
+    // picture being drawn, whole: before the DS drops what is turned away or out of view, and cuts
+    // what is partly in it. The game sends the blocks of its map round the player and leaves that to
+    // the DS, so these hold what stands beyond the picture's edges too. Kept only while
+    // IronKeepSent (set by the frontend); as IronScene, theirs is the picture of the last swap.
+    struct SentPolygon
+    {
+        u32 Attr, TexParam, TexPalette;
+        u32 NumVertices;                // 3 or 4
+        s32 Position[4][4];             // clip coordinates
+        s16 TexCoords[4][2];
+    };
+    bool IronKeepSent = false;
+    std::vector<SentPolygon> IronSent;
+    std::vector<SentPolygon> IronSending;       // this frame's so far
+    bool IronSendingWhole = false;              // ... kept from the frame's start: half a list is never IronSent
+    void IronKeepPolygon() noexcept;            // (SubmitPolygon)
+
     u32 FlushRequest = 0;
     u32 FlushAttributes = 0;
     u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
+};
+
+// Duotone: how the world pass draws the game's map (GPU3D_OpenGL_World.h): what the frontend hands the
+// renderer each frame. `Values` are the shader's own numbers, in vec4s, named by the frontend's part
+// of the shader (the renderer only passes them on); the rest switches the pass's stages.
+struct WorldLook
+{
+    static constexpr int MaxValues = 24;
+    bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
+    bool Glow = false;          // the glow stage (the bright parts, blurred) runs
+    // the sun's shadows (GPU3D_OpenGL_Sun.h); needs GPU3D::IronKeepSent
+    float Sun = 0;              // how far they are up, 0..1: 0 the stage doesn't run, and the game's
+                                // painted shadows fade away as they come
+    float SunFall[2] {};        // where a shadow falls: east and south of its caster, a unit of height
+    int NumValues = 0;
+    float Values[MaxValues][4] {};
+};
+
+// ... and what the renderer says back (control state, tests).
+struct WorldStatus
+{
+    bool Drawn = false;         // the last picture went through the pass
+    float GpuMs = -1;           // its GPU time, the mean of the last second's pictures (-1: not measured: not asked for, or a card without a timer)
+    float SunCpuMs = -1;        // the processor's time for the sun's shadows, as GpuMs
+    float SunCpuMostMs = -1;    // ... and the most of any one of those pictures
+    float GpuLastMs = -1, SunCpuLastMs = -1;    // the newest picture's alone, once it is known
+    int Casters = 0;            // the sun's shadows: triangles standing in the light (0: no sun)
+    int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
+    std::string Error;          // why the shader isn't used ("" = fine)
 };
 
 class Renderer3D
@@ -402,6 +477,12 @@ public:
     virtual void SetObjectHooks(const std::string& glsl, u64 translucentIds) {}
     virtual void SetObjectFrame(float seconds, bool on) {}
     virtual std::string ObjectHooksError() const { return ""; }
+    // Duotone: the world pass (GPU3D_OpenGL_World.h). Only the GL renderer has it.
+    virtual bool HasWorldPass() const { return false; }
+    virtual void SetWorldShader(const std::string& glsl) {}
+    virtual void SetWorldLook(const WorldLook& look) {}
+    virtual void SetWorldTimed(bool on) {}      // WorldStatus: GpuMs, SunCpuMs
+    virtual WorldStatus GetWorldStatus() const { return {}; }
 
 protected:
     Renderer3D(bool Accelerated);

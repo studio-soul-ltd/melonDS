@@ -11,6 +11,7 @@
 #include <QPainterPath>
 
 #include "Config.h"
+#include "EffectsStepDown.h"
 #include "MenuGadgets.h"
 #include "IronEngine.h"
 #include "IronStick.h"
@@ -37,7 +38,7 @@ int SettingsPage::rowCount() const
     // (or IRON_PHONE_LAYOUT) + the on-screen stick's two rows (TouchControls)
     if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : 0);
     if (tabNow == 2) return IronEngine::DevSwitches() ? GameEngineRow + 1 : GamePickLessonRow + 1;   // (Engine 12: the engine row is a developer's)
-    return FxRow + 4;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners
+    return WorldRow + 1;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners, world effects
 }
 
 bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
@@ -214,6 +215,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Animated selection", cfg.GetBool("Duotone.AnimatedSelection") ? "On" : "Off", true, -1});
         rows.push_back({"Selection colour", cfg.GetBool("Duotone.SelectionClassic") ? "Classic steel blue" : "My character", true, -1});
         rows.push_back({"Duotone place banners", cfg.GetBool("Duotone.PlaceBanners") ? "On" : "Off", true, -1});
+        rows.push_back({"World effects", WorldNames[gl ? EffectsStepDown::Now(cfg) : WorldLooks::Off], gl, -1});
     }
     else if (tabNow == 4)
     {
@@ -296,6 +298,8 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rh = std::min(int(unit * 2.6), body.height() / std::max(5, n) - unit / 3);
     }
     for (QRect& r : hits.rows) r = QRect();
+    hits.values.clear();
+    for (const Row& row : rows) hits.values.append(row.value);
     if (cursorNow > n) cursorNow = n;
     for (int i = 0; i < n && i < int(rows.size()) && i < MaxRows; i++)
     {
@@ -363,7 +367,7 @@ QJsonObject SettingsPage::state() const
     QJsonArray at;
     for (int i = 0; i < std::min(rowCount(), MaxRows); i++) at.append(MenuGadgets::RectJson(hits.rows[i]));
     return QJsonObject{{"open", openNow}, {"tab", tabNow}, {"cursor", cursorNow}, {"rows", rowCount()}, {"credits", creditsShown()},
-                       {"rows_at", at}, {"close", MenuGadgets::RectJson(hits.close)}};
+                       {"rows_at", at}, {"values", QJsonArray::fromStringList(hits.values)}, {"close", MenuGadgets::RectJson(hits.close)}};
 }
 
 QString SettingsPage::act(const QJsonObject& args)

@@ -22,6 +22,7 @@
 #define IRONFX_H
 
 #include <string>
+#include <vector>
 
 #include "types.h"
 
@@ -112,10 +113,11 @@ constexpr float FlashAt = 0.3f;   // the progress where the burst peaks (the for
 // Uniforms set by the host: ScreenTex (unit 0), duo_time, duo_resolution, duo_scene_size,
 // duo_progress, duo_focus, duo_color, duo_strength, duo_effect, duo_spots[4], duo_spot_info[4].
 // One program holds every effect (each file's duo_post renamed); duo_effect picks one. Returns "" (and the reason in
-// `error`) when the files can't be read. `stamp` = the files' modification times (rebuild when
-// it changes).
-std::string BuildFragment(bool es, const char* varying, std::string& error, long long* stamp = nullptr);
-long long FilesStamp();
+// `error`) when the files can't be read.
+std::string BuildFragment(bool es, const char* varying, std::string& error);
+// The files it is made of (none: no shader folder yet), for the host's WatchedFiles: build again
+// when they have changed.
+std::vector<std::string> ShaderFiles();
 // a compile / link error: printed once and kept for the debug report
 void ReportError(const std::string& what);
 }

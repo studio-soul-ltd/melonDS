@@ -4,6 +4,7 @@
 
 #include "AndroidGLView.h"
 #include "IronFx.h"
+#include "WatchedFiles.h"
 #include "DeviceInfo.h"
 
 #include <QCoreApplication>
@@ -169,19 +170,17 @@ private:
     // Duotone: the screen effect's program (IronFx.h), built on first use and again when the
     // shader files change (checked every ~30 frames while an effect runs)
     QOpenGLShaderProgram fxProg;
-    long long fxStamp = -1;
+    WatchedFiles fxFiles;
     int fxPoll = 0;
     bool fxOk = false;
     bool fxReady()
     {
         if (fxOk && --fxPoll > 0) return true;
         fxPoll = 30;
-        long long stamp = IronFx::FilesStamp();
-        if (stamp == fxStamp) return fxOk;
-        fxStamp = stamp;
+        if (!fxFiles.changed(IronFx::ShaderFiles())) return fxOk;
         std::string error;
         std::string fs = IronFx::BuildFragment(true, "vUV", error);
-        if (fs.empty()) { IronFx::ReportError(error); return fxOk; }
+        if (fs.empty()) { fxFiles.refused(); IronFx::ReportError(error); return fxOk; }
         fxProg.removeAllShaders();
         bool ok = fxProg.addShaderFromSourceCode(QOpenGLShader::Vertex, kVS)
                   && fxProg.addShaderFromSourceCode(QOpenGLShader::Fragment, QByteArray::fromStdString(fs));

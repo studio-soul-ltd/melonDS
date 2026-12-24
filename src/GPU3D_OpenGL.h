@@ -20,6 +20,7 @@
 
 #ifdef OGLRENDERER_ENABLED
 #include "GPU3D.h"
+#include "GPU3D_OpenGL_World.h"
 #include "GPU_OpenGL.h"
 #include "OpenGLSupport.h"
 
@@ -49,6 +50,13 @@ public:
     void SetObjectHooks(const std::string& glsl, u64 translucentIds) override;
     void SetObjectFrame(float seconds, bool on) override { ObjectsSeconds = seconds; ObjectsOn = on; }
     std::string ObjectHooksError() const override { return ObjectsError; }
+
+    // Duotone: the world pass (GPU3D_OpenGL_World.h). Emulator thread only, as the hooks above.
+    bool HasWorldPass() const override { return true; }
+    void SetWorldShader(const std::string& glsl) override { World.SetShader(glsl); }
+    void SetWorldLook(const WorldLook& look) override { World.SetLook(look); }
+    void SetWorldTimed(bool on) override { World.SetTimed(on); }
+    WorldStatus GetWorldStatus() const override { return World.Status(); }
 
     ~GLRenderer() override;
     void Reset(GPU& gpu) override;
@@ -83,6 +91,10 @@ private:
     struct RendererPolygon
     {
         Polygon* PolyData;
+        // (Duotone: a picture with a shadow painted round something solid is drawn as two: the solid
+        // part, and the rest, fainter or not at all)
+        enum { Whole, SolidOnly, SeeThroughOnly } Parts;
+        u32 Alpha;          // (Duotone: Attr's, or less: a painted shadow under the world pass's sun)
 
         u32 NumIndices;
         u32 IndicesOffset;
@@ -111,13 +123,14 @@ private:
     GLint DuoTimeLoc[16] {}, DuoOnLoc[16] {};
     void UseRenderShader(u32 flags);
     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
-    u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 vtxattr, const u32 texRect[2], u32* vptr) const;
+    u32* SetupVertex(const Polygon* poly, int vid, const Vertex* vtx, u32 alpha, u32 vtxattr, const u32 texRect[2], u32* vptr) const;
     static void TexRect(const Polygon* poly, u32 out[2]);
     void BuildPolygons(RendererPolygon* polygons, int npolys);
     int RenderSinglePolygon(int i) const;
     int RenderPolygonBatch(int i) const;
     int RenderPolygonEdgeBatch(int i) const;
     void RenderSceneChunk(const GPU3D& gpu3d, int y, int h);
+    void CopyForFinalPasses();
 
     enum
     {
@@ -204,6 +217,8 @@ private:
     // (a feedback loop: undefined in GL, and macOS / Android drivers read nothing useful,
     // so no DS fog was drawn at all)
     GLuint FinalPassFramebuffer {}, DepthCopyTex {}, AttrCopyTex {};
+    bool FinalCopiesMade = false;   // this picture's copies are made (CopyForFinalPasses)
+    GLWorldPass World;              // the effects on the game's map
     u32 Framebuffer[256*192] {};
 };
 }
