@@ -266,7 +266,7 @@ bool untilMet(const Op& op, const QJsonObject& st, NDS* nds)
     const bool free = field && !battle && !st["battle_loaded"].toBool() && st.contains("zone")
         && st["dialogue"].toString().isEmpty() && nds->GPU.GPU2D_A.MasterBrightness == 0 && nds->GPU.GPU2D_B.MasterBrightness == 0;
     const QString panel = st["panel"].toString();
-    const bool menu = battle && (panel == "actions" || panel == "moves" || panel == "targets" || st["replacement"].toBool());
+    const bool menu = battle && (panel == "actions" || panel == "moves" || panel == "targets" || panel == "give_up" || st["replacement"].toBool());
     const bool message = !st["message"].toString().isEmpty() || !st["dialogue"].toString().isEmpty();
     const QString& w = op.until;
     if (w == "battle") return battle;
