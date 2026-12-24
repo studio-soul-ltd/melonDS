@@ -6,7 +6,8 @@
         glass, snow), solid, or too faint;
       - what casts, and how: a person stood up at their feet, a card down to its foot and no further;
       - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher;
-      - a board over a roof, down to it; not a gate, a bridge or a sign over level ground.
+      - a board over a roof, down to it; not a gate, a bridge or a sign on posts, on level ground or a hill;
+      - all of these close to each limit, on both sides of it.
     A made camera and a few bytes of texture memory: no game, no GPU.
 
         cmake --build <build> --target duotone-suncasters-tests && <build>/duotone-suncasters-tests
@@ -16,6 +17,7 @@
 
     GPL-3.0, like melonDS.
 */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -126,7 +128,7 @@ Paint Asked(const Memory& memory, const Camera& camera, const std::vector<WorldV
 
 struct Pictures : Memory
 {
-    u32 shadow, faint, white, roots, mostlySolid, solidDark, window, card, four, sixteen, snow, tracks;
+    u32 shadow, faint, white, roots, mostlySolid, solidDark, window, card, four, sixteen, snow, tracks, veil, quarter, less;
 
     Pictures()
     {
@@ -147,6 +149,9 @@ struct Pictures : Memory
         sixteen = add(I4, [](int, int) { return u8(0x55); });       // (colour 5 throughout)
         snow = add(A3I5, [&](int x, int y) { return ThroughTexel(x > 2 && x < 5 && y > 2 && y < 5 ? 7 : disc(x, y) ? 4 : 0, White); });
         tracks = add(I8, [](int x, int) { return u8(x == 2 || x == 6 ? Brown : 0); }, true);
+        veil = add(A3I5, [](int, int) { return ThroughTexel(4, White); });
+        quarter = add(I8, [](int x, int) { return u8(x == 2 ? 0 : Brown); }, true);     // (every second texel is looked at: 4 of 16)
+        less = add(I8, [](int x, int y) { return u8(x == 2 && y > 0 ? 0 : Brown); }, true);     // (3 of 16)
         card = add(I8, [&](int x, int y) { return u8(disc(x, y) ? Brown : 0); }, true);
     }
 };
@@ -279,14 +284,34 @@ void sheets()
         check(over(height, m.solidDark) == 12, "a slab" + at + " casts");
         check(over(height, m.window) == 12, "... with a small hole in it too");
     }
-    check(over(10, m.snow) == 12 && over(10, m.tracks) == 12, "the same hung higher casts: a rail, an awning, a crown's layer");
+    check(over(9, m.snow) == 12 && over(9, m.tracks) == 12, "the same hung higher casts: a rail, an awning, a crown's layer");
     check(corners(Ground(64), Upright(), m.tracks, m.solidDark) == 12, "a fence on the ground casts");
     check(corners(Ground(64), Facing(camera), m.tracks, m.solidDark) == 12, "a person on the ground casts");
     check(corners(Raised(Ground(64), 40), Ground(), m.snow, m.solidDark) == 12, "a floor overhead is none it lies on");
     check(corners(slope, Raised(slope, 4), m.snow, m.solidDark) == 6, "snow on a roof casts none");
+    check(over(4, m.veil) == 6, "see-through all over, clear nowhere: it casts none");
+    check(over(4, m.quarter) == 6 && over(4, m.less) == 12, "a quarter of it cut out: it casts none; a little less: it casts");
+    check(corners(Ground(64), Tilted(8, 15, {0, 4, 0}), m.snow, m.solidDark) == 6, "a drift, 15 degrees off the ground's slope, casts none");
+    check(corners(Ground(64), Tilted(8, 25, {0, 4, 0}), m.snow, m.solidDark) == 12, "... 25 degrees off: it casts");
     const std::vector<WorldVec> steep = {{-16, 32, -16}, {-16, 0, 16}, {16, 0, 16}, {16, 32, -16}};
     check(corners(steep, Raised(Ground(8), 18), m.tracks, m.solidDark) == 12, "a level grating out of a steep slope casts");
     check(corners(Raised(Ground(), 1000), Raised(Ground(), 4), m.snow, m.solidDark) == 12, "nothing under it: it casts");
+
+    SunCasters casters;
+    casters.Begin(m, camera.scene);
+    check(casters.Gather({camera.polygon(Raised(Ground(), 4), Solid, m.snow), camera.polygon(Ground(64), 8 << 16, m.solidDark)}, kinds).size() == 6, "over glass it casts");
+    // (a picture that faces this camera is 37 degrees from level: the sheet lies nearly as it does)
+    const WorldVec middle = ScenePlaces(camera.scene).Up * 16;
+    check(corners(Facing(camera), Tilted(4, 27, middle + WorldVec {0, 4, 0}), m.snow, m.solidDark) == 12, "over a person it casts");
+
+    // the next picture has another texture at the same address
+    Pictures next = m;
+    std::fill(next.texels.begin(), next.texels.end(), u8(Brown));
+    const auto cast = [&](const TextureMemory& memory) {
+        casters.Begin(memory, camera.scene);
+        return casters.Gather({camera.polygon(Raised(Ground(), 4), Solid, m.tracks), camera.polygon(Ground(64), Solid, m.solidDark)}, kinds).size();
+    };
+    check(cast(m) == 6 && cast(next) == 12 && cast(m) == 6, "a texture's holes are looked for again in each picture");
 
     // foam on water: the water's own picture is as see-through as the foam
     check(corners(Ground(64), Raised(Ground(), 4), m.snow, m.white) == 12, "over something see-through it casts");
@@ -328,9 +353,25 @@ void boards()
     check(Near(reaches(Ground(64), board(40, 48), m.solidDark), 40), "a gate's beam and a bridge's side: as well");
 
     check(Near(reaches(roof, wide(-100, 100, 40, 60), m.solidDark), 40), "a board out past both ends of the roof stays as it is");
-    check(Near(reaches(roof, wide(-16, 48, 40, 60), m.solidDark), 40), "... and past one end");
+    check(Near(reaches(roof, wide(-16, 48, 40, 60), m.solidDark), 40) && Near(reaches(roof, wide(-48, 16, 40, 60), m.solidDark), 40), "... and past one end, either");
     check(Near(reaches(Tilted(64, 20, {0, 0, 0}), board(50, 110), m.solidDark), 50), "a bridge's side high over a bank: the light under it stays");
     check(Near(reaches(Tilted(64, 17, {0, 0, 0}), board(14, 34), m.solidDark), 14), "a sign on posts on a hill: as well");
+
+    // close to each limit, on both sides of it
+    check(Near(reaches(roof, board(43, 73), m.solidDark), 32) && Near(reaches(roof, board(45, 75), m.solidDark), 45), "11 over the roof it reaches down, 13 over it doesn't");
+    check(Near(reaches(roof, board(42, 53), m.solidDark), 32) && Near(reaches(roof, board(42, 51), m.solidDark), 42), "10 over it: a board 11 tall reaches down, one 9 tall doesn't");
+    check(Near(reaches(Tilted(64, 20, {0, 32, 0}), board(40, 60), m.solidDark), 32), "a roof of 20 degrees: it reaches down");
+    check(Near(reaches(Tilted(64, 10, {0, 32, 0}), board(40, 60), m.solidDark), 40), "ground of 10 degrees: it doesn't");
+    const auto uneven = [&](float by) { return reaches(roof, {{-16, 60, 0}, {-16, 40, 0}, {16, 40 + by, 0}, {16, 60, 0}}, m.solidDark); };
+    check(Near(uneven(0.5f), 31.75f) && Near(uneven(2), 40), "a lower edge off level by a half is level, by 2 it isn't");
+    // (a slab is a floor itself, but by rounding the middle of its lower edge may not be on it: turned about, some aren't)
+    for (int turn = 0; turn < 60; turn += 3)
+    {
+        const float r = turn * 3.14159265f / 180;
+        std::vector<WorldVec> slab = Tilted(16, 50, {0, 0, 0});
+        for (WorldVec& at : slab) at = {at.x * std::cos(r) + at.z * std::sin(r), at.y + 40, at.z * std::cos(r) - at.x * std::sin(r)};
+        check(Near(reaches(Tilted(64, 20, {0, 20, 0}), slab, m.solidDark), slab[1].y), "a slab that lies over a roof isn't stretched to it, turned " + std::to_string(turn));
+    }
 }
 
 bool Lies(const SunFloors& floors, WorldVec at, float height)
@@ -350,6 +391,7 @@ void floors()
     f.Add(roof.data(), 4);
     check(Lies(f, {0, 60, 0}, 32) && Lies(f, {0, 60, 16}, 24), "a roof, as high as it is there");
     check(Lies(f, {0, 31.5f, 0}, 32), "... a little over the place too");
+    check(Lies(f, {0, 30.5f, 0}, 0), "... no more than a little");
     check(Lies(f, {0, 20, 0}, 0), "under the roof: the ground");
     check(Lies(f, {40, 60, 0}, 0) && Lies(f, {-1500, 5, 2900}, 0) && Lies(f, {2999, 5, -2999}, 0), "beside it, and far off: the ground");
     check(!f.Under({3100, 5, 0}), "past the ground's edge: none");
