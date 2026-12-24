@@ -539,6 +539,10 @@ if (NOT ANDROID)
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
     target_include_directories(duotone-pacer-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # a tap meant for the message that has just gone (tests/MessageTapsTests.cpp: MessageTaps.h
+    # alone; Duotone: make emulator-messagetaps-test)
+    add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
+    target_include_directories(duotone-messagetaps-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # the menus' kept pictures (tests/MenuPicturesTests.cpp: MenuPictures.cpp alone, QtGui;
     # Duotone: make emulator-pictures-test)
     add_executable(duotone-pictures-tests EXCLUDE_FROM_ALL tests/MenuPicturesTests.cpp MenuPictures.cpp)
