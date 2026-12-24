@@ -111,6 +111,7 @@ const QColor TypeColors[TypeCount] = {
     QColor(0x50, 0x60, 0xE1), QColor(0x62, 0x4D, 0x4E), QColor(0xEF, 0x70, 0xEF)};
 
 
+inline bool BattleCode(u32 a) { return a >= 0x021998C0 && a < 0x021DB000; }   // an address in overlay 167
 inline bool KnownHandler(u32 h) { return h == HandlerMain || h == HandlerMoves || h == HandlerBag; }
 
 // `rec` = the species field. `loose` (battles on the engine, for pointers PokeCon itself gives):

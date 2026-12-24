@@ -114,7 +114,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
-    const Strength strong = strength;
+    const Strength strong = strengthNow();
     // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
     // there again a frame after it's on
     if (strong == Off || !renderer.HasWorldPass())
@@ -182,6 +182,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     now.sun = look.Sun;
     for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
     nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
+    renderer.SetWorldTimed(timed);
     renderer.SetWorldLook(look);
 }
 
@@ -196,7 +197,7 @@ void IronWorld::easeTo(const Values& wanted)
 
 QJsonObject IronWorld::state() const
 {
-    QJsonObject st {{"strength", int(strength.load())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
+    QJsonObject st {{"strength", int(strengthNow())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
                     {"pictures", pictures}, {"gpu_ms", now.did.GpuMs},
                     {"sun_cpu_ms", now.did.SunCpuMs}, {"sun_cpu_most_ms", now.did.SunCpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;

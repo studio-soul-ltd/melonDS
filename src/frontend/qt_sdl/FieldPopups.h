@@ -40,6 +40,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 #include <QImage>
@@ -90,6 +91,11 @@ public:
     // BoxNoteLine); a second one before the first has gone takes its place. With the setting off,
     // nothing (the game's own "sent to the PC" line stays)
     void boxNote(const QString& title, const QString& line);
+    // ... a note of the app's own, longer up, shown whatever the setting. It waits for the Pocket's to go,
+    // and comes back after one that takes its place
+    void appNote(const QString& title, const QString& line);
+    // Each frame: whether something covers the app's note (a battle, a choice, a menu). Its time stands still then
+    void hideAppNote(bool on);
     // the item card and the Pocket Dimension's note (drawn under the menus, over the map)
     // returns the item card's rect (empty: none), for TextUI's taps
     QRectF paintCards(QPainter& p, const QRectF& area, QSizeF full, const std::vector<QRectF>& msgs,
@@ -152,7 +158,10 @@ private:
         bool on = false;
         qint64 cameMs = 0;              // when boxNote() gave it
         qint64 startMs = 0;             // first drawn (0: not yet: it waits for the map)
+        bool app = false;               // the app's own (appNote)
     } note;
+    std::optional<Note> laterNote;      // the app's, while the Pocket's is up
+    qint64 hiddenAt = 0;                // since when hideAppNote is on (0: it isn't)
     int notesShown = 0;                 // tests: how many came
     int notesDropped = 0;               // ... and how many went unseen (dropStaleNote, a replaced one)
     // (under lock) a note that can no longer be drawn goes; one never drawn is counted and logged
@@ -161,6 +170,9 @@ private:
     // (under lock) waiting to be drawn (for at most NotePendingMs: a long shop or bag, the setting
     // turned off meanwhile, drop it) or drawn and not yet faded out; never with the setting off
     bool noteUp(qint64 now) const;
+    bool noteHidden() const { return note.app && hiddenAt; }
+    qint64 noteAge(qint64 now) const { return (noteHidden() ? hiddenAt : now) - (note.startMs ? note.startMs : note.cameMs); }   // ms since it was first drawn, or came
+    void addNote(const Note& n);
     bool rosa = false;
     melonDS::u32 playerState = 0;       // (tests: state.popups.player_state)
     int cardsShown = 0;                 // tests: how many came

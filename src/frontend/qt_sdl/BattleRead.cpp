@@ -63,48 +63,69 @@ std::optional<BattlePanel::MoveInfo> BattlePanel::moveOf(int id)
 }
 
 // First of a run of at least two valid records, RecordStride apart, before the chooser byte.
-// (loose: the engine's records, whose PP may be above the game's maximum: ValidRecord)
-u32 FindRecords(NDS* nds, u32 chooserAddr, bool loose = false)
+static u32 FindRecords(NDS* nds, u32 chooserAddr)
 {
     for (u32 r = chooserAddr - RecordsSearchFrom; r < chooserAddr - RecordsSearchTo; r += 4)
-        if (ValidRecord(nds, r, loose) && ValidRecord(nds, r + RecordStride, loose) && !ValidRecord(nds, r - RecordStride, loose))
+        if (ValidRecord(nds, r) && ValidRecord(nds, r + RecordStride) && !ValidRecord(nds, r - RecordStride))
             return r;
     return 0;
+}
+
+// The chooser byte: 0 / 1 (left / right) in a double; in a battle with four trainers it can be more
+// (6 on the partner's game of a link battle): fine when PokeCon says whose Pokemon is ours.
+bool BattlePanel::chooserOk(NDS* nds, u32 slot) const
+{
+    const u8 v = Rd8(nds, slot - ChooserFromSlot);
+    return v <= 3 || (ram.mbPokeCon && v < 24);
+}
+
+// The battle's screen (the address of its handler's pointer), found by a menu's handler; 0 = no menu
+// has opened yet. Every 30 frames: it reads the whole RAM.
+u32 BattlePanel::findScreen(NDS* nds)
+{
+    if (ram.scanCooldown-- > 0) return 0;
+    ram.scanCooldown = 30;
+    for (u32 a = 0x02000000; a < 0x02400000; a += 4)
+    {
+        if (!KnownHandler(Rd32(nds, a)) || !chooserOk(nds, a)) continue;
+        // the screen itself, not the battle code's own copy of the handler's address: a small
+        // sub-state follows it, or (nobody says where the records are) the records lie before it
+        if (ram.mbPokeCon ? !BattleCode(a) && Rd32(nds, a + 4) < 32 : FindRecords(nds, a - ChooserFromSlot) != 0) return a;
+    }
+    return 0;
+}
+
+// Our first Pokemon's record (its species field), or 0. PokeCon's list says it, read again every
+// frame. The search is only for a battle without a PokeCon (the game's own battle code before its
+// mailbox is found): with many Pokemon in the battle the list starts before the searched window, and
+// the search took other memory for a record.
+u32 BattlePanel::ourFirstRecord(NDS* nds) const
+{
+    if (ram.mbPokeCon)
+    {
+        const u32 p = mailboxFront(nds, ram.mbMyClient, 0);
+        return p ? p + RecStartFromSpecies : 0;
+    }
+    if (ram.rec0 && ValidRecord(nds, ram.rec0)) return ram.rec0;
+    return FindRecords(nds, ram.slot - ChooserFromSlot);
 }
 
 bool BattlePanel::locate(NDS* nds)
 {
     if (Rd32(nds, HandlerMain & ~1u) != HandlerMainCode) { ram.slot = 0; ram.rec0 = 0; return false; }
 
-    // the chooser byte: 0 / 1 (left / right) in a double; in a battle with four trainers it can be
-    // more (6 on the partner's game of a link battle): fine when the mailbox says whose Pokemon is ours
-    auto chooserOk = [&](u8 v) { return v <= 3 || (ram.mbPokeCon && v < 24); };
-    if (ram.slot && ram.rec0 && chooserOk(Rd8(nds, ram.slot - ChooserFromSlot)) && ValidRecord(nds, ram.rec0, ram.engineMons)) return true;
-    auto valid = [&](u32 s) {
-        u32 chooserAddr = s - ChooserFromSlot;
-        if (!chooserOk(Rd8(nds, chooserAddr))) return false;
-        ram.rec0 = FindRecords(nds, chooserAddr, ram.engineMons);
-        // a tag or link battle can lay the records out differently: our first Pokemon from the
-        // battle code's mailbox will do (the active Pokemon come from there too)
-        // (only a real UI slot: not the battle code's own copy of the handler address, ov167
-        // 0x21998c0-0x21db000, and with a small sub-state after it)
-        if (!ram.rec0 && ram.mbPokeCon && !(s >= 0x021998C0 && s < 0x021DB000) && Rd32(nds, s + 4) < 32)
-        {
-            u32 p = mailboxFront(nds, ram.mbMyClient, 0);
-            if (p) ram.rec0 = p + RecStartFromSpecies;
-        }
-        return ram.rec0 != 0;
-    };
-    ram.slot = 0;
-    ram.rec0 = 0;
-
-    if (ram.scanCooldown-- > 0) return false;
-    ram.scanCooldown = 30;
-    for (u32 a = 0x02000000; a < 0x02400000; a += 4)
+    // The screen stays while its handler is the battle code's, whatever the records say:
+    // findScreen only knows the menus' handlers, not the ones that run a turn, so a screen dropped in
+    // a turn comes back only with the next menu, and a replacement asked before it never opens
+    // our Pokemon panel (the battle stands still)
+    if (ram.slot && !BattleCode(Rd32(nds, ram.slot)))
     {
-        if (KnownHandler(Rd32(nds, a)) && valid(a)) { ram.slot = a; return true; }
+        IronDebug::Event(inst ? inst->getInstanceID() : 0, "panel", "battle screen gone (handler %08x)", Rd32(nds, ram.slot));
+        ram.slot = 0;
     }
-    return false;
+    if (!ram.slot) ram.slot = findScreen(nds);
+    ram.rec0 = ram.slot ? ourFirstRecord(nds) : 0;
+    return ram.rec0 != 0 && chooserOk(nds, ram.slot);
 }
 
 // The battle code's mailbox: found by its magic words; the live copy is the one whose client
@@ -483,11 +504,17 @@ bool BattlePanel::hideGameUI(NDS* nds, bool inBattle, bool ballOut)
 
 void BattlePanel::readMessage(NDS* nds, u32 rec0, State& s)
 {
-    u32 start0 = rec0 - RecStartFromSpecies;
-    // the field after the message points at the Pokemon currently choosing (any of our records)
-    // (or one of ours on the field from the PokeCon: a run of records found from the middle, e.g.
-    // after a strict check refused the first ones, missed the second chooser's, 2026-11-30)
+    // The field after the message points at the Pokemon that chose last. The game sets it only when a
+    // menu opens, so through a turn it can be one that has left the field since: any of ours in
+    // PokeCon's list will do
+    u32 ours[6];
+    int count = ram.mbPokeCon ? Rd8(nds, ram.ourParty + 24) : 0;
+    if (count > 6) count = 0;
+    for (int i = 0; i < count; i++) ours[i] = Rd32(nds, ram.ourParty + 4 * i);
+    const u32 start0 = rec0 - RecStartFromSpecies;
     auto ourRecord = [&](u32 ptr) {
+        if (ram.mbPokeCon) return ptr != 0 && std::find(ours, ours + count, ptr) != ours + count;
+        // nobody says which are ours: one on the field, or one of the run of records from rec0 on
         if (ptr && ram.frontTable && (ptr == ram.ourActive[0] || ptr == ram.ourActive[1] || ptr == ram.ourActive[2])) return true;
         return ptr >= start0 && (ptr - start0) % RecordStride == 0 && (ptr - start0) / RecordStride < 12;
     };
@@ -1363,10 +1390,8 @@ bool BattlePanel::hintExpired()
 // The lock held: this frame's snapshot becomes the GUI's
 void BattlePanel::store(const State& s)
 {
+    if (state.mode == Hidden && s.mode == Actions) host.messageTaps().cameUp();   // (a tap on the last message never picks Fight)
     state = s;
-    // frames since a battle message was last up with the panel hidden (click: a tap that started
-    // on a message never picks from the action menu that replaces it)
-    sinceMessage = (s.inBattle || s.battleLoaded) && s.mode == Hidden && s.showMessage ? 0 : std::min(sinceMessage + 1, 1 << 20);
 }
 
 // The lock held: the level-up card (LevelUpCard.h): our party's levels, the game's box hidden
@@ -1385,7 +1410,7 @@ void BattlePanel::sideOutside(const State& s)
     if (s.inBattle && sideFits())
         for (BattleSide* side : sides)
             if (side->wantsSide()) { want = side; break; }
-    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; sideOpen(Side::Outside, want); }
+    if (want && (sidePanel != Side::Outside || sideFrom != want)) { drive.clear(); driveHidden = false; sideCameUp(Side::Outside, want); }
     else if (!want && sidePanel == Side::Outside) { sidePanel = Side::None; sideFrom = nullptr; host.redraw(); }
 }
 

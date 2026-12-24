@@ -66,9 +66,15 @@ void MenuPokedexCryResult(bool ok);
 void AppShell::forgetGame()
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    forgetGameLocked();
+}
+
+void AppShell::forgetGameLocked()
+{
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
+    battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
 }
 
 void AppShell::forgetPlayBits()
@@ -85,6 +91,20 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     IronFx::Tick();   // the screen effects' clock: one emulated frame
     MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
+    playerFree = false;
+    if (inst)
+    {
+        std::lock_guard<ShellMutex> lock(mutex);    // (a click writes the config and stateVersion under it)
+        if (effectsStepDown.act(inst->getGlobalConfig()))
+        {
+            // the world effects are too much for this computer: off, and said once (EffectsStepDown.h)
+            textUI.popups().appNote(EffectsStepDown::NoteTitle(), EffectsStepDown::NoteLine());
+            QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+            stateVersion++;
+        }
+    }
+    world.setTimed(effectsStepDown.watching());
+    world.setHeld(effectsStepDown.held());
     world.frame(nds, IronFx::ShaderDir(), objects.mailboxAt(), routeDex.playerState(nds));   // the light on the game's map (IronWorld.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -101,7 +121,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         battle.setTargetsByCircle(inst->getGlobalConfig().GetBool("Duotone.TargetsByCircle")   // (Settings page, Game)
                                   || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
-        world.setStrength(WorldLooks::OfSetting(inst->getGlobalConfig().GetInt("Duotone.WorldEffects")));   // (Settings page, Video)
+        effectsStepDown.begin(inst->getGlobalConfig());
+        world.setStrength(EffectsStepDown::Now(inst->getGlobalConfig()));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
         placeBanner.setEnabled(inst->getGlobalConfig().GetBool("Duotone.PlaceBanners")   // (Settings page, Video)
@@ -145,11 +166,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         // the game waits at power-on (and after any reset) for the app to say it's here
         // (src/code/save/app_check.cpp); answered = a new boot: the game before it is gone
-        // (its play bits, its level cap: the screens' cap line, card zds40j8i; its run loot's
-        // handshakes: RunLink::forgetGame)
         const bool booted = appSignal.update(nds);
         std::lock_guard<ShellMutex> lock(mutex);
-        if (booted) { forgetPlayBits(); coop.forgetGame(); runs.forgetGame(); }
+        if (booted) forgetGameLocked();
         // Pick four (Engine 14): the team preview screen while the engine's host waits for our four;
         // its question (PickLesson.h) unless this save has answered it (or the answer waits to be
         // written): the answer is the save's play bit
@@ -232,8 +251,9 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
         moves.step(nds, routeDex.playerState(nds));
         // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
-        // loot carried (finds in, the store's part out through the Pocket's store)
-        runs.step(nds, inst ? &inst->pocket : nullptr);
+        // loot carried (finds in, the store's part out through the Pocket's store), and what a run
+        // shared with the co-op partner means for ours
+        runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -301,6 +321,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!onMap) { settingsPage.close(); coopPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
+    msgTaps.frame();
     // the facts every screen reads (GameFacts), from the same read and at the same moment as the
     // battle's snapshot, so the two always agree
     facts.inBattle = s.inBattle;
@@ -371,6 +392,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         bf.choiceUp = textUI.choiceUp() || menus.busy() || training.active() || roundMenu.isOpen() || vsPrompt.shown() || pageOpen();
         if (placeBanner.update(nds, bf)) stateVersion++;
         placeBanner.hide(nds);
+        playerFree = bf.field && !facts.fieldEvent && !bf.choiceUp && !placeBanner.animating();
+        textUI.popups().hideAppNote(!bf.field || bf.choiceUp);
     }
     {
         // the X menu beside the player (MenuScreens.h, docs/MENUS.md "The X menu beside the player"):
@@ -548,6 +571,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    noteAfterMessages();   // (what this frame brought up)
 }
 
 void AppShell::noteScreenFacts()
@@ -822,8 +846,8 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
     {
-        const int s = (WorldLooks::OfSetting(cfg.GetInt("Duotone.WorldEffects")) + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
-        cfg.SetInt("Duotone.WorldEffects", s);
+        const int s = (EffectsStepDown::Now(cfg) + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
+        effectsStepDown.choose(cfg, WorldLooks::Strength(s));
         world.setStrength(WorldLooks::Strength(s));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
@@ -1094,6 +1118,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         sc["page_open"] = settingsPage.creditsShown();
         o["sprite_credits"] = sc;
     }
+    o["message_tap_guard"] = messageTapNow();
     o["team_preview"] = teamPreview.state();   // Pick four's screen (shown, picks, rects in window pixels)
     o["menus"] = menus.state();
     {
@@ -1392,7 +1417,10 @@ bool AppShell::wantsPoint(int x, int y)
 bool AppShell::tapAnywhere()
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    return walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
+    const bool taken = walk([](AppScreen& s) { return s.tapAnywhere(); }, true).end == WalkEnd::Taken;
+    if (taken) msgTaps.tapped();
+    else msgTaps.tappedOn();
+    return taken;
 }
 
 bool AppShell::turbo()
@@ -2134,9 +2162,22 @@ AppShell::Walked AppShell::walk(Ask ask, bool askHidden) const
     return {};
 }
 
+// The screens that come up by themselves after a message (AppScreen::comesAfterMessages): one that
+// wasn't up the last time has just come up
+void AppShell::noteAfterMessages()
+{
+    std::vector<AppScreen*> up;
+    for (AppScreen* s : screens)
+        if (s->comesAfterMessages() && s->visible()) up.push_back(s);
+    for (AppScreen* s : up)
+        if (std::find(afterMessages.begin(), afterMessages.end(), s) == afterMessages.end()) msgTaps.cameUp();
+    afterMessages = std::move(up);
+}
+
 AppShell::WalkEnd AppShell::pressScreens(QPoint at)
 {
-    const Walked w = walk([&](AppScreen& s) { return s.press(at); });
+    noteAfterMessages();   // (one may have come up since the last frame's end)
+    const Walked w = walk([&](AppScreen& s) { return (s.comesAfterMessages() && msgTaps.meantForMessage()) || s.press(at); });
     if (w.end == WalkEnd::Taken)
     {
         pressOwner = w.by;

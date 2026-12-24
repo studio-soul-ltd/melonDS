@@ -216,6 +216,8 @@ u32 SaveBox(NDS* nds)
 }
 }
 
+u32 NewGameSetup::SaveMailbox(NDS* nds) { return nds ? SaveBox(nds) : 0; }
+
 u32 NewGameSetup::SettingsAddress(NDS* nds, u32 ps)
 {
     if (!nds) return 0;

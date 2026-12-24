@@ -78,6 +78,7 @@ public:
     void paint(QPainter& p, const AppView& v) override;
     void saveHits() override { savedHits = hits; }
     void restoreHits() override { hits = savedHits; }
+    bool comesAfterMessages() const override { return cardUp(); }   // (the skipped line takes no taps)
     bool press(QPoint at) override;
     void release(QPoint at, bool lost) override;
     bool wheel(int steps) override { (void)steps; return cardUp(); }

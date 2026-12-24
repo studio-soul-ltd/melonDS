@@ -17,8 +17,12 @@
 class CurrencyPick : public MonUse
 {
 public:
+    // The save's luck for the next use of the item's job (duo_currency_use): its IDs, its uses so far
+    struct Luck { melonDS::u32 trainer = 0; melonDS::u16 uses = 0; };
+
     QString key() const override { return "currency"; }
-    // (the engine is asked again only when the party, the item or the affix setting changed)
+    // (the engine is asked again only when the party, the item or the affix setting changed; the
+    // save's luck is read every time)
     void read(const Source& s) override;
     bool able(int slot) const override;
     QString says(int slot) const override;
@@ -48,6 +52,7 @@ private:
 
     int job = 0;                          // DUO_CURRENCY_* (0 = not a currency item)
     bool affixesOff = false;
+    std::optional<Luck> luck;             // none: the save block isn't found (yet)
     std::vector<melonDS::u8> asked;       // the party's records as the verdicts were made from them
     int askedItem = 0;
     melonDS::u8 verdicts[6] = {};         // DUO_CURRENCY_ABLE or why not, a slot each

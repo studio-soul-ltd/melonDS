@@ -115,6 +115,7 @@ set(SOURCES_QT_SDL
     FieldCutscene.cpp
     IronObjects.cpp
     IronWorld.cpp
+    EffectsStepDown.cpp
     WorldLooks.cpp
     CloudDays.cpp
     WatchedFiles.cpp
@@ -170,6 +171,7 @@ set(SOURCES_QT_SDL
     CheatImportDialog.cpp
     CheatsDialog.cpp
     Config.cpp
+    SettingsFile.cpp
     DateTimeDialog.cpp
     EmuSettingsDialog.cpp
     PowerManagement/PowerManagementDialog.cpp
@@ -538,6 +540,10 @@ if (NOT ANDROID)
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
     target_include_directories(duotone-pacer-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # a tap meant for the message that has just gone (tests/MessageTapsTests.cpp: MessageTaps.h
+    # alone; Duotone: make emulator-messagetaps-test)
+    add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
+    target_include_directories(duotone-messagetaps-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # the menus' kept pictures (tests/MenuPicturesTests.cpp: MenuPictures.cpp alone, QtGui;
     # Duotone: make emulator-pictures-test)
     add_executable(duotone-pictures-tests EXCLUDE_FROM_ALL tests/MenuPicturesTests.cpp MenuPictures.cpp)
@@ -549,6 +555,19 @@ if (NOT ANDROID)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
+    # whether they slow the game down (tests/EffectsWatchTests.cpp: EffectsWatch.h alone; the same make target)
+    add_executable(duotone-effectswatch-tests EXCLUDE_FROM_ALL tests/EffectsWatchTests.cpp)
+    target_include_directories(duotone-effectswatch-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # ... and what is done about it (tests/EffectsStepDownTests.cpp: EffectsStepDown.cpp with a config of the
+    # test's own, QtCore), also under ThreadSanitizer: the setting is clicked on another thread
+    add_executable(duotone-effectsstepdown-tests EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    target_include_directories(duotone-effectsstepdown-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-effectsstepdown-tests PRIVATE ${QT_CORE_LIB})
+    add_executable(duotone-effectsstepdown-tests-tsan EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    target_include_directories(duotone-effectsstepdown-tests-tsan PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(duotone-effectsstepdown-tests-tsan PRIVATE ${QT_CORE_LIB})
     # what casts the sun's shadows and which the game painted (tests/SunCastersTests.cpp: the core's
     # SunCasters.cpp alone, no Qt; the same make target)
     add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp)
@@ -568,6 +587,17 @@ if (NOT ANDROID)
     target_compile_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-paintrecord-tests-tsan PRIVATE -fsanitize=thread)
     target_link_libraries(duotone-paintrecord-tests-tsan PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+
+    # The settings (Config.h): the file and several threads at once; plain and under ThreadSanitizer
+    # (Duotone: make emulator-config-test). Config.cpp sees the app's headers, so its include folders.
+    foreach (config_test duotone-config-tests duotone-config-tests-tsan)
+        add_executable(${config_test} EXCLUDE_FROM_ALL tests/ConfigTests.cpp Config.cpp SettingsFile.cpp)
+        target_include_directories(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,INCLUDE_DIRECTORIES>)
+        target_compile_definitions(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
+        target_link_libraries(${config_test} PRIVATE ${QT_LINK_LIBS})
+    endforeach()
+    target_compile_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread)
 endif()
 
 # Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),

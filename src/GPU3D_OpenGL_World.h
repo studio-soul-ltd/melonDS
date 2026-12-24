@@ -62,6 +62,7 @@ public:
     // The frontend's GLSL (compiled at the next picture that needs it) and this frame's numbers.
     void SetShader(const std::string& glsl);
     void SetLook(const WorldLook& look) { Look = look; }
+    void SetTimed(bool on) { Asked = on; }      // (IRON_WORLD_TIMING=1: always)
     WorldStatus Status() const;
 
     // Whether a picture goes through the pass: the look on, the picture the game's map, the shader
@@ -130,12 +131,18 @@ private:
     int SceneW = 0, SceneH = 0;
     GLuint GlowTex[GlowSizes][2] {}, GlowFB[GlowSizes][2] {};   // each size: the result and the blur's half way
 
-    // the GPU's time (IRON_WORLD_TIMING=1; no timer queries on OpenGL ES)
-    bool Timing = false, TimingChecked = false, QueryPending = false;
-    GLuint Query = 0;
+    // The GPU's time (none on OpenGL ES, which has no timer, nor on a card without one). A query is read
+    // when the card has it ready, never waited for; a picture that finds all of them busy isn't timed.
+    static constexpr int Queries = 4;
+    bool Asked = false, Timing = false, TimerChecked = false, HasTimer = false;
+    GLuint Query[Queries] {};
+    bool Waiting[Queries] {};           // drawn with, not read yet
+    int NextQuery = 0;
+    void CheckTimer();
+    void ReadTimes();
     double SumMs = 0;
     int SumFrames = 0;
-    float MeanMs = -1;
+    float MeanMs = -1, LastMs = -1;
 
     // The processor's, for the sun's shadows: every stretch of a picture's work that a CpuClock saw.
     struct CpuTime
@@ -143,6 +150,7 @@ private:
         double Picture = 0, Sum = 0, Highest = 0;   // ms: this picture's so far; of the pictures since the last mean
         int Pictures = 0;
         float Mean = -1, Most = -1;                 // of the last 60 pictures
+        float Last = -1;                            // of the last one
         void EndPicture();
     } SunCpu;
     class CpuClock;
