@@ -5,7 +5,8 @@
       - what never does: the same upright, facing the camera at any angle it looks down, bright (water,
         glass, snow), solid, or too faint;
       - what casts, and how: a person stood up at their feet, a card down to its foot and no further;
-      - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher.
+      - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher;
+      - a board over a roof, down to it; not a gate, a bridge or a sign over level ground.
     A made camera and a few bytes of texture memory: no game, no GPU.
 
         cmake --build <build> --target duotone-suncasters-tests && <build>/duotone-suncasters-tests
@@ -291,6 +292,35 @@ void sheets()
     check(corners(Ground(64), raised(Ground(), 4), m.snow, m.white) == 0, "... unless that is water");
 }
 
+// Boards over a roof that slopes south, 45 degrees, from 48 to 16 over the ground; its middle at 32.
+void boards()
+{
+    const Pictures m;
+    const Camera camera(53);
+    SurfaceKinds kinds;
+    kinds.Begin(m);
+    const std::vector<WorldVec> roof = {{-32, 48, -16}, {-32, 16, 16}, {32, 16, 16}, {32, 48, -16}};
+    const auto board = [](float low, float high, float z = 0) { return std::vector<WorldVec> {{-16, high, z}, {-16, low, z}, {16, low, z}, {16, high, z}}; };
+    // how low the thing casts from
+    const auto reaches = [&](const std::vector<WorldVec>& floor, const std::vector<WorldVec>& thing, u32 picture) {
+        SunCasters casters;
+        casters.Begin(m, camera.scene);
+        const auto corners = casters.Gather({camera.polygon(thing, Solid, picture), camera.polygon(floor, Solid, m.solidDark)}, kinds);
+        float low = 1e9f;
+        for (size_t i = 0; i < 6 && i < corners.size(); i++) low = std::min(low, corners[i].World.y);    // (its own come first)
+        return low;
+    };
+
+    check(Near(reaches(roof, board(40, 60), m.solidDark), 32), "a board 8 over a roof reaches down to it");
+    check(Near(reaches(roof, board(32, 52, 8), m.solidDark), 24), "... to where the roof is under it");
+    check(Near(reaches(roof, board(40, 60), m.card), 40) && Near(reaches(roof, board(40, 60), m.snow), 40), "a railing or a net over it doesn't: the light goes through");
+    check(Near(reaches(roof, board(40, 46), m.solidDark), 40), "a beam further over it than it is tall doesn't");
+    check(Near(reaches(roof, board(40, 60, 40), m.solidDark), 40), "nor a board out past its edge");
+    check(Near(reaches(roof, {{-16, 60, 0}, {-16, 36, 0}, {16, 44, 0}, {16, 60, 0}}, m.solidDark), 36), "nor one whose edge slopes: a gable");
+    check(Near(reaches(Ground(64), board(8, 28), m.solidDark), 8), "a sign on posts over level ground: the light under it stays");
+    check(Near(reaches(Ground(64), board(40, 48), m.solidDark), 40), "a gate's beam and a bridge's side: as well");
+}
+
 bool Lies(const SunFloors& floors, WorldVec at, float height)
 {
     const auto floor = floors.Under(at);
@@ -326,6 +356,7 @@ int main()
     cut();
     casters();
     sheets();
+    boards();
     floors();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

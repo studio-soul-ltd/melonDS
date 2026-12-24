@@ -52,6 +52,8 @@ public:
     // cards it makes a tree with.
     // A sheet on the ground (snow, tyre tracks, fallen leaves, foam: flat, a quarter of it or more not
     // solid, close over a floor that lies as it does) casts none: it is part of that floor.
+    // A board over a roof (a school's sign on its stays: solid, upright, nearer to the slope under it than
+    // it is tall) reaches down to that roof: its shadow is one with the building's, not a strip by itself.
     const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
 
     const ScenePlaces& Places() const { return View; }
@@ -65,6 +67,7 @@ private:
     void FindFeet(const std::vector<GPU3D::SentPolygon>& sent);
     void FindFloors(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
     bool LiesOnFloor(const WorldVec* at, u32 count) const;
+    void ReachRoof(WorldVec at[4]) const;
     float FootOf(const WorldVec* at, u32 count) const;
 
     const TextureMemory* From = nullptr;

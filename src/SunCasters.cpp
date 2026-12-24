@@ -33,6 +33,9 @@ constexpr float OverFoot = 8;
 // a lip of rock at the sea 6 to 8; a fence's top rail is 10 or more), and how closely the two face the same
 // way (the cosine).
 constexpr float LiesOver = 8.5f, LiesAlong = 0.95f;
+// A board over a roof: its lower edge is level to this (units), and what is under it slopes at least
+// this much (its normal's y at most: 14 degrees; under a gate, a bridge or a sign on posts is flat ground).
+constexpr float LevelEdge = 1, RoofSlopes = 0.97f;
 constexpr float Tile = 16;
 
 u32 Alpha(u32 attr) { return attr >> 16 & 0x1F; }
@@ -150,6 +153,23 @@ bool SunCasters::LiesOnFloor(const WorldVec* at, u32 count) const
     return floor && middle.y - floor->Height <= LiesOver && std::abs(Dot(normal, floor->Normal)) >= LiesAlong;
 }
 
+// A board's lower edge comes down to the roof under it.
+void SunCasters::ReachRoof(WorldVec at[4]) const
+{
+    if (FacingUp(at) > FacesUp) return;
+    std::array<int, 4> low {0, 1, 2, 3};
+    std::sort(low.begin(), low.end(), [&](int a, int b) { return at[a].y < at[b].y; });
+    WorldVec &one = at[low[0]], &other = at[low[1]];
+    if (other.y - one.y > LevelEdge) return;
+    const WorldVec middle = (one + other) * 0.5f;
+    const auto roof = Floors.Under(middle);
+    if (!roof || roof->Normal.y > RoofSlopes) return;
+    const float gap = middle.y - roof->Height;
+    if (gap <= 0 || gap >= at[low[3]].y - middle.y) return;
+    one.y -= gap;
+    other.y -= gap;
+}
+
 // Near black wherever the picture is see-through, on average, and see-through for the most part.
 SunCasters::Paint SunCasters::Dark(const DsPicture& picture, u32 texPalette, u32 alpha)
 {
@@ -229,6 +249,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         }
         else if (Holed(p.TexParam) && LiesOnFloor(at, p.NumVertices)) continue;
         else if (Card(p)) shades = FootOf(at, p.NumVertices) + OverFoot;
+        else if (p.NumVertices == 4 && !Holed(p.TexParam)) ReachRoof(at);
         const auto corner = [&](int i) {
             return Corner {at[i], std::min(at[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette};
         };
