@@ -353,7 +353,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         const u32 cv = caught.version();
         caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI,
-                     inst ? inst->pocket.whereNow(nds) : PocketWarnings::Goes::NoStore);
+                     inst ? inst->pocket.whereNow(nds) : PocketWarnings::Goes::NoStore,
+                     !(facts.gameSettings & NewGameSetup::NoAffixes));
         // a Pokemon sent to the game's box instead of the Pocket Dimension: PocketWarnings decides
         // who tells it (the caught screen, or the map's note)
         if (inst)

@@ -152,6 +152,7 @@ bool CaughtScreen::readMon(NDS* nds, u32 at, Mon& m) const
     for (int i = 0; i < 4; i++) { m.moves[i] = d.moves[i]; m.pp[i] = d.pp[i]; m.ppUps[i] = d.pp_ups[i]; }
     m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
     m.suffixes.assign(d.suffixes, d.suffixes + std::min<int>(d.suffix_count, 4));
+    if (!affixesOn) { m.rarity = 0; m.prefixes.clear(); m.suffixes.clear(); }   // (as the summary, AffixScreens.cpp)
     return m.species > 0;
 }
 
@@ -223,8 +224,9 @@ void CaughtScreen::start(NDS* nds, u32 setup)
 }
 
 void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onField, u32 playerState, TextUI& text,
-                         PocketWarnings::Goes whereNow)
+                         PocketWarnings::Goes whereNow, bool affixesNow)
 {
+    affixesOn = affixesNow;
     if (Disabled()) return;
     sinceShown = shown() ? 0 : std::min(sinceShown + 1, 1 << 20);
     if (auto* cart = nds->NDSCartSlot.GetCart()) loadRom(cart->GetROM(), cart->GetROMLength());

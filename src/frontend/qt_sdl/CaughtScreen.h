@@ -88,7 +88,7 @@ public:
     // goes = where the game would put a Pokemon away now: the Pocket Dimension's store, the PC, or
     // the PC and why (PocketKeeper::whereNow; read as the battle starts, beside the party's count).
     void frame(melonDS::NDS* nds, bool inBattle, bool battleLoaded, bool onField, melonDS::u32 playerState, TextUI& text,
-               PocketWarnings::Goes goes);
+               PocketWarnings::Goes goes, bool affixesNow);
     // Emulator thread. A Pokemon just went to the game's box instead of the store (PocketWarnings::
     // tellToBox asks): with a full party, while this screen is up or has just gone, it is the
     // catch's, and the screen says so (true); else it is another arrival's (a gift, a trade: the
@@ -136,6 +136,7 @@ private:
     enum class Hit { Nickname, Details, Done, Back, Keep, Tab, Affix };
     struct HitRect { QRectF r; Hit what; int index = 0; };   // index: Tab = which tab, Affix = which affix
 
+    bool affixesOn = true;   // (the new-game settings: affixes off)
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, Mon& m) const;
     melonDS::u32 findSetup(melonDS::NDS* nds, melonDS::u32* header) const;
     void loadRom(const melonDS::u8* rom, melonDS::u32 len);
