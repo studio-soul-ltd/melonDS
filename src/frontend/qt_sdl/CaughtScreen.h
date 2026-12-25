@@ -112,6 +112,7 @@ public:
     // screen is under the screen there)
     void paintBackdrop(QPainter& p, const QRectF& r) const;
     bool click(int x, int y, TextUI& text);   // true = ours (every touch is, while shown)
+    bool typing() const { return shown() && step == Step::Name; }   // the nickname
     bool typeKey(const QString& s, int qtKey, TextUI& text);
     int takeCry() { int c = cryReq; cryReq = 0; return c; }
     QJsonObject state() const;

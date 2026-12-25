@@ -260,6 +260,11 @@ void ReportPage::gamepad()
 
 void ReportPage::keyPressEvent(QKeyEvent* e)
 {
+    if (auto* mw = qobject_cast<MainWindow*>(parentWidget()); mw && mw->getEmuInstance()->playsButton(e))
+    {
+        QWidget::keyPressEvent(e);   // the player's own keys: gamepad(), by way of the window
+        return;
+    }
     const QVector<Button> bs = buttons();
     switch (e->key())
     {

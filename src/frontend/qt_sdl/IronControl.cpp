@@ -2096,7 +2096,8 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
             else QMetaObject::invokeMethod(win, [win, key, type, req]() {
                 QKeyEvent e(type, key, Qt::NoModifier, key < 0x80 ? QString(QChar(key)).toLower() : QString());
-                QCoreApplication::sendEvent(win, &e);
+                QWidget* to = win->focusWidget();   // (as Qt does: the widget with the focus first, then the window)
+                QCoreApplication::sendEvent(to ? to : win, &e);
                 req->reply.set_value(answer({}));
             }, Qt::QueuedConnection);
         }

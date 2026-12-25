@@ -436,6 +436,7 @@ public:
     // redraws the window on a timer, so whatever doesn't stays frozen (the animated selection's
     // rim repaints only its own rect: AppShell::pictureChanges; IRON_NO_PANEL_PARTS=1 to check)
     virtual bool animating() { return false; }
+    virtual bool typing() const { return false; }   // the keyboard writes text here now (AppScreen::typing)
     // GUI thread: a PC key the DS buttons don't cover (Esc, typed text); true = taken
     virtual bool key(MenuHost& host, int qtKey, const QString& text) { (void)host; (void)qtKey; (void)text; return false; }
     // GUI thread: the number shortcut 1-9 (0 = Backspace); true = taken. Never read digits as a
@@ -519,6 +520,7 @@ public:
     void lift(int x, int y);
     bool typeKey(const QString& text, int qtKey);
     bool numberKey(int digit);
+    bool typing() const;
     // What AppShell does for us (taken once each): +1 show the touch screen (the game's own
     // screen is up), -1 hide it again; a Duotone page to open (-1 none)
     int takeTouchWant() { int w = touchWant; touchWant = 0; return w; }

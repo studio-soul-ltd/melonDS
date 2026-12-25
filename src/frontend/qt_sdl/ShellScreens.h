@@ -46,6 +46,7 @@ public:
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
     bool wheel(int steps) override;
+    bool typing() const override;
     bool key(int qtKey, const QString& typed) override;
     bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;   // its queued presses (never takes)
@@ -183,6 +184,7 @@ public:
     bool press(QPoint at) override;
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
+    bool typing() const override;
     bool key(int qtKey, const QString& typed) override;
     // its own presses and the name keyboard's; never takes all (the mask goes on to the game)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
@@ -245,6 +247,7 @@ public:
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
     bool wheel(int steps) override;
+    bool typing() const override;
     bool key(int qtKey, const QString& typed) override;
     bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;

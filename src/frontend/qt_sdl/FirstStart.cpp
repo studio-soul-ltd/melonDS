@@ -540,6 +540,11 @@ void FirstStart::mouseReleaseEvent(QMouseEvent* e)
 void FirstStart::keyPressEvent(QKeyEvent* e)
 {
     if (!job || job->state != -1) return;
+    if (auto* mw = qobject_cast<MainWindow*>(parentWidget()); mw && mw->getEmuInstance()->playsButton(e))
+    {
+        QWidget::keyPressEvent(e);   // the player's own keys: gamepad(), by way of the window
+        return;
+    }
     switch (e->key())
     {
     case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Space:

@@ -1512,6 +1512,8 @@ bool MenuScreens::typeKey(const QString& text, int qtKey)
     return screen->key(*this, qtKey, text);
 }
 
+bool MenuScreens::typing() const { return shown() && screen->typing(); }
+
 bool MenuScreens::numberKey(int digit)
 {
     if (!shown()) return false;

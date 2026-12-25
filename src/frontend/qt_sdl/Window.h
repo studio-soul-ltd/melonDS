@@ -147,7 +147,8 @@ public:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
-    bool shortcutKey(int qtKey);   // Duotone: 1-9, T, P, M, B when no DS button is on the key
+    bool numberShortcut(int qtKey);   // Duotone: a key with no DS button on it (keyPressEvent)
+    bool letterShortcut(int qtKey);
     void keyReleaseEvent(QKeyEvent* event) override;
 
     void dragEnterEvent(QDragEnterEvent* event) override;

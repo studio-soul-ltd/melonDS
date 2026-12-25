@@ -69,6 +69,7 @@ public:
     bool key(int digit);                           // 1-9: pick that row of the open menu
     bool wantsPoint(int x, int y);                 // a menu row is there
     // GUI thread: a key typed while the name screen is up (text = what it types). true = used
+    bool typing() const;                           // the name screen is up
     bool typeKey(const QString& text, int qtKey);
     // the pointer click() took moved / was lifted; mouse wheel (+ = down). Shop and bag grids
     // scroll by dragging; a card is picked when lifted without a drag, held it shows the item.
@@ -520,7 +521,7 @@ private:
     bool fontTried = false;
     QString fontFamily;                // empty: no pixel font, use the default font
 
-    std::mutex mutex;
+    mutable std::mutex mutex;
     State state;                         // snapshot for the GUI
     // scene fades on the new-game screens (painting thread)
     static QString sceneKey(const State& s);

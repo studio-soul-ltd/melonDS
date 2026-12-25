@@ -1281,9 +1281,11 @@ public:
 
     // The PC's keyboard: while the search field is open its letters type (the key never reaches
     // the DS's buttons); else Esc closes, 1-3 pick a tab, "/" opens the search.
+    bool typing() const override { return tab == TabArtists && keysOpen; }   // the search
+
     bool key(MenuHost& h, int qtKey, const QString& text) override
     {
-        if (tab == TabArtists && keysOpen)
+        if (typing())
         {
             if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { pressKey(27); h.redraw(); return true; }
             if (qtKey == Qt::Key_Escape) { keysOpen = false; zone = ZField; h.redraw(); return true; }

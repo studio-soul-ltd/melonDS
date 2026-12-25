@@ -65,6 +65,7 @@ public:
     bool pad(const MenuPad& pd, bool& padShown);
     // a key: true when taken (Escape closes; the open window's typing)
     bool key(int qtKey, const QString& text);
+    bool typing() const { return open_ && open_->typing(); }
     // the wheel: true when the open window has a list (it scrolls)
     bool wheel(int notches);
 
