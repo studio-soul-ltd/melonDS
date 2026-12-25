@@ -185,7 +185,7 @@ int BattlePanel::requestFor(int button) const
 int BattlePanel::describedMove() const
 {
     if (state.mode != Moves) return -1;
-    const int slot = movePress >= 0 && moveInfoShown ? movePress : describeCursor ? state.cursor : -1;
+    const int slot = movePress >= 0 && moveInfoShown ? movePress : describeCursor || battleUpright ? state.cursor : -1;
     return slot >= 0 && slot < 4 && state.moves[slot].id ? slot : -1;
 }
 
@@ -197,18 +197,14 @@ void BattlePanel::describeMove(int slot)
     host.redraw();
 }
 
-bool BattlePanel::singleBattle() const
-{
-    if (state.triple) return false;
-    return state.targets[0].valid + state.targets[1].valid == 1 && state.targets[2].valid + state.targets[3].valid == 1;
-}
-
-// In a double the target screen shows the damage before anything is sent; a single battle has none,
-// so there the first tap (click, number key) describes the move and the next on it uses it. One
-// already described (the mouse over it, the controller's highlight) is used at once.
+// Where no move ever asks for a target (State::noTargets), nothing else shows the damage before
+// the move is sent: the first press (tap, click, number key, A) describes the move and the next on
+// it uses it. One already described (the mouse over it, the controller's highlight) is used at once,
+// and so is an Ether's: it attacks nobody. In a double, a move that asks for its target shows the
+// damage there; one that doesn't (Earthquake, Protect) is sent at once.
 void BattlePanel::pickMove(int slot)
 {
-    if (singleBattle() && !movesAtOnce && describedMove() != slot) describeMove(slot);
+    if (state.noTargets && state.etherMember < 0 && !movesAtOnce && describedMove() != slot) describeMove(slot);
     else requests.push_back(ReqMove + slot);
 }
 
@@ -770,7 +766,8 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
         put(s.fieldOurs, sides[0]);
         put(s.fieldTheirs, sides[1]);
     }
-    // the chooser's moves against each Pokemon on the field
+    // the chooser's moves against each Pokemon on the field (an Ether's list: another Pokemon's, not for attacking)
+    if (s.etherMember >= 0) return;
     const int place = s.triple ? (s.chooser == 0 ? 0 : s.chooser == 1 ? 2 : 1) : ram.tagLayout ? 0 : (s.chooser & 1);
     QJsonObject ch;
     for (const QJsonValue& v : engineDoc["choosers"].toArray()) if (v.toObject()["place"].toInt() == place) ch = v.toObject();
@@ -785,8 +782,8 @@ void BattlePanel::applyEngine(NDS* nds, State& s)
         const std::optional<MoveInfo> mi = moveOf(s.moves[k].id);
         if (mi && EngineId(mi->name) != em["id"].toString()) continue;   // (not the same move: trust nothing)
         // the engine's own refusals greyed as the game's (Taunt, Disable): any rule that disables a
-        // move (a dungeon run's No Reset, Hesitant, Off Guard); not an Ether's other Pokemon's moves
-        if (em["disabled"].toBool() && s.etherMember < 0) s.moves[k].locked = true;
+        // move (a dungeon run's No Reset, Hesitant, Off Guard)
+        if (em["disabled"].toBool()) s.moves[k].locked = true;
         const bool fixed = em["fixed"].toBool();
         for (const QJsonValue& tv : em["targets"].toArray())
         {
@@ -3905,7 +3902,7 @@ void BattlePanel::directHandle(int r)
     allowTargets(t);
     const std::optional<MoveInfo> info = moveOf(chosenMove);
     std::string kind = info ? info->target : "adjacent";
-    bool choose = !ram.singleBattle && (kind == "adjacent" || kind == "adjacent_foe" || kind == "ally" || kind == "self_or_ally");
+    bool choose = !state.noTargets && (kind == "adjacent" || kind == "adjacent_foe" || kind == "ally" || kind == "self_or_ally");
     int n = 0, only = -1;
     for (int k = 0; k < Targets6; k++) if (t.allowed[k]) { n++; only = k; }
     if (choose && n > 1) { directSlot = r; directMode = Targets; host.redraw(); return; }
@@ -4549,6 +4546,7 @@ void BattlePanel::battleButtons(u32 pressed, u32& mask)
         if (cursor == CursorBack) requests.push_back(ReqBack);
         else if (cursor == CursorShift) requests.push_back(ReqShift);
         else if (cursor == CursorMega) requests.push_back(ReqMega);
+        else if (state.mode == Moves) pickMove(cursor);
         else requests.push_back(requestFor(cursor));
     }
     if (cursor != before || state.cursor != cursor) { state.cursor = cursor; host.redraw(); }

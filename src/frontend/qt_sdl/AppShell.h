@@ -248,7 +248,7 @@ public:
     void rarityFxSound(int tier) { battle.rarityFxSound(tier); }   // (an atomic: no lock)
     QJsonArray shotParts() { std::lock_guard<ShellMutex> lock(mutex); return battle.shotParts(); }
     void setAbilityTab(qreal show, int hold) { std::lock_guard<ShellMutex> lock(mutex); battle.setAbilityTab(show, hold); }
-    void setMovesAtOnce(bool on) { std::lock_guard<ShellMutex> lock(mutex); battle.setMovesAtOnce(on); }   // tests: the control port's `panel`
+    bool testKey(int digit);   // tests: the control port's `panel`: key(), but a move is used by one press
     void setGameScreensOnce(bool on) { battle.gameScreensOnce = on; }   // (an atomic: no lock)
 
 private:
@@ -613,6 +613,7 @@ private:
     // visible screen that takesEveryTap() stops it; one that covers() ends it. Each walk below is
     // a wrapper:
     template <class Ask> Walked walk(Ask ask, bool askHidden = false) const;
+    bool keyScreens(int digit);                                 // key() and testKey()
     WalkEnd pressScreens(QPoint at);                            // taken: drag / release go to it
     void buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask);   // (a screen that takes them all: the game gets none)
     // The order-free questions ask the whole list (std::any_of over `screens`, review B2):

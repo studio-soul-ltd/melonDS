@@ -186,8 +186,10 @@ void BattlePanel::release(QPoint at, bool)
     if (!moveInfoShown && state.mode == Moves && (hitButton(movePress, x, y) || (!battleUpright && nearBattleButton(x, y) == movePress)))
         pickMove(movePress);
     if (moveInfoShown) host.redraw();
+    const int seen = moveInfoShown && state.noTargets ? movePress : -1;
     movePress = -1;
     moveInfoShown = false;
+    if (seen >= 0) describeMove(seen);   // (its details were seen: the next tap uses it)
 }
 
 // A touch here belongs to the battle, not the phone's on-screen buttons: the Bag / Pokemon panel

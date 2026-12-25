@@ -203,6 +203,8 @@ public:
         Mon targets[6];
         bool allowed[6];                    // targets the chosen move can go to
         bool triple = false;                // a triple battle: three per side (Targets6 slots)
+        bool noTargets = false;             // we have one Pokemon on the field (a single battle, one shared with a partner):
+                                            // no target screen follows a move
         bool canShift = false;              // a triple's left / right Pokemon: the move list has Shift (to the centre)
         bool canMega = false;               // the move list has Mega: the engine runs the battle, the chooser holds its own
                                             // Mega Stone, isn't Mega yet, and no Mega Evolution was used this battle
@@ -310,7 +312,7 @@ public:
     bool actionMenuUp() const { return state.mode == Actions && state.sub == 4; }   // the first Pokemon's action menu
     bool foeFainted(int species) const;   // a foe on the field (left, right, centre) of this species has 0 HP
     void holdTick();                     // a move pill held HoldMs: its details (version / paint / drag / release)
-    void setMovesAtOnce(bool on) { movesAtOnce = on; }   // tests: the control port's `panel` picks a move with one key
+    void setMovesAtOnce(bool on) { movesAtOnce = on; }   // tests: AppShell::testKey
     void noteTap() { lastInputPad = false; }   // a tap: a Bag / Pokemon panel it opens shows no highlight until a press
     ChampionDemo& championDemo() { return champDemo; }   // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h)
     void reportLine(int id) const;       // a debug report's line: which Pokemon it thinks is choosing, where it found it
@@ -334,8 +336,7 @@ private:
     // there: the D-pad, the mouse over it, a first tap); -1 none
     int describedMove() const;
     void describeMove(int slot);         // the highlight goes there, its details show
-    void pickMove(int slot);             // a tap / click / number key on a move: used, or in a single battle first described
-    bool singleBattle() const;           // one Pokemon each side: no target screen follows a move
+    void pickMove(int slot);             // a press on a move: used, or first described where no target screen follows
     int requestFor(int button) const;   // the screen's button i (Actions, Moves, Targets, GiveUp) as a request
 
     bool locate(melonDS::NDS* nds);

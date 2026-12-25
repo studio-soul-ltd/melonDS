@@ -1653,9 +1653,24 @@ int AppShell::takeOverlayRequest()
 bool AppShell::key(int digit)
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    return keyScreens(digit);
+}
+
+// Mutex held.
+bool AppShell::keyScreens(int digit)
+{
     // 1-9: a row of the game's menu (the text box), a button in battle; an every-tap screen or a
     // cover in front: the digit is nobody's (D1, D12)
     return walk([&](AppScreen& s) { return s.numberKey(digit); }).end == WalkEnd::Taken;
+}
+
+bool AppShell::testKey(int digit)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    battle.setMovesAtOnce(true);
+    const bool taken = keyScreens(digit);
+    battle.setMovesAtOnce(false);
+    return taken;
 }
 
 bool AppShell::click(int x, int y)
