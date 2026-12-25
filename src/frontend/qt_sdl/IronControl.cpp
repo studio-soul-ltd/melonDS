@@ -1761,6 +1761,13 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
 #ifndef IRON_RELEASE
+        // tests: the day the Rifts take for today (RiftLink::setTestDay): {"day": days since 1970-01-01 | 0 none | -1 the device's}
+        else if (cmd == "rift_day")
+        {
+            const qint64 day = c["day"].toInteger(-1);
+            inst->appShell.riftDay(day < 0 ? std::nullopt : std::optional<u32>(u32(day)));
+            req->reply.set_value(answer({}));
+        }
         // tests: a find handed to the game's run loot as a run battle's would be (RunLink::addTestFind):
         // {"kind": "material" | "item", "id": N, "count": N} (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot")
         else if (cmd == "run_find")

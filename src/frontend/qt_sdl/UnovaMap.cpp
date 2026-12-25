@@ -412,6 +412,7 @@ void UnovaMap::paint(QPainter& p, const QRectF& box, const View& view, const std
             p.setBrush(c.you);
             p.drawEllipse(at + QPointF(sc * 4.6, -sc * 4.6), sc * 1.9, sc * 1.9);
         }
+        if (m.rift.isValid()) PaintTear(p, at + QPointF(sc * 7, -sc * 6), sc * 13, m.rift, c.litEdge);
     }
     // the pin over where the player is (last, over its neighbours)
     for (size_t i = 0; i < list.size(); i++)
@@ -432,6 +433,26 @@ void UnovaMap::paint(QPainter& p, const QRectF& box, const View& view, const std
         p.drawEllipse(QPointF(at.x(), at.y() - r * 2.0), r * 0.38, r * 0.38);
     }
     p.restore();
+}
+
+void UnovaMap::PaintTear(QPainter& p, QPointF at, qreal h, const QColor& colour, const QColor& edge)
+{
+    const QPointF up(h * 0.08, -h / 2), aside(h * 0.24, 0);
+    QPainterPath tear(at + up);
+    tear.quadTo(at + aside, at - up);
+    tear.quadTo(at - aside, at + up);
+    QRadialGradient glow(at, h * 0.7);
+    QColor in = colour, out = colour;
+    in.setAlpha(150);
+    out.setAlpha(0);
+    glow.setColorAt(0, in);
+    glow.setColorAt(1, out);
+    p.setPen(Qt::NoPen);
+    p.setBrush(glow);
+    p.drawEllipse(at, h * 0.7, h * 0.7);
+    p.setPen(QPen(colour, std::max<qreal>(1.5, h * 0.12)));
+    p.setBrush(edge);
+    p.drawPath(tear);
 }
 
 const std::vector<int>& UnovaMap::routeEnds(int route) const

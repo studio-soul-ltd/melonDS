@@ -51,6 +51,9 @@ void SetMode(Mode mode);
 // The place chosen in Fly mode since the last call (false = none)
 bool TakeFlyChoice(FlyChoice& out);
 
+// The zone where today's Rift is open, -1 = nowhere (RiftLink.cpp, emulator thread): the place it is in is marked
+void SetRift(int zone);
+
 // "Wild Pokemon here": the place the route Pokedex's page (screen 40) opens at when it is
 // shown next (MenuRouteDex.cpp takes it in opened(); empty = none)
 void AskRouteDexPlace(const std::string& place);

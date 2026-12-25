@@ -68,6 +68,7 @@ using namespace MenuStyle;
 using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 using PanelStyle::Duo::Amber;
 using PanelStyle::Duo::Green;
+using PanelStyle::Duo::Violet;
 
 
 namespace
@@ -77,6 +78,7 @@ TownMap::Mode g_mode = TownMap::Browse;
 TownMap::FlyChoice g_fly;
 bool g_flyChosen = false;
 std::string g_dexPlace;
+int g_riftZone = -1;   // (SetRift)
 
 
 const int TextFile = 377;         // system text: the Town Map's descriptions
@@ -193,6 +195,7 @@ bool TakeFlyChoice(FlyChoice& out)
     out = g_fly;
     return true;
 }
+void SetRift(int zone) { g_riftZone = zone; }
 void AskRouteDexPlace(const std::string& place) { g_dexPlace = place; }
 std::string TakeRouteDexPlace()
 {
@@ -213,6 +216,7 @@ class MenuTownMap : public Menu
         QString desc;
         std::vector<QString> there;       // what is there (the game's lines)
         bool visited = false, here = false;
+        bool rift = false;                // today's Rift is open in it
         bool flyPoint = false;            // the table says it can be flown to
         bool canFly = false;              // ... and the player has arrived there
         bool hasWild = false, locked = false;   // locked: its shaking grass is still hidden
@@ -255,9 +259,10 @@ public:
         readDex(r, ew, caught, seen);
         const int season = RouteDex::Season();
         const bool changed = fl != flags || gotFlags != flagsOk || caught != dexCaught || seen != dexSeen || rd.curZone != zoneNow
-                             || rd.visited.size() != visitedCount || season != seasonNow || rom != builtRom;
+                             || rd.visited.size() != visitedCount || season != seasonNow || rom != builtRom || g_riftZone != riftZone;
         if (!changed && built) return true;
         flags = fl; flagsOk = gotFlags; dexCaught = caught; dexSeen = seen; zoneNow = rd.curZone; seasonNow = season;
+        riftZone = g_riftZone;
         visitedCount = rd.visited.size();
         build(rd);
         if (hostNow) hostNow->redraw();
@@ -388,6 +393,7 @@ public:
         o["flags_ok"] = flagsOk;
         o["zoom"] = zoom;
         o["zone"] = zoneNow;
+        o["rift_zone"] = riftZone;   // where today's Rift is open (SetRift), -1: nowhere
         o["cursor"] = cursor;
         o["here"] = here;
         o["panel"] = RectJson(hits.panel);
@@ -551,10 +557,12 @@ private:
         }
         const std::vector<bool> reached = rd.reached(map, names, game, lastHere, here);
         visitedCount = rd.visitedCount();
+        const auto rift = rd.zones.find(riftZone);
         for (size_t i = 0; i < spots.size(); i++)
         {
             spots[i].visited = reached[i];
             spots[i].here = int(i) == here;
+            spots[i].rift = rift != rd.zones.end() && !spots[i].name.empty() && spots[i].name == rift->second.name;
         }
         built = true;
     }
@@ -608,6 +616,7 @@ private:
             m[i].hidden = spots[i].name.empty() || !spots[i].visited || (forStep && !pickable(int(i)));
             m[i].seen = spots[i].visited;
             m[i].here = spots[i].here;
+            if (spots[i].rift) m[i].rift = Violet;
             if (spots[i].ours) m[i].dungeon = PlaceBanner::DungeonAccent(spots[i].zone);
         }
         return m;
@@ -667,7 +676,7 @@ private:
         for (const QString& l : s.there) there.append(l);
         for (int sp : s.kinds) kinds.append(sp);
         return QJsonObject{{"i", i}, {"name", QString::fromStdString(s.name)}, {"zone", s.zone}, {"row", s.row}, {"kind", s.kind},
-                           {"ours", s.ours}, {"desc", s.desc}, {"there", there}, {"visited", s.visited}, {"here", s.here},
+                           {"ours", s.ours}, {"desc", s.desc}, {"there", there}, {"visited", s.visited}, {"here", s.here}, {"rift", s.rift},
                            {"fly_point", s.flyPoint}, {"fly", s.canFly}, {"wild", s.hasWild}, {"locked", s.locked}, {"kinds", kinds},
                            {"caught", s.caught}, {"trainers_left", s.trainersLeft}, {"pickable", pickable(i)},
                            {"at", QJsonArray{int(at.x()), int(at.y())}}, {"shown", s.visited},
@@ -913,12 +922,16 @@ private:
             qreal x = box.left() + c.u(14);
             const qreal y = box.bottom() - c.u(24);
             QPainterPath back;
-            back.addRoundedRect(QRectF(box.left() + c.u(8), y - c.u(4), c.u(398), c.u(24)), c.u(8), c.u(8));
+            const bool rift = std::any_of(spots.begin(), spots.end(), [](const Spot& s) { return s.rift && s.visited; });
+            const QString riftLabel = "Today's Rift";
+            const qreal riftWide = rift ? c.u(29) + p.fontMetrics().horizontalAdvance(riftLabel) : 0;
+            back.addRoundedRect(QRectF(box.left() + c.u(8), y - c.u(4), c.u(398) + riftWide, c.u(24)), c.u(8), c.u(8));
             p.fillPath(back, QColor(0, 0, 0, 110));
             auto item = [&](const QColor& col, int shape, const QString& label) {
                 const QRectF d(x, y + c.u(3), c.u(10), c.u(10));
                 if (shape == 2) flyBadge(p, d.center(), c.u(5.5), col, t.edge);
                 else if (shape == 3) DungeonKey(p, d.center(), c.u(5), t.edge);
+                else if (shape == 4) UnovaMap::PaintTear(p, d.center(), c.u(13), col, t.edge);
                 else
                 {
                     p.setPen(Qt::NoPen);
@@ -933,6 +946,7 @@ private:
             item(MenuStyle::White, 0, "Been there");
             item(Green, 2, "Can fly there");
             item(Green, 3, "Dungeon");
+            if (rift) item(Violet, 4, riftLabel);
         }
 
         // the place under the cursor
@@ -953,7 +967,8 @@ private:
             if (s->here) x += chip(p, c, t, QPointF(x, y), "You are here", t.youText) + c.u(6);
             else if (s->visited) x += chip(p, c, t, QPointF(x, y), "Been there", MenuStyle::White) + c.u(6);
             else x += chip(p, c, t, QPointF(x, y), "Not yet", t.textDim) + c.u(6);
-            if (s->canFly) chip(p, c, t, QPointF(x, y), "Can fly there", Green);
+            if (s->canFly) x += chip(p, c, t, QPointF(x, y), "Can fly there", Green) + c.u(6);
+            if (s->rift) chip(p, c, t, QPointF(x, y), "Today's Rift", Violet);
             y += c.u(32);
             // the game's own words for the place
             if (!s->desc.isEmpty())
@@ -1083,7 +1098,7 @@ private:
     std::vector<u8> flags;
     bool flagsOk = false;
     std::bitset<2048> dexCaught, dexSeen;
-    int zoneNow = -2, seasonNow = 0;
+    int zoneNow = -2, seasonNow = 0, riftZone = -1;
     size_t visitedCount = 0;
     u32 saveBox = 0;
     int saveScan = 0;
