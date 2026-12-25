@@ -141,7 +141,7 @@ std::vector<OutfitDraw::Point> OutfitDraw::points(const Side& side) const
     const u8* line = entry(side.species, side.form);
     if (!line) return out;
     u32 at = Le32(line + (side.back ? 8 : 4));
-    if (at + 2 > fileLen) return out;
+    if (fileLen < 2 || at > fileLen - 2) return out;
     const int count = Le16(file + at);
     at += 2;
     for (int i = 0; i < count; i++)

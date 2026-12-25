@@ -22,6 +22,14 @@ namespace
 namespace Save = IronMailbox::Save;
 using Bytes = std::array<u8, Save::WardrobeRecord::Size>;
 
+// The game is reading or writing its save's block. It stands still while this runs (one thread), so
+// the answer holds for the whole of a Dress.
+bool Busy(NDS* nds)
+{
+    const u32 box = NewGameSetup::SaveMailbox(nds);
+    return box && Rd32(nds, box + Save::OffBusy);
+}
+
 // The wardrobe's address (0 = none: outfits off in this ROM, or no save loaded yet)
 u32 Address(NDS* nds)
 {
@@ -48,17 +56,18 @@ std::optional<DuoOutfit> Wardrobe::Of(NDS* nds, const DuoOutfitWho& who)
     return out;
 }
 
-QString Wardrobe::Dress(NDS* nds, const DuoOutfitWho& who, const DuoOutfit& outfit)
+Wardrobe::Dressed Wardrobe::Dress(NDS* nds, const DuoOutfitWho& who, const DuoOutfit& outfit)
 {
     const u32 at = Address(nds);
-    if (!at) return "this game has no wardrobe (outfits off, or no save loaded)";
+    if (!at) return Dressed::NoWardrobe;
+    if (Busy(nds)) return Dressed::Busy;
     const Bytes before = Read(nds, at);
     Bytes bytes = before;
     const int done = duo_outfit_put(bytes.data(), bytes.size(), &who, &outfit);
-    if (done == DUO_OUTFIT_FULL) return "the wardrobe is full";
-    if (done != DUO_OUTFIT_DONE) return "not an outfit: a place is at most 63 pixels away";
+    if (done == DUO_OUTFIT_FULL) return Dressed::Full;
+    if (done != DUO_OUTFIT_DONE) return Dressed::NotAnOutfit;
     for (u32 i = 0; i < bytes.size(); i++) if (bytes[i] != before[i]) Wr8(nds, at + i, bytes[i]);
-    return "";
+    return Dressed::Done;
 }
 
 QJsonArray Wardrobe::ToJson(const DuoOutfit& outfit)
@@ -72,6 +81,16 @@ QJsonArray Wardrobe::ToJson(const DuoOutfit& outfit)
 }
 
 #ifndef IRON_RELEASE
+static QString Why(Wardrobe::Dressed answer)
+{
+    using Dressed = Wardrobe::Dressed;
+    if (answer == Dressed::Busy) return "the game is at its save: ask again";
+    if (answer == Dressed::Full) return "the wardrobe is full";
+    if (answer == Dressed::NoWardrobe) return "this game has no wardrobe (outfits off, or no save loaded)";
+    if (answer == Dressed::NotAnOutfit) return "not an outfit: a place is at most 63 pixels away";
+    return "";
+}
+
 QString Wardrobe::DressTest(NDS* nds, const QJsonObject& command)
 {
     const u32 party = MovesRom::FindParty(nds);
@@ -95,6 +114,6 @@ QString Wardrobe::DressTest(NDS* nds, const QJsonObject& command)
         if (!draw.fits(prop, where)) return QString("prop %1 doesn't go in slot %2").arg(prop).arg(where);
         outfit.worn[where] = DuoWorn{1, uint8_t(prop), place(w["front"]), place(w["back"])};
     }
-    return Dress(nds, DuoOutfitWho{mon.pid, u32(mon.tid) | u32(mon.sid) << 16, u16(mon.species), u8(draw.spriteForm(mon.species, mon.form))}, outfit);
+    return Why(Dress(nds, DuoOutfitWho{mon.pid, u32(mon.tid) | u32(mon.sid) << 16, u16(mon.species), u8(draw.spriteForm(mon.species, mon.form))}, outfit));
 }
 #endif
