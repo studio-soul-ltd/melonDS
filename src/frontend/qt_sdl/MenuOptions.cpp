@@ -727,12 +727,18 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.answer(CmdOptionsBack);
     }
 
-    bool key(MenuHost& h, int qtKey, const QString& text) override
+    bool key(MenuHost& h, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape) { h.answer(CmdOptionsBack); return true; }
-        const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
-        if (digit >= 1 && digit <= TabCount) { setTab(digit - 1); h.redraw(); return true; }
         return false;
+    }
+
+    bool numberKey(MenuHost& h, int digit) override
+    {
+        if (digit < 1 || digit > TabCount) return false;
+        setTab(digit - 1);
+        h.redraw();
+        return true;
     }
 
     void refused(int why) override

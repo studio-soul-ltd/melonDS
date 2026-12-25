@@ -208,7 +208,8 @@ bool MenusScreen::press(QPoint at) { menus.press(at.x(), at.y()); return true; }
 void MenusScreen::drag(QPoint at) { menus.drag(at.x(), at.y()); }   // (a list of ours dragged along)
 void MenusScreen::release(QPoint at, bool) { menus.lift(at.x(), at.y()); }
 bool MenusScreen::wheel(int steps) { menus.wheel(steps); return true; }
-bool MenusScreen::key(int qtKey, const QString& typed) { return menus.typeKey(typed, qtKey); }   // Esc, digits
+bool MenusScreen::key(int qtKey, const QString& typed) { return menus.typeKey(typed, qtKey); }   // Esc, typed text
+bool MenusScreen::numberKey(int digit) { return menus.numberKey(digit); }
 
 bool MenusScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
 {

@@ -344,6 +344,8 @@ private:
     void micResample(melonDS::s16* inbuf, int inlen);
     static void micCallback(void* data, Uint8* stream, int len);
 
+    // Duotone: the DS buttons the player mapped to this key (bit i = buttonNames[i]; 0 = none)
+    melonDS::u32 buttonsOnKey(QKeyEvent* event) const;
     void onKeyPress(QKeyEvent* event);
     void onKeyRelease(QKeyEvent* event);
     void keyReleaseAll();

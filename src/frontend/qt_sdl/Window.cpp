@@ -1065,26 +1065,35 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     if (emuInstance->appShell.typeKey(event->text(), event->key())) return;
     if (event->isAutoRepeat()) return;
 
-    // Duotone: 1-4 pick on the battle panel, 5 or Backspace = Back; outside battle 1-9
-    // pick a row of the game's menu (text overlay)
-    if (event->key() >= Qt::Key_1 && event->key() <= Qt::Key_9
-        && emuInstance->appShell.key(event->key() - Qt::Key_0))
-        return;
-    if (event->key() == Qt::Key_Backspace && emuInstance->appShell.key(0))
-        return;
-    // Duotone: T opens / closes the stat training mini-games (outside battle)
-    if (event->key() == Qt::Key_T) { emuInstance->appShell.toggleTraining(); return; }
-    // Duotone: P opens / closes the route Pokedex (outside battle)
-    if (event->key() == Qt::Key_P) { emuInstance->appShell.toggleRouteDex(); return; }
-    // Duotone: M opens / closes the feature menu (the round button bottom-right)
-    if (event->key() == Qt::Key_M) { emuInstance->appShell.toggleMenu(); return; }
-    // Duotone: B opens / closes "Test battles" (on the map)
-    if (event->key() == Qt::Key_B) { emuInstance->appShell.toggleTestBattles(); return; }
+    // Duotone: a key the player gave to a DS button is that button, never one of the shortcuts
+    // below (a player with A, B, X, Y on 1-4 opened the X menu's rows instead, 2026-12-25)
+    const u32 buttons = emuInstance->buttonsOnKey(event);
+    if (!buttons && shortcutKey(event->key())) return;
+    // Backspace = Back. It is also Select in our own layout (tools/configure_melonds.py), which
+    // must not turn Back off: only another button on it does
+    const u32 select = 1 << 2;
+    if (event->key() == Qt::Key_Backspace && !(buttons & ~select) && emuInstance->appShell.key(0)) return;
 
     // TODO!! REMOVE ME IN RELEASE BUILDS!!
     //if (event->key() == Qt::Key_F11) emuInstance->getNDS()->debug(0);
 
     emuInstance->onKeyPress(event);
+}
+
+// Duotone: the PC keyboard's fixed shortcuts; true = taken
+bool MainWindow::shortcutKey(int qtKey)
+{
+    // 1-4 pick on the battle panel, 5 = Back; outside battle 1-9 pick a row of the menu that is up
+    if (qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9) return emuInstance->appShell.key(qtKey - Qt::Key_0);
+    // Duotone: T opens / closes the stat training mini-games (outside battle)
+    if (qtKey == Qt::Key_T) { emuInstance->appShell.toggleTraining(); return true; }
+    // Duotone: P opens / closes the route Pokedex (outside battle)
+    if (qtKey == Qt::Key_P) { emuInstance->appShell.toggleRouteDex(); return true; }
+    // Duotone: M opens / closes the feature menu (the round button bottom-right)
+    if (qtKey == Qt::Key_M) { emuInstance->appShell.toggleMenu(); return true; }
+    // Duotone: B opens / closes "Test battles" (on the map)
+    if (qtKey == Qt::Key_B) { emuInstance->appShell.toggleTestBattles(); return true; }
+    return false;
 }
 
 void MainWindow::keyReleaseEvent(QKeyEvent* event)

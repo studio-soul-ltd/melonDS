@@ -673,7 +673,7 @@ bool NewGameSetup::typeKey(const QString&, int qtKey)
 {
     if (!shown()) return false;
     if (phase == Picking) return picker.typeKey(qtKey);
-    if (qtKey >= Qt::Key_1 && qtKey < Qt::Key_1 + Presets) { area = AreaPresets; choose(qtKey - Qt::Key_1); return true; }
+    if (qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9) return false;   // a DS button the player put there (pad()), else numberKey()
     if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { start(); return true; }
     if (qtKey == Qt::Key_Up) { move(0, -1); return true; }
     if (qtKey == Qt::Key_Down) { move(0, 1); return true; }
@@ -681,6 +681,14 @@ bool NewGameSetup::typeKey(const QString&, int qtKey)
     if (qtKey == Qt::Key_Right) { move(1, 0); return true; }
     if (qtKey == Qt::Key_Space) { activate(); return true; }
     return true;   // nothing else reaches the game meanwhile
+}
+
+bool NewGameSetup::numberKey(int digit)
+{
+    if (!shown() || phase == Picking || digit < 1 || digit > Presets) return false;
+    area = AreaPresets;
+    choose(digit - 1);
+    return true;
 }
 
 QString NewGameSetup::testPick(const QJsonObject& a)

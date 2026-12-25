@@ -293,7 +293,7 @@ public:
             }
     }
 
-    bool key(MenuHost& host, int qtKey, const QString& text) override
+    bool key(MenuHost& host, int qtKey, const QString&) override
     {
         if (qtKey == Qt::Key_Escape)
         {
@@ -302,8 +302,14 @@ public:
             pad(host, b);
             return true;
         }
-        if (data.part == PartMenu && text.size() == 1 && text[0] >= '1' && text[0] <= '3') { menuChoose(host, text[0].digitValue() - 1); return true; }
         return false;
+    }
+
+    bool numberKey(MenuHost& host, int digit) override
+    {
+        if (data.part != PartMenu || digit < 1 || digit > 3) return false;
+        menuChoose(host, digit - 1);
+        return true;
     }
 
     void refused(int why) override

@@ -1512,6 +1512,13 @@ bool MenuScreens::typeKey(const QString& text, int qtKey)
     return screen->key(*this, qtKey, text);
 }
 
+bool MenuScreens::numberKey(int digit)
+{
+    if (!shown()) return false;
+    if (pending.on) return true;
+    return screen->numberKey(*this, digit);
+}
+
 QJsonObject MenuScreens::state() const
 {
     QJsonObject o;

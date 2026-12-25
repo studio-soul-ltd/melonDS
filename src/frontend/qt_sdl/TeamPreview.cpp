@@ -319,10 +319,16 @@ bool TeamPreview::typeKey(const QString&, int qtKey)
 {
     if (!shown()) return false;
     if (lesson.up()) return lesson.typeKey(qtKey);
-    if (qtKey >= Qt::Key_1 && qtKey <= Qt::Key_6) { toggle(qtKey - Qt::Key_1); return true; }
     if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { confirm(); return true; }
-    if (qtKey == Qt::Key_Backspace) { undo(); return true; }
     return false;
+}
+
+bool TeamPreview::numberKey(int digit)
+{
+    if (!shown() || lesson.up() || digit > 6) return false;
+    if (digit > 0) toggle(digit - 1);
+    else undo();
+    return true;
 }
 
 // ---- names and pictures ----

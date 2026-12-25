@@ -320,16 +320,23 @@ int getEventKeyVal(QKeyEvent* event)
 }
 
 
-void EmuInstance::onKeyPress(QKeyEvent* event)
+u32 EmuInstance::buttonsOnKey(QKeyEvent* event) const
 {
-    int keyHK = getEventKeyVal(event);
-    int keyKP = keyHK;
+    int keyKP = getEventKeyVal(event);
     if (event->modifiers() != Qt::KeypadModifier)
         keyKP &= ~event->modifiers();
 
+    u32 buttons = 0;
     for (int i = 0; i < 12; i++)
         if (keyKP == keyMapping[i])
-            keyInputMask &= ~(1<<i);
+            buttons |= 1 << i;
+    return buttons;
+}
+
+void EmuInstance::onKeyPress(QKeyEvent* event)
+{
+    int keyHK = getEventKeyVal(event);
+    keyInputMask &= ~buttonsOnKey(event);
 
     for (int i = 0; i < HK_MAX; i++)
         if (keyHK == hkKeyMapping[i])
@@ -339,13 +346,7 @@ void EmuInstance::onKeyPress(QKeyEvent* event)
 void EmuInstance::onKeyRelease(QKeyEvent* event)
 {
     int keyHK = getEventKeyVal(event);
-    int keyKP = keyHK;
-    if (event->modifiers() != Qt::KeypadModifier)
-        keyKP &= ~event->modifiers();
-
-    for (int i = 0; i < 12; i++)
-        if (keyKP == keyMapping[i])
-            keyInputMask |= (1<<i);
+    keyInputMask |= buttonsOnKey(event);
 
     for (int i = 0; i < HK_MAX; i++)
         if (keyHK == hkKeyMapping[i])
