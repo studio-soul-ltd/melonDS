@@ -10,6 +10,7 @@
 #include <iterator>
 
 #include "AffixScreens.h"
+#include "AffixStats.h"
 #include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -546,6 +547,9 @@ QJsonObject CaughtScreen::state() const
     o["focus"] = padUsed ? focus : -1;
     o["asked"] = ask == Ask::None ? "" : ask == Ask::Done ? "done" : "keep";
     o["affixes"] = mon.affixCount();
+    const AffixStats with = AffixStats::Of(mon.prefixes, mon.suffixes, mon.stats);
+    o["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
+    o["stat_lines"] = with.linesJson();
     o["shown"] = shown();
     o["species"] = mon.species;
     o["place"] = shownPlace;   // its place in the foe's party (a wild double: one card per catch)
