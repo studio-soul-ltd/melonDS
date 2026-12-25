@@ -42,6 +42,7 @@ void EvPage::open(int partySlot)
 {
     slot = partySlot;
     focus = refusal = 0;
+    readable = false;   // (until the next read: these are the last Pokemon's numbers)
     drawn.clear();
 }
 
