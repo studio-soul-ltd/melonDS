@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
 #include <algorithm>
@@ -1390,7 +1391,9 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             const int k = c["key"].toInt();
             if ((k == 2 || k == 3) && !c["side"].toBool()) inst->appShell.setGameScreensOnce(true);
+            inst->appShell.setMovesAtOnce(!c["describe"].toBool());   // describe: a single battle's first press only shows the move, as a player's key
             const bool ok = inst->appShell.key(k);
+            inst->appShell.setMovesAtOnce(false);
             if (!ok) inst->appShell.setGameScreensOnce(false);
             req->reply.set_value(ok ? answer({}) : failure("the panel didn't take it"));
         }
@@ -2105,6 +2108,20 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 QKeyEvent e(type, key, Qt::NoModifier, key < 0x80 ? QString(QChar(key)).toLower() : QString());
                 QCoreApplication::sendEvent(win, &e);
                 req->reply.set_value(answer({}));
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events
+        {
+            MainWindow* win = inst->getMainWindow();
+            const QPointF at(c["x"].toDouble(), c["y"].toDouble());
+            if (!win) req->reply.set_value(failure("no window"));
+            else QMetaObject::invokeMethod(win, [win, at, req]() {
+                if (win->panel)
+                {
+                    QMouseEvent e(QEvent::MouseMove, at, win->panel->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                    QCoreApplication::sendEvent(win->panel, &e);
+                }
+                req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
             }, Qt::QueuedConnection);
         }
         else if (cmd == "stick_state")

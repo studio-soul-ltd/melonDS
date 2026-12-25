@@ -182,6 +182,36 @@ int BattlePanel::requestFor(int button) const
     }
 }
 
+int BattlePanel::describedMove() const
+{
+    if (state.mode != Moves) return -1;
+    const int slot = movePress >= 0 && moveInfoShown ? movePress : describeCursor ? state.cursor : -1;
+    return slot >= 0 && slot < 4 && state.moves[slot].id ? slot : -1;
+}
+
+void BattlePanel::describeMove(int slot)
+{
+    if (describedMove() == slot) return;
+    cursor = state.cursor = slot;
+    describeCursor = true;
+    host.redraw();
+}
+
+bool BattlePanel::singleBattle() const
+{
+    if (state.triple) return false;
+    return state.targets[0].valid + state.targets[1].valid == 1 && state.targets[2].valid + state.targets[3].valid == 1;
+}
+
+// In a double the target screen shows the damage before anything is sent; a single battle has none,
+// so there the first tap (click, number key) describes the move and the next on it uses it. One
+// already described (the mouse over it, the controller's highlight) is used at once.
+void BattlePanel::pickMove(int slot)
+{
+    if (singleBattle() && !movesAtOnce && describedMove() != slot) describeMove(slot);
+    else requests.push_back(ReqMove + slot);
+}
+
 const char* BattlePanel::ModeName(Mode m)
 {
     static const char* names[] = {"hidden", "actions", "moves", "targets", "give_up"};
@@ -197,7 +227,7 @@ void BattlePanel::moveCursor(int dx, int dy)
         return false;
     };
     int c = cursor;
-    padUsed = true;   // (the move list then describes the highlighted move)
+    describeCursor = true;
     if (state.mode == GiveUp) { cursor = dx + dy > 0 ? 1 : 0; return; }   // (Yes, then No: beside or under it)
     if (!battleUpright && state.mode == Actions)
     {
@@ -1610,7 +1640,7 @@ void BattlePanel::paintBattle(QPainter& p, int winW, int winH)
 //   Fight (V3Moves): four rounded pills curving round the big circle (a round type badge with the
 //     game's type icon, the name, PP); the big circle is Mega (a toggle; else it shows who is
 //     choosing), the small one Back (a triple's side Pokemon: Shift beside it).
-//   a move held (V3Held; or the controller's highlight once the D-pad moved it): its details in
+//   a move described (V3Held; describedMove: held, the mouse over it, the highlight): its details in
 //     the text box: type, category, power, accuracy, PP, what it does to each Pokemon it reaches,
 //     the description.
 //   targets (V3TargetsBoxes, the default): the HP boxes that can be picked glow and are tapped;
@@ -1907,7 +1937,7 @@ BattlePanel::Dock BattlePanel::dockWide(int winW, int winH) const
     // the held move's details 456) and the target hint (446) by 6. Foes' row (top right) has room.
     const qreal rowW = n * bw + (n - 1) * bg, canvasW = winW / d.k;
     qreal hs = std::min(hpScaleWanted(), (canvasW - 440 - 30 - 20) / rowW);
-    const bool held = state.mode == Moves && movePress >= 0 && moveInfoShown;
+    const bool held = describedMove() >= 0;
     if (state.mode == Hidden || state.mode == GiveUp || msgAlpha > 0.01 || held) hs = std::min(hs, (552 - 456 - 6) / qreal(HpRowTall));
     if (state.mode == Targets && !(targetsByCircle && !tri)) hs = std::min(hs, (552 - 446 - 6) / qreal(HpRowTall));
     d.hs = std::clamp<qreal>(hs, 0.7, 1.6);
@@ -2055,7 +2085,7 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     if (!tier.isEmpty())
         WText(p, QRectF(top.x() + nameW + 5 * k, top.y(), tierW, top.height()), Qt::AlignLeft | Qt::AlignVCenter, tier, 12 * k,
               fainted ? Duo::Dim : TierColor(m.rarity));
-    // the HP bar; on a target screen the chosen move's damage range flashes on it (red, from the
+    // the HP bar; the chosen (target screen) or described (move list) move's damage range flashes on it (red, from the
     // HP after the strongest roll to the HP now)
     const float frac = m.maxHP ? std::clamp(float(m.hp) / m.maxHP, 0.f, 1.f) : 0.f;
     // (10 units thick: the user, 2026-12-01, was 7)
@@ -2065,7 +2095,10 @@ void BattlePanel::paintWideBox(QPainter& p, const Dock& d, const QRectF& r, int 
     int slot = -1;
     for (int s = 0; s < 4; s++) if (chosenMove && state.moves[s].id == chosenMove) slot = s;
     const bool targetBox = mode == 1 || mode == 2 || mode == 4;
-    const HitInfo h = mode == 1 ? hitInfo(slot, t) : HitInfo();
+    // (on the move list: the described move's, on the foes it reaches)
+    const int described = targetBox || ours ? -1 : describedMove();
+    const bool reached = described >= 0 && (state.cells[described][t].flags & 2);
+    const HitInfo h = mode == 1 ? hitInfo(slot, t) : reached ? hitInfo(described, t) : HitInfo();
     if (h.range && frac > 0)
     {
         const qreal a = 0.575 + 0.425 * std::cos(std::fmod(host.clock().nowMs() / 900.0, 1.0) * 2 * Pi);
@@ -2623,9 +2656,7 @@ void BattlePanel::paintBattleWide(QPainter& p, int winW, int winH)
     }
     else if (mode == Moves)
     {
-        // which move is described: held (touch), else the controller's once the D-pad moved it
-        const int held = movePress >= 0 && movePress < 4 && moveInfoShown && state.moves[movePress].id ? movePress
-                       : padUsed && state.cursor >= 0 && state.cursor < 4 && state.moves[state.cursor].id ? state.cursor : -1;
+        const int held = describedMove();
         for (int i = 0; i < 4; i++)
         {
             const QRectF r = pillRow(i);
@@ -4087,6 +4118,7 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             o["hp_scale"] = hsShown;
             o["text_box"] = QJsonArray{wideTextRect.x(), wideTextRect.y(), wideTextRect.width(), wideTextRect.height()};   // (empty: none)   // the HP boxes' size as painted (Settings, Game "HP box size", fitted per moment)
             o["move_held"] = movePress >= 0 && moveInfoShown ? QJsonValue(movePress) : QJsonValue();   // a move held for its details
+            o["move_described"] = describedMove();   // the move whose details show (-1: none)
             o["targets_by_circle"] = targetsByCircle;
             o["panel_mega_rect"] = rect(megaRect);
             QJsonArray balls;
@@ -4493,7 +4525,7 @@ void BattlePanel::battleButtons(u32 pressed, u32& mask)
     {
         cursorMode = state.mode;
         cursorChooser = who;
-        padUsed = false;
+        describeCursor = lastInputPad;   // (chosen with the controller or its keys: described from the start)
         cursor = -1;
         for (int i : {0, 1, 2, 3, AllyCentre}) if (cursorUsable(i)) { cursor = i; break; }
         if (state.mode == GiveUp) cursor = 1;   // (No: an A too many gives nothing up)
@@ -4572,7 +4604,7 @@ bool BattlePanel::keyBattle(int digit)
     switch (state.mode)
     {
     case Actions: requests.push_back(ReqAction + i); return true;
-    case Moves:   if (!state.moves[i].id) return false; requests.push_back(ReqMove + i); return true;
+    case Moves:   if (!state.moves[i].id) return false; pickMove(i); return true;
     case Targets: if (!state.allowed[i]) return false; requests.push_back(ReqTarget + i); return true;
     default:      return false;
     }

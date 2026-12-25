@@ -1630,6 +1630,12 @@ void AppShell::wheel(int steps)
     if (w.end != WalkEnd::Passed) took.wheel = w.by->name();
 }
 
+void AppShell::hover(int x, int y)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    walk([&](AppScreen& s) { return s.hover(QPoint(x, y)); });
+}
+
 int AppShell::takeOverlayRequest()
 {
     std::lock_guard<ShellMutex> lock(mutex);

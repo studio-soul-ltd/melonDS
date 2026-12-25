@@ -214,6 +214,7 @@ public:
     void drag(int x, int y);
     void release(int x, int y);
     void wheel(int steps);      // mouse wheel: + = down
+    void hover(int x, int y);   // the mouse moved, no button down
     bool typeKey(const QString& text, int qtKey);   // the name screen, the co-op room code
     // a frame capture (IronControl::Capture) finished: "Saved N frames" by the round button
     void noteFrames(bool ok, int frames, const std::string& dir);
@@ -246,6 +247,7 @@ public:
     void rarityFxSound(int tier) { battle.rarityFxSound(tier); }   // (an atomic: no lock)
     QJsonArray shotParts() { std::lock_guard<ShellMutex> lock(mutex); return battle.shotParts(); }
     void setAbilityTab(qreal show, int hold) { std::lock_guard<ShellMutex> lock(mutex); battle.setAbilityTab(show, hold); }
+    void setMovesAtOnce(bool on) { std::lock_guard<ShellMutex> lock(mutex); battle.setMovesAtOnce(on); }   // tests: the control port's `panel`
     void setGameScreensOnce(bool on) { battle.gameScreensOnce = on; }   // (an atomic: no lock)
 
 private:
