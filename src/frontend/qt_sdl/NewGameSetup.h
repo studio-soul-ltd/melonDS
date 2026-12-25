@@ -141,8 +141,9 @@ public:
     void paint(QPainter& p, int winW, int winH, bool keepRects = true);
     void press(int x, int y);
     void lift(int x, int y);
-    // PC keyboard: arrows as the D-pad, Space / A-like = A, 1-3 presets, Enter = Start. true = taken.
+    // PC keyboard: arrows as the D-pad, Space / A-like = A, Enter = Start; numberKey: 1-3 presets. true = taken.
     bool typeKey(const QString& text, int qtKey);
+    bool numberKey(int digit);
     // control port: state.new_game, and new_game_pick {"preset": "duotone|black2|custom", "off": [...],
     // "pocket": true, "mode": "story|house|veteran", "starter": "snivy|tepig|oshawott", "partner": "scraggy|mienfoo|cleffa", "start": true}
     QJsonObject state() const;

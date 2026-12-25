@@ -214,6 +214,7 @@ public:
     bool press(QPoint at) override { page.press(at.x(), at.y()); return true; }
     void release(QPoint at, bool) override { page.lift(at.x(), at.y()); }
     bool key(int qtKey, const QString& typed) override { return page.typeKey(typed, qtKey); }
+    bool numberKey(int digit) override { return page.numberKey(digit); }
     // (also while hidden: it notes what's held, so a held A doesn't pick)
     bool buttons(const AppFrame&, melonDS::u32& mask, const AppButtons&) override { page.pad(mask); return page.shown(); }
 
@@ -245,6 +246,7 @@ public:
     void release(QPoint at, bool lost) override;
     bool wheel(int steps) override;
     bool key(int qtKey, const QString& typed) override;
+    bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
 
 private:

@@ -1297,10 +1297,17 @@ public:
             return false;
         }
         if (qtKey == Qt::Key_Escape) { h.close(); return true; }
-        const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
-        if (digit >= 1 && digit <= TabCount) { setTab(digit - 1); h.redraw(); return true; }
         if (text == "/") { setTab(TabArtists); keysOpen = true; keyAt = 0; zone = ZKeys; h.redraw(); return true; }
         return false;
+    }
+
+    bool numberKey(MenuHost& h, int digit) override
+    {
+        if (keysOpen) return false;   // (the search is being typed)
+        if (digit < 1 || digit > TabCount) return false;
+        setTab(digit - 1);
+        h.redraw();
+        return true;
     }
 
     // ---- control port ---------------------------------------------------------------------------

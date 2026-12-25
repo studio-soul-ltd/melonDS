@@ -436,8 +436,11 @@ public:
     // redraws the window on a timer, so whatever doesn't stays frozen (the animated selection's
     // rim repaints only its own rect: AppShell::pictureChanges; IRON_NO_PANEL_PARTS=1 to check)
     virtual bool animating() { return false; }
-    // GUI thread: a PC key the DS buttons don't cover (Esc, digits); true = taken
+    // GUI thread: a PC key the DS buttons don't cover (Esc, typed text); true = taken
     virtual bool key(MenuHost& host, int qtKey, const QString& text) { (void)host; (void)qtKey; (void)text; return false; }
+    // GUI thread: the number shortcut 1-9 (0 = Backspace); true = taken. Never read digits as a
+    // shortcut in key(): only this one is kept from a key the player mapped to a DS button
+    virtual bool numberKey(MenuHost& host, int digit) { (void)host; (void)digit; return false; }
     // The game refused an answer (why = MenuRefusal)
     virtual void refused(int why) { (void)why; }
     // A page opened over this screen (MenuHost::openOver) was closed: this screen shows again. It
@@ -515,6 +518,7 @@ public:
     void setCart(CartLease* c) { cart = c; }
     void lift(int x, int y);
     bool typeKey(const QString& text, int qtKey);
+    bool numberKey(int digit);
     // What AppShell does for us (taken once each): +1 show the touch screen (the game's own
     // screen is up), -1 hide it again; a Duotone page to open (-1 none)
     int takeTouchWant() { int w = touchWant; touchWant = 0; return w; }

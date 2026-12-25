@@ -173,9 +173,15 @@ public:
         if (!ready()) return qtKey == Qt::Key_Return || qtKey == Qt::Key_Escape;
         if (qtKey == Qt::Key_Escape) { h.close(); return true; }
         if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter || qtKey == Qt::Key_Space) { next(h); return true; }
-        if (qtKey == Qt::Key_Backspace) { if (step > 0) go(h, step - 1); return true; }
-        if (qtKey >= Qt::Key_1 && qtKey <= Qt::Key_6) { go(h, qtKey - Qt::Key_1); return true; }
         return false;
+    }
+
+    bool numberKey(MenuHost& h, int digit) override
+    {
+        if (!ready() || digit > 6) return false;
+        if (digit > 0) go(h, digit - 1);
+        else if (step > 0) go(h, step - 1);   // Backspace
+        return true;
     }
 
     QJsonObject state() const override

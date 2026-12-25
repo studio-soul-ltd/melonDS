@@ -496,7 +496,7 @@ public:
         if (!H.panel.isEmpty() && !H.panel.contains(from) && !H.panel.contains(to)) h.answer(CmdPartyBack);
     }
 
-    bool key(MenuHost& h, int qtKey, const QString& text) override
+    bool key(MenuHost& h, int qtKey, const QString&) override
     {
         tookResult = false;
         host = &h;
@@ -508,9 +508,15 @@ public:
             else backToBag(h);
             return true;
         }
-        const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
-        if (digit >= 1 && digit <= int(data.mons.size()) && modal == NoModal && !evPage.up()) { cursor = digit - 1; h.redraw(); return true; }
         return false;
+    }
+
+    bool numberKey(MenuHost& h, int digit) override
+    {
+        if (digit < 1 || digit > int(data.mons.size()) || modal != NoModal || evPage.up()) return false;
+        cursor = digit - 1;
+        h.redraw();
+        return true;
     }
 
     void refused(int why) override

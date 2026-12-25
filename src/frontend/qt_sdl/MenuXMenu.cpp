@@ -293,13 +293,19 @@ public:
         if (a >= 0) { padShown = false; focus = a; activate(host, a); }
     }
 
-    bool key(MenuHost& host, int qtKey, const QString& text) override
+    bool key(MenuHost& host, int qtKey, const QString&) override
     {
         if (debug.key(qtKey)) { host.redraw(); return true; }
         if (qtKey == Qt::Key_Escape) { host.close(); return true; }
-        const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
-        if (digit >= 1 && digit <= int(data.entries.size())) { focus = digit - 1; activate(host, focus); return true; }
         return false;
+    }
+
+    bool numberKey(MenuHost& host, int digit) override
+    {
+        if (digit < 1 || digit > int(data.entries.size())) return false;
+        focus = digit - 1;
+        activate(host, focus);
+        return true;
     }
 
     void refused(int why) override

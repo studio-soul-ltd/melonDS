@@ -10,6 +10,7 @@
 #include "WatchedFiles.h"
 #include "MenuTownMap.h"
 #include <QJsonArray>
+#include <QKeyEvent>
 #include <QKeySequence>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
@@ -2085,6 +2086,19 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 if (any) win->panel->fingers(pts, end, !end);
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
+        }
+        else if (cmd == "window_key")   // {key: "1", down: bool}: a key of the PC keyboard, through the window's own key events
+        {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both)
+            const QKeySequence k = QKeySequence::fromString(c["key"].toString());
+            MainWindow* win = inst->getMainWindow();
+            const int key = k.isEmpty() ? 0 : int(k[0].key());
+            const auto type = c["down"].toBool(true) ? QEvent::KeyPress : QEvent::KeyRelease;
+            if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
+            else QMetaObject::invokeMethod(win, [win, key, type, req]() {
+                QKeyEvent e(type, key, Qt::NoModifier, key < 0x80 ? QString(QChar(key)).toLower() : QString());
+                QCoreApplication::sendEvent(win, &e);
+                req->reply.set_value(answer({}));
+            }, Qt::QueuedConnection);
         }
         else if (cmd == "stick_state")
         {

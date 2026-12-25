@@ -56,8 +56,9 @@ public:
     // A touch / click (window coordinates): decided when lifted on the same thing it went down on.
     void press(int x, int y);
     void lift(int x, int y);
-    // The PC keyboard: 1-6 pick / unpick, Enter = Battle!, Backspace = undo. true = taken.
+    // The PC keyboard: Enter = Battle!; numberKey: 1-6 pick / unpick, 0 (Backspace) = undo. true = taken.
     bool typeKey(const QString& text, int qtKey);
+    bool numberKey(int digit);
     // control port: state.team_preview, and team_preview_pick (hands the picks straight in)
     QJsonObject state() const;
     // (a test's picks close the question / tutorial too, without answering it for the save)
