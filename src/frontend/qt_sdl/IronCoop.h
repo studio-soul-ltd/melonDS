@@ -87,6 +87,10 @@ public:
     std::vector<LanGame> nearby();
     void probe(const std::string& ip);
 
+    // The game's own stamp of its party while none of its Pokemon is open (Duotone's docs/COOP.md "The
+    // party a battle together uses"): a reading of the party with this stamp is whole. 0 = not known now.
+    melonDS::u32 partyStamp(melonDS::NDS* nds);
+
     // One dungeon run for two players (Duotone's docs/DUNGEON_REVAMP.md "Built: run-coop";
     // coop.h coop_run_frame): RunLink's frame, once per emulated frame, also in battles and menus.
     // here: our run as the game says it, null = the game in memory has no runs. False and an empty
@@ -200,6 +204,7 @@ private:
     std::optional<std::vector<melonDS::u8>> partySent;   // the party the others have from us (none: they have nothing yet)
     melonDS::u32 partyPrint = 0;   // which version of our party our game has now (duo_party_print; 0 = not read this frame)
     bool shareParty(melonDS::NDS* nds, melonDS::u32 playerState);
+    melonDS::u32 stampOfParty(melonDS::NDS* nds) const;   // (partyStamp, under the lock)
     int lastPeerCount = 0;        // others in the room last frame, for the debug recorder
     int waveCooldown = 0;
     void toast(const std::string& text);
@@ -252,10 +257,8 @@ private:
     bool roomLeft = false;            // leave() has no game at hand: the next frame ends it
     void roomEnded(melonDS::NDS* nds);
     CoopFree freeWord;        // busy or free, as we tell the others
-    bool lastBusy = false;    // what we last told the others (protocol 8 busy)
     int lastSelf = -1;        // selfState last frame (a VS battle's refusal; the debug recorder's events)
     melonDS::u16 selfState(melonDS::NDS* nds) const;
-    int busyAge = 0;
     // the game-side mailbox is live: its frame counter moved in the last half second
     bool mailboxLive() const { return mailbox && mailboxStill < 30; }
     // a won trainer battle with no script: the prize items our game gave (src/code/ai/battle_end.cpp,

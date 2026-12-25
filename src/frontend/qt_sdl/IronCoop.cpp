@@ -591,7 +591,7 @@ void CoopSession::battleStarts(NDS* nds)
         {
             const char* what = info.kind == 2 ? "VS battle" : info.kind == 1 ? "trainer battle together" : "battle together";
             IronDebug::Event(debugId, "start", "the partner's %s #%u started (trainer %u): joining on the engine as the guest%s",
-                             what, info.battle, info.trainer, lastBusy ? " (we're busy)" : "");
+                             what, info.battle, info.trainer, freeWord.lastTold() ? " (we're busy)" : "");
             // (a new battle under a number we declined: the numbers begin again on every map)
             declines.erase(std::remove_if(declines.begin(), declines.end(), [&](const Declined& d) { return d.number == info.battle; }), declines.end());
             start.emplace();
@@ -603,7 +603,7 @@ void CoopSession::battleStarts(NDS* nds)
             start->foes = n;
             start->data.assign(foes, foes + n * PartyBytes);
             // busy already (a battle or encounter of our own, a menu): a short wait, then decline
-            start->limit = lastBusy ? 45 : 120;
+            start->limit = freeWord.lastTold() ? 45 : 120;
         }
         // the partner declined OUR battle together (it was busy): the guest's game never came, so
         // ours ends as ran away
@@ -822,15 +822,27 @@ void CoopSession::setSettings(const Settings& st)
 #endif
 }
 
+u32 CoopSession::partyStamp(NDS* nds)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return stampOfParty(nds);
+}
+
+u32 CoopSession::stampOfParty(NDS* nds) const
+{
+    return mailboxLive() ? Rd32(nds, mailbox + Coop::OffPartyStamp) : 0;
+}
+
 // Our party as the game has it now, to the others when it changed: true = they have it (as far as our
-// connection knows). False: not on a map, a Pokemon of it is half open (the game's stamp says so), or it couldn't be sent.
+// connection knows). False: not on a map, a Pokemon of it is half open or it has just changed (the
+// game's stamp says so), or it couldn't be sent.
 bool CoopSession::shareParty(NDS* nds, u32 playerState)
 {
     partyPrint = 0;
 #ifdef IRON_COOP
     const DuoGameMemory mem = GameData::Memory(nds);
     u8 records[6 * PartyBytes];
-    const int n = duo_party_read(&mem, playerState, mailboxLive() ? Rd32(nds, mailbox + Coop::OffPartyStamp) : 0, records, &partyPrint);
+    const int n = duo_party_read(&mem, playerState, stampOfParty(nds), records, &partyPrint);
     if (n < 0) return false;
     std::vector<u8> party(records, records + n * PartyBytes);
     if (partySent == party) return true;
@@ -927,8 +939,7 @@ void CoopSession::frame(NDS* nds, u32 playerState)
                              at ? Rd32(nds, at + Coop::OffActor) != 0 : -1);
             lastSelf = self;
         }
-        // ("free" isn't repeated while a changed party is still on its way to them)
-        if (busy != lastBusy || (++busyAge >= 120 && (busy || shared))) { coop_send_busy(client, busy ? 1 : 0); lastBusy = busy; busyAge = 0; }
+        if (freeWord.tell(shared)) coop_send_busy(client, busy ? 1 : 0);
     }
     // our own Pokemon's move offer in a battle together (protocol 20: rides on busy, sent when it
     // changes and repeated by every busy; the partner's battle says who is choosing)
@@ -1159,7 +1170,7 @@ void CoopSession::tellArrival()
 {
 #ifdef IRON_COOP
     partySent.reset();
-    busyAge = 1000;            // (busy, with the dungeon claim, the move offer and the lesson)
+    freeWord.tellAgain();      // (busy, with the dungeon claim, the move offer and the lesson)
     engineOnSent = -1;         // (engine battles on, our level cap)
     sinceSend = KeepAlive;     // (where we are)
 #endif
