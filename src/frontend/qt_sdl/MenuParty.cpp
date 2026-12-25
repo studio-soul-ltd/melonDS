@@ -26,7 +26,7 @@
 
     The game's data (the mailbox's +0x40 block for screen 30, party_screen.h PartyData):
       +0x00 the party, +0x04 the bag, +0x08 GameData, +0x0C the player's info, +0x10 u8 mode (0 X
-      menu, 1 give, 2 use, 3 teach, 4 evolution item, 5 an item with a rule of ours), +0x11 Milk Drink allowed here, +0x12 u16 the
+      menu, 1 give, 2 use, 3 teach, 4 evolution item, 5 an item with a rule of ours), +0x11 what may be done here (PartyAllows), +0x12 u16 the
       pick's item, +0x14 u16 result (1 done, 2 a message, 3 a question), +0x16 u16 its line in the
       party's text (system text 178), +0x18 u16 item, +0x1A u8 slot, +0x1B u8 slot 2, +0x1C u32
       results (+1 each), +0x20 u16[6] each Pokemon's field moves (bit code - 11, as the game's
@@ -53,6 +53,7 @@
 #include "CurrencyPick.h"
 #include "GameBag.h"
 #include "DsRam.h"
+#include "EvPage.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
@@ -189,7 +190,7 @@ public:
         Data d;
         d.party = party;
         d.mode = r.d8(PartyData::OffMode);
-        d.shareOk = r.d8(PartyData::OffShareOk);
+        d.allows = r.d8(PartyData::OffAllows);
         d.item = r.d16(PartyData::OffItem);
         d.results = r.d32(PartyData::OffResults);
         for (int i = 0; i < 11; i++) d.checks[i] = r.d8(PartyData::OffChecks + i);
@@ -221,7 +222,13 @@ public:
             d.mons.push_back(m);
         }
         monUse = d.mode != PickMonUse ? nullptr : CandyPick::Is(d.item) ? static_cast<MonUse*>(&candy) : &currency;
-        if (monUse) monUse->read({r.nds, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, got, GameRam::PartyRecordsAt(r.nds, party)});
+        if (monUse || evPage.up())
+        {
+            const std::vector<u8> records = GameRam::PartyRecordsAt(r.nds, party);
+            const MonUse::Source source{r.nds, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, got, records};
+            if (monUse) monUse->read(source);
+            evPage.read(source, d.allows & AllowsEvs);
+        }
         // the bag's holdable items (for Give)
         if (u32 bag = r.d32(PartyData::OffBag); MenuReader::ram(bag))
         {
@@ -267,6 +274,7 @@ public:
         if (tookResult) { tookResult = false; return; }
         tookResult = false;
         endPick();
+        evPage.close();
         zone = Cards;
         modal = NoModal;
         moving = -1;
@@ -283,6 +291,14 @@ public:
         const bool calm = pressedCalmly();
         if (p.a) { lastA.restart(); framesSinceA = 0; }
         if (p.any()) tookResult = false;
+        if (evPage.up())
+        {
+            if (p.start || p.x) { h.close(); return; }
+            if (p.b) evPage.close();
+            else sendEvs(h, evPage.pad(p));
+            if (p.any()) h.redraw();
+            return;
+        }
         if (!message.isEmpty() && p.any() && modal == NoModal && !messageSticky) { message.clear(); h.redraw(); if (p.a || p.b) return; }
         if (modal == GivePick)
         {
@@ -354,6 +370,8 @@ public:
         p.setRenderHint(QPainter::Antialiasing);
         MenuStyle::Dim(p, c);
         MenuStyle::Panel(p, c, L.panel, t);
+
+        if (evPage.up()) { paintEvPage(p, c, t, L, keep); return; }
 
         // header: the title in the Pokemon accent (the X menu's icon), the hints
         Font(p, c, 24);
@@ -435,6 +453,13 @@ public:
         if (giveScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
         const Hits& H = lastHits;
         auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
+        if (evPage.up())
+        {
+            if (same(H.close)) evPage.close();
+            else if (const QString key = evPage.keyAt(from, to); !key.isEmpty()) sendEvs(h, evPage.press(key));
+            h.redraw();
+            return;
+        }
         if (modal != NoModal)
         {
             for (const auto& [key, r] : H.modal)
@@ -474,18 +499,21 @@ public:
         host = &h;
         if (qtKey == Qt::Key_Escape)
         {
-            if (modal != NoModal) { modal = NoModal; h.redraw(); }
+            if (evPage.up()) { evPage.close(); h.redraw(); }
+            else if (modal != NoModal) { modal = NoModal; h.redraw(); }
             else if (moving >= 0 || sharing >= 0) { moving = sharing = -1; h.redraw(); }
             else backToBag(h);
             return true;
         }
         const int digit = text.size() == 1 && text[0].isDigit() ? text[0].digitValue() : -1;
-        if (digit >= 1 && digit <= int(data.mons.size()) && modal == NoModal) { cursor = digit - 1; h.redraw(); return true; }
+        if (digit >= 1 && digit <= int(data.mons.size()) && modal == NoModal && !evPage.up()) { cursor = digit - 1; h.redraw(); return true; }
         return false;
     }
 
     void refused(int why) override
     {
+        lastRefusal = why;
+        if (evPage.up()) { evPage.refused(why); return; }
         endPick();
         zone = Cards;
         messageSticky = false;
@@ -495,7 +523,6 @@ public:
                   : why == WhyPartySlot ? QString("There's no Pokémon there.")
                   : QString("The game didn't take that (reason %1).").arg(why);
         if (monUse) message += " Nothing was used.";
-        lastRefusal = why;
     }
 
     // ---- control port --------------------------------------------------------------------------
@@ -541,7 +568,7 @@ public:
                            {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
                            {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                            {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
-                           {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", data.shareOk != 0}, {"checks", checks},
+                           {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"checks", checks},
                            {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                            {"texts", int(db.text.size())}, {"player", data.player},
                            {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
@@ -559,7 +586,12 @@ public:
         const QString what = a["act"].toString();
         if (what == "party_screen") { g_partyWanted = a["on"].toBool(true); return {}; }
         if (what == "townmap_screen") { TownMap::SetWanted(a["on"].toBool(true)); return {}; }   // (Fly: ours or the game's town map)
-        if (what == "back") { h.answer(CmdPartyBack); return {}; }
+        if (what == "back")
+        {
+            if (evPage.up()) { evPage.close(); h.redraw(); }
+            else h.answer(CmdPartyBack);
+            return {};
+        }
         if (what == "select")
         {
             const int s = a["slot"].toInt(-1);
@@ -615,7 +647,7 @@ private:
         std::vector<Mon> mons;
         std::vector<BagItem> bag;
         u32 party = 0;   // the party's address (u32 capacity, u32 count, 220-byte records): the Moves screen's record
-        int mode = 0, item = 0, shareOk = 0;
+        int mode = 0, item = 0, allows = 0;   // (allows: PartyAllows)
         u8 checks[11] = {};
         u32 results = 0;
         QString player;
@@ -781,20 +813,22 @@ private:
             out.push_back({"item_back", "Back", "", QColor(), true});
             return out;
         }
-        // Summary | Moves (the Moves page, MovesPage.h: changing moves any time) | Switch
-        Action sum{"summary", "Summary", "", t.accent(AccentPokemon), true, 0, 3};
-        Action mv{"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, 3};
-        Action sw{"switch", "Switch", "", QColor(), data.mons.size() > 1, 2, 3};
-        out.push_back(sum);
-        out.push_back(mv);
-        out.push_back(sw);
-        if (!m->egg)
-            for (int code : fieldCodes(*m))
+        // Summary | Moves (the Moves page, MovesPage.h: changing moves any time)
+        // Stats (its EVs: EvPage.h) | Switch
+        out.push_back({"summary", "Summary", "", t.accent(AccentPokemon), true, 0, 2});
+        out.push_back({"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, 2});
+        out.push_back({"stats", "Stats", "", t.accent(AccentPokemon), !m->egg, 0, 2});
+        out.push_back({"switch", "Switch", "", QColor(), data.mons.size() > 1, 1, 2});
+        if (!m->egg)   // the field moves, two in a row (an odd last one has its row to itself)
+        {
+            const std::vector<int> codes = fieldCodes(*m);
+            for (size_t i = 0; i < codes.size(); i++)
             {
-                const Skill* s = SkillForCode(code);
-                Action a{s->key, GameData::MoveNamed(s->move), "Field moves", t.accent(AccentBag), true};   // (the mock-up: blue)
-                out.push_back(a);
+                const Skill* s = SkillForCode(codes[i]);
+                const bool alone = i % 2 == 0 && i + 1 == codes.size();
+                out.push_back({s->key, GameData::MoveNamed(s->move), "Field moves", t.accent(AccentBag), true, alone ? -1 : int(i % 2), 2});   // (the mock-up: blue)
             }
+        }
         if (!m->egg) out.push_back({"item", m->item ? "Held item · " + ItemNamed(m->item) : "Held item · Give", "Held item", t.accent(AccentTrainer), true});
         out.push_back({"game", "Game screen", "Other", QColor(), true});
         return out;
@@ -844,6 +878,7 @@ private:
             h.redraw();
             return;
         }
+        if (key == "stats") { if (!m->egg) evPage.open(cursor); h.redraw(); return; }
         if (key == "switch") { moving = cursor; zone = Cards; h.redraw(); return; }
         if (key == "item") { itemMenu = true; actionFocus = 0; h.redraw(); return; }
         if (key == "item_back") { itemMenu = false; actionFocus = 0; h.redraw(); return; }
@@ -944,6 +979,13 @@ private:
         h.redraw();
     }
     void endPick() { pick = PickIsOpen; }
+    // The Stats page's press: the game writes the EVs, and the page stays up (opened() keeps it)
+    void sendEvs(MenuHost& h, const std::optional<MonUse::Command>& send)
+    {
+        if (!send) return;
+        sent = "stats";
+        h.answer(send->cmd, send->a, send->b, send->c);
+    }
     // A MonUse's button takes an A only half a second after the last one, and is dim until
     // then: A pressed over and over from the Bag never runs through a pick. Half a second both in
     // real time (fast forward doesn't shorten it) and in frames (nor does a slow computer).
@@ -1017,6 +1059,23 @@ private:
         if (data.mode == PickGive && (line == 92 || line == 65)) { pick = PickIsDone; messageSticky = true; }
         if (line == 92 || line == 65 || line == 63) itemMenu = false;
         (void)slot2;
+    }
+
+    void paintEvPage(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, bool keep)
+    {
+        Font(p, c, 24);
+        Text(p, L.title, Qt::AlignLeft | Qt::AlignVCenter, "Stats", t.accent(AccentPokemon));
+        Font(p, c, 12);
+        if (!c.phone) Text(p, L.title, Qt::AlignRight | Qt::AlignVCenter, "◀ ▶ less, more · L 0 · R max · B back", t.textDim);
+        const Mon* m = selected();
+        const qreal top = L.head.top();
+        evPage.paint({p, c, t}, QRectF(L.strip.left(), top, L.rightX + L.rightW - L.strip.left(), L.strip.top() - c.u(8) - top), m ? monName(*m) : QString(), keep);
+        MenuStyle::Strip(p, c, L.strip, t, evPage.says());
+        paintButton(p, c, t, L.close, c.phone ? "✕" : "Back", QColor(), true, false, true);
+        if (!keep) return;
+        lastHits = {};
+        lastHits.close = L.close;
+        lastHits.panel = L.panel;
     }
 
     // ---- drawing helpers -----------------------------------------------------------------------
@@ -1402,6 +1461,7 @@ private:
     Data data;
     CurrencyPick currency;
     CandyPick candy;
+    EvPage evPage;                             // the picked Pokemon's Stats page, over the cards while it is up
     MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the two above; else none
     // A pick carried out here (a Give, a MonUse): open, sent to the game, done (its line or
     // the result card shows until any button)
