@@ -55,6 +55,9 @@ void EvPage::read(const MonUse::Source& s, bool mayChange)
     allowed = mayChange;
     ceiling = EvFacts::Ceiling(s.nds, s.gameData, s.trainerCard);
     mon = s.mons[slot];
+    const bool affixesOff = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
+    auto ids = [&](const uint8_t* from, int count) { return affixesOff ? std::vector<int>{} : std::vector<int>(from, from + std::min(count, 4)); };
+    with = AffixStats::Of(ids(mon.prefixes, mon.prefix_count), ids(mon.suffixes, mon.suffix_count), mon.stats);
     readable = duo_ev_rows(s.records.data() + slot * RecordBytes, RecordBytes, u16(ceiling), rows.data()) != 0;
 }
 
@@ -171,7 +174,7 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
     Font(p, c, 16);
     Text(p, at(14, 96), Qt::AlignLeft | Qt::AlignVCenter, StatNames[stat], t.text);
     Font(p, c, 18);
-    Text(p, at(100, 64), Qt::AlignRight | Qt::AlignVCenter, QString::number(mon.stats[stat]), t.text);
+    Text(p, at(100, 64), Qt::AlignRight | Qt::AlignVCenter, QString::number(with.shown[stat]), with.changed(stat) ? Duo::Pink : t.text);
     // the bar
     const QRectF where = at(180, 176);
     const qreal most = duo_ev_stat_max(), high = c.u(10);
@@ -191,6 +194,11 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
     {
         const qreal x = bar.left() + bar.width() * ceiling / most;
         p.fillRect(QRectF(x - c.u(1), bar.top() - c.u(5), c.u(2), high + c.u(10)), t.text);
+    }
+    if (with.changed(stat))   // what the affix adds, under the bar and the ceiling's mark
+    {
+        Font(p, c, 13);
+        Text(p, QRectF(bar.left(), bar.bottom() + c.u(3), at(180, 232).width(), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, with.line(stat), Duo::Pink);
     }
     Font(p, c, 18);
     Text(p, at(362, 50), Qt::AlignRight | Qt::AlignVCenter, QString::number(row.now), t.text);
@@ -216,7 +224,7 @@ QJsonObject EvPage::json() const
     {
         const DuoEvRow& r = rows[stat];
         stats.append(QJsonObject{{"stat", stat}, {"evs", r.now}, {"reached", r.reached}, {"most", r.most}, {"less", r.less}, {"more", r.more},
-                                 {"stop", r.stop}, {"value", mon.stats[stat]}});
+                                 {"stop", r.stop}, {"value", mon.stats[stat]}, {"shown", with.shown[stat]}, {"line", with.line(stat)}});
     }
     for (const Control& k : drawn) controls.append(QJsonObject{{"key", k.key}, {"rect", MenuGadgets::RectJson(k.at)}, {"enabled", k.on}});
     return {{"slot", slot}, {"readable", readable}, {"allowed", allowed}, {"ceiling", ceiling}, {"focus", Shown[focus]}, {"stats", stats},

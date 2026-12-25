@@ -3,6 +3,7 @@
     melonDS). What, why and the RAM facts: AffixScreens.h.
 */
 #include "AffixScreens.h"
+#include "AffixStats.h"
 
 #include <QFontMetricsF>
 #include <QJsonArray>
@@ -888,6 +889,9 @@ QJsonObject AffixScreens::state() const
         for (int id : m.prefixes) names.append(affixName(m, id));
         for (int id : m.suffixes) names.append(affixName(m, id));
         j["affixes"] = names;
+        const AffixStats with = AffixStats::Of(m.prefixes, m.suffixes, m.stats);
+        j["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
+        j["stat_lines"] = with.linesJson();
         j["name"] = fullName(m);
         j["nickname"] = m.nickname;   // (tests: as the card draws it, GameData::Name)
         return j;
@@ -1192,6 +1196,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     {
         int evTotal = 0;
         const int inc = m.nature / 5, dec = m.nature % 5;
+        const AffixStats with = AffixStats::Of(m.prefixes, m.suffixes, m.stats);   // (the battle's numbers)
         for (int k : ShowOrder)
         {
             evTotal += m.evs[k];
@@ -1199,8 +1204,10 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
             if (k > 0 && inc != dec && k - 1 == inc) lab = QColor(240, 120, 110);
             if (k > 0 && inc != dec && k - 1 == dec) lab = Duo::Blue;
             Text(p, c.r(px, y, 120, 30), Qt::AlignLeft | Qt::AlignVCenter, StatShort[k], 16, s, lab);
-            const QString v = k == 0 ? QString("%1/%2").arg(m.hp).arg(m.stats[0]) : QString::number(m.stats[k]);
-            Text(p, c.r(px + 120, y, 100, 30), Qt::AlignRight | Qt::AlignVCenter, v, 17, s, Duo::Text);
+            const QString v = k == 0 ? QString("%1/%2").arg(m.hp).arg(m.stats[0]) : QString::number(with.shown[k]);
+            Text(p, c.r(px + 120, y, 100, 30), Qt::AlignRight | Qt::AlignVCenter, v, 17, s, with.changed(k) ? Duo::Pink : Duo::Text);
+            if (with.changed(k))   // what the affix adds, under the EV bar
+                Text(p, c.r(px + 240, y + 23, 328, 18), Qt::AlignLeft | Qt::AlignVCenter, with.line(k), 13, s, Duo::Pink);
             const QRectF eb = c.r(px + 240, y + 11, 220, 8);
             Rounded(p, eb, 4 * s, QColor(39, 45, 59));
             if (m.evs[k]) Rounded(p, QRectF(eb.x(), eb.y(), eb.width() * std::min(1.0, m.evs[k] / 252.0), eb.height()), 4 * s, Duo::Green);
