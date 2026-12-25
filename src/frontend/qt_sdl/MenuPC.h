@@ -261,6 +261,7 @@ public:
     void drag(MenuHost& host, QPointF from, QPointF to) override;
     void lift(MenuHost& host, QPointF from, QPointF to) override;
     void wheel(MenuHost& host, int notches) override;
+    bool typing() const override { return windows.typing(); }   // Search's name, a box's new name
     bool key(MenuHost& host, int qtKey, const QString& text) override;
 
     // the controller: the focus walks the rects on screen (MenuGadgets::Navigate)

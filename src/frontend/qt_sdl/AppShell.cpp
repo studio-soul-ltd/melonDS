@@ -1278,6 +1278,12 @@ void AppShell::noteFrames(bool ok, int frames, const std::string& dir)
     stateVersion++;
 }
 
+bool AppShell::typing()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return walk([](AppScreen& s) { return s.typing(); }).end == WalkEnd::Taken;
+}
+
 bool AppShell::typeKey(const QString& text, int qtKey)
 {
     if (qtKey == Qt::Key_F11)   // save a debug report (IronDebug.h)

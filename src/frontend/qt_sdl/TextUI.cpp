@@ -3175,6 +3175,12 @@ TextUI::IntroInfo TextUI::introInfo()
     return i;
 }
 
+bool TextUI::typing() const
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return state.naming.valid;
+}
+
 bool TextUI::typeKey(const QString& text, int qtKey)
 {
     std::lock_guard<std::mutex> lock(mutex);
