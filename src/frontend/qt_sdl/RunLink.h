@@ -6,24 +6,25 @@
     The game owns the run (record 4 of its save block); the engine owns the effects (the lists,
     the draw, every rule); the app only carries and shows. This is the carrying part, one per game
     (AppShell::runs), stepped every emulated frame:
-      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 4 or
+      - finds the game's IRONRUNS mailbox (Duotone's src/mailboxes/IRONRUNS.json, version 5 or
         later) and reads the run through its `record` pointer (record 4: the dungeon, the run
-        number, the roll and its state, the run loot);
-      - answers the game's roll ask: rollAsk names the run, the draw is the engine's
-        (IronEngine::RunDraw, seeded rollOwner << 32 | rollAsk: a reload without saving draws the
-        same roll again; a run joined in co-op by its first player's owner and number, so both
-        games draw the same), written into rollCodes and then rollAnswer = rollAsk (last). Developer
-        builds: IRON_RUN_TEST_ROLL=0x1002,0x2002,... (or "@<file>" holding them) answers with those
-        codes instead (tests force a roll);
+        number, its Rolls and their states, the run loot);
+      - answers the game's asks for a Roll: rollAsk names the run and rollIndex which of its Rolls,
+        the draw is the engine's (IronEngine::RunDraw, seeded rollOwner << 32 | rollAsk: a reload
+        without saving draws the same Roll again; a run joined in co-op by its first player's owner
+        and number, so both games draw the same), written into rollCodes and then rollAnswer =
+        rollAsk (last). Developer builds: IRON_RUN_TEST_ROLL=0x1002,0x2002,... (or "@<file>" holding
+        them) answers with those codes instead (tests force a Roll; the run's Rolls apart by ";",
+        one without codes of its own is drawn);
       - hands the run to the engine whenever it changes (IronEngine::SetRun: the next battle in
-        the dungeon's rooms plays with the roll);
+        the dungeon's rooms plays with all its Rolls);
       - carries a run shared with the co-op partner ("Built: run-coop"): our run as it is
         now, or none, to the co-op client (CoopSession::runFrame), and its orders into the mailbox
-        (joinDungeon ... sharedRolled: the partner's run, which ours joins when it starts in there,
-        and its roll once drawn), all 0 when alone. Beside a partner's run without one of our own
-        (the dungeon is cleared here) the engine plays our battles with the partner's roll (help);
-      - keeps what the run card and badge show (RunCard.h): the run, its roll, the loot held, and
-        a roll that arrived while this app watched (the card shows it once);
+        (joinDungeon ... sharedRolls, joinRolls: the partner's run, which ours joins when it starts
+        in there, and its Rolls once drawn), all 0 when alone. Beside a partner's run without one of our own
+        (the dungeon is cleared here) the engine plays our battles with the partner's Rolls (help);
+      - keeps what the run card and badge show (RunCard.h): the run, its Rolls, the loot held, and
+        the Rolls that arrived while this app watched (the card shows each once);
       - carries the run loot ("Built: run-loot"): a run battle's drops the engine held
         (IronEngine::TakeRunFinds) handed to the game's finds inbox in a batch (findSeq ...
         findDone; a developer's Material too: addTestFind): finds that come while the game hasn't
@@ -70,14 +71,19 @@ public:
         melonDS::u8 kind = 0;   // IRONRUNS LootKind (LootItem, LootMaterial)
         bool operator==(const Loot& o) const { return id == o.id && count == o.count && kind == o.kind; }
     };
+    // A run's Rolls (IRONRUNS.json RunRecord): at most three, four slots each.
+    static constexpr int MaxRolls = 3, RollSlots = 4, MaxCodes = MaxRolls * RollSlots;
     // The run as record 4 has it now.
     struct Run
     {
         bool on = false;                  // a run is on (record 4's state: running)
         melonDS::u16 dungeon = 0;         // its id in Duotone's src/dungeons.json
         melonDS::u32 number = 0;          // record 4's run number
-        melonDS::u8 rollState = 0;        // IRONRUNS RollState (none, asked, drawn)
-        melonDS::u16 codes[4] = {};       // the roll once drawn (list << 12 | id; 0 = an empty slot)
+        melonDS::u8 rollStates[MaxRolls] = {};   // each Roll's IRONRUNS RollState (none, asked, drawn)
+        melonDS::u16 codes[MaxCodes] = {};       // the Rolls once drawn, one after the other (list << 12 | id; 0 = an empty slot)
+        melonDS::u8 rollCount = 0;        // record 4's rollCount: the Rolls the player's milestones gave it
+        melonDS::u32 rolls = 0;           // how many it has in all, drawn or ahead (the mailbox's runRolls)
+        melonDS::u8 drawn() const;        // the Rolls drawn: bit i = Roll i
         // the name both games know the run by: its first player's owner and run number (ours, but
         // for a run joined in co-op)
         melonDS::u32 firstOwner = 0, firstNumber = 0;
@@ -114,10 +120,10 @@ public:
     void forgetGame();
 
     const Run& run() const { return now; }
-    melonDS::u32 version() const { return ver; }   // changes when run() or freshRoll() changes
-    // The run number whose roll was taken while this app watched the mailbox (its `rolls` count
-    // went up: not a roll already in a loaded save), until the card says it was shown; 0 = none.
-    melonDS::u32 freshRoll() const { return fresh; }
+    melonDS::u32 version() const { return ver; }   // changes when run() or freshRolls() changes
+    // The Rolls taken while this app watched the mailbox (its `rolls` count went up: not a Roll
+    // already in a loaded save), bit i = Roll i, until the card says they were shown; 0 = none.
+    melonDS::u8 freshRolls() const { return fresh; }
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
     // The run loot's events since the last call (emulator thread).
     std::vector<Event> takeEvents() { std::vector<Event> e; e.swap(events); return e; }
@@ -128,7 +134,8 @@ public:
     // be (kind IRONRUNS LootItem / LootMaterial), for the run on now.
     void addTestFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count);
 
-    // control port: state.run {found, on, dungeon, number, roll_state, codes, held, money, fresh,
+    // control port: state.run {found, on, dungeon, number, roll_state and codes (the first Roll's),
+    // rolls [{state, codes}], roll_count, run_rolls, held, money, fresh,
     // answered, answers, handed, finds_waiting, finds_handed, find_batches, find_results,
     // store_answers, payout {run, money, bag, materials, crates, waiting},
     // joined, first_owner, first_number, coop {join, rolled, help}}
@@ -164,16 +171,16 @@ private:
     struct Shared
     {
         melonDS::u16 joinDungeon = 0;     // the partner's run waits to be joined here
-        bool rolled = false;              // the shared run's roll is on its way to the game
+        melonDS::u8 rolled = 0;           // the shared run's Rolls on their way to the game: bit i = Roll i
         melonDS::u16 helpDungeon = 0;     // the partner's run we are beside without one of our own
-        melonDS::u16 helpCodes[4] = {};   // ... its roll
+        melonDS::u16 helpCodes[MaxCodes] = {};   // ... its Rolls
     };
 
     MailboxWatch watch;
     Shared shared;
     Run now;
     melonDS::u32 ver = 0;
-    melonDS::u32 fresh = 0;
+    melonDS::u8 fresh = 0;               // freshRolls()
     static constexpr melonDS::u32 Unseen = ~0u;   // (no mailbox is there)
     melonDS::u32 seenBox = Unseen;       // the mailbox the handshakes below are with (0: none; Unseen: forgotten)
     melonDS::u32 seenRolls = 0;          // its rolls taken when last looked (more = a fresh roll)
@@ -184,7 +191,7 @@ private:
     // again), so it is handed only on a change
     melonDS::u16 handedDungeon = 0xFFFF;
     unsigned handedLink = 0;
-    melonDS::u16 handedCodes[4] = {};
+    melonDS::u16 handedCodes[MaxCodes] = {};
     // the run loot (see the top)
     std::deque<Find> finds;              // waiting for the inbox
     Batch batch;                         // in the inbox

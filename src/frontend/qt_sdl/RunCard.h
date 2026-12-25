@@ -5,17 +5,21 @@
     While a dungeon run is on (RunLink.h reads it from the game's record 4), a small badge sits in
     a corner of the window, in battle and on the map while the player stands free (not over the
     game's own field menus, its Bag, a talk): the word "Effects" and a dot per effect of the run's
-    roll in its colour (Green a buff, Pink a debuff, Dim a neutral one: Q9). Tapping it, or Select
+    Rolls in its colour (Green a buff, Pink a debuff, Dim a neutral one: Q9). Tapping it, or Select
     pressed and let go with no other button while it shows (Select + L / R stay the route
     Pokedex's and stat training's; in the game's Bag Select moves an item), opens the card:
       - the dungeon's name;
       - a line on what follows: a dungeon with a fixed effect (Dialga's, Palkia's: D16) says it
         has one of its own and that dungeons ahead have more; a rolled run "This run's effects:";
-        before the roll point "No effects yet.";
-      - each effect: its name in its colour and its card line (the engine's lists);
+        before the first Roll point "No effects yet.";
+      - each effect: its name in its colour and its card line (the engine's lists). With two or
+        three Rolls ("Built: roll-milestones") each has a column of its own under its head ("First
+        roll", ...; the dungeon's own effect "This place's own"), one that has just come marked new;
+      - that more effects lie ahead, while the run has Rolls to come;
       - "Held until you win:" and the run loot held so far, or "Nothing yet." (Q12).
-    The card also opens by itself once when a roll arrives (the run reached its roll point while
-    this app watched: RunLink::freshRoll), at the first free moment on the map (no event running,
+    A card too high for the window is drawn smaller, so it always fits whole.
+    The card also opens by itself once when a Roll arrives (the run reached a Roll point while
+    this app watched: RunLink::freshRolls), at the first free moment on the map (no event running,
     no season card, stat training or name screen). It closes by itself when the scene it opened
     in changes (a battle starts, or a script starts on the map). OK closes it (a tap on OK; A, B, X or Start;
     Enter, Space or Escape); while it is up it takes every DS button and tap.
@@ -70,10 +74,11 @@ public:
     bool key(int qtKey, const QString& text) override;
 
     // control port: state.run_card {badge, card, mode ("run" | "payout" | "preview"), preview, title, note, effects [{list,
-    // name, text, text_lines, name_lines}], held_title, held [lines] (the first section's),
+    // name, text, roll (its column), text_lines, name_lines}], heads [the columns' heads; none with one Roll],
+    // more (more lie ahead: the line, or ""), fit (1, or how much smaller the card is drawn), held_title, held [lines] (the first section's),
     // sections [{head, lines}], notes (the last few notes' lines), badge_rect, card_rect, ok}; act {"act": "open" | "close"}, and in a
-    // developer build {"act": "preview", "dungeon": id, "codes": [...]} (the card for any roll: the
-    // width check of every effect)
+    // developer build {"act": "preview", "dungeon": id, "codes": [...] (four a Roll), "rolls": how many in all, "new": the
+    // new ones' bits} (the card for any Rolls: the width check of every effect)
     QJsonObject state() const override;
     QString act(const QJsonObject& args) override;
 
@@ -83,12 +88,14 @@ private:
     {
         QString list;   // "buff", "debuff", "neutral"
         QString name, text;
+        int column;     // its Roll's place among those that brought effects
     };
     bool cardUp() const { return open; }
     bool badgeUp() const;
     bool freeOnMap() const;   // the player stands free on the map (a card may open by itself)
     void show(bool on);
-    void words(melonDS::u16 dungeon, const melonDS::u16 codes[4], const std::vector<RunLink::Loot>& held, melonDS::u32 money);
+    void words(const RunLink::Run& r);
+    void rollHeads(const std::vector<int>& rolls, bool fixed);
     void payoutWords(const RunLink::Payout& p);
     void noteEvent(const RunLink::Event& e);
     QString lootName(const RunLink::Loot& l) const;   // an item's name, a Material's ("#id" if unknown)
@@ -115,6 +122,10 @@ private:
     // the words (made on the emulator thread when the run changes)
     QString title, note, badgeWord, okWord;
     std::vector<Effect> effects;
+    QStringList heads;                  // a head a column of effects, with two Rolls or more
+    QString more;                       // that Rolls are still ahead, or nothing
+    melonDS::u8 newRolls = 0;           // the Rolls marked new while the card is up: bit i = Roll i
+    qreal fit = 1;                      // how much smaller than its full size the card was last drawn
     // the card's lower part: the run loot held (one section), or the payout's (by where it went)
     struct Section
     {

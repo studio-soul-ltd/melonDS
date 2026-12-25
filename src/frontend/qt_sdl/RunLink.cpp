@@ -32,15 +32,18 @@ namespace Line = IronMailbox::Runs::LootLine;
 
 namespace
 {
-// A developer's forced roll (IRON_RUN_TEST_ROLL: up to four codes, "0x1002,0x2002"; "@<file>":
-// the codes read from that file at each ask, so a test can change them while the app runs, and an
-// empty or missing file forces nothing, as the engine's IRON_AFFIX_TEST does): true and the codes
-// when one is forced. The player build has no such switch (a forced roll would be a cheat; the
+static_assert(RunLink::RollSlots == Rec::RollCount && RunLink::MaxRolls == 1 + Rec::LaterRollStatesCount &&
+              RunLink::MaxCodes == Mb::SharedRollsCount, "a run's Rolls (IRONRUNS.json)");
+
+// A developer's forced Roll (IRON_RUN_TEST_ROLL: up to four codes, "0x1002,0x2002", the run's Rolls
+// apart by ";"; "@<file>": read from that file at each ask, so a test can change them while the app
+// runs, and an empty or missing file forces nothing, as the engine's IRON_AFFIX_TEST does): true
+// and the codes when Roll `index` is forced. The player build has no such switch (a forced roll would be a cheat; the
 // name is on tools/release/check.py's list of strings a player build must not hold).
-bool testRoll(u16 out[4])
+bool testRoll(u32 index, u16 out[RunLink::RollSlots])
 {
 #ifdef IRON_RELEASE
-    (void)out;
+    (void)index; (void)out;
     return false;
 #else
     const char* e = std::getenv("IRON_RUN_TEST_ROLL");
@@ -50,10 +53,10 @@ bool testRoll(u16 out[4])
     {
         QFile f(v.mid(1));
         v = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
-        if (v.isEmpty()) return false;
     }
-    const QStringList parts = v.split(',', Qt::SkipEmptyParts);
-    for (int i = 0; i < 4; i++) out[i] = i < parts.size() ? u16(parts[i].trimmed().toUInt(nullptr, 0)) : 0;
+    const QStringList parts = v.split(';').value(int(index)).split(',', Qt::SkipEmptyParts);
+    if (parts.isEmpty()) return false;
+    for (int i = 0; i < RunLink::RollSlots; i++) out[i] = i < parts.size() ? u16(parts[i].trimmed().toUInt(nullptr, 0)) : 0;
     return true;
 #endif
 }
@@ -71,13 +74,21 @@ void addLine(std::vector<RunLink::Loot>& lines, const RunLink::Loot& l)
 // compared by Loot's own ==)
 bool RunLink::Run::operator==(const Run& o) const
 {
-    auto fields = [](const Run& r) { return std::tie(r.on, r.dungeon, r.number, r.firstOwner, r.firstNumber, r.joined, r.rollState, r.money, r.held); };
-    return fields(*this) == fields(o) && std::memcmp(codes, o.codes, sizeof(codes)) == 0;
+    auto fields = [](const Run& r) { return std::tie(r.on, r.dungeon, r.number, r.firstOwner, r.firstNumber, r.joined, r.rollCount, r.rolls, r.money, r.held); };
+    return fields(*this) == fields(o) && std::memcmp(rollStates, o.rollStates, sizeof(rollStates)) == 0 &&
+           std::memcmp(codes, o.codes, sizeof(codes)) == 0;
+}
+
+u8 RunLink::Run::drawn() const
+{
+    u8 mask = 0;
+    for (int i = 0; i < MaxRolls; i++) if (rollStates[i] == Mb::RollDrawn) mask |= u8(1 << i);
+    return mask;
 }
 
 bool RunLink::boxLive(melonDS::NDS* nds, u32 a) const
 {
-    // (version 4 brings the shared run's fields, which this app writes; a later version only adds
+    // (version 5 brings the second and third Roll, which this app writes; a later version only adds
     // fields after them. A ROM before it has no mailbox here, so no roll either: a release pairs
     // the ROM and the app)
     return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
@@ -97,9 +108,16 @@ void RunLink::readRun(melonDS::NDS* nds, u32 box, Run& out) const
     out.joined = sharedNumber != 0;
     out.firstOwner = Rd32(nds, rec + (out.joined ? Rec::OffSharedOwner : Rec::OffOwner));
     out.firstNumber = out.joined ? sharedNumber : out.number;
-    out.rollState = Rd8(nds, rec + Rec::OffRollState);
-    if (out.rollState == Mb::RollDrawn)
-        for (u32 s = 0; s < Rec::RollCount; s++) out.codes[s] = Rd16(nds, rec + Rec::OffRoll + 2 * s);
+    out.rollCount = Rd8(nds, rec + Rec::OffRollCount);
+    out.rolls = Rd32(nds, box + Mb::OffRunRolls);
+    for (u32 i = 0; i < u32(MaxRolls); i++)
+    {
+        // (the first Roll where record 4's version 1 had its only one, the others after it)
+        out.rollStates[i] = Rd8(nds, rec + (i ? Rec::OffLaterRollStates + i - 1 : Rec::OffRollState));
+        if (out.rollStates[i] != Mb::RollDrawn) continue;
+        const u32 at = rec + (i ? Rec::OffLaterRolls + 2 * RollSlots * (i - 1) : Rec::OffRoll);
+        for (u32 s = 0; s < u32(RollSlots); s++) out.codes[RollSlots * i + s] = Rd16(nds, at + 2 * s);
+    }
     out.money = Rd32(nds, rec + Rec::OffMoney);
     const u32 lines = std::min<u32>(Rd8(nds, rec + Rec::OffLootCount), Rec::LootCount);
     for (u32 i = 0; i < lines; i++)
@@ -118,14 +136,15 @@ void RunLink::answer(melonDS::NDS* nds, u32 box, const Run& next)
 {
     const u32 ask = Rd32(nds, box + Mb::OffRollAsk);
     if (!ask || Rd32(nds, box + Mb::OffRollAnswer) == ask) return;
-    u16 codes[4] = {};
-    if (!testRoll(codes))
+    const u32 index = Rd32(nds, box + Mb::OffRollIndex);
+    u16 codes[RollSlots] = {};
+    if (!testRoll(index, codes))
     {
         // (the run's name in both games: a shared run is drawn the same whoever asks first)
         const bool joined = next.on && next.joined && next.number == ask;
         const unsigned long long seed = joined ? (unsigned long long)next.firstOwner << 32 | next.firstNumber
                                                : (unsigned long long)Rd32(nds, box + Mb::OffRollOwner) << 32 | ask;
-        IronEngine::RunDraw(Rd32(nds, box + Mb::OffRollDungeon), seed, codes);   // (none: empty, the run goes on unrolled)
+        IronEngine::RunDraw(Rd32(nds, box + Mb::OffRollDungeon), seed, index, codes);   // (none: empty, the run goes on unrolled)
     }
     for (u32 s = 0; s < Mb::RollCodesCount; s++) Wr16(nds, box + Mb::OffRollCodes + 2 * s, codes[s]);
     Wr32(nds, box + Mb::OffRollAnswer, ask);
@@ -134,8 +153,8 @@ void RunLink::answer(melonDS::NDS* nds, u32 box, const Run& next)
 }
 
 // The engine gets the run whenever it changed, or its link is a new one (dungeon 0 = none; a run
-// before its roll point: its dungeon with an empty roll, which no battle plays with). Without a run
-// of our own, the partner's we are beside: a battle together plays with its roll whoever hosts it.
+// before its first Roll point: its dungeon with no effects, which no battle plays with). Without a run
+// of our own, the partner's we are beside: a battle together plays with its Rolls whoever hosts it.
 void RunLink::hand(melonDS::NDS* nds)
 {
     const u16 dungeon = now.on ? now.dungeon : shared.helpDungeon;
@@ -143,7 +162,7 @@ void RunLink::hand(melonDS::NDS* nds)
     if (dungeon == handedDungeon && std::memcmp(codes, handedCodes, sizeof(handedCodes)) == 0 &&
         IronEngine::LinkGeneration(nds) == handedLink)
         return;
-    handedLink = IronEngine::SetRun(nds, dungeon, codes);
+    handedLink = IronEngine::SetRun(nds, dungeon, codes, MaxCodes);
     handedDungeon = dungeon;
     std::memcpy(handedCodes, codes, sizeof(handedCodes));
 }
@@ -151,7 +170,7 @@ void RunLink::hand(melonDS::NDS* nds)
 // --- a run shared with the co-op partner ("Built: run-coop") --------------------------------------
 
 // Our run to the co-op client; its orders into the mailbox (`box` 0: a game without runs, which the
-// client must hear too). The game takes the roll only while the run it names is on, so the name goes
+// client must hear too). The game takes the Rolls only while the run it names is on, so the name goes
 // in with it every frame.
 void RunLink::share(melonDS::NDS* nds, u32 box, const Run& next, CoopSession& coop)
 {
@@ -164,22 +183,25 @@ void RunLink::share(melonDS::NDS* nds, u32 box, const Run& next, CoopSession& co
         here.number = next.firstNumber;
         here.dungeon = next.dungeon;
         here.joined = next.joined;
-        here.rolled = next.rollState == Mb::RollDrawn;
-        std::memcpy(here.roll, next.codes, sizeof(here.roll));
+        here.roll_count = next.rollCount;
+        here.rolled = next.drawn();
+        static_assert(sizeof(here.rolls) == sizeof(next.codes), "the client's Rolls (coop.h)");
+        std::memcpy(here.rolls, next.codes, sizeof(here.rolls));
     }
     CoopRunOrders out{};
     coop.runFrame(box ? &here : nullptr, out);
     shared.joinDungeon = out.join_dungeon;
-    shared.rolled = out.rolled != 0;
+    shared.rolled = out.rolled;
     shared.helpDungeon = out.help_dungeon;
-    std::memcpy(shared.helpCodes, out.help_roll, sizeof(shared.helpCodes));
+    std::memcpy(shared.helpCodes, out.help_rolls, sizeof(shared.helpCodes));
     if (!box) return;
     Wr32(nds, box + Mb::OffJoinOwner, out.join_owner);
     Wr32(nds, box + Mb::OffJoinRun, out.join_number);
+    Wr32(nds, box + Mb::OffJoinRolls, out.join_rolls);
     Wr32(nds, box + Mb::OffJoinDungeon, out.join_dungeon);
     Wr32(nds, box + Mb::OffSharedOwner, next.firstOwner);
     Wr32(nds, box + Mb::OffSharedRun, next.firstNumber);
-    for (u32 s = 0; s < 4; s++) Wr16(nds, box + Mb::OffSharedRoll + 2 * s, out.roll[s]);
+    for (u32 s = 0; s < u32(MaxCodes); s++) Wr16(nds, box + Mb::OffSharedRolls + 2 * s, out.rolls[s / RollSlots][s % RollSlots]);
     Wr32(nds, box + Mb::OffSharedRolled, out.rolled);
 #else
     (void)nds; (void)box; (void)next; (void)coop;
@@ -382,13 +404,19 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop)
         answer(nds, watch.box, next);
     }
     share(nds, watch.box, next, coop);
-    // a roll taken while watched (the game counts each in the mailbox's `rolls`; a new mailbox, as
-    // after a reload, starts the count afresh): the card shows it once
+    // a Roll taken while watched (the game counts each in the mailbox's `rolls`; a new mailbox, as
+    // after a reload, starts the count afresh): the card shows it once. Which: those the run before
+    // hadn't drawn, or drew otherwise (the partner's taken over ours)
     if (watch.box != seenBox) seeBox(nds, watch.box);
     else if (seenBox && Rd32(nds, seenBox + Mb::OffRolls) != seenRolls)
     {
         seenRolls = Rd32(nds, seenBox + Mb::OffRolls);
-        if (next.on && next.rollState == Mb::RollDrawn) { fresh = next.number; ver++; }
+        const bool same = now.on && now.number == next.number;
+        for (int i = 0; i < MaxRolls; i++)
+            if ((next.drawn() >> i & 1) && (!same || !(now.drawn() >> i & 1) ||
+                                            std::memcmp(next.codes + RollSlots * i, now.codes + RollSlots * i, RollSlots * sizeof(u16))))
+                fresh |= u8(1 << i);
+        ver++;
     }
     if (!next.on && fresh) { fresh = 0; ver++; }   // (the run ended before the card showed)
     if (watch.box)
@@ -404,8 +432,13 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop)
 
 QJsonObject RunLink::state() const
 {
-    QJsonArray codes, held;
-    for (u16 c : now.codes) codes.append(int(c));
+    QJsonArray rolls, held;
+    for (int i = 0; i < MaxRolls; i++)
+    {
+        QJsonArray codes;
+        for (int s = 0; s < RollSlots; s++) codes.append(int(now.codes[RollSlots * i + s]));
+        rolls.append(QJsonObject{{"state", now.rollStates[i]}, {"codes", codes}});
+    }
     for (const Loot& l : now.held) held.append(QJsonObject{{"id", l.id}, {"count", l.count}, {"kind", l.kind}});
     auto lines = [](const std::vector<Loot>& ls) {
         QJsonArray a;
@@ -421,7 +454,8 @@ QJsonObject RunLink::state() const
     return QJsonObject{{"found", watch.box != 0}, {"on", now.on}, {"dungeon", now.dungeon}, {"number", int(now.number)},
                        {"joined", now.joined}, {"first_owner", qint64(now.firstOwner)}, {"first_number", int(now.firstNumber)},
                        {"coop", coop},
-                       {"roll_state", now.rollState}, {"codes", codes}, {"held", held}, {"money", int(now.money)},
+                       {"roll_state", now.rollStates[0]}, {"codes", rolls[0].toObject()["codes"]},
+                       {"rolls", rolls}, {"roll_count", now.rollCount}, {"run_rolls", int(now.rolls)}, {"held", held}, {"money", int(now.money)},
                        {"fresh", int(fresh)}, {"answered", int(answered)}, {"answers", int(answers)},
                        {"handed", handedDungeon == 0xFFFF ? -1 : int(handedDungeon)},
                        {"finds_waiting", int(finds.size() + batch.lines.size())}, {"finds_handed", int(findsHanded)},

@@ -194,11 +194,11 @@ bool TeamPreview(melonDS::NDS* nds, Preview& out);
 void SendTeamPreview(melonDS::NDS* nds, const std::vector<unsigned char>& picks);
 
 // ---- Dungeon runs (Duotone docs/DUNGEON_REVAMP.md "Built: run-roll"; RunLink.h carries them) ----
-// The run that is on in this game (record 4: its dungeon id, 0 = none, and its roll's four codes,
-// list << 12 | id), for every battle from the next one on: a battle in the dungeon's rooms plays
-// with the roll (the engine's host decides: never a VS battle). Hand it in whenever it changes.
+// The run that is on in this game (record 4: its dungeon id, 0 = none, and its Rolls' `count` codes,
+// four a Roll, list << 12 | id), for every battle from the next one on: a battle in the dungeon's rooms plays
+// with them all (the engine's host decides: never a VS battle). Hand it in whenever it changes.
 // (returns the link it went to: LinkGeneration's number)
-unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short codes[4]);
+unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short* codes, int count);
 // Which engine link this game has: a number new for each link made (one is made again after
 // Forget, e.g. on a console-type change), 0 = none yet. RunLink hands the run to a new one.
 unsigned LinkGeneration(melonDS::NDS* nds);
@@ -210,12 +210,13 @@ bool RunRefusesItems(melonDS::NDS* nds);
 // (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot"), oldest first, each taken once: (item,
 // count). RunLink hands them to the game's run loot.
 std::vector<std::pair<unsigned short, unsigned short>> TakeRunFinds(melonDS::NDS* nds);
-// The engine's draw for a dungeon's roll (duo_run_draw: seeded, the same seed the same roll) into
-// out[4]: how many effects, -1 = the dungeon has no run effects (out zeroed). Any thread: the
+// The engine's draw for Roll `index` of a run in a dungeon (duo_run_draw: from the run's seed, the
+// same seed and index the same Roll) into out[4]: how many effects, -1 = the dungeon has no run effects (out zeroed). Any thread: the
 // lists are the engine's data, no battle or loaded engine needed.
-int RunDraw(unsigned dungeon, unsigned long long seed, unsigned short out[4]);
-// What the run card and badge show (duo_run_view): {"dungeon", "fixed", "effects", "words"}.
-QJsonObject RunView(unsigned dungeon, const unsigned short codes[4]);
+int RunDraw(unsigned dungeon, unsigned long long seed, unsigned index, unsigned short out[4]);
+// What the run card and badge show for a run's Rolls (`count` codes, four a Roll; duo_run_view):
+// {"dungeon", "fixed", "effects", "words"}.
+QJsonObject RunView(unsigned dungeon, const unsigned short* codes, int count);
 
 // The live mailbox's address in the first game (0 = none found in this battle).
 unsigned RelayMailbox();
