@@ -16,6 +16,7 @@
 #include <cmath>
 
 #include "AffixScreens.h"
+#include "AffixStats.h"
 #include "CardPaint.h"
 #include "GameData.h"
 #include "MenuScreens.h"
@@ -406,6 +407,7 @@ void CaughtScreen::paintStats(QPainter& p, const QRectF& area, qreal s)
     DuoSpeciesFacts ty{};
     const bool facts = duo_data_species(u16(mon.species), &ty);
     const int up = mon.nature / 5, down = mon.nature % 5;
+    const AffixStats with = AffixStats::Of(mon.prefixes, mon.suffixes, mon.stats);   // (the battle's numbers)
     const qreal rowH = area.height() / 7;
     for (int i = 0; i < 6; i++)
     {
@@ -415,10 +417,12 @@ void CaughtScreen::paintStats(QPainter& p, const QRectF& area, qreal s)
         if (k > 0 && up != down && k - 1 == up) lab = Duo::Pink;
         if (k > 0 && up != down && k - 1 == down) lab = Duo::Blue;
         Write(p, QRectF(r.left(), r.top(), 110 * s, r.height()), Qt::AlignLeft | Qt::AlignVCenter, StatNames[k], 15 * s, lab);
-        const QString v = k == 0 ? QString("%1/%2").arg(mon.hp).arg(mon.stats[0]) : QString::number(mon.stats[k]);
-        Write(p, QRectF(r.left() + 110 * s, r.top(), 80 * s, r.height()), Qt::AlignRight | Qt::AlignVCenter, v, 16 * s, Duo::Text);
+        const QString v = k == 0 ? QString("%1/%2").arg(mon.hp).arg(mon.stats[0]) : QString::number(with.shown[k]);
+        Write(p, QRectF(r.left() + 110 * s, r.top(), 80 * s, r.height()), Qt::AlignRight | Qt::AlignVCenter, v, 16 * s, with.changed(k) ? Duo::Pink : Duo::Text);
         const QRectF bar(r.left() + 210 * s, r.center().y() - 4 * s, r.width() - 300 * s, 8 * s);
         Rounded(p, bar, 4 * s, Duo::Card2);
+        if (with.changed(k))   // what the affix adds, under the bar
+            Write(p, QRectF(bar.left(), bar.bottom() + 2 * s, r.right() - bar.left(), 16 * s), Qt::AlignLeft | Qt::AlignVCenter, with.line(k), 12 * s, Duo::Pink);
         const int base = facts ? ty.base[k] : 0;
         if (base > 0) Rounded(p, QRectF(bar.left(), bar.top(), bar.width() * std::min(1.0, base / 200.0), bar.height()), 4 * s, Duo::Green);
         Write(p, QRectF(r.right() - 80 * s, r.top(), 80 * s, r.height()), Qt::AlignRight | Qt::AlignVCenter, QString("base %1").arg(base), 12 * s, Duo::Dim);
