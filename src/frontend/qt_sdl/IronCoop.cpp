@@ -823,14 +823,14 @@ void CoopSession::setSettings(const Settings& st)
 }
 
 // Our party as the game has it now, to the others when it changed: true = they have it (as far as our
-// connection knows). False: not on a map, the game is just writing it, or it couldn't be sent.
+// connection knows). False: not on a map, a Pokemon of it is half open (the game's stamp says so), or it couldn't be sent.
 bool CoopSession::shareParty(NDS* nds, u32 playerState)
 {
     partyPrint = 0;
 #ifdef IRON_COOP
     const DuoGameMemory mem = GameData::Memory(nds);
     u8 records[6 * PartyBytes];
-    const int n = duo_party_read(&mem, playerState, records, &partyPrint);
+    const int n = duo_party_read(&mem, playerState, mailboxLive() ? Rd32(nds, mailbox + Coop::OffPartyStamp) : 0, records, &partyPrint);
     if (n < 0) return false;
     std::vector<u8> party(records, records + n * PartyBytes);
     if (partySent == party) return true;
@@ -927,7 +927,8 @@ void CoopSession::frame(NDS* nds, u32 playerState)
                              at ? Rd32(nds, at + Coop::OffActor) != 0 : -1);
             lastSelf = self;
         }
-        if (busy != lastBusy || ++busyAge >= 120) { coop_send_busy(client, busy ? 1 : 0); lastBusy = busy; busyAge = 0; }
+        // ("free" isn't repeated while a changed party is still on its way to them)
+        if (busy != lastBusy || (++busyAge >= 120 && (busy || shared))) { coop_send_busy(client, busy ? 1 : 0); lastBusy = busy; busyAge = 0; }
     }
     // our own Pokemon's move offer in a battle together (protocol 20: rides on busy, sent when it
     // changes and repeated by every busy; the partner's battle says who is choosing)
