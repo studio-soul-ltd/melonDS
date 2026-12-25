@@ -1019,6 +1019,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         o["z"] = int(s32(Rd32(nds, ps + 0xC)) >> 16);
         // tests: the player's party (GameData +0x194; GameData = player state - 0x114), for byte checks
         o["party_addr"] = int(Rd32(nds, ps - 0x114 + 0x194));
+        o["party_stamp"] = double(coop.partyStamp(nds));   // (what a whole reading of it has; 0 = not known now)
     }
     CoopSession::Status cs = coop.status();
     static const char* phases[] = {"off", "connecting", "connected", "failed"};
