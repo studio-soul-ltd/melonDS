@@ -22,7 +22,8 @@
     Teach go to the game's own party screen with the pick already made (its effect, its HP bar,
     its "forget which move?", an evolution), then the Bag comes back. An item with a rule of ours
     (MonUse.h: a currency item, a candy) is carried out here: its MonUse says what it does to each
-    Pokemon, the game writes it and takes the item, a card shows what came of it.
+    Pokemon, the game writes it and takes the item, a card shows what came of it. An EXP
+    candy is one too, but leaves for the game's own party screen once picked, as Use does.
 
     The game's data (the mailbox's +0x40 block for screen 30, party_screen.h PartyData):
       +0x00 the party, +0x04 the bag, +0x08 GameData, +0x0C the player's info, +0x10 u8 mode (0 X
@@ -54,6 +55,7 @@
 #include "GameBag.h"
 #include "DsRam.h"
 #include "EvPage.h"
+#include "ExpPick.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuScroll.h"
@@ -221,11 +223,12 @@ public:
             }
             d.mons.push_back(m);
         }
-        monUse = d.mode != PickMonUse ? nullptr : CandyPick::Is(d.item) ? static_cast<MonUse*>(&candy) : &currency;
+        monUse = d.mode != PickMonUse ? nullptr : CandyPick::Is(d.item) ? static_cast<MonUse*>(&candy)
+                 : ExpPick::Is(d.item) ? static_cast<MonUse*>(&expCandy) : &currency;
         if (monUse || evPage.up())
         {
             const std::vector<u8> records = GameRam::PartyRecordsAt(r.nds, party);
-            const MonUse::Source source{r.nds, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, got, records};
+            const MonUse::Source source{r.nds, r.d32(PartyData::OffGameData), r.d32(PartyData::OffTrainerCard), d.item, r.levelCap, got, records};
             if (monUse) monUse->read(source);
             evPage.read(source, d.allows & AllowsEvs);
         }
@@ -966,14 +969,16 @@ private:
         h.answer(CmdPartyPick, u32(slot));
     }
     // A MonUse on the picked Pokemon: worked out here, written by the game, which takes the item with
-    // it (takeResult shows what came of it). Not able, or the engine still loading: only the reason
+    // it (takeResult shows what came of it), or carried out by the game's own party screen, shown on
+    // the touch screen as in choose() (an EXP candy: the levels, the moves, an evolution). Not able, or the engine still loading: only the reason
     // is said; nothing is sent, so nothing is taken.
     void useItem(MenuHost& h)
     {
         if (const auto send = monUse->use(cursor, monName(data.mons[cursor]), message))
         {
             sent = monUse->key();
-            pick = PickIsSent;
+            if (send->leaves) h.showGameScreen();
+            else pick = PickIsSent;
             h.answer(send->cmd, send->a, send->b, send->c);
         }
         h.redraw();
@@ -1461,8 +1466,9 @@ private:
     Data data;
     CurrencyPick currency;
     CandyPick candy;
+    ExpPick expCandy;
     EvPage evPage;                             // the picked Pokemon's Stats page, over the cards while it is up
-    MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the two above; else none
+    MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the three above; else none
     // A pick carried out here (a Give, a MonUse): open, sent to the game, done (its line or
     // the result card shows until any button)
     enum { PickIsOpen, PickIsSent, PickIsDone } pick = PickIsOpen;

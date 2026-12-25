@@ -385,7 +385,7 @@ void MenuGadgetsSetWanted(bool on);
 class MenuReader
 {
 public:
-    MenuReader(melonDS::NDS* nds, const melonDS::u8* data) : nds(nds), data(data) {}
+    MenuReader(melonDS::NDS* nds, const melonDS::u8* data, int levelCap = 0) : nds(nds), levelCap(levelCap), data(data) {}
     melonDS::u8 d8(int off) const { return data[off]; }                 // the mailbox's data block (+0x40)
     melonDS::u16 d16(int off) const { return data[off] | data[off + 1] << 8; }
     melonDS::u32 d32(int off) const { return data[off] | data[off + 1] << 8 | data[off + 2] << 16 | melonDS::u32(data[off + 3]) << 24; }
@@ -401,6 +401,7 @@ public:
     // false = one of our own pages (openLocal / openOver: the data block is someone else's).
     // A screen that is both (the Town Map: over the Bag, alone, and asked on Y) tells them apart.
     bool asked = false;
+    int levelCap;   // the level cap the game says (MenuScreens::setLevelCap; 100 = none, 0 = not said yet)
 private:
     const melonDS::u8* data;
 };
@@ -576,6 +577,8 @@ public:
     // AppShell tells us (each frame): the game's save lights (IronObjects::save)
     void setSaveLights(const SaveLights& s) { if (s != saveLightsNow) { saveLightsNow = s; ver++; } }
     SaveLights saveLights() const override { return saveLightsNow; }
+    // AppShell tells us (each frame): the game's level cap (IronCoop::gameLevelCap), for every read()
+    void setLevelCap(int cap) { levelCapNow = cap; }
     bool openOver(melonDS::u16 id) override;
     // The X menu beside the player: the list's slide, the camera pan (AppShell writes fieldPan()
     // into the game's IRONVIEW mailbox +0x24 every frame), the player's head for the Save bubble
@@ -701,6 +704,7 @@ private:
     int saveSlotNow = 1;
     PocketSaveNote pocketNote;
     SaveLights saveLightsNow;
+    int levelCapNow = 0;
     bool cgearOffer = false;             // the C-Gear's page may stand in for the touch screen now
     std::atomic<int> tapX{0}, tapY{0}, tapFrames{0};
 };

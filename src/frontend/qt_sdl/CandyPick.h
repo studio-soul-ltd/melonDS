@@ -15,7 +15,7 @@
 class CandyPick : public MonUse
 {
 public:
-    // Is this item a candy? (else CurrencyPick's)
+    // Is this item a candy?
     static bool Is(int item);
 
     QString key() const override { return "candy"; }
