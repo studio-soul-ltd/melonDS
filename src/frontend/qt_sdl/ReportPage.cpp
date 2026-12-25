@@ -249,13 +249,25 @@ void ReportPage::gamepad()
     if (bs.isEmpty() || !now) return;
     if (now & (Up | Down | Left | Right))
     {
-        if (keysUsed) focus = (focus + ((now & (Right | Down)) ? 1 : bs.size() - 1)) % bs.size();
-        keysUsed = true;
-        if (box->hasFocus()) setFocus();
+        if (!(now & Up) || !backIntoBox())
+        {
+            if (keysUsed) focus = (focus + ((now & (Right | Down)) ? 1 : bs.size() - 1)) % bs.size();
+            keysUsed = true;
+            if (box->hasFocus()) setFocus();
+        }
         update();
     }
     if (now & (A | Start)) activate(bs[std::min<int>(focus, bs.size() - 1)]);
     else if (now & B) activate(bs.last());
+}
+
+// Up from the first button: into the text box again
+bool ReportPage::backIntoBox()
+{
+    if (!keysUsed || focus != 0 || state != State::Asking || box->hasFocus()) return false;
+    box->setFocus();
+    keysUsed = false;
+    return true;
 }
 
 void ReportPage::keyPressEvent(QKeyEvent* e)
@@ -279,12 +291,8 @@ void ReportPage::keyPressEvent(QKeyEvent* e)
         if (keysUsed)
         {
             const bool back = e->key() == Qt::Key_Left || e->key() == Qt::Key_Up || e->key() == Qt::Key_Backtab;
-            if (back && focus == 0 && state == State::Asking && (e->key() == Qt::Key_Backtab || e->key() == Qt::Key_Up))
-            {
-                box->setFocus();   // (back into the text box)
-                keysUsed = false;
-            }
-            else focus = (focus + (back ? bs.size() - 1 : 1)) % bs.size();
+            if ((e->key() == Qt::Key_Backtab || e->key() == Qt::Key_Up) && backIntoBox()) { update(); break; }
+            focus = (focus + (back ? bs.size() - 1 : 1)) % bs.size();
         }
         keysUsed = true;
         update();
