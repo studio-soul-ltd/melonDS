@@ -184,7 +184,7 @@ void BattlePanel::release(QPoint at, bool)
     if (!host.game().inBattle || movePress < 0) return;
     holdTick();   // (held long enough by now: its details, never picked)
     if (!moveInfoShown && state.mode == Moves && (hitButton(movePress, x, y) || (!battleUpright && nearBattleButton(x, y) == movePress)))
-        requests.push_back(ReqMove + movePress);
+        pickMove(movePress);
     if (moveInfoShown) host.redraw();
     movePress = -1;
     moveInfoShown = false;
@@ -223,6 +223,15 @@ bool BattlePanel::tapAnywhere()
     return true;
 }
 
+// The mouse over a move: its details, which stay when it leaves (the highlight is there)
+bool BattlePanel::hover(QPoint at)
+{
+    if (!menuUp() || state.mode != Moves || state.subMenu || sideUp() || driveHidden || movePress >= 0) return false;
+    for (int i = 0; i < 4; i++)
+        if (state.moves[i].id && hitButton(i, at.x(), at.y())) { describeMove(i); return true; }
+    return false;
+}
+
 bool BattlePanel::numberKey(int digit)
 {
     return host.game().inBattle && keyBattle(digit);
@@ -249,7 +258,7 @@ bool BattlePanel::hidesControls(const AppView& v) const
 // sliding, an ability tab moving, the move description's ticker
 bool BattlePanel::animating()
 {
-    return msgFading || (flashOn && host.game().inBattle && state.mode == Targets) || sideSliding || wideAnim
+    return msgFading || (flashOn && host.game().inBattle && (state.mode == Targets || state.mode == Moves)) || sideSliding || wideAnim
         || (tickerRunning && host.game().inBattle && state.mode == Moves);
 }
 

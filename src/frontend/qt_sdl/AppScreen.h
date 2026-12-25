@@ -244,6 +244,7 @@ public:
     virtual bool press(QPoint at) { (void)at; return takesEveryTap(); }              // true = taken (drag / release come here)
     virtual void drag(QPoint at) { (void)at; }
     virtual void release(QPoint at, bool lost) { (void)at; (void)lost; }            // lost = the finger vanished
+    virtual bool hover(QPoint at) { (void)at; return false; }                       // the mouse moved, no button down
     virtual bool wheel(int steps) { (void)steps; return false; }
     virtual void fingers(const std::vector<std::pair<int, QPointF>>& down) { (void)down; }
     virtual bool tapAnywhere() { return false; }          // a tap nothing took: A when a message waits

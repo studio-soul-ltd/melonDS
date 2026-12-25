@@ -112,6 +112,7 @@ public:
     void release(QPoint at, bool lost) override;
     bool wantsPoint(QPoint at) const override;
     bool tapAnywhere() override;
+    bool hover(QPoint at) override;          // the mouse over a move: its details
     bool numberKey(int digit) override;   // in battle: 1-9 / Backspace on the battle panel
     // in battle L walks the affix pop-ups, a tap's A press, the battle's own buttons (the Bag /
     // Pokemon panel's, the cursor, A / B); never takes all (asked while hidden: it forgets the
@@ -309,6 +310,7 @@ public:
     bool actionMenuUp() const { return state.mode == Actions && state.sub == 4; }   // the first Pokemon's action menu
     bool foeFainted(int species) const;   // a foe on the field (left, right, centre) of this species has 0 HP
     void holdTick();                     // a move pill held HoldMs: its details (version / paint / drag / release)
+    void setMovesAtOnce(bool on) { movesAtOnce = on; }   // tests: the control port's `panel` picks a move with one key
     void noteTap() { lastInputPad = false; }   // a tap: a Bag / Pokemon panel it opens shows no highlight until a press
     ChampionDemo& championDemo() { return champDemo; }   // Bianca's lesson: the Champion Purrloin of her demo (BiancaLesson.h)
     void reportLine(int id) const;       // a debug report's line: which Pokemon it thinks is choosing, where it found it
@@ -328,6 +330,12 @@ private:
 
     // requests from the GUI (handled on the emulator thread)
     enum { ReqMove = 0, ReqTarget = 10, ReqAction = 20, ReqBack = 30, ReqShift = 40, ReqMega = 50, ReqAnswer = 60 };   // ReqAnswer: "give up?", + 0 yes, + 1 no
+    // The move list: the move whose details show (held, else the highlight once something put it
+    // there: the D-pad, the mouse over it, a first tap); -1 none
+    int describedMove() const;
+    void describeMove(int slot);         // the highlight goes there, its details show
+    void pickMove(int slot);             // a tap / click / number key on a move: used, or in a single battle first described
+    bool singleBattle() const;           // one Pokemon each side: no target screen follows a move
     int requestFor(int button) const;   // the screen's button i (Actions, Moves, Targets, GiveUp) as a request
 
     bool locate(melonDS::NDS* nds);
@@ -520,7 +528,8 @@ private:
     std::vector<std::pair<QRectF, int>> sidePadHits() const;   // the parts the controller walks (tap ids >= 0)
     bool sideUseReady() const;           // the Bag's picked item can be used (its category open, still there)
     int lastMoveRow = 0;                 // (wide moves: Left from Mega goes back to this row)
-    bool padUsed = false;                // the D-pad moved the highlight on this screen (moves: show its details)
+    bool describeCursor = false;         // the move list describes the highlighted move (describedMove)
+    bool movesAtOnce = false;            // tests (setMovesAtOnce)
     bool targetsByCircle = false;        // Settings, Game "Targets next to the circle" (Duotone.TargetsByCircle)
     bool actionOff(int i) const   // an action button greyed: a VS battle's Bag; direct controls: the game says no
     { return (state.vs && i == 1) || (i == 3 && state.canBack)   // (Back takes Run's place: the game runs only from the first)

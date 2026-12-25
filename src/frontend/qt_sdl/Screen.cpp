@@ -469,6 +469,9 @@ void ScreenPanel::mouseMoveEvent(QMouseEvent* event)
     if (mouseFinger) { fingers({{0, QPointF(event->pos()), false, false}}, false, true); return; }
     if (mouseTraining) { emuInstance->appShell.trainingTouch({{0, QPointF(event->pos())}}); return; }
     if (mouseOnPanel) { emuInstance->appShell.drag(event->pos().x(), event->pos().y()); return; }
+    // Duotone: a mouse over a button (a finger's touch sent as mouse events hovers over nothing)
+    if (event->buttons() == Qt::NoButton && event->source() == Qt::MouseEventNotSynthesized)
+        emuInstance->appShell.hover(event->pos().x(), event->pos().y());
     //if (!(event->buttons() & Qt::LeftButton)) return;
     if (!touching) return;
 
