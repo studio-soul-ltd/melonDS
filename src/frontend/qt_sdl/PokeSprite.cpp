@@ -231,6 +231,7 @@ M Mul(const M& a, const M& b)   // a after b
     return M{a.a * b.a + a.b * b.c, a.a * b.b + a.b * b.d, a.a * b.tx + a.b * b.ty + a.tx,
              a.c * b.a + a.d * b.c, a.c * b.b + a.d * b.d, a.c * b.tx + a.d * b.ty + a.ty};
 }
+QTransform ToQt(const M& m) { return QTransform(m.a, m.c, m.b, m.d, m.tx, m.ty); }
 M FrameM(const Frame& f) { return Srt(f.rot, f.sx, f.sy, f.x, f.y); }
 
 void DrawCell(std::vector<u8>& cv, const Sheet& sh, const std::vector<Rect>& cell, const M& m)
@@ -505,6 +506,7 @@ bool PokeSprite::renderSet(const u8* narc, u32 len, const SetFiles& files, int s
     const int total = !flip.steps.empty() ? flip.total : std::max(1, seq.total);
     const int N = Canvas;
     std::vector<std::vector<u8>> uniq;
+    std::vector<Pose> poses;
     int shownFlip = -1;
     for (int t = 0; t < total; t++)
     {
@@ -527,22 +529,27 @@ bool PokeSprite::renderSet(const u8* narc, u32 len, const SetFiles& files, int s
             }
         }
         std::vector<u8> cv(size_t(N) * N, 0);
+        Pose pose;
+        pose.flipFrame = std::max(0, shownFlip);
         long long local = 0;
         const Frame* bf = Timeline(seq, t, local);
         if (bf && bf->index >= 0 && bf->index < (int)puppets.size())
         {
-            const M world = Mul(Srt(0, 1, 1, OriginX, OriginY), FrameM(*bf));
+            const M origin = Srt(0, 1, 1, OriginX, OriginY), whole = FrameM(*bf);
             const auto& nodes = puppets[bf->index];
             for (auto it = nodes.rbegin(); it != nodes.rend(); ++it)   // node 0 on top
             {
                 if (it->cellAnim < 0 || it->cellAnim >= (int)cellAnims.size()) continue;
                 const Frame* fr = FrameAt(cellAnims[it->cellAnim], local);
                 if (!fr || fr->index < 0 || fr->index >= (int)cells.size()) continue;
-                DrawCell(cv, sheet, cells[fr->index], Mul(world, Mul(Srt(0, 1, 1, it->x, it->y), FrameM(*fr))));
+                const M at = Mul(whole, Mul(Srt(0, 1, 1, it->x, it->y), FrameM(*fr)));
+                DrawCell(cv, sheet, cells[fr->index], Mul(origin, at));
+                if (std::fabs(at.a * at.d - at.b * at.c) > 1e-6) pose.parts.push_back(Part{fr->index, ToQt(at)});
             }
+            std::reverse(pose.parts.begin(), pose.parts.end());
         }
         if (!uniq.empty() && uniq.back() == cv) out.dur.back()++;
-        else { uniq.push_back(std::move(cv)); out.dur.push_back(1); }
+        else { uniq.push_back(std::move(cv)); poses.push_back(std::move(pose)); out.dur.push_back(1); }
     }
     // crop every frame to the loop's bounding box
     int x0 = N, y0 = N, x1 = -1, y1 = -1;
@@ -562,6 +569,7 @@ bool PokeSprite::renderSet(const u8* narc, u32 len, const SetFiles& files, int s
         }
         out.frames.push_back(img);
     }
+    out.poses = std::move(poses);
     out.total = total;
     out.flipbook = !flip.steps.empty();
     out.ok = true;
@@ -587,7 +595,7 @@ QImage PokeSprite::Picture(const Anim& a, int scale, int frame)
 
 // a Nitro info block (apicula's nitro/info_block.rs): u8 0, u8 count, u16 size; u16, u16, u32,
 // count x u32 (the name tree); u16 datum size, u16; count data; count 16-byte names. Returns the
-// datum's offset for `name`, 0 when not there.
+// datum's offset for `name` (null: the first one's), 0 when not there.
 static u32 InfoFind(const u8* d, u32 len, u32 at, const char* name)
 {
     if (at + 4 > len || d[at] != 0) return 0;
@@ -597,6 +605,7 @@ static u32 InfoFind(const u8* d, u32 len, u32 at, const char* name)
     const u32 size = Rd16(d + p);
     const u32 data = p + 4, names = data + count * size;
     if (names + 16 * count > len) return 0;
+    if (!name) return count ? data : 0;
     const size_t n = strlen(name);
     for (u32 i = 0; i < count; i++)
     {
@@ -620,15 +629,16 @@ static u32 Tex0Block(const u8* file, u32 len, const char* magic)
 }
 
 // One texture of a TEX0 block `t`: the texture whose info datum is at `ti`, in the palette whose
-// datum is at `pi` (offsets into t; 0 = none: a null image). 2, 4 and 8 bits a texel only.
-static QImage Tex0Image(const u8* t, u32 tlen, u32 ti, u32 pi)
+// datum is at `pi` (offsets into t; 0 = none: a null image). 2, 4 and 8 bits a texel only. Colour 0
+// is clear when the texture says so, or always (`clearFirst`).
+static QImage Tex0Image(const u8* t, u32 tlen, u32 ti, u32 pi, bool clearFirst = false)
 {
     if (!ti || !pi) return QImage();
     const u32 texData = Rd32(t + 0x14);
     const u32 palLen = u32(Rd16(t + 0x30)) << 3, palData = Rd32(t + 0x38);
     const u32 params = Rd32(t + ti);
     const int w = 8 << ((params >> 20) & 7), h = 8 << ((params >> 23) & 7), fmt = (params >> 26) & 7;
-    const bool clear0 = (params >> 29) & 1;
+    const bool clear0 = clearFirst || ((params >> 29) & 1);
     const int bits = fmt == 2 ? 2 : fmt == 3 ? 4 : fmt == 4 ? 8 : 0;
     if (!bits) return QImage();
     const u32 off = texData + ((params & 0xFFFF) << 3), bytes = u32(w * h * bits / 8);
@@ -663,9 +673,24 @@ QImage PokeSprite::BmdTexture(const u8* bmd, u32 len, const char* name)
     return Tex0Image(t, tlen, InfoFind(t, tlen, Rd16(t + 0x0E), name), InfoFind(t, tlen, Rd32(t + 0x34), pn.c_str()));
 }
 
+QImage PokeSprite::BtxTexture(const u8* btx, u32 len)
+{
+    const u32 tex = Tex0Block(btx, len, "BTX0");
+    if (!tex) return QImage();
+    const u8* t = btx + tex;
+    const u32 tlen = len - tex;
+    return Tex0Image(t, tlen, InfoFind(t, tlen, Rd16(t + 0x0E), nullptr), InfoFind(t, tlen, Rd32(t + 0x34), nullptr), true);
+}
+
 QImage PokeSprite::Trim(const QImage& img)
 {
     if (img.isNull()) return img;
+    const QRect drawn = DrawnRect(img);
+    return drawn.isEmpty() ? QImage() : img.convertToFormat(QImage::Format_ARGB32_Premultiplied).copy(drawn);
+}
+
+QRect PokeSprite::DrawnRect(const QImage& img)
+{
     const QImage f = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     int x0 = f.width(), y0 = f.height(), x1 = -1, y1 = -1;
     for (int y = 0; y < f.height(); y++)
@@ -674,7 +699,7 @@ QImage PokeSprite::Trim(const QImage& img)
         for (int x = 0; x < f.width(); x++)
             if (qAlpha(row[x])) { x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
     }
-    return x1 < 0 ? QImage() : f.copy(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    return QRect(QPoint(x0, y0), QPoint(x1, y1));
 }
 
 QImage PokeSprite::introArt(int gender, bool dim) const

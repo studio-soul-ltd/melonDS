@@ -42,6 +42,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "EmuThread.h"
 #include "IRONRUNS_reader.h"   // (run_find's LootKind)
 #include "TouchControls.h"
+#include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
 #include "Screen.h"
@@ -1767,6 +1768,13 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const qint64 day = c["day"].toInteger(-1);
             inst->appShell.riftDay(day < 0 ? std::nullopt : std::optional<u32>(u32(day)));
             req->reply.set_value(answer({}));
+        }
+        // tests: a Pokemon of the party dressed, or undressed with nothing worn (Wardrobe.h):
+        // {"place": 0-5, "worn": [{"slot", "prop", "front": [x, y, hidden], "back": [...]}]}. Writes to the save.
+        else if (cmd == "outfit")
+        {
+            const QString err = qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty() ? "outfit: test windows only (IRON_CONFIG_DIR)" : Wardrobe::DressTest(nds, c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
         // tests: a find handed to the game's run loot as a run battle's would be (RunLink::addTestFind):
         // {"kind": "material" | "item", "id": N, "count": N} (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot")
