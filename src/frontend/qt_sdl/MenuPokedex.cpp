@@ -11,7 +11,8 @@
       seen / caught        the game's side, through the game's own functions (IronSave answers them
                            from our record of 2,048 species): two bit arrays (bit species - 1);
                            one species' looks (forms, sexes, shiny) on request (CmdDexLook)
-      National unlocked    the game's Pokedex block +4 bit 0 (DexData +0x25)
+      Unova / National     both lists from the start of the game: trainers use species the Unova
+                           list doesn't have. The game's own flag (its block +4 bit 0) isn't asked
       the lists            the ROM's a/0/9/7 (tools/pokedex_lists.py): 0 the form chain over
                            Pokedex indexes, 1 first letters, 2 shapes, 3 national order, 5 A-Z,
                            6-9 tallest / shortest / heaviest / lightest (species | form << 10)
@@ -33,7 +34,7 @@
       +0x00 the game's Pokedex block, +0x04 caught bits, +0x08 seen bits (256 bytes each),
       +0x0C the player's info, +0x10 u16 species filled, +0x12 u16 the Look's species, +0x14 u32
       looks, +0x18 u32[2] forms seen (normal, shiny), +0x20 u8[4] seen as male, male shiny, female,
-      female shiny, +0x24 u8 forms, +0x25 u8 National unlocked, +0x26 u8 flags are per form.
+      female shiny, +0x24 u8 forms, +0x26 u8 flags are per form.
 */
 #include "MenuScreens.h"
 
@@ -288,14 +289,11 @@ public:
         std::array<u8, 256> c{}, s{};
         r.read(caughtAt, c.data(), 256);
         r.read(seenAt, s.data(), 256);
-        const bool nat = r.d8(DexData::OffNational) != 0;
-        if (c != caught || s != seen || nat != national || !filled)
+        if (c != caught || s != seen || !filled)
         {
             caught = c;
             seen = s;
-            national = nat;
             filled = true;
-            if (!national && mode == National) mode = Unova;
             dirty = true;
         }
         Look l;
@@ -353,7 +351,7 @@ public:
         if ((p.dy || p.dx) && n && !sc.visible(cursor)) { cursor = std::clamp(sc.nearestVisible(cursor), 0, n - 1); follow(); h.redraw(); }
         else if (p.dy && n) { cursor = std::clamp(cursor + p.dy, 0, n - 1); follow(); h.redraw(); }
         else if (p.dx && n) { cursor = std::clamp(cursor + p.dx * lastRows, 0, n - 1); follow(); h.redraw(); }
-        if (p.l || p.r) { setMode(mode == Unova && national ? National : Unova); h.redraw(); }
+        if (p.l || p.r) { setMode(mode == Unova ? National : Unova); h.redraw(); }
         if (p.x) { searchOpen = true; searchFocus = QString("order:%1").arg(order); h.redraw(); return; }
         if (p.select) { order = (order + 1) % 6; dirty = true; h.redraw(); }
         if (p.y) cry(h, selectedSpecies());
@@ -379,7 +377,7 @@ public:
         // the footer: what the game would say, the keys, Back / Close
         const QString hint = view == Entry ? QString("◀▶ tabs · ▲▼ previous / next · A look · Y cry · B back")
                              : searchOpen ? QString("A choose · B / X done")
-                             : QString("▲▼ choose · ◀▶ page · A entry · X search · L / R %1 · Y cry · B back").arg(national ? "Unova / National" : "Unova");
+                             : QString("▲▼ choose · ◀▶ page · A entry · X search · L / R list · Y cry · B back");
         MenuStyle::Strip(p, c, L.strip, t, message.isEmpty() ? stripText() : message);
         if (!c.phone)
         {
@@ -476,7 +474,7 @@ public:
         for (const Row& row : rows) all.append(row.species);
         for (const auto& [key, r] : lastHits.keys) keys.append(QJsonObject{{"key", key}, {"rect", RectJson(r)}});
         QJsonObject o{{"view", view == Entry ? "entry" : "list"}, {"mode", mode == National ? "national" : "unova"},
-                      {"national_unlocked", national}, {"species_count", db.count}, {"rows", int(rows.size())}, {"row_species", all},
+                      {"species_count", db.count}, {"rows", int(rows.size())}, {"row_species", all},
                       {"seen", seenCount}, {"caught", caughtCount}, {"seen_all", countBits(seen)}, {"caught_all", countBits(caught)},
                       {"cursor", cursor}, {"scroll", sc.top()}, {"scroller", sc.json()}, {"scroll_list", RectJson(lastHits.list)}, {"scroll_bar", RectJson(lastHits.bar)}, {"selected", selectedSpecies()}, {"visible", visible}, {"keys", keys},
                       {"message", message}, {"strip", stripText()}, {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
@@ -553,9 +551,7 @@ public:
         if (what == "back") { goBack(h); return {}; }
         if (what == "mode")
         {
-            const bool nat = a["to"].toString() == "national";
-            if (nat && !national) return "the National Pokedex isn't unlocked";
-            setMode(nat ? National : Unova);
+            setMode(a["to"].toString() == "national" ? National : Unova);
             rebuild();
             h.redraw();
             return {};
@@ -949,7 +945,7 @@ private:
     void tap(MenuHost& h, const QString& key)
     {
         if (key == "unova") { setMode(Unova); h.redraw(); }
-        else if (key == "national") { if (national) setMode(National); h.redraw(); }
+        else if (key == "national") { setMode(National); h.redraw(); }
         else if (key == "search") { searchOpen = !searchOpen; searchFocus = QString("order:%1").arg(order); h.redraw(); }
         else if (key == "open") openEntry(h, selectedSpecies());
         else if (key == "cry") cry(h, view == Entry ? entrySpecies : selectedSpecies());
@@ -1201,9 +1197,8 @@ private:
         Font(p, c, 12);
         Text(p, L.at(150, 16, 260, L.tabH), Qt::AlignLeft | Qt::AlignVCenter,
              QString("Seen %1 · Caught %2").arg(seenCount).arg(caughtCount), t.textDim);
-        std::vector<std::pair<QString, QString>> items{{"unova", "Unova"}};
-        std::vector<qreal> widths{96};
-        if (national) { items.emplace_back("national", "National"); widths.push_back(110); }
+        std::vector<std::pair<QString, QString>> items{{"unova", "Unova"}, {"national", "National"}};
+        std::vector<qreal> widths{96, 110};
         QString searchLabel = "Search";
         if (order || filtered()) searchLabel = QString("Search · %1").arg(OrderNames[order]);
         items.emplace_back("search", searchLabel);
@@ -1680,7 +1675,7 @@ private:
     MenuHost* host = nullptr;
     QElapsedTimer clock;
     std::array<u8, 256> caught{}, seen{};
-    bool filled = false, national = false, dirty = true;
+    bool filled = false, dirty = true;
     Look look;
     bool lookWait = false;        // a Look was sent: the next "opened" is its new question
     View view = List;
