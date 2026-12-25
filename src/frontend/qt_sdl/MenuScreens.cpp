@@ -1208,7 +1208,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     cgearOffer = enabled && MenuCGearAvailable(nds, playerState);
     if (local)   // one of our own pages: it reads what it shows, the game asks nothing
     {
-        if (screen && !screen->read(MenuReader(nds, mb + OffData))) closeLocal();
+        if (screen && !screen->read(MenuReader(nds, mb + OffData, levelCapNow))) closeLocal();
         else if (screen) screen->tick(*this);
         return ver != verBefore;
     }
@@ -1247,7 +1247,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     {
         Menu* s = enabled ? screenFor(id) : nullptr;
         if (!under.empty()) { screen = under.front().first; screenId = under.front().second; under.clear(); }
-        MenuReader asking(nds, mb + OffData);
+        MenuReader asking(nds, mb + OffData, levelCapNow);
         asking.asked = true;
         if (s && s->read(asking))
         {
@@ -1274,7 +1274,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     {
         if (gameScreenUp) { gameScreenUp = false; touchWant = -1; }   // back from the game's own screen
         if (phase == Hidden) { phase = Shown; ver++; }
-        MenuReader asking(nds, mb + OffData);
+        MenuReader asking(nds, mb + OffData, levelCapNow);
         asking.asked = under.empty();   // (a page over the asked screen reads someone else's data)
         if (!screen->read(asking) && !pending.on)
             answer(CmdClose, 0, 0, 0);   // (it changed into something we can't draw: close it the game's way)
@@ -1344,7 +1344,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
     }
     // a screen that stays up while the game carries its answer out reads on (its progress)
     if (phase == Waiting && screen && screen->keepWhileWaiting() && (le16(mb + OffScreen)) == screenId)
-        if (screen->read(MenuReader(nds, mb + OffData))) ver++;
+        if (screen->read(MenuReader(nds, mb + OffData, levelCapNow))) ver++;
     // the screen went away without us (the game closed it, the module reloaded)
     if (phase == Shown && !closeHold && (st == StateIdle || st == StateFallback || ask != attachedAsk))
     {
