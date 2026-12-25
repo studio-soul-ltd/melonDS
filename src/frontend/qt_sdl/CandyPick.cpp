@@ -6,23 +6,21 @@
 #include <algorithm>
 
 #include "DsRam.h"
+#include "EvFacts.h"
 #include "MenuGadgets.h"
 #include "MenuIcons.h"
-#include "NDS.h"
-#include "NewGameSetup.h"
 #include "PanelStyle.h"
-#include "duo_engine.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
 using namespace MenuStyle;
+using EvFacts::StatNames;
 using IronMailbox::Menu::CmdPartyEvs;
 
 namespace
 {
 // The words (DRAFT: Playwright's to settle). %n = the EVs it gets, %a = the EVs the candy has, %s = the
 // stat, %c = the EVs it has there now, %t = the most in all six stats (510), %who = the Pokemon.
-const char* const StatNames[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"};   // (the game's order)
 const char* const Gains = "It gains %n EVs in %s.";
 const char* const GainsPart = "It gains %n EVs in %s. The candy has %a, but no more fit.";
 const char* const AtCeiling = "Its %s has %c EVs, the most for now. Another badge raises that.";
@@ -54,10 +52,7 @@ CandyPick::Numbers CandyPick::numbersOf(const DuoMon& m) const
 void CandyPick::read(const Source& s)
 {
     using GameRam::RecordBytes;
-    const bool capOff = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoLevelCap;
-    // (the badges' bits follow the money: IRONMENU PartyData.trainerCard)
-    const int badges = MenuReader::ram(s.trainerCard) ? __builtin_popcount(Rd32(s.nds, s.trainerCard + 4) & 0xFF) : -1;
-    const int most = duo_ev_ceiling(badges, capOff);
+    const int most = EvFacts::Ceiling(s.nds, s.gameData, s.trainerCard);
     if (s.records == asked && s.item == item && most == ceiling) return;
     asked = s.records;
     item = s.item;
