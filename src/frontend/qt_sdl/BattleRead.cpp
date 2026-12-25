@@ -1219,6 +1219,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
             if (s.screen == HandlerMain) s.mode = Actions;
             else if (s.screen == HandlerMoves && s.sub == SubTarget) s.mode = Targets;
             else if (s.screen == HandlerMoves) s.mode = Moves;
+            s.noTargets = ram.singleBattle;
             if (directOn) directState(nds, s);   // the panel's own screens answer the game directly
             // Back on a later Pokemon's menu (a double / triple; docs/BATTLE_PANEL_DIRECT.md "Back"):
             // direct.cpp publishes the game's verdict with the question whether direct controls are

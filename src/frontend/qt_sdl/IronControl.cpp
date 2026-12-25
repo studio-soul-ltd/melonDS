@@ -1391,9 +1391,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             const int k = c["key"].toInt();
             if ((k == 2 || k == 3) && !c["side"].toBool()) inst->appShell.setGameScreensOnce(true);
-            inst->appShell.setMovesAtOnce(!c["describe"].toBool());   // describe: a single battle's first press only shows the move, as a player's key
-            const bool ok = inst->appShell.key(k);
-            inst->appShell.setMovesAtOnce(false);
+            const bool ok = inst->appShell.testKey(k);
             if (!ok) inst->appShell.setGameScreensOnce(false);
             req->reply.set_value(ok ? answer({}) : failure("the panel didn't take it"));
         }
