@@ -255,7 +255,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
-        rift.step(nds, textUI.popups());   // the day's Rift: the date in, the draw answered (RiftLink.h)
+        rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows

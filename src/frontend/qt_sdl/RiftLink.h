@@ -9,7 +9,7 @@
         Rifts has none, and then nothing here does anything) and writes today's date into it, the device's own;
       - answers when the game has asked (`ask`) or the date has changed since: that day's Rift for the player it asks for,
         then `request` = RiftOffer (last). A developer's own request is never written over;
-      - tells the Town Map which zone has an open Rift (TownMap::SetRift);
+      - tells the Town Map which zone has an open Rift (RouteDex::riftZone, one per game);
       - says once a save that there are Rifts now, when the first one opens, and notes it in the record.
 
     Threads: step() on the emulator thread; state(), setTestDay(), forgetGame() with the shell's lock held (the shell
@@ -27,12 +27,14 @@
 #include "types.h"
 
 class FieldPopups;
+class RouteDex;
 
 class RiftLink
 {
 public:
-    void step(melonDS::NDS* nds, FieldPopups& popups);
-    // The game in memory is another one (a new boot, a save state loaded): what it asked counts as not answered.
+    void step(melonDS::NDS* nds, FieldPopups& popups, RouteDex& places);
+    // The game in memory is another one (a new boot, the game's own soft reset too: AppSignal.h; a save state loaded):
+    // what it asked counts as not answered.
     void forgetGame() { answered.reset(); }
     // Developer builds (control port rift_day; at start IRON_RIFT_DAY): this day instead of the device's, 0 = as with no
     // app that knows the Rifts; none = the device's again.
@@ -50,7 +52,7 @@ private:
     };
     static std::optional<melonDS::u32> StartDay();
     void offer(melonDS::NDS* nds, melonDS::u32 record, const Asked& now);
-    void see(melonDS::NDS* nds, melonDS::u32 record, FieldPopups& popups);
+    void see(melonDS::NDS* nds, melonDS::u32 record, FieldPopups& popups, RouteDex& places);
 
     MailboxWatch watch;
     std::optional<melonDS::u32> testDay = StartDay();

@@ -8,8 +8,8 @@
 
 #include "FieldPopups.h"
 #include "IRONRIFT_reader.h"
-#include "MenuTownMap.h"
 #include "NDS.h"
+#include "RouteDex.h"
 #include "duo_engine.h"
 
 using melonDS::u8;
@@ -70,7 +70,7 @@ void RiftLink::offer(melonDS::NDS* nds, u32 record, const Asked& now)
 }
 
 // What the save says of today's: the Town Map's mark, and the note of the first.
-void RiftLink::see(melonDS::NDS* nds, u32 record, FieldPopups& popups)
+void RiftLink::see(melonDS::NDS* nds, u32 record, FieldPopups& popups, RouteDex& places)
 {
     const bool open = record && Rd8(nds, record + Rec::OffState) == Mb::RiftOpen;
     const int id = open ? Rd8(nds, record + Rec::OffToday + Mb::RiftDay::OffSpot) : 0;
@@ -78,7 +78,7 @@ void RiftLink::see(melonDS::NDS* nds, u32 record, FieldPopups& popups)
     {
         spotId = id;
         spot = id ? SpotWords(id) : QJsonObject();
-        TownMap::SetRift(spot["zone"].toInt(-1));
+        places.riftZone = spot["zone"].toInt(-1);
     }
     if (spot.isEmpty() || Rd8(nds, record + Rec::OffNoted)) return;
     Wr8(nds, record + Rec::OffNoted, 1);   // (theirs for good with the next save)
@@ -86,15 +86,16 @@ void RiftLink::see(melonDS::NDS* nds, u32 record, FieldPopups& popups)
     notes++;
 }
 
-void RiftLink::step(melonDS::NDS* nds, FieldPopups& popups)
+void RiftLink::step(melonDS::NDS* nds, FieldPopups& popups, RouteDex& places)
 {
     const auto live = [&](u32 a) {
         return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
                Rd32(nds, a + Mb::OffVersion) >= Mb::Version && Rd32(nds, a + Mb::OffSelf) == a;
     };
     today = testDay.value_or(DeviceDay());
-    // (no app has written a day into a copy the game has just loaded: that one replaces a stale one)
-    watch.step(nds, Mb::MagicA, Mb::Size, live, [&](u32 a) { return today && Rd32(nds, a + Mb::OffDay) == 0; });
+    // (no app has written a day into a copy the game has just loaded: that one replaces a stale one. Slow:
+    // a player's ROM has no Rifts, so all of RAM is searched only every 450th frame; the module lies in the top part)
+    watch.step(nds, Mb::MagicA, Mb::Size, live, [&](u32 a) { return today && Rd32(nds, a + Mb::OffDay) == 0; }, true);
     u32 record = 0;
     if (watch.box)
     {
@@ -104,7 +105,7 @@ void RiftLink::step(melonDS::NDS* nds, FieldPopups& popups)
         const Asked now{watch.box, Rd32(nds, watch.box + Mb::OffAsk), today};
         if (record && now.ask && now.day && !(answered == now)) offer(nds, record, now);
     }
-    see(nds, record, popups);
+    see(nds, record, popups, places);
 }
 
 QJsonObject RiftLink::state() const

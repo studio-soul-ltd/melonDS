@@ -78,7 +78,6 @@ TownMap::Mode g_mode = TownMap::Browse;
 TownMap::FlyChoice g_fly;
 bool g_flyChosen = false;
 std::string g_dexPlace;
-int g_riftZone = -1;   // (SetRift)
 
 
 const int TextFile = 377;         // system text: the Town Map's descriptions
@@ -195,7 +194,6 @@ bool TakeFlyChoice(FlyChoice& out)
     out = g_fly;
     return true;
 }
-void SetRift(int zone) { g_riftZone = zone; }
 void AskRouteDexPlace(const std::string& place) { g_dexPlace = place; }
 std::string TakeRouteDexPlace()
 {
@@ -259,10 +257,10 @@ public:
         readDex(r, ew, caught, seen);
         const int season = RouteDex::Season();
         const bool changed = fl != flags || gotFlags != flagsOk || caught != dexCaught || seen != dexSeen || rd.curZone != zoneNow
-                             || rd.visited.size() != visitedCount || season != seasonNow || rom != builtRom || g_riftZone != riftZone;
+                             || rd.visited.size() != visitedCount || season != seasonNow || rom != builtRom || rd.riftZone != riftZone;
         if (!changed && built) return true;
         flags = fl; flagsOk = gotFlags; dexCaught = caught; dexSeen = seen; zoneNow = rd.curZone; seasonNow = season;
-        riftZone = g_riftZone;
+        riftZone = rd.riftZone;
         visitedCount = rd.visited.size();
         build(rd);
         if (hostNow) hostNow->redraw();
@@ -393,7 +391,7 @@ public:
         o["flags_ok"] = flagsOk;
         o["zoom"] = zoom;
         o["zone"] = zoneNow;
-        o["rift_zone"] = riftZone;   // where today's Rift is open (SetRift), -1: nowhere
+        o["rift_zone"] = riftZone;   // where today's Rift is open (RouteDex::riftZone), -1: nowhere
         o["cursor"] = cursor;
         o["here"] = here;
         o["panel"] = RectJson(hits.panel);
