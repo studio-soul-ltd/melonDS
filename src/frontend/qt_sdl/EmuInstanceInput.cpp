@@ -333,6 +333,14 @@ u32 EmuInstance::buttonsOnKey(QKeyEvent* event) const
     return buttons;
 }
 
+bool EmuInstance::playsButton(QKeyEvent* event) const
+{
+    const u32 Select = 1 << 2, Start = 1 << 3;   // (buttonNames' order)
+    const int key = event->key();
+    const u32 usual = key == Qt::Key_Backspace ? Select : key == Qt::Key_Return ? Start : 0;   // tools/configure_melonds.py LAYOUT
+    return (buttonsOnKey(event) & ~usual) != 0;
+}
+
 void EmuInstance::onKeyPress(QKeyEvent* event)
 {
     int keyHK = getEventKeyVal(event);

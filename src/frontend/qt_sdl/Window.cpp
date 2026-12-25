@@ -1059,20 +1059,21 @@ void MainWindow::drawScreenGL()
     return glpanel->drawScreenGL();
 }
 
+// Duotone: who a key of the PC keyboard is for, decided here once: the text being typed, then the DS
+// button the player put on it, then our fixed shortcuts and the screens' own keys (Enter, Esc, the
+// arrows). A player with A, B, X, Y on 1-4 opened the X menu's rows instead (2026-12-25).
 void MainWindow::keyPressEvent(QKeyEvent* event)
 {
-    // Duotone: on the name screen the keyboard types the name (repeats too: Backspace)
-    if (emuInstance->appShell.typeKey(event->text(), event->key())) return;
+    AppShell& shell = emuInstance->appShell;
+    const bool typing = shell.typing();
+    if (typing && shell.typeKey(event->text(), event->key())) return;   // (repeats too: Backspace)
+    if (!emuInstance->playsButton(event))
+    {
+        if (!event->isAutoRepeat() && numberShortcut(event->key())) return;
+        if (!typing && shell.typeKey(event->text(), event->key())) return;
+        if (!event->isAutoRepeat() && letterShortcut(event->key())) return;
+    }
     if (event->isAutoRepeat()) return;
-
-    // Duotone: a key the player gave to a DS button is that button, never one of the shortcuts
-    // below (a player with A, B, X, Y on 1-4 opened the X menu's rows instead, 2026-12-25)
-    const u32 buttons = emuInstance->buttonsOnKey(event);
-    if (!buttons && shortcutKey(event->key())) return;
-    // Backspace = Back. It is also Select in our own layout (tools/configure_melonds.py), which
-    // must not turn Back off: only another button on it does
-    const u32 select = 1 << 2;
-    if (event->key() == Qt::Key_Backspace && !(buttons & ~select) && emuInstance->appShell.key(0)) return;
 
     // TODO!! REMOVE ME IN RELEASE BUILDS!!
     //if (event->key() == Qt::Key_F11) emuInstance->getNDS()->debug(0);
@@ -1080,20 +1081,23 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     emuInstance->onKeyPress(event);
 }
 
-// Duotone: the PC keyboard's fixed shortcuts; true = taken
-bool MainWindow::shortcutKey(int qtKey)
+// 1-9: the n-th row of the menu that is up, the n-th button in battle; Backspace: Back. true = taken
+bool MainWindow::numberShortcut(int qtKey)
 {
-    // 1-4 pick on the battle panel, 5 = Back; outside battle 1-9 pick a row of the menu that is up
-    if (qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9) return emuInstance->appShell.key(qtKey - Qt::Key_0);
-    // Duotone: T opens / closes the stat training mini-games (outside battle)
-    if (qtKey == Qt::Key_T) { emuInstance->appShell.toggleTraining(); return true; }
-    // Duotone: P opens / closes the route Pokedex (outside battle)
-    if (qtKey == Qt::Key_P) { emuInstance->appShell.toggleRouteDex(); return true; }
-    // Duotone: M opens / closes the feature menu (the round button bottom-right)
-    if (qtKey == Qt::Key_M) { emuInstance->appShell.toggleMenu(); return true; }
-    // Duotone: B opens / closes "Test battles" (on the map)
-    if (qtKey == Qt::Key_B) { emuInstance->appShell.toggleTestBattles(); return true; }
-    return false;
+    if (qtKey == Qt::Key_Backspace) return emuInstance->appShell.key(0);
+    return qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9 && emuInstance->appShell.key(qtKey - Qt::Key_0);
+}
+
+// The pages a letter opens and closes. true = taken
+bool MainWindow::letterShortcut(int qtKey)
+{
+    AppShell& shell = emuInstance->appShell;
+    if (qtKey == Qt::Key_T) shell.toggleTraining();          // the stat training mini-games (outside battle)
+    else if (qtKey == Qt::Key_P) shell.toggleRouteDex();     // the route Pokedex (outside battle)
+    else if (qtKey == Qt::Key_M) shell.toggleMenu();         // the feature menu (the round button bottom-right)
+    else if (qtKey == Qt::Key_B) shell.toggleTestBattles();  // "Test battles" (on the map)
+    else return false;
+    return true;
 }
 
 void MainWindow::keyReleaseEvent(QKeyEvent* event)

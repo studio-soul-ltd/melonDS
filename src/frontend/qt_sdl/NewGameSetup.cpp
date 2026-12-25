@@ -673,7 +673,6 @@ bool NewGameSetup::typeKey(const QString&, int qtKey)
 {
     if (!shown()) return false;
     if (phase == Picking) return picker.typeKey(qtKey);
-    if (qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9) return false;   // a DS button the player put there (pad()), else numberKey()
     if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { start(); return true; }
     if (qtKey == Qt::Key_Up) { move(0, -1); return true; }
     if (qtKey == Qt::Key_Down) { move(0, 1); return true; }

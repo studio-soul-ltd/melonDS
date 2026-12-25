@@ -215,6 +215,7 @@ public:
     void release(int x, int y);
     void wheel(int steps);      // mouse wheel: + = down
     void hover(int x, int y);   // the mouse moved, no button down
+    bool typing();              // the keyboard writes text now (a name, a room code, a search)
     bool typeKey(const QString& text, int qtKey);   // the name screen, the co-op room code
     // a frame capture (IronControl::Capture) finished: "Saved N frames" by the round button
     void noteFrames(bool ok, int frames, const std::string& dir);

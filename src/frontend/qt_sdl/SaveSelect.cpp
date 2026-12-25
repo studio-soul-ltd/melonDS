@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <functional>
 #include <cstring>
+#include <QCoreApplication>
+#include <QKeySequence>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -484,6 +486,14 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
     }
     if (const int playMs = qEnvironmentVariableIntValue("IRON_SAVE_SELECT_PLAY_MS"); playMs > 0)
         QTimer::singleShot(playMs, this, [this]() { play(); });
+    // IRON_SAVE_SELECT_KEY=<key> presses that key of the PC keyboard here once (the control port only
+    // answers when a game runs: tools/debug/mapped_keys.py)
+    if (const QKeySequence k = QKeySequence::fromString(qEnvironmentVariable("IRON_SAVE_SELECT_KEY")); !k.isEmpty())
+        for (const auto& [ms, type] : {std::pair{2500, QEvent::KeyPress}, std::pair{2700, QEvent::KeyRelease}})
+            QTimer::singleShot(ms, this, [this, key = int(k[0].key()), type = type]() {
+                QKeyEvent e(type, key, Qt::NoModifier);
+                QCoreApplication::sendEvent(this, &e);
+            });
 
     // tests / screenshots: IRON_SAVE_SELECT_SHOT=<prefix> saves <prefix>-<slot>.png for every slot
     // and <prefix>-delete.png (the delete question), then goes on as normal
@@ -857,6 +867,7 @@ void SaveSelect::gamepad()
 void SaveSelect::keyPressEvent(QKeyEvent* e)
 {
     if (picked) return;   // (the pick is running)
+    if (inst->playsButton(e)) { QWidget::keyPressEvent(e); return; }   // the player's own keys: gamepad(), by way of the window
     if (e->key() == Qt::Key_H) { toggleUi(); e->accept(); return; }   // H: hide / show the menus
     // the volume (also with the menus hidden): M = mute, - / + = quieter / louder, Left / Right too
     if (e->key() == Qt::Key_M)

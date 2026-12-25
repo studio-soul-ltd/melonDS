@@ -69,6 +69,7 @@ public:
     // a touch (window pixels) on an item: it acts (left half: back a step); always taken while open
     bool press(QPoint at) override;
     // the keyboard on the code / address views: true = taken
+    bool typing() const override { return openNow && (view == 1 || view == 3); }   // the room code, the address
     bool key(int qtKey, const QString& text) override;
     void paint(QPainter& p, const AppView& v) override;
     // (its items' rects: a picture of another size keeps the window's)

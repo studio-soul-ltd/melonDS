@@ -55,6 +55,7 @@ bool TextBoxScreen::press(QPoint at)
 void TextBoxScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
 void TextBoxScreen::release(QPoint at, bool) { text.release(at.x(), at.y()); }   // (lost: -1, -1)
 bool TextBoxScreen::wheel(int steps) { text.wheel(steps); return false; }
+bool TextBoxScreen::typing() const { return text.typing(); }
 bool TextBoxScreen::key(int qtKey, const QString& typed) { return text.typeKey(typed, qtKey); }
 bool TextBoxScreen::numberKey(int digit) { return text.key(digit); }
 
@@ -188,6 +189,7 @@ void CatchCardScreen::paintTouchPicture(QPainter& p, const QRectF& touch) { caug
 bool CatchCardScreen::press(QPoint at) { return caught.click(at.x(), at.y(), text); }   // (its keys: typed when lifted)
 void CatchCardScreen::drag(QPoint at) { text.drag(at.x(), at.y()); }
 void CatchCardScreen::release(QPoint at, bool) { text.release(at.x(), at.y()); }
+bool CatchCardScreen::typing() const { return caught.typing(); }
 bool CatchCardScreen::key(int qtKey, const QString& typed) { return caught.typeKey(typed, qtKey, text); }   // the nickname
 
 bool CatchCardScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
@@ -208,6 +210,7 @@ bool MenusScreen::press(QPoint at) { menus.press(at.x(), at.y()); return true; }
 void MenusScreen::drag(QPoint at) { menus.drag(at.x(), at.y()); }   // (a list of ours dragged along)
 void MenusScreen::release(QPoint at, bool) { menus.lift(at.x(), at.y()); }
 bool MenusScreen::wheel(int steps) { menus.wheel(steps); return true; }
+bool MenusScreen::typing() const { return menus.typing(); }
 bool MenusScreen::key(int qtKey, const QString& typed) { return menus.typeKey(typed, qtKey); }   // Esc, typed text
 bool MenusScreen::numberKey(int digit) { return menus.numberKey(digit); }
 
