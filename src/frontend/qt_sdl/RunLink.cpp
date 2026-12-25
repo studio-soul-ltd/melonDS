@@ -183,7 +183,7 @@ void RunLink::share(melonDS::NDS* nds, u32 box, const Run& next, CoopSession& co
         here.number = next.firstNumber;
         here.dungeon = next.dungeon;
         here.joined = next.joined;
-        here.roll_count = next.rollCount;
+        here.roll_count = u8(next.rolls);   // (those in use: record 4's own count is 0 in a run from before version 2)
         here.rolled = next.drawn();
         static_assert(sizeof(here.rolls) == sizeof(next.codes), "the client's Rolls (coop.h)");
         std::memcpy(here.rolls, next.codes, sizeof(here.rolls));
