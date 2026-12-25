@@ -59,7 +59,10 @@ public:
         bool flag = false;     // a dot in the player's colour (something new there)
         bool hidden = false;   // not drawn, not pickable (a place not reached yet: nothing of it shows)
         QColor dungeon;        // a generated dungeon's accent (PlaceBanner::DungeonAccent): a soft ring in it; invalid = none
+        QColor rift;           // today's Rift is open there: its tear in this colour beside the place; invalid = none
     };
+    // A Rift's tear, `h` high, its middle on `at`: the mark of the map and of the page's legend
+    static void PaintTear(QPainter& p, QPointF at, qreal h, const QColor& colour, const QColor& edge);
     struct Colours
     {
         QColor sea, land, coast;          // the region

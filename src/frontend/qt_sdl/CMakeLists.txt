@@ -23,6 +23,7 @@ set(SOURCES_QT_SDL
     PocketCard.cpp
     RunCard.cpp
     RunLink.cpp
+    RiftLink.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp

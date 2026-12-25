@@ -73,6 +73,7 @@ void AppShell::forgetGameLocked()
 {
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
+    rift.forgetGame();   // the day's Rift: its asks (RiftLink.h)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
 }
@@ -254,6 +255,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
+        rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -1044,6 +1046,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["vs_prompt"] = vsPrompt.state();   // (VsPrompt.h)
     o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
     o["run"] = runs.state();               // a dungeon run (RunLink.h)
+    o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)

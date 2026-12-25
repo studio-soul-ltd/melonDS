@@ -95,6 +95,9 @@ public:
     std::vector<bool> reached(const UnovaMap& map, const std::vector<std::string>& names, const std::vector<bool>& game,
                               std::string& lastHere, int& here);
     size_t visitedCount() const { return visited.size(); }
+    // The zone where today's Rift is open in this game, -1 = nowhere (RiftLink.cpp writes it, emulator thread): the
+    // Town Map marks its place
+    int riftZone = -1;
 
 private:
     friend class MenuRouteDex;   // the page (MenuRouteDex.cpp) reads all of this
