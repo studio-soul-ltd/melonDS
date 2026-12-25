@@ -626,11 +626,11 @@ std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds)
 }
 
 // --- dungeon runs (RunLink.h) --------------------------------------------------------------------
-unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short codes[4])
+unsigned SetRun(melonDS::NDS* nds, unsigned dungeon, const unsigned short* codes, int count)
 {
     std::shared_ptr<Game> g = game(nds, true);
     std::lock_guard<std::mutex> lock(g->lock);
-    duo_link_set_run(g->link, uint16_t(dungeon), codes, 4);
+    duo_link_set_run(g->link, uint16_t(dungeon), codes, size_t(count));
     printLog(g);   // ("[engine] the run: ...": tests read it)
     return g->generation;
 }
@@ -659,16 +659,16 @@ bool RunRefusesItems(melonDS::NDS* nds)
     return state(nds, false, s) && s.run_refuses_items;
 }
 
-int RunDraw(unsigned dungeon, unsigned long long seed, unsigned short out[4])
+int RunDraw(unsigned dungeon, unsigned long long seed, unsigned index, unsigned short out[4])
 {
-    const int n = duo_run_draw(uint16_t(dungeon), seed, out);
+    const int n = duo_run_draw(uint16_t(dungeon), seed, index, out);
     if (n < 0) for (int i = 0; i < 4; i++) out[i] = 0;
     return n;
 }
 
-QJsonObject RunView(unsigned dungeon, const unsigned short codes[4])
+QJsonObject RunView(unsigned dungeon, const unsigned short* codes, int count)
 {
-    return QJsonDocument::fromJson(QByteArray::fromStdString(takeJson(duo_run_view(uint16_t(dungeon), codes, 4)))).object();
+    return QJsonDocument::fromJson(QByteArray::fromStdString(takeJson(duo_run_view(uint16_t(dungeon), codes, size_t(count))))).object();
 }
 
 // --- battle logs (Engine 11) ------------------------------------------------------------------

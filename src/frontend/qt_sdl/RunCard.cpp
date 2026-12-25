@@ -8,6 +8,7 @@
 #include <QFontMetricsF>
 #include <QJsonArray>
 #include <QPainterPath>
+#include <QTransform>
 
 #include "FieldPopups.h"
 #include "GameData.h"
@@ -16,6 +17,7 @@
 #include "MenuScreens.h"
 #include "PanelStyle.h"
 
+using melonDS::u8;
 using melonDS::u16;
 using melonDS::u32;
 using namespace PanelStyle;
@@ -37,6 +39,8 @@ QColor ListColour(const QString& list)
 // two lines at most (the "card's real width": tools/debug/dungeon_roll.py "widths" shows every
 // effect through it)
 constexpr qreal CardW = 560, Pad = 26;
+// ... and with a column a Roll (two or three)
+constexpr qreal ColumnW = 286, ColumnGap = 24;
 constexpr qreal TitlePx = 24, NotePx = 15, NamePx = 18, TextPx = 15, HeldPx = 15, OkPx = 18;
 // the badge: from the window's top-left corner (a phone: its safe area's, clear of the cutout),
 // below the place banner's band and, in battle, below the round menu button, its left edge on the
@@ -63,35 +67,57 @@ void RunCard::show(bool on)
     if (open == on) return;
     open = on;
     if (on) { openIn = host.game().scene; openInEvent = host.game().fieldEvent; }
-    if (!on && content != Content::Run) { content = Content::Run; rebuild = true; }
+    if (!on && (content != Content::Run || newRolls)) { content = Content::Run; newRolls = 0; rebuild = true; }
     ver++;
     host.redraw();
 }
 
 // The card's words for a run (the engine's view: the effects and the run's words), and the loot.
-void RunCard::words(u16 dungeon, const u16 codes[4], const std::vector<RunLink::Loot>& loot, u32 money)
+void RunCard::words(const RunLink::Run& r)
 {
-    const QJsonObject v = IronEngine::RunView(dungeon, codes);
+    const QJsonObject v = IronEngine::RunView(r.dungeon, r.codes, RunLink::MaxCodes);
     const QJsonObject w = v["words"].toObject();
     if (!w.isEmpty()) lines = w;   // (kept from the last run's view: the payout comes after it)
     if (v.contains("materials")) materialNames = v["materials"].toObject();
     title = v["dungeon"].toString();
     if (!title.isEmpty()) lastTitle = title;
     effects.clear();
+    std::vector<int> rolls;   // the Rolls that brought effects, a column each
     for (const QJsonValue& e : v["effects"].toArray())
     {
         const QJsonObject o = e.toObject();
-        effects.push_back(Effect{o["list"].toString(), o["name"].toString(), o["text"].toString()});
+        const int roll = o["roll"].toInt();
+        if (rolls.empty() || rolls.back() != roll) rolls.push_back(roll);
+        effects.push_back(Effect{o["list"].toString(), o["name"].toString(), o["text"].toString(), int(rolls.size()) - 1});
     }
-    note = effects.empty() ? w["card_none"].toString() : v["fixed"].toBool() ? w["card_fixed"].toString() : w["card_rolled"].toString();
+    const bool fixed = v["fixed"].toBool();
+    rollHeads(rolls, fixed);
+    note = effects.empty() ? w["card_none"].toString() : fixed && heads.isEmpty() ? w["card_fixed"].toString() : w["card_rolled"].toString();
+    int drawn = 0;
+    for (int i = 0; i < RunLink::MaxRolls; i++) drawn += r.drawn() >> i & 1;
+    more = !effects.empty() && u32(drawn) < r.rolls ? w["card_more"].toString() : QString();
     badgeWord = w["badge"].toString();
     okWord = w["card_ok"].toString();
     Section held{w["card_held"].toString(), {}};
-    for (const RunLink::Loot& l : loot) held.lines << lootLine(l);
-    if (money) held.lines << QString(w["card_money"].toString()).replace("{money}", QString::number(money));
+    for (const RunLink::Loot& l : r.held) held.lines << lootLine(l);
+    if (r.money) held.lines << QString(w["card_money"].toString()).replace("{money}", QString::number(r.money));
     if (held.lines.isEmpty()) held.lines << w["card_nothing_held"].toString();
     sections = {held};
     ver++;
+}
+
+// The columns' heads: the dungeon's own effect, else which of the Rolls it is by the order the card
+// shows them; a new one says so. One Roll alone needs none.
+void RunCard::rollHeads(const std::vector<int>& rolls, bool fixed)
+{
+    static const char* const Nth[RunLink::MaxRolls] = {"card_first", "card_second", "card_third"};
+    heads.clear();
+    if (rolls.size() < 2) return;
+    for (size_t i = 0; i < rolls.size(); i++)
+    {
+        const QString head = word(fixed && rolls[i] == 0 ? "card_own" : Nth[i]);
+        heads << (newRolls >> rolls[i] & 1 ? word("card_new").replace("{roll}", head) : head);
+    }
 }
 
 QString RunCard::lootName(const RunLink::Loot& l) const
@@ -112,6 +138,8 @@ void RunCard::payoutWords(const RunLink::Payout& p)
     title = word("pay_title");
     note = p.money ? word("pay_money").replace("{money}", QString::number(p.money)) : QString();
     effects.clear();
+    heads.clear();
+    more.clear();
     sections.clear();
     auto add = [&](const char* head, const std::vector<RunLink::Loot>& ls) {
         if (ls.empty()) return;
@@ -154,7 +182,7 @@ void RunCard::frame(const AppFrame& f)
         seen = link.version();
         rebuild = false;
         const RunLink::Run& r = link.run();
-        words(r.dungeon, r.codes, r.held, r.money);
+        words(r);
         if (!r.on) show(false);
         host.redraw();
     }
@@ -188,9 +216,11 @@ void RunCard::frame(const AppFrame& f)
         ver++;
         host.redraw();
     }
-    // a roll that just arrived: once, at the first free moment on the map
-    if (link.freshRoll() && freeOnMap())
+    // a Roll that just arrived: once, at the first free moment on the map
+    if (link.freshRolls() && freeOnMap())
     {
+        newRolls |= link.freshRolls();
+        rebuild = true;
         link.rollShown();
         show(true);
     }
@@ -251,40 +281,59 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     MenuStyle::Dim(p, c, 0.45);
-    const qreal pad = c.u(Pad), w = std::min(c.u(CardW), c.safe.width() - c.u(32)), textW = w - 2 * pad;
+    const int columns = std::max(1, int(heads.size()));
+    const qreal fullW = columns == 1 ? CardW : 2 * Pad + columns * ColumnW + (columns - 1) * ColumnGap;
+    const qreal pad = c.u(Pad), w = std::min(c.u(fullW), c.safe.width() - c.u(32)), textW = w - 2 * pad;
+    const qreal gap = c.u(ColumnGap), columnW = (textW - (columns - 1) * gap) / columns;
     const int wrap = Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap;
     // the heights first (the card's height comes from its words)
-    auto measure = [&](qreal px, const QString& s, int* lines) {
+    auto measure = [&](qreal px, const QString& s, int* lines, qreal width) {
         MenuStyle::Font(p, c, px);
         const QFontMetricsF fm(p.font());
-        const qreal h = fm.boundingRect(QRectF(0, 0, textW, 1e5), wrap, s).height();
+        const qreal h = fm.boundingRect(QRectF(0, 0, width, 1e5), wrap, s).height();
         if (lines) *lines = int(std::lround(h / fm.lineSpacing()));
         return h;
     };
     textLines.clear();
     nameLines.clear();
-    const qreal titleH = c.u(36), noteH = measure(NotePx, note, nullptr);
+    const qreal titleH = c.u(36), noteH = measure(NotePx, note, nullptr, textW);
+    const qreal headH = heads.isEmpty() ? 0 : c.u(26), moreH = more.isEmpty() ? 0 : measure(NotePx, more, nullptr, textW) + c.u(10);
     std::vector<std::pair<qreal, qreal>> effectH;
-    qreal effectsH = 0;
+    std::vector<qreal> columnH(columns, 0);   // the columns' effects, one under the other
     for (const Effect& e : effects)
     {
         int nl = 0, tl = 0;
-        const qreal nh = measure(NamePx, e.name, &nl), th = measure(TextPx, e.text, &tl);
+        const qreal nh = measure(NamePx, e.name, &nl, columnW), th = measure(TextPx, e.text, &tl, columnW);
         nameLines.push_back(nl);
         textLines.push_back(tl);
         effectH.push_back({nh, th});
-        effectsH += nh + c.u(2) + th + c.u(12);
+        columnH[e.column] += nh + c.u(2) + th + c.u(12);
     }
+    const qreal effectsH = headH + *std::max_element(columnH.begin(), columnH.end()) + moreH;
+    // (the loot's lines go across the same columns; a row is as high as its highest line)
+    auto heldRow = [&](const Section& sec, qsizetype first) {
+        qreal rowH = 0;
+        for (qsizetype i = first; i < sec.lines.size() && i < first + columns; i++)
+            rowH = std::max(rowH, measure(HeldPx, sec.lines[i], nullptr, columnW - c.u(12)));
+        return rowH;
+    };
     qreal heldH = 0;
     for (const Section& sec : sections)
     {
-        if (!sec.head.isEmpty()) heldH += measure(HeldPx, sec.head, nullptr) + c.u(4);
-        for (const QString& l : sec.lines) heldH += measure(HeldPx, l, nullptr) + c.u(2);
+        if (!sec.head.isEmpty()) heldH += measure(HeldPx, sec.head, nullptr, textW) + c.u(4);
+        for (qsizetype i = 0; i < sec.lines.size(); i += columns) heldH += heldRow(sec, i) + c.u(2);
         heldH += c.u(6);
     }
     const qreal okH = c.u(v.phone ? 52 : 44);
     const qreal h = pad + titleH + c.u(4) + noteH + c.u(14) + effectsH + c.u(6) + heldH + c.u(10) + okH + pad;
     const QRectF card(c.safe.center().x() - w / 2, c.safe.center().y() - h / 2, w, h);
+    // too high for the window (three full Rolls and much loot): the whole card smaller
+    fit = std::min<qreal>(1, (c.safe.height() - c.u(16)) / h);
+    QTransform shrink;
+    shrink.translate(card.center().x(), card.center().y());
+    shrink.scale(fit, fit);
+    shrink.translate(-card.center().x(), -card.center().y());
+    p.setTransform(shrink, true);
     DuoCard(p, card, c.u(18));
     const qreal x = card.left() + pad;
     qreal y = card.top() + pad;
@@ -294,14 +343,27 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
     MenuStyle::Font(p, c, NotePx);
     MenuStyle::Text(p, QRectF(x, y, textW, noteH + 1), wrap, note, Duo::Dim);
     y += noteH + c.u(14);
+    auto columnX = [&](int column) { return x + column * (columnW + gap); };
+    MenuStyle::Font(p, c, HeldPx);
+    for (int i = 0; i < heads.size(); i++)
+        MenuStyle::Text(p, QRectF(columnX(i), y, columnW, headH), Qt::AlignLeft | Qt::AlignTop, heads[i], Duo::Amber);
+    std::vector<qreal> columnY(columns, y + headH);
     for (size_t i = 0; i < effects.size(); i++)
     {
+        const qreal ex = columnX(effects[i].column);
+        qreal& ey = columnY[effects[i].column];
         MenuStyle::Font(p, c, NamePx);
-        MenuStyle::Text(p, QRectF(x, y, textW, effectH[i].first + 1), wrap, effects[i].name, ListColour(effects[i].list));
-        y += effectH[i].first + c.u(2);
+        MenuStyle::Text(p, QRectF(ex, ey, columnW, effectH[i].first + 1), wrap, effects[i].name, ListColour(effects[i].list));
+        ey += effectH[i].first + c.u(2);
         MenuStyle::Font(p, c, TextPx);
-        MenuStyle::Text(p, QRectF(x, y, textW, effectH[i].second + 1), wrap, effects[i].text, Duo::Text);
-        y += effectH[i].second + c.u(12);
+        MenuStyle::Text(p, QRectF(ex, ey, columnW, effectH[i].second + 1), wrap, effects[i].text, Duo::Text);
+        ey += effectH[i].second + c.u(12);
+    }
+    y += effectsH;
+    if (moreH > 0)
+    {
+        MenuStyle::Font(p, c, NotePx);
+        MenuStyle::Text(p, QRectF(x, y - moreH, textW, moreH), wrap, more, Duo::Dim);
     }
     // the run loot held so far (Q12), or a payout's parts (each under its head)
     p.setPen(QPen(Duo::Line, c.u(1.5)));
@@ -312,15 +374,16 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
     {
         if (!sec.head.isEmpty())
         {
-            const qreal hh = measure(HeldPx, sec.head, nullptr);
+            const qreal hh = measure(HeldPx, sec.head, nullptr, textW);
             MenuStyle::Text(p, QRectF(x, y, textW, hh + 1), wrap, sec.head, Duo::Dim);
             y += hh + c.u(4);
         }
-        for (const QString& l : sec.lines)
+        for (qsizetype i = 0; i < sec.lines.size(); i += columns)
         {
-            const qreal lh = measure(HeldPx, l, nullptr);
-            MenuStyle::Text(p, QRectF(x + c.u(12), y, textW - c.u(12), lh + 1), wrap, l, Duo::Text);
-            y += lh + c.u(2);
+            const qreal rowH = heldRow(sec, i);
+            for (int k = 0; k < columns && i + k < sec.lines.size(); k++)
+                MenuStyle::Text(p, QRectF(columnX(k) + c.u(12), y, columnW - c.u(12), rowH + 1), wrap, sec.lines[i + k], Duo::Text);
+            y += rowH + c.u(2);
         }
         y += c.u(6);
     }
@@ -331,9 +394,9 @@ QSizeF RunCard::paintCard(QPainter& p, const AppView& v)
     DuoHighlight(p, QRectF(okR).adjusted(-c.u(4), -c.u(4), c.u(4), c.u(4)), c.u(13), c.u(3));
     MenuStyle::Font(p, c, OkPx);
     MenuStyle::Text(p, okR, Qt::AlignCenter, okWord, Duo::Text);
-    if (v.keeps()) { hits.ok = okR; hits.card = card.toRect(); }
+    if (v.keeps()) { hits.ok = shrink.mapRect(okR); hits.card = shrink.mapRect(card).toRect(); }
     p.restore();
-    return card.size();
+    return card.size() * fit;
 }
 
 void RunCard::paint(QPainter& p, const AppView& v)
@@ -375,6 +438,7 @@ QJsonObject RunCard::state() const
     QJsonArray list;
     for (size_t i = 0; i < effects.size(); i++)
         list.append(QJsonObject{{"list", effects[i].list}, {"name", effects[i].name}, {"text", effects[i].text},
+                                {"roll", effects[i].column},
                                 {"text_lines", i < textLines.size() ? textLines[i] : -1},
                                 {"name_lines", i < nameLines.size() ? nameLines[i] : -1}});
     QJsonArray secs;
@@ -384,6 +448,7 @@ QJsonObject RunCard::state() const
     const char* mode = content == Content::Payout ? "payout" : content == Content::Preview ? "preview" : "run";
     return QJsonObject{{"badge", badgeUp() && !cardUp()}, {"card", cardUp()}, {"preview", content == Content::Preview},
                        {"mode", mode}, {"title", title}, {"note", note}, {"effects", list},
+                       {"heads", QJsonArray::fromStringList(heads)}, {"more", more}, {"fit", fit},
                        {"held_title", first.head}, {"held", QJsonArray::fromStringList(first.lines)}, {"sections", secs},
                        {"notes", QJsonArray::fromStringList(notesShown)}, {"badge_word", badgeWord},
                        {"badge_rect", rect(hits.badge)}, {"card_rect", rect(hits.card)}, {"ok", rect(hits.ok)}};
@@ -397,10 +462,19 @@ QString RunCard::act(const QJsonObject& args)
 #ifndef IRON_RELEASE   // (a preview of any roll: a developer's look at the words, not the player's)
     if (a == "preview")
     {
-        u16 codes[4] = {};
+        RunLink::Run r;
+        r.dungeon = u16(args["dungeon"].toInt());
+        r.rolls = u32(args["rolls"].toInt());
         const QJsonArray in = args["codes"].toArray();
-        for (int i = 0; i < 4 && i < in.size(); i++) codes[i] = u16(in[i].toInt());
-        words(u16(args["dungeon"].toInt()), codes, {}, 0);
+        for (int i = 0; i < RunLink::MaxCodes && i < in.size(); i++)
+        {
+            r.codes[i] = u16(in[i].toInt());
+            r.rollStates[i / RunLink::RollSlots] = IronMailbox::Runs::RollDrawn;
+        }
+        for (const QJsonValue& item : args["held"].toArray())
+            r.held.push_back({u16(item.toInt()), 1, IronMailbox::Runs::LootItem});
+        newRolls = u8(args["new"].toInt());
+        words(r);
         content = Content::Preview;
         open = true;
         ver++;
