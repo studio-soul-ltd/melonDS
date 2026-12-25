@@ -90,6 +90,7 @@ private:
     void layoutBox();
     void tick();
     void gamepad();
+    bool backIntoBox();
     static QString label(Button b);
     static const char* word(Button b);
 
