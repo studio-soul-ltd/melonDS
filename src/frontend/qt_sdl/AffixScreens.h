@@ -56,6 +56,7 @@
 #include <tuple>
 #include <vector>
 
+#include "OutfitDraw.h"
 #include "PokeSprite.h"
 #include "types.h"
 
@@ -177,7 +178,7 @@ private:
     void paintPhoneButtons(QPainter& p, const QRectF& strip);
     // the card's Pokemon: its battle sprite (PokeSprite) playing its idle loop, flipping on a press
     void paintSprite(QPainter& p, const QRectF& area, qreal s, const Mon& m, bool keepRects);
-    void spriteFor(const Mon& m);   // (re)render when the Pokemon shown changes (emulator thread)
+    void spriteFor(melonDS::NDS* nds, const Mon& m);   // (re)render when the Pokemon shown or its outfit changes (emulator thread)
     long long spriteStep() const;   // the idle clock in 1/60 s
     qreal flipProgress() const;     // 0..1 while flipping, -1 not
 
@@ -217,7 +218,9 @@ private:
 
     // the battle sprite on the card (PokeSprite.h): both sides' loops for the Pokemon shown
     PokeSprite sprites;
-    PokeSprite::Anim front, back;
+    PokeSprite::Anim front, back;          // with what it wears on
+    OutfitDraw outfits;
+    std::optional<DuoOutfit> worn;         // what the Pokemon shown wears (Wardrobe.h)
     std::tuple<int, int, bool, bool, bool> spriteKey{-1, -1, false, false, false};
     bool spriteOk = false;
     bool showBack = false;                 // the side shown (a flip ends on the other one)

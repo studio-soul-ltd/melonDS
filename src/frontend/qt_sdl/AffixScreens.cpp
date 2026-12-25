@@ -20,6 +20,7 @@
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
 #include "TouchControls.h"
+#include "Wardrobe.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -522,7 +523,11 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
     else { edits.clear(); keyQueue.clear(); stepTarget = -1; moveMode = markMode = false; grab = -1; }
     if (sprites.hasRom()) loadRomText();
     // the card's battle sprite: read from the ROM the emulator runs (PokeSprite.h)
-    if (auto* cart = nds->NDSCartSlot.GetCart()) sprites.setRom(cart->GetROM(), cart->GetROMLength());
+    if (auto* cart = nds->NDSCartSlot.GetCart())
+    {
+        sprites.setRom(cart->GetROM(), cart->GetROMLength());
+        outfits.setRom(cart->GetROM(), cart->GetROMLength());
+    }
     if (nds->GetNDSSaveLength() > 0x19421) rosa = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the card's colours)
     // the player as the game has them now (docs/MENUS.md: player state +0x20 -> the player's info,
     // u8 +0x1D sex, 1 = Rosa), which a new game has before its first save; IRON_PANEL_SEX (tests)
@@ -534,7 +539,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
         { hideCredits(); holdStart = -1; }
     if (summary.valid)
     {
-        spriteFor(summary.mon);
+        spriteFor(nds, summary.mon);
         const qreal f = flipProgress();
         if (flipStart >= 0 && f < 0) { flipStart = -1; showBack = !showBack; ver++; }   // the flip is over: on the other side
         else if (f >= 0) ver++;                                   // the hop: a picture every frame
@@ -546,6 +551,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
     {
         spriteKey = {-1, -1, false, false, false};
         front = back = PokeSprite::Anim();
+        worn.reset();
         spriteOk = false;
         showBack = false;
         flipStart = -1;
@@ -779,13 +785,27 @@ qreal AffixScreens::flipProgress() const
 
 long long AffixScreens::spriteStep() const { return (clock.elapsed() - animStart) * 60 / 1000; }
 
-void AffixScreens::spriteFor(const Mon& m)
+static bool SameOutfit(const std::optional<DuoOutfit>& a, const std::optional<DuoOutfit>& b)
+{
+    return a.has_value() == b.has_value() && (!a || !std::memcmp(&*a, &*b, sizeof *a));   // (bytes alone: no gaps)
+}
+
+void AffixScreens::spriteFor(NDS* nds, const Mon& m)
 {
     const auto key = std::make_tuple(m.species, m.form, m.gender == 1, m.shiny, m.egg);
-    if (key == spriteKey) return;
+    const int form = outfits.spriteForm(m.species, m.form);
+    std::optional<DuoOutfit> outfit;
+    if (outfits.props() && !m.egg) outfit = Wardrobe::Of(nds, DuoOutfitWho{m.pid, u32(m.tid) | u32(m.sid) << 16, u16(m.species), u8(form)});
+    if (key == spriteKey && SameOutfit(outfit, worn)) return;
     const bool samePokemon = std::get<0>(key) == std::get<0>(spriteKey) && std::get<1>(key) == std::get<1>(spriteKey);
     spriteKey = key;
     spriteOk = sprites.hasRom() && sprites.render(m.species, m.form, m.gender == 1, m.shiny, m.egg, front, back);
+    worn = outfit;
+    if (worn)
+    {
+        front = outfits.dress(front, {m.species, form, false}, *worn);
+        back = outfits.dress(back, {m.species, form, true}, *worn);
+    }
     if (!samePokemon) { showBack = false; flipStart = -1; }   // a new Pokemon starts on its front
     animStart = clock.elapsed();
     shownStep = -1;
@@ -907,6 +927,8 @@ QJsonObject AffixScreens::state() const
         sp["loop"] = a.total;
         sp["flipbook"] = a.flipbook;
         sp["back_ok"] = back.ok;
+        sp["box"] = QJsonArray{a.box.x(), a.box.y(), a.box.width(), a.box.height()};   // (the side shown, DS pixels from the feet)
+        if (worn) sp["worn"] = Wardrobe::ToJson(*worn);   // its outfit (it widens the box)
         sp["shiny"] = summary.mon.shiny;
         sp["form"] = summary.mon.form;
         sp["flipping"] = flipProgress() >= 0;

@@ -14,6 +14,8 @@ set(SOURCES_QT_SDL
     CaughtScreen.cpp
     CaughtScreenPaint.cpp
     PokeSprite.cpp
+    OutfitDraw.cpp
+    Wardrobe.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
     CharacterPicker.cpp
@@ -557,6 +559,11 @@ if (NOT ANDROID)
     target_include_directories(duotone-pictures-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-pictures-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # a dressed sprite drawn from a ROM, for Duotone's renderer to compare with (tests/OutfitDrawTests.cpp:
+    # OutfitDraw.cpp and PokeSprite.cpp, QtGui; Duotone: make emulator-outfits-test)
+    add_executable(duotone-outfits-tests EXCLUDE_FROM_ALL tests/OutfitDrawTests.cpp OutfitDraw.cpp PokeSprite.cpp)
+    target_include_directories(duotone-outfits-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-outfits-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
     # the world effects' looks (tests/WorldLooksTests.cpp: WorldLooks.cpp and CloudDays.cpp alone; Duotone: make
     # emulator-worldlooks-test)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)

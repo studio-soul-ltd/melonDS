@@ -28,6 +28,7 @@
 
 #include <QImage>
 #include <QRect>
+#include <QTransform>
 #include <algorithm>
 #include <map>
 #include <string>
@@ -39,6 +40,10 @@
 class PokeSprite
 {
 public:
+    // What a frame is made of, for what is drawn onto the Pokemon (OutfitDraw.h): its parts, the
+    // topmost first, and the flipbook picture shown (0: not a flipbook).
+    struct Part { int cell = 0; QTransform at; };   // at: the cell's pixels -> pixels from the feet
+    struct Pose { std::vector<Part> parts; int flipFrame = 0; };
     // One side's idle loop: unique frames (cropped to `box`, ARGB32 premultiplied), each held
     // for `dur` steps of 1/60 s; `box` is relative to the feet (origin).
     struct Anim
@@ -46,6 +51,7 @@ public:
         bool ok = false, flipbook = false;
         std::vector<QImage> frames;
         std::vector<int> dur;
+        std::vector<Pose> poses;   // one per frame (as it was when the frame came up)
         int total = 0;          // the loop's length in 1/60 s
         QRect box;              // DS pixels from the origin
         // the frame shown t steps into the loop
@@ -90,9 +96,15 @@ public:
     bool introProfessor(int seq, Anim& out) const;
     // `img` cut to its non-clear pixels (null stays null)
     static QImage Trim(const QImage& img);
+    // ... the rectangle they fill (empty: all clear)
+    static QRect DrawnRect(const QImage& img);
     // A texture of an NSBMD's TEX0 by name (+ "_pl" palette), formats 2 / 3 / 4 (2 / 4 / 8 bit
     // palette). Null when missing or another format.
     static QImage BmdTexture(const melonDS::u8* bmd, melonDS::u32 len, const char* name);
+
+    // The one picture of a BTX0 file with its palette, colour 0 clear (a Musical prop: OutfitDraw).
+    // Null when it isn't one.
+    static QImage BtxTexture(const melonDS::u8* btx, melonDS::u32 len);
 
     // A ROM file by its path ("a/0/0/4"): pointer + length, null when missing.
     const melonDS::u8* romFile(const std::string& path, melonDS::u32& len) const;
