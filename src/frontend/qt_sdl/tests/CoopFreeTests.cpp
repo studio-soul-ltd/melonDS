@@ -4,7 +4,9 @@
       - free only once the partner has had our party;
       - a frame it can't be read changes nothing we said;
       - one that stays unreadable: busy after CoopFree::Patience frames, told once, and free again
-        with the first frame it reads.
+        with the first frame it reads;
+      - what is sent, and when: a change at once, the same every CoopFree::Again frames, "free" not
+        while a changed party is on its way.
 
         cmake --build <build> --target duotone-coopfree-tests && <build>/duotone-coopfree-tests
         (Duotone: make emulator-coopfree-test)
@@ -72,6 +74,28 @@ void NeverReadableFromTheStart()
     }
     check(gaveUp == 1, "told once, though we never were free");
 }
+
+void WhatIsSent()
+{
+    CoopFree w;
+    w.busy(true, false, false);
+    check(w.tell(false) && w.lastTold(), "busy: a change goes out at once");
+    w.busy(true, true, true);
+    check(w.tell(true) && !w.lastTold(), "free: at once");
+    for (int k = 1; k < CoopFree::Again; k++) { w.busy(true, true, true); check(!w.tell(true), "said already"); }
+    w.busy(true, false, true);
+    check(!w.tell(false), "due again, but a changed party is on its way: not yet");
+    w.busy(true, true, true);
+    check(w.tell(true), "it's there: free again");
+    w.tellAgain();
+    w.busy(true, true, true);
+    check(w.tell(true), "somebody new: at once");
+    w.busy(false, false, true);
+    check(w.tell(false) && w.lastTold(), "busy: at once, whatever the party");
+    w.tellAgain();
+    w.busy(false, false, true);
+    check(w.tell(false), "busy is told again without the party");
+}
 }
 
 int main()
@@ -79,6 +103,7 @@ int main()
     NotBeforeTheParty();
     UnreadableForAWhile();
     NeverReadableFromTheStart();
+    WhatIsSent();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
