@@ -96,6 +96,24 @@ void evs()
     check(EvLines(two, 3, 98, "+9 from it") == QStringList{"+9 from it · 17.5% now, 20% at most", "The Swift: 17.5% now, 20% at most"}, "it comes first, the others after");
 }
 
+// Affixes of several numbers, of which the EVs move one or none (the engine's lines; data of our own)
+void severalNumbers()
+{
+    const auto all = Read(R"([
+ {"id": 1, "name": "the Fixed III", "detail": "Ignores 15% of it. 50% damage through a shield.", "split": "",
+  "now": "", "most": "", "grade": 3, "grades": 3, "ev_stats": [], "evs": 0, "numbers": [{"name": "a"}, {"name": "b"}]},
+ {"id": 2, "name": "the Mixed II", "detail": "Heals 4.2%, or 8.3%. 47.5% chance to be cured.", "split": "40% + 7.5% from Sp. Def EVs",
+  "now": "47.5%", "most": "55%", "grade": 2, "grades": 3, "ev_stats": ["spd"], "evs": 126, "numbers": [{"name": "a"}, {"name": "b"}, {"name": "c"}]}
+])", [](int) { return Words{true, "rare", "the One", "It does much."}; }, "");
+    check(all.size() == 2, "two affixes of several numbers");
+    if (all.size() != 2) return;
+    same(all[0].shown(true).text, "Ignores 15% of it. 50% damage through a shield.", "two numbers, none moved");
+    same(all[0].shown(true).split, "", "... so no split");
+    same(all[1].shown(true).split, "40% + 7.5% from Sp. Def EVs", "three numbers: the one that moves is split");
+    for (int stat = 0; stat < 6; stat++)
+        check(EvLines(all, stat) == (stat == 5 ? QStringList{"The One: 47.5% now, 55% at most"} : QStringList{}), "the EVs page has only the one that moves");
+}
+
 void view()
 {
     const auto textOf = [](const QString& name) { return std::optional<Words>({name.startsWith("Touched"), "rare", name, "text of " + name}); };
@@ -154,30 +172,31 @@ void help()
 {
     Key k;
     k.hint.name = "Shift";
-    same(HelpFor(k, "an affix").words, "Shift: numbers", "a key");
+    same(HelpFor(k, "an affix").full, "Hold Shift: numbers", "a key");
+    same(HelpFor(k, "a Pokémon", "affixes").full, "Hold Shift: affixes", "... for a screen that shows more than numbers");
     k.hint.name = "";
-    check(HelpFor(k, "an affix").words.contains("Keys page"), "no key set: where to choose one");
-    same(HelpFor(k, "a Pokémon", "affixes").words, "Affixes: choose a key on the Keys page", "... for a screen that shows more than numbers");
+    check(HelpFor(k, "an affix").full.contains("Keys page"), "no key set: where to choose one");
+    same(HelpFor(k, "a Pokémon", "affixes").full, "Affixes: choose a key on the Keys page", "... for a screen that shows more than numbers");
     k.phone = true;
-    same(HelpFor(k, "an affix").words, "Hold an affix: numbers", "a phone");
+    same(HelpFor(k, "an affix").full, "Hold an affix: numbers", "a phone");
     k.hint.device = KeyBindings::Controller;
-    same(HelpFor(k, "an affix").words, "Hold an affix: numbers", "... with a controller and no name for its button (Android)");
+    same(HelpFor(k, "an affix").full, "Hold an affix: numbers", "... with a controller and no name for its button (Android)");
     k.hint.device = KeyBindings::Keyboard;
     k.hint.name = "Shift";
-    same(HelpFor(k, "a card").words, "Hold a card: numbers", "a phone has no Shift");
+    same(HelpFor(k, "a card").full, "Hold a card: numbers", "a phone has no Shift");
     k.hint = {KeyBindings::Controller, "Left stick click", {"l3"}, KeyBindings::PadStyle::PlayStation};
     for (const bool phone : {true, false})
     {
         k.phone = phone;
         const Help h = HelpFor(k, "an affix");
         check(h.pictures.size() == 1 && h.style == KeyBindings::PadStyle::PlayStation, "a controller's picture");
-        same(h.words, "Numbers", "... and the word beside it");
-        same(h.full, "Left stick click: numbers", "... all in words");
+        same(h.before + "|" + h.after, "Hold|: numbers", "... and the words on its two sides");
+        same(h.full, "Hold Left stick click: numbers", "... all in words");
     }
     k.hint.pictures.clear();
-    same(HelpFor(k, "an affix").words, "Left stick click: numbers", "a button without a picture");
+    same(HelpFor(k, "an affix").full, "Hold Left stick click: numbers", "a button without a picture");
     k.hint.name = "";
-    check(HelpFor(k, "an affix").words.contains("Keys page"), "a controller with no button set");
+    check(HelpFor(k, "an affix").full.contains("Keys page"), "a controller with no button set");
 }
 }
 
@@ -185,6 +204,7 @@ int main()
 {
     lines();
     evs();
+    severalNumbers();
     view();
     asking();
     help();

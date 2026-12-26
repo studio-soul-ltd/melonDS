@@ -112,13 +112,13 @@ struct Key
     bool operator!=(const Key& o) const { return !(*this == o); }
 };
 
-// The small line: a button's pictures or its name, then words
+// The small line: "Hold Shift: numbers"; a button with a picture stands between two pieces of it
 struct Help
 {
-    std::vector<const char*> pictures;     // PadPictures; none: `words` says all of it
+    QString full;                          // all in words
+    std::vector<const char*> pictures;     // PadPictures; none: `full` is the line
     KeyBindings::PadStyle style = KeyBindings::PadStyle::Xbox;
-    QString words;                         // beside the pictures "Numbers", else "Shift: numbers"
-    QString full;                          // all in words, for a screen without the pictures
+    QString before, after;                 // around the pictures: "Hold", ": numbers"
 };
 // `what`: what a finger is held on where there are no keys ("an affix", "a Pokémon"); `shows`: what comes up
 Help HelpFor(const Key& key, const QString& what, const QString& shows = "numbers");

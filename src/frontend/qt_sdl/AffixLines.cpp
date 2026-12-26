@@ -120,11 +120,12 @@ Help HelpFor(const Key& key, const QString& what, const QString& shows)
     else if (key.hint.name.isEmpty()) h.full = QString("%1: choose a key on the Keys page").arg(Capital(shows));
     else
     {
-        h.full = QString("%1: %2").arg(key.hint.name, shows);
+        h.full = QString("Hold %1: %2").arg(key.hint.name, shows);
         h.pictures = key.hint.pictures;
         h.style = key.hint.style;
+        h.before = "Hold";
+        h.after = ": " + shows;
     }
-    h.words = h.pictures.empty() ? h.full : Capital(shows);
     return h;
 }
 
