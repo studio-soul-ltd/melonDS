@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "GPU3D.h"
+#include "Outlook.h"
 #include "RoomLights.h"
 #include "Surfaces.h"
 #include "WatchedFiles.h"
@@ -34,6 +35,7 @@
 #include "types.h"
 
 namespace melonDS { class NDS; }
+class CartLease;
 
 class IronWorld
 {
@@ -42,6 +44,7 @@ public:
     // (IronObjects::mailboxAt(), 0 none); `playerState` = the field's (RouteDex, 0 none yet).
     void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
     void setStrengths(const WorldLooks::Strengths& s) { strengths = s; }
+    void setCart(CartLease* c) { cart = c; }    // where a room's ways out are looked up (Outlook.h)
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
     void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
@@ -69,7 +72,8 @@ private:
     void readZones(const melonDS::u8* rom, melonDS::u32 romLen);
     std::vector<RoomLights::Block> blocksOf(melonDS::NDS* nds, int zone) const;
     void lightRoom(melonDS::NDS* nds, const WorldLooks::PartWeights& parts, melonDS::WorldLook& look);
-    void shadeRoom(melonDS::WorldLook::RoomShadows& shadows) const;
+    void shadeRoom(const WorldLooks::PartWeights& parts, melonDS::WorldLook::RoomShadows& shadows) const;
+    void lookOut(melonDS::NDS* nds, melonDS::WorldLook& look);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
     long long dayNow(melonDS::NDS* nds) const;
@@ -87,6 +91,15 @@ private:
     RoomLights rooms;                           // where daylight comes into the rooms
     RoomLights::Room room;                      // ... into this one
     int litZone = -1;                           // the zone `room` is of (-1 none yet)
+    // what lies behind its ways out: asked for on entering, then coming up over a few frames
+    struct Way
+    {
+        int light = -1;                         // of `room`
+        std::shared_ptr<Outlook::Ask> ask;
+        float up = 0;
+    };
+    std::array<Way, melonDS::WorldLook::MaxViews> ways {};
+    CartLease* cart = nullptr;
     Surfaces surfaces;                          // which of the game's textures are water
     melonDS::SurfaceKinds surfaceKinds;         // ... and how they look in this ROM
     std::string source;                         // the pass's GLSL ("" none)

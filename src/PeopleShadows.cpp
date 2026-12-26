@@ -24,11 +24,49 @@ constexpr float Softer = 1.2f;
 constexpr float Seen = 0.42f;
 // ... and a third is a clutter: fainter by this power of its share of the second.
 constexpr float Third = 2;
+constexpr int MostSides = 4;
+// A lamp: how high a head is under it (its shadow's end), the longest a shadow gets, a unit of height; the length
+// from which on it is all there (right under a lamp there is none), and the light from which on.
+constexpr float HeadHigh = 28, Longest = 1.1f, Grown = 0.3f, Bright = 0.35f;
+// What the dark windows' shadows have left where no lamp's light is, and how much light that counts as.
+constexpr float Moonlit = 0.5f, Moonlight = 0.06f;
 struct Side
 {
     float Into[2];
     float Light;        // what it gives where the person stands
 };
+
+float Smooth(float x)
+{
+    x = std::clamp(x, 0.0f, 1.0f);
+    return x * x * (3 - 2 * x);
+}
+
+// The shadows from the two brightest lamps, `shadows[0]` and `[1]`; back: how much light the brightest gives there.
+float LampShadows(const WorldLook::RoomShadows& room, float x, float z, PersonShadow* shadows)
+{
+    struct Lit { const WorldLook::Lamp* Lamp; float Light; };
+    std::array<Lit, WorldLook::MaxLamps + 3> lamps {};      // (three more: none of them there)
+    for (int i = 0; i < room.NumLamps; i++)
+    {
+        const WorldLook::Lamp& l = room.Lamps[i];
+        const float part = 1 - std::min(((x - l.X) * (x - l.X) + (z - l.Z) * (z - l.Z)) / (l.Reach * l.Reach), 1.0f);
+        lamps[i] = {&l, l.Light * part * part};
+    }
+    std::partial_sort(lamps.begin(), lamps.begin() + 3, lamps.end(), [](const Lit& a, const Lit& b) { return a.Light > b.Light; });
+    const float most = lamps[0].Light;
+    for (int i = 0; i < 2 && lamps[i].Light > 0; i++)
+    {
+        const WorldLook::Lamp& l = *lamps[i].Lamp;
+        const float east = x - l.X, south = z - l.Z, away = std::sqrt(east * east + south * south);
+        const float length = std::min(away / std::max(l.High - HeadHigh, HeadHigh), Longest) * room.Tall;
+        // (less what the third gives: so the second and the third change places unseen)
+        const float share = (lamps[i].Light - lamps[2].Light) / most;
+        const float dark = Smooth(length / Grown) * Smooth(most / Bright) * std::pow(share, Seen);
+        if (away > 0) shadows[i] = {east / away * length, south / away * length, dark, 1 + Softer * (1 - lamps[i].Light / most)};
+    }
+    return most;
+}
 }
 
 PersonShadows ShadowsIn(const WorldLook::RoomShadows& room, float x, float z)
@@ -51,12 +89,10 @@ PersonShadows ShadowsIn(const WorldLook::RoomShadows& room, float x, float z)
     }
     std::sort(sides.begin(), sides.begin() + count, [](const Side& a, const Side& b) { return a.Light > b.Light; });
 
-    float weak = std::clamp((nearest - Near) / (Far - Near), 0.0f, 1.0f);
-    weak = weak * weak * (3 - 2 * weak);
-    const float dark = 1 + (room.Fades - 1) * weak;
+    const float dark = 1 + (room.Fades - 1) * Smooth((nearest - Near) / (Far - Near));
     PersonShadows shadows;
     float seen = dark;
-    for (int s = 0; s < std::min(count, int(shadows.size())); s++)
+    for (int s = 0; s < std::min(count, MostSides); s++)
     {
         const float share = sides[s].Light / sides[0].Light;        // (1 for the main one)
         if (s > 1) seen *= std::pow(sides[s].Light / sides[s - 1].Light, Third);
@@ -64,6 +100,15 @@ PersonShadows ShadowsIn(const WorldLook::RoomShadows& room, float x, float z)
         const float length = room.Tall / std::max(std::sqrt(east * east + south * south), 1e-3f);
         shadows[s] = {east * length, south * length, seen * std::pow(share, Seen), 1 + Softer * (1 - share)};
     }
+    if (room.NumLamps == 0) return shadows;
+
+    // the lamps', and of the two lights the stronger one's
+    const float lamps = LampShadows(room, x, z, &shadows[MostSides]);
+    const float day = std::max(count ? sides[0].Light * room.Day : 0, Moonlight);
+    const float share = lamps / (lamps + day);
+    for (int s = 0; s < MostSides; s++) shadows[s].Dark *= (1 - share) * (Moonlit + (1 - Moonlit) * std::min(room.Day, 1.0f));
+    for (size_t s = MostSides; s < shadows.size(); s++) shadows[s].Dark *= share;
+    std::sort(shadows.begin(), shadows.end(), [](const PersonShadow& a, const PersonShadow& b) { return a.Dark > b.Dark; });
     return shadows;
 }
 

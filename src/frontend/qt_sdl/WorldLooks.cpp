@@ -158,6 +158,8 @@ const std::vector<Param>& Params()
         {"sky", "stars",        24, 1, 1, {0}, false, WindowLight},         // ... how bright its stars are, 0..1
         {"sky", "low",          25, 0, 3, {1, 1, 1}, false, WindowLight},   // ... its colour low down
         {"sky", "high",         26, 0, 3, {1, 1, 1}, false, WindowLight},   // ... and high up
+        {"outside", "light",    27, 0, 3, {1, 1, 1}, false, WindowLight},   // the place behind an open way out (Outlook.h): its light, times what it has at midday
+        {"outside", "haze",     27, 3, 1, {0}, false, WindowLight},         // ... and how much of the sky's low colour lies over it at a distance of 8 tiles, 0..1
         {"room", "drift",       21, 2, 1, {0.05f}, true, WindowLight},   // how fast those change
     };
     return params;

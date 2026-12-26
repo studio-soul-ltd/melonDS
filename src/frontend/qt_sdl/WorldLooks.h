@@ -76,7 +76,7 @@ struct Param
 const std::vector<Param>& Params();
 Piece PieceOf(const Param& p, Kind kind);   // (RoomMood is a room's: the same numbers elsewhere are the whole's)
 int ParamNamed(const std::string& name);    // "water.net": its place in Params(), -1 none
-constexpr int Slots = 28;           // (melonDS::WorldLook::MaxValues)
+constexpr int Slots = 29;           // (melonDS::WorldLook::MaxValues)
 using Values = std::array<std::array<float, 4>, Slots>;
 
 Values Neutral();

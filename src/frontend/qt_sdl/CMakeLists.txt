@@ -157,6 +157,7 @@ set(SOURCES_QT_SDL
     FirstStart.cpp
     KyuremView.cpp
     OpeningView.cpp
+    Outlook.cpp
     IslandView.cpp
     CartLease.cpp
     OffscreenGl.cpp

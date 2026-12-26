@@ -432,7 +432,7 @@ public:
 // of the shader (the renderer only passes them on); the rest switches the pass's stages.
 struct WorldLook
 {
-    static constexpr int MaxValues = 28;
+    static constexpr int MaxValues = 29;
     static constexpr int MaxLights = 8, LightSize = 6;
     static constexpr int MaxLamps = 16, LampSize = 4;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
@@ -460,16 +460,37 @@ struct WorldLook
         float Room[4];                      // the room it lights: west, north, east, south
         float Strength = 1;                 // how bright it is, of the room's brightest
     };
+    struct Lamp
+    {
+        float X, Z;                         // under it, world units
+        float High;                         // how far over the floor it hangs
+        float Reach;                        // how far its light goes on the floor
+        float Light;                        // how bright it is there right under it (0: out)
+    };
     struct RoomShadows
     {
-        int NumWindows = 0;                 // 0: the stage doesn't run
+        int NumWindows = 0, NumLamps = 0;   // both 0: the stage doesn't run
         Window Windows[MaxLights] {};
+        Lamp Lamps[MaxLamps] {};            // those that burn
+        float Day = 1;                      // how bright the light through the windows is, against the lamps'
+        bool Any() const { return NumWindows + NumLamps > 0; }
         float Up = 1;                       // how far they have taken the place of the discs the game paints under people, 0..1
         float Tall = 1;                     // how long a shadow is, times the person's height
         float Lean = 0;                     // how far it leans towards the camera, for each unit away from the windows
         float Fades = 1;                    // how dark it is yet far from them, of what it is beside one
     };
     RoomShadows Shadows;
+    // What lies behind a room's open ways out, each a picture with depth (the frontend's Outlook.h): the shader
+    // finds a pixel's place in it with duo_view_outside.
+    struct View
+    {
+        static constexpr int Width = 1024, Height = 768;
+        std::vector<u8> Picture;            // RGBA, the top row first; the alpha: how far away, 0..254 = Range, 255 nothing
+        float Eye[3] {}, Axes[3][3] {};     // the camera it was drawn with: its right, up and back
+        float Scale[2] {}, Range[2] {};
+    };
+    static constexpr int MaxViews = 2;
+    std::shared_ptr<const View> Views[MaxViews];
 };
 
 // One of the shadows a person throws in a room (PeopleShadows.h).
@@ -491,7 +512,7 @@ struct WorldStatus
     int Casters = 0;            // triangles standing in the sun (0: it isn't up)
     int People = 0;             // ... and who throws a shadow in a room (0: none are drawn)
     int Discs = 0;              // the discs the game painted under them that are left out for it
-    PersonShadow Player[4];     // the shadows of the one nearest to what the camera looks at
+    PersonShadow Player[6];     // the shadows of the one nearest to what the camera looks at
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     std::string Error;          // why the shader isn't used ("" = fine)

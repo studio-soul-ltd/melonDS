@@ -12,6 +12,7 @@
 #include <QDate>
 #include <QJsonArray>
 
+#include "CartLease.h"
 #include "DsRam.h"
 #include "GPU.h"
 #include "IRONEFFX_reader.h"
@@ -29,6 +30,7 @@ constexpr u32 ViewSince = 3;            // the mailbox's first version with the 
 constexpr int CheckEvery = 60;          // frames between looks at the files' times
 constexpr float EaseIn = 0.05f;         // of the way to a new look, a frame (about a second)
 constexpr float ShadowsUp = 0.1f;       // shadows this dark have taken the place of the game's painted ones
+constexpr float ViewsIn = 0.08f;         // what lies behind a way out comes up by so much a frame, if it is late
 constexpr int GoneFrames = 20;          // no picture of the map for this long: the next look is there at once
 constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp)
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
@@ -153,11 +155,15 @@ std::vector<RoomLights::Block> IronWorld::blocksOf(NDS* nds, int zone) const
 // The lights of the zone the player is in, there at once with it: they are the room's, not on their way from another's.
 void IronWorld::lightRoom(NDS* nds, const PartWeights& parts, melonDS::WorldLook& look)
 {
-    if (now.zone != litZone) room = rooms.of(now.zone, blocksOf(nds, now.zone));
+    if (now.zone != litZone)
+    {
+        room = rooms.of(now.zone, blocksOf(nds, now.zone));
+        ways = {};
+    }
     litZone = now.zone;
     const bool lit = lightsAlone || Lit(shown), shaded = Get(shown, "room", "shadow") > 0;
     look.Standing = !(room.lights.empty() && room.lamps.empty()) && (lit || shaded);
-    if (shaded) shadeRoom(look.Shadows);
+    if (shaded) shadeRoom(parts, look.Shadows);
     if (!lit) return;
     const float slant = Get(shown, "room", "slant"), south = Get(shown, "room", "south");
     look.NumLights = int(room.lights.size());
@@ -171,11 +177,47 @@ void IronWorld::lightRoom(NDS* nds, const PartWeights& parts, melonDS::WorldLook
         const RoomLights::LampNumbers n = RoomLights::NumbersOf(lamp, parts);
         if (n[1][3] > 0) std::memcpy(look.Lamps[look.NumLamps++], n.data(), sizeof n);     // (out at this hour: not there)
     }
+    if (Get(shown, "sky", "there") > 0) lookOut(nds, look);
+}
+
+// The places behind the room's ways out, but for the one at the near end: the camera looks away from it.
+void IronWorld::lookOut(NDS* nds, melonDS::WorldLook& look)
+{
+    if (ways[0].light < 0)
+    {
+        size_t n = 0;
+        for (size_t i = 0; i < room.lights.size() && n < ways.size(); i++)
+        {
+            const RoomLights::Light& l = room.lights[i];
+            if (!l.beyond || l.into[2] < 0) continue;
+            const Outlook::Door door {now.zone, int(now.season),
+                                      {l.at[0] + l.along[0] * l.wide / 2, l.floor, l.at[2] + l.along[2] * l.wide / 2}, {-l.into[0], -l.into[2]}};
+            ways[n].light = int(i);
+            ways[n++].ask = Outlook::Look(cart ? cart->share(nds) : nullptr, door);
+        }
+    }
+    for (size_t w = 0; w < ways.size(); w++)
+    {
+        if (ways[w].light < 0 || !ways[w].ask) continue;
+        look.Views[w] = ways[w].ask->view();
+        if (!look.Views[w]) continue;
+        ways[w].up = std::min(ways[w].up + ViewsIn, 1.0f);
+        // (the shader: which view lies behind the light, 1 the first, and how far it has come up)
+        look.Lights[ways[w].light][5][2] = float(w + 1);
+        look.Lights[ways[w].light][5][3] = ways[w].up;
+    }
 }
 
 // ... and where they are for the shadows people throw (PeopleShadows.h).
-void IronWorld::shadeRoom(melonDS::WorldLook::RoomShadows& shadows) const
+void IronWorld::shadeRoom(const PartWeights& parts, melonDS::WorldLook::RoomShadows& shadows) const
 {
+    const float lamps = Get(shown, "room", "lamps");
+    for (const RoomLights::Lamp& l : room.lamps)
+    {
+        const float bright = RoomLights::NumbersOf(l, parts)[1][3] * l.strength * lamps;
+        if (!l.screen && bright > 0) shadows.Lamps[shadows.NumLamps++] = {l.at[0], l.at[2], l.at[1] - l.floor, l.reach, bright};
+    }
+    shadows.Day = Get(shown, "room", "pool");
     for (const RoomLights::Light& l : room.lights)
     {
         const float x = l.at[0] + l.along[0] * l.wide, z = l.at[2] + l.along[2] * l.wide;
@@ -297,7 +339,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     now.on = look.On;
     now.sun = look.Sun;
     for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
-    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0 || look.Shadows.NumWindows > 0;
+    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0 || look.Shadows.Any();
     renderer.SetWorldTimed(timed);
     renderer.SetWorldLook(look);
 }

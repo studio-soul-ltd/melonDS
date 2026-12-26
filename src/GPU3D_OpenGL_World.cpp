@@ -45,7 +45,7 @@ void Bind(int unit, GLuint tex)
 }
 
 // the scene's texture units, in the order of kWorldPrelude's samplers
-enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, Units };
+enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, UnitViews, Units };
 }
 
 void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
@@ -90,6 +90,7 @@ GLWorldPass::~GLWorldPass()
 {
     DeletePrograms();
     glDeleteTextures(1, &SceneTex);
+    glDeleteTextures(1, &ViewsTex);
     glDeleteFramebuffers(1, &SceneFB);
     glDeleteTextures(GlowSizes * 2, &GlowTex[0][0]);
     glDeleteFramebuffers(GlowSizes * 2, &GlowFB[0][0]);
@@ -155,6 +156,7 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex2"), UnitGlow + 2);
     glUniform1i(glGetUniformLocation(id, "DuoSunTex"), UnitSun);
     glUniform1i(glGetUniformLocation(id, "DuoPeopleTex"), UnitPeople);
+    glUniform1i(glGetUniformLocation(id, "DuoViewsTex"), UnitViews);
     p.Sun = glGetUniformLocation(id, "duo_sun");
     p.SunSheet = glGetUniformLocation(id, "duo_sun_sheet");
     p.SunFall = glGetUniformLocation(id, "duo_sun_fall");
@@ -164,6 +166,7 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     p.Lamps = glGetUniformLocation(id, "duo_lamps");
     p.LampCount = glGetUniformLocation(id, "duo_lamp_count");
     p.PeopleMap = glGetUniformLocation(id, "duo_people_map");
+    p.Views = glGetUniformLocation(id, "duo_views");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -201,7 +204,7 @@ void GLWorldPass::Begin(const GPU& gpu)
     const CpuClock clock(Timing ? &Cpu : nullptr);
     SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
     Textures.Set(gpu);
-    RoomUp = !SunUp && Look.Shadows.NumWindows > 0 && !gpu.GPU3D.IronSent.empty() && PeopleMap.Ready();
+    RoomUp = !SunUp && Look.Shadows.Any() && !gpu.GPU3D.IronSent.empty() && PeopleMap.Ready();
     const bool asked = SunUp || RoomUp || Look.Standing;
     if (asked && !(CastersKnow && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
     CastersKnow = asked;
@@ -292,6 +295,22 @@ void GLWorldPass::MakeGlowTargets()
         }
 }
 
+// The views the look has, in the texture (each is there for as long as the player is in the room).
+void GLWorldPass::HoldViews()
+{
+    constexpr int W = WorldLook::View::Width, H = WorldLook::View::Height;
+    for (int i = 0; i < WorldLook::MaxViews; i++)
+    {
+        if (Look.Views[i] == Held[i]) continue;
+        Held[i] = Look.Views[i];
+        if (!Held[i] || Held[i]->Picture.size() != size_t(W) * H * 4) continue;
+        if (!ViewsTex) ScreenTexture(ViewsTex, W, H * WorldLook::MaxViews, GL_LINEAR);
+        glBindTexture(GL_TEXTURE_2D, ViewsTex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, H * i, W, H, GL_RGBA, GL_UNSIGNED_BYTE, Held[i]->Picture.data());
+    }
+}
+
 void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, int height) const
 {
     const ScenePlaces view(scene);
@@ -304,6 +323,20 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniform1i(p.LightCount, Look.NumLights);
     if (Look.NumLamps > 0) glUniform4fv(p.Lamps, Look.NumLamps * WorldLook::LampSize, &Look.Lamps[0][0][0]);
     glUniform1i(p.LampCount, Look.NumLamps);
+    float views[WorldLook::MaxViews * 4][4] {};     // the eye and the first scale; right, the other; up, near; back, far
+    for (int i = 0; i < WorldLook::MaxViews; i++)
+    {
+        if (!Held[i]) continue;
+        const WorldLook::View& v = *Held[i];
+        const float* rows[] = {v.Eye, v.Axes[0], v.Axes[1], v.Axes[2]};
+        const float last[] = {v.Scale[0], v.Scale[1], v.Range[0], v.Range[1]};
+        for (int r = 0; r < 4; r++)
+        {
+            std::copy(rows[r], rows[r] + 3, views[i * 4 + r]);
+            views[i * 4 + r][3] = last[r];
+        }
+    }
+    glUniform4fv(p.Views, WorldLook::MaxViews * 4, &views[0][0]);
     glUniform3f(p.PeopleMap, PeopleMap.West(), PeopleMap.North(), RoomUp ? GLPeopleShadows::Size : 0);
     glUniform2f(p.Resolution, float(width), float(height));
     glUniform1f(p.Aspect, view.Aspect());
@@ -375,6 +408,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
         PeopleMap.Draw(people, Look.Shadows, Casters.Places(), to.Textures, to.Palettes);
     }
     if (Timing) Cpu.EndPicture();
+    HoldViews();
     Resize(to.Width, to.Height);
 
     // the picture, copied
@@ -404,6 +438,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
     if (SunUp) Bind(UnitSun, SunMap.Texture());
     if (RoomUp) Bind(UnitPeople, PeopleMap.Texture());
+    if (ViewsTex) Bind(UnitViews, ViewsTex);
     Use(WorldProgram, scene, to.Width, to.Height);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 

@@ -182,7 +182,7 @@ void GLPeopleShadows::Draw(const std::vector<SunCasters::Person>& people, const 
     for (const SunCasters::Person& person : people)
     {
         const PersonShadows shadows = ShadowsIn(room, person.Feet.x, person.Feet.z);
-        if (shadows[0].Dark > 0) Touch(person, Corners[0]);
+        Touch(person, Corners[0]);
         for (size_t i = 0; i < shadows.size(); i++) Lay(person, shadows[i], Corners[std::min(i, size_t(1))]);
     }
 
