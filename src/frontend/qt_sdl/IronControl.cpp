@@ -2205,6 +2205,10 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             o["fps"] = inst->curFPS;
             o["fast_forward"] = inst->ironFastForward.load();
             o["ds_held"] = int(~inst->ironInputMask() & 0xFFF);   // the DS buttons held, bit 0 = A (GBATEK's order), as the game gets them: none while a menu has them
+            QJsonArray hotkeys;
+            for (int i = 0; i < HK_MAX; i++)
+                if (inst->ironHotkeys() >> i & 1) hotkeys.append(KeyBindings::Info(KeyBindings::Buttons + i).config);
+            o["hotkeys_held"] = hotkeys;
             {   // the window's draws (PresentPacer.h; tools/debug/menu_fps.py): how many, the gaps between the last ones
                 const PresentPacer::Gaps g = inst->presentPacer.gaps();
                 o["present"] = QJsonObject{{"draws", double(g.draws)}, {"gaps", g.n}, {"median_ms", g.medianMs}, {"p95_ms", g.p95Ms}, {"max_ms", g.maxMs}};
