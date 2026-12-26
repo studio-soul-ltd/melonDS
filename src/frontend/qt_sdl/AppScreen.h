@@ -44,6 +44,7 @@
 
 #include "FieldPlace.h"
 #include "GameFacts.h"
+#include "KeyBindings.h"
 #include "MessageTaps.h"
 #include "OverlayClock.h"
 #include "BattleDraw.h"   // (PanelStyle::PlayerTheme: the player's colours)
@@ -182,6 +183,9 @@ public:
     // What the game's 3D was last given for the top screen (AppShell::writeViewMailbox: the
     // IRONVIEW shape and the X menu's pan), so where a spot of the map shows (FieldPlace.h)
     virtual FieldPlace::View topViewGiven() const = 0;
+    // What to press for an action (KeyBindings::Buttons + HK_...): its key's name, or its button on the
+    // controller while the player uses that. Ask when painting: both can change at any moment
+    virtual KeyBindings::Hint controlHint(int action) const = 0;
 };
 
 class AppScreen
@@ -248,6 +252,9 @@ public:
     virtual bool wheel(int steps) { (void)steps; return false; }
     virtual void fingers(const std::vector<std::pair<int, QPointF>>& down) { (void)down; }
     virtual bool tapAnywhere() { return false; }          // a tap nothing took: A when a message waits
+    // a key before anything else reads it (KeyBindings::KeyCode; repeated: still held): true = taken,
+    // so neither the player's mapping nor a shortcut sees it (the Keys and buttons page)
+    virtual bool rawKey(int code, bool repeated) { (void)code; (void)repeated; return false; }
     virtual bool typing() const { return false; }         // the keyboard writes text here now: keys are letters before DS buttons
     virtual bool key(int qtKey, const QString& text) { (void)qtKey; (void)text; return false; }
     virtual bool numberKey(int digit) { (void)digit; return false; }   // 1-9 (0 = Backspace): the n-th button / row

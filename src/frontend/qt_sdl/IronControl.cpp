@@ -11,6 +11,7 @@
 #include "MenuTownMap.h"
 #include <QJsonArray>
 #include <QKeyEvent>
+#include <QHash>
 #include <QKeySequence>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
@@ -221,6 +222,50 @@ std::string answer(QJsonObject o)
 {
     if (!o.contains("ok")) o["ok"] = true;
     return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+}
+
+// The `virtual_pad` command's controller (SDL's virtual joystick; one per app): the app reads it in
+// inputProcess like any other, whatever real ones are plugged in. False: SDL_GetError says why.
+bool virtualPad(EmuInstance* inst, const QJsonObject& c)
+{
+    static SDL_Joystick* pad = nullptr;
+    if (c["attach"].toBool())
+    {
+        SDL_VirtualJoystickDesc desc{};
+        desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+        desc.nbuttons = Uint16(c["buttons"].toInt(SDL_CONTROLLER_BUTTON_MAX));
+        desc.vendor_id = Uint16(c["vendor"].toInt());
+        desc.product_id = Uint16(c["product"].toInt());
+        static std::string name;
+        name = c["name"].toString("Virtual Controller").toStdString();
+        desc.name = name.c_str();
+        const int index = pad ? -1 : SDL_JoystickAttachVirtualEx(&desc);
+        if (!pad && index < 0) return false;
+        if (!pad) pad = SDL_JoystickOpen(index);
+        if (!pad) return false;
+        for (int axis : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT})
+            SDL_JoystickSetVirtualAxis(pad, axis, SDL_JOYSTICK_AXIS_MIN);   // (let go: a raw trigger rests at its lowest)
+        if (index >= 0) inst->setJoystick(index);
+        return true;
+    }
+    if (!pad)
+    {
+        SDL_SetError("not attached");
+        return false;
+    }
+    if (c["detach"].toBool())
+    {
+        const SDL_JoystickID id = SDL_JoystickInstanceID(pad);
+        SDL_JoystickClose(pad);
+        pad = nullptr;
+        for (int i = 0; i < SDL_NumJoysticks(); i++)
+            if (SDL_JoystickGetDeviceInstanceID(i) == id) return SDL_JoystickDetachVirtual(i) == 0;
+        return true;
+    }
+    if (c.contains("button")) return SDL_JoystickSetVirtualButton(pad, c["button"].toInt(), c["down"].toBool(true)) == 0;
+    return SDL_JoystickSetVirtualAxis(pad, c["axis"].toInt(), Sint16(c["value"].toInt())) == 0;
 }
 
 std::string failure(const QString& why)
@@ -1911,6 +1956,12 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
+        else if (cmd == "window_state")   // tests: {full_screen}, as the window has it now
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
+                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}}));
+            }, Qt::QueuedConnection);
+        }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
         {
             // 1 read again and swapped in (generation moves on), 0 nothing to read (no ROM folder yet, no
@@ -2132,19 +2183,26 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_key")   // {key: "1", down: bool}: a key of the PC keyboard, through the window's own key events
+        else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift"}: a key of the PC keyboard, through the window's own key events
         {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both)
-            const QKeySequence k = QKeySequence::fromString(c["key"].toString());
+            static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", KeyBindings::ControlKey()}, {"Alt", Qt::Key_Alt}};
+            static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}};   // (a Mac's Control)
+            const QKeySequence k = QKeySequence::fromString(c["key"].toString());   // (it names no modifier by itself: `alone`)
             MainWindow* win = inst->getMainWindow();
-            const int key = k.isEmpty() ? 0 : int(k[0].key());
+            const int key = alone.value(c["key"].toString(), k.isEmpty() ? 0 : int(k[0].key()));
+            const Qt::KeyboardModifiers with = QFlag(held.value(c["with"].toString(), 0));   // (held with it, as Qt says of a real one)
             const auto type = c["down"].toBool(true) ? QEvent::KeyPress : QEvent::KeyRelease;
             if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
-            else QMetaObject::invokeMethod(win, [win, key, type, req]() {
-                QKeyEvent e(type, key, Qt::NoModifier, key < 0x80 ? QString(QChar(key)).toLower() : QString());
+            else QMetaObject::invokeMethod(win, [win, key, type, with, req]() {
+                QKeyEvent e(type, key, with, key < 0x80 ? QString(QChar(key)).toLower() : QString());
                 QWidget* to = win->focusWidget();   // (as Qt does: the widget with the focus first, then the window)
                 QCoreApplication::sendEvent(to ? to : win, &e);
                 req->reply.set_value(answer({}));
             }, Qt::QueuedConnection);
+        }
+        else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name]}, {button: n, down: bool},
+        {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
+            req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
         }
         else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events
         {
@@ -2165,6 +2223,12 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             QJsonObject o = IronStick::DebugState(instance);
             o["frame"] = double(nds->NumFrames);
             o["fps"] = inst->curFPS;
+            o["fast_forward"] = inst->ironFastForward.load();
+            o["ds_held"] = int(~inst->ironInputMask() & 0xFFF);   // the DS buttons held, bit 0 = A (GBATEK's order), as the game gets them: none while a menu has them
+            QJsonArray hotkeys;
+            for (int i = 0; i < HK_MAX; i++)
+                if (inst->ironHotkeys() >> i & 1) hotkeys.append(KeyBindings::Info(KeyBindings::Buttons + i).config);
+            o["hotkeys_held"] = hotkeys;
             {   // the window's draws (PresentPacer.h; tools/debug/menu_fps.py): how many, the gaps between the last ones
                 const PresentPacer::Gaps g = inst->presentPacer.gaps();
                 o["present"] = QJsonObject{{"draws", double(g.draws)}, {"gaps", g.n}, {"median_ms", g.medianMs}, {"p95_ms", g.p95Ms}, {"max_ms", g.maxMs}};

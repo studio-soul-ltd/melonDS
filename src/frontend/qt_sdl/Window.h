@@ -146,9 +146,10 @@ public:
     //void updateVideoSettings(bool glchange);
 
 protected:
+    bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     bool numberShortcut(int qtKey);   // Duotone: a key with no DS button on it (keyPressEvent)
-    bool letterShortcut(int qtKey);
+    bool pageShortcut(QKeyEvent* event);
     void keyReleaseEvent(QKeyEvent* event) override;
 
     void dragEnterEvent(QDragEnterEvent* event) override;

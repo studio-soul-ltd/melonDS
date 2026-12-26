@@ -36,6 +36,7 @@
 #include "EffectsStepDown.h"
 #include "IronEngine.h"
 #include "IronStickGame.h"
+#include "KeyBindingsPage.h"
 #include "NewGameSetup.h"
 #include "PanelStyle.h"
 #include "SettingsPage.h"
@@ -287,6 +288,13 @@ public:
         }
         else if (tab == TabControls)
         {
+            if (KeyBindingsPage::Offered())
+            {
+                action("key_bindings", "Keys and buttons", "Change", "Choose your own keys and controller buttons.",
+                       SettingsPage::ControlsKeysRow, InPlace);
+                out.back().oldTab = OldControls;
+                out.back().note = "Duotone · keyboard and controller";
+            }
             const IronStick::Settings st = IronStick::Current();
             onOff("stick", "Analog stick", "Duotone · moves, walks menus", "Analog stick: moves the player and walks the menus.", OldControls, 0, st.stick);
             step("stick_side", "Stick", "Duotone", "Stick: which stick moves you.", OldControls, 1, {"Left", "Right"}, st.side, st.stick);

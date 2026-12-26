@@ -27,6 +27,7 @@
 
 #include "Platform.h"
 #include "Config.h"
+#include "KeyBindings.h"
 #include "WorldLooks.h"
 #include "ScreenLayout.h"
 #include "SettingsFile.h"
@@ -125,6 +126,8 @@ DefaultList<bool> DefaultBools =
 #else
     {"Duotone.AnimatedSelection", true},   // Duotone: the selection's colours run round its edge (Settings page, Video)
 #endif
+    {"Duotone.KeyDefaultsDone", false},     // Duotone: this file has seen the keys' defaults (Config.cpp KeyDefaults)
+    {"Duotone.TouchKeyMoved", false},       // Duotone: ... and the touch screen's key went from Shift to Ctrl once (the same)
     {"Duotone.VideoDefaultsDone", false},   // Duotone: the 2026-12-19 video defaults were applied once (Config.cpp VideoDefaultsOnce)
     {"Duotone.SelectionClassic", false},
     {"Duotone.PlaceBanners", true},   // Duotone: our place-name banners over the game's band (Settings page, Video)   // Duotone: the selection in the game's steel blue, not the player's colours
@@ -880,6 +883,48 @@ static void VideoDefaultsOnce()
     global.SetBool("Duotone.VideoDefaultsDone", true);
 }
 
+// Duotone: every action has a line in the file, for the keyboard and the controller: what the player
+// chose, None when they cleared it, else its default (KeyBindings.h FillUnset says which, and how
+// a file from before the defaults is told apart: Duotone.KeyDefaultsDone). Before any read, which
+// would write -1. A new window's settings are copied from Instance0's, so they have them too.
+// Before that, once (Duotone.TouchKeyMoved), the touch screen's old default key becomes the new one
+// (KeyBindings.h MoveTouchKey); a player who puts it back on Shift later keeps it there.
+static void KeyDefaults()
+{
+    Table global = GetGlobalTable();
+    const bool first = !global.GetBool("Duotone.KeyDefaultsDone"), moved = global.GetBool("Duotone.TouchKeyMoved");
+#ifdef __ANDROID__
+    const bool desk = false;
+#else
+    const bool desk = true;
+#endif
+    {
+        std::lock_guard<std::mutex> hold(DataLock);
+        std::vector<std::string> instances{"Instance0"};
+        for (const auto& [name, value] : RootTable.as_table())
+            if (name != "Instance0" && name.rfind("Instance", 0) == 0 && value.is_table()) instances.push_back(name);
+        for (const std::string& name : instances)
+            for (int d = 0; d < KeyBindings::Devices; d++)
+            {
+                toml::value& instance = RootTable[name];
+                if (!instance.is_table()) instance = toml::table();
+                toml::value& lines = instance[d == KeyBindings::Keyboard ? "Keyboard" : "Joystick"];
+                if (!lines.is_table()) lines = toml::table();
+                KeyBindings::Stored stored;
+                for (int i = 0; i < KeyBindings::Actions; i++)
+                {
+                    const char* key = KeyBindings::Info(i).config;
+                    if (lines.contains(key) && lines.at(key).is_integer()) stored[i] = int(lines.at(key).as_integer());
+                }
+                if (d == KeyBindings::Keyboard && desk && !moved) KeyBindings::MoveTouchKey(stored);
+                KeyBindings::FillUnset(stored, KeyBindings::Device(d), first, desk);
+                for (int i = 0; i < KeyBindings::Actions; i++) lines[KeyBindings::Info(i).config] = *stored[i];
+            }
+    }
+    if (first) global.SetBool("Duotone.KeyDefaultsDone", true);
+    if (!moved) global.SetBool("Duotone.TouchKeyMoved", true);
+}
+
 bool Load(const std::string& firstStart)
 {
     const std::string path = Platform::GetLocalFilePath(kConfigFile);
@@ -907,6 +952,7 @@ bool Load(const std::string& firstStart)
     PhoneRimOffOnce();   // every load path, a fresh install included
 #endif
     VideoDefaultsOnce();   // every load path and platform, a fresh install included
+    KeyDefaults();
     if (writable && from != SettingsFile::From::File) Save();
     return writable;
 }
