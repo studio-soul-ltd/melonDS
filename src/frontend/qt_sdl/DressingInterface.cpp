@@ -257,12 +257,12 @@ void PaintStrip(const Pen& w, const Shown& s)
         w.words(QRectF(r.left(), r.top(), r.width(), r.height() * 0.5), Qt::AlignLeft | Qt::AlignVCenter, s.title, w.t.text, TextBig * 0.84);
         w.words(QRectF(r.left(), r.top() + r.height() * 0.5, r.width(), r.height() * 0.42), Qt::AlignLeft | Qt::AlignVCenter, s.line, w.t.textDim, w.text * 0.94);
     }
-    const auto button = [&](const QRectF& at, const QString& label) {
-        w.tile(at, true, false);
-        w.words(at.adjusted(8 * l.s, 0, -8 * l.s, 0), Qt::AlignCenter | Qt::TextWordWrap, label, w.t.text, w.text);
+    const auto button = [&](const QRectF& at, const QString& label, bool open) {
+        w.tile(at, open, false);
+        w.words(at.adjusted(8 * l.s, 0, -8 * l.s, 0), Qt::AlignCenter | Qt::TextWordWrap, label, open ? w.t.text : w.t.textDim, w.text);
     };
-    if (!s.other.isEmpty()) button(l.other, s.other);
-    if (s.takeOff) button(l.takeOff, "Take off");
+    if (!s.other.isEmpty()) button(l.other, s.other, s.canOther);
+    if (s.takeOff) button(l.takeOff, "Take off", true);
 }
 }  // namespace
 

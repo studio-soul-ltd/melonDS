@@ -168,7 +168,7 @@ public:
         if (nudging)
         {
             if (p.a || p.b) { nudging = false; letGo(); return; }
-            if (p.dx || p.dy) { if (grab(chosen)) moveBy(QPointF(p.dx, p.dy)); return; }
+            if (p.dx || p.dy) { if (grab(chosen, Grip::Buttons)) moveBy(QPointF(p.dx, p.dy)); return; }
         }
         if (p.b) { h.close(); return; }
         if (p.l || p.r) { press(h, {Control::Turn}); return; }
@@ -200,8 +200,7 @@ public:
         if (grip.by == Grip::Finger) return;
         padShown = true;
         if (chosen < 0) { if (grip.by != Grip::Stick) say(h, "Choose a prop first, then move it."); grip.by = Grip::Stick; return; }
-        if (!grab(chosen)) { grip.by = Grip::Stick; return; }
-        grip.by = Grip::Stick;
+        if (!grab(chosen, Grip::Stick)) { grip.by = Grip::Stick; return; }
         // (gently near the middle: a pixel at a time)
         const qreal push = std::min(1.0, (out - StickRest) / (1 - StickRest));
         moveBy(QPointF(x, y) / out * push * push * StickSpeed * seconds);
@@ -241,13 +240,14 @@ public:
     void press(MenuHost& h, QPointF at) override
     {
         padShown = nudging = false;
+        letGo();   // (whatever the D-pad or the stick held: a drag starts from where the prop is now)
         pressed = targetAt(at);
         if (pressed.is == Control::Figure || pressed.is == Control::None)
         {
             const int slot = slotAt(at, h.phone());
             if (slot < 0) return;
             choose(slot);
-            if (grab(slot)) { grip.by = Grip::Finger; grip.from = at; }
+            if (grab(slot, Grip::Finger)) grip.from = at;
         }
         else if (layout.shelf.contains(at)) scroll.press(at, layout.shelf);
         h.redraw();
@@ -302,7 +302,7 @@ public:
         return QJsonObject{
             {"open", state_ == Open}, {"name", s.name}, {"side", back ? "back" : "front"}, {"turning", turning()}, {"scrolling", scroll.moving()}, {"form", view.form},
             {"forms", int(room.forms().size())}, {"own_look", view.ownLook}, {"tab", TabNames[tab]}, {"chosen", chosen}, {"shelf", props},
-            {"nothing", s.nothing}, {"title", s.title}, {"line", s.line}, {"count", s.count}, {"tilt", s.tilt}, {"can_undo", view.canUndo},
+            {"nothing", s.nothing}, {"title", s.title}, {"line", s.line}, {"count", s.count}, {"tilt", s.tilt}, {"can_undo", view.canUndo}, {"can_other", s.canOther},
             {"worn", Wardrobe::ToJson(view.outfit)}, {"waiting", int(wants.size())}, {"nudging", nudging}, {"pad", padShown},
             {"focus", QJsonObject{{"is", Name(focus.is)}, {"n", focus.n}}}, {"targets", where}, {"props_at", at}, {"pixel", scaleShown},
             {"room", QJsonObject{{"status", RoomPicture::Name(a.status)}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures}, {"there", roomThere()},
@@ -319,13 +319,15 @@ public:
     }
 
 private:
-    // One change the player asked for
+    // One thing the player asked for, as it was pressed: what it changes is worked out when its turn comes
+    // (carryOut), after those before it, so presses made while the game saves add up
     struct Want
     {
-        enum What { PutOn, TakeOff, Move, LetGo, Tilt, Hide, Choose, Everyday, Undo } what;
-        int slot = -1, prop = -1;
+        enum What { Prop, TakeOff, Other, Move, LetGo, Tilt, Hide, Form, Everyday, Undo } what;
+        int slot = -1;           // the chosen one then (-1: the one chosen when its turn comes)
+        int prop = -1;
         bool back = false;
-        int x = 0, y = 0;        // Move: to; Tilt, Hide, Choose: x the steps, hidden, the form
+        int x = 0, y = 0;        // Move: to; Tilt: x steps on; Prop: x the tab it was pressed on
     };
     // A prop held, by a finger, the stick or the D-pad: from where it lay then
     struct Grip
@@ -383,43 +385,107 @@ private:
         bool any = false;
         while (!wants.empty())
         {
-            const Want w = wants.front();
+            Want w = wants.front();
+            // (what the one before did: a move doesn't look at it)
+            if (any && w.what != Want::Move && w.what != Want::LetGo) view = room.view(nds);
             const Answer answer = ask(w);
-            if (answer == Answer::Busy) { tell(answer, w); return any; }
+            if (answer != Answer::Done) tell(words(answer, w));
+            if (answer == Answer::Busy) return any;
             wants.pop_front();
             any = true;
-            if (answer != Answer::Done) { tell(answer, w); continue; }
-            if (w.what == Want::PutOn) choosePutOn(w);
         }
         return any;
     }
 
-    Answer ask(const Want& w)
+    // (Done too when there was nothing to ask for, and the page said why itself)
+    Answer ask(Want& w)
     {
+        if (w.slot < 0) w.slot = chosen;
         switch (w.what)
         {
-        case Want::PutOn: before = view.outfit; return room.putOn(nds, w.prop, w.slot);
+        case Want::Prop: return askProp(w);
         case Want::TakeOff: return room.takeOff(nds, w.slot);
+        case Want::Other: return askOther(w);
         case Want::Move: return room.move(nds, w.slot, w.back, w.x, w.y);
         case Want::LetGo: room.letGo(); return Answer::Done;
-        case Want::Tilt: return room.tilt(nds, w.slot, w.back, w.x);
-        case Want::Hide: return room.hide(nds, w.slot, w.back, w.x != 0);
-        case Want::Choose: return room.choose(w.x);
+        case Want::Tilt: return askTilt(w);
+        case Want::Hide:
+            if (w.slot >= 0) return room.hide(nds, w.slot, w.back, !place(w.slot, w.back).hidden);
+            tell("Choose a prop first, then hide it.");
+            return Answer::Done;
+        case Want::Form: return askForm();
         case Want::Everyday: return room.likeEveryday(nds);
         case Want::Undo: return room.undo(nds);
         }
         return Answer::Refused;
     }
 
-    // The prop just put on is the one chosen: the slot that changed
-    void choosePutOn(const Want& w)
+    // A prop pressed: on, and off again
+    Answer askProp(const Want& w)
     {
+        const auto wears = [&](int slot) { return slot >= 0 && view.outfit.worn[slot].on && view.outfit.worn[slot].prop == w.prop; };
+        if (wears(w.slot)) return room.takeOff(nds, w.slot);
+        for (int slot : Tabs[w.x].places) if (wears(slot)) return room.takeOff(nds, slot);
+        return putOn(w.prop, -1);
+    }
+
+    // The chosen prop on the other ear or hand: a second one if the player has it, else this one moves over
+    // and what is there comes here
+    Answer askOther(Want& w)
+    {
+        const int to = w.slot >= 0 ? OtherSlot(w.slot) : -1;
+        if (to < 0 || !view.outfit.worn[w.slot].on) return Answer::NothingThere;
+        w.prop = view.outfit.worn[w.slot].prop;
+        if (onBoth(w.slot))
+        {
+            tell(QString("%1: one is on each already.").arg(propName(w.prop)));
+            return Answer::Done;
+        }
+        if (spare(w.prop)) return putOn(w.prop, to);
+        const Answer answer = room.moveOver(nds, w.slot, to);
+        if (answer == Answer::Done) choose(to);
+        return answer;
+    }
+
+    // The prop just put on is the one chosen: the slot that changed
+    Answer putOn(int prop, int to)
+    {
+        const DuoOutfit before = view.outfit;
+        const Answer answer = room.putOn(nds, prop, to);
+        if (answer != Answer::Done) return answer;
         view = room.view(nds);
         for (int slot = 0; slot < DUO_OUTFIT_SLOTS; slot++)
         {
             const DuoWorn &now = view.outfit.worn[slot], &was = before.worn[slot];
-            if (now.on && now.prop == w.prop && (!was.on || was.prop != now.prop)) choose(slot);
+            if (now.on && now.prop == prop && (!was.on || was.prop != now.prop)) choose(slot);
         }
+        return answer;
+    }
+
+    Answer askTilt(const Want& w)
+    {
+        if (w.slot < 0)
+        {
+            tell("Choose a prop first, then tilt it.");
+            return Answer::Done;
+        }
+        const int steps = place(w.slot, w.back).tilt + w.x;
+        if (std::abs(steps) <= MostSteps) return room.tilt(nds, w.slot, w.back, steps);
+        tell(QString::fromUtf8("%1° is as far as it tilts.").arg(MostSteps * DegreesPerStep));
+        return Answer::Done;
+    }
+
+    // Its next form
+    Answer askForm()
+    {
+        const std::vector<int>& all = room.forms();
+        if (all.size() < 2)
+        {
+            tell(QString("%1 has one form to dress.").arg(name()));
+            return Answer::Done;
+        }
+        const size_t at = size_t(std::find(all.begin(), all.end(), view.form) - all.begin());
+        return room.choose(all[(at + 1) % all.size()]);
     }
 
     // ---- what is said ---------------------------------------------------------------------------
@@ -441,15 +507,14 @@ private:
         }
         return "That can't be done.";
     }
-    void tell(Answer answer, const Want& w)
+    void tell(const QString& line)
     {
-        said = words(answer, w);
+        said = line;
         saidUntil = clock.elapsed() + MessageMs;
     }
     void say(MenuHost& h, const QString& line)
     {
-        said = line;
-        saidUntil = clock.elapsed() + MessageMs;
+        tell(line);
         h.redraw();
     }
 
@@ -462,31 +527,36 @@ private:
         h.redraw();
         said.clear();
         saidUntil = 0;
-        const bool on = chosen >= 0;
         switch (t.is)
         {
         case Control::Tab: showTab(t.n); break;
-        case Control::Prop: pressProp(t.n); break;
-        case Control::TakeOff: if (on) wants.push_back({Want::TakeOff, chosen}); break;
-        case Control::Other: pressOther(); break;
-        case Control::TiltLeft:
-        case Control::TiltRight: pressTilt(h, t.is == Control::TiltRight ? 1 : -1); break;
-        case Control::Hide:
-            if (on) wants.push_back({Want::Hide, chosen, -1, back, !place(chosen).hidden});
-            else say(h, "Choose a prop first, then hide it.");
+        case Control::Prop:
+            if (const auto all = shelf(); t.n >= 0 && t.n < int(all.size())) want(Want::Prop, all[size_t(t.n)]->id, tab);
             break;
-        case Control::Undo: wants.push_back({Want::Undo}); break;
+        case Control::TakeOff: want(Want::TakeOff); break;
+        case Control::Other: want(Want::Other); break;
+        case Control::TiltLeft:
+        case Control::TiltRight: want(Want::Tilt, -1, t.is == Control::TiltRight ? 1 : -1); break;
+        case Control::Hide: want(Want::Hide); break;
+        case Control::Undo: want(Want::Undo); break;
         case Control::Turn: turn(); break;
-        case Control::Form: nextForm(h); break;
-        case Control::Everyday: wants.push_back({Want::Everyday}); break;
+        case Control::Form: want(Want::Form); break;
+        case Control::Everyday: want(Want::Everyday); break;
         case Control::Figure:
-            if (!on) say(h, "Choose a prop first, then move it.");
-            else if (place(chosen).hidden) say(h, "It is hidden from here. Show it first.");
+            if (chosen < 0) say(h, "Choose a prop first, then move it.");
+            else if (place(chosen, back).hidden) say(h, "It is hidden from here. Show it first.");
             else nudging = true;
             break;
         case Control::Back:
         case Control::None: break;
         }
+    }
+
+    void want(Want::What what, int prop = -1, int x = 0)
+    {
+        // (a prop on its way on is the one chosen after it)
+        const bool another = std::any_of(wants.begin(), wants.end(), [](const Want& w) { return w.what == Want::Prop || w.what == Want::Other; });
+        wants.push_back({what, another ? -1 : chosen, prop, back, x});
     }
 
     void showTab(int n)
@@ -501,45 +571,6 @@ private:
     {
         if (TabOf(slot) != tab) { tab = TabOf(slot); scroll.reset(); }
         chosen = slot;
-    }
-
-    // A tap on a prop: on, and off again
-    void pressProp(int n)
-    {
-        const std::vector<const DressingRoom::Prop*> all = shelf();
-        if (n < 0 || n >= int(all.size())) return;
-        const DressingRoom::Prop& p = *all[size_t(n)];
-        const auto wears = [&](int slot) { return slot >= 0 && view.outfit.worn[slot].on && view.outfit.worn[slot].prop == p.id; };
-        int off = wears(chosen) ? chosen : -1;
-        for (int slot : Tabs[tab].places) if (off < 0 && wears(slot)) off = slot;
-        if (off >= 0) wants.push_back({Want::TakeOff, off, p.id});
-        else wants.push_back({Want::PutOn, -1, p.id});
-    }
-
-    // The chosen prop on the other ear or hand: a second one if the player has it, else this one moves over
-    void pressOther()
-    {
-        const int to = chosen >= 0 ? OtherSlot(chosen) : -1;
-        if (to < 0) return;
-        const int prop = view.outfit.worn[chosen].prop;
-        if (!spare(prop)) wants.push_back({Want::TakeOff, chosen, prop});
-        wants.push_back({Want::PutOn, to, prop});
-    }
-
-    void pressTilt(MenuHost& h, int way)
-    {
-        if (chosen < 0) { say(h, "Choose a prop first, then tilt it."); return; }
-        const int steps = place(chosen).tilt + way;
-        if (std::abs(steps) > MostSteps) { say(h, QString::fromUtf8("%1° is as far as it tilts.").arg(MostSteps * DegreesPerStep)); return; }
-        wants.push_back({Want::Tilt, chosen, -1, back, steps});
-    }
-
-    void nextForm(MenuHost& h)
-    {
-        const std::vector<int>& all = room.forms();
-        if (all.size() < 2) { say(h, QString("%1 has one form to dress.").arg(name())); return; }
-        const size_t at = size_t(std::find(all.begin(), all.end(), view.form) - all.begin());
-        wants.push_back({Want::Choose, -1, -1, false, all[(at + 1) % all.size()]});
     }
 
     void turn()
@@ -568,16 +599,20 @@ private:
     }
 
     // ---- moving a prop ----------------------------------------------------------------------------
-    const DuoOutfitPlace& place(int slot) const { return back ? view.outfit.worn[slot].back : view.outfit.worn[slot].front; }
+    const DuoOutfitPlace& place(int slot, bool onBack) const { return onBack ? view.outfit.worn[slot].back : view.outfit.worn[slot].front; }
 
-    // Takes hold of the prop in `slot` (kept hold of, if it is already). False: it isn't to be seen here.
-    bool grab(int slot)
+    // Takes hold of the prop in `slot` (kept hold of, if it is already held by the same). False: it isn't to be
+    // seen here.
+    bool grab(int slot, Grip::By by)
     {
-        if (grip.held && grip.slot == slot && grip.back == back) return true;
+        if (grip.held && grip.by == by && grip.slot == slot && grip.back == back) return true;
+        letGo();
         const auto at = slot >= 0 && !turning() ? figure.placed(slot, back, step60()) : std::nullopt;
         if (!at) return false;
-        const DuoOutfitPlace& now = place(slot);
-        grip = {Grip::Buttons, slot, back, true, *at, QPointF(now.x, now.y), QPointF(now.x, now.y), {}};
+        const DuoOutfitPlace& lies = place(slot, back);
+        QPointF now(lies.x, lies.y);
+        for (const Want& w : wants) if (w.what == Want::Move && w.slot == slot && w.back == back) now = QPointF(w.x, w.y);   // (on its way there)
+        grip = {by, slot, back, true, *at, now, now, {}};
         return true;
     }
     // The prop held moves on by so many of the sprite's pixels. (Kept inside its bounds as it goes: a stick
@@ -611,6 +646,12 @@ private:
     {
         for (const DressingRoom::Prop& p : view.props) if (p.id == id) return p.spare;
         return 0;
+    }
+    // The other ear or hand has the same prop
+    bool onBoth(int slot) const
+    {
+        const int other = OtherSlot(slot);
+        return other >= 0 && view.outfit.worn[other].on && view.outfit.worn[other].prop == view.outfit.worn[slot].prop;
     }
     // The props of this tab, those that can be worn first
     std::vector<const DressingRoom::Prop*> shelf() const
@@ -647,14 +688,16 @@ private:
         if (chosen >= 0 && view.outfit.worn[chosen].on)
         {
             const DuoWorn& worn = view.outfit.worn[chosen];
-            const DuoOutfitPlace& at = place(chosen);
+            const DuoOutfitPlace& at = place(chosen, back);
             const bool unseen = view.unseen & (1 << chosen);
             s.chosen = pictureOf(worn.prop);
             s.title = propName(worn.prop);
             s.line = unseen ? "No place on this form" : at.hidden ? "Hidden from here" : nudging ? "D-pad moves it, A when done" : padShown ? "The stick moves it" : "Drag it to move it";
             s.takeOff = true;
+            const bool second = spare(worn.prop) || onBoth(chosen);   // (one for each)
             if (OtherSlot(chosen) >= 0 && (view.places & (1 << OtherSlot(chosen))))
-                s.other = TabOf(chosen) == TabEars ? (spare(worn.prop) ? "Both ears" : "Other ear") : (spare(worn.prop) ? "Both hands" : "Other hand");
+                s.other = TabOf(chosen) == TabEars ? (second ? "Both ears" : "Other ear") : (second ? "Both hands" : "Other hand");
+            s.canOther = !onBoth(chosen);
             s.canChange = !at.hidden && !unseen;
             s.canHide = !unseen;
             s.hidden = at.hidden;
@@ -809,7 +852,6 @@ private:
     DressingRoom room;
     DressingRoom::View view;
     DuoMon mon{};
-    DuoOutfit before{};              // what was on before the last prop put on
     std::deque<Want> wants;
     int sinceLook = 0, shownForm = -1;
 

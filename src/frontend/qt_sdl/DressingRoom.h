@@ -99,6 +99,8 @@ public:
     // What the player does. slot -1: the first free one the prop fits, else the first it fits.
     Answer putOn(melonDS::NDS* nds, int prop, int slot = -1);
     Answer takeOff(melonDS::NDS* nds, int slot);
+    // The prop goes to the other ear or hand, what is there comes to this one: one change for Undo.
+    Answer moveOver(melonDS::NDS* nds, int slot, int to);
     // To this place from its point (OutfitDraw::alongAxes turns a drag into it), as far as it goes. A drag or a
     // held stick is one change for Undo, until letGo.
     Answer move(melonDS::NDS* nds, int slot, bool back, int x, int y);

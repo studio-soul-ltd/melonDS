@@ -62,6 +62,7 @@ struct Shown
     QString title, line;
     bool takeOff = false;
     QString other;                 // "Other ear": empty = no such button
+    bool canOther = false;         // ... and it does something
     bool canChange = false;        // the chosen prop can be tilted here
     bool hidden = false, canHide = false, canUndo = false;
     int tilt = 0;                  // degrees, clockwise

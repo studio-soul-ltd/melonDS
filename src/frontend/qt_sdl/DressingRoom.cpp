@@ -151,13 +151,14 @@ Answer DressingRoom::change(NDS* nds, const DuoDressChange& what)
     return AnswerOf(answer);
 }
 
-// (in DuoDressChange's order: what, slot, prop, back, x, y, steps, hidden)
-Answer DressingRoom::putOn(NDS* nds, int prop, int slot) { return change(nds, {DUO_DRESS_PUT_ON, slot, prop, 0, 0, 0, 0, 0}); }
-Answer DressingRoom::takeOff(NDS* nds, int slot) { return change(nds, {DUO_DRESS_TAKE_OFF, slot, 0, 0, 0, 0, 0, 0}); }
-Answer DressingRoom::move(NDS* nds, int slot, bool back, int x, int y) { return change(nds, {DUO_DRESS_MOVE, slot, 0, back, x, y, 0, 0}); }
-Answer DressingRoom::tilt(NDS* nds, int slot, bool back, int steps) { return change(nds, {DUO_DRESS_TILT, slot, 0, back, 0, 0, steps, 0}); }
-Answer DressingRoom::hide(NDS* nds, int slot, bool back, bool hidden) { return change(nds, {DUO_DRESS_HIDE, slot, 0, back, 0, 0, 0, hidden}); }
-Answer DressingRoom::likeEveryday(NDS* nds) { return change(nds, {DUO_DRESS_LIKE_EVERYDAY, 0, 0, 0, 0, 0, 0, 0}); }
+// (in DuoDressChange's order: what, slot, prop, back, x, y, steps, hidden, to)
+Answer DressingRoom::putOn(NDS* nds, int prop, int slot) { return change(nds, {DUO_DRESS_PUT_ON, slot, prop, 0, 0, 0, 0, 0, 0}); }
+Answer DressingRoom::takeOff(NDS* nds, int slot) { return change(nds, {DUO_DRESS_TAKE_OFF, slot, 0, 0, 0, 0, 0, 0, 0}); }
+Answer DressingRoom::moveOver(NDS* nds, int slot, int to) { return change(nds, {DUO_DRESS_MOVE_OVER, slot, 0, 0, 0, 0, 0, 0, to}); }
+Answer DressingRoom::move(NDS* nds, int slot, bool back, int x, int y) { return change(nds, {DUO_DRESS_MOVE, slot, 0, back, x, y, 0, 0, 0}); }
+Answer DressingRoom::tilt(NDS* nds, int slot, bool back, int steps) { return change(nds, {DUO_DRESS_TILT, slot, 0, back, 0, 0, steps, 0, 0}); }
+Answer DressingRoom::hide(NDS* nds, int slot, bool back, bool hidden) { return change(nds, {DUO_DRESS_HIDE, slot, 0, back, 0, 0, 0, hidden, 0}); }
+Answer DressingRoom::likeEveryday(NDS* nds) { return change(nds, {DUO_DRESS_LIKE_EVERYDAY, 0, 0, 0, 0, 0, 0, 0, 0}); }
 void DressingRoom::letGo() { duo_dressing_let_go(visit.get()); }
 
 Answer DressingRoom::undo(NDS* nds)
