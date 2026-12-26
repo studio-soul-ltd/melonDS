@@ -61,9 +61,11 @@
 #include "MenuScroll.h"
 #include "NDS.h"
 #include "NDSCart.h"
+#include "OutfitDraw.h"
 #include "PanelStyle.h"
 #include "PartyTierView.h"
 #include "PokeSprite.h"
+#include "MenuDressing.h"
 #include "MenuTownMap.h"
 
 using namespace melonDS;
@@ -185,12 +187,15 @@ public:
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
         {
             db.loadRom(cart->GetROM(), cart->GetROMLength());
+            outfits.setRom(cart->GetROM(), cart->GetROMLength());
+            dressUp = outfits.props() > 0;
             TownMap::NoteRom(cart->GetROM(), cart->GetROMLength());   // (Fly: can our Town Map be drawn from this ROM?)
         }
         if (GameBag::Items().empty()) return false;   // (not our ROM's layout: the game's screen)
         if (tmMoves.empty()) for (int i = 0; i < 101; i++) tmMoves.push_back(r.rd16(TMTable + 2 * i));
         Data d;
         d.party = party;
+        d.gameData = r.d32(PartyData::OffGameData);
         d.mode = r.d8(PartyData::OffMode);
         d.allows = r.d8(PartyData::OffAllows);
         d.item = r.d16(PartyData::OffItem);
@@ -655,6 +660,7 @@ private:
     {
         std::vector<Mon> mons;
         std::vector<BagItem> bag;
+        u32 gameData = 0;
         u32 party = 0;   // the party's address (u32 capacity, u32 count, 220-byte records): the Moves screen's record
         int mode = 0, item = 0, allows = 0;   // (allows: PartyAllows)
         u8 checks[11] = {};
@@ -823,11 +829,13 @@ private:
             return out;
         }
         // Summary | Moves (the Moves page, MovesPage.h: changing moves any time)
-        // Stats (its EVs: EvPage.h) | Switch
+        // Stats (its EVs: EvPage.h) | Dress up (the dressing room, MenuDressing.h: a ROM with outfits) | Switch
         out.push_back({"summary", "Summary", "", t.accent(AccentPokemon), true, 0, 2});
         out.push_back({"moves", "Moves", "", t.accent(AccentPokemon), !m->egg, 1, 2});
-        out.push_back({"stats", "Stats", "", t.accent(AccentPokemon), !m->egg, 0, 2});
-        out.push_back({"switch", "Switch", "", QColor(), data.mons.size() > 1, 1, 2});
+        const int second = dressUp ? 3 : 2;
+        out.push_back({"stats", "Stats", "", t.accent(AccentPokemon), !m->egg, 0, second});
+        if (dressUp) out.push_back({"dress", "Dress up", "", t.accent(AccentPokemon), true, 1, second});   // (an Egg: it says why not)
+        out.push_back({"switch", "Switch", "", QColor(), data.mons.size() > 1, second - 1, second});
         if (!m->egg)   // the field moves, two in a row (an odd last one has its row to itself)
         {
             const std::vector<int> codes = fieldCodes(*m);
@@ -888,6 +896,12 @@ private:
             return;
         }
         if (key == "stats") { if (!m->egg) evPage.open(cursor); h.redraw(); return; }
+        if (key == "dress")
+        {
+            message = Dressing::Open(h, data.party, cursor, m->egg, GameRam::PlayerStateOf(data.gameData));
+            h.redraw();
+            return;
+        }
         if (key == "switch") { moving = cursor; zone = Cards; h.redraw(); return; }
         if (key == "item") { itemMenu = true; actionFocus = 0; h.redraw(); return; }
         if (key == "item_back") { itemMenu = false; actionFocus = 0; h.redraw(); return; }
@@ -1481,6 +1495,8 @@ private:
     QElapsedTimer lastA;                       // (pressedCalmly)
     int framesSinceA = 0;                      // ...
     bool wasCalm = true;                       // ... as last drawn
+    OutfitDraw outfits;       // (emulator thread: whether this ROM has outfits at all)
+    bool dressUp = false;     // ... it does: "Dress up"
     PartyTierView tierView;   // (emulator thread: read() asks the engine when the party changes)
     QRectF tierRect;          // the header's tier block, as last drawn (the control port's tier_rect)
     std::vector<int> tmMoves;

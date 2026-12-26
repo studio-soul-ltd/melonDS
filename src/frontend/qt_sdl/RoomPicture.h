@@ -1,0 +1,77 @@
+/*
+    Duotone: the dressing room's picture, drawn off-screen (GPL-3.0, same as melonDS). Duotone's
+    docs/DRESS_UP.md "The room".
+
+    The room is built from the ROM the emulator holds and drawn by the engine library (duo_room_*,
+    engine/capi/include/duo_engine.h). This file is the GL side, an off-screen view as the island's
+    (IslandView.h: the page and the view share one Link). Nothing in the room moves but the camera,
+    so a picture is drawn only when the camera or the size changed: at the view's own sharpness while
+    it turns, and once more, finer, when it has come to rest. A page that stands still costs no GL.
+
+    The Pokemon isn't in it: the page draws it over the picture, at the places the Answer says.
+*/
+#ifndef ROOMPICTURE_H
+#define ROOMPICTURE_H
+
+#include <memory>
+
+#include <QImage>
+#include <QMutex>
+#include <QPointF>
+#include <QPolygonF>
+#include <QSize>
+#include <QString>
+
+struct DuoRomLease;
+
+namespace RoomPicture
+{
+enum class Status { Loading, Ready, Failed };
+const char* Name(Status s);
+
+// What the page wants to see
+struct Ask
+{
+    QSize pixels;           // device pixels; empty = nothing painted yet
+    QPointF feet;           // where the Pokemon stands, in shares of the picture
+    float zoom = 1;
+    float turned = 0;       // 0 = from the front .. 1 = from the back
+    bool stop = false;      // the view frees everything and deletes itself
+
+    bool sameView(const Ask& o) const { return pixels == o.pixels && feet == o.feet && zoom == o.zoom && turned == o.turned; }
+};
+
+// What the view shows: a picture and where things are in it, which belong together
+struct Answer
+{
+    Status status = Status::Loading;
+    QString error, gl;
+    QImage image;           // empty until the first one
+    QPointF feet;           // in shares of the picture, as the glass
+    QPolygonF glass;        // the mirror's: top left, top right, bottom right, bottom left
+    float turned = 0;
+    int pictures = 0;       // drawn so far: moves on with each new one
+    double drawMs = 0;      // the last one's: drawing and reading it back
+};
+
+struct Link
+{
+    // `rom`: a share of the cart's lease (MenuHost::cartLease), the Link's own
+    Link(DuoRomLease* rom, QString shaderDir) : rom(rom), shaderDir(std::move(shaderDir)) {}
+    ~Link();
+    Link(const Link&) = delete;
+    Link& operator=(const Link&) = delete;
+
+    DuoRomLease* const rom;
+    const QString shaderDir;
+
+    QMutex lock;            // everything below
+    Ask ask;
+    Answer answer;
+};
+
+// Makes the view for `link` on the GUI thread (from any thread: queued there)
+void Start(const std::shared_ptr<Link>& link);
+}
+
+#endif

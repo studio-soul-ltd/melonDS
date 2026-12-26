@@ -213,7 +213,9 @@ void EmuThread::run()
                 IronStick::FrameIn fin;
                 fin.context = mc.context;
                 fin.playerState = mc.playerState;
-                fin.stickValid = emuInstance->ironStickValid;
+                const bool stick = emuInstance->ironStickValid;
+                const bool taken = emuInstance->appShell.takeStick(stick ? emuInstance->ironStickX : 0, stick ? emuInstance->ironStickY : 0);
+                fin.stickValid = stick && !taken;
                 fin.sx = emuInstance->ironStickX;
                 fin.sy = emuInstance->ironStickY;
                 fin.touch = emuInstance->ironStickTouch;

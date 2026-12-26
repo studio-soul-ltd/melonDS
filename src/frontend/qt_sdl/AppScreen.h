@@ -199,6 +199,9 @@ public:
     // (the catch card's name screen, the title's Start). Also called while hidden, so a screen
     // can note what is held.
     virtual bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) { (void)f; (void)mask; (void)b; return false; }
+    // The analog stick, asked front to back before the buttons (-1 .. 1, y down; 0, 0 at rest): true =
+    // this screen uses it itself (the dressing room moves a prop with it), so it isn't the D-pad.
+    virtual bool stick(float x, float y) { (void)x; (void)y; return false; }
     virtual bool wantsTurbo() const { return false; }                // run the emulator fast meanwhile (asked while hidden too)
 
     // --- what the shell asks (either thread) ---

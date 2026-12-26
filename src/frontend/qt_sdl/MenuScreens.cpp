@@ -1409,6 +1409,16 @@ MenuPad MenuPadRepeat::step(u32 mask)
     return pad;
 }
 
+bool MenuScreens::stick(float x, float y)
+{
+    return shown() && !pending.on && screen->stick(*this, x, y);
+}
+
+void MenuScreens::forgetGame()
+{
+    for (auto& [id, s] : screens) s->forgetGame();
+}
+
 void MenuScreens::pad(u32 mask)
 {
     const MenuPad p = padRepeat.step(mask);

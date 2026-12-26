@@ -304,6 +304,9 @@ public:
     // cart), for the PC page's island view. Emulator thread only, as storeHead.
     virtual QByteArray storeIsland() { return {}; }
     virtual DuoRomLease* cartLease() { return nullptr; }
+    // This window's store itself, for what asks it who is there (the dressing room: whose props come
+    // back; null: none). Emulator thread only, as storeHead.
+    virtual const PocketKeeper* pocket() const { return nullptr; }
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
@@ -451,6 +454,12 @@ public:
     // closed): let go of what only drawing needs (the PC's island). It may be shown again later, and
     // told more than once.
     virtual void hidden() {}
+    // The game changed (a boot, a reset, a save state: AppShell::forgetGame): let go of what belongs to
+    // the one before (the dressing room's Undo). Either thread, the shell's lock held.
+    virtual void forgetGame() {}
+    // Emulator thread, every frame while shown: the analog stick (-1 .. 1, y down; 0, 0 at rest or
+    // without one). true = this screen uses it itself, and it isn't turned into the D-pad.
+    virtual bool stick(MenuHost& host, float x, float y) { (void)host; (void)x; (void)y; return false; }
     // control port: state.menus.screen (entries, focus, rects in window pixels ...) and menu_act
     virtual QJsonObject state() const = 0;
     virtual QString act(MenuHost& host, const QJsonObject& args) = 0;
@@ -499,6 +508,10 @@ public:
     bool wantsX() const { return enabled && box != 0; }
     // Emulator thread: the DS buttons (active low); every button is the screen's while shown
     void pad(melonDS::u32 mask);
+    // Emulator thread, before pad(): the analog stick (Menu::stick); true = the screen up takes it
+    bool stick(float x, float y);
+    // every screen made so far is told (Menu::forgetGame)
+    void forgetGame();
     // GUI thread. viewers = a video's paint (Canvas::viewers)
     void paint(QPainter& p, int winW, int winH, bool keepRects, bool viewers);
     void press(int x, int y);
@@ -572,6 +585,7 @@ public:
     int storeClockStep() override;
     QByteArray storeIsland() override;
     DuoRomLease* cartLease() override;
+    const PocketKeeper* pocket() const override { return keeper; }
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
     std::string savePath() const override { return saveFile; }
     int saveSlot() const override { return saveSlotNow; }
