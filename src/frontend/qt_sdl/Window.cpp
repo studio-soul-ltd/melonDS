@@ -385,7 +385,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
             }
 
             actUndoStateLoad = menu->addAction("Undo state load");
-            actUndoStateLoad->setShortcut(QKeySequence(Qt::Key_F12));
+            // (Duotone: no shortcut; it was F12, now Full screen's default key, KeyBindings.cpp)
             connect(actUndoStateLoad, &QAction::triggered, this, &MainWindow::onUndoStateLoad);
 
             menu->addSeparator();
