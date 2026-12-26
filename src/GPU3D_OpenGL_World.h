@@ -22,7 +22,7 @@
          (a polygon with ID 63 that belongs to the 2D box) is left out.
 
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_normal_at,
-    duo_glow_at, duo_sunlit, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count, duo_resolution,
+    duo_glow_at, duo_sunlit, duo_room_sunlit, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count, duo_resolution,
     duo_aspect, duo_camera, duo_camera_pos, duo_camera_target, duo_project (GPU3D_OpenGL_World_shaders.h).
 */
 #pragma once
@@ -82,10 +82,10 @@ public:
         bool Solid = true;              // it has solid parts too, which stay whole
     };
     Share Shown(const Polygon& p);
-    // What it is made of (SurfaceKinds.h): the shader has it as DuoPixel.surface.
+    // What it is made of, or that a person is on it (SurfaceKinds.h): the shader has it as DuoPixel.surface.
     u32 Surface(const Polygon& p);
     // No picture went through this frame.
-    void Skip() { Drawn = SunUp = SunKnown = false; }
+    void Skip() { Drawn = SunUp = RoomUp = CastersKnow = false; }
 
     // What the renderer lends for one picture.
     struct Target
@@ -108,7 +108,7 @@ private:
         GLint Values = -1, Resolution = -1, Aspect = -1, WBuffer = -1;
         GLint Unproject = -1, Pan = -1, DepthScale = -1, Camera = -1, CameraPos = -1, CameraTarget = -1;
         GLint Sun = -1, SunSheet = -1, SunFall = -1;
-        GLint Lights = -1, LightCount = -1;
+        GLint Lights = -1, LightCount = -1, SheetCount = -1, Sheets = -1, Falls = -1;
         GLint Step = -1;                // (the blur's)
     };
 
@@ -128,7 +128,8 @@ private:
     SunCasters Casters;
     GLSunMap SunMap;
     bool SunUp = false;             // this picture has the sun's shadows
-    bool SunKnown = false;          // ... and Casters knows it
+    bool RoomUp = false;            // ... or people's, in the light of a room's windows
+    bool CastersKnow = false;       // Casters knows it
     int PaintedCount = 0, CasterCount = 0;
     SurfaceKinds Kinds;
     int SurfaceCount = 0;

@@ -257,7 +257,8 @@ void SunCasters::StandUp(Shape& person) const
     for (u32 i = 0; i < person.Count(); i++)
     {
         const WorldVec from = person.At[i] - feet;
-        person.At[i] = stand + View.Right * Dot(from, View.Right) + WorldVec {0, Dot(from, View.Up), 0};
+        person.Across[i] = Dot(from, View.Right);
+        person.At[i] = stand + View.Right * person.Across[i] + WorldVec {0, Dot(from, View.Up), 0};
     }
 }
 
@@ -314,7 +315,24 @@ SunCasters::Paint SunCasters::Painted(const Polygon& p)
     return Painted(p.Attr, p.TexParam, p.TexPalette, corners);
 }
 
-const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
+WorldVec SunCasters::FacingLight(WorldVec right, const float fall[2])
+{
+    const WorldVec across = Unit({-fall[1], 0, fall[0]});
+    if (Dot(across, across) == 0) return right;
+    return Dot(across, right) < 0 ? across * -1 : across;
+}
+
+bool SunCasters::Stands(const Polygon& p) const
+{
+    if (p.NumVertices < 3) return false;
+    const WorldVec at[3] = {View.Of(p.Vertices[0]->Position), View.Of(p.Vertices[1]->Position), View.Of(p.Vertices[2]->Position)};
+    if (std::abs(Dot(Normal(at), View.Back)) <= CameraLeast) return false;
+    for (u32 i = 1; i < p.NumVertices; i++)
+        if (Apart(at[0], View.Of(p.Vertices[i]->Position)) > PersonWide) return false;
+    return true;
+}
+
+const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds, Who who)
 {
     if (Gathered) return Corners;
     Gathered = true;
@@ -326,7 +344,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
     for (Shape& s : Shapes)
     {
         const GPU3D::SentPolygon& p = *s.Sent;
-        if (!s.Shut) continue;
+        if (!s.Shut || (who == Who::People && !s.FacesCamera)) continue;
         if (kinds.Of(p.TexParam, p.TexPalette)) continue;   // (light goes through water: its top layer would darken the ones below)
         const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
         if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
@@ -339,7 +357,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         else if (s.Card) shades = FootOf(s) + OverFoot;
         else ReachRoof(s);
         const auto corner = [&](int i) {
-            return Corner {s.At[i], std::min(s.At[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette};
+            return Corner {s.At[i], std::min(s.At[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette, s.Across[i]};
         };
         for (int second = 1; second + 1 < int(s.Count()); second++)
         {

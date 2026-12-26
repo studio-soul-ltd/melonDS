@@ -33,6 +33,8 @@ public:
         float Shades;           // it shades what lies below this height: its own, or a card's foot
         s16 S, T;               // the texture's place, 1/16 texels
         u32 TexParam, TexPalette;
+        float Across = 0;       // of a picture that faces the camera: how far to the right of its middle, so that
+                                // it can be turned to face the light instead (GLSunMap)
     };
 
     // A new picture: its camera, and nothing known of its textures yet. Not asked again while the DS
@@ -56,7 +58,15 @@ public:
     // A board over a roof (a school's sign on its stays: solid, upright, a sloping roof close under it from
     // end to end, nearer than it is tall) reaches down to that roof: its shadow is one with the building's,
     // not a strip by itself.
-    const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
+    enum class Who { All, People };     // (People: those that face the camera, alone)
+    const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds, Who who = Who::All);
+
+    // Whether a polygon of the picture is a person or a Pokemon: it faces the camera, and is no wider than one.
+    bool Stands(const Polygon& p) const;
+
+    // The right of a standing picture that faces light going `fall` (east and south, a unit down) as
+    // squarely as it can, nearest to its own right; that one for light straight down.
+    static WorldVec FacingLight(WorldVec right, const float fall[2]);
 
     const ScenePlaces& Places() const { return View; }
 
@@ -66,6 +76,7 @@ private:
     {
         const GPU3D::SentPolygon* Sent;
         WorldVec At[4], Normal;
+        float Across[4] {};     // (Corner's: StandUp)
         bool Shut;          // no light goes through the polygon (its picture may have holes yet)
         bool FacesUp;       // ... or down: ground, a sheet on it, a roof
         bool FacesCamera;   // a person, a Pokemon

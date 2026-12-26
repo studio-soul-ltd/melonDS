@@ -8,6 +8,7 @@
       - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher;
       - people where the ground is drawn lower than they walk: the shadow at the feet as seen, not in a hop;
       - a board over a roof, down to it; not a gate, a bridge or a sign on posts, on level ground or a hill;
+      - people alone, for a room's light: turned to face it, and which polygons of the picture they are;
       - all of these close to each limit, on both sides of it.
     A made camera and a few bytes of texture memory: no game, no GPU.
 
@@ -263,6 +264,61 @@ void casters()
     check(gather({camera.polygon(Upright(), Solid, m.window)}).size() == 6, "... what is beside it does");
 }
 
+Polygon Of(const Camera& camera, const std::vector<WorldVec>& corners, std::vector<Vertex>& vertices)
+{
+    vertices.assign(corners.size(), {});
+    Polygon p {};
+    p.NumVertices = u32(corners.size());
+    for (size_t i = 0; i < corners.size(); i++)
+    {
+        camera.clip(corners[i], vertices[i].Position);
+        p.Vertices[i] = &vertices[i];
+    }
+    return p;
+}
+
+void people()
+{
+    const Pictures m;
+    SurfaceKinds kinds;
+    kinds.Begin(m);
+    for (const float turned : {0.0f, 30.0f})
+    {
+        const Camera camera(50, turned);
+        const ScenePlaces view(camera.scene);
+        SunCasters casters;
+        casters.Begin(m, camera.scene);
+        const std::vector<SunCasters::Corner> c = casters.Gather({camera.polygon(Upright(), Solid, m.solidDark), camera.polygon(Ground(), Solid, m.solidDark),
+            camera.polygon(Facing(camera), Solid, m.solidDark)}, kinds, SunCasters::Who::People);
+        check(c.size() == 6, "of a wall, the floor and a person: the person alone (" + std::to_string(c.size()) + " corners)");
+        // light from the camera's right goes past the picture's edge, unless it is turned: then as wide as drawn
+        const WorldVec along = view.Right * -1;
+        const float fall[2] = {along.x, along.z};
+        const WorldVec right = SunCasters::FacingLight(view.Right, fall);
+        check(Near(Dot(right, along), 0) && Near(Dot(right, right), 1) && Near(right.y, 0), "a picture's right is square to the light");
+        float least = 1e9f, most = -1e9f;
+        for (const SunCasters::Corner& k : c)
+        {
+            const float at = Dot(k.World + (right - view.Right) * k.Across, right);
+            least = std::min(least, at);
+            most = std::max(most, at);
+        }
+        check(Near(most - least, 16), "a person turned to the light is as wide as drawn (" + std::to_string(most - least) + ")");
+        std::vector<Vertex> kept;
+        check(casters.Stands(Of(camera, Facing(camera), kept)), "a person stands");
+        check(!casters.Stands(Of(camera, Upright(), kept)) && !casters.Stands(Of(camera, Ground(), kept)), "a wall, the floor don't");
+        std::vector<WorldVec> large = Facing(camera);
+        for (WorldVec& at : large) at = at * 10;
+        check(!casters.Stands(Of(camera, large, kept)), "nor what is far too large");
+        check(!casters.Stands(Of(camera, {{0, 0, 0}, {8, 0, 0}}, kept)), "nor a line");
+    }
+    const WorldVec east = {1, 0, 0};
+    const float down[2] = {0, 0}, south[2] = {0, 1}, north[2] = {0, -1};
+    const auto same = [](WorldVec a, WorldVec b) { return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z); };
+    check(same(SunCasters::FacingLight(east, down), east), "light straight down turns nobody");
+    check(same(SunCasters::FacingLight(east, south), east) && same(SunCasters::FacingLight(east, north), east), "nor light they face already, from before or behind: not mirrored");
+}
+
 // Sheets on the ground, over a solid square of it (6 corners).
 void sheets()
 {
@@ -509,6 +565,7 @@ int main()
     painted();
     cut();
     casters();
+    people();
     sheets();
     lowGround();
     boards();

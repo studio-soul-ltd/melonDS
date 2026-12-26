@@ -115,7 +115,8 @@ WorldStatus GLWorldPass::Status() const
     s.GpuLastMs = LastMs;
     s.CpuLastMs = Cpu.Last;
     s.Surfaces = Drawn ? SurfaceCount : 0;
-    if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
+    if (SunUp || RoomUp) s.Casters = CasterCount;
+    if (SunUp) s.Painted = PaintedCount;
     s.Error = Error.empty() ? SunMap.Error() : Error;
     return s;
 }
@@ -154,6 +155,9 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     p.Values = glGetUniformLocation(id, "duo_values");
     p.Lights = glGetUniformLocation(id, "duo_lights");
     p.LightCount = glGetUniformLocation(id, "duo_light_count");
+    p.SheetCount = glGetUniformLocation(id, "duo_room_sheet_count");
+    p.Sheets = glGetUniformLocation(id, "duo_room_sheets");
+    p.Falls = glGetUniformLocation(id, "duo_room_falls");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -191,8 +195,10 @@ void GLWorldPass::Begin(const GPU& gpu)
     const CpuClock clock(Timing ? &Cpu : nullptr);
     SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
     Textures.Set(gpu);
-    if (SunUp && !(SunKnown && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
-    SunKnown = SunUp;
+    RoomUp = !SunUp && Look.NumSheets > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
+    const bool asked = SunUp || RoomUp || Look.Standing;
+    if (asked && !(CastersKnow && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
+    CastersKnow = asked;
     PaintedCount = 0;
     Kinds.Begin(Textures);
     SurfaceCount = 0;
@@ -210,11 +216,11 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 
 u32 GLWorldPass::Surface(const Polygon& p)
 {
-    if (!Look.Surfaces) return 0;
+    if (!Look.Surfaces && !Look.Standing) return 0;
     const CpuClock clock(Timing ? &Cpu : nullptr);
-    const u32 kind = Kinds.Of(p.TexParam, p.TexPalette);
+    const u32 kind = Look.Surfaces ? Kinds.Of(p.TexParam, p.TexPalette) : 0;
     SurfaceCount += kind != 0;
-    return kind;
+    return !kind && Look.Standing && Casters.Stands(p) ? SurfaceKinds::Standing : kind;
 }
 
 // Whether the card has a timer (OpenGL 3.3: glad loads its functions from there on), and its queries.
@@ -283,6 +289,19 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     if (Look.NumValues > 0) glUniform4fv(p.Values, Look.NumValues, &Look.Values[0][0]);
     if (Look.NumLights > 0) glUniform4fv(p.Lights, Look.NumLights * WorldLook::LightSize, &Look.Lights[0][0][0]);
     glUniform1i(p.LightCount, Look.NumLights);
+    glUniform1i(p.SheetCount, RoomUp ? Look.NumSheets : 0);
+    if (RoomUp)
+    {
+        float sheets[WorldLook::MaxSheets][3], falls[WorldLook::MaxSheets][2];
+        for (int i = 0; i < Look.NumSheets; i++)
+        {
+            const WorldLook::ShadowSheet& s = Look.Sheets[i];
+            sheets[i][0] = s.X; sheets[i][1] = s.Z; sheets[i][2] = s.Size;
+            falls[i][0] = s.Fall[0]; falls[i][1] = s.Fall[1];
+        }
+        glUniform3fv(p.Sheets, Look.NumSheets, &sheets[0][0]);
+        glUniform2fv(p.Falls, Look.NumSheets, &falls[0][0]);
+    }
     glUniform2f(p.Resolution, float(width), float(height));
     glUniform1f(p.Aspect, view.Aspect());
     glUniform1i(p.WBuffer, scene.WBuffer ? 1 : 0);
@@ -339,7 +358,14 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
         const CpuClock clock(Timing ? &Cpu : nullptr);
         const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent, Kinds);
         CasterCount = int(corners.size() / 3);
-        SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
+        SunMap.DrawSun(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
+    }
+    else if (RoomUp)
+    {
+        const CpuClock clock(Timing ? &Cpu : nullptr);
+        const std::vector<SunCasters::Corner>& corners = Casters.Gather(gpu3d.IronSent, Kinds, SunCasters::Who::People);
+        CasterCount = int(corners.size() / 3);
+        SunMap.DrawRoom(corners, Casters.Places(), Look.Sheets, Look.NumSheets, to.Textures, to.Palettes);
     }
     if (Timing) Cpu.EndPicture();
     Resize(to.Width, to.Height);
@@ -369,7 +395,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     Bind(UnitDepth, to.DepthCopy);
     Bind(UnitAttr, to.AttrCopy);
     for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
-    if (SunUp) Bind(UnitSun, SunMap.Texture());
+    if (SunUp || RoomUp) Bind(UnitSun, SunMap.Texture());
     Use(WorldProgram, scene, to.Width, to.Height);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 

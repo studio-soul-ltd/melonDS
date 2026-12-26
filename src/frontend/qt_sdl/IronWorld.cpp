@@ -43,7 +43,7 @@ static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCame
               && Effx::OffCamTarget - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Target),
               "GPU3D::SceneCamera is the IRONEFFX mailbox's viewFrames .. camTarget");
 static_assert(Slots == melonDS::WorldLook::MaxValues, "WorldLooks' slots are the pass's");
-static_assert(RoomLights::Most == melonDS::WorldLook::MaxLights && sizeof(RoomLights::Numbers) == sizeof(melonDS::WorldLook::Lights[0]),
+static_assert(RoomLights::Most == melonDS::WorldLook::MaxLights && RoomLights::MostSheets == melonDS::WorldLook::MaxSheets && sizeof(RoomLights::Numbers) == sizeof(melonDS::WorldLook::Lights[0]),
               "a room's lights are the pass's");
 
 std::string TestDefines()
@@ -153,12 +153,17 @@ void IronWorld::lightRoom(NDS* nds, melonDS::WorldLook& look)
     if (now.zone != litZone) lights = rooms.of(now.zone, blocksOf(nds, now.zone));
     litZone = now.zone;
     if (!lightsAlone && !Lit(shown)) return;
+    const float slant = Get(shown, "room", "slant"), south = Get(shown, "room", "south");
+    const RoomLights::Sheets sheets = RoomLights::SheetsOf(lights, slant, south);
     look.NumLights = int(lights.size());
+    look.Standing = look.NumLights > 0;
     for (size_t i = 0; i < lights.size(); i++)
     {
-        const RoomLights::Numbers n = RoomLights::NumbersOf(lights[i], Get(shown, "room", "slant"), Get(shown, "room", "south"));
+        const RoomLights::Numbers n = RoomLights::NumbersOf(lights[i], slant, south, sheets.of[i]);
         std::memcpy(look.Lights[i], n.data(), sizeof n);
     }
+    if (Get(shown, "room", "shadow") <= 0) return;
+    for (const RoomLights::Sheet& s : sheets.all) look.Sheets[look.NumSheets++] = {{s.fall[0], s.fall[1]}, s.x, s.z, s.size};
 }
 
 int IronWorld::minuteNow(NDS* nds) const
@@ -269,8 +274,9 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     }
     now.on = look.On;
     now.sun = look.Sun;
+    now.sheets = look.NumSheets;
     for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
-    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0;
+    nds->GPU.GPU3D.IronKeepSent = look.Sun > 0 || look.NumSheets > 0;
     renderer.SetWorldTimed(timed);
     renderer.SetWorldLook(look);
 }
@@ -296,6 +302,7 @@ QJsonObject IronWorld::state() const
     st["part"] = Name(Part(now.part));
     st["weather"] = Name(now.weather);
     st["lights"] = int(lights.size());
+    st["shadows"] = QJsonObject {{"sheets", now.sheets}, {"casters", now.sheets ? now.did.Casters : 0}};
     st["surfaces"] = now.did.Surfaces;
     st["season"] = Name(now.season);
     st["cloudless"] = now.cloudless;

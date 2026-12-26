@@ -111,6 +111,7 @@ private:
         bool on = false;
         float sun = 0;                          // how far the sun's shadows are up (WorldLook::Sun)
         float fall[2] {};                       // where they fall (WorldLook::SunFall)
+        int sheets = 0;                         // the ways a room's light goes in which people throw shadows
         melonDS::WorldStatus did;
         int zone = 0, part = 0;
         WorldLooks::Kind kind = WorldLooks::Indoors;

@@ -29,9 +29,11 @@ in vec3 vPosition;
 in ivec2 vTexcoord;
 in ivec2 vTexture;
 in float vShades;
+in float vAcross;
 
 uniform vec3 duo_sheet;     // the sheet's corner and side
 uniform vec2 duo_fall;
+uniform vec3 duo_turn;      // from a standing picture's own right to the one it has here
 
 smooth out vec4 fColor;
 smooth out vec2 fTexcoord;
@@ -44,7 +46,8 @@ void main()
     fTexcoord = vec2(vTexcoord) / 16.0;
     fPolygonAttr = ivec3(0, vTexture);
     fTexRect = ivec4(0);
-    vec2 at = (vPosition.xz + vPosition.y * duo_fall - duo_sheet.xy) / duo_sheet.z;
+    vec3 stands = vPosition + vAcross * duo_turn;
+    vec2 at = (stands.xz + stands.y * duo_fall - duo_sheet.xy) / duo_sheet.z;
     gl_Position = vec4(at * 2.0 - 1.0, -vShades / )" DUO_SUN_HEIGHTS R"(, 1.0);
 }
 )";
@@ -98,7 +101,7 @@ void GLSunMap::Build()
 {
     GLuint id = 0;
     if (!OpenGL::CompileVertexFragmentProgram(id, kSunVS, std::string("#version 140") + kRenderFSCommon + kSunFS, "SunMap",
-            {{"vPosition", 0}, {"vTexcoord", 1}, {"vTexture", 2}, {"vShades", 3}}, {{"oColor", 0}, {"oAttr", 1}}))
+            {{"vPosition", 0}, {"vTexcoord", 1}, {"vTexture", 2}, {"vShades", 3}, {"vAcross", 4}}, {{"oColor", 0}, {"oAttr", 1}}))
     {
         Why = "the sun's shadow map doesn't compile (melonDS's log has the compiler's message)";
         return;
@@ -109,6 +112,7 @@ void GLSunMap::Build()
     glUniform1i(glGetUniformLocation(id, "TexPalMem"), 1);
     SheetAt = glGetUniformLocation(id, "duo_sheet");
     Fall = glGetUniformLocation(id, "duo_fall");
+    Turn = glGetUniformLocation(id, "duo_turn");
 
     glGenTextures(1, &Map);
     glBindTexture(GL_TEXTURE_2D, Map);
@@ -146,6 +150,8 @@ void GLSunMap::Build()
     glVertexAttribIPointer(2, 2, GL_INT, sizeof(Corner), (void*)offsetof(Corner, TexParam));
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)offsetof(Corner, Shades));
+    glEnableVertexAttribArray(4);
+    glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(Corner), (void*)offsetof(Corner, Across));
 }
 
 // The square of the sheet that holds all the picture shows.
@@ -172,13 +178,10 @@ GLSunMap::Sheet GLSunMap::Under(const ScenePlaces& view, const float fall[2])
     return s;
 }
 
-void GLSunMap::Draw(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view, const float fall[2],
-                    GLuint textures, GLuint palettes)
+// Ready to draw: the map cleared, the casters handed over, the program in use.
+void GLSunMap::Start(const std::vector<SunCasters::Corner>& casters, GLuint textures, GLuint palettes)
 {
-    At = Under(view, fall);
-
     glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
-    glViewport(0, 0, MapSize, MapSize);
     glDisable(GL_BLEND);
     glDisable(GL_STENCIL_TEST);
     glEnable(GL_DEPTH_TEST);
@@ -187,16 +190,42 @@ void GLSunMap::Draw(const std::vector<SunCasters::Corner>& casters, const SceneP
     glClear(GL_DEPTH_BUFFER_BIT);
 
     glUseProgram(Program);
-    glUniform3f(SheetAt, At.X, At.Z, At.Size);
-    glUniform2f(Fall, fall[0], fall[1]);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, palettes);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, textures);
     glBindVertexArray(Array);
     glBindBuffer(GL_ARRAY_BUFFER, Buffer);
-    glBufferData(GL_ARRAY_BUFFER, casters.size() * sizeof(casters[0]), casters.data(), GL_STREAM_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, casters.size() * sizeof(SunCasters::Corner), casters.data(), GL_STREAM_DRAW);
+}
+
+void GLSunMap::DrawSun(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view, const float fall[2],
+                       GLuint textures, GLuint palettes)
+{
+    At = Under(view, fall);
+    Start(casters, textures, palettes);
+    glViewport(0, 0, MapSize, MapSize);
+    glUniform3f(SheetAt, At.X, At.Z, At.Size);
+    glUniform2f(Fall, fall[0], fall[1]);
+    glUniform3f(Turn, 0, 0, 0);
     glDrawArrays(GL_TRIANGLES, 0, GLsizei(casters.size()));
+}
+
+void GLSunMap::DrawRoom(const std::vector<SunCasters::Corner>& casters, const ScenePlaces& view,
+                        const WorldLook::ShadowSheet* sheets, int count, GLuint textures, GLuint palettes)
+{
+    constexpr int side = MapSize / RoomCells;
+    Start(casters, textures, palettes);
+    for (int i = 0; i < count; i++)
+    {
+        const WorldLook::ShadowSheet& sheet = sheets[i];
+        const WorldVec turn = SunCasters::FacingLight(view.Right, sheet.Fall) - view.Right;
+        glViewport(i % RoomCells * side, i / RoomCells * side, side, side);
+        glUniform3f(SheetAt, sheet.X, sheet.Z, sheet.Size);
+        glUniform2f(Fall, sheet.Fall[0], sheet.Fall[1]);
+        glUniform3f(Turn, turn.x, turn.y, turn.z);
+        glDrawArrays(GL_TRIANGLES, 0, GLsizei(casters.size()));
+    }
 }
 
 }

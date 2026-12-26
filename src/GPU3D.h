@@ -433,7 +433,7 @@ public:
 struct WorldLook
 {
     static constexpr int MaxValues = 24;
-    static constexpr int MaxLights = 8, LightSize = 5;
+    static constexpr int MaxLights = 8, LightSize = 6, MaxSheets = 4;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
     bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
@@ -447,6 +447,16 @@ struct WorldLook
     // The place's own lights (a room's windows): the frontend's part of the shader says what their numbers mean.
     int NumLights = 0;
     float Lights[MaxLights][LightSize][4] {};
+    bool Standing = false;      // the shader is told which pixels are people's (SurfaceKinds::Standing)
+    // What people shade of those lights: one sheet of the shadow map (GPU3D_OpenGL_Sun.h) for each way the
+    // light goes, in the place of the sun's (none are drawn while that is up). Needs GPU3D::IronKeepSent.
+    struct ShadowSheet
+    {
+        float Fall[2];          // as SunFall
+        float X, Z, Size;       // the ground it holds: its north-west corner and its side, world units
+    };
+    int NumSheets = 0;
+    ShadowSheet Sheets[MaxSheets] {};
 };
 
 // ... and what the renderer says back (control state, tests).
@@ -457,7 +467,7 @@ struct WorldStatus
     float CpuMs = -1;           // the processor's time for the sun's shadows and the surface kinds, as GpuMs
     float CpuMostMs = -1;       // ... and the most of any one of those pictures
     float GpuLastMs = -1, CpuLastMs = -1;     // the newest picture's alone, once it is known
-    int Casters = 0;            // the sun's shadows: triangles standing in the light (0: no sun)
+    int Casters = 0;            // triangles standing in the light, the sun's or a room's (0: neither is up)
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     std::string Error;          // why the shader isn't used ("" = fine)

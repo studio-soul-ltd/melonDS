@@ -26,6 +26,8 @@ void main()
 const char* kWorldPrelude = R"(#version 140
 #define DUO_STAGE_WORLD 1
 #define DUO_HOST_MELONDS 1
+#define DUO_SURFACE_STANDING 15     // DuoPixel.surface: a person, a Pokemon (SurfaceKinds::Standing)
+#define DUO_ROOM_CELLS 2            // GLSunMap::RoomCells
 
 smooth in vec2 fUv;
 out vec4 oColor;
@@ -39,8 +41,11 @@ uniform sampler2D DuoGlowTex2;
 uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 
 uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
-uniform vec4 duo_lights[40];        // the place's lights, five each (the frontend's part knows them)
+uniform vec4 duo_lights[48];        // the place's lights, six each (the frontend's part knows them)
 uniform int duo_light_count;
+uniform int duo_room_sheet_count;   // the sheets with people's shadows in those lights (0: there are none)
+uniform vec3 duo_room_sheets[4];    // each one's north-west corner and side
+uniform vec2 duo_room_falls[4];     // ... and as duo_sun_fall
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
 uniform float duo_aspect;           // the picture's shape as the player sees it: width / height
 uniform int duo_wbuffer;
@@ -112,6 +117,25 @@ vec3 duo_normal_at(vec2 uv, float depth)
     vec3 x = abs(e - depth) < abs(w - depth) ? duo_world_at(uv + across, e) - here : here - duo_world_at(uv - across, w);
     vec3 y = abs(s - depth) < abs(n - depth) ? duo_world_at(uv + down, s) - here : here - duo_world_at(uv - down, n);
     return normalize(cross(y, x));
+}
+
+// How much of a room's light on a sheet of the shadow map gets past the people to a place, 0..1. As
+// duo_sunlit, on the sheet's own part of the map; all of it on a sheet that isn't there.
+float duo_room_sunlit(int sheet, vec3 world, float soft, float above)
+{
+    if (sheet < 0 || sheet >= duo_room_sheet_count) return 1.0;
+    const float CELLS = float(DUO_ROOM_CELLS);
+    vec3 where = duo_room_sheets[sheet];
+    vec2 at = (world.xz + world.y * duo_room_falls[sheet] - where.xy) / where.z;
+    vec2 cell = vec2(float(sheet % DUO_ROOM_CELLS), float(sheet / DUO_ROOM_CELLS));
+    vec2 edge = vec2(1.5 / float(textureSize(DuoSunTex, 0).x));
+    float height = 0.5 - (world.y + above) / (2.0 * )" DUO_SUN_HEIGHTS R"(), reach = soft * 16.0 / where.z, lit = 0.0;
+    for (int i = 0; i < 9; i++)
+    {
+        vec2 tap = (at + (vec2(float(i % 3), float(i / 3)) - 1.0) * reach + cell) / CELLS;
+        lit += texture(DuoSunTex, vec3(clamp(tap, cell / CELLS + edge, (cell + 1.0) / CELLS - edge), height));
+    }
+    return lit / 9.0;
 }
 
 // How much of the sunlight reaches a place, 0..1, looked up over a square `soft` tiles to each side

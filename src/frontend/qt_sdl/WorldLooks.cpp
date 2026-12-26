@@ -131,6 +131,7 @@ const std::vector<Param>& Params()
         {"room", "slant",       20, 3, 1, {1}},         // how far into the room it goes, a unit down
         {"room", "south",       21, 0, 1, {0}},         // ... and towards the camera
         {"room", "streaks",     21, 1, 1, {0}},         // the threads in a beam, brighter and darker by so much, 0..1
+        {"room", "shadow",      22, 0, 1, {0}},         // ... and how much of it a person in its way keeps from the floor, 0..1
         {"room", "drift",       21, 2, 1, {0.05f}, true},   // how fast those change
     };
     return params;
