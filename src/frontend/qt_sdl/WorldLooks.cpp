@@ -143,6 +143,10 @@ const std::vector<Param>& Params()
         {"room", "south",       21, 0, 1, {0}, false, WindowLight},         // ... and towards the camera
         {"room", "streaks",     21, 1, 1, {0}, false, WindowLight},         // the threads in a beam, brighter and darker by so much, 0..1
         {"room", "shadow",      22, 0, 1, {0}, false, PeopleShadows},         // ... and how much of it a person in its way keeps from the floor, 0..1
+        {"room", "bloom",       22, 1, 1, {0}, false, WindowLight},         // the glow round its panes, times glow.amount
+        {"room", "spill",       22, 2, 1, {0}, false, WindowLight},         // the daylight round where it falls: how much brighter
+        {"room", "reach",       22, 3, 1, {4}, false, WindowLight},         // ... to how many tiles away
+        {"room", "shaft",       14, 3, 1, {4}, false, WindowLight},         // how wide a shaft of a beam is, tiles
         {"room", "drift",       21, 2, 1, {0.05f}, true, WindowLight},   // how fast those change
     };
     return params;
@@ -227,7 +231,7 @@ void Ease(Values& shown, const Values& wanted, float by)
 bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
 bool Lit(const Values& v)
 {
-    for (const char* key : {"pool", "beam", "dust", "glass"}) if (Get(v, "room", key) > 0) return true;
+    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill"}) if (Get(v, "room", key) > 0) return true;
     return false;
 }
 bool Moves(const Values& v)

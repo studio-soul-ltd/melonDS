@@ -296,7 +296,7 @@ void places()
     Values glowing = Neutral();
     glowing[Of("glow", "amount").slot][Of("glow", "amount").at] = 0.1f;
     check(Glows(glowing) && !Glows(Neutral()), "a look with a glow says so, the neutral one not");
-    for (const char* key : {"pool", "beam", "dust", "glass"})
+    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill"})
     {
         Values lit = Neutral();
         lit[Of("room", key).slot][Of("room", key).at] = 0.1f;
