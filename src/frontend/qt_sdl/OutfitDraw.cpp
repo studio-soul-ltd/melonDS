@@ -205,7 +205,8 @@ std::vector<OutfitDraw::Placed> OutfitDraw::place(const PokeSprite::Pose& pose, 
         const DuoWorn& worn = outfit.worn[slot];
         const DuoOutfitPlace& moved = side.back ? worn.back : worn.front;
         const Prop* p = worn.on && !moved.hidden ? prop(worn.prop) : nullptr;
-        const int fits = p ? flags[size_t(worn.prop)] : 0;
+        if (!p) continue;
+        const int fits = flags[size_t(worn.prop)];
         const auto point = PointFor(slot, fits);
         const auto to = point ? axes(*point) : std::nullopt;
         if (!to) continue;

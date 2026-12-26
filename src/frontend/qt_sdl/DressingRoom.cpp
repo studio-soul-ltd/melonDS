@@ -89,8 +89,6 @@ void GiveBack(NDS* nds, const DressingRoom::Whereabouts& where, u32 party, Wardr
 }
 }  // namespace
 
-DressingRoom::~DressingRoom() = default;
-
 Answer DressingRoom::open(NDS* nds, const DuoMon& mon, const Whereabouts& where)
 {
     close();

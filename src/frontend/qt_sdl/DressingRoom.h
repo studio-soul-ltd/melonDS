@@ -79,11 +79,6 @@ public:
         std::vector<Prop> props;     // those the player owns, by id
     };
 
-    DressingRoom() = default;
-    ~DressingRoom();
-    DressingRoom(const DressingRoom&) = delete;
-    DressingRoom& operator=(const DressingRoom&) = delete;
-
     // The room for one Pokemon, wherever it is kept. First what happened since the last visit is
     // settled: evolved ones have their props on the new body, and those of Pokemon that are gone are the player's
     // again. Outside battle only. Done, Busy or NoWardrobe (an Egg opens it: `view` says so).
