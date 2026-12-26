@@ -367,6 +367,9 @@ void names()
               && AsRead(d.at(Controller, Toggle), stranger) == None, "... no Home, no triggers: those are guesses");
     check(AsRead(ByLayout | Axis | 5 << 24 | 2 << 20 | 3, stranger) == 3, "... only the trigger's half goes");
     check(AsRead(4, PadLayout()) == 4 && AsRead(ByLayout | 5, PadLayout()) == (ByLayout | 5) && AsRead(None, stranger) == None, "no controller, or nothing: as it is");
+    check(AsPlayed(4, xbox) == 4 && AsPlayed(ByLayout | 3, xbox) == (ByLayout | 3) && AsPlayed(4, PadLayout()) == 4, "played on a known one: the file's code");
+    for (int i = 0; i < Actions; i++)
+        check(AsPlayed(d.at(Controller, i), stranger) == AsRead(d.at(Controller, i), stranger), std::string("played on a stranger: as the page says: ") + Info(i).config);
     Bindings on = d;
     for (int& code : on.codes[Controller]) code = AsRead(code, stranger);
     const Plan p = on.plan(Controller, B, 0);

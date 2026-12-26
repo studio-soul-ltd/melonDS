@@ -164,12 +164,16 @@ struct PadLayout
     PadLayout();                               // (knows nothing)
 };
 int ToLayout(int code, const PadLayout& layout);   // `code` by layout; as it was when a part isn't known
-// What a code of the settings file is on this controller: the one answer for what plays, the page's
-// names and "who has this button" (two codes are the same button only in the same numbers). Known:
+// What a code of the settings file is on this controller: the one answer for the page, the names on
+// every screen and "who has this button" (two codes are the same button only in the same numbers). Known:
 // by layout. Unknown: the controller's own numbers, a code by layout read as one of them, which for
 // many is the same button; but no Home and no triggers, where it often isn't (5 is a shoulder button
 // there, 4 and 5 can be a stick, which would pause the game or speed it up). No controller: as it is.
 int AsRead(int code, const PadLayout& layout);
+// ... and what is asked of the controller while playing: the same button. On a known one the file's own
+// code, for what a layout can't say: SDL doesn't tell that an axis is turned round or half of one, so a
+// stick of an older file could go the wrong way by layout
+int AsPlayed(int code, const PadLayout& layout);
 
 // --- the bindings -------------------------------------------------------------------------------
 

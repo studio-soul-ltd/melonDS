@@ -464,7 +464,8 @@ private:
     // Duotone: every action's key and controller button (KeyBindings.h: the DS buttons, then the
     // hotkeys). The keys: GUI thread; the controller's: joyMutex
     KeyBindings::Codes keyCodes, joyCodes;
-    KeyBindings::Codes joyStored;                      // the settings file's; joyCodes: as this controller reads them
+    // joyCodes is what plays on this controller (KeyBindings::AsPlayed); the settings file's; what the names go by (AsRead)
+    KeyBindings::Codes joyStored, joyRead;
     PadFacts padNow;                                   // (joyMutex) the controller in use
     void padChanged();                                 // (joyMutex held) another controller, none, or other bindings
     PadFacts readPadFacts();                           // (joyMutex held)

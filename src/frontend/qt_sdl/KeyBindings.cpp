@@ -345,6 +345,8 @@ int AsRead(int code, const PadLayout& layout)
     return own == None ? None : own & ~ByLayout;
 }
 
+int AsPlayed(int code, const PadLayout& layout) { return layout.pad == PadLayout::Unknown ? AsRead(code, layout) : code; }
+
 // --- the bindings -------------------------------------------------------------------------------
 
 Bindings Bindings::Defaults()
