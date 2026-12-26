@@ -37,8 +37,8 @@
 #include "AppScreen.h"
 #include "KeyBindings.h"
 #include "MenuPad.h"
-#include "PadPictures.h"
 #include "MenuScreens.h"
+#include "PadPictures.h"
 
 class KeyBindingsPage : public AppScreen
 {
