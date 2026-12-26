@@ -69,7 +69,7 @@ void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
     {
         GameData::SpriteForms(sprites);
         seen = {};
-        trainers.clear();
+        members.clear();
     }
     battle = battleLoaded;
     playerState = ps;
@@ -81,6 +81,7 @@ void BattleOutfits::Collect(const GPU3D& gpu3d)
     shown.clear();
     if (!battle || !Room(nds->GPU)) return;
     PaletteUsed = 0;
+    ids = {};
     pictures++;
     for (const BattleSprites::Sprite& sprite : BattleSprites::Read(nds)) dress(gpu3d, sprite);
     for (const Shown& s : shown) Quads.insert(Quads.end(), s.quads.begin(), s.quads.end());
@@ -125,7 +126,7 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
         for (u16& c : colours) c = Faded(c, sprite.fadeTo, sprite.fade);
         const u32 palette = addPalette(colours.data(), colours.size());
         return OutfitPolygons::Picture{palette ? param : 0, palette};
-    }, now.quads);
+    }, ids, now.quads);
 
     if (found.shadow.like)
     {
@@ -145,22 +146,25 @@ std::optional<DuoOutfit> BattleOutfits::outfitOf(u32 pid, const PokeSprite::Whic
     const u32 party = GameRam::Party(nds, playerState);
     if (!party) return std::nullopt;
     const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
+    const Member* wearer = nullptr;
     for (u32 i = 0; i < count; i++)
     {
         const u32 record = party + GameRam::PartyRecords + GameRam::RecordBytes * i;
         if (Rd32(nds, record) != pid) continue;
-        // The PID is never encrypted; the trainer is, and can't be read while the game has the record
+        // The PID is never encrypted; the rest is, and can't be read while the game has the record
         // open (a frame may end just then): so it is read once.
-        auto trainer = trainers.find(pid);
-        if (trainer == trainers.end())
+        auto member = members.find({pid, i});
+        if (member == members.end())
         {
             DuoMon mon;
             if (!GameData::Record(nds, record, mon)) return std::nullopt;
-            trainer = trainers.emplace(pid, u32(mon.tid) | u32(mon.sid) << 16).first;
+            member = members.emplace(std::pair{pid, i}, Member{mon.species, u32(mon.tid) | u32(mon.sid) << 16}).first;
         }
-        return Wardrobe::Of(nds, DuoOutfitWho{pid, trainer->second, u16(which.species), u8(which.form)});
+        // (none of the sprite's species: a Transform or an Illusion, the first one's)
+        if (!wearer || (wearer->species != which.species && member->second.species == which.species)) wearer = &member->second;
     }
-    return std::nullopt;
+    if (!wearer) return std::nullopt;
+    return Wardrobe::Of(nds, DuoOutfitWho{pid, wearer->trainer, u16(which.species), u8(which.form)});
 }
 
 int BattleOutfits::flipFrame(int slot)

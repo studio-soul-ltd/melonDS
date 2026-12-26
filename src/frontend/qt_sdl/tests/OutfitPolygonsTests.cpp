@@ -7,6 +7,7 @@
 */
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <deque>
 
 #include "OutfitPolygons.h"
@@ -110,7 +111,8 @@ void ThePlace(double right, const char* what)
     picture.add(Head, 52, 40, 7000, 0x001F00C0, Palette, right);
     const auto sprite = picture.find(Cells);
     std::vector<AddedQuad> quads;
-    OutfitPolygons::Dress(sprite.body, {Prop(0, -30, -26, OutfitDraw::Over)}, AnyPicture, quads);
+    OutfitPolygons::Ids ids;
+    OutfitPolygons::Dress(sprite.body, {Prop(0, -30, -26, OutfitDraw::Over)}, AnyPicture, ids, quads);
     // (the prop's corner is at (-30, -26) from the head's middle, which is at (52, 40))
     Check(quads.size() == 1 && Near(quads[0].Corners[0], 22, 14) && Near(quads[0].Corners[1], 22, 20)
           && Near(quads[0].Corners[2], 32, 20) && Near(quads[0].Corners[3], 32, 14), what);
@@ -125,8 +127,9 @@ void TheSamePictureTwice()
     picture.add(Head, 52, 40, 7000);
     const auto sprite = picture.find({{moved}, {Head}});
     std::vector<AddedQuad> quads;
+    OutfitPolygons::Ids ids;
     if (sprite.body.pose.parts.size() == 2)
-        OutfitPolygons::Dress(sprite.body, {Prop(0, 7, 0, OutfitDraw::Over), Prop(1, 0, 0, OutfitDraw::Over)}, AnyPicture, quads);
+        OutfitPolygons::Dress(sprite.body, {Prop(0, 7, 0, OutfitDraw::Over), Prop(1, 0, 0, OutfitDraw::Over)}, AnyPicture, ids, quads);
     Check(quads.size() == 2 && quads[0].Corners[0].Position[0] == quads[1].Corners[0].Position[0]
           && quads[0].Corners[0].Position[1] == quads[1].Corners[0].Position[1],
           "two cells with one picture: a part each, the same pixel of it at the same place");
@@ -141,7 +144,8 @@ void TheOrder()
         picture.add(Body, 50, 60, 9000, attr);
         picture.add(Head, 52, 40, 7000, otherAttr);
         std::vector<AddedQuad> quads;
-        OutfitPolygons::Dress(picture.find(Cells).body, worn, AnyPicture, quads);
+        OutfitPolygons::Ids ids;
+        OutfitPolygons::Dress(picture.find(Cells).body, worn, AnyPicture, ids, quads);
         return quads;
     };
     auto quads = dressed(0x001F00C0, 0x001F00C0);
@@ -156,12 +160,31 @@ void TheOrder()
           "see-through with one ID for all: the nearest is sent first");
 }
 
+void TwoSeeThrough()
+{
+    // two sprites of one picture, both fading: as in a double, over each other
+    std::vector<AddedQuad> quads;
+    OutfitPolygons::Ids ids;
+    for (const double x : {50.0, 60.0})
+    {
+        Picture picture;
+        picture.add(Body, x, 60, 9000, 0x001000C0).Viewport[4] = 200;
+        picture.add(Head, x + 2, 40, 7000, 0x011000C0).Viewport[4] = 200;
+        OutfitPolygons::Dress(picture.find(Cells).body, {Prop(0, 0, 0, OutfitDraw::Behind), Prop(0, 0, 0, OutfitDraw::Over)}, AnyPicture, ids, quads);
+    }
+    std::set<u32> used;
+    for (const AddedQuad& quad : quads) used.insert(quad.Attr >> 24 & 63);
+    Check(quads.size() == 4 && used.size() == 4 && *used.rbegin() == 62 && *used.begin() > 1, "two see-through sprites: no ID twice, none of the parts' or the speech bubbles'");
+    Check(quads[0].Viewport[4] == 200, "a prop goes by its sprite's viewport");
+}
+
 void NoRoom()
 {
     Picture picture;
     picture.add(Head, 52, 40, 7000);
     std::vector<AddedQuad> quads;
-    OutfitPolygons::Dress(picture.find(Cells).body, {Prop(0, 0, 0, OutfitDraw::Over)}, [](const auto&) { return OutfitPolygons::Picture(); }, quads);
+    OutfitPolygons::Ids ids;
+    OutfitPolygons::Dress(picture.find(Cells).body, {Prop(0, 0, 0, OutfitDraw::Over)}, [](const auto&) { return OutfitPolygons::Picture(); }, ids, quads);
     Check(quads.empty(), "a prop without room for its picture is left out");
 }
 }  // namespace
@@ -173,6 +196,7 @@ int main()
     ThePlace(0.4, "and where they would be when the picture's edge cuts the cell");
     TheSamePictureTwice();
     TheOrder();
+    TwoSeeThrough();
     NoRoom();
     std::printf("%d failed\n", failed);
     return failed;

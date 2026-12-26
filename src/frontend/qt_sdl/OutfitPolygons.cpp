@@ -16,7 +16,6 @@ const double TexelUnit = 16;            // texture coordinates are in 1/16 texel
 const s32 DepthStep = 0x200;            // the finest the DS's Z-buffer tells apart
 const s32 Farthest = 0xFFFFFF;
 const u32 IdShift = 24, IdMask = 0x3Fu << IdShift;
-const u32 LastFreeId = 62;              // the parts count theirs up from 0; 63 is the speech bubbles'
 
 u32 AlphaOf(const Polygon& p) { return p.Attr >> 16 & 0x1F; }
 
@@ -133,7 +132,7 @@ OutfitPolygons::Sprite OutfitPolygons::Find(const Polygon* const* picture, u32 c
     return {PartsOf(std::move(body), cells), PartsOf(std::move(shadow), cells)};
 }
 
-void OutfitPolygons::Dress(const Parts& parts, const std::vector<OutfitDraw::Placed>& placed, const PictureOf& pictureOf,
+void OutfitPolygons::Dress(const Parts& parts, const std::vector<OutfitDraw::Placed>& placed, const PictureOf& pictureOf, Ids& ids,
                            std::vector<AddedQuad>& quads)
 {
     const size_t had = quads.size();
@@ -150,7 +149,7 @@ void OutfitPolygons::Dress(const Parts& parts, const std::vector<OutfitDraw::Pla
         // with an ID no part has. See-through and drawn once: the nearest first.
         const bool early = isBehind == (parts.blended || !parts.like->Translucent);
         quad.Before = early ? parts.first : parts.last + 1;
-        if (parts.blended) quad.Attr = (quad.Attr & ~IdMask) | (LastFreeId - u32(i)) << IdShift;
+        if (parts.blended) quad.Attr = (quad.Attr & ~IdMask) | ids.next-- << IdShift;
         quads.push_back(quad);
     }
     // (drawn once, two props over each other: the nearer first too)

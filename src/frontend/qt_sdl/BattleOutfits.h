@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "AddedPolygons.h"
 #include "BattleSprites.h"
@@ -45,8 +46,12 @@ private:
     struct Shown { BattleSprites::Sprite sprite; PokeSprite::Which which; int flipFrame = 0; std::vector<OutfitDraw::Placed> placed; std::vector<melonDS::AddedQuad> quads; };
     static constexpr melonDS::u32 PictureSide = 64, PictureBytes = PictureSide * PictureSide, PaletteSize = 512;
 
+    // A party Pokemon's species and trainer (tid | sid << 16).
+    struct Member { int species = 0; melonDS::u32 trainer = 0; };
+
     void dress(const melonDS::GPU3D& gpu3d, const BattleSprites::Sprite& sprite);
-    // What our party's Pokemon with this PID wears (none: nothing, or it isn't ours).
+    // What our party's Pokemon with this PID wears (none: nothing, or it isn't ours). Of several with it,
+    // the one of the sprite's species.
     std::optional<DuoOutfit> outfitOf(melonDS::u32 pid, const PokeSprite::Which& which);
     int flipFrame(int slot);
     // The picture's place in texture memory (-1: too big, or no room).
@@ -62,7 +67,8 @@ private:
     OutfitDraw outfits;
     std::array<Kept, TextureBytes / PictureBytes> kept;
     std::array<Seen, 14> seen;
-    std::map<melonDS::u32, melonDS::u32> trainers;      // by PID, this battle's
+    std::map<std::pair<melonDS::u32, melonDS::u32>, Member> members;    // by PID and place in the party, this battle's
+    OutfitPolygons::Ids ids;        // this picture's
     melonDS::u32 pictures = 0;      // the game's pictures so far (Kept::used)
     std::vector<Shown> shown;
 };
