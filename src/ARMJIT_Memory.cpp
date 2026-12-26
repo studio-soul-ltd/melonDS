@@ -207,17 +207,15 @@ void ARMJIT_Memory::SigsegvHandler(int sig, siginfo_t* info, void* rawContext)
         // We are not interested in other signals - handle it as usual.
         return;
     }
-    if (info->si_code != SEGV_MAPERR && info->si_code != SEGV_ACCERR)
-    {
-        // Huh? Return.
-        return;
-    }
 
     ucontext_t* context = (ucontext_t*)rawContext;
 
-    // Duotone: Current is each thread's own, and null on one that runs no game (the GUI's, a driver's):
-    // read there it faulted again in here, and the app ended or hung with no crash report
-    if (melonDS::NDS* nds = melonDS::NDS::Current)
+    // Duotone: anything but a page fault on a game's own thread goes to the old handler, the crash
+    // report's. Current is each thread's own, and null on one that runs no game (the GUI's, a
+    // driver's): read there it faulted again in here. Returning on another si_code (as before) ran
+    // the bad instruction again for ever. Either way the app ended or hung with no crash report
+    const bool pageFault = info->si_code == SEGV_MAPERR || info->si_code == SEGV_ACCERR;
+    if (melonDS::NDS* nds = pageFault ? melonDS::NDS::Current : nullptr)
     {
         FaultDescription desc {};
         u8* curArea = (u8*)(nds->CurCPU == 0 ? nds->JIT.Memory.FastMem9Start : nds->JIT.Memory.FastMem7Start);

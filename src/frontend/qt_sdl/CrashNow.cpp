@@ -47,9 +47,13 @@ int fillStack(int depth)
 
 std::string Check(const std::string& kind)
 {
+    std::string known;
     for (const char* k : Kinds)
+    {
         if (kind == k) return "";
-    return "unknown kind '" + kind + "' (segv, gui-segv, emu-overflow, abort, emu-freeze, gui-freeze, game-freeze, game-crash, exit)";
+        known += (known.empty() ? "" : ", ") + std::string(k);
+    }
+    return "unknown kind '" + kind + "' (" + known + ")";
 }
 
 void Queue(const std::string& kind)
