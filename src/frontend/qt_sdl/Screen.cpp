@@ -729,6 +729,11 @@ bool ScreenPanel::event(QEvent* event)
         mainWindow->onFocusIn();
     else if (event->type() == QEvent::FocusOut)
         mainWindow->onFocusOut();
+    else if (event->type() == QEvent::KeyPress && IsTab(event))
+    {
+        event->ignore();   // Duotone: on to the window, as every key (MainWindow::event), not Qt's step to the next widget
+        return false;
+    }
 
     return QWidget::event(event);
 }

@@ -1059,12 +1059,25 @@ void MainWindow::drawScreenGL()
     return glpanel->drawScreenGL();
 }
 
+bool IsTab(const QEvent* key)
+{
+    const int k = static_cast<const QKeyEvent*>(key)->key();
+    return k == Qt::Key_Tab || k == Qt::Key_Backtab;
+}
+
 // Duotone: a menu's shortcut takes its key before keyPressEvent: heard here, so the Ctrl of Ctrl+O isn't
 // a tap on Ctrl (KeyboardInput.h)
 bool MainWindow::event(QEvent* event)
 {
     if (event->type() == QEvent::ShortcutOverride && emuInstance)
         if (auto* key = static_cast<QKeyEvent*>(event); !key->isAutoRepeat()) emuInstance->onKeyHeard(key);
+    // (Tab is the player's, fast forward by default. Qt takes it to give the next widget the focus: with nothing
+    // focused, as in a window that was never in front, the first one never came to keyPressEvent)
+    if (event->type() == QEvent::KeyPress && emuInstance && IsTab(event))
+    {
+        keyPressEvent(static_cast<QKeyEvent*>(event));
+        return true;
+    }
     return QMainWindow::event(event);
 }
 
