@@ -19,6 +19,7 @@ set(SOURCES_QT_SDL
     BattleSprites.cpp
     BattleOutfits.cpp
     Wardrobe.cpp
+    DressingRoom.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
     CharacterPicker.cpp
@@ -27,8 +28,10 @@ set(SOURCES_QT_SDL
     PocketWarnings.cpp
     PocketCard.cpp
     RunCard.cpp
+    FollowerCard.cpp
     RunLink.cpp
     RiftLink.cpp
+    FollowerLink.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp

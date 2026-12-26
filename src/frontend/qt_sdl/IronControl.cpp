@@ -1780,12 +1780,32 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             inst->appShell.riftDay(day < 0 ? std::nullopt : std::optional<u32>(u32(day)));
             req->reply.set_value(answer({}));
         }
+        // tests: the follower Pokemon runs off now, to a find if it has one (FollowerLink::comeNow), and the player is there at once:
+        // {"only": true} = it only runs off (Duotone's docs/FOLLOWERS_PLAN.md "Built: the finds"). What came of it: state.follower_finds
+        else if (cmd == "follower_find")
+        {
+            inst->appShell.followerFind(c["only"].toBool());
+            req->reply.set_value(answer({}));
+        }
         // tests: a Pokemon of the party dressed, or undressed with nothing worn (Wardrobe.h):
-        // {"place": 0-5, "worn": [{"slot", "prop", "front": [x, y, hidden], "back": [...]}]}. Writes to the save.
+        // {"place": 0-5, "worn": [{"slot", "prop", "front": [x, y, hidden, tilt], "back": [...]}]}. Writes to the save.
         else if (cmd == "outfit")
         {
             const QString err = qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty() ? "outfit: test windows only (IRON_CONFIG_DIR)" : Wardrobe::DressTest(nds, c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        // tests: more of a prop for the player (Wardrobe::GiveTest): {"prop": id, "count": N}. Writes to the save.
+        else if (cmd == "props_give")
+        {
+            const QString err = qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty() ? "props_give: test windows only (IRON_CONFIG_DIR)" : Wardrobe::GiveTest(nds, c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
+        // tests: the dressing room without its screen (DressingRoom::test): {"act": "open" | "view" | "put_on" ...}.
+        // Writes to the save.
+        else if (cmd == "dressing")
+        {
+            if (qEnvironmentVariable("IRON_CONFIG_DIR").isEmpty()) req->reply.set_value(failure("dressing: test windows only (IRON_CONFIG_DIR)"));
+            else req->reply.set_value(answer(inst->appShell.dressingTest(nds, c)));
         }
         // tests: a find handed to the game's run loot as a run battle's would be (RunLink::addTestFind):
         // {"kind": "material" | "item", "id": N, "count": N} (Duotone's docs/DUNGEON_REVAMP.md "Built: run-loot")
