@@ -12,7 +12,8 @@
       - None (-1): nothing, on purpose. An action the file has no line for was never set, and gets
         its default (FillUnset).
       - the keyboard: a Qt key code; Right on a right-hand Shift / Ctrl / Alt, Qt's KeypadModifier
-        on a key of the number pad.
+        on a key of the number pad. A hotkey can be a key with others held (Ctrl+F, Qt's modifiers
+        on it): melonDS's own input settings write those, our page never does.
       - a controller: a button in the low 16 bits (NoButton: none; Hat: a hat's direction, 0-15 the
         hat << 4 | 1 up, 2 right, 4 down, 8 left) and / or a stick or trigger (Axis | its number
         << 24 | 0 up to positive, 1 negative, 2 a trigger << 20): melonDS's own codes, numbers as
@@ -137,7 +138,7 @@ struct PadFacts
     bool operator!=(const PadFacts& o) const { return there != o.there || id != o.id || style != o.style || known != o.known || name != o.name || buttons != o.buttons; }
 };
 
-QString KeyName(int code, System system = ThisSystem);   // "Tab", "Shift", "Right Shift", "Numpad 4"; None: ""
+QString KeyName(int code, System system = ThisSystem);   // "Tab", "Shift", "Right Shift", "Numpad 4", "Ctrl+F"; None: ""
 QString PadName(int code, PadStyle style);     // "ZR", "D-pad / stick up"; raw: "Button 5"
 QString Name(Device device, int code, PadStyle style);
 // The pictures of a controller's code (PadPictures.h: "a", "l2", "stick"): none for one without
@@ -149,6 +150,7 @@ int Shared(Device device, int code, int other);   // the part of `code` that `ot
 // the key alone, whatever is held with it
 int KeyCode(int qtKey, int modifiers, bool right);
 bool IsModifier(int code);                     // a Shift, Ctrl, Alt ... alone
+int HeldWith(int code);                        // the modifiers a combination wants held (Ctrl+F: Qt's Ctrl); 0: a key alone
 
 // --- a controller's own numbers -----------------------------------------------------------------
 

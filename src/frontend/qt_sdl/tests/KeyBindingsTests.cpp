@@ -315,6 +315,14 @@ void names()
     same(KeyName(Qt::Key_Left | int(Qt::KeypadModifier)), "Left arrow", "a Mac's arrow");
     same(KeyName(Qt::Key_Backspace), "Backspace", "Backspace");
     same(KeyName(None), "", "nothing");
+    const int ctrlF = Qt::Key_F | int(Qt::ControlModifier), all = ctrlF | int(Qt::ShiftModifier) | int(Qt::AltModifier) | int(Qt::MetaModifier);
+    same(KeyName(ctrlF, System::Windows), "Ctrl+F", "a combination");
+    same(KeyName(ctrlF, System::Mac), "Command+F", "... on a Mac");
+    same(KeyName(Qt::Key_F | int(Qt::MetaModifier), System::Mac), "Control+F", "... with its Control");
+    same(KeyName(all, System::Linux), "Ctrl+Super+Alt+Shift+F", "... with all of them");
+    same(KeyName(Qt::Key_4 | int(Qt::KeypadModifier) | int(Qt::ShiftModifier)), "Shift+Numpad 4", "... on the number pad");
+    check(HeldWith(ctrlF) == int(Qt::ControlModifier) && !HeldWith(Qt::Key_F) && !HeldWith(Qt::Key_4 | int(Qt::KeypadModifier)) && !HeldWith(None)
+              && !HeldWith(Qt::Key_Control | int(Qt::ControlModifier)) && !HeldWith(int(Qt::Key_Shift) | Right), "what is a combination");
     same(PadName(ByLayout | 6, PadStyle::Nintendo), "Plus", "+");
     same(PadName(ByLayout | 6, PadStyle::Xbox), "Menu", "Menu");
     same(PadName(ByLayout | 0, PadStyle::PlayStation), "Cross", "Cross");
@@ -361,6 +369,18 @@ void binding()
     check(!p.take && !p.swap, "nothing to swap for B's key: refused");
     p = b.plan(Keyboard, Hold, Qt::Key_Q);
     check(p.take && !p.swap, "nothing to swap for L's key: taken");
+
+    // a combination (melonDS's own input settings) is no key a DS button can be on
+    s = b;
+    s.codes[Keyboard][Hold] = Qt::Key_F | int(Qt::ControlModifier);
+    p = s.plan(Keyboard, Hold, Qt::Key_K);
+    check(!p.swap && !p.take, "Ctrl+F isn't given to B for its key: refused");
+    p = s.plan(Keyboard, Hold, Qt::Key_Q);
+    check(!p.swap && p.take, "nor to L: taken");
+    p = s.plan(Keyboard, Hold, Qt::Key_Space);
+    check(p.swap, "another hotkey can have it");
+    s.swap(Keyboard, Hold, p);
+    check(s.at(Keyboard, Toggle) == (Qt::Key_F | int(Qt::ControlModifier)) && s.at(Keyboard, Hold) == Qt::Key_Space, "... and does");
 
     // no X (an old file can have none): the Menu's own key is the way in, and stays
     Bindings noX = b;
