@@ -187,6 +187,13 @@ PocketWarnings::Goes PocketKeeper::whereNow(NDS* nds) const
     return PocketWarnings::GoesFrom(duo_pocket_where_now(handle, &mem));
 }
 
+void PocketKeeper::giveBackProps(NDS* nds, u8* wardrobe, size_t len, u32 party, bool on) const
+{
+    if (!handle || !nds) return;
+    const DuoGameMemory mem = IronEngine::LinkMemory(nds);
+    duo_dressing_give_back(wardrobe, len, &mem, party, handle, on);
+}
+
 QJsonObject PocketKeeper::pcHead(NDS* nds) const
 {
     if (!handle || !nds) return {};
