@@ -42,6 +42,7 @@
 #include "TeamPreview.h"
 #include "AffixScreens.h"
 #include "BattleOutfits.h"
+#include "DressingRoom.h"
 #include "CaughtScreen.h"
 #include "BiancaLesson.h"
 #include "NewGameSetup.h"
@@ -391,6 +392,10 @@ private:
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     RomBattleOutfits battleOutfits;      // what our Pokemon wear in battle (BattleOutfits.h)
+    EvolvedOutfits evolvedOutfits;       // ... and after they evolve (DressingRoom.h)
+#ifndef IRON_RELEASE
+    DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
+#endif
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
@@ -455,6 +460,10 @@ public:
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
     // tests (control port run_find, developer builds): a find for the run loot (RunLink::addTestFind)
     void runFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count) { std::lock_guard<ShellMutex> lock(mutex); runs.addTestFind(kind, id, count); }
+#ifndef IRON_RELEASE
+    // tests (control port dressing): the dressing room without its screen (DressingRoom::test)
+    QJsonObject dressingTest(melonDS::NDS* nds, const QJsonObject& command);
+#endif
     QJsonObject caughtState() { std::lock_guard<ShellMutex> lock(mutex); return caught.state(); }   // control state.caught
     QJsonObject cutsceneState() { std::lock_guard<ShellMutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
     // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())

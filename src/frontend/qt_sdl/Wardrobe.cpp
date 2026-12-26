@@ -4,11 +4,9 @@
 #include "Wardrobe.h"
 
 #include <algorithm>
-#include <array>
 
 #include "DsRam.h"
 #include "GameData.h"
-#include "IRONSAVE_reader.h"
 #include "MovesRom.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -20,59 +18,72 @@ using namespace melonDS;
 namespace
 {
 namespace Save = IronMailbox::Save;
-using Bytes = std::array<u8, Save::WardrobeRecord::Size>;
+// before a record's data: u16 id, u16 version, u32 length (save_block.cpp)
+const u32 HeadBytes = 8, HeadVersion = 2, HeadLength = 4;
 
-// The game is reading or writing its save's block. It stands still while this runs (one thread), so
-// the answer holds for the whole of a Dress.
-bool Busy(NDS* nds)
+// The wardrobe's address (0 = none we can read: outfits off in this ROM, an older ROM's record, or no save loaded yet)
+u32 Address(NDS* nds)
+{
+    const u32 box = NewGameSetup::SaveMailbox(nds);
+    const u32 at = box ? Rd32(nds, box + Save::OffWardrobe) : 0;
+    if (!InMainRam(at) || !InMainRam(at + Save::WardrobeRecord::Size - 1)) return 0;
+    const u32 head = at - HeadBytes;
+    return Rd16(nds, head + HeadVersion) >= Save::WardrobeRecordVersion && Rd32(nds, head + HeadLength) >= Save::WardrobeRecord::Size ? at : 0;
+}
+}  // namespace
+
+bool Wardrobe::Busy(NDS* nds)
 {
     const u32 box = NewGameSetup::SaveMailbox(nds);
     return box && Rd32(nds, box + Save::OffBusy);
 }
 
-// The wardrobe's address (0 = none: outfits off in this ROM, or no save loaded yet)
-u32 Address(NDS* nds)
+std::optional<Wardrobe::Bytes> Wardrobe::Read(NDS* nds)
 {
-    const u32 box = NewGameSetup::SaveMailbox(nds);
-    const u32 at = box ? Rd32(nds, box + Save::OffWardrobe) : 0;
-    return InMainRam(at) && InMainRam(at + Save::WardrobeRecord::Size - 1) ? at : 0;
-}
-
-Bytes Read(NDS* nds, u32 at)
-{
+    const u32 at = Address(nds);
+    if (!at) return std::nullopt;
     Bytes bytes;
     for (u32 i = 0; i < bytes.size(); i++) bytes[i] = Rd8(nds, at + i);
     return bytes;
 }
-}  // namespace
+
+bool Wardrobe::Edit(NDS* nds, const std::function<void(Bytes&)>& change)
+{
+    // (the game stands still while this runs, one thread: the answer holds until the bytes are written)
+    const std::optional<Bytes> before = Busy(nds) ? std::nullopt : Read(nds);
+    if (!before) return false;
+    Bytes bytes = *before;
+    change(bytes);
+    const u32 at = Address(nds);
+    for (u32 i = 0; i < bytes.size(); i++) if (bytes[i] != (*before)[i]) Wr8(nds, at + i, bytes[i]);
+    return true;
+}
+
+DuoOutfitWho Wardrobe::Who(const DuoMon& mon, int form)
+{
+    return {mon.pid, u32(mon.tid) | u32(mon.sid) << 16, u16(mon.species), u8(form)};
+}
 
 std::optional<DuoOutfit> Wardrobe::Of(NDS* nds, const DuoOutfitWho& who)
 {
-    const u32 at = Address(nds);
-    if (!at) return std::nullopt;
-    const Bytes bytes = Read(nds, at);
+    const std::optional<Bytes> bytes = Read(nds);
     DuoOutfit out;
-    if (duo_outfit_find(bytes.data(), bytes.size(), &who, &out) != 1) return std::nullopt;
+    if (!bytes || duo_outfit_find(bytes->data(), bytes->size(), &who, &out) != 1) return std::nullopt;
     return out;
 }
 
 Wardrobe::Dressed Wardrobe::Dress(NDS* nds, const DuoOutfitWho& who, const DuoOutfit& outfit)
 {
-    const u32 at = Address(nds);
-    if (!at) return Dressed::NoWardrobe;
-    if (Busy(nds)) return Dressed::Busy;
-    const Bytes before = Read(nds, at);
-    Bytes bytes = before;
-    const int done = duo_outfit_put(bytes.data(), bytes.size(), &who, &outfit);
+    int done = DUO_OUTFIT_BAD;
+    if (!Edit(nds, [&](Bytes& bytes) { done = duo_outfit_put(bytes.data(), bytes.size(), &who, &outfit); }))
+        return Busy(nds) ? Dressed::Busy : Dressed::NoWardrobe;
     if (done == DUO_OUTFIT_FULL) return Dressed::Full;
-    if (done != DUO_OUTFIT_DONE) return Dressed::NotAnOutfit;
-    for (u32 i = 0; i < bytes.size(); i++) if (bytes[i] != before[i]) Wr8(nds, at + i, bytes[i]);
-    return Dressed::Done;
+    return done == DUO_OUTFIT_DONE ? Dressed::Done : Dressed::NotAnOutfit;
 }
 
 QJsonArray Wardrobe::ToJson(const DuoOutfit& outfit)
 {
-    auto place = [](const DuoOutfitPlace& p) { return QJsonArray{p.x, p.y, int(p.hidden)}; };
+    auto place = [](const DuoOutfitPlace& p) { return QJsonArray{p.x, p.y, int(p.hidden), p.tilt}; };
     QJsonArray out;
     for (int slot = 0; slot < DUO_OUTFIT_SLOTS; slot++)
         if (const DuoWorn& w = outfit.worn[slot]; w.on)
@@ -87,7 +98,7 @@ static QString Why(Wardrobe::Dressed answer)
     if (answer == Dressed::Busy) return "the game is at its save: ask again";
     if (answer == Dressed::Full) return "the wardrobe is full";
     if (answer == Dressed::NoWardrobe) return "this game has no wardrobe (outfits off, or no save loaded)";
-    if (answer == Dressed::NotAnOutfit) return "not an outfit: a place is at most 63 pixels away";
+    if (answer == Dressed::NotAnOutfit) return "not an outfit: a place is at most 31 pixels away, 3 steps tilted";
     return "";
 }
 
@@ -104,7 +115,8 @@ QString Wardrobe::DressTest(NDS* nds, const QJsonObject& command)
 
     auto place = [](const QJsonValue& v) {
         const QJsonArray a = v.toArray();
-        return DuoOutfitPlace{int8_t(std::clamp(a.at(0).toInt(), -128, 127)), int8_t(std::clamp(a.at(1).toInt(), -128, 127)), uint8_t(a.at(2).toInt() != 0)};
+        const auto small = [&](int i) { return int8_t(std::clamp(a.at(i).toInt(), -128, 127)); };
+        return DuoOutfitPlace{small(0), small(1), uint8_t(a.at(2).toInt() != 0), small(3)};
     };
     DuoOutfit outfit{};
     for (const QJsonValue& v : command["worn"].toArray())
@@ -114,6 +126,35 @@ QString Wardrobe::DressTest(NDS* nds, const QJsonObject& command)
         if (!draw.fits(prop, where)) return QString("prop %1 doesn't go in slot %2").arg(prop).arg(where);
         outfit.worn[where] = DuoWorn{1, uint8_t(prop), place(w["front"]), place(w["back"])};
     }
-    return Why(Dress(nds, DuoOutfitWho{mon.pid, u32(mon.tid) | u32(mon.sid) << 16, u16(mon.species), u8(draw.spriteForm(mon.species, mon.form))}, outfit));
+    const DuoOutfitWho who = Who(mon, draw.spriteForm(mon.species, mon.form));
+    if (const Dressed answer = Dress(nds, who, outfit); answer != Dressed::Done) return Why(answer);
+    // (the player owns whatever is worn, or the collection wouldn't add up)
+    const bool given = Edit(nds, [&](Bytes& bytes) {
+        const DuoOutfit bare{};
+        duo_outfit_put(bytes.data(), bytes.size(), &who, &bare);
+        const DuoDressBody body{who, who.form, 0, nullptr, 0};
+        for (const DuoWorn& w : outfit.worn)
+        {
+            if (!w.on) continue;
+            const auto same = [&](const DuoWorn& other) { return other.on && other.prop == w.prop; };
+            std::array<DuoDressProp, Save::WardrobeRecord::OwnedCount> props{};
+            duo_dressing_props(bytes.data(), bytes.size(), &body, props.data(), props.size());
+            const int needed = int(std::count_if(std::begin(outfit.worn), std::end(outfit.worn), same));
+            if (w.prop < props.size() && props[w.prop].spare < needed)
+                duo_props_give(bytes.data(), bytes.size(), w.prop, needed - props[w.prop].spare);
+        }
+        duo_outfit_put(bytes.data(), bytes.size(), &who, &outfit);
+    });
+    return given ? "" : Why(Dressed::Busy);
+}
+
+QString Wardrobe::GiveTest(NDS* nds, const QJsonObject& command)
+{
+    int given = DUO_OUTFIT_BAD;
+    const bool done = Edit(nds, [&](Bytes& bytes) {
+        given = duo_props_give(bytes.data(), bytes.size(), command["prop"].toInt(-1), command["count"].toInt(1));
+    });
+    if (!done) return Why(Busy(nds) ? Dressed::Busy : Dressed::NoWardrobe);
+    return given > 0 ? "" : "none taken: no such prop, or 99 of it already";
 }
 #endif

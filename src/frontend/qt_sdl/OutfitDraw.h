@@ -33,15 +33,20 @@ public:
     // A prop in one frame: its picture, where it goes (its pixels -> pixels from the feet) and its
     // layer: Behind the sprite, over it, or over the other props too (what a hand holds). part: the one
     // of the pose's parts it is on.
+    // slot: the one it is worn in; axes: its point's own axes -> pixels from the feet (alongAxes).
     enum Layer { Behind, Over, Held };
-    struct Placed { int prop = 0; QImage picture; QTransform at; Layer layer = Over; int part = 0; };
+    struct Placed { int prop = 0; QImage picture; QTransform at; Layer layer = Over; int part = 0, slot = -1; QTransform axes; };
 
     // the ROM in memory (the emulator thread, each frame: it may be reloaded)
     void setRom(const melonDS::u8* rom, melonDS::u32 len);
     // How many props there are (their ids: 0 up to that; 0 = none can be worn).
     int props() const { return propCount; }
     // Whether prop `prop` can go in `slot` (DUO_OUTFIT_*).
-    bool fits(int prop, int slot);
+    bool fits(int prop, int slot) const;
+    // By prop id: the slots it has a place in on this sprite, front or back, bit n = slot n (DuoDressBody::fits).
+    std::vector<melonDS::u8> fitsOn(int species, int form) const;
+    // How far a prop that is dragged by `drag` (pixels of the sprite) moves from its point: what to add to its DuoOutfitPlace.
+    static QPointF alongAxes(const Placed& p, const QPointF& drag);
     // The form whose sprite a Pokemon shows: its own, or 0 when only its colours differ (Deerling's
     // seasons). What the wardrobe and `Side` are asked with.
     int spriteForm(int species, int form) const { return entry(species, form) ? form : 0; }
@@ -54,7 +59,7 @@ public:
 private:
     // A prop's picture cut to its drawn pixels; left, top = its corner from the grip.
     struct View { QImage picture; double left = 0, top = 0; };
-    struct Prop { View front, back; int flags = 0; };
+    struct Prop { View front, back; };
     struct Place { int x = 0, y = 0, turn = 0; };                              // turn: 1/32 of a circle, clockwise
     struct Point { int name = 0, cell = 0; std::vector<Place> places; };      // one place, or one per flipbook picture
 
@@ -67,6 +72,7 @@ private:
     const melonDS::u8* file = nullptr;   // duo/outfits.bin
     melonDS::u32 fileLen = 0;
     int propCount = 0, spriteCount = 0;
+    std::vector<int> flags;              // each prop's, from the game's table (0: not in it)
     std::map<int, Prop> kept;            // the props read so far
 };
 

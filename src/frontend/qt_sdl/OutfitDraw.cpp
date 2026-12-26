@@ -22,6 +22,7 @@ enum PointName { EarRight, EarLeft, Head, Eye, Face, Body, Waist, HandRight, Han
 const char* const PropArchive = "a/0/4/4";
 const int PropTableFile = 101;
 const u32 PropBytes = 12, GripX = 4, GripY = 5, Flags = 6;
+const double DegreesPerTilt = 15;
 enum PropFlag { FitsEar = 0x01, FitsHead = 0x02, FitsEye = 0x04, FitsFace = 0x08, FitsBody = 0x10, FitsWaist = 0x20,
                 FitsHand = 0x40, GoesBehind = 0x80, Mirrored = 0x200 };
 
@@ -84,6 +85,7 @@ void OutfitDraw::setRom(const u8* r, u32 len)
     rom = r;
     romLen = len;
     kept.clear();
+    flags.clear();
     propCount = spriteCount = 0;
     file = PokeSprite::RomFile(rom, romLen, OutfitsPath, fileLen);
     if (!file || fileLen < HeadBytes || std::memcmp(file, "DUOF", 4) || Le16(file + 4) != FileVersion) return;
@@ -91,6 +93,15 @@ void OutfitDraw::setRom(const u8* r, u32 len)
     if (SpritesAt(props) + SpriteBytes * sprites > fileLen) return;
     propCount = int(props);
     spriteCount = int(sprites);
+
+    u32 archiveLen = 0, tableLen = 0;
+    const u8* narc = PokeSprite::RomFile(rom, romLen, PropArchive, archiveLen);
+    const u8* table = PokeSprite::NarcMemberAt(narc, archiveLen, PropTableFile, tableLen);
+    for (u32 id = 0; id < props; id++)
+    {
+        const u32 record = PropBytes * file[HeadBytes + id];
+        flags.push_back(table && record + PropBytes <= tableLen ? Le16(table + record + Flags) : 0);
+    }
 }
 
 const OutfitDraw::Prop* OutfitDraw::prop(int id)
@@ -114,16 +125,32 @@ const OutfitDraw::Prop* OutfitDraw::prop(int id)
         return View{picture.copy(drawn), drawn.left() - picture.width() / 2.0 - grip, drawn.top() - picture.height() / 2.0 - gripY};
     };
     Prop p;
-    p.flags = Le16(record + Flags);
     p.front = view(whole, gripX);
-    p.back = p.flags & Mirrored ? view(whole.transformed(QTransform::fromScale(-1, 1)), -gripX) : p.front;
+    p.back = flags[size_t(id)] & Mirrored ? view(whole.transformed(QTransform::fromScale(-1, 1)), -gripX) : p.front;
     return &kept.emplace(id, std::move(p)).first->second;
 }
 
-bool OutfitDraw::fits(int id, int slot)
+bool OutfitDraw::fits(int id, int slot) const
 {
-    const Prop* p = prop(id);
-    return p && PointFor(slot, p->flags);
+    return id >= 0 && id < propCount && PointFor(slot, flags[size_t(id)]);
+}
+
+std::vector<u8> OutfitDraw::fitsOn(int species, int form) const
+{
+    u32 there = 0;   // the points the sprite has, a bit each
+    for (const bool back : {false, true})
+        for (const Point& p : points({species, form, back})) there |= 1u << p.name;
+    std::vector<u8> out(size_t(propCount), 0);
+    for (size_t id = 0; id < out.size(); id++)
+        for (int slot = 0; slot < DUO_OUTFIT_SLOTS; slot++)
+            if (const auto point = PointFor(slot, flags[id]); point && there >> *point & 1) out[id] |= u8(1 << slot);
+    return out;
+}
+
+QPointF OutfitDraw::alongAxes(const Placed& p, const QPointF& drag)
+{
+    const QTransform back = p.axes.inverted();
+    return back.map(drag) - back.map(QPointF(0, 0));
 }
 
 const u8* OutfitDraw::entry(int species, int form) const
@@ -178,13 +205,16 @@ std::vector<OutfitDraw::Placed> OutfitDraw::place(const PokeSprite::Pose& pose, 
         const DuoWorn& worn = outfit.worn[slot];
         const DuoOutfitPlace& moved = side.back ? worn.back : worn.front;
         const Prop* p = worn.on && !moved.hidden ? prop(worn.prop) : nullptr;
-        const auto point = p ? PointFor(slot, p->flags) : std::nullopt;
+        const int fits = p ? flags[size_t(worn.prop)] : 0;
+        const auto point = PointFor(slot, fits);
         const auto to = point ? axes(*point) : std::nullopt;
         if (!to) continue;
         const View& view = side.back ? p->back : p->front;
-        // (moved in the point's own axes: a hat moved to one side stays there as the head turns)
-        out.push_back(Placed{worn.prop, view.picture, QTransform::fromTranslate(view.left + moved.x, view.top + moved.y) * to->at,
-                             LayerOf(p->flags, *point, side.back), to->part});
+        // (moved and tilted in the point's own axes: a hat moved to one side stays there as the head
+        // turns. It tilts about its grip, which is at 0, 0 of its picture's own axes)
+        const QTransform tilted = QTransform::fromTranslate(view.left, view.top) * QTransform().rotate(moved.tilt * DegreesPerTilt)
+                                * QTransform::fromTranslate(moved.x, moved.y);
+        out.push_back(Placed{worn.prop, view.picture, tilted * to->at, LayerOf(fits, *point, side.back), to->part, slot, to->at});
     }
     std::stable_sort(out.begin(), out.end(), [](const Placed& a, const Placed& b) { return a.layer < b.layer; });
     return out;
