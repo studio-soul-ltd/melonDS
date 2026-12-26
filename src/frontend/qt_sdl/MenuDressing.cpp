@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <map>
 #include <memory>
 
@@ -121,7 +122,7 @@ public:
         wants.clear();
         grip = {};
         view = {};
-        back = false;
+        back = broken = false;
         turnedAt = roomSince = -1;
         chosen = -1;
         tab = TabHead;
@@ -222,7 +223,7 @@ public:
             layout = l;
             targets = Targets(l, s, scroll);
             scaleShown = scaleFor(l);
-            painted = {a.pictures, figure.ok() ? figure.frameAt(false, step60()) : 0, figure.ok() ? figure.frameAt(true, step60()) : 0};
+            painted = {a.pictures, a.status, turning(), figure.ok() ? figure.frameAt(false, step60()) : 0, figure.ok() ? figure.frameAt(true, step60()) : 0};
             askPicture(p, c, l);
         }
         paintStage(p, c, h.theme(), l, a);
@@ -231,8 +232,9 @@ public:
 
     bool animating() override
     {
-        if (turning() || scroll.moving() || (roomSince >= 0 && roomThere() < 1)) return true;
-        if (pictureNow().pictures != painted.picture) return true;
+        // (after a turn once more, so that the room's picture is asked for at rest)
+        if (turning() || painted.turning || scroll.moving() || (roomSince >= 0 && roomThere() < 1)) return true;
+        if (const RoomPicture::Answer a = pictureNow(); a.pictures != painted.picture || a.status != painted.room) return true;
         return figure.ok() && (figure.frameAt(false, step60()) != painted.front || figure.frameAt(true, step60()) != painted.back);
     }
 
@@ -304,9 +306,17 @@ public:
             {"worn", Wardrobe::ToJson(view.outfit)}, {"waiting", int(wants.size())}, {"nudging", nudging}, {"pad", padShown},
             {"focus", QJsonObject{{"is", Name(focus.is)}, {"n", focus.n}}}, {"targets", where}, {"props_at", at}, {"pixel", scaleShown},
             {"room", QJsonObject{{"status", RoomPicture::Name(a.status)}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures}, {"there", roomThere()},
-                                 {"draw_ms", a.drawMs}, {"turned", a.turned}, {"width", a.image.width()}, {"height", a.image.height()}}}};
+                                 {"draw_ms", a.drawMs}, {"turned", a.turned}, {"width", a.image.width()}, {"height", a.image.height()},
+                                 {"drawn", QJsonArray{a.drawn.width(), a.drawn.height()}}, {"finest", a.finest}, {"built", roomsBuilt}}}};
     }
-    QString act(MenuHost&, const QJsonObject&) override { return "the dressing room is worked by taps, keys and buttons"; }
+    QString act(MenuHost& h, const QJsonObject& command) override
+    {
+#ifndef IRON_RELEASE
+        // (tests: the next picture can't be drawn, as after a driver's reset)
+        if (command["act"].toString() == "break_picture") { broken = true; h.redraw(); return ""; }
+#endif
+        return "the dressing room is worked by taps, keys and buttons";
+    }
 
 private:
     // One change the player asked for
@@ -684,7 +694,13 @@ private:
         if (link) return;
         DuoRomLease* rom = h.cartLease();
         if (!rom) return;
-        link = std::make_shared<RoomPicture::Link>(rom, QDir::cleanPath(QString::fromStdString(h.dataDir()) + "/../shaders"));
+        if (built && duo_rom_lease_same(built->rom, rom)) duo_rom_lease_drop(rom);   // (the last visit's, of this cart)
+        else
+        {
+            built = std::make_shared<RoomPicture::Built>(rom);
+            roomsBuilt++;
+        }
+        link = std::make_shared<RoomPicture::Link>(built, QDir::cleanPath(QString::fromStdString(h.dataDir()) + "/../shaders"));
         RoomPicture::Start(link);
     }
     void stopPicture()
@@ -693,6 +709,7 @@ private:
         {
             QMutexLocker g(&link->lock);
             link->ask.stop = true;
+            if (link->answer.status == RoomPicture::Status::Failed) built.reset();   // (the next visit tries afresh)
         }
         link.reset();   // (the view frees itself; it holds its own share of the link)
     }
@@ -709,8 +726,9 @@ private:
         RoomPicture::Ask ask;
         ask.pixels = (c.screen.size() * ratio).toSize();
         ask.feet = QPointF((l.feet.x() - c.screen.left()) / c.screen.width(), (l.feet.y() - c.screen.top()) / c.screen.height());
-        ask.zoom = float(l.zoom);
+        ask.zoom = broken ? std::numeric_limits<float>::quiet_NaN() : float(l.zoom);
         ask.turned = float(turned());
+        ask.moving = turning();
         QMutexLocker g(&link->lock);
         link->ask = ask;
     }
@@ -728,7 +746,7 @@ private:
         const bool seenBack = round > 0.5;
         const qreal width = turning() || std::abs(round - (back ? 1 : 0)) > 0.001 ? std::max(0.06, std::abs(std::cos(round * M_PI))) : 1;
         const qreal there = roomThere();
-        if (there < 1) paintBare(p, t, l);
+        if (there < 1 || a.image.isNull()) paintBare(p, t, l);
         if (!a.image.isNull())
         {
             p.setOpacity(there);
@@ -811,6 +829,9 @@ private:
     mutable OutfitDraw shelfPictures;
     mutable std::map<int, QImage> pictures;   // by prop id, of this ROM
     const u8* picturesOf = nullptr;
+    std::shared_ptr<RoomPicture::Built> built;   // kept from visit to visit, until another cart is in
+    int roomsBuilt = 0;
+    bool broken = false;             // a test's (act)
     std::shared_ptr<RoomPicture::Link> link;
     MenuScroll scroll;
     QElapsedTimer clock;
@@ -818,7 +839,7 @@ private:
     Layout layout;
     std::vector<std::pair<Target, QRectF>> targets;
     qreal scaleShown = 1;
-    struct { int picture = 0, front = 0, back = 0; } painted;
+    struct { int picture = 0; RoomPicture::Status room{}; bool turning = false; int front = 0, back = 0; } painted;
 };
 
 DUO_MENU_SCREEN(Dressing::ScreenId, "dressing", MenuDressing);

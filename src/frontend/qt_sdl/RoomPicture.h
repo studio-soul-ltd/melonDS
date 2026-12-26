@@ -6,7 +6,10 @@
     engine/capi/include/duo_engine.h). This file is the GL side, an off-screen view as the island's
     (IslandView.h: the page and the view share one Link). Nothing in the room moves but the camera,
     so a picture is drawn only when the camera or the size changed: at the view's own sharpness while
-    it turns, and once more, finer, when it has come to rest. A page that stands still costs no GL.
+    the page says it turns, and one finer when it has come to rest. A page that stands still costs no GL.
+
+    Reading and lighting the room takes about a second: a page keeps what was built (Built) for its next
+    visit, as long as the same cart is in.
 
     The Pokemon isn't in it: the page draws it over the picture, at the places the Answer says.
 */
@@ -23,6 +26,7 @@
 #include <QString>
 
 struct DuoRomLease;
+struct DuoRoom;
 
 namespace RoomPicture
 {
@@ -36,7 +40,8 @@ struct Ask
     QPointF feet;           // where the Pokemon stands, in shares of the picture
     float zoom = 1;
     float turned = 0;       // 0 = from the front .. 1 = from the back
-    bool stop = false;      // the view frees everything and deletes itself
+    bool moving = false;    // it turns: more pictures follow at once
+    bool stop = false;      // the view frees its GL side and deletes itself
 
     bool sameView(const Ask& o) const { return pixels == o.pixels && feet == o.feet && zoom == o.zoom && turned == o.turned; }
 };
@@ -53,18 +58,30 @@ struct Answer
     qreal mirroredSize = 0; // how big it is there: 1 = as big as on the stage
     float turned = 0;
     int pictures = 0;       // drawn so far: moves on with each new one
+    int finest = 0;         // ... of these, as fine as one at rest is
+    QSize drawn;            // the last one's size as OpenGL drew it
     double drawMs = 0;      // the last one's: drawing and reading it back
+};
+
+// The room of one cart, read and lit once. Only the views touch what is in it, on the GUI thread, one at a time.
+struct Built
+{
+    // `rom`: a share of the cart's lease (MenuHost::cartLease), its own from now on
+    explicit Built(DuoRomLease* rom) : rom(rom) {}
+    ~Built();   // any thread: the last view has let go of it
+    Built(const Built&) = delete;
+    Built& operator=(const Built&) = delete;
+
+    DuoRomLease* const rom;
+    DuoRoom* room = nullptr;        // loading or loaded, once a view asked for it
+    const void* user = nullptr;     // the view that draws it now
 };
 
 struct Link
 {
-    // `rom`: a share of the cart's lease (MenuHost::cartLease), the Link's own
-    Link(DuoRomLease* rom, QString shaderDir) : rom(rom), shaderDir(std::move(shaderDir)) {}
-    ~Link();
-    Link(const Link&) = delete;
-    Link& operator=(const Link&) = delete;
+    Link(std::shared_ptr<Built> built, QString shaderDir) : built(std::move(built)), shaderDir(std::move(shaderDir)) {}
 
-    DuoRomLease* const rom;
+    const std::shared_ptr<Built> built;
     const QString shaderDir;
 
     QMutex lock;            // everything below

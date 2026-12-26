@@ -22,6 +22,7 @@ using melonDS::Platform::LogLevel;
 // The picture at rest is drawn up to this much finer than the window, then brought down smoothly (no
 // jagged edges), as far as that stays within the most pixels a picture may have.
 const double FinerAtRest = 2.0;
+const double FinerAtLeast = 1.25;   // less than this only smears it: then at the window's own size
 #ifdef __ANDROID__
 const double MostPixels = 4.2e6;
 #else
@@ -30,31 +31,32 @@ const double MostPixels = 8.4e6;
 
 QSize SizeAtRest(QSize pixels)
 {
-    const double finer = std::clamp(std::sqrt(MostPixels / (double(pixels.width()) * pixels.height())), 1.0, FinerAtRest);
+    const double finer = std::min(std::sqrt(MostPixels / (double(pixels.width()) * pixels.height())), FinerAtRest);
+    if (finer < FinerAtLeast) return pixels;
     return QSize(int(pixels.width() * finer), int(pixels.height() * finer));
 }
 
 class RoomGlView : public OffscreenView
 {
 public:
-    explicit RoomGlView(std::shared_ptr<RoomPicture::Link> link) : OffscreenView("Dressing room"), link(std::move(link)) {}
+    explicit RoomGlView(std::shared_ptr<RoomPicture::Link> link) : OffscreenView("Dressing room"), link(std::move(link)), built(*this->link->built) {}
     ~RoomGlView() override { releaseQuietly(); }
 
 private:
     void tick() override;
-    bool holds() const override { return room != nullptr; }
-    void freeGpu() override { duo_room_gl_free(room); }
-    void loseGpu() override { duo_room_gl_lost(room); }
-    void freeHandles() override { duo_room_free(room); room = nullptr; }
+    bool holds() const override { return built.user == this; }
+    void freeGpu() override { duo_room_gl_free(built.room); }
+    void loseGpu() override { duo_room_gl_lost(built.room); }
+    void freeHandles() override { built.user = nullptr; }   // (the room itself is the page's to keep)
     void fail(const QString& why);
     void publish();
-    bool draw(const RoomPicture::Ask& ask, QSize size, bool atRest);
+    bool draw(const RoomPicture::Ask& ask, QSize size);
 
     std::shared_ptr<RoomPicture::Link> link;
+    RoomPicture::Built& built;   // the link's
     RoomPicture::Answer answer;
     RoomPicture::Ask drawn;      // what the picture shows
-    bool rested = false;         // ... drawn at its finest
-    DuoRoom* room = nullptr;
+    double movingMs = 0;         // what the last picture of a turn took
 };
 
 void RoomGlView::publish()
@@ -68,22 +70,23 @@ void RoomGlView::fail(const QString& why)
     Log(LogLevel::Error, "Dressing room: %s\n", why.toUtf8().constData());
     answer.status = RoomPicture::Status::Failed;
     answer.error = why;
+    answer.image = QImage();   // (no picture of a moment that has passed: the page has its plain floor)
     publish();
 }
 
-bool RoomGlView::draw(const RoomPicture::Ask& ask, QSize size, bool atRest)
+bool RoomGlView::draw(const RoomPicture::Ask& ask, QSize size)
 {
     const DuoRoomCamera camera{ask.turned, float(ask.feet.x()), float(ask.feet.y()), ask.zoom};
     DuoRoomView where;
     QElapsedTimer clock;
     clock.start();
     gl.bind(size);
-    const bool ok = duo_room_view(room, &camera, size.width(), size.height(), &where) == 0
-                 && duo_room_draw(room, &camera, size.width(), size.height()) == 0;
+    const bool ok = duo_room_view(built.room, &camera, size.width(), size.height(), &where) == 0
+                 && duo_room_draw(built.room, &camera, size.width(), size.height()) == 0;
     QImage image = gl.readBack();
     if (!ok) return false;
     answer.drawMs = double(clock.nsecsElapsed()) / 1.0e6;
-    if (atRest && size != ask.pixels) image = image.scaled(ask.pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (!ask.moving && size != ask.pixels) image = image.scaled(ask.pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     answer.image = image;
     answer.feet = QPointF(where.feet[0] / size.width(), where.feet[1] / size.height());
     answer.glass.clear();
@@ -91,9 +94,11 @@ bool RoomGlView::draw(const RoomPicture::Ask& ask, QSize size, bool atRest)
     answer.mirroredFeet = QPointF(where.mirrored_feet[0] / size.width(), where.mirrored_feet[1] / size.height());
     answer.mirroredSize = where.mirrored_unit / where.unit;
     answer.turned = ask.turned;
+    answer.drawn = size;
     answer.pictures++;
+    if (ask.moving) movingMs = answer.drawMs;
+    else answer.finest++;
     drawn = ask;
-    rested = atRest;
     return true;
 }
 
@@ -105,20 +110,18 @@ void RoomGlView::tick()
         ask = link->ask;
     }
     if (ask.stop || answer.status == RoomPicture::Status::Failed) { finish(); return; }
-    if (!room && answer.status == RoomPicture::Status::Loading)
+    if (built.user && built.user != this) return;   // (the visit before is just letting go of it)
+    built.user = this;
+    if (!built.room) built.room = duo_room_load(built.rom, link->shaderDir.toUtf8().constData());
+    if (!built.room) { fail(DuoLastError()); return; }
+    if (const int status = duo_room_status(built.room); status <= 0)
     {
-        room = duo_room_load(link->rom, link->shaderDir.toUtf8().constData());
-        if (!room) { fail(DuoLastError()); return; }
-    }
-    if (const int status = duo_room_status(room); status <= 0)
-    {
-        if (status < 0) fail("loading: " + QString::fromUtf8(DuoTake(duo_room_error(room))));
+        if (status < 0) fail("loading: " + QString::fromUtf8(DuoTake(duo_room_error(built.room))));
         return;
     }
     if (ask.pixels.isEmpty()) return;
-    // a new view: at the sharpness kept for moving, at once; the same one still: once more, at its finest
-    const bool moved = answer.pictures == 0 || !ask.sameView(drawn);
-    if (!moved && rested && gpuReady) return;
+    // (the last picture of a turn is drawn again when it ends there: finer)
+    if (gpuReady && answer.pictures && ask.sameView(drawn) && ask.moving == drawn.moving) return;
 
     bool noGl = false;
     if (!contextReady(answer.gl, noGl))
@@ -128,7 +131,7 @@ void RoomGlView::tick()
     }
     if (!gpuReady)
     {
-        if (duo_room_gl_init(room, OffscreenGl::Loader, gl.context()) != 0)
+        if (duo_room_gl_init(built.room, OffscreenGl::Loader, gl.context()) != 0)
         {
             gl.done();
             fail("the upload: " + DuoLastError());
@@ -137,8 +140,7 @@ void RoomGlView::tick()
         gpuReady = true;
         Log(LogLevel::Info, "Dressing room: OpenGL %s, ready\n", answer.gl.toUtf8().constData());
     }
-    const bool atRest = !moved;
-    const bool ok = draw(ask, atRest ? SizeAtRest(ask.pixels) : drawSize(ask.pixels, 0), atRest);
+    const bool ok = draw(ask, ask.moving ? drawSize(ask.pixels, 0, movingMs) : SizeAtRest(ask.pixels));
     gl.done();
     if (!ok) { fail("drawing: " + DuoLastError()); return; }
     answer.status = RoomPicture::Status::Ready;
@@ -148,7 +150,11 @@ void RoomGlView::tick()
 
 namespace RoomPicture
 {
-Link::~Link() { duo_rom_lease_drop(rom); }   // (any thread: the room keeps its own share while it builds)
+Built::~Built()
+{
+    duo_room_free(room);
+    duo_rom_lease_drop(rom);   // (the room keeps its own share while it builds)
+}
 
 const char* Name(Status s) { return s == Status::Ready ? "ready" : s == Status::Failed ? "failed" : "loading"; }
 
