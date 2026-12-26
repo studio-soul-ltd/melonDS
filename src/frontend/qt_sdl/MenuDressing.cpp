@@ -84,14 +84,6 @@ int OtherSlot(int slot)   // the other ear or hand (-1: there is one place only)
 // own emulator thread: they never see each other's)
 struct Asked { u32 party = 0; int slot = -1; u32 playerState = 0; };
 thread_local Asked asking;
-
-// IRON_ROOM_SIZE=<w>x<h>: the room drawn at this size whatever paints it (tests: a headless window
-// paints itself at its own small size between the pictures, as the island's IRON_ISLAND_SIZE)
-QSize FixedSize()
-{
-    const QStringList size = qEnvironmentVariable("IRON_ROOM_SIZE").split('x');
-    return size.size() == 2 ? QSize(size[0].toInt(), size[1].toInt()) : QSize();
-}
 }  // namespace
 
 namespace Dressing
@@ -710,10 +702,9 @@ private:
     void askPicture(const QPainter& p, const Canvas& c, const Layout& l)
     {
         if (!link) return;
-        static const QSize fixed = FixedSize();
         const qreal ratio = p.device() ? p.device()->devicePixelRatioF() : 1.0;
         RoomPicture::Ask ask;
-        ask.pixels = fixed.isEmpty() ? (c.screen.size() * ratio).toSize() : fixed;
+        ask.pixels = (c.screen.size() * ratio).toSize();
         ask.feet = QPointF((l.feet.x() - c.screen.left()) / c.screen.width(), (l.feet.y() - c.screen.top()) / c.screen.height());
         ask.zoom = float(l.zoom);
         ask.turned = float(turned());
