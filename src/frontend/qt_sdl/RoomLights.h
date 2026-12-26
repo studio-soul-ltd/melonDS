@@ -8,7 +8,7 @@
     The file: {"rooms": [{"name", "maps": [827, ...] and / or "zones": [435, ...], "inside": [x, z, x, z],
                           "lights": [{"window": {"into", "at", "size", "panes", "glass"}, "strength", "floor", "way"},
                                      {"opening": {"into", "at", "size", "beyond"}, ...},
-                                     {"lamp": {"at", "reach", "colour", "drawn", "floor"}, "strength", "hours"},
+                                     {"lamp": {"at", "reach", "colour", "drawn", "floor", "shades"}, "strength", "hours"},
                                      {"screen": {"faces", "at", "size", "reach", "colour", "fill"}, "strength", "hours"}, ...]}]}
     A window is a rectangle in a wall: "into" is the way its light goes ("north", "south", "east", "west"),
     "at" [x, y, z] its lower corner with the least x and z, "size" [along the wall, up]; "panes" [across, up]
@@ -19,7 +19,7 @@
     from "beyond" units behind it on (0) is the sky; what is nearer lies outside, in the sky's light.
     A lamp hangs at "at" and lights what is within "reach" units of there on the floor (at the height "floor", 0), in its "colour" ("#ffc27a"). "drawn"
     [x, y, z, radius]: where the game draws the light itself, which then shines (nothing said: the lamp is
-    out of the picture).
+    out of the picture). "shades": false for one people have no shadow from (a weak light that only fills a dark spot).
     A screen is a rectangle in the picture that shines, in the colours the game draws on it: "at" its lower
     corner with the least x and z, "size" [along the wall, up], "faces" a side; it throws "colour" as far as "reach".
     "fill": of that colour, how much is on the screen itself, 0..1 (0), for one the game draws switched off.
@@ -77,6 +77,7 @@ public:
         WorldLooks::PartWeights hours {};       // how bright in each part of the day, 0..1
         std::array<float, 4> drawn {};          // a lamp: where the game draws it, and its radius (0: nowhere)
         float floor = 0;
+        bool shades = true;                     // people throw shadows away from it
         Vec faces {}, along {};                 // a screen
         float wide = 0, high = 0, fill = 0;
     };

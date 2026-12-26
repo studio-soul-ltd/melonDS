@@ -25,11 +25,14 @@ constexpr float Seen = 0.42f;
 // ... and a third is a clutter: fainter by this power of its share of the second.
 constexpr float Third = 2;
 constexpr int MostSides = 4;
-// A lamp: how high a head is under it (its shadow's end), the longest a shadow gets, a unit of height; the length
+// A lamp: how high a head is under it (its shadow's end), how much longer than the true one its shadow is drawn (they hang
+// high: a true one hardly shows), the longest a shadow gets, a unit of height; the length
 // from which on it is all there (right under a lamp there is none), and the light from which on.
-constexpr float HeadHigh = 28, Longest = 1.1f, Grown = 0.3f, Bright = 0.35f;
+constexpr float HeadHigh = 28, Drawn = 1.7f, Longest = 1.15f, Grown = 0.25f, Bright = 0.2f;
+// Its shadows reach a little further than the eye sees its light.
+constexpr float Beyond = 1.3f;
 // What the dark windows' shadows have left where no lamp's light is, and how much light that counts as.
-constexpr float Moonlit = 0.5f, Moonlight = 0.06f;
+constexpr float Moonlit = 0.35f, Moonlight = 0.03f;
 struct Side
 {
     float Into[2];
@@ -50,8 +53,8 @@ float LampShadows(const WorldLook::RoomShadows& room, float x, float z, PersonSh
     for (int i = 0; i < room.NumLamps; i++)
     {
         const WorldLook::Lamp& l = room.Lamps[i];
-        const float part = 1 - std::min(((x - l.X) * (x - l.X) + (z - l.Z) * (z - l.Z)) / (l.Reach * l.Reach), 1.0f);
-        lamps[i] = {&l, l.Light * part * part};
+        const float part = 1 - std::min(((x - l.X) * (x - l.X) + (z - l.Z) * (z - l.Z)) / (l.Reach * l.Reach * Beyond * Beyond), 1.0f);
+        lamps[i] = {&l, l.Light * part};
     }
     std::partial_sort(lamps.begin(), lamps.begin() + 3, lamps.end(), [](const Lit& a, const Lit& b) { return a.Light > b.Light; });
     const float most = lamps[0].Light;
@@ -59,7 +62,7 @@ float LampShadows(const WorldLook::RoomShadows& room, float x, float z, PersonSh
     {
         const WorldLook::Lamp& l = *lamps[i].Lamp;
         const float east = x - l.X, south = z - l.Z, away = std::sqrt(east * east + south * south);
-        const float length = std::min(away / std::max(l.High - HeadHigh, HeadHigh), Longest) * room.Tall;
+        const float length = std::min(Drawn * away / std::max(l.High - HeadHigh, HeadHigh), Longest) * room.Tall;
         // (less what the third gives: so the second and the third change places unseen)
         const float share = (lamps[i].Light - lamps[2].Light) / most;
         const float dark = Smooth(length / Grown) * Smooth(most / Bright) * std::pow(share, Seen);

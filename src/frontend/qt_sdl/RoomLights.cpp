@@ -136,7 +136,7 @@ std::string RoomLights::readLamp(const QJsonObject& from, const std::string& whe
     const QJsonObject lamp = from[what].toObject();
     const std::string its = where + "." + what;
     if (const std::string key = Unknown(from, {what, "strength", "hours"}); !key.empty()) return where + "." + key + ": a " + what + " has no such thing";
-    if (const std::string key = out.screen ? Unknown(lamp, {"faces", "at", "size", "reach", "colour", "fill"}) : Unknown(lamp, {"at", "reach", "colour", "drawn", "floor"}); !key.empty())
+    if (const std::string key = out.screen ? Unknown(lamp, {"faces", "at", "size", "reach", "colour", "fill"}) : Unknown(lamp, {"at", "reach", "colour", "drawn", "floor", "shades"}); !key.empty())
         return its + "." + key + ": no such thing";
     if (!ReadList(lamp["at"], out.at)) return its + ".at: [x, y, z]";
     if (!ReadNumber(lamp, "reach", 1, MostReach, 0, out.reach) || out.reach <= 0) return its + ".reach: units, from 1 up";
@@ -147,6 +147,8 @@ std::string RoomLights::readLamp(const QJsonObject& from, const std::string& whe
     {
         if (lamp.contains("drawn") && (!ReadList(lamp["drawn"], out.drawn) || out.drawn[3] <= 0)) return its + ".drawn: [x, y, z, radius]";
         if (!ReadNumber(lamp, "floor", -Far, out.at[1] - 1, 0, out.floor)) return its + ".floor: a height under it";
+        if (lamp.contains("shades") && !lamp["shades"].isBool()) return its + ".shades: true or false";
+        out.shades = lamp["shades"].toBool(true);
         return "";
     }
     const Side* const side = SideNamed(lamp["faces"]);

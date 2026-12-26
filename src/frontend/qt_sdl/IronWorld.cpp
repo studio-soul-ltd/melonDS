@@ -215,7 +215,7 @@ void IronWorld::shadeRoom(const PartWeights& parts, melonDS::WorldLook::RoomShad
     for (const RoomLights::Lamp& l : room.lamps)
     {
         const float bright = RoomLights::NumbersOf(l, parts)[1][3] * l.strength * lamps;
-        if (!l.screen && bright > 0) shadows.Lamps[shadows.NumLamps++] = {l.at[0], l.at[2], l.at[1] - l.floor, l.reach, bright};
+        if (!l.screen && l.shades && bright > 0) shadows.Lamps[shadows.NumLamps++] = {l.at[0], l.at[2], l.at[1] - l.floor, l.reach, bright};
     }
     shadows.Day = Get(shown, "room", "pool");
     for (const RoomLights::Light& l : room.lights)
