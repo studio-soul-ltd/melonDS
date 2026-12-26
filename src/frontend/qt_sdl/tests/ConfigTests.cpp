@@ -477,6 +477,7 @@ static void NewFileHasTheDefaultKeys()
     Check(Key("Keyboard.A") == 'J' && Key("Keyboard.Up") == 'W', "a new file: A and Up on their keys");
     Check(Key("Keyboard.HK_FastForward") == int(Qt::Key_Tab), "a new file: fast forward held on Tab");
     Check(Key("Keyboard.HK_FastForwardToggle") == int(Qt::Key_Space), "a new file: fast forward switched on Space");
+    Check(Key("Keyboard.HK_FullscreenToggle") == int(Qt::Key_F12) && Key("Keyboard.HK_Pause") == -1, "a new file: full screen on F12, no key for Pause");
     Check(Key("Joystick.A") != -1 && Key("Joystick.HK_FastForward") != -1, "a new file: the controller too");
     Config::Save();
     Config::Load(FirstStart);

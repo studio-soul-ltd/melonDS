@@ -56,6 +56,8 @@ void defaults()
     same(KeyName(d.at(Keyboard, Start)), "Enter", "Start's key");
     same(KeyName(d.at(Keyboard, Hold)), "Tab", "fast forward (hold)");
     same(KeyName(d.at(Keyboard, Toggle)), "Space", "fast forward (on / off)");
+    same(KeyName(d.at(Keyboard, Buttons + HK_FullscreenToggle)), "F12", "full screen");
+    check(d.at(Keyboard, Pause) == None, "Pause has no key");
     same(PadName(d.at(Controller, Hold), PadStyle::PlayStation), "R2", "fast forward (hold) on a controller");
     same(PadName(d.at(Controller, Toggle), PadStyle::Nintendo), "ZL", "fast forward (on / off) on a controller");
     check(d.at(Controller, Up) == UpBoth, "Up is the D-pad and the left stick");

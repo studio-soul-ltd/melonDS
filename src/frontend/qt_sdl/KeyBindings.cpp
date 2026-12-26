@@ -21,8 +21,8 @@ constexpr int Up = 6, Down = 7, Rightward = 4, Left = 5, X = 10;   // (the DS bu
 bool IsDirection(int action) { return action >= Rightward && action <= Down; }
 
 // Playwright's keys and Switch Pro Controller (Duotone's tools/configure_melonds.py, checked by its
-// tests/test_key_defaults.py), but two keys that never worked there: P (Pause) opens the route
-// Pokedex and F11 (Fullscreen) makes a debug report.
+// tests/test_key_defaults.py). Pause has no key (P opens the route Pokedex); Full screen is F12
+// (F11 makes a debug report).
 const Action Table[Actions] =
 {
     {"A", "A", "The A button: confirm, talk.", Qt::Key_J, Pad(0), true},
@@ -44,7 +44,7 @@ const Action Table[Actions] =
     {"HK_Reset", "Reset the DS", "", None, None, false},
     {"HK_FastForward", "Fast forward: hold", "Speeds the game up while you hold it.", Qt::Key_Tab, Stick(5, 2), false},
     {"HK_FrameLimitToggle", "Frame limit on / off", "", None, None, false},
-    {"HK_FullscreenToggle", "Full screen", "The whole screen, or a window.", None, Pad(15), false},
+    {"HK_FullscreenToggle", "Full screen", "The whole screen, or a window.", Qt::Key_F12, Pad(15), false},
     {"HK_SwapScreens", "Swap screens", "Shows or hides the touch screen.", Qt::Key_Shift, Pad(8), false},
     {"HK_SwapScreenEmphasis", "Swap the bigger screen", "", None, None, false},
     {"HK_SolarSensorDecrease", "Solar sensor -", "", None, None, false},

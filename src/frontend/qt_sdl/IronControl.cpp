@@ -1936,6 +1936,12 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
+        else if (cmd == "window_state")   // tests: {full_screen}, as the window has it now
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
+                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}}));
+            }, Qt::QueuedConnection);
+        }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
         {
             // 1 read again and swapped in (generation moves on), 0 nothing to read (no ROM folder yet, no
