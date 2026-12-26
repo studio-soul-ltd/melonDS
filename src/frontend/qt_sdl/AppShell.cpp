@@ -594,6 +594,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    MenuOptionsBridge::followers = follower.known();
     noteAfterMessages();   // (what this frame brought up)
 }
 
@@ -843,6 +844,12 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
+    if (tab == 2 && row == SettingsPage::GameFollowerRow)   // the follower Pokemon on or off: the save's play bit
+    {
+        playBits.ask(NewGameSetup::FollowerOff, !(playBits.over(facts.gameSettings) & NewGameSetup::FollowerOff));
+        stateVersion++;
+        return;
+    }
     if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
@@ -1071,6 +1078,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
     o["follower"] = follower.state();      // what the follower Pokemon finds (FollowerLink.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
+    o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:

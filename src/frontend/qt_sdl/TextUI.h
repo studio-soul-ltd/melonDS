@@ -155,12 +155,16 @@ public:
     // tests (state "game_menu"): the game's menu window now (valid, BMPWIN frame / x / y / w / h in
     // tiles) and how many menus set up but not drawn yet have their place cut out ahead
     QJsonObject gameMenuState();
-    // tests (the control port's state "text_boxes"; tools/debug/text_boxes.py): each message box as
+    // the follower Pokemon's portrait (FollowerCard) stands at the last one; and tests
+    // (the control port's state "text_boxes"; tools/debug/text_boxes.py): each message box as
     // last painted: the box (window px), the game's window it stands for (window px), the font's
     // pixel size, the line height, each line's width, the style (0 speech, 1 sign), the text
     // more: the red arrow was drawn (waiting for A)
     struct PaintedMessage { QRectF box, game; int fontPx = 0; qreal lineH = 0; std::vector<qreal> lineW; int style = 0; QString text; bool more = false; };
     std::vector<PaintedMessage> paintedMessages();
+    // draws a 1x sprite frame `k` device pixels per DS pixel (sharp, whole pixels), its top left
+    // snapped to the device pixel grid
+    static void DrawSprite(QPainter& p, const QImage& img, QPointF topLeft, int k, qreal dpr);
 
 private:
     struct Run { QString text; int color = 0; };          // color 0 = normal, 1 = highlight
@@ -442,9 +446,6 @@ private:
     // trainer `who`'s frame `ms` into its intro (< 0: the last, the standing pose); null = none.
     // Arms spriteUntilMs while it plays.
     const QImage* trainerFrame(int who, long long ms, long long now);
-    // draws a 1x sprite frame `k` device pixels per DS pixel (sharp, whole pixels), its top left
-    // snapped to the device pixel grid
-    static void DrawSprite(QPainter& p, const QImage& img, QPointF topLeft, int k, qreal dpr);
     static QImage HeadAndShoulders(const QImage& figure);   // the name card's portrait from the intro art
     int romPicsVer = 0, romPicsUsed = 0;
     void renderRomPictures(melonDS::NDS* nds);

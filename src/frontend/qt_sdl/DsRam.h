@@ -146,4 +146,48 @@ private:
     int scans = 0;   // scans so far (every FullEvery-th covers all of RAM)
 };
 
+// One mailbox whose module counts field frames in it (`frames`). Each map loads the module anew and
+// a reset may leave a copy behind, `self` and all, that stands still: the live copy is the one that
+// moves. Every frame, step() keeps the known copy while it moves and looks for another once it has
+// stood still for `lookEvery` frames (also when none is known): then every `lookEvery` frames, the top
+// of RAM, and all of it every `fullEvery`th look. A copy that runs and has nothing to say is kept.
+struct MovingMailbox
+{
+    constexpr MovingMailbox(int lookEvery, int fullEvery) : lookEvery(lookEvery), fullEvery(fullEvery) {}
+
+    melonDS::u32 box = 0;   // the copy's address (0 = none known)
+    bool moved = false;     // it counted since the last step (false on the step that finds it)
+    bool running() const { return box && still < lookEvery; }
+
+    // `live`: bool(u32 address), the mailbox's own checks; `framesAt`: where its `frames` is
+    template <typename Live>
+    void step(melonDS::NDS* nds, melonDS::u32 magicA, melonDS::u32 size, melonDS::u32 framesAt, Live live)
+    {
+        moved = false;
+        if (box && !live(box)) box = 0;
+        if (box)
+        {
+            const melonDS::u32 frames = Rd32(nds, box + framesAt);
+            moved = frames != lastFrames;
+            still = moved ? 0 : still + 1;
+            lastFrames = frames;
+        }
+        if (--wait > 0 || running()) return;
+        wait = lookEvery;
+        const bool full = ++scans % fullEvery == 0;
+        const melonDS::u32 found = FindMailbox(nds, magicA, size, full, [&](melonDS::u32 a) { return a != box && live(a); });
+        if (!found) return;
+        box = found;
+        lastFrames = Rd32(nds, box + framesAt);
+        still = 0;
+    }
+
+private:
+    int lookEvery, fullEvery;
+    int still = 0;           // frames it hasn't moved
+    int wait = 0;            // frames until the next look
+    int scans = 0;           // looks so far
+    melonDS::u32 lastFrames = 0;
+};
+
 #endif

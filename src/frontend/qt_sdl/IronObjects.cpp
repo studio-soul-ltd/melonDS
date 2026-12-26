@@ -5,7 +5,6 @@
 
 #include <cstdio>
 
-#include "DsRam.h"
 #include "GPU.h"
 #include "IRONEFFX_reader.h"
 #include "NDS.h"
@@ -27,8 +26,6 @@ const Hook Hooks[] = {
     {"dark_copy.glsl", "duo_object_dark", Effx::PolyIdDarkCopy, 1, false},
 };
 constexpr int OnFrames = 4;      // the hooks stay on this many frames after the game last drew its effects
-constexpr int LookEvery = 120;   // frames between looks for a copy of the mailbox (none known, or the known one idle)
-constexpr int FullEvery = 15;    // every 15th look covers all of RAM (else the top 512 KB: DsRam.h)
 constexpr int CheckEvery = 60;   // frames between checks of the files' times
 
 u64 TranslucentIds()
@@ -138,60 +135,41 @@ vec4 DuoObjects(vec4 ds, vec4 vcol, vec4 texel, bool textured, vec2 uv, vec4 rec
 }
 }
 
-void IronObjects::findMailbox(melonDS::NDS* nds)
-{
-    // a live copy: its `self` is its own address (the module's image, or a copy a reset left
-    // behind before the module ran again, don't count)
-    auto live = [&](u32 a) { return Rd32(nds, a + 4) == Effx::MagicB && Rd32(nds, a + Effx::OffSelf) == a; };
-    if (mailbox && !live(mailbox)) mailbox = 0;
-    // none known, or the known one has stopped counting frames for a while (a copy a reset left
-    // behind keeps a valid `self` but never moves): look for another. A running copy that only
-    // draws nothing (no effects in this zone) still counts, so it is kept.
-    if (--scanIn > 0 || (mailbox && sinceMoved < LookEvery)) return;
-    scanIn = LookEvery;
-    const bool full = ++scans % FullEvery == 0;
-    const u32 other = FindMailbox(nds, Effx::MagicA, Effx::Size, full, [&](u32 a) { return a != mailbox && live(a); });
-    if (!other) return;
-    mailbox = other;
-    lastFrames = Rd32(nds, mailbox + Effx::OffFrames);
-    sinceDrawn = 1 << 20;
-    sinceMoved = 0;
-}
-
 void IronObjects::readSave(melonDS::NDS* nds)
 {
     saveSeen = Save();
     // (a version 1 mailbox, an older ROM's, ends before the save's fields)
-    if (!mailbox || Rd32(nds, mailbox + Effx::OffVersion) < 2) return;
+    if (!mailbox.box || Rd32(nds, mailbox.box + Effx::OffVersion) < 2) return;
     saveSeen.known = true;
-    saveSeen.stage = Rd8(nds, mailbox + Effx::OffSaveStage);
-    saveSeen.progress = float(Rd16(nds, mailbox + Effx::OffSaveProgress)) / 4096.0f;
-    saveSeen.lit = Rd8(nds, mailbox + Effx::OffSaveLit);
-    saveSeen.quads = Rd16(nds, mailbox + Effx::OffSaveQuads);
-    saveSeen.sparkles = Rd8(nds, mailbox + Effx::OffSaveSparkles);
+    saveSeen.stage = Rd8(nds, mailbox.box + Effx::OffSaveStage);
+    saveSeen.progress = float(Rd16(nds, mailbox.box + Effx::OffSaveProgress)) / 4096.0f;
+    saveSeen.lit = Rd8(nds, mailbox.box + Effx::OffSaveLit);
+    saveSeen.quads = Rd16(nds, mailbox.box + Effx::OffSaveQuads);
+    saveSeen.sparkles = Rd8(nds, mailbox.box + Effx::OffSaveSparkles);
 }
 
 void IronObjects::frame(melonDS::NDS* nds, const std::string& shaderDir)
 {
     ticks++;
-    findMailbox(nds);
+    // (a live copy: its `self` is its own address)
+    const u32 known = mailbox.box;
+    mailbox.step(nds, Effx::MagicA, Effx::Size, Effx::OffFrames,
+                 [&](u32 a) { return Rd32(nds, a + 4) == Effx::MagicB && Rd32(nds, a + Effx::OffSelf) == a; });
+    if (mailbox.box != known) sinceDrawn = 1 << 20;
     bool on = false;
     QJsonObject st;
-    if (mailbox)
+    if (mailbox.box)
     {
-        const u32 frames = Rd32(nds, mailbox + Effx::OffFrames);
-        const u16 state = Rd16(nds, mailbox + Effx::OffState);
-        const bool moved = frames != lastFrames;
-        sinceMoved = moved ? 0 : sinceMoved + 1;
-        sinceDrawn = moved && state == Effx::StateReady ? 0 : sinceDrawn + 1;
-        lastFrames = frames;
+        const u32 frames = Rd32(nds, mailbox.box + Effx::OffFrames);
+        const u16 state = Rd16(nds, mailbox.box + Effx::OffState);
+        sinceDrawn = mailbox.moved && state == Effx::StateReady ? 0 : sinceDrawn + 1;
         on = enabled && sinceDrawn < OnFrames;
-        st["mailbox"] = qint64(mailbox);
+        st["mailbox"] = qint64(mailbox.box);
         st["frames"] = qint64(frames);
         st["state"] = int(state);
-        st["zone"] = int(Rd16(nds, mailbox + Effx::OffZone));
-        st["unown"] = int(Rd16(nds, mailbox + Effx::OffUnown));
-        st["puffs"] = int(Rd16(nds, mailbox + Effx::OffPuffs));
+        st["zone"] = int(Rd16(nds, mailbox.box + Effx::OffZone));
+        st["unown"] = int(Rd16(nds, mailbox.box + Effx::OffUnown));
+        st["puffs"] = int(Rd16(nds, mailbox.box + Effx::OffPuffs));
     }
     readSave(nds);
     st["save"] = QJsonObject{{"known", saveSeen.known}, {"stage", saveSeen.stage}, {"progress", saveSeen.progress},

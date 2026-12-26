@@ -28,6 +28,7 @@ set(SOURCES_QT_SDL
     PocketWarnings.cpp
     PocketCard.cpp
     RunCard.cpp
+    FollowerCard.cpp
     RunLink.cpp
     RiftLink.cpp
     FollowerLink.cpp
