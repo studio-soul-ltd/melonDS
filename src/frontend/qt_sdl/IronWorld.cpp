@@ -172,8 +172,9 @@ void IronWorld::shadeRoom(melonDS::WorldLook::RoomShadows& shadows) const
     {
         const float x = l.at[0] + l.along[0] * l.wide, z = l.at[2] + l.along[2] * l.wide;
         shadows.Windows[shadows.NumWindows++] = {std::min(l.at[0], x), std::min(l.at[2], z), std::max(l.at[0], x), std::max(l.at[2], z),
-                                                 {l.into[0], l.into[2]}, {l.inside[0], l.inside[1], l.inside[2], l.inside[3]}};
+                                                 {l.into[0], l.into[2]}, {l.inside[0], l.inside[1], l.inside[2], l.inside[3]}, l.strength};
     }
+    shadows.Up = std::min(Get(shown, "room", "shadow") / ShadowsUp, 1.0f);
     shadows.Tall = Get(shown, "room", "tall");
     shadows.Lean = Get(shown, "room", "lean");
     shadows.Fades = Get(shown, "room", "fades");
@@ -302,6 +303,14 @@ void IronWorld::easeTo(const Values& wanted)
     else Ease(shown, wanted, EaseIn);
 }
 
+static QJsonArray shadowsState(const melonDS::WorldStatus& did)
+{
+    QJsonArray all;
+    for (const melonDS::PersonShadow& s : did.Player)
+        if (s.Dark > 0) all.append(QJsonObject {{"east", s.East}, {"south", s.South}, {"dark", s.Dark}, {"soft", s.Soft}});
+    return all;
+}
+
 QJsonObject IronWorld::state() const
 {
     const Strengths s = strengthsNow();
@@ -315,7 +324,7 @@ QJsonObject IronWorld::state() const
     st["part"] = Name(Part(now.part));
     st["weather"] = Name(now.weather);
     st["lights"] = int(lights.size());
-    st["shadows"] = QJsonObject {{"people", now.did.People}, {"player", QJsonObject {{"east", now.did.Player[0]}, {"south", now.did.Player[1]}, {"dark", now.did.Player[2]}}}};
+    st["shadows"] = QJsonObject {{"people", now.did.People}, {"discs", now.did.Discs}, {"player", shadowsState(now.did)}};
     st["surfaces"] = now.did.Surfaces;
     st["season"] = Name(now.season);
     st["cloudless"] = now.cloudless;

@@ -78,7 +78,7 @@ public:
     // one before again, all that was found out about it stays.
     void Begin(const GPU& gpu);
     // How much of a polygon the renderer draws: less than all for a shadow the game painted, while
-    // the sun's own are up.
+    // the sun's own are up; the disc under a person, while a room's are.
     struct Share
     {
         float Shadow = 1;               // of what is see-through in it, 0..1
@@ -134,8 +134,9 @@ private:
     bool SunUp = false;             // this picture has the sun's shadows
     bool RoomUp = false;            // ... or people's, away from a room's windows
     bool CastersKnow = false;       // Casters knows it
-    int PaintedCount = 0, CasterCount = 0, PeopleCount = 0;
-    PersonShadow PlayerShadow;
+    int PaintedCount = 0, CasterCount = 0, PeopleCount = 0, DiscCount = 0;
+    const GPU3D* Sent = nullptr;        // whose picture it is (Begin)
+    PersonShadows PlayerShadows;
     SurfaceKinds Kinds;
     int SurfaceCount = 0;
 

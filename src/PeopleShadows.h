@@ -3,24 +3,24 @@
     wherever they stand. Pure; GPU3D_OpenGL_People.h draws them. Duotone's docs/WORLD_EFFECTS.md "People's
     shadows".
 
-    Each person has one shadow. Its way is the ways from all the windows to them, the nearer the
-    more it counts, and a little towards the camera: so it turns as they walk past a window or from one wall to the
-    other, and never jumps or flips. Where windows on two sides pull it apart it gets shorter instead.
+    The windows of one wall are a side: the light comes in one way there, so a person has one shadow from it,
+    that keeps its way wherever they go. Lit from two sides they have two. The side that gives them more light (its
+    windows' strength, and how near they are) throws the darker, sharper one, the other's is lighter and softer
+    by as much as it gives less; so walking from one to the other the two change over little by little.
 */
 #pragma once
+
+#include <array>
 
 #include "GPU3D.h"
 
 namespace melonDS
 {
 
-struct PersonShadow
-{
-    float East = 0, South = 0;      // where a unit of their height falls
-    float Dark = 0;                 // how dark it is, of the most a shadow can be, 0..1
-};
-
-// The shadow of who stands at (x, z), world units. Nothing in a room without windows.
-PersonShadow ShadowIn(const WorldLook::RoomShadows& room, float x, float z);
+// The shadows of who stands at (x, z), world units, the stronger side's first. Dark 0: there is none (one
+// side, or no windows at all). In a room lit from three sides the third is fainter yet, less so the nearer it
+// comes to the second: so the two change places unseen.
+using PersonShadows = std::array<PersonShadow, 4>;
+PersonShadows ShadowsIn(const WorldLook::RoomShadows& room, float x, float z);
 
 }

@@ -119,7 +119,8 @@ WorldStatus GLWorldPass::Status() const
     if (RoomUp)
     {
         s.People = PeopleCount;
-        s.Player[0] = PlayerShadow.East; s.Player[1] = PlayerShadow.South; s.Player[2] = PlayerShadow.Dark;
+        s.Discs = DiscCount;
+        std::copy(PlayerShadows.begin(), PlayerShadows.end(), s.Player);
     }
     s.Error = !Error.empty() ? Error : !SunMap.Error().empty() ? SunMap.Error() : PeopleMap.Error();
     return s;
@@ -198,19 +199,26 @@ void GLWorldPass::Begin(const GPU& gpu)
     const CpuClock clock(Timing ? &Cpu : nullptr);
     SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
     Textures.Set(gpu);
-    RoomUp = !SunUp && Look.Shadows.NumWindows > 0 && !gpu.GPU3D.IronSent.empty();
+    RoomUp = !SunUp && Look.Shadows.NumWindows > 0 && !gpu.GPU3D.IronSent.empty() && PeopleMap.Ready();
     const bool asked = SunUp || RoomUp || Look.Standing;
     if (asked && !(CastersKnow && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
     CastersKnow = asked;
-    PaintedCount = 0;
+    PaintedCount = DiscCount = 0;
+    Sent = &gpu.GPU3D;
     Kinds.Begin(Textures);
     SurfaceCount = 0;
 }
 
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
-    if (!SunUp) return {};
+    if (!SunUp && !RoomUp) return {};
     const CpuClock clock(Timing ? &Cpu : nullptr);
+    if (RoomUp)
+    {
+        if (!Casters.UnderPerson(p, Sent->IronSent, Kinds)) return {};
+        DiscCount++;
+        return {1 - Look.Shadows.Up, false};
+    }
     const SunCasters::Paint paint = Casters.Painted(p);
     if (paint == SunCasters::Paint::None) return {};
     PaintedCount++;
@@ -351,7 +359,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
         CasterCount = int(corners.size() / 3);
         SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
     }
-    else if (RoomUp && (RoomUp = PeopleMap.Ready()))
+    else if (RoomUp)
     {
         const CpuClock clock(Timing ? &Cpu : nullptr);
         const std::vector<SunCasters::Person>& people = Casters.People(gpu3d.IronSent, Kinds);
@@ -359,7 +367,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
         const WorldVec looksAt = Casters.Places().Target;
         const auto away = [&](const SunCasters::Person& p) { return Dot(p.Feet - looksAt, p.Feet - looksAt); };
         const auto player = std::min_element(people.begin(), people.end(), [&](const auto& a, const auto& b) { return away(a) < away(b); });
-        PlayerShadow = player == people.end() ? PersonShadow {} : ShadowIn(Look.Shadows, player->Feet.x, player->Feet.z);
+        PlayerShadows = player == people.end() ? PersonShadows {} : ShadowsIn(Look.Shadows, player->Feet.x, player->Feet.z);
         PeopleMap.Draw(people, Look.Shadows, Casters.Places(), to.Textures, to.Palettes);
     }
     if (Timing) Cpu.EndPicture();

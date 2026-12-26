@@ -117,16 +117,22 @@ vec3 duo_normal_at(vec2 uv, float depth)
     return normalize(cross(y, x));
 }
 
-// How much of a person's shadow lies on a place of a room, 0..1: on the floor they stand on, no more than
+// How much of a person's shadow lies on a place of a room, 0..1, a little more at their feet: on the floor they stand on, no more than
 // a few units over or under it.
 float duo_people_shadow(vec3 world)
 {
     if (duo_people_map.z <= 0.0) return 0.0;
     vec2 at = (world.xz - duo_people_map.xy) / duo_people_map.z;
-    if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return 0.0;
-    vec2 shadow = texture(DuoPeopleTex, at).rg;     // how dark, and times that the floor's height
-    if (shadow.r < 0.002) return 0.0;
-    return min(shadow.r, 1.0) * (1.0 - smoothstep(2.0, 6.0, abs(world.y - shadow.g / shadow.r)));
+    if (any(lessThan(at, vec2(0.002))) || any(greaterThan(at, vec2(0.998)))) return 0.0;
+    float most = 0.0;       // (where the shadows of two sides meet, the darker: no blot at the feet)
+    for (int side = 0; side < 2; side++)
+    {
+        // how much of one lies there; times that, how dark it is and the floor's height
+        vec3 shadow = texture(DuoPeopleTex, vec2((at.x + float(side)) * 0.5, at.y)).rgb;
+        if (shadow.r < 0.002) continue;
+        most = max(most, min(shadow.r, 1.0) * shadow.g / shadow.r * (1.0 - smoothstep(2.0, 6.0, abs(world.y - shadow.b / shadow.r))));
+    }
+    return most;
 }
 
 // How much of the sunlight reaches a place, 0..1, looked up over a square `soft` tiles to each side

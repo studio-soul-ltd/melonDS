@@ -67,6 +67,10 @@ public:
     };
     const std::vector<Person>& People(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
 
+    // Whether a polygon of the picture is the disc the game painted under one of them: their own shadow takes its place.
+    // (By the disc People found under their feet, whole or cut by the picture's edge.)
+    bool UnderPerson(const Polygon& p, const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
+
     // Whether a polygon of the picture is a person or a Pokemon: it faces the camera, and is no wider than one.
     bool Stands(const Polygon& p) const;
 
@@ -101,6 +105,7 @@ private:
     bool LiesOnFloor(const Shape& s) const;
     void ReachRoof(Shape& board) const;
     float FootOf(const Shape& card) const;
+    const WorldVec* DiscUnder(const Shape& person, WorldVec feet) const;
     float OverGround(const Shape& person, WorldVec feet) const;
     WorldVec StandAt(const Shape& person, WorldVec feet) const;
     void StandUp(Shape& person) const;
@@ -117,6 +122,7 @@ private:
     SunFloors Floors;
     std::vector<Corner> Corners;
     std::vector<Person> Persons;
+    std::vector<WorldVec> PersonDiscs;              // of Discs, those under Persons
     bool Gathered = false, Peopled = false;         // ... are this picture's
 };
 
