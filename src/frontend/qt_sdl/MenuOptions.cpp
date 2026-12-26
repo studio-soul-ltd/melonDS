@@ -288,8 +288,7 @@ public:
             {
                 const WorldLooks::Piece piece = SettingsPage::PieceOfRow(row);
                 const bool matters = gl && EffectsStepDown::Matters(cfg);
-                const char* note = matters ? "Duotone" : !gl ? "Duotone · OpenGL only"
-                    : EffectsStepDown::Now(cfg) == WorldLooks::Off ? "Duotone · World effects is off" : "Duotone · Window light is off";
+                const char* note = matters ? "Duotone" : !gl ? "Duotone · OpenGL only" : "Duotone · World effects is off";
                 step(pieces[row - SettingsPage::WorldRow - 1].key, SettingsPage::PieceNames[piece], note, pieces[row - SettingsPage::WorldRow - 1].help,
                      OldVideo, row, QStringList {"Same"} + QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
                      EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same, matters);
