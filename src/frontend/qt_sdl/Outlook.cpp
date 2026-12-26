@@ -65,7 +65,7 @@ void OutlookView::draw(Outlook::Ask& to)
     if (!contextReady(glName, noGl)) { Log(LogLevel::Warn, "Outlook: no OpenGL context\n"); return; }
     const qint64 ready = clock.elapsed();
     auto view = std::make_shared<View>();
-    view->Picture.resize(size_t(View::Width) * View::Height * 4);
+    view->Picture.resize(size_t(View::Width) * View::Height * 8);
     DuoOutlookView camera {};
     const int drawn = duo_outlook_draw(outlook, OffscreenGl::Loader, gl.context(), view->Picture.data(), View::Width, View::Height, &camera);
     gl.done();

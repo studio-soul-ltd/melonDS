@@ -303,11 +303,11 @@ void GLWorldPass::HoldViews()
     {
         if (Look.Views[i] == Held[i]) continue;
         Held[i] = Look.Views[i];
-        if (!Held[i] || Held[i]->Picture.size() != size_t(W) * H * 4) continue;
-        if (!ViewsTex) ScreenTexture(ViewsTex, W, H * WorldLook::MaxViews, GL_LINEAR);
+        if (!Held[i] || Held[i]->Picture.size() != size_t(W) * H * 8) continue;
+        if (!ViewsTex) ScreenTexture(ViewsTex, W, H * 2 * WorldLook::MaxViews, GL_LINEAR);
         glBindTexture(GL_TEXTURE_2D, ViewsTex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, H * i, W, H, GL_RGBA, GL_UNSIGNED_BYTE, Held[i]->Picture.data());
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, H * 2 * i, W, H * 2, GL_RGBA, GL_UNSIGNED_BYTE, Held[i]->Picture.data());
     }
 }
 
