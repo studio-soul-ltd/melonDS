@@ -5,7 +5,6 @@
 
 #include <QJsonArray>
 
-#include "IRONFIND_reader.h"
 #include "NDS.h"
 #include "duo_engine.h"
 
@@ -21,9 +20,22 @@ static_assert(DUO_FOLLOWER_BOX == Mb::Size && DUO_FOLLOWER_RECORD == Rec::Size &
 
 namespace
 {
-QJsonObject FindAt(melonDS::NDS* nds, u32 at)
+template <size_t N> void Copy(melonDS::NDS* nds, u32 from, std::array<u8, N>& to)
 {
-    return {{"item", Rd16(nds, at + One::OffItem)}, {"count", Rd8(nds, at + One::OffCount)}, {"state", Rd8(nds, at + One::OffState)}};
+    for (u32 i = 0; i < N; i++) to[i] = Rd8(nds, from + i);
+}
+
+// A little-endian number of `bytes` bytes.
+template <size_t N> qint64 Number(const std::array<u8, N>& from, u32 at, u32 bytes)
+{
+    qint64 n = 0;
+    while (bytes--) n = n << 8 | from[at + bytes];
+    return n;
+}
+
+template <size_t N> QJsonObject FindAt(const std::array<u8, N>& from, u32 at)
+{
+    return {{"item", Number(from, at + One::OffItem, 2)}, {"count", from[at + One::OffCount]}, {"state", from[at + One::OffState]}};
 }
 }
 
@@ -39,52 +51,49 @@ std::optional<FollowerLink::Held> FollowerLink::step(melonDS::NDS* nds, u32 toda
     const u32 box = watch.box;
     u32 record = box ? Rd32(nds, box + Mb::OffRecord) : 0;
     if (!InMainRam(record) || !InMainRam(record + Rec::Size - 1)) record = 0;
-    if (!record)
-    {
-        shown = QJsonObject{{"found", false}};
-        return std::nullopt;
-    }
+    found = record != 0;
+    if (!found) return std::nullopt;
 
     const u32 reached = Rd32(nds, box + Mb::OffReached);
     const bool fresh = box == seenBox && reached != seenReached;
     seenBox = box;
     seenReached = reached;
+    // (what was asked for is done: the game does a whole outing in one frame, or the walking has begun one)
+    if (fresh || Rd8(nds, box + Mb::OffOut) != Mb::NotOut) now = Now::No;
     if (now == Now::Collected) Wr32(nds, box + Mb::OffRequest, Mb::RequestCollect);
-    // (done once it has run off: the request goes on by itself, in the game)
-    if (Rd8(nds, box + Mb::OffOut) != Mb::NotOut) now = Now::No;
 
-    u8 game[Mb::Size], kept[Rec::Size], answer[Ans::Size];
-    for (u32 i = 0; i < Mb::Size; i++) game[i] = Rd8(nds, box + i);
-    for (u32 i = 0; i < Rec::Size; i++) kept[i] = Rd8(nds, record + i);
-    if (duo_follower_next(game, kept, today, now != Now::No, answer))
-        for (u32 i = 0; i < Ans::Size; i++) Wr8(nds, box + Mb::OffAnswer + i, answer[i]);
-    shown = read(nds, record);
+    Copy(nds, box, game);
+    Copy(nds, record, kept);
+    u8 answer[Ans::Size];
+    if (duo_follower_next(game.data(), kept.data(), today, now != Now::No, answer))
+        for (u32 i = 0; i < Ans::Size; i++) Wr8(nds, box + Mb::OffAnswer + i, game[Mb::OffAnswer + i] = answer[i]);
 
-    if (!fresh || Rd8(nds, box + Mb::OffOutcome) != Mb::OutcomeHeld) return std::nullopt;
-    return Held{Rd16(nds, box + Mb::OffLast + One::OffItem), Rd8(nds, box + Mb::OffLast + One::OffCount)};
+    if (!fresh || game[Mb::OffOutcome] != Mb::OutcomeHeld) return std::nullopt;
+    return Held{melonDS::u16(Number(game, Mb::OffLast + One::OffItem, 2)), game[Mb::OffLast + One::OffCount]};
 }
 
-QJsonObject FollowerLink::read(melonDS::NDS* nds, u32 record) const
+QJsonObject FollowerLink::state() const
 {
-    const u32 box = watch.box, answer = box + Mb::OffAnswer;
+    if (!found) return {{"found", false}};
+    const u32 answer = Mb::OffAnswer;
     QJsonArray run;
-    for (u32 i = 0; i < Rec::RunFindsCount; i++) run.append(FindAt(nds, record + Rec::OffRunFinds + i * One::Size));
+    for (u32 i = 0; i < Rec::RunFindsCount; i++) run.append(FindAt(kept, Rec::OffRunFinds + i * One::Size));
     return {{"found", true},
-            {"today", qint64(Rd32(nds, answer + Ans::OffToday))},
-            {"dungeon", Rd16(nds, box + Mb::OffDungeon)},
-            {"run", qint64(Rd32(nds, box + Mb::OffRunNumber))},
-            {"out", Rd8(nds, box + Mb::OffOut)},
-            {"wanted", Rd8(nds, answer + Ans::OffRunOff) != 0},
-            {"slot", Rd8(nds, answer + Ans::OffSlot)},
-            {"pending", now != Now::No || Rd32(nds, box + Mb::OffRequest) != Mb::RequestNothing},
-            {"reached", qint64(Rd32(nds, box + Mb::OffReached))},
-            {"outcome", Rd8(nds, box + Mb::OffOutcome)},
-            {"last", FindAt(nds, box + Mb::OffLast)},
-            {"walked_outside", qint64(Rd32(nds, record + Rec::OffWalkedOutside) / Mb::TicksASecond)},
-            {"walked_dungeon", qint64(Rd32(nds, record + Rec::OffWalkedDungeon) / Mb::TicksASecond)},
-            {"outings", qint64(Rd32(nds, record + Rec::OffOutings))},
-            {"day", qint64(Rd32(nds, record + Rec::OffDay))},
-            {"day_find", FindAt(nds, record + Rec::OffDayFind)},
-            {"finds_run", qint64(Rd32(nds, record + Rec::OffFindsRun))},
+            {"today", Number(game, answer + Ans::OffToday, 4)},
+            {"dungeon", Number(game, Mb::OffDungeon, 2)},
+            {"run", Number(game, Mb::OffRunNumber, 4)},
+            {"out", game[Mb::OffOut]},
+            {"wanted", game[answer + Ans::OffRunOff] != 0},
+            {"slot", game[answer + Ans::OffSlot]},
+            {"pending", now != Now::No || Number(game, Mb::OffRequest, 4) != Mb::RequestNothing},
+            {"reached", Number(game, Mb::OffReached, 4)},
+            {"outcome", game[Mb::OffOutcome]},
+            {"last", FindAt(game, Mb::OffLast)},
+            {"walked_outside", Number(kept, Rec::OffWalkedOutside, 4) / Mb::TicksASecond},
+            {"walked_dungeon", Number(kept, Rec::OffWalkedDungeon, 4) / Mb::TicksASecond},
+            {"outings", Number(kept, Rec::OffOutings, 4)},
+            {"day", Number(kept, Rec::OffDay, 4)},
+            {"day_find", FindAt(kept, Rec::OffDayFind)},
+            {"finds_run", Number(kept, Rec::OffFindsRun, 4)},
             {"run_finds", run}};
 }

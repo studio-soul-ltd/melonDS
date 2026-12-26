@@ -14,11 +14,13 @@
 #ifndef FOLLOWERLINK_H
 #define FOLLOWERLINK_H
 
+#include <array>
 #include <optional>
 
 #include <QJsonObject>
 
 #include "DsRam.h"
+#include "IRONFIND_reader.h"
 #include "types.h"
 
 class FollowerLink
@@ -38,16 +40,18 @@ public:
 
     // control port: state.follower {found, today, dungeon, run, out, wanted, slot, pending, reached, outcome, last {item, count, state},
     // walked_outside, walked_dungeon (seconds), outings, day, day_find, finds_run, run_finds}
-    QJsonObject state() const { return shown; }
+    QJsonObject state() const;
 
 private:
     enum class Now { No, RunsOff, Collected };
-    QJsonObject read(melonDS::NDS* nds, melonDS::u32 record) const;
 
     MailboxWatch watch;
     Now now = Now::No;
     melonDS::u32 seenBox = 0, seenReached = 0;
-    QJsonObject shown;
+    // The mailbox and the save's record as they were in the last frame (state(), and what the engine is asked with).
+    bool found = false;
+    std::array<melonDS::u8, IronMailbox::Find::Size> game{};
+    std::array<melonDS::u8, IronMailbox::Find::FollowerRecord::Size> kept{};
 };
 
 #endif
