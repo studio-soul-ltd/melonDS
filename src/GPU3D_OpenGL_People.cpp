@@ -89,6 +89,7 @@ bool GLPeopleShadows::Ready()
     if (!Tried)
     {
         Tried = true;
+        const OpenGL::KeepBindings kept;
         Build();
     }
     return Why.empty();
