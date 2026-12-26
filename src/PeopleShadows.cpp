@@ -33,7 +33,7 @@ constexpr float HeadHigh = 28, Drawn = 1.7f, Longest = 1.15f, Grown = 0.25f, Bri
 constexpr float Moonlit = 0.35f, Moonlight = 0.03f;
 // The sun's side, through ways out to the east or west: how far a shadow reaches when it is lowest and at midday (to the south),
 // a unit of height; how much softer it is than a window's, and how much more so at midday.
-constexpr float SunLong = 1.15f, SunSouth = 0.35f, SunSoft = 1.8f, NoonSoft = 0.6f;
+constexpr float SunLong = 1.15f, SunSouth = 0.35f, SunSoft = 1.35f, NoonSoft = 0.45f;
 struct Side
 {
     float Into[2];

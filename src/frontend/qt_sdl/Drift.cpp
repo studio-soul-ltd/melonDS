@@ -61,7 +61,7 @@ void Drift::gust(float seconds, size_t doors)
 void Drift::bring(int door, const Door& d)
 {
     // which kind, by how much of it there is outside
-    const float share[] = {d.blown[0][3], d.blown[1][3] * 8, d.blown[2][3] * 3, 0.06f};
+    const float share[] = {d.blown[0][3], d.blown[1][3] * 8, d.blown[2][3] * 3, 0.15f};
     float at = dice(0, share[0] + share[1] + share[2] + share[3]);
     int kind = 0;
     while (kind < Piece::Dust && at >= share[kind]) at -= share[kind++];
@@ -77,8 +77,7 @@ void Drift::bring(int door, const Door& d)
     l.turn = dice(0, 6.28f);
     l.seed = dice(0, 6.28f);
     l.strength = kind == Piece::Dust ? 0.6f : 1;
-    // (the pictures' greens are a treetop's in the shade: a leaf in the light is brighter)
-    const float bright = dice(0.85f, 1.15f) * (kind == Piece::Leaf ? 1.55f : 1);
+    const float bright = dice(0.85f, 1.15f);
     for (int i = 0; i < 3; i++) l.colour[i] = kind == Piece::Dust ? 0.86f : std::min(d.blown[kind][i] * bright, 1.0f);
     loose.push_back(l);
 }
