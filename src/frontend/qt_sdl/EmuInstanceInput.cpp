@@ -354,6 +354,7 @@ void EmuInstance::openJoystick()
 #endif
 
     joystick = SDL_JoystickOpen(joystickID);
+    if (!joystick) return;   // Duotone: inputProcess tries again each frame: nothing changed (closeJoystick said so if it did)
 
     if (SDL_IsGameController(joystickID))
     {
