@@ -16,7 +16,6 @@
 namespace AffixRead
 {
 std::vector<AffixLines::Line> Of(const DuoMon& mon);
-AffixLines::Line Plain(int id, int veteranType);   // an affix alone, without a Pokemon: no numbers
 
 // The same for a screen that asks at every paint: worked out again only for another Pokemon or other EVs
 class Kept

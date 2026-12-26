@@ -28,20 +28,6 @@ std::vector<AffixLines::Line> Of(const DuoMon& mon)
     return AffixLines::Read(strengths, Tables, AffixScreens::WithType("%type%", mon.veteran_type));
 }
 
-AffixLines::Line Plain(int id, int veteranType)
-{
-    AffixLines::Line line;
-    line.id = id;
-    line.plain.name = QString("Affix %1").arg(id);
-    if (const auto w = Tables(id))
-    {
-        line.prefix = w->prefix;
-        line.weight = w->weight;
-        line.plain = {AffixScreens::WithType(w->name, veteranType), AffixScreens::WithType(w->text, veteranType), {}, false};
-    }
-    return line;
-}
-
 const std::vector<AffixLines::Line>& Kept::of(const DuoMon& mon)
 {
     if (!any || std::memcmp(&last, &mon, sizeof(mon)))
