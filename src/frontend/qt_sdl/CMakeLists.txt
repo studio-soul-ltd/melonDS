@@ -30,6 +30,7 @@ set(SOURCES_QT_SDL
     RunCard.cpp
     RunLink.cpp
     RiftLink.cpp
+    FollowerLink.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp

@@ -1775,6 +1775,13 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             inst->appShell.riftDay(day < 0 ? std::nullopt : std::optional<u32>(u32(day)));
             req->reply.set_value(answer({}));
         }
+        // tests: the follower Pokemon runs off now, to a find if it has one (FollowerLink::comeNow), and the player is there at once:
+        // {"only": true} = it only runs off (Duotone's docs/FOLLOWERS_PLAN.md "Built: the finds"). What came of it: state.follower
+        else if (cmd == "follower_find")
+        {
+            inst->appShell.followerFind(c["only"].toBool());
+            req->reply.set_value(answer({}));
+        }
         // tests: a Pokemon of the party dressed, or undressed with nothing worn (Wardrobe.h):
         // {"place": 0-5, "worn": [{"slot", "prop", "front": [x, y, hidden, tilt], "back": [...]}]}. Writes to the save.
         else if (cmd == "outfit")
