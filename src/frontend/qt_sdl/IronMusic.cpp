@@ -107,6 +107,20 @@ bool IronMusic::loadArchive(NDS* nds)
     return !bySignature.empty();
 }
 
+void IronMusic::cartGoes()
+{
+    rom = sdatData = nullptr;
+    romLength = sdatSize = 0;
+    archiveTried = false;
+    seqs.clear();
+    bySignature.clear();
+    knownBase.clear();
+    failed.clear();
+    musicTracks.clear();
+    std::lock_guard<std::mutex> g(lock);
+    instances.clear();
+}
+
 // The sequence whose data sits at `base` in main RAM (-1: not one of the music sequences).
 int IronMusic::identify(NDS* nds, u32 base)
 {
