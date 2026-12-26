@@ -1112,6 +1112,7 @@ QJsonObject AppShell::controlState(NDS* nds)
             {"device", h.device == KeyBindings::Keyboard ? "keyboard" : "controller"}, {"name", h.name}, {"pictures", pictures}};
     }
     o["control_hints"] = hints;
+    o["control_hint_ticks"] = inst ? qint64(inst->controlHintTicks()) : 0;   // (moves: every screen is painted again)
     o["settings_page"] = settingsPage.state();   // where its rows and Close were painted (SettingsPage.h; tools/debug/app_shots.py)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:

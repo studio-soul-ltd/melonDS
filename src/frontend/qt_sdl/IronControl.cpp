@@ -2185,7 +2185,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift", no_focus: true}: a key of the PC keyboard, through the window's own key events
+        else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift", repeat: true, no_focus: true}: a key of the PC keyboard, through the window's own key events
         {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both; no_focus: with no widget focused, as in a window never in front)
             static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", KeyBindings::ControlKey()}, {"Alt", Qt::Key_Alt}};
             static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}};   // (a Mac's Control)
@@ -2195,12 +2195,22 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const Qt::KeyboardModifiers with = QFlag(held.value(c["with"].toString(), 0));   // (held with it, as Qt says of a real one)
             const auto type = c["down"].toBool(true) ? QEvent::KeyPress : QEvent::KeyRelease;
             if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
-            else QMetaObject::invokeMethod(win, [win, key, type, with, nowhere = c["no_focus"].toBool(), req]() {
+            else QMetaObject::invokeMethod(win, [win, key, type, with, nowhere = c["no_focus"].toBool(), again = c["repeat"].toBool(), req]() {
                 if (QWidget* focused = win->focusWidget(); nowhere && focused) focused->clearFocus();
-                QKeyEvent e(type, key, with, key < 0x80 ? QString(QChar(key)).toLower() : QString());
+                QKeyEvent e(type, key, with, key < 0x80 ? QString(QChar(key)).toLower() : QString(), again);
                 QWidget* to = win->focusWidget();   // (as Qt does: the widget with the focus first, then the window)
                 QCoreApplication::sendEvent(to ? to : win, &e);
                 req->reply.set_value(answer({}));
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "window_focus_lost")   // another window takes the keyboard (a dialog of ours), as the panel hears of it
+        {
+            MainWindow* win = inst->getMainWindow();
+            if (!win) req->reply.set_value(failure("no window"));
+            else QMetaObject::invokeMethod(win, [win, req]() {
+                QFocusEvent e(QEvent::FocusOut);
+                if (win->panel) QCoreApplication::sendEvent(win->panel, &e);
+                req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
             }, Qt::QueuedConnection);
         }
         else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows]}, {button: n, down: bool},
