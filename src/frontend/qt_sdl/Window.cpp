@@ -1059,14 +1059,28 @@ void MainWindow::drawScreenGL()
     return glpanel->drawScreenGL();
 }
 
+// Duotone: a menu's shortcut takes its key before keyPressEvent: heard here, so the Ctrl of Ctrl+O isn't
+// a tap on Ctrl (KeyboardInput.h)
+bool MainWindow::event(QEvent* event)
+{
+    if (event->type() == QEvent::ShortcutOverride && emuInstance)
+        if (auto* key = static_cast<QKeyEvent*>(event); !key->isAutoRepeat()) emuInstance->onKeyHeard(key);
+    return QMainWindow::event(event);
+}
+
 // Duotone: who a key of the PC keyboard is for, decided here once: the text being typed, then the DS
 // button the player put on it, then our fixed shortcuts and the screens' own keys (Enter, Esc, the
 // arrows). A player with A, B, X, Y on 1-4 opened the X menu's rows instead (2026-12-25).
 void MainWindow::keyPressEvent(QKeyEvent* event)
 {
     AppShell& shell = emuInstance->appShell;
+    if (!event->isAutoRepeat()) emuInstance->onKeyHeard(event);
     // Duotone: the Keys and buttons page hears a key as it is, before any mapping (KeyBindingsPage.h)
-    if (shell.rawKey(KeyBindings::KeyCode(event->key(), event->modifiers(), isRightModKey(event)), event->isAutoRepeat())) return;
+    if (shell.rawKey(emuInstance->keyCode(event), event->isAutoRepeat()))
+    {
+        emuInstance->onClick();   // (Ctrl given to the touch screen there: letting it go shows nothing)
+        return;
+    }
     const bool typing = shell.typing();
     // (a debug report at any moment, also over a name being typed: on a key that writes nothing)
     if (event->key() >= Qt::Key_Escape && !event->isAutoRepeat() && emuInstance->pageOnKey(event) == HK_DebugReport
@@ -1074,7 +1088,9 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     if (typing && shell.typeKey(event->text(), event->key())) return;   // (repeats too: Backspace)
     if (!emuInstance->playsButton(event))
     {
-        if (!event->isAutoRepeat() && numberShortcut(event->key())) return;
+        // (with Shift held 1 is "!" on most keyboards, and only then 1 on a French one)
+        const int key = event->key(), plain = emuInstance->plainKey(event);
+        if (!event->isAutoRepeat() && (numberShortcut(key) || (plain != key && numberShortcut(plain)))) return;
         if (!typing && shell.typeKey(event->text(), event->key())) return;
         if (!event->isAutoRepeat() && pageShortcut(event)) return;
     }

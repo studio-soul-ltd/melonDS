@@ -35,6 +35,7 @@
 #include "Window.h"
 #include "Config.h"
 #include "KeyBindings.h"
+#include "KeyboardInput.h"
 #include "SaveManager.h"
 #include "PocketKeeper.h"
 #include "CartLease.h"
@@ -62,7 +63,6 @@ enum
 };
 
 bool isRightModKey(QKeyEvent* event);
-int getEventKeyVal(QKeyEvent* event);
 
 class EmuInstance
 {
@@ -88,6 +88,7 @@ public:
     // Duotone: the key is a DS button before anything else: one is on it, and not only the one our own
     // layout puts there (Enter = Start, Backspace = Select: those keep their usual meaning too)
     bool playsButton(QKeyEvent* event) const;
+    void onClick();   // Duotone: a mouse button went down: a Ctrl held with it isn't the touch screen's (KeyboardInput.h)
     int getConsoleType() { return consoleType; }
     EmuThread* getEmuThread() { return emuThread; }
     melonDS::NDS* getNDS() { return nds; }
@@ -330,8 +331,10 @@ private:
     void micResample(melonDS::s16* inbuf, int inlen);
     static void micCallback(void* data, Uint8* stream, int len);
 
-    // Duotone: the DS buttons the player mapped to this key (bit i = buttonNames[i]; 0 = none)
-    melonDS::u32 buttonsOnKey(QKeyEvent* event) const;
+    // Duotone: the PC keyboard (KeyboardInput.h). Every key the window hears, whoever takes it
+    void onKeyHeard(QKeyEvent* event);
+    int plainKey(QKeyEvent* event) const;   // Qt's key as it is without Shift
+    int keyCode(QKeyEvent* event) const;    // ... as the settings hold it (KeyBindings::KeyCode)
     void onKeyPress(QKeyEvent* event);
     void onKeyRelease(QKeyEvent* event);
     void keyReleaseAll();
@@ -339,7 +342,7 @@ private:
     void openJoystick();
     void closeJoystick();
     bool joystickButtonDown(int val);
-    // Duotone: the hotkey on this key among Duotone's pages (HK_RouteDex ...), else -1
+    // Duotone: the page on this key (KeyBindings::IsPage), else -1; one on Shift, Ctrl ... opens by onKeyRelease
     int pageOnKey(QKeyEvent* event) const;
     bool hotkeyOnKey(QKeyEvent* event) const;   // any hotkey is on it
 
@@ -454,6 +457,9 @@ private:
     // Duotone: every action's key and controller button (KeyBindings.h: the DS buttons, then the
     // hotkeys). The keys: GUI thread; the controller's: joyMutex
     KeyBindings::Codes keyCodes, joyCodes;
+    KeyBindings::KeyboardInput keyboard;               // (GUI thread)
+    std::atomic<melonDS::u32> keyTaps {0};             // hotkeys that act once, for the next inputProcess
+    void keysChanged();
     KeyBindings::PadCapture padWait;                   // (joyMutex)
     std::atomic<int> padCaught {KeyBindings::None};
     KeyBindings::PadReading readPad(int walkX, int walkY);

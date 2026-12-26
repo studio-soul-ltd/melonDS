@@ -386,42 +386,15 @@ bool isRightModKey(QKeyEvent* event)
 #endif
 }
 
-int getEventKeyVal(QKeyEvent* event)
+// Duotone: a key event as the keyboard's logic takes it (KeyboardInput.h)
+static KeyBindings::KeyboardInput::Key keyOf(QKeyEvent* event)
 {
-    int key = event->key();
-    int mod = event->modifiers();
-    bool ismod = (key == Qt::Key_Control ||
-                  key == Qt::Key_Alt ||
-                  key == Qt::Key_AltGr ||
-                  key == Qt::Key_Shift ||
-                  key == Qt::Key_Meta);
-
-    if (!ismod)
-        key |= mod;
-    else if (isRightModKey(event))
-        key |= (1<<31);
-
-    return key;
-}
-
-// Duotone: a hotkey's key: the event's, Tab with Shift held still Tab
-static int hotkeyVal(QKeyEvent* event)
-{
-    const int key = getEventKeyVal(event);
-    return event->key() == Qt::Key_Backtab ? (key & ~Qt::Key_Backtab) | Qt::Key_Tab : key;
-}
-
-u32 EmuInstance::buttonsOnKey(QKeyEvent* event) const
-{
-    int keyKP = hotkeyVal(event);
-    if (event->modifiers() != Qt::KeypadModifier)
-        keyKP &= ~event->modifiers();
-
-    u32 buttons = 0;
-    for (int i = 0; i < 12; i++)
-        if (keyKP == keyCodes[i])
-            buttons |= 1 << i;
-    return buttons;
+#ifdef __APPLE__
+    const quint32 native = event->nativeVirtualKey();   // (0 is its A too, a letter: the same with Shift)
+#else
+    const quint32 native = event->nativeScanCode();
+#endif
+    return {event->key(), int(event->modifiers()), isRightModKey(event), native};
 }
 
 bool EmuInstance::playsButton(QKeyEvent* event) const
@@ -429,50 +402,53 @@ bool EmuInstance::playsButton(QKeyEvent* event) const
     const u32 Select = 1 << 2, Start = 1 << 3;   // (buttonNames' order)
     const int key = event->key();
     const u32 usual = key == Qt::Key_Backspace ? Select : key == Qt::Key_Return ? Start : 0;   // the defaults (KeyBindings.cpp)
-    return (buttonsOnKey(event) & ~usual) != 0;
+    return (keyboard.on(keyCodes, keyOf(event)).buttons & ~usual) != 0;
 }
 
 int EmuInstance::pageOnKey(QKeyEvent* event) const
 {
-    const int key = hotkeyVal(event);
-    for (int i = HK_RouteDex; i < HK_MAX; i++)
-        if (KeyBindings::SameKey(keyCodes[KeyBindings::Buttons + i], key)) return i;
+    if (KeyBindings::IsModifier(event->key())) return -1;   // (when it is let go: onKeyRelease)
+    const u32 hotkeys = keyboard.on(keyCodes, keyOf(event)).hotkeys;
+    for (int i = 0; i < HK_MAX; i++)
+        if (KeyBindings::IsPage(i) && hotkeys >> i & 1) return i;
     return -1;
 }
 
-bool EmuInstance::hotkeyOnKey(QKeyEvent* event) const
+bool EmuInstance::hotkeyOnKey(QKeyEvent* event) const { return keyboard.on(keyCodes, keyOf(event)).hotkeys != 0; }
+
+int EmuInstance::plainKey(QKeyEvent* event) const { return keyboard.plainKey(keyOf(event)); }
+
+int EmuInstance::keyCode(QKeyEvent* event) const { return KeyBindings::KeyCode(plainKey(event), event->modifiers(), isRightModKey(event)); }
+
+void EmuInstance::onKeyHeard(QKeyEvent* event) { keyboard.heard(keyOf(event)); }
+
+void EmuInstance::onClick() { keyboard.click(); }
+
+void EmuInstance::keysChanged()
 {
-    const int key = hotkeyVal(event);
-    return std::any_of(keyCodes.begin() + KeyBindings::Buttons, keyCodes.end(), [key](int bound) { return KeyBindings::SameKey(bound, key); });
+    const KeyBindings::KeyboardInput::Does down = keyboard.down();
+    keyInputMask = ~down.buttons & 0xFFF;
+    keyHotkeyMask = down.hotkeys;
 }
 
 void EmuInstance::onKeyPress(QKeyEvent* event)
 {
-    const int keyHK = hotkeyVal(event);
-    keyInputMask &= ~buttonsOnKey(event);
-
     // (Duotone's pages are the window's: MainWindow::keyPressEvent)
-    for (int i = 0; i < HK_RouteDex; i++)
-        if (KeyBindings::SameKey(keyCodes[KeyBindings::Buttons + i], keyHK))
-            keyHotkeyMask |= (1<<i);
+    keyboard.press(keyCodes, keyOf(event));
+    keysChanged();
 }
 
 void EmuInstance::onKeyRelease(QKeyEvent* event)
 {
-    keyInputMask |= buttonsOnKey(event);
-
-    // (whatever is held with it now: a Shift pressed or let go meanwhile left the hotkey on)
-    const int mods = int(Qt::KeyboardModifierMask);
-    const int key = hotkeyVal(event) & ~mods;
-    for (int i = 0; i < HK_RouteDex; i++)
-        if (const int bound = keyCodes[KeyBindings::Buttons + i]; bound != KeyBindings::None && (bound & ~mods) == key)
-            keyHotkeyMask &= ~(1<<i);
+    keyTaps |= keyboard.release(keyCodes, keyOf(event));
+    keysChanged();
 }
 
 void EmuInstance::keyReleaseAll()
 {
-    keyInputMask = 0xFFF;
-    keyHotkeyMask = 0;
+    keyboard.releaseAll();
+    keyTaps = 0;
+    keysChanged();
 }
 
 bool EmuInstance::joystickButtonDown(int val)
@@ -700,7 +676,7 @@ void EmuInstance::inputProcess()
                 joyHotkeyMask |= (1 << i);
     }
 
-    hotkeyMask = keyHotkeyMask | joyHotkeyMask;
+    hotkeyMask = keyHotkeyMask | joyHotkeyMask | keyTaps.exchange(0);   // (a tap: down for this one frame)
     hotkeyPress = hotkeyMask & ~lastHotkeyMask;
     hotkeyRelease = lastHotkeyMask & ~hotkeyMask;
     lastHotkeyMask = hotkeyMask;

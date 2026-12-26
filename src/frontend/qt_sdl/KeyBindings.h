@@ -30,9 +30,10 @@
 #include <vector>
 
 #include <QString>
+#include <Qt>
 
-// The hotkeys, in the order of their bits in EmuInstance's masks. From HK_RouteDex on they are
-// Duotone's own pages
+// The hotkeys, in the order of their bits in EmuInstance's masks (add at the end). Duotone's own pages
+// are HK_RouteDex to HK_DebugReport (KeyBindings::IsPage)
 enum
 {
     HK_Lid = 0,
@@ -61,6 +62,7 @@ enum
     HK_StatTraining,
     HK_DuotoneMenu,
     HK_DebugReport,
+    HK_AffixNumbers,    // held: the affixes' grades and numbers show (nothing reads it yet: 0.3.0's affix screens)
     HK_MAX
 };
 
@@ -70,11 +72,30 @@ enum Device : int { Keyboard, Controller, Devices };
 
 constexpr int Buttons = 12;                    // the DS's: A B Select Start Right Left Up Down R L X Y
 constexpr int Actions = Buttons + HK_MAX;      // then the hotkeys: Buttons + HK_...
-constexpr int FirstPage = Buttons + HK_RouteDex;
+constexpr bool IsPage(int hotkey) { return hotkey >= HK_RouteDex && hotkey <= HK_DebugReport; }   // opens one of Duotone's pages
+// A hotkey that does something for as long as it is held (the others: once a press)
+constexpr bool IsHeld(int hotkey)
+{
+    return hotkey == HK_Mic || hotkey == HK_FastForward || hotkey == HK_SlowMo || hotkey == HK_PowerButton || hotkey == HK_VolumeUp
+        || hotkey == HK_VolumeDown || (hotkey >= HK_GuitarGripGreen && hotkey <= HK_GuitarGripBlue) || hotkey == HK_AffixNumbers;
+}
 
 constexpr int None = -1;
 constexpr int Right = int(0x80000000u);                 // (keyboard) the right-hand Shift / Ctrl / Alt
 constexpr int NoButton = 0xFFFF, Hat = 0x100, Axis = 0x10000, ByLayout = 0x20000;   // (controller)
+
+// The computers, where a key goes by another name or another Qt code
+enum class System { Mac, Windows, Linux };
+#ifdef __APPLE__
+constexpr System ThisSystem = System::Mac;
+#elif defined(_WIN32)
+constexpr System ThisSystem = System::Windows;
+#else
+constexpr System ThisSystem = System::Linux;
+#endif
+// The key that says Ctrl or Control: on a Mac Qt calls Command Control, and Control Meta
+constexpr int ControlKey(System s = ThisSystem) { return s == System::Mac ? int(Qt::Key_Meta) : int(Qt::Key_Control); }
+constexpr int ControlHeld(System s = ThisSystem) { return s == System::Mac ? int(Qt::MetaModifier) : int(Qt::ControlModifier); }
 
 struct Action
 {
@@ -116,7 +137,7 @@ struct PadFacts
     bool operator!=(const PadFacts& o) const { return there != o.there || id != o.id || style != o.style || known != o.known || name != o.name || buttons != o.buttons; }
 };
 
-QString KeyName(int code);                     // "Tab", "Shift", "Right Shift", "Numpad 4"; None: ""
+QString KeyName(int code, System system = ThisSystem);   // "Tab", "Shift", "Right Shift", "Numpad 4"; None: ""
 QString PadName(int code, PadStyle style);     // "ZR", "D-pad / stick up"; raw: "Button 5"
 QString Name(Device device, int code, PadStyle style);
 // The pictures of a controller's code (PadPictures.h: "a", "l2", "stick"): none for one without
@@ -127,8 +148,7 @@ int Shared(Device device, int code, int other);   // the part of `code` that `ot
 // The code of a key event (Qt's key, modifiers and whether it is a right-hand Shift / Ctrl / Alt):
 // the key alone, whatever is held with it
 int KeyCode(int qtKey, int modifiers, bool right);
-// whether a hotkey on `bound` is this key: Shift held too makes no difference
-bool SameKey(int bound, int code);
+bool IsModifier(int code);                     // a Shift, Ctrl, Alt ... alone
 
 // --- a controller's own numbers -----------------------------------------------------------------
 
@@ -178,6 +198,11 @@ using Stored = std::array<std::optional<int>, Actions>;
 //          One with anything bound is the player's, and stays as it is.
 //   desk:  a computer; a phone has no DS buttons on keys (only the pages' letters)
 void FillUnset(Stored& stored, Device d, bool first, bool desk);
+// The touch screen's key was Shift until Shift became the affix numbers' (Playwright, 2026-12-23). A file that
+// still has it there gets Ctrl instead, unless another action has Ctrl: then Shift stays the touch
+// screen's (and the affix numbers get no key: FillUnset). Once a file (Duotone.TouchKeyMoved), before
+// FillUnset; the right-hand Shift, or any other key, was somebody's choice and stays.
+void MoveTouchKey(Stored& keys, System system = ThisSystem);
 
 // --- hearing a controller -----------------------------------------------------------------------
 

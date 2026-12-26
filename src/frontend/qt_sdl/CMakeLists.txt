@@ -46,6 +46,7 @@ set(SOURCES_QT_SDL
     ReportNote.cpp
     SettingsPage.cpp
     KeyBindings.cpp
+    KeyboardInput.cpp
     KeyBindingsPage.cpp
     KeyBindingsPagePaint.cpp
     PadPictures.cpp
@@ -549,9 +550,9 @@ if (NOT ANDROID)
     add_executable(duotone-pager-tests EXCLUDE_FROM_ALL tests/RowPagerTests.cpp)
     target_include_directories(duotone-pager-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-pager-tests PRIVATE ${QT_CORE_LIB})
-    # the keys and controller buttons (tests/KeyBindingsTests.cpp: KeyBindings.cpp alone, QtGui;
+    # the keys and controller buttons (tests/KeyBindingsTests.cpp: KeyBindings.cpp and KeyboardInput.cpp, QtGui;
     # Duotone: make emulator-keybindings-test)
-    add_executable(duotone-keybindings-tests EXCLUDE_FROM_ALL tests/KeyBindingsTests.cpp KeyBindings.cpp)
+    add_executable(duotone-keybindings-tests EXCLUDE_FROM_ALL tests/KeyBindingsTests.cpp KeyBindings.cpp KeyboardInput.cpp)
     target_include_directories(duotone-keybindings-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-keybindings-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})

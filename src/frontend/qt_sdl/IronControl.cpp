@@ -2163,16 +2163,18 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_key")   // {key: "1", down: bool}: a key of the PC keyboard, through the window's own key events
+        else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift"}: a key of the PC keyboard, through the window's own key events
         {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both)
-            static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", Qt::Key_Control}, {"Alt", Qt::Key_Alt}};
+            static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", KeyBindings::ControlKey()}, {"Alt", Qt::Key_Alt}};
+            static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}};   // (a Mac's Control)
             const QKeySequence k = QKeySequence::fromString(c["key"].toString());   // (it names no modifier by itself: `alone`)
             MainWindow* win = inst->getMainWindow();
             const int key = alone.value(c["key"].toString(), k.isEmpty() ? 0 : int(k[0].key()));
+            const Qt::KeyboardModifiers with = QFlag(held.value(c["with"].toString(), 0));   // (held with it, as Qt says of a real one)
             const auto type = c["down"].toBool(true) ? QEvent::KeyPress : QEvent::KeyRelease;
             if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
-            else QMetaObject::invokeMethod(win, [win, key, type, req]() {
-                QKeyEvent e(type, key, Qt::NoModifier, key < 0x80 ? QString(QChar(key)).toLower() : QString());
+            else QMetaObject::invokeMethod(win, [win, key, type, with, req]() {
+                QKeyEvent e(type, key, with, key < 0x80 ? QString(QChar(key)).toLower() : QString());
                 QWidget* to = win->focusWidget();   // (as Qt does: the widget with the focus first, then the window)
                 QCoreApplication::sendEvent(to ? to : win, &e);
                 req->reply.set_value(answer({}));

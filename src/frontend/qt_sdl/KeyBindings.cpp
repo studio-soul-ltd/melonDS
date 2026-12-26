@@ -22,7 +22,8 @@ bool IsDirection(int action) { return action >= Rightward && action <= Down; }
 
 // Playwright's keys and Switch Pro Controller (Duotone's tools/configure_melonds.py, checked by its
 // tests/test_key_defaults.py). Pause has no key (P opens the route Pokedex); Full screen is F12
-// (F11 makes a debug report).
+// (F11 makes a debug report). The touch
+// screen is on Ctrl and the affix numbers on Shift (2026-12-23).
 const Action Table[Actions] =
 {
     {"A", "A", "The A button: confirm, talk.", Qt::Key_J, Pad(0), true},
@@ -45,7 +46,7 @@ const Action Table[Actions] =
     {"HK_FastForward", "Fast forward: hold", "Speeds the game up while you hold it.", Qt::Key_Tab, Stick(5, 2), false},
     {"HK_FrameLimitToggle", "Frame limit on / off", "", None, None, false},
     {"HK_FullscreenToggle", "Full screen", "The whole screen, or a window.", Qt::Key_F12, Pad(15), false},
-    {"HK_SwapScreens", "Swap screens", "Shows or hides the touch screen.", Qt::Key_Shift, Pad(8), false},
+    {"HK_SwapScreens", "Swap screens", "Shows or hides the touch screen.", ControlKey(), Pad(8), false},
     {"HK_SwapScreenEmphasis", "Swap the bigger screen", "", None, None, false},
     {"HK_SolarSensorDecrease", "Solar sensor -", "", None, None, false},
     {"HK_SolarSensorIncrease", "Solar sensor +", "", None, None, false},
@@ -65,6 +66,7 @@ const Action Table[Actions] =
     {"HK_StatTraining", "Stat training", "", Qt::Key_T, None, false},
     {"HK_DuotoneMenu", "Menu", "", Qt::Key_M, None, false},
     {"HK_DebugReport", "Debug report", "", Qt::Key_F11, None, false},
+    {"HK_AffixNumbers", "Affix numbers: hold", "Shows the affixes' grades and numbers while you hold it.", Qt::Key_Shift, Pad(7), false},
 };
 
 bool HasButton(int pad) { return pad != None && (pad & 0xFFFF) != NoButton; }
@@ -167,21 +169,16 @@ int ByLetter(int button) { return button >= 0 && button < 4 ? button ^ 1 : butto
 
 // --- names -------------------------------------------------------------------------------------
 
-QString KeyName(int code)
+QString KeyName(int code, System system)
 {
     if (code == None) return QString();
     const bool right = code & Right;
     const bool numpad = code & int(Qt::KeypadModifier);
     const int key = code & ~(Right | int(Qt::KeyboardModifierMask));
     const QString side = right ? "Right " : "";
-    // (a Mac's Qt calls Command Control and Control Meta)
-#ifdef __APPLE__
-    static const char *ctrl = "Command", *alt = "Option", *meta = "Control";
-#elif defined(_WIN32)
-    static const char *ctrl = "Ctrl", *alt = "Alt", *meta = "Windows";
-#else
-    static const char *ctrl = "Ctrl", *alt = "Alt", *meta = "Super";
-#endif
+    const bool mac = system == System::Mac;   // (ControlKey)
+    const char *ctrl = mac ? "Command" : "Ctrl", *alt = mac ? "Option" : "Alt",
+               *meta = mac ? "Control" : system == System::Windows ? "Windows" : "Super";
     if (key == Qt::Key_Shift) return side + "Shift";
     if (key == Qt::Key_Control) return side + ctrl;
     if (key == Qt::Key_Alt) return side + alt;
@@ -276,15 +273,14 @@ int Shared(Device d, int code, int other)
 int KeyCode(int qtKey, int modifiers, bool right)
 {
     if (qtKey == Qt::Key_Backtab) qtKey = Qt::Key_Tab;   // (Tab with Shift held)
-    const bool modifier = qtKey == Qt::Key_Shift || qtKey == Qt::Key_Control || qtKey == Qt::Key_Alt || qtKey == Qt::Key_Meta
-                       || qtKey == Qt::Key_AltGr;
-    if (modifier) return right ? qtKey | Right : qtKey;
+    if (IsModifier(qtKey)) return right ? qtKey | Right : qtKey;
     return qtKey | (modifiers & int(Qt::KeypadModifier));
 }
 
-bool SameKey(int bound, int code)
+bool IsModifier(int code)
 {
-    return bound != None && (bound == code || bound == (code & ~int(Qt::ShiftModifier)));
+    const int key = code & ~(Right | int(Qt::KeyboardModifierMask));
+    return code != None && (key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_Meta || key == Qt::Key_AltGr);
 }
 
 // --- a controller's own numbers -----------------------------------------------------------------
@@ -397,12 +393,19 @@ void FillUnset(Stored& stored, Device d, bool first, bool desk)
     for (int i = 0; i < Actions; i++)
     {
         if (stored[i]) continue;
-        const bool page = i >= FirstPage;
+        const bool page = i >= Buttons && IsPage(i - Buttons);
         const int code = !desk && !page ? None : d == Keyboard ? Table[i].key : Table[i].pad;
         // (the pages' letters won over a hotkey on the same key before they had lines in the file,
         // never over a DS button: so they do in a file from then)
         stored[i] = code != None && free(code, 0, page && first ? Buttons : Actions) ? code : None;
     }
+}
+
+void MoveTouchKey(Stored& keys, System system)
+{
+    std::optional<int>& touch = keys[Buttons + HK_SwapScreens];
+    if (touch != int(Qt::Key_Shift) || std::count(keys.begin(), keys.end(), std::optional<int>(ControlKey(system)))) return;
+    touch = ControlKey(system);
 }
 
 // --- hearing a controller -----------------------------------------------------------------------
