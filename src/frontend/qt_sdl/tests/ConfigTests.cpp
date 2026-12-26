@@ -509,6 +509,7 @@ static void PlayersKeysStay()
     Check(Key("Keyboard.HK_FastForward") == 'J', "J on fast forward stays (it is A's default)");
     Check(Key("Keyboard.L") == -1, "a line that says none stays none");
     Check(Key("Joystick.A") == 1 && Key("Joystick.B") == 0 && Key("Joystick.Y") == -1, "the controller's stay");
+    Check(Key("Joystick.HK_AffixNumbers") == -1, "in the controller's own numbers: the affix numbers' default could be a used button, so none");
     Config::Save();
     Config::Load(FirstStart);
     Check(Key("Keyboard.A") == '1' && Key("Keyboard.L") == -1, "and after a restart");

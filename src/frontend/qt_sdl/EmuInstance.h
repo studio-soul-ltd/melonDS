@@ -150,8 +150,8 @@ public:
     // Duotone: the keys and controller buttons of the settings file (KeyBindings.h), read again
     // after a change; what is held now is let go. GUI thread
     void inputLoadBindings();
-    // Duotone: the Keys and buttons page (KeyBindingsPage.h): every binding, the controller's by layout
-    // where it is known; the changed ones saved (from any thread: done on the GUI's)
+    // Duotone: the Keys and buttons page (KeyBindingsPage.h): every binding, the controller's as this one
+    // reads it (KeyBindings::AsRead); the changed ones saved (from any thread: done on the GUI's)
     KeyBindings::Bindings inputBindings();
     void inputChangeBindings(const KeyBindings::Bindings& from, const KeyBindings::Bindings& to);
     // ... the controller in use, and the next button on it (PadCapture)
@@ -461,6 +461,8 @@ private:
     // Duotone: every action's key and controller button (KeyBindings.h: the DS buttons, then the
     // hotkeys). The keys: GUI thread; the controller's: joyMutex
     KeyBindings::Codes keyCodes, joyCodes;
+    KeyBindings::Codes joyStored;                      // the settings file's; joyCodes: as this controller reads them
+    void padChanged();                                 // (joyMutex held) another controller, none, or other bindings
     KeyBindings::KeyboardInput keyboard;               // (GUI thread)
     std::atomic<melonDS::u32> keyTaps {0};             // hotkeys that act once, for the next inputProcess
     void keysChanged();

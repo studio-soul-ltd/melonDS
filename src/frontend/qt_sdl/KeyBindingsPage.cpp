@@ -214,7 +214,7 @@ void KeyBindingsPage::reply(bool yes)
 void KeyBindingsPage::apply(const Bindings& to, const QString& say)
 {
     link.store(now, to);
-    now = to;
+    now = link.load();   // (the defaults, on a controller SDL doesn't know, as it reads them)
     message = say;
 }
 

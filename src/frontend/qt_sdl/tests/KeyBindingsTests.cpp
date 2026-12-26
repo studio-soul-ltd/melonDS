@@ -134,6 +134,17 @@ void unset()
     later[Hold].reset();
     FillUnset(later, Keyboard, false, true);
     check(later[Toggle] == None && later[Hold] == int(Qt::Key_Tab), "a new action's default never lands on a used key");
+    // a controller's own numbers in the file: which button is which isn't known here, so nothing new lands on one
+    Stored raw = all(None);
+    raw[A] = 1;
+    raw[Toggle].reset();
+    raw[Numbers].reset();
+    FillUnset(raw, Controller, false, true);
+    check(raw[A] == 1 && raw[Toggle] == None && raw[Numbers] == None, "a file with a controller's own numbers: a new action has no button");
+    raw[A] = ByLayout | 1;
+    raw[Numbers].reset();
+    FillUnset(raw, Controller, false, true);
+    check(raw[Numbers] == d.at(Controller, Numbers), "... one by layout: its default");
     Stored phone;
     FillUnset(phone, Keyboard, true, false);
     check(phone[A] == None && phone[RouteDex] == int(Qt::Key_P), "a phone: no DS buttons on keys, the pages' letters as before");
@@ -343,6 +354,24 @@ void names()
     check(ToLayout(Hat | 1 | Axis | 1 << 24 | 1 << 20, xbox) == UpBoth, "a raw hat and stick by layout");
     check(ToLayout(30, xbox) == 30, "an unknown one stays as it is");
     check(ToLayout(None, xbox) == None && ToLayout(ByLayout | 3, xbox) == (ByLayout | 3), "nothing to do");
+
+    // the same file on a controller SDL knows, one it doesn't, and none
+    const Bindings d = Bindings::Defaults();
+    PadLayout stranger;
+    stranger.pad = PadLayout::Unknown;
+    xbox.pad = PadLayout::Known;
+    check(AsRead(4, xbox) == (ByLayout | 9) && AsRead(ByLayout | 3, xbox) == (ByLayout | 3), "known: by layout");
+    check(AsRead(4, stranger) == 4 && AsRead(ByLayout | 3, stranger) == 3, "unknown: its own numbers");
+    check(AsRead(UpBoth, stranger) == (UpBoth & ~ByLayout), "... a direction's stick too");
+    check(AsRead(d.at(Controller, Pause), stranger) == None && AsRead(d.at(Controller, Hold), stranger) == None
+              && AsRead(d.at(Controller, Toggle), stranger) == None, "... no Home, no triggers: those are guesses");
+    check(AsRead(ByLayout | Axis | 5 << 24 | 2 << 20 | 3, stranger) == 3, "... only the trigger's half goes");
+    check(AsRead(4, PadLayout()) == 4 && AsRead(ByLayout | 5, PadLayout()) == (ByLayout | 5) && AsRead(None, stranger) == None, "no controller, or nothing: as it is");
+    Bindings on = d;
+    for (int& code : on.codes[Controller]) code = AsRead(code, stranger);
+    const Plan p = on.plan(Controller, B, 0);
+    check(p.holders == std::vector<int>{A} && p.swap && !p.take, "a stranger's button 0 for B: A has it");
+    for (int i = 0; i < Actions; i++) check(on.holders(Controller, on.at(Controller, i), i).empty(), std::string("a stranger's button used twice: ") + Info(i).config);
 }
 
 void binding()

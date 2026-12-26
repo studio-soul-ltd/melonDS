@@ -334,6 +334,17 @@ int ToLayout(int code, const PadLayout& layout)
     return Join(button, axis);
 }
 
+int AsRead(int code, const PadLayout& layout)
+{
+    if (code == None || layout.pad == PadLayout::NoPad) return code;
+    if (layout.pad == PadLayout::Known) return ToLayout(code, layout);
+    if (!(code & ByLayout)) return code;
+    const int n = code >> 24 & 0xF;
+    const bool trigger = HasAxis(code) && (n == 4 || n == 5), home = ButtonPart(code) == Pad(5);
+    const int own = Join(home ? None : ButtonPart(code), trigger ? None : AxisPart(code));
+    return own == None ? None : own & ~ByLayout;
+}
+
 // --- the bindings -------------------------------------------------------------------------------
 
 Bindings Bindings::Defaults()
@@ -416,9 +427,11 @@ void FillUnset(Stored& stored, Device d, bool first, bool desk)
             if (stored[i] && Shares(d, *stored[i], code)) return false;
         return true;
     };
+    const bool own = d == Controller && std::any_of(stored.begin(), stored.end(), [](const std::optional<int>& c) { return c.value_or(None) != None && !(*c & ByLayout); });
     for (int i = 0; i < Actions; i++)
     {
         if (stored[i]) continue;
+        if (own) { stored[i] = None; continue; }
         const bool page = i >= Buttons && IsPage(i - Buttons);
         const int code = !desk && !page ? None : d == Keyboard ? Table[i].key : Table[i].pad;
         // (the pages' letters won over a hotkey on the same key before they had lines in the file,

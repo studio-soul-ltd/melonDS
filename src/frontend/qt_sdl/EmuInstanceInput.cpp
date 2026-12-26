@@ -91,10 +91,17 @@ void EmuInstance::inputLoadBindings()
     for (int i = 0; i < KeyBindings::Actions; i++)
     {
         keyCodes[i] = keycfg.GetInt(KeyBindings::Info(i).config);
-        joyCodes[i] = joycfg.GetInt(KeyBindings::Info(i).config);
+        joyStored[i] = joycfg.GetInt(KeyBindings::Info(i).config);
     }
+    padChanged();
     SDL_UnlockMutex(joyMutex.get());
     keyReleaseAll();   // (a key held now may be another button's when it comes up)
+}
+
+void EmuInstance::padChanged()
+{
+    const KeyBindings::PadLayout layout = padLayout();
+    for (int i = 0; i < KeyBindings::Actions; i++) joyCodes[i] = KeyBindings::AsRead(joyStored[i], layout);
 }
 
 KeyBindings::Bindings EmuInstance::inputBindings()
@@ -108,7 +115,7 @@ KeyBindings::Bindings EmuInstance::inputBindings()
     for (int i = 0; i < KeyBindings::Actions; i++)
     {
         b.codes[KeyBindings::Keyboard][i] = keycfg.GetInt(KeyBindings::Info(i).config);
-        b.codes[KeyBindings::Controller][i] = KeyBindings::ToLayout(joycfg.GetInt(KeyBindings::Info(i).config), layout);
+        b.codes[KeyBindings::Controller][i] = KeyBindings::AsRead(joycfg.GetInt(KeyBindings::Info(i).config), layout);
     }
     return b;
 }
@@ -178,6 +185,7 @@ int EmuInstance::takePadCapture() { return padCaught.exchange(KeyBindings::None)
 KeyBindings::PadLayout EmuInstance::padLayout()
 {
     KeyBindings::PadLayout l;
+    l.pad = controller ? KeyBindings::PadLayout::Known : joystick ? KeyBindings::PadLayout::Unknown : KeyBindings::PadLayout::NoPad;
     if (!controller) return l;
     const KeyBindings::PadStyle style = padStyle();
     SDL_version sdl;
@@ -341,10 +349,12 @@ void EmuInstance::openJoystick()
             hasGyroscope = SDL_GameControllerSetSensorEnabled(controller, SDL_SENSOR_GYRO, SDL_TRUE) == 0;
         }
     }
+    padChanged();
 }
 
 void EmuInstance::closeJoystick()
 {
+    if (!controller && !joystick) return;
     if (controller)
     {
         SDL_GameControllerClose(controller);
@@ -358,6 +368,7 @@ void EmuInstance::closeJoystick()
         SDL_JoystickClose(joystick);
         joystick = nullptr;
     }
+    padChanged();
 }
 
 
@@ -452,18 +463,15 @@ bool EmuInstance::joystickButtonDown(int val)
 {
     if (val == -1) return false;
 
-    if (val & KeyBindings::ByLayout)   // Duotone: by SDL's layout (KeyBindings.h)
+    if (val & KeyBindings::ByLayout)   // Duotone: by SDL's layout (joyCodes has none for a controller SDL doesn't know: AsRead)
     {
-        if (controller)
-        {
-            const int button = (val & 0xFFFF) == KeyBindings::NoButton ? KeyBindings::NoButton : KeyBindings::ButtonNumber(val & 0xFFFF, padStyle());
-            if (button != KeyBindings::NoButton && SDL_GameControllerGetButton(controller, SDL_GameControllerButton(button))) return true;
-            if (!(val & KeyBindings::Axis)) return false;
-            const int at = SDL_GameControllerGetAxis(controller, SDL_GameControllerAxis((val >> 24) & 0xF));
-            const int way = (val >> 20) & 0xF;
-            return way == 1 ? at < -16384 : at > (way == 2 ? 8192 : 16384);
-        }
-        // a controller SDL doesn't know: its own numbers, which for many are the same
+        if (!controller) return false;
+        const int button = (val & 0xFFFF) == KeyBindings::NoButton ? KeyBindings::NoButton : KeyBindings::ButtonNumber(val & 0xFFFF, padStyle());
+        if (button != KeyBindings::NoButton && SDL_GameControllerGetButton(controller, SDL_GameControllerButton(button))) return true;
+        if (!(val & KeyBindings::Axis)) return false;
+        const int at = SDL_GameControllerGetAxis(controller, SDL_GameControllerAxis((val >> 24) & 0xF));
+        const int way = (val >> 20) & 0xF;
+        return way == 1 ? at < -16384 : at > (way == 2 ? 8192 : 16384);
     }
 
     bool hasbtn = ((val & 0xFFFF) != 0xFFFF);
