@@ -101,7 +101,11 @@ void EmuInstance::inputLoadBindings()
 void EmuInstance::padChanged()
 {
     const KeyBindings::PadLayout layout = padLayout();
-    for (int i = 0; i < KeyBindings::Actions; i++) joyCodes[i] = KeyBindings::AsRead(joyStored[i], layout);
+    for (int i = 0; i < KeyBindings::Actions; i++)
+    {
+        joyCodes[i] = KeyBindings::AsPlayed(joyStored[i], layout);
+        joyRead[i] = KeyBindings::AsRead(joyStored[i], layout);
+    }
     padNow = readPadFacts();
     hintTicks++;
 }
@@ -188,7 +192,7 @@ void EmuInstance::padCapture(bool on)
 KeyBindings::Hint EmuInstance::controlHint(int action)
 {
     SDL_LockMutex(joyMutex.get());
-    const KeyBindings::Hint h = KeyBindings::HintFor({{keyCodes, joyCodes}}, padNow, padInUse, action);
+    const KeyBindings::Hint h = KeyBindings::HintFor({{keyCodes, joyRead}}, padNow, padInUse, action);
     SDL_UnlockMutex(joyMutex.get());
     return h;
 }
@@ -490,7 +494,7 @@ bool EmuInstance::joystickButtonDown(int val)
 {
     if (val == -1) return false;
 
-    if (val & KeyBindings::ByLayout)   // Duotone: by SDL's layout (joyCodes has none for a controller SDL doesn't know: AsRead)
+    if (val & KeyBindings::ByLayout)   // Duotone: by SDL's layout (joyCodes has none for a controller SDL doesn't know: AsPlayed)
     {
         if (!controller) return false;
         const int button = (val & 0xFFFF) == KeyBindings::NoButton ? KeyBindings::NoButton : KeyBindings::ButtonNumber(val & 0xFFFF, padStyle());
