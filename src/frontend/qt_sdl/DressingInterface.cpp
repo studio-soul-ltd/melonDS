@@ -367,4 +367,36 @@ void Paint(QPainter& p, const Canvas& c, const Theme& t, const Layout& l, const 
             if (target == *focus) Focus(p, c, r, Radius * l.s, t);
     p.restore();
 }
+
+void PaintGlass(QPainter& p, const Theme& t, const QPolygonF& glass)
+{
+    if (glass.size() != 4) return;
+    const auto cool = [&](qreal much) { QColor c = t.selectionRim; c.setAlphaF(float(much)); return c; };
+    const qreal wide = glass[1].x() - glass[0].x();
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(cool(0.11));
+    p.drawPolygon(glass);
+    // (from corner to corner, so the streaks lean the other way)
+    QLinearGradient streaks(glass[0], glass[2]);
+    for (const auto& [at, much] : {std::pair(0.16, 0.0), std::pair(0.23, 0.17), std::pair(0.32, 0.17), std::pair(0.39, 0.0),
+                                   std::pair(0.44, 0.0), std::pair(0.47, 0.1), std::pair(0.5, 0.1), std::pair(0.53, 0.0)})
+        streaks.setColorAt(at, cool(much));
+    p.setBrush(streaks);
+    p.drawPolygon(glass);
+    QPainterPath pane;
+    pane.addPolygon(glass);
+    pane.closeSubpath();
+    p.setClipPath(pane, Qt::IntersectClip);
+    p.setBrush(Qt::NoBrush);
+    for (const auto& [share, much] : {std::pair(0.06, 0.1), std::pair(0.045, 0.12), std::pair(0.03, 0.18), std::pair(0.015, 0.4)})
+    {
+        QColor dark = t.edge;
+        dark.setAlphaF(float(much));
+        p.setPen(QPen(dark, 2 * share * wide));   // (half of it is outside the glass)
+        p.drawPolygon(glass);
+    }
+    p.restore();
+}
 }

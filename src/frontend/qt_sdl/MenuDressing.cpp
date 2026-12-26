@@ -57,7 +57,6 @@ const qreal StickSpeed = 42, StickRest = 0.2;     // pixels of the sprite a seco
 const qreal FigurePixels = 8;                     // window pixels a sprite's pixel, in the design's
 const qreal HeadRoom = 24;                        // pixels of the sprite left free over it, for a hat
 const qreal NearFinger = 5, NearMouse = 1.5;      // how far beside a prop still takes hold of it, in the sprite's pixels
-const qreal GlassOpacity = 0.86;                  // of what the mirror shows
 
 // The slots of each tab, and the prop whose picture stands for it (the engine's numbers: src/dressup/props.json)
 struct TabFacts { int places[2]; int picture; };
@@ -304,7 +303,7 @@ public:
             {"nothing", s.nothing}, {"title", s.title}, {"line", s.line}, {"count", s.count}, {"tilt", s.tilt}, {"can_undo", view.canUndo},
             {"worn", Wardrobe::ToJson(view.outfit)}, {"waiting", int(wants.size())}, {"nudging", nudging}, {"pad", padShown},
             {"focus", QJsonObject{{"is", Name(focus.is)}, {"n", focus.n}}}, {"targets", where}, {"props_at", at}, {"pixel", scaleShown},
-            {"room", QJsonObject{{"status", RoomPicture::Name(a.status)}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures},
+            {"room", QJsonObject{{"status", RoomPicture::Name(a.status)}, {"error", a.error}, {"gl", a.gl}, {"pictures", a.pictures}, {"there", roomThere()},
                                  {"draw_ms", a.drawMs}, {"turned", a.turned}, {"width", a.image.width()}, {"height", a.image.height()}}}};
     }
     QString act(MenuHost&, const QJsonObject&) override { return "the dressing room is worked by taps, keys and buttons"; }
@@ -738,7 +737,8 @@ private:
             feet = inWindow(a.feet);
             QPolygonF glass;
             for (const QPointF& corner : a.glass) glass << inWindow(corner);
-            figure.paintReflection(p, glass, !seenBack, at, GlassOpacity * width);
+            figure.paintReflection(p, glass, inWindow(a.mirroredFeet), scaleFor(l) * a.mirroredSize, !seenBack, at, width);
+            PaintGlass(p, t, glass);
             p.setOpacity(1);
         }
         const qreal k = scaleFor(l);

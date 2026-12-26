@@ -88,6 +88,8 @@ bool RoomGlView::draw(const RoomPicture::Ask& ask, QSize size, bool atRest)
     answer.feet = QPointF(where.feet[0] / size.width(), where.feet[1] / size.height());
     answer.glass.clear();
     for (int i = 0; i < 4; i++) answer.glass << QPointF(where.glass[2 * i] / size.width(), where.glass[2 * i + 1] / size.height());
+    answer.mirroredFeet = QPointF(where.mirrored_feet[0] / size.width(), where.mirrored_feet[1] / size.height());
+    answer.mirroredSize = where.mirrored_unit / where.unit;
     answer.turned = ask.turned;
     answer.pictures++;
     drawn = ask;

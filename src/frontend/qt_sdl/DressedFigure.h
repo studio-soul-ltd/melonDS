@@ -49,9 +49,9 @@ public:
     // Drawn with its feet at (0, 0) of `p`, whose scale says how big. `width`: 1, or narrower while it turns.
     void paint(QPainter& p, bool back, long long step, qreal width = 1);
     void paintShadow(QPainter& p, bool back, qreal width = 1);
-    // Its other side as a mirror shows it, on the glass with these corners (top left, top right, bottom
-    // right, bottom left, in `p`'s own pixels), `opacity` of it.
-    void paintReflection(QPainter& p, const QPolygonF& glass, bool back, long long step, qreal opacity);
+    // This side of it as a mirror shows it, with its shadow, standing at `feet` in the glass with these corners
+    // (top left, top right, bottom right, bottom left): `most` big, or smaller so that nothing it wears is cut off.
+    void paintReflection(QPainter& p, const QPolygonF& glass, const QPointF& feet, qreal most, bool back, long long step, qreal width = 1);
     // A line round the prop in `slot`; `line`: how wide, in pixels of the sprite.
     void paintOutline(QPainter& p, int slot, bool back, long long step, const QColor& colour, qreal line);
 

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 
+#include <QPainterPath>
 #include <QRadialGradient>
 
 #include "GameData.h"
@@ -18,8 +19,7 @@ namespace
 {
 const int ShadowRows = 4, ShadowGap = 4;     // a foot: what is drawn in the lowest rows; closer than this is one foot
 const qreal ShadowDepth = 0.62, ShadowFlat = 3.2;   // its darkness, half its height
-// the mirror: the glass laid out flat (any size: it is stretched onto the corners), how much of it the Pokemon fills
-const qreal GlassW = 250, GlassH = 300, GlassFill = 0.9;
+const qreal GlassAir = 0.03;                 // left free between the mirror's frame and the Pokemon, of the glass's width
 const int MostOutlines = 24;                 // kept at once
 }
 
@@ -86,13 +86,18 @@ void DressedFigure::paintShadow(QPainter& p, bool wantBack, qreal width)
     if (!ok()) return;
     const PokeSprite::Anim& loop = side(wantBack);
     const QImage& still = loop.frames.front();   // (the first frame's feet: the shadow doesn't tremble with the loop)
-    const int bottom = loop.box.top() + still.height();
+    // (its own lowest row: the picture is as tall as the whole loop, and another frame may reach lower)
+    auto drawnAt = [&still](int x, int y) { return qAlpha(still.pixel(x, y)) > 127; };
+    int rows = still.height();
+    auto empty = [&](int y) { for (int x = 0; x < still.width(); x++) if (drawnAt(x, y)) return false; return true; };
+    while (rows > 0 && empty(rows - 1)) rows--;
+    const int bottom = loop.box.top() + rows;
     // the columns with something in the lowest rows, as runs: a run a foot
     std::vector<std::pair<int, int>> feet;
     for (int x = 0; x < still.width(); x++)
     {
         bool drawn = false;
-        for (int y = std::max(0, still.height() - ShadowRows); y < still.height(); y++) drawn = drawn || qAlpha(still.pixel(x, y)) > 127;
+        for (int y = std::max(0, rows - ShadowRows); y < rows; y++) drawn = drawn || drawnAt(x, y);
         if (!drawn) continue;
         if (!feet.empty() && x - feet.back().second <= ShadowGap) feet.back().second = x;
         else feet.emplace_back(x, x);
@@ -121,25 +126,32 @@ void DressedFigure::paintShadow(QPainter& p, bool wantBack, qreal width)
     p.restore();
 }
 
-void DressedFigure::paintReflection(QPainter& p, const QPolygonF& glass, bool wantBack, long long step, qreal opacity)
+void DressedFigure::paintReflection(QPainter& p, const QPolygonF& glass, const QPointF& feet, qreal most, bool wantBack, long long step, qreal width)
 {
-    QTransform onto;
     if (!ok() || glass.size() != 4) return;
-    const QPolygonF flat{QPointF(0, 0), QPointF(GlassW, 0), QPointF(GlassW, GlassH), QPointF(0, GlassH)};
-    if (!QTransform::quadToQuad(flat, glass, onto)) return;
-    const Frame& f = frame(wantBack, step);
-    // (it fits with what it wears; sized by the undressed one too, so a small prop doesn't change it)
-    const QRect all = f.box.united(side(wantBack).box);
-    const qreal k = std::min(GlassW * GlassFill / all.width(), GlassH * GlassFill / all.height());
+    // the upright rectangle that is glass whatever its slant, and a little air
+    const qreal left = std::max(glass[0].x(), glass[3].x()), right = std::min(glass[1].x(), glass[2].x());
+    const qreal top = std::max(glass[0].y(), glass[1].y()), bottom = std::min(glass[2].y(), glass[3].y());
+    const qreal air = (right - left) * GlassAir;
+    if (right - left <= 2 * air || feet.y() - top <= air) return;
+    // what it takes with all it wears, in every frame seen so far (so it doesn't grow and shrink with the
+    // loop), and undressed, so a small prop doesn't change its size
+    frame(wantBack, step);
+    QRect all = side(wantBack).box;
+    for (const auto& [key, f] : dressed) if (key.first == wantBack) all = all.united(f.box);
+    qreal k = std::min({most, (right - left - 2 * air) / all.width(), (feet.y() - top - air) / std::max(1, -all.top())});
+    if (const int below = all.top() + all.height(); below > 0) k = std::min(k, (bottom - feet.y()) / below);
+    // (a mirror swaps left and right; a wide one steps aside rather than being cut)
+    const qreal x = std::clamp(feet.x(), left + air + (all.left() + all.width()) * k, right - air + all.left() * k);
     p.save();
-    p.setTransform(onto, true);
-    p.setClipRect(QRectF(0, 0, GlassW, GlassH));
-    p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-    p.setOpacity(p.opacity() * opacity);
-    p.translate(GlassW / 2, GlassH * (1 + GlassFill) / 2);
-    p.scale(-k, k);   // (a mirror swaps left and right)
-    p.translate(-all.center().x(), -(all.top() + all.height()));
-    p.drawImage(QRectF(f.box), f.picture);
+    QPainterPath pane;
+    pane.addPolygon(glass);
+    pane.closeSubpath();
+    p.setClipPath(pane, Qt::IntersectClip);
+    p.translate(x, feet.y());
+    p.scale(-k, k);
+    paintShadow(p, wantBack, width);
+    paint(p, wantBack, step, width);
     p.restore();
 }
 

@@ -15,6 +15,7 @@
 
 #include <QImage>
 #include <QPointF>
+#include <QPolygonF>
 #include <QRectF>
 #include <QString>
 
@@ -89,6 +90,8 @@ Layout MakeLayout(const MenuStyle::Canvas& c, bool everyday);
 std::vector<std::pair<Target, QRectF>> Targets(const Layout& l, const Shown& s, const MenuScroll& scroll);
 void Paint(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const Layout& l, const Shown& s,
            const MenuScroll& scroll, const std::optional<Target>& focus);
+// The mirror's glass over what it shows: a cool veil, two soft streaks, the dark edge under the wood
+void PaintGlass(QPainter& p, const MenuStyle::Theme& t, const QPolygonF& glass);
 }
 
 #endif

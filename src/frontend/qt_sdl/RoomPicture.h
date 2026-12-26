@@ -49,6 +49,8 @@ struct Answer
     QImage image;           // empty until the first one
     QPointF feet;           // in shares of the picture, as the glass
     QPolygonF glass;        // the mirror's: top left, top right, bottom right, bottom left
+    QPointF mirroredFeet;   // where it stands in the mirror
+    qreal mirroredSize = 0; // how big it is there: 1 = as big as on the stage
     float turned = 0;
     int pictures = 0;       // drawn so far: moves on with each new one
     double drawMs = 0;      // the last one's: drawing and reading it back
