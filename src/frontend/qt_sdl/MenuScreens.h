@@ -675,8 +675,14 @@ private:
     int scanWait = 0;
     melonDS::u32 lastFrames = 0, stillFrames = 0;
     melonDS::u8 mb[IronMailbox::Menu::Size] = {};    // the mailbox as last read
-    melonDS::u32 attachedAsk = 0;        // the question we attached to (0 none)
-    melonDS::u32 declinedAsk = 0;
+    // The game's questions by number, as far as we have answered them (0: none). The game numbers from 1
+    // again after a reset, and a save state brings back the numbers of its moment: forgetGame clears all.
+    struct Handshake
+    {
+        melonDS::u32 attached = 0;       // the one our screen is up for
+        melonDS::u32 declined = 0;       // left to the game's own screen
+        melonDS::u32 sent = 0;           // the one our last answer went to
+    } asks;
     Menu* screen = nullptr;        // the screen up (or waiting)
     melonDS::u16 screenId = 0;
     std::vector<std::pair<melonDS::u16, std::unique_ptr<Menu>>> screens;   // made on first use
@@ -696,7 +702,6 @@ private:
     bool updateScreens(melonDS::NDS* nds, bool field, melonDS::u32 playerState);
     melonDS::NDS* ndsNow = nullptr;      // update()'s NDS while it runs (null otherwise): storeHead / storeView
     struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;
-    melonDS::u32 sentAsk = 0;            // the question our last answer went to
     bool gameScreenNext = false;         // the answer opens the game's own screen
     bool gameScreenUp = false;           // we showed the touch screen for it
     int touchWant = 0;
