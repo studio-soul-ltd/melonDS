@@ -49,7 +49,7 @@ public:
     void open(int at = 0);
     void close() { openNow = false; }
     // tests (control coop page): open or closed at a view, the games nearby listed afresh
-    void setPage(bool on, int at) { openNow = on; view = std::clamp(at, 0, 3); cursor = 0; games.clear(); gamesAge = 0; }
+    void setPage(bool on, int at) { open(at); openNow = on; games.clear(); gamesAge = 0; }
     int pageView() const { return view; }
     const QString& typedAddress() const { return addr; }
     // the games nearby are wanted (the session looks for them only meanwhile)
@@ -80,6 +80,8 @@ public:
     // Paste takes (spaces and a trailing newline trimmed): "a.b.c.d" or "a.b.c.d:port", each part
     // 0-255, the port 1-65535; anything else = "" (nothing pasted)
     static QString PastedAddress(const QString& clip);
+    // coop.txt's relay address until somebody sets one (AppShell::coopConfig writes it)
+    static constexpr const char* UnsetRelay = "127.0.0.1:7777";
     // tests (control coop page_choose): as a tap on the item whose label starts with `want`
     QString choose(const QString& want);
     // control port state.coop_items: each item's label, value, enabled and where it was painted
@@ -91,6 +93,7 @@ public:
 private:
     // config()'s answer, or address and name left as they are when the shell set none
     void readConfig(std::string& address, std::string& name) const { if (config) config(address, name); }
+    void readRelaySet();                 // relaySet, from coop.txt: as the page opens (it paints every frame)
     enum CoopAction { CoopCreate, CoopJoin, CoopCancel, CoopLeave, CoopClose, CoopWild, CoopRoller, CoopTrainers, CoopFF,
                       CoopKey, CoopDelete, CoopDoJoin, CoopBack,
                       CoopHostLan, CoopNearby, CoopAddress, CoopLanJoin, CoopAddrKey, CoopAddrDelete, CoopAddrNext, CoopAddrPaste, CoopCopyWifi, CoopCopyTail,
@@ -106,6 +109,7 @@ private:
     CoopSession& coop;
     bool openNow = false;
     int view = 0, cursor = 0;
+    bool relaySet = false;               // coop.txt names a relay: the page has its two relay buttons
     QString code;                        // the code being typed
     QString addr;                        // view 3: the address being typed ("192.168.1.20", ":port" optional)
     int copied = 0;                      // 1 / 2 = the Wi-Fi / Tailscale address was just copied (the row says so for 2 s)

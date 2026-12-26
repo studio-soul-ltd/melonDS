@@ -404,6 +404,9 @@ public:
     PocketKeeper pocket;
     // the cart's ROM lent to loaders on other threads (the island): ended wherever a cart dies (CartLease.h)
     CartLease cartLease;
+    // before a cart object may die: whoever keeps a pointer into its ROM lets go. Called wherever
+    // that can happen (updateConsole, loadROM, ejectCart, the destructor)
+    void cartGoes();
     std::unique_ptr<SaveManager> gbaSave;
     std::unique_ptr<SaveManager> firmwareSave;
 

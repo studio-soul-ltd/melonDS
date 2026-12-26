@@ -75,8 +75,8 @@ void CaughtScreen::loadRom(const u8* r, u32 len)
     if (r == rom) return;
     rom = r;
     chain.clear(); regional.clear(); categories.clear(); entries.clear(); heights.clear(); weights.clear();
-    if (!r) return;
     sprites.setRom(r, len);
+    if (!r) return;
     auto words = [](const std::vector<u8>& d) {
         std::vector<u16> out(d.size() / 2);
         for (size_t i = 0; i < out.size(); i++) out[i] = u16(d[2 * i] | d[2 * i + 1] << 8);
@@ -229,7 +229,8 @@ void CaughtScreen::frame(NDS* nds, bool inBattle, bool battleLoaded, bool onFiel
     affixesOn = affixesNow;
     if (Disabled()) return;
     sinceShown = shown() ? 0 : std::min(sinceShown + 1, 1 << 20);
-    if (auto* cart = nds->NDSCartSlot.GetCart()) loadRom(cart->GetROM(), cart->GetROMLength());
+    auto* cart = nds->NDSCartSlot.GetCart();
+    loadRom(cart ? cart->GetROM() : nullptr, cart ? cart->GetROMLength() : 0);
     // a battle starts: forget the last one; note what the Pokedex and the party hold now
     if (inBattle && !wasLoaded)
     {

@@ -1729,14 +1729,15 @@ void AppShell::coopToggle()
 // with defaults if missing)
 void AppShell::coopConfig(std::string& address, std::string& name)
 {
-    address = "127.0.0.1:7777";
+    address = CoopPage::UnsetRelay;
     name = coopFile.find("coop.txt") != std::string::npos ? "Player" : "Player 2";
     std::ifstream in(coopFile);
     if (!in)
     {
         std::ofstream out(coopFile);
-        out << "# Duotone co-op (docs/COOP.md). The relay to join, and the name others see.\n"
-               "address = 127.0.0.1:7777\n"
+        out << "# Duotone co-op (docs/COOP.md). The relay to join, and the name others see. The Co-op page\n"
+               "# shows its relay buttons once the address is another one than this.\n"
+               "address = " << CoopPage::UnsetRelay << "\n"
                "name = " << (coopFile.find("coop.txt") != std::string::npos ? "Player" : "Player 2") << "\n";
     }
     std::string line;

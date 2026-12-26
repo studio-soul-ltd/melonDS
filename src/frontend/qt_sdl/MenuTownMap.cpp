@@ -243,11 +243,9 @@ public:
         }
         if (!r.nds || !dexData) return true;   // (nothing to read yet: paint says so)
         RouteDex& rd = *dexData;
-        if (auto* cart = r.nds->NDSCartSlot.GetCart())
-        {
-            rom = cart->GetROM();
-            romLen = cart->GetROMLength();
-        }
+        auto* cart = r.nds->NDSCartSlot.GetCart();
+        rom = cart ? cart->GetROM() : nullptr;
+        romLen = cart ? cart->GetROMLength() : 0;
         const u32 ps = rd.playerState(r.nds);
         const u32 ew = MenuReader::ram(ps) ? r.rd32(ps - 0x114 + 0x1AC) : 0;
         std::vector<u8> fl(FlagBytes, 0);
