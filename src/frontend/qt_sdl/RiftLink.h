@@ -39,6 +39,8 @@ public:
     // Developer builds (control port rift_day; at start IRON_RIFT_DAY): this day instead of the device's, 0 = as with no
     // app that knows the Rifts; none = the device's again.
     void setTestDay(std::optional<melonDS::u32> day) { testDay = day; }
+    // The day written last (a developer's when set), in days since 1970-01-01.
+    melonDS::u32 day() const { return today; }
 
     // control port: state.rift {found, day, ask, offers, open, spot {key, name, zone, x, z}, notes}
     QJsonObject state() const;

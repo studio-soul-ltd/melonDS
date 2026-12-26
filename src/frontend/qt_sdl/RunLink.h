@@ -127,6 +127,8 @@ public:
     void rollShown() { if (fresh) { fresh = 0; ver++; } }
     // The run loot's events since the last call (emulator thread).
     std::vector<Event> takeEvents() { std::vector<Event> e; e.swap(events); return e; }
+    // A find the game itself put into the run loot (the follower's: FollowerLink.h): an event too.
+    void heldByTheGame(melonDS::u16 item, melonDS::u8 count);
     // The last run won's payout, and a number that changes with each new one.
     const Payout& payout() const { return paid; }
     melonDS::u32 payoutVersion() const { return paidVer; }

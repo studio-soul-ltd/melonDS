@@ -53,6 +53,7 @@
 #include "VsPrompt.h"
 #include "PocketCard.h"
 #include "RunCard.h"
+#include "FollowerLink.h"
 #include "RiftLink.h"
 #include "RunLink.h"
 #include "CoopWait.h"
@@ -260,6 +261,7 @@ private:
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
+    FollowerLink follower;  // what the follower Pokemon finds (FollowerLink.h): the IRONFIND mailbox, the rules
     RunLink runs;   // a dungeon run (RunLink.h): the IRONRUNS mailbox, the roll's draw, the run handed to the engine
     BattlePanel battle{*this, menus, {&moves.offer}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
@@ -453,6 +455,8 @@ public:
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
+    // tests (control port follower_find, developer builds): the follower runs off now (FollowerLink::comeNow)
+    void followerFind(bool only) { std::lock_guard<ShellMutex> lock(mutex); follower.comeNow(only); }
     // tests (control port run_find, developer builds): a find for the run loot (RunLink::addTestFind)
     void runFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count) { std::lock_guard<ShellMutex> lock(mutex); runs.addTestFind(kind, id, count); }
     QJsonObject caughtState() { std::lock_guard<ShellMutex> lock(mutex); return caught.state(); }   // control state.caught

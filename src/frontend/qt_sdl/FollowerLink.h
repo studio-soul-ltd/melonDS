@@ -1,0 +1,53 @@
+/*
+    Duotone: what the follower Pokemon finds, from the app's side (GPL-3.0, same as melonDS). Duotone's
+    docs/FOLLOWERS_PLAN.md "Built: the finds"; the game's side is Duotone's src/code/follower/finds.cpp.
+
+    The game keeps the finds (record 8 of its save block, FollowerRecord) and gives them to the player; the engine owns
+    the rules (duo_follower_next); the app knows the date and carries. One per game (AppShell::follower), stepped every
+    emulated frame: finds the game's IRONFIND mailbox (Duotone's src/mailboxes/IRONFIND.json; a build without
+    followers has none, and then nothing here does anything) and writes what the rules say now into its `answer`. It
+    remembers nothing of the game, so another game or a save state loaded needs no forgetting.
+
+    Threads: step() on the emulator thread; state(), comeNow() with the shell's lock held (the shell steps it inside
+    its frame(), under that lock).
+*/
+#ifndef FOLLOWERLINK_H
+#define FOLLOWERLINK_H
+
+#include <optional>
+
+#include <QJsonObject>
+
+#include "DsRam.h"
+#include "types.h"
+
+class FollowerLink
+{
+public:
+    // A find the player has just reached that is run loot now (as RunLink::Loot).
+    struct Held
+    {
+        melonDS::u16 item;
+        melonDS::u8 count;
+    };
+    // `today`: days since 1970-01-01, 0 = not known.
+    std::optional<Held> step(melonDS::NDS* nds, melonDS::u32 today);
+    // Developer builds (control port follower_find): it runs off now, to a find if there is one, and the player is there
+    // at once. `only` = it only runs off: the rest is for the game's own movement.
+    void comeNow(bool only) { now = only ? Now::RunsOff : Now::Collected; }
+
+    // control port: state.follower {found, today, dungeon, run, out, wanted, slot, pending, reached, outcome, last {item, count, state},
+    // walked_outside, walked_dungeon (seconds), outings, day, day_find, finds_run, run_finds}
+    QJsonObject state() const { return shown; }
+
+private:
+    enum class Now { No, RunsOff, Collected };
+    QJsonObject read(melonDS::NDS* nds, melonDS::u32 record) const;
+
+    MailboxWatch watch;
+    Now now = Now::No;
+    melonDS::u32 seenBox = 0, seenReached = 0;
+    QJsonObject shown;
+};
+
+#endif
