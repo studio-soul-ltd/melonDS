@@ -58,29 +58,13 @@ public:
     // A zone's lights, where they are in its world: the first `Most` (none: no entry).
     std::vector<Light> of(int zone, const std::vector<Block>& blocks) const;
 
-    // The way a light goes: so far east and south, a unit down.
-    // In general it goes `slant` into the room and `south` towards the camera (unless it has its own way).
-    using Fall = std::array<float, 2>;
-    static Fall FallOf(const Light& light, float slant, float south);
-
-    // What shades the lights (people): a sheet of the shadow map (melonDS::WorldLook::ShadowSheet) for each way
-    // they go, which holds the light of all the windows going that way. A sheet is a square of the ground, where a
-    // ray of the light is the spot it would meet the height 0 at.
-    static constexpr int MostSheets = 4;        // (melonDS::WorldLook::MaxSheets)
-    struct Sheet { Fall fall; float x, z, size; };      // its north-west corner, its side
-    struct Sheets
-    {
-        std::vector<Sheet> all;
-        std::vector<int> of;                    // each light's place in them (-1: one way too many, nothing shades it)
-    };
-    static Sheets SheetsOf(const std::vector<Light>& lights, float slant, float south);
-
-    // A light as the shader has it (`duo_lights`, six vec4s): a place (x, y, z, 1) times the first three
+    // A light as the shader has it (`duo_lights`, five vec4s): a place (x, y, z, 1) times the first three
     // is where the light through it came in, in panes along the window and up it, and how far it has come (0
     // at the window, 1 where the last of it meets the floor); then the panes across and up, the clear share,
-    // the strength; then the room (`inside`); then its sheet (-1 none).
-    using Numbers = std::array<std::array<float, 4>, 6>;
-    static Numbers NumbersOf(const Light& light, float slant, float south, int sheet = -1);
+    // the strength; then the room (`inside`). In general it goes
+    // `slant` into the room and `south` towards the camera, a unit down (unless it has its own way).
+    using Numbers = std::array<std::array<float, 4>, 5>;
+    static Numbers NumbersOf(const Light& light, float slant, float south);
 
 private:
     struct Way { float in, side; };             // a unit down: into the room, and along the wall

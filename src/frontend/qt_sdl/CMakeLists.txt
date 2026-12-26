@@ -604,6 +604,10 @@ if (NOT ANDROID)
     # SunCasters.cpp alone, no Qt; the same make target)
     add_executable(duotone-suncasters-tests EXCLUDE_FROM_ALL tests/SunCastersTests.cpp ../../SunCasters.cpp ../../SunFloors.cpp ../../SurfaceKinds.cpp)
     target_include_directories(duotone-suncasters-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    # which way people's shadows fall in a room (tests/PeopleShadowsTests.cpp: the core's PeopleShadows.cpp
+    # alone, no Qt; the same make target)
+    add_executable(duotone-peopleshadows-tests EXCLUDE_FROM_ALL tests/PeopleShadowsTests.cpp ../../PeopleShadows.cpp)
+    target_include_directories(duotone-peopleshadows-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     # which of the game's textures are water (tests/SurfacesTests.cpp: Surfaces.cpp and the core's
     # SurfaceKinds.cpp alone, QtCore; the same make target)
     add_executable(duotone-surfaces-tests EXCLUDE_FROM_ALL tests/SurfacesTests.cpp Surfaces.cpp ../../SurfaceKinds.cpp)

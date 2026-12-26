@@ -433,7 +433,7 @@ public:
 struct WorldLook
 {
     static constexpr int MaxValues = 24;
-    static constexpr int MaxLights = 8, LightSize = 6, MaxSheets = 4;
+    static constexpr int MaxLights = 8, LightSize = 5;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
     bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
@@ -448,15 +448,23 @@ struct WorldLook
     int NumLights = 0;
     float Lights[MaxLights][LightSize][4] {};
     bool Standing = false;      // the shader is told which pixels are people's (SurfaceKinds::Standing)
-    // What people shade of those lights: one sheet of the shadow map (GPU3D_OpenGL_Sun.h) for each way the
-    // light goes, in the place of the sun's (none are drawn while that is up). Needs GPU3D::IronKeepSent.
-    struct ShadowSheet
+    // The shadows people throw on its floor, away from its windows (GPU3D_OpenGL_People.h; none while the sun's are
+    // up). Needs GPU3D::IronKeepSent.
+    struct Window
     {
-        float Fall[2];          // as SunFall
-        float X, Z, Size;       // the ground it holds: its north-west corner and its side, world units
+        float West, North, East, South;     // the wall it is in, from end to end, world units
+        float Into[2];                      // the way in: a unit east and south
+        float Room[4];                      // the room it lights: west, north, east, south
     };
-    int NumSheets = 0;
-    ShadowSheet Sheets[MaxSheets] {};
+    struct RoomShadows
+    {
+        int NumWindows = 0;                 // 0: the stage doesn't run
+        Window Windows[MaxLights] {};
+        float Tall = 1;                     // how long a shadow is, times the person's height
+        float Lean = 0;                     // how far it leans towards the camera, for each unit away from the windows
+        float Fades = 1;                    // how dark it is yet far from them, of what it is beside one
+    };
+    RoomShadows Shadows;
 };
 
 // ... and what the renderer says back (control state, tests).
@@ -467,7 +475,9 @@ struct WorldStatus
     float CpuMs = -1;           // the processor's time for the sun's shadows and the surface kinds, as GpuMs
     float CpuMostMs = -1;       // ... and the most of any one of those pictures
     float GpuLastMs = -1, CpuLastMs = -1;     // the newest picture's alone, once it is known
-    int Casters = 0;            // triangles standing in the light, the sun's or a room's (0: neither is up)
+    int Casters = 0;            // triangles standing in the sun (0: it isn't up)
+    int People = 0;             // ... and who throws a shadow in a room (0: none are drawn)
+    float Player[3] {};         // the shadow of the one nearest to what the camera looks at (PersonShadow: east, south, dark)
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     std::string Error;          // why the shader isn't used ("" = fine)

@@ -75,7 +75,7 @@ void SunCasters::Begin(const TextureMemory& textures, const GPU3D::Scene& scene)
     View = ScenePlaces(scene);
     DarkPictures.clear();
     HoledPictures.clear();
-    Gathered = false;
+    Gathered = Peopled = false;
 }
 
 // Whether enough of a picture isn't solid, by every second texel each way.
@@ -246,19 +246,24 @@ float SunCasters::OverGround(const Shape& person, WorldVec feet) const
     return over > 0 && over <= DrawnLower ? over : 0;
 }
 
-// Upright, on its own feet. Over ground drawn lower they go down to it along the player's look, so
-// that the shadow starts where the feet are seen.
-void SunCasters::StandUp(Shape& person) const
+// Where the lower edge of a person's picture is once they stand upright. Over ground drawn lower they go down to it
+// along the player's look, so that the shadow starts where the feet are seen.
+WorldVec SunCasters::StandAt(const Shape& person, WorldVec feet) const
 {
-    const WorldVec feet = person.Foot(), look = feet - View.Eye;
+    const WorldVec look = feet - View.Eye;
     const WorldVec away = Cross({0, 1, 0}, View.Right);     // (from the camera, along the ground)
     WorldVec stand = feet + away * FeetUp - WorldVec {0, FeetUp, 0};
     if (look.y < 0) stand = stand + look * (OverGround(person, feet) / -look.y);
+    return stand;
+}
+
+void SunCasters::StandUp(Shape& person) const
+{
+    const WorldVec feet = person.Foot(), stand = StandAt(person, feet);
     for (u32 i = 0; i < person.Count(); i++)
     {
         const WorldVec from = person.At[i] - feet;
-        person.Across[i] = Dot(from, View.Right);
-        person.At[i] = stand + View.Right * person.Across[i] + WorldVec {0, Dot(from, View.Up), 0};
+        person.At[i] = stand + View.Right * Dot(from, View.Right) + WorldVec {0, Dot(from, View.Up), 0};
     }
 }
 
@@ -315,13 +320,6 @@ SunCasters::Paint SunCasters::Painted(const Polygon& p)
     return Painted(p.Attr, p.TexParam, p.TexPalette, corners);
 }
 
-WorldVec SunCasters::FacingLight(WorldVec right, const float fall[2])
-{
-    const WorldVec across = Unit({-fall[1], 0, fall[0]});
-    if (Dot(across, across) == 0) return right;
-    return Dot(across, right) < 0 ? across * -1 : across;
-}
-
 bool SunCasters::Stands(const Polygon& p) const
 {
     if (p.NumVertices < 3) return false;
@@ -332,7 +330,15 @@ bool SunCasters::Stands(const Polygon& p) const
     return true;
 }
 
-const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds, Who who)
+// Whether light stops at it: not at glass, water (its top layer would darken the ones below) or a painted shadow.
+bool SunCasters::Casts(const Shape& s, SurfaceKinds& kinds)
+{
+    const GPU3D::SentPolygon& p = *s.Sent;
+    const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
+    return s.Shut && !kinds.Of(p.TexParam, p.TexPalette) && Painted(p.Attr, p.TexParam, p.TexPalette, three) == Paint::None;
+}
+
+const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
 {
     if (Gathered) return Corners;
     Gathered = true;
@@ -344,10 +350,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
     for (Shape& s : Shapes)
     {
         const GPU3D::SentPolygon& p = *s.Sent;
-        if (!s.Shut || (who == Who::People && !s.FacesCamera)) continue;
-        if (kinds.Of(p.TexParam, p.TexPalette)) continue;   // (light goes through water: its top layer would darken the ones below)
-        const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
-        if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
+        if (!Casts(s, kinds)) continue;
 
         float shades = std::numeric_limits<float>::max();
         const bool wide = Apart(s.At[0], s.At[2]) > PersonWide;
@@ -357,7 +360,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         else if (s.Card) shades = FootOf(s) + OverFoot;
         else ReachRoof(s);
         const auto corner = [&](int i) {
-            return Corner {s.At[i], std::min(s.At[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette, s.Across[i]};
+            return Corner {s.At[i], std::min(s.At[i].y, shades), p.TexCoords[i][0], p.TexCoords[i][1], p.TexParam, p.TexPalette};
         };
         for (int second = 1; second + 1 < int(s.Count()); second++)
         {
@@ -367,6 +370,30 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         }
     }
     return Corners;
+}
+
+const std::vector<SunCasters::Person>& SunCasters::People(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
+{
+    if (Peopled) return Persons;
+    Peopled = true;
+    Persons.clear();
+    FindShapes(sent);
+    FindDiscs();
+    FindFloors(kinds);
+    for (const Shape& s : Shapes)
+    {
+        if (!s.FacesCamera || Apart(s.At[0], s.At[2]) > PersonWide || !Casts(s, kinds)) continue;
+        const GPU3D::SentPolygon& p = *s.Sent;
+        const WorldVec feet = s.Foot();
+        Person person {StandAt(s, feet) + WorldVec {0, FeetUp, 0}, {}, s.Count(), p.TexParam, p.TexPalette};
+        for (u32 i = 0; i < s.Count(); i++)
+        {
+            const WorldVec from = s.At[i] - feet;
+            person.Corners[i] = {Dot(from, View.Right), Dot(from, View.Up) - FeetUp, p.TexCoords[i][0], p.TexCoords[i][1]};
+        }
+        Persons.push_back(person);
+    }
+    return Persons;
 }
 
 }

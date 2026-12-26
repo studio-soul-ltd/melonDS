@@ -46,12 +46,12 @@ constexpr int NotChosen = -1;
 constexpr Strength OfSetting(int saved, Strength device = DeviceDefault) { return saved < Off || saved > Strong ? device : Strength(saved); }
 
 // What of a look has a setting of its own (Playwright, 2026-12-26): the light through a room's windows, the
-// shadows people throw in it, and how a room is graded (its darkness, its warmth). The rest is World effects' alone.
+// shadows people throw away from them, and how a room is graded (its darkness, its warmth). The rest is World effects' alone.
 enum Piece : unsigned char { Whole, WindowLight, PeopleShadows, RoomMood, Pieces };
 using Strengths = std::array<Strength, Pieces>;
 constexpr int Same = -1;    // a piece's setting: as World effects is (else a Strength)
 using Choices = std::array<int, Pieces>;    // (the settings as saved; Whole's isn't asked)
-// What the settings come to: a piece as chosen, nothing without the whole, no shadows without the light.
+// What the settings come to: a piece as chosen, nothing without the whole.
 Strengths StrengthsOf(Strength whole, const Choices& chosen);
 constexpr Strengths All(Strength s) { return {s, s, s, s}; }
 

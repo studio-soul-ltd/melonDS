@@ -12,7 +12,6 @@ namespace
 {
 constexpr float LeastSlant = 0.2f;      // light that hardly comes in would be a sheet on the wall
 constexpr float LeastFall = 1;          // a window at the floor
-constexpr float SheetEdge = 4;          // a sheet is this much wider than its light all round: the light's soft edge, units
 
 struct Side { const char* name; RoomLights::Vec into, along; };
 constexpr Side Sides[] = {
@@ -146,50 +145,9 @@ RoomLights::Way RoomLights::WayOf(const Light& light, float slant, float south)
     return {std::max(slant + south * light.into[2], LeastSlant), south * light.along[2]};
 }
 
-RoomLights::Fall RoomLights::FallOf(const Light& light, float slant, float south)
-{
-    const Way way = WayOf(light, slant, south);
-    return {light.into[0] * way.in + light.along[0] * way.side, light.into[2] * way.in + light.along[2] * way.side};
-}
-
-RoomLights::Sheets RoomLights::SheetsOf(const std::vector<Light>& lights, float slant, float south)
-{
-    Sheets out;
-    std::vector<std::array<float, 4>> grounds;      // each sheet's: west, north, east, south
-    for (const Light& light : lights)
-    {
-        const Fall fall = FallOf(light, slant, south);
-        const auto same = std::find_if(out.all.begin(), out.all.end(), [&](const Sheet& s) { return s.fall == fall; });
-        const size_t sheet = size_t(same - out.all.begin());
-        if (sheet == MostSheets) { out.of.push_back(-1); continue; }
-        if (same == out.all.end())
-        {
-            out.all.push_back({fall, 0, 0, 0});
-            grounds.push_back({Far, Far, -Far, -Far});
-        }
-        out.of.push_back(int(sheet));
-        for (const float along : {0.0f, light.wide})
-            for (const float y : {light.at[1], light.at[1] + light.high})
-            {
-                const float x = light.at[0] + light.along[0] * along + y * fall[0], z = light.at[2] + light.along[2] * along + y * fall[1];
-                std::array<float, 4>& g = grounds[sheet];
-                g = {std::min(g[0], x), std::min(g[1], z), std::max(g[2], x), std::max(g[3], z)};
-            }
-    }
-    for (size_t i = 0; i < out.all.size(); i++)
-    {
-        const std::array<float, 4>& g = grounds[i];
-        Sheet& s = out.all[i];
-        s.x = g[0] - SheetEdge;
-        s.z = g[1] - SheetEdge;
-        s.size = std::max(g[2] - g[0], g[3] - g[1]) + 2 * SheetEdge;
-    }
-    return out;
-}
-
 // With q a place counted from the corner, it has fallen f = q.into / in since it came in there, where
 // `in` is how far a unit's fall takes it in; so it came in at q.along - f * side along the wall, q.y + f up it.
-RoomLights::Numbers RoomLights::NumbersOf(const Light& light, float slant, float south, int sheet)
+RoomLights::Numbers RoomLights::NumbersOf(const Light& light, float slant, float south)
 {
     const auto [in, side] = WayOf(light, slant, south);
     const float fall = std::max(light.at[1] + light.high - light.floor, LeastFall);
@@ -204,6 +162,5 @@ RoomLights::Numbers RoomLights::NumbersOf(const Light& light, float slant, float
     for (int r = 0; r < 3; r++) n[r][3] = -Dot({n[r][0], n[r][1], n[r][2]}, light.at);
     n[3] = {float(light.across), float(light.up), light.glass, light.strength};
     n[4] = light.inside;
-    n[5] = {float(sheet)};
     return n;
 }

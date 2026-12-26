@@ -237,7 +237,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         {
             const WorldLooks::Piece piece = PieceOfRow(row);
             const int choice = EffectsStepDown::Choice(cfg, piece);
-            rows.push_back({PieceNames[piece], choice == WorldLooks::Same ? "Same as World effects" : WorldNames[choice], gl && EffectsStepDown::Matters(cfg, piece), -1});
+            rows.push_back({PieceNames[piece], choice == WorldLooks::Same ? "Same as World effects" : WorldNames[choice], gl && EffectsStepDown::Matters(cfg), -1});
         }
     }
     else if (tabNow == 4)

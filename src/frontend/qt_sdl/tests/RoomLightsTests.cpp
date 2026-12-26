@@ -4,8 +4,6 @@
         entry takes their place; a zone with neither has none; never more than the shader has room for;
       - the shader's numbers undo the light's way: a place in the light comes back to the pane it came
         through, for each wall, the window's plane is 0 and the floor's furthest is 1;
-      - lights going one way share a sheet of the shadow map, those of other walls have their own, up to the
-        most there are; a sheet holds all of its windows' light, at the height of the floor and above it;
       - a file with a mistake is refused by name and leaves the lights as they were;
       - the file given on the command line (Duotone's shaders/room_lights.json) loads.
 
@@ -99,49 +97,9 @@ void numbers()
     RoomLights::Light still = all[0];
     still.way = {1, 0};
     check(RoomLights::NumbersOf(still, slant, south) == RoomLights::NumbersOf(all[0], 1, 0), "a light with a way of its own keeps to it");
-    check(Near(RoomLights::NumbersOf(all[0], slant, south, 2)[5][0], 2) && RoomLights::NumbersOf(all[0], slant, south)[5][0] < 0, "a light's sheet goes along, none unless it is said");
     // a low sun against the way in (a window in the south wall): it still comes in
     const RoomLights::Numbers low = RoomLights::NumbersOf(all[2], 0.1f, 0.5f);
     check(std::isfinite(low[2][2]) && low[2][2] < 0, "light always goes into the room");
-}
-
-void sheets()
-{
-    RoomLights lights;
-    lights.load(File);
-    const float slant = 1.4f, south = 0.3f;
-    std::vector<RoomLights::Light> all = lights.of(8, {{827, 0, 0}, {900, 0, 0}});       // east, south, north
-    all.push_back(lights.of(221, {})[0]);                                               // west
-    all.push_back(all[0]);
-    all.back().at[2] += 400;
-    const RoomLights::Sheets s = RoomLights::SheetsOf(all, slant, south);
-    check(s.all.size() == 4 && s.of == std::vector<int> {0, 1, 2, 3, 0}, "a sheet for each way, shared by the windows of one wall");
-    const RoomLights::Fall ways[] = {{slant, south}, {0, slant + south}, {0, south - slant}, {-slant, south}};
-    int n = 0;
-    for (const RoomLights::Fall& way : ways)
-    {
-        const RoomLights::Fall& got = s.all[n].fall;
-        check(Near(got[0], way[0]) && Near(got[1], way[1]), "the way of sheet " + std::to_string(n++));
-    }
-    for (size_t i = 0; i < all.size(); i++)
-    {
-        const RoomLights::Sheet& sheet = s.all[s.of[i]];
-        for (const float u : {0.0f, float(all[i].across)})
-            for (const float v : {0.0f, float(all[i].up)})
-                for (const float f : {0.0f, 7.0f, 30.0f})
-                {
-                    const RoomLights::Vec p = Fallen(all[i], u, v, f, slant + (i == 1 ? south : i == 2 ? -south : 0), i == 1 || i == 2 ? 0 : south);
-                    const float x = p[0] + p[1] * sheet.fall[0] - sheet.x, z = p[2] + p[1] * sheet.fall[1] - sheet.z;
-                    check(x > 3 && z > 3 && x < sheet.size - 3 && z < sheet.size - 3, "all of light " + std::to_string(i) + " is on its sheet");
-                }
-    }
-    check(s.all[1].size < 60 && s.all[0].size > 700, "a sheet is no larger than its light");
-    all[1].way = {1, 0.1f};
-    all[2].way = {1, 0.2f};
-    all[4].way = {1, 0.4f};
-    const RoomLights::Sheets many = RoomLights::SheetsOf(all, slant, south);
-    check(many.all.size() == size_t(RoomLights::MostSheets) && many.of == std::vector<int> {0, 1, 2, 3, -1}, "one way too many: nothing shades that light");
-    check(RoomLights::SheetsOf({}, slant, south).all.empty(), "no lights, no sheets");
 }
 
 void mistakes()
@@ -200,7 +158,6 @@ int main(int argc, char** argv)
 {
     places();
     numbers();
-    sheets();
     mistakes();
     if (argc > 1) file(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);

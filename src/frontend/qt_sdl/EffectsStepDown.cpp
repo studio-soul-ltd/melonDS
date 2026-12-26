@@ -40,10 +40,9 @@ Strengths EffectsStepDown::AllNow(Config::Table& cfg)
     return StrengthsOf(Now(cfg), chosen);
 }
 
-bool EffectsStepDown::Matters(Config::Table& cfg, Piece piece)
+bool EffectsStepDown::Matters(Config::Table& cfg)
 {
-    const Strengths now = AllNow(cfg);
-    return now[Whole] != Off && (piece != PeopleShadows || now[WindowLight] != Off);
+    return Now(cfg) != Off;
 }
 
 void EffectsStepDown::choose(Config::Table& cfg, Strength s)

@@ -35,7 +35,7 @@ public:
     static WorldLooks::Strengths AllNow(Config::Table& cfg);
     // A piece's setting: WorldLooks::Same or a strength; and whether it can do anything now.
     static int Choice(Config::Table& cfg, WorldLooks::Piece piece);
-    static bool Matters(Config::Table& cfg, WorldLooks::Piece piece);
+    static bool Matters(Config::Table& cfg);
     static void ChoosePiece(Config::Table& cfg, WorldLooks::Piece piece, int choice);
     // The player's choice, for good. Any thread.
     void choose(Config::Table& cfg, WorldLooks::Strength s);

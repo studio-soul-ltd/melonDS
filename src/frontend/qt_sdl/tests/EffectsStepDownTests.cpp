@@ -184,16 +184,13 @@ void pieces()
     EffectsStepDown::ChoosePiece(g_cfg, PeopleShadows, Strong);
     EffectsStepDown::ChoosePiece(g_cfg, RoomMood, Off);
     check(EffectsStepDown::AllNow(g_cfg) == Strengths {Strong, Subtle, Strong, Off}, "each its own setting");
-    EffectsStepDown::ChoosePiece(g_cfg, WindowLight, Off);
-    check(!EffectsStepDown::Matters(g_cfg, PeopleShadows) && EffectsStepDown::Matters(g_cfg, WindowLight) && EffectsStepDown::Matters(g_cfg, RoomMood),
-          "without the windows' light the shadows can do nothing, the others can");
-    EffectsStepDown::ChoosePiece(g_cfg, WindowLight, Subtle);
+    check(EffectsStepDown::Matters(g_cfg), "... and each can do something");
 
     player(NotChosen);
     App a;
     a.play(60, 17);
     check(a.notes == 1 && EffectsStepDown::AllNow(g_cfg) == All(Off), "a slow computer: all of it off");
-    for (const Piece p : {WindowLight, PeopleShadows, RoomMood}) check(!EffectsStepDown::Matters(g_cfg, p), "... no piece can do anything");
+    check(!EffectsStepDown::Matters(g_cfg), "... no piece can do anything");
     a.down.choose(g_cfg, Subtle);
     check(EffectsStepDown::AllNow(g_cfg) == Strengths {Subtle, Subtle, Strong, Off}, "... and turned back on: the player's choices were kept");
 }

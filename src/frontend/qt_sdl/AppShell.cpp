@@ -862,7 +862,7 @@ void AppShell::applySetting(int tab, int row, int dir)
     if (row > SettingsPage::WorldRow && row <= SettingsPage::WorldLastRow)   // ... and its pieces': the same as it, off, subtle, strong
     {
         const WorldLooks::Piece piece = SettingsPage::PieceOfRow(row);
-        if (!EffectsStepDown::Matters(cfg, piece)) return;      // (the old page calls for its greyed rows too)
+        if (!EffectsStepDown::Matters(cfg)) return;      // (the old page calls for its greyed rows too)
         const int at = EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same;
         EffectsStepDown::ChoosePiece(cfg, piece, (at + dir + SettingsPage::PieceChoices) % SettingsPage::PieceChoices + WorldLooks::Same);
         world.setStrengths(EffectsStepDown::AllNow(cfg));

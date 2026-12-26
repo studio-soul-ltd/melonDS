@@ -14,7 +14,8 @@
          renderer's own copies (GLRenderer::CopyForFinalPasses)
       2. the sun's shadow map, when the look asks for it (GPU3D_OpenGL_Sun.h): the shader reads it
          with duo_sunlit. The shadows the game painted are left out of the picture before it is drawn
-         (Shown), as far as ours are up
+         (Shown), as far as ours are up. In a room with windows people's shadows instead
+         (GPU3D_OpenGL_People.h, duo_people_shadow)
       3. the glow, when the look asks for it: `vec3 duo_glow_source(vec2 uv)` at 256 x 192, then
          three sizes of blur (256 x 192, 128 x 96, 64 x 48: the DS's pixels, so a glow is as wide
          at any resolution)
@@ -22,7 +23,7 @@
          (a polygon with ID 63 that belongs to the 2D box) is left out.
 
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_normal_at,
-    duo_glow_at, duo_sunlit, duo_room_sunlit, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count, duo_resolution,
+    duo_glow_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count, duo_resolution,
     duo_aspect, duo_camera, duo_camera_pos, duo_camera_target, duo_project (GPU3D_OpenGL_World_shaders.h).
 */
 #pragma once
@@ -31,8 +32,10 @@
 #include <string>
 
 #include "GPU3D.h"
+#include "GPU3D_OpenGL_People.h"
 #include "GPU3D_OpenGL_Sun.h"
 #include "OpenGLSupport.h"
+#include "PeopleShadows.h"
 #include "ScenePlaces.h"
 #include "SunCasters.h"
 #include "SurfaceKinds.h"
@@ -108,7 +111,7 @@ private:
         GLint Values = -1, Resolution = -1, Aspect = -1, WBuffer = -1;
         GLint Unproject = -1, Pan = -1, DepthScale = -1, Camera = -1, CameraPos = -1, CameraTarget = -1;
         GLint Sun = -1, SunSheet = -1, SunFall = -1;
-        GLint Lights = -1, LightCount = -1, SheetCount = -1, Sheets = -1, Falls = -1;
+        GLint Lights = -1, LightCount = -1, PeopleMap = -1;
         GLint Step = -1;                // (the blur's)
     };
 
@@ -127,10 +130,12 @@ private:
     GpuTextures Textures;
     SunCasters Casters;
     GLSunMap SunMap;
+    GLPeopleShadows PeopleMap;
     bool SunUp = false;             // this picture has the sun's shadows
-    bool RoomUp = false;            // ... or people's, in the light of a room's windows
+    bool RoomUp = false;            // ... or people's, away from a room's windows
     bool CastersKnow = false;       // Casters knows it
-    int PaintedCount = 0, CasterCount = 0;
+    int PaintedCount = 0, CasterCount = 0, PeopleCount = 0;
+    PersonShadow PlayerShadow;
     SurfaceKinds Kinds;
     int SurfaceCount = 0;
 

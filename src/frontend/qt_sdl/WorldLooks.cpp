@@ -77,7 +77,6 @@ Strengths StrengthsOf(Strength whole, const Choices& chosen)
     if (whole == Off) return All(Off);
     Strengths s = All(whole);
     for (int p = WindowLight; p < Pieces; p++) if (chosen[p] >= Off && chosen[p] <= Strong) s[p] = Strength(chosen[p]);
-    if (s[WindowLight] == Off) s[PeopleShadows] = Off;
     return s;
 }
 
@@ -142,7 +141,11 @@ const std::vector<Param>& Params()
         {"room", "slant",       20, 3, 1, {1}, false, WindowLight},         // how far into the room it goes, a unit down
         {"room", "south",       21, 0, 1, {0}, false, WindowLight},         // ... and towards the camera
         {"room", "streaks",     21, 1, 1, {0}, false, WindowLight},         // the threads in a beam, brighter and darker by so much, 0..1
-        {"room", "shadow",      22, 0, 1, {0}, false, PeopleShadows},         // ... and how much of it a person in its way keeps from the floor, 0..1
+        {"room", "shadow",      22, 0, 1, {0}, false, PeopleShadows},       // people's shadows, away from the windows (melonDS::PeopleShadows.h): how much darker the floor is beside one, 0..1
+        {"room", "holds",       11, 3, 1, {0.5f}, false, PeopleShadows},    // ... and how much of the light on it they keep back, 0..1
+        {"room", "tall",        13, 3, 1, {1}, false, PeopleShadows},       // ... how long it is, times the person's height
+        {"room", "lean",        12, 2, 1, {0.5f}, false, PeopleShadows},    // ... how far it leans towards the camera, for each unit away from the window
+        {"room", "fades",       8, 3, 1, {0.5f}, false, PeopleShadows},     // ... how dark it is yet deep in the room, of what it is beside the window
         {"room", "bloom",       22, 1, 1, {0}, false, WindowLight},         // the glow round its panes, times glow.amount
         {"room", "spill",       22, 2, 1, {0}, false, WindowLight},         // the daylight round where it falls: how much brighter
         {"room", "reach",       22, 3, 1, {4}, false, WindowLight},         // ... to how many tiles away

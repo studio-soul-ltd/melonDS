@@ -8,7 +8,7 @@
       - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher;
       - people where the ground is drawn lower than they walk: the shadow at the feet as seen, not in a hop;
       - a board over a roof, down to it; not a gate, a bridge or a sign on posts, on level ground or a hill;
-      - people alone, for a room's light: turned to face it, and which polygons of the picture they are;
+      - people alone, for a room's shadows: their feet and their size, and which polygons of the picture they are;
       - all of these close to each limit, on both sides of it.
     A made camera and a few bytes of texture memory: no game, no GPU.
 
@@ -288,22 +288,22 @@ void people()
         const ScenePlaces view(camera.scene);
         SunCasters casters;
         casters.Begin(m, camera.scene);
-        const std::vector<SunCasters::Corner> c = casters.Gather({camera.polygon(Upright(), Solid, m.solidDark), camera.polygon(Ground(), Solid, m.solidDark),
-            camera.polygon(Facing(camera), Solid, m.solidDark)}, kinds, SunCasters::Who::People);
-        check(c.size() == 6, "of a wall, the floor and a person: the person alone (" + std::to_string(c.size()) + " corners)");
-        // light from the camera's right goes past the picture's edge, unless it is turned: then as wide as drawn
-        const WorldVec along = view.Right * -1;
-        const float fall[2] = {along.x, along.z};
-        const WorldVec right = SunCasters::FacingLight(view.Right, fall);
-        check(Near(Dot(right, along), 0) && Near(Dot(right, right), 1) && Near(right.y, 0), "a picture's right is square to the light");
-        float least = 1e9f, most = -1e9f;
-        for (const SunCasters::Corner& k : c)
+        const std::vector<SunCasters::Person>& all = casters.People({camera.polygon(Upright(), Solid, m.solidDark), camera.polygon(Ground(), Solid, m.solidDark),
+            camera.polygon(Facing(camera), Solid, m.solidDark)}, kinds);
+        check(all.size() == 1, "of a wall, the floor and a person: the person alone (" + std::to_string(all.size()) + ")");
+        if (all.size() != 1) continue;
+        const SunCasters::Person& person = all[0];
+        check(person.Count == 4 && Near(person.Feet.y, 0) && Near(Dot(person.Feet, person.Feet), 9), "their feet are on the floor, where they are seen (a picture has 3 units below them)");
+        float west = 1e9f, east = -1e9f, low = 1e9f, high = -1e9f;
+        for (const SunCasters::Person::Corner& k : person.Corners)
         {
-            const float at = Dot(k.World + (right - view.Right) * k.Across, right);
-            least = std::min(least, at);
-            most = std::max(most, at);
+            west = std::min(west, k.Across);
+            east = std::max(east, k.Across);
+            low = std::min(low, k.Up);
+            high = std::max(high, k.Up);
         }
-        check(Near(most - least, 16), "a person turned to the light is as wide as drawn (" + std::to_string(most - least) + ")");
+        check(Near(west, -8) && Near(east, 8), "as wide as drawn, the feet in the middle (" + std::to_string(west) + " to " + std::to_string(east) + ")");
+        check(Near(low, -3) && Near(high, 29), "as tall as drawn, from the feet up (" + std::to_string(low) + " to " + std::to_string(high) + ")");
         std::vector<Vertex> kept;
         check(casters.Stands(Of(camera, Facing(camera), kept)), "a person stands");
         check(!casters.Stands(Of(camera, Upright(), kept)) && !casters.Stands(Of(camera, Ground(), kept)), "a wall, the floor don't");
@@ -312,11 +312,6 @@ void people()
         check(!casters.Stands(Of(camera, large, kept)), "nor what is far too large");
         check(!casters.Stands(Of(camera, {{0, 0, 0}, {8, 0, 0}}, kept)), "nor a line");
     }
-    const WorldVec east = {1, 0, 0};
-    const float down[2] = {0, 0}, south[2] = {0, 1}, north[2] = {0, -1};
-    const auto same = [](WorldVec a, WorldVec b) { return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z); };
-    check(same(SunCasters::FacingLight(east, down), east), "light straight down turns nobody");
-    check(same(SunCasters::FacingLight(east, south), east) && same(SunCasters::FacingLight(east, north), east), "nor light they face already, from before or behind: not mirrored");
 }
 
 // Sheets on the ground, over a solid square of it (6 corners).

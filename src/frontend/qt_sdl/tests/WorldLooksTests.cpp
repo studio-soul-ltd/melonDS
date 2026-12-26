@@ -325,7 +325,7 @@ void pieces()
     check(of(Subtle, Same, Same, Same) == All(Subtle) && of(Strong, Same, Same, Same) == All(Strong), "nothing chosen: all as strong as the whole");
     check(of(Off, Strong, Strong, Strong) == All(Off), "the whole off: all of it");
     check(of(Subtle, Strong, Off, Strong) == Strengths {Subtle, Strong, Off, Strong}, "each piece at its own");
-    check(of(Strong, Off, Strong, Same) == Strengths {Strong, Off, Off, Strong}, "no light, no shadows in it");
+    check(of(Strong, Off, Same, Same) == Strengths {Strong, Off, Strong, Strong}, "the shadows stay without the windows' light");
     check(of(Strong, 7, -5, Off) == Strengths {Strong, Strong, Strong, Off}, "a number that is no strength: as the whole");
 
     Looks l;
@@ -345,8 +345,9 @@ void pieces()
     for (const Kind kind : {Outdoors, Cave})
         check(look(kind, 1, {Subtle, Strong, Strong, Off}) == look(kind, 1, All(Subtle)), std::string("the pieces change nothing in a place of kind ") + Name(kind));
     check(look(Indoors, 1, All(Off)) == Neutral(), "all off: the DS's picture");
+    const auto shadows = [](const std::string& key) { return key == "shadow" || key == "holds" || key == "tall" || key == "lean" || key == "fades"; };
     for (const Param& p : Params())
-        check(PieceOf(p, Indoors) == (std::string(p.group) == "grade" ? RoomMood : std::string(p.group) != "room" ? Whole : std::string(p.key) == "shadow" ? PeopleShadows : WindowLight),
+        check(PieceOf(p, Indoors) == (std::string(p.group) == "grade" ? RoomMood : std::string(p.group) != "room" ? Whole : shadows(p.key) ? PeopleShadows : WindowLight),
               std::string(p.group) + "." + p.key + " is of its piece");
 }
 
