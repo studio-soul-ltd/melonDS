@@ -1219,8 +1219,9 @@ void MainWindow::onFocusOut()
     // focusOutEvent is called through the window close event handler
     // prevent use after free
     focused = false;
-    if (emuInstance)
-        emuInstance->audioMute();
+    if (!emuInstance) return;
+    emuInstance->audioMute();
+    emuInstance->onClick();   // Duotone: Ctrl let go in another window isn't a tap here
 }
 
 // Duotone: a game in the back, or on a slow display, isn't slow because of the world effects (EffectsStepDown.h)
