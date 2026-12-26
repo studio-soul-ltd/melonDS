@@ -61,7 +61,7 @@ private:
     int job = 0;                          // DUO_CURRENCY_* (0 = not a currency item)
     bool affixesOff = false;
     std::optional<Luck> luck;             // none: the save block isn't found (yet)
-    std::vector<melonDS::u8> asked;       // the party's records as the verdicts were made from them
+    std::vector<melonDS::u8> askedFor;      // the party's records as the verdicts were made from them
     int askedItem = 0;
     melonDS::u8 verdicts[6] = {};         // DUO_CURRENCY_ABLE or why not, a slot each
     std::array<Affixed, 6> affixed;

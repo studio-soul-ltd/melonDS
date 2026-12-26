@@ -124,11 +124,11 @@ void CurrencyPick::read(const Source& s)
     const bool off = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
     if (s.item != askedItem) job = duo_currency_job(u16(s.item));
     luck = NextUse(s.nds, job);   // (before the return below: a use may leave the party as it was)
-    if (s.records == asked && s.item == askedItem && off == affixesOff) return;
-    asked = s.records;
+    if (s.records == askedFor && s.item == askedItem && off == affixesOff) return;
+    askedFor = s.records;
     askedItem = s.item;
     affixesOff = off;
-    if (duo_currency_verdicts(job, asked.data(), int(asked.size() / GameRam::RecordBytes), off, verdicts) != 0)
+    if (duo_currency_verdicts(job, askedFor.data(), int(askedFor.size() / GameRam::RecordBytes), off, verdicts) != 0)
         std::fill(std::begin(verdicts), std::end(verdicts), u8(DUO_CURRENCY_BROKEN));   // (not a currency item: the game never sends one)
     affixed = {};
     for (size_t i = 0; i < affixed.size() && i < s.mons.size(); i++) if (s.mons[i].species) affixed[i] = Of(s.mons[i]);
@@ -171,7 +171,7 @@ std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, Q
     const DuoEngine* engine = IronEngine::LoadedEngine();
     if (!engine || !luck) { why = NotReady; return std::nullopt; }
     u8 out[9];   // the nine new record bytes: the rarity, the prefixes, the suffixes
-    const int answer = duo_currency_use(engine, job, &asked[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, out);
+    const int answer = duo_currency_use(engine, job, &askedFor[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, out);
     if (answer != DUO_CURRENCY_ABLE) { why = whyNot(answer, mon(slot)); return std::nullopt; }
     result = {askedItem, who, mon(slot), {}};
     asked.reset();

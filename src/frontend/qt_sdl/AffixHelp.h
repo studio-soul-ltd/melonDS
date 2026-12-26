@@ -21,7 +21,7 @@ QRectF Paint(QPainter& p, const QRectF& r, bool right, const AffixLines::Help& h
     const qreal picture = pads && !h.pictures.empty() ? pads->width(r.height(), h.style, h.pictures) : 0;
     const QString& words = picture > 0 ? h.words : h.full;
     const qreal gap = picture > 0 ? r.height() * 0.3 : 0;
-    const qreal room = std::min(r.width() - picture - gap, width(words) + 2), all = picture + gap + room;
+    const qreal room = std::min<qreal>(r.width() - picture - gap, width(words) + 2), all = picture + gap + room;
     const QRectF at(right ? r.right() - all : r.left(), r.top(), all, r.height());
     if (picture > 0) pads->paint(p, QRectF(at.left(), r.top(), picture, r.height()), h.style, h.pictures);
     const int side = right ? Qt::AlignRight : Qt::AlignLeft;

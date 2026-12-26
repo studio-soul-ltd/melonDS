@@ -1070,7 +1070,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
     const qreal pad = 10 * s, colGap = 10 * s;
     static const int lo[5] = {0, 1, 2, 4, 6}, hi[5] = {0, 2, 4, 6, 8};
     const int rar = std::clamp(a.rarity, 1, 4);
-    QString foot = affixPopupOurs ? QString() : a.affixes.isEmpty()
+    QString foot = affixPopupOurs ? QString() : a.affixes.empty()
         ? QString("No affix shown yet (%1–%2 hidden)").arg(lo[rar]).arg(hi[rar])
         : QString("%1 shown of %2–%3").arg(a.affixes.size()).arg(lo[rar]).arg(hi[rar]);
     // ours: how to see the numbers, in the foot's place
