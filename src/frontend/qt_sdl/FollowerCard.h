@@ -10,8 +10,8 @@
         message box, on the map's side of it. The pictures are the ROM's duo/portraits.bin (Duotone's
         tools/followers/portraits.py says what is in it). A Pokemon without a picture for the feeling
         has no card at all;
-      - the tap: a tap on the Pokemon while the player stands free on the map asks the game for the
-        talk (tapAsked), which starts it as A would.
+      - the tap: a tap on the Pokemon while the player stands free on the map, no touch screen over
+        it, asks the game for the talk (tapAsked), which starts it as A would.
 
     A game without followers has no such mailbox: then nothing of this shows, nor its row in the
     Options (known()).
@@ -29,6 +29,7 @@
 #include <QRectF>
 
 #include "AppScreen.h"
+#include "DsRam.h"
 
 class TextUI;
 
@@ -39,12 +40,13 @@ public:
     const char* name() const override { return "follower"; }
 
     void frame(const AppFrame& f) override;
-    bool known() const { return mailbox != 0; }   // this game has followers
+    bool known() const { return mailbox.box != 0; }   // this game has followers
 
     bool visible() const override { return talking || tappable(); }
     melonDS::u32 version() const override { return ver; }
     void beginPaint(const AppView& v) override { if (v.keeps()) topScreen = v.topScreenShown ? std::optional<QTransform>(v.topScreen) : std::nullopt; }
     void paint(QPainter& p, const AppView& v) override;
+    void dsLayout(const AppDsLayout& l) override { topAlone = l.topAlone(); }
     bool wantsPoint(QPoint at) const override { return tapArea().contains(at); }
     bool press(QPoint at) override;
 
@@ -54,18 +56,13 @@ public:
     QJsonObject state() const override;
 
 private:
-    void findMailbox(melonDS::NDS* nds);
-    void loadFace(melonDS::NDS* nds);
-    bool tappable() const;   // it is on the map and the player is free to talk to it
+    bool tappable() const;   // it is on the map, in plain sight, and the player is free to talk to it
     QRectF tapArea() const;  // window pixels; empty = none
 
     AppShellHost& host;
     TextUI& text;
 
-    // the mailbox: the live copy (each map loads the module anew, and a copy left behind stands still)
-    melonDS::u32 mailbox = 0, lastFrames = 0;
-    int still = 0, scanIn = 0;     // frames it hasn't moved, frames to the next look for one
-    int scans = 0;
+    MovingMailbox mailbox {30, 10};      // IRONFOLW: a look every half second, every 10th over all of RAM
 
     // what it says (IRONFOLW.json)
     int status = 0, species = 0, form = 0, feeling = 0, personality = 0, situation = 0, line = 0, talks = 0;
@@ -76,6 +73,7 @@ private:
     QImage face;                         // its portrait now; null = none
     melonDS::u32 ver = 0;
     std::optional<QTransform> topScreen; // the last window paint's: DS top-screen pixels -> window
+    bool topAlone = false;               // nothing of the DS lies over the top screen: with the touch screen up a tap is that screen's
     QRectF card;                         // the card as last painted in the window
 };
 

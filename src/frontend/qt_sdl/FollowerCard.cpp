@@ -9,7 +9,6 @@
 
 #include <QJsonArray>
 
-#include "DsRam.h"
 #include "FieldPlace.h"
 #include "IRONFOLW_reader.h"
 #include "NDS.h"
@@ -26,8 +25,6 @@ namespace Folw = IronMailbox::Folw;
 
 namespace
 {
-constexpr int LookEvery = 30;    // frames between looks for the mailbox (none known, or the known one stands still)
-constexpr int FullEvery = 10;    // every so many looks cover all of RAM
 constexpr float TileUnits = 16 * 4096.0f;   // the mailbox's place: map units, 20.12, 16 a tile
 
 // duo/portraits.bin (Duotone's tools/followers/portraits.py): the magic, u32 Pokemon, then an
@@ -61,35 +58,13 @@ QJsonArray Rect(const QRectF& r)
 }
 }  // namespace
 
-void FollowerCard::findMailbox(melonDS::NDS* nds)
-{
-    auto live = [&](u32 a) {
-        return Rd32(nds, a + 4) == Folw::MagicB && Rd32(nds, a + Folw::OffVersion) == Folw::Version && Rd32(nds, a + Folw::OffSelf) == a;
-    };
-    if (mailbox && !live(mailbox)) mailbox = 0;
-    if (mailbox)
-    {
-        const u32 frames = Rd32(nds, mailbox + Folw::OffFrames);
-        still = frames != lastFrames ? 0 : still + 1;
-        lastFrames = frames;
-        if (still < LookEvery) return;
-    }
-    if (--scanIn > 0) return;
-    scanIn = LookEvery;
-    const bool full = ++scans % FullEvery == 0;
-    if (const u32 other = FindMailbox(nds, Folw::MagicA, Folw::Size, full, [&](u32 a) { return a != mailbox && live(a); }))
-    {
-        mailbox = other;
-        lastFrames = Rd32(nds, mailbox + Folw::OffFrames);
-        still = 0;
-    }
-}
-
 void FollowerCard::frame(const AppFrame& f)
 {
-    findMailbox(f.nds);
+    mailbox.step(f.nds, Folw::MagicA, Folw::Size, Folw::OffFrames, [&](u32 a) {
+        return Rd32(f.nds, a + 4) == Folw::MagicB && Rd32(f.nds, a + Folw::OffVersion) == Folw::Version && Rd32(f.nds, a + Folw::OffSelf) == a;
+    });
     const bool before = talking, showed = visible();
-    if (!mailbox || still >= LookEvery)   // (no field runs: a battle, a menu)
+    if (!mailbox.running())   // (no field runs: a battle, a menu)
     {
         talking = false;
         status = Folw::FollowerNobody;
@@ -97,18 +72,18 @@ void FollowerCard::frame(const AppFrame& f)
     }
     else
     {
-        status = Rd8(f.nds, mailbox + Folw::OffState);
-        species = Rd16(f.nds, mailbox + Folw::OffSpecies);
-        form = Rd8(f.nds, mailbox + Folw::OffForm);
-        feeling = Rd8(f.nds, mailbox + Folw::OffFeeling);
-        personality = Rd8(f.nds, mailbox + Folw::OffPersonality);
-        situation = Rd8(f.nds, mailbox + Folw::OffSituation);
-        line = Rd16(f.nds, mailbox + Folw::OffLine);
-        talks = Rd16(f.nds, mailbox + Folw::OffTalks);
-        talking = Rd8(f.nds, mailbox + Folw::OffTalking) != 0;
-        auto tiles = [&](u32 i) { return float(s32(Rd32(f.nds, mailbox + Folw::OffPlace + 4 * i))) / TileUnits; };
+        status = Rd8(f.nds, mailbox.box + Folw::OffState);
+        species = Rd16(f.nds, mailbox.box + Folw::OffSpecies);
+        form = Rd8(f.nds, mailbox.box + Folw::OffForm);
+        feeling = Rd8(f.nds, mailbox.box + Folw::OffFeeling);
+        personality = Rd8(f.nds, mailbox.box + Folw::OffPersonality);
+        situation = Rd8(f.nds, mailbox.box + Folw::OffSituation);
+        line = Rd16(f.nds, mailbox.box + Folw::OffLine);
+        talks = Rd16(f.nds, mailbox.box + Folw::OffTalks);
+        talking = Rd8(f.nds, mailbox.box + Folw::OffTalking) != 0;
+        auto tiles = [&](u32 i) { return float(s32(Rd32(f.nds, mailbox.box + Folw::OffPlace + 4 * i))) / TileUnits; };
         east = tiles(0); up = tiles(1); south = tiles(2);
-        if (tapped) Wr32(f.nds, mailbox + Folw::OffTapAsked, Rd32(f.nds, mailbox + Folw::OffTapTaken) + 1);
+        if (tapped) Wr32(f.nds, mailbox.box + Folw::OffTapAsked, Rd32(f.nds, mailbox.box + Folw::OffTapTaken) + 1);
         tapped = false;
     }
     // (a form of its own, a Rotom's or a Deerling's, has no pictures: the first form's would be another Pokemon's face)
@@ -119,7 +94,7 @@ void FollowerCard::frame(const AppFrame& f)
 bool FollowerCard::tappable() const
 {
     const GameFacts& g = host.game();
-    return mailbox && status == Folw::FollowerOut && !talking && g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
+    return topAlone && mailbox.box && status == Folw::FollowerOut && !talking && g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
 }
 
 QRectF FollowerCard::tapArea() const

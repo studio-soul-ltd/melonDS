@@ -29,6 +29,7 @@
 #include <QJsonObject>
 #include <string>
 
+#include "DsRam.h"
 #include "WatchedFiles.h"
 #include "types.h"
 
@@ -55,22 +56,18 @@ public:
     };
     Save save() const { return saveSeen; }
     // The live IRONEFFX mailbox (0 none known): the world effects read it too (IronWorld.h).
-    melonDS::u32 mailboxAt() const { return mailbox; }
+    melonDS::u32 mailboxAt() const { return mailbox.box; }
     // Tests: false keeps the hooks off whatever the game draws, to show the DS's own look beside
     // ours (control "object_shaders").
     void setEnabled(bool e) { enabled = e; }
 
 private:
-    void findMailbox(melonDS::NDS* nds);
     void readSave(melonDS::NDS* nds);
 
     bool enabled = true;
-    melonDS::u32 mailbox = 0;           // the live copy's address (0 none known)
-    int scanIn = 0, scans = 0;          // frames to the next look for a copy; looks so far
+    MovingMailbox mailbox {120, 15};    // the live copy: a look every 2 s, every 15th over all of RAM
     int checkIn = 0;                    // frames to the next check of the files' times
     int sinceDrawn = 1 << 20;           // frames since the game last drew its effects
-    int sinceMoved = 0;                 // frames since the known copy's frame count last changed
-    melonDS::u32 lastFrames = 0;
     melonDS::u32 ticks = 0;             // emulated frames since the start: the hooks' clock
     WatchedFiles files;                 // the hooks' files
     std::string source;                 // the hooks' GLSL ("" none)
