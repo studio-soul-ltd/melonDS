@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -167,6 +168,8 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     p.LampCount = glGetUniformLocation(id, "duo_lamp_count");
     p.PeopleMap = glGetUniformLocation(id, "duo_people_map");
     p.Views = glGetUniformLocation(id, "duo_views");
+    p.Pieces = glGetUniformLocation(id, "duo_pieces");
+    p.PieceCount = glGetUniformLocation(id, "duo_piece_count");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -350,6 +353,48 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniform1f(p.Sun, SunUp ? Look.Sun : 0.0f);
     glUniform3f(p.SunSheet, SunMap.Where().X, SunMap.Where().Z, SunMap.Where().Size);
     glUniform2f(p.SunFall, Look.SunFall[0], Look.SunFall[1]);
+    UsePieces(p, view);
+}
+
+// The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place,
+// its distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it, what it is, how
+// it lies. A streak's: its other end in place of the last two, less 10 across (so it is told from the others).
+void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
+{
+    float pieces[WorldLook::MaxPieces * 2][4] {};
+    const auto shown = [&](const float* world, float* to) {
+        const float x = world[0] - view.Eye.x, y = world[1] - view.Eye.y, z = world[2] - view.Eye.z;
+        const float d = -(x * view.Back.x + y * view.Back.y + z * view.Back.z);
+        if (d <= 1) return false;
+        const float w = d * view.WScale;
+        to[0] = ((x * view.Right.x + y * view.Right.y + z * view.Right.z) * view.ScaleX - d * view.PanX) / w * 0.5f + 0.5f;
+        to[1] = 0.5f - ((x * view.Up.x + y * view.Up.y + z * view.Up.z) * view.ScaleY - d * view.PanY) / w * 0.5f;
+        to[2] = d;
+        to[3] = view.ScaleY / w * 0.5f;
+        return true;
+    };
+    int count = 0;
+    for (int i = 0; i < Look.NumPieces; i++)
+    {
+        const WorldLook::Piece& piece = Look.Pieces[i];
+        float (&to)[2][4] = *reinterpret_cast<float (*)[2][4]>(pieces[count * 2]);
+        if (piece.Strength <= 0.01f || !shown(piece.At, to[0])) continue;
+        const auto six = [&](int c) { return std::floor(std::clamp(piece.Colour[c], 0.0f, 1.0f) * 63 + 0.5f); };
+        to[1][0] = six(0) + six(1) * 64 + six(2) * 4096;
+        to[1][1] = piece.Strength;
+        to[1][2] = float(piece.Kind);
+        to[1][3] = piece.Turn;
+        if (piece.Kind == WorldLook::Piece::Streak)
+        {
+            float end[4];
+            if (!shown(piece.To, end)) continue;
+            to[1][2] = end[0] - 10;
+            to[1][3] = end[1];
+        }
+        count++;
+    }
+    glUniform1i(p.PieceCount, count);
+    if (count > 0) glUniform4fv(p.Pieces, count * 2, &pieces[0][0]);
 }
 
 void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)

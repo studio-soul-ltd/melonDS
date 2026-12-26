@@ -31,6 +31,7 @@ constexpr int CheckEvery = 60;          // frames between looks at the files' ti
 constexpr float EaseIn = 0.05f;         // of the way to a new look, a frame (about a second)
 constexpr float ShadowsUp = 0.1f;       // shadows this dark have taken the place of the game's painted ones
 constexpr float ViewsIn = 0.08f;         // what lies behind a way out comes up by so much a frame, if it is late
+constexpr float SunsDoor = 0.45f;        // through a way out to the east or west comes so much more light while the sun is low there, and less on the other side
 constexpr int GoneFrames = 20;          // no picture of the map for this long: the next look is there at once
 constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp)
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
@@ -153,23 +154,25 @@ std::vector<RoomLights::Block> IronWorld::blocksOf(NDS* nds, int zone) const
 }
 
 // The lights of the zone the player is in, there at once with it: they are the room's, not on their way from another's.
-void IronWorld::lightRoom(NDS* nds, const PartWeights& parts, melonDS::WorldLook& look)
+void IronWorld::lightRoom(NDS* nds, const PartWeights& parts, const Sky& sun, melonDS::WorldLook& look)
 {
     if (now.zone != litZone)
     {
         room = rooms.of(now.zone, blocksOf(nds, now.zone));
         ways = {};
+        drift.enter(unsigned(now.zone + pictures));
     }
     litZone = now.zone;
     const bool lit = lightsAlone || Lit(shown), shaded = Get(shown, "room", "shadow") > 0;
     look.Standing = !(room.lights.empty() && room.lamps.empty()) && (lit || shaded);
-    if (shaded) shadeRoom(parts, look.Shadows);
+    if (shaded) shadeRoom(parts, sun, look.Shadows);
     if (!lit) return;
     const float slant = Get(shown, "room", "slant"), south = Get(shown, "room", "south");
     look.NumLights = int(room.lights.size());
     for (size_t i = 0; i < room.lights.size(); i++)
     {
-        const RoomLights::Numbers n = RoomLights::NumbersOf(room.lights[i], slant, south);
+        RoomLights::Numbers n = RoomLights::NumbersOf(room.lights[i], slant, south);
+        if (room.lights[i].beyond) n[3][3] *= 1 + SunsDoor * room.lights[i].into[0] * sun.side * sun.up;
         std::memcpy(look.Lights[i], n.data(), sizeof n);
     }
     for (const RoomLights::Lamp& lamp : room.lamps)
@@ -208,8 +211,49 @@ void IronWorld::lookOut(NDS* nds, melonDS::WorldLook& look)
     }
 }
 
+// What the wind brings in at the ways out one looks through, in the light where it is.
+void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
+{
+    std::vector<Drift::Door> doors;
+    for (const Way& w : ways)
+    {
+        if (w.light < 0) continue;
+        const RoomLights::Light& l = room.lights[w.light];
+        const auto view = w.ask ? w.ask->view() : nullptr;      // (the room holds it: `blown` stays good)
+        doors.push_back({{l.at[0] + l.along[0] * l.wide / 2, l.floor, l.at[2] + l.along[2] * l.wide / 2}, {l.into[0], l.into[2]},
+                         {l.along[0], l.along[2]}, l.wide, l.high, view ? view->Blown : nullptr});
+    }
+    drift.run(seconds, doors, Get(shown, "wind", "many"), Get(shown, "wind", "gusts"));
+
+    const float day = std::min(Get(shown, "room", "pool"), 1.0f), lamps = Get(shown, "room", "lamps");
+    for (Drift::Piece piece : drift.pieces())
+    {
+        float light[3];
+        float near = 0;                     // how much of the light outside is still there
+        for (const Drift::Door& d : doors)
+        {
+            const float in = (piece.At[0] - d.at[0]) * d.into[0] + (piece.At[2] - d.at[2]) * d.into[1];
+            near = std::max(near, std::exp(-std::max(in, 0.0f) / 28));
+        }
+        for (int c = 0; c < 3; c++)
+        {
+            const float outside = std::min(Get(shown, "outside", "light", c), 1.1f);
+            light[c] = day * (0.92f + (outside - 0.92f) * near) + (1 - day) * (0.12f + 0.75f * outside * near);
+        }
+        for (int i = 0; i < look.NumLamps && day < 1; i++)
+        {
+            const auto& l = look.Lamps[i];
+            const float x = piece.At[0] - l[0][0], z = piece.At[2] - l[0][2];
+            const float part = std::max(1 - (x * x + z * z) / (l[0][3] * l[0][3]), 0.0f);
+            for (int c = 0; c < 3; c++) light[c] += (1 - day) * lamps * l[1][c] * part * part;
+        }
+        for (int c = 0; c < 3; c++) piece.Colour[c] *= light[c];
+        if (look.NumPieces < melonDS::WorldLook::MaxPieces) look.Pieces[look.NumPieces++] = piece;
+    }
+}
+
 // ... and where they are for the shadows people throw (PeopleShadows.h).
-void IronWorld::shadeRoom(const PartWeights& parts, melonDS::WorldLook::RoomShadows& shadows) const
+void IronWorld::shadeRoom(const PartWeights& parts, const Sky& sun, melonDS::WorldLook::RoomShadows& shadows) const
 {
     const float lamps = Get(shown, "room", "lamps");
     for (const RoomLights::Lamp& l : room.lamps)
@@ -222,9 +266,12 @@ void IronWorld::shadeRoom(const PartWeights& parts, melonDS::WorldLook::RoomShad
     {
         const float x = l.at[0] + l.along[0] * l.wide, z = l.at[2] + l.along[2] * l.wide;
         shadows.Windows[shadows.NumWindows++] = {std::min(l.at[0], x), std::min(l.at[2], z), std::max(l.at[0], x), std::max(l.at[2], z),
-                                                 {l.into[0], l.into[2]}, {l.inside[0], l.inside[1], l.inside[2], l.inside[3]}, l.strength};
+                                                 {l.into[0], l.into[2]}, {l.inside[0], l.inside[1], l.inside[2], l.inside[3]}, l.strength, l.beyond.has_value()};
     }
     shadows.Up = std::min(Get(shown, "room", "shadow") / ShadowsUp, 1.0f);
+    shadows.Sun = sun.side;                 // (the sun of the shadows outdoors: the two agree)
+    shadows.SunUp = sun.up;
+    shadows.Side = Get(shown, "room", "side");
     shadows.Tall = Get(shown, "room", "tall");
     shadows.Lean = Get(shown, "room", "lean");
     shadows.Fades = Get(shown, "room", "fades");
@@ -337,7 +384,8 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.Values[GridValue][1] = marks ? 1 : 0;
         look.Values[GridValue][2] = noise ? 1 : 0;
         look.Values[GridValue][3] = lightsAlone ? 1 : 0;
-        lightRoom(nds, parts, look);
+        lightRoom(nds, parts, sky, look);
+        blowIn(real, look);
     }
     now.on = look.On;
     now.sun = look.Sun;

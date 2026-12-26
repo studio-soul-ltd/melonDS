@@ -459,6 +459,7 @@ struct WorldLook
         float Into[2];                      // the way in: a unit east and south
         float Room[4];                      // the room it lights: west, north, east, south
         float Strength = 1;                 // how bright it is, of the room's brightest
+        bool Open = false;                  // a way out without a door
     };
     struct Lamp
     {
@@ -478,6 +479,9 @@ struct WorldLook
         float Tall = 1;                     // how long a shadow is, times the person's height
         float Lean = 0;                     // how far it leans towards the camera, for each unit away from the windows
         float Fades = 1;                    // how dark it is yet far from them, of what it is beside one
+        // Through ways out to the east or west the light comes from the sun's side alone:
+        float Sun = 0, SunUp = 0;           // where it stands, -1 in the east .. 1 in the west, and how far it is up, 0..1
+        float Side = 0.5f;                  // how dark that one shadow is, of a window's
     };
     RoomShadows Shadows;
     // What lies behind a room's open ways out, each a picture with depth (the frontend's Outlook.h): the shader
@@ -488,9 +492,23 @@ struct WorldLook
         std::vector<u8> Picture;            // RGBA, the top row first; under it as large a one of how far away: red * 256 + green, 0..65535 = Range, blue 255 nothing
         float Eye[3] {}, Axes[3][3] {};     // the camera it was drawn with: its right, up and back
         float Scale[2] {}, Range[2] {};
+        float Blown[3][4] {};               // what lies loose there: leaves, petals, sand: red, green, blue, how much of the ground has it
     };
     static constexpr int MaxViews = 2;
     std::shared_ptr<const View> Views[MaxViews];
+    // Small things in a room's air and on its floor (the frontend's Drift.h).
+    struct Piece
+    {
+        enum { Leaf, Petal, Sand, Dust, Streak };
+        int Kind = Dust;
+        float At[3] {}, To[3] {};           // where it is, world units; a streak of wind: its other end
+        float Colour[3] {};
+        float Strength = 1;                 // how much of it there is to see, 0..1
+        float Turn = 0;                     // how it lies, radians
+    };
+    static constexpr int MaxPieces = 20;
+    int NumPieces = 0;
+    Piece Pieces[MaxPieces];
 };
 
 // One of the shadows a person throws in a room (PeopleShadows.h).

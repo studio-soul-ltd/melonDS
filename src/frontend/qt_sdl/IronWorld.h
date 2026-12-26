@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "GPU3D.h"
+#include "Drift.h"
 #include "Outlook.h"
 #include "RoomLights.h"
 #include "Surfaces.h"
@@ -72,9 +73,10 @@ private:
     void readRom(melonDS::NDS* nds);
     void readZones(const melonDS::u8* rom, melonDS::u32 romLen);
     std::vector<RoomLights::Block> blocksOf(melonDS::NDS* nds, int zone) const;
-    void lightRoom(melonDS::NDS* nds, const WorldLooks::PartWeights& parts, melonDS::WorldLook& look);
-    void shadeRoom(const WorldLooks::PartWeights& parts, melonDS::WorldLook::RoomShadows& shadows) const;
+    void lightRoom(melonDS::NDS* nds, const WorldLooks::PartWeights& parts, const WorldLooks::Sky& sky, melonDS::WorldLook& look);
+    void shadeRoom(const WorldLooks::PartWeights& parts, const WorldLooks::Sky& sky, melonDS::WorldLook::RoomShadows& shadows) const;
     void lookOut(melonDS::NDS* nds, melonDS::WorldLook& look);
+    void blowIn(float seconds, melonDS::WorldLook& look);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
     long long dayNow(melonDS::NDS* nds) const;
@@ -100,6 +102,7 @@ private:
         float up = 0;
     };
     std::array<Way, melonDS::WorldLook::MaxViews> ways {};
+    Drift drift;                                // what the wind carries in there
     CartLease* cart = nullptr;
     Surfaces surfaces;                          // which of the game's textures are water
     melonDS::SurfaceKinds surfaceKinds;         // ... and how they look in this ROM

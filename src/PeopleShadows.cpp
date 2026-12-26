@@ -31,6 +31,9 @@ constexpr int MostSides = 4;
 constexpr float HeadHigh = 28, Drawn = 1.7f, Longest = 1.15f, Grown = 0.25f, Bright = 0.2f;
 // What the dark windows' shadows have left where no lamp's light is, and how much light that counts as.
 constexpr float Moonlit = 0.35f, Moonlight = 0.03f;
+// The sun's side, through ways out to the east or west: how far a shadow reaches when it is lowest and at midday (to the south),
+// a unit of height; how much softer it is than a window's, and how much more so at midday.
+constexpr float SunLong = 1.15f, SunSouth = 0.35f, SunSoft = 1.8f, NoonSoft = 0.6f;
 struct Side
 {
     float Into[2];
@@ -42,6 +45,8 @@ float Smooth(float x)
     x = std::clamp(x, 0.0f, 1.0f);
     return x * x * (3 - 2 * x);
 }
+
+bool Darker(const PersonShadow& a, const PersonShadow& b) { return a.Dark > b.Dark; }
 
 // The shadows from the two brightest lamps, `shadows[0]` and `[1]`; back: how much light the brightest gives there.
 float LampShadows(const WorldLook::RoomShadows& room, float x, float z, PersonShadow* shadows)
@@ -101,6 +106,16 @@ PersonShadows ShadowsIn(const WorldLook::RoomShadows& room, float x, float z)
         const float length = room.Tall / std::max(std::sqrt(east * east + south * south), 1e-3f);
         shadows[s] = {east * length, south * length, seen * std::pow(share, Seen), 1 + Softer * (1 - share)};
     }
+    // through ways out to the east or west: by day the sun's side alone (at night all as before: its moonlight is nobody's)
+    const bool aside = std::any_of(room.Windows, room.Windows + room.NumWindows, [](const WorldLook::Window& w) { return w.Open && w.Into[0] != 0; });
+    if (aside)
+    {
+        const float day = std::clamp(room.Day, 0.0f, 1.0f), low = std::abs(room.Sun);
+        for (PersonShadow& s : shadows) s.Dark *= 1 - day;
+        // (a room open to the side has two sides at most: the third place is free)
+        shadows[2] = {room.Sun * SunLong * room.Tall, SunSouth * room.Tall, room.Side * dark * room.SunUp * day, SunSoft + NoonSoft * (1 - low)};
+        std::sort(shadows.begin(), shadows.begin() + MostSides, Darker);
+    }
     if (room.NumLamps == 0) return shadows;
 
     // the lamps', and of the two lights the stronger one's
@@ -109,7 +124,7 @@ PersonShadows ShadowsIn(const WorldLook::RoomShadows& room, float x, float z)
     const float share = lamps / (lamps + day);
     for (int s = 0; s < MostSides; s++) shadows[s].Dark *= (1 - share) * (Moonlit + (1 - Moonlit) * std::min(room.Day, 1.0f));
     for (size_t s = MostSides; s < shadows.size(); s++) shadows[s].Dark *= share;
-    std::sort(shadows.begin(), shadows.end(), [](const PersonShadow& a, const PersonShadow& b) { return a.Dark > b.Dark; });
+    std::sort(shadows.begin(), shadows.end(), Darker);
     return shadows;
 }
 
