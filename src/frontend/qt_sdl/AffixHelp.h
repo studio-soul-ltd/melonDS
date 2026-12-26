@@ -19,7 +19,8 @@ template <class Text, class Width>
 QRectF Paint(QPainter& p, const QRectF& r, bool right, const AffixLines::Help& h, const PadPictures* pads, Text text, Width width)
 {
     const qreal picture = pads && !h.pictures.empty() ? pads->width(r.height(), h.style, h.pictures) : 0;
-    const QString& words = picture > 0 ? h.words : h.full;
+    // (a hair of room before the colon: at some sizes the game's font runs "t:" together)
+    const QString words = QString(picture > 0 ? h.words : h.full).replace("t: ", QString("t") + QChar(0x200A) + ": ");
     const qreal gap = picture > 0 ? r.height() * 0.3 : 0;
     const qreal room = std::min<qreal>(r.width() - picture - gap, width(words) + 2), all = picture + gap + room;
     const QRectF at(right ? r.right() - all : r.left(), r.top(), all, r.height());

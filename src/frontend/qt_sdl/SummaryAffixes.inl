@@ -91,7 +91,7 @@ void AffixScreens::paintAffixesTab(QPainter& p, QPointF origin, qreal s, const Q
             for (size_t k = 0; k < row.count; k++)
             {
                 const size_t i = row.first + k;
-                const QRectF at(r.x() + k * (w + ColumnGap), y, w, AffixCardHeight(p, lines[i], w, *size, s));
+                const QRectF at(r.x() + k * (w + ColumnGap), y, w, row.height);
                 paintAffixCard(p, c.o, s, at, lines[i], asked.numbers(int(i)), size->name, size->text);
             }
             y += row.height + AffixGap;

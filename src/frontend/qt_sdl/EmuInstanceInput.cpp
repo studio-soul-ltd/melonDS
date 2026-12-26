@@ -418,6 +418,7 @@ int EmuInstance::pageOnKey(QKeyEvent* event) const
 }
 
 bool EmuInstance::hotkeyOnKey(QKeyEvent* event) const { return keyboard.on(keyCodes, keyOf(event)).hotkeys != 0; }
+bool EmuInstance::hotkeyOnKey(QKeyEvent* event, int hotkey) const { return keyboard.on(keyCodes, keyOf(event)).hotkeys >> hotkey & 1; }
 
 int EmuInstance::plainKey(QKeyEvent* event) const { return keyboard.plainKey(keyOf(event)); }
 

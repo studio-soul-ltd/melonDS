@@ -16,7 +16,7 @@ namespace
 {
 struct Fit { int columns; qreal name, text; };
 // tried in this order; the last is used whether they fit or not
-const Fit Fits[] = {{1, 14, 12}, {1, 13, 11}, {2, 13, 11}, {2, 12, 10}, {2, 11, 9}, {2, 10, 8}};
+const Fit Fits[] = {{1, 17, 15}, {1, 15, 13}, {1, 14, 12}, {1, 13, 11}, {2, 13, 11}, {2, 12, 10}, {2, 11, 9}, {2, 10, 8}};
 constexpr qreal ColumnGap = 14, RowGap = 8, SplitGap = 1;
 
 qreal Lines(QPainter& p, const QString& words, qreal w)
