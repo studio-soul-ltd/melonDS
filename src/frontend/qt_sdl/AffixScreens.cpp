@@ -522,12 +522,14 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
             || memcmp(summary.mon.pp, oldSum.mon.pp, sizeof summary.mon.pp)) ver++;
     }
     else { edits.clear(); keyQueue.clear(); stepTarget = -1; moveMode = markMode = false; grab = -1; }
-    if (sprites.hasRom()) loadRomText();
-    // the card's battle sprite: read from the ROM the emulator runs (PokeSprite.h)
+    // the card's battle sprite: read from the ROM the emulator runs (PokeSprite.h). Taken before
+    // anything reads it: a second ROM opened over the game freed the one these still point at
+    // (a player's crash, report 20261226-083742-apemey)
     if (auto* cart = nds->NDSCartSlot.GetCart())
     {
         sprites.setRom(cart->GetROM(), cart->GetROMLength());
         outfits.setRom(cart->GetROM(), cart->GetROMLength());
+        loadRomText();
     }
     if (nds->GetNDSSaveLength() > 0x19421) rosa = nds->GetNDSSave()[0x19421] == 1;   // (the save's player block +0x21: the card's colours)
     // the player as the game has them now (docs/MENUS.md: player state +0x20 -> the player's info,
