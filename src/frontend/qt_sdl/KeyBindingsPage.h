@@ -139,6 +139,7 @@ private:
     KeyBindings::Plan plan;                   // what AskTaken asks about
     QString message;                          // the last thing done, until the next press
     QElapsedTimer waited;
+    int caughtKey = KeyBindings::None;        // the key a wait just took, until another goes down: its repeats do nothing
     MenuPadRepeat repeat;
     std::vector<Hit> hits, savedHits;
     Spot pressed;

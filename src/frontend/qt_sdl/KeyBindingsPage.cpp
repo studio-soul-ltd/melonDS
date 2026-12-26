@@ -272,12 +272,14 @@ bool KeyBindingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
 bool KeyBindingsPage::rawKey(int code, bool repeated)
 {
     if (!openNow) return false;
+    if (!repeated) caughtKey = None;
+    else if (code == caughtKey) return true;   // (just bound and still down: it doesn't move the focus or the answer)
     const int key = code & ~int(Qt::KeypadModifier);   // (a Mac marks the arrows as the number pad's)
     if (waiting())
     {
         if (repeated) return true;   // (the key that began it, still down)
         if (key == Qt::Key_Escape) back();
-        else if (mode == Mode::WaitKey) bind(code);
+        else if (mode == Mode::WaitKey) { bind(code); caughtKey = code; }
         changed();
         return true;
     }
