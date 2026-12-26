@@ -439,9 +439,6 @@ public:
             paintButton(p, c, t, r, a.label, a.accent, a.enabled, zone == Actions && int(i) == actionFocus && modal == NoModal);
         }
 
-        affixCard = QRectF();
-        if (showsAffixes()) paintAffixes(p, c, t, L, *m);
-
         // the bottom row: the message, Close
         MenuStyle::Strip(p, c, L.strip, t, stripText());
         paintButton(p, c, t, L.close, c.phone ? "✕" : "Close", QColor(), true, false, true);
@@ -449,6 +446,8 @@ public:
         hits.panel = L.panel;
         hits.tier = tierRect;
 
+        affixCard = QRectF();
+        if (showsAffixes()) paintAffixes(p, c, t, L, *m);   // (over all of it: it can be wide)
         if (modal == GivePick) paintGivePick(p, c, t, L, hits);
         if (modal == SwapAsk) paintSwapAsk(p, c, t, L, hits);
         if (pick == PickIsDone && monUse) paintUsed(p, c, t, L, hits);

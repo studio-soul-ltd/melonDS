@@ -486,7 +486,8 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
         y += 20 * s;
     }
     // one row per affix (prefixes first): its name, kind and weight; the open one with its words
-    const qreal gap = (phone ? 8 : 10) * s, textPx = 15 * s;
+    // (many: closer and lower, so a Legendary's eight stay above the buttons)
+    const qreal gap = (n > 5 ? 4 : phone ? 8 : 10) * s, textPx = (n > 5 ? 13 : 15) * s;
     const qreal w = area.width();
     std::vector<qreal> textH(n, 0);
     if (openAffix >= 0 && openAffix < n)
@@ -500,7 +501,7 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
         }
     }
     const qreal room = area.bottom() - y - gap * (n - 1) - textH[std::clamp(openAffix, 0, n - 1)] * (openAffix >= 0 ? 1 : 0);
-    const qreal rowH = std::clamp<qreal>(room / n, 30 * s, 52 * s);
+    const qreal rowH = std::clamp<qreal>(room / n, (n > 5 ? 18 : 30) * s, 52 * s), namePx = std::min(17 * s, rowH * 0.7);
     for (int i = 0; i < n; i++)
     {
         const AffixLines::Line& line = mon.affixes[i];
@@ -514,10 +515,10 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
         const QString kind = QString(line.prefix ? "prefix" : "suffix") + (line.weight.isEmpty() ? QString() : QString::fromUtf8(" · ") + line.weight) + (open ? "" : QString::fromUtf8(" ›"));
         Write(p, head, Qt::AlignRight | Qt::AlignVCenter, kind, 12 * s, Duo::Dim);
         Write(p, QRectF(head.left(), head.top(), head.width() - WriteWidth(p, kind, 12 * s) - 12 * s, head.height()), Qt::AlignLeft | Qt::AlignVCenter,
-              a.name, 17 * s, col);
+              a.name, namePx, col);
         if (open)
         {
-            const QRectF words(r.left() + 16 * s, r.top() + rowH - 6 * s, w - 32 * s, textH[i]);
+            const QRectF words(r.left() + 16 * s, r.top() + rowH - std::min(6 * s, rowH * 0.1), w - 32 * s, textH[i]);
             Write(p, words, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, Duo::Text);
             if (!a.split.isEmpty())
                 Write(p, words.adjusted(0, WrappedHeight(p, a.text, words.width(), textPx), 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.split, textPx, Duo::Dim);

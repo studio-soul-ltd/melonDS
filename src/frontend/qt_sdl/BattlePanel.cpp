@@ -1144,7 +1144,8 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
     {
         cols = 2;
         if (!bigCard.isEmpty()) { w = bigCard.width(); limit = bigCard.height(); big = true; }
-        else w = wide ? std::min<qreal>(2 * w, d.W - 2 * pad) : std::min<qreal>(2 * d.hp.width(), std::min<qreal>(d.hp.right(), btnLeft) - 8 * s);
+        // (ours, sideways: it stops before the action buttons and a double's foes, 440 from the right)
+        else w = wide ? std::min<qreal>(2 * w, affixPopupOurs ? d.W - 450 * d.k - anchor.left() : d.W - 2 * pad) : std::min<qreal>(2 * d.hp.width(), std::min<qreal>(d.hp.right(), btnLeft) - 8 * s);
         layout();
         while (h > limit && textSize > 8) { textSize--; nameSize = std::max(9, nameSize - 1); layout(); }
     }
