@@ -10,6 +10,7 @@ set(SOURCES_QT_SDL
     StatTraining.cpp
     TeamPreview.cpp
     PickLesson.cpp
+    AffixLines.cpp
     AffixScreens.cpp
     CaughtScreen.cpp
     CaughtScreenPaint.cpp
@@ -559,6 +560,11 @@ if (NOT ANDROID)
     target_include_directories(duotone-keybindings-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-keybindings-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
+    # make emulator-affixlines-test)
+    add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)
+    target_include_directories(duotone-affixlines-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-affixlines-tests PRIVATE ${QT_CORE_LIB})
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)

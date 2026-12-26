@@ -1,0 +1,182 @@
+/*
+    Duotone: the unit tests of what a screen says of a Pokemon's affixes (AffixLines.h; Duotone
+    docs/MENUS.md "The affixes' grades and numbers"):
+      - the engine's strengths and the tables' words as lines, the Veteran's type said, an id the
+        tables don't have, a battle's view with and without numbers;
+      - the EVs page's lines: only the affixes a stat feeds, and one that is at its most;
+      - asking: the key held, an affix held, a click that stays and the next that ends it, a hold
+        that doesn't stay, a touch that became a drag, another Pokemon;
+      - the line that says how: a key, a controller's button, no key set, a phone.
+
+        cmake --build <build> --target duotone-affixlines-tests && <build>/duotone-affixlines-tests
+        (Duotone: make emulator-affixlines-test)
+
+    Prints each failure and "N checks, M failed"; exit 1 when any failed.
+
+    GPL-3.0, like melonDS.
+*/
+#include <cstdio>
+#include <string>
+
+#include "AffixLines.h"
+
+using namespace AffixLines;
+
+namespace
+{
+int g_checks = 0, g_failed = 0;
+
+void check(bool ok, const std::string& what)
+{
+    g_checks++;
+    if (ok) return;
+    g_failed++;
+    printf("FAILED: %s\n", what.c_str());
+}
+
+void same(const QString& is, const QString& wanted, const std::string& what)
+{
+    check(is == wanted, what + ": \"" + is.toStdString() + "\", not \"" + wanted.toStdString() + "\"");
+}
+
+const char* Strengths = R"([
+ {"id": 27, "name": "the Swift II", "detail": "Its Speed is 17.5% higher.", "split": "15% + 2.5% from Speed EVs",
+  "now": "17.5%", "most": "20%", "grade": 2, "grades": 3, "ev_stats": ["spe"], "evs": 126, "numbers": []},
+ {"id": 19, "name": "the %type% Veteran I", "detail": "Its %type% moves are 10% stronger.", "split": "",
+  "now": "10%", "most": "10%", "grade": 1, "grades": 3, "ev_stats": ["atk", "spa"], "evs": 0, "numbers": []},
+ {"id": 4, "name": "the Unshaken", "detail": "It stays calm.", "split": "",
+  "now": "", "most": "", "grade": 1, "grades": 1, "ev_stats": ["hp"], "evs": 0, "numbers": []},
+ {"id": 63, "name": "the New III", "detail": "Newer than the tables.", "split": "",
+  "now": "", "most": "", "grade": 3, "grades": 3, "ev_stats": ["luck"], "evs": 0, "numbers": []}
+])";
+
+std::optional<Words> Tables(int id)
+{
+    if (id == 27) return Words{false, "common", "the Swift", "Its Speed is higher."};
+    if (id == 19) return Words{false, "uncommon", "the %type% Veteran", "Its %type% moves are stronger."};
+    if (id == 4) return Words{true, "rare", "the Unshaken", "It stays calm."};
+    return std::nullopt;
+}
+
+void lines()
+{
+    const auto all = Read(Strengths, Tables, "Fire");
+    check(all.size() == 4, "four affixes, four lines");
+    if (all.size() != 4) return;
+    same(all[0].shown(false).name, "the Swift", "without its grade");
+    same(all[0].shown(false).text, "Its Speed is higher.", "the plain text");
+    same(all[0].shown(false).split, "", "no numbers, no split");
+    same(all[0].shown(true).name, "the Swift II", "with its grade");
+    same(all[0].shown(true).split, "15% + 2.5% from Speed EVs", "the split");
+    check(all[0].shown(true).numbers && !all[0].shown(false).numbers, "which of the two it is");
+    check(!all[0].prefix && all[2].prefix && all[2].weight == "rare", "the tables' kind and weight");
+    same(all[1].shown(false).name, "the Fire Veteran", "the Veteran's type, plain name");
+    same(all[1].shown(false).text, "Its Fire moves are stronger.", "... plain text");
+    same(all[1].shown(true).name, "the Fire Veteran I", "... name in numbers");
+    same(all[1].shown(true).text, "Its Fire moves are 10% stronger.", "... detail");
+    same(all[3].shown(false).name, "Affix 63", "an id the tables don't have");
+    check(all[0].fedBy(3) && !all[0].fedBy(1) && all[1].fedBy(1) && all[1].fedBy(4), "the stats that feed it");
+    check(all[3].evStats.empty(), "a stat we don't know is none");
+    check(Read("", Tables, "").empty() && Read("nonsense", Tables, "").empty(), "no answer, no lines");
+}
+
+void evs()
+{
+    const auto all = Read(Strengths, Tables, "Fire");
+    check(EvLines(all, 3) == QStringList{"The Swift: 17.5% now, 20% at most"}, "the Swift under Speed");
+    check(EvLines(all, 1) == QStringList{"The Fire Veteran: 10%, the most it can be"}, "at its most");
+    check(EvLines(all, 4) == EvLines(all, 1), "an affix of two stats is under both");
+    check(EvLines(all, 0).isEmpty(), "one EVs don't move says nothing");
+    check(EvLines(all, 2).isEmpty(), "a stat no affix has");
+}
+
+void view()
+{
+    const auto textOf = [](const QString& name) { return "text of " + name; };
+    const QJsonArray names{"Touched by Dialga", "the Swift"};
+    const auto foe = ReadView(names, {}, textOf);
+    check(foe.size() == 2, "a foe's two");
+    same(foe[1].shown(true).name, "the Swift", "a foe's grade is never said");
+    same(foe[1].shown(true).text, "text of the Swift", "... nor its numbers");
+    check(!foe[1].shown(true).numbers, "... and it says so");
+    const QJsonArray numbers{QJsonObject{{"name", "Touched by Dialga I"}, {"detail", "a"}},
+                             QJsonObject{{"name", "the Swift III"}, {"detail", "b"}, {"split", "c"}}};
+    const auto ours = ReadView(names, numbers, textOf);
+    same(ours[0].shown(true).name, "Touched by Dialga I", "ours in numbers");
+    same(ours[1].shown(true).split, "c", "... the split");
+    same(ours[1].shown(false).name, "the Swift", "... plain without asking");
+    check(!ReadView(names, {numbers[0]}, textOf)[0].shown(true).numbers, "numbers that don't fit the names aren't used");
+}
+
+void asking()
+{
+    Asked a;
+    check(!a.numbers(0) && !a.numbers(-1), "at first plain");
+    a.setHeld(true);
+    check(a.numbers(0) && a.numbers(5), "the key held: all of them");
+    a.setHeld(false);
+    check(!a.numbers(0), "let go: plain");
+
+    const int before = a.seen();
+    a.press(1, 1000);
+    check(a.numbers(1) && !a.numbers(0), "an affix held shows its own at once");
+    check(a.seen() != before, "... which is something to draw");
+    a.release(1000 + Asked::TapMs + 1);
+    check(!a.numbers(1), "a hold ends when it is let go");
+
+    a.press(1, 2000);
+    a.release(2100);
+    check(a.numbers(1), "a click stays");
+    a.press(0, 3000);
+    a.release(3100);
+    check(a.numbers(0) && !a.numbers(1), "a click on another moves there");
+    a.press(0, 4000);
+    a.release(4100);
+    check(!a.numbers(0), "the second click ends it");
+
+    a.press(2, 5000);
+    a.cancel();
+    a.release(5050);
+    check(!a.numbers(2), "a touch that became a drag is no click");
+    a.toggle(2);
+    a.reset();
+    check(!a.numbers(2) && a.seen() == before, "another Pokemon starts plain");
+}
+
+void help()
+{
+    Key k;
+    k.hint.name = "Shift";
+    same(HelpFor(k, "an affix").words, "Shift: numbers", "a key");
+    k.hint.name = "";
+    check(HelpFor(k, "an affix").words.contains("Keys page"), "no key set: where to choose one");
+    k.phone = true;
+    same(HelpFor(k, "an affix").words, "Hold an affix: numbers", "a phone");
+    k.hint.name = "Shift";
+    same(HelpFor(k, "a card").words, "Hold a card: numbers", "a phone has no Shift");
+    k.hint = {KeyBindings::Controller, "Left stick click", {"l3"}, KeyBindings::PadStyle::PlayStation};
+    for (const bool phone : {true, false})
+    {
+        k.phone = phone;
+        const Help h = HelpFor(k, "an affix");
+        check(h.pictures.size() == 1 && h.style == KeyBindings::PadStyle::PlayStation, "a controller's picture");
+        same(h.words, "Numbers", "... and the word beside it");
+        same(h.full, "Left stick click: numbers", "... all in words");
+    }
+    k.hint.pictures.clear();
+    same(HelpFor(k, "an affix").words, "Left stick click: numbers", "a button without a picture");
+    k.hint.name = "";
+    check(HelpFor(k, "an affix").words.contains("Keys page"), "a controller with no button set");
+}
+}
+
+int main()
+{
+    lines();
+    evs();
+    view();
+    asking();
+    help();
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}
