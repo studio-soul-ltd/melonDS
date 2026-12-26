@@ -151,6 +151,7 @@ void help()
     same(HelpFor(k, "an affix").words, "Shift: numbers", "a key");
     k.hint.name = "";
     check(HelpFor(k, "an affix").words.contains("Keys page"), "no key set: where to choose one");
+    same(HelpFor(k, "a Pokémon", "affixes").words, "Affixes: choose a key on the Keys page", "... for a screen that shows more than numbers");
     k.phone = true;
     same(HelpFor(k, "an affix").words, "Hold an affix: numbers", "a phone");
     k.hint.name = "Shift";

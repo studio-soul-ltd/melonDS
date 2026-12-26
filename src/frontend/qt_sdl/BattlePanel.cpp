@@ -1198,7 +1198,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
         y += rh;
     }
     if (help)
-        AffixHelp::Paint(p, QRectF(card.x() + pad, y, tw, QFontMetricsF(text).height()), false, host.affixKey(), "an affix",
+        AffixHelp::Paint(p, QRectF(card.x() + pad, y, tw, QFontMetricsF(text).height()), false, AffixLines::HelpFor(host.affixKey(), "an affix"), host.affixKey().pads,
                          [&](const QRectF& at, int flags, const QString& t) { p.setFont(text); p.setPen(PanelStyle::Duo::Dim); p.drawText(at, flags, t); },
                          [&](const QString& t) { return QFontMetricsF(text).horizontalAdvance(t); });
     else if (!foot.isEmpty())

@@ -1223,7 +1223,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
         Text(p, c.r(tx, 22, 992 - tx, numbersHelp ? 20 : 40), Qt::AlignRight | Qt::AlignVCenter, hint, 13, s, Duo::Dim);
     }
     if (numbersHelp)
-        AffixHelp::Paint(p, Phone() ? c.r(tx, 22, 992 - tx, tabH) : c.r(tx, 42, 992 - tx, 20), true, affixKey, "an affix",
+        AffixHelp::Paint(p, Phone() ? c.r(tx, 22, 992 - tx, tabH) : c.r(tx, 42, 992 - tx, 20), true, AffixLines::HelpFor(affixKey, "an affix"), affixKey.pads,
                          [&](const QRectF& at, int flags, const QString& t) { Text(p, at, flags, t, 13, s, Duo::Dim, false); },
                          [&](const QString& t) { return LabelWidth(p, t, 13 * s); });
 
@@ -1395,7 +1395,8 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
     p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
     DuoCard(p, c.r(32, 22, 960, 532), 16 * s);
     Text(p, c.r(56, 38, 600, 32), Qt::AlignLeft | Qt::AlignVCenter, "Party", 22, s, Duo::Text);
-    Text(p, c.r(400, 38, 568, 32), Qt::AlignRight | Qt::AlignVCenter, "Summary: every affix and what it does", 13, s, Duo::Dim);
+    Text(p, c.r(400, 38, 568, 32), Qt::AlignRight | Qt::AlignVCenter, 
+         (affixKey.phone ? QString() : AffixLines::HelpFor(affixKey, "an affix", "grades").full + " · ") + "Summary: every affix and what it does", 13, s, Duo::Dim);
     for (size_t i = 0; i < party.mons.size() && i < 6; i++)
     {
         const Mon& m = party.mons[i];
@@ -1421,8 +1422,11 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
         // its affixes' names: prefixes blue, suffixes pink
         qreal ay = y + 76;
         QString pre, suf;
-        for (int id : m.prefixes) pre += (pre.isEmpty() ? "" : ", ") + affixName(m, id);
-        for (int id : m.suffixes) suf += (suf.isEmpty() ? "" : ", ") + affixName(m, id);
+        for (const AffixLines::Line& l : AffixRead::Of(m.record))
+        {
+            QString& names = l.prefix ? pre : suf;
+            names += (names.isEmpty() ? "" : ", ") + l.shown(affixKey.held).name;
+        }
         if (!pre.isEmpty()) { Text(p, c.r(x + 16, ay, 412, 22), Qt::AlignLeft | Qt::AlignVCenter, pre, 13, s, Duo::Blue); ay += 26; }
         if (!suf.isEmpty()) Text(p, c.r(x + 16, ay, 412, 22), Qt::AlignLeft | Qt::AlignVCenter, suf, 13, s, Duo::Pink);
     }

@@ -16,15 +16,14 @@ namespace AffixHelp
 // In r, from its left or against its right edge. text(rect, flags, words) draws, width(words) measures;
 // words too wide for one line go over two. Returns the room it took
 template <class Text, class Width>
-QRectF Paint(QPainter& p, const QRectF& r, bool right, const AffixLines::Key& key, const QString& what, Text text, Width width)
+QRectF Paint(QPainter& p, const QRectF& r, bool right, const AffixLines::Help& h, const PadPictures* pads, Text text, Width width)
 {
-    const AffixLines::Help h = AffixLines::HelpFor(key, what);
-    const qreal picture = key.pads && !h.pictures.empty() ? key.pads->width(r.height(), h.style, h.pictures) : 0;
+    const qreal picture = pads && !h.pictures.empty() ? pads->width(r.height(), h.style, h.pictures) : 0;
     const QString& words = picture > 0 ? h.words : h.full;
     const qreal gap = picture > 0 ? r.height() * 0.3 : 0;
     const qreal room = std::min(r.width() - picture - gap, width(words) + 2), all = picture + gap + room;
     const QRectF at(right ? r.right() - all : r.left(), r.top(), all, r.height());
-    if (picture > 0) key.pads->paint(p, QRectF(at.left(), r.top(), picture, r.height()), h.style, h.pictures);
+    if (picture > 0) pads->paint(p, QRectF(at.left(), r.top(), picture, r.height()), h.style, h.pictures);
     const int side = right ? Qt::AlignRight : Qt::AlignLeft;
     text(QRectF(at.right() - room, r.top(), room, r.height()), int(side | Qt::AlignVCenter | Qt::TextWordWrap), words);
     return at;

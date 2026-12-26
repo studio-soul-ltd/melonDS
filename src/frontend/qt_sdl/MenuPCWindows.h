@@ -20,11 +20,14 @@
 #ifndef MENUPCWINDOWS_H
 #define MENUPCWINDOWS_H
 
+#include <QJsonObject>
 #include <QRectF>
 #include <QString>
 #include <utility>
 #include <vector>
 
+#include "AffixLines.h"
+#include "AffixRead.h"
 #include "MenuPCFilters.h"
 #include "MenuPCGame.h"
 #include "MenuPCGrid.h"
@@ -40,6 +43,15 @@ public:
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
     void hit(int id) override;
+    bool hold(QPointF at) override;                                      // an affix: its numbers
+    void letGo() override { asked.release(AffixLines::NowMs()); }
+    QJsonObject affixes() const;                                         // (the page's state)
+
+private:
+    AffixRead::Kept lines;
+    AffixLines::Asked asked;
+    u32 about = 0;                    // the Pokemon it was last painted for (its PID): another one starts plain
+    std::vector<QRectF> places;       // its affixes as painted last
 };
 
 class ReleaseWindow : public PcWindow

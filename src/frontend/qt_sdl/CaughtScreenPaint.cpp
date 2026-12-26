@@ -459,7 +459,8 @@ void CaughtScreen::paintMoves(QPainter& p, const QRectF& area, qreal s)
 void CaughtScreen::paintNumbersHelp(QPainter& p, const QRectF& r, qreal s)
 {
     const qreal px = 12 * s;
-    AffixHelp::Paint(p, r, true, affixKey, "an affix", [&](const QRectF& at, int flags, const QString& t) { Write(p, at, flags, t, px, Duo::Dim); },
+    AffixHelp::Paint(p, r, true, AffixLines::HelpFor(affixKey, "an affix"), affixKey.pads,
+                     [&](const QRectF& at, int flags, const QString& t) { Write(p, at, flags, t, px, Duo::Dim); },
                      [&](const QString& t) { return WriteWidth(p, t, px); });
 }
 

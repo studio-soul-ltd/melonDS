@@ -67,6 +67,12 @@ public:
     // The result card inside `box`; returns its OK button's place
     virtual QRectF paintResult(const Paint& on, const QRectF& box) const { (void)on; (void)box; return {}; }
 
+    // The affixes' numbers on the result card (AffixLines.h): the key as it is now, before a paint; a
+    // touch on it going down (true = on an affix: it doesn't close the card) and let go
+    virtual void setAffixKey(const AffixLines::Key& key) { (void)key; }
+    virtual bool pressResult(QPointF at) { (void)at; return false; }
+    virtual void releaseResult() {}
+
     // The control port: what a Pokemon's card says, and the result card
     virtual QJsonObject monJson(int slot) const = 0;
     virtual QJsonObject resultJson() const { return {}; }

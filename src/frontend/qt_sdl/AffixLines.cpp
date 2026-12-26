@@ -108,21 +108,20 @@ void Asked::release(qint64 nowMs)
     pressed = -1;
 }
 
-Help HelpFor(const Key& key, const QString& what)
+Help HelpFor(const Key& key, const QString& what, const QString& shows)
 {
     const bool pad = key.hint.device == KeyBindings::Controller;
     Help h;
     // (a phone has no keyboard of its own: a finger, until a controller is what they play with)
-    if (key.phone && !pad) h.words = QString("Hold %1: numbers").arg(what);
-    else if (key.hint.name.isEmpty()) h.words = "Numbers: choose a key on the Keys page";
+    if (key.phone && !pad) h.full = QString("Hold %1: %2").arg(what, shows);
+    else if (key.hint.name.isEmpty()) h.full = QString("%1: choose a key on the Keys page").arg(Capital(shows));
     else
     {
-        h.full = QString("%1: numbers").arg(key.hint.name);
+        h.full = QString("%1: %2").arg(key.hint.name, shows);
         h.pictures = key.hint.pictures;
         h.style = key.hint.style;
-        h.words = h.pictures.empty() ? h.full : QString("Numbers");
     }
-    if (h.full.isEmpty()) h.full = h.words;
+    h.words = h.pictures.empty() ? h.full : Capital(shows);
     return h;
 }
 

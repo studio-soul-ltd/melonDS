@@ -15,6 +15,7 @@ int MenuPC::hitAt(QPointF pt) const
 void MenuPC::press(MenuHost& host, QPointF at)
 {
     if (const ShownList l = windows.list(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
+    if (windows.hold(at)) host.redraw();
     pressOn = true;
     dragAt = at;
     pressMs = clock.elapsed();
@@ -44,6 +45,7 @@ void MenuPC::drag(MenuHost& host, QPointF from, QPointF to)
 void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
 {
     pressOn = false;
+    if (windows.letGo()) { host.redraw(); return; }
     if (const ShownList l = windows.list(); l.scroll && l.scroll->lift(to)) { host.redraw(); return; }   // (a scroll of a list: no tap)
     padShown = false;
     if (offAt >= 0 || comingIn()) { dragging = false; return; }

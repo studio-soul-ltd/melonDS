@@ -3,6 +3,7 @@
 */
 #include "MenuPCWindows.h"
 
+#include <QJsonArray>
 #include <QLinearGradient>
 #include <algorithm>
 
@@ -30,12 +31,34 @@ void DetailsWindow::paint(WinPaint& w)
 {
     const Mon* m = view.picked();
     if (!m) return;
-    PaintMonLong(w.p, w.c, w.t, w.in.adjusted(0, 0, 0, -w.buttonH - w.c.u(10)), *m);
+    if (m->pid != about) { about = m->pid; asked.reset(); }
+    asked.setHeld(view.affixKey().held);
+    const std::vector<QRectF> at = PaintMonLong(w.p, w.c, w.t, w.in.adjusted(0, 0, 0, -w.buttonH - w.c.u(10)), *m, lines.of(m->record), asked, view.affixKey());
+    if (w.keep) places = at;
     w.bottom({{1, "Back"}}, 1);
 }
 void DetailsWindow::hit(int id)
 {
     if (id == 1) view.closeWindow();
+}
+bool DetailsWindow::hold(QPointF at)
+{
+    for (size_t i = 0; i < places.size(); i++)
+        if (places[i].contains(at)) { asked.press(int(i), AffixLines::NowMs()); return true; }
+    return false;
+}
+QJsonObject DetailsWindow::affixes() const
+{
+    const Mon* m = view.picked();
+    if (!m) return {};
+    QJsonArray all;
+    for (const AffixLines::Line& l : AffixRead::Of(m->record))
+    {
+        QJsonObject o = AffixLines::Json(l.shown(asked.numbers(int(all.size()))));
+        if (all.size() < int(places.size())) o["rect"] = RectJson(places[size_t(all.size())]);
+        all.append(o);
+    }
+    return {{"lines", all}, {"help", AffixLines::HelpFor(view.affixKey(), "an affix").full}};
 }
 
 void ReleaseWindow::paint(WinPaint& w)

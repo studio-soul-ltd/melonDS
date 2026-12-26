@@ -55,9 +55,9 @@ void EvPage::read(const MonUse::Source& s, bool mayChange)
     allowed = mayChange;
     ceiling = EvFacts::Ceiling(s.nds, s.gameData, s.trainerCard);
     mon = s.mons[slot];
-    const bool affixesOff = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
-    auto ids = [&](const uint8_t* from, int count) { return affixesOff ? std::vector<int>{} : std::vector<int>(from, from + std::min(count, 4)); };
-    with = AffixStats::Of(ids(mon.prefixes, mon.prefix_count), ids(mon.suffixes, mon.suffix_count), mon.stats);
+    if (NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes) mon.prefix_count = mon.suffix_count = 0;
+    with = AffixStats::Of(mon);
+    affixes = AffixRead::Of(mon);
     readable = duo_ev_rows(s.records.data() + slot * RecordBytes, RecordBytes, u16(ceiling), rows.data()) != 0;
 }
 
@@ -170,7 +170,20 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
         p.drawPath(path);
     }
     const qreal unit = r.width() / 696;   // (the row laid out as 696 wide, on every screen)
-    auto at = [&](qreal x, qreal w) { return QRectF(r.left() + x * unit, r.top(), w * unit, r.height()); };
+    // the affixes this stat's EVs make stronger, along the foot; the rest above them
+    QRectF top = r;
+    if (const QString fed = AffixLines::EvLines(affixes, stat).join(QString::fromUtf8(" · ")); !fed.isEmpty())
+    {
+        Font(p, c, 12);
+        QRectF foot(r.left() + 14 * unit, r.top(), 398 * unit, r.height());
+        const auto lines = [&] { return p.fontMetrics().boundingRect(foot.toRect(), Qt::TextWordWrap, fed).height() / std::max(1, p.fontMetrics().height()); };
+        if (lines() > 1) Font(p, c, 10);
+        foot.setTop(r.bottom() - c.u(5) - p.fontMetrics().height() * std::min(2, lines()));
+        foot.setBottom(r.bottom() - c.u(5));
+        Text(p, foot, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, fed, Duo::Pink);
+        top.setBottom(foot.top());
+    }
+    auto at = [&](qreal x, qreal w) { return QRectF(r.left() + x * unit, top.top(), w * unit, top.height()); };
     Font(p, c, 16);
     Text(p, at(14, 96), Qt::AlignLeft | Qt::AlignVCenter, StatNames[stat], t.text);
     Font(p, c, 18);
@@ -178,7 +191,7 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
     // the bar
     const QRectF where = at(180, 176);
     const qreal most = duo_ev_stat_max(), high = c.u(10);
-    const QRectF bar(where.left(), r.center().y() - high / 2, where.width(), high);
+    const QRectF bar(where.left(), top.center().y() - high / 2, where.width(), high);
     auto part = [&](qreal evs, const QColor& col) {
         if (evs <= 0) return;
         QPainterPath fill;
@@ -224,7 +237,8 @@ QJsonObject EvPage::json() const
     {
         const DuoEvRow& r = rows[stat];
         stats.append(QJsonObject{{"stat", stat}, {"evs", r.now}, {"reached", r.reached}, {"most", r.most}, {"less", r.less}, {"more", r.more},
-                                 {"stop", r.stop}, {"value", mon.stats[stat]}, {"shown", with.shown[stat]}, {"line", with.line(stat)}});
+                                 {"stop", r.stop}, {"value", mon.stats[stat]}, {"shown", with.shown[stat]}, {"line", with.line(stat)},
+                                 {"affixes", QJsonArray::fromStringList(AffixLines::EvLines(affixes, stat))}});
     }
     for (const Control& k : drawn) controls.append(QJsonObject{{"key", k.key}, {"rect", MenuGadgets::RectJson(k.at)}, {"enabled", k.on}});
     return {{"slot", slot}, {"readable", readable}, {"allowed", allowed}, {"ceiling", ceiling}, {"focus", Shown[focus]}, {"stats", stats},

@@ -118,8 +118,8 @@ struct Help
     QString words;                         // beside the pictures "Numbers", else "Shift: numbers"
     QString full;                          // all in words, for a screen without the pictures
 };
-// `what`: what a finger is held on where there are no keys ("an affix", "a Pokémon")
-Help HelpFor(const Key& key, const QString& what);
+// `what`: what a finger is held on where there are no keys ("an affix", "a Pokémon"); `shows`: what comes up
+Help HelpFor(const Key& key, const QString& what, const QString& shows = "numbers");
 
 QJsonObject Json(const Shown& s);
 }

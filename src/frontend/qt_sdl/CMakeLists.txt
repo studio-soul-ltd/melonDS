@@ -90,6 +90,7 @@ set(SOURCES_QT_SDL
     MenuCard.cpp
     MenuSave.cpp
     MenuPokedex.cpp
+    MenuAffixes.cpp
     MenuGadgets.cpp
     MenuCGear.cpp
     MenuPalPad.cpp
