@@ -305,6 +305,12 @@ void people()
         }
         check(Near(west, -8) && Near(east, 8), "as wide as drawn, the feet in the middle (" + std::to_string(west) + " to " + std::to_string(east) + ")");
         check(Near(low, -3) && Near(high, 29), "as tall as drawn, from the feet up (" + std::to_string(low) + " to " + std::to_string(high) + ")");
+        std::vector<WorldVec> small = Facing(camera);
+        for (WorldVec& at : small) at = at * 0.7f;
+        check(casters.People({}, kinds).size() == 1, "(asked again for the same picture: the same)");
+        SunCasters little;
+        little.Begin(m, camera.scene);
+        check(little.People({camera.polygon(small, Solid, m.solidDark)}, kinds).empty(), "what is smaller than any of them is no person");
         // the disc under them, a little before their feet as a follower's is: theirs; one a tile away isn't
         std::vector<Vertex> disc;
         for (const auto& [z, theirs] : {std::pair {0.0f, true}, {2.0f, true}, {12.0f, false}})

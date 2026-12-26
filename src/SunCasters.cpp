@@ -27,6 +27,8 @@ constexpr float FeetUp = 3;
 constexpr float PersonWide = 128, WallLeans = 0.05f;
 // The disc painted under a person: how wide at most, each side, how far over the height they walk at, and how
 // closely its middle lies under their feet, each way (units; all of them 16 wide, 1 over it, 0 off).
+// (a till's screen on a counter faces the camera too, and is smaller than any of them)
+constexpr float PersonLeast = 13;
 constexpr float DiscWide = 17, DiscOver = 1, DiscOff = 1;
 // ... and no one else's disc is this near (a follower's picture stands 2 behind its own)
 constexpr float DiscOwn = 4;
@@ -392,7 +394,8 @@ const std::vector<SunCasters::Person>& SunCasters::People(const std::vector<GPU3
     FindFloors(kinds);
     for (const Shape& s : Shapes)
     {
-        if (!s.FacesCamera || Apart(s.At[0], s.At[2]) > PersonWide || !Casts(s, kinds)) continue;
+        if (!s.FacesCamera || s.Count() != 4 || Apart(s.At[0], s.At[2]) > PersonWide || !Casts(s, kinds)) continue;
+        if (std::min(Apart(s.At[0], s.At[1]), Apart(s.At[1], s.At[2])) < PersonLeast) continue;
         const GPU3D::SentPolygon& p = *s.Sent;
         const WorldVec feet = s.Foot();
         Person person {StandAt(s, feet) + WorldVec {0, FeetUp, 0}, {}, s.Count(), p.TexParam, p.TexPalette};
