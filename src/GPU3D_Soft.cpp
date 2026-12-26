@@ -18,6 +18,8 @@
 
 #include "GPU3D_Soft.h"
 
+#include "AddedPolygons.h"
+
 #include <algorithm>
 #include <stdio.h>
 #include <string.h>
@@ -1747,6 +1749,12 @@ void SoftRenderer::RenderFrame(GPU& gpu)
 
     bool textureChanged = gpu.MakeVRAMFlat_TextureCoherent(textureDirty);
     bool texPalChanged = gpu.MakeVRAMFlat_TexPalCoherent(texPalDirty);
+    // Duotone: the pictures of the polygons we add (AddedPolygons.h), in memory the game has none in
+    if (const AddedPolygons* added = gpu.GPU3D.IronAdded.get(); added && added->InPicture(gpu))
+    {
+        memcpy(&gpu.VRAMFlat_Texture[AddedPolygons::TextureAt], added->Texture, added->TextureUsed);
+        memcpy(&gpu.VRAMFlat_TexPal[AddedPolygons::PaletteAt], added->Palette, added->PaletteUsed);
+    }
 
     FrameIdentical = !(textureChanged || texPalChanged) && gpu.GPU3D.RenderFrameIdentical;
 

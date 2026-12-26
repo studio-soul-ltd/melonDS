@@ -201,7 +201,7 @@ bool Nmcr(const std::vector<u8>& f, std::vector<std::vector<Node>>& out)
     }
     return true;
 }
-struct Rect { double x, y, w, h, u, v; };
+using Rect = PokeSprite::CellPicture;
 bool Ncec(const std::vector<u8>& f, std::vector<std::vector<Rect>>& cells)
 {
     if (f.size() < 12) return false;
@@ -415,14 +415,14 @@ bool PokeSprite::renderSide(const u8* narc, u32 len, const Entries& e, int side,
     // a Pokemon's side: +2 sheet (+3 female), +4 NCER, +5 NANR, +6 NMCR, +7 NMAR, +8 NCEC;
     // a trainer's 8 files: +1 sheet, +2 NCER, +3 NANR, +4 NMCR, +5 NMAR, +6 NCEC, +7 NCLR
     // (tools/data/pokegra.py _TRAINER_ROLES): the sheet one file earlier, the rest two
-    const int base = trainer ? e.base - 2 : e.base + 9 * side;
+    const int base = trainer ? e.base - 2 : e.base + FilesPerSide * side;
     SetFiles f;
     f.sheet = trainer ? e.base + 1 : base + 2;
     f.femaleSheet = female && !trainer ? base + 3 : -1;
     f.cellAnims = base + 5;
     f.puppets = base + 6;
     f.body = base + 7;
-    f.cells = base + 8;
+    f.cells = base + CellsFile;
     f.pal = shiny ? e.shiny : e.pal;
     return renderSet(narc, len, f, 0, out);   // body sequence 0: the battle idle loop (a trainer's intro)
 }
@@ -719,6 +719,25 @@ QImage PokeSprite::introArt(int gender, bool dim) const
     return QImage();
 }
 
+PokeSprite::Which PokeSprite::spriteOf(int cellsFile) const
+{
+    const auto side = [&](int base) { return cellsFile == base + CellsFile ? 0 : cellsFile == base + FilesPerSide + CellsFile ? 1 : -1; };
+    // (a form that differs only in its colours has its species' files: that comes first in the map)
+    for (const auto& [who, files] : forms)
+        if (who.first > 0 && side(files.base) >= 0) return {who.first, who.second, side(files.base) == 1};
+    const int species = cellsFile / FilesPerSpecies;
+    if (species < 1 || side(FilesPerSpecies * species) < 0) return {};
+    return {species, 0, side(FilesPerSpecies * species) == 1};
+}
+
+std::vector<std::vector<PokeSprite::CellPicture>> PokeSprite::cells(int cellsFile) const
+{
+    std::vector<std::vector<CellPicture>> out;
+    u32 len = 0;
+    if (const u8* narc = romFile("a/0/0/4", len)) Ncec(NarcMember(narc, len, cellsFile), out);
+    return out;
+}
+
 bool PokeSprite::render(int species, int form, bool female, bool shiny, bool egg, Anim& front, Anim& back)
 {
     const auto key = std::make_tuple(egg ? -1 : species, egg ? (species == 490 ? 1 : 0) : form, female, shiny, egg);
@@ -729,7 +748,7 @@ bool PokeSprite::render(int species, int form, bool female, bool shiny, bool egg
     u32 len = 0;
     const u8* narc = romFile("a/0/0/4", len);
     if (!narc) return false;
-    Entries e{20 * species, 20 * species + 18, 20 * species + 19};
+    Entries e{FilesPerSpecies * species, FilesPerSpecies * species + 18, FilesPerSpecies * species + 19};
     auto f = forms.find({std::get<0>(key), std::get<1>(key)});
     if (f != forms.end()) e = f->second;
     else if (egg) return false;

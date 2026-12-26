@@ -15,6 +15,9 @@ set(SOURCES_QT_SDL
     CaughtScreenPaint.cpp
     PokeSprite.cpp
     OutfitDraw.cpp
+    OutfitPolygons.cpp
+    BattleSprites.cpp
+    BattleOutfits.cpp
     Wardrobe.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
@@ -564,6 +567,11 @@ if (NOT ANDROID)
     add_executable(duotone-outfits-tests EXCLUDE_FROM_ALL tests/OutfitDrawTests.cpp OutfitDraw.cpp PokeSprite.cpp)
     target_include_directories(duotone-outfits-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-outfits-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # ... and in battle, as polygons among the game's (tests/OutfitPolygonsTests.cpp: OutfitPolygons.cpp alone;
+    # the same make target)
+    add_executable(duotone-outfitpolygons-tests EXCLUDE_FROM_ALL tests/OutfitPolygonsTests.cpp OutfitPolygons.cpp)
+    target_include_directories(duotone-outfitpolygons-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-outfitpolygons-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
     # the world effects' looks (tests/WorldLooksTests.cpp: WorldLooks.cpp and CloudDays.cpp alone; Duotone: make
     # emulator-worldlooks-test)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)

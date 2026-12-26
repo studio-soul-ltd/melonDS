@@ -1,0 +1,220 @@
+/*
+    Duotone: what the player's dressed Pokemon wear, in battle (GPL-3.0, same as melonDS). BattleOutfits.h.
+*/
+#include "BattleOutfits.h"
+
+#include <QJsonObject>
+#include <algorithm>
+
+#include "DsRam.h"
+#include "GPU.h"
+#include "GameData.h"
+#include "IRONFLIP_reader.h"
+#include "NDS.h"
+#include "NDSCart.h"
+#include "Wardrobe.h"
+
+using namespace melonDS;
+
+namespace
+{
+namespace Flip = IronMailbox::Flip;
+
+// TexParam's fields (GBATEK: 0x040004A8)
+const u32 EightBitColours = 4u << 26, FirstClear = 1u << 29, Side64 = 3u << 20 | 3u << 23;
+const size_t MostColours = 255;
+
+u16 Colour555(QRgb c) { return u16(qRed(c) >> 3 | (qGreen(c) >> 3) << 5 | (qBlue(c) >> 3) << 10); }
+
+// `c`, `amount` sixteenths of the way to `to` (as the game fades a sprite's palette)
+u16 Faded(u16 c, u16 to, int amount)
+{
+    u16 out = 0;
+    for (int shift = 0; shift < 15; shift += 5)
+    {
+        const int from = c >> shift & 31;
+        out |= u16((from + (((to >> shift & 31) - from) * amount >> 4)) << shift);
+    }
+    return out;
+}
+}  // namespace
+
+bool BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
+{
+    nds = running;
+    auto* cart = nds->NDSCartSlot.GetCart();
+    const u8* rom = cart ? cart->GetROM() : nullptr;
+    const u32 length = cart ? cart->GetROMLength() : 0;
+    sprites.setRom(rom, length);
+    outfits.setRom(rom, length);
+    if (!outfits.props()) return false;
+    if (battleLoaded && !battle)
+    {
+        GameData::SpriteForms(sprites);
+        seen = {};
+        trainers.clear();
+    }
+    battle = battleLoaded;
+    playerState = ps;
+    return true;
+}
+
+void BattleOutfits::Collect(const GPU3D& gpu3d)
+{
+    Quads.clear();
+    shown.clear();
+    if (!battle || !outfits.props() || !Room(nds->GPU)) return;
+    PaletteUsed = 0;
+    pictures++;
+    for (const BattleSprites::Sprite& sprite : BattleSprites::Read(nds)) dress(gpu3d, sprite);
+    for (const Shown& s : shown) Quads.insert(Quads.end(), s.quads.begin(), s.quads.end());
+}
+
+void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprite)
+{
+    if (sprite.slot < 0 || sprite.slot >= int(seen.size())) return;
+    Seen& known = seen[size_t(sprite.slot)];
+    if (known.cellsFile != sprite.cellsFile)
+    {
+        known.cellsFile = sprite.cellsFile;
+        known.which = sprites.spriteOf(sprite.cellsFile);
+        known.which.form = outfits.spriteForm(known.which.species, known.which.form);
+        known.cells = sprites.cells(sprite.cellsFile);
+    }
+    // (the two differ for the doll, and as a Transform goes: the Pokemon is the other one already, its
+    // sprite not yet)
+    if (known.which.species != sprite.species) return;
+    const auto outfit = outfitOf(sprite.pid, known.which);
+    if (!outfit) return;
+
+    OutfitPolygons::Sprite found = OutfitPolygons::Find(gpu3d.RenderPolygonRAM.data(), gpu3d.RenderNumPolygons, sprite.texture, sprite.palette, known.cells);
+    if (!found.body.like) return;
+    Shown now{sprite, known.which, flipFrame(sprite.slot), {}, {}};
+    const OutfitDraw::Side side{known.which.species, known.which.form, known.which.back};
+    const auto place = [&](OutfitPolygons::Parts& parts) {
+        parts.pose.flipFrame = now.flipFrame;
+        return outfits.place(parts.pose, side, *outfit);
+    };
+    const auto texture = [&](const OutfitDraw::Placed& p, int& at) {
+        at = keep(p.picture);
+        return at < 0 ? 0 : (TextureAt + u32(at) * PictureBytes) >> 3 | Side64 | EightBitColours | FirstClear;
+    };
+
+    now.placed = place(found.body);
+    OutfitPolygons::Dress(found.body, now.placed, [&](const OutfitDraw::Placed& p) {
+        int at = -1;
+        const u32 param = texture(p, at);
+        if (!param) return OutfitPolygons::Picture();
+        std::vector<u16> colours = kept[size_t(at)].colours;
+        for (u16& c : colours) c = Faded(c, sprite.fadeTo, sprite.fade);
+        const u32 palette = addPalette(colours.data(), colours.size());
+        return OutfitPolygons::Picture{palette ? param : 0, palette};
+    }, now.quads);
+
+    if (found.shadow.like)
+    {
+        // the game's shadow palette: every colour of it is the shadow's
+        const std::vector<u16> colours(MostColours, nds->GPU.ReadVRAM_TexPal<u16>((found.shadow.like->TexPalette << 4) + 2));
+        const u32 palette = addPalette(colours.data(), colours.size());
+        OutfitPolygons::DressShadow(found.shadow, place(found.shadow), [&](const OutfitDraw::Placed& p) {
+            int at = -1;
+            return OutfitPolygons::Picture{palette ? texture(p, at) : 0, palette};
+        }, now.quads);
+    }
+    shown.push_back(std::move(now));
+}
+
+std::optional<DuoOutfit> BattleOutfits::outfitOf(u32 pid, const PokeSprite::Which& which)
+{
+    const u32 party = GameRam::Party(nds, playerState);
+    if (!party) return std::nullopt;
+    const u32 count = std::min<u32>(Rd32(nds, party + GameRam::PartyCount), 6);
+    for (u32 i = 0; i < count; i++)
+    {
+        const u32 record = party + GameRam::PartyRecords + GameRam::RecordBytes * i;
+        if (Rd32(nds, record) != pid) continue;
+        // The PID is never encrypted; the trainer is, and can't be read while the game has the record
+        // open (a frame may end just then): so it is read once.
+        auto trainer = trainers.find(pid);
+        if (trainer == trainers.end())
+        {
+            DuoMon mon;
+            if (!GameData::Record(nds, record, mon)) return std::nullopt;
+            trainer = trainers.emplace(pid, u32(mon.tid) | u32(mon.sid) << 16).first;
+        }
+        return Wardrobe::Of(nds, DuoOutfitWho{pid, trainer->second, u16(which.species), u8(which.form)});
+    }
+    return std::nullopt;
+}
+
+int BattleOutfits::flipFrame(int slot)
+{
+    const auto live = [this](u32 a) {
+        return Rd32(nds, a) == Flip::MagicA && Rd32(nds, a + 4) == Flip::MagicB && Rd32(nds, a + Flip::OffSelf) == a
+            && Rd32(nds, a + Flip::OffVersion) == Flip::Version;
+    };
+    if (flipMailbox && !live(flipMailbox)) flipMailbox = 0;
+    if (!flipMailbox && flipScanWait-- <= 0)
+    {
+        flipScanWait = 120;   // (a look through the game's memory: at most every two seconds)
+        flipMailbox = FindMailbox(nds, Flip::MagicA, Flip::Size, true, live);
+    }
+    return flipMailbox && u32(slot) < Flip::ShownCount ? Rd16(nds, flipMailbox + Flip::OffShown + 2 * u32(slot)) : 0;
+}
+
+int BattleOutfits::keep(const QImage& picture)
+{
+    const qint64 key = picture.cacheKey();
+    size_t at = 0;
+    for (size_t i = 0; i < kept.size(); i++)
+    {
+        if (kept[i].key == key) { kept[i].used = pictures; return int(i); }
+        if (kept[i].used < kept[at].used) at = i;
+    }
+    Kept& place = kept[at];
+    if (place.used == pictures || picture.width() > int(PictureSide) || picture.height() > int(PictureSide)) return -1;
+
+    place = {key, {}, pictures};
+    u8* texels = Texture + at * PictureBytes;
+    std::fill_n(texels, PictureBytes, u8(0));
+    for (int y = 0; y < picture.height(); y++)
+        for (int x = 0; x < picture.width(); x++)
+        {
+            const QRgb pixel = picture.pixel(x, y);
+            if (!qAlpha(pixel)) continue;
+            const u16 colour = Colour555(pixel);
+            auto known = std::find(place.colours.begin(), place.colours.end(), colour);
+            if (known == place.colours.end())
+            {
+                if (place.colours.size() < MostColours) known = place.colours.insert(known, colour);
+                else --known;
+            }
+            texels[y * int(PictureSide) + x] = u8(known - place.colours.begin() + 1);
+        }
+    TextureUsed = std::max(TextureUsed, u32(at + 1) * PictureBytes);
+    return int(at);
+}
+
+u32 BattleOutfits::addPalette(const u16* colours, size_t count)
+{
+    if (PaletteUsed + PaletteSize > PaletteBytes) return 0;
+    u16* to = (u16*)(Palette + PaletteUsed);
+    std::copy_n(colours, count, to + 1);
+    const u32 at = PaletteAt + PaletteUsed;
+    PaletteUsed += PaletteSize;
+    return at >> 4;
+}
+
+QJsonArray BattleOutfits::state() const
+{
+    QJsonArray out;
+    for (const Shown& s : shown)
+    {
+        QJsonArray props;
+        for (const OutfitDraw::Placed& p : s.placed) props.append(QJsonObject{{"prop", p.prop}, {"layer", int(p.layer)}});
+        out.append(QJsonObject{{"position", s.sprite.position}, {"slot", s.sprite.slot}, {"species", s.which.species},
+                               {"form", s.which.form}, {"side", s.which.back ? "back" : "front"}, {"flip_frame", s.flipFrame},
+                               {"fade", s.sprite.fade}, {"props", props}, {"quads", int(s.quads.size())}});
+    }
+    return out;
+}

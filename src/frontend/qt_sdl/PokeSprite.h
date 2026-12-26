@@ -61,12 +61,21 @@ public:
         int frameOnce(long long t) const { return t >= total ? int(frames.size()) - 1 : frameAt(std::max(0LL, t)); }
     };
     struct Entries { int base = 0, pal = 0, shiny = 0; };
+    // One of the pictures a cell is made of: (u, v) on the sheet, drawn with its corner at (x, y) from
+    // the cell's own middle, pixel for pixel.
+    struct CellPicture { double x, y, w, h, u, v; };
+    // A sprite in a/0/0/4 (species 0: not a Pokemon's).
+    struct Which { int species = 0, form = 0; bool back = false; };
 
     // the ROM in memory (the emulator thread, each frame: it may be reloaded)
     void setRom(const melonDS::u8* rom, melonDS::u32 len);
     bool hasRom() const { return rom != nullptr; }
     // battle_data.tsv X lines: species, form (-1 species = the Egg: form 0, 1 Manaphy's)
     void setForm(int species, int form, Entries e) { forms[{species, form}] = e; }
+    // The sprite whose cells are in a/0/0/4's file `cellsFile`, and those cells. (The archive has files
+    // past the last species: one of those in a cells file's place gives a species there isn't.)
+    Which spriteOf(int cellsFile) const;
+    std::vector<std::vector<CellPicture>> cells(int cellsFile) const;
     // Both sides' loops for a Pokemon (cached for the last one asked). false = none readable
     // (the caller keeps its icon).
     bool render(int species, int form, bool female, bool shiny, bool egg, Anim& front, Anim& back);
@@ -127,6 +136,7 @@ public:
     static std::vector<melonDS::u8> Unpack(const melonDS::u8* d, melonDS::u32 len);
 
     static const int Canvas = 256, OriginX = 128, OriginY = 176;
+    static const int FilesPerSpecies = 20, FilesPerSide = 9, CellsFile = 8;   // in a/0/0/4
 
 private:
     // the members of one MCSS set in a NARC (femaleSheet -1: none)

@@ -25,6 +25,7 @@
 #include "GPU3D_Soft.h"
 #include "Platform.h"
 #include "GPU3D.h"
+#include "AddedPolygons.h"
 
 namespace melonDS
 {
@@ -566,10 +567,19 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
         CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
     }
 
-    file->Var32(&RenderNumPolygons);
     if (file->Saving)
     {
-        for (const Polygon* p : RenderPolygonRAM)
+        // (Duotone: a state has the game's polygons only)
+        std::array<const Polygon*, 2048> games {};
+        u32 count = 0, slot = 0;
+        for (u32 i = 0; i < RenderPolygonRAM.size(); i++)
+        {
+            if (IronAdded && IronAdded->Mine(RenderPolygonRAM[i])) continue;
+            if (i < RenderNumPolygons) count++;
+            games[slot++] = RenderPolygonRAM[i];
+        }
+        file->Var32(&count);
+        for (const Polygon* p : games)
         {
             u32 index = p ? (p - &PolygonRAM[0]) : UINT32_MAX;
 
@@ -578,6 +588,7 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     }
     else
     {
+        file->Var32(&RenderNumPolygons);
         for (int i = 0; i < RenderPolygonRAM.size(); ++i)
         {
             u32 index = UINT32_MAX;
@@ -893,7 +904,7 @@ void ClipSegment(Vertex* outbuf, Vertex* vin, Vertex* vout)
 }
 
 template<int comp, bool attribs>
-int ClipAgainstPlane(const GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
+int ClipAgainstPlane(u32 polygonAttr, Vertex* vertices, int nverts, int clipstart)
 {
     Vertex temp[10];
     int prev, next;
@@ -913,7 +924,7 @@ int ClipAgainstPlane(const GPU3D& gpu, Vertex* vertices, int nverts, int clipsta
         Vertex vtx = vertices[i];
         if (vtx.Position[comp] > vtx.Position[3])
         {
-            if ((comp == 2) && (!(gpu.CurPolygonAttr & (1<<12)))) return 0;
+            if ((comp == 2) && (!(polygonAttr & (1<<12)))) return 0;
 
             Vertex* vprev = &vertices[prev];
             if (vprev->Position[comp] <= vprev->Position[3])
@@ -974,7 +985,7 @@ int ClipAgainstPlane(const GPU3D& gpu, Vertex* vertices, int nverts, int clipsta
 }
 
 template<bool attribs>
-int ClipPolygon(GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
+int ClipPolygon(u32 polygonAttr, Vertex* vertices, int nverts, int clipstart)
 {
     // clip.
     // for each vertex:
@@ -987,13 +998,13 @@ int ClipPolygon(GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
     // clipping seems to process the Y plane before the X plane.
 
     // Z clipping
-    nverts = ClipAgainstPlane<2, attribs>(gpu, vertices, nverts, clipstart);
+    nverts = ClipAgainstPlane<2, attribs>(polygonAttr, vertices, nverts, clipstart);
 
     // Y clipping
-    nverts = ClipAgainstPlane<1, attribs>(gpu, vertices, nverts, clipstart);
+    nverts = ClipAgainstPlane<1, attribs>(polygonAttr, vertices, nverts, clipstart);
 
     // X clipping
-    nverts = ClipAgainstPlane<0, attribs>(gpu, vertices, nverts, clipstart);
+    nverts = ClipAgainstPlane<0, attribs>(polygonAttr, vertices, nverts, clipstart);
 
     return nverts;
 }
@@ -1017,6 +1028,192 @@ void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept
             if (c < out[k]) out[k] = c;
             if (c > out[2 + k]) out[2 + k] = c;
         }
+}
+
+void GPU3D::VertexToScreen(Vertex& vertex) const noexcept
+{
+    Vertex* vtx = &vertex;
+
+    // W is truncated to 24 bits at this point
+    // if this W is zero, the polygon isn't rendered
+    vtx->Position[3] &= 0x00FFFFFF;
+
+    // viewport transform
+    // note: the DS performs these divisions using a 32-bit divider
+    // thus, if W is greater than 0xFFFF, some precision is sacrificed
+    // to make the numbers fit into the divider
+    u32 posX, posY;
+    u32 w = vtx->Position[3];
+    if (w == 0)
+    {
+        posX = 0;
+        posY = 0;
+    }
+    else
+    {
+        posX = vtx->Position[0] + w;
+        posY = -vtx->Position[1] + w;
+        u32 den = w;
+
+        if (w > 0xFFFF)
+        {
+            posX >>= 1;
+            posY >>= 1;
+            den  >>= 1;
+        }
+
+        den <<= 1;
+        posX = ((posX * Viewport[4]) / den) + Viewport[0];
+        posY = ((posY * Viewport[5]) / den) + Viewport[3];
+    }
+
+    vtx->FinalPosition[0] = posX & 0x1FF;
+    vtx->FinalPosition[1] = posY & 0xFF;
+
+    // hi-res positions
+    // to consider: only do this when using the GL renderer? apply the aforementioned quirk to this?
+    if (w != 0)
+    {
+        posX = ((((s64)(vtx->Position[0] + w) * Viewport[4]) << 4) / (((s64)w) << 1)) + (Viewport[0] << 4);
+        posY = ((((s64)(-vtx->Position[1] + w) * Viewport[5]) << 4) / (((s64)w) << 1)) + (Viewport[3] << 4);
+
+        vtx->HiresPosition[0] = posX & 0x1FFF;
+        vtx->HiresPosition[1] = posY & 0xFFF;
+    }
+}
+
+static void SetFinalColor(Vertex& vertex) noexcept
+{
+    Vertex* vtx = &vertex;
+    vtx->FinalColor[0] = vtx->Color[0] >> 12;
+    if (vtx->FinalColor[0]) vtx->FinalColor[0] = ((vtx->FinalColor[0] << 4) + 0xF);
+    vtx->FinalColor[1] = vtx->Color[1] >> 12;
+    if (vtx->FinalColor[1]) vtx->FinalColor[1] = ((vtx->FinalColor[1] << 4) + 0xF);
+    vtx->FinalColor[2] = vtx->Color[2] >> 12;
+    if (vtx->FinalColor[2]) vtx->FinalColor[2] = ((vtx->FinalColor[2] << 4) + 0xF);
+}
+
+// (a polygon whose vertices are in: its bounds and depths)
+void GPU3D::FinishPolygon(Polygon& polygon) const noexcept
+{
+    Polygon* poly = &polygon;
+
+    // determine bounds of the polygon
+    // also determine the W shift and normalize W
+    // normalization works both ways
+    // (ie two W's that span 12 bits or less will be brought to 16 bits)
+
+    u32 vtop = 0, vbot = 0;
+    s32 ytop = 192, ybot = 0;
+    s32 xtop = 256, xbot = 0;
+    u32 wsize = 0;
+
+    for (int i = 0; i < (int)poly->NumVertices; i++)
+    {
+        Vertex* vtx = poly->Vertices[i];
+
+        if (vtx->FinalPosition[1] < ytop)
+        {
+            xtop = vtx->FinalPosition[0];
+            ytop = vtx->FinalPosition[1];
+            vtop = i;
+        }
+        if (vtx->FinalPosition[1] > ybot || (vtx->FinalPosition[1] == ybot && vtx->FinalPosition[0] > xbot))
+        {
+            xbot = vtx->FinalPosition[0];
+            ybot = vtx->FinalPosition[1];
+            vbot = i;
+        }
+
+        u32 w = (u32)vtx->Position[3];
+        if (w == 0) poly->Degenerate = true;
+
+        while ((w >> wsize) && (wsize < 32))
+            wsize += 4;
+    }
+
+    poly->VTop = vtop; poly->VBottom = vbot;
+    poly->YTop = ytop; poly->YBottom = ybot;
+    poly->XTop = xtop; poly->XBottom = xbot;
+
+    if (ybot > 192) poly->Degenerate = true;
+
+    poly->SortKey = (ybot << 8) | ytop;
+    if (poly->Translucent) poly->SortKey |= 0x10000;
+
+    poly->WBuffer = (FlushAttributes & 0x2);
+
+    for (int i = 0; i < (int)poly->NumVertices; i++)
+    {
+        Vertex* vtx = poly->Vertices[i];
+        s32 w, wshifted;
+
+        // W is normalized, such that all the polygon's W values fit within 16 bits
+        // the viewport transform for X/Y/Z uses the original W values, but
+        // when W-buffering is used, the normalized W is used
+        // W normalization is applied to separate polygons, even within strips
+
+        if (wsize < 16)
+        {
+            w = vtx->Position[3] << (16 - wsize);
+            wshifted = w >> (16 - wsize);
+        }
+        else
+        {
+            w = vtx->Position[3] >> (wsize - 16);
+            wshifted = w << (wsize - 16);
+        }
+
+        s32 z;
+        if (FlushAttributes & 0x2)
+            z = wshifted;
+        else if (vtx->Position[3])
+            z = ((((s64)vtx->Position[2] * 0x4000) / vtx->Position[3]) + 0x3FFF) * 0x200;
+        else
+            z = 0x7FFE00;
+
+        // checkme (Z<0 shouldn't be possible, but Z>0xFFFFFF is possible)
+        if (z < 0) z = 0;
+        else if (z > 0xFFFFFF) z = 0xFFFFFF;
+
+        poly->FinalZ[i] = z;
+        poly->FinalW[i] = w;
+    }
+}
+
+bool GPU3D::IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* vertices) const noexcept
+{
+    Vertex corners[10] {};
+    const Vertex* whole[4];
+    for (int i = 0; i < 4; i++)
+    {
+        std::copy_n(quad.Corners[i].Position, 4, corners[i].Position);
+        std::copy_n(quad.Corners[i].TexCoords, 2, corners[i].TexCoords);
+        std::copy_n(quad.Color, 3, corners[i].Color);
+        whole[i] = &corners[i];
+    }
+
+    polygon = {};
+    TexCoordBounds(whole, 4, polygon.TexRect);
+    polygon.NumVertices = ClipPolygon<true>(quad.Attr, corners, 4, 0);
+    if (!polygon.NumVertices) return false;
+    for (u32 i = 0; i < polygon.NumVertices; i++)
+    {
+        vertices[i] = corners[i];
+        VertexToScreen(vertices[i]);
+        SetFinalColor(vertices[i]);
+        polygon.Vertices[i] = &vertices[i];
+    }
+
+    polygon.Attr = quad.Attr;
+    polygon.TexParam = quad.TexParam;
+    polygon.TexPalette = quad.TexPalette;
+    const u32 alpha = (quad.Attr >> 16) & 0x1F;
+    polygon.Translucent = alpha > 0 && alpha < 31;
+    polygon.FacingView = true;
+    FinishPolygon(polygon);
+    if (quad.Depth >= 0 && !polygon.WBuffer) std::fill_n(polygon.FinalZ, polygon.NumVertices, quad.Depth);
+    return true;
 }
 
 void GPU3D::SubmitPolygon() noexcept
@@ -1162,7 +1359,7 @@ void GPU3D::SubmitPolygon() noexcept
 
     // clipping
 
-    nverts = ClipPolygon<true>(*this, clippedvertices, nverts, clipstart);
+    nverts = ClipPolygon<true>(CurPolygonAttr, clippedvertices, nverts, clipstart);
     if (nverts == 0)
     {
         LastStripPolygon = NULL;
@@ -1184,54 +1381,7 @@ void GPU3D::SubmitPolygon() noexcept
 
     for (int i = clipstart; i < nverts; i++)
     {
-        Vertex* vtx = &clippedvertices[i];
-
-        // W is truncated to 24 bits at this point
-        // if this W is zero, the polygon isn't rendered
-        vtx->Position[3] &= 0x00FFFFFF;
-
-        // viewport transform
-        // note: the DS performs these divisions using a 32-bit divider
-        // thus, if W is greater than 0xFFFF, some precision is sacrificed
-        // to make the numbers fit into the divider
-        u32 posX, posY;
-        u32 w = vtx->Position[3];
-        if (w == 0)
-        {
-            posX = 0;
-            posY = 0;
-        }
-        else
-        {
-            posX = vtx->Position[0] + w;
-            posY = -vtx->Position[1] + w;
-            u32 den = w;
-
-            if (w > 0xFFFF)
-            {
-                posX >>= 1;
-                posY >>= 1;
-                den  >>= 1;
-            }
-
-            den <<= 1;
-            posX = ((posX * Viewport[4]) / den) + Viewport[0];
-            posY = ((posY * Viewport[5]) / den) + Viewport[3];
-        }
-
-        vtx->FinalPosition[0] = posX & 0x1FF;
-        vtx->FinalPosition[1] = posY & 0xFF;
-
-        // hi-res positions
-        // to consider: only do this when using the GL renderer? apply the aforementioned quirk to this?
-        if (w != 0)
-        {
-            posX = ((((s64)(vtx->Position[0] + w) * Viewport[4]) << 4) / (((s64)w) << 1)) + (Viewport[0] << 4);
-            posY = ((((s64)(-vtx->Position[1] + w) * Viewport[5]) << 4) / (((s64)w) << 1)) + (Viewport[3] << 4);
-
-            vtx->HiresPosition[0] = posX & 0x1FFF;
-            vtx->HiresPosition[1] = posY & 0xFFF;
-        }
+        VertexToScreen(clippedvertices[i]);
     }
 
     // zero-dot W check:
@@ -1341,101 +1491,16 @@ void GPU3D::SubmitPolygon() noexcept
         NumVertices++;
         poly->NumVertices++;
 
-        vtx->FinalColor[0] = vtx->Color[0] >> 12;
-        if (vtx->FinalColor[0]) vtx->FinalColor[0] = ((vtx->FinalColor[0] << 4) + 0xF);
-        vtx->FinalColor[1] = vtx->Color[1] >> 12;
-        if (vtx->FinalColor[1]) vtx->FinalColor[1] = ((vtx->FinalColor[1] << 4) + 0xF);
-        vtx->FinalColor[2] = vtx->Color[2] >> 12;
-        if (vtx->FinalColor[2]) vtx->FinalColor[2] = ((vtx->FinalColor[2] << 4) + 0xF);
+        SetFinalColor(*vtx);
     }
 
-    // determine bounds of the polygon
-    // also determine the W shift and normalize W
-    // normalization works both ways
-    // (ie two W's that span 12 bits or less will be brought to 16 bits)
-
-    u32 vtop = 0, vbot = 0;
-    s32 ytop = 192, ybot = 0;
-    s32 xtop = 256, xbot = 0;
-    u32 wsize = 0;
-
-    for (int i = 0; i < nverts; i++)
-    {
-        Vertex* vtx = poly->Vertices[i];
-
-        if (vtx->FinalPosition[1] < ytop)
-        {
-            xtop = vtx->FinalPosition[0];
-            ytop = vtx->FinalPosition[1];
-            vtop = i;
-        }
-        if (vtx->FinalPosition[1] > ybot || (vtx->FinalPosition[1] == ybot && vtx->FinalPosition[0] > xbot))
-        {
-            xbot = vtx->FinalPosition[0];
-            ybot = vtx->FinalPosition[1];
-            vbot = i;
-        }
-
-        u32 w = (u32)vtx->Position[3];
-        if (w == 0) poly->Degenerate = true;
-
-        while ((w >> wsize) && (wsize < 32))
-            wsize += 4;
-    }
-
-    poly->VTop = vtop; poly->VBottom = vbot;
-    poly->YTop = ytop; poly->YBottom = ybot;
-    poly->XTop = xtop; poly->XBottom = xbot;
-
-    if (ybot > 192) poly->Degenerate = true;
-
-    poly->SortKey = (ybot << 8) | ytop;
-    if (poly->Translucent) poly->SortKey |= 0x10000;
-
-    poly->WBuffer = (FlushAttributes & 0x2);
+    FinishPolygon(*poly);
 
     // (Duotone: the frame's first perspective projection: Scene)
     if (!IronFirstProjectionSeen && ProjMatrix[11] != 0 && ProjMatrix[15] == 0)
     {
         memcpy(IronFirstProjection, ProjMatrix, sizeof(IronFirstProjection));
         IronFirstProjectionSeen = true;
-    }
-
-    for (int i = 0; i < nverts; i++)
-    {
-        Vertex* vtx = poly->Vertices[i];
-        s32 w, wshifted;
-
-        // W is normalized, such that all the polygon's W values fit within 16 bits
-        // the viewport transform for X/Y/Z uses the original W values, but
-        // when W-buffering is used, the normalized W is used
-        // W normalization is applied to separate polygons, even within strips
-
-        if (wsize < 16)
-        {
-            w = vtx->Position[3] << (16 - wsize);
-            wshifted = w >> (16 - wsize);
-        }
-        else
-        {
-            w = vtx->Position[3] >> (wsize - 16);
-            wshifted = w << (wsize - 16);
-        }
-
-        s32 z;
-        if (FlushAttributes & 0x2)
-            z = wshifted;
-        else if (vtx->Position[3])
-            z = ((((s64)vtx->Position[2] * 0x4000) / vtx->Position[3]) + 0x3FFF) * 0x200;
-        else
-            z = 0x7FFE00;
-
-        // checkme (Z<0 shouldn't be possible, but Z>0xFFFFFF is possible)
-        if (z < 0) z = 0;
-        else if (z > 0xFFFFFF) z = 0xFFFFFF;
-
-        poly->FinalZ[i] = z;
-        poly->FinalW[i] = w;
     }
 
     if (PolygonMode >= 2)
@@ -1680,7 +1745,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
 
     // front face (-Z)
     face[0] = cube[0]; face[1] = cube[1]; face[2] = cube[2]; face[3] = cube[3];
-    res = ClipPolygon<false>(*this, face, 4, 0);
+    res = ClipPolygon<false>(CurPolygonAttr, face, 4, 0);
     if (res > 0)
     {
         GXStat |= (1<<1);
@@ -1689,7 +1754,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
 
     // back face (+Z)
     face[0] = cube[4]; face[1] = cube[5]; face[2] = cube[6]; face[3] = cube[7];
-    res = ClipPolygon<false>(*this, face, 4, 0);
+    res = ClipPolygon<false>(CurPolygonAttr, face, 4, 0);
     if (res > 0)
     {
         GXStat |= (1<<1);
@@ -1698,7 +1763,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
 
     // left face (-X)
     face[0] = cube[0]; face[1] = cube[3]; face[2] = cube[4]; face[3] = cube[5];
-    res = ClipPolygon<false>(*this, face, 4, 0);
+    res = ClipPolygon<false>(CurPolygonAttr, face, 4, 0);
     if (res > 0)
     {
         GXStat |= (1<<1);
@@ -1707,7 +1772,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
 
     // right face (+X)
     face[0] = cube[1]; face[1] = cube[2]; face[2] = cube[7]; face[3] = cube[6];
-    res = ClipPolygon<false>(*this, face, 4, 0);
+    res = ClipPolygon<false>(CurPolygonAttr, face, 4, 0);
     if (res > 0)
     {
         GXStat |= (1<<1);
@@ -1716,7 +1781,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
 
     // bottom face (-Y)
     face[0] = cube[0]; face[1] = cube[1]; face[2] = cube[6]; face[3] = cube[5];
-    res = ClipPolygon<false>(*this, face, 4, 0);
+    res = ClipPolygon<false>(CurPolygonAttr, face, 4, 0);
     if (res > 0)
     {
         GXStat |= (1<<1);
@@ -1725,7 +1790,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
 
     // top face (+Y)
     face[0] = cube[2]; face[1] = cube[3]; face[2] = cube[4]; face[3] = cube[7];
-    res = ClipPolygon<false>(*this, face, 4, 0);
+    res = ClipPolygon<false>(CurPolygonAttr, face, 4, 0);
     if (res > 0)
     {
         GXStat |= (1<<1);
@@ -2601,6 +2666,11 @@ void GPU3D::VBlank() noexcept
                 }
                 RenderFrameIdentical = false;
                 IronLatchScene();
+                if (IronAdded)
+                {
+                    IronAdded->Collect(*this);
+                    IronAdded->Insert(*this);
+                }
             }
             else
             {

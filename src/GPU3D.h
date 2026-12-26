@@ -96,6 +96,8 @@ void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept;
 
 class Renderer3D;
 class NDS;
+class AddedPolygons;
+struct AddedQuad;
 
 class GPU3D
 {
@@ -159,6 +161,8 @@ private:
     void NextVertexSlot() noexcept;
     void StallPolygonPipeline(s32 delay, s32 nonstalldelay) noexcept;
     void SubmitPolygon() noexcept;
+    void VertexToScreen(Vertex& vertex) const noexcept;
+    void FinishPolygon(Polygon& polygon) const noexcept;
     void SubmitVertex() noexcept;
     void CalculateLighting() noexcept;
     void BoxTest(const u32* params) noexcept;
@@ -403,6 +407,12 @@ public:
         s32 Position[4][4];             // clip coordinates
         s16 TexCoords[4][2];
     };
+    // Duotone (AddedPolygons.h): polygons of our own in the picture. Set by the frontend, once, when it
+    // has any to add (null: none); kept here as the renderers' thread reads them.
+    std::shared_ptr<AddedPolygons> IronAdded;
+    // `quad` as one of the picture's polygons, its (at most 10) vertices in `vertices`; false: out of view.
+    bool IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* vertices) const noexcept;
+
     bool IronKeepSent = false;
     std::vector<SentPolygon> IronSent;
     std::vector<SentPolygon> IronSending;       // this frame's so far

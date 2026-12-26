@@ -1656,12 +1656,16 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             {
                 const melonDS::Polygon* p = g3.RenderPolygonRAM[i];
                 if (!p) continue;
-                QJsonArray vs;
+                QJsonArray vs, st, z;
                 for (u32 v = 0; v < p->NumVertices && v < 10; v++)
+                {
+                    st.append(QJsonArray{p->Vertices[v]->TexCoords[0], p->Vertices[v]->TexCoords[1]});
+                    z.append(p->FinalZ[v]);
                     vs.append(QJsonArray{p->Vertices[v]->FinalPosition[0], p->Vertices[v]->FinalPosition[1],
                                          p->Vertices[v]->FinalColor[0], p->Vertices[v]->FinalColor[1], p->Vertices[v]->FinalColor[2]});
+                }
                 polys.append(QJsonObject{{"i", int(i)}, {"attr", qint64(p->Attr)}, {"tex", qint64(p->TexParam)}, {"pal", qint64(p->TexPalette)},
-                                         {"translucent", p->Translucent}, {"tail", GPU3D::IronIsTail(p)}, {"v", vs}});
+                                         {"translucent", p->Translucent}, {"tail", GPU3D::IronIsTail(p)}, {"v", vs}, {"st", st}, {"z", z}, {"wbuffer", p->WBuffer}});
             }
             const GPU3D::IronFrameStats last = g3.IronLastFrame();
             QJsonObject byId;

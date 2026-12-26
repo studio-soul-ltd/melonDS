@@ -31,9 +31,10 @@ public:
     // The sprite worn on: a Pokemon's front or back (form: spriteForm).
     struct Side { int species = 0, form = 0; bool back = false; };
     // A prop in one frame: its picture, where it goes (its pixels -> pixels from the feet) and its
-    // layer: Behind the sprite, over it, or over the other props too (what a hand holds).
+    // layer: Behind the sprite, over it, or over the other props too (what a hand holds). part: the one
+    // of the pose's parts it is on.
     enum Layer { Behind, Over, Held };
-    struct Placed { int prop = 0; QImage picture; QTransform at; Layer layer = Over; };
+    struct Placed { int prop = 0; QImage picture; QTransform at; Layer layer = Over; int part = 0; };
 
     // the ROM in memory (the emulator thread, each frame: it may be reloaded)
     void setRom(const melonDS::u8* rom, melonDS::u32 len);

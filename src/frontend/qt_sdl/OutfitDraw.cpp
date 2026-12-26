@@ -162,13 +162,14 @@ std::vector<OutfitDraw::Placed> OutfitDraw::place(const PokeSprite::Pose& pose, 
     std::vector<Placed> out;
     const std::vector<Point> all = points(side);
     // the point in this frame: on its topmost part that has it
-    auto axes = [&](PointName name) -> std::optional<QTransform> {
-        for (const PokeSprite::Part& part : pose.parts)
+    struct Axes { QTransform at; int part; };
+    auto axes = [&](PointName name) -> std::optional<Axes> {
+        for (int part = 0; part < int(pose.parts.size()); part++)
             for (const Point& p : all)
             {
-                if (p.name != name || p.cell != part.cell) continue;
+                if (p.name != name || p.cell != pose.parts[part].cell) continue;
                 const Place& at = p.places[size_t(pose.flipFrame) < p.places.size() ? pose.flipFrame : 0];
-                return QTransform().rotate(at.turn * 360.0 / 32) * QTransform::fromTranslate(at.x, at.y) * part.at;
+                return Axes{QTransform().rotate(at.turn * 360.0 / 32) * QTransform::fromTranslate(at.x, at.y) * pose.parts[part].at, part};
             }
         return std::nullopt;
     };
@@ -182,8 +183,8 @@ std::vector<OutfitDraw::Placed> OutfitDraw::place(const PokeSprite::Pose& pose, 
         if (!to) continue;
         const View& view = side.back ? p->back : p->front;
         // (moved in the point's own axes: a hat moved to one side stays there as the head turns)
-        out.push_back(Placed{worn.prop, view.picture, QTransform::fromTranslate(view.left + moved.x, view.top + moved.y) * *to,
-                             LayerOf(p->flags, *point, side.back)});
+        out.push_back(Placed{worn.prop, view.picture, QTransform::fromTranslate(view.left + moved.x, view.top + moved.y) * to->at,
+                             LayerOf(p->flags, *point, side.back), to->part});
     }
     std::stable_sort(out.begin(), out.end(), [](const Placed& a, const Placed& b) { return a.layer < b.layer; });
     return out;

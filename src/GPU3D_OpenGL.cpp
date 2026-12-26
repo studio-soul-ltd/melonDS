@@ -17,6 +17,7 @@
 */
 
 #include "GPU3D_OpenGL.h"
+#include "AddedPolygons.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -302,10 +303,10 @@ std::unique_ptr<GLRenderer> GLRenderer::New() noexcept
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 #ifdef MELONDS_GLES
-    // OpenGL ES has no 1-5-5-5 reversed format: the palette is kept as RGBA8 (see Upload1555)
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 48, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    // OpenGL ES has no 1-5-5-5 reversed format: the palette is kept as RGBA8 (UploadPalettes)
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 #else
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, 1024, 48, 0, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, 1024, 64, 0, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, NULL);
 #endif
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1241,6 +1242,28 @@ void GLRenderer::CopyForFinalPasses()
     FinalCopiesMade = true;
 }
 
+// `rows` rows of 1024 colours into the palettes' texture
+static void UploadPalettes(int row, int rows, const u8* colours)
+{
+#ifdef MELONDS_GLES
+    // 1-5-5-5 (A, B, G, R from the top bit) -> RGBA8
+    static u8 rgba[1024 * 16 * 4];
+    const u16* src = (const u16*)colours;
+    for (int p = 0; p < 1024 * rows; p++)
+    {
+        u16 c = src[p];
+        u8 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+        rgba[p*4+0] = (r << 3) | (r >> 2);
+        rgba[p*4+1] = (g << 3) | (g >> 2);
+        rgba[p*4+2] = (b << 3) | (b >> 2);
+        rgba[p*4+3] = (c & 0x8000) ? 255 : 0;
+    }
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, row, 1024, rows, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+#else
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, row, 1024, rows, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, colours);
+#endif
+}
+
 void GLRenderer::RenderFrame(GPU& gpu)
 {
     // Duotone: the object hooks: built again when their source changed (a source that doesn't
@@ -1339,6 +1362,12 @@ void GLRenderer::RenderFrame(GPU& gpu)
 
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*128, 1024, 128, GL_RED_INTEGER, GL_UNSIGNED_BYTE, vram);
     }
+    // Duotone: the pictures of the polygons we add (AddedPolygons.h), in memory the game has none in
+    const AddedPolygons* added = gpu.GPU3D.IronAdded.get();
+    if (added && !added->InPicture(gpu)) added = nullptr;
+    if (added)
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, AddedPolygons::TextureAt / 1024, 1024, (added->TextureUsed + 1023) / 1024,
+                        GL_RED_INTEGER, GL_UNSIGNED_BYTE, added->Texture);
 
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, TexPalMemID);
@@ -1352,26 +1381,9 @@ void GLRenderer::RenderFrame(GPU& gpu)
         else if (mask & (1<<5)) vram = gpu.VRAM_F;
         else if (mask & (1<<6)) vram = gpu.VRAM_G;
 
-#ifdef MELONDS_GLES
-        {
-            // 1-5-5-5 (A, B, G, R from the top bit) -> RGBA8
-            static u8 rgba[1024 * 8 * 4];
-            const u16* src = (const u16*)vram;
-            for (int p = 0; p < 1024 * 8; p++)
-            {
-                u16 c = src[p];
-                u8 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-                rgba[p*4+0] = (r << 3) | (r >> 2);
-                rgba[p*4+1] = (g << 3) | (g >> 2);
-                rgba[p*4+2] = (b << 3) | (b >> 2);
-                rgba[p*4+3] = (c & 0x8000) ? 255 : 0;
-            }
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-        }
-#else
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i*8, 1024, 8, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, vram);
-#endif
+        UploadPalettes(i*8, 8, vram);
     }
+    if (added) UploadPalettes(AddedPolygons::PaletteAt / 2048, (added->PaletteUsed + 2047) / 2048, added->Palette);
 
     glDisable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_TEST);

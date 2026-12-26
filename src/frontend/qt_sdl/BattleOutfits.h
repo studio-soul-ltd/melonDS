@@ -1,0 +1,69 @@
+/*
+    Duotone: what the player's dressed Pokemon wear, on their sprites in battle (GPL-3.0, same as
+    melonDS; Duotone's docs/DRESS_UP.md "In battle"). When the game's picture is complete, each of
+    its Pokemon sprites that is one of the player's party (BattleSprites.h) gets its outfit
+    (Wardrobe.h, OutfitDraw.h) as polygons in that same picture (OutfitPolygons.h). A foe's or a
+    partner's Pokemon isn't in our wardrobe: it is shown undressed.
+
+    The shell has one, which the 3D engine gets only when the ROM has outfits: a player build has none,
+    and nothing here runs. Emulator thread.
+*/
+#ifndef BATTLEOUTFITS_H
+#define BATTLEOUTFITS_H
+
+#include <QJsonArray>
+#include <array>
+#include <map>
+#include <optional>
+
+#include "AddedPolygons.h"
+#include "BattleSprites.h"
+#include "OutfitDraw.h"
+#include "OutfitPolygons.h"
+#include "PokeSprite.h"
+
+namespace melonDS { class NDS; }
+
+class BattleOutfits : public melonDS::AddedPolygons
+{
+public:
+    // Every frame, before the game runs; whether the ROM has outfits, so that the 3D engine is to have
+    // this (GPU3D::IronAdded). playerState: RouteDex::playerState.
+    bool frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState);
+
+    void Collect(const melonDS::GPU3D& gpu3d) override;
+
+    // For tests: the sprites dressed in the last picture and where each prop was put.
+    QJsonArray state() const;
+
+private:
+    // a prop's picture in our texture memory, and its colours
+    struct Kept { qint64 key = 0; std::vector<melonDS::u16> colours; melonDS::u32 used = 0; };
+    // the sprite last seen in a texture slot
+    struct Seen { int cellsFile = -1; PokeSprite::Which which; OutfitPolygons::Cells cells; };
+    struct Shown { BattleSprites::Sprite sprite; PokeSprite::Which which; int flipFrame = 0; std::vector<OutfitDraw::Placed> placed; std::vector<melonDS::AddedQuad> quads; };
+    static constexpr melonDS::u32 PictureSide = 64, PictureBytes = PictureSide * PictureSide, PaletteSize = 512;
+
+    void dress(const melonDS::GPU3D& gpu3d, const BattleSprites::Sprite& sprite);
+    // What our party's Pokemon with this PID wears (none: nothing, or it isn't ours).
+    std::optional<DuoOutfit> outfitOf(melonDS::u32 pid, const PokeSprite::Which& which);
+    int flipFrame(int slot);
+    // The picture's place in texture memory (-1: too big, or no room).
+    int keep(const QImage& picture);
+    // A palette of `count` colours after the clear one (0: no room).
+    melonDS::u32 addPalette(const melonDS::u16* colours, size_t count);
+
+    melonDS::NDS* nds = nullptr;
+    bool battle = false;
+    melonDS::u32 playerState = 0, flipMailbox = 0;
+    int flipScanWait = 0;
+    PokeSprite sprites;
+    OutfitDraw outfits;
+    std::array<Kept, TextureBytes / PictureBytes> kept;
+    std::array<Seen, 14> seen;
+    std::map<melonDS::u32, melonDS::u32> trainers;      // by PID, this battle's
+    melonDS::u32 pictures = 0;      // the game's pictures so far (Kept::used)
+    std::vector<Shown> shown;
+};
+
+#endif

@@ -41,6 +41,7 @@
 #include "TextUI.h"
 #include "TeamPreview.h"
 #include "AffixScreens.h"
+#include "BattleOutfits.h"
 #include "CaughtScreen.h"
 #include "BiancaLesson.h"
 #include "NewGameSetup.h"
@@ -389,6 +390,7 @@ private:
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
+    std::shared_ptr<BattleOutfits> battleOutfits = std::make_shared<BattleOutfits>();   // what our Pokemon wear in battle (BattleOutfits.h)
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
