@@ -49,7 +49,7 @@ public:
     void open(int at = 0);
     void close() { openNow = false; }
     // tests (control coop page): open or closed at a view, the games nearby listed afresh
-    void setPage(bool on, int at) { openNow = on; view = std::clamp(at, 0, 3); cursor = 0; games.clear(); gamesAge = 0; readRelaySet(); }
+    void setPage(bool on, int at) { open(at); openNow = on; games.clear(); gamesAge = 0; }
     int pageView() const { return view; }
     const QString& typedAddress() const { return addr; }
     // the games nearby are wanted (the session looks for them only meanwhile)

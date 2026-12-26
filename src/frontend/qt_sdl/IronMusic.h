@@ -47,6 +47,10 @@ public:
     // emulator thread, when a hardware sound channel starts: true = it's the game's music,
     // which this plays instead (the channel is muted until it restarts)
     bool muteChannel(melonDS::NDS* nds, melonDS::u32 ch);
+    // emulator thread, before the cart goes (EmuInstance::cartGoes): forget the sound archive, which
+    // lies in its ROM, and the game's music made from it; the next frame reads the new cart's.
+    // What the app itself plays (playSe, playCry, playBgm) has its own copy and plays on
+    void cartGoes();
     // audio thread: add the music to `out` (stereo s16, `frames` frames at `rate` Hz) at
     // `volume256`, and the cries (playCry) at `fxVolume256`
     void mix(melonDS::s16* out, int frames, int rate, int volume256, bool muted, int fxVolume256 = 256);

@@ -140,11 +140,9 @@ public:
     {
         if (!r.nds || !dexData) return true;   // (nothing to read yet: paint says so)
         RouteDex& rd = *dexData;
-        if (auto* cart = r.nds->NDSCartSlot.GetCart())
-        {
-            rom = cart->GetROM();
-            romLen = cart->GetROMLength();
-        }
+        auto* cart = r.nds->NDSCartSlot.GetCart();
+        rom = cart ? cart->GetROM() : nullptr;
+        romLen = cart ? cart->GetROMLength() : 0;
         const u32 ps = rd.playerState(r.nds);
         // the Pokedex and the trainers beaten
         std::bitset<2048> caught, seen;
