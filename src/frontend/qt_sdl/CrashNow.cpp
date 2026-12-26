@@ -20,10 +20,24 @@ namespace CrashNow
 {
 namespace
 {
-enum EmuAction { None = 0, Segv, EmuFreeze, GameFreezeNow, GameCrashNow };
+enum EmuAction { None = 0, Segv, Overflow, EmuFreeze, GameFreezeNow, GameCrashNow };
 std::atomic<int> g_emuAction{None};
 
-const char* const Kinds[] = {"segv", "abort", "emu-freeze", "gui-freeze", "game-freeze", "game-crash", "exit"};
+const char* const Kinds[] = {"segv", "gui-segv", "emu-overflow", "abort", "emu-freeze", "gui-freeze", "game-freeze", "game-crash", "exit"};
+
+void writeNowhere()
+{
+    volatile int* volatile nowhere = nullptr;
+    *nowhere = 1;   // NOLINT(clang-analyzer-core.NullDereference): the crash asked for
+}
+
+// Uses up the thread's stack (each call's bytes are read after the next, so no compiler makes it a loop)
+int fillStack(int depth)
+{
+    volatile char bytes[4096];
+    bytes[depth % 4096] = static_cast<char>(depth);
+    return fillStack(depth + 1) + bytes[depth % 4096];   // NOLINT(misc-no-recursion): the crash asked for
+}
 
 [[noreturn]] void sleepForever()
 {
@@ -33,9 +47,13 @@ const char* const Kinds[] = {"segv", "abort", "emu-freeze", "gui-freeze", "game-
 
 std::string Check(const std::string& kind)
 {
+    std::string known;
     for (const char* k : Kinds)
+    {
         if (kind == k) return "";
-    return "unknown kind '" + kind + "' (segv, abort, emu-freeze, gui-freeze, game-freeze, game-crash, exit)";
+        known += (known.empty() ? "" : ", ") + std::string(k);
+    }
+    return "unknown kind '" + kind + "' (" + known + ")";
 }
 
 void Queue(const std::string& kind)
@@ -45,9 +63,11 @@ void Queue(const std::string& kind)
         QMetaObject::invokeMethod(qApp, [f] { QTimer::singleShot(200, f); }, Qt::QueuedConnection);
     };
     if (kind == "segv") g_emuAction = Segv;
+    else if (kind == "emu-overflow") g_emuAction = Overflow;
     else if (kind == "emu-freeze") g_emuAction = EmuFreeze;
     else if (kind == "game-freeze") g_emuAction = GameFreezeNow;
     else if (kind == "game-crash") g_emuAction = GameCrashNow;
+    else if (kind == "gui-segv") onGui(writeNowhere);
     else if (kind == "abort") onGui([] { std::abort(); });
     else if (kind == "gui-freeze") onGui([] { sleepForever(); });
     else if (kind == "exit") onGui([] { std::_Exit(1); });   // (no atexit: the mark stays, as after a kill)
@@ -59,8 +79,12 @@ void EmuFrame(melonDS::NDS* nds)
     if (action == None) return;
     if (action == Segv)
     {
-        volatile int* volatile nowhere = nullptr;
-        *nowhere = 1;   // NOLINT(clang-analyzer-core.NullDereference): the crash asked for
+        writeNowhere();
+        return;
+    }
+    if (action == Overflow)
+    {
+        fillStack(0);
         return;
     }
     if (action == EmuFreeze) sleepForever();

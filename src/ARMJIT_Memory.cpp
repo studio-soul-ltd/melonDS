@@ -176,12 +176,16 @@ LONG ARMJIT_Memory::ExceptionHandler(EXCEPTION_POINTERS* exceptionInfo)
         return EXCEPTION_CONTINUE_SEARCH;
     }
 
-    u8* curArea = (u8*)(NDS::Current->CurCPU == 0 ? NDS::Current->JIT.Memory.FastMem9Start : NDS::Current->JIT.Memory.FastMem7Start);
+    // Duotone: not a game's thread, not ours (SigsegvHandler below says why)
+    melonDS::NDS* nds = melonDS::NDS::Current;
+    if (!nds) return EXCEPTION_CONTINUE_SEARCH;
+
+    u8* curArea = (u8*)(nds->CurCPU == 0 ? nds->JIT.Memory.FastMem9Start : nds->JIT.Memory.FastMem7Start);
     FaultDescription desc {};
     desc.EmulatedFaultAddr = (u8*)exceptionInfo->ExceptionRecord->ExceptionInformation[1] - curArea;
     desc.FaultPC = (u8*)exceptionInfo->ContextRecord->CONTEXT_PC;
 
-    if (FaultHandler(desc, *NDS::Current))
+    if (FaultHandler(desc, *nds))
     {
         exceptionInfo->ContextRecord->CONTEXT_PC = (u64)desc.FaultPC;
         return EXCEPTION_CONTINUE_EXECUTION;
@@ -203,24 +207,27 @@ void ARMJIT_Memory::SigsegvHandler(int sig, siginfo_t* info, void* rawContext)
         // We are not interested in other signals - handle it as usual.
         return;
     }
-    if (info->si_code != SEGV_MAPERR && info->si_code != SEGV_ACCERR)
-    {
-        // Huh? Return.
-        return;
-    }
 
     ucontext_t* context = (ucontext_t*)rawContext;
 
-    FaultDescription desc {};
-    u8* curArea = (u8*)(NDS::Current->CurCPU == 0 ? NDS::Current->JIT.Memory.FastMem9Start : NDS::Current->JIT.Memory.FastMem7Start);
-
-    desc.EmulatedFaultAddr = (u8*)info->si_addr - curArea;
-    desc.FaultPC = (u8*)context->CONTEXT_PC;
-
-    if (FaultHandler(desc, *NDS::Current))
+    // Duotone: anything but a page fault on a game's own thread goes to the old handler, the crash
+    // report's. Current is each thread's own, and null on one that runs no game (the GUI's, a
+    // driver's): read there it faulted again in here. Returning on another si_code (as before) ran
+    // the bad instruction again for ever. Either way the app ended or hung with no crash report
+    const bool pageFault = info->si_code == SEGV_MAPERR || info->si_code == SEGV_ACCERR;
+    if (melonDS::NDS* nds = pageFault ? melonDS::NDS::Current : nullptr)
     {
-        context->CONTEXT_PC = (u64)desc.FaultPC;
-        return;
+        FaultDescription desc {};
+        u8* curArea = (u8*)(nds->CurCPU == 0 ? nds->JIT.Memory.FastMem9Start : nds->JIT.Memory.FastMem7Start);
+
+        desc.EmulatedFaultAddr = (u8*)info->si_addr - curArea;
+        desc.FaultPC = (u8*)context->CONTEXT_PC;
+
+        if (FaultHandler(desc, *nds))
+        {
+            context->CONTEXT_PC = (u64)desc.FaultPC;
+            return;
+        }
     }
 
     struct sigaction* oldSa;
@@ -787,7 +794,7 @@ void ARMJIT_Memory::RegisterFaultHandler()
     struct sigaction sa;
     sa.sa_handler = nullptr;
     sa.sa_sigaction = &SigsegvHandler;
-    sa.sa_flags = SA_SIGINFO;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;   // Duotone: a stack overflow reaches the crash report too
     sigemptyset(&sa.sa_mask);
     sigaction(SIGSEGV, &sa, &OldSaSegv);
 #ifdef __APPLE__
