@@ -296,10 +296,16 @@ void places()
     Values glowing = Neutral();
     glowing[Of("glow", "amount").slot][Of("glow", "amount").at] = 0.1f;
     check(Glows(glowing) && !Glows(Neutral()), "a look with a glow says so, the neutral one not");
+    for (const char* key : {"pool", "beam", "dust", "glass"})
+    {
+        Values lit = Neutral();
+        lit[Of("room", key).slot][Of("room", key).at] = 0.1f;
+        check(Lit(lit) && !Lit(Neutral()), std::string("a look with a room's ") + key + " wants its lights, the neutral one not");
+    }
     int rates = 0;
     for (const Param& p : Params()) rates += p.rate;
-    check(rates == 5 && Of("clouds", "wind").rate && Of("haze", "drift").rate && Of("motes", "speed").rate
-          && Of("water", "speed").rate && Of("water", "flow").rate, "the speeds, and only they, are summed");
+    check(rates == 6 && Of("clouds", "wind").rate && Of("haze", "drift").rate && Of("motes", "speed").rate
+          && Of("water", "speed").rate && Of("water", "flow").rate && Of("room", "drift").rate, "the speeds, and only they, are summed");
     for (const char* key : {"net", "swell", "glints", "tint"})
     {
         Values wet = Neutral();
