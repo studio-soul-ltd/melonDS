@@ -341,6 +341,18 @@ void EmuInstance::openJoystick()
     if (joystickID >= num)
         joystickID = 0;
 
+#ifndef IRON_RELEASE
+    // tests: only a pad a test attached (IronControl's virtual_pad), whatever is plugged into the machine
+    static const bool testPads = qEnvironmentVariableIntValue("IRON_TEST_PADS") != 0;
+    if (testPads && !SDL_JoystickIsVirtual(joystickID))
+    {
+        int id = 0;
+        while (id < num && !SDL_JoystickIsVirtual(id)) id++;
+        if (id == num) return;
+        joystickID = id;
+    }
+#endif
+
     joystick = SDL_JoystickOpen(joystickID);
 
     if (SDL_IsGameController(joystickID))

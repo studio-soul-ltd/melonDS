@@ -233,7 +233,8 @@ bool virtualPad(EmuInstance* inst, const QJsonObject& c)
     {
         SDL_VirtualJoystickDesc desc{};
         desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
-        desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        // (known: false: a joystick that is no GameController to SDL, so read by its own numbers)
+        desc.type = c["known"].toBool(true) ? SDL_JOYSTICK_TYPE_GAMECONTROLLER : SDL_JOYSTICK_TYPE_FLIGHT_STICK;
         desc.naxes = SDL_CONTROLLER_AXIS_MAX;
         desc.nbuttons = Uint16(c["buttons"].toInt(SDL_CONTROLLER_BUTTON_MAX));
         desc.vendor_id = Uint16(c["vendor"].toInt());
@@ -1956,10 +1957,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_state")   // tests: {full_screen}, as the window has it now
+        else if (cmd == "window_state")   // tests: {full_screen, paused}, as the window has it now (paused: no frames, so `wait` doesn't come back)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
-                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}}));
+                EmuThread* emu = inst->getEmuThread();
+                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}}));
             }, Qt::QueuedConnection);
         }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
@@ -2183,8 +2185,8 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift"}: a key of the PC keyboard, through the window's own key events
-        {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both)
+        else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift", no_focus: true}: a key of the PC keyboard, through the window's own key events
+        {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both; no_focus: with no widget focused, as in a window never in front)
             static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", KeyBindings::ControlKey()}, {"Alt", Qt::Key_Alt}};
             static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}};   // (a Mac's Control)
             const QKeySequence k = QKeySequence::fromString(c["key"].toString());   // (it names no modifier by itself: `alone`)
@@ -2193,14 +2195,15 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             const Qt::KeyboardModifiers with = QFlag(held.value(c["with"].toString(), 0));   // (held with it, as Qt says of a real one)
             const auto type = c["down"].toBool(true) ? QEvent::KeyPress : QEvent::KeyRelease;
             if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
-            else QMetaObject::invokeMethod(win, [win, key, type, with, req]() {
+            else QMetaObject::invokeMethod(win, [win, key, type, with, nowhere = c["no_focus"].toBool(), req]() {
+                if (QWidget* focused = win->focusWidget(); nowhere && focused) focused->clearFocus();
                 QKeyEvent e(type, key, with, key < 0x80 ? QString(QChar(key)).toLower() : QString());
                 QWidget* to = win->focusWidget();   // (as Qt does: the widget with the focus first, then the window)
                 QCoreApplication::sendEvent(to ? to : win, &e);
                 req->reply.set_value(answer({}));
             }, Qt::QueuedConnection);
         }
-        else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name]}, {button: n, down: bool},
+        else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows]}, {button: n, down: bool},
         {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
             req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
         }
