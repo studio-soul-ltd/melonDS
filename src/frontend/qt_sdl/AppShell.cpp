@@ -852,6 +852,7 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
     {
+        if (cfg.GetInt("3D.Renderer") == 0) return;      // (OpenGL only; the old page calls for its greyed rows too)
         const int s = (EffectsStepDown::Now(cfg) + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
         effectsStepDown.choose(cfg, WorldLooks::Strength(s));
         world.setStrengths(EffectsStepDown::AllNow(cfg));
