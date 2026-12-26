@@ -28,6 +28,8 @@ constexpr float PersonWide = 128, WallLeans = 0.05f;
 // The disc painted under a person: how wide at most, each side, how far over the height they walk at, and how
 // closely its middle lies under their feet, each way (units; all of them 16 wide, 1 over it, 0 off).
 constexpr float DiscWide = 17, DiscOver = 1, DiscOff = 1;
+// ... and no one else's disc is this near (a follower's picture stands 2 behind its own)
+constexpr float DiscOwn = 4;
 // The ground drawn lower than people walk on it: how far at most (units; 1 to 4 in many towns, up to 10 in
 // Castelia's streets, 11 and 15 on its waterfront). A storey's step is 16.
 constexpr float DrawnLower = 15.5f;
@@ -230,13 +232,13 @@ WorldVec SunCasters::Shape::Foot() const
     return sum * (1.0f / corners);
 }
 
-// The middle of the disc the game painted under a person, also while they hop off a ledge (none: null).
-const WorldVec* SunCasters::DiscUnder(const Shape& person, WorldVec feet) const
+// The middle of the disc the game painted under a person, no more than `off` from their feet each way, also while they hop off a ledge (none: null).
+const WorldVec* SunCasters::DiscUnder(const Shape& person, WorldVec feet, float off) const
 {
     const float body = person.Middle().y;
     const WorldVec* under = nullptr;
     for (const WorldVec& disc : Discs)
-        if (std::abs(disc.x - feet.x) <= DiscOff && std::abs(disc.z - feet.z) <= DiscOff && disc.y <= body
+        if (std::abs(disc.x - feet.x) <= off && std::abs(disc.z - feet.z) <= off && disc.y <= body
             && (!under || disc.y > under->y)) under = &disc;
     return under;
 }
@@ -246,7 +248,7 @@ const WorldVec* SunCasters::DiscUnder(const Shape& person, WorldVec feet) const
 // differ by a unit or two.)
 float SunCasters::OverGround(const Shape& person, WorldVec feet) const
 {
-    const WorldVec* under = DiscUnder(person, feet);
+    const WorldVec* under = DiscUnder(person, feet, DiscOff);
     const float walks = under ? under->y - DiscOver : feet.y;
     const auto ground = Floors.Under({feet.x, under ? under->y : person.Middle().y, feet.z});
     const float over = ground ? walks - ground->Height : 0;
@@ -400,7 +402,7 @@ const std::vector<SunCasters::Person>& SunCasters::People(const std::vector<GPU3
             person.Corners[i] = {Dot(from, View.Right), Dot(from, View.Up) - FeetUp, p.TexCoords[i][0], p.TexCoords[i][1]};
         }
         Persons.push_back(person);
-        if (const WorldVec* disc = DiscUnder(s, feet)) PersonDiscs.push_back(*disc);
+        if (const WorldVec* disc = DiscUnder(s, feet, DiscOwn)) PersonDiscs.push_back(*disc);
     }
     return Persons;
 }

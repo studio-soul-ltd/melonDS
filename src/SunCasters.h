@@ -105,7 +105,7 @@ private:
     bool LiesOnFloor(const Shape& s) const;
     void ReachRoof(Shape& board) const;
     float FootOf(const Shape& card) const;
-    const WorldVec* DiscUnder(const Shape& person, WorldVec feet) const;
+    const WorldVec* DiscUnder(const Shape& person, WorldVec feet, float off) const;
     float OverGround(const Shape& person, WorldVec feet) const;
     WorldVec StandAt(const Shape& person, WorldVec feet) const;
     void StandUp(Shape& person) const;

@@ -8,7 +8,7 @@
       - what lies on the ground and so casts none: snow, tracks, foam; not the same hung higher;
       - people where the ground is drawn lower than they walk: the shadow at the feet as seen, not in a hop;
       - a board over a roof, down to it; not a gate, a bridge or a sign on posts, on level ground or a hill;
-      - people alone, for a room's shadows: their feet and their size, and which polygons of the picture they are;
+      - people alone, for a room's shadows: their feet and their size, the disc that is theirs, and which polygons of the picture they are;
       - all of these close to each limit, on both sides of it.
     A made camera and a few bytes of texture memory: no game, no GPU.
 
@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "SunCasters.h"
@@ -304,6 +305,20 @@ void people()
         }
         check(Near(west, -8) && Near(east, 8), "as wide as drawn, the feet in the middle (" + std::to_string(west) + " to " + std::to_string(east) + ")");
         check(Near(low, -3) && Near(high, 29), "as tall as drawn, from the feet up (" + std::to_string(low) + " to " + std::to_string(high) + ")");
+        // the disc under them, a little before their feet as a follower's is: theirs; one a tile away isn't
+        std::vector<Vertex> disc;
+        for (const auto& [z, theirs] : {std::pair {0.0f, true}, {2.0f, true}, {12.0f, false}})
+        {
+            std::vector<WorldVec> at = Raised(Ground(8), 1);
+            for (WorldVec& corner : at) corner.z += z;
+            const std::vector<GPU3D::SentPolygon> scene = {camera.polygon(Ground(), Solid, m.solidDark), camera.polygon(at, Solid, m.shadow), camera.polygon(Facing(camera), Solid, m.solidDark)};
+            SunCasters under;
+            under.Begin(m, camera.scene);
+            Polygon p = Of(camera, at, disc);
+            p.Attr = Solid;
+            p.TexParam = m.shadow;
+            check(under.UnderPerson(p, scene, kinds) == theirs, "a disc " + std::to_string(z) + " before their feet is " + (theirs ? "theirs" : "another's"));
+        }
         std::vector<Vertex> kept;
         check(casters.Stands(Of(camera, Facing(camera), kept)), "a person stands");
         check(!casters.Stands(Of(camera, Upright(), kept)) && !casters.Stands(Of(camera, Ground(), kept)), "a wall, the floor don't");
