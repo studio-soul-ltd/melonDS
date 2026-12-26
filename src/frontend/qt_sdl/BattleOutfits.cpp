@@ -231,7 +231,12 @@ QJsonArray BattleOutfits::state() const
     for (const Shown& s : shown)
     {
         QJsonArray props;
-        for (const OutfitDraw::Placed& p : s.placed) props.append(QJsonObject{{"prop", p.prop}, {"layer", int(p.layer)}});
+        for (const OutfitDraw::Placed& p : s.placed)
+        {
+            const auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.key == p.picture.cacheKey(); });
+            const int texture = it == kept.end() ? 0 : int(TextureAt + u32(it - kept.begin()) * PictureBytes);
+            props.append(QJsonObject{{"prop", p.prop}, {"layer", int(p.layer)}, {"texture", texture}});
+        }
         out.append(QJsonObject{{"position", s.sprite.position}, {"slot", s.sprite.slot}, {"species", s.which.species},
                                {"form", s.which.form}, {"side", s.which.back ? "back" : "front"}, {"flip_frame", s.flipFrame},
                                {"fade", s.sprite.fade}, {"props", props}, {"quads", int(s.quads.size())}});
