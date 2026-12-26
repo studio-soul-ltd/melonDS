@@ -10,14 +10,16 @@
     A window is a rectangle in a wall: "into" is the way its light goes ("north", "south", "east", "west"),
     "at" [x, y, z] its lower corner with the least x and z, "size" [along the wall, up]; "panes" [across, up]
     (1, 1) and "glass", the clear share of each pane's width (1). "strength" is times the look's (1); the
-    light falls as far as the height "floor" (0). "way" [into the room, towards the camera], a unit down: a light
-    that keeps still whatever the hour, for windows whose light the game painted on the floor. "inside": the room between its walls, from its north-west to its
-    south-east corner: no light beyond it, where the game leaves the near wall out (nothing said: everywhere). World units: 16 a tile, x east, y up, z south.
+    light falls as far as the height "floor" (0). "way" [into the room, towards the camera], a unit down: a
+    light that keeps still whatever the hour, for windows whose light the game painted on the floor.
+    "inside": the room between its walls, from its north-west to its south-east corner: no light beyond it,
+    where the game leaves the near wall out (nothing said: everywhere).
+    World units: 16 a tile, x east, y up, z south.
 
     "maps" are the ROM's map files (one entry lights every room built from it), and `at` counts from the
     file's own north-west corner, wherever the zone's matrix puts it. Our own rooms' map files get their
-    numbers at each build, so those are named by "zones", and `at` counts from the matrix's corner; a zone's own entry
-    takes the place of its map files'.
+    numbers at each build, so those are named by "zones", and `at` counts from the matrix's corner; a zone's
+    own entry takes the place of its map files'.
 */
 #ifndef ROOMLIGHTS_H
 #define ROOMLIGHTS_H
@@ -35,7 +37,6 @@ class RoomLights
 public:
     static constexpr int Most = 8;              // lights a room (melonDS::WorldLook::MaxLights)
     static constexpr int GameMaps = 1065;       // the game's own map files; ours come after them
-
     static constexpr float Far = 1e5f;          // (further than any map)
 
     using Vec = std::array<float, 3>;
@@ -58,8 +59,9 @@ public:
     std::vector<Light> of(int zone, const std::vector<Block>& blocks) const;
 
     // A light as the shader has it (`duo_lights`, five vec4s): a place (x, y, z, 1) times the first three
-    // is where the light through it came in, in panes along the window and up it, and how far it has come (0 at the
-    // window, 1 where the last of it meets the floor); then the panes across and up, the clear share, the strength; then the room (`inside`).
+    // is where the light through it came in, in panes along the window and up it, and how far it has come (0
+    // at the window, 1 where the last of it meets the floor); then the panes across and up, the clear share,
+    // the strength; then the room (`inside`).
     // A unit down, the light goes `slant` into the room and `south` towards the camera (unless it has its own way).
     using Numbers = std::array<std::array<float, 4>, 5>;
     static Numbers NumbersOf(const Light& light, float slant, float south);
