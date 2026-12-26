@@ -387,10 +387,11 @@ public:
         Text(p, L.title, Qt::AlignLeft | Qt::AlignVCenter, "Pokémon", t.accent(AccentPokemon));
         paintTier(p, c, t, QRectF(L.title.left() + p.fontMetrics().horizontalAdvance("Pokémon") + c.u(18), L.title.top(), c.u(220), L.title.height()));
         Font(p, c, 12);
-        // (with affixes in the party: how to see them, under the other hints)
+        // (with affixes in the party: how to see them, under the other hints, which move up a little:
+        // a controller's button is higher than the words)
         const bool affixes = anyAffixes();
         const QRectF half(L.title.left(), L.title.top(), L.title.width(), L.title.height() / 2);
-        if (!c.phone) Text(p, affixes ? half : L.title, Qt::AlignRight | Qt::AlignVCenter, hintText(), t.textDim);
+        if (!c.phone) Text(p, affixes ? half.translated(0, -c.u(4)) : L.title, Qt::AlignRight | Qt::AlignVCenter, hintText(), t.textDim);
         if (affixes) MenuAffixes::Help(p, c, c.phone ? L.title : half.translated(0, half.height()), t, true, cardPress.key, "a Pokémon", "affixes");
 
         // the six cards

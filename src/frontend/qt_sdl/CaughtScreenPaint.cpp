@@ -340,7 +340,7 @@ void CaughtScreen::paintDetails(QPainter& p, const QRectF& card, qreal s, bool p
         const bool numbersHelp = tab == 3 && n;   // (how to see the affixes' numbers, under it)
         if (!phone && numbersHelp) paintNumbersHelp(p, R(x, tabY + tabH / 2, cw - 26 - x, tabH / 2), s);
         if (!phone)
-            Write(p, R(x, tabY, cw - 26 - x, numbersHelp ? tabH / 2 : tabH), Qt::AlignRight | Qt::AlignVCenter, padUsed ? "L / R: tabs" : QString::fromUtf8("◀ ▶: tabs"), 12 * s, Duo::Dim);
+            Write(p, R(x, numbersHelp ? tabY - 4 : tabY, cw - 26 - x, numbersHelp ? tabH / 2 : tabH), Qt::AlignRight | Qt::AlignVCenter, padUsed ? "L / R: tabs" : QString::fromUtf8("◀ ▶: tabs"), 12 * s, Duo::Dim);
     }
     // the tab's page, then the buttons
     const qreal bh = phone ? 52 : 48, by = ch - (phone ? 14 : 24) - bh;
