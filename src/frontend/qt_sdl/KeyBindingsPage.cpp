@@ -117,7 +117,7 @@ QString KeyBindingsPage::says() const
     if (!also.isEmpty())
     {
         // (a page opens only from a key that has nothing else: KeyboardInput.h, MainWindow::keyPressEvent)
-        const bool pageToo = device == Keyboard && (isPage(a) || std::any_of(others.begin(), others.end(), isPage));
+        const bool pageToo = device == Keyboard && !IsModifier(now.at(device, a)) && (isPage(a) || std::any_of(others.begin(), others.end(), isPage));
         return QString("%1 is on %2 too.\n%3").arg(had, also.join(" and "), pageToo ? "Only one of them answers." : also.size() == 1 ? "Both answer." : "All of them answer.");
     }
     return Info(a).help;
@@ -240,8 +240,9 @@ bool KeyBindingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
     if (const Pad found = link.pad(); found != pad)
     {
         pad = found;
-        // (another controller: its own numbers may read otherwise)
-        if (mode == Mode::List) now = link.load();
+        // (another controller: its own numbers may read otherwise, so may the button a question is about)
+        now = link.load();
+        if (mode == Mode::AskTaken && device == Controller) reply(false);
         else if (mode == Mode::WaitPad && !pad.there) endWait("The controller is gone.");
         changed();
     }
