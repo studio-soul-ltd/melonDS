@@ -50,6 +50,7 @@ namespace
 const int DegreesPerStep = 15, MostSteps = 3;     // the tilt (DressingRoom::tilt)
 const int MostMoved = 31;                         // the furthest a prop goes from its point, along each of its axes
 const int TurnMs = 420;                           // turning round
+const int FadeMs = 300;                           // the room coming up, once it is built
 const int MessageMs = 3500;                       // how long something said stays
 const int LookAgain = 30;                         // frames between two looks at the collection when nothing was done
 const qreal StickSpeed = 42, StickRest = 0.2;     // pixels of the sprite a second at the rim; closer in than this it rests
@@ -122,7 +123,7 @@ public:
         grip = {};
         view = {};
         back = false;
-        turnedAt = -1;
+        turnedAt = roomSince = -1;
         chosen = -1;
         tab = TabHead;
         focus = Target{Control::Tab, TabHead};
@@ -216,6 +217,7 @@ public:
         scroll.layout(l.row, Layout::Rows, rows);
         scroll.step();
         const RoomPicture::Answer a = pictureNow();
+        if (roomSince < 0 && !a.image.isNull()) roomSince = clock.elapsed();
         if (keep)
         {
             layout = l;
@@ -230,7 +232,7 @@ public:
 
     bool animating() override
     {
-        if (turning() || scroll.moving()) return true;
+        if (turning() || scroll.moving() || (roomSince >= 0 && roomThere() < 1)) return true;
         if (pictureNow().pictures != painted.picture) return true;
         return figure.ok() && (figure.frameAt(false, step60()) != painted.front || figure.frameAt(true, step60()) != painted.back);
     }
@@ -617,7 +619,7 @@ private:
         s.name = name();
         s.side = back ? "Seen from the back" : "Seen from the front";
         const std::vector<int>& forms = room.forms();
-        if (forms.size() > 1) s.form = view.form == forms.front() ? "Tap for its Mega form" : forms.size() > 2 ? QString("Mega form %1").arg(std::find(forms.begin(), forms.end(), view.form) - forms.begin()) : QString("Its Mega form");
+        if (forms.size() > 1) s.form = view.form == forms.front() ? (padShown ? "Select: its Mega form" : "Tap for its Mega form") : forms.size() > 2 ? QString("Mega form %1").arg(std::find(forms.begin(), forms.end(), view.form) - forms.begin()) : QString("Its Mega form");
         s.everyday = view.ownLook;
         int on = 0;
         for (int slot = 0; slot < DUO_OUTFIT_SLOTS; slot++)
@@ -657,6 +659,8 @@ private:
     // ---- the picture ----------------------------------------------------------------------------------
     long long step60() const { return clock.isValid() ? clock.elapsed() * 60 / 1000 : 0; }
     bool turning() const { return turnedAt >= 0 && clock.elapsed() - turnedAt < TurnMs; }
+    // How far the room has come up: 0 not built yet .. 1 there
+    qreal roomThere() const { return roomSince < 0 ? 0 : std::min(1.0, qreal(clock.elapsed() - roomSince) / FadeMs); }
     // How far round it is seen, eased: 0 the front .. 1 the back
     qreal turned() const
     {
@@ -724,16 +728,19 @@ private:
         const qreal round = a.image.isNull() ? turned() : qreal(a.turned);   // (as the room's picture has it: they turn together)
         const bool seenBack = round > 0.5;
         const qreal width = turning() || std::abs(round - (back ? 1 : 0)) > 0.001 ? std::max(0.06, std::abs(std::cos(round * M_PI))) : 1;
+        const qreal there = roomThere();
+        if (there < 1) paintBare(p, t, l);
         if (!a.image.isNull())
         {
+            p.setOpacity(there);
             p.setRenderHint(QPainter::SmoothPixmapTransform, true);
             p.drawImage(c.screen, a.image);
             feet = inWindow(a.feet);
             QPolygonF glass;
             for (const QPointF& corner : a.glass) glass << inWindow(corner);
             figure.paintReflection(p, glass, !seenBack, at, GlassOpacity * width);
+            p.setOpacity(1);
         }
-        else paintBare(p, t, l);
         const qreal k = scaleFor(l);
         p.translate(feet);
         p.scale(k, k);
@@ -791,6 +798,7 @@ private:
     int tab = TabHead, chosen = -1;  // chosen: a slot (-1: none)
     bool back = false;               // the side seen
     qint64 turnedAt = -1;
+    qint64 roomSince = -1;           // when the room's first picture was there
     Grip grip;
     bool nudging = false;            // the D-pad moves the prop
     qint64 stickAt = 0;

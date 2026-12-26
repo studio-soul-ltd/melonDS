@@ -87,6 +87,13 @@ struct Pen
         QFont f = p.font();
         PanelStyle::SetGameFont(f, std::max(8, int(px * l.s + 0.5)));
         p.setFont(f);
+        // (a long name a little smaller before it is cut)
+        if (!(flags & Qt::TextWordWrap))
+            for (int smaller = f.pixelSize(); p.fontMetrics().horizontalAdvance(s) > r.width() && smaller > px * l.s * 0.75; smaller--)
+            {
+                PanelStyle::SetGameFont(f, smaller);
+                p.setFont(f);
+            }
         Text(p, r, flags, (flags & Qt::TextWordWrap) ? s : p.fontMetrics().elidedText(s, Qt::ElideRight, int(r.width() + 1)), colour);
     }
     void icon(Icon which, const QPointF& middle, qreal size, const QColor& colour) const
@@ -238,8 +245,9 @@ void PaintStrip(const Pen& w, const Shown& s)
     w.p.setPen(Qt::NoPen);
     w.p.setBrush(w.t.surfaceBand);
     w.p.drawRoundedRect(l.strip, 26 * l.s, 26 * l.s);
-    const bool alone = s.chosen.isNull();
-    w.picture(l.picture, s.chosen, 4);
+    // (beside two buttons the words need the picture's place: the shelf and the outline show which it is)
+    const bool alone = s.chosen.isNull() || !s.other.isEmpty();
+    if (!alone) w.picture(l.picture, s.chosen, 4);
     QRectF r = l.words;
     if (alone) r.setLeft(l.strip.left() + 28 * l.s);
     r.setRight((s.other.isEmpty() ? s.takeOff ? l.takeOff.left() : l.strip.right() : l.other.left()) - 14 * l.s);
