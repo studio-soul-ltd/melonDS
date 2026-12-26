@@ -92,13 +92,14 @@ void evs()
 
 void view()
 {
-    const auto textOf = [](const QString& name) { return "text of " + name; };
+    const auto textOf = [](const QString& name) { return std::optional<Words>({name.startsWith("Touched"), "rare", name, "text of " + name}); };
     const QJsonArray names{"Touched by Dialga", "the Swift"};
     const auto foe = ReadView(names, {}, textOf);
     check(foe.size() == 2, "a foe's two");
     same(foe[1].shown(true).name, "the Swift", "a foe's grade is never said");
     same(foe[1].shown(true).text, "text of the Swift", "... nor its numbers");
     check(!foe[1].shown(true).numbers, "... and it says so");
+    check(foe[0].prefix && !foe[1].prefix, "the tables' kind");
     const QJsonArray numbers{QJsonObject{{"name", "Touched by Dialga I"}, {"detail", "a"}},
                              QJsonObject{{"name", "the Swift III"}, {"detail", "b"}, {"split", "c"}}};
     const auto ours = ReadView(names, numbers, textOf);

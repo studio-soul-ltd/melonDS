@@ -23,6 +23,8 @@
 
 #include "KeyBindings.h"
 
+class PadPictures;
+
 namespace AffixLines
 {
 // An affix as a screen draws it now
@@ -55,12 +57,15 @@ using Lookup = std::function<std::optional<Words>(int id)>;
 // The engine's duo_mon_affix_strengths, in the record's order. `type`: the Veteran's, for "%type%"
 std::vector<Line> Read(const QByteArray& strengths, const Lookup& words, const QString& type);
 // A battle's affix view of one Pokemon: names and, for the player's own side, `numbers` beside them
-std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, const std::function<QString(const QString&)>& textOf);
+using LookupName = std::function<std::optional<Words>(const QString& shown)>;
+std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, const LookupName& words);
 
 // The EVs page's line under a stat: "The Swift: 17.5% now, 20% at most"; one per affix the stat feeds
 QStringList EvLines(const std::vector<Line>& lines, int stat);
 
 // --- does the player ask for the numbers -------------------------------------------------------
+
+qint64 NowMs();                            // for press and release: real time, not a screen's clock
 
 // One screen's: `held` is the key's (or the controller's button), all affixes at once. An affix held
 // with a finger or the mouse shows its own at once; a short press leaves them open until the next.
@@ -96,6 +101,13 @@ struct Key
 {
     bool held = false, phone = false;
     KeyBindings::Hint hint;
+    const PadPictures* pads = nullptr;     // the buttons' pictures (AffixHelp.h draws them)
+    bool operator==(const Key& o) const
+    {
+        return held == o.held && phone == o.phone && pads == o.pads && hint.device == o.hint.device && hint.style == o.hint.style
+            && hint.name == o.hint.name;
+    }
+    bool operator!=(const Key& o) const { return !(*this == o); }
 };
 
 // The small line: a button's pictures or its name, then words

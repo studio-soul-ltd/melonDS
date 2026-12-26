@@ -11,6 +11,7 @@ set(SOURCES_QT_SDL
     TeamPreview.cpp
     PickLesson.cpp
     AffixLines.cpp
+    AffixRead.cpp
     AffixScreens.cpp
     CaughtScreen.cpp
     CaughtScreenPaint.cpp

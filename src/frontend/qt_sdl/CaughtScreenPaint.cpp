@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "AffixHelp.h"
 #include "AffixScreens.h"
 #include "AffixStats.h"
 #include "CardPaint.h"
@@ -257,7 +258,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
             for (int i = 0; i < n; i++)
             {
                 if (i) run(", ", Duo::Text);
-                run(affixName(mon.affix(i)), i < int(mon.prefixes.size()) ? Duo::Blue : Duo::Pink);
+                run(mon.affixes[i].plain.name, mon.affixes[i].prefix ? Duo::Blue : Duo::Pink);
             }
         }
     }
@@ -336,8 +337,10 @@ void CaughtScreen::paintDetails(QPainter& p, const QRectF& card, qreal s, bool p
             hits.push_back({r, Hit::Tab, i});
             x += w + gap;
         }
+        const bool numbersHelp = tab == 3 && n;   // (how to see the affixes' numbers, under it)
+        if (!phone && numbersHelp) paintNumbersHelp(p, R(x, tabY + tabH / 2, cw - 26 - x, tabH / 2), s);
         if (!phone)
-            Write(p, R(x, tabY, cw - 26 - x, tabH), Qt::AlignRight | Qt::AlignVCenter, padUsed ? "L / R: tabs" : QString::fromUtf8("◀ ▶: tabs"), 12 * s, Duo::Dim);
+            Write(p, R(x, tabY, cw - 26 - x, numbersHelp ? tabH / 2 : tabH), Qt::AlignRight | Qt::AlignVCenter, padUsed ? "L / R: tabs" : QString::fromUtf8("◀ ▶: tabs"), 12 * s, Duo::Dim);
     }
     // the tab's page, then the buttons
     const qreal bh = phone ? 52 : 48, by = ch - (phone ? 14 : 24) - bh;
@@ -407,7 +410,7 @@ void CaughtScreen::paintStats(QPainter& p, const QRectF& area, qreal s)
     DuoSpeciesFacts ty{};
     const bool facts = duo_data_species(u16(mon.species), &ty);
     const int up = mon.nature / 5, down = mon.nature % 5;
-    const AffixStats with = AffixStats::Of(mon.prefixes, mon.suffixes, mon.stats);   // (the battle's numbers)
+    const AffixStats with = AffixStats::Of(mon.record);   // (the battle's numbers)
     const qreal rowH = area.height() / 7;
     for (int i = 0; i < 6; i++)
     {
@@ -453,6 +456,13 @@ void CaughtScreen::paintMoves(QPainter& p, const QRectF& area, qreal s)
     }
 }
 
+void CaughtScreen::paintNumbersHelp(QPainter& p, const QRectF& r, qreal s)
+{
+    const qreal px = 12 * s;
+    AffixHelp::Paint(p, r, true, affixKey, "an affix", [&](const QRectF& at, int flags, const QString& t) { Write(p, at, flags, t, px, Duo::Dim); },
+                     [&](const QString& t) { return WriteWidth(p, t, px); });
+}
+
 void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool phone)
 {
     const int n = mon.affixCount();
@@ -469,33 +479,48 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
               14 * s, Duo::Dim);
         y += 30 * s;
     }
+    else
+    {
+        paintNumbersHelp(p, QRectF(area.left(), y, area.width(), 16 * s), s);
+        y += 20 * s;
+    }
     // one row per affix (prefixes first): its name, kind and weight; the open one with its words
     const qreal gap = (phone ? 8 : 10) * s, textPx = 15 * s;
     const qreal w = area.width();
     std::vector<qreal> textH(n, 0);
     if (openAffix >= 0 && openAffix < n)
     {
-        const AffixScreens::Affix a = AffixScreens::affixOf(mon.affix(openAffix)).value_or(AffixScreens::Affix{});
-        textH[openAffix] = WrappedHeight(p, a.text, w - 32 * s, textPx) + 8 * s;
+        // (as tall as the longer of plain and in numbers: nothing moves as they change)
+        for (const bool numbers : {false, true})
+        {
+            const AffixLines::Shown& a = mon.affixes[openAffix].shown(numbers);
+            const qreal split = a.split.isEmpty() ? 0 : WrappedHeight(p, a.split, w - 32 * s, textPx);
+            textH[openAffix] = std::max(textH[openAffix], WrappedHeight(p, a.text, w - 32 * s, textPx) + split + 8 * s);
+        }
     }
     const qreal room = area.bottom() - y - gap * (n - 1) - textH[std::clamp(openAffix, 0, n - 1)] * (openAffix >= 0 ? 1 : 0);
     const qreal rowH = std::clamp<qreal>(room / n, 30 * s, 52 * s);
     for (int i = 0; i < n; i++)
     {
-        const bool prefix = i < int(mon.prefixes.size());
-        const AffixScreens::Affix a = AffixScreens::affixOf(mon.affix(i)).value_or(AffixScreens::Affix{mon.affix(i), prefix});
+        const AffixLines::Line& line = mon.affixes[i];
+        const AffixLines::Shown& a = line.shown(asked.numbers(i));
         const bool open = i == openAffix;
         const QRectF r(area.left(), y, w, rowH + (open ? textH[i] : 0));
-        const QColor col = prefix ? Duo::Blue : Duo::Pink;
+        const QColor col = line.prefix ? Duo::Blue : Duo::Pink;
         if (open) Rounded(p, r, 12 * s, Duo::Card, col, 2 * s);
         else Rounded(p, r, 12 * s, Duo::Card, Duo::Line, std::max<qreal>(1, s));
         const QRectF head(r.left() + 16 * s, r.top(), w - 32 * s, rowH);
-        const QString kind = QString(prefix ? "prefix" : "suffix") + (a.weight.isEmpty() ? QString() : QString::fromUtf8(" · ") + a.weight) + (open ? "" : QString::fromUtf8(" ›"));
+        const QString kind = QString(line.prefix ? "prefix" : "suffix") + (line.weight.isEmpty() ? QString() : QString::fromUtf8(" · ") + line.weight) + (open ? "" : QString::fromUtf8(" ›"));
         Write(p, head, Qt::AlignRight | Qt::AlignVCenter, kind, 12 * s, Duo::Dim);
         Write(p, QRectF(head.left(), head.top(), head.width() - WriteWidth(p, kind, 12 * s) - 12 * s, head.height()), Qt::AlignLeft | Qt::AlignVCenter,
-              affixName(a.id), 17 * s, col);
+              a.name, 17 * s, col);
         if (open)
-            Write(p, QRectF(r.left() + 16 * s, r.top() + rowH - 6 * s, w - 32 * s, textH[i]), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, Duo::Text);
+        {
+            const QRectF words(r.left() + 16 * s, r.top() + rowH - 6 * s, w - 32 * s, textH[i]);
+            Write(p, words, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, Duo::Text);
+            if (!a.split.isEmpty())
+                Write(p, words.adjusted(0, WrappedHeight(p, a.text, words.width(), textPx), 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.split, textPx, Duo::Dim);
+        }
         if (focused(Hit::Affix, i)) DuoHighlight(p, r.adjusted(-4 * s, -4 * s, 4 * s, 4 * s), 16 * s, 3 * s);
         hits.push_back({r, Hit::Affix, i});
         y += r.height() + gap;

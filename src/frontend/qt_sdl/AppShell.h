@@ -404,6 +404,9 @@ private:
 #ifndef IRON_RELEASE
     DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
 #endif
+    PadPictures padPictures;             // a controller's buttons, for the lines that name one
+    AffixLines::Key affixKeyNow;         // the affix numbers' key this frame, handed to every screen with affixes
+    void readAffixKey();                 // (shell lock held)
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
@@ -659,6 +662,7 @@ private:
     MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
     KeyBindings::Hint controlHint(int action) const override;
+    const AffixLines::Key& affixKey() const override { return affixKeyNow; }
     bool overField() const override;
     bool onScreenX() const override { return buttonsOnScreen() && !battle.menuUp(); }
 

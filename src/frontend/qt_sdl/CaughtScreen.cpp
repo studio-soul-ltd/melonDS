@@ -9,6 +9,7 @@
 #include <cstring>
 #include <iterator>
 
+#include "AffixRead.h"
 #include "AffixScreens.h"
 #include "AffixStats.h"
 #include "GameData.h"
@@ -100,11 +101,6 @@ QString CaughtScreen::speciesName(int sp) const
     return n.isEmpty() ? QString("Pokémon %1").arg(sp) : n;
 }
 
-QString CaughtScreen::affixName(int id) const
-{
-    return AffixScreens::WithType(GameData::Text(DUO_TEXT_AFFIX_NAME, id), mon.veteranType);
-}
-
 int CaughtScreen::unovaNumber() const
 {
     return mon.species < int(regional.size()) && regional[mon.species] != NotRegional ? regional[mon.species] : 0;
@@ -150,9 +146,9 @@ bool CaughtScreen::readMon(NDS* nds, u32 at, Mon& m) const
     m.hp = d.hp;
     for (int i = 0; i < 6; i++) m.stats[i] = d.stats[i];
     for (int i = 0; i < 4; i++) { m.moves[i] = d.moves[i]; m.pp[i] = d.pp[i]; m.ppUps[i] = d.pp_ups[i]; }
-    m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
-    m.suffixes.assign(d.suffixes, d.suffixes + std::min<int>(d.suffix_count, 4));
-    if (!affixesOn) { m.rarity = 0; m.prefixes.clear(); m.suffixes.clear(); }   // (as the summary, AffixScreens.cpp)
+    if (!affixesOn) m.rarity = d.rarity = d.prefix_count = d.suffix_count = 0;   // (as the summary, AffixScreens.cpp)
+    m.record = d;
+    m.affixes = AffixRead::Of(d);
     return m.species > 0;
 }
 
@@ -218,6 +214,7 @@ void CaughtScreen::start(NDS* nds, u32 setup)
     heldOff = 0;
     tab = mon.affixCount() ? 3 : 0;   // (as the summary card: Affixes first when it has some)
     openAffix = 0;
+    asked.reset();
     hits.clear();
     clock.restart();
     ver++;
@@ -419,9 +416,34 @@ void CaughtScreen::press(Hit h, int index, TextUI& text, bool byPad)
     case Hit::Done: finish(text, step == Step::Name ? Ask::Done : Ask::Keep); break;   // (step 1: keeps the name)
     case Hit::Keep: finish(text, Ask::Keep); break;
     case Hit::Back: go(Step::Caught, byPad, text); break;
-    case Hit::Affix: openAffix = openAffix == index ? -1 : index; focus = index; ver++; break;
+    case Hit::Affix: pressAffix(index, !byPad); break;
     case Hit::Tab: setTab(index); padUsed = byPad; break;
     }
+}
+
+void CaughtScreen::pressAffix(int index, bool held)
+{
+    stepOnLift = held && openAffix == index;
+    if (openAffix != index) { asked.reset(); openAffix = index; }
+    else if (!held && asked.openOn() == index) { asked.reset(); openAffix = -1; }
+    else if (!held) asked.toggle(index);
+    if (held) asked.press(index, AffixLines::NowMs());
+    focus = index;
+    ver++;
+}
+
+void CaughtScreen::lifted(bool lost)
+{
+    const int index = asked.pressedOn();
+    if (index < 0) return;
+    if (lost || !stepOnLift) asked.cancel();
+    else
+    {
+        const bool numbers = asked.openOn() == index;
+        asked.release(AffixLines::NowMs());
+        if (numbers && asked.openOn() < 0) openAffix = -1;
+    }
+    ver++;
 }
 
 int CaughtScreen::detailItems() const { return (tab == 3 ? mon.affixCount() : 0) + 2; }
@@ -432,6 +454,7 @@ void CaughtScreen::setTab(int t)
     const int rows = detailItems() - 2;
     focus = rows > 0 ? 0 : rows;   // the first affix, else Give a nickname
     openAffix = rows > 0 ? 0 : -1;
+    asked.reset();
     ver++;
 }
 
@@ -461,7 +484,7 @@ void CaughtScreen::navigate(u32 pressed, TextUI& text)
     }
     if (pressed & BtnUp) focus = std::max(0, std::min(focus, rows) - 1);
     if ((pressed & BtnDown) && focus < rows) focus++;
-    if ((pressed & (BtnUp | BtnDown)) && focus < rows) openAffix = focus;   // (moving onto an affix opens it)
+    if ((pressed & (BtnUp | BtnDown)) && focus < rows && openAffix != focus) { openAffix = focus; asked.reset(); }   // (moving onto an affix opens it)
     if (pressed & BtnB) { go(Step::Caught, true, text); return; }
     if (pressed & BtnA)
     {
@@ -547,10 +570,14 @@ QJsonObject CaughtScreen::state() const
     o["step"] = steps[int(step)];
     o["tab"] = tab;
     o["open_affix"] = openAffix;
+    QJsonArray lines;   // each affix as it says itself now (AffixLines.h)
+    for (int i = 0; i < mon.affixCount(); i++) lines.append(AffixLines::Json(mon.affixes[i].shown(asked.numbers(i))));
+    o["affix_lines"] = lines;
+    o["affix_help"] = AffixLines::HelpFor(affixKey, "an affix").full;
     o["focus"] = padUsed ? focus : -1;
     o["asked"] = ask == Ask::None ? "" : ask == Ask::Done ? "done" : "keep";
     o["affixes"] = mon.affixCount();
-    const AffixStats with = AffixStats::Of(mon.prefixes, mon.suffixes, mon.stats);
+    const AffixStats with = AffixStats::Of(mon.record);
     o["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
     o["stat_lines"] = with.linesJson();
     o["shown"] = shown();

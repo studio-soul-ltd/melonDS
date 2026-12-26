@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 
 #include <QJsonDocument>
 
@@ -59,14 +60,19 @@ std::vector<Line> Read(const QByteArray& strengths, const Lookup& words, const Q
     return lines;
 }
 
-std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, const std::function<QString(const QString&)>& textOf)
+std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, const LookupName& words)
 {
     std::vector<Line> lines;
     for (int i = 0; i < names.size(); i++)
     {
         Line line;
         line.plain.name = names[i].toString();
-        line.plain.text = textOf(line.plain.name);
+        if (const auto w = words(line.plain.name))
+        {
+            line.prefix = w->prefix;
+            line.weight = w->weight;
+            line.plain.text = w->text;
+        }
         // (one per name, or none at all)
         if (numbers.size() == names.size())
         {
@@ -89,6 +95,11 @@ QStringList EvLines(const std::vector<Line>& lines, int stat)
                                 : QString("%1: %2 now, %3 at most").arg(name, l.now, l.most));
     }
     return out;
+}
+
+qint64 NowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 void Asked::release(qint64 nowMs)

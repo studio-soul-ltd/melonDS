@@ -42,6 +42,7 @@
 #include <QString>
 #include <QTransform>
 
+#include "AffixLines.h"
 #include "FieldPlace.h"
 #include "GameFacts.h"
 #include "KeyBindings.h"
@@ -186,6 +187,9 @@ public:
     // What to press for an action (KeyBindings::Buttons + HK_...): its key's name, or its button on the
     // controller while the player uses that. Ask when painting: both can change at any moment
     virtual KeyBindings::Hint controlHint(int action) const = 0;
+    // The affixes' grades and numbers (AffixLines.h): is their key held now, and which one is it.
+    // The same at every call of a frame
+    virtual const AffixLines::Key& affixKey() const = 0;
 };
 
 class AppScreen

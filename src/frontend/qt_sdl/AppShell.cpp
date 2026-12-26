@@ -165,6 +165,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         fontDir = romDir + "/../assets";
         tests.load(romDir);   // Test battles' list (TestBattles.h)
         romDataDir = romDir;
+        padPictures.find(romDir);
         IronFx::SetShaderDir(romDir + "/../shaders");   // the shared shaders (shaders/README.md)
         // co-op settings: coop.txt, and coop.2.txt for a second player in this melonDS
         coopFile = romDir + (inst && inst->getInstanceID() > 0 ? "/coop." + std::to_string(inst->getInstanceID() + 1) + ".txt" : "/coop.txt");
@@ -203,8 +204,10 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
         if (newGame.update(nds, routeDex.inField())) stateVersion++;
+        readAffixKey();
         // Duotone's menu screens (MenuScreens.h): the game's X menu asks, we attach and draw ours
         menus.load(romDir);
+        menus.setAffixKey(affixKeyNow);
         // the Options screen (MenuOptions.cpp) changes Duotone's settings with this page's code
         if (!MenuOptionsBridge::change)
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
@@ -265,6 +268,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (gs != facts.gameSettings) { facts.gameSettings = gs; stateVersion++; }
         // Engine 9: a Pokemon's affixes on the summary and party screens (AffixScreens.h)
         affixScreens.load(romDir);
+        affixScreens.setAffixKey(affixKeyNow);
         facts.levelCap = coop.gameLevelCap();
         if (affixScreens.update(nds, facts.inBattle || facts.battleLoaded, routeDex.playerState(nds),
                                 !(facts.gameSettings & NewGameSetup::NoLevelCap), facts.levelCap,
@@ -381,6 +385,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     textUI.frame(nds, ((!s.inBattle && !s.battleLoaded) || caught.frameEnabled()) && !training.active());
     {
         const u32 cv = caught.version();
+        caught.setAffixKey(affixKeyNow);
         caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI,
                      inst ? inst->pocket.whereNow(nds) : PocketWarnings::Goes::NoStore,
                      !(facts.gameSettings & NewGameSetup::NoAffixes));
@@ -1710,6 +1715,14 @@ int AppShell::takeOverlayRequest()
     int r = overlayRequest;
     overlayRequest = 0;
     return r;
+}
+
+void AppShell::readAffixKey()
+{
+    const AffixLines::Key now{inst && inst->inputHotkeyDown(HK_AffixNumbers), menus.phone(), controlHint(KeyBindings::Buttons + HK_AffixNumbers), &padPictures};
+    if (now == affixKeyNow) return;
+    affixKeyNow = now;
+    stateVersion++;
 }
 
 KeyBindings::Hint AppShell::controlHint(int action) const { return inst ? inst->controlHint(action) : KeyBindings::Hint(); }
