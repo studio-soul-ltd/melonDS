@@ -31,7 +31,8 @@
              also Test battles, Dev room / Leave dev room, Capture frames, Play the prologue (MoreRows)
 
     More rows than MostShown scroll (MenuScroll.h): a drag, the wheel, or the cursor going past the last
-    one. A tap picks when the finger lifts.
+    one. A tap picks when the finger lifts, on the row it was pressed on. While the cursor's row is scrolled out of view
+    the first press of a direction or A only brings the cursor to a row in view.
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 16 of the shell's list, AppShell::screens):
     every tap, and every DS button, is its own while it is open. Owned by the App shell, which
@@ -156,6 +157,7 @@ public:
 
 private:
     AppShellHost& host;
+    int rowAt(QPoint at) const;         // the row painted there, -1: none
     void toTab(int tab) { tabNow = tab; cursorNow = 0; rowsScroll.reset(); }
 
     Hits savedHits;

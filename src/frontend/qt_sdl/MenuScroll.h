@@ -63,6 +63,13 @@ public:
     int visibleFirst() const { return int(std::ceil(pos - 1e-3)); }
     int visibleLast() const { return std::min(total - 1, int(std::floor(pos + 1e-3)) + shown - 1); }
     bool visible(int r) const { return r >= visibleFirst() && r <= visibleLast(); }
+    // ... or will be, once the list is where it is going (show(), the wheel, a row's settling)
+    bool staysVisible(int r) const
+    {
+        if (wanted >= 0) return r == wanted || visible(r);
+        const qreal to = target >= 0 ? target : pos;
+        return r >= int(std::ceil(to - 1e-3)) && r <= std::min(total - 1, int(std::floor(to + 1e-3)) + shown - 1);
+    }
     // a row the focus left out of view: the nearest one in view (the D-pad after a drag starts there)
     int nearestVisible(int r) const { return std::clamp(r, visibleFirst(), std::max(visibleFirst(), visibleLast())); }
 
@@ -159,7 +166,7 @@ public:
         const qreal dy = p.y() - from.y(), dx = p.x() - from.x();
         if (sideways) return false;
         if (!moved && std::abs(dx) >= 8 && std::abs(dx) > std::abs(dy)) { sideways = true; return false; }   // (a sideways drag: a slider's, not ours)
-        if (!moved && std::abs(dy) < std::max<qreal>(8, row * 0.12)) { sample(p); return false; }
+        if (!moved && std::abs(dy) < slop()) { sample(p); return false; }
         moved = true;   // (past the slop: 1:1 from where the finger went down, so the row under it stays under it)
         pos = std::clamp(start - (p.y() - from.y()) / row, 0.0, maxTop());
         sample(p);
@@ -193,7 +200,15 @@ public:
         moved = false;
         return was;
     }
+    // the touch was lost: it ends where it last was, and picks nothing
+    void cancel()
+    {
+        held = moved = barHeld = false;
+        vel = 0;
+    }
     bool dragging() const { return held && moved; }
+    QPointF pressedAt() const { return from; }                                   // where the last press on the list was
+    qreal slop() const { return std::max<qreal>(8, row * 0.12); }                // a finger that moved less than this is a tap's
     bool pressed() const { return held; }                                        // a finger is on the list
 
     // the wheel: whole rows (+ = further down), eased

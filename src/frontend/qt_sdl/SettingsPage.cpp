@@ -8,6 +8,7 @@
 
 #include <QFontMetrics>
 #include <QJsonArray>
+#include <QLineF>
 #include <QPainterPath>
 
 #include "Config.h"
@@ -57,8 +58,16 @@ bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
     if (pressedNow & BtnL) toTab((tabNow + Tabs - 1) % Tabs);
     if (pressedNow & BtnR) toTab((tabNow + 1) % Tabs);
     int n = rowCount();
-    if ((pressedNow & (Up | Down)) && cursorNow < n && !rowsScroll.visible(cursorNow)) cursorNow = rowsScroll.nearestVisible(cursorNow);   // (a drag left it out of view)
-    else if (pressedNow & Up) cursorNow = (cursorNow + n) % (n + 1);
+    if ((pressedNow & (Up | Down | Left | Right | BtnA)) && cursorNow < n && !rowsScroll.staysVisible(cursorNow))
+    {
+        // a drag or the wheel left the cursor out of view: the first press only brings it back, and changes nothing unseen
+        cursorNow = rowsScroll.nearestVisible(cursorNow);
+        rowsScroll.show(cursorNow);
+        if (pressedNow & BtnB) openNow = false;
+        host.redraw();
+        return true;
+    }
+    if (pressedNow & Up) cursorNow = (cursorNow + n) % (n + 1);
     else if (pressedNow & Down) cursorNow = (cursorNow + 1) % (n + 1);
     if ((pressedNow & (Up | Down)) && cursorNow < n) rowsScroll.show(cursorNow);
     if (cursorNow < n && (pressedNow & (Left | Right | BtnA)))
@@ -75,8 +84,7 @@ bool SettingsPage::wantsPoint(QPoint at) const
 {
     const int x = at.x(), y = at.y();
     if (hits.close.contains(x, y)) return true;
-    for (const QRect& r : hits.rows) if (r.contains(x, y)) return true;
-    return false;
+    return rowAt(at) >= 0;
 }
 
 bool SettingsPage::press(QPoint at)
@@ -114,15 +122,22 @@ void SettingsPage::release(QPoint at, bool lost)
     creditsPress.on = false;   // (the drag ends)
     if (!rowsScroll.pressed()) return;
     host.redraw();
-    if (rowsScroll.lift(at) || lost || creditsUp || !openNow) return;
+    if (lost) { rowsScroll.cancel(); return; }
+    if (rowsScroll.lift(at) || creditsUp || !openNow) return;
+    // a tap: lifted on the row it was pressed on, near there (a sideways swipe is none)
+    const QPointF from = rowsScroll.pressedAt();
+    const int row = rowAt(at);
+    if (row < 0 || rowAt(from.toPoint()) != row || QLineF(from, at).length() >= rowsScroll.slop()) return;
+    cursorNow = row;
+    rowsScroll.show(row);     // (one half in view)
+    if (change) change(tabNow, row, at.x() < hits.rows[row].center().x() ? -1 : +1);
+}
+
+int SettingsPage::rowAt(QPoint at) const
+{
     for (int i = 0; i < std::min(rowCount(), MaxRows); i++)
-        if (hits.rows[i].contains(at))
-        {
-            cursorNow = i;
-            rowsScroll.show(i);     // (one half in view)
-            if (change) change(tabNow, i, at.x() < hits.rows[i].center().x() ? -1 : +1);
-            return;
-        }
+        if (hits.rows[i].contains(at)) return i;
+    return -1;
 }
 
 bool SettingsPage::wheel(int steps)
