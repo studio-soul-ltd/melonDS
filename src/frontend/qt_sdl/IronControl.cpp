@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QHash>
+#include <QSet>
 #include <QKeySequence>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
@@ -1282,29 +1283,20 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
 }
 }  // namespace
 
-void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
+namespace
 {
-    captureFrame(instance, inst, nds);
-    recordFrame(instance, inst, nds);
+// This window's port; null without IRON_CONTROL
+Port* portOf(int instance)
+{
     static const bool enabled = getenv("IRON_CONTROL") != nullptr;
-    if (!enabled) return;
-    Port* port;
-    {
-        std::lock_guard<std::mutex> lock(g_portsMutex);
-        port = &g_ports[instance];
-    }
-    if (!port->started)
-    {
-        port->started = true;
-        // (IRON_CONTROL_PORT moves the base: test windows use another one than the player's own)
-        const char* base = getenv("IRON_CONTROL_PORT");
-        std::thread(serve, instance, (base ? atoi(base) : 7790) + instance).detach();
-    }
-    std::deque<std::shared_ptr<Request>> incoming;
-    {
-        std::lock_guard<std::mutex> lock(port->mutex);
-        incoming.swap(port->queue);
-    }
+    if (!enabled) return nullptr;
+    std::lock_guard<std::mutex> lock(g_portsMutex);
+    return &g_ports[instance];
+}
+
+// Runs the commands: answers each, or adds it to the port's running ones (Frame counts those down)
+void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port* port, const std::deque<std::shared_ptr<Request>>& incoming)
+{
     for (auto& req : incoming)
     {
         const QJsonObject& c = req->cmd;
@@ -1957,7 +1949,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_state")   // tests: {full_screen, paused}, as the window has it now (paused: no frames, so `wait` doesn't come back)
+        else if (cmd == "window_state")   // tests: {full_screen, paused}, as the window has it now (paused: only what Paused() names is answered)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
                 EmuThread* emu = inst->getEmuThread();
@@ -2316,6 +2308,44 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         }
         else req->reply.set_value(failure("unknown command " + cmd));
     }
+}
+}  // namespace
+
+void Paused(int instance, EmuInstance* inst, NDS* nds)
+{
+    // (the others count frames, or read a game that should be running: they wait for the game to go on)
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state"};
+    Port* port = portOf(instance);
+    if (!port) return;
+    std::deque<std::shared_ptr<Request>> now, later;
+    {
+        std::lock_guard<std::mutex> lock(port->mutex);
+        for (auto& req : port->queue) (answered.contains(req->cmd["cmd"].toString()) ? now : later).push_back(req);
+        port->queue.swap(later);
+    }
+    u32 noKeys = 0xFFF;   // (the game reads none now)
+    runCommands(instance, inst, nds, noKeys, port, now);
+}
+
+void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
+{
+    captureFrame(instance, inst, nds);
+    recordFrame(instance, inst, nds);
+    Port* port = portOf(instance);
+    if (!port) return;
+    if (!port->started)
+    {
+        port->started = true;
+        // (IRON_CONTROL_PORT moves the base: test windows use another one than the player's own)
+        const char* base = getenv("IRON_CONTROL_PORT");
+        std::thread(serve, instance, (base ? atoi(base) : 7790) + instance).detach();
+    }
+    std::deque<std::shared_ptr<Request>> incoming;
+    {
+        std::lock_guard<std::mutex> lock(port->mutex);
+        incoming.swap(port->queue);
+    }
+    runCommands(instance, inst, nds, inputMask, port, incoming);
     // the running ones
     u32 held = port->holdMask;
     bool touching = false;
