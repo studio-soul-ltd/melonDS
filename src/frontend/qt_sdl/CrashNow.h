@@ -4,7 +4,8 @@
     out of the player build (CMakeLists.txt, IRON_RELEASE), with the control port that calls it, so
     a player's app carries no way to crash itself.
 
-    kind: segv (writes to address 0 on the emulator thread), abort (the GUI thread), emu-freeze /
+    kind: segv / gui-segv (writes to address 0 on the emulator / the GUI thread), emu-overflow
+    (the emulator thread runs out of stack), abort (the GUI thread), emu-freeze /
     gui-freeze (that thread sleeps forever), game-freeze (the game's ARM9 loops at a branch to
     itself), game-crash (the game's ARM9 is sent to its undefined-instruction handler), exit
     (_exit(1): the mark alone).
