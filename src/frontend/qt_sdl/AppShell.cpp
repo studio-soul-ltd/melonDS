@@ -165,7 +165,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         fontDir = romDir + "/../assets";
         tests.load(romDir);   // Test battles' list (TestBattles.h)
         romDataDir = romDir;
-        padPictures.find(romDir);
         IronFx::SetShaderDir(romDir + "/../shaders");   // the shared shaders (shaders/README.md)
         // co-op settings: coop.txt, and coop.2.txt for a second player in this melonDS
         coopFile = romDir + (inst && inst->getInstanceID() > 0 ? "/coop." + std::to_string(inst->getInstanceID() + 1) + ".txt" : "/coop.txt");
@@ -1117,6 +1116,7 @@ QJsonObject AppShell::controlState(NDS* nds)
             {"device", h.device == KeyBindings::Keyboard ? "keyboard" : "controller"}, {"name", h.name}, {"pictures", pictures}};
     }
     o["control_hints"] = hints;
+    o["control_hint_ticks"] = inst ? qint64(inst->controlHintTicks()) : 0;   // (moves: every screen is painted again)
     o["settings_page"] = settingsPage.state();   // where its rows and Close were painted (SettingsPage.h; tools/debug/app_shots.py)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:
@@ -1653,6 +1653,7 @@ QRect AppShell::pictureChanges(int w, int h)
     melonDS::u32 popups = 0;
     melonDS::u32 rest = stateVersion + textUI.version(popups);   // any one changing redraws
     for (const AppScreen* s : screens) rest += s->version();
+    if (inst) rest += inst->controlHintTicks();   // (any screen may name a key or a button: controlHint)
     pictureSeen = {rest, popups, selTick};
     const QRect whole(0, 0, w, h);
     static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;   // (the whole picture on every change)
@@ -1719,7 +1720,7 @@ int AppShell::takeOverlayRequest()
 
 void AppShell::readAffixKey()
 {
-    const AffixLines::Key now{inst && inst->inputHotkeyDown(HK_AffixNumbers), menus.phone(), controlHint(KeyBindings::Buttons + HK_AffixNumbers), &padPictures};
+    const AffixLines::Key now{inst && inst->inputHotkeyDown(HK_AffixNumbers), menus.phone(), controlHint(KeyBindings::Buttons + HK_AffixNumbers), &padPictures()};
     if (now == affixKeyNow) return;
     affixKeyNow = now;
     stateVersion++;

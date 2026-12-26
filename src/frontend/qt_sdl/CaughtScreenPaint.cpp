@@ -485,47 +485,57 @@ void CaughtScreen::paintAffixes(QPainter& p, const QRectF& area, qreal s, bool p
         paintNumbersHelp(p, QRectF(area.left(), y, area.width(), 16 * s), s);
         y += 20 * s;
     }
-    // one row per affix (prefixes first): its name, kind and weight; the open one with its words
-    // (many: closer and lower, so a Legendary's eight stay above the buttons)
-    const qreal gap = (n > 5 ? 4 : phone ? 8 : 10) * s, textPx = (n > 5 ? 13 : 15) * s;
-    const qreal w = area.width();
-    std::vector<qreal> textH(n, 0);
-    if (openAffix >= 0 && openAffix < n)
-    {
-        // (as tall as the longer of plain and in numbers: nothing moves as they change)
-        for (const bool numbers : {false, true})
+    // each affix (prefixes first): its name, kind and weight; the open one with its words. One under the
+    // other, the words in the open one's row; many (up to a Legendary's four and four): the prefixes
+    // beside the suffixes, a finger's height each, and the words under them all
+    const qreal textPx = 15 * s, inset = 16 * s, w = area.width();
+    const bool beside = n > 5;
+    const int left = beside ? int(std::count_if(mon.affixes.begin(), mon.affixes.end(), [](const AffixLines::Line& l) { return l.prefix; })) : n;
+    const int down = std::max(left, n - left), open = openAffix < n ? openAffix : -1;
+    const qreal gap = (phone || beside ? 8 : 10) * s;
+    qreal wordsH = 0;
+    if (open >= 0)
+        for (const bool numbers : {false, true})   // (as tall as the longer of plain and in numbers: nothing moves as they change)
         {
-            const AffixLines::Shown& a = mon.affixes[openAffix].shown(numbers);
-            const qreal split = a.split.isEmpty() ? 0 : WrappedHeight(p, a.split, w - 32 * s, textPx);
-            textH[openAffix] = std::max(textH[openAffix], WrappedHeight(p, a.text, w - 32 * s, textPx) + split + 8 * s);
+            const AffixLines::Shown& a = mon.affixes[open].shown(numbers);
+            const qreal split = a.split.isEmpty() ? 0 : WrappedHeight(p, a.split, w - 2 * inset, textPx);
+            wordsH = std::max(wordsH, WrappedHeight(p, a.text, w - 2 * inset, textPx) + split + 8 * s);
         }
+    const auto colour = [&](int i) { return mon.affixes[i].prefix ? Duo::Blue : Duo::Pink; };
+    const auto paintWords = [&](const QRectF& r) {
+        const AffixLines::Shown& a = mon.affixes[open].shown(asked.numbers(open));
+        Write(p, r, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, Duo::Text);
+        if (!a.split.isEmpty())
+            Write(p, r.adjusted(0, WrappedHeight(p, a.text, r.width(), textPx), 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.split, textPx, Duo::Dim);
+    };
+    const qreal room = area.bottom() - y - gap * (down - (beside ? 0 : 1)) - wordsH;
+    const qreal rowH = std::clamp<qreal>(room / down, 24 * s, 52 * s);
+    if (beside && open >= 0)
+    {
+        const QRectF r(area.left(), y + down * (rowH + gap), w, wordsH);
+        paintWords(r.adjusted(inset, 0, -inset, 0));
+        hits.push_back({r, Hit::Affix, open});   // (its words are it too; its own row comes after)
     }
-    const qreal room = area.bottom() - y - gap * (n - 1) - textH[std::clamp(openAffix, 0, n - 1)] * (openAffix >= 0 ? 1 : 0);
-    const qreal rowH = std::clamp<qreal>(room / n, (n > 5 ? 18 : 30) * s, 52 * s), namePx = std::min(17 * s, rowH * 0.7);
+    qreal at = y;
     for (int i = 0; i < n; i++)
     {
+        if (i == left) at = y;
         const AffixLines::Line& line = mon.affixes[i];
-        const AffixLines::Shown& a = line.shown(asked.numbers(i));
-        const bool open = i == openAffix;
-        const QRectF r(area.left(), y, w, rowH + (open ? textH[i] : 0));
-        const QColor col = line.prefix ? Duo::Blue : Duo::Pink;
-        if (open) Rounded(p, r, 12 * s, Duo::Card, col, 2 * s);
+        const bool inRow = i == open && !beside;
+        const qreal rowW = beside ? (w - gap) / 2 : w;
+        const QRectF r(area.left() + (i >= left ? rowW + gap : 0), at, rowW, rowH + (inRow ? wordsH : 0));
+        if (i == open) Rounded(p, r, 12 * s, Duo::Card, colour(i), 2 * s);
         else Rounded(p, r, 12 * s, Duo::Card, Duo::Line, std::max<qreal>(1, s));
-        const QRectF head(r.left() + 16 * s, r.top(), w - 32 * s, rowH);
-        const QString kind = QString(line.prefix ? "prefix" : "suffix") + (line.weight.isEmpty() ? QString() : QString::fromUtf8(" · ") + line.weight) + (open ? "" : QString::fromUtf8(" ›"));
+        const QRectF head(r.left() + inset, r.top(), r.width() - 2 * inset, rowH);
+        const QString kind = (beside ? QString() : QString(line.prefix ? "prefix" : "suffix") + (line.weight.isEmpty() ? QString() : QString::fromUtf8(" · ")))
+                             + line.weight + (i == open ? "" : QString::fromUtf8(" ›"));
         Write(p, head, Qt::AlignRight | Qt::AlignVCenter, kind, 12 * s, Duo::Dim);
         Write(p, QRectF(head.left(), head.top(), head.width() - WriteWidth(p, kind, 12 * s) - 12 * s, head.height()), Qt::AlignLeft | Qt::AlignVCenter,
-              a.name, namePx, col);
-        if (open)
-        {
-            const QRectF words(r.left() + 16 * s, r.top() + rowH - std::min(6 * s, rowH * 0.1), w - 32 * s, textH[i]);
-            Write(p, words, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, Duo::Text);
-            if (!a.split.isEmpty())
-                Write(p, words.adjusted(0, WrappedHeight(p, a.text, words.width(), textPx), 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.split, textPx, Duo::Dim);
-        }
+              line.shown(asked.numbers(i)).name, (beside ? 15 : 17) * s, colour(i));
+        if (inRow) paintWords(QRectF(r.left() + inset, r.top() + rowH - 6 * s, r.width() - 2 * inset, wordsH));
         if (focused(Hit::Affix, i)) DuoHighlight(p, r.adjusted(-4 * s, -4 * s, 4 * s, 4 * s), 16 * s, 3 * s);
         hits.push_back({r, Hit::Affix, i});
-        y += r.height() + gap;
+        at += r.height() + gap;
     }
 }
 

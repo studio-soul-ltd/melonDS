@@ -100,6 +100,8 @@ public:
     ScreenPanel* panel;
 };*/
 
+bool IsTab(const QEvent* key);   // Duotone: a key event is Tab's, or Tab's with Shift held
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT

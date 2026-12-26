@@ -133,13 +133,13 @@ private:
     Mode mode = Mode::List;
     KeyBindings::Bindings now{};
     Pad pad;
-    PadPictures pictures;
     KeyBindings::Device device = KeyBindings::Keyboard;   // the open tab
     int slot = 0;                             // the focus (columnOf, rowOf)
     int answer = 0;                           // ... in a question: Yes, No
     KeyBindings::Plan plan;                   // what AskTaken asks about
     QString message;                          // the last thing done, until the next press
     QElapsedTimer waited;
+    int caughtKey = KeyBindings::None;        // the key a wait just took, until another goes down: its repeats do nothing
     MenuPadRepeat repeat;
     std::vector<Hit> hits, savedHits;
     Spot pressed;

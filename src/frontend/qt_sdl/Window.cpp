@@ -1059,12 +1059,25 @@ void MainWindow::drawScreenGL()
     return glpanel->drawScreenGL();
 }
 
+bool IsTab(const QEvent* key)
+{
+    const int k = static_cast<const QKeyEvent*>(key)->key();
+    return k == Qt::Key_Tab || k == Qt::Key_Backtab;
+}
+
 // Duotone: a menu's shortcut takes its key before keyPressEvent: heard here, so the Ctrl of Ctrl+O isn't
 // a tap on Ctrl (KeyboardInput.h)
 bool MainWindow::event(QEvent* event)
 {
     if (event->type() == QEvent::ShortcutOverride && emuInstance)
         if (auto* key = static_cast<QKeyEvent*>(event); !key->isAutoRepeat()) emuInstance->onKeyHeard(key);
+    // (Tab is the player's, fast forward by default. Qt takes it to give the next widget the focus: with nothing
+    // focused, as in a window that was never in front, the first one never came to keyPressEvent)
+    if (event->type() == QEvent::KeyPress && emuInstance && IsTab(event))
+    {
+        keyPressEvent(static_cast<QKeyEvent*>(event));
+        return true;
+    }
     return QMainWindow::event(event);
 }
 
@@ -1078,7 +1091,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     // Duotone: the Keys and buttons page hears a key as it is, before any mapping (KeyBindingsPage.h)
     if (shell.rawKey(emuInstance->keyCode(event), event->isAutoRepeat()))
     {
-        emuInstance->onClick();   // (Ctrl given to the touch screen there: letting it go shows nothing)
+        emuInstance->forgetTap();   // (Ctrl given to the touch screen there: letting it go shows nothing)
         return;
     }
     const bool typing = shell.typing();
@@ -1222,7 +1235,7 @@ void MainWindow::onFocusOut()
     focused = false;
     if (!emuInstance) return;
     emuInstance->audioMute();
-    emuInstance->onClick();   // Duotone: Ctrl let go in another window isn't a tap here
+    emuInstance->keyReleaseAll();   // Duotone: a key let go in another window (a dialog of ours too) isn't heard here
 }
 
 // Duotone: a game in the back, or on a slow display, isn't slow because of the world effects (EffectsStepDown.h)

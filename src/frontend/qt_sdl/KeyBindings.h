@@ -12,13 +12,14 @@
       - None (-1): nothing, on purpose. An action the file has no line for was never set, and gets
         its default (FillUnset).
       - the keyboard: a Qt key code; Right on a right-hand Shift / Ctrl / Alt, Qt's KeypadModifier
-        on a key of the number pad.
+        on a key of the number pad. A hotkey can be a key with others held (Ctrl+F, Qt's modifiers
+        on it): melonDS's own input settings write those, our page never does.
       - a controller: a button in the low 16 bits (NoButton: none; Hat: a hat's direction, 0-15 the
         hat << 4 | 1 up, 2 right, 4 down, 8 left) and / or a stick or trigger (Axis | its number
         << 24 | 0 up to positive, 1 negative, 2 a trigger << 20): melonDS's own codes, numbers as
         the controller sends them. With ByLayout the numbers are SDL's instead
         (SDL_GameControllerButton / Axis: 0 A, 1 B ... 9 L, 10 R; 4 the left trigger, 5 the right),
-        the same place on every controller SDL knows: a raw 6 is + on a Switch Pro Controller and
+        the same place on every controller SDL knows (AsRead: on one it doesn't): a raw 6 is + on a Switch Pro Controller and
         View on an Xbox one. The defaults and the page write these.
 */
 #ifndef KEYBINDINGS_H
@@ -137,7 +138,7 @@ struct PadFacts
     bool operator!=(const PadFacts& o) const { return there != o.there || id != o.id || style != o.style || known != o.known || name != o.name || buttons != o.buttons; }
 };
 
-QString KeyName(int code, System system = ThisSystem);   // "Tab", "Shift", "Right Shift", "Numpad 4"; None: ""
+QString KeyName(int code, System system = ThisSystem);   // "Tab", "Shift", "Right Shift", "Numpad 4", "Ctrl+F"; None: ""
 QString PadName(int code, PadStyle style);     // "ZR", "D-pad / stick up"; raw: "Button 5"
 QString Name(Device device, int code, PadStyle style);
 // The pictures of a controller's code (PadPictures.h: "a", "l2", "stick"): none for one without
@@ -149,18 +150,26 @@ int Shared(Device device, int code, int other);   // the part of `code` that `ot
 // the key alone, whatever is held with it
 int KeyCode(int qtKey, int modifiers, bool right);
 bool IsModifier(int code);                     // a Shift, Ctrl, Alt ... alone
+int HeldWith(int code);                        // the modifiers a combination wants held (Ctrl+F: Qt's Ctrl); 0: a key alone
 
 // --- a controller's own numbers -----------------------------------------------------------------
 
 // How this controller's raw numbers read by layout: rawButton[i] = SDL's button or -1 ...
 struct PadLayout
 {
+    enum { NoPad, Unknown, Known } pad = NoPad;   // no controller; one that isn't SDL's GameController; one that is
     std::array<int, 64> button;
     std::array<int, 16> axis;
     std::array<std::array<int, 4>, 4> hat;     // [hat][up, right, down, left]
     PadLayout();                               // (knows nothing)
 };
 int ToLayout(int code, const PadLayout& layout);   // `code` by layout; as it was when a part isn't known
+// What a code of the settings file is on this controller: the one answer for what plays, the page's
+// names and "who has this button" (two codes are the same button only in the same numbers). Known:
+// by layout. Unknown: the controller's own numbers, a code by layout read as one of them, which for
+// many is the same button; but no Home and no triggers, where it often isn't (5 is a shoulder button
+// there, 4 and 5 can be a stick, which would pause the game or speed it up). No controller: as it is.
+int AsRead(int code, const PadLayout& layout);
 
 // --- the bindings -------------------------------------------------------------------------------
 
@@ -208,6 +217,9 @@ using Stored = std::array<std::optional<int>, Actions>;
 //   first: this file comes from before the defaults (Duotone.KeyDefaultsDone not in it), when every
 //          read wrote -1 for what wasn't set: a device with nothing bound at all was never set.
 //          One with anything bound is the player's, and stays as it is.
+//   A controller's line with the controller's own numbers in it (an older file, melonDS's own input
+//          settings): nothing here can tell which of its buttons a default would land on, so what was
+//          never set stays None. The player gives it a button on the page.
 //   desk:  a computer; a phone has no DS buttons on keys (only the pages' letters)
 void FillUnset(Stored& stored, Device d, bool first, bool desk);
 // The touch screen's key was Shift until Shift became the affix numbers' (Playwright, 2026-12-23). A file that

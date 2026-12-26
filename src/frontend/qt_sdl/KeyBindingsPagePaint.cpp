@@ -49,7 +49,7 @@ void KeyBindingsPage::paintSlot(QPainter& p, const Canvas& c, const Theme& t, co
     p.drawPath(key);
     // a controller's button: its picture, its name beside it
     if (device == Controller && code != None && !waits)
-        if (const qreal used = pictures.paint(p, cap.adjusted(c.u(10), 0, 0, 0), pad.style, PadPictureNames(code), true); used > 0)
+        if (const qreal used = host.padPictures().paint(p, cap.adjusted(c.u(10), 0, 0, 0), pad.style, PadPictureNames(code), true); used > 0)
         {
             const QRectF beside = cap.adjusted(c.u(20) + used, 0, -c.u(6), 0);
             Font(p, c, 16);
@@ -83,7 +83,7 @@ void KeyBindingsPage::paintTips(QPainter& p, const Canvas& c, const Theme& t, co
             const int code = now.at(d, a);
             if (code == None || (d == Controller && !pad.has(code))) continue;
             if (d == Controller)
-                if (const qreal used = pictures.paint(p, QRectF(x, line.top(), 0, line.height()), pad.style, PadPictureNames(code)); used > 0) { x += used + c.u(3); continue; }
+                if (const qreal used = host.padPictures().paint(p, QRectF(x, line.top(), 0, line.height()), pad.style, PadPictureNames(code)); used > 0) { x += used + c.u(3); continue; }
             words << Name(d, code, pad.style);
         }
         if (words.isEmpty() && x == line.left()) words << all[i].fixed;

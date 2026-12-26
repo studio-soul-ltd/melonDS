@@ -404,7 +404,6 @@ private:
 #ifndef IRON_RELEASE
     DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
 #endif
-    PadPictures padPictures;             // a controller's buttons, for the lines that name one
     AffixLines::Key affixKeyNow;         // the affix numbers' key this frame, handed to every screen with affixes
     void readAffixKey();                 // (shell lock held)
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
@@ -663,6 +662,8 @@ private:
     FieldPlace::View topViewGiven() const override { return viewGiven; }
     KeyBindings::Hint controlHint(int action) const override;
     const AffixLines::Key& affixKey() const override { return affixKeyNow; }
+    PadPictures pads;
+    const PadPictures& padPictures() override { pads.find(romDataDir); return pads; }
     bool overField() const override;
     bool onScreenX() const override { return buttonsOnScreen() && !battle.menuUp(); }
 

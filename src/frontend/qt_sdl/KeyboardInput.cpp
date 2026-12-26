@@ -22,10 +22,10 @@ uint32_t Bits(const Codes& keys, int from, int to, int code)
     return bits;
 }
 
-uint32_t HeldHotkeys()
+uint32_t Hotkeys(bool (*which)(int))
 {
     uint32_t bits = 0;
-    for (int i = 0; i < HK_MAX; i++) if (IsHeld(i)) bits |= 1u << i;
+    for (int i = 0; i < HK_MAX; i++) if (which(i)) bits |= 1u << i;
     return bits;
 }
 }   // namespace
@@ -67,7 +67,9 @@ uint64_t KeyboardInput::id(const Key& k) const
 void KeyboardInput::press(const Codes& keys, const Key& k)
 {
     Does does = on(keys, k);
-    if (IsModifier(k.key)) does.hotkeys &= HeldHotkeys();   // (the others: release)
+    // (the others of a Shift, Ctrl ...: release. Another key's page: the window's, MainWindow::keyPressEvent,
+    // which leaves it closed when a DS button is on the key too)
+    does.hotkeys &= IsModifier(k.key) ? Hotkeys(IsHeld) : ~Hotkeys(IsPage);
     if (does == Does()) return;
     held[id(k)] = does;
 }
@@ -77,7 +79,8 @@ uint32_t KeyboardInput::release(const Codes& keys, const Key& k)
     held.erase(id(k));
     if (tapped == None || tapped != code(k)) return 0;
     tapped = None;
-    return on(keys, k).hotkeys & ~HeldHotkeys();
+    const Does does = on(keys, k);
+    return does.hotkeys & ~Hotkeys(IsHeld) & ~(does.buttons ? Hotkeys(IsPage) : 0);
 }
 
 void KeyboardInput::releaseAll()

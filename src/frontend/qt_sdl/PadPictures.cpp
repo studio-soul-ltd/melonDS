@@ -13,7 +13,8 @@
 
 void PadPictures::find(const std::string& romDir)
 {
-    if (any()) return;
+    if (any() || looked == romDir) return;   // (asked in every paint)
+    looked = romDir;
     QStringList tries;
 #ifndef IRON_RELEASE
     if (qEnvironmentVariableIsSet("IRON_PAD_PICTURES")) tries << qEnvironmentVariable("IRON_PAD_PICTURES");   // (tests)

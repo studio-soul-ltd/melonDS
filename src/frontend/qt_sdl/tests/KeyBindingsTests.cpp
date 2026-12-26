@@ -49,7 +49,7 @@ void same(const QString& got, const char* want, const std::string& what)
 
 constexpr int A = 0, B = 1, Select = 2, Start = 3, Left = 5, Up = 6, L = 9;
 constexpr int Hold = Buttons + HK_FastForward, Toggle = Buttons + HK_FastForwardToggle, Pause = Buttons + HK_Pause,
-              RouteDex = Buttons + HK_RouteDex, Report = Buttons + HK_DebugReport,
+              RouteDex = Buttons + HK_RouteDex, Report = Buttons + HK_DebugReport, Training = Buttons + HK_StatTraining,
               Touch = Buttons + HK_SwapScreens, Numbers = Buttons + HK_AffixNumbers;
 constexpr System Systems[] = {System::Mac, System::Windows, System::Linux};
 constexpr int UpBoth = ByLayout | Axis | 1 << 24 | 1 << 20 | 11;   // D-pad up / left stick up
@@ -134,6 +134,17 @@ void unset()
     later[Hold].reset();
     FillUnset(later, Keyboard, false, true);
     check(later[Toggle] == None && later[Hold] == int(Qt::Key_Tab), "a new action's default never lands on a used key");
+    // a controller's own numbers in the file: which button is which isn't known here, so nothing new lands on one
+    Stored raw = all(None);
+    raw[A] = 1;
+    raw[Toggle].reset();
+    raw[Numbers].reset();
+    FillUnset(raw, Controller, false, true);
+    check(raw[A] == 1 && raw[Toggle] == None && raw[Numbers] == None, "a file with a controller's own numbers: a new action has no button");
+    raw[A] = ByLayout | 1;
+    raw[Numbers].reset();
+    FillUnset(raw, Controller, false, true);
+    check(raw[Numbers] == d.at(Controller, Numbers), "... one by layout: its default");
     Stored phone;
     FillUnset(phone, Keyboard, true, false);
     check(phone[A] == None && phone[RouteDex] == int(Qt::Key_P), "a phone: no DS buttons on keys, the pages' letters as before");
@@ -223,7 +234,7 @@ void keyboard()
         k.release(keys, {Qt::Key_Tab, ctrl});
         check(k.release(keys, CtrlUp) == 0 && k.down() == KeyboardInput::Does(), "Control+Tab too");
         press(Ctrl);
-        k.click();
+        k.forgetTap();
         check(k.release(keys, CtrlUp) == 0, "and Ctrl with a click");
         press(Ctrl);
         k.releaseAll();
@@ -290,6 +301,18 @@ void keyboard()
         k.press(mine, Ctrl);
         check(k.down().buttons == bit(Start), "a DS button on Ctrl is held at once");
         k.release(mine, CtrlUp);
+        // a DS button and a page on one key (melonDS's own input settings ask nothing): the button alone
+        mine = keys;
+        mine[L] = mine[Training] = Qt::Key_T;
+        press({Qt::Key_T});   // (by `keys`: the page alone, which the window opens)
+        check(k.down() == KeyboardInput::Does(), "a page's key is the window's: nothing held");
+        k.press(mine, {Qt::Key_T});
+        check(k.down() == (KeyboardInput::Does{bit(L), 0}), "L and stat training on T: L, no page");
+        k.release(mine, {Qt::Key_T});
+        mine[L] = mine[Training] = Qt::Key_Alt;
+        k.heard({Qt::Key_Alt, alt});
+        k.press(mine, {Qt::Key_Alt, alt});
+        check(k.down().buttons == bit(L) && k.release(mine, {Qt::Key_Alt}) == 0, "... nor on Alt, when it is let go");
         mine[Toggle] = Qt::Key_F | shift;   // (melonDS's own input settings)
         check(k.on(mine, {Qt::Key_F, shift}).hotkeys == bit(Toggle) && k.on(mine, {Qt::Key_F}).hotkeys == 0, "a hotkey that wants Shift held");
     }
@@ -303,6 +326,14 @@ void names()
     same(KeyName(Qt::Key_Left | int(Qt::KeypadModifier)), "Left arrow", "a Mac's arrow");
     same(KeyName(Qt::Key_Backspace), "Backspace", "Backspace");
     same(KeyName(None), "", "nothing");
+    const int ctrlF = Qt::Key_F | int(Qt::ControlModifier), all = ctrlF | int(Qt::ShiftModifier) | int(Qt::AltModifier) | int(Qt::MetaModifier);
+    same(KeyName(ctrlF, System::Windows), "Ctrl+F", "a combination");
+    same(KeyName(ctrlF, System::Mac), "Command+F", "... on a Mac");
+    same(KeyName(Qt::Key_F | int(Qt::MetaModifier), System::Mac), "Control+F", "... with its Control");
+    same(KeyName(all, System::Linux), "Ctrl+Super+Alt+Shift+F", "... with all of them");
+    same(KeyName(Qt::Key_4 | int(Qt::KeypadModifier) | int(Qt::ShiftModifier)), "Shift+Numpad 4", "... on the number pad");
+    check(HeldWith(ctrlF) == int(Qt::ControlModifier) && !HeldWith(Qt::Key_F) && !HeldWith(Qt::Key_4 | int(Qt::KeypadModifier)) && !HeldWith(None)
+              && !HeldWith(Qt::Key_Control | int(Qt::ControlModifier)) && !HeldWith(int(Qt::Key_Shift) | Right), "what is a combination");
     same(PadName(ByLayout | 6, PadStyle::Nintendo), "Plus", "+");
     same(PadName(ByLayout | 6, PadStyle::Xbox), "Menu", "Menu");
     same(PadName(ByLayout | 0, PadStyle::PlayStation), "Cross", "Cross");
@@ -323,6 +354,24 @@ void names()
     check(ToLayout(Hat | 1 | Axis | 1 << 24 | 1 << 20, xbox) == UpBoth, "a raw hat and stick by layout");
     check(ToLayout(30, xbox) == 30, "an unknown one stays as it is");
     check(ToLayout(None, xbox) == None && ToLayout(ByLayout | 3, xbox) == (ByLayout | 3), "nothing to do");
+
+    // the same file on a controller SDL knows, one it doesn't, and none
+    const Bindings d = Bindings::Defaults();
+    PadLayout stranger;
+    stranger.pad = PadLayout::Unknown;
+    xbox.pad = PadLayout::Known;
+    check(AsRead(4, xbox) == (ByLayout | 9) && AsRead(ByLayout | 3, xbox) == (ByLayout | 3), "known: by layout");
+    check(AsRead(4, stranger) == 4 && AsRead(ByLayout | 3, stranger) == 3, "unknown: its own numbers");
+    check(AsRead(UpBoth, stranger) == (UpBoth & ~ByLayout), "... a direction's stick too");
+    check(AsRead(d.at(Controller, Pause), stranger) == None && AsRead(d.at(Controller, Hold), stranger) == None
+              && AsRead(d.at(Controller, Toggle), stranger) == None, "... no Home, no triggers: those are guesses");
+    check(AsRead(ByLayout | Axis | 5 << 24 | 2 << 20 | 3, stranger) == 3, "... only the trigger's half goes");
+    check(AsRead(4, PadLayout()) == 4 && AsRead(ByLayout | 5, PadLayout()) == (ByLayout | 5) && AsRead(None, stranger) == None, "no controller, or nothing: as it is");
+    Bindings on = d;
+    for (int& code : on.codes[Controller]) code = AsRead(code, stranger);
+    const Plan p = on.plan(Controller, B, 0);
+    check(p.holders == std::vector<int>{A} && p.swap && !p.take, "a stranger's button 0 for B: A has it");
+    for (int i = 0; i < Actions; i++) check(on.holders(Controller, on.at(Controller, i), i).empty(), std::string("a stranger's button used twice: ") + Info(i).config);
 }
 
 void binding()
@@ -349,6 +398,18 @@ void binding()
     check(!p.take && !p.swap, "nothing to swap for B's key: refused");
     p = b.plan(Keyboard, Hold, Qt::Key_Q);
     check(p.take && !p.swap, "nothing to swap for L's key: taken");
+
+    // a combination (melonDS's own input settings) is no key a DS button can be on
+    s = b;
+    s.codes[Keyboard][Hold] = Qt::Key_F | int(Qt::ControlModifier);
+    p = s.plan(Keyboard, Hold, Qt::Key_K);
+    check(!p.swap && !p.take, "Ctrl+F isn't given to B for its key: refused");
+    p = s.plan(Keyboard, Hold, Qt::Key_Q);
+    check(!p.swap && p.take, "nor to L: taken");
+    p = s.plan(Keyboard, Hold, Qt::Key_Space);
+    check(p.swap, "another hotkey can have it");
+    s.swap(Keyboard, Hold, p);
+    check(s.at(Keyboard, Toggle) == (Qt::Key_F | int(Qt::ControlModifier)) && s.at(Keyboard, Hold) == Qt::Key_Space, "... and does");
 
     // no X (an old file can have none): the Menu's own key is the way in, and stays
     Bindings noX = b;

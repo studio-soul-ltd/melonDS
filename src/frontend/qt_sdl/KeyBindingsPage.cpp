@@ -41,7 +41,6 @@ void KeyBindingsPage::open()
     if (!link.load || !Offered()) return;
     now = link.load();
     pad = link.pad();
-    pictures.find(host.dataDir());
     mode = Mode::List;
     device = Keyboard;
     slot = 0;
@@ -113,7 +112,14 @@ QString KeyBindingsPage::says() const
     if (now.at(device, a) != None && !reachable(now.at(device, a)))
         return QString("This controller has no %1 button.\n%2").arg(had, Info(a).help);
     const QStringList also = alsoOn(a);
-    if (!also.isEmpty()) return QString("%1 is on %2 too: only one of them answers.").arg(had, also.join(" and "));
+    const std::vector<int> others = now.holders(device, now.at(device, a), a);
+    auto isPage = [](int action) { return action >= Buttons && IsPage(action - Buttons); };
+    if (!also.isEmpty())
+    {
+        // (a page opens only from a key that has nothing else: KeyboardInput.h, MainWindow::keyPressEvent)
+        const bool pageToo = device == Keyboard && !IsModifier(now.at(device, a)) && (isPage(a) || std::any_of(others.begin(), others.end(), isPage));
+        return QString("%1 is on %2 too.\n%3").arg(had, also.join(" and "), pageToo ? "Only one of them answers." : also.size() == 1 ? "Both answer." : "All of them answer.");
+    }
     return Info(a).help;
 }
 
@@ -214,7 +220,7 @@ void KeyBindingsPage::reply(bool yes)
 void KeyBindingsPage::apply(const Bindings& to, const QString& say)
 {
     link.store(now, to);
-    now = to;
+    now = link.load();   // (the defaults, on a controller SDL doesn't know, as it reads them)
     message = say;
 }
 
@@ -234,8 +240,9 @@ bool KeyBindingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
     if (const Pad found = link.pad(); found != pad)
     {
         pad = found;
-        // (another controller: its own numbers may read otherwise)
-        if (mode == Mode::List) now = link.load();
+        // (another controller: its own numbers may read otherwise, so may the button a question is about)
+        now = link.load();
+        if (mode == Mode::AskTaken && device == Controller) reply(false);
         else if (mode == Mode::WaitPad && !pad.there) endWait("The controller is gone.");
         changed();
     }
@@ -266,12 +273,14 @@ bool KeyBindingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
 bool KeyBindingsPage::rawKey(int code, bool repeated)
 {
     if (!openNow) return false;
+    if (!repeated) caughtKey = None;
+    else if (code == caughtKey) return true;   // (just bound and still down: it doesn't move the focus or the answer)
     const int key = code & ~int(Qt::KeypadModifier);   // (a Mac marks the arrows as the number pad's)
     if (waiting())
     {
         if (repeated) return true;   // (the key that began it, still down)
         if (key == Qt::Key_Escape) back();
-        else if (mode == Mode::WaitKey) bind(code);
+        else if (mode == Mode::WaitKey) { bind(code); caughtKey = code; }
         changed();
         return true;
     }
@@ -344,7 +353,7 @@ QJsonObject KeyBindingsPage::state() const
     QJsonArray missing;
     for (int a = 0; a < Actions; a++) if (pad.there && now.at(Controller, a) != None && !pad.has(now.at(Controller, a))) missing.append(Info(a).config);
     o["missing"] = missing;                  // bound to a button this controller doesn't have
-    o["pictures"] = pictures.any();
+    o["pictures"] = host.padPictures().any();
     o["hits"] = hs;
     return o;
 }

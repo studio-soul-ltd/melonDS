@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 #include <QKeySequence>
 #include <QStringList>
@@ -169,9 +170,24 @@ int ByLetter(int button) { return button >= 0 && button < 4 ? button ^ 1 : butto
 
 // --- names -------------------------------------------------------------------------------------
 
+int HeldWith(int code)
+{
+    constexpr int held = int(Qt::ShiftModifier) | int(Qt::ControlModifier) | int(Qt::AltModifier) | int(Qt::MetaModifier);
+    return code == None || IsModifier(code) ? 0 : code & held;
+}
+
 QString KeyName(int code, System system)
 {
     if (code == None) return QString();
+    if (const int with = HeldWith(code))   // ("Ctrl+Shift+F")
+    {
+        static constexpr std::pair<int, int> keys[] = {{int(Qt::ControlModifier), int(Qt::Key_Control)}, {int(Qt::MetaModifier), int(Qt::Key_Meta)},
+                                                       {int(Qt::AltModifier), int(Qt::Key_Alt)}, {int(Qt::ShiftModifier), int(Qt::Key_Shift)}};
+        QString name;
+        for (const auto& [held, key] : keys)
+            if (with & held) name += KeyName(key, system) + "+";
+        return name + KeyName(code & ~with, system);
+    }
     const bool right = code & Right;
     const bool numpad = code & int(Qt::KeypadModifier);
     const int key = code & ~(Right | int(Qt::KeyboardModifierMask));
@@ -318,6 +334,17 @@ int ToLayout(int code, const PadLayout& layout)
     return Join(button, axis);
 }
 
+int AsRead(int code, const PadLayout& layout)
+{
+    if (code == None || layout.pad == PadLayout::NoPad) return code;
+    if (layout.pad == PadLayout::Known) return ToLayout(code, layout);
+    if (!(code & ByLayout)) return code;
+    const int n = code >> 24 & 0xF;
+    const bool trigger = HasAxis(code) && (n == 4 || n == 5), home = ButtonPart(code) == Pad(5);
+    const int own = Join(home ? None : ButtonPart(code), trigger ? None : AxisPart(code));
+    return own == None ? None : own & ~ByLayout;
+}
+
 // --- the bindings -------------------------------------------------------------------------------
 
 Bindings Bindings::Defaults()
@@ -354,7 +381,10 @@ Plan Bindings::plan(Device d, int action, int code) const
     p.holders = holders(d, p.code, action);
     for (int h : p.holders)
         if (needs(d, h, action) && Without(d, codes[d][h], p.code) == None) p.take = false;
-    p.swap = p.holders.size() == 1 && Without(d, old, p.code) != None;
+    const int freed = Without(d, old, p.code);
+    // (a DS button is on a key alone, whatever is held with it: it can't use a hotkey's Ctrl+F)
+    const bool usable = d == Controller || !HeldWith(freed) || (p.holders.size() == 1 && p.holders.front() >= Buttons);
+    p.swap = p.holders.size() == 1 && freed != None && usable;
     return p;
 }
 
@@ -397,9 +427,11 @@ void FillUnset(Stored& stored, Device d, bool first, bool desk)
             if (stored[i] && Shares(d, *stored[i], code)) return false;
         return true;
     };
+    const bool own = d == Controller && std::any_of(stored.begin(), stored.end(), [](const std::optional<int>& c) { return c.value_or(None) != None && !(*c & ByLayout); });
     for (int i = 0; i < Actions; i++)
     {
         if (stored[i]) continue;
+        if (own) { stored[i] = None; continue; }
         const bool page = i >= Buttons && IsPage(i - Buttons);
         const int code = !desk && !page ? None : d == Keyboard ? Table[i].key : Table[i].pad;
         // (the pages' letters won over a hotkey on the same key before they had lines in the file,

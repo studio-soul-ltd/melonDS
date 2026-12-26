@@ -89,7 +89,8 @@ public:
     // Duotone: the key is a DS button before anything else: one is on it, and not only the one our own
     // layout puts there (Enter = Start, Backspace = Select: those keep their usual meaning too)
     bool playsButton(QKeyEvent* event) const;
-    void onClick();   // Duotone: a mouse button went down: a Ctrl held with it isn't the touch screen's (KeyboardInput.h)
+    void forgetTap();   // Duotone: a Ctrl held now was for something else (a click, a page that took it): letting it go shows nothing (KeyboardInput.h)
+    void keyReleaseAll();   // Duotone: no key is held any more (the window lost the keyboard)
     int getConsoleType() { return consoleType; }
     EmuThread* getEmuThread() { return emuThread; }
     melonDS::NDS* getNDS() { return nds; }
@@ -150,8 +151,8 @@ public:
     // Duotone: the keys and controller buttons of the settings file (KeyBindings.h), read again
     // after a change; what is held now is let go. GUI thread
     void inputLoadBindings();
-    // Duotone: the Keys and buttons page (KeyBindingsPage.h): every binding, the controller's by layout
-    // where it is known; the changed ones saved (from any thread: done on the GUI's)
+    // Duotone: the Keys and buttons page (KeyBindingsPage.h): every binding, the controller's as this one
+    // reads it (KeyBindings::AsRead); the changed ones saved (from any thread: done on the GUI's)
     KeyBindings::Bindings inputBindings();
     void inputChangeBindings(const KeyBindings::Bindings& from, const KeyBindings::Bindings& to);
     // ... the controller in use, and the next button on it (PadCapture)
@@ -159,8 +160,10 @@ public:
     PadFacts padFacts();
     void padCapture(bool on);
     // What to press for an action, by its key or, when the last thing the player pressed was on the
-    // controller, its button (any thread; for a screen: AppShellHost::controlHint)
+    // controller, its button (any thread; for a screen: AppShellHost::controlHint). From what is
+    // ready here, no settings and no SDL: cheap enough for a paint
     KeyBindings::Hint controlHint(int action);
+    melonDS::u32 controlHintTicks() const { return hintTicks; }   // moves when an answer may have changed
     int takePadCapture();   // the code caught, once; KeyBindings::None: nothing yet
     void inputRumbleStart(melonDS::u32 len_ms);
     void inputRumbleStop();
@@ -341,7 +344,6 @@ private:
     int keyCode(QKeyEvent* event) const;    // ... as the settings hold it (KeyBindings::KeyCode)
     void onKeyPress(QKeyEvent* event);
     void onKeyRelease(QKeyEvent* event);
-    void keyReleaseAll();
 
     void openJoystick();
     void closeJoystick();
@@ -462,10 +464,16 @@ private:
     // Duotone: every action's key and controller button (KeyBindings.h: the DS buttons, then the
     // hotkeys). The keys: GUI thread; the controller's: joyMutex
     KeyBindings::Codes keyCodes, joyCodes;
+    KeyBindings::Codes joyStored;                      // the settings file's; joyCodes: as this controller reads them
+    PadFacts padNow;                                   // (joyMutex) the controller in use
+    void padChanged();                                 // (joyMutex held) another controller, none, or other bindings
+    PadFacts readPadFacts();                           // (joyMutex held)
     KeyBindings::KeyboardInput keyboard;               // (GUI thread)
     std::atomic<melonDS::u32> keyTaps {0};             // hotkeys that act once, for the next inputProcess
     void keysChanged();
     std::atomic<bool> padInUse {false};                // the last press was the controller's, not the keyboard's
+    void playsOnPad(bool on) { if (padInUse.exchange(on) != on) hintTicks++; }
+    std::atomic<melonDS::u32> hintTicks {0};           // (controlHintTicks)
     KeyBindings::PadCapture padWait;                   // (joyMutex)
     std::atomic<int> padCaught {KeyBindings::None};
     KeyBindings::PadReading readPad(int walkX, int walkY);
