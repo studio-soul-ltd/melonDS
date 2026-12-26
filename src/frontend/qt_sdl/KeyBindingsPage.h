@@ -2,8 +2,8 @@
     Duotone: the "Keys and buttons" page (GPL-3.0, same as melonDS). Duotone's docs/MENUS.md "Keys
     and buttons"; the logic: KeyBindings.h; the drawing: KeyBindingsPagePaint.cpp.
 
-    Options, Controls, first row: the DS's buttons, fast forward held and switched, Pause, Swap
-    screens and Full screen, all on one page, a tab for the keyboard and one for the controller. A,
+    Options, Controls, first row: the DS's buttons, fast forward held and switched, the affix
+    numbers, Pause, Swap screens and Full screen, all on one page, a tab for the keyboard and one for the controller. A,
     then the new key or button: bound and saved. One that another action has is offered as a swap
     (or, with nothing to give back, taken). X clears one, but never what the menus need
     (KeyBindings::Bindings::needs). Reset puts the open tab's defaults back, after a question.
@@ -92,6 +92,10 @@ private:
     struct Hit { QRectF r; Spot spot; };
 
     static constexpr int WaitMs = 5000;
+    // the places, by number: the left column down, then the right one (actionAt)
+    static constexpr int LeftRows = 9, RightRows = 10, Slots = LeftRows + RightRows;
+    static constexpr int columnOf(int s) { return s >= LeftRows; }
+    static constexpr int rowOf(int s) { return s - columnOf(s) * LeftRows; }
 
     bool waiting() const { return mode == Mode::WaitKey || mode == Mode::WaitPad; }
     bool asking() const { return mode == Mode::AskTaken || mode == Mode::AskReset; }
@@ -119,7 +123,6 @@ private:
     void reply(bool yes);
     void apply(const KeyBindings::Bindings& to, const QString& say);
     void back();
-    qreal paintPad(QPainter& p, const QRectF& r, int code, bool column) const;   // a code's pictures from r's left (column: each in as wide a place); how wide (0: none there)
     void paintTips(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r) const;
     void paintSlot(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r, int s) const;
     void changed() { ver++; host.redraw(); }
@@ -132,7 +135,7 @@ private:
     Pad pad;
     PadPictures pictures;
     KeyBindings::Device device = KeyBindings::Keyboard;   // the open tab
-    int slot = 0;                             // the focus: 0-8 the left column, 9-17 the right
+    int slot = 0;                             // the focus (columnOf, rowOf)
     int answer = 0;                           // ... in a question: Yes, No
     KeyBindings::Plan plan;                   // what AskTaken asks about
     QString message;                          // the last thing done, until the next press

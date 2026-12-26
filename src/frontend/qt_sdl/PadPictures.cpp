@@ -3,6 +3,9 @@
 */
 #include "PadPictures.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include <QFileInfo>
 #include <QStringList>
 
@@ -28,4 +31,23 @@ const QImage* PadPictures::of(KeyBindings::PadStyle style, const char* button) c
     auto it = loaded.find(name);
     if (it == loaded.end()) it = loaded.emplace(name, QImage(folder + "/" + name)).first;
     return it->second.isNull() ? nullptr : &it->second;
+}
+
+qreal PadPictures::paint(QPainter& p, const QRectF& r, KeyBindings::PadStyle style, const std::vector<const char*>& buttons, bool column) const
+{
+    for (const char* b : buttons) if (!of(style, b)) return 0;
+    qreal x = r.left();
+    for (const char* b : buttons)
+    {
+        const QImage& im = *of(style, b);
+        const qreal scale = std::max<qreal>(1, std::floor(r.height() / 16));   // (whole pixels; the pictures are at most 16 or so high)
+        const QSizeF size(im.width() * scale, im.height() * scale);
+        const qreal room = column ? std::max(size.width(), 16 * scale) : size.width();   // (the names beside them line up)
+        p.save();
+        p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+        p.drawImage(QRectF(QPointF(std::round(x + (room - size.width()) / 2), std::round(r.center().y() - size.height() / 2)), size), im);
+        p.restore();
+        x += room + 4;
+    }
+    return buttons.empty() ? 0 : x - 4 - r.left();
 }

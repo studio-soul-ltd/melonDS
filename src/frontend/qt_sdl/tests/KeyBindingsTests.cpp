@@ -476,6 +476,24 @@ void kinds()
     same(BesidePicture("D-pad / stick up"), "Up", "beside its picture");
     same(BesidePicture("Right stick press"), "Press", "beside the right stick's");
     same(BesidePicture("ZR"), "ZR", "beside ZR's");
+
+    // what a screen says to press
+    Bindings b = Bindings::Defaults();
+    PadFacts ps;
+    ps.there = true;
+    ps.style = PadStyle::PlayStation;
+    Hint h = HintFor(b, ps, false, Numbers);
+    check(h.device == Keyboard && h.pictures.empty(), "a controller connected, the keyboard played on: the key");
+    same(h.name, "Shift", "the affix numbers' key");
+    h = HintFor(b, ps, true, Numbers);
+    check(h.device == Controller && h.style == PadStyle::PlayStation && h.pictures.size() == 1 && std::string(h.pictures[0]) == "l3", "the controller played on: its button's picture");
+    same(h.name, "Left stick press", "... and its name");
+    b.codes[Controller][Numbers] = None;
+    same(HintFor(b, ps, true, Numbers).name, "Shift", "no button for it: the key");
+    ps.there = false;
+    same(HintFor(Bindings::Defaults(), ps, true, Touch).name, KeyName(ControlKey()).toUtf8().constData(), "the controller gone: the key");
+    b.codes[Keyboard][Numbers] = None;
+    check(HintFor(b, ps, false, Numbers).name.isEmpty(), "on nothing: empty");
 }
 
 int main()

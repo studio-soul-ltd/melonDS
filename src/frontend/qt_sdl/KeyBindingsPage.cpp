@@ -14,7 +14,6 @@ using namespace KeyBindings;
 
 namespace
 {
-constexpr int Rows = 9, Slots = 2 * Rows, ResetSlot = Rows - 1;
 constexpr int Yes = 0, No = 1;
 }
 
@@ -31,8 +30,8 @@ int KeyBindingsPage::actionAt(int slot)
 {
     static constexpr int order[Slots] = {
         6, 7, 5, 4, 0, 1, 10, 11, None,   // Up Down Left Right A B X Y, Reset to defaults
-        9, 8, 3, 2, Buttons + HK_FastForward, Buttons + HK_FastForwardToggle, Buttons + HK_Pause, Buttons + HK_SwapScreens,
-        Buttons + HK_FullscreenToggle,
+        9, 8, 3, 2, Buttons + HK_FastForward, Buttons + HK_FastForwardToggle, Buttons + HK_AffixNumbers,
+        Buttons + HK_Pause, Buttons + HK_SwapScreens, Buttons + HK_FullscreenToggle,
     };
     return order[std::clamp(slot, 0, Slots - 1)];
 }
@@ -123,8 +122,8 @@ QString KeyBindingsPage::says() const
 void KeyBindingsPage::move(int dx, int dy)
 {
     if (asking()) { answer = std::clamp(answer + dx + dy, int(Yes), int(No)); return; }
-    const int column = std::clamp(slot / Rows + dx, 0, 1), row = std::clamp(slot % Rows + dy, 0, Rows - 1);
-    slot = column * Rows + row;
+    const int column = std::clamp(columnOf(slot) + dx, 0, 1);
+    slot = column * LeftRows + std::clamp(rowOf(slot) + dy, 0, (column ? RightRows : LeftRows) - 1);
 }
 
 void KeyBindingsPage::openTab(Device d)
@@ -140,7 +139,7 @@ void KeyBindingsPage::choose(const Spot& s)
     else if (s.what == Spot::Slot)
     {
         slot = s.n;
-        if (slot == ResetSlot) { mode = Mode::AskReset; answer = No; }
+        if (actionAt(slot) == None) { mode = Mode::AskReset; answer = No; }
         else startWait();
     }
 }

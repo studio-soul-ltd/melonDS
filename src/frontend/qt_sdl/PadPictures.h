@@ -11,8 +11,11 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include <QImage>
+#include <QPainter>
+#include <QRectF>
 #include <QString>
 
 #include "KeyBindings.h"
@@ -23,6 +26,9 @@ public:
     void find(const std::string& romDir);      // looks for the folder (the first time it is there, for good)
     bool any() const { return !folder.isEmpty(); }
     const QImage* of(KeyBindings::PadStyle style, const char* button) const;   // null: no such picture
+    // A button's pictures (PadPictureNames) side by side from r's left, in the middle of its height, at a
+    // whole size; column: each in as wide a place. How wide they are; 0: none drawn, write the name
+    qreal paint(QPainter& p, const QRectF& r, KeyBindings::PadStyle style, const std::vector<const char*>& buttons, bool column = false) const;
 
 private:
     QString folder;

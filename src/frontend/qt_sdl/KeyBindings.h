@@ -190,6 +190,18 @@ struct Bindings
     bool clear(Device d, int action);                  // false: needed, so kept
 };
 
+// How a screen tells the player what to press for an action, "Shift: numbers": the key's name, or the
+// controller's button while that is what they play with (EmuInstance::controlHint, from a screen
+// AppShellHost::controlHint). Its pictures: PadPictures::paint, the name when there are none.
+struct Hint
+{
+    Device device = Keyboard;
+    QString name;                              // empty: nothing is on it
+    std::vector<const char*> pictures;         // PadPictureNames; none for a key
+    PadStyle style = PadStyle::Xbox;
+};
+Hint HintFor(const Bindings& b, const PadFacts& pad, bool padInUse, int action);
+
 // What a settings file says of each action: nothing (never set), None (cleared) or a code
 using Stored = std::array<std::optional<int>, Actions>;
 // Gives what was never set its default, unless another action has that key already (then None).

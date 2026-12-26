@@ -644,6 +644,7 @@ private:
     const OverlayClock& clock() const override { return animClock; }
     MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
+    KeyBindings::Hint controlHint(int action) const override;
     bool overField() const override;
     bool onScreenX() const override { return buttonsOnScreen() && !battle.menuUp(); }
 

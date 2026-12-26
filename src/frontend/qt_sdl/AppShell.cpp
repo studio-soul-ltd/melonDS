@@ -1076,6 +1076,16 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)
+    QJsonObject hints;   // (what a screen would say to press now)
+    for (int hotkey : {HK_SwapScreens, HK_AffixNumbers})
+    {
+        const KeyBindings::Hint h = controlHint(KeyBindings::Buttons + hotkey);
+        QJsonArray pictures;
+        for (const char* name : h.pictures) pictures.append(name);
+        hints[KeyBindings::Info(KeyBindings::Buttons + hotkey).config] = QJsonObject{
+            {"device", h.device == KeyBindings::Keyboard ? "keyboard" : "controller"}, {"name", h.name}, {"pictures", pictures}};
+    }
+    o["control_hints"] = hints;
     o["settings_page"] = settingsPage.state();   // where its rows and Close were painted (SettingsPage.h; tools/debug/app_shots.py)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:
@@ -1675,6 +1685,8 @@ int AppShell::takeOverlayRequest()
     overlayRequest = 0;
     return r;
 }
+
+KeyBindings::Hint AppShell::controlHint(int action) const { return inst ? inst->controlHint(action) : KeyBindings::Hint(); }
 
 bool AppShell::key(int digit)
 {

@@ -25,6 +25,7 @@
 #include "main.h"
 #include "Config.h"
 #include <algorithm>
+#include <cmath>
 #include "IronStickGame.h"
 
 using namespace melonDS;
@@ -168,6 +169,8 @@ void EmuInstance::padCapture(bool on)
     else padWait.stop();
     SDL_UnlockMutex(joyMutex.get());
 }
+
+KeyBindings::Hint EmuInstance::controlHint(int action) { return KeyBindings::HintFor(inputBindings(), padFacts(), padInUse, action); }
 
 int EmuInstance::takePadCapture() { return padCaught.exchange(KeyBindings::None); }
 
@@ -420,7 +423,11 @@ int EmuInstance::plainKey(QKeyEvent* event) const { return keyboard.plainKey(key
 
 int EmuInstance::keyCode(QKeyEvent* event) const { return KeyBindings::KeyCode(plainKey(event), event->modifiers(), isRightModKey(event)); }
 
-void EmuInstance::onKeyHeard(QKeyEvent* event) { keyboard.heard(keyOf(event)); }
+void EmuInstance::onKeyHeard(QKeyEvent* event)
+{
+    keyboard.heard(keyOf(event));
+    padInUse = false;
+}
 
 void EmuInstance::onClick() { keyboard.click(); }
 
@@ -653,6 +660,7 @@ void EmuInstance::inputProcess()
                 joyInputMask &= ~(1 << i);
         }
     }
+    const bool padHeld = joyInputMask != 0xFFF || (playsPad && ironStickValid && !ironStickTouch && std::hypot(ironStickX, ironStickY) > stickCfg.deadzone);
     joyInputMask &= ~(ironTestPad.load() & 0xFFF);   // tests: keys as a player holds them
 #ifdef __ANDROID__
     joyInputMask &= ~(padDS & 0xFFF);   // Duotone: the Android controller's buttons (above)
@@ -675,6 +683,8 @@ void EmuInstance::inputProcess()
             if (joystickButtonDown(joyCodes[KeyBindings::Buttons + i]))
                 joyHotkeyMask |= (1 << i);
     }
+
+    if (padHeld || joyHotkeyMask) padInUse = true;   // (controlHint)
 
     hotkeyMask = keyHotkeyMask | joyHotkeyMask | keyTaps.exchange(0);   // (a tap: down for this one frame)
     hotkeyPress = hotkeyMask & ~lastHotkeyMask;

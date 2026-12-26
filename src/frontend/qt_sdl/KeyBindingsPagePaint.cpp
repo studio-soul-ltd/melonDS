@@ -49,7 +49,7 @@ void KeyBindingsPage::paintSlot(QPainter& p, const Canvas& c, const Theme& t, co
     p.drawPath(key);
     // a controller's button: its picture, its name beside it
     if (device == Controller && code != None && !waits)
-        if (const qreal used = paintPad(p, cap.adjusted(c.u(10), 0, 0, 0), code, true); used > 0)
+        if (const qreal used = pictures.paint(p, cap.adjusted(c.u(10), 0, 0, 0), pad.style, PadPictureNames(code), true); used > 0)
         {
             const QRectF beside = cap.adjusted(c.u(20) + used, 0, -c.u(6), 0);
             Font(p, c, 16);
@@ -63,26 +63,6 @@ void KeyBindingsPage::paintSlot(QPainter& p, const Canvas& c, const Theme& t, co
     while (px > 11 && QFontMetricsF(p.font()).horizontalAdvance(label) > cap.width() - c.u(16)) Font(p, c, --px);
     Text(p, cap, Qt::AlignCenter, QFontMetricsF(p.font()).elidedText(label, Qt::ElideRight, cap.width() - c.u(8)),
          waits || shared ? amber : code == None ? t.textDim : t.text);
-}
-
-qreal KeyBindingsPage::paintPad(QPainter& p, const QRectF& r, int code, bool column) const
-{
-    const std::vector<const char*> names = PadPictureNames(code);
-    for (const char* n : names) if (!pictures.of(pad.style, n)) return 0;
-    qreal x = r.left();
-    for (const char* n : names)
-    {
-        const QImage& im = *pictures.of(pad.style, n);
-        const qreal scale = std::max<qreal>(1, std::floor(r.height() / 16));   // (whole pixels; the pictures are at most 16 or so high)
-        const QSizeF size(im.width() * scale, im.height() * scale);
-        const qreal room = column ? std::max(size.width(), 16 * scale) : size.width();   // (the names beside them line up)
-        p.save();
-        p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        p.drawImage(QRectF(QPointF(std::round(x + (room - size.width()) / 2), std::round(r.center().y() - size.height() / 2)), size), im);
-        p.restore();
-        x += room + 4;
-    }
-    return names.empty() ? 0 : x - 4 - r.left();
 }
 
 // What the DS buttons do here, by the player's own keys or the controller's pictures
@@ -103,7 +83,7 @@ void KeyBindingsPage::paintTips(QPainter& p, const Canvas& c, const Theme& t, co
             const int code = now.at(d, a);
             if (code == None || (d == Controller && !pad.has(code))) continue;
             if (d == Controller)
-                if (const qreal used = paintPad(p, QRectF(x, line.top(), 0, line.height()), code, false); used > 0) { x += used + c.u(3); continue; }
+                if (const qreal used = pictures.paint(p, QRectF(x, line.top(), 0, line.height()), pad.style, PadPictureNames(code)); used > 0) { x += used + c.u(3); continue; }
             words << Name(d, code, pad.style);
         }
         if (words.isEmpty() && x == line.left()) words << all[i].fixed;
@@ -154,11 +134,10 @@ void KeyBindingsPage::paint(QPainter& p, const AppView& v)
     }
 
     // every action, in two columns
-    constexpr int rows = 9;
-    const qreal between = c.u(16), slotW = (f.body.width() - between) / 2, step = f.body.height() / rows;
-    std::array<QRectF, 2 * rows> at;
-    for (int s = 0; s < int(at.size()); s++)
-        at[s] = QRectF(f.body.left() + s / rows * (slotW + between), f.body.top() + s % rows * step, slotW, step - c.u(4));
+    const qreal between = c.u(16), slotW = (f.body.width() - between) / 2, step = f.body.height() / RightRows;
+    std::array<QRectF, Slots> at;
+    for (int s = 0; s < Slots; s++)
+        at[s] = QRectF(f.body.left() + columnOf(s) * (slotW + between), f.body.top() + rowOf(s) * step, slotW, step - c.u(4));
     for (int s = 0; s < int(at.size()); s++)
         if (s != slot) paintSlot(p, c, t, at[s], s);
     paintSlot(p, c, t, at[slot], slot);   // (its glow over its neighbours)
@@ -176,10 +155,11 @@ void KeyBindingsPage::paint(QPainter& p, const AppView& v)
         for (int s = 0; s < int(at.size()); s++) if (s != slot && highlighted(s)) lit.push_back(s);
         for (int s : lit) paintSlot(p, c, t, at[s], s);
         const qreal w = c.u(190), h = c.u(40);
-        for (int place : {2 * rows - 1, rows - 1, 2 * rows - 4, rows - 4})   // (the slot it ends at)
+        constexpr int last = LeftRows - 4;
+        for (int place : {Slots - 1, LeftRows - 1, Slots - 5, last})   // (the slot it ends at)
         {
             const QRectF both(at[place].right() - w, at[place].bottom() - 2 * h - c.u(8), w, 2 * h + c.u(8));
-            if (std::any_of(lit.begin(), lit.end(), [&](int s) { return at[s].intersects(both); }) && place != rows - 4) continue;
+            if (std::any_of(lit.begin(), lit.end(), [&](int s) { return at[s].intersects(both); }) && place != last) continue;
             for (int i = 0; i < 2; i++)
             {
                 const QRectF r(both.left(), both.top() + i * (h + c.u(8)), w, h);
