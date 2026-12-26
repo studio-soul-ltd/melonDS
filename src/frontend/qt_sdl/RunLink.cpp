@@ -271,6 +271,11 @@ void RunLink::addTestFind(u8 kind, u16 id, u16 count)
 #endif
 }
 
+void RunLink::heldByTheGame(u16 item, u8 count)
+{
+    if (now.on) events.push_back(Event{Event::Held, Loot{item, count, Mb::LootItem}, 0, false});
+}
+
 // The game offers owed loot to the store (storeAsk, storeLines): each offered line given to the
 // store (a Material by its number, an item 0x8000 | id if the Crates take it at all), what it took
 // written per line, then storeAnswer = storeAsk (last), all in this one step: the store's change

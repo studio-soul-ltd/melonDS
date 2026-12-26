@@ -1270,6 +1270,7 @@ void EmuInstance::cartGoes()
 {
     cartLease.end();
     appShell.cartGoes();
+    ironMusic.cartGoes();
 }
 
 bool EmuInstance::updateConsole() noexcept

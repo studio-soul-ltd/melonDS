@@ -157,8 +157,8 @@ struct DexDb
         chain.clear(); national.clear(); alpha.clear(); letters.clear(); shapes.clear(); regional.clear(); base.clear();
         for (auto& v : sized) v.clear();
         categories.clear(); entries.clear(); heights.clear(); weights.clear(); formNames.clear();
-        if (!r) return;
         sprites.setRom(r, len);
+        if (!r) return;
         u32 n = 0;
         auto words = [](const std::vector<u8>& d) {
             std::vector<u16> out(d.size() / 2);
@@ -283,7 +283,8 @@ public:
     bool read(const MenuReader& r) override
     {
         DexDb& db = Db();
-        if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr) db.loadRom(cart->GetROM(), cart->GetROMLength());
+        auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr;
+        db.loadRom(cart ? cart->GetROM() : nullptr, cart ? cart->GetROMLength() : 0);
         const u32 caughtAt = r.d32(DexData::OffCaught), seenAt = r.d32(DexData::OffSeen);
         if (!g_dexWanted || db.count == 0 || !MenuReader::ram(caughtAt) || !MenuReader::ram(seenAt)) return false;
         std::array<u8, 256> c{}, s{};

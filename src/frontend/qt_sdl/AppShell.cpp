@@ -283,6 +283,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
+        if (const auto held = followerFinds.step(nds, rift.day())) runs.heldByTheGame(held->item, held->count);   // (its find is run loot: the card's note)
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -604,6 +605,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    MenuOptionsBridge::followers = follower.known();
     noteAfterMessages();   // (what this frame brought up)
 }
 
@@ -853,6 +855,12 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
+    if (tab == 2 && row == SettingsPage::GameFollowerRow)   // the follower Pokemon on or off: the save's play bit
+    {
+        playBits.ask(NewGameSetup::FollowerOff, !(playBits.over(facts.gameSettings) & NewGameSetup::FollowerOff));
+        stateVersion++;
+        return;
+    }
     if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
@@ -1085,7 +1093,9 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
     o["run"] = runs.state();               // a dungeon run (RunLink.h)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
+    o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
+    o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
@@ -1736,14 +1746,15 @@ void AppShell::coopToggle()
 // with defaults if missing)
 void AppShell::coopConfig(std::string& address, std::string& name)
 {
-    address = "127.0.0.1:7777";
+    address = CoopPage::UnsetRelay;
     name = coopFile.find("coop.txt") != std::string::npos ? "Player" : "Player 2";
     std::ifstream in(coopFile);
     if (!in)
     {
         std::ofstream out(coopFile);
-        out << "# Duotone co-op (docs/COOP.md). The relay to join, and the name others see.\n"
-               "address = 127.0.0.1:7777\n"
+        out << "# Duotone co-op (docs/COOP.md). The relay to join, and the name others see. The Co-op page\n"
+               "# shows its relay buttons once the address is another one than this.\n"
+               "address = " << CoopPage::UnsetRelay << "\n"
                "name = " << (coopFile.find("coop.txt") != std::string::npos ? "Player" : "Player 2") << "\n";
     }
     std::string line;

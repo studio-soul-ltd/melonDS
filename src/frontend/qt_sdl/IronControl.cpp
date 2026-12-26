@@ -1507,6 +1507,11 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             inst->getEmuThread()->sendMessage({.type = EmuThread::msg_InsertCart, .param = QStringList{c["path"].toString()}});
             req->reply.set_value(answer({}));
         }
+        else if (cmd == "open_rom")   // tests: as File → Open ROM over the running game (not waited for, as reset)
+        {
+            inst->getEmuThread()->sendMessage({.type = EmuThread::msg_BootROM, .param = QStringList{c["path"].toString()}});
+            req->reply.set_value(answer({}));
+        }
         else if (cmd == "record_start")   // a real video of every frame: path (.mp4), both = bottom screen beside;
                                           // w / h = the frame (a phone's window), controls = its on-screen buttons,
                                           // fps 60 = every emulated frame, crf / preset = x264's quality,
@@ -1783,6 +1788,13 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         {
             const qint64 day = c["day"].toInteger(-1);
             inst->appShell.riftDay(day < 0 ? std::nullopt : std::optional<u32>(u32(day)));
+            req->reply.set_value(answer({}));
+        }
+        // tests: the follower Pokemon runs off now, to a find if it has one (FollowerLink::comeNow), and the player is there at once:
+        // {"only": true} = it only runs off (Duotone's docs/FOLLOWERS_PLAN.md "Built: the finds"). What came of it: state.follower_finds
+        else if (cmd == "follower_find")
+        {
+            inst->appShell.followerFind(c["only"].toBool());
             req->reply.set_value(answer({}));
         }
         // tests: a Pokemon of the party dressed, or undressed with nothing worn (Wardrobe.h):

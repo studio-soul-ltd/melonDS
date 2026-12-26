@@ -68,7 +68,8 @@ public:
     enum : melonDS::u16 { NoAffixes = 1, NoLevelCap = 2, NoNumbers = 4, NoPickFour = 8, Known = 0xF,
                           StartHouse = 0x10, StartVeteran = 0x20, Starts = 0x30,
                           PickFourTaught = 0x40,   // Pick four's "Played VGC-style battles before?" was answered (PickLesson.h)
-                          Play = PickFourTaught,   // every play bit: the OR of the named ones
+                          FollowerOff = 0x100,     // the Options' "Follower" is off (0 = on: every older save)
+                          Play = PickFourTaught | FollowerOff,   // every play bit: the OR of the named ones
                           PocketOn = 0x80,         // the Pocket Dimension is in this game (an "on" switch)
                           Chosen = 0x8000 };
     static constexpr int Features = 4;
