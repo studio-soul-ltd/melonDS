@@ -135,10 +135,11 @@ std::vector<RoomLights::Block> IronWorld::blocksOf(NDS* nds, int zone) const
     if (!zones || !matrices || u32(zone) * 48 + 48 > len) return out;
     const u8* matrix = PokeSprite::NarcMemberAt(matrices, matricesLen, int(half(zones + zone * 48 + 4)), len);
     if (!matrix || len < 8) return out;
-    const u32 wide = half(matrix + 4), blocks = wide * half(matrix + 6);
+    const u32 wide = half(matrix + 4);
+    const u64 blocks = u64(wide) * half(matrix + 6);     // (64 bits: a damaged ROM's numbers must not wrap round the check)
     const bool shared = word(matrix) == 1;
     if (len < 8 + blocks * (shared ? 8 : 4)) return out;
-    for (u32 b = 0; b < blocks; b++)
+    for (u64 b = 0; b < blocks; b++)
     {
         const u32 map = word(matrix + 8 + b * 4);
         if (map == 0xFFFFFFFF || (shared && word(matrix + 8 + (blocks + b) * 4) != u32(zone))) continue;
