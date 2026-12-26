@@ -70,6 +70,9 @@ DefaultList<int> DefaultInts =
     {"Duotone.MasterVolume", 50},
     {"Duotone.UnmuteVolume", 50},
     {"Duotone.WorldEffects", WorldLooks::NotChosen},   // Duotone: light and weather on the map: 0 off, 1 subtle, 2 strong; -1 the device's own default (WorldLooks.h; Settings page, Video)
+    {"Duotone.WorldEffectsWindowLight", WorldLooks::Same},     // Duotone: pieces of them with a setting of their own: -1 the same as World effects, 0 off, 1 subtle, 2 strong (WorldLooks::Piece; EffectsStepDown.h)
+    {"Duotone.WorldEffectsPeopleShadows", WorldLooks::Same},
+    {"Duotone.WorldEffectsRoomDarkness", WorldLooks::Same},
     {"Duotone.HpBoxSize", 0},   // Duotone: the battle's HP boxes: 0 Auto, 1 Small, 2 Normal, 3 Large, 4 Extra large (Settings page, Game)
     {"Duotone.MusicVolume", 100},
     {"Duotone.EffectsVolume", 100},
@@ -113,6 +116,9 @@ RangeList IntRanges =
     {"MP.AudioMode", {0, 2}},
     {"LAN.HostNumPlayers", {2, 16}},
     {"Duotone.WorldEffects", {WorldLooks::NotChosen, WorldLooks::Strong}},
+    {"Duotone.WorldEffectsWindowLight", {WorldLooks::Same, WorldLooks::Strong}},
+    {"Duotone.WorldEffectsPeopleShadows", {WorldLooks::Same, WorldLooks::Strong}},
+    {"Duotone.WorldEffectsRoomDarkness", {WorldLooks::Same, WorldLooks::Strong}},
 };
 
 DefaultList<bool> DefaultBools =

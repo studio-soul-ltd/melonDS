@@ -53,7 +53,7 @@ const Param& Of(const std::string& group, const std::string& key)
 }
 bool Near(float a, float b) { return std::abs(a - b) < 1e-4f; }
 
-PartWeights Whole(Part p) { PartWeights w {}; w[p] = 1; return w; }
+PartWeights WholeDay(Part p) { PartWeights w {}; w[p] = 1; return w; }
 
 const char* File = R"({
   "_note": "ignored",
@@ -72,33 +72,33 @@ const char* File = R"({
 void layers()
 {
     Looks l;
-    check(l.at(Outdoors, 1, Whole(Day), Clear, Strong) == Neutral(), "no file: the DS's picture");
+    check(l.at(Outdoors, 1, WholeDay(Day), Clear, All(Strong)) == Neutral(), "no file: the DS's picture");
     check(l.load(File).empty(), "the file loads: " + l.load(File));
-    check(l.at(Outdoors, 1, Whole(Day), Clear, Off) == Neutral(), "off: the DS's picture");
-    check(l.at(Indoors, 1, Whole(Night), Rain, Strong) == Neutral(), "a kind with no layers: the DS's picture");
-    check(l.at(Cave, 1, Whole(Night), Rain, Strong) == Neutral(), "a cave with no layers: the DS's picture");
+    check(l.at(Outdoors, 1, WholeDay(Day), Clear, All(Off)) == Neutral(), "off: the DS's picture");
+    check(l.at(Indoors, 1, WholeDay(Night), Rain, All(Strong)) == Neutral(), "a kind with no layers: the DS's picture");
+    check(l.at(Cave, 1, WholeDay(Night), Rain, All(Strong)) == Neutral(), "a cave with no layers: the DS's picture");
 
-    Values v = l.at(Outdoors, 1, Whole(Day), Clear, Subtle);
+    Values v = l.at(Outdoors, 1, WholeDay(Day), Clear, All(Subtle));
     check(Near(Get(v, "grade", "exposure"), 1.1f), "subtle = the first of two");
     check(Near(Get(v, "grade", "contrast"), 1.5f), "one number is both strengths'");
     check(Near(Get(v, "grade", "saturation"), 1), "what nothing names stays neutral");
-    v = l.at(Outdoors, 1, Whole(Day), Clear, Strong);
+    v = l.at(Outdoors, 1, WholeDay(Day), Clear, All(Strong));
     check(Near(Get(v, "grade", "exposure"), 1.2f), "strong = the second");
 
-    v = l.at(Outdoors, 1, Whole(Night), Rain, Strong);
+    v = l.at(Outdoors, 1, WholeDay(Night), Rain, All(Strong));
     check(Near(Get(v, "grade", "exposure"), 0.5f), "the part of the day goes over all");
     check(Near(Get(v, "grade", "light", 1), 128 / 255.0f) && Near(Get(v, "grade", "light", 2), 0), "a colour by its name");
     check(Near(Get(v, "grade", "saturation"), 0.6f), "the weather's layer");
 
-    v = l.at(Outdoors, 221, Whole(Night), Clear, Strong);
+    v = l.at(Outdoors, 221, WholeDay(Night), Clear, All(Strong));
     check(Near(Get(v, "grade", "contrast"), 2) && Near(Get(v, "grade", "exposure"), 0.5f), "the area goes over its kind, the rest is the kind's");
     check(Near(Get(v, "grade", "shade", 2), 0.6f), "two tints: strong");
-    check(Near(Get(l.at(Outdoors, 221, Whole(Night), Clear, Subtle), "grade", "shade", 0), 0.1f), "two tints: subtle");
+    check(Near(Get(l.at(Outdoors, 221, WholeDay(Night), Clear, All(Subtle)), "grade", "shade", 0), 0.1f), "two tints: subtle");
     check(l.areaName(220) == "A wood" && l.areaName(1).empty(), "the area's name");
 
     PartWeights half {};
     half[Day] = half[Night] = 0.5f;
-    check(Near(Get(l.at(Outdoors, 1, half, Clear, Strong), "grade", "exposure"), 0.85f), "half way between two parts of the day");
+    check(Near(Get(l.at(Outdoors, 1, half, Clear, All(Strong)), "grade", "exposure"), 0.85f), "half way between two parts of the day");
 }
 
 void parts()
@@ -168,16 +168,16 @@ void clouds()
     const DayClouds spring = on(Spring, SomeDay);
     check(Near(spring.size, 11.919204f), "... on every machine (" + std::to_string(spring.size) + ")");
 
-    check(!l.at(Outdoors, 1, Whole(Day), Clear, Subtle, on(Winter, SomeDay))[Of("clouds", "dark").slot][Of("clouds", "dark").at], "a clear day draws no cloud");
-    check(Near(Clouds(l.at(Outdoors, 1, Whole(Day), Clear, Subtle, on(Winter, SomeDay)), "sunny"), 0.05f), "... and is sunny all over");
+    check(!l.at(Outdoors, 1, WholeDay(Day), Clear, All(Subtle), on(Winter, SomeDay))[Of("clouds", "dark").slot][Of("clouds", "dark").at], "a clear day draws no cloud");
+    check(Near(Clouds(l.at(Outdoors, 1, WholeDay(Day), Clear, All(Subtle), on(Winter, SomeDay)), "sunny"), 0.05f), "... and is sunny all over");
     const DayClouds autumn = on(Autumn, SomeDay);
-    Values v = l.at(Outdoors, 1, Whole(Day), Clear, Subtle, autumn);
+    Values v = l.at(Outdoors, 1, WholeDay(Day), Clear, All(Subtle), autumn);
     check(Near(Clouds(v, "dark"), 0.2f) && Near(Clouds(v, "size"), autumn.size) && Near(Clouds(v, "cover"), autumn.cover)
           && Near(Clouds(v, "soft"), autumn.soft), "the day's clouds go over the place's");
     check(Near(Clouds(v, "wind"), 2 * autumn.wind) && Near(Clouds(v, "wind", 1), autumn.wind), "the wind is times the place's, both ways");
-    check(Clouds(l.at(Outdoors, 1, Whole(Day), Rain, Subtle, autumn), "dark") == 0, "the weather goes over the day's clouds");
-    check(Near(Clouds(l.at(Cave, 1, Whole(Day), Clear, Subtle, autumn), "size"), 9), "no sky in a cave");
-    check(l.at(Outdoors, 1, Whole(Day), Clear, Off, autumn) == Neutral(), "off: none");
+    check(Clouds(l.at(Outdoors, 1, WholeDay(Day), Rain, All(Subtle), autumn), "dark") == 0, "the weather goes over the day's clouds");
+    check(Near(Clouds(l.at(Cave, 1, WholeDay(Day), Clear, All(Subtle), autumn), "size"), 9), "no sky in a cave");
+    check(l.at(Outdoors, 1, WholeDay(Day), Clear, All(Off), autumn) == Neutral(), "off: none");
 }
 
 // Every season's days stay in its ranges and use the whole of them, as many are clear as it says, and
@@ -225,7 +225,7 @@ void easing()
 {
     Looks l;
     l.load(SkyFile);
-    const auto day = [&](Season s) { return l.at(Outdoors, 1, Whole(Day), Clear, Subtle, l.cloudsOf(s, SomeDay)); };
+    const auto day = [&](Season s) { return l.at(Outdoors, 1, WholeDay(Day), Clear, All(Subtle), l.cloudsOf(s, SomeDay)); };
     const auto over = [&](Values shown, const Values& to, const std::string& what) {
         int frames = 0;
         for (; frames < 1000 && shown != to; frames++)
@@ -242,7 +242,7 @@ void easing()
     over(day(Spring), day(Autumn), "clouds to clouds");
     over(day(Spring), day(Winter), "clouds to a clear day");
     over(day(Winter), day(Summer), "a clear day to clouds");
-    over(day(Autumn), l.at(Outdoors, 1, Whole(Day), Rain, Subtle, l.cloudsOf(Autumn, SomeDay)), "a day's clouds to rain");
+    over(day(Autumn), l.at(Outdoors, 1, WholeDay(Day), Rain, All(Subtle), l.cloudsOf(Autumn, SomeDay)), "a day's clouds to rain");
 }
 
 void setting()
@@ -255,7 +255,7 @@ void refused()
 {
     Looks l;
     l.load(File);
-    const Values before = l.at(Outdoors, 221, Whole(Night), Rain, Strong);
+    const Values before = l.at(Outdoors, 221, WholeDay(Night), Rain, All(Strong));
     const struct { const char* json; const char* says; } wrong[] = {
         {"{", "not JSON"},
         {R"({"kinds": {"sea": {}}})", "kinds.sea"},
@@ -280,7 +280,7 @@ void refused()
         const std::string why = l.load(w.json);
         check(why.find(w.says) != std::string::npos, std::string("refused with \"") + w.says + "\": " + w.json + " -> \"" + why + "\"");
     }
-    check(l.at(Outdoors, 221, Whole(Night), Rain, Strong) == before, "a refused file changes nothing");
+    check(l.at(Outdoors, 221, WholeDay(Night), Rain, All(Strong)) == before, "a refused file changes nothing");
 }
 
 void places()
@@ -318,6 +318,38 @@ void places()
     check(OfField(0) == Clear && OfField(0xFFFF) == Clear && OfField(-1) == Clear, "no weather, none known: clear");
 }
 
+// The pieces of a look with a setting of their own.
+void pieces()
+{
+    const auto of = [](Strength whole, int light, int shadows, int mood) { return StrengthsOf(whole, {Same, light, shadows, mood}); };
+    check(of(Subtle, Same, Same, Same) == All(Subtle) && of(Strong, Same, Same, Same) == All(Strong), "nothing chosen: all as strong as the whole");
+    check(of(Off, Strong, Strong, Strong) == All(Off), "the whole off: all of it");
+    check(of(Subtle, Strong, Off, Strong) == Strengths {Subtle, Strong, Off, Strong}, "each piece at its own");
+    check(of(Strong, Off, Strong, Same) == Strengths {Strong, Off, Off, Strong}, "no light, no shadows in it");
+    check(of(Strong, 7, -5, Off) == Strengths {Strong, Strong, Strong, Off}, "a number that is no strength: as the whole");
+
+    Looks l;
+    const std::string wrong = l.load(R"({"kinds": {
+        "indoors": {"all": {"grade": {"exposure": [0.8, 0.6], "light": [[1.1, 1, 1], [1.2, 1, 1]]}, "glow": {"amount": [0.1, 0.2]},
+                            "room": {"pool": [0.3, 0.6], "shadow": [0.5, 1], "slant": 2}}, "evening": {"grade": {"vignette": [0.1, 0.2]}}},
+        "outdoors": {"all": {"grade": {"exposure": [0.8, 0.6]}}}, "cave": {"all": {"grade": {"exposure": [0.8, 0.6]}}}},
+        "areas": [{"name": "Hall", "zones": [5], "all": {"grade": {"exposure": [0.7, 0.5]}}}]})");
+    check(wrong.empty(), "the pieces' file loads: " + wrong);
+    const auto look = [&](Kind kind, int zone, Strengths s) { return l.at(kind, zone, WholeDay(Evening), Clear, s); };
+    Values v = look(Indoors, 1, {Strong, Subtle, Subtle, Off});
+    check(Near(Get(v, "glow", "amount"), 0.2f) && Near(Get(v, "room", "pool"), 0.3f) && Near(Get(v, "room", "shadow"), 0.5f), "each number at its piece's strength");
+    check(Get(v, "grade", "exposure") == 1 && Get(v, "grade", "light") == 1 && Get(v, "grade", "vignette") == 0, "a room's mood off: the game's brightness and colours");
+    check(Get(look(Indoors, 5, {Strong, Strong, Strong, Off}), "grade", "exposure") == 1, "... in an area of its own too");
+    v = look(Indoors, 5, {Subtle, Off, Off, Strong});
+    check(!Lit(v) && Get(v, "room", "shadow") == 0 && Near(Get(v, "room", "slant"), 1) && Near(Get(v, "grade", "exposure"), 0.5f), "the windows' light off: all of it, the mood as chosen");
+    for (const Kind kind : {Outdoors, Cave})
+        check(look(kind, 1, {Subtle, Strong, Strong, Off}) == look(kind, 1, All(Subtle)), std::string("the pieces change nothing in a place of kind ") + Name(kind));
+    check(look(Indoors, 1, All(Off)) == Neutral(), "all off: the DS's picture");
+    for (const Param& p : Params())
+        check(PieceOf(p, Indoors) == (std::string(p.group) == "grade" ? RoomMood : std::string(p.group) != "room" ? Whole : std::string(p.key) == "shadow" ? PeopleShadows : WindowLight),
+              std::string(p.group) + "." + p.key + " is of its piece");
+}
+
 void shipped(const char* path)
 {
     std::ifstream f(path);
@@ -353,6 +385,7 @@ int main(int argc, char** argv)
     setting();
     refused();
     places();
+    pieces();
     if (argc > 1) shipped(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

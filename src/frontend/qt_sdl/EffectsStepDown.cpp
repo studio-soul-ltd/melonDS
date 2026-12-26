@@ -12,6 +12,7 @@ namespace
 {
 constexpr const char* Setting = "Duotone.WorldEffects";
 constexpr const char* TooSlow = "Duotone.WorldEffectsTooSlow";
+constexpr const char* PieceSettings[Pieces] = {nullptr, "Duotone.WorldEffectsWindowLight", "Duotone.WorldEffectsPeopleShadows", "Duotone.WorldEffectsRoomDarkness"};
 
 constexpr int LookEvery = 60;   // frames
 
@@ -26,6 +27,23 @@ const char* Name(Phase p)
 Strength EffectsStepDown::Now(Config::Table& cfg)
 {
     return OfSetting(cfg.GetInt(Setting), cfg.GetBool(TooSlow) ? Off : DeviceDefault);
+}
+
+int EffectsStepDown::Choice(Config::Table& cfg, Piece piece) { return cfg.GetInt(PieceSettings[piece]); }
+
+void EffectsStepDown::ChoosePiece(Config::Table& cfg, Piece piece, int choice) { cfg.SetInt(PieceSettings[piece], choice); }
+
+Strengths EffectsStepDown::AllNow(Config::Table& cfg)
+{
+    Choices chosen {};
+    for (int p = WindowLight; p < Pieces; p++) chosen[p] = Choice(cfg, Piece(p));
+    return StrengthsOf(Now(cfg), chosen);
+}
+
+bool EffectsStepDown::Matters(Config::Table& cfg, Piece piece)
+{
+    const Strengths now = AllNow(cfg);
+    return now[Whole] != Off && (piece != PeopleShadows || now[WindowLight] != Off);
 }
 
 void EffectsStepDown::choose(Config::Table& cfg, Strength s)

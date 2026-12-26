@@ -14,7 +14,7 @@
     Where the look changes while the player walks (an area's edge, a weather coming up), it goes
     over in about a second; through a door it is there at once.
 
-    One per instance (AppShell's `world`), as IronObjects. Emulator thread only, but setStrength.
+    One per instance (AppShell's `world`), as IronObjects. Emulator thread only, but setStrengths.
 */
 #ifndef IRONWORLD_H
 #define IRONWORLD_H
@@ -41,7 +41,7 @@ public:
     // One emulated frame. `shaderDir` = IronFx::ShaderDir(); `effectsMailbox` = the live IRONEFFX copy
     // (IronObjects::mailboxAt(), 0 none); `playerState` = the field's (RouteDex, 0 none yet).
     void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
-    void setStrength(WorldLooks::Strength s) { strength = s; }
+    void setStrengths(const WorldLooks::Strengths& s) { strengths = s; }
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
     void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
@@ -50,8 +50,9 @@ public:
     // frames so far whose picture did), kind, zone, area, part, weather,
     // lights (how many the room has: RoomLights.h), files_read, gpu_ms, cpu_ms, cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
-    WorldLooks::Strength strengthNow() const { return held ? WorldLooks::Off : strength.load(); }
-    // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"weather": a name, "" the
+    WorldLooks::Strengths strengthsNow() const { return held ? WorldLooks::All(WorldLooks::Off) : strengths.load(); }
+    // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"window_light" / "people_shadows" / "room_mood": 0-2, -1 as it},
+    // {"weather": a name, "" the
     // game's own}, {"part": a part of the day, "" the clock's}, {"minute": of the day, -1 the clock's},
     // {"day": "2026-07-14", "season": "summer"} whose clouds, "" the game's own;
     // {"grid": true} the map's tiles drawn
@@ -73,7 +74,7 @@ private:
     long long dayNow(melonDS::NDS* nds) const;
     static std::array<int, 24> hoursNow(melonDS::NDS* nds, WorldLooks::Season season);
 
-    std::atomic<WorldLooks::Strength> strength {WorldLooks::Off};   // (set from the Settings page's thread too)
+    std::atomic<WorldLooks::Strengths> strengths {WorldLooks::All(WorldLooks::Off)};   // (set from the Settings page's thread too)
     int askedWeather = -1, askedPart = -1, askedMinute = -1;    // tests (-1: the game's)
     int askedSeason = -1;
     long long askedDay = -1;                    // ... (the calendar's count of days)

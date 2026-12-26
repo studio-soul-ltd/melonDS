@@ -194,6 +194,7 @@ public:
         return was;
     }
     bool dragging() const { return held && moved; }
+    bool pressed() const { return held; }                                        // a finger is on the list
 
     // the wheel: whole rows (+ = further down), eased
     void wheel(int steps)

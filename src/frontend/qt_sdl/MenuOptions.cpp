@@ -279,6 +279,21 @@ public:
                  "World effects: light and weather drawn over the map.", OldVideo, SettingsPage::WorldRow,
                  QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
                  gl ? EffectsStepDown::Now(cfg) : WorldLooks::Off, gl);
+            // its pieces with a setting of their own
+            static constexpr struct { const char* key; const char* help; } pieces[] = {
+                {"window_light", "Window light: the sunbeams through a room's windows and the light on its floor. Same: as strong as World effects."},
+                {"people_shadows", "People's shadows indoors: thrown on the floor where window light falls. Same: as strong as World effects."},
+                {"room_darkness", "Room darkness: rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects."}};
+            for (int row = SettingsPage::WorldRow + 1; row <= SettingsPage::WorldLastRow; row++)
+            {
+                const WorldLooks::Piece piece = SettingsPage::PieceOfRow(row);
+                const bool matters = gl && EffectsStepDown::Matters(cfg, piece);
+                const char* note = matters ? "Duotone" : !gl ? "Duotone · OpenGL only"
+                    : EffectsStepDown::Now(cfg) == WorldLooks::Off ? "Duotone · World effects is off" : "Duotone · Window light is off";
+                step(pieces[row - SettingsPage::WorldRow - 1].key, SettingsPage::PieceNames[piece], note, pieces[row - SettingsPage::WorldRow - 1].help,
+                     OldVideo, row, QStringList {"Same"} + QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
+                     EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same, matters);
+            }
         }
         else if (tab == TabControls)
         {

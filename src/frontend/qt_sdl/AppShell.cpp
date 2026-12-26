@@ -123,7 +123,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                   || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
         effectsStepDown.begin(inst->getGlobalConfig());
-        world.setStrength(EffectsStepDown::Now(inst->getGlobalConfig()));   // (Settings page, Video)
+        world.setStrengths(EffectsStepDown::AllNow(inst->getGlobalConfig()));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
         placeBanner.setEnabled(inst->getGlobalConfig().GetBool("Duotone.PlaceBanners")   // (Settings page, Video)
@@ -854,7 +854,18 @@ void AppShell::applySetting(int tab, int row, int dir)
     {
         const int s = (EffectsStepDown::Now(cfg) + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
         effectsStepDown.choose(cfg, WorldLooks::Strength(s));
-        world.setStrength(WorldLooks::Strength(s));
+        world.setStrengths(EffectsStepDown::AllNow(cfg));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
+    if (row > SettingsPage::WorldRow && row <= SettingsPage::WorldLastRow)   // ... and its pieces': the same as it, off, subtle, strong
+    {
+        const WorldLooks::Piece piece = SettingsPage::PieceOfRow(row);
+        if (!EffectsStepDown::Matters(cfg, piece)) return;      // (the old page calls for its greyed rows too)
+        const int at = EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same;
+        EffectsStepDown::ChoosePiece(cfg, piece, (at + dir + SettingsPage::PieceChoices) % SettingsPage::PieceChoices + WorldLooks::Same);
+        world.setStrengths(EffectsStepDown::AllNow(cfg));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;

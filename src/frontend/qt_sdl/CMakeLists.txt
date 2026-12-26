@@ -592,10 +592,10 @@ if (NOT ANDROID)
     target_include_directories(duotone-effectswatch-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     # ... and what is done about it (tests/EffectsStepDownTests.cpp: EffectsStepDown.cpp with a config of the
     # test's own, QtCore), also under ThreadSanitizer: the setting is clicked on another thread
-    add_executable(duotone-effectsstepdown-tests EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    add_executable(duotone-effectsstepdown-tests EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-effectsstepdown-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-effectsstepdown-tests PRIVATE ${QT_CORE_LIB})
-    add_executable(duotone-effectsstepdown-tests-tsan EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp)
+    add_executable(duotone-effectsstepdown-tests-tsan EXCLUDE_FROM_ALL tests/EffectsStepDownTests.cpp EffectsStepDown.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-effectsstepdown-tests-tsan PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-effectsstepdown-tests-tsan PRIVATE -fsanitize=thread)

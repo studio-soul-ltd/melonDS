@@ -196,10 +196,10 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
     Renderer3D& renderer = nds->GPU.GetRenderer3D();
     now = Now();
     now.did = renderer.GetWorldStatus();
-    const Strength strong = strengthNow();
+    const Strengths strong = strengthsNow();
     // Off, or a renderer without the pass: nothing is read, asked or copied; all of it is
     // there again a frame after it's on
-    if (strong == Off || !renderer.HasWorldPass())
+    if (strong[Whole] == Off || !renderer.HasWorldPass())
     {
         nds->GPU.GPU3D.IronCameraAddr = 0;
         nds->GPU.GPU3D.IronKeepSent = false;
@@ -292,7 +292,8 @@ void IronWorld::easeTo(const Values& wanted)
 
 QJsonObject IronWorld::state() const
 {
-    QJsonObject st {{"strength", int(strengthNow())}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
+    const Strengths s = strengthsNow();
+    QJsonObject st {{"strength", int(s[Whole])}, {"window_light", int(s[WindowLight])}, {"people_shadows", int(s[PeopleShadows])}, {"room_mood", int(s[RoomMood])}, {"camera", now.camera}, {"on", now.on}, {"drawn", now.did.Drawn},
                     {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs},
                     {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
@@ -332,8 +333,17 @@ std::string IronWorld::set(const QJsonObject& how)
     {
         const int s = how["strength"].toInt(-1);
         if (s < Off || s > Strong) return "strength: 0 off, 1 subtle, 2 strong";
-        strength = Strength(s);
+        strengths = All(Strength(s));
     }
+    for (const auto& [key, piece] : {std::pair {"window_light", WindowLight}, std::pair {"people_shadows", PeopleShadows}, std::pair {"room_mood", RoomMood}})
+        if (how.contains(key))
+        {
+            const Strengths before = strengths;
+            Choices chosen {};
+            for (int p = WindowLight; p < Pieces; p++) chosen[p] = before[p];
+            chosen[piece] = how[key].toInt(Same);
+            strengths = StrengthsOf(before[Whole], chosen);
+        }
     if (!named("weather", Weathers, [](int i) { return Name(Weather(i)); }, askedWeather)) return "no such weather";
     if (!named("part", Parts, [](int i) { return Name(Part(i)); }, askedPart)) return "no such part of the day";
     if (!named("season", Seasons, [](int i) { return Name(Season(i)); }, askedSeason)) return "no such season";
