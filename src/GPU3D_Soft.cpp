@@ -1750,7 +1750,7 @@ void SoftRenderer::RenderFrame(GPU& gpu)
     bool textureChanged = gpu.MakeVRAMFlat_TextureCoherent(textureDirty);
     bool texPalChanged = gpu.MakeVRAMFlat_TexPalCoherent(texPalDirty);
     // Duotone: the pictures of the polygons we add (AddedPolygons.h), in memory the game has none in
-    if (const AddedPolygons* added = gpu.GPU3D.IronAdded.get(); added && added->InPicture(gpu))
+    if (const AddedPolygons* added = gpu.GPU3D.IronAdded.get(); added && added->InPicture())
     {
         memcpy(&gpu.VRAMFlat_Texture[AddedPolygons::TextureAt], added->Texture, added->TextureUsed);
         memcpy(&gpu.VRAMFlat_TexPal[AddedPolygons::PaletteAt], added->Palette, added->PaletteUsed);

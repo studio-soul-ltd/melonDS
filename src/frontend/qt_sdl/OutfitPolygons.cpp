@@ -113,6 +113,8 @@ AddedQuad QuadOf(const OutfitPolygons::Parts& parts, const OutfitDraw::Placed& p
     }
     std::copy_n(parts.like->Vertices[0]->Color, 3, quad.Color);
     quad.Attr = parts.like->Attr;
+    quad.WBuffer = parts.like->WBuffer;
+    std::copy_n(parts.like->Viewport, 6, quad.Viewport);
     quad.TexParam = picture.texParam;
     quad.TexPalette = picture.texPalette;
     return quad;

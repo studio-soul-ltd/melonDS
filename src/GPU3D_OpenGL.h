@@ -70,6 +70,7 @@ public:
 
     void VCount144(GPU& gpu) override {};
     void RenderFrame(GPU& gpu) override;
+    bool IronDrawsAdded() const override { return true; }
     void Stop(const GPU& gpu) override;
     u32* GetLine(int line) override;
 

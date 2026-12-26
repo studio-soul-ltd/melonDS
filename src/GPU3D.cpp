@@ -543,6 +543,7 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
 
             // (Duotone: Polygon::TexRect isn't saved; from the stored, clipped, vertices)
             if (poly->NumVertices) TexCoordBounds(poly->Vertices, poly->NumVertices, poly->TexRect);
+            std::copy_n(Viewport, 6, poly->Viewport);
         }
     }
 
@@ -570,16 +571,10 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
     if (file->Saving)
     {
         // (Duotone: a state has the game's polygons only)
-        std::array<const Polygon*, 2048> games {};
-        u32 count = 0, slot = 0;
-        for (u32 i = 0; i < RenderPolygonRAM.size(); i++)
-        {
-            if (IronAdded && IronAdded->Mine(RenderPolygonRAM[i])) continue;
-            if (i < RenderNumPolygons) count++;
-            games[slot++] = RenderPolygonRAM[i];
-        }
-        file->Var32(&count);
-        for (const Polygon* p : games)
+        AddedPolygons::Games games {RenderPolygonRAM, RenderNumPolygons};
+        if (IronAdded) games = IronAdded->GamesOwn(*this);
+        file->Var32(&games.Count);
+        for (const Polygon* p : games.List)
         {
             u32 index = p ? (p - &PolygonRAM[0]) : UINT32_MAX;
 
@@ -1030,7 +1025,7 @@ void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept
         }
 }
 
-void GPU3D::VertexToScreen(Vertex& vertex) const noexcept
+void GPU3D::VertexToScreen(Vertex& vertex, const u32* viewport) noexcept
 {
     Vertex* vtx = &vertex;
 
@@ -1063,8 +1058,8 @@ void GPU3D::VertexToScreen(Vertex& vertex) const noexcept
         }
 
         den <<= 1;
-        posX = ((posX * Viewport[4]) / den) + Viewport[0];
-        posY = ((posY * Viewport[5]) / den) + Viewport[3];
+        posX = ((posX * viewport[4]) / den) + viewport[0];
+        posY = ((posY * viewport[5]) / den) + viewport[3];
     }
 
     vtx->FinalPosition[0] = posX & 0x1FF;
@@ -1074,8 +1069,8 @@ void GPU3D::VertexToScreen(Vertex& vertex) const noexcept
     // to consider: only do this when using the GL renderer? apply the aforementioned quirk to this?
     if (w != 0)
     {
-        posX = ((((s64)(vtx->Position[0] + w) * Viewport[4]) << 4) / (((s64)w) << 1)) + (Viewport[0] << 4);
-        posY = ((((s64)(-vtx->Position[1] + w) * Viewport[5]) << 4) / (((s64)w) << 1)) + (Viewport[3] << 4);
+        posX = ((((s64)(vtx->Position[0] + w) * viewport[4]) << 4) / (((s64)w) << 1)) + (viewport[0] << 4);
+        posY = ((((s64)(-vtx->Position[1] + w) * viewport[5]) << 4) / (((s64)w) << 1)) + (viewport[3] << 4);
 
         vtx->HiresPosition[0] = posX & 0x1FFF;
         vtx->HiresPosition[1] = posY & 0xFFF;
@@ -1094,7 +1089,7 @@ static void SetFinalColor(Vertex& vertex) noexcept
 }
 
 // (a polygon whose vertices are in: its bounds and depths)
-void GPU3D::FinishPolygon(Polygon& polygon) const noexcept
+void GPU3D::FinishPolygon(Polygon& polygon, bool wbuffer) noexcept
 {
     Polygon* poly = &polygon;
 
@@ -1141,7 +1136,7 @@ void GPU3D::FinishPolygon(Polygon& polygon) const noexcept
     poly->SortKey = (ybot << 8) | ytop;
     if (poly->Translucent) poly->SortKey |= 0x10000;
 
-    poly->WBuffer = (FlushAttributes & 0x2);
+    poly->WBuffer = wbuffer;
 
     for (int i = 0; i < (int)poly->NumVertices; i++)
     {
@@ -1165,7 +1160,7 @@ void GPU3D::FinishPolygon(Polygon& polygon) const noexcept
         }
 
         s32 z;
-        if (FlushAttributes & 0x2)
+        if (wbuffer)
             z = wshifted;
         else if (vtx->Position[3])
             z = ((((s64)vtx->Position[2] * 0x4000) / vtx->Position[3]) + 0x3FFF) * 0x200;
@@ -1181,7 +1176,7 @@ void GPU3D::FinishPolygon(Polygon& polygon) const noexcept
     }
 }
 
-bool GPU3D::IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* vertices) const noexcept
+bool GPU3D::IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* vertices) noexcept
 {
     Vertex corners[10] {};
     const Vertex* whole[4];
@@ -1200,7 +1195,7 @@ bool GPU3D::IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* ve
     for (u32 i = 0; i < polygon.NumVertices; i++)
     {
         vertices[i] = corners[i];
-        VertexToScreen(vertices[i]);
+        VertexToScreen(vertices[i], quad.Viewport);
         SetFinalColor(vertices[i]);
         polygon.Vertices[i] = &vertices[i];
     }
@@ -1211,7 +1206,8 @@ bool GPU3D::IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* ve
     const u32 alpha = (quad.Attr >> 16) & 0x1F;
     polygon.Translucent = alpha > 0 && alpha < 31;
     polygon.FacingView = true;
-    FinishPolygon(polygon);
+    FinishPolygon(polygon, quad.WBuffer);
+    std::copy_n(quad.Viewport, 6, polygon.Viewport);
     if (quad.Depth >= 0 && !polygon.WBuffer) std::fill_n(polygon.FinalZ, polygon.NumVertices, quad.Depth);
     return true;
 }
@@ -1381,7 +1377,7 @@ void GPU3D::SubmitPolygon() noexcept
 
     for (int i = clipstart; i < nverts; i++)
     {
-        VertexToScreen(clippedvertices[i]);
+        VertexToScreen(clippedvertices[i], Viewport);
     }
 
     // zero-dot W check:
@@ -1494,7 +1490,8 @@ void GPU3D::SubmitPolygon() noexcept
         SetFinalColor(*vtx);
     }
 
-    FinishPolygon(*poly);
+    FinishPolygon(*poly, FlushAttributes & 0x2);
+    std::copy_n(Viewport, 6, poly->Viewport);
 
     // (Duotone: the frame's first perspective projection: Scene)
     if (!IronFirstProjectionSeen && ProjMatrix[11] != 0 && ProjMatrix[15] == 0)
@@ -2625,6 +2622,11 @@ bool GPU3D::IronIsTail(const Polygon* p) noexcept
 
 void GPU3D::VBlank() noexcept
 {
+    if (IronAdded != IronAddedNext)
+    {
+        if (IronAdded) IronAdded->TakeOut(*this);
+        IronAdded = IronAddedNext;
+    }
     if (GeometryEnabled)
     {
         if (RenderingEnabled)
@@ -2727,6 +2729,7 @@ void GPU3D::VBlank() noexcept
 
 void GPU3D::VCount215(GPU& gpu) noexcept
 {
+    if (IronAdded && !IronAdded->Keep(gpu)) RenderFrameIdentical = false;
     CurrentRenderer->RenderFrame(gpu);
 }
 

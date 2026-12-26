@@ -39,15 +39,32 @@ u16 Faded(u16 c, u16 to, int amount)
 }
 }  // namespace
 
-bool BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
+BattleOutfits::BattleOutfits(const u8* rom, u32 length)
 {
-    nds = running;
-    auto* cart = nds->NDSCartSlot.GetCart();
-    const u8* rom = cart ? cart->GetROM() : nullptr;
-    const u32 length = cart ? cart->GetROMLength() : 0;
     sprites.setRom(rom, length);
     outfits.setRom(rom, length);
-    if (!outfits.props()) return false;
+}
+
+void RomBattleOutfits::frame(NDS* nds)
+{
+    auto* cart = nds->NDSCartSlot.GetCart();
+    const u8* now = cart ? cart->GetROM() : nullptr;
+    const u32 nowLength = cart ? cart->GetROMLength() : 0;
+    if (now != rom || nowLength != length)
+    {
+        rom = now;
+        length = nowLength;
+        OutfitDraw outfits;
+        outfits.setRom(rom, length);
+        made = outfits.props() ? std::make_shared<BattleOutfits>(rom, length) : nullptr;
+    }
+    // (another NDS, after a change of console, hasn't it yet)
+    if (nds->GPU.GPU3D.IronAddedNext != made) nds->GPU.GPU3D.IronAddedNext = made;
+}
+
+void BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
+{
+    nds = running;
     if (battleLoaded && !battle)
     {
         GameData::SpriteForms(sprites);
@@ -56,14 +73,13 @@ bool BattleOutfits::frame(NDS* running, bool battleLoaded, u32 ps)
     }
     battle = battleLoaded;
     playerState = ps;
-    return true;
 }
 
 void BattleOutfits::Collect(const GPU3D& gpu3d)
 {
     Quads.clear();
     shown.clear();
-    if (!battle || !outfits.props() || !Room(nds->GPU)) return;
+    if (!battle || !Room(nds->GPU)) return;
     PaletteUsed = 0;
     pictures++;
     for (const BattleSprites::Sprite& sprite : BattleSprites::Read(nds)) dress(gpu3d, sprite);

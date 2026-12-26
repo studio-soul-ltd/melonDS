@@ -573,6 +573,10 @@ if (NOT ANDROID)
     add_executable(duotone-outfitpolygons-tests EXCLUDE_FROM_ALL tests/OutfitPolygonsTests.cpp OutfitPolygons.cpp)
     target_include_directories(duotone-outfitpolygons-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-outfitpolygons-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # ... and what the core makes of them (tests/AddedPolygonsTests.cpp: the core, on a platform without files
+    # or network; the same make target)
+    add_executable(duotone-addedpolygons-tests EXCLUDE_FROM_ALL tests/AddedPolygonsTests.cpp tests/PlatformStubs.cpp)
+    target_link_libraries(duotone-addedpolygons-tests PRIVATE core)
     # the world effects' looks (tests/WorldLooksTests.cpp: WorldLooks.cpp and CloudDays.cpp alone; Duotone: make
     # emulator-worldlooks-test)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)

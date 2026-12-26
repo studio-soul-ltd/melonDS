@@ -13,7 +13,36 @@ namespace melonDS
 bool AddedPolygons::Room(const GPU& gpu)
 {
     const bool pictureBehind = gpu.GPU3D.RenderDispCnt & (1 << 14);   // (it is read from slots 2 and 3)
-    return !gpu.VRAMMap_Texture[TextureSlot] && !pictureBehind;
+    return gpu.GPU3D.GetCurrentRenderer().IronDrawsAdded() && !gpu.VRAMMap_Texture[TextureSlot] && !pictureBehind;
+}
+
+bool AddedPolygons::Keep(GPU& gpu)
+{
+    if (Quads.empty() || Room(gpu)) return true;
+    TakeOut(gpu.GPU3D);
+    return false;
+}
+
+AddedPolygons::Games AddedPolygons::GamesOwn(const GPU3D& gpu3d) const
+{
+    Games games;
+    size_t at = 0;
+    for (size_t i = 0; i < games.List.size(); i++)
+    {
+        Polygon* polygon = gpu3d.RenderPolygonRAM[i];
+        if (Mine(polygon)) continue;
+        if (i < gpu3d.RenderNumPolygons) games.Count++;
+        games.List[at++] = polygon;
+    }
+    return games;
+}
+
+void AddedPolygons::TakeOut(GPU3D& gpu3d)
+{
+    Quads.clear();
+    const Games games = GamesOwn(gpu3d);
+    gpu3d.RenderPolygonRAM = games.List;
+    gpu3d.RenderNumPolygons = games.Count;
 }
 
 void AddedPolygons::Insert(GPU3D& gpu3d)

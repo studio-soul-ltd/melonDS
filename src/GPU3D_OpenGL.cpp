@@ -1364,7 +1364,7 @@ void GLRenderer::RenderFrame(GPU& gpu)
     }
     // Duotone: the pictures of the polygons we add (AddedPolygons.h), in memory the game has none in
     const AddedPolygons* added = gpu.GPU3D.IronAdded.get();
-    if (added && !added->InPicture(gpu)) added = nullptr;
+    if (added && !added->InPicture()) added = nullptr;
     if (added)
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, AddedPolygons::TextureAt / 1024, 1024, (added->TextureUsed + 1023) / 1024,
                         GL_RED_INTEGER, GL_UNSIGNED_BYTE, added->Texture);

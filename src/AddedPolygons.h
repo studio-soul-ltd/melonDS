@@ -10,6 +10,7 @@
 */
 #pragma once
 
+#include <array>
 #include <vector>
 
 #include "GPU3D.h"
@@ -24,6 +25,8 @@ struct AddedQuad
     s32 Color[3] {};            // as Vertex::Color
     s32 Depth = -1;             // the whole quad's place in the depth buffer (-1: from its corners)
     u32 Attr = 0, TexParam = 0, TexPalette = 0;
+    bool WBuffer = false;       // as the game's polygon it goes with: Polygon::WBuffer, Polygon::Viewport
+    u32 Viewport[6] {};
     u32 Before = 0;             // drawn before this one of GPU3D::RenderPolygonRAM's (which has the opaque first)
 };
 
@@ -40,8 +43,15 @@ public:
 
     // Puts Quads into the picture (GPU3D::VBlank).
     void Insert(GPU3D& gpu3d);
-    // Whether the game leaves the texture slot to us.
+    // The picture is drawn now (GPU3D::VCount215), and the game may have put memory of its own in the
+    // texture slot since: then ours are taken out of the picture again (false).
+    bool Keep(GPU& gpu);
+    // Whether the game leaves the texture slot to us, on a renderer that draws ours (not the compute one).
     static bool Room(const GPU& gpu);
+    // The picture's polygons without ours: what the game sent (a save state has these).
+    struct Games { std::array<Polygon*, 2048> List {}; u32 Count = 0; };
+    Games GamesOwn(const GPU3D& gpu3d) const;
+    void TakeOut(GPU3D& gpu3d);
     // Whether `polygon` is one of ours.
     bool Mine(const Polygon* polygon) const { return polygon >= Polygons && polygon < Polygons + MaxQuads; }
 
@@ -50,7 +60,7 @@ public:
     alignas(u64) u8 Palette[PaletteBytes] {};
     u32 TextureUsed = 0, PaletteUsed = 0;       // bytes from each one's start
     // Whether the renderer has to put them in its texture memory for the picture it draws next.
-    bool InPicture(const GPU& gpu) const { return !Quads.empty() && Room(gpu); }
+    bool InPicture() const { return !Quads.empty(); }
 
 private:
     Polygon Polygons[MaxQuads] {};

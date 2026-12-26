@@ -87,6 +87,9 @@ struct Polygon
     // buffer's words 7-8). Not in savestates (their format stays melonDS's): a loaded state's are
     // taken from its stored, clipped vertices, for the one frame before the game draws again.
     s16 TexRect[4];
+    // Duotone: the viewport it was sent with (GPU3D::Viewport), for a polygon of ours that goes with it
+    // (AddedPolygons.h). Not in savestates: a loaded state's is the viewport the state has.
+    u32 Viewport[6];
 
     void DoSavestate(Savestate* file) noexcept;
 };
@@ -161,8 +164,8 @@ private:
     void NextVertexSlot() noexcept;
     void StallPolygonPipeline(s32 delay, s32 nonstalldelay) noexcept;
     void SubmitPolygon() noexcept;
-    void VertexToScreen(Vertex& vertex) const noexcept;
-    void FinishPolygon(Polygon& polygon) const noexcept;
+    static void VertexToScreen(Vertex& vertex, const u32* viewport) noexcept;
+    static void FinishPolygon(Polygon& polygon, bool wbuffer) noexcept;
     void SubmitVertex() noexcept;
     void CalculateLighting() noexcept;
     void BoxTest(const u32* params) noexcept;
@@ -407,11 +410,11 @@ public:
         s32 Position[4][4];             // clip coordinates
         s16 TexCoords[4][2];
     };
-    // Duotone (AddedPolygons.h): polygons of our own in the picture. Set by the frontend, once, when it
-    // has any to add (null: none); kept here as the renderers' thread reads them.
-    std::shared_ptr<AddedPolygons> IronAdded;
+    // Duotone (AddedPolygons.h): polygons of our own in the picture (null: none). The frontend sets
+    // IronAddedNext; it is IronAdded from the next VBlank on, when no renderer's thread draws the old one's.
+    std::shared_ptr<AddedPolygons> IronAdded, IronAddedNext;
     // `quad` as one of the picture's polygons, its (at most 10) vertices in `vertices`; false: out of view.
-    bool IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* vertices) const noexcept;
+    static bool IronBuildPolygon(const AddedQuad& quad, Polygon& polygon, Vertex* vertices) noexcept;
 
     bool IronKeepSent = false;
     std::vector<SentPolygon> IronSent;
@@ -475,6 +478,8 @@ public:
     virtual void VCount144(GPU& gpu) {};
     virtual void Stop(const GPU& gpu) {}
     virtual void RenderFrame(GPU& gpu) = 0;
+    // Duotone: whether it draws polygons of ours, with their pictures (AddedPolygons.h).
+    virtual bool IronDrawsAdded() const { return false; }
     virtual void RestartFrame(GPU& gpu) {};
     virtual u32* GetLine(int line) = 0;
     virtual void Blit(const GPU& gpu) {};

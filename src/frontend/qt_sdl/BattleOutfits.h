@@ -5,8 +5,8 @@
     (Wardrobe.h, OutfitDraw.h) as polygons in that same picture (OutfitPolygons.h). A foe's or a
     partner's Pokemon isn't in our wardrobe: it is shown undressed.
 
-    The shell has one, which the 3D engine gets only when the ROM has outfits: a player build has none,
-    and nothing here runs. Emulator thread.
+    There is one only while the ROM has outfits (RomBattleOutfits): a player build has none. Emulator
+    thread.
 */
 #ifndef BATTLEOUTFITS_H
 #define BATTLEOUTFITS_H
@@ -14,6 +14,7 @@
 #include <QJsonArray>
 #include <array>
 #include <map>
+#include <memory>
 #include <optional>
 
 #include "AddedPolygons.h"
@@ -27,9 +28,9 @@ namespace melonDS { class NDS; }
 class BattleOutfits : public melonDS::AddedPolygons
 {
 public:
-    // Every frame, before the game runs; whether the ROM has outfits, so that the 3D engine is to have
-    // this (GPU3D::IronAdded). playerState: RouteDex::playerState.
-    bool frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState);
+    BattleOutfits(const melonDS::u8* rom, melonDS::u32 length);
+    // Every frame, before the game runs. playerState: RouteDex::playerState.
+    void frame(melonDS::NDS* nds, bool battleLoaded, melonDS::u32 playerState);
 
     void Collect(const melonDS::GPU3D& gpu3d) override;
 
@@ -64,6 +65,20 @@ private:
     std::map<melonDS::u32, melonDS::u32> trainers;      // by PID, this battle's
     melonDS::u32 pictures = 0;      // the game's pictures so far (Kept::used)
     std::vector<Shown> shown;
+};
+
+// The shell's: the running ROM's BattleOutfits, which the 3D engine has too; none for a ROM without outfits.
+class RomBattleOutfits
+{
+public:
+    // Every frame, before the game runs: the ROM may be another one.
+    void frame(melonDS::NDS* nds);
+    BattleOutfits* get() const { return made.get(); }
+
+private:
+    const melonDS::u8* rom = nullptr;
+    melonDS::u32 length = 0;
+    std::shared_ptr<BattleOutfits> made;
 };
 
 #endif
