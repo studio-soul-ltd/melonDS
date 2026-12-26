@@ -46,6 +46,7 @@ using namespace MenuStyle;
 using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
 std::function<void(int, int, int)> MenuOptionsBridge::change;
+bool MenuOptionsBridge::followers = false;
 
 namespace
 {
@@ -187,6 +188,10 @@ public:
                   "Skip the title: a saved game starts on the map, with no logos, title or menu.", OldGame, 0, cfg.GetBool("Duotone.SkipTitle"));
             game("save_before_ir", "Save before connecting", "game option (\"Save before IR\")",
                  "Save before connecting: the game saves before the C-Gear's infrared link starts.", OptSaveBeforeIR, {"Save", "Don't"}, {1, 0});
+            if (MenuOptionsBridge::followers)   // (the save's own: a play bit, AppShell::applySetting)
+                onOff("follower", "Follower", "Duotone · your first Pokémon walks with you",
+                      "Follower: the first Pokémon of your party walks behind you. Face it and press A, or tap it, to see how it feels.",
+                      OldGame, SettingsPage::GameFollowerRow, !(settings & NewGameSetup::FollowerOff));
             onOff("sprite_credits", "Hold a sprite to see its artists", "Duotone",
                   "Hold a Pokémon's sprite (summary, battle) for a card with the people who made it.", OldGame, 4, cfg.GetBool("Duotone.SpriteCredits"));
             {

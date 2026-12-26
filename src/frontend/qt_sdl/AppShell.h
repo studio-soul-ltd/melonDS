@@ -53,6 +53,7 @@
 #include "VsPrompt.h"
 #include "PocketCard.h"
 #include "RunCard.h"
+#include "FollowerCard.h"
 #include "RiftLink.h"
 #include "RunLink.h"
 #include "CoopWait.h"
@@ -664,6 +665,7 @@ private:
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
     RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
+    FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     IronWorld world;                                 // the light and weather on the game's map (IronWorld.h)
@@ -690,6 +692,7 @@ private:
         &battle,              // 7  the battle panel (with its level-up card)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
         &textBox,             // 8  the game's text windows
+        &follower,            // 8a the follower Pokemon's portrait beside the text box; a tap on it
         &routeDexScreen,      // 9  the route Pokedex: the old NEW toast, Select + L
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
@@ -726,7 +729,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower};
 };
 
 #endif

@@ -14,6 +14,9 @@ namespace MenuOptionsBridge
 // One of the old Settings page's rows changed as that page does (tab 0 Audio, 1 Video, 2 Game,
 // 3 Controls, 4 More; dir -1 / +1). Set by AppShell; called with its mutex held.
 extern std::function<void(int tab, int row, int dir)> change;
+// This game has follower Pokemon (FollowerCard::known): the page has their switch. Set by AppShell each
+// frame, read by the page, both with its mutex held.
+extern bool followers;
 }
 
 // X -> Options (and the X menu's Duotone "Settings") opens our Options screen (else the game's)
