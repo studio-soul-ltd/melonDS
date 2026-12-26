@@ -1776,7 +1776,7 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             req->reply.set_value(answer({}));
         }
         // tests: the follower Pokemon runs off now, to a find if it has one (FollowerLink::comeNow), and the player is there at once:
-        // {"only": true} = it only runs off (Duotone's docs/FOLLOWERS_PLAN.md "Built: the finds"). What came of it: state.follower
+        // {"only": true} = it only runs off (Duotone's docs/FOLLOWERS_PLAN.md "Built: the finds"). What came of it: state.follower_finds
         else if (cmd == "follower_find")
         {
             inst->appShell.followerFind(c["only"].toBool());

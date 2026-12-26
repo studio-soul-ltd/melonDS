@@ -3,7 +3,7 @@
     docs/FOLLOWERS_PLAN.md "Built: the finds"; the game's side is Duotone's src/code/follower/finds.cpp.
 
     The game keeps the finds (record 8 of its save block, FollowerRecord) and gives them to the player; the engine owns
-    the rules (duo_follower_next); the app knows the date and carries. One per game (AppShell::follower), stepped every
+    the rules (duo_follower_next); the app knows the date and carries. One per game (AppShell::followerFinds), stepped every
     emulated frame: finds the game's IRONFIND mailbox (Duotone's src/mailboxes/IRONFIND.json; a build without
     followers has none, and then nothing here does anything) and writes what the rules say now into its `answer`. It
     remembers nothing of the game, so another game or a save state loaded needs no forgetting.
@@ -38,7 +38,7 @@ public:
     // at once. `only` = it only runs off: the rest is for the game's own movement.
     void comeNow(bool only) { now = only ? Now::RunsOff : Now::Collected; }
 
-    // control port: state.follower {found, today, dungeon, run, out, wanted, slot, pending, reached, outcome, last {item, count, state},
+    // control port: state.follower_finds {found, today, dungeon, run, out, wanted, slot, pending, reached, outcome, last {item, count, state},
     // walked_outside, walked_dungeon (seconds), outings, day, day_find, finds_run, run_finds}
     QJsonObject state() const;
 
