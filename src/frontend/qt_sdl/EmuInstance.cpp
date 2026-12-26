@@ -170,7 +170,7 @@ EmuInstance::~EmuInstance()
     {
         saveRTCData();
         IronEngine::Forget(nds);
-        cartLease.end();   // (the cart goes with the console)
+        cartGoes();   // (the cart goes with the console)
         delete nds;
     }
 }
@@ -1266,13 +1266,19 @@ void EmuInstance::setDateTime()
                          time.time().hour(), time.time().minute(), time.time().second());
 }
 
+void EmuInstance::cartGoes()
+{
+    cartLease.end();
+    ironMusic.cartGoes();
+}
+
 bool EmuInstance::updateConsole() noexcept
 {
     // update the console type
     consoleType = globalCfg.GetInt("Emu.ConsoleType");
     // the cart's loaders let go first: a kept cart is taken out below, and any early return (a BIOS,
     // the firmware, the DSi's NAND or SD failing) destroys it (re-review R1)
-    cartLease.end();
+    cartGoes();
 
     // Let's get the cart we want to use;
     // if we want to keep the cart, we'll eject it from the existing console first.
@@ -2060,7 +2066,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     {
         if (emuIsActive())
         {
-            cartLease.end();   // (the old cart goes)
+            cartGoes();   // (the old cart goes)
             nds->SetNDSCart(std::move(cart));
             loadCheats();
         }
@@ -2084,7 +2090,7 @@ void EmuInstance::ejectCart()
 
     if (emuIsActive())
     {
-        cartLease.end();   // (the cart goes)
+        cartGoes();   // (the cart goes)
         nds->EjectCart();
         unloadCheats();
     }
