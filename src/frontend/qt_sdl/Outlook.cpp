@@ -78,7 +78,12 @@ void OutlookView::draw(Outlook::Ask& to)
         for (int a = 0; a < 3; a++) view->Axes[a][i] = camera.axes[a][i];
     }
     for (int i = 0; i < 2; i++) { view->Scale[i] = camera.scale[i]; view->Range[i] = camera.range[i]; }
-    for (int k = 0; k < 3; k++) std::copy(camera.blown[k], camera.blown[k] + 4, view->Blown[k]);
+    for (int k = 0; k < 4; k++)
+    {
+        std::copy(camera.blown[k], camera.blown[k] + 4, view->Blown[k]);
+        std::copy(camera.tints[k], camera.tints[k] + 3, view->Tints[k]);
+    }
+    view->Plenty = camera.plenty;
     to.put(std::move(view));
     Log(LogLevel::Info, "Outlook: zone %d looks out on zone %d (read %lld ms, context %lld ms, drawn %lld ms)\n", zone, camera.zone,
         (long long)read, (long long)(ready - read), (long long)(clock.elapsed() - ready));

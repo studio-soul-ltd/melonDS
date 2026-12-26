@@ -57,10 +57,10 @@ bool Drift::turnTo(const std::vector<Door>& doors, float seconds)
 {
     if (windward >= int(doors.size())) windward = -1;
     if (windward < 0) windward = int(dice(0, float(doors.size()) - 0.001f));
-    if (doors[windward].blown) return true;
+    if (doors[windward].outside) return true;
     waited += seconds;
     if (waited < Doubt) return false;
-    for (size_t i = 0; i < doors.size(); i++) if (doors[i].blown) { windward = int(i); return true; }
+    for (size_t i = 0; i < doors.size(); i++) if (doors[i].outside) { windward = int(i); return true; }
     return false;
 }
 
@@ -102,8 +102,10 @@ void Drift::gust(float seconds, const Door& d)
 void Drift::bring(const Door& d)
 {
     // which kind, by how much of it there is outside
-    const float share[] = {d.blown[0][3], d.blown[1][3] * 8, d.blown[2][3] * 3, 0.15f};
-    float at = dice(0, share[0] + share[1] + share[2] + share[3]);
+    const View& outside = *d.outside;
+    const float snowy = outside.Blown[View::Snow][3];
+    const float share[] = {outside.Blown[View::Leaves][3], outside.Blown[View::Petals][3] * 8, outside.Blown[View::Sand][3] * 3, snowy, 0.15f};
+    float at = dice(0, share[0] + share[1] + share[2] + share[3] + (snowy > 0 ? 0 : share[4]));
     int kind = 0;
     while (kind < Piece::Dust && at >= share[kind]) at -= share[kind++];
     const bool grain = Grain(kind);
@@ -113,7 +115,7 @@ void Drift::bring(const Door& d)
     l.path = pathOf(d, dice(-1, 1), dice(-30, 30), grain ? dice(4, 22) : dice(9, std::min(d.high * 0.7f, 40.0f)));
     l.lands = dice(0, 1) < (grain ? GrainsLand : LeavesLand);
     l.landing = -dice(LandNear, LandFar);
-    l.lies = grain ? dice(0.8f, 1.6f) : dice(2.5f, 6);
+    l.lies = grain ? dice(0.8f, 1.6f) : dice(2.5f, 5);
     l.in = -dice(OutLeast, OutMost);
     l.side = l.path.aim + l.path.slant * l.in + sways(l.in);
     l.up = l.path.height;
@@ -121,8 +123,11 @@ void Drift::bring(const Door& d)
     l.turn = dice(0, Round);
     l.seed = dice(0, Round);
     l.strength = kind == Piece::Dust ? 0.6f : 1;
-    const float bright = dice(0.85f, 1.15f);
-    for (int i = 0; i < 3; i++) l.colour[i] = kind == Piece::Dust ? 0.86f : std::min(d.blown[kind][i] * bright, 1.0f);
+    // (the more snow, the larger its flakes)
+    if (kind == Piece::Snow) l.turn = 1 + std::floor(dice(0, 0.8f + 2.2f * snowy));
+    const float dust[3] = {0.86f, 0.86f, 0.86f}, bright = kind == Piece::Snow || kind == Piece::Dust ? 1 : dice(0.88f, 1.12f);
+    const float* colour = kind == Piece::Dust ? dust : kind == Piece::Leaf ? outside.Tints[int(dice(0, 3.99f))] : outside.Blown[kind];
+    for (int i = 0; i < 3; i++) l.colour[i] = std::min(colour[i] * bright, 1.0f);
     loose.push_back(l);
 }
 
@@ -170,8 +175,8 @@ bool Drift::fly(Loose& l, const Door& d, float seconds, float gusts) const
     if (l.lands) l.in = std::min(l.in, -LandNear * 0.5f);
     l.side = beside(d, l.in, l.side + l.fast[1] * seconds);
     l.up = std::max(l.up + l.fast[2] * seconds, 0.4f);
-    l.turn += seconds * (down ? l.fast[0] * 0.08f : 2 + 6 * wind) * (l.seed > Round / 2 ? 1 : -1);
-    return l.lain < l.lies + Goes && l.in < d.through + (d.end == Door::View ? Past : d.end == Door::Open ? Fades : 0) && l.age < Oldest;
+    if (l.kind != Piece::Snow) l.turn += seconds * (down ? l.fast[0] * 0.08f : 2 + 6 * wind) * (l.seed > Round / 2 ? 1 : -1);
+    return l.lain < l.lies + Goes && l.in < d.through + (d.end == Door::Seen ? Past : d.end == Door::Open ? Fades : 0) && l.age < Oldest;
 }
 
 void Drift::step(float seconds, const Door& d, const Amount& amount)
@@ -183,7 +188,7 @@ void Drift::step(float seconds, const Door& d, const Amount& amount)
         t.age += seconds;
         t.in += LineFast * flows(t.in - t.length / 2, amount.gusts) * seconds;
     }
-    const float last = d.through + (d.end == Door::View ? Past : 0);
+    const float last = d.through + (d.end == Door::Seen ? Past : 0);
     threads.erase(std::remove_if(threads.begin(), threads.end(), [&](const Thread& t) { return t.in - t.length > last; }), threads.end());
 
     const float blowing = blows(-OutMost) * amount.gusts, air = seconds * flows(-OutMost, amount.gusts);
@@ -220,18 +225,20 @@ void Drift::show(const Door& d)
         to[2] = d.at[2] + d.into[1] * in + d.along[1] * side;
     };
     // (at a wall they are gone when they get there, past an open end soon after it)
-    const float gone = d.through + (d.end == Door::View ? Past : d.end == Door::Open ? Fades : 0);
+    const float gone = d.through + (d.end == Door::Seen ? Past : d.end == Door::Open ? Fades : 0);
     for (const Loose& l : loose)
     {
         Piece p;
         p.Kind = l.kind;
-        p.Outside = l.in < 0 || (d.end == Door::View && l.in > d.through);
+        p.Outside = l.in < 0 || (d.end == Door::Seen && l.in > d.through);
         place(l.in, l.side, l.up, p.At);
         std::copy(l.colour, l.colour + 3, p.Colour);
         p.Strength = l.strength * std::min(l.age / 0.6f, 1.0f) * (1 - Smooth((l.lain - l.lies) / Goes)) * (1 - Smooth((l.in - gone + Fades) / Fades));
         p.Turn = l.turn;
         shownPieces.push_back(p);
     }
+    // (snow shows the wind: stronger lines, the more there is)
+    const float clear = 1 + 0.3f * d.outside->Blown[View::Snow][3];
     for (const Thread& t : threads)
     {
         Line p;
@@ -243,12 +250,12 @@ void Drift::show(const Door& d)
         p.Across[2] = d.along[1] * SwayWide;
         p.Phase = std::fmod(Round * (t.in / SwayLong - clock * SwayTurns), Round);
         p.Waves = -Round * t.length / SwayLong;
-        p.Strength = Smooth(t.age / LineComes) * (1 - Smooth((tail - gone + 2 * Tile) / (2 * Tile)));
+        p.Strength = clear * Smooth(t.age / LineComes) * (1 - Smooth((tail - gone + 2 * Tile) / (2 * Tile)));
         p.Thick = t.thick;
         p.Curl = t.curl;
         p.Door = std::clamp(t.in / t.length, 0.0f, 1.0f);
         p.End = std::clamp((t.in - d.through) / t.length, 0.0f, 1.0f);
-        p.View = d.end == Door::View;
+        p.View = d.end == Door::Seen;
         shownLines.push_back(p);
     }
 }

@@ -219,7 +219,7 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
     {
         if (w.light < 0) continue;
         const RoomLights::Light& l = room.lights[w.light];
-        const auto view = w.ask ? w.ask->view() : nullptr;      // (the room holds it: `blown` stays good)
+        const auto view = w.ask ? w.ask->view() : nullptr;      // (the room holds it: it stays good)
         const float x = l.at[0] + l.along[0] * l.wide / 2, z = l.at[2] + l.along[2] * l.wide / 2;
         const bool across = l.along[0] != 0;        // (its wall runs east; else south)
         Drift::Door d {{x, l.floor, z}, {l.into[0], l.into[2]}, {l.along[0], l.along[2]}, l.posts, l.high,
@@ -232,9 +232,9 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
             if (!o.beyond || o.into[0] * l.into[0] + o.into[2] * l.into[2] > -0.9f) continue;
             d.through = deep(o.at[0], o.at[2]);
             const auto seen = [&](const Way& other) { return other.light >= 0 && &room.lights[other.light] == &o && other.ask && other.ask->view(); };
-            d.end = std::any_of(ways.begin(), ways.end(), seen) ? Drift::Door::View : Drift::Door::Open;
+            d.end = std::any_of(ways.begin(), ways.end(), seen) ? Drift::Door::Seen : Drift::Door::Open;
         }
-        d.blown = view ? view->Blown : nullptr;
+        d.outside = view.get();
         doors.push_back(d);
     }
     drift.run(seconds, doors, {Get(shown, "wind", "many"), Get(shown, "wind", "lines"), Get(shown, "wind", "gusts")});

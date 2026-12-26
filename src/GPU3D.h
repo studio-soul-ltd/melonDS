@@ -494,19 +494,22 @@ struct WorldLook
         std::vector<u8> Picture;
         float Eye[3] {}, Axes[3][3] {};     // the camera it was drawn with: its right, up and back
         float Scale[2] {}, Range[2] {};
-        float Blown[3][4] {};               // what lies loose there: leaves, petals, sand: red, green, blue, how much of the ground has it
+        enum { Leaves, Petals, Sand, Snow };
+        float Blown[4][4] {};               // what the wind has with it from there this season: red, green, blue, how much of it there is
+        float Tints[4][3] {};               // the colours of the leaves
+        float Plenty = 1;                   // how much there is in the air, times
     };
     static constexpr int MaxViews = 2;
     std::shared_ptr<const View> Views[MaxViews];
     // Small things in a room's air and on its floor (the frontend's Drift.h).
     struct Piece
     {
-        enum { Leaf, Petal, Sand, Dust };
+        enum { Leaf, Petal, Sand, Snow, Dust };
         int Kind = Dust;
         float At[3] {};                     // where it is, world units
         float Colour[3] {};
         float Strength = 1;                 // how much of it there is to see, 0..1
-        float Turn = 0;                     // how it lies, radians
+        float Turn = 0;                     // how it lies, radians; a flake of snow: how large it is, 1..3
         bool Outside = false;               // before a way out: seen only through it, in the place behind (Views)
     };
     static constexpr int MaxPieces = 56;

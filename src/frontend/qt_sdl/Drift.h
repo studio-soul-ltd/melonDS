@@ -1,7 +1,7 @@
 /*
     Duotone: the wind through a room that is open to the outside (GPL-3.0, same as melonDS). It comes in by one door
     and leaves at the room's other end, all the time, and every few seconds a gust rolls through in it. It has with it what
-    lies loose at the place it comes from (WorldLook::View::Blown: leaves, petals, sand; plain dust elsewhere): most of
+    lies loose at the place it comes from this season (WorldLook::View::Blown: leaves, petals, sand, snow; else plain dust): most of
     that flies through the whole room and out again, some comes down outside before the door, lies there and is gone. The wind
     itself is seen as pale lines, thick and thin. All of it goes by the same wind: as fast (`flows`), and
     swaying together (`sways`).
@@ -23,19 +23,20 @@ class Drift
 public:
     using Piece = melonDS::WorldLook::Piece;
     using Line = melonDS::WorldLook::WindLine;
+    using View = melonDS::WorldLook::View;
     // A way out: the middle of its foot, the way in and along it (east, south), how wide it is between its posts and how
     // high, how far to either side of its middle the room goes (along it), how far it is to the room's other end and what
-    // is there, and what lies loose outside it (null: not known yet, no wind comes from there).
+    // is there, and the place outside it (null: not known yet, no wind comes from there).
     struct Door
     {
-        enum End { Wall, Open, View };          // (Open: another way out, but nothing is seen behind it)
+        enum End { Wall, Open, Seen };          // (Open: another way out, but nothing is seen behind it)
         std::array<float, 3> at {};
         std::array<float, 2> into {}, along {};
         float wide = 0, high = 0;
         std::array<float, 2> room {-1e5f, 1e5f};
         float through = 0;
         End end = Wall;
-        const float (*blown)[4] = nullptr;      // leaves, petals, sand: red, green, blue, share
+        const View* outside = nullptr;
     };
     // How much of it there is: the pieces and the lines, times (0: none), and how strong the gusts are, times.
     struct Amount { float many = 0, lines = 0, gusts = 1; };
@@ -59,7 +60,7 @@ private:
         float in, side, up;                     // where: into the room (< 0: still outside), along the door, over the floor
         float fast[3];                          // ... and how fast
         float colour[3], strength;
-        float age, lain, turn, seed;
+        float age, lain, turn, seed;            // (a flake's `turn`: how large it is)
     };
     struct Thread { Path path; float in, length, thick, age, tilt; bool curl; };     // (`in`: its head)
 
