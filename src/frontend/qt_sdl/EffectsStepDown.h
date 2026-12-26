@@ -33,7 +33,8 @@ public:
     static WorldLooks::Strength Now(Config::Table& cfg);
     // ... and each piece's, whose own settings (WorldLooks::Piece) are only kept while the whole is off.
     static WorldLooks::Strengths AllNow(Config::Table& cfg);
-    // A piece's setting: WorldLooks::Same or a strength; and whether it can do anything now.
+    // A piece's setting: WorldLooks::Same or a strength; and whether it can do anything now (not without OpenGL, nor
+    // with World effects off).
     static int Choice(Config::Table& cfg, WorldLooks::Piece piece);
     static bool Matters(Config::Table& cfg);
     static void ChoosePiece(Config::Table& cfg, WorldLooks::Piece piece, int choice);

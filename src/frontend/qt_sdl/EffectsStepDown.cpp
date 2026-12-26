@@ -42,7 +42,7 @@ Strengths EffectsStepDown::AllNow(Config::Table& cfg)
 
 bool EffectsStepDown::Matters(Config::Table& cfg)
 {
-    return Now(cfg) != Off;
+    return cfg.GetInt("3D.Renderer") != 0 && Now(cfg) != Off;
 }
 
 void EffectsStepDown::choose(Config::Table& cfg, Strength s)

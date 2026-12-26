@@ -184,7 +184,10 @@ void pieces()
     EffectsStepDown::ChoosePiece(g_cfg, PeopleShadows, Strong);
     EffectsStepDown::ChoosePiece(g_cfg, RoomMood, Off);
     check(EffectsStepDown::AllNow(g_cfg) == Strengths {Strong, Subtle, Strong, Off}, "each its own setting");
-    check(EffectsStepDown::Matters(g_cfg), "... and each can do something");
+    g_cfg.SetInt("3D.Renderer", 0);
+    check(!EffectsStepDown::Matters(g_cfg), "the software renderer: no piece can do anything");
+    g_cfg.SetInt("3D.Renderer", 1);
+    check(EffectsStepDown::Matters(g_cfg), "... with OpenGL each can");
 
     player(NotChosen);
     App a;
