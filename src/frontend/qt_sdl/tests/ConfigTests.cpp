@@ -478,6 +478,7 @@ static void NewFileHasTheDefaultKeys()
     Check(Key("Keyboard.HK_FastForward") == int(Qt::Key_Tab), "a new file: fast forward held on Tab");
     Check(Key("Keyboard.HK_FastForwardToggle") == int(Qt::Key_Space), "a new file: fast forward switched on Space");
     Check(Key("Keyboard.HK_FullscreenToggle") == int(Qt::Key_F12) && Key("Keyboard.HK_Pause") == -1, "a new file: full screen on F12, no key for Pause");
+    Check(Key("Keyboard.HK_SwapScreens") == KeyBindings::ControlKey() && Key("Keyboard.HK_AffixNumbers") == int(Qt::Key_Shift), "a new file: the touch screen on Ctrl, the affix numbers on Shift");
     Check(Key("Joystick.A") != -1 && Key("Joystick.HK_FastForward") != -1, "a new file: the controller too");
     Config::Save();
     Config::Load(FirstStart);
@@ -526,6 +527,30 @@ static void ClearedKeysStayCleared()
     Check(left == 0, "keys the player took off all stay off after a restart: " + std::to_string(left) + " came back");
 }
 
+// The touch screen's old default, Shift, becomes Ctrl once; the affix numbers get Shift
+static void TouchKeyMovesOnce()
+{
+    const int shift = int(Qt::Key_Shift), ctrl = KeyBindings::ControlKey();
+    auto old = [&](int touch, int b) {   // (an app from before: no line for the affix numbers, no TouchKeyMoved)
+        Write("melonDS.toml", QByteArray("[Test]\nVolume = 42\n\n[Duotone]\nKeyDefaultsDone = true\n\n[Instance0.Keyboard]\nA = 74\nB = ")
+                                  + QByteArray::number(b) + "\nHK_SwapScreens = " + QByteArray::number(touch) + "\n");
+        Config::Load(FirstStart);
+    };
+    old(shift, 'K');
+    Check(Key("Keyboard.HK_SwapScreens") == ctrl && Key("Keyboard.HK_AffixNumbers") == shift, "the touch screen goes to Ctrl, the affix numbers get Shift");
+    Config::GetLocalTable(0).SetInt("Keyboard.HK_SwapScreens", shift);
+    Config::GetLocalTable(0).SetInt("Keyboard.HK_AffixNumbers", -1);
+    Config::Save();
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.HK_SwapScreens") == shift && Key("Keyboard.HK_AffixNumbers") == -1, "put back on Shift, it stays there");
+    old(shift, ctrl);
+    Check(Key("Keyboard.HK_SwapScreens") == shift && Key("Keyboard.B") == ctrl && Key("Keyboard.HK_AffixNumbers") == -1, "Ctrl is B's: nothing moves");
+    old('V', 'K');
+    Check(Key("Keyboard.HK_SwapScreens") == 'V' && Key("Keyboard.HK_AffixNumbers") == shift, "a key of the player's own stays");
+    old(shift, shift);
+    Check(Key("Keyboard.HK_SwapScreens") == ctrl && Key("Keyboard.B") == shift && Key("Keyboard.HK_AffixNumbers") == -1, "B keeps Shift, the affix numbers get none");
+}
+
 static void Run(void (*test)())
 {
     QTemporaryDir folder;
@@ -539,7 +564,7 @@ int main()
     for (auto test : {FirstStartTakesTheGivenSettings, GoodFileLoads, UnusableFileGivesTheLastGoodSettings,
                       UnusableFileWithoutALastGoodOne, NextTryKeepsTheMovedFile, DeletedFileStartsAfresh, OldIniLoads,
                       ReadOnlyWritesNothing, MissingDefaultsStopNoSave,
-                      NewFileHasTheDefaultKeys, NeverSetFileGetsTheDefaultKeys, PlayersKeysStay, ClearedKeysStayCleared,
+                      NewFileHasTheDefaultKeys, NeverSetFileGetsTheDefaultKeys, PlayersKeysStay, TouchKeyMovesOnce, ClearedKeysStayCleared,
 #ifdef _WIN32
                       HeldFileIsSaved, HeldTooLongIsLeftAlone,
 #else

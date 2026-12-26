@@ -7,6 +7,9 @@
       - names of keys and buttons, by layout and a controller's own numbers;
       - a new binding: free, on another action (swap, take, refused where the menus need it), a
         D-pad direction's stick kept, clearing;
+      - the touch screen's key moved from Shift to Ctrl once, on each system, and when it isn't;
+      - the keyboard (KeyboardInput.h): Shift or Ctrl held changes no other key, Ctrl alone acts when
+        it is let go and not with another key or a click, the right-hand ones, nothing left held;
       - hearing a controller: what began it isn't heard, a trigger, a stick, the walking stick never,
         nothing played until it is let go.
 
@@ -23,6 +26,7 @@
 #include <Qt>
 
 #include "KeyBindings.h"
+#include "KeyboardInput.h"
 
 using namespace KeyBindings;
 
@@ -45,7 +49,9 @@ void same(const QString& got, const char* want, const std::string& what)
 
 constexpr int A = 0, B = 1, Select = 2, Start = 3, Left = 5, Up = 6, L = 9;
 constexpr int Hold = Buttons + HK_FastForward, Toggle = Buttons + HK_FastForwardToggle, Pause = Buttons + HK_Pause,
-              RouteDex = Buttons + HK_RouteDex, Report = Buttons + HK_DebugReport;
+              RouteDex = Buttons + HK_RouteDex, Report = Buttons + HK_DebugReport,
+              Touch = Buttons + HK_SwapScreens, Numbers = Buttons + HK_AffixNumbers;
+constexpr System Systems[] = {System::Mac, System::Windows, System::Linux};
 constexpr int UpBoth = ByLayout | Axis | 1 << 24 | 1 << 20 | 11;   // D-pad up / left stick up
 
 void defaults()
@@ -58,6 +64,16 @@ void defaults()
     same(KeyName(d.at(Keyboard, Toggle)), "Space", "fast forward (on / off)");
     same(KeyName(d.at(Keyboard, Buttons + HK_FullscreenToggle)), "F12", "full screen");
     check(d.at(Keyboard, Pause) == None, "Pause has no key");
+    check(d.at(Keyboard, Touch) == ControlKey(), "the touch screen is on this computer's Ctrl");
+    same(KeyName(ControlKey(System::Mac), System::Mac), "Control", "the touch screen on a Mac");
+    same(KeyName(ControlKey(System::Windows), System::Windows), "Ctrl", "... on Windows");
+    same(KeyName(ControlKey(System::Linux), System::Linux), "Ctrl", "... on Linux");
+    same(KeyName(Qt::Key_Control, System::Mac), "Command", "Qt's Control on a Mac is Command");
+    for (System s : Systems) same(KeyName(d.at(Keyboard, Numbers), s), "Shift", "the affix numbers");
+    same(PadName(d.at(Controller, Touch), PadStyle::Xbox), "Right stick press", "the touch screen on a controller");
+    same(PadName(d.at(Controller, Numbers), PadStyle::Xbox), "Left stick press", "the affix numbers on a controller");
+    check(IsHeld(HK_AffixNumbers) && IsHeld(HK_FastForward) && !IsHeld(HK_SwapScreens) && !IsHeld(HK_FastForwardToggle), "what is held");
+    check(!IsPage(HK_AffixNumbers) && IsPage(HK_RouteDex) && IsPage(HK_DebugReport) && !IsPage(HK_GuitarGripBlue), "what opens a page");
     same(PadName(d.at(Controller, Hold), PadStyle::PlayStation), "R2", "fast forward (hold) on a controller");
     same(PadName(d.at(Controller, Toggle), PadStyle::Nintendo), "ZL", "fast forward (on / off) on a controller");
     check(d.at(Controller, Up) == UpBoth, "Up is the D-pad and the left stick");
@@ -97,10 +113,11 @@ void unset()
     // the player's own from before: A on Z, the rest -1; the pages had no lines
     Stored own = all(None);
     own[A] = Qt::Key_Z;
-    for (int i = FirstPage; i < Actions; i++) own[i].reset();
+    for (int i = Buttons + HK_RouteDex; i < Actions; i++) own[i].reset();
     FillUnset(own, Keyboard, true, true);
     check(own[A] == int(Qt::Key_Z) && own[B] == None && own[Toggle] == None, "a player's own bindings stay as they are, unbound ones too");
     check(own[RouteDex] == int(Qt::Key_P) && own[Report] == int(Qt::Key_F11), "the pages' letters go on working");
+    check(own[Numbers] == int(Qt::Key_Shift), "the affix numbers, new, get their key");
     // Playwright's file: Pause on P, where P always opened the route Pokedex
     Stored lead = own;
     lead[Pause] = Qt::Key_P;
@@ -120,6 +137,162 @@ void unset()
     Stored phone;
     FillUnset(phone, Keyboard, true, false);
     check(phone[A] == None && phone[RouteDex] == int(Qt::Key_P), "a phone: no DS buttons on keys, the pages' letters as before");
+    check(phone[Numbers] == None && phone[Touch] == None, "... and no Shift or Ctrl");
+}
+
+// A file from before the affix numbers: the touch screen on its old default
+void movedOnce()
+{
+    for (System s : Systems)
+    {
+        auto file = [&] {   // (what an app before this one saved: every line but the new one)
+            Stored f;
+            for (int i = 0; i < Actions; i++) f[i] = Bindings::Defaults().at(Keyboard, i);
+            f[Touch] = int(Qt::Key_Shift);
+            f[Numbers].reset();
+            return f;
+        };
+        auto after = [&](Stored f) { MoveTouchKey(f, s); FillUnset(f, Keyboard, false, true); return f; };
+        Stored f = after(file());
+        check(f[Touch] == ControlKey(s) && f[Numbers] == int(Qt::Key_Shift), "Shift becomes Ctrl, the affix numbers get Shift");
+        Stored was = f;
+        f[Touch] = was[Touch] = int(Qt::Key_Shift);
+        f[Numbers] = was[Numbers] = None;
+        FillUnset(f, Keyboard, false, true);
+        check(f == was, "put back on Shift later (no second move), it stays");
+
+        f = file();
+        f[B] = ControlKey(s);
+        f = after(f);
+        check(f[Touch] == int(Qt::Key_Shift) && f[B] == ControlKey(s) && f[Numbers] == None, "Ctrl is B's: the touch screen keeps Shift, the numbers get none");
+        f = file();
+        f[Touch] = int(Qt::Key_V);
+        f = after(f);
+        check(f[Touch] == int(Qt::Key_V) && f[Numbers] == int(Qt::Key_Shift), "a key of the player's own stays");
+        f = file();
+        f[Touch] = None;
+        check(after(f)[Touch] == None, "none stays none");
+        f = file();
+        f[Touch] = int(Qt::Key_Shift) | Right;
+        f = after(f);
+        check(f[Touch] == (int(Qt::Key_Shift) | Right) && f[Numbers] == int(Qt::Key_Shift), "the right Shift was chosen: it stays, the left one is the numbers'");
+        f = file();
+        f[B] = int(Qt::Key_Shift);
+        f[Touch] = int(Qt::Key_V);
+        f = after(f);
+        check(f[B] == int(Qt::Key_Shift) && f[Numbers] == None, "Shift is B's: the numbers get none");
+        f = file();
+        f[B] = int(Qt::Key_Shift);
+        f = after(f);
+        check(f[B] == int(Qt::Key_Shift) && f[Touch] == ControlKey(s) && f[Numbers] == None, "Shift was both's: B keeps it");
+        f = file();
+        f[B] = ControlKey(s) | Right;
+        check(after(f)[Touch] == ControlKey(s), "the right Ctrl is another key");
+    }
+    Stored fresh;
+    MoveTouchKey(fresh);
+    check(fresh == Stored(), "a new file: nothing to move");
+}
+
+void keyboard()
+{
+    using Key = KeyboardInput::Key;
+    const int shift = Qt::ShiftModifier, alt = Qt::AltModifier, numpad = Qt::KeypadModifier;
+    auto bit = [](int action) { return 1u << (action < Buttons ? action : action - Buttons); };
+    for (System s : Systems)
+    {
+        Codes keys = Bindings::Defaults().codes[Keyboard];
+        keys[Touch] = ControlKey(s);
+        const int ctrl = ControlHeld(s);
+        const Key Shift{Qt::Key_Shift, shift}, Ctrl{ControlKey(s), ctrl}, ShiftUp{Qt::Key_Shift}, CtrlUp{ControlKey(s)};
+        KeyboardInput k(s);
+        auto press = [&](const Key& key) { k.heard(key); k.press(keys, key); };
+        auto tap = [&](const Key& down, const Key& up) { press(down); return k.release(keys, up); };
+
+        // the touch screen: when Ctrl comes up, alone
+        press(Ctrl);
+        check(k.down().hotkeys == 0, "Ctrl down: nothing yet");
+        check(k.release(keys, CtrlUp) == bit(Touch), "Ctrl let go: the touch screen");
+        check(k.release(keys, CtrlUp) == 0, "... once");
+        check(tap({ControlKey(s), ctrl, true}, {ControlKey(s), 0, true}) == bit(Touch), "the right Ctrl too");
+        press(Ctrl);
+        k.heard({Qt::Key_O, ctrl});   // (the menu took it)
+        check(k.release(keys, CtrlUp) == 0, "a shortcut with Ctrl leaves the touch screen alone");
+        press(Ctrl);
+        press({Qt::Key_Tab, ctrl});
+        k.release(keys, {Qt::Key_Tab, ctrl});
+        check(k.release(keys, CtrlUp) == 0 && k.down() == KeyboardInput::Does(), "Control+Tab too");
+        press(Ctrl);
+        k.click();
+        check(k.release(keys, CtrlUp) == 0, "and Ctrl with a click");
+        press(Ctrl);
+        k.releaseAll();
+        check(k.release(keys, CtrlUp) == 0, "and a window left meanwhile");
+        press({Qt::Key_W});
+        check(tap(Ctrl, CtrlUp) == bit(Touch) && k.down().buttons == bit(Up), "a direction held before it doesn't matter");
+        k.release(keys, {Qt::Key_W});
+
+        // the affix numbers: held, and in nobody's way
+        press(Shift);
+        check(k.down().hotkeys == bit(Numbers) && k.down().buttons == 0, "Shift down: the affix numbers");
+        check(tap(Ctrl, {ControlKey(s), shift}) == bit(Touch), "the touch screen with Shift held");
+        press({Qt::Key_J, shift});
+        check(k.down().buttons == bit(A), "J is A with Shift held");
+        press({Qt::Key_Backtab, shift});
+        check(k.down().hotkeys == (bit(Numbers) | bit(Hold)), "Tab is fast forward with Shift held");
+        check(k.release(keys, ShiftUp) == 0 && k.down().hotkeys == bit(Hold), "Shift let go first: only the numbers go");
+        k.release(keys, {Qt::Key_Tab});
+        k.release(keys, {Qt::Key_J});
+        check(k.down() == KeyboardInput::Does(), "nothing left held");
+        press({Qt::Key_Shift, shift, true});
+        check(k.down().hotkeys == bit(Numbers), "the right Shift too");
+        press(Shift);
+        k.release(keys, {Qt::Key_Shift, shift, true});
+        check(k.down().hotkeys == bit(Numbers), "both, one let go: still held");
+        k.releaseAll();
+
+        check(k.on(keys, {Qt::Key_J, ctrl}).buttons == bit(A) && k.on(keys, {Qt::Key_Space, ctrl}).hotkeys == bit(Toggle), "Ctrl held changes no key");
+        check(k.on(keys, {Qt::Key_P, shift | ctrl}).hotkeys == bit(RouteDex), "nor do both");
+        check(k.on(keys, {Qt::Key_P, alt}).hotkeys == 0, "with Alt it is somebody's shortcut");
+        if (s == System::Mac) check(k.on(keys, {Qt::Key_P, int(Qt::ControlModifier)}).hotkeys == 0, "and with Command");
+
+        // keys Qt calls something else with Shift held
+        Codes mine = keys;
+        mine[A] = Qt::Key_1;
+        mine[Up] = Qt::Key_Up | numpad;   // (a Mac's arrow)
+        check(k.on(mine, {Qt::Key_Up, numpad | shift}).buttons == bit(Up), "an arrow with Shift held");
+        k.heard({Qt::Key_1, 0, false, 18});
+        check(k.on(mine, {Qt::Key_Exclam, shift, false, 18}).buttons == bit(A), "1 is 1 with Shift held");
+        k.press(mine, {Qt::Key_1, 0, false, 18});
+        k.release(mine, {Qt::Key_Exclam, shift, false, 18});
+        check(k.down().buttons == 0, "... and isn't left held");
+        KeyboardInput unseen(s);
+        mine[B] = Qt::Key_At;
+        unseen.press(mine, {Qt::Key_At, shift, false, 19});
+        unseen.release(mine, {Qt::Key_2, 0, false, 19});
+        check(unseen.down().buttons == 0, "a key first seen with Shift held isn't left held either");
+
+        // actions of their own on the right-hand keys, others on Shift and Ctrl
+        mine = keys;
+        mine[B] = Qt::Key_Shift | Right;
+        check(k.on(mine, {Qt::Key_Shift, shift, true}) == (KeyboardInput::Does{bit(B), 0}), "the right Shift is B, not the numbers");
+        check(k.on(mine, Shift) == (KeyboardInput::Does{0, bit(Numbers)}), "... the left one the numbers");
+        mine[Touch] = Qt::Key_Shift;
+        mine[Numbers] = None;
+        k.heard(Shift);
+        k.press(mine, Shift);
+        check(k.down().hotkeys == 0 && k.release(mine, ShiftUp) == bit(Touch), "the touch screen on Shift: when it is let go");
+        mine[RouteDex] = Qt::Key_Alt;
+        k.heard({Qt::Key_Alt, alt});
+        check(k.release(mine, {Qt::Key_Alt}) == bit(RouteDex), "a page on Alt opens so too");
+        mine[Start] = ControlKey(s);
+        k.heard(Ctrl);
+        k.press(mine, Ctrl);
+        check(k.down().buttons == bit(Start), "a DS button on Ctrl is held at once");
+        k.release(mine, CtrlUp);
+        mine[Toggle] = Qt::Key_F | shift;   // (melonDS's own input settings)
+        check(k.on(mine, {Qt::Key_F, shift}).hotkeys == bit(Toggle) && k.on(mine, {Qt::Key_F}).hotkeys == 0, "a hotkey that wants Shift held");
+    }
 }
 
 void names()
@@ -138,9 +311,7 @@ void names()
     same(PadName(Hat | 1, PadStyle::Xbox), "D-pad up", "a raw hat");
     check(KeyCode(Qt::Key_Backtab, Qt::ShiftModifier, false) == Qt::Key_Tab, "Tab with Shift held is Tab");
     check(KeyCode(Qt::Key_J, Qt::ControlModifier, false) == Qt::Key_J, "a key alone, whatever is held");
-    check(SameKey(Qt::Key_Tab, Qt::Key_Tab | int(Qt::ShiftModifier)), "a hotkey works with Shift held");
-    check(!SameKey(Qt::Key_Q, Qt::Key_Q | int(Qt::ControlModifier)), "... not with Ctrl");
-    check(!SameKey(None, None), "nothing is no key");
+    check(IsModifier(Qt::Key_Shift | Right) && IsModifier(Qt::Key_Meta) && !IsModifier(Qt::Key_J | int(Qt::ShiftModifier)) && !IsModifier(None), "a Shift, Ctrl ... alone");
 
     // an Xbox controller's own numbers on Windows: LB 4, View 6, the D-pad a hat
     PadLayout xbox;
@@ -311,6 +482,8 @@ int main()
 {
     defaults();
     unset();
+    movedOnce();
+    keyboard();
     names();
     kinds();
     binding();
