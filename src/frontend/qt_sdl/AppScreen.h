@@ -188,8 +188,8 @@ public:
     // controller while the player uses that. Ask when painting, and don't keep it: when a binding, the
     // controller or what the player uses changes, every screen is painted again (AppShell::pictureChanges),
     // so a screen needs no version of its own for it. An empty name: nothing is on it, say nothing.
-    // Always empty on Android: no key is bound there and its controllers go another way
-    // (IronStick::PadToDS), so a screen that must name a button on a phone needs its own words
+    // Empty on Android, but for the pages' letters: no other key is bound there and its controllers go
+    // another way (IronStick::PadToDS), so a screen that must name a button on a phone needs its own words
     virtual KeyBindings::Hint controlHint(int action) const = 0;
     // The pictures of a hint's buttons (PadPictures::paint), one set for every screen
     virtual const PadPictures& padPictures() = 0;
