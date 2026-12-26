@@ -248,6 +248,9 @@ public:
     virtual bool wheel(int steps) { (void)steps; return false; }
     virtual void fingers(const std::vector<std::pair<int, QPointF>>& down) { (void)down; }
     virtual bool tapAnywhere() { return false; }          // a tap nothing took: A when a message waits
+    // a key before anything else reads it (KeyBindings::KeyCode; repeated: still held): true = taken,
+    // so neither the player's mapping nor a shortcut sees it (the Keys and buttons page)
+    virtual bool rawKey(int code, bool repeated) { (void)code; (void)repeated; return false; }
     virtual bool typing() const { return false; }         // the keyboard writes text here now: keys are letters before DS buttons
     virtual bool key(int qtKey, const QString& text) { (void)qtKey; (void)text; return false; }
     virtual bool numberKey(int digit) { (void)digit; return false; }   // 1-9 (0 = Backspace): the n-th button / row

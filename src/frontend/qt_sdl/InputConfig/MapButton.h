@@ -227,7 +227,7 @@ protected:
         if (!SDL_JoystickGetAttached(joy)) { click(); return; }
 
         int oldmap;
-        if (*mapping == -1) oldmap = 0xFFFF;
+        if (*mapping == -1 || (*mapping & KeyBindings::ByLayout)) oldmap = 0xFFFF;   // (Duotone: SDL's numbers and this controller's don't mix)
         else                oldmap = *mapping;
 
         int nbuttons = SDL_JoystickNumButtons(joy);
@@ -334,6 +334,7 @@ private:
         int id = *mapping;
 
         if (id == -1) return "None";
+        if (id & KeyBindings::ByLayout) return KeyBindings::PadName(id, KeyBindings::PadStyle::Xbox);   // (Duotone)
 
         bool hasbtn = ((id & 0xFFFF) != 0xFFFF);
         QString str;

@@ -194,6 +194,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (!MenuOptionsBridge::change)
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+        if (inst && !keyBindingsLinked)
+        {
+            keyBindingsLinked = true;
+            keyBindings.connect({[inst] { return inst->inputBindings(); },
+                                 [inst](const KeyBindings::Bindings& from, const KeyBindings::Bindings& to) { inst->inputChangeBindings(from, to); },
+                                 [inst] { return inst->padFacts(); }, [inst](bool on) { inst->padCapture(on); }, [inst] { return inst->takePadCapture(); }});
+        }
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
@@ -323,7 +330,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
-    if (!onMap) { settingsPage.close(); coopPage.close(); tests.close(); }
+    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
     msgTaps.frame();
@@ -763,6 +770,7 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (tab == 3)   // Controls (IronStick.h, docs/CONTROLLER.md)
     {
+        if (row == SettingsPage::ControlsKeysRow && KeyBindingsPage::Offered()) { keyBindings.open(); return; }
         IronStick::Settings st = IronStick::Current();
         switch (row)
         {
@@ -1067,6 +1075,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
+    o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)
     o["settings_page"] = settingsPage.state();   // where its rows and Close were painted (SettingsPage.h; tools/debug/app_shots.py)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:
@@ -1289,15 +1298,27 @@ bool AppShell::typing()
     return walk([](AppScreen& s) { return s.typing(); }).end == WalkEnd::Taken;
 }
 
-bool AppShell::typeKey(const QString& text, int qtKey)
+bool AppShell::rawKey(int code, bool repeated)
 {
-    if (qtKey == Qt::Key_F11)   // save a debug report (IronDebug.h)
+    std::lock_guard<ShellMutex> lock(mutex);
+    return walk([&](AppScreen& s) { return s.rawKey(code, repeated); }).end == WalkEnd::Taken;
+}
+
+void AppShell::openPage(int hotkey)
+{
+    if (hotkey == HK_StatTraining) toggleTraining();        // the stat training mini-games (outside battle)
+    else if (hotkey == HK_RouteDex) toggleRouteDex();       // the route Pokedex (outside battle)
+    else if (hotkey == HK_DuotoneMenu) toggleMenu();        // the X menu; in battle the round button's menu
+    else if (hotkey == HK_DebugReport)                      // (IronDebug.h)
     {
         std::lock_guard<ShellMutex> lock(mutex);
-        saveReport("the player pressed F11");
-        return true;
+        saveReport("the player pressed the debug report key");
     }
-#ifndef IRON_RELEASE   // (the player build: no recording or frame capture; F11's report stays)
+}
+
+bool AppShell::typeKey(const QString& text, int qtKey)
+{
+#ifndef IRON_RELEASE   // (the player build: no recording or frame capture)
     if (qtKey == Qt::Key_F9)   // start / stop a video recording (IronControl::ToggleRecording)
     {
         std::lock_guard<ShellMutex> lock(mutex);

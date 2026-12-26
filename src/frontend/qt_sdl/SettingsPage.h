@@ -81,6 +81,9 @@ public:
 #else
     static constexpr int ControlsTouchRow = 5;
 #endif
+    // Controls: "Keys and buttons", there only on a device that has the page (KeyBindingsPage::Offered:
+    // never one with the on-screen stick's rows, so in their place)
+    static constexpr int ControlsKeysRow = ControlsTouchRow;
     // Game: "Show the pick-four tutorial again", then (developers) "Battles on the engine", the last
     static constexpr int GamePickLessonRow = 6, GameEngineRow = 7;
     // the most rows a tab has (rowCount()): Video's WorldRow + 1, Controls' ControlsTouchRow + 2 on a

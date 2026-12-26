@@ -43,6 +43,7 @@
 
 #include "toml/toml.hpp"
 #include "Config.h"
+#include "KeyBindings.h"
 #include "Platform.h"
 #include "SettingsFile.h"
 
@@ -463,6 +464,67 @@ static void ThreadsEachSaveTheirChange()
     Check(lost == 0, "threads that each save: " + std::to_string(lost) + " changes not in the file");
 }
 
+// --- the keys' defaults (KeyBindings.cpp FillUnset; Duotone: docs/EMULATOR_UI.md) ---
+
+static int Key(const char* line)
+{
+    return Config::GetLocalTable(0).GetInt(line);
+}
+
+static void NewFileHasTheDefaultKeys()
+{
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == 'J' && Key("Keyboard.Up") == 'W', "a new file: A and Up on their keys");
+    Check(Key("Keyboard.HK_FastForward") == int(Qt::Key_Tab), "a new file: fast forward held on Tab");
+    Check(Key("Keyboard.HK_FastForwardToggle") == int(Qt::Key_Space), "a new file: fast forward switched on Space");
+    Check(Key("Joystick.A") != -1 && Key("Joystick.HK_FastForward") != -1, "a new file: the controller too");
+    Config::Save();
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == 'J', "and after a restart");
+}
+
+// Every read of an older app wrote -1 for what was never set
+static void NeverSetFileGetsTheDefaultKeys()
+{
+    QByteArray text = "[Test]\nVolume = 42\n\n[Instance0]\n";
+    for (const char* device : {"Keyboard", "Joystick"})
+    {
+        text += QByteArray("\n[Instance0.") + device + "]\n";
+        for (int i = 0; i < KeyBindings::Actions; i++) text += QByteArray(KeyBindings::Info(i).config) + " = -1\n";
+    }
+    Write("melonDS.toml", text);
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == 'J' && Key("Joystick.A") != -1, "an old file with no key at all: the defaults");
+    Check(Volume() == 42, "and its other settings");
+}
+
+static void PlayersKeysStay()
+{
+    Write("melonDS.toml", "[Test]\nVolume = 42\n\n[Instance0.Keyboard]\nA = 49\nB = 50\nL = -1\nHK_FastForward = 74\n"
+                          "\n[Instance0.Joystick]\nA = 1\nB = 0\nY = -1\n");
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == '1' && Key("Keyboard.B") == '2', "an old file: the player's keys stay");
+    Check(Key("Keyboard.HK_FastForward") == 'J', "J on fast forward stays (it is A's default)");
+    Check(Key("Keyboard.L") == -1, "a line that says none stays none");
+    Check(Key("Joystick.A") == 1 && Key("Joystick.B") == 0 && Key("Joystick.Y") == -1, "the controller's stay");
+    Config::Save();
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == '1' && Key("Keyboard.L") == -1, "and after a restart");
+}
+
+static void ClearedKeysStayCleared()
+{
+    Config::Load(FirstStart);
+    for (int i = 0; i < KeyBindings::Actions; i++)
+        Config::GetLocalTable(0).SetInt(std::string("Keyboard.") + KeyBindings::Info(i).config, -1);
+    Config::Save();
+    Config::Load(FirstStart);
+    int left = 0;
+    for (int i = 0; i < KeyBindings::Actions; i++)
+        if (Key((std::string("Keyboard.") + KeyBindings::Info(i).config).c_str()) != -1) left++;
+    Check(left == 0, "keys the player took off all stay off after a restart: " + std::to_string(left) + " came back");
+}
+
 static void Run(void (*test)())
 {
     QTemporaryDir folder;
@@ -476,6 +538,7 @@ int main()
     for (auto test : {FirstStartTakesTheGivenSettings, GoodFileLoads, UnusableFileGivesTheLastGoodSettings,
                       UnusableFileWithoutALastGoodOne, NextTryKeepsTheMovedFile, DeletedFileStartsAfresh, OldIniLoads,
                       ReadOnlyWritesNothing, MissingDefaultsStopNoSave,
+                      NewFileHasTheDefaultKeys, NeverSetFileGetsTheDefaultKeys, PlayersKeysStay, ClearedKeysStayCleared,
 #ifdef _WIN32
                       HeldFileIsSaved, HeldTooLongIsLeftAlone,
 #else

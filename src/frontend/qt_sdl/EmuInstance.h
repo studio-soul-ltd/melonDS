@@ -34,39 +34,13 @@
 #include "RecorderSound.h"
 #include "Window.h"
 #include "Config.h"
+#include "KeyBindings.h"
 #include "SaveManager.h"
 #include "PocketKeeper.h"
 #include "CartLease.h"
 #include "PresentPacer.h"
 
 const int kMaxWindows = 4;
-
-enum
-{
-    HK_Lid = 0,
-    HK_Mic,
-    HK_Pause,
-    HK_Reset,
-    HK_FastForward,
-    HK_FrameLimitToggle,
-    HK_FullscreenToggle,
-    HK_SwapScreens,
-    HK_SwapScreenEmphasis,
-    HK_SolarSensorDecrease,
-    HK_SolarSensorIncrease,
-    HK_FrameStep,
-    HK_PowerButton,
-    HK_VolumeUp,
-    HK_VolumeDown,
-    HK_SlowMo,
-    HK_FastForwardToggle,
-    HK_SlowMoToggle,
-    HK_GuitarGripGreen,
-    HK_GuitarGripRed,
-    HK_GuitarGripYellow,
-    HK_GuitarGripBlue,
-    HK_MAX
-};
 
 enum
 {
@@ -168,12 +142,21 @@ public:
                          melonDS::u32 (&animatedIconRef)[64][32*32],
                          std::vector<int> &animatedSequenceRef);
 
-    static const char* buttonNames[12];
-    static const char* hotkeyNames[HK_MAX];
-
     void inputInit();
     void inputDeInit();
     void inputLoadConfig();
+    // Duotone: the keys and controller buttons of the settings file (KeyBindings.h), read again
+    // after a change; what is held now is let go. GUI thread
+    void inputLoadBindings();
+    // Duotone: the Keys and buttons page (KeyBindingsPage.h): every binding, the controller's by layout
+    // where it is known; the changed ones saved (from any thread: done on the GUI's)
+    KeyBindings::Bindings inputBindings();
+    void inputChangeBindings(const KeyBindings::Bindings& from, const KeyBindings::Bindings& to);
+    // ... the controller in use, and the next button on it (PadCapture)
+    using PadFacts = KeyBindings::PadFacts;
+    PadFacts padFacts();
+    void padCapture(bool on);
+    int takePadCapture();   // the code caught, once; KeyBindings::None: nothing yet
     void inputRumbleStart(melonDS::u32 len_ms);
     void inputRumbleStop();
 
@@ -356,6 +339,9 @@ private:
     void openJoystick();
     void closeJoystick();
     bool joystickButtonDown(int val);
+    // Duotone: the hotkey on this key among Duotone's pages (HK_RouteDex ...), else -1
+    int pageOnKey(QKeyEvent* event) const;
+    bool hotkeyOnKey(QKeyEvent* event) const;   // any hotkey is on it
 
     void inputProcess();
 
@@ -462,10 +448,14 @@ private:
     std::string micDeviceName;
     std::string micWavPath;
 
-    int keyMapping[12];
-    int joyMapping[12];
-    int hkKeyMapping[HK_MAX];
-    int hkJoyMapping[HK_MAX];
+    // Duotone: every action's key and controller button (KeyBindings.h: the DS buttons, then the
+    // hotkeys). The keys: GUI thread; the controller's: joyMutex
+    KeyBindings::Codes keyCodes, joyCodes;
+    KeyBindings::PadCapture padWait;                   // (joyMutex)
+    std::atomic<int> padCaught {KeyBindings::None};
+    KeyBindings::PadReading readPad(int walkX, int walkY);
+    KeyBindings::PadStyle padStyle();       // the controller's kind (joyMutex held)
+    KeyBindings::PadLayout padLayout();
 
     int joystickID;
     SDL_Joystick* joystick;

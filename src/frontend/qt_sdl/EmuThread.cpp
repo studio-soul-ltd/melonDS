@@ -239,6 +239,10 @@ void EmuThread::run()
         // game's X button (on the map our X menu takes it); the touch screen has its own button
         // (the phone's TOUCH SCREEN, L2 on a controller, the swap hotkey on the PC))
 
+        // Duotone's pages on a controller's button (their keys: MainWindow::keyPressEvent)
+        for (int page = HK_RouteDex; page < HK_MAX; page++)
+            if (emuInstance->hotkeyPressed(page)) emuInstance->appShell.openPage(page);
+
         if (emuInstance->hotkeyPressed(HK_FrameLimitToggle)) emit windowLimitFPSChange();
 
         if (emuInstance->hotkeyPressed(HK_Pause)) emuTogglePause();

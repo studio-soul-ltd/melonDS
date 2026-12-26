@@ -1,0 +1,318 @@
+/*
+    Duotone: the keys' and controller buttons' unit tests (KeyBindings.h; Duotone docs/EMULATOR_UI.md
+    "Key and controller bindings"):
+      - the defaults: Playwright's, both ways to fast forward among them, no key or button twice;
+      - never set and cleared told apart: a new file, a file from before the defaults (all -1, the
+        player's own, the pages' letters), one from after, a phone's;
+      - names of keys and buttons, by layout and a controller's own numbers;
+      - a new binding: free, on another action (swap, take, refused where the menus need it), a
+        D-pad direction's stick kept, clearing;
+      - hearing a controller: what began it isn't heard, a trigger, a stick, the walking stick never,
+        nothing played until it is let go.
+
+        cmake --build <build> --target duotone-keybindings-tests && <build>/duotone-keybindings-tests
+        (Duotone: make emulator-keybindings-test)
+
+    Prints each failure and "N checks, M failed"; exit 1 when any failed.
+
+    GPL-3.0, like melonDS.
+*/
+#include <cstdio>
+#include <string>
+
+#include <Qt>
+
+#include "KeyBindings.h"
+
+using namespace KeyBindings;
+
+namespace
+{
+int g_checks = 0, g_failed = 0;
+
+void check(bool ok, const std::string& what)
+{
+    g_checks++;
+    if (ok) return;
+    g_failed++;
+    fprintf(stderr, "FAIL: %s\n", what.c_str());
+}
+
+void same(const QString& got, const char* want, const std::string& what)
+{
+    check(got == QString::fromUtf8(want), what + ": " + got.toStdString() + ", not " + want);
+}
+
+constexpr int A = 0, B = 1, Select = 2, Start = 3, Left = 5, Up = 6, L = 9;
+constexpr int Hold = Buttons + HK_FastForward, Toggle = Buttons + HK_FastForwardToggle, Pause = Buttons + HK_Pause,
+              RouteDex = Buttons + HK_RouteDex, Report = Buttons + HK_DebugReport;
+constexpr int UpBoth = ByLayout | Axis | 1 << 24 | 1 << 20 | 11;   // D-pad up / left stick up
+
+void defaults()
+{
+    const Bindings d = Bindings::Defaults();
+    same(KeyName(d.at(Keyboard, A)), "J", "A's key");
+    same(KeyName(d.at(Keyboard, Up)), "W", "Up's key");
+    same(KeyName(d.at(Keyboard, Start)), "Enter", "Start's key");
+    same(KeyName(d.at(Keyboard, Hold)), "Tab", "fast forward (hold)");
+    same(KeyName(d.at(Keyboard, Toggle)), "Space", "fast forward (on / off)");
+    same(PadName(d.at(Controller, Hold), PadStyle::PlayStation), "R2", "fast forward (hold) on a controller");
+    same(PadName(d.at(Controller, Toggle), PadStyle::Nintendo), "ZL", "fast forward (on / off) on a controller");
+    check(d.at(Controller, Up) == UpBoth, "Up is the D-pad and the left stick");
+    for (int dev = 0; dev < Devices; dev++)
+        for (int i = 0; i < Actions; i++)
+        {
+            check(d.holders(Device(dev), d.at(Device(dev), i), i).empty(), std::string("a default used twice: ") + Info(i).config);
+            check(!Info(i).needed || d.at(Device(dev), i) != None, std::string("needed, with no default: ") + Info(i).config);
+        }
+}
+
+void unset()
+{
+    const Bindings d = Bindings::Defaults();
+    auto all = [](std::optional<int> c) { Stored s; s.fill(c); return s; };
+    auto isDefault = [&](const Stored& s, Device dev) {
+        for (int i = 0; i < Actions; i++) if (s[i] != d.at(dev, i)) return false;
+        return true;
+    };
+    for (Device dev : {Keyboard, Controller})
+    {
+        Stored fresh;
+        FillUnset(fresh, dev, true, true);
+        check(isDefault(fresh, dev), "a new file gets the defaults");
+        Stored never = all(None);
+        FillUnset(never, dev, true, true);
+        check(isDefault(never, dev), "a file from before with nothing bound was never set");
+        Stored cleared = all(None);
+        FillUnset(cleared, dev, false, true);
+        check(cleared == all(None), "everything cleared after the defaults stays cleared");
+        Stored again = fresh;
+        again[Toggle] = None;
+        const Stored was = again;
+        FillUnset(again, dev, false, true);
+        check(again == was, "one cleared stays cleared");
+    }
+    // the player's own from before: A on Z, the rest -1; the pages had no lines
+    Stored own = all(None);
+    own[A] = Qt::Key_Z;
+    for (int i = FirstPage; i < Actions; i++) own[i].reset();
+    FillUnset(own, Keyboard, true, true);
+    check(own[A] == int(Qt::Key_Z) && own[B] == None && own[Toggle] == None, "a player's own bindings stay as they are, unbound ones too");
+    check(own[RouteDex] == int(Qt::Key_P) && own[Report] == int(Qt::Key_F11), "the pages' letters go on working");
+    // Playwright's file: Pause on P, where P always opened the route Pokedex
+    Stored lead = own;
+    lead[Pause] = Qt::Key_P;
+    lead[RouteDex].reset();
+    lead[L] = Qt::Key_T;
+    lead[Buttons + HK_StatTraining].reset();
+    FillUnset(lead, Keyboard, true, true);
+    check(lead[RouteDex] == int(Qt::Key_P) && lead[Pause] == int(Qt::Key_P), "P still opens the route Pokedex, Pause keeps it too");
+    check(lead[Buttons + HK_StatTraining] == None, "a DS button on T keeps T for itself");
+    // an action with no line, its default taken by the player
+    Stored later = all(None);
+    later[A] = Qt::Key_Space;
+    later[Toggle].reset();
+    later[Hold].reset();
+    FillUnset(later, Keyboard, false, true);
+    check(later[Toggle] == None && later[Hold] == int(Qt::Key_Tab), "a new action's default never lands on a used key");
+    Stored phone;
+    FillUnset(phone, Keyboard, true, false);
+    check(phone[A] == None && phone[RouteDex] == int(Qt::Key_P), "a phone: no DS buttons on keys, the pages' letters as before");
+}
+
+void names()
+{
+    same(KeyName(Qt::Key_Shift), "Shift", "Shift");
+    same(KeyName(Qt::Key_Shift | Right), "Right Shift", "the right Shift");
+    same(KeyName(Qt::Key_4 | int(Qt::KeypadModifier)), "Numpad 4", "the number pad");
+    same(KeyName(Qt::Key_Left | int(Qt::KeypadModifier)), "Left arrow", "a Mac's arrow");
+    same(KeyName(Qt::Key_Backspace), "Backspace", "Backspace");
+    same(KeyName(None), "", "nothing");
+    same(PadName(ByLayout | 6, PadStyle::Nintendo), "Plus", "+");
+    same(PadName(ByLayout | 6, PadStyle::Xbox), "Menu", "Menu");
+    same(PadName(ByLayout | 0, PadStyle::PlayStation), "Cross", "Cross");
+    same(PadName(UpBoth, PadStyle::Xbox), "D-pad / stick up", "both");
+    same(PadName(4, PadStyle::Xbox), "Button 5", "a raw button");
+    same(PadName(Hat | 1, PadStyle::Xbox), "D-pad up", "a raw hat");
+    check(KeyCode(Qt::Key_Backtab, Qt::ShiftModifier, false) == Qt::Key_Tab, "Tab with Shift held is Tab");
+    check(KeyCode(Qt::Key_J, Qt::ControlModifier, false) == Qt::Key_J, "a key alone, whatever is held");
+    check(SameKey(Qt::Key_Tab, Qt::Key_Tab | int(Qt::ShiftModifier)), "a hotkey works with Shift held");
+    check(!SameKey(Qt::Key_Q, Qt::Key_Q | int(Qt::ControlModifier)), "... not with Ctrl");
+    check(!SameKey(None, None), "nothing is no key");
+
+    // an Xbox controller's own numbers on Windows: LB 4, View 6, the D-pad a hat
+    PadLayout xbox;
+    xbox.button[4] = 9;
+    xbox.button[6] = 4;
+    xbox.hat[0] = {11, 14, 12, 13};
+    xbox.axis[1] = 1;
+    check(ToLayout(4, xbox) == (ByLayout | 9), "a raw button by layout");
+    check(ToLayout(Hat | 1 | Axis | 1 << 24 | 1 << 20, xbox) == UpBoth, "a raw hat and stick by layout");
+    check(ToLayout(30, xbox) == 30, "an unknown one stays as it is");
+    check(ToLayout(None, xbox) == None && ToLayout(ByLayout | 3, xbox) == (ByLayout | 3), "nothing to do");
+}
+
+void binding()
+{
+    Bindings b = Bindings::Defaults();
+    Plan p = b.plan(Keyboard, A, Qt::Key_Z);
+    check(p.holders.empty() && p.take, "a free key");
+    b.take(Keyboard, A, p);
+    check(b.at(Keyboard, A) == Qt::Key_Z, "... is bound");
+
+    p = b.plan(Keyboard, Hold, Qt::Key_Space);
+    check(p.holders == std::vector<int>{Toggle} && p.swap && p.take, "a used key says who has it: swap or take");
+    Bindings s = b;
+    s.swap(Keyboard, Hold, p);
+    check(s.at(Keyboard, Hold) == Qt::Key_Space && s.at(Keyboard, Toggle) == Qt::Key_Tab, "swapped");
+    s = b;
+    s.take(Keyboard, Hold, p);
+    check(s.at(Keyboard, Hold) == Qt::Key_Space && s.at(Keyboard, Toggle) == None, "taken");
+
+    p = b.plan(Keyboard, Hold, Qt::Key_K);
+    check(!p.take && p.swap, "B's key can only be swapped: the menus need B");
+    check(b.clear(Keyboard, Hold) && !b.clear(Keyboard, B) && b.at(Keyboard, B) == Qt::Key_K, "cleared; B can't be");
+    p = b.plan(Keyboard, Hold, Qt::Key_K);
+    check(!p.take && !p.swap, "nothing to swap for B's key: refused");
+    p = b.plan(Keyboard, Hold, Qt::Key_Q);
+    check(p.take && !p.swap, "nothing to swap for L's key: taken");
+
+    // no X (an old file can have none): the Menu's own key is the way in, and stays
+    Bindings noX = b;
+    constexpr int X = 10, Menu = Buttons + HK_DuotoneMenu;
+    noX.codes[Keyboard][X] = None;
+    check(b.clear(Keyboard, Menu), "the Menu's key can go while X opens it");
+    check(!noX.clear(Keyboard, Menu) && !noX.plan(Keyboard, Hold, Qt::Key_M).take, "with no X it can't go");
+    check(noX.plan(Keyboard, X, Qt::Key_M).take, "... but to X itself");
+
+    // a controller: a direction keeps its stick
+    p = b.plan(Controller, Up, ByLayout | 2);
+    check(p.code == ((UpBoth & ~0xFFFF) | 2) && p.swap && !p.take, "Up on X: with the stick; X is needed");
+    s = b;
+    s.swap(Controller, Up, p);
+    check(s.at(Controller, 10) == (ByLayout | 11), "X gets the D-pad's Up, no stick");
+    p = b.plan(Controller, Select, ByLayout | 11);
+    check(p.take && p.swap, "Select on the D-pad's Up: Up has the stick left");
+    s = b;
+    s.take(Controller, Select, p);
+    check(s.at(Controller, Up) == (UpBoth | 0xFFFF) && s.at(Controller, Select) == (ByLayout | 11), "... taken, the stick kept");
+    s = b;
+    s.swap(Controller, Select, p);
+    check(s.at(Controller, Up) == ((UpBoth & ~0xFFFF) | 4), "... swapped, the stick kept");
+    // no pair the page can make leaves a silent double, or takes a needed one away
+    for (Device d : {Keyboard, Controller})
+        for (int i = 0; i < Actions; i++)
+            for (int j = 0; j < Actions; j++)
+            {
+                const Bindings from = Bindings::Defaults();
+                if (i == j || from.at(d, j) == None) continue;
+                const Plan q = from.plan(d, i, from.at(d, j));
+                for (int way = 0; way < 2; way++)
+                {
+                    if (way ? !q.swap : !q.take) continue;
+                    Bindings to = from;
+                    if (way) to.swap(d, i, q); else to.take(d, i, q);
+                    for (int k = 0; k < Actions; k++)
+                    {
+                        check(to.holders(d, to.at(d, k), k).empty(), std::string("a double after ") + Info(i).config + " on " + Info(j).config);
+                        check(!Info(k).needed || to.at(d, k) != None, std::string("lost ") + Info(k).config + " to " + Info(i).config);
+                    }
+                }
+            }
+}
+
+void hearing()
+{
+    PadCapture c;
+    PadReading r;
+    r.byLayout = true;
+    r.walkX = 0;
+    r.walkY = 1;
+    check(!c.busy(), "off at first");
+    c.start();
+    r.buttons = 1;   // the A that began it, still down
+    check(!c.feed(r) && c.listening(), "the button that began it isn't heard");
+    r.buttons = 0;
+    check(!c.feed(r), "let go");
+    r.axes[1] = -32000;
+    check(!c.feed(r), "the walking stick is never bound");
+    r.axes[1] = 0;
+    r.axes[5] = 32000;
+    const auto trigger = c.feed(r);
+    check(trigger && *trigger == Bindings::Defaults().at(Controller, Hold), "R2 is fast forward's default code");
+    check(c.busy() && !c.listening() && !c.feed(r), "heard once, still busy while it's down");
+    r.axes[5] = 0;
+    c.feed(r);
+    check(!c.busy(), "let go: the controller plays again");
+
+    c.start();
+    c.feed(r);
+    r.axes[3] = -30000;
+    check(c.feed(r) == std::optional<int>(ByLayout | Axis | 3 << 24 | 1 << 20 | NoButton), "the other stick, up");
+    c.lost();
+    check(!c.busy(), "a controller unplugged isn't waited for");
+
+    PadReading raw;
+    raw.axes[2] = -32768;   // a trigger at rest, by its own numbers
+    c.start();
+    c.feed(raw);
+    raw.axes[2] = 20000;
+    check(c.feed(raw) == std::optional<int>(Axis | 2 << 24 | 2 << 20 | NoButton), "a raw trigger");
+    c.lost();
+    raw.axes[2] = -32768;
+    c.start();
+    c.feed(raw);
+    raw.hats[0] = 8;
+    check(c.feed(raw) == std::optional<int>(Hat | 8), "a raw hat");
+    c.lost();
+    c.start();
+    c.stop();
+    check(c.busy(), "stopped: busy until it's let go");
+}
+}
+
+void kinds()
+{
+    // SDL_GameControllerType: 1 Xbox 360, 2 Xbox One, 3 PS3, 4 PS4, 5 Switch Pro, 7 PS5, 11-13 Joy-Cons; 0 unknown, 6 virtual, 8-10 others
+    const std::pair<int, PadStyle> types[] = {{1, PadStyle::Xbox}, {2, PadStyle::Xbox}, {3, PadStyle::PlayStation}, {4, PadStyle::PlayStation},
+        {7, PadStyle::PlayStation}, {5, PadStyle::Nintendo}, {11, PadStyle::Nintendo}, {12, PadStyle::Nintendo}, {13, PadStyle::Nintendo},
+        {0, PadStyle::Xbox}, {8, PadStyle::Xbox}, {9, PadStyle::Xbox}, {10, PadStyle::Xbox}};
+    for (auto [type, style] : types) check(StyleOf(type, 0) == style, "the kind of SDL's type " + std::to_string(type));
+    check(StyleOf(0, 0x057E) == PadStyle::Nintendo && StyleOf(6, 0x054C) == PadStyle::PlayStation, "no type: by the maker");
+    check(StyleOf(1, 0x057E) == PadStyle::Xbox, "a type wins over the maker");
+
+    // Full screen's button on each: Share, the touch pad, Capture
+    const int full = Bindings::Defaults().at(Controller, Buttons + HK_FullscreenToggle);
+    same(PadName(full, PadStyle::Xbox), "Share", "full screen on an Xbox controller");
+    same(PadName(full, PadStyle::PlayStation), "Touchpad", "... a PlayStation one");
+    same(PadName(full, PadStyle::Nintendo), "Capture", "... a Switch one");
+    check(ButtonNumber(TouchPad, PadStyle::PlayStation) == Extra && ButtonNumber(Extra, PadStyle::PlayStation) == TouchPad, "a PlayStation's touch pad and microphone");
+    for (int b = 0; b < 21; b++)
+        for (int k = 0; k < PadStyles; k++) check(ButtonNumber(ButtonNumber(b, PadStyle(k)), PadStyle(k)) == b, "there and back");
+    check(ByLetter(0) == 1 && ByLetter(2) == 3 && ByLetter(4) == 4, "a Switch's letters");
+
+    PadFacts old;   // an Xbox controller with no Share button
+    old.there = true;
+    old.buttons = 0x7FFF;
+    check(!old.has(full) && old.has(ByLayout | 0) && old.has(Bindings::Defaults().at(Controller, Hold)) && old.has(20), "the buttons it has; a code of its own numbers can't be told");
+
+    // every default has its pictures
+    for (int i = 0; i < Actions; i++)
+        if (const int code = Bindings::Defaults().at(Controller, i); code != None) check(!PadPictureNames(code).empty(), std::string("a picture for ") + Info(i).config);
+    check(PadPictureNames(UpBoth).size() == 2 && PadPictureNames(4).empty() && PadPictureNames(ByLayout | 16).empty(), "both of a direction; none for a raw code or a paddle");
+    same(BesidePicture("D-pad / stick up"), "Up", "beside its picture");
+    same(BesidePicture("Right stick press"), "Press", "beside the right stick's");
+    same(BesidePicture("ZR"), "ZR", "beside ZR's");
+}
+
+int main()
+{
+    defaults();
+    unset();
+    names();
+    kinds();
+    binding();
+    hearing();
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}

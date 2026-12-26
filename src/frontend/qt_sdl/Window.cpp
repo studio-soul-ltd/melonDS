@@ -1065,13 +1065,18 @@ void MainWindow::drawScreenGL()
 void MainWindow::keyPressEvent(QKeyEvent* event)
 {
     AppShell& shell = emuInstance->appShell;
+    // Duotone: the Keys and buttons page hears a key as it is, before any mapping (KeyBindingsPage.h)
+    if (shell.rawKey(KeyBindings::KeyCode(event->key(), event->modifiers(), isRightModKey(event)), event->isAutoRepeat())) return;
     const bool typing = shell.typing();
+    // (a debug report at any moment, also over a name being typed: on a key that writes nothing)
+    if (event->key() >= Qt::Key_Escape && !event->isAutoRepeat() && emuInstance->pageOnKey(event) == HK_DebugReport
+        && !emuInstance->playsButton(event)) { shell.openPage(HK_DebugReport); return; }
     if (typing && shell.typeKey(event->text(), event->key())) return;   // (repeats too: Backspace)
     if (!emuInstance->playsButton(event))
     {
         if (!event->isAutoRepeat() && numberShortcut(event->key())) return;
         if (!typing && shell.typeKey(event->text(), event->key())) return;
-        if (!event->isAutoRepeat() && letterShortcut(event->key())) return;
+        if (!event->isAutoRepeat() && pageShortcut(event)) return;
     }
     if (event->isAutoRepeat()) return;
 
@@ -1088,14 +1093,12 @@ bool MainWindow::numberShortcut(int qtKey)
     return qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9 && emuInstance->appShell.key(qtKey - Qt::Key_0);
 }
 
-// The pages a letter opens and closes. true = taken
-bool MainWindow::letterShortcut(int qtKey)
+// The pages a key opens and closes (the player's: KeyBindings.h). true = taken
+bool MainWindow::pageShortcut(QKeyEvent* event)
 {
     AppShell& shell = emuInstance->appShell;
-    if (qtKey == Qt::Key_T) shell.toggleTraining();          // the stat training mini-games (outside battle)
-    else if (qtKey == Qt::Key_P) shell.toggleRouteDex();     // the route Pokedex (outside battle)
-    else if (qtKey == Qt::Key_M) shell.toggleMenu();         // the feature menu (the round button bottom-right)
-    else if (qtKey == Qt::Key_B) shell.toggleTestBattles();  // "Test battles" (on the map)
+    if (const int page = emuInstance->pageOnKey(event); page >= 0) shell.openPage(page);
+    else if (event->key() == Qt::Key_B && !emuInstance->hotkeyOnKey(event)) shell.toggleTestBattles();  // "Test battles" (on the map)
     else return false;
     return true;
 }

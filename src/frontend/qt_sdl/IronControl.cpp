@@ -11,6 +11,7 @@
 #include "MenuTownMap.h"
 #include <QJsonArray>
 #include <QKeyEvent>
+#include <QHash>
 #include <QKeySequence>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
@@ -221,6 +222,50 @@ std::string answer(QJsonObject o)
 {
     if (!o.contains("ok")) o["ok"] = true;
     return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+}
+
+// The `virtual_pad` command's controller (SDL's virtual joystick; one per app): the app reads it in
+// inputProcess like any other, whatever real ones are plugged in. False: SDL_GetError says why.
+bool virtualPad(EmuInstance* inst, const QJsonObject& c)
+{
+    static SDL_Joystick* pad = nullptr;
+    if (c["attach"].toBool())
+    {
+        SDL_VirtualJoystickDesc desc{};
+        desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+        desc.nbuttons = Uint16(c["buttons"].toInt(SDL_CONTROLLER_BUTTON_MAX));
+        desc.vendor_id = Uint16(c["vendor"].toInt());
+        desc.product_id = Uint16(c["product"].toInt());
+        static std::string name;
+        name = c["name"].toString("Virtual Controller").toStdString();
+        desc.name = name.c_str();
+        const int index = pad ? -1 : SDL_JoystickAttachVirtualEx(&desc);
+        if (!pad && index < 0) return false;
+        if (!pad) pad = SDL_JoystickOpen(index);
+        if (!pad) return false;
+        for (int axis : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT})
+            SDL_JoystickSetVirtualAxis(pad, axis, SDL_JOYSTICK_AXIS_MIN);   // (let go: a raw trigger rests at its lowest)
+        if (index >= 0) inst->setJoystick(index);
+        return true;
+    }
+    if (!pad)
+    {
+        SDL_SetError("not attached");
+        return false;
+    }
+    if (c["detach"].toBool())
+    {
+        const SDL_JoystickID id = SDL_JoystickInstanceID(pad);
+        SDL_JoystickClose(pad);
+        pad = nullptr;
+        for (int i = 0; i < SDL_NumJoysticks(); i++)
+            if (SDL_JoystickGetDeviceInstanceID(i) == id) return SDL_JoystickDetachVirtual(i) == 0;
+        return true;
+    }
+    if (c.contains("button")) return SDL_JoystickSetVirtualButton(pad, c["button"].toInt(), c["down"].toBool(true)) == 0;
+    return SDL_JoystickSetVirtualAxis(pad, c["axis"].toInt(), Sint16(c["value"].toInt())) == 0;
 }
 
 std::string failure(const QString& why)
@@ -2109,9 +2154,10 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         }
         else if (cmd == "window_key")   // {key: "1", down: bool}: a key of the PC keyboard, through the window's own key events
         {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both)
-            const QKeySequence k = QKeySequence::fromString(c["key"].toString());
+            static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", Qt::Key_Control}, {"Alt", Qt::Key_Alt}};
+            const QKeySequence k = QKeySequence::fromString(c["key"].toString());   // (it names no modifier by itself: `alone`)
             MainWindow* win = inst->getMainWindow();
-            const int key = k.isEmpty() ? 0 : int(k[0].key());
+            const int key = alone.value(c["key"].toString(), k.isEmpty() ? 0 : int(k[0].key()));
             const auto type = c["down"].toBool(true) ? QEvent::KeyPress : QEvent::KeyRelease;
             if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
             else QMetaObject::invokeMethod(win, [win, key, type, req]() {
@@ -2120,6 +2166,10 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
                 QCoreApplication::sendEvent(to ? to : win, &e);
                 req->reply.set_value(answer({}));
             }, Qt::QueuedConnection);
+        }
+        else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name]}, {button: n, down: bool},
+        {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
+            req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
         }
         else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events
         {
@@ -2140,6 +2190,8 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             QJsonObject o = IronStick::DebugState(instance);
             o["frame"] = double(nds->NumFrames);
             o["fps"] = inst->curFPS;
+            o["fast_forward"] = inst->ironFastForward.load();
+            o["ds_held"] = int(~inst->ironInputMask() & 0xFFF);   // the DS buttons held, bit 0 = A (GBATEK's order), as the game gets them: none while a menu has them
             {   // the window's draws (PresentPacer.h; tools/debug/menu_fps.py): how many, the gaps between the last ones
                 const PresentPacer::Gaps g = inst->presentPacer.gaps();
                 o["present"] = QJsonObject{{"draws", double(g.draws)}, {"gaps", g.n}, {"median_ms", g.medianMs}, {"p95_ms", g.p95Ms}, {"max_ms", g.maxMs}};
