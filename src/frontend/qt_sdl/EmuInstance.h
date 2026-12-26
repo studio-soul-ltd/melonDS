@@ -159,8 +159,10 @@ public:
     PadFacts padFacts();
     void padCapture(bool on);
     // What to press for an action, by its key or, when the last thing the player pressed was on the
-    // controller, its button (any thread; for a screen: AppShellHost::controlHint)
+    // controller, its button (any thread; for a screen: AppShellHost::controlHint). From what is
+    // ready here, no settings and no SDL: cheap enough for a paint
     KeyBindings::Hint controlHint(int action);
+    melonDS::u32 controlHintTicks() const { return hintTicks; }   // moves when an answer may have changed
     int takePadCapture();   // the code caught, once; KeyBindings::None: nothing yet
     void inputRumbleStart(melonDS::u32 len_ms);
     void inputRumbleStop();
@@ -462,11 +464,15 @@ private:
     // hotkeys). The keys: GUI thread; the controller's: joyMutex
     KeyBindings::Codes keyCodes, joyCodes;
     KeyBindings::Codes joyStored;                      // the settings file's; joyCodes: as this controller reads them
+    PadFacts padNow;                                   // (joyMutex) the controller in use
     void padChanged();                                 // (joyMutex held) another controller, none, or other bindings
+    PadFacts readPadFacts();                           // (joyMutex held)
     KeyBindings::KeyboardInput keyboard;               // (GUI thread)
     std::atomic<melonDS::u32> keyTaps {0};             // hotkeys that act once, for the next inputProcess
     void keysChanged();
     std::atomic<bool> padInUse {false};                // the last press was the controller's, not the keyboard's
+    void playsOnPad(bool on) { if (padInUse.exchange(on) != on) hintTicks++; }
+    std::atomic<melonDS::u32> hintTicks {0};           // (controlHintTicks)
     KeyBindings::PadCapture padWait;                   // (joyMutex)
     std::atomic<int> padCaught {KeyBindings::None};
     KeyBindings::PadReading readPad(int walkX, int walkY);

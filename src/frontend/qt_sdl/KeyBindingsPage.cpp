@@ -41,7 +41,6 @@ void KeyBindingsPage::open()
     if (!link.load || !Offered()) return;
     now = link.load();
     pad = link.pad();
-    pictures.find(host.dataDir());
     mode = Mode::List;
     device = Keyboard;
     slot = 0;
@@ -344,7 +343,7 @@ QJsonObject KeyBindingsPage::state() const
     QJsonArray missing;
     for (int a = 0; a < Actions; a++) if (pad.there && now.at(Controller, a) != None && !pad.has(now.at(Controller, a))) missing.append(Info(a).config);
     o["missing"] = missing;                  // bound to a button this controller doesn't have
-    o["pictures"] = pictures.any();
+    o["pictures"] = host.padPictures().any();
     o["hits"] = hs;
     return o;
 }

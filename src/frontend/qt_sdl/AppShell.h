@@ -659,6 +659,8 @@ private:
     MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
     KeyBindings::Hint controlHint(int action) const override;
+    PadPictures pads;
+    const PadPictures& padPictures() override { pads.find(romDataDir); return pads; }
     bool overField() const override;
     bool onScreenX() const override { return buttonsOnScreen() && !battle.menuUp(); }
 

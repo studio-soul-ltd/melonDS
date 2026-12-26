@@ -133,7 +133,6 @@ private:
     Mode mode = Mode::List;
     KeyBindings::Bindings now{};
     Pad pad;
-    PadPictures pictures;
     KeyBindings::Device device = KeyBindings::Keyboard;   // the open tab
     int slot = 0;                             // the focus (columnOf, rowOf)
     int answer = 0;                           // ... in a question: Yes, No

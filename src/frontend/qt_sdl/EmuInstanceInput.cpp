@@ -102,6 +102,8 @@ void EmuInstance::padChanged()
 {
     const KeyBindings::PadLayout layout = padLayout();
     for (int i = 0; i < KeyBindings::Actions; i++) joyCodes[i] = KeyBindings::AsRead(joyStored[i], layout);
+    padNow = readPadFacts();
+    hintTicks++;
 }
 
 KeyBindings::Bindings EmuInstance::inputBindings()
@@ -139,8 +141,15 @@ static_assert(SDL_CONTROLLER_BUTTON_MISC1 == KeyBindings::Extra && SDL_CONTROLLE
 
 EmuInstance::PadFacts EmuInstance::padFacts()
 {
-    PadFacts f;
     SDL_LockMutex(joyMutex.get());
+    const PadFacts f = padNow;
+    SDL_UnlockMutex(joyMutex.get());
+    return f;
+}
+
+EmuInstance::PadFacts EmuInstance::readPadFacts()
+{
+    PadFacts f;
     if (joystick)
     {
         const SDL_GameControllerType type = controller ? SDL_GameControllerGetType(controller) : SDL_CONTROLLER_TYPE_UNKNOWN;
@@ -158,7 +167,6 @@ EmuInstance::PadFacts EmuInstance::padFacts()
                 if (SDL_GameControllerHasButton(controller, SDL_GameControllerButton(b))) f.buttons |= 1u << KeyBindings::ButtonNumber(b, f.style);
         }
     }
-    SDL_UnlockMutex(joyMutex.get());
     return f;
 }
 
@@ -177,7 +185,13 @@ void EmuInstance::padCapture(bool on)
     SDL_UnlockMutex(joyMutex.get());
 }
 
-KeyBindings::Hint EmuInstance::controlHint(int action) { return KeyBindings::HintFor(inputBindings(), padFacts(), padInUse, action); }
+KeyBindings::Hint EmuInstance::controlHint(int action)
+{
+    SDL_LockMutex(joyMutex.get());
+    const KeyBindings::Hint h = KeyBindings::HintFor({{keyCodes, joyCodes}}, padNow, padInUse, action);
+    SDL_UnlockMutex(joyMutex.get());
+    return h;
+}
 
 int EmuInstance::takePadCapture() { return padCaught.exchange(KeyBindings::None); }
 
@@ -427,7 +441,7 @@ int EmuInstance::keyCode(QKeyEvent* event) const { return KeyBindings::KeyCode(p
 void EmuInstance::onKeyHeard(QKeyEvent* event)
 {
     keyboard.heard(keyOf(event));
-    padInUse = false;
+    playsOnPad(false);
 }
 
 void EmuInstance::onClick() { keyboard.click(); }
@@ -678,7 +692,7 @@ void EmuInstance::inputProcess()
                 joyHotkeyMask |= (1 << i);
     }
 
-    if (padHeld || joyHotkeyMask) padInUse = true;   // (controlHint)
+    if (padHeld || joyHotkeyMask) playsOnPad(true);   // (controlHint)
 
     hotkeyMask = keyHotkeyMask | joyHotkeyMask | keyTaps.exchange(0);   // (a tap: down for this one frame)
     hotkeyPress = hotkeyMask & ~lastHotkeyMask;

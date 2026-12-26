@@ -10,6 +10,7 @@
 #define PADPICTURES_H
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,7 +24,7 @@
 class PadPictures
 {
 public:
-    void find(const std::string& romDir);      // looks for the folder (the first time it is there, for good)
+    void find(const std::string& romDir);      // looks for the folder, once for each ROM's until it is there
     bool any() const { return !folder.isEmpty(); }
     const QImage* of(KeyBindings::PadStyle style, const char* button) const;   // null: no such picture
     // A button's pictures (PadPictureNames) side by side from r's left, in the middle of its height, at a
@@ -32,6 +33,7 @@ public:
 
 private:
     QString folder;
+    std::optional<std::string> looked;          // the ROM's folder it looked from last
     mutable std::map<QString, QImage> loaded;   // (a missing one: a null image, asked for once)
 };
 

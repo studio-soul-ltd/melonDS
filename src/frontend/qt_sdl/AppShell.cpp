@@ -1648,6 +1648,7 @@ QRect AppShell::pictureChanges(int w, int h)
     melonDS::u32 popups = 0;
     melonDS::u32 rest = stateVersion + textUI.version(popups);   // any one changing redraws
     for (const AppScreen* s : screens) rest += s->version();
+    if (inst) rest += inst->controlHintTicks();   // (any screen may name a key or a button: controlHint)
     pictureSeen = {rest, popups, selTick};
     const QRect whole(0, 0, w, h);
     static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;   // (the whole picture on every change)
