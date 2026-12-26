@@ -1078,7 +1078,7 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     // Duotone: the Keys and buttons page hears a key as it is, before any mapping (KeyBindingsPage.h)
     if (shell.rawKey(emuInstance->keyCode(event), event->isAutoRepeat()))
     {
-        emuInstance->onClick();   // (Ctrl given to the touch screen there: letting it go shows nothing)
+        emuInstance->forgetTap();   // (Ctrl given to the touch screen there: letting it go shows nothing)
         return;
     }
     const bool typing = shell.typing();
@@ -1221,7 +1221,7 @@ void MainWindow::onFocusOut()
     focused = false;
     if (!emuInstance) return;
     emuInstance->audioMute();
-    emuInstance->onClick();   // Duotone: Ctrl let go in another window isn't a tap here
+    emuInstance->keyReleaseAll();   // Duotone: a key let go in another window (a dialog of ours too) isn't heard here
 }
 
 // Duotone: a game in the back, or on a slow display, isn't slow because of the world effects (EffectsStepDown.h)

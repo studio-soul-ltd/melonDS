@@ -45,7 +45,7 @@ public:
 
     // Every press the window hears, also one that a shortcut or a screen takes
     void heard(const Key& k);
-    void click() { tapped = None; }            // ... and every mouse button
+    void forgetTap() { tapped = None; }        // ... every mouse button, and a key a page took: no tap on a Ctrl held now
     int plainKey(const Key& k) const;          // Qt's key as it is without Shift, once this keyboard has shown it
     Does on(const Codes& keys, const Key& k) const;
 

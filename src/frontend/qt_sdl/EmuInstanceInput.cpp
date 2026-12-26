@@ -417,7 +417,7 @@ static KeyBindings::KeyboardInput::Key keyOf(QKeyEvent* event)
 
 bool EmuInstance::playsButton(QKeyEvent* event) const
 {
-    const u32 Select = 1 << 2, Start = 1 << 3;   // (buttonNames' order)
+    const u32 Select = 1 << 2, Start = 1 << 3;   // (the actions' order: KeyBindings.cpp's Table)
     const int key = event->key();
     const u32 usual = key == Qt::Key_Backspace ? Select : key == Qt::Key_Return ? Start : 0;   // the defaults (KeyBindings.cpp)
     return (keyboard.on(keyCodes, keyOf(event)).buttons & ~usual) != 0;
@@ -444,7 +444,7 @@ void EmuInstance::onKeyHeard(QKeyEvent* event)
     playsOnPad(false);
 }
 
-void EmuInstance::onClick() { keyboard.click(); }
+void EmuInstance::forgetTap() { keyboard.forgetTap(); }
 
 void EmuInstance::keysChanged()
 {

@@ -417,7 +417,7 @@ void ScreenPanel::resizeEvent(QResizeEvent* event)
 void ScreenPanel::mousePressEvent(QMouseEvent* event)
 {
     event->accept();
-    emuInstance->onClick();   // Duotone: Ctrl and a click isn't a tap on Ctrl
+    emuInstance->forgetTap();   // Duotone: Ctrl and a click isn't a tap on Ctrl
     if (!emuInstance->emuIsActive()) { touching = false; return; }
     if (event->button() != Qt::LeftButton) return;
     // Duotone: the phone's on-screen controls shown on a PC (IRON_TOUCH_CONTROLS): the mouse is a finger

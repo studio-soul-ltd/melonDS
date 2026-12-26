@@ -234,7 +234,7 @@ void keyboard()
         k.release(keys, {Qt::Key_Tab, ctrl});
         check(k.release(keys, CtrlUp) == 0 && k.down() == KeyboardInput::Does(), "Control+Tab too");
         press(Ctrl);
-        k.click();
+        k.forgetTap();
         check(k.release(keys, CtrlUp) == 0, "and Ctrl with a click");
         press(Ctrl);
         k.releaseAll();

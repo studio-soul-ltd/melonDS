@@ -89,7 +89,8 @@ public:
     // Duotone: the key is a DS button before anything else: one is on it, and not only the one our own
     // layout puts there (Enter = Start, Backspace = Select: those keep their usual meaning too)
     bool playsButton(QKeyEvent* event) const;
-    void onClick();   // Duotone: a mouse button went down: a Ctrl held with it isn't the touch screen's (KeyboardInput.h)
+    void forgetTap();   // Duotone: a Ctrl held now was for something else (a click, a page that took it): letting it go shows nothing (KeyboardInput.h)
+    void keyReleaseAll();   // Duotone: no key is held any more (the window lost the keyboard)
     int getConsoleType() { return consoleType; }
     EmuThread* getEmuThread() { return emuThread; }
     melonDS::NDS* getNDS() { return nds; }
@@ -343,7 +344,6 @@ private:
     int keyCode(QKeyEvent* event) const;    // ... as the settings hold it (KeyBindings::KeyCode)
     void onKeyPress(QKeyEvent* event);
     void onKeyRelease(QKeyEvent* event);
-    void keyReleaseAll();
 
     void openJoystick();
     void closeJoystick();
