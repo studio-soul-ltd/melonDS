@@ -161,6 +161,8 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     p.Values = glGetUniformLocation(id, "duo_values");
     p.Lights = glGetUniformLocation(id, "duo_lights");
     p.LightCount = glGetUniformLocation(id, "duo_light_count");
+    p.Lamps = glGetUniformLocation(id, "duo_lamps");
+    p.LampCount = glGetUniformLocation(id, "duo_lamp_count");
     p.PeopleMap = glGetUniformLocation(id, "duo_people_map");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
@@ -300,6 +302,8 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     if (Look.NumValues > 0) glUniform4fv(p.Values, Look.NumValues, &Look.Values[0][0]);
     if (Look.NumLights > 0) glUniform4fv(p.Lights, Look.NumLights * WorldLook::LightSize, &Look.Lights[0][0][0]);
     glUniform1i(p.LightCount, Look.NumLights);
+    if (Look.NumLamps > 0) glUniform4fv(p.Lamps, Look.NumLamps * WorldLook::LampSize, &Look.Lamps[0][0][0]);
+    glUniform1i(p.LampCount, Look.NumLamps);
     glUniform3f(p.PeopleMap, PeopleMap.West(), PeopleMap.North(), RoomUp ? GLPeopleShadows::Size : 0);
     glUniform2f(p.Resolution, float(width), float(height));
     glUniform1f(p.Aspect, view.Aspect());

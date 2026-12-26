@@ -23,7 +23,7 @@
          (a polygon with ID 63 that belongs to the 2D box) is left out.
 
     The frontend's GLSL may use: struct DuoPixel, duo_scene_at, duo_depth_at, duo_world_at, duo_normal_at,
-    duo_glow_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count, duo_resolution,
+    duo_glow_at, duo_sunlit, duo_people_shadow, duo_sun, duo_sun_fall, duo_values, duo_lights, duo_light_count, duo_lamps, duo_lamp_count, duo_resolution,
     duo_aspect, duo_camera, duo_camera_pos, duo_camera_target, duo_project (GPU3D_OpenGL_World_shaders.h).
 */
 #pragma once
@@ -111,7 +111,7 @@ private:
         GLint Values = -1, Resolution = -1, Aspect = -1, WBuffer = -1;
         GLint Unproject = -1, Pan = -1, DepthScale = -1, Camera = -1, CameraPos = -1, CameraTarget = -1;
         GLint Sun = -1, SunSheet = -1, SunFall = -1;
-        GLint Lights = -1, LightCount = -1, PeopleMap = -1;
+        GLint Lights = -1, LightCount, Lamps, LampCount = -1, PeopleMap = -1;
         GLint Step = -1;                // (the blur's)
     };
 

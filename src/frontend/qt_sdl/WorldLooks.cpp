@@ -150,6 +150,14 @@ const std::vector<Param>& Params()
         {"room", "spill",       22, 2, 1, {0}, false, WindowLight},         // the daylight round where it falls: how much brighter
         {"room", "reach",       22, 3, 1, {4}, false, WindowLight},         // ... to how many tiles away
         {"room", "shaft",       14, 3, 1, {4}, false, WindowLight},         // how wide a shaft of a beam is, tiles
+        {"room", "lamps",       23, 0, 1, {0}, false, WindowLight},         // the light of its lamps (RoomLights.h): how bright, times each one's own
+        {"room", "people",      23, 1, 1, {0}, false, WindowLight},         // how much of their own colours people keep away from the lamps, 0..1
+        {"room", "screens",     23, 2, 1, {0}, false, WindowLight},         // ... and what its screens throw round them
+        {"room", "shine",       23, 3, 1, {0}, false, WindowLight},         // how strongly lamps and screens glow, times glow.amount
+        {"sky", "there",        24, 0, 1, {0}, false, WindowLight},         // the sky in the panes and in the open ways out, in place of what the game draws there, 0..1
+        {"sky", "stars",        24, 1, 1, {0}, false, WindowLight},         // ... how bright its stars are, 0..1
+        {"sky", "low",          25, 0, 3, {1, 1, 1}, false, WindowLight},   // ... its colour low down
+        {"sky", "high",         26, 0, 3, {1, 1, 1}, false, WindowLight},   // ... and high up
         {"room", "drift",       21, 2, 1, {0.05f}, true, WindowLight},   // how fast those change
     };
     return params;
@@ -234,8 +242,8 @@ void Ease(Values& shown, const Values& wanted, float by)
 bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
 bool Lit(const Values& v)
 {
-    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill"}) if (Get(v, "room", key) > 0) return true;
-    return false;
+    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill", "lamps", "screens"}) if (Get(v, "room", key) > 0) return true;
+    return Get(v, "sky", "there") > 0;
 }
 bool Moves(const Values& v)
 {

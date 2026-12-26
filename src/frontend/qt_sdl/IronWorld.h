@@ -68,7 +68,7 @@ private:
     void readRom(melonDS::NDS* nds);
     void readZones(const melonDS::u8* rom, melonDS::u32 romLen);
     std::vector<RoomLights::Block> blocksOf(melonDS::NDS* nds, int zone) const;
-    void lightRoom(melonDS::NDS* nds, melonDS::WorldLook& look);
+    void lightRoom(melonDS::NDS* nds, const WorldLooks::PartWeights& parts, melonDS::WorldLook& look);
     void shadeRoom(melonDS::WorldLook::RoomShadows& shadows) const;
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
@@ -85,8 +85,8 @@ private:
 
     WorldLooks::Looks looks;
     RoomLights rooms;                           // where daylight comes into the rooms
-    std::vector<RoomLights::Light> lights;      // ... into this one
-    int litZone = -1;                           // the zone `lights` are of (-1 none yet)
+    RoomLights::Room room;                      // ... into this one
+    int litZone = -1;                           // the zone `room` is of (-1 none yet)
     Surfaces surfaces;                          // which of the game's textures are water
     melonDS::SurfaceKinds surfaceKinds;         // ... and how they look in this ROM
     std::string source;                         // the pass's GLSL ("" none)

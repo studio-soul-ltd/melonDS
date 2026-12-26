@@ -43,6 +43,8 @@ static_assert(Effx::OffCamEye - Effx::OffViewFrames == offsetof(GPU3D::SceneCame
               && Effx::OffCamTarget - Effx::OffViewFrames == offsetof(GPU3D::SceneCamera, Target),
               "GPU3D::SceneCamera is the IRONEFFX mailbox's viewFrames .. camTarget");
 static_assert(Slots == melonDS::WorldLook::MaxValues, "WorldLooks' slots are the pass's");
+static_assert(RoomLights::MostLamps == melonDS::WorldLook::MaxLamps && sizeof(RoomLights::LampNumbers) == sizeof(melonDS::WorldLook::Lamps[0]),
+              "the shader's array holds a room's lamps");
 static_assert(RoomLights::Most == melonDS::WorldLook::MaxLights && sizeof(RoomLights::Numbers) == sizeof(melonDS::WorldLook::Lights[0]),
               "a room's lights are the pass's");
 
@@ -149,27 +151,32 @@ std::vector<RoomLights::Block> IronWorld::blocksOf(NDS* nds, int zone) const
 }
 
 // The lights of the zone the player is in, there at once with it: they are the room's, not on their way from another's.
-void IronWorld::lightRoom(NDS* nds, melonDS::WorldLook& look)
+void IronWorld::lightRoom(NDS* nds, const PartWeights& parts, melonDS::WorldLook& look)
 {
-    if (now.zone != litZone) lights = rooms.of(now.zone, blocksOf(nds, now.zone));
+    if (now.zone != litZone) room = rooms.of(now.zone, blocksOf(nds, now.zone));
     litZone = now.zone;
     const bool lit = lightsAlone || Lit(shown), shaded = Get(shown, "room", "shadow") > 0;
-    look.Standing = !lights.empty() && (lit || shaded);
+    look.Standing = !(room.lights.empty() && room.lamps.empty()) && (lit || shaded);
     if (shaded) shadeRoom(look.Shadows);
     if (!lit) return;
     const float slant = Get(shown, "room", "slant"), south = Get(shown, "room", "south");
-    look.NumLights = int(lights.size());
-    for (size_t i = 0; i < lights.size(); i++)
+    look.NumLights = int(room.lights.size());
+    for (size_t i = 0; i < room.lights.size(); i++)
     {
-        const RoomLights::Numbers n = RoomLights::NumbersOf(lights[i], slant, south);
+        const RoomLights::Numbers n = RoomLights::NumbersOf(room.lights[i], slant, south);
         std::memcpy(look.Lights[i], n.data(), sizeof n);
+    }
+    for (const RoomLights::Lamp& lamp : room.lamps)
+    {
+        const RoomLights::LampNumbers n = RoomLights::NumbersOf(lamp, parts);
+        if (n[1][3] > 0) std::memcpy(look.Lamps[look.NumLamps++], n.data(), sizeof n);     // (out at this hour: not there)
     }
 }
 
 // ... and where they are for the shadows people throw (PeopleShadows.h).
 void IronWorld::shadeRoom(melonDS::WorldLook::RoomShadows& shadows) const
 {
-    for (const RoomLights::Light& l : lights)
+    for (const RoomLights::Light& l : room.lights)
     {
         const float x = l.at[0] + l.along[0] * l.wide, z = l.at[2] + l.along[2] * l.wide;
         shadows.Windows[shadows.NumWindows++] = {std::min(l.at[0], x), std::min(l.at[2], z), std::max(l.at[0], x), std::max(l.at[2], z),
@@ -285,7 +292,7 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.Values[GridValue][1] = marks ? 1 : 0;
         look.Values[GridValue][2] = noise ? 1 : 0;
         look.Values[GridValue][3] = lightsAlone ? 1 : 0;
-        lightRoom(nds, look);
+        lightRoom(nds, parts, look);
     }
     now.on = look.On;
     now.sun = look.Sun;
@@ -324,7 +331,8 @@ QJsonObject IronWorld::state() const
     st["area"] = QString::fromStdString(looks.areaName(now.zone));
     st["part"] = Name(Part(now.part));
     st["weather"] = Name(now.weather);
-    st["lights"] = int(lights.size());
+    st["lights"] = int(room.lights.size());
+    st["lamps"] = int(room.lamps.size());
     st["shadows"] = QJsonObject {{"people", now.did.People}, {"discs", now.did.Discs}, {"player", shadowsState(now.did)}};
     st["surfaces"] = now.did.Surfaces;
     st["season"] = Name(now.season);

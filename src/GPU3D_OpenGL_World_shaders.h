@@ -40,9 +40,11 @@ uniform sampler2D DuoGlowTex2;
 uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 uniform sampler2D DuoPeopleTex;     // GPU3D_OpenGL_People.h
 
-uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
-uniform vec4 duo_lights[40];        // the place's lights, five each (the frontend's part knows them)
+uniform vec4 duo_values[28];        // the look's numbers (the frontend names them)
+uniform vec4 duo_lights[48];        // the place's lights, six each (the frontend's part knows them)
 uniform int duo_light_count;
+uniform vec4 duo_lamps[64];         // ... and its lamps and screens, four each
+uniform int duo_lamp_count;
 uniform vec3 duo_people_map;        // the map of people's shadows: its north-west corner and side (0: there is none)
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
 uniform float duo_aspect;           // the picture's shape as the player sees it: width / height

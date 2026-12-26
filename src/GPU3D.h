@@ -432,8 +432,9 @@ public:
 // of the shader (the renderer only passes them on); the rest switches the pass's stages.
 struct WorldLook
 {
-    static constexpr int MaxValues = 24;
-    static constexpr int MaxLights = 8, LightSize = 5;
+    static constexpr int MaxValues = 28;
+    static constexpr int MaxLights = 8, LightSize = 6;
+    static constexpr int MaxLamps = 16, LampSize = 4;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
     bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
@@ -447,6 +448,8 @@ struct WorldLook
     // The place's own lights (a room's windows): the frontend's part of the shader says what their numbers mean.
     int NumLights = 0;
     float Lights[MaxLights][LightSize][4] {};
+    int NumLamps = 0;           // ... and what gives light in it: lamps, screens
+    float Lamps[MaxLamps][LampSize][4] {};
     bool Standing = false;      // the shader is told which pixels are people's (SurfaceKinds::Standing)
     // The shadows people throw on its floor, away from its windows (GPU3D_OpenGL_People.h; none while the sun's are
     // up). Needs GPU3D::IronKeepSent.
