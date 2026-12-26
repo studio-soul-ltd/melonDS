@@ -76,7 +76,22 @@ void AppShell::forgetGameLocked()
     rift.forgetGame();   // the day's Rift: its asks (RiftLink.h)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
+#ifndef IRON_RELEASE
+    testRoom.close();   // its Undo is the game's before
+#endif
 }
+
+#ifndef IRON_RELEASE
+QJsonObject AppShell::dressingTest(NDS* nds, const QJsonObject& command)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    DressingRoom::Whereabouts where;
+    where.playerState = routeDex.playerState(nds);
+    where.pocket = inst ? &inst->pocket : nullptr;
+    where.settled = command["settled"].toBool(true);
+    return testRoom.test(nds, command, where);
+}
+#endif
 
 void AppShell::forgetPlayBits()
 {
@@ -257,6 +272,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
+        if (const auto held = followerFinds.step(nds, rift.day())) runs.heldByTheGame(held->item, held->count);   // (its find is run loot: the card's note)
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -272,6 +288,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     writeViewMailbox(nds);
     battleOutfits.frame(nds);
     if (BattleOutfits* outfits = battleOutfits.get()) outfits->frame(nds, facts.battleLoaded, routeDex.playerState(nds));
+    evolvedOutfits.frame(nds, facts.battleLoaded, routeDex.playerState(nds));
     BattlePanel::State s = battle.read(nds);
     // on a map outside battle (GameFacts::field, stored with the battle's snapshot below)
     const bool onMap = !s.inBattle && !s.battleLoaded && routeDex.inField() && !caught.shown();   // (the caught screen: still the battle's proc, CaughtScreen.h)
@@ -577,6 +594,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    MenuOptionsBridge::followers = follower.known();
     noteAfterMessages();   // (what this frame brought up)
 }
 
@@ -826,6 +844,12 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
+    if (tab == 2 && row == SettingsPage::GameFollowerRow)   // the follower Pokemon on or off: the save's play bit
+    {
+        playBits.ask(NewGameSetup::FollowerOff, !(playBits.over(facts.gameSettings) & NewGameSetup::FollowerOff));
+        stateVersion++;
+        return;
+    }
     if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
@@ -1064,7 +1088,9 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
     o["run"] = runs.state();               // a dungeon run (RunLink.h)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
+    o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
+    o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
     o["coop_wait"] = coopWait.state();   // (CoopWait.h)
     o["report_note"] = reportNote.state();   // (ReportNote.h)
     // which App screen took the last tap / wheel step / typed key / held DS buttons ("" = none:
