@@ -232,6 +232,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             const IronObjects::Save s = objects.save();
             menus.setSaveLights({s.known, s.progress});
         }
+        menus.setLevelCap(coop.gameLevelCap());   // (an EXP candy: ExpPick.h)
         menus.setTopAspect(topAspectShown);
         if (menus.update(nds, routeDex.inField() && !facts.inBattle && !facts.battleLoaded, routeDex.playerState(nds))) stateVersion++;
         if (const int w = menus.takeTouchWant(); w > 0 && !dsShown.overlay) touchToggleReq = true;   // the game's own screen for an entry
@@ -357,7 +358,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     {
         const u32 cv = caught.version();
         caught.frame(nds, s.inBattle, s.battleLoaded, onMap, routeDex.playerState(nds), textUI,
-                     inst ? inst->pocket.whereNow(nds) : PocketWarnings::Goes::NoStore);
+                     inst ? inst->pocket.whereNow(nds) : PocketWarnings::Goes::NoStore,
+                     !(facts.gameSettings & NewGameSetup::NoAffixes));
         // a Pokemon sent to the game's box instead of the Pocket Dimension: PocketWarnings decides
         // who tells it (the caught screen, or the map's note)
         if (inst)

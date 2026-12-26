@@ -65,6 +65,7 @@ set(SOURCES_QT_SDL
     MenuParty.cpp
     PartyTierView.cpp
     CandyPick.cpp
+    ExpPick.cpp
     EvPage.cpp
     CurrencyPick.cpp
     MoveOfferLink.cpp

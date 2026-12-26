@@ -4,9 +4,9 @@
 
     The party screen (MenuParty.cpp) in its pick mode PickMonUse asks one of these: what the item
     does to each Pokemon or why it can't, what to send the game, and the result card. There is one
-    for each kind of item: the currency items (CurrencyPick.h), the candies (CandyPick.h). The rules
-    are the engine's; here are only the words and the pictures. The game writes the Pokemon and takes
-    the item (party_screen.h): nothing here touches the game's memory.
+    for each kind of item: the currency items (CurrencyPick.h), the candies (CandyPick.h), the EXP
+    candies (ExpPick.h). The rules are the engine's; here are only the words and the pictures. The game
+    writes the Pokemon and takes the item (party_screen.h): nothing here touches the game's memory.
 
     read() is the emulator thread's; use(), used() and the painting come from the party screen's own
     input and paint (all under the shell's lock).
@@ -31,11 +31,13 @@ public:
         melonDS::NDS* nds;
         melonDS::u32 gameData, trainerCard;          // their addresses
         int item;
+        int levelCap;                                // as the game says it (GameData::LevelCapNow's gameCap)
         const std::vector<DuoMon>& mons;             // the party, decoded
         const std::vector<melonDS::u8>& records;     // ... and its records as they are in RAM (220 bytes each)
     };
-    // What to send the game (a PartyCommand and its arguments)
-    struct Command { int cmd; melonDS::u32 a = 0, b = 0, c = 0; };
+    // What to send the game (a PartyCommand and its arguments). `leaves`: the game's own party screen
+    // carries it out and comes up now, as for medicine; then used() and the result card aren't asked for
+    struct Command { int cmd; melonDS::u32 a = 0, b = 0, c = 0; bool leaves = false; };
     // A paint: where and in which look
     struct Paint
     {
@@ -56,18 +58,18 @@ public:
     // it), and then nothing may be sent to the game
     virtual std::optional<Command> use(int slot, const QString& who, QString& why) = 0;
     // The game has done it, and read() has read the Pokemon again: the result card's "now"
-    virtual void used(int slot) = 0;
+    virtual void used(int slot) { (void)slot; }
 
     // A card's lower part, under its tag
     virtual void paintOnCard(const Paint& on, const QRectF& card, int slot) const = 0;
     // Beside the cards: the picked Pokemon and what will happen to it
     virtual void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const = 0;
     // The result card inside `box`; returns its OK button's place
-    virtual QRectF paintResult(const Paint& on, const QRectF& box) const = 0;
+    virtual QRectF paintResult(const Paint& on, const QRectF& box) const { (void)on; (void)box; return {}; }
 
     // The control port: what a Pokemon's card says, and the result card
     virtual QJsonObject monJson(int slot) const = 0;
-    virtual QJsonObject resultJson() const = 0;
+    virtual QJsonObject resultJson() const { return {}; }
 };
 
 #endif
