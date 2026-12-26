@@ -107,7 +107,7 @@ QString KeyBindingsPage::says() const
     const int a = action();
     const QString had = a == None ? QString() : now.at(device, a) == None ? QString("none") : codeName(now.at(device, a));
     if (mode == Mode::WaitKey) return QString("Press the new key for %1.\nEsc keeps %2.").arg(actionName(a), had);
-    if (mode == Mode::WaitPad) return QString("Press the new button for %1.\nWait %2 seconds to keep %3.").arg(actionName(a)).arg(secondsLeft()).arg(had);
+    if (mode == Mode::WaitPad) return QString("Press the new button for %1.\nWait %2 second%3 to keep %4.").arg(actionName(a)).arg(secondsLeft()).arg(secondsLeft() == 1 ? "" : "s", had);
     if (!message.isEmpty()) return message;
     if (device == Controller && !pad.there) return "No controller connected. Plug one in or pair it,\nand its own buttons show here.";
     if (a == None) return device == Keyboard ? "Every keyboard key back to how it came." : "Every controller button back to how it came.";

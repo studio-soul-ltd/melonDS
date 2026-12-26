@@ -119,7 +119,7 @@ private:
     void reply(bool yes);
     void apply(const KeyBindings::Bindings& to, const QString& say);
     void back();
-    qreal paintPad(QPainter& p, const QRectF& r, int code) const;   // a code's pictures from r's left; how wide (0: none there)
+    qreal paintPad(QPainter& p, const QRectF& r, int code, bool column) const;   // a code's pictures from r's left (column: each in as wide a place); how wide (0: none there)
     void paintTips(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r) const;
     void paintSlot(QPainter& p, const MenuStyle::Canvas& c, const MenuStyle::Theme& t, const QRectF& r, int s) const;
     void changed() { ver++; host.redraw(); }
