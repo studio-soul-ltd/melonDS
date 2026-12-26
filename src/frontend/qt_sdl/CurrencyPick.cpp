@@ -264,10 +264,12 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box) const
             Text(p, QRectF(r.left(), first, r.width(), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, "No affixes", t.textDim);
             return;
         }
-        const qreal row = std::min(c.u(56), (r.bottom() - first) / n);
+        // (many on the NOW side: two columns, so there's room for what one does)
+        const int columns = now && n > 4 ? 2 : 1, rows = (n + columns - 1) / columns;
+        const qreal gap = c.u(14), width = (r.width() - (columns - 1) * gap) / columns, row = std::min(c.u(columns > 1 ? 72 : 56), (r.bottom() - first) / rows);
         for (int i = 0; i < n; i++)
         {
-            const QRectF cell(r.left(), first + i * row, r.width(), row);
+            const QRectF cell(r.left() + i % columns * (width + gap), first + i / columns * row, width, row);
             const AffixLines::Shown& affix = mon.affixes[i].shown(now ? asked.numbers(i) : affixKey.held);
             const Change change = Changed(mon.affixes[i], other);
             // (one that was there before and is stronger or weaker now says so on the NOW side)

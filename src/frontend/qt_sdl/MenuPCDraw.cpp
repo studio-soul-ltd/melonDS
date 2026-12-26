@@ -187,9 +187,13 @@ std::vector<QRectF> PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, c
     }
     PaintTypes(p, QPointF(x + c.u(10), r.top() + c.u(92)), m, c.u(10));
     qreal y = ib.bottom() + c.u(14);
-    Row(p, c, QRectF(r.left(), y, r.width() / 2 - c.u(8), c.u(20)), t, "Item", m.item ? Db().itemName(m.item) : QString("None"));
-    Row(p, c, QRectF(r.center().x() + c.u(8), y, r.width() / 2 - c.u(8), c.u(20)), t, "Ability", Db().abilityName(m.ability));
-    y += c.u(30);
+    // (many affixes: beside the picture, so they get the room)
+    const bool beside = affixes.size() > 4;
+    const qreal half = r.width() / 2 - c.u(8), right = r.center().x() + c.u(8);
+    Row(p, c, beside ? QRectF(right, r.top() + c.u(56), half, c.u(20)) : QRectF(r.left(), y, half, c.u(20)), t, "Item",
+        m.item ? Db().itemName(m.item) : QString("None"));
+    Row(p, c, QRectF(right, beside ? r.top() + c.u(80) : y, half, c.u(20)), t, "Ability", Db().abilityName(m.ability));
+    if (!beside) y += c.u(30);
     Caption(p, c, QRectF(r.left(), y, r.width(), c.u(18)), t, "AFFIXES");
     y += c.u(22);
     if (affixes.empty())
@@ -199,7 +203,6 @@ std::vector<QRectF> PaintMonLong(QPainter& p, const Canvas& c, const Theme& t, c
         return {};
     }
     MenuAffixes::Help(p, c, QRectF(r.left() + c.u(90), y - c.u(22), r.width() - c.u(90), c.u(18)), t, true, key, "an affix");
-    return MenuAffixes::Paint(p, c, t, QRectF(r.left(), y, r.width(), r.bottom() - y), affixes, [&](int i) { return asked.numbers(i); },
-                              AffixScreens::TierColor(std::max(1, m.rarity)));
+    return MenuAffixes::Paint(p, c, t, QRectF(r.left(), y, r.width(), r.bottom() - y), affixes, [&](int i) { return asked.numbers(i); });
 }
 }  // namespace PcPage

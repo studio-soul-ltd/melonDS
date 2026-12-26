@@ -27,14 +27,20 @@ constexpr int BoxNameMax = 8;
 constexpr int SearchTextMax = 12;
 
 // ---- about the picked Pokemon ---------------------------------------------------------------------
+PcWindow::Size DetailsWindow::size() const
+{
+    const Mon* m = view.picked();
+    return m && m->prefixes.size() + m->suffixes.size() > 4 ? Size::Page : Size::Full;
+}
 void DetailsWindow::paint(WinPaint& w)
 {
     const Mon* m = view.picked();
     if (!m) return;
     if (m->pid != about) { about = m->pid; asked.reset(); }
     asked.setHeld(view.affixKey().held);
-    const std::vector<QRectF> at = PaintMonLong(w.p, w.c, w.t, w.in.adjusted(0, 0, 0, -w.buttonH - w.c.u(10)), *m, lines.of(m->record), asked, view.affixKey());
-    if (w.keep) places = at;
+    const QRectF above = w.in.adjusted(0, 0, 0, -w.buttonH - w.c.u(10));
+    const std::vector<QRectF> at = PaintMonLong(w.p, w.c, w.t, above, *m, lines.of(m->record), asked, view.affixKey());
+    if (w.keep) { places = at; room = above; }
     w.bottom({{1, "Back"}}, 1);
 }
 void DetailsWindow::hit(int id)
@@ -58,7 +64,7 @@ QJsonObject DetailsWindow::affixes() const
         if (all.size() < int(places.size())) o["rect"] = RectJson(places[size_t(all.size())]);
         all.append(o);
     }
-    return {{"lines", all}, {"help", AffixLines::HelpFor(view.affixKey(), "an affix").full}};
+    return {{"lines", all}, {"rect", RectJson(room)}, {"help", AffixLines::HelpFor(view.affixKey(), "an affix").full}};
 }
 
 void ReleaseWindow::paint(WinPaint& w)

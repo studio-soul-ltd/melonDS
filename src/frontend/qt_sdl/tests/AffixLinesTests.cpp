@@ -154,6 +154,9 @@ void help()
     same(HelpFor(k, "a Pokémon", "affixes").words, "Affixes: choose a key on the Keys page", "... for a screen that shows more than numbers");
     k.phone = true;
     same(HelpFor(k, "an affix").words, "Hold an affix: numbers", "a phone");
+    k.hint.device = KeyBindings::Controller;
+    same(HelpFor(k, "an affix").words, "Hold an affix: numbers", "... with a controller and no name for its button (Android)");
+    k.hint.device = KeyBindings::Keyboard;
     k.hint.name = "Shift";
     same(HelpFor(k, "a card").words, "Hold a card: numbers", "a phone has no Shift");
     k.hint = {KeyBindings::Controller, "Left stick click", {"l3"}, KeyBindings::PadStyle::PlayStation};

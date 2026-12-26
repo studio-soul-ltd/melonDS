@@ -112,8 +112,9 @@ Help HelpFor(const Key& key, const QString& what, const QString& shows)
 {
     const bool pad = key.hint.device == KeyBindings::Controller;
     Help h;
-    // (a phone has no keyboard of its own: a finger, until a controller is what they play with)
-    if (key.phone && !pad) h.full = QString("Hold %1: %2").arg(what, shows);
+    // (a phone has no keyboard of its own: a finger, until a controller is what they play with. On
+    // Android the hint is empty: a finger there too)
+    if (key.phone && (!pad || key.hint.name.isEmpty())) h.full = QString("Hold %1: %2").arg(what, shows);
     else if (key.hint.name.isEmpty()) h.full = QString("%1: choose a key on the Keys page").arg(Capital(shows));
     else
     {

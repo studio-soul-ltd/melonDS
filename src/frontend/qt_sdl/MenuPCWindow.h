@@ -171,8 +171,8 @@ struct ShownList
 class PcWindow
 {
 public:
-    // the dialog: the full one, or a question's (smaller, centred)
-    enum class Size { Full, Question };
+    // the dialog: the full one, a question's (smaller, centred), or nearly all of the page
+    enum class Size { Full, Question, Page };
 
     explicit PcWindow(PcView& view) : view(view) {}
     virtual ~PcWindow() = default;

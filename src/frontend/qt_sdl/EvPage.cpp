@@ -170,17 +170,24 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
         p.drawPath(path);
     }
     const qreal unit = r.width() / 696;   // (the row laid out as 696 wide, on every screen)
-    // the affixes this stat's EVs make stronger, along the foot; the rest above them
+    // what the affixes add to it and how strong the ones its EVs feed are, along the foot
     QRectF top = r;
-    if (const QString fed = AffixLines::EvLines(affixes, stat).join(QString::fromUtf8(" · ")); !fed.isEmpty())
+    if (QStringList said = AffixLines::EvLines(affixes, stat); with.changed(stat) || !said.isEmpty())
     {
-        Font(p, c, 12);
-        QRectF foot(r.left() + 14 * unit, r.top(), 398 * unit, r.height());
-        const auto lines = [&] { return p.fontMetrics().boundingRect(foot.toRect(), Qt::TextWordWrap, fed).height() / std::max(1, p.fontMetrics().height()); };
-        if (lines() > 1) Font(p, c, 10);
-        foot.setTop(r.bottom() - c.u(5) - p.fontMetrics().height() * std::min(2, lines()));
-        foot.setBottom(r.bottom() - c.u(5));
-        Text(p, foot, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, fed, Duo::Pink);
+        if (with.changed(stat)) said.prepend(with.line(stat));
+        for (QString& one : said) one.replace(' ', QChar(0xA0));   // (over two lines: broken between them, never inside one)
+        QRectF foot(r.left() + 14 * unit, r.top() + c.u(24), 398 * unit, r.height() - c.u(24 + 5));
+        const auto words = [&](int most) {
+            return said.mid(0, most).join(QString::fromUtf8(" · ")) + (most < said.size() ? QString::fromUtf8(" · %1 more").arg(said.size() - most) : QString());
+        };
+        const auto high = [&](int most) { return qreal(p.fontMetrics().boundingRect(foot.toRect(), Qt::TextWordWrap, words(most)).height()); };
+        // smaller until they all fit; then (a phone's words stay big) the first ones and how many more
+        int most = int(said.size());
+        qreal size = 12;
+        for (Font(p, c, size); size > 9 && high(most) > foot.height(); Font(p, c, size)) size--;
+        while (most > 1 && high(most) > foot.height()) most--;
+        foot.setTop(foot.bottom() - high(most));
+        Text(p, foot, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, words(most), Duo::Pink);
         top.setBottom(foot.top());
     }
     auto at = [&](qreal x, qreal w) { return QRectF(r.left() + x * unit, top.top(), w * unit, top.height()); };
@@ -207,11 +214,6 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
     {
         const qreal x = bar.left() + bar.width() * ceiling / most;
         p.fillRect(QRectF(x - c.u(1), bar.top() - c.u(5), c.u(2), high + c.u(10)), t.text);
-    }
-    if (with.changed(stat))   // what the affix adds, under the bar and the ceiling's mark
-    {
-        Font(p, c, 13);
-        Text(p, QRectF(bar.left(), bar.bottom() + c.u(3), at(180, 232).width(), c.u(16)), Qt::AlignLeft | Qt::AlignVCenter, with.line(stat), Duo::Pink);
     }
     Font(p, c, 18);
     Text(p, at(362, 50), Qt::AlignRight | Qt::AlignVCenter, QString::number(row.now), t.text);

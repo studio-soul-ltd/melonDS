@@ -1143,21 +1143,31 @@ private:
     }
     void paintAffixes(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, const Mon& m)
     {
+        const std::vector<AffixLines::Line>& lines = affixLines.of(m.record);
         affixCard = QRectF(L.rightX, L.head.top(), L.rightW, (c.phone ? L.strip.bottom() : L.close.top() - c.u(8)) - L.head.top());
+        const auto inside = [&] { return affixCard.adjusted(c.u(14), c.u(12), -c.u(14), -c.u(12)); };
+        const auto words = [&] { return inside().adjusted(0, c.u(32), 0, 0); };
+        // (too much to say for the column: over the party too, as far as it takes)
+        while (!MenuAffixes::FitsIn(p, c, words(), lines) && affixCard.left() > L.strip.left()) affixCard.setLeft(std::max(L.strip.left(), affixCard.left() - c.u(60)));
         MenuStyle::Panel(p, c, affixCard, t);
-        const QRectF in = affixCard.adjusted(c.u(14), c.u(12), -c.u(14), -c.u(12));
+        const QRectF in = inside();
         Font(p, c, 17);
         Text(p, QRectF(in.left(), in.top(), in.width() - c.u(104), c.u(24)), Qt::AlignLeft | Qt::AlignVCenter,
              p.fontMetrics().elidedText(monName(m), Qt::ElideRight, int(in.width() - c.u(104))), t.text);
         chip(p, c, QRectF(in.right() - c.u(98), in.top() + c.u(1), c.u(98), c.u(22)), AffixScreens::TierName(m.rarity).toUpper(), AffixScreens::TierColor(m.rarity));
-        MenuAffixes::Paint(p, c, t, in.adjusted(0, c.u(32), 0, 0), affixLines.of(m.record), [](int) { return true; });
+        affixPlaces = MenuAffixes::Paint(p, c, t, words(), lines, [](int) { return true; });
     }
     QJsonObject affixCardJson() const
     {
         const Mon* m = selected();
         if (affixCard.isEmpty() || !m) return {};
         QJsonArray lines;
-        for (const AffixLines::Line& l : AffixRead::Of(m->record)) lines.append(AffixLines::Json(l.shown(true)));
+        for (const AffixLines::Line& l : AffixRead::Of(m->record))
+        {
+            QJsonObject o = AffixLines::Json(l.shown(true));
+            if (lines.size() < int(affixPlaces.size())) o["rect"] = RectJson(affixPlaces[size_t(lines.size())]);
+            lines.append(o);
+        }
         return {{"slot", cursor}, {"rect", RectJson(affixCard)}, {"lines", lines}};
     }
 
@@ -1574,6 +1584,7 @@ private:
     struct CardPress { AffixLines::Key key; int slot = -1; QPointF at; qint64 since = 0; bool shown = false, onResult = false; } cardPress;
     AffixRead::Kept affixLines;
     QRectF affixCard;          // where they were drawn last (empty: not up)
+    std::vector<QRectF> affixPlaces;   // ... and each of them
 };
 
 DUO_MENU_SCREEN(ScreenParty, "party", MenuParty);

@@ -41,6 +41,7 @@ class DetailsWindow : public PcWindow
 public:
     using PcWindow::PcWindow;
     bool aboutPicked() const override { return true; }
+    Size size() const override;                                          // (more than four affixes: the whole page's)
     void paint(WinPaint& w) override;
     void hit(int id) override;
     bool hold(QPointF at) override;                                      // an affix: its numbers
@@ -52,6 +53,7 @@ private:
     AffixLines::Asked asked;
     u32 about = 0;                    // the Pokemon it was last painted for (its PID): another one starts plain
     std::vector<QRectF> places;       // its affixes as painted last
+    QRectF room;                      // ... and what they have to stay in
 };
 
 class ReleaseWindow : public PcWindow

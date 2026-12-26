@@ -1220,10 +1220,10 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
         else if (cur == 2 && extrasOn()) hint = QString::fromUtf8("A: reorder · L/R: tabs");
         else if (cur == 0 && extrasOn()) hint = QString::fromUtf8("A: markings · L/R: tabs");
         // (with affixes: how to see their numbers under it)
-        Text(p, c.r(tx, 22, 992 - tx, numbersHelp ? 20 : 40), Qt::AlignRight | Qt::AlignVCenter, hint, 13, s, Duo::Dim);
+        Text(p, c.r(tx, numbersHelp ? 17 : 22, 992 - tx, numbersHelp ? 20 : 40), Qt::AlignRight | Qt::AlignVCenter, hint, 13, s, Duo::Dim);
     }
     if (numbersHelp)
-        AffixHelp::Paint(p, Phone() ? c.r(tx, 22, 992 - tx, tabH) : c.r(tx, 42, 992 - tx, 20), true, AffixLines::HelpFor(affixKey, "an affix"), affixKey.pads,
+        AffixHelp::Paint(p, c.r(tx, Phone() ? 40 : 43, 992 - tx, 20), true, AffixLines::HelpFor(affixKey, "an affix"), affixKey.pads,
                          [&](const QRectF& at, int flags, const QString& t) { Text(p, at, flags, t, 13, s, Duo::Dim, false); },
                          [&](const QString& t) { return LabelWidth(p, t, 13 * s); });
 
