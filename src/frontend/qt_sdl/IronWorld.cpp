@@ -307,7 +307,7 @@ QJsonObject IronWorld::state() const
     st["surfaces"] = now.did.Surfaces;
     st["season"] = Name(now.season);
     st["cloudless"] = now.cloudless;
-    st["sun"] = QJsonObject {{"up", now.sun}, {"fall", QJsonArray {now.fall[0], now.fall[1]}}, {"casters", now.did.Casters}, {"painted", now.did.Painted}};
+    st["sun"] = QJsonObject {{"up", now.sun}, {"fall", QJsonArray {now.fall[0], now.fall[1]}}, {"casters", now.sheets ? 0 : now.did.Casters}, {"painted", now.did.Painted}};
     st["target"] = QJsonArray {now.target[0], now.target[1], now.target[2]};
     QJsonObject numbers;
     for (const Param& p : Params())

@@ -117,7 +117,12 @@ void sheets()
     const RoomLights::Sheets s = RoomLights::SheetsOf(all, slant, south);
     check(s.all.size() == 4 && s.of == std::vector<int> {0, 1, 2, 3, 0}, "a sheet for each way, shared by the windows of one wall");
     const RoomLights::Fall ways[] = {{slant, south}, {0, slant + south}, {0, south - slant}, {-slant, south}};
-    for (int i = 0; i < 4; i++) check(Near(s.all[i].fall[0], ways[i][0]) && Near(s.all[i].fall[1], ways[i][1]), "the way of sheet " + std::to_string(i));
+    int n = 0;
+    for (const RoomLights::Fall& way : ways)
+    {
+        const RoomLights::Fall& got = s.all[n].fall;
+        check(Near(got[0], way[0]) && Near(got[1], way[1]), "the way of sheet " + std::to_string(n++));
+    }
     for (size_t i = 0; i < all.size(); i++)
     {
         const RoomLights::Sheet& sheet = s.all[s.of[i]];
