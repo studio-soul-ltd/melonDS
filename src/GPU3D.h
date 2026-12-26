@@ -489,7 +489,9 @@ struct WorldLook
     struct View
     {
         static constexpr int Width = 1024, Height = 768;
-        std::vector<u8> Picture;            // RGBA, the top row first; under it as large a one of how far away: red * 256 + green, 0..65535 = Range, blue 255 nothing
+        // RGBA, the top row first; under it as large a one of how far away: red * 256 + green, 0..65535 = Range, blue 255 nothing.
+        // Their alphas are the lamps there: how much of one is seen; how much light they throw.
+        std::vector<u8> Picture;
         float Eye[3] {}, Axes[3][3] {};     // the camera it was drawn with: its right, up and back
         float Scale[2] {}, Range[2] {};
         float Blown[3][4] {};               // what lies loose there: leaves, petals, sand: red, green, blue, how much of the ground has it

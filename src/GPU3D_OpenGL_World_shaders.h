@@ -143,10 +143,11 @@ float duo_people_shadow(vec3 world)
 }
 
 // What the line of sight along `way` (one long) from `from` meets in a view of the place outside: its colour, and how far
-// from there it is, world units (< 0: nothing). The picture was drawn from one spot and is looked at from
+// from there it is, world units (< 0: nothing); `lamps`: how much of a lamp is seen there, how much light they throw there. The picture was drawn from one spot and is looked at from
 // another, so the line is followed until it goes behind what the picture shows there.
-vec4 duo_view_outside(int view, vec3 from, vec3 way)
+vec4 duo_view_outside(int view, vec3 from, vec3 way, out vec2 lamps)
 {
+    lamps = vec2(0.0);
     vec4 eye = duo_views[view * 4], right = duo_views[view * 4 + 1], up = duo_views[view * 4 + 2], back = duo_views[view * 4 + 3];
     vec2 pixels = vec2(textureSize(DuoViewsTex, 0)) * vec2(1.0, 0.25), at = vec2(0.0);
     float near = 0.0, far = -1.0, step_on = 3.0, along = 0.0;
@@ -170,7 +171,9 @@ vec4 duo_view_outside(int view, vec3 from, vec3 way)
     at = vec2(dot(met, right.xyz) * eye.w, dot(met, up.xyz) * right.w) / max(-dot(met, back.xyz), 1.0) * vec2(0.5, -0.5) + 0.5;
     vec2 edge = 0.5 / pixels;       // (not a colour of the other view)
     at = clamp(at, edge, 1.0 - edge);
-    return vec4(texture(DuoViewsTex, vec2(at.x, (at.y + float(view * 2)) * 0.25)).rgb, far);
+    vec4 seen = texture(DuoViewsTex, vec2(at.x, (at.y + float(view * 2)) * 0.25));
+    lamps = vec2(seen.a, texture(DuoViewsTex, vec2(at.x, (at.y + float(view * 2 + 1)) * 0.25)).a);
+    return vec4(seen.rgb, far);
 }
 
 // How much of the sunlight reaches a place, 0..1, looked up over a square `soft` tiles to each side
