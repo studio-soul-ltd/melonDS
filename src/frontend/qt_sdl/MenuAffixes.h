@@ -23,7 +23,7 @@ std::vector<QRectF> Paint(QPainter& p, const MenuStyle::Canvas& c, const MenuSty
 // Whether they all fit in `r` at some size (a screen with room to grow asks first)
 bool FitsIn(QPainter& p, const MenuStyle::Canvas& c, const QRectF& r, const std::vector<AffixLines::Line>& lines);
 
-// "Shift: numbers", in r's middle height, from its left or against its right edge
+// "Hold Shift: numbers", in r's middle height, from its left or against its right edge
 void Help(QPainter& p, const MenuStyle::Canvas& c, const QRectF& r, const MenuStyle::Theme& t, bool right, const AffixLines::Key& key, const QString& what,
           const QString& shows = "numbers");
 }

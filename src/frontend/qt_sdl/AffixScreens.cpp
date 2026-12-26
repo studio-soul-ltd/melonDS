@@ -1395,7 +1395,7 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
     p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
     DuoCard(p, c.r(32, 22, 960, 532), 16 * s);
     Text(p, c.r(56, 38, 600, 32), Qt::AlignLeft | Qt::AlignVCenter, "Party", 22, s, Duo::Text);
-    Text(p, c.r(400, 38, 568, 32), Qt::AlignRight | Qt::AlignVCenter, 
+    Text(p, c.r(400, 38, 568, 32), Qt::AlignRight | Qt::AlignVCenter,
          (affixKey.phone ? QString() : AffixLines::HelpFor(affixKey, "an affix", "grades").full + " · ") + "Summary: every affix and what it does", 13, s, Duo::Dim);
     for (size_t i = 0; i < party.mons.size() && i < 6; i++)
     {

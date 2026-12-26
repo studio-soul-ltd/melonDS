@@ -22,8 +22,8 @@
       5  where to read them: the HP box in battle, the summary's Affixes tab
     Odds and counts: src/affixes.json (wild_odds, rarities[].count) as constants below (keep them
     equal); the affixes' names and words come from battle_data.tsv's A lines (the same file:
-    gen_battle_data.summary_lines / engine/ondevice). The
-    example Pokemon are the ROM's battle sprites (PokeSprite: their idle loops).
+    gen_battle_data.summary_lines / engine/ondevice). The example Pokemon
+    are the ROM's battle sprites (PokeSprite: their idle loops).
 
     Threads: read() / pad() on the emulator thread, the rest on the GUI thread, all under the
     battle panel's mutex (MenuScreens.h).
