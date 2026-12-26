@@ -1,5 +1,5 @@
 /*
-    Duotone: what the wind carries in through a room's ways out (Drift.h).
+    Duotone: the wind through a room that is open to the outside (Drift.h).
 */
 #include "Drift.h"
 
@@ -7,28 +7,36 @@
 #include <cmath>
 
 using Piece = melonDS::WorldLook::Piece;
+using Line = melonDS::WorldLook::WindLine;
 
 namespace
 {
-constexpr float Tile = 16;
-// A gust: how long it rises, lasts and dies down at one place, and the calm between two, seconds.
-constexpr float Rises = 0.5f, Holds = 0.7f, Falls = 1.5f, CalmLeast = 2.5f, CalmMost = 6, FirstCalm = 0.5f;
-// How many come in a second when it is calm, and more of them in a gust.
-constexpr float Calm = 1.1f, Gusty = 9;
-// They come up so far outside (as far as one sees out there), and a gust rolls in from there so fast (units a second).
-constexpr float OutLeast = 104, OutMost = 136, Rolls = 110;
-// How far in they get at all, and from where on they fade.
-constexpr float Deep = 6 * Tile, Fading = 4 * Tile;
-constexpr float Posts = 3, Funnel = 12;     // so far from a post they keep, and from so far before the door on
-constexpr float Lies = 2.2f, Goes = 0.8f;   // how long one lies on the floor, and how long it fades
-constexpr float Oldest = 24;
-constexpr float StreakLives = 0.9f, StreakFast = 120, StreakLong = 34, StreakOut = 48;
+constexpr float Tile = 16, Round = 6.2832f;
+// The wind when it is calm, and how much more in a gust, units a second.
+constexpr float Breeze = 50, GustAdds = 85;
+// A gust: how long it rises, lasts and dies down at one place, and the calm between two, seconds; how fast it rolls in.
+constexpr float Rises = 0.5f, Holds = 0.7f, Falls = 1.5f, CalmLeast = 2.5f, CalmMost = 5, FirstCalm = 1.5f, Rolls = 130;
+// It sways so far to the side, once in so many units, and that wave goes along with it so many times a second.
+constexpr float SwayWide = 5, SwayLong = 120, SwayTurns = 0.45f;
+// Things come up so far outside (as far as one sees out there) and are gone so far past the other end.
+constexpr float OutLeast = 88, OutMost = 136, Past = 96, Fades = Tile;
+// How many there are in a unit of the air that comes in, and how many more of them in a gust. (By the air, not by the second: so a
+// gust brings many and leaves no hole behind it.)
+constexpr float Many = 1 / 16.0f, MoreInGusts = 0.5f, ManyLines = 1 / 34.0f, MoreLines = 0.2f;
+constexpr float Posts = 3, Funnel = 12;     // so far from a post they keep, and from so far before a door on
+// Of leaves and petals, and of grains, so many come down outside: from so near the door to so far from it.
+constexpr float LeavesLand = 0.4f, GrainsLand = 0.2f, LandNear = 16, LandFar = 76, Goes = 0.9f;
+constexpr float Oldest = 24, Doubt = 1.5f;
+constexpr float LineFast = 1.3f;            // the lines, of the wind (a leaf lags behind it)
+constexpr float LineShort = 45, LineLong = 125, LineComes = 0.5f;
 
 float Smooth(float x)
 {
     x = std::clamp(x, 0.0f, 1.0f);
     return x * x * (3 - 2 * x);
 }
+
+bool Grain(int kind) { return kind == Piece::Sand || kind == Piece::Dust; }
 }
 
 float Drift::dice(float from, float to)
@@ -44,152 +52,203 @@ void Drift::enter(unsigned seed)
     next = FirstCalm;
 }
 
+// One wind a visit: by which of the doors is chance, or the only one it is known of (a view that couldn't be drawn).
+bool Drift::turnTo(const std::vector<Door>& doors, float seconds)
+{
+    if (windward >= int(doors.size())) windward = -1;
+    if (windward < 0) windward = int(dice(0, float(doors.size()) - 0.001f));
+    if (doors[windward].blown) return true;
+    waited += seconds;
+    if (waited < Doubt) return false;
+    for (size_t i = 0; i < doors.size(); i++) if (doors[i].blown) { windward = int(i); return true; }
+    return false;
+}
+
 float Drift::blows(float in) const
 {
     const float at = since - next - std::max(in + OutMost, 0.0f) / Rolls;       // (< 0: calm)
     return at < 0 ? 0 : Smooth(at / Rises) * (1 - Smooth((at - Rises - Holds) / Falls));
 }
 
-void Drift::gust(float seconds, size_t doors)
+float Drift::flows(float in, float gusts) const { return Breeze + GustAdds * blows(in) * gusts; }
+
+float Drift::sways(float in) const { return SwayWide * std::sin(Round * (in / SwayLong - clock * SwayTurns)); }
+
+Drift::Path Drift::pathOf(const Door& d, float aim, float turns, float height)
 {
+    const float most = d.wide / 2 - Posts - SwayWide;
+    return {aim * most, (std::clamp(aim * most + turns, -most, most) - aim * most) / std::max(d.through, 1.0f), height};
+}
+
+float Drift::beside(const Door& d, float in, float side) const
+{
+    // how far it is from the nearer of the two openings, in the room (deep) or out of it
+    const float inside = std::min(in, d.end == Door::Wall ? 1e5f : d.through - in);
+    const float post = d.wide / 2 - Posts + std::max(-inside - Funnel, 0.0f), deep = std::clamp(inside / (1.5f * Tile), 0.0f, 1.0f);
+    return std::clamp(side, -post + deep * (d.room[0] + Posts + post), post + deep * (d.room[1] - Posts - post));
+}
+
+void Drift::gust(float seconds, const Door& d)
+{
+    clock += seconds;
     since += seconds;
-    if (since > next + Rises + Holds + Falls + (OutMost + Deep) / Rolls)
+    if (since > next + Rises + Holds + Falls + (OutMost + d.through) / Rolls)
     {
         since = 0;
         next = dice(CalmLeast, CalmMost);
     }
-    const float at = since - next;
-    if (at < 0 || at >= seconds) return;
-    windward = int(dice(0, float(doors) - 0.001f));
-    for (int i = 0, n = int(dice(1, 2.99f)); i < n; i++)
-    {
-        const float from = -StreakOut - 26.0f * float(i);
-        streaks.push_back({windward, from, dice(-0.42f, 0.42f), dice(12, 34), -(from + OutMost) / Rolls - Rises * 0.5f, dice(0, 6.28f), from});
-    }
 }
 
-void Drift::bring(int door, const Door& d)
+void Drift::bring(const Door& d)
 {
     // which kind, by how much of it there is outside
     const float share[] = {d.blown[0][3], d.blown[1][3] * 8, d.blown[2][3] * 3, 0.15f};
     float at = dice(0, share[0] + share[1] + share[2] + share[3]);
     int kind = 0;
     while (kind < Piece::Dust && at >= share[kind]) at -= share[kind++];
+    const bool grain = Grain(kind);
 
     Loose l {};
-    l.door = door;
     l.kind = kind;
+    l.path = pathOf(d, dice(-1, 1), dice(-30, 30), grain ? dice(4, 22) : dice(9, std::min(d.high * 0.7f, 40.0f)));
+    l.lands = dice(0, 1) < (grain ? GrainsLand : LeavesLand);
+    l.landing = -dice(LandNear, LandFar);
+    l.lies = grain ? dice(0.8f, 1.6f) : dice(2.5f, 6);
     l.in = -dice(OutLeast, OutMost);
-    l.aim = dice(-0.5f, 0.5f) * (d.wide - 2 * Posts);
-    l.slant = dice(-0.4f, 0.4f);
-    l.side = l.aim + l.slant * l.in;
-    const bool grain = kind == Piece::Sand || kind == Piece::Dust;
-    l.up = l.height = grain ? dice(3, 18) : dice(8, std::min(d.high * 0.7f, 40.0f));
-    l.fast[0] = dice(18, 30);
-    l.turn = dice(0, 6.28f);
-    l.seed = dice(0, 6.28f);
+    l.side = l.path.aim + l.path.slant * l.in + sways(l.in);
+    l.up = l.path.height;
+    l.fast[0] = Breeze;
+    l.turn = dice(0, Round);
+    l.seed = dice(0, Round);
     l.strength = kind == Piece::Dust ? 0.6f : 1;
     const float bright = dice(0.85f, 1.15f);
     for (int i = 0; i < 3; i++) l.colour[i] = kind == Piece::Dust ? 0.86f : std::min(d.blown[kind][i] * bright, 1.0f);
     loose.push_back(l);
 }
 
+void Drift::spin(const Door& d)
+{
+    Thread t {};
+    const bool thick = dice(0, 1) < 0.4f;
+    t.path = pathOf(d, dice(-1, 1), dice(-24, 24), dice(8, 34));
+    t.in = -dice(OutLeast, OutMost) + LineShort;
+    t.length = dice(LineShort, thick ? LineLong : LineLong * 0.8f);
+    t.thick = thick ? dice(2.2f, 3.2f) : dice(0.8f, 1.2f);
+    t.tilt = dice(-4, 4);
+    t.curl = dice(0, 1) < 0.25f;
+    threads.push_back(t);
+}
+
 bool Drift::fly(Loose& l, const Door& d, float seconds, float gusts) const
 {
     l.age += seconds;
-    const bool grain = l.kind == Piece::Sand || l.kind == Piece::Dust;
-    const float in = std::max(l.in, 0.0f);
-    const float outside = Smooth(-l.in / Funnel);       // (1 out there, where the air moves all the time, 0 in the room)
-    const float wind = blows(l.in) * (l.door == windward ? 1 : 0.25f) * gusts * std::exp(-in / (4 * Tile));
-    const float swirl = l.age * (1.7f + 0.3f * l.seed) + l.seed;
-    const bool down = l.up <= 0.5f;
+    const bool grain = Grain(l.kind), down = l.lands && l.up <= 0.5f;
+    const float wind = blows(l.in) * gusts, flow = flows(l.in, gusts), swirl = l.age * (1.7f + 0.3f * l.seed) + l.seed;
     float to[3];
     if (down)
     {
-        // it lies, unless the gust takes it along
-        to[0] = wind > 0.3f ? 45 * wind : 0;
-        to[1] = wind > 0.3f ? 12 * wind * std::sin(swirl) : 0;
-        to[2] = wind > 0.55f && !grain ? 16 * wind : 0;
+        // it lies; a gust nudges it along, but never over the doorstep
+        const float nudge = l.in < -LandNear * 0.75f && wind > 0.4f ? 14 * wind : 0;
+        to[0] = nudge;
+        to[1] = 0.4f * nudge * std::sin(swirl);
+        to[2] = 0;
         l.lain += seconds;
     }
     else
     {
-        to[0] = (grain ? 10 : 8) + 18 * outside + (grain ? 105 : 85) * wind;
-        to[1] = l.slant * to[0] + (4 + 26 * wind) * std::sin(swirl) + outside * 1.5f * (l.aim + l.slant * l.in - l.side);
-        const float sinks = (grain ? -9 : -7) + (grain ? 3 : 5) * std::cos(swirl * 1.3f) + (grain ? 10 : 22) * wind;
-        const float holds = 1.5f * (l.height - l.up) + (grain ? 3 : 8) * std::cos(swirl * 1.3f);
-        to[2] = sinks + (holds - sinks) * outside;
+        const float level = l.path.height + (grain ? 2.5f : 5) * std::sin(swirl * 1.3f);
+        // (one that lands is slowed as it gets near the ground there)
+        const float falls = l.lands ? Smooth((l.in - l.landing + 55) / 55) : 0;
+        to[0] = flow * (grain ? 1.1f : 1) * (1 - 0.75f * falls);
+        const float side = l.path.aim + l.path.slant * l.in + sways(l.in) + (grain ? 1 : 3) * std::sin(swirl);
+        to[1] = 3 * (side - l.side) + l.path.slant * to[0];
+        to[2] = 3 * (std::max(level, 4.0f) * (1 - falls) - 1 * falls - l.up);
     }
-    const float follows = 1 - std::exp(-(down ? 9.0f : 3.5f) * seconds);
+    const float follows = 1 - std::exp(-(down ? 9.0f : 5.0f) * seconds);
     for (int i = 0; i < 3; i++) l.fast[i] += (to[i] - l.fast[i]) * follows;
     l.in += l.fast[0] * seconds;
-    l.side += l.fast[1] * seconds;
+    if (l.lands) l.in = std::min(l.in, -LandNear * 0.5f);
+    l.side = beside(d, l.in, l.side + l.fast[1] * seconds);
     l.up = std::max(l.up + l.fast[2] * seconds, 0.4f);
-    // between the posts, and in the room between its walls
-    const float post = d.wide / 2 - Posts + std::max(-l.in - Funnel, 0.0f), deep = std::clamp(l.in / (1.5f * Tile), 0.0f, 1.0f);
-    l.side = std::clamp(l.side, -post + deep * (d.room[0] + Posts + post), post + deep * (d.room[1] - Posts - post));
-    l.turn += seconds * (down ? l.fast[0] * 0.08f : 1.2f + 7 * wind) * (l.seed > 3.14f ? 1 : -1);
-    return l.lain < Lies + Goes && l.in < Deep && l.age < Oldest;
+    l.turn += seconds * (down ? l.fast[0] * 0.08f : 2 + 6 * wind) * (l.seed > Round / 2 ? 1 : -1);
+    return l.lain < l.lies + Goes && l.in < d.through + (d.end == Door::View ? Past : d.end == Door::Open ? Fades : 0) && l.age < Oldest;
 }
 
-void Drift::run(float seconds, const std::vector<Door>& doors, float many, float gusts)
+void Drift::step(float seconds, const Door& d, const Amount& amount)
 {
-    out.clear();
-    if (doors.empty() || many <= 0) { loose.clear(); streaks.clear(); return; }
-    gust(seconds, doors.size());
-    loose.erase(std::remove_if(loose.begin(), loose.end(), [&](Loose& l) {
-        return l.door >= int(doors.size()) || !fly(l, doors[l.door], seconds, gusts);
-    }), loose.end());
-    for (Streak& s : streaks)
+    gust(seconds, d);
+    loose.erase(std::remove_if(loose.begin(), loose.end(), [&](Loose& l) { return !fly(l, d, seconds, amount.gusts); }), loose.end());
+    for (Thread& t : threads)
     {
-        s.age += seconds;
-        if (s.age > 0) s.in += StreakFast * seconds * (0.5f + 0.5f * blows(s.in));
+        t.age += seconds;
+        t.in += LineFast * flows(t.in - t.length / 2, amount.gusts) * seconds;
     }
-    streaks.erase(std::remove_if(streaks.begin(), streaks.end(), [](const Streak& s) { return s.age > StreakLives + 0.3f; }), streaks.end());
+    const float last = d.through + (d.end == Door::View ? Past : 0);
+    threads.erase(std::remove_if(threads.begin(), threads.end(), [&](const Thread& t) { return t.in - t.length > last; }), threads.end());
 
-    const float blowing = blows(-OutMost);
-    owed += seconds * many * (Calm + Gusty * blowing * gusts);
-    for (; owed >= 1; owed -= 1)
-    {
-        // (in a gust nearly all by the door it blows in at)
-        const int door = blowing > 0.1f && dice(0, 1) < 0.85f ? windward : int(dice(0, float(doors.size()) - 0.001f));
-        if (door < int(doors.size()) && doors[door].blown && int(loose.size()) < MostLoose) bring(door, doors[door]);
-    }
-    show(doors);
+    const float blowing = blows(-OutMost) * amount.gusts, air = seconds * flows(-OutMost, amount.gusts);
+    if (amount.many <= 0) loose.clear();
+    if (amount.lines <= 0) threads.clear();
+    for (owed += air * amount.many * d.outside->Plenty * Many * (1 + MoreInGusts * blowing); owed >= 1; owed -= 1)
+        if (loose.size() < melonDS::WorldLook::MaxPieces) bring(d);
+    // (fewer lines are fainter ones first: the wind is always to be seen)
+    const float lines = amount.lines > 0 ? 0.4f + 0.6f * std::min(amount.lines, 1.0f) : 0;
+    for (owedLines += air * LineFast * lines * ManyLines * (1 + MoreLines * blowing); owedLines >= 1; owedLines -= 1)
+        if (threads.size() < melonDS::WorldLook::MaxLines) spin(d);
 }
 
-void Drift::show(const std::vector<Door>& doors)
+void Drift::run(float seconds, const std::vector<Door>& doors, const Amount& amount)
 {
-    const auto place = [&](const Door& d, float in, float side, float up, float* to) {
+    shownPieces.clear();
+    shownLines.clear();
+    if (doors.empty() || (amount.many <= 0 && amount.lines <= 0)) { loose.clear(); threads.clear(); return; }
+    const bool first = clock == 0;
+    if (!turnTo(doors, seconds)) return;
+    const Door& d = doors[windward];
+    // (it blew before one came in: no empty room to begin with)
+    if (first) for (float t = 0; t < (OutMost + d.through) / Breeze; t += 0.05f) step(0.05f, d, amount);
+    if (first) since = 0, next = FirstCalm;
+    step(seconds, d, amount);
+    show(d);
+}
+
+void Drift::show(const Door& d)
+{
+    const auto place = [&](float in, float side, float up, float* to) {
         to[0] = d.at[0] + d.into[0] * in + d.along[0] * side;
         to[1] = d.at[1] + up;
         to[2] = d.at[2] + d.into[1] * in + d.along[1] * side;
     };
+    // (at a wall they are gone when they get there, past an open end soon after it)
+    const float gone = d.through + (d.end == Door::View ? Past : d.end == Door::Open ? Fades : 0);
     for (const Loose& l : loose)
     {
         Piece p;
         p.Kind = l.kind;
-        p.Outside = l.in < 0;
-        place(doors[l.door], l.in, l.side, l.up, p.At);
+        p.Outside = l.in < 0 || (d.end == Door::View && l.in > d.through);
+        place(l.in, l.side, l.up, p.At);
         std::copy(l.colour, l.colour + 3, p.Colour);
-        p.Strength = l.strength * std::min(l.age / 0.6f, 1.0f) * (1 - Smooth((l.lain - Lies) / Goes)) * (1 - Smooth((l.in - Fading) / (Deep - Fading)));
+        p.Strength = l.strength * std::min(l.age / 0.6f, 1.0f) * (1 - Smooth((l.lain - l.lies) / Goes)) * (1 - Smooth((l.in - gone + Fades) / Fades));
         p.Turn = l.turn;
-        out.push_back(p);
+        shownPieces.push_back(p);
     }
-    int shown = 0;
-    for (const Streak& s : streaks)
+    for (const Thread& t : threads)
     {
-        if (s.door >= int(doors.size()) || s.age <= 0 || shown == MostStreaks) continue;
-        const Door& d = doors[s.door];
-        Piece p;
-        p.Kind = Piece::Streak;
-        p.Outside = s.in < 0;
-        const float t = s.age / StreakLives, side = s.side * d.wide;
-        place(d, s.in, side, s.up, p.At);
-        place(d, std::max(s.in - StreakLong * Smooth(t * 2), s.from), side, s.up + 2 * std::sin(s.seed), p.To);
-        for (float& c : p.Colour) c = 1;
-        p.Strength = 0.4f * std::sin(std::clamp(t, 0.0f, 1.0f) * 3.1416f);
-        out.push_back(p);
-        shown++;
+        Line p;
+        const float tail = t.in - t.length;
+        const auto at = [&](float in, float up, float* to) { place(in, beside(d, in, t.path.aim + t.path.slant * in), up, to); };
+        at(t.in, t.path.height, p.Head);
+        at(tail, t.path.height + t.tilt, p.Tail);
+        p.Across[0] = d.along[0] * SwayWide;
+        p.Across[2] = d.along[1] * SwayWide;
+        p.Phase = std::fmod(Round * (t.in / SwayLong - clock * SwayTurns), Round);
+        p.Waves = -Round * t.length / SwayLong;
+        p.Strength = Smooth(t.age / LineComes) * (1 - Smooth((tail - gone + 2 * Tile) / (2 * Tile)));
+        p.Thick = t.thick;
+        p.Curl = t.curl;
+        p.Door = std::clamp(t.in / t.length, 0.0f, 1.0f);
+        p.End = std::clamp((t.in - d.through) / t.length, 0.0f, 1.0f);
+        p.View = d.end == Door::View;
+        shownLines.push_back(p);
     }
 }

@@ -222,10 +222,22 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
         const auto view = w.ask ? w.ask->view() : nullptr;      // (the room holds it: `blown` stays good)
         const float x = l.at[0] + l.along[0] * l.wide / 2, z = l.at[2] + l.along[2] * l.wide / 2;
         const bool across = l.along[0] != 0;        // (its wall runs east; else south)
-        doors.push_back({{x, l.floor, z}, {l.into[0], l.into[2]}, {l.along[0], l.along[2]}, l.posts, l.high,
-                         {across ? l.air[0] - x : l.air[1] - z, across ? l.air[2] - x : l.air[3] - z}, view ? view->Blown : nullptr});
+        Drift::Door d {{x, l.floor, z}, {l.into[0], l.into[2]}, {l.along[0], l.along[2]}, l.posts, l.high,
+                       {across ? l.air[0] - x : l.air[1] - z, across ? l.air[2] - x : l.air[3] - z}};
+        // the room's other end: a way out that faces this one, or its wall
+        const auto deep = [&](float ex, float ez) { return (ex - x) * l.into[0] + (ez - z) * l.into[2]; };
+        d.through = std::max(deep(l.air[0], l.air[1]), deep(l.air[2], l.air[3]));
+        for (const RoomLights::Light& o : room.lights)
+        {
+            if (!o.beyond || o.into[0] * l.into[0] + o.into[2] * l.into[2] > -0.9f) continue;
+            d.through = deep(o.at[0], o.at[2]);
+            const auto seen = [&](const Way& other) { return other.light >= 0 && &room.lights[other.light] == &o && other.ask && other.ask->view(); };
+            d.end = std::any_of(ways.begin(), ways.end(), seen) ? Drift::Door::View : Drift::Door::Open;
+        }
+        d.blown = view ? view->Blown : nullptr;
+        doors.push_back(d);
     }
-    drift.run(seconds, doors, Get(shown, "wind", "many"), Get(shown, "wind", "gusts"));
+    drift.run(seconds, doors, {Get(shown, "wind", "many"), Get(shown, "wind", "lines"), Get(shown, "wind", "gusts")});
 
     const float day = std::min(Get(shown, "room", "pool"), 1.0f), lamps = Get(shown, "room", "lamps");
     for (Drift::Piece piece : drift.pieces())
@@ -253,6 +265,13 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
         }
         for (int c = 0; c < 3; c++) piece.Colour[c] *= light[c];
         if (look.NumPieces < melonDS::WorldLook::MaxPieces) look.Pieces[look.NumPieces++] = piece;
+    }
+    // (the lines are pale in the light outside, by night bluer)
+    for (Drift::Line line : drift.lines())
+    {
+        for (int c = 0; c < 3; c++) line.Colour[c] = std::min(0.42f + 0.58f * Get(shown, "outside", "light", c), 1.0f);
+        line.Strength *= Get(shown, "wind", "lines");
+        if (look.NumLines < melonDS::WorldLook::MaxLines) look.Lines[look.NumLines++] = line;
     }
 }
 

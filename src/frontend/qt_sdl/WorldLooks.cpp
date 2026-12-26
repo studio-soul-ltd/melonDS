@@ -164,6 +164,7 @@ const std::vector<Param>& Params()
         {"room", "side",        26, 3, 1, {0.5f}, false, PeopleShadows},    // how dark people's one shadow is where a room is open to the east or west, of a window's, 0..1
         {"wind", "many",        24, 3, 1, {0}, false, WindowLight},         // what the wind carries in at the open ways out (Drift.h): how much, times
         {"wind", "gusts",       25, 3, 1, {1}, false, WindowLight},         // ... and how strong its gusts are, times
+        {"wind", "lines",       28, 0, 1, {0}, false, WindowLight},         // ... and the lines of the wind itself: how many and how clear, 0..1
         {"room", "drift",       21, 2, 1, {0.05f}, true, WindowLight},   // how fast those change
     };
     return params;

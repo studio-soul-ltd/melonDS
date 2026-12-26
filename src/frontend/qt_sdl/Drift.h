@@ -1,13 +1,14 @@
 /*
-    Duotone: what the wind carries in through a room's open ways out (GPL-3.0, same as melonDS): leaves, petals and
-    sand from the place outside (what lies loose there: WorldLook::View::Blown), plain dust elsewhere. Few at a time:
-    each comes up far out in the place one looks at, flies to the door and in through it, anywhere between its posts, spreads
-    over the room, sinks, lies a moment and is gone some tiles further in. Every few seconds a gust rolls in from out there
-    by one of the doors: more of them, faster, swirling up, and a pale streak or two of the wind itself.
+    Duotone: the wind through a room that is open to the outside (GPL-3.0, same as melonDS). It comes in by one door
+    and leaves at the room's other end, all the time, and every few seconds a gust rolls through in it. It has with it what
+    lies loose at the place it comes from (WorldLook::View::Blown: leaves, petals, sand; plain dust elsewhere): most of
+    that flies through the whole room and out again, some comes down outside before the door, lies there and is gone. The wind
+    itself is seen as pale lines, thick and thin. All of it goes by the same wind: as fast (`flows`), and
+    swaying together (`sways`).
     Duotone's docs/WORLD_EFFECTS.md "Light in rooms".
 
-    Pure: the doors and the seconds in, the pieces' places out, in the room's world units. The world pass draws them
-    (WorldLook::Piece), lit by who asks.
+    Pure: the doors and the seconds in, the places of pieces and lines out, in the room's world units. The world pass
+    draws them (WorldLook::Piece, WindLine), lit by who asks.
 */
 #ifndef DRIFT_H
 #define DRIFT_H
@@ -21,51 +22,69 @@ class Drift
 {
 public:
     using Piece = melonDS::WorldLook::Piece;
+    using Line = melonDS::WorldLook::WindLine;
     // A way out: the middle of its foot, the way in and along it (east, south), how wide it is between its posts and how
-    // high, how far to either side of its middle the room goes (along it), and what lies loose outside it (null: not
-    // known yet, nothing comes in).
+    // high, how far to either side of its middle the room goes (along it), how far it is to the room's other end and what
+    // is there, and what lies loose outside it (null: not known yet, no wind comes from there).
     struct Door
     {
+        enum End { Wall, Open, View };          // (Open: another way out, but nothing is seen behind it)
         std::array<float, 3> at {};
         std::array<float, 2> into {}, along {};
         float wide = 0, high = 0;
         std::array<float, 2> room {-1e5f, 1e5f};
+        float through = 0;
+        End end = Wall;
         const float (*blown)[4] = nullptr;      // leaves, petals, sand: red, green, blue, share
     };
+    // How much of it there is: the pieces and the lines, times (0: none), and how strong the gusts are, times.
+    struct Amount { float many = 0, lines = 0, gusts = 1; };
 
-    // Another room: the air is empty, and the first gust not far off.
+    // Another room: the air is empty until the wind is known, then full at once.
     void enter(unsigned seed);
-    // `seconds` further. many: how much comes in, times; gusts: how strong they are, times.
-    void run(float seconds, const std::vector<Door>& doors, float many, float gusts);
-    // What is in the air and on the floor now (their own colours).
-    const std::vector<Piece>& pieces() const { return out; }
+    void run(float seconds, const std::vector<Door>& doors, const Amount& amount);      // `seconds` further
+    // What is there now (their own colours).
+    const std::vector<Piece>& pieces() const { return shownPieces; }
+    const std::vector<Line>& lines() const { return shownLines; }
 
 private:
-    static constexpr int MostLoose = melonDS::WorldLook::MaxPieces - 2, MostStreaks = 2;
+    // The way something takes through the room: so far to the side at the door, so much more a unit in, so high.
+    struct Path { float aim, slant, height; };
     struct Loose
     {
-        int door, kind;
+        int kind;
+        bool lands;                             // it comes down outside, at `landing`
+        float landing, lies;                    // ... and lies there so long
+        Path path;
         float in, side, up;                     // where: into the room (< 0: still outside), along the door, over the floor
-        float aim, slant, height;               // it goes through the door at `aim`, `slant` to the side a unit in, so high
         float fast[3];                          // ... and how fast
         float colour[3], strength;
-        float age = 0, lain = 0, turn, seed;
+        float age, lain, turn, seed;
     };
-    struct Streak { int door; float in, side, up, age, seed, from; };    // (`age` < 0: the gust isn't there yet)
+    struct Thread { Path path; float in, length, thick, age, tilt; bool curl; };     // (`in`: its head)
 
     float dice(float from, float to);
-    void gust(float seconds, size_t doors);
-    void bring(int door, const Door& d);
-    float blows(float in) const;                                // the gust so far into the room (< 0: out), 0..1
+    bool turnTo(const std::vector<Door>& doors, float seconds);         // the door the wind comes in by; false: none yet
+    void step(float seconds, const Door& d, const Amount& amount);
+    void gust(float seconds, const Door& d);
+    void bring(const Door& d);
+    void spin(const Door& d);
+    float blows(float in) const;                                        // the gust at that place, 0..1
+    float flows(float in, float gusts) const;                           // how fast the wind is there, units a second
+    float sways(float in) const;                                        // ... and how far to the side of its path
+    static Path pathOf(const Door& d, float aim, float turns, float height);
+    float beside(const Door& d, float in, float side) const;            // kept between posts and walls
     bool fly(Loose& l, const Door& d, float seconds, float gusts) const;    // false: it is gone
-    void show(const std::vector<Door>& doors);
+    void show(const Door& d);
 
     std::vector<Loose> loose;
-    std::vector<Streak> streaks;
-    std::vector<Piece> out;
+    std::vector<Thread> threads;
+    std::vector<Piece> shownPieces;
+    std::vector<Line> shownLines;
     unsigned state = 1;
-    float since = 0, next = 0, owed = 0;
-    int windward = 0;                           // the door this gust comes in by
+    float clock = 0, since = 0, next = 0, owed = 0, owedLines = 0;
+    float waited = 0;
+    int windward = -1;
 };
 
 #endif

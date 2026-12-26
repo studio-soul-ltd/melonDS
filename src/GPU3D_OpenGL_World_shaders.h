@@ -48,8 +48,9 @@ uniform vec4 duo_lamps[64];         // ... and its lamps and screens, four each
 uniform int duo_lamp_count;
 uniform vec3 duo_people_map;        // the map of people's shadows: its north-west corner and side (0: there is none)
 uniform vec4 duo_views[8];          // ... each one's camera: the eye, scale x; right, scale y; up, near; back, far
-layout(std140) uniform uPieces { vec4 duo_pieces[64]; };     // small things in the air, two each (GLWorldPass::UsePieces)
+layout(std140) uniform uPieces { vec4 duo_pieces[112]; vec4 duo_lines[80]; };     // small things in the air, two each, and the wind's lines, four each (GLWorldPass::UsePieces)
 uniform int duo_piece_count;
+uniform int duo_line_count;
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
 uniform float duo_aspect;           // the picture's shape as the player sees it: width / height
 uniform int duo_wbuffer;

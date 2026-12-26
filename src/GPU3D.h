@@ -499,17 +499,32 @@ struct WorldLook
     // Small things in a room's air and on its floor (the frontend's Drift.h).
     struct Piece
     {
-        enum { Leaf, Petal, Sand, Dust, Streak };
+        enum { Leaf, Petal, Sand, Dust };
         int Kind = Dust;
-        float At[3] {}, To[3] {};           // where it is, world units; a streak of wind: its other end
+        float At[3] {};                     // where it is, world units
         float Colour[3] {};
         float Strength = 1;                 // how much of it there is to see, 0..1
         float Turn = 0;                     // how it lies, radians
         bool Outside = false;               // before a way out: seen only through it, in the place behind (Views)
     };
-    static constexpr int MaxPieces = 32;
+    static constexpr int MaxPieces = 56;
     int NumPieces = 0;
     Piece Pieces[MaxPieces];
+    // The wind itself: a thin pale line that waves and may end in a curl (Drift.h too).
+    struct WindLine
+    {
+        float Head[3] {}, Tail[3] {};       // its two ends, world units
+        float Across[3] {};                 // it waves so far to this side (and back) ...
+        float Phase = 0, Waves = 0;         // ... by the sine of Phase at its head, of Waves more at its tail
+        float Colour[3] {1, 1, 1};
+        float Strength = 1, Thick = 1;      // how much of it there is to see, 0..1; how thick, world units
+        bool Curl = false;
+        float Door = 1, End = 0;            // it is outside from here on to its tail, and from its head to here: parts of its length from the head, 0..1
+        bool View = false;                  // what is past End lies in a place behind (Views), as what is past Door; else it fades there
+    };
+    static constexpr int MaxLines = 20;
+    int NumLines = 0;
+    WindLine Lines[MaxLines];
 };
 
 // One of the shadows a person throws in a room (PeopleShadows.h).

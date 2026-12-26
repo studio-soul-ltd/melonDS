@@ -49,6 +49,7 @@ void Bind(int unit, GLuint tex)
 enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, UnitViews, Units };
 // where the pieces' uniform block is bound (0: the renderers' uConfig)
 constexpr GLuint PiecesBinding = 1;
+constexpr size_t PiecesSize = (WorldLook::MaxPieces * 2 + WorldLook::MaxLines * 4) * 4 * sizeof(float);     // (uPieces: the shader's two lists are as long)
 }
 
 void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
@@ -175,11 +176,12 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     {
         glGenBuffers(1, &PiecesUBO);
         glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
-        glBufferData(GL_UNIFORM_BUFFER, WorldLook::MaxPieces * 2 * 4 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+        glBufferData(GL_UNIFORM_BUFFER, PiecesSize, nullptr, GL_DYNAMIC_DRAW);
     }
     const GLuint pieces = glGetUniformBlockIndex(id, "uPieces");
     if (pieces != GL_INVALID_INDEX) glUniformBlockBinding(id, pieces, PiecesBinding);
     p.PieceCount = glGetUniformLocation(id, "duo_piece_count");
+    p.LineCount = glGetUniformLocation(id, "duo_line_count");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -368,7 +370,9 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
 
 // The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place,
 // its distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it (and 2, for one
-// outside), what it is, how it lies. A streak's: its other end in place of the last two, less 10 across (so it is told from the others).
+// outside), what it is, how it lies. The wind's lines in four: the head as a piece's place; the tail, with the colour in place of the
+// height; the way it waves on the picture (heights of it), by which sine; how much there is of it (and 2, when what is past its room's end is
+// seen there), how thick it is (less than 0: with a curl), from where on it is outside, and until where.
 void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
 {
     float pieces[WorldLook::MaxPieces * 2][4] {};
@@ -383,29 +387,47 @@ void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
         to[3] = view.ScaleY / w * 0.5f;
         return true;
     };
+    const auto packed = [](const float* colour) {
+        const auto six = [&](int c) { return std::floor(std::clamp(colour[c], 0.0f, 1.0f) * 63 + 0.5f); };
+        return six(0) + six(1) * 64 + six(2) * 4096;
+    };
     int count = 0;
     for (int i = 0; i < Look.NumPieces; i++)
     {
         const WorldLook::Piece& piece = Look.Pieces[i];
         float (&to)[2][4] = *reinterpret_cast<float (*)[2][4]>(pieces[count * 2]);
         if (piece.Strength <= 0.01f || !shown(piece.At, to[0])) continue;
-        const auto six = [&](int c) { return std::floor(std::clamp(piece.Colour[c], 0.0f, 1.0f) * 63 + 0.5f); };
-        to[1][0] = six(0) + six(1) * 64 + six(2) * 4096;
+        to[1][0] = packed(piece.Colour);
         to[1][1] = piece.Strength + (piece.Outside ? 2 : 0);
         to[1][2] = float(piece.Kind);
         to[1][3] = piece.Turn;
-        if (piece.Kind == WorldLook::Piece::Streak)
-        {
-            float end[4];
-            if (!shown(piece.To, end)) continue;
-            to[1][2] = end[0] - 10;
-            to[1][3] = end[1];
-        }
         count++;
     }
+    float lines[WorldLook::MaxLines * 4][4] {};
+    int drawn = 0;
+    for (int i = 0; i < Look.NumLines; i++)
+    {
+        const WorldLook::WindLine& line = Look.Lines[i];
+        float (&to)[4][4] = *reinterpret_cast<float (*)[4][4]>(lines[drawn * 4]);
+        float middle[3], waved[3], from[4], side[4];
+        for (int a = 0; a < 3; a++) middle[a] = (line.Head[a] + line.Tail[a]) / 2, waved[a] = middle[a] + line.Across[a];
+        if (line.Strength <= 0.01f || !shown(line.Head, to[0]) || !shown(line.Tail, to[1]) || !shown(middle, from) || !shown(waved, side)) continue;
+        to[1][3] = packed(line.Colour);
+        to[2][0] = (side[0] - from[0]) * view.Aspect();
+        to[2][1] = side[1] - from[1];
+        to[2][2] = line.Phase;
+        to[2][3] = line.Waves;
+        to[3][0] = line.Strength + (line.View ? 2 : 0);
+        to[3][1] = line.Curl ? -line.Thick : line.Thick;
+        to[3][2] = line.Door;
+        to[3][3] = line.End;
+        drawn++;
+    }
     glUniform1i(p.PieceCount, count);
+    glUniform1i(p.LineCount, drawn);
     glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
     if (count > 0) glBufferSubData(GL_UNIFORM_BUFFER, 0, count * 2 * sizeof(pieces[0]), pieces);
+    if (drawn > 0) glBufferSubData(GL_UNIFORM_BUFFER, sizeof pieces, drawn * 4 * sizeof(lines[0]), lines);
     glBindBufferBase(GL_UNIFORM_BUFFER, PiecesBinding, PiecesUBO);
 }
 
