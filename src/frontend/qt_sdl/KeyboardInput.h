@@ -10,6 +10,7 @@
       - A hotkey on Shift, Ctrl, Alt ... that does something once (the touch screen) acts when that
         key is let go, with no other key or click since it went down: Ctrl+O opens a ROM and leaves
         the touch screen alone. A held one (KeyBindings::IsHeld) starts at once, as a DS button does.
+      - A key with a DS button on it opens no page (KeyBindings::IsPage), even with one on it too.
       - The right-hand Shift, Ctrl, Alt do what the left ones do, unless they have an action of
         their own.
 

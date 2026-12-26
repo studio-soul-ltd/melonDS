@@ -49,7 +49,7 @@ void same(const QString& got, const char* want, const std::string& what)
 
 constexpr int A = 0, B = 1, Select = 2, Start = 3, Left = 5, Up = 6, L = 9;
 constexpr int Hold = Buttons + HK_FastForward, Toggle = Buttons + HK_FastForwardToggle, Pause = Buttons + HK_Pause,
-              RouteDex = Buttons + HK_RouteDex, Report = Buttons + HK_DebugReport,
+              RouteDex = Buttons + HK_RouteDex, Report = Buttons + HK_DebugReport, Training = Buttons + HK_StatTraining,
               Touch = Buttons + HK_SwapScreens, Numbers = Buttons + HK_AffixNumbers;
 constexpr System Systems[] = {System::Mac, System::Windows, System::Linux};
 constexpr int UpBoth = ByLayout | Axis | 1 << 24 | 1 << 20 | 11;   // D-pad up / left stick up
@@ -290,6 +290,18 @@ void keyboard()
         k.press(mine, Ctrl);
         check(k.down().buttons == bit(Start), "a DS button on Ctrl is held at once");
         k.release(mine, CtrlUp);
+        // a DS button and a page on one key (melonDS's own input settings ask nothing): the button alone
+        mine = keys;
+        mine[L] = mine[Training] = Qt::Key_T;
+        press({Qt::Key_T});   // (by `keys`: the page alone, which the window opens)
+        check(k.down() == KeyboardInput::Does(), "a page's key is the window's: nothing held");
+        k.press(mine, {Qt::Key_T});
+        check(k.down() == (KeyboardInput::Does{bit(L), 0}), "L and stat training on T: L, no page");
+        k.release(mine, {Qt::Key_T});
+        mine[L] = mine[Training] = Qt::Key_Alt;
+        k.heard({Qt::Key_Alt, alt});
+        k.press(mine, {Qt::Key_Alt, alt});
+        check(k.down().buttons == bit(L) && k.release(mine, {Qt::Key_Alt}) == 0, "... nor on Alt, when it is let go");
         mine[Toggle] = Qt::Key_F | shift;   // (melonDS's own input settings)
         check(k.on(mine, {Qt::Key_F, shift}).hotkeys == bit(Toggle) && k.on(mine, {Qt::Key_F}).hotkeys == 0, "a hotkey that wants Shift held");
     }
