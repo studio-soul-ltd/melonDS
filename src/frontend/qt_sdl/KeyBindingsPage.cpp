@@ -112,7 +112,14 @@ QString KeyBindingsPage::says() const
     if (now.at(device, a) != None && !reachable(now.at(device, a)))
         return QString("This controller has no %1 button.\n%2").arg(had, Info(a).help);
     const QStringList also = alsoOn(a);
-    if (!also.isEmpty()) return QString("%1 is on %2 too: only one of them answers.").arg(had, also.join(" and "));
+    const std::vector<int> others = now.holders(device, now.at(device, a), a);
+    auto isPage = [](int action) { return action >= Buttons && IsPage(action - Buttons); };
+    if (!also.isEmpty())
+    {
+        // (a page opens only from a key that has nothing else: KeyboardInput.h, MainWindow::keyPressEvent)
+        const bool pageToo = device == Keyboard && (isPage(a) || std::any_of(others.begin(), others.end(), isPage));
+        return QString("%1 is on %2 too.\n%3").arg(had, also.join(" and "), pageToo ? "Only one of them answers." : also.size() == 1 ? "Both answer." : "All of them answer.");
+    }
     return Info(a).help;
 }
 
