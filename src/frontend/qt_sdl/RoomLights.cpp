@@ -13,6 +13,7 @@ namespace
 constexpr float LeastSlant = 0.2f;      // light that hardly comes in would be a sheet on the wall
 constexpr float LeastFall = 1;          // a window at the floor
 constexpr float MostReach = 512;        // a lamp's: more than a room
+constexpr float ShadesBeyond = 1.3f;    // a lamp's shadows reach a little further than the eye sees its light
 
 struct Side { const char* name; RoomLights::Vec into, along; };
 constexpr Side Sides[] = {
@@ -94,6 +95,28 @@ std::string Unknown(const QJsonObject& in, std::initializer_list<const char*> kn
 }
 }
 
+// The lamps in the middle of their room, put there: halfway between its ways out (false: it has none).
+bool RoomLights::HangInTheMiddle(Room& room)
+{
+    float x = 0, z = 0;
+    int open = 0;
+    for (const Light& l : room.lights)
+    {
+        if (!l.beyond) continue;
+        x += l.at[0] + l.along[0] * l.wide / 2;
+        z += l.at[2] + l.along[2] * l.wide / 2;
+        open++;
+    }
+    for (Lamp& lamp : room.lamps)
+    {
+        if (!lamp.middle) continue;
+        if (!open) return false;
+        lamp.at[0] = x / float(open);
+        lamp.at[2] = z / float(open);
+    }
+    return true;
+}
+
 std::string RoomLights::readLight(const QJsonObject& from, const std::string& where, Light& out)
 {
     const bool open = from["opening"].isObject();
@@ -138,7 +161,10 @@ std::string RoomLights::readLamp(const QJsonObject& from, const std::string& whe
     if (const std::string key = Unknown(from, {what, "strength", "hours"}); !key.empty()) return where + "." + key + ": a " + what + " has no such thing";
     if (const std::string key = out.screen ? Unknown(lamp, {"faces", "at", "size", "reach", "colour", "fill"}) : Unknown(lamp, {"at", "reach", "colour", "drawn", "floor", "shades"}); !key.empty())
         return its + "." + key + ": no such thing";
-    if (!ReadList(lamp["at"], out.at)) return its + ".at: [x, y, z]";
+    const QJsonArray at = lamp["at"].toArray();
+    out.middle = !out.screen && at.size() == 2 && at[0].toString() == QLatin1String("middle") && at[1].isDouble();
+    if (out.middle) out.at[1] = float(at[1].toDouble());
+    else if (!ReadList(lamp["at"], out.at)) return its + ".at: [x, y, z]" + (out.screen ? "" : ", or [\"middle\", y]");
     if (!ReadNumber(lamp, "reach", 1, MostReach, 0, out.reach) || out.reach <= 0) return its + ".reach: units, from 1 up";
     if (!ReadColour(lamp["colour"], out.colour)) return its + ".colour: \"#rrggbb\"";
     if (!ReadNumber(from, "strength", 0.01f, 4, 1, out.strength)) return where + ".strength: above 0 and at most 4";
@@ -147,8 +173,9 @@ std::string RoomLights::readLamp(const QJsonObject& from, const std::string& whe
     {
         if (lamp.contains("drawn") && (!ReadList(lamp["drawn"], out.drawn) || out.drawn[3] <= 0)) return its + ".drawn: [x, y, z, radius]";
         if (!ReadNumber(lamp, "floor", -Far, out.at[1] - 1, 0, out.floor)) return its + ".floor: a height under it";
-        if (lamp.contains("shades") && !lamp["shades"].isBool()) return its + ".shades: true or false";
-        out.shades = lamp["shades"].toBool(true);
+        const QJsonValue shades = lamp["shades"];
+        if (shades.isUndefined() || shades.isBool()) out.shades = shades.toBool(true) ? out.reach * ShadesBeyond : 0;
+        else if (!ReadNumber(lamp, "shades", 1, MostReach, 0, out.shades)) return its + ".shades: true, false or units, from 1 up";
         return "";
     }
     const Side* const side = SideNamed(lamp["faces"]);
@@ -203,6 +230,7 @@ std::string RoomLights::load(const std::string& json)
                                                                                          : readLight(light, where, lit.lights.emplace_back(plain));
             if (!wrong.empty()) return wrong;
         }
+        if (!HangInTheMiddle(lit)) return name + ": a lamp in the middle, but no openings to be between";
         if (lit.lights.size() > size_t(Most) || lit.lamps.size() > size_t(MostLamps))
             return name + ".lights: at most " + std::to_string(Most) + " windows and openings, and " + std::to_string(MostLamps) + " lamps and screens";
     }

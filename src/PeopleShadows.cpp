@@ -29,8 +29,6 @@ constexpr int MostSides = 4;
 // high: a true one hardly shows), the longest a shadow gets, a unit of height; the length
 // from which on it is all there (right under a lamp there is none), and the light from which on.
 constexpr float HeadHigh = 28, Drawn = 1.7f, Longest = 1.15f, Grown = 0.25f, Bright = 0.2f;
-// Its shadows reach a little further than the eye sees its light.
-constexpr float Beyond = 1.3f;
 // What the dark windows' shadows have left where no lamp's light is, and how much light that counts as.
 constexpr float Moonlit = 0.35f, Moonlight = 0.03f;
 struct Side
@@ -53,7 +51,7 @@ float LampShadows(const WorldLook::RoomShadows& room, float x, float z, PersonSh
     for (int i = 0; i < room.NumLamps; i++)
     {
         const WorldLook::Lamp& l = room.Lamps[i];
-        const float part = 1 - std::min(((x - l.X) * (x - l.X) + (z - l.Z) * (z - l.Z)) / (l.Reach * l.Reach * Beyond * Beyond), 1.0f);
+        const float part = 1 - std::min(((x - l.X) * (x - l.X) + (z - l.Z) * (z - l.Z)) / (l.Reach * l.Reach), 1.0f);
         lamps[i] = {&l, l.Light * part};
     }
     std::partial_sort(lamps.begin(), lamps.begin() + 3, lamps.end(), [](const Lit& a, const Lit& b) { return a.Light > b.Light; });

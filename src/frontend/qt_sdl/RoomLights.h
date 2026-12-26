@@ -19,7 +19,9 @@
     from "beyond" units behind it on (0) is the sky; what is nearer lies outside, in the sky's light.
     A lamp hangs at "at" and lights what is within "reach" units of there on the floor (at the height "floor", 0), in its "colour" ("#ffc27a"). "drawn"
     [x, y, z, radius]: where the game draws the light itself, which then shines (nothing said: the lamp is
-    out of the picture). "shades": false for one people have no shadow from (a weak light that only fills a dark spot).
+    out of the picture). "at" may be ["middle", y]: halfway between the room's openings. "shades": how far from it people
+    throw shadows (true: a little further than its reach; false: never). A room looks best with one that does:
+    with more, people side by side have shadows that point different ways, and short ones.
     A screen is a rectangle in the picture that shines, in the colours the game draws on it: "at" its lower
     corner with the least x and z, "size" [along the wall, up], "faces" a side; it throws "colour" as far as "reach".
     "fill": of that colour, how much is on the screen itself, 0..1 (0), for one the game draws switched off.
@@ -77,7 +79,8 @@ public:
         WorldLooks::PartWeights hours {};       // how bright in each part of the day, 0..1
         std::array<float, 4> drawn {};          // a lamp: where the game draws it, and its radius (0: nowhere)
         float floor = 0;
-        bool shades = true;                     // people throw shadows away from it
+        bool middle = false;                    // it hangs between the openings (`at` is then worked out)
+        float shades = 0;                       // how far from it people throw shadows (0: nowhere)
         Vec faces {}, along {};                 // a screen
         float wide = 0, high = 0, fill = 0;
     };
@@ -110,6 +113,7 @@ public:
 private:
     struct Way { float in, side; };             // a unit down: into the room, and along the wall
     static Way WayOf(const Light& light, float slant, float south);
+    static bool HangInTheMiddle(Room& room);
     static std::string readLight(const QJsonObject& from, const std::string& where, Light& out);
     static std::string readLamp(const QJsonObject& from, const std::string& where, Lamp& out);
 
