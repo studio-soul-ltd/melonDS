@@ -311,20 +311,10 @@ void EmuInstance::setJoystick(int id)
 
 void EmuInstance::openJoystick()
 {
-    if (controller) SDL_GameControllerClose(controller);
-
-    if (joystick) SDL_JoystickClose(joystick);
+    closeJoystick();   // Duotone: the next one may be no GameController: nothing of the last one stays
 
     int num = SDL_NumJoysticks();
-    if (num < 1)
-    {
-        controller = nullptr;
-        joystick = nullptr;
-        hasRumble = false;
-        hasAccelerometer = false;
-        hasGyroscope = false;
-        return;
-    }
+    if (num < 1) return;
 
     if (joystickID >= num)
         joystickID = 0;
@@ -535,11 +525,7 @@ void EmuInstance::inputProcess()
 
     if (joystick)
     {
-        if (!SDL_JoystickGetAttached(joystick))
-        {
-            SDL_JoystickClose(joystick);
-            joystick = nullptr;
-        }
+        if (!SDL_JoystickGetAttached(joystick)) closeJoystick();
     }
     if (!joystick && (SDL_NumJoysticks() > 0))
     {
