@@ -85,7 +85,7 @@ public:
     // settled: evolved ones have their props on the new body, and those of Pokemon that are gone are the player's
     // again. Outside battle only. Done, Busy or NoWardrobe (an Egg opens it: `view` says so).
     Answer open(melonDS::NDS* nds, const DuoMon& mon, const Whereabouts& where);
-    void close();
+    void close();   // also before the cart goes: nothing of its ROM is kept
     bool isOpen() const { return visit != nullptr; }
 
     // The forms it can be dressed as: its own first, then its Megas. The one chosen is dressed.

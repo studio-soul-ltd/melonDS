@@ -69,6 +69,16 @@ void AppShell::forgetGame()
     forgetGameLocked();
 }
 
+void AppShell::cartGoes()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    menus.cartGoes();
+    evolvedOutfits = EvolvedOutfits();
+#ifndef IRON_RELEASE
+    testRoom.close();
+#endif
+}
+
 void AppShell::forgetGameLocked()
 {
     forgetPlayBits();

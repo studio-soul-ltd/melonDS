@@ -1497,6 +1497,16 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             inst->getEmuThread()->sendMessage(EmuThread::msg_EmuReset);
             req->reply.set_value(answer({}));
         }
+        else if (cmd == "eject_cart")   // tests: as System → Eject cart, and Insert cart (path), not waited for, as reset
+        {
+            inst->getEmuThread()->sendMessage(EmuThread::msg_EjectCart);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "insert_cart")
+        {
+            inst->getEmuThread()->sendMessage({.type = EmuThread::msg_InsertCart, .param = QStringList{c["path"].toString()}});
+            req->reply.set_value(answer({}));
+        }
         else if (cmd == "record_start")   // a real video of every frame: path (.mp4), both = bottom screen beside;
                                           // w / h = the frame (a phone's window), controls = its on-screen buttons,
                                           // fps 60 = every emulated frame, crf / preset = x264's quality,

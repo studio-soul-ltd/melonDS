@@ -1427,6 +1427,11 @@ void MenuScreens::forgetGame()
     ramWrites.clear();
 }
 
+void MenuScreens::cartGoes()
+{
+    for (auto& [id, s] : screens) s->cartGoes();
+}
+
 void MenuScreens::pad(u32 mask)
 {
     const MenuPad p = padRepeat.step(mask);

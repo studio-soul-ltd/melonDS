@@ -56,7 +56,7 @@ private:
     RoomPicture::Built& built;   // the link's
     RoomPicture::Answer answer;
     RoomPicture::Ask drawn;      // what the picture shows
-    double movingMs = 0;         // what the last picture of a turn took
+    double movingMs = 0;         // what the last picture on the way took
 };
 
 void RoomGlView::publish()
@@ -120,7 +120,7 @@ void RoomGlView::tick()
         return;
     }
     if (ask.pixels.isEmpty()) return;
-    // (the last picture of a turn is drawn again when it ends there: finer)
+    // (the last picture on the way is drawn again when it ends there: finer)
     if (gpuReady && answer.pictures && ask.sameView(drawn) && ask.moving == drawn.moving) return;
 
     bool noGl = false;

@@ -6,7 +6,7 @@
     engine/capi/include/duo_engine.h). This file is the GL side, an off-screen view as the island's
     (IslandView.h: the page and the view share one Link). Nothing in the room moves but the camera,
     so a picture is drawn only when the camera or the size changed: at the view's own sharpness while
-    the page says it turns, and one finer when it has come to rest. A page that stands still costs no GL.
+    the page says it moves, and one finer when it has come to rest. A page that stands still costs no GL.
 
     Reading and lighting the room takes about a second: a page keeps what was built (Built) for its next
     visit, as long as the same cart is in.
@@ -40,7 +40,7 @@ struct Ask
     QPointF feet;           // where the Pokemon stands, in shares of the picture
     float zoom = 1;
     float turned = 0;       // 0 = from the front .. 1 = from the back
-    bool moving = false;    // it turns: more pictures follow at once
+    bool moving = false;    // it turns, or the window's size is being dragged: more pictures follow at once
     bool stop = false;      // the view frees its GL side and deletes itself
 
     bool sameView(const Ask& o) const { return pixels == o.pixels && feet == o.feet && zoom == o.zoom && turned == o.turned; }

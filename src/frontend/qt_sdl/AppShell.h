@@ -100,6 +100,9 @@ public:
     // through AppSignal. Drops what was asked for the game before (the play bits not yet written)
     // and what was under way with it (the run loot's finds and store asks: RunLink::forgetGame).
     void forgetGame();
+    // Before the cart goes (EmuInstance::cartGoes): what the screens keep of its ROM is let go of, so
+    // that a paint before the next frame, or while paused, reads nothing of it.
+    void cartGoes();
     // Emulator thread: +1 = show the bottom-screen overlay, -1 = hide it, 0 = no change.
     int takeOverlayRequest();
 

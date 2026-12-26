@@ -51,6 +51,7 @@ namespace
 const int DegreesPerStep = 15, MostSteps = 3;     // the tilt (DressingRoom::tilt)
 const int MostMoved = 31;                         // the furthest a prop goes from its point, along each of its axes
 const int TurnMs = 420;                           // turning round
+const int ResizeMs = 200;                         // so long after its last change the window's size may still be changing
 const int FadeMs = 300;                           // the room coming up, once it is built
 const int MessageMs = 3500;                       // how long something said stays
 const int LookAgain = 30;                         // frames between two looks at the collection when nothing was done
@@ -122,8 +123,11 @@ public:
         wants.clear();
         grip = {};
         view = {};
+        awaited = false;
+        wentTo = -1;
         back = broken = false;
-        turnedAt = roomSince = -1;
+        turnedAt = roomSince = resizedAt = -1;
+        askedSize = QSize();
         chosen = -1;
         tab = TabHead;
         focus = Target{Control::Tab, TabHead};
@@ -151,6 +155,15 @@ public:
         wants.clear();
         grip = {};
         state_ = Gone;
+    }
+
+    void cartGoes() override
+    {
+        forgetGame();
+        figure.setRom(nullptr, 0);
+        shelfPictures.setRom(nullptr, 0);
+        pictures.clear();
+        picturesOf = nullptr;
     }
 
     void hidden() override
@@ -222,8 +235,8 @@ public:
             layout = l;
             targets = Targets(l, s, scroll);
             scaleShown = scaleFor(l);
-            painted = {a.pictures, a.status, turning(), figure.ok() ? figure.frameAt(false, step60()) : 0, figure.ok() ? figure.frameAt(true, step60()) : 0};
             askPicture(p, c, l);
+            painted = {a.pictures, a.status, moving(), figure.ok() ? figure.frameAt(false, step60()) : 0, figure.ok() ? figure.frameAt(true, step60()) : 0};
         }
         paintStage(p, c, h.theme(), l, a);
         Paint(p, c, h.theme(), l, s, scroll, padShown && !nudging ? std::optional<Target>(focus) : std::nullopt);
@@ -231,8 +244,8 @@ public:
 
     bool animating() override
     {
-        // (after a turn once more, so that the room's picture is asked for at rest)
-        if (turning() || painted.turning || scroll.moving() || (roomSince >= 0 && roomThere() < 1)) return true;
+        // (after a turn or a new size once more, so that the room's picture is asked for at rest)
+        if (turning() || painted.moving || scroll.moving() || (roomSince >= 0 && roomThere() < 1)) return true;
         if (const RoomPicture::Answer a = pictureNow(); a.pictures != painted.picture || a.status != painted.room) return true;
         return figure.ok() && (figure.frameAt(false, step60()) != painted.front || figure.frameAt(true, step60()) != painted.back);
     }
@@ -247,6 +260,7 @@ public:
             const int slot = slotAt(at, h.phone());
             if (slot < 0) return;
             choose(slot);
+            awaited = false;
             if (grab(slot, Grip::Finger)) grip.from = at;
         }
         else if (layout.shelf.contains(at)) scroll.press(at, layout.shelf);
@@ -319,12 +333,14 @@ public:
     }
 
 private:
+    // A slot not known yet: where the prop pressed before goes, which is still waiting
+    static const int OnItsWay = -2;
     // One thing the player asked for, as it was pressed: what it changes is worked out when its turn comes
     // (carryOut), after those before it, so presses made while the game saves add up
     struct Want
     {
         enum What { Prop, TakeOff, Other, Move, LetGo, Tilt, Hide, Form, Everyday, Undo } what;
-        int slot = -1;           // the chosen one then (-1: the one chosen when its turn comes)
+        int slot = -1;           // the chosen one then (-1: none), or OnItsWay
         int prop = -1;
         bool back = false;
         int x = 0, y = 0;        // Move: to; Tilt: x steps on; Prop: x the tab it was pressed on
@@ -400,7 +416,8 @@ private:
     // (Done too when there was nothing to ask for, and the page said why itself)
     Answer ask(Want& w)
     {
-        if (w.slot < 0) w.slot = chosen;
+        if (w.slot == OnItsWay) w.slot = wentTo;
+        if (w.what == Want::Prop || w.what == Want::Other) wentTo = w.slot;   // (unless it goes elsewhere)
         switch (w.what)
         {
         case Want::Prop: return askProp(w);
@@ -443,11 +460,11 @@ private:
         }
         if (spare(w.prop)) return putOn(w.prop, to);
         const Answer answer = room.moveOver(nds, w.slot, to);
-        if (answer == Answer::Done) choose(to);
+        if (answer == Answer::Done) arrived(to);
         return answer;
     }
 
-    // The prop just put on is the one chosen: the slot that changed
+    // Puts it on, and finds where: the slot that changed
     Answer putOn(int prop, int to)
     {
         const DuoOutfit before = view.outfit;
@@ -457,9 +474,16 @@ private:
         for (int slot = 0; slot < DUO_OUTFIT_SLOTS; slot++)
         {
             const DuoWorn &now = view.outfit.worn[slot], &was = before.worn[slot];
-            if (now.on && now.prop == prop && (!was.on || was.prop != now.prop)) choose(slot);
+            if (now.on && now.prop == prop && (!was.on || was.prop != now.prop)) arrived(slot);
         }
         return answer;
+    }
+
+    // The prop just put on or moved over is the one chosen, unless the player has chosen another since
+    void arrived(int slot)
+    {
+        wentTo = slot;
+        if (awaited) choose(slot);
     }
 
     Answer askTilt(const Want& w)
@@ -554,9 +578,10 @@ private:
 
     void want(Want::What what, int prop = -1, int x = 0)
     {
-        // (a prop on its way on is the one chosen after it)
-        const bool another = std::any_of(wants.begin(), wants.end(), [](const Want& w) { return w.what == Want::Prop || w.what == Want::Other; });
-        wants.push_back({what, another ? -1 : chosen, prop, back, x});
+        const auto brings = [](Want::What w) { return w == Want::Prop || w == Want::Other; };
+        const bool onItsWay = awaited && std::any_of(wants.begin(), wants.end(), [&](const Want& w) { return brings(w.what); });
+        wants.push_back({what, onItsWay ? OnItsWay : chosen, prop, back, x});
+        if (brings(what)) awaited = true;
     }
 
     void showTab(int n)
@@ -564,6 +589,7 @@ private:
         if (n == tab) return;
         tab = n;
         scroll.reset();
+        awaited = false;
         chosen = -1;
         for (int slot : Tabs[tab].places) if (slot >= 0 && chosen < 0 && view.outfit.worn[slot].on) chosen = slot;
     }
@@ -711,6 +737,8 @@ private:
     // ---- the picture ----------------------------------------------------------------------------------
     long long step60() const { return clock.isValid() ? clock.elapsed() * 60 / 1000 : 0; }
     bool turning() const { return turnedAt >= 0 && clock.elapsed() - turnedAt < TurnMs; }
+    // The room's picture changes from paint to paint
+    bool moving() const { return turning() || (resizedAt >= 0 && clock.elapsed() - resizedAt < ResizeMs); }
     // How far the room has come up: 0 not built yet .. 1 there
     qreal roomThere() const { return roomSince < 0 ? 0 : std::min(1.0, qreal(clock.elapsed() - roomSince) / FadeMs); }
     // How far round it is seen, eased: 0 the front .. 1 the back
@@ -771,7 +799,9 @@ private:
         ask.feet = QPointF((l.feet.x() - c.screen.left()) / c.screen.width(), (l.feet.y() - c.screen.top()) / c.screen.height());
         ask.zoom = broken ? std::numeric_limits<float>::quiet_NaN() : float(l.zoom);
         ask.turned = float(turned());
-        ask.moving = turning();
+        if (!askedSize.isEmpty() && ask.pixels != askedSize) resizedAt = clock.elapsed();
+        askedSize = ask.pixels;
+        ask.moving = moving();
         QMutexLocker g(&link->lock);
         link->ask = ask;
     }
@@ -854,11 +884,15 @@ private:
     DuoMon mon{};
     std::deque<Want> wants;
     int sinceLook = 0, shownForm = -1;
+    bool awaited = false;            // the prop pressed last is to be the chosen one, once it is on
+    int wentTo = -1;                 // the slot it went to
 
     int tab = TabHead, chosen = -1;  // chosen: a slot (-1: none)
     bool back = false;               // the side seen
     qint64 turnedAt = -1;
     qint64 roomSince = -1;           // when the room's first picture was there
+    qint64 resizedAt = -1;           // when the window's size last changed
+    QSize askedSize;                 // the size the picture was last asked for in
     Grip grip;
     bool nudging = false;            // the D-pad moves the prop
     qint64 stickAt = 0;
@@ -881,7 +915,7 @@ private:
     Layout layout;
     std::vector<std::pair<Target, QRectF>> targets;
     qreal scaleShown = 1;
-    struct { int picture = 0; RoomPicture::Status room{}; bool turning = false; int front = 0, back = 0; } painted;
+    struct { int picture = 0; RoomPicture::Status room{}; bool moving = false; int front = 0, back = 0; } painted;
 };
 
 DUO_MENU_SCREEN(Dressing::ScreenId, "dressing", MenuDressing);

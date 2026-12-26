@@ -104,7 +104,11 @@ Answer DressingRoom::open(NDS* nds, const DuoMon& mon, const Whereabouts& where)
     return Answer::Done;
 }
 
-void DressingRoom::close() { visit.reset(); }
+void DressingRoom::close()
+{
+    visit.reset();
+    outfits.setRom(nullptr, 0);   // (the cart may go while the room is closed)
+}
 
 Answer DressingRoom::choose(int wanted)
 {

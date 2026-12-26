@@ -112,10 +112,10 @@ struct PartyDb
 
     void loadRom(const u8* r, u32 len)
     {
+        GameBag::Items().loadRom(r, len);   // (first: another screen may have let go of them, this ROM's or not)
         if (r == rom) return;
         rom = r;
         tmCompat.clear(); evolutions.clear(); text.clear();
-        GameBag::Items().loadRom(r, len);
         if (!r) return;
         PokeSprite ps;
         ps.setRom(r, len);
@@ -178,6 +178,12 @@ void MenuPartySetWanted(bool on) { g_partyWanted = on; }
 class MenuParty : public Menu
 {
 public:
+    void cartGoes() override
+    {
+        Db().loadRom(nullptr, 0);
+        outfits.setRom(nullptr, 0);
+    }
+
     // ---- reading (emulator thread) -------------------------------------------------------------
     bool read(const MenuReader& r) override
     {
