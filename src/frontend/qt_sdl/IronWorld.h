@@ -19,6 +19,7 @@
 #ifndef IRONWORLD_H
 #define IRONWORLD_H
 
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <array>
 #include <atomic>
@@ -112,6 +113,7 @@ private:
     const melonDS::u8* readOf = nullptr;        // the ROM `kinds` and `surfaceKinds` were read from
     std::vector<WorldLooks::Kind> kinds;        // by zone
 
+    QElapsedTimer clock;                        // since the last frame with a look
     WorldLooks::Values moved {};   // the look's speeds, summed since the start (Param::rate)
     WorldLooks::Values shown = WorldLooks::Neutral();   // the look now, on its way to the place's
     int shownKind = -1;

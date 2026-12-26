@@ -156,6 +156,7 @@ const std::vector<Param>& Params()
         {"room", "shine",       23, 3, 1, {0}, false, WindowLight},         // how strongly lamps and screens glow, times glow.amount
         {"sky", "there",        24, 0, 1, {0}, false, WindowLight},         // the sky in the panes and in the open ways out, in place of what the game draws there, 0..1
         {"sky", "stars",        24, 1, 1, {0}, false, WindowLight},         // ... how bright its stars are, 0..1
+        {"sky", "twinkle",      24, 2, 1, {1}, true, WindowLight},          // ... how fast they come and go (by the real time: IronWorld)
         {"sky", "low",          25, 0, 3, {1, 1, 1}, false, WindowLight},   // ... its colour low down
         {"sky", "high",         26, 0, 3, {1, 1, 1}, false, WindowLight},   // ... and high up
         {"outside", "light",    27, 0, 3, {1, 1, 1}, false, WindowLight},   // the place behind an open way out (Outlook.h): its light, times what it has at midday

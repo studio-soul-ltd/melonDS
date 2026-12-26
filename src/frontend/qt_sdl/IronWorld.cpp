@@ -327,9 +327,12 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
             for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
-        for (const Param& p : Params())
-            for (int i = p.at; p.rate && i < p.at + p.size; i++)
-                look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] / 60.0f;
+        // (by the game's frames, as what they lie on moves; the stars by the clock: at any speed of the game they are as calm)
+        static const int twinkle = ParamNamed("sky.twinkle");
+        const float real = clock.isValid() ? std::min(float(clock.restart()) / 1000.0f, 0.1f) : (clock.start(), 0.0f);
+        for (int n = 0; n < int(Params().size()); n++)
+            for (int i = Params()[n].at, slot = Params()[n].slot; Params()[n].rate && i < Params()[n].at + Params()[n].size; i++)
+                look.Values[slot][i] = moved[slot][i] += shown[slot][i] * (n == twinkle ? real : 1 / 60.0f);
         look.Values[GridValue][0] = grid ? 1 : 0;
         look.Values[GridValue][1] = marks ? 1 : 0;
         look.Values[GridValue][2] = noise ? 1 : 0;
