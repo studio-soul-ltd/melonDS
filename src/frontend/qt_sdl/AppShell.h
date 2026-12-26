@@ -42,6 +42,7 @@
 #include "TeamPreview.h"
 #include "AffixScreens.h"
 #include "BattleOutfits.h"
+#include "DressingRoom.h"
 #include "CaughtScreen.h"
 #include "BiancaLesson.h"
 #include "NewGameSetup.h"
@@ -53,6 +54,8 @@
 #include "VsPrompt.h"
 #include "PocketCard.h"
 #include "RunCard.h"
+#include "FollowerCard.h"
+#include "FollowerLink.h"
 #include "RiftLink.h"
 #include "RunLink.h"
 #include "CoopWait.h"
@@ -260,6 +263,7 @@ private:
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
+    FollowerLink followerFinds;  // what the follower Pokemon finds (FollowerLink.h): the IRONFIND mailbox, the rules
     RunLink runs;   // a dungeon run (RunLink.h): the IRONRUNS mailbox, the roll's draw, the run handed to the engine
     BattlePanel battle{*this, menus, {&moves.offer}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
     // Engine 5: the partner's VS challenge on the field (VsPrompt.h: Accept / Decline, a card at the top)
@@ -391,6 +395,10 @@ private:
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
     CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     RomBattleOutfits battleOutfits;      // what our Pokemon wear in battle (BattleOutfits.h)
+    EvolvedOutfits evolvedOutfits;       // ... and after they evolve (DressingRoom.h)
+#ifndef IRON_RELEASE
+    DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
+#endif
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
@@ -453,8 +461,14 @@ public:
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
     void riftDay(std::optional<melonDS::u32> day) { std::lock_guard<ShellMutex> lock(mutex); rift.setTestDay(day); }
+    // tests (control port follower_find, developer builds): the follower runs off now (FollowerLink::comeNow)
+    void followerFind(bool only) { std::lock_guard<ShellMutex> lock(mutex); followerFinds.comeNow(only); }
     // tests (control port run_find, developer builds): a find for the run loot (RunLink::addTestFind)
     void runFind(melonDS::u8 kind, melonDS::u16 id, melonDS::u16 count) { std::lock_guard<ShellMutex> lock(mutex); runs.addTestFind(kind, id, count); }
+#ifndef IRON_RELEASE
+    // tests (control port dressing): the dressing room without its screen (DressingRoom::test)
+    QJsonObject dressingTest(melonDS::NDS* nds, const QJsonObject& command);
+#endif
     QJsonObject caughtState() { std::lock_guard<ShellMutex> lock(mutex); return caught.state(); }   // control state.caught
     QJsonObject cutsceneState() { std::lock_guard<ShellMutex> lock(mutex); return cutscene.state(); }   // control state.cutscene (FieldCutscene.h)
     // control state.effects / object_shaders (IronObjects.h; the emulator thread, as frame())
@@ -664,6 +678,7 @@ private:
     TouchBandScreen touchBand{*this};
     PlaceBannerScreen placeBannerScreen{*this, placeBanner, routeDex};
     RunCard runCard{*this, runs, textUI.popups()};   // a dungeon run's card and badge (RunCard.h)
+    FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     IronWorld world;                                 // the light and weather on the game's map (IronWorld.h)
@@ -690,6 +705,7 @@ private:
         &battle,              // 7  the battle panel (with its level-up card)
         &coopWait,            // 7a a shared battle's white opening: the wait card (draw only)
         &textBox,             // 8  the game's text windows
+        &follower,            // 8a the follower Pokemon's portrait beside the text box; a tap on it
         &routeDexScreen,      // 9  the route Pokedex: the old NEW toast, Select + L
         &coopLineScreen,      // 10 the co-op line (draw only; the line itself is the player's alone)
         &touchBand,           // 10b portrait: the touch screen's band (taps only, D6)
@@ -726,7 +742,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower};
 };
 
 #endif
