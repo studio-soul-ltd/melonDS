@@ -114,6 +114,7 @@ public:
         if (!cart) return true;
         figure.setRom(cart->GetROM(), cart->GetROMLength());
         shelfPictures.setRom(cart->GetROM(), cart->GetROMLength());
+        if (cart->GetROM() != picturesOf) { pictures.clear(); picturesOf = cart->GetROM(); }
         nds = r.nds;
         return true;
     }
@@ -174,7 +175,7 @@ public:
         if (nudging)
         {
             if (p.a || p.b) { nudging = false; letGo(); return; }
-            if (p.dx || p.dy) { if (grab(chosen)) drag(QPointF(p.dx, p.dy) + grip.moved); return; }
+            if (p.dx || p.dy) { if (grab(chosen)) moveBy(QPointF(p.dx, p.dy)); return; }
         }
         if (p.b) { h.close(); return; }
         if (p.l || p.r) { press(h, {Control::Turn}); return; }
@@ -210,7 +211,7 @@ public:
         grip.by = Grip::Stick;
         // (gently near the middle: a pixel at a time)
         const qreal push = std::min(1.0, (out - StickRest) / (1 - StickRest));
-        drag(grip.moved + QPointF(x, y) / out * push * push * StickSpeed * seconds);
+        moveBy(QPointF(x, y) / out * push * push * StickSpeed * seconds);
         h.redraw();
     }
 
@@ -258,7 +259,7 @@ public:
     }
     void drag(MenuHost& h, QPointF, QPointF to) override
     {
-        if (grip.by == Grip::Finger) drag((to - grip.from) / scaleShown);
+        if (grip.by == Grip::Finger) moveTo(grip.start + OutfitDraw::alongAxes(grip.at, (to - grip.from) / scaleShown));
         else if (!scroll.drag(to)) return;
         h.redraw();
     }
@@ -286,7 +287,9 @@ public:
     bool numberKey(MenuHost& h, int digit) override
     {
         if (digit > TabCount) return false;
-        press(h, digit == 0 ? Target{Control::Undo} : Target{Control::Tab, digit - 1});
+        const Target t = digit == 0 ? Target{Control::Undo} : Target{Control::Tab, digit - 1};
+        if (digit) focus = t;
+        press(h, t);
         return true;
     }
 
@@ -302,7 +305,7 @@ public:
         for (int slot = 0; slot < DUO_OUTFIT_SLOTS; slot++)
             if (const auto [ok, middle] = middleOf(slot); ok) at[QString::number(slot)] = QJsonArray{middle.x(), middle.y()};
         return QJsonObject{
-            {"open", state_ == Open}, {"name", s.name}, {"side", back ? "back" : "front"}, {"turning", turning()}, {"form", view.form},
+            {"open", state_ == Open}, {"name", s.name}, {"side", back ? "back" : "front"}, {"turning", turning()}, {"scrolling", scroll.moving()}, {"form", view.form},
             {"forms", int(room.forms().size())}, {"own_look", view.ownLook}, {"tab", TabNames[tab]}, {"chosen", chosen}, {"shelf", props},
             {"nothing", s.nothing}, {"title", s.title}, {"line", s.line}, {"count", s.count}, {"tilt", s.tilt}, {"can_undo", view.canUndo},
             {"worn", Wardrobe::ToJson(view.outfit)}, {"waiting", int(wants.size())}, {"nudging", nudging}, {"pad", padShown},
@@ -328,8 +331,8 @@ private:
         int slot = -1;
         bool back = false, held = false;
         OutfitDraw::Placed at;
-        QPointF start;           // its place then
-        QPointF from, moved;     // the finger's first point; how far it has gone, in the sprite's pixels
+        QPointF start, now;      // its place then, and where it has been moved to (its point's own axes)
+        QPointF from;            // the finger's first point
     };
     enum State { Opening, Open, Gone };
 
@@ -571,18 +574,19 @@ private:
         const auto at = slot >= 0 && !turning() ? figure.placed(slot, back, step60()) : std::nullopt;
         if (!at) return false;
         const DuoOutfitPlace& now = place(slot);
-        grip = {Grip::Buttons, slot, back, true, *at, QPointF(now.x, now.y), {}, {}};
+        grip = {Grip::Buttons, slot, back, true, *at, QPointF(now.x, now.y), QPointF(now.x, now.y), {}};
         return true;
     }
-    // The prop held is `moved` from where it was taken (the sprite's pixels), as far as it goes
-    void drag(const QPointF& moved)
+    // The prop held moves on by so many of the sprite's pixels. (Kept inside its bounds as it goes: a stick
+    // held against the edge comes back at once.)
+    void moveBy(const QPointF& more) { if (grip.held) moveTo(grip.now + OutfitDraw::alongAxes(grip.at, more)); }
+    // ... to this place from its point, as far as it goes
+    void moveTo(const QPointF& to)
     {
         if (!grip.held) return;
-        const QPointF to = grip.start + OutfitDraw::alongAxes(grip.at, moved);
-        const int x = std::clamp(int(std::lround(to.x())), -MostMoved, MostMoved), y = std::clamp(int(std::lround(to.y())), -MostMoved, MostMoved);
-        // (a stick held against the edge doesn't go on counting: it comes back at once)
-        const bool past = std::abs(to.x()) > MostMoved + 1 || std::abs(to.y()) > MostMoved + 1;
-        if (!past || grip.by == Grip::Finger) grip.moved = moved;
+        const qreal most = MostMoved;
+        grip.now = QPointF(std::clamp(to.x(), -most, most), std::clamp(to.y(), -most, most));
+        const int x = int(std::lround(grip.now.x())), y = int(std::lround(grip.now.y()));
         // (one move waiting is enough: the newest)
         if (!wants.empty() && wants.back().what == Want::Move && wants.back().slot == grip.slot) wants.pop_back();
         wants.push_back({Want::Move, grip.slot, -1, grip.back, x, y});
@@ -644,7 +648,7 @@ private:
             const bool unseen = view.unseen & (1 << chosen);
             s.chosen = pictureOf(worn.prop);
             s.title = propName(worn.prop);
-            s.line = unseen ? "No place on this form" : at.hidden ? "Hidden from here" : nudging ? "D-pad moves it, A when done" : padShown ? "Move it with the stick" : "Drag it to move it";
+            s.line = unseen ? "No place on this form" : at.hidden ? "Hidden from here" : nudging ? "D-pad moves it, A when done" : padShown ? "The stick moves it" : "Drag it to move it";
             s.takeOff = true;
             if (OtherSlot(chosen) >= 0 && (view.places & (1 << OtherSlot(chosen))))
                 s.other = TabOf(chosen) == TabEars ? (spare(worn.prop) ? "Both ears" : "Other ear") : (spare(worn.prop) ? "Both hands" : "Other hand");
@@ -776,6 +780,8 @@ private:
     }
     const QImage& pictureOf(int prop) const
     {
+        static const QImage none;
+        if (!picturesOf) return none;   // (painted before the first read())
         auto [kept, fresh] = pictures.try_emplace(prop);
         if (fresh) kept->second = shelfPictures.picture(prop);
         return kept->second;
@@ -804,7 +810,8 @@ private:
 
     mutable DressedFigure figure;    // (it keeps the frames it has dressed)
     mutable OutfitDraw shelfPictures;
-    mutable std::map<int, QImage> pictures;
+    mutable std::map<int, QImage> pictures;   // by prop id, of this ROM
+    const u8* picturesOf = nullptr;
     std::shared_ptr<RoomPicture::Link> link;
     MenuScroll scroll;
     QElapsedTimer clock;

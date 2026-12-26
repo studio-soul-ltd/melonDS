@@ -148,11 +148,19 @@ void PaintHead(const Pen& w, const Shown& s)
 void PaintActions(const Pen& w, const Shown& s)
 {
     const Layout& l = w.l;
-    w.action(l.tiltLeft, Icon::TiltLeft, "Tilt left", s.canChange);
-    w.action(l.tiltRight, Icon::TiltRight, "Tilt right", s.canChange);
-    w.p.fillRect(l.tilted, w.t.surface);
+    // (one tile for the three: the two buttons, and between them how far it leans)
+    const QRectF tilts = l.tiltLeft.united(l.tiltRight);
+    w.tile(tilts, s.canChange, false);
+    const QRectF well = l.tilted.adjusted(0, 5 * l.s, 0, -5 * l.s);
+    w.p.fillRect(well, w.t.surface);
+    w.p.setPen(QPen(w.t.edge, 3 * l.s));
+    w.p.drawLine(well.topLeft(), well.bottomLeft());
+    w.p.drawLine(well.topRight(), well.bottomRight());
+    const QColor ink = s.canChange ? w.t.text : w.t.textDim;
+    w.lettered(l.tiltLeft, Icon::TiltLeft, "Tilt left", ink);
+    w.lettered(l.tiltRight, Icon::TiltRight, "Tilt right", ink);
     const QString lean = s.tilt == 0 ? "Straight" : QString::fromUtf8("%1° %2").arg(std::abs(s.tilt)).arg(s.tilt < 0 ? "left" : "right");
-    w.words(l.tilted, Qt::AlignCenter, s.canChange ? lean : QString::fromUtf8("–"), s.canChange ? w.t.text : w.t.textDim, w.text);
+    w.words(l.tilted, Qt::AlignCenter, s.canChange ? lean : QString("-"), ink, w.text);
     // (the one the room is about: the player's colour, as a page's main button)
     w.tile(l.turn, true, false);
     QPainterPath face;

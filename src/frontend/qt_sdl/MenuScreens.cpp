@@ -1417,6 +1417,8 @@ bool MenuScreens::stick(float x, float y)
 void MenuScreens::forgetGame()
 {
     for (auto& [id, s] : screens) s->forgetGame();
+    // (the game's questions are numbered from 1 again: the first ones aren't those answered before)
+    sentAsk = declinedAsk = 0;
 }
 
 void MenuScreens::pad(u32 mask)
