@@ -75,6 +75,8 @@ float Get(const Values& v, const char* group, const char* key, int at = 0);
 void Ease(Values& shown, const Values& wanted, float by);
 // Whether a look has a glow (the pass's glow stage runs).
 bool Glows(const Values& v);
+// Whether light comes in through a room's windows (the pass gets the room's lights).
+bool Lit(const Values& v);
 // Whether its water moves (the polygons' surface kinds are worked out for it).
 bool Moves(const Values& v);
 // `#define duo_grade_exposure duo_values[0].x` ... for the shader.

@@ -39,6 +39,8 @@ uniform sampler2D DuoGlowTex2;
 uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 
 uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
+uniform vec4 duo_lights[40];        // the place's lights, five each (the frontend's part knows them)
+uniform int duo_light_count;
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
 uniform float duo_aspect;           // the picture's shape as the player sees it: width / height
 uniform int duo_wbuffer;

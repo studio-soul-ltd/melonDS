@@ -125,6 +125,7 @@ set(SOURCES_QT_SDL
     IronWorld.cpp
     EffectsStepDown.cpp
     WorldLooks.cpp
+    RoomLights.cpp
     Surfaces.cpp
     CloudDays.cpp
     WatchedFiles.cpp
@@ -582,6 +583,10 @@ if (NOT ANDROID)
     add_executable(duotone-worldlooks-tests EXCLUDE_FROM_ALL tests/WorldLooksTests.cpp WorldLooks.cpp CloudDays.cpp)
     target_include_directories(duotone-worldlooks-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-worldlooks-tests PRIVATE ${QT_CORE_LIB})
+    # the lights of the game's rooms (tests/RoomLightsTests.cpp: RoomLights.cpp alone, QtCore; the same make target)
+    add_executable(duotone-roomlights-tests EXCLUDE_FROM_ALL tests/RoomLightsTests.cpp RoomLights.cpp)
+    target_include_directories(duotone-roomlights-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(duotone-roomlights-tests PRIVATE ${QT_CORE_LIB})
     # whether they slow the game down (tests/EffectsWatchTests.cpp: EffectsWatch.h alone; the same make target)
     add_executable(duotone-effectswatch-tests EXCLUDE_FROM_ALL tests/EffectsWatchTests.cpp)
     target_include_directories(duotone-effectswatch-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

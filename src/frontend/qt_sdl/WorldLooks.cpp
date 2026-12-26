@@ -99,6 +99,7 @@ const std::vector<Param>& Params()
         {"glow", "warm",        7, 2, 1, {0}},          // how much brighter yellow and orange parts count (lamps, windows)
         {"glow", "wide",        7, 3, 1, {0.5f}},       // 0 a tight glow, 1 a wide one
         {"glow", "colour",      8, 0, 3, {1, 1, 1}},
+        {"glow", "black",       21, 3, 1, {1}},         // how much of it spills over the black round a room, where nothing is drawn, 0..1
         {"motes", "amount",     9, 0, 1, {0}},          // the specks in the air: how bright, 0..1
         {"motes", "many",       9, 1, 1, {0.4f}},       // of the places for one, how many have it, 0..1
         {"motes", "size",       9, 2, 1, {0.06f}},      // tiles across
@@ -122,6 +123,15 @@ const std::vector<Param>& Params()
         {"water", "flow",       18, 0, 2, {0.12f, 0.05f}, true},     // the way it drifts: tiles a second, east and south
         {"water", "texels",     18, 2, 1, {16}},        // drawn in squares, this many a tile (0: smooth)
         {"water", "shadow",     18, 3, 1, {1}},         // how much of the sun's shadows lies on it, 0..1
+        {"room", "pool",        19, 0, 1, {0}},         // daylight through a room's windows (RoomLights.h): how much brighter where it falls
+        {"room", "beam",        19, 1, 1, {0}},         // ... how much of it shows in the air at most, 0..1
+        {"room", "dust",        19, 2, 1, {0}},         // ... the specks in it (the motes' own many, size, speed), 0..1
+        {"room", "glass",       19, 3, 1, {0}},         // ... and how much the panes shine, 0..1
+        {"room", "colour",      20, 0, 3, {1, 1, 1}},
+        {"room", "slant",       20, 3, 1, {1}},         // how far into the room it goes, a unit down
+        {"room", "south",       21, 0, 1, {0}},         // ... and towards the camera
+        {"room", "streaks",     21, 1, 1, {0}},         // the threads in a beam, brighter and darker by so much, 0..1
+        {"room", "drift",       21, 2, 1, {0.05f}, true},   // how fast those change
     };
     return params;
 }
@@ -203,6 +213,11 @@ void Ease(Values& shown, const Values& wanted, float by)
 }
 
 bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
+bool Lit(const Values& v)
+{
+    for (const char* key : {"pool", "beam", "dust", "glass"}) if (Get(v, "room", key) > 0) return true;
+    return false;
+}
 bool Moves(const Values& v)
 {
     for (const char* key : {"net", "swell", "glints"}) if (Get(v, "water", key) > 0) return true;

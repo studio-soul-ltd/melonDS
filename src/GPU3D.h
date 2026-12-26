@@ -433,6 +433,7 @@ public:
 struct WorldLook
 {
     static constexpr int MaxValues = 24;
+    static constexpr int MaxLights = 8, LightSize = 5;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
     bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
@@ -443,6 +444,9 @@ struct WorldLook
     float SunFall[2] {};        // where a shadow falls: east and south of its caster, a unit of height
     int NumValues = 0;
     float Values[MaxValues][4] {};
+    // The place's own lights (a room's windows): the frontend's part of the shader says what their numbers mean.
+    int NumLights = 0;
+    float Lights[MaxLights][LightSize][4] {};
 };
 
 // ... and what the renderer says back (control state, tests).

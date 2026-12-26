@@ -152,6 +152,8 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     p.SunSheet = glGetUniformLocation(id, "duo_sun_sheet");
     p.SunFall = glGetUniformLocation(id, "duo_sun_fall");
     p.Values = glGetUniformLocation(id, "duo_values");
+    p.Lights = glGetUniformLocation(id, "duo_lights");
+    p.LightCount = glGetUniformLocation(id, "duo_light_count");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -279,6 +281,8 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
 
     glUseProgram(p.Id);
     if (Look.NumValues > 0) glUniform4fv(p.Values, Look.NumValues, &Look.Values[0][0]);
+    if (Look.NumLights > 0) glUniform4fv(p.Lights, Look.NumLights * WorldLook::LightSize, &Look.Lights[0][0][0]);
+    glUniform1i(p.LightCount, Look.NumLights);
     glUniform2f(p.Resolution, float(width), float(height));
     glUniform1f(p.Aspect, view.Aspect());
     glUniform1i(p.WBuffer, scene.WBuffer ? 1 : 0);
