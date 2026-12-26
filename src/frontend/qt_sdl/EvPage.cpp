@@ -152,6 +152,8 @@ void EvPage::paintMon(const MonUse::Paint& on, const QRectF& r, const QString& w
     if (ceiling < duo_ev_stat_max()) line(336, 18, 11, "until the next badge", t.textDim);
 }
 
+QStringList EvPage::affixesOf(int stat) const { return AffixLines::EvLines(affixes, stat, with.by[stat], with.line(stat)); }
+
 // One stat: its value, its EVs on a bar up to 252 (paler: as far as they once were; the mark: the
 // ceiling), less and more
 void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::vector<Control>& controls) const
@@ -172,9 +174,8 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
     const qreal unit = r.width() / 696;   // (the row laid out as 696 wide, on every screen)
     // what the affixes add to it and how strong the ones its EVs feed are, along the foot
     QRectF top = r;
-    if (QStringList said = AffixLines::EvLines(affixes, stat); with.changed(stat) || !said.isEmpty())
+    if (QStringList said = affixesOf(stat); !said.isEmpty())
     {
-        if (with.changed(stat)) said.prepend(with.line(stat));
         for (QString& one : said) one.replace(' ', QChar(0xA0));   // (over two lines: broken between them, never inside one)
         QRectF foot(r.left() + 14 * unit, r.top() + c.u(24), 398 * unit, r.height() - c.u(24 + 5));
         const auto words = [&](int most) {
@@ -240,7 +241,7 @@ QJsonObject EvPage::json() const
         const DuoEvRow& r = rows[stat];
         stats.append(QJsonObject{{"stat", stat}, {"evs", r.now}, {"reached", r.reached}, {"most", r.most}, {"less", r.less}, {"more", r.more},
                                  {"stop", r.stop}, {"value", mon.stats[stat]}, {"shown", with.shown[stat]}, {"line", with.line(stat)},
-                                 {"affixes", QJsonArray::fromStringList(AffixLines::EvLines(affixes, stat))}});
+                                 {"affixes", QJsonArray::fromStringList(affixesOf(stat))}});
     }
     for (const Control& k : drawn) controls.append(QJsonObject{{"key", k.key}, {"rect", MenuGadgets::RectJson(k.at)}, {"enabled", k.on}});
     return {{"slot", slot}, {"readable", readable}, {"allowed", allowed}, {"ceiling", ceiling}, {"focus", Shown[focus]}, {"stats", stats},

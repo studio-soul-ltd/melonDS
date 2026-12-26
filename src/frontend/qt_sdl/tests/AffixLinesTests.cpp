@@ -88,6 +88,12 @@ void evs()
     check(EvLines(all, 4) == EvLines(all, 1), "an affix of two stats is under both");
     check(EvLines(all, 0).isEmpty(), "one EVs don't move says nothing");
     check(EvLines(all, 2).isEmpty(), "a stat no affix has");
+    check(EvLines(all, 3, 27, "+9 from the Swift") == QStringList{"+9 from the Swift · 17.5% now, 20% at most"}, "one that changes the stat: named once");
+    check(EvLines(all, 1, 99, "+9 from another") == QStringList{"+9 from another", "The Fire Veteran: 10%, the most it can be"}, "one the EVs don't feed: first, alone");
+    auto two = all;
+    two.push_back(all[0]);
+    two.back().id = 98;
+    check(EvLines(two, 3, 98, "+9 from it") == QStringList{"+9 from it · 17.5% now, 20% at most", "The Swift: 17.5% now, 20% at most"}, "it comes first, the others after");
 }
 
 void view()

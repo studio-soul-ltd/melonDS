@@ -60,8 +60,10 @@ std::vector<Line> Read(const QByteArray& strengths, const Lookup& words, const Q
 using LookupName = std::function<std::optional<Words>(const QString& shown)>;
 std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, const LookupName& words);
 
-// The EVs page's line under a stat: "The Swift: 17.5% now, 20% at most"; one per affix the stat feeds
-QStringList EvLines(const std::vector<Line>& lines, int stat);
+// The EVs page's line under a stat: "The Swift: 17.5% now, 20% at most"; one per affix the stat
+// feeds. The affix `by` changes the stat itself, as `adds` says ("▲ +9 from the Swift"): it comes first and
+// is named once ("▲ +9 from the Swift · 15% now, 20% at most")
+QStringList EvLines(const std::vector<Line>& lines, int stat, int by = 0, const QString& adds = QString());
 
 // --- does the player ask for the numbers -------------------------------------------------------
 

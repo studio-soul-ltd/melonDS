@@ -41,6 +41,7 @@ public:
 private:
     struct Control { QString key; QRectF at; bool on; };
     std::optional<MonUse::Command> set(int stat, int evs);
+    QStringList affixesOf(int stat) const;   // what they add to it, and the numbers of those its EVs feed
     void paintMon(const MonUse::Paint& on, const QRectF& r, const QString& who) const;
     void paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::vector<Control>& controls) const;
 

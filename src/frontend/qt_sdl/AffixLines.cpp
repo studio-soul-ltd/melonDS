@@ -84,16 +84,18 @@ std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, c
     return lines;
 }
 
-QStringList EvLines(const std::vector<Line>& lines, int stat)
+QStringList EvLines(const std::vector<Line>& lines, int stat, int by, const QString& adds)
 {
     QStringList out;
+    QString first = adds;
     for (const Line& l : lines)
     {
         if (!l.fedBy(stat) || l.now.isEmpty()) continue;
-        const QString name = Capital(l.plain.name);
-        out << (l.now == l.most ? QString("%1: %2, the most it can be").arg(name, l.now)
-                                : QString("%1: %2 now, %3 at most").arg(name, l.now, l.most));
+        const QString numbers = l.now == l.most ? QString("%1, the most it can be").arg(l.now) : QString("%1 now, %2 at most").arg(l.now, l.most);
+        if (!adds.isEmpty() && l.id == by) first = adds + QString::fromUtf8(" · ") + numbers;
+        else out << QString("%1: %2").arg(Capital(l.plain.name), numbers);
     }
+    if (!first.isEmpty()) out.prepend(first);
     return out;
 }
 
