@@ -104,11 +104,13 @@ void OutfitDraw::setRom(const u8* r, u32 len)
     }
 }
 
+int OutfitDraw::gameNumber(int id) const { return id >= 0 && id < propCount ? file[HeadBytes + id] : -1; }
+
 const OutfitDraw::Prop* OutfitDraw::prop(int id)
 {
-    if (id < 0 || id >= propCount) return nullptr;
+    const int number = gameNumber(id);
+    if (number < 0) return nullptr;
     if (const auto known = kept.find(id); known != kept.end()) return &known->second;
-    const int number = file[HeadBytes + id];
     u32 len = 0, tableLen = 0;
     const u8* narc = PokeSprite::RomFile(rom, romLen, PropArchive, len);
     const std::vector<u8> btx = PokeSprite::NarcMember(narc, len, number);
@@ -128,6 +130,12 @@ const OutfitDraw::Prop* OutfitDraw::prop(int id)
     p.front = view(whole, gripX);
     p.back = flags[size_t(id)] & Mirrored ? view(whole.transformed(QTransform::fromScale(-1, 1)), -gripX) : p.front;
     return &kept.emplace(id, std::move(p)).first->second;
+}
+
+QImage OutfitDraw::picture(int id)
+{
+    const Prop* p = prop(id);
+    return p ? p->front.picture : QImage();
 }
 
 bool OutfitDraw::fits(int id, int slot) const

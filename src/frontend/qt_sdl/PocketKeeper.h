@@ -118,6 +118,10 @@ public:
     bool serving(melonDS::NDS* nds) const { return pcHead(nds)["serving"].toBool(); }
     // What the player should hear (PocketWarnings.h); emulator thread
     PocketWarnings& warnings() { return said; }
+    // The props of Pokemon that are gone, back in the wardrobe's collection (duo_dressing_give_back: `wardrobe`
+    // = the record's `len` bytes, party = its address, on = the game has the Pocket). Nothing is changed while
+    // the store can't say who is in it. Emulator thread.
+    void giveBackProps(melonDS::NDS* nds, melonDS::u8* wardrobe, size_t len, melonDS::u32 party, bool on) const;
     // The PC page: duo_pocket_pc_head's JSON (serving, writable, revision: asked often) and
     // duo_pocket_view's for the game in `nds` (empty when closed), and one change
     // (duo_pocket_pc's request and answer; {ok: false, error} when closed or not JSON).

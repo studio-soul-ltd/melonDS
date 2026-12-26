@@ -41,6 +41,10 @@ public:
     void setRom(const melonDS::u8* rom, melonDS::u32 len);
     // How many props there are (their ids: 0 up to that; 0 = none can be worn).
     int props() const { return propCount; }
+    // Its number in the game's own prop archive, which the game's other lists of props go by (-1: no such prop).
+    int gameNumber(int prop) const;
+    // Its picture as it is seen from the front, cut to its drawn pixels, for a list of props (null: no such prop).
+    QImage picture(int prop);
     // Whether prop `prop` can go in `slot` (DUO_OUTFIT_*).
     bool fits(int prop, int slot) const;
     // By prop id: the slots it has a place in on this sprite, front or back, bit n = slot n (DuoDressBody::fits).

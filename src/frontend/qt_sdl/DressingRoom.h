@@ -9,13 +9,14 @@
         if (room.open(nds, mon, place) == Answer::Done) ...   // Busy: ask again next frame
         room.view(nds)                                         // each time something may have changed
         room.putOn(nds, prop); room.move(nds, slot, back, x, y); room.letGo(); room.undo(nds) ...
-        room.close();
+        room.close();                                          // also when the game changes: a boot, a reset, a save state
 
     A change is made at once in the game's memory, and kept when the player saves. Emulator thread.
 */
 #ifndef DRESSINGROOM_H
 #define DRESSINGROOM_H
 
+#include <QImage>
 #include <QJsonObject>
 #include <QString>
 #include <memory>
@@ -59,6 +60,7 @@ public:
     struct Prop
     {
         int id = 0, owned = 0;
+        QString name;                        // as the game calls it; its picture: DressingRoom::picture
         int spare = 0;                       // how many more could go on
         melonDS::u8 places = 0, worn = 0;    // the slots it fits, those it is in: bit n = slot n (DUO_OUTFIT_*)
         Answer putOn = Answer::Done;         // whether it can be put on (once more): Done, NoPlace, AllWorn
@@ -71,7 +73,7 @@ public:
         bool busy = false;           // changes wait for the game's save: the next frames
         bool ownsNothing = false;    // the collection is empty: say where props are found
         bool canUndo = false;
-        bool ownLook = false;        // this form (a Mega) has a look of its own
+        bool ownLook = false;        // this form (a Mega, another Rotom) has a look of its own
         int form = 0;                // the form being dressed (choose)
         DuoOutfit outfit{};          // what it wears in it, for OutfitDraw
         melonDS::u8 places = 0;      // the slots this body has
@@ -91,6 +93,8 @@ public:
     Answer choose(int form);
     // What to show now. Read it when something changed, not in every frame: it goes through the collection.
     View view(melonDS::NDS* nds);
+    // A prop's picture for the list (OutfitDraw::picture).
+    QImage picture(int prop) { return outfits.picture(prop); }
 
     // What the player does. slot -1: the first free one the prop fits, else the first it fits.
     Answer putOn(melonDS::NDS* nds, int prop, int slot = -1);
@@ -101,9 +105,10 @@ public:
     void letGo();
     Answer tilt(melonDS::NDS* nds, int slot, bool back, int steps);   // steps of 15 degrees, clockwise, -3 to 3
     Answer hide(melonDS::NDS* nds, int slot, bool back, bool hidden);
-    // A form with a look of its own wears the everyday one again.
+    // A form with a look of its own wears the everyday one again (NothingThere: it has none).
     Answer likeEveryday(melonDS::NDS* nds);
-    // The newest change taken back, one after the other as far as the room was opened.
+    // The newest change taken back, one after the other as far as the room was opened. The form it was made on
+    // is chosen: what comes back is what is seen.
     Answer undo(melonDS::NDS* nds);
 
 #ifndef IRON_RELEASE
@@ -118,6 +123,7 @@ private:
 
     std::unique_ptr<DuoDressing, Free> visit;
     OutfitDraw outfits;
+    std::vector<QString> names;   // by prop id
     DuoOutfitWho who{};
     bool egg = false;
     int form = 0;

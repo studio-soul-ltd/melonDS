@@ -6,7 +6,6 @@
 #include <QJsonArray>
 #include <algorithm>
 #include <iterator>
-#include <optional>
 
 #include "DsRam.h"
 #include "GameData.h"
@@ -20,8 +19,9 @@ using Answer = DressingRoom::Answer;
 
 namespace
 {
-// The save's data in memory, whole: the party at its place in it (engine/reader/src/save.rs SaveInRam)
-const u32 PartyInSave = 0x18E00, MainSaveBytes = 0x26000;
+// The props' names: a file of the game's system texts, and the line of its prop 0 (Duotone's tools/data/musical.py)
+const char* const SystemTexts = "a/0/0/2";
+const int PropNames = 93, FirstPropName = 3;
 const int LookEvery = 60;   // frames between two looks at the party (EvolvedOutfits)
 
 Answer AnswerOf(int engines)
@@ -63,29 +63,17 @@ void SettleEvolved(NDS* nds, OutfitDraw& outfits, u32 party, Wardrobe::Bytes& by
     if (!bodies.empty()) duo_dressing_evolved(bytes.data(), bytes.size(), bodies.data(), bodies.size());
 }
 
-// The records of everyone in the Pocket's store, one after the other; none: they can't be told now.
-std::optional<std::vector<u8>> StoredRecords(NDS* nds, const DressingRoom::Whereabouts& where)
+// By prop id
+std::vector<QString> NamesOf(NDS* nds, const OutfitDraw& outfits)
 {
-    std::vector<u8> out;
-    if (!(NewGameSetup::CurrentSettings(nds, where.playerState) & NewGameSetup::PocketOn)) return out;
-    if (!where.pocket || !where.pocket->serving(nds)) return std::nullopt;
-    const QJsonObject store = where.pocket->pcView(nds);
-    if (!store["members"].isArray()) return std::nullopt;
-    for (const auto& member : store["members"].toArray())
-    {
-        const std::vector<u8> record = PocketKeeper::RecordBytes(member.toObject()["mon"].toString());
-        if (record.size() != GameData::BoxRecordSize) return std::nullopt;
-        out.insert(out.end(), record.begin(), record.end());
-    }
+    auto* cart = nds->NDSCartSlot.GetCart();
+    u32 len = 0;
+    const u8* texts = cart ? PokeSprite::RomFile(cart->GetROM(), cart->GetROMLength(), SystemTexts, len) : nullptr;
+    const std::vector<QString> lines = texts ? GameData::TextLines(texts, len, PropNames, ' ') : std::vector<QString>();
+    std::vector<QString> out(size_t(outfits.props()));
+    for (size_t id = 0; id < out.size(); id++)
+        if (const size_t line = size_t(FirstPropName + outfits.gameNumber(int(id))); line < lines.size()) out[id] = lines[line];
     return out;
-}
-
-void GiveBack(NDS* nds, const DressingRoom::Whereabouts& where, u32 party, Wardrobe::Bytes& bytes)
-{
-    const u32 save = party - PartyInSave;
-    if (!where.settled || !InMainRam(save) || !InMainRam(save + MainSaveBytes - 1)) return;
-    if (const auto stored = StoredRecords(nds, where))
-        duo_dressing_give_back(bytes.data(), bytes.size(), &nds->MainRAM[save & nds->MainRAMMask], MainSaveBytes, stored->data(), stored->size());
 }
 }  // namespace
 
@@ -98,10 +86,12 @@ Answer DressingRoom::open(NDS* nds, const DuoMon& mon, const Whereabouts& where)
         const u32 party = GameRam::Party(nds, where.playerState);
         if (!party) return;
         SettleEvolved(nds, outfits, party, bytes);
-        GiveBack(nds, where, party, bytes);
+        if (where.settled && where.pocket)
+            where.pocket->giveBackProps(nds, bytes.data(), bytes.size(), party, NewGameSetup::CurrentSettings(nds, where.playerState) & NewGameSetup::PocketOn);
     });
     if (!settled) return Answer::Busy;
 
+    names = NamesOf(nds, outfits);
     who = Wardrobe::Who(mon, outfits.spriteForm(mon.species, mon.form));
     egg = mon.egg != 0;
     choices = {who.form};
@@ -109,7 +99,7 @@ Answer DressingRoom::open(NDS* nds, const DuoMon& mon, const Whereabouts& where)
     for (size_t i = 0; i + 2 < megas.size() && !egg; i += 3)
         if (megas[i + 1] == who.species && std::find(choices.begin(), choices.end(), megas[i + 2]) == choices.end())
             choices.push_back(megas[i + 2]);
-    visit.reset(duo_dressing_new());
+    visit.reset(duo_dressing_new(&who));
     choose(who.form);
     return Answer::Done;
 }
@@ -147,7 +137,7 @@ DressingRoom::View DressingRoom::view(NDS* nds)
     const int count = duo_dressing_props(bytes->data(), bytes->size(), &now, lines.data(), lines.size());
     for (int id = 0; id < count; id++)
         if (const DuoDressProp& line = lines[size_t(id)]; line.owned)
-            out.props.push_back({id, line.owned, line.spare, line.places, line.worn, AnswerOf(line.no)});
+            out.props.push_back({id, line.owned, names[size_t(id)], line.spare, line.places, line.worn, AnswerOf(line.no)});
     return out;
 }
 
@@ -161,70 +151,22 @@ Answer DressingRoom::change(NDS* nds, const DuoDressChange& what)
     return AnswerOf(answer);
 }
 
-Answer DressingRoom::putOn(NDS* nds, int prop, int slot)
-{
-    DuoDressChange c{};
-    c.what = DUO_DRESS_PUT_ON;
-    c.prop = prop;
-    c.slot = slot;
-    return change(nds, c);
-}
-
-Answer DressingRoom::takeOff(NDS* nds, int slot)
-{
-    DuoDressChange c{};
-    c.what = DUO_DRESS_TAKE_OFF;
-    c.slot = slot;
-    return change(nds, c);
-}
-
-Answer DressingRoom::move(NDS* nds, int slot, bool back, int x, int y)
-{
-    DuoDressChange c{};
-    c.what = DUO_DRESS_MOVE;
-    c.slot = slot;
-    c.back = back;
-    c.x = x;
-    c.y = y;
-    return change(nds, c);
-}
-
+// (in DuoDressChange's order: what, slot, prop, back, x, y, steps, hidden)
+Answer DressingRoom::putOn(NDS* nds, int prop, int slot) { return change(nds, {DUO_DRESS_PUT_ON, slot, prop, 0, 0, 0, 0, 0}); }
+Answer DressingRoom::takeOff(NDS* nds, int slot) { return change(nds, {DUO_DRESS_TAKE_OFF, slot, 0, 0, 0, 0, 0, 0}); }
+Answer DressingRoom::move(NDS* nds, int slot, bool back, int x, int y) { return change(nds, {DUO_DRESS_MOVE, slot, 0, back, x, y, 0, 0}); }
+Answer DressingRoom::tilt(NDS* nds, int slot, bool back, int steps) { return change(nds, {DUO_DRESS_TILT, slot, 0, back, 0, 0, steps, 0}); }
+Answer DressingRoom::hide(NDS* nds, int slot, bool back, bool hidden) { return change(nds, {DUO_DRESS_HIDE, slot, 0, back, 0, 0, 0, hidden}); }
+Answer DressingRoom::likeEveryday(NDS* nds) { return change(nds, {DUO_DRESS_LIKE_EVERYDAY, 0, 0, 0, 0, 0, 0, 0}); }
 void DressingRoom::letGo() { duo_dressing_let_go(visit.get()); }
-
-Answer DressingRoom::tilt(NDS* nds, int slot, bool back, int steps)
-{
-    DuoDressChange c{};
-    c.what = DUO_DRESS_TILT;
-    c.slot = slot;
-    c.back = back;
-    c.steps = steps;
-    return change(nds, c);
-}
-
-Answer DressingRoom::hide(NDS* nds, int slot, bool back, bool hidden)
-{
-    DuoDressChange c{};
-    c.what = DUO_DRESS_HIDE;
-    c.slot = slot;
-    c.back = back;
-    c.hidden = hidden;
-    return change(nds, c);
-}
-
-Answer DressingRoom::likeEveryday(NDS* nds)
-{
-    DuoDressChange c{};
-    c.what = DUO_DRESS_LIKE_EVERYDAY;
-    return change(nds, c);
-}
 
 Answer DressingRoom::undo(NDS* nds)
 {
     if (!visit) return Answer::Refused;
-    int done = 0;
-    if (!Wardrobe::Edit(nds, [&](Wardrobe::Bytes& bytes) { done = duo_dressing_undo(visit.get(), bytes.data(), bytes.size()); }))
+    int madeOn = -1;
+    if (!Wardrobe::Edit(nds, [&](Wardrobe::Bytes& bytes) { madeOn = duo_dressing_undo(visit.get(), bytes.data(), bytes.size()); }))
         return Wardrobe::Busy(nds) ? Answer::Busy : Answer::NoWardrobe;
-    return done == 1 ? Answer::Done : Answer::NothingThere;
+    return madeOn < 0 ? Answer::NothingThere : choose(madeOn);
 }
 
 void EvolvedOutfits::frame(NDS* nds, bool battleLoaded, u32 playerState)
@@ -272,7 +214,7 @@ QJsonObject DressingRoom::test(NDS* nds, const QJsonObject& command, const Where
     const View v = view(nds);
     QJsonArray props, looks;
     for (const Prop& p : v.props)
-        props.append(QJsonObject{{"id", p.id}, {"owned", p.owned}, {"spare", p.spare}, {"places", p.places}, {"worn", p.worn}, {"put_on", Name(p.putOn)}});
+        props.append(QJsonObject{{"id", p.id}, {"name", p.name}, {"picture", QJsonArray{picture(p.id).width(), picture(p.id).height()}}, {"owned", p.owned}, {"spare", p.spare}, {"places", p.places}, {"worn", p.worn}, {"put_on", Name(p.putOn)}});
     for (const int f : choices) looks.append(f);
     return {{"answer", Name(answer)},
             {"view", QJsonObject{{"open", Name(v.open)}, {"busy", v.busy}, {"owns_nothing", v.ownsNothing}, {"can_undo", v.canUndo}, {"own_look", v.ownLook},
