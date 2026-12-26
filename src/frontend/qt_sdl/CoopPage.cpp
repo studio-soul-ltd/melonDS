@@ -27,6 +27,14 @@ void CoopPage::open(int at)
     openNow = true;
     view = std::clamp(at, 0, 3);
     cursor = 0;
+    readRelaySet();
+}
+
+void CoopPage::readRelaySet()
+{
+    std::string address, name;
+    readConfig(address, name);
+    relaySet = !address.empty() && address != UnsetRelay;
 }
 
 bool CoopPage::buttons(const AppFrame&, u32&, const AppButtons& b)
@@ -258,9 +266,14 @@ std::vector<CoopPage::CoopItem> CoopPage::itemList() const
         items.push_back({CoopHostLan, "Host a game on this Wi-Fi", ""});
         items.push_back({CoopNearby, "Games nearby", ""});
         items.push_back({CoopAddress, "Join by address", ""});
-        // through a relay (coop.txt's address: over the internet, or one on this computer)
-        items.push_back({CoopCreate, "Create room on the relay", ""});
-        items.push_back({CoopJoin, "Join room on the relay", ""});
+        // through a relay (coop.txt's address: over the internet, or one on this computer), once one
+        // is set: nobody runs a relay on their own phone, so the unset address could only be refused
+        // (a player's report, card 4c7lr1f9). Join by address still creates a room on any relay
+        if (relaySet)
+        {
+            items.push_back({CoopCreate, "Create room on the relay", ""});
+            items.push_back({CoopJoin, "Join room on the relay", ""});
+        }
     }
     items.push_back({CoopClose, "Close", ""});
     return items;
