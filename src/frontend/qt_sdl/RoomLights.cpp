@@ -124,7 +124,7 @@ std::string RoomLights::readLight(const QJsonObject& from, const std::string& wh
     if (const std::string key = Unknown(from, {what, "strength", "floor", "way"}); !key.empty()) return where + "." + key + ": a light has no such thing";
     if (!from[what].isObject()) return where + ": a light is a window, an opening, a lamp or a screen";
     const QJsonObject window = from[what].toObject();
-    if (const std::string key = open ? Unknown(window, {"into", "at", "size", "beyond"}) : Unknown(window, {"into", "at", "size", "panes", "glass"}); !key.empty())
+    if (const std::string key = open ? Unknown(window, {"into", "at", "size", "beyond", "posts"}) : Unknown(window, {"into", "at", "size", "panes", "glass"}); !key.empty())
         return where + "." + what + "." + key + ": no such thing";
     if (open && !ReadNumber(window, "beyond", 0, Far, 0, out.beyond.emplace())) return where + ".opening.beyond: units behind it";
 
@@ -137,6 +137,7 @@ std::string RoomLights::readLight(const QJsonObject& from, const std::string& wh
     if (!ReadList(window["size"], size) || size[0] <= 0 || size[1] <= 0) return where + ".window.size: [along the wall, up], above 0";
     out.wide = size[0];
     out.high = size[1];
+    if (open && (!ReadNumber(window, "posts", 0, Far, out.wide, out.posts) || out.posts <= 0)) return where + ".opening.posts: how wide it is between them";
     if (window.contains("panes") && !ReadList(window["panes"], panes)) return where + ".window.panes: [across, up]";
     out.across = int(panes[0]);
     out.up = int(panes[1]);
@@ -205,7 +206,7 @@ std::string RoomLights::load(const std::string& json)
         const QJsonObject room = v.toObject();
         const std::string name = "rooms." + room["name"].toString().toStdString();
         if (room["name"].toString().isEmpty()) return "rooms: a room needs a name";
-        if (const std::string key = Unknown(room, {"name", "maps", "zones", "inside", "lights"}); !key.empty()) return name + "." + key + ": a room has no such thing";
+        if (const std::string key = Unknown(room, {"name", "maps", "zones", "inside", "air", "lights"}); !key.empty()) return name + "." + key + ": a room has no such thing";
         const QJsonArray maps = room["maps"].toArray(), zones = room["zones"].toArray(), given = room["lights"].toArray();
         if (maps.isEmpty() && zones.isEmpty()) return name + ": needs its maps or its zones";
         for (const auto& [list, to, what] : {std::tuple {&maps, &next.ofMap, "map"}, std::tuple {&zones, &next.ofZone, "zone"}})
@@ -221,6 +222,8 @@ std::string RoomLights::load(const std::string& json)
         Light plain;
         if (room.contains("inside") && (!ReadList(room["inside"], plain.inside) || plain.inside[0] >= plain.inside[2] || plain.inside[1] >= plain.inside[3]))
             return name + ".inside: [west, north, east, south]";
+        if (room.contains("air") && (!ReadList(room["air"], plain.air) || plain.air[0] >= plain.air[2] || plain.air[1] >= plain.air[3]))
+            return name + ".air: [west, north, east, south]";
         Room& lit = next.rooms.emplace_back();
         for (qsizetype i = 0; i < given.size(); i++)
         {
@@ -260,7 +263,11 @@ RoomLights::Room RoomLights::of(int zone, const std::vector<Block>& blocks) cons
             if (out.lights.size() == size_t(Most)) break;
             light.at[0] += block.x;
             light.at[2] += block.z;
-            for (int i = 0; i < 4; i++) light.inside[i] += i % 2 ? block.z : block.x;
+            for (int i = 0; i < 4; i++)
+            {
+                light.inside[i] += i % 2 ? block.z : block.x;
+                light.air[i] += i % 2 ? block.z : block.x;
+            }
             out.lights.push_back(light);
         }
     }

@@ -5,9 +5,9 @@
     ("room", WorldLooks.h). Pure: a file's text and a zone's map files in, the shader's numbers out;
     which zone and which files is IronWorld's to read.
 
-    The file: {"rooms": [{"name", "maps": [827, ...] and / or "zones": [435, ...], "inside": [x, z, x, z],
+    The file: {"rooms": [{"name", "maps": [827, ...] and / or "zones": [435, ...], "inside": [x, z, x, z], "air": [x, z, x, z],
                           "lights": [{"window": {"into", "at", "size", "panes", "glass"}, "strength", "floor", "way"},
-                                     {"opening": {"into", "at", "size", "beyond"}, ...},
+                                     {"opening": {"into", "at", "size", "beyond", "posts"}, ...},
                                      {"lamp": {"at", "reach", "colour", "drawn", "floor", "shades"}, "strength", "hours"},
                                      {"screen": {"faces", "at", "size", "reach", "colour", "fill"}, "strength", "hours"}, ...]}]}
     A window is a rectangle in a wall: "into" is the way its light goes ("north", "south", "east", "west"),
@@ -16,7 +16,8 @@
     light falls as far as the height "floor" (0). "way" [into the room, towards the camera], a unit down: a
     light that keeps still whatever the hour, for windows whose light the game painted on the floor.
     An opening is a way out without a door or glass: a window the sky is seen through as it is. What the game draws
-    from "beyond" units behind it on (0) is the sky; what is nearer lies outside, in the sky's light.
+    from "beyond" units behind it on (0) is the sky; what is nearer lies outside, in the sky's light. "posts": how wide it is
+    between its posts, round the same middle, for what the wind brings in (nothing said: as wide as its "size", which is the light's).
     A lamp hangs at "at" and lights what is within "reach" units of there on the floor (at the height "floor", 0), in its "colour" ("#ffc27a"). "drawn"
     [x, y, z, radius]: where the game draws the light itself, which then shines (nothing said: the lamp is
     out of the picture). "at" may be ["middle", y]: halfway between the room's openings. "shades": how far from it people
@@ -28,7 +29,8 @@
     "hours": how bright a lamp or a screen is by the part of the day, 0..1: {"evening": 0.5, "night": 1}, the
     parts not named: 0. Nothing said: night and late_night.
     "inside": the room between its walls, from its north-west to its south-east corner: no light beyond it,
-    where the game leaves the near wall out (nothing said: everywhere).
+    where the game leaves the near wall out (nothing said: everywhere). "air": the free floor in it, in the same order, where what
+    the wind brings in may fly.
     World units: 16 a tile, x east, y up, z south.
 
     "maps" are the ROM's map files (one entry lights every room built from it), and `at` counts from the
@@ -66,8 +68,10 @@ public:
         int across = 1, up = 1;                 // panes
         float glass = 1, strength = 1, floor = 0;
         std::optional<float> beyond;            // an opening: where the sky begins, units behind it
+        float posts = 0;                        // ... and how wide it is between its posts
         std::optional<std::array<float, 2>> way;    // its own slant and south, whatever the look's
         std::array<float, 4> inside = {-Far, -Far, Far, Far};   // the room: west, north, east, south
+        std::array<float, 4> air = {-Far, -Far, Far, Far};      // ... and the free floor in it
     };
     struct Lamp
     {

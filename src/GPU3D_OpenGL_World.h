@@ -111,7 +111,7 @@ private:
         GLint Values = -1, Resolution = -1, Aspect = -1, WBuffer = -1;
         GLint Unproject = -1, Pan = -1, DepthScale = -1, Camera = -1, CameraPos = -1, CameraTarget = -1;
         GLint Sun = -1, SunSheet = -1, SunFall = -1;
-        GLint Lights = -1, LightCount, Lamps, LampCount = -1, PeopleMap = -1, Views = -1, Pieces = -1, PieceCount = -1;
+        GLint Lights = -1, LightCount, Lamps, LampCount = -1, PeopleMap = -1, Views = -1, PieceCount = -1;
         GLint Step = -1;                // (the blur's)
     };
 
@@ -146,6 +146,7 @@ private:
 
     GLuint SceneTex = 0, SceneFB = 0;
     int SceneW = 0, SceneH = 0;
+    GLuint PiecesUBO = 0;           // the pieces in the air (uPieces)
     GLuint ViewsTex = 0;            // the places behind a room's ways out, one over the other
     std::shared_ptr<const WorldLook::View> Held[WorldLook::MaxViews];   // ... what is in it
     GLuint GlowTex[GlowSizes][2] {}, GlowFB[GlowSizes][2] {};   // each size: the result and the blur's half way

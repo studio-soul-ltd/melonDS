@@ -47,6 +47,8 @@ void Bind(int unit, GLuint tex)
 
 // the scene's texture units, in the order of kWorldPrelude's samplers
 enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, UnitViews, Units };
+// where the pieces' uniform block is bound (0: the renderers' uConfig)
+constexpr GLuint PiecesBinding = 1;
 }
 
 void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
@@ -93,6 +95,7 @@ GLWorldPass::~GLWorldPass()
     glDeleteTextures(1, &SceneTex);
     glDeleteTextures(1, &ViewsTex);
     glDeleteFramebuffers(1, &SceneFB);
+    glDeleteBuffers(1, &PiecesUBO);
     glDeleteTextures(GlowSizes * 2, &GlowTex[0][0]);
     glDeleteFramebuffers(GlowSizes * 2, &GlowFB[0][0]);
 #ifndef MELONDS_GLES
@@ -168,7 +171,14 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     p.LampCount = glGetUniformLocation(id, "duo_lamp_count");
     p.PeopleMap = glGetUniformLocation(id, "duo_people_map");
     p.Views = glGetUniformLocation(id, "duo_views");
-    p.Pieces = glGetUniformLocation(id, "duo_pieces");
+    if (!PiecesUBO)
+    {
+        glGenBuffers(1, &PiecesUBO);
+        glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
+        glBufferData(GL_UNIFORM_BUFFER, WorldLook::MaxPieces * 2 * 4 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+    }
+    const GLuint pieces = glGetUniformBlockIndex(id, "uPieces");
+    if (pieces != GL_INVALID_INDEX) glUniformBlockBinding(id, pieces, PiecesBinding);
     p.PieceCount = glGetUniformLocation(id, "duo_piece_count");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
@@ -357,8 +367,8 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
 }
 
 // The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place,
-// its distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it, what it is, how
-// it lies. A streak's: its other end in place of the last two, less 10 across (so it is told from the others).
+// its distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it (and 2, for one
+// outside), what it is, how it lies. A streak's: its other end in place of the last two, less 10 across (so it is told from the others).
 void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
 {
     float pieces[WorldLook::MaxPieces * 2][4] {};
@@ -381,7 +391,7 @@ void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
         if (piece.Strength <= 0.01f || !shown(piece.At, to[0])) continue;
         const auto six = [&](int c) { return std::floor(std::clamp(piece.Colour[c], 0.0f, 1.0f) * 63 + 0.5f); };
         to[1][0] = six(0) + six(1) * 64 + six(2) * 4096;
-        to[1][1] = piece.Strength;
+        to[1][1] = piece.Strength + (piece.Outside ? 2 : 0);
         to[1][2] = float(piece.Kind);
         to[1][3] = piece.Turn;
         if (piece.Kind == WorldLook::Piece::Streak)
@@ -394,7 +404,9 @@ void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
         count++;
     }
     glUniform1i(p.PieceCount, count);
-    if (count > 0) glUniform4fv(p.Pieces, count * 2, &pieces[0][0]);
+    glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
+    if (count > 0) glBufferSubData(GL_UNIFORM_BUFFER, 0, count * 2 * sizeof(pieces[0]), pieces);
+    glBindBufferBase(GL_UNIFORM_BUFFER, PiecesBinding, PiecesUBO);
 }
 
 void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)

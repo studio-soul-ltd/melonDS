@@ -220,8 +220,10 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
         if (w.light < 0) continue;
         const RoomLights::Light& l = room.lights[w.light];
         const auto view = w.ask ? w.ask->view() : nullptr;      // (the room holds it: `blown` stays good)
-        doors.push_back({{l.at[0] + l.along[0] * l.wide / 2, l.floor, l.at[2] + l.along[2] * l.wide / 2}, {l.into[0], l.into[2]},
-                         {l.along[0], l.along[2]}, l.wide, l.high, view ? view->Blown : nullptr});
+        const float x = l.at[0] + l.along[0] * l.wide / 2, z = l.at[2] + l.along[2] * l.wide / 2;
+        const bool across = l.along[0] != 0;        // (its wall runs east; else south)
+        doors.push_back({{x, l.floor, z}, {l.into[0], l.into[2]}, {l.along[0], l.along[2]}, l.posts, l.high,
+                         {across ? l.air[0] - x : l.air[1] - z, across ? l.air[2] - x : l.air[3] - z}, view ? view->Blown : nullptr});
     }
     drift.run(seconds, doors, Get(shown, "wind", "many"), Get(shown, "wind", "gusts"));
 
@@ -229,18 +231,20 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
     for (Drift::Piece piece : drift.pieces())
     {
         float light[3];
-        float near = 0;                     // how much of the light outside is still there
+        float near = 0, out = 0;            // how much of the light outside is still there; whether it is out in it
         for (const Drift::Door& d : doors)
         {
             const float in = (piece.At[0] - d.at[0]) * d.into[0] + (piece.At[2] - d.at[2]) * d.into[1];
             near = std::max(near, std::exp(-std::max(in, 0.0f) / 28));
+            out = std::max(out, std::clamp(-in / 16, 0.0f, 1.0f));
         }
         for (int c = 0; c < 3; c++)
         {
             const float outside = std::min(Get(shown, "outside", "light", c), 1.1f);
             light[c] = day * (0.92f + (outside - 0.92f) * near) + (1 - day) * (0.12f + 0.75f * outside * near);
+            light[c] += (outside - light[c]) * out;
         }
-        for (int i = 0; i < look.NumLamps && day < 1; i++)
+        for (int i = 0; i < look.NumLamps && day < 1 && !piece.Outside; i++)
         {
             const auto& l = look.Lamps[i];
             const float x = piece.At[0] - l[0][0], z = piece.At[2] - l[0][2];

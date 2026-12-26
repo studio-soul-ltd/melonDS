@@ -505,8 +505,9 @@ struct WorldLook
         float Colour[3] {};
         float Strength = 1;                 // how much of it there is to see, 0..1
         float Turn = 0;                     // how it lies, radians
+        bool Outside = false;               // before a way out: seen only through it, in the place behind (Views)
     };
-    static constexpr int MaxPieces = 20;
+    static constexpr int MaxPieces = 32;
     int NumPieces = 0;
     Piece Pieces[MaxPieces];
 };
