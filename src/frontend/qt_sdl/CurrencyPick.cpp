@@ -282,6 +282,7 @@ MonPaper CurrencyPick::outcome(bool every) const
     using Tone = PaperPart::Tone;
     const bool risen = result.before.rarity != result.after.rarity;
     MonPaper paper{PaperPart::Who(result.who, RarityWord(risen ? result.before.rarity : result.after.rarity), risen ? RarityWord(result.after.rarity) : QString())};
+    if (!result.moves.isEmpty()) paper.push_back(PaperPart::Words(result.moves));   // (as today's card, under its headline)
     MonPaper gone, parts[3];
     for (const AffixLines::Line& l : result.before.affixes)
         if (Changed(l, result.after) == Change::Whole) gone.push_back(PaperPart::Affix(l.shown(every || affixKey.held).name, Tone::Gone));
