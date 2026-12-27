@@ -262,7 +262,7 @@ void onPhones()
             const std::string where = on + name + ": ";
             RouteDexMapView v;
             UiScroll more;
-            const OnPhone d = onPhone(phone, false, false, [&, picked = picked, closeUp = closeUp](QPainter& p, UiPage& page) {
+            const auto draw = [&, picked = picked, closeUp = closeUp](QPainter& p, UiPage& page) {
                 const RouteDexLook::Places at(page.high());
                 v = onMap(picked, closeUp);
                 v.places.resize(at.rows);
@@ -271,8 +271,10 @@ void onPhones()
                 v.map.shown = QRect(UnovaMap::closeUpAt(seen, QPoint(Spots[picked].x, Spots[picked].y), QRectF()), seen);
                 RouteDexLook::PaintMap(p, page, art(), v, prompts({}));
                 more.paint(page, at.list | at.bar, {14, qreal(at.rows), 0}, 0, true);
-            });
+            };
+            const OnPhone d = onPhone(phone, false, false, draw);
             onThePhone(phone, d, where);
+            readable(phone, draw, where);
             const RouteDexLook::Places at(d.high);
             check(phone.larger ? at.rows == 3 : at.rows == 5, where + std::to_string(at.rows) + " places in view");
             check(v.map.shown.contains(QPoint(Spots[picked].x, Spots[picked].y)), where + "the picked place is on the part of the map that shows");
@@ -287,13 +289,15 @@ void onPhones()
             const std::string where = on + name + ": ";
             RouteDexPlaceView v = full;
             UiScroll more;
-            const OnPhone d = onPhone(phone, false, false, [&](QPainter& p, UiPage& page) {
+            const auto draw = [&](QPainter& p, UiPage& page) {
                 const RouteDexLook::Cells at(page.high(), page.onPhone());
                 if (int(v.cells.size()) > at.rows * RouteDexLook::Across) v.cells.resize(at.rows * RouteDexLook::Across);
                 RouteDexLook::PaintPlace(p, page, v, prompts({}));
                 if (v.locked.isEmpty()) more.paint(page, at.list | at.bar, {qreal(v.rows), qreal(at.rows), 0}, 0, true);
-            });
+            };
+            const OnPhone d = onPhone(phone, false, false, draw);
             onThePhone(phone, d, where);
+            readable(phone, draw, where);
             const RouteDexLook::Cells at(d.high, true);
             check(phone.larger ? at.rows == 3 : at.rows == 4, where + std::to_string(at.rows) + " rows of Pokemon");
             check(at.at(RouteDexLook::Across - 1).right() < at.bar.left(), where + "the sign stands beside them");

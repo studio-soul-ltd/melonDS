@@ -12,11 +12,14 @@
 #include <vector>
 
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QPainter>
 
 #include "GameData.h"
 #include "MenuBagShapes.h"
 #include "MenuPictures.h"
+#include "TextAudit.h"
 #include "UiPage.h"
 #include "TouchControls.h"
 
@@ -105,6 +108,23 @@ template <typename Paint> OnPhone onPhone(const Phone& phone, bool rosa, bool ap
     check(phone.larger ? d.high < PixelCanvas::High && d.high >= UiPage::Low : d.high == PixelCanvas::High, where + std::to_string(d.high) + " rows");
     check(d.targets.crowded().isEmpty(), where + "too near another: " + d.targets.crowded().join(' ').toStdString());
     check(d.kept <= PixelCanvas::MostCovered, where + std::to_string(d.kept) + " of its clear area is kept");
+}
+
+// The lowest letters on a phone: the headings' and UiType::Note's; the small ones at the page's own size can't be read
+// there. `paint` as onPhone has it
+template <typename Paint> void readable(const Phone& phone, const Paint& paint, const std::string& where)
+{
+    constexpr qreal Least = 18;
+    if (!art().whole()) return;   // (the letters are the ROM's)
+    QJsonArray texts, targets;
+    qreal unit = 1;
+    {
+        const TextAudit listening(texts, targets);
+        onPhone(phone, false, false, [&](QPainter& p, UiPage& page) { unit = page.unit(); paint(p, page); });
+    }
+    check(!texts.isEmpty(), where + "it writes something");
+    for (const QJsonValue& text : texts)
+        if (const qreal high = text["px"].toDouble() / unit; high < Least - 0.1) check(false, where + "too small to read, " + std::to_string(high) + ": " + text["t"].toString().toStdString());
 }
 
 QRect changed(const QImage& a, const QImage& b)
