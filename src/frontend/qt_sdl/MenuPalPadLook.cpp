@@ -11,6 +11,11 @@ constexpr QRgb Case = 0xFF202020, Line = 0xFFC36130, Between = 0xFF383838, Card 
                LightOff = 0xFFA2A2A2, LightOn = 0xFF61EB51;
 constexpr UiInk Words = {0xFFFBFBFB, 0xFF717171}, Heads = {0xFFA2A2A2, 0xFF383838}, Off = {0xFFA2A2A2, 0xFF515151}, Warn = {0xFFF87878, 0xFF383838};
 
+// The game's question mark, faint on an empty place
+RomArt::Tones Unknown() { return {{"rim", 0xFF666361}, {"soft", 0xFF585858}, {"ink", 0xFF4F4F4F}, {"dark", 0xFF4A4A4A}, {"deep", 0xFF464646}}; }
+// A page's key: the page that is seen, one there is (the part's own), one there isn't
+RomArt::Tones KeyOn() { return {{"face", 0xFF595959}, {"ink", 0xFFF3F3F3}, {"soft", 0xFFCBCBD3}, {"dark", 0xFF717171}}; }
+RomArt::Tones KeyNone() { return {{"face", 0xFF242424}, {"ink", 0xFF515151}, {"soft", 0xFF454545}, {"dark", 0xFF1C1C1C}}; }
 // A plate as it is, picked, or an empty place's
 RomArt::Tones Plate(UiState s, bool empty)
 {
@@ -20,11 +25,6 @@ RomArt::Tones Plate(UiState s, bool empty)
         return {{"edge", IsPicked(s) ? 0xFFCB7120 : 0xFF382820}, {"line", IsPicked(s) ? 0xFFFBCB51 : 0xFF716151}, {"corner", 0xFF514941}, {"shade", 0xFF616161}, {"step1", 0xFF696969}, {"step2", 0xFF696969}, {"step3", 0xFF696969}, {"face", 0xFF717171}};
     return {};
 }
-// The game's question mark, faint on an empty place
-RomArt::Tones Unknown() { return {{"rim", 0xFF666361}, {"soft", 0xFF585858}, {"ink", 0xFF4F4F4F}, {"dark", 0xFF4A4A4A}, {"deep", 0xFF464646}}; }
-// A page's key: the page that is seen, one there is (the part's own), one there isn't
-RomArt::Tones KeyOn() { return {{"face", 0xFF595959}, {"ink", 0xFFF3F3F3}, {"soft", 0xFFCBCBD3}, {"dark", 0xFF717171}}; }
-RomArt::Tones KeyNone() { return {{"face", 0xFF242424}, {"ink", 0xFF515151}, {"soft", 0xFF454545}, {"dark", 0xFF1C1C1C}}; }
 }
 
 namespace PalPadLook

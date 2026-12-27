@@ -21,6 +21,9 @@
 
 #include "MenuPictures.h"
 #include "RoundMenuLook.h"
+#include "TouchControls.h"
+
+bool TouchControls::PhoneLayout() { return false; }
 
 namespace
 {

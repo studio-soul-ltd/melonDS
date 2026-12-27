@@ -23,6 +23,9 @@
 #include "MenuPalPadLook.h"
 #include "MenuPictures.h"
 #include "MenuXtransceiverLook.h"
+#include "TouchControls.h"
+
+bool TouchControls::PhoneLayout() { return false; }
 
 namespace
 {

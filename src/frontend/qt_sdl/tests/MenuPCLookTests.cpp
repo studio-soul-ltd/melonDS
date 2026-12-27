@@ -24,6 +24,9 @@
 
 #include "MenuPCLook.h"
 #include "MenuPictures.h"
+#include "TouchControls.h"
+
+bool TouchControls::PhoneLayout() { return false; }
 
 using namespace PcLook;
 using Over = View::Over;

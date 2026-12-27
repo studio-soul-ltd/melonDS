@@ -12,6 +12,8 @@
 #include "MenuPCLook.h"
 #include "PanelStyle.h"
 
+namespace PcWindowColours { constexpr QRgb Egg = 0xFFFBF3DB; }   // its dot in the list of boxes
+
 namespace PcPage
 {
 namespace
@@ -133,7 +135,7 @@ void OptionsWindow::look(PcLook::View& v, const LookAt& at)
                 found += filters.any() && match ? 1 : 0;
                 // a dot in its type's colour; with a search, only those it found
                 const bool shows = m.valid && (!filters.any() || match);
-                box.dots.push_back(!shows ? 0 : m.egg ? 0xFFFBF3DB : PanelStyle::TypeColour(Db().typesOf(m.species)[0]).rgb());
+                box.dots.push_back(!shows ? 0 : m.egg ? PcWindowColours::Egg : PanelStyle::TypeColour(Db().typesOf(m.species)[0]).rgb());
             }
             if (found) box.found = QString::number(found);
             v.all.push_back(std::move(box));

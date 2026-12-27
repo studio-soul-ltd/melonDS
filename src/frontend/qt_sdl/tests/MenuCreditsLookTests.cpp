@@ -22,6 +22,9 @@
 
 #include "MenuCreditsLook.h"
 #include "MenuPictures.h"
+#include "TouchControls.h"
+
+bool TouchControls::PhoneLayout() { return false; }
 
 using namespace CreditsLook;
 

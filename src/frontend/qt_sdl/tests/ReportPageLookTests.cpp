@@ -23,6 +23,9 @@
 
 #include "MenuPictures.h"
 #include "ReportPageLook.h"
+#include "TouchControls.h"
+
+bool TouchControls::PhoneLayout() { return false; }
 
 using namespace ReportLook;
 
