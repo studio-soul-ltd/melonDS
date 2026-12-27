@@ -451,9 +451,7 @@ void games(const UiCentred& page, const RomArt& art, const View& v)
             plate(ui, r.games[i] + QPoint(0, 12), r.wide * 3 / 2, g.note, g.open ? Plate::Green : Plate::Grey);
         });
     }
-    const bool picked = v.lit.startsWith("coop.game.") || v.lit == "coop.bar";
-    const int row = v.lit.startsWith("coop.game.") ? v.lit.mid(10).toInt() : -1;
-    bar(page, n ? GameBar : LinkBar, v.bar, n ? UiPainter::Left : UiPainter::Centre, {}, picked && (row < 0 || (row < n && v.games[row].open)), v.lit == "coop.bar");
+    bar(page, n ? GameBar : LinkBar, v.bar, n ? UiPainter::Left : UiPainter::Centre, {}, v.joins, v.lit == "coop.bar");
     button(page, "coop.by", AddressAt, nullptr, Signs[4], "ADDRESS", v.lit == "coop.address");
 }
 
@@ -562,7 +560,7 @@ std::vector<Spot> Spots(const View& v)
         const Radar r = radar(n);
         for (int i = 0; i < n; i++) add(QString("coop.game.%1").arg(i), Round(r.games[i].x(), r.games[i].y(), r.wide * 4 / 5, r.wide * 4 / 5));
         buttonAt("coop.address", AddressAt);
-        if (n) add("coop.bar", At(GameBar.x(), GameBar.y(), GameBar.width(), GameBar.height()));
+        if (v.joins) add("coop.bar", At(GameBar.x(), GameBar.y(), GameBar.width(), GameBar.height()));
     }
     buttonAt("coop.power", PowerAt);
     if (!v.close.isEmpty()) buttonAt("coop.close", CloseAt);

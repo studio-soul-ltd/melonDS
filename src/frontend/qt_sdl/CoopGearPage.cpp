@@ -151,7 +151,7 @@ void CoopPage::gearButtons(u32 pressed)
         for (const Spot& s : spots)
         {
             if (s.name == picked) from = int(at.size());
-            at.push_back(s.at);
+            at.push_back(s.name == "coop.bar" ? QRectF() : s.at);   // (a finger's: A joins the game itself)
         }
         picked = spots[MenuGadgets::Navigate(at, from, dy ? 0 : dx, dy)].name;
         moved = true;
@@ -274,7 +274,8 @@ View CoopPage::gearView() const
             const bool full = g.maxPlayers && g.players >= g.maxPlayers;
             v.games.push_back({text(g.name), !g.compatible ? QString("OTHER VERSION") : full ? QString("FULL") : QString("%1/%2").arg(g.players).arg(g.maxPlayers), g.compatible && !full});
         }
-        const int row = about.startsWith("coop.game.") ? about.mid(10).toInt() : about == "coop.bar" && picked.startsWith("coop.game.") ? picked.mid(10).toInt() : -1;
+        const int row = about.startsWith("coop.game.") ? about.mid(10).toInt() : -1;
+        v.joins = row >= 0 && row < n && v.games[row].open;
         if (n == 0) v.bar = {{"Looking for games..."}, {plain("Your friend picks Host a game.", Tint::Soft)}};
         else if (row < 0 || row >= n) v.bar = {{"Games on this Wi-Fi"}, {plain("Choose one to join it.", Tint::Soft)}};
         else

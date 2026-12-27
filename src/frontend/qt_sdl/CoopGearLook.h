@@ -11,7 +11,7 @@
         a room        coop.wild coop.roller coop.trainers coop.speed coop.vs coop.copy.wifi coop.copy.tail
                       coop.accept coop.decline
         the keys      coop.key.<sign> coop.paste coop.delete coop.go
-        games nearby  coop.game.<row> coop.bar (the game picked) coop.address
+        games nearby  coop.game.<row> coop.bar (JOIN: the game picked, for a finger) coop.address
         everywhere    coop.help coop.power (what stands under it: close, back, cancel, leave) coop.close
 */
 #ifndef COOPGEARLOOK_H
@@ -78,6 +78,7 @@ struct View
     std::vector<Copy> copies;                 // this game's addresses
     bool addresses = false;                   // ... are in the bar now, over its one line
     std::vector<Game> games;
+    bool joins = false;                       // games nearby: the game picked can be joined, and the bar is its button
     QString typed, go;                        // the code or the address; what the green cell does
     bool goes = false, typing = false, deletes = false;   // the green cell, the keys, DELETE can be used
     int moved = 0;                            // what turns: its step, 0 to Turn - 1

@@ -204,6 +204,7 @@ View games(int n)
     for (int i = 0; i < n; i++) v.games.push_back(some[i]);
     v.bar = n ? Bar{{"Join Rosa’s game?", Tint::Plain, true}, {soft("Room NDSB    192.168.1.24")}} : Bar{{"Looking for games..."}, {soft("Your friend picks Host a game.")}};
     v.lit = n ? "coop.game.0" : "coop.address";
+    v.joins = n > 0;
     return v;
 }
 View help(bool relay)
@@ -241,6 +242,9 @@ void spots()
     const std::vector<Spot> s = Spots(room());
     check(std::any_of(s.begin(), s.end(), [](const Spot& x) { return x.name == "coop.copy.wifi"; }), "... and the cursor still finds it");
     check(!at(alone()).rect("coop.copy.wifi").isEmpty() && at(alone()).rect("coop.vs").isEmpty(), "alone: the addresses are there, and nobody to battle");
+    View unpicked = games(2);
+    unpicked.joins = false;
+    check(!at(games(2)).rect("coop.bar").isEmpty() && at(unpicked).rect("coop.bar").isEmpty(), "the bar joins the game picked, and nothing while none is");
     check(at(ways(false)).rect("coop.create").isEmpty(), "without a relay there is no room to create");
 }
 
