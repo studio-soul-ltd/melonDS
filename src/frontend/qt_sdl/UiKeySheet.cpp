@@ -10,26 +10,12 @@
 #include "GameData.h"
 #include "NameSigns.h"
 #include "TouchControls.h"
-
-// As the game's naming screen
-namespace KeyColours
-{
-// on a key: a sign, a word, one that can't be used
-constexpr UiInk Letter = {0xFFF3F3F3, 0xFF797979}, Word = {0xFFCBEBE3, 0xFF182838}, Dead = {0xFF486070, 0xFF182838};
-// behind the keys, and the lines there; a key's edge from top to foot, its corners, the face
-constexpr QRgb Behind = 0xFF081828, Top = 0xFFCBFBFB, Band = 0xFF41798A;
-struct Tones { QRgb top, middle, foot, corner, dot, face; };
-constexpr Tones Sea = {0xFF20B29A, 0xFF189282, 0xFF186961, 0xFF184949, 0xFF385161, 0xFF182838},    // a sign's
-                Pale = {0xFFAACBCB, 0xFF8AA2AA, 0xFF71929A, 0xFF415969, 0xFF415969, 0xFF182838},   // a word's
-                Lit = {0xFFF3F3F3, 0xFFDBDBDB, 0xFFBABABA, 0xFF797979, 0xFF8A92A2, 0xFF616979},    // Shift, on
-                Nate = {0xFFA8D8FF, 0xFF7AB8F8, 0xFF3A8CFF, 0xFF1C4F9C, 0xFF3A78C8, 0xFF1C5AA8},   // picked
-                Rosa = {0xFFFFB8C8, 0xFFFF8AA4, 0xFFFF4A6E, 0xFF9C2440, 0xFFD05070, 0xFFB02848};
-}
+#include "UiKeys.h"
 
 namespace
 {
 // ---- where things are (the approved picture: ten keys across), grid pixels -----------------------
-constexpr int Dot = 4;                                 // a key's own pixel
+using UiKeys::Dot;
 constexpr int Left = 44, Step = 184, RowStep = 128, KeyHigh = 120, Gap = 8;
 constexpr int KeysTop = 24, KeysHigh = 552, BandHigh = 136;
 constexpr qreal PerSecond = 1000.0 / 180;              // it slides for 180 ms
@@ -42,8 +28,6 @@ const Page NameSignPage = {{"1234567890", QStringLiteral("-/:;()!?\u201C\u201D")
            NamePicturePage = {{QString::fromUtf16(NameSigns::Pictures.substr(0, 10).data(), 10), QString::fromUtf16(NameSigns::Pictures.substr(10, 10).data(), 10),
                                QString::fromUtf16(NameSigns::Pictures.substr(20).data(), 2) + QStringLiteral("\u2018~\uFF65\u246C")}};
 const QString LettersLabel = "ABC", SignsLabel = "#+=", PicturesLabel = QStringLiteral("\u2473\u2479");   // (a star, a note)
-
-const std::vector<const char*> EnterArt = {"........##", "........##", "..#.....##", ".##.....##", "##########", ".##.......", "..#......."};
 }
 
 bool UiKeySheet::wanted() const { return TouchControls::PhoneLayout() || host.padInUse(); }
@@ -274,23 +258,9 @@ bool UiKeySheet::key(int qtKey, const QString& text)
 
 void UiKeySheet::drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, bool rosa) const
 {
-    const bool on = k.what == Key::Shift && capitals;
-    const KeyColours::Tones& t = lit ? (rosa ? KeyColours::Rosa : KeyColours::Nate) : on ? KeyColours::Lit : k.what == Key::Sign ? KeyColours::Sea : KeyColours::Pale;
     const QRect r = k.at.translated(from);
-    const int bend = r.y() + 18 * Dot, low = r.y() + 20 * Dot, right = r.x() + r.width() - Dot, foot = r.y() + r.height() - Dot;
-    ui.fill(r, t.face);
-    for (int x : {r.x(), right})
-    {
-        ui.fill(QRect(x, r.y(), Dot, bend - r.y()), t.top);
-        ui.fill(QRect(x, bend, Dot, low - bend), t.middle);
-        ui.fill(QRect(x, low, Dot, r.y() + r.height() - low), t.foot);
-    }
-    ui.fill(QRect(r.x(), r.y(), r.width(), Dot), t.top);
-    ui.fill(QRect(r.x(), foot, r.width(), Dot), t.foot);
-    for (int x : {r.x(), right}) for (int y : {r.y(), foot}) ui.fill(QRect(x, y, Dot, Dot), t.corner);
-    for (int x : {r.x() + Dot, right - Dot}) for (int y : {r.y() + Dot, foot - Dot}) ui.fill(QRect(x, y, Dot, Dot), t.dot);
-    ui.text(r, k.label, !k.can ? KeyColours::Dead : k.what == Key::Sign || lit || on ? KeyColours::Letter : KeyColours::Word, UiType::Large, UiPainter::Centre);
-    if (k.what == Key::Ok) ui.pixels(QPoint(r.x() + r.width() - 88, r.y() + 46), Dot, EnterArt, {{'#', KeyColours::Word.letter}});
+    UiKeys::Draw(ui, r, k.label, k.what == Key::Sign ? UiKeys::Kind::Sign : UiKeys::Kind::Word, {k.can, lit, k.what == Key::Shift && capitals}, rosa);
+    if (k.what == Key::Ok) UiKeys::Enter(ui, QPoint(r.x() + r.width() - 88, r.y() + 46));
 }
 
 void UiKeySheet::paint(QPainter& p, const AppView& v)
@@ -307,23 +277,23 @@ void UiKeySheet::paint(QPainter& p, const AppView& v)
     const QRectF there = page.toWindow(QRect(0, top, PixelCanvas::Wide, high), UiPage::Foot);
     const QPointF down(0, (1 - slide.paint(host.clock().nowMs(), v.keeps())) * (v.winH - there.top()) / page.unit());
     const QRectF at = there.translated(0, down.y() * page.unit());
-    p.fillRect(QRectF(0, at.top(), v.winW, v.winH - at.top()), QColor::fromRgba(KeyColours::Behind));
+    p.fillRect(QRectF(0, at.top(), v.winW, v.winH - at.top()), QColor::fromRgba(UiKeys::Behind));
     auto line = [&](int y, QRgb colour) { p.fillRect(QRectF(0, at.top() + y * page.unit(), v.winW, Dot * page.unit()), QColor::fromRgba(colour)); };
     line(0, UiColours::Black);
-    line(Dot, KeyColours::Top);
-    if (band) line(BandHigh - Dot, KeyColours::Band);
+    line(Dot, UiKeys::Top);
+    if (band) line(BandHigh - Dot, UiKeys::Band);
     if (v.keeps()) covered = at;
 
     if (band)
     {
         const QRect r(Left, top + 2 * Dot, PixelCanvas::Wide - 2 * Left, BandHigh - 3 * Dot);
         page.piece(r, PictureKey("keys.band") << field.label << text, [&](UiPainter& ui) {
-            const int from = ui.text(r, field.label, KeyColours::Word) + 32;
+            const int from = ui.text(r, field.label, UiKeys::Word) + 32;
             const QRect room = r.adjusted(from, 0, -14 * Dot, 0);
             QString end = text;   // (a long one: its end, where the next letter goes)
             for (int cut = 1; ui.width(end, UiType::Large) > room.width() && cut < text.size(); cut++) end = QStringLiteral("\u2026") + text.mid(cut);
-            ui.text(room, UiLine{{end, KeyColours::Letter, true}}, UiType::Large);
-            ui.fill(QRect(room.x() + ui.width(end, UiType::Large) + Dot, r.y() + 88, 12 * Dot, Dot), KeyColours::Top);
+            ui.text(room, UiLine{{end, UiKeys::Letter, true}}, UiType::Large);
+            ui.fill(QRect(room.x() + ui.width(end, UiType::Large) + Dot, r.y() + 88, 12 * Dot, Dot), UiKeys::Top);
         }, UiPage::Foot, down);
     }
 
