@@ -163,7 +163,7 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
     key << v.clock << v.money << v.battery << v.batteryLow << v.coop;
     for (const XMenuView::Row& row : v.rows) AddRow(key, row);
     for (const QString& b : v.buttons) key << b;
-    for (const XMenuView::Mon& m : v.party) key << m.species << m.hp << m.most << m.egg;
+    for (const XMenuView::Mon& m : v.party) key << m.species << GameData::MonIconSheet(m.species).isNull() << m.hp << m.most << m.egg;
     page.piece(List, key, [&](UiPainter& ui) {
         ui.window(List, UiGround::Charcoal());
         DrawHead(ui, v);
