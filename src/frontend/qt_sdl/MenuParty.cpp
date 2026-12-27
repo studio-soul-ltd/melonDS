@@ -43,6 +43,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QLineF>
+#include <utility>
 #include <QPainterPath>
 #include <algorithm>
 #include <array>
@@ -273,12 +274,12 @@ public:
 
     void opened() override
     {
+        letGoAffixes(true);   // (the party closed under a finger: that touch is no hold here)
         // The game asks again after carrying out an answer (Give from the X menu or a pick from
         // the Bag), so the host calls opened() again once that answer's result is in (taken while
         // it waited): keep what it brought (the "already holding ... switch?" question with its
         // Yes / No, the game's line) instead of wiping it. Only until the player's next input
         // (pad / lift / key / act clear tookResult). Before, the question showed for a frame.
-        letGoAffixes(true);   // (the party closed under a finger: that touch is no hold here)
         if (tookResult) { tookResult = false; return; }
         tookResult = false;
         endPick();
@@ -466,8 +467,8 @@ public:
     {
         if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw();
         letGoAffixes(true);
-        if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
         onAffixes = lastHits.affixCard.contains(at);
+        if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
         if (modal == NoModal && !evPage.up() && !onAffixes) cards.press(at, AffixLines::NowMs());
     }
     void drag(MenuHost& h, QPointF from, QPointF to) override
