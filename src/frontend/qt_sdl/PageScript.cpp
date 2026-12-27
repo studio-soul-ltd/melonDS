@@ -97,7 +97,10 @@ void PageScript::perform(const QStringList& w)
         buttons();
     }
     else if (what == "look")
+    {
         UiLook::Switch(name == "new" ? QStringList(TouchControls::PhoneLayout() ? look + ":phone" : look) : QStringList());
+        takeLook();   // (by itself it asks once in a while, perhaps after the two paints)
+    }
     else if (what == "size")
     {
         QWidget* top = page->window();

@@ -47,6 +47,7 @@ protected:
 
     virtual bool still() const = 0;                         // nothing fades and nothing is being worked at
     virtual void buttons() = 0;                             // the page reads the pad now
+    virtual void takeLook() = 0;                            // ... and which look it has
     virtual QRectF rectOf(const QString& name) const = 0;   // where what has that name is, in either look
     virtual QJsonObject state() const = 0;
     virtual bool paintNew(QPainter& p, QSize size) = 0;     // the new look at another size; false: it isn't on

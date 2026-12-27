@@ -33,6 +33,7 @@ bool SaveSelectScript::still() const
     return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving());
 }
 void SaveSelectScript::buttons() { s->gamepad(); }
+void SaveSelectScript::takeLook() { s->chooseLook(); }
 
 bool SaveSelectScript::also(const QStringList& w)
 {
