@@ -1133,6 +1133,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     o["key_sheet"] = keys.state();   // (UiKeySheet.h)
+    o["name_page"] = textBox.namingState();   // (NamingScreen.h)
     o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)
     QJsonObject hints;   // (what a screen would say to press now)
     for (int hotkey : {HK_SwapScreens, HK_AffixNumbers})

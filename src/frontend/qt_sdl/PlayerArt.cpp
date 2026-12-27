@@ -11,6 +11,13 @@ std::vector<QImage> PlayerArt::Runs(const PokeSprite& rom, int who)
     return {all[Step], all[Passing], all[OtherStep], all[Passing]};
 }
 
+QImage PlayerArt::Stands(const PokeSprite& rom, Who who)
+{
+    constexpr int Models[] = {231, 240, 291}, Towards = 3;
+    const std::vector<QImage> all = rom.mapSprite(Models[who]);
+    return int(all.size()) > Towards ? PokeSprite::Trim(all[Towards]) : QImage();
+}
+
 PlayerArt PlayerArt::Read(const PokeSprite& rom)
 {
     PlayerArt art;

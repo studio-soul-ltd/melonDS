@@ -1,6 +1,7 @@
 /*
     Duotone: the signs a name can have (GPL-3.0, same as melonDS): those of the game's own name keyboard, for
-    what types into it (NameKeyboard.h) and for the keyboard that slides up (UiKeySheet.h). The game's codes:
+    what types into it (NameKeyboard.h), for the keyboard that slides up (UiKeySheet.h) and the page with all the
+    keys (UiNamePage.h). The game's codes:
     GameData::GlyphCode makes them from what a keyboard types.
 */
 #ifndef NAMESIGNS_H
@@ -42,6 +43,10 @@ inline bool Has(char16_t code)
 }
 // The 22 pictures, a circle to an arrow
 inline constexpr std::u16string_view Pictures = u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃";
+// A computer's keys, eleven across: letters in QWERTY order with the digits on top (the last row after Shift), and
+// the game's signs and pictures. Under them is one more row, of what isn't a sign
+inline constexpr std::u16string_view FullLetters[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
+inline constexpr std::u16string_view FullSigns[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･", Pictures.substr(0, 11), Pictures.substr(11)};
 }
 
 #endif

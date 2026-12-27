@@ -2170,6 +2170,7 @@ void TextUI::paintScene(QPainter& p, int winW, int winH, const QRectF& safe)
     introRects.clear();
     fullBackdrop = false;
     starterRects.clear();
+    if (namingPainted()) { namingPainter(p, winW, winH, namingShownNoLock()); return; }
     if (state.starter.valid)
     {
         p.save();
@@ -3043,6 +3044,7 @@ bool TextUI::readNaming(NDS* nds, Naming& nm)
         u16 c = Rd16(nds, w + NameinName + 2 * i);
         if (c == 0xFFFF) break;
         nm.name += GameData::Glyph(c);   // (the game's own symbols as look-alikes: ♂ ♀ … ♥ ★ ...)
+        nm.codes += QChar(c);
         nm.len++;
     }
     nm.page = Rd32(nds, w + NameinPage);
@@ -3114,6 +3116,26 @@ bool TextUI::namingUp()
 {
     std::lock_guard<std::mutex> lock(mutex);
     return state.naming.valid;
+}
+
+TextUI::NamingShown TextUI::namingShownNoLock() const
+{
+    const Naming& nm = state.naming;
+    if (!nm.valid) return {};
+    return {true, namingQuestion(), nm.codes, nm.max, nm.species, nm.gender, nm.rival};
+}
+
+TextUI::NamingShown TextUI::namingShown()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return namingShownNoLock();
+}
+
+void TextUI::setNamingPainter(NamingPainter painter)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    if (bool(painter) != bool(namingPainter)) stateVersion++;
+    namingPainter = std::move(painter);
 }
 
 bool TextUI::namingText(QString& name, int& len, int& max)

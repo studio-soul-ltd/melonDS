@@ -21,6 +21,9 @@ struct PlayerArt
     QImage standing(int who) const { return runs[who].empty() ? QImage() : runs[who][1]; }
     static PlayerArt Read(const PokeSprite& rom);
     static std::vector<QImage> Runs(const PokeSprite& rom, int who);
+    // ... standing still, towards you, cut to what is drawn; Hugh too. Null: not in this ROM
+    enum Who { Nate, Rosa, Hugh };
+    static QImage Stands(const PokeSprite& rom, Who who);
 };
 
 #endif
