@@ -1384,6 +1384,8 @@ bool AppShell::typing()
 bool AppShell::rawKey(int code, bool repeated)
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    // (every press comes here first. Shift, tapped while Backspace is held, doesn't end its repeats)
+    if (!repeated && !KeyBindings::IsModifier(code)) keyOwner = {};
     return walk([&](AppScreen& s) { return s.rawKey(code, repeated); }).end == WalkEnd::Taken;
 }
 
@@ -1399,8 +1401,21 @@ void AppShell::openPage(int hotkey)
     }
 }
 
-bool AppShell::typeKey(const QString& text, int qtKey)
+// A key held on does no more than its press did: the keys that close, choose and record. Not the arrows, nor
+// what writes into a text
+static bool OneStepAPress(int qtKey, bool typing)
 {
+    switch (qtKey)
+    {
+    case Qt::Key_Escape: case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_F9: case Qt::Key_F10: return true;
+    case Qt::Key_Space: return !typing;
+    default: return false;
+    }
+}
+
+bool AppShell::typeKey(const QString& text, int qtKey, bool repeated)
+{
+    if (repeated && OneStepAPress(qtKey, typing())) return false;
 #ifndef IRON_RELEASE   // (the player build: no recording or frame capture)
     if (qtKey == Qt::Key_F9)   // start / stop a video recording (IronControl::ToggleRecording)
     {
@@ -1423,7 +1438,13 @@ bool AppShell::typeKey(const QString& text, int qtKey)
     // key no screen uses must still reach the emulator, where the keyboard plays the DS buttons
     // (MainWindow::keyPressEvent stops at a true: Start on the title screen is a key), and
     // nothing behind it gets it.
-    const Walked w = walk([&](AppScreen& sc) { return sc.key(qtKey, text); });
+    const Walked w = walk([&](AppScreen& sc) {
+        const KeyOwner now = keyOwnerOf(sc);   // (before the key: it may close the page, or begin a text)
+        if (repeated && now != keyOwner) return false;
+        if (!sc.key(qtKey, text)) return false;
+        keyOwner = now;
+        return true;
+    });
     if (w.end != WalkEnd::Passed) took.key = w.by->name();
     return w.end == WalkEnd::Taken;
 }

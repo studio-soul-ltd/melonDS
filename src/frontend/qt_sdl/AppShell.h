@@ -235,7 +235,9 @@ public:
     bool typing();              // the keyboard writes text now (a name, a room code, a search)
     bool rawKey(int code, bool repeated);   // a key before its mapping (AppScreen::rawKey); true = taken
     void openPage(int hotkey);              // one of Duotone's pages by its hotkey (HK_RouteDex ...): opens or closes it
-    bool typeKey(const QString& text, int qtKey);   // the name screen, the co-op room code
+    // the name screen, the co-op room code, Esc; repeated: the key is still held. That is only for what took its press,
+    // never for a page or a text that came or was uncovered meanwhile; Esc, Enter and Space (not in a text) do one step a press
+    bool typeKey(const QString& text, int qtKey, bool repeated = false);
     // a frame capture (IronControl::Capture) finished: "Saved N frames" by the round button
     void noteFrames(bool ok, int frames, const std::string& dir);
     void namingPadTest(melonDS::u32 buttons) { textUI.namingPadTest(buttons); }   // tests (control port naming_pad)
@@ -662,6 +664,14 @@ private:
     MessageTaps msgTaps;
     std::vector<AppScreen*> afterMessages;   // the screens up now that came after a message (noteAfterMessages)
     void noteAfterMessages();
+    struct KeyOwner
+    {
+        const void* page = nullptr;       // (AppScreen::keyPage)
+        bool typed = false;               // into a text of it
+        bool operator!=(const KeyOwner& o) const { return page != o.page || typed != o.typed; }
+    };
+    static KeyOwner keyOwnerOf(const AppScreen& s) { return {s.keyPage(), s.typing()}; }
+    KeyOwner keyOwner;                    // what took the last key's press (typeKey); no page: nothing of ours
     AppScreen* pressOwner = nullptr;      // the screen that took the last press: drag / release go to it
     struct { std::string press, wheel, key, buttons; } took;   // the screen that took the last of each ("" = none; buttons: the last held ones; state.input_took)
     // AppShellHost: what a screen may ask (the lock is held)

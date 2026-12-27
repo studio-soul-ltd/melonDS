@@ -550,6 +550,7 @@ public:
     void setCart(CartLease* c) { cart = c; }
     void lift(int x, int y);
     bool typeKey(const QString& text, int qtKey);
+    const void* page() const { return screen; }   // the one up (AppScreen::keyPage)
     bool numberKey(int digit);
     bool typing() const;
     // What AppShell does for us (taken once each): +1 show the touch screen (the game's own
