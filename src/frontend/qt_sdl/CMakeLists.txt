@@ -269,7 +269,6 @@ set(SOURCES_QT_SDL
     AccountMarks.cpp
     AccountService.cpp
     AccountVault.cpp
-
     MenuBagPaint.cpp
     MenuShopPaint.cpp
     MenuOptionsPaint.cpp

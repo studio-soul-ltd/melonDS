@@ -26,25 +26,18 @@
 #include <string>
 #include <thread>
 #include <vector>
-#ifdef _WIN32
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonDocument>
-#include <QNetworkCookieJar>
 #include <QNetworkReply>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
-#include <QUrlQuery>
 
 #include "Account.h"
 
@@ -486,9 +479,8 @@ void stores()
         Game g(b.url());
         g.shelf->slowMs = 200;
         g->visit();
-        g.account.reset();   // (the store's answer finds nobody)
+        g.account.reset();   // (the store's answer finds nobody: a crash here fails the whole run)
         pass(300);
-        check(true, "the app ends while the store is read");
     }
     {
         Broken b;
@@ -508,7 +500,6 @@ void realKeys()
     check(keys->save(TokenB.toLatin1()) && keys->read() == TokenB.toLatin1(), "... another in its place");
     keys->forget();
     check(keys->read().isEmpty(), "... and forgets it");
-    keys->forget();
 }
 
 // ---- the service's own code ------------------------------------------------------------------------
@@ -525,7 +516,6 @@ struct Browser
         r.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
         QNetworkReply* reply = form ? net.post(r, *form) : net.get(r);
         until([&] { return reply->isFinished(); });
-        last = reply->url();
         reply->deleteLater();
         return reply->readAll();
     }
@@ -541,7 +531,6 @@ struct Browser
         get(QUrl(href));
         return page;
     }
-    QUrl last;
 };
 
 int freePort()

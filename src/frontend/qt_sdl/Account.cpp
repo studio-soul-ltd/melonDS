@@ -213,7 +213,7 @@ void Account::polled(const AccountService::Answer& a)
 void Account::change(Switch s, bool on)
 {
     here([this, s, on] {
-        if (now.phase != Phase::Connected || now.changing || s < 0 || s >= Switches) return;
+        if (now.phase != Phase::Connected || now.changing) return;
         View v = now;
         v.changing = true;
         v.changeFailed = false;

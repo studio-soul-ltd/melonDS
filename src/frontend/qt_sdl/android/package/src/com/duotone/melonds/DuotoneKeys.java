@@ -56,7 +56,6 @@ public final class DuotoneKeys
             final Cipher cipher = Cipher.getInstance(Way);
             cipher.init(Cipher.ENCRYPT_MODE, key(entry, true));
             final byte[] iv = cipher.getIV(), sealed = cipher.doFinal(session.getBytes(StandardCharsets.UTF_8));
-            if (iv.length != IvBytes) return false;
             final byte[] all = Arrays.copyOf(iv, IvBytes + sealed.length);
             System.arraycopy(sealed, 0, all, IvBytes, sealed.length);
             Files.write(file(ctx, entry).toPath(), all);
