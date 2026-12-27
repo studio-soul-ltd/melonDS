@@ -16,7 +16,7 @@ constexpr UiInk Tag = {0xFF8A9494, 0xFF1C2020}, Read = {0xFFFBFBFB, 0xFF717171};
 namespace
 {
 constexpr int Dot = 4;                                      // the whole page is approved at the game's pixels ×4
-constexpr QRect Head(34, 34, 1852, 102), Foot(34, 808, 1852, 238);   // (the foot: on the approved page, UiPage::Foot moves it)
+constexpr QRect Head(34, 34, 1852, 102), Foot(34, 808, 1852, 238);   // (the foot: on the approved page, FootOf moves it)
 constexpr QRect Title(40, 40, 1840, 96), Prompts(40, 944, 1840, 96), Help(48, 812, 1824, 124);
 constexpr QRect Tips(80, 966, 1560, UiPrompts::High), Close(1668, 948, 96, 88), Back(1766, 948, 96, 88);
 constexpr int ListTop = 136, RowLeft = 48, RowWide = 1824, RowShort = 1768;   // short: more rows than fit
@@ -131,6 +131,10 @@ void DrawRow(UiPainter& ui, const RomArt& art, const OptionRow& row, const QRect
     DrawValues(ui, art, row, r, picked);
 }
 
+// Where the foot's pieces stand: on fewer rows by the page's end, else in the page's middle with the rest (in a window
+// higher than the design UiPage::Foot is the window's own end, apart from the page)
+UiPlace FootOf(const UiPage& page) { return page.high() < PixelCanvas::High ? UiPage::Foot : UiPage::Middle; }
+
 // The window; `top`: where it begins, in the coordinates of the piece that cuts its own out of it
 QRect WindowOf(int high, int top = 34) { return QRect(34, top, 1852, (high - 68) / 2 * 2); }
 void DrawGround(UiPainter& page, const QRect& window) { page.window(window, UiGround::Flat(UiColours::Well), UiColours::RowOf(UiState::Plain).line); }
@@ -230,8 +234,8 @@ void OptionsLook::Paint(QPainter& p, UiPage& page, const RomArt& art, const Opti
         for (int i = 0; i < Tabs; i++) ui.tab(TabRect(i), TabAt[i].words, i == v.tab);
     });
     for (int i = 0; i < Tabs; i++) page.touch(QString("options.tab.") + TabAt[i].key, TabRect(i));
-    page.piece(Foot, PictureKey("options.foot") << v.help, [&](UiPainter& ui) { DrawFoot(ui, art, v, WindowOf(page.high(), 1046 - window.height())); }, UiPage::Foot);
-    page.touch("options.close", Close, UiPage::Foot);
-    page.touch("options.back", Back, UiPage::Foot);
-    if (!tips.empty()) page.piece(Tips, PictureKey("options.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); }, UiPage::Foot);
+    page.piece(Foot, PictureKey("options.foot") << v.help, [&](UiPainter& ui) { DrawFoot(ui, art, v, WindowOf(page.high(), 1046 - window.height())); }, FootOf(page));
+    page.touch("options.close", Close, FootOf(page));
+    page.touch("options.back", Back, FootOf(page));
+    if (!tips.empty()) page.piece(Tips, PictureKey("options.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); }, FootOf(page));
 }

@@ -40,7 +40,11 @@ constexpr int Dot = 4;                                    // both pages are appr
 constexpr QPoint From(40, 40);                            // where theirs begin
 constexpr int Wide = 460, FootTop = 226;                  // the page in them, down to its bar
 constexpr QRect Page(40, 40, 1840, 1000);
-constexpr QRect HeadPiece(34, 34, 1852, 102), FootPiece(34, 944, 1852, 102), Foot(40, 944, 1840, 96);   // (what is at the foot: on the approved page, UiPage::Foot moves it)
+constexpr QRect HeadPiece(34, 34, 1852, 102), FootPiece(34, 944, 1852, 102), Foot(40, 944, 1840, 96);   // (what is at the foot: on the approved page, FootOf moves it)
+
+// Where the foot's pieces stand: on fewer rows by the page's end, else in the page's middle with the rest (in a window
+// higher than the design UiPage::Foot is the window's own end, apart from the page)
+UiPlace FootOf(const UiPage& page) { return page.high() < PixelCanvas::High ? UiPage::Foot : UiPage::Middle; }
 
 // The window on a page of `high` rows, for a piece at its top and for one at its foot
 QRect WindowOf(int high) { return QRect(34, 34, 1852, (high - 68) / 2 * 2); }
@@ -166,13 +170,13 @@ void PaintTips(UiPage& page, const UiPrompts& tips, int from, int to)
 {
     if (tips.empty()) return;
     const QRect r(from, 968, to - from, UiPrompts::High);
-    page.piece(r, PictureKey("routedex.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, r); }, UiPage::Foot);
+    page.piece(r, PictureKey("routedex.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, r); }, FootOf(page));
 }
 
 void TouchSigns(UiPage& page)
 {
-    page.touch("routedex.close", Close, UiPage::Foot);
-    page.touch("routedex.back", Back, UiPage::Foot);
+    page.touch("routedex.close", Close, FootOf(page));
+    page.touch("routedex.back", Back, FootOf(page));
 }
 
 // Where a bar's handle stands on `rows` rows of the game's pixels: its first and how many
@@ -289,7 +293,7 @@ void RouteDexLook::PaintMap(QPainter& p, UiPage& page, const RomArt& art, const 
         ui.fill(bar, CaughtEdge);
         ui.fill(in, CaughtGround);
         ui.fill(QRect(in.topLeft(), QSize(in.width() * v.caught / v.kinds, in.height())), Caught);
-    }, UiPage::Foot);
+    }, FootOf(page));
 
     const QRect side(1072, 136, 814, ToFoot(page.high(), 136));
     page.piece(side, PictureKey("routedex.side"), [&](UiPainter& ui) {
@@ -331,10 +335,10 @@ void RouteDexLook::PaintMap(QPainter& p, UiPage& page, const RomArt& art, const 
         UiPainter ui = page.at(Dot);
         DrawTab(ui, Button, "SEE POKÉMON", v.can, v.can ? TabOn : TabNone);
         ui.part(QPoint(1580, 952), Dot, v.closeUp ? "map.minus" : "map.plus");
-    }, UiPage::Foot);
+    }, FootOf(page));
     PaintTips(page, tips, 432, Zoom.x() - 8);
-    page.touch("routedex.open", Button, UiPage::Foot);
-    page.touch("routedex.zoom", Zoom, UiPage::Foot);
+    page.touch("routedex.open", Button, FootOf(page));
+    page.touch("routedex.zoom", Zoom, FootOf(page));
     TouchSigns(page);
 }
 
@@ -564,8 +568,8 @@ void RouteDexLook::PaintPlace(QPainter& p, UiPage& page, const RouteDexPlaceView
         DrawBar(page, atFoot);
         UiPainter ui = page.at(Dot);
         for (int i = 0; i < int(v.tabs.size()); i++) DrawTab(ui, tabAt(i), v.tabs[i].words, v.tabs[i].on, v.tabs[i].on ? TabOn : v.tabs[i].there ? TabOff : TabNone);
-    }, UiPage::Foot);
-    for (int i = 0; i < int(v.tabs.size()); i++) if (v.tabs[i].there) page.touch(v.tabs[i].target, tabAt(i), UiPage::Foot);
+    }, FootOf(page));
+    for (int i = 0; i < int(v.tabs.size()); i++) if (v.tabs[i].there) page.touch(v.tabs[i].target, tabAt(i), FootOf(page));
     PaintTips(page, tips, 1284, Close.x() - 4);
     TouchSigns(page);
 }

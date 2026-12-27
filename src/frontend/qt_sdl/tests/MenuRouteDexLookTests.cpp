@@ -235,10 +235,14 @@ void taps()
         check(box.rect("routedex.card.0").isEmpty(), where + "nothing is picked in what is hidden");
         check(ranch.rect("routedex.tab.2").isEmpty() && !ranch.rect("routedex.tab.0").isEmpty(), where + "a tab with no Pokemon isn't felt");
         for (const auto& [what, at] : {std::pair("the map", &map), {"a place", &place}, {"what is hidden", &box}, {"a small place", &ranch}})
+        {
             check(at->crowded().isEmpty(), where + what + ", too near another: " + at->crowded().join(' ').toStdString());
+            for (const char* name : {"routedex.close", "routedex.back"}) check(at->rect("routedex.window").contains(at->rect(name)), where + what + ": " + name + " stands on the page");
+        }
         check(map.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
     }
-    check(Approved.shown(false) == QSize(UnovaMap::W, UnovaMap::H) && Approved.rows == 5 && RouteDexLook::Cells(PixelCanvas::High, false).rows == 4, "the approved pages show the whole map, five places and four rows of Pokemon");
+    // (the approved window is two rows of sea lower than the map)
+    check(Approved.shown(false) == QSize(UnovaMap::W, UnovaMap::H - 2) && Approved.rows == 5 && RouteDexLook::Cells(PixelCanvas::High, false).rows == 4, "the approved pages show the whole map, five places and four rows of Pokemon");
     // half out of the list: felt inside it alone
     const UiTargets at = paint(moving()).targets;
     const QRectF first = at.rect("routedex.place.1"), last = at.rect("routedex.place.7");
