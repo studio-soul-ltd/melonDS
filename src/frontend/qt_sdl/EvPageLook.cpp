@@ -65,6 +65,9 @@ void DrawFacts(UiPainter& ui, const EvPageView& v)
     if (until) ui.text(at(2, 50, FineHigh), "until the next badge", Aside, Fine);
 }
 
+// The page's own words, shorter as approved: "▲ +9 the Swift", "15% + 0.8% Speed EVs"
+QString Short(QString words) { return words.replace(" from ", " "); }
+
 // ---- the six stats ---------------------------------------------------------------------------------
 void DrawButton(UiPainter& ui, const QRect& r, int i, bool can, bool picked, bool rosa)
 {
@@ -102,7 +105,7 @@ void DrawStats(UiPainter& ui, const EvPageView& v, bool rosa)
         EvBar(ui, QRect(878, r.y() + 42, BarWide(v.finger), 16), row.evs, row.once, v.may);
         const QRect evs = EvsAt(i, v.finger);
         ui.text(evs, QString::number(row.evs), UiInks::Soft, UiType::Note, UiPainter::Right);
-        if (changed) ui.text(QRect(878, r.y() + 74, evs.x() + evs.width() - 878, FineHigh), row.why, UiInks::Red, Fine);
+        if (changed) ui.text(QRect(878, r.y() + 74, evs.x() + evs.width() - 878, FineHigh), Short(row.why), UiInks::Red, Fine);
         for (int k = 0; k < 4; k++) DrawButton(ui, ButtonAt(i, k, v.finger), k, row.can[k], picked, rosa);
     }
 }
@@ -143,7 +146,7 @@ void DrawAffixes(UiPainter& ui, const EvPageView& v, bool rosa)
         if (told) Lines(ui, QRect(x, y + AffixWords, AffixWide, foot.y() - 4 - y - AffixWords), words[i], UiInks::Soft, AffixStep, Fine);
         if (a.now.isEmpty()) { ui.text(foot, "EVs don't change it", Aside, Fine); continue; }
         const int most = ui.text(foot, "max " + a.most, Aside, Fine, UiPainter::Right) + 12;
-        ui.text(foot.adjusted(0, 0, -most, 0), told && !a.split.isEmpty() ? a.split : a.now + " now", a.split.isEmpty() ? Aside : Gained, Fine);
+        ui.text(foot.adjusted(0, 0, -most, 0), told && !a.split.isEmpty() ? Short(a.split) : a.now + " now", a.split.isEmpty() ? Aside : Gained, Fine);
     }
 }
 }
