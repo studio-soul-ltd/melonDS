@@ -18,6 +18,7 @@
 
 #include "UiPage.h"
 #include "UiPrompts.h"
+#include "UiScroll.h"
 
 namespace CreditsLook
 {
@@ -46,11 +47,11 @@ public:
     void gap(int high) { y += high * 4; }
 
     int high() const { return end; }              // grid pixels
-    int lineAt(int at) const;                     // the line's top nearest to `at`: where it comes to rest
+    int lineAt(int at, int shown) const;          // the line's top nearest to `at`: where it comes to rest, `shown` of it in sight
 
 private:
-    friend void drawColumn(UiPainter& ui, const Column& c, int from);
-    friend PictureKey columnKey(const Column& c, int from);
+    friend void drawColumn(UiPainter& ui, const Column& c, int from, int shown, bool narrow);
+    friend PictureKey columnKey(const Column& c, int from, int shown);
     struct Piece
     {
         enum Kind { Head, Title, Text, Dim, Sides } kind;
@@ -58,7 +59,7 @@ private:
         QString words, note;
         bool isLine() const { return kind == Text || kind == Dim; }
     };
-    bool inSight(const Piece& piece, int from) const;
+    static bool inSight(const Piece& piece, int from, int shown);
     void add(Piece::Kind kind, int high, const QString& words, const QString& note = QString());
     const RomArt* art;
     std::vector<Piece> pieces;
@@ -70,6 +71,8 @@ struct View
 {
     int tab = 0;
     std::vector<Row> rows;                        // those in sight, the first at `first`
+    int count = 0;                                // all there are
+    int at = 0;                                   // where the list is: how far down, grid pixels
     int first = 0;                                // grid pixels under the list's top; less than 0: partly gone over it
     int picked = -1;                              // one of rows
     QString help, link;                           // the Duotone tab: what the picked row is
@@ -81,14 +84,17 @@ struct View
     QString asks;                                 // before the prompts, in capitals: "TYPE A NAME"
 };
 
-// The lists: rows in sight and from one to the next; the right side's height; grid pixels
+// The lists: rows in sight and from one to the next; the right side's height; grid pixels. On a page of fewer rows
+// (UiPage::high) a list shows fewer of its own, whole ones, and the right side is lower
 struct List { int seen, step, high; };
-List ListOf(int tab);
-constexpr int ColumnHigh = 193 * 4;
-QRect ListAt(int tab);
-QRect ColumnAt();
+List ListOf(int tab, int high);
+int ColumnHigh(int high);
+QRect ListAt(int tab, int high);
+QRect ColumnAt(int high);
 
 void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips);
+// The signs that the list and the right side scroll (UiScroll.h), over what Paint drew
+void PaintSigns(UiPage& page, const View& v, UiScroll& list, UiScroll& column, qint64 nowMs, bool keep);
 }
 
 #endif

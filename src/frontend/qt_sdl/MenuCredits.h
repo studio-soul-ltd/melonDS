@@ -39,11 +39,15 @@
 
 #include "MenuCreditsLook.h"
 #include "MenuScreens.h"
+#include "MenuScroll.h"
 #include "PokeSprite.h"
 #include "UiPage.h"
+#include "UiScroll.h"
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -73,7 +77,8 @@ inline qint64 NowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 struct Scroll
 {
     qreal pos = 0, target = 0, vel = 0, max = 0;
-    qint64 at = 0;
+    qint64 at = 0, stickMs = 0, pushedAt = 0;
+    bool loose = false;   // the stick moved it: it has yet to come to rest (the new look's)
     void reset() { pos = target = vel = 0; }
     void by(qreal d)
     {
@@ -82,7 +87,20 @@ struct Scroll
         target = std::clamp(target + d, 0.0, std::max<qreal>(0, max));
     }
     void jump(qreal v) { vel = 0; pos = target = std::clamp(v, 0.0, std::max<qreal>(0, max)); }
-    bool moving() const { return vel != 0 || std::abs(target - pos) > 0.5; }
+    bool moving() const { return vel != 0 || std::abs(target - pos) > 0.5 || loose; }
+    // the stick that doesn't walk, every frame, `seen` pixels in sight: as MenuScroll's. true = it moved
+    bool stick(float y, qint64 ms, qreal seen)
+    {
+        const qreal was = pos, went = y * seen * MenuScroll::StickViews * std::clamp<qint64>(ms - stickMs, 0, 100) / 1000;
+        stickMs = ms;
+        if (y == 0) return false;
+        pushedAt = NowMs();
+        loose = true;
+        jump(pos + went);
+        return pos != was;
+    }
+    bool pushed() const { return NowMs() - pushedAt < 60; }
+    void rest(qreal place) { by(place - target); loose = false; }
     // the movement since the last paint, by real time (a window that paints seldom still arrives)
     void step(qreal slowest)
     {
@@ -216,6 +234,7 @@ public:
     void wheel(MenuHost& h, int steps) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
     void lost(MenuHost& h) override;
+    bool scrollStick(MenuHost& h, float y) override;   // the new look's: the side the D-pad is on
 
     // The PC's keyboard: while the search field is open its letters type (the key never reaches
     // the DS's buttons); else Esc closes, 1-3 pick a tab, "/" opens the search.
@@ -241,8 +260,8 @@ private:
     int listCount() const;                                  // the shown tab's rows, in sight or not
     int listPicked() const;                                 // the one that is picked; -1: none
     Scroll& listScroll() { return tab == TabDuotone ? sDuotone : tab == TabArtists ? sMons : sLics; }
-    void follow(const RomArt& art, qreal unit);             // the scrolling, once for each paint of the window; view() only reads it
-    CreditsLook::View view(const RomArt& art, MenuHost& h);
+    void follow(const RomArt& art, const UiPage& page);            // the scrolling, once for each paint of the window; view() only reads it
+    CreditsLook::View view(const RomArt& art, MenuHost& h, int high);
     CreditsLook::Row rowOf(int i) const;
     const CreditsLook::Column& column(const RomArt& art);
     CreditsLook::Column monColumn(const RomArt& art, const Mon& m) const;
@@ -250,6 +269,9 @@ private:
     CreditsLook::Column artistsColumn(const RomArt& art) const;
     UiTargets targets;                       // as last painted; empty with today's look
     bool duo = false;                        // the new look is on: asked once a frame (tick())
+    std::map<const Scroll*, UiScroll> signs;  // that each scrolls, on a phone
+    UiScroll& signOf(const Scroll& s) { return signs[&s]; }
+    std::optional<UiRoom> room;              // as last painted: the keyboard over the page is as large
     qreal gridUnit = 1;                      // window pixels in one of its grid's, which the scroll places count in
     std::vector<DuoLine> duoLines;
     int duoSel = -1;

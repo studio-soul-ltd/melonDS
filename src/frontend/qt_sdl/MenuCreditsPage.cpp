@@ -117,6 +117,7 @@ void MenuCredits::openSearch(MenuHost& h)
         f.may = [](QChar c) { return c.isLetter() || c == ' ' || c == '-' || c == '.' || c == '\''; };
         f.letters = UiKeySheet::Letters::Words;
         f.most = 16;
+        f.over = room;
         h.shell()->keySheet().open(*art, [this, &h] { return h.isUp(*this) && tab == TabArtists; }, std::move(f));
         return;
     }
@@ -249,17 +250,18 @@ int MenuCredits::listPicked() const
     return there ? monCursor : -1;
 }
 
-void MenuCredits::follow(const RomArt& art, qreal unit)
+void MenuCredits::follow(const RomArt& art, const UiPage& page)
 {
+    const qreal unit = page.unit();
     if (unit != gridUnit)   // (another window size: the same rows and lines stay)
     {
         for (Scroll* s : {&sDuotone, &sMons, &sMonPane, &sLics, &sLicPane})
             for (qreal* at : {&s->pos, &s->target}) *at *= unit / gridUnit;
         gridUnit = unit;
     }
-    const auto held = [&](const Scroll& s) { return s.vel != 0 || (grab.moved && grab.s == &s); };
+    const auto held = [&](const Scroll& s) { return s.vel != 0 || s.pushed() || (grab.moved && grab.s == &s); };
 
-    const CreditsLook::List list = CreditsLook::ListOf(tab);
+    const CreditsLook::List list = CreditsLook::ListOf(tab, page.high());
     const qreal step = list.step * unit;
     Scroll& s = listScroll();
     s.max = std::max(0, listCount() - list.seen) * step;
@@ -273,14 +275,15 @@ void MenuCredits::follow(const RomArt& art, qreal unit)
     showCursor = false;
     // (after the step: a flick that dies away in it still has its row to go to, or nobody would paint again)
     s.step(20 * lastK);
-    if (!held(s)) s.by(std::round(s.target / step) * step - s.target);
+    if (!held(s)) s.rest(std::round(s.target / step) * step);
     if (tab == TabDuotone) return;
 
     Scroll& pane = tab == TabArtists ? sMonPane : sLicPane;
     const CreditsLook::Column& text = column(art);
-    pane.max = std::max(0, text.high() - CreditsLook::ColumnHigh) * unit;
+    const int shown = CreditsLook::ColumnHigh(page.high());
+    pane.max = std::max(0, text.high() - shown) * unit;
     pane.step(20 * lastK);
-    if (!held(pane)) pane.by(text.lineAt(int(std::lround(pane.target / unit))) * unit - pane.target);
+    if (!held(pane)) pane.rest(text.lineAt(int(std::lround(pane.target / unit)), shown) * unit);
 }
 
 CreditsLook::Row MenuCredits::rowOf(int i) const
@@ -298,16 +301,18 @@ CreditsLook::Row MenuCredits::rowOf(int i) const
     return {name, m.name, form, {}, false, GameData::MonIcon(m.species)};
 }
 
-CreditsLook::View MenuCredits::view(const RomArt& art, MenuHost& h)
+CreditsLook::View MenuCredits::view(const RomArt& art, MenuHost& h, int high)
 {
     CreditsLook::View v;
     v.tab = tab;
     v.says = FanLine;
 
-    const CreditsLook::List list = CreditsLook::ListOf(tab);
+    const CreditsLook::List list = CreditsLook::ListOf(tab, high);
     const int count = listCount(), most = std::max(0, count - list.seen) * list.step;
     constexpr int Dot = 4;
     const int at = std::clamp(int(std::lround(listScroll().pos / gridUnit / Dot)) * Dot, 0, most), from = at / list.step;
+    v.count = count;
+    v.at = at;
     v.first = -(at % list.step);
     v.picked = listPicked() >= from ? listPicked() - from : -1;
     for (int i = from; i < std::min(count, from + list.seen + 1); i++) v.rows.push_back(rowOf(i));
@@ -335,22 +340,23 @@ CreditsLook::View MenuCredits::view(const RomArt& art, MenuHost& h)
     }
     v.column = &column(art);
     const Scroll& pane = tab == TabArtists ? sMonPane : sLicPane;
-    v.from = std::clamp(int(std::lround(pane.pos / gridUnit)), 0, std::max(0, v.column->high() - CreditsLook::ColumnHigh));
+    v.from = std::clamp(int(std::lround(pane.pos / gridUnit)), 0, std::max(0, v.column->high() - CreditsLook::ColumnHigh(high)));
     return v;
 }
 
 void MenuCredits::paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& h, bool keep)
 {
-    if (keep) lastK = c.k;
-    UiPage page(p, c.phone ? c.safe : c.window, art, h.theme().rosa, targets, keep);
+    const UiRoom now = c.room(UiPage::Low);
+    if (keep) { lastK = c.k; room = now; }
+    UiPage page(p, now, art, h.theme().rosa, targets, keep);
     if (keep)
     {
-        follow(art, page.unit());
+        follow(art, page);
         hits = Hits();
-        hits.list = hits.body = page.toWindow(CreditsLook::ListAt(tab));
-        if (tab != TabDuotone) hits.pane = page.toWindow(CreditsLook::ColumnAt());
+        hits.list = hits.body = page.toWindow(CreditsLook::ListAt(tab, page.high()));
+        if (tab != TabDuotone) hits.pane = page.toWindow(CreditsLook::ColumnAt(page.high()));
     }
-    const CreditsLook::View v = view(art, h);
+    const CreditsLook::View v = view(art, h, page.high());
 
     const auto hint = [&](int action) { return h.controlHint(action); };
     const UiPrompt choose{{UiButton::Up, UiButton::Down}, "CHOOSE"}, tabs{{UiButton::L, UiButton::R}, "TABS"}, leave{{UiButton::B}, "BACK"},
@@ -369,5 +375,18 @@ void MenuCredits::paintLook(QPainter& p, const Canvas& c, const RomArt& art, Men
     };
     if (v.field.typing) shown.clear();   // (the keyboard that slides up says itself what to press)
     CreditsLook::Paint(page, art, v, keysOpen ? UiPrompts(typed, {{{UiButton::A}, "DONE"}, {{UiButton::B}, "CLOSE"}}) : UiPrompts(hint, shown));
+    if (h.shell()) CreditsLook::PaintSigns(page, v, signOf(listScroll()), signOf(tab == TabArtists ? sMonPane : sLicPane), h.shell()->clock().nowMs(), keep);
+}
+
+bool MenuCredits::scrollStick(MenuHost& h, float y)
+{
+    if (!duo || !h.shell()) return false;
+    Scroll& s = zone != ZPane ? listScroll() : tab == TabArtists ? sMonPane : sLicPane;
+    if (s.stick(y, h.shell()->clock().nowMs(), (&s == &listScroll() ? hits.list : hits.pane).height()))
+    {
+        showCursor = false;
+        h.redraw();
+    }
+    return true;
 }
 }

@@ -304,6 +304,7 @@ void MenuCredits::opened()
     licSel = 0;
     keyAt = 0;
     for (Scroll* s : {&sDuotone, &sMons, &sMonPane, &sLics, &sLicPane}) s->reset();
+    signs.clear();
     loaded = false;   // (read the files again: a test may have changed them)
     wheelPane = true;
     grab = Drag();
@@ -810,6 +811,12 @@ QJsonObject MenuCredits::state() const
     o["back"] = RectJson(targets.rect("credits.back"));
     o["scroll"] = QJsonObject{{"pos", pane.pos}, {"max", pane.max}, {"moving", pane.moving()}};
     o["list_scroll"] = QJsonObject{{"pos", list.pos}, {"max", list.max}, {"moving", list.moving()}};
+    if (newPainted())
+    {
+        const auto sign = [&](const Scroll& s) { const auto it = signs.find(&s); return it == signs.end() ? QJsonObject{{"shown", false}} : it->second.state(); };
+        o["list_sign"] = sign(tab == TabDuotone ? sDuotone : list);
+        if (tab != TabDuotone) o["pane_sign"] = sign(pane);
+    }
     o["flick"] = flick;   // the last drag that was let go: its samples, how long the finger rested before lifting
     if (tab == TabLicences)
     {
