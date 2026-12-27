@@ -55,6 +55,7 @@ bool TouchControls::PhoneLayout()
 }
 
 QRectF TouchControls::PageArea(int w, int h) { return PhoneLayout() ? ContentArea(w, h) : FullArea(w, h); }
+UiRoom TouchControls::PageRoom(int w, int h, int low) { return PhoneLayout() ? UiRoom::Phone(ContentArea(w, h), low) : UiRoom(FullArea(w, h)); }
 
 QRectF TouchControls::ContentArea(int w, int h, qreal margin)
 {

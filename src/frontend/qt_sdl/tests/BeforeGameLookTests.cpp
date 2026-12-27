@@ -169,6 +169,7 @@ struct Glass
     qreal density = 1;
     QRectF room = {};
     QRectF window() const { return QRectF(QPointF(), QSizeF(pixels) / density); }
+    UiRoom place(int low = UiPage::Low) const { return room.isEmpty() ? UiRoom(window()) : UiRoom::Phone(room, low); }   // as TouchControls::PageRoom
 };
 const Glass Full{{1920, 1080}};
 // (2340 x 1080 at density 3, the lead's cutout and corners: TouchControls::ContentArea)
@@ -507,7 +508,7 @@ QImage titled(const TitleView& v, const Glass& on = Full)
     picture.setDevicePixelRatio(on.density);
     picture.fill(0);
     QPainter p(&picture);
-    TitleLook::Paint(p, on.window(), on.room.isEmpty() ? on.window() : on.room, art(), v, prompts({{{UiButton::Start}, ""}}));
+    TitleLook::Paint(p, on.window(), on.place(), art(), v, prompts({{{UiButton::Start}, ""}}));
     p.end();
     return picture;
 }

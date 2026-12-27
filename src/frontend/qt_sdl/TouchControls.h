@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QPointF>
 
+#include "UiRoom.h"
 #include "types.h"
 #include "IronStick.h"
 #include "TouchControlsLook.h"
@@ -89,6 +90,9 @@ public:
     // A full-window page's place: ContentArea on a phone (Android / IRON_PHONE_LAYOUT), else
     // FullArea (a PC: the whole window, unchanged)
     static QRectF PageArea(int w, int h);
+    // The same place for a page in the new look, which on a phone can do with `low` rows (UiRoom.h). Outside the menus,
+    // whose pages ask their canvas (Canvas::room)
+    static UiRoom PageRoom(int w, int h, int low);
     static bool PhoneLayout();
     // the buttons have their new look while the phone is held sideways: see-through or solid (Settings::touchSolid) in
     // place of the stick's look (Settings::touchLook), which only today's have. Any thread

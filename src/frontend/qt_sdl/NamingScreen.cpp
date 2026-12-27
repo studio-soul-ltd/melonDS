@@ -84,6 +84,7 @@ UiNamePage::Field NamingScreen::field()
     f.letters = UiKeySheet::Letters::Name;
     f.most = text.namingShown().most;
     f.stays = true;
+    f.over = UiRoom::Phone(QRectF(), UiPage::Low);   // (the page's rows; the sheet works out where, for each paint)
     f.rosa = rosa;
     return f;
 }
@@ -117,7 +118,7 @@ void NamingScreen::paint(QPainter& p, int winW, int winH, const TextUI::NamingSh
     if (!art) return;
     const QRectF window(0, 0, winW, winH);
     // (with the sheet there is nothing on it to tap)
-    const QRectF room = view.phone ? TouchControls::ContentArea(winW, winH, 0) : window;
+    const UiRoom room = view.phone ? TouchControls::PageRoom(winW, winH, UiPage::Low) : UiRoom(window);
     UiPage ui = slides ? UiPage(p, room, *art, rosa) : UiPage(p, room, *art, rosa, page.targets, view.keeps());
     UiNamePage::Field asks;   // (what the page draws by: none of it calls TextUI)
     asks.done = [] {};

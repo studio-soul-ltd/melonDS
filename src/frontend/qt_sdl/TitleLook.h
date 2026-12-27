@@ -14,6 +14,7 @@
 
 #include "RomArt.h"
 #include "UiPrompts.h"
+#include "UiRoom.h"
 
 struct TitleView
 {
@@ -25,8 +26,8 @@ struct TitleView
 
 namespace TitleLook
 {
-// window: all of it; room: a phone's clear area, for what is to be read
-void Paint(QPainter& p, const QRectF& window, const QRectF& room, const RomArt& art, const TitleView& v, const UiPrompts& start);
+// window: all of it; room: where what is to be read may stand, on a phone UiPage::Low rows
+void Paint(QPainter& p, const QRectF& window, const UiRoom& room, const RomArt& art, const TitleView& v, const UiPrompts& start);
 }
 
 #endif

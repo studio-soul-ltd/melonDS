@@ -99,7 +99,8 @@ struct Typing
         img.fill(0xFFFF00FF);
         QPainter p(&img);
         const QRectF window(QPointF(), QSizeF(on.pixels) / on.density);
-        UiPage ui(p, on.room.isEmpty() ? window : on.room, art(), field.rosa.value_or(false), page.targets, true);
+        // (all the keys are a computer's, and need every row; a phone has the band alone, over the sheet)
+        UiPage ui(p, on.room.isEmpty() ? UiRoom(window) : UiRoom::Phone(on.room, view.keys ? PixelCanvas::High : UiPage::Low), art(), field.rosa.value_or(false), page.targets, true);
         view.text = text;
         const UiPrompts shown([](int action) { return KeyBindings::HintFor(KeyBindings::Bindings::Defaults(), {}, false, action); }, tips);
         page.paint(ui, window, view, field, shown);

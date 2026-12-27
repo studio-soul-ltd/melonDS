@@ -15,6 +15,7 @@
 #include "TitleLook.h"
 #include "TouchControls.h"
 #include "UiLook.h"
+#include "UiPage.h"
 
 using namespace melonDS;
 
@@ -69,7 +70,7 @@ void TitleScreen::paintLook(QPainter& p, const AppView& v)
     if (v.keeps()) kyurem.size((QSizeF(v.winW, v.winH) * PanelStyle::DeviceScale(p)).toSize());
     const TitleView view{logo, kyurem.state() != KyuremStage::State::Cannot, kyurem.frame(), alphaShown / 255.0};
     const UiPrompts start([this](int action) { return host.controlHint(action); }, {{{UiButton::Start}, ""}});
-    TitleLook::Paint(p, QRectF(0, 0, v.winW, v.winH), TouchControls::PageArea(v.winW, v.winH), *art, view, start);
+    TitleLook::Paint(p, QRectF(0, 0, v.winW, v.winH), TouchControls::PageRoom(v.winW, v.winH, UiPage::Low), *art, view, start);
 }
 
 void TitleScreen::paintToday(QPainter& p, const AppView& v)

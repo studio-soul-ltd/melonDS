@@ -18,7 +18,7 @@ constexpr QRect Remixed(800, 960, 1100, 48), Fan(800, 1008, 1100, 62);
 constexpr UiPlace LeftFoot{UiPlace::Left, UiPlace::Foot}, RightFoot{UiPlace::Right, UiPlace::Foot};
 }
 
-void TitleLook::Paint(QPainter& p, const QRectF& window, const QRectF& room, const RomArt& art, const TitleView& v, const UiPrompts& start)
+void TitleLook::Paint(QPainter& p, const QRectF& window, const UiRoom& room, const RomArt& art, const TitleView& v, const UiPrompts& start)
 {
     if (v.ours)
     {
