@@ -259,6 +259,9 @@ private:
     void tellInFront(bool front);   // Duotone: the app is in front or not, and its display
     void onDisplayChanged();        // ... the window is on another one
     void changeEvent(QEvent* event) override;   // Duotone: in and out of full screen
+#ifdef Q_OS_LINUX
+    void resizeEvent(QResizeEvent* event) override;
+#endif
     void keepGeometry();            // ... its size and place as a window, in the settings
     bool isFirst() const;           // the app's first window: the one whose full screen is kept (FullScreen.h)
     bool fullScreenKeys(QKeyEvent* event) const;   // Alt+Enter
@@ -296,7 +299,7 @@ private:
     bool focused;
     std::optional<FullScreen> fullScreen;   // once the window has the size and place it was closed with
 #ifdef Q_OS_LINUX
-    QSize sizeAsWindow;             // before full screen
+    std::optional<QSize> sizeAsWindow;   // before full screen, until it has a size as a window again
 #endif
 
     EmuInstance* emuInstance;

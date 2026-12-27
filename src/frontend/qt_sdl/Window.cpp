@@ -26,6 +26,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <utility>
 
 #include <QProcess>
 #include <QApplication>
@@ -2533,11 +2534,7 @@ void MainWindow::changeEvent(QEvent* event)
         menuBar()->setFixedHeight(full ? 0 : menuBar()->sizeHint().height());   // (hide() would end its shortcuts)
     emuInstance->appShell.setFullScreen(full);
 #ifdef Q_OS_LINUX
-    // On Wayland, where Qt draws the window's frame itself, each way back took the frame off the size once more
-    if (full) sizeAsWindow = normalGeometry().size();
-    else QMetaObject::invokeMethod(this, [this] {   // (once it has the size it was given)
-        if (!isFullScreen() && size() == sizeAsWindow.shrunkBy(windowHandle()->frameMargins())) resize(sizeAsWindow);
-    }, Qt::QueuedConnection);
+    if (full) sizeAsWindow = normalGeometry().size();   // (resizeEvent)
 #endif
     if (!isFirst()) return;
     if (const auto keep = fullScreen->toSave())
@@ -2547,6 +2544,19 @@ void MainWindow::changeEvent(QEvent* event)
         Config::Save();
     }
 }
+
+#ifdef Q_OS_LINUX
+// On Wayland, where Qt draws the window's frame itself, each way back from full screen took the frame off the
+// size once more. The size comes after the state, with the desktop's answer: its first one as a window
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    if (!sizeAsWindow || isFullScreen()) return;
+    const QSize was = *std::exchange(sizeAsWindow, std::nullopt);
+    if (size() != was && size() == was.shrunkBy(windowHandle()->frameMargins()))
+        QMetaObject::invokeMethod(this, [this, was] { resize(was); }, Qt::QueuedConnection);
+}
+#endif
 
 void MainWindow::onFullscreenToggled()
 {
