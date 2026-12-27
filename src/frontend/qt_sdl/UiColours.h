@@ -48,6 +48,12 @@ constexpr UiInk Item(UiState s) { return IsLocked(s) ? Dim : UiInk{0xFFFBFBFB, I
 constexpr UiInk OnDots(bool rosa) { return {0xFFFFFFFF, rosa ? 0xFF5A0010 : 0xFF00318B}; }
 constexpr UiInk InBox(bool rosa) { return {0xFFFBFBFB, rosa ? 0xFFE37992 : 0xFF7992AA}; }
 constexpr UiInk Plate = {0xFFFBFBFB, 0xFFA2A2AA};
+// a Pokemon's rarity, 0 (none) to 4 (Legendary), on a dark ground: its shape's and its word's
+constexpr UiInk Rarity(int rarity)
+{
+    constexpr QRgb Letters[] = {0xFFB0AEC8, 0xFF40C060, 0xFF58A8FF, 0xFFFF7890, 0xFFF0A020};
+    return {Letters[std::clamp(rarity, 0, 4)], 0xFF101010};
+}
 constexpr UiInk Player(bool rosa) { return rosa ? UiInk{0xFFFF7890, 0xFF501020} : UiInk{0xFF58A8FF, 0xFF102850}; }
 }
 

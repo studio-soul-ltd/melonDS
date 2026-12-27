@@ -232,6 +232,11 @@ void approved(const QString& art, const RomArt& rom)
         {"tabbed card, Nate's, picked", "groupC/picker-nate", him, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Picked, UiPainter::Stripes::Nate); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}, {600, 722, 272, 24}}, 16088},
         {"tabbed card, Rosa's", "groupC/picker-nate", she, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Plain, UiPainter::Stripes::Rosa); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}}, 15892},
         {"tabbed card, Rosa's, picked", "groupC/picker-rosa", she, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Picked, UiPainter::Stripes::Rosa); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}}, 15892},
+        // (each word's letters stand closer than in the pictures: the shapes alone. The dot is too small to compare so: below, in rarities())
+        {"rarity's triangle", "groupA/party-list", QRect(1049, 179, 200, 24), [](UiPainter& ui, const QRect& r) { ui.rarity(r, 1, "Trained"); }, {{0, 0, 24, 24}}, 268},
+        {"rarity's square", "groupA/party-list", QRect(486, 179, 200, 24), [](UiPainter& ui, const QRect& r) { ui.rarity(r, 2, "Gifted"); }, {{0, 0, 24, 24}}, 184},
+        {"rarity's pentagon", "groupA/party-list", QRect(1034, 435, 200, 24), [](UiPainter& ui, const QRect& r) { ui.rarity(r, 3, "Champion"); }, {{0, 0, 24, 24}}, 204},
+        {"rarity's hexagon", "groupA/party-list", QRect(435, 689, 200, 24), [](UiPainter& ui, const QRect& r) { ui.rarity(r, 4, "Legendary"); }, {{0, 0, 24, 24}}, 120},
         {"card of a save", "groupC/saves-nate", QRect(78, 154, 652, 116), [](UiPainter& ui, const QRect& r) { ui.card(r, 42, UiState::Plain); }, {{0, 0, 22, 116}, {620, 0, 32, 116}}, 396},
         {"scroll bar, long handle", "groupC/setup-more", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
         {"scroll bar, long handle, down", "groupC/setup-more-down", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 3, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
@@ -289,6 +294,29 @@ void grounds()
     const QImage page = drawn(QSize(400, 200), [](UiPainter& ui) { ui.fill(QRect(40, 40, 360, 160), UiGround::Blueprint()); ui.fill(QRect(74, 50, 100, 100), UiGround::Over(0xFF3C4165)); });
     check(page.pixel(94, 45) == 0xFF303841 && page.pixel(95, 60) == 0xFF50557A && page.pixel(158, 60) == 0xFF50557A && page.pixel(110, 60) == 0xFF41466A && page.pixel(112, 60) == 0xFF3C4165,
           "a card shows the page's lines where they are");
+}
+
+void rarities()
+{
+    std::vector<QImage> seen;
+    for (int rarity = 0; rarity <= 4; rarity++)
+    {
+        int wide = 0;
+        QImage img = drawn(QSize(60, 24), [&](UiPainter& ui) { wide = ui.rarity(QRect(0, 0, 60, 24), rarity, QString()); });
+        const QRgb letter = UiInks::Rarity(rarity).letter;
+        int own = 0;
+        for (int y = 0; y < img.height(); y++)
+            for (int x = 0; x < img.width(); x++)
+            {
+                own += img.pixel(x, y) == letter;
+                img.setPixel(x, y, img.pixel(x, y) == letter ? 0xFFFFFFFF : 0);
+            }
+        check(wide == (rarity ? 36 : 24) && own > 60, "a rarity's shape and the gap to its word: " + std::to_string(rarity));
+        check(std::find(seen.begin(), seen.end(), img) == seen.end(), "it tells apart from the others without its colour: " + std::to_string(rarity));
+        seen.push_back(img);
+        const QImage right = drawn(QSize(60, 24), [&](UiPainter& ui) { ui.rarity(QRect(0, 0, 60, 24), rarity, QString(), UiPainter::Right); });
+        check(!right.pixel(60 - wide - 1, 12) && right.pixel(60 - wide + 6, 12) == letter, "against the right edge: " + std::to_string(rarity));
+    }
 }
 
 void barsAndScroll()
@@ -706,6 +734,7 @@ int main(int argc, char** argv)
     oddSizes();
     states();
     grounds();
+    rarities();
     barsAndScroll();
     sides();
     places();

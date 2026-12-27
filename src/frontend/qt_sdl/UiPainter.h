@@ -66,6 +66,10 @@ public:
     // pixel art of ours: rows of characters, each a colour or nothing
     void pixels(QPoint at, int scale, const std::vector<const char*>& rows, const std::vector<std::pair<char, QRgb>>& colours);
 
+    // A Pokemon's rarity (0 to 4): its shape and then its word, in the height's middle of `r`; gives back their width.
+    // The five shapes tell apart without their colours: a dot, a triangle, a square, a pentagon, a hexagon
+    int rarity(const QRect& r, int rarity, const QString& word, Align align = Left);
+
     // ---- windows and paper ----
     // A page's window: a black edge, Duotone's ring, a rim, the ground (UiGround::seeThrough: only the ground lets the page show)
     void window(const QRect& r, const UiGround& ground, QRgb rim = UiColours::Rim);
