@@ -1377,13 +1377,9 @@ bool AppShell::typing()
 bool AppShell::rawKey(int code, bool repeated)
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    if (!repeated) keyOwner = {};
-    return walk([&](AppScreen& s) {
-        const KeyOwner now = keyOwnerOf(s);
-        if (!s.rawKey(code, repeated)) return false;
-        if (!repeated) keyOwner = now;
-        return true;
-    }).end == WalkEnd::Taken;
+    // (every press comes here first. Shift, tapped while Backspace is held, doesn't end its repeats)
+    if (!repeated && !KeyBindings::IsModifier(code)) keyOwner = {};
+    return walk([&](AppScreen& s) { return s.rawKey(code, repeated); }).end == WalkEnd::Taken;
 }
 
 void AppShell::openPage(int hotkey)
@@ -1398,10 +1394,21 @@ void AppShell::openPage(int hotkey)
     }
 }
 
+// A key held on does no more than its press did: the keys that close, choose and record. Not the arrows, nor
+// what writes into a text
+static bool OneStepAPress(int qtKey, bool typing)
+{
+    switch (qtKey)
+    {
+    case Qt::Key_Escape: case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_F9: case Qt::Key_F10: return true;
+    case Qt::Key_Space: return !typing;
+    default: return false;
+    }
+}
+
 bool AppShell::typeKey(const QString& text, int qtKey, bool repeated)
 {
-    // (one step a press, whatever the page has open; and one recording)
-    if (repeated && (qtKey == Qt::Key_Escape || qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter || qtKey == Qt::Key_F9 || qtKey == Qt::Key_F10)) return false;
+    if (repeated && OneStepAPress(qtKey, typing())) return false;
 #ifndef IRON_RELEASE   // (the player build: no recording or frame capture)
     if (qtKey == Qt::Key_F9)   // start / stop a video recording (IronControl::ToggleRecording)
     {
@@ -1424,7 +1431,6 @@ bool AppShell::typeKey(const QString& text, int qtKey, bool repeated)
     // key no screen uses must still reach the emulator, where the keyboard plays the DS buttons
     // (MainWindow::keyPressEvent stops at a true: Start on the title screen is a key), and
     // nothing behind it gets it.
-    if (!repeated) keyOwner = {};
     const Walked w = walk([&](AppScreen& sc) {
         const KeyOwner now = keyOwnerOf(sc);   // (before the key: it may close the page, or begin a text)
         if (repeated && now != keyOwner) return false;
