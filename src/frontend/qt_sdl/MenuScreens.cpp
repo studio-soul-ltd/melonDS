@@ -1481,7 +1481,7 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool vi
     c.viewers = viewers;
     MenuIcons::LogBegin();   // (the icons' places, for tests: menu_state -> icons)
     if (ghost) { themeShown = themeNow; p.save(); xmenu->paint(p, c, *this, false); p.restore(); }   // (the list sliding out)
-    if (shown()) { pickTheme(); MenuScroll::PaintLive = keepRects; screen->paint(p, c, *this, keepRects); MenuScroll::PaintLive = true; }
+    if (shown()) { pickTheme(); const MenuScroll::Painting painting(keepRects); screen->paint(p, c, *this, keepRects); }
     MenuIcons::LogEnd(winW, winH);
     p.restore();
 }

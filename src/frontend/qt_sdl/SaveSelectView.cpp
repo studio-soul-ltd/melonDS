@@ -93,15 +93,16 @@ void SaveSelect::paintLook(QPainter& p, QSizeF size, qreal cards, bool keep)
     {
         p.setOpacity(cards);
         const SaveLook::List place(page);
-        MenuScroll::PaintLive = keep;
-        list.layout(SaveLook::List::Step * page.unit(), place.rows, Slots);
+        {
+            const MenuScroll::Painting painting(keep);
+            list.layout(SaveLook::List::Step * page.unit(), place.rows, Slots);
+        }
         if (keep)
         {
             list.step();
             listAt = page.toWindow(place.view);
         }
         SaveLook::Paint(p, page, view(), prompts());
-        MenuScroll::PaintLive = true;
         more.paint(page, place.view, {qreal(Slots), qreal(place.rows), list.at()}, QDateTime::currentMSecsSinceEpoch(), keep);
     }
     if (picked) return;   // (the pick runs: he alone)
@@ -114,9 +115,9 @@ void SaveSelect::paintLook(QPainter& p, QSizeF size, qreal cards, bool keep)
 
 // ---- what is tapped ------------------------------------------------------------------------------
 
+// (today's look; the new one's: targets)
 QString SaveSelect::nameAt(QPointF at) const
 {
-    if (art) return targets.at(at);
     if (confirming) return deleteRect.contains(at) ? QString(SaveNames::DeleteYes) : keepRect.contains(at) ? QString(SaveNames::Keep) : QString();
     for (int i = 0; i < Slots; i++) if (rowRect[i].contains(at)) return SaveNames::Slot(i);
     return playRect.contains(at) ? QString(SaveNames::Play) : deleteRect.contains(at) ? QString(SaveNames::Delete) : QString();
@@ -138,7 +139,7 @@ void SaveSelect::act(const QString& name, int was)
     for (int i = 0; i < Slots; i++)
         if (name == SaveNames::Slot(i))
         {
-            if (i == was) play();
+            if (i == was && i == sel) play();   // (a key or the controller may have picked another one meanwhile)
             else pick(i);
         }
     if (name == SaveNames::Play) play();

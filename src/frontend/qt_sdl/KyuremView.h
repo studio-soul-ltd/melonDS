@@ -40,10 +40,10 @@ QImage Frame(QObject* view);                               // the latest frame; 
 void SetSize(QObject* view, QSize pixels);                 // the frame's size in device pixels
 void Stand(QObject* view);                                 // the camera stays before his face, where the circling starts; he still moves
 void Paint(QObject* view, QPainter& p, const QRectF& target);   // the latest frame
-// The picture he made as a save was picked, for the pages that come right after (the new-game setup); at most
-// 1280 wide. Null: no save screen with him was up in this run
+// The picture he made as a save was picked, for the pages that come right after (the new-game setup in the new look);
+// at most 1280 wide. Null: none was kept in this run (StartPick: keepStill). Any thread
 QImage Still();
-void StartPick(QObject* view, std::function<void()> done, float cryVolume);   // the flourish (his cry
+void StartPick(QObject* view, std::function<void()> done, float cryVolume, bool keepStill);   // the flourish (his cry
                                                            // at cryVolume 0-1), then done()
 }
 

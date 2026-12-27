@@ -14,7 +14,6 @@ QString FirstStartScript::pick() { return QString(); }
 namespace
 {
 constexpr const char* Pages[] = {"works", "asks", "failed"};   // FirstStartView::Page
-QJsonArray Json(const QRectF& r) { return {r.x(), r.y(), r.width(), r.height()}; }
 }
 
 void FirstStartScript::Start(FirstStart* page)

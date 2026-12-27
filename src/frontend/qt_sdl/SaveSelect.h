@@ -121,6 +121,11 @@ private:
     int sel = 0;
     bool confirming = false;    // "Delete this save?"
     bool confirmDelete = false; // ...with Delete (not Keep) highlighted
+    // A tap answers it only when the finger went down so long after it came up (a double tap asks and answers nothing)
+    static constexpr int AnswerAfterMs = 500;
+    QElapsedTimer askedAt;
+    bool takesAnswer() const { return confirming && askedAt.hasExpired(AnswerAfterMs); }
+    bool tooSoon(const QString& name) const;
     QString notice;             // a line under the buttons (e.g. a failed delete)
 
     // layout of the last paint, for taps (window coordinates)

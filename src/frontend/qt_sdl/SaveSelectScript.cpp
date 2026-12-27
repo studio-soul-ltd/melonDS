@@ -12,11 +12,6 @@ void SaveSelectScript::Start(SaveSelect*) {}
 #include "SaveSelect.h"
 #include "SaveSelectLook.h"
 
-namespace
-{
-QJsonArray Json(const QRectF& r) { return {r.x(), r.y(), r.width(), r.height()}; }
-}
-
 void SaveSelectScript::Start(SaveSelect* screen)
 {
     if (const auto lines = Lines("IRON_SAVE_SELECT_ACTS")) screen->script = new SaveSelectScript(screen, *lines);
@@ -28,9 +23,10 @@ SaveSelectScript::SaveSelectScript(SaveSelect* screen, const QStringList& lines)
     connect(&held, &QTimer::timeout, this, [this]() { letGo(); });
 }
 
-bool SaveSelectScript::still() const 
+// (a question just asked takes no tap yet: the next line waits until it does)
+bool SaveSelectScript::still() const
 {
-    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving());
+    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving()) && (!s->confirming || s->takesAnswer());
 }
 void SaveSelectScript::buttons() { s->gamepad(); }
 void SaveSelectScript::takeLook() { s->chooseLook(); }
