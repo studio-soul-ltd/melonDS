@@ -32,6 +32,7 @@
 #include "NewGameSetup.h"
 #include "PocketKeeper.h"
 #include "PokeSprite.h"
+#include "TouchControls.h"
 #include "UiLook.h"
 
 using namespace melonDS;
@@ -496,7 +497,9 @@ void SaveSelect::play()
             ? qEnvironmentVariable("IRON_KYUREM_CRY_VOL").toFloat() : vol;
         // the music fades out with the push in, done before the white (2.2 s) and the game
         if (music) music->fadeOut(1700);
-        Kyurem::StartPick(kyurem, [this]() { finishPlay(); }, testVol);
+        const bool phone = TouchControls::PhoneLayout();
+        const bool shownAfter = UiLook::For(UiLook::Screen::NewGame, phone) || UiLook::For(UiLook::Screen::Picker, phone);
+        Kyurem::StartPick(kyurem, [this]() { finishPlay(); }, testVol, shownAfter);
         update();
         return;
     }

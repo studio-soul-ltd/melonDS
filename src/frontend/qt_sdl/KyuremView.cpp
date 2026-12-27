@@ -190,6 +190,7 @@ private:
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <unordered_map>
 #include <QFile>
 #include <QJsonArray>
@@ -1809,13 +1810,26 @@ void Paint(QObject* view, QPainter& p, const QRectF& target)
     p.drawImage(target, im);
     p.restore();
 }
-namespace { QImage g_still; }   // (the GUI thread's, as all of this)
-QImage Still() { return g_still; }
-void StartPick(QObject* view, std::function<void()> done, float cryVolume)
+namespace
+{
+std::mutex g_stillLock;   // (made on the GUI thread; a recording paints the setup page on the emulator's)
+QImage g_still;
+}
+QImage Still()
+{
+    const std::lock_guard<std::mutex> lock(g_stillLock);
+    return g_still;
+}
+void StartPick(QObject* view, std::function<void()> done, float cryVolume, bool keepStill)
 {
     auto* k = static_cast<KyuremView*>(view);
     const QImage& now = k->frame();
-    if (!now.isNull()) g_still = now.width() > 1280 ? now.scaledToWidth(1280, Qt::SmoothTransformation) : now.copy();
+    if (keepStill && !now.isNull())
+    {
+        const QImage still = now.width() > 1280 ? now.scaledToWidth(1280, Qt::SmoothTransformation) : now.copy();
+        const std::lock_guard<std::mutex> lock(g_stillLock);
+        g_still = still;
+    }
     QObject::connect(k, &KyuremView::pickDone, k, [done]() { done(); }, Qt::SingleShotConnection);
     k->startPick(cryVolume);
 }
