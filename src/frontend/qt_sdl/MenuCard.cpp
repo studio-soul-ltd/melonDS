@@ -50,6 +50,8 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PokeSprite.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 namespace
 {
@@ -64,6 +66,7 @@ namespace CardScreen
 {
 bool MenuCard::read(const MenuReader& r)
 {
+    look = UiLook::For(UiLook::Screen::Card, TouchControls::PhoneLayout());
     const u32 card = r.d32(CardData::OffCard), save = r.d32(CardData::OffCardSave);
     if (!MenuReader::ram(card) || !MenuReader::ram(save)) return false;
     Data d;
@@ -73,6 +76,10 @@ bool MenuCard::read(const MenuReader& r)
     auto u32at = [&](u32 o) { return u32(b[o] | b[o + 1] << 8 | b[o + 2] << 16 | u32(b[o + 3]) << 24); };
     d.card = card;
     d.rank = b[3];
+    // the Trainer's kind: +0x06 (0-7 a boy's, 8-15 a girl's) through the game's own list; a card whose kind was never
+    // changed (its save block +0x602) says the first line's, as the game's card does. The nature: +0x48
+    d.kind = r.rd8(save + KindChosen) ? r.rd8(KindClasses + 4 * (b[6] & 15)) : 0;
+    d.nature = std::min<int>(b[0x48], 24);
     d.badges = u16at(0x08);
     {
         u16 name[9] = {};
@@ -120,6 +127,7 @@ bool MenuCard::read(const MenuReader& r)
             }
             artRom = cart->GetROM();
         }
+    if (auto* cart = look && r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr) readForLook(cart->GetROM(), cart->GetROMLength());
     // a signature written: back to the card's back
     if (signSent && d.results != data.results)
     {
@@ -141,6 +149,15 @@ void MenuCard::opened()
     message.clear();
     signSent = false;
     playStart = 0;
+    more.opened();
+    targets.lost();
+}
+
+void MenuCard::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+{
+    host = &h;
+    if (look) paintLook(p, c, h, keep);
+    else paintToday(p, c, h, keep);
 }
 
 // ---- input ---------------------------------------------------------------------------------
@@ -148,6 +165,7 @@ void MenuCard::pad(MenuHost& h, const MenuPad& p)
 {
     host = &h;
     if (view == ViewSign) { padSign(h, p); return; }
+    if (look) { padLook(h, p); return; }
     if (p.x && view != ViewBadges) { openBadges(); return; }
     if (p.start) { h.close(); return; }
     if (view == ViewBadges)
@@ -182,11 +200,13 @@ void MenuCard::pad(MenuHost& h, const MenuPad& p)
 void MenuCard::press(MenuHost& h, QPointF at)
 {
     host = &h;
+    if (look) { targets.press(at); h.redraw(); }
     // the back's rows follow the finger (MenuScroll: docs/MENUS.md "Scrolling")
     if (view == ViewBack && backScroll.press(at, keptBackList, keptBackBar)) { h.redraw(); return; }
     if (view != ViewSign) return;
     const QPoint px = sigPixel(at);
     if (px.x() < 0) return;
+    if (look) { padShown = false; focus = -1; message.clear(); }   // (the finger draws: the controller's pen goes)
     pushUndo();
     drawing = true;
     lastPx = px;
@@ -197,7 +217,8 @@ void MenuCard::press(MenuHost& h, QPointF at)
 void MenuCard::drag(MenuHost& h, QPointF from, QPointF at)
 {
     (void)from;
-    if (backScroll.drag(at)) { h.redraw(); return; }
+    if (look) targets.drag(at);
+    if (backScroll.drag(at)) { targets.lost(); h.redraw(); return; }
     if (view != ViewSign || !drawing) return;
     QPoint px = sigPixel(at, true);
     stroke(lastPx, px);
@@ -209,7 +230,13 @@ void MenuCard::lift(MenuHost& h, QPointF from, QPointF to)
 {
     host = &h;
     if (backScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
-    if (view == ViewSign && drawing) { drag(h, from, to); drawing = false; return; }
+    if (view == ViewSign && drawing) { drag(h, from, to); drawing = false; targets.lost(); return; }
+    if (look)
+    {
+        if (const QString name = tappedInLook(from, to); !name.isEmpty()) tap(h, name);
+        h.redraw();
+        return;
+    }
     const Hit a = hit(from), b = hit(to);
     if (a.kind != b.kind || a.index != b.index || a.key != b.key) return;
     if (a.kind == HitButton) press(h, a.key);
@@ -221,6 +248,15 @@ void MenuCard::lift(MenuHost& h, QPointF from, QPointF to)
         else { MenuPad p; p.b = true; pad(h, p); }      // (the desk's Back: one step back, as B)
     }
     else if (a.kind == HitOutside && view != ViewSign) h.answer(CmdCardBack);
+}
+
+void MenuCard::lost(MenuHost& h)
+{
+    targets.lost();
+    if (!look) return;
+    backScroll.letGo();
+    drawing = false;
+    h.redraw();
 }
 
 bool MenuCard::key(MenuHost& h, int qtKey, const QString& text)
@@ -245,6 +281,8 @@ QJsonObject MenuCard::state() const
         recs.append(QJsonObject{{"label", Records[i].label}, {"value", qint64(data.records[i])}});
     QJsonArray buttons;
     for (const auto& b : lastHits.buttons) buttons.append(QJsonObject{{"key", b.first}, {"rect", RectJson(b.second)}});
+    for (const char* key : {"flip", "badges", "card", "sign", "play", "pen", "eraser", "undo", "clear", "save", "back"})   // (the new look's)
+        if (const QRectF r = targets.rect(QString("card.") + key); look && !r.isEmpty()) buttons.append(QJsonObject{{"key", key}, {"rect", RectJson(r)}});
     QJsonArray badges;
     for (int i = 0; i < 8; i++)
         badges.append(QJsonObject{{"earned", bool(data.badges >> i & 1)}, {"date", Date(data.badgeDate[i].y, data.badgeDate[i].m, data.badgeDate[i].d)},
@@ -264,7 +302,9 @@ QJsonObject MenuCard::state() const
                        {"badge_sel", badgeSel}, {"level_cap_now", capNow()}, {"cap_off", data.capOff}, {"cap_line", capLine()},
                        {"sig_box", RectJson(lastHits.sig)}, {"card_box", RectJson(lastHits.card)},
                        {"close", RectJson(lastHits.close)}, {"pen", QJsonArray{pen.x(), pen.y()}}, {"pen_down", penDown},
-                       {"eraser", eraser}, {"back_scroll", backScroll.top()}, {"scroller", backScroll.json()}, {"scroll_list", RectJson(keptBackList)}, {"scroll_bar", RectJson(keptBackBar)}};
+                       {"eraser", eraser}, {"back_scroll", backScroll.top()}, {"scroller", backScroll.json()}, {"scroll_list", RectJson(keptBackList)}, {"scroll_bar", RectJson(keptBackBar)},
+                       {"look", look != nullptr}, {"held", targets.pressed()}, {"more", more.state()}, {"kind", data.kind}, {"nature", data.nature},
+                       {"undo", int(undoStack.size())}, {"playing", playStart != 0}};
 }
 
 // menu_act: {"act": "view", "to": "front|back|badges|sign"}, {"act": "button", "key": ...},
@@ -323,7 +363,8 @@ void MenuCard::press(MenuHost& h, const QString& key)
         penDown = false;
         pen = QPoint(SigW / 2, SigH / 2);
         view = ViewSign;
-        focus = 0;
+        focus = look ? -1 : 0;   // (the new look's stands on none until L or R)
+        if (look) padShown = false;
     }
     else if (key == "play") playStart = QDateTime::currentMSecsSinceEpoch();
     else if (key == "pen") eraser = false;
@@ -361,8 +402,15 @@ void MenuCard::padSign(MenuHost& h, const MenuPad& p)
     if (p.start) { press(h, "save"); return; }
     if (p.y) { eraser = !eraser; h.redraw(); }
     if (p.x) { undo(); h.redraw(); }
-    if (p.l || p.r) { const std::vector<Btn> bs = buttons(); padShown = true; focus = std::clamp(focus + (p.r ? 1 : -1), 0, int(bs.size()) - 1); h.redraw(); }
-    if (p.select && padShown) { const std::vector<Btn> bs = buttons(); if (focus >= 0 && focus < int(bs.size())) press(h, bs[focus].key); return; }
+    if (look)
+    {
+        if (p.any()) message.clear();
+        if (p.dx || p.dy || p.a) padShown = true;   // (the pen shows)
+        if (p.l || p.r) { walkButtons(p.r ? 1 : -1); h.redraw(); }
+        if (p.select && focus >= 0) { press(h, QString(CardLook::Buttons[focus]).mid(5)); return; }
+    }
+    else if (p.l || p.r) { const std::vector<Btn> bs = buttons(); padShown = true; focus = std::clamp(focus + (p.r ? 1 : -1), 0, int(bs.size()) - 1); h.redraw(); }
+    if (!look && p.select && padShown) { const std::vector<Btn> bs = buttons(); if (focus >= 0 && focus < int(bs.size())) press(h, bs[focus].key); return; }
     if (p.a) { penDown = !penDown; if (penDown) { pushUndo(); stroke(pen, pen); } h.redraw(); }
     if (p.dx || p.dy)
     {

@@ -128,7 +128,7 @@ std::vector<MenuCard::Btn> MenuCard::buttons() const
     return bs;
 }
 
-void MenuCard::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+void MenuCard::paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     host = &h;
     const Theme& t = h.theme();

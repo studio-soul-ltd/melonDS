@@ -1,6 +1,7 @@
 /*
     Duotone: the Trainer Card, its page's class (GPL-3.0, same as melonDS). What the page is and does, its data,
-    input and state: MenuCard.cpp; how it looks: MenuCardPaint.cpp. This header is these files' alone.
+    input and state: MenuCard.cpp; today's look: MenuCardPaint.cpp; the new one: MenuCardView.cpp (what it shows, its
+    controls) and MenuCardLook.h (its paint). This header is these files' alone.
 */
 #pragma once
 
@@ -13,7 +14,9 @@
 #include <QImage>
 
 #include "GameData.h"
+#include "MenuCardLook.h"
 #include "MenuScroll.h"
+#include "UiScroll.h"
 
 namespace CardScreen
 {
@@ -21,7 +24,8 @@ using namespace melonDS;
 using namespace MenuStyle;
 using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
 
-constexpr u32 CardSize = 0x6C4, CardSignature = 0x74, SignatureSize = 0x600, BadgeDates = 0x604;
+constexpr u32 CardSize = 0x6C4, CardSignature = 0x74, SignatureSize = 0x600, BadgeDates = 0x604, KindChosen = 0x602;
+constexpr u32 KindClasses = 0x2091DB6;   // the game's list of the card's 16 kinds, 4 bytes each: the Trainers' class
 constexpr int SigW = 192, SigH = 64;
 
 // the rows of the card's back (system text 379 lines 5-25, the order the game draws them)
@@ -56,13 +60,17 @@ public:
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF from, QPointF at) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
+    void lost(MenuHost& h) override;
     void wheel(MenuHost& h, int steps) override { if (view == ViewBack) { backScroll.wheel(steps); h.redraw(); } }
     bool animating() override { return view == ViewBack && backScroll.moving(); }
     bool key(MenuHost& h, int qtKey, const QString& text) override;
+    bool scrollStick(MenuHost& h, float y) override;   // the new look's back
     void refused(int why) override;
     bool keepWhileWaiting() const override { return false; }
 
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override;
+    void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
     QJsonObject state() const override;
     QString act(MenuHost& h, const QJsonObject& a) override;
 
@@ -73,6 +81,7 @@ private:
     struct Data
     {
         u32 card = 0, money = 0, dex = 0, id = 0, badges = 0, results = 0;
+        int kind = 0, nature = 0;   // the Trainer's kind (a line of the game's list), the nature
         int rank = 0, hours = 0, minutes = 0, seconds = 0;
         QString name;
         Ymd started;
@@ -139,6 +148,27 @@ private:
     void paintSign(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits);
     QString stripText() const;
 
+    // ---- the new look (MenuCardView.cpp) -----------------------------------------------------------
+    // What is tapped, by name: "card.flip", "card.face" (the card: it flips too), "card.badges", "card.sign", "card.play",
+    // "card.card" (from the badges to the card), "card.badge.<i>", "card.pad" (drawn on), "card.pen", "card.eraser",
+    // "card.undo", "card.clear", "card.save", "card.back" (a step back, as B), "card.close", "card.away" (beside the page)
+    void readForLook(const u8* rom, u32 length);
+    QString textLine(int line, const char* without) const;
+    std::vector<std::pair<QString, QString>> facts() const;
+    CardView viewNow();
+    std::vector<UiPrompt> prompts() const;
+    void padLook(MenuHost& h, const MenuPad& p);
+    void walkButtons(int by);
+    QString tappedInLook(QPointF from, QPointF to);
+    void tap(MenuHost& h, const QString& name);
+    // a signature's picture, made again when it is another one
+    struct Drawn
+    {
+        std::array<u8, SigW * SigH> bits{};
+        QImage picture;
+        const QImage& of(const std::array<u8, SigW * SigH>& now);
+    };
+
     Hit hit(QPointF pt) const;
     // the level cap with n badges (battle_data.tsv L lines, through the game data reader; 0 unknown)
     static int capWith(int n) { return GameData::LevelCapNow(0, n); }
@@ -173,5 +203,13 @@ private:
     QSize bustFor[2];
     qint64 bustKey[2] = {0, 0};
     Hits lastHits;
+    // the new look
+    const RomArt* look = nullptr;   // its parts while it is on, else null: asked once a frame (read()), the answer for all of the page
+    UiTargets targets;              // as last painted
+    UiScroll more;                  // on a phone: the sign that the back scrolls
+    const u8* lookRom = nullptr;
+    std::vector<QString> cardText, kindText;
+    QImage figures[8];              // the leaders
+    Drawn kept, drawn;              // the card's signature, the one being drawn
 };
 }  // namespace CardScreen
