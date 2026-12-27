@@ -49,14 +49,13 @@ public:
         const Held<CFDataRef> data(session.toCFData());
         CFDictionarySetValue(item.ref, kSecValueData, data.ref);
         CFDictionarySetValue(item.ref, kSecAttrLabel, name.ref);
-        return SecItemAdd(item.ref, nullptr) == errSecSuccess && get() == session;
+        return SecItemAdd(item.ref, nullptr) == errSecSuccess && get().session == session;
     }
 
     Stored read() override
     {
         const NoQuestions quiet;
-        const QByteArray session = get();
-        return {session, session.isEmpty() && isThere()};
+        return get();
     }
 
     void forget() override
@@ -75,21 +74,16 @@ private:
         return d;
     }
 
-    QByteArray get() const
+    // (unreadable is an older version's entry and nothing else: a keychain that is locked, say, has "none" to give)
+    Stored get() const
     {
         const Held<CFMutableDictionaryRef> item(entry());
         CFDictionarySetValue(item.ref, kSecReturnData, kCFBooleanTrue);
         CFTypeRef found = nullptr;
         const OSStatus status = SecItemCopyMatching(item.ref, &found);
         const Held<CFTypeRef> data(found);
-        return status == errSecSuccess && found ? QByteArray::fromCFData(static_cast<CFDataRef>(found)) : QByteArray();
-    }
-
-    // (without its data: the keychain tells every program that much)
-    bool isThere() const
-    {
-        const Held<CFMutableDictionaryRef> item(entry());
-        return SecItemCopyMatching(item.ref, nullptr) == errSecSuccess;
+        if (status == errSecSuccess && found) return {QByteArray::fromCFData(static_cast<CFDataRef>(found))};
+        return {{}, status == errSecAuthFailed};
     }
 
     void remove() const
