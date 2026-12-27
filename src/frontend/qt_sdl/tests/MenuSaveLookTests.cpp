@@ -144,9 +144,21 @@ void onPhones()
             const QRectF card = d.targets.rect("save.card");
             check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(card) && !card.intersects(faceOf(player)), where + "in the clear area, and the face is seen");
             check(d.targets.crowded().isEmpty(), where + "too near another: " + d.targets.crowded().join(' ').toStdString());
+            // today's bubble has its answers 48 of a phone's 1280 x 576 units high, 118 and 92 wide (MenuSave.cpp paintBubble),
+            // on a canvas that is the clear area and the design's gutters (MakeCanvas)
+            const qreal unit = std::min(phone.room.width() / 1200, phone.room.height() / 544);
+            for (const auto& [name, wide] : {std::pair("save.yes", 118), std::pair("save.no", 92)})
+                if (const QRectF r = d.targets.rect(name); v.asks)
+                    check(r.width() >= wide * unit && r.height() >= 48 * unit, where + name + ": a finger has at least today's room, " + std::to_string(r.width()) + " x " + std::to_string(r.height()) + " to " + std::to_string(wide * unit) + " x " + std::to_string(48 * unit));
+            const OnPhone lower = onPhone(phone, false, true, [&, &v = v](QPainter& p, UiPage& page) {
+                const SaveSpot down = outside(QSizeF(phone.pixels) / phone.density, 79.2);
+                check(!SaveLook::Places(page, down).close, where + "with the map lower (a phone's 44 units): as large as approved");
+                SaveLook::Paint(p, page, v, down, UiPrompts({}, {}));
+            });
+            check(phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(lower.targets.rect("save.card")), where + "... and in the clear area");
             check(d.kept <= PixelCanvas::MostCovered, where + std::to_string(d.kept) + " of its clear area is kept");
             if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty() && &phone == &phones()[0])
-                check(d.picture.save(dir + "/save-phone-" + QString::fromStdString(what) + ".png"), where + "saved");
+                check(d.picture.save(dir + "/save-phone-" + QString::fromStdString(what) + ".png") && lower.picture.save(dir + "/save-phone-lower-" + QString::fromStdString(what) + ".png"), where + "saved");
         }
 }
 

@@ -231,6 +231,10 @@ public:
         return false;
     }
 
+    // the approved card stands over the head with the map 40 of the picture's 600 units lower; a phone's clear
+    // area begins under the window's top, so a little more
+    float mapDrop() const override { return look ? (TouchControls::PhoneLayout() ? 44.f : 40.f) / 600 : 0; }
+
     bool animating() override { return (g_saveBubble || look) && !bubbleUp; }   // (waiting to pop in)
 
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
