@@ -431,6 +431,9 @@ public:
     // GUI thread: a touch, decided when lifted (lift() gets where it was pressed and lifted)
     virtual void press(MenuHost& host, QPointF at) { (void)host; (void)at; }
     virtual void lift(MenuHost& host, QPointF from, QPointF to) = 0;
+    // the touch ended without a lift for this screen (the system took it, an answer is on its way,
+    // the screen isn't up any more): let go of what press() took hold of
+    virtual void lost(MenuHost& host) { (void)host; }
     // GUI thread: the touch moves (a list dragged along), the mouse wheel turns (+ = further down)
     virtual void drag(MenuHost& host, QPointF from, QPointF to) { (void)host; (void)from; (void)to; }
     virtual void wheel(MenuHost& host, int steps) { (void)host; (void)steps; }
