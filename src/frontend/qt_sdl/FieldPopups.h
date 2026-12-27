@@ -159,6 +159,7 @@ private:
         qint64 cameMs = 0;              // when boxNote() gave it
         qint64 startMs = 0;             // first drawn (0: not yet: it waits for the map)
         bool app = false;               // the app's own (appNote)
+        qreal height = 0;               // its box as last painted, in the layout's units (state)
     } note;
     std::optional<Note> laterNote;      // the app's, while the Pocket's is up
     qint64 hiddenAt = 0;                // since when hideAppNote is on (0: it isn't)
