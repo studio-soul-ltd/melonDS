@@ -261,16 +261,24 @@ void UiKeySheet::paint(QPainter& p, const AppView& v)
         }, UiPage::Foot, down);
     }
 
+    // the keys are one piece, one that is lit lies over it: so the sheet keeps two or three, not thirty
     const std::vector<Key> all = keys();
-    const Key* chosen = pad ? picked(all) : nullptr;
+    const QPoint from(0, keysTop);
+    QRect area;
+    PictureKey key("keys");
+    key << capitals;
     for (const Key& k : all)
     {
-        const QPoint from(0, keysTop);
-        const QRect r = k.at.translated(from);
-        const bool lit = pressed == nameOf(k) || &k == chosen;
-        page.piece(r, PictureKey("keys.key") << k.label << lit << capitals << can(k), [&](UiPainter& ui) { drawKey(ui, k, from, lit, rosa); }, UiPage::Foot, down);
-        page.touch(nameOf(k), r, UiPage::Foot, down);
+        area |= k.at.translated(from);
+        key << k.label << can(k);
+        // (felt to halfway to the next one)
+        page.touch(nameOf(k), k.at.translated(from).adjusted(-Gap / 2, -Gap / 2, Gap / 2, Gap / 2), UiPage::Foot, down);
     }
+    page.piece(area, key, [&](UiPainter& ui) { for (const Key& k : all) drawKey(ui, k, from, false, rosa); }, UiPage::Foot, down);
+    const Key* chosen = pad ? picked(all) : nullptr;
+    for (const Key& k : all)
+        if (pressed == nameOf(k) || &k == chosen)
+            page.piece(k.at.translated(from), PictureKey("keys.lit") << k.label << capitals << can(k), [&](UiPainter& ui) { drawKey(ui, k, from, true, rosa); }, UiPage::Foot, down);
 }
 
 QJsonObject UiKeySheet::state() const
