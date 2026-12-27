@@ -32,7 +32,7 @@ QImage RomArt::part(const char* name, QSize size, const Tones& tones) const
     for (const auto& [role, colour] : tones) list.push_back({role, colour});
     int w = size.isValid() ? size.width() : 0, h = size.isValid() ? size.height() : 0;
     auto ask = [&](uint32_t* out) { return duo_screen_art_part(art, name, list.data(), list.size(), &w, &h, out, size_t(w) * h) == 1; };
-    if (size.isValid() || ask(nullptr))
+    if (ask(nullptr))   // (its own size, or: can it be this one?)
     {
         QImage img(w, h, QImage::Format_ARGB32);   // (4 bytes a pixel: its rows have no gaps)
         if (!img.isNull() && ask(reinterpret_cast<uint32_t*>(img.bits()))) return img;
