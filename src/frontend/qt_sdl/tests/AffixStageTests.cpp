@@ -370,6 +370,21 @@ void SwitchedOnTheWay()
     Check(back.banner() && back.banner()->affix == Hooh && back.banner()->first, "... and the next one, not old yet, is a cut-in again");
 }
 
+// Ally Switch, a triple's shift: both only change places.
+void ChangedPlaces()
+{
+    Battle b;
+    b.comeOut();
+    b.step(3);
+    b.act(0, Dialga, true);
+    b.step(5);
+    b.stage.takeEntrance();
+    std::swap(b.f.places[0].mon, b.f.places[1].mon);
+    b.step();
+    Check(b.stage.at(4).affix == Dialga && b.stage.at(4).strength > 0.9 && b.stage.at(2).affix == 0, "changed places: its aura is with it, at once");
+    Check(b.stage.at(4).entered > 1 && !b.stage.takeEntrance(), "... without an entrance");
+}
+
 // Another scene has the picture for a while (Mega Evolution's).
 void Scene()
 {
@@ -427,6 +442,7 @@ int main()
     OneAtATime();
     FastForward();
     SwitchedOnTheWay();
+    ChangedPlaces();
     Scene();
     Off();
     std::printf("%d failed\n", failed);

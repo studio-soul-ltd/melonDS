@@ -797,7 +797,17 @@ void BattlePanel::readStage(NDS* nds, const State& s)
     Stand place[Stands];
     const int places = stands(nds, place);
     for (int i = 0; i < places; i++)
-        if (place[i].rec) f.places.push_back({place[i].position, int(Rd8(nds, place[i].rec + RecId)), place[i].side == 0});
+    {
+        const u32 rec = place[i].rec;
+        if (!rec) continue;
+        const int id = Rd8(nds, rec + RecId);
+        f.places.push_back({place[i].position, id, place[i].side == 0});
+        const auto mon = f.mons.find(id);
+        if (mon == f.mons.end()) continue;
+        u16 nick[11] = {};
+        readNickname(nds, rec, nick);       // (under Illusion the name it goes by; the engine's is its own)
+        if (nick[0]) mon->second.name = displayName(0, nick);
+    }
     if (s.showMessage && s.messageLen > 0)
         f.named = FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen)).contains("appeared");
     f.asked = s.mode != Hidden;

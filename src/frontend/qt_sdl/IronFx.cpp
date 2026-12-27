@@ -189,7 +189,7 @@ void SetBattleEffects(bool on)
     {
         fx.active = false;
         leave.active = false;
-        }
+    }
 }
 
 bool BattleEffects()

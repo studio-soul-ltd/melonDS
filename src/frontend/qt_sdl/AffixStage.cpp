@@ -65,6 +65,8 @@ void AffixStage::arrive(const Frame& f)
         now[p.position] = p;
         const auto was = standing.find(p.position);
         if (was != standing.end() && was->second.mon == p.mon) continue;
+        // (it only changed places: Ally Switch, a triple's shift)
+        if (std::any_of(standing.begin(), standing.end(), [&p](const auto& s) { return s.second.mon == p.mon; })) continue;
         Known& k = known[p.mon];
         k.waiting = true;
         k.ball = k.plain = false;

@@ -88,21 +88,29 @@ void AffixBanner::frame(const AppFrame& f)
     next.now = host.clock().nowMs() / 1000.0;
     next.fast = f.inst && f.inst->ironFastForward;
     shows.frame(next);
+    if (!next.battle)
+    {
+        front = nullptr;
+        pictures.clear();
+    }
     if (const int tier = shows.takeEntrance()) battle.playEntrance(f.nds, tier);
     if (const auto b = now())
-        if (const AffixLook* look = AffixLook::Of(b->affix); look && look->species != species) loadPictures(f, look->species);
+        if (const AffixLook* look = AffixLook::Of(b->affix)) front = pictureOf(f.nds, look->species);
     if (const AffixLook* look = AffixLook::Of(shows.takeCry()); look && f.inst) f.inst->ironMusic.playCry(f.nds, look->species, true);
 }
 
-void AffixBanner::loadPictures(const AppFrame& f, int of)
+// null: none (no game card in, or no such sprite in it)
+const PokeSprite::Anim* AffixBanner::pictureOf(melonDS::NDS* nds, int species)
 {
-    species = of;
-    front = {};
-    auto* cart = f.nds->NDSCartSlot.GetCart();
-    if (!cart) return;
-    sprites.setRom(cart->GetROM(), cart->GetROMLength());
-    PokeSprite::Anim back;
-    if (!sprites.render(species, 0, false, false, false, front, back)) front = {};
+    const auto [it, isNew] = pictures.try_emplace(species);
+    auto* cart = nds->NDSCartSlot.GetCart();
+    if (isNew && cart)
+    {
+        sprites.setRom(cart->GetROM(), cart->GetROMLength());
+        PokeSprite::Anim back;
+        if (!sprites.render(species, 0, false, false, false, it->second, back)) it->second = {};
+    }
+    return it->second.ok ? &it->second : nullptr;
 }
 
 // The small tab comes out of the window's own edge; on a phone that is where the controls are, so
@@ -175,10 +183,10 @@ void AffixBanner::paintCutIn(QPainter& p, const AffixStage::Banner& b, const Aff
     p.fillRect(QRectF(-half, h / 2 - 2, 2 * half, 9), main);
     p.restore();
 
-    if (front.ok)
+    if (front)
     {
         const double shake = t > 0.25 && t < 0.9 ? std::sin(t * 75) * 8 * (1 - (t - 0.25) / 0.65) : 0;    // (its cry)
-        const QImage& picture = front.frames[front.frameAt(qint64(t * 60))];
+        const QImage& picture = front->frames[front->frameAt(qint64(t * 60))];
         const qreal scale = std::clamp(std::floor(480.0 / picture.height()), 5.0, 9.0);
         const qreal x = dir * (-460 - 700 * (1 - in) + 1300 * out + t * 26) + shake, y = BandAt - 10;
         const QPointF middle(picture.width() / 2.0, picture.height() / 2.0);
@@ -216,11 +224,11 @@ void AffixBanner::paintTab(QPainter& p, const AffixStage::Banner& b, const Affix
     fill.setColorAt(1, WithAlpha(QColor(look.deep), 0));
     p.fillPath(tab, fill);
 
-    if (front.ok)
+    if (front)
     {
         p.save();
         p.setClipPath(tab, Qt::IntersectClip);
-        const QImage& picture = front.frames.front();
+        const QImage& picture = front->frames.front();
         const QRectF box = PokeSprite::DrawnRect(picture);
         const qreal scale = std::max<qreal>(1, std::round(2 * d)) / d, high = box.height() * scale;
         // the face near the middle, never an empty strip above or below; the body goes on towards the edge
@@ -249,6 +257,6 @@ void AffixBanner::paintTab(QPainter& p, const AffixStage::Banner& b, const Affix
 QJsonObject AffixBanner::state() const
 {
     QJsonObject o = shows.state();
-    o["picture"] = front.ok && visible();
+    o["picture"] = front && visible();
     return o;
 }

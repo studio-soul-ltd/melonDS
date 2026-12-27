@@ -154,7 +154,7 @@ void Effects(const std::string& folder)
         const int frames = 240;     // 4 seconds
         for (int i = 0; i < frames; i++) Look(shape, {1000 + i / 60.0, affix, 1, -1, -1, 0, -1}, trail, t, i == 100 ? file("aura" + std::to_string(affix)) : "");
         if (t.empty > frames * 2 / 3) silent += " " + std::to_string(affix);
-        for (Tally* all : {&auras}) { all->covers += t.covers; all->off += t.off; all->colours += t.colours; all->clipped += t.clipped; all->slowest = std::max(all->slowest, t.slowest); }
+        auras.covers += t.covers; auras.off += t.off; auras.colours += t.colours; auras.clipped += t.clipped; auras.slowest = std::max(auras.slowest, t.slowest);
         for (int i = 0; i < 78; i++) Look(shape, {1004 + i / 60.0, affix, 1, 9, i / 60.0, 0, -1}, trail, acts, i == 12 ? file("act" + std::to_string(affix)) : "");
         // it comes on: more of it than when it has settled
         Tally burst;

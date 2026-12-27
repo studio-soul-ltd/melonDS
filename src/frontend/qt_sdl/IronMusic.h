@@ -63,7 +63,7 @@ public:
     bool playCry(melonDS::NDS* nds, int species, bool overMusic = false);
     // emulator thread: play one of the game's own sound effects once (a sequence of the sound
     // archive by its name, e.g. "SEQ_SE_W248_TIKIRIN"), with SSEQPlayer, mixed at the effects
-    // volume like the cries (the rarity flashes' sounds). Several may play together; at most 4
+    // volume like the cries (the entrances of Pokemon with a rarity). Several may play together; at most 4
     // s each. false = no such sequence / it couldn't be loaded.
     bool playSe(melonDS::NDS* nds, const std::string& name, float gain = 1.0f);
     // emulator thread: play one of the game's music sequences on the app's own account (the

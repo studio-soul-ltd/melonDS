@@ -14,6 +14,7 @@
 #ifndef AFFIXBANNER_H
 #define AFFIXBANNER_H
 
+#include <map>
 #include <optional>
 
 #include "AffixLooks.h"
@@ -41,7 +42,7 @@ public:
 
 private:
     std::optional<AffixStage::Banner> now() const { return shows.banner(host.clock().nowMs() / 1000.0); }
-    void loadPictures(const AppFrame& f, int species);
+    const PokeSprite::Anim* pictureOf(melonDS::NDS* nds, int species);
     void paintCutIn(QPainter& p, const AffixStage::Banner& b, const AffixLook& look, qreal halfWide) const;
     void paintTab(QPainter& p, const AffixStage::Banner& b, const AffixLook& look) const;
 
@@ -50,10 +51,10 @@ private:
     AffixStage shows;
     bool drawn = false;                     // the last paint had one: one more clears it away
 
-    // The legendary of the banner now, from the ROM: its idle loop.
+    // The battle's legendaries so far by species, from the ROM (their idle loops), and the banner's now.
     PokeSprite sprites;
-    int species = 0;
-    PokeSprite::Anim front;
+    std::map<int, PokeSprite::Anim> pictures;
+    const PokeSprite::Anim* front = nullptr;
 };
 
 #endif

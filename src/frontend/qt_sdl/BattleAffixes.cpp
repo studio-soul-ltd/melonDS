@@ -80,8 +80,10 @@ void BattleAffixes::collect(const GPU& gpu, const std::vector<BattleSprites::Spr
             return w * h;
         };
         Shown s {sprite.position, sprite.species, moment.affix, entering ? moment.tier : 0};
+        const int before = rows.leftOut;
         s.around = add(around, shape.farthest + DepthStep * DepthsAway, shape.like->Translucent ? shape.first : seeThrough);
         s.on = add(on, shape.nearest - DepthStep * DepthsAway, count);
+        s.leftOut = rows.leftOut - before;
         s.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         shown.push_back(s);
     }
@@ -90,8 +92,16 @@ void BattleAffixes::collect(const GPU& gpu, const std::vector<BattleSprites::Spr
 bool BattleAffixes::put(const AffixGlow::Picture& picture, const SpriteShape::Box& pixels, AddedPolygons::TextureSlot& to, Rows& rows, int at[2]) const
 {
     const int w = pixels.w() + 1, h = pixels.h() + 1;
-    if (rows.x + w > SheetWide) rows = {0, rows.y + rows.high, 0};
-    if (rows.y + h > SheetHigh) return false;
+    if (rows.x + w > SheetWide)
+    {
+        rows.y += rows.high;
+        rows.x = rows.high = 0;
+    }
+    if (rows.y + h > SheetHigh)
+    {
+        rows.leftOut++;
+        return false;
+    }
     at[0] = rows.x;
     at[1] = rows.y;
     for (int y = 0; y < h; y++)
@@ -106,6 +116,6 @@ QJsonArray BattleAffixes::state() const
 {
     QJsonArray out;
     for (const Shown& s : shown)
-        out.append(QJsonObject{{"position", s.position}, {"species", s.species}, {"affix", s.affix}, {"tier", s.tier}, {"around", s.around}, {"on", s.on}, {"ms", s.ms}});
+        out.append(QJsonObject{{"position", s.position}, {"species", s.species}, {"affix", s.affix}, {"tier", s.tier}, {"around", s.around}, {"on", s.on}, {"left_out", s.leftOut}, {"ms", s.ms}});
     return out;
 }
