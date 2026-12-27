@@ -100,6 +100,13 @@ void PageScript::perform(const QStringList& w)
             QKeyEvent e(type, QKeySequence(name)[0].key(), Qt::NoModifier);
             QCoreApplication::sendEvent(page, &e);
         }
+    else if (what == "type")
+        for (QChar c : w.mid(1).join(' '))
+            for (QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease})
+            {
+                QKeyEvent e(type, c.toUpper().unicode(), c.isUpper() ? Qt::ShiftModifier : Qt::NoModifier, QString(c));
+                QCoreApplication::sendEvent(page, &e);
+            }
     else if (what == "pad")
     {
         const QStringList Buttons = {"A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y"};

@@ -4,6 +4,10 @@
 */
 #include "BeforeGameTests.h"
 
+#include "GameData.h"
+
+char16_t GameData::GlyphCode(char32_t c) { return c == U'\u2605' ? 0x2473 : char16_t(c); }   // (one of GameData.cpp's)
+
 namespace BeforeGameTests
 {
 const RomArt& art()
@@ -169,6 +173,13 @@ static SaveView::Mon mon(const char* name, int level)
     return {name, QString("Lv.%1").arg(level), icon.isNull() ? plain({32, 32}, QColor(90, 180, 90)) : icon.copy(0, 0, 32, 32)};
 }
 
+DeleteWord written(const char* typed, const char* name)
+{
+    DeleteWord w = DeleteWord::For(name);
+    for (const char* c = typed; *c; c++) w.type(QChar(*c));
+    return w;
+}
+
 SaveView saves(int picked)
 {
     SaveView v;
@@ -203,7 +214,7 @@ Drawn paint(const Shown& s, const Glass& on)
     std::vector<UiPrompt> tips = {{{A}, s.v.saves[s.v.picked].saved ? "PLAY" : "NEW GAME"}};
     if (s.v.saves[s.v.picked].file) tips.push_back({{X}, "DELETE"});
     tips.push_back({{Y}, "HIDE"});
-    if (s.v.asks) tips = {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}, {{B}, "KEEP IT"}};
+    if (s.v.asks) tips = {{{}, "TYPE THE NAME"}, {{B}, "KEEP IT"}};
     if (!on.room.isEmpty()) tips.clear();   // (a phone has none)
     if (!s.volume.hidden)
     {

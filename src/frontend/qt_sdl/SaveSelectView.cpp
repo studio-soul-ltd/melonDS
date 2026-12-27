@@ -23,6 +23,7 @@ void SaveSelect::chooseLook()
     const RomArt* now = UiLook::ForAny(UiLook::Screen::Saves, TouchControls::PhoneLayout());
     if (now == art) return;
     art = now;
+    confirming = false;
     targets.lost();
     sliding = false;
     list.letGo();
@@ -67,7 +68,8 @@ SaveView SaveSelect::view()
         v.portrait = portraitSrc[cur.gender];
         v.whole = portraitArt[cur.gender];
     }
-    v.asks = confirming;
+    v.asks = confirming && !writesOnKeys();   // (else the question is on the keys)
+    v.word = word;
     v.onDelete = confirmDelete;
     v.notice = notice;
     v.logo = logo;
@@ -78,7 +80,9 @@ UiPrompts SaveSelect::prompts() const
 {
     using namespace UiButton;
     auto hint = [this](int action) { return inst->controlHint(action); };
-    if (confirming) return UiPrompts(hint, {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}, {{B}, "KEEP IT"}});
+    if (confirming && writesOnKeys()) return UiPrompts(hint, {});
+    if (confirming)   // (its letters are being typed: what isn't one, whatever it is in the game)
+        return UiPrompts([](int) { KeyBindings::Hint h; h.name = "Esc"; return h; }, {{{}, word.isName ? "TYPE THE NAME" : "TYPE THE WORD"}, {{B}, "KEEP IT"}});
     std::vector<UiPrompt> list = {{{A}, saves[sel].valid ? "PLAY" : "NEW GAME"}};
     if (saves[sel].exists) list.push_back({{X}, "DELETE"});
     if (kyurem) list.push_back({{Y}, "HIDE"});
@@ -111,6 +115,9 @@ void SaveSelect::paintLook(QPainter& p, QSizeF size, qreal cards, bool keep)
     p.setOpacity(uiHidden && !used ? 0.4 : 1.0);
     SaveLook::PaintVolume(page, {masterVolume(), kyurem != nullptr, uiHidden});
     p.setOpacity(1);
+    if (!keys.shows()) return;
+    SaveLook::Dim(page, keys.risen());
+    keys.paint(p, TouchControls::PageRoom(int(size.width()), int(size.height()), UiPage::Low), size, false, keep);
 }
 
 // ---- what is tapped ------------------------------------------------------------------------------
@@ -133,7 +140,7 @@ void SaveSelect::act(const QString& name, int was)
     if (confirming)
     {
         if (name == SaveNames::DeleteYes) doDelete();
-        else if (name == SaveNames::Keep) { confirming = false; update(); }
+        else if (name == SaveNames::Keep) keepSave();
         return;
     }
     for (int i = 0; i < Slots; i++)
@@ -143,5 +150,5 @@ void SaveSelect::act(const QString& name, int was)
             else pick(i);
         }
     if (name == SaveNames::Play) play();
-    else if (name == SaveNames::Delete) { confirmDelete = false; askDelete(); }
+    else if (name == SaveNames::Delete) askDelete();
 }

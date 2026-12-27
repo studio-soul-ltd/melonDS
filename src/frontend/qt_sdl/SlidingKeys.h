@@ -86,6 +86,7 @@ public:
     void close();                                      // it slides down, and calls nothing of the field's again
     bool isOpen() const { return up; }
     bool shows() const { return art && (up || moves()); }
+    qreal risen() const { return slide.value(owner.now()); }   // 0 down, 1 up
     bool moves() const { return art && slide.moving(owner.now()); }
     const Field& what() const { return field; }
 
@@ -99,6 +100,7 @@ public:
     void paint(QPainter& p, const UiRoom& room, QSizeF window, bool rosa, bool keep);
     void saveHits() { savedTargets = targets; }        // (AppScreen's)
     void restoreHits() { targets = savedTargets; }
+    QRectF rect(const QString& label) const { return targets.rect("keys." + label); }   // where a key is, as last painted
     QJsonObject state() const;
 
 private:

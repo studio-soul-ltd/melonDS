@@ -26,7 +26,7 @@ SaveSelectScript::SaveSelectScript(SaveSelect* screen, const QStringList& lines)
 // (a question just asked takes no tap yet: the next line waits until it does)
 bool SaveSelectScript::still() const
 {
-    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving()) && (!s->confirming || s->takesAnswer());
+    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving()) && (!s->confirming || s->takesAnswer()) && !(s->art && s->keys.moves());
 }
 void SaveSelectScript::buttons() { s->gamepad(); }
 void SaveSelectScript::takeLook() { s->chooseLook(); }
@@ -72,6 +72,9 @@ QWidget* SaveSelectScript::under(QPointF at) const
 
 QRectF SaveSelectScript::rectOf(const QString& name) const
 {
+    if (name == "saves.above") return QRectF(0, 0, s->width(), 10);
+    if (s->art && s->keys.isOpen())   // (nothing behind it can be tapped)
+        return s->keys.rect(name == SaveNames::Keep ? "KEEP IT" : name == SaveNames::DeleteYes ? "DELETE" : name.startsWith("keys.") ? name.mid(5) : QString());
     if (s->art) return s->targets.rect(name);
     if (name == SaveNames::Play) return s->playRect;
     if (name == SaveNames::Keep) return s->keepRect;
@@ -94,6 +97,11 @@ QJsonObject SaveSelectScript::state() const
                   {"look", !s->art ? "today" : s->art->ours() ? "ours" : "game"}, {"volume_box", s->volume->isVisible()}};
     if (!s->art) return o;
     o["mistakes"] = s->art->report()["mistakes"];
+    o["word"] = s->word.word;
+    o["typed"] = s->word.typed;
+    o["written"] = s->word.written();
+    o["keys"] = s->keys.isOpen();
+    o["key"] = s->keys.state()["picked"];
     o["list"] = s->list.json();
     o["sign"] = s->more.state();
     return o;

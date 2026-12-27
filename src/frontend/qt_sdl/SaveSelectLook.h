@@ -16,6 +16,7 @@
 #include <QString>
 
 #include "BeforeGameLook.h"
+#include "SaveDeleteWord.h"
 
 namespace SaveNames
 {
@@ -44,7 +45,8 @@ struct SaveView
     QImage portrait;                                               // cut to what is drawn; whole: the introduction's, else a battle sprite
     bool whole = false;
 
-    bool asks = false, onDelete = false;                           // "Delete this save?"; the controller is on DELETE
+    bool asks = false, onDelete = false;                           // the save's name is being written here, to delete it; Enter would
+    DeleteWord word;                                               // ... what is to be, and what is
     QString notice;                                                // what became of the last deleting; empty: none
     QImage logo;
 };
@@ -68,6 +70,10 @@ struct List
 };
 void Paint(QPainter& p, UiPage& page, const SaveView& v, const UiPrompts& tips);
 void PaintVolume(UiPage& page, const SaveVolume& v);
+// What the question says of save n; onKeys: on the keys that slide up, in one line
+UiLine Asks(const DeleteWord& w, int n, UiInk ink, bool onKeys);
+// The page behind the keys, `how` far they are up
+void Dim(UiPage& page, qreal how);
 // The level a finger at `at` means, on the bar as it was last painted
 int LevelAt(const QRectF& bar, QPointF at);
 }

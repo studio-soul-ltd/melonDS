@@ -218,6 +218,38 @@ void behind()
 
 // ---- the save screen ----
 
+// What has to be typed to delete a save, and when it is
+void deleteWord()
+{
+    DeleteWord w;
+    check(!w.written(), "nothing asked: nothing written");
+    w = DeleteWord::For("Nate");
+    check(w.isName && w.word == "Nate" && !w.written() && !w.wrong(), "the save's name");
+    for (const char* right : {"Nate", "nate", "NATE"}) check(written(right).written() && !written(right).wrong(), std::string("capitals or not: ") + right);
+    for (const char* not_ : {"", "N", "Nat", "ate"}) check(!written(not_).written() && !written(not_).wrong(), std::string("not yet: ") + not_);
+    for (const char* not_ : {"Natr", "DELE", " Nat"}) check(!written(not_).written() && written(not_).wrong(), std::string("another name: ") + not_);
+    w = written("Natex");
+    check(w.typed == "Nate" && w.written(), "it takes no more letters than the name has");
+    w.erase();
+    check(w.typed == "Nat" && !w.written(), "erased, it isn't written any more");
+    w.type(QChar(0x00E9));
+    check(w.typed == "Nat", "a sign no name has isn't taken");
+    // a picture of the game's: shown as one sign and a mark after it, typed as its code
+    w = DeleteWord::For(QString::fromUtf16(u"A\u2605\uFE0E"));
+    check(w.isName && w.word == QString::fromUtf16(u"A\u2473"), "a picture in a name is one letter");
+    w.type('a');
+    w.type(QChar(0x2473));
+    check(w.written(), "... typed on our keys");
+    check(DeleteWord::For(" Al ").word == "Al" && DeleteWord::For("A b").word == "A b", "spaces at a name's ends aren't asked for, one in it is");
+    // what can't be read or typed
+    for (const QString& name : {QString(), QString("   "), QString::fromUtf16(u"\u30C8\u30A6\u30E4"), QString::fromUtf16(u"Ren\u00E9")})
+    {
+        w = DeleteWord::For(name);
+        check(!w.isName && w.word == "DELETE" && !w.written(), "a name that can't be read or typed asks for the word: " + name.toStdString());
+    }
+    check(written("delete", "").written() && written("delete", "").typed == "DELETE" && !written("Nate", "").written(), "the word, and nothing else");
+}
+
 void saveScreen()
 {
     const QStringList slots_ = {"saves.slot.1", "saves.slot.2", "saves.slot.3", "saves.slot.4", "saves.slot.5", "saves.slot.6"}, volume = {"saves.mute", "saves.volume", "saves.hide"};
@@ -251,7 +283,9 @@ void saveScreen()
             places(d, on, slotsSeen + volume + (saved ? QStringList{"saves.play", "saves.delete"} : QStringList{"saves.play"}), where);
             check(d.targets.rect("saves.delete").isEmpty() != saved, where + "an empty save has nothing to delete");
             s.v.saves[i].file = true;
+            if (phone) continue;   // (there the keys that slide up have the question: UiKeySheetTests.cpp)
             s.v.asks = true;
+            s.v.word = written("");
             const Drawn asks = paint(s, on);
             places(asks, on, volume + QStringList{"saves.keep", "saves.delete.yes"}, where + "asked: ");
             for (const char* gone : {"saves.play", "saves.delete", "saves.slot.1"}) check(asks.targets.rect(gone).isEmpty(), where + "asked, " + gone + " isn't there");
@@ -289,7 +323,26 @@ void saveScreen()
     shows("one step of the volume", [](Shown& s) { s.volume.level = 90; });
     Shown keep = base, del = base;
     keep.v.asks = del.v.asks = del.v.onDelete = true;
+    keep.v.word = del.v.word = written("Nate");
     check(!changed(paint(keep).picture, paint(del).picture).isEmpty(), "it shows which answer the controller is on");
+    // ... and how far the name is written; DELETE stands in one place, whatever is
+    Shown asks = keep;
+    QRectF there;
+    std::vector<QImage> seen;
+    for (const DeleteWord& w : {written(""), written("N"), written("Natr"), written("Nate"), written("", ""), written("DELETE", "")})
+    {
+        asks.v.word = w;
+        const Drawn d = paint(asks);
+        for (const QImage& before : seen) check(d.picture != before, "each step of the writing looks like none before: " + w.typed.toStdString());
+        check(there.isNull() || there == d.targets.rect("saves.delete.yes"), "DELETE keeps its place");
+        there = d.targets.rect("saves.delete.yes");
+        seen.push_back(d.picture);
+    }
+    asks.v.saves[1].name = "WWWWWWWW";
+    asks.v.word = written("WWWWWWWW", "WWWWWWWW");
+    paint(asks);
+    asks.v.word = written("", "WWWWWWWW");
+    paint(asks);
     // long names and an empty party, with no mistake (checked at the end)
     Shown longest = base;
     longest.v.saves[1].name = "WWWWWWWW";
@@ -572,6 +625,7 @@ int main(int argc, char** argv)
     scroll();
     kept();
     behind();
+    deleteWord();
     saveScreen();
     loadingCover();
     titleScreen();

@@ -10,7 +10,7 @@
 // when it was last saved, and Play / Delete (a deleted save is renamed to
 // <file>.deleted-<date>-<time>, not removed). Mouse / touch (tap a slot, tap it again to play),
 // keyboard (Up / Down, Enter, Delete, Esc) or the controller's DS buttons (D-pad, A / Start, X =
-// delete, B = back).
+// delete, B = back). In the new look a save is deleted by writing its name (SaveSelectDelete.cpp).
 //
 // What is read from a save file (Black 2 / White 2, the first of its two copies; checked against
 // the saves of 2026-11-22):
@@ -40,6 +40,8 @@
 #include <QWidget>
 
 #include "MenuScroll.h"
+#include "SaveDeleteWord.h"
+#include "SlidingKeys.h"
 #include "UiPage.h"
 #include "UiScroll.h"
 
@@ -99,8 +101,16 @@ private:
     void step(int d);
     void play();
     void finishPlay();   // (after the pick's flourish) the slot is played
+    // the question before a save goes (SaveSelectDelete.cpp)
     void askDelete();
+    void keepSave();
     void doDelete();
+    bool writesName() const { return art && confirming && !uiHidden; }   // the new look's: the name is being written
+    bool writesOnKeys() const;   // ... on the keys that slide up; else with a computer's own
+    void openKeys();
+    void wrote();
+    bool deleteButtons(const AppButtons& b);
+    bool deleteKey(const QKeyEvent& e);
     void gamepad();
     void loadData();
     void paintScreen(QPainter& p);   // SaveSelectPaint.cpp, as portrait and placeVolume: the cards over the backdrop
@@ -126,6 +136,11 @@ private:
     QElapsedTimer askedAt;
     bool takesAnswer() const { return confirming && askedAt.hasExpired(AnswerAfterMs); }
     bool tooSoon(const QString& name) const;
+    DeleteWord word;            // what is to be written, and what is
+    bool onPad = false;         // the last press was a controller's, not a key or the mouse
+    QElapsedTimer sinceStart;   // (what the keys slide by)
+    SlidingKeys keys{{[this] { return sinceStart.elapsed(); }, [this] { return onPad; }, [this] { update(); }}};
+    bool onKeys = false;        // the finger went down on them
     QString notice;             // a line under the buttons (e.g. a failed delete)
 
     // layout of the last paint, for taps (window coordinates)

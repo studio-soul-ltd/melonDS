@@ -69,6 +69,7 @@ PickerView picker(bool rosa);
 
 struct Shown { SaveView v; SaveVolume volume{100, true, false}; };
 SaveView saves(int picked);
+DeleteWord written(const char* typed, const char* name = "Nate");   // the question for the save `name`, so far written
 Drawn paint(const Shown& s, const Glass& on = Full);
 
 LoadingView loading(bool rosa, int step);

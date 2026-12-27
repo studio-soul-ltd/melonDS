@@ -30,7 +30,6 @@
 #include "PanelStyle.h"
 #include "GameData.h"
 #include "NewGameSetup.h"
-#include "PocketKeeper.h"
 #include "PokeSprite.h"
 #include "TouchControls.h"
 #include "UiLook.h"
@@ -219,6 +218,7 @@ SaveInfo SaveSelect::Read(const std::string& path, int slot)
 SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* parent)
     : QWidget(parent), inst(inst), romPath(romPath)
 {
+    sinceStart.start();
     romDir = QFileInfo(romPath).absolutePath().toStdString();
     assets = romDir + "/../assets";
     loadData();
@@ -305,7 +305,7 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
                             NewGameSetup::Describe(u16(saves[i].settings), true).toUtf8().constData());
             }
             sel = keep;
-            confirming = saves[sel].exists;
+            askDelete();
             repaint();
             snap().save(shot + "-delete.png");
             confirming = false;
@@ -533,28 +533,6 @@ void SaveSelect::toggleUi()
     update();
 }
 
-void SaveSelect::askDelete()
-{
-    if (!saves[sel].exists) return;
-    confirming = true;
-    askedAt.start();
-    update();
-}
-
-// "Delete": the save and its store files are renamed (<file>.deleted-<date>-<time>,
-// PocketKeeper.h SaveFiles), so a slip can be undone by hand
-void SaveSelect::doDelete()
-{
-    confirming = false;
-    const QString path = QString::fromStdString(saves[sel].path);
-    const QString to = path + ".deleted-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
-    notice = SaveFiles::Rename(path.toStdString(), to.toStdString())
-                 ? QString("Save %1 deleted (kept as %2).").arg(sel + 1).arg(QFileInfo(to).fileName())
-                 : QString("Couldn't delete save %1.").arg(sel + 1);
-    reload();
-    update();
-}
-
 void SaveSelect::gamepad()
 {
     if (!isVisible()) return;
@@ -572,6 +550,8 @@ void SaveSelect::gamepad()
     const unsigned pressed = lastMask & ~mask;   // active low
     lastMask = mask;
     const unsigned held = ~mask & 0xFFF;
+    if (pressed) onPad = (script && script->pad) || inst->playsWithPad();
+    if (deleteButtons({pressed, held})) return;
     if (pressed & BtnY) { toggleUi(); return; }                  // Y: hide / show the menus
     // the volume, also with the menus hidden: Select = mute, Left / Right = quieter / louder
     // (held: repeats); Left / Right still answer the delete question while it's up
@@ -601,12 +581,19 @@ void SaveSelect::gamepad()
         return;
     }
     if (pressed & (BtnA | BtnStart)) play();
-    else if (pressed & BtnX) { confirmDelete = false; askDelete(); }
+    else if (pressed & BtnX) askDelete();
 }
 
 void SaveSelect::keyPressEvent(QKeyEvent* e)
 {
     if (picked) return;   // (the pick is running)
+    onPad = false;
+    if (writesName())     // (before the player's own keys: a letter may be one of them)
+    {
+        if (deleteKey(*e)) e->accept();
+        else QWidget::keyPressEvent(e);
+        return;
+    }
     if (inst->playsButton(e)) { QWidget::keyPressEvent(e); return; }   // the player's own keys: gamepad(), by way of the window
     if (e->key() == Qt::Key_H) { toggleUi(); e->accept(); return; }   // H: hide / show the menus
     // the volume (also with the menus hidden): M = mute, - / + = quieter / louder, Left / Right too
@@ -641,7 +628,7 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
         else play();
         break;
     case Qt::Key_Delete: case Qt::Key_Backspace:
-        if (!confirming) { confirmDelete = false; askDelete(); }
+        if (!confirming) askDelete();
         break;
     case Qt::Key_Escape:
         confirming = false;
@@ -662,6 +649,13 @@ void SaveSelect::mousePressEvent(QMouseEvent* e)
     if (picked) return;   // (the pick is running)
     const QPointF at = e->position();
     selWas = sel;
+    onPad = false;
+    onKeys = keys.isOpen();
+    if (onKeys)
+    {
+        if (takesAnswer()) keys.press(at.toPoint());
+        return;
+    }
     if (!art)
     {
         pressed = nameAt(at);
@@ -680,6 +674,7 @@ void SaveSelect::mouseMoveEvent(QMouseEvent* e)
 {
     e->accept();
     if (!art || picked) return;
+    if (onKeys) { keys.drag(e->position().toPoint()); return; }
     if (sliding) setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), e->position()), false);
     else
     {
@@ -709,6 +704,7 @@ void SaveSelect::mouseReleaseEvent(QMouseEvent* e)
         return;
     }
     const bool taken = at.x() < 0 || at.y() < 0;   // (the touch was taken away)
+    if (std::exchange(onKeys, false)) { keys.release(at.toPoint(), taken); return; }
     if (std::exchange(sliding, false))
     {
         setMasterVolume(taken ? masterVolume() : SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), true);

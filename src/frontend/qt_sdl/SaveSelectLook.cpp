@@ -10,7 +10,7 @@
 // isn't won, the volume's steps that are off
 namespace SaveColours
 {
-constexpr QRgb Band = 0xFF37326A, BandLine = 0xFF2A2552, FactRow = 0xFF322D60, BadgeEdge = 0xFF5A5490, BadgeFace = 0xFF1A1738, StepOff = 0xFF303030;
+constexpr QRgb Band = 0xFF37326A, BandLine = 0xFF2A2552, FactRow = 0xFF322D60, BadgeEdge = 0xFF5A5490, BadgeFace = 0xFF1A1738, StepOff = 0xFF303030, BehindKeys = 0x73000000;
 constexpr QRgb Empty[4] = {0xFF000000, 0xFF6A6688, 0xFF4A4668, 0xFF181830};
 }
 
@@ -20,6 +20,9 @@ namespace
 constexpr QRect Slots(78, BeforeGame::Content, 652, 746);
 constexpr QRect Tips(620, 66, 624, UiPrompts::High), Picture(754, 154, 376, 382), PictureIn(766, 170, 352, 358), Facts(1146, 154, 704, 382);
 constexpr QRect PartyHeading(754, 544, 1096, 24);
+// ... while a name is written: its line in the heading's place, the party lower down in lower cards (a computer's page alone)
+constexpr QRect NameAt(754, 572, 1096, 68), LowHeading = PartyHeading.translated(0, 112);
+QRect LowCard(int i) { return QRect(754 + 370 * (i % 3), 692 + 108 * (i / 3), 356, 96); }
 constexpr QRect Speaker(1276, 64, 32, 14), Bar(1324, 58, 254, 26), Level(1592, 56, 128, 30), HideAt(1730, 44, 120, 52);
 constexpr QRect MuteAt(1232, 48, 88, 46);             // (wider than the speaker: a finger's width, and clear of the bar)
 constexpr int Body = 45, Note = 30, Steps = 16;
@@ -186,6 +189,33 @@ void DrawParty(UiPainter& ui, const SaveView& v, const PartyPlaces& places)
     if (party.empty()) ui.text(none, "No Pokémon yet", UiInks::Violet, UiType::Note, UiPainter::Centre);
 }
 
+void DrawLowParty(UiPainter& ui, const std::vector<SaveView::Mon>& party)
+{
+    ui.heading(LowHeading, "PARTY");
+    for (int i = 0; i < 6; i++)
+    {
+        const QRect r = LowCard(i);
+        const bool there = i < int(party.size());
+        ui.card(r, 8, there ? UiState::Plain : UiState::Locked);
+        if (!there) continue;
+        if (!party[i].icon.isNull()) ui.picture(r.topLeft() + QPoint(20, 8), 2, party[i].icon);
+        ui.text(QRect(r.x() + 96, r.y() + 16, 248, Note), UiLine{{party[i].name, UiInks::White, true}}, UiType::Note);
+        ui.text(QRect(r.x() + 96, r.y() + 50, 120, Note), party[i].level, UiInks::Violet, UiType::Note);
+    }
+}
+
+// The line the name is written on
+void DrawName(UiPainter& ui, const SaveView& v)
+{
+    const QRgb hers = UiColours::OctagonOf(UiState::Picked, v.rosa).layers[2];
+    ui.heading(PartyHeading, v.word.isName ? "WRITE THE NAME TO DELETE THIS SAVE" : "WRITE THE WORD TO DELETE THIS SAVE");
+    ui.panel(NameAt, UiGround::Flat(UiColours::Box), hers);
+    const QRect words(NameAt.x() + 28, NameAt.y() + 12, 800, Body);
+    const int wide = v.word.typed.isEmpty() ? 0 : ui.text(words, UiLine{{v.word.typed, UiInks::Ink, true}});
+    ui.fill(QRect(words.x() + wide, words.y() + 2, 4, 40), hers);
+    ui.text(QRect(NameAt.x() + 846, NameAt.y() + 20, 222, Note), QString("%1 / %2").arg(v.word.typed.size()).arg(v.word.word.size()), UiInks::Soft, UiType::Note, UiPainter::Right);
+}
+
 void DrawNothing(UiPainter& ui, const SaveView& v, const QRect& r)
 {
     ui.card(r, 160, UiState::Locked);
@@ -196,7 +226,7 @@ void DrawNothing(UiPainter& ui, const SaveView& v, const QRect& r)
 
 void DrawMessage(UiPainter& ui, const SaveView& v, int high)
 {
-    if (v.asks) return BeforeGame::Say(ui, high, {QString("Delete save %1?").arg(v.picked + 1), "It’s kept as a backup file."});
+    if (v.asks) return BeforeGame::SayLines(ui, high, {SaveLook::Asks(v.word, v.picked + 1, UiInks::Soft, false), {{"It’s kept as a backup file.", UiInks::Soft}}});
     if (v.notice.isEmpty()) return BeforeGame::Say(ui, high, {v.saves[v.picked].saved ? "Continue this adventure?" : "Start a new adventure?"});
     std::vector<UiLine> lines;   // (it names the file, which the player may have called anything)
     for (const QString& line : ui.lines(v.notice, BeforeGame::Note(high).width() - 60, UiType::Note))
@@ -211,7 +241,7 @@ std::vector<Button> Buttons(const SaveView& v, int high)
     const QRect all = BeforeGame::Start(high);
     auto part = [&](int from, int wide) { return QRect(all.x() + from, all.y(), wide, all.height()); };
     const SaveView::Save& slot = v.saves[v.picked];
-    if (v.asks) return {{SaveNames::Keep, part(0, 540), "KEEP IT", v.onDelete ? UiState::Plain : UiState::Picked}, {SaveNames::DeleteYes, part(556, 540), "DELETE", v.onDelete ? UiState::WarnPicked : UiState::Warn}};
+    if (v.asks) return {{SaveNames::Keep, part(0, 540), "KEEP IT", v.onDelete ? UiState::Plain : UiState::Picked}, {SaveNames::DeleteYes, part(556, 540), "DELETE", !v.word.written() ? UiState::Locked : v.onDelete ? UiState::WarnPicked : UiState::Warn}};
     const char* play = slot.saved ? "PLAY" : "NEW GAME";
     if (!slot.file) return {{SaveNames::Play, all, play, UiState::Picked}};
     return {{SaveNames::Play, part(0, 784), play, UiState::Picked}, {SaveNames::Delete, part(800, 296), "DELETE", UiState::Warn}};
@@ -245,6 +275,15 @@ void PaintScrolled(QPainter& p, UiPage& page, const SaveView& v, const SaveLook:
 }
 }
 
+UiLine SaveLook::Asks(const DeleteWord& w, int n, UiInk ink, bool onKeys)
+{
+    if (w.written()) return {{QString(onKeys ? "Delete save %1? It’s kept as a backup file." : "Delete save %1?").arg(n), ink}};
+    if (w.wrong() && !onKeys) return {{w.isName ? "That isn’t this save’s name." : "That isn’t the word.", ink}};
+    return {{QString("To delete save %1, write “").arg(n), ink}, {w.word, ink, true}, {"”.", ink}};
+}
+
+void SaveLook::Dim(UiPage& page, qreal how) { page.back(qRgba(0, 0, 0, qRound(qAlpha(SaveColours::BehindKeys) * how))); }
+
 SaveLook::List::List(const UiPage& page)
 {
     const int all = Slots.height() / Step + 1, room = BeforeGame::Foot(page.high()) - Slots.y();
@@ -260,7 +299,7 @@ void SaveLook::Paint(QPainter& p, UiPage& page, const SaveView& v, const UiPromp
     const List list(page);
     const bool whole = list.rows >= all;   // every save shows
     PictureKey key("saves.page");
-    key << v.logo.cacheKey() << v.picked << v.badges << v.money << v.dex << v.last << v.settings << v.portrait.cacheKey() << v.whole << v.asks << v.onDelete << v.notice;
+    key << v.logo.cacheKey() << v.picked << v.badges << v.money << v.dex << v.last << v.settings << v.portrait.cacheKey() << v.whole << v.asks << v.onDelete << v.word.word << v.word.isName << v.word.typed << v.notice;
     for (const SaveView::Save& slot : v.saves) AddSave(key, slot);
     const bool saved = v.saves[v.picked].saved;
     page.piece(page.all(), key, [&](UiPainter& ui) {
@@ -270,9 +309,11 @@ void SaveLook::Paint(QPainter& p, UiPage& page, const SaveView& v, const UiPromp
         {
             DrawPicture(ui, v);
             DrawFacts(ui, v);
-            DrawParty(ui, v, PartyPlaces(high));
+            if (v.asks) DrawLowParty(ui, v.saves[v.picked].party);
+            else DrawParty(ui, v, PartyPlaces(high));
         }
         else DrawNothing(ui, v, NothingAt(high));
+        if (v.asks) DrawName(ui, v);
         DrawMessage(ui, v, high);
         for (const Button& b : Buttons(v, high)) ui.pill(b.at, b.words, b.state);
     });
