@@ -1,5 +1,5 @@
 /*
-    Duotone: the gadgets in the new look (MenuPalPadLook.h; Duotone docs/UI_LOOK_BUILD.md): their pages alone,
+    Duotone: the gadgets in the new look (MenuPalPadLook.h, MenuXtransceiverLook.h; Duotone docs/UI_LOOK_BUILD.md): their pages alone,
     without a game behind them:
       - what can be tapped has its place, inside the window at every size, none too near another for a finger;
       - what a paint keeps is within what a screen may;
@@ -22,6 +22,7 @@
 
 #include "MenuPalPadLook.h"
 #include "MenuPictures.h"
+#include "MenuXtransceiverLook.h"
 
 namespace
 {
@@ -191,6 +192,88 @@ void all()
     save("palpad-none", of(nobody()));
 }
 }
+// ---- the Xtransceiver ----------------------------------------------------------------------------
+namespace xtr
+{
+using namespace XtransceiverLook;
+
+View some()
+{
+    View v;
+    v.contacts = {"Professor Juniper", "Hugh", "Cheren", "Bianca", "Mom", "Yancy"};
+    v.picked = 0;
+    v.face = Face::Juniper;
+    v.name = v.contacts[0];
+    v.role = "The Pokémon Professor";
+    v.about = "Ask how one of your Pokémon evolves, or about your Pokédex.";
+    return v;
+}
+View bianca()
+{
+    View v = some();
+    v.picked = 3;
+    v.face = Face::Bianca;
+    v.name = v.contacts[3];
+    v.role = "The Professor's assistant";
+    v.about = "Ask how friendly your Pokémon are, and what held items do.";
+    return v;
+}
+View says(const char* words)
+{
+    View v = some();
+    v.says = words;
+    return v;
+}
+View nobody()
+{
+    View v;
+    v.says = "Nobody to call yet. People are added as you meet them in the story.";
+    return v;
+}
+View incoming()
+{
+    View v;
+    v.incoming = true;
+    return v;
+}
+Paints of(const View& v)
+{
+    return [v](UiPage& page) { Paint(page, art(), v, prompts({{{UiButton::A}, "CALL"}, {{UiButton::Y}, "THE GAME’S LIST"}, {{UiButton::B}, "BACK"}})); };
+}
+
+void all()
+{
+    const QStringList always{"xtr.video", "xtr.call", "xtr.game", "xtr.back"};
+    QStringList contacts;
+    for (int i = 0; i < 6; i++) contacts << QString("xtr.contact.%1").arg(i);
+    taps("xtransceiver", of(some()), always + contacts);
+    taps("xtransceiver, nobody", of(nobody()), always);
+    taps("xtransceiver, a call comes in", of(incoming()), {"xtr.answer"});
+    check(paint(of(incoming())).targets.rect("xtr.call").isEmpty(), "xtransceiver: an incoming call can only be answered");
+    check(paint(of(nobody())).targets.rect("xtr.contact.0").isEmpty(), "xtransceiver: nobody is nobody to tap");
+    kept("xtransceiver", of(some()));
+    kept("xtransceiver, a call comes in", of(incoming()));
+
+    const Drawn a = paint(of(some()));
+    const QRect message = changed(a.picture, paint(of(says("The call has ended."))).picture);
+    check(message.isNull() ? !art().whole() : QRect(944, 600, 912, 248).contains(message), "xtransceiver: a message changes the paper alone");
+    View other = some();
+    other.face = Face::Hugh;
+    const QRect face = changed(a.picture, paint(of(other)).picture);
+    check(face.isNull() ? !art().whole() : QRect(1092, 248, 552, 296).contains(face), "xtransceiver: another face changes the device's screen alone");
+
+    for (const Face f : {Face::None, Face::Juniper, Face::Hugh, Face::Cheren, Face::Bianca, Face::Mom, Face::Audio}) { other.face = f; paint(of(other)); }
+    paint(of(says("Video chat with other players used DS wireless and Nintendo WFC, which are gone. Co-op takes its place.")));
+    paint(of(says("The game didn't take that (reason 90).")));
+    View odd = some();
+    odd.contacts[1] = odd.name = QString("a very long name ").repeated(4);
+    paint(of(odd));
+    save("xtrans", of(some()));
+    save("xtrans-bianca", of(bianca()));
+    save("xtrans-none", of(nobody()));
+    save("xtrans-incoming", of(incoming()));
+}
+}
 }
 
 int main(int argc, char** argv)
@@ -198,6 +281,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     pal::all();
+    xtr::all();
     if (art().whole())
         for (const QJsonValue& m : art().report()["mistakes"].toArray()) check(false, "asked for as it can't be: " + m.toString().toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);

@@ -115,6 +115,8 @@ set(SOURCES_QT_SDL
     MenuGadgetsLook.cpp
     MenuXtransceiver.cpp
     MenuXtransceiverPaint.cpp
+    MenuXtransceiverPage.cpp
+    MenuXtransceiverLook.cpp
     MenuMedals.cpp
     MenuMedalsPaint.cpp
     MenuPC.cpp
@@ -761,8 +763,8 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-reportlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-reportlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
-    # ... and the gadgets: the Pal Pad (tests/MenuGadgetsLookTests.cpp; the same make target)
-    add_executable(duotone-gadgetslook-tests EXCLUDE_FROM_ALL tests/MenuGadgetsLookTests.cpp MenuGadgetsLook.cpp MenuPalPadLook.cpp UiPage.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
+    # ... and the gadgets: the Pal Pad, the Xtransceiver (tests/MenuGadgetsLookTests.cpp; the same make target)
+    add_executable(duotone-gadgetslook-tests EXCLUDE_FROM_ALL tests/MenuGadgetsLookTests.cpp MenuGadgetsLook.cpp MenuPalPadLook.cpp MenuXtransceiverLook.cpp UiPage.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp
                    PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-gadgetslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-gadgetslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
