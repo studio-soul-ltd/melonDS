@@ -3137,6 +3137,12 @@ TextUI::NamingShown TextUI::namingShown()
     return namingShownNoLock();
 }
 
+bool TextUI::sceneFades()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return fading;
+}
+
 void TextUI::setNamingPainter(NamingPainter painter)
 {
     std::lock_guard<std::mutex> lock(mutex);

@@ -103,6 +103,7 @@ public:
     struct NamingShown { bool up = false; QString question, name; int most = 0, species = 0, gender = -1; bool rival = false; };
     using NamingPainter = std::function<void(QPainter& p, int winW, int winH, const NamingShown& shown)>;
     NamingShown namingShown();
+    bool sceneFades();   // one scene is still becoming another (the text's own fades: PickFade)
     void setNamingPainter(NamingPainter painter);   // none: today's look
     // the event editor's "skip the introduction" (control port state): the boy / girl part
     // (choosing = waiting for Left / Right / A) and the name screen (whose name, typed so far)
