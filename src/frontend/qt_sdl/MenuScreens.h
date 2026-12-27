@@ -535,7 +535,7 @@ public:
     void press(int x, int y);
     void drag(int x, int y);
     void wheel(int steps);
-    bool animating() { return (shown() && screen->animating()) || std::abs(slideValue() - slideTo) > 0.001; }
+    bool animating() { return (shown() && screen->animating()) || slideOnTheWay(); }
     // One of our OWN pages (no screen of the game behind it, no mailbox: the route Pokedex, 40):
     // shown over the map like any screen (every button and touch is its own, so the player stands
     // still) until it closes itself (host.close()), closeLocal() or the map goes (a battle).
@@ -682,6 +682,7 @@ private:
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
     Menu* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
     qreal slideValue() const;
+    bool slideOnTheWay() const { return std::abs(slideValue() - slideTo) > 0.001; }
     void setSlide(float to);
     void updateSlide();
 public:
