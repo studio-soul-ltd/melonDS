@@ -121,6 +121,8 @@ public:
 
     // Duotone: full screen or a window. Every way in asks here or is the system's own; changeEvent hears of both
     void setFullScreen(bool on);
+    // A key a page over the window (the save screen, ...) leaves to it: the player's own DS buttons, Alt+Enter
+    bool takesKey(QKeyEvent* event) const;
     void toggleFullscreen() { setFullScreen(!isFullScreen()); }
 
     bool hasOpenGL() { return hasOGL; }

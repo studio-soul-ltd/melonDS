@@ -23,6 +23,7 @@
 #include "KyuremView.h"
 #include "IronSaveMusic.h"
 #include "EmuInstance.h"
+#include "Window.h"
 #include "PanelStyle.h"
 #include "GameData.h"
 #include "NewGameSetup.h"
@@ -586,7 +587,11 @@ void SaveSelect::gamepad()
 void SaveSelect::keyPressEvent(QKeyEvent* e)
 {
     if (picked) return;   // (the pick is running)
-    if (inst->playsButton(e)) { QWidget::keyPressEvent(e); return; }   // the player's own keys: gamepad(), by way of the window
+    if (auto* mw = qobject_cast<MainWindow*>(parentWidget()); mw && mw->takesKey(e))
+    {
+        QWidget::keyPressEvent(e);   // the player's own keys (gamepad(), by way of the window) and Alt+Enter
+        return;
+    }
     if (e->key() == Qt::Key_H) { toggleUi(); e->accept(); return; }   // H: hide / show the menus
     // the volume (also with the menus hidden): M = mute, - / + = quieter / louder, Left / Right too
     if (e->key() == Qt::Key_M)

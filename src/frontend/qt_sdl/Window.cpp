@@ -1135,8 +1135,10 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
     emuInstance->onKeyPress(event);
 }
 
+bool MainWindow::takesKey(QKeyEvent* event) const { return emuInstance->playsButton(event) || fullScreenKeys(event); }
+
 // Alt+Enter, as games on Windows and Linux have it, beside the player's own key (KeyBindings.h); not when
-// they gave Enter something else to do
+// they gave Enter another DS button than Start, or Alt+Enter itself a hotkey (one on Enter alone hears none with Alt)
 bool MainWindow::fullScreenKeys(QKeyEvent* event) const
 {
 #if defined(__APPLE__) || defined(__ANDROID__)
@@ -2534,26 +2536,28 @@ void MainWindow::changeEvent(QEvent* event)
         menuBar()->setFixedHeight(full ? 0 : menuBar()->sizeHint().height());   // (hide() would end its shortcuts)
     emuInstance->appShell.setFullScreen(full);
 #ifdef Q_OS_LINUX
-    if (full) sizeAsWindow = normalGeometry().size();   // (resizeEvent)
+    if (full && QGuiApplication::platformName().startsWith("wayland")) sizeAsWindow = normalGeometry().size();   // (resizeEvent)
 #endif
     if (!isFirst()) return;
     if (const auto keep = fullScreen->toSave())
     {
         globalCfg.SetBool("Duotone.FullScreen", *keep);
-        keepGeometry();   // (the next start's window, however this one ends)
+        if (full) keepGeometry();   // (to go back to, however the app ends. On the way back the size may still be the screen's)
         Config::Save();
     }
 }
 
 #ifdef Q_OS_LINUX
 // On Wayland, where Qt draws the window's frame itself, each way back from full screen took the frame off the
-// size once more. The size comes after the state, with the desktop's answer: its first one as a window
+// size once more. The size comes after the state, with the desktop's answer: its first one as a window.
+// Smaller by no more than that frame it is put right; any other size is the desktop's own wish
 void MainWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
     if (!sizeAsWindow || isFullScreen()) return;
     const QSize was = *std::exchange(sizeAsWindow, std::nullopt);
-    if (size() != was && size() == was.shrunkBy(windowHandle()->frameMargins()))
+    const QSize least = was.shrunkBy(windowHandle()->frameMargins());
+    if (size() != was && size().boundedTo(was) == size() && size().expandedTo(least) == size())
         QMetaObject::invokeMethod(this, [this, was] { resize(was); }, Qt::QueuedConnection);
 }
 #endif
