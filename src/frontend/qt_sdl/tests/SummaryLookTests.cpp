@@ -126,7 +126,7 @@ SummaryView affixes(int count, bool numbers = false)
     for (int i = 0; i < count; i++)
     {
         const bool prefix = i < (count + 1) / 2;
-        v.affixes.push_back({prefix, prefix ? "Lit by Victini" : "the Swift", prefix ? "rare" : "common", numbers ? most : plain, numbers ? split : QString(), plain, count > 2 ? most : QString(), count > 2 ? split : QString()});
+        v.affixes.push_back({prefix, prefix ? "Lit by Victini" : "the Swift", prefix ? "rare" : "common", numbers ? most : plain, numbers ? split : QString(), plain, numbers || count > 2 ? most : QString(), numbers || count > 2 ? split : QString()});
     }
     return v;
 }
@@ -252,7 +252,7 @@ void facts()
         {"the white box", [](SummaryView& v) { v.said = "Now pick where Ember goes."; }, true}, {"the button beside it", [](SummaryView& v) { v.change = false; }}, {"where it is in the PC", [](SummaryView& v) { v.place = "In the PC, place 4"; }},
     }, "Moves: ");
     differ(affixes(2), {
-        {"an affix", [](SummaryView& v) { v.affixes[0].name = "Lit by Victini II"; }, true}, {"how often it comes", [](SummaryView& v) { v.affixes[0].often = "common"; }, true}, {"what it does", [](SummaryView& v) { v.affixes[1].text = "Other words."; }, true}, {"where that comes from", [](SummaryView& v) { v.affixes[1].numbersSplit = v.affixes[1].split = "10% + 2% from Speed EVs"; }, true},
+        {"an affix", [](SummaryView& v) { v.affixes[0].name = "Lit by Victini II"; }, true}, {"how often it comes", [](SummaryView& v) { v.affixes[0].often = "common"; }, true}, {"what it does", [](SummaryView& v) { v.affixes[1].text = "Other words."; }, true}, {"where that comes from", [](SummaryView& v) { v.affixes[1].numbers = v.affixes[1].text; v.affixes[1].numbersSplit = v.affixes[1].split = "10% + 2% from Speed EVs"; }, true},
         {"that it stands behind", [](SummaryView& v) { v.affixes[0].prefix = false; }, true}, {"one fewer", [](SummaryView& v) { v.affixes.pop_back(); }}, {"how to see the numbers", [](SummaryView& v) { v.foot = "Hold an affix: numbers"; }, true},
     }, "Affixes: ");
     check(!changed(paint(moves()).picture, paint(moves(), {1920, 1080}, true).picture).isNull(), "Rosa's plate is hers");

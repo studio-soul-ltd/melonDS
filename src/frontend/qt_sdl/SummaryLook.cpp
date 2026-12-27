@@ -114,8 +114,9 @@ void DrawStats(UiPainter& ui, const SummaryView& v)
         const int line = health || raised ? y + 4 : y + (StatHigh - Line) / 2 + 2;
         ui.text(QRect(column + 16, line, 166, Line), s.value, raised ? UiInks::Red : UiInks::Soft, UiType::Note, UiPainter::Centre);
         if (health) HpBar(ui, QPoint(column + 28, y + 36), 140, v.hp, v.maxHp);
-        EvBar(ui, QRect(column + 196, line + 8, 124, 16), s.evs, s.evs, 252);
-        ui.text(QRect(right - 72, line, 56, Line), QString::number(s.evs), UiInks::Soft, UiType::Note, UiPainter::Right);
+        const int evs = raised ? line : y + (StatHigh - Line) / 2 + 2;
+        EvBar(ui, QRect(column + 196, evs + 8, 124, 16), s.evs, s.evs, 252);
+        ui.text(QRect(right - 72, evs, 56, Line), QString::number(s.evs), UiInks::Soft, UiType::Note, UiPainter::Right);
         if (raised) Fitting(ui, QRect(column + 20, y + high - Line - 4, right - column - 36, Line), UiLine{{s.why, UiInks::Red}});
         y += high;
         ValueLine(ui, StatsAt, Labels, y - 2);
