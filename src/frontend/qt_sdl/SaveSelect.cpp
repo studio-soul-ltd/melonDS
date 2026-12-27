@@ -308,7 +308,8 @@ SaveSelect::SaveSelect(EmuInstance* inst, const QString& romPath, QWidget* paren
             askDelete();
             repaint();
             snap().save(shot + "-delete.png");
-            confirming = false;
+            keepSave();
+            keys.close();   // (a phone's, which the question brought in the new look)
             uiHidden = true; uiAlpha = 0.f;   // ...and with the menus hidden (the hide button)
             if (volume) volume->update();
             repaint();
