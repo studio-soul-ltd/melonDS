@@ -44,6 +44,7 @@
 #include <mutex>
 #include <vector>
 
+#include "TimeStretch.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -66,7 +67,10 @@ public:
     // emulator thread, once per emulated frame while active: the frame's whole mix (stereo s16,
     // interleaved; rate() / 60 frames, the fraction carried) into `out`, which is replaced. The
     // same block is queued for the speakers. Not active: `out` emptied, nothing read.
-    void frame(melonDS::NDS* nds, IronMusic& music, std::vector<melonDS::s16>& out);
+    // speed: how many of the game's frames go by in one of the video's (as_seen: 4 = a player at
+    // 4x). The block is that much shorter: the DS's sound faster at its own pitch, as the speakers
+    // play it in fast forward (TimeStretch.h), our music and effects at their normal speed.
+    void frame(melonDS::NDS* nds, IronMusic& music, std::vector<melonDS::s16>& out, double speed = 1);
 
     // audio callback: `frames` stereo frames of the queued blocks into `out` (silence where the
     // queue ran dry); how many were real
@@ -84,10 +88,14 @@ public:
     static constexpr double ClockRate = 60.0;
 
 private:
+    void takeQueued(int n, std::vector<melonDS::s16>& out);   // n frames of the SPU's queue
+
     std::atomic<bool> on{false};
     int outRate = 48000;
     double perFrame = 800.0;     // stereo frames of sound per emulated frame (rate / 60)
     double carry = 0;            // the fraction of a sample carried to the next frame
+    TimeStretch faster;          // the DS's sound while the speed is more than 1
+    bool fast = false;           // ... as the last frame was
     double oldSkew = 1.0;        // the SPU's skew before start (stop puts it back)
     bool withMusic = true;       // start's music: IronMusic's songs in the mix
     // the SPU's samples not yet given out. It starts with Reserve frames of silence (1.3 ms), so a

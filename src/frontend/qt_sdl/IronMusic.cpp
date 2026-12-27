@@ -307,7 +307,7 @@ bool IronMusic::playCry(NDS* nds, int species, bool overMusic)
     else return false;
     if (c.pcm.empty()) return false;
     std::lock_guard<std::mutex> g(lock);
-    cries.clear();   // (one at a time: a new press cuts the last one off)
+    for (Cry& last : cries) last.leaving = true;   // (one at a time: a new one takes over from the last)
     cries.push_back(std::move(c));
     return true;
 }
@@ -394,6 +394,7 @@ float IronMusic::Ramp::next(int outRate)
 // A cry over the music (playCry `overMusic`): the cry's full scale, the music's gain under it, and how long
 // the music takes to step back or return, seconds. Battle music peaks near 0.77 of full scale: 0.52 + 0.39.
 static constexpr float CryOverMusic = 17000.f, MusicUnderCry = 0.5f, UnderCryEase = 0.06f;
+static constexpr float CryLeaves = 0.05f;   // seconds: a cry cut off by the next one fades out, or it clicks
 
 void IronMusic::mix(s16* out, int frames, int outRate, int volume256, bool muted, int fxVolume256)
 {
@@ -433,11 +434,12 @@ void IronMusic::mix(s16* out, int frames, int outRate, int volume256, bool muted
         const double step = double(c.rate) / std::max(1, outRate);
         for (int i = 0; i < frames && c.pos < c.pcm.size(); i++, c.pos += step)
         {
+            if (c.leaving && (c.gain -= 1 / (CryLeaves * outRate)) <= 0) { c.pos = double(c.pcm.size()); break; }
             if (muted) continue;
             const size_t k = size_t(c.pos);
             const float fr = float(c.pos - k);
             const float v = c.pcm[k] * (1 - fr) + (k + 1 < c.pcm.size() ? c.pcm[k + 1] : 0.f) * fr;
-            const s32 add = s32(v * (c.overMusic ? CryOverMusic : 26000.f)) * fxVolume256 >> 8;
+            const s32 add = s32(v * c.gain * (c.overMusic ? CryOverMusic : 26000.f)) * fxVolume256 >> 8;
             out[i * 2] = (s16)std::clamp(out[i * 2] + add, -32768, 32767);
             out[i * 2 + 1] = (s16)std::clamp(out[i * 2 + 1] + add, -32768, 32767);
         }

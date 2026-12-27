@@ -6,6 +6,9 @@
       - a Pokemon shows one aura, its strongest affix's (the engine says the order). Ours has it from its
         entrance on; a foe's only once that affix has acted, for until then the player doesn't know it.
       - a Pokemon with a rarity makes its entrance as it comes out: of its ball, or as a wild one is named.
+      - in fast forward they keep to the battle: they run by the game's own frames, so a cut-in is over
+        when it would be at normal speed. Where that is too short to read (Readable), the small tab comes
+        instead, without a cry, for long enough to read; the cut-in is kept for the next time.
 
     Pure: what the game shows comes in each frame (Frame), told by the battle panel and BattleSprites.
     Emulator thread, but for banner() (the painting thread, under the shell's lock like frame()).
@@ -41,6 +44,7 @@ public:
     struct Frame
     {
         double now = 0;             // seconds, the overlay clock's
+        bool fast = false;          // fast forward is on: this frame is 1/60 s of the battle, however short it was
         bool battle = false;        // a battle is loaded
         bool on = true;             // Settings, Video "Battle effects"
         bool named = false;         // the message naming a wild Pokemon is up ("... appeared!")
@@ -60,10 +64,14 @@ public:
     static constexpr double BannerTime = 1.7;
     static constexpr double CryAt = 0.25;           // when the legendary cries
     static constexpr double CutInAway = 1.45;       // when the cut-in leaves, and the Pokemon itself lights up
+    static constexpr double Readable = 2.4;         // times normal speed: any faster and nobody can read a cut-in
+    static constexpr double TabPace = 2;            // a tab never runs faster than this: 0.85 s to read it
+    static constexpr double TabRead = 0.8;          // ... and may leave from here on (0.4 s) when it is in the way
+    static constexpr double TabAway = 0.2;          // how long it takes to leave
 
     int takeCry();              // the legendary affix whose cry is due now (0: none), once
     int takeEntrance();         // the tier whose entrance has just begun (0: none), once
-    // For tests: `places` (who shows what now), `banner` (if one is up), and since the battle began every
+    // For tests: `pace`, `places` (who shows what now), `banner` (if one is up), and since the battle began every
     // one of `entrances` {position, mon, ours, tier} and `banners` {affix, mon, ours, first, says}.
     QJsonObject state() const;
 
@@ -78,6 +86,8 @@ private:
         int acted = 0;                  // the last one, and when
         double actedAt = -1e9;
     };
+    void tick(const Frame& f);
+    bool readable() const { return pace <= Readable; }
     void arrive(const Frame& f);
     void comesOut(const Place& place, bool entering);
     void nextBanner();
@@ -85,13 +95,15 @@ private:
     double entranceEnd(int mon, const Known& k) const;
 
     Frame last;
+    double clock = 0;                           // seconds of the battle so far: every time below is on it
+    double pace = 1;                            // how many times normal speed the battle runs, about now
+    double gameTime = 0, realTime = 0;          // ... worked out from these: both sides of the last moments
     std::map<int, Known> known;                 // by the Pokemon's ID
     std::map<int, Place> standing;              // by position
     std::set<std::pair<bool, int>> seen;        // (ours, affix): its cut-in was shown
     struct Waiting { Act act; double at = 0; int there = 0; };     // there: the Pokemon facing it then
     std::deque<Waiting> queue;
     std::optional<Banner> up;
-    double upAt = 0;
     int cry = 0, entrance = 0;
     QJsonArray entrances, banners;              // what this battle has had so far (tests)
 };

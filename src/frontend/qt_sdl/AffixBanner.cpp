@@ -86,6 +86,7 @@ void AffixBanner::frame(const AppFrame& f)
 {
     AffixStage::Frame next = battle.stageFrame();
     next.now = host.clock().nowMs() / 1000.0;
+    next.fast = f.inst && f.inst->ironFastForward;
     shows.frame(next);
     if (const int tier = shows.takeEntrance()) battle.playEntrance(f.nds, tier);
     if (const auto b = now())
@@ -201,7 +202,7 @@ void AffixBanner::paintTab(QPainter& p, const AffixStage::Banner& b, const Affix
     const QString words = affix ? affix->name : QString();
     const qreal d = PanelStyle::DeviceScale(p), size = std::max<qreal>(27, PanelStyle::MinTextPx(9) / p.worldTransform().m22());
     const qreal wide = std::round(QFontMetricsF(PanelStyle::DeviceGameFont(p, size, d)).horizontalAdvance(words) / d) + TabRoom + 62;
-    const double t = b.since, out = EaseOut(t / 0.2) - EaseOut((t - AffixStage::BannerTime + 0.2) / 0.2);
+    const double t = b.since, out = EaseOut(t / 0.2) - EaseOut((t - AffixStage::BannerTime + AffixStage::TabAway) / AffixStage::TabAway);
     const int dir = b.ours ? 1 : -1;
     p.translate(-dir * wide * (1 - out), 0);
 

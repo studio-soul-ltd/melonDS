@@ -149,6 +149,7 @@ set(SOURCES_QT_SDL
     FieldPopups.cpp
     IronMusic.cpp
     RecorderSound.cpp
+    TimeStretch.cpp
     IronSaveMusic.cpp
     IronFx.cpp
     IronLeave.cpp

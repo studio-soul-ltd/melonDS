@@ -32,6 +32,7 @@
 #include "AppShell.h"
 #include "IronMusic.h"
 #include "RecorderSound.h"
+#include "TimeStretch.h"
 #include "Window.h"
 #include "Config.h"
 #include "KeyBindings.h"
@@ -313,8 +314,8 @@ private:
     void setupMicInputData();
 
     int audioGetNumSamplesOut(int outlen);
-    // Duotone: fast forward plays faster at the normal pitch (time-stretched, see
-    // EmuInstanceAudio.cpp). The emulator thread collects everything the SPU makes each frame
+    // Duotone: fast forward plays faster at the normal pitch (time-stretched:
+    // TimeStretch.h). The emulator thread collects everything the SPU makes each frame
     // (its own buffer is too small for fast forward and drops sound); the audio callback
     // stretches it.
 public:
@@ -322,17 +323,9 @@ public:
     void audioWithoutDevice();                    // emulator thread, every frame: with no sound device, the frame's sound is dropped
     QJsonObject audioState();                     // tests: is there a device, and how much sound waits to be played
 private:
-    void audioFFStretch(melonDS::s16* out, int frames);   // audio callback
     void audioFFReset();
-    std::mutex ffLock;
-    std::vector<float> ffIn;                      // stereo, interleaved, not yet played
-    std::vector<float> ffTail;                    // overlap carried to the next piece
-    std::vector<melonDS::s16> ffOut;              // stretched, waiting for the callback
-    double ffBase = 0;                            // where the next piece should start in ffIn
-    long ffPrev = -1;                             // where the previous piece started
-    double ffRate = 1.0;                          // input frames per output frame (smoothed)
-    long ffCollected = 0, ffPlayed = 0;           // frames since the last rate estimate
-    bool ffActive = false;
+    TimeStretch ffStretch;                        // fast forward's sound, from audioFFCollect to the audio callback
+    std::atomic<bool> ffActive{false};
     static void audioCallback(void* data, Uint8* stream, int len);
 
     int micGetNumSamplesIn(int inlen);

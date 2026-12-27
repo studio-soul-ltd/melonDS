@@ -116,7 +116,7 @@ private:
     std::mutex lock;                              // instances: emulator thread vs audio thread
     std::map<int, std::unique_ptr<Instance>> instances;   // by game player number
     std::atomic<int> rate{0};                     // the output's rate (mix writes it, the loaders read it)
-    struct Cry { std::vector<float> pcm; int rate = 0; double pos = 0; bool overMusic = false; };
+    struct Cry { std::vector<float> pcm; int rate = 0; double pos = 0; bool overMusic = false; bool leaving = false; float gain = 1; };
     std::vector<Cry> cries;                       // playing (under `lock`)
     float underCry = 1;                           // the music's gain under them (`overMusic`), eased (under `lock`)
     struct Se { std::unique_ptr<SDAT> sdat; std::unique_ptr<Player> player; float gain = 1; double secs = 0; };

@@ -4,6 +4,7 @@
 
     GPL-3.0, like melonDS.
 */
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -176,6 +177,110 @@ void OneAtATime()
     Check(!b.banner(), "a small tab that waited too long is let go of");
 }
 
+// Fast forward: every frame is 1/60 s of the battle, and 1/60/speed s of the player's time.
+struct Fast : Battle
+{
+    double speed;
+    explicit Fast(double times) : speed(times)
+    {
+        comeOut();
+        stage.takeEntrance();
+        f.fast = true;
+        frames(120);        // (it sees how fast it goes)
+    }
+    void frame() { step(1.0 / 60 / speed); }
+    void frames(int n) { while (n--) frame(); }
+    // how many frames of the battle until the banner has gone
+    int untilGone()
+    {
+        int n = 0;
+        while (banner() && n < 2000) { frame(); n++; }
+        return n;
+    }
+    void acts(int mon, int affix, bool ours) { f.acts.push_back({mon, affix, ours}); frame(); }
+};
+
+void FastForward()
+{
+    for (const double speed : {1.0, 1.3, 2.0})
+    {
+        Fast b(speed);
+        b.acts(6, Dialga, false);
+        Check(b.banner() && b.banner()->first, "up to 2x: the cut-in");
+        const int frames = b.untilGone();
+        Check(std::abs(frames - AffixStage::BannerTime * 60) <= 2, "... over as early in the battle as at normal speed");
+        Check(b.stage.takeCry() == 0, "... a cry nobody took is not left for later");
+    }
+    for (const double speed : {3.0, 4.0, 8.0, 16.0})
+    {
+        Fast b(speed);
+        b.acts(6, Dialga, false);
+        Check(b.banner() && !b.banner()->first && b.banner()->affix == Dialga, "3x and faster: the small tab the first time too");
+        const double seconds = b.untilGone() / 60.0 / speed;
+        Check(seconds > 0.8 && seconds < 0.9, "... long enough to read");
+        Check(b.stage.takeCry() == 0, "... without a cry");
+        Check(b.stage.at(5).affix == Dialga, "... and the foe's aura is told");
+        b.f.fast = false;
+        b.step();
+        b.act(6, Dialga, false);
+        Check(b.banner() && b.banner()->first, "back at normal speed: the cut-in it still has");
+
+        Fast many(speed);
+        many.f.acts = {{0, Hooh, true}, {0, Dialga, true}, {6, Palkia, false}, {6, Dialga, false}, {0, Hooh, true}, {6, Palkia, false}};
+        many.frame();
+        double all = 0, shortest = 9;
+        int shown = 0;
+        while (many.banner())
+        {
+            const auto at = *many.banner();
+            double t = 0;
+            while (many.banner() && many.banner()->affix == at.affix && many.banner()->ours == at.ours && t < 9) { many.frame(); t += 1.0 / 60 / speed; }
+            all += t;
+            shortest = std::min(shortest, t);
+            shown++;
+        }
+        Check(shown >= 1 && all < 2 && shortest > 0.4, "six at once: each one shown can be read, and no pile is left");
+        Check(many.stage.state()["waiting"].toInt() == 0, "... nothing waits");
+
+        Fast menu(speed);
+        menu.acts(6, Dialga, false);
+        menu.f.asked = true;
+        const double over = menu.untilGone() / 60.0 / speed;
+        Check(over > 0.4 && over < 0.65, "the player is asked what to do: the tab leaves as soon as it was read");
+    }
+}
+
+void SwitchedOnTheWay()
+{
+    Battle b;
+    b.comeOut();
+    b.stage.takeEntrance();
+    b.act(6, Dialga, false);
+    b.step(0.1);
+    b.f.fast = true;
+    int frames = 0, cries = 0;
+    while (b.banner() && frames < 2000) { b.step(1.0 / 60 / 8); frames++; cries += b.stage.takeCry() != 0; }
+    Check(std::abs(frames - (AffixStage::BannerTime - 0.1) * 60) <= 2, "fast forward on in the middle of a cut-in: it goes with the battle");
+    Check(cries <= 1, "... at most its one cry");
+
+    Fast back(4);
+    back.f.acts = {{6, Dialga, false}, {0, Hooh, true}};
+    back.frames(12);
+    Check(back.banner() && !back.banner()->first, "a tab at 4x");
+    back.f.fast = false;
+    double last = back.banner()->since;
+    bool forward = true;
+    for (int i = 0; i < 200 && back.banner() && back.banner()->affix == Dialga; i++)
+    {
+        back.step();
+        if (!back.banner() || back.banner()->affix != Dialga) break;
+        forward = forward && back.banner()->since >= last;
+        last = back.banner()->since;
+    }
+    Check(forward, "... fast forward off: it goes on from there, never back");
+    Check(back.banner() && back.banner()->affix == Hooh && back.banner()->first, "... and the next one, not old yet, is a cut-in again");
+}
+
 void Off()
 {
     Battle b;
@@ -205,6 +310,8 @@ int main()
     Wild();
     Banners();
     OneAtATime();
+    FastForward();
+    SwitchedOnTheWay();
     Off();
     std::printf("%d failed\n", failed);
     return failed;
