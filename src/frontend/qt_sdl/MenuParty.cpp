@@ -362,7 +362,7 @@ void MenuParty::press(MenuHost& h, QPointF at)
 {
     targets.press(at);
     if (evScrolls() && evView.contains(at)) evScroll.press(at, NowMs(h));
-    if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw();
+    if (modal == GivePick && giveScroll.press(at, lastHits.giveArea, lastHits.giveBar)) h.redraw();
     letGoAffixes(true);
     onAffixes = lastHits.affixCard.contains(at);
     if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
@@ -605,7 +605,7 @@ QJsonObject MenuParty::state() const
                        {"texts", int(db.text.size())}, {"player", data.player},
                        {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
                        {"tier_rect", RectJson(lastHits.tier)}, {"affix_card", affixCardJson()},
-                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"give_scroller", giveScroll.json()}, {"give_more", giveMore.state()}, {"held", targets.pressed()}, {"back", RectJson(inLook() ? targets.rect("party.back") : QRectF())},
+                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"give_scroller", giveScroll.json()}, {"give_more", giveMore.state()}, {"give_bar", RectJson(lastHits.giveBar)}, {"held", targets.pressed()}, {"back", RectJson(inLook() ? targets.rect("party.back") : QRectF())},
                        {"affix_help", anyAffixes() ? AffixLines::HelpFor(affixKey, "a Pokémon", "affixes").full() : QString()}};
 }
 
@@ -1316,7 +1316,9 @@ void MenuParty::keepPlaces(const UiPage& page, const PartyView& v)
     if (v.give.open)
     {
         hits.modalBox = targets.rect("party.give.window");
-        hits.giveArea = page.toWindow(PartyLook::GivePlaces(page, v.give.all).list);
+        const PartyLook::GivePlaces places(page, v.give.all);
+        hits.giveArea = page.toWindow(places.list);
+        if (!places.barFelt.isEmpty()) hits.giveBar = page.toWindow(places.barFelt);
         for (const PartyView::Give::Item& item : v.give.items)
             if (const QRectF r = targets.rect(item.target); !r.isEmpty()) hits.modal.push_back({item.target.mid(int(qstrlen("party.give."))), r});
         hits.modal.push_back({"cancel", targets.rect("party.give.back")});

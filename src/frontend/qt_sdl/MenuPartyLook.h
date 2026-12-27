@@ -80,7 +80,7 @@ struct GivePlaces
 {
     GivePlaces(const UiPage& page, int all);
     QRect panel, list, name, back;         // list: where a finger pulls it
-    QRect bar;                             // a computer's, when there is more
+    QRect bar, barFelt;                    // a computer's, when there is more, and where it is taken hold of
     QRect scroll;                          // a phone's: the list and its sign (UiScroll), which is the screen's
 };
 bool Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger);   // whether all of it has room on the page

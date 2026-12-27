@@ -511,7 +511,9 @@ PartyLook::GivePlaces::GivePlaces(const UiPage& page, int all)
     list = QRect(panel.topLeft() + QPoint(38, 90), seen);
     name = QRect(panel.x() + 38, foot + 310, 510, Line);
     back = QRect(panel.x() + 566, foot + 386, 296, 76);
-    if (all > GiveRows) bar = QRect(panel.x() + 872, list.y(), 12, list.height());
+    if (all <= GiveRows) return;
+    bar = QRect(panel.x() + 872, list.y(), 12, list.height());
+    barFelt = bar.adjusted(-6, -10, 16, 10);   // (as far as the list on its left, and the panel's edge)
 }
 
 bool PartyLook::Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger)

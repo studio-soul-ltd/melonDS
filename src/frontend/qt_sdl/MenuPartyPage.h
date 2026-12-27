@@ -129,6 +129,7 @@ private:
     struct Hits
     {
         QRectF close, panel, modalBox, giveArea, tier, usedOk;
+        QRectF giveBar;                      // the new look's, on a computer
         QRectF affixCard;                    // over what is under it: a touch on it is its own
         std::vector<QRectF> affixPlaces;     // ... each affix on it
         std::vector<std::pair<int, QRectF>> cards;
