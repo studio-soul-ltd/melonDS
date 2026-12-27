@@ -36,6 +36,11 @@
 
 namespace PcPage
 {
+// Rename's keyboard, row by row (its keys' ids: 300 + row * 10 + key)
+inline const QString KeyRows[4] = {"1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM .'"};
+// a box's name, at most (the game's)
+inline constexpr int BoxNameMax = 8;
+
 class DetailsWindow : public PcWindow
 {
 public:

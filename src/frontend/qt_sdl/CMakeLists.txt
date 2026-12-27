@@ -123,6 +123,7 @@ set(SOURCES_QT_SDL
     MenuPCStore.cpp
     MenuPCSteps.cpp
     MenuPCWindows.cpp
+    MenuPCWindowsPaint.cpp
     MenuPCWindowStack.cpp
     MenuPCIsland.cpp
     MenuPCIslandDrop.cpp
