@@ -120,6 +120,7 @@ void Save(Config::Table& cfg, const Settings& s)
 }
 
 bool WantsGameSpeed(int instance) { return g_inst[instance & 7].slow; }
+uint32_t HeldDirection(int instance) { return DirBit(g_inst[instance & 7].in.dir); }
 
 void Frame(int instance, NDS* nds, uint32_t& mask, const FrameIn& f)
 {

@@ -29,15 +29,24 @@
 #include <QFile>
 #include <QImage>
 #include <QJsonArray>
+#include <QLocale>
 #include <QPainterPath>
 #include <map>
 
+#include "AppScreen.h"
+#include "DeviceFacts.h"
 #include "MenuDebugCorner.h"
+#include "MenuGadgets.h"
 #include "MenuIcons.h"
+#include "MenuXMenuLook.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
 #include "GameData.h"
+#include "RouteDex.h"
+#include "SaveAge.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -49,6 +58,7 @@ bool MenuOptionsWanted();   // MenuOptions.cpp
 bool MenuPokedexWanted();   // MenuPokedex.cpp
 void MenuPokedexSetWanted(bool on);
 int MenuPokedexSpecies(melonDS::NDS* nds);
+bool MenuPokedexCounts(MenuHost& host, melonDS::NDS* nds, int& seen, int& caught);
 void MenuBagSetWanted(bool on);
 bool MenuPartyWanted();   // MenuParty.cpp
 void MenuPartySetWanted(bool on);
@@ -72,6 +82,8 @@ struct DuoRow { const char* key; const char* label; int page; };
 const DuoRow DuoRows[] = {{"route_dex", "Route Pokédex", ShellPage::RouteDex}, {"stat_training", "Stat training", ShellPage::StatTraining},
                           {"coop", "Co-op", ShellPage::Coop}, {"settings", "Settings", ShellPage::Settings}};
 const int DuoCount = 4;
+// which of them are shown: all four, or in the new look (MenuXMenuLook.h) two, Routes and Co-op
+const std::vector<int> TodayRows = {0, 1, 2, 3}, NewLookRows = {0, 2};
 const char* const DuoShort[DuoCount] = {"Routes", "Training", "Co-op", "Settings"};   // (the slim list's small tiles)
 }
 
@@ -81,6 +93,7 @@ public:
     bool read(const MenuReader& r) override
     {
         Data d;
+        look = UiLook::For(UiLook::Screen::XMenu, TouchControls::PhoneLayout());
         dexSpecies = MenuPokedexSpecies(r.nds);   // (the ROM's Pokedex lists, read once per ROM)
         const int count = r.d8(XMenuData::OffCount);
         for (int i = 0; i < 7; i++)
@@ -105,7 +118,7 @@ public:
             for (const DuoMon& g : GameData::Party(r.nds, party))
             {
                 Mon m;
-                if (g.species) { m.species = g.egg ? 0 : g.species; m.egg = g.egg; m.hp = g.hp; m.maxHp = g.stats[0]; }
+                if (g.species) { m.species = g.species; m.egg = g.egg; m.hp = g.hp; m.maxHp = g.stats[0]; }
                 d.party.push_back(m);
             }
         }
@@ -114,7 +127,32 @@ public:
         if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
             if (cart->GetROM() != gameIcons.rom || d.rosa != gameIcons.rosa)
                 MenuIcons::LoadGame(cart->GetROM(), cart->GetROMLength(), d.rosa, gameIcons);
+        nds = r.nds;
         return true;
+    }
+
+    // the new look's facts that change by themselves: the device's clock and battery, the room, the
+    // last save, the Pokedex's counts (read when the menu opens, then once a second)
+    void tick(MenuHost& host) override
+    {
+        debug.arrived(host.listSlide() >= 1 - 0.001);   // (the menus stop sliding within 0.001: MenuScreens' animating)
+        if (!look) return;
+        Facts f = facts;
+        if (factsAge++ % 60 == 0)
+        {
+            const DeviceFacts::Battery b = DeviceFacts::ReadBattery();
+            f.battery = b.percent;
+            f.batteryLow = b.low();
+            const SaveAge::Saved saved = saveAge.of(host.savePath());
+            f.savedMinutes = saved.game ? saved.minutes : -1;
+            if (!MenuPokedexCounts(host, nds, f.seen, f.caught)) f.seen = f.caught = -1;
+        }
+        f.clock = DeviceFacts::Clock();
+        const MenuGadgets::CoopFacts coop = MenuGadgets::Coop();
+        f.coop = coop.phase == 2 && !coop.reconnecting;
+        if (f == facts) return;
+        facts = f;
+        host.redraw();
     }
 
     void opened() override
@@ -124,6 +162,7 @@ public:
         for (size_t i = 0; i < data.entries.size(); i++)
             if (data.entries[i].slot == data.gameCursor) focus = int(i);
         padShown = false;
+        factsAge = 0;
         message.clear();
         bagAsked = nullptr;
         optionsAsked = nullptr;
@@ -145,7 +184,9 @@ public:
         if (p.b || p.x || p.start) { host.close(); return; }
         if (p.dx || p.dy)
         {
-            if (!padShown) { padShown = true; host.redraw(); return; }   // the first press only shows the ring
+            // the first press only shows the ring (the new look has none: its picked row always shows)
+            if (!padShown && !look) { padShown = true; host.redraw(); return; }
+            padShown = true;
             move(p.dx, p.dy, n);
             host.redraw();
         }
@@ -154,6 +195,7 @@ public:
 
     void paint(QPainter& p, const Canvas& cPage, MenuHost& host, bool keep) override
     {
+        if (look) { paintLook(p, cPage, host, keep); return; }
         const Canvas c = XMenuCanvas(cPage);   // (the list keeps to the window's right edge)
         // Concept C (the lead's choice 2026-12-03, build/mockups/D/C-beside-player.html): a slim list
         // on the right, sliding in (host.listSlide()); the camera pans so the player stands in the
@@ -200,7 +242,7 @@ public:
             p.setBrush(t.surfaceBand);
             p.setPen(QPen(m.hp == 0 && !m.egg ? t.frame : ring, std::max<qreal>(1, c.u(2))));
             p.drawEllipse(ctr, r - c.u(1), r - c.u(1));
-            drawIcon(p, host, m.species, ctr, r * 2.1);
+            drawIcon(p, host, m.egg ? 0 : m.species, ctr, r * 2.1);
         }
         // the game's entries, one column in the game's order
         std::vector<QRectF> rects(data.entries.size());
@@ -276,21 +318,16 @@ public:
         debug.paint(p, c, t, slide, keep);   // (over the map at the top left, in front of the list)
     }
 
+    void press(MenuHost&, QPointF at) override { targets.press(at); }
+    void drag(MenuHost&, QPointF, QPointF to) override { targets.drag(to); }
+    void lost(MenuHost&) override { targets.lost(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override
     {
-        if (debug.lift(host, from, to)) return;   // (its button, and every tap while its menu is open)
-        // a tap = pressed and lifted on the same thing; outside the panel = close
-        auto hit = [&](QPointF pt) -> int {
-            for (size_t i = 0; i < entryRects.size(); i++) if (entryRects[i].contains(pt)) return int(i);
-            for (int i = 0; i < DuoCount; i++) if (duoRects[i].contains(pt)) return int(data.entries.size()) + i;
-            if (closeRect.contains(pt)) return -2;
-            if (!panelRect.isEmpty() && !panelRect.contains(pt)) return -3;
-            return -1;
-        };
-        const int a = hit(from), b = hit(to);
-        if (a != b) return;
-        if (a == -2 || a == -3) { host.close(); return; }
-        if (a >= 0) { padShown = false; focus = a; activate(host, a); }
+        const QString tapped = look ? tappedInLook(from, to) : tappedToday(from, to);
+        if (tapped.isEmpty() || debug.tap(host, tapped)) return;   // (its button, and every tap while its menu is open)
+        if (tapped == Beside || tapped == "xmenu.close") { host.close(); return; }
+        for (int i = 0; i < count(); i++)
+            if (tapped == nameOf(i)) { padShown = false; focus = i; activate(host, i); return; }
     }
 
     bool key(MenuHost& host, int qtKey, const QString&) override
@@ -312,9 +349,10 @@ public:
     {
         // our Bag isn't possible here (a place with its own Bag rules, an older game module): the game's own
         if (bagAsked) { MenuHost* h = bagAsked; bagAsked = nullptr; bagRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemBag)); return; }
-        // our Options isn't possible (an older game module): the game's own Options, or the old Settings page
+        // our Options isn't possible (an older game module): the game's own Options, or the old Settings page (the new look's one
+        // row for both: that page, or Duotone's settings couldn't be reached)
         if (optionsAsked) { MenuHost* h = optionsAsked; optionsAsked = nullptr; optionsRefused = true;
-                            if (optionsFromSettings) { h->openDuotonePage(ShellPage::Settings); h->close(); }
+                            if (optionsFromSettings || look) { h->openDuotonePage(ShellPage::Settings); h->close(); }
                             else { h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemOptions)); }
                             return; }
         if (partyAsked) { MenuHost* h = partyAsked; partyAsked = nullptr; partyRefused = true; h->showGameScreen(); h->answer(IronMailbox::Menu::CmdChoose, u32(ItemPokemon)); return; }
@@ -340,19 +378,19 @@ public:
         {
             const Entry& e = data.entries[i];
             QJsonObject o{{"item", e.item}, {"key", ItemKey(e.item)}, {"label", label(e.item)}, {"slot", e.slot}, {"kind", e.kind}};
-            if (i < entryRects.size()) o["rect"] = rectJson(entryRects[i]);
+            o["rect"] = rectJson(placeOf(int(i)));
             entries.append(o);
         }
-        QJsonArray duo;
-        for (int i = 0; i < DuoCount; i++) duo.append(QJsonObject{{"key", DuoRows[i].key}, {"rect", rectJson(duoRects[i])}});
+        QJsonArray duoRows;
+        for (size_t i = 0; i < duo().size(); i++) duoRows.append(QJsonObject{{"key", DuoRows[duo()[i]].key}, {"rect", rectJson(placeOf(int(data.entries.size() + i)))}});
         QJsonArray party;
-        for (const Mon& m : data.party) party.append(QJsonObject{{"species", m.species}, {"hp", m.hp}, {"max_hp", m.maxHp}, {"egg", m.egg}});
-        return QJsonObject{{"entries", entries}, {"duotone", duo}, {"focus", focus}, {"pad_shown", padShown},
+        for (const Mon& m : data.party) party.append(QJsonObject{{"species", m.egg ? 0 : m.species}, {"hp", m.hp}, {"max_hp", m.maxHp}, {"egg", m.egg}});
+        return QJsonObject{{"entries", entries}, {"duotone", duoRows}, {"focus", focus}, {"pad_shown", padShown},
                            {"game_cursor", data.gameCursor}, {"last_item", data.lastItem}, {"money", int(data.money)},
                            {"badges", int(data.badges)}, {"name", data.name}, {"party", party},
-                           {"panel", rectJson(panelRect)}, {"close", rectJson(closeRect)}, {"message", message},
+                           {"panel", rectJson(look ? targets.rect("xmenu.list") : panelRect)}, {"close", rectJson(look ? QRectF() : closeRect)}, {"message", message},
                            {"rosa", data.rosa}, {"game_icons", gameIcons.loaded}, {"icons_rosa", gameIcons.rosa},
-                           {"debug", debug.state()}};
+                           {"debug", debug.state(look ? &targets : nullptr)}, {"look", lookState()}};
     }
 
     // menu_act: {"act": "choose", "entry": 3 | "bag"}, {"act": "duotone", "page": "settings"},
@@ -374,8 +412,8 @@ public:
         }
         if (what == "duotone")
         {
-            for (int i = 0; i < DuoCount; i++)
-                if (a["page"].toString() == DuoRows[i].key) { activate(host, int(data.entries.size()) + i); return {}; }
+            for (int i = 0; i < int(duo().size()); i++)
+                if (a["page"].toString() == DuoRows[duo()[i]].key) { activate(host, int(data.entries.size()) + i); return {}; }
             return "no such Duotone page";
         }
         if (what == "debug") return debug.act(host, a);
@@ -385,7 +423,7 @@ public:
         if (what == "bag_screen") { MenuBagSetWanted(a["on"].toBool(true)); return {}; }   // our Bag on / off (tests: the game's Bag)
         if (what == "card_screen") { MenuCardSetWanted(a["on"].toBool(true)); return {}; }   // our Trainer Card on / off
         if (what == "save_screen") { MenuSaveSetWanted(a["on"].toBool(true)); return {}; }   // our Save on / off
-        if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, int(data.entries.size()) + DuoCount - 1); padShown = true; host.redraw(); return {}; }
+        if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, count() - 1); padShown = true; host.redraw(); return {}; }
         return "unknown act (choose, duotone, focus, close)";
     }
 
@@ -441,18 +479,19 @@ private:
     }
     void move(int dx, int dy, int n)
     {
-        // the entries: one column; below the last, Duotone's four (2 x 2)
+        // the entries: one column; below the last, Duotone's own (two side by side: 2 x 2, the new look one row)
+        const int last = int(duo().size()) / 2 - 1;   // their bottom row
         if (focus < n)
         {
-            if (dy < 0) focus = focus > 0 ? focus - 1 : n + 2;   // (up from the first: the bottom row of the four)
+            if (dy < 0) focus = focus > 0 ? focus - 1 : n + last * 2;   // (up from the first: the bottom row)
             else if (dy > 0) focus = focus + 1 < n ? focus + 1 : n;
         }
         else
         {
             const int i = focus - n, col = i % 2, row = i / 2;
             if (dx) focus = n + row * 2 + (col == 0 ? 1 : 0);
-            if (dy < 0) focus = row == 1 ? n + col : n - 1;
-            else if (dy > 0) focus = row == 0 ? n + 2 + col : 0;
+            if (dy < 0) focus = row > 0 ? n + (row - 1) * 2 + col : n - 1;
+            else if (dy > 0) focus = row < last ? n + (row + 1) * 2 + col : 0;
         }
     }
     void activate(MenuHost& host, int i)
@@ -480,12 +519,13 @@ private:
             host.answer(IronMailbox::Menu::CmdChoose, u32(item));
             return;
         }
-        if (i - n < DuoCount)
+        if (i < count())
         {
+            const DuoRow& row = DuoRows[duo()[i - n]];
             // Settings = our Options screen (the game's options and Duotone's, one page)
-            if (DuoRows[i - n].page == ShellPage::Settings && MenuOptionsWanted() && !optionsRefused)
+            if (row.page == ShellPage::Settings && MenuOptionsWanted() && !optionsRefused)
             { optionsAsked = &host; optionsFromSettings = true; MenuStyle::SetSettingsPage(true); host.answer(CmdOptionsOpen); return; }
-            host.openDuotonePage(DuoRows[i - n].page);
+            host.openDuotonePage(row.page);
             host.close();
         }
     }
@@ -555,7 +595,121 @@ private:
         const qreal dv = PanelStyle::DeviceScale(p);
         MenuIcons::DrawCentred(p, ctr, std::max(1, int(std::lround(size * dv / 32))), img, QRect(0, 0, 32, 32));
     }
+    // ---- what is tapped, by name: the one thing the two looks tell the rest of the screen ----
+    // "xmenu.<key>" of an entry or one of Duotone's own, "xmenu.close", "xmenu.list" (the list, on none of them), the
+    // corner's "corner.<key>" (MenuDebugCorner), or Beside: nothing of the menu's
+    static inline const QString Beside = "beside";
+    const std::vector<int>& duo() const { return look ? NewLookRows : TodayRows; }
+    int count() const { return int(data.entries.size() + duo().size()); }
+    QString nameOf(int i) const
+    {
+        const int n = int(data.entries.size());
+        return QString("xmenu.") + (i < n ? ItemKey(data.entries[i].item) : DuoRows[duo()[i - n]].key);
+    }
+    QRectF placeOf(int i) const   // where the look that is on last drew it
+    {
+        if (look) return targets.rect(nameOf(i));
+        if (i < int(entryRects.size())) return entryRects[i];
+        i -= int(data.entries.size());
+        return i >= 0 && i < DuoCount ? duoRects[i] : QRectF();
+    }
+    QString tappedInLook(QPointF from, QPointF to)
+    {
+        const bool beside = targets.at(from).isEmpty() && targets.at(to).isEmpty();
+        const QString tapped = targets.lift(to);
+        return beside ? Beside : tapped;
+    }
+    QString tappedToday(QPointF from, QPointF to) const
+    {
+        const auto at = [this](QPointF pt) {
+            if (const QString corner = debug.at(pt); !corner.isEmpty()) return corner;
+            for (int i = 0; i < count(); i++) if (placeOf(i).contains(pt)) return nameOf(i);
+            if (closeRect.contains(pt)) return QString("xmenu.close");
+            return panelRect.isEmpty() || panelRect.contains(pt) ? QString("xmenu.list") : Beside;
+        };
+        const QString pressed = at(from);
+        return pressed == at(to) ? pressed : QString();
+    }
+
+    // ---- the new look (MenuXMenuLook.h; which screens have it: UiLook.h) ----
+    void paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
+    {
+        const auto hint = [&](int action) { return host.controlHint(action); };
+        const UiPrompts tips(hint, {{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, debug.isOpen() ? "OK" : "OPEN"}, {{UiButton::B}, "CLOSE"}});
+        const UiPrompts corner(hint, {{{UiButton::Select}, ""}});
+        UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep, c.phone ? XMenuLook::Low : PixelCanvas::High);
+        XMenuLook::Paint(page, view(c.viewers), tips, corner, host.listSlide());
+        // (where the list stands once it is in: the camera makes room for that)
+        if (keep) host.setListRect(XMenuLook::ListAt(page), c.safe.left());
+    }
+    XMenuView view(bool viewers) const
+    {
+        using Tone = XMenuView::Tone;
+        XMenuView v;
+        for (const Entry& e : data.entries)
+        {
+            XMenuView::Row row{ItemKey(e.item), iconOf(e.item), e.item == ItemTrainer ? label(e.item) : label(e.item).toUpper(), {}, e.item == ItemTrainer};
+            if (e.item == ItemPokedex && facts.seen >= 0)
+                row.info = {{{"Seen", Tone::Dim}, {QString::number(facts.seen), Tone::White}}, {{"Caught", Tone::Dim}, {QString::number(facts.caught), Tone::White}}};
+            if (e.item == ItemSave && facts.savedMinutes >= 0)
+            {
+                const bool old = facts.savedMinutes >= 60;   // (gold: a while ago)
+                row.info = {{{"Saved", old ? Tone::Gold : Tone::Dim}}, {{SaveAge::Words(facts.savedMinutes), old ? Tone::Gold : Tone::White}}};
+            }
+            v.rows.push_back(row);
+        }
+        for (int i : duo()) v.buttons.push_back({DuoRows[i].key, QString(DuoShort[i]).toUpper()});
+        v.picked = debug.isOpen() ? -1 : focus;
+        v.clock = facts.clock;
+        v.money = "₽" + QLocale(QLocale::English).toString(data.money);
+        v.battery = facts.battery >= 0;
+        v.batteryLow = facts.batteryLow;
+        v.coop = facts.coop;
+        for (const Mon& m : data.party) v.party.push_back({m.egg ? GameData::EggIcon(m.species) : m.species, m.hp, m.maxHp, m.egg});
+        v.message = message;
+        v.corner = !viewers;
+        v.cornerOpen = debug.isOpen();
+        v.cornerRows = debug.rowsShown();
+        v.cornerPicked = debug.picked();
+        return v;
+    }
+    std::string iconOf(int item) const
+    {
+        switch (item)
+        {
+        case ItemPokedex: return data.rosa ? "xmenu.icon.dex.rosa" : "xmenu.icon.dex";
+        case ItemBag: return data.rosa ? "xmenu.icon.bag.rosa" : "xmenu.icon.bag";
+        case ItemTrainer: return "xmenu.icon.card";
+        case ItemSave: return "xmenu.icon.save";
+        case ItemOptions: return "xmenu.icon.options";
+        case ItemRetire: return "xmenu.icon.retire";
+        default: return "xmenu.icon.pokemon";
+        }
+    }
+    QJsonObject lookState() const
+    {
+        return QJsonObject{{"clock", facts.clock}, {"battery", facts.battery}, {"battery_low", facts.batteryLow}, {"coop", facts.coop},
+                           {"seen", facts.seen}, {"caught", facts.caught}, {"saved_minutes", facts.savedMinutes}};
+    }
     static QJsonArray rectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
+
+    struct Facts
+    {
+        QString clock;
+        int battery = -1, seen = -1, caught = -1, savedMinutes = -1;   // -1: not known / none
+        bool batteryLow = false, coop = false;
+        bool operator==(const Facts& o) const
+        {
+            return clock == o.clock && battery == o.battery && seen == o.seen && caught == o.caught && savedMinutes == o.savedMinutes
+                && batteryLow == o.batteryLow && coop == o.coop;
+        }
+    };
+    Facts facts;
+    SaveAge saveAge;
+    unsigned factsAge = 0;
+    const RomArt* look = nullptr;     // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the screen
+    UiTargets targets;                // the new look's, as last painted
+    melonDS::NDS* nds = nullptr;      // (tick() only, right after read() on the emulator thread)
 
     MenuHost* partyAsked = nullptr;   // the Pokemon entry asked for our party screen
     bool partyRefused = false;
@@ -574,7 +728,7 @@ private:
     bool padShown = false;
     QString message;
     MenuDebugCorner debug;   // the "!" at the top left and its Debug menu
-    std::vector<QRectF> entryRects;
+    std::vector<QRectF> entryRects;   // today's look: where its paint put things
     QRectF duoRects[DuoCount], panelRect, closeRect;
 };
 

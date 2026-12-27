@@ -325,6 +325,13 @@ public:
         return true;
     }
 
+    // the counts it shows when it opens: those of the list it was left on (Unova's, at first)
+    bool counts(NDS* nds, RouteDex& dex, int& seenNow, int& caughtNow) const
+    {
+        const DexDb& db = Db();
+        return db.count > 0 && dex.dexCounts(nds, [&](int sp) { return sp <= db.count && (mode == National || db.regionalNo(sp) != NotRegional); }, seenNow, caughtNow);
+    }
+
     void opened() override
     {
         if (!clock.isValid()) clock.start();
@@ -1712,5 +1719,13 @@ private:
     QString message;
     Hits lastHits;
 };
+
+// The X menu's row: the Pokemon seen and caught, as this window's Pokedex shows them when it opens; false = not known
+// (the ROM's lists can't be read, no player yet). Emulator thread
+bool MenuPokedexCounts(MenuHost& host, NDS* nds, int& seen, int& caught)
+{
+    const auto* page = static_cast<MenuPokedex*>(host.screenOf(ScreenDex));
+    return page && host.routeDex() && nds && page->counts(nds, *host.routeDex(), seen, caught);
+}
 
 DUO_MENU_SCREEN(ScreenDex, "pokedex", MenuPokedex);

@@ -452,6 +452,47 @@ void keys()
     check(paint(true, 1) != paint(false, 1), "the player is in the key");
 }
 
+// A page on fewer rows, on a phone: its foot stands on the end, the rest counts from the top
+void lowPages()
+{
+    for (const QSize window : {QSize(2340, 1080), QSize(2760, 1080), QSize(1920, 1080), QSize(1920, 1440)})
+    {
+        const bool wide = window.width() > 1920;
+        QImage img(window, QImage::Format_ARGB32_Premultiplied);
+        img.fill(0);
+        QPainter p(&img);
+        UiTargets t;
+        UiPage page(p, QRectF(QPointF(0, 0), window), noRom(), false, t, true, UiPage::Low);
+        const std::string what = std::to_string(window.width()) + " x " + std::to_string(window.height()) + ": ";
+        const int high = page.high();
+        check(wide ? high == (window.width() == 2340 ? 886 : 840) : high == PixelCanvas::High, what + std::to_string(high) + " rows");
+        const qreal finger = page.finger() * page.unit(), was = UiTargets::Least * window.height() / qreal(PixelCanvas::High);
+        check(wide ? finger >= was && finger < was * 1.02 : page.finger() == UiTargets::Least, what + "a finger is as large on the glass: " + std::to_string(page.finger()));
+
+        const QRect head(0, 0, 100, 60), foot(0, PixelCanvas::High - 60, 100, 60), whole(200, 0, 100, high);
+        page.piece(head, PictureKey("head"), [&](UiPainter& ui) { ui.fill(head, 0xFFFF0000); }, UiPage::Top);
+        page.piece(foot, PictureKey("foot"), [&](UiPainter& ui) { ui.fill(foot, 0xFF00FF00); }, UiPage::Foot);
+        page.piece(whole, PictureKey("whole"), [&](UiPainter& ui) { ui.fill(whole, 0xFF0000FF); });
+        const auto end = [&](const QRect& r, UiPlace place) { return page.toWindow(r, place); };
+        check(end(head, UiPage::Top).top() == 0 && std::fabs(end(foot, UiPage::Foot).bottom() - window.height()) <= 1, what + "head and foot at the window's edges");
+        const int x = int(end(head, UiPage::Top).center().x());
+        check(img.pixel(x, 1) == 0xFFFF0000 && img.pixel(x, window.height() - 2) == 0xFF00FF00, what + "... and drawn there");
+        const QRectF all = end(whole, UiPage::Middle);
+        check(std::fabs(all.top() - (window.height() - all.bottom())) <= 1.5 && (!wide || all.top() == 0), what + "a piece as high as the page fills it, in the middle of a higher window");
+        page.touch("foot", foot, UiPage::Foot);
+        check(t.at(QPointF(x, window.height() - 2)) == "foot", what + "a target at the foot is where its piece is");
+    }
+    QImage img(2340, 1080, QImage::Format_ARGB32_Premultiplied);
+    QPainter p(&img);
+    UiTargets t;
+    UiPage page(p, QRectF(0, 0, 2340, 1080), noRom(), false, t, true, UiPage::Low);
+    const int finger = page.finger();
+    for (int i = 0; i < 3; i++) page.touch(QString("near %1").arg(i), QRect(300 + i * finger, 100, 30, 30));
+    check(t.crowded().isEmpty(), "a finger apart: not crowded");
+    page.touch("nearer", QRect(300 + 3 * finger - 4, 100, 30, 30));
+    check(t.crowded().size() == 2, "four pixels less: crowded");
+}
+
 void fingers()
 {
     QImage img(1920, 1080, QImage::Format_ARGB32_Premultiplied);
@@ -571,6 +612,21 @@ void letters(const RomArt& art)
         check(UiText::Lacks(art, QString::fromUtf8("Pok\u00E9mon e\u0301 \u00B7 \u2022 \u2013 \u2014 \u25C0\u25B6 \u25B2\u25BC \u2026 \u2019 \u00D7 \u20BD 10\u202F444\u00A0"), type).isEmpty(), "every sign our strings use");
     check(UiText::Width(art, QString::fromUtf8("e\u0301"), UiType::Body) == UiText::Width(art, QString::fromUtf8("\u00E9"), UiType::Body), "an accent written apart is the same letter");
     check(UiText::Lacks(art, QString::fromUtf8("ok \u0142"), UiType::Body) == QString::fromUtf8("\u0142"), "a letter the font hasn't got is named");
+
+    // our own money sign stands on the line the game's figures stand on, as in the approved pictures
+    for (int face : {0, 1, 2})
+    {
+        const auto rows = [&](uint letter) {
+            DuoGlyph g;
+            art.letter(face, letter, g);
+            std::pair<int, int> r{-1, -1};
+            for (int y = 0; y < g.high; y++)
+                for (int x = 0; x < g.width; x++)
+                    if (g.shades[y * g.wide + x] == 1) r = {r.first < 0 ? y : r.first, y};
+            return r;
+        };
+        check(rows(0x20BD) == rows('1') && rows(0x20BD) == rows('8'), "the money sign's rows are the figures', font " + std::to_string(face));
+    }
 
     // what doesn't fit is cut and said; another's name is only cut
     const int before = mistakes();
@@ -757,6 +813,7 @@ int main(int argc, char** argv)
     barsAndScroll();
     sides();
     places();
+    lowPages();
     keys();
     fingers();
     touches();

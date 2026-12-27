@@ -316,6 +316,15 @@ QImage BallIcon(int ball)
 }
 QImage TypeIcon(int type) { return Picture(TypeFolder, type); }
 QImage MonIconSheet(int species) { return Picture(MonSheetFolder, species); }
+int EggIcon(int species)
+{
+    // (the Eggs follow the last species; X lines: species -1, the Egg 0 or Manaphy's 1, their battle sprite's entry, 20 a species)
+    constexpr int Manaphy = 490, Entries = 20;
+    const std::vector<int32_t> v = List(DUO_LIST_SPRITES);
+    for (size_t i = 0; i + 5 <= v.size(); i += 5)
+        if (v[i] == -1 && v[i + 1] == (species == Manaphy)) return v[i + 2] / Entries;
+    return 0;
+}
 QImage CategoryIcon(const QString& category)
 {
     return Picture(CategoryFolder, category == "physical" ? 1 : category == "special" ? 2 : 0);

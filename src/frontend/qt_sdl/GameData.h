@@ -168,6 +168,7 @@ QImage ItemIcon(int item);
 QImage BallIcon(int ball);                       // ... of the ball a Pokemon is in (its record's number for it)
 QImage TypeIcon(int type);
 QImage MonIconSheet(int species);                // both frames of the PC icon (32 x 64: the game's animation)
+int EggIcon(int species);                       // the number of an Egg's own PC icon for the two above (Manaphy's has one of its own); 0 = not known
 QImage CategoryIcon(const QString& category);   // "status" / "physical" / "special" (type_icons/category_*.png)
 }
 
