@@ -38,13 +38,12 @@ void NamingScreen::frame(const AppFrame& f)
         host.redraw();
     }
     if (sent.frames < Unheard) sent.frames = now.name == sent.name ? Unheard : sent.frames + 1;
-    sheetUpOrDown();
+    sheetUp();
 }
 
 void NamingScreen::begin(const AppFrame& f, const TextUI::NamingShown& now)
 {
     sent = {};
-    slides = false;
     closedFor = Again;
     // (a new game's player isn't in a save yet: the choice just made)
     rosa = now.species || now.gender < 0 ? f.game.rosa : now.gender == 1;
@@ -56,32 +55,17 @@ void NamingScreen::begin(const AppFrame& f, const TextUI::NamingShown& now)
         rom.setRom(cart->GetROM(), cart->GetROMLength());
         who = PlayerArt::Stands(rom, now.rival ? PlayerArt::Hugh : rosa ? PlayerArt::Rosa : PlayerArt::Nate);
     }
-    page.begin(field());
+    page.begin(field(), host.padInUse());
 }
 
-// The keyboard that slides up: there while a phone or a controller types, and the page's own keys otherwise
-void NamingScreen::sheetUpOrDown()
+// A phone's keyboard: up as long as the name isn't given
+void NamingScreen::sheetUp()
 {
+    slides = art && TouchControls::PhoneLayout();
     UiKeySheet& sheet = host.keySheet();
-    const bool now = art && sheet.wanted();
-    if (now != slides)
-    {
-        slides = now;
-        page.begin(field());   // (the other keys typed meanwhile: capitals or small letters by what is there now)
-        host.redraw();
-    }
-    if (!sheet.isOpen()) opened = false;
-    if (!slides)
-    {
-        if (opened) sheet.close();
-        closedFor = Again;
-    }
-    else if (sheet.isOpen()) closedFor = 0;
-    else if (closedFor++ >= Again)
-    {
-        sheet.open(*art, [this] { return art && gone <= Gap; }, field());
-        opened = true;
-    }
+    if (!slides) return;   // (one that is up goes by itself: `art` is what it asks)
+    if (sheet.isOpen()) closedFor = 0;
+    else if (closedFor++ >= Again) sheet.open(*art, [this] { return art && gone <= Gap; }, field());
 }
 
 // ---- what is typed ---------------------------------------------------------------------------------
@@ -117,14 +101,13 @@ bool NamingScreen::key(int qtKey, const QString& typed)
     return true;
 }
 
-// The first press of a controller, before the sheet is up for it (and while the game takes the name): none is the
-// game's, whose own keyboard would move
+// None of them is the game's, whose own keyboard would move. (A phone's controller types on the sheet, which has them
+// first; here only what is pressed while the game takes the name)
 void NamingScreen::buttons(u32& mask, const AppButtons& b)
 {
     using namespace DsButton;
     mask |= A | B | Start | Up | Down | Left | Right | L | R | Y;
-    if (b.pressed & Start) field().done();
-    else if (b.pressed & B) field().erase();
+    if (!slides && page.buttons(b, field())) host.redraw();
 }
 
 // ---- its picture ----------------------------------------------------------------------------------
@@ -139,14 +122,20 @@ void NamingScreen::paint(QPainter& p, int winW, int winH, const TextUI::NamingSh
     asks.letters = UiKeySheet::Letters::Name;
     asks.most = now.most;
     asks.rosa = rosa;
-    const bool pad = slides && !view.phone;
+    const bool pad = !view.phone && host.padInUse();
+    std::vector<UiPrompt> says = {{{UiButton::B}, "DELETE"}, {{UiButton::Start}, "OK"}};
+    if (pad)
+    {
+        says.insert(says.begin(), {{UiButton::A}, "TYPE"});
+        says.insert(says.end() - 1, {{UiButton::R}, page.onSigns() ? "LETTERS" : "SIGNS"});
+        if (!page.onSigns()) says.insert(says.begin() + 2, {{UiButton::L}, "SHIFT"});
+    }
     const UiPrompts tips([&](int action) {
         if (pad) return host.controlHint(action);
         KeyBindings::Hint h;   // (a computer's keys type here: what isn't a letter on them, whatever they are in the game)
         if (!view.phone) h.name = action == UiButton::Start ? "Enter" : action == UiButton::B ? "Backspace" : "";
         return h;
-    }, pad ? std::vector<UiPrompt>{{{UiButton::A}, "TYPE"}, {{UiButton::B}, "DELETE"}, {{UiButton::L}, "SHIFT"}, {{UiButton::R}, "SIGNS"}, {{UiButton::Start}, "OK"}}
-           : std::vector<UiPrompt>{{{UiButton::B}, "DELETE"}, {{UiButton::Start}, "OK"}});
+    }, says);
     page.paint(ui, window, {now.question, who, now.name, !slides, now.species ? IconFoot : UiNamePage::View::Foot}, asks, tips);
 }
 

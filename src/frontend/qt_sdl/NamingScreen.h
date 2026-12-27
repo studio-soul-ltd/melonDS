@@ -3,8 +3,8 @@
     Pokemon's nickname. Duotone docs/UI_LOOK_BUILD.md.
 
     TextUI reads the name screen and types into it, in both looks; this shows it. On a computer the page has all the
-    keys (UiNamePage.h). On a phone, and as soon as a controller is used, the keyboard that slides up has them
-    (UiKeySheet.h), under the same band. Not the caught screen's nickname: that page is its own.
+    keys, for a controller too (UiNamePage.h). On a phone the keyboard that slides up has them (UiKeySheet.h), under the
+    same band. Not the caught screen's nickname: that page is its own.
 
     TextBoxScreen has one and asks it first: while on() the taps, keys and buttons are its.
 
@@ -27,7 +27,7 @@ class NamingScreen
 public:
     NamingScreen(AppShellHost& host, TextUI& text) : host(host), text(text) {}
 
-    void frame(const AppFrame& f);                     // once a frame: which look, which keys, whose picture
+    void frame(const AppFrame& f);                     // once a frame: which look, whose picture, a phone's keyboard
     bool on() const { return art && gone == 0; }       // a name screen is up, in the new look
 
     void willPaint(const AppView& v) { view = v; }     // TextBoxScreen's paint, before TextUI's
@@ -44,7 +44,7 @@ private:
     static constexpr int Unheard = 240;                // ... until the game has typed what we sent; then what it shows counts
 
     void begin(const AppFrame& f, const TextUI::NamingShown& now);
-    void sheetUpOrDown();
+    void sheetUp();
     void paint(QPainter& p, int winW, int winH, const TextUI::NamingShown& now);
     UiNamePage::Field field();
     QString typed();                                   // the name with what is still on its way into the game
@@ -58,7 +58,7 @@ private:
     QImage who;                                        // who is named, as they stand on the map; a Pokemon's icon
     bool rosa = false;                                 // the player's colours
     int gone = Gap + 1;                                // frames since the name screen was last read
-    bool slides = false, opened = false;               // the sheet has the keys; we opened it
+    bool slides = false;                               // a phone: the sheet has the keys
     int closedFor = Again;                             // frames since it was last up
     struct { QString name; int frames = Unheard; } sent;   // what the name will be, and for how long we have waited
 };

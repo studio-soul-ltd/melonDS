@@ -2,6 +2,7 @@
     Duotone: the page to type a name on, with all the keys (UiNamePage.h; Duotone docs/UI_LOOK_BUILD.md):
       - every key by a finger or the mouse: letters, Shift, the page of signs, space, DELETE, OK; every sign of the
         game's own name keyboard is on it; a computer's own keys;
+      - a controller: from key to key, round the ends, every key reached; A, B, L, R, Y, Start; held on; hidden by a finger;
       - a key acts where the finger is lifted, and not when the touch is taken away; the one under it is lit;
       - how many signs it takes, and which: the others do nothing;
       - every key inside the window at every size, none too near another; the ground goes to the window's edges,
@@ -222,6 +223,68 @@ void ownKeys()
     check(box.text == "a", "a sign it doesn't take does nothing");
 }
 
+void pad()
+{
+    using namespace DsButton;
+    Typing t;
+    auto down = [&](melonDS::u32 b) { const bool did = t.page.buttons({b, b}, t.field); t.page.buttons({0, 0}, t.field); t.paint(); return did; };
+    auto on = [&] { return t.page.state()["picked"].toString(); };
+    t.paint();
+    check(on().isEmpty(), "no controller: no key is picked");
+    check(down(Right) && on() == "1", "its first press shows which key it is on");
+    down(Right);
+    down(Down);
+    check(on() == "W", "right, down: " + on().toStdString());
+    down(A);
+    check(t.text == "W" && on() == "w", "A types it, and small letters come under it");
+    down(Left);
+    down(Left);
+    check(on() == "'", "round the end of a row");
+    for (int i = 0; i < 3; i++) down(Down);
+    check(on() == "OK", "a wide key below: " + on().toStdString());
+    down(Down);
+    check(on() == "-", "round the foot, in the same column: " + on().toStdString());
+    std::set<QString> seen;
+    for (int row = 0; row < 5; row++, down(Down))
+        for (int i = 0; i < 11; i++, down(Right)) seen.insert(on());
+    check(seen.size() == t.keys().size(), "every key is reached: " + std::to_string(seen.size()));
+    down(L);
+    check(t.page.state()["capitals"].toBool(), "L is Shift");
+    down(R);
+    check(t.page.state()["signs"].toBool() && t.page.onSigns(), "R shows the signs");
+    down(L);
+    check(t.page.state()["capitals"].toBool(), "... where there is no Shift");
+    down(R);
+    check(!t.page.onSigns(), "... and the letters again");
+    down(Y);
+    check(t.text == "W ", "Y is a space");
+    down(B);
+    down(B);
+    check(t.text.isEmpty() && !down(B), "B deletes; with nothing typed it is the screen's");
+    // held: on after a moment
+    const QString from = on();
+    t.page.buttons({Right, Right}, t.field);
+    const QString one = on();
+    for (int i = 0; i < 19; i++) t.page.buttons({0, Right}, t.field);
+    check(from != one && on() == one, "a held direction waits");
+    for (int i = 0; i < 10; i++) t.page.buttons({0, Right}, t.field);
+    check(on() != one, "then goes on");
+    down(Start);
+    check(t.done == 1, "Start is OK");
+    t.page.press(t.at("Q"));
+    check(on().isEmpty(), "a finger: no key is the controller's");
+    t.page.release({-1, -1}, true, t.field);
+    down(A);
+    check(t.text.isEmpty() && !on().isEmpty(), "A only shows it again");
+    t.page.key(Qt::Key_N, "N", t.field);
+    check(on().isEmpty(), "a computer's own key hides it too");
+    t.page.begin(t.field, true);
+    check((t.paint(), on() == "1"), "a controller in use when it opens: shown at once");
+    // the picked key alone is lit, a dim one too
+    const QImage lit = t.paint();
+    check(lit.pixel(104 + 40, 264 + 2) == 0xFFA8D8FF, "it is in the player's colour");
+}
+
 void sizes()
 {
     for (const Glass& on : Sizes)
@@ -250,7 +313,7 @@ void band()
     t.view.keys = false;
     const QImage seen = t.paint();
     check(t.keys().empty() && !t.page.press({400, 600}), "without its keys there is nothing to tap");
-    check(seen.pixel(960, 900) == UiKeys::Behind, "and nothing below");
+    check(seen.pixel(960, 900) == KeyColours::Behind, "and nothing below");
     check(seen.pixel(101, 57) == qRgb(1, 2, 3) && seen.pixel(187, 167) == qRgb(1, 2, 3) && seen.pixel(98, 57) != qRgb(1, 2, 3), "who is named stands on the banner");
     check(seen.pixel(364 + 3 * 64 + 28, 193) == 0xFF79CBE3 && seen.pixel(364 + 4 * 64 + 28, 193) == 0xFF51B2CB, "the next letter's line is the lighter one");
     const int before = t.asked;
@@ -266,20 +329,28 @@ void band()
 void pictures(const QString& dir)
 {
     using namespace UiButton;
+    using DsButton::Down;
+    using DsButton::Right;
     auto save = [&](Typing& t, const char* name, const Glass& on = Sizes[0]) { check(t.paint(on).save(dir + "/name-" + name + ".png"), std::string("saved: ") + name); };
     Typing t;
     t.tips = {{{A}, "TYPE"}, {{B}, "DELETE"}, {{L}, "SHIFT"}, {{R}, "SIGNS"}, {{Start}, "OK"}};
     t.view.who = mockup("a2/load-nate.png", {22, 28});
     save(t, "start");
     for (const char* key : {"N", "a", "t"}) t.tap(key);
-    t.page.press(t.at("e"));
+    auto walk = [](Typing& on, int right) {   // from the first key to one in the second row
+        on.page.begin(on.field, true);
+        on.page.buttons({Down, Down}, on.field);
+        for (int i = 0; i < right; i++) on.page.buttons({Right, Right}, on.field);
+    };
+    walk(t, 2);
     save(t, "nate");
-    t.page.release({-1, -1}, true, t.field);
     t.view.keys = false;
     save(t, "band");
     t.view.keys = true;
     t.tap("e");
-    t.tap("#+=");
+    walk(t, 4);
+    t.page.buttons({DsButton::R, DsButton::R}, t.field);
+    t.tips = {{{A}, "TYPE"}, {{B}, "DELETE"}, {{R}, "LETTERS"}, {{Start}, "OK"}};
     save(t, "symbols");
     save(t, "phone", Sizes[5]);
     Typing mon(10);
@@ -298,6 +369,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     fingers();
     lit();
+    pad();
     everySign();
     ownKeys();
     sizes();
