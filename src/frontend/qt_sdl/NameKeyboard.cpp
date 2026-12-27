@@ -10,6 +10,7 @@
 #include <QPainterPath>
 
 #include "NameKeyboard.h"
+#include "NameSigns.h"
 #include "GameData.h"
 #include "PanelStyle.h"
 #include "MenuScreens.h"
@@ -25,37 +26,11 @@ namespace
 const int NameinSettleFrames = 30;   // tapGame: frames a new name screen is up before taps
 const std::pair<int, int> TapDelete{147, 170}, TapOK{203, 170};
 const std::pair<int, int> TapPage[3] = {{35, 170}, {59, 170}, {83, 170}};   // UPPER, lower, Others
-// The game's keyboard, every cell of its UPPER / lower / Others pages (13 x 5), as the game
-// writes it into the name (u16 game codes). Found 2026-11-28 by tapping each cell from a new
-// game's name screen and reading the name back. A blank cell types a space (every blank cell
-// does; the game allows spaces in names). The qwerty page has the same letters in another
-// arrangement (with Shift and Space keys) and isn't used.
-const char16_t* const GameKeys[3][5] = {
-    {u"ABCDEFGHIJ ,.", u"KLMNOPQRST '-", u"UVWXYZ     ⑭⑮", u"             ", u"0123456789   "},
-    {u"abcdefghij ,.", u"klmnopqrst '-", u"uvwxyz     ⑭⑮", u"             ", u"0123456789   "},
-    {u",.:;!?   ⑭⑮  ", u"“”‘'()       ", u"⑬･~#%+-*/=   ",
-     u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹  ",
-     u"⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃  "}};
-// The cell that types `code`, on page `prefer` if it has one (no page switch), else the first
-// page that does
-bool GameKeyFor(char16_t code, int prefer, int& page, int& row, int& col)
-{
-    for (int k = -1; k < 3; k++)
-    {
-        int pg = k < 0 ? prefer : k;
-        if (pg < 0 || pg > 2) continue;
-        for (int r = 0; r < 5; r++)
-            for (int c = 0; GameKeys[pg][r][c]; c++)
-                if (GameKeys[pg][r][c] == code) { page = pg; row = r; col = c; return true; }
-    }
-    return false;
-}
 // Our keys (11 units across): letters in QWERTY order like a phone's, the symbols page with the
 // game's punctuation and pictures; the bottom row is added by layout
 const char16_t* const KbLetterRows[4] = {u"1234567890-", u"qwertyuiop'", u"asdfghjkl,.", u"zxcvbnm⑭⑮"};
-// The game's 22 pictures in one list: the full symbols page shows them 11 + 11, the flat
-// pictures page 8 / 7 / 7 (both slices of this one string)
-constexpr std::u16string_view KbPictures = u"⑴⑵⑶⑷⑸⑯⑱⑲⑰⑳⑹⑺⑻⑼⑽⑾⑿⒀⒁⒄⒂⒃";
+// (the 22 pictures: the full symbols page shows them 11 + 11, the flat pictures page 8 / 7 / 7)
+constexpr std::u16string_view KbPictures = NameSigns::Pictures;
 constexpr std::u16string_view KbSymbolRows[4] = {u",.:;!?“”‘'⑬", u"()~#%+-*/=･",
                                                  KbPictures.substr(0, 11), KbPictures.substr(11)};
 constexpr qreal KbUnits = 11, KbFlatUnits = 10;
@@ -121,7 +96,7 @@ void NameKeyboard::tapGame(int gamePage, std::deque<std::pair<int, int>>& taps)
         if (c == Delete) { taps.push_back(TapDelete); typed.pop_front(); return; }
         if (c == OK) { taps.push_back(TapOK); typed.pop_front(); return; }
         int pg = -1, row = -1, col = -1;
-        if (!GameKeyFor(GameData::GlyphCode(char32_t(c)), gamePage, pg, row, col)) { typed.pop_front(); continue; }   // no such key: skip
+        if (!NameSigns::KeyFor(GameData::GlyphCode(char32_t(c)), gamePage, pg, row, col)) { typed.pop_front(); continue; }   // no such key: skip
         if (pg != gamePage && pageTries < 3)
         {
             taps.push_back(TapPage[pg]);

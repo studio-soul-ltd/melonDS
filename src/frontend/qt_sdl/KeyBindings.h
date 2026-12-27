@@ -242,6 +242,7 @@ struct Hint
     QString name;                              // empty: nothing is on it
     std::vector<const char*> pictures;         // PadPictureNames; none for a key
     PadStyle style = PadStyle::Xbox;
+    int code = None;                           // ... on that device
 };
 Hint HintFor(const Bindings& b, const PadFacts& pad, bool padInUse, int action);
 

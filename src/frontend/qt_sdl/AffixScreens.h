@@ -317,13 +317,13 @@ private:
     QRectF tipDrawn, tipRect;              // the label (summary coordinates this paint / window, as last painted)
     const char* tipSide = "";              // where the label went: "right", "below", "left", "above" (state)
     // The text the summary drew this paint (the ink each Text / Label call covers, in the painter's
-    // world coordinates = window units on screen): the label is placed where it covers none of it
+    // world coordinates): the label is placed where it covers none of it
     // (2026-12-03: above the card's icons it covered the full name's line). inkRects = as last
-    // painted on screen (state: summary.extras.text_rects, the test checks the label against it).
+    // painted on screen, in window units (state: summary.extras.text_rects, the test checks the label against it).
     std::vector<QRectF> inkDrawn, inkRects;
     // The Affixes tab's cards (one per affix: the name and its effect) as drawn this paint / as last
     // painted on screen, in the same units as inkRects (tests: every effect's text inside its card)
-    // (affixCardsInk*: in text_rects' frame, the painter's world; the cards themselves in window units, as card_rect: `asked`'s places)
+    // (affixCardsInkDrawn as inkDrawn, affixCardsInk as inkRects; the taps' places: `asked`)
     std::vector<QRectF> affixCardsDrawn, affixCardsInkDrawn, affixCardsInk;
     // ---- the Affixes tab (SummaryAffixes.inl)
     AffixLines::Key affixKey;              // the numbers' key now

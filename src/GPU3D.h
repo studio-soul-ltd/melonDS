@@ -52,6 +52,15 @@ struct Vertex
     void DoSavestate(Savestate* file) noexcept;
 };
 
+// Duotone: where a polygon's own vertices are (clip coordinates), 3 or 4 of them, from before clipping like
+// Polygon::TexRect: what a polygon is goes by its whole shape (SunCasters::Stands). Not in savestates either: a loaded
+// state's are the first four of its stored vertices.
+struct WholeShape
+{
+    s32 At[4][4];
+    u32 Count;
+};
+
 struct Polygon
 {
     Vertex* Vertices[10];
@@ -87,6 +96,7 @@ struct Polygon
     // buffer's words 7-8). Not in savestates (their format stays melonDS's): a loaded state's are
     // taken from its stored, clipped vertices, for the one frame before the game draws again.
     s16 TexRect[4];
+    WholeShape Whole;
     // Duotone: the viewport it was sent with (GPU3D::Viewport), for a polygon of ours that goes with it
     // (AddedPolygons.h). Not in savestates: a loaded state's is the viewport the state has.
     u32 Viewport[6];
@@ -96,6 +106,8 @@ struct Polygon
 
 // Duotone: the bounds of `n` vertices' texture coordinates into `out` (Polygon::TexRect's order).
 void TexCoordBounds(const Vertex* const* vertices, u32 n, s16 out[4]) noexcept;
+// ... and their places (Polygon::Whole).
+WholeShape WholeOf(const Vertex* const* vertices, u32 n) noexcept;
 
 class Renderer3D;
 class NDS;
@@ -432,8 +444,9 @@ public:
 // of the shader (the renderer only passes them on); the rest switches the pass's stages.
 struct WorldLook
 {
-    static constexpr int MaxValues = 24;
-    static constexpr int MaxLights = 8, LightSize = 5;
+    static constexpr int MaxValues = 30;
+    static constexpr int MaxLights = 8, LightSize = 6;
+    static constexpr int MaxLamps = 16, LampSize = 4;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
     bool Glow = false;          // the glow stage (the bright parts, blurred) runs
     bool Surfaces = false;      // the polygons' surface kinds are worked out (SurfaceKinds.h)
@@ -447,6 +460,8 @@ struct WorldLook
     // The place's own lights (a room's windows): the frontend's part of the shader says what their numbers mean.
     int NumLights = 0;
     float Lights[MaxLights][LightSize][4] {};
+    int NumLamps = 0;           // ... and what gives light in it: lamps, screens
+    float Lamps[MaxLamps][LampSize][4] {};
     bool Standing = false;      // the shader is told which pixels are people's (SurfaceKinds::Standing)
     // The shadows people throw on its floor, away from its windows (GPU3D_OpenGL_People.h; none while the sun's are
     // up). Needs GPU3D::IronKeepSent.
@@ -456,17 +471,80 @@ struct WorldLook
         float Into[2];                      // the way in: a unit east and south
         float Room[4];                      // the room it lights: west, north, east, south
         float Strength = 1;                 // how bright it is, of the room's brightest
+        bool Open = false;                  // a way out without a door
+    };
+    struct Lamp
+    {
+        float X, Z;                         // under it, world units
+        float High;                         // how far over the floor it hangs
+        float Reach;                        // how far its light goes on the floor
+        float Light;                        // how bright it is there right under it (0: out)
     };
     struct RoomShadows
     {
-        int NumWindows = 0;                 // 0: the stage doesn't run
+        int NumWindows = 0, NumLamps = 0;   // both 0: the stage doesn't run
         Window Windows[MaxLights] {};
+        Lamp Lamps[MaxLamps] {};            // those that burn
+        float Day = 1;                      // how bright the light through the windows is, against the lamps'
+        bool Any() const { return NumWindows + NumLamps > 0; }
         float Up = 1;                       // how far they have taken the place of the discs the game paints under people, 0..1
         float Tall = 1;                     // how long a shadow is, times the person's height
         float Lean = 0;                     // how far it leans towards the camera, for each unit away from the windows
         float Fades = 1;                    // how dark it is yet far from them, of what it is beside one
+        // Through ways out to the east or west the light comes from the sun's side alone:
+        float Sun = 0, SunUp = 0;           // where it stands, -1 in the east .. 1 in the west, and how far it is up, 0..1
+        float Side = 0.5f;                  // how dark that one shadow is, of a window's
     };
     RoomShadows Shadows;
+    // What lies behind a room's open ways out, each a picture with depth (the frontend's Outlook.h): the shader
+    // finds a pixel's place in it with duo_view_outside.
+    struct View
+    {
+        static constexpr int Width = 1024, Height = 768;
+        // RGBA, the top row first; under it as large a one of how far away: red * 256 + green, 0..65535 = Range, blue 255
+        // nothing. Their alphas are the lamps there: how much of one is seen; how much light they throw.
+        std::vector<u8> Picture;
+        float Eye[3] {}, Axes[3][3] {};     // the camera it was drawn with: its right, up and back
+        float Scale[2] {}, Range[2] {};
+        enum { Leaves, Petals, Sand, Snow };
+        // What the wind has with it from there this season: red, green, blue, how much of it there is.
+        float Blown[4][4] {};
+        float Tints[4][3] {};               // the colours of the leaves
+        float Plenty = 1;                   // how much there is in the air, times
+        int Zone = 0;                       // which place it is
+    };
+    static constexpr int MaxViews = 2;
+    std::shared_ptr<const View> Views[MaxViews];
+    // Small things in a room's air and on its floor (the frontend's Drift.h).
+    struct Piece
+    {
+        enum { Leaf, Petal, Sand, Snow, Dust };
+        int Kind = Dust;
+        float At[3] {};                     // where it is, world units
+        float Colour[3] {};
+        float Strength = 1;                 // how much of it there is to see, 0..1
+        // How it lies, radians; a handful of snow: how large its flakes are, 1..3, and after the point which handful it is.
+        float Turn = 0;
+        bool Outside = false;               // before a way out: seen only through it, in the place behind (Views)
+    };
+    static constexpr int MaxPieces = 56;
+    int NumPieces = 0;
+    Piece Pieces[MaxPieces];
+    // The wind itself: a thin pale line that waves (Drift.h too).
+    struct WindLine
+    {
+        float Head[3] {}, Tail[3] {};       // its two ends, world units
+        float Across[3] {};                 // it waves so far to this side (and back) ...
+        float Phase = 0, Waves = 0;         // ... by the sine of Phase at its head, of Waves more at its tail
+        float Colour[3] {1, 1, 1};
+        float Strength = 1, Thick = 1;      // how much of it there is to see, 0..1; how thick, world units
+        // It is outside from Door on to its tail, and from its head to End: parts of its length from the head, 0..1.
+        float Door = 1, End = 0;
+        bool View = false;                  // what is past End lies in a place behind too (Views); else it fades there
+    };
+    static constexpr int MaxLines = 12;
+    int NumLines = 0;
+    WindLine Lines[MaxLines];
 };
 
 // One of the shadows a person throws in a room (PeopleShadows.h).
@@ -488,7 +566,7 @@ struct WorldStatus
     int Casters = 0;            // triangles standing in the sun (0: it isn't up)
     int People = 0;             // ... and who throws a shadow in a room (0: none are drawn)
     int Discs = 0;              // the discs the game painted under them that are left out for it
-    PersonShadow Player[4];     // the shadows of the one nearest to what the camera looks at
+    PersonShadow Player[6];     // the shadows of the one nearest to what the camera looks at
     int Painted = 0;            // ... and polygons of the game's own painted shadows left out for them
     int Surfaces = 0;           // polygons of the picture with a surface kind (SurfaceKinds.h)
     std::string Error;          // why the shader isn't used ("" = fine)
