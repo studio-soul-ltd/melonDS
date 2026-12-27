@@ -5,6 +5,7 @@
 #ifndef COOP_VS_H
 #define COOP_VS_H
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <utility>
@@ -21,7 +22,11 @@ public:
     static constexpr int Lasts = 60 * 60, Alone = 60;   // frames
 
     struct Ours { melonDS::u32 number; bool level50; };
-    struct Theirs { melonDS::u32 number = 0; bool level50 = true; std::string name; };
+    struct Theirs { melonDS::u32 number = 0; bool level50 = true; std::string name; bool quiet = false; };
+
+    // For so long after a DECLINE, that partner's next questions are quiet: they show, but don't hold the player still
+    // (AppShell::frame). Real time: how often somebody asks has nothing to do with the game's speed
+    static constexpr long long QuietMs = 60 * 1000;
 
     void ask(melonDS::u32 number, bool level50) { ours = Ours{number, level50}; ourAge = 0; }
     bool asked() const { return ours.has_value(); }
@@ -32,11 +37,21 @@ public:
         return std::exchange(ours, std::nullopt);
     }
 
-    void asks(Theirs question) { theirs = std::move(question); theirAge = 0; }
+    void asks(Theirs question, long long now = Now())
+    {
+        theirs = std::move(question);
+        theirs->quiet = theirs->name == declined && now - declinedAt < QuietMs;
+        theirAge = 0;
+    }
     // The partner's, waiting for our answer; null: none
     const Theirs* waiting() const { return theirs && !alone ? &*theirs : nullptr; }
     // We answer it: it is over
-    std::optional<Theirs> answer() { return waiting() ? std::exchange(theirs, std::nullopt) : std::nullopt; }
+    std::optional<Theirs> answer(bool accept, long long now = Now())
+    {
+        if (!waiting()) return std::nullopt;
+        if (!accept) { declined = theirs->name; declinedAt = now; }
+        return std::exchange(theirs, std::nullopt);
+    }
 
     // Every frame. somebody: another player is in the room, or their place is kept, or our own connection comes back
     void frame(bool somebody)
@@ -47,9 +62,12 @@ public:
     }
 
 private:
+    static long long Now() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
     std::optional<Ours> ours;
     std::optional<Theirs> theirs;
     int ourAge = 0, theirAge = 0, alone = 0;
+    std::optional<std::string> declined;   // whose question was declined last, and when
+    long long declinedAt = 0;
 };
 
 #endif

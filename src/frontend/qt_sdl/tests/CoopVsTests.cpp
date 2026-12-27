@@ -2,7 +2,8 @@
     Duotone: how long a VS question lives, the unit tests (CoopVs.h; Duotone docs/COOP.md "A VS question's life"):
       - each ends with its answer, and after a minute;
       - the partner leaves: theirs is gone at once and can't be answered, ours after a second;
-      - one who is reconnecting, or we are: both stay.
+      - one who is reconnecting, or we are: both stay;
+      - a minute after a DECLINE that partner's next questions are quiet, nobody else's.
 
         cmake --build <build> --target duotone-coopvs-tests && <build>/duotone-coopvs-tests
         (Duotone: make emulator-coopvs-test)
@@ -30,7 +31,7 @@ void frames(CoopVs& vs, int n, bool somebody) { for (int k = 0; k < n; k++) vs.f
 void answers()
 {
     CoopVs vs;
-    check(!vs.asked() && !vs.waiting() && !vs.answer(), "nobody asked anything");
+    check(!vs.asked() && !vs.waiting() && !vs.answer(true), "nobody asked anything");
     vs.ask(7, false);
     check(vs.asked() && !vs.answered(6) && vs.asked(), "an answer to another question isn't ours");
     const auto ours = vs.answered(7);
@@ -40,8 +41,8 @@ void answers()
     check(vs.waiting() && vs.waiting()->name == "Rosa", "theirs waits");
     vs.asks({10, false, "Rosa"});
     check(vs.waiting()->number == 10, "a newer one stands in its place");
-    const auto theirs = vs.answer();
-    check(theirs && theirs->number == 10 && !theirs->level50 && !vs.waiting() && !vs.answer(), "theirs is answered once");
+    const auto theirs = vs.answer(true);
+    check(theirs && theirs->number == 10 && !theirs->level50 && !vs.waiting() && !vs.answer(true), "theirs is answered once");
 }
 
 void aMinute()
@@ -65,7 +66,7 @@ void theyLeave()
     vs.asks({2, true, "Rosa"});
     frames(vs, 10, true);
     vs.frame(false);
-    check(!vs.waiting() && !vs.answer(), "nobody is there: gone at once, and no answer goes out");
+    check(!vs.waiting() && !vs.answer(true), "nobody is there: gone at once, and no answer goes out");
     vs.frame(true);
     check(vs.waiting() && vs.asked(), "a moment only, as our connection comes back: it is there again");
     frames(vs, CoopVs::Alone, false);
@@ -76,6 +77,19 @@ void theyLeave()
     vs.frame(true);
     check(!vs.waiting(), "... and theirs, whoever comes next");
 }
+
+void quiet()
+{
+    CoopVs vs;
+    const auto next = [&](const char* name, long long at) { vs.asks({1, true, name}, at); return vs.waiting()->quiet; };
+    check(!next("Rosa", 1000), "the first question isn't quiet");
+    vs.answer(true, 1000);
+    check(!next("Rosa", 1001), "nor one after an ACCEPT");
+    vs.answer(false, 2000);
+    check(next("Rosa", 2001) && next("Rosa", 2000 + CoopVs::QuietMs - 1), "for a minute after a DECLINE they are");
+    check(!next("Nate", 2002), "not somebody else's");
+    check(!next("Rosa", 2000 + CoopVs::QuietMs), "and after the minute they aren't");
+}
 }
 
 int main()
@@ -83,6 +97,7 @@ int main()
     answers();
     aMinute();
     theyLeave();
+    quiet();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

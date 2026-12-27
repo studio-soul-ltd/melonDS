@@ -1121,7 +1121,7 @@ void CoopSession::answerVs(bool accept)
 #ifdef IRON_COOP
     std::lock_guard<std::mutex> lock(mutex);
     if (!client) return;
-    const auto question = vs.answer();
+    const auto question = vs.answer(accept);
     if (!question) return;
     accept = accept && !refuseFainted(true);
     coop_send_vs_answer(client, question->number, accept ? 1 : 0);

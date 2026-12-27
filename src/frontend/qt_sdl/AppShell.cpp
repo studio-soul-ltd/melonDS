@@ -549,7 +549,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             CoopSession::VsAsk vs = coop.incomingVs();
             const bool free = walksFree() && !menus.busy() && !training.active() && !roundMenu.isOpen() && !coverUp();
-            if (vsPrompt.set(vs.pending && onMap, {QString::fromStdString(vs.name), vs.level50, vs.number}, free)) stateVersion++;
+            if (vsPrompt.set(vs.pending && onMap, {QString::fromStdString(vs.name), vs.level50, vs.number}, free && !vs.quiet)) stateVersion++;
         }
         QString line;
         if (cs.phase == CoopSession::Connected)
