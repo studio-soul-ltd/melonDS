@@ -95,6 +95,8 @@ CardView MenuCard::viewNow()
         v.time = Clock(data.hours, data.minutes);
         v.greeting = QStringList{"I am TRAINER!", "I’m pleased to meet you."};
         v.player = art[data.rosa ? 1 : 0];
+        v.changes = data.changes;
+        v.picked = data.changes && padShown ? line : -1;
         break;
     case ViewBack:
         v.facts = facts();
@@ -136,6 +138,7 @@ CardView MenuCard::viewNow()
 std::vector<UiPrompt> MenuCard::prompts() const
 {
     using namespace UiButton;
+    if (view == ViewFront && data.changes) return {{{A}, "CHANGE"}, {{L, R}, "FLIP"}, {{X}, "BADGES"}, {{B}, "BACK"}};
     if (view == ViewFront) return {{{L, R}, "FLIP"}, {{X}, "BADGES"}, {{B}, "BACK"}};
     if (view == ViewBadges) return {{{Left, Right}, "BADGES"}, {{X}, "CARD"}, {{B}, "BACK"}};
     if (view == ViewSign)
@@ -187,13 +190,34 @@ void MenuCard::padLook(MenuHost& h, const MenuPad& p)
         else if (p.dx) badgeSel = std::clamp(badgeSel + p.dx, 0, 7);
         return;
     }
-    if (p.b) { h.answer(CmdCardBack); return; }
+    if (p.b) { leave(h); return; }
     if (p.x) { openBadges(); return; }
     if (p.l || p.r) { flip(); return; }
-    if (view == ViewFront) return;
+    if (view == ViewFront)
+    {
+        if (!data.changes || !(p.dy || p.a)) return;
+        if (p.dy && padShown) line = p.dy > 0 ? LineNature : LineKind;   // (the first press shows where it stands)
+        padShown = true;
+        if (p.a) change(h, line);
+        return;
+    }
     if (p.y) press(h, "sign");
     else if (p.a) press(h, "play");
     else if (p.dy) backScroll.wheel(p.dy);
+}
+
+// The next kind, the next nature: the game's own card changes them so, one step for each touch
+void MenuCard::change(MenuHost& h, int which)
+{
+    line = which;
+    changing = true;
+    h.answer(CmdCardChange, u32(which));
+}
+
+void MenuCard::leave(MenuHost& h)
+{
+    changing = false;
+    h.answer(CmdCardBack);
 }
 
 // The signature's buttons with L and R; Select presses the one it stands on
@@ -213,8 +237,9 @@ void MenuCard::tap(MenuHost& h, const QString& name)
     const QString what = name.mid(int(std::strlen("card.")));
     if (what == "close") h.close();
     else if (what == "back") { MenuPad p; p.b = true; pad(h, p); }
-    else if (what == "away") { if (view != ViewSign) h.answer(CmdCardBack); }   // (a stroke that slips off the page must not lose the signature)
+    else if (what == "away") { if (view != ViewSign) leave(h); }   // (a stroke that slips off the page must not lose the signature)
     else if (what == "face" || what == "flip") flip();
+    else if (what == "kind" || what == "nature") { padShown = false; change(h, what == "kind" ? LineKind : LineNature); }
     else if (what == "card") view = ViewFront;
     else if (what.startsWith("badge.")) badgeSel = std::clamp(what.mid(6).toInt(), 0, 7);
     else if (what != "window" && what != "pad") press(h, what);

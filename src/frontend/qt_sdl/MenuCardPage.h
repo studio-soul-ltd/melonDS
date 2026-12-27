@@ -66,7 +66,7 @@ public:
     bool key(MenuHost& h, int qtKey, const QString& text) override;
     bool scrollStick(MenuHost& h, float y) override;   // the new look's back
     void refused(int why) override;
-    bool keepWhileWaiting() const override { return false; }
+    bool keepWhileWaiting() const override { return changing; }
 
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override;
     void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
@@ -92,6 +92,7 @@ private:
         bool editable = false, rosa = false;
         int levelCap = 0;      // CardData.levelCap: IronLevelCap() (100 = none); 0 = the game didn't write it
         bool capOff = false;   // CardData.capOff: the save has no level cap at all
+        bool changes = false;  // the kind and the nature can be changed: the game is new enough, the card isn't locked
     };
     struct Btn { QString key, label; QColor colour; bool solid = false, centre = false, enabled = true, toggle = false; };
     enum HitKind { HitNone, HitButton, HitBadge, HitCard, HitClose, HitOutside };
@@ -150,7 +151,7 @@ private:
 
     // ---- the new look (MenuCardView.cpp) -----------------------------------------------------------
     // What is tapped, by name: "card.flip", "card.face" (the card: it flips too), "card.badges", "card.sign", "card.play",
-    // "card.card" (from the badges to the card), "card.badge.<i>", "card.pad" (drawn on), "card.pen", "card.eraser",
+    // "card.kind", "card.nature" (the next one), "card.card" (from the badges to the card), "card.badge.<i>", "card.pad" (drawn on), "card.pen", "card.eraser",
     // "card.undo", "card.clear", "card.save", "card.back" (a step back, as B), "card.close", "card.away" (beside the page)
     void readForLook(const u8* rom, u32 length);
     QString textLine(int line, const char* without) const;
@@ -159,6 +160,9 @@ private:
     std::vector<UiPrompt> prompts() const;
     void padLook(MenuHost& h, const MenuPad& p);
     void walkButtons(int by);
+    enum Line { LineKind = 0, LineNature };   // CmdCardChange's first number too
+    void change(MenuHost& h, int which);
+    void leave(MenuHost& h);
     QString tappedInLook(QPointF from, QPointF to);
     void tap(MenuHost& h, const QString& name);
     // a signature's picture, made again when it is another one
@@ -204,6 +208,8 @@ private:
     qint64 bustKey[2] = {0, 0};
     Hits lastHits;
     // the new look
+    int line = LineKind;            // the front's line the D-pad stands on; shown once the D-pad or A was used (padShown)
+    bool changing = false;          // the game carries out a change of this page's: it stays up meanwhile
     const RomArt* look = nullptr;   // its parts while it is on, else null: asked once a frame (read()), the answer for all of the page
     UiTargets targets;              // as last painted
     UiScroll more;                  // on a phone: the sign that the back scrolls

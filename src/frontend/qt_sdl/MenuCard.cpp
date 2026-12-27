@@ -108,6 +108,7 @@ bool MenuCard::read(const MenuReader& r)
     d.results = r.d32(CardData::OffResults);
     d.levelCap = r.d8(CardData::OffLevelCap);
     d.capOff = r.d8(CardData::OffCapOff) != 0;
+    d.changes = d.editable && r.d8(CardData::OffChanges) != 0;
     // the play time: the card data +0x1C points at the game's live play time (GameData +0x2F0;
     // the card's TIME row reads it there, overlay 186 0x21AADE0): u16 hours, u8 minutes, u8 seconds
     if (u32 pt = u32at(0x1C); MenuReader::ram(pt)) { d.hours = r.rd16(pt); d.minutes = r.rd8(pt + 2); d.seconds = r.rd8(pt + 3); }
@@ -151,6 +152,8 @@ void MenuCard::opened()
     playStart = 0;
     more.opened();
     targets.lost();
+    line = LineKind;
+    changing = false;
 }
 
 void MenuCard::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
@@ -281,7 +284,7 @@ QJsonObject MenuCard::state() const
         recs.append(QJsonObject{{"label", Records[i].label}, {"value", qint64(data.records[i])}});
     QJsonArray buttons;
     for (const auto& b : lastHits.buttons) buttons.append(QJsonObject{{"key", b.first}, {"rect", RectJson(b.second)}});
-    for (const char* key : {"flip", "badges", "card", "sign", "play", "pen", "eraser", "undo", "clear", "save", "back"})   // (the new look's)
+    for (const char* key : {"flip", "badges", "card", "sign", "play", "pen", "eraser", "undo", "clear", "save", "back", "kind", "nature"})   // (the new look's)
         if (const QRectF r = targets.rect(QString("card.") + key); look && !r.isEmpty()) buttons.append(QJsonObject{{"key", key}, {"rect", RectJson(r)}});
     QJsonArray badges;
     for (int i = 0; i < 8; i++)
@@ -303,7 +306,7 @@ QJsonObject MenuCard::state() const
                        {"sig_box", RectJson(lastHits.sig)}, {"card_box", RectJson(lastHits.card)},
                        {"close", RectJson(lastHits.close)}, {"pen", QJsonArray{pen.x(), pen.y()}}, {"pen_down", penDown},
                        {"eraser", eraser}, {"back_scroll", backScroll.top()}, {"scroller", backScroll.json()}, {"scroll_list", RectJson(keptBackList)}, {"scroll_bar", RectJson(keptBackBar)},
-                       {"look", look != nullptr}, {"held", targets.pressed()}, {"more", more.state()}, {"kind", data.kind}, {"nature", data.nature},
+                       {"look", look != nullptr}, {"held", targets.pressed()}, {"more", more.state()}, {"kind", data.kind}, {"nature", data.nature}, {"changes", data.changes}, {"line", line},
                        {"undo", int(undoStack.size())}, {"playing", playStart != 0}};
 }
 
@@ -382,6 +385,7 @@ void MenuCard::press(MenuHost& h, const QString& key)
                 if (edit[y * SigW + x]) bytes[((y / 8) * (SigW / 8) + x / 8) * 8 + (y % 8)] |= u8(1 << (x % 8));
         h.writeRam(data.card + CardSignature, bytes);
         signSent = true;
+        changing = look != nullptr;
         h.answer(CmdCardSign);
     }
     h.redraw();
