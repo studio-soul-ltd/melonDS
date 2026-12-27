@@ -126,7 +126,7 @@ QJsonObject CurrencyPick::Affixed::json() const
 CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m)
 {
     const bool knows = m.taught && std::find(std::begin(m.moves), std::end(m.moves), m.taught) != std::end(m.moves);
-    return {m.rarity, AffixRead::Of(m), knows ? GameData::MoveNamed(m.taught) : QString()};
+    return {m.rarity, AffixRead::Of(m), m.taught ? GameData::MoveNamed(m.taught) : QString(), knows};
 }
 
 CurrencyPick::Change CurrencyPick::Changed(const AffixLines::Line& line, const Affixed& other)
@@ -192,8 +192,8 @@ QString CurrencyPick::says(int slot) const
     if (way == DUO_CURRENCY_WAY_FULL) words = "Its affixes are full. One of them, by luck, makes way.";
     if (way == DUO_CURRENCY_WAY_SIDE_FULL) words = "Four of its affixes come from legendaries, the most it can have. One of those, by luck, makes way.";
     if ((job == DUO_CURRENCY_PUT_TIME || job == DUO_CURRENCY_PUT_SPACE) && mon.rarity == 0) words += " It becomes Trained.";
-    if ((w->takes || way != DUO_CURRENCY_WAY_NONE) && !mon.taught.isEmpty()) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
-    // (Mew teaches a move of the affix's grade: a stronger one teaches another)
+    if ((w->takes || way != DUO_CURRENCY_WAY_NONE) && mon.knows) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
+    // (Mew teaches a move of the affix's grade: a stronger one teaches another, also in place of one that waits)
     const bool mewCanRise = std::any_of(mon.affixes.begin(), mon.affixes.end(), [](const AffixLines::Line& l) { return l.taught && l.grade < l.grades; });
     if (job == DUO_CURRENCY_RAISE_GRADE && mewCanRise && !mon.taught.isEmpty())
         words += QString(" If Taught by Mew gets stronger, another move takes %1's place.").arg(mon.taught);
