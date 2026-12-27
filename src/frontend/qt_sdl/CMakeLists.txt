@@ -67,6 +67,7 @@ set(SOURCES_QT_SDL
     UiKeySheet.cpp
     MenuXMenuLook.cpp
     DeviceFacts.cpp
+    SaveAge.cpp
     TextAudit.cpp
     UiLook.cpp
     CoopPage.cpp

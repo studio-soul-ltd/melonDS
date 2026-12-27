@@ -35,7 +35,6 @@
 #include <QDateTime>
 #include <QRadialGradient>
 #include <QFile>
-#include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
 #include <QPainterPath>
@@ -49,6 +48,7 @@
 #include "NDSCart.h"
 #include "PanelStyle.h"
 #include "PokeSprite.h"
+#include "SaveAge.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -701,20 +701,10 @@ private:
     QString lastSaved(MenuHost& h)
     {
         const int slot = h.saveSlot();
-        QString when;
-        if (savedAt && QDateTime::currentMSecsSinceEpoch() - savedAt < 60000) when = "just now";
-        else
-        {
-            const QFileInfo fi(QString::fromStdString(h.savePath()));
-            if (!fi.exists()) when = "never";
-            else
-            {
-                const qint64 secs = fi.lastModified().secsTo(QDateTime::currentDateTime());
-                when = secs < 60 ? QString("just now") : secs < 3600 ? QString("%1 min ago").arg(secs / 60)
-                       : secs < 86400 ? QString("%1 h ago").arg(secs / 3600) : fi.lastModified().toString("M/d/yyyy");
-            }
-        }
-        lastSavedText = slot > 0 ? QString("%1 · Slot %2").arg(when).arg(slot) : when;
+        const SaveAge::Saved saved = saveAge.of(h.savePath());
+        const QString when = savedAt && QDateTime::currentMSecsSinceEpoch() - savedAt < 60000 ? SaveAge::Words(0) : saved.game ? SaveAge::Words(saved.minutes) : QString("never");
+        const QString in = slot > 0 ? QString("Slot %1").arg(slot) : QString();
+        lastSavedText = when.isEmpty() || in.isEmpty() ? when + in : when + " · " + in;
         return lastSavedText;
     }
     static void drawIcon(QPainter& p, int species, QPointF ctr, qreal size)
@@ -732,6 +722,7 @@ private:
     QString message, lastSavedText;
     MenuHost::PocketSaveNote noteSeen;   // the Pocket Dimension's note at the last paint (state())
     qint64 savedAt = 0;
+    SaveAge saveAge;
     QRectF saveRect, cancelRect, closeRect, panelRect;
 };
 
