@@ -17,7 +17,7 @@
 #include <QString>
 #include <QStringList>
 
-#include "UiPage.h"
+#include "UiCentred.h"
 #include "UiPrompts.h"
 
 namespace ReportLook
@@ -60,6 +60,7 @@ struct View
     int lit = 0;                                  // the one A presses (or the finger is on)
 };
 
+constexpr int PhoneRows = 868;                    // the fewest rows it stands on: its window with 12 over and under it
 constexpr int FieldLines = 3;                     // in sight
 constexpr int Lights = 10;
 QRect FieldAt();                                  // the whole field

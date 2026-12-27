@@ -23,6 +23,7 @@
 
 #include "CoopGearLook.h"
 #include "MenuPictures.h"
+#include "PhoneGlasses.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -51,7 +52,6 @@ UiPrompts prompts(const std::vector<UiPrompt>& list)
 }
 
 struct Drawn { QImage picture; UiTargets targets; };
-struct Glass { QSize pixels; qreal density; QRectF room; };
 using Paints = std::function<void(UiPage&)>;
 
 Drawn paint(const Paints& what, const Glass& on)
@@ -64,7 +64,7 @@ Drawn paint(const Paints& what, const Glass& on)
     what(page);
     return d;
 }
-Drawn paint(const Paints& what, QSize size = {1920, 1080}) { return paint(what, Glass{size, 1, QRectF(QPointF(), size)}); }
+Drawn paint(const Paints& what, QSize size = {1920, 1080}) { return paint(what, WindowGlass(size)); }
 
 QRect changed(const QImage& a, const QImage& b)
 {
@@ -78,17 +78,18 @@ QRect changed(const QImage& a, const QImage& b)
 // Every one of `names` has its place at every size, and a finger is sure of each
 void taps(const std::string& what, const Paints& paints, const QStringList& names)
 {
-    for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+    for (const Glass& glass : AllGlasses(CoopGearLook::PhoneRows))
     {
-        const UiTargets at = paint(paints, size).targets;
-        const std::string where = what + ", " + std::to_string(size.width()) + " x " + std::to_string(size.height()) + ": ";
+        const UiTargets at = paint(paints, glass).targets;
+        const std::string where = what + ", " + glass.name + ": ";
         for (const QString& name : names)
         {
             const QRectF r = at.rect(name);
-            check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
+            check(!r.isEmpty() && glass.room.at.contains(r) && at.at(r.center()) == name, where + name.toStdString());
         }
         check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
         check(at.at(QPointF(2, 2)).isEmpty(), where + "beside the page is nothing");
+        check(at.rect("coop.page").isEmpty() || glass.room.at.contains(at.rect("coop.page")), where + "the device is whole");
     }
 }
 
@@ -107,7 +108,7 @@ void save(const char* name, const Paints& paints)
     if (!qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) return;   // to look at beside the approved ones
     const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
     check(paint(paints).picture.save(QString("%1/%2.png").arg(dir, name)), std::string(name) + ": the picture is saved");
-    check(paint(paints, Glass{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)}).picture.save(QString("%1/%2-phone.png").arg(dir, name)), std::string(name) + ": a phone's is saved");
+    check(paint(paints, PhoneGlasses(CoopGearLook::PhoneRows).front()).picture.save(QString("%1/%2-phone.png").arg(dir, name)), std::string(name) + ": a phone's is saved");
 }
 
 using namespace CoopGearLook;

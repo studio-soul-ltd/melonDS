@@ -24,7 +24,10 @@
 #include "UiPrompts.h"
 #include "Window.h"
 
-QRectF ReportPage::room() const { return TouchControls::PhoneLayout() ? TouchControls::ContentArea(width(), height(), 0) : QRectF(rect()); }
+UiRoom ReportPage::room() const
+{
+    return TouchControls::PhoneLayout() ? UiRoom::Phone(TouchControls::ContentArea(width(), height(), 0), ReportLook::PhoneRows) : UiRoom(QRectF(rect()));
+}
 
 // (the page's grid without a paint: where the field is depends on the window alone)
 void ReportPage::layoutBoxLook()
@@ -32,8 +35,8 @@ void ReportPage::layoutBoxLook()
     QImage none(1, 1, QImage::Format_ARGB32_Premultiplied);
     none.setDevicePixelRatio(devicePixelRatioF());
     QPainter p(&none);
-    const UiPage page(p, room(), *art, false);
-    const QRectF field = page.toWindow(ReportLook::FieldAt());
+    UiPage page(p, room(), *art, false);
+    const QRectF field = UiCentred(page).toWindow(ReportLook::FieldAt());
     boxRect = field.toAlignedRect();
     box->setGeometry(boxRect);
     box->setGrid(field.topLeft() - QPointF(boxRect.topLeft()), page.unit());

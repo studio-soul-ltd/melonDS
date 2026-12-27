@@ -113,7 +113,7 @@ private:
     // the new one (ReportPagePort.cpp, ReportPageLook.h)
     void layoutBoxLook();
     void paintLook(QPainter& p, const RomArt& parts);
-    QRectF room() const;               // where a page may draw: a phone's clear area
+    UiRoom room() const;               // where a page may draw: a phone's clear area
     void tick();
     void gamepad();
     bool backIntoBox();

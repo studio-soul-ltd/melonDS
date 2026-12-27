@@ -20,6 +20,7 @@
 #include <QJsonObject>
 
 #include "MenuPictures.h"
+#include "PhoneGlasses.h"
 #include "RoundMenuLook.h"
 #include "TouchControls.h"
 
@@ -60,12 +61,13 @@ RoundMenuView menu(bool phone, bool test)
 
 struct Drawn { QImage picture; UiTargets targets; };
 
-Drawn paint(const RoundMenuView& v, QSize size = {1920, 1080})
+Drawn paint(const RoundMenuView& v, const Glass& on = WindowGlass({1920, 1080}))
 {
-    Drawn d{QImage(size, QImage::Format_ARGB32_Premultiplied), {}};
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
-    UiPage page(p, QRectF(QPointF(), size), art(), v.rosa, d.targets, true);
+    UiPage page(p, on.room, art(), v.rosa, d.targets, true);
     const UiPrompts tips([](int) { KeyBindings::Hint h; h.name = "M"; return h; }, {{{KeyBindings::Buttons + HK_DuotoneMenu}, "CLOSE"}});
     RoundMenuLook::Paint(page, v, tips);
     return d;
@@ -75,30 +77,37 @@ void taps()
 {
     for (bool phone : {false, true})
         for (bool test : {false, true})
-            for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+            for (const Glass& glass : AllGlasses(UiPage::Low))
             {
+                if (glass.room.phone && !phone) continue;
                 const RoundMenuView v = menu(phone, test);
-                const UiTargets at = paint(v, size).targets;
-                const std::string where = std::string(phone ? "phone, " : "") + std::to_string(size.width()) + " x " + std::to_string(size.height()) + ": ";
+                const UiTargets at = paint(v, glass).targets;
+                const std::string where = std::string(phone ? "phone, " : "") + glass.name + ": ";
                 QStringList names{"round.button", "round.card"};
                 if (phone) names << "round.close";
                 for (const DebugCard::Row& r : v.card.rows) names << "round." + r.key;
                 for (const QString& name : names)
                 {
                     const QRectF r = at.rect(name);
-                    check(!r.isEmpty() && QRectF(QPointF(), size).contains(r), where + name.toStdString());
+                    check(!r.isEmpty() && glass.room.at.contains(r), where + name.toStdString());
                     check(name == "round.card" || at.at(r.center()) == name, where + "a tap in the middle of " + name.toStdString());
                 }
                 if (phone) check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
                 const QRectF card = at.rect("round.card");
-                check(at.at(QPointF(card.right() + 40, card.center().y())).isEmpty(), where + "beside the menu is nothing");
+                check(at.at(QPointF(card.right() + 60 * glass.window().height() / PixelCanvas::High, card.center().y())).isEmpty(), where + "beside the menu is nothing");
             }
     RoundMenuView shut;
     const UiTargets battle = paint(shut).targets;
     check(battle.rect("round.button") == QRectF(30, 30, 72, 72) && battle.rect("round.card").isEmpty(), "in battle the button stands top left, alone");
     shut.inBattle = false;
     check(paint(shut).targets.rect("round.button") == QRectF(1816, 976, 72, 72), "on a phone's map bottom right");
-    check(paint(shut, QSize(2340, 1080)).targets.rect("round.button").right() == 2340 - 32, "... in the corner of a wider one too");
+    check(paint(shut, WindowGlass({2340, 1080})).targets.rect("round.button").right() == 2340 - 32, "... in the corner of a wider one too");
+    for (const Glass& glass : PhoneGlasses(UiPage::Low))
+    {
+        const RoundMenuView open = menu(true, false);
+        shut.inBattle = true;
+        check(paint(shut, glass).targets.rect("round.button") == paint(open, glass).targets.rect("round.button"), glass.name + ": the button stays as it is when its menu opens");
+    }
 }
 
 void kept()
@@ -148,7 +157,7 @@ int main(int argc, char** argv)
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
         check(paint(menu(false, false)).picture.save(dir + "/round-battle.png"), "the picture is saved");
         check(paint(menu(false, true)).picture.save(dir + "/round-test.png"), "the test battle's is saved");
-        check(paint(menu(true, false)).picture.save(dir + "/round-phone.png"), "the phone's is saved");
+        check(paint(menu(true, false), PhoneGlasses(UiPage::Low).front()).picture.save(dir + "/round-phone.png"), "the phone's is saved");
     }
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");
     printf("%d checks, %d failed\n", g_checks, g_failed);

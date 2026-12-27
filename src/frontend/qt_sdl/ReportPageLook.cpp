@@ -200,9 +200,10 @@ QRect CaretAt(const FieldText& text, int place, int first)
 
 void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips)
 {
+    const UiCentred window(page);
     page.back(UiColours::Black);
     // (the ground only where the page doesn't cover it: over, under and beside it, and under its round corners)
-    const QRect all = page.all(), under = Window.adjusted(3 * Dot, 3 * Dot, -3 * Dot, -3 * Dot);
+    const QRect all = page.all(), under = Window.adjusted(3 * Dot, 3 * Dot, -3 * Dot, -3 * Dot).translated(0, window.up);
     const QRect ground[] = {QRect(all.topLeft(), QPoint(all.right(), under.top() - 1)), QRect(QPoint(all.left(), under.bottom() + 1), all.bottomRight()),
                             QRect(QPoint(all.left(), under.top()), QPoint(under.left() - 1, under.bottom())),
                             QRect(QPoint(under.right() + 1, under.top()), QPoint(all.right(), under.bottom()))};
@@ -212,11 +213,11 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
             for (int y = r.top() - r.top() % Cross - Cross; y <= r.bottom(); y += Cross)
                 for (int x = r.left() - r.left() % Cross - Cross; x <= r.right(); x += Cross) ui.part(QPoint(x, y), Dot, "ground.crosses");
         });
-    page.piece(Top, PictureKey("report.top") << v.title, [&](UiPainter& ui) {
+    window.piece(Top, PictureKey("report.top") << v.title, [&](UiPainter& ui) {
         drawFrame(ui);
         ui.text(QRect(X(10), Y(3), Tips.x() - X(10), UiText::High(UiType::Large)), v.title, ReportColours::Words, UiType::Large);
     });
-    page.piece(Middle, middleKey(v), [&](UiPainter& ui) {
+    window.piece(Middle, middleKey(v), [&](UiPainter& ui) {
         drawFrame(ui);
         ui.text(lineAt(8, 29, UiType::Large), v.what, ReportColours::Words, UiType::Large);
         if (v.kind == View::Kind::Asking) drawAsking(ui, v);
@@ -227,19 +228,19 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
     PictureKey foot("report.foot");
     foot << v.lit;
     for (const View::Button& b : v.buttons) foot << b.words;
-    page.piece(Bottom, foot, [&](UiPainter& ui) {
+    window.piece(Bottom, foot, [&](UiPainter& ui) {
         drawFrame(ui);
         for (int i = 0; i < count; i++) ui.at(Dot).tab(buttonAt(i, count), v.buttons[i].words, i == v.lit);
         if (!count) return;
         ui.part(Close.topLeft() + QPoint(10, 10), Dot, "sign.close");
         ui.part(Back.topLeft() + QPoint(10, 10), Dot, "sign.back");
     });
-    for (int i = 0; i < count; i++) page.touch("report." + v.buttons[i].target, buttonAt(i, count));
+    for (int i = 0; i < count; i++) window.touch("report." + v.buttons[i].target, buttonAt(i, count));
     if (count)
     {
-        page.touch("report.cross", Close);
-        page.touch("report.arrow", Back);
+        window.touch("report.cross", Close);
+        window.touch("report.arrow", Back);
     }
-    if (!tips.empty()) page.piece(Tips, PictureKey("report.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
+    if (!tips.empty()) window.piece(Tips, PictureKey("report.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
 }
 }

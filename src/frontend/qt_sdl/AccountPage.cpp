@@ -190,7 +190,8 @@ void AccountPage::paint(QPainter& p, const AppView& v)
     const RomArt* art = look();
     if (!art) return;
     const QString finger = targets.pressed();
-    UiPage page(p, TouchControls::PageArea(v.winW, v.winH), *art, host.game().rosa, targets, v.keeps(), v.phone ? AccountLook::PhoneRows : PixelCanvas::High);
+    const QRectF area = TouchControls::PageArea(v.winW, v.winH);
+    UiPage page(p, v.phone ? UiRoom::Phone(area, AccountLook::PhoneRows) : UiRoom(area), *art, host.game().rosa, targets, v.keeps());
     AccountLook::Paint(page, flow.view(finger.startsWith("account.") ? finger.mid(8) : QString(), v.phone, trainer), pictures,
                        UiPrompts([&](int a) { return host.controlHint(a); }, flow.prompts()));
 }

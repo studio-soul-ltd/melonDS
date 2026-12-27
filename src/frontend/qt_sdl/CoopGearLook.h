@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-#include "UiPage.h"
+#include "UiCentred.h"
 #include "UiPrompts.h"
 
 namespace CoopGearLook
@@ -56,6 +56,7 @@ struct Setting { QString name, title, about, value; Plate plate = Plate::Amber; 
 struct Copy { QString name, label, address; bool copied = false; };      // name empty: no address to copy
 struct Game { QString name, note; bool open = true; };                   // open: it can be joined
 
+constexpr int PhoneRows = 968;            // the fewest rows a page stands on: the device with 12 over and under it
 constexpr int MostGames = 5, CodeLong = 4;
 inline constexpr const char* CodeKeys = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // in the page's order (CoopPage's)
 inline constexpr const char* AddressKeys = "1234567890.:";                    // four in a row

@@ -22,6 +22,7 @@
 #include "AccountFlow.h"
 #include "AccountPageLook.h"
 #include "MenuPictures.h"
+#include "PhoneGlasses.h"
 #include "TextAudit.h"
 #include "TouchControls.h"
 #include "UiText.h"
@@ -178,12 +179,14 @@ std::vector<Shown> pages()
 
 struct Drawn { QImage picture; UiTargets targets; };
 
-Drawn paint(const Shown& s, QSize size, bool phone)
+Drawn paint(const Shown& s, const Glass& on)
 {
-    Drawn d{QImage(size, QImage::Format_ARGB32_Premultiplied), {}};
+    const bool phone = on.room.phone;
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
-    UiPage page(p, QRectF(QPointF(), size), art(), false, d.targets, true, phone ? AccountLook::PhoneRows : PixelCanvas::High);
+    UiPage page(p, on.room, art(), false, d.targets, true);
     const UiPrompts tips([phone](int a) { KeyBindings::Hint h; if (!phone) h.name = QString("Xwqsrlud..cv").mid(a, 1); return h; }, s.prompts);
     AccountLook::Paint(page, s.view, {}, tips);
     return d;
@@ -210,52 +213,56 @@ int main(int argc, char** argv)
     const std::vector<Shown> all = pages();
     check(all.size() == 28, "every page came up (" + std::to_string(all.size()) + ")");
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
+    const Glass desktop = WindowGlass({1920, 1080}), hand = PhoneGlasses(AccountLook::PhoneRows).front();
+    std::vector<Glass> glasses = AllGlasses(AccountLook::PhoneRows);
+    for (const QSize size : {QSize(1440, 900), QSize(1728, 1117)}) glasses.push_back(WindowGlass(size));
     for (const Shown& s : all)
-        for (const bool phone : {false, true})
-            for (const QSize size : phone ? std::vector<QSize>{{2390, 1100}, {869, 400}, {780, 360}} : std::vector<QSize>{{1920, 1080}, {1280, 720}, {1440, 900}, {1728, 1117}, {1024, 768}, {2560, 1080}})
+        for (const Glass& glass : glasses)
+        {
+            const bool phone = glass.room.phone;
+            const std::string at = s.name + ", " + glass.name + ": ";
+            const Drawn d = paint(s, glass);
+            for (const QString& n : names(s.view, phone))
             {
-                const std::string at = s.name + (phone ? " phone " : " ") + std::to_string(size.width()) + " x " + std::to_string(size.height()) + ": ";
-                const Drawn d = paint(s, size, phone);
-                for (const QString& n : names(s.view, phone))
-                {
-                    const QRectF r = d.targets.rect("account." + n);
-                    check(!r.isEmpty() && QRectF(QPointF(), size).adjusted(-0.5, -0.5, 0.5, 0.5).contains(r), at + n.toStdString() + " is there, inside the window");
-                    check(d.targets.at(r.center()) == "account." + n, at + n.toStdString() + " is what a tap in its middle finds");
-                }
-                // (in a window higher than 16:9 nothing slides away from the page to the window's edge)
-                const auto spread = [&](const Drawn& on) {
-                    const QRectF cross = on.targets.rect("account.cross"), arrow = on.targets.rect("account.arrow");
-                    QRectF all;
-                    for (const QString& n : names(s.view, phone)) all |= on.targets.rect("account." + n);
-                    return all.height() / (arrow.x() - cross.x());
-                };
-                check(std::abs(spread(d) - spread(paint(s, phone ? QSize(2390, 1100) : QSize(1920, 1080), phone))) < 0.05, at + "all of it keeps together");
-                if (phone) check(d.targets.crowded().isEmpty(), at + "none too near another (" + d.targets.crowded().join(' ').toStdString() + ")");
-                {
-                    QJsonArray texts, targets;
-                    TextAudit audit(texts, targets);
-                    paint(s, size, phone);
-                    bool whole = !texts.isEmpty();
-                    std::string cut;
-                    for (const QJsonValue& t : texts)
-                        if (t["t"].toString().contains(QChar(0x2026))) { whole = false; cut += " " + t["t"].toString().toStdString(); }
-                    check(whole, at + "every word fits its line" + cut);
-                    if (s.view.page == AccountLook::Page::SignedOut)
-                        for (const QJsonValue& t : texts) check(!t["t"].toString().contains("deleted"), at + "it never says that anything is deleted");
-                }
-                if (!folder.isEmpty() && (size.width() == 1920 || size.width() == 2390)) d.picture.save(QString("%1/account-%2-%3.png").arg(folder, QString::fromStdString(s.name), phone ? "phone" : "desktop"));
+                const QRectF r = d.targets.rect("account." + n);
+                check(!r.isEmpty() && glass.room.at.adjusted(-0.5, -0.5, 0.5, 0.5).contains(r), at + n.toStdString() + " is there, inside the window");
+                check(d.targets.at(r.center()) == "account." + n, at + n.toStdString() + " is what a tap in its middle finds");
             }
+            // (in a window higher than 16:9 nothing slides away from the page to the window's edge; the arrows' room is a
+            // finger's, on every glass another number of rows)
+            const auto spread = [&](const Drawn& on) {
+                const QRectF cross = on.targets.rect("account.cross"), arrow = on.targets.rect("account.arrow");
+                QRectF all;
+                for (const QString& n : names(s.view, phone))
+                    if (n != "up" && n != "down") all |= on.targets.rect("account." + n);
+                return all.height() / (arrow.x() - cross.x());
+            };
+            check(std::abs(spread(d) - spread(paint(s, phone ? hand : desktop))) < 0.05, at + "all of it keeps together");
+            if (phone) check(d.targets.crowded().isEmpty(), at + "none too near another (" + d.targets.crowded().join(' ').toStdString() + ")");
+            {
+                QJsonArray texts, targets;
+                TextAudit audit(texts, targets);
+                paint(s, glass);
+                bool whole = !texts.isEmpty();
+                std::string cut;
+                for (const QJsonValue& t : texts)
+                    if (t["t"].toString().contains(QChar(0x2026))) { whole = false; cut += " " + t["t"].toString().toStdString(); }
+                check(whole, at + "every word fits its line" + cut);
+                if (s.view.page == AccountLook::Page::SignedOut)
+                    for (const QJsonValue& t : texts) check(!t["t"].toString().contains("deleted"), at + "it never says that anything is deleted");
+            }
+            if (!folder.isEmpty() && (glass.name == desktop.name || glass.name == hand.name)) d.picture.save(QString("%1/account-%2-%3.png").arg(folder, QString::fromStdString(s.name), phone ? "phone" : "desktop"));
+        }
     // What a page keeps, on a computer and on a phone (one page may not push its own pieces out)
     for (const Shown& s : all)
-        for (const bool phone : {false, true})
+        for (const Glass& glass : {desktop, hand})
         {
-            const QSize size = phone ? QSize(869, 400) : QSize(1920, 1080);
             MenuPictures::ClearThisThread();
-            paint(s, size, phone);
+            paint(s, glass);
             const MenuPictures::Counts first = MenuPictures::ThisThread();
-            paint(s, size, phone);
+            paint(s, glass);
             const MenuPictures::Counts again = MenuPictures::ThisThread();
-            const std::string at = s.name + (phone ? " phone: " : ": ");
+            const std::string at = s.name + ", " + glass.name + ": ";
             check(first.kept > 0 && first.kept <= PixelCanvas::MostPieces && qreal(first.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High) <= PixelCanvas::MostCovered,
                   at + std::to_string(first.kept) + " pieces are kept");
             check(again.made == first.made, at + "the same page again: nothing is drawn anew");

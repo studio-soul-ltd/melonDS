@@ -335,7 +335,8 @@ View CoopPage::gearView() const
 void CoopPage::paintGear(QPainter& p, const AppView& v)
 {
     const View shown = gearView();
-    UiPage into(p, TouchControls::PageArea(v.winW, v.winH), *art, host.game().rosa, targets, v.keeps());
+    const QRectF area = TouchControls::PageArea(v.winW, v.winH);
+    UiPage into(p, v.phone ? UiRoom::Phone(area, CoopGearLook::PhoneRows) : UiRoom(area), *art, host.game().rosa, targets, v.keeps());
     const auto hint = [&](int a) { return host.controlHint(a); };
     const char* leave = help || view != 0 ? "BACK" : "CLOSE";
     // (while a computer's keys type, what ends it is on them, whatever they are in the game)

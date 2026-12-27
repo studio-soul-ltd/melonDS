@@ -22,6 +22,7 @@
 #include <QJsonObject>
 
 #include "MenuPictures.h"
+#include "PhoneGlasses.h"
 #include "ReportPageLook.h"
 #include "TouchControls.h"
 
@@ -81,14 +82,14 @@ View told(bool good, const QString& outcome, const QStringList& more)
 
 struct Drawn { QImage picture; UiTargets targets; };
 
-Drawn paint(const View& v, QSize window = {1920, 1080}, qreal density = 1)
+Drawn paint(const View& v, const Glass& on = WindowGlass({1920, 1080}))
 {
     Drawn d;
-    d.picture = QImage(window * density, QImage::Format_ARGB32_Premultiplied);
-    d.picture.setDevicePixelRatio(density);
+    d.picture = QImage(on.pixels, QImage::Format_ARGB32_Premultiplied);
+    d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF406040);
     QPainter p(&d.picture);
-    UiPage page(p, QRectF(QPointF(), window), art(), false, d.targets, true);
+    UiPage page(p, on.room, art(), false, d.targets, true);
     Paint(page, art(), v, prompts());
     return d;
 }
@@ -110,14 +111,13 @@ std::vector<Sample> samples()
 
 void places()
 {
-    const struct { QSize window; qreal density; } sizes[] = {{{1920, 1080}, 1}, {{1280, 720}, 2}, {{869, 400}, 2.75}, {{1024, 576}, 1}, {{780, 360}, 3}, {{1024, 768}, 1}};
     for (const Sample& s : samples())
-        for (const auto& size : sizes)
+        for (const Glass& glass : AllGlasses(PhoneRows))
         {
-            const std::string where = s.what + " at " + std::to_string(size.window.width()) + "x" + std::to_string(size.window.height());
-            const UiTargets at = paint(s.view, size.window, size.density).targets;
+            const std::string where = s.what + " on " + glass.name;
+            const UiTargets at = paint(s.view, glass).targets;
             for (const View::Button& b : s.view.buttons)
-                check(QRectF(QPointF(), size.window).contains(at.rect("report." + b.target)) && at.at(at.rect("report." + b.target).center()) == "report." + b.target, where + ": " + b.target.toStdString());
+                check(glass.room.at.contains(at.rect("report." + b.target)) && at.at(at.rect("report." + b.target).center()) == "report." + b.target, where + ": " + b.target.toStdString());
             for (const char* sign : {"report.cross", "report.arrow"})
                 check(at.rect(sign).isEmpty() == s.view.buttons.empty() && (s.view.buttons.empty() || at.at(at.rect(sign).center()) == sign), where + ": " + sign);
             check(at.crowded().isEmpty(), where + ": too near for a finger: " + at.crowded().join(' ').toStdString());
@@ -176,7 +176,7 @@ void pictures()
     for (const Sample& s : samples())
     {
         paint(s.view).picture.save(folder + "/report-" + QString::fromStdString(s.what) + ".png");
-        paint(s.view, {869, 400}, 2.75).picture.save(folder + "/report-" + QString::fromStdString(s.what) + "-phone.png");
+        paint(s.view, PhoneGlasses(PhoneRows).front()).picture.save(folder + "/report-" + QString::fromStdString(s.what) + "-phone.png");
     }
 }
 }

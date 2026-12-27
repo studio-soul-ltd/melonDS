@@ -1,4 +1,5 @@
 #include "AccountPageLook.h"
+#include "UiCentred.h"
 
 #include <algorithm>
 #include <utility>
@@ -418,10 +419,8 @@ int MessageWide() { return 374 * Dot; }
 
 void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompts& tips)
 {
-    // On a phone the window fills the glass from top to bottom: all of it moves up by what is missing over it
-    const QPointF up(0, page.onPhone() ? (page.high() - PixelCanvas::High) / 2 : 0);
-    const auto piece = [&](const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) { page.piece(r, key, draw, UiPage::Middle, up); };
-    const auto touch = [&](const QString& name, const QRect& r) { page.touch("account." + name, r, UiPage::Middle, up); };
+    const UiCentred window(page);
+    const auto touch = [&](const QString& name, const QRect& r) { window.touch("account." + name, r); };
 
     const auto title = [](Page p) { return QString(p == Page::Gift || p == Page::Gifts ? "GIFTS" : p == Page::Message ? "A MESSAGE FOR YOU" : "ACCOUNT SYNC"); };
     page.back(UiColours::Shade);
@@ -429,23 +428,23 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     PictureKey top("account.top");
     top << title(v.page) << v.lit;
     for (const auto& p : papers) top << p.first.name;
-    piece(Top, top, [&](UiPainter& ui) {
+    window.piece(Top, top, [&](UiPainter& ui) {
         drawFrame(ui);
         ui.text(QRect(X(10), Y(3), Tips.x() - X(10), UiText::High(UiType::Large)), title(v.page), AccountColours::Words, UiType::Large);
         for (const auto& [b, at] : papers) ui.at(Dot).tab(at, b.words, b.name == v.lit);
     });
-    piece(Middle, middleKey(v, pictures), [&](UiPainter& ui) { drawFrame(ui); drawPage(ui, v, pictures); });
+    window.piece(Middle, middleKey(v, pictures), [&](UiPainter& ui) { drawFrame(ui); drawPage(ui, v, pictures); });
     const int count = int(v.buttons.size());
     PictureKey foot("account.foot");
     foot << v.lit;
     for (const Button& b : v.buttons) foot << b.words;
-    piece(Bottom, foot, [&](UiPainter& ui) {
+    window.piece(Bottom, foot, [&](UiPainter& ui) {
         drawFrame(ui);
         for (int i = 0; i < count; i++) ui.at(Dot).tab(buttonAt(i, count), v.buttons[i].words, v.buttons[i].name == v.lit);
         ui.part(Close.topLeft() + QPoint(10, 10), Dot, "sign.close");
         ui.part(Back.topLeft() + QPoint(10, 10), Dot, "sign.back");
     });
-    if (!tips.empty()) piece(Tips, PictureKey("account.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
+    if (!tips.empty()) window.piece(Tips, PictureKey("account.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
 
     for (const auto& [b, at] : papers) touch(b.name, at);
     for (int i = 0; i < int(v.rows.size()); i++) touch(v.rows[i].name, rowAt(i, rowsTop(v.page)));

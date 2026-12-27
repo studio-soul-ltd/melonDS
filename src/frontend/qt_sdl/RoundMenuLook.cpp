@@ -54,7 +54,7 @@ void RoundMenuLook::Paint(UiPage& page, const RoundMenuView& v, const UiPrompts&
 
     const int dot = v.phone ? 3 : 2, rows = int(v.card.rows.size());
     const QSize size = DebugCardLook::Size(rows, dot);
-    const QPoint at = v.phone ? QPoint((PixelCanvas::Wide - size.width()) / 2, (PixelCanvas::High - size.height()) / 2) : BesideButton;
+    const QPoint at = v.phone ? QPoint((PixelCanvas::Wide - size.width()) / 2, (page.high() - size.height()) / 2) : BesideButton;
     const UiPlace place = v.phone ? UiPage::Middle : corner;
     PictureKey key("round.card");
     key << v.card;

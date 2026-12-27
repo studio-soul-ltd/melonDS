@@ -227,7 +227,7 @@ void figure(UiPainter& ui, const RomArt& art, QPoint at, int scale, Who who)
 }
 
 // Who is where: their figure from the map over the name, where it is known who they are
-void player(UiPage& page, const RomArt& art, const char* key, QPoint at, int wide, const Player& p, bool room)
+void player(const UiCentred& page, const RomArt& art, const char* key, QPoint at, int wide, const Player& p, bool room)
 {
     page.piece(Around(at, wide), PictureKey(key) << at.x() << at.y() << wide << room << p, [&](UiPainter& ui) {
         Hex h = coloursOf(p.who, p.there);
@@ -244,7 +244,7 @@ void player(UiPage& page, const RomArt& art, const char* key, QPoint at, int wid
 }
 
 // Black 2's round buttons, and those made after them: a sign, and what it does under it
-void button(UiPage& page, const char* key, QPoint at, const char* part, const std::vector<const char*>& sign, const QString& words, bool lit)
+void button(const UiCentred& page, const char* key, QPoint at, const char* part, const std::vector<const char*>& sign, const QString& words, bool lit)
 {
     page.piece(At(at.x() - 24, at.y() - 10, 48, 31), PictureKey(key) << at.x() << words << lit, [&](UiPainter& ui) {
         if (part) ui.part(At(at.x() - 9, at.y() - 9, 1, 1).topLeft(), Dot, part, {{"light", lit ? LightOn : Light}, {"mid", lit ? MidOn : Mid}, {"dark", Deep}});
@@ -258,7 +258,7 @@ void button(UiPage& page, const char* key, QPoint at, const char* part, const st
     });
 }
 
-void bar(UiPage& page, const QRect& r, const Bar& b, UiPainter::Align align, const std::vector<Copy>& copies = {}, bool join = false, bool lit = false, const QString& copy = {})
+void bar(const UiCentred& page, const QRect& r, const Bar& b, UiPainter::Align align, const std::vector<Copy>& copies = {}, bool join = false, bool lit = false, const QString& copy = {})
 {
     PictureKey key("coop.bar");
     key << r.x() << r.y() << r.width() << r.height() << b << join << lit << copy << int(copies.size());
@@ -297,7 +297,7 @@ void bar(UiPage& page, const QRect& r, const Bar& b, UiPainter::Align align, con
 }
 
 // Twelve points that follow each other round (Duotone's two colours)
-void turning(UiPage& page, QPoint at, int step)
+void turning(const UiCentred& page, QPoint at, int step)
 {
     constexpr int Far = 15;
     const int moved = step % Steps;
@@ -312,7 +312,7 @@ void turning(UiPage& page, QPoint at, int step)
     });
 }
 
-void setting(UiPage& page, const char* key, QPoint at, const Setting& s, const Hex& hex)
+void setting(const UiCentred& page, const char* key, QPoint at, const Setting& s, const Hex& hex)
 {
     page.piece(Around(at, CellWide), PictureKey(key) << at.x() << at.y() << s.title << s.about << s.value << s.plate << s.off << hex.edge << hex.fill, [&](UiPainter& ui) {
         cell(ui, at, CellWide, hex);
@@ -323,7 +323,7 @@ void setting(UiPage& page, const char* key, QPoint at, const Setting& s, const H
     });
 }
 // a cell with one word
-void word(UiPage& page, const char* key, QPoint at, const QString& words, const Hex& hex, bool off = false)
+void word(const UiCentred& page, const char* key, QPoint at, const QString& words, const Hex& hex, bool off = false)
 {
     page.piece(Around(at, CellWide), PictureKey(key) << words << hex.edge << hex.fill << off, [&](UiPainter& ui) {
         cell(ui, at, CellWide, hex);
@@ -332,7 +332,7 @@ void word(UiPage& page, const char* key, QPoint at, const QString& words, const 
 }
 
 // ---- the pages ------------------------------------------------------------------------------------
-void ways(UiPage& page, const View& v)
+void ways(const UiCentred& page, const View& v)
 {
     for (int i = 0; i < int(std::size(Ways)); i++)
     {
@@ -351,7 +351,7 @@ void ways(UiPage& page, const View& v)
     bar(page, WayBar, v.bar, UiPainter::Centre);
 }
 
-void room(UiPage& page, const RomArt& art, const View& v)
+void room(const UiCentred& page, const RomArt& art, const View& v)
 {
     player(page, art, "coop.you", RoomYou, PlayerWide, v.you, true);
     player(page, art, "coop.other", RoomOther, PlayerWide, v.other, v.other.there);
@@ -371,7 +371,7 @@ void room(UiPage& page, const RomArt& art, const View& v)
     }
 }
 
-void link(UiPage& page, const RomArt& art, const View& v)
+void link(const UiCentred& page, const RomArt& art, const View& v)
 {
     constexpr QRect Points(748, 408, 216, 32);
     player(page, art, "coop.you", LinkYou, PlayerWide, v.you, false);
@@ -388,7 +388,7 @@ void link(UiPage& page, const RomArt& art, const View& v)
     bar(page, LinkBar, v.bar, UiPainter::Centre);
 }
 
-void keys(UiPage& page, const View& v)
+void keys(const UiCentred& page, const View& v)
 {
     const bool code = v.page == Page::Code;
     const char* const all = code ? CodeKeys : AddressKeys;
@@ -428,7 +428,7 @@ void keys(UiPage& page, const View& v)
     if (!code) word(page, "coop.paste", AddressPaste, "PASTE", lit("coop.paste") ? SetOn : Set);
 }
 
-void games(UiPage& page, const RomArt& art, const View& v)
+void games(const UiCentred& page, const RomArt& art, const View& v)
 {
     const int n = std::min(int(v.games.size()), MostGames);
     const Radar r = radar(n);
@@ -457,7 +457,7 @@ void games(UiPage& page, const RomArt& art, const View& v)
     button(page, "coop.by", AddressAt, nullptr, Signs[4], "ADDRESS", v.lit == "coop.address");
 }
 
-void help(UiPage& page, const View& v)
+void help(const UiCentred& page, const View& v)
 {
     struct Step { const char *first, *second; };
     struct Way { const char* title; Plate plate; Step steps[3]; };
@@ -484,7 +484,7 @@ void help(UiPage& page, const View& v)
     });
 }
 
-void corners(UiPage& page, const View& v)
+void corners(const UiCentred& page, const View& v)
 {
     page.piece(At(36, 23, 33, 33), PictureKey("coop.clock") << v.clock, [&](UiPainter& ui) {
         disc(ui, {52, 39}, 16.4, Disc);
@@ -503,7 +503,7 @@ void corners(UiPage& page, const View& v)
 }
 
 // Over the page: what to type, or on the ways what went wrong, in as many lines as it takes
-void caption(UiPage& page, const RomArt& art, const View& v)
+void caption(const UiCentred& page, const RomArt& art, const View& v)
 {
     if (v.caption.isEmpty()) return;
     const bool narrow = v.page == Page::Ways;
@@ -570,9 +570,10 @@ std::vector<Spot> Spots(const View& v)
     return out;
 }
 
-void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips)
+void Paint(UiPage& whole, const RomArt& art, const View& v, const UiPrompts& tips)
 {
-    page.back(UiColours::Shade);
+    whole.back(UiColours::Shade);
+    const UiCentred page(whole);
     page.touch("coop.page", Device);
     page.piece(Device, PictureKey("coop.device"), [&](UiPainter& ui) {
         ui.picture(Device.topLeft(), Dot, casing({420, 236}, 22, {209.5, 117.5}));
@@ -591,11 +592,13 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
     if (!v.close.isEmpty()) button(page, "coop.close", CloseAt, nullptr, Cross, v.close, v.lit == "coop.close");
     for (const Spot& s : Spots(v))
         if (v.addresses || !s.name.startsWith("coop.copy.")) page.touch(s.name, s.at);   // (the cursor finds them while the bar says something else; a finger doesn't)
-    if (!tips.empty()) page.piece(Tips, PictureKey("coop.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Centre, true); });
+    // (a phone's page is the device alone: what B does stands on the buttons too)
+    if (!tips.empty() && !whole.onPhone()) page.piece(Tips, PictureKey("coop.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Centre, true); });
 }
 
-void PaintWait(UiPage& page, const RomArt& art, const Wait& w)
+void PaintWait(UiPage& whole, const RomArt& art, const Wait& w)
 {
+    const UiCentred page(whole);
     page.piece(SmallDevice, PictureKey("coop.wait"), [&](UiPainter& ui) { ui.picture(SmallDevice.topLeft(), Dot, casing({270, 132}, 14, {135.5, 44.5})); });
     player(page, art, "coop.wait.you", {160, 110}, CellWide, w.you, false);
     player(page, art, "coop.wait.other", {320, 110}, CellWide, w.other, false);
