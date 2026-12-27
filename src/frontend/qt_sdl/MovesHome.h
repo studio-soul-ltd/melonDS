@@ -5,8 +5,9 @@
     The one place that knows where a record is read from and written to, so the page (MovesPage)
     has no "which kind" branches of its own:
       - PartyHome: a party record in main RAM (`record`, 0 = the `slot` of the party in play when
-        first read). The game may have it half open (HalfOpen: read again the next frame). Written into every copy in main RAM (GameData::RewriteRecord, as the summary
-        card's swaps); the same Pokemon only (its PID).
+        first read). The game may have it half open (HalfOpen: read again the next frame).
+        Written into every copy in main RAM (GameData::RewriteRecord, as the summary card's
+        swaps); the same Pokemon only (its PID).
       - StoredHome: a Pokemon in the Pocket Dimension's store (`member`, its member id). Read and
         written through the window's PocketKeeper (memberRecord / setMemberRecord: the store's
         own "set", which refuses another PID); its level-ups from work marked seen once the page
