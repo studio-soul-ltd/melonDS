@@ -45,7 +45,7 @@ struct Line
     QString weight;                        // "common", "uncommon", "rare"
     Shown plain, numbered;                 // (numbered.name empty: this one's numbers aren't the player's to see)
     int grade = 0, grades = 0;
-    std::vector<int> evStats;              // the stats whose EVs make it stronger (0-5, the game's order)
+    std::vector<int> evStats;              // the stats whose EVs make it stronger as it is now (0-5, the game's order): of two, the higher
     QString now, most;                     // what they move: with its EVs, with full EVs; empty: they move nothing
 
     const Shown& shown(bool numbers) const { return numbers && !numbered.name.isEmpty() ? numbered : plain; }

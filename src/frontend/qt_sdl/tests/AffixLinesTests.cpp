@@ -92,6 +92,13 @@ void evs()
     check(EvLines(all, 2).isEmpty(), "a stat no affix has");
     check(EvLines(all, 3, 27, "+9 from the Swift") == QStringList{"+9 from the Swift · 17.5% now, 20% at most"}, "one that changes the stat: named once");
     check(EvLines(all, 1, 99, "+9 from another") == QStringList{"+9 from another", "The Fire Veteran: 10%, the most it can be"}, "one the EVs don't feed: first, alone");
+    // of two stats only the higher counts (the engine names that one): the other says what it gains alone
+    const auto stout = Read(R"([{"id": 28, "name": "the Stout II", "detail": "", "split": "", "now": "12%", "most": "15%",
+                                 "grade": 2, "grades": 3, "ev_stats": ["def"], "evs": 100, "numbers": []}])",
+                            [](int) { return Words{false, "common", "the Stout", ""}; }, "");
+    check(EvLines(stout, 2, 28, "+7 from the Stout") == QStringList{"+7 from the Stout · 12% now, 15% at most"}, "the stat that counts");
+    check(EvLines(stout, 5, 28, "+6 from the Stout") == QStringList{"+6 from the Stout"}, "the one that doesn't: what it gains, no numbers");
+    check(EvLines(stout, 5).isEmpty(), "... and nothing when it gains nothing");
     auto two = all;
     two.push_back(all[0]);
     two.back().id = 98;
