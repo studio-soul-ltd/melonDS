@@ -1,10 +1,10 @@
 /*
     Duotone: the wind through a room that is open to the outside (GPL-3.0, same as melonDS). It comes in by one door
     and leaves at the room's other end, all the time, and every few seconds a gust rolls through in it. It has with it what
-    lies loose at the place it comes from this season (WorldLook::View::Blown: leaves, petals, sand, snow; else plain dust): most of
-    that flies through the whole room and out again, some comes down outside before the door, lies there and is gone. The wind
-    itself is seen as pale lines, thick and thin. All of it goes by the same wind: as fast (`flows`), and
-    swaying together (`sways`).
+    lies loose at the place it comes from this season (WorldLook::View::Blown: leaves, petals, sand, snow; else plain
+    dust): most of that flies through the whole room and out again, some comes down outside before the door, lies there
+    and is gone. The wind itself is seen as pale lines, thick and thin. All of it goes by the same wind: as fast
+    (`flows`), and swaying together (`sways`).
     Duotone's docs/WORLD_EFFECTS.md "Light in rooms".
 
     Pure: the doors and the seconds in, the places of pieces and lines out, in the room's world units. The world pass
@@ -60,7 +60,7 @@ private:
         float in, side, up;                     // where: into the room (< 0: still outside), along the door, over the floor
         float fast[3];                          // ... and how fast
         float colour[3], strength;
-        float age, lain, turn, seed;            // (a flake's `turn`: how large it is)
+        float age, lain, turn, seed;            // (a flake's `turn`: WorldLook::Piece::Turn)
     };
     struct Thread { Path path; float in, length, thick, age, tilt; };     // (`in`: its head)
 
@@ -74,7 +74,8 @@ private:
     float flows(float in, float gusts) const;                           // how fast the wind is there, units a second
     float sways(float in) const;                                        // ... and how far to the side of its path
     static Path pathOf(const Door& d, float aim, float turns, float height);
-    float beside(const Door& d, float in, float side) const;            // kept between posts and walls
+    static float beside(const Door& d, float in, float side);           // kept between posts and walls
+    static float gone(const Door& d);                                   // so far in, nothing is left of what flies
     bool fly(Loose& l, const Door& d, float seconds, float gusts) const;    // false: it is gone
     void show(const Door& d);
 

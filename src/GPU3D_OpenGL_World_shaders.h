@@ -48,7 +48,8 @@ uniform vec4 duo_lamps[64];         // ... and its lamps and screens, four each
 uniform int duo_lamp_count;
 uniform vec3 duo_people_map;        // the map of people's shadows: its north-west corner and side (0: there is none)
 uniform vec4 duo_views[8];          // ... each one's camera: the eye, scale x; right, scale y; up, near; back, far
-layout(std140) uniform uPieces { vec4 duo_pieces[112]; vec4 duo_lines[80]; };     // small things in the air, two each, and the wind's lines, four each (GLWorldPass::UsePieces)
+// small things in the air, two each, and the wind's lines, four each (GLWorldPass::UsePieces)
+layout(std140) uniform uPieces { vec4 duo_pieces[112]; vec4 duo_lines[80]; };
 uniform int duo_piece_count;
 uniform int duo_line_count;
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
@@ -143,8 +144,9 @@ float duo_people_shadow(vec3 world)
 }
 
 // What the line of sight along `way` (one long) from `from` meets in a view of the place outside: its colour, and how far
-// from there it is, world units (< 0: nothing); `lamps`: how much of a lamp is seen there, how much light they throw there. The picture was drawn from one spot and is looked at from
-// another, so the line is followed until it goes behind what the picture shows there.
+// from there it is, world units (< 0: nothing); `lamps`: how much of a lamp is seen there, how much light they throw
+// there. The picture was drawn from one spot and is looked at from another, so the line is followed until it goes behind
+// what the picture shows there.
 vec4 duo_view_outside(int view, vec3 from, vec3 way, out vec2 lamps)
 {
     lamps = vec2(0.0);

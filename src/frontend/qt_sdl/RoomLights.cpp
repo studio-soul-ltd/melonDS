@@ -103,8 +103,8 @@ bool RoomLights::HangInTheMiddle(Room& room)
     for (const Light& l : room.lights)
     {
         if (!l.beyond) continue;
-        x += l.at[0] + l.along[0] * l.wide / 2;
-        z += l.at[2] + l.along[2] * l.wide / 2;
+        x += l.middle()[0];
+        z += l.middle()[2];
         open++;
     }
     for (Lamp& lamp : room.lamps)

@@ -489,13 +489,14 @@ struct WorldLook
     struct View
     {
         static constexpr int Width = 1024, Height = 768;
-        // RGBA, the top row first; under it as large a one of how far away: red * 256 + green, 0..65535 = Range, blue 255 nothing.
-        // Their alphas are the lamps there: how much of one is seen; how much light they throw.
+        // RGBA, the top row first; under it as large a one of how far away: red * 256 + green, 0..65535 = Range, blue 255
+        // nothing. Their alphas are the lamps there: how much of one is seen; how much light they throw.
         std::vector<u8> Picture;
         float Eye[3] {}, Axes[3][3] {};     // the camera it was drawn with: its right, up and back
         float Scale[2] {}, Range[2] {};
         enum { Leaves, Petals, Sand, Snow };
-        float Blown[4][4] {};               // what the wind has with it from there this season: red, green, blue, how much of it there is
+        // What the wind has with it from there this season: red, green, blue, how much of it there is.
+        float Blown[4][4] {};
         float Tints[4][3] {};               // the colours of the leaves
         float Plenty = 1;                   // how much there is in the air, times
     };
@@ -509,7 +510,8 @@ struct WorldLook
         float At[3] {};                     // where it is, world units
         float Colour[3] {};
         float Strength = 1;                 // how much of it there is to see, 0..1
-        float Turn = 0;                     // how it lies, radians; a flake of snow: how large it is, 1..3
+        // How it lies, radians; a handful of snow: how large its flakes are, 1..3, and after the point which handful it is.
+        float Turn = 0;
         bool Outside = false;               // before a way out: seen only through it, in the place behind (Views)
     };
     static constexpr int MaxPieces = 56;
@@ -523,8 +525,9 @@ struct WorldLook
         float Phase = 0, Waves = 0;         // ... by the sine of Phase at its head, of Waves more at its tail
         float Colour[3] {1, 1, 1};
         float Strength = 1, Thick = 1;      // how much of it there is to see, 0..1; how thick, world units
-        float Door = 1, End = 0;            // it is outside from here on to its tail, and from its head to here: parts of its length from the head, 0..1
-        bool View = false;                  // what is past End lies in a place behind (Views), as what is past Door; else it fades there
+        // It is outside from Door on to its tail, and from its head to End: parts of its length from the head, 0..1.
+        float Door = 1, End = 0;
+        bool View = false;                  // what is past End lies in a place behind too (Views); else it fades there
     };
     static constexpr int MaxLines = 20;
     int NumLines = 0;

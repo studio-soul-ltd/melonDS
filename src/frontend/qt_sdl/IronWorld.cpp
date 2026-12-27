@@ -30,14 +30,19 @@ constexpr u32 ViewSince = 3;            // the mailbox's first version with the 
 constexpr int CheckEvery = 60;          // frames between looks at the files' times
 constexpr float EaseIn = 0.05f;         // of the way to a new look, a frame (about a second)
 constexpr float ShadowsUp = 0.1f;       // shadows this dark have taken the place of the game's painted ones
-constexpr float ViewsIn = 0.08f;         // what lies behind a way out comes up by so much a frame, if it is late
-constexpr float SunsDoor = 0.45f;        // through a way out to the east or west comes so much more light while the sun is low there, and less on the other side
+constexpr float ViewsIn = 0.08f;        // what lies behind a way out comes up by so much a frame, if it is late
+// through a way out to the east or west comes so much more light while the sun is low there, and less on the other side
+constexpr float SunsDoor = 0.45f;
+// The light on what the wind brings in: the light outside fades with every so many units into the room, and is all
+// there so far out of it; the room's own by day and by night.
+constexpr float OutsideReaches = 28, OutAfter = 16, AirByDay = 0.92f, AirByNight = 0.12f;
 constexpr int GoneFrames = 20;          // no picture of the map for this long: the next look is there at once
 constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp)
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
 // the ROM's texture sets: the maps', the buildings' outdoors and indoors (docs/MAP_STUDIO.md "Buildings")
 const char* const TextureSets[] = {"a/0/1/4", "a/1/7/4", "a/1/7/5"};
-constexpr int GridValue = Slots - 1;    // the tests' grid, marks, noise and lights: the last slot's x, y, z and w (no look's number may live there)
+// the tests' grid, marks, noise and lights: the last slot's x, y, z and w (no look's number may live there)
+constexpr int GridValue = Slots - 1;
 constexpr float Block = 512;            // a map file's side, world units
 
 // the core copies the camera from the mailbox as one block
@@ -193,8 +198,8 @@ void IronWorld::lookOut(NDS* nds, melonDS::WorldLook& look)
         {
             const RoomLights::Light& l = room.lights[i];
             if (!l.beyond || l.into[2] < 0) continue;
-            const Outlook::Door door {now.zone, int(now.season),
-                                      {l.at[0] + l.along[0] * l.wide / 2, l.floor, l.at[2] + l.along[2] * l.wide / 2}, {-l.into[0], -l.into[2]}};
+            const RoomLights::Vec at = l.middle();
+            const Outlook::Door door {now.zone, int(now.season), {at[0], l.floor, at[2]}, {-l.into[0], -l.into[2]}};
             ways[n].light = int(i);
             ways[n++].ask = Outlook::Look(cart ? cart->share(nds) : nullptr, door);
         }
@@ -211,8 +216,8 @@ void IronWorld::lookOut(NDS* nds, melonDS::WorldLook& look)
     }
 }
 
-// What the wind brings in at the ways out one looks through, in the light where it is.
-void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
+// The ways out one looks through, as the wind finds them.
+std::vector<Drift::Door> IronWorld::windDoors() const
 {
     std::vector<Drift::Door> doors;
     for (const Way& w : ways)
@@ -220,12 +225,12 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
         if (w.light < 0) continue;
         const RoomLights::Light& l = room.lights[w.light];
         const auto view = w.ask ? w.ask->view() : nullptr;      // (the room holds it: it stays good)
-        const float x = l.at[0] + l.along[0] * l.wide / 2, z = l.at[2] + l.along[2] * l.wide / 2;
+        const RoomLights::Vec at = l.middle();
         const bool across = l.along[0] != 0;        // (its wall runs east; else south)
-        Drift::Door d {{x, l.floor, z}, {l.into[0], l.into[2]}, {l.along[0], l.along[2]}, l.posts, l.high,
-                       {across ? l.air[0] - x : l.air[1] - z, across ? l.air[2] - x : l.air[3] - z}};
+        Drift::Door d {{at[0], l.floor, at[2]}, {l.into[0], l.into[2]}, {l.along[0], l.along[2]}, l.posts, l.high,
+                       {across ? l.air[0] - at[0] : l.air[1] - at[2], across ? l.air[2] - at[0] : l.air[3] - at[2]}};
         // the room's other end: a way out that faces this one, or its wall
-        const auto deep = [&](float ex, float ez) { return (ex - x) * l.into[0] + (ez - z) * l.into[2]; };
+        const auto deep = [&](float x, float z) { return (x - at[0]) * l.into[0] + (z - at[2]) * l.into[2]; };
         d.through = std::max(deep(l.air[0], l.air[1]), deep(l.air[2], l.air[3]));
         for (const RoomLights::Light& o : room.lights)
         {
@@ -237,41 +242,58 @@ void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
         d.outside = view.get();
         doors.push_back(d);
     }
-    drift.run(seconds, doors, {Get(shown, "wind", "many"), Get(shown, "wind", "lines"), Get(shown, "wind", "gusts")});
+    return doors;
+}
 
+// The light on something in the air: outside a door that place's, further in the room's, by night the lamps' too.
+RoomLights::Vec IronWorld::lightAt(const Drift::Piece& piece, const std::vector<Drift::Door>& doors, const melonDS::WorldLook& look) const
+{
     const float day = std::min(Get(shown, "room", "pool"), 1.0f), lamps = Get(shown, "room", "lamps");
+    float near = 0, out = 0;            // how much of the light outside is still there; whether it is out in it
+    for (const Drift::Door& d : doors)
+    {
+        const float in = (piece.At[0] - d.at[0]) * d.into[0] + (piece.At[2] - d.at[2]) * d.into[1];
+        near = std::max(near, std::exp(-std::max(in, 0.0f) / OutsideReaches));
+        out = std::max(out, std::clamp(-in / OutAfter, 0.0f, 1.0f));
+    }
+    RoomLights::Vec light {};
+    for (int c = 0; c < 3; c++)
+    {
+        const float outside = std::min(Get(shown, "outside", "light", c), 1.1f);
+        light[c] = day * (AirByDay + (outside - AirByDay) * near) + (1 - day) * (AirByNight + 0.75f * outside * near);
+        light[c] += (outside - light[c]) * out;
+    }
+    if (day >= 1 || piece.Outside) return light;
+    for (int i = 0; i < look.NumLamps; i++)
+    {
+        const auto& l = look.Lamps[i];
+        const float x = piece.At[0] - l[0][0], z = piece.At[2] - l[0][2];
+        const float part = std::max(1 - (x * x + z * z) / (l[0][3] * l[0][3]), 0.0f);
+        for (int c = 0; c < 3; c++) light[c] += (1 - day) * lamps * l[1][c] * part * part;
+    }
+    return light;
+}
+
+// What the wind brings in at the ways out one looks through, in the light where it is.
+void IronWorld::blowIn(float seconds, melonDS::WorldLook& look)
+{
+    const std::vector<Drift::Door> doors = windDoors();
+    const float clear = Get(shown, "wind", "lines");
+    drift.run(seconds, doors, {Get(shown, "wind", "many"), clear, Get(shown, "wind", "gusts")});
     for (Drift::Piece piece : drift.pieces())
     {
-        float light[3];
-        float near = 0, out = 0;            // how much of the light outside is still there; whether it is out in it
-        for (const Drift::Door& d : doors)
-        {
-            const float in = (piece.At[0] - d.at[0]) * d.into[0] + (piece.At[2] - d.at[2]) * d.into[1];
-            near = std::max(near, std::exp(-std::max(in, 0.0f) / 28));
-            out = std::max(out, std::clamp(-in / 16, 0.0f, 1.0f));
-        }
-        for (int c = 0; c < 3; c++)
-        {
-            const float outside = std::min(Get(shown, "outside", "light", c), 1.1f);
-            light[c] = day * (0.92f + (outside - 0.92f) * near) + (1 - day) * (0.12f + 0.75f * outside * near);
-            light[c] += (outside - light[c]) * out;
-        }
-        for (int i = 0; i < look.NumLamps && day < 1 && !piece.Outside; i++)
-        {
-            const auto& l = look.Lamps[i];
-            const float x = piece.At[0] - l[0][0], z = piece.At[2] - l[0][2];
-            const float part = std::max(1 - (x * x + z * z) / (l[0][3] * l[0][3]), 0.0f);
-            for (int c = 0; c < 3; c++) light[c] += (1 - day) * lamps * l[1][c] * part * part;
-        }
+        if (look.NumPieces == melonDS::WorldLook::MaxPieces) break;
+        const RoomLights::Vec light = lightAt(piece, doors, look);
         for (int c = 0; c < 3; c++) piece.Colour[c] *= light[c];
-        if (look.NumPieces < melonDS::WorldLook::MaxPieces) look.Pieces[look.NumPieces++] = piece;
+        look.Pieces[look.NumPieces++] = piece;
     }
     // (the lines are pale in the light outside, by night bluer)
     for (Drift::Line line : drift.lines())
     {
+        if (look.NumLines == melonDS::WorldLook::MaxLines) break;
         for (int c = 0; c < 3; c++) line.Colour[c] = std::min(0.42f + 0.58f * Get(shown, "outside", "light", c), 1.0f);
-        line.Strength *= Get(shown, "wind", "lines");
-        if (look.NumLines < melonDS::WorldLook::MaxLines) look.Lines[look.NumLines++] = line;
+        line.Strength *= clear;
+        look.Lines[look.NumLines++] = line;
     }
 }
 
@@ -399,10 +421,14 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
             for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
         // (by the game's frames, as what they lie on moves; the stars by the clock: at any speed of the game they are as calm)
         static const int twinkle = ParamNamed("sky.twinkle");
-        const float real = clock.isValid() ? std::min(float(clock.restart()) / 1000.0f, 0.1f) : (clock.start(), 0.0f);
-        for (int n = 0; n < int(Params().size()); n++)
-            for (int i = Params()[n].at, slot = Params()[n].slot; Params()[n].rate && i < Params()[n].at + Params()[n].size; i++)
-                look.Values[slot][i] = moved[slot][i] += shown[slot][i] * (n == twinkle ? real : 1 / 60.0f);
+        const float real = clock.isValid() ? std::min(float(clock.elapsed()) / 1000.0f, 0.1f) : 0;
+        clock.start();
+        for (const Param& p : Params())
+        {
+            const float seconds = &p == &Params()[twinkle] ? real : 1 / 60.0f;
+            for (int i = p.at; p.rate && i < p.at + p.size; i++)
+                look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] * seconds;
+        }
         look.Values[GridValue][0] = grid ? 1 : 0;
         look.Values[GridValue][1] = marks ? 1 : 0;
         look.Values[GridValue][2] = noise ? 1 : 0;

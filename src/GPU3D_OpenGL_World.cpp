@@ -368,11 +368,11 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     UsePieces(p, view);
 }
 
-// The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place,
-// its distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it (and 2, for one
-// outside), what it is, how it lies. The wind's lines in four: the head as a piece's place; the tail, with the colour in place of the
-// height; the way it waves on the picture (heights of it), by which sine; how much there is of it (and 2, when what is past its room's end is
-// seen there), how thick it is, from where on it is outside, and until where.
+// The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place, its
+// distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it (and 2,
+// for one outside), what it is, how it lies. The wind's lines in four: the head as a piece's place; the tail, with the
+// colour in place of the height; the way it waves on the picture (heights of it), by which sine; how much there is of it
+// (and 2, when what is past its room's end is seen there), how thick it is, from where on it is outside, and until where.
 void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
 {
     float pieces[WorldLook::MaxPieces * 2][4] {};
@@ -395,7 +395,7 @@ void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
     for (int i = 0; i < Look.NumPieces; i++)
     {
         const WorldLook::Piece& piece = Look.Pieces[i];
-        float (&to)[2][4] = *reinterpret_cast<float (*)[2][4]>(pieces[count * 2]);
+        float (*to)[4] = &pieces[count * 2];
         if (piece.Strength <= 0.01f || !shown(piece.At, to[0])) continue;
         to[1][0] = packed(piece.Colour);
         to[1][1] = piece.Strength + (piece.Outside ? 2 : 0);
@@ -408,10 +408,15 @@ void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
     for (int i = 0; i < Look.NumLines; i++)
     {
         const WorldLook::WindLine& line = Look.Lines[i];
-        float (&to)[4][4] = *reinterpret_cast<float (*)[4][4]>(lines[drawn * 4]);
+        float (*to)[4] = &lines[drawn * 4];
         float middle[3], waved[3], from[4], side[4];
-        for (int a = 0; a < 3; a++) middle[a] = (line.Head[a] + line.Tail[a]) / 2, waved[a] = middle[a] + line.Across[a];
-        if (line.Strength <= 0.01f || !shown(line.Head, to[0]) || !shown(line.Tail, to[1]) || !shown(middle, from) || !shown(waved, side)) continue;
+        for (int a = 0; a < 3; a++)
+        {
+            middle[a] = (line.Head[a] + line.Tail[a]) / 2;
+            waved[a] = middle[a] + line.Across[a];
+        }
+        if (line.Strength <= 0.01f) continue;
+        if (!shown(line.Head, to[0]) || !shown(line.Tail, to[1]) || !shown(middle, from) || !shown(waved, side)) continue;
         to[1][3] = packed(line.Colour);
         to[2][0] = (side[0] - from[0]) * view.Aspect();
         to[2][1] = side[1] - from[1];

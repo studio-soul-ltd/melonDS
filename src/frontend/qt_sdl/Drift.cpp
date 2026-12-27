@@ -80,7 +80,14 @@ Drift::Path Drift::pathOf(const Door& d, float aim, float turns, float height)
     return {aim * most, (std::clamp(aim * most + turns, -most, most) - aim * most) / std::max(d.through, 1.0f), height};
 }
 
-float Drift::beside(const Door& d, float in, float side) const
+// At a wall it is gone when it gets there, past an open end soon after it, past one with a place behind far out in that.
+float Drift::gone(const Door& d)
+{
+    if (d.end == Door::Wall) return d.through;
+    return d.through + (d.end == Door::Seen ? Past : Fades);
+}
+
+float Drift::beside(const Door& d, float in, float side)
 {
     // how far it is from the nearer of the two openings, in the room (deep) or out of it
     const float inside = std::min(in, d.end == Door::Wall ? 1e5f : d.through - in);
@@ -124,9 +131,11 @@ void Drift::bring(const Door& d)
     l.seed = dice(0, Round);
     l.strength = kind == Piece::Dust ? 0.6f : 1;
     // (the more snow, the larger its flakes)
-    if (kind == Piece::Snow) l.turn = 1 + std::floor(dice(0, 0.8f + 2.2f * snowy));
+    if (kind == Piece::Snow) l.turn = 1 + std::floor(dice(0, 0.8f + 2.2f * snowy)) + dice(0, 0.98f);
     const float dust[3] = {0.86f, 0.86f, 0.86f}, bright = kind == Piece::Snow || kind == Piece::Dust ? 1 : dice(0.88f, 1.12f);
-    const float* colour = kind == Piece::Dust ? dust : kind == Piece::Leaf ? outside.Tints[int(dice(0, 3.99f))] : outside.Blown[kind];
+    const float* colour = outside.Blown[kind == Piece::Dust ? 0 : kind];
+    if (kind == Piece::Dust) colour = dust;
+    if (kind == Piece::Leaf) colour = outside.Tints[int(dice(0, 3.99f))];
     for (int i = 0; i < 3; i++) l.colour[i] = std::min(colour[i] * bright, 1.0f);
     loose.push_back(l);
 }
@@ -166,7 +175,7 @@ bool Drift::fly(Loose& l, const Door& d, float seconds, float gusts) const
         to[0] = flow * (grain ? 1.1f : 1) * (1 - 0.75f * falls);
         const float side = l.path.aim + l.path.slant * l.in + sways(l.in) + (grain ? 1 : 3) * std::sin(swirl);
         to[1] = 3 * (side - l.side) + l.path.slant * to[0];
-        to[2] = 3 * (std::max(level, 4.0f) * (1 - falls) - 1 * falls - l.up);
+        to[2] = 3 * (std::max(level, 4.0f) * (1 - falls) - falls - l.up);
     }
     const float follows = 1 - std::exp(-(down ? 9.0f : 5.0f) * seconds);
     for (int i = 0; i < 3; i++) l.fast[i] += (to[i] - l.fast[i]) * follows;
@@ -175,7 +184,7 @@ bool Drift::fly(Loose& l, const Door& d, float seconds, float gusts) const
     l.side = beside(d, l.in, l.side + l.fast[1] * seconds);
     l.up = std::max(l.up + l.fast[2] * seconds, 0.4f);
     if (l.kind != Piece::Snow) l.turn += seconds * (down ? l.fast[0] * 0.08f : 2 + 6 * wind) * (l.seed > Round / 2 ? 1 : -1);
-    return l.lain < l.lies + Goes && l.in < d.through + (d.end == Door::Seen ? Past : d.end == Door::Open ? Fades : 0) && l.age < Oldest;
+    return l.lain < l.lies + Goes && l.in < gone(d) && l.age < Oldest;
 }
 
 void Drift::step(float seconds, const Door& d, const Amount& amount)
@@ -205,13 +214,22 @@ void Drift::run(float seconds, const std::vector<Door>& doors, const Amount& amo
 {
     shownPieces.clear();
     shownLines.clear();
-    if (doors.empty() || (amount.many <= 0 && amount.lines <= 0)) { loose.clear(); threads.clear(); return; }
+    if (doors.empty() || (amount.many <= 0 && amount.lines <= 0))
+    {
+        loose.clear();
+        threads.clear();
+        return;
+    }
     const bool first = clock == 0;
     if (!turnTo(doors, seconds)) return;
     const Door& d = doors[windward];
     // (it blew before one came in: no empty room to begin with)
-    if (first) for (float t = 0; t < (OutMost + d.through) / Breeze; t += 0.05f) step(0.05f, d, amount);
-    if (first) since = 0, next = FirstCalm;
+    if (first)
+    {
+        for (float t = 0; t < (OutMost + d.through) / Breeze; t += 0.05f) step(0.05f, d, amount);
+        since = 0;
+        next = FirstCalm;
+    }
     step(seconds, d, amount);
     show(d);
 }
@@ -223,8 +241,7 @@ void Drift::show(const Door& d)
         to[1] = d.at[1] + up;
         to[2] = d.at[2] + d.into[1] * in + d.along[1] * side;
     };
-    // (at a wall they are gone when they get there, past an open end soon after it)
-    const float gone = d.through + (d.end == Door::Seen ? Past : d.end == Door::Open ? Fades : 0);
+    const float end = gone(d);
     for (const Loose& l : loose)
     {
         Piece p;
@@ -232,7 +249,7 @@ void Drift::show(const Door& d)
         p.Outside = l.in < 0 || (d.end == Door::Seen && l.in > d.through);
         place(l.in, l.side, l.up, p.At);
         std::copy(l.colour, l.colour + 3, p.Colour);
-        p.Strength = l.strength * std::min(l.age / 0.6f, 1.0f) * (1 - Smooth((l.lain - l.lies) / Goes)) * (1 - Smooth((l.in - gone + Fades) / Fades));
+        p.Strength = l.strength * std::min(l.age / 0.6f, 1.0f) * (1 - Smooth((l.lain - l.lies) / Goes)) * (1 - Smooth((l.in - end + Fades) / Fades));
         p.Turn = l.turn;
         shownPieces.push_back(p);
     }
@@ -249,7 +266,7 @@ void Drift::show(const Door& d)
         p.Across[2] = d.along[1] * SwayWide;
         p.Phase = std::fmod(Round * (t.in / SwayLong - clock * SwayTurns), Round);
         p.Waves = -Round * t.length / SwayLong;
-        p.Strength = clear * Smooth(t.age / LineComes) * (1 - Smooth((tail - gone + 2 * Tile) / (2 * Tile)));
+        p.Strength = clear * Smooth(t.age / LineComes) * (1 - Smooth((tail - end + 2 * Tile) / (2 * Tile)));
         p.Thick = t.thick;
         p.Door = std::clamp(t.in / t.length, 0.0f, 1.0f);
         p.End = std::clamp((t.in - d.through) / t.length, 0.0f, 1.0f);

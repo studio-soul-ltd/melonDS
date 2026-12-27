@@ -16,11 +16,12 @@
     light falls as far as the height "floor" (0). "way" [into the room, towards the camera], a unit down: a
     light that keeps still whatever the hour, for windows whose light the game painted on the floor.
     An opening is a way out without a door or glass: a window the sky is seen through as it is. What the game draws
-    from "beyond" units behind it on (0) is the sky; what is nearer lies outside, in the sky's light. "posts": how wide it is
-    between its posts, round the same middle, for what the wind brings in (nothing said: as wide as its "size", which is the light's).
-    A lamp hangs at "at" and lights what is within "reach" units of there on the floor (at the height "floor", 0), in its "colour" ("#ffc27a"). "drawn"
-    [x, y, z, radius]: where the game draws the light itself, which then shines (nothing said: the lamp is
-    out of the picture). "at" may be ["middle", y]: halfway between the room's openings. "shades": how far from it people
+    from "beyond" units behind it on (0) is the sky; what is nearer lies outside, in the sky's light. "posts": how
+    wide it is between its posts, round the same middle, for what the wind brings in (nothing said: as wide as its
+    "size", which is the light's).
+    A lamp hangs at "at" and lights what is within "reach" units of there on the floor (at the height "floor", 0), in
+    its "colour" ("#ffc27a"). "drawn" [x, y, z, radius]: where the game draws the light itself, which then shines
+    (nothing said: the lamp is out of the picture). "at" may be ["middle", y]: halfway between the room's openings. "shades": how far from it people
     throw shadows (true: a little further than its reach; false: never). A room looks best with one that does:
     with more, people side by side have shadows that point different ways, and short ones.
     A screen is a rectangle in the picture that shines, in the colours the game draws on it: "at" its lower
@@ -72,6 +73,7 @@ public:
         std::optional<std::array<float, 2>> way;    // its own slant and south, whatever the look's
         std::array<float, 4> inside = {-Far, -Far, Far, Far};   // the room: west, north, east, south
         std::array<float, 4> air = {-Far, -Far, Far, Far};      // ... and the free floor in it
+        Vec middle() const { return {at[0] + along[0] * wide / 2, at[1], at[2] + along[2] * wide / 2}; }    // of its foot
     };
     struct Lamp
     {
@@ -85,7 +87,7 @@ public:
         float floor = 0;
         bool middle = false;                    // it hangs between the openings (`at` is then worked out)
         float shades = 0;                       // how far from it people throw shadows (0: nowhere)
-        Vec faces {}, along {};                 // a screen
+        Vec faces {};                           // a screen
         float wide = 0, high = 0, fill = 0;
     };
     struct Room

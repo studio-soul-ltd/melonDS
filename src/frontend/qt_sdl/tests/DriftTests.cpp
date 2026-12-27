@@ -17,7 +17,9 @@
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "Drift.h"
 
@@ -107,6 +109,30 @@ void kinds()
     drift.enter(3);
     const Seen s = Watch(drift, {North(&bare)}, {1, 1, 1}, 60 * 20);
     check(s.all > 0 && s.kinds[Piece::Dust] == int(s.all), "from a bare place dust");
+}
+
+// The shader draws a handful of snow by its number (Turn): it keeps that for as long as it flies.
+void handfuls()
+{
+    const View snow = Place(View::Snow, 1);
+    Drift drift;
+    drift.enter(4);
+    std::vector<float> before, gone;
+    for (int f = 0; f < 60 * 20; f++)
+    {
+        drift.run(Frame, {North(&snow)}, {1, 1, 1});
+        std::vector<float> now;
+        for (const Piece& p : drift.pieces()) now.push_back(p.Turn);
+        for (float t : now)
+            if (std::find(gone.begin(), gone.end(), t) != gone.end()) return check(false, "a handful of snow changes its number");
+        for (float t : before)
+            if (std::find(now.begin(), now.end(), t) == now.end()) gone.push_back(t);
+        const bool sized = std::all_of(now.begin(), now.end(), [](float t) { return t >= 1 && t < 4; });
+        if (!sized) return check(false, "a flake's size is 1 to 3");
+        before = now;
+    }
+    const size_t own = std::set<float>(before.begin(), before.end()).size();
+    check(!gone.empty() && own == before.size(), "each handful of snow has its own number and keeps it");
 }
 
 void bounds()
@@ -199,6 +225,7 @@ int main()
 {
     through();
     kinds();
+    handfuls();
     bounds();
     amounts();
     turns();

@@ -76,6 +76,8 @@ private:
     void lightRoom(melonDS::NDS* nds, const WorldLooks::PartWeights& parts, const WorldLooks::Sky& sky, melonDS::WorldLook& look);
     void shadeRoom(const WorldLooks::PartWeights& parts, const WorldLooks::Sky& sky, melonDS::WorldLook::RoomShadows& shadows) const;
     void lookOut(melonDS::NDS* nds, melonDS::WorldLook& look);
+    std::vector<Drift::Door> windDoors() const;
+    RoomLights::Vec lightAt(const Drift::Piece& piece, const std::vector<Drift::Door>& doors, const melonDS::WorldLook& look) const;
     void blowIn(float seconds, melonDS::WorldLook& look);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
