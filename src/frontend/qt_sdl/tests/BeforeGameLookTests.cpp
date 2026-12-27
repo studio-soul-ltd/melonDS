@@ -1,5 +1,5 @@
 /*
-    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h, TitleLook.h; Duotone
+    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h, TitleLook.h, FirstStartLook.h; Duotone
     docs/UI_LOOK_BUILD.md), alone, without a game behind them:
       - everything that can be picked has its place to tap, inside the window at every size, none too near
         another for a finger; a rule only where it can be switched;
@@ -8,7 +8,8 @@
       - a phone's page keeps to its clear area, the picture behind it goes to the window's edges.
 
       - the save screen's buttons in each state, every line it can say, a long name; hidden, only its volume
-        answers; the volume's steps; the pages with our own font and plates, where no ROM can be read.
+        answers; the volume's steps; the pages with our own font and plates, where no ROM can be read;
+      - the first start: what can be tapped on each of its pages, every line it can say, however long, its bar.
 
         cmake --build <build> --target duotone-beforegamelook-tests && [DUO_ROM=<ROM>] <build>/duotone-beforegamelook-tests
         (Duotone: make emulator-look-test)
@@ -28,6 +29,7 @@
 #include <QJsonObject>
 
 #include "CharacterPickerLook.h"
+#include "FirstStartLook.h"
 #include "MenuPictures.h"
 #include "LoadingLook.h"
 #include "NewGameSetupLook.h"
@@ -526,6 +528,118 @@ void titleScreen()
     check(!pulses.isEmpty() && QRect(240, 430, 720, 120).contains(pulses), "title: it pulses, and nothing else does");
 }
 
+// ---- the first start ----
+
+FirstStartView first(FirstStartView::Page page, const QString& says = QString())
+{
+    FirstStartView v;
+    v.page = page;
+    (page == FirstStartView::Page::Works ? v.step : v.error) = says;
+    v.progress = 23;
+    if (page == FirstStartView::Page::Asks) v.folder = "~/Documents/Duotone";
+    v.logo = mockup("c-logo360.png");
+    return v;
+}
+
+Drawn paint(const FirstStartView& v, const Glass& on = Full)
+{
+    using namespace UiButton;
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.setDevicePixelRatio(on.density);
+    d.picture.fill(0);
+    std::vector<UiPrompt> tips;
+    if (v.page == FirstStartView::Page::Asks) tips.push_back({{Up, Down}, "CHOOSE"});
+    if (v.page != FirstStartView::Page::Works) tips.push_back({{A}, "OK"});
+    QPainter p(&d.picture);
+    FirstStartLook::Paint(p, on.window(), v, prompts(tips), d.targets, true);
+    return d;
+}
+
+// What of `part` is as the approved picture `name` has it, 0 to 1 (a browser rounds what shows through its own way)
+double alike(const QImage& drawn, const QString& name, const QRect& part)
+{
+    const QImage approved = mockup("../groupC/" + name + ".png").convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (approved.isNull()) return 1;
+    int same = 0;
+    for (int y = part.top(); y <= part.bottom(); y++)
+        for (int x = part.left(); x <= part.right(); x++)
+        {
+            const QRgb a = drawn.pixel(x, y), b = approved.pixel(x, y);
+            same += std::abs(qRed(a) - qRed(b)) <= 3 && std::abs(qGreen(a) - qGreen(b)) <= 3 && std::abs(qBlue(a) - qBlue(b)) <= 3;
+        }
+    return double(same) / (part.width() * part.height());
+}
+
+const char* const Longest = "That's Pokémon Black 2, but not an untouched copy (a ROM hack, a patched or a damaged dump). Duotone needs a clean dump of your cartridge.";
+
+void firstStart()
+{
+    using Page = FirstStartView::Page;
+    for (const auto& [name, on] : Sizes)
+    {
+        const std::string where = name + ", first start: ";
+        const Drawn asks = paint(first(Page::Asks), on), failed = paint(first(Page::Failed, "The disk is full."), on), works = paint(first(Page::Works, "Looking"), on);
+        places(asks, on, {FirstStartNames::Choose, FirstStartNames::Retry}, where);
+        places(failed, on, {FirstStartNames::Retry}, where + "failed: ");
+        check(failed.targets.rect(FirstStartNames::Choose).isEmpty(), where + "failed, there is no file to choose");
+        check(works.targets.rect(FirstStartNames::Choose).isEmpty() && works.targets.rect(FirstStartNames::Retry).isEmpty(), where + "nothing is tapped while it works");
+        for (const Drawn* d : {&asks, &failed, &works})
+        {
+            bool whole = true;
+            for (int y = 0; y < d->picture.height(); y++)
+                for (int x = 0; x < d->picture.width(); x++) whole = whole && qAlpha(d->picture.pixel(x, y)) == 255;
+            check(whole, where + "it covers the whole window");
+        }
+    }
+    // what each thing says is seen (so it is in the piece's key)
+    auto shows = [](const char* what, const FirstStartView& base, const std::function<void(FirstStartView&)>& change) {
+        FirstStartView v = base;
+        change(v);
+        const QRect r = changed(paint(base).picture, paint(v).picture);
+        check(!r.isEmpty(), std::string("the first start shows ") + what);
+        return r;
+    };
+    const FirstStartView asks = first(Page::Asks), works = first(Page::Works, "Looking");
+    shows("what was wrong with the file", asks, [](FirstStartView& v) { v.error = "That file is too small to be a DS game."; });
+    shows("the folder", asks, [](FirstStartView& v) { v.folder = "/home/duo"; });
+    shows("the row that is picked", asks, [](FirstStartView& v) { v.onRetry = true; });
+    shows("the step", works, [](FirstStartView& v) { v.step = "Copying"; });
+    shows("a step not known yet", works, [](FirstStartView& v) { v.step.clear(); });
+    shows("why it failed", first(Page::Failed, "One"), [](FirstStartView& v) { v.error = "Another"; });
+    const QRect bar = shows("how far it is", works, [](FirstStartView& v) { v.progress = 100; });
+    check(QRect(300, 620, 1320, 40).contains(bar), "... in its bar alone");
+    // however long: whole, or cut where the box ends
+    const QRect box(240, 208, 1440, 528), low(240, 352, 1440, 368);
+    const QString folder = "/a/very/long/way/" + QString("to a folder of theirs/").repeated(12) + "Duotone", engine = QString("can't open ") + folder + ": no such file";
+    for (const QString& words : {QString::fromUtf8(Longest), "Duotone couldn't write into its own folder:\n" + folder, engine, QString("W").repeated(400)})
+    {
+        const QRect told = shows("a long reason", asks, [&](FirstStartView& v) { v.error = words; });
+        check(QRect(292, 448, 1340, 144).contains(told), "... above the line under it");
+        const QRect why = shows("a long failure", first(Page::Failed), [&](FirstStartView& v) { v.error = words; });
+        check(low.contains(why), "... inside the box");
+    }
+    const QRect where = shows("a long folder", asks, [&](FirstStartView& v) { v.folder = folder; });
+    check(box.contains(where) && where.height() <= 60, "... in one line");
+    const QImage one = paint(asks).picture;
+    FirstStartView end = asks, other = asks;
+    end.folder = folder;
+    other.folder = folder + "2";
+    check(!changed(paint(end).picture, paint(other).picture).isEmpty(), "... its end is seen");
+    FirstStartView bare = asks;
+    bare.logo = QImage();
+    check(!changed(one, paint(bare).picture).isEmpty(), "without the logo's file there is its name");
+    // the approved pictures', beside the letters (theirs are the game's)
+    for (const auto& [what, part] : std::vector<std::pair<std::string, QRect>>{{"the ground", {0, 200, 240, 880}}, {"the box's left", {240, 208, 48, 528}}, {"the box's right", {1640, 208, 280, 528}},
+                                                                             {"the picked row's ends", {240, 764, 48, 92}}, {"the row's end", {1600, 764, 80, 188}}})
+        check(alike(one, "brand-pick", part) > 0.995, "first start: " + what + " is the approved picture's: " + std::to_string(alike(one, "brand-pick", part)));
+    check(alike(paint(first(Page::Works, "Checking your Pokémon Black 2")).picture, "brand-working", {240, 560, 1440, 160}) > 0.995, "first start: the bar is the approved picture's");
+    check(alike(paint(first(Page::Failed)).picture, "brand-error", {1500, 352, 180, 492}) > 0.995, "first start: the failure's box and row are the approved picture's");
+    MenuPictures::ClearThisThread();
+    paint(works);
+    const qreal screens = qreal(MenuPictures::ThisThread().bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
+    check(screens <= PixelCanvas::MostCovered, "the first start's pieces cover " + std::to_string(screens) + " screens");
+}
+
 // Where no ROM can be read the pages are there all the same: our letters, our plates
 void ours()
 {
@@ -549,6 +663,7 @@ void ours()
     g_ours = true;
     saveScreen();
     loadingCover();
+    firstStart();
     g_ours = false;
 }
 
@@ -609,6 +724,36 @@ void pictures(const QString& dir)
         g_ours = true;
         save(paint(Shown{saves(1)}), "new-saves-without-rom");
         g_ours = false;
+        using Page = FirstStartView::Page;
+        const FirstStartView asks_ = first(Page::Asks), wrong = first(Page::Asks, "That's Pokémon White 2: Duotone needs Pokémon Black 2 (US / Europe)."),
+                             works = first(Page::Works, "Checking your Pokémon Black 2"), failed = first(Page::Failed, "There isn't enough free space: Duotone needs about 2 GB free to set itself up.");
+        save(paint(asks_), "first-pick");
+        save(paint(wrong), "first-pick-wrong");
+        save(paint(works), "first-working");
+        save(paint(failed), "first-error");
+        for (const auto& [v, name] : {std::pair{asks_, "new-first-pick-phone"}, {wrong, "new-first-pick-wrong-phone"}, {works, "new-first-working-phone"}, {failed, "new-first-error-phone"}})
+        {
+            FirstStartView there = v;
+            if (!there.folder.isEmpty()) there.folder = "/storage/emulated/0/Android/data/com.duotone/files";
+            Drawn d{QImage(Phone.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+            d.picture.setDevicePixelRatio(Phone.density);
+            QPainter p(&d.picture);
+            FirstStartLook::Paint(p, Phone.window(), there, prompts({}), d.targets, true);   // (nothing to press there)
+            p.end();
+            save(d, name);
+        }
+        FirstStartView again = asks_, far = wrong, starting = first(Page::Works), bare = asks_, told = failed;
+        again.onRetry = true;
+        far.error = QString::fromUtf8(Longest);
+        far.folder = "/Users/somebody/Library/Application Support/A folder with a long name/Duotone";
+        starting.progress = 0;
+        bare.logo = QImage();
+        told.error = "Duotone couldn't write into its own folder:\n" + far.folder + " (the disk is read-only, or another program keeps the file open)";
+        save(paint(again), "new-first-look-again");
+        save(paint(far), "new-first-long");
+        save(paint(starting), "new-first-starting");
+        save(paint(bare), "new-first-without-logo");
+        save(paint(told), "new-first-error-long");
     }
 }
 }

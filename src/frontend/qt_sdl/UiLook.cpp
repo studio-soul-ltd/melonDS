@@ -16,7 +16,7 @@ namespace UiLook
 namespace
 {
 constexpr int Screens = int(Screen::Count);
-constexpr const char* Names[] = {"xmenu", "bag", "newgame", "picker", "saves", "loading", "title"};
+constexpr const char* Names[] = {"xmenu", "bag", "newgame", "picker", "saves", "loading", "title", "firststart"};
 static_assert(std::size(Names) == Screens, "every screen has a name");
 
 // The screens that are on: on a computer, and with a phone's layout
@@ -127,6 +127,12 @@ const RomArt* ForAny(Screen screen, bool phone)
     constexpr bool ours = false;
 #endif
     if (const RomArt* art = ours ? nullptr : For(screen, phone)) return art;
+    return Ours(screen, phone);
+}
+
+const RomArt* Ours(Screen screen, bool phone)
+{
+    if (!AnyOn) return nullptr;
     Looks& l = All();
     std::lock_guard<std::mutex> lock(l.mutex);
     return (phone ? l.on.phone : l.on.computer)[int(screen)] ? &RomArt::StandIn() : nullptr;

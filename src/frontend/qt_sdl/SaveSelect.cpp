@@ -689,7 +689,7 @@ void SaveSelect::mouseReleaseEvent(QMouseEvent* e)
 
 void SaveSelect::paintEvent(QPaintEvent*)
 {
-    paints++;
+    if (script) script->paints++;
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     if (kyurem)   // him first, under everything (his next frame at this size)

@@ -129,7 +129,6 @@ private:
     bool sliding = false;         // a finger is on its volume
     friend class SaveSelectScript;
     SaveSelectScript* script = nullptr;   // a test operates the screen (SaveSelectScript.h)
-    unsigned paints = 0;          // ... and waits for these
     QElapsedTimer volumeUsed;     // since a key or a button changed the volume
 
     QTimer timer;   // the controller, ~60 Hz

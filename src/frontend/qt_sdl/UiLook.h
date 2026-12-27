@@ -35,7 +35,7 @@
 namespace UiLook
 {
 // The screens that have the new look; a screen's branch adds its own, and its name in UiLook.cpp
-enum class Screen { XMenu, Bag, NewGame, Picker, Saves, Loading, Title, Count };
+enum class Screen { XMenu, Bag, NewGame, Picker, Saves, Loading, Title, FirstStart, Count };
 
 // The game's file, whenever a window loads one (it is only noted)
 void SetGame(const QString& romFile);
@@ -46,6 +46,8 @@ const RomArt* For(Screen screen, bool phone);
 // so it has its new look all the same. Null only when the screen isn't on.
 // (developers: IRON_UI_STAND_IN=1 gives them that also where the parts could be read)
 const RomArt* ForAny(Screen screen, bool phone);
+// A page that may have nothing of the game's (the first start): RomArt::StandIn() whatever could be read, or null
+const RomArt* Ours(Screen screen, bool phone);
 
 // Developers and tests: exactly these are on ("" or why not: then nothing changed); how it is now
 // {"on", "rom", "reads", and RomArt::report()'s}
