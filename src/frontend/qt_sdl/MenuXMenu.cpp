@@ -317,12 +317,15 @@ public:
         debug.paint(p, c, t, slide, keep);   // (over the map at the top left, in front of the list)
     }
 
+    void press(MenuHost&, QPointF at) override { targets.press(at); }
+    void drag(MenuHost&, QPointF, QPointF to) override { targets.drag(to); }
+    void lost(MenuHost&) override { targets.lost(); }
     void lift(MenuHost& host, QPointF from, QPointF to) override
     {
         if (debug.lift(host, from, to)) return;   // (its button, and every tap while its menu is open)
+        if (!targets.rect("xmenu.list").isEmpty()) { tapLook(host, from, to); return; }
         // a tap = pressed and lifted on the same thing; outside the panel = close
         auto hit = [&](QPointF pt) -> int {
-            if (!targets.rect("xmenu.list").isEmpty()) return hitLook(targets.at(pt));
             for (size_t i = 0; i < entryRects.size(); i++) if (entryRects[i].contains(pt)) return int(i);
             for (int i = 0; i < int(duo.size()); i++) if (duoRects[i].contains(pt)) return int(data.entries.size()) + i;
             if (closeRect.contains(pt)) return -2;
@@ -603,7 +606,7 @@ private:
     static bool newLook(MenuHost& host) { return UiLook::For(UiLook::Screen::XMenu, host.phone()); }
     void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep)
     {
-        auto hint = [&](int action) { return host.shell() ? host.shell()->controlHint(action) : KeyBindings::Hint(); };
+        const auto hint = [&](int action) { return host.controlHint(action); };
         const UiPrompts tips(hint, {{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}});
         const UiPrompts corner(hint, {{{UiButton::Select}, ""}});
         {
@@ -614,19 +617,24 @@ private:
         }
         if (!keep) return;
         entryRects.clear();
-        for (int i = 0; i < int(data.entries.size()); i++) entryRects.push_back(targets.rect(QString("xmenu.row.%1").arg(i)));
-        for (int i = 0; i < int(duo.size()); i++) duoRects[i] = targets.rect(QString("xmenu.button.%1").arg(i));
+        for (size_t i = 0; i < data.entries.size(); i++) entryRects.push_back(targets.rect(targetOf(i)));
+        for (int i = 0; i < int(duo.size()); i++) duoRects[i] = targets.rect(targetOf(data.entries.size() + i));
         panelRect = targets.rect("xmenu.list");
         closeRect = QRectF();
         debug.placed(targets, host.listSlide());
     }
-    // what lift() calls the thing tapped: an entry, else entries + one of duo, -1 the list between them, -3 beside it
-    int hitLook(const QString& name) const
+    // the target of an entry, else entries + one of duo
+    QString targetOf(size_t i) const
     {
-        const int n = name.section('.', -1).toInt();
-        if (name.startsWith("xmenu.row.")) return n;
-        if (name.startsWith("xmenu.button.")) return int(data.entries.size()) + n;
-        return name == "xmenu.list" ? -1 : -3;
+        const size_t n = data.entries.size();
+        return QString("xmenu.") + (i < n ? ItemKey(data.entries[i].item) : DuoRows[duo[i - n]].key);
+    }
+    void tapLook(MenuHost& host, QPointF from, QPointF to)
+    {
+        const QString tapped = targets.lift(to);
+        for (size_t i = 0; i < data.entries.size() + duo.size(); i++)
+            if (tapped == targetOf(i)) { padShown = false; focus = int(i); activate(host, focus); return; }
+        if (targets.at(from).isEmpty() && targets.at(to).isEmpty()) host.close();   // (beside the list)
     }
     XMenuView view(bool viewers) const
     {
@@ -634,7 +642,7 @@ private:
         XMenuView v;
         for (const Entry& e : data.entries)
         {
-            XMenuView::Row row{iconOf(e.item), e.item == ItemTrainer ? label(e.item) : label(e.item).toUpper(), {}};
+            XMenuView::Row row{ItemKey(e.item), iconOf(e.item), e.item == ItemTrainer ? label(e.item) : label(e.item).toUpper(), {}};
             if (e.item == ItemPokedex && facts.seen >= 0)
                 row.info = {{{"Seen", Tone::Dim}, {QString::number(facts.seen), Tone::White}}, {{"Caught", Tone::Dim}, {QString::number(facts.caught), Tone::White}}};
             if (e.item == ItemSave && facts.savedMinutes >= 0)
@@ -644,7 +652,7 @@ private:
             }
             v.rows.push_back(row);
         }
-        for (int i : duo) v.buttons.push_back(QString(DuoShort[i]).toUpper());
+        for (int i : duo) v.buttons.push_back({DuoRows[i].key, QString(DuoShort[i]).toUpper()});
         v.picked = debug.isOpen() ? -1 : focus;
         v.clock = facts.clock;
         v.money = QString("₽%L1").arg(data.money);

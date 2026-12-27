@@ -24,6 +24,7 @@
 #include "MenuIcons.h"
 #include "MenuPictures.h"
 #include "MenuXMenuLook.h"
+#include "TouchControls.h"
 
 QImage GameData::MonIconSheet(int)
 {
@@ -32,6 +33,7 @@ QImage GameData::MonIconSheet(int)
     QPainter(&img).fillRect(6, 8, 20, 22, QColor(240, 150, 60));
     return img;
 }
+bool TouchControls::PhoneLayout() { return false; }
 QRect MenuIcons::Visible(const QImage&, const QRect&) { return QRect(6, 8, 20, 22); }
 
 namespace
@@ -61,10 +63,10 @@ XMenuView view()
 {
     using Tone = XMenuView::Tone;
     XMenuView v;
-    v.rows = {{"xmenu.icon.dex", "POKÉDEX", {{{"Seen", Tone::Dim}, {"142", Tone::White}}, {{"Caught", Tone::Dim}, {"88", Tone::White}}}},
-              {"xmenu.icon.pokemon", "POKÉMON", {}}, {"xmenu.icon.bag", "BAG", {}}, {"xmenu.icon.card", "Nate", {}},
-              {"xmenu.icon.save", "SAVE", {{{"Saved", Tone::Gold}}, {{"12 hours ago", Tone::Gold}}}}, {"xmenu.icon.options", "OPTIONS", {}}};
-    v.buttons = {"ROUTES", "CO-OP"};
+    v.rows = {{"pokedex", "xmenu.icon.dex", "POKÉDEX", {{{"Seen", Tone::Dim}, {"142", Tone::White}}, {{"Caught", Tone::Dim}, {"88", Tone::White}}}},
+              {"pokemon", "xmenu.icon.pokemon", "POKÉMON", {}}, {"bag", "xmenu.icon.bag", "BAG", {}}, {"trainer", "xmenu.icon.card", "Nate", {}},
+              {"save", "xmenu.icon.save", "SAVE", {{{"Saved", Tone::Gold}}, {{"12 hours ago", Tone::Gold}}}}, {"options", "xmenu.icon.options", "OPTIONS", {}}};
+    v.buttons = {{"route_dex", "ROUTES"}, {"coop", "CO-OP"}};
     v.picked = 1;
     v.clock = "14:32";
     v.money = "₽128,450";
@@ -115,18 +117,18 @@ void taps()
             const UiTargets at = paint(v, size).targets;
             const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + (open ? ", corner open: " : ": ");
             QStringList names;
-            for (int i = 0; i < int(v.rows.size()); i++) names << QString("xmenu.row.%1").arg(i);
-            names << "xmenu.button.0" << "xmenu.button.1" << "corner.button";
-            for (int i = 0; open && i < int(v.cornerRows.size()); i++) names << QString("corner.row.%1").arg(i);
+            for (const XMenuView::Row& row : v.rows) names << "xmenu." + row.key;
+            names << "xmenu.route_dex" << "xmenu.coop" << "corner.button";
+            if (open) names << "corner.send" << "corner.save" << "corner.log";
             for (const QString& name : names)
             {
                 const QRectF r = at.rect(name);
                 check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
             }
             check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
-            check(open != at.rect("corner.row.0").isEmpty(), where + "the corner's rows only while it is open");
-            const QRectF button = at.rect("xmenu.button.0");
-            check(at.at(button.center() + QPointF(0, button.height() * 0.55)) == "xmenu.button.0", where + "a low button is felt a little beside it");
+            check(open != at.rect("corner.send").isEmpty(), where + "the corner's rows only while it is open");
+            const QRectF button = at.rect("xmenu.route_dex");
+            check(at.at(button.center() + QPointF(0, button.height() * 0.55)) == "xmenu.route_dex", where + "a low button is felt a little beside it");
         }
     v.corner = false;
     check(paint(v).targets.rect("corner.button").isEmpty(), "no corner in a video");
@@ -152,13 +154,13 @@ void moves()
     next.picked = 2;
     const Drawn a = paint(v), b = paint(next);
     const QRect r = changed(a.picture, b.picture);
-    const QRectF rows = a.targets.rect("xmenu.row.1") | a.targets.rect("xmenu.row.2");
+    const QRectF rows = a.targets.rect("xmenu.pokemon") | a.targets.rect("xmenu.bag");
     check(!r.isNull() && rows.toAlignedRect().contains(r), "a move changes the two rows alone");
     next.picked = int(v.rows.size()) + 1;
-    check(changed(a.picture, paint(next).picture).bottom() >= int(a.targets.rect("xmenu.button.1").top()), "Duotone's own can be picked");
+    check(changed(a.picture, paint(next).picture).bottom() >= int(a.targets.rect("xmenu.coop").top()), "Duotone's own can be picked");
 
     const Drawn half = paint(v, {1920, 1080}, 0.5), out = paint(v, {1920, 1080}, 0);
-    check(half.targets.rect("xmenu.row.0").x() > a.targets.rect("xmenu.row.0").x(), "sliding in, a row is felt where it is");
+    check(half.targets.rect("xmenu.pokedex").x() > a.targets.rect("xmenu.pokedex").x(), "sliding in, a row is felt where it is");
     check(out.targets.rect("xmenu.list").x() >= 1920 && changed(out.picture, paint([&] { XMenuView none = v; none.corner = false; return none; }(), {1920, 1080}, 0).picture).isNull(),
           "before it slides in nothing is there");
 

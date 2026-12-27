@@ -173,7 +173,7 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
     PictureKey key("xmenu.list");
     key << v.clock << v.money << v.battery << v.batteryLow << v.coop;
     for (const XMenuView::Row& row : v.rows) AddRow(key, row);
-    for (const QString& b : v.buttons) key << b;
+    for (const XMenuView::Button& b : v.buttons) key << b.label;
     for (const XMenuView::Mon& m : v.party) key << m.species << GameData::MonIconSheet(m.species).isNull() << m.hp << m.most << m.egg;
     page.piece(List, key, [&](UiPainter& ui) {
         ui.window(List, UiGround::Charcoal());
@@ -181,7 +181,7 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
         DrawParty(ui, v);
         for (int i = 0; i < rows; i++) DrawRow(ui, v.rows[i], RowAt(i), false);
         ui.heading(DuoHeading, "DUOTONE", XMenuColours::Heading, UiColours::Rim);
-        for (int i = 0; i < buttons; i++) ui.pill(ButtonAt(i), v.buttons[i], UiState::Plain);
+        for (int i = 0; i < buttons; i++) ui.pill(ButtonAt(i), v.buttons[i].label, UiState::Plain);
     }, UiPage::Right, out);
     if (v.picked >= 0 && v.picked < rows + buttons)
     {
@@ -189,17 +189,17 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
         const QRect r = button < 0 ? RowAt(v.picked) : ButtonAt(button);
         PictureKey one("xmenu.picked");
         if (button < 0) AddRow(one, v.rows[v.picked]);
-        else one << v.buttons[button];
+        else one << v.buttons[button].label;
         page.piece(r, one, [&](UiPainter& ui) {
             if (button < 0) DrawRow(ui, v.rows[v.picked], r, true);
-            else ui.pill(r, v.buttons[button], UiState::Picked);
+            else ui.pill(r, v.buttons[button].label, UiState::Picked);
         }, UiPage::Right, out);
     }
     if (!tips.empty()) page.piece(Tips, PictureKey("xmenu.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Right, true); }, UiPage::Right, out);
 
     page.touch("xmenu.list", List, UiPage::Right, out);
-    for (int i = 0; i < rows; i++) page.touch(QString("xmenu.row.%1").arg(i), RowAt(i), UiPage::Right, out);
-    for (int i = 0; i < buttons; i++) page.touch(QString("xmenu.button.%1").arg(i), ButtonAt(i), UiPage::Right, out);
+    for (int i = 0; i < rows; i++) page.touch("xmenu." + v.rows[i].key, RowAt(i), UiPage::Right, out);
+    for (int i = 0; i < buttons; i++) page.touch("xmenu." + v.buttons[i].key, ButtonAt(i), UiPage::Right, out);
 
     if (!v.corner) return;
     PictureKey cornerKey("xmenu.corner");
@@ -209,5 +209,5 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
     page.touch("corner.button", Bang | BangLabel, UiPage::Left);
     if (!v.cornerOpen) return;
     page.touch("corner.card", BangCard, UiPage::Left);
-    for (int i = 0; i < int(v.cornerRows.size()); i++) page.touch(QString("corner.row.%1").arg(i), CardRowAt(i), UiPage::Left);
+    for (int i = 0; i < int(v.cornerRows.size()); i++) page.touch("corner." + QString::fromStdString(v.cornerRows[i].key), CardRowAt(i), UiPage::Left);
 }

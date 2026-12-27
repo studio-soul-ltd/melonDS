@@ -3,8 +3,8 @@
     approved pictures: the mock-ups' groupA/xmenu.html, and groupC/bug.html for the "!" corner.
 
     The paint alone. MenuXMenu.cpp keeps the data, the input and the state and says here what to show;
-    what can be tapped goes to the page: "xmenu.list" and in it "xmenu.row.<n>", "xmenu.button.<n>";
-    "corner.button", "corner.card", "corner.row.<n>".
+    what can be tapped goes to the page: "xmenu.list" and in it "xmenu.<key>" of each row and button
+    ("xmenu.bag", "xmenu.coop"); "corner.button", "corner.card", "corner.<key>" ("corner.save").
 */
 #ifndef MENUXMENULOOK_H
 #define MENUXMENULOOK_H
@@ -22,11 +22,12 @@ struct XMenuView
     enum class Tone { Dim, White, Gold };
     struct Word { QString text; Tone tone; };
     using Line = std::vector<Word>;                    // one word, or a name and its number
-    struct Row { std::string icon; QString label; std::vector<Line> info; };   // info: none or two lines
+    struct Row { QString key; std::string icon; QString label; std::vector<Line> info; };   // info: none or two lines
+    struct Button { QString key, label; };
     struct Mon { int species = 0, hp = 0, most = 0; bool egg = false; };
 
     std::vector<Row> rows;                             // the game's entries
-    std::vector<QString> buttons;                      // Duotone's own, side by side under them (two)
+    std::vector<Button> buttons;                       // Duotone's own, side by side under them (two)
     int picked = -1;                                   // a row, or rows.size() + a button; -1 none
     QString clock, money;
     bool battery = false, batteryLow = false;          // battery: the device has one

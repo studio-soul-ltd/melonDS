@@ -98,7 +98,7 @@ void MenuDebugCorner::placed(const UiTargets& at, qreal slide)
     button = at.rect("corner.button");
     card = at.rect("corner.card");
     ready = slide >= 1 - 0.001;   // (as paint())
-    for (int i = 0; i < RowCount; i++) rows[i] = at.rect(QString("corner.row.%1").arg(i));
+    for (int i = 0; i < RowCount; i++) rows[i] = at.rect(QString("corner.") + Rows[i].key);
 }
 
 bool MenuDebugCorner::lift(MenuHost& host, QPointF from, QPointF to)
