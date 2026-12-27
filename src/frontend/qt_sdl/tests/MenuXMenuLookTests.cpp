@@ -238,6 +238,18 @@ void saves()
     write(0, 0x19404, -3600);
     s = age.of(path.toStdString());
     check(s.game && s.minutes == -1, "a date ahead of the clock: nobody can say");
+
+#ifndef Q_OS_WIN   // (there a file's permissions don't stop its reading)
+    write(0, 0x19404, 600);
+    const auto readable = [&](bool on) { check(QFile::setPermissions(path, on ? QFile::ReadOwner | QFile::WriteOwner : QFile::Permissions()), "its permissions"); };
+    readable(false);
+    check(age.of(path.toStdString()).game, "can't be opened now: it held a game when it was last read");
+    SaveAge fresh;
+    check(!fresh.of(path.toStdString()).game, "... never read: nothing is said");
+    readable(true);
+    s = fresh.of(path.toStdString());
+    check(s.game && s.minutes == 10, "... and it's asked again, not remembered as empty");
+#endif
 }
 }
 
