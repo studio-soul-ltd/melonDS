@@ -64,7 +64,12 @@ void NamingScreen::sheetUpOrDown()
 {
     UiKeySheet& sheet = host.keySheet();
     const bool now = art && sheet.wanted();
-    if (now != slides) { slides = now; page.targets.lost(); host.redraw(); }
+    if (now != slides)
+    {
+        slides = now;
+        page.begin(field());   // (the other keys typed meanwhile: capitals or small letters by what is there now)
+        host.redraw();
+    }
     if (!sheet.isOpen()) opened = false;
     if (!slides)
     {
