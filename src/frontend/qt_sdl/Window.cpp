@@ -878,8 +878,54 @@ void MainWindow::saveEnabled(bool enabled)
     enabledSaved = true;
 }
 
+bool MainWindow::savesMayGo(const QList<MainWindow*>& windows, SaveQuestion::Doing doing)
+{
+    QList<EmuThread*> paused;
+    bool may = true;
+    for (MainWindow* w : windows)
+    {
+        EmuInstance* inst = w->emuInstance;
+        if (!inst || !inst->ndsSave) continue;
+        if (w->emuThread->emuIsRunning())
+        {
+            w->emuThread->emuPause(false);
+            paused.append(w->emuThread);
+        }
+        may = SaveQuestion::MayGo(w, doing, [inst]() {
+            inst->ndsSave->FlushLast();
+            return inst->ndsSave->trouble();
+        });
+        if (!may) break;
+    }
+    // (windows about to close stay paused: nothing new to save)
+    const bool closing = doing == SaveQuestion::Doing::CloseDuotone || doing == SaveQuestion::Doing::CloseWindow;
+    if (!may || !closing)
+        for (EmuThread* t : paused) t->emuUnpause(false);
+    return may;
+}
+
+QList<MainWindow*> MainWindow::goingWithThis()
+{
+    QList<MainWindow*> all;
+    for (MainWindow* child : findChildren<MainWindow*>(Qt::FindDirectChildrenOnly)) all += child->goingWithThis();
+    if (windowID == 0) all.append(this);
+    return all;
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    // asked once for all of them, before any closes; not when the instance itself goes (its owner asked)
+    if (!saveAsked && emuInstance && !emuInstance->isDeleting())
+    {
+        const QList<MainWindow*> going = goingWithThis();
+        if (!savesMayGo(going, parentWidget() ? SaveQuestion::Doing::CloseWindow : SaveQuestion::Doing::CloseDuotone))
+        {
+            event->ignore();
+            return;
+        }
+        for (MainWindow* w : going) w->saveAsked = true;
+    }
+
     // Duotone: a temporary bottom-screen layout (title screen, Bianca's scene, Bag / Pokemon)
     // goes back first, so it isn't saved as the user's layout
     onOverlayRequest(-1);
@@ -1216,11 +1262,8 @@ void MainWindow::dropEvent(QDropEvent* event)
     QString errorstr;
     if (isNdsRom)
     {
-        if (!emuThread->bootROM(file, errorstr))
-        {
-            QMessageBox::critical(this, "melonDS", errorstr);
+        if (!openROM(file))
             return;
-        }
 
         const QString barredFilename = file.join('|');
         recentFileList.removeAll(barredFilename);
@@ -1369,19 +1412,13 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
     {
         if (boot)
         {
-            if (!emuThread->bootROM(file, errorstr))
-            {
-                QMessageBox::critical(this, "melonDS", errorstr);
+            if (!openROM(file))
                 return false;
-            }
         }
         else
         {
-            if (!emuThread->insertCart(file, false, errorstr))
-            {
-                QMessageBox::critical(this, "melonDS", errorstr);
+            if (!insertCart(file))
                 return false;
-            }
         }
         
         recentFileList.removeAll(file.join("|"));
@@ -1584,6 +1621,24 @@ void MainWindow::updateCartInserted(bool gba)
     }
 }
 
+bool MainWindow::insertCart(const QStringList& file)
+{
+    if (!savesMayGo({this}, SaveQuestion::Doing::OpenGame)) return false;
+    QString errorstr;
+    if (emuThread->insertCart(file, false, errorstr)) return true;
+    QMessageBox::critical(this, "melonDS", errorstr);
+    return false;
+}
+
+bool MainWindow::openROM(const QStringList& file)
+{
+    if (!savesMayGo({this}, SaveQuestion::Doing::OpenGame)) return false;
+    QString errorstr;
+    if (emuThread->bootROM(file, errorstr)) return true;
+    QMessageBox::critical(this, "melonDS", errorstr);
+    return false;
+}
+
 void MainWindow::onOpenFile()
 {
     if (!verifySetup())
@@ -1593,12 +1648,8 @@ void MainWindow::onOpenFile()
     if (file.isEmpty())
         return;
 
-    QString errorstr;
-    if (!emuThread->bootROM(file, errorstr))
-    {
-        QMessageBox::critical(this, "melonDS", errorstr);
+    if (!openROM(file))
         return;
-    }
 
     QString filename = file.join('|');
     recentFileList.removeAll(filename);
@@ -1706,12 +1757,8 @@ void MainWindow::onClickRecentFile()
     if (file.isEmpty())
         return;
 
-    QString errorstr;
-    if (!emuThread->bootROM(file, errorstr))
-    {
-        QMessageBox::critical(this, "melonDS", errorstr);
+    if (!openROM(file))
         return;
-    }
 
     recentFileList.removeAll(filename);
     recentFileList.prepend(filename);
@@ -1739,18 +1786,15 @@ void MainWindow::onInsertCart()
     if (file.isEmpty())
         return;
 
-    QString errorstr;
-    if (!emuThread->insertCart(file, false, errorstr))
-    {
-        QMessageBox::critical(this, "melonDS", errorstr);
+    if (!insertCart(file))
         return;
-    }
 
     updateCartInserted(false);
 }
 
 void MainWindow::onEjectCart()
 {
+    if (!savesMayGo({this}, SaveQuestion::Doing::TakeCartOut)) return;
     emuThread->ejectCart(false);
     updateCartInserted(false);
 }
@@ -1933,7 +1977,18 @@ void MainWindow::onQuit()
     if (!parentWidget())
         signalSn->setEnabled(false);
 #endif
-    close();
+    const bool closed = close();
+#ifndef _WIN32
+    // Duotone: kept open by its player: the next signal is heard
+    if (!closed && !parentWidget())
+    {
+        char a;
+        while (recv(signalFd[1], &a, sizeof(a), MSG_DONTWAIT) > 0) {}
+        signalSn->setEnabled(true);
+    }
+#else
+    (void)closed;
+#endif
 }
 
 
@@ -2097,6 +2152,12 @@ bool MainWindow::lanWarning(bool host)
     auto res = QMessageBox::warning(this, "melonDS", msg, QMessageBox::Yes|QMessageBox::No, QMessageBox::No);
     if (res == QMessageBox::No)
         return false;
+
+    // Duotone: their saves first
+    QList<MainWindow*> going;
+    for (EmuInstance* inst : emuInstancesFrom(1))
+        if (inst->getMainWindow()) going.append(inst->getMainWindow());
+    if (!savesMayGo(going, SaveQuestion::Doing::CloseWindow)) return false;
 
     deleteAllEmuInstances(1);
     return true;

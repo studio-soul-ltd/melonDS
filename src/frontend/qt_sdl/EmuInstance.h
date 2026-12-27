@@ -94,6 +94,7 @@ public:
     void keyReleaseAll();   // Duotone: no key is held any more (the window lost the keyboard)
     int getConsoleType() { return consoleType; }
     EmuThread* getEmuThread() { return emuThread; }
+    bool isDeleting() const { return deleting; }   // Duotone: its windows close because it goes
     melonDS::NDS* getNDS() { return nds; }
 
     MainWindow* getMainWindow() { return mainWindow; }

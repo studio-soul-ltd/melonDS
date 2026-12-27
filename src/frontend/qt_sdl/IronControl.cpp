@@ -10,11 +10,15 @@
 #include "WatchedFiles.h"
 #include "MenuTownMap.h"
 #include <QJsonArray>
+#include <QAbstractButton>
+#include <QAction>
+#include <QApplication>
 #include <QKeyEvent>
 #include <QHash>
 #include <QSet>
 #include <QKeySequence>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
@@ -52,6 +56,8 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
+#include "SaveFile.h"
+#include "SaveSelect.h"
 #include "Screen.h"
 #include "Window.h"
 #include "PanelStyle.h"
@@ -1329,6 +1335,21 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             std::thread([req] { req->reply.set_value(answer(IronEngine::SelfTest())); }).detach();
             continue;
         }
+        if (cmd == "save_file")
+        {
+            // tests: {full_at} the disk is full after that many bytes, -1 the real disk; {flush_error} it doesn't take
+            // the file (5: a broken disk; 0 the real one); {rescues_fine} Duotone's folder is on another disk (SaveFile.h);
+            // -> what the .sav's last write came to; {card}: and how many Pokemon the start screen's card shows
+            if (c.contains("full_at")) SaveFile::FullAt = qint64(c["full_at"].toDouble());
+            if (c.contains("flush_error")) SaveFile::FlushError = c["flush_error"].toInt();
+            if (c.contains("rescues_fine")) SaveFile::RescuesFine = c["rescues_fine"].toBool();
+            static const char* troubles[] = {"fine", "no_room", "cant_write"};
+            QJsonObject o{{"trouble", inst->ndsSave ? troubles[int(inst->ndsSave->trouble())] : "no_save"},
+                          {"pending", inst->ndsSave && inst->ndsSave->Pending()}};
+            if (c["card"].toBool() && inst->ndsSave) o["card_party"] = int(SaveSelect::Read(inst->ndsSave->GetPath(), 1).party.size());
+            req->reply.set_value(answer(o));
+            continue;
+        }
         if (cmd == "state")
         {
             QJsonObject o = inst->appShell.controlState(nds);
@@ -2261,6 +2282,37 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
             }, Qt::QueuedConnection);
         }
+        else if (cmd == "window_close")   // tests: the player closes the window (a question may come up first: "question")
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow()]() { win->close(); }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "menu_pick")   // tests: {entry}: the player picks the window's menu entry that begins so (a question may come up: "question")
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [req, win = inst->getMainWindow(), entry = c["entry"].toString()]() {
+                QAction* found = nullptr;
+                for (QAction* a : win->findChildren<QAction*>())
+                    if (!found && a->isEnabled() && a->text().remove('&').startsWith(entry)) found = a;
+                req->reply.set_value(found ? answer({}) : failure("no such menu entry"));
+                if (found) found->trigger();   // (after the answer: it may wait for a question's)
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "question")   // tests: the message box that is up -> {text, buttons} ({} none); {press}: that button of it
+        {
+            QMetaObject::invokeMethod(qApp, [req, press = c["press"].toString()]() {
+                auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                QJsonArray names;
+                QAbstractButton* pressed = nullptr;
+                for (QAbstractButton* b : box ? box->buttons() : QList<QAbstractButton*>())
+                {
+                    names.append(b->text());
+                    if (b->text() == press) pressed = b;
+                }
+                if (!press.isEmpty() && !pressed) req->reply.set_value(failure("no such button is up"));
+                else req->reply.set_value(answer(box ? QJsonObject{{"text", box->text()}, {"buttons", names}} : QJsonObject{}));
+                if (pressed) pressed->click();   // (after the answer: it may close Duotone)
+            }, Qt::QueuedConnection);
+        }
         else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows, mapping: SDL's description of it]}, {button: n, down: bool},
         {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
             req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
@@ -2371,7 +2423,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
 void Paused(int instance, EmuInstance* inst, NDS* nds)
 {
     // (the others count frames, or read a game that should be running: they wait for the game to go on)
-    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state"};
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "save_file", "question"};
     Port* port = portOf(instance);
     if (!port) return;
     std::deque<std::shared_ptr<Request>> now, later;

@@ -169,8 +169,12 @@ SaveInfo SaveSelect::Read(const std::string& path, int slot)
     if (!f.exists()) return info;
     info.exists = true;
     info.saved = QFileInfo(f).lastModified();
-    if (!f.open(QIODevice::ReadOnly)) return info;
-    const QByteArray file = f.readAll();   // (our save block lies past the main save's copies)
+    // a newer save that still waits for the file: the game goes on from it (EmuInstance::loadROM), so it is shown
+    const SaveFile onDisk(f.fileName(), SaveManager::RescueFolder());
+    const std::optional<QByteArray> newer = onDisk.waiting();
+    if (newer) info.saved = QFileInfo(onDisk.rescue()).lastModified();
+    else if (!f.open(QIODevice::ReadOnly)) return info;
+    const QByteArray file = newer ? *newer : f.readAll();   // (our save block lies past the main save's copies)
     QByteArray d = file.left(SaveSize);
     if (d.size() < SaveSize) return info;
 

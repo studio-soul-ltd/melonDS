@@ -69,6 +69,7 @@
 #include "DirectMailbox.h"
 #include "ReportNote.h"
 #include "RoundMenu.h"
+#include "SaveNews.h"
 #include "SettingsPage.h"
 #include "KeyBindingsPage.h"
 #include "UiKeySheet.h"
@@ -728,6 +729,7 @@ private:
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
     IronWorld world{animClock};                      // the light and weather on the game's map (IronWorld.h)
     EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
+    SaveNews saveNews;                  // the save file can't be written: the note on the map
     bool playerFree = false;             // this frame the player walks: no battle, script, choice, menu or place banner
     ChampionScreen championFront{battle.championDemo(), true};
     TrainingScreen trainingScreen{*this, training, routeDex, coop};

@@ -20,17 +20,16 @@
 #include <string.h>
 #include <utility>
 
-#include <QFile>
-#include <QSaveFile>
-
 #include "SaveManager.h"
 #include "Platform.h"
 
 using namespace melonDS;
 using namespace melonDS::Platform;
 
-SaveManager::SaveManager(const std::string& path)
-    : QThread(), Path(path), Running(false), Buffer(nullptr), Length(0), FlushRequested(false),
+static std::atomic<u32> LastId {0};
+
+SaveManager::SaveManager(const std::string& path, SaveFile::Kind kind)
+    : QThread(), Id(++LastId), Path(path), FileKind(kind), File(QString::fromStdString(path), RescueFolder(), kind), Running(false), Buffer(nullptr), Length(0), FlushRequested(false),
       SecondaryBufferLock(new QMutex()), SecondaryBuffer(nullptr), SecondaryBufferLength(0),
       TimeAtLastFlushRequest(0), PreviousFlushVersion(0), FlushVersion(0), FileHoldsSecondary(false)
 {
@@ -68,6 +67,7 @@ void SaveManager::SetPath(const std::string& path, bool reload)
     // holds nothing we wrote (FlushNow writes again)
     SecondaryBufferLock->lock();
     Path = path;
+    File = SaveFile(QString::fromStdString(path), RescueFolder(), FileKind);
     FileHoldsSecondary = false;
     SecondaryBufferLock->unlock();
 
@@ -188,8 +188,19 @@ void SaveManager::CopyToSecondary(const u8* data, u32 len)
 
 bool SaveManager::WriteSecondary()
 {
-    QString problem;
-    FileHoldsSecondary = WriteFile(SecondaryBuffer.get(), SecondaryBufferLength, problem);
+    if (!SecondaryBufferLength)
+    {
+        // the path changed before the game wrote anything: the file there stays
+        PreviousFlushVersion = FlushVersion;
+        TimeAtLastFlushRequest = 0;
+        return true;
+    }
+    QString why;
+    const SaveFile::Result r = File.write(QByteArray::fromRawData(reinterpret_cast<const char*>(SecondaryBuffer.get()), SecondaryBufferLength), why);
+    FileHoldsSecondary = SaveFile::Written(r);
+    NotWritten = FileHoldsSecondary ? Trouble::Fine : r == SaveFile::Result::NoRoom ? Trouble::NoRoom : Trouble::CantWrite;
+    QString problem = r == SaveFile::Result::Safe ? QString()
+                    : (FileHoldsSecondary ? "written in place (the crash-safe write failed: " : "couldn't be written (") + why + ")";
     // a problem is logged when it starts or changes, and when it ends (a file that can never be
     // written is tried every 2 s for the whole session)
     if (problem != WriteProblem)
@@ -212,45 +223,23 @@ bool SaveManager::WriteSecondary()
     return FileHoldsSecondary;
 }
 
-bool SaveManager::WriteFile(const u8* data, u32 len, QString& problem)
+QString SaveManager::RescueFolder()
 {
-    // QSaveFile writes to a temporary file in the same folder; commit() flushes it to the disk
-    // (fsync) and renames it over Path. On an error nothing is renamed and Path keeps its old
-    // bytes. Path's permissions are kept and a link is followed, but the file is a new one: a hard
-    // link to it breaks, and its owner, ACLs and extended attributes (macOS tags) are a new
-    // file's. The folder isn't flushed here: after a power cut the old whole save may come back,
-    // never a cut one (FlushNow's write is followed by the Pocket Dimension's store write, which
-    // flushes the same folder). DirectWriteFallback: in a folder that takes no new file, the file
-    // is written in place as before.
-    const QString path = QString::fromStdString(Path);
-    QString why;
-    for (int i = 0; i < 3; i++)
-    {
-        // on Windows the rename is refused while another program has the file open (a scanner,
-        // a sync tool, a test tool reading it): it is usually gone in a moment
-        if (i) QThread::msleep(20);
-        QSaveFile f(path);
-        f.setDirectWriteFallback(true);
-        if (f.open(QIODevice::WriteOnly)
-            && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
-            && f.commit())
-        {
-            problem.clear();
-            return true;
-        }
-        why = f.errorString();
-    }
-    // the old way (truncate and write in place), not crash-safe but what melonDS always did
-    QFile f(path);
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        && f.write(reinterpret_cast<const char*>(data), len) == qint64(len)
-        && f.flush())
-    {
-        problem = "written in place (the crash-safe write failed: " + why + ")";
-        return true;
-    }
-    problem = "couldn't be written: " + f.errorString();
-    return false;
+    return QString::fromStdString(Platform::GetLocalFilePath("save_rescue"));
+}
+
+void SaveManager::Resume(const QByteArray& newer)
+{
+    FlushNow(reinterpret_cast<const u8*>(newer.constData()), u32(newer.size()));
+}
+
+bool SaveManager::FlushLast()
+{
+    CheckFlush();
+    SecondaryBufferLock->lock();
+    const bool written = Path.empty() || !NeedsFlush() || WriteSecondary();
+    SecondaryBufferLock->unlock();
+    return written;
 }
 
 bool SaveManager::FlushNow(const u8* mem, u32 len)
