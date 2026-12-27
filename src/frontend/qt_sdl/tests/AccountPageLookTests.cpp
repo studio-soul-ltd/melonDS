@@ -15,11 +15,16 @@
 
 #include <QGuiApplication>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include "AccountFlow.h"
 #include "AccountPageLook.h"
 #include "MenuPictures.h"
+#include "TextAudit.h"
 #include "TouchControls.h"
+#include "UiText.h"
 
 bool TouchControls::PhoneLayout() { return false; }
 
@@ -56,6 +61,7 @@ std::vector<Shown> pages()
     acts.answered = [&] { now.questionsDone = true; now.shown++; };
     acts.thanked = [&] { now.thanksGiven = true; now.shown++; };
     acts.thank = [](bool) {};
+    acts.seen = [](const QString&) {};
     AccountFlow flow(AccountPieces::Of("all"), acts);
     const auto is = [&](Account::Phase p) { now.phase = p; now.shown++; flow.see(now); flow.see(now); };
     const auto keep = [&](const char* name) { all.push_back({name, flow.view({}, false, {}), flow.prompts()}); };
@@ -84,9 +90,64 @@ std::vector<Shown> pages()
     flow.tap("choices");
     keep("6-choices");
     flow.b();
+    AccountMail mail = AccountMail::From(QJsonDocument::fromJson(R"({"gifts": [
+        {"id": "welcome", "title": "Welcome gift", "pokemon": "welcome-eevee", "items": [{"id": 718, "count": 10}, {"id": 700, "count": 5}, {"id": 703, "count": 5}, {"id": 706, "count": 5}, {"id": 709, "count": 5}, {"id": 712, "count": 5}, {"id": 715, "count": 5}]},
+        {"id": "1", "title": "New Year gift", "message": "A happy new year to you and your team!", "until": 1801396800, "items": [{"id": 718, "count": 5}, {"id": 1, "count": 1}]},
+        {"id": "2", "title": "WWWWWWWWWWWWWWWWWWWWWWWW", "message": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "until": 1801396800, "items": [{"id": 1, "count": 99}, {"id": 2, "count": 99}, {"id": 3, "count": 99}, {"id": 4, "count": 99}, {"id": 5, "count": 99}, {"id": 6, "count": 99}, {"id": 7, "count": 99}]}],
+        "messages": [{"id": "m", "sent": 1798372800, "text": "Hi! I saw your report about the bridge on Route 4. It's fixed in the next update. If you're stuck there now, walk back to Castelia City and in again."}]})").object());
+    for (auto& g : mail.gifts)
+        for (auto& i : g.items) i.name = i.id == 718 ? "Small Candy" : i.id == 1 ? "Master Ball" : "Metal Coat Two";
+    for (auto& m : mail.messages) m.lines = UiText::Wrap(art(), m.text, AccountLook::MessageWide(), UiType::Body);
+    flow.tap("gifts");
+    keep("15-none");
+    flow.b();
+    flow.mailIs(mail);
+    flow.tap("gifts");
+    keep("14-list");
+    flow.tap("mail.2");
+    keep("7-gift-of-seven");
+    flow.b();
+    flow.move(0, 1);
+    flow.move(0, 1);
+    keep("14-list-three-lines");
+    flow.tap("mail.3");
+    keep("18-message");
+    flow.b();
+    using Can = AccountMail::Gift::Can;
+    for (const auto& [can, name] : {std::pair(Can::Take, "7-gift-new-year"), std::pair(Can::NeedsUpdate, "16-update"), std::pair(Can::NoRoom, "17-room")})
+    {
+        mail.gifts[0].can = mail.gifts[1].can = can;
+        flow.mailIs(mail);
+        flow.tap("mail.1");
+        keep(name);
+        flow.b();
+    }
+    flow.tap("mail.0");
+    keep("7-welcome-no-room");
+    flow.b();
+    mail.messages[0].lines = QStringList{"1", "2", "3", "4", "5", "6", "7"};
+    flow.mailIs(mail);
+    flow.tap("mail.3");
+    keep("18-message-long");
+    flow.b();
+    mail.gifts = {mail.gifts[0]};
+    mail.gifts[0].can = Can::Take;
+    mail.messages.clear();
+    flow.mailIs(mail);
+    flow.b();
     flow.tap("gifts");
     keep("7-gift");
     flow.b();
+    flow.tap("team");
+    now.changeFailed = true;
+    is(Account::Phase::Connected);
+    now.changeFailed = false;
+    keep("20-switch");
+    now.kept = false;
+    is(Account::Phase::Connected);
+    keep("19-once");
+    now.kept = true;
+    is(Account::Phase::Connected);
     flow.tap("leave");
     keep("9-leaving");
     flow.close();
@@ -106,6 +167,12 @@ std::vector<Shown> pages()
     flow.digit(8);
     flow.a();
     keep("5-share");
+    now.ended = Account::Ended::SignedOut;
+    is(Account::Phase::NotConnected);
+    keep("21-signed-out");
+    now.connectAgain = true;
+    is(Account::Phase::NotConnected);
+    keep("22-again");
     return all;
 }
 
@@ -141,7 +208,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     const std::vector<Shown> all = pages();
-    check(all.size() == 14, "every page came up");
+    check(all.size() == 28, "every page came up (" + std::to_string(all.size()) + ")");
     const QString folder = qEnvironmentVariable("DUO_LOOK_PICTURES");
     for (const Shown& s : all)
         for (const bool phone : {false, true})
@@ -164,6 +231,18 @@ int main(int argc, char** argv)
                 };
                 check(std::abs(spread(d) - spread(paint(s, phone ? QSize(2390, 1100) : QSize(1920, 1080), phone))) < 0.05, at + "all of it keeps together");
                 if (phone) check(d.targets.crowded().isEmpty(), at + "none too near another (" + d.targets.crowded().join(' ').toStdString() + ")");
+                {
+                    QJsonArray texts, targets;
+                    TextAudit audit(texts, targets);
+                    paint(s, size, phone);
+                    bool whole = !texts.isEmpty();
+                    std::string cut;
+                    for (const QJsonValue& t : texts)
+                        if (t["t"].toString().contains(QChar(0x2026))) { whole = false; cut += " " + t["t"].toString().toStdString(); }
+                    check(whole, at + "every word fits its line" + cut);
+                    if (s.view.page == AccountLook::Page::SignedOut)
+                        for (const QJsonValue& t : texts) check(!t["t"].toString().contains("deleted"), at + "it never says that anything is deleted");
+                }
                 if (!folder.isEmpty() && (size.width() == 1920 || size.width() == 2390)) d.picture.save(QString("%1/account-%2-%3.png").arg(folder, QString::fromStdString(s.name), phone ? "phone" : "desktop"));
             }
     // What a page keeps, on a computer and on a phone (one page may not push its own pieces out)

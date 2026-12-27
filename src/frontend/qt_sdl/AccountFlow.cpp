@@ -18,6 +18,7 @@ constexpr SwitchRow Team = {AccountPiece::SyncTeam, Account::SyncTeam, "team", "
                     Messages = {AccountPiece::Messages, Account::MayMessage, "messages", "DUOTONE CAN MESSAGE ME", "Stuck? We can message you, if you want."};
 constexpr const SwitchRow* SwitchRows[] = {&Team, &Play, &Reports, &Messages};
 constexpr int Teens = 13, Adults = 18;
+QString Number(int n, const char* what) { return QString("%1 %2%3").arg(n).arg(what, n == 1 ? "" : "s"); }
 }
 
 // ---- the account as it is -------------------------------------------------------------------------
@@ -47,7 +48,7 @@ void AccountFlow::close()
     place = 0;
     under = Under::Main;
     wanted.reset();
-    failed = leaving = notNow = pointed = false;   // (a thank-you on its way still gets its marks: thankedNow)
+    failed = unchanged = anew = leaving = notNow = pointed = false;   // (a thank-you on its way still gets its marks: thankedNow)
     pick.clear();
     told.clear();
 }
@@ -60,12 +61,12 @@ void AccountFlow::see(const Account::View& now)
     {
         under = Under::Main;
         wanted.reset();
-        failed = thanking = false;
+        failed = unchanged = thanking = onceSaid = false;
         if (std::exchange(leaving, false) && account.ended == Account::Ended::Deleted) { close(); return; }
     }
     else if (account.phase == Phase::Connected && !account.changing)
     {
-        leaving = false;
+        leaving = anew = false;
         if (wanted && !failed) changed();
         questions();
     }
@@ -92,14 +93,20 @@ void AccountFlow::answered() { ask(acts.answered); }
 void AccountFlow::change(Account::Switch s, bool on)
 {
     wanted = {s, on};
-    failed = false;
+    failed = unchanged = false;
     ask([&] { acts.change(s, on); });
 }
 
 // The switch on its way has its answer
 void AccountFlow::changed()
 {
-    if (account.changeFailed) { failed = true; return; }
+    if (account.changeFailed)
+    {
+        // (at the question there is no row to say it under)
+        if (account.questionsDone || notNow) { unchanged = true; wanted.reset(); }
+        else failed = true;
+        return;
+    }
     const Wanted was = *std::exchange(wanted, std::nullopt);
     if (was.s != Account::Telemetry || !was.on) return;
     if (pieces.has(AccountPiece::ThankYou) && !account.thanksGiven)
@@ -132,6 +139,7 @@ void AccountFlow::thankedNow(Thanked how)
 
 Page AccountFlow::page() const
 {
+    if (account.phase == Phase::Connected && !account.kept && !onceSaid && age != Age::Young) return Page::Once;
     if (under == Under::Thanks && account.phase == Phase::Connected) return Page::Thanks;
     if (waits() && !wanted) return Page::Checking;
     if (failed) return Page::Failed;
@@ -145,7 +153,9 @@ Page AccountFlow::page() const
         if (age == Age::Young) return Page::Young;
         // (only the sign-in was lost there: who connected before has said how old they are. A mark alone doesn't say so,
         // it may be another player's: docs/ACCOUNT_CLIENT.md)
-        return age == Age::Unknown && !account.connectAgain ? Page::Age : Page::Offer;
+        if (account.connectAgain) return Page::Again;
+        if (account.ended == Account::Ended::SignedOut && !anew) return Page::SignedOut;
+        return age == Age::Unknown ? Page::Age : Page::Offer;
     case Phase::Connected: break;
     }
     if (thanking) return Page::Checking;
@@ -157,7 +167,9 @@ Page AccountFlow::page() const
     switch (under)
     {
     case Under::Choices: return Page::Choices;
+    case Under::Gifts: return Page::Gifts;
     case Under::Gift: return Page::Gift;
+    case Under::Message: return Page::Message;
     case Under::Leaving: return Page::Leaving;
     case Under::ShareOn: return Page::ShareOn;
     default: return Page::Connected;
@@ -174,7 +186,7 @@ std::vector<Row> AccountFlow::rows() const
     };
     if (const Page p = page(); p == Page::Connected)
     {
-        if (pieces.has(AccountPiece::Gifts)) all.push_back({"gifts", "GIFTS", false, false, "1 gift is waiting for you"});
+        if (pieces.has(AccountPiece::Gifts) || pieces.has(AccountPiece::Messages)) all.push_back({"gifts", "GIFTS", false, false, waiting()});
         toggle(Team);
         toggle(Play);
         if (pieces.has(AccountPiece::ReportName) || pieces.has(AccountPiece::Messages)) all.push_back({"choices", "CHOICES", false, false, "Your name and messages"});
@@ -184,6 +196,17 @@ std::vector<Row> AccountFlow::rows() const
         toggle(Reports);
         toggle(Messages);
     }
+    else if (p == Page::Gifts)
+        for (int i = part * RowsOfMail; i < std::min(mail.count(), (part + 1) * RowsOfMail); i++)
+        {
+            const int gifts = int(mail.gifts.size());
+            Row r;
+            r.name = QString("mail.%1").arg(i);
+            r.words = i < gifts ? mail.gifts[i].title.toUpper() : QString("A MESSAGE FOR YOU");
+            r.note = i < gifts ? mail.gifts[i].from() : QString("from Playwright");
+            r.message = i >= gifts;
+            all.push_back(r);
+        }
     return all;
 }
 
@@ -200,10 +223,19 @@ std::vector<Button> AccountFlow::buttons() const
     case Page::ShareOn: return {{"yes", "OK"}, {"back", "CANCEL"}};
     case Page::Connected: return {{"close", "CLOSE"}, {"leave", "DISCONNECT"}};
     case Page::Choices: return {{"back", "BACK"}};
-    case Page::Gift:
-        if (pieces.has(AccountPiece::Receive)) return {{"receive", "RECEIVE"}, {"back", "BACK"}};
+    case Page::Gifts:
+        if (parts() > 1) return {{"more", "MORE"}, {"back", "BACK"}};
         return {{"back", "BACK"}};
+    case Page::Gift:
+        if (pieces.has(AccountPiece::Receive) && gift.can == AccountMail::Gift::Can::Take) return {{"receive", "RECEIVE"}, {"back", "BACK"}};
+        return {{"back", "BACK"}};
+    case Page::Message:
+        if (!lastPart()) return {{"more", "MORE"}, {"back", "BACK"}};
+        return {{"seen", "CLOSE"}};
     case Page::Thanks: return {{"back", "OK"}};
+    case Page::Once: return {{"ok", "OK"}};
+    case Page::SignedOut: return {{"connect", "CONNECT"}, {"close", "CLOSE"}};
+    case Page::Again: return {{"connect", "CONNECT"}, {"close", "NOT NOW"}};
     case Page::Leaving: return {{"disconnect", "DISCONNECT"}, {"back", "KEEP"}};
     case Page::Failed: return {{"retry", "TRY AGAIN"}, {"close", "CLOSE"}};
     }
@@ -223,6 +255,11 @@ bool AccountFlow::isThere(const QString& name) const
 QString AccountFlow::helpOf(const QString& row) const
 {
     if (row == "gifts") return "Your welcome gift, and mail from the Duotone server.";
+    if (row.startsWith("mail."))
+    {
+        const int i = row.mid(5).toInt(), gifts = int(mail.gifts.size());
+        return i < gifts ? mail.gifts[i].contents() : "Sent on " + AccountMail::Day(mail.messages[i - gifts].sent) + ".";
+    }
     for (const SwitchRow* r : SwitchRows)
         if (row == r->name) return r->help;
     return {};
@@ -233,12 +270,14 @@ void AccountFlow::settle()
     const Page now = page();
     if (now == shownPage) return;
     shownPage = now;
+    part = 0;
     told.clear();
     const std::vector<Row> r = rows();
     const std::vector<Button> b = buttons();
     // A question that is the player's to answer starts with nothing picked
     if (now == Page::Offer || now == Page::Share || now == Page::ShareOn || now == Page::Browser || now == Page::Checking || now == Page::Age) pick.clear();
     else if (now == Page::Leaving) pick = "back";
+    else if (now == Page::SignedOut) pick = "close";
     else pick = !r.empty() ? r.front().name : b.empty() ? QString() : b.front().name;
 }
 
@@ -266,7 +305,15 @@ View AccountFlow::view(const QString& finger, bool hands, const QString& trainer
     v.code = account.code;
     v.name = account.name;
     v.trainer = trainer;
-    v.help = helpOf(hands && !pointed ? told : pick);
+    v.help = unchanged ? QString("Couldn't change that. Check your internet connection and try again.") : helpOf(hands && !pointed ? told : pick);
+    v.unchanged = unchanged;
+    if (v.page == Page::Gift) v.gift = gift;
+    if (v.page == Page::Message)
+    {
+        v.lines = message.lines.mid(part * LinesOfMessage, LinesOfMessage);
+        v.sent = AccountMail::Day(message.sent);
+        v.last = lastPart();
+    }
     v.candies = pieces.has(AccountPiece::ThankYou) && !account.thanksGiven;
     v.balls = balls;
     return v;
@@ -288,8 +335,19 @@ std::vector<UiPrompt> AccountFlow::prompts() const
     case Page::Browser: return choose("CANCEL");
     case Page::Failed: return choose("CLOSE");
     case Page::Leaving: return choose("BACK");
-    case Page::Gift: return choose("BACK");
-    case Page::Thanks: return {{{UiButton::A}, "OK"}};
+    case Page::Gift:
+        if (buttons().size() > 1) return choose("BACK");
+        return {{{UiButton::A}, "OK"}, {{UiButton::B}, "BACK"}};
+    case Page::Gifts:
+        if (rows().empty()) return {{{UiButton::A}, "OK"}, {{UiButton::B}, "BACK"}};
+        return {{down, "CHOOSE"}, {{UiButton::A}, pick.startsWith("mail.") ? "OPEN" : "OK"}, {{UiButton::B}, "BACK"}};
+    case Page::Message:
+        if (!lastPart()) return choose("BACK");
+        return {{{UiButton::A, UiButton::B}, "CLOSE"}};
+    case Page::Thanks:
+    case Page::Once: return {{{UiButton::A}, "OK"}};
+    case Page::SignedOut:
+    case Page::Again: return choose("CLOSE");
     case Page::Connected:
     case Page::Choices:
     {
@@ -310,18 +368,23 @@ void AccountFlow::tap(const QString& name)
     if (name == "cross")   // (on a question it is the no)
     {
         if (now == Page::Share) acts.answered();
+        if (now == Page::Once) onceSaid = true;
+        if (now == Page::Message && lastPart()) closeMail();
         close();
         return;
     }
     if (name == "arrow") { b(); return; }
     if (now == Page::Checking || account.changing || waits()) return;
     if (!isThere(name)) return;   // (a finger that went down on the page before)
+    unchanged = false;
     if (name == "privacy" || name == "terms") { acts.read(name == "terms" ? Paper::Terms : Paper::Privacy); return; }
 
     if (name.startsWith("place.")) place = name.endsWith('1') ? 1 : 0;
     else if (name == "up" || name == "down") turn(name == "up" ? 1 : -1);
+    else if (name == "ok" && now == Page::Once) onceSaid = true;
     else if (name == "ok") typed();
     else if (name == "close") close();
+    else if (name == "connect" && now == Page::SignedOut) anew = true;
     else if (name == "connect") ask(acts.connect);
     else if (name == "again") acts.openAgain();
     else if (name == "cancel") ask(acts.cancel);
@@ -337,8 +400,19 @@ void AccountFlow::tap(const QString& name)
         leaving = true;
         ask(acts.disconnect);
     }
-    else if (name == "back") go(Under::Main);
-    else if (name == "gifts") go(Under::Gift);
+    else if (name == "back") go((under == Under::Gift || under == Under::Message) && mail.count() > 1 ? Under::Gifts : Under::Main);
+    else if (name == "gifts")
+    {
+        if (mail.count() == 1) openMail(0);   // (a list of one says nothing more)
+        else go(Under::Gifts);
+    }
+    else if (name.startsWith("mail.")) openMail(name.mid(5).toInt());
+    else if (name == "seen") closeMail();
+    else if (name == "more")
+    {
+        part = (part + 1) % parts();
+        pick = now == Page::Gifts ? rows().front().name : buttons().front().name;
+    }
     else if (name == "choices") go(Under::Choices);
     else if (name == "retry")
     {
@@ -378,8 +452,11 @@ void AccountFlow::b()
     {
     case Page::Share: tap("no"); break;
     case Page::Browser: tap("cancel"); break;
+    case Page::Once: tap("ok"); break;
+    case Page::Message: tap(lastPart() ? "seen" : "back"); break;
     case Page::ShareOn:
     case Page::Choices:
+    case Page::Gifts:
     case Page::Gift:
     case Page::Thanks:
     case Page::Leaving: tap("back"); break;
@@ -390,6 +467,7 @@ void AccountFlow::b()
 void AccountFlow::move(int dx, int dy)
 {
     pointed = true;
+    unchanged = false;
     if (page() == Page::Age)
     {
         if (dx) place = dx > 0 ? 1 : 0;
@@ -409,6 +487,46 @@ void AccountFlow::move(int dx, int dy)
     else if (button == nb) pick = dx > 0 ? b.back().name : b.front().name;   // (nothing was picked yet)
     else if (dx) pick = b[std::clamp(button + dx, 0, nb - 1)].name;
     else if (dy && nr) pick = dy < 0 ? r.back().name : r.front().name;
+}
+
+// ---- gifts and messages ---------------------------------------------------------------------------
+
+void AccountFlow::mailIs(const AccountMail& now)
+{
+    mail = now;
+    if (!pieces.has(AccountPiece::Gifts)) mail.gifts.clear();
+    if (!pieces.has(AccountPiece::Messages)) mail.messages.clear();
+    if (part >= parts()) part = 0;
+    if (page() == Page::Gifts && !isThere(pick)) pick = mail.count() ? rows().front().name : QString("back");
+}
+
+int AccountFlow::parts() const
+{
+    const auto of = [](int all, int one) { return std::max(1, (all + one - 1) / one); };
+    return under == Under::Gifts ? of(mail.count(), RowsOfMail) : under == Under::Message ? of(int(message.lines.size()), LinesOfMessage) : 1;
+}
+
+QString AccountFlow::waiting() const
+{
+    const int gifts = int(mail.gifts.size()), messages = int(mail.messages.size());
+    if (gifts && messages) return Number(gifts, "gift") + " and " + Number(messages, "message") + " for you";
+    if (gifts || messages) return (gifts ? Number(gifts, "gift") : Number(messages, "message")) + (gifts + messages == 1 ? " is" : " are") + " waiting for you";
+    return "Nothing here right now";
+}
+
+void AccountFlow::openMail(int i)
+{
+    const int gifts = int(mail.gifts.size());
+    if (i < gifts) gift = mail.gifts[i];
+    else message = mail.messages[i - gifts];
+    go(i < gifts ? Under::Gift : Under::Message);
+}
+
+void AccountFlow::closeMail()
+{
+    acts.seen(message.id);
+    mail.messages.erase(std::remove_if(mail.messages.begin(), mail.messages.end(), [&](const auto& m) { return m.id == message.id; }), mail.messages.end());
+    go(mail.count() ? Under::Gifts : Under::Main);
 }
 
 // ---- the age --------------------------------------------------------------------------------------

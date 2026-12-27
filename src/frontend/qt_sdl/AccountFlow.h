@@ -18,6 +18,7 @@
 #include <QString>
 
 #include "Account.h"
+#include "AccountMail.h"
 #include "AccountPageLook.h"
 #include "AccountPieces.h"
 #include "UiPrompts.h"
@@ -37,6 +38,7 @@ public:
         std::function<void()> answered, thanked;   // the two marks (Account::setQuestionsDone, setThanksGiven)
         std::function<void(Paper)> read;           // that page is opened
         std::function<void(bool balls)> thank;     // the thank-you into the save: thankedNow() has its end
+        std::function<void(const QString& id)> seen;   // a message was read to its end and closed: it can be deleted
     };
 
     AccountFlow(AccountPieces pieces, Acts acts) : pieces(pieces), acts(std::move(acts)) {}
@@ -45,6 +47,7 @@ public:
     void close();                      // whatever is up; a sign-in under way is given up
     bool isOpen() const { return up; }
     void see(const Account::View& account);
+    void mailIs(const AccountMail& mail);   // what waits now. What is open stays open
     void thankedNow(Thanked how);
 
     // A tap or A on what has this name (AccountPageLook.h, without "account.")
@@ -63,7 +66,7 @@ public:
 
 private:
     enum class Age { Unknown, Young, Teen, Adult };
-    enum class Under { Main, Choices, Gift, Leaving, ShareOn, Thanks };   // a page over Connected's own
+    enum class Under { Main, Choices, Gifts, Gift, Message, Leaving, ShareOn, Thanks };   // a page over Connected's own
 
     bool waits() const { return account.shown == waitsFor; }
     template <class Act> void ask(const Act& act);   // one that is answered by a new Account::View
@@ -80,6 +83,11 @@ private:
     std::vector<AccountLook::Row> rows() const;
     std::vector<AccountLook::Button> buttons() const;
     bool isThere(const QString& name) const;   // to be tapped, on this page
+    void openMail(int i);              // the i-th of what waits: the gifts first
+    void closeMail();
+    int parts() const;                 // of the list or the message that is up: MORE goes on to the next
+    bool lastPart() const { return part + 1 >= parts(); }
+    QString waiting() const;           // the GIFTS row's words
     QString helpOf(const QString& row) const;
 
     const AccountPieces pieces;
@@ -93,7 +101,14 @@ private:
     Under under = Under::Main;
     struct Wanted { Account::Switch s; bool on; };
     std::optional<Wanted> wanted;      // the switch that is on its way, or failed
-    bool failed = false;               // ... it did: the Failed page
+    bool failed = false;               // ... it did, at the question: the Failed page
+    bool unchanged = false;            // ... it did, in its row: said under the rows until the player does something
+    bool anew = false;                 // signed out, and CONNECT: from the start
+    bool onceSaid = false;             // that the sign-in isn't stored. Not again while it lasts
+    AccountMail mail;
+    AccountMail::Gift gift;            // the open one
+    AccountMail::Message message;
+    int part = 0;
     bool leaving = false;              // Disconnect was pressed: its end closes the pages
     bool thanking = false, balls = false, notNow = false;
     AccountLook::Page shownPage = AccountLook::Page::Checking;

@@ -123,7 +123,8 @@ std::vector<std::pair<Button, QRect>> papersOf(Page page)
 }
 
 QRect buttonAt(int i, int count) { return At(202 - 67 * count + 134 * i, 186, 130, 20); }
-QRect rowAt(int i) { return At(6, 72 + 24 * i, 388, 21); }
+QRect rowAt(int i, int top = 72) { return At(6, top + 24 * i, 388, 21); }
+int rowsTop(Page page) { return page == Page::Gifts ? 32 : 72; }
 QRect placeAt(int i) { return At(150 + 52 * i, 96, 48, 52); }
 QRect arrowAt(int place, bool down) { return QRect(placeAt(place).x(), Y(down ? 151 : 84), 48 * Dot, 8 * Dot); }
 
@@ -136,18 +137,21 @@ void drawBullet(UiPainter& ui, QPoint at, const AccountColours::Bullet& b)
     ui.fill(QRect(at.x() + Dot, at.y() + 2 * Dot, 3 * Dot, 3 * Dot), b.middle);
 }
 
-void drawRow(UiPainter& ui, int i, const Row& row, bool picked)
+void drawRow(UiPainter& ui, int i, const Row& row, bool picked, int top = 72)
 {
-    const int y = 72 + 24 * i;
+    const int y = top + 24 * i;
     const UiInk ink = UiInks::Row(picked ? UiState::Picked : UiState::Plain);
     const UiInk words = picked ? AccountColours::Words : ink;
-    drawBox(ui, rowAt(i), picked);
+    drawBox(ui, rowAt(i, top), picked);
     if (!row.toggle)
     {
         ui.pixels(QPoint(X(12), Y(y + 6)), Dot, {" oo     ", "o##oo   ", "o####oo ", "o######o", "o######o", "o####oo ", "o##oo   ", " oo     "},
                   {{'#', UiColours::More()[1].second}, {'o', UiColours::More()[0].second}});
-        line(ui, 24, y + 3, row.words, words, UiType::Large);
-        line(ui, 180, y + 5, row.note, picked ? AccountColours::Words : Dim);
+        const bool mail = row.name.startsWith("mail.");
+        ui.text(QRect(X(24), Y(y + 3), X(394) - X(24), UiText::High(UiType::Large)), UiLine{{row.words, words, mail}}, UiType::Large);
+        const UiInk note = row.message ? AccountColours::Gold : picked ? AccountColours::Words : Dim;
+        if (mail) ui.text(QRect(X(200), Y(y + 5), X(390) - X(200), UiText::High(UiType::Body)), row.note, note, UiType::Body, UiPainter::Right);
+        else line(ui, 180, y + 5, row.note, note);
         return;
     }
     line(ui, 12, y + 3, row.words, words, UiType::Large);
@@ -221,7 +225,7 @@ void drawShare(UiPainter& ui, const View& v, const Pictures& pictures)
     lines(ui, 12, 75, 12, {"We get your team when you win a badge, and otherwise once a day", "at most: the Pok\u00e9mon, their moves, items and EVs, your badges and", "the game's version."});
     if (v.candies)
     {
-        ui.icon(QPoint(X(26), Y(127)), Dot, pictures.smallCandy);
+        ui.icon(QPoint(X(26), Y(127)), Dot, pictures.item(SmallCandy));
         line(ui, 44, 120, "You get 5 Small Candies as a thank-you.", AccountColours::Gold);
     }
     const QRect facts = factsAt(v.page);
@@ -240,31 +244,98 @@ void drawConnected(UiPainter& ui, const View& v)
     line(ui, 54, 46, "Connected", AccountColours::Good);
     if (!v.trainer.isEmpty()) ui.text(QRect(X(110), Y(46), X(394) - X(110), UiText::High(UiType::Body)), UiLine{{"Trainer: ", Dim}, {v.trainer, Dim, true}});
     for (int i = 0; i < int(v.rows.size()); i++) drawRow(ui, i, v.rows[i], v.rows[i].name == v.lit);
-    line(ui, 8, 168, v.help);
+    line(ui, 8, 168, v.help, v.unchanged ? AccountColours::Bad : AccountColours::Words);
 }
 
-void drawGift(UiPainter& ui, const Pictures& pictures)
+// The sign, what there is to say, and two lines about it
+void drawSaid(UiPainter& ui, bool white, const QString& said, UiInk ink, const QStringList& more)
 {
-    drawBox(ui, At(6, 30, 388, 150), true);
-    line(ui, 12, 33, "WELCOME GIFT", AccountColours::Gold, UiType::Large);
-    ui.text(QRect(X(200), Y(35), X(390) - X(200), UiText::High(UiType::Body)), "For connecting your account", AccountColours::Words, UiType::Body, UiPainter::Right);
-    ui.icon(QPoint(X(43), Y(85)), 6, pictures.eevee);
-    line(ui, 84, 66, "A shiny Eevee", AccountColours::Gold, UiType::Large);
-    line(ui, 84, 84, "Lv. 5, Gifted: Wished by Jirachi, the Swift");
-    line(ui, 84, 98, "It goes to your PC if your party is full.", Dim);
-    ui.icon(QPoint(X(30), Y(140)), Dot, pictures.smallCandy);
-    line(ui, 44, 133, "Small Candy x10");
-    for (int k = 0; k < int(pictures.candies.size()); k++) ui.icon(QPoint(X(176 + 26 * k), Y(140)), Dot, pictures.candies[k]);
-    line(ui, 320, 133, "x5 each");
-    line(ui, 16, 161, "EXP to level up, and candies that make one stat stronger.", Dim);
+    drawSign(ui, 186, 34, white);
+    centred(ui, 72, {{said, ink}}, UiType::Large);
+    centred(ui, more, 98, 14);
+}
+
+void drawGifts(UiPainter& ui, const View& v)
+{
+    if (v.rows.empty())
+    {
+        drawSign(ui, 186, 48, false);
+        centred(ui, 88, {{"Nothing here right now.", AccountColours::Words}}, UiType::Large);
+        centred(ui, {"When there's a gift or a message for you, you'll see it here."}, 112, 14, Dim);
+        return;
+    }
+    for (int i = 0; i < int(v.rows.size()); i++) drawRow(ui, i, v.rows[i], v.rows[i].name == v.lit, rowsTop(v.page));
+    if (v.help.isEmpty()) return;
+    // (two lines as drawn; a gift of many things needs a third)
+    const int wide = 376 * Dot, step = 13 * Dot;
+    const bool three = ui.width(v.help) > 2 * wide * 9 / 10;
+    ui.at(Dot).well(At(6, 136, 388, three ? 45 : 33));
+    ui.paragraph(QRect(X(12), Y(139), wide, (three ? 3 : 2) * step), v.help, AccountColours::Words, UiType::Body, step - UiText::High(UiType::Body));
+}
+
+// A gift's or a message's card
+void drawCard(UiPainter& ui, int high, const QString& title, const QString& note)
+{
+    drawBox(ui, At(6, 30, 388, high), true);
+    ui.text(QRect(X(12), Y(33), 188 * Dot, UiText::High(UiType::Large)), UiLine{{title, AccountColours::Gold, true}}, UiType::Large);
+    ui.text(QRect(X(200), Y(35), X(390) - X(200), UiText::High(UiType::Body)), note, AccountColours::Words, UiType::Body, UiPainter::Right);
+}
+
+void drawGift(UiPainter& ui, const AccountMail::Gift& gift, const Pictures& pictures)
+{
+    using Can = AccountMail::Gift::Can;
+    const QString until = gift.until ? " until " + AccountMail::Day(*gift.until) + "." : QString(".");
+    drawCard(ui, 150, gift.title.toUpper(), gift.welcome() ? QString("For connecting your account") : gift.from());
+    const QString say = gift.can == Can::NeedsUpdate ? "This gift needs a newer Duotone." : gift.can == Can::NoRoom ? "There's no room for it." : "";
+    const QString then = gift.can == Can::NeedsUpdate ? "Update the game, then come back. It waits for you" + until : gift.can == Can::NoRoom ? "Make some room in your Bag, then come back. It waits" + until : gift.message;
+    if (gift.welcome())
+    {
+        ui.icon(QPoint(X(43), Y(85)), 2, pictures.eevee);
+        line(ui, 84, 66, "A shiny Eevee", AccountColours::Gold, UiType::Large);
+        line(ui, 84, 84, "Lv. 5, Gifted: Wished by Jirachi, the Swift");
+        line(ui, 84, 98, "It goes to your PC if your party is full.", Dim);
+        // (its first item with its name, the six others side by side: they come in the same number)
+        for (int k = 0; k < int(gift.items.size()); k++) ui.icon(QPoint(X(k ? 150 + 26 * k : 30), Y(140)), Dot, pictures.item(gift.items[k].id));
+        if (!gift.items.empty()) line(ui, 44, 133, QString("%1 x%2").arg(gift.items.front().name).arg(gift.items.front().count));
+        if (gift.items.size() > 1) line(ui, 320, 133, QString("x%1 each").arg(gift.items.back().count));
+        if (say.isEmpty()) line(ui, 16, 161, "EXP to level up, and candies that make one stat stronger.", Dim);
+        else line(ui, 16, 161, say + " " + then.section(". ", 0, 0) + ".", AccountColours::Gold);
+        return;
+    }
+    // One or two things as drawn; more of them smaller, in two columns
+    const int count = int(gift.items.size());
+    for (int k = 0; k < count; k++)
+    {
+        const auto& item = gift.items[k];
+        const QString words = QString("%1 x%2").arg(item.name).arg(item.count);
+        if (count <= 2)
+        {
+            ui.icon(QPoint(X(32), Y(70 + 30 * k)), Dot, pictures.item(item.id));
+            line(ui, 50, 63 + 30 * k, words, AccountColours::Words, UiType::Large);
+            continue;
+        }
+        const int x = 16 + 190 * (k % 2), y = 54 + 17 * (k / 2);
+        ui.icon(QPoint(X(x + 8), Y(y + 6)), Dot / 2, pictures.item(item.id));
+        ui.text(QRect(X(x + 20), Y(y), 166 * Dot, UiText::High(UiType::Body)), words, AccountColours::Words);
+    }
+    if (!say.isEmpty()) centred(ui, 126, {{say, AccountColours::Gold}}, UiType::Large);
+    centred(ui, 146, {{then, AccountColours::Words, true}});
+}
+
+void drawMessage(UiPainter& ui, const View& v)
+{
+    drawCard(ui, 122, "FROM PLAYWRIGHT", v.sent);
+    for (int k = 0; k < int(v.lines.size()); k++)
+        ui.text(QRect(X(16), Y(56 + 15 * k), MessageWide(), UiText::High(UiType::Body)), UiLine{{v.lines[k], AccountColours::Words, true}});
+    centred(ui, {v.last ? "Once you close this, the message is deleted." : "There's more of it."}, 162, 14, Dim);
 }
 
 void drawThanks(UiPainter& ui, const View& v, const Pictures& pictures)
 {
     centred(ui, 34, {{"Thank you!", AccountColours::Asks}}, UiType::Large);
-    struct Given { const QImage& picture; const char* words; };
-    std::vector<Given> given{{pictures.smallCandy, "5 Small Candies"}};
-    if (v.balls) given.push_back({pictures.masterBall, "3 Master Balls"});
+    struct Given { QImage picture; const char* words; };
+    std::vector<Given> given{{pictures.item(SmallCandy), "5 Small Candies"}};
+    if (v.balls) given.push_back({pictures.item(MasterBall), "3 Master Balls"});
     for (int k = 0; k < int(given.size()); k++)
     {
         const int middle = 200 - 90 * (int(given.size()) - 1) + 180 * k;
@@ -311,23 +382,39 @@ void drawPage(UiPainter& ui, const View& v, const Pictures& pictures)
     case Page::ShareOn: drawShare(ui, v, pictures); break;
     case Page::Connected:
     case Page::Choices: drawConnected(ui, v); break;
-    case Page::Gift: drawGift(ui, pictures); break;
+    case Page::Gifts: drawGifts(ui, v); break;
+    case Page::Gift: drawGift(ui, v.gift, pictures); break;
+    case Page::Message: drawMessage(ui, v); break;
     case Page::Thanks: drawThanks(ui, v, pictures); break;
     case Page::Leaving: drawLeaving(ui, v); break;
     case Page::Failed: drawFailed(ui); break;
+    case Page::Once: drawSaid(ui, true, "You're connected!", AccountColours::Good, {"This device can't store your sign-in safely, so we don't store it.", "You'll have to connect again the next time you start the game."}); break;
+    case Page::SignedOut: drawSaid(ui, false, "Not connected any more.", AccountColours::Words, {"You can connect again whenever you like.", "To delete what may still be there, type /account delete on Discord."}); break;
+#ifdef __APPLE__
+    case Page::Again: drawSaid(ui, true, "Please connect again after the update.", AccountColours::Words, {"The updated game can't read your old sign-in on this Mac.", "Your account, your choices and your gifts are all still there."}); break;
+#else
+    case Page::Again: drawSaid(ui, true, "Please connect again.", AccountColours::Words, {"The game can't read your old sign-in on this device.", "Your account, your choices and your gifts are all still there."}); break;
+#endif
     }
 }
 
 PictureKey middleKey(const View& v, const Pictures& pictures)
 {
     PictureKey key("account.middle");
-    key << int(v.page) << v.age[0] << v.age[1] << v.place << v.promises.join('\n') << v.code << v.name << v.trainer << v.help << v.candies << v.balls;
+    key << int(v.page) << v.age[0] << v.age[1] << v.place << v.promises.join('\n') << v.code << v.name << v.trainer << v.help << v.unchanged << v.candies << v.balls << v.lines.join('\n') << v.sent << v.last;
+    if (v.page == Page::Gift)
+    {
+        key << v.gift.id << v.gift.title << v.gift.message << v.gift.pokemon << v.gift.from() << int(v.gift.can);
+        for (const auto& i : v.gift.items) key << i.id << i.count << i.name;
+    }
     for (const Row& r : v.rows) key << r.name << r.on << r.note << (r.name == v.lit);
-    for (const QImage* p : {&pictures.smallCandy, &pictures.masterBall, &pictures.eevee}) key << quint64(p->cacheKey());
-    for (const QImage& p : pictures.candies) key << quint64(p.cacheKey());
+    key << quint64(pictures.eevee.cacheKey());
+    for (const auto& [id, p] : pictures.items) key << id << quint64(p.cacheKey());
     return key;
 }
 }
+
+int MessageWide() { return 374 * Dot; }
 
 void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompts& tips)
 {
@@ -336,14 +423,15 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     const auto piece = [&](const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) { page.piece(r, key, draw, UiPage::Middle, up); };
     const auto touch = [&](const QString& name, const QRect& r) { page.touch("account." + name, r, UiPage::Middle, up); };
 
+    const auto title = [](Page p) { return QString(p == Page::Gift || p == Page::Gifts ? "GIFTS" : p == Page::Message ? "A MESSAGE FOR YOU" : "ACCOUNT SYNC"); };
     page.back(UiColours::Shade);
     const auto papers = tips.empty() ? papersOf(v.page) : std::vector<std::pair<Button, QRect>>();
     PictureKey top("account.top");
-    top << (v.page == Page::Gift) << v.lit;
+    top << title(v.page) << v.lit;
     for (const auto& p : papers) top << p.first.name;
     piece(Top, top, [&](UiPainter& ui) {
         drawFrame(ui);
-        ui.text(QRect(X(10), Y(3), Tips.x() - X(10), UiText::High(UiType::Large)), v.page == Page::Gift ? "GIFTS" : "ACCOUNT SYNC", AccountColours::Words, UiType::Large);
+        ui.text(QRect(X(10), Y(3), Tips.x() - X(10), UiText::High(UiType::Large)), title(v.page), AccountColours::Words, UiType::Large);
         for (const auto& [b, at] : papers) ui.at(Dot).tab(at, b.words, b.name == v.lit);
     });
     piece(Middle, middleKey(v, pictures), [&](UiPainter& ui) { drawFrame(ui); drawPage(ui, v, pictures); });
@@ -360,7 +448,7 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     if (!tips.empty()) piece(Tips, PictureKey("account.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
 
     for (const auto& [b, at] : papers) touch(b.name, at);
-    for (int i = 0; i < int(v.rows.size()); i++) touch(v.rows[i].name, rowAt(i));
+    for (int i = 0; i < int(v.rows.size()); i++) touch(v.rows[i].name, rowAt(i, rowsTop(v.page)));
     if (v.page == Page::Age)
     {
         for (int i = 0; i < 2; i++) touch(QString("place.%1").arg(i), placeAt(i));

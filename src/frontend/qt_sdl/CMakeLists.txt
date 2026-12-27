@@ -287,12 +287,14 @@ set(SOURCES_QT_SDL
     Account.cpp
     AccountAddress.cpp
     AccountFlow.cpp
+    AccountMail.cpp
     AccountMarks.cpp
     AccountPage.cpp
     AccountPageLook.cpp
     AccountPieces.cpp
     AccountService.cpp
     AccountVault.cpp
+    AccountKeysFile.cpp
     MenuCreditsLook.cpp
     MenuCreditsPage.cpp
     DebugCardLook.cpp
@@ -836,7 +838,7 @@ if (NOT ANDROID)
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)
-        add_executable(${ACCOUNT_TEST} EXCLUDE_FROM_ALL AccountFlow.cpp AccountPieces.cpp)
+        add_executable(${ACCOUNT_TEST} EXCLUDE_FROM_ALL AccountFlow.cpp AccountMail.cpp AccountPieces.cpp)
         target_include_directories(${ACCOUNT_TEST} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
         target_link_libraries(${ACCOUNT_TEST} PRIVATE ${QT_LINK_LIBS} duotone-engine)
     endforeach()

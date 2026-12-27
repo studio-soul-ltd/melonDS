@@ -38,6 +38,11 @@ public:
     using Giver = std::function<void(bool balls, std::function<void(AccountFlow::Thanked)> done)>;
     Giver giver;
 
+    // What waits for the player, by the pieces that ask for it (Gifts, Messages; under the shell's lock)
+    void setMail(AccountMail mail);
+    // A message was read and closed (it can be deleted at the service)
+    std::function<void(const QString& id)> messageSeen;
+
     bool isOpen() const { return flow.isOpen(); }
     // "" or why not. trainer: the save's player, as the menu it is opened from shows them (none: not said)
     QString open(const QString& trainer);
@@ -56,13 +61,15 @@ public:
     bool key(int qtKey, const QString& text) override;
     void paint(QPainter& p, const AppView& v) override;
     QJsonObject state() const override;
-    // tests: {"open": true / false, "trainer": "Nate"}, {"tap": "connect"} (a tap on what has this name)
+    // tests: {"open": true / false, "trainer": "Nate"}, {"tap": "connect"} (a tap on what has this name),
+    // {"mail": {"gifts": [...], "messages": [...]}} (AccountMail::From)
     QString act(const QJsonObject& args) override;
 
 private:
     AccountFlow::Acts acts();
     void later(std::function<void(Account&)> what);
     const RomArt* look() const;
+    void loadPictures(const AppFrame& f);
     void give(bool balls);
 
     AppShellHost& host;
@@ -74,6 +81,7 @@ private:
     UiTargets targets;
     AccountLook::Page shown = AccountLook::Page::Checking;
     AccountLook::Pictures pictures;
+    AccountMail mail;
     // The giver's answer, brought to the next frame. It may come when the page is long gone
     struct Given { std::atomic<int> how{-1}; };
     std::shared_ptr<Given> given;

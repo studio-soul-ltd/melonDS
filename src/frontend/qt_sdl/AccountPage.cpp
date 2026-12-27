@@ -3,23 +3,27 @@
 */
 #include "AccountPage.h"
 
+#include <algorithm>
 #include <utility>
 
 #include <QJsonArray>
 
 #include "GameData.h"
 #include "MenuGadgets.h"
+#include "NDS.h"
+#include "NDSCart.h"
+#include "PokeSprite.h"
 #include "TouchControls.h"
 #include "UiLook.h"
 #include "UiPage.h"
+#include "UiText.h"
 
 using namespace melonDS;
 
 namespace
 {
-constexpr int SmallCandy = 718, MasterBall = 1;
-constexpr int StatCandies[] = {700, 703, 706, 709, 712, 715};
-constexpr const char* PageNames[] = {"checking", "age", "young", "offer", "browser", "share", "share_on", "connected", "choices", "gift", "thanks", "leaving", "failed"};
+constexpr int Eevee = 133;
+constexpr const char* PageNames[] = {"checking", "age", "young", "offer", "browser", "share", "share_on", "connected", "choices", "gifts", "gift", "message", "thanks", "leaving", "failed", "once", "signed_out", "again"};
 }
 
 AccountPage::AccountPage(AppShellHost& host) : host(host), flow(pieces, acts()) {}
@@ -39,13 +43,39 @@ QString AccountPage::open(const QString& who)
     if (!pieces.enough()) return "the account isn't ready yet";
 #endif
     if (!look()) return "the account page is only there in the new look";
-    pictures.smallCandy = GameData::ItemIcon(SmallCandy);
-    pictures.masterBall = GameData::ItemIcon(MasterBall);
-    for (size_t i = 0; i < pictures.candies.size(); i++) pictures.candies[i] = GameData::ItemIcon(StatCandies[i]);
+    for (int id : {AccountLook::SmallCandy, AccountLook::MasterBall}) pictures.items[id] = GameData::ItemIcon(id);
     trainer = who;
     flow.open();
+    setMail(mail);   // (its words need the look's letters, which weren't there before)
     host.redraw();
     return {};
+}
+
+void AccountPage::setMail(AccountMail now)
+{
+    mail = std::move(now);
+    for (AccountMail::Gift& g : mail.gifts)
+        for (AccountMail::Item& i : g.items)
+        {
+            i.name = GameData::ItemName(i.id);
+            pictures.items[i.id] = GameData::ItemIcon(i.id);
+        }
+    if (const RomArt* art = look())
+        for (AccountMail::Message& m : mail.messages) m.lines = UiText::Wrap(*art, m.text, AccountLook::MessageWide(), UiType::Body);
+    flow.mailIs(mail);
+    host.redraw();
+}
+
+// The welcome gift's Pokemon, from the player's own game
+void AccountPage::loadPictures(const AppFrame& f)
+{
+    if (flow.page() != AccountLook::Page::Gift || !pictures.eevee.isNull()) return;
+    const melonDS::NDSCart::CartCommon* cart = f.nds ? f.nds->GetNDSCart() : nullptr;
+    if (!cart || !cart->GetROM()) return;
+    PokeSprite sprites;
+    sprites.setRom(cart->GetROM(), cart->GetROMLength());
+    PokeSprite::Anim front, back;
+    if (sprites.render(Eevee, 0, false, true, false, front, back)) pictures.eevee = PokeSprite::Picture(front, 1);
 }
 
 // ---- what is asked of the account -------------------------------------------------------------------
@@ -71,6 +101,10 @@ AccountFlow::Acts AccountPage::acts()
     a.change = [this](Account::Switch s, bool on) { later([s, on](Account& to) { to.change(s, on); }); };
     a.read = [this](AccountFlow::Paper which) { later([open = openPaper, which](Account&) { open(which); }); };
     a.thank = [this](bool balls) { give(balls); };
+    a.seen = [this](const QString& id) {
+        mail.messages.erase(std::remove_if(mail.messages.begin(), mail.messages.end(), [&](const auto& m) { return m.id == id; }), mail.messages.end());
+        if (messageSeen) messageSeen(id);
+    };
     return a;
 }
 
@@ -88,7 +122,7 @@ void AccountPage::give(bool balls)
 
 // ---- the shell --------------------------------------------------------------------------------------
 
-bool AccountPage::buttons(const AppFrame&, u32&, const AppButtons& b)
+bool AccountPage::buttons(const AppFrame& f, u32&, const AppButtons& b)
 {
     if (given && given->how >= 0)   // (also when the page is closed: the marks are set all the same)
     {
@@ -106,6 +140,7 @@ bool AccountPage::buttons(const AppFrame&, u32&, const AppButtons& b)
     if (down(DsButton::A)) flow.a();
     else if (down(DsButton::B)) flow.b();
     else if (down(DsButton::Y)) flow.y();
+    loadPictures(f);
     if (const AccountLook::Page now = flow.page(); now != shown)
     {
         shown = now;
@@ -182,7 +217,7 @@ QJsonObject AccountPage::state() const
     for (const char* other : {"place.0", "place.1", "up", "down", "privacy", "terms", "cross", "arrow"})
         if (!targets.rect(QString("account.") + other).isEmpty()) place(other);
     return QJsonObject{{"open", true}, {"page", PageNames[int(v.page)]}, {"rows", rows}, {"buttons", buttons}, {"lit", v.lit}, {"targets", at},
-                       {"promises", v.promises.size()}, {"code", v.code}, {"trainer", v.trainer}, {"candies", v.candies}, {"changing", account->view().changing}, {"crowded", targets.crowded().join(' ')}};
+                       {"promises", v.promises.size()}, {"code", v.code}, {"trainer", v.trainer}, {"help", v.help}, {"said", v.lines.join(' ')}, {"eevee", !pictures.eevee.isNull()}, {"candies", v.candies}, {"changing", account->view().changing}, {"crowded", targets.crowded().join(' ')}};
 }
 
 QString AccountPage::act(const QJsonObject& args)
@@ -192,6 +227,7 @@ QString AccountPage::act(const QJsonObject& args)
         if (args["open"].toBool()) return open(args["trainer"].toString());
         close();
     }
+    if (args.contains("mail")) setMail(AccountMail::From(args["mail"].toObject()));
     if (args.contains("tap")) flow.tap(args["tap"].toString());
     host.redraw();
     return {};

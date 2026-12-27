@@ -728,9 +728,13 @@ int main(int argc, char** argv)
             QString entry = "Duotone account";
 #ifndef IRON_RELEASE
             // (a developer's service has an entry of its own in the key store: the player's own session stays, and never goes there)
-            if (qEnvironmentVariableIsSet("IRON_ACCOUNT_SERVICE")) entry += " " + qEnvironmentVariable("IRON_ACCOUNT_SERVICE");
+            const bool own = qEnvironmentVariableIsSet("IRON_ACCOUNT_SERVICE");
+            if (own) entry += " " + qEnvironmentVariable("IRON_ACCOUNT_SERVICE");
 #endif
             Account::Parts parts{*address, AccountKeys::System(entry), AccountMarks::InSettings(), OpenInBrowser};
+#ifndef IRON_RELEASE
+            if (own && qEnvironmentVariableIsSet("IRON_ACCOUNT_KEYS")) parts.keys = AccountKeys::InFile(qEnvironmentVariable("IRON_ACCOUNT_KEYS"));
+#endif
             win->getEmuInstance()->appShell.useAccount(std::make_unique<Account>(std::move(parts)), [address = *address](AccountFlow::Paper which) {
                 OpenInBrowser(which == AccountFlow::Paper::Terms ? address.terms : address.privacy);
             });

@@ -11,12 +11,14 @@
 #define ACCOUNTPAGELOOK_H
 
 #include <array>
+#include <map>
 #include <vector>
 
 #include <QImage>
 #include <QString>
 #include <QStringList>
 
+#include "AccountMail.h"
 #include "UiPage.h"
 #include "UiPrompts.h"
 
@@ -28,7 +30,13 @@ enum class Page
     Age, Young, Offer, Browser,
     Share,       // 18 and over, once
     ShareOn,     // the switch is turned on: the same facts, never the candies
-    Connected, Choices, Gift, Thanks, Leaving, Failed
+    Connected, Choices,
+    Gifts,       // what waits; nothing: said
+    Gift, Message,
+    Thanks, Leaving, Failed,
+    Once,        // connected, and nothing stores the sign-in
+    SignedOut,   // from elsewhere
+    Again        // a sign-in is stored and can't be read: a Mac after an update
 };
 
 struct Button { QString name, words; };
@@ -37,13 +45,14 @@ struct Row
     QString name, words;
     bool toggle = false, on = false;
     QString note;                     // not a toggle: what is behind it
+    bool message = false;             // ... a person's
 };
 
 struct View
 {
     Page page = Page::Checking;
     std::vector<Button> buttons;
-    std::vector<Row> rows;            // Connected, Choices
+    std::vector<Row> rows;            // Connected, Choices, Gifts
     QString lit;                      // the button, row or place the cursor or the finger is on
     std::array<int, 2> age{-1, -1};   // Age: its two places; -1: nothing there yet
     int place = 0;                    // ... the picked one
@@ -51,6 +60,11 @@ struct View
     QString code;                     // Browser: the four letters
     QString name, trainer;            // who is connected; the save's player (none: not said)
     QString help;                     // under the rows
+    bool unchanged = false;           // ... it says that a switch couldn't be changed
+    AccountMail::Gift gift;           // Gift
+    QStringList lines;                // Message: the lines that are up, the day it was sent, and whether its end is among them
+    QString sent;
+    bool last = true;
     bool candies = false;             // Share: they are promised
     bool balls = false;               // Thanks: with the three Master Balls
 };
@@ -58,9 +72,14 @@ struct View
 // The pictures of the player's own game
 struct Pictures
 {
-    QImage smallCandy, masterBall, eevee;
-    std::array<QImage, 6> candies;
+    std::map<int, QImage> items;      // by the item's number
+    QImage eevee;
+    QImage item(int id) const { const auto at = items.find(id); return at == items.end() ? QImage() : at->second; }
 };
+
+constexpr int SmallCandy = 718, MasterBall = 1;
+constexpr int RowsOfMail = 4, LinesOfMessage = 6;   // on one page
+int MessageWide();                                  // a message's lines, in UiText's units (UiType::Body)
 
 // On a phone a page has at least so many rows (UiPage's `low`): what the window and its small print need
 constexpr int PhoneRows = 868;

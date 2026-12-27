@@ -6,6 +6,7 @@
         when it wasn't finished; the thank-you: how much, once, never lost;
       - each switch, what it needs before it goes on, one at a time, one that fails;
       - Disconnect: KEEP is picked, only a "deleted" closes the pages; signed out, connect again;
+      - gifts and messages: one, several, none, more than a page; a message is deleted only when it was read to its end;
       - a piece that isn't there: no row, no promise, no question of it.
 
         cmake --build <build> --target duotone-accountflow-tests && <build>/duotone-accountflow-tests
@@ -16,6 +17,9 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+
+#include <QDateTime>
+#include <QJsonDocument>
 
 #include "AccountFlow.h"
 
@@ -59,6 +63,7 @@ struct Player
         a.change = [this](Account::Switch s, bool on) { asked.push_back("change " + std::to_string(int(s)) + (on ? " on" : " off")); };
         a.answered = [this] { asked.emplace_back("answered"); account.questionsDone = true; account.shown++; };
         a.thanked = [this] { asked.emplace_back("thanked"); account.thanksGiven = true; account.shown++; };
+        a.seen = [this](const QString& id) { asked.push_back("seen " + id.toStdString()); };
         a.thank = [this](bool balls) { asked.emplace_back(balls ? "thank balls" : "thank"); };
         return a;
     }
@@ -345,6 +350,23 @@ void settled(Player& p, const std::function<void(Account::View&)>& more = {})
     p.opens(Phase::Connected, more);
 }
 
+// Gifts g0, g1, ... until 31 January, and messages m0, m1, ... of 27 December
+AccountMail mail(int gifts, int messages)
+{
+    AccountMail all;
+    for (int i = 0; i < gifts; i++)
+    {
+        AccountMail::Gift g;
+        g.id = QString("g%1").arg(i);
+        g.title = "New Year gift";
+        g.items = {{718, 5, "Small Candy"}, {1, 1, "Master Ball"}};
+        g.until = QDateTime(QDate(2027, 1, 31), QTime(12, 0)).toSecsSinceEpoch();
+        all.gifts.push_back(g);
+    }
+    for (int i = 0; i < messages; i++) all.messages.push_back({QString("m%1").arg(i), "Hi!", QDateTime(QDate(2026, 12, 27), QTime(12, 0)).toSecsSinceEpoch(), {"Hi!"}});
+    return all;
+}
+
 void theSwitches()
 {
     Player p;
@@ -360,10 +382,12 @@ void theSwitches()
     p.flow.tap("leave");
     check(p.asked.back() == "change 0 on" && p.page() == Page::Connected, "one at a time");
     p.now(Phase::Connected, [](auto& v) { v.changeFailed = true; });
-    check(p.page() == Page::Failed, "no answer: said");
-    p.flow.tap("retry");
+    check(p.page() == Page::Connected && p.view().unchanged && p.view().help.startsWith("Couldn't change that") && !p.view().rows[1].on, "no answer: said under the rows, the switch as it was");
+    p.flow.move(0, 1);
+    check(!p.view().unchanged && !p.view().help.isEmpty(), "... until the player goes on");
+    p.flow.tap("team");
     p.now(Phase::Connected, [](auto& v) { v.on[Account::SyncTeam] = true; });
-    check(p.page() == Page::Connected && p.view().rows[1].on, "TRY AGAIN: on");
+    check(p.count("change 0 on") == 2 && p.view().rows[1].on && !p.view().unchanged, "tapped again: on");
     p.flow.tap("choices");
     check(p.page() == Page::Choices && p.view().rows.size() == 2 && p.lit() == "reports", "CHOICES: the two that work");
     p.flow.tap("messages");
@@ -378,7 +402,7 @@ void theSwitches()
     p.flow.b();
     check(p.page() == Page::Connected, "B: back");
     p.flow.tap("gifts");
-    check(p.page() == Page::Gift && p.lit() == "receive", "GIFTS");
+    check(p.page() == Page::Gifts && p.view().rows.empty() && p.lit() == "back", "GIFTS, and nothing there: said");
     p.flow.tap("arrow");
     check(p.page() == Page::Connected, "the arrow: back");
     p.flow.move(0, -1);
@@ -421,16 +445,160 @@ void leavingIt()
         p.flow.tap("leave");
         p.flow.tap("disconnect");
         p.now(Phase::NotConnected, ended(Account::Ended::SignedOut));
-        check(p.flow.isOpen(), "signed out instead: it doesn't close as if all were deleted");
+        check(p.page() == Page::SignedOut && p.lit() == "close", "signed out instead: it says so, and doesn't close as if all were deleted");
+        p.flow.tap("connect");
+        check(p.page() == Page::Age && p.count("connect") == 0, "... CONNECT: from the start, with the age");
+        p.age(20);
+        p.flow.tap("connect");
+        p.now(Phase::Waiting);
+        p.now(Phase::NotConnected, ended(Account::Ended::Cancelled));
+        check(p.count("connect") == 1 && p.page() == Page::Offer, "... and the offer as ever");
+        p.flow.close();
+        p.opens(Phase::NotConnected, ended(Account::Ended::SignedOut));
+        check(p.page() == Page::SignedOut, "signed out from elsewhere: said when the pages open");
+        p.flow.a();
+        check(!p.flow.isOpen(), "... A closes");
     }
     {
         Player p;
         p.opens(Phase::NotConnected, [](auto& v) { v.connectAgain = true; });
-        check(p.page() == Page::Offer, "connect again: no age");
+        check(p.page() == Page::Again && p.lit() == "connect", "a sign-in that can't be read: connect again, no age");
+        p.flow.a();
+        check(p.count("connect") == 1, "... A: the browser at once");
+        p.now(Phase::Waiting);
+        p.now(Phase::NotConnected, [](auto& v) { v.connectAgain = true; v.ended = Account::Ended::Cancelled; });
+        check(p.page() == Page::Again, "... cancelled: said again");
         Player other;
         other.account.questionsDone = true;
         other.opens();
         check(other.page() == Page::Age, "a mark alone: the age is asked, it may be another player");
+    }
+}
+
+void notStored()
+{
+    const auto lost = [](Account::View& v) { v.kept = false; };
+    {
+        Player p;
+        p.connects(18, lost);
+        check(p.page() == Page::Once && p.lit() == "ok", "nothing stores the sign-in: said first");
+        p.flow.a();
+        check(p.page() == Page::Share, "... OK: then the question");
+        p.flow.tap("no");
+        p.now(Phase::Connected, lost);
+        check(p.page() == Page::Connected, "... NO: connected");
+        p.flow.close();
+        p.opens(Phase::Connected, lost);
+        check(p.page() == Page::Connected, "the pages opened again: not said again");
+        p.flow.close();
+        p.opens();
+        p.age(18);
+        p.flow.tap("connect");
+        p.now(Phase::Connected, lost);
+        check(p.page() == Page::Once, "a new sign-in: said again");
+        p.flow.tap("cross");
+        check(!p.flow.isOpen(), "the cross closes it");
+        p.opens(Phase::Connected, lost);
+        check(p.page() != Page::Once, "... and it counts as read");
+    }
+    {
+        Player p;
+        p.connects(15);
+        p.flow.thankedNow(AccountFlow::Thanked::Saved);
+        p.now(Phase::Connected, lost);
+        check(p.page() == Page::Once, "the store's no comes later than the connection: said then");
+        p.flow.b();
+        check(p.page() == Page::Thanks, "... B, and the thank-you isn't lost");
+    }
+}
+
+void theMail()
+{
+    {
+        Player p;
+        settled(p);
+        check(p.view().rows[0].note == "Nothing here right now", "nothing waits: the row says so");
+        p.flow.mailIs(mail(1, 0));
+        check(p.view().rows[0].note == "1 gift is waiting for you", "one gift");
+        p.flow.tap("gifts");
+        check(p.page() == Page::Gift && p.view().gift.id == "g0" && p.lit() == "receive", "one gift: it opens by itself, RECEIVE picked");
+        p.flow.b();
+        check(p.page() == Page::Connected, "B: back to the account");
+        p.flow.mailIs(mail(2, 0));
+        check(p.view().rows[0].note == "2 gifts are waiting for you", "two");
+        p.flow.mailIs(mail(2, 1));
+        check(p.view().rows[0].note == "2 gifts and 1 message for you", "two and a message");
+        p.flow.tap("gifts");
+        check(p.page() == Page::Gifts && p.view().rows.size() == 3 && p.lit() == "mail.0" && p.view().help == "Small Candy x5, Master Ball x1", "several: the list, and what is in the first");
+        check(p.view().rows[0].note == "until 31 January" && p.view().rows[2].message && p.view().rows[2].note == "from Playwright", "... until when, and from whom");
+        p.flow.move(0, 1);
+        p.flow.a();
+        check(p.page() == Page::Gift && p.view().gift.id == "g1", "down, A: the second");
+        p.flow.tap("back");
+        check(p.page() == Page::Gifts, "BACK: the list");
+        p.flow.tap("mail.2");
+        check(p.page() == Page::Message && p.lit() == "seen" && p.view().last && p.view().sent == "27 December", "the message, all on one page");
+        p.flow.a();
+        check(p.count("seen m0") == 1 && p.page() == Page::Gifts && p.view().rows.size() == 2, "CLOSE: it can be deleted, and it is gone from the list");
+    }
+    for (const char* no : {"update", "room"})
+    {
+        Player p;
+        settled(p);
+        AccountMail m = mail(1, 0);
+        m.gifts[0].can = std::string(no) == "room" ? AccountMail::Gift::Can::NoRoom : AccountMail::Gift::Can::NeedsUpdate;
+        p.flow.mailIs(m);
+        p.flow.tap("gifts");
+        check(p.view().buttons.size() == 1 && p.lit() == "back", std::string(no) + ": no RECEIVE");
+    }
+    {
+        Player p;
+        settled(p);
+        AccountMail m = mail(0, 1);
+        for (int i = 0; i < 13; i++) m.messages[0].lines << QString::number(i);
+        p.flow.mailIs(m);
+        p.flow.tap("gifts");
+        check(p.page() == Page::Message && !p.view().last && p.view().lines.size() == 6 && p.lit() == "more", "a long message: its first part");
+        p.flow.b();
+        check(p.page() == Page::Connected && p.count("seen m0") == 0 && p.view().rows[0].note.startsWith("1 message"), "B before its end: it stays");
+        p.flow.tap("gifts");
+        p.flow.tap("cross");
+        check(p.count("seen m0") == 0, "the cross before its end: it stays too");
+        p.opens(Phase::Connected);
+        p.flow.tap("gifts");
+        p.flow.a();
+        p.flow.a();
+        check(p.view().last && p.view().lines == QStringList{"11", "12"} && p.lit() == "seen", "MORE, MORE: its end");
+        p.flow.tap("cross");
+        check(p.count("seen m0") == 1 && !p.flow.isOpen(), "closed at its end, by the cross too: it can be deleted");
+    }
+    {
+        Player p;
+        settled(p);
+        p.flow.mailIs(mail(6, 0));
+        p.flow.tap("gifts");
+        check(p.view().rows.size() == 4 && p.view().buttons.size() == 2, "six: four, and MORE");
+        p.flow.tap("more");
+        check(p.view().rows.size() == 2 && p.lit() == "mail.4", "MORE: the other two");
+        p.flow.tap("mail.5");
+        check(p.view().gift.id == "g5", "... the last one");
+        p.flow.b();
+        p.flow.tap("more");
+        p.flow.tap("more");
+        check(p.lit() == "mail.0", "MORE goes round");
+        p.flow.tap("more");
+        p.flow.mailIs(mail(2, 0));
+        check(p.view().rows.size() == 2 && p.lit() == "mail.0", "fewer now: the list is there all the same");
+    }
+    {
+        const AccountMail m = AccountMail::From(QJsonDocument::fromJson(R"({"gifts": [
+            {"id": "welcome", "title": "Welcome gift", "message": "Thank you", "items": [{"id": 718, "count": 10}], "pokemon": "welcome-eevee", "until": null, "period": "", "state": "new"},
+            {"id": "17", "title": "New Year gift", "message": "", "items": [{"id": 1, "count": 1}, {"id": 0, "count": 3}, "?"], "pokemon": null, "until": 1801396800, "period": "2027-01", "state": "new", "can": "room"},
+            {"title": "without an id"}, 7],
+            "messages": [{"id": "a", "text": "Hi!", "sent": 1798372800}, {"id": "b"}]})").object());
+        check(m.gifts.size() == 2 && m.messages.size() == 1, "the service's answer: what isn't as it should be is left out");
+        check(m.gifts[0].welcome() && !m.gifts[0].until && m.gifts[1].until && m.gifts[1].period == "2027-01" && m.gifts[1].items.size() == 1 && m.gifts[1].can == AccountMail::Gift::Can::NoRoom, "... each with its own");
+        check(AccountMail::From({}).count() == 0, "no answer: nothing");
     }
 }
 
@@ -463,8 +631,16 @@ void missingPieces()
     {
         Player p("gifts");
         settled(p);
+        p.flow.mailIs(mail(1, 1));
+        check(p.view().rows[0].note == "1 gift is waiting for you", "no messages yet: only the gift counts");
         p.flow.tap("gifts");
-        check(p.view().buttons.size() == 1, "a gift that can't be taken yet has no RECEIVE");
+        check(p.page() == Page::Gift && p.view().buttons.size() == 1, "a gift that can't be taken yet has no RECEIVE");
+    }
+    {
+        Player p("messages");
+        settled(p);
+        p.flow.mailIs(mail(1, 1));
+        check(p.view().rows[0].note == "1 message is waiting for you", "no gifts yet: only the message");
     }
 }
 }
@@ -477,6 +653,8 @@ int main()
     eighteen();
     theSwitches();
     leavingIt();
+    notStored();
+    theMail();
     missingPieces();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
