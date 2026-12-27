@@ -40,11 +40,6 @@ using UiLine = std::vector<UiRun>;
 
 namespace UiText
 {
-// How letters follow each other. Decided until Playwright says otherwise (2026-12-27): as the game sets
-// them. Mockup: one column after each letter's last, as the approved pictures did
-enum class Distance { Game, Mockup };
-constexpr Distance Letters = Distance::Game;
-
 int Width(const RomArt& art, const QString& words, UiType type);        // grid pixels, the gap after the last letter included
 int High(UiType type);                                                  // a line's height, grid pixels
 // `words` as lines no wider than `wide`: broken at spaces, at \n, and inside a word that alone is too wide

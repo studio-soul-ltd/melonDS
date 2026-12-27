@@ -8,14 +8,14 @@
 #include "MenuPictures.h"
 #include "TextAudit.h"
 
-PixelCanvas::PixelCanvas(const QRectF& room, qreal density, Odd odd)
+PixelCanvas::PixelCanvas(const QRectF& room, qreal density)
     : density(std::max<qreal>(0.1, density))
 {
     const QSizeF px = room.size() * this->density;
     const qreal s = std::max<qreal>(0.1, std::min(px.width() / Wide, px.height() / High));
     // (a hair under a whole number, 1079.9 from a density like 2.625, is that whole number)
     const int whole = int(s + 0.001);
-    const bool sharp = whole >= 1 && (odd == Odd::Sharp || s <= whole * (1 + SharpRoom));   // (under 1 nothing whole fits)
+    const bool sharp = whole >= 1 && s <= whole * (1 + SharpRoom);
     drawn = sharp ? whole : int(std::ceil(s));
     pixel = sharp ? whole : s;
     grid = QSize(int(px.width() / pixel + 0.001), int(px.height() / pixel + 0.001)).expandedTo(QSize(Wide, High));

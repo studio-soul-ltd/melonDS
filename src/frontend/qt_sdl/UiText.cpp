@@ -11,14 +11,6 @@ namespace
 // Per font: a line's rows, the blank ones above every letter left out; a capital's rows
 constexpr int BlankTop[] = {0, 0, 1}, LineRows[] = {15, 10, 12}, CapitalRows[] = {10, 7, 9};
 
-struct Step { int before, advance; };   // blank columns before the letter; how far the next one is
-Step StepOf(const DuoGlyph& g, int face)
-{
-    if (UiText::Letters == UiText::Distance::Game) return {g.left, g.advance};
-    constexpr int Space = 4;
-    return {face == UiType::Capitals.face ? 1 : 0, g.width > 0 ? g.width + 1 : Space};
-}
-
 // `words` as the font can have them, a letter each: accents put together, every space the plain one
 QList<uint> Signs(const QString& words)
 {
@@ -33,7 +25,7 @@ int Columns(const RomArt& art, const QString& words, int face)
     int n = 0;
     DuoGlyph g;
     for (uint c : Signs(words))
-        if (art.letter(face, c, g) != RomArt::Letter::None) n += StepOf(g, face).advance;
+        if (art.letter(face, c, g) != RomArt::Letter::None) n += g.advance;
     return n;
 }
 }
@@ -111,14 +103,13 @@ void UiText::Draw(QPainter& p, const RomArt& art, QPoint topLeft, const UiLine& 
         for (uint c : Signs(run.words))
         {
             if (art.letter(type.face, c, g) == RomArt::Letter::None) continue;
-            const Step step = StepOf(g, type.face);
             for (int y = top; y < std::min<int>(g.high, top + rows); y++)
                 for (int x = 0; x < g.width; x++)
                 {
-                    const int shade = g.shades[y * g.wide + x], at = pen + step.before + x;
+                    const int shade = g.shades[y * g.wide + x], at = pen + g.left + x;
                     if (shade && at < picture.width()) picture.setPixel(at, y - top, shade == 1 ? run.ink.letter : run.ink.shadow);
                 }
-            pen += step.advance;
+            pen += g.advance;
         }
     p.drawImage(QRect(topLeft, picture.size() * type.scale), picture);
     TextAudit::Wrote(p, all, QRectF(topLeft, QSize(columns, rows) * type.scale), CapitalRows[type.face] * type.scale);

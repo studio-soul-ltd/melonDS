@@ -73,8 +73,6 @@ void scales()
         const QRectF all = c.toWindow(QRect(QPoint(0, 0), c.size()));
         check(all.x() >= 0 && all.y() >= 0 && all.right() <= s.w + 0.6 / s.density && all.bottom() <= s.h + 0.6 / s.density, std::string(s.what) + ": inside the window");
     }
-    const PixelCanvas sharp(QRectF(0, 0, 2560, 1440), 1, PixelCanvas::Odd::Sharp);
-    check(!sharp.soft() && sharp.size() == QSize(2560, 1440), "an odd size kept sharp: smaller on a bigger grid");
     const QRectF r = PixelCanvas(QRectF(100, 50, 960, 540), 2).toWindow(QRect(10, 20, 30, 40));
     check(near(r.x(), 105) && near(r.y(), 60) && near(r.width(), 15) && near(r.height(), 20), "a rectangle in window units");
 }
