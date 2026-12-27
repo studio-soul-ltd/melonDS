@@ -219,8 +219,8 @@ void DrawRows(const Sheet& s, const CardView& v, bool sign)
         s.ui.text(r, UiLine{{value, Words}}, UiType::Large, UiPainter::Right);
     }
     if (sign) return;   // (a phone's own stands there)
-    s.ui.moreArrow(s.rect(228, panel.y() + 3, 0, 0).topLeft(), false, v.at > 0.01);
-    s.ui.moreArrow(s.rect(228, panel.y() + panel.height() - 12, 0, 0).topLeft(), true, v.at + s.at.rows < int(v.facts.size()) - 0.01);
+    s.ui.moreArrow(s.rect(229, panel.y() + 4, 0, 0).topLeft(), false, v.at > 0.01);
+    s.ui.moreArrow(s.rect(229, panel.y() + panel.height() - 11, 0, 0).topLeft(), true, v.at + s.at.rows < int(v.facts.size()) - 0.01);
 }
 
 void DrawPaper(const Sheet& s, const CardView& v, QRect r, int scale)
@@ -305,8 +305,8 @@ void DrawBadge(const Sheet& s, const RomArt& art, const CardView& v)
     if (v.earned >> v.badge & 1) s.ui.icon(s.rect(From + 52, top + high / 2, 0, 0).topLeft(), s.at.low ? 6 : 8, art.part(Badges[v.badge]));
     if (!v.figure.isNull())
     {
-        const int wide = v.figure.width(), middle = std::min(From + 150, Wide - 6 - wide / 2);
-        s.ui.standing(s.rect(middle, std::min(end - 4, top + high / 2 + 44), 0, 0).topLeft(), Dot, v.figure);
+        const int wide = v.figure.width(), middle = std::min(From + 156, Wide - 6 - wide / 2);
+        s.ui.standing(s.rect(middle, std::min(end - 4, top + high / 2 + 39), 0, 0).topLeft(), Dot, v.figure);
     }
     s.fill(From, end, Wide - From, foot - end, Facts);
     s.fill(From, end, Wide - From, 1, Edge);
@@ -391,7 +391,7 @@ int ToolsEnd(const CardView& v)
     const Tool last = ToolsOf(v).back();
     return last.from + last.wide + 24;
 }
-constexpr int CloseLeft = 1682;
+constexpr int CloseLeft = 1662;
 QRect BarPart(const Places& at, int x, int wide) { return QRect(x, at.top + at.bar * Dot + 4, wide, 88); }
 
 void DrawBar(const Sheet& s, const CardView& v)
@@ -407,8 +407,8 @@ void DrawBar(const Sheet& s, const CardView& v)
         if (v.side == Side::Sign && v.button >= 0 && QLatin1String(Buttons[v.button]) == QLatin1String(tool.name)) s.frame(tool.x - 1, top, 25, BarHigh, Mark);
     }
     ui.text(QRect(ToolsEnd(v), s.at.top + top * Dot + 22, CloseLeft - 20 - ToolsEnd(v), 60), v.said, UiInks::Tab(false), UiType::Large);
-    s.ui.part(QPoint(1706, s.at.top + top * Dot + 16), Dot, "sign.close");
-    s.ui.part(QPoint(1800, s.at.top + top * Dot + 16), Dot, "sign.back");
+    s.ui.part(QPoint(1684, s.at.top + top * Dot + 16), Dot, "sign.close");
+    s.ui.part(QPoint(1780, s.at.top + top * Dot + 16), Dot, "sign.back");
 }
 }
 
@@ -508,5 +508,5 @@ void CardLook::Paint(UiPage& page, const RomArt& art, const CardView& v, const U
     }
     for (const Tool& tool : ToolsOf(v)) page.touch(tool.name, BarPart(at, tool.from, tool.wide));
     page.touch("card.close", BarPart(at, CloseLeft, 88));
-    page.touch("card.back", BarPart(at, 1774, 108));
+    page.touch("card.back", BarPart(at, 1754, 128));
 }
