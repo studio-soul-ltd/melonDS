@@ -46,11 +46,12 @@ private:
     {
         int rarity = 0;            // 0 plain ... 4 Legendary
         std::vector<AffixLines::Line> affixes;   // prefixes first
+        QString taught;                          // the move Mew taught it, if it knows it now
         QStringList names() const;               // ... without their grades
         QJsonObject json() const;
     };
     // What a use did, for the result card
-    struct Result { int item = 0; QString who; Affixed before, after; };
+    struct Result { int item = 0; QString who, moves; Affixed before, after; };   // moves: what became of its moves ("": nothing)
     // What became of an affix, from one side of the result card to the other
     enum class Change { None, Grade, Whole };   // Grade: the same one, stronger or weaker
     static Change Changed(const AffixLines::Line& line, const Affixed& other);

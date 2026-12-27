@@ -502,7 +502,7 @@ public:
         cursor = cards.pressedOn();
         h.redraw();
     }
-    void lost(MenuHost& h) override { letGoAffixes(true); h.redraw(); }
+    void lost(MenuHost& h) override { letGoAffixes(true); giveScroll.letGo(); h.redraw(); }
 
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
@@ -632,7 +632,7 @@ public:
         return QJsonObject{{"mode", monUse ? monUse->key() : QString(modes[std::clamp(data.mode, 0, 4)])}, {"item", data.item}, {"mons", mons}, {"cursor", cursor},
                            {"zone", zone == Actions ? "actions" : "cards"}, {"actions", acts}, {"action_focus", actionFocus},
                            {"moving", moving}, {"sharing", sharing},
-                           {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
+                           {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects}, {"give_scroller", giveScroll.json()},
                            {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                            {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
                            {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"checks", checks},

@@ -207,10 +207,15 @@ public:
     float ironStickX = 0, ironStickY = 0;
     bool ironStickValid = false;
     bool ironStickTouch = false;   // Duotone: the stick this frame is the phone's on-screen one (IronStick::TouchGet)
+    // Duotone: the other stick, as a page scrolls with it (IronStick::ScrollPush; 0 where the player gave that way to
+    // something); taken = a page did last frame, and that stick isn't the D-pad's meanwhile
+    float ironScroll = 0;
+    bool ironScrollTaken = false;
     // tests (IronControl `stick`): a stick position (x, y in thousandths) and D-pad keys that go
     // through the stick / fast-forward shaping like a player's (control `press` goes round it)
     std::atomic<bool> ironTestStick {false};
     std::atomic<int> ironTestStickX {0}, ironTestStickY {0};
+    std::atomic<int> ironTestScroll {0};         // the other stick, y in thousandths (its owner: ironTestStickOwned)
     std::atomic<melonDS::u32> ironTestPad {0};   // DS key bits held (bit set = held)
     // a test drives the stick (control `stick` was used): a controller plugged into the machine is
     // ignored from then on (a test PC has an HID game controller whose X axis rests far left:
@@ -480,6 +485,9 @@ private:
     KeyBindings::PadCapture padWait;                   // (joyMutex)
     std::atomic<int> padCaught {KeyBindings::None};
     KeyBindings::PadReading readPad(int walkX, int walkY);
+    struct OtherStick { int y, ownY; };
+    OtherStick otherStick(const IronStick::Settings& s);
+    void readScrollStick(const IronStick::Settings& s, bool playsPad);
     KeyBindings::PadStyle padStyle();       // the controller's kind (joyMutex held)
     KeyBindings::PadLayout padLayout();
 

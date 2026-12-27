@@ -153,7 +153,6 @@ public:
 protected:
     bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
-    bool keyWasTyped = false;         // Duotone: the last key pressed was typed into a text (keyPressEvent)
     bool numberShortcut(int qtKey);   // Duotone: a key with no DS button on it (keyPressEvent)
     bool pageShortcut(QKeyEvent* event);
     void keyReleaseEvent(QKeyEvent* event) override;

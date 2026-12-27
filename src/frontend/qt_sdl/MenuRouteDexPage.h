@@ -73,6 +73,7 @@ public:
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF, QPointF to) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
+    void lost(MenuHost& h) override { sc.letGo(); h.redraw(); }
     void wheel(MenuHost& h, int steps) override;
 
     bool animating() override { return (level == LvArea && sc.moving()) || spriteShown; }

@@ -87,6 +87,7 @@ public:
     void wheel(MenuHost& h, int steps) override { sc.wheel(steps); h.redraw(); }
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
+    void lost(MenuHost& h) override { sc.letGo(); h.redraw(); }
     bool key(MenuHost& h, int qtKey, const QString&) override;
     bool numberKey(MenuHost& h, int digit) override;
     void refused(int why) override;
