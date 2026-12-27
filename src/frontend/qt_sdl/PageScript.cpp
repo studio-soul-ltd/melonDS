@@ -65,20 +65,25 @@ QRectF PageScript::found(const QString& name) const
     return r;
 }
 
+QPointF PageScript::place(const QString& name, double percent) const
+{
+    const QRectF r = found(name);
+    return {r.left() + r.width() * percent / 100, r.center().y()};
+}
+
 void PageScript::perform(const QStringList& w)
 {
     const QString what = w[0], name = w.value(1);
+    const bool part = w.value(2) == "at";
     if (what == "tap")
     {
-        const QRectF r = found(name);
-        const bool part = w.value(2) == "at";
-        const QPointF at = part ? QPointF(r.left() + r.width() * w.value(3).toDouble() / 100, r.center().y()) : r.center();
+        const QPointF at = place(name, part ? w.value(3).toDouble() : 50);
         mouse(QEvent::MouseButtonPress, at);
         mouse(QEvent::MouseButtonRelease, w.size() == 4 && !part ? QPointF(w[2].toDouble(), w[3].toDouble()) : at);
     }
     else if (what == "twice")
     {
-        const QPointF at = found(name).center();
+        const QPointF at = place(name, part ? w.value(3).toDouble() : 50);
         tap(at);
         page->repaint();
         tap(at);

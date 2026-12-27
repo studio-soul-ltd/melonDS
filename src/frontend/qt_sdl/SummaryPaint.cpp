@@ -130,7 +130,7 @@ void AffixScreens::paintPhoneButtons(QPainter& p, const QRectF& strip)
     {
         const QRectF r(strip.left() + gap, top + i * (bh + gap), bw, bh);
         phoneButtons[i] = r;
-        const bool held = pendFrames > 0 && pendKey == (i == 0 ? 1u << 6 : i == 1 ? 1u << 7 : 1u << 1);
+        const bool held = steps.pressing() == (i == 0 ? SummarySteps::Up : i == 1 ? SummarySteps::Down : SummarySteps::B);
         GameButton(p, r.toRect(), held ? colors[i].lighter(130) : colors[i], 10);
         Text(p, r, Qt::AlignCenter, QString::fromUtf8(Labels[i]), i == 2 ? 16 : 22, 1, Duo::Text, false);
     }

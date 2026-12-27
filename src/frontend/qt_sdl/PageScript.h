@@ -9,6 +9,7 @@
         tap NAME X Y          ... let go at X, Y (-1 -1: the touch is taken away)
         tap NAME at PART      ... on that part of its width, 0 to 100
         twice NAME            two taps on that place, one right after the other, the page painted between them
+        twice NAME at PART    ... on that part of its width
         down NAME             a finger down on it, and it stays; up: it is lifted there (up -1 -1: taken away)
         drag NAME X Y         a finger down on it, moved so far in a few steps, and up
         key KEY               a key of the keyboard, as QKeySequence writes it
@@ -65,6 +66,7 @@ private:
     void perform(const QStringList& words);
     void tap(QPointF at);
     QRectF found(const QString& name) const;   // rectOf; none: says so
+    QPointF place(const QString& name, double percent) const;   // on that part of its width
     void picture(const QString& file, QSize size, qreal density);
     void mouse(QEvent::Type type, QPointF at);
 
