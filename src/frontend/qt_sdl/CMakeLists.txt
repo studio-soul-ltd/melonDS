@@ -58,6 +58,8 @@ set(SOURCES_QT_SDL
     KeyboardInput.cpp
     KeyBindingsPage.cpp
     KeyBindingsPagePaint.cpp
+    KeyBindingsPageLook.cpp
+    KeyBindingsPageLookView.cpp
     PadPictures.cpp
     RomArt.cpp
     PixelCanvas.cpp
@@ -840,6 +842,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-coopgear-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-coopgear-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and Keys and buttons (tests/KeyBindingsPageLookTests.cpp; the same make target)
+    add_executable(duotone-keyslook-tests EXCLUDE_FROM_ALL tests/KeyBindingsPageLookTests.cpp KeyBindingsPageLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-keyslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-keyslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)

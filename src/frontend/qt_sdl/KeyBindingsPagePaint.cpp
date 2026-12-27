@@ -96,6 +96,7 @@ void KeyBindingsPage::paintTips(QPainter& p, const Canvas& c, const Theme& t, co
 void KeyBindingsPage::paint(QPainter& p, const AppView& v)
 {
     if (!openNow) return;
+    if (look) return paintLook(p, v);
     const Canvas c = MakeCanvas(v.winW, v.winH, v.phone);
     const Theme t = ForPlayer(host.game().rosa);
     const MenuGadgets::Frame f = MenuGadgets::MakeFrame(c);
@@ -129,8 +130,7 @@ void KeyBindingsPage::paint(QPainter& p, const AppView& v)
         p.fillRect(light, pad.there ? PanelStyle::Duo::Green : t.textDim);
         Font(p, c, 15);
         const QRectF nameR(light.right() + c.u(8), f.title.top(), f.title.right() - 2 * (tabW + gap) - light.right() - c.u(16), f.title.height());
-        const QString kind = !pad.there ? QString("Not connected") : pad.known || pad.name.isEmpty() ? QString(StyleName(pad.style)) : pad.name;
-        Text(p, nameR, Qt::AlignLeft | Qt::AlignVCenter, QFontMetricsF(p.font()).elidedText(kind, Qt::ElideRight, nameR.width()), pad.there ? t.text : t.textDim);
+        Text(p, nameR, Qt::AlignLeft | Qt::AlignVCenter, QFontMetricsF(p.font()).elidedText(padKind(), Qt::ElideRight, nameR.width()), pad.there ? t.text : t.textDim);
     }
 
     // every action, in two columns
