@@ -64,6 +64,7 @@ public:
     void drag(QPoint at) override { targets.drag(at); }
     void release(QPoint at, bool lost) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
+    melonDS::u32 eatsButtons() const override { return DsButton::A | DsButton::B; }   // (no talk by the A that answers)
     bool key(int qtKey, const QString& text) override;   // Enter and Escape, as A and B
     bool hidesControls(const AppView& v) const override { return v.phone && takesButtons(); }
     // control port state.vs_prompt: shown, text, accept / decline rects; look (the new one), picked ("accept",

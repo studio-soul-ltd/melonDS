@@ -2384,12 +2384,12 @@ void AppShell::buttonsScreens(NDS* nds, u32& mask)
         mask |= hold.leftOver();
         return s.buttons(f, mask, {hold.pressed(), hold.held()});
     }, true);
-    hold.end(w.by);
+    hold.end(w.by, w.end == WalkEnd::Taken ? w.by->eatsButtons() : 0);
     if (w.end == WalkEnd::Taken)
     {
         if (hold.held()) took.buttons = w.by->name();
         mask = DsButton::All;
     }
     // (no screen ended the walk: the game gets what is held as it is, but for what one on the way keeps)
-    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept);
+    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept & ~hold.eaten());
 }
