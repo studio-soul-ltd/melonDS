@@ -89,11 +89,11 @@ QStringList UiTargets::crowded() const
 
 // ---- the page ------------------------------------------------------------------------------------
 
-UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped)
-    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), targets(targets ? *targets : own), canvas(room, PanelStyle::DeviceScale(p))
+UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped, int low)
+    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), targets(targets ? *targets : own), canvas(room, PanelStyle::DeviceScale(p), low)
 {
     this->targets.all.clear();
-    this->targets.least = UiTargets::Least * unit();
+    this->targets.least = finger() * unit();
 }
 
 UiPage::~UiPage()
@@ -108,8 +108,12 @@ QPoint UiPage::move(UiPlace place) const
 {
     const int wider = canvas.size().width() - PixelCanvas::Wide, higher = canvas.size().height() - PixelCanvas::High;
     return QPoint(place.across == UiPlace::Left ? 0 : place.across == UiPlace::Right ? wider : wider / 2,
-                  place.down == UiPlace::Top ? 0 : place.down == UiPlace::Foot ? higher : higher / 2);
+                  place.down == UiPlace::Top ? 0 : place.down == UiPlace::Foot ? higher : std::max(0, higher) / 2);
 }
+
+int UiPage::high() const { return std::min(canvas.size().height(), PixelCanvas::High); }
+
+int UiPage::finger() const { return (UiTargets::Least * high() + PixelCanvas::High - 1) / PixelCanvas::High; }
 
 qreal UiPage::unit() const { return canvas.toWindow(QRect(0, 0, PixelCanvas::Wide, 1)).width() / PixelCanvas::Wide; }
 
@@ -130,7 +134,7 @@ void UiPage::piece(const QRect& r, const PictureKey& key, const std::function<vo
 {
     const QPoint by = move(place);
     PictureKey whole = key;
-    whole << rosa << quintptr(&art) << by.x() << by.y();
+    whole << rosa << quintptr(&art) << by.x() << by.y() << high();   // (a drawing may ask the page how high it is)
     canvas.paint(p, r.translated(by), whole, [&](QPainter& into) {
         into.translate(by);
         UiPainter ui(into, art, rosa);

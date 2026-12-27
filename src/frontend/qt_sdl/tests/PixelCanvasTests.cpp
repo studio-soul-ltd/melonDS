@@ -2,6 +2,7 @@
     Duotone: the new look's pixel grid, its switch and what ui_audit hears of it (PixelCanvas.h, UiLook.h,
     TextAudit.h; Duotone docs/UI_LOOK_BUILD.md):
       - the scale at each window size: sharp, soft, a bigger grid, under one screen pixel a grid pixel;
+      - a page that needs fewer rows, on a phone: as wide as the clear area, or as those rows leave it;
       - a piece lands on whole screen pixels, the same directly drawn and from its kept picture, moved
         and on a painter shifted by a part of the window; a still screen makes no new picture;
       - a changed key draws anew;
@@ -75,6 +76,37 @@ void scales()
     }
     const QRectF r = PixelCanvas(QRectF(100, 50, 960, 540), 2).toWindow(QRect(10, 20, 30, 40));
     check(near(r.x(), 105) && near(r.y(), 60) && near(r.width(), 15) && near(r.height(), 20), "a rectangle in window units");
+}
+
+// A page that can be laid out on fewer rows (`low`): larger where the room is wider than 16:9, else as ever
+void lowPages()
+{
+    struct Phone { qreal w, h, density; int low, gridW, gridH; qreal larger; const char* what; };
+    // clear areas (TouchControls::ContentArea) of a phone with a cutout of 48 units and corners of 57, or none
+    const Phone phones[] = {
+        {702.9, 325.58, 3, 840, 1920, 889, 1.21, "2340 x 1080"},
+        {768, 348, 3, 840, 1920, 870, 1.24, "2340 x 1080, no cutout"},
+        {792, 365.58, 2.75, 840, 1920, 886, 1.21, "2390 x 1100"},
+        {722.9, 325.58, 4, 840, 1920, 864, 1.24, "3200 x 1440"},
+        {762.9, 325.58, 3, 840, 1968, 840, 1.28, "2520 x 1080: wider than any row needs"},
+        {702.9, 325.58, 3, 920, 1986, 920, 1.17, "2340 x 1080, a page that needs more rows"},
+        {562.9, 325.58, 3, 840, 1920, 1110, 1, "1920 x 1080: the cutout leaves it narrow"},
+        {947, 733.5, 2, 840, 1920, 1487, 1, "a tablet, 4:3"},
+        {1012, 756, 2, 840, 2024, 1512, 1, "a tablet, 4:3, sharp as ever"},
+    };
+    for (const Phone& a : phones)
+    {
+        const QRectF room(54, 17, a.w, a.h);
+        const PixelCanvas c(room, a.density, a.low), today(room, a.density);
+        const std::string what = std::string(a.what) + ": ";
+        check(std::abs(c.size().width() - a.gridW) <= 1 && std::abs(c.size().height() - a.gridH) <= 1,
+              what + "a grid of " + std::to_string(c.size().width()) + " x " + std::to_string(c.size().height()));
+        const auto unit = [](const PixelCanvas& on) { return on.toWindow(QRect(0, 0, 1000, 1)).width(); };
+        check(std::fabs(unit(c) / unit(today) - a.larger) < 0.02, what + std::to_string(unit(c) / unit(today)) + " times as large");
+        if (a.larger == 1) check(c.size() == today.size() && c.soft() == today.soft() && c.toWindow(QRect(3, 5, 7, 9)) == today.toWindow(QRect(3, 5, 7, 9)), what + "nothing changes");
+        const QRectF all = c.toWindow(QRect(QPoint(0, 0), c.size()));
+        check(room.adjusted(-0.6 / a.density, -0.6 / a.density, 0.6 / a.density, 0.6 / a.density).contains(all), what + "inside its room");
+    }
 }
 
 // stripes of one grid pixel: any smoothing or half pixel shows
@@ -245,6 +277,7 @@ int main(int argc, char** argv)
     qunsetenv("IRON_UI_LOOK");
     QGuiApplication app(argc, argv);
     scales();
+    lowPages();
     pictures();
     theSwitch();
     audit();

@@ -88,7 +88,7 @@ XMenuView view()
 struct Drawn { QImage picture; UiTargets targets; };
 
 // a window or a phone: its screen's pixels, how many a window unit is, where the menu may be
-struct Glass { QSize pixels; qreal density; QRectF room; };
+struct Glass { QSize pixels; qreal density; QRectF room; int low = PixelCanvas::High; };
 
 Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = false)
 {
@@ -96,7 +96,7 @@ Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = fa
     d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
-    UiPage page(p, on.room, art(), rosa, d.targets, true);
+    UiPage page(p, on.room, art(), rosa, d.targets, true, on.low);
     XMenuLook::Paint(page, v, prompts({{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}}), prompts({{{UiButton::Select}, ""}}), slide);
     return d;
 }
@@ -141,6 +141,73 @@ void taps()
         }
     v.corner = false;
     check(paint(v).targets.rect("corner.button").isEmpty(), "no corner in a video");
+}
+
+// Phones and a tablet, each with a cutout and round corners and with neither (their clear areas: TouchControls::ContentArea)
+struct Phone { const char* name; Glass glass; bool larger; };
+const std::vector<Phone>& phones()
+{
+    static const std::vector<Phone> all = {
+        {"2340 x 1080", {{2340, 1080}, 3, QRectF(54, 17.21, 702.9, 325.58), XMenuLook::Low}, true},
+        {"2340 x 1080, no cutout", {{2340, 1080}, 3, QRectF(6, 6, 768, 348), XMenuLook::Low}, true},
+        {"2390 x 1100", {{2390, 1100}, 2.75, QRectF(54, 17.21, 791.99, 365.58), XMenuLook::Low}, true},
+        {"3200 x 1440", {{3200, 1440}, 4, QRectF(54, 17.21, 722.9, 325.58), XMenuLook::Low}, true},
+        {"3200 x 1440, no cutout", {{3200, 1440}, 4, QRectF(6, 6, 788, 348), XMenuLook::Low}, true},
+        {"2520 x 1080", {{2520, 1080}, 3, QRectF(54, 17.21, 762.9, 325.58), XMenuLook::Low}, true},
+        {"1920 x 1080", {{1920, 1080}, 3, QRectF(54, 17.21, 562.9, 325.58), XMenuLook::Low}, false},
+        {"a 4:3 tablet", {{2048, 1536}, 2, QRectF(54, 17.21, 946.9, 733.58), XMenuLook::Low}, false},
+        {"a 4:3 tablet, no cutout", {{2048, 1536}, 2, QRectF(6, 6, 1012, 756), XMenuLook::Low}, false}};
+    return all;
+}
+
+// On a phone all is larger where there is room for it, and stands as in the approved picture: whole, in order, apart
+void onPhones()
+{
+    XMenuView v = view();
+    for (const Phone& phone : phones())
+        for (bool open : {false, true})
+        {
+            v.cornerOpen = open;
+            const Glass& glass = phone.glass;
+            Glass before = glass;
+            before.low = PixelCanvas::High;
+            MenuPictures::ClearThisThread();
+            const UiTargets at = paint(v, glass).targets;
+            const qreal kept = qreal(MenuPictures::ThisThread().bytes) / (4 * glass.room.width() * glass.room.height() * glass.density * glass.density);
+            const UiTargets was = paint(v, before).targets;
+            const std::string where = std::string(phone.name) + (open ? ", corner open: " : ": ");
+            check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            check(kept <= PixelCanvas::MostCovered, where + std::to_string(kept) + " of its clear area is kept");
+            const QRectF list = at.rect("xmenu.list");
+            check(glass.room.contains(list), where + "the list is whole");
+            qreal end = list.top();
+            for (const XMenuView::Row& row : v.rows)
+            {
+                const QRectF r = at.rect("xmenu." + row.key), old = was.rect("xmenu." + row.key);
+                check(list.contains(r) && r.top() > end, where + row.key.toStdString() + " in the list, under the one before");
+                check(phone.larger ? r.height() > old.height() * 1.1 && r.width() > old.width() * 1.15 : r == old, where + row.key.toStdString() + (phone.larger ? " is larger" : " is as it was"));
+                end = r.bottom();
+            }
+            for (const XMenuView::Button& b : v.buttons)
+            {
+                const QRectF r = at.rect("xmenu." + b.key);
+                check(list.contains(r) && r.top() > end && r.height() >= was.rect("xmenu." + b.key).height(), where + b.key.toStdString() + " under the rows");
+            }
+            for (const char* name : {"corner.button", "corner.card", "corner.send", "corner.save", "corner.log"})
+            {
+                const QRectF r = at.rect(name);
+                check(glass.room.contains(r) && r.right() < list.left(), where + name + " is whole, beside the list");
+            }
+            check(std::fabs(at.rect("corner.button").top() - list.top()) < 1, where + "the corner's top is the list's");
+        }
+    // what the game refused still covers no row and no button
+    v.cornerOpen = false;
+    const Glass& low = phones().front().glass;
+    const Drawn quiet = paint(v, low);
+    v.message = "The game didn't take that (reason 12).";
+    const QRect said = changed(quiet.picture, paint(v, low).picture);
+    const auto inPixels = [&](const char* name) { const QRectF r = quiet.targets.rect(name); return QRectF(r.topLeft() * low.density, r.size() * low.density); };
+    check(!said.isNull() && inPixels("xmenu.list").contains(said) && !inPixels("xmenu.options").intersects(said) && !inPixels("xmenu.coop").intersects(said), "low: the refusal lies between the rows and the buttons");
 }
 
 // What one paint keeps, with everything open: within what a screen may (PixelCanvas.h)
@@ -258,6 +325,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
     kept();
     moves();
     facts();
@@ -268,10 +336,7 @@ int main(int argc, char** argv)
         XMenuView v = view();
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
         check(paint(v).picture.save(dir + "/xmenu.png"), "the picture is saved");
-        // a phone of 2340 x 1080, density 3, with the lead's cutout (48 units) and round corners (57):
-        // in its clear area (TouchControls::ContentArea), and in all of it but the cutout
-        check(paint(v, Glass{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)}).picture.save(dir + "/xmenu-phone-clear.png"), "a phone's");
-        check(paint(v, Glass{{2340, 1080}, 3, QRectF(48, 0, 732, 360)}).picture.save(dir + "/xmenu-phone-full.png"), "a phone's, all of it");
+        for (const Phone& phone : phones()) check(paint(v, phone.glass).picture.save(dir + "/xmenu-phone-" + QString(phone.name).remove(' ') + ".png"), "a phone's");
         v.message = "The game didn't take that (reason 12).";
         check(paint(v).picture.save(dir + "/xmenu-refused.png"), "the refusal's");
         v.message.clear();
