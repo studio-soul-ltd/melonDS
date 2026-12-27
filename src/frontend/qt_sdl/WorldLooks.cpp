@@ -150,6 +150,23 @@ const std::vector<Param>& Params()
         {"room", "spill",       22, 2, 1, {0}, false, WindowLight},         // the daylight round where it falls: how much brighter
         {"room", "reach",       22, 3, 1, {4}, false, WindowLight},         // ... to how many tiles away
         {"room", "shaft",       14, 3, 1, {4}, false, WindowLight},         // how wide a shaft of a beam is, tiles
+        {"room", "lamps",       23, 0, 1, {0}, false, WindowLight},         // the light of its lamps (RoomLights.h): how bright, times each one's own
+        {"room", "people",      23, 1, 1, {0}, false, WindowLight},         // how much of their own colours people keep away from the lamps, 0..1
+        {"room", "screens",     23, 2, 1, {0}, false, WindowLight},         // ... and what its screens throw round them
+        {"room", "shine",       23, 3, 1, {0}, false, WindowLight},         // how strongly lamps and screens glow, times glow.amount
+        {"sky", "there",        24, 0, 1, {0}, false, WindowLight},         // the sky in the panes and in the open ways out, in place of what the game draws there, 0..1
+        {"sky", "stars",        24, 1, 1, {0}, false, WindowLight},         // ... how bright its stars are, 0..1
+        {"sky", "twinkle",      24, 2, 1, {1}, true, WindowLight},          // ... how fast they come and go (by the overlay clock: IronWorld)
+        {"sky", "low",          25, 0, 3, {1, 1, 1}, false, WindowLight},   // ... its colour low down
+        {"sky", "high",         26, 0, 3, {1, 1, 1}, false, WindowLight},   // ... and high up
+        {"outside", "light",    27, 0, 3, {1, 1, 1}, false, WindowLight},   // the place behind an open way out (Outlook.h): its light, times what it has at midday
+        {"outside", "haze",     27, 3, 1, {0}, false, WindowLight},         // ... and how much of the sky's low colour lies over it at a distance of 8 tiles, 0..1
+        {"outside", "lamps",    28, 1, 1, {0}, false, WindowLight},         // ... and the light of its lamps, 0..1
+        {"room", "side",        26, 3, 1, {0.5f}, false, PeopleShadows},    // how dark people's one shadow is where a room is open to the east or west, of a window's, 0..1
+        {"room", "day",         28, 2, 1, {0}, false, PeopleShadows},       // how bright the daylight is for people's shadows, against the sun and the lamps: as `pool`, but there with the windows' light off too
+        {"wind", "many",        24, 3, 1, {0}, false, WindowLight},         // what the wind carries in at the open ways out (Drift.h): how much, times
+        {"wind", "gusts",       25, 3, 1, {1}, false, WindowLight},         // ... and how strong its gusts are, times
+        {"wind", "lines",       28, 0, 1, {0}, false, WindowLight},         // ... and the lines of the wind itself: how many and how clear, 0..1
         {"room", "drift",       21, 2, 1, {0.05f}, true, WindowLight},   // how fast those change
     };
     return params;
@@ -234,8 +251,8 @@ void Ease(Values& shown, const Values& wanted, float by)
 bool Glows(const Values& v) { return Get(v, "glow", "amount") > 0; }
 bool Lit(const Values& v)
 {
-    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill"}) if (Get(v, "room", key) > 0) return true;
-    return false;
+    for (const char* key : {"pool", "beam", "dust", "glass", "bloom", "spill", "lamps", "screens"}) if (Get(v, "room", key) > 0) return true;
+    return Get(v, "sky", "there") > 0;
 }
 bool Moves(const Values& v)
 {

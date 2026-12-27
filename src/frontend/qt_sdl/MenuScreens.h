@@ -535,8 +535,7 @@ public:
     void press(int x, int y);
     void drag(int x, int y);
     void wheel(int steps);
-    // (until a paint has shown the list at rest: the slide may end between the last paint and the next look here)
-    bool animating() { return (shown() && (screen->animating() || std::abs(slidePainted - slideTo) > 0.001)) || std::abs(slideValue() - slideTo) > 0.001; }
+    bool animating() { return (shown() && screen->animating()) || slideOnTheWay(); }
     // One of our OWN pages (no screen of the game behind it, no mailbox: the route Pokedex, 40):
     // shown over the map like any screen (every button and touch is its own, so the player stands
     // still) until it closes itself (host.close()), closeLocal() or the map goes (a battle).
@@ -653,7 +652,6 @@ private:
     // the list's slide: from -> to over a few hundred ms of real time (slideValue() eased)
     qint64 slideT0 = 0;
     float slideFrom = 0, slideTo = 0;
-    float slidePainted = 0;            // where the window's last paint had it
     float panTarget = 0;               // the pan at full slide (setListRect)
     float appliedPan = 0;              // the pan the game was given last (AppShell::writeViewMailbox)
     float topAspect = 0;               // the top screen's shown aspect (0: unknown)
@@ -684,6 +682,7 @@ private:
     int realW = 0, realH = 0, paintW = 0, paintH = 0;   // the window's size (paints that keep rects) / this paint's
     Menu* xmenu = nullptr;       // the X menu's screen (drawn sliding out after it went: ghostShown)
     qreal slideValue() const;
+    bool slideOnTheWay() const { return std::abs(slideValue() - slideTo) > 0.001; }
     void setSlide(float to);
     void updateSlide();
 public:
