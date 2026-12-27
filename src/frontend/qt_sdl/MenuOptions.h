@@ -9,6 +9,8 @@
 
 #include <functional>
 
+#include <QString>
+
 namespace MenuOptionsBridge
 {
 // One of the old Settings page's rows changed as that page does (tab 0 Audio, 1 Video, 2 Game,
@@ -17,6 +19,10 @@ extern std::function<void(int tab, int row, int dir)> change;
 // This game has follower Pokemon (FollowerCard::known): the page has their switch. Set by AppShell each
 // frame, read by the page, both with its mutex held.
 extern bool followers;
+// The window of the game whose settings `change` changes fills the screen; the name of the key or button
+// that switches it ("" when it has none). Set by AppShell with `change`.
+extern std::function<bool()> fullScreen;
+extern std::function<QString()> fullScreenKey;
 }
 
 // X -> Options (and the X menu's Duotone "Settings") opens our Options screen (else the game's)

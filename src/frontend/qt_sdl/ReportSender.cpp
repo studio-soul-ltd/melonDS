@@ -24,6 +24,7 @@
 #endif
 
 #include "Config.h"
+#include "ServiceAddress.h"
 
 namespace
 {
@@ -41,18 +42,12 @@ ReportSender::ReportSender(const QString& dataDir, QObject* parent) : QObject(pa
 
 QString ReportSender::ServiceUrl(const QString& dataDir)
 {
-    QString u;
+    QString chosen;
 #ifndef IRON_RELEASE
-    u = qEnvironmentVariable("IRON_REPORT_URL");   // (tests: the local stand-in)
+    chosen = qEnvironmentVariable("IRON_REPORT_URL");   // (tests: the local stand-in)
 #endif
-    if (u.isEmpty()) u = Config::GetGlobalTable().GetQString("Duotone.ReportURL");
-    if (u.isEmpty())
-    {
-        QFile f(dataDir + "/report_url.txt");
-        if (f.open(QIODevice::ReadOnly)) u = QString::fromUtf8(f.readAll()).trimmed();
-    }
-    while (u.endsWith('/')) u.chop(1);
-    return u.startsWith("https://") || u.startsWith("http://127.0.0.1") || u.startsWith("http://localhost") ? u : QString();
+    if (chosen.isEmpty()) chosen = Config::GetGlobalTable().GetQString("Duotone.ReportURL");
+    return ServiceAddress(chosen, dataDir + "/report_url.txt");
 }
 
 void ReportSender::send(const QString& serviceUrl, const QString& path, const QByteArray& summaryJson)

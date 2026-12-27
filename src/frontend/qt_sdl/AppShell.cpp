@@ -85,6 +85,7 @@ void AppShell::forgetGameLocked()
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     rift.forgetGame();   // the day's Rift: its asks (RiftLink.h)
+    followerCoop.forgetGame();   // whether it has followers (FollowerCoop.h)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
     menus.forgetGame();   // the dressing room: its Undo is the game's before
@@ -119,7 +120,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     IronFx::Tick();   // the screen effects' clock: one emulated frame
     MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
-    playerFree = false;
+    const bool freeLastFrame = std::exchange(playerFree, false);
     if (inst)
     {
         std::lock_guard<ShellMutex> lock(mutex);    // (a click writes the config and stateVersion under it)
@@ -129,6 +130,18 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             textUI.popups().appNote(EffectsStepDown::NoteTitle(), EffectsStepDown::NoteLine());
             QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
             stateVersion++;
+        }
+        if (inst->ndsSave)
+        {
+            const double now = animClock.nowMs() / 1000.0;
+            saveNews.aside(SaveFile::TakeAside());
+            auto note = saveNews.frame(inst->ndsSave->Id, inst->ndsSave->trouble(), now);
+            if (!note) note = saveNews.asideNote(freeLastFrame, now);
+            if (note)
+            {
+                textUI.popups().appNote(note->title, note->line);
+                stateVersion++;
+            }
         }
     }
     world.setTimed(effectsStepDown.watching());
@@ -221,7 +234,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.load(romDir);
         // the Options screen (MenuOptions.cpp) changes Duotone's settings with this page's code
         if (!MenuOptionsBridge::change)
+        {
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+            MenuOptionsBridge::fullScreen = [this] { return fullScreen; };
+            MenuOptionsBridge::fullScreenKey = [this] { return controlHint(KeyBindings::Buttons + HK_FullscreenToggle).name; };
+        }
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (inst && !keyBindingsLinked)
         {
@@ -260,9 +277,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setPocket(inst ? &inst->pocket : nullptr);   // (the PC page's Store mode)
         menus.setCart(inst ? &inst->cartLease : nullptr);   // (the PC's island reads the cart through it)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
-        {   // (Save: what the Pocket Dimension waits for, in its words)
+        {   // (Save: what the Pocket Dimension or the file waits for)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
-            menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
+            const SaveManager::Trouble t = inst && inst->ndsSave ? inst->ndsSave->trouble() : SaveManager::Trouble::Fine;
+            const SaveNews::Words w = SaveNews::OnSaveScreen({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)}, t);
+            menus.setSaveNote({w.line, w.detail});
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();
@@ -287,12 +306,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (const int cry = affixScreens.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the card's flip)
         // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
-        moves.step(nds, routeDex.playerState(nds));
+        moves.step(nds, {routeDex.playerState(nds), coop.partyStamp(nds)});
         // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
+        if (inst) liveBoards.step(nds, QString::fromStdString(inst->romFile()));   // the gates' live lines (LiveBoards.h)
         if (const auto find = followerFinds.step(nds, rift.day()))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
@@ -620,6 +640,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    followerCoop.step(nds, follower.gameSide(), coop);
     MenuOptionsBridge::followers = follower.known();
     noteAfterMessages();   // (what this frame brought up)
 }
@@ -877,6 +898,13 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
+    if (tab == 2 && row == SettingsPage::GameLiveBoardsRow)   // new lines on the gates' boards (BoardsFeed.h, LiveBoards.h read it)
+    {
+        cfg.SetBool("Duotone.LiveBoards", !cfg.GetBool("Duotone.LiveBoards"));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
     if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
@@ -899,6 +927,12 @@ void AppShell::applySetting(int tab, int row, int dir)
         cfg.SetBool("Duotone.SkipTitle", !cfg.GetBool("Duotone.SkipTitle"));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
+        return;
+    }
+    if (row == SettingsPage::FullScreenRow)   // the window's to do, and to say when it has (setFullScreen; MainWindow::changeEvent keeps it)
+    {
+        MainWindow* win = inst->getMainWindow();
+        QMetaObject::invokeMethod(win, [win, on = !fullScreen] { win->setFullScreen(on); }, Qt::QueuedConnection);
         return;
     }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
@@ -1128,6 +1162,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
     o["run"] = runs.state();               // a dungeon run (RunLink.h)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
+    o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)

@@ -10,10 +10,15 @@
 #include "WatchedFiles.h"
 #include "MenuTownMap.h"
 #include <QJsonArray>
+#include <QAbstractButton>
+#include <QAction>
+#include <QApplication>
 #include <QKeyEvent>
 #include <QHash>
 #include <QSet>
 #include <QKeySequence>
+#include <QMenuBar>
+#include <QMessageBox>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
@@ -51,6 +56,8 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
+#include "SaveFile.h"
+#include "SaveSelect.h"
 #include "Screen.h"
 #include "Window.h"
 #include "PanelStyle.h"
@@ -1328,6 +1335,21 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             std::thread([req] { req->reply.set_value(answer(IronEngine::SelfTest())); }).detach();
             continue;
         }
+        if (cmd == "save_file")
+        {
+            // tests: {full_at} the disk is full after that many bytes, -1 the real disk; {flush_error} it doesn't take
+            // the file (5: a broken disk; 0 the real one); {rescues_fine} Duotone's folder is on another disk (SaveFile.h);
+            // -> what the .sav's last write came to; {card}: and how many Pokemon the start screen's card shows
+            if (c.contains("full_at")) SaveFile::FullAt = qint64(c["full_at"].toDouble());
+            if (c.contains("flush_error")) SaveFile::FlushError = c["flush_error"].toInt();
+            if (c.contains("rescues_fine")) SaveFile::RescuesFine = c["rescues_fine"].toBool();
+            static const char* troubles[] = {"fine", "no_room", "cant_write"};
+            QJsonObject o{{"trouble", inst->ndsSave ? troubles[int(inst->ndsSave->trouble())] : "no_save"},
+                          {"pending", inst->ndsSave && inst->ndsSave->Pending()}};
+            if (c["card"].toBool() && inst->ndsSave) o["card_party"] = int(SaveSelect::Read(inst->ndsSave->GetPath(), 1).party.size());
+            req->reply.set_value(answer(o));
+            continue;
+        }
         if (cmd == "state")
         {
             QJsonObject o = inst->appShell.controlState(nds);
@@ -1451,12 +1473,15 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             for (u32 i = 0; i < n; i++) b.append(char(nds->MainRAM[(a + i) & nds->MainRAMMask]));
             req->reply.set_value(answer({{"hex", QString::fromLatin1(b.toHex())}}));
         }
-        else if (cmd == "write")   // tests / research: bytes (hex) into main RAM
+        else if (cmd == "write")   // tests / research: bytes (hex) into main RAM; with `was`, only while those bytes lie there
         {
-            u32 a = number(c["addr"]);
+            const u32 a = number(c["addr"]), mask = nds->MainRAMMask;
             const QByteArray b = QByteArray::fromHex(c["hex"].toString().toLatin1());
-            for (int i = 0; i < b.size(); i++) nds->MainRAM[(a + u32(i)) & nds->MainRAMMask] = u8(b[i]);
-            req->reply.set_value(answer({}));
+            const QByteArray was = QByteArray::fromHex(c["was"].toString().toLatin1());
+            bool same = true;
+            for (int i = 0; i < was.size() && same; i++) same = nds->MainRAM[(a + u32(i)) & mask] == u8(was[i]);
+            for (int i = 0; i < b.size() && same; i++) nds->MainRAM[(a + u32(i)) & mask] = u8(b[i]);
+            req->reply.set_value(answer({{"written", same}}));
         }
         else if (cmd == "watch")   // research: a write watchpoint on one word of main RAM (0 = off)
         {
@@ -1792,7 +1817,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             if (!took && c["anywhere"].toBool()) anywhere = inst->appShell.tapAnywhere();
             req->reply.set_value(answer({{"took", took}, {"anywhere", anywhere}, {"for_message", forMessage}}));
         }
-        else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / its state
+        else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / a party half open for so many readings / its state
         {
             if (c["open"].toBool()) inst->appShell.trainingForTests().requestToggle();
             if (c.contains("hold"))
@@ -1800,6 +1825,8 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 u32 m = buttons(c["hold"], bad);
                 inst->appShell.trainingForTests().testHold(m, c["frames"].toInt(0));
             }
+            if (c.contains("half_open")) inst->appShell.trainingForTests().testHalfOpen(c["half_open"].toInt());
+            if (c.contains("no_stamp")) inst->appShell.trainingForTests().testWithoutStamp(c["no_stamp"].toBool());
             if (!bad.isEmpty()) req->reply.set_value(failure("unknown button " + bad));
             else req->reply.set_value(answer(inst->appShell.trainingForTests().controlState()));
         }
@@ -1986,11 +2013,22 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_state")   // tests: {full_screen, paused, affix_key}, as the window has it now; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
+        else if (cmd == "window_state")   // tests: {full_screen, size, place, display, menu_bar, paused, affix_key}, as the window has it now; size: the whole window's; place: its corner's, with its frame (Wayland tells none); menu_bar: how tall ours is; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
                 EmuThread* emu = inst->getEmuThread();
-                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
+                MainWindow* win = inst->getMainWindow();
+                const QSize display = win->screen()->size();
+                req->reply.set_value(answer({{"full_screen", win->isFullScreen()}, {"size", QJsonArray{win->width(), win->height()}}, {"place", QJsonArray{win->x(), win->y()}}, {"display", QJsonArray{display.width(), display.height()}},
+                                             {"menu_bar", win->hasMenu ? win->menuBar()->height() : 0}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "system_full_screen")   // tests: {on}: the window in or out of full screen as the system does it (the green button of a Mac's window, a window manager), without asking us
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req, on = c["on"].toBool()]() {
+                QWindow* native = inst->getMainWindow()->windowHandle();
+                native->setWindowStates(on ? native->windowStates() | Qt::WindowFullScreen : native->windowStates() & ~Qt::WindowFullScreen);
+                req->reply.set_value(answer({}));
             }, Qt::QueuedConnection);
         }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
@@ -2219,7 +2257,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift", repeat: true, no_focus: true}: a key of the PC keyboard, through the window's own key events
         {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both; no_focus: with no widget focused, as in a window never in front)
             static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", KeyBindings::ControlKey()}, {"Alt", Qt::Key_Alt}};
-            static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}};   // (a Mac's Control)
+            static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}, {"Alt", Qt::AltModifier}};   // (a Mac's Control)
             const QKeySequence k = QKeySequence::fromString(c["key"].toString());   // (it names no modifier by itself: `alone`)
             MainWindow* win = inst->getMainWindow();
             const int key = alone.value(c["key"].toString(), k.isEmpty() ? 0 : int(k[0].key()));
@@ -2242,6 +2280,37 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 QFocusEvent e(QEvent::FocusOut);
                 if (win->panel) QCoreApplication::sendEvent(win->panel, &e);
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "window_close")   // tests: the player closes the window (a question may come up first: "question")
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow()]() { win->close(); }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "menu_pick")   // tests: {entry}: the player picks the window's menu entry that begins so (a question may come up: "question")
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [req, win = inst->getMainWindow(), entry = c["entry"].toString()]() {
+                QAction* found = nullptr;
+                for (QAction* a : win->findChildren<QAction*>())
+                    if (!found && a->isEnabled() && a->text().remove('&').startsWith(entry)) found = a;
+                req->reply.set_value(found ? answer({}) : failure("no such menu entry"));
+                if (found) found->trigger();   // (after the answer: it may wait for a question's)
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "question")   // tests: the message box that is up -> {text, buttons} ({} none); {press}: that button of it
+        {
+            QMetaObject::invokeMethod(qApp, [req, press = c["press"].toString()]() {
+                auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                QJsonArray names;
+                QAbstractButton* pressed = nullptr;
+                for (QAbstractButton* b : box ? box->buttons() : QList<QAbstractButton*>())
+                {
+                    names.append(b->text());
+                    if (b->text() == press) pressed = b;
+                }
+                if (!press.isEmpty() && !pressed) req->reply.set_value(failure("no such button is up"));
+                else req->reply.set_value(answer(box ? QJsonObject{{"text", box->text()}, {"buttons", names}} : QJsonObject{}));
+                if (pressed) pressed->click();   // (after the answer: it may close Duotone)
             }, Qt::QueuedConnection);
         }
         else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows, mapping: SDL's description of it]}, {button: n, down: bool},
@@ -2354,7 +2423,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
 void Paused(int instance, EmuInstance* inst, NDS* nds)
 {
     // (the others count frames, or read a game that should be running: they wait for the game to go on)
-    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state"};
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "save_file", "question"};
     Port* port = portOf(instance);
     if (!port) return;
     std::deque<std::shared_ptr<Request>> now, later;

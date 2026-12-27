@@ -221,7 +221,12 @@ std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, Q
 // (read back from the game, not what was rolled)
 void CurrencyPick::used(int slot) { result.after = mon(slot); }
 
-QJsonObject CurrencyPick::monJson(int slot) const { return {{"affixed", mon(slot).json()}, {"says", says(slot)}}; }
+QJsonObject CurrencyPick::monJson(int slot) const
+{
+    QJsonObject o{{"affixed", mon(slot).json()}, {"says", says(slot)}};
+    if (slot == target.slot) o["card"] = QJsonObject{{"words", target.words}, {"affixes", target.affixes}, {"window", QJsonArray{target.window.width(), target.window.height()}}};
+    return o;
+}
 
 QJsonObject CurrencyPick::resultJson() const
 {
@@ -260,17 +265,31 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     Text(p, QRectF(r.left() + pad, r.top() + c.u(8), w - c.u(104), c.u(26)), Qt::AlignLeft | Qt::AlignVCenter, who, t.text);
     PaintRarity(p, c, t, QRectF(r.right() - pad - c.u(98), r.top() + c.u(11), c.u(98), c.u(20)), mon.rarity);
     Font(p, c, 12);
-    Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, c.u(50)), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, says(slot),
-         able(slot) ? t.text : MenuStyle::Danger);
-    // its affixes now, in two columns of four
-    const qreal top = r.top() + c.u(94), row = std::min(c.u(20), (r.bottom() - top - c.u(6)) / 4);
+    // (all of the words: a long warning, or a phone's bigger text, moves the affixes down)
+    const int wrapped = Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap;
+    const QString words = says(slot);
+    const qreal wordsH = std::max(c.u(50), QFontMetricsF(p.font()).boundingRect(QRectF(0, 0, w, r.height()), wrapped, words).height());
+    Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, wordsH), wrapped, words, able(slot) ? t.text : MenuStyle::Danger);
+    // its affixes now, in two columns of four; one after the other where a name or a row has no room for that
+    // (a phone's text has a smallest size: "..." after the last that fits, all of them are in the held affixes)
     Font(p, c, 10);
-    for (int i = 0; i < int(mon.affixes.size()) && i < 8; i++)
+    const QFontMetricsF fm(p.font());
+    QStringList names;
+    for (const AffixLines::Line& affix : mon.affixes) names << affix.shown(affixKey.held).name;
+    const int down = std::clamp(int(names.size()), 1, 4);
+    const qreal top = r.top() + c.u(44) + wordsH, left = r.bottom() - c.u(6) - top;
+    const qreal row = std::min(std::max(c.u(20), fm.height()), left / down), column = w / 2 - c.u(6);
+    const bool columns = names.size() <= 8 && row >= fm.height() && std::all_of(names.begin(), names.end(), [&](const QString& name) { return fm.horizontalAdvance(name) <= column; });
+    const QString joined = names.join(" · ");
+    const qreal needs = columns ? row * down : names.isEmpty() ? 0 : fm.boundingRect(QRectF(0, 0, w, r.height()), wrapped, joined).height();
+    target = {slot, r.top() + c.u(40) + wordsH <= r.bottom(), needs <= left, c.screen.size().toSize()};
+    if (!columns)
     {
-        const AffixLines::Shown& affix = mon.affixes[i].shown(affixKey.held);
-        const QRectF cell(r.left() + pad + (i / 4) * (w / 2), top + (i % 4) * row, w / 2 - c.u(6), row);
-        Text(p, cell, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(affix.name, Qt::ElideRight, int(cell.width())), t.textDim);
+        if (left > 0) Text(p, QRectF(r.left() + pad, top, w, left), wrapped, joined, t.textDim);
+        return;
     }
+    for (int i = 0; i < int(names.size()); i++)
+        Text(p, QRectF(r.left() + pad + (i / 4) * (w / 2), top + (i % 4) * row, column, row), Qt::AlignLeft | Qt::AlignVCenter, names[i], t.textDim);
 }
 
 // A phone's words have a smallest size, so from four affixes on the card takes nearly the whole page
