@@ -4,14 +4,10 @@
 */
 #include "LoadingScreen.h"
 
-#include <algorithm>
-
 #include <QDateTime>
-#include <QDir>
 
 #include "EmuInstance.h"
 #include "IronDebug.h"
-#include "PanelStyle.h"
 
 using namespace melonDS;
 
@@ -60,38 +56,6 @@ void LoadingScreen::paintFade(QPainter& p, int winW, int winH)
     p.setOpacity(1 - t * t * (3 - 2 * t));
     paintCover(p, winW, winH);
     p.restore();
-}
-
-// The cover (the user liked it, 2026-11-25): everything sized by the window's shorter side, so it
-// looks the same on a PC window, a phone held sideways or upright
-void LoadingScreen::paintCover(QPainter& p, int winW, int winH)
-{
-    p.fillRect(QRect(0, 0, winW, winH), PanelStyle::Duo::Bg);
-    if (!logoTried)
-    {
-        logoTried = true;
-        QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-        for (const QString& f : PanelStyle::LogoFiles(dir))
-        {
-            logo = QImage(dir.filePath(f)).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            if (!logo.isNull()) break;
-        }
-    }
-    const int m = std::min(winW, winH);
-    if (!logo.isNull())
-    {
-        const int lw = int(std::min(winW * 0.6, m * 0.9));
-        if (logoScaled.width() != lw) logoScaled = logo.scaledToWidth(lw, Qt::SmoothTransformation);
-        p.drawImage(QPoint((winW - logoScaled.width()) / 2, winH / 2 - logoScaled.height() / 2 - m / 12), logoScaled);
-    }
-    const qint64 now = host.clock().nowMs();
-    PanelStyle::Spinner(p, QPointF(winW / 2.0, winH / 2.0 + m * 0.2), m * 0.035, now);
-    QFont font = p.font();
-    PanelStyle::SetGameFont(font, std::max(12, m / 22));
-    p.setFont(font);
-    int dots = int(now / 350 % 4);
-    PanelStyle::OutlinedText(p, QRect(0, winH / 2 + int(m * 0.26), winW, m / 10), Qt::AlignCenter,
-                             QString("Continuing") + QString(".").repeated(dots), PanelStyle::Duo::Pastel, PanelStyle::Duo::Edge);
 }
 
 QJsonObject LoadingScreen::state() const

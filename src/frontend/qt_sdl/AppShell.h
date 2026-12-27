@@ -298,6 +298,7 @@ private:
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
     melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
     QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
+    qreal pictureSlide = 0;   // (tests: how far in the X menu's list is in the window's picture)
     PictureTicks pictureSeen{}, picturePainted{};   // (pictureChanges: the ticks it read last; the window's picture's)
 
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
@@ -706,7 +707,7 @@ private:
     FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
-    IronWorld world;                                 // the light and weather on the game's map (IronWorld.h)
+    IronWorld world{animClock};                      // the light and weather on the game's map (IronWorld.h)
     EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
     bool playerFree = false;             // this frame the player walks: no battle, script, choice, menu or place banner
     ChampionScreen championFront{battle.championDemo(), true};

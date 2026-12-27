@@ -132,6 +132,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     world.setTimed(effectsStepDown.watching());
     world.setHeld(effectsStepDown.held());
+    world.setCart(inst ? &inst->cartLease : nullptr);   // (what lies behind a gate's ways out is read from it)
     world.frame(nds, IronFx::ShaderDir(), objects.mailboxAt(), routeDex.playerState(nds));   // the light on the game's map (IronWorld.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -291,7 +292,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
-        if (const auto held = followerFinds.step(nds, rift.day())) runs.heldByTheGame(held->item, held->count);   // (its find is run loot: the card's note)
+        if (const auto find = followerFinds.step(nds, rift.day()))
+        {
+            if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
+            else if (const u32 ps = routeDex.playerState(nds))
+                textUI.popups().boxNote(find->named() ? follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)) : QString(), find->note());
+        }
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -1192,6 +1198,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         o["text_boxes"] = boxes;
     }
     o["game_menu"] = textUI.gameMenuState();   // the game's menu window (tests: bianca_scene.py, first frame hidden)
+    o["picture_slide"] = pictureSlide;   // the X menu's list in the window's picture (state.menus.slide: by the clock)
     o["overlay_ms"] = overlayTiming();   // the OpenGL view's panel rebuilds (sums, n; noteOverlay)
     o["shell_lock"] = lockTiming();   // the emulator's waits for the lock, the window's recorded paints (sums; ShellLock.h)
     o["popups"] = textUI.popupsState();   // the field popups (FieldPopups.h; tools/debug/field_popups.py)
@@ -1698,7 +1705,12 @@ void AppShell::paintPicture(QPainter& p, int winW, int winH, bool part)
 {
     // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the rim's here)
     FieldPopups::SetPartialPaint(part);
-    if (!part) MenuStyle::SelectionRecordBegin(p.device());
+    if (!part)
+    {
+        MenuStyle::SelectionRecordBegin(p.device());
+        std::lock_guard<ShellMutex> lock(mutex);
+        pictureSlide = menus.listSlide();
+    }
     paintWindow(p, winW, winH);   // (the emulator thread's own paint: directly, PaintRecord.h isn't needed)
     const QRect rim = part ? QRect() : MenuStyle::SelectionRecordEnd();
     FieldPopups::SetPartialPaint(false);

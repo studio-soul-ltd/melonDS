@@ -47,6 +47,7 @@ private:
     void move(int dx);   // Left = Nate, Right = Rosa
     void confirm();
     int hit(int x, int y) const;
+    void paintScreen(QPainter& p, int winW, int winH);   // CharacterPickerPaint.cpp
 
     melonDS::u32 pick = 0;
     bool confirmed = false;

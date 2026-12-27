@@ -1,0 +1,166 @@
+/*
+    Duotone: the Town Map, its page's class (GPL-3.0, same as melonDS). One class with its data, input and
+    state in MenuTownMap.cpp (what the page is and does: its head) and today's look in MenuTownMapPaint.cpp.
+    paint() is the one way into a look. This header is these files' alone.
+*/
+#pragma once
+
+#include "MenuScreens.h"
+
+#include <bitset>
+#include <map>
+#include <string>
+#include <vector>
+
+#include <QImage>
+
+#include "GameData.h"
+#include "MenuTownMap.h"
+#include "UnovaMap.h"
+
+class RouteDex;
+
+// the Town Map page's own names (only its files include this header; what the rest of the emulator
+// needs of it: MenuTownMap.h)
+namespace TownMapScreen
+{
+using namespace melonDS;
+using namespace MenuStyle;
+using namespace IronMailbox::Menu;   // IRONMENU's layout and numbers (src/mailboxes/IRONMENU.json)
+
+const int NoLine = 0xFFFF;
+
+// One row of the Town Map's table
+struct Row
+{
+    int row = -1, zone = 0, kind = 0;
+    bool fly = false;
+    int arrive = NoLine, hide = NoLine;
+    int desc = NoLine;
+    int there[6] = {NoLine, NoLine, NoLine, NoLine, NoLine, NoLine};
+};
+
+// What the ROM holds for the page (read once per ROM)
+struct MapDb
+{
+    const u8* rom = nullptr;
+    std::map<int, Row> rows;        // by the table's zone (the first row of a zone stays)
+    std::vector<QString> text;      // the Town Map's text, lines joined with spaces
+    std::vector<QString> rawText;   // ... as the game breaks them
+    bool ok = false;                // the table, the text and the map's pictures are in this ROM
+
+    void load(const u8* r, u32 len);
+    QString line(int i) const { return i >= 0 && i < int(text.size()) ? text[i] : QString(); }
+
+    // the PC icon's first frame (GameData: the one icon cache)
+    static QImage monIcon(const std::string&, int sp) { return GameData::MonIcon(sp); }
+};
+MapDb& Db();
+
+class MenuTownMap : public Menu
+{
+    struct Spot   // a place of the map (one per UnovaMap place)
+    {
+        std::string name;                 // empty = not shown
+        int zone = 0, row = -1, kind = 0;
+        bool ours = false;
+        QString desc;
+        std::vector<QString> there;       // what is there (the game's lines)
+        bool visited = false, here = false;
+        bool rift = false;                // today's Rift is open in it
+        bool flyPoint = false;            // the table says it can be flown to
+        bool canFly = false;              // ... and the player has arrived there
+        bool hasWild = false, locked = false;   // locked: its shaking grass is still hidden
+        std::vector<int> kinds;           // the species the player may know of
+        int caught = 0, trainersLeft = 0;
+    };
+
+public:
+    // ---- emulator thread ------------------------------------------------------------------------
+    bool read(const MenuReader& r) override;
+    void opened() override;
+    void startPage(TownMap::Mode m, bool byGame);
+    void refused(int why) override;
+    void pad(MenuHost& h, const MenuPad& p) override;
+
+    // ---- GUI thread -----------------------------------------------------------------------------
+    qreal ex = 0;   // units of height past the 576 design (Canvas::extraH), from the last paint
+    void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override;
+    // ---- today's look (MenuTownMapPaint.cpp) ----------------------------------------
+    void paintToday(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    void lift(MenuHost& h, QPointF from, QPointF to) override;
+    void wheel(MenuHost& h, int steps) override;
+    bool key(MenuHost& h, int qtKey, const QString&) override;
+
+    // ---- control port ---------------------------------------------------------------------------
+    QJsonObject state() const override;
+    QString act(MenuHost& h, const QJsonObject& a) override;
+
+private:
+    struct Hits
+    {
+        QRectF panel, close, map, wild, fly, zoom;
+        qreal reach = 12;
+    };
+
+    // ---- reading ---------------------------------------------------------------------------------
+    bool flag(int f) const { return f >= 0 && f / 8 < int(flags.size()) && (flags[f / 8] >> (f & 7) & 1); }
+    void readDex(const MenuReader& r, u32 ew, std::bitset<2048>& caught, std::bitset<2048>& seen);
+    void build(RouteDex& rd);
+    void wildOf(RouteDex& rd, Spot& s) const;
+    // 2 caught, 1 seen, 0 not seen
+    int statusOf(int sp) const { return sp <= 0 || sp >= 2048 ? 0 : dexCaught[sp] ? 2 : dexSeen[sp] ? 1 : 0; }
+
+    // ---- the model's helpers -----------------------------------------------------------------------
+    bool pickable(int i) const;
+    bool anyFly() const;
+    void placeCursor();
+    int firstPickable() const;
+    std::vector<UnovaMap::Mark> marks(bool forStep = false) const;
+    int placeNear(QPointF at, qreal reach) const;
+    const Spot* spot() const { return cursor >= 0 && cursor < int(spots.size()) ? &spots[cursor] : nullptr; }
+    bool wild(MenuHost& h);
+    bool fly(MenuHost& h);
+    QJsonObject spotJson(int i, const Spot& s) const;
+    static QString kindName(const Spot& s);
+
+    // ---- drawing ---------------------------------------------------------------------------------------
+    static QRectF At(const Hits& H, const Canvas& c, qreal x, qreal y, qreal w, qreal h);
+    static QRectF AtR(const Hits& H, const Canvas& c, qreal right, qreal y, qreal w, qreal h);
+    void closeButton(QPainter& p, const Canvas& c, const Theme& t, Hits& H);
+    void monBadge(QPainter& p, const Canvas& c, const Theme& t, MenuHost& h, const QRectF& r, int sp, int status);
+    void paintPage(QPainter& p, const Canvas& c, const Theme& t, MenuHost& h, Hits& H);
+
+    // ---- state -------------------------------------------------------------------------------------------
+    MenuHost* hostNow = nullptr;
+    RouteDex* dexData = nullptr;
+    const u8* rom = nullptr;
+    const u8* builtRom = nullptr;
+    u32 romLen = 0;
+    UnovaMap map;
+    bool mapTexture = qEnvironmentVariableIsSet("IRON_MAP_TEXTURE");
+    std::vector<Spot> spots;   // one per place of the map
+    int here = -1;
+    std::string lastHere;
+    bool built = false;
+    // what the model was made from
+    std::vector<u8> flags;
+    bool flagsOk = false;
+    std::bitset<2048> dexCaught, dexSeen;
+    int zoneNow = -2, seasonNow = 0, riftZone = -1;
+    size_t visitedCount = 0;
+    u32 saveBox = 0;
+    int saveScan = 0;
+    // the player's place in the page
+    TownMap::Mode mode = TownMap::Browse;
+    // asked by the game (see the top): the page answers its question instead of being a page of ours
+    bool asked = false, askedPending = false;
+    TownMap::Mode askedNext = TownMap::Browse;
+    u32 askedSerial = 0;
+    int askedSource = 0, askedModeByte = 0;
+    int cursor = -1, viewFocus = -1;
+    bool zoom = true;
+    QString message;
+    Hits hits;
+};
+}  // namespace TownMapScreen
