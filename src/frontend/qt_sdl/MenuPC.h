@@ -35,9 +35,9 @@
       show, +0x31 u8 the last change's kind, +0x32 u16 the item it put in the Bag, +0x34 the
       player's info (+0x1D sex), +0x38 money / badges.
 
-    The page is one class in four files: MenuPC.cpp (reading, places, the windows' view, the
-    moves), MenuPCPaint.cpp (layout and painting), MenuPCInput.cpp (touch, keys, the pad) and
-    MenuPCPort.cpp (the control port's state and act). This header is theirs alone.
+    The page is one class in five files: MenuPC.cpp (reading, places, the windows' view, the
+    moves), MenuPCPaint.cpp (today's layout and painting), MenuPCPage.cpp (the new look), MenuPCInput.cpp
+    (touch, keys, the pad) and MenuPCPort.cpp (the control port's state and act). This header is theirs alone.
 */
 #pragma once
 
@@ -62,6 +62,7 @@
 #include "MenuPCGame.h"
 #include "MenuPCGrid.h"
 #include "MenuPCIsland.h"
+#include "MenuPCLook.h"
 #include "MenuPCResults.h"
 #include "MenuPCWindow.h"
 #include "MenuPCWindowStack.h"
@@ -71,8 +72,9 @@
 #include "MenuScroll.h"
 #include "NDS.h"
 #include "PanelStyle.h"
+#include "PokeSprite.h"
 
-// the PC page's own names (only its four files include this header)
+// the PC page's own names (only its five files include this header)
 namespace PcScreen
 {
 using namespace melonDS;
@@ -96,8 +98,9 @@ inline QColor Mix(const QColor& a, const QColor& b, qreal t)
 
 // Hit ids (lift / the controller's focus)
 enum : int { HitCell = 0, HitParty = 100, HitAction = 200, HitPrev = 300, HitNext = 301, HitSearch = 302, HitOptions = 303,
-             HitClose = 304, HitName = 305, HitIsle = 306, HitOv = 1000, HitIsland = 100000 };
+             HitClose = 304, HitName = 305, HitIsle = 306, HitBack = 307, HitOv = 1000, HitIsland = 100000 };
 // the open window's ids (HitOv + its own; a results page's rows reach past 1000) and the island's
+static_assert(HitOv == LookAt::Ids);
 inline bool IsWindowHit(int id) { return id >= HitOv && id < HitIsland; }
 enum Action : int { ActMove = 0, ActItem, ActMark, ActRelease, ActDetails, ActGame, ActCount };
 inline constexpr const char* ActionNames[ActCount] = {"Move", "Item", "Marking", "Release", "Details", "Game's PC"};
@@ -194,6 +197,12 @@ public:
 
     // ---- painting ----------------------------------------------------------------------------------
     void paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep) override;
+    // the new look (MenuPCPage.cpp: what it shows; its painting: MenuPCLook.h), or null: today's, always with
+    // the store
+    const RomArt* look(MenuHost& host) const;
+    void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep);
+    // today's look (MenuPCPaint.cpp)
+    void paintToday(QPainter& p, const Canvas& c, MenuHost& host, bool keep);
 
     // the island over the whole window (MenuPCIsland.h), its windows over it; ...Screen: with its
     // way in and out (a white flash)
@@ -257,13 +266,21 @@ public:
     void close(MenuHost& host);
 
     // ---- input -------------------------------------------------------------------------------------
+    // Both looks give what can be tapped the same numbers (Hit...): today's its rects (hits), the new one its
+    // targets. places(): all of them as painted last; windowPlaces(): the open window's, under its own ids
+    bool newPainted() const { return !targets.rect("pc.page").isEmpty(); }
+    static int idOf(const QString& target);   // -1: nothing to tap
+    std::vector<std::pair<int, QRectF>> places() const;
+    WinRects windowPlaces() const;
     int hitAt(QPointF pt) const;
+    void tap(MenuHost& host, int hit);        // a button of the page (not a Pokemon's place)
+    void stepBack(MenuHost& host);            // B, and the new look's arrow back
     void press(MenuHost& host, QPointF at) override;
     void drag(MenuHost& host, QPointF from, QPointF to) override;
     void lift(MenuHost& host, QPointF from, QPointF to) override;
     void lost(MenuHost& host) override;
     void wheel(MenuHost& host, int notches) override;
-    bool typing() const override { return windows.typing(); }   // Search's name, a box's new name
+    bool typing() const override { return windows.typing() && !sheetUp(); }   // Search's name, a box's new name
     bool key(MenuHost& host, int qtKey, const QString& text) override;
 
     // the controller: the focus walks the rects on screen (MenuGadgets::Navigate)
@@ -273,6 +290,7 @@ public:
 
     // ---- the control port --------------------------------------------------------------------------
     QJsonObject state() const override;
+    QRectF placeOf(int hit) const;            // empty: it isn't on screen
     // menu_act: {"act": "tap", "id": hit id} (as a tap, through the same code), {"act": "move", "from", "to"},
     // {"act": "release" | "take", "place"}, {"act": "give", "place", "item", "swap"}, {"act": "mark", "place", "marks"},
     // {"act": "rename", "box", "name"}, {"act": "wallpaper", "box", "wallpaper"}, {"act": "box", "to"},
@@ -284,6 +302,26 @@ public:
     QString act(MenuHost& host, const QJsonObject& a) override;
 
 private:
+    // ---- the new look (MenuPCPage.cpp) ----
+    void tickLook(MenuHost& host);            // once a frame: which look is on, the picked one's picture
+    PcLook::View view(MenuHost& host, bool keep, qreal unit);
+    PcLook::Facts factsOf(const Mon* m) const;
+    QString asks(const Mon* sel, const Mon* moving) const;   // the page's line while it has nothing else to say
+    UiPrompts prompts(MenuHost& host, const PcLook::View& v) const;
+    void typeHere(MenuHost& host);            // the keyboard that slides up, where the player has no other
+    bool sheetUp() const;
+    UiTargets targets;                        // as last painted; empty with today's look
+    std::vector<QString> offered;             // their names
+    bool duo = false;                         // the new look is on: asked once a frame
+    AppShellHost* shell = nullptr;
+    const PcWindow* talkedOver = nullptr;     // the window that was open at the last tick,
+    QString saidBefore;                       // and what the page's message was when it opened
+    melonDS::NDS* nds = nullptr;              // (tick() only, right after read())
+    PokeSprite sprites;
+    const u8* spriteRom = nullptr;
+    std::array<int, 5> spriteOf{};            // species, form, female, shiny, egg
+    QImage sprite;
+
     PcGame game;                    // what was read from the game (MenuPCGame.h)
     GameBoxGrid boxGrid{game};      // the middle: the game's boxes, or
     StoreGrid storeGrid{game};      // the store's pages while it serves (MenuPCGrid.h)

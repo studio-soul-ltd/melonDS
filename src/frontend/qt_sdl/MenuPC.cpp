@@ -1,5 +1,5 @@
 /*
-    Duotone: the Pokemon storage PC (GPL-3.0, same as melonDS). What it is and how its four files
+    Duotone: the Pokemon storage PC (GPL-3.0, same as melonDS). What it is and how its five files
     divide it: MenuPC.h. Here: reading the game, places, the view the windows act through, moves.
 */
 #include "MenuPC.h"
@@ -13,6 +13,7 @@ namespace PcScreen
 {
 bool MenuPC::read(const MenuReader& r)
 {
+    nds = r.nds;
     if (r.d8(PcData::OffPart) != 1) return false;
     const u32 mainSave = r.d32(PcData::OffMainSave), box0 = r.d32(PcData::OffBox0), stride = r.d32(PcData::OffBoxStride), party = r.d32(PcData::OffParty);
     if (!MenuReader::ram(mainSave) || !MenuReader::ram(box0) || !MenuReader::ram(party) || stride < u32(Slots * BoxedSize)) return false;
@@ -116,6 +117,7 @@ void MenuPC::readBag(const MenuReader& r)
 void MenuPC::tick(MenuHost& host)
 {
     Db().load(host.dataDir());
+    tickLook(host);
     if (redrawWanted) { redrawWanted = false; host.redraw(); }
     // the switch-off finished: close (the game ends the box app, back to the map)
     if (offAt >= 0 && clock.elapsed() - offAt >= OffMs && !leaving)

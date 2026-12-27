@@ -117,6 +117,8 @@ set(SOURCES_QT_SDL
     MenuPC.cpp
     MenuPCInput.cpp
     MenuPCPaint.cpp
+    MenuPCPage.cpp
+    MenuPCLook.cpp
     MenuPCPort.cpp
     MenuPCDraw.cpp
     MenuPCResults.cpp
@@ -124,6 +126,7 @@ set(SOURCES_QT_SDL
     MenuPCSteps.cpp
     MenuPCWindows.cpp
     MenuPCWindowsPaint.cpp
+    MenuPCWindowsLook.cpp
     MenuPCWindowStack.cpp
     MenuPCIsland.cpp
     MenuPCIslandDrop.cpp
@@ -742,6 +745,11 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-roundlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-roundlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the PC's boxes (tests/MenuPCLookTests.cpp; the same make target)
+    add_executable(duotone-pclook-tests EXCLUDE_FROM_ALL tests/MenuPCLookTests.cpp MenuPCLook.cpp UiPage.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-pclook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-pclook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
 endif()
 
 if (WIN32)

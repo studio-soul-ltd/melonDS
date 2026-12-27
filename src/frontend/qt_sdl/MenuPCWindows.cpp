@@ -15,9 +15,6 @@ using namespace IronMailbox::Menu;   // the PC page's commands (IRONMENU_reader.
 
 namespace PcPage
 {
-// Search's name, at most
-constexpr int SearchTextMax = 12;
-
 // ---- about the picked Pokemon ---------------------------------------------------------------------
 PcWindow::Size DetailsWindow::size() const
 {
