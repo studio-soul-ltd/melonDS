@@ -362,7 +362,7 @@ QImage UnovaMap::markOf(int place) const
 
 QPoint UnovaMap::closeUpAt(QSize size, QPoint focus, const QRectF& area)
 {
-    constexpr int Side = 10, Top = 20;   // Top: the plate, and the arrow over the place
+    constexpr int Side = 10, Top = 20;   // Top: the arrow and the player over the place
     const bool whole = !area.isEmpty() && area.width() <= size.width() && area.height() <= size.height();
     const QPoint middle = whole ? area.center().toPoint() : focus;
     auto along = [](int middle, int wide, int all, int at, int before, int after) {

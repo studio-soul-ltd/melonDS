@@ -119,7 +119,7 @@ public:
     // A place's own mark on it (a town's ring), 16 x 16 with its point at (8, 8): for a page's legend
     QImage markOf(int place) const;
     // What a close-up of `size` map pixels shows, its top left: the middle of `area` (reachedArea()), or round `focus`
-    // when the area is larger; `focus` stays clear of the edges, and of the name's plate along the top
+    // when the area is larger; `focus` stays clear of the edges, most of the top one: the arrow and the player stand over it
     static QPoint closeUpAt(QSize size, QPoint focus, const QRectF& area);
     // The page drew the map pixels `shown` into `box` (its painter's units): placePoint, scale, zoom and shown say so
     void placed(const QRectF& box, const QRect& shown);

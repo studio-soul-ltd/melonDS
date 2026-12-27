@@ -1,11 +1,11 @@
 /*
     Duotone: the Unova map in the new look (GPL-3.0, same as melonDS). Duotone docs/UI_LOOK_BUILD.md "The Town Map";
-    the approved pictures: the mock-ups' groupA/townmap.html.
+    the approved pictures: the mock-ups' groupA/townmap2.html, its kind B.
 
     The game's own map (UnovaMap::gameMap) with what stands on it: where the player can fly, our dungeons, today's
     Rift, the player, and round the picked place a ring and the game's red arrow, or the place itself in red as in
     the game's Habitat List. For each page that shows the map.
-    A map pixel is as large as `at` makes it (4 grid pixels, 8 in the close-up, 3 on a low page); the player and the arrow stay as large as in the game.
+    A map pixel is as large as `at` makes it (4 grid pixels, 8 in the close-up); the player and the arrow stay as large as in the game.
 */
 #ifndef UNOVAMAPLOOK_H
 #define UNOVAMAPLOOK_H
