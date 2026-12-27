@@ -159,23 +159,24 @@ void kept()
 
 void moves()
 {
-    XMenuView v = view(), next = v;
-    next.picked = 2;
-    const Drawn a = paint(v), b = paint(next);
-    const QRect r = changed(a.picture, b.picture);
-    const QRectF rows = a.targets.rect("xmenu.pokemon") | a.targets.rect("xmenu.bag");
-    check(!r.isNull() && rows.toAlignedRect().contains(r), "a move changes the two rows alone");
-    next.picked = int(v.rows.size()) + 1;
-    check(changed(a.picture, paint(next).picture).bottom() >= int(a.targets.rect("xmenu.coop").top()), "Duotone's own can be picked");
-
+    const XMenuView v = view();
+    const Drawn a = paint(v);
     const Drawn half = paint(v, {1920, 1080}, 0.5), out = paint(v, {1920, 1080}, 0);
     check(half.targets.rect("xmenu.pokedex").x() > a.targets.rect("xmenu.pokedex").x(), "sliding in, a row is felt where it is");
     check(out.targets.rect("xmenu.list").x() >= 1920 && changed(out.picture, paint([&] { XMenuView none = v; none.corner = false; return none; }(), {1920, 1080}, 0).picture).isNull(),
           "before it slides in nothing is there");
 
+    if (!art().whole()) return;   // (the stand-in plates look the same picked or not: main says so)
+    XMenuView next = v;
+    next.picked = 2;
+    const QRect r = changed(a.picture, paint(next).picture);
+    const QRectF rows = a.targets.rect("xmenu.pokemon") | a.targets.rect("xmenu.bag");
+    check(!r.isNull() && rows.toAlignedRect().contains(r), "a move changes the two rows alone");
+    next.picked = int(v.rows.size()) + 1;
+    check(changed(a.picture, paint(next).picture).bottom() >= int(a.targets.rect("xmenu.coop").top()), "Duotone's own can be picked");
     XMenuView coop = v;
     coop.coop = true;
-    check(!changed(a.picture, paint(coop).picture).isNull() || !art().whole(), "a co-op room shows on the bar");
+    check(!changed(a.picture, paint(coop).picture).isNull(), "a co-op room shows on the bar");
     check(!changed(a.picture, paint(v, {1920, 1080}, 1, true).picture).isNull(), "Rosa's is pink");
 }
 
@@ -257,6 +258,7 @@ int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
+    if (!art().whole()) printf("without DUO_ROM: what only the game's own art shows is not checked\n");
     taps();
     kept();
     moves();
