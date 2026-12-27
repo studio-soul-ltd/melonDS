@@ -219,8 +219,11 @@ struct Plan
 };
 
 // Whether the player gave one way of a stick to something: axis = its number as the codes with ByLayout have it,
-// own = as the controller itself numbers it (-1: not known). The D-pad's stick isn't meant: it always has one
+// own = as the controller itself numbers it (-1: not known). A direction that is on its stick as the controller
+// comes isn't meant; one the player put there is
 bool StickGiven(const Codes& pad, int axis, int own, bool negative);
+// The D-pad's direction `action` has the way of the stick it comes with
+bool HasOwnStick(const Codes& pad, int action);
 
 struct Bindings
 {

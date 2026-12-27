@@ -1212,7 +1212,7 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     affixKey = h.affixKey();
     if (monUse) monUse->setAffixKey(affixKey);
-    UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep);
+    UiPage page(p, c.room(), *look, data.rosa, targets, keep);
     const Mon* m = selected();
     const bool done = pick == PickIsDone && monUse;
     PartyView v;
@@ -1276,7 +1276,7 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     using namespace UiButton;
-    UiPage page(p, c.phone ? c.safe : c.window, *statsLook, data.rosa, targets, keep, c.phone ? UiPage::Low : PixelCanvas::High);
+    UiPage page(p, c.room(UiPage::Low), *statsLook, data.rosa, targets, keep);
     const Mon* m = selected();
     EvPageView v = evPage.view(m ? monName(*m) : QString(), Db().rom, Db().romLen);
     v.phone = c.phone;

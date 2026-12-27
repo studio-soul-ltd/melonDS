@@ -7,7 +7,7 @@
     it (UiScroll.h). A page gives everything in the design's places: the head's moves up to where the window
     begins, the sheet's (from 136 down) by as much and by how far it is scrolled.
 
-        MonPhone::Page on(p, page, last, room, scroll, more, nowMs, keep);
+        MonPhone::Page on(p, page, {last, room, rows}, scroll, more, nowMs, keep);
         on.head(PictureKey("stats.phone.head"), [&](UiPainter& ui) { ... });
         on.foot(PictureKey("stats.phone.foot") << v.said, [&](UiPainter& ui) { ... on.bottom() ... });
         on.sheet([&] { on.piece(Left, key, draw); on.bare(FigureAt, figure, draw); });
@@ -18,6 +18,7 @@
 #define MONPHONE_H
 
 #include <functional>
+#include <vector>
 
 #include "PageScroll.h"
 #include "UiPage.h"
@@ -30,11 +31,17 @@ constexpr int SaidHigh = 90;               // `room` for the white box
 constexpr QRect Head(34, 34, 1852, 102);
 constexpr QRect HeadButton(int i) { return QRect(944 + 92 * i, 48, 84, 76); }   // i may be more than 2, to the right
 
+struct Sheet
+{
+    int last = 0, foot = 0;                // where the sheet ends; what stays at the foot takes so much
+    std::vector<QRect> rows;               // from the top down: the glass ends in the middle of one, so it is seen to go on
+};
+
 class Page
 {
 public:
-    // last: where the sheet ends; room: what stays at the foot takes so much. keep: what the page's paint() was told
-    Page(QPainter& p, UiPage& page, int last, int room, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep);
+    // keep: what the page's paint() was told
+    Page(QPainter& p, UiPage& page, const Sheet& sheet, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep);
 
     void head(PictureKey key, const Draw& draw);
     void foot(PictureKey key, const Draw& draw);       // drawn in the page's own rows, from bottom() down

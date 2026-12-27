@@ -942,7 +942,7 @@ std::vector<UiPrompt> MenuBag::prompts() const
 
 void MenuBag::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
-    UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep);
+    UiPage page(p, c.room(), *look, data.rosa, targets, keep);
     const std::vector<Slot>& view = data.view[pocket];
     const std::vector<int> order = shownOrder();
     BagView v;

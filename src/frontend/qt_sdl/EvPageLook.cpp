@@ -256,7 +256,9 @@ QRectF EvPageLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, bool
 {
     constexpr QRect Close(1674, 48, 84, 76), Back = Close.translated(92, 0);
     const AffixRows laid = LayAffixes(art, v);
-    MonPhone::Page on(p, page, FootTop + AffixTable(laid).height() - AffixesAt.height(), MonPhone::SaidHigh, scroll, more, nowMs, keep);
+    std::vector<QRect> rows;
+    for (int i = 0; i < int(v.rows.size()); i++) rows.push_back(RowAt(i));
+    MonPhone::Page on(p, page, {FootTop + AffixTable(laid).height() - AffixesAt.height(), MonPhone::SaidHigh, rows}, scroll, more, nowMs, keep);
     page.back(UiColours::Shade);
     on.head(PictureKey("stats.phone.head"), [&](UiPainter& ui) {
         DrawHead(ui);

@@ -503,7 +503,7 @@ void MenuOptions::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
 {
     const std::vector<Row> rs = rows(tab);
     const int n = int(rs.size());
-    UiPage page(p, c.phone ? c.safe : c.window, *look, false, targets, keep, c.phone ? UiPage::Low : PixelCanvas::High);   // (the game's Options are the same for Nate and Rosa)
+    UiPage page(p, c.room(UiPage::Low), *look, false, targets, keep);   // (the game's Options are the same for Nate and Rosa)
     const OptionsLook::List list(page.high());
     sc.layout(list.step * page.unit(), list.rows, n);
     sc.step();
@@ -519,7 +519,7 @@ void MenuOptions::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
     }
     v.help = helpNow(rs);
     OptionsLook::Paint(p, page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts(rs)));
-    more.paint(page, list.at(n) | list.bar(), {qreal(n), qreal(list.rows), v.top + v.pushed}, h.shell() ? h.shell()->clock().nowMs() : 0, keep);
+    more.paint(page, list.at(n) | list.bar(), {qreal(n), qreal(list.rows), sc.at()}, h.shell() ? h.shell()->clock().nowMs() : 0, keep);
     if (keep) keepPlaces(page, rs);
 }
 
@@ -561,6 +561,13 @@ void MenuOptions::drag(MenuHost& h, QPointF, QPointF to)
     if (!sc.drag(to)) return;
     targets.lost();   // (the list follows the finger: no tap)
     h.redraw();
+}
+
+bool MenuOptions::scrollStick(MenuHost& h, float y)
+{
+    if (!look || !h.shell() || sc.maxTop() <= 0) return false;
+    if (sc.stick(y, h.shell()->clock().nowMs())) h.redraw();
+    return true;
 }
 
 QString MenuOptions::targetOf(const Row& r, int seg)

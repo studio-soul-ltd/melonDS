@@ -84,13 +84,16 @@ void lowPages()
     struct Phone { qreal w, h, density; int low, gridW, gridH; qreal larger; const char* what; };
     // clear areas (TouchControls::ContentArea) of a phone with a cutout of 48 units and corners of 57, or none
     const Phone phones[] = {
-        {702.9, 325.58, 3, 840, 1920, 889, 1.21, "2340 x 1080"},
-        {768, 348, 3, 840, 1920, 870, 1.24, "2340 x 1080, no cutout"},
-        {792, 365.58, 2.75, 840, 1920, 886, 1.21, "2390 x 1100"},
+        {702.9, 325.58, 3, 840, 1920, 888, 1.21, "2340 x 1080"},
+        {768, 348, 3, 840, 1920, 868, 1.24, "2340 x 1080, no cutout"},
+        {792, 365.58, 2.75, 840, 1920, 884, 1.21, "2390 x 1100"},
         {722.9, 325.58, 4, 840, 1920, 864, 1.24, "3200 x 1440"},
         {762.9, 325.58, 3, 840, 1968, 840, 1.28, "2520 x 1080: wider than any row needs"},
         {702.9, 325.58, 3, 920, 1986, 920, 1.17, "2340 x 1080, a page that needs more rows"},
         {562.9, 325.58, 3, 840, 1920, 1110, 1, "1920 x 1080: the cutout leaves it narrow"},
+        {628, 348, 3, 840, 1948, 1080, 1, "1920 x 1080, no cutout: a little wider than 16:9, not worth another layout"},
+        {628, 348, 4, 840, 1948, 1080, 1, "2560 x 1440, no cutout"},
+        {699, 388, 3, 840, 2097, 1164, 1, "2133 x 1200, no cutout: sharp, and stays so"},
         {947, 733.5, 2, 840, 1920, 1487, 1, "a tablet, 4:3"},
         {1012, 756, 2, 840, 2024, 1512, 1, "a tablet, 4:3, sharp as ever"},
     };
@@ -104,6 +107,7 @@ void lowPages()
         const auto unit = [](const PixelCanvas& on) { return on.toWindow(QRect(0, 0, 1000, 1)).width(); };
         check(std::fabs(unit(c) / unit(today) - a.larger) < 0.02, what + std::to_string(unit(c) / unit(today)) + " times as large");
         if (a.larger == 1) check(c.size() == today.size() && c.soft() == today.soft() && c.toWindow(QRect(3, 5, 7, 9)) == today.toWindow(QRect(3, 5, 7, 9)), what + "nothing changes");
+        check(a.larger == 1 || c.size().height() % PixelCanvas::LowStep == 0, what + "rows in the look's own steps");
         const QRectF all = c.toWindow(QRect(QPoint(0, 0), c.size()));
         check(room.adjusted(-0.6 / a.density, -0.6 / a.density, 0.6 / a.density, 0.6 / a.density).contains(all), what + "inside its room");
     }

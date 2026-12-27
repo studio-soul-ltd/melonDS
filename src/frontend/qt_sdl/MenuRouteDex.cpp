@@ -459,9 +459,9 @@ RouteDexPlaceView MenuRouteDex::placeNow(const Spot& s)
 void MenuRouteDex::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     spriteShown = false;
-    UiPage page(p, c.phone ? c.safe : c.window, *look, h.theme().rosa, targets, keep, c.phone ? UiPage::Low : PixelCanvas::High);
+    UiPage page(p, c.room(UiPage::Low), *look, h.theme().rosa, targets, keep);
     const qint64 now = h.shell() ? h.shell()->clock().nowMs() : 0;
-    const auto length = [](const MenuScroll& s, int all, int shown) { return UiScroll::Length{qreal(all), qreal(shown), s.top() + s.offsetPx() / std::max<qreal>(1, s.rowPx())}; };
+    const auto length = [](const MenuScroll& s, int all, int shown) { return UiScroll::Length{qreal(all), qreal(shown), s.at()}; };
     const UiPrompts tips([&](int a) { return h.controlHint(a); }, prompts());
     Hits H;
     H.reach = page.unit() * (c.phone ? 52 : 28);
@@ -535,6 +535,13 @@ void MenuRouteDex::drag(MenuHost& h, QPointF, QPointF to)
     if (!scroller().drag(to)) return;
     targets.lost();   // (the list follows the finger: no tap)
     h.redraw();
+}
+
+bool MenuRouteDex::scrollStick(MenuHost& h, float y)
+{
+    if (!look || !h.shell() || hits.list.isEmpty() || scroller().maxTop() <= 0) return false;
+    if (scroller().stick(y, h.shell()->clock().nowMs())) h.redraw();
+    return true;
 }
 
 QString MenuRouteDex::tappedToday(QPointF from, QPointF to) const

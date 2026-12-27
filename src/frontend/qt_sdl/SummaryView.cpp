@@ -268,15 +268,15 @@ std::vector<UiPrompt> AffixScreens::prompts() const
 void AffixScreens::paintLook(QPainter& p, qreal winW, qreal winH, bool keepRects)
 {
     // all of the window: the game's own summary is behind it
-    const QRectF window(0, 0, winW, winH), room = Phone() && keepRects ? TouchControls::ContentArea(int(winW), int(winH)) : window;
+    const QRectF window(0, 0, winW, winH);
     if (Phone() && keepRects)
     {
-        UiPage page(p, room, *look, rosa, targets, keepRects, UiPage::Low);
+        UiPage page(p, UiRoom::Phone(TouchControls::ContentArea(int(winW), int(winH)), UiPage::Low), *look, rosa, targets, keepRects);
         scrollView = SummaryLook::PaintPhone(p, page, *look, rosa, view(true), scroll, scrollSign, clock.elapsed(), keepRects);
         return keepPlaces(window);
     }
     const bool buttons = keepRects && !bottomArea.isEmpty();
-    UiPage page(p, room, *look, rosa, targets, keepRects);
+    UiPage page(p, window, *look, rosa, targets, keepRects);
     const auto hint = [&](int action) { return controlHint ? controlHint(action) : KeyBindings::Hint(); };
     SummaryLook::Paint(page, *look, rosa, view(buttons), UiPrompts(hint, prompts()));
     if (keepRects) keepPlaces(window);

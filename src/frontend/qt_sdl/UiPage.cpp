@@ -90,8 +90,8 @@ QStringList UiTargets::crowded() const
 
 // ---- the page ------------------------------------------------------------------------------------
 
-UiPage::UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped, int low)
-    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), phone(low < PixelCanvas::High), targets(targets ? *targets : own), canvas(room, PanelStyle::DeviceScale(p), low)
+UiPage::UiPage(QPainter& p, const UiRoom& room, const RomArt& art, bool rosa, UiTargets* targets, bool tapped)
+    : p(p), room(room), art(art), rosa(rosa), tapped(tapped), targets(targets ? *targets : own), canvas(room.at, PanelStyle::DeviceScale(p), room.low)
 {
     this->targets.all.clear();
     this->targets.least = finger() * unit();
@@ -121,12 +121,12 @@ qreal UiPage::unit() const { return canvas.toWindow(QRect(0, 0, PixelCanvas::Wid
 QRect UiPage::all() const { return QRect(-move(Middle), canvas.size()); }
 
 // (further than any window goes: on a phone the room is only its clear area, and the page stands in the middle of more)
-void UiPage::back(QRgb colour) { p.fillRect(room.adjusted(-room.width(), -room.height(), room.width(), room.height()), QColor::fromRgba(colour)); }
+void UiPage::back(QRgb colour) { p.fillRect(room.at.adjusted(-room.at.width(), -room.at.height(), room.at.width(), room.at.height()), QColor::fromRgba(colour)); }
 
 void UiPage::band(int y, int high, QRgb colour, UiPlace place, QPointF shift)
 {
     const QRectF at = toWindow(QRect(0, y, PixelCanvas::Wide, high), place).translated(0, shift.y() * unit());
-    p.fillRect(QRectF(room.x() - room.width(), at.y(), 3 * room.width(), at.height()), QColor::fromRgba(colour));
+    p.fillRect(QRectF(room.at.x() - room.at.width(), at.y(), 3 * room.at.width(), at.height()), QColor::fromRgba(colour));
 }
 
 QRectF UiPage::toWindow(const QRect& r, UiPlace place) const { return canvas.toWindow(r.translated(move(place))); }

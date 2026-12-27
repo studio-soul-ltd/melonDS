@@ -107,8 +107,9 @@ public:
     // volume bar is not a scroll)
     void press(MenuHost& h, QPointF at) override { targets.press(at); if (!pendingSet && sc.press(at, lastHits.body, lastHits.bar)) h.redraw(); }
     void drag(MenuHost& h, QPointF, QPointF to) override;
-    void lost(MenuHost&) override { targets.lost(); sc.letGo(); }
+    void lost(MenuHost& h) override { targets.lost(); sc.letGo(); h.redraw(); }
     void wheel(MenuHost& h, int steps) override { sc.wheel(steps); h.redraw(); }
+    bool scrollStick(MenuHost& h, float y) override;   // the new look, where there is more than shows
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
     bool key(MenuHost& h, int qtKey, const QString&) override;

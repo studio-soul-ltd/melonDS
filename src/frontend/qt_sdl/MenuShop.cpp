@@ -765,7 +765,7 @@ std::vector<UiPrompt> MenuShop::prompts() const
 
 void MenuShop::paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
-    UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep);
+    UiPage page(p, c.room(), *look, data.rosa, targets, keep);
     const UiPrompts tips([&](int a) { return host.controlHint(a); }, prompts());
     if (data.part == PartMenu)
     {

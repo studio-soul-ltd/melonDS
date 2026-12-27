@@ -5,6 +5,7 @@
 
 #include "GameData.h"
 #include "MenuBagShapes.h"
+#include "PageFoot.h"
 
 using namespace RouteDexLook;
 
@@ -42,12 +43,8 @@ constexpr int Wide = 460, FootTop = 226;                  // the page in them, d
 constexpr QRect Page(40, 40, 1840, 1000);
 constexpr QRect HeadPiece(34, 34, 1852, 102), FootPiece(34, 944, 1852, 102), Foot(40, 944, 1840, 96);   // (what is at the foot: on the approved page, FootOf moves it)
 
-// Where the foot's pieces stand: on fewer rows by the page's end, else in the page's middle with the rest (in a window
-// higher than the design UiPage::Foot is the window's own end, apart from the page)
-UiPlace FootOf(const UiPage& page) { return page.high() < PixelCanvas::High ? UiPage::Foot : UiPage::Middle; }
-
 // The window on a page of `high` rows, for a piece at its top and for one at its foot
-QRect WindowOf(int high) { return QRect(34, 34, 1852, (high - 68) / 2 * 2); }
+QRect WindowOf(int high) { return QRect(34, 34, 1852, high - 68); }
 QRect WindowAtFoot(int high) { return WindowOf(high).translated(0, PixelCanvas::High - 68 - WindowOf(high).height()); }
 // Down to the foot from `y`, in whole pixels of the game's: a hair of it lies under the foot
 int ToFoot(int high, int y) { return (high - (PixelCanvas::High - FootPiece.y()) - y + Dot - 1) / Dot * Dot; }

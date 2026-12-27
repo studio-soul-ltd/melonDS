@@ -12,12 +12,21 @@ namespace
 constexpr int Up = 18, Under = Up + 100, Rim = 26, Frame = 8;   // the window starts so much higher than the design's; the head's end; what the window's rim takes at the foot; its frame
 constexpr int From = 136;                            // where the design's sheet begins
 constexpr int SignRoom = 22;
+
+// What of `room` the sheet shows: to the middle of the last row that has as much (UiScroll::cut)
+int Seen(const UiPage& page, const MonPhone::Sheet& sheet, int room)
+{
+    int seen = room;
+    for (const QRect& row : sheet.rows)
+        if (row.y() - From + row.height() / 2 <= room) seen = UiScroll::cut(page, room, sheet.last - From, row.height(), row.y() - From);
+    return seen;
+}
 }
 
-MonPhone::Page::Page(QPainter& p, UiPage& page, int last, int room, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep)
-    : p(p), page(page), more(more), high(page.high() / 2 * 2), end(high - Rim - room), shown(36, Under, 1848, end - Under), nowMs(nowMs), keep(keep)
+MonPhone::Page::Page(QPainter& p, UiPage& page, const Sheet& sheet, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep)
+    : p(p), page(page), more(more), high(page.high()), end(high - Rim - sheet.foot), shown(36, Under, 1848, Seen(page, sheet, end - Under)), nowMs(nowMs), keep(keep)
 {
-    const int all = last - From;
+    const int all = sheet.last - From;
     if (keep) { scroll.layout(page.unit(), all, shown.height()); scroll.step(nowMs); }
     length = {qreal(all), qreal(shown.height()), std::min<qreal>(scroll.at(), std::max(0, all - shown.height()))};
     if (UiScroll::shows(page, length)) across = -SignRoom;
@@ -35,7 +44,8 @@ void MonPhone::Page::head(PictureKey key, const Draw& draw)
 
 void MonPhone::Page::foot(PictureKey key, const Draw& draw)
 {
-    page.piece(QRect(34, end, 1852, high - 16 - end), key << high << end, [&](UiPainter& ui) {
+    const int from = shown.y() + shown.height();   // (where the sheet is cut)
+    page.piece(QRect(34, from, 1852, high - 16 - from), key << high << from << end, [&](UiPainter& ui) {
         ui.window(QRect(34, 16, 1852, high - 32), UiGround::Blueprint(), UiColours::RimViolet);
         MonShapes::Beams(ui, QPoint(0, -Up), high - 16 - Frame);
         draw(ui);

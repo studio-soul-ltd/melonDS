@@ -311,7 +311,7 @@ std::vector<UiPrompt> MenuTownMap::prompts() const
 void MenuTownMap::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     const TownMapView v = viewNow();
-    UiPage page(p, c.phone ? c.safe : c.window, *look, h.theme().rosa, targets, keep);
+    UiPage page(p, c.room(), *look, h.theme().rosa, targets, keep);
     const QRectF onWindow = page.toWindow(TownMapLook::MapAt);
     map.placed(onWindow, v.map.shown);
     TownMapLook::Paint(page, *look, v, UiPrompts([&](int a) { return h.controlHint(a); }, prompts()));

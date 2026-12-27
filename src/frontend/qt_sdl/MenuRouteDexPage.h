@@ -83,9 +83,10 @@ public:
     // "routedex.close" (the page), "routedex.away" (beside it)
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF, QPointF to) override;
-    void lost(MenuHost&) override { targets.lost(); if (look) scroller().letGo(); }
+    void lost(MenuHost& h) override { targets.lost(); scroller().letGo(); h.redraw(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
     void wheel(MenuHost& h, int steps) override;
+    bool scrollStick(MenuHost& h, float y) override;   // the new look, where there is more than shows
 
     bool animating() override { return (level == LvArea && sc.moving()) || (look && level == LvMap && list.moving()) || spriteShown; }
     bool key(MenuHost& h, int qtKey, const QString&) override;

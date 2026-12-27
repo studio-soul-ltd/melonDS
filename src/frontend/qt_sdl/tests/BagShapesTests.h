@@ -94,7 +94,7 @@ template <typename Paint> OnPhone onPhone(const Phone& phone, bool rosa, bool ap
     MenuPictures::ClearThisThread();
     {
         QPainter p(&d.picture);
-        UiPage page(p, phone.room, art(), rosa, d.targets, true, approved ? PixelCanvas::High : UiPage::Low);
+        UiPage page(p, UiRoom::Phone(phone.room, approved ? PixelCanvas::High : UiPage::Low), art(), rosa, d.targets, true);
         d.high = page.high();
         paint(p, page);
     }

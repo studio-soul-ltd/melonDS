@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numeric>
 
+#include "PageFoot.h"
+
 using namespace OptionsLook;
 
 namespace OptionsColours
@@ -131,12 +133,8 @@ void DrawRow(UiPainter& ui, const RomArt& art, const OptionRow& row, const QRect
     DrawValues(ui, art, row, r, picked);
 }
 
-// Where the foot's pieces stand: on fewer rows by the page's end, else in the page's middle with the rest (in a window
-// higher than the design UiPage::Foot is the window's own end, apart from the page)
-UiPlace FootOf(const UiPage& page) { return page.high() < PixelCanvas::High ? UiPage::Foot : UiPage::Middle; }
-
 // The window; `top`: where it begins, in the coordinates of the piece that cuts its own out of it
-QRect WindowOf(int high, int top = 34) { return QRect(34, top, 1852, (high - 68) / 2 * 2); }
+QRect WindowOf(int high, int top = 34) { return QRect(34, top, 1852, high - 68); }
 void DrawGround(UiPainter& page, const QRect& window) { page.window(window, UiGround::Flat(UiColours::Well), UiColours::RowOf(UiState::Plain).line); }
 
 // ... with what is behind the rows and, under a list of `all` that ends before the foot, the game's crosses

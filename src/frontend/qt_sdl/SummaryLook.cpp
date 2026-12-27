@@ -46,6 +46,7 @@ constexpr int FactHigh = 60, StatHigh = 68, StatMore = 32;
 constexpr QRect LearnAt = Units(629, 96, 296, 172), NumbersAt = Units(317, 280, 296, 175), WordsAt = Units(629, 280, 296, 175);
 constexpr QRect MoveAt(int i, bool phone) { return phone ? QRect(634, 192 + 84 * i, 592, 78) : Units(317, 96 + 44 * i, 296, 40); }
 constexpr QRect NumbersLow(634, 534, 592, 274), WordsLow(1258, 580, 592, 228);   // a phone's: higher up, so they show with any move picked
+constexpr int NumberLow = 48;
 constexpr QRect Said(634, FootTop - 86, 1216, 80), SaidBeside(634, FootTop - 86, 944, 80), Change(1594, FootTop - 84, 256, 76);
 
 QRect MarkAt(int i, bool phone) { return phone ? QRect(1272 + 94 * i, 880, 84, 84) : Units(738 + 30 * i, 430, 28, 28); }
@@ -281,7 +282,7 @@ void DrawMoves(UiPainter& ui, bool rosa, const SummaryView& v)
     if (!rows) ui.text(ValueAt(LearnAt, Signs, LearnAt.y() + 24, RowHigh), "Nothing new for now.", UiInks::Soft, UiType::Note);
 
     const QRect numbersAt = v.phone ? NumbersLow : NumbersAt, wordsAt = v.phone ? WordsLow : WordsAt;
-    const int NumberHigh = v.phone ? 48 : 62;
+    const int NumberHigh = v.phone ? NumberLow : 62;
     ui.table(numbersAt, Labels, {16, 0});
     const std::pair<const char*, const QString&> numbers[] = {{"Move", v.facing.name}, {"Power", v.facing.power}, {"Accuracy", v.facing.accuracy}, {"Priority", v.facing.priority}, {"Target", v.facing.target}};
     int y = numbersAt.y() + 24;
@@ -553,7 +554,13 @@ QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, boo
     int last = moves || affixes ? 892 : FootTop;
     for (const AffixTable& table : laid.tables) last = std::max(last, table.at.y() + table.at.height() + 8);
     constexpr int LastHigh = 28;
-    MonPhone::Page on(p, page, last + LastHigh, moves ? MonPhone::SaidHigh : 0, scroll, more, nowMs, keep);
+    std::vector<QRect> rows;
+    if (affixes) { if (!laid.tables.empty()) rows = laid.tables[0].rows; }
+    else if (moves) for (int i = 0; i < 5; i++) rows.emplace_back(NumbersLow.x(), NumbersLow.y() + 24 + i * NumberLow, NumbersLow.width(), NumberLow);
+    else
+        for (const auto& [table, count] : {std::pair(FactsAt, v.facts.size()), std::pair(ExpAt, v.exp.size() + 1)})
+            for (int i = 0; i < int(count); i++) rows.emplace_back(table.x(), table.y() + 12 + i * FactHigh, table.width(), FactHigh);
+    MonPhone::Page on(p, page, {last + LastHigh, moves ? MonPhone::SaidHigh : 0, rows}, scroll, more, nowMs, keep);
 
     page.back(UiColours::Black);
     PictureKey head("summary.phone.head");
