@@ -17,6 +17,7 @@ public:
     struct Saved
     {
         bool game = false;   // it holds a game: a new one's file is there before its first save, with none in it
+        bool known = true;   // false: it is there, was never read and can't be now (another program holds it): say nothing
         int minutes = -1;    // since it was written; -1: its date lies ahead of the clock, so nobody can say
     };
     // The save at `path` now. The file is only opened when its date has changed

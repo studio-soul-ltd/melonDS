@@ -81,6 +81,7 @@ public:
     void wheel(MenuHost& h, int steps) override;
     bool animating() override { return scroll[pocket].moving(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
+    void lost(MenuHost& h) override { scroll[pocket].letGo(); h.redraw(); }
     bool key(MenuHost& h, int qtKey, const QString&) override;
     void refused(int why) override;
 

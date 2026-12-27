@@ -121,6 +121,9 @@ std::string AffixJson(melonDS::NDS* nds);
 // JSON array ("[0,6]"); a guest's game: the host's marks from its side. Empty when there's no
 // battle on the engine. Cheap enough each frame.
 std::string SyncedJson(melonDS::NDS* nds);
+// The move a wild Pokemon (by its PID) gave up for the one "Taught by Mew" gave it, in this battle or the
+// last one (0: a free slot took that one, or it was taught none).
+int MadeRoom(melonDS::NDS* nds, unsigned pid);
 // The panel's Mega button for our place as it is now (while the player picks; every frame is
 // fine): the numbers are worked out again for the Mega form (Engine 7). The choice itself still
 // goes with SetMega.

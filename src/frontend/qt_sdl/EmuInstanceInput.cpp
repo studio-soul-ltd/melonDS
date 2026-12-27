@@ -554,6 +554,41 @@ bool EmuInstance::joystickButtonDown(int val)
     return false;
 }
 
+// (joyMutex held) The stick that doesn't walk: its axis up and down, by SDL's layout and by the controller's own
+// numbers (-1: not known); its X is the one before. With the analog stick off the left one is the D-pad
+EmuInstance::OtherStick EmuInstance::otherStick(const IronStick::Settings& s)
+{
+    const bool left = s.stick && s.side;
+    OtherStick o{left ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_RIGHTY, left ? 1 : 3};
+    if (!controller) return o;
+    const SDL_GameControllerButtonBind b = SDL_GameControllerGetBindForAxis(controller, SDL_GameControllerAxis(o.y));
+    o.ownY = b.bindType == SDL_CONTROLLER_BINDTYPE_AXIS ? b.value.axis : -1;
+    return o;
+}
+
+// (joyMutex held) ironScroll for this frame
+void EmuInstance::readScrollStick(const IronStick::Settings& s, bool playsPad)
+{
+    float x = 0, y = 0;
+    const OtherStick o = otherStick(s);
+    if (ironTestStickOwned) y = ironTestScroll / 1000.f;
+    else if (playsPad && (controller || o.ownY < SDL_JoystickNumAxes(joystick)))
+    {
+        const auto at = [&](int axis, int own) { return (controller ? SDL_GameControllerGetAxis(controller, SDL_GameControllerAxis(axis)) : SDL_JoystickGetAxis(joystick, own)) / 32767.f; };
+        x = at(o.y - 1, o.ownY - 1);
+        y = at(o.y, o.ownY);
+    }
+    // (Android's; in a test's window a pretend one: control android_pad)
+    if (const IronStick::PadState pad = IronStick::Pad(); pad.devices > 0 || pad.used)
+    {
+        const bool left = s.stick && s.side;
+        x = left ? pad.lx : pad.rx;
+        y = left ? pad.ly : pad.ry;
+    }
+    ironScroll = IronStick::ScrollPush(x, y, s.deadzone);
+    if (ironScroll != 0 && KeyBindings::StickGiven(joyCodes, o.y, o.ownY, ironScroll < 0)) ironScroll = 0;
+}
+
 void EmuInstance::inputProcess()
 {
     SDL_LockMutex(joyMutex.get());
@@ -664,6 +699,7 @@ void EmuInstance::inputProcess()
         ironStickValid = false;
     }
     const bool playsPad = joystick && !padWait.busy();
+    readScrollStick(stickCfg, playsPad);
 
     joyInputMask = 0xFFF;
     if (playsPad)
@@ -678,11 +714,17 @@ void EmuInstance::inputProcess()
                 const int x = layout ? walkAxis : stickAxis[0], y = layout ? walkAxis + 1 : stickAxis[1];
                 if (axisnum == x || axisnum == y) val &= ~0x10000;   // (the stick's: IronStick)
             }
+            if (ironScrollTaken && KeyBindings::HasOwnStick(joyCodes, i))
+            {
+                const OtherStick o = otherStick(stickCfg);   // (the D-pad's too, on a controller as it comes: a page scrolls with it now. Not where the player put it)
+                const int axisnum = (val >> 24) & 0xF, y = val & KeyBindings::ByLayout ? o.y : o.ownY;
+                if (axisnum == y || axisnum == y - 1) val &= ~0x10000;
+            }
             if (joystickButtonDown(val))
                 joyInputMask &= ~(1 << i);
         }
     }
-    const bool padHeld = joyInputMask != 0xFFF || (playsPad && ironStickValid && !ironStickTouch && std::hypot(ironStickX, ironStickY) > stickCfg.deadzone);
+    const bool padHeld = joyInputMask != 0xFFF || ironScroll != 0 || (playsPad && ironStickValid && !ironStickTouch && std::hypot(ironStickX, ironStickY) > stickCfg.deadzone);
     joyInputMask &= ~(ironTestPad.load() & 0xFFF);   // tests: keys as a player holds them
 #ifdef __ANDROID__
     joyInputMask &= ~(padDS & 0xFFF);   // Duotone: the Android controller's buttons (above)

@@ -35,14 +35,15 @@ struct JobWords
     const char* does;    // what will happen to the Pokemon picked
     const char* needs;   // why it can't when its rarity isn't the one the item works on
     const char* done;    // the result card's headline
+    bool takes = false;  // it can take an affix it has
 };
 const JobWords Words[] = {
-    {DUO_CURRENCY_REROLL_ONE, "One of its affixes (%n now) becomes a new one. Which one is luck.", "", "One of %who's affixes changed."},
-    {DUO_CURRENCY_REROLL_ALL, "All of its affixes (%n now) are rolled again.", "", "%who's affixes were rolled again."},
+    {DUO_CURRENCY_REROLL_ONE, "One of its affixes (%n now) becomes a new one. Which one is luck.", "", "One of %who's affixes changed.", true},
+    {DUO_CURRENCY_REROLL_ALL, "All of its affixes (%n now) are rolled again.", "", "%who's affixes were rolled again.", true},
     {DUO_CURRENCY_ADD_ONE, "It gains one random affix (%n now).", "", "%who gained an affix."},
-    {DUO_CURRENCY_REMOVE_ONE, "It loses one of its affixes (%n now). Which one is luck.", "", "%who lost an affix."},
+    {DUO_CURRENCY_REMOVE_ONE, "It loses one of its affixes (%n now). Which one is luck.", "", "%who lost an affix.", true},
     {DUO_CURRENCY_CHANCE, "It becomes Gifted or, with luck, Champion or Legendary. All its affixes are rolled again.",
-     "Only a Trained Pokémon can take it.", "%who is now %r!"},
+     "Only a Trained Pokémon can take it.", "%who is now %r!", true},
     {DUO_CURRENCY_STEP_TRAINED, "It becomes Trained and gets its first affixes.", "Only a Pokémon with no rarity can take it.", "%who is now %r!"},
     {DUO_CURRENCY_STEP_GIFTED, "It becomes Gifted. It keeps its affixes and may gain more.", "Only a Trained Pokémon can take it.", "%who is now %r!"},
     {DUO_CURRENCY_STEP_CHAMPION, "It becomes a Champion. It keeps its affixes and may gain more.", "Only a Gifted Pokémon can take it.", "%who is now %r!"},
@@ -67,6 +68,26 @@ std::optional<CurrencyPick::Luck> NextUse(NDS* nds, int job)
     const u32 record = box ? Rd32(nds, box + Save::OffCurrency) : 0;
     if (!InMainRam(record) || job < 1 || job > int(Save::CurrencyRecord::UsesCount)) return std::nullopt;
     return CurrencyPick::Luck{Rd32(nds, box + Save::OffTrainerId), Rd16(nds, record + Save::CurrencyRecord::OffUses + 2 * u32(job - 1))};
+}
+
+// The game's number for what a use does to the four moves (src/code/include/mon_affixes.h: 0 nothing,
+// 1-4 the taught move into slot 0-3, 5-8 the move in slot 0-3 goes)
+u32 StepOf(const DuoCurrencyUse& u)
+{
+    return u.step == DUO_TAUGHT_PUT ? 1u + u.slot : u.step == DUO_TAUGHT_FORGET ? 5u + u.slot : 0u;
+}
+
+// ... and in words, for the result card ("": its moves stay)
+QString MovesSaid(const DuoCurrencyUse& u)
+{
+    const QString learned = GameData::MoveNamed(u.learned), gone = GameData::MoveNamed(u.gone);
+    switch (u.step)
+    {
+    case DUO_TAUGHT_PUT: return u.gone ? QString("It forgot %1 and learned %2.").arg(gone, learned) : QString("It learned %1.").arg(learned);
+    case DUO_TAUGHT_FORGET: return QString("It forgot %1.").arg(gone);
+    case DUO_TAUGHT_WAIT: return QString("It knows four moves, so %1 waits on its Moves page.").arg(learned);
+    default: return {};
+    }
 }
 
 int gradeOf(const std::vector<AffixLines::Line>& affixes, const QString& name)
@@ -97,7 +118,11 @@ QJsonObject CurrencyPick::Affixed::json() const
     return QJsonObject{{"rarity", rarity}, {"affixes", names().join(" | ")}, {"count", int(affixes.size())}};
 }
 
-CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m) { return {m.rarity, AffixRead::Of(m)}; }
+CurrencyPick::Affixed CurrencyPick::Of(const DuoMon& m)
+{
+    const bool knows = m.taught && std::find(std::begin(m.moves), std::end(m.moves), m.taught) != std::end(m.moves);
+    return {m.rarity, AffixRead::Of(m), knows ? GameData::MoveNamed(m.taught) : QString()};
+}
 
 CurrencyPick::Change CurrencyPick::Changed(const AffixLines::Line& line, const Affixed& other)
 {
@@ -143,6 +168,7 @@ QString CurrencyPick::whyNot(int code, const Affixed& mon) const
     case DUO_CURRENCY_NO_AFFIX: return "It has no affix to change.";
     case DUO_CURRENCY_FULL: return QString("It's full: %1 is the most for %2.").arg(mon.affixes.size()).arg(tier);
     case DUO_CURRENCY_AT_FEWEST: return QString("It can't lose one: %1 is the fewest for %2.").arg(mon.affixes.size()).arg(tier);
+    case DUO_CURRENCY_ONLY_MOVE: return QString("It could forget %1, the only move it knows. Teach it another first.").arg(mon.taught);
     default: return "It can't be used right now.";
     }
 }
@@ -152,7 +178,10 @@ QString CurrencyPick::says(int slot) const
     const Affixed& mon = this->mon(slot);
     if (!able(slot)) return whyNot(slot >= 0 && slot < 6 ? verdicts[slot] : DUO_CURRENCY_NO_POKEMON, mon);
     const JobWords* w = WordsOf(job);
-    return w ? QString(w->does).replace("%n", QString::number(mon.affixes.size())) : QString();
+    if (!w) return {};
+    QString words = QString(w->does).replace("%n", QString::number(mon.affixes.size()));
+    if (w->takes && !mon.taught.isEmpty()) words += QString(" Without Taught by Mew it forgets %1.").arg(mon.taught);
+    return words;
 }
 
 std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, QString& why)
@@ -163,13 +192,14 @@ std::optional<MonUse::Command> CurrencyPick::use(int slot, const QString& who, Q
     // real "not ready" says so
     const DuoEngine* engine = IronEngine::LoadedEngine();
     if (!engine || !luck) { why = NotReady; return std::nullopt; }
-    u8 out[9];   // the nine new record bytes: the rarity, the prefixes, the suffixes
-    const int answer = duo_currency_use(engine, job, &askedFor[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, out);
+    DuoCurrencyUse out{};   // (its `affixes`: the nine record bytes: the rarity, the prefixes, the suffixes)
+    const int answer = duo_currency_use(engine, job, &askedFor[size_t(slot) * RecordBytes], affixesOff, luck->trainer, luck->uses, &out);
     if (answer != DUO_CURRENCY_ABLE) { why = whyNot(answer, mon(slot)); return std::nullopt; }
-    result = {askedItem, who, mon(slot), {}};
+    result = {askedItem, who, MovesSaid(out), mon(slot), {}};
     asked.reset();
     // (the job: the game counts its use)
-    return Command{IronMailbox::Menu::CmdPartyCurrency, u32(slot) | u32(out[0]) << 8 | u32(job) << 16, Pack4(out + 1), Pack4(out + 5)};
+    const u32 a = u32(slot) | StepOf(out) << 3 | u32(out.affixes[0]) << 8 | u32(job) << 16 | u32(out.taught) << 22;
+    return Command{IronMailbox::Menu::CmdPartyCurrency, a, Pack4(out.affixes + 1), Pack4(out.affixes + 5)};
 }
 
 // (read back from the game, not what was rolled)
@@ -189,7 +219,7 @@ QJsonObject CurrencyPick::resultJson() const
         if (i < asked.places().size()) o["rect"] = MenuGadgets::RectJson(asked.places()[i]);
         lines.append(o);
     }
-    return {{"item", result.item}, {"who", result.who}, {"before", result.before.json()}, {"after", result.after.json()}, {"lines", lines},
+    return {{"item", result.item}, {"who", result.who}, {"moves", result.moves}, {"before", result.before.json()}, {"after", result.after.json()}, {"lines", lines},
             {"help", AffixLines::HelpFor(affixKey, "an affix").full()}};
 }
 
@@ -246,8 +276,13 @@ QRectF CurrencyPick::paintResult(const Paint& on, const QRectF& box, bool keep) 
     const JobWords* w = WordsOf(job);
     QString head = w ? QString(w->done) : QString();
     head.replace("%who", result.who).replace("%r", AffixScreens::TierName(result.after.rarity));
+    // (what became of its moves under it, when something did)
+    const QRectF said(pic.right() + c.u(12), pic.top() - c.u(2), box.right() - pic.right() - pad, pic.height() + c.u(6));
+    const qreal headH = result.moves.isEmpty() ? said.height() : said.height() * 0.55;
     Font(p, c, 17);
-    Text(p, QRectF(pic.right() + c.u(12), pic.top(), box.right() - pic.right() - pad, pic.height()), Qt::AlignLeft | Qt::AlignVCenter, head, t.title);
+    Text(p, QRectF(said.left(), said.top(), said.width(), headH), Qt::AlignLeft | Qt::AlignVCenter, head, t.title);
+    Font(p, c, 13);
+    Text(p, QRectF(said.left(), said.top() + headH, said.width(), said.height() - headH), Qt::AlignLeft | Qt::AlignVCenter, result.moves, t.text);
 
     const QRectF ok(box.right() - pad - c.u(140), box.bottom() - c.u(62), c.u(140), c.u(46));
     const qreal top = box.top() + c.u(66), bottom = ok.top() - c.u(10);
