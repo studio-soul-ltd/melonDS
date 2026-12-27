@@ -98,7 +98,7 @@ BagShapes::Places::Places(const UiPage& page, int all, int most, int under) : Fr
         plate.translate(0, -raised);
         box.translate(0, 10 - raised);
         pockets = GroupTop - top - (plate.y() - Gap - top - GroupHigh) / 2;
-        if (under > 0) under -= 14;
+        if (under > 0) under = std::max(under - 14, page.finger());   // (what stands there is felt by a finger too)
         const int room = box.y() - Gap - top - under;
         rows = std::clamp((room - RowHigh) / NearestStep + 1, 2, most);
         step = std::min(step, (room - RowHigh) / (rows - 1) / 2 * 2);
