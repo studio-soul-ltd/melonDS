@@ -1,7 +1,8 @@
 /*
     Duotone: a Pokemon's stats with its affixes' lasting changes in (GPL-3.0, same as melonDS): the
     Swift's Speed, the Stout's defenses. The game stores a stat without them and the battle engine
-    adds them, so a screen that shows a stat asks here. The rule is the engine's (duo_affix_stats).
+    adds them, so a screen that shows a stat asks here. The rule is the engine's (duo_mon_affix_stats),
+    at the affixes' own grades and with the Pokemon's EVs counted: the player's own Pokemon.
 */
 #ifndef AFFIXSTATS_H
 #define AFFIXSTATS_H
@@ -9,9 +10,9 @@
 #include <QJsonArray>
 #include <QString>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
-#include <vector>
 
 #include "AffixScreens.h"
 #include "duo_engine.h"
@@ -22,15 +23,12 @@ struct AffixStats
     std::array<uint16_t, 6> stored{}, shown{};   // the game's own numbers; as the battle uses them
     std::array<uint8_t, 6> by{};                 // the affix that changes each (0 none)
 
-    // `stats`: the game's six. No affixes given (or affixes off): shown = stored.
-    template <class Stat>
-    static AffixStats Of(const std::vector<int>& prefixes, const std::vector<int>& suffixes, const Stat (&stats)[6])
+    static AffixStats Of(const DuoMon& mon)
     {
         AffixStats a;
-        for (int k = 0; k < 6; k++) a.stored[k] = a.shown[k] = uint16_t(stats[k]);
-        std::vector<uint8_t> ids(prefixes.begin(), prefixes.end());
-        ids.insert(ids.end(), suffixes.begin(), suffixes.end());
-        duo_affix_stats(ids.data(), ids.size(), a.stored.data(), a.shown.data(), a.by.data());
+        std::copy(mon.stats, mon.stats + 6, a.stored.begin());
+        a.shown = a.stored;
+        duo_mon_affix_stats(&mon, 1, a.shown.data(), a.by.data());
         return a;
     }
 

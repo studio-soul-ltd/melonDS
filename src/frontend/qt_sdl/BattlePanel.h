@@ -48,6 +48,7 @@
 #include <QPainterPath>
 #include <QRect>
 #include <QStringList>
+#include "AffixLines.h"
 #include "BiancaLesson.h"
 #include "LevelUpCard.h"
 #include "BattleDraw.h"
@@ -163,6 +164,7 @@ private:
         QPainterPath shapes[6], backS, shiftS, megaS;
         QPoint off;
         std::vector<std::tuple<QRectF, int, bool>> hp;
+        std::vector<QRectF> affixPlaces;
         bool popupBig = false, upright = false, sliding = false, fading = false;
         QRectF popup;
         qreal msgA = 0, btnA = 1;
@@ -383,7 +385,7 @@ private:
     void applyEngine(melonDS::NDS* nds, State& s);
     // Engine 9: rarities and shown affixes (IronEngine::AffixJson, read every few frames): the
     // tier word on the HP boxes and in the send-out messages ("A wild Gifted Lillipup appeared!")
-    struct AffixInfo { int rarity = 0; melonDS::u16 species = 0; QString nickname; QStringList affixes; };
+    struct AffixInfo { int rarity = 0; melonDS::u16 species = 0; QString nickname; std::vector<AffixLines::Line> affixes; };
     std::map<int, AffixInfo> affixInfo;
     std::string affixJson;
     int affixRefresh = 0;
@@ -400,6 +402,10 @@ private:
     std::vector<std::tuple<QRectF, int, bool>> hpBoxRects;   // window pixels, battle ID, ours
     int affixPopup = -1;                 // the battle ID whose pop-up shows (-1 none)
     bool affixPopupOurs = false;
+    void openAffixPopup(int id);         // -1: closes it
+    // the numbers of the affixes in it (AffixLines.h): only of a player's own (the engine gives no others)
+    AffixLines::Asked affixAsked;        // (its places: window pixels; none for one with no numbers to see)
+    bool affixNumbers(int affix) const;
     // on a phone, a pop-up too tall for the room above the HP boxes is a card in the middle of the
     // window (controls hidden; any tap closes it); its rect in window pixels
     bool affixPopupBig = false;

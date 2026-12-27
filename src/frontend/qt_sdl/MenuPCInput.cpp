@@ -15,6 +15,7 @@ int MenuPC::hitAt(QPointF pt) const
 void MenuPC::press(MenuHost& host, QPointF at)
 {
     if (const ShownList l = windows.list(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
+    if (windows.hold(at)) host.redraw();
     pressOn = true;
     dragAt = at;
     pressMs = clock.elapsed();
@@ -44,6 +45,7 @@ void MenuPC::drag(MenuHost& host, QPointF from, QPointF to)
 void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
 {
     pressOn = false;
+    if (windows.letGo(false)) { host.redraw(); return; }
     if (const ShownList l = windows.list(); l.scroll && l.scroll->lift(to)) { host.redraw(); return; }   // (a scroll of a list: no tap)
     padShown = false;
     if (offAt >= 0 || comingIn()) { dragging = false; return; }
@@ -86,6 +88,16 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
     else if (a == HitOptions) openOptions(false);
     else if (a == HitIsle) showIsland();
     else if (a == HitClose) back(host);
+    host.redraw();
+}
+
+void MenuPC::lost(MenuHost& host)
+{
+    pressOn = false;
+    if (dragging) held = -1;   // (the Pokemon dragged goes back)
+    dragging = false;
+    windows.letGo(true);
+    island.lost();
     host.redraw();
 }
 

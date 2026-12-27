@@ -55,6 +55,7 @@ QRectF MenuPC::DialogIn(const Canvas& c, const QRectF& page)
 void MenuPC::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
     Db().load(host.dataDir());
+    affixKeyNow = host.affixKey();
     const Theme& t = host.theme();
     const Layout L = layout(c);
     const qint64 now = clock.elapsed();

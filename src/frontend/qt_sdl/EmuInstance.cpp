@@ -47,6 +47,7 @@
 #include "DSi_I2C.h"
 #include "FreeBIOS.h"
 #include "main.h"
+#include "UiLook.h"
 #include "IronEngine.h"   // Duotone: Forget (a deleted NDS's Battle link)
 
 using std::make_unique;
@@ -1957,6 +1958,7 @@ bool EmuInstance::loadROM(QStringList filepath, bool reset, QString& errorstr)
     baseROMDir = basepath;
     baseROMName = romname;
     baseAssetName = romname.substr(0, romname.rfind('.'));
+    UiLook::SetGame(filepath.at(0));   // Duotone: where the new look's parts are, should a screen want them
 
     u32 savelen = 0;
     std::unique_ptr<u8[]> savedata = nullptr;

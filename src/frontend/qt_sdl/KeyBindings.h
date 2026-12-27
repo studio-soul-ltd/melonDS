@@ -63,7 +63,7 @@ enum
     HK_StatTraining,
     HK_DuotoneMenu,
     HK_DebugReport,
-    HK_AffixNumbers,    // held: the affixes' grades and numbers show (nothing reads it yet: 0.3.0's affix screens)
+    HK_AffixNumbers,    // held: the affixes' grades and numbers show (AffixLines.h)
     HK_MAX
 };
 
@@ -242,6 +242,7 @@ struct Hint
     QString name;                              // empty: nothing is on it
     std::vector<const char*> pictures;         // PadPictureNames; none for a key
     PadStyle style = PadStyle::Xbox;
+    int code = None;                           // ... on that device
 };
 Hint HintFor(const Bindings& b, const PadFacts& pad, bool padInUse, int action);
 

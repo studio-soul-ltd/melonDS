@@ -12,6 +12,7 @@
 #include <QStringList>
 #include <array>
 
+#include "AffixLines.h"
 #include "MonUse.h"
 
 class CurrencyPick : public MonUse
@@ -31,7 +32,11 @@ public:
     // its rarity, its affixes in a line or two, or why it can't
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
-    QRectF paintResult(const Paint& on, const QRectF& box) const override;
+    QRectF resultBox(const MenuStyle::Canvas& c, const QRectF& usual, const QRectF& page) const override;
+    QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
+    void setAffixKey(const AffixLines::Key& k) override { affixKey = k; asked.setHeld(k.held); }
+    bool pressResult(QPointF at) override { return asked.press(at, AffixLines::NowMs()); }
+    void releaseResult(bool lost) override { asked.release(lost, AffixLines::NowMs()); }
     QJsonObject monJson(int slot) const override;
     QJsonObject resultJson() const override;
 
@@ -40,11 +45,15 @@ private:
     struct Affixed
     {
         int rarity = 0;            // 0 plain ... 4 Legendary
-        QStringList names, texts;  // its affixes (prefixes first) and what each does
+        std::vector<AffixLines::Line> affixes;   // prefixes first
+        QStringList names() const;               // ... without their grades
         QJsonObject json() const;
     };
     // What a use did, for the result card
     struct Result { int item = 0; QString who; Affixed before, after; };
+    // What became of an affix, from one side of the result card to the other
+    enum class Change { None, Grade, Whole };   // Grade: the same one, stronger or weaker
+    static Change Changed(const AffixLines::Line& line, const Affixed& other);
 
     static Affixed Of(const DuoMon& m);
     const Affixed& mon(int slot) const;
@@ -53,11 +62,14 @@ private:
     int job = 0;                          // DUO_CURRENCY_* (0 = not a currency item)
     bool affixesOff = false;
     std::optional<Luck> luck;             // none: the save block isn't found (yet)
-    std::vector<melonDS::u8> asked;       // the party's records as the verdicts were made from them
+    std::vector<melonDS::u8> askedFor;    // the party's records as the verdicts were made from them
     int askedItem = 0;
     melonDS::u8 verdicts[6] = {};         // DUO_CURRENCY_ABLE or why not, a slot each
     std::array<Affixed, 6> affixed;
     Result result;
+    AffixLines::Key affixKey;
+    mutable AffixLines::Asked asked;      // an affix of the result card's NOW side
+    mutable std::vector<bool> cut;        // ... whose words, plain or in numbers, don't fit its row (tests)
 };
 
 #endif

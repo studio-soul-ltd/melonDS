@@ -37,6 +37,7 @@
 #include <QPainterPath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QColor>
@@ -46,10 +47,14 @@
 #include <QString>
 
 #include "types.h"
+#include "AffixLines.h"
 #include "IRONMENU_reader.h"
 #include "MenuPad.h"
 
 namespace melonDS { class NDS; }
+class Menu;
+namespace KeyBindings { struct Hint; }
+class AppShellHost;
 class RouteDex;
 class PocketKeeper;
 class CartLease;
@@ -258,6 +263,10 @@ public:
     virtual bool phone() const = 0;
     virtual const std::string& dataDir() const = 0;   // <ROM dir> (build/): icons/, item_icons/, battle_data.tsv
     virtual void redraw() = 0;   // something the screen shows changed
+    // the shell the menus are in (AppScreen.h): the keyboard that slides up. None before AppShell has said so
+    virtual AppShellHost* shell() { return nullptr; }
+    virtual bool isUp(const Menu& page) const { (void)page; return false; }   // this page shows now, no other over it (UiKeySheet::open's `still`)
+    KeyBindings::Hint controlHint(int action);   // what to press for an action: the shell's answer
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
     // write bytes into the DS's RAM (queued; the emulator thread writes them before the next
@@ -332,6 +341,8 @@ public:
         bool operator!=(const SaveLights& o) const { return !(*this == o); }
     };
     virtual SaveLights saveLights() const { return {}; }
+    // The affixes' grades and numbers: is their key held now, and which one is it (AffixLines.h)
+    virtual const AffixLines::Key& affixKey() const = 0;
     // One of our own pages OVER the screen that is up (the Town Map over the Bag, the route
     // Pokedex over the Town Map): it gets every button and touch; when it closes (its
     // host.close()) the screen under it shows again as it was. The game notices nothing: a
@@ -576,6 +587,9 @@ public:
     bool phone() const override;
     const std::string& dataDir() const override { return romDir; }
     void redraw() override { ver++; }
+    AppShellHost* shell() override { return inShell; }
+    bool isUp(const Menu& page) const override { return shown() && screen == &page; }
+    void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
     RouteDex* routeDex() override { return dex; }
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
@@ -604,6 +618,9 @@ public:
     // AppShell tells us (each frame): the game's save lights (IronObjects::save)
     void setSaveLights(const SaveLights& s) { if (s != saveLightsNow) { saveLightsNow = s; ver++; } }
     SaveLights saveLights() const override { return saveLightsNow; }
+    // AppShell tells us when it changes: the affix numbers' key (AppShellHost::affixKey)
+    void setAffixKey(const AffixLines::Key& k) { if (k != affixKeyNow) { affixKeyNow = k; ver++; } }
+    const AffixLines::Key& affixKey() const override { return affixKeyNow; }
     // AppShell tells us (each frame): the game's level cap (IronCoop::gameLevelCap), for every read()
     void setLevelCap(int cap) { levelCapNow = cap; }
     bool openOver(melonDS::u16 id) override;
@@ -698,6 +715,7 @@ private:
     // pages opened over the screen (openOver): the screens under the one shown, the lowest first
     std::vector<std::pair<Menu*, melonDS::u16>> under;
     void closeOver();
+    AppShellHost* inShell = nullptr;
     RouteDex* dex = nullptr;
     PocketKeeper* keeper = nullptr;
     CartLease* cart = nullptr;
@@ -724,7 +742,8 @@ private:
     // the pad: held directions repeat (18 frames, then every 5) when nothing paces them
     MenuPadRepeat padRepeat;          // the buttons of each frame as a MenuPad
     // touch
-    bool pressOn = false;
+    Menu* pressed = nullptr;   // the screen the finger went down on
+    void dropTouch() { if (Menu* on = std::exchange(pressed, nullptr)) on->lost(*this); }   // (another page came, or its own went)
     QPointF pressAt;
     std::string fontDir, romDir;
     int answersSent = 0, refusals = 0;
@@ -737,6 +756,7 @@ private:
     PocketSaveNote pocketNote;
     SaveLights saveLightsNow;
     int levelCapNow = 0;
+    AffixLines::Key affixKeyNow;
     bool cgearOffer = false;             // the C-Gear's page may stand in for the touch screen now
     std::atomic<int> tapX{0}, tapY{0}, tapFrames{0};
 };

@@ -712,9 +712,14 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     for (const QRectF& r : inkRects) ink.append(rect(r));
     e["text_rects"] = ink;
     QJsonArray cards, cardsInk;   // the Affixes tab's cards as last painted: window units (as card_rect) / text_rects' frame
-    for (const QRectF& r : affixCardRects) cards.append(rect(r));
+    for (const QRectF& r : asked.places()) cards.append(rect(r));
     for (const QRectF& r : affixCardsInk) cardsInk.append(rect(r));
     e["affix_cards"] = cards;
+    QJsonArray shown;   // ... what each says now (AffixLines.h)
+    const std::vector<AffixLines::Line>& lines = affixLines.of(summary.mon.record);
+    for (size_t i = 0; i < lines.size(); i++) shown.append(AffixLines::Json(lines[i].shown(asked.numbers(int(i)))));
+    e["affix_lines"] = shown;
+    e["affix_help"] = AffixLines::HelpFor(affixKey, "an affix").full();
     e["affix_cards_ink"] = cardsInk;
     s["extras"] = e;
 }

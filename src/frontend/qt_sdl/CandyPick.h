@@ -26,7 +26,7 @@ public:
     void used(int slot) override;
     void paintOnCard(const Paint& on, const QRectF& card, int slot) const override;
     void paintTarget(const Paint& on, const QRectF& r, int slot, const QString& who) const override;
-    QRectF paintResult(const Paint& on, const QRectF& box) const override;
+    QRectF paintResult(const Paint& on, const QRectF& box, bool keep) const override;
     QJsonObject monJson(int slot) const override;
     QJsonObject resultJson() const override;
 

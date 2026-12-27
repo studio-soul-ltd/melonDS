@@ -143,15 +143,17 @@ void BattlePanel::paint(QPainter& p, const AppView& v)
 }
 
 // A press, after everything drawn over the battle had its turn (the round button and its menu,
-// the quick bar, D3 / D4 / D10): the phone's affix card, the Bag / Pokemon panel, an HP box's
+// the quick bar, D3 / D4 / D10): the Bag / Pokemon panel, the affix card, an HP box's
 // pop-up, a sprite's credits, then the battle's own taps. true = taken (drag / release come here).
 bool BattlePanel::press(QPoint at)
 {
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle) return false;   // (the intro's message: a tap anywhere moves it on, tapAnywhere)
-    if (affixPopup >= 0 && affixPopupBig) { affixPopup = -1; host.redraw(); return true; }   // the phone's middle card: any tap closes it
     if (driveHidden) return true;   // the game's screen is being driven: wait
-    if (sideUp()) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it
+    if (sideUp()) return pressSidePanel(x, y);   // the Bag / Pokemon panel: its parts; any other tap closes it (the affix card isn't drawn then)
+    // an affix of ours: its numbers while held, a tap keeps them
+    if (affixAsked.press(at, AffixLines::NowMs())) { host.redraw(); return true; }
+    if (affixPopup >= 0 && affixPopupBig) { openAffixPopup(-1); host.redraw(); return true; }   // the phone's middle card: any tap closes it
     // Engine 9: a tap on an HP box with a rarity opens / closes its affix pop-up, except while a
     // target is chosen by tapping the glowing HP boxes: then the box is the target (2026-12-01: a
     // Trained foe's box opened the pop-up and the move never went, so the battle waited for ever)
@@ -177,9 +179,10 @@ void BattlePanel::drag(QPoint at)
 
 // Lifted: a held sprite's credits go; a move pill lifted before its details showed is picked
 // (a lost finger is at (-1, -1): on no button)
-void BattlePanel::release(QPoint at, bool)
+void BattlePanel::release(QPoint at, bool lost)
 {
     if (spriteHold.on) { spriteHold = SpriteHold(); host.redraw(); return; }
+    if (affixAsked.release(lost, AffixLines::NowMs())) { host.redraw(); return; }
     const int x = at.x(), y = at.y();
     if (!host.game().inBattle || movePress < 0) return;
     holdTick();   // (held long enough by now: its details, never picked)
@@ -200,6 +203,7 @@ bool BattlePanel::wantsPoint(QPoint at) const
     if (!host.game().inBattle) return false;
     if (sideUp() || driveHidden) return true;   // the Bag / Pokemon panel takes every touch
     if (hitFF(x, y)) return true;   // >> (also while a message is up)
+    if (affixAsked.at(at) >= 0) return true;
     for (const auto& [r, id, ours] : hpBoxRects)   // Engine 9: an HP box with a rarity (its affix pop-up)
         if (r.contains(x, y) && affixInfo.count(id) && affixInfo.at(id).rarity > 0) return true;
     if (state.mode == Hidden || overlayVisible || faintShown || state.subMenu) return false;
@@ -272,7 +276,7 @@ void BattlePanel::saveHits()
     for (int i = 0; i < 6; i++) { k.buttons[i] = buttonRects[i]; k.shapes[i] = buttonShapes[i]; }
     k.back = backRect; k.shift = shiftRect; k.mega = megaRect;
     k.backS = backShape; k.shiftS = shiftShape; k.megaS = megaShape;
-    k.off = battleOff; k.hp = hpBoxRects;
+    k.off = battleOff; k.hp = hpBoxRects; k.affixPlaces = affixAsked.places();
     k.popupBig = affixPopupBig; k.popup = affixPopupRect; k.upright = battleUpright;
     k.sliding = sideSliding; k.fading = msgFading; k.msgA = msgAlpha; k.btnA = btnAlpha;
     k.parts = drawnParts;
@@ -289,7 +293,7 @@ void BattlePanel::restoreHits()
     for (int i = 0; i < 6; i++) { buttonRects[i] = k.buttons[i]; buttonShapes[i] = k.shapes[i]; }
     backRect = k.back; shiftRect = k.shift; megaRect = k.mega;
     backShape = k.backS; shiftShape = k.shiftS; megaShape = k.megaS;
-    battleOff = k.off; hpBoxRects = k.hp;
+    battleOff = k.off; hpBoxRects = k.hp; affixAsked.setPlaces(k.affixPlaces);
     affixPopupBig = k.popupBig; affixPopupRect = k.popup; battleUpright = k.upright;
     sideSliding = k.sliding; msgFading = k.fading; msgAlpha = k.msgA; btnAlpha = k.btnA;
 }

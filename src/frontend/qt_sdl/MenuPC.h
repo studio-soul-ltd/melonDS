@@ -167,6 +167,7 @@ public:
     void renameBox(int box, const QString& name) override;
     void setWallpaper(int box, int wallpaper) override;
     void say(const QString& m) override { message = m; }
+    const AffixLines::Key& affixKey() const override { return affixKeyNow; }
     void openWindow(Win w) override;
     bool canOpen(Win w) const override { return w != Win::Release || actionEnabled(ActRelease); }
     QString toPartyLabel() const override { return game.mode == ModeBattleBox ? "To Battle Box" : "To party"; }
@@ -260,6 +261,7 @@ public:
     void press(MenuHost& host, QPointF at) override;
     void drag(MenuHost& host, QPointF from, QPointF to) override;
     void lift(MenuHost& host, QPointF from, QPointF to) override;
+    void lost(MenuHost& host) override;
     void wheel(MenuHost& host, int notches) override;
     bool typing() const override { return windows.typing(); }   // Search's name, a box's new name
     bool key(MenuHost& host, int qtKey, const QString& text) override;
@@ -295,6 +297,7 @@ private:
     bool dirty = true, redrawWanted = false;
     int refresh = 0;
     int selected = -1, held = -1, focus = HitCell;
+    AffixLines::Key affixKeyNow;    // the host's, as at the last painting
     int lastGiven = 0;              // the item last given (the swap question's, WhyPcHolding)
     PcFilters filters;              // Search's (MenuPCFilters.h)
     // the windows (MenuPCWindows.h, MenuPCResults.h; their numbers: numbered()) and the one open
