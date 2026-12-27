@@ -60,7 +60,8 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
     const bool filters = !v.filters.row.empty(), types = !v.filters.types.empty();
     auto place = [&](size_t i) { return FilterLook::RowAt(filters, int(i)); };
     auto drawTips = [&] {
-        if (!tips.empty()) page.piece(Tips, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); });
+        const QRect at = TipsAt(art, "Bag");
+        if (!tips.empty()) page.piece(at, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, at); });
     };
 
     if (v.ask)
@@ -80,7 +81,7 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
             DrawBox(ui, rosa, v);
             Dim(ui);
         });
-        if (v.picked >= 0 && v.picked < int(v.rows.size()))
+        if (!types && v.picked >= 0 && v.picked < int(v.rows.size()))   // (the types stand where the list is)
         {
             PictureKey one("bag.row");
             const BagRow& row = v.rows[v.picked];

@@ -164,7 +164,8 @@ void ShopLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, co
         if (!types) MoneyPlate(ui, Plate, v.money);
     });
     p.restore();
-    if (!tips.empty()) page.piece(Tips, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); });
+    const QRect beside = TipsAt(art, v.title);
+    if (!tips.empty()) page.piece(beside, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, beside); });
 
     if (v.ask)
     {

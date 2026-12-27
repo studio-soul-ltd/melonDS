@@ -409,6 +409,13 @@ void filters()
     f.clear();
     check(!f.any(), "all off");
 
+    for (const FilterToggle& t : pressed(moves, ToTypes).view(Names, false).types)
+        if (t.types == std::vector<int>{17}) check(t.words == "FAIRY", "Fairy has its name, though the game has none for it");
+    const BagView asks = filtered(tms(), ToTypes);
+    BagView other = asks;
+    other.picked = asks.picked == 0 ? 1 : 0;
+    check(changed(paint(asks).picture, paint(other).picture).isNull(), "while the types are asked for no row of the list shows");
+
     // the types, by the buttons
     f = pressed(moves, ToTypes);
     check(f.asksTypes(), "A on TYPE asks for the types");

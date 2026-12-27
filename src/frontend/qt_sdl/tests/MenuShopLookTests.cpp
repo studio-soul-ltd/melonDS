@@ -257,6 +257,18 @@ void taps()
     }
 }
 
+// The prompts beside the title: where the Bag has them, or further on after a long one
+void prompted()
+{
+    for (const ShopView& v : {mart(), dealer(), sell()})
+    {
+        const QRect at = BagShapes::TipsAt(art(), v.title);
+        check(at.x() >= 76 + UiText::Width(art(), v.title, UiType::Note) + 18, v.title.toStdString() + ": its prompts stand clear of it");
+        check(at.x() + at.width() == BagShapes::Tips.x() + BagShapes::Tips.width() && at.x() >= BagShapes::Tips.x(), v.title.toStdString() + ": and end where they did");
+    }
+    if (art().whole()) check(BagShapes::TipsAt(art(), "Poké Mart") == BagShapes::Tips, "a short title leaves them in the approved place");
+}
+
 // The counter is the map itself
 void window()
 {
@@ -392,6 +404,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    prompted();
     window();
     kept();
     facts();
