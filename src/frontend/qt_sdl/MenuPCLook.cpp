@@ -4,6 +4,7 @@
 #include "MenuPCLook.h"
 
 #include "UiCentred.h"
+#include "UiWindows.h"
 
 #include <algorithm>
 #include <iterator>
@@ -37,12 +38,9 @@ namespace PcLook
 namespace
 {
 using namespace PcColours;
+using UiWhole::At, UiWhole::Dot, UiWhole::P;
 
-// ---- where things are: the approved picture's numbers, the game's pixels, 4 wide -------------------
-constexpr int Dot = 4;
-constexpr int P(int at) { return 40 + at * Dot; }
-constexpr QRect At(int x, int y, int w, int h) { return QRect(P(x), P(y), w * Dot, h * Dot); }
-
+// ---- where things are: the approved picture's numbers ----------------------------------------------
 constexpr int BoxX = 121;
 constexpr QRect Tips(600, 32, 1268, UiPrompts::High), TypeSign(0, 2, 32, 12);
 constexpr QRect Count = At(121, 185, 158, 15);   // (a phone has its words in the foot)

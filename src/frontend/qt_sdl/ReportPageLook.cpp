@@ -1,4 +1,5 @@
 #include "ReportPageLook.h"
+#include "UiWindows.h"
 
 #include <algorithm>
 
@@ -14,36 +15,19 @@ constexpr UiInk Words = {0xFFFBFBFB, 0xFF717171}, Typed = {0xFF484848, 0xFFD0D0D
 
 namespace ReportLook
 {
+using namespace UiSmall;
 namespace
 {
 // ---- where things are: the approved picture's numbers --------------------------------------------
-// The page is laid out in the game's pixels, 4 wide, from its corner inside the frame
-constexpr int Dot = 4;
-constexpr int X(int at) { return 160 + at * Dot; }
-constexpr int Y(int at) { return 124 + at * Dot; }
-constexpr QRect At(int x, int y, int w, int h) { return QRect(X(x), Y(y), w * Dot, h * Dot); }
-
-constexpr QRect Window(154, 118, 1612, 844), Title = At(0, 0, 400, 24), Foot = At(0, 184, 400, 24);
 constexpr QRect Field = At(6, 66, 388, 52), Holds = At(6, 121, 388, 60), Row = At(119, 110, 162, 12);
-constexpr QRect Close(1558, 870, 84, 84), Back(1654, 870, 84, 84), Tips(800, 138, 924, UiPrompts::High);
+constexpr QRect Tips(800, 138, 924, UiPrompts::High);
 constexpr int FieldLeft = X(12), FieldTop = Y(69), FieldStep = 15 * Dot, FieldWide = 376 * Dot;
-// The pieces: the bar at the top, what is under it, the bar at the foot
-constexpr QRect Top(154, 118, 1612, 102), Middle(154, 220, 1612, 636), Bottom(154, 856, 1612, 106);
 
 const char* const What = "The report holds what the game was doing (its memory, with your\ntrainer's name and team), the app's last steps and your "
                          "device's type\n(model, system, memory). Nothing else about you.";
 const char* const Where = "SEND uploads this report to the Duotone developer.";
 
 QRect lineAt(int x, int y, UiType type) { return QRect(X(x), Y(y), X(394) - X(x), UiText::High(type)); }
-
-void drawFrame(UiPainter& ui)
-{
-    ui.window(Window, UiGround::Flat(UiColours::Well), UiColours::RowOf(UiState::Plain).line);
-    ui.at(Dot).titleBar(Title);
-    ui.at(Dot).promptBar(Foot);
-}
-
-QRect buttonAt(int i, int count) { return At(202 - 67 * count + 134 * i, 186, 130, 20); }
 
 void drawField(UiPainter& ui, const View& v)
 {
@@ -214,11 +198,11 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
                 for (int x = r.left() - r.left() % Cross - Cross; x <= r.right(); x += Cross) ui.part(QPoint(x, y), Dot, "ground.crosses");
         });
     window.piece(Top, PictureKey("report.top") << v.title, [&](UiPainter& ui) {
-        drawFrame(ui);
+        Frame(ui);
         ui.text(QRect(X(10), Y(3), Tips.x() - X(10), UiText::High(UiType::Large)), v.title, ReportColours::Words, UiType::Large);
     });
     window.piece(Middle, middleKey(v), [&](UiPainter& ui) {
-        drawFrame(ui);
+        Frame(ui);
         ui.text(lineAt(8, 29, UiType::Large), v.what, ReportColours::Words, UiType::Large);
         if (v.kind == View::Kind::Asking) drawAsking(ui, v);
         else if (v.kind == View::Kind::Sending) drawSending(ui, v);
@@ -229,18 +213,17 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
     foot << v.lit;
     for (const View::Button& b : v.buttons) foot << b.words;
     window.piece(Bottom, foot, [&](UiPainter& ui) {
-        drawFrame(ui);
-        for (int i = 0; i < count; i++) ui.at(Dot).tab(buttonAt(i, count), v.buttons[i].words, i == v.lit);
+        Frame(ui);
+        for (int i = 0; i < count; i++) ui.at(Dot).tab(ButtonAt(i, count), v.buttons[i].words, i == v.lit);
         if (!count) return;
-        ui.part(Close.topLeft() + QPoint(10, 10), Dot, "sign.close");
-        ui.part(Back.topLeft() + QPoint(10, 10), Dot, "sign.back");
+        Signs(ui);
     });
-    for (int i = 0; i < count; i++) window.touch("report." + v.buttons[i].target, buttonAt(i, count));
+    for (int i = 0; i < count; i++) window.touch("report." + v.buttons[i].target, ButtonAt(i, count));
     if (count)
     {
         window.touch("report.cross", Close);
         window.touch("report.arrow", Back);
     }
-    if (!tips.empty()) window.piece(Tips, PictureKey("report.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
+    if (!tips.empty()) window.piece(Tips, PictureKey("report.tips") << tips.key(), [&](UiPainter& ui) { Frame(ui); tips.draw(ui, Tips, UiPainter::Right); });
 }
 }

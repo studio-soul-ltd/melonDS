@@ -5,6 +5,7 @@
 #include <tuple>
 
 #include "UiLower.h"
+#include "UiWindows.h"
 
 // What only this page has
 namespace CreditsColours
@@ -17,17 +18,11 @@ constexpr QRgb Lens = 0xFFB2B2B2, LensSoft = 0xFF8A8A8A, Caret = 0xFFFBFBFB;
 namespace CreditsLook
 {
 using UiLower::Body, UiLower::Less;
+using namespace UiWhole;
 namespace
 {
 // ---- where things are: the approved picture's numbers --------------------------------------------
-// The page is laid out in the game's pixels, 4 wide, from its corner inside the frame
-constexpr int Dot = 4;
-constexpr int P(int at) { return 40 + at * Dot; }
-constexpr QRect At(int x, int y, int w, int h) { return QRect(P(x), P(y), w * Dot, h * Dot); }
-
-constexpr QRect Window(34, 34, 1852, 1012), Title = At(0, 0, 460, 24), Foot = At(0, 226, 460, 24);
-constexpr QRect Field = At(2, 25, 178, 22), Clear = At(158, 25, 22, 22), Panel = At(183, 25, 276, 200), Help = At(2, 193, 456, 31);
-constexpr QRect Close(1674, 950, 84, 84), Back(1770, 950, 84, 84);
+constexpr QRect Title = At(0, 0, 460, 24), Field = At(2, 25, 178, 22), Clear = At(158, 25, 22, 22), Panel = At(183, 25, 276, 200), Help = At(2, 193, 456, 31);
 constexpr QRect Tips(72, 987, 1580, UiPrompts::High);
 constexpr int ColumnTop = P(28), ColumnLeft = P(190), ColumnWide = 254 * Dot;
 constexpr QRect ColumnClip = At(188, 29, 265, 192), Bar(1852, P(29), 16, 192 * Dot);

@@ -3,8 +3,7 @@
     Xtransceiver and the Medal Box. Duotone docs/UI_LOOK_BUILD.md; the approved pictures: the mock-ups'
     groupC/gad2-*.
 
-    A page is laid out in the game's pixels, 4 wide: 460 x 250 of them inside the window, the last 24 rows
-    the black bar with the prompts, the cross and the arrow.
+    A page stands in UiWhole's window: on its foot the prompts, the cross and the arrow.
 */
 #ifndef MENUGADGETSLOOK_H
 #define MENUGADGETSLOOK_H
@@ -12,15 +11,12 @@
 #include "UiLower.h"
 #include "UiPage.h"
 #include "UiPrompts.h"
+#include "UiWindows.h"
 
 namespace GadgetsLook
 {
-constexpr int Dot = 4;
-constexpr int P(int at) { return 40 + at * Dot; }
-constexpr QRect At(int x, int y, int w, int h) { return QRect(P(x), P(y), w * Dot, h * Dot); }
-
-constexpr QRect Window(34, 34, 1852, 1012), Page = At(0, 0, 460, 226), Foot = At(0, 226, 460, 24);
-constexpr QRect Close(1674, 950, 84, 84), Back(1770, 950, 84, 84);
+using namespace UiWhole;
+constexpr QRect Page = At(0, 0, 460, 226);
 
 // The window with its ring and the black bar at its foot, the signs on it; `close`: the cross too
 // high: the page's rows (UiPage::high)

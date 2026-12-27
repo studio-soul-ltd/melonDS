@@ -1,6 +1,7 @@
 #include "AccountPageLook.h"
 #include "AccountSign.h"
 #include "UiCentred.h"
+#include "UiWindows.h"
 
 #include <algorithm>
 #include <utility>
@@ -20,18 +21,11 @@ constexpr Bullet On = {0xFF202028, 0xFF51B29A, 0xFF386151}, OnPicked = {0xFF1051
 
 namespace AccountLook
 {
+using namespace UiSmall;
 namespace
 {
-// ---- where things are: the approved picture's numbers, the game's pixels from the corner inside the frame ----
-constexpr int Dot = 4;
-constexpr int X(int at) { return 160 + at * Dot; }
-constexpr int Y(int at) { return 124 + at * Dot; }
-constexpr QRect At(int x, int y, int w, int h) { return QRect(X(x), Y(y), w * Dot, h * Dot); }
-
-constexpr QRect Window(154, 118, 1612, 844), Title = At(0, 0, 400, 24), Foot = At(0, 184, 400, 24);
-constexpr QRect Close(1558, 870, 84, 84), Back(1654, 870, 84, 84), Tips(700, 138, 1024, UiPrompts::High);
-// The pieces: the bar at the top, what is under it, the bar at the foot
-constexpr QRect Top(154, 118, 1612, 102), Middle(154, 220, 1612, 636), Bottom(154, 856, 1612, 106);
+// ---- where things are: the approved picture's numbers ----
+constexpr QRect Tips(700, 138, 1024, UiPrompts::High);
 
 constexpr UiType Digit = {UiType::Large.face, 8}, Letter = {UiType::Large.face, 7};
 constexpr UiInk Dim = UiInks::Row(UiState::Locked);
@@ -91,7 +85,6 @@ std::vector<std::pair<Button, QRect>> papersOf(Page page)
     return {};
 }
 
-QRect buttonAt(int i, int count) { return At(202 - 67 * count + 134 * i, 186, 130, 20); }
 QRect rowAt(int i, int top = 72) { return At(6, top + 24 * i, 388, 21); }
 int rowsTop(Page page) { return page == Page::Gifts ? 32 : 72; }
 QRect placeAt(int i) { return At(150 + 52 * i, 96, 48, 52); }
@@ -339,13 +332,6 @@ void drawFailed(UiPainter& ui)
     centred(ui, {"Check your internet connection and try again.", "You can keep playing without it."}, 92, 14);
 }
 
-void drawFrame(UiPainter& ui)
-{
-    ui.window(Window, UiGround::Flat(UiColours::Well), UiColours::RowOf(UiState::Plain).line);
-    ui.at(Dot).titleBar(Title);
-    ui.at(Dot).promptBar(Foot);
-}
-
 void drawPage(UiPainter& ui, const View& v, const Pictures& pictures)
 {
     switch (v.page)
@@ -405,24 +391,23 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
     top << title(v.page) << v.lit;
     for (const auto& p : papers) top << p.first.name;
     window.piece(Top, top, [&](UiPainter& ui) {
-        drawFrame(ui);
+        Frame(ui);
         ui.text(QRect(X(10), Y(3), Tips.x() - X(10), UiText::High(UiType::Large)), title(v.page), AccountColours::Words, UiType::Large);
         for (const auto& [b, at] : papers) ui.at(Dot).tab(at, b.words, b.name == v.lit);
     });
-    window.piece(Middle, middleKey(v, pictures), [&](UiPainter& ui) { drawFrame(ui); drawPage(ui, v, pictures); });
+    window.piece(Middle, middleKey(v, pictures), [&](UiPainter& ui) { Frame(ui); drawPage(ui, v, pictures); });
     const int count = int(v.buttons.size());
     PictureKey foot("account.foot");
     foot << v.lit;
     for (const Button& b : v.buttons) foot << b.words << b.locked;
     window.piece(Bottom, foot, [&](UiPainter& ui) {
-        drawFrame(ui);
+        Frame(ui);
         for (int i = 0; i < count; i++)
-            if (const Button& b = v.buttons[i]; b.locked) greyTab(ui.at(Dot), buttonAt(i, count), b.words);
-            else ui.at(Dot).tab(buttonAt(i, count), b.words, b.name == v.lit);
-        ui.part(Close.topLeft() + QPoint(10, 10), Dot, "sign.close");
-        ui.part(Back.topLeft() + QPoint(10, 10), Dot, "sign.back");
+            if (const Button& b = v.buttons[i]; b.locked) greyTab(ui.at(Dot), ButtonAt(i, count), b.words);
+            else ui.at(Dot).tab(ButtonAt(i, count), b.words, b.name == v.lit);
+        Signs(ui);
     });
-    if (!tips.empty()) window.piece(Tips, PictureKey("account.tips") << tips.key(), [&](UiPainter& ui) { drawFrame(ui); tips.draw(ui, Tips, UiPainter::Right); });
+    if (!tips.empty()) window.piece(Tips, PictureKey("account.tips") << tips.key(), [&](UiPainter& ui) { Frame(ui); tips.draw(ui, Tips, UiPainter::Right); });
 
     for (const auto& [b, at] : papers) touch(b.name, at);
     for (int i = 0; i < int(v.rows.size()); i++) touch(v.rows[i].name, rowAt(i, rowsTop(v.page)));
@@ -435,7 +420,7 @@ void Paint(UiPage& page, const View& v, const Pictures& pictures, const UiPrompt
         touch("up", QRect(number.x(), number.y() - tall, number.width(), tall));
         touch("down", QRect(number.x(), number.y() + number.height(), number.width(), tall));
     }
-    for (int i = 0; i < count; i++) touch(v.buttons[i].name, buttonAt(i, count));
+    for (int i = 0; i < count; i++) touch(v.buttons[i].name, ButtonAt(i, count));
     touch("cross", Close);
     touch("arrow", Back);
 }
