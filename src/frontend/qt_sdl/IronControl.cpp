@@ -2360,7 +2360,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
 void Paused(int instance, EmuInstance* inst, NDS* nds)
 {
     // (the others count frames, or read a game that should be running: they wait for the game to go on)
-    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "report_page", "ui_look"};
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "report_page", "ui_look", "window_size"};
     Port* port = portOf(instance);
     if (!port) return;
     std::deque<std::shared_ptr<Request>> now, later;
