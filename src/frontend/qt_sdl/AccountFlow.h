@@ -21,6 +21,7 @@
 #include "AccountMail.h"
 #include "AccountPageLook.h"
 #include "AccountPieces.h"
+#include "UiFreshGuard.h"
 #include "UiPrompts.h"
 
 class AccountFlow
@@ -50,6 +51,10 @@ public:
     void mailIs(const AccountMail& mail);   // what waits now. What is open stays open
     void thankedNow(Thanked how);
 
+    // A finger, the mouse, A or Enter goes down: before the tap() or a() it becomes. A page that has just come up under
+    // it takes only a press that began later, but for the no, the ways back and what does no harm (UiFreshGuard.h)
+    void pressed();
+    void standFor(qint64 ms) { fresh.standFor(ms); }   // (tests)
     // A tap or A on what has this name (AccountPageLook.h, without "account.")
     void tap(const QString& name);
     void move(int dx, int dy);
@@ -83,6 +88,8 @@ private:
     std::vector<AccountLook::Row> rows() const;
     std::vector<AccountLook::Button> buttons() const;
     std::vector<AccountLook::Button> pressable() const;   // without those that are locked
+    void tapped(const QString& name);     // it is tapped, and that counts
+    bool atOnce(const QString& name) const;    // it counts also on a page that has just come up
     bool isThere(const QString& name) const;   // to be tapped, on this page
     void openMail(int i);              // the i-th of what waits: the gifts first
     void closeMail();
@@ -115,6 +122,7 @@ private:
     AccountLook::Page shownPage = AccountLook::Page::Checking;
     QString pick, told;                // the cursor; the row tapped last
     bool pointed = false;              // a button was used
+    UiFreshGuard fresh;                // the page, or the message's next part
 };
 
 #endif

@@ -279,6 +279,7 @@ void AccountFlow::settle()
     const Page now = page();
     if (now == shownPage) return;
     shownPage = now;
+    fresh.opened();
     part = 0;
     told.clear();
     const std::vector<Row> r = rows();
@@ -372,7 +373,25 @@ std::vector<UiPrompt> AccountFlow::prompts() const
 
 // ---- what the player does -------------------------------------------------------------------------
 
+void AccountFlow::pressed()
+{
+    settle();   // (a page that has come since the last look at the account)
+    fresh.pressed();
+}
+
+bool AccountFlow::atOnce(const QString& name) const
+{
+    // the no and the ways back; the age's own numbers; what only leads on to something to read
+    static const QStringList always{"cross", "arrow", "close", "back", "no", "cancel", "up", "down", "place.0", "place.1", "gifts", "choices"};
+    return always.contains(name) || name.startsWith("mail.") || (name == "more" && page() == Page::Gifts);
+}
+
 void AccountFlow::tap(const QString& name)
+{
+    if (fresh.counts() || atOnce(name)) tapped(name);
+}
+
+void AccountFlow::tapped(const QString& name)
 {
     if (!up) return;
     const Page now = page();
@@ -422,6 +441,7 @@ void AccountFlow::tap(const QString& name)
     else if (name == "more")
     {
         part = (part + 1) % parts();
+        if (now == Page::Message) fresh.opened();
         pick = now == Page::Gifts ? rows().front().name : buttons().front().name;
     }
     else if (name == "choices") go(Under::Choices);
@@ -445,8 +465,8 @@ void AccountFlow::tap(const QString& name)
 // Y: all there is to read about this page
 void AccountFlow::y()
 {
-    tap("privacy");
-    tap("terms");
+    tapped("privacy");
+    tapped("terms");
 }
 
 void AccountFlow::a()
@@ -461,16 +481,16 @@ void AccountFlow::b()
     if (!up) return;
     switch (page())
     {
-    case Page::Share: tap("no"); break;
-    case Page::Browser: tap("cancel"); break;
-    case Page::Once: tap("ok"); break;
-    case Page::Message: tap(isThere("seen") ? "seen" : "back"); break;
+    case Page::Share: tapped("no"); break;
+    case Page::Browser: tapped("cancel"); break;
+    case Page::Once: tapped("ok"); break;
+    case Page::Message: tapped(isThere("seen") ? "seen" : "back"); break;
     case Page::ShareOn:
     case Page::Choices:
     case Page::Gifts:
     case Page::Gift:
     case Page::Thanks:
-    case Page::Leaving: tap("back"); break;
+    case Page::Leaving: tapped("back"); break;
     default: close(); break;
     }
 }

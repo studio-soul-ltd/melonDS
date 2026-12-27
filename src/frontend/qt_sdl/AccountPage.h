@@ -67,7 +67,8 @@ public:
     void paint(QPainter& p, const AppView& v) override;
     QJsonObject state() const override;
     // tests: {"open": true / false, "trainer": "Nate", "saves": false}, {"tap": "connect"} (a tap on what has this name),
-    // {"mail": {"gifts": [...], "messages": [...]}} (AccountMail::From)
+    // {"mail": {"gifts": [...], "messages": [...]}} (AccountMail::From), {"stand_for": ms} (UiFreshGuard: as if every page
+    // had stood so long at a press; -1: real time)
     QString act(const QJsonObject& args) override;
 
 private:

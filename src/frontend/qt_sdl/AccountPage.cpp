@@ -153,7 +153,7 @@ bool AccountPage::buttons(const AppFrame& f, u32&, const AppButtons& b)
     const auto down = [&](u32 button) { return (b.pressed & button) != 0; };
     const int dx = int(down(DsButton::Right)) - int(down(DsButton::Left)), dy = int(down(DsButton::Down)) - int(down(DsButton::Up));
     if (dx || dy) flow.move(dx, dy);
-    if (down(DsButton::A)) flow.a();
+    if (down(DsButton::A)) { flow.pressed(); flow.a(); }
     else if (down(DsButton::B)) flow.b();
     else if (down(DsButton::Y)) flow.y();
     loadPictures(f);
@@ -168,6 +168,7 @@ bool AccountPage::buttons(const AppFrame& f, u32&, const AppButtons& b)
 
 bool AccountPage::press(QPoint at)
 {
+    flow.pressed();
     targets.press(at);
     host.redraw();
     return true;
@@ -195,7 +196,7 @@ bool AccountPage::key(int qtKey, const QString& text)
     else if (!typing()) return false;
     else if (digit) flow.digit(text[0].unicode() - '0');
     else if (qtKey == Qt::Key_Backspace) flow.eraseDigit();
-    else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) flow.a();
+    else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) { flow.pressed(); flow.a(); }
     else return false;
     host.redraw();
     return true;
@@ -246,7 +247,8 @@ QString AccountPage::act(const QJsonObject& args)
         close();
     }
     if (args.contains("mail")) setMail(AccountMail::From(args["mail"].toObject()));
-    if (args.contains("tap")) flow.tap(args["tap"].toString());
+    if (args.contains("stand_for")) flow.standFor(args["stand_for"].toInt());
+    if (args.contains("tap")) { flow.pressed(); flow.tap(args["tap"].toString()); }
     host.redraw();
     return {};
 }

@@ -192,6 +192,7 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
         return {};
     }
     if (w == "close") { close(host); return {}; }
+    if (w == "stand_for") { windows.standFor(a["ms"].toInt(-1)); return {}; }   // (UiFreshGuard: as if a window had stood so long; -1: real time)
     // the island's camera as a drag / the wheel would ({"pan": [dx, dy]} page pixels, {"zoom":
     // notches}), and List / back ({"view": "list" | "island"})
     if (w == "island")
@@ -207,6 +208,6 @@ QString MenuPC::act(MenuHost& host, const QJsonObject& a)
     }
     if (w == "back") { steps.send(CmdPcBack); return {}; }
     if (w == "game") { steps.send(CmdPcGame); return {}; }
-    return "unknown act (tap, hold, drag, move, release, take, give, mark, rename, wallpaper, box, page, order, results, result, move_to, search, overlay, close, back, game, island)";
+    return "unknown act (tap, hold, drag, move, release, take, give, mark, rename, wallpaper, box, page, order, results, result, move_to, search, overlay, close, stand_for, back, game, island)";
 }
 }  // namespace PcScreen

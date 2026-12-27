@@ -112,6 +112,7 @@ void MenuPC::tickLook(MenuHost& host)
 {
     shell = host.shell();
     duo = look(host) != nullptr;
+    windows.setGuarded(duo);
     if (windows.top() != talkedOver) { talkedOver = windows.top(); saidBefore = message; }
     if (!duo) return;
     auto* cart = nds ? nds->NDSCartSlot.GetCart() : nullptr;

@@ -193,6 +193,7 @@ public:
     // about the picked Pokemon: not drawn, and closed, once it has gone
     virtual bool aboutPicked() const { return false; }
     virtual void paint(WinPaint& w) = 0;
+    static constexpr int WayBack = 1;   // in every window: BACK, CANCEL, NO
     virtual void hit(int id) = 0;
     // what it shows in the new look; none: it has no new look yet (the store's windows)
     virtual void look(PcLook::View& v, const LookAt& at) { (void)v; (void)at; }

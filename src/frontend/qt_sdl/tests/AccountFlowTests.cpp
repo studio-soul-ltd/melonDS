@@ -7,6 +7,7 @@
       - each switch, what it needs before it goes on, one at a time, one that fails;
       - Disconnect: KEEP is picked, only a "deleted" closes the pages; signed out, connect again;
       - gifts and messages: one, several, none, more than a page; a message is deleted only when it was read to its end;
+      - a second tap on what has just come up: no consent, no sign-in, no message put away; the no and the ways back count;
       - a piece that isn't there: no row, no promise, no question of it.
 
         cmake --build <build> --target duotone-accountflow-tests && <build>/duotone-accountflow-tests
@@ -19,6 +20,7 @@
 #include <vector>
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QJsonDocument>
 
 #include "AccountFlow.h"
@@ -40,14 +42,22 @@ void check(bool ok, const std::string& what)
 
 const char* const All = "all";
 
+// Presses as a hand makes them, on pages that have stood long enough: twice() has the others
+struct Hand : AccountFlow
+{
+    using AccountFlow::AccountFlow;
+    void tap(const QString& name) { pressed(); AccountFlow::tap(name); }
+    void a() { pressed(); AccountFlow::a(); }
+};
+
 // A player at the pages: the account answers when the test says so
 struct Player
 {
     Account::View account;
     std::vector<std::string> asked;
-    AccountFlow flow;
+    Hand flow;
 
-    explicit Player(const char* pieces = All) : flow(AccountPieces::Of(pieces), acts()) {}
+    explicit Player(const char* pieces = All) : flow(AccountPieces::Of(pieces), acts()) { flow.standFor(UiFreshGuard::StandsMs); }
 
     AccountFlow::Acts acts()
     {
@@ -365,6 +375,95 @@ AccountMail mail(int gifts, int messages)
     }
     for (int i = 0; i < messages; i++) all.messages.push_back({QString("m%1").arg(i), "Hi!", QDateTime(QDate(2026, 12, 27), QTime(12, 0)).toSecsSinceEpoch(), {"Hi!"}});
     return all;
+}
+
+// What has just come up takes no second tap
+void twice()
+{
+    constexpr int Most = UiFreshGuard::StandsMs;
+    {
+        Player p;
+        p.opens();
+        p.age(16);
+        p.flow.standFor(Most - 1);
+        p.flow.tap("connect");
+        p.flow.tap("privacy");
+        check(p.page() == Page::Offer && p.count("connect") + p.count("privacy") == 0, "OK on the age tapped twice: CONNECT isn't pressed");
+        p.flow.pressed();
+        p.flow.standFor(Most);
+        p.flow.AccountFlow::tap("connect");
+        check(p.count("connect") == 0, "... nor by a finger that stays down from then");
+        p.flow.tap("connect");
+        check(p.count("connect") == 1, "a tap that begins later does");
+    }
+    {
+        Player p;
+        p.opens(Phase::Connected);
+        p.age(18);
+        p.flow.standFor(0);
+        p.flow.tap("yes");
+        check(p.page() == Page::Share && p.count("change 1 on") == 0, "connected, OK on the age tapped twice: nobody has agreed to share how they play");
+        p.flow.move(-1, 0);
+        p.flow.a();
+        check(p.lit() == "yes" && p.count("change 1 on") == 0, "... nor by A");
+        p.flow.tap("no");
+        check(p.count("answered") == 1, "NO counts at once");
+    }
+    for (const bool b : {false, true})
+    {
+        Player p;
+        p.opens(Phase::Connected);
+        p.age(18);
+        p.flow.standFor(0);
+        if (b) p.flow.b();
+        else p.flow.tap("cross");
+        check(p.count("answered") == 1, b ? "B counts at once" : "the cross counts at once");
+    }
+    {
+        Player p;
+        settled(p);
+        AccountMail one;
+        one.messages.push_back({"m0", "", 0, {}});
+        for (int i = 0; i < 14; i++) one.messages[0].lines << QString("line %1").arg(i);   // (three parts)
+        p.flow.mailIs(one);
+        p.flow.tap("gifts");
+        const QString first = p.view().lines.value(0);
+        p.flow.tap("more");
+        const QString second = p.view().lines.value(0);
+        p.flow.standFor(0);
+        p.flow.tap("more");
+        p.flow.a();
+        check(second != first && p.view().lines.value(0) == second, "MORE twice: the part between isn't passed over");
+        p.flow.standFor(Most);
+        p.flow.tap("more");
+        p.flow.standFor(0);
+        p.flow.tap("seen");
+        p.flow.a();
+        check(p.page() == Page::Message && p.count("seen m0") == 0, "MORE and at once CLOSE, by a tap or A: the last part stays to be read");
+        p.flow.b();
+        check(p.count("seen m0") == 1, "B closes it at once");
+    }
+    {
+        Player p;
+        settled(p);
+        p.flow.standFor(0);
+        p.flow.tap("play");
+        check(p.page() == Page::Connected, "a switch on a page that has just come up: nothing");
+        p.flow.mailIs(mail(6, 0));
+        p.flow.tap("gifts");
+        check(p.page() == Page::Gifts, "what only leads on counts at once");
+        p.flow.tap("more");
+        check(p.lit() == "mail.4", "... and the list's MORE");
+    }
+    // by the clock: at once doesn't count, and it does when the page has stood
+    Player p;
+    p.opens();
+    p.age(16);
+    p.flow.standFor(-1);
+    p.flow.tap("connect");
+    check(p.count("connect") == 0, "real time: at once, nothing");
+    for (QElapsedTimer t = [] { QElapsedTimer c; c.start(); return c; }(); p.count("connect") == 0 && t.elapsed() < 20 * Most;) p.flow.tap("connect");
+    check(p.count("connect") == 1, "real time: in a moment it counts");
 }
 
 void theSwitches()
@@ -686,6 +785,7 @@ int main()
     theOffer();
     thirteen();
     eighteen();
+    twice();
     theSwitches();
     leavingIt();
     notStored();

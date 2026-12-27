@@ -19,6 +19,7 @@ void MenuPC::press(MenuHost& host, QPointF at)
 {
     if (const ShownList l = windows.list(); l.scroll && l.scroll->press(at, l.rect)) host.redraw();
     if (windows.hold(at)) host.redraw();
+    windows.pressed();
     pressOn = true;
     dragAt = at;
     pressMs = clock.elapsed();
@@ -85,8 +86,9 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
     {
         if (IsWindowHit(a))
         {
+            const bool taken = windows.takes(a - HitOv);
             windows.tap(a - HitOv);
-            if (a - HitOv == LookAt::Field || a - HitOv == 20 + OptionsWindow::TabRename) typeHere(host);
+            if (taken && (a - HitOv == LookAt::Field || a - HitOv == 20 + OptionsWindow::TabRename)) typeHere(host);
             host.redraw();
         }
         else if (newPainted() && (a == HitClose || a == HitBack)) tap(host, a);   // (today's page lies under its window: nothing of it can be tapped)
@@ -167,9 +169,11 @@ void MenuPC::pad(MenuHost& host, const MenuPad& pd)
 {
     if (!pd.any() || offAt >= 0) return;
     if (comingIn()) return;
-    if (const int on = windows.focus(); windows.pad(pd, padShown, windowPlaces()))
+    if (pd.a) windows.pressed();
+    const int on = windows.focus();
+    if (const bool taken = windows.takes(on); windows.pad(pd, padShown, windowPlaces()))
     {
-        if (pd.a && (on == LookAt::Field || on == 20 + OptionsWindow::TabRename)) typeHere(host);
+        if (pd.a && taken && (on == LookAt::Field || on == 20 + OptionsWindow::TabRename)) typeHere(host);
         host.redraw();
         return;
     }
