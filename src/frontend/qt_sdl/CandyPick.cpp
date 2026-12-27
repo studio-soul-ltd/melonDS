@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include "AffixStats.h"
 #include "DsRam.h"
 #include "EvFacts.h"
 #include "MenuGadgets.h"
@@ -44,7 +45,7 @@ CandyPick::Numbers CandyPick::numbersOf(const DuoMon& m) const
     Numbers n;
     n.evs = m.evs[stat];
     for (u8 e : m.evs) n.total += e;
-    n.stat = m.stats[stat];
+    n.stat = AffixStats::Of(m, affixesOn).shown[stat];   // (as the battle has it: its affixes in)
     n.hp = m.hp;
     return n;
 }
@@ -53,10 +54,11 @@ void CandyPick::read(const Source& s)
 {
     using GameRam::RecordBytes;
     const int most = EvFacts::Ceiling(s.nds, s.gameData, s.trainerCard);
-    if (s.records == asked && s.item == item && most == ceiling) return;
+    if (s.records == asked && s.item == item && most == ceiling && s.affixesOn == affixesOn) return;
     asked = s.records;
     item = s.item;
     ceiling = most;
+    affixesOn = s.affixesOn;
     offers = {};
     u8 of = 0, gives = 0, gains[6] = {}, why[6];
     std::fill(std::begin(why), std::end(why), u8(DUO_CANDY_NO_POKEMON));

@@ -47,7 +47,7 @@ public:
 
     // Emulator thread, every frame: `party` = our side's party in the battle's mailbox (0: none
     // yet); outside a battle everything is forgotten. true = something changed (the shell redraws)
-    bool frame(melonDS::NDS* nds, bool battle, melonDS::u32 party, int instance);
+    bool frame(melonDS::NDS* nds, bool battle, melonDS::u32 party, bool affixesOn, int instance);
     int page() const { return pageNow; }   // 0 none, 1 gains, 2 new totals
 
     // where and how it is painted next (the shell, before each paint()): `above` = its bottom

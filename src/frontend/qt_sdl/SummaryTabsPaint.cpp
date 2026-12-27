@@ -307,6 +307,6 @@ void AffixScreens::paintAffixCard(QPainter& p, QPointF origin, qreal s, const QR
         Text(p, head, Qt::AlignRight | Qt::AlignVCenter, line.weight, 11, s, Duo::Dim);
     const qreal y = r.y() + 12 + namePx + 4;
     AffixLines::PaintWords(c.r(x, y, w, r.bottom() - y), a, AffixWords(p, r.width(), textPx, s), [&](const QRectF& at, const QString& words, bool split) {
-        Text(p, at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words, textPx, s, a.numbers && !split ? Duo::Text : Duo::Dim, false);
+        Text(p, at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words, textPx, s, a.numbers && !split ? Duo::Text : Duo::Dim, false);
     });
 }
