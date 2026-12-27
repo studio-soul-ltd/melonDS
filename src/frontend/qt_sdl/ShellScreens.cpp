@@ -133,7 +133,7 @@ bool AffixSummaryScreen::press(QPoint at)
 
 void AffixSummaryScreen::drag(QPoint at)
 {
-    if (affix.drag(at.x(), at.y())) host.redraw();   // a move held and dragged onto another (SummaryExtras.inl)
+    if (affix.drag(at.x(), at.y())) host.redraw();   // a move held and dragged onto another (SummaryExtras.cpp)
 }
 
 void AffixSummaryScreen::release(QPoint at, bool)

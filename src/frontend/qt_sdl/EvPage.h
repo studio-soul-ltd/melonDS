@@ -39,6 +39,13 @@ public:
     QJsonObject json() const;
 
 private:
+    static constexpr int Shown[EvFacts::Stats] = {DUO_EV_HP, DUO_EV_ATK, DUO_EV_DEF, DUO_EV_SPA, DUO_EV_SPD, DUO_EV_SPE};   // the summary's order
+    // A row's four controls: their keys ("less:1" = one press less Attack) and labels
+    struct Step { const char* key; const char* label; int to; };
+    enum { ToNone, ToLess, ToMore, ToMost };
+    static constexpr Step Steps[] = {{"none", "0", ToNone}, {"less", "−", ToLess}, {"more", "+", ToMore}, {"most", "Max", ToMost}};
+    static int Target(const DuoEvRow& r, int to) { return to == ToNone ? 0 : to == ToLess ? r.less : to == ToMore ? r.more : r.most; }
+
     struct Control { QString key; QRectF at; bool on; };
     std::optional<MonUse::Command> set(int stat, int evs);
     QStringList affixesOf(int stat) const;   // what they add to it, and the numbers of those its EVs feed

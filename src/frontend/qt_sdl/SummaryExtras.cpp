@@ -1,7 +1,7 @@
 /*
     Duotone: what Black 2's own summary has and our card lacked (GPL-3.0, same as melonDS).
-    Included at the end of AffixScreens.cpp (it shares that file's drawing helpers and RAM
-    readers); the members are declared in AffixScreens.h ("SummaryExtras.inl").
+    Their data, input, writes and state; the painting: SummaryPaint.cpp, SummaryTabsPaint.cpp. The members
+    are declared in AffixScreens.h ("SummaryExtras.cpp").
 
     - Moves tab: the focused move's details (type, category, power, accuracy, priority, target,
       description: battle_data.tsv M lines) and **reordering**, the game's swap: two moves trade
@@ -32,6 +32,19 @@
     Not while the game's summary is choosing a move to forget (extrasOn): its own A / Up / Down
     pick the move then, untouched.
 */
+#include "AffixScreens.h"
+
+#include <QJsonArray>
+#include <algorithm>
+#include <cmath>
+
+#include "DsRam.h"
+#include "GameData.h"
+#include "NDS.h"
+#include "PanelStyle.h"
+
+using namespace melonDS;
+using namespace PanelStyle;
 
 namespace
 {
@@ -41,7 +54,6 @@ const u32 KeyA = 1u << 0, KeyB = 1u << 1, KeyRight = 1u << 4, KeyLeft = 1u << 5,
 // link trades, other regions), 110 (40000+: events' places), 111 (60000+: people)
 const int MemoFile = 380, CharacteristicLine = 54;
 const int PlaceFiles[4] = {109, 112, 110, 111}, PlaceBase[4] = {0, 30000, 40000, 60000};
-const char* MarkShapes[6] = {"●", "▲", "■", "♥", "★", "◆"};
 const char* MarkNames[6] = {"circle", "triangle", "square", "heart", "star", "diamond"};
 const char* Months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
@@ -53,25 +65,6 @@ std::vector<QString> SystemText(const PokeSprite& ps, int file)
     if (const u8* narc = ps.romFile("a/0/0/2", n))
         for (const QString& s : GameData::TextLines(narc, n, file)) out.push_back(s.trimmed());
     return out;
-}
-
-// the M line's target kinds in words (the battle panel's allowTargets kinds)
-QString TargetWords(const QString& t)
-{
-    if (t == "self") return "the user";
-    if (t == "adjacent") return "one next to it";
-    if (t == "adjacent_foe") return "one foe";
-    if (t == "all_adjacent_foes") return "both foes";
-    if (t == "all_adjacent") return "all next to it";
-    if (t == "ally") return "its ally";
-    if (t == "self_or_ally") return "itself or its ally";
-    if (t == "random_foe") return "a random foe";
-    if (t == "foe_side") return "the foes' side";
-    if (t == "user_side") return "its own side";
-    if (t == "user_party") return "its party";
-    if (t == "field" || t == "everyone") return "the whole field";
-    if (t == "counter") return "the last attacker";
-    return t;
 }
 }
 
@@ -175,7 +168,7 @@ void AffixScreens::applyEdits(NDS* nds)
 
 bool AffixScreens::rewrite(NDS* nds, const Edit& e)
 {
-    if (!InRAM(summary.record) || !extrasOn()) return false;
+    if (!InMainRam(summary.record) || !extrasOn()) return false;
     // the change itself is the game data reader's (duo_record_*: decrypt, change, encrypt again)
     QString what;
     const int n = GameData::RewriteRecord(nds, summary.record, e.pid, [&](const u8* old, u8* neu) {
@@ -383,248 +376,6 @@ bool AffixScreens::releaseExtras(int x, int y)
     return false;
 }
 
-// --- painting -----------------------------------------------------------------------------------
-
-// The party strip at the card's foot: ▲▼, an icon per party place (the one shown ringed in the
-// player's colour), "n / count". A box Pokemon: its box place instead.
-void AffixScreens::paintStrip(QPainter& p, QPointF origin, qreal s, const Mon& m, bool keepRects)
-{
-    (void)m;
-    Canvas c;
-    c.o = origin;
-    c.s = s;
-    if (keepRects)
-    {
-        for (QRectF& r : moveRects) r = QRectF();
-        for (QRectF& r : markRects) r = QRectF();
-        for (QRectF& r : stripRects) r = QRectF();
-        swapButton = detailRect = changeButton = QRectF();
-        cardRect = c.r(32, 22, 330, 532);
-    }
-    const MenuStyle::Theme th = MenuStyle::ForPlayer(rosa);
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    if (summary.mon.boxForm || summary.count <= 0)
-    {
-        Text(p, c.r(46, 514, 302, 30), Qt::AlignLeft | Qt::AlignVCenter, QString("In the PC · place %1").arg(summary.pos + 1), 13, s, Duo::Dim);
-        p.restore();
-        return;
-    }
-    Text(p, c.r(44, 512, 34, 34), Qt::AlignCenter, QString::fromUtf8("▲▼"), 15, s, Duo::Dim);
-    for (int k = 0; k < 6; k++)
-    {
-        const QRectF r = c.r(80 + k * 40, 512, 34, 34);
-        const bool here = k < summary.count;
-        const bool shown = k == summary.pos;
-        Rounded(p, r, 17 * s, here ? th.surfaceRaised : QColor(0, 0, 0, 0), here ? (shown ? th.you : th.frame) : th.frame, shown ? 3 * s : 1.5 * s);
-        if (here)
-        {
-            if (keepRects) stripRects[k] = r;
-            const int sp = k < int(summary.strip.size()) ? summary.strip[k] : 0;
-            if (sp > 0)
-            {
-                const QImage& ic = icon(sp);
-                if (!ic.isNull()) Pixels(p, r.adjusted(-3 * s, -6 * s, 3 * s, 0), ic, QRect(0, 0, 32, 32));
-            }
-            else if (sp < 0) Text(p, r, Qt::AlignCenter, "Egg", 9, s, Duo::Dim);
-        }
-    }
-    Text(p, c.r(290, 512, 58, 34), Qt::AlignRight | Qt::AlignVCenter, QString("%1 / %2").arg(summary.pos + 1).arg(summary.count), 13, s, Duo::Dim);
-    p.restore();
-}
-
-// Info: two columns (the game's Info and Trainer Memo pages), the memo in one line, markings,
-// Pokerus, ribbons
-void AffixScreens::paintInfoTab(QPainter& p, QPointF origin, qreal s, qreal px, qreal pw, qreal y, const Mon& m, bool keepRects)
-{
-    Canvas c;
-    c.o = origin;
-    c.s = s;
-    const MenuStyle::Theme th = MenuStyle::ForPlayer(rosa);
-    const qreal colW = (pw - 24) / 2, labW = 108;
-    auto cell = [&](int col, int rowN, const QString& label, const QString& value, const QColor& vc = Duo::Text) {
-        const qreal x = px + col * (colW + 24), yy = y + rowN * 46;
-        Text(p, c.r(x, yy, labW, 30), Qt::AlignLeft | Qt::AlignVCenter, label, 13, s, Duo::Dim);
-        Text(p, c.r(x + labW, yy, colW - labW, 30), Qt::AlignLeft | Qt::AlignVCenter, value, 15, s, vc);
-        p.save();
-        p.setPen(QPen(th.frame, 1 * s));
-        p.drawLine(c.r(x, yy + 38, colW, 0).topLeft(), c.r(x, yy + 38, colW, 0).topRight());
-        p.restore();
-    };
-    cell(0, 0, QString::fromUtf8("Pokédex No."), QString::number(m.species).rightJustified(3, '0'));
-    cell(0, 1, "Species", speciesName(m.species));
-    {
-        Text(p, c.r(px, y + 92, labW, 30), Qt::AlignLeft | Qt::AlignVCenter, "Type", 13, s, Duo::Dim);
-        DuoSpeciesFacts ty;
-        if (duo_data_species(u16(m.species), &ty))
-        {
-            // our type badges, 28 across, on the row's line (tap one: its name, paintTypeTip;
-            // slots 2-3 = the Info tab's)
-            qreal x = px + labW;
-            for (int k = 0; k < (ty.types[0] == ty.types[1] ? 1 : 2); k++)
-            {
-                const int t = ty.types[k];
-                const QRectF at = c.r(x, y + 93, 28, 28);
-                typeDrawn[2 + k] = TypeHit{TypeMark(p, at.left(), at.center().y(), at.height(), t, typeIcon(t)), t};
-                x += TypeMarkStep(t, 28, 10);
-            }
-        }
-        p.save();
-        p.setPen(QPen(th.frame, 1 * s));
-        p.drawLine(c.r(px, y + 92 + 38, colW, 0).topLeft(), c.r(px, y + 92 + 38, colW, 0).topRight());
-        p.restore();
-    }
-    // OT in its gender's colour, as the game's summary draws it (blue / red)
-    cell(0, 3, "OT", m.ot.isEmpty() ? QString("?") : m.ot, m.otFemale ? Duo::Pink : Duo::Blue);
-    cell(0, 4, "ID No.", QString("%1").arg(m.tid, 5, 10, QChar('0')));
-    const QString item = m.item ? GameData::ItemName(m.item) : QString();
-    cell(0, 5, "Held item", item.isEmpty() ? QString("None") : item);
-    const QString ability = GameData::AbilityName(m.ability);
-    cell(1, 0, "Ability", ability.isEmpty() ? QString("?") : ability);
-    const int inc = m.nature / 5, dec = m.nature % 5;
-    static const char* Raise[5] = {"Atk", "Def", "Spe", "SpA", "SpD"};
-    cell(1, 1, "Nature", inc == dec ? QString("%1 (no change)").arg(Natures[m.nature])
-                                    : QString("%1 (+%2 -%3)").arg(Natures[m.nature]).arg(Raise[inc]).arg(Raise[dec]));
-    cell(1, 2, "Characteristic", characteristic(m));
-    cell(1, 3, m.eggPlace ? "Hatched" : "Met", m.eggPlace ? placeName(m.metPlace)
-                                                          : QString("%1, Lv %2").arg(placeName(m.metPlace)).arg(m.metLevel));
-    cell(1, 4, m.eggPlace ? "Date hatched" : "Date met", dateText(m.metDate).isEmpty() ? QString::fromUtf8("—") : dateText(m.metDate));
-    {
-        const int strain = m.pokerus >> 4, days = m.pokerus & 15;
-        cell(1, 5, QString::fromUtf8("Pokérus"), !strain ? QString("None") : days ? QString("Infected") : QString("Cured"),
-             !strain ? Duo::Dim : days ? Duo::Amber : Duo::Green);
-    }
-    // the memo in the game's words (one line, wrapped)
-    Text(p, c.r(px, y + 280, pw, 40), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, metLine(m), 13, s, Duo::Dim, false);
-    // markings: six toggles (a tap, or A then Left / Right / A), ribbons on the right
-    const qreal my = y + 332;
-    Text(p, c.r(px, my, 100, 44), Qt::AlignLeft | Qt::AlignVCenter, "MARKINGS", 13, s, Duo::Dim);
-    for (int k = 0; k < 6; k++)
-    {
-        const QRectF r = c.r(px + 104 + k * 54, my, 44, 44);
-        if (keepRects) markRects[k] = r;
-        const bool on = m.markings & (1 << k);
-        Rounded(p, r, 10 * s, on ? th.you : th.surfaceRaised, on ? th.youLight : th.frame, 1.5 * s);
-        Text(p, r, Qt::AlignCenter, QString::fromUtf8(MarkShapes[k]), 18, s, on ? QColor(255, 255, 255) : Duo::Dim);
-        if (markMode && k == markFocus)
-        {
-            QPainterPath path;
-            path.addRoundedRect(r.adjusted(-4 * s, -4 * s, 4 * s, 4 * s), 13 * s, 13 * s);
-            MenuStyle::DrawSelection(p, path, 3 * s, th);
-        }
-    }
-    Text(p, c.r(px + pw - 150, my, 100, 44), Qt::AlignRight | Qt::AlignVCenter, "RIBBONS", 13, s, Duo::Dim);
-    {
-        const QRectF r = c.r(px + pw - 42, my + 4, 42, 36);
-        Rounded(p, r, 18 * s, th.surfaceRaised, m.ribbons ? Duo::Amber : th.frame, 1.5 * s);
-        Text(p, r, Qt::AlignCenter, QString::number(m.ribbons), 15, s, m.ribbons ? Duo::Amber : Duo::Dim);
-    }
-    // the last write's line
-    if (noteAt >= 0 && clock.elapsed() - noteAt < 2500)
-        Text(p, c.r(px, y + 396, pw, 26), Qt::AlignLeft | Qt::AlignVCenter, note, 13, s, Duo::Green);
-    else if (!Phone() && extrasOn() && !markMode)
-        Text(p, c.r(px, y + 396, pw, 26), Qt::AlignLeft | Qt::AlignVCenter, "A: markings (or tap one)", 12, s, Duo::Dim);
-}
-
-// Moves: four pills (type, name, PP), the focused one's details, "Move" (pick up / put back)
-void AffixScreens::paintMovesTab(QPainter& p, QPointF origin, qreal s, qreal px, qreal pw, qreal y, const Mon& m, bool keepRects)
-{
-    Canvas c;
-    c.o = origin;
-    c.s = s;
-    const MenuStyle::Theme th = MenuStyle::ForPlayer(rosa);
-    const bool on = extrasOn();
-    // the order shown: a drag in progress shows the two traded already
-    int order[4] = {0, 1, 2, 3};
-    const bool dragging = touch.on && touch.kind == 1 && touch.dragging && touch.over >= 0 && touch.over != touch.index;
-    if (dragging) std::swap(order[touch.index], order[touch.over]);
-    const int focus = touch.on && touch.kind == 1 ? (touch.over >= 0 ? touch.over : touch.index) : moveFocus;
-    // the phone's taller tabs (paintSummary) start the panel 16 units lower: the rows, the details
-    // box and the Move button sit 18 units closer together there so the last ends inside the panel
-    const bool tight = Phone();
-    const qreal step = tight ? 66 : 70, boxY = y + (tight ? 268 : 284), boxH = tight ? 110 : 112, btnY = y + (tight ? 388 : 406);
-    for (int slot = 0; slot < 4; slot++)
-    {
-        const int i = order[slot];
-        const QRectF r = c.r(px, y + slot * step, pw, 60);
-        if (keepRects) moveRects[slot] = r;
-        const int mv = m.moves[i];
-        if (!mv) { Rounded(p, r, 10 * s, Duo::Card); Text(p, r, Qt::AlignCenter, QString::fromUtf8("—"), 18, s, Duo::Dim); continue; }
-        GameData::MoveInfo info;
-        const bool known = GameData::Move(mv, info);
-        const int t = info.type;
-        const bool lifted = grab == i || (dragging && i == touch.index);
-        const QRectF rr = lifted ? r.translated(10 * s, 0) : r;
-        GameButton(p, rr.toRect(), TypeColors[t % 18], 10 * s);
-        // the move's type: our badge, 36 across, as the battle screen's move pills (tap it: its name,
-        // decided when lifted; slots 4-7 = the rows as shown); the name follows it
-        typeDrawn[4 + slot] = TypeHit{TypeMark(p, rr.left() + 14 * s, rr.center().y(), 36 * s, t, typeIcon(t)), t};
-        const qreal nameX = (HasTypeSymbol(t) ? 62 : 92) * s;
-        Text(p, QRectF(rr.left() + nameX, rr.top(), rr.width() - 158 * s - nameX, rr.height()), Qt::AlignLeft | Qt::AlignVCenter,
-             known ? info.name : QString("?"), 19, s, Duo::Text);
-        const int base = info.pp;
-        const int maxPP = base * (5 + m.ppUps[i]) / 5;
-        Text(p, QRectF(rr.right() - 160 * s, rr.top(), 144 * s, rr.height()), Qt::AlignRight | Qt::AlignVCenter,
-             QString("PP %1/%2").arg(m.pp[i]).arg(maxPP), 17, s, Duo::Text);
-        if (lifted)
-            Text(p, QRectF(rr.right() - 250 * s, rr.top(), 84 * s, rr.height()), Qt::AlignRight | Qt::AlignVCenter, "MOVING", 11, s, Duo::Amber);
-        if ((moveMode || touch.on || grab >= 0 || Phone()) && slot == focus && on)
-        {
-            QPainterPath path;
-            path.addRoundedRect(rr.adjusted(-4 * s, -4 * s, 4 * s, 4 * s), 13 * s, 13 * s);
-            MenuStyle::DrawSelection(p, path, 3 * s, th);
-        }
-    }
-    // the details of the focused move (the slot's move, as shown)
-    const QRectF box = c.r(px, boxY, pw, boxH);
-    if (keepRects) detailRect = box;
-    Rounded(p, box, 12 * s, th.surfaceRaised, th.frame, 1.5 * s);
-    const int fm = m.moves[order[std::clamp(focus, 0, 3)]];
-    if (fm)
-    {
-        GameData::MoveInfo info;
-        const bool known = GameData::Move(fm, info);
-        Text(p, c.r(px + 16, boxY + 8, 240, 26), Qt::AlignLeft | Qt::AlignVCenter, known ? info.name : QString("?"), 17, s, Duo::Text);
-        Text(p, c.r(px + 220, boxY + 8, pw - 236, 26), Qt::AlignLeft | Qt::AlignVCenter,
-             info.category == "physical" ? "Physical" : info.category == "special" ? "Special" : "Status", 13, s, Duo::Dim);
-        const int pow = info.power, acc = info.accuracy, pri = info.priority;
-        const QString facts = QString("POWER %1   ACCURACY %2   PRIORITY %3   TARGET %4")
-                                  .arg(pow > 1 ? QString::number(pow) : QString::fromUtf8("—"))
-                                  .arg(acc > 0 && acc <= 100 ? QString::number(acc) : QString::fromUtf8("—"))
-                                  .arg(pri > 0 ? QString("+%1").arg(pri) : QString::number(pri))
-                                  .arg(TargetWords(info.target));
-        Text(p, c.r(px + 16, boxY + 36, pw - 32, 22), Qt::AlignLeft | Qt::AlignVCenter, facts, 12, s, th.accent(MenuStyle::AccentPokemon));
-        Text(p, c.r(px + 16, boxY + 62, pw - 32, 46), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-             info.description, 12, s, Duo::Text, false);
-    }
-    // "Move" (pick the focused move up: a tap on another swaps them; again = put it back) and the
-    // last write's line / a hint
-    if (on)
-    {
-        // "Move" (reorder) and "Change moves" (the Moves screen: a party Pokemon only, not a box's)
-        const bool change = !m.boxForm;
-        const QRectF b = c.r(px, btnY, change ? 120 : 200, 46), cb = c.r(px + 130, btnY, 160, 46);
-        if (keepRects) swapButton = b;
-        if (keepRects && change) changeButton = cb;
-        const QColor acc = th.accent(MenuStyle::AccentPokemon);
-        GameButton(p, b.toRect(), grab >= 0 ? Duo::Amber : acc, 10 * s);
-        Text(p, b, Qt::AlignCenter, grab >= 0 ? "Put back" : "Move", 16, s, Duo::Text);
-        if (change)
-        {
-            GameButton(p, cb.toRect(), acc, 10 * s);
-            Text(p, cb, Qt::AlignCenter, "Change moves", 15, s, Duo::Text);
-        }
-        const qreal hx = change ? 304 : 214;
-        QString hint;
-        if (noteAt >= 0 && clock.elapsed() - noteAt < 2500) hint = note;
-        else if (grab >= 0) hint = QString("Now pick where %1 goes.").arg(GameData::MoveName(m.moves[grab]).isEmpty() ? QString("it") : GameData::MoveName(m.moves[grab]));
-        else hint = Phone() ? QString("Tap a move: its details. Hold and drag: reorder. Swipe the card: the next Pokémon.")
-                            : QString("Tap a move for its details · drag one onto another to swap");
-        Text(p, c.r(px + hx, btnY, pw - hx, 46), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, hint, 12, s,
-             noteAt >= 0 && clock.elapsed() - noteAt < 2500 ? Duo::Green : Duo::Dim, false);
-    }
-}
-
 void AffixScreens::stateExtras(QJsonObject& s) const
 {
     const Mon& m = summary.mon;
@@ -796,120 +547,6 @@ QString AffixScreens::typeName(int t) const
     const QString n = GameData::TypeName(t);
     if (!n.isEmpty()) return n;
     return t == 17 ? QString("Fairy") : QString("Type %1").arg(t);   // (tables without a Fairy T line)
-}
-
-// The name's label: a dark pill (the menus' raised surface) with an outline in the type's colour
-// and a little point toward its icon, which gets a ring in the type's colour meanwhile; fades in /
-// out (tipAlpha). Placed where it covers no text (2026-12-03: above the card's icons it hid the
-// full name's line): to the right of the icon (past the other type icon of the same row), below
-// it, to its left, above it, each also slid sideways; the first spot inside the summary whose
-// pill touches none of the text this paint drew (inkDrawn) nor another type icon wins, else the
-// one covering the least text.
-void AffixScreens::paintTypeTip(QPainter& p, qreal s, qreal winW, qreal winH)
-{
-    if (tipSlot < 0) return;
-    const TypeHit& h = typeDrawn[tipSlot];
-    const qreal alpha = tipAlpha();
-    if (h.type != tipType || h.rect.isEmpty() || alpha <= 0) return;
-    const QString name = typeName(h.type);
-    const bool badge = HasTypeSymbol(h.type);   // (our round badge: a round ring, the badge's own colour)
-    const QColor col = badge ? TypeColour(h.type) : h.type >= 0 && h.type < 18 ? TypeColors[h.type] : Duo::Blue;
-    const qreal px = 16, pad = 14 * s, ph = 30 * s, gap = 9 * s, arrow = 6 * s;
-    const qreal pw = LabelWidth(p, name, px * s) + 2 * pad + 4 * s;
-    const QRectF icon = h.rect, bounds(4 * s, 4 * s, winW - 8 * s, winH - 8 * s);
-    // what it mustn't cover, in this painter's coordinates: the text drawn, the other type icons
-    std::vector<QRectF> ink;
-    {
-        bool inv = false;
-        const QTransform back = p.transform().inverted(&inv);
-        for (const QRectF& r : inkDrawn) ink.push_back(inv ? back.mapRect(r) : r);
-    }
-    std::vector<QRectF> icons;
-    for (int i = 0; i < TypeSlots; i++)
-        if (i != tipSlot && typeDrawn[i].type >= 0 && !typeDrawn[i].rect.isEmpty()) icons.push_back(typeDrawn[i].rect);
-    auto overlap = [](const QRectF& a, const QRectF& b) { const QRectF i = a.intersected(b); return i.isEmpty() ? 0.0 : i.width() * i.height(); };
-    // beside it: past any other type icon on the same row (the card's / Info's second type)
-    auto beside = [&](bool right) {
-        qreal x = right ? icon.right() + gap : icon.left() - gap - pw;
-        for (int k = 0; k < 3; k++)
-            for (const QRectF& r : icons)
-                if (r.top() < icon.bottom() && r.bottom() > icon.top() && r.left() < x + pw && r.right() > x)
-                    x = right ? r.right() + gap : r.left() - gap - pw;
-        return QRectF(x, icon.center().y() - ph / 2, pw, ph);
-    };
-    auto across = [&](bool below, int slide) {   // slide: 0 centred on the icon, 1 from its left, 2 to its right
-        const qreal x = slide == 0 ? icon.center().x() - pw / 2 : slide == 1 ? icon.left() : icon.right() - pw;
-        return QRectF(x, below ? icon.bottom() + gap : icon.top() - gap - ph, pw, ph);
-    };
-    struct Spot { QRectF r; int side; };   // side 0 right, 1 below, 2 left, 3 above
-    const Spot spots[] = {{beside(true), 0}, {across(true, 0), 1}, {across(true, 1), 1}, {across(true, 2), 1},
-                          {beside(false), 2}, {across(false, 0), 3}, {across(false, 1), 3}, {across(false, 2), 3}};
-    int best = -1;
-    qreal bestCost = 0;
-    for (int i = 0; i < int(std::size(spots)); i++)
-    {
-        const QRectF& r = spots[i].r;
-        if (!bounds.contains(r)) continue;
-        const QRectF room = r.adjusted(-2 * s, -2 * s, 2 * s, 2 * s);   // (a hair of space round it)
-        qreal cost = 0;
-        for (const QRectF& t : ink) cost += overlap(room, t);
-        for (const QRectF& t : icons) cost += overlap(room, t) * 0.25;   // (an icon is no text)
-        if (best < 0 || cost < bestCost) { best = i; bestCost = cost; }
-        if (cost <= 0) break;
-    }
-    QRectF pill;
-    int side = 3;
-    if (best >= 0) { pill = spots[best].r; side = spots[best].side; }
-    else
-    {
-        // (nothing fits inside: above it, kept inside the summary, as before)
-        const qreal x = std::clamp(icon.center().x() - pw / 2, 4 * s, std::max(4 * s, winW - pw - 4 * s));
-        const bool above = icon.top() - gap - ph >= 4 * s;
-        pill = QRectF(x, std::min(above ? icon.top() - gap - ph : icon.bottom() + gap, winH - ph - 4 * s), pw, ph);
-        side = above ? 3 : 1;
-    }
-    static const char* Sides[4] = {"right", "below", "left", "above"};
-    tipSide = Sides[side];
-    tipDrawn = pill;
-    p.save();
-    p.setOpacity(alpha);
-    p.setRenderHint(QPainter::Antialiasing);
-    // the icon it names: a ring in the type's colour (the label may sit past the other icon)
-    p.setPen(QPen(col, 2 * s));
-    p.setBrush(Qt::NoBrush);
-    if (badge) p.drawEllipse(icon.center(), icon.width() / 2 + 3 * s, icon.height() / 2 + 3 * s);
-    else p.drawRoundedRect(icon.adjusted(-3 * s, -3 * s, 3 * s, 3 * s), 6 * s, 6 * s);
-    QColor glow = col;
-    glow.setAlpha(70);
-    Rounded(p, pill.adjusted(-3 * s, -3 * s, 3 * s, 3 * s), ph / 2 + 3 * s, glow);
-    // the point toward the icon (drawn under the pill's outline)
-    QPainterPath tri;
-    if (side == 1 || side == 3)
-    {
-        const qreal ax = std::clamp(icon.center().x(), pill.left() + ph / 2, pill.right() - ph / 2);
-        const qreal e = side == 3 ? pill.bottom() - 1 * s : pill.top() + 1 * s, tip = side == 3 ? pill.bottom() + arrow : pill.top() - arrow;
-        tri.moveTo(ax - arrow, e); tri.lineTo(ax + arrow, e); tri.lineTo(ax, tip);
-    }
-    else
-    {
-        const qreal ay = std::clamp(icon.center().y(), pill.top() + arrow, pill.bottom() - arrow);
-        const qreal e = side == 0 ? pill.left() + 1 * s : pill.right() - 1 * s, tip = side == 0 ? pill.left() - arrow : pill.right() + arrow;
-        tri.moveTo(e, ay - arrow); tri.lineTo(e, ay + arrow); tri.lineTo(tip, ay);
-    }
-    tri.closeSubpath();
-    p.setPen(QPen(col, 2 * s));
-    p.setBrush(QColor(24, 27, 36));
-    p.drawPath(tri);
-    Rounded(p, pill, ph / 2, QColor(24, 27, 36), col, 2 * s);
-    p.fillPath(tri, QColor(24, 27, 36));   // (the point joins the pill: no outline across its root)
-    {
-        // a dot of the type's colour, then the name
-        p.setPen(Qt::NoPen);
-        p.setBrush(col);
-        p.drawEllipse(QPointF(pill.left() + pad * 0.75, pill.center().y()), 4 * s, 4 * s);
-    }
-    Text(p, pill.adjusted(pad * 0.75 + 4 * s, 0, 0, 0), Qt::AlignCenter, name, px, s, Duo::Text, false);
-    p.restore();
 }
 
 // The set-up data's mode (PSTATUS_DATA u8 +0x0D; found 2026-12-02 from RAM dumps: +0x00 the list,

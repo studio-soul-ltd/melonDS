@@ -96,7 +96,7 @@ public:
     void setAffixKey(const AffixLines::Key& k) { if (k == affixKey) return; affixKey = k; asked.setHeld(k.held); ver++; }
     bool summaryFound() const { return summary.valid; }
     bool covers(int x, int y) const { const QRectF& r = drawnArea.isEmpty() ? area : drawnArea; return r.isEmpty() || r.contains(x, y); }
-    // (the game's summary choosing a move to forget, mode 2+: its own screen shows: SummaryExtras.inl summaryMode)
+    // (the game's summary choosing a move to forget, mode 2+: its own screen shows: SummaryExtras.cpp summaryMode)
     bool summaryShown() const { return topOnly && summary.valid && summary.setupBytes[0x0D] < 2; }
     bool partyShown() const { return topOnly && !summary.valid && party.valid; }
     bool shown() const { return summaryShown() || partyShown(); }
@@ -166,6 +166,7 @@ private:
     struct Party { bool valid = false; std::vector<melonDS::u32> plates; std::vector<Mon> mons; std::vector<int> places;
                    melonDS::u32 work = 0; int cursor = -1; };
 
+    static constexpr melonDS::u32 BoxRecord = 136;   // a Pokemon in a box, and the first part of one in the party
     void scan(melonDS::NDS* nds);
     bool readMon(melonDS::NDS* nds, melonDS::u32 at, bool boxForm, Mon& out) const;
     bool readShown(melonDS::NDS* nds, melonDS::u32 work, melonDS::u32& record, Mon& out) const;
@@ -256,7 +257,7 @@ private:
     melonDS::u32 pendKey = 0;              // a DS key a phone button presses (pad() holds it)
     int pendFrames = 0;
 
-    // ---- SummaryExtras.inl (included at the end of AffixScreens.cpp): what the game's summary has and the card lacked (2026-12-02) ------
+    // ---- SummaryExtras.cpp: what the game's summary has and the card lacked (2026-12-02) ------
     // Moves: details of the focused move, reordering (the game's swap: two moves trade places
     // with their PP and PP Ups); Info: the Trainer Memo (met place / level / date, OT, the
     // characteristic), markings (toggled), Pokerus, ribbons; the card: a party strip.
@@ -303,7 +304,7 @@ private:
     void paintStrip(QPainter& p, QPointF origin, qreal s, const Mon& m, bool keepRects);
     void stateExtras(QJsonObject& s) const;
 
-    // ---- the type icons' names (2026-12-03, SummaryExtras.inl): the summary shows types as our
+    // ---- the type icons' names (2026-12-03, SummaryExtras.cpp): the summary shows types as our
     // own type badges (TypeMark: PanelStyle::TypeBadge; else the game's icons, TypeIconSharp); a tap / click on one says the type's name in
     // a small label next to it (TipShowMs, then it fades); a second tap on it or a tap elsewhere
     // hides it. Slots: 0-1 the card's types, 2-3 the Info tab's, 4-7 the Moves tab's rows (as
@@ -325,7 +326,7 @@ private:
     // painted on screen, in the same units as inkRects (tests: every effect's text inside its card)
     // (affixCardsInkDrawn as inkDrawn, affixCardsInk as inkRects; the taps' places: `asked`)
     std::vector<QRectF> affixCardsDrawn, affixCardsInkDrawn, affixCardsInk;
-    // ---- the Affixes tab (SummaryAffixes.inl)
+    // ---- the Affixes tab (SummaryTabsPaint.cpp)
     AffixLines::Key affixKey;              // the numbers' key now
     AffixLines::Asked asked;               // whose numbers show: an affix's place, prefixes first
     mutable AffixRead::Kept affixLines;    // the Pokemon shown

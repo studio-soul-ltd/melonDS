@@ -13,6 +13,10 @@ set(SOURCES_QT_SDL
     AffixLines.cpp
     AffixRead.cpp
     AffixScreens.cpp
+    AffixPlatesPaint.cpp
+    SummaryExtras.cpp
+    SummaryPaint.cpp
+    SummaryTabsPaint.cpp
     CaughtScreen.cpp
     CaughtScreenPaint.cpp
     PokeSprite.cpp
@@ -92,6 +96,7 @@ set(SOURCES_QT_SDL
     CandyPick.cpp
     ExpPick.cpp
     EvPage.cpp
+    EvPagePaint.cpp
     CurrencyPick.cpp
     MoveOfferLink.cpp
     MoveOfferPaint.cpp
