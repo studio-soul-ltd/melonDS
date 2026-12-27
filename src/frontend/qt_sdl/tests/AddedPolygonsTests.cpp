@@ -40,7 +40,7 @@ const u32 Viewport[6] = {0, 191, 255, 0, 256, 192};
 // A square `half` wide each way around (x, y), in clip coordinates (the screen: -One to One).
 AddedQuad Quad(u32 before, s32 x = 0, s32 y = 0, s32 half = One / 4)
 {
-    AddedQuad quad;
+    AddedQuad quad {};   // (the corners have no values of their own: a depth left unset put it out of the picture on Windows)
     const s32 corners[4][2] = {{-1, 1}, {-1, -1}, {1, -1}, {1, 1}};
     for (int i = 0; i < 4; i++)
     {
@@ -80,7 +80,7 @@ struct Engine
         std::vector<int> out;
         for (u32 i = 0; i < gpu3d.RenderNumPolygons; i++)
         {
-            const Polygon* p = gpu3d.RenderPolygonRAM[i];
+            const melonDS::Polygon* p = gpu3d.RenderPolygonRAM[i];
             out.push_back(added->Mine(p) ? -1 : int(p - &gpu3d.PolygonRAM[0]));
         }
         return out;
@@ -123,7 +123,7 @@ void Clipping()
     Engine e(1);
     e.insert({Quad(1, One), Quad(1, 3 * One)});
     Check(e.list() == std::vector<int>({0, -1}), "out of view: left out");
-    const Polygon& cut = *e.gpu3d.RenderPolygonRAM[1];
+    const melonDS::Polygon& cut = *e.gpu3d.RenderPolygonRAM[1];
     s32 right = 0, texture = 0;
     for (u32 i = 0; i < cut.NumVertices; i++)
     {
@@ -147,7 +147,7 @@ void AsTheSprite()
     quad.Depth = 1234;
     Engine e(0);
     e.insert({quad});
-    const Polygon& z = *e.gpu3d.RenderPolygonRAM[0];
+    const melonDS::Polygon& z = *e.gpu3d.RenderPolygonRAM[0];
     Check(z.XTop < 128 && z.Vertices[0]->FinalPosition[0] == 48, "in the viewport of its sprite, not the engine's last");
     Check(!z.WBuffer && z.FinalZ[0] == 1234 && z.FinalZ[3] == 1234, "at its depth");
     quad.WBuffer = true;
@@ -179,7 +179,7 @@ void LetGo()
     e.gpu3d.VBlank();
     const auto& ram = e.gpu3d.RenderPolygonRAM;
     Check(!e.gpu3d.IronAdded && e.gpu3d.RenderNumPolygons == 2
-          && std::none_of(ram.begin(), ram.end(), [&](const Polygon* p) { return e.added->Mine(p); }), "gone at the next VBlank, and nothing points to them");
+          && std::none_of(ram.begin(), ram.end(), [&](const melonDS::Polygon* p) { return e.added->Mine(p); }), "gone at the next VBlank, and nothing points to them");
 }
 
 void States()

@@ -514,6 +514,21 @@ void letters(const RomArt& art)
     check(UiText::Width(art, QString::fromUtf8("e\u0301"), UiType::Body) == UiText::Width(art, QString::fromUtf8("\u00E9"), UiType::Body), "an accent written apart is the same letter");
     check(UiText::Lacks(art, QString::fromUtf8("ok \u0142"), UiType::Body) == QString::fromUtf8("\u0142"), "a letter the font hasn't got is named");
 
+    // our own money sign stands on the line the game's figures stand on, as in the approved pictures
+    for (int face : {0, 1, 2})
+    {
+        const auto rows = [&](uint letter) {
+            DuoGlyph g;
+            art.letter(face, letter, g);
+            std::pair<int, int> r{-1, -1};
+            for (int y = 0; y < g.high; y++)
+                for (int x = 0; x < g.width; x++)
+                    if (g.shades[y * g.wide + x] == 1) r = {r.first < 0 ? y : r.first, y};
+            return r;
+        };
+        check(rows(0x20BD) == rows('1') && rows(0x20BD) == rows('8'), "the money sign's rows are the figures', font " + std::to_string(face));
+    }
+
     // what doesn't fit is cut and said; another's name is only cut
     const int before = mistakes();
     const QRect narrow(10, 10, 120, 60);

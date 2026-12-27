@@ -131,7 +131,7 @@ struct MenuBag::Layout
     qreal ox, oy;   // the canvas's origin in window pixels
     bool phone;
     QRectF panel, title, items, details, strip, close, hint, page;
-    int cols, rows, listRows;
+    int cols = 0, rows = 0, listRows = 0;
     qreal E = 0, cardPitch = 0, cardH = 0, listPitch = 0, listH = 0;   // (units: E = height past the 576 design, to more / taller rows)
     QRectF at(qreal x, qreal y, qreal w, qreal h) const { return QRectF(ox + c->u(x), oy + c->u(y), c->u(w), c->u(h)); }
     bool seven = false;   // (the Materials tab shows: seven tabs, closer together)

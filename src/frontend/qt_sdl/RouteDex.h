@@ -15,6 +15,7 @@
 // tables come from battle_data.tsv (Z and E lines) through the game data reader (sync()). Seen areas are kept in route_dex_seen.txt
 // next to the ROM.
 
+#include <functional>
 #include <bitset>
 #include <map>
 #include <set>
@@ -71,6 +72,8 @@ public:
     // Pokedex couldn't be read (seen / caught 0).
     struct AreaStats { int kinds = 0, seen = 0, caught = 0, fresh = 0; bool dex = false; };
     AreaStats areaStats(melonDS::NDS* nds, const std::string& place);
+    // How many species, of those `counted` takes, the player has seen / caught (record 1, else the game's own arrays, as areaStats). false = neither can be read. Emulator thread
+    bool dexCounts(melonDS::NDS* nds, const std::function<bool(int species)>& counted, int& seen, int& caught);
     std::string placeName(int zone) const { auto it = zones.find(zone); return it == zones.end() ? std::string() : it->second.name; }
 
     // ---- the fog of war: which places of the Unova map the player has reached ------------------
