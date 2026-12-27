@@ -22,7 +22,7 @@ bool TouchControls::PhoneLayout() { return false; }   // (UiPrompts asks)
 
 namespace
 {
-// a picture of the mock-ups', or a plain one of ours
+// a picture of the mock-ups', or a plain one of ours: a colour for each name, so another one looks different
 QImage fromMockups(const QString& name, QSize size)
 {
     static std::map<QString, QImage> kept;   // (one picture has one cacheKey, as GameData's)
@@ -32,7 +32,7 @@ QImage fromMockups(const QString& name, QSize size)
     if (!img.isNull()) return img;
     img = QImage(size, QImage::Format_ARGB32);
     img.fill(0);
-    QPainter(&img).fillRect(QRect(QPoint(), size).adjusted(4, 4, -4, -4), QColor(240, 150, 60));
+    QPainter(&img).fillRect(QRect(QPoint(), size).adjusted(4, 4, -4, -4), QColor::fromHsv(qChecksum(name.toUtf8()) % 360, 170, 230));
     return img;
 }
 [[maybe_unused]] QImage item(int id) { return fromMockups(QString::number(id), QSize(24, 24)); }

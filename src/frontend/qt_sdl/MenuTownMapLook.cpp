@@ -88,6 +88,21 @@ void DrawStanding(UiPainter& ui, const QImage& img, int middle, int foot)
     if (!drawn.isEmpty()) ui.picture(QPoint(middle - drawn.width() * Dot / 2, foot - drawn.height() * Dot), Dot, img, drawn);
 }
 
+// What is there, two to a line. Where not all of it has room, "+2" stands after the last one, or in its place
+// when both would be too wide
+void DrawThere(UiPainter& ui, const QStringList& there, int room, QPoint first, int second, int right)
+{
+    constexpr int Gap = 24;
+    auto place = [&](int i) { return QRect(i % 2 ? second : first.x(), first.y() + i / 2 * RowHigh, (i % 2 ? right : second) - (i % 2 ? second : first.x()), Small); };
+    auto more = [&](int shown) { return QString("+%1").arg(there.size() - shown); };
+    int shown = std::min(int(there.size()), room);
+    const bool cut = shown < int(there.size()), after = cut && ui.width(there[shown - 1], UiType::Note) + Gap + ui.width(more(shown), UiType::Note) <= place(shown - 1).width();
+    if (cut && !after) shown--;
+    for (int i = 0; i < shown; i++) ui.text(place(i), there[i], UiInks::Soft, UiType::Note);
+    if (after) ui.text(place(shown - 1), more(shown), UiInks::Soft, UiType::Note, UiPainter::Right);
+    else if (cut) ui.text(place(shown), more(shown), UiInks::Soft, UiType::Note);
+}
+
 void DrawSide(UiPainter& ui, const TownMapView& v)
 {
     // what is there, two to a line, and under it a line for the shaking grass: two lines, or three and the rest lower
@@ -98,8 +113,7 @@ void DrawSide(UiPainter& ui, const TownMapView& v)
     ui.text(QRect(Lens.x(), 250, Lens.width(), 60), v.name, UiInks::Soft, UiType::Large, UiPainter::Centre);
     const QStringList lines = Lines(ui, v.words);
     for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(1194, 346 + i * 64, 648, 60), lines[i], UiInks::Soft, UiType::Large);
-    for (int i = 0; i < int(v.there.size()) && i < 2 * (rows - own); i++)
-        ui.text(QRect(i % 2 ? Second : Left, First + i / 2 * RowHigh, 320, Small), v.there[i], UiInks::Soft, UiType::Note);
+    DrawThere(ui, v.there, 2 * (rows - own), QPoint(Left, First), Second, Right);
     if (own) ui.text(QRect(Left, First + (rows - 1) * RowHigh, Right - Left, Small), v.shaking, UiInks::Soft, UiType::Note);
 
     const QRect wild(Left, First + rows * RowHigh, Right - Left, Small);

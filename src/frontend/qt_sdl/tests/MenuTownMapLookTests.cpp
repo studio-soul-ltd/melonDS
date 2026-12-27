@@ -209,6 +209,16 @@ void facts()
     if (art().whole()) check(changed(before.picture, paint(v, {1920, 1080}, true).picture).intersects(QRect(1126, 944, 432, 96)), "Rosa's button is her own colour");
     // a third line pushes the rest down, and both stay on the page
     const Drawn full = paint(fullest());
+    // what has no room is counted: one hidden and two hidden don't look the same, after a short word or a long one
+    if (art().whole())
+        for (const char* last : {"Gate", "Recommended or invited"})
+        {
+            TownMapView one = fullest();
+            one.there = {"Name-Rating Services", "Season Research Lab", "Pokémon Center", last, "Move Tutor"};
+            TownMapView two = one;
+            two.there << "Gate";
+            check(!changed(paint(one).picture, paint(two).picture).isNull(), std::string("how many more there are, after ") + last);
+        }
     check(full.picture.pixel(1180, 156 + 153 * 4 + 1) != before.picture.pixel(1180, 156 + 153 * 4 + 1), "a third line of what is there has its own rule");
 }
 

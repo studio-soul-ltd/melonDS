@@ -25,8 +25,8 @@ namespace
 constexpr int Large = 4;                    // the questions' pixels
 constexpr int SayLine = 64, FootOfSay = 1010;
 
-// The panel with a number stands on the window's edge, open there
-constexpr QRect Counter(1372, 818, 508, 192), CounterUp(1780, 822, 100, 92), CounterDown(1780, 914, 100, 92), CounterOk(1540, 866, 208, 96), CounterOkHigh(1560, 826, 208, 96);
+// The panel with a number stands on the window's edge, open there. Its arrows are felt inside it, clear of that edge
+constexpr QRect Counter(1372, 818, 508, 192), CounterUp(1780, 822, 96, 92), CounterDown(1780, 914, 96, 92), CounterOk(1540, 866, 208, 96), CounterOkHigh(1560, 826, 208, 96);
 
 // OK stands over what is under the number, clear of it
 QRect OkAt(const BagAsk& ask) { return ask.under.isEmpty() ? CounterOk : CounterOkHigh; }
