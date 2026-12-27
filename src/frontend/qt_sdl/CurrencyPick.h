@@ -72,8 +72,8 @@ private:
     AffixLines::Key affixKey;
     mutable AffixLines::Asked asked;      // an affix of the result card's NOW side
     mutable std::vector<bool> cut;        // ... whose words, plain or in numbers, don't fit its row (tests)
-    struct TargetSeen { int slot = -1; bool words = false, affixes = false; QSize window; };
-    mutable TargetSeen target;            // the pick's card as it was last painted: all of its words fit, all of the affixes' names; the window's size (tests)
+    struct TargetSeen { int slot = -1; QString said; bool words = false, affixes = false; QSize window; };
+    mutable TargetSeen target;            // the pick's card as it was last painted: what it said, all of its words fit, all of the affixes' names; the window's size (tests)
 };
 
 #endif

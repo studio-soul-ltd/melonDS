@@ -224,7 +224,8 @@ void CurrencyPick::used(int slot) { result.after = mon(slot); }
 QJsonObject CurrencyPick::monJson(int slot) const
 {
     QJsonObject o{{"affixed", mon(slot).json()}, {"says", says(slot)}};
-    if (slot == target.slot) o["card"] = QJsonObject{{"words", target.words}, {"affixes", target.affixes}, {"window", QJsonArray{target.window.width(), target.window.height()}}};
+    // (not the last pick's card, before this one is painted)
+    if (slot == target.slot && target.said == says(slot)) o["card"] = QJsonObject{{"words", target.words}, {"affixes", target.affixes}, {"window", QJsonArray{target.window.width(), target.window.height()}}};
     return o;
 }
 
@@ -282,7 +283,7 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     const bool columns = names.size() <= 8 && row >= fm.height() && std::all_of(names.begin(), names.end(), [&](const QString& name) { return fm.horizontalAdvance(name) <= column; });
     const QString joined = names.join(" · ");
     const qreal needs = columns ? row * down : names.isEmpty() ? 0 : fm.boundingRect(QRectF(0, 0, w, r.height()), wrapped, joined).height();
-    target = {slot, r.top() + c.u(40) + wordsH <= r.bottom(), needs <= left, c.screen.size().toSize()};
+    target = {slot, words, r.top() + c.u(40) + wordsH <= r.bottom(), needs <= left, c.screen.size().toSize()};
     if (!columns)
     {
         if (left > 0) Text(p, QRectF(r.left() + pad, top, w, left), wrapped, joined, t.textDim);
