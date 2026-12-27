@@ -1,4 +1,5 @@
 #include "AccountPageLook.h"
+#include "AccountSign.h"
 #include "UiCentred.h"
 
 #include <algorithm>
@@ -12,7 +13,6 @@ constexpr UiInk Words = {0xFFFBFBFB, 0xFF717171}, Asks = {0xFF6CACFF, 0xFF1A3A70
 constexpr QRgb Line = 0xFF61B2B2, LinePicked = 0xFFC3EBFB, Face = 0xFF283030, FacePicked = 0xFF30496A;
 constexpr QRgb GreyEdge = 0xFF202028, GreyRim = 0xFF515159, GreyFace = 0xFF383841;   // a button that can't be pressed now
 constexpr QRgb Point = 0xFF4A90FF, Plate = 0xFF1C50A8;
-constexpr QRgb Blue = 0xFF4A90FF, BlueDark = 0xFF284F8C, Pink = 0xFFFF5C8A, PinkDark = 0xFF8C324B, White = 0xFFFFFFFF, WhiteDark = 0xFF96B4E6;
 // The point before ON and OFF: round it, its middle, its corners
 struct Bullet { QRgb edge, middle, corner; };
 constexpr Bullet On = {0xFF202028, 0xFF51B29A, 0xFF386151}, OnPicked = {0xFF105159, 0xFFFBFBFB, 0xFFAAD3D3}, Not = {0xFF202028, 0xFF515159, 0xFF383841};
@@ -36,40 +36,7 @@ constexpr QRect Top(154, 118, 1612, 102), Middle(154, 220, 1612, 636), Bottom(15
 constexpr UiType Digit = {UiType::Large.face, 8}, Letter = {UiType::Large.face, 7};
 constexpr UiInk Dim = UiInks::Row(UiState::Locked);
 
-// Our own sign, two speech bubbles: the front one, the one behind it; a light and a dark tone each
-const std::vector<const char*> SignArt = {
-    "                            ",
-    "           ooooooooii       ",
-    "          oo    iiooooooo   ",
-    "         io            ioo  ",
-    "         oo              oo ",
-    "         oi              io ",
-    "         o               ioi",
-    "           xx####        ioi",
-    "    x#########xx##       ooi",
-    "  #####x         ##      oo ",
-    " ##               #      oo ",
-    " #                ##     oo ",
-    "x#           x#   ##   iooo ",
-    "x#    x  ##  ##   ## ooooo  ",
-    "x#   ##  ##  ##   ## oooo   ",
-    " #   ##  x        x# oo     ",
-    " #                ##xoo     ",
-    " #x               ##xoo     ",
-    " ##            x####  i     ",
-    "  ##      #########x        ",
-    "   ####  #########          ",
-    "    ### ####x               ",
-    "      #x###                 ",
-    "     x####                  ",
-    "     ####                   ",
-    "     ###                    "};
-
-void drawSign(UiPainter& ui, int x, int y, bool white)
-{
-    using namespace AccountColours;
-    ui.pixels(QPoint(X(x), Y(y)), Dot, SignArt, {{'#', white ? White : Blue}, {'x', white ? WhiteDark : BlueDark}, {'o', white ? White : Pink}, {'i', white ? WhiteDark : PinkDark}});
-}
+void drawSign(UiPainter& ui, int x, int y, bool white) { AccountSign::Draw(ui, QPoint(X(x), Y(y)), Dot, white); }
 
 // ---- lines of words ----
 void line(UiPainter& ui, int x, int y, const QString& words, UiInk ink = AccountColours::Words, UiType type = UiType::Body)

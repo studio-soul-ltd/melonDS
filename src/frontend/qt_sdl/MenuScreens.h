@@ -239,6 +239,7 @@ constexpr int StatTraining = 0, RouteDex = 1, TouchScreen = 2, Settings = 3, Coo
               DebugReport = 7, BattleLog = 8, CaptureFrames = 9;
 constexpr int Credits = 100;   // Options -> More -> Credits (screen 51, MenuCredits.cpp)
 constexpr int SendBug = 101;   // the Debug corner's Send a bug report (MenuDebugCorner.h)
+constexpr int Account = 102;   // the X menu's button to the account pages (after AppShellHost::accountFor)
 }
 
 // ---- what a screen can ask of the framework -------------------------------------------------

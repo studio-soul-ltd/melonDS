@@ -21,6 +21,7 @@
 #include <memory>
 
 #include "Account.h"
+#include "AccountDoor.h"
 #include "AccountFlow.h"
 #include "AppScreen.h"
 #include "RomArt.h"
@@ -44,6 +45,9 @@ public:
     std::function<void(const QString& id)> messageSeen;
 
     bool isOpen() const { return flow.isOpen(); }
+    // The X menu's button to these pages. It asks neither the key store nor the service: until the player has opened the
+    // pages, all it knows of a connection is the mark that its questions were answered
+    AccountDoor door() const;
     // "" or why not. trainer: the save's player, as the menu it is opened from shows them (none: not said). saves: that
     // menu offers SAVE (the game leaves it out where it can't be used): taking a gift saves
     QString open(const QString& trainer, bool saves);
@@ -70,6 +74,7 @@ private:
     AccountFlow::Acts acts();
     void later(std::function<void(Account&)> what);
     const RomArt* look() const;
+    QString whyNot() const;            // these pages can't be opened; "" when they can
     void loadPictures(const AppFrame& f);
     void give(bool balls);
 

@@ -30,6 +30,8 @@ Account::Account(Parts parts, QObject* parent)
     : QObject(parent), address(std::move(parts.address)), marks(std::move(parts.marks)), browse(std::move(parts.browse)), vault(std::move(parts.keys)),
       service(address.service, parts.limitMs), fetchMs(parts.fetchMs), limitMs(parts.limitMs)
 {
+    now.questionsDone = marks->questionsDone();   // (the X menu's button shows it before anyone has asked the store)
+    now.thanksGiven = marks->thanksGiven();
     pollTimer.setSingleShot(true);
     pollTimer.setInterval(parts.pollMs);
     connect(&pollTimer, &QTimer::timeout, this, [this] { poll(); });

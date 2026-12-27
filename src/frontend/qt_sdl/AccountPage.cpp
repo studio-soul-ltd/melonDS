@@ -36,13 +36,29 @@ void AccountPage::use(std::unique_ptr<Account> theAccount, std::function<void(Ac
 
 const RomArt* AccountPage::look() const { return UiLook::For(UiLook::Screen::Account, TouchControls::PhoneLayout()); }
 
-QString AccountPage::open(const QString& who, bool saves)
+QString AccountPage::whyNot() const
 {
     if (!account) return "this build has no account service";
 #ifdef IRON_RELEASE
     if (!pieces.enough()) return "the account isn't ready yet";
 #endif
     if (!look()) return "the account page is only there in the new look";
+    return {};
+}
+
+AccountDoor AccountPage::door() const
+{
+    if (!whyNot().isEmpty()) return {};
+    const Account::View v = account->view();
+    if (v.connectAgain) return {true, false, "Please connect again", {}};
+    if (v.phase == Account::Phase::Connected) return {true, true, "Connected: ", v.name};
+    if (v.questionsDone) return {true, true, "Connected", {}};
+    return {true, false, "Connect for free gifts (optional)", {}};
+}
+
+QString AccountPage::open(const QString& who, bool saves)
+{
+    if (const QString why = whyNot(); !why.isEmpty()) return why;
     for (int id : {AccountLook::SmallCandy, AccountLook::MasterBall}) pictures.items[id] = GameData::ItemIcon(id);
     trainer = who;
     flow.open(saves);

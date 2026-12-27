@@ -546,6 +546,7 @@ private:
     // the co-op page (feature menu -> Co-op; CoopPage.h): host, games nearby, join by address, rooms
     CoopPage coopPage{*this, coop};   // (an App screen in the list: AppShell::screens)
     AccountPage accountPage{*this};   // ACCOUNT SYNC (AccountPage.h; an App screen in the list)
+    struct { QString trainer; bool saves = false; } accountWanted;   // what the X menu said when its button was pressed
     void coopConfig(std::string& address, std::string& name);
     std::string coopFile;
     QString coopLine;
@@ -682,6 +683,8 @@ private:
     void activate(int item) override { menuActivate(item); }
     const std::string& dataDir() const override { return romDataDir; }
     const GameFacts& game() const override { return facts; }
+    AccountDoor accountDoor() const override { return accountPage.door(); }
+    void accountFor(const QString& trainer, bool saves) override { accountWanted = {trainer, saves}; }
     const PanelStyle::PlayerTheme& theme() const override { return battle.theme(); }
     const OverlayClock& clock() const override { return animClock; }
     MessageTaps& messageTaps() override { return msgTaps; }

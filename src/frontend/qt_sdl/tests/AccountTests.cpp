@@ -771,6 +771,7 @@ void stores()
         auto g = connectedTo(b);
         g->shelf->unreadable = true;
         g->start();
+        check(g->view().phase == Phase::NotConnected && g->view().questionsDone && g->view().thanksGiven, "started again, before a visit: both marks are known");
         const auto asksAgain = [&] {
             const Account::View v = g->view();
             return v.phase == Phase::NotConnected && v.connectAgain && v.ended == Account::Ended::No;

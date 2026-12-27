@@ -42,6 +42,7 @@
 #include <QString>
 #include <QTransform>
 
+#include "AccountDoor.h"
 #include "AffixLines.h"
 #include "FieldPlace.h"
 #include "GameFacts.h"
@@ -202,6 +203,10 @@ public:
     // The affixes' grades and numbers (AffixLines.h): is their key held now, and which one is it.
     // The same at every call of a frame
     virtual const AffixLines::Key& affixKey() const = 0;
+    // The account pages (AccountPage.h): the X menu's button to them, and what they are told when it is pressed. They open with
+    // ShellPage::Account, once the game is back on the map. saves: the game can be saved where the player is
+    virtual AccountDoor accountDoor() const = 0;
+    virtual void accountFor(const QString& trainer, bool saves) = 0;
     // The pictures of a hint's buttons (PadPictures::paint), one set for every screen
     virtual const PadPictures& padPictures() = 0;
 };

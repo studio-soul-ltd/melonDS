@@ -1972,6 +1972,7 @@ void AppShell::menuActivate(int i)
     else if (i == RoundMenu::ReportItem) saveReport("the player picked Debug report");
     else if (i == RoundMenu::LogItem) saveBattleLog();
     else if (i == ShellPage::SendBug) sendBugReport();   // (the X menu's Debug corner)
+    else if (i == ShellPage::Account) accountPage.open(accountWanted.trainer, accountWanted.saves);
     else captureFrames();
     roundMenu.setOpen(false);
     stateVersion++;

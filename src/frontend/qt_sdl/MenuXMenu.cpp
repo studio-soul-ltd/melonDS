@@ -135,7 +135,8 @@ public:
     // last save, the Pokedex's counts (read when the menu opens, then once a second)
     void tick(MenuHost& host) override
     {
-        debug.arrived(host.listSlide() >= 1 - 0.001);   // (the menus stop sliding within 0.001: MenuScreens' animating)
+        slidIn = host.listSlide() >= 1 - 0.001;   // (the menus stop sliding within 0.001: MenuScreens' animating)
+        debug.arrived(slidIn);
         if (!look) return;
         Facts f = facts;
         if (factsAge++ % 60 == 0)
@@ -150,6 +151,7 @@ public:
         f.clock = DeviceFacts::Clock();
         const MenuGadgets::CoopFacts coop = MenuGadgets::Coop();
         f.coop = coop.phase == 2 && !coop.reconnecting;
+        if (host.shell()) f.account = host.shell()->accountDoor();
         if (f == facts) return;
         facts = f;
         host.redraw();
@@ -162,6 +164,7 @@ public:
         for (size_t i = 0; i < data.entries.size(); i++)
             if (data.entries[i].slot == data.gameCursor) focus = int(i);
         padShown = false;
+        onAccount = slidIn = false;
         factsAge = 0;
         message.clear();
         bagAsked = nullptr;
@@ -179,9 +182,17 @@ public:
 
     void pad(MenuHost& host, const MenuPad& p) override
     {
-        if (debug.pad(host, p)) return;   // (Select, and everything while the Debug menu is open)
+        if (debug.pad(host, p)) { onAccount = false; return; }   // (Select, and everything while the Debug menu is open)
         const int n = int(data.entries.size());
         if (p.b || p.x || p.start) { host.close(); return; }
+        if (hasAccount() && (p.l || (p.a && accountPicked()))) { openAccount(host); return; }
+        if (hasAccount() && p.dx && focus < n)   // (Duotone's own two under the rows have a left and a right of their own)
+        {
+            onAccount = p.dx < 0;
+            host.redraw();
+            return;
+        }
+        if (accountPicked()) return;
         if (p.dx || p.dy)
         {
             // the first press only shows the ring (the new look has none: its picked row always shows)
@@ -324,10 +335,12 @@ public:
     void lift(MenuHost& host, QPointF from, QPointF to) override
     {
         const QString tapped = look ? tappedInLook(from, to) : tappedToday(from, to);
-        if (tapped.isEmpty() || debug.tap(host, tapped)) return;   // (its button, and every tap while its menu is open)
+        if (tapped.isEmpty()) return;
+        if (debug.tap(host, tapped)) { onAccount = false; return; }   // (its button, and every tap while its menu is open)
+        if (tapped.startsWith("account.")) { openAccount(host); return; }
         if (tapped == Beside || tapped == "xmenu.close") { host.close(); return; }
         for (int i = 0; i < count(); i++)
-            if (tapped == nameOf(i)) { padShown = false; focus = i; activate(host, i); return; }
+            if (tapped == nameOf(i)) { padShown = onAccount = false; focus = i; activate(host, i); return; }
     }
 
     bool key(MenuHost& host, int qtKey, const QString&) override
@@ -390,7 +403,7 @@ public:
                            {"badges", int(data.badges)}, {"name", data.name}, {"party", party},
                            {"panel", rectJson(look ? targets.rect("xmenu.list") : panelRect)}, {"close", rectJson(look ? QRectF() : closeRect)}, {"message", message},
                            {"rosa", data.rosa}, {"game_icons", gameIcons.loaded}, {"icons_rosa", gameIcons.rosa},
-                           {"debug", debug.state(look ? &targets : nullptr)}, {"look", lookState()}};
+                           {"debug", debug.state(look ? &targets : nullptr)}, {"look", lookState()}, {"account", accountState()}};
     }
 
     // menu_act: {"act": "choose", "entry": 3 | "bag"}, {"act": "duotone", "page": "settings"},
@@ -423,7 +436,7 @@ public:
         if (what == "bag_screen") { MenuBagSetWanted(a["on"].toBool(true)); return {}; }   // our Bag on / off (tests: the game's Bag)
         if (what == "card_screen") { MenuCardSetWanted(a["on"].toBool(true)); return {}; }   // our Trainer Card on / off
         if (what == "save_screen") { MenuSaveSetWanted(a["on"].toBool(true)); return {}; }   // our Save on / off
-        if (what == "focus") { focus = std::clamp(a["to"].toInt(), 0, count() - 1); padShown = true; host.redraw(); return {}; }
+        if (what == "focus") { onAccount = false; focus = std::clamp(a["to"].toInt(), 0, count() - 1); padShown = true; host.redraw(); return {}; }
         return "unknown act (choose, duotone, focus, close)";
     }
 
@@ -493,6 +506,18 @@ private:
             if (dy < 0) focus = row > 0 ? n + (row - 1) * 2 + col : n - 1;
             else if (dy > 0) focus = row < last ? n + (row + 1) * 2 + col : 0;
         }
+    }
+    // ---- the account pages' button (the new look's; none where they can't be opened) ----
+    bool hasAccount() const { return look && facts.account.there; }
+    bool accountPicked() const { return hasAccount() && onAccount; }
+    void openAccount(MenuHost& host)
+    {
+        if (!slidIn) return;   // (as the "!": while the game's own menu is still opening its page would wait for a later close)
+        // the game leaves SAVE out of its menu where it can't be used
+        const bool saves = std::any_of(data.entries.begin(), data.entries.end(), [](const Entry& e) { return e.item == ItemSave; });
+        host.shell()->accountFor(data.name, saves);
+        host.openDuotonePage(ShellPage::Account);
+        host.close();
     }
     void activate(MenuHost& host, int i)
     {
@@ -635,10 +660,12 @@ private:
     void paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
     {
         const auto hint = [&](int action) { return host.controlHint(action); };
-        const UiPrompts tips(hint, {{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, debug.isOpen() ? "OK" : "OPEN"}, {{UiButton::B}, "CLOSE"}});
-        const UiPrompts corner(hint, {{{UiButton::Select}, ""}});
+        using Tips = std::vector<UiPrompt>;
+        const UiPrompt open{{UiButton::A}, debug.isOpen() ? "OK" : "OPEN"}, leave{{UiButton::B}, "CLOSE"};
+        const XMenuLook::Prompts prompts{UiPrompts(hint, accountPicked() ? Tips{open, {{UiButton::Right}, "BACK"}, leave} : Tips{{{UiButton::Up, UiButton::Down}, "CHOOSE"}, open, leave}),
+                                         UiPrompts(hint, {{{UiButton::Select}, ""}}), UiPrompts(hint, {{{UiButton::L}, ""}})};
         UiPage page(p, c.room(XMenuLook::Low), *look, data.rosa, targets, keep);
-        XMenuLook::Paint(page, view(c.viewers), tips, corner, host.listSlide());
+        XMenuLook::Paint(page, view(c.viewers), prompts, host.listSlide());
         // (where the list stands once it is in: the camera makes room for that)
         if (keep) host.setListRect(XMenuLook::ListAt(page), c.safe.left());
     }
@@ -659,7 +686,7 @@ private:
             v.rows.push_back(row);
         }
         for (int i : duo()) v.buttons.push_back({DuoRows[i].key, QString(DuoShort[i]).toUpper()});
-        v.picked = debug.isOpen() ? -1 : focus;
+        v.picked = debug.isOpen() || accountPicked() ? -1 : focus;
         v.clock = facts.clock;
         v.money = "₽" + QLocale(QLocale::English).toString(data.money);
         v.battery = facts.battery >= 0;
@@ -667,6 +694,8 @@ private:
         v.coop = facts.coop;
         for (const Mon& m : data.party) v.party.push_back({m.egg ? GameData::EggIcon(m.species) : m.species, m.hp, m.maxHp, m.egg});
         v.message = message;
+        v.account = facts.account;
+        v.accountPicked = accountPicked();
         v.corner = !viewers;
         v.cornerOpen = debug.isOpen();
         v.cornerRows = debug.rowsShown();
@@ -691,6 +720,13 @@ private:
         return QJsonObject{{"clock", facts.clock}, {"battery", facts.battery}, {"battery_low", facts.batteryLow}, {"coop", facts.coop},
                            {"seen", facts.seen}, {"caught", facts.caught}, {"saved_minutes", facts.savedMinutes}};
     }
+    // (whether a name is shown, never which: this goes into reports)
+    QJsonObject accountState() const
+    {
+        const AccountDoor& a = facts.account;
+        return QJsonObject{{"there", hasAccount()}, {"connected", a.connected}, {"named", !a.name.isEmpty()}, {"says", a.says}, {"picked", accountPicked()},
+                           {"rect", rectJson(targets.rect("account.button"))}, {"label", rectJson(targets.rect("account.label"))}};
+    }
     static QJsonArray rectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 
     struct Facts
@@ -698,10 +734,11 @@ private:
         QString clock;
         int battery = -1, seen = -1, caught = -1, savedMinutes = -1;   // -1: not known / none
         bool batteryLow = false, coop = false;
+        AccountDoor account;
         bool operator==(const Facts& o) const
         {
             return clock == o.clock && battery == o.battery && seen == o.seen && caught == o.caught && savedMinutes == o.savedMinutes
-                && batteryLow == o.batteryLow && coop == o.coop;
+                && batteryLow == o.batteryLow && coop == o.coop && account == o.account;
         }
     };
     Facts facts;
@@ -726,6 +763,8 @@ private:
     MenuIcons::GameSet gameIcons;   // the game's own icons (read() on the emulator thread; the framework's mutex)
     int focus = 0;
     bool padShown = false;
+    bool onAccount = false;           // the D-pad went left to the account's button
+    bool slidIn = false;
     QString message;
     MenuDebugCorner debug;   // the "!" at the top left and its Debug menu
     std::vector<QRectF> entryRects;   // today's look: where its paint put things
