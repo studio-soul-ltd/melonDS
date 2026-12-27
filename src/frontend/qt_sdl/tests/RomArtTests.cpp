@@ -35,7 +35,7 @@ void noRom()
     check(art.report()["missing"].toObject().contains("xmenu.tile"), "no ROM: the tile is named as missing");
     check(art.part("xmenu.tile", QSize(40, 20)).size() == QSize(40, 20), "no ROM: a plate of the size asked for");
     check(!art.part("xmenu.tile").isNull(), "no ROM: a plate at no size");
-    check(!art.letter(0, 'A', g), "no ROM: no letter");
+    check(art.letter(0, 'A', g) == RomArt::Letter::None, "no ROM: no letter");
 }
 
 void rom(const QString& path)
@@ -48,9 +48,10 @@ void rom(const QString& path)
           "stretched: its corners as they were");
     check(red != own && red.pixel(11, 11) == 0xFFFF0000, "another colour for its face");
     DuoGlyph g;
-    check(art.letter(0, 'A', g) && g.width > 0 && g.wide == 12 && g.high == 15, "a letter");
-    for (int face = 0; face < 3; face++) check(art.letter(face, 0x20BD, g) && g.width == (face == 0 ? 6 : face == 1 ? 4 : 5), "our own money sign");
-    check(!art.letter(3, 'A', g), "no fourth font");
+    check(art.letter(0, 'A', g) == RomArt::Letter::Itself && g.width > 0 && g.wide == 12 && g.high == 15, "a letter");
+    for (int face = 0; face < 3; face++) check(art.letter(face, 0x20BD, g) == RomArt::Letter::Itself && g.width == (face == 0 ? 6 : face == 1 ? 4 : 5), "our own money sign");
+    check(art.letter(0, 0x20AC, g) == RomArt::Letter::StandIn && g.width > 0, "a euro is the font's question mark, and says so");
+    check(art.letter(3, 'A', g) == RomArt::Letter::None, "no fourth font");
 
     // slips in a screen's code: a plate of the size asked for, and each said once
     const QJsonArray before = art.report()["mistakes"].toArray();

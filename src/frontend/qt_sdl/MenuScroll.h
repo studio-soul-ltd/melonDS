@@ -165,6 +165,8 @@ public:
         sample(p);
         return true;
     }
+    // the touch was taken away: no flick, it settles on the nearest row
+    void letGo() { held = moved = barHeld = false; }
     // lifted: true = it was a scroll (or stopped a flick), so no tap
     bool lift(QPointF p)
     {

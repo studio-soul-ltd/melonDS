@@ -21,7 +21,6 @@
 
 #include <QThread>
 #include <QMutex>
-#include <QSemaphore>
 #include <QWaitCondition>
 #include <QQueue>
 #include <QVariant>
@@ -30,6 +29,7 @@
 #include <variant>
 #include <optional>
 #include <list>
+#include <utility>
 
 #include "NDSCart.h"
 #include "GBACart.h"
@@ -92,14 +92,13 @@ public:
         QVariant param;
     };
 
-    void sendMessage(Message msg);
-    void waitMessage(int num = 1);
-    void waitAllMessages();
-
-    void sendMessage(MessageType type)
-    {
-        return sendMessage({.type = type});
-    }
+    // Messages are handled in the order they were sent. sendMessage doesn't wait; sendAndWait returns once this
+    // very message is handled, whatever was sent before and not waited for (on the emulator thread itself it
+    // can't wait: as sendMessage).
+    void sendMessage(Message msg) { enqueue(std::move(msg)); }
+    void sendMessage(MessageType type) { sendMessage({.type = type}); }
+    void sendAndWait(Message msg);
+    void sendAndWait(MessageType type) { sendAndWait({.type = type}); }
 
     void changeWindowTitle(char* title);
 
@@ -192,9 +191,14 @@ private:
     int msgResult = 0;
     QString msgError;
 
+    quint64 enqueue(Message msg);   // its number: 1, 2, 3 ...
+
     QMutex msgMutex;
-    QSemaphore msgSemaphore;
     QQueue<Message> msgQueue;
+    quint64 msgsSent = 0;
+    QMutex msgDoneMutex;            // (msgMutex is held for as long as messages are being handled)
+    QWaitCondition msgDone;
+    quint64 msgsHandled = 0;
 
     EmuInstance* emuInstance;
 
