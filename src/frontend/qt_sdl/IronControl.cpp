@@ -10,10 +10,13 @@
 #include "WatchedFiles.h"
 #include "MenuTownMap.h"
 #include <QJsonArray>
+#include <QAbstractButton>
+#include <QApplication>
 #include <QKeyEvent>
 #include <QHash>
 #include <QSet>
 #include <QKeySequence>
+#include <QMessageBox>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
 
@@ -2253,6 +2256,27 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
             }, Qt::QueuedConnection);
         }
+        else if (cmd == "window_close")   // tests: the player closes the window (a question may come up first: "question")
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [win = inst->getMainWindow()]() { win->close(); }, Qt::QueuedConnection);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "question")   // tests: the message box that is up -> {text, buttons} ({} none); {press}: that button of it
+        {
+            QMetaObject::invokeMethod(qApp, [req, press = c["press"].toString()]() {
+                auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                QJsonArray names;
+                QAbstractButton* pressed = nullptr;
+                for (QAbstractButton* b : box ? box->buttons() : QList<QAbstractButton*>())
+                {
+                    names.append(b->text());
+                    if (b->text() == press) pressed = b;
+                }
+                if (!press.isEmpty() && !pressed) req->reply.set_value(failure("no such button is up"));
+                else req->reply.set_value(answer(box ? QJsonObject{{"text", box->text()}, {"buttons", names}} : QJsonObject{}));
+                if (pressed) pressed->click();   // (after the answer: it may close Duotone)
+            }, Qt::QueuedConnection);
+        }
         else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows, mapping: SDL's description of it]}, {button: n, down: bool},
         {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
             req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
@@ -2362,7 +2386,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
 void Paused(int instance, EmuInstance* inst, NDS* nds)
 {
     // (the others count frames, or read a game that should be running: they wait for the game to go on)
-    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state"};
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "save_file", "question"};
     Port* port = portOf(instance);
     if (!port) return;
     std::deque<std::shared_ptr<Request>> now, later;
