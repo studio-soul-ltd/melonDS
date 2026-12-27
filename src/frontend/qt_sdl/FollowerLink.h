@@ -39,7 +39,7 @@ public:
     void comeNow(bool only) { now = only ? Now::RunsOff : Now::Collected; }
 
     // control port: state.follower_finds {found, today, dungeon, run, out, wanted, slot, pending, reached, outcome, last {item, count, state},
-    // walked_outside, walked_dungeon (seconds), outings, day, day_find, finds_run, run_finds}
+    // walked_outside, walked_dungeon, since_gesture (seconds), gesture (one is due), outings, day, day_find, finds_run, run_finds}
     QJsonObject state() const;
 
 private:

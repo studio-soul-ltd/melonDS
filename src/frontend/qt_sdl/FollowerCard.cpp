@@ -26,6 +26,7 @@ namespace Folw = IronMailbox::Folw;
 namespace
 {
 constexpr float TileUnits = 16 * 4096.0f;   // the mailbox's place: map units, 20.12, 16 a tile
+constexpr float Beside = 2.1f;   // tiles: next to the player, or a step behind on the way there (the game asks again: talk.cpp)
 
 // duo/portraits.bin (Duotone's tools/followers/portraits.py): the magic, u32 Pokemon, then an
 // entry each: u32 offset, u32 size, u8 the picture for each feeling
@@ -80,6 +81,8 @@ void FollowerCard::frame(const AppFrame& f)
         situation = Rd8(f.nds, mailbox.box + Folw::OffSituation);
         line = Rd16(f.nds, mailbox.box + Folw::OffLine);
         talks = Rd16(f.nds, mailbox.box + Folw::OffTalks);
+        doing = Rd8(f.nds, mailbox.box + Folw::OffDoing);
+        searchTime = Rd16(f.nds, mailbox.box + Folw::OffSearchTime);
         talking = Rd8(f.nds, mailbox.box + Folw::OffTalking) != 0;
         auto tiles = [&](u32 i) { return float(s32(Rd32(f.nds, mailbox.box + Folw::OffPlace + 4 * i))) / TileUnits; };
         east = tiles(0); up = tiles(1); south = tiles(2);
@@ -94,7 +97,8 @@ void FollowerCard::frame(const AppFrame& f)
 bool FollowerCard::tappable() const
 {
     const GameFacts& g = host.game();
-    return topAlone && mailbox.box && status == Folw::FollowerOut && !talking && g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
+    const bool beside = std::abs(east) + std::abs(south) <= Beside;
+    return topAlone && mailbox.box && status == Folw::FollowerOut && beside && !talking && g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
 }
 
 QRectF FollowerCard::tapArea() const
@@ -135,5 +139,6 @@ QJsonObject FollowerCard::state() const
 {
     return {{"known", known()}, {"state", status}, {"talking", talking}, {"species", species}, {"form", form}, {"feeling", feeling},
             {"personality", personality}, {"situation", situation}, {"line", line}, {"talks", talks},
-            {"portrait", talking && !face.isNull()}, {"card", talking ? Rect(card) : QJsonArray()}, {"tap", Rect(tapArea())}};
+            {"portrait", talking && !face.isNull()}, {"card", talking ? Rect(card) : QJsonArray()}, {"tap", Rect(tapArea())},
+            {"doing", doing}, {"place", QJsonArray{east, south}}, {"search_time", searchTime}};
 }

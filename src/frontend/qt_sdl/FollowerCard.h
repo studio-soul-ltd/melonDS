@@ -10,8 +10,8 @@
         message box, on the map's side of it. The pictures are the ROM's duo/portraits.bin (Duotone's
         tools/followers/portraits.py says what is in it). A Pokemon without a picture for the feeling
         has no card at all;
-      - the tap: a tap on the Pokemon while the player stands free on the map, no touch screen over
-        it, asks the game for the talk (tapAsked), which starts it as A would.
+      - the tap: a tap on the Pokemon while it is next to the player (it runs off now and then) and they
+        are free, no touch screen over it, asks the game for the talk (tapAsked), which starts it as A would.
 
     A game without followers has no such mailbox: then nothing of this shows, nor its row in the
     Options (known()).
@@ -52,11 +52,12 @@ public:
 
     // control port: state.follower {known, state (FollowerState), talking, species, form, feeling,
     // personality, situation, line, talks, portrait (its card shows), card, tap (where a tap on it counts), both
-    // [x, y, w, h] in the window, or [] for none}
+    // [x, y, w, h] in the window, or [] for none, doing (FollowerDoing: what it does by itself), place [east, south] (tiles
+    // from the player), search_time (its last look for a way: 64 cycles of the DS a count)}
     QJsonObject state() const override;
 
 private:
-    bool tappable() const;   // it is on the map, in plain sight, and the player is free to talk to it
+    bool tappable() const;   // it is on the map, in plain sight, next to the player, and they are free to talk to it
     QRectF tapArea() const;  // window pixels; empty = none
 
     AppShellHost& host;
@@ -65,7 +66,7 @@ private:
     MovingMailbox mailbox {30, 10};      // IRONFOLW: a look every half second, every 10th over all of RAM
 
     // what it says (IRONFOLW.json)
-    int status = 0, species = 0, form = 0, feeling = 0, personality = 0, situation = 0, line = 0, talks = 0;
+    int status = 0, species = 0, form = 0, feeling = 0, personality = 0, situation = 0, line = 0, talks = 0, doing = 0, searchTime = 0;
     bool talking = false;
     float east = 0, up = 0, south = 0;   // where it stands from the player, in tiles
     bool tapped = false;                 // asked of the game at the next frame
