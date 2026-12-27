@@ -124,6 +124,7 @@ public:
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;   // L / R / Y on the summary (never takes all)
+    bool scrollStick(float y) override;          // the new look's page on a phone
     // where the DS screens are (the three adapters share one AffixScreens: this one tells it)
     void dsLayout(const AppDsLayout& l) override;
 

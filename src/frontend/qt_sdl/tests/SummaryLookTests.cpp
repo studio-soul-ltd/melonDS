@@ -2,7 +2,10 @@
     Duotone: a Pokemon's summary in the new look (SummaryLook.h, MonShapes.h; Duotone docs/UI_LOOK_BUILD.md): its
     page alone, without a game behind it:
       - every tab, button, marking, move, affix and party place has its place to tap, inside the window at every
-        size, none too near another for a finger; what isn't there has none;
+        size; what isn't there has none;
+      - on a phone all of that is larger, none too near another for a finger, and what doesn't fit is reached by
+        scrolling, with the sign that it scrolls;
+      - where a page that scrolls goes: a finger, a flick, a swipe across it, the stick, the wheel;
       - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
       - the Pokemon's next frame draws the Pokemon alone; a marking the markings' side alone;
       - affixes up to eight, with long words, stay on their table;
@@ -102,7 +105,7 @@ SummaryView fullInfo()
 
 SummaryView phone(SummaryView v)
 {
-    v.finger = v.buttons = true;
+    v.phone = v.buttons = true;
     return v;
 }
 
@@ -161,7 +164,6 @@ std::map<std::string, SummaryView> all()
 {
     std::map<std::string, SummaryView> pages = {{"summary-info", info()}, {"summary-info-full", fullInfo()}, {"summary-moves", moves()}, {"summary-moves-pc", boxed()}, {"summary-affixes", affixes(2)}, {"summary-affixes-four", affixes(4, true)},
                                                 {"summary-affixes-eight", affixes(8, true)}, {"summary-plain", affixes(0)}};
-    for (const char* name : {"summary-info", "summary-moves", "summary-affixes-eight"}) pages[std::string(name) + "-phone"] = phone(pages[name]);
     pages["summary-plain"].plate.rarity = 0;
     return pages;
 }
@@ -171,7 +173,8 @@ void taps()
     for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
         for (const auto& [what, page] : all())
         {
-            const SummaryView v = phone(page);
+            SummaryView v = page;
+            v.buttons = true;
             const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", " + what + ": ";
             const UiTargets at = paint(v, size).targets;
             QStringList names = {"tab.info", "tab.moves", "tab.affixes", "up", "down", "back", "figure"};
@@ -188,12 +191,129 @@ void taps()
                 const QRectF r = at.rect("summary." + name);
                 check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == "summary." + name, where + name.toStdString());
             }
-            check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
             check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
             check(at.rect("summary.party.5").isEmpty(), where + "an empty place is none to tap");
             check(v.change == !at.rect("summary.change").isEmpty(), where + "moves are changed only where they can be");
         }
     check(paint(info()).targets.rect("summary.up").isEmpty(), "a computer's page has no buttons of its own");
+}
+
+// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
+struct Fact { const char* what; std::function<void(SummaryView&)> change; bool game = false; };   // game: only with the ROM's letters
+
+// A phone's page, scrolled so far down (grid pixels)
+struct PhoneDrawn : OnPhone { QRectF view; PageScroll scroll; bool sign = false, over = false, under = false; };
+PhoneDrawn paintPhone(const SummaryView& v, const Phone& glass, qreal down = 0, bool rosa = false)
+{
+    PhoneDrawn d{};
+    UiScroll more;
+    PageScroll scroll;
+    const auto draw = [&](QPainter& p, UiPage& page) { d.view = SummaryLook::PaintPhone(p, page, art(), rosa, v, scroll, more, 0, true); };
+    if (down > 0)   // (the first paint says how long it is; the wheel's own way there takes a while)
+    {
+        onPhone(glass, rosa, false, draw);
+        scroll.press({0, 1000}, 0);
+        scroll.drag({0, 1000 - down}, 100);
+        scroll.letGo();
+    }
+    static_cast<OnPhone&>(d) = onPhone(glass, rosa, false, draw);
+    d.scroll = scroll;
+    d.sign = more.state()["shown"].toBool();
+    d.over = d.sign && more.state()["over"].toBool();
+    d.under = d.sign && more.state()["under"].toBool();
+    return d;
+}
+
+void onPhones()
+{
+    const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
+    for (const Phone& glass : phones())
+        for (const auto& [what, page] : all())
+        {
+            const SummaryView v = phone(page);
+            const std::string where = std::string(glass.name) + ", " + what + ": ";
+            const PhoneDrawn top = paintPhone(v, glass), end = paintPhone(v, glass, 9999);
+            onThePhone(glass, top, where + "its top: ");
+            onThePhone(glass, end, where + "its end: ");
+            check(top.sign == glass.larger && top.under == glass.larger && !top.over, where + "at its top the sign says it goes on");
+            check(end.over == glass.larger && !end.under, where + "at its end the sign says it goes back up");
+            check(end.scroll.at() == end.scroll.end() && (end.scroll.end() > 0) == glass.larger, where + "it scrolls to its end");
+            QStringList fixed = {"tab.info", "tab.moves", "tab.affixes", "back"}, moves;
+            if (v.place.isEmpty()) { for (int i = 0; i < 5; i++) fixed << QString("party.%1").arg(i); }
+            else fixed << "up" << "down";
+            if (v.change) fixed << "change";
+            for (int i = 0; i < 6 && v.tab == Tab::Info; i++) moves << QString("mark.%1").arg(i);
+            for (int i = 0; i < 4 && v.tab == Tab::Moves; i++) moves << QString("move.%1").arg(i);
+            for (size_t i = 0; i < v.affixes.size(); i++) moves << QString("affix.%1").arg(i);
+            const auto whole = [&](const PhoneDrawn& d, const QString& name) {
+                const QRectF r = d.targets.rect("summary." + name);
+                return !r.isEmpty() && glass.room.contains(r) && d.targets.at(r.center()) == "summary." + name;
+            };
+            for (const QString& name : fixed) check(whole(top, name) && top.targets.rect("summary." + name) == end.targets.rect("summary." + name), where + name.toStdString() + " stays in its place");
+            for (const QString& name : moves) check(whole(top, name) || whole(end, name), where + name.toStdString() + " is reached");
+            for (int i = 0; i < 6 && v.tab == Tab::Info; i++) check(end.targets.rect(QString("summary.mark.%1").arg(i)).height() >= 44 * glass.room.height() / 576, where + "a marking is as large as a finger");
+            for (int i = 0; i < 4 && v.tab == Tab::Moves; i++)
+            {
+                const PhoneDrawn at = paintPhone(v, glass, SummaryLook::MoveTop(i));
+                check(whole(at, QString("move.%1").arg(i)) && !at.targets.rect("summary.words").isEmpty(), where + "picked, a move shows with its facts");
+            }
+            if (dir.isEmpty()) continue;
+            const QString file = dir + "/" + QString::fromStdString(what) + "-" + QString(glass.name).remove(' ').remove(',');
+            check(top.picture.save(file + ".png") && (!glass.larger || end.picture.save(file + "-end.png")), where + "its pictures");
+        }
+    // whatever the page says shows here too
+    const Phone& glass = phones().front();
+    const auto differs = [&](const SummaryView& v, const std::vector<Fact>& facts, qreal down) {
+        const PhoneDrawn before = paintPhone(v, glass, down);
+        for (const Fact& f : facts)
+        {
+            if (f.game && !art().whole()) continue;
+            SummaryView now = v;
+            f.change(now);
+            check(!changed(before.picture, paintPhone(now, glass, down).picture).isNull(), std::string("a phone's: ") + f.what);
+        }
+    };
+    differs(phone(info()), {{"the back sign pressed", [](SummaryView& v) { v.held = 2; }}, {"the place shown", [](SummaryView& v) { v.shown = 1; }}, {"one of the party", [](SummaryView& v) { v.party[1].picture = item(4); }}, {"the tab", [](SummaryView& v) { v.tab = Tab::Affixes; }}}, 0);
+    differs(phone(info()), {{"a marking", [](SummaryView& v) { v.markings = 1; }}, {"the marking picked", [](SummaryView& v) { v.mark = 0; }}, {"the ribbons", [](SummaryView& v) { v.ribbons = 3; }, true}, {"what was just done", [](SummaryView& v) { v.foot = "Marked heart."; }, true}}, 9999);
+    differs(phone(moves()), {{"the white box", [](SummaryView& v) { v.said = "Now pick where Ember goes."; }, true}, {"the picked one", [](SummaryView& v) { v.move = 1; }}, {"the button beside the box", [](SummaryView& v) { v.change = false; }}}, 0);
+    differs(phone(boxed()), {{"where it is in the PC", [](SummaryView& v) { v.place = "In the PC, place 5"; }, true}, {"up pressed", [](SummaryView& v) { v.held = 0; }}}, 0);
+}
+
+// Where a page is: 900 long, 700 of it shows, a grid pixel is half a window's
+void scrolling()
+{
+    const auto fresh = [] { PageScroll s; s.layout(0.5, 900, 700); s.step(1000); return s; };
+    const auto rest = [](PageScroll& s, qint64 ms) { for (int k = 0; k < 400 && s.moving(); k++) s.step(ms += 16); return s.at(); };
+    PageScroll s = fresh();
+    check(s.scrolls() && s.at() == 0 && s.end() == 200, "it comes up at its top");
+    s.press({50, 300}, 0);
+    check(!s.drag({50, 297}, 20) && s.at() == 0 && !s.lift({50, 297}, 40), "a finger that hardly moves is a tap");
+    s.press({50, 300}, 0);
+    check(s.drag({52, 270}, 50) && s.at() == 60, "it follows the finger");
+    s.drag({52, 270}, 400);
+    check(s.lift({52, 270}, 500) && !s.moving() && s.at() == 60, "let go at rest it stays, between two rows");
+    s.press({50, 300}, 600);
+    check(!s.drag({90, 290}, 620) && !s.drag({90, 200}, 640) && !s.lift({90, 200}, 660) && s.at() == 60, "a swipe across it is the page's own");
+    s = fresh();
+    s.press({50, 300}, 0);
+    for (int k = 1; k <= 5; k++) s.drag({50, 300 - 4.0 * k}, 16 * k);
+    check(s.lift({50, 280}, 84) && s.moving() && s.at() == 40, "a flick goes on");
+    s.step(1016);
+    check(rest(s, 1016) > 60 && s.at() <= 200, "... and dies down");
+    s.go(1e5);
+    s.press({50, 300}, 0);
+    check(!s.moving(), "a finger stops it");
+    s.letGo();
+    s.go(1e5);
+    check(rest(s, 2000) == 200, "past its end is its end");
+    s.wheel(-1);
+    check(rest(s, 9000) == 80, "the wheel: a notch back");
+    check(!s.stick(0, 100) && s.stick(1, 150) && s.at() == 150, "the stick, as long as it is pushed");
+    check(s.stick(-1, 10000) && s.at() == 10, "a long pause isn't one long push");
+    s.layout(0.5, 700, 700);
+    check(!s.scrolls() && s.at() == 0, "a page that fits doesn't scroll");
+    s.press({50, 300}, 0);
+    check(!s.drag({50, 200}, 50) && !s.lift({50, 200}, 60), "... and leaves the finger alone");
 }
 
 void kept()
@@ -209,8 +329,6 @@ void kept()
     }
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
-struct Fact { const char* what; std::function<void(SummaryView&)> change; bool game = false; };   // game: only with the ROM's letters
 void differ(const SummaryView& v, const std::vector<Fact>& facts, const std::string& where)
 {
     const Drawn before = paint(v);
@@ -235,7 +353,9 @@ void facts()
         {"the place shown", [](SummaryView& v) { v.shown = 1; }}, {"how many there are", [](SummaryView& v) { v.count = 6; }, true}, {"one of the party", [](SummaryView& v) { v.party[1].picture = item(4); }}, {"an Egg among them", [](SummaryView& v) { v.party[1].egg = true; }}, {"one that is there", [](SummaryView& v) { v.party[5] = {true, false, item(4)}; }},
         {"who made its picture", [](SummaryView& v) { v.credit = "Sprite by N-Kin."; }, true}, {"what was just done", [](SummaryView& v) { v.foot = "Marked heart."; }, true}, {"the buttons", [](SummaryView& v) { v.buttons = true; }}, {"the tab", [](SummaryView& v) { v.tab = Tab::Affixes; }},
     }, "the page: ");
-    differ(phone(info()), {{"a button pressed", [](SummaryView& v) { v.held = 1; }}, {"a marking", [](SummaryView& v) { v.markings = 1; }}, {"the ribbons", [](SummaryView& v) { v.ribbons = 3; }, true}}, "a phone's: ");
+    SummaryView pressed = info();
+    pressed.buttons = true;
+    differ(pressed, {{"a button pressed", [](SummaryView& v) { v.held = 1; }}}, "a window with buttons: ");
     differ(info(), {
         {"a fact's name", [](SummaryView& v) { v.facts[5].label = "Hatched in"; }, true}, {"a fact", [](SummaryView& v) { v.facts[3].value = "00001"; }, true}, {"a fact's ink", [](SummaryView& v) { v.facts[2].ink = UiInks::Red; }, true}, {"what the nature does", [](SummaryView& v) { v.facts[4].more = "no change"; }, true},
         {"a type", [](SummaryView& v) { v.facts[1].signs[0] = item(4); }}, {"a second type", [](SummaryView& v) { v.facts[1].signs[1] = item(4); }}, {"the experience", [](SummaryView& v) { v.exp[0].value = "303"; }, true}, {"what is banked", [](SummaryView& v) { v.exp[0].more = "+9 banked"; }, true},
@@ -288,6 +408,8 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
+    scrolling();
     kept();
     facts();
     still();

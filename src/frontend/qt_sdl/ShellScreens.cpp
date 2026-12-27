@@ -149,6 +149,8 @@ bool AffixSummaryScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     return false;
 }
 
+bool AffixSummaryScreen::scrollStick(float y) { return visible() && affix.scrollStick(y); }
+
 void AffixSummaryScreen::dsLayout(const AppDsLayout& l) { affix.setTopOnly(l.topAlone(), l.top, l.touch); }
 
 // --- Bianca's demo -----------------------------------------------------------------------------

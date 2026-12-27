@@ -55,7 +55,7 @@ inline const char* RarityWord(int rarity)
 constexpr QRect FigureAt(44, 136, 576, 306), PlateAt(78, 444, 524, 144);
 constexpr int BlockWide = 524;
 
-void Beams(UiPainter& ui);                 // over the window's ground, under everything else
+void Beams(UiPainter& ui, QPoint by = {}); // (by: a page that isn't where the design has it) over the window's ground, under everything else
 void Figure(UiPainter& ui, const MonFigure& f);
 void Plate(UiPainter& ui, const MonPlate& m);
 // "Ability > Blaze" and what it does, from `at` down; gives back where it ends. Its words' lines `step` apart, at least

@@ -18,7 +18,9 @@
 #include <QString>
 
 #include "MonShapes.h"
+#include "PageScroll.h"
 #include "UiPrompts.h"
+#include "UiScroll.h"
 
 struct SummaryView
 {
@@ -39,7 +41,7 @@ struct SummaryView
     bool done = false;                     // ... the first of the two
     bool buttons = false;                  // the summary has buttons for up, down and back
     int held = -1;                         // the one just pressed
-    bool finger = false;                   // the markings stand far enough apart for a finger
+    bool phone = false;                    // a phone's page (PaintPhone): all of it far enough apart for a finger
 
     // Info
     struct Fact { QString label, value = {}; UiInk ink = UiInks::Soft; QString more = {}; std::array<QImage, 2> signs = {}; };
@@ -80,6 +82,13 @@ namespace SummaryLook
 constexpr int Learns = 7;                  // rows that fit under "can learn"
 
 void Paint(UiPage& page, const RomArt& art, bool rosa, const SummaryView& v, const UiPrompts& tips);
+
+// On a phone all is larger, and what stands under the head scrolls as one (Playwright, 2026-12-27; the approved picture:
+// groupA/phone-summary-choice.png, B). The party is in the head, or for a Pokemon in the PC where it is, with
+// "summary.up" and ".down". Gives back what scrolls, in window units. nowMs: the overlay clock's
+QRectF PaintPhone(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const SummaryView& v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep);
+// How far down it goes to have a move at its top
+int MoveTop(int move);
 }
 
 #endif

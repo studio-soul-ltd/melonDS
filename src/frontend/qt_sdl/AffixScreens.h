@@ -60,8 +60,10 @@
 #include "AffixRead.h"
 #include "MovesRom.h"
 #include "OutfitDraw.h"
+#include "PageScroll.h"
 #include "PokeSprite.h"
 #include "UiPage.h"
+#include "UiScroll.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -118,6 +120,8 @@ public:
     bool creditsUp() const { return creditsShown; }
     // A touch moving (SummaryExtras: hold + drag a move onto another = swap). true = ours.
     bool drag(int x, int y);
+    // Emulator thread, every frame: the stick that doesn't walk (AppScreen::scrollStick)
+    bool scrollStick(float y);
     // control port: state.affix_screen
     QJsonObject state() const;
     melonDS::u32 version() const { return ver; }
@@ -287,7 +291,7 @@ private:
     bool moveMode = false, markMode = false;
     QRectF moveRects[4], markRects[6], stripRects[6], swapButton, detailRect, cardRect;   // (window; empty = not painted)
     QRectF changeButton;   // "Change moves": the Moves page (movesPage) for a party Pokemon (window; empty = not painted)
-    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card), a
+    // a touch on the summary: where / when it went down, what it was on (1 move, 2 the card, 3 a marking), a
     // drag (a move held and moved)
     struct Touch { bool on = false; QPointF at; qint64 ms = 0; int kind = 0, index = -1, over = -1; bool dragging = false; };   // (ms: holdClock)
     Touch touch;
@@ -365,6 +369,16 @@ private:
     void readLook();                       // update(), with the summary up
     void paintLook(QPainter& p, qreal winW, qreal winH, bool keepRects);
     void keepPlaces(const QRectF& window);
+    // a phone's page scrolls (SummaryLook::PaintPhone)
+    PageScroll scroll;
+    UiScroll scrollSign;
+    QRectF scrollView;                     // what scrolls, as last painted (window)
+    bool flipOnLift = false;               // the finger went down on the figure: a tap turns it, a scroll doesn't
+    bool scrolls() const;                  // it is that page, and longer than the screen
+    void showPart();                       // to the part the D-pad is on: the markings, the picked move
+    bool otherEnd();
+    void dropTouch();
+    void newPage();
     QPointF felt(QPointF at) const;        // a touch near enough to a small target counts as on it
     SummaryView view(bool buttons) const;
     void viewColumn(SummaryView& v) const;

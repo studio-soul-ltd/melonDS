@@ -233,12 +233,12 @@ void AffixScreens::padExtras(u32 down, u32& mask)
     {
         if (!moveMode)
         {
-            if (down & KeyA) { moveMode = true; moveFocus = firstMove(moveFocus, 1); ver++; }
+            if (down & KeyA) { moveMode = true; moveFocus = firstMove(moveFocus, 1); showPart(); ver++; }
         }
         else
         {
-            if (down & KeyUp) { moveFocus = firstMove(moveFocus - 1, -1); ver++; }
-            if (down & KeyDown) { moveFocus = firstMove(moveFocus + 1, 1); ver++; }
+            if (down & KeyUp) { moveFocus = firstMove(moveFocus - 1, -1); showPart(); ver++; }
+            if (down & KeyDown) { moveFocus = firstMove(moveFocus + 1, 1); showPart(); ver++; }
             if (down & KeyA)
             {
                 if (grab < 0) grab = moveFocus;
@@ -255,16 +255,21 @@ void AffixScreens::padExtras(u32 down, u32& mask)
     {
         if (!markMode)
         {
-            if (down & KeyA) { markMode = true; ver++; }
+            if (down & KeyA) { markMode = true; showPart(); ver++; }
         }
         else
         {
             if (down & KeyLeft) { markFocus = (markFocus + 5) % 6; ver++; }
             if (down & KeyRight) { markFocus = (markFocus + 1) % 6; ver++; }
             if (down & KeyA) queueMark(markFocus);
-            if (down & KeyB) { markMode = false; swallowB = true; ver++; }
+            if (down & KeyB) { markMode = false; swallowB = true; showPart(); ver++; }
             mask |= KeyUp | KeyDown | KeyLeft | KeyRight;
         }
+        mask |= KeyA;
+    }
+    else if (cur == TabAffixes && look && Phone())   // Affixes, on a phone: A = its end, its top
+    {
+        if (down & KeyA) otherEnd();
         mask |= KeyA;
     }
 }
@@ -279,7 +284,12 @@ bool AffixScreens::pressExtras(int x, int y)
     const int cur = tabNow();
     if (cur == 0)
         for (int k = 0; k < 6; k++)
-            if (markRects[k].contains(pt)) { markFocus = k; queueMark(k); return true; }
+            if (markRects[k].contains(pt))
+            {
+                if (scrolls()) { touch.on = true; touch.at = pt; touch.kind = 3; touch.index = k; }   // (when it is let go: it may scroll)
+                else { markFocus = k; queueMark(k); }
+                return true;
+            }
     if (cur == 2)
     {
         if (changeButton.contains(pt) && !summary.mon.boxForm)   // the Moves page over the card (MovesPage.h)
@@ -316,8 +326,11 @@ bool AffixScreens::pressExtras(int x, int y)
 
 bool AffixScreens::drag(int x, int y)
 {
+    if (scrolls() && !touch.dragging && scroll.drag(QPointF(x, y), holdClock.elapsed())) { dropTouch(); return true; }
     if (!touch.on || !summaryShown()) return false;
     const QPointF pt(x, y);
+    if (touch.kind == 3) return true;
+    if (touch.kind == 1 && scrolls() && !touch.dragging) return true;   // (not lifted yet: update())
     if (touch.kind == 1)
     {
         const qreal unit = std::max<qreal>(8, moveRects[0].height() * 0.15);
@@ -359,6 +372,11 @@ bool AffixScreens::releaseExtras(int x, int y)
             }
         }
         ver++;
+        return true;
+    }
+    if (t.kind == 3)
+    {
+        if (x >= 0) { markFocus = t.index; queueMark(t.index); }
         return true;
     }
     if (t.kind == 2)
@@ -420,6 +438,9 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     e["writes"] = writes;
     e["write_fails"] = writeFails;
     e["note"] = noteNow();
+    e["scroll"] = scroll.json();   // (a phone's page in the new look)
+    e["scroll_view"] = rect(scrollView);
+    e["more"] = scrollSign.state();
     e["record"] = QString::number(summary.record, 16);
     e["setup"] = QString::number(summary.setup, 16);
     QString hex;

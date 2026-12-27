@@ -230,7 +230,7 @@ SummaryView AffixScreens::view(bool buttons) const
     SummaryView v;
     viewColumn(v);
     v.buttons = buttons;
-    v.finger = Phone();
+    v.phone = Phone();
     constexpr u32 Keys[] = {1u << 6, 1u << 7, 1u << 1};   // Up, Down, B
     for (int i = 0; i < 3; i++)
         if (pendFrames > 0 && pendKey == Keys[i]) v.held = i;
@@ -268,8 +268,14 @@ std::vector<UiPrompt> AffixScreens::prompts() const
 void AffixScreens::paintLook(QPainter& p, qreal winW, qreal winH, bool keepRects)
 {
     // all of the window: the game's own summary is behind it
-    const QRectF window(0, 0, winW, winH), room = Phone() && keepRects ? TouchControls::FullArea(int(winW), int(winH)) : window;
-    const bool buttons = keepRects && (Phone() || !bottomArea.isEmpty());
+    const QRectF window(0, 0, winW, winH), room = Phone() && keepRects ? TouchControls::ContentArea(int(winW), int(winH)) : window;
+    if (Phone() && keepRects)
+    {
+        UiPage page(p, room, *look, rosa, targets, keepRects, UiPage::Low);
+        scrollView = SummaryLook::PaintPhone(p, page, *look, rosa, view(true), scroll, scrollSign, clock.elapsed(), keepRects);
+        return keepPlaces(window);
+    }
+    const bool buttons = keepRects && !bottomArea.isEmpty();
     UiPage page(p, room, *look, rosa, targets, keepRects);
     const auto hint = [&](int action) { return controlHint ? controlHint(action) : KeyBindings::Hint(); };
     SummaryLook::Paint(page, *look, rosa, view(buttons), UiPrompts(hint, prompts()));
@@ -305,6 +311,51 @@ void AffixScreens::keepPlaces(const QRectF& window)
     std::vector<QRectF> affixes;
     for (int i = 0; !at(QString("affix.%1").arg(i)).isEmpty(); i++) affixes.push_back(at(QString("affix.%1").arg(i)));
     asked.setPlaces(std::move(affixes));
+}
+
+// ---- a phone's page, which scrolls ------------------------------------------------------------------
+// The computer's has all of it at once and nothing here changes it
+
+bool AffixScreens::scrolls() const { return look && Phone() && summaryShown() && scroll.scrolls(); }
+
+void AffixScreens::showPart()
+{
+    if (!scrolls()) return;
+    const int now = tabNow();
+    if (now == TabInfo) scroll.go(markMode ? scroll.end() : 0);
+    if (now == TabMoves && moveMode) scroll.go(SummaryLook::MoveTop(moveFocus));
+    ver++;
+}
+
+// A: the Affixes tab's end, and its top again (a player with the D-pad alone reads it all)
+bool AffixScreens::otherEnd()
+{
+    if (!scrolls()) return false;
+    scroll.go(scroll.at() * 2 < scroll.end() ? scroll.end() : 0);
+    ver++;
+    return true;
+}
+
+bool AffixScreens::scrollStick(float y)
+{
+    if (!scrolls()) return false;
+    if (scroll.stick(y, clock.elapsed())) ver++;
+    return true;
+}
+
+// The finger began to scroll: it doesn't press anything any more
+void AffixScreens::dropTouch()
+{
+    touch = Touch();
+    asked.release(true, AffixLines::NowMs());
+    flipOnLift = false;
+    ver++;
+}
+
+void AffixScreens::newPage()
+{
+    scroll.reset();
+    scrollSign.opened();
 }
 
 QPointF AffixScreens::felt(QPointF at) const

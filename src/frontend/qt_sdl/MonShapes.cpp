@@ -44,9 +44,9 @@ void MonFigure::add(PictureKey& key) const
 
 void MonPlate::add(PictureKey& key) const { key << ball.cacheKey() << name << gender << shiny << before << species << behind << level << rarity; }
 
-void MonShapes::Beams(UiPainter& ui)
+void MonShapes::Beams(UiPainter& ui, QPoint by)
 {
-    constexpr QRect Box = Units(22, 22, 600, 497);
+    const QRect Box = Units(22, 22, 600, 497).translated(by);
     struct Beam { int from, wide; QRgb edge, inside; };
     for (const Beam& b : {Beam{-60, 84, BeamEdge, BeamIn}, Beam{40, 22, 0, BeamThin}})
         for (int row = 0; row < Box.height() / Dot; row++)

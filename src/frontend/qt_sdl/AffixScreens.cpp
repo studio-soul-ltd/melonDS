@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "AffixHelp.h"
 #include "GameData.h"
@@ -409,6 +410,13 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
         { hideCredits(); holdStart = -1; }
     look = summary.valid ? UiLook::For(UiLook::Screen::Summary, Phone()) : nullptr;
     if (look) readLook();
+    if (summary.valid != oldSum.valid) newPage();
+    if (scrolls())
+    {
+        if (scroll.moving()) ver++;
+        // a move held long enough lifts: it can be dragged onto another
+        if (touch.on && touch.kind == 1 && !touch.dragging && holdClock.elapsed() - touch.ms >= SpriteCredits::HoldMs) { touch.dragging = true; scroll.letGo(); ver++; }
+    }
     if (summary.valid)
     {
         spriteFor(nds, summary.mon);
@@ -583,6 +591,7 @@ void AffixScreens::stepTab(int by)
     constexpr int Tabs = TabAffixes + 1;
     tab = (tabNow() + by + Tabs) % Tabs;
     if (look && tab == TabStats) tab = (tab + by + Tabs) % Tabs;
+    scroll.reset();
     moveMode = markMode = false;
     grab = -1;
     hideTip();
@@ -597,6 +606,9 @@ bool AffixScreens::press(int x, int y)
         const QPointF at = felt(QPointF(x, y));
         x = qRound(at.x());
         y = qRound(at.y());
+        flipOnLift = false;
+        scroll.letGo();
+        if (scrolls() && scrollView.contains(x, y)) scroll.press(QPointF(x, y), holdClock.elapsed());
     }
     // a type icon: its name (a second tap hides it); a tap anywhere else hides the name and does
     // what it does. The move rows' icons are decided when lifted (releaseExtras: a drag reorders).
@@ -604,7 +616,7 @@ bool AffixScreens::press(int x, int y)
     if (tipSlot >= 0 && typeHit != tipSlot) hideTip();
     if (typeHit >= 0 && typeHit < 4 && !creditsShown) { if (tipSlot == typeHit) hideTip(); else showTip(typeHit); return true; }
     for (int i = 0; i < 4; i++)
-        if (tabRects[i].contains(x, y)) { if (tab != i) { moveMode = markMode = false; grab = -1; } tab = i; ver++; return true; }
+        if (tabRects[i].contains(x, y)) { if (tab != i) { moveMode = markMode = false; grab = -1; scroll.reset(); } tab = i; ver++; return true; }
     if (!creditsShown && asked.press(QPointF(x, y), AffixLines::NowMs())) { ver++; return true; }   // (an affix: its numbers while held, a click keeps them)
     if (!creditsShown && pressExtras(x, y)) return true;   // moves, markings, the strip, a swipe (SummaryExtras.cpp)
     if (creditsShown) { hideCredits(); holdStart = -1; if (!spriteRect.contains(x, y)) return true; }   // (a tap elsewhere closes the credits)
@@ -612,10 +624,11 @@ bool AffixScreens::press(int x, int y)
     {
         // a tap flips (decided when lifted: release()); held HoldMs = its credits (SpriteCredits.h)
         if (!look && SpriteCredits::HoldEnabled()) holdStart = holdClock.elapsed();
+        else if (scrolls()) flipOnLift = true;   // (or the finger scrolls)
         else flip();
         return true;
     }
-    if (!phoneButtons[0].isEmpty())   // (the phone; a PC window showing both screens)
+    if (!phoneButtons[2].isEmpty())   // (the phone; a PC window showing both screens)
     {
         static const u32 Keys[3] = {1u << 6, 1u << 7, 1u << 1};   // Up, Down, B
         for (int i = 0; i < 3; i++)
@@ -627,6 +640,13 @@ bool AffixScreens::press(int x, int y)
 
 bool AffixScreens::release(int x, int y)
 {
+    if (scrolls())
+    {
+        const bool lost = x < 0;
+        if (lost) scroll.letGo();
+        else if (!touch.dragging && scroll.lift(QPointF(x, y), holdClock.elapsed())) { dropTouch(); return true; }
+        if (std::exchange(flipOnLift, false) && !lost && (!touch.on || std::abs(x - touch.at.x()) < cardRect.width() * 0.18)) { touch = Touch(); flip(); return true; }
+    }
     if (asked.release(x < 0, AffixLines::NowMs())) { ver++; return true; }   // (x < 0: the touch was lost)
     if (releaseExtras(x, y)) { holdStart = -1; return true; }   // (a swipe that started on the sprite: no flip)
     if (holdStart < 0) return false;
