@@ -494,8 +494,9 @@ bool BattlePanel::hideGameUI(NDS* nds, bool inBattle, bool ballOut)
     // (the game's HP boxes) hid the ball with them, so while a ball is out the layer stays on and
     // only palettes 0-7 are left out: the HP boxes' (one per Pokemon, 0-3 in a double; a triple's
     // six stay under 8).
-    // (on the engine the game's ability pop-ups too: BG2 / BG3, ours are drawn: abilityTabs)
-    const u32 hide = inBattle ? (HideInBattle & ~(ballOut ? LayerOBJ : 0u)) | (abilityTabsOn ? LayerBG2 | LayerBG3 : 0u) : 0u;
+    // (on the engine the game's ability pop-ups too: BG2 / BG3, ours are drawn: abilityTabs; BG3 is
+    // also where a move's own background is: MoveBackgroundUp)
+    const u32 hide = inBattle ? (HideInBattle & ~(ballOut ? LayerOBJ : 0u)) | (abilityTabsOn ? LayerBG2 | (MoveBackgroundUp(top) ? 0u : LayerBG3) : 0u) : 0u;
     top.HideLayers = (top.HideLayers & ~(HideInBattle | LayerBG2 | LayerBG3)) | hide;
     top.HideObjPalettes = inBattle && ballOut ? 0x00FF : 0;
     bottom.HideLayers &= ~(HideInBattle | LayerBG2 | LayerBG3);
