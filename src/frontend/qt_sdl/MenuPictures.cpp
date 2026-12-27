@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -65,6 +66,13 @@ bool Checking()
 {
     if (Check < 0) { const char* e = std::getenv("IRON_MENU_PICTURES_CHECK"); Check = e && e[0] == '1'; }
     return Check == 1;
+}
+
+// `t` moved by whole pixels where it is a hair (a density like 2.625, multiplied out) off them
+QTransform Snapped(const QTransform& t)
+{
+    auto whole = [](qreal v) { const qreal r = std::round(v); return std::fabs(v - r) < 1e-6 ? r : v; };
+    return QTransform(t.m11(), t.m12(), t.m21(), t.m22(), whole(t.dx()), whole(t.dy()));
 }
 
 long long Bytes(const QImage& picture) { return 4LL * picture.width() * picture.height(); }
@@ -165,7 +173,7 @@ void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, cons
     const qreal dpr = device->devicePixelRatio();
     Key k;
     k.caller = key;
-    k.toPicture = dev * QTransform::fromTranslate(-px.x(), -px.y());
+    k.toPicture = Snapped(dev * QTransform::fromTranslate(-px.x(), -px.y()));
     k.size = px.size();
     k.dpr = dpr;
     const QImage* picture = nullptr;

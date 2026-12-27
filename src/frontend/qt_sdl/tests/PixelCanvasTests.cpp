@@ -125,6 +125,10 @@ void pictures()
         check(painted(soft, size, s.density) == first, "soft: the kept picture is the drawing");
         const QRectF at = soft.toWindow(QRect(100, 60, 40, 20));
         const QPoint corner(qRound(at.x() * s.density), qRound(at.y() * s.density));
+        const auto kept = MenuPictures::ThisThread().made;
+        for (int i = 1; i < 20; i++) painted(soft, size, s.density, {}, QPointF(i * 3.7, 0));
+        painted(soft, size, s.density, QPoint(17, 9));
+        check(MenuPictures::ThisThread().made == kept, "soft: sliding, or a part of the window: the same picture");
         check(first.pixelColor(corner) != Qt::red && first.pixelColor(corner - QPoint(1, 0)) == Qt::red, "soft: a whole edge");
     }
 
