@@ -5,6 +5,8 @@
 #include "KeyBindingsPage.h"
 
 #include <cstring>
+#include <utility>
+#include <vector>
 
 #include "KeyBindingsPageLook.h"
 #include "TouchControls.h"
@@ -12,10 +14,9 @@
 
 using namespace KeyBindings;
 
-static_assert(KeysLook::Slots == 19 && KeysLook::LeftRows == 9);
-
 void KeyBindingsPage::readLook()
 {
+    static_assert(KeysLook::Slots == Slots && KeysLook::LeftRows == LeftRows, "the page's places are the look's");
     const RomArt* now = UiLook::For(UiLook::Screen::Keys, TouchControls::PhoneLayout());
     if (now == look) return;
     const int on = actionAt(slot);
@@ -56,15 +57,21 @@ std::vector<UiPrompt> KeyBindingsPage::prompts() const
     return all;
 }
 
+// The look's targets that stand once each, and what each is
+const std::vector<std::pair<const char*, KeyBindingsPage::Spot>>& KeyBindingsPage::fixedSpots()
+{
+    static const std::vector<std::pair<const char*, Spot>> all = {
+        {KeysLook::Yes, {Spot::Answer, 0}}, {KeysLook::No, {Spot::Answer, 1}}, {KeysLook::Cross, {Spot::Close}}, {KeysLook::Arrow, {Spot::Back}}};
+    return all;
+}
+
 KeyBindingsPage::Spot KeyBindingsPage::spotOf(const QString& target) const
 {
     const auto numbered = [&](const char* before) { return target.startsWith(before) ? target.mid(int(std::strlen(before))).toInt() : -1; };
     if (const int n = numbered("keys.slot."); n >= 0) return {Spot::Slot, n};
     if (const int n = numbered("keys.tab."); n >= 0) return {Spot::Tab, n};
-    if (target == "keys.yes") return {Spot::Answer, 0};
-    if (target == "keys.no") return {Spot::Answer, 1};
-    if (target == "keys.arrow") return {Spot::Back};
-    if (target == "keys.cross") return {asking() ? Spot::Back : Spot::Close};   // (a question's: no)
+    if (target == KeysLook::Cross && asking()) return {Spot::Back};   // (a question's: no)
+    for (const auto& [name, spot] : fixedSpots()) if (target == name) return spot;
     return {};
 }
 
@@ -109,6 +116,6 @@ void KeyBindingsPage::paintLook(QPainter& p, const AppView& v)
     // (for the state: as today's page has them)
     for (int s = 0; s < Slots; s++) if (const QRectF r = targets.rect(QString("keys.slot.%1").arg(s)); !r.isEmpty()) hits.push_back({r, {Spot::Slot, s}});
     for (int d = 0; d < Devices; d++) if (const QRectF r = targets.rect(QString("keys.tab.%1").arg(d)); !r.isEmpty()) hits.push_back({r, {Spot::Tab, d}});
-    for (const auto& [name, spot] : {std::pair("keys.yes", Spot{Spot::Answer, 0}), std::pair("keys.no", Spot{Spot::Answer, 1}), std::pair("keys.cross", Spot{Spot::Close}), std::pair("keys.arrow", Spot{Spot::Back})})
+    for (const auto& [name, spot] : fixedSpots())
         if (const QRectF r = targets.rect(name); !r.isEmpty()) hits.push_back({r, spot});
 }

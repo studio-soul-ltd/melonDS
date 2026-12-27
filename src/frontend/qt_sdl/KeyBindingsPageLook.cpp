@@ -183,8 +183,8 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
         ui.part(Close.topLeft() + QPoint(10, 10), Dot, "sign.close");
         ui.part(Back.topLeft() + QPoint(10, 10), Dot, "sign.back");
     });
-    page.touch("keys.cross", Close);
-    page.touch("keys.arrow", Back);
+    page.touch(Cross, Close);
+    page.touch(Arrow, Back);
     if (v.answer >= 0)
     {
         const QRect yes = yesAt(v);
@@ -192,7 +192,7 @@ void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips
         {
             const QRect at = yes.translated(0, i * Answer.height());
             page.piece(at, PictureKey("keys.answer") << i << (i == v.answer), [&](UiPainter& ui) { ui.at(Dot).pill(at, i ? "NO" : "YES", i == v.answer ? UiState::Picked : UiState::Plain, UiPainter::Left); });
-            page.touch(i ? "keys.no" : "keys.yes", at);
+            page.touch(i ? No : Yes, at);
         }
         return;
     }

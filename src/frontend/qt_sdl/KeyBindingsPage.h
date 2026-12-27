@@ -141,6 +141,7 @@ private:
     KeyBindings::Hint hintFor(int action) const;
     std::vector<UiPrompt> prompts() const;
     Spot spotOf(const QString& target) const;
+    static const std::vector<std::pair<const char*, Spot>>& fixedSpots();
 
     AppShellHost& host;
     Link link;

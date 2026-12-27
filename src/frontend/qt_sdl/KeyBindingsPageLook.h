@@ -19,6 +19,8 @@
 
 namespace KeysLook
 {
+// What can be tapped once: the names in the page's targets (UiTargets)
+constexpr const char *Yes = "keys.yes", *No = "keys.no", *Cross = "keys.cross", *Arrow = "keys.arrow";
 constexpr int LeftRows = 9, Slots = 19;          // the left column's, the last of them Reset; then the right one's
 
 struct Slot
