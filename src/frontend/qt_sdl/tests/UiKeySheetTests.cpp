@@ -80,6 +80,8 @@ struct Shell : AppShellHost
     const AffixLines::Key& affixKey() const override { static const AffixLines::Key none; return none; }
     const PadPictures& padPictures() override { return pads; }
     UiKeySheet& keySheet() override { return *sheet; }
+    AccountDoor accountDoor() const override { return {}; }
+    void accountFor(const QString&, bool) override {}
 };
 
 // a screen that wants something typed, and the sheet over it
