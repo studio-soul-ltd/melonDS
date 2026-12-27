@@ -10,9 +10,11 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPainterPath>
+#include <numeric>
 
 #include "StatTraining.h"
 #include "AffixStats.h"
+#include "DsRam.h"
 #include "GameData.h"
 #include "MenuScreens.h"
 #include "PanelStyle.h"
@@ -28,6 +30,9 @@ const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnSelect = 1 << 2, BtnRight = 1 << 4, B
 const u32 DirBits[4] = {BtnUp, BtnRight, BtnDown, BtnLeft};   // 0 up, 1 right, 2 down, 3 left
 
 const int PartyEntry = 220;
+// Frames without the game's stamp, or without the field's player state, after which there is none to come:
+// longer than the app ever looks for its mailbox again (after a battle, a map change)
+const int StampWait = 320, StateWait = 130;
 
 const char* StatNames[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"};
 const char* GameNames[6] = {"Endurance", "Power Strike", "Guard", "Sprint", "Focus", "Calm Mind"};
@@ -77,13 +82,34 @@ float StatTraining::rnd()
     return ((seed >> 8) & 0xFFFF) / 65536.0f;
 }
 
-void StatTraining::open(NDS* nds, bool affixesOn)
+PartyInPlay::Read StatTraining::readParty(NDS* nds, const PartyInPlay& inPlay, std::vector<u8>& records)
 {
+    if (testOpen > 0) { --testOpen; return PartyInPlay::Read::HalfOpen; }
+    return inPlay.read(nds, records);
+}
+
+// Whether the party may be readable a few frames on. To show it, one without a stamp will do. To give EVs it
+// won't until StampWait: the game's field code stands still then, and nothing reads the party on every frame:
+// what lies there is whole.
+bool StatTraining::waitsFor(PartyInPlay::Read read, bool gives)
+{
+    using Read = PartyInPlay::Read;
+    if (read == Read::HalfOpen) return ++halfOpenFor < PartyInPlay::Patience;
+    if (read == Read::Unstamped) return gives && noStampFor < StampWait;
+    return read == Read::None && noStateFor > 0 && noStateFor < StateWait;
+}
+
+void StatTraining::open(NDS* nds, const PartyInPlay& inPlay, bool affixesOn)
+{
+    std::vector<u8> records;
+    const auto read = readParty(nds, inPlay, records);
+    if (waitsFor(read, false)) return;
+    opening = false;
+    listNote = read == PartyInPlay::Read::HalfOpen ? "The game was busy with a Pokemon. Please open this again." : "No party found.";
     party.clear();
-    const std::vector<u32> parties = GameData::FindParties(nds);
-    if (!parties.empty())
-        for (const DuoMon& d : GameData::Party(nds, 0x02000000 + parties[0]))
-            if (d.species) party.push_back(FromReader(d, affixesOn));
+    DuoMon d;
+    for (size_t at = 0; at < records.size(); at += PartyEntry)
+        if (GameData::Decode(&records[at], d) && d.species) party.push_back(FromReader(d, affixesOn));
     phase = PickMon;
     if (monCursor >= (int)party.size()) monCursor = 0;
 }
@@ -139,7 +165,7 @@ void StatTraining::startGame()
 // Tests: what the overlay shows and the game's numbers, so a test can play each game by its rules
 QJsonObject StatTraining::controlState() const
 {
-    static const char* Phases[] = {"off", "pick_mon", "pick_stat", "intro", "play", "result"};
+    static const char* Phases[] = {"off", "pick_mon", "pick_stat", "intro", "play", "giving", "result"};
     QJsonArray sq, judged, evs, mons;
     for (int v : seq) sq.append(v);
     for (int v : beatJudged) judged.append(v);
@@ -156,7 +182,7 @@ QJsonObject StatTraining::controlState() const
                        {"seq", sq}, {"seq_input", seqInput}, {"showing", showing}, {"judged", judged},
                        {"power_speed", powerSpeed}, {"guard_window", std::max(guardMin, guardStart - round * 2)},
                        {"focus_len", 3 + focusExtra + round}, {"calm_first", CalmFirst}, {"calm_gap", calmGap}, {"calm_tol", calmTol},
-                       {"sprint_target", sprintTarget}, {"pct", pct}, {"gained", gained}, {"note", QString::fromStdString(resultNote)},
+                       {"sprint_target", sprintTarget}, {"pct", pct}, {"gained", gained}, {"note", QString::fromStdString(resultNote)}, {"list_note", QString::fromStdString(listNote)},
                        {"difficulty", diff}, {"stat_shown", shownValue}, {"party", mons}};
 }
 
@@ -322,47 +348,65 @@ int StatTraining::boostParty(NDS* nds, int level, int lead)
     return edited;
 }
 
-void StatTraining::finishGame(NDS* nds)
+void StatTraining::finishGame()
 {
-    gained = 0;
+    gained = toGive = halfOpenFor = 0;
     resultNote.clear();
     if (monCursor >= (int)party.size()) return;
-    Mon& m = party[monCursor];
+    const Mon& m = party[monCursor];
     int want = 0;
     if (pct >= MinPercent)
         want = 8 * int(std::lround((8 + (pct - MinPercent) * (MaxEVs - 8.0) / (100 - MinPercent)) / 8));
     if (want > 0 && DoublesEVs(m.item, stat)) want *= 2;
     int total = 0;
     for (int e : m.evs) total += e;
-    int add = std::max(0, std::min({want, 255 - m.evs[stat], 510 - total}));
-    if (want > 0 && add < want)
-        resultNote = add == 0 ? "This Pokemon can't gain more EVs here." : "Capped: 255 per stat, 510 in total.";
-    if (add <= 0) return;
+    toGive = std::max(0, std::min({want, 255 - m.evs[stat], 510 - total}));
+    if (want > 0 && toGive < want)
+        resultNote = toGive == 0 ? "This Pokemon can't gain more EVs here." : "Capped: 255 per stat, 510 in total.";
+    if (toGive > 0) phase = Giving;
+}
 
-    int edited = 0;
-    for (u32 o : GameData::FindParties(nds))
+void StatTraining::give(NDS* nds, const PartyInPlay& inPlay)
+{
+    std::vector<u8> records;
+    const auto read = readParty(nds, inPlay, records);
+    if (waitsFor(read, true)) return;
+    phase = Result;
+    gained = records.empty() ? 0 : addEvs(nds, GameRam::Party(nds, inPlay.playerState));
+    if (gained)
     {
-        u8* base = nds->MainRAM + o;
-        u32 n = Rd32(base + 4);
+        party[monCursor].evs[stat] = std::min(255, party[monCursor].evs[stat] + gained);
+        return;
+    }
+    resultNote = read == PartyInPlay::Read::HalfOpen ? "The game was busy with this Pokemon. Please try again." : "The EVs couldn't be given. Please try again.";
+    toggleReq = false;   // (asked to close meanwhile: not before this was read)
+}
+
+// To the Pokemon in the party in play (at `played`), then to its other copies in RAM. How many EVs it got.
+int StatTraining::addEvs(NDS* nds, u32 played)
+{
+    // the EVs changed in the record's bytes; the stats worked out again (the game only
+    // does that on a level-up), the damage kept (the game data reader: GameData.h)
+    const auto add = [&](u8* base) {
+        const u32 n = std::min<u32>(Rd32(base + 4), 6);
         for (u32 i = 0; i < n; i++)
         {
             u8* pk = base + 8 + i * PartyEntry;
-            if (Rd32(pk) != m.pid) continue;
-            // the EVs changed in the record's bytes; the stats worked out again (the game only
-            // does that on a level-up), the damage kept (the game data reader: GameData.h)
             DuoMon cur;
-            if (!GameData::Decode(pk, cur)) continue;
-            cur.evs[stat] = u8(std::min(255, cur.evs[stat] + add));
-            if (!duo_record_set_evs(pk, PartyEntry, cur.evs)) continue;
-            edited++;
+            if (Rd32(pk) != party[monCursor].pid || !GameData::Decode(pk, cur)) continue;
+            const int total = std::accumulate(std::begin(cur.evs), std::end(cur.evs), 0);
+            const int more = std::max(0, std::min({toGive, 255 - cur.evs[stat], 510 - total}));
+            cur.evs[stat] = u8(cur.evs[stat] + more);
+            if (!duo_record_set_evs(pk, PartyEntry, cur.evs)) return 0;
+            return more;
         }
-    }
-    if (edited)
-    {
-        gained = add;
-        m.evs[stat] += add;
-    }
-    else resultNote = "Couldn't find this Pokemon in memory; no EVs added.";
+        return 0;
+    };
+    const int got = add(nds->MainRAM + (played & nds->MainRAMMask));
+    if (got)
+        for (u32 o : GameData::FindParties(nds))
+            if (0x02000000 + o != played) add(nds->MainRAM + o);
+    return got;
 }
 
 // What a finger at `pt` presses on the current screen. fresh = it just touched down (picks
@@ -425,9 +469,12 @@ void StatTraining::touch(const std::vector<std::pair<int, QPointF>>& points)
     if (pick >= 0) pickReq = pick;
 }
 
-bool StatTraining::update(NDS* nds, u32 mask, bool inBattle, bool affixesOn)
+bool StatTraining::update(NDS* nds, u32 mask, bool inBattle, PartyInPlay inPlay, bool affixesOn)
 {
     frameCount++;
+    if (testNoStamp) inPlay.stamp = 0;
+    noStampFor = inPlay.stamp ? 0 : noStampFor + 1;
+    noStateFor = inPlay.playerState ? 0 : noStateFor + 1;
     // touch input as DS buttons (active low): held zones, plus new taps for at least 3 frames
     if (u32 l = touchLatch.exchange(0)) { latchHeld |= l; latchFrames = 3; }
     mask &= ~(touchHeld.load() | latchHeld | testHeld.load());
@@ -438,13 +485,17 @@ bool StatTraining::update(NDS* nds, u32 mask, bool inBattle, bool affixesOn)
     u32 pressed = ~mask & lastMask & 0xFFF;
     lastMask = mask;
 
-    bool toggle = toggleReq;
-    toggleReq = false;
+    // (asked to close while the EVs wait: they are given first)
+    const bool toggle = toggleReq && phase != Giving;
+    if (toggle) toggleReq = false;
     if (phase == Off)
     {
-        if (!inBattle && (toggle || ((held & BtnSelect) && (pressed & BtnR)))) { open(nds, affixesOn); return true; }
-        return false;
+        if (toggle || ((held & BtnSelect) && (pressed & BtnR))) { opening = !opening; halfOpenFor = 0; }
+        if (inBattle) opening = false;
+        if (opening) open(nds, inPlay, affixesOn);
+        return active();
     }
+    // (a co-op partner's battle that starts while the EVs wait: they are lost, a matter of a frame or two)
     if (inBattle || toggle) { phase = Off; return false; }
 
     int n = (int)party.size();
@@ -476,7 +527,11 @@ bool StatTraining::update(NDS* nds, u32 mask, bool inBattle, bool affixesOn)
         break;
     case Play:
         tickGame(pressed, held);
-        if (phase == Result) finishGame(nds);
+        if (phase == Result) finishGame();
+        if (phase == Giving) give(nds, inPlay);
+        break;
+    case Giving:
+        give(nds, inPlay);
         break;
     case Result:
         if (pressed & (BtnA | BtnB)) phase = PickStat;
@@ -567,7 +622,7 @@ void StatTraining::paint(QPainter& p, int w, int h)
     {
         OutlinedText(p, footer, Qt::AlignCenter, "Tap a Pokemon (or Up/Down + A)    X or B: close", QColor(220, 220, 230));
         if (party.empty())
-            OutlinedText(p, body, Qt::AlignCenter, "No party found.");
+            OutlinedText(p, body, Qt::AlignCenter, QString::fromStdString(listNote));
         int rh = std::min(int(body.height() / 6.4), int(unit * 2.4));
         for (int i = 0; i < (int)party.size(); i++)
         {
@@ -660,7 +715,7 @@ void StatTraining::paint(QPainter& p, int w, int h)
                          : QString("Score %1%+ for up to %3 %2 EVs (x2 with a Power item)").arg(MinPercent).arg(StatNames[stat]).arg(MaxEVs),
                      QColor(255, 224, 120));
     }
-    else if (phase == Play)
+    else if (phase == Play || phase == Giving)
     {
         playRect = body;
         paintGame(p, body);

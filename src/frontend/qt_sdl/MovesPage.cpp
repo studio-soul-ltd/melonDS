@@ -18,6 +18,7 @@ void MovesPage::open(const MovesMon& m, int pick)
 {
     who = m;
     isOpen = true;
+    unread = 0;
     swaps.clear();
     // the first empty slot when there is one (a move tapped then fills it, replacing nothing),
     // else the first (Playwright 2026-12-17: every way the page opens)
@@ -42,38 +43,50 @@ void MovesPage::close()
     host.redraw();
 }
 
-void MovesPage::step(NDS* nds, bool offerOpen)
+void MovesPage::step(NDS* nds, const PartyInPlay& inPlay, bool offerOpen)
 {
     const GameFacts& g = host.game();
-    const bool battle = g.inBattle || g.battleLoaded;
-    const MovesWhere w{nds, &rom, keeper};
-    if (request.want)
-    {
-        Request a = request;
-        request.want = false;
-        MovesMon m;
-        if (!offerOpen && !battle && a.home.read(w, m))
-        {
-            home = a.home;
-            open(m, a.pick);
-            home.opened(w);   // (a stored Pokemon: its "!" seen, now that the page shows it)
-        }
-    }
+    const bool busy = offerOpen || g.inBattle || g.battleLoaded;
+    const MovesWhere w{nds, &rom, keeper, inPlay};
+    if (request.want) take(w, busy);
     if (!isOpen) return;
-    if (offerOpen || battle) { close(); return; }
-    applySwaps(w);
+    if (busy) { close(); return; }
     // the record as it is now (PP used meanwhile, our writes): the same Pokemon only; gone from
     // its home (released, the store closed, another Pokemon there): closed
     MovesMon m;
-    if (!reread(w, m)) { close(); return; }
+    const MovesRead now = home.read(w, m);
+    if (now == MovesRead::HalfOpen)
+    {
+        if (++unread < PartyInPlay::Patience) return;   // (the swaps wait too)
+        if (!swaps.empty()) { swaps.clear(); refused(); return; }
+    }
+    unread = 0;
+    if (now != MovesRead::Ok || m.pid != who.pid) { close(); return; }
+    if (!swaps.empty()) { applySwaps(w); return; }
     bool same = true;
     for (int k = 0; k < 4; k++) same = same && m.known[k].move == who.known[k].move && m.known[k].pp == who.known[k].pp;
     if (!same) { for (int k = 0; k < 4; k++) who.known[k] = m.known[k]; ver++; }
 }
 
-bool MovesPage::reread(const MovesWhere& w, MovesMon& m)
+void MovesPage::take(const MovesWhere& w, bool busy)
 {
-    return home.read(w, m) && m.pid == who.pid;
+    MovesMon m;
+    const MovesRead now = busy ? MovesRead::Gone : request.home.read(w, m);
+    if (now == MovesRead::HalfOpen && ++request.waited < PartyInPlay::Patience) return;
+    request.want = false;
+    if (now != MovesRead::Ok) return;
+    home = request.home;
+    open(m, request.pick);
+    home.opened(w);   // (a stored Pokemon: its "!" seen, now that the page shows it)
+}
+
+void MovesPage::refused()
+{
+    writeFails++;
+    toast = "Couldn't change it here.";
+    toastAt = host.clock().nowMs();
+    unread = 0;
+    ver++;
 }
 
 void MovesPage::applySwaps(const MovesWhere& w)
@@ -88,12 +101,12 @@ void MovesPage::applySwaps(const MovesWhere& w)
             writes++;
             toast = was ? QString("%1 forgot %2 and learned %3.").arg(who.name, GameData::MoveName(was), GameData::MoveName(move))
                         : QString("%1 learned %2.").arg(who.name, GameData::MoveName(move));
+            toastAt = host.clock().nowMs();
+            ver++;
         }
-        else { writeFails++; toast = "Couldn't change it here."; }
-        toastAt = host.clock().nowMs();
+        else refused();
         MovesMon m;
-        if (reread(w, m)) who = m;
-        ver++;
+        if (home.read(w, m) == MovesRead::Ok && m.pid == who.pid) who = m;
     }
     swaps.clear();
 }

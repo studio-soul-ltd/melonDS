@@ -1451,12 +1451,15 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             for (u32 i = 0; i < n; i++) b.append(char(nds->MainRAM[(a + i) & nds->MainRAMMask]));
             req->reply.set_value(answer({{"hex", QString::fromLatin1(b.toHex())}}));
         }
-        else if (cmd == "write")   // tests / research: bytes (hex) into main RAM
+        else if (cmd == "write")   // tests / research: bytes (hex) into main RAM; with `was`, only while those bytes lie there
         {
-            u32 a = number(c["addr"]);
+            const u32 a = number(c["addr"]), mask = nds->MainRAMMask;
             const QByteArray b = QByteArray::fromHex(c["hex"].toString().toLatin1());
-            for (int i = 0; i < b.size(); i++) nds->MainRAM[(a + u32(i)) & nds->MainRAMMask] = u8(b[i]);
-            req->reply.set_value(answer({}));
+            const QByteArray was = QByteArray::fromHex(c["was"].toString().toLatin1());
+            bool same = true;
+            for (int i = 0; i < was.size() && same; i++) same = nds->MainRAM[(a + u32(i)) & mask] == u8(was[i]);
+            for (int i = 0; i < b.size() && same; i++) nds->MainRAM[(a + u32(i)) & mask] = u8(b[i]);
+            req->reply.set_value(answer({{"written", same}}));
         }
         else if (cmd == "watch")   // research: a write watchpoint on one word of main RAM (0 = off)
         {
@@ -1792,7 +1795,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             if (!took && c["anywhere"].toBool()) anywhere = inst->appShell.tapAnywhere();
             req->reply.set_value(answer({{"took", took}, {"anywhere", anywhere}, {"for_message", forMessage}}));
         }
-        else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / its state
+        else if (cmd == "stat_training")   // tests: the EV mini-games (StatTraining.h): open / hold buttons for it / a party half open for so many readings / its state
         {
             if (c["open"].toBool()) inst->appShell.trainingForTests().requestToggle();
             if (c.contains("hold"))
@@ -1800,6 +1803,8 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 u32 m = buttons(c["hold"], bad);
                 inst->appShell.trainingForTests().testHold(m, c["frames"].toInt(0));
             }
+            if (c.contains("half_open")) inst->appShell.trainingForTests().testHalfOpen(c["half_open"].toInt());
+            if (c.contains("no_stamp")) inst->appShell.trainingForTests().testWithoutStamp(c["no_stamp"].toBool());
             if (!bad.isEmpty()) req->reply.set_value(failure("unknown button " + bad));
             else req->reply.set_value(answer(inst->appShell.trainingForTests().controlState()));
         }

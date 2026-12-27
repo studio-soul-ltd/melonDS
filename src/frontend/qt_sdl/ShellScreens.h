@@ -18,6 +18,7 @@
 
 #include "AppScreen.h"
 
+class CoopSession;
 class TextUI;
 class PlaceBanner;
 class RouteDex;
@@ -152,7 +153,8 @@ private:
 class TrainingScreen : public AppScreen
 {
 public:
-    TrainingScreen(AppShellHost& host, StatTraining& training) : host(host), training(training) {}
+    TrainingScreen(AppShellHost& host, StatTraining& training, RouteDex& routeDex, CoopSession& coop)
+        : host(host), training(training), routeDex(routeDex), coop(coop) {}
     const char* name() const override { return "training"; }
     bool visible() const override;
     bool covers() const override { return true; }
@@ -164,6 +166,8 @@ public:
 private:
     AppShellHost& host;
     StatTraining& training;
+    RouteDex& routeDex;   // (where the field's player state is)
+    CoopSession& coop;    // (the game's stamp of the party is in its mailbox)
 };
 
 // 23: the catch card (CaughtScreen.h): a cover over the game's Pokedex page and name screen,

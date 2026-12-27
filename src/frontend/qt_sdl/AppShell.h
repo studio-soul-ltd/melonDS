@@ -724,7 +724,7 @@ private:
     EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
     bool playerFree = false;             // this frame the player walks: no battle, script, choice, menu or place banner
     ChampionScreen championFront{battle.championDemo(), true};
-    TrainingScreen trainingScreen{*this, training};
+    TrainingScreen trainingScreen{*this, training, routeDex, coop};
     AffixSummaryScreen affixSummary{*this, affixScreens};
     CatchCardScreen catchCard{caught, textUI};
     TeamPreviewScreen teamPreviewScreen{teamPreview, "team_preview", true};
