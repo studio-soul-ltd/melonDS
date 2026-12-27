@@ -30,6 +30,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QTransform>
+#include "ButtonHold.h"
 #include "StatTraining.h"
 #include "RouteDex.h"
 #include "PlaceBanner.h"
@@ -299,6 +300,7 @@ private:
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
     melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
     QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
+    qreal pictureSlide = 0;   // (tests: how far in the X menu's list is in the window's picture)
     PictureTicks pictureSeen{}, picturePainted{};   // (pictureChanges: the ticks it read last; the window's picture's)
 
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)
@@ -556,7 +558,7 @@ private:
     TextUI textUI{animClock};     // the game's text windows (outside battle)
     bool controlTurbo = false;           // setTurbo
 
-    melonDS::u32 lastPad = 0xFFF;
+    ButtonHold hold;   // buttonsScreens: which screen a held button's press was for
 
     // The shell's own steps on the field, at every frame's end: the route Pokedex's zone and toast,
     // then (while no cover is up) its page, our Town Map, the story's pages, the Credits page
@@ -707,7 +709,7 @@ private:
     FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
-    IronWorld world;                                 // the light and weather on the game's map (IronWorld.h)
+    IronWorld world{animClock};                      // the light and weather on the game's map (IronWorld.h)
     EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
     bool playerFree = false;             // this frame the player walks: no battle, script, choice, menu or place banner
     ChampionScreen championFront{battle.championDemo(), true};

@@ -1123,6 +1123,12 @@ void TextUI::gamepad(u32& mask)
     if (++pressTimer >= 6) { presses.pop_front(); pressTimer = 0; }
 }
 
+u32 TextUI::keepsButtons() const
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return state.menu.valid || state.shop.valid || state.shopList.valid || state.bag.valid || state.naming.valid || state.starter.valid ? 0xFFF : 0;
+}
+
 // Poke Mart grid: the D-pad moves the grid's own selection at once (4 columns); the game's
 // list (one column) is then walked there with Up / Down presses. A pressed before it gets
 // there is held back and pressed on arrival.
@@ -3129,6 +3135,12 @@ TextUI::NamingShown TextUI::namingShown()
 {
     std::lock_guard<std::mutex> lock(mutex);
     return namingShownNoLock();
+}
+
+bool TextUI::sceneFades()
+{
+    std::lock_guard<std::mutex> lock(mutex);
+    return fading;
 }
 
 void TextUI::setNamingPainter(NamingPainter painter)

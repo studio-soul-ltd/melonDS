@@ -2,15 +2,15 @@
     Duotone: which screens draw themselves in the new look (GPL-3.0, same as melonDS). Duotone
     docs/UI_LOOK_BUILD.md.
 
-    A screen's data, input and state are the same in both looks; only its paint differs. Where it paints
-    it asks one question:
+    A screen's data, input and state are the same in both looks; only its paint differs. Once a frame, where
+    it reads the game, it asks one question and keeps the answer for its paint, its input and its state:
 
-        if (const RomArt* art = UiLook::For(UiLook::Screen::XMenu, host.phone())) paintLook(...); else paintToday(...);
+        look = UiLook::For(UiLook::Screen::XMenu, TouchControls::PhoneLayout());      // const RomArt* look
 
     The answer is null, so today's look, unless the screen is switched on for this kind of device and every
     part of the game's could be read from the ROM. While none is on, nothing is read or kept.
 
-    The ROM's file is read once, by the thread that first paints a screen that is on (some milliseconds),
+    The ROM's file is read once, by the thread that first asks for a screen that is on (some milliseconds),
     into memory of our own: the running cart isn't touched (no CartLease). A file that is gone, half
     written or another game's gives today's look and one line in the log, unless another window's game can
     be used; it is tried again when a game is next loaded. Once every part was read, that one set is the whole program's for good, whatever any

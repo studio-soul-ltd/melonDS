@@ -23,6 +23,7 @@
 #include <QLinearGradient>
 
 #include "BattlePanel.h"
+#include "NewGameSetup.h"
 
 #include <QClipboard>
 #include <QRegularExpression>
@@ -1399,7 +1400,8 @@ void BattlePanel::store(const State& s)
 // (after the text overlay's rects: AppShell::frame calls it there)
 bool BattlePanel::levelUpFrame(NDS* nds, const State& s)
 {
-    return levelUp.frame(nds, s.inBattle || s.battleLoaded, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0, inst ? inst->getInstanceID() : 0);
+    return levelUp.frame(nds, s.inBattle || s.battleLoaded, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0,
+                         !(host.game().gameSettings & NewGameSetup::NoAffixes), inst ? inst->getInstanceID() : 0);
 }
 
 // The outside side panels (BattleSide.h): the first that wants it is our side panel while the wide

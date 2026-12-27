@@ -27,6 +27,9 @@
 #include <vector>
 
 #include "GPU3D.h"
+#include "Drift.h"
+#include "Outlook.h"
+#include "OverlayClock.h"
 #include "RoomLights.h"
 #include "Surfaces.h"
 #include "WatchedFiles.h"
@@ -34,21 +37,26 @@
 #include "types.h"
 
 namespace melonDS { class NDS; }
+class CartLease;
 
 class IronWorld
 {
 public:
+    explicit IronWorld(const OverlayClock& c) : clock(c) {}     // (what the wind and the stars run by)
+
     // One emulated frame. `shaderDir` = IronFx::ShaderDir(); `effectsMailbox` = the live IRONEFFX copy
     // (IronObjects::mailboxAt(), 0 none); `playerState` = the field's (RouteDex, 0 none yet).
     void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
     void setStrengths(const WorldLooks::Strengths& s) { strengths = s; }
+    void setCart(CartLease* c) { cart = c; }    // where a room's ways out are looked up (Outlook.h)
     void setHeld(bool on) { held = on; }        // off for now, whatever the strength (EffectsStepDown.h)
     void setTimed(bool on) { timed = on; }      // the pass times itself (WorldStatus: GpuMs, CpuMs)
     const melonDS::WorldStatus& did() const { return now.did; }     // the last picture's
 
     // Control state "world": strength, drawn (the last picture went through the pass), pictures (the
     // frames so far whose picture did), kind, zone, area, part, weather,
-    // lights (how many the room has: RoomLights.h), files_read, gpu_ms, cpu_ms, cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
+    // lights (how many the room has: RoomLights.h), lamps, views (the zone behind each way out one looks through, -1: not there
+    // yet), pieces, lines (Drift.h), seconds (the wind and the stars moved), files_read, gpu_ms, cpu_ms, cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
     WorldLooks::Strengths strengthsNow() const { return held ? WorldLooks::All(WorldLooks::Off) : strengths.load(); }
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"window_light" / "people_shadows" / "room_mood": 0-2, -1 as it},
@@ -68,8 +76,12 @@ private:
     void readRom(melonDS::NDS* nds);
     void readZones(const melonDS::u8* rom, melonDS::u32 romLen);
     std::vector<RoomLights::Block> blocksOf(melonDS::NDS* nds, int zone) const;
-    void lightRoom(melonDS::NDS* nds, melonDS::WorldLook& look);
-    void shadeRoom(melonDS::WorldLook::RoomShadows& shadows) const;
+    void lightRoom(melonDS::NDS* nds, const WorldLooks::PartWeights& parts, const WorldLooks::Sky& sky, melonDS::WorldLook& look);
+    void shadeRoom(const WorldLooks::PartWeights& parts, const WorldLooks::Sky& sky, melonDS::WorldLook::RoomShadows& shadows) const;
+    void lookOut(melonDS::NDS* nds, melonDS::WorldLook& look);
+    std::vector<Drift::Door> windDoors() const;
+    RoomLights::Vec lightAt(const Drift::Piece& piece, const std::vector<Drift::Door>& doors, const melonDS::WorldLook& look) const;
+    void blowIn(float seconds, melonDS::WorldLook& look);
     void easeTo(const WorldLooks::Values& wanted);
     int minuteNow(melonDS::NDS* nds) const;
     long long dayNow(melonDS::NDS* nds) const;
@@ -85,8 +97,18 @@ private:
 
     WorldLooks::Looks looks;
     RoomLights rooms;                           // where daylight comes into the rooms
-    std::vector<RoomLights::Light> lights;      // ... into this one
-    int litZone = -1;                           // the zone `lights` are of (-1 none yet)
+    RoomLights::Room room;                      // ... into this one
+    int litZone = -1;                           // the zone `room` is of (-1 none yet)
+    // what lies behind its ways out: asked for on entering, then coming up over a few frames
+    struct Way
+    {
+        int light = -1;                         // of `room`
+        std::shared_ptr<Outlook::Ask> ask;
+        float up = 0;
+    };
+    std::array<Way, melonDS::WorldLook::MaxViews> ways {};
+    Drift drift;                                // what the wind carries in there
+    CartLease* cart = nullptr;
     Surfaces surfaces;                          // which of the game's textures are water
     melonDS::SurfaceKinds surfaceKinds;         // ... and how they look in this ROM
     std::string source;                         // the pass's GLSL ("" none)
@@ -99,6 +121,8 @@ private:
     const melonDS::u8* readOf = nullptr;        // the ROM `kinds` and `surfaceKinds` were read from
     std::vector<WorldLooks::Kind> kinds;        // by zone
 
+    OverlayClock::Timer clock;                  // since the last frame with a look
+    double seconds = 0;                         // ... all of them so far
     WorldLooks::Values moved {};   // the look's speeds, summed since the start (Param::rate)
     WorldLooks::Values shown = WorldLooks::Neutral();   // the look now, on its way to the place's
     int shownKind = -1;
@@ -111,6 +135,8 @@ private:
         bool camera = false;                    // the game hands out its camera (a ROM with IRONEFFX 3)
         bool looked = false;                    // the rest is known: on the map, with the setting on
         bool on = false;
+        int pieces = 0, lines = 0;              // what the wind has in the air
+        std::array<int, melonDS::WorldLook::MaxViews> views {};     // of each way out one looks through, the zone behind it (-1: not there yet, 0: no way out, or the light is off)
         float sun = 0;                          // how far the sun's shadows are up (WorldLook::Sun)
         float fall[2] {};                       // where they fall (WorldLook::SunFall)
         melonDS::WorldStatus did;

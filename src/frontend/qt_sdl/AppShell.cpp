@@ -132,6 +132,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     }
     world.setTimed(effectsStepDown.watching());
     world.setHeld(effectsStepDown.held());
+    world.setCart(inst ? &inst->cartLease : nullptr);   // (what lies behind a gate's ways out is read from it)
     world.frame(nds, IronFx::ShaderDir(), objects.mailboxAt(), routeDex.playerState(nds));   // the light on the game's map (IronWorld.h)
     // quick start (LoadingScreen.h): decided once, when the game has just been loaded, with the
     // settings read once here too
@@ -291,7 +292,12 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
-        if (const auto held = followerFinds.step(nds, rift.day())) runs.heldByTheGame(held->item, held->count);   // (its find is run loot: the card's note)
+        if (const auto find = followerFinds.step(nds, rift.day()))
+        {
+            if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
+            else if (const u32 ps = routeDex.playerState(nds))
+                textUI.popups().boxNote(find->named() ? follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)) : QString(), find->note());
+        }
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows
@@ -1193,6 +1199,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         o["text_boxes"] = boxes;
     }
     o["game_menu"] = textUI.gameMenuState();   // the game's menu window (tests: bianca_scene.py, first frame hidden)
+    o["picture_slide"] = pictureSlide;   // the X menu's list in the window's picture (state.menus.slide: by the clock)
     o["overlay_ms"] = overlayTiming();   // the OpenGL view's panel rebuilds (sums, n; noteOverlay)
     o["shell_lock"] = lockTiming();   // the emulator's waits for the lock, the window's recorded paints (sums; ShellLock.h)
     o["popups"] = textUI.popupsState();   // the field popups (FieldPopups.h; tools/debug/field_popups.py)
@@ -1705,7 +1712,12 @@ void AppShell::paintPicture(QPainter& p, int winW, int winH, bool part)
 {
     // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the rim's here)
     FieldPopups::SetPartialPaint(part);
-    if (!part) MenuStyle::SelectionRecordBegin(p.device());
+    if (!part)
+    {
+        MenuStyle::SelectionRecordBegin(p.device());
+        std::lock_guard<ShellMutex> lock(mutex);
+        pictureSlide = menus.listSlide();
+    }
     paintWindow(p, winW, winH);   // (the emulator thread's own paint: directly, PaintRecord.h isn't needed)
     const QRect rim = part ? QRect() : MenuStyle::SelectionRecordEnd();
     FieldPopups::SetPartialPaint(false);
@@ -1767,6 +1779,7 @@ void AppShell::readAffixKey()
 void AppShell::pausedFrame()
 {
     std::lock_guard<ShellMutex> lock(mutex);
+    if (inst) hold.paused(~inst->ironInputMask() & DsButton::All);
     readAffixKey();
 }
 
@@ -2344,17 +2357,22 @@ AppShell::WalkEnd AppShell::pressScreens(QPoint at)
 void AppShell::buttonsScreens(NDS* nds, u32& mask)
 {
     const AppFrame f = frameFacts(nds);
-    const u32 seen = mask;   // (the DS's mask as it came, active low, like lastPad)
-    const AppButtons btn{lastPad & ~seen, ~seen & 0xFFF};
+    hold.begin(~mask & DsButton::All, IronStick::HeldDirection(inst ? inst->getInstanceID() : 0));
+    u32 kept = 0;
     // (asked also while hidden: a screen may note what's held; the battle forgets its last choices)
-    const Walked w = walk([&](AppScreen& s) { return s.buttons(f, mask, btn); }, true);
+    const Walked w = walk([&](AppScreen& s)
+    {
+        hold.reach(&s);
+        kept |= s.keepsButtons();   // (before it acts on them)
+        mask |= hold.leftOver();
+        return s.buttons(f, mask, {hold.pressed(), hold.held()});
+    }, true);
+    hold.end(w.by);
     if (w.end == WalkEnd::Taken)
     {
-        if (btn.held) took.buttons = w.by->name();
-        mask = 0xFFF;
+        if (hold.held()) took.buttons = w.by->name();
+        mask = DsButton::All;
     }
-    // the next frame's presses: a cover that took or stopped them forgets what is held, so a button
-    // still held when it goes counts as a new press for the screen behind (design section 8, risk
-    // 3); otherwise this frame's buttons as they came
-    lastPad = w.end != WalkEnd::Passed && w.by->covers() ? 0xFFF : seen;
+    // (no screen ended the walk: the game gets what is held as it is, but for what one on the way keeps)
+    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept);
 }

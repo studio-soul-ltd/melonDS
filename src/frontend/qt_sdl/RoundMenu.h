@@ -116,7 +116,8 @@ private:
     bool open = false;
     int buttonD = 0;                     // the button's diameter (layout())
     Hits savedHits;
-    void paintButton(QPainter& p);       // the button itself (layout() placed it)
+    // today's look (RoundMenuPaint.cpp): the button itself (layout() placed it), the open menu
+    void paintButton(QPainter& p);
     void paintOpen(QPainter& p, int winW, int winH);
     bool atTop = false;                  // the PC's rows hang below the button (it's at the top)
     QRect buttonRect, itemRects[Items];
