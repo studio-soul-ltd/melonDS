@@ -58,7 +58,9 @@ public:
     // cry as one wave in the sound archive's wave archive number = species (1-649: WAVE_ARC_PV001
     // .. PV493, then Gen 5's under their development names); played at its own sample rate, as
     // the game's SEQ_PV001 does. Species without one (past 649) stay silent. false = none.
-    bool playCry(melonDS::NDS* nds, int species);
+    // overMusic: the music steps back while it sounds and the cry is a little softer, so that the two
+    // together never go over full scale (a battle's music is loud: the affixes' cut-ins)
+    bool playCry(melonDS::NDS* nds, int species, bool overMusic = false);
     // emulator thread: play one of the game's own sound effects once (a sequence of the sound
     // archive by its name, e.g. "SEQ_SE_W248_TIKIRIN"), with SSEQPlayer, mixed at the effects
     // volume like the cries (the rarity flashes' sounds). Several may play together; at most 4
@@ -114,8 +116,9 @@ private:
     std::mutex lock;                              // instances: emulator thread vs audio thread
     std::map<int, std::unique_ptr<Instance>> instances;   // by game player number
     std::atomic<int> rate{0};                     // the output's rate (mix writes it, the loaders read it)
-    struct Cry { std::vector<float> pcm; int rate = 0; double pos = 0; };
+    struct Cry { std::vector<float> pcm; int rate = 0; double pos = 0; bool overMusic = false; };
     std::vector<Cry> cries;                       // playing (under `lock`)
+    float underCry = 1;                           // the music's gain under them (`overMusic`), eased (under `lock`)
     struct Se { std::unique_ptr<SDAT> sdat; std::unique_ptr<Player> player; float gain = 1; double secs = 0; };
     std::vector<std::unique_ptr<Se>> ses;         // sound effects playing (playSe; under `lock`)
     // a gain eased toward its target, one output sample at a time (the app's music and the game's

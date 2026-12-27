@@ -90,7 +90,7 @@ void AffixBanner::frame(const AppFrame& f)
     if (const int tier = shows.takeEntrance()) battle.playEntrance(f.nds, tier);
     if (const auto b = now())
         if (const AffixLook* look = AffixLook::Of(b->affix); look && look->species != species) loadPictures(f, look->species);
-    if (const AffixLook* look = AffixLook::Of(shows.takeCry()); look && f.inst) f.inst->ironMusic.playCry(f.nds, look->species);
+    if (const AffixLook* look = AffixLook::Of(shows.takeCry()); look && f.inst) f.inst->ironMusic.playCry(f.nds, look->species, true);
 }
 
 void AffixBanner::loadPictures(const AppFrame& f, int of)
