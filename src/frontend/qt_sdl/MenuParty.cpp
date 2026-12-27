@@ -99,6 +99,7 @@ void PartyDb::loadRom(const u8* r, u32 len)
     GameBag::Items().loadRom(r, len);   // (first: another screen may have let go of them, this ROM's or not)
     if (r == rom) return;
     rom = r;
+    romLen = len;
     tmCompat.clear(); evolutions.clear(); text.clear();
     if (!r) return;
     PokeSprite ps;
@@ -141,6 +142,7 @@ void MenuParty::cartGoes()
 {
     Db().loadRom(nullptr, 0);
     outfits.setRom(nullptr, 0);
+    evPage.cartGoes();
 }
 
 // ---- reading (emulator thread) -------------------------------------------------------------
@@ -149,6 +151,7 @@ bool MenuParty::read(const MenuReader& r)
     const u32 party = r.d32(PartyData::OffParty);
     if (!g_partyWanted || !MenuReader::ram(party)) return false;
     look = UiLook::For(UiLook::Screen::Party, TouchControls::PhoneLayout());
+    statsLook = UiLook::For(UiLook::Screen::Stats, TouchControls::PhoneLayout());
     PartyDb& db = Db();
     if (auto* cart = r.nds ? r.nds->NDSCartSlot.GetCart() : nullptr)
     {
@@ -341,7 +344,8 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
 void MenuParty::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     host = &h;
-    if (inLook()) paintLook(p, c, h, keep);
+    if (inLook() && evPage.up()) paintEvLook(p, c, h, keep);
+    else if (inLook()) paintLook(p, c, h, keep);
     else paintToday(p, c, h, keep);
 }
 
@@ -393,8 +397,11 @@ void MenuParty::lift(MenuHost& h, QPointF from, QPointF to)
     if (giveScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
     if (evPage.up())
     {
-        if (tapped.name == "party.close") evPage.close();
-        else if (const QString key = evPage.keyAt(from, to); !key.isEmpty()) sendEvs(h, evPage.press(key));
+        // (the look's cross leaves the menus, as on every page of it; its arrow and today's button lead to the party)
+        if (tapped.name == "party.close" && statsLook) { h.close(); return; }
+        const QString key = statsLook ? (tapped.name.startsWith(EvPageLook::Target) ? tapped.name.mid(int(qstrlen(EvPageLook::Target))) : QString()) : evPage.keyAt(from, to);
+        if (tapped.name == "party.close" || tapped.name == "party.back") evPage.close();
+        else if (!key.isEmpty()) sendEvs(h, evPage.press(key));
         h.redraw();
         return;
     }
@@ -571,7 +578,7 @@ QJsonObject MenuParty::state() const
                        {"texts", int(db.text.size())}, {"player", data.player},
                        {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
                        {"tier_rect", RectJson(lastHits.tier)}, {"affix_card", affixCardJson()},
-                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"held", targets.pressed()}, {"back", RectJson(look ? targets.rect("party.back") : QRectF())},
+                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"held", targets.pressed()}, {"back", RectJson(inLook() ? targets.rect("party.back") : QRectF())},
                        {"affix_help", anyAffixes() ? AffixLines::HelpFor(affixKey, "a Pokémon", "affixes").full() : QString()}};
 }
 
@@ -1238,6 +1245,24 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
     }
     PartyLook::Paint(p, page, *look, data.rosa, v, UiPrompts(hint, prompts()), asking);
     if (keep) keepPlaces(page, v);
+}
+
+void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+{
+    using namespace UiButton;
+    UiPage page(p, c.phone ? c.safe : c.window, *statsLook, data.rosa, targets, keep);
+    const Mon* m = selected();
+    EvPageView v = evPage.view(m ? monName(*m) : QString(), Db().rom, Db().romLen);
+    v.finger = c.phone;
+    std::vector<UiPrompt> tips;
+    if (evPage.changes()) tips = {{{Left, Right}, "LESS, MORE"}, {{L}, "NONE"}, {{R}, "MAX"}};
+    tips.push_back({{B}, "BACK"});
+    EvPageLook::Paint(page, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
+    if (!keep) return;
+    evPage.drew(targets);
+    lastHits = {};
+    lastHits.close = targets.rect("party.close");
+    lastHits.panel = page.toWindow(BagShapes::Window);
 }
 
 // What the rest of the page asks of the last paint, from the look's targets

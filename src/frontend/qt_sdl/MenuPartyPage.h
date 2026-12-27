@@ -42,6 +42,7 @@ using GameBag::ItemFacts;
 struct PartyDb
 {
     const u8* rom = nullptr;
+    u32 romLen = 0;
     std::vector<std::array<u8, 13>> tmCompat;
     std::vector<std::vector<std::array<u16, 3>>> evolutions;   // per species: (method, param, target)
     std::vector<std::vector<u16>> text;                        // system text 178, as units (expand fills its codes)
@@ -81,7 +82,7 @@ public:
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF from, QPointF to) override;
     void wheel(MenuHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
-    bool animating() override { return modal == GivePick && giveScroll.moving(); }
+    bool animating() override { return (modal == GivePick && giveScroll.moving()) || (statsLook && evPage.up()); }
     void tick(MenuHost& h) override;
     void lost(MenuHost& h) override;
     void lift(MenuHost& h, QPointF from, QPointF to) override;
@@ -154,7 +155,8 @@ private:
     // onto: the card a finger went to from the card `name`
     struct Tap { QString name, onto; };
     static inline const QString Beside = "beside";
-    bool inLook() const { return look && !evPage.up(); }   // (the Stats page has today's look)
+    // (the Stats page is a screen of its own: each has its switch)
+    bool inLook() const { return evPage.up() ? statsLook != nullptr : look != nullptr; }
     std::vector<std::pair<QString, QRectF>> todaysTargets() const;
     Tap tappedToday(QPointF from, QPointF to) const;
     Tap tappedInLook(QPointF from, QPointF to);
@@ -163,6 +165,7 @@ private:
 
     // ---- the new look (MenuPartyLook.h) ---------------------------------------------------------
     void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    void paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
     PartyCard cardOf(int i) const;
     PartyView::Tier tierNow() const;
     PartyView::Held heldNow() const;
@@ -225,7 +228,8 @@ private:
 
     MenuHost* host = nullptr;
     const RomArt* look = nullptr;   // the new look's parts, or none: today's look
-    UiTargets targets;              // ... what can be tapped on it
+    const RomArt* statsLook = nullptr;   // ... the Stats page's
+    UiTargets targets;              // what can be tapped on either
     Data data;
     CurrencyPick currency;
     CandyPick candy;

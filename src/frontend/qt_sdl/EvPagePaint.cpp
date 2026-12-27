@@ -125,9 +125,9 @@ void EvPage::paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::v
     {
         const QRectF place = at(x, widths[i]);
         const QRectF button(place.left(), r.center().y() - high4 / 2, place.width(), high4);
-        const bool able = allowed && Target(row, Steps[i].to) != row.now;
-        MenuGadgets::Button(p, c, button, t, Steps[i].label, able, false, false, i == ToNone || i == ToMost ? 14 : 22);
-        controls.push_back({QString("%1:%2").arg(Steps[i].key).arg(stat), button, able});
+        const bool can = able(stat, Steps[i].to);
+        MenuGadgets::Button(p, c, button, t, Steps[i].label, can, false, false, i == ToNone || i == ToMost ? 14 : 22);
+        controls.push_back({QString("%1:%2").arg(Steps[i].key).arg(stat), button, can});
         x += widths[i] + 6;
     }
     controls.push_back({QString("row:%1").arg(stat), r, true});

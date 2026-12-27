@@ -16,6 +16,8 @@
 #include "AffixRead.h"
 #include "AffixStats.h"
 #include "EvFacts.h"
+#include "EvPageLook.h"
+#include "MonSprite.h"
 #include "MonUse.h"
 
 class EvPage
@@ -35,6 +37,11 @@ public:
 
     // The page inside `body`; `who`: the Pokemon's name
     void paint(const MonUse::Paint& on, const QRectF& body, const QString& who, bool keepRects);
+    // ... in the new look (EvPageLook.h): what to show; the ROM is where its sprite is read. `drew`: where the controls went
+    EvPageView view(const QString& who, const melonDS::u8* rom, melonDS::u32 romLen);
+    void drew(const UiTargets& targets);
+    bool changes() const { return readable && allowed; }   // the buttons may do something here
+    void cartGoes() { sprite.clear(); }
     QString says() const;    // the focused stat's line (the strip)
     QJsonObject json() const;
 
@@ -49,10 +56,13 @@ private:
     struct Control { QString key; QRectF at; bool on; };
     std::optional<MonUse::Command> set(int stat, int evs);
     QStringList affixesOf(int stat) const;   // what they add to it, and the numbers of those its EVs feed
+    bool able(int stat, int to) const { return allowed && Target(rows[stat], to) != rows[stat].now; }
     void paintMon(const MonUse::Paint& on, const QRectF& r, const QString& who) const;
     void paintRow(const MonUse::Paint& on, const QRectF& r, int stat, std::vector<Control>& controls) const;
 
     int slot = -1, focus = 0;                  // the Pokemon; the row (its place on the page)
+    MonSprite sprite;
+    bool noAffixes = false;                    // a game without them
     bool allowed = false, readable = false;    // ... here; the record holds a Pokemon that has EVs to change
     int ceiling = 0;
     DuoMon mon{};

@@ -30,12 +30,6 @@ QString Capital(QString words)
     if (!words.isEmpty()) words[0] = words[0].toUpper();
     return words;
 }
-
-QImage BallIcon(int ball)
-{
-    constexpr int PokeBall = 4, OldBalls = 16, Apricorn = 17, FirstApricorn = 492, Dream = 25, DreamBall = 576;
-    return GameData::ItemIcon(ball <= 0 ? PokeBall : ball <= OldBalls ? ball : ball == Dream ? DreamBall : FirstApricorn + ball - Apricorn);
-}
 }
 
 void AffixScreens::readLook()
@@ -67,7 +61,7 @@ void AffixScreens::viewColumn(SummaryView& v) const
     v.figure.high = turn.high;
     v.figure.hop = qRound(turn.up * HopHigh);
 
-    v.plate.ball = BallIcon(m.ball);
+    v.plate.ball = GameData::BallIcon(m.ball);
     v.plate.name = m.nicknamed ? m.nickname : speciesName(m.species);
     v.plate.gender = m.gender;
     v.plate.shiny = m.shiny && !m.egg;

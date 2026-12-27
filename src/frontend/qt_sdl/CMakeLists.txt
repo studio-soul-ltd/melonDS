@@ -100,6 +100,7 @@ set(SOURCES_QT_SDL
     ExpPick.cpp
     EvPage.cpp
     EvPagePaint.cpp
+    EvPageLook.cpp
     CurrencyPick.cpp
     MoveOfferLink.cpp
     MoveOfferPaint.cpp
@@ -664,6 +665,10 @@ if (NOT ANDROID)
     add_executable(duotone-summarylook-tests EXCLUDE_FROM_ALL tests/SummaryLookTests.cpp SummaryLook.cpp MonShapes.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
     target_include_directories(duotone-summarylook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-summarylook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the Stats page's (tests/EvPageLookTests.cpp)
+    add_executable(duotone-evpagelook-tests EXCLUDE_FROM_ALL tests/EvPageLookTests.cpp EvPageLook.cpp MonShapes.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-evpagelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-evpagelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)

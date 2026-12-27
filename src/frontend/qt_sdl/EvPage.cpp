@@ -42,7 +42,8 @@ void EvPage::read(const MonUse::Source& s, bool mayChange)
     allowed = mayChange;
     ceiling = EvFacts::Ceiling(s.nds, s.gameData, s.trainerCard);
     mon = s.mons[slot];
-    if (NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes) mon.prefix_count = mon.suffix_count = 0;
+    noAffixes = NewGameSetup::CurrentSettings(s.nds, GameRam::PlayerStateOf(s.gameData)) & NewGameSetup::NoAffixes;
+    if (noAffixes) mon.prefix_count = mon.suffix_count = 0;
     with = AffixStats::Of(mon);
     affixes = AffixRead::Of(mon);
     readable = duo_ev_rows(s.records.data() + slot * RecordBytes, RecordBytes, u16(ceiling), rows.data()) != 0;
@@ -99,6 +100,56 @@ QString EvPage::says() const
 }
 
 QStringList EvPage::affixesOf(int stat) const { return AffixLines::EvLines(affixes, stat, with.by[stat], with.line(stat)); }
+
+EvPageView EvPage::view(const QString& who, const u8* rom, u32 romLen)
+{
+    EvPageView v;
+    v.said = says();
+    if (!readable) return v;   // (opened just now: the next read has it)
+    v.figure = sprite.now(rom, romLen, mon);
+    v.plate.ball = GameData::BallIcon(mon.ball);
+    v.plate.name = who;
+    v.plate.gender = mon.gender;
+    v.plate.shiny = mon.shiny;
+    v.plate.species = GameData::SpeciesName(mon.species);
+    v.plate.level = mon.level;
+    v.plate.rarity = noAffixes ? -1 : mon.rarity;
+    for (const AffixLines::Line& line : affixes)
+    {
+        QString& named = line.prefix ? v.plate.before : v.plate.behind;
+        if (named.isEmpty()) named = line.plain.name;
+        const AffixLines::Shown& numbers = line.shown(true);
+        v.affixes.push_back({line.prefix, line.plain.name, numbers.text, line.now, line.most, numbers.split, !line.now.isEmpty() && line.fedBy(Shown[focus])});
+    }
+    v.hp = mon.hp;
+    v.maxHp = mon.stats[0];
+    v.evsMost = duo_ev_total_max();
+    v.may = ceiling;
+    v.most = duo_ev_stat_max();
+    v.picked = focus;
+    const int raised = mon.nature / 5 + 1, lowered = mon.nature % 5 + 1;   // (the natures' order is the stats', without HP)
+    for (int stat : Shown)
+    {
+        const DuoEvRow& r = rows[stat];
+        v.evs += r.now;
+        const int nature = raised == lowered ? 0 : stat == raised ? 1 : stat == lowered ? -1 : 0;
+        v.rows.push_back({StatNames[stat], stat, nature, with.shown[stat], with.line(stat), r.now, r.reached, {able(stat, ToNone), able(stat, ToLess), able(stat, ToMore), able(stat, ToMost)}});
+    }
+    return v;
+}
+
+void EvPage::drew(const UiTargets& targets)
+{
+    drawn.clear();
+    const auto add = [&](const QString& key, bool on) {
+        if (const QRectF at = targets.rect(EvPageLook::Target + key); !at.isEmpty()) drawn.push_back({key, at, on});
+    };
+    for (int stat : Shown)
+    {
+        for (const Step& step : Steps) add(QString("%1:%2").arg(step.key).arg(stat), able(stat, step.to));
+        add(QString("row:%1").arg(stat), true);
+    }
+}
 
 QJsonObject EvPage::json() const
 {
