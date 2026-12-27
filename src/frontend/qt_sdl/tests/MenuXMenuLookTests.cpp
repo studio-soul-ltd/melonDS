@@ -294,7 +294,7 @@ void saves()
                   && f.setFileTime(QDateTime::currentDateTime().addSecs(-secondsAgo), QFileDevice::FileModificationTime), "a save is written");
     };
     SaveAge age;
-    check(!age.of(path.toStdString()).game, "no file: no game");
+    check(!age.of(path.toStdString()).game && age.of(path.toStdString()).known, "no file: no game, never saved");
     write(0, 0, 7200);
     check(!age.of(path.toStdString()).game, "a save the game has only set up holds none");
     write('\xFF', 0, 7100);
@@ -315,12 +315,12 @@ void saves()
     write(0, 0x19404, 600);
     const auto readable = [&](bool on) { check(QFile::setPermissions(path, on ? QFile::ReadOwner | QFile::WriteOwner : QFile::Permissions()), "its permissions"); };
     readable(false);
-    check(age.of(path.toStdString()).game, "can't be opened now: it held a game when it was last read");
+    check(age.of(path.toStdString()).game && age.of(path.toStdString()).known, "can't be opened now: it held a game when it was last read");
     SaveAge fresh;
-    check(!fresh.of(path.toStdString()).game, "... never read: nothing is said");
+    check(!fresh.of(path.toStdString()).game && !fresh.of(path.toStdString()).known, "... never read: nothing is said");
     readable(true);
     s = fresh.of(path.toStdString());
-    check(s.game && s.minutes == 10, "... and it's asked again, not remembered as empty");
+    check(s.game && s.known && s.minutes == 10, "... and it's asked again, not remembered as empty");
 #endif
 }
 }

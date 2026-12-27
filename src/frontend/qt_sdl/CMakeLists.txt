@@ -563,11 +563,13 @@ set(DUOTONE_ENGINE_LIBS "${IRON_ENGINE_LIB}")
 if (WIN32)
     list(APPEND DUOTONE_ENGINE_LIBS ws2_32 userenv ntdll bcrypt advapi32 kernel32 dbghelp synchronization iphlpapi)
 endif()
-# The app takes them by name, here, before its other libraries: through a target CMake puts them after
-# melonDS's own ws2_32, and the exe then starts but its Rust code's first call into Windows' sockets
-# (a co-op game shared on the Wi-Fi) jumps to an address nobody filled in (2026-12-27).
+# The app takes them by name: the engine library must stand before the app's own ws2_32 (further down) and
+# before what the other libraries bring with them. Through a target CMake puts it after those, and on Windows the
+# exe then starts but crashes at its Rust code's first call into the sockets (a co-op game shared on the Wi-Fi;
+# 2026-12-27). Likely two import libraries for one DLL; not proven.
 target_link_libraries(melonDS PRIVATE ${DUOTONE_ENGINE_LIBS})
-# Everything else that links the engine library (the look's unit tests) links this target
+# Everything else that links the engine library (the look's unit tests) links this target. On Windows not for a
+# program that names ws2_32 itself or uses the engine's sockets: it would meet the same crash
 add_library(duotone-engine INTERFACE)
 target_link_libraries(duotone-engine INTERFACE ${DUOTONE_ENGINE_LIBS})
 if (NOT IRON_RELEASE)   # (a player build reads <data folder>/engine-data: no path of this Mac in it)
