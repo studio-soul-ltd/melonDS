@@ -35,7 +35,7 @@ public:
     // Emulator thread, once per frame. Opens on request / Select+R (not in battle), on the next frame
     // that shows the party whole; while active it uses the DS buttons in `mask` and returns true (the
     // game gets no input).
-    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle, const PartyInPlay& inPlay, bool affixesOn);
+    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle, PartyInPlay inPlay, bool affixesOn);
     void paint(QPainter& p, int w, int h);
     // Touch / mouse (GUI thread): every finger that is down, (id, window position). Each
     // screen's targets turn them into DS buttons: tap a Pokemon or a stat to pick it, Start,
@@ -47,6 +47,7 @@ public:
     // overlay has read the buttons), for `frames` frames (0 = until changed); and what the game shows
     void testHold(melonDS::u32 buttons, int frames) { testHeld = buttons; testFrames = frames; }
     QJsonObject controlState() const;
+    void testWithoutStamp(bool on) { testNoStamp = on; }    // tests: as if the game had no stamp of the party
     void testHalfOpen(int frames) { testOpen = frames; }   // tests: the next so many readings find the party half open
 
     // a party Pokemon as the mini-games use it (from the game data reader's DuoMon)
@@ -91,8 +92,12 @@ private:
     melonDS::u32 touchButtons(QPointF pt, bool fresh, int* pick) const;
     bool toggleReq = false;
     bool opening = false;       // asked for, waiting for a whole party
-    int waited = 0;             // frames without one (opening, Giving)
+    // Frames in a row: the party half open (opening, Giving); the app without the game's stamp, and without the
+    // field's player state (counted all the time)
+    int halfOpenFor = 0, noStampFor = 0, noStateFor = 0;
+    bool waitsFor(PartyInPlay::Read read, bool gives);
     std::atomic<int> testOpen {0};
+    std::atomic<bool> testNoStamp {false};
     melonDS::u32 lastMask = 0xFFF;
     melonDS::u32 frameCount = 0;
     std::vector<Mon> party;

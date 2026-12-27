@@ -1804,6 +1804,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 inst->appShell.trainingForTests().testHold(m, c["frames"].toInt(0));
             }
             if (c.contains("half_open")) inst->appShell.trainingForTests().testHalfOpen(c["half_open"].toInt());
+            if (c.contains("no_stamp")) inst->appShell.trainingForTests().testWithoutStamp(c["no_stamp"].toBool());
             if (!bad.isEmpty()) req->reply.set_value(failure("unknown button " + bad));
             else req->reply.set_value(answer(inst->appShell.trainingForTests().controlState()));
         }

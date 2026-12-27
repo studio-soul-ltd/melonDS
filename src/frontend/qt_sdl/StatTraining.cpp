@@ -30,7 +30,9 @@ const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnSelect = 1 << 2, BtnRight = 1 << 4, B
 const u32 DirBits[4] = {BtnUp, BtnRight, BtnDown, BtnLeft};   // 0 up, 1 right, 2 down, 3 left
 
 const int PartyEntry = 220;
-const int StampWait = 200;   // frames: longer than the app ever looks for the game's stamp
+// Frames without the game's stamp, or without the field's player state, after which there is none to come:
+// longer than the app ever looks for its mailbox again (after a battle, a map change)
+const int StampWait = 320, StateWait = 130;
 
 const char* StatNames[6] = {"HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"};
 const char* GameNames[6] = {"Endurance", "Power Strike", "Guard", "Sprint", "Focus", "Calm Mind"};
@@ -86,11 +88,22 @@ PartyInPlay::Read StatTraining::readParty(NDS* nds, const PartyInPlay& inPlay, s
     return inPlay.read(nds, records);
 }
 
+// Whether the party may be readable a few frames on. To show it, one without a stamp will do. To give EVs it
+// won't until StampWait: the game's field code stands still then, and nothing reads the party on every frame:
+// what lies there is whole.
+bool StatTraining::waitsFor(PartyInPlay::Read read, bool gives)
+{
+    using Read = PartyInPlay::Read;
+    if (read == Read::HalfOpen) return ++halfOpenFor < PartyInPlay::Patience;
+    if (read == Read::Unstamped) return gives && noStampFor < StampWait;
+    return read == Read::None && noStateFor > 0 && noStateFor < StateWait;
+}
+
 void StatTraining::open(NDS* nds, const PartyInPlay& inPlay, bool affixesOn)
 {
     std::vector<u8> records;
     const auto read = readParty(nds, inPlay, records);
-    if (read == PartyInPlay::Read::HalfOpen && ++waited < PartyInPlay::Patience) return;
+    if (waitsFor(read, false)) return;
     opening = false;
     listNote = read == PartyInPlay::Read::HalfOpen ? "The game was busy with a Pokemon. Please open this again." : "No party found.";
     party.clear();
@@ -337,7 +350,7 @@ int StatTraining::boostParty(NDS* nds, int level, int lead)
 
 void StatTraining::finishGame()
 {
-    gained = toGive = waited = 0;
+    gained = toGive = halfOpenFor = 0;
     resultNote.clear();
     if (monCursor >= (int)party.size()) return;
     const Mon& m = party[monCursor];
@@ -353,15 +366,11 @@ void StatTraining::finishGame()
     if (toGive > 0) phase = Giving;
 }
 
-// Without a stamp for StampWait the game's field code stands still, and nothing reads the party on every
-// frame: what lies there is whole then.
 void StatTraining::give(NDS* nds, const PartyInPlay& inPlay)
 {
-    using Read = PartyInPlay::Read;
     std::vector<u8> records;
-    const Read read = readParty(nds, inPlay, records);
-    waited++;
-    if ((read == Read::HalfOpen && waited < PartyInPlay::Patience) || (read == Read::Unstamped && waited < StampWait)) return;
+    const auto read = readParty(nds, inPlay, records);
+    if (waitsFor(read, true)) return;
     phase = Result;
     gained = records.empty() ? 0 : addEvs(nds, GameRam::Party(nds, inPlay.playerState));
     if (gained)
@@ -369,7 +378,7 @@ void StatTraining::give(NDS* nds, const PartyInPlay& inPlay)
         party[monCursor].evs[stat] = std::min(255, party[monCursor].evs[stat] + gained);
         return;
     }
-    resultNote = read == Read::HalfOpen ? "The game was busy with this Pokemon. Please try again." : "The EVs couldn't be given. Please try again.";
+    resultNote = read == PartyInPlay::Read::HalfOpen ? "The game was busy with this Pokemon. Please try again." : "The EVs couldn't be given. Please try again.";
     toggleReq = false;   // (asked to close meanwhile: not before this was read)
 }
 
@@ -460,9 +469,12 @@ void StatTraining::touch(const std::vector<std::pair<int, QPointF>>& points)
     if (pick >= 0) pickReq = pick;
 }
 
-bool StatTraining::update(NDS* nds, u32 mask, bool inBattle, const PartyInPlay& inPlay, bool affixesOn)
+bool StatTraining::update(NDS* nds, u32 mask, bool inBattle, PartyInPlay inPlay, bool affixesOn)
 {
     frameCount++;
+    if (testNoStamp) inPlay.stamp = 0;
+    noStampFor = inPlay.stamp ? 0 : noStampFor + 1;
+    noStateFor = inPlay.playerState ? 0 : noStateFor + 1;
     // touch input as DS buttons (active low): held zones, plus new taps for at least 3 frames
     if (u32 l = touchLatch.exchange(0)) { latchHeld |= l; latchFrames = 3; }
     mask &= ~(touchHeld.load() | latchHeld | testHeld.load());
@@ -478,7 +490,7 @@ bool StatTraining::update(NDS* nds, u32 mask, bool inBattle, const PartyInPlay& 
     if (toggle) toggleReq = false;
     if (phase == Off)
     {
-        if (toggle || ((held & BtnSelect) && (pressed & BtnR))) { opening = !opening; waited = 0; }
+        if (toggle || ((held & BtnSelect) && (pressed & BtnR))) { opening = !opening; halfOpenFor = 0; }
         if (inBattle) opening = false;
         if (opening) open(nds, inPlay, affixesOn);
         return active();
