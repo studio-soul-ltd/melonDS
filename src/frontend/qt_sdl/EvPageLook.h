@@ -15,14 +15,16 @@
 #include <QString>
 
 #include "MonShapes.h"
+#include "PageScroll.h"
 #include "UiPrompts.h"
+#include "UiScroll.h"
 
 struct EvPageView
 {
     MonFigure figure;
     MonPlate plate;
     int hp = 0, maxHp = 1, evs = 0, evsMost = 510, may = 252, most = 252;   // may: the most in one stat for now; most: ever
-    bool finger = false;                   // the buttons stand far enough apart for a finger
+    bool phone = false;                    // its page (PaintPhone): the buttons stand far enough apart for a finger
 
     // The six stats, HP first. Nothing yet: the Pokemon hasn't been read
     struct Row
@@ -55,6 +57,9 @@ namespace EvPageLook
 {
 constexpr const char* Target = "party.ev.";
 void Paint(UiPage& page, bool rosa, const EvPageView& v, const UiPrompts& tips);
+// On a phone: larger, its head and its white box stay, the rest scrolls as one (MonPhone.h). Gives back what scrolls, in
+// window units
+QRectF PaintPhone(QPainter& p, UiPage& page, bool rosa, const EvPageView& v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep);
 }
 
 #endif

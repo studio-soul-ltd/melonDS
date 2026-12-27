@@ -2,7 +2,9 @@
     Duotone: the Stats page in the new look (EvPageLook.h, MonShapes.h; Duotone docs/UI_LOOK_BUILD.md): its page alone,
     without a game behind it:
       - every stat, each of its four buttons, the cross and the arrow has its place to tap, inside the window at every
-        size, none too near another for a finger;
+        size;
+      - on a phone all of that is larger, none too near another for a finger, and what doesn't fit is reached by
+        scrolling, with the sign that it scrolls;
       - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
       - the Pokemon's next frame draws the Pokemon alone; another stat picked leaves the left column alone;
       - affixes up to eight, with long words, stay on their paper;
@@ -96,14 +98,7 @@ Drawn paint(const EvPageView& v, QSize size = {1920, 1080}, bool rosa = false)
 
 std::map<std::string, EvPageView> all()
 {
-    std::map<std::string, EvPageView> pages = {{"stats-full", tepig()}, {"stats-four", tepig(4, 4)}, {"stats-eight", tepig(1, 8)}, {"stats-ceiling", ceiling()}, {"stats-long", full(4)}, {"stats-long-eight", full(8)}, {"stats-unread", EvPageView()}};
-    for (const char* name : {"stats-full", "stats-ceiling", "stats-long"})
-    {
-        EvPageView v = pages[name];
-        v.finger = true;
-        pages[std::string(name) + "-phone"] = v;
-    }
-    return pages;
+    return {{"stats-full", tepig()}, {"stats-four", tepig(4, 4)}, {"stats-eight", tepig(1, 8)}, {"stats-ceiling", ceiling()}, {"stats-long", full(4)}, {"stats-long-eight", full(8)}, {"stats-unread", EvPageView()}};
 }
 
 void taps()
@@ -127,8 +122,58 @@ void taps()
                 const QRectF r = at.rect(name);
                 check(!r.isEmpty() && at.at(QPointF(r.left() + r.width() / 8, r.center().y())) == name, where + name.toStdString());
             }
-            if (v.finger) check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
         }
+}
+
+// A phone's page, at its top or its end
+struct PhoneDrawn : OnPhone { QJsonObject sign; qreal down = 0; };
+PhoneDrawn paintPhone(EvPageView v, const Phone& glass, bool end, bool rosa = false)
+{
+    PhoneDrawn d{};
+    UiScroll more;
+    PageScroll scroll;
+    v.phone = true;
+    const auto draw = [&](QPainter& p, UiPage& page) { EvPageLook::PaintPhone(p, page, rosa, v, scroll, more, 0, true); };
+    onPhone(glass, rosa, false, draw);   // (it says how long the page is)
+    if (end) { scroll.press({0, 1000}, 0); scroll.drag({0, 0}, 100); scroll.letGo(); }
+    static_cast<OnPhone&>(d) = onPhone(glass, rosa, false, draw);
+    d.sign = more.state();
+    d.down = scroll.at();
+    return d;
+}
+
+void onPhones()
+{
+    const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
+    for (const Phone& glass : phones())
+        for (const auto& [what, v] : all())
+        {
+            const std::string where = std::string(glass.name) + ", " + what + ": ";
+            const PhoneDrawn top = paintPhone(v, glass, false), end = paintPhone(v, glass, true);
+            onThePhone(glass, top, where + "its top: ");
+            onThePhone(glass, end, where + "its end: ");
+            check(top.sign["shown"].toBool() == glass.larger && (!glass.larger || (top.sign["under"].toBool() && !top.sign["over"].toBool() && end.sign["over"].toBool() && !end.sign["under"].toBool())), where + "the sign says which way it goes on");
+            check((end.down > 0) == glass.larger, where + "it scrolls");
+            const auto whole = [&](const PhoneDrawn& d, const QString& name) {
+                const QRectF r = d.targets.rect(name);
+                return !r.isEmpty() && glass.room.contains(r) && d.targets.at(r.center()) == name;
+            };
+            for (const char* name : {"party.close", "party.back"}) check(whole(top, name) && top.targets.rect(name) == end.targets.rect(name), where + name + " stays in its place");
+            for (size_t i = 0; i < v.rows.size(); i++)
+                for (const char* key : {"none", "less", "more", "most"})
+                {
+                    const QString name = QString("%1%2:%3").arg(EvPageLook::Target, key).arg(Numbers[i]);
+                    check(whole(top, name) || whole(end, name), where + name.toStdString() + " is reached");
+                }
+            if (dir.isEmpty()) continue;
+            const QString file = dir + "/" + QString::fromStdString(what) + "-" + QString(glass.name).remove(' ').remove(',');
+            check(top.picture.save(file + ".png") && (!glass.larger || end.picture.save(file + "-end.png")), where + "its pictures");
+        }
+    const Phone& glass = phones().front();
+    EvPageView said = tepig();
+    said.said = "It's too hurt for fewer HP EVs. Heal it first.";
+    check(!art().whole() || !changed(paintPhone(tepig(), glass, false).picture, paintPhone(said, glass, false).picture).isNull(), "a phone's white box");
+    check(!changed(paintPhone(tepig(1), glass, false).picture, paintPhone(tepig(2), glass, false).picture).isNull(), "a phone's picked stat");
 }
 
 void kept()
@@ -157,7 +202,7 @@ void facts()
         {"a button for none", [](EvPageView& v) { v.rows[2].can[0] = true; }}, {"... for less", [](EvPageView& v) { v.rows[2].can[1] = true; }}, {"... for more", [](EvPageView& v) { v.rows[2].can[2] = true; }}, {"... for the most", [](EvPageView& v) { v.rows[2].can[3] = true; }},
         {"an affix", [](EvPageView& v) { v.affixes[0].name = "Lit by Victini"; }, true}, {"that it stands behind", [](EvPageView& v) { v.affixes[0].prefix = false; }, true}, {"what it does", [](EvPageView& v) { v.affixes[0].text = "Other words."; }, true}, {"what its EVs add", [](EvPageView& v) { v.affixes[0].split = "10% + 5% from Sp. Atk EVs"; }, true},
         {"the most that can be", [](EvPageView& v) { v.affixes[0].most = "25%"; }, true}, {"that EVs don't change it", [](EvPageView& v) { v.affixes[0].now.clear(); }, true}, {"that the picked stat feeds it", [](EvPageView& v) { v.affixes[0].lit = true; }}, {"one fewer", [](EvPageView& v) { v.affixes.pop_back(); }},
-        {"the white box", [](EvPageView& v) { v.said = "It's too hurt for fewer HP EVs. Heal it first."; }, true}, {"a finger's buttons", [](EvPageView& v) { v.finger = true; }},
+        {"the white box", [](EvPageView& v) { v.said = "It's too hurt for fewer HP EVs. Heal it first."; }, true},
     };
     for (const Fact& f : facts)
     {
@@ -191,6 +236,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
     kept();
     facts();
     still();

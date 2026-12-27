@@ -4,6 +4,7 @@
 #include <functional>
 
 #include "MenuBagShapes.h"
+#include "MonPhone.h"
 
 using namespace MonShapes;
 
@@ -36,7 +37,7 @@ constexpr QRect Window(34, 34, 1852, High - 68);
 constexpr QRect Head(34, 34, 1852, 102), Left(34, 136, 588, FootTop - 136), Body(622, 136, 1264, FootTop - 136), Foot(34, FootTop, 1852, 34);
 constexpr QRect Tips(224, 98 - UiPrompts::High / 2, 988, UiPrompts::High);
 constexpr QRect TabAt[] = {Units(614, 24, 86, 38), Units(708, 24, 87, 38), Units(803, 24, 122, 38)};
-constexpr QRect ButtonAt(int i) { return QRect(944 + 92 * i, 48, 84, 76); }
+constexpr QRect ButtonAt(int i) { return MonPhone::HeadButton(i); }
 constexpr QRect Column(78, 136, 524, FootTop - 136);     // where a swipe steps through the party
 constexpr QRect PartyAt(int i) { return QRect(88 + 84 * i, FootTop - 86, 64, 64); }
 constexpr QRect FactsAt = Units(317, 77, 296, 308), ExpAt = Units(317, 409, 296, 98), StatsAt = Units(629, 77, 296, 308), MarksAt = Units(629, 409, 296, 98);
@@ -81,11 +82,16 @@ void DrawColumn(UiPainter& ui, const SummaryView& v)
     for (int i = 0; i < int(v.party.size()); i++) DrawPlace(ui, PartyAt(i), v, i);
 }
 
+void AddParty(PictureKey& key, const SummaryView& v)
+{
+    for (const SummaryView::Place& one : v.party) key << one.there << one.egg << one.picture.cacheKey();
+}
+
 void AddColumn(PictureKey& key, const SummaryView& v)
 {
     v.plate.add(key);
     key << v.phone << v.ability << v.abilityWords << v.item << v.itemWords << v.itemPicture.cacheKey() << v.shown << v.count << v.place;
-    for (const SummaryView::Place& one : v.party) key << one.there << one.egg << one.picture.cacheKey();
+    AddParty(key, v);
 }
 
 // ---- Info ------------------------------------------------------------------------------------------
@@ -405,13 +411,23 @@ void AddAffixes(PictureKey& key, const SummaryView& v)
 }
 
 // ---- the head and the foot -------------------------------------------------------------------------
-void DrawHead(UiPainter& ui, const SummaryView& v, const UiPrompts& tips)
+void HeadLine(UiPainter& ui)
 {
     ui.text(QRect(76, 86, 144, Line), "Summary", UiInks::Title, UiType::Note);
     ui.fill(QRect(78, 132, 1772, 2), UiColours::Box);
-    tips.draw(ui, v.buttons ? Tips.adjusted(0, 0, ButtonAt(0).x() - 16 - Tips.x() - Tips.width(), 0) : Tips);
+}
+
+void TabPills(UiPainter& ui, Tab tab)
+{
     constexpr const char* Names[] = {"INFO", "MOVES", "AFFIXES"};
-    for (int i = 0; i < 3; i++) ui.pill(TabAt[i], Names[i], i == int(v.tab) ? UiState::Picked : UiState::Plain);
+    for (int i = 0; i < 3; i++) ui.pill(TabAt[i], Names[i], i == int(tab) ? UiState::Picked : UiState::Plain);
+}
+
+void DrawHead(UiPainter& ui, const SummaryView& v, const UiPrompts& tips)
+{
+    HeadLine(ui);
+    tips.draw(ui, v.buttons ? Tips.adjusted(0, 0, ButtonAt(0).x() - 16 - Tips.x() - Tips.width(), 0) : Tips);
+    TabPills(ui, v.tab);
     constexpr const char* Signs[] = {"sign.up", "sign.down", "sign.back"};
     for (int i = 0; i < 3 && v.buttons; i++) ui.octagon(ButtonAt(i), 9, i == v.held ? UiState::Picked : UiState::Plain, Signs[i]);
 }
@@ -421,6 +437,45 @@ void DrawFoot(UiPainter& ui, const SummaryView& v, int top)
     const QRect at(88, top - 2, 1762, Line);
     const int foot = v.foot.isEmpty() ? 0 : ui.text(at, v.foot, v.done ? UiInks::White : UiInks::Violet, UiType::Note, UiPainter::Right) + 40;
     Fitting(ui, at.adjusted(0, 0, -foot, 0), UiLine{{v.credit, Dim, true}});
+}
+
+// ---- the tab that shows, on either page --------------------------------------------------------------
+PictureKey BodyKey(const SummaryView& v)
+{
+    PictureKey body(v.tab == Tab::Info ? "summary.info" : v.tab == Tab::Moves ? "summary.moves" : "summary.affixes");
+    if (v.tab == Tab::Info) AddInfo(body, v);
+    else if (v.tab == Tab::Moves) AddMoves(body, v);
+    else AddAffixes(body, v);
+    return body;
+}
+
+void DrawBody(UiPainter& ui, const RomArt& art, bool rosa, const SummaryView& v)
+{
+    if (v.tab == Tab::Info) DrawInfo(ui, rosa, v);
+    else if (v.tab == Tab::Moves) DrawMoves(ui, rosa, v);
+    else DrawAffixes(ui, art, v);
+}
+
+using Touch = std::function<void(const QString& name, const QRect& r)>;
+void TouchTabs(const Touch& touch)
+{
+    touch("summary.tab.info", TabAt[0]);
+    touch("summary.tab.moves", TabAt[1]);
+    touch("summary.tab.affixes", TabAt[2]);
+}
+
+void TouchBody(const Touch& touch, const SummaryView& v, const AffixPage& laid)
+{
+    if (v.tab == Tab::Info)
+        for (int i = 0; i < 6; i++) touch(QString("summary.mark.%1").arg(i), MarkAt(i, v.phone));
+    if (v.tab == Tab::Moves)
+    {
+        for (int i = 0; i < int(v.moves.size()); i++)
+            if (v.moves[i].there) touch(QString("summary.move.%1").arg(i), MoveAt(i, v.phone));
+        touch("summary.words", v.phone ? WordsLow : WordsAt);
+    }
+    for (size_t i = 0; i < laid.where.size(); i++)
+        touch(QString("summary.affix.%1").arg(i), laid.tables[laid.where[i].first].rows[laid.where[i].second] & laid.tables[laid.where[i].first].at);
 }
 }
 
@@ -440,23 +495,14 @@ void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, const Summar
     PictureKey column("summary.column");
     AddColumn(column, v);
     piece(Left, column, [&](UiPainter& ui) { DrawColumn(ui, v); });
-    PictureKey body(v.tab == Tab::Info ? "summary.info" : v.tab == Tab::Moves ? "summary.moves" : "summary.affixes");
-    if (v.tab == Tab::Info) AddInfo(body, v);
-    else if (v.tab == Tab::Moves) AddMoves(body, v);
-    else AddAffixes(body, v);
-    piece(Body, body, [&](UiPainter& ui) {
-        if (v.tab == Tab::Info) DrawInfo(ui, rosa, v);
-        else if (v.tab == Tab::Moves) DrawMoves(ui, rosa, v);
-        else DrawAffixes(ui, art, v);
-    });
+    piece(Body, BodyKey(v), [&](UiPainter& ui) { DrawBody(ui, art, rosa, v); });
     piece(Foot, PictureKey("summary.foot") << v.credit << v.foot << v.done, [&](UiPainter& ui) { DrawFoot(ui, v, FootTop); });
     PictureKey figure("summary.figure");
     v.figure.add(figure);
     page.piece(FigureAt, figure, [&](UiPainter& ui) { Figure(ui, v.figure); });
 
-    page.touch("summary.tab.info", TabAt[0]);
-    page.touch("summary.tab.moves", TabAt[1]);
-    page.touch("summary.tab.affixes", TabAt[2]);
+    const auto touch = [&](const QString& name, const QRect& r) { page.touch(name, r); };
+    TouchTabs(touch);
     if (v.buttons)
     {
         page.touch("summary.up", ButtonAt(0));
@@ -468,38 +514,20 @@ void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, const Summar
     if (v.place.isEmpty())
         for (int i = 0; i < int(v.party.size()); i++)
             if (v.party[i].there) page.touch(QString("summary.party.%1").arg(i), PartyAt(i));
-    if (v.tab == Tab::Info)
-        for (int i = 0; i < 6; i++) page.touch(QString("summary.mark.%1").arg(i), MarkAt(i, false));
-    if (v.tab == Tab::Moves)
-    {
-        for (int i = 0; i < int(v.moves.size()); i++)
-            if (v.moves[i].there) page.touch(QString("summary.move.%1").arg(i), MoveAt(i, false));
-        page.touch("summary.words", WordsAt);
-        if (v.change) page.touch("summary.change", Change);
-    }
-    if (v.tab == Tab::Affixes)
-    {
-        const AffixPage laid = LayAffixes(art, v);
-        for (size_t i = 0; i < laid.where.size(); i++)
-            page.touch(QString("summary.affix.%1").arg(i), laid.tables[laid.where[i].first].rows[laid.where[i].second] & laid.tables[laid.where[i].first].at);
-    }
+    TouchBody(touch, v, v.tab == Tab::Affixes ? LayAffixes(art, v) : AffixPage());
+    if (v.tab == Tab::Moves && v.change) page.touch("summary.change", Change);
 }
 
 // ---- on a phone -------------------------------------------------------------------------------------
-// What scrolls keeps the design's places, from 136 down; it is moved up by where the page is. The head is the
-// design's too, Up higher: the window reaches further there
 namespace
 {
-constexpr int Up = 18, Under = 118, Margin = 26, SaidHigh = 90;   // the head's end on the page; what the rim takes at the foot, the white box
 constexpr QRect Circle(int i) { return QRect(480 + 84 * i, 54, 64, 64); }
 constexpr QRect StepAt(int i) { return QRect(480 + 92 * i, 48, 84, 76); }
 
 void DrawPhoneHead(UiPainter& ui, const SummaryView& v)
 {
-    ui.text(QRect(76, 86, 144, Line), "Summary", UiInks::Title, UiType::Note);
-    ui.fill(QRect(78, 132, 1772, 2), UiColours::Box);
-    constexpr const char* Names[] = {"INFO", "MOVES", "AFFIXES"};
-    for (int i = 0; i < 3; i++) ui.pill(TabAt[i], Names[i], i == int(v.tab) ? UiState::Picked : UiState::Plain);
+    HeadLine(ui);
+    TabPills(ui, v.tab);
     ui.octagon(ButtonAt(2), 9, v.held == 2 ? UiState::Picked : UiState::Plain, "sign.back");
     if (v.place.isEmpty())
     {
@@ -510,103 +538,53 @@ void DrawPhoneHead(UiPainter& ui, const SummaryView& v)
     for (int i = 0; i < 2; i++) ui.octagon(StepAt(i), 9, i == v.held ? UiState::Picked : UiState::Plain, Signs[i]);
     ui.text(QRect(684, 72, 430, Line), v.place, Dim, UiType::Note);
 }
-
-// The white box and the button beside it, on the page's own rows: `top` is where what scrolls ends
-QRect PhoneSaid(int top, bool change) { return QRect(56, top + 6, change ? 1516 : 1808, 80); }
-QRect PhoneChange(int top) { return QRect(1592, top + 8, 256, 76); }
 }
 
-int SummaryLook::MoveTop(int move) { return MoveAt(std::clamp(move, 0, 3), true).y() - 136; }
+int SummaryLook::MoveTop(int move) { return MoveAt(std::clamp(move, 0, 3), true).y() - Head.y() - Head.height(); }
 
 QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const SummaryView& v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep)
 {
-    const int high = page.high() / 2 * 2;
     const bool moves = v.tab == Tab::Moves, affixes = v.tab == Tab::Affixes;
     const AffixPage laid = affixes ? LayAffixes(art, v) : AffixPage();
     // the last line, who made the picture, stands under the longest of the columns
     int last = moves || affixes ? 892 : FootTop;
     for (const AffixTable& table : laid.tables) last = std::max(last, table.at.y() + table.at.height() + 8);
-    const int all = last + 28 - 136, bottom = high - Margin - (moves ? SaidHigh : 0), shown = bottom - Under;
-    if (keep) { scroll.layout(page.unit(), all, shown); scroll.step(nowMs); }
-    const UiScroll::Length length{qreal(all), qreal(shown), std::min<qreal>(scroll.at(), std::max(0, all - shown))};
-    const int across = UiScroll::shows(page, length) ? -22 : 0;   // (room for the sign at the right)
-    const QPointF by(across, -Up - length.at);
-    const QRect view(36, Under, 1848, shown);
+    constexpr int LastHigh = 28;
+    MonPhone::Page on(p, page, last + LastHigh, moves ? MonPhone::SaidHigh : 0, scroll, more, nowMs, keep);
 
     page.back(UiColours::Black);
     PictureKey head("summary.phone.head");
     head << v.tab << v.held << v.shown << v.place;
-    for (const SummaryView::Place& one : v.party) head << one.there << one.egg << one.picture.cacheKey();
-    page.piece(Head, head << high, [&](UiPainter& ui) {
-        ui.window(QRect(34, 34, 1852, high - 32), UiGround::Blueprint(), UiColours::RimViolet);
-        Beams(ui);
-        DrawPhoneHead(ui, v);
-    }, UiPage::Middle, QPointF(0, -Up));
-    const QRect foot(34, bottom, 1852, high - 16 - bottom);
-    page.piece(foot, PictureKey("summary.phone.foot") << high << moves << (moves ? v.said : QString()) << (moves && v.change), [&](UiPainter& ui) {
-        ui.window(QRect(34, 16, 1852, high - 32), UiGround::Blueprint(), UiColours::RimViolet);
-        Beams(ui, QPoint(0, -Up));
+    AddParty(head, v);
+    on.head(head, [&](UiPainter& ui) { DrawPhoneHead(ui, v); });
+    const QRect change(1592, on.bottom() + 8, 256, 76), said = on.said().adjusted(0, 0, v.change ? -292 : 0, 0);
+    PictureKey foot("summary.phone.foot");
+    if (moves) foot << v.said << v.change;
+    on.foot(foot, [&](UiPainter& ui) {
         if (!moves) return;
-        BagShapes::Said(ui, v.said, QString(), PhoneSaid(bottom, v.change));
-        if (v.change) ui.pill(PhoneChange(bottom), "CHANGE MOVES", UiState::Plain);
+        BagShapes::Said(ui, v.said, QString(), said);
+        if (v.change) ui.pill(change, "CHANGE MOVES", UiState::Plain);
+    });
+    on.sheet([&] {
+        PictureKey column("summary.column");
+        AddColumn(column, v);
+        on.piece(QRect(34, 136, 588, last - 136), column << last, [&](UiPainter& ui) { DrawColumn(ui, v); });
+        on.piece(QRect(622, 136, 1264, last - 136), BodyKey(v) << last, [&](UiPainter& ui) { DrawBody(ui, art, rosa, v); });
+        on.piece(QRect(34, last, 1852, LastHigh), PictureKey("summary.foot") << v.credit << v.foot << v.done << last, [&](UiPainter& ui) { DrawFoot(ui, v, last); });
+        PictureKey figure("summary.figure");
+        v.figure.add(figure);
+        on.bare(FigureAt, figure, [&](UiPainter& ui) { Figure(ui, v.figure); });
     });
 
-    p.save();
-    p.setClipRect(page.toWindow(view.adjusted(-2, 0, 2, 0)), Qt::IntersectClip);
-    const auto piece = [&](const QRect& r, PictureKey key, const std::function<void(UiPainter&)>& draw) {
-        page.piece(r, key << across, [&](UiPainter& ui) {
-            ui.window(QRect(34 - across, 34, 1852, 2000), UiGround::Blueprint(), UiColours::RimViolet);
-            Beams(ui, QPoint(-across, 0));
-            draw(ui);
-        }, UiPage::Middle, by);
-    };
-    PictureKey column("summary.column");
-    AddColumn(column, v);
-    piece(QRect(34 - across, 136, 588 + across, last - 136), column << last, [&](UiPainter& ui) { DrawColumn(ui, v); });
-    PictureKey body(moves ? "summary.moves" : affixes ? "summary.affixes" : "summary.info");
-    if (moves) AddMoves(body, v);
-    else if (affixes) AddAffixes(body, v);
-    else AddInfo(body, v);
-    piece(QRect(622, 136, 1264 - across, last - 136), body << last, [&](UiPainter& ui) {
-        if (moves) DrawMoves(ui, rosa, v);
-        else if (affixes) DrawAffixes(ui, art, v);
-        else DrawInfo(ui, rosa, v);
-    });
-    piece(QRect(34 - across, last, 1852, 28), PictureKey("summary.foot") << v.credit << v.foot << v.done << last, [&](UiPainter& ui) { DrawFoot(ui, v, last); });
-    PictureKey figure("summary.figure");
-    v.figure.add(figure);
-    page.piece(FigureAt, figure, [&](UiPainter& ui) { Figure(ui, v.figure); }, UiPage::Middle, by);
-    p.restore();
-    more.paint(page, view, length, nowMs, keep);
-
-    const auto fixed = [&](const QString& name, const QRect& r) { page.touch(name, r.translated(0, -Up)); };
-    fixed("summary.tab.info", TabAt[0]);
-    fixed("summary.tab.moves", TabAt[1]);
-    fixed("summary.tab.affixes", TabAt[2]);
-    fixed("summary.back", ButtonAt(2));
-    if (v.place.isEmpty())
-    {
+    TouchTabs([&](const QString& name, const QRect& r) { on.fixed(name, r); });
+    on.fixed("summary.back", ButtonAt(2));
+    if (!v.place.isEmpty()) { on.fixed("summary.up", StepAt(0)); on.fixed("summary.down", StepAt(1)); }
+    else
         for (int i = 0; i < int(v.party.size()); i++)
-            if (v.party[i].there) fixed(QString("summary.party.%1").arg(i), Circle(i));
-    }
-    else { fixed("summary.up", StepAt(0)); fixed("summary.down", StepAt(1)); }
-    // what scrolls is felt where it shows, once half of it does
-    const auto felt = [&](const QString& name, const QRect& r) {
-        const QRect at = r.translated(across, qRound(by.y())), seen = at & view;
-        if (seen.height() * 2 >= std::min(at.height(), view.height())) page.touch(name, seen);
-    };
-    felt("summary.card", QRect(Column.x(), Column.y(), Column.width(), last - 136));
-    felt("summary.figure", FigureAt.intersected(QRect(78, 136, 524, 306)));
-    if (v.tab == Tab::Info)
-        for (int i = 0; i < 6; i++) felt(QString("summary.mark.%1").arg(i), MarkAt(i, true));
-    if (moves)
-    {
-        for (int i = 0; i < int(v.moves.size()); i++)
-            if (v.moves[i].there) felt(QString("summary.move.%1").arg(i), MoveAt(i, true));
-        felt("summary.words", WordsLow);
-        if (v.change) page.touch("summary.change", PhoneChange(bottom));
-    }
-    for (size_t i = 0; i < laid.where.size(); i++)
-        felt(QString("summary.affix.%1").arg(i), laid.tables[laid.where[i].first].rows[laid.where[i].second] & laid.tables[laid.where[i].first].at);
-    return page.toWindow(view);
+            if (v.party[i].there) on.fixed(QString("summary.party.%1").arg(i), Circle(i));
+    on.felt("summary.card", QRect(Column.x(), Column.y(), Column.width(), last - 136));
+    on.felt("summary.figure", FigureAt.intersected(Column));
+    TouchBody([&](const QString& name, const QRect& r) { on.felt(name, r); }, v, laid);
+    if (moves && v.change) on.here("summary.change", change);
+    return on.view();
 }

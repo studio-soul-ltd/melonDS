@@ -40,6 +40,7 @@ public:
     // ... in the new look (EvPageLook.h): what to show; the ROM is where its sprite is read. `drew`: where the controls went
     EvPageView view(const QString& who, const melonDS::u8* rom, melonDS::u32 romLen);
     void drew(const UiTargets& targets);
+    int row() const { return focus; }                      // the picked stat's, from 0 to 5
     bool changes() const { return readable && allowed; }   // the buttons may do something here
     void cartGoes() { sprite.clear(); }
     QString says() const;    // the focused stat's line (the strip)

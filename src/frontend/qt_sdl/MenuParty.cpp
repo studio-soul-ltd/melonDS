@@ -43,6 +43,7 @@
 #include <utility>
 
 #include "AffixScreens.h"
+#include "AppScreen.h"
 #include "DsRam.h"
 #include "MenuDressing.h"
 #include "MenuTownMap.h"
@@ -86,6 +87,8 @@ bool g_partyWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_PARTY");
 u16 R16(const u8* p) { return u16(p[0] | p[1] << 8); }
 
 QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
+
+qint64 NowMs(MenuHost& h) { return h.shell() ? h.shell()->clock().nowMs() : 0; }   // (what moves by itself; a test may stop it)
 }  // namespace
 
 // The X menu and the Bag ask: is the party screen ours? (MenuXMenu.cpp, MenuBag.cpp)
@@ -276,6 +279,7 @@ void MenuParty::pad(MenuHost& h, const MenuPad& p)
         if (p.start || p.x) { h.close(); return; }
         if (p.b) evPage.close();
         else sendEvs(h, evPage.pad(p));
+        if (p.dy && evScrolls()) evScroll.go(evScroll.end() * evPage.row() / 5);   // (every row shows, the last one with the page's end)
         if (p.any()) h.redraw();
         return;
     }
@@ -354,6 +358,7 @@ void MenuParty::paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 void MenuParty::press(MenuHost& h, QPointF at)
 {
     targets.press(at);
+    if (evScrolls() && evView.contains(at)) evScroll.press(at, NowMs(h));
     if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw();
     letGoAffixes(true);
     onAffixes = lastHits.affixCard.contains(at);
@@ -364,6 +369,7 @@ void MenuParty::press(MenuHost& h, QPointF at)
 void MenuParty::drag(MenuHost& h, QPointF from, QPointF to)
 {
     targets.drag(to);
+    if (evScrolls() && evScroll.drag(to, NowMs(h))) { targets.lost(); h.redraw(); return; }
     if (giveScroll.drag(to)) { targets.lost(); h.redraw(); }   // (the list follows the finger: no tap)
     // (moved: a drag onto another card, not a hold)
     if (!cardHeld && QLineF(from, to).length() > lastHits.panel.height() * 0.03) cards.release(true, AffixLines::NowMs());
@@ -373,8 +379,24 @@ void MenuParty::lost(MenuHost& h)
 {
     targets.lost();
     giveScroll.letGo();
+    evScroll.letGo();
     letGoAffixes(true);
     h.redraw();
+}
+
+void MenuParty::wheel(MenuHost& h, int steps)
+{
+    if (evScrolls()) evScroll.wheel(steps);
+    else if (modal == GivePick) giveScroll.wheel(steps);
+    else return;
+    h.redraw();
+}
+
+bool MenuParty::scrollStick(MenuHost& h, float y)
+{
+    if (!evScrolls()) return false;
+    if (evScroll.stick(y, NowMs(h))) h.redraw();
+    return true;
 }
 
 void MenuParty::tick(MenuHost& h)
@@ -395,6 +417,7 @@ void MenuParty::lift(MenuHost& h, QPointF from, QPointF to)
     // (the affix card is no button, and hides those under it. onAffixes: it may be gone by now)
     if (std::exchange(onAffixes, false) || lastHits.affixCard.contains(to)) return;
     if (giveScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    if (evScrolls() && evScroll.lift(to, NowMs(h))) { h.redraw(); return; }
     if (evPage.up())
     {
         // (the look's cross leaves the menus, as on every page of it; its arrow and today's button lead to the party)
@@ -573,7 +596,7 @@ QJsonObject MenuParty::state() const
                        {"modal", modal == GivePick ? "give" : modal == SwapAsk ? "swap" : ""}, {"modal_rects", modalRects},
                        {"bag", bag}, {"message", message}, {"strip", stripText()}, {"results", int(data.results)},
                        {"last_result", lastResult}, {"last_line", lastLine}, {"last_refusal", lastRefusal},
-                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"checks", checks},
+                       {"pick_done", pick == PickIsDone}, {"use_result", result}, {"confirm_yes", confirmYes}, {"share_ok", (data.allows & AllowsShare) != 0}, {"ev_page", evPage.up() ? evPage.json() : QJsonObject()}, {"ev_scroll", evScroll.json()}, {"ev_view", RectJson(evView)}, {"ev_more", evMore.state()}, {"checks", checks},
                        {"panel", RectJson(lastHits.panel)}, {"close", RectJson(lastHits.close)},
                        {"texts", int(db.text.size())}, {"player", data.player},
                        {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
@@ -799,7 +822,7 @@ void MenuParty::perform(MenuHost& h, const QString& key)
         h.redraw();
         return;
     }
-    if (key == "stats") { if (!m->egg) evPage.open(cursor); h.redraw(); return; }
+    if (key == "stats") { if (!m->egg) { evPage.open(cursor); evScroll.reset(); evMore.opened(); } h.redraw(); return; }
     if (key == "dress")
     {
         message = Dressing::Open(h, data.party, cursor, m->egg, GameRam::PlayerStateOf(data.gameData));
@@ -1250,19 +1273,22 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     using namespace UiButton;
-    UiPage page(p, c.phone ? c.safe : c.window, *statsLook, data.rosa, targets, keep);
+    UiPage page(p, c.phone ? c.safe : c.window, *statsLook, data.rosa, targets, keep, c.phone ? UiPage::Low : PixelCanvas::High);
     const Mon* m = selected();
     EvPageView v = evPage.view(m ? monName(*m) : QString(), Db().rom, Db().romLen);
-    v.finger = c.phone;
+    v.phone = c.phone;
     std::vector<UiPrompt> tips;
     if (evPage.changes()) tips = {{{Left, Right}, "LESS, MORE"}, {{L}, "NONE"}, {{R}, "MAX"}};
     tips.push_back({{B}, "BACK"});
-    EvPageLook::Paint(page, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
+    QRectF view;
+    if (c.phone) view = EvPageLook::PaintPhone(p, page, data.rosa, v, evScroll, evMore, NowMs(h), keep);
+    else EvPageLook::Paint(page, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
     if (!keep) return;
+    evView = view;
     evPage.drew(targets);
     lastHits = {};
     lastHits.close = targets.rect("party.close");
-    lastHits.panel = page.toWindow(BagShapes::Window);
+    lastHits.panel = targets.rect("party.window");
 }
 
 // What the rest of the page asks of the last paint, from the look's targets

@@ -81,7 +81,8 @@ public:
     // ---- touch (GUI thread) --------------------------------------------------------------------
     void press(MenuHost& h, QPointF at) override;
     void drag(MenuHost& h, QPointF from, QPointF to) override;
-    void wheel(MenuHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
+    void wheel(MenuHost& h, int steps) override;
+    bool scrollStick(MenuHost& h, float y) override;
     bool animating() override { return (modal == GivePick && giveScroll.moving()) || (statsLook && evPage.up()); }
     void tick(MenuHost& h) override;
     void lost(MenuHost& h) override;
@@ -156,6 +157,7 @@ private:
     struct Tap { QString name, onto; };
     static inline const QString Beside = "beside";
     // (the Stats page is a screen of its own: each has its switch)
+    bool evScrolls() const { return statsLook && evPage.up() && evScroll.scrolls(); }
     bool inLook() const { return evPage.up() ? statsLook != nullptr : look != nullptr; }
     std::vector<std::pair<QString, QRectF>> todaysTargets() const;
     Tap tappedToday(QPointF from, QPointF to) const;
@@ -234,6 +236,9 @@ private:
     CurrencyPick currency;
     CandyPick candy;
     ExpPick expCandy;
+    PageScroll evScroll;                       // ... on a phone in the new look: how far down it is, and the sign for that
+    UiScroll evMore;
+    QRectF evView;                             // what scrolls, as last painted
     EvPage evPage;                             // the picked Pokemon's Stats page, over the cards while it is up
     MonUse* monUse = nullptr;                  // the pick's item in mode PickMonUse: one of the three above; else none
     // A pick carried out here (a Give, a MonUse): open, sent to the game, done (its line or

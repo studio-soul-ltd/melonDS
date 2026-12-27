@@ -4,6 +4,7 @@
 #include <functional>
 
 #include "MenuBagShapes.h"
+#include "MonPhone.h"
 
 using namespace MonShapes;
 using BagShapes::Window;
@@ -102,11 +103,11 @@ void DrawStats(UiPainter& ui, const EvPageView& v, bool rosa)
         RowName(ui, QRect(r.x(), r.y() - 2, StatColumn, StatHigh), row.name, NatureInk(row.nature), NatureSign(row.nature));
         const bool changed = !row.why.isEmpty();
         ui.text(QRect(column + 4, r.y() + 34, 68, Line), QString::number(row.value), changed ? UiInks::Red : UiInks::Soft, UiType::Note, UiPainter::Centre);
-        EvBar(ui, QRect(878, r.y() + 42, BarWide(v.finger), 16), row.evs, row.once, v.may);
-        const QRect evs = EvsAt(i, v.finger);
+        EvBar(ui, QRect(878, r.y() + 42, BarWide(v.phone), 16), row.evs, row.once, v.may);
+        const QRect evs = EvsAt(i, v.phone);
         ui.text(evs, QString::number(row.evs), UiInks::Soft, UiType::Note, UiPainter::Right);
         if (changed) ui.text(QRect(878, r.y() + 74, evs.x() + evs.width() - 878, FineHigh), Short(row.why), UiInks::Red, Fine);
-        for (int k = 0; k < 4; k++) DrawButton(ui, ButtonAt(i, k, v.finger), k, row.can[k], picked, rosa);
+        for (int k = 0; k < 4; k++) DrawButton(ui, ButtonAt(i, k, v.phone), k, row.can[k], picked, rosa);
     }
 }
 
@@ -149,6 +150,44 @@ void DrawAffixes(UiPainter& ui, const EvPageView& v, bool rosa)
         ui.text(foot.adjusted(0, 0, -most, 0), told && !a.split.isEmpty() ? Short(a.split) : a.now + " now", a.split.isEmpty() ? Aside : Gained, Fine);
     }
 }
+
+// ---- the parts of either page ------------------------------------------------------------------------
+void DrawHead(UiPainter& ui)
+{
+    ui.text(QRect(76, 86, 144, Line), "Stats", UiInks::Title, UiType::Note);
+    ui.fill(QRect(78, 132, 1772, 2), UiColours::Box);
+}
+
+using Piece = std::function<void(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw)>;
+void Columns(const Piece& piece, const EvPageView& v, bool rosa)
+{
+    PictureKey facts("stats.facts");
+    v.plate.add(facts);
+    facts << v.hp << v.maxHp << v.evs << v.evsMost << v.may << v.most << v.rows.empty();
+    piece(Left, facts, [&](UiPainter& ui) { DrawFacts(ui, v); });
+    PictureKey stats("stats.rows");
+    stats << v.picked << v.may << v.phone;
+    for (const EvPageView::Row& r : v.rows) stats << r.name << r.nature << r.value << r.why << r.evs << r.once << r.can[0] << r.can[1] << r.can[2] << r.can[3];
+    piece(Middle, stats, [&](UiPainter& ui) { DrawStats(ui, v, rosa); });
+    PictureKey affixes("stats.affixes");
+    for (const EvPageView::Affix& a : v.affixes) affixes << a.prefix << a.name << a.text << a.now << a.most << a.split << a.lit;
+    piece(Side, affixes, [&](UiPainter& ui) { DrawAffixes(ui, v, rosa); });
+}
+
+void TouchRows(const std::function<void(const QString& name, const QRect& r)>& touch, const EvPageView& v)
+{
+    constexpr const char* Keys[] = {"none", "less", "more", "most"};
+    for (int i = 0; i < int(v.rows.size()); i++)
+    {
+        const QString stat = QString::number(v.rows[i].stat);
+        touch(QString(EvPageLook::Target) + "row:" + stat, RowAt(i));
+        for (int k = 0; k < 4; k++)
+        {
+            const QRect r = ButtonAt(i, k, v.phone);
+            touch(QString(EvPageLook::Target) + Keys[k] + ":" + stat, v.phone ? QRect(r.x() - 2, RowAt(i).y(), 84, StatHigh) : r);
+        }
+    }
+}
 }
 
 void EvPageLook::Paint(UiPage& page, bool rosa, const EvPageView& v, const UiPrompts& tips)
@@ -162,21 +201,8 @@ void EvPageLook::Paint(UiPage& page, bool rosa, const EvPageView& v, const UiPro
             draw(ui);
         });
     };
-    piece(Head, PictureKey("stats.head"), [](UiPainter& ui) {
-        ui.text(QRect(76, 86, 144, Line), "Stats", UiInks::Title, UiType::Note);
-        ui.fill(QRect(78, 132, 1772, 2), UiColours::Box);
-    });
-    PictureKey facts("stats.facts");
-    v.plate.add(facts);
-    facts << v.hp << v.maxHp << v.evs << v.evsMost << v.may << v.most << v.rows.empty();
-    piece(Left, facts, [&](UiPainter& ui) { DrawFacts(ui, v); });
-    PictureKey stats("stats.rows");
-    stats << v.picked << v.may << v.finger;
-    for (const EvPageView::Row& r : v.rows) stats << r.name << r.nature << r.value << r.why << r.evs << r.once << r.can[0] << r.can[1] << r.can[2] << r.can[3];
-    piece(Middle, stats, [&](UiPainter& ui) { DrawStats(ui, v, rosa); });
-    PictureKey affixes("stats.affixes");
-    for (const EvPageView::Affix& a : v.affixes) affixes << a.prefix << a.name << a.text << a.now << a.most << a.split << a.lit;
-    piece(Side, affixes, [&](UiPainter& ui) { DrawAffixes(ui, v, rosa); });
+    piece(Head, PictureKey("stats.head"), DrawHead);
+    Columns(piece, v, rosa);
     piece(Foot, PictureKey("stats.foot") << v.said << tips.key(), [&](UiPainter& ui) {
         BagShapes::Said(ui, v.said, QString(), Say);
         tips.draw(ui, Prompts, UiPainter::Right);
@@ -190,15 +216,29 @@ void EvPageLook::Paint(UiPage& page, bool rosa, const EvPageView& v, const UiPro
     page.touch("party.window", Window);
     page.touch("party.close", BagShapes::Close);
     page.touch("party.back", BagShapes::Back);
-    constexpr const char* Keys[] = {"none", "less", "more", "most"};
-    for (int i = 0; i < int(v.rows.size()); i++)
-    {
-        const QString stat = QString::number(v.rows[i].stat);
-        page.touch(QString(Target) + "row:" + stat, RowAt(i));
-        for (int k = 0; k < 4; k++)
-        {
-            const QRect r = ButtonAt(i, k, v.finger);
-            page.touch(QString(Target) + Keys[k] + ":" + stat, v.finger ? QRect(r.x() - 2, RowAt(i).y(), 84, StatHigh) : r);
-        }
-    }
+    TouchRows([&](const QString& name, const QRect& r) { page.touch(name, r); }, v);
+}
+
+QRectF EvPageLook::PaintPhone(QPainter& p, UiPage& page, bool rosa, const EvPageView& v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep)
+{
+    constexpr QRect Close(1674, 48, 84, 76), Back = Close.translated(92, 0);
+    MonPhone::Page on(p, page, FootTop, MonPhone::SaidHigh, scroll, more, nowMs, keep);
+    page.back(UiColours::Shade);
+    on.head(PictureKey("stats.phone.head"), [&](UiPainter& ui) {
+        DrawHead(ui);
+        ui.octagon(Close, 9, UiState::Plain, "sign.close");
+        ui.octagon(Back, 9, UiState::Plain, "sign.back");
+    });
+    on.foot(PictureKey("stats.phone.foot") << v.said, [&](UiPainter& ui) { BagShapes::Said(ui, v.said, QString(), on.said()); });
+    on.sheet([&] {
+        Columns([&](const QRect& r, const PictureKey& key, const MonPhone::Draw& draw) { on.piece(r, key, draw); }, v, rosa);
+        PictureKey figure("stats.figure");
+        v.figure.add(figure);
+        on.bare(FigureAt, figure, [&](UiPainter& ui) { Figure(ui, v.figure); });
+    });
+    page.touch("party.window", page.all());
+    on.fixed("party.close", Close);
+    on.fixed("party.back", Back);
+    TouchRows([&](const QString& name, const QRect& r) { on.felt(name, r); }, v);
+    return on.view();
 }
