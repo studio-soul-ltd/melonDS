@@ -210,10 +210,10 @@ struct BagDb
 
     void loadRom(const u8* r, u32 len)
     {
+        GameBag::Items().loadRom(r, len);   // (first: another screen may have let go of them, this ROM's or not)
         if (r == rom) return;
         rom = r;
         bagText.clear(); tmCompat.clear();
-        GameBag::Items().loadRom(r, len);
         if (!r) return;
         PokeSprite ps;
         ps.setRom(r, len);
@@ -274,6 +274,8 @@ void MenuBagSetWanted(bool on) { g_bagWanted = on; }
 class MenuBag : public Menu
 {
 public:
+    void cartGoes() override { Db().loadRom(nullptr, 0); }
+
     // ---- reading (emulator thread) -------------------------------------------------------------
     bool read(const MenuReader& r) override
     {

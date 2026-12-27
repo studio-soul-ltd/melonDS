@@ -1535,6 +1535,16 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             inst->getEmuThread()->sendMessage(EmuThread::msg_EmuReset);
             req->reply.set_value(answer({}));
         }
+        else if (cmd == "eject_cart")   // tests: as System → Eject cart, and Insert cart (path), not waited for, as reset
+        {
+            inst->getEmuThread()->sendMessage(EmuThread::msg_EjectCart);
+            req->reply.set_value(answer({}));
+        }
+        else if (cmd == "insert_cart")
+        {
+            inst->getEmuThread()->sendMessage({.type = EmuThread::msg_InsertCart, .param = QStringList{c["path"].toString()}});
+            req->reply.set_value(answer({}));
+        }
         else if (cmd == "open_rom")   // tests: as File → Open ROM over the running game (not waited for, as reset)
         {
             inst->getEmuThread()->sendMessage({.type = EmuThread::msg_BootROM, .param = QStringList{c["path"].toString()}});

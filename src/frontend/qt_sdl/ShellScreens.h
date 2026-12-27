@@ -251,6 +251,7 @@ public:
     bool key(int qtKey, const QString& typed) override;
     bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
+    bool stick(float x, float y) override;
 
 private:
     MenuScreens& menus;

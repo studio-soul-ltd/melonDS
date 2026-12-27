@@ -305,6 +305,9 @@ public:
     // cart), for the PC page's island view. Emulator thread only, as storeHead.
     virtual QByteArray storeIsland() { return {}; }
     virtual DuoRomLease* cartLease() { return nullptr; }
+    // This window's store itself, for what asks it who is there (the dressing room: whose props come
+    // back; null: none). Emulator thread only, as storeHead.
+    virtual const PocketKeeper* pocket() const { return nullptr; }
     // this window's save file and slot (SaveSelect's numbering), "" / 1 when unknown
     virtual std::string savePath() const = 0;
     virtual int saveSlot() const = 0;
@@ -457,6 +460,15 @@ public:
     // closed): let go of what only drawing needs (the PC's island). It may be shown again later, and
     // told more than once.
     virtual void hidden() {}
+    // The game changed (a boot, a reset, a save state: AppShell::forgetGame): let go of what belongs to
+    // the one before (the dressing room's Undo). Either thread, the shell's lock held.
+    virtual void forgetGame() {}
+    // The cart is about to go (ejected, another ROM, a reset): let go of every pointer into its ROM. Another
+    // one may lie at the same address. The shell's lock held.
+    virtual void cartGoes() {}
+    // Emulator thread, every frame while shown: the analog stick (-1 .. 1, y down; 0, 0 at rest or
+    // without one). true = this screen uses it itself, and it isn't turned into the D-pad.
+    virtual bool stick(MenuHost& host, float x, float y) { (void)host; (void)x; (void)y; return false; }
     // control port: state.menus.screen (entries, focus, rects in window pixels ...) and menu_act
     virtual QJsonObject state() const = 0;
     virtual QString act(MenuHost& host, const QJsonObject& args) = 0;
@@ -505,6 +517,11 @@ public:
     bool wantsX() const { return enabled && box != 0; }
     // Emulator thread: the DS buttons (active low); every button is the screen's while shown
     void pad(melonDS::u32 mask);
+    // Emulator thread, before pad(): the analog stick (Menu::stick); true = the screen up takes it
+    bool stick(float x, float y);
+    // every screen made so far is told (Menu::forgetGame, Menu::cartGoes)
+    void forgetGame();
+    void cartGoes();
     // GUI thread. viewers = a video's paint (Canvas::viewers)
     void paint(QPainter& p, int winW, int winH, bool keepRects, bool viewers);
     void press(int x, int y);
@@ -578,6 +595,7 @@ public:
     int storeClockStep() override;
     QByteArray storeIsland() override;
     DuoRomLease* cartLease() override;
+    const PocketKeeper* pocket() const override { return keeper; }
     void writeRam(melonDS::u32 addr, const std::vector<melonDS::u8>& bytes) override { ramWrites.emplace_back(addr, bytes); ver++; }
     std::string savePath() const override { return saveFile; }
     int saveSlot() const override { return saveSlotNow; }
@@ -670,8 +688,14 @@ private:
     int scanWait = 0;
     melonDS::u32 lastFrames = 0, stillFrames = 0;
     melonDS::u8 mb[IronMailbox::Menu::Size] = {};    // the mailbox as last read
-    melonDS::u32 attachedAsk = 0;        // the question we attached to (0 none)
-    melonDS::u32 declinedAsk = 0;
+    // The game's questions by number, as far as we have answered them (0: none). The game numbers from 1
+    // again after a reset, and a save state brings back the numbers of its moment: forgetGame clears all.
+    struct Handshake
+    {
+        melonDS::u32 attached = 0;       // the one our screen is up for
+        melonDS::u32 declined = 0;       // left to the game's own screen
+        melonDS::u32 sent = 0;           // the one our last answer went to
+    } asks;
     Menu* screen = nullptr;        // the screen up (or waiting)
     melonDS::u16 screenId = 0;
     std::vector<std::pair<melonDS::u16, std::unique_ptr<Menu>>> screens;   // made on first use
@@ -691,7 +715,6 @@ private:
     bool updateScreens(melonDS::NDS* nds, bool field, melonDS::u32 playerState);
     melonDS::NDS* ndsNow = nullptr;      // update()'s NDS while it runs (null otherwise): storeHead / storeView
     struct Pending { bool on = false; melonDS::u16 cmd = 0; melonDS::u32 args[3] = {}; } pending;
-    melonDS::u32 sentAsk = 0;            // the question our last answer went to
     bool gameScreenNext = false;         // the answer opens the game's own screen
     bool gameScreenUp = false;           // we showed the touch screen for it
     int touchWant = 0;

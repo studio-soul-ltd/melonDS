@@ -1269,6 +1269,7 @@ void EmuInstance::setDateTime()
 void EmuInstance::cartGoes()
 {
     cartLease.end();
+    appShell.cartGoes();
     ironMusic.cartGoes();
 }
 
