@@ -21,6 +21,9 @@
     it); in the bubble beside the player, which grows upwards by two rows for it (nothing
     covers the player).
 
+    In the new look (MenuSaveLook.h, off for players) it is always the card over the player's head, with
+    everything the panel says but when it was last saved (the X menu's Save row says that).
+
     The game's data (the mailbox's +0x40 block for screen 70, save_screen.h SaveData):
       +0x00 GameData, +0x04 the player's info (+0 name, +0x1D sex), +0x08 money / badges block (+4 badge bits), +0x0C the party, +0x10
       u16 zone, +0x12 u16 Pokedex (the game's count), +0x14 u8 phase (0 confirm, 1 starting,
@@ -39,16 +42,20 @@
 #include <QJsonArray>
 #include <QPainterPath>
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <map>
 
 #include "GameData.h"
 #include "MenuIcons.h"
+#include "MenuSaveLook.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
 #include "PokeSprite.h"
 #include "SaveAge.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -87,6 +94,7 @@ class MenuSave : public Menu
 public:
     bool read(const MenuReader& r) override
     {
+        look = UiLook::For(UiLook::Screen::Save, TouchControls::PhoneLayout());
         Data d;
         d.phase = r.d8(SaveData::OffPhase);
         d.step = r.d8(SaveData::OffStep);
@@ -105,7 +113,10 @@ public:
         if (u32 party = r.d32(SaveData::OffParty); MenuReader::ram(party))
         {
             for (const DuoMon& g : GameData::Party(r.nds, party))
+            {
                 d.party.push_back(g.egg ? 0 : g.species);
+                d.icons.push_back(g.egg ? GameData::EggIcon(g.species) : g.species);
+            }
         }
         if (!r.d32(SaveData::OffGameData)) return false;
         // the game's save writer, while it saves (traced for the tests)
@@ -176,16 +187,27 @@ public:
         if (p.x || p.start) { h.close(); return; }
         if (p.dx || p.dy)
         {
-            if (!padShown) { padShown = true; h.redraw(); return; }
+            if (!padShown && !look) { padShown = true; h.redraw(); return; }   // (the new look's picked one always shows)
             focus = std::clamp(focus + (p.dx ? p.dx : p.dy), 0, 1);
             h.redraw();
         }
         if (p.a) { padShown = true; choose(h, focus); }
     }
 
+    void press(MenuHost&, QPointF at) override { targets.press(at); }
+    void drag(MenuHost&, QPointF, QPointF to) override { targets.drag(to); }
+    void lost(MenuHost&) override { targets.lost(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
+        const QString tapped = targets.lift(to);
         if (data.phase != PhaseConfirm || running) return;
+        if (look)
+        {
+            const QRectF card = targets.rect("save.card");
+            if (tapped == "save.yes") choose(h, 0);
+            else if (tapped == "save.no" || (tapped.isEmpty() && !card.isEmpty() && !card.contains(from) && !card.contains(to))) choose(h, 1);
+            return;
+        }
         auto hit = [&](QPointF pt) -> int {
             if (saveRect.contains(pt)) return 0;
             if (cancelRect.contains(pt)) return 1;
@@ -209,7 +231,7 @@ public:
         return false;
     }
 
-    bool animating() override { return g_saveBubble && !bubbleUp; }   // (waiting to pop in)
+    bool animating() override { return (g_saveBubble || look) && !bubbleUp; }   // (waiting to pop in)
 
     void refused(int why) override { message = QString("The game didn't take that (reason %1).").arg(why); }
 
@@ -218,6 +240,7 @@ public:
         noteSeen = h.pocketSave();   // (state(): what the note says now)
         QPointF head;
         qreal ds = 0;
+        if (look) { paintLook(p, c, h, keep); return; }
         if (g_saveBubble && h.playerHead(head, ds) && ds > 0)
         {
             // nothing until the player's place has settled (the camera's pan back at rest, the place
@@ -233,6 +256,35 @@ public:
             paintBubble(p, c, h, keep, head, ds); return;
         }
         paintPanel(p, c, h, keep);
+    }
+
+    // ---- the new look (MenuSaveLook.h) -----------------------------------------------------------
+    void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
+    {
+        SaveSpot player;
+        player.known = h.playerHead(player.head, player.dot) && player.dot > 0;
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (!bubbleUp)
+        {
+            if (player.known && !h.playerSteady()) return;   // (as the bubble: not while the camera's pan is on its way)
+            bubbleUp = true;
+            openedAt = now;
+        }
+        const bool saved = data.phase == PhaseSaved || data.phase == PhaseEnded;
+        if (saved && !savedAtMs) savedAtMs = now;
+        lights = h.saveLights();
+        shownProgress = saved ? 1 : data.phase == PhaseSaving ? lights.progress : 0;   // (only told: the ring at the feet shows it)
+        const qreal in = std::clamp<qreal>((now - openedAt) / 160.0, 0, 1), out = saved ? std::clamp<qreal>((now - savedAtMs - 750) / 260.0, 0, 1) : 0;
+        UiPage page(p, c.room(), *look, data.rosa, targets, keep);
+        using namespace UiButton;
+        SaveLook::Paint(p, page, viewNow(), player, UiPrompts([&](int a) { return h.controlHint(a); }, {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "CANCEL"}}), in * (1 - out));
+        if (in < 1 || saved || data.phase == PhaseSaving) h.redraw();
+        if (!keep) return;
+        saveRect = targets.rect("save.yes");
+        cancelRect = targets.rect("save.no");
+        closeRect = QRectF();
+        panelRect = bubbleRect = targets.rect("save.card");
+        headAt = player.head;
     }
 
     void paintPanel(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
@@ -393,7 +445,8 @@ public:
                            {"bubble", RectJson(bubbleRect)}, {"tail", QJsonArray{int(tailAt.x()), int(tailAt.y())}},
                            {"head", QJsonArray{int(headAt.x()), int(headAt.y())}}, {"head_f", QJsonArray{headAt.x(), headAt.y()}},
                            {"progress", shownProgress}, {"game_progress", lights.known ? QJsonValue(lights.progress) : QJsonValue()},
-                           {"writer", writerJson()}, {"pocket_note", pocketNoteJson()}};
+                           {"writer", writerJson()}, {"pocket_note", pocketNoteJson()},
+                           {"look", look != nullptr}, {"held", targets.pressed()}};
     }
 
     // menu_act: {"act": "save"}, {"act": "cancel"}
@@ -584,6 +637,33 @@ public:
     }
 
 private:
+    SaveView viewNow() const
+    {
+        const bool asks = data.phase == PhaseConfirm && !running, saved = data.phase == PhaseSaved || data.phase == PhaseEnded;
+        SaveView v;
+        v.title = asks ? "Save here?" : saved ? "Saved!" : "Saving…";
+        if (!asks && !saved)
+        {
+            v.warns = !noteSeen.line.isEmpty();
+            if (v.warns) v.title = noteSeen.line;
+            else v.aside = "Don’t turn off the power.";
+            if (noteSeen.reason) v.reason = noteSeen.detail;
+        }
+        const QDateTime now = QDateTime::currentDateTime();
+        v.date = now.toString("M/d/yyyy");
+        v.clock = now.toString("H:mm");
+        v.place = place();
+        v.badges = QString::number(std::bitset<8>(data.badges).count());
+        v.dex = QString::number(data.dex);
+        v.time = QString("%1:%2").arg(data.hours).arg(data.minutes, 2, 10, QChar('0'));
+        for (int icon : data.icons) v.party.push_back(GameData::MonIcon(icon));
+        v.player = art[data.rosa];
+        v.whole = artIntro[data.rosa];
+        v.asks = asks;
+        v.picked = focus;
+        v.refused = message;
+        return v;
+    }
     // the Pocket Dimension's note while the save waits (MenuHost::pocketSave, as noteSeen): its
     // line in amber, the detail under it, in `r` (the panel: under the bar, two tight rows; the
     // bubble: its own rows under the bar, bubble = true: a line between)
@@ -678,7 +758,7 @@ private:
         int wStep = -1, wBlock = 0, wBlocks = 0;   // the game's save writer (SaveControlPtr)
         QString name;
         bool rosa = false;
-        std::vector<int> party;
+        std::vector<int> party, icons;   // icons: GameData::MonIcon's numbers (an egg's own)
     };
 
     void choose(MenuHost& h, int i)
@@ -723,6 +803,8 @@ private:
     MenuHost::PocketSaveNote noteSeen;   // the Pocket Dimension's note at the last paint (state())
     qint64 savedAt = 0;
     SaveAge saveAge;
+    const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read())
+    UiTargets targets;              // the new look's, as last painted
     QRectF saveRect, cancelRect, closeRect, panelRect;
 };
 

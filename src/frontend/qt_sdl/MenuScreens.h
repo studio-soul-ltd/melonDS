@@ -321,7 +321,8 @@ public:
     struct PocketSaveNote
     {
         QString line, detail;
-        bool operator==(const PocketSaveNote& o) const { return line == o.line && detail == o.detail; }
+        bool reason = false;   // detail says why, in words that aren't ours
+        bool operator==(const PocketSaveNote& o) const { return line == o.line && detail == o.detail && reason == o.reason; }
         bool operator!=(const PocketSaveNote& o) const { return !(*this == o); }
     };
     virtual PocketSaveNote pocketSave() const { return {}; }

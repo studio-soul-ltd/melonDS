@@ -262,7 +262,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
         {   // (Save: what the Pocket Dimension waits for, in its words)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
-            menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
+            menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n), n.wait == PocketWarnings::SaveWait::Retrying});
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();
