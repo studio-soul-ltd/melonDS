@@ -13,15 +13,20 @@
         SourceOver, full opacity; otherwise `draw` paints directly as before;
       - only for what is asked for twice the same way: the first miss of a key draws directly
         and is remembered, the second makes the picture. Something that changes every paint (a
-        card growing in, a page sliding) keeps drawing directly, with no copy added;
+        card growing in, a page sliding) keeps drawing directly, with no copy added.
+        Keep::AtOnce is for a `draw` that itself makes a picture and draws only that (the new
+        look's PixelCanvas): drawing it "directly" costs as much as keeping it, so the first
+        miss keeps it, and it may fade (one picture fades like its copy);
       - a key is everything the drawing depends on: the caller's numbers (its rect, colours,
         state) plus the painter's transform less a whole-pixel shift and the device's pixel ratio.
         A screen repainted in parts (Screen.cpp: the same picture shifted by the part's corner)
         hits the window's pictures.
     Kept per painting thread (the emulator thread paints a window, the recorder its video,
     Android's GUI thread its window; a co-op pair is two emulator threads), at most MaxKept
-    pictures and MaxBytes per thread, the least recently used going first; Expire drops those not
-    used for a while (a menu closed: its pictures go).
+    pictures and MaxBytes per thread, the least recently used going first (so what changes at every
+    paint pushes out its own older pictures, not those drawn beside it each time, as long as all of one
+    paint's fit: PixelCanvas::MostCovered); Expire drops those not used for a while (a menu closed:
+    its pictures go).
 
     Check mode (IRON_MENU_PICTURES_CHECK=1, or SetCheck; the unit tests:
     tests/MenuPicturesTests.cpp): every copy is also drawn again directly into a fresh picture and
@@ -44,7 +49,8 @@ namespace MenuPictures
 // `draw` paints within `bounds` (logical coordinates, the painter's own; keep it within the window:
 // the picture is that big) and depends on nothing but `key` (and the painter's transform): paint it
 // through a kept picture where that is the same
-void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, const std::function<void(QPainter&)>& draw);
+enum class Keep { SecondTime, AtOnce };
+void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, const std::function<void(QPainter&)>& draw, Keep keep = Keep::SecondTime);
 
 constexpr std::size_t MaxKept = 48;
 #ifdef __ANDROID__

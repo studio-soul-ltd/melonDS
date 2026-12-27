@@ -1061,6 +1061,7 @@ AppShell::AppShell()
     menus.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
     // the island card's new moves from work (the Pocket Dimension's "!": Moves.h, MenuPCIslandMember.h)
     menus.storedMovesPage = [this](melonDS::u32 member, int pick) { moves.page.askStored(member, pick); };
+    menus.setShell(this);
     menus.movesLearned = [this](const melonDS::u8* record, size_t len, int fromLevel) {
         MovesMon m;
         return moves.rom.readBytes(record, len, m) ? moves.rom.newMoves(m, fromLevel) : std::vector<int>{};
@@ -1136,6 +1137,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
+    o["key_sheet"] = keys.state();   // (UiKeySheet.h)
     o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)
     QJsonObject hints;   // (what a screen would say to press now)
     for (int hotkey : {HK_SwapScreens, HK_AffixNumbers})
@@ -1767,6 +1769,7 @@ void AppShell::pausedFrame()
 }
 
 KeyBindings::Hint AppShell::controlHint(int action) const { return inst ? inst->controlHint(action) : KeyBindings::Hint(); }
+bool AppShell::padInUse() const { return inst && inst->playsWithPad(); }
 
 bool AppShell::key(int digit)
 {

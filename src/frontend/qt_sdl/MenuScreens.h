@@ -37,6 +37,7 @@
 #include <QPainterPath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QColor>
@@ -51,6 +52,9 @@
 #include "MenuPad.h"
 
 namespace melonDS { class NDS; }
+class Menu;
+namespace KeyBindings { struct Hint; }
+class AppShellHost;
 class RouteDex;
 class PocketKeeper;
 class CartLease;
@@ -259,6 +263,10 @@ public:
     virtual bool phone() const = 0;
     virtual const std::string& dataDir() const = 0;   // <ROM dir> (build/): icons/, item_icons/, battle_data.tsv
     virtual void redraw() = 0;   // something the screen shows changed
+    // the shell the menus are in (AppScreen.h): the keyboard that slides up. None before AppShell has said so
+    virtual AppShellHost* shell() { return nullptr; }
+    virtual bool isUp(const Menu& page) const { (void)page; return false; }   // this page shows now, no other over it (UiKeySheet::open's `still`)
+    KeyBindings::Hint controlHint(int action);   // what to press for an action: the shell's answer
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
     // write bytes into the DS's RAM (queued; the emulator thread writes them before the next
@@ -579,6 +587,9 @@ public:
     bool phone() const override;
     const std::string& dataDir() const override { return romDir; }
     void redraw() override { ver++; }
+    AppShellHost* shell() override { return inShell; }
+    bool isUp(const Menu& page) const override { return shown() && screen == &page; }
+    void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
     RouteDex* routeDex() override { return dex; }
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
@@ -704,6 +715,7 @@ private:
     // pages opened over the screen (openOver): the screens under the one shown, the lowest first
     std::vector<std::pair<Menu*, melonDS::u16>> under;
     void closeOver();
+    AppShellHost* inShell = nullptr;
     RouteDex* dex = nullptr;
     PocketKeeper* keeper = nullptr;
     CartLease* cart = nullptr;
@@ -730,7 +742,8 @@ private:
     // the pad: held directions repeat (18 frames, then every 5) when nothing paces them
     MenuPadRepeat padRepeat;          // the buttons of each frame as a MenuPad
     // touch
-    bool pressOn = false;
+    Menu* pressed = nullptr;   // the screen the finger went down on
+    void dropTouch() { if (Menu* on = std::exchange(pressed, nullptr)) on->lost(*this); }   // (another page came, or its own went)
     QPointF pressAt;
     std::string fontDir, romDir;
     int answersSent = 0, refusals = 0;

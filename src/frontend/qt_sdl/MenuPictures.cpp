@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +68,13 @@ bool Checking()
     return Check == 1;
 }
 
+// `t` moved by whole pixels where it is a hair (a density like 2.625, multiplied out) off them
+QTransform Snapped(const QTransform& t)
+{
+    auto whole = [](qreal v) { const qreal r = std::round(v); return std::fabs(v - r) < 1e-6 ? r : v; };
+    return QTransform(t.m11(), t.m12(), t.m21(), t.m22(), whole(t.dx()), whole(t.dy()));
+}
+
 long long Bytes(const QImage& picture) { return 4LL * picture.width() * picture.height(); }
 
 // `draw` into a fresh picture of `key`'s size and transform
@@ -100,17 +108,23 @@ void CheckCopy(Pictures& pp, const Kept& k, const std::function<void(QPainter&)>
                 k.key.size.width(), k.key.size.height(), int(k.key.caller.size()));
 }
 
-// a miss: remembered the first time (nullptr), made the second
-const QImage* Make(Pictures& pp, const Key& key, const std::function<void(QPainter&)>& draw)
+// Is this miss of `key` the second one? The first is remembered
+bool SecondMiss(Pictures& pp, const Key& key)
 {
     auto seen = std::find(pp.missed.begin(), pp.missed.end(), key);
-    if (seen == pp.missed.end())
+    if (seen != pp.missed.end())
     {
-        if (pp.missed.size() < Remembered) pp.missed.push_back(key);
-        else pp.missed[pp.missedNext++ % Remembered] = key;
-        return nullptr;
+        pp.missed.erase(seen);   // (kept from now on)
+        return true;
     }
-    pp.missed.erase(seen);   // (kept from now on)
+    if (pp.missed.size() < Remembered) pp.missed.push_back(key);
+    else pp.missed[pp.missedNext++ % Remembered] = key;
+    return false;
+}
+
+// makes and keeps `key`'s picture (nullptr: too big to keep)
+const QImage* Make(Pictures& pp, const Key& key, const std::function<void(QPainter&)>& draw)
+{
     const long long bytes = 4LL * key.size.width() * key.size.height();
     if (bytes > MaxBytes) return nullptr;
     while (!pp.kept.empty() && (pp.kept.size() >= MaxKept || pp.bytes + bytes > MaxBytes))
@@ -132,12 +146,13 @@ const QImage* Make(Pictures& pp, const Key& key, const std::function<void(QPaint
 }
 }
 
-void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, const std::function<void(QPainter&)>& draw)
+void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, const std::function<void(QPainter&)>& draw, Keep keep)
 {
     Pictures& pp = Here;
     const QTransform dev = p.deviceTransform();   // (logical -> device pixels, the pixel ratio included)
     const QPaintDevice* device = p.device();
-    if (!device || dev.type() > QTransform::TxScale || p.compositionMode() != QPainter::CompositionMode_SourceOver || p.opacity() < 1)
+    if (!device || dev.type() > QTransform::TxScale || p.compositionMode() != QPainter::CompositionMode_SourceOver
+        || (p.opacity() < 1 && keep != Keep::AtOnce))
     {
         pp.counts.direct++;
         draw(p);
@@ -158,7 +173,7 @@ void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, cons
     const qreal dpr = device->devicePixelRatio();
     Key k;
     k.caller = key;
-    k.toPicture = dev * QTransform::fromTranslate(-px.x(), -px.y());
+    k.toPicture = Snapped(dev * QTransform::fromTranslate(-px.x(), -px.y()));
     k.size = px.size();
     k.dpr = dpr;
     const QImage* picture = nullptr;
@@ -167,7 +182,7 @@ void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, cons
         if (Checking()) CheckCopy(pp, *found, draw);
         picture = &found->picture;
     }
-    else picture = Make(pp, k, draw);
+    else if (keep == Keep::AtOnce || SecondMiss(pp, k)) picture = Make(pp, k, draw);
     if (!picture)
     {
         pp.counts.direct++;
