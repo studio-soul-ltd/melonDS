@@ -165,7 +165,7 @@ bool BattlePanel::cursorUsable(int i) const
     switch (s.mode)
     {
     case Actions: return !actionOff(i);   // (a VS battle: no Bag; direct controls: the game's verdict)
-    case Moves:   return s.moves[i].id != 0 && !s.moves[i].locked;
+    case Moves:   return s.canUse(i);
     case Targets: return s.allowed[i];
     case GiveUp:  return i < 2;
     default:      return false;
@@ -3911,7 +3911,7 @@ void BattlePanel::directHandle(int r)
         directSend(Dirc::KindFight, directSlot, directPos(t));
         return;
     }
-    if (state.mode != Moves || r < 0 || r > 3 || !state.moves[r].id || state.moves[r].locked) return;
+    if (!state.canUse(r)) return;
     if (directEtherMember >= 0)   // the Ether's move
     {
         directSend(Dirc::KindItem, directEtherItem, directEtherMember, r);
@@ -4180,6 +4180,9 @@ void BattlePanel::controlState(QJsonObject& o, NDS* nds)
             moves.append(m.id ? QString::fromStdString(it ? it->name : std::to_string(m.id)) : QString());
         }
         o["moves"] = moves;
+        QJsonArray locked;   // greyed: the game or the engine refuses it (tests; with the direct controls off too)
+        for (const Move& m : state.moves) locked.append(m.locked);
+        o["moves_locked"] = locked;
         // Engine 7: the engine's numbers (tests): per move slot, per panel target slot
         o["engine_numbers"] = state.engine;   // ("engine" is the shared battle's state)
         if (state.engine)

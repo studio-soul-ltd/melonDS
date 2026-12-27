@@ -424,7 +424,7 @@ void BattlePanel::handle(int r)
     }
     else
     {
-        if (state.mode != Moves || !state.moves[r].id) return;
+        if (!state.canUse(r)) return;   // (a greyed one too: the game may take what the engine refuses)
         lastMove[state.chooser & 3] = r;
         chosenMove = state.moves[r].id;
         const bool mega = megaOn && state.canMega;

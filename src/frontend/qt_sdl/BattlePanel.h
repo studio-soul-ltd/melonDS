@@ -196,15 +196,19 @@ public:
     static QString engineTag(const EngineCell& c);   // the words for a cell: "x2 31-37%", "breaks sub", "blocked" ...
     struct State
     {
-        // A frame's snapshot begun: zeros, the padding too, so states compare with memcmp (differs). The zeros
-        // also take the members' defaults below: those that count where nothing sets them are put back.
-        // (pokeIdx stays 0: a move sent from the move list, where it isn't read, is noted with it, and Back needs that)
+        // A frame's snapshot begun: zeros, the padding too, so states compare with memcmp (differs), then the
+        // two members that start as something else. A new member starts as 0, or is put back here too.
+        // (Not from the defaults below: cursor, which read() always sets, and Mon's and EngineCell's own,
+        // which a whole new Mon or cell takes and nothing reads before its valid / flags are set)
         void clear()
         {
             std::memset(static_cast<void*>(this), 0, sizeof(*this));
             messagePrinted = -1;   // the whole message, unless the game's printer says how much
             etherMember = -1;      // no Ether's list: only the direct controls set it, and they can be off
         }
+        // move `slot` of the list can be picked now: there, and refused by neither the game nor the engine
+        // (the one rule for the highlight, a tap and a key, with the direct controls on or off)
+        bool canUse(int slot) const { return mode == Moves && slot >= 0 && slot < 4 && moves[slot].id && !moves[slot].locked; }
         bool inBattle = false;
         Mode mode = Hidden;
         melonDS::u32 screen = 0, sub = 0;   // active battle-UI handler and its sub-state
@@ -253,15 +257,17 @@ public:
         // direct battle controls (docs/BATTLE_PANEL_DIRECT.md): the game's question for this
         // Pokemon, from src/code/ai/direct.cpp's IRONDIRC mailbox; the panel answers it
         bool direct = false;
-        bool canSwitch = true, canRun = true, struggle = false, canBall = false, bagReady = false;
+        bool canSwitch = false, canRun = false, struggle = false, canBall = false, bagReady = false;
         melonDS::u8 ballFoes = 0;           // with the bag: bit p = the foe at battle position p may take a ball
         // Back on a later Pokemon's Fight / Bag / Pokemon / Run (a double / triple): the previous
         // Pokemon's choice taken back (direct.cpp's canBack, read with direct controls on or off:
-        // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx (-1 unknown)
+        // the game's own Run button is Back there); pokeIdx = the game's procPokeIdx, read on the
+        // action menu only: 0 = the turn's first Pokemon, or not read (a move sent from the move list is
+        // noted with that 0, and Back takes its Mega Evolution back by the note: never -1)
         bool canBack = false;
-        int pokeIdx = -1;
+        int pokeIdx = 0;
         bool runAsks = false;               // Run gives the battle up (a facility: Battle Subway, World Tournament): asked first (Mode GiveUp)
-        int canBag = 1;                     // 0 no (Sky Drop...), 1 the panel's bag, 2 the game's own bag screen
+        int canBag = 0;                     // 0 no (Sky Drop...), 1 the panel's bag, 2 the game's own bag screen
         melonDS::u8 partyFlags[6] = {};     // battle order: bit 0 alive, 1 on the field, 2 called in this turn
         bool replace = false;               // a replacement (a faint, U-turn...): the Pokemon panel picks who comes in
         int replCount = 0, replPicked = 0;  // positions needing someone, picked so far
