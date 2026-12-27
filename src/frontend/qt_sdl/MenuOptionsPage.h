@@ -1,7 +1,7 @@
 /*
     Duotone: Options, its page's class (GPL-3.0, same as melonDS). One class with its data, input and
-    state in MenuOptions.cpp (what the page is and does: its head) and today's look in MenuOptionsPaint.cpp.
-    paint() is the one way into a look. This header is these files' alone.
+    state in MenuOptions.cpp (what the page is and does: its head), today's look in MenuOptionsPaint.cpp and the new
+    one in MenuOptionsLook.cpp (which one: UiLook.h). paint() is the one way into a look. This header is these files' alone.
 */
 #pragma once
 
@@ -10,7 +10,9 @@
 #include <QStringList>
 #include <vector>
 
+#include "MenuOptionsLook.h"
 #include "MenuScroll.h"
+#include "UiLook.h"
 
 // the Options page's own names (only its files include this header; what the rest of the emulator
 // needs of it: MenuOptions.h)
@@ -47,6 +49,9 @@ public:
         bool toggle = false;         // (Duotone) one change flips it, whichever way
         int page = InPlace;          // (Action) menuActivate's number once the menu has closed, or InPlace
         QString done;                // (Action, in place) what the page says once it's done
+        // the new look's, where it isn't the same in capitals: its name, its values; and why the row is locked
+        QString caps, tag;
+        QStringList capsOpts;
     };
 
     // ---- reading (emulator thread) -------------------------------------------------------------
@@ -79,11 +84,29 @@ public:
     void paintRow(QPainter& p, const Canvas& c, const Theme& t, const QColor& accent, const Row& r, int index, const QRectF& rr, bool focused,
                   Hits& H) const;
 
+    // ---- the new look (MenuOptionsLook.h) --------------------------------------------------------
+    void paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep);
+    static OptionRow rowOf(const Row& r);
+    QString helpNow(const std::vector<Row>& rs) const;
+    std::vector<UiPrompt> prompts(const std::vector<Row>& rs) const;
+    void keepPlaces(const UiPage& page, const std::vector<Row>& rs);
+
+    // ---- what is tapped, by name: the one thing the two looks tell the rest of the page ----------------
+    // "options.tab.<key>", "options.back" (the X menu), "options.close" (the map; the new look's), "options.away" (beside
+    // the page); a row's: "options.row.<key>", "options.set.<key>.<n>", "options.less.<key>", ".more", ".next", ".do",
+    // "options.level.<key>.<0 to 100>" (a finger let go along its "options.bar.<key>")
+    static QString targetOf(const Row& r, int seg);   // of a Hit
+    QString tappedToday(QPointF from, QPointF to) const;
+    QString tappedInLook(QPointF from, QPointF to);
+    void tap(MenuHost& h, const QString& name);
+    int lastFocus(int n) const { return phoneLayout || look ? n - 1 : n; }   // n: today's Close button, beside the last row
+
     // ---- touch (GUI thread) --------------------------------------------------------------------
     // the rows follow the finger (MenuScroll: docs/MENUS.md "Scrolling"; a sideways drag on a
     // volume bar is not a scroll)
-    void press(MenuHost& h, QPointF at) override { if (!pendingSet && sc.press(at, lastHits.body, lastHits.bar)) h.redraw(); }
-    void drag(MenuHost& h, QPointF, QPointF to) override { if (sc.drag(to)) h.redraw(); }
+    void press(MenuHost& h, QPointF at) override { targets.press(at); if (!pendingSet && sc.press(at, lastHits.body, lastHits.bar)) h.redraw(); }
+    void drag(MenuHost& h, QPointF, QPointF to) override;
+    void lost(MenuHost&) override { targets.lost(); sc.letGo(); }
     void wheel(MenuHost& h, int steps) override { sc.wheel(steps); h.redraw(); }
     bool animating() override { return sc.moving(); }
     void lift(MenuHost& h, QPointF from, QPointF to) override;
@@ -102,6 +125,8 @@ private:
     QString name, message;
     int tab = TabGame, focus = 0;
     MenuScroll sc;   // the rows' scroll (rows)
+    const RomArt* look = nullptr;   // the new look's parts while it is on, else null: asked once a frame (read()), the answer for all of the page
+    UiTargets targets;              // the new look's, as last painted
     bool pendingSet = false;
     bool phoneLayout = false, lastCanvasPhone = false;
     Hits lastHits;

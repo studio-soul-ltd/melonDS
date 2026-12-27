@@ -32,7 +32,7 @@ QImage fromMockups(const QString& name, QSize size)
     QPainter(&img).fillRect(QRect(QPoint(), size).adjusted(4, 4, -4, -4), QColor(240, 150, 60));
     return img;
 }
-QImage item(int id) { return fromMockups(QString::number(id), QSize(24, 24)); }
+[[maybe_unused]] QImage item(int id) { return fromMockups(QString::number(id), QSize(24, 24)); }
 }
 
 QImage GameData::TypeIcon(int type) { return fromMockups(QString("type_%1").arg(type), QSize(32, 16)); }
