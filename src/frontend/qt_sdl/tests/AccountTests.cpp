@@ -44,6 +44,14 @@
 
 #include "Account.h"
 
+#ifdef Q_OS_WIN
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <wincred.h>
+#endif
+
 using Phase = Account::Phase;
 
 namespace
@@ -638,6 +646,9 @@ void stores()
         check(g.comesTo(Phase::Connected) && until([&] { return !g.view().kept; }), "a store that says no: connected, and it says it won't last");
         g->visit();
         check(g.comesTo(Phase::Connected) && !g.view().kept, "... still at the next visit");
+        b.says["PATCH /v1/me"] = {Me(true)};
+        g->change(Account::SyncTeam, true);
+        check(until([&] { return g.view().on[Account::SyncTeam]; }) && !g.view().kept, "... a switch works as ever");
         g.start();
         g->visit();
         check(g.comesTo(Phase::NotConnected), "... and the next start isn't connected");
@@ -767,8 +778,33 @@ void stores()
     }
 }
 
+// Has this Windows session a Credential Manager at all? One signed in to with an ssh key has none (error 1312). Asked with an
+// entry of its own, so the store under test isn't what says so
+bool noLogonSession()
+{
+#ifdef Q_OS_WIN
+    std::wstring name = L"Duotone account test: is there a store?", who = L"nobody";
+    BYTE blob[] = {'x'};
+    CREDENTIALW c{};
+    c.Type = CRED_TYPE_GENERIC;
+    c.TargetName = name.data();
+    c.UserName = who.data();
+    c.CredentialBlob = blob;
+    c.CredentialBlobSize = sizeof(blob);
+    c.Persist = CRED_PERSIST_SESSION;
+    if (!CredWriteW(&c, 0)) return GetLastError() == ERROR_NO_SUCH_LOGON_SESSION;
+    CredDeleteW(name.c_str(), CRED_TYPE_GENERIC, 0);
+#endif
+    return false;
+}
+
 void realKeys()
 {
+    if (noLogonSession())
+    {
+        printf("skipped: --keys: no logon session here (ssh)\n");
+        return;
+    }
     const QString entry = QString("Duotone account test %1").arg(QCoreApplication::applicationPid());
     const auto keys = AccountKeys::System(entry);
     const auto nothing = [&] { const AccountKeys::Stored s = keys->read(); return s.session.isEmpty() && !s.unreadable; };
