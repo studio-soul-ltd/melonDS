@@ -91,6 +91,15 @@ void MenuPC::lift(MenuHost& host, QPointF from, QPointF to)
     host.redraw();
 }
 
+void MenuPC::lost(MenuHost& host)
+{
+    pressOn = false;
+    if (dragging) held = -1;   // (the Pokemon dragged goes back)
+    dragging = false;
+    windows.letGo(true);
+    host.redraw();
+}
+
 void MenuPC::wheel(MenuHost& host, int notches)
 {
     if (!windows.wheel(notches) && !windows.any())

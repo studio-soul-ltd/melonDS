@@ -1489,10 +1489,11 @@ void MenuScreens::press(int x, int y)
 
 void MenuScreens::lift(int x, int y)
 {
-    if (!shown() || !pressOn) return;
+    if (!pressOn) return;
     pressOn = false;
-    if (x < 0 || y < 0 || pending.on) return;   // (a lost touch; an answer already on its way)
-    screen->lift(*this, pressAt, QPointF(x, y));
+    if (!screen) return;
+    if (!shown() || x < 0 || y < 0 || pending.on) screen->lost(*this);   // (a lost touch; an answer already on its way)
+    else screen->lift(*this, pressAt, QPointF(x, y));
 }
 
 void MenuScreens::drag(int x, int y)

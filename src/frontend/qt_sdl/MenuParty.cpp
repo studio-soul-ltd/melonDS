@@ -278,6 +278,7 @@ public:
         // it waited): keep what it brought (the "already holding ... switch?" question with its
         // Yes / No, the game's line) instead of wiping it. Only until the player's next input
         // (pad / lift / key / act clear tookResult). Before, the question showed for a frame.
+        letGoAffixes(true);   // (the party closed under a finger: that touch is no hold here)
         if (tookResult) { tookResult = false; return; }
         tookResult = false;
         endPick();
@@ -374,8 +375,8 @@ public:
         const Theme& t = h.theme();
         const Layout L = layout(c);
         Hits hits;
-        cardPress.key = h.affixKey();
-        if (monUse) monUse->setAffixKey(cardPress.key);
+        affixKey = h.affixKey();
+        if (monUse) monUse->setAffixKey(affixKey);
         p.setRenderHint(QPainter::Antialiasing);
         MenuStyle::Dim(p, c);
         MenuStyle::Panel(p, c, L.panel, t);
@@ -392,7 +393,7 @@ public:
         const bool affixes = anyAffixes();
         const QRectF half(L.title.left(), L.title.top(), L.title.width(), L.title.height() / 2);
         if (!c.phone) Text(p, affixes ? half.translated(0, -c.u(4)) : L.title, Qt::AlignRight | Qt::AlignVCenter, hintText(), t.textDim);
-        if (affixes) MenuAffixes::Help(p, c, c.phone ? L.title : half.translated(0, half.height()), t, true, cardPress.key, "a Pokémon", "affixes");
+        if (affixes) MenuAffixes::Help(p, c, c.phone ? L.title : half.translated(0, half.height()), t, true, affixKey, "a Pokémon", "affixes");
 
         // the six cards
         for (int i = 0; i < int(data.mons.size()); i++)
@@ -452,7 +453,12 @@ public:
         if (modal == GivePick) paintGivePick(p, c, t, L, hits);
         if (modal == SwapAsk) paintSwapAsk(p, c, t, L, hits);
         if (pick == PickIsDone && monUse) paintUsed(p, c, t, L, hits);
-        if (keep) lastHits = hits;
+        if (!keep) return;
+        lastHits = hits;
+        std::vector<QRectF> places(data.mons.size());
+        for (const auto& [i, r] : hits.cards)
+            if (hasAffixes(data.mons[i]) && !data.tier.affixesOff) places[i] = r;
+        cards.setPlaces(std::move(places));
     }
 
     // ---- touch (GUI thread) --------------------------------------------------------------------
@@ -460,30 +466,34 @@ public:
     void press(MenuHost& h, QPointF at) override
     {
         if (modal == GivePick && giveScroll.press(at, lastHits.giveArea)) h.redraw();
-        cardPress.slot = -1;
-        if (pick == PickIsDone) { cardPress.onResult = monUse && monUse->pressResult(at); if (cardPress.onResult) h.redraw(); return; }
-        if (modal != NoModal || evPage.up()) return;
-        for (const auto& [i, r] : lastHits.cards)
-            if (r.contains(at) && validMon(i)) { cardPress.slot = i; cardPress.at = at; cardPress.since = AffixLines::NowMs(); }
+        letGoAffixes(true);
+        if (pick == PickIsDone) { onResult = monUse && monUse->pressResult(at); if (onResult) h.redraw(); return; }
+        if (modal == NoModal && !evPage.up()) cards.press(at, AffixLines::NowMs());
     }
-    void drag(MenuHost& h, QPointF, QPointF to) override
+    void drag(MenuHost& h, QPointF from, QPointF to) override
     {
         if (giveScroll.drag(to)) h.redraw();
         // (moved: a drag onto another card, not a hold)
-        if (cardPress.slot >= 0 && !cardPress.shown && QLineF(cardPress.at, to).length() > lastHits.panel.height() * 0.03) cardPress.slot = -1;
+        if (!cardHeld && QLineF(from, to).length() > lastHits.panel.height() * 0.03) cards.release(true, AffixLines::NowMs());
     }
     void wheel(MenuHost& h, int steps) override { if (modal == GivePick) { giveScroll.wheel(steps); h.redraw(); } }
-    bool animating() override { return (modal == GivePick && giveScroll.moving()) || (cardPress.slot >= 0 && !cardPress.shown); }
+    bool animating() override { return modal == GivePick && giveScroll.moving(); }
+
+    void tick(MenuHost& h) override
+    {
+        // a finger that has stayed on a card: that Pokemon's affixes, until it is let go
+        if (cardHeld || modal != NoModal || evPage.up() || !cards.heldLong(AffixLines::NowMs()) || !validMon(cards.pressedOn())) return;
+        cardHeld = true;
+        cursor = cards.pressedOn();
+        h.redraw();
+    }
+    void lost(MenuHost& h) override { letGoAffixes(true); h.redraw(); }
 
     void lift(MenuHost& h, QPointF from, QPointF to) override
     {
         tookResult = false;
         host = &h;
-        const CardPress was = cardPress;
-        cardPress.slot = -1;
-        cardPress.shown = cardPress.onResult = false;
-        if (was.onResult) { monUse->releaseResult(); h.redraw(); return; }
-        if (was.shown) { h.redraw(); return; }   // (held for its affixes: no tap)
+        if (letGoAffixes(false)) { h.redraw(); return; }   // (held for its affixes: no tap)
         if (giveScroll.lift(to)) { h.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
         const Hits& H = lastHits;
         auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
@@ -613,7 +623,7 @@ public:
                            {"texts", int(db.text.size())}, {"player", data.player},
                            {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
                            {"tier_rect", RectJson(lastHits.tier)}, {"affix_card", affixCardJson()},
-                           {"affix_help", anyAffixes() ? AffixLines::HelpFor(cardPress.key, "a Pokémon", "affixes").full() : QString()}};
+                           {"affix_help", anyAffixes() ? AffixLines::HelpFor(affixKey, "a Pokémon", "affixes").full() : QString()}};
     }
 
     // menu_act: {"act": "select", "slot": n}, {"act": "action", "key": "summary" | "switch" | "take" |
@@ -951,6 +961,7 @@ private:
     void uncovered(MenuHost& h) override
     {
         host = &h;
+        letGoAffixes(true);
         const int slot = flyFrom;
         flyFrom = -1;
         TownMap::FlyChoice choice;
@@ -1130,16 +1141,20 @@ private:
         return !data.tier.affixesOff && std::any_of(data.mons.begin(), data.mons.end(), [](const Mon& m) { return hasAffixes(m); });
     }
     static bool hasAffixes(const Mon& m) { return m.valid && !m.egg && (m.record.prefix_count || m.record.suffix_count); }
-    bool showsAffixes()
+    bool showsAffixes() const
     {
-        if (cardPress.slot >= 0 && !cardPress.shown && AffixLines::NowMs() - cardPress.since >= AffixLines::Asked::TapMs && validMon(cardPress.slot)
-            && hasAffixes(data.mons[cardPress.slot]) && !data.tier.affixesOff)
-        {
-            cardPress.shown = true;
-            cursor = cardPress.slot;
-        }
         const Mon* m = selected();
-        return m && hasAffixes(*m) && !data.tier.affixesOff && modal == NoModal && pick != PickIsDone && (cardPress.key.held || cardPress.shown);
+        return m && hasAffixes(*m) && !data.tier.affixesOff && modal == NoModal && pick != PickIsDone && (affixKey.held || cardHeld);
+    }
+    // The touch on a card or on the result card's affixes is over; true: it was a hold, so no tap
+    bool letGoAffixes(bool lost)
+    {
+        const qint64 now = AffixLines::NowMs();
+        cards.release(lost, now);
+        if (onResult && monUse) monUse->releaseResult(lost);
+        const bool held = cardHeld || onResult;
+        cardHeld = onResult = false;
+        return held;
     }
     void paintAffixes(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, const Mon& m)
     {
@@ -1579,9 +1594,11 @@ private:
     u32 lastResults = 0;
     int lastResult = 0, lastLine = 0, lastRefusal = 0;
     Hits lastHits;
-    // the affixes (paintAffixes): their key now, a finger on a card (since `since`; shown: long enough,
-    // the card's affixes are up) or on the result card's affixes
-    struct CardPress { AffixLines::Key key; int slot = -1; QPointF at; qint64 since = 0; bool shown = false, onResult = false; } cardPress;
+    // the affixes (paintAffixes): their key now; a finger on a Pokemon's card (cardHeld: long enough,
+    // its affixes are up) or on the result card's affixes
+    AffixLines::Key affixKey;
+    AffixLines::Asked cards;   // (its places: the cards of the Pokemon with affixes)
+    bool cardHeld = false, onResult = false;
     AffixRead::Kept affixLines;
     QRectF affixCard;          // where they were drawn last (empty: not up)
     std::vector<QRectF> affixPlaces;   // ... and each of them
