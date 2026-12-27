@@ -68,7 +68,7 @@ public:
 
     // The whole grid in the design's coordinates: it starts left of 0 on a wide window
     QRect all() const;
-    // A colour over all of `room` (the map dimmed behind the page)
+    // A colour over the whole window, beyond `room` too (the map dimmed behind the page)
     void back(QRgb colour);
     // shift: moved by so many grid pixels (a page sliding in); at rest it is 0, and only then sharp for sure
     void piece(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw, Side side = Middle, QPointF shift = {});
