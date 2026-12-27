@@ -1580,6 +1580,12 @@ bool AppShell::controlsShown()
     return buttonsOnScreen();
 }
 
+bool AppShell::playerIsRosa()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return placeBanner.playerIsRosa();
+}
+
 bool AppShell::menuKeyX()
 {
     std::lock_guard<ShellMutex> lock(mutex);

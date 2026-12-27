@@ -279,6 +279,7 @@ set(SOURCES_QT_SDL
     FirstStartLook.cpp
     FirstStartScript.cpp
     OpeningLook.cpp
+    TouchControlsLook.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -634,6 +635,10 @@ if (NOT ANDROID)
     add_executable(duotone-beforegamelook-tests EXCLUDE_FROM_ALL tests/BeforeGameLookTests.cpp BeforeGameLook.cpp NewGameSetupLook.cpp CharacterPickerLook.cpp SaveSelectLook.cpp LoadingLook.cpp TitleLook.cpp FirstStartLook.cpp OpeningLook.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-beforegamelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-beforegamelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the on-screen DS buttons (tests/TouchControlsLookTests.cpp)
+    add_executable(duotone-touchcontrolslook-tests EXCLUDE_FROM_ALL tests/TouchControlsLookTests.cpp TouchControls.cpp TouchControlsPaint.cpp TouchControlsLook.cpp UiLook.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
+    target_include_directories(duotone-touchcontrolslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-touchcontrolslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)

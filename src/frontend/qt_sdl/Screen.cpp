@@ -692,6 +692,8 @@ void ScreenPanel::fingers(const std::vector<Finger>& pts, bool ended, bool isUpd
     QWidget::update();
 }
 
+QJsonObject ScreenPanel::touchControlsState() { return touchControls.state(width(), height(), !emuInstance->appShell.menuShown()); }
+
 void ScreenPanel::setTouchControlsShown(bool on)
 {
     showTouchControls = on;
@@ -1201,7 +1203,7 @@ void ScreenPanelNative::paintContent(QPainter& painter, const QRect& rect, bool 
         const bool controlsShown = emuInstance->appShell.controlsShown();
         if (!controlsShown) stickRelease();   // (the on-screen stick lets go when they hide)
         bool face = !emuInstance->appShell.menuShown();
-        if (controlsShown) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward, emuInstance->appShell.menuKeyX());
+        if (controlsShown) touchControls.paint(painter, width(), height(), touchHeld, face, emuInstance->ironFastForward, emuInstance->appShell.menuKeyX(), emuInstance->appShell.playerIsRosa());
         emuInstance->appShell.paint(painter, width(), height());
     }
 

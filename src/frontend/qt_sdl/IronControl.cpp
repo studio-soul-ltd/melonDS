@@ -1158,7 +1158,7 @@ void recordFrame(int instance, EmuInstance* inst, NDS* nds)
         if (r.controls && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
         {
             TouchControls tc;
-            tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX());
+            tc.paint(p, r.topW, r.h, 0, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX(), inst->appShell.playerIsRosa());
         }
         // (for Viewers: see "What a video leaves out" above)
         inst->appShell.paintAs(p, r.topW, r.h, topAt, AppAudience::Viewers);
@@ -1618,7 +1618,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
                 if (c["controls"].toBool() && !inst->appShell.hidesControls() && !inst->appShell.trainingOpen())
                 {
                     TouchControls tc;
-                    tc.paint(p, w, h, 0xFFF & ~inst->touchInputMask, !inst->appShell.menuShown(), false, inst->appShell.menuKeyX());
+                    tc.paint(p, w, h, 0xFFF & ~inst->touchInputMask, !inst->appShell.menuShown(), inst->ironFastForward, inst->appShell.menuKeyX(), inst->appShell.playerIsRosa());
                 }
                 // viewers: true = as a video shows them (the player's private overlays left out: AppAudience)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);   // (the window's tap areas stay the window's)
@@ -2191,11 +2191,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             // event brings them (ScreenPanel::fingers: on-screen buttons, the stick, overlays):
             // {points: [{id, x, y, state: down|move|up}], end: bool (every finger up)};
             // {show: bool} shows the phone's on-screen controls on a PC (as IRON_TOUCH_CONTROLS);
-            // {touch_stick: 0|1|2, touch_look: 0|1} settings for this run (not saved).
+            // {touch_stick: 0|1|2, touch_look: 0|1, touch_solid: bool} settings for this run (not saved).
             // Done on the GUI thread after the reply: wait a frame or two before reading.
             IronStick::Settings st = IronStick::Current();
             if (c.contains("touch_stick")) st.touchStick = std::clamp(c["touch_stick"].toInt(), 0, 2);
             if (c.contains("touch_look")) st.touchLook = std::clamp(c["touch_look"].toInt(), 0, 1);
+            if (c.contains("touch_solid")) st.touchSolid = c["touch_solid"].toBool();
             IronStick::Set(st);
             std::vector<ScreenPanel::Finger> pts;
             for (const QJsonValue& v : c["points"].toArray())
@@ -2277,7 +2278,10 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }
             o["touch_mask"] = int(inst->touchInputMask);   // the on-screen buttons held (active low, 0xFFF = none)
             if (MainWindow* win = inst->getMainWindow(); win && win->panel)
+            {
                 o["panel"] = QJsonArray{win->panel->width(), win->panel->height()};
+                o["on_screen"] = win->panel->touchControlsState();   // (the on-screen buttons' look and places)
+            }
             req->reply.set_value(answer(o));
         }
         else if (cmd == "android_pad")

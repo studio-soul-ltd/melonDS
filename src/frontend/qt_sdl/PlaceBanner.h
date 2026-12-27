@@ -86,6 +86,7 @@ public:
     void setSeasonFile(const std::string& path) { seasonFile = path; }
 
     bool enabled() const { return on; }
+    bool playerIsRosa() const { return rosa; }   // as the game has it now (the save's copy is stale before the first save)
     void setEnabled(bool v) { on = v; }
 
     struct Partner { std::string name; int zone = -1; bool known = false; };

@@ -102,6 +102,7 @@ void Load(Config::Table& cfg)
     s.padHidesTouch = cfg.GetBool("Duotone.PadHidesTouch");
     s.touchStick = std::clamp(cfg.GetInt("Duotone.TouchStick"), 0, 2);
     s.touchLook = std::clamp(cfg.GetInt("Duotone.TouchStickLook"), 0, 1);
+    s.touchSolid = cfg.GetBool("Duotone.TouchSolid");
     Set(s);
 }
 
@@ -116,6 +117,7 @@ void Save(Config::Table& cfg, const Settings& s)
     cfg.SetBool("Duotone.PadHidesTouch", s.padHidesTouch);
     cfg.SetInt("Duotone.TouchStick", s.touchStick);
     cfg.SetInt("Duotone.TouchStickLook", s.touchLook);
+    cfg.SetBool("Duotone.TouchSolid", s.touchSolid);
     Set(s);
 }
 
@@ -244,7 +246,7 @@ QJsonObject DebugState(int instance)
     return QJsonObject{
         {"settings", QJsonObject{{"stick", s.stick}, {"side", s.side}, {"deadzone", s.deadzone},
                                  {"strength", s.strength}, {"exact_ff", s.exactFF},
-                                 {"touch_stick", s.touchStick}, {"touch_look", s.touchLook}}},
+                                 {"touch_stick", s.touchStick}, {"touch_look", s.touchLook}, {"touch_solid", s.touchSolid}}},
         {"touch", [] {   // (window units: centre for the maths, base as drawn, home, radius, leash)
              const TouchStick t = TouchCopy();
              return QJsonObject{{"on", t.active}, {"x", t.x}, {"y", t.y},
