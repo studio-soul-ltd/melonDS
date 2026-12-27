@@ -38,6 +38,8 @@ public:
     // Code: only capitals, no Shift. Address: opens on the digits, small letters. Those two are never in a video
     enum class Letters { Name, Words, Code, Address };
 
+    // Each function may close the sheet, or open it for the next field. A page that is itself typing() ends or pauses that
+    // before it opens the sheet: the window knows only that some text is typed into, not which (Window.cpp, keyWasTyped)
     struct Field
     {
         std::function<QString()> text;                 // what is typed now

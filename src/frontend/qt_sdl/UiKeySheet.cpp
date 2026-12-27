@@ -151,18 +151,22 @@ void UiKeySheet::move(int dx, int dy)
     changed();
 }
 
+// (each of the field's functions may close the sheet, or open it for the next field: a copy runs, close() drops the field's)
 void UiKeySheet::type(QChar sign)
 {
+    if (!up) return;                                   // (a letter before it, of the same key, closed it)
     if (field.letters == Letters::Name) sign = GameData::GlyphCode(sign.unicode());
     if (!takes(sign)) return;
-    field.type(QString(sign));
     if (field.letters == Letters::Name) capitals = false;   // (a name's first letter)
+    const auto type = field.type;
+    type(QString(sign));
 }
 
 void UiKeySheet::erase()
 {
-    field.erase();
-    if (startsName()) capitals = true;
+    const auto erase = field.erase;
+    erase();
+    if (up && startsName()) capitals = true;
 }
 
 void UiKeySheet::use(const Key& k)
@@ -176,7 +180,7 @@ void UiKeySheet::use(const Key& k)
     case Key::Shift: capitals = !capitals; break;
     case Key::Page: shown = k.page; break;
     case Key::Ok:
-        const std::function<void()> done = field.done;   // (it may open the sheet again for the next field)
+        const auto done = field.done;
         close();
         done();
         return;

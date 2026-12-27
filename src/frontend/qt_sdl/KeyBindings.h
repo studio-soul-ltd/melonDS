@@ -63,7 +63,7 @@ enum
     HK_StatTraining,
     HK_DuotoneMenu,
     HK_DebugReport,
-    HK_AffixNumbers,    // held: the affixes' grades and numbers show (nothing reads it yet: 0.3.0's affix screens)
+    HK_AffixNumbers,    // held: the affixes' grades and numbers show (AffixLines.h)
     HK_MAX
 };
 

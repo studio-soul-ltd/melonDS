@@ -1936,13 +1936,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             bool bare = false;
             {
                 QPainter p(&dev);
-                const TextAudit pictured(dev.engine.texts, targets);   // (the new look's letters)
+                TextAudit pictured(dev.engine.texts, targets);   // (the new look's letters)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);
                 bare = pictured.missedTargets();
             }
             const QRectF safe = TouchControls::ContentArea(w, h);
-            if (bare) req->reply.set_value(failure("a page of the new look lists nothing to tap (UiPage::touch)"));
-            else req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets},
+            req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets}, {"no_targets", bare},   // (a page of the new look that is tapped, and lists nothing)
                                          {"safe", QJsonArray{safe.x(), safe.y(), safe.width(), safe.height()}},
                                          {"min_px", MenuStyle::PhoneTextMin()}}));
         }
@@ -1987,11 +1986,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_state")   // tests: {full_screen, paused}, as the window has it now (paused: only what Paused() names is answered)
+        else if (cmd == "window_state")   // tests: {full_screen, paused, affix_key}, as the window has it now; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
                 EmuThread* emu = inst->getEmuThread();
-                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}}));
+                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
             }, Qt::QueuedConnection);
         }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)

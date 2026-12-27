@@ -73,6 +73,7 @@ struct Shell : AppShellHost
     FieldPlace::View topViewGiven() const override { return {}; }
     KeyBindings::Hint controlHint(int) const override { return {}; }
     bool padInUse() const override { return controller; }
+    const AffixLines::Key& affixKey() const override { static const AffixLines::Key none; return none; }
     const PadPictures& padPictures() override { return pads; }
     UiKeySheet& keySheet() override { return *sheet; }
 };
@@ -347,6 +348,37 @@ void gone()
     check(t.paint() == full, "the band keeps its text on the way down");
 }
 
+// a field's own function that closes the sheet: it is the one running, and goes on whole
+void closedInside()
+{
+    const QString long_ = QString(64, 'x');   // (kept in the function itself, so using it once that is gone shows)
+    for (const bool erases : {false, true})
+        for (const bool next : {false, true})   // ... and opens it for the next field
+        {
+            Typing t;
+            QString kept;
+            t.text = erases ? "N" : "";
+            UiKeySheet::Field f;
+            f.letters = UiKeySheet::Letters::Name;
+            f.text = [&t] { return t.text; };
+            const auto closes = [&t, &kept, next, long_] {
+                t.text.clear();
+                t.sheet.close();
+                if (next) t.sheet.open(t.art, [] { return true; }, {.text = [&t] { return t.text; }, .type = [](const QString&) {}, .erase = [] {}, .letters = UiKeySheet::Letters::Name});
+                kept = long_;
+            };
+            f.type = [closes](const QString&) { closes(); };
+            f.erase = closes;
+            t.sheet.open(t.art, [] { return true; }, f);
+            t.frames(30);
+            t.tap(erases ? "ERASE" : "N");
+            const std::string how = std::string(erases ? "erase" : "type") + (next ? ", the next field" : "");
+            check(kept == long_ && t.sheet.isOpen() == next, "closed by the field's own " + how + ": it ends whole");
+            t.paint();
+            check(!next || !t.at("N").isEmpty(), "... and the next name begins with a capital: " + how);
+        }
+}
+
 void fields()
 {
     // a name: the game's signs, all of them and no others
@@ -461,6 +493,7 @@ int main(int argc, char** argv)
     controller();
     letGo();
     gone();
+    closedInside();
     fields();
     sizes();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES") && qEnvironmentVariableIsSet("DUO_ROM"))   // to look at

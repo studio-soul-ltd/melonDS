@@ -99,6 +99,8 @@ public:
     OverlayClock& overlayClock() { return animClock; }
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
+    // ... instead of frame() while the game is paused: the keys a screen shows something for while held
+    void pausedFrame();
     // Emulator thread: the game in memory is another one than before, and the emulator knows it
     // (a save state loaded or undone, EmuInstance). Boots (power-on, any reset) frame() sees itself
     // through AppSignal. Drops what was asked for the game before (the play bits not yet written)
@@ -412,6 +414,8 @@ private:
 #ifndef IRON_RELEASE
     DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
 #endif
+    AffixLines::Key affixKeyNow;         // the affix numbers' key this frame; every screen with affixes is told when it changes
+    void readAffixKey();                 // (shell lock held)
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held
     // One picture other than the window's own, set up for as long as it lives (the lock held
@@ -456,6 +460,7 @@ public:
     // message, or empty)
     QJsonObject controlState(melonDS::NDS* nds);
     // control port team_preview_pick: Pick four's picks straight in (an error message, or empty)
+    bool affixKeyDown() { std::lock_guard<ShellMutex> lock(mutex); return affixKeyNow.held; }   // tests: as every screen was told last
     void setHpBoxSize(int v) { std::lock_guard<ShellMutex> lock(mutex); battle.setHpBoxSize(v); stateVersion++; }   // tests: the setting, for now
     QString teamPreviewPick(const std::vector<int>& picks) { std::lock_guard<ShellMutex> lock(mutex); return teamPreview.testPick(picks); }
     // control port new_game_pick: the setup page's switches (and Start) straight in
@@ -670,6 +675,7 @@ private:
     KeyBindings::Hint controlHint(int action) const override;
     bool padInUse() const override;
     UiKeySheet& keySheet() override { return keys; }
+    const AffixLines::Key& affixKey() const override { return affixKeyNow; }
     PadPictures pads;
     const PadPictures& padPictures() override { pads.find(romDataDir); return pads; }
     bool overField() const override;

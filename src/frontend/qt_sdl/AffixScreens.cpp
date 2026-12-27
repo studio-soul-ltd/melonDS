@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "AffixHelp.h"
 #include "GameData.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -329,7 +330,14 @@ bool AffixScreens::readMon(NDS* nds, u32 at, bool boxForm, Mon& m) const
     m.veteranType = GameData::Signed(d.veteran_type);
     m.prefixes.assign(d.prefixes, d.prefixes + std::min<int>(d.prefix_count, 4));
     m.suffixes.assign(d.suffixes, d.suffixes + std::min<int>(d.suffix_count, 4));
-    if (!affixesOn) { m.rarity = 0; m.prefixes.clear(); m.suffixes.clear(); }   // (the new-game settings: affixes off)
+    if (!affixesOn)   // (the new-game settings: affixes off)
+    {
+        m.rarity = d.rarity = 0;
+        d.prefix_count = d.suffix_count = 0;
+        m.prefixes.clear();
+        m.suffixes.clear();
+    }
+    m.record = d;
     m.nickname = GameData::Name(d.nickname, 11);
     m.ot = GameData::Name(d.ot_name, 8);
     m.metPlace = d.met_place;
@@ -517,11 +525,11 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
         else summary.count = 0;
         if (strip != summary.strip) { summary.strip = strip; ver++; }
         if (summary.mon.pid != oldSum.mon.pid || !oldSum.valid)
-            { moveMode = markMode = false; grab = -1; moveFocus = markFocus = 0; touch = Touch(); hideTip(); }
+            { moveMode = markMode = false; grab = -1; moveFocus = markFocus = 0; touch = Touch(); hideTip(); asked.reset(); }
         if (summary.mon.markings != oldSum.mon.markings || memcmp(summary.mon.moves, oldSum.mon.moves, sizeof summary.mon.moves)
             || memcmp(summary.mon.pp, oldSum.mon.pp, sizeof summary.mon.pp)) ver++;
     }
-    else { edits.clear(); keyQueue.clear(); stepTarget = -1; moveMode = markMode = false; grab = -1; }
+    else { edits.clear(); keyQueue.clear(); stepTarget = -1; moveMode = markMode = false; grab = -1; asked.reset(); }
     // the card's battle sprite: read from the ROM the emulator runs (PokeSprite.h). Taken before
     // anything reads it: a second ROM opened over the game freed the one these still point at
     // (a player's crash, report 20261226-083742-apemey)
@@ -714,6 +722,7 @@ bool AffixScreens::press(int x, int y)
     if (typeHit >= 0 && typeHit < 4 && !creditsShown) { if (tipSlot == typeHit) hideTip(); else showTip(typeHit); return true; }
     for (int i = 0; i < 4; i++)
         if (tabRects[i].contains(x, y)) { if (tab != i) { moveMode = markMode = false; grab = -1; } tab = i; ver++; return true; }
+    if (!creditsShown && asked.press(QPointF(x, y), AffixLines::NowMs())) { ver++; return true; }   // (an affix: its numbers while held, a click keeps them)
     if (!creditsShown && pressExtras(x, y)) return true;   // moves, markings, the strip, a swipe (SummaryExtras.inl)
     if (creditsShown) { hideCredits(); holdStart = -1; if (!spriteRect.contains(x, y)) return true; }   // (a tap elsewhere closes the credits)
     if (spriteRect.contains(x, y))
@@ -735,6 +744,7 @@ bool AffixScreens::press(int x, int y)
 
 bool AffixScreens::release(int x, int y)
 {
+    if (asked.release(x < 0, AffixLines::NowMs())) { ver++; return true; }   // (x < 0: the touch was lost)
     if (releaseExtras(x, y)) { holdStart = -1; return true; }   // (a swipe that started on the sprite: no flip)
     if (holdStart < 0) return false;
     holdStart = -1;
@@ -911,7 +921,7 @@ QJsonObject AffixScreens::state() const
         for (int id : m.prefixes) names.append(affixName(m, id));
         for (int id : m.suffixes) names.append(affixName(m, id));
         j["affixes"] = names;
-        const AffixStats with = AffixStats::Of(m.prefixes, m.suffixes, m.stats);
+        const AffixStats with = AffixStats::Of(m.record);
         j["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
         j["stat_lines"] = with.linesJson();
         j["name"] = fullName(m);
@@ -1058,8 +1068,8 @@ void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
         for (int i = 0; i < TypeSlots; i++) { typeRects[i] = typeDrawn[i]; typeRects[i].rect.translate(a.topLeft()); }
         tipRect = tipDrawn.isEmpty() ? QRectF() : tipDrawn.translated(a.topLeft());
         inkRects = inkDrawn;   // (already window units: the painter's world coordinates)
-        affixCardRects = affixCardsDrawn;
-        for (QRectF& r : affixCardRects) r.translate(a.topLeft());
+        for (QRectF& r : affixCardsDrawn) r.translate(a.topLeft());
+        asked.setPlaces(std::move(affixCardsDrawn));
         affixCardsInk = affixCardsInkDrawn;
     }
     if (keepRects)
@@ -1200,6 +1210,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
         Text(p, r, Qt::AlignCenter, tabNames[i], tallTabs ? 18 : 16, s, i == cur ? Duo::Text : Duo::Dim);
         tx += tw + 8;
     }
+    const bool numbersHelp = cur == 3 && total;
     if (!Phone())
     {
         QString hint = QString::fromUtf8("L/R: tabs · ▲▼: Pokémon");
@@ -1207,8 +1218,13 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
         else if (markMode) hint = QString::fromUtf8("◀▶ · A: mark · B: done");
         else if (cur == 2 && extrasOn()) hint = QString::fromUtf8("A: reorder · L/R: tabs");
         else if (cur == 0 && extrasOn()) hint = QString::fromUtf8("A: markings · L/R: tabs");
-        Text(p, c.r(tx, 22, 992 - tx, 40), Qt::AlignRight | Qt::AlignVCenter, hint, 13, s, Duo::Dim);
+        // (with affixes: how to see their numbers under it)
+        Text(p, c.r(tx, numbersHelp ? 17 : 22, 992 - tx, numbersHelp ? 20 : 40), Qt::AlignRight | Qt::AlignVCenter, hint, 13, s, Duo::Dim);
     }
+    if (numbersHelp)
+        AffixHelp::Paint(p, c.r(tx, Phone() ? 40 : 43, 992 - tx, 20), true, AffixLines::HelpFor(affixKey, "an affix"), affixKey.pads,
+                         [&](const QRectF& at, int flags, const QString& t) { Text(p, at, flags, t, 13, s, Duo::Dim, false); },
+                         [&](const QString& t) { return LabelWidth(p, t, 13 * s); });
 
     // ---- the tab's panel (a DuoCard: dark, the blue-to-pink line on top)
     const QRectF panel = c.r(384, 74 + drop, 608, 480 - drop);
@@ -1220,7 +1236,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     {
         int evTotal = 0;
         const int inc = m.nature / 5, dec = m.nature % 5;
-        const AffixStats with = AffixStats::Of(m.prefixes, m.suffixes, m.stats);   // (the battle's numbers)
+        const AffixStats with = AffixStats::Of(m.record);   // (the battle's numbers)
         for (int k : ShowOrder)
         {
             evTotal += m.evs[k];
@@ -1247,49 +1263,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
              14, s, Duo::Dim);
     }
     else if (cur == 2) paintMovesTab(p, c.o, s, px, pw, y, m, keepRects);   // the moves, their details, reordering
-    else   // Affixes: prefixes (blue), then suffixes (pink), each name + its effect
-    {
-        if (plain)
-        {
-            Text(p, c.r(px, y + 150, pw, 30), Qt::AlignCenter, "A plain Pokémon: no rarity, no affixes.", 17, s, Duo::Dim);
-        }
-        else
-        {
-            const bool twoCols = total > 4;
-            const qreal colW = twoCols ? (pw - 12) / 2 : pw;
-            const qreal nameH = twoCols ? 15 : 18, textPx = twoCols ? 12 : 14;
-            auto section = [&](const char* title, const std::vector<int>& ids, const QColor& col) {
-                if (ids.empty()) return;
-                Text(p, c.r(px, y, pw, 18), Qt::AlignLeft | Qt::AlignVCenter, title, 13, s, Duo::Dim);
-                y += 22;
-                qreal rowY = y, rowH = 0;
-                for (size_t k = 0; k < ids.size(); k++)
-                {
-                    const int col2 = twoCols ? int(k % 2) : 0;
-                    if (col2 == 0 && k) { rowY += rowH + 8; rowH = 0; }
-                    const Affix a = affixOf(ids[k]).value_or(Affix{ids[k]});
-                    const qreal x = px + col2 * (colW + 12);
-                    QString weight = a.weight == "rare" ? " · rare" : a.weight == "uncommon" ? " · uncommon" : "";
-                    const qreal th = WrappedHeight(p, a.text, (colW - 28) * s, textPx, s) / s;
-                    const qreal h = 12 + nameH + 6 + th + 10;
-                    Rounded(p, c.r(x, rowY, colW, h), 10 * s, Duo::Card);
-                    affixCardsDrawn.push_back(c.r(x, rowY, colW, h));   // (tests: state)
-                    affixCardsInkDrawn.push_back(p.transform().mapRect(c.r(x, rowY, colW, h)));
-                    Text(p, c.r(x + 14, rowY + 8, colW - 28, nameH + 4), Qt::AlignLeft | Qt::AlignVCenter, affixName(m, a.id), nameH, s, col);
-                    if (!weight.isEmpty())
-                        Text(p, c.r(x + 14, rowY + 8, colW - 28, nameH + 4), Qt::AlignRight | Qt::AlignVCenter, weight.mid(3), 11, s, Duo::Dim);
-                    Text(p, c.r(x + 14, rowY + 12 + nameH + 4, colW - 28, th + 4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, a.text, textPx, s, Duo::Dim, false);
-                    rowH = std::max(rowH, h);
-                }
-                y = rowY + rowH + 12;
-            };
-            Text(p, c.r(px, y, pw, 18), Qt::AlignRight | Qt::AlignVCenter,
-                 QString("%1 rarity · %2 prefix%3, %4 suffix%5").arg(TierName(m.rarity)).arg(m.prefixes.size()).arg(m.prefixes.size() == 1 ? "" : "es")
-                     .arg(m.suffixes.size()).arg(m.suffixes.size() == 1 ? "" : "es"), 12, s, tier);
-            section("PREFIXES", m.prefixes, Duo::Blue);
-            section("SUFFIXES", m.suffixes, Duo::Pink);
-        }
-    }
+    else paintAffixesTab(p, c.o, s, QRectF(px, y, pw, panel.height() / s + 74 + drop - y - 10), m);   // (SummaryAffixes.inl)
     p.restore();
 }
 
@@ -1420,7 +1394,8 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
     p.fillRect(QRectF(0, 0, winW, winH), Duo::Bg);
     DuoCard(p, c.r(32, 22, 960, 532), 16 * s);
     Text(p, c.r(56, 38, 600, 32), Qt::AlignLeft | Qt::AlignVCenter, "Party", 22, s, Duo::Text);
-    Text(p, c.r(400, 38, 568, 32), Qt::AlignRight | Qt::AlignVCenter, "Summary: every affix and what it does", 13, s, Duo::Dim);
+    Text(p, c.r(400, 38, 568, 32), Qt::AlignRight | Qt::AlignVCenter,
+         (affixKey.phone ? QString() : AffixLines::HelpFor(affixKey, "an affix", "grades").full() + " · ") + "Summary: every affix and what it does", 13, s, Duo::Dim);
     for (size_t i = 0; i < party.mons.size() && i < 6; i++)
     {
         const Mon& m = party.mons[i];
@@ -1446,8 +1421,11 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
         // its affixes' names: prefixes blue, suffixes pink
         qreal ay = y + 76;
         QString pre, suf;
-        for (int id : m.prefixes) pre += (pre.isEmpty() ? "" : ", ") + affixName(m, id);
-        for (int id : m.suffixes) suf += (suf.isEmpty() ? "" : ", ") + affixName(m, id);
+        for (const AffixLines::Line& l : partyLines[i].of(m.record))
+        {
+            QString& names = l.prefix ? pre : suf;
+            names += (names.isEmpty() ? "" : ", ") + l.shown(affixKey.held).name;
+        }
         if (!pre.isEmpty()) { Text(p, c.r(x + 16, ay, 412, 22), Qt::AlignLeft | Qt::AlignVCenter, pre, 13, s, Duo::Blue); ay += 26; }
         if (!suf.isEmpty()) Text(p, c.r(x + 16, ay, 412, 22), Qt::AlignLeft | Qt::AlignVCenter, suf, 13, s, Duo::Pink);
     }
@@ -1457,3 +1435,5 @@ void AffixScreens::paintParty(QPainter& p, qreal winW, qreal winH)
 // the game's summary pages the card lacked: moves (details, reorder), the Trainer Memo, markings,
 // the party strip (shares this file's drawing helpers)
 #include "SummaryExtras.inl"
+// ... and its Affixes tab
+#include "SummaryAffixes.inl"
