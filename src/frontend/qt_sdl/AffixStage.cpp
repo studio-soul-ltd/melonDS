@@ -29,8 +29,8 @@ void AffixStage::frame(const Frame& f)
     }
     tick(f);
     last = f;
-    arrive(f);
-    goesOut(f);
+    if (!f.scene) arrive(f);
+    if (!f.scene) goesOut(f);
     for (const Act& a : f.acts)
         queue.push_back({a, clock, int(std::count_if(f.places.begin(), f.places.end(), [&](const Place& p) { return p.ours != a.ours; }))});
     if (up && f.fast && !up->first && up->since >= TabRead && (f.asked || !queue.empty())) up->since = std::max(up->since, BannerTime - TabAway);
@@ -41,6 +41,7 @@ void AffixStage::frame(const Frame& f)
 // The battle's clock and the banner's, one frame on.
 void AffixStage::tick(const Frame& f)
 {
+    if (f.scene) return;
     const double real = last.battle ? std::max(0.0, f.now - last.now) : 0, game = f.fast ? FrameTime : real;
     clock += game;
     if (up) up->since += up->first ? game : std::min(game, TabPace * real);
@@ -114,7 +115,7 @@ void AffixStage::comesOut(const Place& place, bool entering)
 
 void AffixStage::nextBanner()
 {
-    while (!up && !queue.empty())
+    while (!up && !last.scene && !queue.empty())
     {
         const Waiting next = queue.front();
         queue.pop_front();
@@ -165,7 +166,7 @@ AffixGlow::Moment AffixStage::at(int position) const
     AffixGlow::Moment m;
     m.now = last.now;
     const auto place = standing.find(position);
-    if (!last.battle || !last.on || place == standing.end()) return m;
+    if (!last.battle || !last.on || last.scene || place == standing.end()) return m;
     const auto k = known.find(place->second.mon);
     const auto mon = last.mons.find(place->second.mon);
     if (k == known.end() || k->second.waiting) return m;
@@ -188,7 +189,7 @@ AffixGlow::Moment AffixStage::at(int position) const
 
 std::optional<AffixStage::Banner> AffixStage::banner(double now) const
 {
-    if (!up) return std::nullopt;
+    if (!up || last.scene) return std::nullopt;
     Banner b = *up;
     b.since += std::max(0.0, now - last.now);
     if (b.since >= BannerTime) return std::nullopt;
@@ -198,7 +199,7 @@ std::optional<AffixStage::Banner> AffixStage::banner(double now) const
 // Too fast to read is too fast to hear: our sounds play at normal speed, and would pile up.
 int AffixStage::takeCry()
 {
-    if (!up || up->since < CryAt) return 0;
+    if (!up || last.scene || up->since < CryAt) return 0;
     const int due = std::exchange(cry, 0);
     return readable() ? due : 0;
 }

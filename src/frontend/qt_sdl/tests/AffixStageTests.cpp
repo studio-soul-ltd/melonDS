@@ -370,6 +370,29 @@ void SwitchedOnTheWay()
     Check(back.banner() && back.banner()->affix == Hooh && back.banner()->first, "... and the next one, not old yet, is a cut-in again");
 }
 
+// Another scene has the picture for a while (Mega Evolution's).
+void Scene()
+{
+    Battle b;
+    b.comeOut();
+    b.step(3);
+    b.act(0, Dialga, true);
+    b.step(0.5);
+    const double since = b.banner()->since;
+    b.f.scene = true;
+    b.act(6, Palkia, false);
+    b.step(0.8);
+    Check(!b.banner() && !b.stage.takeCry() && b.stage.at(2).tier == 0 && b.stage.at(2).affix == 0, "another scene: no banner, no cry, no aura, no entrance");
+    for (int k = 0; k < 5 * 60; k++) b.step();
+    b.f.scene = false;
+    b.step();
+    Check(b.banner() && b.banner()->affix == Dialga && std::fabs(b.banner()->since - since) < 0.05, "... over: the banner goes on where it was");
+    b.step(2);
+    b.step();
+    Check(b.banner() && b.banner()->affix == Palkia && b.banner()->first, "... then the one that acted meanwhile, its cut-in still");
+    Check(b.stage.at(2).affix == Dialga, "... and the aura is there");
+}
+
 void Off()
 {
     Battle b;
@@ -404,6 +427,7 @@ int main()
     OneAtATime();
     FastForward();
     SwitchedOnTheWay();
+    Scene();
     Off();
     std::printf("%d failed\n", failed);
     return failed;

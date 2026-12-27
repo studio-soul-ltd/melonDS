@@ -53,6 +53,7 @@ public:
         bool on = true;             // Settings, Video "Battle effects"
         bool named = false;         // the message naming a wild Pokemon is up ("... appeared!")
         bool asked = false;         // the player is asked what to do: who is on the field is out (a loaded state)
+        bool scene = false;         // another scene has the picture: nothing shows, and it all goes on afterwards
         std::map<int, Mon> mons;    // by ID; only those with a rarity
         std::vector<Place> places;
         std::vector<Sprite> sprites;
