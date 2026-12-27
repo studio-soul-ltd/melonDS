@@ -64,6 +64,7 @@
 #include "CrashGuard.h"
 #include "ReportPage.h"
 #include "ReportSender.h"
+#include "BoardsFeed.h"
 #include "IronEngine.h"
 #include <QFileInfo>
 #include <QDirIterator>
@@ -629,6 +630,8 @@ int main(int argc, char** argv)
 
     NetInit();
 
+    std::optional<BoardsFeed> boards;   // the gates' live lines (here: it outlives every game)
+
     createEmuInstance();
 
     {
@@ -662,6 +665,7 @@ int main(int argc, char** argv)
 #endif
         const QString ironBundle = dsfile.isEmpty() ? FirstStart::BundleDir() : QString();
         if (!ironBundle.isEmpty()) FirstStart::CopyBundle(emuDirectory, ironBundle);   // (before the engine loads its data)
+        boards.emplace(BoardsFeed::ForPlayers(emuDirectory));   // (after the bundle: its address comes with it)
         // battles on the engine (Settings → Game, default on; IRON_ENGINE_BATTLES=0 / 1 wins)
         IronEngine::UseSetting(IronEngineBattlesSetting());
         // where the pixel font is before a game runs: the bundle's copy, else beside a developer's ROM

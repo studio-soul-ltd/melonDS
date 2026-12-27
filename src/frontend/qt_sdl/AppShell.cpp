@@ -297,6 +297,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
+        if (inst) liveBoards.step(nds, QString::fromStdString(inst->romFile()));   // the gates' live lines (LiveBoards.h)
         if (const auto find = followerFinds.step(nds, rift.day()))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
@@ -881,6 +882,13 @@ void AppShell::applySetting(int tab, int row, int dir)
         stateVersion++;
         return;
     }
+    if (tab == 2 && row == SettingsPage::GameLiveBoardsRow)   // new lines on the gates' boards (BoardsFeed.h, LiveBoards.h read it)
+    {
+        cfg.SetBool("Duotone.LiveBoards", !cfg.GetBool("Duotone.LiveBoards"));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
     if (tab == 2 && row == SettingsPage::GameEngineRow)   // battles on the engine (developers only: IronEngine::DevSwitches)
     {
         const bool on = !cfg.GetBool("Duotone.EngineBattles");
@@ -1138,6 +1146,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["pocket_card"] = pocketCard.state();   // (PocketCard.h)
     o["run"] = runs.state();               // a dungeon run (RunLink.h)
     o["rift"] = rift.state();              // the day's Rift (RiftLink.h)
+    o["boards"] = liveBoards.state();      // the gates' live lines (LiveBoards.h)
     o["follower_finds"] = followerFinds.state();   // what the follower Pokemon finds (FollowerLink.h)
     o["run_card"] = runCard.state();       // its card and badge (RunCard.h)
     o["follower"] = follower.state();      // the follower Pokemon (FollowerCard.h)
