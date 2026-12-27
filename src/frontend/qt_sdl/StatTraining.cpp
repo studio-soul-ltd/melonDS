@@ -12,6 +12,7 @@
 #include <QPainterPath>
 
 #include "StatTraining.h"
+#include "AffixStats.h"
 #include "DsRam.h"
 #include "GameData.h"
 #include "MenuScreens.h"
@@ -56,7 +57,7 @@ bool DoublesEVs(int item, int stat) { return item == MachoBrace || item == Power
 u32 Rd32(const u8* p) { u32 v; memcpy(&v, p, 4); return v; }
 
 // A party Pokemon as the mini-games use it (the reader's DuoMon)
-StatTraining::Mon FromReader(const DuoMon& d)
+StatTraining::Mon FromReader(const DuoMon& d, bool affixesOn)
 {
     StatTraining::Mon m;
     m.pid = d.pid;
@@ -65,6 +66,8 @@ StatTraining::Mon FromReader(const DuoMon& d)
     m.nature = d.nature;
     m.item = d.item;
     for (int i = 0; i < 6; i++) { m.evs[i] = d.evs[i]; m.ivs[i] = d.ivs[i]; m.stats[i] = d.stats[i]; }
+    const auto shown = AffixStats::Of(d, affixesOn).shown;
+    std::copy(shown.begin(), shown.end(), m.shown);
     if (d.nicknamed) m.nickname = GameData::Name(d.nickname, 12);
     return m;
 }
@@ -95,7 +98,7 @@ void StatTraining::open(NDS* nds, const InPlay& inPlay)
     party.clear();
     DuoMon d;
     for (size_t at = 0; at < records.size(); at += PartyEntry)
-        if (GameData::Decode(&records[at], d) && d.species) party.push_back(FromReader(d));
+        if (GameData::Decode(&records[at], d) && d.species) party.push_back(FromReader(d, inPlay.affixesOn));
     phase = PickMon;
     if (monCursor >= (int)party.size()) monCursor = 0;
 }
@@ -105,11 +108,12 @@ void StatTraining::open(NDS* nds, const InPlay& inPlay)
 // marker, Guard always leaves 0.3 s to react, Sprint asks for 8 presses a second at most.
 void StatTraining::tune()
 {
-    diff = 0; statValue = 0; itemHarder = false;
+    diff = 0; statValue = shownValue = 0; itemHarder = false;
     if (monCursor < (int)party.size())
     {
         const Mon& m = party[monCursor];
         statValue = m.stats[stat];
+        shownValue = m.shown[stat];
         // about 0 at level 5, about 0.5 for a strong stat at level 50, 1 near the top at 100
         float lo = stat == 0 ? 30 : 20, span = stat == 0 ? 330 : 280;
         float s = std::max(0.f, std::min(1.f, (statValue - lo) / span));
@@ -168,7 +172,7 @@ QJsonObject StatTraining::controlState() const
                        {"power_speed", powerSpeed}, {"guard_window", std::max(guardMin, guardStart - round * 2)},
                        {"focus_len", 3 + focusExtra + round}, {"calm_first", CalmFirst}, {"calm_gap", calmGap}, {"calm_tol", calmTol},
                        {"sprint_target", sprintTarget}, {"pct", pct}, {"gained", gained}, {"note", QString::fromStdString(resultNote)},
-                       {"difficulty", diff}, {"party", mons}};
+                       {"difficulty", diff}, {"stat_shown", shownValue}, {"party", mons}};
 }
 
 // One frame of the current game. pressed / held: DS button bits (1 = pressed).
@@ -677,7 +681,7 @@ void StatTraining::paint(QPainter& p, int w, int h)
         static const QColor levelColors[4] = {QColor(120, 230, 120), QColor(240, 240, 250),
                                               QColor(255, 180, 90), QColor(255, 110, 100)};
         int lv = std::min(3, int(diff * 4));
-        QString why = QString("%1 %2").arg(StatNames[stat]).arg(statValue);
+        QString why = QString("%1 %2").arg(StatNames[stat]).arg(shownValue);
         if (itemHarder) why += ", held item";
         PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(9), int(unit * 0.7)));
         p.setFont(font);

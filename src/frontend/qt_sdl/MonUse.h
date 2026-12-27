@@ -32,6 +32,7 @@ public:
         melonDS::u32 gameData, trainerCard;          // their addresses
         int item;
         int levelCap;                                // as the game says it (GameData::LevelCapNow's gameCap)
+        bool affixesOn;                              // this save has affixes (the new-game setting)
         const std::vector<DuoMon>& mons;             // the party, decoded
         const std::vector<melonDS::u8>& records;     // ... and its records as they are in RAM (220 bytes each)
     };

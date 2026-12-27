@@ -51,6 +51,7 @@ public:
     bool key(int qtKey, const QString& typed) override;
     bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;   // its queued presses (never takes)
+    melonDS::u32 keepsButtons() const override;
     // A when a message waits, unless the battle's taps come first (its closing, its messages)
     bool tapAnywhere() override;
 

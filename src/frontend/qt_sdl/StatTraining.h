@@ -28,9 +28,9 @@ namespace melonDS { class NDS; }
 class StatTraining
 {
 public:
-    // The party the game plays with: its field's player state, and the game's own stamp of the whole
-    // party (CoopSession::partyStamp).
-    struct InPlay { melonDS::u32 playerState = 0, stamp = 0; };
+    // The party the game plays with: its field's player state, the game's own stamp of the whole party
+    // (CoopSession::partyStamp), and whether affixes count in this game.
+    struct InPlay { melonDS::u32 playerState = 0, stamp = 0; bool affixesOn = true; };
 
     bool active() const { return phase != Off; }
     // tests only: see StatTraining.cpp
@@ -59,6 +59,7 @@ public:
         melonDS::u32 pid = 0;
         int species = 0, level = 0, nature = 0, item = 0;
         int evs[6] = {}, ivs[6] = {}, stats[6] = {};   // HP, Atk, Def, Spe, SpA, SpD
+        int shown[6] = {};                             // the stats as the battle has them, the affixes in
         QString nickname;                              // empty: not nicknamed
     };
 
@@ -115,7 +116,7 @@ private:
     int pct = 0, toGive = 0, gained = 0;
     // difficulty: 0 (a low stat) .. 1 (a very high stat and a Power item / Macho Brace)
     float diff = 0;
-    int statValue = 0;
+    int statValue = 0, shownValue = 0;   // what sets the difficulty (an affix never makes it harder); what it says
     bool itemHarder = false;
     float windAccel = 0, windMax = 0, zoneStart = 0, zoneEnd = 0;   // Endurance
     float powerSpeed = 1, powerTol = 0.22f;                          // Power Strike
