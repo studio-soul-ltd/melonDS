@@ -26,20 +26,24 @@
 class FollowerLink
 {
 public:
-    // A find the player has just reached that is run loot now (as RunLink::Loot).
-    struct Held
+    // A find the player has just reached.
+    struct Find
     {
         melonDS::u16 item;
         melonDS::u8 count;
+        melonDS::u8 outcome;    // FindOutcome (IRONFIND.json): OutcomeHeld = run loot now, as RunLink::Loot
+        QString note() const;   // what to say of one that isn't run loot
+        // Whether the note stands under the Pokemon's name. Not a full Bag's: it would read as the Pokemon's own words.
+        bool named() const { return outcome != IronMailbox::Find::OutcomeFull; }
     };
     // `today`: days since 1970-01-01, 0 = not known.
-    std::optional<Held> step(melonDS::NDS* nds, melonDS::u32 today);
+    std::optional<Find> step(melonDS::NDS* nds, melonDS::u32 today);
     // Developer builds (control port follower_find): it runs off now, to a find if there is one, and the player is there
     // at once. `only` = it only runs off: the rest is for the game's own movement.
     void comeNow(bool only) { now = only ? Now::RunsOff : Now::Collected; }
 
     // control port: state.follower_finds {found, today, dungeon, run, out, wanted, slot, pending, reached, outcome, last {item, count, state},
-    // walked_outside, walked_dungeon (seconds), outings, day, day_find, finds_run, run_finds}
+    // walked_outside, walked_dungeon, since_gesture (seconds), gesture (one is due), outings, day, day_find, finds_run, run_finds}
     QJsonObject state() const;
 
 private:

@@ -163,6 +163,7 @@ public:
     // controller, its button (any thread; for a screen: AppShellHost::controlHint). From what is
     // ready here, no settings and no SDL: cheap enough for a paint
     KeyBindings::Hint controlHint(int action);
+    bool playsWithPad() { return padInUse && padFacts().there; }   // now: the last press was a connected controller's
     melonDS::u32 controlHintTicks() const { return hintTicks; }   // moves when an answer may have changed
     int takePadCapture();   // the code caught, once; KeyBindings::None: nothing yet
     void inputRumbleStart(melonDS::u32 len_ms);

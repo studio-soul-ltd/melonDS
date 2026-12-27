@@ -45,7 +45,9 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "EmuInstance.h"
 #include "EmuThread.h"
 #include "IRONRUNS_reader.h"   // (run_find's LootKind)
+#include "TextAudit.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
@@ -145,7 +147,7 @@ public:
 class AuditDevice : public QPaintDevice
 {
 public:
-    AuditDevice(int w, int h) : w(w), h(h) {}
+    AuditDevice(int w, int h, qreal dpr) : w(w), h(h), dpr(dpr) {}
     mutable AuditEngine engine;
     QPaintEngine* paintEngine() const override { return &engine; }
 protected:
@@ -160,13 +162,15 @@ protected:
         case PdmNumColors: return 0;
         case PdmDepth: return 32;
         case PdmDpiX: case PdmDpiY: case PdmPhysicalDpiX: case PdmPhysicalDpiY: return 96;
-        case PdmDevicePixelRatio: return 1;
-        case PdmDevicePixelRatioScaled: return int(devicePixelRatioFScale());
+        case PdmDevicePixelRatio: return int(dpr);
+        case PdmDevicePixelRatioScaled: return int(dpr * devicePixelRatioFScale());
+        case PdmDevicePixelRatioF_EncodedA: case PdmDevicePixelRatioF_EncodedB: return encodeMetricF(m, dpr);
         default: return QPaintDevice::metric(m);
         }
     }
 private:
     int w, h;
+    qreal dpr;
 };
 
 }
@@ -1887,6 +1891,18 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.openingAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "ui_look")   // the new look (UiLook.h): {"on": ["xmenu", "bag:phone"]} which screens have it, for this run; how it is
+        {
+            QString wrong;
+            if (c.contains("on"))
+            {
+                QStringList on;
+                for (const QJsonValue& v : c["on"].toArray()) on << v.toString();
+                wrong = c["on"].isArray() ? UiLook::Switch(on) : "\"on\" is a list of screens";
+                inst->appShell.repaint();
+            }
+            req->reply.set_value(wrong.isEmpty() ? answer({{"look", UiLook::State()}}) : failure(wrong));
+        }
         else if (cmd == "menu_act")   // our menu screens (MenuScreens.h): {"act": "choose" | "duotone" | "focus" | "close" | "enable", ...}
         {
             const QString err = inst->appShell.menuAct(c);
@@ -1909,17 +1925,22 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const bool ok = PanelStyle::TypeSheet(size).save(path);
             req->reply.set_value(ok ? answer({{"path", path}}) : failure("couldn't write " + path));
         }
-        else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size;
-                                      // viewers: true = as a video paints them (AppAudience: what is left out)
+        else if (cmd == "ui_audit")   // tests: every text the overlays draw at w x h (window units): rect + pixel size; the new look's targets;
+                                      // viewers: true = as a video paints them (AppAudience: what is left out);
+                                      // dpr: the screen's pixels per window unit (the new look's scale depends on it)
         {
             const int w = c["w"].toInt(869), h = c["h"].toInt(400);
-            AuditDevice dev(w, h);
+            AuditDevice dev(w, h, std::clamp(c["dpr"].toDouble(1.0), 0.5, 4.0));
+            QJsonArray targets;
+            bool bare = false;
             {
                 QPainter p(&dev);
+                TextAudit pictured(dev.engine.texts, targets);   // (the new look's letters)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);
+                bare = pictured.missedTargets();
             }
             const QRectF safe = TouchControls::ContentArea(w, h);
-            req->reply.set_value(answer({{"texts", dev.engine.texts},
+            req->reply.set_value(answer({{"texts", dev.engine.texts}, {"targets", targets}, {"no_targets", bare},   // (a page of the new look that is tapped, and lists nothing)
                                          {"safe", QJsonArray{safe.x(), safe.y(), safe.width(), safe.height()}},
                                          {"min_px", MenuStyle::PhoneTextMin()}}));
         }
