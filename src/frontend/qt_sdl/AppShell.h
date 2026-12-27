@@ -68,6 +68,7 @@
 #include "RoundMenu.h"
 #include "SettingsPage.h"
 #include "KeyBindingsPage.h"
+#include "UiKeySheet.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
@@ -312,6 +313,7 @@ private:
     SettingsPage settingsPage{*this};   // the Settings page (SettingsPage.h; its Credits page inside; an App screen in the list)
     bool keyBindingsLinked = false;
     KeyBindingsPage keyBindings{*this};   // Settings, Controls, "Keys and buttons" (KeyBindingsPage.h)
+    UiKeySheet keys{*this};              // the new look's keyboard that slides up (UiKeySheet.h)
     EmuInstance* inst = nullptr;
     void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
     // the dev rooms (src/events/dev_room.py ROOMS, src/code/coop/devroom.cpp DevZones): in one of
@@ -666,6 +668,7 @@ private:
     MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
     KeyBindings::Hint controlHint(int action) const override;
+    UiKeySheet& keySheet() override { return keys; }
     PadPictures pads;
     const PadPictures& padPictures() override { pads.find(romDataDir); return pads; }
     bool overField() const override;
@@ -746,6 +749,7 @@ private:
         &moves.offer,         // 26b a move offer's card (a cover while up; the first Skip's hint)
         &moves.page,          // 26c the Moves page (a cover while up: over our party screen and the summary card)
         &keyBindings,         // 26d the Keys and buttons page (a cover while up: over Options or the Settings page)
+        &keys,                // 26e the keyboard that slides up over whichever page asked for it (takes every tap while up)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
     };

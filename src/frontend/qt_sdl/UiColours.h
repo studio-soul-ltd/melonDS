@@ -22,6 +22,8 @@ constexpr UiInk White = {0xFFF8F8F8, 0xFF303030}, Dim = {0xFF9A9A9A, 0xFF202020}
 constexpr UiInk Heading = {0xFF9A98C0, 0xFF101020};          // a section's capitals
 constexpr UiInk OnPick = {0xFFD8E0F0, 0xFF203048};           // a second line on a picked row
 constexpr UiInk OnMap = {0xFFF8F8F8, 0xFF181818};            // straight on the map
+// on the keyboard's keys: a sign, a word, one that can't be used
+constexpr UiInk KeyLetter = {0xFFF3F3F3, 0xFF797979}, KeyWord = {0xFFCBEBE3, 0xFF182838}, KeyDead = {0xFF486070, 0xFF182838};
 // on paper and in the message box
 constexpr UiInk Ink = {0xFF383838, 0xFFC8C8C8}, Soft = {0xFF595151, 0xFFA2A2AA}, Name = {0xFF0000D3, 0xFF7192FB}, Red = {0xFFE02010, 0xFFF8A8A0},
                 Green = {0xFF108020, 0xFFA0D8A0};
@@ -61,6 +63,16 @@ constexpr QRgb Band = 0xFF828A92, BandLight = 0xFFAEB6BE, BandLines[2] = {0xFFA2
 constexpr QRgb Box = 0xFFFBFBFB, BoxShadow = 0xFF515151;
 // The scroll bar's groove and its handle
 constexpr QRgb Groove = 0xFF414141, GrooveIn = 0xFF202020, HandleEdge = 0xFF797979, HandleSoft = 0xFFBABABA, Handle = 0xFFE3E3E3;
+
+// The keyboard that slides up, as the game's naming screen: behind it, its lines; a key's edge from top to
+// foot, its corners, the face
+constexpr QRgb KeysBehind = 0xFF081828, KeysTop = 0xFFCBFBFB, KeysBand = 0xFF41798A;
+struct KeyTones { QRgb top, middle, foot, corner, dot, face; };
+constexpr KeyTones KeySea = {0xFF20B29A, 0xFF189282, 0xFF186961, 0xFF184949, 0xFF385161, 0xFF182838},    // a sign's
+                   KeyPale = {0xFFAACBCB, 0xFF8AA2AA, 0xFF71929A, 0xFF415969, 0xFF415969, 0xFF182838},   // a word's
+                   KeyLit = {0xFFF3F3F3, 0xFFDBDBDB, 0xFFBABABA, 0xFF797979, 0xFF8A92A2, 0xFF616979},    // Shift, on
+                   KeyNate = {0xFFA8D8FF, 0xFF7AB8F8, 0xFF3A8CFF, 0xFF1C4F9C, 0xFF3A78C8, 0xFF1C5AA8},   // picked
+                   KeyRosa = {0xFFFFB8C8, 0xFFFF8AA4, 0xFFFF4A6E, 0xFF9C2440, 0xFFD05070, 0xFFB02848};
 
 // A bar's frame and empty part; its light and dark row
 struct Bar { QRgb frame, empty, light, dark; };
