@@ -144,6 +144,37 @@ void pictures()
     check(drawn == 2, "a fade uses the kept picture");
 }
 
+// Paints ask while games load: nothing while none can be used; then, though the newest still can't be,
+// the one set of the game that can, whoever asks. (Once whole it is so for good: this is the first read)
+void threads(const QString& rom)
+{
+    std::atomic<bool> stop{false};
+    std::atomic<const RomArt*> first{nullptr};
+    std::atomic<int> answers{0}, others{0};
+    std::vector<std::thread> paints;
+    for (int i = 0; i < 3; i++)
+        paints.emplace_back([&]() {
+            while (!stop)
+                if (const RomArt* art = UiLook::For(UiLook::Screen::XMenu, false))
+                {
+                    const RomArt* none = nullptr;
+                    if (!first.compare_exchange_strong(none, art) && none != art) others++;
+                    if (!art->whole()) others++;
+                    answers++;
+                }
+        });
+    for (int i = 0; i < 20; i++) UiLook::SetGame(QString("/no/such%1.nds").arg(i % 3));
+    check(answers == 0, "no game that can be used: every thread gets today's look");
+    UiLook::SetGame(rom);
+    for (int i = 0; i < 3; i++) UiLook::SetGame(QString("/no/such%1.nds").arg(i));
+    const RomArt* art = UiLook::For(UiLook::Screen::XMenu, false);
+    while (art && answers < 100) std::this_thread::yield();
+    stop = true;
+    for (std::thread& t : paints) t.join();
+    check(art && art == first && others == 0, "a good game, then bad ones in other windows: one set, the same for every thread");
+    check(UiLook::State()["rom"].toString() == rom, "... and the state says whose");
+}
+
 void theSwitch()
 {
     UiLook::SetGame("/no/such.nds");
@@ -161,13 +192,16 @@ void theSwitch()
     check(UiLook::State()["reads"].toInt() == 2, "... but when a game is loaded");
     if (qEnvironmentVariableIsSet("DUO_ROM"))
     {
-        UiLook::SetGame(qEnvironmentVariable("DUO_ROM"));
+        const QString rom = qEnvironmentVariable("DUO_ROM");
+        threads(rom);
         const RomArt* art = UiLook::For(UiLook::Screen::XMenu, false);
+        const int reads = UiLook::State()["reads"].toInt();
         check(art && UiLook::For(UiLook::Screen::Bag, true) == art, "the ROM: one set of parts for every screen that is on");
-        UiLook::SetGame(qEnvironmentVariable("DUO_ROM"));
-        check(UiLook::For(UiLook::Screen::XMenu, false) == art && UiLook::State()["reads"].toInt() == 3, "loaded again: the same parts, not read again");
-        UiLook::SetGame("/no/such.nds");
-        check(UiLook::For(UiLook::Screen::XMenu, false) == art && UiLook::State()["reads"].toInt() == 3, "another window loads a bad file: the same parts still");
+        for (const QString& next : {rom, QString("/no/such.nds")})
+        {
+            UiLook::SetGame(next);
+            check(UiLook::For(UiLook::Screen::XMenu, false) == art && UiLook::State()["reads"].toInt() == reads, "another game loaded: the same parts, not read again");
+        }
     }
     else printf("no DUO_ROM: the parts of a real ROM aren't tested\n");
     for (const QStringList& wrong : {QStringList{"xmenu", "bga"}, QStringList{""}, QStringList{"xmenu:tablet"}})
@@ -175,23 +209,6 @@ void theSwitch()
     check(UiLook::Switch({" xmenu", "bag", "-xmenu"}).isEmpty() && UiLook::State()["on"].toArray() == QJsonArray{"bag"}, "-: today's look for one screen");
     UiLook::Switch({});
     check(!UiLook::For(UiLook::Screen::XMenu, false), "off again");
-}
-
-// Paints ask while other windows load games: every answer is null or the one set
-void threads()
-{
-    const QString rom = qEnvironmentVariable("DUO_ROM", "/no/such.nds");
-    UiLook::Switch({"xmenu"});
-    std::atomic<bool> stop{false};
-    std::atomic<int> notWhole{0};
-    std::vector<std::thread> paints;
-    for (int i = 0; i < 3; i++)
-        paints.emplace_back([&]() { while (!stop) if (const RomArt* art = UiLook::For(UiLook::Screen::XMenu, false)) notWhole += !art->whole(); });
-    for (int i = 0; i < 200; i++) UiLook::SetGame(i % 2 ? rom : QString("/no/such.nds"));
-    stop = true;
-    for (std::thread& t : paints) t.join();
-    check(notWhole == 0, "asked by three threads while games load");
-    UiLook::Switch({});
 }
 
 void audit()
@@ -232,7 +249,6 @@ int main(int argc, char** argv)
     scales();
     pictures();
     theSwitch();
-    threads();
     audit();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

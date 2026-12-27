@@ -151,7 +151,7 @@ void Draw(QPainter& p, const QRectF& bounds, const std::vector<qreal>& key, cons
     Pictures& pp = Here;
     const QTransform dev = p.deviceTransform();   // (logical -> device pixels, the pixel ratio included)
     const QPaintDevice* device = p.device();
-    if (!device || dev.type() > QTransform::TxScale || p.compositionMode() != QPainter::CompositionMode_SourceOver 
+    if (!device || dev.type() > QTransform::TxScale || p.compositionMode() != QPainter::CompositionMode_SourceOver
         || (p.opacity() < 1 && keep != Keep::AtOnce))
     {
         pp.counts.direct++;

@@ -24,8 +24,9 @@
     Kept per painting thread (the emulator thread paints a window, the recorder its video,
     Android's GUI thread its window; a co-op pair is two emulator threads), at most MaxKept
     pictures and MaxBytes per thread, the least recently used going first (so what changes at every
-    paint pushes out its own older pictures, not those drawn beside it each time); Expire drops those not
-    used for a while (a menu closed: its pictures go).
+    paint pushes out its own older pictures, not those drawn beside it each time, as long as all of one
+    paint's fit: PixelCanvas::MostCovered); Expire drops those not used for a while (a menu closed:
+    its pictures go).
 
     Check mode (IRON_MENU_PICTURES_CHECK=1, or SetCheck; the unit tests:
     tests/MenuPicturesTests.cpp): every copy is also drawn again directly into a fresh picture and
