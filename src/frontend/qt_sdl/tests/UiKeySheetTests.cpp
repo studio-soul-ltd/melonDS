@@ -96,7 +96,7 @@ struct Typing
         shell.sheet = &sheet;
         shell.time.setRecording(true);   // (the clock goes by frames: this test's)
     }
-    void open(UiKeySheet::Letters letters, bool ok = true, std::function<bool(QChar)> may = nullptr, int most = 0, const QString& label = QString())
+    void open(UiKeySheet::Letters letters, bool ok = true, std::function<bool(QChar)> may = nullptr, int most = 0, const QString& label = QString(), int low = PixelCanvas::High)
     {
         UiKeySheet::Field f;
         f.text = [this] { asked++; return text; };
@@ -107,6 +107,7 @@ struct Typing
         f.letters = letters;
         f.most = most;
         f.label = label;
+        f.low = low;
         sheet.open(art, [this] { asked++; return there; }, f);
         frames(30);
         paint();
@@ -483,6 +484,33 @@ void sizes()
     check(last < 20, "to the very end, not a strip that stays: " + std::to_string(last));
     g_below = 0;
 }
+
+// Over a page of fewer rows the sheet is as large as that page, on a phone; without one, or on a computer, as ever
+void overLowPages()
+{
+    for (const QSize& s : {QSize(780, 360), QSize(869, 400), QSize(960, 360), QSize(1920, 1080), QSize(800, 600)})
+        for (const bool phone : {true, false})
+        {
+            g_phone = phone;
+            const std::string what = std::to_string(s.width()) + " x " + std::to_string(s.height()) + (phone ? ", a phone: " : ", a computer: ");
+            Typing t, plain;
+            t.window = plain.window = s;
+            t.open(UiKeySheet::Letters::Name, true, nullptr, 0, "Name:", UiPage::Low);
+            plain.open(UiKeySheet::Letters::Name, true, nullptr, 0, "Name:");
+            QImage img(s, QImage::Format_ARGB32_Premultiplied);
+            QPainter p(&img);
+            const auto keyOf = [&](const QRectF& room, int low) { return 184 * UiPage(p, room, t.art, false, low).unit(); };   // (a key and its gap)
+            const QRectF window(QPointF(0, 0), s);
+            const auto is = [](qreal a, qreal b) { return std::abs(a - b) < 0.01; };
+            const qreal key = t.at("Q").width(), was = plain.at("Q").width();
+            check(is(was, keyOf(window, PixelCanvas::High)), what + "no `low`: as large as ever");
+            check(is(key, phone ? keyOf(TouchControls::ContentArea(s.width(), s.height()), UiPage::Low) : was), what + "as large as the page below");
+            check(phone || t.paint() == plain.paint(), what + "not one pixel else");
+            check(!phone || s.width() * 9 <= s.height() * 16 || key > was * 1.05, what + "larger on a wide one");
+            check(t.at("OK").bottom() <= s.height() && t.paint().pixel(s.width() / 2, s.height() - 1), what + "all of it in the window, down to its foot");
+        }
+    g_phone = true;
+}
 }
 
 int main(int argc, char** argv)
@@ -496,6 +524,7 @@ int main(int argc, char** argv)
     closedInside();
     fields();
     sizes();
+    overLowPages();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES") && qEnvironmentVariableIsSet("DUO_ROM"))   // to look at
     {
         Typing t;

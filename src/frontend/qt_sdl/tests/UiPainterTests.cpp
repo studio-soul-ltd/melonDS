@@ -414,6 +414,9 @@ void lowPages()
         UiPage page(p, QRectF(QPointF(0, 0), window), noRom(), false, t, true, UiPage::Low);
         const std::string what = std::to_string(window.width()) + " x " + std::to_string(window.height()) + ": ";
         const int high = page.high();
+        const UiPage picture(p, QRectF(QPointF(0, 0), window), noRom(), false, UiPage::Low), plain(p, QRectF(QPointF(0, 0), window), noRom(), false);
+        check(picture.high() == high && picture.unit() == page.unit(), what + "a picture nobody taps is laid out the same");
+        check(plain.high() == PixelCanvas::High && !plain.onPhone(), what + "... and as ever without a `low`");
         check(wide ? high == (window.width() == 2340 ? 886 : 840) : high == PixelCanvas::High, what + std::to_string(high) + " rows");
         const qreal finger = page.finger() * page.unit(), was = UiTargets::Least * window.height() / qreal(PixelCanvas::High);
         check(wide ? finger >= was && finger < was * 1.02 : page.finger() == UiTargets::Least, what + "a finger is as large on the glass: " + std::to_string(page.finger()));

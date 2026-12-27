@@ -93,7 +93,7 @@ public:
     UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets& targets, bool keep, int low = PixelCanvas::High)
         : UiPage(p, room, art, rosa, keep ? &targets : nullptr, true, low) {}
     // A picture nobody taps
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa) : UiPage(p, room, art, rosa, nullptr, false, PixelCanvas::High) {}
+    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, int low = PixelCanvas::High) : UiPage(p, room, art, rosa, nullptr, false, low) {}
     ~UiPage();   // (the tests' ui_audit hears of the targets)
     UiPage(const UiPage&) = delete;
     UiPage& operator=(const UiPage&) = delete;
