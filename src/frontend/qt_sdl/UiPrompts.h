@@ -42,6 +42,8 @@ public:
 
     UiPrompts(const std::function<KeyBindings::Hint(int action)>& hint, const std::vector<UiPrompt>& prompts);
 
+    // Nothing is bound, or nothing to press on a phone. A key the font can't write is left out only when drawn: a
+    // screen that makes room for the prompts asks width()
     bool empty() const { return shown.empty(); }
     QString key() const;              // for the piece's PictureKey: all that is shown
     int width(const UiPainter& ui, bool onMap = false) const;   // what all of them take, grid pixels
