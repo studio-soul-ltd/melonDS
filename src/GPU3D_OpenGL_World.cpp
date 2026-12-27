@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -45,7 +46,21 @@ void Bind(int unit, GLuint tex)
 }
 
 // the scene's texture units, in the order of kWorldPrelude's samplers
-enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, Units };
+enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, UnitViews, Units };
+// where the pieces' uniform block is bound (0: the renderers' uConfig)
+constexpr GLuint PiecesBinding = 1;
+constexpr size_t PiecesSize = (WorldLook::MaxPieces * 2 + WorldLook::MaxLines * 4) * 4 * sizeof(float);     // (uPieces: the shader's two lists are as long)
+
+// kWorldPrelude with the lengths of its lists, which are WorldLook's.
+std::string WorldPrelude()
+{
+    std::string all = kWorldPrelude, lengths;
+    for (const auto& [name, length] : {std::pair {"VALUES", WorldLook::MaxValues}, {"LIGHTS", WorldLook::MaxLights * WorldLook::LightSize},
+                                       {"LAMPS", WorldLook::MaxLamps * WorldLook::LampSize}, {"VIEWS", WorldLook::MaxViews},
+                                       {"PIECES", WorldLook::MaxPieces * 2}, {"LINES", WorldLook::MaxLines * 4}})
+        lengths += std::string("#define DUO_") + name + " " + std::to_string(length) + "\n";
+    return all.insert(all.find('\n') + 1, lengths);     // (#version comes first)
+}
 }
 
 void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
@@ -90,7 +105,9 @@ GLWorldPass::~GLWorldPass()
 {
     DeletePrograms();
     glDeleteTextures(1, &SceneTex);
+    glDeleteTextures(1, &ViewsTex);
     glDeleteFramebuffers(1, &SceneFB);
+    glDeleteBuffers(1, &PiecesUBO);
     glDeleteTextures(GlowSizes * 2, &GlowTex[0][0]);
     glDeleteFramebuffers(GlowSizes * 2, &GlowFB[0][0]);
 #ifndef MELONDS_GLES
@@ -155,13 +172,28 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex2"), UnitGlow + 2);
     glUniform1i(glGetUniformLocation(id, "DuoSunTex"), UnitSun);
     glUniform1i(glGetUniformLocation(id, "DuoPeopleTex"), UnitPeople);
+    glUniform1i(glGetUniformLocation(id, "DuoViewsTex"), UnitViews);
     p.Sun = glGetUniformLocation(id, "duo_sun");
     p.SunSheet = glGetUniformLocation(id, "duo_sun_sheet");
     p.SunFall = glGetUniformLocation(id, "duo_sun_fall");
     p.Values = glGetUniformLocation(id, "duo_values");
     p.Lights = glGetUniformLocation(id, "duo_lights");
     p.LightCount = glGetUniformLocation(id, "duo_light_count");
+    p.Lamps = glGetUniformLocation(id, "duo_lamps");
+    p.LampCount = glGetUniformLocation(id, "duo_lamp_count");
     p.PeopleMap = glGetUniformLocation(id, "duo_people_map");
+    p.Views = glGetUniformLocation(id, "duo_views");
+    if (!PiecesUBO)
+    {
+        glGenBuffers(1, &PiecesUBO);
+        glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
+        glBufferData(GL_UNIFORM_BUFFER, PiecesSize, nullptr, GL_DYNAMIC_DRAW);
+        glBindBufferBase(GL_UNIFORM_BUFFER, PiecesBinding, PiecesUBO);      // (the glow's program has the block too, and is drawn first)
+    }
+    const GLuint pieces = glGetUniformBlockIndex(id, "uPieces");
+    if (pieces != GL_INVALID_INDEX) glUniformBlockBinding(id, pieces, PiecesBinding);
+    p.PieceCount = glGetUniformLocation(id, "duo_piece_count");
+    p.LineCount = glGetUniformLocation(id, "duo_line_count");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -183,8 +215,8 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
         Dirty = false;
         DeletePrograms();
         Built = !Source.empty()
-            && Build(WorldProgram, "WorldPass", std::string(kWorldPrelude) + Source + kWorldFS)
-            && Build(GlowProgram, "WorldGlow", std::string(kWorldPrelude) + Source + kWorldGlowFS)
+            && Build(WorldProgram, "WorldPass", WorldPrelude() + Source + kWorldFS)
+            && Build(GlowProgram, "WorldGlow", WorldPrelude() + Source + kWorldGlowFS)
             && Build(BlurProgram, "WorldBlur", kWorldBlurFS);
         Error = Built || Source.empty() ? "" : "the world shader doesn't compile (melonDS's log has the compiler's message)";
     }
@@ -199,7 +231,7 @@ void GLWorldPass::Begin(const GPU& gpu)
     const CpuClock clock(Timing ? &Cpu : nullptr);
     SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
     Textures.Set(gpu);
-    RoomUp = !SunUp && Look.Shadows.NumWindows > 0 && !gpu.GPU3D.IronSent.empty() && PeopleMap.Ready();
+    RoomUp = !SunUp && Look.Shadows.Any() && !gpu.GPU3D.IronSent.empty() && PeopleMap.Ready();
     const bool asked = SunUp || RoomUp || Look.Standing;
     if (asked && !(CastersKnow && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
     CastersKnow = asked;
@@ -290,6 +322,22 @@ void GLWorldPass::MakeGlowTargets()
         }
 }
 
+// The views the look has, in the texture (each is there for as long as the player is in the room).
+void GLWorldPass::HoldViews()
+{
+    constexpr int W = WorldLook::View::Width, H = WorldLook::View::Height;
+    for (int i = 0; i < WorldLook::MaxViews; i++)
+    {
+        if (Look.Views[i] == Held[i]) continue;
+        Held[i] = Look.Views[i];
+        if (!Held[i] || Held[i]->Picture.size() != size_t(W) * H * 8) continue;
+        if (!ViewsTex) ScreenTexture(ViewsTex, W * WorldLook::MaxViews, H * 2, GL_LINEAR);  // (2048 is the most OpenGL ES 3 promises)
+        glBindTexture(GL_TEXTURE_2D, ViewsTex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, W * i, 0, W, H * 2, GL_RGBA, GL_UNSIGNED_BYTE, Held[i]->Picture.data());
+    }
+}
+
 void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, int height) const
 {
     const ScenePlaces view(scene);
@@ -300,6 +348,22 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     if (Look.NumValues > 0) glUniform4fv(p.Values, Look.NumValues, &Look.Values[0][0]);
     if (Look.NumLights > 0) glUniform4fv(p.Lights, Look.NumLights * WorldLook::LightSize, &Look.Lights[0][0][0]);
     glUniform1i(p.LightCount, Look.NumLights);
+    if (Look.NumLamps > 0) glUniform4fv(p.Lamps, Look.NumLamps * WorldLook::LampSize, &Look.Lamps[0][0][0]);
+    glUniform1i(p.LampCount, Look.NumLamps);
+    float views[WorldLook::MaxViews * 4][4] {};     // the eye and the first scale; right, the other; up, near; back, far
+    for (int i = 0; i < WorldLook::MaxViews; i++)
+    {
+        if (!Held[i]) continue;
+        const WorldLook::View& v = *Held[i];
+        const float* rows[] = {v.Eye, v.Axes[0], v.Axes[1], v.Axes[2]};
+        const float last[] = {v.Scale[0], v.Scale[1], v.Range[0], v.Range[1]};
+        for (int r = 0; r < 4; r++)
+        {
+            std::copy(rows[r], rows[r] + 3, views[i * 4 + r]);
+            views[i * 4 + r][3] = last[r];
+        }
+    }
+    glUniform4fv(p.Views, WorldLook::MaxViews * 4, &views[0][0]);
     glUniform3f(p.PeopleMap, PeopleMap.West(), PeopleMap.North(), RoomUp ? GLPeopleShadows::Size : 0);
     glUniform2f(p.Resolution, float(width), float(height));
     glUniform1f(p.Aspect, view.Aspect());
@@ -313,6 +377,74 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniform1f(p.Sun, SunUp ? Look.Sun : 0.0f);
     glUniform3f(p.SunSheet, SunMap.Where().X, SunMap.Where().Z, SunMap.Where().Size);
     glUniform2f(p.SunFall, Look.SunFall[0], Look.SunFall[1]);
+}
+
+// The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place, its
+// distance and how high a world unit is there; the colour (6 bits each) in one number, how much there is of it (and 2,
+// for one outside), what it is, how it lies. The wind's lines in four: the head as a piece's place; the tail, with the
+// colour in place of the height; the way it waves on the picture (heights of it), by which sine; how much there is of it
+// (and 2, when what is past its room's end is seen there), how thick it is, from where on it is outside, and until where.
+void GLWorldPass::UsePieces(const Program& p, const ScenePlaces& view) const
+{
+    float pieces[WorldLook::MaxPieces * 2][4] {};
+    const auto shown = [&](const float* world, float* to) {
+        const float x = world[0] - view.Eye.x, y = world[1] - view.Eye.y, z = world[2] - view.Eye.z;
+        const float d = -(x * view.Back.x + y * view.Back.y + z * view.Back.z);
+        if (d <= 1) return false;
+        const float w = d * view.WScale;
+        to[0] = ((x * view.Right.x + y * view.Right.y + z * view.Right.z) * view.ScaleX - d * view.PanX) / w * 0.5f + 0.5f;
+        to[1] = 0.5f - ((x * view.Up.x + y * view.Up.y + z * view.Up.z) * view.ScaleY - d * view.PanY) / w * 0.5f;
+        to[2] = d;
+        to[3] = view.ScaleY / w * 0.5f;
+        return true;
+    };
+    const auto packed = [](const float* colour) {
+        const auto six = [&](int c) { return std::floor(std::clamp(colour[c], 0.0f, 1.0f) * 63 + 0.5f); };
+        return six(0) + six(1) * 64 + six(2) * 4096;
+    };
+    int count = 0;
+    for (int i = 0; i < Look.NumPieces; i++)
+    {
+        const WorldLook::Piece& piece = Look.Pieces[i];
+        float (*to)[4] = &pieces[count * 2];
+        if (piece.Strength <= 0.01f || !shown(piece.At, to[0])) continue;
+        to[1][0] = packed(piece.Colour);
+        to[1][1] = piece.Strength + (piece.Outside ? 2 : 0);
+        to[1][2] = float(piece.Kind);
+        to[1][3] = piece.Turn;
+        count++;
+    }
+    float lines[WorldLook::MaxLines * 4][4] {};
+    int drawn = 0;
+    for (int i = 0; i < Look.NumLines; i++)
+    {
+        const WorldLook::WindLine& line = Look.Lines[i];
+        float (*to)[4] = &lines[drawn * 4];
+        float middle[3], waved[3], from[4], side[4];
+        for (int a = 0; a < 3; a++)
+        {
+            middle[a] = (line.Head[a] + line.Tail[a]) / 2;
+            waved[a] = middle[a] + line.Across[a];
+        }
+        if (line.Strength <= 0.01f) continue;
+        if (!shown(line.Head, to[0]) || !shown(line.Tail, to[1]) || !shown(middle, from) || !shown(waved, side)) continue;
+        to[1][3] = packed(line.Colour);
+        to[2][0] = (side[0] - from[0]) * view.Aspect();
+        to[2][1] = side[1] - from[1];
+        to[2][2] = line.Phase;
+        to[2][3] = line.Waves;
+        to[3][0] = line.Strength + (line.View ? 2 : 0);
+        to[3][1] = line.Thick;
+        to[3][2] = line.Door;
+        to[3][3] = line.End;
+        drawn++;
+    }
+    glUniform1i(p.PieceCount, count);
+    glUniform1i(p.LineCount, drawn);
+    glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
+    if (count > 0) glBufferSubData(GL_UNIFORM_BUFFER, 0, count * 2 * sizeof(pieces[0]), pieces);
+    if (drawn > 0) glBufferSubData(GL_UNIFORM_BUFFER, sizeof pieces, drawn * 4 * sizeof(lines[0]), lines);
+    glBindBufferBase(GL_UNIFORM_BUFFER, PiecesBinding, PiecesUBO);
 }
 
 void GLWorldPass::DrawGlow(const GPU3D::Scene& scene, const Target& to)
@@ -371,6 +503,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
         PeopleMap.Draw(people, Look.Shadows, Casters.Places(), to.Textures, to.Palettes);
     }
     if (Timing) Cpu.EndPicture();
+    HoldViews();
     Resize(to.Width, to.Height);
 
     // the picture, copied
@@ -400,7 +533,9 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
     if (SunUp) Bind(UnitSun, SunMap.Texture());
     if (RoomUp) Bind(UnitPeople, PeopleMap.Texture());
+    if (ViewsTex) Bind(UnitViews, ViewsTex);
     Use(WorldProgram, scene, to.Width, to.Height);
+    UsePieces(WorldProgram, ScenePlaces(scene));
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
     // as the renderer has them after a picture

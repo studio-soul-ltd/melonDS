@@ -711,7 +711,7 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     QJsonArray ink;   // the summary's text as last painted (window units: the label covers none of it)
     for (const QRectF& r : inkRects) ink.append(rect(r));
     e["text_rects"] = ink;
-    QJsonArray cards, cardsInk;   // the Affixes tab's cards as last painted: window units (as card_rect) / text_rects' frame
+    QJsonArray cards, cardsInk;   // the Affixes tab's cards as last painted, both in window units: as the taps take them / noted like text_rects
     for (const QRectF& r : asked.places()) cards.append(rect(r));
     for (const QRectF& r : affixCardsInk) cardsInk.append(rect(r));
     e["affix_cards"] = cards;

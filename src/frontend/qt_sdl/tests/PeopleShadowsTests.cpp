@@ -7,7 +7,10 @@
         and a third fainter yet;
       - each keeps its way wherever one walks, and its darkness and softness change little by little;
       - the whole is darker near a window than far from it, and never gone while the room has one;
-      - a window of the room next door hardly counts.
+      - a window of the room next door hardly counts;
+      - under lamps one shadow away from each of the two brightest, none right under one; by day the windows' have
+        the floor, at night the lamps', and they change over little by little;
+      - open to the east or west: by day one shadow, away from the sun, and none from the other side.
 
         cmake --build <build> --target duotone-peopleshadows-tests && <build>/duotone-peopleshadows-tests
         (Duotone: make emulator-worldlooks-test)
@@ -152,6 +155,81 @@ void nextDoor()
     const PersonShadow &main = both[0], &other = both[1];
     check(main.East > 0 && other.Dark < main.Dark * 0.45f, "the room next door hardly counts (" + std::to_string(other.Dark) + ")");
 }
+
+WorldLook::RoomShadows Lamplit(std::initializer_list<WorldLook::Lamp> lamps, float day)
+{
+    WorldLook::RoomShadows room = Hall({});
+    for (const WorldLook::Lamp& l : lamps) room.Lamps[room.NumLamps++] = l;
+    room.Day = day;
+    return room;
+}
+
+int Seen(const PersonShadows& all) { return int(std::count_if(all.begin(), all.end(), [](const PersonShadow& s) { return s.Dark > 0.01f; })); }
+
+void underLamps()
+{
+    constexpr WorldLook::Lamp Middle {120, 160, 80, 200, 1}, Corner {200, 240, 80, 120, 0.6f}, Other {40, 240, 80, 120, 0.3f};
+    const WorldLook::RoomShadows one = Lamplit({Middle}, 0);
+    for (const auto& [x, z] : {std::pair {60.0f, 160.0f}, {180.0f, 160.0f}, {120.0f, 100.0f}, {150.0f, 200.0f}})
+    {
+        const PersonShadow s = ShadowsIn(one, x, z)[0];
+        check(s.Dark > 0.3f && s.East * (x - 120) + s.South * (z - 160) > 0.999f * Length(s) * std::hypot(x - 120, z - 160), "it falls straight away from the lamp");
+    }
+    check(Seen(ShadowsIn(one, 120, 160)) == 0, "right under it there is none");
+    check(Length(ShadowsIn(one, 180, 160)[0]) > Length(ShadowsIn(one, 140, 160)[0]), "further off it is longer");
+    check(Seen(ShadowsIn(one, 120, 160 + 260)) == 0, "out of its reach there is none");
+    check(Seen(ShadowsIn(Lamplit({Middle, Corner, Other}, 0), 130, 220)) == 2, "of three lamps the two brightest");
+
+    // a room with windows and a lamp
+    WorldLook::RoomShadows both = Hall({West});
+    both.Lamps[both.NumLamps++] = {120, 160, 80, 200, 0.3f};
+    both.Day = 1;
+    check(ShadowsIn(both, 60, 160)[0].East > 0, "by day the window's is the main one");
+    both.Day = 0;
+    check(ShadowsIn(both, 60, 160)[0].East < 0, "at night the lamp's");
+    float most = 0;
+    PersonShadows was = ShadowsIn(both, 60, 160);
+    for (int i = 1; i <= 200; i++)
+    {
+        both.Day = float(i) / 200;
+        const PersonShadows is = ShadowsIn(both, 60, 160);
+        const auto dark = [](const PersonShadows& all, bool east) {
+            float d = 0;
+            for (const PersonShadow& s : all) if ((s.East > 0) == east) d = std::max(d, s.Dark);
+            return d;
+        };
+        for (const bool east : {false, true}) most = std::max(most, std::abs(dark(is, east) - dark(was, east)));
+        was = is;
+    }
+    check(most < MostDark * 1.5f, "as the day comes they change over little by little (" + std::to_string(most) + ")");
+}
+
+void openToTheSide()
+{
+    WorldLook::Window west = West, east = East;
+    west.Open = east.Open = true;
+    west.Strength = east.Strength = 1;
+    WorldLook::RoomShadows gate = Hall({west, east});
+    gate.Side = 0.4f;
+    gate.SunUp = 1;
+    for (const float sun : {-1.0f, -0.4f, 0.4f, 1.0f})
+    {
+        gate.Sun = sun;
+        const PersonShadows s = ShadowsIn(gate, 120, 160);
+        check(Seen(s) == 1 && s[0].East * sun > 0 && s[0].South > 0, "by day one shadow, away from the sun");
+        check(s[0].Dark <= 0.4f && s[0].Soft > 1.3f, "... fainter and softer than a window's");
+    }
+    gate.Sun = 0;
+    const PersonShadow noon = ShadowsIn(gate, 120, 160)[0];
+    gate.Sun = -1;
+    check(std::abs(noon.East) < 1e-3f && Length(noon) < 0.5f * Length(ShadowsIn(gate, 120, 160)[0]), "at midday it is short and to the south");
+    gate.SunUp = 0;
+    check(Seen(ShadowsIn(gate, 120, 160)) == 0, "no sun, none");
+    WorldLook::RoomShadows shut = Hall({West, East});
+    shut.SunUp = 1;
+    shut.Sun = 1;
+    check(Seen(ShadowsIn(shut, 120, 160)) == 2, "windows in those walls throw theirs whatever the sun does");
+}
 }
 
 int main()
@@ -161,6 +239,8 @@ int main()
     fades();
     smooth();
     nextDoor();
+    underLamps();
+    openToTheSide();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
