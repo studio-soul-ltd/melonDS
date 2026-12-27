@@ -40,6 +40,7 @@ bool FirstStartScript::still() const
     return f->shown().state == -1 && !(rectOf(FirstStartNames::Choose).isEmpty() && rectOf(FirstStartNames::Retry).isEmpty());
 }
 void FirstStartScript::buttons() { f->gamepad(); }
+void FirstStartScript::takeLook() { f->chooseLook(); }
 
 QRectF FirstStartScript::rectOf(const QString& name) const
 {

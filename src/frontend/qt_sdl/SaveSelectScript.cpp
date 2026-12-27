@@ -25,6 +25,7 @@ SaveSelectScript::SaveSelectScript(SaveSelect* screen, const QStringList& lines)
 
 bool SaveSelectScript::still() const { return s->uiAlpha == (s->uiHidden ? 0.f : 1.f); }
 void SaveSelectScript::buttons() { s->gamepad(); }
+void SaveSelectScript::takeLook() { s->chooseLook(); }
 
 bool SaveSelectScript::paintNew(QPainter& p, QSize size)
 {

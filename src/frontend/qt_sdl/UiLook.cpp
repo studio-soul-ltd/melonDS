@@ -49,7 +49,7 @@ QString Apply(const QStringList& words, Chosen& to)
 
 constexpr int MostRoms = 4;   // (one a window, and more windows than anybody plays with)
 
-std::atomic<bool> AnyOn{false};   // (For is asked in every paint: with nothing on it stops here)
+std::atomic<bool> AnyOn{false};   // All() sets it: who asks takes that first. (For is asked in every paint: with nothing on it stops here)
 
 struct Looks
 {
@@ -104,8 +104,8 @@ void SetGame(const QString& romFile)
 
 const RomArt* For(Screen screen, bool phone)
 {
-    if (!AnyOn) return nullptr;
     Looks& l = All();
+    if (!AnyOn) return nullptr;
     std::lock_guard<std::mutex> lock(l.mutex);
     if (l.roms.isEmpty() || !(phone ? l.on.phone : l.on.computer)[int(screen)]) return nullptr;
     if (!l.art)
@@ -120,7 +120,6 @@ const RomArt* For(Screen screen, bool phone)
 
 const RomArt* ForAny(Screen screen, bool phone)
 {
-    if (!AnyOn) return nullptr;
 #ifndef IRON_RELEASE
     static const bool ours = qEnvironmentVariableIsSet("IRON_UI_STAND_IN");
 #else
@@ -132,8 +131,8 @@ const RomArt* ForAny(Screen screen, bool phone)
 
 const RomArt* Ours(Screen screen, bool phone)
 {
-    if (!AnyOn) return nullptr;
     Looks& l = All();
+    if (!AnyOn) return nullptr;
     std::lock_guard<std::mutex> lock(l.mutex);
     return (phone ? l.on.phone : l.on.computer)[int(screen)] ? &RomArt::StandIn() : nullptr;
 }
