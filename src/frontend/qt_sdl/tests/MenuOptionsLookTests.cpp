@@ -92,7 +92,7 @@ Drawn paint(const OptionsView& v, QSize size = {1920, 1080}, bool phone = false)
     QPainter p(&d.picture);
     UiPage page(p, QRectF(QPointF(), size), art(), false, d.targets, true);
     const bool does = v.picked >= 0 && v.rows[v.picked].kind == Kind::Action;
-    OptionsLook::Paint(p, page, art(), v, prompts(phone ? std::vector<UiPrompt>{} : std::vector<UiPrompt>{{{Up, Down}, "CHOOSE"}, does ? UiPrompt{{A}, "OPEN"} : UiPrompt{{Left, Right}, "CHANGE"}, {{L, R}, "TABS"}, {{B}, "BACK"}}));
+    OptionsLook::Paint(p, page, art(), v, prompts(phone ? std::vector<UiPrompt>{} : std::vector<UiPrompt>{{{Up, Down}, "CHOOSE"}, does ? UiPrompt{{A}, v.rows[v.picked].values[0]} : UiPrompt{{Left, Right}, "CHANGE"}, {{L, R}, "TABS"}, {{B}, "BACK"}}));
     return d;
 }
 
@@ -198,7 +198,13 @@ void moves()
     half.pushed = 0.5;
     const Drawn at = paint(half);
     const QRect way = changed(at.picture, a.picture);
-    check(!way.isNull() && OptionsLook::ListOf(12).contains(way), "a list on its way stays between its ends");
+    // where the list ends: the arrow over it once it has moved, the one under it until its end
+    const OptionsView from = view(videoPage(), 0), end = view(videoPage(), 11);
+    auto arrow = [](const OptionsView& v, int y) { return paint(v).picture.copy(1828, y, 32, 32); };
+    if (art().whole())
+        check(arrow(from, 152) != arrow(end, 152) && arrow(from, 768) != arrow(end, 768) && arrow(from, 768) != arrow(from, 152), "a list that scrolls shows which way there is more");
+    const QRect list = OptionsLook::ListOf(12) | OptionsLook::BarFelt();   // (the arrow over it comes when it leaves its start)
+    check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("options.row.vsync").y() < a.targets.rect("options.row.vsync").y() && !at.targets.rect("options.row.selection_colour").isEmpty(), "and its rows are felt where they are");
 }
 

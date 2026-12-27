@@ -493,7 +493,7 @@ std::vector<UiPrompt> MenuOptions::prompts(const std::vector<Row>& rs) const
     using namespace UiButton;
     std::vector<UiPrompt> tips = {{{Up, Down}, "CHOOSE"}};
     if (focus >= 0 && focus < int(rs.size()) && rs[focus].enabled)
-        tips.push_back(rs[focus].kind == Action ? UiPrompt{{A}, "OPEN"} : UiPrompt{{Left, Right}, "CHANGE"});
+        tips.push_back(rs[focus].kind == Action ? UiPrompt{{A}, rowOf(rs[focus]).values.value(0)} : UiPrompt{{Left, Right}, "CHANGE"});   // (what its button says: SAVE, OPEN)
     tips.push_back({{L, R}, "TABS"});
     tips.push_back({{B}, "BACK"});
     return tips;

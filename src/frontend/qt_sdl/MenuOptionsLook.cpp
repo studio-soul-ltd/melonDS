@@ -182,7 +182,13 @@ void OptionsLook::Paint(QPainter& p, UiPage& page, const RomArt& art, const Opti
 
     const int rows = std::min(v.all, Rows), right = RowLeft + WideOf(v.all);
     page.piece(QRect(Window.x(), ListTop, RowLeft - Window.x(), Rows * RowStep), PictureKey("options.left") << rows, [&](UiPainter& ui) { DrawGround(ui, rows); });
-    page.piece(QRect(right, ListTop, Window.x() + Window.width() - right, Rows * RowStep), PictureKey("options.right") << rows, [&](UiPainter& ui) { DrawGround(ui, rows); });
+    // (beside a list that scrolls: that there is more, over it and under it)
+    const bool over = v.top > 0 || v.pushed > 0, under = v.top + v.pushed + Rows < v.all;
+    page.piece(QRect(right, ListTop, Window.x() + Window.width() - right, Rows * RowStep), PictureKey("options.right") << rows << over << under, [&](UiPainter& ui) {
+        DrawGround(ui, rows);
+        if (over) ui.at(Dot).moreArrow(QPoint(1828, 152), false);
+        if (under) ui.at(Dot).moreArrow(QPoint(1828, 768), true);
+    });
     if (rows < Rows)
         page.piece(StripAt(rows, 0) | StripAt(Rows - 1, 0), PictureKey("options.crosses") << rows, [&](UiPainter& ui) { DrawGround(ui, rows); });
 
