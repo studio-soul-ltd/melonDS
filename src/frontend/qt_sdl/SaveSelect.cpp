@@ -576,8 +576,8 @@ void SaveSelect::gamepad()
     if (confirming)
     {
         if (pressed & (BtnLeft | BtnRight)) { confirmDelete = !confirmDelete; update(); }
-        if (pressed & BtnB) { confirming = false; update(); }
-        else if (pressed & BtnA) { if (confirmDelete) doDelete(); else { confirming = false; update(); } }
+        if (pressed & BtnB) keepSave();
+        else if (pressed & BtnA) { if (confirmDelete) doDelete(); else keepSave(); }
         return;
     }
     if (pressed & (BtnA | BtnStart)) play();
@@ -613,6 +613,8 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
         return;
     }
     if (uiHidden) { QWidget::keyPressEvent(e); return; }             // hidden: other keys do nothing here
+    const bool enter = e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter || e->key() == Qt::Key_Space;
+    if (enter && e->isAutoRepeat()) { e->accept(); return; }         // (held since it answered the question: it doesn't play too)
     switch (e->key())
     {
     case Qt::Key_Up: step(-1); break;
@@ -624,15 +626,14 @@ void SaveSelect::keyPressEvent(QKeyEvent* e)
         if (!confirming) pick(e->key() - Qt::Key_1);
         break;
     case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Space:
-        if (confirming) { if (confirmDelete) doDelete(); else { confirming = false; update(); } }
+        if (confirming) { if (confirmDelete) doDelete(); else keepSave(); }
         else play();
         break;
     case Qt::Key_Delete: case Qt::Key_Backspace:
         if (!confirming) askDelete();
         break;
     case Qt::Key_Escape:
-        confirming = false;
-        update();
+        if (confirming) keepSave();
         break;
     default:
         QWidget::keyPressEvent(e);
@@ -653,7 +654,7 @@ void SaveSelect::mousePressEvent(QMouseEvent* e)
     onKeys = keys.isOpen();
     if (onKeys)
     {
-        if (takesAnswer()) keys.press(at.toPoint());
+        if (!justTurned()) keys.press(at.toPoint());
         return;
     }
     if (!art)
@@ -684,10 +685,10 @@ void SaveSelect::mouseMoveEvent(QMouseEvent* e)
     update();
 }
 
-// DELETE's answer lies where DELETE was: the second tap of a double tap is no answer
+// The volume and HIDE stay where they are: they always answer
 bool SaveSelect::tooSoon(const QString& name) const
 {
-    return !takesAnswer() && (name == SaveNames::DeleteYes || name == SaveNames::Keep);
+    return justTurned() && name != SaveNames::Mute && name != SaveNames::Volume && name != SaveNames::Hide;
 }
 
 // a tap counts when the finger comes up where it went down: a slot picks it (tapping the picked

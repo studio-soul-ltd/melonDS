@@ -632,7 +632,16 @@ bool AffixScreens::press(int x, int y)
     {
         static const u32 Keys[3] = {1u << 6, 1u << 7, 1u << 1};   // Up, Down, B
         for (int i = 0; i < 3; i++)
-            if (phoneButtons[i].contains(x, y) && !pendFrames) { pendKey = Keys[i]; pendFrames = 6; ver++; return true; }
+        {
+            if (!phoneButtons[i].contains(x, y)) continue;
+            // Up, Down: as the strip, until the game shows it (it drops a key while it loads the one before). Past
+            // the list's ends and in a box: the game's own key, once
+            const int from = stepTarget >= 0 ? stepTarget : summary.pos, to = i == 0 ? from - 1 : from + 1;
+            if (i < 2 && !summary.mon.boxForm && to >= 0 && to < summary.count) stepTo(to);
+            else if (!pendFrames) { pendKey = Keys[i]; pendFrames = 6; }
+            ver++;
+            return true;
+        }
         return true;   // (the rest of the summary takes the touch: nothing under it)
     }
     return false;

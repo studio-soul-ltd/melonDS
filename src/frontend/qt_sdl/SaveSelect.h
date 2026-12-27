@@ -131,10 +131,11 @@ private:
     int sel = 0;
     bool confirming = false;    // "Delete this save?"
     bool confirmDelete = false; // ...with Delete (not Keep) highlighted
-    // A tap answers it only when the finger went down so long after it came up (a double tap asks and answers nothing)
+    // A tap counts only when the finger went down so long after the question came up, or was answered: what is under a double
+    // tap's second one is another button then (DELETE's answer, PLAY, NEW GAME)
     static constexpr int AnswerAfterMs = 500;
-    QElapsedTimer askedAt;
-    bool takesAnswer() const { return confirming && askedAt.hasExpired(AnswerAfterMs); }
+    QElapsedTimer turnedAt;
+    bool justTurned() const { return turnedAt.isValid() && !turnedAt.hasExpired(AnswerAfterMs); }
     bool tooSoon(const QString& name) const;
     DeleteWord word;            // what is to be written, and what is
     bool onPad = false;         // the last press was a controller's, not a key or the mouse

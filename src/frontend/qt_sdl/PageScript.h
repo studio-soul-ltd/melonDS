@@ -13,6 +13,7 @@
         drag NAME X Y         a finger down on it, moved so far in a few steps, and up
         key KEY               a key of the keyboard, as QKeySequence writes it
         type WORDS            each letter by its key, as it is written
+        hold KEY              it is held: the page is painted, it comes again a few times, and up
         pad A|B|SELECT|START|RIGHT|LEFT|UP|DOWN|R|L|X|Y
         look today|new        the page in one look or the other (UiLook::Switch)
         size W H              the window's
