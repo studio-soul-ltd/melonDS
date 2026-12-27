@@ -1043,6 +1043,7 @@ AppShell::AppShell()
     menus.movesPage = [this](melonDS::u32 record, int slot) { moves.page.ask(record, slot); };
     // the island card's new moves from work (the Pocket Dimension's "!": Moves.h, MenuPCIslandMember.h)
     menus.storedMovesPage = [this](melonDS::u32 member, int pick) { moves.page.askStored(member, pick); };
+    menus.setShell(this);
     menus.movesLearned = [this](const melonDS::u8* record, size_t len, int fromLevel) {
         MovesMon m;
         return moves.rom.readBytes(record, len, m) ? moves.rom.newMoves(m, fromLevel) : std::vector<int>{};

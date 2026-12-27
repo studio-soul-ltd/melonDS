@@ -50,6 +50,7 @@
 #include "MenuPad.h"
 
 namespace melonDS { class NDS; }
+class AppShellHost;
 class RouteDex;
 class PocketKeeper;
 class CartLease;
@@ -258,6 +259,9 @@ public:
     virtual bool phone() const = 0;
     virtual const std::string& dataDir() const = 0;   // <ROM dir> (build/): icons/, item_icons/, battle_data.tsv
     virtual void redraw() = 0;   // something the screen shows changed
+    // the shell the menus are in: what to press for an action, the keyboard that slides up (AppScreen.h). None
+    // before AppShell has said so
+    virtual AppShellHost* shell() { return nullptr; }
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
     // write bytes into the DS's RAM (queued; the emulator thread writes them before the next
@@ -573,6 +577,8 @@ public:
     bool phone() const override;
     const std::string& dataDir() const override { return romDir; }
     void redraw() override { ver++; }
+    AppShellHost* shell() override { return inShell; }
+    void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
     RouteDex* routeDex() override { return dex; }
     QJsonObject storeHead() override;
     QJsonObject storeView() override;
@@ -695,6 +701,7 @@ private:
     // pages opened over the screen (openOver): the screens under the one shown, the lowest first
     std::vector<std::pair<Menu*, melonDS::u16>> under;
     void closeOver();
+    AppShellHost* inShell = nullptr;
     RouteDex* dex = nullptr;
     PocketKeeper* keeper = nullptr;
     CartLease* cart = nullptr;
