@@ -33,7 +33,7 @@ void check(bool ok, const std::string& what)
 
 const RomArt& art()
 {
-    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"), "/no/such");
+    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"));
     return a;
 }
 

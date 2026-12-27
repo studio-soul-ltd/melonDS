@@ -464,7 +464,7 @@ public:
     // (only on the map with no event running: then X opens the game's menu; during a talk / a script
     // X keeps toggling the touch screen as before)
     bool menuWantsX() { std::lock_guard<ShellMutex> lock(mutex); return menus.wantsX() && facts.field && !facts.fieldEvent; }
-    void redrawMenus() { std::lock_guard<ShellMutex> lock(mutex); menus.redraw(); }
+    void repaint() { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; }   // control port ui_look: the overlays look different now
     QString menuAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return menus.act(a); }
     // the Moves screen (Moves.h): control port moves {"act": ...}
     QString movesAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); const QString r = moves.act(a); stateVersion++; return r; }

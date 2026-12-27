@@ -18,7 +18,7 @@ PixelCanvas::PixelCanvas(const QRectF& room, qreal density, Odd odd)
     const bool sharp = whole >= 1 && (odd == Odd::Sharp || s <= whole * (1 + SharpRoom));   // (under 1 nothing whole fits)
     drawn = sharp ? whole : int(std::ceil(s));
     pixel = sharp ? whole : s;
-    grid = QSize(int(px.width() / pixel + 0.001), int(px.height() / pixel + 0.001));
+    grid = QSize(int(px.width() / pixel + 0.001), int(px.height() / pixel + 0.001)).expandedTo(QSize(Wide, High));
     const QSizeF rest = px - QSizeF(grid) * pixel;
     origin = QPoint(qRound(room.x() * this->density + rest.width() / 2), qRound(room.y() * this->density + rest.height() / 2));
 }
@@ -43,6 +43,7 @@ void PixelCanvas::paint(QPainter& p, const QRect& piece, const PictureKey& key, 
         p.translate(at.topLeft());
         p.scale(pixel / density, pixel / density);
         p.translate(-piece.topLeft());
+        p.setClipRect(piece, Qt::IntersectClip);   // (as the picture's edge cuts it)
         draw(p);
         p.restore();
         return;
@@ -67,5 +68,5 @@ void PixelCanvas::paint(QPainter& p, const QRect& piece, const PictureKey& key, 
     all << drawn << piece.x() << piece.y() << piece.width() << piece.height();
     // (a little inside: a corner at 99.9999 of a pixel must not take a row more)
     const qreal hair = 0.01 / density;
-    MenuPictures::Draw(p, at.adjusted(hair, hair, -hair, -hair), all.numbers, picture);
+    MenuPictures::Draw(p, at.adjusted(hair, hair, -hair, -hair), all.numbers, picture, MenuPictures::Keep::AtOnce);
 }
