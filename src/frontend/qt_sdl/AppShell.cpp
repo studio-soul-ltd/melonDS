@@ -1377,7 +1377,13 @@ bool AppShell::typing()
 bool AppShell::rawKey(int code, bool repeated)
 {
     std::lock_guard<ShellMutex> lock(mutex);
-    return walk([&](AppScreen& s) { return s.rawKey(code, repeated); }).end == WalkEnd::Taken;
+    if (!repeated) keyOwner = {};
+    return walk([&](AppScreen& s) {
+        const KeyOwner now = keyOwnerOf(s);
+        if (!s.rawKey(code, repeated)) return false;
+        if (!repeated) keyOwner = now;
+        return true;
+    }).end == WalkEnd::Taken;
 }
 
 void AppShell::openPage(int hotkey)
@@ -1392,8 +1398,10 @@ void AppShell::openPage(int hotkey)
     }
 }
 
-bool AppShell::typeKey(const QString& text, int qtKey)
+bool AppShell::typeKey(const QString& text, int qtKey, bool repeated)
 {
+    // (one step a press, whatever the page has open; and one recording)
+    if (repeated && (qtKey == Qt::Key_Escape || qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter || qtKey == Qt::Key_F9 || qtKey == Qt::Key_F10)) return false;
 #ifndef IRON_RELEASE   // (the player build: no recording or frame capture)
     if (qtKey == Qt::Key_F9)   // start / stop a video recording (IronControl::ToggleRecording)
     {
@@ -1416,7 +1424,14 @@ bool AppShell::typeKey(const QString& text, int qtKey)
     // key no screen uses must still reach the emulator, where the keyboard plays the DS buttons
     // (MainWindow::keyPressEvent stops at a true: Start on the title screen is a key), and
     // nothing behind it gets it.
-    const Walked w = walk([&](AppScreen& sc) { return sc.key(qtKey, text); });
+    if (!repeated) keyOwner = {};
+    const Walked w = walk([&](AppScreen& sc) {
+        const KeyOwner now = keyOwnerOf(sc);   // (before the key: it may close the page, or begin a text)
+        if (repeated && now != keyOwner) return false;
+        if (!sc.key(qtKey, text)) return false;
+        keyOwner = now;
+        return true;
+    });
     if (w.end != WalkEnd::Passed) took.key = w.by->name();
     return w.end == WalkEnd::Taken;
 }

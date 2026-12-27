@@ -283,6 +283,8 @@ public:
     virtual bool rawKey(int code, bool repeated) { (void)code; (void)repeated; return false; }
     virtual bool typing() const { return false; }         // the keyboard writes text here now: keys are letters before DS buttons
     virtual bool key(int qtKey, const QString& text) { (void)qtKey; (void)text; return false; }
+    // what of this screen its keys go to now: a key held on is for that alone (AppShell::typeKey)
+    virtual const void* keyPage() const { return this; }
     virtual bool numberKey(int digit) { (void)digit; return false; }   // 1-9 (0 = Backspace): the n-th button / row
 
     // --- tests (the control port) ---
