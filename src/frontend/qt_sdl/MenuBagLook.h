@@ -19,7 +19,7 @@
 
 struct BagView
 {
-    enum class Pocket { Items, Medicine, Tms, Berries, Key, Free, Materials };   // as MenuBag's pockets
+    using Pocket = BagPocket;        // as MenuBag's pockets
     struct Side { QString key; Pocket pocket; };
     std::vector<Side> pockets;       // those that can be opened: "bag.pocket.<key>"
     Pocket pocket = Pocket::Items;

@@ -29,7 +29,11 @@ struct BagRow
     QString value;             // at its right end: "×3"
     QImage icon;
     enum class Mark { None, Can, On } mark = Mark::None;   // a key item that can be put on Y, or is
-    void add(PictureKey& key) const { key << target << number << name << value << icon.cacheKey() << mark; }
+    // The Shop's: a price at the right end, and before it `value` or a tag (none in the Bag yet; the dealer's, today only)
+    QString price;
+    enum class Tag { None, New, Today } tag = Tag::None;
+    enum class Pay { Can, TooDear, NotSold } pay = Pay::Can;   // how the price is written
+    void add(PictureKey& key) const { key << target << number << name << value << icon.cacheKey() << mark << price << tag << pay; }
 };
 
 // What the page asks
@@ -51,6 +55,9 @@ struct BagAsk
     }
 };
 
+// The pockets of the Bag, in its order; Materials: ours
+enum class BagPocket { Items, Medicine, Tms, Berries, Key, Free, Materials };
+
 namespace BagShapes
 {
 constexpr QRect Window(34, 34, 1852, 1012);
@@ -62,8 +69,14 @@ constexpr QRect List(702, 154, 1126, 448), Bar(1836, 154, 12, 448), BarFelt(1826
 constexpr int Columns = 2, Rows = 5, RowStep = 92;
 constexpr QRect RowAt(int i) { return QRect(704 + i % Columns * 570, 154 + i / Columns * RowStep, 552, 80); }
 
-// The window with its title, the player's name (it may have signs of its own) and money
+// The window with its title, the player's name (it may have signs of its own) and money (none: no words)
 void Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money);
+// The pockets as the game has them on its Bag's left side, `open` standing open. materials: ours among them; empty: that
+// one, with nothing in it
+void Pockets(UiPainter& ui, const RomArt& art, bool rosa, BagPocket open, bool materials = false, bool empty = false);
+QRect PocketAt(BagPocket pocket);   // where a finger opens it; none lies over another
+constexpr QRect PlateLeft(Plate.x(), Plate.y(), 200, Plate.height()), PlateRight(Plate.x() + Plate.width() - 200, Plate.y(), 200, Plate.height());   // its arrows
+void MoneyPlate(UiPainter& ui, const QRect& r, const QString& money);   // the plate as the shop has it: "Money", and how much
 void Row(UiPainter& ui, const QRect& r, const BagRow& row, bool picked);
 // A move's facts on the strip of UiPainter::itemBox: its type's sign, its category's, its numbers
 struct Move

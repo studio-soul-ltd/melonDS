@@ -2,59 +2,16 @@
 
 #include <algorithm>
 #include <cmath>
-#include <string>
-
-#include "MenuBagArt.h"
 
 using namespace BagShapes;
 
 namespace
 {
-// ---- the pockets, as the game has them on its Bag's left side -------------------------------------
-// In the game's pixels from the group's origin, drawn at 4. `from`: the first column that shows (the main
-// bag starts left of the window). felt: where a finger opens it; none lies over another
-constexpr int Dot = 4;
-constexpr QPoint Group(40, 500);
-struct Side { BagView::Pocket pocket; const char* part; QPoint nate, nateOpen, rosa, rosaOpen; QRect felt; };
-constexpr Side Sides[] = {   // from the back to the front
-    {BagView::Pocket::Free, "bag.free", {52, -57}, {52, -64}, {52, -52}, {49, -50}, {52, -57, 39, 50}},
-    {BagView::Pocket::Items, "bag.items", {-6, -38}, {-6, -40}, {-2, -55}, {-2, -52}, {0, -38, 52, 56}},
-    {BagView::Pocket::Key, "bag.key", {65, -6}, {64, -18}, {65, -7}, {64, -19}, {65, -6, 43, 31}},
-    {BagView::Pocket::Medicine, "bag.medicine", {0, 18}, {0, 14}, {0, 18}, {0, 14}, {0, 18, 33, 44}},
-    {BagView::Pocket::Tms, "bag.tms", {33, 34}, {30, 31}, {33, 34}, {30, 31}, {33, 34, 34, 38}},
-    {BagView::Pocket::Berries, "bag.berries", {68, 24}, {67, 26}, {68, 22}, {67, 25}, {68, 26, 36, 34}},
-};
-constexpr QPoint CrateShut(484, 484), CrateOpen(484, 456);
-constexpr QRect CrateFelt(484, 484, 180, 160);
-
-QRect FeltAt(BagView::Pocket pocket)
-{
-    for (const Side& s : Sides)
-        if (s.pocket == pocket) return QRect(Group + s.felt.topLeft() * Dot, s.felt.size() * Dot);
-    return CrateFelt;
-}
-
-void DrawPockets(UiPainter& ui, const RomArt& art, bool rosa, const BagView& v)
-{
-    using Crate = BagArt::Crate;
-    const bool materials = v.pocket == BagView::Pocket::Materials;
-    if (std::any_of(v.pockets.begin(), v.pockets.end(), [](const BagView::Side& s) { return s.pocket == BagView::Pocket::Materials; }))
-        ui.picture(materials ? CrateOpen : CrateShut, Dot, BagArt::MaterialCrate(!materials ? Crate::Shut : v.all ? Crate::Open : Crate::Empty, rosa));
-    for (const Side& s : Sides)
-    {
-        const bool open = s.pocket == v.pocket;
-        const QPoint at = rosa ? open ? s.rosaOpen : s.rosa : open ? s.nateOpen : s.nate;
-        const QImage picture = art.part((std::string(s.part) + (open ? ".open" : "") + (rosa ? ".rosa" : ".nate")).c_str());
-        const int cut = std::max(0, -at.x());
-        ui.picture(Group + QPoint(at.x() + cut, at.y()) * Dot, Dot, picture, QRect(cut, 0, picture.width() - cut, picture.height()));
-    }
-}
-
-// ---- the rest of the page ------------------------------------------------------------------------
 void DrawPage(UiPainter& ui, const RomArt& art, bool rosa, const BagView& v)
 {
     Page(ui, rosa, "Bag", v.name, v.money);
-    DrawPockets(ui, art, rosa, v);
+    const bool materials = std::any_of(v.pockets.begin(), v.pockets.end(), [](const BagView::Side& s) { return s.pocket == BagPocket::Materials; });
+    Pockets(ui, art, rosa, v.pocket, materials, v.all == 0);
     ui.plate(Plate, v.pocketName, true);
 }
 
@@ -135,9 +92,9 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
     page.piece(Window, frame, [&](UiPainter& ui) { DrawPage(ui, art, rosa, v); });
     drawTips();
     page.touch("bag.window", Window);
-    for (const BagView::Side& s : v.pockets) page.touch("bag.pocket." + s.key, FeltAt(s.pocket));
-    page.touch("bag.prev", QRect(Plate.x(), Plate.y(), 200, Plate.height()));
-    page.touch("bag.next", QRect(Plate.x() + Plate.width() - 200, Plate.y(), 200, Plate.height()));
+    for (const BagView::Side& s : v.pockets) page.touch("bag.pocket." + s.key, PocketAt(s.pocket));
+    page.touch("bag.prev", PlateLeft);
+    page.touch("bag.next", PlateRight);
 
     // the rows, each a piece of its own that the list moves: cut off at its ends while it is on its way
     const QPointF up(0, -v.pushed * RowStep);
