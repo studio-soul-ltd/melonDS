@@ -61,12 +61,15 @@ void PixelCanvas::paint(QPainter& p, const QRect& piece, const PictureKey& key, 
         if (img.size() != shown) img = img.scaled(shown, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         into.save();
         into.setRenderHint(QPainter::SmoothPixmapTransform, false);   // (now one picture pixel is one screen pixel)
-        into.drawImage(at, img);
+        into.drawImage(QRectF(QPointF(), at.size()), img);
         into.restore();
     };
     PictureKey all = key;
     all << drawn << piece.x() << piece.y() << piece.width() << piece.height();
     // (a little inside: a corner at 99.9999 of a pixel must not take a row more)
     const qreal hair = 0.01 / density;
-    MenuPictures::Draw(p, at.adjusted(hair, hair, -hair, -hair), all.numbers, picture, MenuPictures::Keep::AtOnce);
+    p.save();
+    p.translate(at.topLeft());   // (the painter moves, not the drawing: a piece sliding in keeps its picture)
+    MenuPictures::Draw(p, QRectF(QPointF(), at.size()).adjusted(hair, hair, -hair, -hair), all.numbers, picture, MenuPictures::Keep::AtOnce);
+    p.restore();
 }
