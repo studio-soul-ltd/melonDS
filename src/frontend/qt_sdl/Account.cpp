@@ -137,6 +137,8 @@ void Account::connectAccount()
 {
     here([this] {
         if (!session.isEmpty() || (now.phase != Phase::NotConnected && now.phase != Phase::Failed)) return;
+        // (the store didn't answer: there may be a session in it, whose place a new one would take)
+        if (now.phase == Phase::Failed && doing == Doing::Visiting) { visit(); return; }
         busy(Doing::SigningIn);
         service.startSignin([this](const auto& a) { signinStarted(a); });
     });
@@ -200,15 +202,28 @@ void Account::polled(const AccountService::Answer<AccountService::Polled>& a)
     session = a.yes.session;
     kept = true;
     unreadable = false;
-    vault.save(session, this, [this, saved = session](bool ok) {
-        if (session != saved) return;   // (disconnected again already)
-        kept = ok;
-        if (now.phase != Phase::Connected) return;
-        View v = now;
-        v.kept = ok;
-        show(v);
-    });
+    saveSession();
     connected(a.yes.me, View());
+}
+
+void Account::saveSession()
+{
+    const auto answered = std::make_shared<bool>(false);
+    vault.save(session, this, [this, answered, saved = session](bool ok) {
+        *answered = true;
+        isKept(saved, ok);
+    });
+    QTimer::singleShot(limitMs, this, [this, answered, saved = session] { if (!*answered) isKept(saved, false); });
+}
+
+void Account::isKept(const QByteArray& saved, bool yes)
+{
+    if (session != saved) return;   // (disconnected again already)
+    kept = yes;
+    if (now.phase != Phase::Connected) return;
+    View v = now;
+    v.kept = yes;
+    show(v);
 }
 
 // ---- connected ------------------------------------------------------------------------------------
