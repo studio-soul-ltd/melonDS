@@ -1982,7 +1982,7 @@ void MainWindow::onQuit()
     // Duotone: kept open by its player: the next signal is heard
     if (!closed && !parentWidget())
     {
-        char a;
+        char a = 0;
         while (recv(signalFd[1], &a, sizeof(a), MSG_DONTWAIT) > 0) {}
         signalSn->setEnabled(true);
     }
