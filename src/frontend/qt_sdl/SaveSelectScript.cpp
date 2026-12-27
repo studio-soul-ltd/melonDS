@@ -3,9 +3,11 @@
 #ifdef IRON_RELEASE
 void SaveSelectScript::Start(SaveSelect*) {}
 #else
+#include <cstdio>
 #include <cstdlib>
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QJsonArray>
 #include <QWheelEvent>
 
@@ -38,6 +40,12 @@ bool SaveSelectScript::also(const QStringList& w)
     {
         push = float(by);
         held.start(16);
+        return true;
+    }
+    if (w[0] == "copy")
+    {
+        const QString from = QString::fromStdString(s->saves[by - 1].path), to = QString::fromStdString(s->saves[w.value(2).toInt() - 1].path);
+        if (!QFile::remove(to) || !QFile::copy(from, to)) fprintf(stderr, "%scan't copy %s\n", Said, qPrintable(from));
         return true;
     }
     if (w[0] != "wheel") return false;

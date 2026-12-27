@@ -4,6 +4,7 @@
     When the save N is played the screen goes: "plays N" then. Its own lines:
         stick 1|-1            the stick that doesn't walk, held down or up until the list is at its end
         wheel N               so many steps down the list
+        copy M N              save M's file is put in the place of save N's, as somebody else might
 */
 #ifndef SAVESELECTSCRIPT_H
 #define SAVESELECTSCRIPT_H

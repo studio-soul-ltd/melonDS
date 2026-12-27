@@ -533,12 +533,19 @@ void SaveSelect::toggleUi()
     update();
 }
 
+// The same save as when it was read: not one that was put in its place meanwhile (a synced folder, a copy by hand)
+static bool Same(const SaveInfo& a, const SaveInfo& b)
+{
+    return a.exists == b.exists && a.valid == b.valid && a.name == b.name && a.saved == b.saved && a.hours == b.hours && a.minutes == b.minutes && a.money == b.money;
+}
+
 void SaveSelect::askDelete()
 {
+    saves[sel] = Read(saves[sel].path, sel + 1);   // (the question is about the file as it is now)
+    update();
     if (!saves[sel].exists) return;
     confirming = true;
     turnedAt.start();
-    update();
 }
 
 void SaveSelect::keepSave()
@@ -553,6 +560,12 @@ void SaveSelect::keepSave()
 void SaveSelect::doDelete()
 {
     keepSave();   // (the question is over, whatever becomes of it)
+    if (!Same(Read(saves[sel].path, sel + 1), saves[sel]))
+    {
+        notice = QString("Save %1 was changed meanwhile, so it wasn't deleted.").arg(sel + 1);
+        reload();
+        return;
+    }
     const QString path = QString::fromStdString(saves[sel].path);
     const QString to = path + ".deleted-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
     notice = SaveFiles::Rename(path.toStdString(), to.toStdString())
