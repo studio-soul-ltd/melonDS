@@ -503,14 +503,15 @@ void MenuOptions::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
 {
     const std::vector<Row> rs = rows(tab);
     const int n = int(rs.size());
-    UiPage page(p, c.phone ? c.safe : c.window, *look, false, targets, keep);   // (the game's Options are the same for Nate and Rosa)
-    sc.layout(OptionsLook::RowStep * page.unit(), OptionsLook::Rows, n);
+    UiPage page(p, c.phone ? c.safe : c.window, *look, false, targets, keep, c.phone ? UiPage::Low : PixelCanvas::High);   // (the game's Options are the same for Nate and Rosa)
+    const OptionsLook::List list(page.high());
+    sc.layout(list.step * page.unit(), list.rows, n);
     sc.step();
     OptionsView v;
     v.tab = tab;
     v.all = n;
     v.top = sc.top();
-    v.pushed = sc.offsetPx() / (OptionsLook::RowStep * page.unit());
+    v.pushed = sc.offsetPx() / (list.step * page.unit());
     for (int i = v.top; i < n && i < v.top + sc.drawCount(); i++)
     {
         if (i == focus) v.picked = int(v.rows.size());
@@ -528,8 +529,9 @@ void MenuOptions::keepPlaces(const UiPage& page, const std::vector<Row>& rs)
     for (int i = 0; i < TabCount; i++) H.tabs[i] = targets.rect(QString("options.tab.") + TabKeys[i]);
     H.close = targets.rect("options.close");
     H.panel = targets.rect("options.window");
-    H.body = page.toWindow(OptionsLook::ListOf(int(rs.size())));
-    if (int(rs.size()) > OptionsLook::Rows) H.bar = page.toWindow(OptionsLook::BarFelt());
+    const OptionsLook::List list(page.high());
+    H.body = page.toWindow(list.at(int(rs.size())));
+    if (int(rs.size()) > list.rows) H.bar = page.toWindow(list.bar());
     H.rowStep = sc.rowPx();
     H.rowRects.resize(rs.size());
     for (int i = 0; i < int(rs.size()); i++)

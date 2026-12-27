@@ -16,10 +16,11 @@ constexpr UiInk Tag = {0xFF8A9494, 0xFF1C2020}, Read = {0xFFFBFBFB, 0xFF717171};
 namespace
 {
 constexpr int Dot = 4;                                      // the whole page is approved at the game's pixels ×4
-constexpr QRect Window(34, 34, 1852, 1012), Head(34, 34, 1852, 102), Foot(34, 808, 1852, 238);
+constexpr QRect Head(34, 34, 1852, 102), Foot(34, 808, 1852, 238);   // (the foot: on the approved page, UiPage::Foot moves it)
 constexpr QRect Title(40, 40, 1840, 96), Prompts(40, 944, 1840, 96), Help(48, 812, 1824, 124);
 constexpr QRect Tips(80, 966, 1560, UiPrompts::High), Close(1668, 948, 96, 88), Back(1766, 948, 96, 88);
-constexpr int ListTop = 136, RowLeft = 48, RowHigh = 88, RowWide = 1824, RowShort = 1768;   // short: more rows than fit
+constexpr int ListTop = 136, RowLeft = 48, RowWide = 1824, RowShort = 1768;   // short: more rows than fit
+constexpr int MostRows = 7, RowStep = 96, RowHigh = 88, Between = RowStep - RowHigh;
 constexpr int Values = 1012, WordsIn = 28, End = 40;        // where a row's values begin; a value's word after its bullet; before the row's right edge
 constexpr int BlocksLeft = 1060, BlockStep = 64;
 
@@ -29,9 +30,11 @@ constexpr Tab TabAt[] = {{"game", "GAME", 464, 196},   {"battle", "BATTLE", 664,
 static_assert(std::size(TabAt) == Tabs);
 QRect TabRect(int i) { return QRect(TabAt[i].x, 48, TabAt[i].wide, 80); }
 
-int WideOf(int all) { return all > Rows ? RowShort : RowWide; }
-QRect RowAt(int i, int all) { return QRect(RowLeft, ListTop + 4 + i * RowStep, WideOf(all), RowHigh); }
-QRect StripAt(int i, int all) { return RowAt(i, all).adjusted(0, -4, 0, 4); }   // with the ground over and under it: the rows' pieces touch
+int WideOf(const List& list, int all) { return all > list.rows ? RowShort : RowWide; }
+QRect RowAt(const List& list, int i, int all) { return QRect(RowLeft, ListTop + Between / 2 + i * list.step, WideOf(list, all), list.step - Between); }
+QRect StripAt(const List& list, int i, int all) { return RowAt(list, i, all).adjusted(0, -Between / 2, 0, Between / 2); }   // with the ground over and under it: the rows' pieces touch
+// What stands `down` in an approved row stands so far down in this one
+int In(const QRect& row, int down) { return row.y() + down - (RowHigh - row.height()) / 2 / Dot * Dot; }
 
 UiState StateOf(const OptionRow& r, bool picked) { return !r.on ? (picked ? UiState::LockedPicked : UiState::Locked) : picked ? UiState::Picked : UiState::Plain; }
 
@@ -72,7 +75,7 @@ void DrawValues(UiPainter& ui, const RomArt& art, const OptionRow& row, const QR
 {
     const UiState state = StateOf(row, picked);
     const UiInk ink = UiInks::Row(state);
-    const int right = r.x() + r.width(), end = right - End, arrows = r.y() + 24;
+    const int right = r.x() + r.width(), end = right - End, arrows = In(r, 24);
     switch (row.kind)
     {
     case OptionRow::Kind::Choice:
@@ -81,7 +84,7 @@ void DrawValues(UiPainter& ui, const RomArt& art, const OptionRow& row, const QR
         for (int i = 0; i < int(at.size()); i++)
         {
             const bool set = i == row.value;
-            ui.bullet(QPoint(at[i].x(), r.y() + 28), state, set);
+            ui.bullet(QPoint(at[i].x(), In(r, 28)), state, set);
             ui.text(at[i].adjusted(WordsIn, 0, 0, 0), row.values[i], set ? ink : UiInks::RowOther(state), UiType::Large);
         }
         return;
@@ -100,7 +103,7 @@ void DrawValues(UiPainter& ui, const RomArt& art, const OptionRow& row, const QR
         ui.valueArrow(QPoint(1704, arrows), true);
         for (int i = 0; i < 10; i++)
         {
-            const QRect block(BlocksLeft + i * BlockStep, r.y() + 24, 56, 40), inside = block.adjusted(4, 4, -4, -4);
+            const QRect block(BlocksLeft + i * BlockStep, In(r, 24), 56, 40), inside = block.adjusted(4, 4, -4, -4);
             ui.fill(block, tone.edge);
             ui.fill(inside, i < full ? ink.letter : tone.empty);
             if (i < full) ui.fill(inside.adjusted(0, 20, 0, 0), ink.shadow);
@@ -127,17 +130,21 @@ void DrawRow(UiPainter& ui, const RomArt& art, const OptionRow& row, const QRect
     DrawValues(ui, art, row, r, picked);
 }
 
-// The window, what is behind the rows and, under a short list, the game's crosses: each piece of the page cuts its own out of it
-void DrawGround(UiPainter& page, int all)
+// The window; `top`: where it begins, in the coordinates of the piece that cuts its own out of it
+QRect WindowOf(int high, int top = 34) { return QRect(34, top, 1852, (high - 68) / 2 * 2); }
+void DrawGround(UiPainter& page, const QRect& window) { page.window(window, UiGround::Flat(UiColours::Well), UiColours::RowOf(UiState::Plain).line); }
+
+// ... with what is behind the rows and, under a list of `all` that ends before the foot, the game's crosses
+void DrawBehind(UiPainter& page, const List& list, int all, const QRect& window)
 {
-    page.window(Window, UiGround::Flat(UiColours::Well), UiColours::RowOf(UiState::Plain).line);
-    if (const int y = ListTop + all * RowStep; all < Rows) page.at(Dot).crosses(QRect(40, y, 1840, Foot.y() - y));
+    DrawGround(page, window);
+    if (const int y = ListTop + all * list.step; all < list.rows) page.at(Dot).crosses(QRect(40, y, 1840, (list.end - y + Dot - 1) / Dot * Dot));
 }
 
-void DrawFoot(UiPainter& page, const RomArt& art, const OptionsView& v)
+void DrawFoot(UiPainter& page, const RomArt& art, const OptionsView& v, const QRect& window)
 {
     UiPainter ui = page.at(Dot);
-    DrawGround(page, Rows);
+    DrawGround(page, window);
     ui.well(Help);
     // (two lines closer than the letters are high, as the game's own boxes have them; words of ours that need three are cut, and said to be)
     constexpr int Wide = 1764, Middle = 874, Half = 26;
@@ -172,50 +179,58 @@ void TouchRow(UiPage& page, const RomArt& art, const OptionRow& row, const QRect
 }
 }
 
-QRect OptionsLook::ListOf(int all) { return QRect(RowLeft, ListTop, WideOf(all), Rows * RowStep); }
-QRect OptionsLook::BarFelt() { return QRect(RowLeft + RowShort + 4, ListTop, 60, Rows * RowStep); }
+OptionsLook::List::List(int high) : end(high - (PixelCanvas::High - Foot.y()))
+{
+    const int room = end - ListTop;
+    rows = std::min(MostRows, (room + RowStep / 2) / RowStep);
+    step = std::min(RowStep, room / rows / Dot * Dot);
+}
+QRect OptionsLook::List::at(int all) const { return QRect(RowLeft, ListTop, WideOf(*this, all), rows * step); }
+QRect OptionsLook::List::bar() const { return QRect(RowLeft + RowShort + 4, ListTop, 60, rows * step); }
 
 void OptionsLook::Paint(QPainter& p, UiPage& page, const RomArt& art, const OptionsView& v, const UiPrompts& tips)
 {
     page.back(UiColours::Shade);
-    page.touch("options.window", Window);
+    const List list(page.high());
+    const QRect window = WindowOf(page.high());
+    page.touch("options.window", window);
 
-    const int rows = std::min(v.all, Rows), right = RowLeft + WideOf(v.all);
-    page.piece(QRect(Window.x(), ListTop, RowLeft - Window.x(), Rows * RowStep), PictureKey("options.left") << rows, [&](UiPainter& ui) { DrawGround(ui, rows); });
+    const int rows = std::min(v.all, list.rows), right = RowLeft + WideOf(list, v.all), room = list.end - ListTop;
+    page.piece(QRect(window.x(), ListTop, RowLeft - window.x(), room), PictureKey("options.left") << rows, [&](UiPainter& ui) { DrawBehind(ui, list, rows, window); });
     // (beside a list that scrolls: that there is more, over it and under it)
-    const bool over = v.top > 0 || v.pushed > 0, under = v.top + v.pushed + Rows < v.all;
-    page.piece(QRect(right, ListTop, Window.x() + Window.width() - right, Rows * RowStep), PictureKey("options.right") << rows << over << under, [&](UiPainter& ui) {
-        DrawGround(ui, rows);
+    const bool over = v.top > 0 || v.pushed > 0, under = v.top + v.pushed + list.rows < v.all;
+    page.piece(QRect(right, ListTop, window.x() + window.width() - right, room), PictureKey("options.right") << rows << over << under, [&](UiPainter& ui) {
+        DrawBehind(ui, list, rows, window);
         if (over) ui.at(Dot).moreArrow(QPoint(1828, 152), false);
-        if (under) ui.at(Dot).moreArrow(QPoint(1828, 768), true);
+        if (under) ui.at(Dot).moreArrow(QPoint(1828, ListTop + list.rows * list.step - 40), true);
     });
-    if (rows < Rows)
-        page.piece(StripAt(rows, 0) | StripAt(Rows - 1, 0), PictureKey("options.crosses") << rows, [&](UiPainter& ui) { DrawGround(ui, rows); });
+    if (const int y = ListTop + rows * list.step; y < list.end)
+        page.piece(QRect(RowLeft, y, right - RowLeft, list.end - y), PictureKey("options.crosses") << rows, [&](UiPainter& ui) { DrawBehind(ui, list, rows, window); });
 
     // the rows, each a piece of its own that the list moves: cut off at its ends while it is on its way
-    const QPointF up(0, -v.pushed * RowStep);
+    const QPointF up(0, -v.pushed * list.step);
     p.save();
-    if (v.pushed > 0) p.setClipRect(page.toWindow(ListOf(v.all)), Qt::IntersectClip);
+    if (v.pushed > 0) p.setClipRect(page.toWindow(list.at(v.all)), Qt::IntersectClip);
     for (int i = 0; i < int(v.rows.size()); i++)
     {
         const bool picked = i == v.picked;
         PictureKey key("options.row");
         v.rows[i].add(key);
-        page.piece(StripAt(i, v.all), key << picked, [&](UiPainter& ui) { UiPainter large = ui.at(Dot); DrawRow(large, art, v.rows[i], RowAt(i, v.all), picked); }, UiPage::Middle, up);
-        TouchRow(page, art, v.rows[i], RowAt(i, v.all), up);
+        page.piece(StripAt(list, i, v.all), key << picked, [&](UiPainter& ui) { UiPainter large = ui.at(Dot); DrawRow(large, art, v.rows[i], RowAt(list, i, v.all), picked); }, UiPage::Middle, up);
+        TouchRow(page, art, v.rows[i], RowAt(list, i, v.all), up);
     }
     p.restore();
 
     page.piece(Head, PictureKey("options.head") << v.tab, [&](UiPainter& fine) {
         UiPainter ui = fine.at(Dot);
-        DrawGround(fine, Rows);
+        DrawGround(fine, window);
         ui.titleBar(Title);
         ui.text(QRect(96, Title.y(), 360, 92), "OPTIONS", UiInks::Tab(false), UiType::Large);
         for (int i = 0; i < Tabs; i++) ui.tab(TabRect(i), TabAt[i].words, i == v.tab);
     });
     for (int i = 0; i < Tabs; i++) page.touch(QString("options.tab.") + TabAt[i].key, TabRect(i));
-    page.piece(Foot, PictureKey("options.foot") << v.help, [&](UiPainter& ui) { DrawFoot(ui, art, v); });
-    page.touch("options.close", Close);
-    page.touch("options.back", Back);
-    if (!tips.empty()) page.piece(Tips, PictureKey("options.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); });
+    page.piece(Foot, PictureKey("options.foot") << v.help, [&](UiPainter& ui) { DrawFoot(ui, art, v, WindowOf(page.high(), 1046 - window.height())); }, UiPage::Foot);
+    page.touch("options.close", Close, UiPage::Foot);
+    page.touch("options.back", Back, UiPage::Foot);
+    if (!tips.empty()) page.piece(Tips, PictureKey("options.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); }, UiPage::Foot);
 }

@@ -42,10 +42,16 @@ struct OptionsView
 
 namespace OptionsLook
 {
-constexpr int Rows = 7, RowStep = 96;
 constexpr int Tabs = 6;
-QRect ListOf(int all);               // where a finger pulls the list; with more rows than fit it leaves room beside it
-QRect BarFelt();                     // that room: the list goes where a finger points in it
+// The list on a page of `high` rows: how many of its rows are in view, and from one to the next. The approved page's
+// seven; a phone's low page has fewer, and they stand a little closer where one more fits so
+struct List
+{
+    explicit List(int high);
+    QRect at(int all) const;         // where a finger pulls it; with more rows than fit it leaves room beside it
+    QRect bar() const;               // that room: the list goes where a finger points in it
+    int rows, step, end;             // end: where the page's foot begins
+};
 
 void Paint(QPainter& p, UiPage& page, const RomArt& art, const OptionsView& v, const UiPrompts& tips);
 }
