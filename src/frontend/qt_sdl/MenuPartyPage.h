@@ -142,8 +142,7 @@ private:
     static QString statusName(u32 st);
     bool holdable(int item) const;
     std::vector<int> fieldCodes(const Mon& m) const;
-    int tmIndex(int item) const;
-    int tmMove(int item) const { const int i = tmIndex(item); return i >= 0 && i < int(tmMoves.size()) ? tmMoves[i] : 0; }
+    int tmMove(int item) const { const int i = GameBag::TmIndex(item); return i >= 0 && i < int(tmMoves.size()) ? tmMoves[i] : 0; }
     bool canLearnTm(const Mon& m, int item) const;
     bool evolvesWith(const Mon& m, int item) const;
     QString tagFor(int i) const;
