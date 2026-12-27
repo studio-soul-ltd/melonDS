@@ -2193,10 +2193,10 @@ u32 TileOf(const GPU2D::Unit& unit, int bg, int column, int row)
 }
 }  // namespace
 
-bool BattlePanel::MoveBackgroundUp(const GPU2D::Unit& top)
+bool BattlePanel::RowsUsed(const GPU2D::Unit& top, int from, int to)
 {
     if (!(top.DispCnt & LayerBG3)) return false;
-    for (int row = 0; row < BackgroundRows; row++)
+    for (int row = from; row < to; row++)
         for (int column = 0; column < 32; column++)
             if (TileOf(top, 3, column, row)) return true;
     return false;
@@ -2217,7 +2217,7 @@ void BattlePanel::watchAbilityTabs(NDS* nds, const State& s)
         // the layer's tiles in use (columns) and whether the scroll puts >= 16 pixels of them on screen
         const int bg = side == 0 ? 2 : 3;
         bool up = false;
-        if ((top.DispCnt & (0x100u << bg)) && !(bg == 3 && MoveBackgroundUp(top)))
+        if ((top.DispCnt & (0x100u << bg)) && !(bg == 3 && (MoveBackgroundUp(top) || LevelStatsUp(top))))
         {
             const u32 cnt = top.BGCnt[bg];
             const int wq = (cnt >> 14) & 1 ? 64 : 32, hq = (cnt >> 15) & 1 ? 64 : 32;

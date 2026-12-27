@@ -678,8 +678,11 @@ private:
     std::deque<unsigned char> popupQueue;  // 0x57 IDs not shown yet
     bool gameTabUp[2] = {};                // the game's tab on screen last frame (0 ours, 1 the foe's)
     void watchAbilityTabs(melonDS::NDS* nds, const State& s);
-    static constexpr int BackgroundRows = 4;   // BG3's rows above the pop-up's and the level-up stats': only a move's background is there
-    static bool MoveBackgroundUp(const melonDS::GPU2D::Unit& top);   // a move's background is on BG3
+    // What is on BG3, told by its rows: 0-3 only a move's background uses, 10-17 the level-up stats (and a
+    // background), 6-9 the foe's pop-up too
+    static bool RowsUsed(const melonDS::GPU2D::Unit& top, int from, int to);
+    static bool MoveBackgroundUp(const melonDS::GPU2D::Unit& top) { return RowsUsed(top, 0, 4); }
+    static bool LevelStatsUp(const melonDS::GPU2D::Unit& top) { return RowsUsed(top, 10, 18); }
     void paintAbilityTabs(QPainter& p, const Dock& d, qreal hs, qreal ourBottom);
     bool wideAnim = false;                 // an ability tab is moving: keep redrawing
     // Tests (control ability_tab {show, hold}): abShow >= 0 = every tab drawn that far in (0..1:
