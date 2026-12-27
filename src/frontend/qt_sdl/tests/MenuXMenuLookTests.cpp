@@ -4,7 +4,9 @@
       - every row, button and corner row has its place to tap, inside the window at every size, none
         too near another for a finger; the corner's rows only while it is open;
       - a move draws the picked row and nothing else; sliding in, the taps go with the list;
-      - in a video (corner false) there is no "!" corner.
+      - in a video (corner false) there is no "!" corner;
+      - what the game refused is said over the list's foot, and covers nothing that can be tapped;
+      - a save's age (SaveAge) and the clock, in words.
 
         cmake --build <build> --target duotone-xmenulook-tests && [DUO_ROM=<ROM>] <build>/duotone-xmenulook-tests
         (Duotone: make emulator-look-test)
@@ -13,17 +15,24 @@
     any failed. GPL-3.0, like melonDS.
 */
 #include <cstdio>
+#include <functional>
 #include <string>
+#include <tuple>
 
+#include <QBuffer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QTemporaryDir>
 
+#include "DeviceFacts.h"
 #include "GameData.h"
 #include "MenuIcons.h"
 #include "MenuPictures.h"
 #include "MenuXMenuLook.h"
+#include "SaveAge.h"
 #include "TouchControls.h"
 
 QImage GameData::MonIconSheet(int)
@@ -169,6 +178,67 @@ void moves()
     check(!changed(a.picture, paint(coop).picture).isNull() || !art().whole(), "a co-op room shows on the bar");
     check(!changed(a.picture, paint(v, {1920, 1080}, 1, true).picture).isNull(), "Rosa's is pink");
 }
+
+// What changes on the list by itself: each shows, where it belongs
+void facts()
+{
+    const XMenuView v = view();
+    const Drawn before = paint(v);
+    const auto differs = [&](const std::function<void(XMenuView&)>& change) {
+        XMenuView now = v;
+        change(now);
+        return changed(before.picture, paint(now).picture);
+    };
+    const QRect said = differs([](XMenuView& now) { now.message = "The game didn't take that (reason 12)."; });
+    check(!said.isNull() && before.targets.rect("xmenu.list").contains(said), "what the game refused is said on the list");
+    for (const QString& name : {QString("xmenu.options"), QString("xmenu.route_dex"), QString("xmenu.coop")})
+        check(!before.targets.rect(name).intersects(said), "... and doesn't lie over " + name.toStdString());
+    if (!art().whole()) return;
+    const QRect low = differs([](XMenuView& now) { now.batteryLow = true; }), none = differs([](XMenuView& now) { now.battery = false; });
+    check(!low.isNull() && none.contains(low), "a low battery shows in the battery's place");
+    check(!differs([](XMenuView& now) { now.party[3].icon = 5; now.party[3].egg = false; }).isNull(), "an egg has no HP bar");
+}
+
+void words()
+{
+    for (const auto& [minutes, said] : std::vector<std::pair<int, QString>>{{-1, ""}, {0, "just now"}, {1, "1 min ago"}, {59, "59 min ago"}, {60, "1 hour ago"},
+             {119, "1 hour ago"}, {120, "2 hours ago"}, {24 * 60 - 1, "23 hours ago"}, {24 * 60, "1 day ago"}, {3 * 24 * 60, "3 days ago"}})
+        check(SaveAge::Words(minutes) == said, std::to_string(minutes) + " minutes: " + SaveAge::Words(minutes).toStdString());
+
+    for (const auto& [time, day, half] : std::vector<std::tuple<QTime, QString, QString>>{{{0, 5}, "0:05", "12:05"}, {{9, 30}, "9:30", "9:30"}, {{12, 0}, "12:00", "12:00"}, {{23, 59}, "23:59", "11:59"}})
+        check(DeviceFacts::Written(time, false) == day && DeviceFacts::Written(time, true) == half, "the clock at " + day.toStdString());
+}
+
+// A save with a game in it, one the game has only set up, none at all; and its date
+void saves()
+{
+    const QTemporaryDir dir;
+    const QString path = dir.filePath("a.sav");
+    const auto write = [&](char fill, int nameAt, qint64 secondsAgo) {
+        QByteArray bytes(0x80000, fill);
+        if (nameAt) bytes[nameAt] = 'N', bytes[nameAt + 1] = 0;
+        QFile f(path);
+        check(f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.flush()
+                  && f.setFileTime(QDateTime::currentDateTime().addSecs(-secondsAgo), QFileDevice::FileModificationTime), "a save is written");
+    };
+    SaveAge age;
+    check(!age.of(path.toStdString()).game, "no file: no game");
+    write(0, 0, 7200);
+    check(!age.of(path.toStdString()).game, "a save the game has only set up holds none");
+    write('\xFF', 0, 7100);
+    check(!age.of(path.toStdString()).game, "nor does a blank one");
+    write(0, 0x19404, 7000);
+    SaveAge::Saved s = age.of(path.toStdString());
+    check(s.game && s.minutes == 116, "a name: a game, 116 minutes old");
+    write(0, 0x19404 + 0x26000, 30);
+    s = age.of(path.toStdString());
+    check(s.game && s.minutes == 0, "a name in the second copy alone, just now");
+    write(0, 0x19404, -30);
+    check(age.of(path.toStdString()).minutes == 0, "a clock half a minute behind: just now");
+    write(0, 0x19404, -3600);
+    s = age.of(path.toStdString());
+    check(s.game && s.minutes == -1, "a date ahead of the clock: nobody can say");
+}
 }
 
 int main(int argc, char** argv)
@@ -178,6 +248,9 @@ int main(int argc, char** argv)
     taps();
     kept();
     moves();
+    facts();
+    words();
+    saves();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES"))   // to look at beside the approved ones
     {
         XMenuView v = view();
@@ -187,6 +260,9 @@ int main(int argc, char** argv)
         // in its clear area (TouchControls::ContentArea), and in all of it but the cutout
         check(paint(v, Glass{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)}).picture.save(dir + "/xmenu-phone-clear.png"), "a phone's");
         check(paint(v, Glass{{2340, 1080}, 3, QRectF(48, 0, 732, 360)}).picture.save(dir + "/xmenu-phone-full.png"), "a phone's, all of it");
+        v.message = "The game didn't take that (reason 12).";
+        check(paint(v).picture.save(dir + "/xmenu-refused.png"), "the refusal's");
+        v.message.clear();
         v.cornerOpen = true;
         v.picked = -1;
         v.cornerPicked = 0;

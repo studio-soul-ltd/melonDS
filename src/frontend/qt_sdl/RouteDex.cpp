@@ -201,12 +201,13 @@ int RouteDex::readDex(NDS* nds, u32 ps, std::bitset<2048>& caught, std::bitset<2
     return 2;
 }
 
-bool RouteDex::dexCounts(NDS* nds, int last, int& seenCount, int& caughtCount)
+bool RouteDex::dexCounts(NDS* nds, const std::function<bool(int)>& counted, int& seenCount, int& caughtCount)
 {
     std::bitset<2048> caught, seenBits;
     if (!nds || !readDex(nds, playerState(nds), caught, seenBits)) return false;
     seenCount = caughtCount = 0;
-    for (int sp = 1; sp <= last && sp < 2048; sp++) { seenCount += seenBits[sp]; caughtCount += caught[sp]; }
+    for (int sp = 1; sp < 2048; sp++)
+        if ((seenBits[sp] || caught[sp]) && counted(sp)) { seenCount += seenBits[sp]; caughtCount += caught[sp]; }
     return true;
 }
 

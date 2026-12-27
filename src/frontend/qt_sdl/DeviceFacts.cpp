@@ -4,7 +4,6 @@
 
 #include <QElapsedTimer>
 #include <QLocale>
-#include <QTime>
 #ifdef __ANDROID__
 #include <QCoreApplication>
 #include <QJniObject>
@@ -51,8 +50,6 @@ Battery ReadBattery()
 QString Clock()
 {
     static const bool twelve = QLocale::system().timeFormat(QLocale::ShortFormat).contains("ap", Qt::CaseInsensitive);
-    const QTime now = QTime::currentTime();
-    if (!twelve) return now.toString("H:mm");
-    return QString("%1:%2").arg((now.hour() + 11) % 12 + 1).arg(now.minute(), 2, 10, QChar('0'));
+    return Written(QTime::currentTime(), twelve);
 }
 }

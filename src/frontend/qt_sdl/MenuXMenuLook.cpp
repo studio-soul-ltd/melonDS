@@ -23,6 +23,7 @@ constexpr QRect List(1338, 34, 552, 1012);
 constexpr int Left = 1362, Wide = 504;                 // the rows' left edge and width
 constexpr int PartyTop = 114, PartyStep = 88, PartySide = 64;
 constexpr QRect DuoHeading(Left, 912, Wide, 24);
+constexpr QRect Message(1354, 890, 520, 48);
 constexpr QRect Tips(560, 984, 744, UiPrompts::High);
 constexpr QRect Bang(34, 34, 104, 104), BangLabel(130, 46, 344, 80), BangKey(34, 138, 104, UiPrompts::High), BangCard(34, 150, 552, 412);
 constexpr QRect Corner(34, 34, 552, 528);
@@ -73,7 +74,7 @@ void DrawRow(UiPainter& ui, const XMenuView::Row& row, const QRect& r, bool pick
 {
     ui.tile(r, picked ? UiState::Picked : UiState::Plain);
     ui.part(QPoint(r.x() + 4, r.y() + 2), UiPainter::Big, (row.icon + (picked ? ".on" : "")).c_str());
-    ui.text(r.adjusted(120, 14, 0, 0), row.label, UiInks::White);
+    ui.text(r.adjusted(120, 14, 0, 0), UiLine{{row.label, UiInks::White, row.named}});
     DrawInfo(ui, r, row.info, picked);
 }
 
@@ -112,8 +113,8 @@ void DrawParty(UiPainter& ui, const XMenuView& v)
         ui.octagon(ring, 9, UiState::Plain);
         if (i >= int(v.party.size())) continue;
         const XMenuView::Mon& m = v.party[i];
-        const QImage icon = GameData::MonIconSheet(m.species);
-        if (m.species > 0 && icon.width() >= 32 && icon.height() >= 32)
+        const QImage icon = GameData::MonIconSheet(m.icon);
+        if (m.icon > 0 && icon.width() >= 32 && icon.height() >= 32)
         {
             // its drawing (not its frame) in the middle, standing on the octagon's lower line
             const QRect drawing = MenuIcons::Visible(icon, QRect(0, 0, 32, 32));
@@ -174,7 +175,7 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
     key << v.clock << v.money << v.battery << v.batteryLow << v.coop;
     for (const XMenuView::Row& row : v.rows) AddRow(key, row);
     for (const XMenuView::Button& b : v.buttons) key << b.label;
-    for (const XMenuView::Mon& m : v.party) key << m.species << GameData::MonIconSheet(m.species).isNull() << m.hp << m.most << m.egg;
+    for (const XMenuView::Mon& m : v.party) key << m.icon << GameData::MonIconSheet(m.icon).isNull() << m.hp << m.most << m.egg;
     page.piece(List, key, [&](UiPainter& ui) {
         ui.window(List, UiGround::Charcoal());
         DrawHead(ui, v);
@@ -195,6 +196,8 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
             else ui.pill(r, v.buttons[button].label, UiState::Picked);
         }, UiPage::Right, out);
     }
+    if (!v.message.isEmpty())
+        page.piece(Message.adjusted(0, 0, 0, 4), PictureKey("xmenu.message") << v.message, [&](UiPainter& ui) { ui.message(Message, v.message); }, UiPage::Right, out);
     if (!tips.empty()) page.piece(Tips, PictureKey("xmenu.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Right, true); }, UiPage::Right, out);
 
     page.touch("xmenu.list", List, UiPage::Right, out);

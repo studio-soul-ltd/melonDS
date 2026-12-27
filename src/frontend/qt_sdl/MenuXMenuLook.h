@@ -22,9 +22,9 @@ struct XMenuView
     enum class Tone { Dim, White, Gold };
     struct Word { QString text; Tone tone; };
     using Line = std::vector<Word>;                    // one word, or a name and its number
-    struct Row { QString key; std::string icon; QString label; std::vector<Line> info; };   // info: none or two lines
+    struct Row { QString key; std::string icon; QString label; std::vector<Line> info; bool named = false; };   // info: none or two lines; named: the label is the player's name
     struct Button { QString key, label; };
-    struct Mon { int species = 0, hp = 0, most = 0; bool egg = false; };
+    struct Mon { int icon = 0, hp = 0, most = 0; bool egg = false; };
 
     std::vector<Row> rows;                             // the game's entries
     std::vector<Button> buttons;                       // Duotone's own, side by side under them (two)
@@ -32,7 +32,8 @@ struct XMenuView
     QString clock, money;
     bool battery = false, batteryLow = false;          // battery: the device has one
     bool coop = false;                                 // in a co-op room now
-    std::vector<Mon> party;
+    std::vector<Mon> party;                            // icon: GameData::MonIconSheet's number (an egg's: EggIcon)
+    QString message;                                   // the game said no to something: over the list's foot, empty = none
     // the "!" corner and its menu
     struct CornerRow { std::string key; QString label, sub; };
     bool corner = true, cornerOpen = false;            // corner false: not in this picture (a video)
