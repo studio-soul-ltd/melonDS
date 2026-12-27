@@ -1485,12 +1485,15 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool vi
 {
     const bool ghost = ghostShown();
     if (!shown() && !ghost) return;
+    // the clock alone ends the slide between two paints, short of its end in the picture (the "!" waits for the end; a strip of
+    // the list stayed as it slid out): a paint on the way asks for one more
+    if (slideOnTheWay()) ver++;
     QElapsedTimer timer;
     timer.start();
     struct Timed { QElapsedTimer& t; bool on; ~Timed() { if (on) s_paintClock.add(t.nsecsElapsed() / 1e6, QDateTime::currentMSecsSinceEpoch()); } } timed{timer, keepRects};
     paintW = winW;
     paintH = winH;
-    if (keepRects) { realW = winW; realH = winH; slidePainted = float(slideValue()); }
+    if (keepRects) { realW = winW; realH = winH; }
     LoadGameFont(QString::fromStdString(fontDir));
     p.save();
     MenuStyle::Canvas c = MenuStyle::MakeCanvas(winW, winH, phone());
