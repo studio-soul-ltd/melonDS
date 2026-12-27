@@ -105,7 +105,7 @@ SummaryView fullInfo()
 
 SummaryView phone(SummaryView v)
 {
-    v.phone = v.buttons = true;
+    v.buttons = true;
     return v;
 }
 
@@ -196,6 +196,13 @@ void taps()
             check(v.change == !at.rect("summary.change").isEmpty(), where + "moves are changed only where they can be");
         }
     check(paint(info()).targets.rect("summary.up").isEmpty(), "a computer's page has no buttons of its own");
+    // (a phone's window is also painted as a computer's page, for a recording)
+    for (const auto& [what, page] : all())
+    {
+        SummaryView v = page;
+        v.phone = true;
+        check(paint(v).picture == paint(page).picture, what + ": the computer's page is the same whatever the view says of a phone");
+    }
 }
 
 using Fact = FactOf<SummaryView>;

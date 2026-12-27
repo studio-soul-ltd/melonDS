@@ -480,8 +480,9 @@ void TouchBody(const Touch& touch, const SummaryView& v, const AffixPage& laid)
 }
 }
 
-void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, const SummaryView& v, const UiPrompts& tips)
+void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, SummaryView v, const UiPrompts& tips)
 {
+    v.phone = false;
     // the window in four pieces, each with what stands on it: a move of the cursor draws only its own again. The
     // light over all of the page is behind each
     page.back(UiColours::Black);
@@ -543,8 +544,9 @@ void DrawPhoneHead(UiPainter& ui, const SummaryView& v)
 
 int SummaryLook::MoveTop(int move) { return MoveAt(std::clamp(move, 0, 3), true).y() - Head.y() - Head.height(); }
 
-QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const SummaryView& v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep)
+QRectF SummaryLook::PaintPhone(QPainter& p, UiPage& page, const RomArt& art, bool rosa, SummaryView v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep)
 {
+    v.phone = true;
     const bool moves = v.tab == Tab::Moves, affixes = v.tab == Tab::Affixes;
     const AffixPage laid = affixes ? LayAffixes(art, v) : AffixPage();
     // the last line, who made the picture, stands under the longest of the columns

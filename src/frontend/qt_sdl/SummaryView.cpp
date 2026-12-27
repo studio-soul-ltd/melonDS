@@ -231,7 +231,6 @@ SummaryView AffixScreens::view(bool buttons) const
     SummaryView v;
     viewColumn(v);
     v.buttons = buttons;
-    v.phone = Phone();
     constexpr u32 Keys[] = {1u << 6, 1u << 7, 1u << 1};   // Up, Down, B
     for (int i = 0; i < 3; i++)
         if (pendFrames > 0 && pendKey == Keys[i]) v.held = i;
