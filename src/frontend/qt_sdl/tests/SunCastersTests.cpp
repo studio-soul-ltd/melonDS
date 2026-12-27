@@ -275,8 +275,8 @@ Polygon Of(const Camera& camera, const std::vector<WorldVec>& corners, std::vect
         camera.clip(corners[i], vertices[i].Position);
         p.Vertices[i] = &vertices[i];
     }
-    p.NumWhole = p.NumVertices;
-    for (u32 i = 0; i < p.NumWhole; i++) std::copy_n(vertices[i].Position, 4, p.Whole[i]);
+    p.Whole.Count = p.NumVertices;
+    for (u32 i = 0; i < p.Whole.Count; i++) std::copy_n(vertices[i].Position, 4, p.Whole.At[i]);
     return p;
 }
 

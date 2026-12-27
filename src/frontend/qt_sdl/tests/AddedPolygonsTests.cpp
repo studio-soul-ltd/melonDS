@@ -133,10 +133,10 @@ void Clipping()
     Check(right == 256 && std::abs(texture - 80) <= 1, "over the picture's edge: cut there, its picture too");
     Check(cut.TexRect[2] == 160, "... and TexRect is the whole one's");
     s32 most = 0;
-    for (u32 i = 0; i < cut.NumWhole; i++) most = std::max(most, cut.Whole[i][0]);
+    for (u32 i = 0; i < cut.Whole.Count; i++) most = std::max(most, cut.Whole.At[i][0]);
     s32 kept = 0;
     for (u32 i = 0; i < cut.NumVertices; i++) kept = std::max(kept, cut.Vertices[i]->Position[0]);
-    Check(cut.NumWhole == 4 && most > kept, "... and so are its corners");
+    Check(cut.Whole.Count == 4 && most > kept, "... and so are its corners");
 }
 
 void AsTheSprite()

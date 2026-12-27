@@ -334,8 +334,8 @@ SunCasters::Paint SunCasters::Painted(const Polygon& p)
     return Painted(p.Attr, p.TexParam, p.TexPalette, corners);
 }
 
-// Whether it is a picture as people's are: a rectangle that faces the camera, upright on the screen.
-bool SunCasters::FlatToCamera(const WorldVec* at, u32 count) const
+// Whether it is a picture as people's are: a rectangle that faces the camera, upright on the screen, no wider than one.
+bool SunCasters::IsPersonsPicture(const WorldVec* at, u32 count) const
 {
     if (count != 4 || std::abs(Dot(Normal(at), View.Back)) <= CameraLeast) return false;
     for (u32 i = 0; i < count; i++)
@@ -343,14 +343,14 @@ bool SunCasters::FlatToCamera(const WorldVec* at, u32 count) const
         const WorldVec edge = at[(i + 1) % count] - at[i];
         if (std::max(std::abs(Dot(edge, View.Right)), std::abs(Dot(edge, View.Up))) < std::sqrt(Dot(edge, edge)) * EdgeLeast) return false;
     }
-    return true;
+    return Apart(at[0], at[2]) <= PersonWide;
 }
 
 bool SunCasters::Stands(const Polygon& p) const
 {
     WorldVec at[4];
-    for (u32 i = 0; i < p.NumWhole; i++) at[i] = View.Of(p.Whole[i]);
-    return FlatToCamera(at, p.NumWhole) && Apart(at[0], at[2]) <= PersonWide;
+    for (u32 i = 0; i < p.Whole.Count; i++) at[i] = View.Of(p.Whole.At[i]);
+    return IsPersonsPicture(at, p.Whole.Count);
 }
 
 // Whether light stops at it: not at glass, water (its top layer would darken the ones below) or a painted shadow.
@@ -406,7 +406,7 @@ const std::vector<SunCasters::Person>& SunCasters::People(const std::vector<GPU3
     FindFloors(kinds);
     for (const Shape& s : Shapes)
     {
-        if (!FlatToCamera(s.At, s.Count()) || Apart(s.At[0], s.At[2]) > PersonWide || !Casts(s, kinds)) continue;
+        if (!IsPersonsPicture(s.At, s.Count()) || !Casts(s, kinds)) continue;
         if (std::min(Apart(s.At[0], s.At[1]), Apart(s.At[1], s.At[2])) < PersonLeast) continue;
         const GPU3D::SentPolygon& p = *s.Sent;
         const WorldVec feet = s.Foot();
