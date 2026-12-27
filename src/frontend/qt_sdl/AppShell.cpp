@@ -149,7 +149,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                   || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
         effectsStepDown.begin(inst->getGlobalConfig());
-        world.setStrength(EffectsStepDown::Now(inst->getGlobalConfig()));   // (Settings page, Video)
+        world.setStrengths(EffectsStepDown::AllNow(inst->getGlobalConfig()));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
         placeBanner.setEnabled(inst->getGlobalConfig().GetBool("Duotone.PlaceBanners")   // (Settings page, Video)
@@ -214,12 +214,20 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
         // the new-game setup page: the game waits before the introduction (src/code/save/new_game.cpp)
         if (newGame.update(nds, routeDex.inField())) stateVersion++;
+        readAffixKey();
         // Duotone's menu screens (MenuScreens.h): the game's X menu asks, we attach and draw ours
         menus.load(romDir);
         // the Options screen (MenuOptions.cpp) changes Duotone's settings with this page's code
         if (!MenuOptionsBridge::change)
             MenuOptionsBridge::change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
         if (!settingsPage.change) settingsPage.change = [this](int tab, int row, int dir) { applySetting(tab, row, dir); };
+        if (inst && !keyBindingsLinked)
+        {
+            keyBindingsLinked = true;
+            keyBindings.connect({[inst] { return inst->inputBindings(); },
+                                 [inst](const KeyBindings::Bindings& from, const KeyBindings::Bindings& to) { inst->inputChangeBindings(from, to); },
+                                 [inst] { return inst->padFacts(); }, [inst](bool on) { inst->padCapture(on); }, [inst] { return inst->takePadCapture(); }});
+        }
         if (!settingsPage.factsNow)
             settingsPage.factsNow = [this]() {
                 return SettingsPage::Facts{this->inst ? &this->inst->getGlobalConfig() : nullptr, isDevRoomZone(routeDex.zone()),
@@ -356,7 +364,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
-    if (!onMap) { settingsPage.close(); coopPage.close(); tests.close(); }
+    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
     msgTaps.frame();
@@ -797,6 +805,7 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (tab == 3)   // Controls (IronStick.h, docs/CONTROLLER.md)
     {
+        if (row == SettingsPage::ControlsKeysRow && KeyBindingsPage::Offered()) { keyBindings.open(); return; }
         IronStick::Settings st = IronStick::Current();
         switch (row)
         {
@@ -892,9 +901,21 @@ void AppShell::applySetting(int tab, int row, int dir)
     }
     if (row == SettingsPage::WorldRow)   // World effects (IronWorld.h): off, subtle, strong
     {
+        if (cfg.GetInt("3D.Renderer") == 0) return;      // (OpenGL only; the old page calls for its greyed rows too)
         const int s = (EffectsStepDown::Now(cfg) + dir + SettingsPage::WorldChoices) % SettingsPage::WorldChoices;
         effectsStepDown.choose(cfg, WorldLooks::Strength(s));
-        world.setStrength(WorldLooks::Strength(s));
+        world.setStrengths(EffectsStepDown::AllNow(cfg));
+        QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
+        stateVersion++;
+        return;
+    }
+    if (row > SettingsPage::WorldRow && row <= SettingsPage::WorldLastRow)   // ... and its pieces': the same as it, off, subtle, strong
+    {
+        const WorldLooks::Piece piece = SettingsPage::PieceOfRow(row);
+        if (!EffectsStepDown::Matters(cfg)) return;      // (the old page calls for its greyed rows too)
+        const int at = EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same;
+        EffectsStepDown::ChoosePiece(cfg, piece, (at + dir + SettingsPage::PieceChoices) % SettingsPage::PieceChoices + WorldLooks::Same);
+        world.setStrengths(EffectsStepDown::AllNow(cfg));
         QMetaObject::invokeMethod(qApp, []() { Config::Save(); }, Qt::QueuedConnection);
         stateVersion++;
         return;
@@ -1115,6 +1136,18 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
+    o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)
+    QJsonObject hints;   // (what a screen would say to press now)
+    for (int hotkey : {HK_SwapScreens, HK_AffixNumbers})
+    {
+        const KeyBindings::Hint h = controlHint(KeyBindings::Buttons + hotkey);
+        QJsonArray pictures;
+        for (const char* name : h.pictures) pictures.append(name);
+        hints[KeyBindings::Info(KeyBindings::Buttons + hotkey).config] = QJsonObject{
+            {"device", h.device == KeyBindings::Keyboard ? "keyboard" : "controller"}, {"name", h.name}, {"pictures", pictures}};
+    }
+    o["control_hints"] = hints;
+    o["control_hint_ticks"] = inst ? qint64(inst->controlHintTicks()) : 0;   // (moves: every screen is painted again)
     o["settings_page"] = settingsPage.state();   // where its rows and Close were painted (SettingsPage.h; tools/debug/app_shots.py)
     {
         // the feature menu: where its button, tiles / rows and Close were painted (window pixels:
@@ -1337,15 +1370,27 @@ bool AppShell::typing()
     return walk([](AppScreen& s) { return s.typing(); }).end == WalkEnd::Taken;
 }
 
-bool AppShell::typeKey(const QString& text, int qtKey)
+bool AppShell::rawKey(int code, bool repeated)
 {
-    if (qtKey == Qt::Key_F11)   // save a debug report (IronDebug.h)
+    std::lock_guard<ShellMutex> lock(mutex);
+    return walk([&](AppScreen& s) { return s.rawKey(code, repeated); }).end == WalkEnd::Taken;
+}
+
+void AppShell::openPage(int hotkey)
+{
+    if (hotkey == HK_StatTraining) toggleTraining();        // the stat training mini-games (outside battle)
+    else if (hotkey == HK_RouteDex) toggleRouteDex();       // the route Pokedex (outside battle)
+    else if (hotkey == HK_DuotoneMenu) toggleMenu();        // the X menu; in battle the round button's menu
+    else if (hotkey == HK_DebugReport)                      // (IronDebug.h)
     {
         std::lock_guard<ShellMutex> lock(mutex);
-        saveReport("the player pressed F11");
-        return true;
+        saveReport("the player pressed the debug report key");
     }
-#ifndef IRON_RELEASE   // (the player build: no recording or frame capture; F11's report stays)
+}
+
+bool AppShell::typeKey(const QString& text, int qtKey)
+{
+#ifndef IRON_RELEASE   // (the player build: no recording or frame capture)
     if (qtKey == Qt::Key_F9)   // start / stop a video recording (IronControl::ToggleRecording)
     {
         std::lock_guard<ShellMutex> lock(mutex);
@@ -1639,6 +1684,7 @@ QRect AppShell::pictureChanges(int w, int h)
     melonDS::u32 popups = 0;
     melonDS::u32 rest = stateVersion + textUI.version(popups);   // any one changing redraws
     for (const AppScreen* s : screens) rest += s->version();
+    if (inst) rest += inst->controlHintTicks();   // (any screen may name a key or a button: controlHint)
     pictureSeen = {rest, popups, selTick};
     const QRect whole(0, 0, w, h);
     static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;   // (the whole picture on every change)
@@ -1702,6 +1748,25 @@ int AppShell::takeOverlayRequest()
     overlayRequest = 0;
     return r;
 }
+
+void AppShell::readAffixKey()
+{
+    const AffixLines::Key now{inst && inst->inputHotkeyDown(HK_AffixNumbers), menus.phone(), controlHint(KeyBindings::Buttons + HK_AffixNumbers), &padPictures()};
+    if (now == affixKeyNow) return;
+    affixKeyNow = now;
+    menus.setAffixKey(now);
+    affixScreens.setAffixKey(now);
+    caught.setAffixKey(now);
+    stateVersion++;
+}
+
+void AppShell::pausedFrame()
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    readAffixKey();
+}
+
+KeyBindings::Hint AppShell::controlHint(int action) const { return inst ? inst->controlHint(action) : KeyBindings::Hint(); }
 
 bool AppShell::key(int digit)
 {

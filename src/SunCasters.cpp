@@ -27,7 +27,11 @@ constexpr float FeetUp = 3;
 constexpr float PersonWide = 128, WallLeans = 0.05f;
 // The disc painted under a person: how wide at most, each side, how far over the height they walk at, and how
 // closely its middle lies under their feet, each way (units; all of them 16 wide, 1 over it, 0 off).
+// (a till's screen on a counter faces the camera too, and is smaller than any of them)
+constexpr float PersonLeast = 13;
 constexpr float DiscWide = 17, DiscOver = 1, DiscOff = 1;
+// ... and no one else's disc is this near (a follower's picture stands 2 behind its own)
+constexpr float DiscOwn = 4;
 // The ground drawn lower than people walk on it: how far at most (units; 1 to 4 in many towns, up to 10 in
 // Castelia's streets, 11 and 15 on its waterfront). A storey's step is 16.
 constexpr float DrawnLower = 15.5f;
@@ -75,7 +79,7 @@ void SunCasters::Begin(const TextureMemory& textures, const GPU3D::Scene& scene)
     View = ScenePlaces(scene);
     DarkPictures.clear();
     HoledPictures.clear();
-    Gathered = false;
+    Gathered = Peopled = false;
 }
 
 // Whether enough of a picture isn't solid, by every second texel each way.
@@ -230,30 +234,43 @@ WorldVec SunCasters::Shape::Foot() const
     return sum * (1.0f / corners);
 }
 
-// How far the ground is drawn under the height a person walks at. Their painted disc has that height,
-// also while they hop off a ledge; one without a disc has only their feet. (Asked under the feet, not
-// where they come down: on a slope the two differ by a unit or two.)
-float SunCasters::OverGround(const Shape& person, WorldVec feet) const
+// The middle of the disc the game painted under a person, no more than `off` from their feet each way, also while they hop off a ledge (none: null).
+const WorldVec* SunCasters::DiscUnder(const Shape& person, WorldVec feet, float off) const
 {
     const float body = person.Middle().y;
     const WorldVec* under = nullptr;
     for (const WorldVec& disc : Discs)
-        if (std::abs(disc.x - feet.x) <= DiscOff && std::abs(disc.z - feet.z) <= DiscOff && disc.y <= body
+        if (std::abs(disc.x - feet.x) <= off && std::abs(disc.z - feet.z) <= off && disc.y <= body
             && (!under || disc.y > under->y)) under = &disc;
+    return under;
+}
+
+// How far the ground is drawn under the height a person walks at. Their painted disc has that height; one
+// without a disc has only their feet. (Asked under the feet, not where they come down: on a slope the two
+// differ by a unit or two.)
+float SunCasters::OverGround(const Shape& person, WorldVec feet) const
+{
+    const WorldVec* under = DiscUnder(person, feet, DiscOff);
     const float walks = under ? under->y - DiscOver : feet.y;
-    const auto ground = Floors.Under({feet.x, under ? under->y : body, feet.z});
+    const auto ground = Floors.Under({feet.x, under ? under->y : person.Middle().y, feet.z});
     const float over = ground ? walks - ground->Height : 0;
     return over > 0 && over <= DrawnLower ? over : 0;
 }
 
-// Upright, on its own feet. Over ground drawn lower they go down to it along the player's look, so
-// that the shadow starts where the feet are seen.
-void SunCasters::StandUp(Shape& person) const
+// Where the lower edge of a person's picture is once they stand upright. Over ground drawn lower they go down to it
+// along the player's look, so that the shadow starts where the feet are seen.
+WorldVec SunCasters::StandAt(const Shape& person, WorldVec feet) const
 {
-    const WorldVec feet = person.Foot(), look = feet - View.Eye;
+    const WorldVec look = feet - View.Eye;
     const WorldVec away = Cross({0, 1, 0}, View.Right);     // (from the camera, along the ground)
     WorldVec stand = feet + away * FeetUp - WorldVec {0, FeetUp, 0};
     if (look.y < 0) stand = stand + look * (OverGround(person, feet) / -look.y);
+    return stand;
+}
+
+void SunCasters::StandUp(Shape& person) const
+{
+    const WorldVec feet = person.Foot(), stand = StandAt(person, feet);
     for (u32 i = 0; i < person.Count(); i++)
     {
         const WorldVec from = person.At[i] - feet;
@@ -314,6 +331,24 @@ SunCasters::Paint SunCasters::Painted(const Polygon& p)
     return Painted(p.Attr, p.TexParam, p.TexPalette, corners);
 }
 
+bool SunCasters::Stands(const Polygon& p) const
+{
+    if (p.NumVertices < 3) return false;
+    const WorldVec at[3] = {View.Of(p.Vertices[0]->Position), View.Of(p.Vertices[1]->Position), View.Of(p.Vertices[2]->Position)};
+    if (std::abs(Dot(Normal(at), View.Back)) <= CameraLeast) return false;
+    for (u32 i = 1; i < p.NumVertices; i++)
+        if (Apart(at[0], View.Of(p.Vertices[i]->Position)) > PersonWide) return false;
+    return true;
+}
+
+// Whether light stops at it: not at glass, water (its top layer would darken the ones below) or a painted shadow.
+bool SunCasters::Casts(const Shape& s, SurfaceKinds& kinds)
+{
+    const GPU3D::SentPolygon& p = *s.Sent;
+    const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
+    return s.Shut && !kinds.Of(p.TexParam, p.TexPalette) && Painted(p.Attr, p.TexParam, p.TexPalette, three) == Paint::None;
+}
+
 const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
 {
     if (Gathered) return Corners;
@@ -326,10 +361,7 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
     for (Shape& s : Shapes)
     {
         const GPU3D::SentPolygon& p = *s.Sent;
-        if (!s.Shut) continue;
-        if (kinds.Of(p.TexParam, p.TexPalette)) continue;   // (light goes through water: its top layer would darken the ones below)
-        const s32* const three[3] = {p.Position[0], p.Position[1], p.Position[2]};
-        if (Painted(p.Attr, p.TexParam, p.TexPalette, three) != Paint::None) continue;
+        if (!Casts(s, kinds)) continue;
 
         float shades = std::numeric_limits<float>::max();
         const bool wide = Apart(s.At[0], s.At[2]) > PersonWide;
@@ -349,6 +381,50 @@ const std::vector<SunCasters::Corner>& SunCasters::Gather(const std::vector<GPU3
         }
     }
     return Corners;
+}
+
+const std::vector<SunCasters::Person>& SunCasters::People(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
+{
+    if (Peopled) return Persons;
+    Peopled = true;
+    Persons.clear();
+    PersonDiscs.clear();
+    FindShapes(sent);
+    FindDiscs();
+    FindFloors(kinds);
+    for (const Shape& s : Shapes)
+    {
+        if (!s.FacesCamera || s.Count() != 4 || Apart(s.At[0], s.At[2]) > PersonWide || !Casts(s, kinds)) continue;
+        if (std::min(Apart(s.At[0], s.At[1]), Apart(s.At[1], s.At[2])) < PersonLeast) continue;
+        const GPU3D::SentPolygon& p = *s.Sent;
+        const WorldVec feet = s.Foot();
+        Person person {StandAt(s, feet) + WorldVec {0, FeetUp, 0}, {}, s.Count(), p.TexParam, p.TexPalette};
+        for (u32 i = 0; i < s.Count(); i++)
+        {
+            const WorldVec from = s.At[i] - feet;
+            person.Corners[i] = {Dot(from, View.Right), Dot(from, View.Up) - FeetUp, p.TexCoords[i][0], p.TexCoords[i][1]};
+        }
+        Persons.push_back(person);
+        if (const WorldVec* disc = DiscUnder(s, feet, DiscOwn)) PersonDiscs.push_back(*disc);
+    }
+    return Persons;
+}
+
+bool SunCasters::UnderPerson(const Polygon& p, const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds)
+{
+    if (Painted(p) != Paint::Shadow) return false;
+    People(sent, kinds);
+    for (const WorldVec& disc : PersonDiscs)
+    {
+        bool all = true;
+        for (u32 i = 0; i < p.NumVertices && all; i++)
+        {
+            const WorldVec from = View.Of(p.Vertices[i]->Position) - disc;
+            all = std::sqrt(from.x * from.x + from.z * from.z) <= DiscWide * 0.75f && std::abs(from.y) <= DiscOver;
+        }
+        if (all) return true;
+    }
+    return false;
 }
 
 }

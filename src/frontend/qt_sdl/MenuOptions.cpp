@@ -36,6 +36,7 @@
 #include "EffectsStepDown.h"
 #include "IronEngine.h"
 #include "IronStickGame.h"
+#include "KeyBindingsPage.h"
 #include "NewGameSetup.h"
 #include "PanelStyle.h"
 #include "SettingsPage.h"
@@ -284,9 +285,30 @@ public:
                  "World effects: light and weather drawn over the map.", OldVideo, SettingsPage::WorldRow,
                  QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
                  gl ? EffectsStepDown::Now(cfg) : WorldLooks::Off, gl);
+            // its pieces with a setting of their own
+            static constexpr struct { const char* key; const char* help; } pieces[] = {
+                {"window_light", "Window light: the sunbeams through a room's windows and the light on its floor. Same: as strong as World effects."},
+                {"people_shadows", "People's shadows indoors: soft ones on the floor, away from a room's windows. Same: as strong as World effects."},
+                {"room_darkness", "Room darkness: rooms darker and warmer, so their light shows. Off: as bright as in the game. Same: as World effects."}};
+            for (int row = SettingsPage::WorldRow + 1; row <= SettingsPage::WorldLastRow; row++)
+            {
+                const WorldLooks::Piece piece = SettingsPage::PieceOfRow(row);
+                const bool matters = EffectsStepDown::Matters(cfg);
+                const char* note = matters ? "Duotone" : !gl ? "Duotone · OpenGL only" : "Duotone · World effects is off";
+                step(pieces[row - SettingsPage::WorldRow - 1].key, SettingsPage::PieceNames[piece], note, pieces[row - SettingsPage::WorldRow - 1].help,
+                     OldVideo, row, QStringList {"Same"} + QStringList(std::begin(SettingsPage::WorldNames), std::end(SettingsPage::WorldNames)),
+                     EffectsStepDown::Choice(cfg, piece) - WorldLooks::Same, matters);
+            }
         }
         else if (tab == TabControls)
         {
+            if (KeyBindingsPage::Offered())
+            {
+                action("key_bindings", "Keys and buttons", "Change", "Choose your own keys and controller buttons.",
+                       SettingsPage::ControlsKeysRow, InPlace);
+                out.back().oldTab = OldControls;
+                out.back().note = "Duotone · keyboard and controller";
+            }
             const IronStick::Settings st = IronStick::Current();
             onOff("stick", "Analog stick", "Duotone · moves, walks menus", "Analog stick: moves the player and walks the menus.", OldControls, 0, st.stick);
             step("stick_side", "Stick", "Duotone", "Stick: which stick moves you.", OldControls, 1, {"Left", "Right"}, st.side, st.stick);

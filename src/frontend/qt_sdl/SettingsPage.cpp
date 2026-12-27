@@ -8,6 +8,7 @@
 
 #include <QFontMetrics>
 #include <QJsonArray>
+#include <QLineF>
 #include <QPainterPath>
 
 #include "Config.h"
@@ -15,6 +16,7 @@
 #include "MenuGadgets.h"
 #include "IronEngine.h"
 #include "IronStick.h"
+#include "KeyBindingsPage.h"
 #include "IronStickGame.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
@@ -25,8 +27,7 @@ using namespace melonDS;
 void SettingsPage::open(int tab)
 {
     openNow = true;
-    if (tab >= 0) tabNow = std::clamp(tab, 0, Tabs - 1);
-    cursorNow = 0;
+    toTab(tab >= 0 ? std::clamp(tab, 0, Tabs - 1) : tabNow);
 }
 
 int SettingsPage::rowCount() const
@@ -36,9 +37,9 @@ int SettingsPage::rowCount() const
     if (tabNow == 4) return MoreRows;
     // Controls: the analog stick (IronStick.h), on Android + the controller's buttons, on a phone
     // (or IRON_PHONE_LAYOUT) + the on-screen stick's two rows (TouchControls)
-    if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : 0);
+    if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : KeyBindingsPage::Offered() ? 1 : 0);
     if (tabNow == 2) return IronEngine::DevSwitches() ? GameEngineRow + 1 : GamePickLessonRow + 1;   // (Engine 12: the engine row is a developer's)
-    return WorldRow + 1;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners, world effects
+    return WorldLastRow + 1;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners, world effects and its pieces
 }
 
 bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
@@ -55,11 +56,21 @@ bool SettingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
         return true;
     }
     const u32 BtnL = 1 << 9, BtnR = 1 << 8;
-    if (pressedNow & BtnL) { tabNow = (tabNow + Tabs - 1) % Tabs; cursorNow = 0; }
-    if (pressedNow & BtnR) { tabNow = (tabNow + 1) % Tabs; cursorNow = 0; }
+    if (pressedNow & BtnL) toTab((tabNow + Tabs - 1) % Tabs);
+    if (pressedNow & BtnR) toTab((tabNow + 1) % Tabs);
     int n = rowCount();
+    if ((pressedNow & (Up | Down | Left | Right | BtnA)) && cursorNow < n && !rowsScroll.staysVisible(cursorNow))
+    {
+        // a drag or the wheel left the cursor out of view: the first press only brings it back, and changes nothing unseen
+        cursorNow = rowsScroll.nearestVisible(cursorNow);
+        rowsScroll.show(cursorNow);
+        if (pressedNow & BtnB) openNow = false;
+        host.redraw();
+        return true;
+    }
     if (pressedNow & Up) cursorNow = (cursorNow + n) % (n + 1);
-    if (pressedNow & Down) cursorNow = (cursorNow + 1) % (n + 1);
+    else if (pressedNow & Down) cursorNow = (cursorNow + 1) % (n + 1);
+    if ((pressedNow & (Up | Down)) && cursorNow < n) rowsScroll.show(cursorNow);
     if (cursorNow < n && (pressedNow & (Left | Right | BtnA)))
     {
         if (change) change(tabNow, cursorNow, (pressedNow & Left) ? -1 : +1);
@@ -74,8 +85,7 @@ bool SettingsPage::wantsPoint(QPoint at) const
 {
     const int x = at.x(), y = at.y();
     if (hits.close.contains(x, y)) return true;
-    for (const QRect& r : hits.rows) if (r.contains(x, y)) return true;
-    return false;
+    return rowAt(at) >= 0;
 }
 
 bool SettingsPage::press(QPoint at)
@@ -91,32 +101,55 @@ bool SettingsPage::press(QPoint at)
     }
     if (hits.close.contains(x, y)) { openNow = false; return true; }
     for (int t = 0; t < Tabs; t++)
-        if (tabRects[t].contains(x, y)) { tabNow = t; cursorNow = 0; return true; }
-    for (int i = 0; i < std::min(rowCount(), MaxRows); i++)
-        if (hits.rows[i].contains(x, y))
-        {
-            cursorNow = i;
-            if (change) change(tabNow, i, x < hits.rows[i].center().x() ? -1 : +1);
-            return true;
-        }
+        if (tabRects[t].contains(x, y)) { toTab(t); return true; }
+    rowsScroll.press(at, hits.list);
     return true;   // taps elsewhere do nothing while it's open
 }
 
 void SettingsPage::drag(QPoint at)
 {
-    if (!creditsPress.on || !creditsUp) return;   // (the Credits page scrolled by a drag)
+    if (!creditsUp)
+    {
+        if (rowsScroll.drag(at)) host.redraw();
+        return;
+    }
+    if (!creditsPress.on) return;   // (the Credits page scrolled by a drag)
     scroll = std::clamp<qreal>(creditsPress.scroll0 - (at.y() - creditsPress.y0), 0, scrollMax);
     host.redraw();
 }
 
-void SettingsPage::release(QPoint, bool)
+void SettingsPage::release(QPoint at, bool lost)
 {
     creditsPress.on = false;   // (the drag ends)
+    if (!rowsScroll.pressed()) return;
+    host.redraw();
+    if (lost) { rowsScroll.cancel(); return; }
+    if (rowsScroll.lift(at) || creditsUp || !openNow) return;
+    // a tap: lifted on the row it was pressed on, near there (a sideways swipe is none)
+    const QPointF from = rowsScroll.pressedAt();
+    const int row = rowAt(at);
+    if (row < 0 || rowAt(from.toPoint()) != row || QLineF(from, at).length() >= rowsScroll.slop()) return;
+    cursorNow = row;
+    rowsScroll.show(row);     // (one half in view)
+    if (change) change(tabNow, row, at.x() < hits.rows[row].center().x() ? -1 : +1);
+}
+
+int SettingsPage::rowAt(QPoint at) const
+{
+    for (int i = 0; i < std::min(rowCount(), MaxRows); i++)
+        if (hits.rows[i].contains(at)) return i;
+    return -1;
 }
 
 bool SettingsPage::wheel(int steps)
 {
-    if (!creditsShown()) return false;
+    if (!creditsShown())
+    {
+        if (!openNow || rowsScroll.maxTop() <= 0) return false;
+        rowsScroll.wheel(steps);
+        host.redraw();
+        return true;
+    }
     scroll = std::clamp<qreal>(scroll + steps * pitch * 0.25, 0, scrollMax);
     host.redraw();
     return true;
@@ -216,6 +249,12 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Selection colour", cfg.GetBool("Duotone.SelectionClassic") ? "Classic steel blue" : "My character", true, -1});
         rows.push_back({"Duotone place banners", cfg.GetBool("Duotone.PlaceBanners") ? "On" : "Off", true, -1});
         rows.push_back({"World effects", WorldNames[gl ? EffectsStepDown::Now(cfg) : WorldLooks::Off], gl, -1});
+        for (int row = WorldRow + 1; row <= WorldLastRow; row++)
+        {
+            const WorldLooks::Piece piece = PieceOfRow(row);
+            const int choice = EffectsStepDown::Choice(cfg, piece);
+            rows.push_back({PieceNames[piece], choice == WorldLooks::Same ? "Same as World effects" : WorldNames[choice], EffectsStepDown::Matters(cfg), -1});
+        }
     }
     else if (tabNow == 4)
     {
@@ -247,6 +286,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Controller A B X Y", st.padByLabel ? "By letter" : "By place (like the DS)", true, -1});
         rows.push_back({"Hide on-screen buttons with a controller", st.padHidesTouch ? "On" : "Off", true, -1});
 #endif
+        if (KeyBindingsPage::Offered()) rows.push_back({"Keys and buttons (keyboard, controller)", "Change", true, -1});   // (ControlsKeysRow)
         if (TouchControls::PhoneLayout())
         {
             // the phone's left side: the D-pad or an on-screen stick (TouchControls, docs/CONTROLLER.md
@@ -289,23 +329,34 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
             rows.push_back({"Battles on the engine (developer)", cfg.GetBool("Duotone.EngineBattles") ? "On" : "Off", true, -1});
 #endif
     }
-    const int n = rowCount();
+    const int n = rowCount(), shown = std::min(n, MostShown);
     QRect body = card.adjusted(unit * 0.6, unit * 2.6, -unit * 0.6, -unit * 1.6);
-    int rh = std::min(int(unit * 2.4), (body.height() - unit) / std::max(5, n) - unit / 3);
+    int rh = std::min(int(unit * 2.4), (body.height() - unit) / std::max(5, shown) - unit / 3);
     if (TouchControls::PhoneLayout())   // under the taller header, the rows as tall as fit (~45 units on the user's phone)
     {
         body = QRect(body.x(), head.bottom() + 1 + unit / 2, body.width(), card.bottom() - unit * 1.4 - head.bottom() - unit / 2);
-        rh = std::min(int(unit * 2.6), body.height() / std::max(5, n) - unit / 3);
+        rh = std::min(int(unit * 2.6), body.height() / std::max(5, shown) - unit / 3);
     }
     for (QRect& r : hits.rows) r = QRect();
     hits.values.clear();
     for (const Row& row : rows) hits.values.append(row.value);
     if (cursorNow > n) cursorNow = n;
-    for (int i = 0; i < n && i < int(rows.size()) && i < MaxRows; i++)
+    const int rowStep = rh + unit / 3;
+    hits.list = QRect(body.x(), body.y(), body.width(), shown * rowStep);
+    rowsScroll.layout(rowStep, shown, n);
+    rowsScroll.step();
+    p.save();
+    if (rowsScroll.maxTop() > 0)    // (the cursor's ring reaches 8 pixels round its row)
+    {
+        const QRectF track(card.right() - unit * 0.45, hits.list.y(), unit * 0.18, hits.list.height() - unit / 3);
+        p.fillRect(rowsScroll.thumb(track, unit), PanelStyle::Duo::Dim);
+        p.setClipRect(hits.list.adjusted(-8, -8, 8, 8 - unit / 3));
+    }
+    for (int i = rowsScroll.top(); i < n && i < rowsScroll.top() + rowsScroll.drawCount() && i < int(rows.size()) && i < MaxRows; i++)
     {
         const Row& rw = rows[i];
-        QRect r(body.x(), body.y() + i * (rh + unit / 3), body.width(), rh);
-        hits.rows[i] = r;
+        QRect r(body.x(), body.y() + (i - rowsScroll.top()) * rowStep - int(rowsScroll.offsetPx()), body.width(), rh);
+        hits.rows[i] = r & hits.list;
         PanelStyle::GameButton(p, r, rw.enabled ? QColor(72, 96, 152) : QColor(70, 72, 84), rh * 0.3, rw.enabled);
         PanelStyle::SetGameFont(font, std::max(PanelStyle::MinTextPx(10), int(rh * 0.38)));
         p.setFont(font);
@@ -335,7 +386,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         }
         else
         {
-            QString v = tabNow == 4 ? rw.value + "  ▶" : QString("◀  %1  ▶").arg(rw.value);   // (More: actions)
+            QString v = tabNow == 4 || (tabNow == 3 && i == ControlsKeysRow && KeyBindingsPage::Offered()) ? rw.value + "  ▶" : QString("◀  %1  ▶").arg(rw.value);   // (More: actions)
             PanelStyle::OutlinedText(p, in, Qt::AlignRight | Qt::AlignVCenter, v, rw.enabled ? QColor(255, 224, 120) : QColor(150, 150, 160));
         }
         if (i == cursorNow)
@@ -347,6 +398,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
             p.drawPath(hl);
         }
     }
+    p.restore();
     if (cursorNow == n)
     {
         QPainterPath hl;
@@ -367,7 +419,7 @@ QJsonObject SettingsPage::state() const
     QJsonArray at;
     for (int i = 0; i < std::min(rowCount(), MaxRows); i++) at.append(MenuGadgets::RectJson(hits.rows[i]));
     return QJsonObject{{"open", openNow}, {"tab", tabNow}, {"cursor", cursorNow}, {"rows", rowCount()}, {"credits", creditsShown()},
-                       {"rows_at", at}, {"values", QJsonArray::fromStringList(hits.values)}, {"close", MenuGadgets::RectJson(hits.close)}};
+                       {"rows_at", at}, {"values", QJsonArray::fromStringList(hits.values)}, {"scroller", rowsScroll.json()}, {"close", MenuGadgets::RectJson(hits.close)}};
 }
 
 QString SettingsPage::act(const QJsonObject& args)

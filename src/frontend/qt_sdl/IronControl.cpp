@@ -11,6 +11,8 @@
 #include "MenuTownMap.h"
 #include <QJsonArray>
 #include <QKeyEvent>
+#include <QHash>
+#include <QSet>
 #include <QKeySequence>
 #include <QMouseEvent>
 namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; extern u32 IronWatchCount; }
@@ -221,6 +223,57 @@ std::string answer(QJsonObject o)
 {
     if (!o.contains("ok")) o["ok"] = true;
     return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+}
+
+// The `virtual_pad` command's controller (SDL's virtual joystick; one per app): the app reads it in
+// inputProcess like any other, whatever real ones are plugged in. False: SDL_GetError says why.
+bool virtualPad(EmuInstance* inst, const QJsonObject& c)
+{
+    static SDL_Joystick* pad = nullptr;
+    if (c["attach"].toBool())
+    {
+        SDL_VirtualJoystickDesc desc{};
+        desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        // (known: false: a joystick that is no GameController to SDL, so read by its own numbers)
+        desc.type = c["known"].toBool(true) ? SDL_JOYSTICK_TYPE_GAMECONTROLLER : SDL_JOYSTICK_TYPE_FLIGHT_STICK;
+        desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+        desc.nbuttons = Uint16(c["buttons"].toInt(SDL_CONTROLLER_BUTTON_MAX));
+        desc.vendor_id = Uint16(c["vendor"].toInt());
+        desc.product_id = Uint16(c["product"].toInt());
+        static std::string name;
+        name = c["name"].toString("Virtual Controller").toStdString();
+        desc.name = name.c_str();
+        const int index = pad ? -1 : SDL_JoystickAttachVirtualEx(&desc);
+        if (!pad && index < 0) return false;
+        if (index >= 0 && c.contains("mapping"))   // (SDL's description of it, for a controller with its inputs in other places: "dpup:-a1,...")
+        {
+            char guid[33];
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(index), guid, sizeof(guid));
+            if (SDL_GameControllerAddMapping((std::string(guid) + "," + name + "," + c["mapping"].toString().toStdString()).c_str()) < 0) return false;
+        }
+        if (!pad) pad = SDL_JoystickOpen(index);
+        if (!pad) return false;
+        for (int axis : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT})
+            SDL_JoystickSetVirtualAxis(pad, axis, SDL_JOYSTICK_AXIS_MIN);   // (let go: a raw trigger rests at its lowest)
+        if (index >= 0) inst->setJoystick(index);
+        return true;
+    }
+    if (!pad)
+    {
+        SDL_SetError("not attached");
+        return false;
+    }
+    if (c["detach"].toBool())
+    {
+        const SDL_JoystickID id = SDL_JoystickInstanceID(pad);
+        SDL_JoystickClose(pad);
+        pad = nullptr;
+        for (int i = 0; i < SDL_NumJoysticks(); i++)
+            if (SDL_JoystickGetDeviceInstanceID(i) == id) return SDL_JoystickDetachVirtual(i) == 0;
+        return true;
+    }
+    if (c.contains("button")) return SDL_JoystickSetVirtualButton(pad, c["button"].toInt(), c["down"].toBool(true)) == 0;
+    return SDL_JoystickSetVirtualAxis(pad, c["axis"].toInt(), Sint16(c["value"].toInt())) == 0;
 }
 
 std::string failure(const QString& why)
@@ -1236,29 +1289,20 @@ QString PocketControl(EmuInstance* inst, const QJsonObject& c, QJsonObject& out)
 }
 }  // namespace
 
-void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
+namespace
 {
-    captureFrame(instance, inst, nds);
-    recordFrame(instance, inst, nds);
+// This window's port; null without IRON_CONTROL
+Port* portOf(int instance)
+{
     static const bool enabled = getenv("IRON_CONTROL") != nullptr;
-    if (!enabled) return;
-    Port* port;
-    {
-        std::lock_guard<std::mutex> lock(g_portsMutex);
-        port = &g_ports[instance];
-    }
-    if (!port->started)
-    {
-        port->started = true;
-        // (IRON_CONTROL_PORT moves the base: test windows use another one than the player's own)
-        const char* base = getenv("IRON_CONTROL_PORT");
-        std::thread(serve, instance, (base ? atoi(base) : 7790) + instance).detach();
-    }
-    std::deque<std::shared_ptr<Request>> incoming;
-    {
-        std::lock_guard<std::mutex> lock(port->mutex);
-        incoming.swap(port->queue);
-    }
+    if (!enabled) return nullptr;
+    std::lock_guard<std::mutex> lock(g_portsMutex);
+    return &g_ports[instance];
+}
+
+// Runs the commands: answers each, or adds it to the port's running ones (Frame counts those down)
+void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port* port, const std::deque<std::shared_ptr<Request>>& incoming)
+{
     for (auto& req : incoming)
     {
         const QJsonObject& c = req->cmd;
@@ -1921,6 +1965,13 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
+        else if (cmd == "window_state")   // tests: {full_screen, paused, affix_key}, as the window has it now; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
+                EmuThread* emu = inst->getEmuThread();
+                req->reply.set_value(answer({{"full_screen", inst->getMainWindow()->isFullScreen()}, {"paused", emu->emuIsActive() && !emu->emuIsRunning()}, {"affix_key", inst->appShell.affixKeyDown()}}));
+            }, Qt::QueuedConnection);
+        }
         else if (cmd == "reload_data")   // tests: the game data reader reads battle_data.tsv and the icon folders again now (GameData.h)
         {
             // 1 read again and swapped in (generation moves on), 0 nothing to read (no ROM folder yet, no
@@ -2142,19 +2193,37 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
-        else if (cmd == "window_key")   // {key: "1", down: bool}: a key of the PC keyboard, through the window's own key events
-        {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both)
-            const QKeySequence k = QKeySequence::fromString(c["key"].toString());
+        else if (cmd == "window_key")   // {key: "1", down: bool, with: "Shift", repeat: true, no_focus: true}: a key of the PC keyboard, through the window's own key events
+        {                               // (the player's mapping and the shortcuts decide; "type" and "panel" skip both; no_focus: with no widget focused, as in a window never in front)
+            static const QHash<QString, int> alone{{"Shift", Qt::Key_Shift}, {"Ctrl", KeyBindings::ControlKey()}, {"Alt", Qt::Key_Alt}};
+            static const QHash<QString, int> held{{"Shift", Qt::ShiftModifier}, {"Ctrl", KeyBindings::ControlHeld()}};   // (a Mac's Control)
+            const QKeySequence k = QKeySequence::fromString(c["key"].toString());   // (it names no modifier by itself: `alone`)
             MainWindow* win = inst->getMainWindow();
-            const int key = k.isEmpty() ? 0 : int(k[0].key());
+            const int key = alone.value(c["key"].toString(), k.isEmpty() ? 0 : int(k[0].key()));
+            const Qt::KeyboardModifiers with = QFlag(held.value(c["with"].toString(), 0));   // (held with it, as Qt says of a real one)
             const auto type = c["down"].toBool(true) ? QEvent::KeyPress : QEvent::KeyRelease;
             if (!key || !win) req->reply.set_value(failure("no such key, or no window"));
-            else QMetaObject::invokeMethod(win, [win, key, type, req]() {
-                QKeyEvent e(type, key, Qt::NoModifier, key < 0x80 ? QString(QChar(key)).toLower() : QString());
+            else QMetaObject::invokeMethod(win, [win, key, type, with, nowhere = c["no_focus"].toBool(), again = c["repeat"].toBool(), req]() {
+                if (QWidget* focused = win->focusWidget(); nowhere && focused) focused->clearFocus();
+                QKeyEvent e(type, key, with, key < 0x80 ? QString(QChar(key)).toLower() : QString(), again);
                 QWidget* to = win->focusWidget();   // (as Qt does: the widget with the focus first, then the window)
                 QCoreApplication::sendEvent(to ? to : win, &e);
                 req->reply.set_value(answer({}));
             }, Qt::QueuedConnection);
+        }
+        else if (cmd == "window_focus_lost")   // another window takes the keyboard (a dialog of ours), as the panel hears of it
+        {
+            MainWindow* win = inst->getMainWindow();
+            if (!win) req->reply.set_value(failure("no window"));
+            else QMetaObject::invokeMethod(win, [win, req]() {
+                QFocusEvent e(QEvent::FocusOut);
+                if (win->panel) QCoreApplication::sendEvent(win->panel, &e);
+                req->reply.set_value(win->panel ? answer({}) : failure("no panel"));
+            }, Qt::QueuedConnection);
+        }
+        else if (cmd == "virtual_pad")   // a pretend SDL controller, read as a plugged-in one is: {attach: true, [vendor, product: USB, buttons, name, known: false: not one SDL knows, mapping: SDL's description of it]}, {button: n, down: bool},
+        {                                // {axis: n, value: -32768..32767} (its own numbers: SDL's GameController ones, but a Switch pad's face buttons are by place), {detach: true}
+            req->reply.set_value(virtualPad(inst, c) ? answer({}) : failure(QString("virtual pad: ") + SDL_GetError()));
         }
         else if (cmd == "window_hover")   // {x, y} in window pixels: the mouse there, no button down, through the window's own mouse events
         {
@@ -2175,6 +2244,12 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
             QJsonObject o = IronStick::DebugState(instance);
             o["frame"] = double(nds->NumFrames);
             o["fps"] = inst->curFPS;
+            o["fast_forward"] = inst->ironFastForward.load();
+            o["ds_held"] = int(~inst->ironInputMask() & 0xFFF);   // the DS buttons held, bit 0 = A (GBATEK's order), as the game gets them: none while a menu has them
+            QJsonArray hotkeys;
+            for (int i = 0; i < HK_MAX; i++)
+                if (inst->ironHotkeys() >> i & 1) hotkeys.append(KeyBindings::Info(KeyBindings::Buttons + i).config);
+            o["hotkeys_held"] = hotkeys;
             {   // the window's draws (PresentPacer.h; tools/debug/menu_fps.py): how many, the gaps between the last ones
                 const PresentPacer::Gaps g = inst->presentPacer.gaps();
                 o["present"] = QJsonObject{{"draws", double(g.draws)}, {"gaps", g.n}, {"median_ms", g.medianMs}, {"p95_ms", g.p95Ms}, {"max_ms", g.maxMs}};
@@ -2249,6 +2324,44 @@ void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
         }
         else req->reply.set_value(failure("unknown command " + cmd));
     }
+}
+}  // namespace
+
+void Paused(int instance, EmuInstance* inst, NDS* nds)
+{
+    // (the others count frames, or read a game that should be running: they wait for the game to go on)
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state"};
+    Port* port = portOf(instance);
+    if (!port) return;
+    std::deque<std::shared_ptr<Request>> now, later;
+    {
+        std::lock_guard<std::mutex> lock(port->mutex);
+        for (auto& req : port->queue) (answered.contains(req->cmd["cmd"].toString()) ? now : later).push_back(req);
+        port->queue.swap(later);
+    }
+    u32 noKeys = 0xFFF;   // (the game reads none now)
+    runCommands(instance, inst, nds, noKeys, port, now);
+}
+
+void Frame(int instance, EmuInstance* inst, NDS* nds, u32& inputMask)
+{
+    captureFrame(instance, inst, nds);
+    recordFrame(instance, inst, nds);
+    Port* port = portOf(instance);
+    if (!port) return;
+    if (!port->started)
+    {
+        port->started = true;
+        // (IRON_CONTROL_PORT moves the base: test windows use another one than the player's own)
+        const char* base = getenv("IRON_CONTROL_PORT");
+        std::thread(serve, instance, (base ? atoi(base) : 7790) + instance).detach();
+    }
+    std::deque<std::shared_ptr<Request>> incoming;
+    {
+        std::lock_guard<std::mutex> lock(port->mutex);
+        incoming.swap(port->queue);
+    }
+    runCommands(instance, inst, nds, inputMask, port, incoming);
     // the running ones
     u32 held = port->holdMask;
     bool touching = false;

@@ -56,6 +56,8 @@
 #include <tuple>
 #include <vector>
 
+#include "AffixLines.h"
+#include "AffixRead.h"
 #include "OutfitDraw.h"
 #include "PokeSprite.h"
 #include "types.h"
@@ -90,6 +92,8 @@ public:
     // by paintPlates (the touch screen).
     void paintBoxTop(QPainter& p) { paintBoxTop(p, area); }
     void paintBoxTop(QPainter& p, const QRectF& top);
+    // Emulator thread, when it changes: the affix numbers' key (AppShellHost::affixKey)
+    void setAffixKey(const AffixLines::Key& k) { if (k == affixKey) return; affixKey = k; asked.setHeld(k.held); ver++; }
     bool summaryFound() const { return summary.valid; }
     bool covers(int x, int y) const { const QRectF& r = drawnArea.isEmpty() ? area : drawnArea; return r.isEmpty() || r.contains(x, y); }
     // (the game's summary choosing a move to forget, mode 2+: its own screen shows: SummaryExtras.inl summaryMode)
@@ -150,6 +154,7 @@ private:
         bool otFemale = false, fateful = false;
         int rarity = 0, veteranType = -1;
         std::vector<int> prefixes, suffixes;
+        DuoMon record{};                // all of it as read, for the engine's questions (AffixRead.h, AffixStats.h)
     };
     // list / pos / count: the set-up data's Pokemon list and the place shown (SummaryExtras: the
     // party strip); setup = the set-up data (PSTATUS_DATA), its first bytes kept for tests (mode)
@@ -318,8 +323,16 @@ private:
     std::vector<QRectF> inkDrawn, inkRects;
     // The Affixes tab's cards (one per affix: the name and its effect) as drawn this paint / as last
     // painted on screen, in the same units as inkRects (tests: every effect's text inside its card)
-    // (affixCardsInk*: in text_rects' frame, the painter's world; affixCard*: window units, as card_rect)
-    std::vector<QRectF> affixCardsDrawn, affixCardRects, affixCardsInkDrawn, affixCardsInk;
+    // (affixCardsInk*: in text_rects' frame, the painter's world; the cards themselves in window units, as card_rect: `asked`'s places)
+    std::vector<QRectF> affixCardsDrawn, affixCardsInkDrawn, affixCardsInk;
+    // ---- the Affixes tab (SummaryAffixes.inl)
+    AffixLines::Key affixKey;              // the numbers' key now
+    AffixLines::Asked asked;               // whose numbers show: an affix's place, prefixes first
+    mutable AffixRead::Kept affixLines;    // the Pokemon shown
+    std::array<AffixRead::Kept, 6> partyLines;   // the party screen's, a place each
+    void paintAffixesTab(QPainter& p, QPointF origin, qreal s, const QRectF& r, const Mon& m);
+    void paintAffixCard(QPainter& p, QPointF origin, qreal s, const QRectF& r, const AffixLines::Line& line, bool numbers, qreal namePx, qreal textPx);
+
     int typeHitAt(int x, int y) const;     // the slot whose icon (a little margin round it) is under (x, y), else -1
     void showTip(int slot);
     void hideTip();

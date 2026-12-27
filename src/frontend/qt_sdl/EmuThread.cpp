@@ -236,10 +236,19 @@ void EmuThread::run()
             if (emuInstance->appShell.takeTouchScreenToggle()) emit menuButtonPressed();
             if (emuInstance->appShell.takeTouchScreenClose()) emit touchScreenClose();
         }
+        else if (emuActive)
+        {
+            emuInstance->appShell.pausedFrame();
+            IronControl::Paused(emuInstance->instanceID, emuInstance, emuInstance->nds);
+        }
 
         // (Duotone, 2026-12-03: the DS X button no longer brings up the touch screen: X is the
         // game's X button (on the map our X menu takes it); the touch screen has its own button
         // (the phone's TOUCH SCREEN, L2 on a controller, the swap hotkey on the PC))
+
+        // Duotone's pages on a controller's button, or on Shift, Ctrl ... (other keys: MainWindow::keyPressEvent)
+        for (int page = 0; page < HK_MAX; page++)
+            if (KeyBindings::IsPage(page) && emuInstance->hotkeyPressed(page)) emuInstance->appShell.openPage(page);
 
         if (emuInstance->hotkeyPressed(HK_FrameLimitToggle)) emit windowLimitFPSChange();
 
@@ -597,24 +606,19 @@ void EmuThread::run()
     }
 }
 
-void EmuThread::sendMessage(Message msg)
+quint64 EmuThread::enqueue(Message msg)
 {
-    msgMutex.lock();
-    msgQueue.enqueue(msg);
-    msgMutex.unlock();
+    QMutexLocker g(&msgMutex);
+    msgQueue.enqueue(std::move(msg));
+    return ++msgsSent;
 }
 
-void EmuThread::waitMessage(int num)
+void EmuThread::sendAndWait(Message msg)
 {
+    const quint64 number = enqueue(std::move(msg));
     if (QThread::currentThread() == this) return;
-    msgSemaphore.acquire(num);
-}
-
-void EmuThread::waitAllMessages()
-{
-    if (QThread::currentThread() == this) return;
-    while (!msgQueue.empty())
-        msgSemaphore.acquire();
+    QMutexLocker g(&msgDoneMutex);
+    while (msgsHandled < number) msgDone.wait(&msgDoneMutex);
 }
 
 void EmuThread::handleMessages()
@@ -793,7 +797,9 @@ void EmuThread::handleMessages()
             break;
         }
 
-        msgSemaphore.release();
+        QMutexLocker g(&msgDoneMutex);
+        msgsHandled++;
+        msgDone.wakeAll();
     }
     msgMutex.unlock();
 
@@ -812,20 +818,17 @@ void EmuThread::changeWindowTitle(char* title)
 
 void EmuThread::initContext(int win)
 {
-    sendMessage({.type = msg_InitGL, .param = win});
-    waitMessage();
+    sendAndWait({.type = msg_InitGL, .param = win});
 }
 
 void EmuThread::deinitContext(int win)
 {
-    sendMessage({.type = msg_DeInitGL, .param = win});
-    waitMessage();
+    sendAndWait({.type = msg_DeInitGL, .param = win});
 }
 
 void EmuThread::borrowGL()
 {
-    sendMessage(msg_BorrowGL);
-    waitMessage();
+    sendAndWait(msg_BorrowGL);
 }
 
 void EmuThread::returnGL()
@@ -837,14 +840,12 @@ void EmuThread::returnGL()
 
 void EmuThread::emuRun()
 {
-    sendMessage(msg_EmuRun);
-    waitMessage();
+    sendAndWait(msg_EmuRun);
 }
 
 void EmuThread::emuPause(bool broadcast)
 {
-    sendMessage(msg_EmuPause);
-    waitMessage();
+    sendAndWait(msg_EmuPause);
 
     if (broadcast)
         emuInstance->broadcastCommand(InstCmd_Pause);
@@ -852,8 +853,7 @@ void EmuThread::emuPause(bool broadcast)
 
 void EmuThread::emuUnpause(bool broadcast)
 {
-    sendMessage(msg_EmuUnpause);
-    waitMessage();
+    sendAndWait(msg_EmuUnpause);
 
     if (broadcast)
         emuInstance->broadcastCommand(InstCmd_Unpause);
@@ -869,28 +869,24 @@ void EmuThread::emuTogglePause(bool broadcast)
 
 void EmuThread::emuStop(bool external)
 {
-    sendMessage({.type = msg_EmuStop, .param = external});
-    waitMessage();
+    sendAndWait({.type = msg_EmuStop, .param = external});
 }
 
 void EmuThread::emuExit()
 {
-    sendMessage(msg_Exit);
-    waitAllMessages();
+    sendAndWait(msg_Exit);
 }
 
 void EmuThread::emuFrameStep()
 {
     if (emuPauseStack < emuPauseStackPauseThreshold)
         sendMessage(msg_EmuPause);
-    sendMessage(msg_EmuFrameStep);
-    waitAllMessages();
+    sendAndWait(msg_EmuFrameStep);
 }
 
 void EmuThread::emuReset()
 {
-    sendMessage(msg_EmuReset);
-    waitMessage();
+    sendAndWait(msg_EmuReset);
 }
 
 bool EmuThread::emuIsRunning()
@@ -905,32 +901,28 @@ bool EmuThread::emuIsActive()
 
 int EmuThread::bootROM(const QStringList& filename, QString& errorstr)
 {
-    sendMessage({.type = msg_BootROM, .param = filename});
-    waitMessage();
+    sendAndWait({.type = msg_BootROM, .param = filename});
     if (!msgResult)
     {
         errorstr = msgError;
         return msgResult;
     }
 
-    sendMessage(msg_EmuRun);
-    waitMessage();
+    sendAndWait(msg_EmuRun);
     errorstr = "";
     return msgResult;
 }
 
 int EmuThread::bootFirmware(QString& errorstr)
 {
-    sendMessage(msg_BootFirmware);
-    waitMessage();
+    sendAndWait(msg_BootFirmware);
     if (!msgResult)
     {
         errorstr = msgError;
         return msgResult;
     }
 
-    sendMessage(msg_EmuRun);
-    waitMessage();
+    sendAndWait(msg_EmuRun);
     errorstr = "";
     return msgResult;
 }
@@ -939,59 +931,51 @@ int EmuThread::insertCart(const QStringList& filename, bool gba, QString& errors
 {
     MessageType msgtype = gba ? msg_InsertGBACart : msg_InsertCart;
 
-    sendMessage({.type = msgtype, .param = filename});
-    waitMessage();
+    sendAndWait({.type = msgtype, .param = filename});
     errorstr = msgResult ? "" : msgError;
     return msgResult;
 }
 
 void EmuThread::ejectCart(bool gba)
 {
-    sendMessage(gba ? msg_EjectGBACart : msg_EjectCart);
-    waitMessage();
+    sendAndWait(gba ? msg_EjectGBACart : msg_EjectCart);
 }
 
 int EmuThread::insertGBAAddon(int type, QString& errorstr)
 {
-    sendMessage({.type = msg_InsertGBAAddon, .param = type});
-    waitMessage();
+    sendAndWait({.type = msg_InsertGBAAddon, .param = type});
     errorstr = msgResult ? "" : msgError;
     return msgResult;
 }
 
 int EmuThread::saveState(const QString& filename)
 {
-    sendMessage({.type = msg_SaveState, .param = filename});
-    waitMessage();
+    sendAndWait({.type = msg_SaveState, .param = filename});
     return msgResult;
 }
 
 int EmuThread::loadState(const QString& filename)
 {
-    sendMessage({.type = msg_LoadState, .param = filename});
-    waitMessage();
+    sendAndWait({.type = msg_LoadState, .param = filename});
     return msgResult;
 }
 
 int EmuThread::undoStateLoad()
 {
-    sendMessage(msg_UndoStateLoad);
-    waitMessage();
+    sendAndWait(msg_UndoStateLoad);
     return msgResult;
 }
 
 int EmuThread::importSavefile(const QString& filename)
 {
     sendMessage(msg_EmuReset);
-    sendMessage({.type = msg_ImportSavefile, .param = filename});
-    waitMessage(2);
+    sendAndWait({.type = msg_ImportSavefile, .param = filename});
     return msgResult;
 }
 
 void EmuThread::enableCheats(bool enable)
 {
-    sendMessage({.type = msg_EnableCheats, .param = enable});
-    waitMessage();
+    sendAndWait({.type = msg_EnableCheats, .param = enable});
 }
 
 void EmuThread::updateRenderer()
