@@ -39,7 +39,9 @@
 #include "PanelStyle.h"
 #include "SaveSelectLook.h"
 #include "TitleLook.h"
+#include "TextAudit.h"
 #include "TouchControls.h"
+#include "UiScroll.h"
 
 bool TouchControls::PhoneLayout() { return false; }
 
@@ -139,7 +141,7 @@ NewGameView scrolled(int first, const QString& cursor)
     v.rules.pop_back();
     for (int i = 0; i < 3; i++) v.rules.push_back({"newgame.later" + QString::number(i), "A later rule", "What it does, in one line.", true, true});
     v.rules.push_back(pocket);
-    v.first = first;
+    v.rulesAt = first;
     v.cursor = cursor;
     return v;
 }
@@ -160,7 +162,7 @@ const PlayerArt& players()
     return a;
 }
 
-struct Drawn { QImage picture; UiTargets targets; };
+struct Drawn { QImage picture; UiTargets targets; qreal unit = 1; QRectF left, right; int leftEnd = 0, rightEnd = 0; };   // where what scrolls shows (window units), the signs beside it
 
 // a window or a phone: its screen's pixels, how many a window unit is, where the page may be
 struct Glass
@@ -186,20 +188,37 @@ Drawn paint(View v, const Glass& on, bool rosa, const UiPrompts& tips, const Pai
     d.picture.fill(0xFFFF00FF);
     v.behind = {still(), on.window()};
     QPainter p(&d.picture);
-    UiPage page(p, on.room.isEmpty() ? on.window() : on.room, parts(), rosa, d.targets, true);
+    UiPage page(p, on.place(), parts(), rosa, d.targets, true);
     BeforeGame::Around(p, page, v.behind);
-    draw(page, v, tips);
+    draw(p, page, v, tips);
+    d.unit = page.unit();
     return d;
 }
 
 Drawn paint(const NewGameView& v, const Glass& on = Full, const std::vector<UiPrompt>& tips = {{{UiButton::A}, "CHOOSE"}, {{UiButton::Right}, "RULES"}, {{UiButton::Start}, "BEGIN"}})
 {
-    return paint(v, on, false, prompts(tips), NewGameLook::Paint);
+    Drawn seen;
+    Drawn d = paint(v, on, false, prompts(on.room.isEmpty() ? tips : std::vector<UiPrompt>()), [&](QPainter& p, UiPage& page, const NewGameView& view, const UiPrompts& tell) {
+        const NewGameLook::Places at(page, int(view.rules.size()));
+        NewGameLook::Paint(p, page, view, tell);
+        UiScroll column, rules;   // (as NewGameSetup::paintLook)
+        if (at.column.scrolls) column.paint(page, at.column.view, {qreal(at.column.all), qreal(at.column.shown), view.columnAt}, 0, true);
+        if (at.rules.scrolls) rules.paint(page, at.rules.view, {qreal(at.rules.all), qreal(at.rules.shown), view.rulesAt}, 0, true);
+        if (at.column.scrolls) seen.left = page.toWindow(at.column.view);
+        if (at.rules.scrolls) seen.right = page.toWindow(at.rules.view);
+        seen.leftEnd = at.column.all - at.column.shown;
+        seen.rightEnd = std::max(0, at.rules.all - at.rules.shown);
+    });
+    d.left = seen.left;
+    d.right = seen.right;
+    d.leftEnd = seen.leftEnd;
+    d.rightEnd = seen.rightEnd;
+    return d;
 }
 
 Drawn paint(const PickerView& v, const Glass& on = Full)
 {
-    return paint(v, on, v.rosa, prompts({{{UiButton::Left, UiButton::Right}, "CHOOSE"}, {{UiButton::A}, "BEGIN"}}), PickerLook::Paint);
+    return paint(v, on, v.rosa, prompts({{{UiButton::Left, UiButton::Right}, "CHOOSE"}, {{UiButton::A}, "BEGIN"}}), [](QPainter&, UiPage& page, const PickerView& view, const UiPrompts& tell) { PickerLook::Paint(page, view, tell); });
 }
 
 PickerView picker(bool rosa)
@@ -250,12 +269,22 @@ Drawn paint(const Shown& s, const Glass& on = Full)
     const BeforeGame::Behind behind{still(), on.window()};   // (in the app he is drawn anew each frame, under the page)
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.drawImage(behind.window, behind.still, behind.at(behind.window));
-    UiPage page(p, on.room.isEmpty() ? on.window() : on.room, parts(), s.v.rosa, d.targets, true);
+    UiPage page(p, on.place(), parts(), s.v.rosa, d.targets, true);
+    d.unit = page.unit();
     std::vector<UiPrompt> tips = {{{A}, s.v.saves[s.v.picked].saved ? "PLAY" : "NEW GAME"}};
     if (s.v.saves[s.v.picked].file) tips.push_back({{X}, "DELETE"});
     tips.push_back({{Y}, "HIDE"});
     if (s.v.asks) tips = {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}, {{B}, "KEEP IT"}};
-    if (!s.volume.hidden) SaveLook::Paint(page, s.v, prompts(tips));
+    if (!on.room.isEmpty()) tips.clear();   // (a phone has none)
+    if (!s.volume.hidden)
+    {
+        const SaveLook::List list(page);
+        SaveLook::Paint(p, page, s.v, prompts(tips));
+        UiScroll more;
+        more.paint(page, list.view, {qreal(s.v.saves.size()), qreal(list.rows), s.v.at}, 0, true);
+        d.leftEnd = int(s.v.saves.size()) - list.rows;
+        if (d.leftEnd) d.left = page.toWindow(list.view);
+    }
     SaveLook::PaintVolume(page, s.volume);
     return d;
 }
@@ -282,6 +311,52 @@ void places(const Drawn& d, const Glass& on, const QStringList& names, const std
     check(d.targets.crowded().isEmpty(), where + "too near another: " + d.targets.crowded().join(' ').toStdString());
 }
 
+// The new-game page's places. A phone shows a part of each column: they are gone through from end to end, and every
+// name comes up, inside the column that scrolls
+Drawn placesOf(NewGameView v, const Glass& on, const QStringList& names, const std::string& where)
+{
+    const Drawn top = paint(v, on);
+    check(top.leftEnd > 0 == !on.room.isEmpty() && top.left.isEmpty() == (top.leftEnd == 0), where + "the left column scrolls on a phone alone");
+    if (top.left.isEmpty()) { places(top, on, names, where); return top; }
+    QStringList missing = names;
+    for (int down : {0, top.leftEnd})
+        for (int row = 0; row <= top.rightEnd; row++)
+        {
+            v.columnAt = down;
+            v.rulesAt = row;
+            const Drawn d = paint(v, on);
+            QStringList there;
+            for (const QString& name : names)
+                if (const QRectF r = d.targets.rect(name); !r.isEmpty())
+                {
+                    there << name;
+                    missing.removeAll(name);
+                    if (name == NewGameLook::Start) continue;
+                    const QRectF edge = r.center().x() < d.right.left() ? d.left : d.right;
+                    check(edge.adjusted(-0.5, -0.5, 0.5, 0.5).contains(r), where + name.toStdString() + " is felt only where it shows");
+                }
+            places(d, on, there, where + "scrolled by " + std::to_string(down) + ", " + std::to_string(row) + ": ");
+        }
+    check(missing.isEmpty(), where + "never comes up: " + missing.join(' ').toStdString());
+    return top;
+}
+
+// The lowest letters on a phone are UiType::Note's: smaller ones can't be read there (docs/UI_LOOK_BUILD.md)
+template <typename Draw> void readable(const Draw& draw, const std::string& where)
+{
+    if (!art().whole()) return;   // (the letters are the ROM's)
+    constexpr qreal Least = 18;
+    QJsonArray texts, targets;
+    qreal unit = 1;
+    {
+        const TextAudit listening(texts, targets);
+        unit = draw().unit;
+    }
+    check(!texts.isEmpty(), where + "it writes something");
+    for (const QJsonValue& text : texts)
+        if (const qreal high = text["px"].toDouble() / unit; high < Least - 0.1) check(false, where + "too small to read, " + std::to_string(high) + ": " + text["t"].toString().toStdString());
+}
+
 void taps()
 {
     const QStringList always = {"newgame.duotone", "newgame.black2", "newgame.custom", "newgame.story", "newgame.house", "newgame.veteran", "newgame.pocket", "newgame.start"},
@@ -292,13 +367,15 @@ void taps()
         for (int preset = 0; preset < 3; preset++)
             for (int start = 0; start < 3; start++)
             {
-                const Drawn d = paint(setup(preset, start), on);
+                const NewGameView v = setup(preset, start);
                 const std::string where = name + ", preset " + std::to_string(preset) + ", start " + std::to_string(start) + ": ";
-                places(d, on, always + (preset == 2 ? rules : QStringList()) + (start == 2 ? mons : QStringList()), where);
+                const Drawn d = placesOf(v, on, always + (preset == 2 ? rules : QStringList()) + (start == 2 ? mons : QStringList()), where);
                 if (preset != 2) check(d.targets.rect("newgame.affixes").isEmpty(), where + "a rule is no switch here");
                 if (start != 2) check(d.targets.rect("newgame.tepig").isEmpty(), where + "no Pokemon to pick here");
+                if (!on.room.isEmpty()) readable([&, on = on] { return paint(v, on); }, where);
             }
         places(paint(picker(false), on), on, {"picker.nate", "picker.rosa", "picker.start"}, name + ": ");
+        if (!on.room.isEmpty()) readable([&, on = on] { return paint(picker(true), on); }, name + ", the picker: ");
     }
 }
 
@@ -313,6 +390,20 @@ void cursor()
         const QRect r = changed(none.picture, paint(v).picture);
         const QRectF place = none.targets.rect(name).adjusted(-4, -4, 4, 4);
         check(!r.isEmpty() && place.toAlignedRect().contains(r), std::string(name) + " shows the controller is on it, there alone");
+    }
+    // on a phone too, moved with its column and cut where that ends
+    NewGameView low = setup(2, 2);
+    const Drawn ends = paint(low, Phone);
+    low.columnAt = ends.leftEnd;
+    low.rulesAt = ends.rightEnd;
+    const Drawn bare = paint(low, Phone);
+    for (const char* name : {"newgame.veteran", "newgame.mienfoo", "newgame.custom", "newgame.pocket"})
+    {
+        low.cursor = name;
+        const QRect r = changed(bare.picture, paint(low, Phone).picture);
+        const qreal line = 5 * bare.unit;
+        const QRectF place = bare.targets.rect(name).adjusted(-line, -line, line, line);
+        check(!r.isEmpty() && QRectF(place.topLeft() * Phone.density, place.size() * Phone.density).toAlignedRect().contains(r), std::string("on a phone, ") + name + " shows the controller is on it, there alone");
     }
     v.starting = true;
     const Drawn starting = paint(v);
@@ -352,6 +443,13 @@ void kept()
         check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
         printf("%s: %d pieces cover %.2f screens\n", pick ? "picker" : "setup", c.kept, screens);
     }
+    MenuPictures::ClearThisThread();
+    v.cursor.clear();
+    paint(v, Phone);
+    const MenuPictures::Counts c = MenuPictures::ThisThread();
+    const qreal screens = qreal(c.bytes) / (4 * Phone.room.width() * Phone.room.height() * Phone.density * Phone.density);
+    check(c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, "on a phone the setup keeps " + std::to_string(c.kept) + " pieces, " + std::to_string(screens) + " of its clear area");
+    printf("setup on a phone: %d pieces cover %.2f of its clear area\n", c.kept, screens);
 }
 
 // The picture behind goes on past a phone's clear area, to every corner, and nothing is left undrawn
@@ -372,12 +470,31 @@ void saveScreen()
     for (const auto& [name, on] : Sizes)
     {
         const std::string where = name + ", saves: ";
+        const bool phone = !on.room.isEmpty();
+        // on a phone the list scrolls: at each row all of what shows, and only there
+        const int end = paint(Shown{saves(1)}, on).leftEnd;
+        check(phone ? end == 2 : end == 0, where + "all six show, four on a phone: " + std::to_string(end));
+        const QStringList slotsSeen = slots_.mid(0, 6 - end);
+        for (qreal at : {0.0, 0.5, qreal(end)})
+        {
+            if (at > end) continue;
+            Shown s{saves(1)};
+            s.v.at = at;
+            const Drawn d = paint(s, on);
+            for (int i = 0; i < 6; i++)
+            {
+                const QRectF r = d.targets.rect(slots_[i]);
+                check(r.isEmpty() == (i + 1 <= at || i >= at + 6 - end), where + "the save " + std::to_string(i + 1) + " while the list is at " + std::to_string(at));
+                if (phone && !r.isEmpty()) check(d.left.adjusted(-0.5, -0.5, 0.5, 0.5).contains(r), where + "a save is felt only where it shows");
+            }
+        }
+        if (phone) for (int i : {1, 3}) readable([&, on = on] { return paint(Shown{saves(i)}, on); }, where);
         for (int i = 0; i < 4; i++)
         {
             Shown s{saves(i)};
             const bool saved = i < 3;
             const Drawn d = paint(s, on);
-            places(d, on, slots_ + volume + (saved ? QStringList{"saves.play", "saves.delete"} : QStringList{"saves.play"}), where);
+            places(d, on, slotsSeen + volume + (saved ? QStringList{"saves.play", "saves.delete"} : QStringList{"saves.play"}), where);
             check(d.targets.rect("saves.delete").isEmpty() != saved, where + "an empty save has nothing to delete");
             s.v.saves[i].file = true;
             s.v.asks = true;
@@ -403,8 +520,10 @@ void saveScreen()
     auto shows = [&](const char* what, const std::function<void(Shown&)>& change) {
         Shown s = base;
         change(s);
-        check(!changed(paint(base).picture, paint(s).picture).isEmpty(), std::string("the save screen shows ") + what);
+        for (const Glass& on : {Full, Phone}) check(!changed(paint(base, on).picture, paint(s, on).picture).isEmpty(), std::string("the save screen shows ") + what + (on.room.isEmpty() ? "" : ", on a phone"));
     };
+    shows("the name of the last", [](Shown& s) { s.v.saves[1].party[5].name = "Umbreon"; });
+    shows("which save is picked", [](Shown& s) { s.v.picked = 0; });
     shows("the notice", [](Shown& s) { s.v.notice = "Save 2 deleted (kept as Duotone.slot2.sav.deleted-20261227-095500)."; });
     shows("a deleting that failed", [](Shown& s) { s.v.notice = "Couldn't delete save 2."; });
     shows("a badge less", [](Shown& s) { s.v.badges = 127; });
@@ -426,8 +545,10 @@ void saveScreen()
     longest.v.settings = "4 rules off · Pocket (WIP) · Veteran start";
     for (SaveView::Mon& m : longest.v.saves[1].party) m.name = "WWWWWWWWWW";
     paint(longest);
+    paint(longest, Phone);
     longest.v.saves[1].party.clear();
     paint(longest);
+    paint(longest, Phone);
     // a finger on the bar
     const QRectF bar = paint(base).targets.rect("saves.volume");
     check(SaveLook::LevelAt(bar, bar.topLeft() - QPointF(50, 0)) == 0 && SaveLook::LevelAt(bar, bar.center()) == 50 && SaveLook::LevelAt(bar, bar.topRight() + QPointF(9, 9)) == 100, "the bar's ends are 0 and 100");
@@ -813,6 +934,13 @@ void pictures(const QString& dir)
     save(paint(custom, Phone, {}), "setup-custom-phone");
     save(paint(setup(0, 2), Full, {{{Left, Right}, "PICK"}, {{Up, Down}, "ROW"}, begin}), "setup-veteran");
     save(paint(setup(0, 2), Phone, {}), "setup-veteran-phone");
+    NewGameView down = setup(0, 2);
+    const Drawn ends = paint(down, Phone);
+    down.columnAt = ends.leftEnd;
+    down.rulesAt = ends.rightEnd;
+    down.cursor = "newgame.tepig";
+    save(paint(down, Phone), "setup-veteran-down-phone");
+    save(paint(setup(0, 0), Phone), "setup-duotone-phone");
     const std::vector<UiPrompt> more = {flip, {{Up, Down}, "SCROLL"}, back, begin};
     save(paint(scrolled(0, "newgame.level_cap"), Full, more), "setup-more");
     save(paint(scrolled(3, "newgame.pocket"), Full, more), "setup-more-down");
@@ -848,6 +976,10 @@ void pictures(const QString& dir)
     save(paint(Shown{saves(0)}), "saves-rosa");
     save(paint(Shown{saves(3)}), "saves-empty");
     save(paint(Shown{saves(1)}, phone275), "saves-nate-phone");
+    Shown low{saves(3)};
+    low.v.at = 2;
+    save(paint(low, phone275), "saves-empty-phone");
+    save(paint(Shown{saves(0)}, Phone), "saves-rosa-phone");
     Shown asks{saves(1)};
     asks.v.asks = true;
     save(paint(asks), "new-saves-asks");

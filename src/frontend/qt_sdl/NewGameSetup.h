@@ -35,8 +35,11 @@
 
 #include "DsRam.h"
 #include "CharacterPicker.h"
+#include "MenuScroll.h"
+#include "PageScroll.h"
 #include "PlayerArt.h"
 #include "UiPage.h"
+#include "UiScroll.h"
 
 class AppShellHost;
 class OpeningScreen;
@@ -147,7 +150,12 @@ public:
     // keepRects false: a picture of another size (a screenshot, the recorder)
     void paint(QPainter& p, int winW, int winH, bool keepRects = true);
     void press(int x, int y);
+    void drag(int x, int y);
     void lift(int x, int y);
+    // The new look on a phone shows only a part of its two columns: they scroll (Duotone docs/UI_LOOK_BUILD.md).
+    // stick: the one that doesn't walk (AppScreen::scrollStick), true = it is the page's
+    bool stick(float y);
+    bool moving() const { return shown() && art && (column.moving() || rules.moving()); }
     // PC keyboard: arrows as the D-pad, Space / A-like = A, Enter = Start; numberKey: 1-3 presets. true = taken.
     bool typeKey(const QString& text, int qtKey);
     bool numberKey(int digit);
@@ -208,6 +216,8 @@ private:
     void readArt(melonDS::NDS* nds);                     // emulator thread: Nate and Rosa from this game, once
     melonDS::u32 runnerStep() const;                     // the picker's runner: which of his pictures is due
     void paintLook(QPainter& p, int winW, int winH, bool keep);
+    void toTop();                                        // both columns, as the page comes up
+    void bringIntoView(const QString& name);             // what has that name (none: nothing moves)
     NewGameView view() const;
     QString cursorName() const;                          // what the controller is on, as the page names it
     UiPrompts prompts() const;
@@ -240,6 +250,10 @@ private:
     bool upright = false;
 
     UiTargets targets;              // the new look's places, and its touch
+    PageScroll column;              // its left column on a phone ...
+    MenuScroll rules;               // ... and the rules on the right, each with its sign, and where it was last painted
+    UiScroll moreColumn, moreRules;
+    QRectF columnAt, rulesAt;
     const RomArt* art = nullptr;    // the page is in the new look, with these parts; null: today's
     PlayerArt players;
     const void* playersFrom = nullptr;   // the ROM they were read from

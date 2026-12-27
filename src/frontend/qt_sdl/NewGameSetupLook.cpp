@@ -1,5 +1,10 @@
 #include "NewGameSetupLook.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include "UiScroll.h"
+
 // What only this page has: a rule's row, plain and with the controller on it; its ON where it can't be
 // switched; the tag of what isn't finished
 namespace NewGameColours
@@ -11,46 +16,51 @@ constexpr UiInk On = {0xFF9AD0FF, 0xFF101020};
 namespace
 {
 // ---- where things are: the approved picture's numbers --------------------------------------------
-constexpr int Left = 78, Wide = 652;                                          // the left column
-constexpr QRect StartHeading(Left, 540, Wide, 24), StartBox(Left, 656, Wide, 244), PicksLine(82, 644, 648, 30);
-constexpr QRect Card(754, 154, 1096, 746), Bar(1800, 282, 20, 550);
+constexpr QRect Column(78, BeforeGame::Content, 652, NewGameLook::Places::ColumnHigh), Rules(774, 246, 1056, 622);
+constexpr QRect Bar(1800, 282, 20, 550);
 constexpr QPoint ArrowUp(1794, 246), ArrowDown(1794, 836);
 constexpr int Body = 45, Note = 30;                                           // a line's height
 
-QRect PresetAt(int i) { return QRect(Left, 154 + 126 * i, Wide, 116); }
-QRect StartAt(int i) { return QRect(Left + 222 * i, 572, 208, 64); }
-QRect MonAt(int row, int i) { return QRect(Left + 222 * i, 712 + 112 * row, 208, 76); }
-// `seen` counts from the first that shows
-QRect RuleAt(int seen, bool scrolls) { return QRect(774, 246 + 126 * seen, scrolls ? 1012 : 1056, 118); }
+using Places = NewGameLook::Places;
+
+// The column's width without the sign; three beside each other in it
+int WideOf(const Places& at) { return at.column.view.width() - (at.column.scrolls ? UiScroll::Wide : 0); }
+QRect Third(const Places& at, int i, int y, int high)
+{
+    constexpr int Gap = 14;
+    const int wide = (WideOf(at) - 2 * Gap) / 3;
+    return QRect(at.column.view.x() + (wide + Gap) * i, y, wide, high);
+}
 
 UiInk Second(bool picked) { return picked ? UiInks::White : UiInks::Violet; }
 
-void DrawPreset(UiPainter& ui, const NewGameView& v, int i)
+void DrawPreset(UiPainter& ui, const Places& at, const NewGameView& v, int i)
 {
-    const QRect r = PresetAt(i), number(r.x() + 24, r.y() + 24, 64, 64);
+    const QRect r = at.preset(i), number(r.x() + 24, r.y() + 24, 64, 64);
     const bool picked = i == v.preset;
     ui.card(r, 42, picked ? UiState::Picked : UiState::Plain);
     ui.octagon(number, 8, picked ? UiState::Picked : UiState::Plain);
     ui.text(number, QString::number(i + 1), UiInks::White, UiType::Body, UiPainter::Centre);
-    ui.text(QRect(r.x() + 108, r.y() + 16, 520, Body), v.presets[i].words, UiInks::White);
-    ui.text(QRect(r.x() + 108, r.y() + 74, 524, Note), v.presets[i].line, Second(picked), UiType::Note);
+    ui.text(QRect(r.x() + 108, r.y() + 16, r.width() - 132, Body), v.presets[i].words, UiInks::White);
+    ui.text(QRect(r.x() + 108, r.y() + 74, r.width() - 128, Note), v.presets[i].line, Second(picked), UiType::Note);
 }
 
-void DrawStart(UiPainter& ui, const NewGameView& v, int i)
+void DrawStart(UiPainter& ui, const Places& at, const NewGameView& v, int i)
 {
+    const QRect r = at.start(i);
     const bool picked = i == v.start;
-    ui.pill(StartAt(i), QString(), picked ? UiState::Picked : UiState::Plain);
-    ui.text(QRect(StartAt(i).topLeft() + QPoint(0, 18), QSize(208, Note)), v.starts[i].words, Second(picked), UiType::Note, UiPainter::Centre);
+    ui.pill(r, QString(), picked ? UiState::Picked : UiState::Plain);
+    ui.text(QRect(r.x(), r.y() + 18, r.width(), Note), v.starts[i].words, Second(picked), UiType::Note, UiPainter::Centre);
 }
 
-void DrawMon(UiPainter& ui, const NewGameView& v, int row, int i)
+void DrawMon(UiPainter& ui, const Places& at, const NewGameView& v, int row, int i)
 {
-    const QRect r = MonAt(row, i);
+    const QRect r = at.mon(row, i);
     const NewGameView::Mon& mon = v.picks[row].mons[i];
     const bool picked = i == v.picks[row].picked;
     ui.card(r, 36, picked ? UiState::Picked : UiState::Plain);
     if (!mon.icon.isNull()) ui.picture(r.topLeft() + QPoint(10, 2), 2, mon.icon, QRect(0, 0, 32, 32));
-    ui.text(QRect(r.x() + 78, r.y() + 24, 124, Note), mon.words, Second(picked), UiType::Note);
+    ui.text(QRect(r.x() + 78, r.y() + 24, r.width() - 84, Note), mon.words, Second(picked), UiType::Note);
 }
 
 void DrawRule(UiPainter& ui, const NewGameView::Rule& rule, const QRect& r, bool picked)
@@ -79,88 +89,164 @@ void DrawRule(UiPainter& ui, const NewGameView::Rule& rule, const QRect& r, bool
     else ui.text(QRect(r.x() + r.width() - 224, r.y() + 24, 192, Note), says, rule.on ? NewGameColours::On : UiInks::VioletDim, UiType::Note, UiPainter::Right);
 }
 
-void DrawStory(UiPainter& ui, const NewGameView& v)
+void DrawColumn(UiPainter& ui, const Places& at, const NewGameView& v)
 {
-    ui.heading(StartHeading, "HOW THE STORY STARTS");
-    for (int i = 0; i < int(v.starts.size()); i++) DrawStart(ui, v, i);
+    const int left = at.column.view.x(), wide = WideOf(at);
+    for (int i = 0; i < int(v.presets.size()); i++) DrawPreset(ui, at, v, i);
+    ui.heading(QRect(left, 540, wide, 24), "HOW THE STORY STARTS");
+    for (int i = 0; i < int(v.starts.size()); i++) DrawStart(ui, at, v, i);
     if (v.picks.empty())
     {
-        ui.card(StartBox, 164, UiState::Plain);
-        ui.text(QRect(108, 676, 608, Body), v.startTitle, UiInks::White);
-        for (int i = 0; i < int(v.startLines.size()); i++) ui.text(QRect(108, 750 + 40 * i, 608, Note), v.startLines[i], UiInks::White, UiType::Note);
+        ui.card(QRect(left, 656, wide, 244), 164, UiState::Plain);
+        ui.text(QRect(left + 30, 676, wide - 44, Body), v.startTitle, UiInks::White);
+        for (int i = 0; i < int(v.startLines.size()); i++) ui.text(QRect(left + 30, 750 + 40 * i, wide - 44, Note), v.startLines[i], UiInks::White, UiType::Note);
         return;
     }
-    ui.text(PicksLine, v.picksLine, UiInks::Violet, UiType::Note);
+    ui.text(QRect(left + 4, 644, wide - 4, Note), v.picksLine, UiInks::Violet, UiType::Note);
     for (int row = 0; row < int(v.picks.size()); row++)
     {
-        ui.heading(QRect(Left, MonAt(row, 0).y() - 28, Wide, 24), v.picks[row].heading);
-        for (int i = 0; i < int(v.picks[row].mons.size()); i++) DrawMon(ui, v, row, i);
+        ui.heading(QRect(left, at.mon(row, 0).y() - 28, wide, 24), v.picks[row].heading);
+        for (int i = 0; i < int(v.picks[row].mons.size()); i++) DrawMon(ui, at, v, row, i);
     }
 }
 
-void DrawRules(UiPainter& ui, const NewGameView& v, bool scrolls)
+// The card round the rules, and on a computer the arrows and the bar once there are more than it has room for
+void DrawCard(UiPainter& ui, const Places& at, const NewGameView& v)
 {
-    ui.tabCard(Card, 296, 656, UiState::Plain);
+    ui.tabCard(at.card, 296, at.card.height() - 90, UiState::Plain);
     ui.text(QRect(782, 192, 400, Body), "IN THIS GAME", UiInks::Violet);
     ui.text(QRect(1000, 202, 822, Note), v.summary, UiInks::White, UiType::Note, UiPainter::Right);
-    for (int i = 0; i < NewGameLook::Seen && v.first + i < int(v.rules.size()); i++) DrawRule(ui, v.rules[v.first + i], RuleAt(i, scrolls), false);
-    if (!scrolls) return;
-    const int all = int(v.rules.size());
-    ui.at(4).moreArrow(ArrowUp, false, v.first > 0);
-    ui.at(4).moreArrow(ArrowDown, true, v.first + NewGameLook::Seen < all);
-    ui.scrollBar(Bar, v.first, NewGameLook::Seen, all, UiColours::ScrollBlue);
+    if (at.rules.scrolls || at.rules.all <= at.rules.shown) return;
+    const int first = int(v.rulesAt);
+    ui.at(4).moreArrow(ArrowUp, false, first > 0);
+    ui.at(4).moreArrow(ArrowDown, true, first + at.rules.shown < at.rules.all);
+    ui.scrollBar(Bar, first, at.rules.shown, at.rules.all, UiColours::ScrollBlue);
 }
 
 void AddRule(PictureKey& key, const NewGameView::Rule& r) { key << r.words << r.line << r.on << r.canSwitch << r.unfinished; }
-}
 
-void NewGameLook::Paint(UiPage& page, const NewGameView& v, const UiPrompts& tips)
+void AddColumn(PictureKey& key, const NewGameView& v)
 {
-    const bool scrolls = int(v.rules.size()) > Seen;
-    PictureKey key("newgame.page");
-    BeforeGame::AddPage(key, v.behind, v.logo);
     for (const NewGameView::Choice& c : v.presets) key << c.words << c.line;
     for (const NewGameView::Choice& c : v.starts) key << c.words;
-    key << v.preset << v.start << v.startTitle << v.startLines.join('\n') << v.picksLine << v.summary << v.first << v.starting;
+    key << v.preset << v.start << v.startTitle << v.startLines.join('\n') << v.picksLine;
     for (const NewGameView::Picks& row : v.picks)
     {
         key << row.heading << row.picked;
         for (const NewGameView::Mon& m : row.mons) key << m.words << m.icon.cacheKey();
     }
-    for (const NewGameView::Rule& r : v.rules) AddRule(key, r);
+}
+}
+
+// ---- where things are ----
+
+NewGameLook::Places::Places(const UiPage& page, int count) : high(page.high())
+{
+    const int foot = BeforeGame::Foot(high), room = foot - Column.y();
+    card = QRect(754, Column.y(), 1096, std::min(room, Column.height()));
+
+    column = {Column, Column.height(), Column.height(), false};
+    if (room < column.all)
+    {
+        column.scrolls = true;
+        column.shown = UiScroll::cut(page, room, column.all, 126);
+        column.view = QRect(Column.x() - 16, Column.y(), Column.width() + 32, column.shown);   // (the sign, half of it out of the margins)
+    }
+
+    constexpr int Gap = 8, Under = 20;                                        // between two rules; under the last
+    const int rows = std::min(Seen, (card.y() + card.height() - Under - Rules.y() + Gap) / RuleStep);
+    rules = {Rules, count, rows, page.onPhone() && count > rows};
+    rules.view.setHeight(rows * RuleStep - Gap);
+    if (rules.scrolls) rules.view.setWidth(Rules.width() - 44 + UiScroll::Wide);   // (a rule is as wide as beside a computer's arrows)
+}
+
+QRect NewGameLook::Places::preset(int i) const { return QRect(column.view.x(), Column.y() + 126 * i, WideOf(*this), 116); }
+QRect NewGameLook::Places::start(int i) const { return Third(*this, i, 572, 64); }
+QRect NewGameLook::Places::mon(int row, int i) const { return Third(*this, i, 712 + 112 * row, 76); }
+QRect NewGameLook::Places::rule(int i) const { return QRect(Rules.x(), Rules.y() + RuleStep * i, Rules.width() - (rules.all > rules.shown ? 44 : 0), 118); }
+
+std::pair<int, int> NewGameLook::Places::inColumn(const NewGameView& v, const QString& name)
+{
+    for (int i = 0; i < int(v.presets.size()); i++) if (v.presets[i].name == name) return {126 * i, 126 * i + 116};
+    // (a start's heading and all that is said of it come with it, a Pokemon's heading with that)
+    for (const NewGameView::Choice& c : v.starts) if (c.name == name) return {540 - Column.y(), ColumnHigh};
+    for (int row = 0; row < int(v.picks.size()); row++)
+        for (const NewGameView::Mon& m : v.picks[row].mons) if (m.name == name) return {684 + 112 * row - Column.y(), 788 + 112 * row - Column.y()};
+    return {0, 0};
+}
+
+void NewGameLook::Paint(QPainter& p, UiPage& page, const NewGameView& v, const UiPrompts& tips)
+{
+    const Places at(page, int(v.rules.size()));
+    PictureKey key("newgame.page");
+    BeforeGame::AddPage(key, v.behind, v.logo);
+    key << v.summary << v.starting;
+    // (what scrolls is no part of the page's one piece: it is drawn once and moved)
+    if (!at.column.scrolls) AddColumn(key, v);
+    if (!at.rules.scrolls)
+    {
+        key << int(v.rulesAt);
+        for (const NewGameView::Rule& r : v.rules) AddRule(key, r);
+    }
     page.piece(page.all(), key, [&](UiPainter& ui) {
         BeforeGame::Page(ui, page, v.behind, v.logo, "How do you want to play?");
-        for (int i = 0; i < int(v.presets.size()); i++) DrawPreset(ui, v, i);
-        DrawStory(ui, v);
-        DrawRules(ui, v, scrolls);
+        if (!at.column.scrolls) DrawColumn(ui, at, v);
+        DrawCard(ui, at, v);
+        for (int i = 0; !at.rules.scrolls && i < std::min(at.rules.shown, at.rules.all); i++) DrawRule(ui, v.rules[int(v.rulesAt) + i], at.rule(i), false);
         BeforeGame::Say(ui, page.high(), {"You can’t change these after you start."});
         BeforeGame::Begin(ui, page.high(), v.starting);
     });
     BeforeGame::Prompts(page, tips);
 
-    // each thing's place to tap; what the controller is on is drawn once more, over the page
-    auto place = [&](const QString& name, const QRect& r, const auto& drawOn) {
-        page.touch(name, r);
-        if (name != v.cursor || v.starting) return;
+    // each thing's place to tap, as far as it shows; what the controller is on is drawn once more, over the page
+    auto place = [&](const QString& name, const QRect& r, const Places::Part* part, qreal down, const auto& drawOn) {
+        QRect seen = r.translated(0, -int(std::lround(down)));
+        if (part) seen &= part->view;
+        if (!seen.isEmpty()) page.touch(name, seen);
+        if (name != v.cursor || v.starting || seen.isEmpty()) return;
         PictureKey one("newgame.cursor");
         one << name << v.preset << v.start;
         for (const NewGameView::Picks& row : v.picks) one << row.picked;
         for (const NewGameView::Rule& rule : v.rules) AddRule(one, rule);
         constexpr int Line = BeforeGame::Line;
-        page.piece(r.adjusted(-Line, -Line, Line, Line), one, drawOn);
+        page.piece(r.adjusted(-Line, -Line, Line, Line), one, drawOn, UiPage::Middle, QPointF(0, -down));
     };
-    for (int i = 0; i < int(v.presets.size()); i++)
-        place(v.presets[i].name, PresetAt(i), [&](UiPainter& ui) { BeforeGame::CardLine(ui, PresetAt(i)); DrawPreset(ui, v, i); });
-    for (int i = 0; i < int(v.starts.size()); i++)
-        place(v.starts[i].name, StartAt(i), [&](UiPainter& ui) { BeforeGame::PillLine(ui, StartAt(i)); DrawStart(ui, v, i); });
-    for (int row = 0; row < int(v.picks.size()); row++)
-        for (int i = 0; i < int(v.picks[row].mons.size()); i++)
-            place(v.picks[row].mons[i].name, MonAt(row, i), [&](UiPainter& ui) { BeforeGame::CardLine(ui, MonAt(row, i)); DrawMon(ui, v, row, i); });
-    for (int i = 0; i < Seen && v.first + i < int(v.rules.size()); i++)
-    {
-        const NewGameView::Rule& rule = v.rules[v.first + i];
-        const QRect r = RuleAt(i, scrolls);
-        if (rule.canSwitch) place(rule.name, r, [&](UiPainter& ui) { DrawRule(ui, rule, r, true); });
-    }
-    place(Start, BeforeGame::Start(page.high()), [&](UiPainter& ui) { BeforeGame::PillLine(ui, BeforeGame::Start(page.high())); BeforeGame::Begin(ui, page.high(), false); });
+    // what lies in a part that scrolls is cut at its ends, the white line round it isn't
+    auto within = [&](const Places::Part& part, const auto& draw) {
+        p.save();
+        if (part.scrolls) p.setClipRect(page.toWindow(part.view.adjusted(-BeforeGame::Line, -BeforeGame::Line, BeforeGame::Line - UiScroll::Wide, 0)), Qt::IntersectClip);
+        draw();
+        p.restore();
+    };
+    within(at.column, [&] {
+        const Places::Part* part = at.column.scrolls ? &at.column : nullptr;
+        const qreal down = part ? v.columnAt : 0;
+        PictureKey column("newgame.column");
+        AddColumn(column, v);
+        if (part) page.piece(QRect(part->view.topLeft(), QSize(WideOf(at), part->all)), column, [&](UiPainter& ui) { DrawColumn(ui, at, v); }, UiPage::Middle, QPointF(0, -down));
+        for (int i = 0; i < int(v.presets.size()); i++)
+            place(v.presets[i].name, at.preset(i), part, down, [&](UiPainter& ui) { BeforeGame::CardLine(ui, at.preset(i)); DrawPreset(ui, at, v, i); });
+        for (int i = 0; i < int(v.starts.size()); i++)
+            place(v.starts[i].name, at.start(i), part, down, [&](UiPainter& ui) { BeforeGame::PillLine(ui, at.start(i)); DrawStart(ui, at, v, i); });
+        for (int row = 0; row < int(v.picks.size()); row++)
+            for (int i = 0; i < int(v.picks[row].mons.size()); i++)
+                place(v.picks[row].mons[i].name, at.mon(row, i), part, down, [&](UiPainter& ui) { BeforeGame::CardLine(ui, at.mon(row, i)); DrawMon(ui, at, v, row, i); });
+    });
+    within(at.rules, [&] {
+        for (int i = int(v.rulesAt); i < at.rules.all && i < v.rulesAt + at.rules.shown; i++)
+        {
+            const NewGameView::Rule& rule = v.rules[i];
+            const QRect r = at.rule(at.rules.scrolls ? i : i - int(v.rulesAt));
+            const qreal down = at.rules.scrolls ? v.rulesAt * Places::RuleStep : 0;
+            if (at.rules.scrolls)
+            {
+                PictureKey row("newgame.rule");
+                AddRule(row, rule);
+                page.piece(r, row << i, [&](UiPainter& ui) { DrawRule(ui, rule, r, false); }, UiPage::Middle, QPointF(0, -down));
+            }
+            if (rule.canSwitch) place(rule.name, r, &at.rules, down, [&](UiPainter& ui) { DrawRule(ui, rule, r, true); });
+        }
+    });
+    const QRect start = BeforeGame::Start(page.high());
+    place(Start, start, nullptr, 0, [&](UiPainter& ui) { BeforeGame::PillLine(ui, start); BeforeGame::Begin(ui, page.high(), false); });
 }

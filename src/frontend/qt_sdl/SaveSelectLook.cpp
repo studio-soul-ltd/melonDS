@@ -26,7 +26,7 @@ constexpr int Body = 45, Note = 30, Steps = 16;
 
 constexpr int SlotHigh = 116;
 
-QRect NothingAt(int high) { return QRect(754, BeforeGame::Foot(high) - 242, 1096, 240); }
+QRect NothingAt(int high) { return QRect(754, BeforeGame::Foot(high) - 244, 1096, 240); }
 
 // The party in two rows of three; where there is no room for that, one of six
 struct PartyPlaces

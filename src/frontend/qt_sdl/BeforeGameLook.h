@@ -33,7 +33,7 @@ struct Behind
 // Where things are on a page of so many rows (UiPage::high). Between the head and what stands at the foot: Content to
 // Foot, the page's own
 inline constexpr int Content = 154;
-constexpr int Foot(int high = PixelCanvas::High) { return high - 182; }
+constexpr int Foot(int high = PixelCanvas::High) { return high - 180; }
 constexpr QRect Start(int high = PixelCanvas::High) { return QRect(754, high - 158, 1096, 76); }   // the button that begins
 constexpr QRect Note(int high = PixelCanvas::High) { return QRect(78, high - 162, 652, 86); }      // what the player should know before that
 

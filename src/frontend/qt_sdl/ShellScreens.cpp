@@ -215,6 +215,12 @@ bool CatchCardScreen::buttons(const AppFrame&, u32& mask, const AppButtons&)
     return false;   // (a cover: nobody behind is asked; the mask as left goes to the game)
 }
 
+// --- the new-game page ---------------------------------------------------------------------------
+
+void NewGameScreen::drag(QPoint at) { page.drag(at.x(), at.y()); }
+bool NewGameScreen::scrollStick(float y) { return page.stick(y); }
+bool NewGameScreen::animating() { return page.moving(); }
+
 // --- the Menus ---------------------------------------------------------------------------------
 
 bool MenusScreen::visible() const { return menus.shown(); }

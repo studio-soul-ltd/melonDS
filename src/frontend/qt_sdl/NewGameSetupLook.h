@@ -8,6 +8,7 @@
 #ifndef NEWGAMESETUPLOOK_H
 #define NEWGAMESETUPLOOK_H
 
+#include <utility>
 #include <vector>
 
 #include <QImage>
@@ -39,8 +40,9 @@ struct NewGameView
     QString picksLine;
 
     QString summary;                                                          // "All on", "Off: Level cap"
-    std::vector<Rule> rules;                                                  // more than Seen: they scroll
-    int first = 0;                                                            // the first that is seen
+    std::vector<Rule> rules;                                                  // more than there is room for: they scroll
+    // How far the two parts are scrolled (NewGameLook::Places): the rules in rows, the left column in grid pixels
+    qreal rulesAt = 0, columnAt = 0;
 
     QString cursor;                                                           // the name of what the controller is on; empty: nothing
     bool starting = false;                                                    // START was pressed
@@ -50,9 +52,30 @@ struct NewGameView
 
 namespace NewGameLook
 {
-inline constexpr int Seen = 5;                                                // rules at once
+inline constexpr int Seen = 5;                                                // rules at once on the whole page
 inline constexpr const char* Start = "newgame.start";
-void Paint(UiPage& page, const NewGameView& v, const UiPrompts& tips);
+
+// Where things are, on the page's rows. A phone's page of fewer rows shows less of the left column, which scrolls
+// freely, and of the rules, which scroll by rows; each with its sign (UiScroll) at the right end of its `view`.
+// `r`, `all`: as if nothing was scrolled
+struct Places
+{
+    struct Part { QRect view; int all = 0, shown = 0; bool scrolls = false; };   // scrolls: with the sign, as a finger pulls it
+    Places(const UiPage& page, int rules);
+
+    static constexpr int RuleStep = 126, ColumnHigh = 746;                    // the whole column
+    int high;
+    Part column, rules;                                                       // all, shown: grid pixels; rules: rows
+    QRect card;                                                               // round the rules
+
+    QRect preset(int i) const;
+    QRect start(int i) const;
+    QRect mon(int row, int i) const;
+    QRect rule(int i) const;
+    // From where to where in the column the thing of that name goes, from its top; empty: it isn't in it
+    static std::pair<int, int> inColumn(const NewGameView& v, const QString& name);
+};
+void Paint(QPainter& p, UiPage& page, const NewGameView& v, const UiPrompts& tips);
 }
 
 #endif

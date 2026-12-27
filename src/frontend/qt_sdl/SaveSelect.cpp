@@ -662,7 +662,7 @@ void SaveSelect::mousePressEvent(QMouseEvent* e)
     targets.press(at);
     sliding = targets.pressed() == SaveNames::Volume;
     if (sliding) setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), false);
-    else if (!confirming && !uiHidden) list.press(at, listAt);
+    else if (!confirming && !uiHidden && list.maxTop() > 0) list.press(at, listAt);
     update();
 }
 

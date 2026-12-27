@@ -225,13 +225,23 @@ public:
     // (also while hidden: it notes what's held, so a held A doesn't pick)
     bool buttons(const AppFrame&, melonDS::u32& mask, const AppButtons&) override { page.pad(mask); return page.shown(); }
 
-private:
+protected:
     Page& page;
+
+private:
     const char* id;
     const bool afterMessages;
 };
 using TeamPreviewScreen = WholePageScreen<TeamPreview>;
-using NewGameScreen = WholePageScreen<NewGameSetup>;
+// (its two columns scroll on a phone)
+class NewGameScreen : public WholePageScreen<NewGameSetup>
+{
+public:
+    using WholePageScreen::WholePageScreen;
+    void drag(QPoint at) override;
+    bool scrollStick(float y) override;
+    bool animating() override;
+};
 
 // 26: Duotone's menu screens (MenuScreens.h): a cover while a Menu shows, every tap, key, wheel
 // step and DS button its own. 3: the X menu's list sliding out after it closed (draw only, D11).

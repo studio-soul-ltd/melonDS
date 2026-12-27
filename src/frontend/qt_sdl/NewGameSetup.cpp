@@ -190,6 +190,7 @@ bool NewGameSetup::update(NDS* nds, bool inField)
     art = now;
     targets.lost();
     pressed.clear();
+    toTop();
     ver++;
     return true;
 }
@@ -275,6 +276,7 @@ bool NewGameSetup::ask(NDS* nds)
     gender = GenderNone;
     prologuePlayed = false;
     preset = PresetDuotone; customOff = 0; startPressed = false; area = AreaPresets; row = 0; padShown = false; pressed.clear();
+    toTop();
     Wr32(nds, watch.box + OffAttach, 1);   // the page is up: the game waits as long as it takes
     ver++;
     return true;
@@ -463,7 +465,7 @@ void NewGameSetup::start()
 // Dimension's row, Start; Left back
 void NewGameSetup::move(int dx, int dy)
 {
-    if (!padShown) { padShown = true; ver++; return; }   // the first press only shows the highlight
+    if (!padShown) { padShown = true; bringIntoView(cursorName()); ver++; return; }   // the first press only shows the highlight
     const bool custom = preset == PresetCustom;
     if (area == AreaPresets)
     {
@@ -498,18 +500,20 @@ void NewGameSetup::move(int dx, int dy)
         else if (dy < 0 && pocketOffered) area = AreaPocket;
         else if (dy < 0) { area = AreaMode; modeRow = modeRows() - 1; }
     }
+    bringIntoView(cursorName());
     ver++;
 }
 
 void NewGameSetup::activate()
 {
-    if (!padShown) { padShown = true; ver++; return; }
+    if (!padShown) { padShown = true; bringIntoView(cursorName()); ver++; return; }
     if (area == AreaRows) toggle(row);
     else if (area == AreaPocket) togglePocket();
     else if (area == AreaMode) { if (modeRow < modeRows() - 1) modeRow++; else area = AreaStart; ver++; }
     else if (area == AreaStart) start();
     else if (preset == PresetCustom) { area = AreaRows; row = 0; ver++; }   // A on Custom: into its switches
     else { area = AreaStart; ver++; }                                    // A on a preset: on to Start
+    bringIntoView(cursorName());
 }
 
 void NewGameSetup::pad(u32 mask)
@@ -527,7 +531,7 @@ void NewGameSetup::pad(u32 mask)
     else if (--repeatFrames <= 0) { repeatFrames = 5; step = true; }
     if (step) move(dir == 1 ? 1 : dir == 2 ? -1 : 0, dir == 3 ? -1 : dir == 4 ? 1 : 0);
     if (edge & BtnA) activate();
-    if (edge & BtnB) { if (area != AreaPresets) { area = AreaPresets; ver++; } }
+    if (edge & BtnB) { if (area != AreaPresets) { area = AreaPresets; bringIntoView(cursorName()); ver++; } }
     if (edge & Start) start();
 }
 
@@ -575,15 +579,29 @@ void NewGameSetup::act(const QString& name)
     for (int i = 0; i < 3; i++)
     {
         const char* keys[3] = {ModeText[i].key, Starters[i].key, Partners[i].key};
-        for (int r = 0; r < 3; r++) if (name == Named(keys[r])) { area = AreaMode; modeRow = r; pickIn(r, i); }
+        for (int r = 0; r < 3; r++) if (name == Named(keys[r])) { area = AreaMode; modeRow = r; pickIn(r, i); bringIntoView(name); }   // (what goes with a start stands under it)
     }
     ver++;
 }
 
 void NewGameSetup::press(int x, int y)
 {
-    if (art) targets.press(QPointF(x, y));
-    else pressed = nameAt(QPointF(x, y));
+    const QPointF at(x, y);
+    if (!art) { pressed = nameAt(at); return; }
+    targets.press(at);
+    if (phase != Showing) return;
+    if (columnAt.contains(at)) column.press(at, host.clock().nowMs());
+    else if (rules.maxTop() > 0) rules.press(at, rulesAt);
+}
+
+void NewGameSetup::drag(int x, int y)
+{
+    const QPointF at(x, y);
+    if (!art || !shown()) return;
+    targets.drag(at);
+    const bool scrolls = column.drag(at, host.clock().nowMs()) || rules.drag(at);
+    if (scrolls) targets.lost();   // (no tap any more)
+    ver++;
 }
 
 // A tap: lifted on what it went down on. A lost touch (below 0) acts on nothing
@@ -591,7 +609,15 @@ void NewGameSetup::lift(int x, int y)
 {
     const QPointF at(x, y);
     const QString was = std::exchange(pressed, QString());
-    if (x < 0 || y < 0) { targets.lost(); return; }
+    if (x < 0 || y < 0)
+    {
+        targets.lost();
+        column.letGo();
+        rules.letGo();
+        return;
+    }
+    const bool pulled = column.lift(at, host.clock().nowMs()), rolled = rules.lift(at);
+    if (pulled || rolled) { targets.lost(); ver++; return; }
     const QString name = art ? targets.lift(at) : nameAt(at) == was ? was : QString();
     if (!name.isEmpty()) act(name);
 }
@@ -742,5 +768,7 @@ QJsonObject NewGameSetup::state() const
         }
     o["modes"] = mrects;
     o["upright"] = !art && upright;
+    if (art) o["scroll"] = QJsonObject{{"column", column.json()}, {"rules", rules.json()}, {"column_sign", moreColumn.state()}, {"rules_sign", moreRules.state()},
+                                       {"column_at", RectJson(columnAt)}, {"rules_at", RectJson(rulesAt)}};
     return o;
 }

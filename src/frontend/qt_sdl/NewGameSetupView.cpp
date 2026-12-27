@@ -5,6 +5,8 @@
 */
 #include "NewGameSetup.h"
 
+#include <cmath>
+
 #include <QDir>
 
 #include "AppScreen.h"
@@ -88,7 +90,6 @@ NewGameView NewGameSetup::view() const
     if (pocketOffered)
         v.rules.push_back({Named("pocket"), PocketName, pocket ? QString("Unfinished. ") + PocketLine : curly(PocketNote), pocket, true, true});
     v.cursor = cursorName();
-    for (int i = NewGameLook::Seen; i < int(v.rules.size()); i++) if (v.rules[i].name == v.cursor) v.first = i - NewGameLook::Seen + 1;
     v.starting = startPressed;
     return v;
 }
@@ -115,9 +116,9 @@ void NewGameSetup::paintLook(QPainter& p, int winW, int winH, bool keep)
         for (const QString& f : PanelStyle::LogoFiles(dir))
             if (logo.load(dir.filePath(f))) break;
     }
-    const bool phone = PhoneLayout(), rosa = phase == Picking && picker.choice() == GenderGirl;
+    const bool rosa = phase == Picking && picker.choice() == GenderGirl;
     const QRectF window(0, 0, winW, winH);
-    UiPage page(p, phone ? TouchControls::ContentArea(winW, winH, 0) : window, *art, rosa, targets, keep);
+    UiPage page(p, TouchControls::PageRoom(winW, winH, UiPage::Low), *art, rosa, targets, keep);
     const BeforeGame::Behind behind{Kyurem::Still(), window};
     BeforeGame::Around(p, page, behind);
     if (phase == Picking)
@@ -133,5 +134,54 @@ void NewGameSetup::paintLook(QPainter& p, int winW, int winH, bool keep)
     NewGameView v = view();
     v.behind = behind;
     v.logo = logo;
-    NewGameLook::Paint(page, v, prompts());
+    const NewGameLook::Places at(page, int(v.rules.size()));
+    const qint64 now = host.clock().nowMs();
+    MenuScroll::PaintLive = keep;
+    rules.layout(NewGameLook::Places::RuleStep * page.unit(), at.rules.shown, at.rules.all);
+    MenuScroll::PaintLive = true;
+    if (keep)
+    {
+        column.layout(page.unit(), at.column.all, at.column.shown);
+        column.step(now);
+        rules.step();
+        columnAt = page.toWindow(at.column.view);
+        rulesAt = page.toWindow(at.rules.view);
+    }
+    v.columnAt = column.at();
+    // (a computer's move by whole rows)
+    v.rulesAt = at.rules.scrolls ? rules.at() : std::round(rules.at());
+    NewGameLook::Paint(p, page, v, prompts());
+    if (at.column.scrolls) moreColumn.paint(page, at.column.view, {qreal(at.column.all), qreal(at.column.shown), v.columnAt}, now, keep);
+    if (at.rules.scrolls) moreRules.paint(page, at.rules.view, {qreal(at.rules.all), qreal(at.rules.shown), v.rulesAt}, now, keep);
+}
+
+void NewGameSetup::toTop()
+{
+    column.reset();
+    rules.reset();
+    moreColumn.opened();
+    moreRules.opened();
+}
+
+void NewGameSetup::bringIntoView(const QString& name)
+{
+    if (!art || name.isEmpty()) return;
+    const NewGameView v = view();
+    for (int i = 0; i < int(v.rules.size()); i++) if (v.rules[i].name == name) rules.show(i);
+    const auto [from, to] = NewGameLook::Places::inColumn(v, name);
+    if (from == to || !column.scrolls()) return;
+    constexpr int Air = 14;
+    const qreal shows = NewGameLook::Places::ColumnHigh - column.end();
+    if (from - Air < column.at()) column.go(from - Air);
+    else if (to + Air > column.at() + shows) column.go(to + Air - shows);
+}
+
+// It scrolls the column the controller is on
+bool NewGameSetup::stick(float y)
+{
+    if (!art || phase != Showing || !(column.scrolls() || rules.maxTop() > 0)) return false;
+    const bool right = area == AreaRows || area == AreaPocket;
+    const qint64 now = host.clock().nowMs();
+    if (right ? rules.stick(y, now) : column.stick(y, now)) ver++;
+    return true;
 }
