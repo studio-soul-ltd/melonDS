@@ -20,6 +20,7 @@ struct PlayerArt
 
     QImage standing(int who) const { return runs[who].empty() ? QImage() : runs[who][1]; }
     static PlayerArt Read(const PokeSprite& rom);
+    static std::vector<QImage> Runs(const PokeSprite& rom, int who);
 };
 
 #endif

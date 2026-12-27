@@ -1,5 +1,5 @@
 /*
-    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h; Duotone
+    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h; Duotone
     docs/UI_LOOK_BUILD.md), alone, without a game behind them:
       - everything that can be picked has its place to tap, inside the window at every size, none too near
         another for a finger; a rule only where it can be switched;
@@ -29,6 +29,7 @@
 
 #include "CharacterPickerLook.h"
 #include "MenuPictures.h"
+#include "LoadingLook.h"
 #include "NewGameSetupLook.h"
 #include "PanelStyle.h"
 #include "SaveSelectLook.h"
@@ -425,6 +426,57 @@ void saveScreen()
     printf("saves: %d pieces cover %.2f screens\n", c.kept, screens);
 }
 
+// ---- the loading cover ----
+
+LoadingView loading(bool rosa, int step)
+{
+    LoadingView v;
+    v.logo = mockup("c-logo480.png");
+    v.runs = players().runs[rosa];
+    v.rosa = rosa;
+    v.step = step;
+    return v;
+}
+
+QImage cover(const LoadingView& v, const Glass& on = Full)
+{
+    QImage picture(on.pixels, QImage::Format_ARGB32_Premultiplied);
+    picture.setDevicePixelRatio(on.density);
+    picture.fill(0);
+    QPainter p(&picture);
+    LoadingLook::Paint(p, on.window(), parts(), v);
+    p.end();
+    return picture;
+}
+
+void loadingCover()
+{
+    for (const auto& [name, on] : Sizes)
+    {
+        const QImage drawn = cover(loading(false, 0), on);
+        bool whole = true;
+        for (int y = 0; y < drawn.height(); y++)
+            for (int x = 0; x < drawn.width(); x++) whole = whole && qAlpha(drawn.pixel(x, y)) == 255;
+        check(whole, name + ", loading: it covers the whole window");
+    }
+    const QImage first = cover(loading(false, 0));
+    check(!changed(first, cover(loading(false, 1))).isEmpty(), "loading: they run");
+    check(changed(first, cover(loading(false, 4))).isEmpty(), "loading: ... round and round");
+    check(!changed(first, cover(loading(true, 0))).isEmpty(), "loading: Rosa's isn't Nate's");
+    LoadingView nobody = loading(false, 0);
+    nobody.runs.clear();
+    check(!changed(first, cover(nobody)).isEmpty(), "loading: without the pictures the ring is there, empty");
+    LoadingView goes = loading(false, 2);
+    goes.fading = true;
+    check(changed(cover(loading(false, 2)), cover(goes)).isEmpty(), "loading: going, it is the same picture");
+    if (const QImage ground = mockup("a2/menu-ball-duo.png"); !ground.isNull())
+    {
+        const QImage big = ground.convertToFormat(first.format()).scaled(1920, 1080);
+        const QRect left(0, 0, 480, 1080), right(1200, 460, 720, 620);   // (clear of the logo, the ring and the words)
+        check(big.copy(left) == first.copy(left) && big.copy(right) == first.copy(right), "loading: the ground is the approved picture's");
+    }
+}
+
 // Where no ROM can be read the pages are there all the same: our letters, our plates
 void ours()
 {
@@ -447,6 +499,7 @@ void ours()
     check(a.part("pill", QSize(120, 38)).size() == QSize(120, 38), "our button in any size");
     g_ours = true;
     saveScreen();
+    loadingCover();
     g_ours = false;
 }
 
@@ -477,6 +530,9 @@ void pictures(const QString& dir)
     save(paint(picker(false)), "picker-nate");
     save(paint(picker(true)), "picker-rosa");
     save(paint(picker(false), Phone), "picker-nate-phone");
+    save({cover(loading(false, 0)), {}}, "loading");
+    save({cover(loading(true, 0)), {}}, "new-loading-rosa");
+    save({cover(loading(false, 0), Phone), {}}, "new-loading-phone");
     const Glass phone275{{2340, 1080}, 2.75, QRectF(54, 17.2, 742.9, 358.3)};
     save(paint(Shown{saves(1)}), "saves-nate");
     save(paint(Shown{saves(0)}), "saves-rosa");
@@ -517,6 +573,7 @@ int main(int argc, char** argv)
     kept();
     behind();
     saveScreen();
+    loadingCover();
     ours();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be: " + QString::fromUtf8(QJsonDocument(art().report()["mistakes"].toArray()).toJson(QJsonDocument::Compact)).toStdString());

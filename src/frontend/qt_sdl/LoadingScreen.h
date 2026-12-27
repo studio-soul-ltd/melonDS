@@ -27,6 +27,8 @@
 
 #include "AppScreen.h"
 #include "MenuScreens.h"
+#include "PlayerArt.h"
+#include "RomArt.h"
 
 class LoadingScreen : public AppScreen
 {
@@ -34,7 +36,7 @@ public:
     explicit LoadingScreen(AppShellHost& host) : host(host) {}
     const char* name() const override { return "loading"; }
     // Emulator thread, once when the game has just been loaded: on = continue the save under the cover
-    void begin(bool on) { isUp = on; frameCount = onMapFrames = 0; }
+    void begin(bool on) { isUp = on; frameCount = onMapFrames = 0; if (on) chooseLook(); }
     bool up() const { return isUp; }
     // the cover fading out after it went (LoadingFade::paint ends it)
     bool fading() const { return fadeClock.isValid(); }
@@ -51,23 +53,34 @@ public:
     bool takesEveryTap() const override { return true; }
     bool wantsTurbo() const override { return isUp; }   // the game is continued at full speed under it
     // black, the logo (assets/logos) in the middle, a spinner and "Continuing..." under it, all
-    // sized by the window's shorter side
+    // sized by the window's shorter side. The new look: LoadingLook.h, the player of the save running
     void paint(QPainter& p, const AppView& v) override;
     bool animating() override { return isUp || fadeClock.isValid(); }   // the spinner, the dots, the fade
-    // control port state.loading: up, fading, frames, on_map (frames in a row on the map)
+    // control port state.loading: up, fading, frames, on_map (frames in a row on the map); look (today, new); in
+    // the new one runner (Nate, Rosa, or "" when the ROM has no such pictures) and step
     QJsonObject state() const override;
     QString act(const QJsonObject& args) override;
 
 private:
     friend class LoadingFade;
     void paintFade(QPainter& p, int winW, int winH);   // the same cover at falling opacity (0.7 s, eased)
-    void paintCover(QPainter& p, int winW, int winH);   // LoadingScreenPaint.cpp
+    // LoadingScreenPaint.cpp
+    void paintCover(QPainter& p, int winW, int winH);
+    void paintToday(QPainter& p, int winW, int winH);
+    void loadLogo();
+    void chooseLook();                        // once a frame while it is up; the fade keeps it
+    void readRunner(const AppFrame& f);       // once, when the new look is on
     AppShellHost& host;
     bool isUp = false;
     int frameCount = 0, onMapFrames = 0;
     OverlayClock::Timer fadeClock{host.clock()};   // the cover fading out (invalid = not fading)
     QImage logo, logoScaled;   // painting thread (assets/logos, scaled once per size)
     bool logoTried = false;
+    const RomArt* art = nullptr;       // the new look's parts; null: today's
+    std::vector<QImage> runs;          // the save's player running (PlayerArt::Runs)
+    bool runnerRead = false, rosa = false;
+    int lastStep = 0;                  // the step it goes with: the fade is one picture
+    int stepNow() const { return isUp ? int(host.clock().nowMs() / PlayerArt::StepMs % 4) : lastStep; }
 };
 
 // The loading cover fading out over the game: draw only, at the back of the shell's list.

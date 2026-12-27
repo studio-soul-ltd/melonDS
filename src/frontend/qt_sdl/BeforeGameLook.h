@@ -40,6 +40,9 @@ void Page(UiPainter& ui, const UiPage& page, const Behind& behind, const QImage&
 void AddPage(PictureKey& key, const Behind& behind, const QImage& logo);
 // The window alone, see-through: over a picture that moves (the save screen's)
 void Frame(UiPainter& ui, const QImage& logo, const QString& question);
+// The game's main menu's striped ground with its big ball at the left edge, in Duotone's colours, over `all`; button:
+// the ball's middle (left out where no game is known yet: then it is a disc of ours)
+void Backdrop(UiPainter& ui, const QRect& all, bool button);
 // A piece of its own: what the pad is on changes them
 void Prompts(UiPage& page, const UiPrompts& tips);
 // One or two lines in the white box

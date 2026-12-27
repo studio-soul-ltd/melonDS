@@ -264,6 +264,7 @@ set(SOURCES_QT_SDL
     CharacterPickerLook.cpp
     SaveSelectView.cpp
     SaveSelectLook.cpp
+    LoadingLook.cpp
     SaveSelectScript.cpp
 )
 
@@ -613,7 +614,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-uikeysheet-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # ... the pages before the game (tests/BeforeGameLookTests.cpp)
-    add_executable(duotone-beforegamelook-tests EXCLUDE_FROM_ALL tests/BeforeGameLookTests.cpp BeforeGameLook.cpp NewGameSetupLook.cpp CharacterPickerLook.cpp SaveSelectLook.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-beforegamelook-tests EXCLUDE_FROM_ALL tests/BeforeGameLookTests.cpp BeforeGameLook.cpp NewGameSetupLook.cpp CharacterPickerLook.cpp SaveSelectLook.cpp LoadingLook.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-beforegamelook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-beforegamelook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:

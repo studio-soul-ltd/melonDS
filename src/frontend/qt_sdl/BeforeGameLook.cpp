@@ -1,6 +1,7 @@
 #include "BeforeGameLook.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -46,6 +47,37 @@ void Frame(UiPainter& ui, const QImage& logo, const QString& question)
     if (!logo.isNull()) ui.photo(Logo, logo, logo.rect());
     ui.text(Question, question, UiInks::Title, UiType::Note);
     ui.fill(HeadLine, UiColours::Box);
+}
+
+void Backdrop(UiPainter& ui, const QRect& all, bool button)
+{
+    // (each colour on the lighter and the darker row)
+    struct Half { QRgb face[2], line; };
+    constexpr Half Top = {{0xFF283E68, 0xFF304A7C}, 0xFF26385C}, Low = {{0xFFB25C78, 0xFFC46886}, 0xFF683046};
+    constexpr QRgb Dark[2] = {0xFF282828, 0xFF101010};
+    constexpr int Dot = 4;
+    constexpr double Middle = 172, Size = 1.36;                      // the ball's middle, the ground's rows; the game's ball so much larger
+    const int wide = (all.width() + Dot - 1) / Dot, first = -((-all.y() + Dot - 1) / Dot), rows = (all.bottom() + Dot) / Dot;
+    for (int y = first; y < rows; y++)
+    {
+        const double dy = y + 0.5 - Middle, band = std::abs(dy) / Size;
+        const Half& half = dy < 0 ? Top : Low;
+        const int e = y & 1;
+        auto colour = [&](int x) {
+            const double r = std::hypot(x + 0.5, dy) / Size;
+            if (button && r < 29.5) return r < 19 || (r >= 20.5 && r < 23.5) ? Low.face[e] : Dark[e];
+            if (r < 107.5) return band > 5 ? half.face[e] : Dark[e];
+            if (r < 109) return Dark[e];
+            if (r < 113) return band > 10 ? half.line : Dark[e];
+            return band >= 10 && band < 14 ? half.line : Dark[e];
+        };
+        for (int x = 0, end; x < wide; x = end)
+        {
+            const QRgb c = colour(x);
+            for (end = x + 1; end < wide && colour(end) == c; end++) {}
+            ui.fill(QRect(all.x() + x * Dot, y * Dot, (end - x) * Dot, Dot), c);
+        }
+    }
 }
 
 void AddPage(PictureKey& key, const Behind& behind, const QImage& logo)
