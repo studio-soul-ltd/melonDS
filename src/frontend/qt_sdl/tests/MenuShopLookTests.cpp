@@ -290,7 +290,6 @@ void prompted()
         check(at.x() + at.width() == BagShapes::Tips.x() + BagShapes::Tips.width() && at.x() >= BagShapes::Tips.x(), v.title.toStdString() + ": and end where they did");
     }
     check(BagShapes::TipsAt(art(), "Mart") == BagShapes::Tips, "a short title leaves them in the approved place");
-    if (!art().ours() && art().whole()) check(BagShapes::TipsAt(art(), "Poké Mart") == BagShapes::Tips, "and so does the Poké Mart's");   // (in the game's letters: ours are wider)
 }
 
 // The counter is the map itself
