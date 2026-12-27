@@ -169,10 +169,13 @@ void fingers()
     t.sheet.press(t.at("q").center().toPoint());
     t.sheet.release(t.at("q").center().toPoint(), true);
     check(t.text == "w", "a lost finger types nothing");
-    // between two keys: the nearer
-    t.sheet.press(t.at("q").center().toPoint());
-    t.sheet.release(QPoint(int(t.at("q").right()) + 2, int(t.at("q").center().y())), false);
-    check(t.text == "wq", "between two keys the nearer one");
+    // between two keys (8 apart, each felt to the middle): the nearer
+    for (int beside : {-2, 2})
+    {
+        t.sheet.press(t.at("q").center().toPoint());
+        t.sheet.release(QPoint(int(t.at("q").right()) + beside, int(t.at("q").center().y())), false);
+    }
+    check(t.text == "wqw", "between two keys the nearer one: " + t.text.toStdString());
 
     t.tap("OK");
     check(t.done == 1 && !t.sheet.isOpen() && t.sheet.visible() && !t.sheet.takesEveryTap() && t.sheet.animating(), "OK: said once, the sheet goes down and takes nothing more");

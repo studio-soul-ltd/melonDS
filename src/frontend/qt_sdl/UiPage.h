@@ -39,7 +39,8 @@ public:
     // A finger needs 44 pixels of a 576 high window: a smaller target is felt that far around it
     static constexpr int Least = 84;   // grid pixels (1080 high)
 
-    // What is under a finger at `at`: the target it is in, else the nearest it is near enough to; empty: none
+    // What is under a finger at `at`: the target it is in, else the nearest it is near enough to; one that
+    // lies in another (a list's button) goes before that, for as far as it is felt. Empty: none
     QString at(QPointF at) const;
     QRectF rect(const QString& name) const;   // where it is drawn; empty: it isn't there
     // Those a finger can't be sure of, because another one is too near (tests: none, on every screen)

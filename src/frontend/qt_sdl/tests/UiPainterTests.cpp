@@ -178,7 +178,7 @@ void keys()
         return img.pixel(20, 20);
     };
     paint(false, 1); paint(false, 1); paint(false, 1); paint(false, 1);
-    check(draws == 2, "drawn at first, then its picture made, then copied: " + std::to_string(draws));
+    check(draws == 1, "drawn once, then copied: " + std::to_string(draws));
     check(paint(true, 1) != paint(false, 1), "the player is in the key");
 }
 
@@ -194,6 +194,8 @@ void fingers()
     check(t.at({110, 110}) == "small" && t.at({100 - 21, 120}) == "small" && t.at({100 - 23, 120}).isEmpty(), "a small one is felt 84 pixels wide");
     check(t.at({420, 420}) == "over" && t.at({500, 500}) == "on it", "the later one lies on top");
     check(t.at({398, 500}).isEmpty(), "a big one ends at its edge");
+    page.touch("low", QRect(545, 560, 50, 30));
+    check(t.at({570, 555}) == "low" && t.at({570, 594}) == "low" && t.at({570, 530}) == "over", "a low one in a big one is felt a little beside it too");
     check(t.crowded().isEmpty(), "none of them crowded");
     page.touch("close", QRect(100, 150, 40, 40));   // 10 under "small"
     check(t.at({120, 144}) == "small" && t.at({120, 147}) == "close", "between two: the nearer");
