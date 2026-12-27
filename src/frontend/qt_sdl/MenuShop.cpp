@@ -522,7 +522,7 @@ QString MenuShop::act(MenuHost& host, const QJsonObject& a)
     }
     if (what == "open" || what == "buy" || what == "sell")
     {
-        if ((what == "sell") != selling) return selling ? "this page sells" : "this page buys";
+        if (what != "open" && (what == "sell") != selling) return selling ? "this page sells" : "this page buys";
         // the card for that item, in any tab (All first)
         const int item = a["item"].toInt();
         for (int t = 0; t < int(tabList().size()); t++)
