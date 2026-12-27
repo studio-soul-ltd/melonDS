@@ -84,6 +84,7 @@ void OutlookView::draw(Outlook::Ask& to)
         std::copy(camera.tints[k], camera.tints[k] + 3, view->Tints[k]);
     }
     view->Plenty = camera.plenty;
+    view->Zone = camera.zone;
     to.put(std::move(view));
     Log(LogLevel::Info, "Outlook: zone %d looks out on zone %d (read %lld ms, context %lld ms, drawn %lld ms)\n", zone, camera.zone,
         (long long)read, (long long)(ready - read), (long long)(clock.elapsed() - ready));

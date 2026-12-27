@@ -499,6 +499,7 @@ struct WorldLook
         float Blown[4][4] {};
         float Tints[4][3] {};               // the colours of the leaves
         float Plenty = 1;                   // how much there is in the air, times
+        int Zone = 0;                       // which place it is
     };
     static constexpr int MaxViews = 2;
     std::shared_ptr<const View> Views[MaxViews];
@@ -529,7 +530,7 @@ struct WorldLook
         float Door = 1, End = 0;
         bool View = false;                  // what is past End lies in a place behind too (Views); else it fades there
     };
-    static constexpr int MaxLines = 20;
+    static constexpr int MaxLines = 12;
     int NumLines = 0;
     WindLine Lines[MaxLines];
 };

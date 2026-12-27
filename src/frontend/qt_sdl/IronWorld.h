@@ -19,7 +19,6 @@
 #ifndef IRONWORLD_H
 #define IRONWORLD_H
 
-#include <QElapsedTimer>
 #include <QJsonObject>
 #include <array>
 #include <atomic>
@@ -30,6 +29,7 @@
 #include "GPU3D.h"
 #include "Drift.h"
 #include "Outlook.h"
+#include "OverlayClock.h"
 #include "RoomLights.h"
 #include "Surfaces.h"
 #include "WatchedFiles.h"
@@ -42,6 +42,8 @@ class CartLease;
 class IronWorld
 {
 public:
+    explicit IronWorld(const OverlayClock& c) : clock(c) {}     // (what the wind and the stars run by)
+
     // One emulated frame. `shaderDir` = IronFx::ShaderDir(); `effectsMailbox` = the live IRONEFFX copy
     // (IronObjects::mailboxAt(), 0 none); `playerState` = the field's (RouteDex, 0 none yet).
     void frame(melonDS::NDS* nds, const std::string& shaderDir, melonDS::u32 effectsMailbox, melonDS::u32 playerState);
@@ -53,7 +55,8 @@ public:
 
     // Control state "world": strength, drawn (the last picture went through the pass), pictures (the
     // frames so far whose picture did), kind, zone, area, part, weather,
-    // lights (how many the room has: RoomLights.h), files_read, gpu_ms, cpu_ms, cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
+    // lights (how many the room has: RoomLights.h), lamps, views (the zone behind each way out one looks through, -1: not there
+    // yet), pieces, lines (Drift.h), seconds (the wind and the stars moved), files_read, gpu_ms, cpu_ms, cpu_most_ms (while timed, or with IRON_WORLD_TIMING=1), error; the look's numbers by name.
     QJsonObject state() const;
     WorldLooks::Strengths strengthsNow() const { return held ? WorldLooks::All(WorldLooks::Off) : strengths.load(); }
     // Tests (control "world"): {"strength": 0-2} for this run (not saved), {"window_light" / "people_shadows" / "room_mood": 0-2, -1 as it},
@@ -118,7 +121,8 @@ private:
     const melonDS::u8* readOf = nullptr;        // the ROM `kinds` and `surfaceKinds` were read from
     std::vector<WorldLooks::Kind> kinds;        // by zone
 
-    QElapsedTimer clock;                        // since the last frame with a look
+    OverlayClock::Timer clock;                  // since the last frame with a look
+    double seconds = 0;                         // ... all of them so far
     WorldLooks::Values moved {};   // the look's speeds, summed since the start (Param::rate)
     WorldLooks::Values shown = WorldLooks::Neutral();   // the look now, on its way to the place's
     int shownKind = -1;
@@ -131,6 +135,7 @@ private:
         bool camera = false;                    // the game hands out its camera (a ROM with IRONEFFX 3)
         bool looked = false;                    // the rest is known: on the map, with the setting on
         bool on = false;
+        int pieces = 0, lines = 0;              // what the wind has in the air
         float sun = 0;                          // how far the sun's shadows are up (WorldLook::Sun)
         float fall[2] {};                       // where they fall (WorldLook::SunFall)
         melonDS::WorldStatus did;

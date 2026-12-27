@@ -50,6 +50,17 @@ enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeo
 // where the pieces' uniform block is bound (0: the renderers' uConfig)
 constexpr GLuint PiecesBinding = 1;
 constexpr size_t PiecesSize = (WorldLook::MaxPieces * 2 + WorldLook::MaxLines * 4) * 4 * sizeof(float);     // (uPieces: the shader's two lists are as long)
+
+// kWorldPrelude with the lengths of its lists, which are WorldLook's.
+std::string WorldPrelude()
+{
+    std::string all = kWorldPrelude, lengths;
+    for (const auto& [name, length] : {std::pair {"VALUES", WorldLook::MaxValues}, {"LIGHTS", WorldLook::MaxLights * WorldLook::LightSize},
+                                       {"LAMPS", WorldLook::MaxLamps * WorldLook::LampSize}, {"VIEWS", WorldLook::MaxViews},
+                                       {"PIECES", WorldLook::MaxPieces * 2}, {"LINES", WorldLook::MaxLines * 4}})
+        lengths += std::string("#define DUO_") + name + " " + std::to_string(length) + "\n";
+    return all.insert(all.find('\n') + 1, lengths);     // (#version comes first)
+}
 }
 
 void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
@@ -203,8 +214,8 @@ bool GLWorldPass::Wanted(const GPU3D::Scene& scene)
         Dirty = false;
         DeletePrograms();
         Built = !Source.empty()
-            && Build(WorldProgram, "WorldPass", std::string(kWorldPrelude) + Source + kWorldFS)
-            && Build(GlowProgram, "WorldGlow", std::string(kWorldPrelude) + Source + kWorldGlowFS)
+            && Build(WorldProgram, "WorldPass", WorldPrelude() + Source + kWorldFS)
+            && Build(GlowProgram, "WorldGlow", WorldPrelude() + Source + kWorldGlowFS)
             && Build(BlurProgram, "WorldBlur", kWorldBlurFS);
         Error = Built || Source.empty() ? "" : "the world shader doesn't compile (melonDS's log has the compiler's message)";
     }
@@ -319,10 +330,10 @@ void GLWorldPass::HoldViews()
         if (Look.Views[i] == Held[i]) continue;
         Held[i] = Look.Views[i];
         if (!Held[i] || Held[i]->Picture.size() != size_t(W) * H * 8) continue;
-        if (!ViewsTex) ScreenTexture(ViewsTex, W, H * 2 * WorldLook::MaxViews, GL_LINEAR);
+        if (!ViewsTex) ScreenTexture(ViewsTex, W * WorldLook::MaxViews, H * 2, GL_LINEAR);  // (2048 is the most OpenGL ES 3 promises)
         glBindTexture(GL_TEXTURE_2D, ViewsTex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, H * 2 * i, W, H * 2, GL_RGBA, GL_UNSIGNED_BYTE, Held[i]->Picture.data());
+        glTexSubImage2D(GL_TEXTURE_2D, 0, W * i, 0, W, H * 2, GL_RGBA, GL_UNSIGNED_BYTE, Held[i]->Picture.data());
     }
 }
 
@@ -365,7 +376,6 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
     glUniform1f(p.Sun, SunUp ? Look.Sun : 0.0f);
     glUniform3f(p.SunSheet, SunMap.Where().X, SunMap.Where().Z, SunMap.Where().Size);
     glUniform2f(p.SunFall, Look.SunFall[0], Look.SunFall[1]);
-    UsePieces(p, view);
 }
 
 // The pieces in the air where they are on the picture (duo_project, once for all pixels), in two vec4s: the place, its
@@ -524,6 +534,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     if (RoomUp) Bind(UnitPeople, PeopleMap.Texture());
     if (ViewsTex) Bind(UnitViews, ViewsTex);
     Use(WorldProgram, scene, to.Width, to.Height);
+    UsePieces(WorldProgram, ScenePlaces(scene));
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
     // as the renderer has them after a picture

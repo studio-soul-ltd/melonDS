@@ -22,13 +22,14 @@ constexpr float SwayWide = 5, SwayLong = 120, SwayTurns = 0.45f;
 constexpr float OutLeast = 88, OutMost = 136, Past = 96, Fades = Tile;
 // How many there are in a unit of the air that comes in, and how many more of them in a gust. (By the air, not by the second: so a
 // gust brings many and leaves no hole behind it.)
-constexpr float Many = 1 / 16.0f, MoreInGusts = 0.5f, ManyLines = 1 / 34.0f, MoreLines = 0.2f;
+constexpr float Many = 1 / 16.0f, MoreInGusts = 0.5f, ManyLines = 1 / 68.0f, MoreLines = 0.2f;
 constexpr float Posts = 3, Funnel = 12;     // so far from a post they keep, and from so far before a door on
 // Of leaves and petals, and of grains, so many come down outside: from so near the door to so far from it.
 constexpr float LeavesLand = 0.4f, GrainsLand = 0.2f, LandNear = 16, LandFar = 76, Goes = 0.9f;
 constexpr float Oldest = 24, Doubt = 1.5f;
 constexpr float LineFast = 1.3f;            // the lines, of the wind (a leaf lags behind it)
-constexpr float LineShort = 45, LineLong = 125, LineComes = 0.5f;
+constexpr float LineShort = 22, LineLong = 62, LineComes = 0.5f;
+constexpr float LineSways = 0.5f;           // ... and how far to the side, of the way (nearly straight)
 
 float Smooth(float x)
 {
@@ -148,7 +149,7 @@ void Drift::spin(const Door& d)
     t.in = -dice(OutLeast, OutMost) + LineShort;
     t.length = dice(LineShort, thick ? LineLong : LineLong * 0.8f);
     t.thick = thick ? dice(2.2f, 3.2f) : dice(0.8f, 1.2f);
-    t.tilt = dice(-4, 4);
+    t.tilt = dice(-2, 2);
     threads.push_back(t);
 }
 
@@ -262,8 +263,8 @@ void Drift::show(const Door& d)
         const auto at = [&](float in, float up, float* to) { place(in, beside(d, in, t.path.aim + t.path.slant * in), up, to); };
         at(t.in, t.path.height, p.Head);
         at(tail, t.path.height + t.tilt, p.Tail);
-        p.Across[0] = d.along[0] * SwayWide;
-        p.Across[2] = d.along[1] * SwayWide;
+        p.Across[0] = d.along[0] * SwayWide * LineSways;
+        p.Across[2] = d.along[1] * SwayWide * LineSways;
         p.Phase = std::fmod(Round * (t.in / SwayLong - clock * SwayTurns), Round);
         p.Waves = -Round * t.length / SwayLong;
         p.Strength = clear * Smooth(t.age / LineComes) * (1 - Smooth((tail - end + 2 * Tile) / (2 * Tile)));

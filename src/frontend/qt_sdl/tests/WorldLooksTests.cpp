@@ -334,7 +334,7 @@ void pieces()
     Looks l;
     const std::string wrong = l.load(R"({"kinds": {
         "indoors": {"all": {"grade": {"exposure": [0.8, 0.6], "light": [[1.1, 1, 1], [1.2, 1, 1]]}, "glow": {"amount": [0.1, 0.2]},
-                            "room": {"pool": [0.3, 0.6], "shadow": [0.5, 1], "slant": 2}}, "evening": {"grade": {"vignette": [0.1, 0.2]}}},
+                            "room": {"pool": [0.3, 0.6], "day": [0.3, 0.6], "shadow": [0.5, 1], "slant": 2}}, "evening": {"grade": {"vignette": [0.1, 0.2]}}},
         "outdoors": {"all": {"grade": {"exposure": [0.8, 0.6]}}}, "cave": {"all": {"grade": {"exposure": [0.8, 0.6]}}}},
         "areas": [{"name": "Hall", "zones": [5], "all": {"grade": {"exposure": [0.7, 0.5]}}}]})");
     check(wrong.empty(), "the pieces' file loads: " + wrong);
@@ -345,10 +345,12 @@ void pieces()
     check(Get(look(Indoors, 5, {Strong, Strong, Strong, Off}), "grade", "exposure") == 1, "... in an area of its own too");
     v = look(Indoors, 5, {Subtle, Off, Off, Strong});
     check(!Lit(v) && Get(v, "room", "shadow") == 0 && Near(Get(v, "room", "slant"), 1) && Near(Get(v, "grade", "exposure"), 0.5f), "the windows' light off: all of it, the mood as chosen");
+    v = look(Indoors, 1, {Strong, Off, Strong, Strong});
+    check(Get(v, "room", "pool") == 0 && Near(Get(v, "room", "day"), 0.6f), "... but it is day for people's shadows all the same");
     for (const Kind kind : {Outdoors, Cave})
         check(look(kind, 1, {Subtle, Strong, Strong, Off}) == look(kind, 1, All(Subtle)), std::string("the pieces change nothing in a place of kind ") + Name(kind));
     check(look(Indoors, 1, All(Off)) == Neutral(), "all off: the DS's picture");
-    const auto shadows = [](const std::string& key) { return key == "shadow" || key == "holds" || key == "tall" || key == "lean" || key == "fades" || key == "side"; };
+    const auto shadows = [](const std::string& key) { return key == "shadow" || key == "holds" || key == "tall" || key == "lean" || key == "fades" || key == "side" || key == "day"; };
     const std::set<std::string> rooms {"room", "sky", "outside", "wind"};      // (the groups only a room has)
     for (const Param& p : Params())
         check(PieceOf(p, Indoors) == (std::string(p.group) == "grade" ? RoomMood : !rooms.count(p.group) ? Whole : shadows(p.key) ? PeopleShadows : WindowLight),
@@ -364,6 +366,18 @@ void shipped(const char* path)
     const std::string why = f ? l.load(s.str()) : "can't read it";
     check(why.empty(), std::string(path) + ": " + why);
     if (!why.empty()) return;
+    // (`day` is people's shadows' own copy of `pool`: "Window light" can be off without them)
+    int apart = 0;
+    for (int zone = 0; zone < 615; zone++)
+        for (int part = 0; part < Parts; part++)
+            for (const Strength s : {Subtle, Strong})
+            {
+                PartWeights parts {};
+                parts[part] = 1;
+                const Values v = l.at(Indoors, zone, parts, Clear, All(s));
+                apart += !Near(Get(v, "room", "day"), Get(v, "room", "pool"));
+            }
+    check(apart == 0, std::string(path) + ": room.day is room.pool everywhere");
     for (int season = 0; season < Seasons; season++)
     {
         int clear = 0, inARow = 0, longest = 0;

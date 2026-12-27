@@ -149,7 +149,7 @@ private:
     GLuint SceneTex = 0, SceneFB = 0;
     int SceneW = 0, SceneH = 0;
     GLuint PiecesUBO = 0;           // the pieces in the air (uPieces)
-    GLuint ViewsTex = 0;            // the places behind a room's ways out, one over the other
+    GLuint ViewsTex = 0;            // the places behind a room's ways out, side by side
     std::shared_ptr<const WorldLook::View> Held[WorldLook::MaxViews];   // ... what is in it
     GLuint GlowTex[GlowSizes][2] {}, GlowFB[GlowSizes][2] {};   // each size: the result and the blur's half way
 

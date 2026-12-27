@@ -22,7 +22,7 @@ void main()
 }
 )";
 
-// Before the frontend's part. World units are the game's: 16 a tile, x east, y up, z south.
+// Before the frontend's part (GLWorldPass's WorldPrelude adds the lists' lengths, DUO_VALUES ...). World units are the game's: 16 a tile, x east, y up, z south.
 const char* kWorldPrelude = R"(#version 140
 #define DUO_STAGE_WORLD 1
 #define DUO_HOST_MELONDS 1
@@ -39,17 +39,17 @@ uniform sampler2D DuoGlowTex1;
 uniform sampler2D DuoGlowTex2;
 uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 uniform sampler2D DuoPeopleTex;     // GPU3D_OpenGL_People.h
-uniform sampler2D DuoViewsTex;      // the places behind a room's ways out (WorldLook::View), one over the other
+uniform sampler2D DuoViewsTex;      // the places behind a room's ways out (WorldLook::View), side by side
 
-uniform vec4 duo_values[30];        // the look's numbers (the frontend names them)
-uniform vec4 duo_lights[48];        // the place's lights, six each (the frontend's part knows them)
+uniform vec4 duo_values[DUO_VALUES];        // the look's numbers (the frontend names them)
+uniform vec4 duo_lights[DUO_LIGHTS];        // the place's lights, six each (the frontend's part knows them)
 uniform int duo_light_count;
-uniform vec4 duo_lamps[64];         // ... and its lamps and screens, four each
+uniform vec4 duo_lamps[DUO_LAMPS];         // ... and its lamps and screens, four each
 uniform int duo_lamp_count;
 uniform vec3 duo_people_map;        // the map of people's shadows: its north-west corner and side (0: there is none)
-uniform vec4 duo_views[8];          // ... each one's camera: the eye, scale x; right, scale y; up, near; back, far
+uniform vec4 duo_views[DUO_VIEWS * 4];          // ... each one's camera: the eye, scale x; right, scale y; up, near; back, far
 // small things in the air, two each, and the wind's lines, four each (GLWorldPass::UsePieces)
-layout(std140) uniform uPieces { vec4 duo_pieces[112]; vec4 duo_lines[80]; };
+layout(std140) uniform uPieces { vec4 duo_pieces[DUO_PIECES]; vec4 duo_lines[DUO_LINES]; };
 uniform int duo_piece_count;
 uniform int duo_line_count;
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
@@ -151,7 +151,7 @@ vec4 duo_view_outside(int view, vec3 from, vec3 way, out vec2 lamps)
 {
     lamps = vec2(0.0);
     vec4 eye = duo_views[view * 4], right = duo_views[view * 4 + 1], up = duo_views[view * 4 + 2], back = duo_views[view * 4 + 3];
-    vec2 pixels = vec2(textureSize(DuoViewsTex, 0)) * vec2(1.0, 0.25), at = vec2(0.0);
+    vec2 parts = vec2(1.0 / float(DUO_VIEWS), 0.5), pixels = vec2(textureSize(DuoViewsTex, 0)) * parts, at = vec2(0.0);
     float near = 0.0, far = -1.0, step_on = 3.0, along = 0.0;
     for (int i = 0; i < 80; i++)
     {
@@ -159,7 +159,7 @@ vec4 duo_view_outside(int view, vec3 from, vec3 way, out vec2 lamps)
         float ahead = -dot(to, back.xyz);
         at = vec2(dot(to, right.xyz) * eye.w, dot(to, up.xyz) * right.w) / max(ahead, 1.0) * vec2(0.5, -0.5) + 0.5;
         bool in_it = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)));
-        vec3 there = in_it ? texelFetch(DuoViewsTex, ivec2(at * pixels) + ivec2(0, (view * 2 + 1) * int(pixels.y)), 0).rgb : vec3(1.0);
+        vec3 there = in_it ? texelFetch(DuoViewsTex, ivec2(at * pixels) + ivec2(view * int(pixels.x), int(pixels.y)), 0).rgb : vec3(1.0);
         bool behind = there.b < 0.5 && ahead >= mix(up.w, back.w, (there.r * 256.0 + there.g) * 255.0 / 65535.0);
         if (behind) far = along;
         else near = along;
@@ -173,8 +173,8 @@ vec4 duo_view_outside(int view, vec3 from, vec3 way, out vec2 lamps)
     at = vec2(dot(met, right.xyz) * eye.w, dot(met, up.xyz) * right.w) / max(-dot(met, back.xyz), 1.0) * vec2(0.5, -0.5) + 0.5;
     vec2 edge = 0.5 / pixels;       // (not a colour of the other view)
     at = clamp(at, edge, 1.0 - edge);
-    vec4 seen = texture(DuoViewsTex, vec2(at.x, (at.y + float(view * 2)) * 0.25));
-    lamps = vec2(seen.a, texture(DuoViewsTex, vec2(at.x, (at.y + float(view * 2 + 1)) * 0.25)).a);
+    vec4 seen = texture(DuoViewsTex, (at + vec2(float(view), 0.0)) * parts);
+    lamps = vec2(seen.a, texture(DuoViewsTex, (at + vec2(float(view), 1.0)) * parts).a);
     return vec4(seen.rgb, far);
 }
 

@@ -11,6 +11,7 @@
 namespace
 {
 constexpr float LeastSlant = 0.2f;      // light that hardly comes in would be a sheet on the wall
+constexpr float LeastPosts = 24;        // the wind keeps away from both (Drift.cpp)
 constexpr float LeastFall = 1;          // a window at the floor
 constexpr float MostReach = 512;        // a lamp's: more than a room
 constexpr float ShadesBeyond = 1.3f;    // a lamp's shadows reach a little further than the eye sees its light
@@ -138,7 +139,7 @@ std::string RoomLights::readLight(const QJsonObject& from, const std::string& wh
     if (!ReadList(window["size"], size) || size[0] <= 0 || size[1] <= 0) return its + ".size: [along the wall, up], above 0";
     out.wide = size[0];
     out.high = size[1];
-    if (open && (!ReadNumber(window, "posts", 0, Far, out.wide, out.posts) || out.posts <= 0)) return its + ".posts: how wide it is between them";
+    if (open && (!ReadNumber(window, "posts", 0, Far, out.wide, out.posts) || out.posts < LeastPosts)) return its + ".posts: how wide it is between them, at least " + std::to_string(int(LeastPosts));
     if (window.contains("panes") && !ReadList(window["panes"], panes)) return its + ".panes: [across, up]";
     out.across = int(panes[0]);
     out.up = int(panes[1]);

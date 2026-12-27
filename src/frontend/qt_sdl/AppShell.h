@@ -681,7 +681,7 @@ private:
     FollowerCard follower{*this, textUI};            // talking to the follower Pokemon: its portrait, the tap (FollowerCard.h)
     FieldCutscene cutscene{routeDex, opening};       // a cutscene a script asks for, played by the opening (FieldCutscene.h)
     IronObjects objects;                             // the shaders on the game's own effects (IronObjects.h)
-    IronWorld world;                                 // the light and weather on the game's map (IronWorld.h)
+    IronWorld world{animClock};                      // the light and weather on the game's map (IronWorld.h)
     EffectsStepDown effectsStepDown;     // ... off by itself on a slow computer
     bool playerFree = false;             // this frame the player walks: no battle, script, choice, menu or place banner
     ChampionScreen championFront{battle.championDemo(), true};

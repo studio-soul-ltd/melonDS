@@ -306,7 +306,7 @@ void IronWorld::shadeRoom(const PartWeights& parts, const Sky& sun, melonDS::Wor
         const float bright = RoomLights::NumbersOf(l, parts)[1][3] * l.strength * lamps;
         if (l.shades > 0 && bright > 0) shadows.Lamps[shadows.NumLamps++] = {l.at[0], l.at[2], l.at[1] - l.floor, l.shades, bright};
     }
-    shadows.Day = Get(shown, "room", "pool");
+    shadows.Day = Get(shown, "room", "day");
     for (const RoomLights::Light& l : room.lights)
     {
         const float x = l.at[0] + l.along[0] * l.wide, z = l.at[2] + l.along[2] * l.wide;
@@ -419,15 +419,16 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         look.NumValues = Slots;
         for (int s = 0; s < Slots; s++)
             for (int c = 0; c < 4; c++) look.Values[s][c] = shown[s][c];
-        // (by the game's frames, as what they lie on moves; the stars by the clock: at any speed of the game they are as calm)
+        // (by the game's frames, as what they lie on moves; the stars and the wind by the overlay clock: at any speed of the game they are as calm)
         static const int twinkle = ParamNamed("sky.twinkle");
         const float real = clock.isValid() ? std::min(float(clock.elapsed()) / 1000.0f, 0.1f) : 0;
         clock.start();
+        seconds += real;
         for (const Param& p : Params())
         {
-            const float seconds = &p == &Params()[twinkle] ? real : 1 / 60.0f;
+            const float passed = &p == &Params()[twinkle] ? real : 1 / 60.0f;
             for (int i = p.at; p.rate && i < p.at + p.size; i++)
-                look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] * seconds;
+                look.Values[p.slot][i] = moved[p.slot][i] += shown[p.slot][i] * passed;
         }
         look.Values[GridValue][0] = grid ? 1 : 0;
         look.Values[GridValue][1] = marks ? 1 : 0;
@@ -437,6 +438,8 @@ void IronWorld::frame(NDS* nds, const std::string& shaderDir, u32 effectsMailbox
         blowIn(real, look);
     }
     now.on = look.On;
+    now.pieces = look.NumPieces;
+    now.lines = look.NumLines;
     now.sun = look.Sun;
     for (int i = 0; i < 2; i++) now.fall[i] = look.SunFall[i];
     nds->GPU.GPU3D.IronKeepSent = look.Sun > 0 || look.Shadows.Any();
@@ -468,6 +471,9 @@ QJsonObject IronWorld::state() const
                     {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs},
                     {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
+    QJsonArray views;           // of each way out one looks through: the zone behind it, -1 while it isn't there
+    for (const Way& w : ways)
+        if (w.light >= 0) views.append(w.ask && w.ask->view() ? w.ask->view()->Zone : -1);
     st["zone"] = now.zone;
     st["kind"] = Name(now.kind);
     st["area"] = QString::fromStdString(looks.areaName(now.zone));
@@ -475,6 +481,10 @@ QJsonObject IronWorld::state() const
     st["weather"] = Name(now.weather);
     st["lights"] = int(room.lights.size());
     st["lamps"] = int(room.lamps.size());
+    st["views"] = views;
+    st["pieces"] = now.pieces;
+    st["lines"] = now.lines;
+    st["seconds"] = seconds;
     st["shadows"] = QJsonObject {{"people", now.did.People}, {"discs", now.did.Discs}, {"player", shadowsState(now.did)}};
     st["surfaces"] = now.did.Surfaces;
     st["season"] = Name(now.season);
