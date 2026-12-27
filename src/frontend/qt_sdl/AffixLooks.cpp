@@ -6,7 +6,7 @@
 namespace
 {
 const AffixLook Looks[] = {
-    {1, 483, 0x1d3f8f, 0x4f8dff, 0xc9f0ff, 13, 18, "Both foes slow down!"},
+    {1, 483, 0x1d3f8f, 0x4f8dff, 0xc9f0ff, 13, 18, "Its foes slow down!"},
     {2, 484, 0xa02a7d, 0xff6fc0, 0xffe0f4, 13, 7, "Full power on every target!"},
     {3, 487, 0x17101f, 0x4a2a66, 0xff4a55, 48, 13, "It strikes through the boosts!"},
     {4, 643, 0xff5a1f, 0xffb14a, 0xfff6df, 21, 13, "The target is burned!"},
