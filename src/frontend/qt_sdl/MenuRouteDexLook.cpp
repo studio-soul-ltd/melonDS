@@ -348,7 +348,7 @@ constexpr QRect CellsBarPiece(1232, 328, 12, 600);
 struct Side
 {
     explicit Side(const Cells& c)
-        : low(c.less > 0), factStep(low ? 34 : 42), facts(low ? 28 : 31), high(low ? 62 : 82), card(FootTop - 2 - c.less / Dot - high),
+        : low(c.less > 0), factStep(low ? 32 : 42), facts(low ? 28 : 31), high(low ? 62 : 82), card(FootTop - 2 - c.less / Dot - high),
           stageTop(70 - c.squeeze), stageFoot(low ? card - 2 : 140), stage(low ? stageTop + 2 : 70), stageEnd(low ? card + 5 : 135) {}
     QRect cardAt() const { return At(312, card, 142, high); }
     QRect spriteAt() const { return At(340, stage, 84, stageEnd - stage); }
