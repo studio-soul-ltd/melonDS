@@ -160,6 +160,13 @@ void sides()
     page.piece(QRect(900, 980, 100, 100), PictureKey("foot"), [](UiPainter& ui) { ui.fill(QRect(900, 980, 100, 100), 0xFF00FF00); }, UiPage::Foot);
     check(img.pixel(1090, 1099) == 0xFF00FF00 && img.pixel(1090, 1000) == 0xFF00FF00 && !img.pixel(1090, 999), "one at the foot stands on the window's end");
     check(page.all() == QRect(-190, -10, 2300, 1100), "the whole grid in the design's coordinates");
+    {
+        QImage phone(2400, 1200, QImage::Format_ARGB32_Premultiplied);
+        phone.fill(0);
+        QPainter on(&phone);
+        UiPage(on, QRectF(140, 60, 2200, 1100), noRom(), false).back(0xFF112233);
+        check(phone.pixel(0, 0) == 0xFF112233 && phone.pixel(2399, 1199) == 0xFF112233, "the map is dimmed to the window's edges, past a phone's clear area");
+    }
     page.touch("left", r, UiPage::Left);
     page.touch("right", r, UiPage::Right, QPointF(5, 0));
     check(targets.rect("left") == QRectF(0, 10, 100, 100) && targets.rect("right") == QRectF(385, 10, 100, 100) && targets.rect("none").isEmpty(), "a target where its piece is");
