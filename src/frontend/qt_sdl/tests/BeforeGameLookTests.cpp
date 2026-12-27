@@ -221,9 +221,10 @@ void behind()
 // What has to be typed to delete a save, and when it is
 void deleteWord()
 {
+    using Keys = DeleteWord::Keys;
     DeleteWord w;
     check(!w.written(), "nothing asked: nothing written");
-    w = DeleteWord::For("Nate");
+    w = DeleteWord::For("Nate", Keys::Computer);
     check(w.isName && w.word == "Nate" && !w.written() && !w.wrong(), "the save's name");
     for (const char* right : {"Nate", "nate", "NATE"}) check(written(right).written() && !written(right).wrong(), std::string("capitals or not: ") + right);
     for (const char* not_ : {"", "N", "Nat", "ate"}) check(!written(not_).written() && !written(not_).wrong(), std::string("not yet: ") + not_);
@@ -235,16 +236,24 @@ void deleteWord()
     w.type(QChar(0x00E9));
     check(w.typed == "Nat", "a sign no name has isn't taken");
     // a picture of the game's: shown as one sign and a mark after it, typed as its code
-    w = DeleteWord::For(QString::fromUtf16(u"A\u2605\uFE0E"));
+    w = DeleteWord::For(QString::fromUtf16(u"A\u2605\uFE0E"), Keys::Ours);
     check(w.isName && w.word == QString::fromUtf16(u"A\u2473"), "a picture in a name is one letter");
     w.type('a');
     w.type(QChar(0x2473));
     check(w.written(), "... typed on our keys");
-    check(DeleteWord::For(" Al ").word == "Al" && DeleteWord::For("A b").word == "A b", "spaces at a name's ends aren't asked for, one in it is");
+    check(DeleteWord::For(" Al ", Keys::Computer).word == "Al" && DeleteWord::For("A b", Keys::Computer).word == "A b", "spaces at a name's ends aren't asked for, one in it is");
+    // a computer's own keyboard has fewer signs than ours
+    for (const QString& name : {QString::fromUtf16(u"Duo\u2605\uFE0E"), QString("D'Arc"), QString("A~B"), QString::fromUtf16(u"\u201CAl\u201D")})
+    {
+        check(DeleteWord::For(name, Keys::Ours).isName, "on our keys the name can be typed: " + name.toStdString());
+        w = DeleteWord::For(name, Keys::Computer);
+        check(!w.isName && w.word == "DELETE", "on a computer's it asks for the word: " + name.toStdString());
+    }
+    for (const char* name : {"Mr. T", "A-1", "What?!"}) check(DeleteWord::For(name, Keys::Computer).isName, std::string("on a computer's too: ") + name);
     // what can't be read or typed
     for (const QString& name : {QString(), QString("   "), QString::fromUtf16(u"\u30C8\u30A6\u30E4"), QString::fromUtf16(u"Ren\u00E9")})
     {
-        w = DeleteWord::For(name);
+        w = DeleteWord::For(name, Keys::Ours);
         check(!w.isName && w.word == "DELETE" && !w.written(), "a name that can't be read or typed asks for the word: " + name.toStdString());
     }
     check(written("delete", "").written() && written("delete", "").typed == "DELETE" && !written("Nate", "").written(), "the word, and nothing else");

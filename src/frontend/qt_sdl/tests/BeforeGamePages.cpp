@@ -175,7 +175,7 @@ static SaveView::Mon mon(const char* name, int level)
 
 DeleteWord written(const char* typed, const char* name)
 {
-    DeleteWord w = DeleteWord::For(name);
+    DeleteWord w = DeleteWord::For(name, DeleteWord::Keys::Ours);
     for (const char* c = typed; *c; c++) w.type(QChar(*c));
     return w;
 }

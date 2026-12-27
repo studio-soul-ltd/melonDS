@@ -29,7 +29,7 @@ void SaveSelect::askDelete()
     confirming = true;
     confirmDelete = false;
     turnedAt.start();
-    word = DeleteWord::For(saves[sel].valid ? saves[sel].name : QString());
+    word = DeleteWord::For(saves[sel].valid ? saves[sel].name : QString(), writesOnKeys() ? DeleteWord::Keys::Ours : DeleteWord::Keys::Computer);
     openKeys();
 }
 
