@@ -202,7 +202,8 @@ void NewGameLook::Paint(QPainter& p, UiPage& page, const NewGameView& v, const U
     auto place = [&](const QString& name, const QRect& r, const Places::Part* part, qreal down, const auto& drawOn) {
         QRect seen = r.translated(0, -int(std::lround(down)));
         if (part) seen &= part->view;
-        if (!seen.isEmpty()) page.touch(name, seen);
+        // (of what the column's end cuts, less than a finger's height isn't felt: its neighbour would be too near)
+        if (!seen.isEmpty() && (seen.height() == r.height() || seen.height() >= page.finger())) page.touch(name, seen);
         if (name != v.cursor || v.starting || seen.isEmpty()) return;
         PictureKey one("newgame.cursor");
         one << name << v.preset << v.start;
