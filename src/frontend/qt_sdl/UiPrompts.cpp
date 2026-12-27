@@ -6,12 +6,13 @@
 
 #include "TextAudit.h"
 
+namespace PromptColours { constexpr UiInk OnMapEdge = {0xFF101018, 0xFF101018}; }
+
 namespace
 {
 constexpr int Scale = 3;          // grid pixels per picture pixel
 constexpr int BetweenButtons = 6, BetweenPrompts = 28;
 constexpr int Edge = 2;           // the dark edge on the map
-constexpr QRgb EdgeColour = 0xFF101018;
 
 using Rows = std::vector<const char*>;
 
@@ -209,6 +210,6 @@ void UiPrompts::draw(UiPainter& ui, const QRect& r, UiPainter::Align align, bool
         for (const Words& w : words) ui.text(QRect(left + w.x, r.y(), w.wide, r.height()).translated(by), w.words, ink, UiType::Note);
     };
     if (onMap && !TextAudit::Listening())   // (the tests' ui_audit: the words once)
-        for (const QPoint& by : {QPoint(Edge, 0), QPoint(-Edge, 0), QPoint(0, Edge), QPoint(0, -Edge)}) all(by, {EdgeColour, EdgeColour});
+        for (const QPoint& by : {QPoint(Edge, 0), QPoint(-Edge, 0), QPoint(0, Edge), QPoint(0, -Edge)}) all(by, PromptColours::OnMapEdge);
     all({}, onMap ? UiInks::OnMap : UiInks::White);
 }

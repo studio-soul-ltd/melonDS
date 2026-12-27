@@ -5,7 +5,8 @@
     grid pixels per font pixel, so they are as sharp as the parts beside them. A screen writes through
     UiPainter; this is for measuring outside a paint, and what UiPainter draws with.
 
-    A sign the game doesn't have comes out as its "?".
+    A sign the game doesn't have comes out as its "?". Accents may be written either way, and every kind of
+    space is the game's one space.
 */
 #ifndef UITEXT_H
 #define UITEXT_H
@@ -28,11 +29,13 @@ struct UiType
     static const UiType Body, Note;    // the dialogue's letters: to be read; second lines, buttons
     static const UiType Small;         // the small ones, for figures and short words
     static const UiType Capitals;      // the outlined capitals, for headings
+    static const UiType Large;         // the dialogue's on a screen drawn at 4: titles, its rows, its buttons
 };
-inline constexpr UiType UiType::Body = {0, 3}, UiType::Note = {0, 2}, UiType::Small = {1, 3}, UiType::Capitals = {2, 2};
+inline constexpr UiType UiType::Body = {0, 3}, UiType::Note = {0, 2}, UiType::Small = {1, 3}, UiType::Capitals = {2, 2}, UiType::Large = {0, 4};
 
 // A line in more than one ink (a type's word in its colour): its runs, one after the other
-struct UiRun { QString words; UiInk ink; };
+// theirs: words we don't write (a player's name, a nickname): a sign the font lacks isn't our mistake there
+struct UiRun { QString words; UiInk ink; bool theirs = false; };
 using UiLine = std::vector<UiRun>;
 
 namespace UiText
@@ -46,6 +49,10 @@ int Width(const RomArt& art, const QString& words, UiType type);        // grid 
 int High(UiType type);                                                  // a line's height, grid pixels
 // `words` as lines no wider than `wide`: broken at spaces, at \n, and inside a word that alone is too wide
 QStringList Wrap(const RomArt& art, const QString& words, int wide, UiType type);
+// `line` as it fits into `wide`: whole, or its start and "…"
+UiLine Fit(const RomArt& art, const UiLine& line, int wide, UiType type);
+// The first sign of `words` that the font hasn't got; empty: it has them all
+QString Lacks(const RomArt& art, const QString& words, UiType type);
 void Draw(QPainter& p, const RomArt& art, QPoint topLeft, const UiLine& line, UiType type);
 }
 

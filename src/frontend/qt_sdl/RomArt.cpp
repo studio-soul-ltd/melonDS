@@ -9,11 +9,11 @@
 
 namespace
 {
-// A slip in a screen's code: a wrong name, role or size. Said once each in a developer's build
 std::mutex MistakesLock;
 QStringList Mistakes;
+}
 
-void Mistake(const QString& what)
+void RomArt::Mistake(const QString& what)
 {
 #ifndef IRON_RELEASE
     std::lock_guard<std::mutex> lock(MistakesLock);
@@ -21,7 +21,6 @@ void Mistake(const QString& what)
     Mistakes << what;
     fprintf(stderr, "Duotone: the new look: %s\n", qPrintable(what));
 #endif
-}
 }
 
 RomArt::RomArt(const QString& romFile) : art(duo_screen_art_open(romFile.toUtf8().constData())) {}

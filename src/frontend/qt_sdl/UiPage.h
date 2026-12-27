@@ -3,10 +3,10 @@
     docs/UI_LOOK_BUILD.md has a worked example.
 
     A screen is laid out once, in the approved picture's 1920 x 1080 pixels. The window's grid may be wider
-    or higher than that (PixelCanvas.h); a piece keeps to the side its screen says and stays in the
-    middle up and down, so no screen works anything out for a window's shape.
+    or higher than that (PixelCanvas.h); a piece keeps to the place its screen says (UiPlace), so no screen
+    works anything out for a window's shape.
 
-        UiPage page(p, room, art, rosa, &targets);
+        UiPage page(p, room, art, rosa, targets, keep);
         page.back(UiColours::Shade);
         page.piece(List, PictureKey("bag.list") << first << names, [&](UiPainter& ui) { ... });
         page.piece(Row(picked), PictureKey("bag.row") << name, [&](UiPainter& ui) { ... });
@@ -43,25 +43,50 @@ public:
     // lies in another (a list's button) goes before that, for as far as it is felt. Empty: none
     QString at(QPointF at) const;
     QRectF rect(const QString& name) const;   // where it is drawn; empty: it isn't there
-    // Those a finger can't be sure of, because another one is too near (tests: none, on every screen)
+    // Those a finger can't be sure of, because another one is too near or lies partly over it. For touch, so
+    // with a phone's layout a screen's test wants none; a mouse is sure of any size, and the approved
+    // pictures of a computer have some
     QStringList crowded() const;
+
+    // A touch, the same for every screen: the screen passes on what it is told (Menu's press, drag, lift and
+    // lost). A tap = lifted on the target it went down on; slid off it, it waits for the finger to come back.
+    // A list that starts to follow the finger (MenuScroll) calls lost(): then it is no tap
+    void press(QPointF at);
+    void drag(QPointF at);
+    QString lift(QPointF at);                 // what was tapped; empty: nothing
+    void lost() { touched = false; down.clear(); under.clear(); }   // the touch was taken away: nothing is pressed, nothing stays held
+    const QString& pressed() const { return under; }   // to draw it pressed: the one the finger would tap now
+    bool slides = false;                      // a finger that slides takes what it is over then (a keyboard)
 
 private:
     friend class UiPage;
+    bool touched = false;
+    QString down, under;   // where the finger went down; what it would tap now
     struct Target { QString name; QRectF drawn; };
     std::vector<Target> all;
     qreal least = 0;   // Least in window units
 };
 
+// Where a piece stays when the window is wider or higher than the design
+struct UiPlace
+{
+    enum Across { Left, Middle, Right } across = Middle;
+    enum Down { Top, Centre, Foot } down = Centre;
+};
+
 class UiPage
 {
 public:
-    // Left, Middle, Right: across; in the middle up and down. Foot: in the middle, down at the grid's end
-    enum Side { Left, Middle, Right, Foot };
+    static constexpr UiPlace Left{UiPlace::Left, UiPlace::Centre}, Middle{UiPlace::Middle, UiPlace::Centre}, Right{UiPlace::Right, UiPlace::Centre},
+                             Top{UiPlace::Middle, UiPlace::Top}, Foot{UiPlace::Middle, UiPlace::Foot};   // (a corner: {UiPlace::Right, UiPlace::Foot})
 
     // room: where the screen may draw (the window; a phone's clear area), in the painter's units.
-    // targets: emptied, then filled by touch()
-    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets = nullptr);
+    // targets, keep: emptied and filled by touch() when this paint is the window's own. A screen is painted for
+    // videos, screenshots and tests too, at other sizes: `keep` is what the screen's paint() was told
+    // (MenuScreen's keep, AppView::keeps()), and without it the targets stay the window's
+    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets& targets, bool keep) : UiPage(p, room, art, rosa, keep ? &targets : nullptr) {}
+    // A picture nobody taps
+    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa) : UiPage(p, room, art, rosa, nullptr) {}
     ~UiPage();   // (the tests' ui_audit hears of the targets)
     UiPage(const UiPage&) = delete;
     UiPage& operator=(const UiPage&) = delete;
@@ -70,14 +95,17 @@ public:
     QRect all() const;
     // A colour over the whole window, beyond `room` too (the map dimmed behind the page)
     void back(QRgb colour);
+    // A colour from the window's left edge to its right, `high` from y on: what a page's bar goes on with past the design
+    void band(int y, int high, QRgb colour, UiPlace place = Middle, QPointF shift = {});
     // shift: moved by so many grid pixels (a page sliding in); at rest it is 0, and only then sharp for sure
-    void piece(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw, Side side = Middle, QPointF shift = {});
-    void touch(const QString& name, const QRect& r, Side side = Middle, QPointF shift = {});
-    QRectF toWindow(const QRect& r, Side side = Middle) const;
+    void piece(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw, UiPlace place = Middle, QPointF shift = {});
+    void touch(const QString& name, const QRect& r, UiPlace place = Middle, QPointF shift = {});
+    QRectF toWindow(const QRect& r, UiPlace place = Middle) const;
     qreal unit() const;             // window units per grid pixel
 
 private:
-    QPoint move(Side side) const;   // from the design's coordinates to the grid's
+    UiPage(QPainter& p, const QRectF& room, const RomArt& art, bool rosa, UiTargets* targets);
+    QPoint move(UiPlace place) const;   // from the design's coordinates to the grid's
     QPainter& p;
     const QRectF room;
     const RomArt& art;

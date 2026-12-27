@@ -1001,8 +1001,8 @@ void MenuScreens::closeLocal()
     under.clear();
     local = false;
     phase = Hidden;
+    dropTouch();
     screen = nullptr;
-    pressOn = false;
     ver++;
     tellHidden(before);
 }
@@ -1017,7 +1017,7 @@ bool MenuScreens::openOver(u16 id)
     screen = s;
     screenId = id;
     padRepeat.swallow();   // (the buttons that opened it aren't presses on it)
-    pressOn = false;
+    dropTouch();
     s->opened();
     ver++;
     return true;
@@ -1031,7 +1031,7 @@ void MenuScreens::closeOver()
     screenId = under.back().second;
     under.pop_back();
     padRepeat.swallow();
-    pressOn = false;
+    dropTouch();
     ver++;
     tellHidden(before);
     if (screen) screen->uncovered(*this);   // (it may answer the game now: under is the rest)
@@ -1505,22 +1505,23 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool vi
 void MenuScreens::press(int x, int y)
 {
     if (!shown()) return;
-    pressOn = true;
+    dropTouch();
+    pressed = screen;
     pressAt = QPointF(x, y);
     screen->press(*this, pressAt);
 }
 
 void MenuScreens::lift(int x, int y)
 {
-    if (!shown() || !pressOn) return;
-    pressOn = false;
-    if (x < 0 || y < 0 || pending.on) return;   // (a lost touch; an answer already on its way)
+    if (!pressed) return;
+    if (pressed != screen || !shown() || x < 0 || y < 0 || pending.on) return dropTouch();   // (a lost touch; an answer already on its way)
+    pressed = nullptr;
     screen->lift(*this, pressAt, QPointF(x, y));
 }
 
 void MenuScreens::drag(int x, int y)
 {
-    if (shown() && pressOn) screen->drag(*this, pressAt, QPointF(x, y));
+    if (shown() && pressed == screen) screen->drag(*this, pressAt, QPointF(x, y));
 }
 
 void MenuScreens::wheel(int steps)
