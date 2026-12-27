@@ -58,9 +58,9 @@ void rom(const QString& path)
     check(plate(art.part("pil", QSize(125, 32)), {125, 32}) && plate(art.part("pil", QSize(125, 32)), {125, 32}), "a wrong name");
     check(plate(art.part("pill", QSize(125, 32), {{"fase", 0xFFFF0000}}), {125, 32}), "a wrong role");
     check(plate(art.part("xmenu.tile", QSize(130, 50)), {130, 50}), "a size it can't be made in isn't squeezed");
-    check(plate(art.part("pill", QSize(125, 0)), {8, 8}), "no height");
+    for (const QSize none : {QSize(125, 0), QSize(0, 0), QSize(-1, 30)}) check(plate(art.part("pill", none), {8, 8}), "no size at all");
     const QJsonArray now = art.report()["mistakes"].toArray();
-    check(now.size() == before.size() + 4 && now[before.size()].toString() == "no part is called pil", "... said, once each");
+    check(now.size() == before.size() + 6 && now[before.size()].toString() == "no part is called pil", "... said, once each");
 }
 }
 
