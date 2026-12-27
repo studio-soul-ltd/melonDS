@@ -30,6 +30,7 @@ constexpr QRect FactsAt = Units(39, 306, 262, 141), StatsAt(634, 154, 808, FootT
 constexpr int FactColumn = 200, FactHigh = 84, StatColumn = 168, StatHigh = (StatsAt.height() - 128) / 12 * 2;   // (six stats)
 constexpr int AffixFrom = AffixesAt.y() + 64, AffixRoom = AffixesAt.height() - 76, AffixWide = AffixesAt.width() - 48;
 constexpr int AffixHigh = 156, AffixLow = 82, AffixWords = 46, AffixStep = 20, AffixFoot = 34, FineHigh = 18;
+constexpr int NoteLines = 2, NoteStep = 32;   // a sentence that has room in so many lines has the letters of its name
 
 constexpr QRect RowAt(int i) { return QRect(StatsAt.x(), StatsAt.y() + 64 + i * StatHigh, StatsAt.width(), StatHigh); }
 
@@ -111,7 +112,8 @@ void DrawStats(UiPainter& ui, const EvPageView& v, bool rosa)
 }
 
 // ---- what its affixes do ---------------------------------------------------------------------------
-// Up to four are told in words, each as high as it needs; more have only their name and their number
+// Up to four are told in words, each as high as it needs, in small letters only when it is a long one; more have only
+// their name and their number
 void DrawAffixes(UiPainter& ui, const EvPageView& v, bool rosa)
 {
     ui.table(AffixesAt, 0, {20, 0});
@@ -121,12 +123,15 @@ void DrawAffixes(UiPainter& ui, const EvPageView& v, bool rosa)
     if (!n) { ui.text(QRect(x, AffixFrom + 24, AffixWide, Line), "None.", UiInks::Soft, UiType::Note); return; }
     const bool told = n <= 4;
     std::vector<QStringList> words;
+    std::vector<bool> note;
     std::vector<int> high;
     int all = 0;
     for (const EvPageView::Affix& a : v.affixes)
     {
-        words.push_back(told ? ui.lines(a.text, AffixWide, Fine) : QStringList());
-        high.push_back(told ? std::max(AffixHigh, AffixWords + int(words.back().size()) * AffixStep + AffixFoot) : AffixLow);
+        words.push_back(told ? ui.lines(a.text, AffixWide, UiType::Note) : QStringList());
+        note.push_back(words.back().size() <= NoteLines);
+        if (!note.back()) words.back() = ui.lines(a.text, AffixWide, Fine);
+        high.push_back(!told ? AffixLow : note.back() ? AffixHigh : std::max(AffixHigh, AffixWords + int(words.back().size()) * AffixStep + AffixFoot));
         all += high.back();
     }
     if (all > AffixRoom) high.assign(n, AffixRoom / n / 2 * 2);   // (then words that are too long end in "…")
@@ -143,7 +148,8 @@ void DrawAffixes(UiPainter& ui, const EvPageView& v, bool rosa)
         RowLine(ui, line, y + high[i] - 2, wide);
         ui.text(QRect(x, y + (told ? 12 : 10), AffixWide, Line), a.name, a.prefix ? UiInks::Name : UiInks::Red, UiType::Note);
         const QRect foot(x, y + high[i] - (told ? 28 : 34), AffixWide, FineHigh);
-        if (told) Lines(ui, QRect(x, y + AffixWords, AffixWide, foot.y() - 4 - y - AffixWords), words[i], UiInks::Soft, AffixStep, Fine);
+        const int from = y + AffixWords + (note[i] && words[i].size() == 1 ? NoteStep / 4 : 0);   // (one line alone: nearer the middle)
+        if (told) Lines(ui, QRect(x, from, AffixWide, foot.y() - 4 - from), words[i], UiInks::Soft, note[i] ? NoteStep : AffixStep, note[i] ? UiType::Note : Fine);
         if (a.now.isEmpty()) { ui.text(foot, "EVs don't change it", Aside, Fine); continue; }
         const int most = ui.text(foot, "max " + a.most, Aside, Fine, UiPainter::Right) + 12;
         ui.text(foot.adjusted(0, 0, -most, 0), told && !a.split.isEmpty() ? Short(a.split) : a.now + " now", a.split.isEmpty() ? Aside : Gained, Fine);

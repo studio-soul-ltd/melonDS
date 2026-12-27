@@ -230,6 +230,7 @@ void approved(const QString& art, const RomArt& rom)
         {"item's box, Rosa's", "groupA/bag-rosa-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A"); }, boxAt},
         {"item's box, a move's", "groupA/bag-tms-list", box, [](UiPainter& ui, const QRect& r) { ui.itemBox(r, "A", true); }, {{0, 200, 34, 48}, {470, 200, 80, 48}, {1118, 200, 30, 48}}},
         {"plate", "groupA/bag-list", plate, [](UiPainter& ui, const QRect& r) { ui.at(4).plate(r, "ITEMS", true); }, {{0, 0, 180, 96}, {440, 0, 150, 96}}, 992},
+        {"plate's word", "groupA/bag-list", plate, [](UiPainter& ui, const QRect& r) { ui.at(4).plate(r, "ITEMS", true); }, {{220, 12, 168, 72}}},
         {"scroll bar", "groupA/bag-list", scroll, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 8, 20); }, {{0, 40, 12, 316}, {0, 2, 12, 28}}},
         {"pill", "groupA/party-list", pill, [](UiPainter& ui, const QRect& r) { ui.pill(r, "SUMMARY", UiState::Plain, UiPainter::Left); }, {{0, 0, 38, 76}}, 248},
         {"toggle", "groupA/bag-list", toggle, [](UiPainter& ui, const QRect& r) { ui.toggle(r, "", false, false); }, {{0, 0, 18, 60}, {60, 0, 100, 14}}, 248},
