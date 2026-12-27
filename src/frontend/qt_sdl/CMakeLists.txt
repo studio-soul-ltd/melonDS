@@ -289,6 +289,8 @@ set(SOURCES_QT_SDL
     MenuTownMapPaint.cpp
     MenuRouteDexPaint.cpp
     MenuPartyPaint.cpp
+    MenuPokedexPaint.cpp
+    MenuPokedexData.cpp
     MenuBagView.cpp
     MenuShopView.cpp
     MenuBagLook.cpp
