@@ -53,6 +53,7 @@ public:
         int most = 0;                                  // how many it can have; 0: any number
         bool priv = false;                             // the player's alone: not in a video
         QString label;                                 // not empty: a band over the keys with this and the text, for a screen whose own field the sheet covers
+        std::optional<UiRoom> over;                    // the room of the page below, as it was last painted: on a phone the keys are as large as that page
         bool stays = false;                            // only OK, or the screen, closes it: for a screen that is there for nothing but typing
         std::optional<bool> rosa = {};                 // whose colours; none: the save's player's (a new game's name comes before its save)
 

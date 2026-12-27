@@ -697,6 +697,33 @@ void kinds()
     check(HintFor(b, ps, false, Numbers).name.isEmpty(), "on nothing: empty");
 }
 
+// A stick's way the player gave to something of their own
+void given()
+{
+    constexpr int RightY = 3, LeftY = 1, OwnY = 4, Y = 11;
+    Codes pad = Bindings::Defaults().codes[Controller];
+    for (int axis : {RightY, LeftY})
+        for (bool up : {false, true}) check(!StickGiven(pad, axis, OwnY, up), "a controller as it comes: nothing is on a stick but the D-pad");
+    pad[Y] = ByLayout | Axis | RightY << 24 | 1 << 20 | NoButton;
+    check(StickGiven(pad, RightY, OwnY, true) && !StickGiven(pad, RightY, OwnY, false), "Y on the right stick up: up is given, down isn't");
+    check(!StickGiven(pad, LeftY, OwnY, true), "... nor the other stick");
+    pad[Y] = Axis | OwnY << 24 | 0 << 20 | 3;
+    check(StickGiven(pad, RightY, OwnY, false) && !StickGiven(pad, RightY, OwnY, true), "by the controller's own numbers, with a button: down is given");
+    check(!StickGiven(pad, RightY, -1, false), "... of a stick whose number isn't known: no");
+    pad = Bindings::Defaults().codes[Controller];
+    pad[Buttons + HK_RouteDex] = ByLayout | Axis | RightY << 24 | 0 << 20 | NoButton;
+    check(StickGiven(pad, RightY, OwnY, false), "a page's button counts too");
+
+    constexpr int UpWay = 6, DownWay = 7;
+    pad = Bindings::Defaults().codes[Controller];
+    check(HasOwnStick(pad, UpWay) && HasOwnStick(pad, DownWay) && !HasOwnStick(pad, Y), "the D-pad is on the stick it comes with");
+    pad[UpWay] = ByLayout | Axis | RightY << 24 | 1 << 20 | NoButton;
+    check(!HasOwnStick(pad, UpWay) && HasOwnStick(pad, DownWay), "up put on the right stick: that one is the player's");
+    check(StickGiven(pad, RightY, OwnY, true) && !StickGiven(pad, RightY, OwnY, false), "... so up there is given, down isn't");
+    pad[UpWay] = Axis | LeftY << 24 | 1 << 20 | NoButton;
+    check(HasOwnStick(pad, UpWay), "a controller that isn't known has it by its own numbers");
+}
+
 int main()
 {
     defaults();
@@ -710,6 +737,7 @@ int main()
     kinds();
     binding();
     hearing();
+    given();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -257,6 +257,7 @@ public:
     bool numberKey(int digit) override;
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     bool stick(float x, float y) override;
+    bool scrollStick(float y) override;
 
 private:
     MenuScreens& menus;
