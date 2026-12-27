@@ -1,7 +1,7 @@
 /*
     Duotone: the Poke Mart, its page's class (GPL-3.0, same as melonDS). One class with its data, input and
     state in MenuShop.cpp (what the page is and does: its head), today's look in MenuShopPaint.cpp and the new
-    one in MenuShopLook.cpp (which one: UiLook.h). paint() is the one way into a look. This header is these files' alone.
+    one in MenuShopLook.cpp, filled by MenuShopView.cpp (which one: UiLook.h). paint() is the one way into a look. This header is these files' alone.
 */
 #pragma once
 
