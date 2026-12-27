@@ -1,12 +1,12 @@
 /*
-    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h, TitleLook.h, FirstStartLook.h, OpeningLook.h; Duotone
-    docs/UI_LOOK_BUILD.md), alone, without a game behind them:
+    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h,
+    LoadingLook.h, TitleLook.h, FirstStartLook.h, OpeningLook.h; Duotone docs/UI_LOOK_BUILD.md), alone, without a
+    game behind them. What they show here: BeforeGamePages.cpp.
       - everything that can be picked has its place to tap, inside the window at every size, none too near
         another for a finger; a rule only where it can be switched;
       - what the controller is on is drawn over the page and changes nothing else; the runner too;
       - more than five rules scroll; one paint keeps no more than a screen may;
-      - a phone's page keeps to its clear area, the picture behind it goes to the window's edges.
-
+      - a phone's page keeps to its clear area, the picture behind it goes to the window's edges;
       - the save screen's buttons in each state, every line it can say, a long name; hidden, only its volume
         answers; the volume's steps; the pages with our own font and plates, where no ROM can be read;
       - the first start: what can be tapped on each of its pages, every line it can say, however long, its bar;
@@ -17,39 +17,21 @@
         (Duotone: make emulator-look-test)
 
     DUO_MOCKUPS=<the mock-ups' art folder> and DUO_LOOK_PICTURES=<folder>: the approved pictures' own content
-    is drawn and saved, to be laid beside them. Prints each failure and "N checks, M failed"; exit 1 when any
+    is drawn and saved, to be laid beside them (BeforeGamePictures.cpp). Prints each failure and "N checks, M failed"; exit 1 when any
     failed. GPL-3.0, like melonDS.
 */
-#include <cstdio>
-#include <functional>
-#include <string>
-
-#include <QGuiApplication>
-#include <QImage>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-
-#include "CharacterPickerLook.h"
-#include "FirstStartLook.h"
-#include "MenuPictures.h"
-#include "LoadingLook.h"
-#include "NewGameSetupLook.h"
-#include "OpeningLook.h"
-#include "PanelStyle.h"
-#include "SaveSelectLook.h"
-#include "TitleLook.h"
-#include "TextAudit.h"
-#include "TouchControls.h"
-#include "UiScroll.h"
+#include "BeforeGameTests.h"
 
 bool TouchControls::PhoneLayout() { return false; }
+
+using namespace BeforeGameTests;
 
 namespace
 {
 int g_checks = 0, g_failed = 0;
+}
 
-void check(bool ok, const std::string& what)
+void BeforeGameTests::check(bool ok, const std::string& what)
 {
     g_checks++;
     if (ok) return;
@@ -57,238 +39,8 @@ void check(bool ok, const std::string& what)
     fprintf(stderr, "FAIL: %s\n", what.c_str());
 }
 
-const RomArt& art()
+namespace
 {
-    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"));
-    return a;
-}
-
-QImage mockup(const QString& name)
-{
-    static const QString dir = qEnvironmentVariable("DUO_MOCKUPS");
-    return dir.isEmpty() ? QImage() : QImage(dir + "/" + name);
-}
-
-UiPrompts prompts(const std::vector<UiPrompt>& list)
-{
-    return UiPrompts([](int action) { return KeyBindings::HintFor(KeyBindings::Bindings::Defaults(), {}, false, action); }, list);
-}
-
-QImage plain(QSize size, QColor colour)
-{
-    QImage img(size, QImage::Format_ARGB32_Premultiplied);
-    img.fill(colour);
-    return img;
-}
-
-// Duotone's logo, `wide` as the mock-ups have it, else a plain one: a page with it isn't a page without
-QImage logo(int wide)
-{
-    const QImage img = mockup(QString("c-logo%1.png").arg(wide));
-    return img.isNull() ? plain({wide, wide * 7 / 32}, QColor(120, 90, 200)) : img;
-}
-
-// What stands behind the page here: the mock-ups' picture, else a colour to be found again
-QImage still()
-{
-    static const QImage img = [] { const QImage m = mockup("a2/kyurem-front.png"); return m.isNull() ? plain({640, 360}, QColor(40, 90, 160)) : m; }();
-    return img;
-}
-
-NewGameView setup(int preset, int start)
-{
-    NewGameView v;
-    v.presets = {{"newgame.duotone", "Duotone", "All rules on, as it’s meant to be played."}, {"newgame.black2", "Closer to Black 2", "All rules off, in Duotone’s world."},
-                 {"newgame.custom", "Custom", "Pick each one yourself."}};
-    v.preset = preset;
-    v.starts = {{"newgame.story", "The story", ""}, {"newgame.house", "Skip intro", ""}, {"newgame.veteran", "Veteran", ""}};
-    v.start = start;
-    if (start == 2)
-    {
-        auto mon = [](const char* key, const char* name) {
-            const QImage icon = mockup("c-pi-" + QString(key) + ".png");
-            return NewGameView::Mon{QString("newgame.") + key, name, icon.isNull() ? plain({32, 64}, QColor(90, 180, 90)) : icon};
-        };
-        v.picksLine = "On Route 19, with the Pokédex and the Town Map.";
-        v.picks = {{"YOUR FIRST POKÉMON", {mon("snivy", "Snivy"), mon("tepig", "Tepig"), mon("oshawott", "Oshawott")}, 1},
-                   {"BIANCA’S PARTNER", {mon("scraggy", "Scraggy"), mon("mienfoo", "Mienfoo"), mon("cleffa", "Cleffa")}, 1}};
-    }
-    else if (start == 1)
-    {
-        v.startTitle = "Skip the intro";
-        v.startLines = {"No opening and no phone call: you start at", "home, free to go and find Bianca."};
-    }
-    else
-    {
-        v.startTitle = "The story";
-        v.startLines = {"Everything from the start: your mum’s", "call from Professor Juniper, Aspertia", "and Bianca."};
-    }
-    const bool custom = preset == 2, on = preset != 1;
-    v.summary = custom ? "Off: Level cap" : on ? "All on" : "All off";
-    v.rules = {{"newgame.affixes", "Affixes and rarity", on ? "Wild Pokémon can be Trained, Gifted, Champion or Legendary, with affixes." : "Every Pokémon is plain: no rarity, no affixes.", on, custom},
-               {"newgame.level_cap", "Level cap", on && !custom ? "Your Pokémon stop at the next Gym Leader’s highest level." : "No level cap: EXP and Rare Candies work at any level.", on && !custom, custom},
-               {"newgame.numbers", "Battle panel numbers", on ? "The battle panel shows damage ranges, effectiveness and the field." : "The battle panel keeps its buttons and HP boxes, no numbers.", on, custom},
-               {"newgame.pick_four", "Pick four", on ? "Leaders pick four of their six after seeing your team." : "Leaders battle with their whole team, no team preview.", on, custom},
-               {"newgame.pocket", "Pocket Dimension", "Unfinished. You can’t change it later.", false, true, true}};
-    v.logo = logo(140);
-    return v;
-}
-
-NewGameView scrolled(int first, const QString& cursor)
-{
-    NewGameView v = setup(2, 0);
-    const NewGameView::Rule pocket = v.rules.back();
-    v.rules.pop_back();
-    for (int i = 0; i < 3; i++) v.rules.push_back({"newgame.later" + QString::number(i), "A later rule", "What it does, in one line.", true, true});
-    v.rules.push_back(pocket);
-    v.rulesAt = first;
-    v.cursor = cursor;
-    return v;
-}
-
-const PlayerArt& players()
-{
-    static const PlayerArt a = [] {
-        PlayerArt p;
-        for (int who = 0; who < 2; who++)
-        {
-            const QString name = who ? "rosa" : "nate";
-            const QImage whole = mockup("a2/intro-" + name + ".png"), run = mockup("a2/load-run-" + name + ".png");
-            p.whole[who] = whole.isNull() ? plain({100, 236}, QColor(200, 120, 60)) : whole;
-            for (int i = 0; i < 4; i++) p.runs[who].push_back(run.isNull() ? plain({32, 32}, QColor(60 + 40 * i, 200, who ? 160 : 60)) : run.copy(32 * i, 0, 32, 32));
-        }
-        return p;
-    }();
-    return a;
-}
-
-struct Drawn { QImage picture; UiTargets targets; qreal unit = 1; QRectF left, right; int leftEnd = 0, rightEnd = 0; };   // where what scrolls shows (window units), the signs beside it
-
-// a window or a phone: its screen's pixels, how many a window unit is, where the page may be
-struct Glass
-{
-    QSize pixels;
-    qreal density = 1;
-    QRectF room = {};
-    QRectF window() const { return QRectF(QPointF(), QSizeF(pixels) / density); }
-    UiRoom place(int low = UiPage::Low) const { return room.isEmpty() ? UiRoom(window()) : UiRoom::Phone(room, low); }   // as TouchControls::PageRoom
-};
-const Glass Full{{1920, 1080}};
-// (2340 x 1080 at density 3, the lead's cutout and corners: TouchControls::ContentArea)
-const Glass Phone{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)};
-
-bool g_ours = false;   // the pages are drawn without a ROM
-const RomArt& parts() { return g_ours ? RomArt::StandIn() : art(); }
-
-template <typename View, typename Paint>
-Drawn paint(View v, const Glass& on, bool rosa, const UiPrompts& tips, const Paint& draw)
-{
-    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
-    d.picture.setDevicePixelRatio(on.density);
-    d.picture.fill(0xFFFF00FF);
-    v.behind = {still(), on.window()};
-    QPainter p(&d.picture);
-    UiPage page(p, on.place(), parts(), rosa, d.targets, true);
-    BeforeGame::Around(p, page, v.behind);
-    draw(p, page, v, tips);
-    d.unit = page.unit();
-    return d;
-}
-
-Drawn paint(const NewGameView& v, const Glass& on = Full, const std::vector<UiPrompt>& tips = {{{UiButton::A}, "CHOOSE"}, {{UiButton::Right}, "RULES"}, {{UiButton::Start}, "BEGIN"}})
-{
-    Drawn seen;
-    Drawn d = paint(v, on, false, prompts(on.room.isEmpty() ? tips : std::vector<UiPrompt>()), [&](QPainter& p, UiPage& page, const NewGameView& view, const UiPrompts& tell) {
-        const NewGameLook::Places at(page, int(view.rules.size()));
-        NewGameLook::Paint(p, page, view, tell);
-        UiScroll column, rules;   // (as NewGameSetup::paintLook)
-        if (at.column.scrolls) column.paint(page, at.column.view, {qreal(at.column.all), qreal(at.column.shown), view.columnAt}, 0, true);
-        if (at.rules.scrolls) rules.paint(page, at.rules.view, {qreal(at.rules.all), qreal(at.rules.shown), view.rulesAt}, 0, true);
-        if (at.column.scrolls) seen.left = page.toWindow(at.column.view);
-        if (at.rules.scrolls) seen.right = page.toWindow(at.rules.view);
-        seen.leftEnd = at.column.all - at.column.shown;
-        seen.rightEnd = std::max(0, at.rules.all - at.rules.shown);
-    });
-    d.left = seen.left;
-    d.right = seen.right;
-    d.leftEnd = seen.leftEnd;
-    d.rightEnd = seen.rightEnd;
-    return d;
-}
-
-Drawn paint(const PickerView& v, const Glass& on = Full)
-{
-    return paint(v, on, v.rosa, prompts({{{UiButton::Left, UiButton::Right}, "CHOOSE"}, {{UiButton::A}, "BEGIN"}}), [](QPainter&, UiPage& page, const PickerView& view, const UiPrompts& tell) { PickerLook::Paint(page, view, tell); });
-}
-
-PickerView picker(bool rosa)
-{
-    PickerView v;
-    v.rosa = rosa;
-    v.art = &players();
-    v.logo = logo(140);
-    return v;
-}
-
-// ---- the save screen ----
-
-SaveView::Mon mon(const char* name, int level)
-{
-    const QImage icon = mockup("c-pi-" + QString(name).toLower() + ".png");
-    return {name, QString("Lv.%1").arg(level), icon.isNull() ? plain({32, 32}, QColor(90, 180, 90)) : icon.copy(0, 0, 32, 32)};
-}
-
-SaveView saves(int picked)
-{
-    SaveView v;
-    const std::vector<SaveView::Mon> six = {mon("Gyarados", 100), mon("Volcarona", 100), mon("Dragonite", 100), mon("Gengar", 100), mon("Lucario", 100), mon("Eevee", 100)};
-    v.saves = {{true, true, "Rosa", "Route 20", "22:10", {mon("Snivy", 14), mon("Pidove", 12)}}, {true, true, "Nate", "Floccesy Ranch", "5:36", six},
-               {true, true, "Nate", "Aspertia City", "0:52", {mon("Tepig", 7)}}, {}, {}, {}};
-    v.picked = picked;
-    v.rosa = picked == 0;
-    v.badges = picked == 0 ? 1 : picked == 1 ? 255 : 0;
-    v.money = QString::fromUtf8(picked == 0 ? "₽8,240" : picked == 1 ? "₽491,436" : "₽3,000");
-    v.dex = picked == 0 ? "31 caught, 58 seen" : "672 caught, 672 seen";
-    v.last = picked == 0 ? "Yesterday 18:02" : "Today 20:44";
-    v.settings = "All on";
-    v.portrait = players().whole[picked == 0];
-    v.whole = true;
-    v.logo = logo(140);
-    return v;
-}
-
-struct Shown { SaveView v; SaveVolume volume{100, true, false}; };
-
-Drawn paint(const Shown& s, const Glass& on = Full)
-{
-    using namespace UiButton;
-    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
-    d.picture.setDevicePixelRatio(on.density);
-    d.picture.fill(0xFF000000);
-    QPainter p(&d.picture);
-    const BeforeGame::Behind behind{still(), on.window()};   // (in the app he is drawn anew each frame, under the page)
-    p.setRenderHint(QPainter::SmoothPixmapTransform);
-    p.drawImage(behind.window, behind.still, behind.at(behind.window));
-    UiPage page(p, on.place(), parts(), s.v.rosa, d.targets, true);
-    d.unit = page.unit();
-    std::vector<UiPrompt> tips = {{{A}, s.v.saves[s.v.picked].saved ? "PLAY" : "NEW GAME"}};
-    if (s.v.saves[s.v.picked].file) tips.push_back({{X}, "DELETE"});
-    tips.push_back({{Y}, "HIDE"});
-    if (s.v.asks) tips = {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}, {{B}, "KEEP IT"}};
-    if (!on.room.isEmpty()) tips.clear();   // (a phone has none)
-    if (!s.volume.hidden)
-    {
-        const SaveLook::List list(page);
-        SaveLook::Paint(p, page, s.v, prompts(tips));
-        UiScroll more;
-        more.paint(page, list.view, {qreal(s.v.saves.size()), qreal(list.rows), s.v.at}, 0, true);
-        d.leftEnd = int(s.v.saves.size()) - list.rows;
-        if (d.leftEnd) d.left = page.toWindow(list.view);
-    }
-    SaveLook::PaintVolume(page, s.volume);
-    return d;
-}
-
 // where two pictures differ
 QRect changed(const QImage& a, const QImage& b)
 {
@@ -464,6 +216,8 @@ void behind()
         for (const QPoint& at : {QPoint(1, 1), QPoint(2338, 1), QPoint(1, 1078), QPoint(2338, 1078)}) check(d.pixel(at) == QColor(40, 90, 160).rgb(), "he is there to the corners");
 }
 
+// ---- the save screen ----
+
 void saveScreen()
 {
     const QStringList slots_ = {"saves.slot.1", "saves.slot.2", "saves.slot.3", "saves.slot.4", "saves.slot.5", "saves.slot.6"}, volume = {"saves.mute", "saves.volume", "saves.hide"};
@@ -563,27 +317,6 @@ void saveScreen()
 
 // ---- the loading cover ----
 
-LoadingView loading(bool rosa, int step)
-{
-    LoadingView v;
-    v.logo = logo(480);
-    v.runs = players().runs[rosa];
-    v.rosa = rosa;
-    v.step = step;
-    return v;
-}
-
-QImage cover(const LoadingView& v, const Glass& on = Full)
-{
-    QImage picture(on.pixels, QImage::Format_ARGB32_Premultiplied);
-    picture.setDevicePixelRatio(on.density);
-    picture.fill(0);
-    QPainter p(&picture);
-    LoadingLook::Paint(p, on.window(), parts(), v);
-    p.end();
-    return picture;
-}
-
 void loadingCover()
 {
     for (const auto& [name, on] : Sizes)
@@ -614,26 +347,6 @@ void loadingCover()
 
 // ---- the title ----
 
-TitleView title(bool ours = true)
-{
-    TitleView v;
-    v.logo = logo(480);
-    v.ours = ours;
-    v.kyurem = still();
-    return v;
-}
-
-QImage titled(const TitleView& v, const Glass& on = Full)
-{
-    QImage picture(on.pixels, QImage::Format_ARGB32_Premultiplied);
-    picture.setDevicePixelRatio(on.density);
-    picture.fill(0);
-    QPainter p(&picture);
-    TitleLook::Paint(p, on.window(), on.place(), art(), v, prompts({{{UiButton::Start}, ""}}));
-    p.end();
-    return picture;
-}
-
 void titleScreen()
 {
     if (!art().whole()) return;
@@ -662,31 +375,6 @@ void titleScreen()
 
 // ---- the first start ----
 
-FirstStartView first(FirstStartView::Page page, const QString& says = QString())
-{
-    FirstStartView v;
-    v.page = page;
-    (page == FirstStartView::Page::Works ? v.step : v.error) = says;
-    v.progress = 23;
-    if (page == FirstStartView::Page::Asks) v.folder = "~/Documents/Duotone";
-    v.logo = logo(360);
-    return v;
-}
-
-Drawn paint(const FirstStartView& v, const Glass& on = Full)
-{
-    using namespace UiButton;
-    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
-    d.picture.setDevicePixelRatio(on.density);
-    d.picture.fill(0);
-    std::vector<UiPrompt> tips;
-    if (v.page == FirstStartView::Page::Asks) tips.push_back({{Up, Down}, "CHOOSE"});
-    if (v.page != FirstStartView::Page::Works) tips.push_back({{A}, "OK"});
-    QPainter p(&d.picture);
-    FirstStartLook::Paint(p, on.window(), v, prompts(tips), d.targets, true);
-    return d;
-}
-
 // What of `part` is as the approved picture `name` has it, 0 to 1 (a browser rounds what shows through its own way)
 double alike(const QImage& drawn, const QString& name, const QRect& part)
 {
@@ -701,8 +389,6 @@ double alike(const QImage& drawn, const QString& name, const QRect& part)
         }
     return double(same) / (part.width() * part.height());
 }
-
-const char* const Longest = "That's Pokémon Black 2, but not an untouched copy (a ROM hack, a patched or a damaged dump). Duotone needs a clean dump of your cartridge.";
 
 void firstStart()
 {
@@ -773,53 +459,6 @@ void firstStart()
 }
 
 // ---- the opening ----
-
-// The two where the approved pictures have them: whom, their feet's middle, how high and wide their picture is
-OpeningShown::Figure stands(bool girl, const Glass& on)
-{
-    const double k = on.window().height() / 1080, x = girl ? 865 : 1416, y = girl ? 601.4 : 523, h = girl ? 360 : 334, w = girl ? 312 : 288;
-    const QPointF feet(on.window().center().x() + (x - 960) * k, y * k);   // (the picture's height is the window's)
-    return {girl ? Opening::Role::Girl : Opening::Role::Boy, QRectF(feet.x() - w * k / 2, feet.y() - h * k * 0.9, w * k, h * k)};
-}
-
-OpeningShown choice(bool girl, bool asks, const Glass& on = Full)
-{
-    OpeningShown v;
-    v.figures = {stands(false, on), stands(true, on)};
-    v.chosen = girl ? Opening::Role::Girl : Opening::Role::Boy;
-    v.name = girl ? "Rosa" : "Nate";
-    v.says = asks ? OpeningShown::Says::Ask : OpeningShown::Says::Pick;
-    return v;
-}
-
-OpeningShown flight(Opening::CardKind kind, const char* line, const char* small = "", bool phone = false)
-{
-    OpeningShown v;
-    v.cards = {{kind, 1, line, QString::fromUtf8(small)}};
-    v.logo = logo(480);
-    v.skip = phone;
-    return v;
-}
-const char* const Fan = "Not affiliated with or endorsed by Nintendo, The Pokémon Company or Game Freak.";   // (flyview's cards.rs)
-
-Drawn paint(const OpeningShown& v, const Glass& on = Full, const QImage& behind = QImage())
-{
-    using namespace UiButton;
-    using Says = OpeningShown::Says;
-    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
-    d.picture.setDevicePixelRatio(on.density);
-    d.picture.fill(0);
-    std::vector<UiPrompt> tips;
-    if (v.says == Says::Pick) tips = {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}};
-    else if (v.says == Says::Ask) tips = {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "BACK"}};
-    else if (!v.skip) tips = {{{Start}, "SKIP"}};
-    if (on.density > 1) tips.clear();   // (a phone has none)
-    QPainter p(&d.picture);
-    if (!behind.isNull()) p.drawImage(on.window(), behind);
-    OpeningLook::Paint(p, on.room.isEmpty() ? on.window() : on.room, art(), v, prompts(tips), d.targets, true);
-    p.end();
-    return d;
-}
 
 void opening()
 {
@@ -921,117 +560,6 @@ void ours()
     g_ours = false;
 }
 
-void pictures(const QString& dir)
-{
-    using namespace UiButton;
-    const UiPrompt begin{{Start}, "BEGIN"}, back{{B}, "BACK"}, flip{{A}, "ON OR OFF"};
-    auto save = [&](const Drawn& d, const char* name) { check(d.picture.save(dir + "/" + name + ".png"), std::string(name) + " is saved"); };
-    save(paint(setup(0, 0)), "setup-duotone");
-    save(paint(setup(1, 1)), "setup-black2");
-    NewGameView custom = setup(2, 0);
-    custom.cursor = "newgame.level_cap";
-    save(paint(custom, Full, {flip, back, begin}), "setup-custom");
-    save(paint(custom, Phone, {}), "setup-custom-phone");
-    save(paint(setup(0, 2), Full, {{{Left, Right}, "PICK"}, {{Up, Down}, "ROW"}, begin}), "setup-veteran");
-    save(paint(setup(0, 2), Phone, {}), "setup-veteran-phone");
-    NewGameView down = setup(0, 2);
-    const Drawn ends = paint(down, Phone);
-    down.columnAt = ends.leftEnd;
-    down.rulesAt = ends.rightEnd;
-    down.cursor = "newgame.tepig";
-    save(paint(down, Phone), "setup-veteran-down-phone");
-    save(paint(setup(0, 0), Phone), "setup-duotone-phone");
-    const std::vector<UiPrompt> more = {flip, {{Up, Down}, "SCROLL"}, back, begin};
-    save(paint(scrolled(0, "newgame.level_cap"), Full, more), "setup-more");
-    save(paint(scrolled(3, "newgame.pocket"), Full, more), "setup-more-down");
-    NewGameView on = setup(0, 2);
-    for (const char* name : {"newgame.duotone", "newgame.veteran", "newgame.tepig", "newgame.start"})
-    {
-        on.cursor = name;
-        save(paint(on), qPrintable("new-cursor-" + QString(name).mid(8)));
-    }
-    on.starting = true;
-    save(paint(on), "new-starting");
-    save(paint(picker(false)), "picker-nate");
-    save(paint(picker(true)), "picker-rosa");
-    save(paint(picker(false), Phone), "picker-nate-phone");
-    save({cover(loading(false, 0)), {}}, "loading");
-    save({titled(title()), {}}, "title");
-    save({titled(title(), Phone), {}}, "new-title-phone");
-    save({cover(loading(true, 0)), {}}, "new-loading-rosa");
-    save({cover(loading(false, 0), Phone), {}}, "new-loading-phone");
-    // (the mock-ups' own scene behind it; its light and its ring are the app's, not here)
-    const QImage scene = mockup("a2/op-scene.png"), air = mockup("a2/op-flight1.png");
-    save(paint(choice(false, false), Full, scene), "opening-nate");
-    save(paint(choice(true, false), Full, scene), "opening-rosa");
-    save(paint(choice(false, true), Full, scene), "opening-ask-nate");
-    save(paint(choice(true, true), Full, scene), "opening-ask-rosa");
-    save(paint(choice(true, true, Phone), Phone, scene), "new-opening-ask-rosa-phone");
-    save(paint(flight(Opening::CardKind::Presents, "Studio Soul presents"), Full, air), "opening-card-presents");
-    save(paint(flight(Opening::CardKind::BasedOn, "Based on the work of Game Freak", Fan), Full, air), "opening-card-based");
-    save(paint(flight(Opening::CardKind::Logo, "Duotone"), Full, air), "opening-card-logo");
-    save(paint(flight(Opening::CardKind::Presents, "Studio Soul presents", "", true), Phone, air), "opening-card-phone");
-    const Glass phone275{{2340, 1080}, 2.75, QRectF(54, 17.2, 742.9, 358.3)};
-    save(paint(Shown{saves(1)}), "saves-nate");
-    save(paint(Shown{saves(0)}), "saves-rosa");
-    save(paint(Shown{saves(3)}), "saves-empty");
-    save(paint(Shown{saves(1)}, phone275), "saves-nate-phone");
-    Shown low{saves(3)};
-    low.v.at = 2;
-    save(paint(low, phone275), "saves-empty-phone");
-    save(paint(Shown{saves(0)}, Phone), "saves-rosa-phone");
-    Shown asks{saves(1)};
-    asks.v.asks = true;
-    save(paint(asks), "new-saves-asks");
-    asks.v.onDelete = true;
-    save(paint(asks), "new-saves-asks-delete");
-    Shown file{saves(3)};
-    file.v.saves[3].file = true;
-    save(paint(file), "new-saves-file");
-    file.v.asks = true;
-    save(paint(file), "new-saves-file-asks");
-    Shown said{saves(4)};
-    said.v.notice = "Save 5 deleted (kept as Duotone.slot5.sav.deleted-20261227-095500).";
-    save(paint(said), "new-saves-notice");
-    save(paint(Shown{saves(1), {35, true, true}}), "new-saves-hidden");
-    save(paint(Shown{saves(2), {0, true, false}}), "new-saves-muted");
-    if (!PanelStyle::GameFontFamily().isEmpty())
-    {
-        g_ours = true;
-        save(paint(Shown{saves(1)}), "new-saves-without-rom");
-        g_ours = false;
-        using Page = FirstStartView::Page;
-        const FirstStartView asks_ = first(Page::Asks), wrong = first(Page::Asks, "That's Pokémon White 2: Duotone needs Pokémon Black 2 (US / Europe)."),
-                             works = first(Page::Works, "Checking your Pokémon Black 2"), failed = first(Page::Failed, "There isn't enough free space: Duotone needs about 2 GB free to set itself up.");
-        save(paint(asks_), "first-pick");
-        save(paint(wrong), "first-pick-wrong");
-        save(paint(works), "first-working");
-        save(paint(failed), "first-error");
-        for (const auto& [v, name] : {std::pair{asks_, "new-first-pick-phone"}, {wrong, "new-first-pick-wrong-phone"}, {works, "new-first-working-phone"}, {failed, "new-first-error-phone"}})
-        {
-            FirstStartView there = v;
-            if (!there.folder.isEmpty()) there.folder = "/storage/emulated/0/Android/data/com.duotone/files";
-            Drawn d{QImage(Phone.pixels, QImage::Format_ARGB32_Premultiplied), {}};
-            d.picture.setDevicePixelRatio(Phone.density);
-            QPainter p(&d.picture);
-            FirstStartLook::Paint(p, Phone.window(), there, prompts({}), d.targets, true);   // (nothing to press there)
-            p.end();
-            save(d, name);
-        }
-        FirstStartView again = asks_, far = wrong, starting = first(Page::Works), bare = asks_, told = failed;
-        again.onRetry = true;
-        far.error = QString::fromUtf8(Longest);
-        far.folder = "/Volumes/Games/Library/Application Support/A folder with a long name/Duotone";
-        starting.progress = 0;
-        bare.logo = QImage();
-        told.error = "Duotone couldn't write into its own folder:\n" + far.folder + " (the disk is read-only, or another program keeps the file open)";
-        save(paint(again), "new-first-look-again");
-        save(paint(far), "new-first-long");
-        save(paint(starting), "new-first-starting");
-        save(paint(bare), "new-first-without-logo");
-        save(paint(told), "new-first-error-long");
-    }
-}
 }
 
 int main(int argc, char** argv)
