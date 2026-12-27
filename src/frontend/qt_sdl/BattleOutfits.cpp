@@ -23,7 +23,9 @@ namespace Flip = IronMailbox::Flip;
 const u32 EightBitColours = 4u << 26, FirstClear = 1u << 29, Side64 = 3u << 20 | 3u << 23;
 const size_t MostColours = 255;
 
-AddedPolygons::TextureSlot& TextureOf(AddedPolygons& picture) { return picture.Textures[1]; }
+// (the affixes' effects have the first of AddedPolygons' slots)
+const u32 OurSlot = 1, OurTextureAt = (AddedPolygons::FirstSlot + OurSlot) * AddedPolygons::SlotBytes;
+AddedPolygons::TextureSlot& TextureOf(AddedPolygons& picture) { return picture.Textures[OurSlot]; }
 
 u16 Colour555(QRgb c) { return u16(qRed(c) >> 3 | (qGreen(c) >> 3) << 5 | (qBlue(c) >> 3) << 10); }
 
@@ -102,7 +104,7 @@ void BattleOutfits::dress(const GPU3D& gpu3d, const BattleSprites::Sprite& sprit
     };
     const auto texture = [&](const OutfitDraw::Placed& p, int& at) {
         at = keep(p.picture, TextureOf(to));
-        return at < 0 ? 0 : (TextureOf(to).At + u32(at) * PictureBytes) >> 3 | Side64 | EightBitColours | FirstClear;
+        return at < 0 ? 0 : (OurTextureAt + u32(at) * PictureBytes) >> 3 | Side64 | EightBitColours | FirstClear;
     };
 
     now.placed = place(found.body);
@@ -217,7 +219,7 @@ QJsonArray BattleOutfits::state() const
         for (const OutfitDraw::Placed& p : s.placed)
         {
             const auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.key == p.picture.cacheKey(); });
-            const int texture = it == kept.end() ? 0 : int((it - kept.begin()) * PictureBytes);   // (from the slot's start)
+            const int texture = it == kept.end() ? 0 : int(OurTextureAt + u32(it - kept.begin()) * PictureBytes);
             props.append(QJsonObject{{"prop", p.prop}, {"layer", int(p.layer)}, {"texture", texture}});
         }
         out.append(QJsonObject{{"position", s.sprite.position}, {"slot", s.sprite.slot}, {"species", s.which.species},
