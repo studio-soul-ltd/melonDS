@@ -82,6 +82,7 @@ struct LookAt
     int focus;                         // the pad's focus (-1: the pad isn't shown)
     bool keep;                         // the window's own paint
     qreal unit;                        // window pixels in one of its grid's
+    int itemStep;                      // a row of the list of items, in its grid's
 };
 
 // The windows one window may open over itself (the view keeps them: PcView::openWindow)

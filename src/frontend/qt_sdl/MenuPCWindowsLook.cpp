@@ -100,16 +100,18 @@ void ItemWindow::look(PcLook::View& v, const LookAt& at)
     constexpr int Across = 2;
     const int count = int(bag.size()), rows = (count + Across - 1) / Across;
     if (at.keep) cols = Across;
-    scroll.layout(PcLook::ItemStep * at.unit, PcLook::ItemRows, rows);
+    scroll.layout(at.itemStep * at.unit, PcLook::ItemRows, rows);
     scroll.step();
     v.over = Over::Items;
     v.message = "Give which item?";
     v.heading = m->item ? QString("%1 holds %2.").arg(monName(*m), withArticle(Db().itemName(m->item))) : QString("%1 holds nothing.").arg(monName(*m));
     v.itemsUp = int(scroll.offsetPx() / at.unit);
+    v.itemRows = rows;
+    v.itemsAt = scroll.at();
     for (int k = scroll.top() * Across; k < std::min(count, (scroll.top() + scroll.drawCount()) * Across); k++)
         v.items.push_back({named(100 + k), Db().itemName(bag[size_t(k)].first), QString("×%1").arg(bag[size_t(k)].second), Db().itemIcon(bag[size_t(k)].first), at.focus == 100 + k});
     v.buttons = {m->item ? button(at, 2, "TAKE ITEM") : PcLook::Button(), button(at, 1, "CANCEL")};
-    if (rows > PcLook::ItemRows)
+    if (rows > PcLook::ItemRows && !v.phone)   // (a phone has the scroll sign)
     {
         v.buttons.push_back(button(at, 3, "sign.up"));
         v.buttons.push_back(button(at, 4, "sign.down"));

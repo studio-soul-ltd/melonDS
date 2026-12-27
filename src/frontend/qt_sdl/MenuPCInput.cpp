@@ -3,6 +3,8 @@
 */
 #include "MenuPC.h"
 
+#include "AppScreen.h"
+
 namespace PcScreen
 {
 int MenuPC::hitAt(QPointF pt) const
@@ -140,6 +142,14 @@ void MenuPC::wheel(MenuHost& host, int notches)
         else goTo(host, grid().page() + (notches > 0 ? 1 : -1));
     }
     host.redraw();
+}
+
+bool MenuPC::scrollStick(MenuHost& host, float y)
+{
+    const ShownList l = windows.list();
+    if (!duo || !l.scroll || !host.shell()) return false;
+    if (l.scroll->stick(y, host.shell()->clock().nowMs())) host.redraw();
+    return true;
 }
 
 bool MenuPC::key(MenuHost& host, int qtKey, const QString& text)

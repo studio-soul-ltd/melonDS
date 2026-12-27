@@ -12,13 +12,14 @@
 
 struct UiCentred
 {
-    explicit UiCentred(UiPage& page) : page(page), up((page.high() - PixelCanvas::High) / 2) {}
+    // `rows`: the design's own, where a phone has one of fewer
+    explicit UiCentred(UiPage& page, int rows = PixelCanvas::High) : page(page), up((page.high() - rows) / 2) {}
     void piece(const QRect& r, const PictureKey& key, const std::function<void(UiPainter&)>& draw) const { page.piece(r, key, draw, UiPage::Middle, QPointF(0, up)); }
     void touch(const QString& name, const QRect& r) const { page.touch(name, r, UiPage::Middle, QPointF(0, up)); }
     QRectF toWindow(const QRect& r) const { return page.toWindow(r.translated(0, up)); }
 
     UiPage& page;
-    const int up;   // grid pixels: 0 or less
+    const int up;   // grid pixels: 0 or less, unless the design has fewer rows than the page
 };
 
 #endif

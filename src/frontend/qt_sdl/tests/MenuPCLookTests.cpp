@@ -1,8 +1,8 @@
 /*
     Duotone: the PC's boxes in the new look (MenuPCLook.h; Duotone docs/UI_LOOK_BUILD.md): its page alone, without
     a game behind it:
-      - every space, button, tile and sign has its place to tap, inside the window at every size; on a phone none
-        is too near another for a finger; with something open, only that can be tapped, and beside it is the page;
+      - every space, button, tile and sign has its place to tap, inside the window at every size and on every
+        phone; there none is too near another for a finger; with something open, only that can be tapped, and beside it is the page;
       - what a paint keeps is within what a screen may;
       - picking another Pokemon draws the boxes and the facts, not the top or the party; one being carried moves
         without drawing anything again;
@@ -24,6 +24,7 @@
 
 #include "MenuPCLook.h"
 #include "MenuPictures.h"
+#include "PhoneGlasses.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -49,8 +50,9 @@ const RomArt& art()
     return a;
 }
 
-UiPrompts prompts()
+UiPrompts prompts(bool phone)   // (a phone names no keys)
 {
+    if (phone) return UiPrompts([](int) { return KeyBindings::Hint(); }, {});
     return UiPrompts([](int action) { return KeyBindings::HintFor(KeyBindings::Bindings::Defaults(), {}, false, action); },
                      {{{UiButton::A}, "PICK, MOVE"}, {{UiButton::L, UiButton::R}, "BOX"}, {{UiButton::B}, "BACK"}});
 }
@@ -112,14 +114,16 @@ View details(int affixes)
     return v;
 }
 
-View items()
+View items(bool phone = false)
 {
     View v = box();
     v.over = Over::Items;
     v.heading = "Patrat holds an Oran Berry.";
     static const QImage potion = blob(32, 32, QRect(8, 6, 16, 20));
     for (int k = 0; k < 8; k++) v.items.push_back({win(100 + k), "Sitrus Berry", "×3", potion, k == 0});
-    v.buttons = {{win(2), "TAKE ITEM"}, {win(1), "CANCEL"}, {win(3), "sign.up"}, {win(4), "sign.down"}};
+    v.itemRows = 9;
+    v.buttons = {{win(2), "TAKE ITEM"}, {win(1), "CANCEL"}};
+    if (!phone) v.buttons.insert(v.buttons.end(), {{win(3), "sign.up"}, {win(4), "sign.down"}});   // (a phone has the scroll sign)
     return v;
 }
 
@@ -195,20 +199,24 @@ View search()
     return v;
 }
 
-struct Drawn { QImage picture; UiTargets targets; };
-struct Glass { QSize pixels; qreal density; QRectF room; };
+struct Drawn { QImage picture; UiTargets targets; QJsonObject sign; };
 
 Drawn paint(const View& v, const Glass& on)
 {
-    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}, {}};
     d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
     UiPage page(p, on.room, art(), false, d.targets, true);
-    Paint(page, art(), v, prompts());
+    View shown = v;
+    shown.phone = page.onPhone();
+    Paint(page, art(), shown, prompts(page.onPhone()));
+    UiScroll sign;
+    PaintSign(page, shown, sign, 0, true);
+    d.sign = sign.state();
     return d;
 }
-Drawn paint(const View& v, QSize size = {1920, 1080}) { return paint(v, Glass{size, 1, QRectF(QPointF(), size)}); }
+Drawn paint(const View& v, QSize size = {1920, 1080}) { return paint(v, WindowGlass(size)); }
 
 QRect changed(const QImage& a, const QImage& b)
 {
@@ -230,7 +238,7 @@ std::vector<State> states(bool phone)
     std::vector<State> all = {{"the boxes", box(), page},
                               {"details", details(2), QStringList{"pc.affix.0", "pc.affix.1", win(1)}},
                               {"details, 6 affixes", details(6), QStringList{"pc.affix.0", "pc.affix.5", win(1)}},
-                              {"items", items(), ids(1, 4) + ids(100, 8)},
+                              {"items", items(phone), ids(1, phone ? 2 : 4) + ids(100, 8)},
                               {"jump", jump(8), ids(20, 3) + ids(200, 8)},
                               {"jump, 24 boxes", jump(24), ids(20, 3) + ids(200, 24)},
                               {"wallpapers", walls(), ids(20, 3) + ids(400, 16)},
@@ -239,36 +247,47 @@ std::vector<State> states(bool phone)
                               {"release", release(), ids(1, 2)},
                               {"search", search(), QStringList{win(1), win(3), win(8)} + ids(30, 5) + ids(40, 18)}};
     for (State& s : all)
-    {
-        s.view.phone = phone;
         s.names << "pc.close.304" << "pc.back.307";
-    }
     return all;
 }
 
 void taps()
 {
-    for (const bool phone : {false, true})
+    for (const Glass& glass : AllGlasses(LowRows))
+    {
+        const bool phone = glass.room.phone;
         for (const State& s : states(phone))
-            for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)})
+        {
+            const UiTargets at = paint(s.view, glass).targets;
+            const std::string where = s.what + ", " + glass.name + ": ";
+            for (const QString& name : s.names)
             {
-                const UiTargets at = paint(s.view, size).targets;
-                const std::string where = s.what + (phone ? " (a phone), " : ", ") + std::to_string(size.width()) + " x " + std::to_string(size.height()) + ": ";
-                for (const QString& name : s.names)
-                {
-                    const QRectF r = at.rect(name);
-                    check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString() + ", there is " + at.at(r.center()).toStdString());
-                }
-                if (phone) check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
-                check(at.at(QPointF(2, 2)).isEmpty(), where + "beside the page is nothing");
-                check(at.rect("pc.cell.0").isEmpty() == (s.view.over != Over::None), where + "what lies under something open can't be tapped");
-                if (s.view.over != Over::None && s.view.over != Over::Search)
-                    check(at.at(at.rect("pc.page").topLeft() + QPointF(20, at.rect("pc.page").height() / 2)) == "pc.page", where + "beside what is open is the page");
+                const QRectF r = at.rect(name);
+                check(!r.isEmpty() && (phone ? QRectF(glass.room.at) : glass.window()).contains(r) && at.at(r.center()) == name, where + name.toStdString() + ", there is " + at.at(r.center()).toStdString());
             }
+            if (phone) check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+            check(at.at(QPointF(2, 2)).isEmpty(), where + "beside the page is nothing");
+            check(at.rect("pc.cell.0").isEmpty() == (s.view.over != Over::None), where + "what lies under something open can't be tapped");
+            if (s.view.over != Over::None && s.view.over != Over::Search)
+                check(at.at(at.rect("pc.page").topLeft() + QPointF(20, at.rect("pc.page").height() / 2)) == "pc.page", where + "beside what is open is the page");
+        }
+    }
     View moving = items();
     moving.itemsUp = 90;
     const UiTargets at = paint(moving).targets;
     check(at.rect(win(100)).isEmpty() && !at.rect(win(102)).isEmpty(), "while the list moves, a row mostly out of it has no place");
+    check(!paint(items()).sign["shown"].toBool(), "a computer's list has its two arrows, not the sign");
+    for (const Glass& phone : PhoneGlasses(LowRows))
+    {
+        View list = items(true);
+        const QJsonObject top = paint(list, phone).sign;
+        check(top["shown"].toBool() && top["under"].toBool() && !top["over"].toBool(), phone.name + ": more items than fit: the sign says there are more below");
+        list.itemsAt = list.itemRows - ItemRows;
+        const QJsonObject foot = paint(list, phone).sign;
+        check(!foot["under"].toBool() && foot["over"].toBool(), phone.name + ": at the list's end, more above");
+        list.itemRows = ItemRows;
+        check(!paint(list, phone).sign["shown"].toBool(), phone.name + ": all of them fit: no sign");
+    }
 }
 
 void kept()
@@ -311,23 +330,24 @@ void moves()
 
 void affixes()
 {
-    for (int count = 0; count <= 8; count++)
-    {
-        const View plain = details(count);
-        const UiTargets at = paint(plain).targets;
-        const QRectF back = at.rect(win(1));
-        QRectF last;
-        for (int i = 0; i < count; i++)
+    for (const Glass& on : {WindowGlass({1920, 1080}), PhoneGlasses(LowRows)[0]})
+        for (int count = 0; count <= 8; count++)
         {
-            const QRectF r = at.rect(QString("pc.affix.%1").arg(i));
-            check(!r.isEmpty() && at.rect("pc.dialog").contains(r) && !r.intersects(back) && !r.intersects(last), std::to_string(count) + " affixes: " + std::to_string(i) + " has its own place");
-            last = r;
+            const View plain = details(count);
+            const UiTargets at = paint(plain, on).targets;
+            const QRectF back = at.rect(win(1));
+            QRectF last;
+            for (int i = 0; i < count; i++)
+            {
+                const QRectF r = at.rect(QString("pc.affix.%1").arg(i));
+                check(!r.isEmpty() && at.rect("pc.dialog").contains(r) && !r.intersects(back) && !r.intersects(last), std::to_string(count) + " affixes: " + std::to_string(i) + " has its own place");
+                last = r;
+            }
+            View numbers = plain;
+            for (View::Affix& a : numbers.affixes) a.text = a.longest;
+            const UiTargets then = paint(numbers, on).targets;
+            for (int i = 0; i < count; i++) check(at.rect(QString("pc.affix.%1").arg(i)) == then.rect(QString("pc.affix.%1").arg(i)), "in numbers it stands where it stood");
         }
-        View numbers = plain;
-        for (View::Affix& a : numbers.affixes) a.text = a.longest;
-        const UiTargets then = paint(numbers).targets;
-        for (int i = 0; i < count; i++) check(at.rect(QString("pc.affix.%1").arg(i)) == then.rect(QString("pc.affix.%1").arg(i)), "in numbers it stands where it stood");
-    }
 }
 
 void odd()
@@ -372,7 +392,7 @@ int main(int argc, char** argv)
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
         for (const State& s : states(false)) check(paint(s.view).picture.save(dir + "/pc-" + QString::fromStdString(s.what).remove(',').replace(' ', '-') + ".png"), s.what + ": the picture is saved");
         for (const State& s : states(true))
-            check(paint(s.view, Glass{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)}).picture.save(dir + "/pc-phone-" + QString::fromStdString(s.what).remove(',').replace(' ', '-') + ".png"), s.what + ": a phone's is saved");
+            check(paint(s.view, PhoneGlasses(LowRows)[0]).picture.save(dir + "/pc-phone-" + QString::fromStdString(s.what).remove(',').replace(' ', '-') + ".png"), s.what + ": a phone's is saved");
     }
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");
     printf("%d checks, %d failed\n", g_checks, g_failed);

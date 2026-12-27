@@ -280,6 +280,7 @@ public:
     void lift(MenuHost& host, QPointF from, QPointF to) override;
     void lost(MenuHost& host) override;
     void wheel(MenuHost& host, int notches) override;
+    bool scrollStick(MenuHost& host, float y) override;   // the new look's
     bool typing() const override { return windows.typing() && !sheetUp(); }   // Search's name, a box's new name
     bool key(MenuHost& host, int qtKey, const QString& text) override;
 
@@ -304,7 +305,7 @@ public:
 private:
     // ---- the new look (MenuPCPage.cpp) ----
     void tickLook(MenuHost& host);            // once a frame: which look is on, the picked one's picture
-    PcLook::View view(MenuHost& host, bool keep, qreal unit);
+    PcLook::View view(MenuHost& host, bool keep, const UiPage& page);
     PcLook::Facts factsOf(const Mon* m) const;
     QString asks(const Mon* sel, const Mon* moving) const;   // the page's line while it has nothing else to say
     UiPrompts prompts(MenuHost& host, const PcLook::View& v) const;

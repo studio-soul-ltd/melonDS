@@ -170,7 +170,7 @@ QString MenuPC::asks(const Mon* sel, const Mon* moving) const
     return found ? QString("%1 found. The others are faded.").arg(found) : QString("None found.");
 }
 
-PcLook::View MenuPC::view(MenuHost& host, bool keep, qreal unit)
+PcLook::View MenuPC::view(MenuHost& host, bool keep, const UiPage& page)
 {
     using Over = PcLook::View::Over;
     PcLook::View v;
@@ -183,7 +183,7 @@ PcLook::View MenuPC::view(MenuHost& host, bool keep, qreal unit)
     const Mon* moving = held >= 0 ? monAt(held) : nullptr;
     v.facts = factsOf(sel);
     PcWindow* const top = windows.top();
-    if (top && (sel || !top->aboutPicked())) top->look(v, {padShown ? windows.focus() : -1, keep, unit});
+    if (top && (sel || !top->aboutPicked())) top->look(v, {padShown ? windows.focus() : -1, keep, page.unit(), PcLook::ItemStep(page)});
     const bool open = v.over != Over::None;
 
     // the party and the box; behind a question everyone else is faded
@@ -305,7 +305,7 @@ void MenuPC::paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost
 {
     const qint64 now = clock.elapsed();
     const bool on = onAt >= 0 && now - onAt < OnMs, off = offAt >= 0;
-    const QRectF room = c.phone ? c.safe : c.window;
+    const UiRoom room = c.room(PcLook::LowRows);
     keep = keep && !on && !off;   // (nothing to tap yet, or any more)
     if (on || off)
     {
@@ -313,7 +313,8 @@ void MenuPC::paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost
         QColor shade = QColor::fromRgba(UiColours::Shade);
         shade.setAlphaF(shade.alphaF() * b.shade);
         p.fillRect(c.screen, shade);
-        const QRectF window = UiPage(p, room, art, host.theme().rosa).toWindow(PcLook::Window());
+        UiPage whole(p, room, art, host.theme().rosa);
+        const QRectF window = PcLook::Window(whole);
         const QSizeF size(window.width() * b.wide, window.height() * b.high);
         const QRectF seen(window.center() - QPointF(size.width() / 2, size.height() / 2), size);
         if (seen.isEmpty()) return;
@@ -333,16 +334,17 @@ void MenuPC::paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost
     }
     {
         UiPage page(p, room, art, host.theme().rosa, targets, keep);
-        PcLook::View v = view(host, keep, page.unit());
+        PcLook::View v = view(host, keep, page);
         v.shade = !on && !off;
         PcLook::Paint(page, art, v, prompts(host, v));
+        if (host.shell()) PcLook::PaintSign(page, v, item.sign(), host.shell()->clock().nowMs(), keep);
         if (keep)
         {
             offered = Offered(v);
             std::vector<QRectF> affixes;
             for (int i = 0; i < int(v.affixes.size()); i++) affixes.push_back(targets.rect(QString("pc.affix.%1").arg(i)));
             if (windows.top() == &details) details.placed(affixes, targets.rect("pc.dialog"));
-            if (windows.top() == &item) item.placed(page.toWindow(PcLook::ItemsAt()));
+            if (windows.top() == &item) item.placed(PcLook::ItemsAt(page));
         }
     }
     if (on || off) p.restore();

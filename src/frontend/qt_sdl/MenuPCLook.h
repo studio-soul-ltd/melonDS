@@ -18,6 +18,7 @@
 
 #include "UiPage.h"
 #include "UiPrompts.h"
+#include "UiScroll.h"
 
 namespace PcLook
 {
@@ -83,6 +84,8 @@ struct View
     struct Item { QString target, name, count; QImage icon; bool picked = false; };
     std::vector<Item> items;                    // those in sight, from a row's first
     int itemsUp = 0;                            // grid pixels the first row is moved up
+    int itemRows = 0;                           // ... of how many rows in all, and how far down it is, in rows
+    qreal itemsAt = 0;
     QString heading;                            // Items, Marks
     // Jump
     struct Box { QString target, name, count, found; int wall = 0; bool now = false, focus = false, empty = false; std::vector<QRgb> dots; };   // dots: a space each, 0 = empty
@@ -103,12 +106,14 @@ struct View
     int tierFocus = -1;
 };
 
-// The list of items: rows in sight, a row's height in grid pixels
-constexpr int ItemRows = 4, ItemStep = 32 * 4;
+constexpr int ItemRows = 4;     // the list of items: rows in sight
+constexpr int LowRows = 932;    // a phone's fewest rows for this page (UiRoom's low)
 
 void Paint(UiPage& page, const RomArt& art, const View& v, const UiPrompts& tips);
-QRect Window();
-QRect ItemsAt();   // the list of items, which a finger moves
+void PaintSign(UiPage& page, const View& v, UiScroll& sign, qint64 nowMs, bool keep);   // the list of items': after Paint
+QRectF Window(UiPage& page);           // window units
+QRectF ItemsAt(UiPage& page);          // the list of items, which a finger moves
+int ItemStep(const UiPage& page);      // a row's height in it, grid pixels
 }
 
 #endif

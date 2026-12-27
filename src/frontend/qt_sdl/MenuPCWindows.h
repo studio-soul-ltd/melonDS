@@ -33,6 +33,7 @@
 #include "MenuPCGrid.h"
 #include "MenuPCWindow.h"
 #include "MenuScroll.h"
+#include "UiScroll.h"
 
 namespace PcPage
 {
@@ -95,7 +96,7 @@ class ItemWindow : public PcWindow
 public:
     // `bag`: the Bag's items a Pokemon can hold (item, count), as the page read them
     ItemWindow(PcView& view, const std::vector<std::pair<int, int>>& bag) : PcWindow(view), bag(bag) {}
-    void open() { scroll.reset(); }
+    void open() { scroll.reset(); more.opened(); }
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
     void look(PcLook::View& v, const LookAt& at) override;
@@ -104,10 +105,13 @@ public:
     void placed(const QRectF& list) { listRect = list; }   // where the new look drew the list
     // the Give list's scroll (the control port's "scroller")
     const MenuScroll& scrolled() const { return scroll; }
+    UiScroll& sign() { return more; }
+    const UiScroll& sign() const { return more; }
 
 private:
     const std::vector<std::pair<int, int>>& bag;
     MenuScroll scroll;   // the Give list (rows; MenuScroll.h)
+    UiScroll more;       // its sign, in the new look on a phone
     QRectF listRect;
     int cols = 6;        // the items in a row as painted last (5 on a phone; the new look: 2)
 };
