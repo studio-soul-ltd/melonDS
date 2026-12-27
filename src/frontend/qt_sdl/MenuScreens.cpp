@@ -1027,6 +1027,7 @@ void MenuScreens::answer(u16 cmd, u32 a0, u32 a1, u32 a2)
         closeLocal();
         return;
     }
+    if (!screen || !screen->keepWhileWaiting()) dropTouch();   // (its page goes; the PC's stays up, and a Pokemon dragged there stays in hand)
     pending.on = true;
     pending.cmd = cmd;
     pending.args[0] = a0;
