@@ -141,7 +141,9 @@ void answers()
     for (const char* status : {"500 Internal Server Error", "302 Found", "429 Too Many Requests"})
     {
         w.service.says(status, "", "Location: /elsewhere\r\n");
+        const int before = w.service.requests;
         check(w.askAgain(feed) && feed.forGame() == OneLine, "an answer that says nothing about the lines keeps them");
+        check(w.service.requests == before + 1, "one request: a redirect isn't followed");
     }
     for (const QByteArray& body : {QByteArray("<html>Sign in to this network</html>"), QByteArray(R"({"format": 2})"), QByteArray(70'000, ' ') + OneLine})
     {
@@ -151,7 +153,9 @@ void answers()
 
     w.service.says("304 Not Modified");
     w.askAgain(feed);
-    w.now += BoardsFeed::KeptFor;
+    w.now -= 300;
+    check(feed.forGame() == OneLine, "a clock put back a little changes nothing");
+    w.now += 300 + BoardsFeed::KeptFor;
     check(feed.forGame() == OneLine, "three days after it was confirmed: still");
     w.now += 1;
     check(feed.forGame().isEmpty(), "and then no longer");

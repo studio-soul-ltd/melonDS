@@ -73,7 +73,8 @@ QByteArray BoardsFeed::forGame()
     if (!setup.on()) return {};
     std::lock_guard<std::mutex> guard(lock);
     const qint64 age = setup.now() - last.confirmed;
-    return age >= 0 && age <= KeptFor ? last.feed : QByteArray();
+    // (a clock put back a little since: not older than the answer; put back further, it is asked for again)
+    return age >= -AskEvery && age <= KeptFor ? last.feed : QByteArray();
 }
 
 void BoardsFeed::look()

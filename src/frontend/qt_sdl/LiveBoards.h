@@ -7,7 +7,7 @@
     live lines has none, and then nothing here does anything). The engine library reads the feed, checks every line
     and turns it into the game's letters (duo_boards_lines), with the font of the ROM that runs.
 
-    One per game (AppShell::liveBoards). It writes only what differs, so a map loaded anew (the module comes back
+    One per game (AppShell::liveBoards). It writes only what differs, so a reset (the module comes back
     empty), a save state or another game needs no forgetting.
 
     Threads: step() on the emulator thread; state() with the shell's lock held (the shell steps it under that lock).

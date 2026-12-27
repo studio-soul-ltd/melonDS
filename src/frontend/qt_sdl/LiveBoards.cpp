@@ -37,6 +37,7 @@ LiveBoards::Lines LiveBoards::onNow(melonDS::NDS* nds, u32 box, const QString& r
     if (feed.isEmpty()) return {};
     if (!font || fontFrom != romFile)
     {
+        // (reads all of the ROM's screen art, some milliseconds once: the library opens no font alone)
         font.reset(duo_screen_art_open(romFile.toUtf8().constData()));
         fontFrom = romFile;
     }
@@ -54,9 +55,12 @@ LiveBoards::Lines LiveBoards::onNow(melonDS::NDS* nds, u32 box, const QString& r
 
 void LiveBoards::step(melonDS::NDS* nds, const QString& romFile)
 {
+    const BoardsFeed* service = BoardsFeed::Shared();
+    if (!service || !service->possible()) return;   // (no service: no search for the mailbox)
     const auto live = [&](u32 a) {
         return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
-               Rd32(nds, a + Mb::OffVersion) >= Mb::Version && Rd32(nds, a + Mb::OffSelf) == a;
+               Rd32(nds, a + Mb::OffVersion) >= Mb::Version && Rd32(nds, a + Mb::OffSelf) == a &&
+               Rd32(nds, a + Mb::OffSelfEnd) == a;   // (both ends: a reset may give the middle to somebody else)
     };
     // (slow: a game without live lines has no such mailbox. A copy that holds the lines already may be one a map
     // left behind, so the watch keeps looking for one that doesn't)
