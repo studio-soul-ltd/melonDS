@@ -36,7 +36,8 @@ public:
     struct Place { int position = 0, mon = 0; bool ours = false; };
     // A sprite on the screen. white: 0-16, how far it is on its way to white (the ball's light).
     struct Sprite { int position = 0, white = 0; };
-    struct Act { int mon = 0, affix = 0; bool ours = false; };
+    // changed: how many Pokemon it changed (0: the battle names none)
+    struct Act { int mon = 0, affix = 0; bool ours = false; int changed = 0; };
     struct Frame
     {
         double now = 0;             // seconds, the overlay clock's
@@ -53,7 +54,7 @@ public:
     // What the Pokemon whose sprite is at this place shows now.
     AffixGlow::Moment at(int position) const;
 
-    struct Banner { int affix = 0; bool ours = false, first = false; QString who; double since = 0; };
+    struct Banner { int affix = 0; bool ours = false, first = false; QString who, says; double since = 0; };
     std::optional<Banner> banner(double now) const;
     static constexpr double BannerTime = 1.7;
     static constexpr double CryAt = 0.25;           // when the legendary cries
@@ -62,7 +63,7 @@ public:
     int takeCry();              // the legendary affix whose cry is due now (0: none), once
     int takeEntrance();         // the tier whose entrance has just begun (0: none), once
     // For tests: `places` (who shows what now), `banner` (if one is up), and since the battle began every
-    // one of `entrances` {position, mon, ours, tier} and `banners` {affix, mon, ours, first}.
+    // one of `entrances` {position, mon, ours, tier} and `banners` {affix, mon, ours, first, says}.
     QJsonObject state() const;
 
 private:
@@ -87,7 +88,7 @@ private:
     std::map<int, Known> known;                 // by the Pokemon's ID
     std::map<int, Place> standing;              // by position
     std::set<std::pair<bool, int>> seen;        // (ours, affix): its cut-in was shown
-    struct Waiting { Act act; double at = 0; };
+    struct Waiting { Act act; double at = 0; int there = 0; };     // there: the Pokemon facing it then
     std::deque<Waiting> queue;
     std::optional<Banner> up;
     double upAt = 0;

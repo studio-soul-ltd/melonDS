@@ -2,6 +2,7 @@
     Duotone: which affix effect shows on which Pokemon now (GPL-3.0, same as melonDS). AffixStage.h.
 */
 #include "AffixStage.h"
+#include "AffixLooks.h"
 
 #include <algorithm>
 
@@ -22,7 +23,8 @@ void AffixStage::frame(const Frame& f)
     }
     last = f;
     arrive(f);
-    for (const Act& a : f.acts) queue.push_back({a, f.now});
+    for (const Act& a : f.acts)
+        queue.push_back({a, f.now, int(std::count_if(f.places.begin(), f.places.end(), [&](const Place& p) { return p.ours != a.ours; }))});
     if (up && f.now - upAt >= BannerTime) up.reset();
     nextBanner();
 }
@@ -82,10 +84,12 @@ void AffixStage::nextBanner()
         seen.insert({next.act.ours, next.act.affix});
         if (!last.on) continue;
         const auto mon = last.mons.find(next.act.mon);
-        up = Banner{next.act.affix, next.act.ours, first, mon == last.mons.end() ? QString() : mon->second.name, 0};
+        const AffixLook* look = AffixLook::Of(next.act.affix);
+        up = Banner{next.act.affix, next.act.ours, first, mon == last.mons.end() ? QString() : mon->second.name,
+                    look ? QString(look->says(next.act.changed, next.there)) : QString(), 0};
         upAt = last.now;
         if (first) cry = next.act.affix;
-        banners.append(QJsonObject{{"affix", up->affix}, {"mon", next.act.mon}, {"ours", up->ours}, {"first", first}});
+        banners.append(QJsonObject{{"affix", up->affix}, {"mon", next.act.mon}, {"ours", up->ours}, {"first", first}, {"says", up->says}});
     }
 }
 

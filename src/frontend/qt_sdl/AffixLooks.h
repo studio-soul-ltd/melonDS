@@ -14,7 +14,12 @@ struct AffixLook
     int species;                    // the legendary
     melonDS::u32 deep, main, light; // 0xRRGGBB
     int faceX, faceY;               // the middle of its face, from the top left of its first front picture's pixels
-    const char* does;               // what the cut-in says happens
+    const char* does;               // what the cut-in says happens; null: `counts` says it
+    // ... to one Pokemon of one, to one of several, to two of two, to two of three, to three
+    struct Counts { const char *one, *oneOf, *both, *two, *all; };
+    const Counts* counts = nullptr;
+    // What it says when it changed so many Pokemon with `there` of the other side on the field.
+    const char* says(int changed, int there) const;
     // Null: this affix has no look (it isn't a legendary's).
     static const AffixLook* Of(int affix);
 };

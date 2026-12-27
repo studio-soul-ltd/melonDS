@@ -191,7 +191,7 @@ void AffixBanner::paintCutIn(QPainter& p, const AffixStage::Banner& b, const Aff
     const auto affix = AffixScreens::affixOf(b.affix);
     Words(p, b.who, x, BandAt - 86, 32, Duo::Text, Qt::AlignHCenter);
     Words(p, affix ? affix->name : QString(), x, BandAt - 22, 58, light, Qt::AlignHCenter);
-    Words(p, look.does, x, BandAt + 56, 42, Duo::Text, Qt::AlignHCenter);
+    Words(p, b.says, x, BandAt + 56, 42, Duo::Text, Qt::AlignHCenter);
 }
 
 // From the edge it comes from at x 0, its top at y 0. Ours points right, a foe's left.

@@ -775,6 +775,7 @@ void BattlePanel::playEntrance(NDS* nds, int tier)
     if (!sound || !inst) return;
     const bool ok = inst->ironMusic.playSe(nds, sound, 0.9f);
     IronDebug::Event(inst->getInstanceID(), "fx", "entrance sound %s: %s", sound, ok ? "playing" : "not found");
+    fprintf(stderr, "Duotone fx: entrance sound %s: %s\n", sound, ok ? "playing" : "not found");   // (affix_fx.py reads it)
 }
 
 // The affixes' effects (AffixStage.h; docs/BATTLE_ENGINE.md "Affix effects"): who stands where, what
@@ -801,7 +802,7 @@ void BattlePanel::readStage(NDS* nds, const State& s)
     for (const IronEngine::AffixAct& act : acts)
     {
         const auto stand = std::find_if(f.places.begin(), f.places.end(), [&](const auto& p) { return p.mon == act.pokemon; });
-        f.acts.push_back({act.pokemon, act.affix, stand == f.places.end() ? act.pokemon / SideIds == (ram.mbMyClient & 1) : stand->ours});
+        f.acts.push_back({act.pokemon, act.affix, stand == f.places.end() ? act.pokemon / SideIds == (ram.mbMyClient & 1) : stand->ours, act.changed});
     }
     for (const BattleSprites::Sprite& sprite : BattleSprites::Read(nds))
         f.sprites.push_back({sprite.position, (sprite.fadeTo & 0x7FFF) == 0x7FFF ? sprite.fade : 0});

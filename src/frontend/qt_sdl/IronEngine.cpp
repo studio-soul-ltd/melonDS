@@ -633,7 +633,7 @@ std::vector<AffixAct> TakeAffixActs(melonDS::NDS* nds)
     std::vector<AffixAct> out;
     std::lock_guard<std::mutex> lock(g->lock);
     const size_t n = duo_link_take_affix_acts(g->link, got, std::size(got));
-    for (size_t i = 0; i < n; i++) out.push_back({got[i].pokemon, got[i].affix});
+    for (size_t i = 0; i < n; i++) out.push_back({got[i].pokemon, got[i].affix, got[i].changed});
     return out;
 }
 

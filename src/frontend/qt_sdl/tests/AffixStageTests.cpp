@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "AffixStage.h"
+#include "AffixLooks.h"
 
 namespace
 {
@@ -52,6 +53,27 @@ struct Battle
     void act(int mon, int affix, bool ours) { f.acts.push_back({mon, affix, ours}); step(); }
     std::optional<AffixStage::Banner> banner() const { return stage.banner(f.now); }
 };
+
+// Dialga says how many foes it slowed, of those that are there.
+void Counted()
+{
+    auto says = [](int changed, std::vector<AffixStage::Place> foes) {
+        Battle b;
+        b.f.places = {{2, 0, true}};
+        b.f.places.insert(b.f.places.end(), foes.begin(), foes.end());
+        b.f.acts.push_back({0, Dialga, true, changed});
+        b.step();
+        return b.banner() ? b.banner()->says : QString("no banner");
+    };
+    const AffixStage::Place one{5, 6, false}, two{3, 7, false}, three{7, 8, false};
+    Check(says(1, {one}) == "The foe slows down!", "one foe there");
+    Check(says(1, {one, two}) == "A foe slows down!", "one of two");
+    Check(says(2, {one, two}) == "Both foes slow down!", "two of two");
+    Check(says(2, {one, two, three}) == "Two foes slow down!", "two of three");
+    Check(says(3, {one, two, three}) == "All foes slow down!", "all three");
+    Check(says(0, {one, two}).isEmpty(), "none changed: no words");
+    Check(QString(AffixLook::Of(Hooh)->says(1, 3)) == "Its partner is healed!" && QString(AffixLook::Of(Hooh)->says(2, 3)) == "Its partners are healed!", "Ho-Oh's partners");
+}
 
 void Entrances()
 {
@@ -170,6 +192,7 @@ void Off()
 
 int main()
 {
+    Counted();
     Entrances();
     Wild();
     Banners();

@@ -103,7 +103,7 @@ std::string PanelJson(melonDS::NDS* nds);
 std::vector<unsigned char> TakeAbilityPopups(melonDS::NDS* nds);
 // The legendaries' affixes that acted on the screen since the last call, in order (duo_link_take_affix_acts):
 // a Pokemon's ID in the battle, the affix's id
-struct AffixAct { int pokemon = 0, affix = 0; };
+struct AffixAct { int pokemon = 0, affix = 0, changed = 0; };
 std::vector<AffixAct> TakeAffixActs(melonDS::NDS* nds);
 // Engine 11 (docs/BATTLE_ENGINE.md): every engine battle's record (setup + seed, every choice, the
 // engine's log, the host's notes, the game's view each turn); the last 3 finished and the running
