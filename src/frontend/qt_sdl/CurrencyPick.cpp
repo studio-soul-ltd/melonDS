@@ -214,7 +214,7 @@ void CurrencyPick::used(int slot) { result.after = mon(slot); }
 QJsonObject CurrencyPick::monJson(int slot) const
 {
     QJsonObject o{{"affixed", mon(slot).json()}, {"says", says(slot)}};
-    if (slot == target.slot) o["card"] = QJsonObject{{"whole", target.whole}, {"window", QJsonArray{target.window.width(), target.window.height()}}};
+    if (slot == target.slot) o["card"] = QJsonObject{{"words", target.words}, {"affixes", target.affixes}, {"window", QJsonArray{target.window.width(), target.window.height()}}};
     return o;
 }
 
@@ -261,7 +261,7 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     const qreal wordsH = std::max(c.u(50), QFontMetricsF(p.font()).boundingRect(QRectF(0, 0, w, r.height()), wrapped, words).height());
     Text(p, QRectF(r.left() + pad, r.top() + c.u(40), w, wordsH), wrapped, words, able(slot) ? t.text : MenuStyle::Danger);
     // its affixes now, in two columns of four; one after the other where a name or a row has no room for that
-    // (a phone's text has a smallest size)
+    // (a phone's text has a smallest size: "..." after the last that fits, all of them are in the held affixes)
     Font(p, c, 10);
     const QFontMetricsF fm(p.font());
     QStringList names;
@@ -272,7 +272,7 @@ void CurrencyPick::paintTarget(const Paint& on, const QRectF& r, int slot, const
     const bool columns = names.size() <= 8 && row >= fm.height() && std::all_of(names.begin(), names.end(), [&](const QString& name) { return fm.horizontalAdvance(name) <= column; });
     const QString joined = names.join(" · ");
     const qreal needs = columns ? row * down : names.isEmpty() ? 0 : fm.boundingRect(QRectF(0, 0, w, r.height()), wrapped, joined).height();
-    target = {slot, needs <= left, c.screen.size().toSize()};
+    target = {slot, r.top() + c.u(40) + wordsH <= r.bottom(), needs <= left, c.screen.size().toSize()};
     if (!columns)
     {
         if (left > 0) Text(p, QRectF(r.left() + pad, top, w, left), wrapped, joined, t.textDim);
