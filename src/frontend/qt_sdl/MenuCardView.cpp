@@ -93,10 +93,10 @@ CardView MenuCard::viewNow()
         v.cap = CapText(capNow());
         v.money = "₽" + Number(data.money);
         v.time = Clock(data.hours, data.minutes);
-        v.greeting = QStringList{"I am TRAINER!", "I’m pleased to meet you."};
+        v.greeting = picks(LineCap) ? QStringList{capMeans()} : QStringList{"I am TRAINER!", "I’m pleased to meet you."};
         v.player = art[data.rosa ? 1 : 0];
         v.changes = data.changes;
-        v.picked = data.changes && padShown ? line : -1;
+        v.picked = padShown && (data.changes || line == LineCap) ? line : -1;
         break;
     case ViewBack:
         v.facts = facts();
@@ -138,7 +138,7 @@ CardView MenuCard::viewNow()
 std::vector<UiPrompt> MenuCard::prompts() const
 {
     using namespace UiButton;
-    if (view == ViewFront && data.changes) return {{{A}, "CHANGE"}, {{L, R}, "FLIP"}, {{X}, "BADGES"}, {{B}, "BACK"}};
+    if (view == ViewFront && data.changes && !picks(LineCap)) return {{{A}, "CHANGE"}, {{L, R}, "FLIP"}, {{X}, "BADGES"}, {{B}, "BACK"}};
     if (view == ViewFront) return {{{L, R}, "FLIP"}, {{X}, "BADGES"}, {{B}, "BACK"}};
     if (view == ViewBadges) return {{{Left, Right}, "BADGES"}, {{X}, "CARD"}, {{B}, "BACK"}};
     if (view == ViewSign)
@@ -195,10 +195,11 @@ void MenuCard::padLook(MenuHost& h, const MenuPad& p)
     if (p.l || p.r) { flip(); return; }
     if (view == ViewFront)
     {
-        if (!data.changes || !(p.dy || p.a)) return;
-        if (p.dy && padShown) line = p.dy > 0 ? LineNature : LineKind;   // (the first press shows where it stands)
+        if (!p.dy && !(p.a && data.changes)) return;
+        // (the first press shows where it stands)
+        line = std::clamp(line + (padShown ? p.dy : 0), int(data.changes ? LineKind : LineCap), int(LineCap));
         padShown = true;
-        if (p.a) change(h, line);
+        if (p.a && line != LineCap) change(h, line);
         return;
     }
     if (p.y) press(h, "sign");
@@ -240,6 +241,7 @@ void MenuCard::tap(MenuHost& h, const QString& name)
     else if (what == "away") { if (view != ViewSign) leave(h); }   // (a stroke that slips off the page must not lose the signature)
     else if (what == "face" || what == "flip") flip();
     else if (what == "kind" || what == "nature") { padShown = false; change(h, what == "kind" ? LineKind : LineNature); }
+    else if (what == "cap") { padShown = !picks(LineCap); line = LineCap; }
     else if (what == "card") view = ViewFront;
     else if (what.startsWith("badge.")) badgeSel = std::clamp(what.mid(6).toInt(), 0, 7);
     else if (what != "window" && what != "pad") press(h, what);

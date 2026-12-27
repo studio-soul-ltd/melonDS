@@ -284,7 +284,7 @@ QJsonObject MenuCard::state() const
         recs.append(QJsonObject{{"label", Records[i].label}, {"value", qint64(data.records[i])}});
     QJsonArray buttons;
     for (const auto& b : lastHits.buttons) buttons.append(QJsonObject{{"key", b.first}, {"rect", RectJson(b.second)}});
-    for (const char* key : {"flip", "badges", "card", "sign", "play", "pen", "eraser", "undo", "clear", "save", "back", "kind", "nature"})   // (the new look's)
+    for (const char* key : {"flip", "badges", "card", "sign", "play", "pen", "eraser", "undo", "clear", "save", "back", "kind", "nature", "cap"})   // (the new look's)
         if (const QRectF r = targets.rect(QString("card.") + key); look && !r.isEmpty()) buttons.append(QJsonObject{{"key", key}, {"rect", RectJson(r)}});
     QJsonArray badges;
     for (int i = 0; i < 8; i++)
@@ -482,6 +482,13 @@ QString MenuCard::capLine() const
     if (data.capOff) return "This adventure has no level cap.";
     if (capNow() >= 100) return "No level cap any more: you beat the Champion.";
     return "Your Pokémon can't grow past the level cap until you earn the next badge.";
+}
+
+QString MenuCard::capMeans() const
+{
+    if (data.capOff) return "This adventure has no level cap.";
+    if (capNow() >= 100) return "No level cap any more: you beat the Champion.";
+    return "No Pokémon grows past this level until the next badge.";
 }
 }  // namespace CardScreen
 

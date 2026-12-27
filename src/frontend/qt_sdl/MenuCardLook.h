@@ -30,8 +30,8 @@ struct CardView
     // the front
     QString name, kind, nature, dex, badges, cap, money, time;
     bool changes = false;                 // the kind and the nature can be changed: they are marked gold
-    int picked = -1;                      // ... the one the D-pad stands on: 0 the kind, 1 the nature
-    QStringList greeting;
+    int picked = -1;                      // the row the D-pad stands on: 0 the kind, 1 the nature, 2 the level cap
+    QStringList greeting;                 // or what the picked row means
     QImage player;
 
     // the back: its rows, the first one shown (between two while the list moves), the signature

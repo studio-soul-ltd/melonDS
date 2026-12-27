@@ -30,7 +30,7 @@ constexpr int LettersIn = 10;                                             // a l
 struct Front
 {
     int first, step, greeting, greetingHigh, boxTop, boxEnd;
-    static constexpr int Rows = 8, BoxLeft = 300, BoxRight = 440, Right = 284;
+    static constexpr int Rows = 8, Picked[] = {1, 2, 5}, BoxLeft = 300, BoxRight = 440, Right = 284;
 };
 int CardTop(const Places& at) { return at.low ? 2 : 3; }
 int CardHigh(const Places& at) { return at.bar - 2 * CardTop(at); }
@@ -169,7 +169,7 @@ void DrawFront(const Sheet& s, const RomArt& art, const CardView& v)
         const int top = row(k) + (gold ? 0 : 3), high = gold ? f.step - 3 : 8;
         s.fill(16, top, 3, high, gold ? MarkEdge : card.mark);
         s.fill(16, top + 1, 3, high - 2, gold ? Mark : card.mark);
-        if (gold && v.picked == k - 1) s.frame(19, row(k) - 1, 273, f.step - 1, Mark);
+        if (v.picked >= 0 && k == Front::Picked[v.picked]) s.frame(19, row(k) - 1, 273, f.step - 1, Mark);
     }
     s.fill(16, f.greeting + 4, 3, f.greetingHigh - 8, card.mark);
 
@@ -231,7 +231,8 @@ void DrawPaper(const Sheet& s, const CardView& v, QRect r, int scale)
 }
 
 // ---- the badges ----------------------------------------------------------------------------------------
-// The game's case on its rows: all of them, or on a low page without the empty ones, the faces' ends behind the badges
+// The game's case on its rows: all of them, or on a low page without the empty ones, the pictures less high and
+// their ends behind the badges: the leader's box needs three lines of letters
 struct CaseRows
 {
     struct Strip { int from, high, at; };
@@ -239,7 +240,7 @@ struct CaseRows
     int end, bandFrom;   // where the case ends; the gold band over it begins at this row of the game's
     explicit CaseRows(bool low)
     {
-        constexpr int All[][2] = {{7, 163}}, Fewer[][2] = {{12, 82}, {88, 92}, {95, 158}, {161, 163}};
+        constexpr int All[][2] = {{7, 163}}, Fewer[][2] = {{12, 73}, {79, 82}, {88, 92}, {95, 158}, {161, 163}};
         bandFrom = low ? 2 : 0;
         end = 7 - bandFrom;
         const auto add = [&](const int (&r)[2]) { strips.push_back({r[0], r[1] - r[0], end}); end += r[1] - r[0]; };
@@ -282,10 +283,10 @@ void DrawCase(const Sheet& s, const RomArt& art, const CardView& v)
             if (box.valid(from)) shown.setPixel(x, y, box.pixel(from));
         }
     s.picture(0, top, shown);
-    s.words(9, top + 8 - (s.at.low ? 1 : 0), v.gym, InBox, 200);
-    s.right(246, top + 8 - (s.at.low ? 1 : 0), v.leader, InBox, 180);
-    if (s.at.low) s.ui.text(s.rect(9, top + 21, 237, 8), v.motto.join(' '), InBox, UiType::Note);
-    else for (int k = 0; k < int(v.motto.size()); k++) s.words(9, top + 24 + 14 * k, v.motto[k], InBox, 250);
+    const int first = top + (s.at.low ? 7 : 8), motto = first + (s.at.low ? 13 : 16), step = s.at.low ? 13 : 14;
+    s.words(9, first, v.gym, InBox, 200);
+    s.right(246, first, v.leader, InBox, 180);
+    for (int k = 0; k < int(v.motto.size()); k++) s.words(9, motto + step * k, v.motto[k], InBox, 250);
 }
 
 void DrawBadge(const Sheet& s, const RomArt& art, const CardView& v)
@@ -462,6 +463,7 @@ void CardLook::Paint(UiPage& page, const RomArt& art, const CardView& v, const U
             page.touch("card.kind", rect(16, f.first + f.step - 1 - half, 276, f.step + half));
             page.touch("card.nature", rect(16, f.first + 2 * f.step - 1, 276, f.step + half));
         }
+        page.touch("card.cap", rect(16, f.first + Front::Picked[2] * f.step - 1 - half, 276, f.step + 2 * half));
     }
     else if (v.side == Side::Back)
     {

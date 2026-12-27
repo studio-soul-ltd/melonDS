@@ -101,6 +101,14 @@ CardView readOnly()
     return v;
 }
 
+CardView cap()
+{
+    CardView v = front();
+    v.picked = 2;
+    v.greeting = QStringList{"No Pokémon grows past this level until the next badge."};
+    return v;
+}
+
 CardView back()
 {
     CardView v = front();
@@ -152,7 +160,7 @@ CardView sign()
 
 const std::map<std::string, CardView>& all()
 {
-    static const std::map<std::string, CardView> v = {{"front", front()}, {"rosa", front(true)}, {"readonly", readOnly()}, {"back", back()}, {"badges", badges()}, {"notyet", notYet()}, {"sign", sign()}};
+    static const std::map<std::string, CardView> v = {{"front", front()}, {"rosa", front(true)}, {"readonly", readOnly()}, {"cap", cap()}, {"back", back()}, {"badges", badges()}, {"notyet", notYet()}, {"sign", sign()}};
     return v;
 }
 
@@ -160,7 +168,7 @@ std::vector<QString> names(const CardView& v)
 {
     std::vector<QString> n = {"card.close", "card.back"};
     const auto add = [&](const std::vector<QString>& more) { n.insert(n.end(), more.begin(), more.end()); };
-    if (v.side == Side::Front) add({"card.badges", "card.flip"});
+    if (v.side == Side::Front) add({"card.badges", "card.flip", "card.cap"});
     if (v.side == Side::Front && v.changes) add({"card.kind", "card.nature"});
     if (v.side == Side::Back) add({"card.play", "card.sign", "card.flip"});
     if (v.side == Side::Badges) add({"card.card"});
@@ -200,7 +208,7 @@ void reached(const CardView& v, const UiTargets& targets, const QRectF& room, co
         const QRectF r = targets.rect(name);
         check(!r.isEmpty() && room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(r) && targets.at(r.center()) == name, where + name.toStdString());
     }
-    for (const char* name : {"card.kind", "card.nature", "card.badges", "card.flip", "card.play", "card.sign", "card.card", "card.badge.0", "card.pen", "card.eraser", "card.undo", "card.clear", "card.save", "card.pad"})
+    for (const char* name : {"card.kind", "card.nature", "card.cap", "card.badges", "card.flip", "card.play", "card.sign", "card.card", "card.badge.0", "card.pen", "card.eraser", "card.undo", "card.clear", "card.save", "card.pad"})
         check(wanted.count(name) || targets.rect(name).isEmpty(), where + "no " + name);
 }
 
@@ -286,7 +294,7 @@ void facts()
                      {"the Pokedex", [](CardView& v) { v.dex = "16"; }, true}, {"the badges", [](CardView& v) { v.badges = "4 / 8"; }, true}, {"the cap", [](CardView& v) { v.cap = "None"; }, true},
                      {"the money", [](CardView& v) { v.money = "₽10,445"; }, true}, {"the time", [](CardView& v) { v.time = "4:13"; }, true}, {"the greeting", [](CardView& v) { v.greeting[1] = "Hello."; }, true},
                      {"who plays", [](CardView& v) { v.player = front(true).player; }}, {"that it can be changed", [](CardView& v) { v.changes = false; }}, {"the kind picked", [](CardView& v) { v.picked = 0; }},
-                     {"the nature picked", [](CardView& v) { v.picked = 1; }}, {"the rank", [](CardView& v) { v.rank = 1; }, true}, said}, "the front: ");
+                     {"the nature picked", [](CardView& v) { v.picked = 1; }}, {"the level cap picked", [](CardView& v) { v.picked = 2; }}, {"the rank", [](CardView& v) { v.rank = 1; }, true}, said}, "the front: ");
     differ(back(), {{"a row's name", [](CardView& v) { v.facts[2].first = "STARTED"; }, true}, {"a row's value", [](CardView& v) { v.facts[2].second = "12/4/2026"; }, true}, {"where the list stands", [](CardView& v) { v.at = 3; }, true},
                     {"the list on its way", [](CardView& v) { v.at = 0.5; }, true}, {"the signature", [](CardView& v) { v.signature = QImage(); }}, {"a part of the signature", [](CardView& v) { v.columns = 60; }}, {"the rank", [](CardView& v) { v.rank = 1; }, true}, said}, "the back: ");
     differ(badges(), {{"the badge picked", [](CardView& v) { v.badge = 2; }}, {"a badge more", [](CardView& v) { v.earned = 15; }, true}, {"the Gym", [](CardView& v) { v.gym = "Castelia City Gym Leader"; }, true}, {"the leader", [](CardView& v) { v.leader = "Burgh"; }, true},

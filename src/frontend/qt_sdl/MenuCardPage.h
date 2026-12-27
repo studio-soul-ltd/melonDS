@@ -151,7 +151,7 @@ private:
 
     // ---- the new look (MenuCardView.cpp) -----------------------------------------------------------
     // What is tapped, by name: "card.flip", "card.face" (the card: it flips too), "card.badges", "card.sign", "card.play",
-    // "card.kind", "card.nature" (the next one), "card.card" (from the badges to the card), "card.badge.<i>", "card.pad" (drawn on), "card.pen", "card.eraser",
+    // "card.kind", "card.nature" (the next one), "card.cap" (what it means), "card.card" (from the badges to the card), "card.badge.<i>", "card.pad" (drawn on), "card.pen", "card.eraser",
     // "card.undo", "card.clear", "card.save", "card.back" (a step back, as B), "card.close", "card.away" (beside the page)
     void readForLook(const u8* rom, u32 length);
     QString textLine(int line, const char* without) const;
@@ -160,7 +160,8 @@ private:
     std::vector<UiPrompt> prompts() const;
     void padLook(MenuHost& h, const MenuPad& p);
     void walkButtons(int by);
-    enum Line { LineKind = 0, LineNature };   // CmdCardChange's first number too
+    enum Line { LineKind = 0, LineNature, LineCap };   // the first two: CmdCardChange's first number too
+    bool picks(Line which) const { return padShown && line == which; }
     void change(MenuHost& h, int which);
     void leave(MenuHost& h);
     QString tappedInLook(QPointF from, QPointF to);
@@ -182,6 +183,7 @@ private:
     // The cap badge i (0-7) brings: none (100) when the save has no cap at all.
     int badgeCap(int i) const { return data.capOff ? 100 : capWith(i + 1); }
     QString capLine() const;
+    QString capMeans() const;   // the new look's: in one line
     // A cap as the card writes it: 100 or more = none; 0 = unknown (no L line).
     static QString CapText(int cap) { return cap >= 100 ? QString("None") : cap > 0 ? QString::number(cap) : QString("?"); }
 
