@@ -48,13 +48,17 @@ void DrawCarried(UiPainter& ui, const QRect& plate)
 void DrawScroll(UiPainter& ui, const BagView& v)
 {
     constexpr int Fine = 100;   // (a list on its way stands between two rows)
-    ui.scrollBar(Bar, qRound((v.top + v.pushed) * Fine), Rows * Fine, std::max(v.all, Rows) * Fine);
+    const bool filters = !v.filters.row.empty();
+    const int rows = FilterLook::RowsOf(filters);
+    ui.scrollBar(FilterLook::BarAt(filters), qRound((v.top + v.pushed) * Fine), rows * Fine, std::max(v.all, rows) * Fine);
 }
 }
 
 void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const BagView& v, const UiPrompts& tips)
 {
     page.back(UiColours::Shade);
+    const bool filters = !v.filters.row.empty(), types = !v.filters.types.empty();
+    auto place = [&](size_t i) { return FilterLook::RowAt(filters, int(i)); };
     auto drawTips = [&] {
         if (!tips.empty()) page.piece(Tips, PictureKey("bag.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips); });
     };
@@ -65,11 +69,13 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
         PictureKey whole("bag.asks");
         AddPage(whole, v);
         AddBox(whole, v);
-        whole << v.top << v.all;
+        whole << v.top << v.all << types;
         for (const BagRow& row : v.rows) row.add(whole);
+        v.filters.add(whole);
         page.piece(Window, whole, [&](UiPainter& ui) {
             DrawPage(ui, art, rosa, v);
-            for (size_t i = 0; i < v.rows.size() && i < size_t(Rows * Columns); i++) Row(ui, RowAt(int(i)), v.rows[i], false);
+            FilterLook::DrawRow(ui, v.filters);
+            for (size_t i = 0; !types && i < v.rows.size() && i < size_t(FilterLook::RowsOf(filters) * Columns); i++) Row(ui, place(i), v.rows[i], false);
             DrawScroll(ui, v);
             DrawBox(ui, rosa, v);
             Dim(ui);
@@ -79,8 +85,9 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
             PictureKey one("bag.row");
             const BagRow& row = v.rows[v.picked];
             row.add(one);
-            page.piece(RowAt(v.picked), one << true, [&](UiPainter& ui) { Row(ui, RowAt(v.picked), row, true); });
+            page.piece(place(v.picked), one << true, [&](UiPainter& ui) { Row(ui, place(v.picked), row, true); });
         }
+        if (types) FilterLook::PaintTypes(page, v.filters);
         drawTips();
         Ask(page, art, v.ask);
         return;
@@ -95,15 +102,16 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
     for (const BagView::Side& s : v.pockets) page.touch("bag.pocket." + s.key, PocketAt(s.pocket));
     page.touch("bag.prev", PlateLeft);
     page.touch("bag.next", PlateRight);
+    FilterLook::Paint(page, v.filters);
 
     // the rows, each a piece of its own that the list moves: cut off at its ends while it is on its way
     const QPointF up(0, -v.pushed * RowStep);
     p.save();
-    if (v.pushed > 0) p.setClipRect(page.toWindow(List), Qt::IntersectClip);
-    const QRectF seen = page.toWindow(List);
+    if (v.pushed > 0) p.setClipRect(page.toWindow(FilterLook::ListAt(filters)), Qt::IntersectClip);
+    const QRectF seen = page.toWindow(FilterLook::ListAt(filters));
     for (size_t i = 0; i < v.rows.size(); i++)
     {
-        const QRect r = RowAt(int(i));
+        const QRect r = place(i);
         const bool picked = int(i) == v.picked;
         PictureKey one("bag.row");
         v.rows[i].add(one);
@@ -114,10 +122,10 @@ void BagLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, con
     p.restore();
     if (v.moving && v.picked >= 0)
     {
-        const QRect r = RowAt(v.picked);
+        const QRect r = place(v.picked);
         page.piece(QRect(r.x() + 272, r.y() - 18, 40, 116), PictureKey("bag.carried"), [&](UiPainter& ui) { DrawCarried(ui, r); }, UiPage::Middle, up);
     }
-    page.piece(Bar.adjusted(-4, 0, 4, 0), PictureKey("bag.scroll") << v.top << v.pushed << v.all, [&](UiPainter& ui) { DrawScroll(ui, v); });
+    page.piece(FilterLook::BarAt(filters).adjusted(-4, 0, 4, 0), PictureKey("bag.scroll") << v.top << v.pushed << v.all << filters, [&](UiPainter& ui) { DrawScroll(ui, v); });
     page.piece(Box, box, [&](UiPainter& ui) { DrawBox(ui, rosa, v); });
     page.piece(Message | Close | Back | Message.adjusted(0, 0, 0, 4), PictureKey("bag.foot") << v.said << v.names << v.moving, [&](UiPainter& ui) { DrawFoot(ui, v); });
     page.touch("bag.close", Close);

@@ -14,6 +14,7 @@
 #include "GameBag.h"
 #include "GameData.h"
 #include "MenuBagLook.h"
+#include "MenuFilters.h"
 #include "MenuScroll.h"
 #include "PanelStyle.h"
 #include "UiLook.h"
@@ -98,7 +99,8 @@ private:
     struct Mon { int species; QString nickname; };
     struct Data
     {
-        std::vector<Slot> view[PocketCount];   // what each pocket shows, in the save's order
+        std::vector<Slot> whole[PocketCount];  // what each pocket has, in the save's order
+        std::vector<Slot> view[PocketCount];   // ... and what of it is shown: less than all where a filter is on
         std::vector<Mon> party;
         u32 money = 0, results = 0;
         QString name;
@@ -127,7 +129,7 @@ private:
     int nextPocket(int dir) const;
     static QString nameOf(const Slot& s) { return s.material >= 0 ? s.name : Db().name(s.item); }
     const Slot* selected() const;
-    int visibleRows(int p) const { return look ? BagShapes::Rows : (listLayout(p) ? 7 + int(extraU / ((host && host->phone()) ? 56 : 52)) : (host && host->phone() ? 3 : 4) + int(extraU / ((host && host->phone()) ? 122 : 90))); }
+    int visibleRows(int p) const { return look ? FilterLook::RowsOf(!filters[p].empty()) : (listLayout(p) ? 7 + int(extraU / ((host && host->phone()) ? 56 : 52)) : (host && host->phone() ? 3 : 4) + int(extraU / ((host && host->phone()) ? 122 : 90))); }
     qreal extraU = 0;   // (the canvas's extra height, from the last paint: Canvas::extraH)
     int columns(int p) const { return look ? BagShapes::Columns : listLayout(p) ? 1 : (host && host->phone() ? 4 : 5); }
     void clampCursor(int p, bool show = true);
@@ -155,6 +157,14 @@ private:
     void tap(MenuHost& h, const QString& name);
     QRectF placeOf(const QString& name) const;   // where the look that is on last drew it
     static QString targetOf(const Slot& s) { return s.material >= 0 ? QString("bag.material.%1").arg(s.material) : QString("bag.item.%1").arg(s.item); }
+    // ---- the filters over the list, the new look's alone (MenuFilters.h) ------------------------------
+    static inline const FilterNames Names = {"bag.filter.", "bag.ask."};   // "bag.filter.<key>"; "bag.ask.type.<n>", ".all", ".done"
+    MenuFilters& filtersNow() { return filters[pocket]; }
+    const MenuFilters& filtersNow() const { return filters[pocket]; }
+    bool asksTypes() const { return look && filtersNow().asksTypes(); }
+    bool shows(int p, const Slot& s) const;
+    void filter(Data& d) const;
+    void filterAgain();   // after a press: the cursor stays on its item while that is shown
     // the open pocket's items as they stand on the page: in the new look the carried one at the cursor
     std::vector<int> shownOrder() const;
 
@@ -203,6 +213,8 @@ private:
     u32 lastResults = 0;
     int lastResult = 0, lastLine = 0;
     int leaveItem = 0, leaveKind = 0, leaveWait = 0;
+    bool comesBack = false;   // another page is asked for and this one follows it: the filters stay on
+    std::array<MenuFilters, PocketCount> filters;
     std::vector<u32> sortMoves;
     int sortWait = 0;
     bool sortLast = false;
