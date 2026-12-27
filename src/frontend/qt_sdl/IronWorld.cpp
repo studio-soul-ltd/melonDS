@@ -37,7 +37,7 @@ constexpr u32 SeasonAt = 0x1C8;         // GameData: the season (PlaceBanner.cpp
 constexpr u32 HoursTable = 0x0208FF98;  // the game's part of the day by season and hour (docs/GAME_FACTS.md "Time of day")
 // the ROM's texture sets: the maps', the buildings' outdoors and indoors (docs/MAP_STUDIO.md "Buildings")
 const char* const TextureSets[] = {"a/0/1/4", "a/1/7/4", "a/1/7/5"};
-constexpr int GridValue = Slots - 1;    // the tests' grid, marks, noise and lights: the last slot's x, y, z and w
+constexpr int GridValue = Slots - 1;    // the tests' grid, marks, noise and lights: the last slot's x, y, z and w (no look's number may live there)
 constexpr float Block = 512;            // a map file's side, world units
 
 // the core copies the camera from the mailbox as one block

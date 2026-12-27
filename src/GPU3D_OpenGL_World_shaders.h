@@ -41,7 +41,7 @@ uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 uniform sampler2D DuoPeopleTex;     // GPU3D_OpenGL_People.h
 uniform sampler2D DuoViewsTex;      // the places behind a room's ways out (WorldLook::View), one over the other
 
-uniform vec4 duo_values[29];        // the look's numbers (the frontend names them)
+uniform vec4 duo_values[30];        // the look's numbers (the frontend names them)
 uniform vec4 duo_lights[48];        // the place's lights, six each (the frontend's part knows them)
 uniform int duo_light_count;
 uniform vec4 duo_lamps[64];         // ... and its lamps and screens, four each

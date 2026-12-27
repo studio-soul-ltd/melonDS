@@ -432,7 +432,7 @@ public:
 // of the shader (the renderer only passes them on); the rest switches the pass's stages.
 struct WorldLook
 {
-    static constexpr int MaxValues = 29;
+    static constexpr int MaxValues = 30;
     static constexpr int MaxLights = 8, LightSize = 6;
     static constexpr int MaxLamps = 16, LampSize = 4;
     bool On = false;            // off: the pass does nothing at all, the picture is the DS's to the bit
