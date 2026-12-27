@@ -44,8 +44,8 @@ constexpr QRect FactsAt = Units(317, 77, 296, 308), ExpAt = Units(317, 409, 296,
 constexpr int Labels = 200;                    // a table's dark side
 constexpr int FactHigh = 60, StatHigh = 68, StatMore = 32;
 constexpr QRect LearnAt = Units(629, 96, 296, 172), NumbersAt = Units(317, 280, 296, 175), WordsAt = Units(629, 280, 296, 175);
-constexpr QRect MoveAt(int i, bool phone) { return phone ? QRect(634, 192 + 78 * i, 592, 72) : Units(317, 96 + 44 * i, 296, 40); }
-constexpr QRect NumbersLow(634, 514, 592, 274), WordsLow(1258, 560, 592, 228);   // a phone's: higher up, so they show with any move picked
+constexpr QRect MoveAt(int i, bool phone) { return phone ? QRect(634, 192 + 84 * i, 592, 78) : Units(317, 96 + 44 * i, 296, 40); }
+constexpr QRect NumbersLow(634, 534, 592, 274), WordsLow(1258, 580, 592, 228);   // a phone's: higher up, so they show with any move picked
 constexpr QRect Said(634, FootTop - 86, 1216, 80), SaidBeside(634, FootTop - 86, 944, 80), Change(1594, FootTop - 84, 256, 76);
 
 QRect MarkAt(int i, bool phone) { return phone ? QRect(1272 + 94 * i, 880, 84, 84) : Units(738 + 30 * i, 430, 28, 28); }
@@ -524,7 +524,7 @@ void SummaryLook::Paint(UiPage& page, const RomArt& art, bool rosa, const Summar
 // ---- on a phone -------------------------------------------------------------------------------------
 namespace
 {
-constexpr QRect Circle(int i) { return QRect(480 + 84 * i, 54, 64, 64); }
+constexpr QRect Circle(int i) { return QRect(480 + 84 * i, 52, 64, 64); }   // (a finger's room over what scrolls)
 constexpr QRect StepAt(int i) { return QRect(480 + 92 * i, 48, 84, 76); }
 
 void DrawPhoneHead(UiPainter& ui, const SummaryView& v)

@@ -208,12 +208,13 @@ PhoneDrawn paintPhone(const SummaryView& v, const Phone& glass, qreal down = 0, 
     PhoneDrawn d{};
     UiScroll more;
     PageScroll scroll;
-    const auto draw = [&](QPainter& p, UiPage& page) { d.view = SummaryLook::PaintPhone(p, page, art(), rosa, v, scroll, more, 0, true); };
+    qreal unit = 1;
+    const auto draw = [&](QPainter& p, UiPage& page) { unit = page.unit(); d.view = SummaryLook::PaintPhone(p, page, art(), rosa, v, scroll, more, 0, true); };
     if (down > 0)   // (the first paint says how long it is; the wheel's own way there takes a while)
     {
         onPhone(glass, rosa, false, draw);
         scroll.press({0, 1000}, 0);
-        scroll.drag({0, 1000 - down}, 100);
+        scroll.drag({0, 1000 - down * unit}, 100);
         scroll.letGo();
     }
     static_cast<OnPhone&>(d) = onPhone(glass, rosa, false, draw);
@@ -241,9 +242,12 @@ void onPhones()
                 PageScroll scroll = paintPhone(v, glass, down).scroll;
                 readable(glass, [&, &v = v](QPainter& p, UiPage& page) { SummaryLook::PaintPhone(p, page, art(), false, v, scroll, more, 0, true); }, where + std::to_string(int(down)) + " down: ");
             }
-            check(top.sign == glass.larger && top.under == glass.larger && !top.over, where + "at its top the sign says it goes on");
-            check(end.over == glass.larger && !end.under, where + "at its end the sign says it goes back up");
-            check(end.scroll.at() == end.scroll.end() && (end.scroll.end() > 0) == glass.larger, where + "it scrolls to its end");
+            // (many affixes are longer than the design's page, on any phone)
+            const bool scrolls = end.scroll.end() > 0;
+            check(scrolls == (glass.larger || v.affixes.size() > 4), where + "it scrolls when it is longer than the glass");
+            check(top.sign == scrolls && top.under == scrolls && !top.over, where + "at its top the sign says it goes on");
+            check(end.over == scrolls && !end.under, where + "at its end the sign says it goes back up");
+            check(end.scroll.at() == end.scroll.end(), where + "it scrolls to its end");
             QStringList fixed = {"tab.info", "tab.moves", "tab.affixes", "back"}, moves;
             if (v.place.isEmpty()) { for (int i = 0; i < 5; i++) fixed << QString("party.%1").arg(i); }
             else fixed << "up" << "down";
@@ -257,7 +261,7 @@ void onPhones()
             };
             for (const QString& name : fixed) check(whole(top, name) && top.targets.rect("summary." + name) == end.targets.rect("summary." + name), where + name.toStdString() + " stays in its place");
             for (const QString& name : moves) check(whole(top, name) || whole(end, name), where + name.toStdString() + " is reached");
-            for (int i = 0; i < 6 && v.tab == Tab::Info; i++) check(end.targets.rect(QString("summary.mark.%1").arg(i)).height() >= 44 * glass.room.height() / 576, where + "a marking is as large as a finger");
+            for (int i = 0; i < 6 && v.tab == Tab::Info; i++) check(end.targets.rect(QString("summary.mark.%1").arg(i)).height() >= 44 * std::min(glass.room.height() / 576, glass.room.width() / 1024) - 0.1, where + "a marking is as large as a finger");   // (44 of the design's 1024 x 576, as UiTargets)
             for (int i = 0; i < 4 && v.tab == Tab::Moves; i++)
             {
                 const PhoneDrawn at = paintPhone(v, glass, SummaryLook::MoveTop(i));
