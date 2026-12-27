@@ -286,7 +286,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (const auto find = followerFinds.step(nds, rift.day()))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
-            else if (const u32 ps = routeDex.playerState(nds)) textUI.popups().boxNote(follower.called(nds, Rd32(nds, ps - 0x114 + 0x194)), find->note());
+            else if (const u32 ps = routeDex.playerState(nds)) textUI.popups().boxNote(follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)), find->note());
         }
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
