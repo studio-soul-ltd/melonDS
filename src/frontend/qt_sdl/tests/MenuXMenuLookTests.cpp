@@ -17,6 +17,8 @@
 
 #include <QGuiApplication>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
 
 #include "GameData.h"
 #include "MenuIcons.h"
@@ -45,7 +47,7 @@ void check(bool ok, const std::string& what)
 
 const RomArt& art()
 {
-    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"), "/no/such");
+    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"));
     return a;
 }
 
@@ -73,14 +75,23 @@ XMenuView view()
 
 struct Drawn { QImage picture; UiTargets targets; };
 
-Drawn paint(const XMenuView& v, QSize size = {1920, 1080}, qreal slide = 1, bool rosa = false)
+// a window or a phone: its screen's pixels, how many a window unit is, where the menu may be
+struct Glass { QSize pixels; qreal density; QRectF room; };
+
+Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = false)
 {
-    Drawn d{QImage(size, QImage::Format_ARGB32_Premultiplied), {}};
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
-    UiPage page(p, QRectF(QPointF(), size), art(), rosa, &d.targets);
+    UiPage page(p, on.room, art(), rosa, &d.targets);
     XMenuLook::Paint(page, v, prompts({{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}}), prompts({{{UiButton::Select}, ""}}), slide);
     return d;
+}
+
+Drawn paint(const XMenuView& v, QSize size = {1920, 1080}, qreal slide = 1, bool rosa = false)
+{
+    return paint(v, Glass{size, 1, QRectF(QPointF(), size)}, slide, rosa);
 }
 
 // where two pictures differ
@@ -154,11 +165,16 @@ int main(int argc, char** argv)
         XMenuView v = view();
         const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
         check(paint(v).picture.save(dir + "/xmenu.png"), "the picture is saved");
+        // a phone of 2340 x 1080, density 3, with the lead's cutout (48 units) and round corners (57):
+        // in its clear area (TouchControls::ContentArea), and in all of it but the cutout
+        check(paint(v, Glass{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)}).picture.save(dir + "/xmenu-phone-clear.png"), "a phone's");
+        check(paint(v, Glass{{2340, 1080}, 3, QRectF(48, 0, 732, 360)}).picture.save(dir + "/xmenu-phone-full.png"), "a phone's, all of it");
         v.cornerOpen = true;
         v.picked = -1;
         v.cornerPicked = 0;
         check(paint(v, {1920, 1080}, 1, true).picture.save(dir + "/xmenu-corner-rosa.png"), "the corner's is saved");
     }
+    check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be");
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

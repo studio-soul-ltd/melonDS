@@ -191,7 +191,7 @@ public:
 
     void paint(QPainter& p, const Canvas& cPage, MenuHost& host, bool keep) override
     {
-        const RomArt* art = UiLook::For("xmenu", host.phone());
+        const RomArt* art = UiLook::For(UiLook::Screen::XMenu, host.phone());
         if (keep && !art) targets = {};
         duo = art ? std::vector<int>(std::begin(NewLookRows), std::end(NewLookRows)) : std::vector<int>{0, 1, 2, 3};
         if (art) { paintLook(p, cPage, *art, host, keep); return; }
@@ -600,7 +600,7 @@ private:
         MenuIcons::DrawCentred(p, ctr, std::max(1, int(std::lround(size * dv / 32))), img, QRect(0, 0, 32, 32));
     }
     // ---- the new look (MenuXMenuLook.h; which screens have it: UiLook.h) ----
-    static bool newLook(MenuHost& host) { return UiLook::For("xmenu", host.phone()); }
+    static bool newLook(MenuHost& host) { return UiLook::For(UiLook::Screen::XMenu, host.phone()); }
     void paintLook(QPainter& p, const Canvas& c, const RomArt& art, MenuHost& host, bool keep)
     {
         auto hint = [&](int action) { return host.shell() ? host.shell()->controlHint(action) : KeyBindings::Hint(); };
