@@ -63,12 +63,13 @@ public:
     bool letGo(bool lost) { const bool was = holding_; holding_ = false; if (was && open_) open_->letGo(lost); return was; }
 
     // a tap on one of the window's ids, if it takes it
-    void tap(int id) { if (takes(id)) open_->hit(id); }
+    using Hand = UiFreshGuard::Hand;
+    void tap(int id, Hand by = Hand::Pointer) { if (takes(id, by)) open_->hit(id); }
     // guarded (the new look, where a window may open under the finger): a press that began before the window had stood
     // for a moment does nothing in it, but for the way back (UiFreshGuard.h)
-    bool takes(int id) const { return open_ && (!guarded_ || id == PcWindow::WayBack || fresh_.counts()); }
+    bool takes(int id, Hand by) const { return open_ && (!guarded_ || id == PcWindow::WayBack || fresh_.counts(by)); }
     void setGuarded(bool on) { guarded_ = on; }
-    void pressed() { fresh_.pressed(); }   // a finger, the mouse or a button goes down, on whatever
+    void pressed(Hand by) { fresh_.pressed(by); }   // a finger, the mouse or A goes down, on whatever
     void standFor(qint64 ms) { fresh_.standFor(ms); }   // (tests)
     // a tap that met none of its rects: outside the dialog closes it
     void tapOutside(QPointF at) { if (open_ && !dialog_.contains(at)) close(); }

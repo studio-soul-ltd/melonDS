@@ -6,8 +6,10 @@
     NO, the cross) count at once, and so does what does no harm. The same for touch, the mouse, A and Enter.
 
         fresh.opened();                 a window or a page comes up
-        fresh.pressed();                a finger, the mouse or a button goes down, on whatever
-        if (fresh.counts()) ...         at the end of that press
+        fresh.pressed(Hand::Pointer);        a finger or the mouse goes down, on whatever (Hand::Button: A, Enter)
+        if (fresh.counts(Hand::Pointer)) ...  at the end of that press
+
+    Each hand has its own time: A pressed later doesn't make a finger count that came down too soon and still rests there.
 
     Real time: how fast a hand is has nothing to do with the game's speed. A test says how long it has stood instead.
 */
@@ -21,14 +23,17 @@ class UiFreshGuard
 public:
     static constexpr int StandsMs = 500;
 
-    void opened() { clock.start(); stood = -1; }
-    void pressed() { stood = asIf >= 0 ? asIf : clock.isValid() ? clock.elapsed() : StandsMs; }
-    bool counts() const { return stood >= StandsMs; }
+    enum class Hand { Pointer, Button };
+
+    void opened() { clock.start(); stood[0] = stood[1] = -1; }
+    void pressed(Hand by) { stood[int(by)] = asIf >= 0 ? asIf : clock.isValid() ? clock.elapsed() : StandsMs; }
+    bool counts(Hand by) const { return stood[int(by)] >= StandsMs; }
     void standFor(qint64 ms) { asIf = ms; }   // tests: every press comes this long after the opening; less than 0: real time
 
 private:
     QElapsedTimer clock;
-    qint64 stood = -1, asIf = -1;             // how long it had stood when the press began; -1: no press since it opened
+    qint64 stood[2] = {-1, -1};               // of each hand: how long it had stood when the press began; -1: no press since it opened
+    qint64 asIf = -1;
 };
 
 #endif

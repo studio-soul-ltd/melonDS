@@ -47,7 +47,6 @@ struct Hand : AccountFlow
 {
     using AccountFlow::AccountFlow;
     void tap(const QString& name) { pressed(); AccountFlow::tap(name); }
-    void a() { pressed(); AccountFlow::a(); }
 };
 
 // A player at the pages: the account answers when the test says so
@@ -408,6 +407,19 @@ void twice()
         check(p.lit() == "yes" && p.count("change 1 on") == 0, "... nor by A");
         p.flow.tap("no");
         check(p.count("answered") == 1, "NO counts at once");
+    }
+    {
+        Player p;
+        p.opens(Phase::Connected);
+        p.age(18);
+        p.flow.standFor(0);
+        p.flow.pressed();
+        p.flow.standFor(Most);
+        p.flow.a();   // (nothing is picked)
+        p.flow.AccountFlow::tap("yes");
+        check(p.page() == Page::Share && p.count("change 1 on") == 0, "a finger that came too soon on YES and rests there, then A: lifting it agrees to nothing");
+        p.flow.tap("yes");
+        check(p.count("change 1 on") == 1, "... and a new tap does");
     }
     for (const bool b : {false, true})
     {

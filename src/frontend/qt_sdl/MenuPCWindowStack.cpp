@@ -83,7 +83,7 @@ bool WindowStack::pad(const MenuPad& pd, bool& padShown, const WinRects& places)
         }
         if (const ShownList l = list(); l.scroll && l.row >= 0) l.scroll->show(l.row);   // (a half-shown row comes into view)
     }
-    if (pd.a) { padShown = true; tap(focus_); }
+    if (pd.a) { padShown = true; tap(focus_, Hand::Button); }
     if (pd.b) close();
     return true;
 }

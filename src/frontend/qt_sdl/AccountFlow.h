@@ -51,11 +51,11 @@ public:
     void mailIs(const AccountMail& mail);   // what waits now. What is open stays open
     void thankedNow(Thanked how);
 
-    // A finger, the mouse, A or Enter goes down: before the tap() or a() it becomes. A page that has just come up under
-    // it takes only a press that began later, but for the no, the ways back and what does no harm (UiFreshGuard.h)
+    // A finger or the mouse goes down: before the tap() it becomes. A page that has just come up under it takes only a
+    // press that began later, but for the no, the ways back and what does no harm (UiFreshGuard.h); a() the same
     void pressed();
     void standFor(qint64 ms) { fresh.standFor(ms); }   // (tests)
-    // A tap or A on what has this name (AccountPageLook.h, without "account.")
+    // A tap on what has this name (AccountPageLook.h, without "account.")
     void tap(const QString& name);
     void move(int dx, int dy);
     void a();
@@ -88,6 +88,7 @@ private:
     std::vector<AccountLook::Row> rows() const;
     std::vector<AccountLook::Button> buttons() const;
     std::vector<AccountLook::Button> pressable() const;   // without those that are locked
+    void press(const QString& name, UiFreshGuard::Hand by);   // tapped, if the press counts
     void tapped(const QString& name);     // it is tapped, and that counts
     bool atOnce(const QString& name) const;    // it counts also on a page that has just come up
     bool isThere(const QString& name) const;   // to be tapped, on this page
