@@ -91,7 +91,8 @@ qreal UiPage::unit() const { return canvas.toWindow(QRect(0, 0, PixelCanvas::Wid
 
 QRect UiPage::all() const { return QRect(-move(Middle), canvas.size()); }
 
-void UiPage::back(QRgb colour) { p.fillRect(room, QColor::fromRgba(colour)); }
+// (further than any window goes: on a phone the room is only its clear area, and the page stands in the middle of more)
+void UiPage::back(QRgb colour) { p.fillRect(room.adjusted(-room.width(), -room.height(), room.width(), room.height()), QColor::fromRgba(colour)); }
 
 QRectF UiPage::toWindow(const QRect& r, Side side) const { return canvas.toWindow(r.translated(move(side))); }
 
