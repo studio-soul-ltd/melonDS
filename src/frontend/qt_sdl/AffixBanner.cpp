@@ -16,6 +16,7 @@
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PanelStyle.h"
+#include "TouchControls.h"
 
 using DuoPaint::EaseOut;
 using DuoPaint::WithAlpha;
@@ -101,6 +102,13 @@ void AffixBanner::loadPictures(const AppFrame& f, int of)
     sprites.setRom(cart->GetROM(), cart->GetROMLength());
     PokeSprite::Anim back;
     if (!sprites.render(species, 0, false, false, false, front, back)) front = {};
+}
+
+// The small tab comes out of the window's own edge; on a phone that is where the controls are, so
+// there it comes out beside them.
+AppArea AffixBanner::area() const
+{
+    return TouchControls::PhoneLayout() ? AppArea::Safe : AppArea::Full;
 }
 
 bool AffixBanner::animating()
