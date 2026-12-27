@@ -911,7 +911,8 @@ void cutShapes()
 void ownColours()
 {
     const QDir source(DUO_SOURCE_DIR);
-    const QRegularExpression look("#include \"(Ui(Painter|Page|Colours|Keys|NamePage)|BeforeGameLook|TouchControlsLook)\\.h\""), colour("\\b0x[0-9A-Fa-f]{8}\\b"), block("^namespace \\w*Colours\\b");
+    const QRegularExpression look("#include \"(Ui(Painter|Page|Colours|Keys|NamePage)|BeforeGameLook|TouchControlsLook)\\.h\""), colour("\\b0x[0-9A-Fa-f]{8}\\b"), block("^namespace \\w*Colours\\b"),
+        code("\\brd32\\(0x[0-9A-Fa-f]{8}\\) == 0x[0-9A-Fa-f]{8}\\b");   // a word of the game's memory and what it must be: no colour
     int files = 0;
     for (const QString& name : source.entryList({"*.cpp", "*.h"}, QDir::Files))
     {
@@ -922,8 +923,9 @@ void ownColours()
         files++;
         bool inside = false;
         int number = 0;
-        for (const QString& line : text.split('\n'))
+        for (QString line : text.split('\n'))
         {
+            line.remove(code);
             number++;
             if (line.contains(block)) inside = true;
             check(inside || !line.contains(colour), QString("%1:%2 has a colour outside its block of colours").arg(name).arg(number).toStdString());

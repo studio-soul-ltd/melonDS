@@ -12,6 +12,7 @@ namespace
 constexpr char TypesKey[] = "type";
 constexpr int TypeColumns = 4, AllTypes = 18, Done = 19;   // AllTypes, Done: the answers, after the types
 constexpr int Types[AllTypes] = {0, 9, 10, 11, 12, 14, 1, 3, 4, 2, 13, 6, 5, 7, 15, 16, 8, 17};   // the game's numbers, as the approved page has them
+constexpr int Fairy = 17;
 constexpr int UnderTheLast = 15;                           // the type over ALL TYPES
 constexpr int TypesPicture = 344;                          // a grey disc: TM17's
 constexpr int MostSigns = 3;                               // more types than this are counted
@@ -157,7 +158,8 @@ FilterView MenuFilters::view(const FilterNames& names, bool phone) const
     {
         FilterToggle t;
         t.target = names.ask + QString("type.%1").arg(type);
-        t.words = GameData::TypeName(type).toUpper();
+        const QString name = GameData::TypeName(type);
+        t.words = name.isEmpty() && type == Fairy ? "FAIRY" : name.toUpper();   // (the game's own names are of its 17 types)
         t.on = std::find(types.begin(), types.end(), type) != types.end();
         t.types = {type};
         v.types.push_back(t);

@@ -61,7 +61,7 @@ enum class BagPocket { Items, Medicine, Tms, Berries, Key, Free, Materials };
 namespace BagShapes
 {
 constexpr QRect Window(34, 34, 1852, 1012);
-constexpr QRect Tips(196, 72, 1254, UiPrompts::High);       // between the title and the money
+constexpr QRect Tips(196, 72, 1254, UiPrompts::High);       // between the title and the money: TipsAt
 constexpr QRect Plate(78, 910, 608, 96);                    // the pocket's name, or the money
 constexpr QRect Box(702, 650, 1148, 250), Message(702, 918, 950, 86);
 constexpr QRect Close(1668, 918, 86, 86), Back(1762, 918, 86, 86);
@@ -71,6 +71,7 @@ constexpr QRect RowAt(int i) { return QRect(704 + i % Columns * 570, 154 + i / C
 
 // The window with its title, the player's name (it may have signs of its own) and money (none: no words)
 void Page(UiPainter& ui, bool rosa, const QString& title, const QString& name, const QString& money);
+QRect TipsAt(const RomArt& art, const QString& title);   // the prompts beside that title: further right after a long one
 // The pockets as the game has them on its Bag's left side, `open` standing open. materials: ours among them; empty: that
 // one, with nothing in it
 void Pockets(UiPainter& ui, const RomArt& art, bool rosa, BagPocket open, bool materials = false, bool empty = false);
