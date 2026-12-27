@@ -18,13 +18,14 @@ class VsAnswers
 public:
     enum Answer { None = -1, Accept, Decline };
 
-    // Every frame: it is on the map now, and its buttons are its own
-    void now(bool shown, bool free)
+    // Every frame: it is on the map now, and its buttons are its own. number: which question; another one is new again
+    void now(bool shown, bool free, unsigned number = 0)
     {
         free = free && shown;
-        if ((shown && !up) || (free && !mine)) { fresh.opened(); picked = Accept; }
+        if ((shown && !up) || (free && !mine) || number != asked) { fresh.opened(); picked = Accept; }
         up = shown;
         mine = free;
+        asked = number;
     }
     bool takesButtons() const { return mine; }
     int pointed() const { return mine ? picked : None; }
@@ -48,6 +49,7 @@ private:
     UiFreshGuard fresh;
     Answer picked = Accept;
     bool up = false, mine = false;
+    unsigned asked = 0;
 };
 
 #endif

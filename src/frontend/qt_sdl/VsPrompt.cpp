@@ -26,7 +26,7 @@ bool VsPrompt::set(bool show, const Ask& a, bool free)
     isShown = show;
     ask = a;
     const int pointed = answers.pointed();
-    answers.now(visible() && newPainted(), free);
+    answers.now(visible() && newPainted(), free, a.number);
     return changed || pointed != answers.pointed();
 }
 
@@ -136,5 +136,7 @@ QJsonObject VsPrompt::state() const
 
 QString VsPrompt::act(const QJsonObject& args)
 {
-    return QString("the VS prompt has no act '%1' (control coop vs_answer answers it)").arg(args["act"].toString());
+    if (args["act"].toString() != "stand_for") return QString("the VS prompt has no act '%1' (stand_for; control coop vs_answer answers it)").arg(args["act"].toString());
+    answers.standFor(args["ms"].toInt(-1));
+    return {};
 }

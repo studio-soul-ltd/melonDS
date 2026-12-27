@@ -549,7 +549,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         {
             CoopSession::VsAsk vs = coop.incomingVs();
             const bool free = walksFree() && !menus.busy() && !training.active() && !roundMenu.isOpen() && !coverUp();
-            if (vsPrompt.set(vs.pending && onMap, {QString::fromStdString(vs.name), vs.level50}, free)) stateVersion++;
+            if (vsPrompt.set(vs.pending && onMap, {QString::fromStdString(vs.name), vs.level50, vs.number}, free)) stateVersion++;
         }
         QString line;
         if (cs.phase == CoopSession::Connected)
@@ -1308,7 +1308,6 @@ QString AppShell::controlCoop(const QJsonObject& c)
         if (!coop.incomingVs().pending) return "no VS challenge waiting";
         coop.answerVs(c["accept"].toBool());
     }
-    else if (action == "vs_stand_for") vsPrompt.standFor(c["ms"].toInt(-1));   // tests: UiFreshGuard (-1: real time)
     else if (action == "settings")
     {
         CoopSession::Status cs = coop.status();

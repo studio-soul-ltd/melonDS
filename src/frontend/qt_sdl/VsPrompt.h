@@ -38,8 +38,8 @@ public:
         : host(host), pageOpen(std::move(pageOpen)), answer(std::move(answer)) {}
     const char* name() const override { return "vs_prompt"; }
 
-    // The challenge: whose, and everyone at Lv. 50 or as they are
-    struct Ask { QString name; bool level50 = true; };
+    // The challenge: whose, everyone at Lv. 50 or as they are, and its number: another one is another question
+    struct Ask { QString name; bool level50 = true; melonDS::u32 number = 0; };
     // Emulator thread, every frame: the challenge waiting (shown = on the field); free: the player stands free on the
     // map, no talk, no menu, no page. true = what is drawn changed
     bool set(bool shown, const Ask& ask, bool free);
@@ -70,8 +70,8 @@ public:
     // control port state.vs_prompt: shown, text, accept / decline rects; look (the new one), picked ("accept",
     // "decline", "": the buttons aren't its own)
     QJsonObject state() const override;
+    // {"act": "stand_for", "ms"}: as if it had stood so long at every press (UiFreshGuard; -1: real time)
     QString act(const QJsonObject& args) override;
-    void standFor(int ms) { answers.standFor(ms); }   // tests: as if it had stood so long at every press (UiFreshGuard)
 
 private:
     AppShellHost& host;

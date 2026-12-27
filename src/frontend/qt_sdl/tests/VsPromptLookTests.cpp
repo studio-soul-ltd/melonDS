@@ -140,7 +140,10 @@ void answers()
     q.point(VsAnswers::Decline);
     q.now(true, true);
     check(q.pointed() == VsAnswers::Decline, "it stays where it is from frame to frame");
-    q.now(false, true);
+    q.fingerDown();
+    q.now(true, true, 2);
+    check(q.pointed() == VsAnswers::Accept && q.lifted(VsAnswers::Accept) == VsAnswers::None, "another question in its place: new again, the finger that rests there answers nothing");
+    q.now(false, true, 2);
     check(!q.takesButtons(), "gone: no buttons");
     q.now(true, true);
     check(q.pointed() == VsAnswers::Accept, "the next question: on ACCEPT");

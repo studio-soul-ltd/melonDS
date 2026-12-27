@@ -106,13 +106,13 @@ public:
     bool engineTogether() { std::lock_guard<std::mutex> lock(mutex); return engineTogetherLocked(); }
     // any thread: challenge the partner to a VS battle (needs engineTogether); the room's host
     // runs it, whoever asked. incomingVs: a challenge waiting for our answer (answerVs).
-    struct VsAsk { bool pending = false; std::string name; bool level50 = true; };
+    struct VsAsk { bool pending = false; std::string name; bool level50 = true; melonDS::u32 number = 0; };   // (number: each question its own)
     void askVs(bool level50 = true);
     VsAsk incomingVs()
     {
         std::lock_guard<std::mutex> lock(mutex);
         const CoopVs::Theirs* q = vs.waiting();
-        return q ? VsAsk{true, q->name, q->level50} : VsAsk{};
+        return q ? VsAsk{true, q->name, q->level50, q->number} : VsAsk{};
     }
     void answerVs(bool accept);
     bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return vs.asked(); }   // ours, unanswered
