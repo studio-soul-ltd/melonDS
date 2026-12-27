@@ -69,6 +69,7 @@ set(SOURCES_QT_SDL
     TextAudit.cpp
     UiLook.cpp
     CoopPage.cpp
+    CoopPagePaint.cpp
     MenuScreens.cpp
     MenuPictures.cpp
     PaintRecord.cpp
