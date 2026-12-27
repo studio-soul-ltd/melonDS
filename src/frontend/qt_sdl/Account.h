@@ -19,7 +19,6 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
-#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -51,7 +50,9 @@ public:
         SignedOut,   // the service doesn't know this session any more, also when Disconnect was asked for. The account may
                      // still be there (an eleventh device signed this one out): never tell the player it is deleted
     };
-    enum Switch { SyncTeam, Telemetry, ReportName, MayMessage, Switches };
+    using Switch = AccountService::Switch;
+    static constexpr Switch SyncTeam = AccountService::SyncTeam, Telemetry = AccountService::Telemetry, ReportName = AccountService::ReportName,
+                            MayMessage = AccountService::MayMessage, Switches = AccountService::Switches;
 
     struct View
     {
@@ -63,7 +64,7 @@ public:
         QString name;                          // Connected: the player's name at Discord
         std::array<bool, Switches> on{};       // Connected
         bool changing = false;                 // Connected: a switch is on its way; no other may be touched
-        bool changeFailed = false;             // Connected: the last one couldn't be changed
+        bool changeFailed = false;             // Connected: the last one isn't as it was asked for
         bool kept = true;                      // Connected: false = no key store took the session, it ends with the app
     };
 
@@ -73,7 +74,10 @@ public:
         std::unique_ptr<AccountKeys> keys;
         std::unique_ptr<AccountMarks> marks;
         std::function<void(const QUrl&)> browse;   // opens the player's browser
-        int pollMs = 2500, limitMs = AccountService::LimitMs;
+        int pollMs = 2500;
+        int limitMs = AccountService::LimitMs;     // of a request, and of reading the store
+        int fetchMs = 120 * 1000;                  // a sign-in finished at the last moment can still be fetched for so long
+                                                   // (docs/ACCOUNT_SYNC.md "Signing in")
     };
     explicit Account(Parts parts, QObject* parent = nullptr);
 
@@ -81,7 +85,8 @@ public:
     // Told on the GUI thread after each change of view()
     void onChange(std::function<void()> told) { changed = std::move(told); }
 
-    void visit();                       // the page opens: is there a session, and does it still hold?
+    void visit();                       // the page opens: is there a session, and does it still hold? Always the first:
+                                        // before it nobody knows, and a new sign-in would take a stored session's place
     void connectAccount();              // NotConnected, Failed: a new sign-in
     void openAgain();                   // Waiting: the browser's page once more
     void cancel();                      // Waiting, or a sign-in just starting
@@ -98,11 +103,14 @@ private:
     void failed();
     // Everything of the connection is forgotten here; `why`, Deleted or SignedOut, is what the player may be told
     void forget(Ended why);
-    void connected(const QJsonObject& account, View next);
+    void connected(const AccountService::Me& me, View next);
+    void readStore();
     void askMe();
-    void signinStarted(const AccountService::Answer& a);
+    void signinStarted(const AccountService::Answer<AccountService::Signin>& a);
     void poll();
-    void polled(const AccountService::Answer& a);
+    void polled(const AccountService::Answer<AccountService::Polled>& a);
+    // What the service says about the switches after `s` was asked to be `on`
+    void switched(Switch s, bool on, const AccountService::Answer<AccountService::Me>& a);
     void leave();
 
     const AccountAddress address;
@@ -115,10 +123,12 @@ private:
     QByteArray session;        // empty: none, or not read from the store yet
     bool kept = true;
     bool unreadable = false;   // the store has a session it doesn't give out
+    int reads = 0;             // of the store: one more at each start and each end, so what comes late sees that it is
     Doing doing = Doing::Visiting;
     QByteArray secret;         // the sign-in under way
     QUrl signinPage;
     QElapsedTimer signinFor;
+    const int fetchMs, limitMs;
     qint64 signinMs = 0;       // how long it is worth asking
     QTimer pollTimer;
 
