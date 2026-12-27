@@ -1281,8 +1281,8 @@ void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
     if (evPage.changes()) tips = {{{Left, Right}, "LESS, MORE"}, {{L}, "NONE"}, {{R}, "MAX"}};
     tips.push_back({{B}, "BACK"});
     QRectF view;
-    if (c.phone) view = EvPageLook::PaintPhone(p, page, data.rosa, v, evScroll, evMore, NowMs(h), keep);
-    else EvPageLook::Paint(page, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
+    if (c.phone) view = EvPageLook::PaintPhone(p, page, *statsLook, data.rosa, v, evScroll, evMore, NowMs(h), keep);
+    else EvPageLook::Paint(page, *statsLook, data.rosa, v, UiPrompts([&](int a) { return h.controlHint(a); }, tips));
     if (!keep) return;
     evView = view;
     evPage.drew(targets);

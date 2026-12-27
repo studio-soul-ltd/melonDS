@@ -60,7 +60,7 @@ void DrawPlace(UiPainter& ui, const QRect& r, const SummaryView& v, int i)
 {
     const SummaryView::Place& one = v.party[i];
     ui.octagon(r, 8, !one.there ? UiState::Locked : i == v.shown ? UiState::Picked : UiState::Plain);
-    if (one.there && one.egg) ui.text(r, "Egg", UiInks::White, Fine, UiPainter::Centre);
+    if (one.there && one.egg) ui.text(r, "Egg", UiInks::White, FineOn(v.phone), UiPainter::Centre);
     else if (one.there) ui.picture(r.topLeft() - QPoint(0, 12), 2, one.picture);
 }
 
@@ -95,7 +95,7 @@ void AddColumn(PictureKey& key, const SummaryView& v)
 }
 
 // ---- Info ------------------------------------------------------------------------------------------
-void DrawFact(UiPainter& ui, const QRect& table, int y, const SummaryView::Fact& f)
+void DrawFact(UiPainter& ui, const QRect& table, int y, const SummaryView::Fact& f, bool phone)
 {
     RowName(ui, QRect(table.x(), y, table.width(), FactHigh), f.label);
     const QRect at = ValueAt(table, Labels, y, FactHigh);
@@ -103,9 +103,11 @@ void DrawFact(UiPainter& ui, const QRect& table, int y, const SummaryView::Fact&
     for (const QImage& sign : f.signs)
         if (!sign.isNull()) { ui.picture(QPoint(x, at.y() - 1), 2, sign); x += 68; }
     if (f.value.isEmpty()) return;
-    const int more = f.more.isEmpty() ? 0 : ui.width(f.more, Fine) + 12, room = at.width() - more;
+    // (on a phone both can be read, as long as the row has room for them)
+    const bool large = phone && ui.width(f.value, UiType::Note) + 12 + ui.width(f.more, UiType::Note) <= at.width();
+    const int more = f.more.isEmpty() ? 0 : ui.width(f.more, FineOn(large)) + 12, room = at.width() - more;
     const int wide = ui.text(at.adjusted(0, 0, -more, 0), UiLine{{f.value, f.ink, true}}, ui.width(f.value, UiType::Note) <= room ? UiType::Note : Fine);
-    if (more) ui.text(QRect(at.x() + wide + 12, at.y() + 4, more, 18), f.more, Aside, Fine);
+    if (more) ui.text(large ? QRect(at.x() + wide + 12, at.y(), more, Line) : QRect(at.x() + wide + 12, at.y() + 4, more, 18), f.more, Aside, FineOn(large));
 }
 
 void DrawStats(UiPainter& ui, const SummaryView& v)
@@ -118,7 +120,7 @@ void DrawStats(UiPainter& ui, const SummaryView& v)
         const SummaryView::Stat& s = v.stats[i];
         const bool health = i == 0, raised = !s.why.isEmpty();
         const int high = StatHigh + (health && raised ? StatMore : 0);
-        RowName(ui, QRect(StatsAt.x(), y, StatsAt.width(), StatHigh), s.name, NatureInk(s.nature), NatureSign(s.nature));
+        RowName(ui, QRect(StatsAt.x(), y, StatsAt.width(), StatHigh), s.name, NatureInk(s.nature), NatureSign(s.nature), v.phone);
         // what an affix adds stands under the value, across the paper
         const int line = health || raised ? y + 4 : y + (StatHigh - Line) / 2 + 2;
         ui.text(QRect(column + 16, line, 166, Line), s.value, raised ? UiInks::Red : UiInks::Soft, UiType::Note, UiPainter::Centre);
@@ -188,19 +190,19 @@ void DrawInfo(UiPainter& ui, bool rosa, const SummaryView& v)
     for (size_t i = 0; i < v.facts.size(); i++)
     {
         const int y = FactsAt.y() + 12 + int(i) * FactHigh;
-        DrawFact(ui, FactsAt, y, v.facts[i]);
+        DrawFact(ui, FactsAt, y, v.facts[i], v.phone);
         if (i + 1 < v.facts.size()) ValueLine(ui, FactsAt, Labels, y + FactHigh - 2);
     }
     const QRect cap = Units(323, 390, 290, 15);
     ui.text(cap, v.cap, Cap, UiType::Note);
-    ui.text(cap, v.until, Cap, Fine, UiPainter::Right);
+    ui.text(cap, v.until, Cap, FineOn(v.phone), UiPainter::Right);
     ui.table(ExpAt, Labels, {0, 8});
     for (size_t i = 0; i <= v.exp.size(); i++)
     {
         const int y = ExpAt.y() + 12 + int(i) * FactHigh;
         if (i < v.exp.size())
         {
-            DrawFact(ui, ExpAt, y, v.exp[i]);
+            DrawFact(ui, ExpAt, y, v.exp[i], v.phone);
             ValueLine(ui, ExpAt, Labels, y + FactHigh - 2);
             continue;
         }
@@ -243,7 +245,8 @@ void DrawPlate(UiPainter& ui, const QRect& r, const PlateTones& t)
 
 void DrawMoves(UiPainter& ui, bool rosa, const SummaryView& v)
 {
-    ui.heading(Units(317, 77, 296, 13), "KNOWS", UiInks::White);
+    const auto heading = [&](const QRect& r, const char* words) { v.phone ? ui.at(3).heading(r.adjusted(0, -4, 0, 6), words, UiInks::White) : ui.heading(r, words, UiInks::White); };
+    heading(Units(317, 77, 296, 13), "KNOWS");
     for (int i = 0; i < int(v.moves.size()); i++)
     {
         const SummaryView::Move& m = v.moves[i];
@@ -254,10 +257,10 @@ void DrawMoves(UiPainter& ui, bool rosa, const SummaryView& v)
         if (!m.there) { ui.text(name, "-", UiInks::Dim, UiType::Note); continue; }
         ui.picture(QPoint(r.x() + 40, middle), 2, m.sign);
         ui.text(name, m.name, UiInks::White, UiType::Note);
-        ui.text(QRect(r.x() + r.width() - 152, middle + 6, 112, 18), m.lifted ? QString("MOVING") : m.pp, m.lifted ? UiInks::Gold : Pp, Fine, UiPainter::Right);
+        ui.text(v.phone ? QRect(r.x() + r.width() - 152, middle, 112, Line) : QRect(r.x() + r.width() - 152, middle + 6, 112, 18), m.lifted ? QString("MOVING") : m.pp, m.lifted ? UiInks::Gold : Pp, FineOn(v.phone), UiPainter::Right);
     }
 
-    ui.heading(Units(629, 77, 296, 13), "CAN LEARN", UiInks::White);
+    heading(Units(629, 77, 296, 13), "CAN LEARN");
     constexpr int Signs = 112, RowHigh = 44;
     ui.table(LearnAt, Signs, {16, 0});
     const int rows = int(v.learns.size()) + (v.learnsMore > 0);
@@ -271,7 +274,7 @@ void DrawMoves(UiPainter& ui, bool rosa, const SummaryView& v)
             const SummaryView::Learn& one = v.learns[i];
             ui.picture(QPoint(LearnAt.x() + 24, y + 6), 2, one.sign);
             ui.text(at.adjusted(0, 0, -100, 0), one.name, UiInks::Soft, UiType::Note);
-            ui.text(at.adjusted(0, 4, 4, -8), one.when, When, Fine, UiPainter::Right);
+            ui.text(v.phone ? at : at.adjusted(0, 4, 4, -8), one.when, When, FineOn(v.phone), UiPainter::Right);
         }
         if (i + 1 < SummaryLook::Learns) ValueLine(ui, LearnAt, Signs, y + RowHigh - 2);
     }
@@ -372,7 +375,7 @@ void DrawAffixes(UiPainter& ui, const RomArt& art, const SummaryView& v)
             RowName(ui, QRect(table.at.x(), y, table.at.width(), RarityHigh), "Rarity");
             const int wide = ui.rarity(at, std::max(0, v.plate.rarity), RarityWord(v.plate.rarity));
             const int n = int(v.affixes.size());
-            if (n && page.tables.size() == 1) ui.text(QRect(at.x() + wide + 20, at.y() + 6, 200, 18), n == 1 ? QString("1 affix") : QString("%1 affixes").arg(n), Often, Fine);
+            if (n && page.tables.size() == 1) ui.text(v.phone ? QRect(at.x() + wide + 20, at.y(), 200, Line) : QRect(at.x() + wide + 20, at.y() + 6, 200, 18), n == 1 ? QString("1 affix") : QString("%1 affixes").arg(n), Often, FineOn(v.phone));
         }
         else
         {
@@ -389,7 +392,7 @@ void DrawAffixes(UiPainter& ui, const RomArt& art, const SummaryView& v)
         const AffixRows& how = page.how;
         RowName(ui, row, a.prefix ? "Prefix" : "Suffix");
         const QRect at(row.x() + table.column + 20, row.y() + how.name, row.width() - table.column - 44, Line);
-        const int often = a.often.isEmpty() ? 0 : ui.text(at.adjusted(0, 4, 0, -8), a.often, Often, Fine, UiPainter::Right) + 12;
+        const int often = a.often.isEmpty() ? 0 : ui.text(v.phone ? at : at.adjusted(0, 4, 0, -8), a.often, Often, FineOn(v.phone), UiPainter::Right) + 12;
         ui.text(at.adjusted(0, 0, -often, 0), a.name, a.prefix ? UiInks::Name : UiInks::Red, UiType::Note);
         const QStringList text = ui.lines(a.text, at.width(), how.type), split = ui.lines(a.split, at.width(), how.type);
         int y = row.y() + how.words;

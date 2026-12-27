@@ -94,7 +94,7 @@ Drawn paint(const EvPageView& v, QSize size = {1920, 1080}, bool rosa = false)
     d.picture.fill(QColor(74, 138, 74));
     QPainter p(&d.picture);
     UiPage page(p, QRectF(QPointF(), size), art(), rosa, d.targets, true);
-    EvPageLook::Paint(page, rosa, v, prompts({{{Left, Right}, "LESS, MORE"}, {{L}, "NONE"}, {{R}, "MAX"}, {{B}, "BACK"}}));
+    EvPageLook::Paint(page, art(), rosa, v, prompts({{{Left, Right}, "LESS, MORE"}, {{L}, "NONE"}, {{R}, "MAX"}, {{B}, "BACK"}}));
     return d;
 }
 
@@ -128,19 +128,20 @@ void taps()
 }
 
 // A phone's page, so many window units down
-struct PhoneDrawn : OnPhone { QJsonObject sign; qreal down = 0; };
+struct PhoneDrawn : OnPhone { QJsonObject sign; qreal down = 0; PageScroll scroll; };
 PhoneDrawn paintPhone(EvPageView v, const Phone& glass, qreal down = 0, bool rosa = false)
 {
     PhoneDrawn d{};
     UiScroll more;
     PageScroll scroll;
     v.phone = true;
-    const auto draw = [&](QPainter& p, UiPage& page) { EvPageLook::PaintPhone(p, page, rosa, v, scroll, more, 0, true); };
+    const auto draw = [&](QPainter& p, UiPage& page) { EvPageLook::PaintPhone(p, page, art(), rosa, v, scroll, more, 0, true); };
     onPhone(glass, rosa, false, draw);   // (it says how long the page is)
     if (down > 0) { scroll.press({0, 1000}, 0); scroll.drag({0, 1000 - down}, 100); scroll.letGo(); }
     static_cast<OnPhone&>(d) = onPhone(glass, rosa, false, draw);
     d.sign = more.state();
     d.down = scroll.at();
+    d.scroll = scroll;
     return d;
 }
 
@@ -154,8 +155,19 @@ void onPhones()
             const PhoneDrawn top = paintPhone(v, glass), end = paintPhone(v, glass, 1000);
             onThePhone(glass, top, where + "its top: ");
             onThePhone(glass, end, where + "its end: ");
-            check(top.sign["shown"].toBool() == glass.larger && (!glass.larger || (top.sign["under"].toBool() && !top.sign["over"].toBool() && end.sign["over"].toBool() && !end.sign["under"].toBool())), where + "the sign says which way it goes on");
-            check((end.down > 0) == glass.larger, where + "it scrolls");
+            for (qreal down : {0.0, 200.0, 1000.0})
+            {
+                UiScroll more;
+                PageScroll scroll = paintPhone(v, glass, down).scroll;
+                EvPageView shown = v;
+                shown.phone = true;
+                readable(glass, [&](QPainter& p, UiPage& page) { EvPageLook::PaintPhone(p, page, art(), false, shown, scroll, more, 0, true); }, where + std::to_string(int(down)) + " down: ");
+            }
+            // (words that need more than the design's room make it longer, on any phone)
+            const bool scrolls = top.sign["shown"].toBool(), lengthy = v.affixes.size() > 2 && v.affixes.size() <= 4;
+            check((scrolls || !glass.larger) && (glass.larger || lengthy || !scrolls), where + "it scrolls when it is longer than the glass");
+            check(!scrolls || (top.sign["under"].toBool() && !top.sign["over"].toBool() && end.sign["over"].toBool() && !end.sign["under"].toBool()), where + "the sign says which way it goes on");
+            check((end.down > 0) == scrolls, where + "it scrolls");
             const auto whole = [&](const PhoneDrawn& d, const QString& name) {
                 const QRectF r = d.targets.rect(name);
                 return !r.isEmpty() && glass.room.contains(r) && d.targets.at(r.center()) == name;

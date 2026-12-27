@@ -56,10 +56,10 @@ struct EvPageView
 namespace EvPageLook
 {
 constexpr const char* Target = "party.ev.";
-void Paint(UiPage& page, bool rosa, const EvPageView& v, const UiPrompts& tips);
+void Paint(UiPage& page, const RomArt& art, bool rosa, const EvPageView& v, const UiPrompts& tips);
 // On a phone: larger, its head and its white box stay, the rest scrolls as one (MonPhone.h). Gives back what scrolls, in
 // window units
-QRectF PaintPhone(QPainter& p, UiPage& page, bool rosa, const EvPageView& v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep);
+QRectF PaintPhone(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const EvPageView& v, PageScroll& scroll, UiScroll& more, qint64 nowMs, bool keep);
 }
 
 #endif

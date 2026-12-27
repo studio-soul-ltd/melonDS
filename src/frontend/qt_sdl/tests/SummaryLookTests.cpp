@@ -3,8 +3,8 @@
     page alone, without a game behind it:
       - every tab, button, marking, move, affix and party place has its place to tap, inside the window at every
         size; what isn't there has none;
-      - on a phone all of that is larger, none too near another for a finger, and what doesn't fit is reached by
-        scrolling, with the sign that it scrolls;
+      - on a phone all of that is larger, none too near another for a finger, its words can be read, and what
+        doesn't fit is reached by scrolling, with the sign that it scrolls;
       - where a page that scrolls goes: a finger, a flick, a swipe across it, the stick, the wheel;
       - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
       - the Pokemon's next frame draws the Pokemon alone; a marking the markings' side alone;
@@ -235,6 +235,12 @@ void onPhones()
             const PhoneDrawn top = paintPhone(v, glass), end = paintPhone(v, glass, 9999);
             onThePhone(glass, top, where + "its top: ");
             onThePhone(glass, end, where + "its end: ");
+            for (qreal down : {0.0, 200.0, 9999.0})
+            {
+                UiScroll more;
+                PageScroll scroll = paintPhone(v, glass, down).scroll;
+                readable(glass, [&, &v = v](QPainter& p, UiPage& page) { SummaryLook::PaintPhone(p, page, art(), false, v, scroll, more, 0, true); }, where + std::to_string(int(down)) + " down: ");
+            }
             check(top.sign == glass.larger && top.under == glass.larger && !top.over, where + "at its top the sign says it goes on");
             check(end.over == glass.larger && !end.under, where + "at its end the sign says it goes back up");
             check(end.scroll.at() == end.scroll.end() && (end.scroll.end() > 0) == glass.larger, where + "it scrolls to its end");

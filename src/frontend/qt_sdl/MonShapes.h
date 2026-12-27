@@ -45,6 +45,8 @@ namespace MonShapes
 {
 constexpr QRect Units(int x, int y, int w, int h) { return QRect(2 * x, 2 * y, 2 * w, 2 * h); }
 constexpr UiType Fine = {1, 2};            // the small letters at the page's own size
+// ... which a phone's page has in UiType::Note instead: smaller can't be read there
+constexpr UiType FineOn(bool phone) { return phone ? UiType::Note : Fine; }
 constexpr int Line = 30;                   // UiType::Note's
 inline const char* RarityWord(int rarity)
 {
@@ -65,7 +67,7 @@ struct Block { QString label, name; QImage icon; QStringList lines; };
 int BlockUnder(UiPainter& ui, QPoint at, const Block& b, int step, int least);
 
 // A table's row: the small square and its name on the dark side
-void RowName(UiPainter& ui, const QRect& row, const QString& name, UiInk ink = UiInks::White, const QString& sign = QString());
+void RowName(UiPainter& ui, const QRect& row, const QString& name, UiInk ink = UiInks::White, const QString& sign = QString(), bool phone = false);
 void RowLine(UiPainter& ui, int x, int y, int wide);   // under it, over the values
 // How far a nature moves a stat, for RowName: its ink and its sign
 constexpr UiInk NatureInk(int nature) { return nature > 0 ? UiInks::Raised : nature < 0 ? UiInks::Lowered : UiInks::White; }

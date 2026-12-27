@@ -137,13 +137,13 @@ int MonShapes::BlockUnder(UiPainter& ui, QPoint at, const Block& b, int step, in
     return sheet.y() + sheet.height();
 }
 
-void MonShapes::RowName(UiPainter& ui, const QRect& row, const QString& name, UiInk ink, const QString& sign)
+void MonShapes::RowName(UiPainter& ui, const QRect& row, const QString& name, UiInk ink, const QString& sign, bool phone)
 {
     const int middle = row.y() + row.height() / 2;
     ui.fill(QRect(row.x() + 12, middle - 2, 6, 6), UiColours::Frame[2]);
     const QRect at(row.x() + 28, middle - Line / 2, 168, Line);
     const int wide = ui.text(at, name, ink, UiType::Note);
-    if (!sign.isEmpty()) ui.text(QRect(at.x() + wide + 6, at.y() + 4, 24, 18), sign, ink, Fine);
+    if (!sign.isEmpty()) ui.text(phone ? QRect(at.x() + wide + 6, at.y(), 24, Line) : QRect(at.x() + wide + 6, at.y() + 4, 24, 18), sign, ink, FineOn(phone));
 }
 
 void MonShapes::RowLine(UiPainter& ui, int x, int y, int wide) { ui.fill(QRect(x, y, wide, Dot), UiColours::Divider); }
