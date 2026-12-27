@@ -3,6 +3,7 @@
 */
 #include "MegaCutIn.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "IRONMEGA_reader.h"
@@ -28,6 +29,21 @@ constexpr u32 TilesAt = 0x30, ColoursAt = 0x28;         // in an NCGR and an NCL
 
 const MegaCutIn::Trainer Nate {47, 72, {0xFFDB1A24, {40, 22}, {82, 14}, 10}};
 const MegaCutIn::Trainer Rosa {50, 74, {0xFFF24785, {47, 30}, {77, 16}, 8.5}};
+
+constexpr double SignGone = 130;   // frames after the burst: the sign is out (the game's stone.cpp, SignGoes)
+
+// The glow's clock (seconds) by the scene's part and its frames, as the game's stone goes: it runs through the
+// charge and stands just before the burst until the Mega's picture is up, however long that took. `last` = where
+// it stood a frame ago. Negative: nothing glows.
+double GlowClock(int part, int frames, double last)
+{
+    const double t = frames / FramesPerSecond, beforeBurst = IronFx::StoneBurst - 1 / FramesPerSecond;
+    if (part == Mega::MegaCharge) return std::min(t, beforeBurst);
+    if (part == Mega::MegaSwap) return beforeBurst;
+    if (part == Mega::MegaShow) return IronFx::StoneBurst + t;
+    const double on = last + 1 / FramesPerSecond;
+    return part == Mega::MegaReturn && last >= 0 && on < IronFx::StoneBurst + SignGone / FramesPerSecond ? on : -1;
+}
 
 QImage VsPicture(melonDS::NDS* nds, const MegaCutIn::Trainer& who)
 {
@@ -64,6 +80,7 @@ void MegaCutIn::frame(const AppFrame& f)
     if (!f.game.battleLoaded)   // the game's side comes with each battle
     {
         watch = {};
+        endGlow();
         if (was) host.redraw();
         return;
     }
@@ -85,8 +102,15 @@ void MegaCutIn::frame(const AppFrame& f)
     now = watch.box ? int(Rd32(f.nds, watch.box + Mega::OffFrame)) : 0;
     shown = part == Mega::MegaCutIn && !picture.isNull();
     scene = part != 0 && (part != Mega::MegaCutIn || (shown && now >= BandOpen));
-    if (part != 0) IronFx::StopMega();
+    if (part == 0) endGlow();
+    else IronFx::SetMegaScene(float(glow = GlowClock(part, now, glow)));
     if (visible() || was) host.redraw();
+}
+
+void MegaCutIn::endGlow()
+{
+    glow = -1;
+    IronFx::EndMegaScene();
 }
 
 void MegaCutIn::paint(QPainter& p, const AppView& v)
@@ -97,5 +121,5 @@ void MegaCutIn::paint(QPainter& p, const AppView& v)
 
 QJsonObject MegaCutIn::state() const
 {
-    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}};
+    return {{"known", watch.box != 0}, {"shown", shown}, {"scene", scene}, {"frame", now}, {"scenes", scenes}, {"glow", glow}};
 }

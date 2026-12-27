@@ -103,6 +103,8 @@ struct Leave
     float seed = 0;
 } leave;
 int leaveCount = 0;
+constexpr float SignY = 0.79f;   // (SignHeight - MegaLookHeight) / the picture's height there, from the middle
+float glow = -1;            // SetMegaScene: the scene's clock, negative = nothing glows
 
 // the real-time cap on the rarity clock (RarityMaxSpeed): wall time banked between Ticks
 std::chrono::steady_clock::time_point lastTick;
@@ -140,6 +142,19 @@ void Swap(int delayFrames)
     // the flash `delayFrames` from now: the rest of the build-up is stretched (or squeezed) to fit
     float left = std::max(delayFrames, 1) * Frame;
     fx.rate = (FlashTime - fx.t) / left;
+}
+
+void SetMegaScene(float seconds)
+{
+    std::lock_guard<std::mutex> g(lock);
+    fx.active = false;
+    glow = battleEffects ? seconds : -1;
+}
+
+void EndMegaScene()
+{
+    std::lock_guard<std::mutex> g(lock);
+    glow = -1;
 }
 
 float RarityLength(int tier)
@@ -225,16 +240,11 @@ bool RarityActive()
     return false;
 }
 
-void StopMega()
-{
-    std::lock_guard<std::mutex> g(lock);
-    fx.active = false;
-}
-
 void StopAll()
 {
     std::lock_guard<std::mutex> g(lock);
     fx.active = false;
+    glow = -1;
     for (Rare& q : rares) q.active = false;
 }
 
@@ -355,6 +365,14 @@ bool Current(float shownAspect, Params& out)
     // place's distance from the centre shrinks by (4/3) / shown
     float k = shownAspect > 0.1f ? (4.0f / 3.0f) / shownAspect : 1.0f;
     for (int i = 0; i < MaxSpots; i++) out.spots[i][2] = -1;
+    if (glow >= 0)
+    {
+        out.time = glow;
+        out.focusX = 0.5f;   // the sign over the Mega form: the scene's camera looks at one place (the game's stone.cpp)
+        out.focusY = SignY;
+        out.effect = 4;
+        return true;
+    }
     if (!fx.active && leave.active)
     {
         // a trainer leaving (on the map: never with a battle's effects)
@@ -419,7 +437,7 @@ std::vector<std::string> ShaderFiles()
 {
     const std::string dir = ShaderDir();
     if (dir.empty()) return {};
-    return {dir + "/include/duo.glsl", dir + "/mega_burst.glsl", dir + "/rarity_flash.glsl", dir + "/trainer_leave.glsl"};
+    return {dir + "/include/duo.glsl", dir + "/mega_burst.glsl", dir + "/rarity_flash.glsl", dir + "/trainer_leave.glsl", dir + "/mega_glow.glsl"};
 }
 
 // The host's part of the shared shader interface (shaders/README.md, "What a hook can use"),
@@ -429,10 +447,10 @@ std::string BuildFragment(bool es, const char* varying, std::string& error)
 {
     const std::vector<std::string> files = ShaderFiles();
     if (files.empty()) { error = "no shader folder"; return ""; }
-    std::string texts[4];
+    std::string texts[5];
     for (size_t i = 0; i < files.size(); i++)
         if (!WatchedFiles::Read(files[i], texts[i])) { error = "can't read " + files[i]; return ""; }
-    const auto& [include, effect, rarity, leaving] = texts;
+    const auto& [include, effect, rarity, leaving, glowing] = texts;
     std::string s = es ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
                        : "#version 140\n";
     s += "#define DUO_STAGE_POST 1\n#define DUO_HOOK_POST 1\n#define DUO_HOST_MELONDS 1\n#define DUO_HAS_FX 1\n";
@@ -459,7 +477,7 @@ vec4 duo_sample(vec2 uv) {
     return vec4(texture(ScreenTex, vec2(uv.x, (1.0 - uv.y) * DUO_TOP_V)).bgr, 1.0);
 }
 )";
-    // every effect in one program: each file's duo_post under its own name (sources 1, 2 and 3 in
+    // every effect in one program: each file's duo_post under its own name (sources 1 to 4 in
     // the compiler's messages)
     s += include;
     s += "\n#define duo_post duo_post_mega\n#line 1 1\n";
@@ -468,6 +486,8 @@ vec4 duo_sample(vec2 uv) {
     s += rarity;
     s += "\n#undef duo_post\n#define duo_post duo_post_leave\n#line 1 3\n";
     s += leaving;
+    s += "\n#undef duo_post\n#define duo_post duo_post_glow\n#line 1 4\n";
+    s += glowing;
     s += "\n#undef duo_post\n";
     s += "\nin vec2 ";
     s += varying;
@@ -475,7 +495,7 @@ vec4 duo_sample(vec2 uv) {
     s += varying;
     s += ".x, 1.0 - ";
     s += varying;
-    s += ".y / DUO_TOP_V);\n    oColor = vec4((duo_effect >= 2 ? duo_post_leave(uv) : duo_effect == 1 ? duo_post_rarity(uv) : duo_post_mega(uv)).rgb, 1.0);\n}\n";
+    s += ".y / DUO_TOP_V);\n    oColor = vec4((duo_effect == 4 ? duo_post_glow(uv) : duo_effect >= 2 ? duo_post_leave(uv) : duo_effect == 1 ? duo_post_rarity(uv) : duo_post_mega(uv)).rgb, 1.0);\n}\n";
     return s;
 }
 
