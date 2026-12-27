@@ -154,15 +154,34 @@ int HeldWith(int code);                        // the modifiers a combination wa
 
 // --- a controller's own numbers -----------------------------------------------------------------
 
-// How this controller's raw numbers read by layout: rawButton[i] = SDL's button or -1 ...
+// What SDL makes of one of the controller's own inputs: a button (1 while it is down), a hat's
+// direction (the same) or a part of an axis turns into a button, or a part of an axis, by layout.
+struct PadBind
+{
+    struct Range { int from = 0, to = 0; };    // let go .. all the way: to < from is an axis turned round
+    enum Input { Button, HatWay, AxisPart } input = Button;
+    int number = 0;                            // the controller's button, hat or axis
+    int ways = 0;                              // (HatWay) SDL's bits: 1 up, 2 right, 4 down, 8 left
+    Range in;                                  // (AxisPart)
+    bool toAxis = false;
+    int output = 0;                            // SDL's button, or its axis
+    Range out;                                 // (toAxis)
+};
+// The whole axis; a half; what a trigger gives
+constexpr PadBind::Range FullAxis{-32768, 32767}, UpperHalf{0, 32767}, LowerHalf{0, -32768};
+constexpr PadBind::Range OutputRange(int axis) { return axis == 4 || axis == 5 ? UpperHalf : FullAxis; }
+// SDL's own description of a controller, read as SDL does (SDL_GameControllerMapping: "guid,name,a:b0,
+// dpup:-a1,lefttrigger:b6,righty:a3~,+leftx:h0.2,..."). What isn't an input is passed over; empty: nothing in it
+std::vector<PadBind> ParseMapping(const QString& mapping);
+
+// How the controller in use reads by layout
 struct PadLayout
 {
     enum { NoPad, Unknown, Known } pad = NoPad;   // no controller; one that isn't SDL's GameController; one that is
-    std::array<int, 64> button;
-    std::array<int, 16> axis;
-    std::array<std::array<int, 4>, 4> hat;     // [hat][up, right, down, left]
-    PadLayout();                               // (knows nothing)
+    std::vector<PadBind> binds;                // Known: in SDL's order (the first that fits counts), output buttons in our numbers
 };
+// `code` by layout: what each part of it does, pushed all the way, is by layout. As it was when SDL
+// makes nothing of a part, or two different buttons of the two parts (a code has room for one)
 int ToLayout(int code, const PadLayout& layout);   // `code` by layout; as it was when a part isn't known
 // What a code of the settings file is on this controller: the one answer for the page, the names on
 // every screen and "who has this button" (two codes are the same button only in the same numbers). Known:
@@ -171,8 +190,7 @@ int ToLayout(int code, const PadLayout& layout);   // `code` by layout; as it wa
 // there, 4 and 5 can be a stick, which would pause the game or speed it up). No controller: as it is.
 int AsRead(int code, const PadLayout& layout);
 // ... and what is asked of the controller while playing: the same button. On a known one the file's own
-// code, for what a layout can't say: SDL doesn't tell that an axis is turned round or half of one, so a
-// stick of an older file could go the wrong way by layout
+// code: it plays as it always did, whatever SDL's description of the controller says or leaves out
 int AsPlayed(int code, const PadLayout& layout);
 
 // --- the bindings -------------------------------------------------------------------------------

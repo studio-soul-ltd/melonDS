@@ -141,6 +141,8 @@ static_assert(SDL_CONTROLLER_TYPE_XBOX360 == 1 && SDL_CONTROLLER_TYPE_XBOXONE ==
               && SDL_CONTROLLER_TYPE_PS4 == 4 && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO == 5 && SDL_CONTROLLER_TYPE_PS5 == 7
               && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT == 11 && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT == 12
               && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR == 13, "KeyBindings::StyleOf's numbers are SDL's");
+static_assert(SDL_CONTROLLER_BUTTON_DPAD_UP == 11 && SDL_CONTROLLER_AXIS_TRIGGERLEFT == 4 && SDL_CONTROLLER_BUTTON_MAX == 21 && SDL_CONTROLLER_AXIS_MAX == 6,
+              "KeyBindings::ParseMapping's numbers are SDL's");
 static_assert(SDL_CONTROLLER_BUTTON_MISC1 == KeyBindings::Extra && SDL_CONTROLLER_BUTTON_TOUCHPAD == KeyBindings::TouchPad);
 
 EmuInstance::PadFacts EmuInstance::padFacts()
@@ -199,6 +201,43 @@ KeyBindings::Hint EmuInstance::controlHint(int action)
 
 int EmuInstance::takePadCapture() { return padCaught.exchange(KeyBindings::None); }
 
+// What SDL answers of a controller it has no description to give of: no word of an axis turned round or
+// half of one, so only buttons on buttons and hats, and whole axes on axes
+static std::vector<KeyBindings::PadBind> bindsOf(SDL_GameController* controller)
+{
+    using KeyBindings::PadBind;
+    std::vector<PadBind> out;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+    {
+        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(controller, SDL_GameControllerButton(b));
+        PadBind to;
+        to.output = b;
+        if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON) to.number = bind.value.button;
+        else if (bind.bindType == SDL_CONTROLLER_BINDTYPE_HAT)
+        {
+            to.input = PadBind::HatWay;
+            to.number = bind.value.hat.hat;
+            to.ways = bind.value.hat.hat_mask;
+        }
+        else continue;
+        out.push_back(to);
+    }
+    for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
+    {
+        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForAxis(controller, SDL_GameControllerAxis(a));
+        if (bind.bindType != SDL_CONTROLLER_BINDTYPE_AXIS) continue;
+        PadBind to;
+        to.input = PadBind::AxisPart;
+        to.number = bind.value.axis;
+        to.in = KeyBindings::FullAxis;
+        to.toAxis = true;
+        to.output = a;
+        to.out = KeyBindings::OutputRange(a);
+        out.push_back(to);
+    }
+    return out;
+}
+
 // (joyMutex held)
 KeyBindings::PadLayout EmuInstance::padLayout()
 {
@@ -209,21 +248,15 @@ KeyBindings::PadLayout EmuInstance::padLayout()
     SDL_version sdl;
     SDL_GetVersion(&sdl);
     const bool letters = style == KeyBindings::PadStyle::Nintendo && sdl.patch >= 50;   // (sdl2-compat: 2.32.50 on; SDL2 itself ends at 2.32.10)
-    auto hatWay = [](int mask) { return mask & 1 ? 0 : mask & 2 ? 1 : mask & 4 ? 2 : 3; };
-    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+    // SDL's description has it all: a D-pad on an axis, a trigger on a button, an axis turned round or half of one
+    if (char* mapping = SDL_GameControllerMapping(controller))
     {
-        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(controller, SDL_GameControllerButton(b));
-        if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON && bind.value.button >= 0 && bind.value.button < int(l.button.size()))
-            l.button[bind.value.button] = letters ? KeyBindings::ByLetter(b) : KeyBindings::ButtonNumber(b, style);
-        else if (bind.bindType == SDL_CONTROLLER_BINDTYPE_HAT && bind.value.hat.hat < int(l.hat.size()))
-            l.hat[bind.value.hat.hat][hatWay(bind.value.hat.hat_mask)] = KeyBindings::ButtonNumber(b, style);
+        l.binds = KeyBindings::ParseMapping(QString::fromUtf8(mapping));
+        SDL_free(mapping);
     }
-    for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
-    {
-        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForAxis(controller, SDL_GameControllerAxis(a));
-        if (bind.bindType == SDL_CONTROLLER_BINDTYPE_AXIS && bind.value.axis >= 0 && bind.value.axis < int(l.axis.size()))
-            l.axis[bind.value.axis] = a;
-    }
+    if (l.binds.empty()) l.binds = bindsOf(controller);
+    for (KeyBindings::PadBind& b : l.binds)
+        if (!b.toAxis) b.output = letters ? KeyBindings::ByLetter(b.output) : KeyBindings::ButtonNumber(b.output, style);
     return l;
 }
 

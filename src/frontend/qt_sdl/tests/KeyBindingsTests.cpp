@@ -5,6 +5,8 @@
       - never set and cleared told apart: a new file, a file from before the defaults (all -1, the
         player's own, the pages' letters), one from after, a phone's;
       - names of keys and buttons, by layout and a controller's own numbers;
+      - an older file on a controller with a D-pad on an axis, a trigger on a button, an axis turned
+        round or half of one: the same button as a caught one, by its right name, played as before;
       - a new binding: free, on another action (swap, take, refused where the menus need it), a
         D-pad direction's stick kept, clearing;
       - the touch screen's key moved from Shift to Ctrl once, on each system, and when it isn't;
@@ -346,10 +348,7 @@ void names()
 
     // an Xbox controller's own numbers on Windows: LB 4, View 6, the D-pad a hat
     PadLayout xbox;
-    xbox.button[4] = 9;
-    xbox.button[6] = 4;
-    xbox.hat[0] = {11, 14, 12, 13};
-    xbox.axis[1] = 1;
+    xbox.binds = ParseMapping("0300,Xbox 360 Controller,leftshoulder:b4,back:b6,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,lefty:a1,platform:Windows,");
     check(ToLayout(4, xbox) == (ByLayout | 9), "a raw button by layout");
     check(ToLayout(Hat | 1 | Axis | 1 << 24 | 1 << 20, xbox) == UpBoth, "a raw hat and stick by layout");
     check(ToLayout(30, xbox) == 30, "an unknown one stays as it is");
@@ -375,6 +374,71 @@ void names()
     const Plan p = on.plan(Controller, B, 0);
     check(p.holders == std::vector<int>{A} && p.swap && !p.take, "a stranger's button 0 for B: A has it");
     for (int i = 0; i < Actions; i++) check(on.holders(Controller, on.at(Controller, i), i).empty(), std::string("a stranger's button used twice: ") + Info(i).config);
+}
+
+// Controllers with their inputs in other places (lines of SDL's own list, shortened): the page finds a
+// button of an older file again when it is caught, and names it right; what plays is the file's code
+void unusual()
+{
+    constexpr int Trig = Axis | 2 << 20 | NoButton, Plus = Axis | NoButton, Minus = Plus | 1 << 20;   // (an axis's number << 24 with them)
+    auto with = [](int axis, int button) { return (axis & ~NoButton) | button; };
+    auto layout = [](const char* mapping) {
+        PadLayout l;
+        l.pad = PadLayout::Known;
+        l.binds = ParseMapping(QString("03000000,A pad,") + mapping);
+        return l;
+    };
+    // the file's code, on the controller; what the page catches there now, and its name
+    auto found = [](int file, const PadLayout& l, int caught, const char* name, const std::string& what) {
+        Bindings b = Bindings::Defaults();
+        b.codes[Controller].fill(None);
+        b.codes[Controller][Hold] = AsRead(file, l);
+        check(b.at(Controller, Hold) == (ByLayout | caught), what + ": the caught button's code");
+        check(b.plan(Controller, L, ByLayout | caught).holders == std::vector<int>{Hold}, what + ": the page finds who has it");
+        same(PadName(b.at(Controller, Hold), PadStyle::Xbox), name, what + ": its name");
+        check(AsPlayed(file, l) == file, what + ": plays as it did");
+    };
+
+    const PadLayout dpad = layout("dpup:-a1,dpdown:+a1,dpleft:-a0,dpright:+a0,a:b2,");
+    found(Minus | 1 << 24, dpad, 11, "D-pad up", "a D-pad on an axis, up");
+    found(Plus | 1 << 24, dpad, 12, "D-pad down", "... down");
+    found(Minus, dpad, 13, "D-pad left", "... left");
+    found(Plus, dpad, 14, "D-pad right", "... right");
+
+    const PadLayout trigger = layout("lefttrigger:b6,righttrigger:b7,leftshoulder:b4,");
+    found(6, trigger, Trig | 4 << 24, "LT", "a trigger on a button");
+    found(7, trigger, Trig | 5 << 24, "RT", "... the right one");
+    found(4, trigger, 9, "LB", "... a shoulder button beside it");
+
+    const PadLayout turned = layout("leftx:a1,lefty:a0~,lefttrigger:a3~,rightx:a2~,righty:a5,");
+    found(Plus, turned, Minus | 1 << 24, "Left stick up", "a turned axis, up");
+    found(Minus, turned, Plus | 1 << 24, "Left stick down", "... down");
+    found(Minus | 1 << 24, turned, Minus, "Left stick left", "... an axis beside it isn't");
+    found(Plus | 2 << 24, turned, Minus | 2 << 24, "Right stick left", "... the right stick");
+    found(Minus | 3 << 24, turned, Trig | 4 << 24, "LT", "... a trigger that rests at the top");
+    check(AsRead(Plus | 3 << 24, turned) == (Plus | 3 << 24), "... which gives nothing there: as it is");
+    found(Plus | 5 << 24, turned, Plus | 3 << 24, "Right stick down", "an axis by another number");
+
+    const PadLayout halves = layout("lefttrigger:+a2,righttrigger:-a2,+lefty:+a4,-lefty:-a1,");
+    found(Plus | 2 << 24, halves, Trig | 4 << 24, "LT", "both triggers on one axis, the left");
+    found(Minus | 2 << 24, halves, Trig | 5 << 24, "RT", "... the right");
+    found(Plus | 4 << 24, halves, Plus | 1 << 24, "Left stick down", "a stick on two half axes, down");
+    found(Minus | 1 << 24, halves, Minus | 1 << 24, "Left stick up", "... up");
+    check(AsRead(Plus | 1 << 24, halves) == (Plus | 1 << 24), "... the half SDL makes nothing of: as it is");
+
+    const PadLayout stick = layout("+leftx:h0.2,+lefty:h0.4,-leftx:h0.8,-lefty:h0.1,leftx:a0,lefty:a1,lefttrigger:b9,");
+    found(Hat | 1, stick, Minus | 1 << 24, "Left stick up", "a D-pad that is the left stick");
+    found(with(Minus | 1 << 24, Hat | 1), stick, Minus | 1 << 24, "Left stick up", "... with the stick in one code: once");
+    found(with(Minus | 1 << 24, 9), layout("lefttrigger:b9,dpup:-a1,"), with(Trig | 4 << 24, 11), "D-pad up / LT", "a button and an axis the other way about");
+
+    const int both = with(Minus | 1 << 24, 2);
+    check(AsRead(both, dpad) == both, "two buttons in one code: as it is");
+    check(AsRead(Trig | 5 << 24, layout("righttrigger:a5,")) == (ByLayout | Trig | 5 << 24) && AsRead(Plus | 5 << 24, layout("righttrigger:a5,")) == (ByLayout | Trig | 5 << 24),
+          "a trigger is the trigger, however the file has its axis");
+
+    check(ParseMapping("").empty() && ParseMapping("03000000,A pad").empty() && ParseMapping("a:b0,b:b1").empty(), "no description");
+    check(ParseMapping("03,Pad,:b1,a:,+:a0,a:+,a:~,a:bx,a:h0,a:h0.x,a:z1,misc9:b3,type:ps4,hint:!SDL_X:=1,crc:1234,,").empty(), "what isn't an input is passed over");
+    check(ParseMapping("03,Pad, A : b3 ,LeftX:a2").size() == 2, "spaces and capitals, as SDL reads them");
 }
 
 void binding()
@@ -567,6 +631,7 @@ int main()
     movedOnce();
     keyboard();
     names();
+    unusual();
     kinds();
     binding();
     hearing();
