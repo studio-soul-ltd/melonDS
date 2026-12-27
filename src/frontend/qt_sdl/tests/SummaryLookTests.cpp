@@ -172,7 +172,8 @@ Drawn paint(const SummaryView& v, QSize size = {1920, 1080}, bool rosa = false)
     d.picture.fill(QColor(74, 138, 74));
     QPainter p(&d.picture);
     UiPage page(p, QRectF(QPointF(), size), art(), rosa, d.targets, true);
-    SummaryLook::Paint(page, art(), rosa, v, prompts({{{A}, "MARKINGS"}, {{L, R}, "TABS"}, {{B}, "BACK"}, {{Y}, "TURN IT ROUND"}}));
+    SummaryLook::Paint(page, art(), rosa, v, v.evsChange == SummaryView::Evs::None ? prompts({{{A}, "MARKINGS"}, {{L, R}, "TABS"}, {{B}, "BACK"}, {{Y}, "TURN IT ROUND"}})
+                                                                                                    : prompts({{{A}, "MARKINGS"}, {{Y}, "CHANGE EVS"}, {{L, R}, "TABS"}, {{B}, "BACK"}}));
     return d;
 }
 
@@ -268,9 +269,9 @@ void onPhones()
                 PageScroll scroll = paintPhone(v, glass, down).scroll;
                 readable(glass, [&, &v = v](QPainter& p, UiPage& page) { SummaryLook::PaintPhone(p, page, art(), false, v, scroll, more, 0, true); }, where + std::to_string(int(down)) + " down: ");
             }
-            // (many affixes are longer than the design's page, on any phone; on nearly its rows a short page fits)
+            // (many affixes are longer than the design's page, on any phone; on nearly its rows a short page fits; the white box takes room of it)
             const bool scrolls = end.scroll.end() > 0;
-            check(glass.larger && top.high >= WideRows ? scrolls || v.affixes.size() <= 4 : scrolls == (glass.larger || v.affixes.size() > 4), where + "it scrolls when it is longer than the glass");
+            check(glass.larger && top.high >= WideRows ? scrolls || v.affixes.size() <= 4 : scrolls == (glass.larger || v.affixes.size() > 4 || !v.said.isEmpty()), where + "it scrolls when it is longer than the glass");
             check(top.sign == scrolls && top.under == scrolls && !top.over, where + "at its top the sign says it goes on");
             check(end.over == scrolls && !end.under, where + "at its end the sign says it goes back up");
             check(end.scroll.at() == end.scroll.end(), where + "it scrolls to its end");
