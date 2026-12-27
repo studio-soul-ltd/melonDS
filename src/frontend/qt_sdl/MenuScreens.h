@@ -51,6 +51,8 @@
 #include "MenuPad.h"
 
 namespace melonDS { class NDS; }
+class Menu;
+namespace KeyBindings { struct Hint; }
 class AppShellHost;
 class RouteDex;
 class PocketKeeper;
@@ -260,9 +262,10 @@ public:
     virtual bool phone() const = 0;
     virtual const std::string& dataDir() const = 0;   // <ROM dir> (build/): icons/, item_icons/, battle_data.tsv
     virtual void redraw() = 0;   // something the screen shows changed
-    // the shell the menus are in: what to press for an action, the keyboard that slides up (AppScreen.h). None
-    // before AppShell has said so
+    // the shell the menus are in (AppScreen.h): the keyboard that slides up. None before AppShell has said so
     virtual AppShellHost* shell() { return nullptr; }
+    virtual bool isUp(const Menu& page) const { (void)page; return false; }   // this page shows now, no other over it (UiKeySheet::open's `still`)
+    KeyBindings::Hint controlHint(int action);   // what to press for an action: the shell's answer
     // the route Pokedex's data (zones, wild tables, seen areas: RouteDex.h), for our own pages
     virtual RouteDex* routeDex() { return nullptr; }
     // write bytes into the DS's RAM (queued; the emulator thread writes them before the next
@@ -583,6 +586,7 @@ public:
     const std::string& dataDir() const override { return romDir; }
     void redraw() override { ver++; }
     AppShellHost* shell() override { return inShell; }
+    bool isUp(const Menu& page) const override { return shown() && screen == &page; }
     void setShell(AppShellHost* s) { inShell = s; }   // (AppShell, once)
     RouteDex* routeDex() override { return dex; }
     QJsonObject storeHead() override;

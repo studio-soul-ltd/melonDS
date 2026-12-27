@@ -193,6 +193,8 @@ public:
     // Empty on Android, but for the pages' letters: no other key is bound there and its controllers go
     // another way (IronStick::PadToDS), so a screen that must name a button on a phone needs its own words
     virtual KeyBindings::Hint controlHint(int action) const = 0;
+    // The player plays with a controller now, not with the keyboard
+    virtual bool padInUse() const = 0;
     // The keyboard that slides up where the player has none at hand (UiKeySheet.h), one for every screen
     virtual UiKeySheet& keySheet() = 0;
     // The pictures of a hint's buttons (PadPictures::paint), one set for every screen

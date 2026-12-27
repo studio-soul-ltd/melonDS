@@ -18,6 +18,7 @@
 #include <QtGlobal>
 
 #include "NDS.h"
+#include "AppScreen.h"
 #include "CartLease.h"
 #include "MenuIcons.h"
 #include "PanelStyle.h"
@@ -716,6 +717,8 @@ MenuScreens::MenuScreens()
     if (qgetenv("IRON_MENU_PAN") == "0") panOn = false;
     themeNow = themeShown = MenuStyle::ForPlayer(false);
 }
+
+KeyBindings::Hint MenuHost::controlHint(int action) { return shell() ? shell()->controlHint(action) : KeyBindings::Hint(); }
 
 // ---- the X menu beside the player (docs/MENUS.md "The X menu beside the player") -------------
 // The list slides in from the right (320 ms, ease out) when the X menu comes up and out (260 ms,

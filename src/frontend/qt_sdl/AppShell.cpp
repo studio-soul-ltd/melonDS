@@ -1734,6 +1734,7 @@ int AppShell::takeOverlayRequest()
 }
 
 KeyBindings::Hint AppShell::controlHint(int action) const { return inst ? inst->controlHint(action) : KeyBindings::Hint(); }
+bool AppShell::padInUse() const { return inst && inst->playsWithPad(); }
 
 bool AppShell::key(int digit)
 {

@@ -331,6 +331,17 @@ void sides()
     check(targets.rect("left") == QRectF(0, 10, 100, 100) && targets.rect("right") == QRectF(385, 10, 100, 100) && targets.rect("none").isEmpty(), "a target where its piece is");
     UiPage(p, QRectF(0, 0, 500, 400), noRom(), false, targets, false).touch("video", QRect(0, 0, 1920, 1080));
     check(targets.rect("video").isEmpty() && targets.at(QPointF(50, 50)) == "left", "a video's paint leaves the window's targets");
+    {
+        QJsonArray texts, seen;
+        const TextAudit listening(texts, seen);
+        UiPage(p, QRectF(0, 0, 500, 400), noRom(), false, targets, false).touch("audited", QRect(0, 0, 1920, 1080));
+        check(seen.size() == 1 && seen[0].toObject()["name"] == "audited" && targets.rect("audited").isEmpty(), "... and ui_audit, which paints as one, hears of its own");
+        check(!listening.missedTargets(), "... of one at least");
+        UiPage(p, QRectF(0, 0, 500, 400), noRom(), false).back(0);
+        check(!listening.missedTargets(), "a picture nobody taps needs none");
+        UiPage(p, QRectF(0, 0, 500, 400), noRom(), false, targets, false).back(0);
+        check(listening.missedTargets(), "a page that is tapped and lists none is said to ui_audit");
+    }
     UiPage(p, QRectF(0, 0, 2300, 1100), noRom(), false, targets, true);
     check(targets.at(QPointF(50, 50)).isEmpty(), "a new paint forgets the last one's targets");
     {

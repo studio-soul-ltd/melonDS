@@ -9,11 +9,9 @@
       s = screen pixels per grid pixel that would just fit the window
       sharp   one grid pixel = a whole number of screen pixels: s is whole, or up to SharpRoom over
               it (the grid is as much bigger than the design)
-      odd     anything between: OddSizes says which. Soft (decided until Playwright says otherwise,
-              2026-12-27) fills the window: drawn at the next whole number, made smaller once, smoothly.
-              Sharp keeps to the whole number below: everything smaller, on a bigger grid. Under 1
-              nothing whole fits, so both are soft: a phone with 1080 rows, whose clear area has some
-              1045 (s = 0.97), is one of those
+      soft    anything between (Playwright's choice, 2026-12-27: nothing is cut off and the window is full):
+              drawn at the next whole number, made smaller once, smoothly. A phone with 1080 rows, whose
+              clear area has some 1045 (s = 0.97), is one of those
 
     paint() draws a piece of the grid through a kept picture (MenuPictures.h), so a repaint that changes
     nothing in it is one copy, and the smoothing is done once. The picture goes by itself a moment after
@@ -54,8 +52,6 @@ public:
 class PixelCanvas
 {
 public:
-    enum class Odd { Soft, Sharp };
-    static constexpr Odd OddSizes = Odd::Soft;
     static constexpr qreal SharpRoom = 0.12;
     static constexpr int Wide = 1920, High = 1080;   // the design's
     // What the pieces of one paint may cover together, in whole screens of the design, and how many they
@@ -66,7 +62,7 @@ public:
 
     // room: where the screen may draw, in window units (the whole window; a phone's clear area);
     // density: screen pixels per window unit (PanelStyle::DeviceScale of the painter)
-    PixelCanvas(const QRectF& room, qreal density, Odd odd = OddSizes);
+    PixelCanvas(const QRectF& room, qreal density);
 
     QSize size() const { return grid; }      // never less than the design's; one side or both may be more
     bool soft() const { return pixel != drawn; }
