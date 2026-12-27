@@ -43,6 +43,7 @@
 
 #include "toml/toml.hpp"
 #include "Config.h"
+#include "KeyBindings.h"
 #include "Platform.h"
 #include "SettingsFile.h"
 
@@ -463,6 +464,94 @@ static void ThreadsEachSaveTheirChange()
     Check(lost == 0, "threads that each save: " + std::to_string(lost) + " changes not in the file");
 }
 
+// --- the keys' defaults (KeyBindings.cpp FillUnset; Duotone: docs/EMULATOR_UI.md) ---
+
+static int Key(const char* line)
+{
+    return Config::GetLocalTable(0).GetInt(line);
+}
+
+static void NewFileHasTheDefaultKeys()
+{
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == 'J' && Key("Keyboard.Up") == 'W', "a new file: A and Up on their keys");
+    Check(Key("Keyboard.HK_FastForward") == int(Qt::Key_Tab), "a new file: fast forward held on Tab");
+    Check(Key("Keyboard.HK_FastForwardToggle") == int(Qt::Key_Space), "a new file: fast forward switched on Space");
+    Check(Key("Keyboard.HK_FullscreenToggle") == int(Qt::Key_F12) && Key("Keyboard.HK_Pause") == -1, "a new file: full screen on F12, no key for Pause");
+    Check(Key("Keyboard.HK_SwapScreens") == KeyBindings::ControlKey() && Key("Keyboard.HK_AffixNumbers") == int(Qt::Key_Shift), "a new file: the touch screen on Ctrl, the affix numbers on Shift");
+    Check(Key("Joystick.A") != -1 && Key("Joystick.HK_FastForward") != -1, "a new file: the controller too");
+    Config::Save();
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == 'J', "and after a restart");
+}
+
+// Every read of an older app wrote -1 for what was never set
+static void NeverSetFileGetsTheDefaultKeys()
+{
+    QByteArray text = "[Test]\nVolume = 42\n\n[Instance0]\n";
+    for (const char* device : {"Keyboard", "Joystick"})
+    {
+        text += QByteArray("\n[Instance0.") + device + "]\n";
+        for (int i = 0; i < KeyBindings::Actions; i++) text += QByteArray(KeyBindings::Info(i).config) + " = -1\n";
+    }
+    Write("melonDS.toml", text);
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == 'J' && Key("Joystick.A") != -1, "an old file with no key at all: the defaults");
+    Check(Volume() == 42, "and its other settings");
+}
+
+static void PlayersKeysStay()
+{
+    Write("melonDS.toml", "[Test]\nVolume = 42\n\n[Instance0.Keyboard]\nA = 49\nB = 50\nL = -1\nHK_FastForward = 74\n"
+                          "\n[Instance0.Joystick]\nA = 1\nB = 0\nY = -1\n");
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == '1' && Key("Keyboard.B") == '2', "an old file: the player's keys stay");
+    Check(Key("Keyboard.HK_FastForward") == 'J', "J on fast forward stays (it is A's default)");
+    Check(Key("Keyboard.L") == -1, "a line that says none stays none");
+    Check(Key("Joystick.A") == 1 && Key("Joystick.B") == 0 && Key("Joystick.Y") == -1, "the controller's stay");
+    Check(Key("Joystick.HK_AffixNumbers") == -1, "in the controller's own numbers: the affix numbers' default could be a used button, so none");
+    Config::Save();
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.A") == '1' && Key("Keyboard.L") == -1, "and after a restart");
+}
+
+static void ClearedKeysStayCleared()
+{
+    Config::Load(FirstStart);
+    for (int i = 0; i < KeyBindings::Actions; i++)
+        Config::GetLocalTable(0).SetInt(std::string("Keyboard.") + KeyBindings::Info(i).config, -1);
+    Config::Save();
+    Config::Load(FirstStart);
+    int left = 0;
+    for (int i = 0; i < KeyBindings::Actions; i++)
+        if (Key((std::string("Keyboard.") + KeyBindings::Info(i).config).c_str()) != -1) left++;
+    Check(left == 0, "keys the player took off all stay off after a restart: " + std::to_string(left) + " came back");
+}
+
+// The touch screen's old default, Shift, becomes Ctrl once; the affix numbers get Shift
+static void TouchKeyMovesOnce()
+{
+    const int shift = int(Qt::Key_Shift), ctrl = KeyBindings::ControlKey();
+    auto old = [&](int touch, int b) {   // (an app from before: no line for the affix numbers, no TouchKeyMoved)
+        Write("melonDS.toml", QByteArray("[Test]\nVolume = 42\n\n[Duotone]\nKeyDefaultsDone = true\n\n[Instance0.Keyboard]\nA = 74\nB = ")
+                                  + QByteArray::number(b) + "\nHK_SwapScreens = " + QByteArray::number(touch) + "\n");
+        Config::Load(FirstStart);
+    };
+    old(shift, 'K');
+    Check(Key("Keyboard.HK_SwapScreens") == ctrl && Key("Keyboard.HK_AffixNumbers") == shift, "the touch screen goes to Ctrl, the affix numbers get Shift");
+    Config::GetLocalTable(0).SetInt("Keyboard.HK_SwapScreens", shift);
+    Config::GetLocalTable(0).SetInt("Keyboard.HK_AffixNumbers", -1);
+    Config::Save();
+    Config::Load(FirstStart);
+    Check(Key("Keyboard.HK_SwapScreens") == shift && Key("Keyboard.HK_AffixNumbers") == -1, "put back on Shift, it stays there");
+    old(shift, ctrl);
+    Check(Key("Keyboard.HK_SwapScreens") == shift && Key("Keyboard.B") == ctrl && Key("Keyboard.HK_AffixNumbers") == -1, "Ctrl is B's: nothing moves");
+    old('V', 'K');
+    Check(Key("Keyboard.HK_SwapScreens") == 'V' && Key("Keyboard.HK_AffixNumbers") == shift, "a key of the player's own stays");
+    old(shift, shift);
+    Check(Key("Keyboard.HK_SwapScreens") == ctrl && Key("Keyboard.B") == shift && Key("Keyboard.HK_AffixNumbers") == -1, "B keeps Shift, the affix numbers get none");
+}
+
 static void Run(void (*test)())
 {
     QTemporaryDir folder;
@@ -476,6 +565,7 @@ int main()
     for (auto test : {FirstStartTakesTheGivenSettings, GoodFileLoads, UnusableFileGivesTheLastGoodSettings,
                       UnusableFileWithoutALastGoodOne, NextTryKeepsTheMovedFile, DeletedFileStartsAfresh, OldIniLoads,
                       ReadOnlyWritesNothing, MissingDefaultsStopNoSave,
+                      NewFileHasTheDefaultKeys, NeverSetFileGetsTheDefaultKeys, PlayersKeysStay, TouchKeyMovesOnce, ClearedKeysStayCleared,
 #ifdef _WIN32
                       HeldFileIsSaved, HeldTooLongIsLeftAlone,
 #else

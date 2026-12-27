@@ -385,7 +385,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
             }
 
             actUndoStateLoad = menu->addAction("Undo state load");
-            actUndoStateLoad->setShortcut(QKeySequence(Qt::Key_F12));
+            // (Duotone: no shortcut; it was F12, now Full screen's default key, KeyBindings.cpp)
             connect(actUndoStateLoad, &QAction::triggered, this, &MainWindow::onUndoStateLoad);
 
             menu->addSeparator();
@@ -1059,19 +1059,53 @@ void MainWindow::drawScreenGL()
     return glpanel->drawScreenGL();
 }
 
+bool IsTab(const QEvent* key)
+{
+    const int k = static_cast<const QKeyEvent*>(key)->key();
+    return k == Qt::Key_Tab || k == Qt::Key_Backtab;
+}
+
+// Duotone: a menu's shortcut takes its key before keyPressEvent: heard here, so the Ctrl of Ctrl+O isn't
+// a tap on Ctrl (KeyboardInput.h)
+bool MainWindow::event(QEvent* event)
+{
+    if (event->type() == QEvent::ShortcutOverride && emuInstance)
+        if (auto* key = static_cast<QKeyEvent*>(event); !key->isAutoRepeat()) emuInstance->onKeyHeard(key);
+    // (Tab is the player's, fast forward by default. Qt takes it to give the next widget the focus: with nothing
+    // focused, as in a window that was never in front, the first one never came to keyPressEvent)
+    if (event->type() == QEvent::KeyPress && emuInstance && IsTab(event))
+    {
+        keyPressEvent(static_cast<QKeyEvent*>(event));
+        return true;
+    }
+    return QMainWindow::event(event);
+}
+
 // Duotone: who a key of the PC keyboard is for, decided here once: the text being typed, then the DS
 // button the player put on it, then our fixed shortcuts and the screens' own keys (Enter, Esc, the
 // arrows). A player with A, B, X, Y on 1-4 opened the X menu's rows instead (2026-12-25).
 void MainWindow::keyPressEvent(QKeyEvent* event)
 {
     AppShell& shell = emuInstance->appShell;
+    if (!event->isAutoRepeat()) emuInstance->onKeyHeard(event);
+    // Duotone: the Keys and buttons page hears a key as it is, before any mapping (KeyBindingsPage.h)
+    if (shell.rawKey(emuInstance->keyCode(event), event->isAutoRepeat()))
+    {
+        emuInstance->forgetTap();   // (Ctrl given to the touch screen there: letting it go shows nothing)
+        return;
+    }
     const bool typing = shell.typing();
+    // (a debug report at any moment, also over a name being typed: on a key that writes nothing)
+    if (event->key() >= Qt::Key_Escape && !event->isAutoRepeat() && emuInstance->pageOnKey(event) == HK_DebugReport
+        && !emuInstance->playsButton(event)) { shell.openPage(HK_DebugReport); return; }
     if (typing && shell.typeKey(event->text(), event->key())) return;   // (repeats too: Backspace)
     if (!emuInstance->playsButton(event))
     {
-        if (!event->isAutoRepeat() && numberShortcut(event->key())) return;
+        // (with Shift held 1 is "!" on most keyboards, and only then 1 on a French one)
+        const int key = event->key(), plain = emuInstance->plainKey(event);
+        if (!event->isAutoRepeat() && (numberShortcut(key) || (plain != key && numberShortcut(plain)))) return;
         if (!typing && shell.typeKey(event->text(), event->key())) return;
-        if (!event->isAutoRepeat() && letterShortcut(event->key())) return;
+        if (!event->isAutoRepeat() && pageShortcut(event)) return;
     }
     if (event->isAutoRepeat()) return;
 
@@ -1088,14 +1122,12 @@ bool MainWindow::numberShortcut(int qtKey)
     return qtKey >= Qt::Key_1 && qtKey <= Qt::Key_9 && emuInstance->appShell.key(qtKey - Qt::Key_0);
 }
 
-// The pages a letter opens and closes. true = taken
-bool MainWindow::letterShortcut(int qtKey)
+// The pages a key opens and closes (the player's: KeyBindings.h). true = taken
+bool MainWindow::pageShortcut(QKeyEvent* event)
 {
     AppShell& shell = emuInstance->appShell;
-    if (qtKey == Qt::Key_T) shell.toggleTraining();          // the stat training mini-games (outside battle)
-    else if (qtKey == Qt::Key_P) shell.toggleRouteDex();     // the route Pokedex (outside battle)
-    else if (qtKey == Qt::Key_M) shell.toggleMenu();         // the feature menu (the round button bottom-right)
-    else if (qtKey == Qt::Key_B) shell.toggleTestBattles();  // "Test battles" (on the map)
+    if (const int page = emuInstance->pageOnKey(event); page >= 0) shell.openPage(page);
+    else if (event->key() == Qt::Key_B && !emuInstance->hotkeyOnKey(event)) shell.toggleTestBattles();  // "Test battles" (on the map)
     else return false;
     return true;
 }
@@ -1200,8 +1232,9 @@ void MainWindow::onFocusOut()
     // focusOutEvent is called through the window close event handler
     // prevent use after free
     focused = false;
-    if (emuInstance)
-        emuInstance->audioMute();
+    if (!emuInstance) return;
+    emuInstance->audioMute();
+    emuInstance->keyReleaseAll();   // Duotone: a key let go in another window (a dialog of ours too) isn't heard here
 }
 
 // Duotone: a game in the back, or on a slow display, isn't slow because of the world effects (EffectsStepDown.h)

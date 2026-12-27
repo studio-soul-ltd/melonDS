@@ -67,6 +67,7 @@
 #include "ReportNote.h"
 #include "RoundMenu.h"
 #include "SettingsPage.h"
+#include "KeyBindingsPage.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
@@ -226,6 +227,8 @@ public:
     void wheel(int steps);      // mouse wheel: + = down
     void hover(int x, int y);   // the mouse moved, no button down
     bool typing();              // the keyboard writes text now (a name, a room code, a search)
+    bool rawKey(int code, bool repeated);   // a key before its mapping (AppScreen::rawKey); true = taken
+    void openPage(int hotkey);              // one of Duotone's pages by its hotkey (HK_RouteDex ...): opens or closes it
     bool typeKey(const QString& text, int qtKey);   // the name screen, the co-op room code
     // a frame capture (IronControl::Capture) finished: "Saved N frames" by the round button
     void noteFrames(bool ok, int frames, const std::string& dir);
@@ -307,6 +310,8 @@ private:
     // "End test battle" (the round button's menu, the B key, control end_test): Run, as fast as possible
     void endTestBattle();
     SettingsPage settingsPage{*this};   // the Settings page (SettingsPage.h; its Credits page inside; an App screen in the list)
+    bool keyBindingsLinked = false;
+    KeyBindingsPage keyBindings{*this};   // Settings, Controls, "Keys and buttons" (KeyBindingsPage.h)
     EmuInstance* inst = nullptr;
     void applySetting(int tab, int row, int dir);   // a Settings / Options row changed: dir -1 / +1 (toggles flip either way)
     // the dev rooms (src/events/dev_room.py ROOMS, src/code/coop/devroom.cpp DevZones): in one of
@@ -659,6 +664,9 @@ private:
     const OverlayClock& clock() const override { return animClock; }
     MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
+    KeyBindings::Hint controlHint(int action) const override;
+    PadPictures pads;
+    const PadPictures& padPictures() override { pads.find(romDataDir); return pads; }
     bool overField() const override;
     bool onScreenX() const override { return buttonsOnScreen() && !battle.menuUp(); }
 
@@ -736,6 +744,7 @@ private:
         &menusScreen,         // 26 the Menus (a cover)
         &moves.offer,         // 26b a move offer's card (a cover while up; the first Skip's hint)
         &moves.page,          // 26c the Moves page (a cover while up: over our party screen and the summary card)
+        &keyBindings,         // 26d the Keys and buttons page (a cover while up: over Options or the Settings page)
         &editorBanner,        // 27 the event editor's banner
         &loadingScreen,       // 28 the loading screen (a cover)
     };

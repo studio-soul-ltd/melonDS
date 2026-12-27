@@ -50,7 +50,7 @@ InputConfigDialog::InputConfigDialog(QWidget* parent) : QDialog(parent), ui(new 
 
     for (int i = 0; i < keypad_num; i++)
     {
-        const char* btn = EmuInstance::buttonNames[dskeyorder[i]];
+        const char* btn = KeyBindings::Info(dskeyorder[i]).config;
         keypadKeyMap[i] = keycfg.GetInt(btn);
         keypadJoyMap[i] = joycfg.GetInt(btn);
     }
@@ -58,7 +58,7 @@ InputConfigDialog::InputConfigDialog(QWidget* parent) : QDialog(parent), ui(new 
     int i = 0;
     for (int hotkey : hk_addons)
     {
-        const char* btn = EmuInstance::hotkeyNames[hotkey];
+        const char* btn = KeyBindings::Info(KeyBindings::Buttons + hotkey).config;
         addonsKeyMap[i] = keycfg.GetInt(btn);
         addonsJoyMap[i] = joycfg.GetInt(btn);
         i++;
@@ -67,7 +67,7 @@ InputConfigDialog::InputConfigDialog(QWidget* parent) : QDialog(parent), ui(new 
     i = 0;
     for (int hotkey : hk_general)
     {
-        const char* btn = EmuInstance::hotkeyNames[hotkey];
+        const char* btn = KeyBindings::Info(KeyBindings::Buttons + hotkey).config;
         hkGeneralKeyMap[i] = keycfg.GetInt(btn);
         hkGeneralJoyMap[i] = joycfg.GetInt(btn);
         i++;
@@ -190,7 +190,7 @@ void InputConfigDialog::on_InputConfigDialog_accepted()
 
     for (int i = 0; i < keypad_num; i++)
     {
-        const char* btn = EmuInstance::buttonNames[dskeyorder[i]];
+        const char* btn = KeyBindings::Info(dskeyorder[i]).config;
         keycfg.SetInt(btn, keypadKeyMap[i]);
         joycfg.SetInt(btn, keypadJoyMap[i]);
     }
@@ -198,7 +198,7 @@ void InputConfigDialog::on_InputConfigDialog_accepted()
     int i = 0;
     for (int hotkey : hk_addons)
     {
-        const char* btn = EmuInstance::hotkeyNames[hotkey];
+        const char* btn = KeyBindings::Info(KeyBindings::Buttons + hotkey).config;
         keycfg.SetInt(btn, addonsKeyMap[i]);
         joycfg.SetInt(btn, addonsJoyMap[i]);
         i++;
@@ -207,7 +207,7 @@ void InputConfigDialog::on_InputConfigDialog_accepted()
     i = 0;
     for (int hotkey : hk_general)
     {
-        const char* btn = EmuInstance::hotkeyNames[hotkey];
+        const char* btn = KeyBindings::Info(KeyBindings::Buttons + hotkey).config;
         keycfg.SetInt(btn, hkGeneralKeyMap[i]);
         joycfg.SetInt(btn, hkGeneralJoyMap[i]);
         i++;

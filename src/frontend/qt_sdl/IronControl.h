@@ -59,6 +59,7 @@ class EmuInstance;
 namespace IronControl
 {
 inline void Frame(int, EmuInstance*, melonDS::NDS*, melonDS::u32&) {}
+inline void Paused(int, EmuInstance*, melonDS::NDS*) {}
 inline void Capture(int) {}
 inline void ToggleRecording() {}
 inline bool IsRecording(int) { return false; }
@@ -70,6 +71,9 @@ namespace IronControl
 // first time (if IRON_CONTROL is set), runs the commands that arrived, and applies held buttons /
 // touches to `inputMask` (active low, DS key bits).
 void Frame(int instance, EmuInstance* inst, melonDS::NDS* nds, melonDS::u32& inputMask);
+// The emulator thread, each pass while the game is paused: answers window_state, window_key,
+// virtual_pad and stick_state, so a test can see the pause and end it. The others wait.
+void Paused(int instance, EmuInstance* inst, melonDS::NDS* nds);
 
 // Any thread: save the next `frames` frames of the top screen (as the 3D renderer drew them, full
 // resolution) as PNGs in a new folder next to the debug reports, plus sheet.png with all of them
