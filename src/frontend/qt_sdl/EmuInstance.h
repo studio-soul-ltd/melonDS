@@ -71,6 +71,7 @@ public:
     ~EmuInstance();
 
     int getInstanceID() { return instanceID; }
+    std::string romFile() const { return baseROMDir + "/" + baseROMName; }   // the DS game's
     // Duotone: the save slot picked on the save screen (SaveSelect.h). Slot 1 = <ROM>.sav,
     // slot n = <ROM>.slot<n>.sav (+ the window's suffix, .2 for a second player); the save states
     // follow it (<ROM>.slot<n>.ml1), so a state never loads one slot's save into another.

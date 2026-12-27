@@ -37,6 +37,9 @@ set(SOURCES_QT_SDL
     RunLink.cpp
     RiftLink.cpp
     FollowerLink.cpp
+    BoardsFeed.cpp
+    LiveBoards.cpp
+    ServiceAddress.cpp
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp
@@ -578,6 +581,12 @@ if (NOT ANDROID)
     target_include_directories(duotone-keybindings-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     target_link_libraries(duotone-keybindings-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
+    # the gates' live lines: asking our service, and what is kept (tests/BoardsFeedTests.cpp: BoardsFeed.cpp
+    # with a service and a setting of the test's; Duotone: make emulator-boards-test)
+    add_executable(duotone-boardsfeed-tests EXCLUDE_FROM_ALL tests/BoardsFeedTests.cpp BoardsFeed.cpp ServiceAddress.cpp Config.cpp KeyBindings.cpp SettingsFile.cpp)
+    target_include_directories(duotone-boardsfeed-tests PRIVATE $<TARGET_PROPERTY:melonDS,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(duotone-boardsfeed-tests PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
+    target_link_libraries(duotone-boardsfeed-tests PRIVATE ${QT_LINK_LIBS} "${IRON_ENGINE_LIB}")
     # the new look's pieces, each alone (Duotone docs/UI_LOOK_BUILD.md; Duotone: make emulator-look-test):
     # the game's screen parts as QImages (tests/RomArtTests.cpp: RomArt.cpp and the engine library)
     add_executable(duotone-romart-tests EXCLUDE_FROM_ALL tests/RomArtTests.cpp RomArt.cpp)

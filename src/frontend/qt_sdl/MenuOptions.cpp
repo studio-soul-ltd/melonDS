@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "BoardsFeed.h"
 #include "Config.h"
 #include "EffectsStepDown.h"
 #include "IronEngine.h"
@@ -193,6 +194,10 @@ public:
                 onOff("follower", "Follower", "Duotone · your first Pokémon walks with you",
                       "Follower: the first Pokémon of your party walks behind you. Face it and press A, or tap it, to see how it feels.",
                       OldGame, SettingsPage::GameFollowerRow, !(settings & NewGameSetup::FollowerOff));
+            if (const BoardsFeed* boards = BoardsFeed::Shared(); boards && boards->possible())
+                onOff("live_boards", "New lines on the gate signs", "Duotone · asks our server, at start and while you play",
+                      "New lines on the gate signs: we write them now and then. The game asks our server for them and sends nothing about you or your save.",
+                      OldGame, SettingsPage::GameLiveBoardsRow, cfg.GetBool("Duotone.LiveBoards"));
             onOff("sprite_credits", "Hold a sprite to see its artists", "Duotone",
                   "Hold a Pokémon's sprite (summary, battle) for a card with the people who made it.", OldGame, 4, cfg.GetBool("Duotone.SpriteCredits"));
             {
