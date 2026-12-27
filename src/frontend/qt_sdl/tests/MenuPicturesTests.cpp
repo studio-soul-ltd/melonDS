@@ -8,6 +8,7 @@
       - a painter a copy can't stand in for (turned, half see-through, another composition mode)
         draws directly and makes nothing;
       - at most MaxKept pictures and MaxBytes, the least recently used going first;
+      - Keep::AtOnce keeps at first sight, fades, and stays within the same limits;
       - Expire drops what wasn't drawn for UnusedFor seconds;
       - check mode counts a copy whose key misses what the drawing read.
 
@@ -198,6 +199,34 @@ void testLimits()
     check(MenuPictures::ThisThread().made == 5, "a picture bigger than MaxBytes is never made");
 }
 
+// Keep::AtOnce: a drawing that is a picture itself
+void testAtOnce()
+{
+    MenuPictures::ClearThisThread();
+    QImage img(64, 64, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::black);
+    QPainter p(&img);
+    int drawn = 0;
+    const auto draw = [&](qreal id, const QRectF& bounds) {
+        MenuPictures::Draw(p, bounds, {id}, [&](QPainter& q) { drawn++; q.fillRect(QRectF(0, 0, 4, 4), Qt::white); }, MenuPictures::Keep::AtOnce);
+    };
+    const QRectF small(0, 0, 8, 8);
+    draw(1, small);
+    draw(1, small);
+    check(drawn == 1 && MenuPictures::ThisThread().made == 1 && MenuPictures::ThisThread().direct == 0, "at once: kept at first sight");
+    img.fill(Qt::black);
+    p.setOpacity(0.5);
+    draw(1, small);
+    check(drawn == 1 && std::abs(img.pixelColor(1, 1).red() - 128) <= 1, "at once: a fade is the kept picture, see-through");
+    p.setOpacity(1);
+    // one piece changes at every paint (a tenth of MaxBytes each time), one stays as it is
+    const qreal side = std::floor(std::sqrt(MenuPictures::MaxBytes / 4.0 / 10));
+    for (int i = 0; i < 100; i++) { draw(1, small); draw(100 + i, QRectF(0, 0, side, side)); }
+    const MenuPictures::Counts c = MenuPictures::ThisThread();
+    check(c.bytes <= MenuPictures::MaxBytes && c.kept <= 11, "at once: what changes at every paint stays under MaxBytes");
+    check(c.made == 101, "... and never pushes out what is drawn beside it");
+}
+
 double g_now = 0;
 double TestClock() { return g_now; }
 
@@ -248,6 +277,7 @@ int main(int argc, char** argv)
     testCounts();
     testFallbacks();
     testLimits();
+    testAtOnce();
     testExpire();
     testCheckMode();
     printf("%d checks, %d failed\n", g_checks, g_failed);
