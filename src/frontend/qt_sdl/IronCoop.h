@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "CoopFree.h"
+#include "CoopVs.h"
 #include "types.h"
 #include "IronEngine.h"   // IronEngine::SharedPartner
 
@@ -107,9 +108,14 @@ public:
     // runs it, whoever asked. incomingVs: a challenge waiting for our answer (answerVs).
     struct VsAsk { bool pending = false; std::string name; bool level50 = true; };
     void askVs(bool level50 = true);
-    VsAsk incomingVs() { std::lock_guard<std::mutex> lock(mutex); return VsAsk{inVsPending, inVsName, inVsLevel50}; }
+    VsAsk incomingVs()
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        const CoopVs::Theirs* q = vs.waiting();
+        return q ? VsAsk{true, q->name, q->level50} : VsAsk{};
+    }
     void answerVs(bool accept);
-    bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return myVs != 0; }   // ours, unanswered
+    bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return vs.asked(); }   // ours, unanswered
     // any thread, every frame: our own Pokemon's move offer in a battle together (the Moves
     // screen's, MoveOfferScreen::coopOffer: species, its name as shown; species 0 = none). The partner
     // shows "<us> is choosing a move for <name>" (coop protocol 20, docs/MOVES_SCREEN.md "Co-op").
@@ -288,15 +294,8 @@ private:
     int engineOnSent = -1, engineCapSent = -1, engineCapOffSent = -1;
     int ourLevelCap = 0;
     bool ourCapOff = false;
-    melonDS::u32 myVs = 0;            // our VS challenge waiting for its answer (its battle number)
-    bool myVsLevel50 = true;
-    int myVsAge = 0;
+    CoopVs vs;                        // the VS challenges that wait for an answer, ours and theirs (by their battle's number)
     melonDS::u32 vsCount = 0;
-    bool inVsPending = false;         // a challenge for us
-    melonDS::u32 inVs = 0;
-    bool inVsLevel50 = true;
-    std::string inVsName;
-    int inVsAge = 0;
     std::vector<std::pair<melonDS::u32, std::string>> engineEarly;   // pieces for a battle not started here yet
     std::vector<int> engineEarlyAge;
     int reconnectFrames = 0;          // frames our connection has been coming back (a guest gives up after 120 s)
