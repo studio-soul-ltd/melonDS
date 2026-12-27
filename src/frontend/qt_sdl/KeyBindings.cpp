@@ -325,8 +325,7 @@ bool ReadOutput(QString name, PadBind& b)
     b.toAxis = b.output >= 0;
     if (b.toAxis)
     {
-        b.out = OutputRange(b.output);
-        if (b.out.from) b.out = half == '+' ? UpperHalf : half == '-' ? LowerHalf : b.out;   // (a trigger is a half already)
+        b.out = IsTrigger(b.output) || half == '+' ? UpperHalf : half == '-' ? LowerHalf : FullAxis;
         return true;
     }
     b.output = NumberOf(name, {"a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick", "leftshoulder", "rightshoulder",
@@ -346,10 +345,11 @@ bool ReadInput(QString from, PadBind& b)
     const QStringList numbers = from.mid(1).split('.');
     bool ok = false;
     b.number = numbers[0].toInt(&ok);
-    if (!ok || b.number < 0 || numbers.size() != (kind == 'h' ? 2 : 1)) return false;
+    if (!ok) return false;
     if (kind == 'b') b.input = PadBind::Button;
     else if (kind == 'h')
     {
+        if (numbers.size() != 2) return false;
         b.input = PadBind::HatWay;
         b.ways = numbers[1].toInt(&ok);
     }
@@ -371,7 +371,7 @@ int Given(const PadBind& b, int at)
     if (!b.toAxis) return way >= 0.5 ? Pad(b.output) : None;
     const double value = b.out.from + way * (b.out.to - b.out.from);
     if (std::abs(value) < 16384) return None;
-    return Stick(b.output, OutputRange(b.output).from == 0 ? 2 : value < 0 ? 1 : 0);
+    return Stick(b.output, IsTrigger(b.output) ? 2 : value < 0 ? 1 : 0);
 }
 
 int ButtonToLayout(int raw, const PadLayout& layout)

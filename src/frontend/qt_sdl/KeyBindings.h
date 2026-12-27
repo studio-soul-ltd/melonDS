@@ -167,9 +167,8 @@ struct PadBind
     int output = 0;                            // SDL's button, or its axis
     Range out;                                 // (toAxis)
 };
-// The whole axis; a half; what a trigger gives
 constexpr PadBind::Range FullAxis{-32768, 32767}, UpperHalf{0, 32767}, LowerHalf{0, -32768};
-constexpr PadBind::Range OutputRange(int axis) { return axis == 4 || axis == 5 ? UpperHalf : FullAxis; }
+constexpr bool IsTrigger(int axis) { return axis == 4 || axis == 5; }   // (by layout: it gives the upper half only)
 // SDL's own description of a controller, read as SDL does (SDL_GameControllerMapping: "guid,name,a:b0,
 // dpup:-a1,lefttrigger:b6,righty:a3~,+leftx:h0.2,..."). What isn't an input is passed over; empty: nothing in it
 std::vector<PadBind> ParseMapping(const QString& mapping);

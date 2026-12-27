@@ -232,7 +232,7 @@ static std::vector<KeyBindings::PadBind> bindsOf(SDL_GameController* controller)
         to.in = KeyBindings::FullAxis;
         to.toAxis = true;
         to.output = a;
-        to.out = KeyBindings::OutputRange(a);
+        to.out = KeyBindings::IsTrigger(a) ? KeyBindings::UpperHalf : KeyBindings::FullAxis;
         out.push_back(to);
     }
     return out;
