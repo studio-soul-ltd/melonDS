@@ -267,6 +267,7 @@ set(SOURCES_QT_SDL
     MenuRouteDexPaint.cpp
     MenuBagLook.cpp
     MenuBagShapes.cpp
+    MenuShopLook.cpp
     MenuBagArt.cpp
 
     NewGameSetupPaint.cpp
@@ -625,6 +626,10 @@ if (NOT ANDROID)
     add_executable(duotone-baglook-tests EXCLUDE_FROM_ALL tests/MenuBagLookTests.cpp MenuBagLook.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
     target_include_directories(duotone-baglook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-baglook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the Shop's (tests/MenuShopLookTests.cpp)
+    add_executable(duotone-shoplook-tests EXCLUDE_FROM_ALL tests/MenuShopLookTests.cpp MenuShopLook.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-shoplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-shoplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)

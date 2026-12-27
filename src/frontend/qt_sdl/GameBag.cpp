@@ -47,4 +47,12 @@ ItemTable& Items()
     static ItemTable table;
     return table;
 }
+
+QString Plural(const QString& name, int count)
+{
+    if (count == 1 || name.endsWith('s') || name.endsWith("MCHN")) return name;
+    if (name.endsWith("Berry")) return name.left(name.size() - 1) + "ies";
+    if (name.endsWith('x') || name.endsWith("ch") || name.endsWith("sh")) return name + "es";
+    return name + "s";
+}
 }  // namespace GameBag

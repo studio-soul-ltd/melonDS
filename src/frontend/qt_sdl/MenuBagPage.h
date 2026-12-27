@@ -57,7 +57,7 @@ struct BagDb
 BagDb& Db();
 
 // "Great Ball" -> "Great Balls" (the game's own plural names aren't in battle_data.tsv)
-QString Plural(const QString& name, int count);
+using GameBag::Plural;
 
 class MenuBag : public Menu
 {

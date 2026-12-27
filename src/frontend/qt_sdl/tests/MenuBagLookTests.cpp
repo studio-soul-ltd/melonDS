@@ -26,55 +26,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-#include "GameData.h"
+#include "BagShapesTests.h"
 #include "MenuBagArt.h"
 #include "MenuBagLook.h"
 #include "MenuPictures.h"
 
 namespace
 {
-// a picture of the mock-ups', or a plain one of ours
-QImage fromMockups(const QString& name, QSize size)
-{
-    static std::map<QString, QImage> kept;   // (one picture has one cacheKey, as GameData's)
-    QImage& img = kept[name];
-    if (!img.isNull()) return img;
-    if (const QString art = qEnvironmentVariable("DUO_MOCKUPS"); !art.isEmpty()) img = QImage(art + "/a-items/" + name + ".png");
-    if (!img.isNull()) return img;
-    img = QImage(size, QImage::Format_ARGB32);
-    img.fill(0);
-    QPainter(&img).fillRect(QRect(QPoint(), size).adjusted(4, 4, -4, -4), QColor(240, 150, 60));
-    return img;
-}
-QImage item(int id) { return fromMockups(QString::number(id), QSize(24, 24)); }
-}
-
-QImage GameData::TypeIcon(int type) { return fromMockups(QString("type_%1").arg(type), QSize(32, 16)); }
-QImage GameData::CategoryIcon(const QString& category) { return fromMockups("cat_" + category, QSize(32, 16)); }
-
-namespace
-{
 using Pocket = BagView::Pocket;
-int g_checks = 0, g_failed = 0;
-
-void check(bool ok, const std::string& what)
-{
-    g_checks++;
-    if (ok) return;
-    g_failed++;
-    fprintf(stderr, "FAIL: %s\n", what.c_str());
-}
-
-const RomArt& art()
-{
-    static const RomArt a(qEnvironmentVariable("DUO_ROM", "/no/such.nds"));
-    return a;
-}
-
-UiPrompts prompts(const std::vector<UiPrompt>& list)
-{
-    return UiPrompts([](int action) { return KeyBindings::HintFor(KeyBindings::Bindings::Defaults(), {}, false, action); }, list);
-}
 
 struct Thing { const char* name; int count, icon; };
 
@@ -221,15 +180,6 @@ Drawn paint(const BagView& v, QSize size = {1920, 1080}, bool rosa = false)
     return d;
 }
 
-QRect changed(const QImage& a, const QImage& b)
-{
-    QRect r;
-    for (int y = 0; y < a.height(); y++)
-        for (int x = 0; x < a.width(); x++)
-            if (a.pixel(x, y) != b.pixel(x, y)) r |= QRect(x, y, 1, 1);
-    return r;
-}
-
 void taps()
 {
     const std::map<std::string, BagView> pages = {{"items", items()}, {"tms", tms()}, {"materials", materials()}, {"no materials", materials(false)}, {"actions", with(items(), actions())},
@@ -294,7 +244,7 @@ void facts()
         {"the Materials' crate", [](BagView& v) { v.pockets.push_back({"materials", Pocket::Materials}); }},
         {"an item's name", [](BagView& v) { v.rows[0].name = "Ultra Ball"; }, true}, {"how many", [](BagView& v) { v.rows[0].value = "×9"; }, true},
         {"an item's picture", [](BagView& v) { v.rows[0].icon = item(17); }}, {"what the item does", [](BagView& v) { v.words = "Other words."; }, true},
-        {"the item's name in its box", [](BagView& v) { v.title = "Potion"; }, true}, {"how long the list is", [](BagView& v) { v.all = 20; }},
+        {"the item's name in its box", [](BagView& v) { v.title = "Potion"; }, true}, {"that the list is short", [](BagView& v) { v.all = 1; }},
     };
     const BagView v = items();
     differ(v, both, "on the page: ");

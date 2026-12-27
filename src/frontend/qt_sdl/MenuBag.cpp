@@ -128,15 +128,6 @@ BagDb& Db()
     return db;
 }
 
-// "Great Ball" -> "Great Balls" (the game's own plural names aren't in battle_data.tsv)
-QString Plural(const QString& name, int count)
-{
-    if (count == 1 || name.endsWith('s') || name.endsWith("MCHN")) return name;
-    if (name.endsWith("Berry")) return name.left(name.size() - 1) + "ies";
-    if (name.endsWith('x') || name.endsWith("ch") || name.endsWith("sh")) return name + "es";
-    return name + "s";
-}
-
 // ---- reading (emulator thread) -------------------------------------------------------------
 bool MenuBag::read(const MenuReader& r)
 {

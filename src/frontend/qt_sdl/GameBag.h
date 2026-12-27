@@ -18,6 +18,8 @@
 
 #include <vector>
 
+#include <QString>
+
 #include "types.h"
 
 namespace GameBag
@@ -80,6 +82,9 @@ inline bool CratesTake(int item)
     const int pocket = Items().fact(item).pocket;
     return pocket == PocketItems || pocket == PocketMedicine || pocket == PocketBerries;
 }
+
+// "Great Ball" -> "Great Balls" (the game's own plural names aren't in battle_data.tsv)
+QString Plural(const QString& name, int count);
 }  // namespace GameBag
 
 #endif

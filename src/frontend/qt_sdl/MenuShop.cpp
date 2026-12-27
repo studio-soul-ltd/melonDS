@@ -36,9 +36,11 @@
 #include <algorithm>
 #include <set>
 
+#include "GameBag.h"
 #include "NDS.h"
 #include "NDSCart.h"
 #include "PokeSprite.h"
+#include "TouchControls.h"
 
 using namespace melonDS;
 using namespace PanelStyle;
@@ -61,10 +63,10 @@ const std::set<QString> EvolutionNames = {"Fire Stone", "Water Stone", "Thunders
     "Dubious Disc", "Protector", "Electirizer", "Magmarizer", "Reaper Cloth", "Prism Scale", "DeepSeaTooth", "DeepSeaScale",
     "Razor Claw", "Razor Fang"};
 
-// the Bag's sell pockets: (name, slots offset, slots)
-struct Pocket { const char* name; u32 off; int size; };
-const Pocket SellPockets[] = {{"Items", 0x000, 310}, {"Medicine", 0x7D8, 48}, {"TMs", 0x624, 109}, {"Berries", 0x898, 64}};
-const Pocket KeyPocket = {"Key Items", 0x4D8, 83};
+// the Bag's sell pockets: (name, in its target, slots offset, slots); in the Bag's order (BagPocket)
+struct Pocket { const char *name, *key; u32 off; int size; };
+const Pocket SellPockets[] = {{"Items", "items", 0x000, 310}, {"Medicine", "medicine", 0x7D8, 48}, {"TMs", "tms", 0x624, 109}, {"Berries", "berries", 0x898, 64}};
+const Pocket KeyPocket = {"Key Items", "key", 0x4D8, 83};
 
 }
 
@@ -74,6 +76,7 @@ namespace ShopScreen
 // ---- the game's data (emulator thread) ----
 bool MenuShop::read(const MenuReader& r)
 {
+    look = UiLook::For(UiLook::Screen::Shop, TouchControls::PhoneLayout());
     Data d;
     d.part = r.d8(ShopData::OffPart);
     d.kind = r.d8(ShopData::OffKind);
@@ -104,7 +107,7 @@ bool MenuShop::read(const MenuReader& r)
     }
     else return false;
     if (MenuReader::ram(d.moneyBlock)) { d.money = r.rd32(d.moneyBlock); d.badges = __builtin_popcount(r.rd32(d.moneyBlock + 4)); }
-    if (u32 pi = r.d32(ShopData::OffPlayerInfo); MenuReader::ram(pi)) d.rosa = r.rd8(pi + 0x1D) == 1;
+    if (u32 pi = r.d32(ShopData::OffPlayerInfo); MenuReader::ram(pi)) { d.rosa = r.rd8(pi + 0x1D) == 1; d.name = r.name(pi); }
     if (u32 gd = r.d32(ShopData::OffGameData); MenuReader::ram(gd)) d.zone = r.rd16(gd + 0x114);
     // the Bag: how many of each, and the sell pockets in the Bag's order
     if (MenuReader::ram(d.bag))
@@ -130,6 +133,14 @@ bool MenuShop::read(const MenuReader& r)
     const bool newDeal = data.part == PartShop && d.part == PartShop && d.ui == data.ui && d.deals != data.deals && d.deals > 0;
     data = std::move(d);
     if (newDeal) dealDone();
+    if (look && data.part == PartShop)   // (today's paint does this itself)
+    {
+        tab = std::clamp(tab, 0, std::max(0, int(tabList().size()) - 1));
+        const std::vector<Card> cards = cardsNow();
+        focus = std::clamp(focus, 0, std::max(0, int(cards.size()) - 1));
+        if (cards.empty()) sheet = false;
+        if (sheet) setQty(qty, maxQty(cards));
+    }
     return true;
 }
 
@@ -175,7 +186,7 @@ void MenuShop::pad(MenuHost& host, const MenuPad& p)
     if (sheet)
     {
         const int max = maxQty(cards);
-        if (p.b) { sheet = false; host.redraw(); return; }
+        if (p.b) { closeSheet(host); return; }
         if (p.dy) { setQty(qty - p.dy, max); sheetFocus = p.dy < 0 ? 1 : 0; host.redraw(); }
         if (p.dx) { setQty(qty + 10 * p.dx, max); sheetFocus = p.dx > 0 ? 1 : 0; host.redraw(); }
         if (p.a) confirm(host, cards);
@@ -185,13 +196,13 @@ void MenuShop::pad(MenuHost& host, const MenuPad& p)
     const int tabs = int(tabList().size());
     if (p.l || p.r)
     {
-        if (tabs > 1) { tab = (tab + (p.r ? 1 : tabs - 1)) % tabs; focus = 0; sc.reset(); flash = QString(); host.redraw(); }
+        if (tabs > 1) { setTab((tab + (p.r ? 1 : tabs - 1)) % tabs); host.redraw(); }
         return;
     }
     if (p.dx || p.dy)
     {
         padShown = true;
-        const int n = int(cards.size()), cols = std::max(1, gridCols);
+        const int n = int(cards.size()), cols = columns();
         if (n > 0 && !sc.visible(focus / cols))   // (a focus a drag left out of view: to the nearest row in view first)
             focus = std::clamp(sc.nearestVisible(focus / cols) * cols + focus % cols, 0, n - 1);
         else if (n > 0)
@@ -208,18 +219,30 @@ void MenuShop::pad(MenuHost& host, const MenuPad& p)
 
 void MenuShop::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
-    paintToday(p, c, host, keep);
+    if (look) paintLook(p, c, host, keep);
+    else paintToday(p, c, host, keep);
 }
 
+// ---- touch (GUI thread) ----
 // the grid follows the finger (MenuScroll: docs/MENUS.md "Scrolling")
 void MenuShop::press(MenuHost& host, QPointF at)
 {
+    targets.press(at);
     if (data.part != PartMenu && !sheet && sc.press(at, hits.grid, hits.bar)) host.redraw();
 }
 
 void MenuShop::drag(MenuHost& host, QPointF, QPointF to)
 {
-    if (sc.drag(to)) host.redraw();
+    targets.drag(to);
+    if (!sc.drag(to)) return;
+    targets.lost();   // (the list follows the finger: no tap)
+    host.redraw();
+}
+
+void MenuShop::lost(MenuHost&)
+{
+    targets.lost();
+    sc.letGo();
 }
 
 void MenuShop::wheel(MenuHost& host, int steps)
@@ -229,32 +252,88 @@ void MenuShop::wheel(MenuHost& host, int steps)
 
 void MenuShop::lift(MenuHost& host, QPointF from, QPointF to)
 {
-    if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
-    auto same = [&](const QRectF& r) { return r.contains(from) && r.contains(to); };
+    const bool scrolled = sc.lift(to);
+    const QString tapped = look ? tappedInLook(from, to) : tappedToday(from, to);
+    if (scrolled) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    if (!tapped.isEmpty()) tap(host, tapped);
+}
+
+std::vector<std::pair<QString, QRectF>> MenuShop::todaysTargets() const
+{
+    static const char* const answers[3] = {"shop.menu.buy", "shop.menu.sell", "shop.menu.bye"};
+    std::vector<std::pair<QString, QRectF>> at;
     if (data.part == PartMenu)
     {
-        for (int i = 0; i < 3; i++)
-            if (same(hits.menu[i])) { menuFocus = i; menuChoose(host, i); return; }
+        for (int i = 0; i < 3; i++) at.emplace_back(answers[i], hits.menu[i]);
+        return at;
+    }
+    if (sheet) return {{"shop.ask.minus", hits.minus}, {"shop.ask.plus", hits.plus}, {"shop.ask.ok", hits.sheetOk}, {"shop.ask.back", hits.sheetBack}};
+    at.emplace_back("shop.close", hits.close);
+    const std::vector<Tab> tl = tabList();
+    for (size_t i = 0; i < hits.tabs.size() && i < tl.size(); i++) at.emplace_back(targetOf(tl[i]), hits.tabs[i]);
+    at.emplace_back("shop.action", hits.action);
+    const std::vector<Card> cards = cardsNow();
+    for (const auto& [i, r] : hits.cards)
+        if (i < int(cards.size())) at.emplace_back(targetOf(cards[i]), r);
+    return at;
+}
+
+QString MenuShop::tappedToday(QPointF from, QPointF to) const
+{
+    for (const auto& [name, r] : todaysTargets())
+        if (r.contains(from) && r.contains(to)) return name;
+    return sheet && !hits.sheet.contains(from) && !hits.sheet.contains(to) ? Beside : QString();
+}
+
+QString MenuShop::tappedInLook(QPointF from, QPointF to)
+{
+    const bool beside = targets.at(from).isEmpty() && targets.at(to).isEmpty();
+    const QString tapped = targets.lift(to);
+    return beside ? Beside : tapped;
+}
+
+QRectF MenuShop::placeOf(const QString& name) const
+{
+    if (look) return targets.rect(name);
+    for (const auto& [key, r] : todaysTargets())
+        if (key == name) return r;
+    return QRectF();
+}
+
+// A tap, by its name, whichever look it was on
+void MenuShop::tap(MenuHost& host, const QString& name)
+{
+    if (data.part == PartMenu)
+    {
+        const int i = name == "shop.menu.buy" ? 0 : name == "shop.menu.sell" ? 1 : name == "shop.menu.bye" ? 2 : -1;
+        if (i >= 0) { menuFocus = i; menuChoose(host, i); }
         return;
     }
     const std::vector<Card> cards = cardsNow();
     if (sheet)
     {
-        const int max = maxQty(cards);
-        if (same(hits.minus)) { setQty(qty - 1, max); sheetFocus = 0; host.redraw(); return; }
-        if (same(hits.plus)) { setQty(qty + 1, max); sheetFocus = 1; host.redraw(); return; }
-        if (same(hits.sheetOk)) { confirm(host, cards); return; }
-        if (same(hits.sheetBack)) { sheet = false; host.redraw(); return; }
-        if (!hits.sheet.contains(from) && !hits.sheet.contains(to)) { sheet = false; host.redraw(); }
+        const int by = name == "shop.ask.minus" ? -1 : name == "shop.ask.plus" ? 1 : 0;
+        if (by) { setQty(qty + by, maxQty(cards)); sheetFocus = by > 0; host.redraw(); }
+        else if (name == "shop.ask.ok") confirm(host, cards);
+        else if (name == "shop.ask.back" || name == Beside) closeSheet(host);
         return;
     }
-    if (same(hits.close)) { leave(host); return; }
-    for (size_t i = 0; i < hits.tabs.size(); i++)
-        if (same(hits.tabs[i])) { tab = int(i); focus = 0; sc.reset(); flash = QString(); host.redraw(); return; }
-    if (same(hits.action)) { openSheet(host, cards); return; }
-    // the grid: (a drag scrolled it: MenuScroll, above) a tap picks (a second tap on the picked one opens the sheet)
-    for (const auto& [i, r] : hits.cards)
-        if (same(r))
+    if (name == "shop.close" || name == "shop.back") { leave(host); return; }
+    if (name == "shop.action") { openSheet(host, cards); return; }
+    const std::vector<Tab> tl = tabList();
+    const int tabs = int(tl.size());
+    if (name == "shop.prev" || name == "shop.next") { setTab((tab + (name == "shop.next" ? 1 : tabs - 1)) % tabs); host.redraw(); return; }
+    for (int i = 0; i < tabs; i++)
+        if (name == targetOf(tl[i]))
+        {
+            // (the new look has no "All": a kind that is lit goes out again)
+            setTab(look && i == tab && tl[0].key == "all" ? 0 : i);
+            host.redraw();
+            return;
+        }
+    // a tap picks (a second tap on the picked one opens the sheet)
+    for (int i = 0; i < int(cards.size()); i++)
+        if (name == targetOf(cards[i]))
         {
             padShown = false;
             if (focus == i) openSheet(host, cards);
@@ -303,12 +382,12 @@ QJsonObject MenuShop::state() const
     QJsonObject o{{"part", data.part == PartMenu ? "menu" : "page"}, {"shop_id", data.shopId}, {"money", int(data.money)},
                   {"deals", data.deals}, {"rosa", data.rosa}, {"clerk", clerk}, {"flash", flash}, {"refusals", refusals},
                   {"zone", data.zone}, {"badges", data.badges}, {"money_block", int(data.moneyBlock)}, {"bag_addr", int(data.bag)},
-                  {"ui", int(data.ui)}};
+                  {"ui", int(data.ui)}, {"look", look != nullptr}, {"held", targets.pressed()}, {"name", data.name}};
     if (data.part == PartMenu)
     {
         QJsonArray b;
         static const char* keys[3] = {"buy", "sell", "bye"};
-        for (int i = 0; i < 3; i++) b.append(QJsonObject{{"key", keys[i]}, {"rect", rectJson(hits.menu[i])}});
+        for (int i = 0; i < 3; i++) b.append(QJsonObject{{"key", keys[i]}, {"rect", rectJson(placeOf(QString("shop.menu.") + keys[i]))}});
         o["buttons"] = b;
         o["focus"] = menuFocus;
         return o;
@@ -317,7 +396,7 @@ QJsonObject MenuShop::state() const
     QJsonArray tabsJ;
     const std::vector<Tab> tl = tabList();
     for (size_t i = 0; i < tl.size(); i++)
-        tabsJ.append(QJsonObject{{"name", tl[i].name}, {"count", tl[i].count}, {"rect", rectJson(i < hits.tabs.size() ? hits.tabs[i] : QRectF())}});
+        tabsJ.append(QJsonObject{{"name", tl[i].name}, {"count", tl[i].count}, {"key", tl[i].key}, {"rect", rectJson(placeOf(targetOf(tl[i])))}});
     o["tabs"] = tabsJ;
     o["tab"] = tab;
     QJsonArray cardsJ;
@@ -327,7 +406,7 @@ QJsonObject MenuShop::state() const
         const Card& cd = cards[i];
         QJsonObject co{{"item", cd.item}, {"name", infoName(cd.item)}, {"price", int(cd.price)}, {"in_bag", cd.have},
                        {"index", cd.index}, {"enabled", cd.enabled}};
-        for (const auto& [j, r] : hits.cards) if (j == int(i)) co["rect"] = rectJson(r);
+        if (const QRectF at = placeOf(targetOf(cd)); !at.isEmpty()) co["rect"] = rectJson(at);
         cardsJ.append(co);
     }
     o["cards"] = cardsJ;
@@ -335,10 +414,13 @@ QJsonObject MenuShop::state() const
     o["scroller"] = sc.json();
     o["scroll_list"] = rectJson(hits.grid);
     o["scroll_bar"] = rectJson(hits.bar);
-    o["sheet"] = QJsonObject{{"open", sheet}, {"qty", qty}, {"max", sheet ? maxQty(cards) : 0}, {"rect", rectJson(hits.sheet)},
-                             {"ok", rectJson(hits.sheetOk)}, {"back", rectJson(hits.sheetBack)}, {"minus", rectJson(hits.minus)}, {"plus", rectJson(hits.plus)}};
-    o["action"] = rectJson(hits.action);
-    o["close"] = rectJson(hits.close);
+    o["sheet"] = QJsonObject{{"open", sheet}, {"qty", qty}, {"max", sheet ? maxQty(cards) : 0}, {"rect", rectJson(look ? targets.rect("shop.ask.panel") : hits.sheet)},
+                             {"ok", rectJson(placeOf("shop.ask.ok"))}, {"back", rectJson(placeOf("shop.ask.back"))}, {"minus", rectJson(placeOf("shop.ask.minus"))}, {"plus", rectJson(placeOf("shop.ask.plus"))}};
+    o["action"] = rectJson(placeOf("shop.action"));
+    o["close"] = rectJson(placeOf("shop.close"));
+    o["go_back"] = rectJson(placeOf("shop.back"));
+    o["prev"] = rectJson(placeOf("shop.prev"));
+    o["next"] = rectJson(placeOf("shop.next"));
     o["last"] = QJsonObject{{"kind", data.lastKind}, {"item", data.lastItem}, {"qty", data.lastQty}, {"bonus", data.lastBonus}, {"total", int(data.lastTotal)}};
     QJsonObject bag;
     for (const auto& [item, n] : data.inBag) bag[QString::number(item)] = n;
@@ -478,20 +560,22 @@ std::vector<MenuShop::Tab> MenuShop::tabList() const
     std::vector<Tab> out;
     if (selling)
     {
-        for (int p = 0; p < SellPocketCount; p++) out.push_back({SellPockets[p].name, int(data.pockets[p].size())});
+        for (int p = 0; p < SellPocketCount; p++) out.push_back({SellPockets[p].name, int(data.pockets[p].size()), SellPockets[p].key, 0});
         return out;
     }
     int n[CatCount] = {};
     for (const Stock& s : data.stock) n[categoryOf(s.item)]++;
     if (IsDealer(data.shopId))
     {
-        out.push_back({"Battle items", n[CatBattle]});
-        if (n[CatEvolution]) out.push_back({"Evolution", n[CatEvolution]});
+        out.push_back({"Battle items", n[CatBattle], "battle", 287});
+        if (n[CatEvolution]) out.push_back({"Evolution", n[CatEvolution], "evolution", 82});
         return out;
     }
-    out.push_back({"All", int(data.stock.size())});
+    out.push_back({"All", int(data.stock.size()), "all", 0});
     static const char* names[CatCount] = {"Poké Balls", "Medicine", "Battle", "Training", "Other", "Evolution"};
-    for (int ccat = 0; ccat < CatEvolution; ccat++) if (n[ccat]) out.push_back({names[ccat], n[ccat]});
+    static const char* keys[CatCount] = {"balls", "medicine", "battle", "training", "other", "evolution"};
+    static const int icons[CatCount] = {4, 17, 57, 45, 78, 82};   // Poké Ball, Potion, X Attack, HP Up, Escape Rope, Fire Stone
+    for (int ccat = 0; ccat < CatEvolution; ccat++) if (n[ccat]) out.push_back({names[ccat], n[ccat], keys[ccat], icons[ccat]});
     return out;
 }
 
@@ -541,6 +625,14 @@ int MenuShop::maxQty(const std::vector<Card>& cards) const
     return max;
 }
 
+void MenuShop::setTab(int t)
+{
+    tab = t;
+    focus = 0;
+    sc.reset();
+    flash = QString();
+}
+
 // ---- actions ----
 void MenuShop::menuChoose(MenuHost& host, int i)
 {
@@ -578,6 +670,13 @@ void MenuShop::openSheet(MenuHost& host, const std::vector<Card>& cards)
     host.redraw();
 }
 
+void MenuShop::closeSheet(MenuHost& host)
+{
+    sheet = false;
+    if (look) flash = QString();   // (what was asked is over; today's look leaves it standing)
+    host.redraw();
+}
+
 void MenuShop::confirm(MenuHost& host, const std::vector<Card>& cards)
 {
     if (focus < 0 || focus >= int(cards.size())) return;
@@ -595,15 +694,137 @@ void MenuShop::dealDone()
     sheet = false;
     flashBad = false;
     if (data.lastKind == 2)
-        flash = QString("Turned over %1 %2 and received %3.").arg(data.lastQty).arg(infoName(data.lastItem), Money(data.lastTotal));
+        flash = look ? QString("Turned over %1 %2 and received %3.").arg(data.lastQty).arg(GameBag::Plural(infoName(data.lastItem), data.lastQty), Yen(data.lastTotal))
+                     : QString("Turned over %1 %2 and received %3.").arg(data.lastQty).arg(infoName(data.lastItem), Money(data.lastTotal));
     else
     {
-        flash = "Here you are! Thank you.";
-        if (data.lastBonus) flash += " I'll throw in a Premier Ball, too.";
+        flash = look ? "Here you are! Thank you!" : "Here you are! Thank you.";
+        if (data.lastBonus) flash += look ? " You also get a Premier Ball as an added bonus." : " I'll throw in a Premier Ball, too.";
     }
     // the focus stays on a card that's still there
     const int n = int(cardsNow().size());
     if (focus >= n) focus = std::max(0, n - 1);
+}
+// ---- the new look (MenuShopLook.h) ----
+BagRow MenuShop::rowOf(const Card& cd) const
+{
+    const bool dealer = !selling && IsDealer(data.shopId);
+    BagRow row;
+    row.target = targetOf(cd);
+    row.name = infoName(cd.item);
+    row.icon = GameData::ItemIcon(cd.item);
+    row.price = cd.enabled ? Yen(cd.price) : QString("--");
+    row.pay = !cd.enabled ? BagRow::Pay::NotSold : !selling && data.money < cd.price ? BagRow::Pay::TooDear : BagRow::Pay::Can;
+    if (dealer) row.tag = backInDays(cd.item) == 0 ? BagRow::Tag::Today : BagRow::Tag::None;
+    else if (!selling && cd.have == 0) row.tag = BagRow::Tag::New;
+    else row.value = QString("×%1").arg(cd.have);
+    return row;
+}
+
+// How many: the clerk's question, the number and what it comes to
+BagAsk MenuShop::asked(const Card& cd) const
+{
+    BagAsk ask;
+    ask.kind = BagAsk::Kind::Count;
+    ask.name = "shop.ask";
+    ask.words = QString(selling ? "%1?\nHow many will you sell?" : "%1? Certainly.\nHow many would you like?").arg(infoName(cd.item));
+    ask.count = QString("×%1").arg(qty);
+    ask.under = (selling ? "+" : "") + Yen(cd.price * u32(qty));
+    return ask;
+}
+
+ShopView::Sums MenuShop::sums(const Card& cd) const
+{
+    const u32 total = cd.price * u32(qty), then = selling ? std::min<u32>(MostMoney, data.money + total) : data.money - std::min(data.money, total);
+    ShopView::Sums s{QString::number(cd.have), QString::number(cd.have + (selling ? -qty : qty)), Yen(data.money), Yen(then), QString()};
+    if (!selling && cd.item == ItemPokeBall) s.bonus = qty >= 10 ? "Bonus: 1 Premier Ball" : "Buy 10 for a Premier Ball";
+    return s;
+}
+
+QString MenuShop::said(const std::vector<Card>& cards) const
+{
+    if (!flash.isEmpty()) return flash;
+    if (cards.empty()) return selling ? "Nothing in this pocket." : "Nothing here.";
+    if (selling || IsDealer(data.shopId)) return clerk;
+    return cards[focus].item == ItemPokeBall ? "What would you like? Buy 10 Poké Balls and you get a Premier Ball, too." : "What would you like?";
+}
+
+// (nothing is named that does nothing now)
+std::vector<UiPrompt> MenuShop::prompts() const
+{
+    using namespace UiButton;
+    if (data.part == PartMenu) return {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "LEAVE"}};
+    const QString deal = selling ? "SELL" : "BUY";
+    if (sheet) return {{{Up, Down}, "BY 1"}, {{Left, Right}, "BY 10"}, {{A}, deal}, {{B}, "BACK"}};
+    std::vector<UiPrompt> tips;
+    if (!cardsNow().empty()) tips.push_back({{A}, deal});
+    if (tabList().size() > 1) tips.push_back({{L, R}, selling ? "POCKET" : "KIND"});
+    tips.push_back({{B}, selling ? "BACK" : "LEAVE"});
+    return tips;
+}
+
+void MenuShop::paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
+{
+    UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep);
+    const UiPrompts tips([&](int a) { return host.controlHint(a); }, prompts());
+    if (data.part == PartMenu)
+    {
+        ShopLook::PaintClerk(p, page, *look, {visited ? "Is there anything else I may do\nfor you?" : "Welcome!\nMay I help you?", Yen(data.money), menuFocus}, tips);
+        return;
+    }
+    const bool dealer = !selling && IsDealer(data.shopId);
+    const QLocale english(QLocale::English);
+    ShopView v;
+    v.side = selling ? ShopView::Side::Pockets : ShopView::Side::Counter;
+    v.title = selling ? "Sell" : dealer ? "Daily dealer" : "Poké Mart";
+    v.right = dealer ? QString("New stock at midnight") : data.name;
+    v.money = Yen(data.money);
+    v.place = dealer ? english.toString(dealerDate(), "dddd") + "'s stock" : GameData::Text(DUO_TEXT_ZONE_PLACE, data.zone);
+    const std::vector<Tab> tl = tabList();
+    const int open = std::clamp(tab, 0, std::max(0, int(tl.size()) - 1));
+    if (selling)
+    {
+        static const char* const names[SellPocketCount] = {"ITEMS", "MEDICINE", "TMs & HMs", "BERRIES"};   // as the Bag's
+        v.pocket = BagPocket(open);
+        v.pocketName = names[open];
+        for (int i = 0; i < SellPocketCount; i++) v.pockets.emplace_back(targetOf(tl[i]), BagPocket(i));
+    }
+    else
+        for (int i = 0; i < int(tl.size()); i++)
+            if (tl[i].key != "all") v.kinds.push_back({targetOf(tl[i]), tl[i].name.toUpper(), GameData::ItemIcon(tl[i].icon), i == open});
+
+    constexpr int Columns = BagShapes::Columns;
+    const std::vector<Card> cards = cardsNow();
+    v.all = (int(cards.size()) + Columns - 1) / Columns;
+    sc.layout(BagShapes::RowStep * page.unit(), ShopLook::RowsOf(v.side), v.all);
+    sc.step();
+    v.top = sc.top();
+    v.pushed = sc.offsetPx() / (BagShapes::RowStep * page.unit());
+    for (int i = v.top * Columns; i < int(cards.size()) && i < (v.top + sc.drawCount()) * Columns; i++)
+    {
+        if (i == focus) v.picked = int(v.rows.size());
+        v.rows.push_back(rowOf(cards[i]));
+    }
+    v.said = said(cards);
+    if (focus < int(cards.size()))
+    {
+        const Card& cd = cards[focus];
+        const QString each = cd.enabled ? Yen(cd.price) + " each" : QString("Can't be sold");
+        v.name = infoName(cd.item);
+        v.icon = GameData::ItemIcon(cd.item);
+        v.words = GameData::Text(DUO_TEXT_ITEM_DESCRIPTION, cd.item).simplified();
+        v.corner = selling || sheet ? each : QString("In Bag: %1").arg(cd.have);
+        if (const int back = dealer ? backInDays(cd.item) : 0; dealer) v.left = back ? "Back on " + english.toString(dealerDate().addDays(back), "dddd") : QString("Today only");
+        if (sheet)
+        {
+            v.ask = asked(cd);
+            v.sums = sums(cd);
+        }
+    }
+    ShopLook::Paint(p, page, *look, data.rosa, v, tips);
+    if (!keep) return;
+    hits.grid = page.toWindow(ShopLook::ListOf(v.side));
+    hits.bar = page.toWindow(ShopLook::BarFeltOf(v.side));
 }
 }  // namespace ShopScreen
 
