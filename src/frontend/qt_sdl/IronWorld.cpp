@@ -208,6 +208,7 @@ void IronWorld::lookOut(NDS* nds, melonDS::WorldLook& look)
     {
         if (ways[w].light < 0 || !ways[w].ask) continue;
         look.Views[w] = ways[w].ask->view();
+        now.views[w] = look.Views[w] ? look.Views[w]->Zone : -1;
         if (!look.Views[w]) continue;
         ways[w].up = std::min(ways[w].up + ViewsIn, 1.0f);
         // (the shader: which view lies behind the light, 1 the first, and how far it has come up)
@@ -471,9 +472,8 @@ QJsonObject IronWorld::state() const
                     {"pictures", pictures}, {"files_read", timesRead}, {"gpu_ms", now.did.GpuMs},
                     {"cpu_ms", now.did.CpuMs}, {"cpu_most_ms", now.did.CpuMostMs}, {"error", QString::fromStdString(why.empty() ? now.did.Error : why)}};
     if (!now.looked) return st;
-    QJsonArray views;           // of each way out one looks through: the zone behind it, -1 while it isn't there
-    for (const Way& w : ways)
-        if (w.light >= 0) views.append(w.ask && w.ask->view() ? w.ask->view()->Zone : -1);
+    QJsonArray views;
+    for (const int zone : now.views) if (zone != 0) views.append(zone);
     st["zone"] = now.zone;
     st["kind"] = Name(now.kind);
     st["area"] = QString::fromStdString(looks.areaName(now.zone));

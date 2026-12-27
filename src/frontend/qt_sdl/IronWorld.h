@@ -136,6 +136,7 @@ private:
         bool looked = false;                    // the rest is known: on the map, with the setting on
         bool on = false;
         int pieces = 0, lines = 0;              // what the wind has in the air
+        std::array<int, melonDS::WorldLook::MaxViews> views {};     // of each way out one looks through, the zone behind it (-1: not there yet, 0: no way out, or the light is off)
         float sun = 0;                          // how far the sun's shadows are up (WorldLook::Sun)
         float fall[2] {};                       // where they fall (WorldLook::SunFall)
         melonDS::WorldStatus did;

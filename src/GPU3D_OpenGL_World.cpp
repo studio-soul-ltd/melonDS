@@ -188,6 +188,7 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
         glGenBuffers(1, &PiecesUBO);
         glBindBuffer(GL_UNIFORM_BUFFER, PiecesUBO);
         glBufferData(GL_UNIFORM_BUFFER, PiecesSize, nullptr, GL_DYNAMIC_DRAW);
+        glBindBufferBase(GL_UNIFORM_BUFFER, PiecesBinding, PiecesUBO);      // (the glow's program has the block too, and is drawn first)
     }
     const GLuint pieces = glGetUniformBlockIndex(id, "uPieces");
     if (pieces != GL_INVALID_INDEX) glUniformBlockBinding(id, pieces, PiecesBinding);
