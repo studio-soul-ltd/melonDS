@@ -9,13 +9,27 @@
 
 #include "TouchControls.h"
 
+// As the game's naming screen
+namespace KeyColours
+{
+// on a key: a sign, a word, one that can't be used
+constexpr UiInk Letter = {0xFFF3F3F3, 0xFF797979}, Word = {0xFFCBEBE3, 0xFF182838}, Dead = {0xFF486070, 0xFF182838};
+// behind the keys, and the lines there; a key's edge from top to foot, its corners, the face
+constexpr QRgb Behind = 0xFF081828, Top = 0xFFCBFBFB, Band = 0xFF41798A;
+struct Tones { QRgb top, middle, foot, corner, dot, face; };
+constexpr Tones Sea = {0xFF20B29A, 0xFF189282, 0xFF186961, 0xFF184949, 0xFF385161, 0xFF182838},    // a sign's
+                Pale = {0xFFAACBCB, 0xFF8AA2AA, 0xFF71929A, 0xFF415969, 0xFF415969, 0xFF182838},   // a word's
+                Lit = {0xFFF3F3F3, 0xFFDBDBDB, 0xFFBABABA, 0xFF797979, 0xFF8A92A2, 0xFF616979},    // Shift, on
+                Nate = {0xFFA8D8FF, 0xFF7AB8F8, 0xFF3A8CFF, 0xFF1C4F9C, 0xFF3A78C8, 0xFF1C5AA8},   // picked
+                Rosa = {0xFFFFB8C8, 0xFFFF8AA4, 0xFFFF4A6E, 0xFF9C2440, 0xFFD05070, 0xFFB02848};
+}
+
 namespace
 {
 // ---- where things are (the approved picture: ten keys across), grid pixels -----------------------
 constexpr int Dot = 4;                                 // a key's own pixel
 constexpr int Left = 44, Step = 184, RowStep = 128, KeyHigh = 120, Gap = 8;
 constexpr int KeysTop = 24, KeysHigh = 552, BandHigh = 136;
-constexpr UiType Lettering = {0, 4};
 constexpr qreal PerSecond = 1000.0 / 180;              // it slides for 180 ms
 
 // Three rows of signs; the last row's ends are the function keys', in both
@@ -213,7 +227,7 @@ bool UiKeySheet::key(int qtKey, const QString& text)
 void UiKeySheet::drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, bool rosa) const
 {
     const bool on = k.what == Key::Shift && capitals;
-    const UiColours::KeyTones& t = lit ? (rosa ? UiColours::KeyRosa : UiColours::KeyNate) : on ? UiColours::KeyLit : k.what == Key::Sign ? UiColours::KeySea : UiColours::KeyPale;
+    const KeyColours::Tones& t = lit ? (rosa ? KeyColours::Rosa : KeyColours::Nate) : on ? KeyColours::Lit : k.what == Key::Sign ? KeyColours::Sea : KeyColours::Pale;
     const QRect r = k.at.translated(from);
     const int bend = r.y() + 18 * Dot, low = r.y() + 20 * Dot, right = r.x() + r.width() - Dot, foot = r.y() + r.height() - Dot;
     ui.fill(r, t.face);
@@ -227,15 +241,15 @@ void UiKeySheet::drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, boo
     ui.fill(QRect(r.x(), foot, r.width(), Dot), t.foot);
     for (int x : {r.x(), right}) for (int y : {r.y(), foot}) ui.fill(QRect(x, y, Dot, Dot), t.corner);
     for (int x : {r.x() + Dot, right - Dot}) for (int y : {r.y() + Dot, foot - Dot}) ui.fill(QRect(x, y, Dot, Dot), t.dot);
-    ui.text(r, k.label, !can(k) ? UiInks::KeyDead : k.what == Key::Sign || lit || on ? UiInks::KeyLetter : UiInks::KeyWord, Lettering, UiPainter::Centre);
-    if (k.what == Key::Ok) ui.pixels(QPoint(r.x() + r.width() - 88, r.y() + 46), Dot, EnterArt, {{'#', UiInks::KeyWord.letter}});
+    ui.text(r, k.label, !can(k) ? KeyColours::Dead : k.what == Key::Sign || lit || on ? KeyColours::Letter : KeyColours::Word, UiType::Large, UiPainter::Centre);
+    if (k.what == Key::Ok) ui.pixels(QPoint(r.x() + r.width() - 88, r.y() + 46), Dot, EnterArt, {{'#', KeyColours::Word.letter}});
 }
 
 void UiKeySheet::paint(QPainter& p, const AppView& v)
 {
     if (!art) return;
     const bool rosa = v.game.rosa;
-    UiPage page(p, v.phone ? TouchControls::ContentArea(v.winW, v.winH, 0) : QRectF(0, 0, v.winW, v.winH), *art, rosa, v.keeps() ? &targets : nullptr);
+    UiPage page(p, v.phone ? TouchControls::ContentArea(v.winW, v.winH, 0) : QRectF(0, 0, v.winW, v.winH), *art, rosa, targets, v.keeps());
     const bool band = !field.label.isEmpty();
     const int high = KeysHigh + (band ? BandHigh : 0), top = PixelCanvas::High - high, keysTop = PixelCanvas::High - KeysHigh + KeysTop;
     const QPointF down(0, (1 - slide.value(host.clock().nowMs())) * high);
@@ -243,11 +257,11 @@ void UiKeySheet::paint(QPainter& p, const AppView& v)
     // behind the keys, to the window's edges
     const QRect sheet(0, top, PixelCanvas::Wide, high);
     const QRectF at = page.toWindow(sheet, UiPage::Foot).translated(0, down.y() * page.unit());
-    p.fillRect(QRectF(0, at.top(), v.winW, v.winH - at.top()), QColor::fromRgba(UiColours::KeysBehind));
+    p.fillRect(QRectF(0, at.top(), v.winW, v.winH - at.top()), QColor::fromRgba(KeyColours::Behind));
     auto line = [&](int y, QRgb colour) { p.fillRect(QRectF(0, at.top() + y * page.unit(), v.winW, Dot * page.unit()), QColor::fromRgba(colour)); };
     line(0, UiColours::Black);
-    line(Dot, UiColours::KeysTop);
-    if (band) line(BandHigh - Dot, UiColours::KeysBand);
+    line(Dot, KeyColours::Top);
+    if (band) line(BandHigh - Dot, KeyColours::Band);
     if (v.keeps()) covered = at;
 
     if (band)
@@ -255,9 +269,9 @@ void UiKeySheet::paint(QPainter& p, const AppView& v)
         const QString text = field.text();
         const QRect r(Left, top + 2 * Dot, PixelCanvas::Wide - 2 * Left, BandHigh - 3 * Dot);
         page.piece(r, PictureKey("keys.band") << field.label << text, [&](UiPainter& ui) {
-            const int from = ui.text(r, field.label, UiInks::KeyWord, UiType::Body) + 32;
-            const int end = from + ui.text(r.adjusted(from, 0, 0, 0), text, UiInks::KeyLetter, Lettering);
-            ui.fill(QRect(r.x() + end + Dot, r.y() + 88, 12 * Dot, Dot), UiColours::KeysTop);   // (where the next letter goes)
+            const int from = ui.text(r, field.label, KeyColours::Word, UiType::Body) + 32;
+            const int end = from + ui.text(r.adjusted(from, 0, 0, 0), text, KeyColours::Letter, UiType::Large);
+            ui.fill(QRect(r.x() + end + Dot, r.y() + 88, 12 * Dot, Dot), KeyColours::Top);   // (where the next letter goes)
         }, UiPage::Foot, down);
     }
 

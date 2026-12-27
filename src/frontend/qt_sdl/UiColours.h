@@ -30,8 +30,6 @@ constexpr UiInk Title = {0xFFF8A040, 0xFF402000};            // what a page asks
 constexpr UiInk Violet = {0xFFC8C4E8, 0xFF101020}, VioletDim = {0xFF8A86A8, 0xFF101020};   // a second line on a card, and one that is off
 constexpr UiInk OnPick = {0xFFD8E0F0, 0xFF203048};           // a second line on a picked row
 constexpr UiInk OnMap = {0xFFF8F8F8, 0xFF181818};            // straight on the map
-// on the keyboard's keys: a sign, a word, one that can't be used
-constexpr UiInk KeyLetter = {0xFFF3F3F3, 0xFF797979}, KeyWord = {0xFFCBEBE3, 0xFF182838}, KeyDead = {0xFF486070, 0xFF182838};
 // on paper and in the message box
 constexpr UiInk Ink = {0xFF383838, 0xFFC8C8C8}, Soft = {0xFF595151, 0xFFA2A2AA}, Name = {0xFF0000D3, 0xFF7192FB}, Red = {0xFFE02010, 0xFFF8A8A0},
                 Green = {0xFF108020, 0xFFA0D8A0};
@@ -150,16 +148,6 @@ constexpr CardTones CardOf(UiState s, bool rosa)
     if (IsPicked(s)) return hers;
     return {0xFF6D6996, 0xFFFFFFFF, 0xFFA6A2C7, 0xFF3C4165, 0xFF2C3055, 0xFF242045};
 }
-
-// The keyboard that slides up, as the game's naming screen: behind it, its lines; a key's edge from top to
-// foot, its corners, the face
-constexpr QRgb KeysBehind = 0xFF081828, KeysTop = 0xFFCBFBFB, KeysBand = 0xFF41798A;
-struct KeyTones { QRgb top, middle, foot, corner, dot, face; };
-constexpr KeyTones KeySea = {0xFF20B29A, 0xFF189282, 0xFF186961, 0xFF184949, 0xFF385161, 0xFF182838},    // a sign's
-                   KeyPale = {0xFFAACBCB, 0xFF8AA2AA, 0xFF71929A, 0xFF415969, 0xFF415969, 0xFF182838},   // a word's
-                   KeyLit = {0xFFF3F3F3, 0xFFDBDBDB, 0xFFBABABA, 0xFF797979, 0xFF8A92A2, 0xFF616979},    // Shift, on
-                   KeyNate = {0xFFA8D8FF, 0xFF7AB8F8, 0xFF3A8CFF, 0xFF1C4F9C, 0xFF3A78C8, 0xFF1C5AA8},   // picked
-                   KeyRosa = {0xFFFFB8C8, 0xFFFF8AA4, 0xFFFF4A6E, 0xFF9C2440, 0xFFD05070, 0xFFB02848};
 
 // A bar's frame and empty part; its light and dark row
 struct Bar { QRgb frame, empty, light, dark; };
