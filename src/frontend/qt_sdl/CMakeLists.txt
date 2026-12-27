@@ -616,7 +616,7 @@ if (NOT ANDROID)
     target_link_libraries(duotone-keybindings-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
     # the gates' live lines: asking our service, and what is kept (tests/BoardsFeedTests.cpp: BoardsFeed.cpp
     # with a service and a setting of the test's; Duotone: make emulator-boards-test)
-    add_executable(duotone-boardsfeed-tests EXCLUDE_FROM_ALL tests/BoardsFeedTests.cpp BoardsFeed.cpp ServiceAddress.cpp Config.cpp KeyBindings.cpp SettingsFile.cpp)
+    add_executable(duotone-boardsfeed-tests EXCLUDE_FROM_ALL tests/BoardsFeedTests.cpp tests/PlatformStubs.cpp BoardsFeed.cpp ServiceAddress.cpp Config.cpp KeyBindings.cpp SettingsFile.cpp)
     target_include_directories(duotone-boardsfeed-tests PRIVATE $<TARGET_PROPERTY:melonDS,INCLUDE_DIRECTORIES>)
     target_compile_definitions(duotone-boardsfeed-tests PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
     target_link_libraries(duotone-boardsfeed-tests PRIVATE ${QT_LINK_LIBS} "${IRON_ENGINE_LIB}")
