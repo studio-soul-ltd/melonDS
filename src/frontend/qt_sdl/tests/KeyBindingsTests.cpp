@@ -7,6 +7,7 @@
       - names of keys and buttons, by layout and a controller's own numbers;
       - an older file on a controller with a D-pad on an axis, a trigger on a button, an axis turned
         round or half of one: the same button as a caught one, by its right name, played as before;
+        whose letters are Nintendo's; an old description SDL3 corrects;
       - a new binding: free, on another action (swap, take, refused where the menus need it), a
         D-pad direction's stick kept, clearing;
       - the touch screen's key moved from Shift to Ctrl once, on each system, and when it isn't;
@@ -441,6 +442,78 @@ void unusual()
     check(ParseMapping("03,Pad, A : b3 ,LeftX:a2").size() == 2, "spaces and capitals, as SDL reads them");
 }
 
+// Which raw button is A, B, X, Y: by letter over sdl2-compat only where SDL3 turns them round
+void letters()
+{
+    constexpr const char* Labels = "hint:!SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,";
+    constexpr const char* GameCube = "hint:!SDL_GAMECONTROLLER_USE_GAMECUBE_LABELS:=1,";
+    // raw buttons 0-4 by layout
+    auto read = [](const QString& inputs, int type, int vendor, bool overSdl3) {
+        SdlPad pad;
+        pad.mapping = "03000000,A pad," + inputs;
+        pad.type = type;
+        pad.style = StyleOf(type, vendor);
+        pad.overSdl3 = overSdl3;
+        const PadLayout l = KnownLayout(pad);
+        std::string out;
+        for (int raw = 0; raw < 5; raw++)
+        {
+            const int code = AsRead(raw, l);
+            out += code & ByLayout ? "ABXY"[code & 3] : '-';
+        }
+        return out;
+    };
+    auto is = [&](const std::string& got, const char* want, const std::string& what) { check(got == want, what + ": " + got + ", not " + want); };
+
+    // SDL3's list
+    const QString nes30 = QString("a:b1,b:b0,back:b10,dpdown:+a1,dpleft:-a0,dpright:+a0,dpup:-a1,leftshoulder:b6,rightshoulder:b7,start:b11,x:b4,y:b3,") + Labels;
+    is(read(nes30, 0, 0x1235, true), "AB-XY", "8BitDo NES30");
+    is(read(QString("a:b1,b:b0,back:b10,leftshoulder:b6,leftx:a0,lefty:a1,rightshoulder:b7,start:b11,x:b4,y:b3,") + Labels, 0, 0x2DC8, true), "AB-XY", "8BitDo SN30, Zero 2");
+    is(read(QString("a:b1,b:b0,back:b10,dpup:h0.1,guide:b12,leftshoulder:b6,lefttrigger:b8,leftx:a0,lefty:a1,start:b11,x:b4,y:b3,") + Labels, 0, 0x2DC8, true), "AB-XY", "8BitDo Pro 2");
+    is(read(QString("a:b0,b:b2,dpup:b7,lefttrigger:a4,lefty:a1~,start:b8,x:b1,y:b3,") + GameCube, 0, 0x057E, true), "AXBY-", "a GameCube adapter, Nintendo's vendor number");
+    is(read("a:b1,b:b0,x:b4,y:b3,", 0, 0x057E, true), "BA-YX", "Nintendo's vendor number alone says nothing");
+    // SDL2's own list has the letters in it
+    is(read("a:b0,b:b1,x:b3,y:b4,hint:SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,", 0, 0x1235, false), "AB-XY", "NES30 on SDL2 itself");
+
+    // face: before the hints, they before the type
+    is(read(QString("a:b0,b:b1,x:b2,y:b3,face:bayx,") + GameCube, 0, 0, true), "BAYX-", "face:bayx");
+    for (const char* face : {"face:abxy,", "face:axby,", "face:sony,"})
+        is(read(QString("a:b0,b:b1,x:b2,y:b3,") + face + Labels, 5, 0x057E, true), "ABXY-", face);
+    is(read(QString("a:b0,b:b1,x:b2,y:b3,face:new,") + Labels, 0, 0, true), "BAYX-", "a face SDL doesn't know: the hint");
+    is(read(QString("a:b0,b:b1,x:b2,y:b3,") + GameCube, 5, 0x057E, true), "ABXY-", "GameCube letters before the type");
+
+    // real Switch, Xbox and PlayStation ones as before: the Switch's by letter over sdl2-compat, else as SDL has them
+    for (int type : {1, 2, 3, 4, 5, 7, 11, 12, 13})
+        for (bool overSdl3 : {false, true})
+            for (int vendor : {0x045E, 0x054C, 0x057E, 0x1234})
+            {
+                const bool pro = StyleOf(type, vendor) == PadStyle::Nintendo;
+                is(read("a:b0,b:b1,x:b2,y:b3,back:b4,", type, vendor, overSdl3), pro && overSdl3 ? "BAYXA" : "ABXYA",
+                   "type " + std::to_string(type) + (overSdl3 ? " over SDL3" : " on SDL2"));   // (raw 4 is Select: 4 & 3)
+            }
+    is(read(QString("a:b0,b:b1,x:b2,y:b3,back:b4,") + Labels, 5, 0x057E, true), "BAYXA", "a Switch Pro as SDL3's own driver describes it");
+}
+
+// SDL3's own drivers have the D-pad as a hat; it corrects a description from before in its binds, not in the string
+void corrected()
+{
+    SdlPad ps5;
+    ps5.mapping = "03000000,PS5 Controller,a:b0,leftshoulder:b9,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,touchpad:b15,misc1:b16,lefttrigger:a4,lefty:a1,";
+    ps5.type = 7;
+    ps5.style = PadStyle::PlayStation;
+    ps5.overSdl3 = true;
+    PadLayout l = KnownLayout(ps5);
+    check(AsRead(11, l) == (ByLayout | 11) && AsRead(15, l) == (ByLayout | Extra) && AsRead(16, l) == (ByLayout | TouchPad), "a D-pad on buttons, as described");
+    ps5.dpadIsHat = true;
+    l = KnownLayout(ps5);
+    check(AsRead(Hat | 1, l) == (ByLayout | 11) && AsRead(Hat | 4, l) == (ByLayout | 12) && AsRead(Hat | 8, l) == (ByLayout | 13) && AsRead(Hat | 2, l) == (ByLayout | 14), "... on a hat, as SDL3 has it");
+    check(AsRead(11, l) == (ByLayout | Extra) && AsRead(12, l) == (ByLayout | TouchPad), "... the touch pad's and the microphone's numbers four lower");
+    check(AsRead(9, l) == (ByLayout | 9) && AsRead(0, l) == ByLayout && AsRead(Axis | 1 << 24 | NoButton, l) == (ByLayout | Axis | 1 << 24 | NoButton), "... the others where they were");
+    ps5.mapping = "03000000,PS5 Controller,dpup:h0.1,touchpad:b11,";
+    l = KnownLayout(ps5);
+    check(AsRead(Hat | 1, l) == (ByLayout | 11) && AsRead(11, l) == (ByLayout | Extra), "a description that has the hat already: as it is");
+}
+
 void binding()
 {
     Bindings b = Bindings::Defaults();
@@ -632,6 +705,8 @@ int main()
     keyboard();
     names();
     unusual();
+    letters();
+    corrected();
     kinds();
     binding();
     hearing();

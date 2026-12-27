@@ -201,63 +201,26 @@ KeyBindings::Hint EmuInstance::controlHint(int action)
 
 int EmuInstance::takePadCapture() { return padCaught.exchange(KeyBindings::None); }
 
-// What SDL answers of a controller it has no description to give of: no word of an axis turned round or
-// half of one, so only buttons on buttons and hats, and whole axes on axes
-static std::vector<KeyBindings::PadBind> bindsOf(SDL_GameController* controller)
-{
-    using KeyBindings::PadBind;
-    std::vector<PadBind> out;
-    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
-    {
-        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(controller, SDL_GameControllerButton(b));
-        PadBind to;
-        to.output = b;
-        if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON) to.number = bind.value.button;
-        else if (bind.bindType == SDL_CONTROLLER_BINDTYPE_HAT)
-        {
-            to.input = PadBind::HatWay;
-            to.number = bind.value.hat.hat;
-            to.ways = bind.value.hat.hat_mask;
-        }
-        else continue;
-        out.push_back(to);
-    }
-    for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
-    {
-        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForAxis(controller, SDL_GameControllerAxis(a));
-        if (bind.bindType != SDL_CONTROLLER_BINDTYPE_AXIS) continue;
-        PadBind to;
-        to.input = PadBind::AxisPart;
-        to.number = bind.value.axis;
-        to.in = KeyBindings::FullAxis;
-        to.toAxis = true;
-        to.output = a;
-        to.out = KeyBindings::IsTrigger(a) ? KeyBindings::UpperHalf : KeyBindings::FullAxis;
-        out.push_back(to);
-    }
-    return out;
-}
-
 // (joyMutex held)
 KeyBindings::PadLayout EmuInstance::padLayout()
 {
-    KeyBindings::PadLayout l;
-    l.pad = controller ? KeyBindings::PadLayout::Known : joystick ? KeyBindings::PadLayout::Unknown : KeyBindings::PadLayout::NoPad;
-    if (!controller) return l;
-    const KeyBindings::PadStyle style = padStyle();
-    SDL_version sdl;
-    SDL_GetVersion(&sdl);
-    const bool letters = style == KeyBindings::PadStyle::Nintendo && sdl.patch >= 50;   // (sdl2-compat: 2.32.50 on; SDL2 itself ends at 2.32.10)
-    // SDL's description has it all: a D-pad on an axis, a trigger on a button, an axis turned round or half of one
+    using KeyBindings::PadLayout;
+    PadLayout none;
+    none.pad = joystick ? PadLayout::Unknown : PadLayout::NoPad;
+    if (!controller) return none;
+    KeyBindings::SdlPad pad;
     if (char* mapping = SDL_GameControllerMapping(controller))
     {
-        l.binds = KeyBindings::ParseMapping(QString::fromUtf8(mapping));
+        pad.mapping = QString::fromUtf8(mapping);
         SDL_free(mapping);
     }
-    if (l.binds.empty()) l.binds = bindsOf(controller);
-    for (KeyBindings::PadBind& b : l.binds)
-        if (!b.toAxis) b.output = letters ? KeyBindings::ByLetter(b.output) : KeyBindings::ButtonNumber(b.output, style);
-    return l;
+    pad.type = SDL_GameControllerGetType(controller);
+    pad.style = padStyle();
+    SDL_version sdl;
+    SDL_GetVersion(&sdl);
+    pad.overSdl3 = sdl.patch >= 50;   // (sdl2-compat: 2.32.50 on; SDL2 itself ends at 2.32.10)
+    pad.dpadIsHat = SDL_GameControllerGetBindForButton(controller, SDL_CONTROLLER_BUTTON_DPAD_UP).bindType == SDL_CONTROLLER_BINDTYPE_HAT;
+    return KeyBindings::KnownLayout(pad);
 }
 
 // (joyMutex held; walkX / walkY: the walking stick's axes, by the numbers this reading has)

@@ -121,8 +121,8 @@ const char* StyleName(PadStyle style);         // "Xbox", "PlayStation", "Switch
 // the touch pad 20 and a PS5's microphone button 15: those two are the other way round in our codes.
 constexpr int Extra = 15, TouchPad = 20;
 int ButtonNumber(int button, PadStyle style);  // SDL's number <-> ours (its own inverse)
-// SDL2 over SDL3 (sdl2-compat) answers "is A down" by the letter on a Switch pad, but says of the
-// controller's own numbers (its binds) what they are by place: this puts the letter right
+// SDL2 over SDL3 (sdl2-compat) answers "is A down" by the letter on a pad with Nintendo's letters, but says of
+// the controller's own numbers (its description) what they are by place: this puts the letter right
 int ByLetter(int button);                      // A <-> B, X <-> Y
 
 // The controller in use
@@ -172,6 +172,9 @@ constexpr bool IsTrigger(int axis) { return axis == 4 || axis == 5; }   // (by l
 // SDL's own description of a controller, read as SDL does (SDL_GameControllerMapping: "guid,name,a:b0,
 // dpup:-a1,lefttrigger:b6,righty:a3~,+leftx:h0.2,..."). What isn't an input is passed over; empty: nothing in it
 std::vector<PadBind> ParseMapping(const QString& mapping);
+// Its lowest button is a B (Nintendo's letters), by that description or else by SDL's type for it:
+// SDL3's own answer (SDL_UpdateGamepadFaceStyle), which sdl2-compat turns A / B and X / Y round for
+bool HasSwitchLetters(const QString& mapping, int type);
 
 // How the controller in use reads by layout
 struct PadLayout
@@ -179,6 +182,16 @@ struct PadLayout
     enum { NoPad, Unknown, Known } pad = NoPad;   // no controller; one that isn't SDL's GameController; one that is
     std::vector<PadBind> binds;                // Known: in SDL's order (the first that fits counts), output buttons in our numbers
 };
+// What SDL says of a controller it knows
+struct SdlPad
+{
+    QString mapping;
+    int type = 0;                              // SDL_GameControllerType
+    PadStyle style = PadStyle::Xbox;
+    bool overSdl3 = false;                     // SDL2 is sdl2-compat: its mapping has the face buttons by place, SDL2's own by letter
+    bool dpadIsHat = false;                    // SDL's bind of D-pad up is a hat (SDL3 corrects an old description so, in its binds alone)
+};
+PadLayout KnownLayout(const SdlPad& pad);
 // `code` by layout: what each part of it does, pushed all the way, is by layout. As it was when SDL
 // makes nothing of a part, or two different buttons of the two parts (a code has room for one)
 int ToLayout(int code, const PadLayout& layout);   // `code` by layout; as it was when a part isn't known

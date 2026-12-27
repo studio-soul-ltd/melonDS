@@ -408,6 +408,54 @@ std::vector<PadBind> ParseMapping(const QString& mapping)
     return out;
 }
 
+bool HasSwitchLetters(const QString& mapping, int type)
+{
+    for (const QString& part : mapping.split(','))
+        if (part.startsWith("face:"))
+        {
+            if (part == "face:bayx") return true;
+            if (part == "face:abxy" || part == "face:axby" || part == "face:sony") return false;
+            break;
+        }
+    if (mapping.contains("SDL_GAMECONTROLLER_USE_GAMECUBE_LABELS")) return false;
+    if (mapping.contains("SDL_GAMECONTROLLER_USE_BUTTON_LABELS")) return true;
+    return type == 5 || (type >= 11 && type <= 13);   // a Switch Pro, the Joy-Cons
+}
+
+namespace
+{
+// A description from before SDL3 has the D-pad on buttons where SDL3's own drivers have a hat: the
+// buttons after it are four lower there (SDL_FixupHIDAPIMapping)
+void PutDpadOnHat(std::vector<PadBind>& binds)
+{
+    constexpr int up = 11, right = 14, ways[] = {1, 4, 8, 2};   // up, down, left, right
+    if (std::none_of(binds.begin(), binds.end(), [](const PadBind& b) { return b.input == PadBind::Button && !b.toAxis && b.output == up; })) return;
+    for (PadBind& b : binds)
+    {
+        if (b.input != PadBind::Button || b.toAxis || b.output < up) continue;
+        if (b.output > right) b.number -= 4;
+        else
+        {
+            b.input = PadBind::HatWay;
+            b.number = 0;
+            b.ways = ways[b.output - up];
+        }
+    }
+}
+}   // namespace
+
+PadLayout KnownLayout(const SdlPad& pad)
+{
+    PadLayout l;
+    l.pad = PadLayout::Known;
+    l.binds = ParseMapping(pad.mapping);
+    if (pad.dpadIsHat) PutDpadOnHat(l.binds);
+    const bool turn = pad.overSdl3 && HasSwitchLetters(pad.mapping, pad.type);
+    for (PadBind& b : l.binds)
+        if (!b.toAxis) b.output = ButtonNumber(turn ? ByLetter(b.output) : b.output, pad.style);
+    return l;
+}
+
 int ToLayout(int code, const PadLayout& layout)
 {
     if (code == None || (code & ByLayout)) return code;
