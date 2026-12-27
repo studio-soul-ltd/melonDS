@@ -115,6 +115,7 @@ public:
         return q ? VsAsk{true, q->name, q->level50, q->number, q->quiet} : VsAsk{};
     }
     void answerVs(bool accept);
+    void endVsQuiet() { std::lock_guard<std::mutex> lock(mutex); vs.endQuiet(); }   // tests (CoopVs)
     bool vsAsked() { std::lock_guard<std::mutex> lock(mutex); return vs.asked(); }   // ours, unanswered
     // any thread, every frame: our own Pokemon's move offer in a battle together (the Moves
     // screen's, MoveOfferScreen::coopOffer: species, its name as shown; species 0 = none). The partner

@@ -53,6 +53,8 @@ public:
         return std::exchange(theirs, std::nullopt);
     }
 
+    void endQuiet() { declined.reset(); }   // tests: as if that minute were over
+
     // Every frame. somebody: another player is in the room, or their place is kept, or our own connection comes back
     void frame(bool somebody)
     {

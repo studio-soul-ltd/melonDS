@@ -89,6 +89,9 @@ void quiet()
     check(next("Rosa", 2001) && next("Rosa", 2000 + CoopVs::QuietMs - 1), "for a minute after a DECLINE they are");
     check(!next("Nate", 2002), "not somebody else's");
     check(!next("Rosa", 2000 + CoopVs::QuietMs), "and after the minute they aren't");
+    vs.answer(false, 90000);
+    vs.endQuiet();
+    check(!next("Rosa", 90001), "nor once it is ended");
 }
 }
 

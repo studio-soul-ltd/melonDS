@@ -1303,6 +1303,7 @@ QString AppShell::controlCoop(const QJsonObject& c)
     else if (action == "wild_together")   // tests: a wild battle that becomes one together when the partner is near
         coop.requestTestWildTogether((u16)c["species"].toInt(504), (u16)c["level"].toInt(5));
     else if (action == "vs_ask") coop.askVs(!c.contains("level50") || c["level50"].toBool());   // Engine 5: as the page's VS battle
+    else if (action == "vs_quiet_over") coop.endVsQuiet();   // tests: the minute after a DECLINE is over (CoopVs)
     else if (action == "vs_answer")
     {
         if (!coop.incomingVs().pending) return "no VS challenge waiting";
