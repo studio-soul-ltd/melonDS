@@ -283,7 +283,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // shared with the co-op partner means for ours
         runs.step(nds, inst ? &inst->pocket : nullptr, coop);
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
-        if (const auto held = followerFinds.step(nds, rift.day())) runs.heldByTheGame(held->item, held->count);   // (its find is run loot: the card's note)
+        if (const auto find = followerFinds.step(nds, rift.day()))
+        {
+            if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
+            else if (const u32 ps = routeDex.playerState(nds)) textUI.popups().boxNote(follower.called(nds, Rd32(nds, ps - 0x114 + 0x194)), find->note());
+        }
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)
         // the summary opened with the touch screen overlay up: it slides away so the card shows

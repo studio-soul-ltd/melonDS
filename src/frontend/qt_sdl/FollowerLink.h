@@ -26,14 +26,16 @@
 class FollowerLink
 {
 public:
-    // A find the player has just reached that is run loot now (as RunLink::Loot).
-    struct Held
+    // A find the player has just reached.
+    struct Find
     {
         melonDS::u16 item;
         melonDS::u8 count;
+        melonDS::u8 outcome;    // FindOutcome (IRONFIND.json): OutcomeHeld = run loot now, as RunLink::Loot
+        QString note() const;   // what to say of one that isn't run loot
     };
     // `today`: days since 1970-01-01, 0 = not known.
-    std::optional<Held> step(melonDS::NDS* nds, melonDS::u32 today);
+    std::optional<Find> step(melonDS::NDS* nds, melonDS::u32 today);
     // Developer builds (control port follower_find): it runs off now, to a find if there is one, and the player is there
     // at once. `only` = it only runs off: the rest is for the game's own movement.
     void comeNow(bool only) { now = only ? Now::RunsOff : Now::Collected; }

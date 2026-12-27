@@ -10,6 +10,7 @@
 #include <QJsonArray>
 
 #include "FieldPlace.h"
+#include "GameData.h"
 #include "IRONFOLW_reader.h"
 #include "NDS.h"
 #include "NDSCart.h"
@@ -76,6 +77,7 @@ void FollowerCard::frame(const AppFrame& f)
         status = Rd8(f.nds, mailbox.box + Folw::OffState);
         species = Rd16(f.nds, mailbox.box + Folw::OffSpecies);
         form = Rd8(f.nds, mailbox.box + Folw::OffForm);
+        slot = Rd8(f.nds, mailbox.box + Folw::OffSlot);
         feeling = Rd8(f.nds, mailbox.box + Folw::OffFeeling);
         personality = Rd8(f.nds, mailbox.box + Folw::OffPersonality);
         situation = Rd8(f.nds, mailbox.box + Folw::OffSituation);
@@ -92,6 +94,14 @@ void FollowerCard::frame(const AppFrame& f)
     // (a form of its own, a Rotom's or a Deerling's, has no pictures: the first form's would be another Pokemon's face)
     if (talking && !before) face = form == 0 ? Face(f.nds, species, feeling) : QImage();
     if (talking != before || visible() != showed) { ver++; host.redraw(); }
+}
+
+QString FollowerCard::called(melonDS::NDS* nds, u32 party) const
+{
+    const std::vector<DuoMon> mons = GameData::Party(nds, party);
+    u16 nickname[11] = {};
+    if (size_t(slot) < mons.size() && GameData::Nickname(mons[slot], nickname)) return GameData::Name(nickname, 10);
+    return GameData::SpeciesName(species);
 }
 
 bool FollowerCard::tappable() const

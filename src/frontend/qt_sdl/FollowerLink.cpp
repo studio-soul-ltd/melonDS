@@ -5,6 +5,7 @@
 
 #include <QJsonArray>
 
+#include "GameData.h"
 #include "NDS.h"
 #include "duo_engine.h"
 
@@ -39,7 +40,13 @@ template <size_t N> QJsonObject FindAt(const std::array<u8, N>& from, u32 at)
 }
 }
 
-std::optional<FollowerLink::Held> FollowerLink::step(melonDS::NDS* nds, u32 today)
+QString FollowerLink::Find::note() const
+{
+    if (outcome == Mb::OutcomeFull) return "Your Bag is full!";
+    return QString("+%1 %2").arg(count).arg(GameData::ItemName(item));
+}
+
+std::optional<FollowerLink::Find> FollowerLink::step(melonDS::NDS* nds, u32 today)
 {
     const auto live = [&](u32 a) {
         return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
@@ -68,8 +75,8 @@ std::optional<FollowerLink::Held> FollowerLink::step(melonDS::NDS* nds, u32 toda
     if (duo_follower_next(game.data(), kept.data(), today, now != Now::No, answer))
         for (u32 i = 0; i < Ans::Size; i++) Wr8(nds, box + Mb::OffAnswer + i, game[Mb::OffAnswer + i] = answer[i]);
 
-    if (!fresh || game[Mb::OffOutcome] != Mb::OutcomeHeld) return std::nullopt;
-    return Held{melonDS::u16(Number(game, Mb::OffLast + One::OffItem, 2)), game[Mb::OffLast + One::OffCount]};
+    if (!fresh || game[Mb::OffOutcome] == Mb::OutcomeGone) return std::nullopt;
+    return Find{melonDS::u16(Number(game, Mb::OffLast + One::OffItem, 2)), game[Mb::OffLast + One::OffCount], game[Mb::OffOutcome]};
 }
 
 QJsonObject FollowerLink::state() const

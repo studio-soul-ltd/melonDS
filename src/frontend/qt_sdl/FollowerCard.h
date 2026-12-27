@@ -40,6 +40,8 @@ public:
     const char* name() const override { return "follower"; }
 
     void frame(const AppFrame& f) override;
+    // Its name, or its nickname. `party`: the party's address in main RAM. Emulator thread
+    QString called(melonDS::NDS* nds, melonDS::u32 party) const;
     bool known() const { return mailbox.box != 0; }   // this game has followers
 
     bool visible() const override { return talking || tappable(); }
@@ -66,7 +68,7 @@ private:
     MovingMailbox mailbox {30, 10};      // IRONFOLW: a look every half second, every 10th over all of RAM
 
     // what it says (IRONFOLW.json)
-    int status = 0, species = 0, form = 0, feeling = 0, personality = 0, situation = 0, line = 0, talks = 0;
+    int status = 0, species = 0, form = 0, slot = 0, feeling = 0, personality = 0, situation = 0, line = 0, talks = 0;
     int doing = 0, searchTime = 0;
     bool talking = false;
     float east = 0, up = 0, south = 0;   // where it stands from the player, in tiles
