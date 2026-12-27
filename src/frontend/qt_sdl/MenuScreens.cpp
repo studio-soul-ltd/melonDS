@@ -1490,7 +1490,8 @@ void MenuScreens::paint(QPainter& p, int winW, int winH, bool keepRects, bool vi
     struct Timed { QElapsedTimer& t; bool on; ~Timed() { if (on) s_paintClock.add(t.nsecsElapsed() / 1e6, QDateTime::currentMSecsSinceEpoch()); } } timed{timer, keepRects};
     paintW = winW;
     paintH = winH;
-    if (keepRects) { realW = winW; realH = winH; }
+    // (taken before the painting: the list drawn is never behind it)
+    if (keepRects) { realW = winW; realH = winH; slidePainted = float(slideValue()); }
     LoadGameFont(QString::fromStdString(fontDir));
     p.save();
     MenuStyle::Canvas c = MenuStyle::MakeCanvas(winW, winH, phone());
