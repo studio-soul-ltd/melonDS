@@ -424,7 +424,7 @@ void BattlePanel::handle(int r)
     }
     else
     {
-        if (state.mode != Moves || !state.moves[r].id) return;
+        if (!state.canUse(r)) return;   // (a greyed one too: the game may take what the engine refuses)
         lastMove[state.chooser & 3] = r;
         chosenMove = state.moves[r].id;
         const bool mega = megaOn && state.canMega;
@@ -1127,8 +1127,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
 {
     ram.found = locate(nds);
     State s;
-    std::memset(&s, 0, sizeof(s));      // zeroed padding, so states compare with memcmp
-    s.messagePrinted = -1;              // (the whole message unless a printer says otherwise: memset made it 0)
+    s.clear();
     if (ram.found)
     {
         s.screen = Rd32(nds, ram.slot);

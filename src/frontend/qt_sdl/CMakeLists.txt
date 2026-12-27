@@ -708,6 +708,11 @@ if (NOT ANDROID)
     # alone; Duotone: make emulator-buttonhold-test)
     add_executable(duotone-buttonhold-tests EXCLUDE_FROM_ALL tests/ButtonHoldTests.cpp)
     target_include_directories(duotone-buttonhold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
+    # what a frame's snapshot of the battle starts as (tests/BattleStateTests.cpp: BattlePanel.h alone,
+    # QtGui; Duotone: make emulator-battlestate-test)
+    add_executable(duotone-battlestate-tests EXCLUDE_FROM_ALL tests/BattleStateTests.cpp)
+    target_include_directories(duotone-battlestate-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-battlestate-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
     # the menus' kept pictures (tests/MenuPicturesTests.cpp: MenuPictures.cpp alone, QtGui;
     # Duotone: make emulator-pictures-test)
     add_executable(duotone-pictures-tests EXCLUDE_FROM_ALL tests/MenuPicturesTests.cpp MenuPictures.cpp)
