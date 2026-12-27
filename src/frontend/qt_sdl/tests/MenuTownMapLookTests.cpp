@@ -105,7 +105,7 @@ TownMapView view(int picked, bool closeUp, bool flying = false)
     v.been = "Been to 7 places";
     v.said = flying ? "Fly to where?" : "Where would you like to look?";
     auto kinds = [&](const std::vector<const char*>& known, int n, int caught, int all) {
-        for (int i = 0; i < n; i++) v.kinds.push_back({i < int(known.size()) ? fromMockups(QString("../a-pi-%1").arg(known[i]), QSize(32, 32)) : QImage()});
+        for (int i = 0; i < n; i++) v.kinds.push_back(i < int(known.size()) ? fromMockups(QString("../a-pi-%1").arg(known[i]), QSize(32, 32)) : QImage());
         v.caught = caught;
         v.all = all;
     };
@@ -207,40 +207,25 @@ void onPhones()
 
 void kept()
 {
-    for (const auto& [what, v] : {std::pair<std::string, TownMapView>{"a place", view(Virbank, true)}, {"the fullest", fullest()}})
-    {
-        MenuPictures::ClearThisThread();
-        paint(v);
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    }
+    for (const auto& one : {std::pair<std::string, TownMapView>{"a place", view(Virbank, true)}, {"the fullest", fullest()}})
+        piecesOf(one.first, [&] { paint(one.second); });
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
-struct Fact { const char* what; std::function<void(TownMapView&)> change; bool game = false; };   // game: only with the ROM's letters and parts
 void facts()
 {
     const TownMapView v = view(Aspertia, true);
     const Drawn before = paint(v);
-    const std::vector<Fact> all = {
+    const std::vector<FactOf<TownMapView>> all = {
         {"that it asks where to fly", [](TownMapView& v) { v.flying = true; }, true}, {"that the button does nothing here", [](TownMapView& v) { v.can = false; }, true}, {"the close-up's sign", [](TownMapView& v) { v.closeUp = false; }, true},
         {"the map", [](TownMapView& v) { v.map.map = QImage(UnovaMap::W, UnovaMap::H, QImage::Format_RGB32); v.map.map.fill(0xFF204080); }}, {"what of it is in view", [](TownMapView& v) { v.map.shown.translate(8, -8); }},
         {"which place is picked", [](TownMapView& v) { v.map.picked = Floccesy; }, true}, {"where a place can be flown to", [](TownMapView& v) { v.map.marks[Virbank].fly = false; }, true}, {"a dungeon", [](TownMapView& v) { v.map.marks[Woods].ours = false; }},
         {"today's Rift", [](TownMapView& v) { v.map.marks[Ranch].rift = true; }}, {"... in the legend", [](TownMapView& v) { v.rift = true; }}, {"where the player is", [](TownMapView& v) { v.map.you = QPoint(51, 129); }, true},
         {"that nobody knows where", [](TownMapView& v) { v.map.youThere = false; }, true}, {"the name", [](TownMapView& v) { v.name = "Aspertia"; }, true}, {"its words", [](TownMapView& v) { v.words = "A city."; }, true},
         {"what is there", [](TownMapView& v) { v.there[1] = "Move Tutor"; }, true}, {"its shaking grass", [](TownMapView& v) { v.shaking = "Shaking grass: 1 Trainer left"; }, true}, {"that no Pokemon live there", [](TownMapView& v) { v.wild = Wild::None; }},
-        {"that the player hasn't been there", [](TownMapView& v) { v.wild = Wild::NotYet; }}, {"a kind that was seen", [](TownMapView& v) { v.kinds[1].picture = fromMockups("none", QSize(32, 32)); }}, {"a kind more", [](TownMapView& v) { v.kinds.push_back({}); }},
+        {"that the player hasn't been there", [](TownMapView& v) { v.wild = Wild::NotYet; }}, {"a kind that was seen", [](TownMapView& v) { v.kinds[1] = fromMockups("none", QSize(32, 32)); }}, {"a kind more", [](TownMapView& v) { v.kinds.push_back(QImage()); }},
         {"how many are caught", [](TownMapView& v) { v.caught = 1; }, true}, {"of how many", [](TownMapView& v) { v.all = 4; }, true}, {"where the player is, in words", [](TownMapView& v) { v.youAre = "You're in Aspertia City"; }, true},
         {"how many places", [](TownMapView& v) { v.been = "Been to 8 places"; }, true}, {"what the page says", [](TownMapView& v) { v.said = "You can't fly there now."; }, true}};
-    for (const Fact& f : all)
-    {
-        if (f.game && !art().whole()) continue;
-        TownMapView now = v;
-        f.change(now);
-        check(!changed(before.picture, paint(now).picture).isNull(), f.what);
-    }
+    eachShows(v, all, {}, [](const TownMapView& v) { return paint(v).picture; });
     if (art().whole()) check(changed(before.picture, paint(v, {1920, 1080}, true).picture).intersects(QRect(1126, 944, 432, 96)), "Rosa's button is her own colour");
     // a third line pushes the rest down, and both stay on the page
     const Drawn full = paint(fullest());

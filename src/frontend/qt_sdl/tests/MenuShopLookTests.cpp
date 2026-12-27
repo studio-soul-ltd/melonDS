@@ -228,33 +228,14 @@ void window()
 
 void kept()
 {
-    auto within = [](const std::string& what, const std::function<void()>& draw) {
-        MenuPictures::ClearThisThread();
-        draw();
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    };
-    within("the clerk", [] { paint(clerk()); });
-    within("the shop", [] { paint(mart()); });
-    within("how many", [] { paint(howMany(mart(), 200, 11, true)); });
-    within("selling", [] { paint(sell()); });
+    piecesOf("the clerk", [] { paint(clerk()); });
+    piecesOf("the shop", [] { paint(mart()); });
+    piecesOf("how many", [] { paint(howMany(mart(), 200, 11, true)); });
+    piecesOf("selling", [] { paint(sell()); });
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
-template <typename View> struct Fact { const char* what; std::function<void(View&)> change; bool game = false; };   // game: only with the ROM's letters
-template <typename View> void differ(const View& v, const std::vector<Fact<View>>& all, const std::string& where)
-{
-    const Drawn before = paint(v);
-    for (const Fact<View>& f : all)
-    {
-        if (f.game && !art().whole()) continue;
-        View now = v;
-        f.change(now);
-        check(!changed(before.picture, paint(now).picture).isNull(), where + f.what);
-    }
-}
+template <typename View> using Fact = FactOf<View>;
+template <typename View> void differ(const View& v, const std::vector<Fact<View>>& facts, const std::string& where) { eachShows(v, facts, where, [](const View& v) { return paint(v).picture; }); }
 
 void facts()
 {

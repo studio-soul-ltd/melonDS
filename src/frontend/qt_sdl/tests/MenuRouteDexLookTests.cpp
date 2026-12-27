@@ -320,38 +320,19 @@ void onPhones()
 
 void kept()
 {
-    auto count = [](const std::string& what, const std::function<void()>& paint) {
-        MenuPictures::ClearThisThread();
-        paint();
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    };
-    count("the map", [] { paint(onMap()); });
-    count("the map, its list on its way", [] { paint(moving()); });
-    count("a place", [] { paint(inGrass()); });
+    piecesOf("the map", [] { paint(onMap()); });
+    piecesOf("the map, its list on its way", [] { paint(moving()); });
+    piecesOf("a place", [] { paint(inGrass()); });
     RouteDexPlaceView full = inGrass();
     for (int i = 12; i < 15; i++) { full.cells.push_back(full.cells[i - 3]); full.cells.back().target = QString("routedex.card.%1").arg(i); }
     full.rows = 6;
     full.pushed = 0.5;
-    count("a place, its Pokemon on their way", [&] { paint(full); });
-    count("what is hidden", [] { paint(hidden()); });
+    piecesOf("a place, its Pokemon on their way", [&] { paint(full); });
+    piecesOf("what is hidden", [] { paint(hidden()); });
 }
 
-// Whatever a page says shows, each by itself (a key that forgot one would show the old picture)
-template <typename View> struct Fact { const char* what; std::function<void(View&)> change; bool game = false; };   // game: only with the ROM's letters and parts
-template <typename View> void differ(const View& v, const std::vector<Fact<View>>& all)
-{
-    const QImage before = paint(v).picture;
-    for (const Fact<View>& f : all)
-    {
-        if (f.game && !art().whole()) continue;
-        View now = v;
-        f.change(now);
-        check(!changed(before, paint(now).picture).isNull(), f.what);
-    }
-}
+template <typename View> using Fact = FactOf<View>;
+template <typename View> void differ(const View& v, const std::vector<Fact<View>>& facts) { eachShows(v, facts, {}, [](const View& v) { return paint(v).picture; }); }
 
 void facts()
 {

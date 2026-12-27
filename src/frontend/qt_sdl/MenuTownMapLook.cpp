@@ -144,8 +144,8 @@ void DrawSide(UiPainter& ui, const TownMapView& v, const Places& at)
     for (int i = 0; i < n; i++)
     {
         const int middle = Lens.x() + Lens.width() / 2 + (2 * i - (n - 1)) * 50;
-        if (v.kinds[i].picture.isNull()) DrawUnseen(ui, QPoint(middle - 10 * dot, top), dot);
-        else ui.standing(QPoint(middle, feet), dot, v.kinds[i].picture);
+        if (v.kinds[i].isNull()) DrawUnseen(ui, QPoint(middle - 10 * dot, top), dot);
+        else ui.standing(QPoint(middle, feet), dot, v.kinds[i]);
     }
 }
 
@@ -258,7 +258,7 @@ void TownMapLook::Paint(UiPage& page, const RomArt& art, const TownMapView& v, c
 
     PictureKey side("townmap.side");
     side << v.name << v.words << v.there.join('\n') << v.shaking << v.wild << v.caught << v.all;
-    for (const TownMapView::Kind& k : v.kinds) side << k.picture.cacheKey();
+    for (const QImage& kind : v.kinds) side << kind.cacheKey();
     page.piece(pieces.side, side, [&](UiPainter& page) {
         UiPainter ui = page.at(Dot);
         DrawGround(page, at);

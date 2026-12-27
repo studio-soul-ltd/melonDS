@@ -206,23 +206,15 @@ void onPhones()
 
 void kept()
 {
-    for (const auto& [what, v] : all())
-    {
-        MenuPictures::ClearThisThread();
-        paint(v);
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-    }
+    for (const auto& one : all())
+        piecesOf(one.first, [&] { paint(one.second); });
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
-struct Fact { const char* what; std::function<void(EvPageView&)> change; bool game = false; };   // game: only with the ROM's letters
 void facts()
 {
     const EvPageView v = tepig();
     const Drawn before = paint(v);
-    const std::vector<Fact> facts = {
+    const std::vector<FactOf<EvPageView>> facts = {
         {"the Pokemon's picture", [](EvPageView& v) { v.figure = MonFigure::Of(item(4)); }}, {"its name", [](EvPageView& v) { v.plate.name = "Piggy"; }, true}, {"its level", [](EvPageView& v) { v.plate.level = 51; }, true},
         {"its HP", [](EvPageView& v) { v.hp = 20; }}, {"its most HP", [](EvPageView& v) { v.maxHp = 300; }}, {"all its EVs", [](EvPageView& v) { v.evs = 401; }, true}, {"how many it may have", [](EvPageView& v) { v.evsMost = 508; }, true},
         {"the most in one stat for now", [](EvPageView& v) { v.may = 144; }}, {"the stat picked", [](EvPageView& v) { v.picked = 1; }}, {"a stat's name", [](EvPageView& v) { v.rows[0].name = "HP now"; }, true}, {"what the nature does", [](EvPageView& v) { v.rows[1].nature = 1; }, true},
@@ -232,13 +224,7 @@ void facts()
         {"the most that can be", [](EvPageView& v) { v.affixes[0].most = "25%"; }, true}, {"that EVs don't change it", [](EvPageView& v) { v.affixes[0].now.clear(); }, true}, {"that the picked stat feeds it", [](EvPageView& v) { v.affixes[0].lit = true; }}, {"one fewer", [](EvPageView& v) { v.affixes.pop_back(); }},
         {"the white box", [](EvPageView& v) { v.said = "It's too hurt for fewer HP EVs. Heal it first."; }, true},
     };
-    for (const Fact& f : facts)
-    {
-        if (f.game && !art().whole()) continue;
-        EvPageView now = v;
-        f.change(now);
-        check(!changed(before.picture, paint(now).picture).isNull(), f.what);
-    }
+    eachShows(v, facts, {}, [](const EvPageView& v) { return paint(v).picture; });
     EvPageView many = tepig(1, 8), now = many;
     now.affixes[0].now = "13%";
     check(!art().whole() || !changed(paint(many).picture, paint(now).picture).isNull(), "of many affixes each one's number");

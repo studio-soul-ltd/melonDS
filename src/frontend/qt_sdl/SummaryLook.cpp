@@ -198,18 +198,15 @@ void DrawInfo(UiPainter& ui, bool rosa, const SummaryView& v)
     ui.text(cap, v.cap, Cap, UiType::Note);
     ui.text(cap, v.until, Cap, FineOn(v.phone), UiPainter::Right);
     ui.table(ExpAt, Labels, {0, 8});
-    for (size_t i = 0; i <= v.exp.size(); i++)
+    int y = ExpAt.y() + 12;
+    for (const SummaryView::Fact& f : v.exp)
     {
-        const int y = ExpAt.y() + 12 + int(i) * FactHigh;
-        if (i < v.exp.size())
-        {
-            DrawFact(ui, ExpAt, y, v.exp[i], v.phone);
-            ValueLine(ui, ExpAt, Labels, y + FactHigh - 2);
-            continue;
-        }
-        RowName(ui, QRect(ExpAt.x(), y, ExpAt.width(), FactHigh), "EXP");
-        ui.bar(QRect(ExpAt.x() + Labels + 24, y + 24, 300, 12), v.expNow, v.expMost, v.full ? ExpHeld : Exp);
+        DrawFact(ui, ExpAt, y, f, v.phone);
+        y += FactHigh;
+        ValueLine(ui, ExpAt, Labels, y - 2);
     }
+    RowName(ui, QRect(ExpAt.x(), y, ExpAt.width(), FactHigh), "EXP");
+    ui.bar(QRect(ExpAt.x() + Labels + 24, y + 24, 300, 12), v.expNow, v.expMost, v.full ? ExpHeld : Exp);
     DrawStats(ui, v);
     DrawMarks(ui, rosa, v);
 }

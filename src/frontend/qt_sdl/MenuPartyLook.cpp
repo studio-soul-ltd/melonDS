@@ -8,6 +8,7 @@
 #include "MonShapes.h"
 
 using namespace BagShapes;
+using MonShapes::Fine;
 using MonShapes::RarityWord;
 
 // What only the party has
@@ -33,7 +34,6 @@ using namespace PartyColours;
 namespace
 {
 constexpr int Line = 30, LineStep = 36;        // UiType::Note's, and from one to the next
-constexpr UiType Fine = {1, 2};                // the small letters at the page's own size
 
 // ---- where things stand ----------------------------------------------------------------------------
 constexpr int Above = 12, CardHigh = 232;      // of a Pokemon's picture, over its card; the card as approved
@@ -71,7 +71,7 @@ struct PartyPlaces : Frame
     const int finger;              // between two affixes that it holds
     const QRect asks, say, prompts;
     int cards = 154, foot = 902;   // the first card; where the paper and the buttons end
-    int cardHigh = 232, headHigh = 192, gap = 18, buttonHigh = 76, buttonStep = 92, heldWords = 182, heldLeast = 280;
+    int cardHigh = CardHigh, headHigh = 192, gap = 18, buttonHigh = 76, buttonStep = 92, heldWords = 182, heldLeast = 280;
 };
 
 // An item with a paper under it has no room for its own words on a low page: the paper says what it does here
@@ -578,11 +578,12 @@ void PartyLook::Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, c
     page.touch("party.window", at.window);
     for (int i = 0; i < int(v.cards.size()); i++)
         if (v.cards[i].there && !(wide && over.intersects(at.card(i)))) page.touch(QString("party.mon.%1").arg(i), at.card(i));
-    if (const QRect one = at.card(std::clamp(v.picked, 0, 5)); v.cards[std::clamp(v.picked, 0, 5)].there && !(wide && over.intersects(one)))
+    const int lit = std::clamp(v.picked, 0, 5);
+    if (const QRect one = at.card(lit); v.cards[lit].there && !(wide && over.intersects(one)))
     {
         PictureKey card("party.card");
-        v.cards[v.picked].add(card);
-        page.piece(one.adjusted(0, -Above, 0, 0), card << v.picked, [&](UiPainter& ui) { DrawCard(ui, art, rosa, v, at, v.picked, true); });
+        v.cards[lit].add(card);
+        page.piece(one.adjusted(0, -Above, 0, 0), card << lit, [&](UiPainter& ui) { DrawCard(ui, art, rosa, v, at, lit, true); });
     }
     if (!v.whole)
     {

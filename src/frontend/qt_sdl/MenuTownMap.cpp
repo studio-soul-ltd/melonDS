@@ -294,7 +294,7 @@ TownMapView MenuTownMap::viewNow()
     v.caught = s->caught;
     v.all = int(s->kinds.size());
     if (s->visited && s->locked) v.shaking = QString("Shaking grass: %1 Trainer%2 left").arg(s->trainersLeft).arg(s->trainersLeft == 1 ? "" : "s");
-    for (int i = 0; i < v.all && i < TownMapLook::Kinds; i++) v.kinds.push_back({statusOf(s->kinds[i]) ? Db().monIcon({}, s->kinds[i]) : QImage()});
+    for (int i = 0; i < v.all && i < TownMapLook::Kinds; i++) v.kinds.push_back(statusOf(s->kinds[i]) ? Db().monIcon({}, s->kinds[i]) : QImage());
     return v;
 }
 

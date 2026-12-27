@@ -231,31 +231,14 @@ void taps()
 
 void kept()
 {
-    for (const auto& [what, v] : std::map<std::string, BagView>{{"a page", materials()}, {"what is asked", with(tms(), sorting())}})
-    {
-        MenuPictures::ClearThisThread();
-        paint(v);
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    }
+    for (const auto& one : std::map<std::string, BagView>{{"a page", materials()}, {"what is asked", with(tms(), sorting())}})
+        piecesOf(one.first, [&] { paint(one.second); });
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
 void facts()
 {
-    struct Fact { const char* what; std::function<void(BagView&)> change; bool game = false; };   // game: only with the ROM's parts
-    const auto differ = [](const BagView& v, const std::vector<Fact>& all, const std::string& where) {
-        const Drawn before = paint(v);
-        for (const Fact& f : all)
-        {
-            if (f.game && !art().whole()) continue;
-            BagView now = v;
-            f.change(now);
-            check(!changed(before.picture, paint(now).picture).isNull(), where + f.what);
-        }
-    };
+    using Fact = FactOf<BagView>;
+    const auto differ = [](const BagView& v, const std::vector<Fact>& facts, const std::string& where) { eachShows(v, facts, where, [](const BagView& v) { return paint(v).picture; }); };
     const std::vector<Fact> both = {
         {"the player's name", [](BagView& v) { v.name = "Rai"; }, true}, {"the money", [](BagView& v) { v.money = "₽9"; }, true},
         {"the pocket's name", [](BagView& v) { v.pocketName = "MEDICINE"; }, true}, {"which pocket is open", [](BagView& v) { v.pocket = Pocket::Medicine; }, true},

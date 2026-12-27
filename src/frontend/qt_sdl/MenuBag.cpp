@@ -401,8 +401,8 @@ QString MenuBag::tappedToday(QPointF from, QPointF to) const
 {
     for (const auto& [name, r] : todaysTargets())
         if (r.contains(from) && r.contains(to)) return name;
-    const QRectF& around = modal != NoModal ? lastHits.modalBox : lastHits.panel;
     const bool asks = modal != NoModal;
+    const QRectF& around = asks ? lastHits.modalBox : lastHits.panel;
     return !asks && around.isEmpty() ? QString() : around.contains(from) || around.contains(to) ? QString("bag.window") : Beside;
 }
 

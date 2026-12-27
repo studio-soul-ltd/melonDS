@@ -7,6 +7,7 @@
 #define BAGSHAPESTESTS_H
 
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -192,6 +193,31 @@ QRect changed(const QImage& a, const QImage& b)
         for (int x = 0; x < a.width(); x++)
             if (a.pixel(x, y) != b.pixel(x, y)) r |= QRect(x, y, 1, 1);
     return r;
+}
+
+// `draw`, on a thread that keeps nothing yet: how many pieces it keeps, and how much of the window they cover
+void piecesOf(const std::string& what, const std::function<void()>& draw)
+{
+    MenuPictures::ClearThisThread();
+    draw();
+    const MenuPictures::Counts c = MenuPictures::ThisThread();
+    const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
+    check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
+    printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
+}
+
+// Whatever a page says shows, each by itself (a key that forgot one would show the old picture). picture: the page painted
+template <typename View> struct FactOf { const char* what; std::function<void(View&)> change; bool game = false; };   // game: only with the ROM's letters and parts
+template <typename View, typename Picture> void eachShows(const View& v, const std::vector<FactOf<View>>& facts, const std::string& where, const Picture& picture)
+{
+    const QImage before = picture(v);
+    for (const FactOf<View>& f : facts)
+    {
+        if (f.game && !art().whole()) continue;
+        View now = v;
+        f.change(now);
+        check(!changed(before, picture(now)).isNull(), where + f.what);
+    }
 }
 }
 

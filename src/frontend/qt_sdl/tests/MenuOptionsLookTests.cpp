@@ -190,30 +190,12 @@ void onPhones()
 
 void kept()
 {
-    for (const auto& [what, v] : pages())
-    {
-        MenuPictures::ClearThisThread();
-        paint(v);
-        const MenuPictures::Counts c = MenuPictures::ThisThread();
-        const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
-        check(c.kept > 0 && c.kept <= PixelCanvas::MostPieces && screens <= PixelCanvas::MostCovered, what + ": " + std::to_string(c.kept) + " pieces cover " + std::to_string(screens) + " screens");
-        printf("%s: %d pieces cover %.2f screens\n", what.c_str(), c.kept, screens);
-    }
+    for (const auto& one : pages())
+        piecesOf(one.first, [&] { paint(one.second); });
 }
 
-// Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
-struct Fact { const char* what; std::function<void(OptionsView&)> change; bool game = false; };   // game: only with the ROM's letters
-void differ(const OptionsView& v, const std::vector<Fact>& all, const std::string& where)
-{
-    const Drawn before = paint(v);
-    for (const Fact& f : all)
-    {
-        if (f.game && !art().whole()) continue;
-        OptionsView now = v;
-        f.change(now);
-        check(!changed(before.picture, paint(now).picture).isNull(), where + f.what);
-    }
-}
+using Fact = FactOf<OptionsView>;
+void differ(const OptionsView& v, const std::vector<Fact>& facts, const std::string& where) { eachShows(v, facts, where, [](const OptionsView& v) { return paint(v).picture; }); }
 
 void facts()
 {
