@@ -141,6 +141,8 @@ static_assert(SDL_CONTROLLER_TYPE_XBOX360 == 1 && SDL_CONTROLLER_TYPE_XBOXONE ==
               && SDL_CONTROLLER_TYPE_PS4 == 4 && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO == 5 && SDL_CONTROLLER_TYPE_PS5 == 7
               && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT == 11 && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT == 12
               && SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR == 13, "KeyBindings::StyleOf's numbers are SDL's");
+static_assert(SDL_CONTROLLER_BUTTON_DPAD_UP == 11 && SDL_CONTROLLER_AXIS_TRIGGERLEFT == 4 && SDL_CONTROLLER_BUTTON_MAX == 21 && SDL_CONTROLLER_AXIS_MAX == 6,
+              "KeyBindings::ParseMapping's numbers are SDL's");
 static_assert(SDL_CONTROLLER_BUTTON_MISC1 == KeyBindings::Extra && SDL_CONTROLLER_BUTTON_TOUCHPAD == KeyBindings::TouchPad);
 
 EmuInstance::PadFacts EmuInstance::padFacts()
@@ -202,29 +204,23 @@ int EmuInstance::takePadCapture() { return padCaught.exchange(KeyBindings::None)
 // (joyMutex held)
 KeyBindings::PadLayout EmuInstance::padLayout()
 {
-    KeyBindings::PadLayout l;
-    l.pad = controller ? KeyBindings::PadLayout::Known : joystick ? KeyBindings::PadLayout::Unknown : KeyBindings::PadLayout::NoPad;
-    if (!controller) return l;
-    const KeyBindings::PadStyle style = padStyle();
+    using KeyBindings::PadLayout;
+    PadLayout none;
+    none.pad = joystick ? PadLayout::Unknown : PadLayout::NoPad;
+    if (!controller) return none;
+    KeyBindings::SdlPad pad;
+    if (char* mapping = SDL_GameControllerMapping(controller))
+    {
+        pad.mapping = QString::fromUtf8(mapping);
+        SDL_free(mapping);
+    }
+    pad.type = SDL_GameControllerGetType(controller);
+    pad.style = padStyle();
     SDL_version sdl;
     SDL_GetVersion(&sdl);
-    const bool letters = style == KeyBindings::PadStyle::Nintendo && sdl.patch >= 50;   // (sdl2-compat: 2.32.50 on; SDL2 itself ends at 2.32.10)
-    auto hatWay = [](int mask) { return mask & 1 ? 0 : mask & 2 ? 1 : mask & 4 ? 2 : 3; };
-    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
-    {
-        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(controller, SDL_GameControllerButton(b));
-        if (bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON && bind.value.button >= 0 && bind.value.button < int(l.button.size()))
-            l.button[bind.value.button] = letters ? KeyBindings::ByLetter(b) : KeyBindings::ButtonNumber(b, style);
-        else if (bind.bindType == SDL_CONTROLLER_BINDTYPE_HAT && bind.value.hat.hat < int(l.hat.size()))
-            l.hat[bind.value.hat.hat][hatWay(bind.value.hat.hat_mask)] = KeyBindings::ButtonNumber(b, style);
-    }
-    for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
-    {
-        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForAxis(controller, SDL_GameControllerAxis(a));
-        if (bind.bindType == SDL_CONTROLLER_BINDTYPE_AXIS && bind.value.axis >= 0 && bind.value.axis < int(l.axis.size()))
-            l.axis[bind.value.axis] = a;
-    }
-    return l;
+    pad.overSdl3 = sdl.patch >= 50;   // (sdl2-compat: 2.32.50 on; SDL2 itself ends at 2.32.10)
+    pad.dpadIsHat = SDL_GameControllerGetBindForButton(controller, SDL_CONTROLLER_BUTTON_DPAD_UP).bindType == SDL_CONTROLLER_BINDTYPE_HAT;
+    return KeyBindings::KnownLayout(pad);
 }
 
 // (joyMutex held; walkX / walkY: the walking stick's axes, by the numbers this reading has)
