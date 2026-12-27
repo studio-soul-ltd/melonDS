@@ -76,7 +76,8 @@ enum class AppPicture
 // sees everything; a picture made for other people to see (a video: the recorder, record_start and
 // F9) leaves out what is the player's alone: their connection (the co-op room code, addresses,
 // ping, where the partner stands) and the tools' own notes (the editor's banner, "Recording video").
-// What a player of the game sees (dialogue, menus, toasts, the partner's name tag) stays.
+// What a player of the game sees (dialogue, menus, toasts, the partner's name tag) stays, and so do the device's
+// clock and battery on the X menu's bar: they name nobody (Playwright, 2026-12-27).
 //   - a whole screen that is private says so (AppScreen::privateToPlayer): the shell leaves it out
 //     of such a paint (AppShell::paintScreens, paintTouchPicture), as if it weren't up;
 //   - a public screen with a private part asks its view (AppView::forViewers) and leaves the part
