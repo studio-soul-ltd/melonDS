@@ -130,17 +130,24 @@ void theSwitch()
 {
     UiLook::SetGame("/no/such.nds");
     check(!UiLook::For("xmenu", false), "nothing on: today's look");
-    check(UiLook::State()["read"].toInt() == 0, "nothing on: the ROM isn't read");
+    check(UiLook::State()["reads"].toInt() == 0, "nothing on: the ROM isn't read");
     UiLook::Switch({"xmenu", "bag:phone"});
     check(!UiLook::For("bag", false) && !UiLook::For("xmenu", true), "each screen and kind of device is its own");
-    check(UiLook::State()["read"].toInt() == 0, "another screen is on: still not read");
+    check(UiLook::State()["reads"].toInt() == 0, "another screen is on: still not read");
     check(!UiLook::For("xmenu", false), "a ROM that can't be read: today's look");
-    check(UiLook::State()["read"].toInt() == 1 && !UiLook::State()["missing"].toObject().isEmpty(), "... and the state says what is missing");
+    check(UiLook::State()["reads"].toInt() == 1 && !UiLook::State()["missing"].toObject().isEmpty(), "... and the state says what is missing");
+    for (int i = 0; i < 3; i++) UiLook::For("xmenu", false);
+    check(UiLook::State()["reads"].toInt() == 1, "... and isn't read again at every paint");
+    UiLook::SetGame("/no/such.nds");
+    UiLook::For("xmenu", false);
+    check(UiLook::State()["reads"].toInt() == 2, "... but when a game is loaded");
     if (qEnvironmentVariableIsSet("DUO_ROM"))
     {
         UiLook::SetGame(qEnvironmentVariable("DUO_ROM"));
         const RomArt* art = UiLook::For("xmenu", false);
         check(art && UiLook::For("bag", true) == art, "the ROM: one set of parts for every screen that is on");
+        UiLook::SetGame(qEnvironmentVariable("DUO_ROM"));
+        check(UiLook::For("xmenu", false) == art && UiLook::State()["reads"].toInt() == 3, "loaded again: the same parts, not read again");
     }
     UiLook::Switch({});
     check(!UiLook::For("xmenu", false), "off again");
