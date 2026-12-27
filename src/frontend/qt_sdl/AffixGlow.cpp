@@ -139,6 +139,8 @@ struct Brush
     Layer& front;       // in front of it (kept off its pixels all the same)
     const Shape& m;
     double t, on, power;
+    Layer* over = nullptr;      // on the Pokemon itself, for an aura with depth (null: they are all flat)
+    double woke = -1;           // since it came on, while it does (< 0: it is there)
     double feet() const { return m.box.y1; }
 };
 
@@ -452,6 +454,113 @@ void NorthernLight(const Brush& e, const Palette& p)
     Line(e, p.mid, .6);
 }
 
+// --- with depth (a trial: AffixGlow::Depth) -------------------------------------------------------
+// Round the Pokemon in three dimensions: a place on a ring round it is behind it for half of the way
+// (hidden by it) and before it for the other half (over it), smaller and darker the further away.
+
+// Seen from a little above, as the battle's camera sees them.
+struct Place { double x, y, away; };        // away: -1 nearest .. 1 furthest
+Place Round(const Brush& e, double way, double radius, double high)
+{
+    const double tilt = .30, far = 170, z = -std::cos(way) * radius, size = far / (far + z);
+    return {e.m.midX() + std::sin(way) * radius * size, e.feet() - high * size - z * tilt * size, z / radius};
+}
+void PutRound(const Brush& e, double x, double y, double away, Rgb c, double a)
+{
+    if (away > 0) return e.back.put(x, y, c, a);
+    e.front.put(x, y, c, a);
+    e.over->put(x, y, c, a);
+}
+// How far an aura has come on (1: it is there), quick at first; and how far past its place it flies: on the way
+// there (0 at both ends), and a little at every later act.
+double Come(const Brush& e, double time) { const double rest = e.woke < 0 ? 0 : 1 - Clamp(e.woke / time); return 1 - rest * rest * rest; }
+double Past(const Brush& e, double time) { return e.woke < 0 ? (e.power - 1) * .8 : e.woke > time ? 0 : std::sin(e.woke / time * Turn / 2); }
+double Girth(const Brush& e) { return Clamp(e.m.box.w() / 2.0, 14, 44); }
+
+// Bands of wind that climb round it, wider at the top. As they come on they whip up from the ground, wide and fast.
+void Tornado(const Brush& e, const Palette& p)
+{
+    const double come = Come(e, 1), past = Past(e, 1.1), tall = (e.m.box.h() + 10) * (.15 + .85 * come), girth = Girth(e) + past * 13;
+    for (int band = 0; band < 4; band++)
+    {
+        const double climb = Part(e.t * .28 + band / 4.0), fade = Clamp(std::min(climb, 1 - climb) * 5);
+        const double length = Turn * .8, head = e.t * 5.2 + band * 2.2 - (1 - come) * 9;
+        const int steps = int(length * (girth + 16) * 1.3);
+        for (int j = 0; j <= steps; j++)
+        {
+            const double u = double(j) / steps, way = head - u * length, high = (climb - u * .10) * tall;
+            if (high < 0) continue;
+            const Place at = Round(e, way, girth * .8 + 5 + high / tall * 13, high);
+            const double thick = std::sin(u * Turn / 2) * (at.away < 0 ? 5 : 3.4) * (1 + past * .8);
+            for (int q = 0; q < std::lround(thick); q++)
+            {
+                const Rgb c = at.away > .15 ? (q ? p.deep : p.main) : q == 0 ? p.light : q < 3 ? p.main : p.deep;
+                PutRound(e, at.x, at.y + q, at.away, c, (at.away > 0 ? .6 : .88) * fade * e.on);
+            }
+        }
+    }
+}
+
+// Seven balls of light on one slanting ring, each with a short tail. As they come on they shoot out of it, past the
+// ring, and settle.
+void SevenOrbiting(const Brush& e, const Palette& p)
+{
+    const double come = Come(e, .7), past = Past(e, 1.1), girth = (Girth(e) + 13) * come + past * 22, turn = e.t * 1.7 - (1 - Come(e, 1.2)) * 4;
+    Line(e, p.main, .5);
+    const int awake = int(std::floor(e.t * 2.6)) % 10;
+    const auto at = [&](double way) { return Round(e, way, girth, e.m.box.h() * .5 + std::sin(way - .7) * e.m.box.h() * .16); };
+    for (int k = 0; k < 7; k++)
+    {
+        const double way = turn + k * Turn / 7;
+        const Rgb own = k <= awake ? p.main : p.deep;
+        for (int j = 24; j > 0; j--)
+        {
+            const Place tail = at(way - j * (.022 + past * .02));
+            PutRound(e, tail.x, tail.y, tail.away, own, (1 - j / 24.0) * .7 * e.on);
+        }
+        const Place ball = at(way);
+        const double r = 3.6 - ball.away * 1.2 + past * 1.2;
+        for (int y = int(-r - 1); y <= r + 1; y++)
+            for (int x = int(-r - 1); x <= r + 1; x++)
+            {
+                const double d = std::hypot(x, y);
+                if (d > r) continue;
+                const bool shine = std::hypot(x + r * .3, y + r * .35) < r * .45;
+                const Rgb c = shine ? p.light : d > r - .9 ? p.deep : own;
+                PutRound(e, ball.x + x, ball.y + y, ball.away, ball.away > .3 && !shine ? Mix(c, p.deep, .5) : c, e.on);
+            }
+    }
+}
+
+// Two long ribbons that wind round it from its feet up and wave as they go. As they come on they unroll.
+void Ribbons(const Brush& e, const Palette& p)
+{
+    const Rgb shades[4] = {p.light, p.main, Hex(0x8f7cf0), p.deep};
+    const double come = Come(e, 1.2), past = Past(e, 1.2), tall = e.m.box.h() * .95, girth = Girth(e) + past * 9;
+    Line(e, p.main, .6);
+    for (int ribbon = 0; ribbon < 2; ribbon++)
+    {
+        const double length = Turn * 1.35;
+        const int steps = int(length * (girth + 12) * 1.4);
+        for (int j = 0; j <= steps; j++)
+        {
+            const double u = double(j) / steps;
+            if (u > come) break;
+            const double way = u * length + e.t * 1.1 + ribbon * Turn / 2;
+            const double high = 6 + u * tall + std::sin(u * 9 - e.t * 3 + ribbon) * 3;
+            const Place at = Round(e, way, girth + 6 + std::sin(u * 7 - e.t * 2.4) * 3, high);
+            // it turns about its own length: broad, then nearly on its edge
+            const double facing = std::cos(u * 6 - e.t * 1.6 + ribbon * 2), broad = (1.6 + 6.4 * std::fabs(facing)) * Clamp(std::min(u, come - u) * 6) * (1 - at.away * .2) * (1 + past * .4);
+            const int rows = int(std::lround(broad));
+            for (int q = 0; q < rows; q++)
+            {
+                const int shade = std::min(3, int(q * 3.0 / std::max(rows, 1)) + (facing < 0) + (at.away > .3));
+                PutRound(e, at.x, at.y - rows / 2.0 + q, at.away, shades[shade], (at.away > 0 ? .75 : .9) * e.on);
+            }
+        }
+    }
+}
+
 namespace Id
 {
 enum { Dialga = 1, Palkia, Giratina, Reshiram, Zekrom, Kyurem, Cresselia, Cobalion, Terrakion, Virizion, Tornadus, Thundurus, Landorus,
@@ -460,6 +569,12 @@ enum { Dialga = 1, Palkia, Giratina, Reshiram, Zekrom, Kyurem, Cresselia, Cobali
 
 void Aura(const Brush& e, int affix, const Palette& p, const AffixGlow::Trail& trail)
 {
+    if (e.over)
+    {
+        if (affix == Id::Tornadus) return Tornado(e, p);
+        if (affix == Id::Regigigas) return SevenOrbiting(e, p);
+        if (affix == Id::Suicune) return Ribbons(e, p);
+    }
     switch (affix)
     {
     case Id::Dialga: Echo(e, p, trail); break;
@@ -674,7 +789,7 @@ const AffixGlow::Trail::Shape* AffixGlow::Trail::before(double now, double ago) 
     return nullptr;
 }
 
-void AffixGlow::Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on)
+void AffixGlow::Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on, bool depth)
 {
     Colours roundColours, onColours;
     Layer back(roundColours), front(roundColours), tint(onColours);
@@ -687,7 +802,7 @@ void AffixGlow::Draw(const SpriteShape& shape, const Moment& m, Trail& trail, co
         // up at once, then it settles
         const bool wakes = m.woke >= 0 && m.woke < WakeTime;
         const double burst = wakes ? Clamp(m.woke / .18) * std::pow(1 - m.woke / WakeTime, 1.4) : 0;
-        const Brush e {back, front, shape, m.now, Clamp(m.strength), 1 + (wakes ? burst * Burst : acting * Flare)};
+        const Brush e {back, front, shape, m.now, Clamp(m.strength), 1 + (wakes ? burst * Burst : acting * Flare), depth ? &tint : nullptr, wakes ? m.woke : -1};
         if (m.affix == Id::Dialga) trail.note(shape, m.now);
         Aura(e, m.affix, p, trail);
         if (m.affix == Id::Palkia) Ripple(tint, shape, own, m.now, e.on * (e.power + acting));

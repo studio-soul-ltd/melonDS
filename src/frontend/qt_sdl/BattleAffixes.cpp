@@ -26,6 +26,17 @@ const s32 DepthStep = 0x200, Farthest = 0xFFFFFF;
 // Further from the sprite than what it wears (OutfitPolygons::Dress)
 const s32 DepthsAway = 32;
 
+// A developer's switch, for a trial (Kanban 85wu6isr): three of the auras go round the Pokemon.
+bool Depth()
+{
+#ifndef IRON_RELEASE
+    static const bool on = qEnvironmentVariable("IRON_AURA_3D") == "1";
+    return on;
+#else
+    return false;
+#endif
+}
+
 SpriteShape::Texel TexelOf(const GPU& gpu, const Polygon& p)
 {
     const u32 at = (p.TexParam & 0xFFFF) << 3, wide = 8u << (p.TexParam >> 20 & 7), high = 8u << (p.TexParam >> 23 & 7), format = p.TexParam >> 26 & 7;
@@ -63,7 +74,7 @@ void BattleAffixes::collect(const GPU& gpu, const std::vector<BattleSprites::Spr
         for (u32 i = 0; i < own.size(); i++) own[i] = gpu.ReadVRAM_TexPal<u16>(sprite.palette + 2 * i);
         if (pictures.size() < drawn + 2) pictures.resize(drawn + 2);
         AffixGlow::Picture &around = pictures[drawn++], &on = pictures[drawn++];
-        AffixGlow::Draw(shape, moment, trails[sprite.position], own, around, on);
+        AffixGlow::Draw(shape, moment, trails[sprite.position], own, around, on, Depth());
 
         const auto add = [&](const AffixGlow::Picture& from, s32 depth, u32 before, int Shown::*size) {
             if (from.used.empty()) return;

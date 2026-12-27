@@ -61,8 +61,9 @@ private:
 // The sprite's own colours by number (SpriteShape::colour), for what moves its pixels.
 using OwnColours = std::array<melonDS::u16, 16>;
 
-// Draws `m` round and on the sprite. (Both pictures are empty when it shows nothing now.)
-void Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on);
+// Draws `m` round and on the sprite. `depth`: a trial of auras that go round the Pokemon, behind it and
+// before it (Tornadus, Regigigas, Suicune). (Both pictures are empty when it shows nothing now.)
+void Draw(const SpriteShape& shape, const Moment& m, Trail& trail, const OwnColours& own, Picture& around, Picture& on, bool depth = false);
 }
 
 #endif
