@@ -64,6 +64,7 @@ bool g_dexWanted = !qEnvironmentVariableIsSet("IRON_NO_MENU_DEX");
 // the cry asked for (a species; taken by AppShell on the emulator thread) and how it went
 std::atomic<int> g_cry{0}, g_cryAsked{0}, g_cryPlayed{0}, g_cryFailed{0};
 
+QJsonArray RectJson(const QRectF& r) { return QJsonArray{int(r.x()), int(r.y()), int(r.width()), int(r.height())}; }
 // DuoEncounter's method (0 grass .. 6 fishing in ripples) in words
 QString MethodName(int m)
 {
