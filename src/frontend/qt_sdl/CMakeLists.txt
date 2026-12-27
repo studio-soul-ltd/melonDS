@@ -183,6 +183,7 @@ set(SOURCES_QT_SDL
     OffscreenGl.cpp
     OffscreenView.cpp
     OpeningScreen.cpp
+    OpeningScreenPaint.cpp
     sseq/Channel.cpp
     sseq/FATSection.cpp
     sseq/INFOEntry.cpp

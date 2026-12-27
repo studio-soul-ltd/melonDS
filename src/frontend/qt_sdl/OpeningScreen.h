@@ -100,6 +100,8 @@ public:
     QString act(const QJsonObject& args) override;
 
 private:
+    static constexpr qint64 FadeMs = 700;     // the cover fading into the game at the end (as the loading cover's)
+    static constexpr qint64 RevealMs = 400;   // a hand-over through white, if the game never flashed: the white fades off it
     bool fading() const { return fadeClock.isValid(); }
     void close(bool fade);                            // ends the view; fade = the last picture fades out
     void paintPicture(QPainter& p, const AppView& v, const QImage& img, qreal opacity);
