@@ -98,6 +98,8 @@ public:
     OverlayClock& overlayClock() { return animClock; }
     // Emulator thread, once per frame (before touch input is applied).
     void frame(EmuInstance* inst, melonDS::NDS* nds, const std::string& romDir);
+    // ... instead of frame() while the game is paused: the keys a screen shows something for while held
+    void pausedFrame();
     // Emulator thread: the game in memory is another one than before, and the emulator knows it
     // (a save state loaded or undone, EmuInstance). Boots (power-on, any reset) frame() sees itself
     // through AppSignal. Drops what was asked for the game before (the play bits not yet written)
@@ -404,7 +406,7 @@ private:
 #ifndef IRON_RELEASE
     DressingRoom testRoom;               // the control port's `dressing`; the room's screen will keep its own
 #endif
-    AffixLines::Key affixKeyNow;         // the affix numbers' key this frame, handed to every screen with affixes
+    AffixLines::Key affixKeyNow;         // the affix numbers' key this frame; every screen with affixes is told when it changes
     void readAffixKey();                 // (shell lock held)
     AffixScreens affixScreens{animClock};   // Engine 9: affixes on the summary and party screens (AffixScreens.h)
     void paintLocked(QPainter& p, int winW, int winH);   // paint() with the lock already held

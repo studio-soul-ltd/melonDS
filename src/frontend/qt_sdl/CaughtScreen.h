@@ -115,7 +115,7 @@ public:
     void paintBackdrop(QPainter& p, const QRectF& r) const;
     bool click(int x, int y, TextUI& text);   // true = ours (every touch is, while shown)
     void lifted(bool lost);                   // the touch let go (an affix held)
-    // Emulator thread, each frame: the affix numbers' key (AppShellHost::affixKey)
+    // Emulator thread, when it changes: the affix numbers' key (AppShellHost::affixKey)
     void setAffixKey(const AffixLines::Key& k) { if (k == affixKey) return; affixKey = k; asked.setHeld(k.held); ver++; }
     bool typing() const { return shown() && step == Step::Name; }   // the nickname
     bool typeKey(const QString& s, int qtKey, TextUI& text);

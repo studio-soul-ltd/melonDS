@@ -92,7 +92,7 @@ public:
     // by paintPlates (the touch screen).
     void paintBoxTop(QPainter& p) { paintBoxTop(p, area); }
     void paintBoxTop(QPainter& p, const QRectF& top);
-    // Emulator thread, each frame: the affix numbers' key (AppShellHost::affixKey)
+    // Emulator thread, when it changes: the affix numbers' key (AppShellHost::affixKey)
     void setAffixKey(const AffixLines::Key& k) { if (k == affixKey) return; affixKey = k; asked.setHeld(k.held); ver++; }
     bool summaryFound() const { return summary.valid; }
     bool covers(int x, int y) const { const QRectF& r = drawnArea.isEmpty() ? area : drawnArea; return r.isEmpty() || r.contains(x, y); }

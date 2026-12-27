@@ -234,7 +234,11 @@ void EmuThread::run()
             if (emuInstance->appShell.takeTouchScreenToggle()) emit menuButtonPressed();
             if (emuInstance->appShell.takeTouchScreenClose()) emit touchScreenClose();
         }
-        else if (emuActive) IronControl::Paused(emuInstance->instanceID, emuInstance, emuInstance->nds);
+        else if (emuActive)
+        {
+            emuInstance->appShell.pausedFrame();
+            IronControl::Paused(emuInstance->instanceID, emuInstance, emuInstance->nds);
+        }
 
         // (Duotone, 2026-12-03: the DS X button no longer brings up the touch screen: X is the
         // game's X button (on the map our X menu takes it); the touch screen has its own button

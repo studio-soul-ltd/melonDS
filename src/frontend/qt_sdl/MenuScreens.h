@@ -589,7 +589,7 @@ public:
     // AppShell tells us (each frame): the game's save lights (IronObjects::save)
     void setSaveLights(const SaveLights& s) { if (s != saveLightsNow) { saveLightsNow = s; ver++; } }
     SaveLights saveLights() const override { return saveLightsNow; }
-    // AppShell tells us (each frame): the affix numbers' key (AppShellHost::affixKey)
+    // AppShell tells us when it changes: the affix numbers' key (AppShellHost::affixKey)
     void setAffixKey(const AffixLines::Key& k) { if (k != affixKeyNow) { affixKeyNow = k; ver++; } }
     const AffixLines::Key& affixKey() const override { return affixKeyNow; }
     // AppShell tells us (each frame): the game's level cap (IronCoop::gameLevelCap), for every read()
