@@ -22,7 +22,7 @@ void main()
 }
 )";
 
-// Before the frontend's part. World units are the game's: 16 a tile, x east, y up, z south.
+// Before the frontend's part (GLWorldPass's WorldPrelude adds the lists' lengths, DUO_VALUES ...). World units are the game's: 16 a tile, x east, y up, z south.
 const char* kWorldPrelude = R"(#version 140
 #define DUO_STAGE_WORLD 1
 #define DUO_HOST_MELONDS 1
@@ -39,11 +39,19 @@ uniform sampler2D DuoGlowTex1;
 uniform sampler2D DuoGlowTex2;
 uniform sampler2DShadow DuoSunTex;  // GPU3D_OpenGL_Sun.h
 uniform sampler2D DuoPeopleTex;     // GPU3D_OpenGL_People.h
+uniform sampler2D DuoViewsTex;      // the places behind a room's ways out (WorldLook::View), side by side
 
-uniform vec4 duo_values[24];        // the look's numbers (the frontend names them)
-uniform vec4 duo_lights[40];        // the place's lights, five each (the frontend's part knows them)
+uniform vec4 duo_values[DUO_VALUES];        // the look's numbers (the frontend names them)
+uniform vec4 duo_lights[DUO_LIGHTS];        // the place's lights, six each (the frontend's part knows them)
 uniform int duo_light_count;
+uniform vec4 duo_lamps[DUO_LAMPS];         // ... and its lamps and screens, four each
+uniform int duo_lamp_count;
 uniform vec3 duo_people_map;        // the map of people's shadows: its north-west corner and side (0: there is none)
+uniform vec4 duo_views[DUO_VIEWS * 4];          // ... each one's camera: the eye, scale x; right, scale y; up, near; back, far
+// small things in the air, two each, and the wind's lines, four each (GLWorldPass::UsePieces)
+layout(std140) uniform uPieces { vec4 duo_pieces[DUO_PIECES]; vec4 duo_lines[DUO_LINES]; };
+uniform int duo_piece_count;
+uniform int duo_line_count;
 uniform vec2 duo_resolution;        // the picture's pixels (this stage's)
 uniform float duo_aspect;           // the picture's shape as the player sees it: width / height
 uniform int duo_wbuffer;
@@ -133,6 +141,41 @@ float duo_people_shadow(vec3 world)
         most = max(most, min(shadow.r, 1.0) * shadow.g / shadow.r * (1.0 - smoothstep(2.0, 6.0, abs(world.y - shadow.b / shadow.r))));
     }
     return most;
+}
+
+// What the line of sight along `way` (one long) from `from` meets in a view of the place outside: its colour, and how far
+// from there it is, world units (< 0: nothing); `lamps`: how much of a lamp is seen there, how much light they throw
+// there. The picture was drawn from one spot and is looked at from another, so the line is followed until it goes behind
+// what the picture shows there.
+vec4 duo_view_outside(int view, vec3 from, vec3 way, out vec2 lamps)
+{
+    lamps = vec2(0.0);
+    vec4 eye = duo_views[view * 4], right = duo_views[view * 4 + 1], up = duo_views[view * 4 + 2], back = duo_views[view * 4 + 3];
+    vec2 parts = vec2(1.0 / float(DUO_VIEWS), 0.5), pixels = vec2(textureSize(DuoViewsTex, 0)) * parts, at = vec2(0.0);
+    float near = 0.0, far = -1.0, step_on = 3.0, along = 0.0;
+    for (int i = 0; i < 80; i++)
+    {
+        vec3 to = from + way * along - eye.xyz;
+        float ahead = -dot(to, back.xyz);
+        at = vec2(dot(to, right.xyz) * eye.w, dot(to, up.xyz) * right.w) / max(ahead, 1.0) * vec2(0.5, -0.5) + 0.5;
+        bool in_it = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)));
+        vec3 there = in_it ? texelFetch(DuoViewsTex, ivec2(at * pixels) + ivec2(view * int(pixels.x), int(pixels.y)), 0).rgb : vec3(1.0);
+        bool behind = there.b < 0.5 && ahead >= mix(up.w, back.w, (there.r * 256.0 + there.g) * 255.0 / 65535.0);
+        if (behind) far = along;
+        else near = along;
+        if (far < 0.0) { along += step_on; if (along > 220.0) return vec4(0.0, 0.0, 0.0, -1.0); }
+        else if (far - near < 0.1 || far == 0.0) break;
+        else along = (near + far) * 0.5;
+    }
+    if (far < 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
+    // (always from the near side of where it went in: what the picture couldn't see behind a tree is the tree's)
+    vec3 met = from + way * far - eye.xyz;
+    at = vec2(dot(met, right.xyz) * eye.w, dot(met, up.xyz) * right.w) / max(-dot(met, back.xyz), 1.0) * vec2(0.5, -0.5) + 0.5;
+    vec2 edge = 0.5 / pixels;       // (not a colour of the other view)
+    at = clamp(at, edge, 1.0 - edge);
+    vec4 seen = texture(DuoViewsTex, (at + vec2(float(view), 0.0)) * parts);
+    lamps = vec2(seen.a, texture(DuoViewsTex, (at + vec2(float(view), 1.0)) * parts).a);
+    return vec4(seen.rgb, far);
 }
 
 // How much of the sunlight reaches a place, 0..1, looked up over a square `soft` tiles to each side
