@@ -295,6 +295,7 @@ private:
     qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
     melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
     QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
+    qreal pictureSlide = 0;   // (tests: how far in the X menu's list is in the window's picture)
     PictureTicks pictureSeen{}, picturePainted{};   // (pictureChanges: the ticks it read last; the window's picture's)
 
     // the round button and its menu (RoundMenu.h; what an item does: menuActivate)

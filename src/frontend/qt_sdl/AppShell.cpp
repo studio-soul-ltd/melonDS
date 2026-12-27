@@ -1177,6 +1177,7 @@ QJsonObject AppShell::controlState(NDS* nds)
         o["text_boxes"] = boxes;
     }
     o["game_menu"] = textUI.gameMenuState();   // the game's menu window (tests: bianca_scene.py, first frame hidden)
+    o["picture_slide"] = pictureSlide;   // the X menu's list in the window's picture (state.menus.slide: by the clock)
     o["overlay_ms"] = overlayTiming();   // the OpenGL view's panel rebuilds (sums, n; noteOverlay)
     o["shell_lock"] = lockTiming();   // the emulator's waits for the lock, the window's recorded paints (sums; ShellLock.h)
     o["popups"] = textUI.popupsState();   // the field popups (FieldPopups.h; tools/debug/field_popups.py)
@@ -1683,7 +1684,12 @@ void AppShell::paintPicture(QPainter& p, int winW, int winH, bool part)
 {
     // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the rim's here)
     FieldPopups::SetPartialPaint(part);
-    if (!part) MenuStyle::SelectionRecordBegin(p.device());
+    if (!part)
+    {
+        MenuStyle::SelectionRecordBegin(p.device());
+        std::lock_guard<ShellMutex> lock(mutex);
+        pictureSlide = menus.listSlide();
+    }
     paintWindow(p, winW, winH);   // (the emulator thread's own paint: directly, PaintRecord.h isn't needed)
     const QRect rim = part ? QRect() : MenuStyle::SelectionRecordEnd();
     FieldPopups::SetPartialPaint(false);
