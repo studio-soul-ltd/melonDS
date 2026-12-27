@@ -30,7 +30,7 @@ using UiKeys::Dot;                                     // one of the game's pixe
 constexpr int Slots = 364, SlotStep = 64, SlotWide = 56, LineTop = 184;   // the letters' places and the lines under them
 constexpr int AskLeft = 368, RightEdge = 1856;
 constexpr QRect Ask(AskLeft, 50, 1488, 60), Count(1560, 152, 296, 48), Tips(700, 50, 1156, UiPrompts::High);
-constexpr int KeysLeft = 104, KeysTop = 264, Step = 156, RowStep = 152, KeyWide = 148, KeyHigh = 144, KeyGap = 8, Rows = 5;
+constexpr int KeysLeft = 104, KeysTop = 264, Step = 156, RowStep = 152, KeyHigh = 144, KeyGap = 8, Rows = 5;
 constexpr UiPlace AtLeft{UiPlace::Left, UiPlace::Centre}, AtRight{UiPlace::Right, UiPlace::Centre};
 
 // ---- the ground: the game's grid, fading out below, and the band between two bright lines ----------
@@ -249,7 +249,10 @@ void UiNamePage::paint(UiPage& page, const QRectF& window, const View& v, const 
     const QPointF origin = page.toWindow(QRect(0, 0, 1, 1)).topLeft();
     const QRect all = page.all(), ground = QRectF((window.topLeft() - origin) / page.unit(), window.size() / page.unit()).toAlignedRect() | all;
     const std::vector<Key> now = v.keys ? keys(field, v.text) : std::vector<Key>();
-    const bool rosa = field.rosa.value_or(false);
+    auto drawKey = [rosa = field.rosa.value_or(false)](UiPainter& ui, const Key& k, UiKeys::State state) {
+        UiKeys::Draw(ui, k.at, k.label, k.what == Key::Sign ? UiKeys::Kind::Sign : UiKeys::Kind::Word, state, rosa);
+        if (k.what == Key::Ok) UiKeys::Enter(ui, QPoint(k.at.right() + 1 - 80, k.at.y() + 56));
+    };
     PictureKey key("name.page");
     key << v.keys << capitals << v.question << v.who.cacheKey() << v.foot.x() << v.foot.y() << tips.key();
     for (const Key& k : now) key << k.label << k.can;
@@ -261,11 +264,7 @@ void UiNamePage::paint(UiPage& page, const QRectF& window, const View& v, const 
         const int right = all.x() + all.width() - (PixelCanvas::Wide - RightEdge), beside = tips.width(ui);
         ui.text(QRect(all.x() + Ask.x(), Ask.y(), right - (beside ? beside + 24 : 0) - all.x() - Ask.x(), Ask.height()), v.question, KeyColours::Letter);
         if (v.keys) DrawBracket(ui);
-        for (const Key& k : now)
-        {
-            UiKeys::Draw(ui, k.at, k.label, k.what == Key::Sign ? UiKeys::Kind::Sign : UiKeys::Kind::Word, {k.can, false, k.what == Key::Shift && capitals}, rosa);
-            if (k.what == Key::Ok) UiKeys::Enter(ui, QPoint(k.at.right() + 1 - 80, k.at.y() + 56));
-        }
+        for (const Key& k : now) drawKey(ui, k, {k.can, false, k.what == Key::Shift && capitals});
     });
     if (!tips.empty()) page.piece(Tips, PictureKey("name.tips") << tips.key(), [&](UiPainter& ui) { tips.draw(ui, Tips, UiPainter::Right); }, AtRight);
 
@@ -288,10 +287,7 @@ void UiNamePage::paint(UiPage& page, const QRectF& window, const View& v, const 
     const Key* const chosen = picked(now);
     for (const Key& k : now)
         if (k.name() == targets.pressed() || &k == chosen)
-            page.piece(k.at, PictureKey("name.lit") << k.label << k.can << capitals, [&](UiPainter& ui) {
-                UiKeys::Draw(ui, k.at, k.label, k.what == Key::Sign ? UiKeys::Kind::Sign : UiKeys::Kind::Word, {k.can, true, false}, rosa);
-                if (k.what == Key::Ok) UiKeys::Enter(ui, QPoint(k.at.right() + 1 - 80, k.at.y() + 56));
-            });
+            page.piece(k.at, PictureKey("name.lit") << k.label << k.can << capitals, [&](UiPainter& ui) { drawKey(ui, k, {k.can, true, false}); });
     shown = now;
 }
 

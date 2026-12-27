@@ -112,9 +112,7 @@ void NewGameSetup::paintLook(QPainter& p, int winW, int winH, bool keep)
     if (!logoTried)
     {
         logoTried = true;
-        const QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-        for (const QString& f : PanelStyle::LogoFiles(dir))
-            if (logo.load(dir.filePath(f))) break;
+        logo = PanelStyle::Logo(QString::fromStdString(host.dataDir() + "/../assets/logos"));
     }
     const bool rosa = phase == Picking && picker.choice() == GenderGirl;
     const QRectF window(0, 0, winW, winH);

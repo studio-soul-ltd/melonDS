@@ -24,10 +24,7 @@ using namespace PanelStyle;
 
 void FirstStart::loadLogo()
 {
-    if (!logo.isNull()) return;
-    const QDir ld(dir + "/assets/logos");
-    const QStringList files = LogoFiles(ld);
-    if (!files.isEmpty()) logo.load(ld.filePath(files.first()));
+    if (logo.isNull()) logo = Logo(dir + "/assets/logos");
 }
 
 // ---- the new look --------------------------------------------------------------------------------

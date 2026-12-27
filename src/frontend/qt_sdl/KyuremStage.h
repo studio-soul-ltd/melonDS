@@ -6,7 +6,7 @@
 
         stage.want(dir, true);                // the screen came up (every frame is fine)
         stage.size(pixels);                   // from the window's paint
-        if (stage.there()) ... stage.frame()  // null: he is still being made
+        if (stage.state() != KyuremStage::State::Cannot) ... stage.frame()  // null: he is still being made
         stage.want(dir, false);               // it went: he and his OpenGL go
 */
 #ifndef KYUREMSTAGE_H

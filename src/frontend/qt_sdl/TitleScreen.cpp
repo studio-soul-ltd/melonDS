@@ -47,12 +47,7 @@ void TitleScreen::loadLogo()
 {
     if (logoTried) return;
     logoTried = true;
-    QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-    for (const QString& f : PanelStyle::LogoFiles(dir))
-    {
-        logo = QImage(dir.filePath(f)).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        if (!logo.isNull()) break;
-    }
+    logo = PanelStyle::Logo(QString::fromStdString(host.dataDir() + "/../assets/logos")).convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
 int TitleScreen::pulse() const { return int(150 + 105 * (0.5 + 0.5 * std::sin(host.clock().nowMs() / 1000.0 * 3.2))); }

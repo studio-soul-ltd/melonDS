@@ -86,9 +86,7 @@ void OpeningScreen::loadLogo()
 {
     if (logoTried) return;
     logoTried = true;
-    const QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-    for (const QString& f : PanelStyle::LogoFiles(dir))
-        if (logo.load(dir.filePath(f))) break;
+    logo = PanelStyle::Logo(QString::fromStdString(host.dataDir() + "/../assets/logos"));
 }
 
 // The title cards (the words from the library: flyview's cards), in our font, over a veil

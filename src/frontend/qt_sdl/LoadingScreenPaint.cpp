@@ -15,12 +15,7 @@ void LoadingScreen::loadLogo()
 {
     if (logoTried) return;
     logoTried = true;
-    QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-    for (const QString& f : PanelStyle::LogoFiles(dir))
-    {
-        logo = QImage(dir.filePath(f)).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        if (!logo.isNull()) break;
-    }
+    logo = PanelStyle::Logo(QString::fromStdString(host.dataDir() + "/../assets/logos")).convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
 void LoadingScreen::paintCover(QPainter& p, int winW, int winH)

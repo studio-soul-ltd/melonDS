@@ -58,24 +58,29 @@ void PageScript::step()
     perform(lines[next++].split(' ', Qt::SkipEmptyParts));
 }
 
+QRectF PageScript::found(const QString& name) const
+{
+    const QRectF r = rectOf(name);
+    if (r.isEmpty()) fprintf(stderr, "%snothing is called %s\n", Said, qPrintable(name));
+    return r;
+}
+
 void PageScript::perform(const QStringList& w)
 {
     const QString what = w[0], name = w.value(1);
     if (what == "tap")
     {
-        const QRectF r = rectOf(name);
+        const QRectF r = found(name);
         const bool part = w.value(2) == "at";
         const QPointF at = part ? QPointF(r.left() + r.width() * w.value(3).toDouble() / 100, r.center().y()) : r.center();
-        if (r.isEmpty()) fprintf(stderr, "%snothing is called %s\n", Said, qPrintable(name));
         mouse(QEvent::MouseButtonPress, at);
         mouse(QEvent::MouseButtonRelease, w.size() == 4 && !part ? QPointF(w[2].toDouble(), w[3].toDouble()) : at);
     }
     else if (what == "drag")
     {
-        const QRectF r = rectOf(name);
+        const QRectF r = found(name);
         const QPointF from = r.center(), by(w.value(2).toDouble(), w.value(3).toDouble());
         constexpr int Steps = 6;
-        if (r.isEmpty()) fprintf(stderr, "%snothing is called %s\n", Said, qPrintable(name));
         mouse(QEvent::MouseButtonPress, from);
         for (int i = 1; i <= Steps; i++) mouse(QEvent::MouseMove, from + by * i / Steps);
         mouse(QEvent::MouseButtonRelease, from + by);

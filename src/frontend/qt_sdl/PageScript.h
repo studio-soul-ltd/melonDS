@@ -57,6 +57,7 @@ protected:
 private:
     void step();
     void perform(const QStringList& words);
+    QRectF found(const QString& name) const;   // rectOf; none: says so
     void picture(const QString& file, QSize size, qreal density);
     void mouse(QEvent::Type type, QPointF at);
 

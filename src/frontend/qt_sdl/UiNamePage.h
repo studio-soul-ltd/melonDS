@@ -9,13 +9,14 @@
 
         UiNamePage page;
         page.begin(field, host.padInUse());                             // it opens
-        page.paint(ui, {"BOX 1: what's its new name?", box, typed}, field, tips);   // ui: the UiPage, with page.targets
+        page.paint(ui, window, {"BOX 1: what's its new name?", box, typed}, field, tips);   // ui: the UiPage, with page.targets
         page.press(at); page.drag(at); page.release(at, lost, field);    // each true: it changed, paint again
         page.key(qtKey, text, field);                                   // true: the key was for it
         page.buttons(b, field);                                         // once a frame; true: it changed
 
-    It keeps which keys are shown, what the finger is on and which key the controller is on; the text stays the screen's. paint() calls none of the
-    field's functions but `may`: the text it shows is the View's, so it may be painted under a lock they take.
+    It keeps which keys are shown, what the finger is on and which key the controller is on; the text stays the
+    screen's. paint() calls none of the field's functions but `may`: the text it shows is the View's, so it may be
+    painted under a lock they take.
 */
 #ifndef UINAMEPAGE_H
 #define UINAMEPAGE_H
