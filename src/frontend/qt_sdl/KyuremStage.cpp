@@ -8,8 +8,23 @@
 
 #include "KyuremView.h"
 
+namespace
+{
+// Developers: the other answer to TitleScreen's TitleCamera, for its picture
+bool StandsForATest()
+{
+#ifndef IRON_RELEASE
+    return qEnvironmentVariableIsSet("IRON_KYUREM_STANDS");
+#else
+    return false;
+#endif
+}
+}
+
 struct KyuremStage::Shared
 {
+    explicit Shared(Camera camera) : camera(camera) {}
+    const Camera camera;
     mutable std::mutex lock;   // everything but `view`
     bool wanted = false;
     State state = State::Away;
@@ -35,6 +50,7 @@ struct KyuremStage::Shared
             if (s->view)
             {
                 Kyurem::SetSize(s->view, size);
+                if (s->camera == Camera::Stands || StandsForATest()) Kyurem::Stand(s->view);
                 QObject::connect(qApp, &QCoreApplication::aboutToQuit, s->view, &QObject::deleteLater);   // (before OpenGL goes)
             }
         }
@@ -56,7 +72,7 @@ struct KyuremStage::Shared
     }
 };
 
-KyuremStage::KyuremStage() : shared(std::make_shared<Shared>()) {}
+KyuremStage::KyuremStage(Camera camera) : shared(std::make_shared<Shared>(camera)) {}
 KyuremStage::~KyuremStage() { want(QString(), false); }
 
 void KyuremStage::want(const QString& dir, bool on)

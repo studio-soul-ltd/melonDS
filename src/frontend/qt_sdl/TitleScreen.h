@@ -55,7 +55,10 @@ private:
     void paintLook(QPainter& p, const AppView& v);
     AppShellHost& host;
     const RomArt* art = nullptr;   // the new look's parts, once a frame while it is up; null: today's
-    KyuremStage kyurem;
+    // Playwright's to decide: he is seen from all round, as on the save screen; or the approved picture's view
+    // stays (KyuremStage::Camera::Stands)
+    static constexpr KyuremStage::Camera TitleCamera = KyuremStage::Camera::Circles;
+    KyuremStage kyurem{TitleCamera};
     bool isUp = false;
     QImage logo, logoScaled;   // painting thread (assets/logos, scaled once per size)
     bool logoTried = false;

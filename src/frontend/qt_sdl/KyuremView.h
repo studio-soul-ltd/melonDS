@@ -38,6 +38,7 @@ QObject* Create(const QString& dir, QObject* parent, std::function<void()> drew)
 bool Works(QObject* view);                                 // his model was read and OpenGL draws him
 QImage Frame(QObject* view);                               // the latest frame; null: none yet
 void SetSize(QObject* view, QSize pixels);                 // the frame's size in device pixels
+void Stand(QObject* view);                                 // the camera stays before his face, where the circling starts; he still moves
 void Paint(QObject* view, QPainter& p, const QRectF& target);   // the latest frame
 // The picture he made as a save was picked, for the pages that come right after (the new-game setup); at most
 // 1280 wide. Null: no save screen with him was up in this run

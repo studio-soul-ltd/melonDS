@@ -23,7 +23,9 @@ class KyuremStage
 public:
     enum class State { Away, Coming, Here, Cannot };   // Cannot: no model, or no OpenGL for him
 
-    KyuremStage();
+    enum class Camera { Circles, Stands };   // round him in 50 seconds, as on the save screen; or still, before his face
+
+    explicit KyuremStage(Camera camera);
     ~KyuremStage();
     KyuremStage(const KyuremStage&) = delete;
     KyuremStage& operator=(const KyuremStage&) = delete;
