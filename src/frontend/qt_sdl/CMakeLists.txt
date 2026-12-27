@@ -258,6 +258,12 @@ set(SOURCES_QT_SDL
     MenuOptionsPaint.cpp
     MenuTownMapPaint.cpp
     MenuRouteDexPaint.cpp
+
+    NewGameSetupPaint.cpp
+    CharacterPickerPaint.cpp
+    SaveSelectPaint.cpp
+    FirstStartPaint.cpp
+    LoadingScreenPaint.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
