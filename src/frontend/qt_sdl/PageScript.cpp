@@ -76,6 +76,15 @@ void PageScript::perform(const QStringList& w)
         mouse(QEvent::MouseButtonPress, at);
         mouse(QEvent::MouseButtonRelease, w.size() == 4 && !part ? QPointF(w[2].toDouble(), w[3].toDouble()) : at);
     }
+    else if (what == "twice")
+    {
+        const QPointF at = found(name).center();
+        tap(at);
+        page->repaint();
+        tap(at);
+    }
+    else if (what == "down") mouse(QEvent::MouseButtonPress, finger = found(name).center());
+    else if (what == "up") mouse(QEvent::MouseButtonRelease, w.size() == 3 ? QPointF(w[1].toDouble(), w[2].toDouble()) : finger);
     else if (what == "drag")
     {
         const QRectF r = found(name);
@@ -115,6 +124,12 @@ void PageScript::perform(const QStringList& w)
     else if (what == "picture")
         picture(name, QSize(w.value(2).toInt(), w.value(3).toInt()), w.value(4, "1").toDouble());
     else if (!also(w)) fprintf(stderr, "%swhat is \"%s\"?\n", Said, qPrintable(what));
+}
+
+void PageScript::tap(QPointF at)
+{
+    mouse(QEvent::MouseButtonPress, at);
+    mouse(QEvent::MouseButtonRelease, at);
 }
 
 void PageScript::picture(const QString& file, QSize size, qreal density)

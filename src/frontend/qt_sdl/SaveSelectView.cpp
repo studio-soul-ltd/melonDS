@@ -138,7 +138,7 @@ void SaveSelect::act(const QString& name, int was)
     for (int i = 0; i < Slots; i++)
         if (name == SaveNames::Slot(i))
         {
-            if (i == was) play();
+            if (i == was && i == sel) play();   // (a key or the controller may have picked another one meanwhile)
             else pick(i);
         }
     if (name == SaveNames::Play) play();

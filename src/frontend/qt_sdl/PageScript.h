@@ -8,6 +8,8 @@
         tap NAME              a finger down and up on what has that name
         tap NAME X Y          ... let go at X, Y (-1 -1: the touch is taken away)
         tap NAME at PART      ... on that part of its width, 0 to 100
+        twice NAME            two taps on that place, one right after the other, the page painted between them
+        down NAME             a finger down on it, and it stays; up: it is lifted there (up -1 -1: taken away)
         drag NAME X Y         a finger down on it, moved so far in a few steps, and up
         key KEY               a key of the keyboard, as QKeySequence writes it
         pad A|B|SELECT|START|RIGHT|LEFT|UP|DOWN|R|L|X|Y
@@ -57,6 +59,7 @@ protected:
 private:
     void step();
     void perform(const QStringList& words);
+    void tap(QPointF at);
     QRectF found(const QString& name) const;   // rectOf; none: says so
     void picture(const QString& file, QSize size, qreal density);
     void mouse(QEvent::Type type, QPointF at);
@@ -64,6 +67,7 @@ private:
     QWidget* page;
     const QString look;
     QStringList lines;
+    QPointF finger;         // where `down` put it
     QJsonObject pictured;   // what the last picture wrote and what can be tapped in it
     int next = 0;
     unsigned waitedFor = 0;

@@ -81,7 +81,7 @@ protected:
         const bool inside = rect().contains(pt.toPoint());
         if (hideDown && inside && pt.x() >= hidePart().left()) hideTap();
         else if (iconDown && inside && pt.x() < icon().right() + 2 * scale) mute();
-        else if (dragging) set(fromX(pt.x()), true);
+        else if (dragging) set(pt.x() < 0 && pt.y() < 0 ? get() : fromX(pt.x()), true);   // (both below 0: the touch was taken away)
         iconDown = dragging = hideDown = false;
         update();
         e->accept();

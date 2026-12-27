@@ -534,6 +534,7 @@ void SaveSelect::askDelete()
 {
     if (!saves[sel].exists) return;
     confirming = true;
+    askedAt.start();
     update();
 }
 
@@ -658,8 +659,14 @@ void SaveSelect::mousePressEvent(QMouseEvent* e)
     if (picked) return;   // (the pick is running)
     const QPointF at = e->position();
     selWas = sel;
-    if (!art) { pressed = nameAt(at); return; }
+    if (!art)
+    {
+        pressed = nameAt(at);
+        if (tooSoon(pressed)) pressed.clear();
+        return;
+    }
     targets.press(at);
+    if (tooSoon(targets.pressed())) targets.lost();
     sliding = targets.pressed() == SaveNames::Volume;
     if (sliding) setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), false);
     else if (!confirming && !uiHidden && list.maxTop() > 0) list.press(at, listAt);
@@ -679,6 +686,12 @@ void SaveSelect::mouseMoveEvent(QMouseEvent* e)
     update();
 }
 
+// DELETE's answer lies where DELETE was: the second tap of a double tap is no answer
+bool SaveSelect::tooSoon(const QString& name) const
+{
+    return !takesAnswer() && (name == SaveNames::DeleteYes || name == SaveNames::Keep);
+}
+
 // a tap counts when the finger comes up where it went down: a slot picks it (tapping the picked
 // one plays it), then the buttons
 void SaveSelect::mouseReleaseEvent(QMouseEvent* e)
@@ -689,17 +702,16 @@ void SaveSelect::mouseReleaseEvent(QMouseEvent* e)
     if (picked) { targets.lost(); list.letGo(); sliding = false; return; }
     if (!art)
     {
-        // (today's: a slot has to be the one it went down on, a button only where it comes up)
-        const QString name = nameAt(at);
-        if (name == was || !name.startsWith("saves.slot.")) act(name, selWas);
+        if (nameAt(at) == was) act(was, selWas);
         return;
     }
+    const bool taken = at.x() < 0 || at.y() < 0;   // (the touch was taken away)
     if (std::exchange(sliding, false))
     {
-        setMasterVolume(SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), true);
+        setMasterVolume(taken ? masterVolume() : SaveLook::LevelAt(targets.rect(SaveNames::Volume), at), true);
         targets.lost();
     }
-    else if (at.x() < 0 || at.y() < 0) { targets.lost(); list.letGo(); }   // (taken away)
+    else if (taken) { targets.lost(); list.letGo(); }
     else if (list.lift(at)) targets.lost();
     else act(targets.lift(at), selWas);
     update();
