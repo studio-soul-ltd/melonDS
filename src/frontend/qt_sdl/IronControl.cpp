@@ -2174,10 +2174,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         {
             // tests (IronStick.h, tools/debug/analog_stick.py): a stick position {x, y} (-1 .. 1,
             // x right / y down) and / or D-pad keys {pad: [...]} held as a player holds them, through
-            // the stick / fast-forward shaping (`press` goes round it); {off: true} lets go of both.
+            // the stick / fast-forward shaping (`press` goes round it); {scroll: y}: the stick that doesn't walk; {off: true}
+            // lets go of all.
             // Settings for this run (not saved): stick, side, deadzone, strength, exact_ff
             inst->ironTestStickOwned = true;   // (the machine's own controller is ignored from now on)
-            if (c["off"].toBool()) { inst->ironTestStick = false; inst->ironTestPad = 0; }
+            if (c["off"].toBool()) { inst->ironTestStick = false; inst->ironTestPad = 0; inst->ironTestScroll = 0; }
+            if (c.contains("scroll")) inst->ironTestScroll = int(std::lround(std::clamp(c["scroll"].toDouble(), -1.0, 1.0) * 1000));
             if (c.contains("x") || c.contains("y"))
             {
                 inst->ironTestStickX = int(std::lround(std::clamp(c["x"].toDouble(), -1.0, 1.0) * 1000));
@@ -2273,6 +2275,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         {
             QJsonObject o = IronStick::DebugState(instance);
             o["frame"] = double(nds->NumFrames);
+            o["scroll"] = QJsonObject{{"y", inst->ironScroll}, {"taken", inst->ironScrollTaken}};   // the stick that doesn't walk
             o["fps"] = inst->curFPS;
             o["fast_forward"] = inst->ironFastForward.load();
             o["ds_held"] = int(~inst->ironInputMask() & 0xFFF);   // the DS buttons held, bit 0 = A (GBATEK's order), as the game gets them: none while a menu has them

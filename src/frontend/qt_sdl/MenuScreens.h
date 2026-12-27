@@ -139,17 +139,9 @@ void SetSettingsPage(bool on);
 struct SelectionLook
 {
     bool animated = true, classic = false;
-    std::atomic<qint64> drawnAt{0};   // (ms) a selection was drawn: the panel keeps redrawing (~30 fps)
 };
 SelectionLook& Selection();
 void DrawSelection(QPainter& p, const QPainterPath& path, qreal rim, const Theme& t, bool glow = true);
-// Where the selections' running rims were drawn in one whole paint of the window's panel picture
-// (card i6jl46o1; AppShell::paintPicture): while only the rim moves, just that rect is repainted,
-// not the whole window. Only the rim: its glow never changes. Begin with the picture being
-// painted (this thread only); End = the device pixels the rims covered, empty when none was drawn
-// or one went into another picture (a layer: place unknown).
-void SelectionRecordBegin(const QPaintDevice* target);
-QRect SelectionRecordEnd();
 // the selected tile's fill (top -> bottom): the player's colour over charcoal, or the steel blue
 QLinearGradient SelectionFill(const QRectF& r, const Theme& t);
 // Black and White's neutrals (the X menu's crisp white / greys) and the game's red
@@ -478,6 +470,9 @@ public:
     // Emulator thread, every frame while shown: the analog stick (-1 .. 1, y down; 0, 0 at rest or
     // without one). true = this screen uses it itself, and it isn't turned into the D-pad.
     virtual bool stick(MenuHost& host, float x, float y) { (void)host; (void)x; (void)y; return false; }
+    // ... and the stick that doesn't walk: -1 up .. 1 down, 0 at rest (AppScreen::scrollStick). true = this
+    // screen scrolls with it; say so at rest too
+    virtual bool scrollStick(MenuHost& host, float y) { (void)host; (void)y; return false; }
     // control port: state.menus.screen (entries, focus, rects in window pixels ...) and menu_act
     virtual QJsonObject state() const = 0;
     virtual QString act(MenuHost& host, const QJsonObject& args) = 0;
@@ -528,6 +523,7 @@ public:
     void pad(melonDS::u32 mask);
     // Emulator thread, before pad(): the analog stick (Menu::stick); true = the screen up takes it
     bool stick(float x, float y);
+    bool scrollStick(float y);
     // every screen made so far is told (Menu::forgetGame, Menu::cartGoes)
     void forgetGame();
     void cartGoes();

@@ -300,7 +300,10 @@ void UiKeySheet::paint(QPainter& p, const AppView& v)
     const std::vector<Key> all = keys();
     const QString text = up ? field.text() : last.text;
     if (v.keeps()) last = {text, all};
-    UiPage page(p, v.phone ? TouchControls::ContentArea(v.winW, v.winH, 0) : QRectF(0, 0, v.winW, v.winH), *art, rosa, targets, v.keeps());
+    // (over a page with a `low`: in that page's own room, or the two would still differ by its margin)
+    const int low = v.phone ? field.low : PixelCanvas::High;
+    const QRectF room = !v.phone ? QRectF(0, 0, v.winW, v.winH) : low < PixelCanvas::High ? TouchControls::ContentArea(v.winW, v.winH) : TouchControls::ContentArea(v.winW, v.winH, 0);
+    UiPage page(p, room, *art, rosa, targets, v.keeps(), low);
     const int high = KeysHigh + (band ? BandHigh : 0), top = PixelCanvas::High - high, keysTop = PixelCanvas::High - KeysHigh + KeysTop;
 
     // behind the keys, to the window's edges; down = out of the window, past what a phone keeps free below

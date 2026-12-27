@@ -140,6 +140,7 @@ public:
     // Emulator thread, each frame before the stick becomes the D-pad: true = a screen of ours takes it
     // as it is (AppScreen::stick). Asked at rest too (0, 0), so it knows when it was let go.
     bool takeStick(float x, float y);
+    bool takeScrollStick(float y);   // the same for the stick that doesn't walk (AppScreen::scrollStick)
     // the on-screen DS controls are hidden and not hit-tested: a choice screen, or a list played
     // by touch (Test battles: drag to scroll, tap, Close)
     bool hidesControls();
@@ -169,14 +170,15 @@ public:
     // date in parts (cards fqe2x193, i6jl46o1). Its version is one tick per part. PartRest is
     // everything without a rect of its own: a change there repaints the whole picture. Two parts
     // move by themselves and repaint only where they were drawn at the last whole paint: the field
-    // popups (the item card's rays, fades, the heal note's balls) and the animated selection's
-    // running rim (an idle battle menu otherwise rebuilt the whole window ~27 times a second).
+    // popups (the item card's rays, fades, the heal note's balls) and what says so as it is drawn
+    // (MovingParts.h: the animated selection's running rim, a scrolling page's arrow; an idle battle
+    // menu otherwise rebuilt the whole window ~27 times a second).
     // THE RULE: whatever changes over time (an animation, a note that times out) must make itself
     // redrawn: bump stateVersion (frame() / pictureChanges()), a screen's own version, or say so in
     // its animating(). Nothing redraws the whole picture on a timer, so a missing bump shows as a
-    // frozen picture (outside the rim's rect). IRON_NO_PANEL_PARTS=1 paints the whole picture on
+    // frozen picture (outside the moving parts' rect). IRON_NO_PANEL_PARTS=1 paints the whole picture on
     // every change: the A/B check when something looks frozen.
-    enum PicturePart { PartRest, PartPopups, PartSelection, PictureParts };
+    enum PicturePart { PartRest, PartPopups, PartMoving, PictureParts };
     using PictureTicks = std::array<melonDS::u32, PictureParts>;
     // Under one lock: the area of the w x h picture that changed since paintPicture last painted
     // it (device pixels): empty = nothing, QRect(0, 0, w, h) = all of it, else the changed parts'
@@ -296,9 +298,9 @@ private:
     bool affixSummaryWas = false, affixReopenTouch = false;
 private:
     std::string romDataDir;                 // the ROM's folder (item_icons/, icons/)
-    qint64 selBumpAt = 0;                // (the animated selection: the last redraw asked for, ms)
-    melonDS::u32 selTick = 0;            // the animated selection's redraws (PartSelection)
-    QRect selRect;                       // where its rim was at the last whole paint (paintPicture; empty = unknown)
+    qint64 movingBumpAt = 0;             // (what moves by itself: the last redraw asked for, ms)
+    melonDS::u32 movingTick = 0;         // its redraws (PartMoving)
+    QRect movingRect;                    // where it was at the last whole paint (paintPicture; empty = unknown)
     qreal pictureSlide = 0;   // (tests: how far in the X menu's list is in the window's picture)
     PictureTicks pictureSeen{}, picturePainted{};   // (pictureChanges: the ticks it read last; the window's picture's)
 

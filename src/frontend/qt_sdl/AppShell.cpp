@@ -54,6 +54,7 @@ void MenuPokedexCryResult(bool ok);
 #include "MenuIcons.h"
 #include "MenuGadgets.h"
 #include "MenuPictures.h"
+#include "MovingParts.h"
 #include "EmuInstance.h"
 #include "main.h"
 #include "Window.h"
@@ -482,13 +483,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         }
     }
     {
-        // the animated selection (real time, a redraw per display refresh while one was drawn in
-        // the last 0.25 s; 30 a second until card fnv34toe): its own tick, so the OpenGL view
-        // repaints only the rim's rect (PartSelection). After 3/4 of a refresh, as the game's
+        // the animated selection and a scrolling page's arrow (real time, a redraw per display refresh while one
+        // was drawn in the last 0.25 s; 30 a second until card fnv34toe): their own tick, so the OpenGL view
+        // repaints only where they are (PartMoving). After 3/4 of a refresh, as the game's
         // frames come 15-18 ms apart (in fast forward PresentPacer.h still draws 60 a second)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        if (MenuStyle::Selection().animated && now - MenuStyle::Selection().drawnAt.load() < 250 && now - selBumpAt >= qint64(PresentPacer::Period * 1000 * 3 / 4))
-        { selBumpAt = now; selTick++; }
+        if (MovingParts::Any() && now - movingBumpAt >= qint64(PresentPacer::Period * 1000 * 3 / 4))
+        { movingBumpAt = now; movingTick++; }
     }
     if (inst)   // the battle screen's >> : lit while the emulator runs fast (ours, the room's, a test's turbo)
     {
@@ -1024,6 +1025,12 @@ bool AppShell::takeStick(float x, float y)
 {
     std::lock_guard<ShellMutex> lock(mutex);
     return walk([&](AppScreen& s) { return s.stick(x, y); }).end == WalkEnd::Taken;
+}
+
+bool AppShell::takeScrollStick(float y)
+{
+    std::lock_guard<ShellMutex> lock(mutex);
+    return walk([&](AppScreen& s) { return s.scrollStick(y); }).end == WalkEnd::Taken;
 }
 
 AppShell::FieldInfo AppShell::fieldInfo(NDS* nds)
@@ -1696,7 +1703,7 @@ QRect AppShell::pictureChanges(int w, int h)
     melonDS::u32 rest = stateVersion + textUI.version(popups);   // any one changing redraws
     for (const AppScreen* s : screens) rest += s->version();
     if (inst) rest += inst->controlHintTicks();   // (any screen may name a key or a button: controlHint)
-    pictureSeen = {rest, popups, selTick};
+    pictureSeen = {rest, popups, movingTick};
     const QRect whole(0, 0, w, h);
     static const bool noParts = getenv("IRON_NO_PANEL_PARTS") != nullptr;   // (the whole picture on every change)
     QRect area;
@@ -1704,25 +1711,25 @@ QRect AppShell::pictureChanges(int w, int h)
     changed(PartRest, whole);
     if (area == whole) return area;
     changed(PartPopups, textUI.popupRect(w, h));
-    changed(PartSelection, selRect);
+    changed(PartMoving, movingRect);
     return area & whole;
 }
 
 void AppShell::paintPicture(QPainter& p, int winW, int winH, bool part)
 {
-    // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the rim's here)
+    // (the parts record where they're drawn only in a whole paint: FieldPopups' own rect, the moving parts' here)
     FieldPopups::SetPartialPaint(part);
     if (!part)
     {
-        MenuStyle::SelectionRecordBegin(p.device());
+        MovingParts::RecordBegin(p.device());
         std::lock_guard<ShellMutex> lock(mutex);
         pictureSlide = menus.listSlide();
     }
     paintWindow(p, winW, winH);   // (the emulator thread's own paint: directly, PaintRecord.h isn't needed)
-    const QRect rim = part ? QRect() : MenuStyle::SelectionRecordEnd();
+    const QRect moving = part ? QRect() : MovingParts::RecordEnd();
     FieldPopups::SetPartialPaint(false);
     std::lock_guard<ShellMutex> lock(mutex);
-    if (!part) selRect = rim;
+    if (!part) movingRect = moving;
     picturePainted = pictureSeen;
 }
 
