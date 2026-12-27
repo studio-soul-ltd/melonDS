@@ -23,10 +23,10 @@ SaveSelectScript::SaveSelectScript(SaveSelect* screen, const QStringList& lines)
     connect(&held, &QTimer::timeout, this, [this]() { letGo(); });
 }
 
-// (a question just asked takes no tap yet: the next line waits until it does)
+// (a question just asked or answered takes no tap yet: the next line waits until the page does)
 bool SaveSelectScript::still() const
 {
-    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving()) && (!s->confirming || s->takesAnswer());
+    return s->uiAlpha == (s->uiHidden ? 0.f : 1.f) && push == 0 && !(s->art && s->list.moving()) && !s->justTurned();
 }
 void SaveSelectScript::buttons() { s->gamepad(); }
 void SaveSelectScript::takeLook() { s->chooseLook(); }

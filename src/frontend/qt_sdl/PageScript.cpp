@@ -100,6 +100,17 @@ void PageScript::perform(const QStringList& w)
             QKeyEvent e(type, QKeySequence(name)[0].key(), Qt::NoModifier);
             QCoreApplication::sendEvent(page, &e);
         }
+    else if (what == "hold")
+    {
+        auto send = [&](QEvent::Type type, bool again) {
+            QKeyEvent e(type, QKeySequence(name)[0].key(), Qt::NoModifier, QString(), again);
+            QCoreApplication::sendEvent(page, &e);
+        };
+        send(QEvent::KeyPress, false);
+        page->repaint();
+        for (int i = 0; i < 3; i++) send(QEvent::KeyPress, true);
+        send(QEvent::KeyRelease, false);
+    }
     else if (what == "pad")
     {
         const QStringList Buttons = {"A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y"};
