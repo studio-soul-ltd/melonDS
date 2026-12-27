@@ -66,9 +66,9 @@ public:
     // Emulator thread, every frame: opens on an Ask, closes in a battle or with an offer open,
     // writes the queued swaps, follows the record (PP used meanwhile; the Pokemon gone from its
     // home: closed)
-    // (`party`: the one in play, GameRam::Party). A record the game has half open is waited for:
-    // the opening, the page and its swaps stay as they are for up to Patience frames.
-    void step(melonDS::NDS* nds, melonDS::u32 party, bool offerOpen);
+    // A record the game has half open is waited for: the opening, the page and its swaps stay as they
+    // are for up to PartyInPlay::Patience frames.
+    void step(melonDS::NDS* nds, const PartyInPlay& inPlay, bool offerOpen);
     bool up() const { return isOpen; }
     void close();
 
@@ -134,7 +134,6 @@ private:
     struct Request { bool want = false; MovesHome home; int pick = 0; int waited = 0; };
     Request request;                        // ask()'s, waiting for step()
     static constexpr qint64 ToastMs = 6500; // the last change's line on screen
-    static constexpr int Patience = 60;     // frames
 
     // the window as last painted
     struct Hit { QRectF r; int id; };

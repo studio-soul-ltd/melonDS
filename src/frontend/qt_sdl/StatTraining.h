@@ -5,9 +5,8 @@
 // score adds EVs to that Pokemon in the game's RAM (every copy of the party, through the game
 // data reader's record edits: GameData.h, duo_record_set_evs).
 //
-// The map goes on under it, and the game decrypts a record where it lies to read a value of it (the
-// follower's code reads the lead's on every frame): now and then a frame shows it half open. So the
-// party is read and written only on a frame that shows the one in play whole (InPlay, wholeParty).
+// The map goes on under it, and now and then a frame shows a Pokemon of the party half open
+// (PartyInPlay.h): the page opens, and the EVs are given, on a frame that shows the party whole.
 
 #include <array>
 #include <functional>
@@ -19,6 +18,7 @@
 #include <vector>
 #include <QImage>
 #include <QPainter>
+#include "PartyInPlay.h"
 #include "types.h"
 
 class QJsonObject;
@@ -28,10 +28,6 @@ namespace melonDS { class NDS; }
 class StatTraining
 {
 public:
-    // The party the game plays with: its field's player state, the game's own stamp of the whole party
-    // (CoopSession::partyStamp), and whether affixes count in this game.
-    struct InPlay { melonDS::u32 playerState = 0, stamp = 0; bool affixesOn = true; };
-
     bool active() const { return phase != Off; }
     // tests only: see StatTraining.cpp
     int boostParty(melonDS::NDS* nds, int level, int lead = 0);
@@ -39,7 +35,7 @@ public:
     // Emulator thread, once per frame. Opens on request / Select+R (not in battle), on the next frame
     // that shows the party whole; while active it uses the DS buttons in `mask` and returns true (the
     // game gets no input).
-    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle, const InPlay& inPlay);
+    bool update(melonDS::NDS* nds, melonDS::u32 mask, bool inBattle, const PartyInPlay& inPlay, bool affixesOn);
     void paint(QPainter& p, int w, int h);
     // Touch / mouse (GUI thread): every finger that is down, (id, window position). Each
     // screen's targets turn them into DS buttons: tap a Pokemon or a stat to pick it, Start,
@@ -51,7 +47,7 @@ public:
     // overlay has read the buttons), for `frames` frames (0 = until changed); and what the game shows
     void testHold(melonDS::u32 buttons, int frames) { testHeld = buttons; testFrames = frames; }
     QJsonObject controlState() const;
-    void testHalfOpen(bool on) { testOpen = on; }   // tests: every frame shows the party half open
+    void testHalfOpen(int frames) { testOpen = frames; }   // tests: the next so many readings find the party half open
 
     // a party Pokemon as the mini-games use it (from the game data reader's DuoMon)
     struct Mon
@@ -66,15 +62,14 @@ public:
 private:
     enum Phase { Off, PickMon, PickStat, Intro, Play, Giving, Result };   // Giving: the EVs wait for a whole party
 
-    // The records of the party in play, one after another; empty = this frame doesn't show it whole.
-    std::vector<melonDS::u8> wholeParty(melonDS::NDS* nds, const InPlay& inPlay) const;
-    void open(melonDS::NDS* nds, const InPlay& inPlay);
+    PartyInPlay::Read readParty(melonDS::NDS* nds, const PartyInPlay& inPlay, std::vector<melonDS::u8>& records);
+    void open(melonDS::NDS* nds, const PartyInPlay& inPlay, bool affixesOn);
     void startGame();
     void tune();                // difficulty from the Pokemon's stat and held item
     void tickGame(melonDS::u32 pressed, melonDS::u32 held);
     void finishGame();          // the score's EVs: how many this Pokemon can take
-    void give(melonDS::NDS* nds, const InPlay& inPlay);
-    bool addEvs(melonDS::NDS* nds, melonDS::u32 played);
+    void give(melonDS::NDS* nds, const PartyInPlay& inPlay);
+    int addEvs(melonDS::NDS* nds, melonDS::u32 played);
     void paintGame(QPainter& p, const QRect& area);
     // The playing Pokemon's PC icon centred on `c`, about `size` pixels (whole-pixel scale),
     // animated like the game's icons. False if there is no icon (then draw something else).
@@ -97,7 +92,7 @@ private:
     bool toggleReq = false;
     bool opening = false;       // asked for, waiting for a whole party
     int waited = 0;             // frames without one (opening, Giving)
-    std::atomic<bool> testOpen {false};
+    std::atomic<int> testOpen {0};
     melonDS::u32 lastMask = 0xFFF;
     melonDS::u32 frameCount = 0;
     std::vector<Mon> party;
@@ -125,7 +120,7 @@ private:
     int focusShow = 34, focusExtra = 0;                              // Focus (frames per step)
     int calmGap = 54;                                                // Calm Mind (frames per ring)
     float calmTol = 1;                                               // timing windows x this
-    std::string resultNote;
+    std::string listNote, resultNote;
 };
 
 #endif

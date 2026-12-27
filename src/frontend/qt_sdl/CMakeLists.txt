@@ -101,6 +101,7 @@ set(SOURCES_QT_SDL
     MoveOfferScreen.cpp
     Moves.cpp
     MovesHome.cpp
+    PartyInPlay.cpp
     MovesPage.cpp
     MovesPagePaint.cpp
     MovesRom.cpp

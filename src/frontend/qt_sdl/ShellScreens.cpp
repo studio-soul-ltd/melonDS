@@ -171,8 +171,8 @@ void TrainingScreen::fingers(const std::vector<std::pair<int, QPointF>>& down) {
 bool TrainingScreen::buttons(const AppFrame& f, u32& mask, const AppButtons&)
 {
     const bool was = training.active();
-    const bool affixesOn = !(f.game.gameSettings & NewGameSetup::NoAffixes);
-    const bool up = training.update(f.nds, mask, f.game.inBattle, {routeDex.playerState(f.nds), coop.partyStamp(f.nds), affixesOn});
+    const bool up = training.update(f.nds, mask, f.game.inBattle, {routeDex.playerState(f.nds), coop.partyStamp(f.nds)},
+                                    !(f.game.gameSettings & NewGameSetup::NoAffixes));
     if (up || was) host.redraw();   // animated: redraw every frame (and once as it closes)
     return up;
 }

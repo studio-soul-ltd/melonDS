@@ -5,7 +5,7 @@
     The one place that knows where a record is read from and written to, so the page (MovesPage)
     has no "which kind" branches of its own:
       - PartyHome: a party record in main RAM (`record`, 0 = the `slot` of the party in play when
-        first read). The game may have it half open (HalfOpen: read again the next frame).
+        first read). The game may have it half open (PartyInPlay.h: read again the next frame).
         Written into every copy in main RAM (GameData::RewriteRecord, as the summary card's
         swaps); the same Pokemon only (its PID).
       - StoredHome: a Pokemon in the Pocket Dimension's store (`member`, its member id). Read and
@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "MovesRom.h"
+#include "PartyInPlay.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
@@ -38,11 +39,10 @@ struct MovesWhere
     melonDS::NDS* nds = nullptr;
     const MovesRom* rom = nullptr;
     PocketKeeper* keeper = nullptr;   // the window's store (null: none)
-    melonDS::u32 party = 0;           // the party the game plays with (GameRam::Party; 0: unknown)
+    PartyInPlay inPlay;               // the party the game plays with
 };
 
-// How a read went. HalfOpen: the game is reading a value of the record where it lies, decrypted for that
-// moment (on a map the follower's code does it on every frame); a frame or two later it reads.
+// How a read went (HalfOpen: PartyInPlay.h; a frame or two later it reads)
 enum class MovesRead { Ok, HalfOpen, Gone };
 
 struct PartyHome

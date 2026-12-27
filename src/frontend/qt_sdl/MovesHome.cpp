@@ -5,6 +5,7 @@
 
 #include <QJsonObject>
 
+#include "DsRam.h"
 #include "GameData.h"
 #include "PocketKeeper.h"
 #include "duo_engine.h"
@@ -13,8 +14,14 @@ using namespace melonDS;
 
 MovesRead PartyHome::read(const MovesWhere& w, MovesMon& m)
 {
-    if (!record && w.party) record = MovesRom::PartyRecord(w.party, slot);
+    const u32 party = GameRam::Party(w.nds, w.inPlay.playerState);
+    if (!record && party) record = MovesRom::PartyRecord(party, slot);
     if (!record) return MovesRead::Gone;
+    if (party && record == MovesRom::PartyRecord(party, slot))
+    {
+        std::vector<u8> records;
+        if (w.inPlay.read(w.nds, records) == PartyInPlay::Read::HalfOpen) return MovesRead::HalfOpen;
+    }
     return w.rom->readMon(w.nds, record, slot, m) ? MovesRead::Ok : MovesRead::HalfOpen;
 }
 

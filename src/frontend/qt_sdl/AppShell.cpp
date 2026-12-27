@@ -286,7 +286,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         if (const int cry = affixScreens.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the card's flip)
         // the Moves screen (Moves.h): the IRONMOVE mailbox's offers, the page's swaps, the skip hint
         moves.page.setPocket(inst ? &inst->pocket : nullptr);   // (a stored Pokemon's record: the island's "!")
-        moves.step(nds, routeDex.playerState(nds));
+        moves.step(nds, {routeDex.playerState(nds), coop.partyStamp(nds)});
         // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours

@@ -43,11 +43,11 @@ void MovesPage::close()
     host.redraw();
 }
 
-void MovesPage::step(NDS* nds, u32 party, bool offerOpen)
+void MovesPage::step(NDS* nds, const PartyInPlay& inPlay, bool offerOpen)
 {
     const GameFacts& g = host.game();
     const bool busy = offerOpen || g.inBattle || g.battleLoaded;
-    const MovesWhere w{nds, &rom, keeper, party};
+    const MovesWhere w{nds, &rom, keeper, inPlay};
     if (request.want) take(w, busy);
     if (!isOpen) return;
     if (busy) { close(); return; }
@@ -57,7 +57,7 @@ void MovesPage::step(NDS* nds, u32 party, bool offerOpen)
     const MovesRead now = home.read(w, m);
     if (now == MovesRead::HalfOpen)
     {
-        if (++unread < Patience) return;   // (the swaps wait too)
+        if (++unread < PartyInPlay::Patience) return;   // (the swaps wait too)
         if (!swaps.empty()) { swaps.clear(); refused(); return; }
     }
     unread = 0;
@@ -72,7 +72,7 @@ void MovesPage::take(const MovesWhere& w, bool busy)
 {
     MovesMon m;
     const MovesRead now = busy ? MovesRead::Gone : request.home.read(w, m);
-    if (now == MovesRead::HalfOpen && ++request.waited < Patience) return;
+    if (now == MovesRead::HalfOpen && ++request.waited < PartyInPlay::Patience) return;
     request.want = false;
     if (now != MovesRead::Ok) return;
     home = request.home;
