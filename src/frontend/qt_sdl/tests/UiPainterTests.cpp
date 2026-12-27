@@ -73,6 +73,9 @@ void shapes()
         {"band", [&](UiPainter& ui) { ui.band(r); }, 0},
         {"table", [&](UiPainter& ui) { ui.table(r, 80, {12, 12}); }, 0},
         {"card", [&](UiPainter& ui) { ui.card(r, 40, UiState::Plain); }, 0},
+        {"tabbed card", [&](UiPainter& ui) { ui.tabCard(r, 120, 40, UiState::Plain); }, 0},
+        {"slanted message", [&](UiPainter& ui) { ui.message(r, QString(), UiPainter::BoxKind::Slanted); }, 2},
+        {"scroll bar, long handle", [&](UiPainter& ui) { ui.scrollBar(r, 3, 5, 20, UiColours::ScrollBlue); }, 0},
         {"title bar", [&](UiPainter& ui) { ui.titleBar(r); }, 0},
         {"prompt bar", [&](UiPainter& ui) { ui.promptBar(r); }, 0},
         {"well", [&](UiPainter& ui) { ui.well(r); }, 0},
@@ -122,7 +125,7 @@ void shapes()
             const QRect s(4, 4, side, side);
             ui.window(s, UiGround::Paper()); ui.sheet(s); ui.table(s, 4, {9, 9}); ui.band(s); ui.octagon(s, 9, UiState::Plain); ui.bar(s, 1, 2, UiColours::Hurt); ui.message(s);
             ui.card(s, 4, UiState::Plain); ui.row(s, UiState::Plain, 4); ui.row(s, UiState::Plain, 4, UiPainter::RowKind::Thin); ui.itemRow(s, UiState::Plain); ui.well(s);
-            ui.titleBar(s); ui.promptBar(s);
+            ui.titleBar(s); ui.promptBar(s); ui.tabCard(s, 4, 2, UiState::Plain); ui.message(s, QString(), UiPainter::BoxKind::Slanted); ui.scrollBar(s, 1, 2, 9, UiColours::ScrollBlue);
         });
     check(true, "tiny shapes");
     check(QColor::fromRgba(UiColours::RingBlue) == PanelStyle::Duo::Blue && QColor::fromRgba(UiColours::RingPink) == PanelStyle::Duo::Pink, "the ring is the Duotone look's own blue and pink");
@@ -167,45 +170,61 @@ void states()
 // The approved pictures (DUO_MOCKUPS/../groupA/...): each shape, drawn over nothing, is what they show in `where`
 void approved(const QString& art, const RomArt& rom)
 {
-    struct Case { const char *what, *picture; QRect r; std::function<void(UiPainter&, const QRect&)> draw; std::vector<QRect> where; };   // where: in r
+    // where: in r. empty: how many pixels of it the shape leaves (cut corners; the ground shows): a corner cut too far has more
+    struct Case { const char *what, *picture; QRect r; std::function<void(UiPainter&, const QRect&)> draw; std::vector<QRect> where; int empty = 0; };
     auto corners = [](const QRect& r, int n) {
         return std::vector<QRect>{{0, 0, n, n}, {r.width() - n, 0, n, n}, {0, r.height() - n, n, n}, {r.width() - n, r.height() - n, n, n}};
     };
     const QRect window(34, 34, 1852, 1012), message(78, 918, 808, 86), card(78, 154, 556, 232), other(656, 154, 556, 232), empty(656, 664, 556, 232), hers(656, 410, 556, 232), head(1242, 154, 608, 192),
         table(634, 154, 592, 616), low(634, 818, 592, 196), sheet(1292, 280, 530, 168), row(48, 236, 1824, 88), picked(48, 140, 1824, 88), locked(48, 620, 1824, 88),
         well(48, 812, 1824, 124), thin(44, 205, 908, 62), item(704, 238, 552, 80), itemOn(1274, 422, 552, 80), close(1668, 918, 86, 86), scroll(1836, 238, 12, 356),
+        asks(78, 918, 652, 86), rules(754, 154, 1096, 746), him(78, 154, 872, 746), she(978, 154, 872, 746), long_(1800, 282, 20, 550), yes(1610, 818, 240, 96), no(1610, 914, 240, 96),
         pill(1242, 364, 194, 76), toggle(702, 154, 210, 60), tabOn(464, 48, 196, 80), tabOff(664, 48, 252, 80);
     // (the pictures' tabs have lost their first column, their pills the last: a slip of the mock-ups)
     auto options = [](UiState s) { return [s](UiPainter& ui, const QRect& r) { ui.at(4).row(r, s, 932); }; };
     const std::vector<QRect> rowParts = {{0, 0, 20, 88}, {900, 0, 60, 88}, {1200, 0, 100, 16}, {1780, 0, 44, 88}}, itemParts = {{0, 0, 14, 80}, {60, 0, 24, 80}, {120, 0, 100, 16}, {536, 0, 16, 80}};
     const Case cases[] = {
-        {"window", "groupA/party-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Blueprint(), UiColours::CardOf(UiState::Plain, false).edge); }, corners(window, 40)},
-        {"message", "groupA/party-list", message, [](UiPainter& ui, const QRect& r) { ui.message(r); }, {{0, 0, 14, 90}, {790, 0, 18, 90}}},
-        {"message's words", "groupA/party-list", message, [](UiPainter& ui, const QRect& r) { ui.message(r, "C"); }, {{0, 0, 28, 90}}},
-        {"card, picked", "groupA/party-list", card, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Picked); }, corners(card, 24)},
-        {"card, plain", "groupA/party-list", other, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Plain); }, {{0, 0, 30, 126}, {526, 0, 30, 10}, {530, 100, 26, 132}, {0, 200, 556, 32}}},
-        {"card, empty", "groupA/party-list", empty, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Locked); }, {{0, 0, 556, 232}}},
-        {"card, Rosa's", "groupA/party-rosa", hers, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Picked); }, corners(card, 24)},
-        {"card, high", "groupA/party-list", head, [](UiPainter& ui, const QRect& r) { ui.card(r, 60, UiState::Plain); }, {{0, 0, 30, 192}, {500, 60, 108, 132}}},
-        {"table", "groupA/summary-info", table, [](UiPainter& ui, const QRect& r) { ui.table(r, 200, {16, 0}); }, {{0, 0, 10, 60}, {100, 0, 120, 24}, {460, 0, 132, 60}, {180, 602, 240, 14}}},
-        {"table, cut below", "groupA/summary-info", low, [](UiPainter& ui, const QRect& r) { ui.table(r, 200, {0, 8}); }, {{0, 172, 100, 24}, {500, 0, 92, 60}}},
+        {"window", "groupA/party-list", window, [](UiPainter& ui, const QRect& r) { ui.window(r, UiGround::Blueprint(), UiColours::CardOf(UiState::Plain, false).edge); }, corners(window, 40), 160},
+        {"message", "groupA/party-list", message, [](UiPainter& ui, const QRect& r) { ui.message(r); }, {{0, 0, 14, 90}, {790, 0, 18, 90}}, 8},
+        {"message's words", "groupA/party-list", message, [](UiPainter& ui, const QRect& r) { ui.message(r, "C"); }, {{0, 0, 28, 90}}, 8},
+        {"card, picked", "groupA/party-list", card, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Picked); }, corners(card, 24), 388},
+        {"card, plain", "groupA/party-list", other, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Plain); }, {{0, 0, 30, 126}, {526, 0, 30, 10}, {530, 100, 26, 132}, {0, 200, 556, 32}}, 596},
+        {"card, empty", "groupA/party-list", empty, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Locked); }, {{0, 0, 556, 232}}, 396},
+        {"card, Rosa's", "groupA/party-rosa", hers, [](UiPainter& ui, const QRect& r) { ui.card(r, 104, UiState::Picked); }, corners(card, 24), 388},
+        {"card, high", "groupA/party-list", head, [](UiPainter& ui, const QRect& r) { ui.card(r, 60, UiState::Plain); }, {{0, 0, 30, 192}, {500, 60, 108, 132}}, 396},
+        {"table", "groupA/summary-info", table, [](UiPainter& ui, const QRect& r) { ui.table(r, 200, {16, 0}); }, {{0, 0, 10, 60}, {100, 0, 120, 24}, {460, 0, 132, 60}, {180, 602, 240, 14}}, 864},
+        {"table, cut below", "groupA/summary-info", low, [](UiPainter& ui, const QRect& r) { ui.table(r, 200, {0, 8}); }, {{0, 172, 100, 24}, {500, 0, 92, 60}}, 224},
         {"sheet", "groupA/card-medals", sheet, [](UiPainter& ui, const QRect& r) { ui.sheet(r); }, {{0, 0, 530, 30}, {300, 0, 230, 168}}},
-        {"band", "groupA/summary-info", QRect(300, 542, 296, 40), [](UiPainter& ui, const QRect& r) { ui.band(r); }, {{0, 0, 150, 40}}},   // (its right end has every line twice: a slip)
+        {"band", "groupA/summary-info", QRect(300, 542, 296, 40), [](UiPainter& ui, const QRect& r) { ui.band(r); }, {{0, 0, 150, 40}}, 328},   // (its right end has every line twice: a slip)
         {"title bar", "groupA/options-game", QRect(40, 40, 1840, 96), [](UiPainter& ui, const QRect& r) { ui.at(4).titleBar(r); }, {{4, 0, 40, 96}, {300, 0, 100, 96}}},
         {"prompt bar", "groupA/options-game", QRect(40, 944, 1840, 96), [](UiPainter& ui, const QRect& r) { ui.at(4).promptBar(r); }, {{900, 0, 600, 96}}},
-        {"row", "groupA/options-game", row, options(UiState::Plain), rowParts},
-        {"row, picked", "groupA/options-game", picked, options(UiState::Picked), rowParts},
-        {"row, locked", "groupA/options-game", locked, options(UiState::Locked), rowParts},
-        {"well", "groupA/options-game", well, [](UiPainter& ui, const QRect& r) { ui.at(4).well(r); }, {{0, 0, 24, 124}, {1780, 0, 44, 124}}},
-        {"thin row", "groupA/keys-keyboard", thin, [](UiPainter& ui, const QRect& r) { ui.row(r, UiState::Plain, 526, UiPainter::RowKind::Thin); }, {{0, 0, 20, 62}, {400, 0, 126, 62}, {898, 0, 10, 62}}},
-        {"item row", "groupA/bag-list", item, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Plain); }, itemParts},
-        {"item row, picked", "groupA/bag-list", itemOn, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Picked); }, itemParts},
-        {"octagon", "groupA/party-list", close, [](UiPainter& ui, const QRect& r) { ui.octagon(r, 9, UiState::Plain, "sign.close"); }, {{0, 0, 86, 86}}},
+        {"row", "groupA/options-game", row, options(UiState::Plain), rowParts, 192},
+        {"row, picked", "groupA/options-game", picked, options(UiState::Picked), rowParts, 192},
+        {"row, locked", "groupA/options-game", locked, options(UiState::Locked), rowParts, 192},
+        {"well", "groupA/options-game", well, [](UiPainter& ui, const QRect& r) { ui.at(4).well(r); }, {{0, 0, 24, 124}, {1780, 0, 44, 124}}, 192},
+        {"thin row", "groupA/keys-keyboard", thin, [](UiPainter& ui, const QRect& r) { ui.row(r, UiState::Plain, 526, UiPainter::RowKind::Thin); }, {{0, 0, 20, 62}, {400, 0, 126, 62}, {898, 0, 10, 62}}, 96},
+        {"item row", "groupA/bag-list", item, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Plain); }, itemParts, 304},
+        {"item row, picked", "groupA/bag-list", itemOn, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Picked); }, itemParts, 304},
+        {"octagon", "groupA/party-list", close, [](UiPainter& ui, const QRect& r) { ui.octagon(r, 9, UiState::Plain, "sign.close"); }, {{0, 0, 86, 86}}, 720},
         {"scroll bar", "groupA/bag-list", scroll, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 8, 20); }, {{0, 40, 12, 316}, {0, 2, 12, 28}}},
-        {"pill", "groupA/party-list", pill, [](UiPainter& ui, const QRect& r) { ui.pill(r, "SUMMARY", UiState::Plain, UiPainter::Left); }, {{0, 0, 26, 76}}},
-        {"toggle", "groupA/bag-list", toggle, [](UiPainter& ui, const QRect& r) { ui.toggle(r, "", false, false); }, {{0, 0, 18, 60}, {60, 0, 100, 14}}},
-        {"tab, on", "groupA/options-game", tabOn, [](UiPainter& ui, const QRect& r) { ui.at(4).tab(r, "", true); }, {{8, 0, 26, 80}, {40, 0, 60, 12}, {170, 0, 26, 80}}},
-        {"tab, off", "groupA/options-game", tabOff, [](UiPainter& ui, const QRect& r) { ui.at(4).tab(r, "", false); }, {{8, 0, 26, 80}, {40, 0, 60, 12}, {224, 0, 28, 80}}},
+        {"pill", "groupA/party-list", pill, [](UiPainter& ui, const QRect& r) { ui.pill(r, "SUMMARY", UiState::Plain, UiPainter::Left); }, {{0, 0, 38, 76}}, 248},
+        {"toggle", "groupA/bag-list", toggle, [](UiPainter& ui, const QRect& r) { ui.toggle(r, "", false, false); }, {{0, 0, 18, 60}, {60, 0, 100, 14}}, 248},
+        // (Kyurem's picture is black where the window is compared)
+        {"window, seen through", "groupC/setup-duotone", window, [](UiPainter& ui, const QRect& r) { ui.fill(r, UiColours::Black); ui.window(r, UiGround::Blueprint().seeThrough(0.6), UiColours::RimViolet); }, {{8, 8, 500, 10}, {2, 8, 30, 300}}},
+        {"message, slanted", "groupC/setup-duotone", asks, [](UiPainter& ui, const QRect& r) { ui.message(r, QString(), UiPainter::BoxKind::Slanted); }, {{0, 0, 652, 28}, {0, 0, 28, 90}, {0, 60, 652, 30}}, 592},
+        {"tabbed card", "groupC/setup-duotone", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); }, {{0, 0, 1096, 36}, {0, 0, 16, 746}, {1080, 0, 16, 746}, {0, 722, 1096, 24}}, 20060},
+        {"tabbed card, Nate's, picked", "groupC/picker-nate", him, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Picked, UiPainter::Stripes::Nate); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}, {600, 722, 272, 24}}, 16088},
+        {"tabbed card, Rosa's", "groupC/picker-nate", she, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Plain, UiPainter::Stripes::Rosa); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}}, 15892},
+        {"tabbed card, Rosa's, picked", "groupC/picker-rosa", she, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 472, 184, UiState::Picked, UiPainter::Stripes::Rosa); }, {{0, 0, 872, 14}, {400, 0, 472, 36}, {840, 0, 32, 746}}, 15892},
+        {"card of a save", "groupC/saves-nate", QRect(78, 154, 652, 116), [](UiPainter& ui, const QRect& r) { ui.card(r, 42, UiState::Plain); }, {{0, 0, 22, 116}, {620, 0, 32, 116}}, 396},
+        {"scroll bar, long handle", "groupC/setup-more", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
+        {"scroll bar, long handle, down", "groupC/setup-more-down", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 3, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
+        // (not their words: the mock-up has them half a pixel of the game's too high. The game: 8 rows from the top. Nor
+        // the right end: the mock-up's is a column of the game's short)
+        {"pill at 4, picked", "groupA/bag-confirm", yes, [](UiPainter& ui, const QRect& r) { ui.at(4).pill(r, "Y", UiState::Picked, UiPainter::Left); }, {{0, 0, 30, 96}, {160, 0, 48, 96}}, 992},
+        {"pill at 4", "groupA/bag-confirm", no, [](UiPainter& ui, const QRect& r) { ui.at(4).pill(r, "N", UiState::Plain, UiPainter::Left); }, {{0, 0, 30, 96}, {160, 0, 48, 96}}, 992},
+        {"tab, on", "groupA/options-game", tabOn, [](UiPainter& ui, const QRect& r) { ui.at(4).tab(r, "", true); }, {{8, 0, 26, 80}, {40, 0, 60, 12}, {170, 0, 26, 80}}, 1376},
+        {"tab, off", "groupA/options-game", tabOff, [](UiPainter& ui, const QRect& r) { ui.at(4).tab(r, "", false); }, {{8, 0, 26, 80}, {40, 0, 60, 12}, {224, 0, 28, 80}}, 1376},
     };
     for (const Case& c : cases)
     {
@@ -213,7 +232,7 @@ void approved(const QString& art, const RomArt& rom)
         if (!picture.isNull() && picture.size() == QSize(1920, 1080)) {}
         else { check(false, std::string(c.picture) + ": the approved picture is there"); continue; }
         const QImage ours = drawn(picture.size(), [&](UiPainter& ui) { c.draw(ui, c.r); }, rom, QString(c.picture).endsWith("-rosa"));
-        int wrong = 0, compared = 0;
+        int wrong = 0, compared = 0, empty = 0;
         QString first;
         for (const QRect& in : c.where)
             for (int y = 0; y < in.height(); y++)
@@ -221,12 +240,13 @@ void approved(const QString& art, const RomArt& rom)
                 {
                     const QPoint at = c.r.topLeft() + in.topLeft() + QPoint(x, y);
                     const QRgb q = ours.pixel(at), want = picture.pixel(at);
-                    if (!q) continue;   // (the ground shows)
+                    if (!q) { empty++; continue; }
                     compared++;
                     // (one step of a colour: the pictures' cards were mixed in floats)
                     if (std::abs(qRed(q) - qRed(want)) <= 1 && std::abs(qGreen(q) - qGreen(want)) <= 1 && std::abs(qBlue(q) - qBlue(want)) <= 1) continue;
                     if (!wrong++) first = QString("first at %1,%2: %3, not %4").arg(at.x() - c.r.x()).arg(at.y() - c.r.y()).arg(q, 8, 16).arg(want, 8, 16);
                 }
+        check(empty == c.empty, QString("%1 leaves %2 pixels of what is compared, not %3").arg(c.what).arg(empty).arg(c.empty).toStdString());
         check(compared > 200 && wrong == 0, QString("%1 is the approved picture's: %2 of %3 differ, %4").arg(c.what).arg(wrong).arg(compared).arg(first).toStdString());
     }
 }
@@ -237,6 +257,18 @@ void grounds()
     check(img.pixel(6, 4) == 0xFF101010 && img.pixel(8, 4) == 0xFF202020 && img.pixel(9, 5) == 0xFF202020 && img.pixel(16, 4) == 0xFF202020, "columns repeat from the ground's corner");
     check(img.pixel(8, 8) == 0xFF303030 && img.pixel(30, 18) == 0xFF303030, "rows too, and lie over them");
     check(!img.pixel(56, 8) && !img.pixel(30, 34) && img.pixel(55, 8), "and end with it");
+    // seen through: what lies behind shows in its lines as in its colour, and the frame stays whole
+    auto window = [](QRgb behind, double solid) {
+        return drawn(QSize(200, 200), [&](UiPainter& ui) { ui.fill(QRect(0, 0, 200, 200), behind); ui.window(QRect(20, 20, 160, 160), UiGround::Blueprint().seeThrough(solid)); });
+    };
+    const QImage whole = window(0xFF000000, 1), half = window(0xFFC86432, 0.6);
+    bool mixed = true;
+    for (int y = 30; y < 170; y++)
+        for (int x = 30; x < 170; x++)
+            for (int shift : {0, 8, 16})
+                mixed = mixed && std::abs(int(half.pixel(x, y) >> shift & 255) - (0.6 * (whole.pixel(x, y) >> shift & 255) + 0.4 * (0xFFC86432 >> shift & 255))) <= 2;
+    check(mixed, "a ground at 60% leaves 40% of what is behind it, its lines too");
+    check(half.pixel(100, 24) == UiColours::Rim && half.pixel(100, 22) == UiColours::RingBlue && half.pixel(100, 20) == UiColours::Black, "... the window's frame is solid over it");
     // the page's grid goes on under and in what lies on it
     const QImage page = drawn(QSize(400, 200), [](UiPainter& ui) { ui.fill(QRect(40, 40, 360, 160), UiGround::Blueprint()); ui.fill(QRect(74, 50, 100, 100), UiGround::Over(0xFF3C4165)); });
     check(page.pixel(94, 45) == 0xFF303841 && page.pixel(95, 60) == 0xFF50557A && page.pixel(158, 60) == 0xFF50557A && page.pixel(110, 60) == 0xFF41466A && page.pixel(112, 60) == 0xFF3C4165,
@@ -483,11 +515,18 @@ void letters(const RomArt& art)
         check(any && !out, "a long name stays in its room");
     }
     check(mistakes() == before, "a player's name is no mistake of ours");
+    drawn(QSize(400, 40), [](UiPainter& ui) {
+        ui.text(QRect(0, 0, 100, 40), UiLine{{"WWWWWWWWWWWW", UiInks::White, true}, {" Lv.7", UiInks::White}});
+        ui.message(QRect(0, 0, 200, 40), UiLine{{"Do it with ", UiInks::Soft}, {QString(40, 'W') + QChar(0x20AC), UiInks::Soft, true}, {"?", UiInks::Soft}});
+    }, art);
+    check(mistakes() == before, "nor are our words beside it, in a line or in the message box");
 #ifndef IRON_RELEASE
     drawn(QSize(400, 80), [&](UiPainter& ui) { ui.text(narrow, "Words of ours, too long", one); ui.text(QRect(0, 0, 400, 60), QString::fromUtf8("\u0142"), one); }, art);
     check(mistakes() == before + 2, "words of ours that don't fit, and a letter the font lacks");
     drawn(QSize(400, 80), [&](UiPainter& ui) { ui.paragraph(QRect(0, 0, 120, 60), words, one); }, art);
     check(mistakes() == before + 3, "a paragraph that doesn't fit");
+    drawn(QSize(400, 200), [](UiPainter& ui) { ui.paragraph(QRect(0, 0, 400, 200), QString("A long text with a ") + QChar(0x2713), UiInks::White); }, art);
+    check(mistakes() == before + 4, "... and one with a letter the font lacks");
 #endif
     // the parts the painter names itself
     for (const char* name : {"tab", "sign.close", "sign.back", "sign.up", "sign.down", "sign.left", "sign.right"})
@@ -536,13 +575,16 @@ void gallery(const RomArt& art)
         ui.bar(QRect(60, 870, 240, 12), 5, 100, UiColours::Hp(5, 100));
         ui.bar(QRect(60, 890, 240, 12), 60, 100, UiColours::Experience);
         ui.scrollBar(QRect(330, 820, 12, 200), 3, 5, 20);
-        ui.message(QRect(370, 830, 520, 80), "What do you want to do?");
+        ui.scrollBar(QRect(346, 820, 20, 200), 3, 5, 20, UiColours::ScrollBlue);
+        ui.message(QRect(370, 830, 520, 80), "What do you want to do?", UiPainter::BoxKind::Slanted);
         for (const QRect& r : UiPainter::Stack(QPoint(890, 1034), 2, QSize(216, 48))) ui.pill(r, r.y() < 960 ? "YES" : "NO", r.y() < 960 ? UiState::Picked : UiState::Plain, UiPainter::Left);
         ui.rule(60, 1020, 240);
         ui.sheet(QRect(970, 20, 920, 420));
         ui.band(QRect(1010, 50, 780, 40));
         ui.text(QRect(1040, 50, 500, 40), "TRAINER MEMO", UiInks::White, UiType::Capitals);
         ui.paragraph(QRect(1010, 110, 820, 300), "A line of the game's words on its paper, long enough to be broken at the edge of the sheet, and one more to see the space between them.", UiInks::Soft, UiType::Body, 6);
+        ui.tabCard(QRect(1010, 256, 400, 150), 200, 60, UiState::Plain);
+        ui.tabCard(QRect(1430, 256, 400, 150), 200, 60, UiState::Picked, UiPainter::Stripes::Rosa);
         ui.table(QRect(970, 460, 920, 300), 260, {16, 16});
         const std::pair<const char*, UiInk> rows[] = {{"HP", UiInks::Ink}, {"Attack", UiInks::Red}, {"Speed", UiInks::Name}};
         for (int i = 0; i < 3; i++)
@@ -642,15 +684,16 @@ int main(int argc, char** argv)
     fingers();
     touches();
     ownColours();
+    const bool mockups = qEnvironmentVariableIsSet("DUO_MOCKUPS");
     if (qEnvironmentVariableIsSet("DUO_ROM"))
     {
         const RomArt art(qEnvironmentVariable("DUO_ROM"));
         letters(art);
         gallery(art);
-        if (qEnvironmentVariableIsSet("DUO_MOCKUPS")) approved(qEnvironmentVariable("DUO_MOCKUPS"), art);
+        if (mockups) approved(qEnvironmentVariable("DUO_MOCKUPS"), art);
         else printf("(DUO_MOCKUPS isn't set: not compared with the approved pictures)\n");
     }
-    else printf("(DUO_ROM isn't set: no letters)\n");
+    else printf("(DUO_ROM isn't set: no letters%s)\n", mockups ? ", and nothing was compared with the approved pictures" : "");
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

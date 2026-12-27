@@ -26,6 +26,8 @@ namespace UiInks
 constexpr UiInk White = {0xFFF8F8F8, 0xFF303030}, Dim = {0xFF9A9A9A, 0xFF202020}, Pale = {0xFFC8C8C8, 0xFF202020}, Gold = {0xFFF8D030, 0xFF584000},
                 Cyan = {0xFF61DBE3, 0xFF103838}, Raised = {0xFFF89090, 0xFF583030}, Lowered = {0xFF98A8F8, 0xFF303058}, Alarm = {0xFFFF4D5E, 0xFF501018};
 constexpr UiInk Heading = {0xFF9A98C0, 0xFF101020};          // a section's capitals
+constexpr UiInk Title = {0xFFF8A040, 0xFF402000};            // what a page asks or is called
+constexpr UiInk Violet = {0xFFC8C4E8, 0xFF101020}, VioletDim = {0xFF8A86A8, 0xFF101020};   // a second line on a card, and one that is off
 constexpr UiInk OnPick = {0xFFD8E0F0, 0xFF203048};           // a second line on a picked row
 constexpr UiInk OnMap = {0xFFF8F8F8, 0xFF181818};            // straight on the map
 // on paper and in the message box
@@ -34,6 +36,7 @@ constexpr UiInk Ink = {0xFF383838, 0xFFC8C8C8}, Soft = {0xFF595151, 0xFFA2A2AA},
 // on a control: its words, and a second line under them or beside them
 constexpr UiInk On(UiState s) { return IsLocked(s) ? Dim : White; }
 constexpr UiInk Second(UiState s) { return s == UiState::Picked ? OnPick : s == UiState::WarnPicked ? White : Dim; }
+constexpr UiInk Button(UiState s, bool large) { return large && !IsLocked(s) ? UiInk{0xFFFBFBFB, 0xFF8A8A8A} : On(s); }   // large: drawn at 4, as the game's own
 constexpr UiInk Tab(bool on) { return {0xFFFBFBFB, on ? 0xFF304961 : 0xFF8A8A8A}; }
 constexpr UiInk ToggleOff = {0xFFB2B2B2, 0xFF101010};
 // on UiPainter::row: its name and the value that is set; the values that aren't
@@ -50,8 +53,10 @@ struct UiGround
     struct Lines { int every, at; QRgb colour; bool across; };   // the game's pixels; across = rows, else columns
     QRgb base;
     std::vector<Lines> lines;
+    double solid = 1;      // less: what is behind it shows through
     bool ofPage = false;   // its lines are counted from the page's corner, so all that lies on the page shares them
 
+    UiGround seeThrough(double solid) const { UiGround g = *this; g.solid = solid; return g; }   // 0.6: the pages over Kyurem
     static UiGround Flat(QRgb colour) { return {colour, {}}; }
     static UiGround Charcoal() { return {0xFF343434, {{8, 4, 0xFF262626, false}, {8, 4, 0xFF262626, true}}}; }     // the X menu, darker than the game's
     static UiGround Paper() { return {0xFFD7DFE7, {{8, 1, 0xFFDFE7EF, false}, {16, 0, 0xFFDFE7EF, true}, {32, 24, 0xFFF7FFFF, false}}}; }
@@ -70,7 +75,7 @@ struct UiGround
     }
 
 private:
-    static UiGround Grid(QRgb base, QRgb fine, QRgb strong) { return {base, {{8, 7, fine, false}, {8, 7, fine, true}, {32, 15, strong, false}, {32, 15, strong, true}}, true}; }
+    static UiGround Grid(QRgb base, QRgb fine, QRgb strong) { return {base, {{8, 7, fine, false}, {8, 7, fine, true}, {32, 15, strong, false}, {32, 15, strong, true}}, 1, true}; }
 };
 
 namespace UiColours
@@ -78,7 +83,8 @@ namespace UiColours
 constexpr QRgb Black = 0xFF000000, Shade = 0x8C000000,       // the map behind a page
                MapShade = 0x38000000,                        // ... beside a list that leaves it to be seen
                RingBlue = 0xFF6EA8FF, RingPink = 0xFFFF7AA8, // Duotone's ring
-               Rim = 0xFF717171, Rule = 0xFF3A3650;
+               Rim = 0xFF717171, RimViolet = 0xFF6D6996,     // a window's rim; the one on the dark page with the grid
+               Rule = 0xFF3A3650;
 
 // A frame of the summary's: outside to inside
 constexpr QRgb Frame[3] = {0xFF242C41, 0xFF656D75, 0xFFAEB6BE}, PaperEdge = 0xFF6D757D, PaperLight = 0xFFF7FFFF;
@@ -91,6 +97,16 @@ constexpr QRgb Band = 0xFF828A92, BandLight = 0xFFAEB6BE, BandLines[2] = {0xFFA2
 constexpr QRgb Box = 0xFFFBFBFB, BoxShadow = 0xFF515151;
 // The scroll bar's groove and its handle
 constexpr QRgb Groove = 0xFF414141, GrooveIn = 0xFF202020, HandleEdge = 0xFF797979, HandleSoft = 0xFFBABABA, Handle = 0xFFE3E3E3;
+// The bar whose handle is as long as what is seen: its frame and groove; the handle, its first quarter lighter
+struct Scroll { QRgb frame, groove, light, handle; };
+constexpr Scroll ScrollBlue = {0xFF4A4580, 0xFF181530, 0xFFA8D8FF, 0xFF3A8CFF};
+// The four stripes at a tabbed card's tab: a light and a dark part each
+struct Stripe { QRgb light, dark; };
+constexpr Stripe StripeOf(bool rosa, bool picked)
+{
+    if (picked) return rosa ? Stripe{0xFFFFB8C8, 0xFFFF4A6E} : Stripe{0xFFA8D8FF, 0xFF3A8CFF};
+    return rosa ? Stripe{0xFFFF7890, 0xFF9C2440} : Stripe{0xFF58A8FF, 0xFF1C4F9C};
+}
 
 // The black bar over a page (its title) and the one under it (its prompts), from the top: a row each, black below
 constexpr QRgb TitleBar[24] = {Black, Black, Black, Black, Black, Black, Black, Black, Black, Black, Black, 0xFF101010, 0xFF101010, 0xFF181818,
@@ -165,8 +181,10 @@ inline RomArt::Tones Tile(UiState state, bool rosa)
     if (state == UiState::Locked) return {{"rim", 0xFF717171}, {"rim_soft", 0xFF494949}, {"tab", 0xFF303030}};
     return {};
 }
-inline RomArt::Tones Pill(UiState state, bool rosa)
+// large: drawn at 4, where the picked one has the game's own blue
+inline RomArt::Tones Pill(UiState state, bool rosa, bool large = false)
 {
+    if (large && state == UiState::Picked && !rosa) return {{"edge", 0xFF59BAE3}, {"rim", 0xFFFBFBFB}, {"rim_soft", 0xFFAACBD3}, {"face", 0xFF08598A}};
     if (state == UiState::Picked && rosa) return {{"edge", 0xFFFFB8C8}, {"rim", 0xFFFBFBFB}, {"rim_soft", 0xFFD86A84}, {"face", 0xFFB02848}};
     if (state == UiState::Picked) return {{"edge", 0xFFA8D8FF}, {"rim", 0xFFFBFBFB}, {"rim_soft", 0xFF5A8AC8}, {"face", 0xFF1C5AA8}};
     if (state == UiState::Warn) return {{"rim", 0xFFF87878}, {"rim_soft", 0xFFC04848}, {"face", 0xFF5A2830}};

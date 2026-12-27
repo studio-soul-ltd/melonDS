@@ -41,20 +41,22 @@ void UiPainter::fill(const QRegion& region, const QRect& r, const UiGround& grou
 
 // ---- letters -------------------------------------------------------------------------------------
 
+void UiPainter::known(const QString& words, UiType type) const
+{
+    if (const QString sign = UiText::Lacks(art, words, type); !sign.isEmpty()) RomArt::Mistake(QString("the font has no \"%1\": \"%2\"").arg(sign, words));
+}
+
 int UiPainter::text(const QRect& r, const UiLine& line, UiType type, Align align)
 {
     const UiLine fits = UiText::Fit(art, line, r.width(), type);
     int wide = 0;
-    bool ours = false;
     for (const UiRun& run : fits) wide += width(run.words, type);
+    // (a long name of theirs may push our words out: they have to fit without it)
+    QString ours;
     for (const UiRun& run : line)
-    {
-        if (run.theirs) continue;
-        ours = true;
-        if (const QString sign = UiText::Lacks(art, run.words, type); !sign.isEmpty()) RomArt::Mistake(QString("the font has no \"%1\": \"%2\"").arg(sign, run.words));
-    }
-    if (ours && (fits.size() != line.size() || (!line.empty() && fits.back().words != line.back().words)))
-        RomArt::Mistake(QString("\"%1\" doesn't fit into %2").arg(line.front().words).arg(r.width()));
+        if (!run.theirs) ours += run.words;
+    known(ours, type);
+    if (width(ours, type) - type.scale > r.width()) RomArt::Mistake(QString("\"%1\" doesn't fit into %2").arg(ours).arg(r.width()));
     const int x = align == Left ? r.x() : align == Right ? r.x() + r.width() - wide : r.x() + (r.width() - wide) / 2;
     UiText::Draw(p, art, QPoint(x, r.y() + (r.height() - UiText::High(type)) / 2), fits, type);
     return wide;
@@ -62,6 +64,7 @@ int UiPainter::text(const QRect& r, const UiLine& line, UiType type, Align align
 
 bool UiPainter::paragraph(const QRect& r, const QString& words, UiInk ink, UiType type, int gap)
 {
+    known(words, type);
     const QStringList lines = UiText::Wrap(art, words, r.width(), type);
     const int high = UiText::High(type);
     int y = r.y();
@@ -82,6 +85,20 @@ bool UiPainter::paragraph(const QRect& r, const QString& words, UiInk ink, UiTyp
 
 void UiPainter::fill(const QRect& r, const UiGround& ground)
 {
+    if (ground.solid < 1)
+    {
+        // (made whole first: its lines lie over its colour, not over what shows through)
+        QImage whole(r.size(), QImage::Format_ARGB32_Premultiplied);
+        QPainter g(&whole);
+        g.translate(-r.topLeft());
+        UiPainter(g, art, rosa, dot).fill(r, ground.seeThrough(1));
+        g.end();
+        p.save();
+        p.setOpacity(p.opacity() * ground.solid);
+        p.drawImage(r, whole);
+        p.restore();
+        return;
+    }
     fill(r, ground.base);
     for (const UiGround::Lines& l : ground.lines)
     {
@@ -133,19 +150,21 @@ void UiPainter::window(const QRect& r, const UiGround& ground, QRgb rim)
 {
     whole(r, "a window");
     const UiShape edge = UiShape::Stepped(r, dot, WindowCut), ring = edge.smaller(), line = ring.smaller();
-    Fill(p, edge.region(), UiColours::Black);
-    Ring(p, ring.region(), r, WindowCut, dot);
-    Fill(p, line.region(), rim);
-    fill(line.smaller().region(), r, ground);
+    const QRegion inside = line.smaller().region();
+    Fill(p, edge.region() - ring.region(), UiColours::Black);
+    Ring(p, ring.region() - line.region(), r, WindowCut, dot);
+    Fill(p, line.region() - inside, rim);
+    fill(inside, r, ground);
 }
 
 void UiPainter::panel(const QRect& r, const UiGround& ground, QRgb rim)
 {
     whole(r, "a panel");
     const UiShape edge = UiShape::Stepped(r, dot, WindowCut), line = edge.smaller();
-    Fill(p, edge.region(), UiColours::Black);
-    Fill(p, line.region(), rim);
-    fill(line.smaller().region(), r, ground);
+    const QRegion inside = line.smaller().region();
+    Fill(p, edge.region() - line.region(), UiColours::Black);
+    Fill(p, line.region() - inside, rim);
+    fill(inside, r, ground);
 }
 
 void UiPainter::sheet(const QRect& r)
@@ -164,7 +183,7 @@ void UiPainter::band(const QRect& r)
     // its left end leans: one column every two rows
     UiShape s = UiShape::Stepped(r, dot, 0);
     for (int y = 0; y < s.high(); y++) s.rows[y].from = (s.high() - 1 - y) / 2;
-    fill(s.region(), r, UiGround{UiColours::Band, {{8, 0, UiColours::BandLines[1], false}, {32, 0, UiColours::BandLines[0], false}}, true});
+    fill(s.region(), r, UiGround{UiColours::Band, {{8, 0, UiColours::BandLines[1], false}, {32, 0, UiColours::BandLines[0], false}}, 1, true});
     for (int y = 0; y < s.high(); y++)
     {
         const int from = s.rows[y].from, n = s.wide() - from;
@@ -204,23 +223,21 @@ void UiPainter::card(const QRect& r, int strip, UiState state)
 {
     whole(r, "a card");
     const UiColours::CardTones t = UiColours::CardOf(state, rosa);
-    UiShape s = UiShape::Stepped(r, dot, 0);
-    const int high = s.high(), last = s.wide() - 1, between = high - 4 - strip / dot;
+    const UiShape s = UiShape::Slanted(r, dot);
+    const int high = s.high(), between = high - 4 - strip / dot;
     if (high < 8 || s.wide() < 16) return fill(r, t.top);
-    constexpr int Slant = 15;   // rows; a column every two
-    auto in = [](int y) { return y == 0 ? 7 : y < Slant ? 6 - (y - 1) / 2 : 0; };
     QRegion edge, line, soft, top, middle, low;
     for (int y = 0; y < high; y++)
     {
         // seen from its own corner each slant is the same: top left, and bottom right turned round
-        const int up = high - 1 - y, from = in(y), to = last - in(up);
-        if (y == 0 || up == 0) { edge += s.dots(from, y, to - from + (up ? 1 : 0)); continue; }
+        const int up = high - 1 - y, from = s.rows[y].from, to = s.rows[y].to;
+        if (y == 0 || up == 0) { edge += s.dots(from, y, to - from + 1); continue; }
         if (y == 1 || up == 1) line += s.dots(from + 1, y, to - from - 1);
         else if (y == 2 || up == 2) edge += s.dots(from, y, to - from + 1);
         else (y < between ? top : y == between ? middle : low) += s.dots(from, y, to - from + 1);
         const bool frame = y > 1 && up > 1;
         auto end = [&](int own, int first, int step) {
-            const bool slant = own < Slant;
+            const bool slant = own < UiShape::SlantHigh;
             edge += s.dots(first, y, 1);
             if (own == 1) soft += s.dots(first + step, y, 1);
             if (!frame) return;
@@ -233,6 +250,39 @@ void UiPainter::card(const QRect& r, int strip, UiState state)
     }
     for (const auto& [region, colour] : {std::pair(top, t.top), std::pair(middle, t.between), std::pair(low, t.strip), std::pair(edge, t.edge), std::pair(line, t.line), std::pair(soft, t.soft)})
         fill(region, r, UiGround::Over(colour));
+}
+
+void UiPainter::tabCard(const QRect& r, int tab, int strip, UiState state, Stripes stripes)
+{
+    whole(r, "a tabbed card");
+    constexpr int Body = 12;   // rows of the tab over the card
+    const UiColours::CardTones t = UiColours::CardOf(state, stripes == Stripes::Both ? rosa : stripes == Stripes::Rosa);
+    UiShape s = UiShape::Slanted(r, dot);
+    const int columns = tab / dot, between = s.high() - 4 - strip / dot;
+    for (int y = 0; y < std::min(Body, s.high()); y++) s.rows[y].to = std::min(s.rows[y].to, columns + y);
+    for (QRgb colour : {t.edge, t.line, t.line, t.edge})
+    {
+        Fill(p, s.region(), colour);
+        s = s.thinner();
+    }
+    const QRegion inside = s.region();
+    auto rows = [&](int from, int to) { return inside & QRect(r.x(), r.y() + from * dot, r.width(), (to - from) * dot); };
+    fill(rows(0, between), r, UiGround::Over(t.top));
+    fill(rows(between, between + 1), r, UiGround::Over(t.between));
+    fill(rows(between + 1, s.high()), r, UiGround::Over(t.strip));
+    // four stripes, leaning as the tab's end does
+    constexpr int Light = 4, Dark = 2, Turn = 10;   // columns; where blue ends and pink begins
+    for (int y = 0; y < 8; y++)
+        for (int k = 0; k < 4; k++)
+        {
+            const int lean = y / 2 * 2, first = lean + k * (Light + Dark);
+            for (int i = 0; i < Light + Dark; i++)
+            {
+                const bool pink = stripes == Stripes::Both ? first + i >= Turn : stripes == Stripes::Rosa;
+                const UiColours::Stripe tone = UiColours::StripeOf(pink, IsPicked(state));
+                fill(s.dots(columns - 29 + first + i, 5 + y, 1), i < Light ? tone.light : tone.dark);
+            }
+        }
 }
 
 void UiPainter::titleBar(const QRect& r)
@@ -260,15 +310,35 @@ void UiPainter::well(const QRect& r)
     Fill(p, inner.smaller().region(), UiColours::Well);
 }
 
-void UiPainter::message(const QRect& r, const QString& words)
+void UiPainter::message(const QRect& r, const UiLine& words, BoxKind kind)
 {
     whole(r, "a message");
-    const QRect line = r.adjusted(dot, dot, -dot, -dot), box = line.adjusted(dot, dot, -dot, -dot);
-    fill(r, UiColours::Black);
-    Ring(p, line, line, 0, dot);
-    fill(box, UiColours::Box);
-    fill(QRect(line.x(), r.y() + r.height(), r.width() - dot, 2 * dot), UiColours::BoxShadow);
-    if (!words.isEmpty()) text(r.adjusted(9 * dot, 0, -9 * dot, 0), words, UiInks::Soft, letters());
+    const bool slanted = kind == BoxKind::Slanted;
+    if (slanted)
+    {
+        const UiShape edge = UiShape::Slanted(r, dot), line = edge.thinner();
+        for (int down : {dot, 2 * dot}) Fill(p, edge.region().translated(0, down), UiColours::BoxShadow);
+        Fill(p, edge.region(), UiColours::Black);
+        // the ring turns from blue to pink on the line between the two corners that aren't cut
+        for (int y = 0; y < line.high(); y++)
+        {
+            const auto [from, to] = line.rows[y];
+            const int turn = std::clamp((line.wide() * (line.high() - y) - 1) / line.high() + 1, from, std::max(from, to + 1));
+            fill(line.dots(from, y, turn - from), UiColours::RingBlue);
+            fill(line.dots(turn, y, to + 1 - turn), UiColours::RingPink);
+        }
+        Fill(p, line.thinner().region(), UiColours::Box);
+    }
+    else
+    {
+        const QRect line = r.adjusted(dot, dot, -dot, -dot), box = line.adjusted(dot, dot, -dot, -dot);
+        fill(r, UiColours::Black);
+        Ring(p, line, line, 0, dot);
+        fill(box, UiColours::Box);
+        fill(QRect(line.x(), r.y() + r.height(), r.width() - dot, 2 * dot), UiColours::BoxShadow);
+    }
+    const int in = (slanted ? 15 : 9) * dot;
+    if (!words.empty() && !words.front().words.isEmpty()) text(r.adjusted(in, 0, -in, 0), words, letters());
 }
 
 void UiPainter::heading(const QRect& r, const QString& words, UiInk ink, QRgb rule)
@@ -339,20 +409,29 @@ void UiPainter::itemRow(const QRect& r, UiState state, const QImage& icon)
     this->icon(QPoint(r.x() + 18 * dot, r.y() + r.height() / 2), dot, icon);
 }
 
+// Where a control's line stands: its capitals in the height's middle, on whole pixels
+QRect UiPainter::lineIn(const QRect& r, int lower) const
+{
+    constexpr int Rows = 15, Over = 2, Capital = 10;   // the dialogue's letters: a line, what is empty over a capital, a capital
+    return QRect(r.x(), r.y() + ((r.height() / dot - Capital) / 2 - Over + lower) * dot, r.width(), Rows * dot);
+}
+
 // A control's words, `from` its left edge or in its middle; with an icon they stand at the left, behind it
 void UiPainter::words(const QRect& r, int from, const QString& words, UiInk ink, Align align, const QImage& icon, qreal iconOpacity)
 {
-    if (icon.isNull()) { text(align == Centre ? r.adjusted(4 * dot, 0, -4 * dot, 0) : r.adjusted(from, 0, -from, 0), words, ink, letters(), align); return; }
+    const QRect line = lineIn(r, dot >= 4 ? 1 : 0);   // (the game's own button has them a pixel lower)
+    if (icon.isNull()) { text(align == Centre ? line.adjusted(4 * dot, 0, -4 * dot, 0) : line.adjusted(from, 0, -from, 0), words, ink, letters(), align); return; }
     // (the icon's middle and the words, in the approved pictures: 19 and 32 in a low control, 22 and 44 in a high one)
     const bool high = r.height() > 32 * dot;
     this->icon(QPoint(r.x() + (high ? 22 : 19) * dot, r.y() + r.height() / 2), dot, icon, iconOpacity);
-    text(r.adjusted((high ? 44 : 32) * dot, 0, -4 * dot, 0), words, ink, letters());
+    text(line.adjusted((high ? 44 : 32) * dot, 0, -4 * dot, 0), words, ink, letters());
 }
 
 void UiPainter::pill(const QRect& r, const QString& words, UiState state, Align align, const QImage& icon)
 {
-    part(r, "pill", UiColours::Pill(state, rosa));
-    this->words(r, 14 * dot, words, UiInks::On(state), align, icon, IsLocked(state) ? UiColours::IconOff : 1);
+    const bool large = dot >= 4;
+    part(r, "pill", UiColours::Pill(state, rosa, large));
+    this->words(r, (large ? 8 : 14) * dot, words, UiInks::Button(state, large), align, icon, IsLocked(state) ? UiColours::IconOff : 1);
 }
 
 void UiPainter::toggle(const QRect& r, const QString& words, bool on, bool picked, const QImage& icon)
@@ -360,14 +439,15 @@ void UiPainter::toggle(const QRect& r, const QString& words, bool on, bool picke
     if (picked)   // a white line round it, in its shape
         for (const QPoint& by : {QPoint(-2 * dot, 0), QPoint(2 * dot, 0), QPoint(0, -2 * dot), QPoint(0, 2 * dot)})
             part(r.translated(by), "pill", {{"edge", UiColours::Box}, {"rim", UiColours::Box}, {"rim_soft", UiColours::Box}, {"face", UiColours::Box}});
-    part(r, "pill", on ? UiColours::Pill(UiState::Picked, rosa) : UiColours::ToggleOff());
-    this->words(r, 14 * dot, words, on ? UiInks::White : UiInks::ToggleOff, Centre, icon, on ? 1 : UiColours::IconOff);
+    const bool large = dot >= 4;
+    part(r, "pill", on ? UiColours::Pill(UiState::Picked, rosa, large) : UiColours::ToggleOff());
+    this->words(r, 14 * dot, words, on ? UiInks::Button(UiState::Picked, large) : UiInks::ToggleOff, Centre, icon, on ? 1 : UiColours::IconOff);
 }
 
 void UiPainter::tab(const QRect& r, const QString& words, bool on)
 {
     part(r, "tab", on ? UiColours::TabOn() : RomArt::Tones{});
-    text(r, words, UiInks::Tab(on), letters(), Centre);
+    text(lineIn(r), words, UiInks::Tab(on), letters(), Centre);
 }
 
 void UiPainter::octagon(const QRect& r, int cut, UiState state, const char* sign)
@@ -395,6 +475,19 @@ void UiPainter::scrollBar(const QRect& r, int first, int seen, int all)
     fill(h.adjusted(0, dot, 0, -dot), UiColours::HandleEdge);
     fill(h.adjusted(dot, dot, -dot, -dot), UiColours::HandleSoft);
     fill(h.adjusted(dot, 2 * dot, -dot, -2 * dot), UiColours::Handle);
+}
+
+void UiPainter::scrollBar(const QRect& r, int first, int seen, int all, const UiColours::Scroll& tone)
+{
+    whole(r, "a scroll bar");
+    fill(r, tone.frame);
+    const QRect in = r.adjusted(dot, dot, -dot, -dot);
+    fill(in, tone.groove);
+    if (all <= seen) return;
+    const int rows = r.height() / dot, high = std::max(6, qRound(double(rows) * seen / all)), y = qRound(double(rows - high) * std::clamp(first, 0, all - seen) / (all - seen));
+    const QRect handle(in.x(), r.y() + (y + 1) * dot, in.width(), (high - 2) * dot);
+    fill(handle, tone.handle);
+    fill(QRect(handle.topLeft(), QSize(std::max(1, in.width() / dot / 4) * dot, handle.height())), tone.light);
 }
 
 void UiPainter::bar(const QRect& r, int now, int most, const UiColours::Bar& tone)

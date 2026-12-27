@@ -37,6 +37,7 @@
 #include <QPainterPath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QColor>
@@ -724,7 +725,8 @@ private:
     // the pad: held directions repeat (18 frames, then every 5) when nothing paces them
     MenuPadRepeat padRepeat;          // the buttons of each frame as a MenuPad
     // touch
-    bool pressOn = false;
+    Menu* pressed = nullptr;   // the screen the finger went down on
+    void dropTouch() { if (Menu* on = std::exchange(pressed, nullptr)) on->lost(*this); }   // (another page came, or its own went)
     QPointF pressAt;
     std::string fontDir, romDir;
     int answersSent = 0, refusals = 0;

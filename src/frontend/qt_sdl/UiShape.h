@@ -31,6 +31,15 @@ public:
         }
         return s;
     }
+    // `r` with the slanted card's two corners cut: top left and bottom right, a column every two rows
+    static UiShape Slanted(const QRect& r, int dot)
+    {
+        UiShape s(r, dot);
+        auto in = [](int row) { return row == 0 ? 7 : row < SlantHigh ? 6 - (row - 1) / 2 : 0; };
+        for (int y = 0, last = s.high() - 1; y <= last; y++) s.rows[y] = {in(y), s.wide() - 1 - in(last - y) - (y == last ? 1 : 0)};
+        return s;
+    }
+    static constexpr int SlantHigh = 15;
     // `r` with the summary's long corners: aslant, straight down, aslant again
     static UiShape Sheet(const QRect& r, int dot, UiCuts cuts)
     {
@@ -58,6 +67,14 @@ public:
         UiShape s(at, dot);
         for (int y = 1; y + 1 < high(); y++)
             s.rows[y] = {std::max({rows[y].from + 1, rows[y - 1].from, rows[y + 1].from}), std::min({rows[y].to - 1, rows[y - 1].to, rows[y + 1].to})};
+        return s;
+    }
+    // The same where an edge that steps keeps a line two pixels wide, as the slanted boxes have it
+    UiShape thinner() const
+    {
+        UiShape s(at, dot);
+        for (int y = 1; y + 1 < high(); y++)
+            s.rows[y] = {std::max({rows[y].from, rows[y - 1].from, rows[y + 1].from}) + 1, std::min({rows[y].to, rows[y - 1].to, rows[y + 1].to}) - 1};
         return s;
     }
     // The same, but a line of it is two pixels wide where its edge steps, as the Bag's rows have it

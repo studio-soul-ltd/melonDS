@@ -35,6 +35,8 @@ public:
     enum Align { Left, Centre, Right };
     // What a row's parts are. Point: the options' (its name ends in a point, a double frame). Thin: the keys'
     enum class RowKind { Point, Thin };
+    enum class BoxKind { Plain, Slanted };         // the message box: a rectangle, or cut at two corners as the slanted cards are
+    enum class Stripes { Both, Nate, Rosa };       // a tabbed card's: blue and pink, or one player's
 
     UiPainter(QPainter& p, const RomArt& art, bool rosa, int dot = 2) : p(p), art(art), rosa(rosa), dot(dot) {}
     // The same painter with the game's pixels at another size: everything below that isn't given a scale of its own
@@ -63,7 +65,7 @@ public:
     void pixels(QPoint at, int scale, const std::vector<const char*>& rows, const std::vector<std::pair<char, QRgb>>& colours);
 
     // ---- windows and paper ----
-    // A page's window: a black edge, Duotone's ring, a rim, the ground
+    // A page's window: a black edge, Duotone's ring, a rim, the ground (UiGround::seeThrough: only the ground lets the page show)
     void window(const QRect& r, const UiGround& ground, QRgb rim = UiColours::Rim);
     // The same without the ring, for a panel inside a window
     void panel(const QRect& r, const UiGround& ground, QRgb rim = UiColours::Rim);
@@ -71,9 +73,12 @@ public:
     void band(const QRect& r);                                  // the grey band a sheet's heading stands on
     // Labels on the dark grid, values on paper, in one frame; `column` = where the values begin (0: only paper)
     void table(const QRect& r, int column, UiCuts cuts = {});
-    // The game's white box, its words at the left (none: only the box)
-    void message(const QRect& r, const QString& words = QString());
+    // The game's white box, its words at the left (none: only the box); a line for words that aren't ours (UiRun::theirs)
+    void message(const QRect& r, const QString& words = QString(), BoxKind kind = BoxKind::Plain) { message(r, UiLine{{words, UiInks::Soft}}, kind); }
+    void message(const QRect& r, const UiLine& words, BoxKind kind = BoxKind::Plain);
     void card(const QRect& r, int strip, UiState state);        // slanted, in two tones: the lower one `strip` high. Locked: an empty place
+    // The same with a tab on top, `tab` wide, the stripes at its end; picked: in the colours of the player the stripes name
+    void tabCard(const QRect& r, int tab, int strip, UiState state, Stripes stripes = Stripes::Both);
     void titleBar(const QRect& r);                              // the black bar over a page, its title and tabs on it
     void promptBar(const QRect& r);                             // ... and under it, for the prompts, close and back
     void well(const QRect& r);                                  // a sunk frame for what is read: the options' help
@@ -93,6 +98,8 @@ public:
     // cut: its corners', the game's pixels (9 on Close, 43 wide); sign: "sign.close", "sign.back", ...
     void octagon(const QRect& r, int cut, UiState state, const char* sign = nullptr);
     void scrollBar(const QRect& r, int first, int seen, int all);                                      // no handle while all is seen
+    // ... its handle as long as the part that is seen; a page's text or a list of our own
+    void scrollBar(const QRect& r, int first, int seen, int all, const UiColours::Scroll& tone);
     void bar(const QRect& r, int now, int most, const UiColours::Bar& tone);                           // HP (UiColours::Hp), EXP, EVs
 
     // Where a stack of `count` answers stands, the last at the bottom right corner `end`: YES over NO
@@ -100,7 +107,9 @@ public:
 
 private:
     UiType letters() const { return {UiType::Body.face, dot}; }   // a control's: as large as its own pixels
+    QRect lineIn(const QRect& r, int lower = 0) const;
     void words(const QRect& r, int from, const QString& words, UiInk ink, Align align, const QImage& icon, qreal iconOpacity);
+    void known(const QString& words, UiType type) const;          // says so when the font lacks a sign of ours
     void whole(const QRect& r, const char* what) const;           // says so when `r` isn't
     void fill(const QRegion& region, const QRect& r, const UiGround& ground);
     QPainter& p;
