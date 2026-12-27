@@ -123,6 +123,7 @@ public:
     // Pokemon panel's, the cursor, A / B); never takes all (asked while hidden: it forgets the
     // last battle's choices)
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
+    melonDS::u32 keepsButtons() const override;
     bool hidesControls(const AppView& v) const override;
     bool animating() override;
     void saveHits() override;
@@ -152,6 +153,7 @@ public:
 
 private:
     bool keyBattle(int digit);               // numberKey(): a number key in battle
+    bool walksAffixes() const { return host.game().inBattle && !affixInfo.empty() && !state.subMenu && !overlayVisible; }
     void padAffixWalk(melonDS::u32& mask);   // buttons(): L walks the affix pop-ups
     void padTapA(melonDS::u32& mask);        // buttons(): a tap's A press for the game
     void battleButtons(melonDS::u32 pressed, melonDS::u32& mask);   // buttons()'s last piece: the battle's buttons

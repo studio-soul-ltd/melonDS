@@ -52,6 +52,7 @@ set(SOURCES_QT_SDL
     LevelUpCard.cpp
     StoryPages.cpp
     RoundMenu.cpp
+    RoundMenuPaint.cpp
     DirectMailbox.cpp
     BattleRead.cpp
     BattlePanel.cpp
@@ -73,6 +74,9 @@ set(SOURCES_QT_SDL
     UiPage.cpp
     UiPrompts.cpp
     UiKeySheet.cpp
+    MenuXMenuLook.cpp
+    DeviceFacts.cpp
+    SaveAge.cpp
     TextAudit.cpp
     UiLook.cpp
     CoopPage.cpp
@@ -88,6 +92,7 @@ set(SOURCES_QT_SDL
     MenuOptions.cpp
     MenuTownMap.cpp
     MenuCredits.cpp
+    MenuCreditsPaint.cpp
     MenuBeaten.cpp
     MenuTierDeck.cpp
     BiancaLesson.cpp
@@ -115,8 +120,11 @@ set(SOURCES_QT_SDL
     MenuGadgets.cpp
     MenuCGear.cpp
     MenuPalPad.cpp
+    MenuPalPadPaint.cpp
     MenuXtransceiver.cpp
+    MenuXtransceiverPaint.cpp
     MenuMedals.cpp
+    MenuMedalsPaint.cpp
     MenuPC.cpp
     MenuPCInput.cpp
     MenuPCPaint.cpp
@@ -179,6 +187,7 @@ set(SOURCES_QT_SDL
     ReportPrivacy.cpp
     ReportSender.cpp
     ReportPage.cpp
+    ReportPagePaint.cpp
     RunLock.cpp
     Watchdog.cpp
     IronControl.cpp
@@ -208,6 +217,7 @@ set(SOURCES_QT_SDL
     sseq/SYMBSection.cpp
     sseq/Track.cpp
     TouchControls.cpp
+    TouchControlsPaint.cpp
     Window.cpp
     EmuInstance.cpp
     EmuInstanceAudio.cpp
@@ -262,6 +272,17 @@ set(SOURCES_QT_SDL
 
     LANDialog.cpp
     NetplayDialog.cpp
+    MenuBagPaint.cpp
+    MenuShopPaint.cpp
+    MenuOptionsPaint.cpp
+    MenuTownMapPaint.cpp
+    MenuRouteDexPaint.cpp
+
+    NewGameSetupPaint.cpp
+    CharacterPickerPaint.cpp
+    SaveSelectPaint.cpp
+    FirstStartPaint.cpp
+    LoadingScreenPaint.cpp
 )
 
 # Duotone player build (make release, docs/RELEASE.md): -DIRON_RELEASE=ON leaves the developer
@@ -542,7 +563,19 @@ if (NOT IRON_ENGINE_FOUND)
     message(FATAL_ERROR "Duotone: the engine library isn't at '${IRON_ENGINE_LIB}': build it (cargo build --release -p duo-engine-capi in Duotone's engine/) and give -DIRON_ENGINE_DIR=<Duotone>/engine")
 endif()
 target_include_directories(melonDS PRIVATE "${IRON_ENGINE_DIR}/capi/include")
-target_link_libraries(melonDS PRIVATE "${IRON_ENGINE_LIB}")
+# The library and, on Windows, what Rust's standard library calls in the system (rustc --print
+# native-static-libs), after it on the link line (MinGW's ld only takes what's already asked for).
+set(DUOTONE_ENGINE_LIBS "${IRON_ENGINE_LIB}")
+if (WIN32)
+    list(APPEND DUOTONE_ENGINE_LIBS ws2_32 userenv ntdll bcrypt advapi32 kernel32 dbghelp synchronization iphlpapi)
+endif()
+# The app takes them by name, here, before its other libraries: through a target CMake puts them after
+# melonDS's own ws2_32, and the exe then starts but its Rust code's first call into Windows' sockets
+# (a co-op game shared on the Wi-Fi) jumps to an address nobody filled in (2026-12-27).
+target_link_libraries(melonDS PRIVATE ${DUOTONE_ENGINE_LIBS})
+# Everything else that links the engine library (the look's unit tests) links this target
+add_library(duotone-engine INTERFACE)
+target_link_libraries(duotone-engine INTERFACE ${DUOTONE_ENGINE_LIBS})
 if (NOT IRON_RELEASE)   # (a player build reads <data folder>/engine-data: no path of this Mac in it)
     target_compile_definitions(melonDS PRIVATE
         IRON_ENGINE_DATA_DEFAULT="${IRON_ENGINE_DIR}/../third_party/battler/battle-data/data")
@@ -591,24 +624,28 @@ if (NOT ANDROID)
     # the game's screen parts as QImages (tests/RomArtTests.cpp: RomArt.cpp and the engine library)
     add_executable(duotone-romart-tests EXCLUDE_FROM_ALL tests/RomArtTests.cpp RomArt.cpp)
     target_include_directories(duotone-romart-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
-    target_link_libraries(duotone-romart-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    target_link_libraries(duotone-romart-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the pixel grid and the switch (tests/PixelCanvasTests.cpp)
     add_executable(duotone-pixelcanvas-tests EXCLUDE_FROM_ALL tests/PixelCanvasTests.cpp PixelCanvas.cpp TextAudit.cpp UiLook.cpp RomArt.cpp MenuPictures.cpp)
     target_include_directories(duotone-pixelcanvas-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
-    target_link_libraries(duotone-pixelcanvas-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    target_link_libraries(duotone-pixelcanvas-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... what screens draw with (tests/UiPainterTests.cpp)
     add_executable(duotone-uipainter-tests EXCLUDE_FROM_ALL tests/UiPainterTests.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp)
     target_include_directories(duotone-uipainter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
-    target_link_libraries(duotone-uipainter-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    target_link_libraries(duotone-uipainter-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     target_compile_definitions(duotone-uipainter-tests PRIVATE DUO_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     # ... what to press (tests/UiPromptsTests.cpp)
     add_executable(duotone-uiprompts-tests EXCLUDE_FROM_ALL tests/UiPromptsTests.cpp UiPrompts.cpp UiPainter.cpp UiText.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp)
     target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
-    target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the keyboard that slides up (tests/UiKeySheetTests.cpp)
     add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uikeysheet-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
-    target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... the X menu's page (tests/MenuXMenuLookTests.cpp)
+    add_executable(duotone-xmenulook-tests EXCLUDE_FROM_ALL tests/MenuXMenuLookTests.cpp MenuXMenuLook.cpp SaveAge.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp OverlayClock.cpp)
+    target_include_directories(duotone-xmenulook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-xmenulook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)
@@ -626,6 +663,10 @@ if (NOT ANDROID)
     # alone; Duotone: make emulator-messagetaps-test)
     add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
     target_include_directories(duotone-messagetaps-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # a button held on past the screen its press was for (tests/ButtonHoldTests.cpp: ButtonHold.h
+    # alone; Duotone: make emulator-buttonhold-test)
+    add_executable(duotone-buttonhold-tests EXCLUDE_FROM_ALL tests/ButtonHoldTests.cpp)
+    target_include_directories(duotone-buttonhold-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
     # the menus' kept pictures (tests/MenuPicturesTests.cpp: MenuPictures.cpp alone, QtGui;
     # Duotone: make emulator-pictures-test)
     add_executable(duotone-pictures-tests EXCLUDE_FROM_ALL tests/MenuPicturesTests.cpp MenuPictures.cpp)
@@ -719,12 +760,6 @@ if (NOT ANDROID)
     endforeach()
     target_compile_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread -g)
     target_link_options(duotone-config-tests-tsan PRIVATE -fsanitize=thread)
-endif()
-
-# Windows: what Rust's standard library calls in the system (rustc --print native-static-libs),
-# after the Rust library on the link line (MinGW's ld only takes what's already asked for)
-if (WIN32)   # (the engine library is always linked)
-    target_link_libraries(melonDS PRIVATE ws2_32 userenv ntdll bcrypt advapi32 kernel32 dbghelp synchronization iphlpapi)
 endif()
 
 if (WIN32)

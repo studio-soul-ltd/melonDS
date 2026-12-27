@@ -22,6 +22,14 @@ int StatOf(const QString& key)
     return at == StatKeys.end() ? -1 : int(at - StatKeys.begin());
 }
 
+// The affix's plain text: the tables' own, but what the engine says in its place when it does nothing
+// on this Pokemon now (`text`: a Prodigy at its last form)
+QString PlainText(const QJsonObject& engine, const QString& tables)
+{
+    const QString now = engine["text"].toString();
+    return now.isEmpty() ? tables : now;
+}
+
 QString Capital(QString words)
 {
     if (!words.isEmpty()) words[0] = words[0].toUpper();
@@ -46,7 +54,7 @@ std::vector<Line> Read(const QByteArray& strengths, const Lookup& words, const Q
         {
             line.prefix = w->prefix;
             line.weight = w->weight;
-            line.plain = {typed(w->name), typed(w->text), {}, false};
+            line.plain = {typed(w->name), typed(PlainText(o, w->text)), {}, false};
         }
         else line.plain = {QString("Affix %1").arg(line.id), {}, {}, false};
         line.grade = o["grade"].toInt();
@@ -77,6 +85,7 @@ std::vector<Line> ReadView(const QJsonArray& names, const QJsonArray& numbers, c
         if (numbers.size() == names.size())
         {
             const QJsonObject n = numbers[i].toObject();
+            line.plain.text = PlainText(n, line.plain.text);
             line.numbered = {n["name"].toString(), n["detail"].toString(), n["split"].toString(), true};
         }
         lines.push_back(line);
