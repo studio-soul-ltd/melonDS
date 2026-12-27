@@ -309,7 +309,9 @@ void AffixScreens::keepPlaces(const QRectF& window)
     inkRects.clear();
     affixCardsInk.clear();
     std::vector<QRectF> affixes;
-    for (int i = 0; !at(QString("affix.%1").arg(i)).isEmpty(); i++) affixes.push_back(at(QString("affix.%1").arg(i)));
+    // (on a phone the first ones may have scrolled away: each keeps its number)
+    for (size_t i = 0; i < summary.mon.prefixes.size() + summary.mon.suffixes.size(); i++) affixes.push_back(at(QString("affix.%1").arg(i)));
+    while (!affixes.empty() && affixes.back().isEmpty()) affixes.pop_back();
     asked.setPlaces(std::move(affixes));
 }
 

@@ -438,6 +438,7 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     e["writes"] = writes;
     e["write_fails"] = writeFails;
     e["note"] = noteNow();
+    e["lifted"] = touch.on && touch.kind == 1 && touch.dragging ? touch.index : -1;
     e["scroll"] = scroll.json();   // (a phone's page in the new look)
     e["scroll_view"] = rect(scrollView);
     e["more"] = scrollSign.state();
