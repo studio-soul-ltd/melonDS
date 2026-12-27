@@ -70,6 +70,7 @@
 #include "SettingsPage.h"
 #include "KeyBindingsPage.h"
 #include "UiKeySheet.h"
+#include "AccountPage.h"
 #include "CoopPage.h"
 #include "GameFacts.h"
 #include "AppScreen.h"
@@ -480,6 +481,14 @@ public:
     // control port opening: play {file} / skip / pick {who} / stop (OpeningScreen::act)
     QString openingAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return opening.act(a); }
     QJsonObject menuState() { std::lock_guard<ShellMutex> lock(mutex); return menus.state(); }
+    // the player's account, for the first window alone (main.cpp; GUI thread, before the game runs)
+    void useAccount(std::unique_ptr<Account> account, std::function<void()> openAddresses)
+    {
+        std::lock_guard<ShellMutex> lock(mutex);
+        accountPage.use(std::move(account), std::move(openAddresses));
+    }
+    // tests (control port account): AccountPage::act
+    QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
     QString runCardAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return runCard.act(a); }
     // tests (control port rift_day, developer builds): the day the Rifts take for today (RiftLink::setTestDay)
@@ -536,6 +545,7 @@ private:
     bool coopAutoJoined = false;         // IRON_COOP_JOIN: joined once at start (make coop-play)
     // the co-op page (feature menu -> Co-op; CoopPage.h): host, games nearby, join by address, rooms
     CoopPage coopPage{*this, coop};   // (an App screen in the list: AppShell::screens)
+    AccountPage accountPage{*this};   // ACCOUNT SYNC (AccountPage.h; an App screen in the list)
     void coopConfig(std::string& address, std::string& name);
     std::string coopFile;
     QString coopLine;
@@ -747,6 +757,7 @@ private:
         &tests,               // 17 Test battles' list
         &vsPrompt,            // 12 the VS prompt: in front of 16 and 17 (D8 b); the co-op page hides it
         &coopPage,            // 18 the co-op page
+        &accountPage,         // 18a the account pages
         &championFront,       // 19 Bianca's demo: the ribbon and her card (draw only)
         &titleScreen,         // 20 the title (a cover)
         &trainingScreen,      // 21 stat training (a cover)

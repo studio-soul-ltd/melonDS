@@ -367,7 +367,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // battle started / left the map: close the menus (the round button stays in battle, with
     // only Debug report: closed as the battle starts or ends)
     if (s.inBattle != facts.inBattle || (!onMap && !s.inBattle)) roundMenu.close();
-    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); tests.close(); }
+    if (!onMap) { settingsPage.close(); keyBindings.close(); coopPage.close(); accountPage.close(); tests.close(); }
     if (battle.hintExpired()) stateVersion++;   // the >> hint
     battle.store(s);
     msgTaps.frame();
@@ -1151,6 +1151,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
     o["coop_page"] = coopPage.state();   // (CoopPage.h; tools/debug/coop_gear_look.py)
+    o["account"] = accountPage.state();   // (AccountPage.h: never what is typed on its age page)
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     o["key_sheet"] = keys.state();   // (UiKeySheet.h)
     o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)

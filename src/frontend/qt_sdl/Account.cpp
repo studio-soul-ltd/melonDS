@@ -46,6 +46,9 @@ void Account::here(std::function<void()> action) { QMetaObject::invokeMethod(thi
 void Account::show(View next)
 {
     next.connectAgain = unreadable && next.phase == Phase::NotConnected;
+    next.questionsDone = marks->questionsDone();
+    next.thanksGiven = marks->thanksGiven();
+    next.shown = now.shown + 1;
     {
         std::lock_guard<std::mutex> lock(mutex);
         now = std::move(next);
@@ -251,6 +254,22 @@ void Account::leave()
         if (a.kind == AccountService::Kind::Ok) forget(Ended::Deleted);
         else if (a.kind == AccountService::Kind::SignedOut) forget(Ended::SignedOut);
         else failed();
+    });
+}
+
+void Account::setQuestionsDone()
+{
+    here([this] {
+        marks->setQuestionsDone(true);
+        show(now);
+    });
+}
+
+void Account::setThanksGiven()
+{
+    here([this] {
+        marks->setThanksGiven(true);
+        show(now);
     });
 }
 

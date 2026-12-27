@@ -1826,6 +1826,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         else if (cmd == "panel_drag") { inst->appShell.drag(c["x"].toInt(), c["y"].toInt()); req->reply.set_value(answer({})); }   // tests: the finger moved
         else if (cmd == "panel_release") { inst->appShell.release(c["x"].toInt(-1), c["y"].toInt(-1)); req->reply.set_value(answer({})); }   // tests: lifted
         else if (cmd == "menu") { inst->appShell.toggleMenu(); req->reply.set_value(answer({})); }
+        else if (cmd == "account")   // tests: the account pages (AccountPage::act): {"open": bool} | {"tap": name}; how they are: state's "account"
+        {
+            const QString err = inst->appShell.accountAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "run_card")   // a dungeon run's card (RunCard.h): {"act": "open" | "close" | "preview"}
         {
             const QString err = inst->appShell.runCardAct(c);

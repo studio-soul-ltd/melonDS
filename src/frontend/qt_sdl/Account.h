@@ -66,6 +66,8 @@ public:
         bool changing = false;                 // Connected: a switch is on its way; no other may be touched
         bool changeFailed = false;             // Connected: the last one isn't as it was asked for
         bool kept = true;                      // Connected: false = no key store took the session, it ends with the app
+        bool questionsDone = false, thanksGiven = false;   // the two marks (AccountMarks.h)
+        int shown = 0;                         // one more with each change of the view: an action that was asked for is under way
     };
 
     struct Parts
@@ -93,6 +95,8 @@ public:
     void change(Switch s, bool on);     // Connected
     void disconnectAccount();           // Connected: delete everything. Did it? NotConnected with ended = Deleted
     void retry();                       // Failed: what failed, again
+    void setQuestionsDone();            // the two marks. Both go when the connection is forgotten
+    void setThanksGiven();
 
 private:
     enum class Doing { Visiting, SigningIn, Leaving };

@@ -67,6 +67,7 @@
 #include "IronEngine.h"
 #include "UiLook.h"
 #include <QFileInfo>
+#include <QDesktopServices>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #ifdef __ANDROID__
@@ -93,6 +94,21 @@ QString* systemThemeName;
 
 
 QString emuDirectory;
+
+// A page in the player's browser
+static void OpenInBrowser(const QUrl& url)
+{
+#ifndef IRON_RELEASE
+    // (tests: no browser opens; the address goes into this file, a line each)
+    if (qEnvironmentVariableIsSet("IRON_ACCOUNT_BROWSER"))
+    {
+        QFile f(qEnvironmentVariable("IRON_ACCOUNT_BROWSER"));
+        if (f.open(QIODevice::Append)) f.write(url.toEncoded() + "\n");
+        return;
+    }
+#endif
+    QDesktopServices::openUrl(url);
+}
 
 const int kMaxEmuInstances = 16;
 EmuInstance* emuInstances[kMaxEmuInstances];
@@ -705,6 +721,21 @@ int main(int argc, char** argv)
 #ifdef __ANDROID__
         win->showFullScreen();   // hides Android's status and navigation bars
 #endif
+        // the player's account, where this build has the service's addresses (AccountAddress.h). Its page asks for it
+        // first, so until then nothing is read and nothing is sent
+        if (const auto address = AccountAddress::Find(emuDirectory))
+        {
+            QString entry = "Duotone account";
+#ifndef IRON_RELEASE
+            // (a developer's service has an entry of its own in the key store: the player's own session stays, and never goes there)
+            if (qEnvironmentVariableIsSet("IRON_ACCOUNT_SERVICE")) entry += " " + qEnvironmentVariable("IRON_ACCOUNT_SERVICE");
+#endif
+            Account::Parts parts{*address, AccountKeys::System(entry), AccountMarks::InSettings(), OpenInBrowser};
+            win->getEmuInstance()->appShell.useAccount(std::make_unique<Account>(std::move(parts)), [address = *address] {
+                OpenInBrowser(address.terms);
+                OpenInBrowser(address.privacy);
+            });
+        }
         // the "Something went wrong" screen, one page at a time (ReportOffers): a game's crash or
         // freeze while it runs (IronDebug::Watch) comes over the game, the emulator paused until the
         // last page closes
