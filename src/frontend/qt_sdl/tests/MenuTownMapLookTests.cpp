@@ -147,7 +147,7 @@ Drawn paint(const TownMapView& v, QSize size = {1920, 1080}, bool rosa = false, 
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
     UiPage page(p, QRectF(QPointF(), size), art(), rosa, d.targets, true);
-    d.map = page.toWindow(TownMapLook::MapAt);
+    d.map = page.toWindow(TownMapLook::Places(page.high()).map);
     TownMapLook::Paint(page, art(), v, prompts(phone ? std::vector<UiPrompt>{} : std::vector<UiPrompt>{{{A}, v.flying ? "FLY HERE" : "WILD POKÉMON"}, {{L, R}, "ZOOM"}, {{Y}, "BACK TO YOU"}, {{B}, v.flying ? "CANCEL" : "BACK"}}));
     return d;
 }
@@ -167,6 +167,41 @@ void taps()
             check(at.rect(flying ? "townmap.wild" : "townmap.fly").isEmpty(), where + "only the button it has is felt");
             check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
             check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
+        }
+}
+
+// On every phone: all of the map, felt where it is drawn, and every word readable
+void onPhones()
+{
+    TownMapView nothing;
+    nothing.said = "Reading the map…";
+    const std::map<std::string, TownMapView> pages = {{"near", view(Route19, true)}, {"town", view(Aspertia, false)}, {"dungeon", view(Woods, true)}, {"fly", view(Virbank, false, true)}, {"full", fullest()}, {"no-wild", view(Ranch, true)}, {"nothing", nothing}};
+    for (const Phone& phone : phones())
+        for (const auto& one : pages)
+        {
+            const std::string where = std::string(phone.name) + ", " + one.first + ": ";
+            const TownMapView& v = one.second;
+            QRectF map;
+            bool lies = false;
+            const auto draw = [&](QPainter&, UiPage& page) {
+                const TownMapLook::Places at(page.high());
+                map = page.toWindow(at.map);
+                const int pixel = at.map.width() / v.map.shown.width();
+                lies = v.map.shown.size() * pixel == at.map.size() && at.window.contains(at.map) && at.window.contains(at.lens) && !at.map.intersects(at.lens);
+                TownMapLook::Paint(page, art(), v, prompts({}));
+            };
+            const OnPhone d = onPhone(phone, false, false, draw);
+            onThePhone(phone, d, where);
+            readable(phone, draw, where);
+            check(lies, where + "all that is to be seen of the map has whole pixels, beside the lens");
+            for (const char* name : {"townmap.map", v.flying ? "townmap.fly" : "townmap.wild", "townmap.zoom", "townmap.close", "townmap.back"})
+            {
+                const QRectF r = d.targets.rect(name);
+                check(!r.isEmpty() && phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(r) && d.targets.at(r.center()) == name, where + name);
+            }
+            check(map.bottom() < d.targets.rect("townmap.back").top(), where + "the map is clear of the foot");
+            if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty() && (&phone == &phones()[0] || &phone == &phones()[4]))
+                check(d.picture.save(dir + "/townmap-phone-" + QString::fromStdString(one.first) + (&phone == &phones()[0] ? ".png" : "-low.png")), where + "saved");
         }
 }
 
@@ -301,6 +336,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
     kept();
     facts();
     moves();

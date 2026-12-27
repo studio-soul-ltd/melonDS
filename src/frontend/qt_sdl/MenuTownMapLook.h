@@ -39,7 +39,15 @@ struct TownMapView
 namespace TownMapLook
 {
 constexpr int Kinds = 6;
-constexpr QRect MapAt(78, 156, 1024, 672);
+// On 1080 rows as approved. On a phone's low page (UiPage::high) all of the map still shows, a pixel of it 3 of ours, and
+// the legend stands beside it; the lens is as high as there is room
+struct Places
+{
+    explicit Places(int high);
+    bool low;
+    int up, down;                         // the head stands so much higher, what is at the foot too
+    QRect window, map, lens;
+};
 void Paint(UiPage& page, const RomArt& art, const TownMapView& v, const UiPrompts& tips);
 }
 
