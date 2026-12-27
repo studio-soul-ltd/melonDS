@@ -6,7 +6,7 @@
 // data reader's record edits: GameData.h, duo_record_set_evs).
 //
 // The map goes on under it, and the game decrypts a record where it lies to read a value of it (the
-// follower's code reads the lead's on every frame): about one frame in 16 shows it half open. So the
+// follower's code reads the lead's on every frame): now and then a frame shows it half open. So the
 // party is read and written only on a frame that shows the one in play whole (InPlay, wholeParty).
 
 #include <array>
