@@ -11,7 +11,7 @@
               it (the grid is as much bigger than the design)
       soft    anything between (Playwright's choice, 2026-12-27: nothing is cut off and the window is full):
               drawn at the next whole number, made smaller once, smoothly. A phone with 1080 rows, whose
-              clear area has some 1045 (s = 0.97), is one of those
+              clear area has 980 to 1045 (s = 0.90 to 0.97), is one of those
 
     A phone's glass is small, and most are wider than 16:9: a page that can be laid out on fewer rows says how few
     (`low`), and there the grid's 1920 fill the width, or as much of it as leaves those rows. All on it is larger

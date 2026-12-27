@@ -9,8 +9,8 @@
 
         void opened() override { more.opened(); }
         ...
-        const UiScroll::Length length{page.high() < 1080 ? 1290.0 : 860.0, view.height(), at};
-        const QRect words = more.beside(page, view, length);          // what the content may use
+        const UiScroll::Length length{1290, qreal(view.height()), at};
+        const QRect words = UiScroll::beside(page, view, length);          // what the content may use
         page.piece(...);
         more.paint(page, view, length, host.shell()->clock().nowMs(), keep);
 
@@ -53,7 +53,7 @@ public:
     QJsonObject state() const;        // for a test: as it was last painted for the window
 
 private:
-    static constexpr int ArrowDot = 6, ArrowSide = 8 * ArrowDot, ArrowRoom = 60;   // (now: 4 a pixel of the game's)
+    static constexpr int ArrowDot = 6, ArrowSide = 8 * ArrowDot, ArrowRoom = 60;
     bool known = false, scrolled = false;
     Length first;                     // as the page came up
     bool drawn = false, bobs = false;
