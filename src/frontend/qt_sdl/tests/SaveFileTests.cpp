@@ -70,6 +70,15 @@ void put(const QString& path, const QByteArray& b)
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly) || f.write(b) != b.size()) printf("  the test couldn't write %s\n", qPrintable(path));
 }
+// A save whose player has played this long
+QByteArray played(int hours, int minutes)
+{
+    QByteArray save(Size, 0);
+    save[0x19404] = 'A';
+    save[0x19424] = char(hours);
+    save[0x19426] = char(minutes);
+    return save;
+}
 int rescues() { return int(QDir(SaveManager::RescueFolder()).entryList({"*.rescue"}, QDir::Files).size()); }
 QStringList keptAside() { return QDir(SaveManager::RescueFolder()).entryList({"*.kept-*"}, QDir::Files); }
 void clearRescues()
@@ -166,7 +175,7 @@ void inPlace(const QString& sav)
         put(sav, QByteArray(Size, 'x'));
         check(finishOnce(sav).left != Left::Completed && bytesOf(sav) == QByteArray(Size, 'x') && rescues() == 0, "another's save isn't touched");
         check(keptAside().size() == 2 && bytesOf(SaveManager::RescueFolder() + "/place.sav.kept-1.sav") == after, "... and the rescue's is kept, to import");
-        check(SaveFile::TakeAside() == "place.sav.kept-1.sav" && SaveFile::TakeAside().isEmpty(), "... and said, once");
+        check(SaveFile::TakeAside().name == "place.sav.kept-1.sav" && SaveFile::TakeAside().name.isEmpty(), "... and said, once");
         clearRescues();
 
         // no room for a rescue: the file isn't touched
@@ -204,15 +213,24 @@ void news()
     check(!n.frame(2, Trouble::Fine, 1002), "another save: nothing about the one before");
     check(n.frame(3, Trouble::NoRoom, 1003).has_value() && n.frame(4, Trouble::NoRoom, 1004).has_value(), "another save that waits is said at once");
 
-    n.aside("");
+    n.aside({});
     check(!n.asideNote(true, 2000), "nothing put aside");
-    n.aside("game.sav.kept-1.sav");
+    n.aside({"game.sav.kept-1.sav", played(12, 31), played(12, 31)});
     check(!n.asideNote(false, 2000), "a save put aside: not said where nobody sees it");
     n.frame(4, Trouble::NoRoom, 2001);
     check(!n.asideNote(true, 2002), "... nor over another note");
     const auto kept = n.asideNote(true, 2001 + SaveNews::Apart);
-    check(kept && kept->line.contains("game.sav.kept-1.sav") && kept->line.contains("import"), "... then with its name");
+    check(kept && kept->line.contains("game.sav.kept-1.sav") && kept->line.contains("import") && !kept->line.contains("is older"), "... then with its name");
     check(!n.asideNote(true, 3000), "... once");
+    n.aside({"game.sav.kept-2.sav", played(12, 31), played(13, 5)});
+    const auto old = n.asideNote(true, 3000);
+    check(old && old->line.contains("It is older than your save file: 12:31 played, not 13:05. "), "an older save put aside: said to be older");
+    n.aside({"game.sav.kept-3.sav", played(13, 5), played(12, 31)});
+    const auto newer = n.asideNote(true, 4000);
+    check(newer && !newer->line.contains("is older"), "... a newer one isn't");
+    n.aside({"game.sav.kept-4", {}, played(13, 5)});
+    const auto unread = n.asideNote(true, 5000);
+    check(unread && !unread->line.contains("is older") && !unread->line.contains("import"), "... nor one nobody can read");
 
     check(SaveNews::OnSaveScreen({}, Trouble::Fine).line.isEmpty(), "the Save screen: nothing");
     check(SaveNews::OnSaveScreen({}, Trouble::CantWrite).detail.contains("read-only"), "the Save screen: the file, with why");
@@ -331,7 +349,28 @@ void waitsOn(const QString& sav)
     check(writeOnce(sav, c, why) == Result::Safe && bytesOf(sav) == c, "another save, written");
     check(rescues() == 0 && bytesOf(SaveManager::RescueFolder() + "/" + QFileInfo(sav).fileName() + ".kept-1.sav") == b, "... the rescue before is kept aside too");
     SaveFile::RescuesFine = false;
-    SaveFile::TakeAside();
+    const SaveFile::Aside told = SaveFile::TakeAside();
+    check(told.name.endsWith(".kept-1.sav") && told.save == b && told.file == c, "... and the player hears of both saves");
+
+    // the start screen shows the save the game would go on from
+    start();
+    check(SaveFile(sav, SaveManager::RescueFolder()).waiting() == b && rescues() == 1 && bytesOf(sav) == a, "the start screen: the newer save, nothing touched");
+    put(sav, a.left(1000));
+    check(!SaveFile(sav, SaveManager::RescueFolder()).waiting(), "... not where the file has another save");
+    SaveFile::RescuesFine = false;
+
+    // the firmware's settings: kept too, but the player isn't told to import them over a game
+    start();
+    check(rescues() == 1, "a rescue");
+    {
+        QDir(SaveManager::RescueFolder()).removeRecursively();
+        put(sav, a);
+        SaveFile::FullAt = 100;
+        SaveFile::RescuesFine = true;
+        check(SaveFile(sav, SaveManager::RescueFolder(), SaveFile::Kind::Other).write(b, why) == Result::NoRoom, "settings on a full disk");
+        check(SaveFile(sav, SaveManager::RescueFolder(), SaveFile::Kind::Other).write(c, why) == Result::NoRoom, "... and others after a reset");
+        check(keptAside() == QStringList {QFileInfo(sav).fileName() + ".kept-1"} && SaveFile::TakeAside().name.isEmpty(), "... the first are kept, with nothing to import and nothing said");
+    }
 
     // the save was cut short by something else: neither save, and the rescue has the only whole ones
     start();

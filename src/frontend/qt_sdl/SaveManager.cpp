@@ -28,8 +28,8 @@ using namespace melonDS::Platform;
 
 static std::atomic<u32> LastId {0};
 
-SaveManager::SaveManager(const std::string& path)
-    : QThread(), Id(++LastId), Path(path), File(QString::fromStdString(path), RescueFolder()), Running(false), Buffer(nullptr), Length(0), FlushRequested(false),
+SaveManager::SaveManager(const std::string& path, SaveFile::Kind kind)
+    : QThread(), Id(++LastId), Path(path), FileKind(kind), File(QString::fromStdString(path), RescueFolder(), kind), Running(false), Buffer(nullptr), Length(0), FlushRequested(false),
       SecondaryBufferLock(new QMutex()), SecondaryBuffer(nullptr), SecondaryBufferLength(0),
       TimeAtLastFlushRequest(0), PreviousFlushVersion(0), FlushVersion(0), FileHoldsSecondary(false)
 {
@@ -67,7 +67,7 @@ void SaveManager::SetPath(const std::string& path, bool reload)
     // holds nothing we wrote (FlushNow writes again)
     SecondaryBufferLock->lock();
     Path = path;
-    File = SaveFile(QString::fromStdString(path), RescueFolder());
+    File = SaveFile(QString::fromStdString(path), RescueFolder(), FileKind);
     FileHoldsSecondary = false;
     SecondaryBufferLock->unlock();
 

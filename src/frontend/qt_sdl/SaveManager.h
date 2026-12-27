@@ -40,7 +40,8 @@ class SaveManager : public QThread
     void run() override;
 
 public:
-    SaveManager(const std::string& path);
+    // Duotone: `kind`: SaveFile.h
+    SaveManager(const std::string& path, SaveFile::Kind kind = SaveFile::Kind::Game);
     ~SaveManager();
 
     const std::string& GetPath() const;
@@ -87,6 +88,7 @@ private:
     bool WriteSecondary();
 
     std::string Path;
+    SaveFile::Kind FileKind;
     SaveFile File;   // Duotone: ... on the disk (SecondaryBufferLock)
 
     std::atomic_bool Running;

@@ -27,8 +27,9 @@ public:
 
     // Each frame, `now` in seconds: the note due, if any. `save` = SaveManager::Id: another save's news start over
     std::optional<Note> frame(quint32 save, Trouble t, double now);
-    // A save was put aside under this name: the player hears it on the map, when nothing else is being said
-    void aside(const QString& name) { if (!name.isEmpty()) kept = name; }
+    // A save was put aside (no name: none was): the player hears it on the map, when nothing else is being said,
+    // and whether it is older than the one in the save file (by the time played: a copied file has a new date)
+    void aside(const SaveFile::Aside& save);
     // ... `free`: the player walks about, so a note is seen
     std::optional<Note> asideNote(bool free, double now);
 
@@ -45,7 +46,7 @@ private:
     quint32 about = 0;              // the save it spoke of last
     Trouble told = Trouble::Fine;   // what the player heard last
     double toldAt = -Apart;
-    QString kept;
+    QString kept;                   // the note about the save put aside, not said yet
 };
 
 #endif

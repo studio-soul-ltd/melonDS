@@ -2,6 +2,7 @@
     Duotone: what the player hears when the save file can't be written (SaveNews.h).
 */
 #include "SaveNews.h"
+#include "SaveAge.h"
 
 #include <utility>
 
@@ -20,9 +21,17 @@ std::optional<SaveNews::Note> SaveNews::asideNote(bool free, double now)
 {
     if (kept.isEmpty() || !free || now - toldAt < Apart) return std::nullopt;
     toldAt = now;
-    const QString name = std::exchange(kept, QString());
-    return Note {"SAVE KEPT ASIDE", "An unfinished save doesn't belong to your save file any more. It is kept in the save_rescue folder: " + name
-                                        + (name.endsWith(".sav") ? ". You can import it." : ".")};
+    return Note {"SAVE KEPT ASIDE", std::exchange(kept, QString())};
+}
+
+void SaveNews::aside(const SaveFile::Aside& save)
+{
+    if (save.name.isEmpty()) return;
+    const auto words = [](int minutes) { return QString("%1:%2").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0')); };
+    const int played = SaveAge::Played(save.save), file = SaveAge::Played(save.file);
+    kept = "An unfinished save doesn't belong to your save file any more. ";
+    if (played >= 0 && played < file) kept += "It is older than your save file: " + words(played) + " played, not " + words(file) + ". ";
+    kept += "It is kept in the save_rescue folder: " + save.name + (save.name.endsWith(".sav") ? ". You can import it." : ".");
 }
 
 SaveNews::Words SaveNews::OnSaveScreen(const Words& pocket, Trouble t)

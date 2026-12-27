@@ -707,7 +707,7 @@ std::string EmuInstance::getEffectiveFirmwareSavePath()
 // OR the path to the wi-fi settings.
 void EmuInstance::initFirmwareSaveManager() noexcept
 {
-    firmwareSave = std::make_unique<SaveManager>(getEffectiveFirmwareSavePath() + instanceFileSuffix());
+    firmwareSave = std::make_unique<SaveManager>(getEffectiveFirmwareSavePath() + instanceFileSuffix(), SaveFile::Kind::Other);
 }
 
 std::string EmuInstance::getSavestateName(int slot)
@@ -2214,7 +2214,7 @@ bool EmuInstance::loadGBAROM(QStringList filepath, QString& errorstr)
     if (emuIsActive())
     {
         nds->SetGBACart(std::move(cart));
-        gbaSave = std::make_unique<SaveManager>(savname);
+        gbaSave = std::make_unique<SaveManager>(savname, SaveFile::Kind::Other);
     }
     else
     {

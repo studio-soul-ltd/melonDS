@@ -7,6 +7,7 @@
 
 #include <string>
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QIODevice>
 #include <QString>
@@ -26,6 +27,8 @@ public:
     // Whether a whole save holds a game: the player has a name, in either of its two copies. (A blank save is
     // all 0xFF; one the game has only set up, at its first boot, has a name of zeros.)
     static bool HoldsGame(QIODevice& save);
+    // How long its player has played, in minutes (from the first of its copies with a game); -1: no game in it
+    static int Played(const QByteArray& save);
     static QString Words(int minutes);   // "just now", "20 min ago", "1 hour ago", "3 days ago"; empty for -1
 
 private:

@@ -41,10 +41,11 @@ struct Rescue
 {
     QString path;
     QByteArray before, after;   // (before: empty when the old save couldn't be read)
+    SaveFile::Kind kind = SaveFile::Kind::Other;
 };
 
 QMutex g_asideLock;
-QString g_aside;
+SaveFile::Aside g_aside;
 
 // The file itself where `path` is a link: its folder and disk are the ones written to
 QString realPath(const QString& path)
@@ -171,7 +172,7 @@ bool writeRescue(const Rescue& r, const QString& file, QString& why)
 {
     QByteArray body, whole;
     QDataStream inside(&body, QIODevice::WriteOnly);
-    inside << r.path << r.before << r.after;
+    inside << r.path << r.before << r.after << r.kind;
     QDataStream out(&whole, QIODevice::WriteOnly);
     out << RescueMagic << QCryptographicHash::hash(body, QCryptographicHash::Sha256) << body;
     const Safe s = writeSafe(file, whole);
@@ -202,7 +203,7 @@ Read readRescue(const QString& file)
         return {std::nullopt, true};
     Rescue r;
     QDataStream inside(body);
-    inside >> r.path >> r.before >> r.after;
+    inside >> r.path >> r.before >> r.after >> r.kind;
     return {r, false};
 }
 
@@ -238,9 +239,9 @@ bool isBetween(const QByteArray& now, const Rescue& r)
     return true;
 }
 
-// The rescue `file` under a name nothing here writes to, and its newer save as a file the player can import.
-// False: it is still where it was
-bool putAside(const QString& file, const std::optional<Rescue>& r)
+// The rescue `file` under a name nothing here writes to; a game's newer save as a file the player can import too,
+// and the player hears of it (`holds`: the save the file has instead). False: it is still where it was
+bool putAside(const QString& file, const std::optional<Rescue>& r, SaveFile::Kind kind, const QByteArray& holds)
 {
     const QFileInfo at(file);
     const QString name = r ? QFileInfo(r->path).fileName() : at.completeBaseName();
@@ -248,24 +249,25 @@ bool putAside(const QString& file, const std::optional<Rescue>& r)
     for (int n = 1; kept.isEmpty() || QFileInfo::exists(kept) || QFileInfo::exists(kept + ".sav"); n++)
         kept = at.dir().filePath(name + KeptMark + QString::number(n));
     if (!QFile::rename(file, kept)) return false;
+    if (kind != SaveFile::Kind::Game) return true;
     if (r && writeSafe(kept + ".sav", r->after).done) kept += ".sav";
     const QMutexLocker hold(&g_asideLock);
-    g_aside = QFileInfo(kept).fileName();
+    g_aside = {QFileInfo(kept).fileName(), r ? r->after : QByteArray(), QByteArray(holds.constData(), holds.size())};
     return true;
 }
 }
 
-SaveFile::SaveFile(const QString& path, const QString& rescueFolder) : path(QFileInfo(path).absoluteFilePath())
+SaveFile::SaveFile(const QString& path, const QString& rescueFolder, Kind kind) : path(QFileInfo(path).absoluteFilePath()), kind(kind)
 {
     rescueFile = QDir(rescueFolder).filePath(QCryptographicHash::hash(this->path.toUtf8(), QCryptographicHash::Sha1).toHex() + RescueEnding);
 }
 
 SaveFile::SaveFile(const QString& rescueFile) : rescueFile(rescueFile) {}
 
-QString SaveFile::TakeAside()
+SaveFile::Aside SaveFile::TakeAside()
 {
     const QMutexLocker hold(&g_asideLock);
-    return std::exchange(g_aside, QString());
+    return std::exchange(g_aside, {});
 }
 
 // (the lock's own file stays: taken away, two Duotones could each hold a lock of that name)
@@ -315,7 +317,7 @@ SaveFile::Result SaveFile::write(const QByteArray& data, QString& why)
     const Read earlier = rescueThere ? readRescue(rescueFile) : Read();
     // a rescue this run neither wrote nor went on from: another save's only copy, perhaps
     const bool foreign = rescueThere && !own && !earlier.damaged && !(earlier.rescue && earlier.rescue->after == data);
-    if (foreign && !putAside(rescueFile, earlier.rescue))
+    if (foreign && !putAside(rescueFile, earlier.rescue, kind, data))
     {
         why += "; no rescue: an older one can't be put aside";
         return s.done ? Result::Safe : failed;
@@ -331,7 +333,7 @@ SaveFile::Result SaveFile::write(const QByteArray& data, QString& why)
     if (missing) return failed;   // (no old save to lose, and nothing a rescue could complete)
 
     // The new save goes into a rescue whatever is wrong: Duotone's folder may be on another disk
-    const Rescue r {path, before.value_or(QByteArray()), data};
+    const Rescue r {path, before.value_or(QByteArray()), data, kind};
     QString problem;
     own = !foreign && earlier.rescue && earlier.rescue->before == r.before && earlier.rescue->after == r.after;
     if (!own) own = writeRescue(r, rescueFile, problem);
@@ -382,12 +384,21 @@ SaveFile::Finished SaveFile::finish()
         dropRescue();
         return {};
     }
-    if (!isBetween(*now, r)) return end(putAside(rescueFile, r) ? Left::Aside : Left::NotNow);
+    if (!isBetween(*now, r)) return end(putAside(rescueFile, r, r.kind, *now) ? Left::Aside : Left::NotNow);
     QString why;
     const Safe s = writeSafe(path, r.after);
     if (!s.done && (!(s.noNewFile || s.replaceRefused) || !writeOver(path, r.after, why))) return end(Left::Waiting, r.after);
     dropRescue();
     return {Left::Completed, {}};
+}
+
+std::optional<QByteArray> SaveFile::waiting() const
+{
+    if (!QFileInfo::exists(rescueFile)) return std::nullopt;
+    const Read read = readRescue(rescueFile);
+    const std::optional<QByteArray> now = bytesOf(path);
+    if (!read.rescue || !now || !isBetween(*now, *read.rescue)) return std::nullopt;
+    return read.rescue->after;
 }
 
 int SaveFile::FinishAll(const QString& rescueFolder)

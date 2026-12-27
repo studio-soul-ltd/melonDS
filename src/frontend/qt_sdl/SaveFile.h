@@ -18,7 +18,7 @@
 
     A rescue may be the only whole copy of a save. So it goes only when its save is in the file, or was read in
     full and is damaged. One that belongs to neither the file nor this run's own writes is put aside: renamed
-    in Duotone's folder ("<save>.kept-1"), its newer save beside it as a file to import ("<save>.kept-1.sav").
+    in Duotone's folder ("<save>.kept-1"), a game's newer save beside it as a file to import ("<save>.kept-1.sav").
 
     Two Duotones: whoever has a rescue holds its lock (RunLock.h) as long as it is there. Another Duotone leaves
     that rescue, and the file it is for, alone.
@@ -30,6 +30,7 @@
 #define SAVEFILE_H
 
 #include <atomic>
+#include <optional>
 
 #include <QByteArray>
 #include <QString>
@@ -63,14 +64,25 @@ public:
         QByteArray newer;
     };
 
-    SaveFile(const QString& path, const QString& rescueFolder);
+    // Other: the firmware's settings, a GBA cartridge's save. Kept as safe, but nothing the player could import
+    enum class Kind { Game, Other };
+
+    SaveFile(const QString& path, const QString& rescueFolder, Kind kind = Kind::Game);
 
     // `why` = the system's words, for the log
     Result write(const QByteArray& data, QString& why);
     Finished finish();
 
-    // The name of what was put aside since the last call ("" nothing): the player is told
-    static QString TakeAside();
+    // The newer save in the rescue, where finish() would go on from it. Only looks: for the start screen
+    std::optional<QByteArray> waiting() const;
+
+    // The game's save put aside since the last call (no name: none), so that the player is told
+    struct Aside
+    {
+        QString name;
+        QByteArray save, file;   // the save put aside (empty: unreadable), and the one the save file holds
+    };
+    static Aside TakeAside();
 
     // finish() of every path with a rescue; how many files were completed
     static int FinishAll(const QString& rescueFolder);
@@ -93,6 +105,7 @@ private:
     void dropRescue();                     // its save is in the file
 
     QString path, rescueFile;
+    Kind kind = Kind::Other;
     RunLock lock;
     bool own = false;                      // this SaveFile wrote the rescue that is there
 };
