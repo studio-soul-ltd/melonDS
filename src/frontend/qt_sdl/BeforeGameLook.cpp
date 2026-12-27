@@ -110,6 +110,14 @@ void Begin(UiPainter& ui, bool pressed)
     ui.pill(Start, pressed ? "STARTING…" : "START", pressed ? UiState::Locked : UiState::Picked);
 }
 
+void Edged(UiPainter& ui, const QRect& r, const QString& words, UiInk ink, UiType type, UiPainter::Align align, WordEdge edge)
+{
+    for (int dy = -edge.wide; dy <= edge.below; dy += edge.wide)
+        for (int dx = -edge.wide; dx <= edge.wide; dx += edge.wide)
+            if (dx || dy) ui.text(r.translated(dx, dy), words, UiInk{edge.colour, 0}, type, align);
+    ui.text(r, words, ink, type, align);
+}
+
 void PillLine(UiPainter& ui, const QRect& r)
 {
     for (const QPoint& by : Beside)

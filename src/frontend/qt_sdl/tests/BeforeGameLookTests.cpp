@@ -1,5 +1,5 @@
 /*
-    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h, TitleLook.h, FirstStartLook.h; Duotone
+    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h, TitleLook.h, FirstStartLook.h, OpeningLook.h; Duotone
     docs/UI_LOOK_BUILD.md), alone, without a game behind them:
       - everything that can be picked has its place to tap, inside the window at every size, none too near
         another for a finger; a rule only where it can be switched;
@@ -9,7 +9,9 @@
 
       - the save screen's buttons in each state, every line it can say, a long name; hidden, only its volume
         answers; the volume's steps; the pages with our own font and plates, where no ROM can be read;
-      - the first start: what can be tapped on each of its pages, every line it can say, however long, its bar.
+      - the first start: what can be tapped on each of its pages, every line it can say, however long, its bar;
+      - the opening's title cards, whole at every size; the choice: the two, YES and NO, a phone's SKIP can be
+        tapped, the name stands under the one who is chosen, between the ring and the box.
 
         cmake --build <build> --target duotone-beforegamelook-tests && [DUO_ROM=<ROM>] <build>/duotone-beforegamelook-tests
         (Duotone: make emulator-look-test)
@@ -33,6 +35,7 @@
 #include "MenuPictures.h"
 #include "LoadingLook.h"
 #include "NewGameSetupLook.h"
+#include "OpeningLook.h"
 #include "PanelStyle.h"
 #include "SaveSelectLook.h"
 #include "TitleLook.h"
@@ -601,7 +604,7 @@ void firstStart()
     };
     const FirstStartView asks = first(Page::Asks), works = first(Page::Works, "Looking");
     shows("what was wrong with the file", asks, [](FirstStartView& v) { v.error = "That file is too small to be a DS game."; });
-    shows("the folder", asks, [](FirstStartView& v) { v.folder = "/home/duo"; });
+    shows("the folder", asks, [](FirstStartView& v) { v.folder = "/mnt/duo"; });
     shows("the row that is picked", asks, [](FirstStartView& v) { v.onRetry = true; });
     shows("the step", works, [](FirstStartView& v) { v.step = "Copying"; });
     shows("a step not known yet", works, [](FirstStartView& v) { v.step.clear(); });
@@ -638,6 +641,116 @@ void firstStart()
     paint(works);
     const qreal screens = qreal(MenuPictures::ThisThread().bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
     check(screens <= PixelCanvas::MostCovered, "the first start's pieces cover " + std::to_string(screens) + " screens");
+}
+
+// ---- the opening ----
+
+// The two where the approved pictures have them: whom, their feet's middle, how high and wide their picture is
+OpeningShown::Figure stands(bool girl, const Glass& on)
+{
+    const double k = on.window().height() / 1080, x = girl ? 865 : 1416, y = girl ? 601.4 : 523, h = girl ? 360 : 334, w = girl ? 312 : 288;
+    const QPointF feet(on.window().center().x() + (x - 960) * k, y * k);   // (the picture's height is the window's)
+    return {girl ? Opening::Role::Girl : Opening::Role::Boy, QRectF(feet.x() - w * k / 2, feet.y() - h * k * 0.9, w * k, h * k)};
+}
+
+OpeningShown choice(bool girl, bool asks, const Glass& on = Full)
+{
+    OpeningShown v;
+    v.figures = {stands(false, on), stands(true, on)};
+    v.chosen = girl ? Opening::Role::Girl : Opening::Role::Boy;
+    v.name = girl ? "Rosa" : "Nate";
+    v.says = asks ? OpeningShown::Says::Ask : OpeningShown::Says::Pick;
+    return v;
+}
+
+OpeningShown flight(Opening::CardKind kind, const char* line, const char* small = "", bool phone = false)
+{
+    OpeningShown v;
+    v.cards = {{kind, 1, line, QString::fromUtf8(small)}};
+    v.logo = mockup("c-logo480.png");
+    v.skip = phone;
+    return v;
+}
+const char* const Fan = "Not affiliated with or endorsed by Nintendo, The Pokémon Company or Game Freak.";   // (flyview's cards.rs)
+
+Drawn paint(const OpeningShown& v, const Glass& on = Full, const QImage& behind = QImage())
+{
+    using namespace UiButton;
+    using Says = OpeningShown::Says;
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.setDevicePixelRatio(on.density);
+    d.picture.fill(0);
+    std::vector<UiPrompt> tips;
+    if (v.says == Says::Pick) tips = {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}};
+    else if (v.says == Says::Ask) tips = {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "BACK"}};
+    else if (!v.skip) tips = {{{Start}, "SKIP"}};
+    if (on.density > 1) tips.clear();   // (a phone has none)
+    QPainter p(&d.picture);
+    if (!behind.isNull()) p.drawImage(on.window(), behind);
+    OpeningLook::Paint(p, on.room.isEmpty() ? on.window() : on.room, art(), v, prompts(tips), d.targets, true);
+    p.end();
+    return d;
+}
+
+void opening()
+{
+    using Says = OpeningShown::Says;
+    if (!art().whole()) return;
+    for (const auto& [name, on] : Sizes)
+        for (bool girl : {false, true})
+        {
+            const std::string where = name + ", the opening's choice, " + (girl ? "Rosa" : "Nate") + ": ";
+            const Drawn picks = paint(choice(girl, false, on), on), asks = paint(choice(girl, true, on), on);
+            places(picks, on, {OpeningNames::Boy, OpeningNames::Girl}, where);
+            places(asks, on, {OpeningNames::Boy, OpeningNames::Girl, OpeningNames::Yes, OpeningNames::No}, where + "asked: ");
+            check(picks.targets.rect(OpeningNames::Yes).isEmpty() && picks.targets.rect(OpeningNames::Skip).isEmpty(), where + "nothing to answer or to skip yet");
+            // the name is under them alone, and off the box
+            OpeningShown nameless = choice(girl, false, on);
+            nameless.name = "";
+            const QRect tag = changed(picks.picture, paint(nameless, on).picture);
+            const QRectF figure = stands(girl, on).at;
+            const double k = on.density;
+            check(!tag.isEmpty() && std::abs(tag.center().x() / k - figure.center().x()) < 12 && tag.top() / k > figure.top() + figure.height() * 0.95, where + "the name stands under them");
+        }
+    const Drawn nate = paint(choice(false, true)), rosa = paint(choice(true, true));
+    OpeningShown no = choice(false, true);
+    no.yes = false;
+    const QRect answers = changed(nate.picture, paint(no).picture);
+    check(!answers.isEmpty() && QRect(1460, 580, 432, 192).contains(answers), "opening: YES or NO changes only the two");
+    check(!changed(nate.picture.copy(1460, 580, 432, 96), rosa.picture.copy(1460, 580, 432, 96)).isEmpty(), "opening: YES in their own colour");
+    check(changed(nate.picture.copy(1460, 676, 432, 96), rosa.picture.copy(1460, 676, 432, 96)).isEmpty(), "opening: ... NO isn't");
+    // once picked: no box, nothing to tap, the name goes with them
+    OpeningShown picked = choice(true, false);
+    picked.says = Says::Nothing;
+    const Drawn walks = paint(picked);
+    check(walks.targets.at(QPointF(865, 450)).isEmpty() && qAlpha(walks.picture.pixel(960, 900)) == 0, "opening: once picked there is nothing to answer");
+    check(qAlpha(walks.picture.pixel(865, 690)) == 255, "opening: ... the name is still there");
+    // the cards
+    const OpeningShown presents = flight(Opening::CardKind::Presents, "Studio Soul presents"), based = flight(Opening::CardKind::BasedOn, "Based on the work of Game Freak", Fan);
+    for (const auto& [name, on] : Sizes)
+        for (const OpeningShown* card : {&presents, &based})
+        {
+            const Drawn d = paint(*card, on);
+            check(qAlpha(d.picture.pixel(1, 1)) == 97 && qAlpha(d.picture.pixel(d.picture.width() - 2, d.picture.height() - 2)) == 97, name + ", opening: the veil goes to the window's edges");
+            // (whole: the middle's words don't come near the sides)
+            const QImage words = d.picture.copy(0, d.picture.height() / 3, 40, d.picture.height() / 3);
+            bool clear = true;
+            for (int y = 0; y < words.height(); y++)
+                for (int x = 0; x < words.width(); x++) clear = clear && qAlpha(words.pixel(x, y)) == 97;
+            check(clear, name + ", opening: the card's words fit");
+        }
+    OpeningShown faint = presents;
+    faint.cards[0].opacity = 0.5f;
+    check(std::abs(qAlpha(paint(faint).picture.pixel(4, 4)) - 48) <= 1, "opening: a card comes and goes with its veil");
+    OpeningShown words = flight(Opening::CardKind::Logo, "Duotone");
+    words.logo = QImage();
+    check(qAlpha(paint(words).picture.pixel(960, 536)) >= 97 && !changed(paint(words).picture, paint(flight(Opening::CardKind::Logo, "Another")).picture).isEmpty(), "opening: without the logo's file there are its words");
+    const OpeningShown skips = flight(Opening::CardKind::Presents, "Studio Soul presents", "", true);
+    places(paint(skips, Phone), Phone, {OpeningNames::Skip}, "opening on a phone: ");
+    MenuPictures::ClearThisThread();
+    paint(choice(false, true));
+    const qreal screens = qreal(MenuPictures::ThisThread().bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
+    check(screens <= PixelCanvas::MostCovered, "the opening's pieces cover " + std::to_string(screens) + " screens");
 }
 
 // Where no ROM can be read the pages are there all the same: our letters, our plates
@@ -699,6 +812,17 @@ void pictures(const QString& dir)
     save({titled(title(), Phone), {}}, "new-title-phone");
     save({cover(loading(true, 0)), {}}, "new-loading-rosa");
     save({cover(loading(false, 0), Phone), {}}, "new-loading-phone");
+    // (the mock-ups' own scene behind it; its light and its ring are the app's, not here)
+    const QImage scene = mockup("a2/op-scene.png"), air = mockup("a2/op-flight1.png");
+    save(paint(choice(false, false), Full, scene), "opening-nate");
+    save(paint(choice(true, false), Full, scene), "opening-rosa");
+    save(paint(choice(false, true), Full, scene), "opening-ask-nate");
+    save(paint(choice(true, true), Full, scene), "opening-ask-rosa");
+    save(paint(choice(true, true, Phone), Phone, scene), "new-opening-ask-rosa-phone");
+    save(paint(flight(Opening::CardKind::Presents, "Studio Soul presents"), Full, air), "opening-card-presents");
+    save(paint(flight(Opening::CardKind::BasedOn, "Based on the work of Game Freak", Fan), Full, air), "opening-card-based");
+    save(paint(flight(Opening::CardKind::Logo, "Duotone"), Full, air), "opening-card-logo");
+    save(paint(flight(Opening::CardKind::Presents, "Studio Soul presents", "", true), Phone, air), "opening-card-phone");
     const Glass phone275{{2340, 1080}, 2.75, QRectF(54, 17.2, 742.9, 358.3)};
     save(paint(Shown{saves(1)}), "saves-nate");
     save(paint(Shown{saves(0)}), "saves-rosa");
@@ -745,7 +869,7 @@ void pictures(const QString& dir)
         FirstStartView again = asks_, far = wrong, starting = first(Page::Works), bare = asks_, told = failed;
         again.onRetry = true;
         far.error = QString::fromUtf8(Longest);
-        far.folder = "/Users/somebody/Library/Application Support/A folder with a long name/Duotone";
+        far.folder = "/Volumes/Games/Library/Application Support/A folder with a long name/Duotone";
         starting.progress = 0;
         bare.logo = QImage();
         told.error = "Duotone couldn't write into its own folder:\n" + far.folder + " (the disk is read-only, or another program keeps the file open)";
@@ -771,6 +895,7 @@ int main(int argc, char** argv)
     saveScreen();
     loadingCover();
     titleScreen();
+    opening();
     ours();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be: " + QString::fromUtf8(QJsonDocument(art().report()["mistakes"].toArray()).toJson(QJsonDocument::Compact)).toStdString());

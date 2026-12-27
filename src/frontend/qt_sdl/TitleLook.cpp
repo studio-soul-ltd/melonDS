@@ -10,16 +10,7 @@ constexpr QRect Logo(16, 184, 960, 210), Press(248, 448, 528, 90), Start(832, 43
 constexpr QRect Remixed(800, 960, 1100, 48), Fan(800, 1008, 1100, 62);
 constexpr UiPlace LeftFoot{UiPlace::Left, UiPlace::Foot}, RightFoot{UiPlace::Right, UiPlace::Foot};
 constexpr QRgb None = 0;
-constexpr UiInk Bright = {0xFFFFFFFF, None}, Quiet = {0xFFE4E4E4, None}, Edge = {0xFF000000, None};
-
-// Words with a black edge `n` wide all round, to be read on his ice
-void Edged(UiPainter& ui, const QRect& r, const QString& words, UiInk ink, UiType type, int n)
-{
-    for (int dy = -n; dy <= n; dy += n)
-        for (int dx = -n; dx <= n; dx += n)
-            if (dx || dy) ui.text(r.translated(dx, dy), words, Edge, type, UiPainter::Right);
-    ui.text(r, words, ink, type, UiPainter::Right);
-}
+constexpr UiInk Bright = {0xFFFFFFFF, None}, Quiet = {0xFFE4E4E4, None};
 }
 
 void TitleLook::Paint(QPainter& p, const QRectF& window, const QRectF& room, const RomArt& art, const TitleView& v, const UiPrompts& start)
@@ -43,9 +34,9 @@ void TitleLook::Paint(QPainter& p, const QRectF& window, const QRectF& room, con
     page.piece(remix, PictureKey("title.remix"), [](UiPainter& ui) {
         // the Credits page's line (MenuCredits.cpp, FanLine), in two
         const QRect line(Fan.x(), Fan.y(), Fan.width(), 32);
-        Edged(ui, Remixed, "Remixed by Studio Soul Ltd.", Bright, UiType::Body, 3);
-        Edged(ui, line, "A free fan project. Not affiliated with or endorsed by", Quiet, UiType::Note, 2);
-        Edged(ui, line.translated(0, 30), QString::fromUtf8("Nintendo, Game Freak, Creatures or The Pokémon Company."), Quiet, UiType::Note, 2);
+        BeforeGame::Edged(ui, Remixed, "Remixed by Studio Soul Ltd.", Bright, UiType::Body, UiPainter::Right, {UiColours::Black, 3, 3});
+        BeforeGame::Edged(ui, line, "A free fan project. Not affiliated with or endorsed by", Quiet, UiType::Note, UiPainter::Right, {UiColours::Black, 2, 2});
+        BeforeGame::Edged(ui, line.translated(0, 30), QString::fromUtf8("Nintendo, Game Freak, Creatures or The Pokémon Company."), Quiet, UiType::Note, UiPainter::Right, {UiColours::Black, 2, 2});
     }, RightFoot);
     p.save();
     p.setOpacity(p.opacity() * v.pressed);

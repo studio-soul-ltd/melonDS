@@ -12,6 +12,7 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 
+#include "OpeningLook.h"
 #include "PanelStyle.h"
 
 namespace
@@ -61,6 +62,7 @@ void OpeningScreen::paint(QPainter& p, const AppView& v)
     }
     fit(v);
     paintPicture(p, v, shown.image, 1.0);
+    if (art) { paintLook(p, v); return; }
     paintCards(p, v);
     paintChoice(p, v);
     paintSkip(p, v);
@@ -80,6 +82,15 @@ void OpeningScreen::paintPicture(QPainter& p, const AppView& v, const QImage& im
     p.restore();
 }
 
+void OpeningScreen::loadLogo()
+{
+    if (logoTried) return;
+    logoTried = true;
+    const QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
+    for (const QString& f : PanelStyle::LogoFiles(dir))
+        if (logo.load(dir.filePath(f))) break;
+}
+
 // The title cards (the words from the library: flyview's cards), in our font, over a veil
 void OpeningScreen::paintCards(QPainter& p, const AppView& v)
 {
@@ -96,13 +107,7 @@ void OpeningScreen::paintCards(QPainter& p, const AppView& v)
         p.fillRect(QRect(0, 0, v.winW, v.winH), veil);
         if (c.kind == Opening::CardKind::Logo)
         {
-            if (!logoTried)
-            {
-                logoTried = true;
-                const QDir dir(QString::fromStdString(host.dataDir() + "/../assets/logos"));
-                for (const QString& f : PanelStyle::LogoFiles(dir))
-                    if (logo.load(dir.filePath(f))) break;
-            }
+            loadLogo();
             if (!logo.isNull())
             {
                 const qreal w = std::min(m * CardLogo, a.width() * 0.9), h = w * logo.height() / logo.width();
@@ -148,7 +153,7 @@ constexpr int Warm = 30;                   // the light's tint (the character's 
 }
 
 // The spotlight on `r` (an actor's rectangle on screen): the scene darkens away from it, with a
-// faint tint of `col` where the light falls. Two window-sized gradient fills are too dear for
+// faint tint of `col` where the light falls (no colour: none). Two window-sized gradient fills are too dear for
 // every frame of a phone's software paint, so they go into `cache` at a quarter of the size,
 // drawn again only when the window, the spot or the colour changes (`key`), and stretched
 static void paintSpotlight(QPainter& p, const QRectF& all, const QRectF& r, const QColor& col, QImage& cache, QString& key)
@@ -170,10 +175,13 @@ static void paintSpotlight(QPainter& p, const QRectF& all, const QRectF& r, cons
         dark.setColorAt(0.35, QColor(0, 0, 0, 0));
         dark.setColorAt(1.0, QColor(0, 0, 0, Spot::Dark));   // (past the radius the gradient pads with this)
         q.fillRect(all, dark);
-        QRadialGradient warm(c, reach * 0.6);
-        warm.setColorAt(0.0, QColor(col.red(), col.green(), col.blue(), Spot::Warm));
-        warm.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0));
-        q.fillRect(all, warm);
+        if (col.isValid())
+        {
+            QRadialGradient warm(c, reach * 0.6);
+            warm.setColorAt(0.0, QColor(col.red(), col.green(), col.blue(), Spot::Warm));
+            warm.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0));
+            q.fillRect(all, warm);
+        }
         key = want;
     }
     p.save();
@@ -305,4 +313,35 @@ void OpeningScreen::paintSkip(QPainter& p, const AppView& v)
     PanelStyle::GameButton(p, r, PanelStyle::Duo::Blue, h * 0.3);
     PanelStyle::OutlinedText(p, r, Qt::AlignCenter, word, PanelStyle::Duo::Text, PanelStyle::Duo::Edge);
     if (v.keeps()) skipRect = r;
+}
+
+void OpeningScreen::paintLook(QPainter& p, const AppView& v)
+{
+    using namespace UiButton;
+    using Says = OpeningShown::Says;
+    OpeningShown o;
+    o.cards = shown.cards;
+    for (const Opening::Card& c : shown.cards)
+        if (c.kind == Opening::CardKind::Logo) loadLogo();
+    o.logo = logo;
+    o.chosen = lit();
+    o.name = RoleName(o.chosen);
+    o.says = !choosing() ? Says::Nothing : asking != Opening::Role::None ? Says::Ask : Says::Pick;
+    o.yes = askYes;
+    const bool flies = shown.phase == Opening::Phase::Playing;
+    o.skip = v.phone && flies;
+    if (o.chosen != Opening::Role::None)
+        for (const Opening::Actor& a : shown.actors)
+        {
+            if (a.role != Opening::Role::Boy && a.role != Opening::Role::Girl) continue;
+            const QRectF r(paintOffset + a.rect.topLeft() * paintScale, a.rect.size() * paintScale);
+            if (r.isEmpty()) continue;   // (an actor with no picture)
+            o.figures.push_back({a.role, r});
+            if (a.role == o.chosen) paintSpotlight(p, QRectF(0, 0, v.winW, v.winH), r, QColor(), spot, spotKey);
+        }
+    std::vector<UiPrompt> tips;
+    if (o.says == Says::Pick) tips = {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}};
+    else if (o.says == Says::Ask) tips = {{{Up, Down}, "CHOOSE"}, {{A}, "OK"}, {{B}, "BACK"}};
+    else if (flies) tips = {{{Start}, "SKIP"}};
+    OpeningLook::Paint(p, v.area, *art, o, UiPrompts([this](int action) { return host.controlHint(action); }, tips), targets, v.keeps());
 }

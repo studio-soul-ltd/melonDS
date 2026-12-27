@@ -50,6 +50,10 @@ void SayLines(UiPainter& ui, const std::vector<UiLine>& lines);
 void Say(UiPainter& ui, const QStringList& lines);
 void Begin(UiPainter& ui, bool pressed);   // START, in the player's colour
 
+// Words with an edge all round, to be read on a picture; below: how far it reaches down
+struct WordEdge { QRgb colour; int wide, below; };
+void Edged(UiPainter& ui, const QRect& r, const QString& words, UiInk ink, UiType type, UiPainter::Align align, WordEdge edge);
+
 // The white line round what the controller is on, as round a toggle: drawn under the control, `Line` further out
 inline constexpr int Line = 4;
 void PillLine(UiPainter& ui, const QRect& r);

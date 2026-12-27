@@ -18,14 +18,17 @@
 #include "LoadingScreen.h"
 #include "NDS.h"
 #include "NDSCart.h"
+#include "OpeningLook.h"
 #include "Platform.h"
+#include "TouchControls.h"
+#include "UiLook.h"
 
 using namespace melonDS;
 
 namespace
 {
 // DS buttons (AppButtons: active high)
-const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnStart = 1 << 3, BtnRight = 1 << 4, BtnLeft = 1 << 5;
+const u32 BtnA = 1 << 0, BtnB = 1 << 1, BtnStart = 1 << 3, BtnRight = 1 << 4, BtnLeft = 1 << 5, BtnUp = 1 << 6, BtnDown = 1 << 7;
 const qint64 HoldWhiteMs = 4000;   // a hand-over through white waits at most this long for the game
 const float CryLate = 0.25f;       // a cry handed over later than this after its moment (a skip, a hitch) stays unheard
 
@@ -155,6 +158,7 @@ void OpeningScreen::close(bool fade)
         fadeClock.start();
     }
     cursor = asking = Opening::Role::None;
+    targets = UiTargets();
     host.redraw();
 }
 
@@ -238,6 +242,7 @@ void OpeningScreen::frame(const AppFrame& f)
         close(false);
         return;
     }
+    art = UiLook::For(UiLook::Screen::Opening, TouchControls::PhoneLayout());
     std::vector<Opening::Cue> cues;
     {
         QMutexLocker g(&link->lock);
@@ -245,6 +250,7 @@ void OpeningScreen::frame(const AppFrame& f)
         link->ask.gameClock = IronControl::IsRecording(f.instance) || gameClockAsked;
         cues.swap(link->cues);
         shown = link->answer;
+        link->ask.ring = art ? lit() : Opening::Role::None;
     }
     keepTown();
     // the timeline's music, on the app's own account (the game's fades under it). Only a frame's
@@ -293,6 +299,11 @@ bool OpeningScreen::choosing() const
     return shown.phase == Opening::Phase::Choosing && shown.pick == Opening::Role::None;
 }
 
+Opening::Role OpeningScreen::lit() const
+{
+    return shown.pick != Opening::Role::None ? shown.pick : choosing() ? cursor : Opening::Role::None;
+}
+
 bool OpeningScreen::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
     if (!covers()) return false;
@@ -301,7 +312,8 @@ bool OpeningScreen::buttons(const AppFrame&, u32&, const AppButtons& b)
     {
         if (asking != Opening::Role::None)   // "Play as Rosa?": Left / Right between Yes and No, A answers, B = No
         {
-            if (b.pressed & (BtnLeft | BtnRight)) { askYes = (b.pressed & BtnLeft) != 0; host.redraw(); }
+            const u32 yes = BtnLeft | (art ? BtnUp : 0), no = BtnRight | (art ? BtnDown : 0);   // (one over the other there)
+            if (b.pressed & (yes | no)) { askYes = (b.pressed & yes) != 0; host.redraw(); }
             if (b.pressed & BtnA) answer(askYes);
             else if (b.pressed & BtnB) answer(false);
             return true;
@@ -394,15 +406,27 @@ Opening::Role OpeningScreen::actorAt(QPoint at) const
 bool OpeningScreen::press(QPoint at)
 {
     if (!covers()) return false;
-    if (skipRect.contains(at)) skip();
+    const QString on = hit(at);
+    if (on == OpeningNames::Skip) skip();
     else if (choosing())
     {
-        const bool asked = asking != Opening::Role::None;
-        if (asked && yesRect.contains(at)) answer(true);
-        else if (asked && noRect.contains(at)) answer(false);
-        else if (const Opening::Role who = actorAt(at); who != Opening::Role::None) ask(who);   // (the other one while asked: it is asked instead)
+        if (on == OpeningNames::Yes || on == OpeningNames::No)
+        {
+            if (asking != Opening::Role::None) answer(on == OpeningNames::Yes);
+        }
+        else if (!on.isEmpty()) ask(on == OpeningNames::Girl ? Opening::Role::Girl : Opening::Role::Boy);   // (the other one while asked: it is asked instead)
     }
     return true;
+}
+
+QString OpeningScreen::hit(QPoint at) const
+{
+    if (art) return targets.at(at);
+    if (skipRect.contains(at)) return OpeningNames::Skip;
+    if (asking != Opening::Role::None && yesRect.contains(at)) return OpeningNames::Yes;
+    if (asking != Opening::Role::None && noRect.contains(at)) return OpeningNames::No;
+    const Opening::Role who = actorAt(at);
+    return who == Opening::Role::Boy ? OpeningNames::Boy : who == Opening::Role::Girl ? OpeningNames::Girl : QString();
 }
 
 // A rect for the control state (window px), or null when there is none
@@ -428,8 +452,9 @@ QJsonObject OpeningScreen::state() const
     // "Play as <name>?": who is asked about (null: not asking), the answer the highlight is on, Yes / No (window px)
     o["asking"] = asking != Opening::Role::None ? QJsonValue(Opening::Name(asking)) : QJsonValue();
     o["ask_yes"] = askYes;
-    o["yes_button"] = RectJson(yesRect);
-    o["no_button"] = RectJson(noRect);
+    auto place = [&](const char* name, const QRect& today) { return RectJson(art ? targets.rect(name).toRect() : today); };
+    o["yes_button"] = place(OpeningNames::Yes, yesRect);
+    o["no_button"] = place(OpeningNames::No, noRect);
     o["skip"] = a.skip;
     o["end"] = a.end < 0 ? QJsonValue() : QJsonValue(a.end);
     o["duration"] = a.duration;
@@ -453,7 +478,8 @@ QJsonObject OpeningScreen::state() const
     o["gl"] = a.gl;
     o["music"] = musicOn;
     o["cues"] = heard;
-    o["skip_button"] = RectJson(skipRect);
+    o["skip_button"] = place(OpeningNames::Skip, skipRect);
+    o["look"] = art ? "new" : "today";
     return o;
 }
 
