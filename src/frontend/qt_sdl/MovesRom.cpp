@@ -52,10 +52,7 @@ int MovesRom::basePp(int move) const
     return GameData::Move(move, mi) ? mi.pp : 0;
 }
 
-namespace
-{
-// a decoded record's own fields into `m` (false: an egg or nothing)
-bool Fill(const MovesRom& rom, const DuoMon& d, MovesMon& m)
+bool MovesRom::monOf(const DuoMon& d, MovesMon& m) const
 {
     if (!d.species || d.egg) return false;
     m.valid = true;
@@ -63,21 +60,21 @@ bool Fill(const MovesRom& rom, const DuoMon& d, MovesMon& m)
     m.species = d.species;
     m.form = d.form;
     m.level = d.level;
+    m.taught = d.taught;
     m.name = GameData::Name(d.nickname, 11);
     if (m.name.isEmpty()) m.name = GameData::SpeciesNamed(d.species);
     for (int k = 0; k < 4; k++)
     {
-        const int base = rom.basePp(d.moves[k]);
+        const int base = basePp(d.moves[k]);
         m.known[k] = MoveKnown{d.moves[k], d.pp[k], base * (5 + d.pp_ups[k]) / 5};
     }
     return true;
 }
-}  // namespace
 
 bool MovesRom::readMon(NDS* nds, u32 record, int slot, MovesMon& m) const
 {
     DuoMon d;
-    if (!InRAM(record) || !GameData::Record(nds, record, d, true) || !Fill(*this, d, m)) return false;
+    if (!InRAM(record) || !GameData::Record(nds, record, d, true) || !monOf(d, m)) return false;
     m.record = record;
     m.slot = slot;
     return true;
@@ -86,7 +83,7 @@ bool MovesRom::readMon(NDS* nds, u32 record, int slot, MovesMon& m) const
 bool MovesRom::readBytes(const u8* bytes, size_t len, MovesMon& m) const
 {
     DuoMon d;
-    return bytes && GameData::Decode(bytes, d, len) && Fill(*this, d, m);
+    return bytes && GameData::Decode(bytes, d, len) && monOf(d, m);
 }
 
 std::vector<int> MovesRom::newMoves(const MovesMon& m, int fromLevel) const
@@ -101,6 +98,18 @@ std::vector<int> MovesRom::newMoves(const MovesMon& m, int fromLevel) const
     return out;
 }
 
+int MovesRom::madeRoom(const MovesMon& m) const
+{
+    if (!m.taught || !m.knows(m.taught)) return 0;
+    std::vector<int> newest;
+    for (const MoveRow& r : learnable(m, 0, 256))
+        if (r.from == 0 && r.level > 0 && r.level <= m.level && newest.size() < 4 && std::find(newest.begin(), newest.end(), r.move) == newest.end())
+            newest.push_back(r.move);
+    if (newest.size() < 4) return 0;   // (a free slot took it)
+    newest.erase(std::remove_if(newest.begin(), newest.end(), [&](int move) { return m.knows(move); }), newest.end());
+    return newest.size() == 1 ? newest.front() : 0;
+}
+
 std::vector<MoveRow> MovesRom::learnable(const MovesMon& m, int pick, int max) const
 {
     std::vector<MoveRow> rows;
@@ -108,14 +117,15 @@ std::vector<MoveRow> MovesRom::learnable(const MovesMon& m, int pick, int max) c
     const int n = duo_learnable(personal, personalLen, learnsets, learnsetsLen, evolutions, evolutionsLen, u16(m.species), u8(m.form),
                                 u8(m.level), out.data(), out.size());
     for (int i = 0; i < std::min<int>(n, int(out.size())); i++) rows.push_back(MoveRow{out[i].mv, out[i].level, out[i].from});
-    // the move asked for (the Pocket Dimension's "!") first
-    if (pick)
-    {
-        auto it = std::find_if(rows.begin(), rows.end(), [&](const MoveRow& r) { return r.move == pick; });
-        const MoveRow r = it != rows.end() ? *it : MoveRow{pick, -1, 0};
+    const auto first = [&](int move, int level) {
+        if (!move) return;
+        auto it = std::find_if(rows.begin(), rows.end(), [&](const MoveRow& r) { return r.move == move; });
+        const MoveRow r = it != rows.end() ? *it : MoveRow{move, level, 0};
         if (it != rows.end()) rows.erase(it);
         rows.insert(rows.begin(), r);
-    }
+    };
+    first(m.taught, MoveRow::ByMew);
+    first(pick, MoveRow::Asked);   // (the Pocket Dimension's "!")
     if (int(rows.size()) > max) rows.resize(size_t(max));
     return rows;
 }
