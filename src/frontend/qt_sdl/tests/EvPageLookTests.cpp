@@ -172,12 +172,19 @@ void onPhones()
                 const QRectF r = d.targets.rect(name);
                 return !r.isEmpty() && glass.room.contains(r) && d.targets.at(r.center()) == name;
             };
+            // (a row can be cut off at the top and be past it at the end: a finger stops anywhere between)
+            const auto reached = [&, &v = v](const QString& name) {
+                if (whole(top, name) || whole(end, name)) return true;
+                for (qreal down = 20; down < end.down; down += 20)
+                    if (whole(paintPhone(v, glass, down), name)) return true;
+                return false;
+            };
             for (const char* name : {"party.close", "party.back"}) check(whole(top, name) && top.targets.rect(name) == end.targets.rect(name), where + name + " stays in its place");
             for (size_t i = 0; i < v.rows.size(); i++)
                 for (const char* key : {"none", "less", "more", "most"})
                 {
                     const QString name = QString("%1%2:%3").arg(EvPageLook::Target, key).arg(Numbers[i]);
-                    check(whole(top, name) || whole(end, name), where + name.toStdString() + " is reached");
+                    check(reached(name), where + name.toStdString() + " is reached");
                 }
             if (dir.isEmpty()) continue;
             const QString file = dir + "/" + QString::fromStdString(what) + "-" + QString(glass.name).remove(' ').remove(',');
