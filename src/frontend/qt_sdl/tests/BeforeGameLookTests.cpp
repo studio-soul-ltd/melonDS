@@ -1,11 +1,14 @@
 /*
-    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h; Duotone
+    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h; Duotone
     docs/UI_LOOK_BUILD.md), alone, without a game behind them:
       - everything that can be picked has its place to tap, inside the window at every size, none too near
         another for a finger; a rule only where it can be switched;
       - what the controller is on is drawn over the page and changes nothing else; the runner too;
       - more than five rules scroll; one paint keeps no more than a screen may;
       - a phone's page keeps to its clear area, the picture behind it goes to the window's edges.
+
+      - the save screen's buttons in each state, every line it can say, a long name; hidden, only its volume
+        answers; the volume's steps; the pages with our own font and plates, where no ROM can be read.
 
         cmake --build <build> --target duotone-beforegamelook-tests && [DUO_ROM=<ROM>] <build>/duotone-beforegamelook-tests
         (Duotone: make emulator-look-test)
@@ -15,6 +18,7 @@
     failed. GPL-3.0, like melonDS.
 */
 #include <cstdio>
+#include <functional>
 #include <string>
 
 #include <QGuiApplication>
@@ -26,6 +30,8 @@
 #include "CharacterPickerLook.h"
 #include "MenuPictures.h"
 #include "NewGameSetupLook.h"
+#include "PanelStyle.h"
+#include "SaveSelectLook.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -154,6 +160,9 @@ const Glass Full{{1920, 1080}};
 // (2340 x 1080 at density 3, the lead's cutout and corners: TouchControls::ContentArea)
 const Glass Phone{{2340, 1080}, 3, QRectF(54, 17.2, 702.9, 325.6)};
 
+bool g_ours = false;   // the pages are drawn without a ROM
+const RomArt& parts() { return g_ours ? RomArt::StandIn() : art(); }
+
 template <typename View, typename Paint>
 Drawn paint(View v, const Glass& on, bool rosa, const UiPrompts& tips, const Paint& draw)
 {
@@ -162,7 +171,7 @@ Drawn paint(View v, const Glass& on, bool rosa, const UiPrompts& tips, const Pai
     d.picture.fill(0xFFFF00FF);
     v.behind = {still(), on.window()};
     QPainter p(&d.picture);
-    UiPage page(p, on.room.isEmpty() ? on.window() : on.room, art(), rosa, d.targets, true);
+    UiPage page(p, on.room.isEmpty() ? on.window() : on.room, parts(), rosa, d.targets, true);
     BeforeGame::Around(p, page, v.behind);
     draw(page, v, tips);
     return d;
@@ -185,6 +194,55 @@ PickerView picker(bool rosa)
     v.art = &players();
     v.logo = mockup("c-logo140.png");
     return v;
+}
+
+// ---- the save screen ----
+
+SaveView::Mon mon(const char* name, int level)
+{
+    const QImage icon = mockup("c-pi-" + QString(name).toLower() + ".png");
+    return {name, QString("Lv.%1").arg(level), icon.isNull() ? plain({32, 32}, QColor(90, 180, 90)) : icon.copy(0, 0, 32, 32)};
+}
+
+SaveView saves(int picked)
+{
+    SaveView v;
+    const std::vector<SaveView::Mon> six = {mon("Gyarados", 100), mon("Volcarona", 100), mon("Dragonite", 100), mon("Gengar", 100), mon("Lucario", 100), mon("Eevee", 100)};
+    v.saves = {{true, true, "Rosa", "Route 20", "22:10", {mon("Snivy", 14), mon("Pidove", 12)}}, {true, true, "Nate", "Floccesy Ranch", "5:36", six},
+               {true, true, "Nate", "Aspertia City", "0:52", {mon("Tepig", 7)}}, {}, {}, {}};
+    v.picked = picked;
+    v.rosa = picked == 0;
+    v.badges = picked == 0 ? 1 : picked == 1 ? 255 : 0;
+    v.money = QString::fromUtf8(picked == 0 ? "₽8,240" : picked == 1 ? "₽491,436" : "₽3,000");
+    v.dex = picked == 0 ? "31 caught, 58 seen" : "672 caught, 672 seen";
+    v.last = picked == 0 ? "Yesterday 18:02" : "Today 20:44";
+    v.settings = "All on";
+    v.portrait = players().whole[picked == 0];
+    v.whole = true;
+    v.logo = mockup("c-logo140.png");
+    return v;
+}
+
+struct Shown { SaveView v; SaveVolume volume{100, true, false}; };
+
+Drawn paint(const Shown& s, const Glass& on = Full)
+{
+    using namespace UiButton;
+    Drawn d{QImage(on.pixels, QImage::Format_ARGB32_Premultiplied), {}};
+    d.picture.setDevicePixelRatio(on.density);
+    d.picture.fill(0xFF000000);
+    QPainter p(&d.picture);
+    const BeforeGame::Behind behind{still(), on.window()};   // (in the app he is drawn anew each frame, under the page)
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(behind.window, behind.still, behind.at(behind.window));
+    UiPage page(p, on.room.isEmpty() ? on.window() : on.room, parts(), s.v.rosa, d.targets, true);
+    std::vector<UiPrompt> tips = {{{A}, s.v.saves[s.v.picked].saved ? "PLAY" : "NEW GAME"}};
+    if (s.v.saves[s.v.picked].file) tips.push_back({{X}, "DELETE"});
+    tips.push_back({{Y}, "HIDE"});
+    if (s.v.asks) tips = {{{Left, Right}, "CHOOSE"}, {{A}, "OK"}, {{B}, "KEEP IT"}};
+    if (!s.volume.hidden) SaveLook::Paint(page, s.v, prompts(tips));
+    SaveLook::PaintVolume(page, s.volume);
+    return d;
 }
 
 // where two pictures differ
@@ -293,6 +351,105 @@ void behind()
         for (const QPoint& at : {QPoint(1, 1), QPoint(2338, 1), QPoint(1, 1078), QPoint(2338, 1078)}) check(d.pixel(at) == QColor(40, 90, 160).rgb(), "he is there to the corners");
 }
 
+void saveScreen()
+{
+    const QStringList slots_ = {"saves.slot.1", "saves.slot.2", "saves.slot.3", "saves.slot.4", "saves.slot.5", "saves.slot.6"}, volume = {"saves.mute", "saves.volume", "saves.hide"};
+    for (const auto& [name, on] : Sizes)
+    {
+        const std::string where = name + ", saves: ";
+        for (int i = 0; i < 4; i++)
+        {
+            Shown s{saves(i)};
+            const bool saved = i < 3;
+            const Drawn d = paint(s, on);
+            places(d, on, slots_ + volume + (saved ? QStringList{"saves.play", "saves.delete"} : QStringList{"saves.play"}), where);
+            check(d.targets.rect("saves.delete").isEmpty() != saved, where + "an empty save has nothing to delete");
+            s.v.saves[i].file = true;
+            s.v.asks = true;
+            const Drawn asks = paint(s, on);
+            places(asks, on, volume + QStringList{"saves.keep", "saves.delete.yes"}, where + "asked: ");
+            for (const char* gone : {"saves.play", "saves.delete", "saves.slot.1"}) check(asks.targets.rect(gone).isEmpty(), where + "asked, " + gone + " isn't there");
+            check((asks.targets.rect("saves.keep") & asks.targets.rect("saves.delete.yes")).isEmpty(), where + "asked, the answers stand apart");
+        }
+        Shown hidden{saves(1), {60, true, true}};
+        const Drawn d = paint(hidden, on);
+        places(d, on, volume, where + "hidden: ");
+        check(d.targets.rect("saves.play").isEmpty(), where + "hidden, only the volume is there");
+        hidden.volume.canHide = false;
+        check(paint(hidden, on).targets.rect("saves.hide").isEmpty(), where + "nothing to see behind: no HIDE");
+    }
+    // a file with no game in it: it can be deleted, and says so
+    Shown file{saves(3)};
+    file.v.saves[3].file = true;
+    check(!paint(file).targets.rect("saves.delete").isEmpty(), "a file with no game in it can be deleted");
+    check(!changed(paint(file).picture, paint(Shown{saves(3)}).picture).isEmpty(), "... and isn't shown as no file");
+    // what each thing says is seen (so it is in the piece's key)
+    const Shown base{saves(1)};
+    auto shows = [&](const char* what, const std::function<void(Shown&)>& change) {
+        Shown s = base;
+        change(s);
+        check(!changed(paint(base).picture, paint(s).picture).isEmpty(), std::string("the save screen shows ") + what);
+    };
+    shows("the notice", [](Shown& s) { s.v.notice = "Save 2 deleted (kept as Duotone.slot2.sav.deleted-20261227-095500)."; });
+    shows("a deleting that failed", [](Shown& s) { s.v.notice = "Couldn't delete save 2."; });
+    shows("a badge less", [](Shown& s) { s.v.badges = 127; });
+    shows("the money", [](Shown& s) { s.v.money = "9"; });
+    shows("the settings", [](Shown& s) { s.v.settings = "All off"; });
+    shows("the level of the last", [](Shown& s) { s.v.saves[1].party[5].level = "Lv.7"; });
+    shows("where another save is", [](Shown& s) { s.v.saves[0].place = "Virbank City"; });
+    shows("that it is muted", [](Shown& s) { s.volume.level = 0; });
+    shows("one step of the volume", [](Shown& s) { s.volume.level = 90; });
+    Shown keep = base, del = base;
+    keep.v.asks = del.v.asks = del.v.onDelete = true;
+    check(!changed(paint(keep).picture, paint(del).picture).isEmpty(), "it shows which answer the controller is on");
+    // long names and an empty party, with no mistake (checked at the end)
+    Shown longest = base;
+    longest.v.saves[1].name = "WWWWWWWW";
+    longest.v.saves[1].place = "Pokémon World Tournament";
+    longest.v.saves[1].time = "999:59";
+    longest.v.money = QString::fromUtf8("₽9,999,999");
+    longest.v.settings = "4 rules off · Pocket (WIP) · Veteran start";
+    for (SaveView::Mon& m : longest.v.saves[1].party) m.name = "WWWWWWWWWW";
+    paint(longest);
+    longest.v.saves[1].party.clear();
+    paint(longest);
+    // a finger on the bar
+    const QRectF bar = paint(base).targets.rect("saves.volume");
+    check(SaveLook::LevelAt(bar, bar.topLeft() - QPointF(50, 0)) == 0 && SaveLook::LevelAt(bar, bar.center()) == 50 && SaveLook::LevelAt(bar, bar.topRight() + QPointF(9, 9)) == 100, "the bar's ends are 0 and 100");
+    // one paint keeps what a screen may
+    MenuPictures::ClearThisThread();
+    paint(base);
+    const MenuPictures::Counts c = MenuPictures::ThisThread();
+    const qreal screens = qreal(c.bytes) / (4 * PixelCanvas::Wide * PixelCanvas::High);
+    check(c.kept > 0 && screens <= PixelCanvas::MostCovered, "the save screen's pieces cover " + std::to_string(screens) + " screens");
+    printf("saves: %d pieces cover %.2f screens\n", c.kept, screens);
+}
+
+// Where no ROM can be read the pages are there all the same: our letters, our plates
+void ours()
+{
+    const QByteArray font = qgetenv("DUO_FONT_DIR");
+    if (font.isEmpty()) { printf("(DUO_FONT_DIR isn't set: the pages without a ROM aren't drawn)\n"); return; }
+    PanelStyle::LoadGameFont(QString::fromUtf8(font));
+    check(!PanelStyle::GameFontFamily().isEmpty(), "our font is there");
+    DuoGlyph g;
+    const RomArt& a = RomArt::StandIn();
+    check(a.whole() && a.ours(), "ours is whole");
+    for (char32_t c : {U'A', U'g', U'é', U'…', U'₽', U'’'})
+        for (int face = 0; face < 3; face++)
+        {
+            check(a.letter(face, c, g) == RomArt::Letter::Itself, "our font has the sign " + QString::fromUcs4(&c, 1).toStdString());
+            int inked = 0;
+            for (int i = 0; i < g.wide * g.high; i++) inked += g.shades[i] == 1;
+            check(inked > 0 && g.advance > 0 && g.width <= g.wide, "... drawn");
+        }
+    check(a.letter(0, U'あ', g) == RomArt::Letter::StandIn, "a sign it hasn't got is its \"?\"");
+    check(a.part("pill", QSize(120, 38)).size() == QSize(120, 38), "our button in any size");
+    g_ours = true;
+    saveScreen();
+    g_ours = false;
+}
+
 void pictures(const QString& dir)
 {
     using namespace UiButton;
@@ -320,6 +477,32 @@ void pictures(const QString& dir)
     save(paint(picker(false)), "picker-nate");
     save(paint(picker(true)), "picker-rosa");
     save(paint(picker(false), Phone), "picker-nate-phone");
+    const Glass phone275{{2340, 1080}, 2.75, QRectF(54, 17.2, 742.9, 358.3)};
+    save(paint(Shown{saves(1)}), "saves-nate");
+    save(paint(Shown{saves(0)}), "saves-rosa");
+    save(paint(Shown{saves(3)}), "saves-empty");
+    save(paint(Shown{saves(1)}, phone275), "saves-nate-phone");
+    Shown asks{saves(1)};
+    asks.v.asks = true;
+    save(paint(asks), "new-saves-asks");
+    asks.v.onDelete = true;
+    save(paint(asks), "new-saves-asks-delete");
+    Shown file{saves(3)};
+    file.v.saves[3].file = true;
+    save(paint(file), "new-saves-file");
+    file.v.asks = true;
+    save(paint(file), "new-saves-file-asks");
+    Shown said{saves(4)};
+    said.v.notice = "Save 5 deleted (kept as Duotone.slot5.sav.deleted-20261227-095500).";
+    save(paint(said), "new-saves-notice");
+    save(paint(Shown{saves(1), {35, true, true}}), "new-saves-hidden");
+    save(paint(Shown{saves(2), {0, true, false}}), "new-saves-muted");
+    if (!PanelStyle::GameFontFamily().isEmpty())
+    {
+        g_ours = true;
+        save(paint(Shown{saves(1)}), "new-saves-without-rom");
+        g_ours = false;
+    }
 }
 }
 
@@ -333,6 +516,8 @@ int main(int argc, char** argv)
     scroll();
     kept();
     behind();
+    saveScreen();
+    ours();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be: " + QString::fromUtf8(QJsonDocument(art().report()["mistakes"].toArray()).toJson(QJsonDocument::Compact)).toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);

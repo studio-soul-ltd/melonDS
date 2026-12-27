@@ -16,7 +16,7 @@ namespace UiLook
 namespace
 {
 constexpr int Screens = int(Screen::Count);
-constexpr const char* Names[] = {"xmenu", "bag", "newgame", "picker"};
+constexpr const char* Names[] = {"xmenu", "bag", "newgame", "picker", "saves"};
 static_assert(std::size(Names) == Screens, "every screen has a name");
 
 // The screens that are on: on a computer, and with a phone's layout
@@ -116,6 +116,20 @@ const RomArt* For(Screen screen, bool phone)
             if (l.art->whole()) { l.roms = {rom}; break; }
         }
     return l.art->whole() ? l.art.get() : nullptr;
+}
+
+const RomArt* ForAny(Screen screen, bool phone)
+{
+    if (!AnyOn) return nullptr;
+#ifndef IRON_RELEASE
+    static const bool ours = qEnvironmentVariableIsSet("IRON_UI_STAND_IN");
+#else
+    constexpr bool ours = false;
+#endif
+    if (const RomArt* art = ours ? nullptr : For(screen, phone)) return art;
+    Looks& l = All();
+    std::lock_guard<std::mutex> lock(l.mutex);
+    return (phone ? l.on.phone : l.on.computer)[int(screen)] ? &RomArt::StandIn() : nullptr;
 }
 
 QString Switch(const QStringList& screens)

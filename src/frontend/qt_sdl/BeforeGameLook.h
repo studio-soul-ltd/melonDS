@@ -38,9 +38,12 @@ void Around(QPainter& p, const UiPage& page, const Behind& behind);
 // In a piece that covers page.all()
 void Page(UiPainter& ui, const UiPage& page, const Behind& behind, const QImage& logo, const QString& question);
 void AddPage(PictureKey& key, const Behind& behind, const QImage& logo);
+// The window alone, see-through: over a picture that moves (the save screen's)
+void Frame(UiPainter& ui, const QImage& logo, const QString& question);
 // A piece of its own: what the pad is on changes them
 void Prompts(UiPage& page, const UiPrompts& tips);
 // One or two lines in the white box
+void SayLines(UiPainter& ui, const std::vector<UiLine>& lines);
 void Say(UiPainter& ui, const QStringList& lines);
 void Begin(UiPainter& ui, bool pressed);   // START, in the player's colour
 

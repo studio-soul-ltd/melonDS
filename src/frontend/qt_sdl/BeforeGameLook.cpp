@@ -37,6 +37,11 @@ void Page(UiPainter& ui, const UiPage& page, const Behind& behind, const QImage&
     const QRect all = page.all();
     ui.fill(all, UiColours::Black);
     if (!behind.still.isNull()) ui.photo(all, behind.still, behind.at(page.toWindow(all)));
+    Frame(ui, logo, question);
+}
+
+void Frame(UiPainter& ui, const QImage& logo, const QString& question)
+{
     ui.window(Window, UiGround::Blueprint().seeThrough(0.6), UiColours::RimViolet);
     if (!logo.isNull()) ui.photo(Logo, logo, logo.rect());
     ui.text(Question, question, UiInks::Title, UiType::Note);
@@ -56,9 +61,16 @@ void Prompts(UiPage& page, const UiPrompts& tips)
 
 void Say(UiPainter& ui, const QStringList& lines)
 {
+    std::vector<UiLine> all;
+    for (const QString& line : lines) all.push_back({{line, UiInks::Soft}});
+    SayLines(ui, all);
+}
+
+void SayLines(UiPainter& ui, const std::vector<UiLine>& lines)
+{
     ui.message(Note, QString(), UiPainter::BoxKind::Slanted);
     const int step = 36, high = 30, top = Note.y() + (Note.height() - high - step * (int(lines.size()) - 1)) / 2;
-    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(Note.x() + 30, top + i * step, Note.width() - 60, high), lines[i], UiInks::Soft, UiType::Note);
+    for (int i = 0; i < int(lines.size()); i++) ui.text(QRect(Note.x() + 30, top + i * step, Note.width() - 60, high), lines[i], UiType::Note);
 }
 
 void Begin(UiPainter& ui, bool pressed)

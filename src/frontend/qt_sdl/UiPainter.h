@@ -49,6 +49,7 @@ public:
     int text(const QRect& r, const UiLine& line, UiType type = UiType::Body, Align align = Left);
     // Lines from r's top, broken to its width, as many as fit; `gap` between them. False: some didn't fit
     bool paragraph(const QRect& r, const QString& words, UiInk ink, UiType type = UiType::Body, int gap = 0);
+    QStringList lines(const QString& words, int wide, UiType type = UiType::Body) const { return UiText::Wrap(art, words, wide, type); }
     int width(const QString& words, UiType type = UiType::Body) const { return UiText::Width(art, words, type); }
     bool has(const QString& words, UiType type = UiType::Body) const { return UiText::Lacks(art, words, type).isEmpty(); }   // the font has every sign of it
 
@@ -58,6 +59,7 @@ public:
     // a part of the game's (Duotone's src/ui/parts.json) stretched over `r`; at its own size from `at`, at a scale
     void part(const QRect& r, const char* name, const RomArt::Tones& tones = {});
     void part(QPoint at, int scale, const char* name, const RomArt::Tones& tones = {}) { picture(at, scale, art.part(name, tones)); }
+    QImage part(const char* name) const { return art.part(name); }   // ... as a picture, for a screen that makes another of it
     // a picture of the app's (a Pokemon, an item, a type's sign); from: a piece of it
     void picture(QPoint at, int scale, const QImage& img, const QRect& from = QRect());
     // the same, the drawn part of it with its middle on `middle` (an item's picture has an empty border)
