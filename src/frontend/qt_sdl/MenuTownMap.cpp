@@ -212,6 +212,7 @@ void MenuTownMap::startPage(TownMap::Mode m, bool byGame)
     listOpen = false;
     message.clear();
     targets.lost();
+    pull.reset();
 }
 
 void MenuTownMap::refused(int why)
@@ -229,7 +230,7 @@ void MenuTownMap::pad(MenuHost& h, const MenuPad& p)
     if ((p.dx || p.dy) && cursor >= 0) { moveTo(map.step(cursor, p.dx, p.dy, marks(true))); message.clear(); }
     if (p.l || p.r) zoom = !zoom;
     if (p.y && here >= 0 && pickable(here)) { moveTo(here); message.clear(); }
-    viewFocus = cursor;   // (the close-up follows the controller; a tap leaves the map where it is)
+    follow();   // (the controller's place comes into view; a tap leaves the map where it is)
     if (p.a) { if (mode == TownMap::Fly) fly(h); else wild(h); }
     if (p.select && look) turnList();
     else if (p.select && mode != TownMap::Fly) wild(h);
@@ -263,7 +264,7 @@ TownMapView MenuTownMap::viewNow(const TownMapLook::Places& at)
     m.map = map.gameMap(drawn);
     m.town = townMark;
     const UnovaMap::Place &focus = map.places()[viewFocus], &picked = map.places()[cursor];
-    m.shown = QRect(TownMapLook::ViewAt(at, zoom, QPoint(focus.x, focus.y), QPoint(picked.x, picked.y), map.reachedArea(drawn)), at.seen(zoom));
+    m.shown = QRect(TownMapLook::ViewAt(at, zoom, QPoint(focus.x, focus.y), QPoint(picked.x, picked.y), map.reachedArea(drawn), pull), at.seen(zoom));
     int been = 0;
     for (size_t i = 0; i < spots.size(); i++)
     {
@@ -356,9 +357,26 @@ QString MenuTownMap::tappedInLook(QPointF from, QPointF to)
     return beside ? "townmap.away" : tapped;
 }
 
+void MenuTownMap::press(MenuHost& h, QPointF at)
+{
+    targets.press(at);
+    if (!look) return;
+    if (targets.pressed() == "townmap.map") pull.press(at, hits.map, map.shown().toRect());
+    h.redraw();
+}
+
+void MenuTownMap::drag(MenuHost& h, QPointF, QPointF to)
+{
+    targets.drag(to);
+    if (!pull.drag(to)) return;
+    targets.lost();   // (the map follows the finger: no tap)
+    h.redraw();
+}
+
 void MenuTownMap::lift(MenuHost& h, QPointF from, QPointF to)
 {
     hostNow = &h;
+    if (pull.lift(to)) { targets.lost(); h.redraw(); return; }
     if (const QString name = look ? tappedInLook(from, to) : tappedToday(from, to); !name.isEmpty()) tap(h, name, to);
 }
 
@@ -369,11 +387,12 @@ void MenuTownMap::tap(MenuHost& h, const QString& name, QPointF at)
     if (name == "townmap.list") turnList();
     else if (name == "townmap.wild") wild(h);
     else if (name == "townmap.fly") fly(h);
-    else if (name == "townmap.zoom") { zoom = !zoom; viewFocus = cursor; }
+    else if (name == "townmap.zoom") { zoom = !zoom; follow(); }
     else if (name == "townmap.map")
     {
         const int place = placeNear(at, std::max<qreal>(hits.reach, map.scale() * 6));
         if (place < 0) return;
+        pull.tapped();
         if (place != cursor) { moveTo(place); message.clear(); }
         else if (mode == TownMap::Fly) fly(h);   // (a second tap chooses it)
     }
@@ -383,15 +402,15 @@ void MenuTownMap::tap(MenuHost& h, const QString& name, QPointF at)
 
 void MenuTownMap::wheel(MenuHost& h, int steps)
 {
-    if (steps) { zoom = steps < 0; viewFocus = cursor; }
+    if (steps) { zoom = steps < 0; follow(); }
     h.redraw();
 }
 
 bool MenuTownMap::key(MenuHost& h, int qtKey, const QString&)
 {
     if (qtKey == Qt::Key_Escape) { back(h); return true; }
-    if (qtKey == Qt::Key_Plus || qtKey == Qt::Key_Equal) { zoom = true; viewFocus = cursor; h.redraw(); return true; }
-    if (qtKey == Qt::Key_Minus) { zoom = false; viewFocus = cursor; h.redraw(); return true; }
+    if (qtKey == Qt::Key_Plus || qtKey == Qt::Key_Equal) { zoom = true; follow(); h.redraw(); return true; }
+    if (qtKey == Qt::Key_Minus) { zoom = false; follow(); h.redraw(); return true; }
     return false;
 }
 
@@ -457,10 +476,10 @@ QString MenuTownMap::act(MenuHost& h, const QJsonObject& a)
         if (at < 0 || at >= int(spots.size()) || spots[at].name.empty()) return "no such place";
         if (!pickable(at)) return "that place can't be picked now";
         moveTo(at);
-        viewFocus = at;
+        follow();
         message.clear();
     }
-    else if (what == "zoom") { zoom = a["on"].toBool(!zoom); viewFocus = cursor; }
+    else if (what == "zoom") { zoom = a["on"].toBool(!zoom); follow(); }
     else if (what == "list" && look) turnList();
     else if (what == "wild") { if (!wild(h)) return message; }
     else if (what == "fly") { if (!fly(h)) return message; }
@@ -624,7 +643,7 @@ void MenuTownMap::placeCursor()
     if (cursor < 0 || cursor >= int(spots.size()) || !pickable(cursor))
     {
         moveTo(here >= 0 && pickable(here) ? here : firstPickable());
-        viewFocus = cursor;
+        follow();
     }
     if (viewFocus < 0 || viewFocus >= int(spots.size())) viewFocus = cursor;
 }

@@ -13,6 +13,8 @@
 #include <vector>
 
 #include <QImage>
+#include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 
@@ -53,10 +55,34 @@ struct Places
     int foot;                             // where the bar begins
     QSize seen(bool closeUp) const;       // how many of the map's pixels are in view
 };
-// Which of the map's pixels stands at the view's corner: the close-up's own rule (UnovaMap::closeUpAt), then moved as
-// little as it takes until the picked place shows with all that stands on it. So near Unova's edge the view goes
-// past it a little
-QPoint ViewAt(const Places& at, bool closeUp, QPoint focus, QPoint picked, const QRectF& area);
+// The map under a finger or the mouse: where they pulled it to. It moves both ways and stays where it is let go, so it
+// is no list's (MenuScroll, PageScroll). Windows' units for the finger, the map's pixels for the view
+class MapPull
+{
+public:
+    void reset() { *this = MapPull(); }                          // the view follows the picked place again
+    // box: where the map is drawn; shown: what of it. A map that is all in view can't be pulled
+    void press(QPointF at, const QRectF& box, const QRect& shown);
+    bool drag(QPointF at);                                       // true: it is pulled, so this is no tap
+    bool lift(QPointF at) { const bool was = drag(at); letGo(); return was; }
+    void letGo() { held = moved = false; }
+    void tapped() { free = false; }                              // a place was picked by a tap: that one has to be in view
+    bool holds(QSize seen) const { return pulled && shown.size() == seen; }   // (another size of the view: it was pulled in this one)
+    bool anywhere() const { return free; }                       // the picked place may be out of view
+    QPoint corner() const { return shown.topLeft(); }
+
+private:
+    static constexpr int Slop = 14;                              // the page's pixels, as PageScroll
+    bool held = false, moved = false, pulled = false, free = false;
+    QPointF from;
+    qreal scale = 1, slop = 0;                                   // window units a pixel of the map; what a tap may move
+    QRect start, shown;
+};
+
+// Which of the map's pixels stands at the view's corner: where it was pulled to, else the close-up's own rule
+// (UnovaMap::closeUpAt); then moved as little as it takes until the picked place shows with all that stands on it. So
+// near Unova's edge the view goes past it a little. Only while it is being looked round may that place be out of view
+QPoint ViewAt(const Places& at, bool closeUp, QPoint focus, QPoint picked, const QRectF& area, const MapPull& pull = {});
 void Paint(UiPage& page, const RomArt& art, const TownMapView& v, const UiPrompts& tips);
 }
 

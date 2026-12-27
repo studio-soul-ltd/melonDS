@@ -134,6 +134,7 @@ public:
     void scrollBar(const QRect& r, int first, int seen, int all, const UiColours::Scroll& tone);
     // Over and under a list, the game's own (8 of its pixels wide and high; at 4): there is more that way. more false: faint, the list ends here
     void moreArrow(QPoint at, bool down, bool more = true);
+    void moreAside(QPoint at, bool right);                      // ... turned, for what goes on to the left or the right
     void bar(const QRect& r, int now, int most, const UiColours::Bar& tone);                           // HP (UiColours::Hp), EXP, EVs
 
     // Where a stack of `count` answers stands, the last at the bottom right corner `end`: YES over NO

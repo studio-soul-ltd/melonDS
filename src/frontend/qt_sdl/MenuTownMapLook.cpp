@@ -1,6 +1,7 @@
 #include "MenuTownMapLook.h"
 
 #include <algorithm>
+#include <cmath>
 
 using namespace TownMapLook;
 
@@ -46,6 +47,35 @@ void DrawHead(UiPainter& ui, const TownMapView& v, const Places& at, const UiPro
     if (!v.youAre.isEmpty()) ui.text(QRect(you, line, been - you, high), v.youAre, Words, type);
     if (!tips.empty()) tips.draw(ui, QRect(title + Gap, line - 12, you - title - 2 * Gap, UiPrompts::High));
     ui.fill(QRect(Left, line + 52, Right - Left, 2), Rule);
+}
+
+// ---- the map -----------------------------------------------------------------------------------------
+// The lists' own arrow at each edge of the frame with more of Unova beyond it: in the edge's middle, or beside that where
+// the picked place or the player stands there
+void DrawMore(UiPainter& ui, const QRect& map, const GameMapView& v)
+{
+    constexpr int Size = 8 * Dot, In = 8;
+    const QRect& seen = v.shown;
+    const int scale = map.width() / seen.width();
+    auto on = [&](QPoint place) { return map.topLeft() + (place - seen.topLeft()) * scale; };
+    QRegion taken;
+    if (v.youThere) taken += QRect(on(v.you) + QPoint(-5, -18) * Dot, QSize(10, 18) * Dot);
+    if (v.picked >= 0 && v.picked < int(v.marks.size()))
+    {
+        const QPoint place = on(v.marks[v.picked].at);
+        taken += QRect(place - QPoint(10, 10) * scale, QSize(20, 20) * scale);
+        taken += QRect(place + QPoint(-1, -14) * Dot, QSize(16, 16) * Dot);
+    }
+    auto clear = [&](QPoint at, QPoint aside) {
+        for (const int way : {0, 1, -1})
+            if (!taken.intersects(QRect(at + aside * way, QSize(Size, Size)))) return at + aside * way;
+        return at;
+    };
+    const QPoint middle = map.topLeft() + QPoint(map.width() - Size, map.height() - Size) / 2, across(map.width() / 4, 0), down(0, map.height() / 4);
+    if (seen.y() > 0) ui.moreArrow(clear(QPoint(middle.x(), map.y() + In), across), false);
+    if (seen.y() + seen.height() < UnovaMap::H) ui.moreArrow(clear(QPoint(middle.x(), map.y() + map.height() - Size - In), across), true);
+    if (seen.x() > 0) ui.moreAside(clear(QPoint(map.x() + In, middle.y()), down), false);
+    if (seen.x() + seen.width() < UnovaMap::W) ui.moreAside(clear(QPoint(map.x() + map.width() - Size - In, middle.y()), down), true);
 }
 
 // ---- the legend --------------------------------------------------------------------------------------
@@ -205,10 +235,34 @@ QSize TownMapLook::Places::seen(bool closeUp) const
     return QSize(wide, map.height() * wide / map.width());
 }
 
-QPoint TownMapLook::ViewAt(const Places& at, bool closeUp, QPoint focus, QPoint picked, const QRectF& area)
+void TownMapLook::MapPull::press(QPointF at, const QRectF& box, const QRect& now)
+{
+    letGo();
+    if (now.isEmpty() || now.contains(QRect(0, 0, UnovaMap::W, UnovaMap::H))) return;
+    held = true;
+    from = at;
+    start = now;
+    scale = box.width() / now.width();
+    slop = box.width() * Slop / 1024;
+}
+
+bool TownMapLook::MapPull::drag(QPointF at)
+{
+    const QPointF by = at - from;
+    if (!held || (!moved && std::max(std::abs(by.x()), std::abs(by.y())) < slop)) return false;
+    moved = pulled = free = true;
+    // (up to Unova's edge; a view that was past it already may stay there)
+    auto along = [&](int start, qreal by, int seen, int all) { return std::clamp(start - qRound(by / scale), std::min(0, start), std::max(all - seen, start)); };
+    shown = QRect(QPoint(along(start.x(), by.x(), start.width(), UnovaMap::W), along(start.y(), by.y(), start.height(), UnovaMap::H)), start.size());
+    return true;
+}
+
+QPoint TownMapLook::ViewAt(const Places& at, bool closeUp, QPoint focus, QPoint picked, const QRectF& area, const MapPull& pull)
 {
     const QSize seen = at.seen(closeUp);
-    const QPoint from = UnovaMap::closeUpAt(seen, focus, area);
+    const bool pulled = pull.holds(seen);
+    if (pulled && pull.anywhere()) return pull.corner();
+    const QPoint from = pulled ? pull.corner() : UnovaMap::closeUpAt(seen, focus, area);
     // what stands on a place, in the map's pixels: the ring round it (it grows with the map); the arrow to its right
     // and the player over it (they don't: 15 and 18 of the page's)
     const int scale = at.map.width() / seen.width();
@@ -242,6 +296,7 @@ void TownMapLook::Paint(UiPage& page, const RomArt& art, const TownMapView& v, c
         page.fill(framed.adjusted(-2, -2, 2, 2), Frame);
         page.fill(framed, Strip);   // (no gold under the seam between the map and the legend's strip)
         UnovaMapLook::Draw(ui, art, at.map, v.map);
+        DrawMore(ui, at.map, v.map);
     });
     page.touch("townmap.map", at.map);
     page.piece(legend, PictureKey("townmap.legend") << v.map.town.cacheKey() << v.rift, [&](UiPainter& page) {

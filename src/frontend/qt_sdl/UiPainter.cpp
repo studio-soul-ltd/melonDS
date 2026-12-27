@@ -662,6 +662,11 @@ void UiPainter::moreArrow(QPoint at, bool down, bool more)
     p.restore();
 }
 
+void UiPainter::moreAside(QPoint at, bool right)
+{
+    picture(at, dot, art.part("more.up", UiColours::More()).transformed(QTransform().rotate(right ? 90 : -90)));
+}
+
 void UiPainter::bar(const QRect& r, int now, int most, const UiColours::Bar& tone)
 {
     fill(r, tone.frame);

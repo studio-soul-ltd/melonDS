@@ -6,6 +6,8 @@
       - everything the page says is on it, and in its piece's key: whatever changes alone changes the picture;
       - a step on the map changes the map, the card and nothing else;
       - at both sizes the picked place is in view with all that stands on it, wherever it is and however low the page;
+      - a finger pulls the map as far as Unova goes, and it stays there until a place is picked; an arrow stands at each
+        edge with more beyond it, and at no other;
       - with a ROM: a place not reached leaves no trace on the map, and a place is felt where it is drawn;
       - what one paint keeps stays within what a screen may; every word fits its place: each place of the ROM's, with its
         list open and closed, on the lowest page and on a computer's.
@@ -386,6 +388,91 @@ void moves()
             }
 }
 
+// The map under a finger, in a window of half the page's size
+void pulls()
+{
+    using TownMapLook::MapPull;
+    const TownMapLook::Places low(UiPage::Low + 44), computer(PixelCanvas::High);
+    const QRectF box(100, 50, 512, low.map.height() / 2.0);
+    const QPoint south(14, 153);   // Aspertia City
+    for (const bool closeUp : {false, true})
+    {
+        const std::string where = closeUp ? "pulled, close: " : "pulled, far: ";
+        const QSize seen = low.seen(closeUp);
+        const qreal scale = box.width() / seen.width();
+        MapPull pull;
+        const auto corner = [&](QPoint picked) { return TownMapLook::ViewAt(low, closeUp, picked, picked, QRectF(), pull); };
+        const QRect first(corner(south), seen);
+        const QPointF at = box.center();
+        pull.press(at, box, first);
+        check(!pull.drag(at + QPointF(3, -4)) && !pull.lift(at + QPointF(3, -4)) && corner(south) == first.topLeft(), where + "a finger that hardly moves taps");
+        pull.press(at, box, first);
+        check(pull.drag(at + QPointF(-4, 12) * scale) && corner(south) == QPoint(closeUp ? first.x() + 4 : 0, first.y() - 12), where + "the map stays under the finger");
+        check(pull.lift(at + QPointF(-4, 12) * scale) && corner(south) == QPoint(closeUp ? first.x() + 4 : 0, first.y() - 12), where + "and where it is let go");
+        check(!pull.drag(at), where + "a finger that was lifted pulls nothing");
+        pull.press(at, box, QRect(corner(south), seen));
+        pull.drag(at + QPointF(-5000, 5000));
+        check(corner(south) == QPoint(256 - seen.width(), 0), where + "no further than Unova goes");
+        pull.lift(at);   // (back where it went down)
+        pull.press(at, box, QRect(corner(south), seen));
+        pull.lift(at + QPointF(0, 5000));
+        check(!QRect(corner(south), seen).contains(south), where + "the picked place may be out of view meanwhile");
+        check(TownMapLook::ViewAt(low, !closeUp, south, south, QRectF(), pull) == TownMapLook::ViewAt(low, !closeUp, south, south, QRectF()), where + "the other size has its own view");
+        const QPoint left = corner(south), tapped(left.x() + seen.width() / 2, 6);   // (N's Castle's row)
+        pull.tapped();
+        const QPoint moved = corner(tapped);
+        check(moved.x() == left.x() && moved.y() < 0 && moved.y() > -20, where + "a tap at the top edge moves it by what stands on the place");
+        pull.press(at, box, QRect(moved, seen));
+        pull.drag(at + QPointF(0, 5000));
+        check(corner(south) == moved, where + "... and it can't be pulled further out");
+        pull.reset();
+        check(corner(south) == first.topLeft(), where + "the controller's step brings the picked place back");
+    }
+    MapPull pull;
+    pull.press(box.center(), box, QRect(QPoint(), UnovaMapLook::Whole));
+    check(!pull.drag(box.center() + QPointF(200, 200)), "a map that is all in view stays");
+    check(computer.seen(false) == UnovaMapLook::Whole, "a computer's page has all of it");
+}
+
+// The arrows at the map's edges: each where there is more, and none where Unova ends
+void more()
+{
+    if (!art().whole()) return;
+    const Phone computer{"a computer", {1920, 1080}, 1, QRectF(0, 0, 1920, 1080), false}, low{"a low page", {1920, 888}, 1, QRectF(0, 0, 1920, 888), true};
+    const QImage up = art().part("more.up", UiColours::More());
+    const auto turned = [&](int by) { return up.transformed(QTransform().rotate(by)); };
+    struct Seen { const Phone& phone; bool closeUp; QPoint corner; };
+    for (const Seen& one : {Seen{computer, true, {60, 40}}, {computer, true, {0, 0}}, {computer, true, {128, 84}}, {computer, false, {0, 0}},
+                            {low, true, {60, 40}}, {low, false, {0, 0}}, {low, false, {0, 20}}, {low, false, {0, 36}}})
+    {
+        const Phone& phone = one.phone;
+        const QPoint corner = one.corner;
+        TownMapView v = view(Aspertia, one.closeUp);
+        v.map.picked = -1;
+        v.map.youThere = false;
+        QRect map;
+        const QImage drawn = onPhone(phone, false, !phone.larger, [&](QPainter&, UiPage& page) {
+            const TownMapLook::Places at(page.high());
+            map = page.toWindow(at.map).toRect();
+            v.map.shown = QRect(corner, at.seen(one.closeUp));
+            TownMapLook::Paint(page, art(), v, prompts({}));
+        }).picture;
+        const QRect& s = v.map.shown;
+        const auto stands = [&](QPoint at, const QImage& arrow) {
+            for (int y = 0; y < arrow.height(); y++)
+                for (int x = 0; x < arrow.width(); x++)
+                    if (qAlpha(arrow.pixel(x, y)) == 255 && (drawn.pixel(at + QPoint(x, y) * 4) & 0xFFFFFF) != (arrow.pixel(x, y) & 0xFFFFFF)) return false;
+            return true;
+        };
+        const int x = map.x() + (map.width() - 32) / 2, y = map.y() + (map.height() - 32) / 2, right = map.x() + map.width() - 40, foot = map.y() + map.height() - 40;
+        const std::string where = std::string(phone.name) + ", from " + std::to_string(corner.x()) + ", " + std::to_string(corner.y()) + ": the arrow ";
+        check(stands({x, map.y() + 8}, up) == (s.y() > 0), where + "up");
+        check(stands({x, foot}, art().part("more.down", UiColours::More())) == (s.y() + s.height() < UnovaMap::H), where + "down");
+        check(stands({map.x() + 8, y}, turned(-90)) == (s.x() > 0), where + "to the left");
+        check(stands({right, y}, turned(90)) == (s.x() + s.width() < UnovaMap::W), where + "to the right");
+    }
+}
+
 // The game's own map: only what was reached is in colour, and nothing of the rest can be made out
 void map()
 {
@@ -533,6 +620,8 @@ int main(int argc, char** argv)
     kept();
     facts();
     moves();
+    pulls();
+    more();
     map();
     everyPlace();
     words();
