@@ -146,7 +146,7 @@ void AffixScreens::viewInfo(SummaryView& v) const
     }
     v.exp.push_back({"To Next Lv.", next});
 
-    const AffixStats with = AffixStats::Of(m.record);   // (the battle's numbers)
+    const AffixStats with = AffixStats::Of(m.record, affixesOn);   // (the battle's numbers)
     int evs = 0;
     QStringList ivs;
     for (int i = 0; i < 6; i++)

@@ -1178,7 +1178,7 @@ void BattlePanel::paintAffixPopup(QPainter& p, const Dock& d)
             p.setFont(text);
             AffixLines::PaintWords(QRectF(x, y + nh, colW, r.h - nh), *r.shown, wordsHeight, [&](const QRectF& at, const QString& words, bool split) {
                 p.setPen(r.shown->numbers && !split ? PanelStyle::Duo::Text : PanelStyle::Duo::Dim);
-                p.drawText(at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, words);
+                p.drawText(at, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap | Qt::TextDontClip, words);   // (as MenuAffixes.cpp)
             });
             if (a.affixes[k + c].shown(true).numbers) places[k + c] = QRectF(x, y, colW, r.h).translated(QPointF(battleOff));
             rh = std::max(rh, r.h);

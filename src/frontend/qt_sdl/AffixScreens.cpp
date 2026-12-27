@@ -767,7 +767,7 @@ QJsonObject AffixScreens::state() const
         for (int id : m.prefixes) names.append(affixName(m, id));
         for (int id : m.suffixes) names.append(affixName(m, id));
         j["affixes"] = names;
-        const AffixStats with = AffixStats::Of(m.record);
+        const AffixStats with = AffixStats::Of(m.record, affixesOn);
         j["stats"] = with.shownJson();   // (tests: the Stats tab's numbers and the affix's line under each)
         j["stat_lines"] = with.linesJson();
         j["name"] = fullName(m);

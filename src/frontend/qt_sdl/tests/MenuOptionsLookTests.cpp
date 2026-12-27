@@ -135,6 +135,7 @@ void taps()
                 const QRectF r = at.rect("options.row." + row.key);
                 check(at.at(QPointF(r.left() + r.width() / 5, r.center().y())) == "options.row." + row.key, where + "a row's name is the row's own: " + row.key.toStdString());
             }
+            for (const char* name : {"options.close", "options.back"}) check(at.rect("options.window").contains(at.rect(name)), where + name + " stands on the page");
             check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
             check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
         }
