@@ -15,7 +15,8 @@
 
     A phone's glass is small, and most are wider than 16:9: a page that can be laid out on fewer rows says how few
     (`low`), and there the grid's 1920 fill the width, or as much of it as leaves those rows. All on it is larger
-    and it has from `low` to 1080 rows. Always soft: a sharp grid would take the gain back
+    and it has from `low` to 1080 rows, a multiple of LowStep. Always soft: a sharp grid would take the gain back.
+    Where it would grow by less than LowGain (a 16:9 phone) the page is what it is without a `low`
 
     paint() draws a piece of the grid through a kept picture (MenuPictures.h), so a repaint that changes
     nothing in it is one copy, and the smoothing is done once. The picture goes by itself a moment after
@@ -56,7 +57,8 @@ public:
 class PixelCanvas
 {
 public:
-    static constexpr qreal SharpRoom = 0.12;
+    static constexpr qreal SharpRoom = 0.12, LowGain = 0.05;
+    static constexpr int LowStep = 4;                // (the look is drawn in steps of 2 and 4)
     static constexpr int Wide = 1920, High = 1080;   // the design's
     // What the pieces of one paint may cover together, in whole screens of the design, and how many they
     // may be: more doesn't stay kept beside each other (MenuPictures::MaxBytes, MaxKept) at 4K or on a

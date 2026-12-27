@@ -14,9 +14,9 @@ constexpr qreal BobMs = 1400;
 QJsonArray Json(const QRectF& r) { return {r.x(), r.y(), r.width(), r.height()}; }
 }
 
-int UiScroll::cut(int room, int all, int step, int first)
+int UiScroll::cut(const UiPage& page, int room, int all, int step, int first)
 {
-    if (all <= room || step <= 0) return room;
+    if (!page.onPhone() || all <= room || step <= 0) return room;
     const int half = first + step / 2, rows = (room - half) / step;
     return room < half ? room : half + rows * step;
 }

@@ -637,7 +637,7 @@ private:
         const auto hint = [&](int action) { return host.controlHint(action); };
         const UiPrompts tips(hint, {{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, debug.isOpen() ? "OK" : "OPEN"}, {{UiButton::B}, "CLOSE"}});
         const UiPrompts corner(hint, {{{UiButton::Select}, ""}});
-        UiPage page(p, c.phone ? c.safe : c.window, *look, data.rosa, targets, keep, c.phone ? XMenuLook::Low : PixelCanvas::High);
+        UiPage page(p, c.room(XMenuLook::Low), *look, data.rosa, targets, keep);
         XMenuLook::Paint(page, view(c.viewers), tips, corner, host.listSlide());
         // (where the list stands once it is in: the camera makes room for that)
         if (keep) host.setListRect(XMenuLook::ListAt(page), c.safe.left());

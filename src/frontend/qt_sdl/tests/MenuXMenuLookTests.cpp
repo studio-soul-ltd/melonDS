@@ -88,7 +88,7 @@ XMenuView view()
 struct Drawn { QImage picture; UiTargets targets; };
 
 // a window or a phone: its screen's pixels, how many a window unit is, where the menu may be
-struct Glass { QSize pixels; qreal density; QRectF room; int low = PixelCanvas::High; };
+struct Glass { QSize pixels; qreal density; UiRoom room; };
 
 Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = false)
 {
@@ -96,7 +96,7 @@ Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = fa
     d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
-    UiPage page(p, on.room, art(), rosa, d.targets, true, on.low);
+    UiPage page(p, on.room, art(), rosa, d.targets, true);
     XMenuLook::Paint(page, v, prompts({{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}}), prompts({{{UiButton::Select}, ""}}), slide);
     return d;
 }
@@ -148,15 +148,18 @@ struct Phone { const char* name; Glass glass; bool larger; };
 const std::vector<Phone>& phones()
 {
     static const std::vector<Phone> all = {
-        {"2340 x 1080", {{2340, 1080}, 3, QRectF(54, 17.21, 702.9, 325.58), XMenuLook::Low}, true},
-        {"2340 x 1080, no cutout", {{2340, 1080}, 3, QRectF(6, 6, 768, 348), XMenuLook::Low}, true},
-        {"2390 x 1100", {{2390, 1100}, 2.75, QRectF(54, 17.21, 791.99, 365.58), XMenuLook::Low}, true},
-        {"3200 x 1440", {{3200, 1440}, 4, QRectF(54, 17.21, 722.9, 325.58), XMenuLook::Low}, true},
-        {"3200 x 1440, no cutout", {{3200, 1440}, 4, QRectF(6, 6, 788, 348), XMenuLook::Low}, true},
-        {"2520 x 1080", {{2520, 1080}, 3, QRectF(54, 17.21, 762.9, 325.58), XMenuLook::Low}, true},
-        {"1920 x 1080", {{1920, 1080}, 3, QRectF(54, 17.21, 562.9, 325.58), XMenuLook::Low}, false},
-        {"a 4:3 tablet", {{2048, 1536}, 2, QRectF(54, 17.21, 946.9, 733.58), XMenuLook::Low}, false},
-        {"a 4:3 tablet, no cutout", {{2048, 1536}, 2, QRectF(6, 6, 1012, 756), XMenuLook::Low}, false}};
+        {"2340 x 1080", {{2340, 1080}, 3, UiRoom::Phone({54, 17.21, 702.9, 325.58}, XMenuLook::Low)}, true},
+        {"2340 x 1080, no cutout", {{2340, 1080}, 3, UiRoom::Phone({6, 6, 768, 348}, XMenuLook::Low)}, true},
+        {"2390 x 1100", {{2390, 1100}, 2.75, UiRoom::Phone({54, 17.21, 791.99, 365.58}, XMenuLook::Low)}, true},
+        {"3200 x 1440", {{3200, 1440}, 4, UiRoom::Phone({54, 17.21, 722.9, 325.58}, XMenuLook::Low)}, true},
+        {"3200 x 1440, no cutout", {{3200, 1440}, 4, UiRoom::Phone({6, 6, 788, 348}, XMenuLook::Low)}, true},
+        {"2520 x 1080", {{2520, 1080}, 3, UiRoom::Phone({54, 17.21, 762.9, 325.58}, XMenuLook::Low)}, true},
+        {"1920 x 1080, no cutout", {{1920, 1080}, 3, UiRoom::Phone({6, 6, 628, 348}, XMenuLook::Low)}, false},
+        {"2560 x 1440, no cutout", {{2560, 1440}, 4, UiRoom::Phone({6, 6, 628, 348}, XMenuLook::Low)}, false},
+        {"2133 x 1200, no cutout", {{2133, 1200}, 3, UiRoom::Phone({6, 6, 699, 388}, XMenuLook::Low)}, false},
+        {"1920 x 1080", {{1920, 1080}, 3, UiRoom::Phone({54, 17.21, 562.9, 325.58}, XMenuLook::Low)}, false},
+        {"a 4:3 tablet", {{2048, 1536}, 2, UiRoom::Phone({54, 17.21, 946.9, 733.58}, XMenuLook::Low)}, false},
+        {"a 4:3 tablet, no cutout", {{2048, 1536}, 2, UiRoom::Phone({6, 6, 1012, 756}, XMenuLook::Low)}, false}};
     return all;
 }
 
@@ -170,16 +173,16 @@ void onPhones()
             v.cornerOpen = open;
             const Glass& glass = phone.glass;
             Glass before = glass;
-            before.low = PixelCanvas::High;
+            before.room.low = PixelCanvas::High;
             MenuPictures::ClearThisThread();
             const UiTargets at = paint(v, glass).targets;
-            const qreal kept = qreal(MenuPictures::ThisThread().bytes) / (4 * glass.room.width() * glass.room.height() * glass.density * glass.density);
+            const qreal kept = qreal(MenuPictures::ThisThread().bytes) / (4 * glass.room.at.width() * glass.room.at.height() * glass.density * glass.density);
             const UiTargets was = paint(v, before).targets;
             const std::string where = std::string(phone.name) + (open ? ", corner open: " : ": ");
             check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
             check(kept <= PixelCanvas::MostCovered, where + std::to_string(kept) + " of its clear area is kept");
             const QRectF list = at.rect("xmenu.list");
-            check(glass.room.contains(list), where + "the list is whole");
+            check(glass.room.at.contains(list), where + "the list is whole");
             qreal end = list.top();
             for (const XMenuView::Row& row : v.rows)
             {
@@ -196,7 +199,8 @@ void onPhones()
             for (const char* name : {"corner.button", "corner.card", "corner.send", "corner.save", "corner.log"})
             {
                 const QRectF r = at.rect(name);
-                check(glass.room.contains(r) && r.right() < list.left(), where + name + " is whole, beside the list");
+                if (!open && QString(name) != "corner.button") check(r.isEmpty(), where + name + " isn't there");
+                else check(!r.isEmpty() && glass.room.at.contains(r) && r.right() < list.left(), where + name + " is whole, beside the list");
             }
             check(std::fabs(at.rect("corner.button").top() - list.top()) < 1, where + "the corner's top is the list's");
         }

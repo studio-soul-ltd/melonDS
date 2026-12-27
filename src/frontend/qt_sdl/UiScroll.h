@@ -44,8 +44,8 @@ public:
     static QRect beside(const UiPage& page, const QRect& view, const Length& l) { return view.adjusted(0, 0, shows(page, l) ? -Wide : 0, 0); }
     // A page of rows that scrolls freely is cut in the middle of one, so that it is seen to go on: how much of `room`
     // it shows, `step` a row, `first` what stands over the first. All of it if `all` fits. (A list that moves by rows
-    // shows whole ones, and doesn't ask)
-    static int cut(int room, int all, int step, int first = 0);
+    // shows whole ones, and doesn't ask). On a computer all of it: no sign, no cut
+    static int cut(const UiPage& page, int room, int all, int step, int first = 0);
 
     // The sign, in the last Wide pixels of `view`. nowMs: the overlay clock's; keep: what the page's paint was told
     void paint(UiPage& page, const QRect& view, const Length& l, qint64 nowMs, bool keep, UiPlace place = UiPage::Middle);
