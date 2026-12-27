@@ -32,7 +32,7 @@ QString UiTargets::at(QPointF finger) const
     return best ? best->name : QString();
 }
 
-void UiTargets::press(QPointF at) 
+void UiTargets::press(QPointF at)
 {
     touched = true;
     down = under = this->at(at);

@@ -520,6 +520,8 @@ void letters(const RomArt& art)
         ui.message(QRect(0, 0, 200, 40), UiLine{{"Do it with ", UiInks::Soft}, {QString(40, 'W') + QChar(0x20AC), UiInks::Soft, true}, {"?", UiInks::Soft}});
     }, art);
     check(mistakes() == before, "nor are our words beside it, in a line or in the message box");
+    auto said = [&](const UiLine& line) { return drawn(QSize(400, 60), [&](UiPainter& ui) { ui.message(QRect(0, 0, 400, 50), line); }, art); };
+    check(said({{"", UiInks::Soft, true}, {"Hello", UiInks::Soft}}) == said({{"Hello", UiInks::Soft}}) && said({{"Hello", UiInks::Soft}}) != said({}), "an empty name leaves our words in the message box");
 #ifndef IRON_RELEASE
     drawn(QSize(400, 80), [&](UiPainter& ui) { ui.text(narrow, "Words of ours, too long", one); ui.text(QRect(0, 0, 400, 60), QString::fromUtf8("\u0142"), one); }, art);
     check(mistakes() == before + 2, "words of ours that don't fit, and a letter the font lacks");
