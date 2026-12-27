@@ -80,7 +80,7 @@ void AffixScreens::toStats()
     moveMode = markMode = false;
     placeKept = scroll.at();
     trip.go(summary.pos);
-    steps.leave();
+    if (!trip.over()) steps.leave();
 }
 
 QString AffixScreens::noteNow() const { return noteAt >= 0 && clock.elapsed() - noteAt < NoteMs ? note : QString(); }
@@ -208,7 +208,8 @@ void AffixScreens::viewInfo(SummaryView& v) const
     v.markings = m.markings;
     v.mark = markMode ? markFocus : -1;
     v.ribbons = m.ribbons;
-    v.evsChange = !hasEvsButton() ? SummaryView::Evs::None : whyNoStats().isEmpty() ? SummaryView::Evs::Open : SummaryView::Evs::Shut;
+    v.evsChange = !hasEvsButton() ? SummaryView::Evs::None : !whyNoStats().isEmpty() ? SummaryView::Evs::Shut
+                  : trip.leaving() || (touch.on && touch.kind == 4) ? SummaryView::Evs::Pressed : SummaryView::Evs::Open;
     if (noteIsWhy) v.said = noteNow();
 }
 

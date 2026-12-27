@@ -112,6 +112,7 @@ public:
     // switch the tabs and Y flips the Pokemon over (all three taken from the game); everything else
     // stays the game's. Returns the mask.
     melonDS::u32 pad(melonDS::u32 mask);
+    melonDS::u32 leavingKey(melonDS::u32 mask);   // ... with the B that leaves the summary in it, until it is gone
     // keepRects false: a picture of another size (screenshot, recorder): tap areas stay the window's
     void paint(QPainter& p, int winW, int winH, bool keepRects = true);
     // A touch / click (window coordinates): the tabs, the Pokemon (flips it). true = taken.

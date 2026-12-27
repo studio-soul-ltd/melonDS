@@ -383,7 +383,7 @@ void facts()
         {"a type", [](SummaryView& v) { v.facts[1].signs[0] = item(4); }}, {"a second type", [](SummaryView& v) { v.facts[1].signs[1] = item(4); }}, {"the experience", [](SummaryView& v) { v.exp[0].value = "303"; }, true}, {"what is banked", [](SummaryView& v) { v.exp[0].more = "+9 banked"; }, true},
         {"the level cap", [](SummaryView& v) { v.cap = "Capped"; }, true}, {"until when", [](SummaryView& v) { v.until.clear(); }, true}, {"how far to the next level", [](SummaryView& v) { v.expNow = 20; }}, {"that the cap holds it", [](SummaryView& v) { v.full = true; }},
         {"a stat", [](SummaryView& v) { v.stats[1].value = "15"; }, true}, {"a stat's EVs", [](SummaryView& v) { v.stats[1].evs = 200; }}, {"what the nature raises", [](SummaryView& v) { v.stats[1].nature = 1; }, true}, {"what an affix adds", [](SummaryView& v) { v.stats[5].why = "▲ +9 from the Swift"; }, true},
-        {"... to its HP", [](SummaryView& v) { v.stats[0].why = "▲ +9 from the Stout"; }, true}, {"its HP", [](SummaryView& v) { v.hp = 3; }}, {"all EVs", [](SummaryView& v) { v.evs = "13 / 510"; }, true}, {"the IVs", [](SummaryView& v) { v.ivs = "31 0 31 31 31 31"; }, true}, {"that the EVs can't be changed", [](SummaryView& v) { v.evsChange = SummaryView::Evs::Shut; }}, {"... nor by anybody", [](SummaryView& v) { v.evsChange = SummaryView::Evs::None; }},
+        {"... to its HP", [](SummaryView& v) { v.stats[0].why = "▲ +9 from the Stout"; }, true}, {"its HP", [](SummaryView& v) { v.hp = 3; }}, {"all EVs", [](SummaryView& v) { v.evs = "13 / 510"; }, true}, {"the IVs", [](SummaryView& v) { v.ivs = "31 0 31 31 31 31"; }, true}, {"that the EVs can't be changed", [](SummaryView& v) { v.evsChange = SummaryView::Evs::Shut; }}, {"... nor by anybody", [](SummaryView& v) { v.evsChange = SummaryView::Evs::None; }}, {"CHANGE pressed", [](SummaryView& v) { v.evsChange = SummaryView::Evs::Pressed; }},
         {"a marking", [](SummaryView& v) { v.markings = 1; }}, {"the marking picked", [](SummaryView& v) { v.mark = 0; }}, {"the one picked that is on", [](SummaryView& v) { v.mark = 3; }}, {"the ribbons", [](SummaryView& v) { v.ribbons = 3; }, true},
     }, "Info: ");
     differ(moves(), {
@@ -530,6 +530,35 @@ void trips()
         check(frames(lost, 1) && !lost.moves() && !lost.there() && lost.timeouts() == 1, "a page that never comes: the one that stands is let go");
     }
 }
+
+// The same where the game asks for the Stats page over the summary, which shows all the time
+void tripsOver()
+{
+    StatsTrip t;
+    t.setDoor({true, true, true});
+    t.go(3);
+    check(t.leaving() && t.over() && !t.backAt(true), "over the summary: on the way there");
+    t.setDoor({});
+    t.arrived();
+    check(t.there() && t.over() && !t.backAt(true), "there, though the summary shows");
+    t.goBack();
+    check(t.returning() && !t.backAt(true), "back only when the game took the answer");
+    t.taken();
+    check(!t.backAt(false) && t.backAt(true), "... and the summary shows");
+    t.refused();
+    t.close();
+    check(t.closing() && t.moves(), "closed over the summary: the page stands while that is left");
+    t.end();
+    t.setDoor({true, true});
+    t.go(3);
+    t.arrived();
+    check(!t.over(), "an older ROM: the long way");
+    t.goBack();
+    check(t.backAt(true), "... back as soon as the summary shows");
+    t.refused();
+    t.close();
+    check(!t.moves() && !t.there(), "... closed at once");
+}
 }
 
 int main(int argc, char** argv)
@@ -544,6 +573,7 @@ int main(int argc, char** argv)
     still();
     askedLast();
     trips();
+    tripsOver();
     if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty())   // to look at beside the approved ones
         for (bool rosa : {false, true})
             for (const auto& [name, v] : all()) check(paint(v, {1920, 1080}, rosa).picture.save(dir + "/" + QString::fromStdString(name) + (rosa ? "-rosa.png" : ".png")), name + " is saved");

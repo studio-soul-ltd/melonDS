@@ -585,7 +585,7 @@ public:
 
     // MenuHost
     void answer(melonDS::u16 cmd, melonDS::u32 a0, melonDS::u32 a1, melonDS::u32 a2) override;
-    void close() override { trip.end(); answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
+    void close() override { trip.close(); answer(IronMailbox::Menu::CmdClose, 0, 0, 0); }
     void showGameScreen() override { gameScreenNext = true; }
     void openDuotonePage(int page) override { pendingPage = page; }
     const MenuStyle::Theme& theme() const override { return themeShown; }
@@ -706,6 +706,7 @@ private:
     bool takesInput() const { return !pending.on && !trip.moves(); }
     // the summary up now was opened from our party screen, which waits for it to end
     StatsTrip::Door summaryDoor(bool field) const;
+    void askOverSummary(melonDS::NDS* nds, bool field);
 
     StatsTrip& trip;
     bool enabled = true;

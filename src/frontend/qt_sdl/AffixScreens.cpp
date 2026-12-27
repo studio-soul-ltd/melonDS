@@ -277,7 +277,8 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
     const size_t oldCount = party.mons.size();
     capOn = cap;
     const bool oldBox = pcBox.valid;
-    if (steps.leaves() && !trip.leaving()) steps = {};
+    if (steps.leaves() && !trip.leaving() && !trip.closing()) steps = {};
+    if (trip.closing()) steps.leave();
     if (trip.moves()) scanWait = std::min(scanWait, TripScan);
     standing = false;
     if (inBattle || !nds)
@@ -526,7 +527,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
             badges = n;
         }
     }
-    if (summary.valid && trip.returning())   // (it shows from this frame on, as it was left)
+    if (trip.backAt(summary.valid))   // (it shows from this frame on, as it was left)
     {
         scroll.put(placeKept);
         trip.end();
@@ -559,12 +560,17 @@ bool AffixScreens::Phone()
 #endif
 }
 
+u32 AffixScreens::leavingKey(u32 mask)
+{
+    return summary.valid && !standing ? mask & ~steps.held(summary.pos, true) : mask;
+}
+
 u32 AffixScreens::pad(u32 mask)
 {
     if (trip.moves())   // (the player's buttons are nobody's: ButtonHold)
     {
         lastMask = ownMask = mask;
-        return trip.leaving() && summary.valid && !standing ? mask & ~steps.held(summary.pos, true) : mask;
+        return trip.leaving() ? leavingKey(mask) : mask;
     }
     const u32 own = ~mask & ownMask;   // pressed this frame by the player (active low)
     ownMask = mask;

@@ -53,7 +53,7 @@ struct SummaryView
     std::array<Stat, 6> stats;             // HP first
     int hp = 0, maxHp = 1;
     QString evs, ivs;
-    enum class Evs { None, Shut, Open } evsChange = Evs::None;   // CHANGE beside them, to the Stats page. Shut: grey, a tap says why
+    enum class Evs { None, Shut, Open, Pressed } evsChange = Evs::None;   // CHANGE beside them, to the Stats page. Shut: grey, a tap says why. Pressed: lit until the page shows
     int markings = 0, mark = -1;           // the bits that are on; the one picked
     int ribbons = 0;
 

@@ -271,7 +271,7 @@ bool AffixScreens::pressExtras(int x, int y)
 {
     touch = Touch();
     const QPointF pt(x, y);
-    if (evsButton.contains(pt)) { touch.on = true; touch.at = pt; touch.kind = 4; return true; }   // (an Egg's too: it says why)
+    if (evsButton.contains(pt)) { touch.on = true; touch.at = pt; touch.kind = 4; ver++; return true; }   // (an Egg's too: it says why)
     if (!extrasOn()) return false;
     for (int k = 0; k < 6; k++)
         if (stripRects[k].contains(pt)) { stepTo(k); ver++; return true; }
@@ -377,6 +377,7 @@ bool AffixScreens::releaseExtras(int x, int y)
     if (t.kind == 4)
     {
         if (evsButton.contains(x, y)) toStats();
+        ver++;
         return true;
     }
     if (t.kind == 2)
@@ -457,6 +458,7 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     e["change_button"] = rect(changeButton);
     e["evs_button"] = rect(evsButton);
     e["evs"] = QJsonArray{m.evs[0], m.evs[1], m.evs[2], m.evs[3], m.evs[4], m.evs[5]};
+    e["evs_pressed"] = trip.leaving() || (touch.on && touch.kind == 4);
     e["evs_why"] = hasEvsButton() ? whyNoStats() : QString();
     e["card_rect"] = rect(cardRect);
     QJsonArray trects;   // the tabs' tap areas (window units, as last painted; phone 56 tall, PC 40)

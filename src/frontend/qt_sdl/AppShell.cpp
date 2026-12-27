@@ -2396,6 +2396,7 @@ void AppShell::buttonsScreens(NDS* nds, u32& mask)
     {
         if (hold.held()) took.buttons = w.by->name();
         mask = DsButton::All;
+        if (statsTrip.closing()) mask = affixScreens.leavingKey(mask);   // (the summary under the Stats page)
     }
     // (no screen ended the walk: the game gets what is held as it is, but for what one on the way keeps)
     else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept);

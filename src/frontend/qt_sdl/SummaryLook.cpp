@@ -158,6 +158,7 @@ void DrawStats(UiPainter& ui, const SummaryView& v)
     }
     const QRect change = EvsAt(v);
     if (v.evsChange == SummaryView::Evs::Open) ui.pill(change, "CHANGE", UiState::Plain);
+    if (v.evsChange == SummaryView::Evs::Pressed) ui.pill(change, "CHANGE", UiState::Picked);
     if (v.evsChange != SummaryView::Evs::Shut) return;
     ui.octagon(change, 7, Shut);
     ui.text(change, "CHANGE", ShutWords, UiType::Note, UiPainter::Centre);

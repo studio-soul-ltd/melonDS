@@ -1142,14 +1142,23 @@ bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
     if (trip.step())   // (the game never took the answer that leads back: the page is the player's again)
     {
         if (pending.on && box) write32(nds, OffAnswer, 0);
+        if (box && le16(mb + OffCmd) == CmdPartyStats) write16(nds, OffCmd, CmdPartyLeave);   // (askOverSummary's, never taken)
         pending.on = false;
         asks.sent = 0;
+        closeHold = 0;
         ver++;
     }
     const bool changed = updateScreens(nds, field, playerState);
     trip.setDoor(summaryDoor(field));
+    askOverSummary(nds, field);
     tellHidden(before);
     return changed;
+}
+
+// The summary's CHANGE: the game asks the party's question while the summary runs. Once: `cmd` shuts the door
+void MenuScreens::askOverSummary(NDS* nds, bool field)
+{
+    if (trip.leaving() && trip.over() && summaryDoor(field).open) write16(nds, OffCmd, CmdPartyStats);
 }
 
 StatsTrip::Door MenuScreens::summaryDoor(bool field) const
@@ -1301,7 +1310,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         const bool onFieldMenu = screenId == ScreenXMenu || screenId == ScreenBag || screenId == ScreenParty
                                  || screenId == ScreenOptions || screenId == ScreenCard || screenId == ScreenSave
                                  || screenId == ScreenDex;
-        if (done == ask && pending.cmd == CmdClose && onFieldMenu && closeHold < CloseHoldMax)
+        if (done == ask && pending.cmd == CmdClose && onFieldMenu && (trip.closing() || closeHold < CloseHoldMax))
         {
             bool running = false;
             if (MenuReader::ram(playerState))
@@ -1318,6 +1327,8 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
             const u16 cmd = pending.cmd;
             pending.on = false;
             phase = cmd == CmdClose ? Hidden : Waiting;
+            if (cmd == CmdClose) trip.end();
+            else if (cmd == CmdPartyLeave) trip.taken();
             if (cmd == CmdClose) closedFrames = 0;
             else if (pendingPage >= 0) closedFrames = -90;   // (a page of ours once the game is back on the map: the Pal Pad's door)
             if (cmd != CmdClose && gameScreenNext) { gameScreenUp = true; touchWant = +1; }
@@ -1580,7 +1591,7 @@ QJsonObject MenuScreens::state() const
     }
     {   // (tests: how long each way took, and the frames neither page showed)
         const auto way = [](const StatsTrip::Way& w) { return QJsonObject{{"frames", w.frames}, {"bare", w.bare}}; };
-        o["stats_trip"] = QJsonObject{{"phase", trip.name()}, {"slot", trip.slot()}, {"door", trip.door().open}, {"there", way(trip.wayThere())}, {"back", way(trip.wayBack())}, {"given_up", trip.timeouts()}};
+        o["stats_trip"] = QJsonObject{{"phase", trip.name()}, {"slot", trip.slot()}, {"door", trip.door().open}, {"over", trip.over()}, {"there", way(trip.wayThere())}, {"back", way(trip.wayBack())}, {"given_up", trip.timeouts()}};
     }
     o["game_screen"] = gameScreenUp;
     o["rosa"] = rosa;

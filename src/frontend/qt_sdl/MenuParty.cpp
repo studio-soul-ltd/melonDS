@@ -101,7 +101,8 @@ StatsTrip::Door SummaryDoor(const u8* mailbox)
     const auto word = [&](u32 off) { u32 v; std::memcpy(&v, mailbox + off, 4); return v; };
     const u8* data = mailbox + OffData;
     const bool ours = g_partyWanted && u16(word(OffCmd)) == CmdPartyLeave && word(OffArgs + 4) == u32(CodeSummary) && data[PartyData::OffMode] == PickNone;
-    return {ours, ours && (data[PartyData::OffAllows] & AllowsEvs)};
+    const u8 allows = ours ? data[PartyData::OffAllows] : 0;
+    return {ours, (allows & AllowsEvs) != 0, (allows & AllowsOverSummary) != 0};
 }
 
 namespace PartyScreen
