@@ -26,7 +26,8 @@ QString UiTargets::at(QPointF finger) const
         const QPointF off = Outside(t.drawn, finger);
         if (off.x() > std::max(0.0, (least - t.drawn.width()) / 2) || off.y() > std::max(0.0, (least - t.drawn.height()) / 2)) continue;
         const qreal far = std::hypot(off.x(), off.y());
-        if (!best || far <= nearest) { best = &t; nearest = far; }   // (of two it is in, the later: it lies on top)
+        // of two it is in, the later: it lies on top. So does a small one over what it lies in (a button of a list)
+        if (!best || far <= nearest || best->drawn.contains(t.drawn)) { best = &t; nearest = far; }
     }
     return best ? best->name : QString();
 }
