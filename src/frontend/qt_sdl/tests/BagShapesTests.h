@@ -16,6 +16,9 @@
 
 #include "GameData.h"
 #include "MenuBagShapes.h"
+#include "TouchControls.h"
+
+bool TouchControls::PhoneLayout() { return false; }   // (UiPrompts asks)
 
 namespace
 {

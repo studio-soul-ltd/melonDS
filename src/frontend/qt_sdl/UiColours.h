@@ -106,6 +106,7 @@ constexpr QRgb Black = 0xFF000000, Shade = 0x8C000000,       // the map behind a
 
 constexpr QRgb DotsRim(bool rosa) { return rosa ? 0xFFE07088 : 0xFF7AA8E8; }   // a window's rim on the dotted page
 // The black plate: its edge, line and the line's soft steps; from its third row on, a colour each, then black
+constexpr QRgb PlateFace = 0xFF010203;   // where its face is, until each row has its own: a colour nothing else has
 constexpr QRgb PlateEdge = 0xFF202028, PlateLine = 0xFFF3F3F3, PlateSoft = 0xFF8A8A8A,
                Plate[] = {0xFF515151, 0xFF494949, 0xFF414141, 0xFF383838, 0xFF303030, 0xFF282828, 0xFF202020, 0xFF181818, 0xFF101010, 0xFF101010, 0xFF080808};
 

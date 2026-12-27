@@ -433,7 +433,7 @@ void UiPainter::plate(const QRect& r, const QString& word, bool arrows)
     if (dot != 4) return at(4).plate(r, word, arrows);
     whole(r, "a plate");
     // the pill's shape; its face a colour a row
-    constexpr QRgb Face = 0xFF010203;
+    constexpr QRgb Face = UiColours::PlateFace;
     QImage img = art.part("pill", r.size() / dot, {{"edge", UiColours::PlateEdge}, {"rim", UiColours::PlateLine}, {"rim_soft", UiColours::PlateSoft}, {"face", Face}})
                      .convertToFormat(QImage::Format_ARGB32_Premultiplied);
     constexpr int First = 3;
