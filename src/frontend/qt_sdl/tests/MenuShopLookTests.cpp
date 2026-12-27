@@ -289,7 +289,8 @@ void prompted()
         check(at.x() >= 76 + UiText::Width(art(), v.title, UiType::Note) + 18, v.title.toStdString() + ": its prompts stand clear of it");
         check(at.x() + at.width() == BagShapes::Tips.x() + BagShapes::Tips.width() && at.x() >= BagShapes::Tips.x(), v.title.toStdString() + ": and end where they did");
     }
-    if (art().whole()) check(BagShapes::TipsAt(art(), "Poké Mart") == BagShapes::Tips, "a short title leaves them in the approved place");
+    check(BagShapes::TipsAt(art(), "Mart") == BagShapes::Tips, "a short title leaves them in the approved place");
+    if (!art().ours() && art().whole()) check(BagShapes::TipsAt(art(), "Poké Mart") == BagShapes::Tips, "and so does the Poké Mart's");   // (in the game's letters: ours are wider)
 }
 
 // The counter is the map itself
