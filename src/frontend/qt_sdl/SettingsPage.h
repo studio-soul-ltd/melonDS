@@ -9,7 +9,8 @@
       Video  renderer, internal resolution, polygon splitting, fast-forward speed, VSync (PC), battle
              effects, the selection's two, place banners
              World effects (Duotone.WorldEffects: 0 off, 1 subtle, 2 strong; a device's default: WorldLooks.h; IronWorld.h;
-             OpenGL only)
+             OpenGL only); under it its pieces' own: Window light, People's shadows indoors, Room darkness
+             (-1 the same as World effects, 0-2 as it: EffectsStepDown.h; greyed while they can do nothing)
       Game   Skip the title (Duotone.SkipTitle: off = the emulator holds L + R while the game starts,
              which src/code/save/quick_continue.cpp reads as "show the title", and no quick start)
              Targets next to the circle (Duotone.TargetsByCircle, default off: the battle's targets
@@ -28,6 +29,10 @@
              Duotone row) Debug report, Save battle log, Credits (a page: the sprites' artists and
              tools/release/credits.json; SpriteCredits::PaintPage); in a developer's build (not IRON_RELEASE)
              also Test battles, Dev room / Leave dev room, Capture frames, Play the prologue (MoreRows)
+
+    More rows than MostShown scroll (MenuScroll.h): a drag, the wheel, or the cursor going past the last
+    one. A tap picks when the finger lifts, on the row it was pressed on. While the cursor's row is scrolled out of view
+    the first press of a direction or A only brings the cursor to a row in view.
 
     An App screen (AppScreen.h; Refactor 6b step 6, entry 16 of the shell's list, AppShell::screens):
     every tap, and every DS button, is its own while it is open. Owned by the App shell, which
@@ -51,6 +56,8 @@
 #include <QStringList>
 
 #include "AppScreen.h"
+#include "MenuScroll.h"
+#include "WorldLooks.h"
 #include "types.h"
 
 namespace Config { class Table; }
@@ -67,9 +74,14 @@ public:
 #else
     static constexpr int FxRow = 5;
 #endif
-    static constexpr int WorldRow = FxRow + 4;   // Video: "World effects", the last (after Battle effects, the selection's two, place banners)
+    static constexpr int WorldRow = FxRow + 4;   // Video: "World effects" (after Battle effects, the selection's two, place banners)
     static constexpr const char* WorldNames[] = {"Off", "Subtle", "Strong"};   // DRAFT wording (WorldLooks::Strength)
     static constexpr int WorldChoices = 3;
+    // ... then its pieces with a setting of their own, the last rows (WorldLooks::Piece, in its order); DRAFT wording
+    static constexpr int WorldLastRow = WorldRow + WorldLooks::Pieces - 1;
+    static constexpr WorldLooks::Piece PieceOfRow(int row) { return WorldLooks::Piece(row - WorldRow); }
+    static constexpr const char* PieceNames[] = {"World effects", "Window light", "People's shadows indoors", "Room darkness"};
+    static constexpr int PieceChoices = 4;       // the same as World effects, then WorldNames
 #ifdef IRON_RELEASE
     static constexpr int MoreRows = 3;   // More: Debug report, Save battle log, Credits
 #else
@@ -87,9 +99,12 @@ public:
     // Game: "Show the pick-four tutorial again", then (developers) "Battles on the engine", the last
     static constexpr int GamePickLessonRow = 6, GameEngineRow = 7;
     static constexpr int GameFollowerRow = 8;   // (the Options page's only: this page doesn't show it)
-    // the most rows a tab has (rowCount()): Video's WorldRow + 1, Controls' ControlsTouchRow + 2 on a
+    // the most rows a tab has (rowCount()): Video's WorldLastRow + 1, Controls' ControlsTouchRow + 2 on a
     // phone layout, More's MoreRows, Game's GameEngineRow + 1. hits.rows' size
-    static constexpr int MaxRows = std::max({WorldRow + 1, ControlsTouchRow + 2, MoreRows, GameEngineRow + 1});
+    static constexpr int MaxRows = std::max({WorldLastRow + 1, ControlsTouchRow + 2, MoreRows, GameEngineRow + 1});
+
+    // the rows a tab shows at once, as large as they have always been: Video's before its last three
+    static constexpr int MostShown = WorldRow + 1;
 
     // what a row's change does (the shell's applySetting): tab, row, dir -1 / +1 (toggles flip either way)
     std::function<void(int tab, int row, int dir)> change;
@@ -130,22 +145,27 @@ public:
     bool wantsPoint(QPoint at) const override;
     // a touch (window pixels): always taken while open
     bool press(QPoint at) override;
-    void drag(QPoint at) override;                // the Credits page scrolled by a drag
-    void release(QPoint at, bool lost) override;  // the drag ends
-    bool wheel(int steps) override;               // the Credits page: true = scrolled
+    void drag(QPoint at) override;                // the rows, or the Credits page, scrolled
+    void release(QPoint at, bool lost) override;  // the drag ends; not dragged: the row under it is picked
+    bool wheel(int steps) override;               // true = scrolled
+    bool animating() override { return openNow && !creditsUp && rowsScroll.moving(); }
     void paint(QPainter& p, const AppView& v) override;
-    void saveHits() override { savedHits = hits; }
-    void restoreHits() override { hits = savedHits; }
+    void saveHits() override { savedHits = hits; savedScroll = rowsScroll; }
+    void restoreHits() override { hits = savedHits; rowsScroll = savedScroll; }
 
     // where Close and the rows were painted (the shell keeps the window's across a test's picture)
-    struct Hits { QRect rows[MaxRows], close; QStringList values; } hits;    // (values: what each row says)
+    struct Hits { QRect rows[MaxRows], list, close; QStringList values; } hits;    // (rows: empty when scrolled out of view; list: all of them; values: what each row says)
 
     QJsonObject state() const override;   // open, tab, cursor, rows, credits, rows_at, close (window pixels)
     QString act(const QJsonObject& args) override;
 
 private:
     AppShellHost& host;
+    int rowAt(QPoint at) const;         // the row painted there, -1: none
+    void toTab(int tab) { tabNow = tab; cursorNow = 0; rowsScroll.reset(); }
+
     Hits savedHits;
+    MenuScroll rowsScroll, savedScroll;
     Facts facts;
     bool openNow = false;
     int tabNow = 0, cursorNow = 0;

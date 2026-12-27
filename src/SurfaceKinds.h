@@ -18,7 +18,9 @@ namespace melonDS
 class SurfaceKinds
 {
 public:
-    static constexpr u32 Most = 15;     // kinds: 1..15, 0 none (4 bits of a vertex's attributes)
+    // Kinds: 1..14, 0 none, and one no picture is known by: a person, a Pokemon (SunCasters.h says who;
+    // DUO_SURFACE_STANDING in GPU3D_OpenGL_World_shaders.h). 4 bits of a vertex's attributes.
+    static constexpr u32 Most = 14, Standing = 15;
 
     // A number for a picture as it looks: its shape, its texels, and the colours they show.
     // `texels`: Bytes() of them; `colour(i)`: the palette's i-th.

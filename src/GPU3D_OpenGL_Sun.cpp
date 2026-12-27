@@ -74,22 +74,8 @@ bool GLSunMap::Ready()
     if (!Tried)
     {
         Tried = true;
-        GLint program, unit, texture, array, buffer, drawn, read;
-        glGetIntegerv(GL_CURRENT_PROGRAM, &program);
-        glGetIntegerv(GL_ACTIVE_TEXTURE, &unit);
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
-        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &array);
-        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buffer);
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawn);
-        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+        const OpenGL::KeepBindings kept;
         Build();
-        glUseProgram(program);
-        glActiveTexture(unit);
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glBindVertexArray(array);
-        glBindBuffer(GL_ARRAY_BUFFER, buffer);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawn);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
     }
     return Why.empty();
 }

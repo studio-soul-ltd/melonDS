@@ -58,6 +58,22 @@ public:
     // not a strip by itself.
     const std::vector<Corner>& Gather(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
 
+    // The people and Pokemon alone, stood up likewise, for a room's shadows (GPU3D_OpenGL_People.h).
+    struct Person
+    {
+        WorldVec Feet;                              // on the floor
+        struct Corner { float Across, Up; s16 S, T; } Corners[4];   // from there, to the right and up, units
+        u32 Count, TexParam, TexPalette;
+    };
+    const std::vector<Person>& People(const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
+
+    // Whether a polygon of the picture is the disc the game painted under one of them: their own shadow takes its place.
+    // (By the disc People found under their feet, whole or cut by the picture's edge.)
+    bool UnderPerson(const Polygon& p, const std::vector<GPU3D::SentPolygon>& sent, SurfaceKinds& kinds);
+
+    // Whether a polygon of the picture is a person or a Pokemon: it faces the camera, and is no wider than one.
+    bool Stands(const Polygon& p) const;
+
     const ScenePlaces& Places() const { return View; }
 
 private:
@@ -89,8 +105,11 @@ private:
     bool LiesOnFloor(const Shape& s) const;
     void ReachRoof(Shape& board) const;
     float FootOf(const Shape& card) const;
+    const WorldVec* DiscUnder(const Shape& person, WorldVec feet, float off) const;
     float OverGround(const Shape& person, WorldVec feet) const;
+    WorldVec StandAt(const Shape& person, WorldVec feet) const;
     void StandUp(Shape& person) const;
+    bool Casts(const Shape& s, SurfaceKinds& kinds);
 
     const TextureMemory* From = nullptr;
     std::vector<u8> Texels;                         // the picture being looked at (Load)
@@ -102,7 +121,9 @@ private:
     std::vector<Shape> Shapes;                      // this picture's polygons
     SunFloors Floors;
     std::vector<Corner> Corners;
-    bool Gathered = false;                          // ... are this picture's
+    std::vector<Person> Persons;
+    std::vector<WorldVec> PersonDiscs;              // of Discs, those under Persons
+    bool Gathered = false, Peopled = false;         // ... are this picture's
 };
 
 }

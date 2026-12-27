@@ -2,8 +2,9 @@
     Duotone: the world effects go off by themselves on a computer they are too much for (GPL-3.0, same
     as melonDS; Playwright, 2026-12-23). Duotone docs/WORLD_EFFECTS.md "On a slow computer".
 
-    The one place that knows what the setting comes to (Duotone.WorldEffects, and
-    Duotone.WorldEffectsTooSlow: this computer was found too slow): Strength Now(). Only for a player
+    The one place that knows what the settings come to (Duotone.WorldEffects, and
+    Duotone.WorldEffectsTooSlow: this computer was found too slow): Strength Now(); with its pieces' own
+    (Duotone.WorldEffectsWindowLight, ...PeopleShadows, ...RoomDarkness): AllNow(). Only for a player
     who never chose: a chosen strength is never changed, and a choice made afterwards wins for good.
 
     While such a player has the effects on, each frame's readings go to EffectsWatch, which decides.
@@ -30,6 +31,13 @@ class EffectsStepDown
 public:
     // The strength the config comes to: the player's, else this computer's.
     static WorldLooks::Strength Now(Config::Table& cfg);
+    // ... and each piece's, whose own settings (WorldLooks::Piece) are only kept while the whole is off.
+    static WorldLooks::Strengths AllNow(Config::Table& cfg);
+    // A piece's setting: WorldLooks::Same or a strength; and whether it can do anything now (not without OpenGL, nor
+    // with World effects off).
+    static int Choice(Config::Table& cfg, WorldLooks::Piece piece);
+    static bool Matters(Config::Table& cfg);
+    static void ChoosePiece(Config::Table& cfg, WorldLooks::Piece piece, int choice);
     // The player's choice, for good. Any thread.
     void choose(Config::Table& cfg, WorldLooks::Strength s);
     // The config was read (the game is loaded): whether there is anything to watch.

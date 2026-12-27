@@ -396,6 +396,28 @@ error:
     return linkingSucess;
 }
 
+KeepBindings::KeepBindings()
+{
+    glGetIntegerv(GL_CURRENT_PROGRAM, &Program);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &Unit);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &Texture);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &Array);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &Buffer);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &Drawn);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &Read);
+}
+
+KeepBindings::~KeepBindings()
+{
+    glUseProgram(Program);
+    glActiveTexture(Unit);
+    glBindTexture(GL_TEXTURE_2D, Texture);
+    glBindVertexArray(Array);
+    glBindBuffer(GL_ARRAY_BUFFER, Buffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Drawn);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, Read);
+}
+
 }
 
 }
