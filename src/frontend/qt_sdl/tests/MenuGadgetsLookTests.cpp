@@ -1,5 +1,5 @@
 /*
-    Duotone: the gadgets in the new look (MenuPalPadLook.h, MenuXtransceiverLook.h; Duotone docs/UI_LOOK_BUILD.md): their pages alone,
+    Duotone: the gadgets in the new look (MenuPalPadLook.h, MenuXtransceiverLook.h, MenuMedalsLook.h; Duotone docs/UI_LOOK_BUILD.md): their pages alone,
     without a game behind them:
       - what can be tapped has its place, inside the window at every size, none too near another for a finger;
       - what a paint keeps is within what a screen may;
@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include "MenuMedalsLook.h"
 #include "MenuPalPadLook.h"
 #include "MenuPictures.h"
 #include "MenuXtransceiverLook.h"
@@ -277,6 +278,111 @@ void all()
     save("xtrans-incoming", of(incoming()));
 }
 }
+// ---- the Medal Box -------------------------------------------------------------------------------
+namespace med
+{
+using namespace MedalsLook;
+
+View some()
+{
+    static constexpr int Pictures[] = {20, 21, 22, 0, 1, 6, 7, 11, 12, 10, 17, 26};
+    View v;
+    for (int i = 0; i < Columns * Seen; i++)
+    {
+        const bool got = i < 12 || i % 3 == 0, hint = !got && i % 3 == 1;
+        v.cells.push_back({i, got || hint, got ? Pictures[i % 12] : hint ? HintPicture : -1, false, i == 2 || i == 9, i == 5});
+    }
+    v.picked = 0;
+    v.collected = "93 / 255";
+    v.rank = "Rank Elite";
+    v.hints = "Hints 81";
+    v.chosen = true;
+    v.picture = 20;
+    v.name = "First Step";
+    v.number = "No. 1  Special";
+    v.about = {"A Medal given to all Medal Rally", "participants at the beginning.", "A symbol of a Trainer's potential."};
+    v.status = "Collected";
+    v.dated = "Date obtained";
+    v.date = "12/1/2026";
+    v.says = "Mr. Medal has 2 new Medals for you.";
+    return v;
+}
+View hint()
+{
+    View v = some();
+    v.kind = 2;
+    v.picked = 13;
+    v.picture = HintPicture;
+    v.name = "Hint Medal";
+    v.number = "No. 14  Adventure";
+    v.about = {"Use the mysterious power of Pass Power", "for the first time!"};
+    v.status = "Not earned yet";
+    v.dated = "Date received";
+    v.says = "Hint Medals show how to earn them.";
+    v.at = 0.5;
+    return v;
+}
+View waits()
+{
+    View v = some();
+    for (Cell& c : v.cells) { c.waits = c.medal % 2; if (c.waits && c.medal % 4 == 1) c.picture = -1; }
+    v.picked = 1;
+    v.picture = -1;
+    v.mine = true;
+    v.name = "?????";
+    v.number = "No. 255  Entertainment ★";
+    v.about = {"You have earned this one.", "Mr. Medal is waiting to hand it over."};
+    v.status = "At Mr. Medal";
+    v.date.clear();
+    v.says = "Medals you earn by playing. Collect them from Mr. Medal in any Pokémon Center.";
+    v.at = 1;
+    return v;
+}
+View nothing()
+{
+    View v;
+    v.collected = "0 / 255";
+    v.rank = "Rank Trainee";
+    v.hints = "Hints 0";
+    v.none = "No medals yet. Mr. Medal hands them out in Pokémon Centers.";
+    v.says = "Mr. Medal gives you the Medal Box in Aspertia City's Pokémon Center.";
+    return v;
+}
+Paints of(const View& v)
+{
+    return [v](UiPage& page) { Paint(page, art(), v, prompts({{{UiButton::L, UiButton::R}, "KIND"}, {{UiButton::B}, "BACK"}}), prompts({{{UiButton::Y}, ""}}), prompts({{{UiButton::Select}, ""}})); };
+}
+
+void all()
+{
+    QStringList always{"medals.mine", "medals.game", "medals.prev", "medals.next", "medals.slider", "medals.close", "medals.back"}, cells;
+    for (int i = 0; i < Kinds; i++) always << QString("medals.kind.%1").arg(i);
+    for (int i = 0; i < Columns * Seen; i++) cells << QString("medals.cell.%1").arg(i);
+    taps("medal box", of(some()), always + cells);
+    taps("medal box, empty", of(nothing()), always);
+    kept("medal box", of(waits()));
+
+    const Drawn a = paint(of(some()));
+    View next = some();
+    next.kind = 3;
+    const QRect kinds = changed(a.picture, paint(of(next)).picture);
+    check(kinds.isNull() ? !art().whole() : QRect(64, 152, 1784, 68).contains(kinds), "medal box: another kind changes the two pills alone");
+    next = some();
+    next.picked = 1;
+    const QRect moved = changed(a.picture, paint(of(next)).picture);
+    check(moved.isNull() ? !art().whole() : QRect(56, 240, 312, 224).contains(moved), "medal box: a move changes the two cells alone");
+    next = some();
+    next.first = 60;
+    for (int i = 0; i < Columns; i++) next.cells.push_back({Columns * Seen + i, true, i, false, false, false});
+    const Drawn between = paint(of(next));   // (between two rows)
+    check(between.targets.rect("medals.cell.0").isEmpty() && !between.targets.rect("medals.cell.8").isEmpty(), "medal box: a cell half out of sight is nothing to tap");
+    for (int i = 0; i < Pictures; i++) { next.picture = i; paint(of(next)); }
+    save("medals", of(some()));
+    save("medals-hint", of(hint()));
+    save("medals-waits", of(waits()));
+    save("medals-none", of(nothing()));
+}
+}
 }
 
 int main(int argc, char** argv)
@@ -285,6 +391,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     pal::all();
     xtr::all();
+    med::all();
     if (art().whole())
         for (const QJsonValue& m : art().report()["mistakes"].toArray()) check(false, "asked for as it can't be: " + m.toString().toStdString());
     printf("%d checks, %d failed\n", g_checks, g_failed);
