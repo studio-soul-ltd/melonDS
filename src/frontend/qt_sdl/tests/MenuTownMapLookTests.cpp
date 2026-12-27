@@ -441,20 +441,22 @@ void more()
     const Phone computer{"a computer", {1920, 1080}, 1, QRectF(0, 0, 1920, 1080), false}, low{"a low page", {1920, 888}, 1, QRectF(0, 0, 1920, 888), true};
     const QImage up = art().part("more.up", UiColours::More());
     const auto turned = [&](int by) { return up.transformed(QTransform().rotate(by)); };
-    struct Seen { const Phone& phone; bool closeUp; QPoint corner; };
+    struct Seen { const Phone& phone; bool closeUp; QPoint corner; bool town = false; };   // town: one stands where the arrow to the left would
     for (const Seen& one : {Seen{computer, true, {60, 40}}, {computer, true, {0, 0}}, {computer, true, {128, 84}}, {computer, false, {0, 0}},
-                            {low, true, {60, 40}}, {low, false, {0, 0}}, {low, false, {0, 20}}, {low, false, {0, 36}}})
+                            {low, true, {60, 40}}, {low, false, {0, 0}}, {low, false, {0, 20}}, {low, false, {0, 36}}, {low, true, {60, 40}, true}})
     {
         const Phone& phone = one.phone;
         const QPoint corner = one.corner;
         TownMapView v = view(Aspertia, one.closeUp);
         v.map.picked = -1;
         v.map.youThere = false;
+        v.map.marks.clear();
         QRect map;
         const QImage drawn = onPhone(phone, false, !phone.larger, [&](QPainter&, UiPage& page) {
             const TownMapLook::Places at(page.high());
             map = page.toWindow(at.map).toRect();
             v.map.shown = QRect(corner, at.seen(one.closeUp));
+            if (one.town) v.map.marks.push_back({corner + QPoint(2, v.map.shown.height() / 2), UnovaMap::Town, false, true, false});
             TownMapLook::Paint(page, art(), v, prompts({}));
         }).picture;
         const QRect& s = v.map.shown;
@@ -468,7 +470,7 @@ void more()
         const std::string where = std::string(phone.name) + ", from " + std::to_string(corner.x()) + ", " + std::to_string(corner.y()) + ": the arrow ";
         check(stands({x, map.y() + 8}, up) == (s.y() > 0), where + "up");
         check(stands({x, foot}, art().part("more.down", UiColours::More())) == (s.y() + s.height() < UnovaMap::H), where + "down");
-        check(stands({map.x() + 8, y}, turned(-90)) == (s.x() > 0), where + "to the left");
+        check(stands({map.x() + 8, y + (one.town ? map.height() / 4 : 0)}, turned(-90)) == (s.x() > 0), where + "to the left" + (one.town ? ", beside the town" : ""));
         check(stands({right, y}, turned(90)) == (s.x() + s.width() < UnovaMap::W), where + "to the right");
     }
 }

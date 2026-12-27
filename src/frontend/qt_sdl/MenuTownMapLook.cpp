@@ -51,7 +51,7 @@ void DrawHead(UiPainter& ui, const TownMapView& v, const Places& at, const UiPro
 
 // ---- the map -----------------------------------------------------------------------------------------
 // The lists' own arrow at each edge of the frame with more of Unova beyond it: in the edge's middle, or beside that where
-// the picked place or the player stands there
+// a place's mark or the player stands there
 void DrawMore(UiPainter& ui, const QRect& map, const GameMapView& v)
 {
     constexpr int Size = 8 * Dot, In = 8;
@@ -60,11 +60,12 @@ void DrawMore(UiPainter& ui, const QRect& map, const GameMapView& v)
     auto on = [&](QPoint place) { return map.topLeft() + (place - seen.topLeft()) * scale; };
     QRegion taken;
     if (v.youThere) taken += QRect(on(v.you) + QPoint(-5, -18) * Dot, QSize(10, 18) * Dot);
-    if (v.picked >= 0 && v.picked < int(v.marks.size()))
+    for (int i = 0; i < int(v.marks.size()); i++)
     {
-        const QPoint place = on(v.marks[v.picked].at);
-        taken += QRect(place - QPoint(10, 10) * scale, QSize(20, 20) * scale);
-        taken += QRect(place + QPoint(-1, -14) * Dot, QSize(16, 16) * Dot);
+        const QPoint place = on(v.marks[i].at);
+        const int half = i == v.picked ? 10 : 7;   // (its ring; a town's own, a dungeon's diamond)
+        taken += QRect(place - QPoint(half, half) * scale, QSize(2 * half, 2 * half) * scale);
+        if (i == v.picked) taken += QRect(place + QPoint(-1, -14) * Dot, QSize(16, 16) * Dot);
     }
     auto clear = [&](QPoint at, QPoint aside) {
         for (const int way : {0, 1, -1})
