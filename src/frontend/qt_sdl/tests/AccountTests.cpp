@@ -735,6 +735,37 @@ void stores()
         g.shelf->stuck = false;
     }
     {
+        // Connect after the store didn't answer: there may be a session in it
+        Broken b;
+        Game g(b.url(), 200);
+        g.shelf->set(TokenA.toLatin1());
+        g.shelf->stuck = true;
+        b.says["GET /v1/me"] = {Me()};
+        g->visit();
+        check(g.comesTo(Phase::Failed), "(the store doesn't answer)");
+        g->connectAccount();
+        check(g.comesTo(Phase::Failed) && b.heard.empty(), "Connect then: the store is asked first, and no sign-in starts");
+        g.shelf->stuck = false;
+        g->connectAccount();
+        check(g.comesTo(Phase::Connected) && b.count("POST /v1/signin") == 0 && g.view().kept, "... it answers: connected with the session it had");
+    }
+    {
+        // The store stops answering when the new session is to be saved
+        Broken b;
+        Game g(b.url(), 200);
+        b.says["POST /v1/signin"] = {Signin(b)};
+        b.says["POST /v1/signin/poll"] = {Session()};
+        g->visit();
+        check(g.comesTo(Phase::NotConnected), "(nothing stored)");
+        g.shelf->stuck = true;
+        g->connectAccount();
+        check(g.comesTo(Phase::Connected) && until([&] { return !g.view().kept; }, 2000), "a save without an answer: connected, and it says it may not last");
+        g.shelf->stuck = false;
+        check(until([&] { return g.view().kept; }, 2000) && g.shelf->get() == TokenA.toLatin1(), "... saved after all: it lasts");
+        pass(250);
+        check(g.view().kept, "... and that stays so");
+    }
+    {
         // A Mac after an update: the entry is there, and the new version can't read it
         Broken b;
         auto g = connectedTo(b);

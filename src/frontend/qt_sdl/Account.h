@@ -65,7 +65,8 @@ public:
         std::array<bool, Switches> on{};       // Connected
         bool changing = false;                 // Connected: a switch is on its way; no other may be touched
         bool changeFailed = false;             // Connected: the last one isn't as it was asked for
-        bool kept = true;                      // Connected: false = no key store took the session, it ends with the app
+        bool kept = true;                      // Connected: false = no key store took the session (or it hasn't said so in
+                                               // time: then it may still turn true), it ends with the app
         bool questionsDone = false, thanksGiven = false;   // the two marks (AccountMarks.h)
         int shown = 0;                         // one more with each change of the view: an action that was asked for is under way
     };
@@ -77,7 +78,7 @@ public:
         std::unique_ptr<AccountMarks> marks;
         std::function<void(const QUrl&)> browse;   // opens the player's browser
         int pollMs = 2500;
-        int limitMs = AccountService::LimitMs;     // of a request, and of reading the store
+        int limitMs = AccountService::LimitMs;     // of a request, and of the store's answer
         int fetchMs = 120 * 1000;                  // a sign-in finished at the last moment can still be fetched for so long
                                                    // (docs/ACCOUNT_SYNC.md "Signing in")
     };
@@ -89,7 +90,7 @@ public:
 
     void visit();                       // the page opens: is there a session, and does it still hold? Always the first:
                                         // before it nobody knows, and a new sign-in would take a stored session's place
-    void connectAccount();              // NotConnected, Failed: a new sign-in
+    void connectAccount();              // NotConnected, Failed: a new sign-in. Not before the store was read: then that again
     void openAgain();                   // Waiting: the browser's page once more
     void cancel();                      // Waiting, or a sign-in just starting
     void change(Switch s, bool on);     // Connected
@@ -109,6 +110,8 @@ private:
     void forget(Ended why);
     void connected(const AccountService::Me& me, View next);
     void readStore();
+    void saveSession();
+    void isKept(const QByteArray& saved, bool yes);   // the store's word about this session
     void askMe();
     void signinStarted(const AccountService::Answer<AccountService::Signin>& a);
     void poll();
