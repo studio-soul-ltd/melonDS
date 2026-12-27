@@ -45,7 +45,9 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "EmuInstance.h"
 #include "EmuThread.h"
 #include "IRONRUNS_reader.h"   // (run_find's LootKind)
+#include "TextAudit.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
@@ -1882,6 +1884,17 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.openingAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "ui_look")   // the new look (UiLook.h): {"on": ["xmenu", "bag:phone"]} which screens have it, for this run; how it is
+        {
+            if (c.contains("on"))
+            {
+                QStringList on;
+                for (const QJsonValue& v : c["on"].toArray()) on << v.toString();
+                UiLook::Switch(on);
+                inst->appShell.redrawMenus();
+            }
+            req->reply.set_value(answer({{"look", UiLook::State()}}));
+        }
         else if (cmd == "menu_act")   // our menu screens (MenuScreens.h): {"act": "choose" | "duotone" | "focus" | "close" | "enable", ...}
         {
             const QString err = inst->appShell.menuAct(c);
@@ -1911,6 +1924,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             AuditDevice dev(w, h);
             {
                 QPainter p(&dev);
+                const TextAudit pictured(dev.engine.texts);   // (the new look's letters)
                 inst->appShell.paintShot(p, w, h, c["viewers"].toBool() ? AppAudience::Viewers : AppAudience::Player);
             }
             const QRectF safe = TouchControls::ContentArea(w, h);

@@ -57,6 +57,9 @@ set(SOURCES_QT_SDL
     KeyBindingsPagePaint.cpp
     PadPictures.cpp
     RomArt.cpp
+    PixelCanvas.cpp
+    TextAudit.cpp
+    UiLook.cpp
     CoopPage.cpp
     MenuScreens.cpp
     MenuPictures.cpp
@@ -569,6 +572,10 @@ if (NOT ANDROID)
     add_executable(duotone-romart-tests EXCLUDE_FROM_ALL tests/RomArtTests.cpp RomArt.cpp)
     target_include_directories(duotone-romart-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-romart-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the pixel grid and the switch (tests/PixelCanvasTests.cpp)
+    add_executable(duotone-pixelcanvas-tests EXCLUDE_FROM_ALL tests/PixelCanvasTests.cpp PixelCanvas.cpp TextAudit.cpp UiLook.cpp RomArt.cpp MenuPictures.cpp)
+    target_include_directories(duotone-pixelcanvas-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-pixelcanvas-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
