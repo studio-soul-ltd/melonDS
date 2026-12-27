@@ -799,6 +799,7 @@ void BattlePanel::readStage(NDS* nds, const State& s)
         if (place[i].rec) f.places.push_back({place[i].position, int(Rd8(nds, place[i].rec + RecId)), place[i].side == 0});
     if (s.showMessage && s.messageLen > 0)
         f.named = FlatText(QString::fromUtf16(reinterpret_cast<const char16_t*>(s.message), s.messageLen)).contains("appeared");
+    f.asked = s.mode != Hidden;
     for (const IronEngine::AffixAct& act : acts)
     {
         const auto stand = std::find_if(f.places.begin(), f.places.end(), [&](const auto& p) { return p.mon == act.pokemon; });

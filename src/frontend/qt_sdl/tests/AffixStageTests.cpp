@@ -111,12 +111,20 @@ void Wild()
     b.step();
     Check(b.stage.at(1).tier == 2 && b.stage.at(1).entered == 0, "named: its entrance");
 
+    Battle slow;
+    slow.sprites(0);
+    slow.step();
+    slow.step(30);
+    Check(slow.stage.at(2).strength == 0, "an opening read slowly: nothing shows before it comes out");
+    slow.comeOut();
+    Check(slow.stage.at(2).tier == 4 && slow.stage.takeEntrance() == 4, "... and then its entrance, however long that took");
+
     Battle loaded;
     loaded.sprites(0);
+    loaded.f.asked = true;
     loaded.step();
-    loaded.step(10);
-    loaded.step(10);
-    Check(loaded.stage.at(2).tier == 0 && loaded.stage.at(2).strength == 1 && !loaded.stage.takeEntrance(), "no ball, no name (a loaded state): its aura, no entrance");
+    loaded.step(1);
+    Check(loaded.stage.at(2).tier == 0 && loaded.stage.at(2).strength == 1 && !loaded.stage.takeEntrance(), "the player is asked what to do (a loaded state): its aura, no entrance");
 }
 
 void Banners()

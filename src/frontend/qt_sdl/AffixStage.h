@@ -44,6 +44,7 @@ public:
         bool battle = false;        // a battle is loaded
         bool on = true;             // Settings, Video "Battle effects"
         bool named = false;         // the message naming a wild Pokemon is up ("... appeared!")
+        bool asked = false;         // the player is asked what to do: who is on the field is out (a loaded state)
         std::map<int, Mon> mons;    // by ID; only those with a rarity
         std::vector<Place> places;
         std::vector<Sprite> sprites;
@@ -71,7 +72,6 @@ private:
     {
         bool waiting = false;           // on the field, not out yet
         bool ball = false;              // ... seen white all over: in its ball's light
-        double since = 0;               // ... since when
         double entered = -1e9;          // when it came out
         bool plain = false;             // without an entrance (it was out already when first seen)
         std::map<int, double> shown;    // the affixes that acted, each from when its aura may show

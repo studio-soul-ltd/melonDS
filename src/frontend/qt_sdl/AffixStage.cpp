@@ -10,7 +10,6 @@ namespace
 {
 const int White = 16;                   // BattleSprites: all white
 const double WakeTime = 0.6;            // an aura fading in
-const double EntranceWait = 8;          // no ball, no message for this long: it is simply there (a loaded state)
 const double TabWait = 3;               // a small tab that couldn't show for this long is old news
 }
 
@@ -40,7 +39,6 @@ void AffixStage::arrive(const Frame& f)
         Known& k = known[p.mon];
         k.waiting = true;
         k.ball = k.plain = false;
-        k.since = f.now;
     }
     standing = std::move(now);
     for (const auto& [position, place] : standing)
@@ -51,7 +49,7 @@ void AffixStage::arrive(const Frame& f)
         if (sprite == f.sprites.end()) { k.ball = false; continue; }
         if (sprite->white >= White) { k.ball = true; continue; }
         const bool out = k.ball || (f.named && !place.ours);
-        if (!out && f.now - k.since < EntranceWait) continue;
+        if (!out && !f.asked) continue;
         comesOut(place, out);
     }
 }
