@@ -44,9 +44,14 @@ public:
     QImage part(const char* name, const Tones& tones = {}) const { return part(name, QSize(), tones); }
     QImage part(const char* name, QSize size, const Tones& tones = {}) const;
 
-    // A letter of a font (0 the dialogue's, 1 the small one, 2 the outlined capitals). One the font
-    // hasn't got comes out as its "?"; false: there is no such font
-    bool letter(int face, char32_t c, DuoGlyph& out) const { return duo_screen_art_glyph(art, face, c, &out) == 1; }
+    // A letter of a font (0 the dialogue's, 1 the small one, 2 the outlined capitals). StandIn: the font
+    // hasn't got it, `out` is its "?". None: there is no such font
+    enum class Letter { None, Itself, StandIn };
+    Letter letter(int face, char32_t c, DuoGlyph& out) const { return Letter(duo_screen_art_glyph(art, face, c, &out)); }
+
+    // A slip in a screen's code (a wrong name or size, words that don't fit): on the console once and in
+    // report()'s "mistakes", in a developer's build. The player's build says nothing
+    static void Mistake(const QString& what);
 
     QJsonObject report() const;   // {"parts", "bytes", "missing": {name: why}, "mistakes": [what]}
 
