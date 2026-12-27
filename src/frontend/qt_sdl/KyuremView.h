@@ -34,6 +34,9 @@ namespace Kyurem
 {
 bool Available(const QString& dir);                        // the converted model is there
 QObject* Create(const QString& dir, QWidget* screen);      // the renderer; `screen` is repainted per frame
+QObject* Create(const QString& dir, QObject* parent, std::function<void()> drew);   // ... for a screen that isn't a widget (KyuremStage.h)
+bool Works(QObject* view);                                 // his model was read and OpenGL draws him
+QImage Frame(QObject* view);                               // the latest frame; null: none yet
 void SetSize(QObject* view, QSize pixels);                 // the frame's size in device pixels
 void Paint(QObject* view, QPainter& p, const QRectF& target);   // the latest frame
 // The picture he made as a save was picked, for the pages that come right after (the new-game setup); at most

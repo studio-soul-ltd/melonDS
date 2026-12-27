@@ -1,5 +1,5 @@
 /*
-    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h; Duotone
+    Duotone: the pages before the game in the new look (NewGameSetupLook.h, CharacterPickerLook.h, SaveSelectLook.h, LoadingLook.h, TitleLook.h; Duotone
     docs/UI_LOOK_BUILD.md), alone, without a game behind them:
       - everything that can be picked has its place to tap, inside the window at every size, none too near
         another for a finger; a rule only where it can be switched;
@@ -33,6 +33,7 @@
 #include "NewGameSetupLook.h"
 #include "PanelStyle.h"
 #include "SaveSelectLook.h"
+#include "TitleLook.h"
 #include "TouchControls.h"
 
 bool TouchControls::PhoneLayout() { return false; }
@@ -477,6 +478,54 @@ void loadingCover()
     }
 }
 
+// ---- the title ----
+
+TitleView title(bool ours = true)
+{
+    TitleView v;
+    v.logo = mockup("c-logo480.png");
+    v.ours = ours;
+    v.kyurem = still();
+    return v;
+}
+
+QImage titled(const TitleView& v, const Glass& on = Full)
+{
+    QImage picture(on.pixels, QImage::Format_ARGB32_Premultiplied);
+    picture.setDevicePixelRatio(on.density);
+    picture.fill(0);
+    QPainter p(&picture);
+    TitleLook::Paint(p, on.window(), on.room.isEmpty() ? on.window() : on.room, art(), v, prompts({{{UiButton::Start}, ""}}));
+    p.end();
+    return picture;
+}
+
+void titleScreen()
+{
+    if (!art().whole()) return;
+    for (const auto& [name, on] : Sizes)
+    {
+        const QImage drawn = titled(title(), on);
+        const QSize s = drawn.size();
+        check(qAlpha(drawn.pixel(0, 0)) == 255 && qAlpha(drawn.pixel(s.width() - 1, s.height() - 1)) == 255, name + ", title: he covers the game's own");
+        check(qAlpha(titled(title(false), on).pixel(s.width() / 2, 2)) == 0, name + ", title: without him the game's own shows");
+    }
+    TitleView coming = title();
+    coming.kyurem = QImage();
+    check(titled(coming).pixel(1000, 20) == qRgb(0, 0, 0), "title: black until he is there");
+    // PRESS START where the approved picture has it, at 6
+    const QImage press = art().part("title.press").scaled(528, 90), drawn = titled(coming);
+    bool same = true;
+    for (int y = 0; y < press.height(); y++)
+        for (int x = 0; x < press.width(); x++)
+            if (qAlpha(press.pixel(x, y))) same = same && drawn.pixel(248 + x, 448 + y) == press.pixel(x, y);
+    check(same, "title: the game's PRESS START");
+    TitleView low = coming;
+    low.pressed = 0.6;
+    const QRect pulses = changed(drawn, titled(low));
+    check(!pulses.isEmpty() && QRect(240, 430, 720, 120).contains(pulses), "title: it pulses, and nothing else does");
+}
+
 // Where no ROM can be read the pages are there all the same: our letters, our plates
 void ours()
 {
@@ -531,6 +580,8 @@ void pictures(const QString& dir)
     save(paint(picker(true)), "picker-rosa");
     save(paint(picker(false), Phone), "picker-nate-phone");
     save({cover(loading(false, 0)), {}}, "loading");
+    save({titled(title()), {}}, "title");
+    save({titled(title(), Phone), {}}, "new-title-phone");
     save({cover(loading(true, 0)), {}}, "new-loading-rosa");
     save({cover(loading(false, 0), Phone), {}}, "new-loading-phone");
     const Glass phone275{{2340, 1080}, 2.75, QRectF(54, 17.2, 742.9, 358.3)};
@@ -574,6 +625,7 @@ int main(int argc, char** argv)
     behind();
     saveScreen();
     loadingCover();
+    titleScreen();
     ours();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) pictures(qEnvironmentVariable("DUO_LOOK_PICTURES"));
     check(!art().whole() || art().report()["mistakes"].toArray().isEmpty(), "every part drawn is asked for as it can be: " + QString::fromUtf8(QJsonDocument(art().report()["mistakes"].toArray()).toJson(QJsonDocument::Compact)).toStdString());

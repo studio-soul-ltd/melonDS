@@ -40,6 +40,7 @@ public:
     void startPick(float cryVolume);
     void setSize(QSize pixels) { pixelSize = pixels; }
     const QImage& frame() const { return image; }
+    bool works() const { return ok && glReady; }
 
 signals:
     void pickDone();
@@ -1785,10 +1786,16 @@ namespace Kyurem
 bool Available(const QString& dir) { return KyuremView::Available(dir); }
 QObject* Create(const QString& dir, QWidget* screen)
 {
-    auto* k = new KyuremView(dir, screen);
-    QObject::connect(k, &KyuremView::frameReady, screen, [screen]() { screen->update(); });
+    return Create(dir, screen, [screen]() { screen->update(); });
+}
+QObject* Create(const QString& dir, QObject* parent, std::function<void()> drew)
+{
+    auto* k = new KyuremView(dir, parent);
+    QObject::connect(k, &KyuremView::frameReady, parent, std::move(drew));
     return k;
 }
+bool Works(QObject* view) { return static_cast<KyuremView*>(view)->works(); }
+QImage Frame(QObject* view) { return static_cast<KyuremView*>(view)->frame(); }
 void SetSize(QObject* view, QSize pixels) { static_cast<KyuremView*>(view)->setSize(pixels); }
 void Paint(QObject* view, QPainter& p, const QRectF& target)
 {
