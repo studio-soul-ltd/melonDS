@@ -270,6 +270,9 @@ void ranks()
 void dark()
 {
     if (!art().whole()) return;
+    // the big badge is the game's 3D one; without a ROM the page has the small one in its place
+    for (int i = 0; i < 8; i++)
+        check(art().has(qPrintable(QString("badge.big.%1").arg(i))) != art().ours(), "badge " + std::to_string(i) + " is made from its 3D model, with a ROM");
     // each badge and its leader's face: another picture once it is the player's, and only there
     CardView none = badges(0);
     none.earned = 0;

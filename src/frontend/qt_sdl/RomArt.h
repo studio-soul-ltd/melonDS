@@ -43,6 +43,9 @@ public:
 
     bool ours() const { return !art; }   // StandIn()
     bool whole() const { return ours() || duo_screen_art_missing(art) == 0; }
+    // One of the pictures made from the game's 3D models ("badge.big.0"): they are extras, whole() without
+    // them too, so a screen asks first and has something else to show. StandIn(): none
+    bool has(const char* name) const;
 
     // The part at its own size, or stretched to `size` (DS pixels; never smaller than its own). A name
     // or role that isn't there, a size it can't be made in: a flat plate, so a mistake shows without
@@ -59,7 +62,7 @@ public:
     // report()'s "mistakes", in a developer's build. The player's build says nothing
     static void Mistake(const QString& what);
 
-    QJsonObject report() const;   // {"parts", "bytes", "missing": {name: why}, "mistakes": [what]}
+    QJsonObject report() const;   // {"parts", "bytes", "missing": {name: why}, "without": {name: why} (3D models), "mistakes": [what]}
 
 private:
     RomArt() : art(nullptr) {}

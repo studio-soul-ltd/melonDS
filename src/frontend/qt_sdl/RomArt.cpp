@@ -148,6 +148,12 @@ void RomArt::Mistake(const QString& what)
 
 RomArt::RomArt(const QString& romFile) : art(duo_screen_art_open(romFile.toUtf8().constData())) {}
 
+bool RomArt::has(const char* name) const
+{
+    int w = 0, h = 0;
+    return !ours() && duo_screen_art_part(art, name, nullptr, 0, &w, &h, nullptr, 0) == 1;
+}
+
 QImage RomArt::part(const char* name, QSize size, const Tones& tones) const
 {
     if (ours())

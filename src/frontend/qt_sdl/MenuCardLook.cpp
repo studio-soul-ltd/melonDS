@@ -295,7 +295,7 @@ void DrawBadge(const Sheet& s, const RomArt& art, const CardView& v)
     const CaseRows rows(s.at.low);
     const int top = 7 - rows.bandFrom, foot = s.at.bar - BandFoot, end = s.at.low ? foot - 4 * FactStep - 3 : 163, high = end - top;
     s.fill(CaseWide, top, 1, foot - top, Edge);
-    // the ground of the game's upper screen with its emblem, the badge at twice its size and its leader before it
+    // the ground of the game's upper screen with its emblem, the badge and its leader before it
     s.fill(From, top, Wide - From, high, Emblem);
     for (int x = From; x < Wide; x++) if (x % 8 == 5) s.fill(x, top, 1, high, EmblemLine);
     for (int y = top; y < end; y++) if (y % 8 == 0) s.fill(From, y, Wide - From, 1, EmblemLine);
@@ -303,7 +303,14 @@ void DrawBadge(const Sheet& s, const RomArt& art, const CardView& v)
     const int cut = std::max(0, (emblem.height() + 10 - high) / 2);   // (a low page shows its middle)
     s.picture(From + 36, top + std::max(0, (high - emblem.height()) / 2 + 5), emblem, QRect(0, cut, emblem.width(), std::min(emblem.height() - cut, high)));
     constexpr const char* Badges[] = {"badge.0", "badge.1", "badge.2", "badge.3", "badge.4", "badge.5", "badge.6", "badge.7"};
-    if (v.earned >> v.badge & 1) s.ui.icon(s.rect(From + 52, top + high / 2, 0, 0).topLeft(), s.at.low ? 6 : 8, art.part(Badges[v.badge]));
+    constexpr const char* Models[] = {"badge.big.0", "badge.big.1", "badge.big.2", "badge.big.3", "badge.big.4", "badge.big.5", "badge.big.6", "badge.big.7"};
+    if (v.earned >> v.badge & 1)
+    {
+        // the game's own 3D badge at 3/4 of its size there; none to be had: the case's small one, twice its size
+        const bool model = art.has(Models[v.badge]);
+        const int dot = s.at.low ? 3 : Dot;
+        s.ui.icon(s.rect(From + 52, top + high / 2, 0, 0).topLeft(), model ? dot : 2 * dot, art.part((model ? Models : Badges)[v.badge]));
+    }
     if (!v.figure.isNull())
     {
         const int wide = v.figure.width(), middle = std::min(From + 156, Wide - 6 - wide / 2);
