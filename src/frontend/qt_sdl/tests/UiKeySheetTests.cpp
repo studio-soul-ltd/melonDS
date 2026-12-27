@@ -80,7 +80,7 @@ struct Typing
 {
     Shell shell;
     UiKeySheet sheet{shell};
-    RomArt art{qEnvironmentVariable("DUO_ROM", "/no/such.nds"), "/no/such"};
+    RomArt art{qEnvironmentVariable("DUO_ROM", "/no/such.nds")};
     QString text;
     int done = 0;
     QSize window{1920, 1080};
