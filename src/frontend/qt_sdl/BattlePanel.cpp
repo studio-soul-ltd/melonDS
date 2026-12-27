@@ -2196,7 +2196,7 @@ u32 TileOf(const GPU2D::Unit& unit, int bg, int column, int row)
 bool BattlePanel::MoveBackgroundUp(const GPU2D::Unit& top)
 {
     if (!(top.DispCnt & LayerBG3)) return false;
-    for (int row = 0; row < FoeTabRow; row++)
+    for (int row = 0; row < BackgroundRows; row++)
         for (int column = 0; column < 32; column++)
             if (TileOf(top, 3, column, row)) return true;
     return false;
