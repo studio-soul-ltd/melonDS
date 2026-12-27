@@ -16,6 +16,7 @@
 #include "MenuGadgets.h"
 #include "IronEngine.h"
 #include "IronStick.h"
+#include "KeyBindingsPage.h"
 #include "IronStickGame.h"
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
@@ -36,7 +37,7 @@ int SettingsPage::rowCount() const
     if (tabNow == 4) return MoreRows;
     // Controls: the analog stick (IronStick.h), on Android + the controller's buttons, on a phone
     // (or IRON_PHONE_LAYOUT) + the on-screen stick's two rows (TouchControls)
-    if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : 0);
+    if (tabNow == 3) return ControlsTouchRow + (TouchControls::PhoneLayout() ? 2 : KeyBindingsPage::Offered() ? 1 : 0);
     if (tabNow == 2) return IronEngine::DevSwitches() ? GameEngineRow + 1 : GamePickLessonRow + 1;   // (Engine 12: the engine row is a developer's)
     return WorldLastRow + 1;   // renderer, resolution, polygon splitting, fast-forward speed, VSync (PC), battle effects, the selection's two, place banners, world effects and its pieces
 }
@@ -285,6 +286,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         rows.push_back({"Controller A B X Y", st.padByLabel ? "By letter" : "By place (like the DS)", true, -1});
         rows.push_back({"Hide on-screen buttons with a controller", st.padHidesTouch ? "On" : "Off", true, -1});
 #endif
+        if (KeyBindingsPage::Offered()) rows.push_back({"Keys and buttons (keyboard, controller)", "Change", true, -1});   // (ControlsKeysRow)
         if (TouchControls::PhoneLayout())
         {
             // the phone's left side: the D-pad or an on-screen stick (TouchControls, docs/CONTROLLER.md
@@ -384,7 +386,7 @@ void SettingsPage::paint(QPainter& p, const AppView& v)
         }
         else
         {
-            QString v = tabNow == 4 ? rw.value + "  ▶" : QString("◀  %1  ▶").arg(rw.value);   // (More: actions)
+            QString v = tabNow == 4 || (tabNow == 3 && i == ControlsKeysRow && KeyBindingsPage::Offered()) ? rw.value + "  ▶" : QString("◀  %1  ▶").arg(rw.value);   // (More: actions)
             PanelStyle::OutlinedText(p, in, Qt::AlignRight | Qt::AlignVCenter, v, rw.enabled ? QColor(255, 224, 120) : QColor(150, 150, 160));
         }
         if (i == cursorNow)

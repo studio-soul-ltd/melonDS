@@ -291,7 +291,7 @@ void CaughtScreen::paintCaught(QPainter& p, const QRectF& card, qreal s, bool ph
     if (!phone)
     {
         const QString hint = padUsed ? QString::fromUtf8("A = choose · ◀ ▶ = move · START = Done (keeps the name)")
-                                     : QString::fromUtf8("Enter = Give a nickname · D = Details · Esc = Done (keeps the name)");
+                                     : QString::fromUtf8("Enter = Give a nickname · ◀ ▶ = move · Esc = Done (keeps the name)");
         Write(p, R(36, by + bh + 12, bw, 18), Qt::AlignLeft | Qt::AlignVCenter, hint, 13 * s, Duo::Dim);
     }
 }

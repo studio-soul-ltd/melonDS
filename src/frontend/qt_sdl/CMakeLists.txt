@@ -20,6 +20,9 @@ set(SOURCES_QT_SDL
     BattleOutfits.cpp
     Wardrobe.cpp
     DressingRoom.cpp
+    DressingInterface.cpp
+    DressedFigure.cpp
+    RoomPicture.cpp
     SpriteCredits.cpp
     NewGameSetup.cpp
     CharacterPicker.cpp
@@ -48,6 +51,11 @@ set(SOURCES_QT_SDL
     TestBattles.cpp
     ReportNote.cpp
     SettingsPage.cpp
+    KeyBindings.cpp
+    KeyboardInput.cpp
+    KeyBindingsPage.cpp
+    KeyBindingsPagePaint.cpp
+    PadPictures.cpp
     CoopPage.cpp
     MenuScreens.cpp
     MenuPictures.cpp
@@ -66,6 +74,7 @@ set(SOURCES_QT_SDL
     BiancaLesson.cpp
     UnovaMap.cpp
     MenuParty.cpp
+    MenuDressing.cpp
     PartyTierView.cpp
     CandyPick.cpp
     ExpPick.cpp
@@ -551,6 +560,12 @@ if (NOT ANDROID)
     add_executable(duotone-pager-tests EXCLUDE_FROM_ALL tests/RowPagerTests.cpp)
     target_include_directories(duotone-pager-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-pager-tests PRIVATE ${QT_CORE_LIB})
+    # the keys and controller buttons (tests/KeyBindingsTests.cpp: KeyBindings.cpp and KeyboardInput.cpp, QtGui;
+    # Duotone: make emulator-keybindings-test)
+    add_executable(duotone-keybindings-tests EXCLUDE_FROM_ALL tests/KeyBindingsTests.cpp KeyBindings.cpp KeyboardInput.cpp)
+    target_include_directories(duotone-keybindings-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
+    target_link_libraries(duotone-keybindings-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB})
     # when the window shows a frame (tests/PresentPacerTests.cpp: PresentPacer.h alone; Duotone: make
     # emulator-pacer-test)
     add_executable(duotone-pacer-tests EXCLUDE_FROM_ALL tests/PresentPacerTests.cpp)
@@ -640,7 +655,7 @@ if (NOT ANDROID)
     # The settings (Config.h): the file and several threads at once; plain and under ThreadSanitizer
     # (Duotone: make emulator-config-test). Config.cpp sees the app's headers, so its include folders.
     foreach (config_test duotone-config-tests duotone-config-tests-tsan)
-        add_executable(${config_test} EXCLUDE_FROM_ALL tests/ConfigTests.cpp Config.cpp SettingsFile.cpp)
+        add_executable(${config_test} EXCLUDE_FROM_ALL tests/ConfigTests.cpp Config.cpp KeyBindings.cpp SettingsFile.cpp)
         target_include_directories(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,INCLUDE_DIRECTORIES>)
         target_compile_definitions(${config_test} PRIVATE $<TARGET_PROPERTY:melonDS,COMPILE_DEFINITIONS>)
         target_link_libraries(${config_test} PRIVATE ${QT_LINK_LIBS})

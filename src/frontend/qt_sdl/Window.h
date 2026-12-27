@@ -100,6 +100,8 @@ public:
     ScreenPanel* panel;
 };*/
 
+bool IsTab(const QEvent* key);   // Duotone: a key event is Tab's, or Tab's with Shift held
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -146,9 +148,10 @@ public:
     //void updateVideoSettings(bool glchange);
 
 protected:
+    bool event(QEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     bool numberShortcut(int qtKey);   // Duotone: a key with no DS button on it (keyPressEvent)
-    bool letterShortcut(int qtKey);
+    bool pageShortcut(QKeyEvent* event);
     void keyReleaseEvent(QKeyEvent* event) override;
 
     void dragEnterEvent(QDragEnterEvent* event) override;

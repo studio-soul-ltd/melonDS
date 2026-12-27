@@ -563,6 +563,10 @@ int main(int argc, char** argv)
     // http://stackoverflow.com/questions/14543333/joystick-wont-work-using-sdl
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
 
+    // a Switch controller's A is the one with the letter A (SDL2's own default, said here: the
+    // bindings by layout count on it, KeyBindings.h)
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "1");
+
     SDL_SetHint(SDL_HINT_APP_NAME, "melonDS");
 
     if (SDL_Init(SDL_INIT_HAPTIC) < 0)

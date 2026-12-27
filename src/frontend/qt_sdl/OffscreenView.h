@@ -57,6 +57,9 @@ protected:
     // the size to draw at for `pixels`: the sharpness (`fixedScale` > 0: a test's), lowered when
     // frames are slow (logged)
     QSize drawSize(QSize pixels, float fixedScale);
+    // the same for a view that doesn't draw every tick, whose pauses aren't slow frames: `frameMs` is
+    // what its last frame took to draw
+    QSize drawSize(QSize pixels, float fixedScale, double frameMs);
 
     const char* const name;
     OffscreenGl gl;
