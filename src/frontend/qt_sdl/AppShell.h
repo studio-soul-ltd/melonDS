@@ -410,7 +410,7 @@ private:
     NewGameSetup newGame{opening};       // the new-game setup page (before the professor's introduction), then the prologue
     AppSignal appSignal;                 // tells the game it runs in the app, at power-on and after any reset (AppSignal.h)
     int townMapReq = 0;                  // our Town Map was asked for (1 browse, 2 choosing where to fly)
-    CaughtScreen caught{animClock};         // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
+    CaughtScreen caught{animClock};   // after a catch: one screen, the Pokedex entry + the nickname (CaughtScreen.h)
     RomBattleOutfits battleOutfits;      // what our Pokemon wear in battle (BattleOutfits.h)
     EvolvedOutfits evolvedOutfits;       // ... and after they evolve (DressingRoom.h)
 #ifndef IRON_RELEASE

@@ -439,7 +439,11 @@ void CaughtScreen::paintStats(QPainter& p, const QRectF& area, qreal s)
 void CaughtScreen::paintMoves(QPainter& p, const QRectF& area, qreal s)
 {
     // the four moves as the summary card's: a button in the move's type colour, its type, name, PP
-    const qreal gap = 8 * s, rowH = std::min<qreal>(58 * s, (area.height() - 3 * gap) / 4);
+    const QString& note = mon.mewsMove;
+    const qreal noteH = note.isEmpty() ? 0 : WrappedHeight(p, note, area.width(), 14 * s) + 8 * s;
+    const qreal gap = 8 * s, rowH = std::min<qreal>(58 * s, (area.height() - noteH - 3 * gap) / 4);
+    if (noteH > 0)
+        Write(p, QRectF(area.left(), area.top() + 4 * rowH + 3 * gap + 8 * s, area.width(), noteH), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, note, 14 * s, Duo::Blue);
     for (int i = 0; i < 4; i++)
     {
         const QRectF r(area.left(), area.top() + i * (rowH + gap), area.width(), rowH);
