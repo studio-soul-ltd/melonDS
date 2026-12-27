@@ -116,6 +116,16 @@ RouteDexMapView moving()
     return v;
 }
 
+// As many ways to meet Pokemon as a place can have, in the longest words of each
+RouteDexMapView ways(int n)
+{
+    RouteDexMapView v = onMap();
+    v.kinds = 38;
+    v.lines = {{"Grass", "38 kinds   Lv. 40-70"}, {"Shaking grass", "0 / 11 Trainers", true}, {"Surfing", "12 kinds   Your party's level"}, {"Fishing", "12 kinds   Lv. 40-70"}, {"Strong ones", "1 in 3   Your best Lv. +10"}};
+    v.lines.resize(n);
+    return v;
+}
+
 RouteDexPlaceView route20(int tab)
 {
     RouteDexPlaceView v;
@@ -318,6 +328,72 @@ void onPhones()
     }
 }
 
+// The field under the list, by the words a paint wrote. boxes: they have to be there
+template <typename Paint> void field(const RouteDexMapView& v, const std::string& where, qreal letters, bool boxes, const Paint& paint)
+{
+    QJsonArray texts, targets;
+    {
+        const TextAudit listening(texts, targets);
+        paint();
+    }
+    std::vector<QRectF> rows;
+    bool larger = true, apart = true, more = false;
+    for (const QJsonValue& text : texts)
+    {
+        const QString t = text["t"].toString();
+        more |= t == QString("and %1 more").arg(v.kinds - (RouteDexLook::Kinds - 1));
+        check(!t.startsWith('+'), where + "no bare number: " + t.toStdString());
+        for (const RouteDexMapView::Line& line : v.lines)
+        {
+            if (t != line.what && t != line.value) continue;
+            const QJsonArray r = text["r"].toArray();
+            rows.push_back(QRectF(r[0].toDouble(), r[1].toDouble(), r[2].toDouble(), r[3].toDouble()));
+            larger &= std::abs(text["px"].toDouble() - letters) < letters * 0.02;
+        }
+    }
+    // (of a line's fifteen rows its capitals, and what hangs under them, have thirteen)
+    const auto inkOf = [&](const QRectF& r) { return r.adjusted(0, letters / 5, 0, -letters / 20); };
+    for (size_t a = 0; a < rows.size(); a++)
+        for (size_t b = 0; b < a; b++) apart &= !inkOf(rows[a]).intersects(inkOf(rows[b]));
+    check(rows.size() == 2 * v.lines.size(), where + "every line is written, whole");
+    check(larger, where + "its letters have their size");
+    check(apart, where + "no line runs into another");
+    check(more || !boxes, where + "how many more there are");
+}
+
+void fields()
+{
+    if (!art().whole()) return;   // (the letters are the ROM's)
+    for (int n = 1; n <= RouteDexLook::Lines; n++)
+    {
+        const RouteDexMapView v = ways(n);
+        const std::string lines = std::to_string(n) + " lines, ";
+        field(v, lines + "on a computer: ", 20, true, [&] { paint(v); });
+        for (const Phone& phone : phones())
+        {
+            qreal unit = 1;
+            const auto draw = [&](QPainter& p, UiPage& page) {
+                unit = page.unit();
+                RouteDexMapView shown = v;
+                shown.places.resize(std::min<size_t>(shown.places.size(), RouteDexLook::Places(page.high()).rows));
+                RouteDexLook::PaintMap(p, page, art(), shown, prompts({}));
+            };
+            const OnPhone d = onPhone(phone, false, false, draw);
+            field(v, lines + phone.name + ": ", 30 * unit, n < RouteDexLook::Lines, [&] { onPhone(phone, false, false, draw); });
+            if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty() && n >= 4)
+                check(d.picture.save(dir + QString("/routedex-lines-%1-").arg(n) + QString(phone.name).remove(' ').remove(',') + ".png"), lines + phone.name + " is saved");
+        }
+    }
+    RouteDexMapView five = onMap();
+    five.kinds = 5;
+    QJsonArray texts, targets;
+    {
+        const TextAudit listening(texts, targets);
+        paint(five);
+    }
+    for (const QJsonValue& text : texts) check(!text["t"].toString().endsWith(" more"), "five kinds are all in their boxes");
+}
+
 void kept()
 {
     piecesOf("the map", [] { paint(onMap()); });
@@ -345,7 +421,7 @@ void facts()
         {"the list on its way", [](M& v) { v.pushed = 0.25; }, true}, {"the place's name", [](M& v) { v.name = "Route 4"; }, true}, {"its words", [](M& v) { v.words = "No wild Pokémon live here."; }, true}, {"that nothing can be seen there", [](M& v) { v.can = false; }, true},
         {"how many are caught there", [](M& v) { v.caught = 9; }}, {"of how many", [](M& v) { v.kinds = 40; }}, {"how they are met", [](M& v) { v.lines[0].what = "Cave floor"; }, true}, {"how many of them, at which level", [](M& v) { v.lines[0].value = "1 kind   Lv. 3"; }, true},
         {"that Trainers are to be beaten first", [](M& v) { v.lines[1].waits = false; }, true}, {"a way more", [](M& v) { v.lines.push_back({"Strong ones", "1 in 3"}); }, true}, {"a kind", [](M& v) { v.some[1].picture = pokemon("riolu"); }},
-        {"a kind that was seen", [](M& v) { v.some[4].picture = pokemon("riolu"); }}, {"that it is caught", [](M& v) { v.some[1].caught = true; }, true}});
+        {"a kind that was seen", [](M& v) { v.some[3].picture = pokemon("riolu"); }}, {"that it is caught", [](M& v) { v.some[1].caught = true; }, true}});
     differ<P>(inGrass(), {{"the name", [](P& v) { v.name = "Route 4"; }, true}, {"the season", [](P& v) { v.season = "Spring"; }, true}, {"how many were seen", [](P& v) { v.seen = 5; }, true}, {"how many are caught", [](P& v) { v.caught = 3; }, true}, {"of how many", [](P& v) { v.kinds = 17; }, true},
         {"where they live", [](P& v) { v.words = "Pokémon living on the cave floor."; }, true}, {"whose odds", [](P& v) { v.oddsOf = "Gifted party: wild Pokémon can be"; }, true}, {"a rarity's chance", [](P& v) { v.odds[0].chance = "12%"; }, true}, {"a rarity that can't be", [](P& v) { v.odds.pop_back(); }},
         {"the stamp", [](P& v) { v.stamp = Stamp::Seen; }, true}, {"the full stamp", [](P& v) { v.stamp = Stamp::Caught; }, true}, {"a tab", [](P& v) { v.tabs[1].words = "SHAKING  4"; }, true}, {"a tab without Pokemon", [](P& v) { v.tabs[2].there = false; }, true}, {"the tab that is on", [](P& v) { v.tabs[1].on = true; }, true},
@@ -432,6 +508,7 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     taps();
     onPhones();
+    fields();
     kept();
     facts();
     moves();

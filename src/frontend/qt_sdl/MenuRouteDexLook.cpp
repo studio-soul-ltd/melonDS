@@ -222,27 +222,44 @@ void DrawPlace(UiPainter& ui, const QRect& r, const RouteDexMapView::Place& w)
     ui.text(QRect(row.x() + 24 * Dot, row.y() + 18, 128 * Dot, 60), w.name, w.picked ? OnRow : Head, UiType::Large);
 }
 
-void DrawHere(UiPainter& ui, const RouteDexMapView& v, const Places& at)
+// A Pokemon higher than `most` pixels without its feet: the box it stands in cuts them, as the game's Pokedex rows do
+QImage inBox(const QImage& img, int most)
 {
+    const auto bare = [&](int y) { for (int x = 0; x < img.width(); x++) if (qAlpha(img.pixel(x, y))) return false; return true; };
+    int top = 0, foot = img.height();
+    while (top < foot && bare(top)) top++;
+    while (foot > top && bare(foot - 1)) foot--;
+    return foot - top > most ? img.copy(0, top, img.width(), most) : img;
+}
+
+// How the picked place's Pokemon are met, and the first of them in boxes. A phone's letters are a size larger; where its
+// lines are too many for that above the boxes, they have the boxes' room (the plate says how many kinds there are)
+void DrawHere(UiPainter& ui, const RouteDexMapView& v, const Places& at, bool phone)
+{
+    constexpr int Boxes = 21, Apart = 32;
+    const auto words = phone ? body : note;
+    const int foot = FootTop - at.less / Dot, from = (at.field - From.y()) / Dot + (!at.less ? 7 : phone ? 3 : 4), top = foot - Boxes - (phone ? 2 : 4);
+    const int n = std::max(1, std::min(int(v.lines.size()), Lines)), least = phone ? 10 : 7, most = phone ? 12 : n > 4 ? 9 : 10;
+    const bool boxes = (top - from + 2) / n >= least;
     // (five lines: a dungeon with water; they stand closer then, and closer still on a low page)
-    const int top = FootTop - at.less / Dot - 25, from = (at.field - From.y()) / Dot + (at.less ? 4 : 7);
-    const int n = std::min(int(v.lines.size()), Lines), step = std::min(n > 4 ? 9 : 10, (top - from + 2) / std::max(1, n));
-    for (int k = 0; k < n; k++)
+    const int step = std::min(most, ((boxes ? top : foot - 2) - from + 2) / n);
+    for (int k = 0; k < std::min(int(v.lines.size()), Lines); k++)
     {
         const RouteDexMapView::Line& line = v.lines[k];
-        const int wide = note(ui, 272, from + k * step, 90, line.what, White) / Dot + 4;
-        note(ui, 272 + wide, from + k * step, 174 - wide, line.value, line.waits ? Gold : Soft, UiPainter::Right);
+        const int wide = words(ui, 272, from + k * step, 90, line.what, White, UiPainter::Left) / Dot + 4;
+        words(ui, 272 + wide, from + k * step, 174 - wide, line.value, line.waits ? Gold : Soft, UiPainter::Right);
     }
-    const int some = std::min(int(v.some.size()), Kinds);
+    if (!boxes) return;
+    const int some = std::min(int(v.some.size()), v.kinds > Kinds ? Kinds - 1 : Kinds);
     for (int k = 0; k < some; k++)
     {
-        const int x = 272 + k * 32;
-        DrawCell(ui, At(x, top, 30, 21), GrassCell);
+        const int x = 272 + k * Apart;
+        DrawCell(ui, At(x, top, 30, Boxes), GrassCell);
         if (v.some[k].picture.isNull()) { body(ui, x + 3, top + 7, 24, "?", Soft, UiPainter::Centre); continue; }
-        ui.standing(At(x + 13, top + 19), Dot, v.some[k].picture);
+        ui.standing(At(x + 13, top + 19), Dot, phone ? inBox(v.some[k].picture, 19) : v.some[k].picture);   // (a phone's lines end just over it)
         ui.part(At(x + 21, top + 1), Dot, v.some[k].caught ? "dex.ball" : "dex.seen");
     }
-    if (v.kinds > some) note(ui, 434, top + 8, 18, QString("+%1").arg(v.kinds - some), White);
+    if (v.kinds > some) note(ui, 272 + some * Apart + 2, top + 8, 174 - some * Apart - 2, QString("and %1 more").arg(v.kinds - some), White);
 }
 }
 
@@ -324,7 +341,7 @@ void RouteDexLook::PaintMap(QPainter& p, UiPage& page, const RomArt& art, const 
         here << v.kinds;
         for (const RouteDexMapView::Line& line : v.lines) here << line.what << line.value << line.waits;
         for (const RouteDexMapView::Kind& k : v.some) here << k.picture.cacheKey() << k.caught;
-        page.piece(QRect(1104, places.field + 8, 752, FootPiece.y() - places.less - 4 - places.field - 8), here, [&](UiPainter& ui) { DrawHere(ui, v, places); });
+        page.piece(QRect(1104, places.field + 8, 752, FootPiece.y() - places.less - 4 - places.field - 8), here, [&](UiPainter& ui) { DrawHere(ui, v, places, page.onPhone()); });
     }
 
     page.piece(FootPiece, PictureKey("routedex.foot") << v.can << v.closeUp, [&](UiPainter& page) {
