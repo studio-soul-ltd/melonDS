@@ -6,7 +6,7 @@
     stats are read every battle frame (each party Pokemon's 220-byte record: the stats part,
     PID-keyed); a level that went up queues one card (from, to, the six stats before / after). The
     game's own box (the client's level-up step, a BG window at the top right of the top screen) is
-    found by its tiles in that BG's map (the box's BG), hidden there (HideRects) and followed: its
+    found by its tiles in BG3's map (BattleLayers.h), hidden there (HideRects) and followed: its
     first page = the gains, a change of its picture = the totals, closed = the card slides away and
     the next one comes. Exp. Share's and a double's second Pokemon queue cards of their own.
 
@@ -45,9 +45,9 @@ public:
     std::function<void(melonDS::NDS* nds, melonDS::u32 battleMon, melonDS::u16 out[11])> nickname;
     std::function<QString(melonDS::u16 species, const melonDS::u16* nick)> name;
 
-    // Emulator thread, every frame: `party` = our side's party in the battle's mailbox (0: none
+    // Emulator thread, every frame: `open` = the game's box is up (BattleLayers::OnFoeLayer), `party` = our side's party in the battle's mailbox (0: none
     // yet); outside a battle everything is forgotten. true = something changed (the shell redraws)
-    bool frame(melonDS::NDS* nds, bool battle, melonDS::u32 party, bool affixesOn, int instance);
+    bool frame(melonDS::NDS* nds, bool battle, bool open, melonDS::u32 party, bool affixesOn, int instance);
     int page() const { return pageNow; }   // 0 none, 1 gains, 2 new totals
 
     // where and how it is painted next (the shell, before each paint()): `above` = its bottom
@@ -71,8 +71,7 @@ public:
     void pad(MenuHost&, const MenuPad&) override {}   // (the game's A turns the box's pages)
     void paint(QPainter& p, const MenuStyle::Canvas& c, MenuHost& host, bool keep) override;
     void lift(MenuHost&, QPointF, QPointF) override {}
-    // control port state.levelup: page, queued, box_open, bg, tiles, species, from, to, before,
-    // after, shown, dispcnt, bgcnt
+    // control port state.levelup: page, queued, box_open, species, from, to, before, after, shown
     QJsonObject state() const override;
     QString act(MenuHost& host, const QJsonObject& args) override;
 
@@ -85,11 +84,8 @@ private:
     LvUp card;                         // the card shown (or sliding away)
     int pageNow = 0;                   // 0 none, 1 gains, 2 new totals
     bool boxOpen = false;
-    int boxBg = -1;                    // the BG the game's box is on (-1 not found)
     melonDS::u32 boxHash = 0;
     int openFrames = 0;
-    int bgTiles[4] = {};               // (tests: tiles in the box's place per BG)
-    melonDS::u32 dbg[4] = {};          // (tests: the top engine's DISPCNT, BG1-3 CNT)
     Place place;
     OverlayClock::Ramp slide;          // the card's slide 0 .. 1 (GUI thread; on the overlay clock: Place::nowMs)
     qreal shownT = 0;                  // where the last paint had it (state: shown)

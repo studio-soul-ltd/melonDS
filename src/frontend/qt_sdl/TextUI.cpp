@@ -25,6 +25,7 @@
 #include <QTextDocument>
 
 #include "TextUI.h"
+#include "BattleLayers.h"
 #include "PanelStyle.h"
 #include "IronFx.h"
 #include "NDS.h"
@@ -301,23 +302,14 @@ bool TextUI::readBox(NDS* nds, u32 win, Box& b) const
 // (the game clears them when it closes the window).
 bool TextUI::windowOpen(NDS* nds, const Box& b) const
 {
-    bool aOnTop = nds->PowerControl9 & (1 << 15);
-    bool engA = b.frm < 4;
-    if (engA != aOnTop) return false;
-    GPU2D::Unit& u = engA ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
-    int bg = b.frm & 3;
-    if (!(u.DispCnt & (0x100 << bg))) return false;
-    u16 cnt = u.BGCnt[bg];
-    u32 sb = ((cnt >> 8) & 31) * 0x800 + (engA ? ((u.DispCnt >> 27) & 7) * 0x10000 : 0);
-    int wide = (cnt >> 14) & 1;   // 512 pixels wide: two 32x32 maps side by side
+    const GPU2D::Unit& top = BattleLayers::Top(nds);
+    if ((b.frm < 4) != (top.Num == 0)) return false;
+    const int bg = b.frm & 3;
+    if (!(top.DispCnt & (0x100 << bg))) return false;
+    const BattleLayers::Map map(nds->GPU, top, bg);
     for (int ty = b.y; ty < b.y + b.h; ty++)
         for (int tx = b.x; tx < b.x + b.w; tx++)
-        {
-            u32 blk = (tx / 32) + (ty / 32) * (wide ? 2 : 1);
-            u32 a = sb + blk * 0x800 + ((ty % 32) * 32 + (tx % 32)) * 2;
-            u16 e = engA ? nds->GPU.ReadVRAM_ABG<u16>(a) : nds->GPU.ReadVRAM_BBG<u16>(a);
-            if (e & 0x3FF) return true;
-        }
+            if (BattleLayers::Map::Used(map.at(tx, ty))) return true;
     return false;
 }
 
