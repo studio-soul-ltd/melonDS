@@ -1158,6 +1158,15 @@ QJsonObject MenuScreens::storeChange(const QJsonObject& change)
     return keeper ? keeper->pcChange(change) : MenuHost::storeChange(change);
 }
 
+// One of the game's events runs on the map: a menu, a script, a save
+static bool fieldEventRuns(NDS* nds, u32 playerState)
+{
+    if (!MenuReader::ram(playerState)) return false;
+    const u32 gd = playerState - 0x114, gsys = gd - 0xB0;   // (GameData, the game system: AppShell's touch-screen close reads the same)
+    if (le32(&nds->MainRAM[(gsys + 0x1C) & nds->MainRAMMask]) != gd) return false;
+    return le32(&nds->MainRAM[(gsys + 0x18) & nds->MainRAMMask]) != 0 || nds->MainRAM[(gsys + 0x35) & nds->MainRAMMask] != 0;
+}
+
 bool MenuScreens::update(NDS* nds, bool field, u32 playerState)
 {
     // (a screen no longer drawn once this frame is read is told)
@@ -1310,14 +1319,7 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
                                  || screenId == ScreenDex;
         if (done == ask && pending.cmd == CmdClose && onFieldMenu && closeHold < CloseHoldMax)
         {
-            bool running = false;
-            if (MenuReader::ram(playerState))
-            {
-                const u32 gd = playerState - 0x114, gsys = gd - 0xB0;   // (GameData, the game system: AppShell's touch-screen close reads the same)
-                if (le32(&nds->MainRAM[(gsys + 0x1C) & nds->MainRAMMask]) == gd)
-                    running = le32(&nds->MainRAM[(gsys + 0x18) & nds->MainRAMMask]) != 0 || nds->MainRAM[(gsys + 0x35) & nds->MainRAMMask] != 0;
-            }
-            if (running) { closeHold++; holdClose = true; }
+            if (fieldEventRuns(nds, playerState)) { closeHold++; holdClose = true; }
         }
         if (done == ask && !holdClose)
         {
@@ -1356,7 +1358,9 @@ bool MenuScreens::updateScreens(NDS* nds, bool field, u32 playerState)
         phase = Hidden;
         ver++;
     }
-    if (phase == Waiting && st == StateIdle && stillFrames > 30) { phase = Hidden; ver++; }
+    // the answer is carried out: the menu asks nothing more. Some end on the map with the game's side still "busy"
+    // (Save, an item used from the Bag): over once no event of the game's runs there
+    if (phase == Waiting && stillFrames > 30 && (st == StateIdle || (!gameScreenUp && !fieldEventRuns(nds, playerState)))) { phase = Hidden; ver++; }
     if (gameScreenUp && st == StateIdle && stillFrames > 30) { gameScreenUp = false; touchWant = -1; }
     if (phase != Shown && phase != Waiting && !gameScreenUp) screen = phase == Hidden ? nullptr : screen;
     updateSlide();
