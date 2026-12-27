@@ -451,7 +451,7 @@ public:
         if (showsAffixes()) paintAffixes(p, c, t, L, *m, hits);   // (over all of it: it can be wide)
         if (modal == GivePick) paintGivePick(p, c, t, L, hits);
         if (modal == SwapAsk) paintSwapAsk(p, c, t, L, hits);
-        if (pick == PickIsDone && monUse) paintUsed(p, c, t, L, hits);
+        if (pick == PickIsDone && monUse) paintUsed(p, c, t, L, hits, keep);
         if (!keep) return;
         lastHits = hits;
         std::vector<QRectF> places(data.mons.size());
@@ -1561,13 +1561,13 @@ private:
         paintButton(p, c, t, no, "No", QColor(), true, !confirmYes, true);
     }
 
-    void paintUsed(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits) const
+    void paintUsed(QPainter& p, const Canvas& c, const Theme& t, const Layout& L, Hits& hits, bool keep) const
     {
         Layout M = L;
         M.oy += c.u(L.E / 2);   // (the box in the middle of a taller page)
         MenuStyle::Shade(p, L.panel.adjusted(c.u(2), c.u(2), -c.u(2), -c.u(2)), 0.6);
         const qreal cx = c.phone ? 664 : 512;
-        hits.usedOk = monUse->paintResult({p, c, t}, M.at(cx - 380, 64, 760, 448));
+        hits.usedOk = monUse->paintResult({p, c, t}, M.at(cx - 380, 64, 760, 448), keep);
     }
 
     MenuHost* host = nullptr;
