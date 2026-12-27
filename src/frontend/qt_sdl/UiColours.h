@@ -149,6 +149,16 @@ constexpr RowTones RowOf(UiState s)
     if (IsPicked(s)) return {0xFF415971, 0xFFD3FBFB, 0xFF69BAC3, 0xFF59718A, 0xFF415971, 0xFF304961};
     return {0xFF282838, 0xFF61B2B2, 0xFF417982, 0xFF495151, 0xFF384141, 0xFF283030};
 }
+// The mark before a value on it: its edge, its first and last row, its middle
+struct BulletTones { QRgb edge, soft, light; };
+constexpr BulletTones BulletOf(UiState s, bool lit)
+{
+    if (IsLocked(s)) return lit ? BulletTones{0xFF181818, 0xFF414141, 0xFF757575} : BulletTones{0xFF181818, 0xFF2B2B2B, 0xFF3D3D3D};
+    if (!lit) return {0xFF202028, 0xFF383841, 0xFF515159};
+    return IsPicked(s) ? BulletTones{0xFF105159, 0xFFAAD3D3, 0xFFFBFBFB} : BulletTones{0xFF202028, 0xFF386151, 0xFF51B29A};
+}
+constexpr QRgb Arrow = 0xFFFBE38A, ArrowEdge = 0xFFD3B259;    // beside a value that can be changed
+constexpr QRgb Cross = 0xFF183830, CrossSoft = 0xFF101818;    // the crosses under a short list
 constexpr QRgb ThinPicked = 0xFFCBFBFB, Well = 0xFF181818;    // a thin row's line when picked; the ground of what is read
 
 // An item's row, outside to inside; `step`: its line where the edge steps

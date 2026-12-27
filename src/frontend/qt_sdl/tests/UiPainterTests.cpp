@@ -207,6 +207,15 @@ void approved(const QString& art, const RomArt& rom)
         {"row", "groupA/options-game", row, options(UiState::Plain), rowParts, 192},
         {"row, picked", "groupA/options-game", picked, options(UiState::Picked), rowParts, 192},
         {"row, locked", "groupA/options-game", locked, options(UiState::Locked), rowParts, 192},
+        {"mark, lit", "groupA/options-game", QRect(1012, 264, 20, 28), [](UiPainter& ui, const QRect& r) { ui.at(4).bullet(r.topLeft(), UiState::Plain, true); }, {{0, 0, 20, 28}}, 64},
+        {"mark, not lit", "groupA/options-game", QRect(1420, 264, 20, 28), [](UiPainter& ui, const QRect& r) { ui.at(4).bullet(r.topLeft(), UiState::Plain, false); }, {{0, 0, 20, 28}}, 64},
+        {"mark, lit, picked", "groupA/options-game", QRect(1276, 168, 20, 28), [](UiPainter& ui, const QRect& r) { ui.at(4).bullet(r.topLeft(), UiState::Picked, true); }, {{0, 0, 20, 28}}, 64},
+        {"mark, not lit, picked", "groupA/options-game", QRect(1012, 168, 20, 28), [](UiPainter& ui, const QRect& r) { ui.at(4).bullet(r.topLeft(), UiState::Picked, false); }, {{0, 0, 20, 28}}, 64},
+        {"mark, lit, locked", "groupA/options-game", QRect(1012, 648, 20, 28), [](UiPainter& ui, const QRect& r) { ui.at(4).bullet(r.topLeft(), UiState::Locked, true); }, {{0, 0, 20, 28}}, 64},
+        {"mark, not lit, locked", "groupA/options-game", QRect(1420, 648, 20, 28), [](UiPainter& ui, const QRect& r) { ui.at(4).bullet(r.topLeft(), UiState::Locked, false); }, {{0, 0, 20, 28}}, 64},
+        {"arrow beside a value, right", "groupA/options-game", QRect(1008, 548, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).valueArrow(r.topLeft(), true); }, {{0, 0, 32, 32}}, 320},
+        {"arrow beside a value, left", "groupA/options-video", QRect(1008, 260, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).valueArrow(r.topLeft(), false); }, {{0, 0, 32, 32}}, 320},
+        {"crosses", "groupA/options-sound", QRect(40, 520, 1840, 288), [](UiPainter& ui, const QRect& r) { ui.at(4).crosses(r); }, {{0, 0, 400, 288}, {1700, 0, 140, 288}}},
         {"well", "groupA/options-game", well, [](UiPainter& ui, const QRect& r) { ui.at(4).well(r); }, {{0, 0, 24, 124}, {1780, 0, 44, 124}}, 192},
         {"thin row", "groupA/keys-keyboard", thin, [](UiPainter& ui, const QRect& r) { ui.row(r, UiState::Plain, 526, UiPainter::RowKind::Thin); }, {{0, 0, 20, 62}, {400, 0, 126, 62}, {898, 0, 10, 62}}, 96},
         {"item row", "groupA/bag-list", item, [](UiPainter& ui, const QRect& r) { ui.itemRow(r, UiState::Plain); }, itemParts, 304},
@@ -670,6 +679,9 @@ void gallery(const RomArt& art)
             four.text(r.adjusted(20, 0, 0, 0), Names[i], UiInks::Row(States[i]), UiType::Large);
             four.text(r.adjusted(988, 0, 0, 0), "ON", UiInks::Row(States[i]), UiType::Large);
             four.text(r.adjusted(1396, 0, 0, 0), "OFF", UiInks::RowOther(States[i]), UiType::Large);
+            four.bullet(QPoint(r.x() + 964, r.y() + 28), States[i], true);
+            four.bullet(QPoint(r.x() + 1372, r.y() + 28), States[i], false);
+            four.valueArrow(QPoint(r.x() + 1600 + i * 40, r.y() + 24), i % 2);
         }
         const QImage ball = drawnBall();
         for (int i = 0; i < 4; i++)

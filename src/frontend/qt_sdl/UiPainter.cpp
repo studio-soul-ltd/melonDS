@@ -332,6 +332,28 @@ void UiPainter::promptBar(const QRect& r)
     for (int y = 0; y < int(std::size(UiColours::PromptBar)); y++) fill(QRect(r.x(), r.y() + y * dot, r.width(), dot) & r, UiColours::PromptBar[y]);
 }
 
+void UiPainter::crosses(const QRect& r)
+{
+    whole(r, "a ground of crosses");
+    constexpr int Every = 32;
+    fill(r, UiColours::Black);
+    p.save();
+    p.setClipRect(r, Qt::IntersectClip);
+    // an arm to each side, two wide, 8 long; soft along its sides and one more at its ends
+    auto arms = [&](QPoint middle, int thick, int reach, QRgb colour) {
+        fill(QRect(middle.x() - thick * dot, middle.y() - reach * dot, 2 * thick * dot, 2 * reach * dot), colour);
+        fill(QRect(middle.x() - reach * dot, middle.y() - thick * dot, 2 * reach * dot, 2 * thick * dot), colour);
+    };
+    for (int y = r.y(); y <= r.y() + r.height() + 9 * dot; y += Every * dot)
+        for (int x = r.x(); x <= r.x() + r.width() + 9 * dot; x += Every * dot)
+        {
+            arms({x, y}, 2, 8, UiColours::CrossSoft);
+            arms({x, y}, 1, 9, UiColours::CrossSoft);
+            arms({x, y}, 1, 8, UiColours::Cross);
+        }
+    p.restore();
+}
+
 void UiPainter::well(const QRect& r)
 {
     whole(r, "a well");
@@ -484,6 +506,29 @@ void UiPainter::row(const QRect& r, UiState state, int name, RowKind kind)
         Fill(p, inside & strip, t.name);
         if (k % 2 == 0) Fill(p, inside & QRect(strip.x() + strip.width(), strip.y(), dot, dot), t.point);
     }
+}
+
+void UiPainter::bullet(QPoint at, UiState state, bool lit)
+{
+    const UiColours::BulletTones t = UiColours::BulletOf(state, lit);
+    const QRect r(at, QSize(5 * dot, 7 * dot));
+    Fill(p, UiShape::Stepped(r, dot, 1).region(), t.edge);
+    fill(r.adjusted(dot, dot, -dot, -dot), t.soft);
+    fill(r.adjusted(dot, 2 * dot, -dot, -2 * dot), t.light);
+}
+
+void UiPainter::valueArrow(QPoint at, bool right)
+{
+    // pointing right; its rows go to the middle and back
+    constexpr UiShape::Row Rows[] = {{1, 2}, {0, 4}, {0, 6}, {0, 7}};
+    UiShape s = UiShape::Stepped(QRect(at, QSize(8 * dot, 8 * dot)), dot, 0);
+    for (int y = 0; y < 8; y++)
+    {
+        const auto [from, to] = Rows[std::min(y, 7 - y)];
+        s.rows[y] = right ? UiShape::Row{from, to} : UiShape::Row{7 - to, 7 - from};
+    }
+    Fill(p, s.region(), UiColours::ArrowEdge);
+    Fill(p, s.smaller().region(), UiColours::Arrow);
 }
 
 void UiPainter::itemRow(const QRect& r, UiState state, const QImage& icon)

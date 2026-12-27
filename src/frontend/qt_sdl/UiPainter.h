@@ -92,6 +92,7 @@ public:
     void tabCard(const QRect& r, int tab, int strip, UiState state, Stripes stripes = Stripes::Both);
     void titleBar(const QRect& r);                              // the black bar over a page, its title and tabs on it
     void promptBar(const QRect& r);                             // ... and under it, for the prompts, close and back
+    void crosses(const QRect& r);                               // black with the game's dark green crosses, one every 32 of its pixels from r's corner on: under a short list
     void well(const QRect& r);                                  // a sunk frame for what is read: the options' help
     // The black plate with a word in the game's capitals, at 4 (ITEMS, Money); arrows at its ends: it can be turned
     void plate(const QRect& r, const QString& word, bool arrows);
@@ -109,6 +110,10 @@ public:
     void tile(const QRect& r, UiState state);                                                          // a list's row, a menu's entry
     // An option's row, for UiInks::Row on it: its name on the first `name` grid pixels, then the values (0: only a name)
     void row(const QRect& r, UiState state, int name = 0, RowKind kind = RowKind::Point);
+    // On such a row: the mark before a value, lit for the one that is set (5 x 7 of the game's pixels); the gold arrow
+    // beside a value that can be changed (8 x 8)
+    void bullet(QPoint at, UiState state, bool lit);
+    void valueArrow(QPoint at, bool right);
     void itemRow(const QRect& r, UiState state, const QImage& icon = QImage());                        // the Bag's and the Shop's; words from ItemWords on
     static constexpr int ItemWords = 43;                                                               // the game's pixels
     // A button; on / off (on: the player's colour); with an icon its words stand at the left
