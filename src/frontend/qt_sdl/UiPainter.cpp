@@ -480,11 +480,12 @@ void UiPainter::scrollBar(const QRect& r, int first, int seen, int all)
 void UiPainter::scrollBar(const QRect& r, int first, int seen, int all, const UiColours::Scroll& tone)
 {
     whole(r, "a scroll bar");
-    fill(r, tone.frame);
-    const QRect in = r.adjusted(dot, dot, -dot, -dot);
+    const QRect in = tone.bare ? r.adjusted(r.width() / 4, 0, -r.width() / 4, 0) : r.adjusted(dot, dot, -dot, -dot);
+    if (!tone.bare) fill(r, tone.frame);
     fill(in, tone.groove);
     if (all <= seen) return;
     const int rows = r.height() / dot, high = std::max(6, qRound(double(rows) * seen / all)), y = qRound(double(rows - high) * std::clamp(first, 0, all - seen) / (all - seen));
+    if (tone.bare) return fill(QRect(r.x(), r.y() + y * dot, r.width(), high * dot), tone.handle);
     const QRect handle(in.x(), r.y() + (y + 1) * dot, in.width(), (high - 2) * dot);
     fill(handle, tone.handle);
     fill(QRect(handle.topLeft(), QSize(std::max(1, in.width() / dot / 4) * dot, handle.height())), tone.light);

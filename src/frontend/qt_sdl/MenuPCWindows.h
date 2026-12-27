@@ -36,6 +36,13 @@
 
 namespace PcPage
 {
+// Rename's keyboard, row by row (its keys' ids: 300 + row * 10 + key)
+inline const QString KeyRows[4] = {"1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM .'"};
+// a box's name, at most (the game's)
+inline constexpr int BoxNameMax = 8;
+// Search's name, at most
+inline constexpr int SearchTextMax = 12;
+
 class DetailsWindow : public PcWindow
 {
 public:
@@ -43,10 +50,12 @@ public:
     bool aboutPicked() const override { return true; }
     Size size() const override;                                          // (more than four affixes: the whole page's)
     void paint(WinPaint& w) override;
+    void look(PcLook::View& v, const LookAt& at) override;
     void hit(int id) override;
     bool hold(QPointF at) override { return asked.press(at, AffixLines::NowMs()); }   // an affix: its numbers
     void letGo(bool lost) override { asked.release(lost, AffixLines::NowMs()); }
     void opened() override { asked.reset(); }
+    void placed(const std::vector<QRectF>& affixes, const QRectF& all);  // where the new look drew them
     QJsonObject affixes() const;                                         // (the page's state)
 
 private:
@@ -63,6 +72,7 @@ public:
     Size size() const override { return Size::Question; }
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
+    void look(PcLook::View& v, const LookAt& at) override;
     void hit(int id) override;
 };
 
@@ -73,6 +83,7 @@ public:
     void open(int marks) { draft = marks; }
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
+    void look(PcLook::View& v, const LookAt& at) override;
     void hit(int id) override;
 
 private:
@@ -87,8 +98,10 @@ public:
     void open() { scroll.reset(); }
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
+    void look(PcLook::View& v, const LookAt& at) override;
     void hit(int id) override;
     ShownList list(int focus) override;
+    void placed(const QRectF& list) { listRect = list; }   // where the new look drew the list
     // the Give list's scroll (the control port's "scroller")
     const MenuScroll& scrolled() const { return scroll; }
 
@@ -96,7 +109,7 @@ private:
     const std::vector<std::pair<int, int>>& bag;
     MenuScroll scroll;   // the Give list (rows; MenuScroll.h)
     QRectF listRect;
-    int cols = 6;        // the items in a row as painted last (5 on a phone)
+    int cols = 6;        // the items in a row as painted last (5 on a phone; the new look: 2)
 };
 
 class SwapItemWindow : public PcWindow
@@ -108,6 +121,7 @@ public:
     Size size() const override { return Size::Question; }
     bool aboutPicked() const override { return true; }
     void paint(WinPaint& w) override;
+    void look(PcLook::View& v, const LookAt& at) override;
     void hit(int id) override;
 
 private:
@@ -126,9 +140,11 @@ public:
     // the box shown's new name, sent (the control port's "rename")
     void rename(const QString& name);
     void paint(WinPaint& w) override;
+    void look(PcLook::View& v, const LookAt& at) override;
     void hit(int id) override;
     bool typing() const override { return tab == TabRename; }
     bool type(QChar ch) override;
+    QString typed() const override { return nameDraft; }
     void backspace() override { nameDraft.chop(1); }
     void enter() override { saveName(); }
 
@@ -160,9 +176,11 @@ public:
     // (over the results page its Done is "Show them": the new list, from its top)
     SearchWindow(PcView& view, PcFilters& filters) : PcWindow(view), filters(filters) {}
     void paint(WinPaint& w) override;
+    void look(PcLook::View& v, const LookAt& at) override;
     void hit(int id) override;
     bool typing() const override { return true; }
     bool type(QChar ch) override;
+    QString typed() const override { return filters.text; }
     void backspace() override { filters.text.chop(1); }
     void enter() override { hit(1); }
 

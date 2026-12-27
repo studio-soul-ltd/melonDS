@@ -21,6 +21,9 @@
     own: "Send a bug report", "What went wrong?"). A device sends at most
     ReportSender::PerHour an hour: past it Send fails with the sender's reason (the fallbacks stay).
 
+    In the new look (UiLook "report"): the approved page, its cross and its arrow (both as B). It is
+    painted from the parts of the player's game, so before the first game was made it is today's.
+
     Touch, mouse, keys (Tab / arrows between the buttons, Enter, Esc = Don't send / Close) and a
     controller (D-pad, A / Start, B = Don't send / Close).
 
@@ -29,7 +32,8 @@
     "show"; '|' between them), one every IRON_REPORT_PAGE_PRESS_MS (default 1500);
     IRON_REPORT_PAGE_SHOT = a picture of the page at each state (<prefix>-<state>.png);
     IRON_REPORT_PAGE_SIZE = WxH, the window's size. It logs each step to stderr
-    ("Duotone report page: ...") for tools/debug/crash_paths.py.
+    ("Duotone report page: ...") for tools/debug/crash_paths.py. The control port's report_page works
+    the page as a hand does, and says how it is (test, below).
 
     GPL-3.0, like melonDS.
 */
@@ -40,6 +44,7 @@
 #include <optional>
 
 #include <QElapsedTimer>
+#include <QJsonObject>
 #include <QQueue>
 #include <QRect>
 #include <QString>
@@ -48,9 +53,11 @@
 #include <QVector>
 #include <QWidget>
 
+#include "UiPage.h"
+
 class MainWindow;
 class QPainter;
-class QPlainTextEdit;
+class ReportBox;
 class ReportSender;
 
 class ReportPage : public QWidget
@@ -62,6 +69,11 @@ public:
     // (device.txt, the service's address). fontDir: the pixel font's folder.
     ReportPage(const QString& folder, const QString& kind, const QString& dataDir, const QString& fontDir, QWidget* parent);
 
+    // Developers and tests (control report_page; the window's thread): {"tap": a button's word, in the new look a
+    // target's name ("report.cross")}, {"box": [x, y]} a tap at that part of the text box (0 to 1), {"key": "Up"},
+    // {"text": what is typed}, {"shot": a picture's path}; then how the page is, or {"wrong": why it couldn't}
+    QJsonObject test(const QJsonObject& asked);
+
 signals:
     void closed();   // the page has hidden and deletes itself
 
@@ -69,6 +81,7 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent* e) override;
+    void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
     void keyPressEvent(QKeyEvent* e) override;
     bool eventFilter(QObject* o, QEvent* e) override;
@@ -84,6 +97,12 @@ private:
 
     QVector<Button> buttons() const;   // this state's, left to right
     void activate(Button b);
+    // A tap, by the name of what it was on, for both looks: a button's word ("send"), and in the new look the page's
+    // two signs ("cross", "arrow": what B does)
+    void tapped(const QString& name);
+    QString hit(QPoint at) const;      // today's look: the button's word there
+    QString buttonPressed() const;     // the one the finger or the mouse is on now
+    void lookNow();                    // which look is on, asked once a tick
     void send();
     void sent(bool ok, const QString& message, const QString& id);
     void finish(const char* how);
@@ -91,22 +110,29 @@ private:
     // today's look (ReportPagePaint.cpp): the text box's place, and all the rest
     void layoutBox();
     void paintToday(QPainter& p);
+    // the new one (ReportPagePort.cpp, ReportPageLook.h)
+    void layoutBoxLook();
+    void paintLook(QPainter& p, const RomArt& parts);
+    QRectF room() const;               // where a page may draw: a phone's clear area
     void tick();
     void gamepad();
     bool backIntoBox();
     static QString label(Button b);
     static const char* word(Button b);
+    static const char* word(State s);
 
     QString folder, kind, dataDir, file, failure;
     QString notice;                   // Share / Show the file couldn't open: where the file is
     State state = State::Asking;
-    QPlainTextEdit* box = nullptr;
+    ReportBox* box = nullptr;
+    const RomArt* art = nullptr;      // the new look's parts; null: today's look
+    UiTargets targets;                // ... and what can be tapped in it
     ReportSender* sender = nullptr;
     QWidget* hidden = nullptr;        // the main window's view, hidden while the page is up
     QVector<Shown> shown;             // the buttons as last painted
     int focus = 0;                    // which of buttons() the keys / controller are on
     bool keysUsed = false;
-    int pressed = -1;
+    QString pressed;                  // today's look: the button pressed
     unsigned lastMask = 0x1000;       // (the controller's last DS buttons; 0x1000 = none yet)
     QTimer timer;
     QElapsedTimer clock;

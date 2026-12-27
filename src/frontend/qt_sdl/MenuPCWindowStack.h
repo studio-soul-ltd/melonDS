@@ -65,8 +65,9 @@ public:
     void tap(int id) { if (open_) open_->hit(id); }
     // a tap that met none of its rects: outside the dialog closes it
     void tapOutside(QPointF at) { if (open_ && !dialog_.contains(at)) close(); }
-    // the pad: true when the stack took it (a window is open)
-    bool pad(const MenuPad& pd, bool& padShown);
+    // the pad: true when the stack took it (a window is open); `places`: the window's ids where they were
+    // painted last (rects(), or the new look's)
+    bool pad(const MenuPad& pd, bool& padShown, const WinRects& places);
     // a key: true when taken (Escape closes; the open window's typing)
     bool key(int qtKey, const QString& text);
     bool typing() const { return open_ && open_->typing(); }

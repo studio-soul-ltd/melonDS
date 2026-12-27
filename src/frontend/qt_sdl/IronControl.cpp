@@ -51,6 +51,7 @@ namespace melonDS { extern u32 IronWatchAddr; extern u32 IronWatchHits[16][27]; 
 #include "Wardrobe.h"
 #include "WindowDevice.h"
 #include "MenuScreens.h"
+#include "ReportPage.h"
 #include "Screen.h"
 #include "Window.h"
 #include "PanelStyle.h"
@@ -1986,6 +1987,14 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             }, Qt::QueuedConnection);
             req->reply.set_value(answer({}));
         }
+        else if (cmd == "report_page")   // tests: the report page worked as a hand does, and how it is (ReportPage::test has the words); "up": false = there is none
+        {
+            QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req, c]() {
+                auto* page = inst->getMainWindow()->findChild<ReportPage*>(QString(), Qt::FindDirectChildrenOnly);
+                const QJsonObject now = page && page->isVisible() ? page->test(c) : QJsonObject{};
+                req->reply.set_value(now.contains("wrong") ? failure(now["wrong"].toString()) : answer({{"up", page && page->isVisible()}, {"page", now}}));
+            }, Qt::QueuedConnection);
+        }
         else if (cmd == "window_state")   // tests: {full_screen, paused, affix_key}, as the window has it now; affix_key: the affix numbers' key is down for the screens (paused: only what Paused() names is answered)
         {
             QMetaObject::invokeMethod(inst->getMainWindow(), [inst, req]() {
@@ -2351,7 +2360,7 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
 void Paused(int instance, EmuInstance* inst, NDS* nds)
 {
     // (the others count frames, or read a game that should be running: they wait for the game to go on)
-    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state"};
+    static const QSet<QString> answered{"window_state", "window_key", "virtual_pad", "stick_state", "report_page", "ui_look"};
     Port* port = portOf(instance);
     if (!port) return;
     std::deque<std::shared_ptr<Request>> now, later;

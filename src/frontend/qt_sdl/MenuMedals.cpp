@@ -80,34 +80,67 @@ void MenuMedals::pad(MenuHost& host, const MenuPad& pd)
 
 void MenuMedals::paint(QPainter& p, const Canvas& c, MenuHost& host, bool keep)
 {
+    if (const RomArt* art = look(host)) { paintLook(p, c, *art, host, keep); return; }
+    if (keep) targets = {};
     paintToday(p, c, host, keep);
+}
+
+void MenuMedals::press(MenuHost& host, QPointF at)
+{
+    targets.press(at);
+    sliding = newPainted() && keptBar.contains(at);
+    const bool list = sliding ? sc.press(forBar(at), QRectF(), QRectF(keptBar.y(), keptBar.x(), keptBar.height(), keptBar.width())) : sc.press(at, keptGrid, newPainted() ? QRectF() : keptBar);
+    if (list || newPainted()) host.redraw();
+}
+
+void MenuMedals::drag(MenuHost& host, QPointF, QPointF to)
+{
+    targets.drag(to);
+    if (!sc.drag(forBar(to))) return;
+    targets.lost();   // (the list follows the finger now: no tap)
+    host.redraw();
+}
+
+void MenuMedals::lost(MenuHost& host)
+{
+    sc.letGo();
+    targets.lost();
+    host.redraw();
+}
+
+QString MenuMedals::todayAt(QPointF at) const
+{
+    for (const auto& [medal, r] : keptCells) if (r.contains(at)) return QString("medals.cell.%1").arg(medal);
+    for (int i = 0; i < int(keptTabs.size()); i++) if (keptTabs[i].contains(at)) return QString("medals.kind.%1").arg(i);
+    for (int i = 0; i < int(keptPages.size()); i++) if (keptPages[i].contains(at)) return i == 0 ? "medals.prev" : "medals.next";
+    for (int i = 0; i < int(keptButtons.size()); i++) if (keptButtons[i].contains(at)) return i == 0 ? "medals.game" : "medals.mine";
+    return keptClose.contains(at) ? "medals.close" : QString();
 }
 
 void MenuMedals::lift(MenuHost& host, QPointF from, QPointF to)
 {
-    auto hit = [&](QPointF pt) {
-        for (size_t i = 0; i < keptCells.size(); i++) if (keptCells[i].second.contains(pt)) return 1000 + int(i);
-        for (size_t i = 0; i < keptTabs.size(); i++) if (keptTabs[i].contains(pt)) return 100 + int(i);
-        for (size_t i = 0; i < keptPages.size(); i++) if (keptPages[i].contains(pt)) return 200 + int(i);
-        for (size_t i = 0; i < keptButtons.size(); i++) if (keptButtons[i].contains(pt)) return 300 + int(i);
-        if (keptClose.contains(pt)) return 400;
-        return -1;
-    };
-    if (sc.lift(to)) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
-    const int a = hit(from);
-    if (a < 0 || a != hit(to)) return;
+    const QString mine = targets.lift(to);
+    if (sc.lift(forBar(to))) { host.redraw(); return; }   // (a scroll, or a touch that stopped one: no tap)
+    if (newPainted()) { host.redraw(); tap(host, mine); return; }
+    const QString name = todayAt(from);
+    if (name == todayAt(to)) tap(host, name);
+}
+
+void MenuMedals::tap(MenuHost& host, const QString& name)
+{
+    if (name.isEmpty() || name == "medals.page" || name == "medals.slider") return;
+    const int number = name.section('.', -1).toInt();
     padShown = false;
-    if (a >= 1000)
+    if (name == "medals.close" || name == "medals.back") { host.answer(CmdGadgetBack); return; }
+    if (name == "medals.game") { host.showGameScreen(); host.answer(CmdGadgetGame); return; }
+    if (name.startsWith("medals.cell."))
     {
         const std::vector<int> list = shownList();
-        const int medal = keptCells[a - 1000].first;
-        for (size_t k = 0; k < list.size(); k++) if (list[k] == medal) focus = int(k);
+        for (size_t k = 0; k < list.size(); k++) if (list[k] == number) focus = int(k);
     }
-    else if (a >= 400) { host.answer(CmdGadgetBack); return; }
-    else if (a == 300) { host.showGameScreen(); host.answer(CmdGadgetGame); return; }
-    else if (a == 301) { mine = !mine; focus = 0; sc.reset(); }
-    else if (a >= 200) sc.wheel((a == 200 ? -1 : 1) * std::max(1, visibleRows(lastCanvas) - 1));
-    else setTab(a - 100);
+    else if (name == "medals.mine") { mine = !mine; focus = 0; sc.reset(); }
+    else if (name == "medals.prev" || name == "medals.next") sc.wheel((name == "medals.prev" ? -1 : 1) * std::max(1, visibleRows(lastCanvas) - 1));
+    else if (name.startsWith("medals.kind.")) setTab(number);
     host.redraw();
 }
 
@@ -138,6 +171,13 @@ QJsonObject MenuMedals::state() const
     }
     if (keptButtons.size() >= 2) { o["game"] = RectJson(keptButtons[0]); o["filter"] = RectJson(keptButtons[1]); }
     o["close"] = RectJson(keptClose);
+    if (newPainted())
+    {
+        o["back"] = RectJson(targets.rect("medals.back"));
+        o["prev"] = RectJson(targets.rect("medals.prev"));
+        o["next"] = RectJson(targets.rect("medals.next"));
+        o["pressed"] = targets.pressed();
+    }
     return o;
 }
 
@@ -161,6 +201,7 @@ void MenuMedals::loadRom(const u8* r, u32 len)
     if (r == rom) return;
     rom = r;
     names.clear(); descriptions.clear(); hintsText.clear(); ranks.clear();
+    describedIn.clear(); hintedIn.clear(); pictures.clear();
     if (!r) return;
     PokeSprite ps;
     ps.setRom(r, len);
@@ -171,7 +212,16 @@ void MenuMedals::loadRom(const u8* r, u32 len)
         descriptions = GameData::TextLines(narc, n, 80, ' ');
         hintsText = GameData::TextLines(narc, n, 81, ' ');
         ranks = GameData::TextLines(narc, n, 84, ' ');
+        describedIn = GameData::TextLines(narc, n, 80);
+        hintedIn = GameData::TextLines(narc, n, 81);
     }
+    if (const u8* narc = ps.romFile("a/2/3/5", n))
+        for (int i = 0; i < MedalCount; i++)
+        {
+            u32 size = 0;
+            const u8* data = PokeSprite::NarcMemberAt(narc, n, i, size);
+            pictures.push_back(data && size > 9 && data[9] < MedalsLook::Pictures ? data[9] : -1);
+        }
 }
 
 void MenuMedals::counts(int& collected, int& hints, int& waiting) const
