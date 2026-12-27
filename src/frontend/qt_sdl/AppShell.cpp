@@ -292,13 +292,13 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // a dungeon run (RunLink.h): the roll's ask answered, the run handed to the engine, the run
         // loot carried (finds in, the store's part out through the Pocket's store), and what a run
         // shared with the co-op partner means for ours
-        runs.step(nds, inst ? &inst->pocket : nullptr, coop);
+        runs.step(nds, inst ? &inst->pocket : nullptr, coop, followerFinds.record());
         rift.step(nds, textUI.popups(), routeDex);   // the day's Rift: the date in, the draw answered (RiftLink.h)
-        if (const auto find = followerFinds.step(nds, rift.day()))
+        if (const auto find = followerFinds.step(nds, rift.day(), runs))
         {
             if (find->outcome == IronMailbox::Find::OutcomeHeld) runs.heldByTheGame(find->item, find->count);   // (run loot: the card's note)
             else if (const u32 ps = routeDex.playerState(nds))
-                textUI.popups().boxNote(find->named() ? follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)) : QString(), find->note());
+                textUI.popups().boxNote(find->named() ? follower.called(nds, Rd32(nds, GameRam::GameDataOf(ps) + GameRam::PartyAt)) : QString(), find->note(nds));
         }
         if (const int cry = MenuPokedexTakeCry(); cry > 0 && inst) MenuPokedexCryResult(inst->ironMusic.playCry(nds, cry));   // (our Pokedex: MenuPokedex.cpp)
         if (const int cry = caught.takeCry(); cry > 0 && inst) inst->ironMusic.playCry(nds, cry);   // (the caught screen: CaughtScreen.h)

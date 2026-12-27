@@ -19,6 +19,7 @@
 #include "IronEngine.h"
 #include "NDS.h"
 #include "PocketKeeper.h"
+#include "Wardrobe.h"
 #ifdef IRON_COOP
 #include "coop.h"
 #endif
@@ -34,6 +35,7 @@ namespace
 {
 static_assert(RunLink::RollSlots == Rec::RollCount && RunLink::MaxRolls == 1 + Rec::LaterRollStatesCount &&
               RunLink::MaxCodes == Mb::SharedRollsCount, "a run's Rolls (IRONRUNS.json)");
+static_assert(DUO_RUN_RECORD == Rec::Size && DUO_WARDROBE == std::tuple_size_v<Wardrobe::Bytes>, "the engine reads the save's own layouts");
 
 // A developer's forced Roll (IRON_RUN_TEST_ROLL: up to four codes, "0x1002,0x2002", the run's Rolls
 // apart by ";"; "@<file>": read from that file at each ask, so a test can change them while the app
@@ -88,7 +90,7 @@ u8 RunLink::Run::drawn() const
 
 bool RunLink::boxLive(melonDS::NDS* nds, u32 a) const
 {
-    // (version 5 brings the second and third Roll, which this app writes; a later version only adds
+    // (version 6 brings the props, which this app writes; a later version only adds
     // fields after them. A ROM before it has no mailbox here, so no roll either: a release pairs
     // the ROM and the app)
     return Rd32(nds, a + Mb::OffMagic) == Mb::MagicA && Rd32(nds, a + Mb::OffMagic + 4) == Mb::MagicB &&
@@ -273,7 +275,7 @@ void RunLink::addTestFind(u8 kind, u16 id, u16 count)
 
 void RunLink::heldByTheGame(u16 item, u8 count)
 {
-    if (now.on) events.push_back(Event{Event::Held, Loot{item, count, Mb::LootItem}, 0, false});
+    if (now.on && item < IronMailbox::Save::PropItem) events.push_back(Event{Event::Held, Loot{item, count, Mb::LootItem}, 0, false});
 }
 
 // The game offers owed loot to the store (storeAsk, storeLines): each offered line given to the
@@ -346,7 +348,8 @@ void RunLink::readPayout(melonDS::NDS* nds, u32 box)
     for (u32 i = 0; i < n; i++)
     {
         const u32 l = box + Mb::OffPayBag + Line::Size * i;
-        p.bag.push_back(Loot{Rd16(nds, l + Line::OffId), Rd8(nds, l + Line::OffCount), Mb::LootItem});
+        const u8 kind = Rd8(nds, l + Line::OffKind);
+        (kind == Mb::LootProp ? p.props : p.bag).push_back(Loot{Rd16(nds, l + Line::OffId), Rd8(nds, l + Line::OffCount), kind});
     }
     const u32 rec = Rd32(nds, box + Mb::OffRecord);
     if (InMainRam(rec) && InMainRam(rec + Rec::Size - 1))
@@ -394,7 +397,43 @@ void RunLink::noteMoney(const Run& next)
         events.push_back(Event{Event::Money, Loot{}, next.money - now.money, false});
 }
 
-void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop)
+// --- outfit props (run.cpp rule 18) --------------------------------------------------------------
+
+std::optional<RunLink::Record> RunLink::record(melonDS::NDS* nds) const
+{
+    const u32 rec = watch.box ? Rd32(nds, watch.box + Mb::OffRecord) : 0;
+    if (!InMainRam(rec) || !InMainRam(rec + Rec::Size - 1)) return std::nullopt;
+    Record bytes;
+    for (u32 i = 0; i < bytes.size(); i++) bytes[i] = Rd8(nds, rec + i);
+    return bytes;
+}
+
+// The run's props while the game has none for it, and always how likely the loot's turns up (a mailbox
+// that is new after a load has neither). A game without outfits has no wardrobe, and so no props.
+void RunLink::sayProps(melonDS::NDS* nds, u32 box, const Run& next, const u8* follower)
+{
+    if (!next.on) return;
+    if (!Rd8(nds, box + Mb::OffPropPercent)) Wr8(nds, box + Mb::OffPropPercent, u8(duo_run_props_percent()));
+    if (Rd32(nds, box + Mb::OffPropsFor) == next.number) return;
+    const auto run = record(nds);
+    if (!run || (*run)[Rec::OffBossProp] != Mb::RunPropUndrawn) return;
+    const auto wardrobe = Wardrobe::Read(nds);
+    u8 props[2];
+    if (!wardrobe || duo_run_props(wardrobe->data(), run->data(), follower, props) != 1) return;
+    Wr8(nds, box + Mb::OffBossProp, props[0]);
+    Wr8(nds, box + Mb::OffLootProp, props[1]);
+    Wr32(nds, box + Mb::OffPropsFor, next.number);   // (last)
+}
+
+// The props held since the last step (the same run has more of them, each a line at the end): events.
+void RunLink::noteProps(const Run& next)
+{
+    if (!next.on || !now.on || next.number != now.number) return;
+    for (size_t i = now.held.size(); i < next.held.size(); i++)
+        if (next.held[i].kind == Mb::LootProp) events.push_back(Event{Event::Held, next.held[i], 0, false});
+}
+
+void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop, const u8* follower)
 {
     auto asking = [&](u32 b) { const u32 ask = Rd32(nds, b + Mb::OffRollAsk); return ask && Rd32(nds, b + Mb::OffRollAnswer) != ask; };
     // (the watch keeps the live copy; `waiting` = an ask to answer: a copy that is asking replaces a
@@ -407,6 +446,7 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop)
     {
         readRun(nds, watch.box, next);
         answer(nds, watch.box, next);
+        sayProps(nds, watch.box, next, follower);
     }
     share(nds, watch.box, next, coop);
     // a Roll taken while watched (the game counts each in the mailbox's `rolls`; a new mailbox, as
@@ -431,6 +471,7 @@ void RunLink::step(melonDS::NDS* nds, PocketKeeper* pocket, CoopSession& coop)
         readPayout(nds, watch.box);
     }
     noteMoney(next);
+    noteProps(next);
     if (!(next == now)) { now = next; ver++; }
     hand(nds);
 }
@@ -452,7 +493,7 @@ QJsonObject RunLink::state() const
     };
     QJsonArray results;
     for (int r : findResults) results.append(r);
-    const QJsonObject payout{{"run", int(paid.run)}, {"money", int(paid.money)}, {"bag", lines(paid.bag)},
+    const QJsonObject payout{{"run", int(paid.run)}, {"money", int(paid.money)}, {"bag", lines(paid.bag)}, {"props", lines(paid.props)},
                              {"materials", lines(paid.materials)}, {"crates", lines(paid.crates)}, {"waiting", lines(paid.waiting)}};
     const QJsonObject coop{{"join", shared.joinDungeon}, {"rolled", shared.rolled},
                            {"help", shared.helpDungeon}};

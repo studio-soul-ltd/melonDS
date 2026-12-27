@@ -29,7 +29,7 @@
     When a run is won the card opens once more by itself, at the first free moment on the map, as
     the payout card: what the clear paid, by where it went (the money, the Bag, the Materials, the
     Crates) and what of it waits for room (its items for the Bag's, its Materials for the
-    island's: RunLink::payout); the same OK closes it, and it doesn't open again.
+    island's: RunLink::payout), and the outfit props in it; the same OK closes it, and it doesn't open again.
     Every word comes from the data (the engine's duo_run_view: the effect lists and Duotone's
     src/dungeons.json "lines"); the colours are the Duotone look's (PanelStyle::Duo).
 
@@ -94,12 +94,12 @@ private:
     bool badgeUp() const;
     bool freeOnMap() const;   // the player stands free on the map (a card may open by itself)
     void show(bool on);
-    void words(const RunLink::Run& r);
+    void words(melonDS::NDS* nds, const RunLink::Run& r);
     void rollHeads(const std::vector<int>& rolls, bool fixed);
-    void payoutWords(const RunLink::Payout& p);
-    void noteEvent(const RunLink::Event& e);
-    QString lootName(const RunLink::Loot& l) const;   // an item's name, a Material's ("#id" if unknown)
-    QString lootLine(const RunLink::Loot& l) const;   // "Potion ×2"
+    void payoutWords(melonDS::NDS* nds, const RunLink::Payout& p);
+    void noteEvent(melonDS::NDS* nds, const RunLink::Event& e);
+    QString lootName(melonDS::NDS* nds, const RunLink::Loot& l) const;   // an item's name, a Material's, an outfit prop's ("#id" if unknown)
+    QString lootLine(melonDS::NDS* nds, const RunLink::Loot& l) const;   // "Potion ×2"
     QString word(const char* key) const { return lines[key].toString(); }
     QSizeF paintCard(QPainter& p, const AppView& v);
     void paintBadge(QPainter& p, const AppView& v);
