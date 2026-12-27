@@ -16,7 +16,7 @@
 
     The Pocket Dimension's note (docs/POCKET_DIMENSION.md "Built: the Store's warnings"): while the
     game's save waits for the store (its file fails to write and it tries again, bit 2048; a
-    Pokemon has no box to go to, bit 8192), the words of MenuHost::pocketSave (PocketWarnings.h's)
+    Pokemon has no box to go to, bit 8192), the words of MenuHost::saveNote (PocketWarnings.h's)
     show with the progress: in the side panel under the bar (on a phone the bottom moves up for
     it); in the bubble beside the player, which grows upwards by two rows for it (nothing
     covers the player).
@@ -215,7 +215,7 @@ public:
 
     void paint(QPainter& p, const Canvas& c, MenuHost& h, bool keep) override
     {
-        noteSeen = h.pocketSave();   // (state(): what the note says now)
+        noteSeen = h.saveNote();   // (state(): what the note says now)
         noteDrawn = false;
         QPointF head;
         qreal ds = 0;
@@ -322,7 +322,9 @@ public:
         }
         fact("POKÉDEX", QString::number(data.dex), t.text);
         fact("PLAY TIME", QString("%1:%2").arg(data.hours).arg(data.minutes, 2, 10, QChar('0')), t.text);
-        fact("LAST SAVED", lastSaved(h), t.textDim);
+        // (a save that waits for its file: said here, where "last saved" would be wrong)
+        if (asking && !noteSeen.line.isEmpty()) paintSaveNote(p, c, h, QRectF(cx, cy + c.u(4), cw, card.bottom() - cy - c.u(12)), false);
+        else fact("LAST SAVED", lastSaved(h), t.textDim);
 
         // the bottom: Save / Cancel, or the progress
         const qreal bh = c.u(c.phone ? 56 : 52);
@@ -338,9 +340,7 @@ public:
             cancelR = QRectF(saveR.right() + c.u(10), bottom.top(), c.u(130), bh);
             MenuAccentButton(p, c, t, saveR, "Save", acc, true, padShown && focus == 0, true, true);
             MenuAccentButton(p, c, t, cancelR, "Cancel", QColor(), false, padShown && focus == 1, true, true);
-            const QString& said = message.isEmpty() ? noteSeen.line : message;
-            noteDrawn = !said.isEmpty() && message.isEmpty();
-            if (!said.isEmpty()) Strip(p, c, QRectF(x, bottom.top() - c.u(60), w, c.u(48)), t, said);
+            if (!message.isEmpty()) Strip(p, c, QRectF(x, bottom.top() - c.u(60), w, c.u(48)), t, message);
             if (!c.phone)
             {
                 Font(p, c, 11);
@@ -366,7 +366,7 @@ public:
             QPainterPath bp;
             bp.addRoundedRect(bar, c.u(5), c.u(5));
             p.fillPath(bp, t.surfaceBand);
-            if (noting) paintPocketNote(p, c, h, QRectF(x, bar.bottom() + c.u(4), w, panel.bottom() - bar.bottom() - c.u(8)), false);
+            if (noting) paintSaveNote(p, c, h, QRectF(x, bar.bottom() + c.u(4), w, panel.bottom() - bar.bottom() - c.u(8)), false);
             const qreal f = progress();
             QPainterPath fp;
             fp.addRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * f, bar.height()), c.u(5), c.u(5));
@@ -396,7 +396,7 @@ public:
                            {"bubble", RectJson(bubbleRect)}, {"tail", QJsonArray{int(tailAt.x()), int(tailAt.y())}},
                            {"head", QJsonArray{int(headAt.x()), int(headAt.y())}}, {"head_f", QJsonArray{headAt.x(), headAt.y()}},
                            {"progress", shownProgress}, {"game_progress", lights.known ? QJsonValue(lights.progress) : QJsonValue()},
-                           {"writer", writerJson()}, {"pocket_note", pocketNoteJson()}};
+                           {"writer", writerJson()}, {"save_note", saveNoteJson()}};
     }
 
     // menu_act: {"act": "save"}, {"act": "cancel"}
@@ -571,7 +571,7 @@ public:
             p.fillPath(fp, g);
         }
         if (!message.isEmpty() && asking) Strip(p, c, QRectF(b.left(), b.bottom() + c.u(24), b.width(), c.u(44)), t, message);
-        if (noting) paintPocketNote(p, c, h, QRectF(b.left() + c.u(16), b.top() + H0 - c.u(14) + noteGap, b.width() - c.u(32), noteH - noteGap), true);
+        if (noting) paintSaveNote(p, c, h, QRectF(b.left() + c.u(16), b.top() + H0 - c.u(14) + noteGap, b.width() - c.u(32), noteH - noteGap), true);
         p.restore();
         if (saving || saved || pin < 1 || out > 0) h.redraw();   // (it moves by itself)
         if (keep)
@@ -587,10 +587,10 @@ public:
     }
 
 private:
-    // the Pocket Dimension's note while the save waits (MenuHost::pocketSave, as noteSeen): its
+    // the Pocket Dimension's note while the save waits (MenuHost::saveNote, as noteSeen): its
     // line in amber, the detail under it, in `r` (the panel: under the bar, two tight rows; the
     // bubble: its own rows under the bar, bubble = true: a line between)
-    void paintPocketNote(QPainter& p, const Canvas& c, MenuHost& h, const QRectF& r, bool bubble)
+    void paintSaveNote(QPainter& p, const Canvas& c, MenuHost& h, const QRectF& r, bool bubble)
     {
         const QString &line = noteSeen.line, &detail = noteSeen.detail;
         if (line.isEmpty()) return;
@@ -615,7 +615,7 @@ private:
         }
         h.redraw();   // (it goes by itself once the save goes on)
     }
-    QJsonObject pocketNoteJson() const
+    QJsonObject saveNoteJson() const
     {
         return QJsonObject{{"line", noteSeen.line}, {"detail", noteSeen.detail}, {"drawn", noteDrawn}};
     }
@@ -724,7 +724,7 @@ private:
     int focus = 0;
     bool padShown = false, running = false;   // running: our Save was sent (the game's save runs)
     QString message, lastSavedText;
-    MenuHost::PocketSaveNote noteSeen;   // the Pocket Dimension's note, or the save file's, at the last paint (state())
+    MenuHost::SaveNote noteSeen;   // the Pocket Dimension's note, or the save file's, at the last paint (state())
     bool noteDrawn = false;              // ... and whether that paint showed it
     qint64 savedAt = 0;
     SaveAge saveAge;

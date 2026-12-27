@@ -31,6 +31,7 @@
 #include <QString>
 #include <QString>
 
+#include "SaveFile.h"
 #include "types.h"
 
 class SaveManager : public QThread
@@ -69,7 +70,12 @@ public:
     Trouble trouble() const { return NotWritten; }
     // Duotone: where SaveFile keeps its rescues
     static QString RescueFolder();
-    // Duotone: what the file doesn't hold yet written now (the window closes). Not on the emulator thread
+    // Duotone: another number for every SaveManager
+    const melonDS::u32 Id;
+    // Duotone: `newer` is the save the game was started with, and the file doesn't hold it (SaveFile::Left::Waiting):
+    // it is the write that waits. Before the game runs
+    void Resume(const QByteArray& newer);
+    // Duotone: what the file doesn't hold yet written now (this is about to go). Not on the emulator thread
     // while it runs. True: the file has everything
     bool FlushLast();
 
@@ -81,6 +87,7 @@ private:
     bool WriteSecondary();
 
     std::string Path;
+    SaveFile File;   // Duotone: ... on the disk (SecondaryBufferLock)
 
     std::atomic_bool Running;
 

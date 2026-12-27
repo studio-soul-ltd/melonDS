@@ -3,8 +3,12 @@
 */
 #include "SaveNews.h"
 
-std::optional<SaveNews::Note> SaveNews::frame(Trouble t, double now)
+#include <utility>
+
+std::optional<SaveNews::Note> SaveNews::frame(quint32 save, Trouble t, double now)
 {
+    if (save != about) told = Trouble::Fine;
+    about = save;
     if (t == told && (t == Trouble::Fine || now - toldAt < AgainAfter)) return std::nullopt;
     told = t;
     toldAt = now;
@@ -12,9 +16,19 @@ std::optional<SaveNews::Note> SaveNews::frame(Trouble t, double now)
     return Note {"NOT SAVED YET", Why(t) + " Duotone keeps trying, so leave it open."};
 }
 
-QString SaveNews::SaveLine(Trouble t)
+std::optional<SaveNews::Note> SaveNews::asideNote(bool free, double now)
 {
-    return t == Trouble::Fine ? QString() : "Your last save isn't in the file yet.";
+    if (kept.isEmpty() || !free || now - toldAt < Apart) return std::nullopt;
+    toldAt = now;
+    const QString name = std::exchange(kept, QString());
+    return Note {"SAVE KEPT ASIDE", "An unfinished save doesn't belong to your save file any more. It is kept in the save_rescue folder: " + name
+                                        + (name.endsWith(".sav") ? ". You can import it." : ".")};
+}
+
+SaveNews::Words SaveNews::OnSaveScreen(const Words& pocket, Trouble t)
+{
+    if (!pocket.line.isEmpty() || t == Trouble::Fine) return pocket;
+    return {"Your last save isn't in the file yet.", Why(t)};
 }
 
 QString SaveNews::Why(Trouble t)

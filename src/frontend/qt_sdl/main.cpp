@@ -174,6 +174,14 @@ void deleteAllEmuInstances(int first)
         deleteEmuInstance(i);
 }
 
+std::vector<EmuInstance*> emuInstancesFrom(int first)
+{
+    std::vector<EmuInstance*> there;
+    for (int i = first; i < kMaxEmuInstances; i++)
+        if (emuInstances[i]) there.push_back(emuInstances[i]);
+    return there;
+}
+
 int numEmuInstances()
 {
     int ret = 0;
@@ -602,7 +610,7 @@ int main(int argc, char** argv)
         QMessageBox::critical(nullptr,
                               "melonDS",
                               "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");
-    if (const int saves = SaveFile::FinishAll(SaveManager::RescueFolder()))   // (before anything reads a save)
+    if (const int saves = SaveFile::FinishAll(SaveManager::RescueFolder()))   // (before anything reads a save; one another Duotone has is left alone)
         printf("Duotone: %d save file(s) completed from their rescue\n", saves);
     CrashGuard::ReportDeadRuns();   // (after the config: device.txt names the renderer and JIT)
     ReportSender::NoteTls();        // (whether a report could go out: https)

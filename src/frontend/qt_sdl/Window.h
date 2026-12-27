@@ -36,6 +36,7 @@
 #include "Screen.h"
 #include "Config.h"
 #include "MPInterface.h"
+#include "SaveQuestion.h"
 
 
 class EmuInstance;
@@ -132,6 +133,7 @@ public:
 
     bool preloadROMs(QStringList file, QStringList gbafile, bool boot);
     QStringList splitArchivePath(const QString& filename, bool useMemberSyntax);
+    bool insertCart(const QStringList& file);   // Duotone: a DS game into the slot; as openROM
     bool openROM(const QStringList& file);   // Duotone: this DS game instead of the one that runs; says why when it can't
 
     void onAppStateChanged(Qt::ApplicationState state);
@@ -257,7 +259,10 @@ private:
     void tellInFront(bool front);   // Duotone: the app is in front or not, and its display
     void onDisplayChanged();        // ... the window is on another one
     virtual void closeEvent(QCloseEvent* event) override;
-    bool saveWritten();
+    // Duotone: the one place for every way a save manager goes (another game, the cart out, windows that close).
+    // Each of these windows' last save reaches its file first, or the player says it may go without
+    static bool savesMayGo(const QList<MainWindow*>& windows, SaveQuestion::Doing doing);
+    QList<MainWindow*> goingWithThis();   // ... the main windows that close with this one, the innermost first
 #ifdef _WIN32
     // Duotone: a headless test window may be larger than the desktop (Window.cpp)
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
@@ -287,6 +292,7 @@ private:
 
     int windowID;
     bool enabledSaved;
+    bool saveAsked = false;   // Duotone: its save may go: the window closes without asking
 
     bool focused;
 

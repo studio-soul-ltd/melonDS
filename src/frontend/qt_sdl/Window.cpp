@@ -80,7 +80,6 @@
 #include "ArchiveUtil.h"
 #include "CameraManager.h"
 #include "Window.h"
-#include "SaveCloseBox.h"
 #include "SaveSelect.h"
 #include "AboutDialog.h"
 
@@ -872,26 +871,52 @@ void MainWindow::saveEnabled(bool enabled)
     enabledSaved = true;
 }
 
-// Duotone: the game's last save reaches its file before the window goes, or the player says it may go without
-bool MainWindow::saveWritten()
+bool MainWindow::savesMayGo(const QList<MainWindow*>& windows, SaveQuestion::Doing doing)
 {
-    if (!emuInstance || windowID != 0 || !emuInstance->ndsSave) return true;
-    const bool ran = emuThread->emuIsRunning();
-    if (ran) emuThread->emuPause(false);
-    const bool may = SaveCloseBox::MayClose(this, [this]() {
-        emuInstance->ndsSave->FlushLast();
-        return emuInstance->ndsSave->trouble();
-    });
-    if (!may && ran) emuThread->emuUnpause(false);
+    QList<EmuThread*> paused;
+    bool may = true;
+    for (MainWindow* w : windows)
+    {
+        EmuInstance* inst = w->emuInstance;
+        if (!inst || !inst->ndsSave) continue;
+        if (w->emuThread->emuIsRunning())
+        {
+            w->emuThread->emuPause(false);
+            paused.append(w->emuThread);
+        }
+        may = SaveQuestion::MayGo(w, doing, [inst]() {
+            inst->ndsSave->FlushLast();
+            return inst->ndsSave->trouble();
+        });
+        if (!may) break;
+    }
+    // (windows about to close stay paused: nothing new to save)
+    const bool closing = doing == SaveQuestion::Doing::CloseDuotone || doing == SaveQuestion::Doing::CloseWindow;
+    if (!may || !closing)
+        for (EmuThread* t : paused) t->emuUnpause(false);
     return may;
+}
+
+QList<MainWindow*> MainWindow::goingWithThis()
+{
+    QList<MainWindow*> all;
+    for (MainWindow* child : findChildren<MainWindow*>(Qt::FindDirectChildrenOnly)) all += child->goingWithThis();
+    if (windowID == 0) all.append(this);
+    return all;
 }
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    if (!saveWritten())
+    // asked once for all of them, before any closes; not when the instance itself goes (its owner asked)
+    if (!saveAsked && emuInstance && !emuInstance->isDeleting())
     {
-        event->ignore();
-        return;
+        const QList<MainWindow*> going = goingWithThis();
+        if (!savesMayGo(going, parentWidget() ? SaveQuestion::Doing::CloseWindow : SaveQuestion::Doing::CloseDuotone))
+        {
+            event->ignore();
+            return;
+        }
+        for (MainWindow* w : going) w->saveAsked = true;
     }
 
     // Duotone: a temporary bottom-screen layout (title screen, Bianca's scene, Bag / Pokemon)
@@ -1361,11 +1386,8 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
         }
         else
         {
-            if (!emuThread->insertCart(file, false, errorstr))
-            {
-                QMessageBox::critical(this, "melonDS", errorstr);
+            if (!insertCart(file))
                 return false;
-            }
         }
         
         recentFileList.removeAll(file.join("|"));
@@ -1568,8 +1590,18 @@ void MainWindow::updateCartInserted(bool gba)
     }
 }
 
+bool MainWindow::insertCart(const QStringList& file)
+{
+    if (!savesMayGo({this}, SaveQuestion::Doing::OpenGame)) return false;
+    QString errorstr;
+    if (emuThread->insertCart(file, false, errorstr)) return true;
+    QMessageBox::critical(this, "melonDS", errorstr);
+    return false;
+}
+
 bool MainWindow::openROM(const QStringList& file)
 {
+    if (!savesMayGo({this}, SaveQuestion::Doing::OpenGame)) return false;
     QString errorstr;
     if (emuThread->bootROM(file, errorstr)) return true;
     QMessageBox::critical(this, "melonDS", errorstr);
@@ -1723,18 +1755,15 @@ void MainWindow::onInsertCart()
     if (file.isEmpty())
         return;
 
-    QString errorstr;
-    if (!emuThread->insertCart(file, false, errorstr))
-    {
-        QMessageBox::critical(this, "melonDS", errorstr);
+    if (!insertCart(file))
         return;
-    }
 
     updateCartInserted(false);
 }
 
 void MainWindow::onEjectCart()
 {
+    if (!savesMayGo({this}, SaveQuestion::Doing::TakeCartOut)) return;
     emuThread->ejectCart(false);
     updateCartInserted(false);
 }
@@ -1917,7 +1946,18 @@ void MainWindow::onQuit()
     if (!parentWidget())
         signalSn->setEnabled(false);
 #endif
-    close();
+    const bool closed = close();
+#ifndef _WIN32
+    // Duotone: kept open by its player: the next signal is heard
+    if (!closed && !parentWidget())
+    {
+        char a;
+        while (recv(signalFd[1], &a, sizeof(a), MSG_DONTWAIT) > 0) {}
+        signalSn->setEnabled(true);
+    }
+#else
+    (void)closed;
+#endif
 }
 
 
@@ -2081,6 +2121,12 @@ bool MainWindow::lanWarning(bool host)
     auto res = QMessageBox::warning(this, "melonDS", msg, QMessageBox::Yes|QMessageBox::No, QMessageBox::No);
     if (res == QMessageBox::No)
         return false;
+
+    // Duotone: their saves first
+    QList<MainWindow*> going;
+    for (EmuInstance* inst : emuInstancesFrom(1))
+        if (inst->getMainWindow()) going.append(inst->getMainWindow());
+    if (!savesMayGo(going, SaveQuestion::Doing::CloseWindow)) return false;
 
     deleteAllEmuInstances(1);
     return true;

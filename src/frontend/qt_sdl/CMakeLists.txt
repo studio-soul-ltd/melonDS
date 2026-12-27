@@ -244,7 +244,7 @@ set(SOURCES_QT_SDL
     SaveManager.cpp
     SaveFile.cpp
     SaveNews.cpp
-    SaveCloseBox.cpp
+    SaveQuestion.cpp
     CameraManager.cpp
     AboutDialog.cpp
     AboutDialog.h
@@ -646,9 +646,9 @@ if (NOT ANDROID)
     target_include_directories(duotone-affixlines-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(duotone-affixlines-tests PRIVATE ${QT_CORE_LIB})
     # the player's save file on the disk, what is said when it can't be written, and the question at the end
-    # (tests/SaveFileTests.cpp: SaveFile, SaveManager, SaveNews and SaveCloseBox, QtWidgets; Duotone: make
+    # (tests/SaveFileTests.cpp: SaveFile, SaveManager, SaveNews and SaveQuestion, QtWidgets; Duotone: make
     # emulator-savefile-test)
-    add_executable(duotone-savefile-tests EXCLUDE_FROM_ALL tests/SaveFileTests.cpp SaveFile.cpp SaveManager.cpp SaveNews.cpp SaveCloseBox.cpp)
+    add_executable(duotone-savefile-tests EXCLUDE_FROM_ALL tests/SaveFileTests.cpp SaveFile.cpp SaveManager.cpp SaveNews.cpp SaveQuestion.cpp RunLock.cpp)
     target_include_directories(duotone-savefile-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     list(GET QT_LINK_LIBS 1 QT_GUI_LIB)
     list(GET QT_LINK_LIBS 2 QT_WIDGETS_LIB)

@@ -1335,9 +1335,12 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
         }
         if (cmd == "save_file")
         {
-            // tests: {full_at} the disk is full after that many bytes, -1 the real disk (SaveFile.h);
+            // tests: {full_at} the disk is full after that many bytes, -1 the real disk; {flush_error} it doesn't take
+            // the file (5: a broken disk; 0 the real one); {rescues_fine} Duotone's folder is on another disk (SaveFile.h);
             // -> what the .sav's last write came to
             if (c.contains("full_at")) SaveFile::FullAt = qint64(c["full_at"].toDouble());
+            if (c.contains("flush_error")) SaveFile::FlushError = c["flush_error"].toInt();
+            if (c.contains("rescues_fine")) SaveFile::RescuesFine = c["rescues_fine"].toBool();
             static const char* troubles[] = {"fine", "no_room", "cant_write"};
             req->reply.set_value(answer({{"trouble", inst->ndsSave ? troubles[int(inst->ndsSave->trouble())] : "no_save"},
                                          {"pending", inst->ndsSave && inst->ndsSave->Pending()}}));

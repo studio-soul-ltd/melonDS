@@ -118,7 +118,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     IronFx::Tick();   // the screen effects' clock: one emulated frame
     MenuPictures::Expire();   // (this thread's kept menu pictures not drawn lately: a closed menu's)
     objects.frame(nds, IronFx::ShaderDir());   // the shaders on the game's own effects (IronObjects.h)
-    playerFree = false;
+    const bool freeLastFrame = std::exchange(playerFree, false);
     if (inst)
     {
         std::lock_guard<ShellMutex> lock(mutex);    // (a click writes the config and stateVersion under it)
@@ -130,11 +130,17 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             stateVersion++;
         }
         if (inst->ndsSave)
-            if (const auto note = saveNews.frame(inst->ndsSave->trouble(), animClock.nowMs() / 1000.0))
+        {
+            const double now = animClock.nowMs() / 1000.0;
+            saveNews.aside(SaveFile::TakeAside());
+            auto note = saveNews.frame(inst->ndsSave->Id, inst->ndsSave->trouble(), now);
+            if (!note) note = saveNews.asideNote(freeLastFrame, now);
+            if (note)
             {
                 textUI.popups().appNote(note->title, note->line);
                 stateVersion++;
             }
+        }
     }
     world.setTimed(effectsStepDown.watching());
     world.setHeld(effectsStepDown.held());
@@ -156,7 +162,6 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
                                   || qEnvironmentVariable("IRON_TARGETS_BY_CIRCLE") == "1");     // (tests)
         IronFx::SetBattleEffects(inst->getGlobalConfig().GetBool("Duotone.BattleEffects"));   // (Settings page, Video)
         effectsStepDown.begin(inst->getGlobalConfig());
-        saveNews.forget();
         world.setStrengths(EffectsStepDown::AllNow(inst->getGlobalConfig()));   // (Settings page, Video)
         MenuStyle::Selection().animated = inst->getGlobalConfig().GetBool("Duotone.AnimatedSelection");   // (Settings page, Video)
         MenuStyle::Selection().classic = inst->getGlobalConfig().GetBool("Duotone.SelectionClassic");
@@ -266,13 +271,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         menus.setPocket(inst ? &inst->pocket : nullptr);   // (the PC page's Store mode)
         menus.setCart(inst ? &inst->cartLease : nullptr);   // (the PC's island reads the cart through it)
         menus.setSave(inst && inst->ndsSave ? inst->ndsSave->GetPath() : std::string(), inst ? inst->ironSaveSlot : 1);   // (Save: when it was last saved)
-        {   // (Save: what the Pocket Dimension waits for, in its words)
+        {   // (Save: what the Pocket Dimension or the file waits for)
             const PocketWarnings::SaveNote n = inst ? inst->pocket.warnings().saveNote() : PocketWarnings::SaveNote();
             const SaveManager::Trouble t = inst && inst->ndsSave ? inst->ndsSave->trouble() : SaveManager::Trouble::Fine;
-            if (n.wait != PocketWarnings::SaveWait::None || t == SaveManager::Trouble::Fine)
-                menus.setPocketSave({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)});
-            else
-                menus.setPocketSave({SaveNews::SaveLine(t), SaveNews::Why(t)});   // (the file itself: SaveNews.h)
+            const SaveNews::Words w = SaveNews::OnSaveScreen({PocketWarnings::SaveLine(n), PocketWarnings::SaveDetail(n)}, t);
+            menus.setSaveNote({w.line, w.detail});
         }
         {   // (Save: the game's progress, as its ring of lights shows it: the bubble's bar)
             const IronObjects::Save s = objects.save();

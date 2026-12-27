@@ -4,8 +4,9 @@
 
     SaveManager tries again every 2 s and says why it can't (trouble()). This turns that into words, and
     decides when they come: a note on the map at once, again every two minutes while it lasts, and one when
-    the file is written after all; a line on the Save screen meanwhile; a question when the window closes
-    (SaveCloseBox). The Pocket Dimension's own warnings are PocketWarnings'.
+    the file is written after all; one for a save that was put aside (SaveFile::TakeAside); a line on the Save
+    screen meanwhile; a question when the save would be lost (SaveQuestion). The Pocket Dimension's own warnings
+    are PocketWarnings'.
 
     Threads: the emulator's; the words from any.
 */
@@ -24,19 +25,27 @@ public:
     using Trouble = SaveManager::Trouble;
     struct Note { QString title, line; };
 
-    // Each frame, `now` in seconds: the note due, if any
-    std::optional<Note> frame(Trouble t, double now);
-    // Another game or save: nothing is said about the one before
-    void forget() { told = Trouble::Fine; }
+    // Each frame, `now` in seconds: the note due, if any. `save` = SaveManager::Id: another save's news start over
+    std::optional<Note> frame(quint32 save, Trouble t, double now);
+    // A save was put aside under this name: the player hears it on the map, when nothing else is being said
+    void aside(const QString& name) { if (!name.isEmpty()) kept = name; }
+    // ... `free`: the player walks about, so a note is seen
+    std::optional<Note> asideNote(bool free, double now);
 
     static constexpr double AgainAfter = 120;
+    static constexpr double Apart = 10;      // between two notes
 
-    static QString SaveLine(Trouble t);      // on the Save screen ("" none)
+    // The Save screen's words about a save that waits
+    struct Words { QString line, detail; };
+    // ... the Pocket Dimension's (`pocket`, line "" = none) before the file's
+    static Words OnSaveScreen(const Words& pocket, Trouble t);
     static QString Why(Trouble t);
 
 private:
+    quint32 about = 0;              // the save it spoke of last
     Trouble told = Trouble::Fine;   // what the player heard last
-    double toldAt = 0;
+    double toldAt = -Apart;
+    QString kept;
 };
 
 #endif

@@ -20,15 +20,16 @@
 #include <string.h>
 #include <utility>
 
-#include "SaveFile.h"
 #include "SaveManager.h"
 #include "Platform.h"
 
 using namespace melonDS;
 using namespace melonDS::Platform;
 
+static std::atomic<u32> LastId {0};
+
 SaveManager::SaveManager(const std::string& path)
-    : QThread(), Path(path), Running(false), Buffer(nullptr), Length(0), FlushRequested(false),
+    : QThread(), Id(++LastId), Path(path), File(QString::fromStdString(path), RescueFolder()), Running(false), Buffer(nullptr), Length(0), FlushRequested(false),
       SecondaryBufferLock(new QMutex()), SecondaryBuffer(nullptr), SecondaryBufferLength(0),
       TimeAtLastFlushRequest(0), PreviousFlushVersion(0), FlushVersion(0), FileHoldsSecondary(false)
 {
@@ -66,6 +67,7 @@ void SaveManager::SetPath(const std::string& path, bool reload)
     // holds nothing we wrote (FlushNow writes again)
     SecondaryBufferLock->lock();
     Path = path;
+    File = SaveFile(QString::fromStdString(path), RescueFolder());
     FileHoldsSecondary = false;
     SecondaryBufferLock->unlock();
 
@@ -186,9 +188,15 @@ void SaveManager::CopyToSecondary(const u8* data, u32 len)
 
 bool SaveManager::WriteSecondary()
 {
+    if (!SecondaryBufferLength)
+    {
+        // the path changed before the game wrote anything: the file there stays
+        PreviousFlushVersion = FlushVersion;
+        TimeAtLastFlushRequest = 0;
+        return true;
+    }
     QString why;
-    const SaveFile::Result r = SaveFile::Write(QString::fromStdString(Path), QByteArray::fromRawData(reinterpret_cast<const char*>(SecondaryBuffer.get()), SecondaryBufferLength),
-                                               RescueFolder(), why);
+    const SaveFile::Result r = File.write(QByteArray::fromRawData(reinterpret_cast<const char*>(SecondaryBuffer.get()), SecondaryBufferLength), why);
     FileHoldsSecondary = SaveFile::Written(r);
     NotWritten = FileHoldsSecondary ? Trouble::Fine : r == SaveFile::Result::NoRoom ? Trouble::NoRoom : Trouble::CantWrite;
     QString problem = r == SaveFile::Result::Safe ? QString()
@@ -218,6 +226,11 @@ bool SaveManager::WriteSecondary()
 QString SaveManager::RescueFolder()
 {
     return QString::fromStdString(Platform::GetLocalFilePath("save_rescue"));
+}
+
+void SaveManager::Resume(const QByteArray& newer)
+{
+    FlushNow(reinterpret_cast<const u8*>(newer.constData()), u32(newer.size()));
 }
 
 bool SaveManager::FlushLast()
