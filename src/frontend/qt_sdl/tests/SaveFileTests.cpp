@@ -261,6 +261,8 @@ void fullDisk(const QString& dir)
                 check(m.Pending(), "full: still to write");
                 check(!m.FlushLast(), "full: not at the end either");
                 check(bytesOf(sav) == before, "full: whole after the end's try too");
+                check(QDir(dir).entryList({"game.sav*"}, QDir::Files).size() == 1, "full: the unfinished new files are gone");
+                check(rescues() == (rescueThere ? 1 : 0), "full: a whole rescue or none, no unfinished one");
                 QFile::remove(fill);
                 // (the file system may take a moment to give the room back: tried until then, as the game does)
                 for (int i = 0; i < 100 && m.trouble() != Trouble::Fine; i++) QThread::msleep(100);
