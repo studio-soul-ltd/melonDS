@@ -174,6 +174,30 @@ void told()
     check(same.down.held(), "... a 60 Hz one: too slow");
 }
 
+// The pieces with a setting of their own (WorldLooks::Piece).
+void pieces()
+{
+    for (const Piece p : {WindowLight, PeopleShadows, RoomMood}) EffectsStepDown::ChoosePiece(g_cfg, p, Same);
+    player(Strong);
+    check(EffectsStepDown::AllNow(g_cfg) == All(Strong), "nothing chosen: as World effects");
+    EffectsStepDown::ChoosePiece(g_cfg, WindowLight, Subtle);
+    EffectsStepDown::ChoosePiece(g_cfg, PeopleShadows, Strong);
+    EffectsStepDown::ChoosePiece(g_cfg, RoomMood, Off);
+    check(EffectsStepDown::AllNow(g_cfg) == Strengths {Strong, Subtle, Strong, Off}, "each its own setting");
+    g_cfg.SetInt("3D.Renderer", 0);
+    check(!EffectsStepDown::Matters(g_cfg), "the software renderer: no piece can do anything");
+    g_cfg.SetInt("3D.Renderer", 1);
+    check(EffectsStepDown::Matters(g_cfg), "... with OpenGL each can");
+
+    player(NotChosen);
+    App a;
+    a.play(60, 17);
+    check(a.notes == 1 && EffectsStepDown::AllNow(g_cfg) == All(Off), "a slow computer: all of it off");
+    check(!EffectsStepDown::Matters(g_cfg), "... no piece can do anything");
+    a.down.choose(g_cfg, Subtle);
+    check(EffectsStepDown::AllNow(g_cfg) == Strengths {Subtle, Subtle, Strong, Off}, "... and turned back on: the player's choices were kept");
+}
+
 // The setting is clicked (the GUI's thread) while frames end (the emulator's).
 void clicked()
 {
@@ -205,6 +229,7 @@ int main()
     choices();
     windows();
     told();
+    pieces();
     clicked();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

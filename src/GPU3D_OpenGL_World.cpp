@@ -45,7 +45,7 @@ void Bind(int unit, GLuint tex)
 }
 
 // the scene's texture units, in the order of kWorldPrelude's samplers
-enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, Units };
+enum { UnitScene, UnitDepth, UnitAttr, UnitGlow, UnitSun = UnitGlow + 3, UnitPeople, Units };
 }
 
 void GpuTextures::Read(u32 at, u8* to, u32 bytes) const
@@ -116,7 +116,13 @@ WorldStatus GLWorldPass::Status() const
     s.CpuLastMs = Cpu.Last;
     s.Surfaces = Drawn ? SurfaceCount : 0;
     if (SunUp) { s.Casters = CasterCount; s.Painted = PaintedCount; }
-    s.Error = Error.empty() ? SunMap.Error() : Error;
+    if (RoomUp)
+    {
+        s.People = PeopleCount;
+        s.Discs = DiscCount;
+        std::copy(PlayerShadows.begin(), PlayerShadows.end(), s.Player);
+    }
+    s.Error = !Error.empty() ? Error : !SunMap.Error().empty() ? SunMap.Error() : PeopleMap.Error();
     return s;
 }
 
@@ -148,10 +154,14 @@ bool GLWorldPass::Build(Program& p, const char* name, const std::string& fragmen
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex1"), UnitGlow + 1);
     glUniform1i(glGetUniformLocation(id, "DuoGlowTex2"), UnitGlow + 2);
     glUniform1i(glGetUniformLocation(id, "DuoSunTex"), UnitSun);
+    glUniform1i(glGetUniformLocation(id, "DuoPeopleTex"), UnitPeople);
     p.Sun = glGetUniformLocation(id, "duo_sun");
     p.SunSheet = glGetUniformLocation(id, "duo_sun_sheet");
     p.SunFall = glGetUniformLocation(id, "duo_sun_fall");
     p.Values = glGetUniformLocation(id, "duo_values");
+    p.Lights = glGetUniformLocation(id, "duo_lights");
+    p.LightCount = glGetUniformLocation(id, "duo_light_count");
+    p.PeopleMap = glGetUniformLocation(id, "duo_people_map");
     p.Resolution = glGetUniformLocation(id, "duo_resolution");
     p.Aspect = glGetUniformLocation(id, "duo_aspect");
     p.WBuffer = glGetUniformLocation(id, "duo_wbuffer");
@@ -189,17 +199,26 @@ void GLWorldPass::Begin(const GPU& gpu)
     const CpuClock clock(Timing ? &Cpu : nullptr);
     SunUp = Look.Sun > 0 && !gpu.GPU3D.IronSent.empty() && SunMap.Ready();
     Textures.Set(gpu);
-    if (SunUp && !(SunKnown && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
-    SunKnown = SunUp;
-    PaintedCount = 0;
+    RoomUp = !SunUp && Look.Shadows.NumWindows > 0 && !gpu.GPU3D.IronSent.empty() && PeopleMap.Ready();
+    const bool asked = SunUp || RoomUp || Look.Standing;
+    if (asked && !(CastersKnow && gpu.GPU3D.RenderFrameIdentical)) Casters.Begin(Textures, gpu.GPU3D.IronScene);
+    CastersKnow = asked;
+    PaintedCount = DiscCount = 0;
+    Sent = &gpu.GPU3D;
     Kinds.Begin(Textures);
     SurfaceCount = 0;
 }
 
 GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 {
-    if (!SunUp) return {};
+    if (!SunUp && !RoomUp) return {};
     const CpuClock clock(Timing ? &Cpu : nullptr);
+    if (RoomUp)
+    {
+        if (!Casters.UnderPerson(p, Sent->IronSent, Kinds)) return {};
+        DiscCount++;
+        return {1 - Look.Shadows.Up, false};
+    }
     const SunCasters::Paint paint = Casters.Painted(p);
     if (paint == SunCasters::Paint::None) return {};
     PaintedCount++;
@@ -208,11 +227,11 @@ GLWorldPass::Share GLWorldPass::Shown(const Polygon& p)
 
 u32 GLWorldPass::Surface(const Polygon& p)
 {
-    if (!Look.Surfaces) return 0;
+    if (!Look.Surfaces && !Look.Standing) return 0;
     const CpuClock clock(Timing ? &Cpu : nullptr);
-    const u32 kind = Kinds.Of(p.TexParam, p.TexPalette);
+    const u32 kind = Look.Surfaces ? Kinds.Of(p.TexParam, p.TexPalette) : 0;
     SurfaceCount += kind != 0;
-    return kind;
+    return !kind && Look.Standing && Casters.Stands(p) ? SurfaceKinds::Standing : kind;
 }
 
 // Whether the card has a timer (OpenGL 3.3: glad loads its functions from there on), and its queries.
@@ -279,6 +298,9 @@ void GLWorldPass::Use(const Program& p, const GPU3D::Scene& scene, int width, in
 
     glUseProgram(p.Id);
     if (Look.NumValues > 0) glUniform4fv(p.Values, Look.NumValues, &Look.Values[0][0]);
+    if (Look.NumLights > 0) glUniform4fv(p.Lights, Look.NumLights * WorldLook::LightSize, &Look.Lights[0][0][0]);
+    glUniform1i(p.LightCount, Look.NumLights);
+    glUniform3f(p.PeopleMap, PeopleMap.West(), PeopleMap.North(), RoomUp ? GLPeopleShadows::Size : 0);
     glUniform2f(p.Resolution, float(width), float(height));
     glUniform1f(p.Aspect, view.Aspect());
     glUniform1i(p.WBuffer, scene.WBuffer ? 1 : 0);
@@ -337,6 +359,17 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
         CasterCount = int(corners.size() / 3);
         SunMap.Draw(corners, Casters.Places(), Look.SunFall, to.Textures, to.Palettes);
     }
+    else if (RoomUp)
+    {
+        const CpuClock clock(Timing ? &Cpu : nullptr);
+        const std::vector<SunCasters::Person>& people = Casters.People(gpu3d.IronSent, Kinds);
+        PeopleCount = int(people.size());
+        const WorldVec looksAt = Casters.Places().Target;
+        const auto away = [&](const SunCasters::Person& p) { return Dot(p.Feet - looksAt, p.Feet - looksAt); };
+        const auto player = std::min_element(people.begin(), people.end(), [&](const auto& a, const auto& b) { return away(a) < away(b); });
+        PlayerShadows = player == people.end() ? PersonShadows {} : ShadowsIn(Look.Shadows, player->Feet.x, player->Feet.z);
+        PeopleMap.Draw(people, Look.Shadows, Casters.Places(), to.Textures, to.Palettes);
+    }
     if (Timing) Cpu.EndPicture();
     Resize(to.Width, to.Height);
 
@@ -366,6 +399,7 @@ void GLWorldPass::Draw(const GPU3D& gpu3d, const Target& to)
     Bind(UnitAttr, to.AttrCopy);
     for (int s = 0; s < GlowSizes; s++) Bind(UnitGlow + s, GlowTex[s][0]);
     if (SunUp) Bind(UnitSun, SunMap.Texture());
+    if (RoomUp) Bind(UnitPeople, PeopleMap.Texture());
     Use(WorldProgram, scene, to.Width, to.Height);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
