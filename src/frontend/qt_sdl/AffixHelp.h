@@ -60,7 +60,7 @@ QRectF Paint(QPainter& p, const QRectF& r, bool right, const AffixLines::Help& h
         const qreal gap = r.height() * 0.3, before = wide(h.before), after = wide(h.after);
         const qreal picture = button + 2 * Edge, all = before + gap + picture + gap / 2 + after;
         const QRectF at(right ? r.right() - all : r.left(), r.top(), all, r.height());
-        const int flags = int(Qt::AlignLeft | Qt::AlignVCenter);
+        const int flags = int(Qt::AlignLeft | Qt::AlignVCenter | Qt::TextDontClip);
         text(QRectF(at.left(), r.top(), before, r.height()), flags, h.before);
         PaintButton(p, QRectF(at.left() + before + gap, r.center().y() - tall / 2, picture, tall), h, *pads);
         text(QRectF(at.right() - after, r.top(), after, r.height()), flags, h.after);
@@ -69,7 +69,8 @@ QRectF Paint(QPainter& p, const QRectF& r, bool right, const AffixLines::Help& h
     const QString words = h.drawn();
     const qreal room = std::min<qreal>(r.width(), wide(words));
     const QRectF at(right ? r.right() - room : r.left(), r.top(), room, r.height());
-    text(at, int((right ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter | Qt::TextWordWrap), words);
+    // (not clipped: words a hair taller than r lost the first letter's left stroke in battle)
+    text(at, int((right ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter | Qt::TextWordWrap | Qt::TextDontClip), words);
     return at;
 }
 }
