@@ -109,7 +109,7 @@ void DrawParty(UiPainter& ui, const XMenuView& v)
             const QSize size = drawing.size() * UiPainter::Big;
             ui.picture(QPoint(ring.x() + (ring.width() - size.width()) / 2, ring.y() + ring.height() - 6 - size.height()), UiPainter::Big, icon, drawing);
         }
-        if (!m.egg) ui.bar(QRect(ring.x() + 2, 182, 60, 12), m.hp, m.most, UiColours::Hp(m.hp, m.most));
+        if (!m.egg) ui.bar(QRect(ring.x() + 2, 182, 60, 12), m.hp, m.most, UiColours::Edged(UiColours::Hp(m.hp, m.most)));
     }
 }
 

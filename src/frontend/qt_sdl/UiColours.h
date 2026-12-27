@@ -84,6 +84,8 @@ struct Bar { QRgb frame, empty, light, dark; };
 constexpr Bar Healthy = {0xFF303030, 0xFF484850, 0xFF61FB61, 0xFF18C320}, Hurt = {0xFF303030, 0xFF484850, 0xFFFBE341, 0xFFC3A210},
               Danger = {0xFF303030, 0xFF484850, 0xFFFB6141, 0xFFC32010}, Experience = {0xFF202020, 0xFFFBFBFB, 0xFF4890F8, 0xFF1848C0};
 constexpr const Bar& Hp(int now, int most) { return now * 2 > most ? Healthy : now * 5 > most ? Hurt : Danger; }
+// ... as it is under the X menu's party: edged black
+constexpr Bar Edged(Bar b) { return {Black, 0xFF303030, b.light, b.dark}; }
 
 // An octagon button: edge, light line, inner line, fill
 struct Octagon { QRgb layers[4]; };

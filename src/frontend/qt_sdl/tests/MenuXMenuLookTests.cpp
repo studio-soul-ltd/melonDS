@@ -61,8 +61,8 @@ XMenuView view()
 {
     using Tone = XMenuView::Tone;
     XMenuView v;
-    v.rows = {{"xmenu.icon.dex", "POKéDEX", {{{"Seen", Tone::Dim}, {"142", Tone::White}}, {{"Caught", Tone::Dim}, {"88", Tone::White}}}},
-              {"xmenu.icon.pokemon", "POKéMON", {}}, {"xmenu.icon.bag", "BAG", {}}, {"xmenu.icon.card", "Nate", {}},
+    v.rows = {{"xmenu.icon.dex", "POKÉDEX", {{{"Seen", Tone::Dim}, {"142", Tone::White}}, {{"Caught", Tone::Dim}, {"88", Tone::White}}}},
+              {"xmenu.icon.pokemon", "POKÉMON", {}}, {"xmenu.icon.bag", "BAG", {}}, {"xmenu.icon.card", "Nate", {}},
               {"xmenu.icon.save", "SAVE", {{{"Saved", Tone::Gold}}, {{"12 hours ago", Tone::Gold}}}}, {"xmenu.icon.options", "OPTIONS", {}}};
     v.buttons = {"ROUTES", "CO-OP"};
     v.picked = 1;
