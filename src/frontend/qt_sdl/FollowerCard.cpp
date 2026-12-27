@@ -98,7 +98,8 @@ bool FollowerCard::tappable() const
 {
     const GameFacts& g = host.game();
     const bool beside = std::abs(east) + std::abs(south) <= Beside;
-    return topAlone && mailbox.box && status == Folw::FollowerOut && beside && !talking && g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
+    return topAlone && mailbox.box && status == Folw::FollowerOut && beside && !talking &&
+           g.field && !g.fieldEvent && !g.seasonCard && !g.training && !g.naming;
 }
 
 QRectF FollowerCard::tapArea() const

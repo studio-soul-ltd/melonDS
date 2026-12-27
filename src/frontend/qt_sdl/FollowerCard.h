@@ -66,7 +66,8 @@ private:
     MovingMailbox mailbox {30, 10};      // IRONFOLW: a look every half second, every 10th over all of RAM
 
     // what it says (IRONFOLW.json)
-    int status = 0, species = 0, form = 0, feeling = 0, personality = 0, situation = 0, line = 0, talks = 0, doing = 0, searchTime = 0;
+    int status = 0, species = 0, form = 0, feeling = 0, personality = 0, situation = 0, line = 0, talks = 0;
+    int doing = 0, searchTime = 0;
     bool talking = false;
     float east = 0, up = 0, south = 0;   // where it stands from the player, in tiles
     bool tapped = false;                 // asked of the game at the next frame
