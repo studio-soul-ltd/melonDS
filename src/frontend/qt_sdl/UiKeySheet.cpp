@@ -65,11 +65,11 @@ void UiKeySheet::close()
 
 // ---- the keys ------------------------------------------------------------------------------------
 
-bool UiKeySheet::takes(QChar sign) const
+bool UiKeySheet::Field::takes(QChar sign, const QString& now) const
 {
-    if (field.most && field.text().size() >= field.most) return false;
-    if (field.letters == Letters::Name && !NameSigns::Has(sign.unicode())) return false;
-    return !field.may || field.may(sign);
+    if (most && now.size() >= most) return false;
+    if (letters == Letters::Name && !NameSigns::Has(sign.unicode())) return false;
+    return !may || may(sign);
 }
 
 std::vector<UiKeySheet::Key> UiKeySheet::keys() const
@@ -202,7 +202,7 @@ bool UiKeySheet::buttons(const AppFrame&, melonDS::u32&, const AppButtons& b)
     else if (go & DsButton::B)
     {
         if (!field.text().isEmpty()) use(Key::Erase);
-        else if (b.pressed & DsButton::B) close();
+        else if (b.pressed & DsButton::B && !field.stays) close();
     }
     else if (b.pressed & DsButton::L) use(Key::Shift);
     else if (b.pressed & DsButton::R)
@@ -219,7 +219,7 @@ bool UiKeySheet::press(QPoint at)
     if (!up) return false;
     pad = false;
     targets.press(at);
-    if (targets.pressed().isEmpty() && at.y() < covered.top()) close();
+    if (targets.pressed().isEmpty() && at.y() < covered.top() && !field.stays) close();
     changed();
     return true;
 }
@@ -244,7 +244,7 @@ void UiKeySheet::release(QPoint at, bool lost)
 bool UiKeySheet::key(int qtKey, const QString& text)
 {
     if (!up) return false;
-    if (qtKey == Qt::Key_Escape || qtKey == Qt::Key_Back) close();   // (a phone's Back)
+    if ((qtKey == Qt::Key_Escape || qtKey == Qt::Key_Back) && !field.stays) close();   // (a phone's Back)
     else if (qtKey == Qt::Key_Backspace) erase();
     else if (qtKey == Qt::Key_Return || qtKey == Qt::Key_Enter) use(Key::Ok);
     else if (!text.isEmpty() && text[0].isPrint())
@@ -266,7 +266,7 @@ void UiKeySheet::drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, boo
 void UiKeySheet::paint(QPainter& p, const AppView& v)
 {
     if (!art) return;
-    const bool rosa = v.game.rosa, band = !field.label.isEmpty();
+    const bool rosa = field.rosa.value_or(v.game.rosa), band = !field.label.isEmpty();
     const std::vector<Key> all = keys();
     const QString text = up ? field.text() : last.text;
     if (v.keeps()) last = {text, all};

@@ -12,7 +12,7 @@
             .type = [this](const QString& s) { code += s; changed(); }, .erase = [this] { code.chop(1); changed(); },
             .done = [this] { join(); }, .letters = UiKeySheet::Letters::Code, .most = 6});
 
-    A computer's own keys type into it too. The player closes it with a tap above it, B when nothing is typed, or OK;
+    A computer's own keys type into it too. The player closes it with a tap above it, B when nothing is typed, or OK (a field that `stays`: only OK);
     it closes itself once the screen is gone. The screen isn't told: isOpen(), and a tap on its field opens it again.
 
     Threads: all of it, and what it calls, under the shell's lock.
@@ -21,6 +21,7 @@
 #define UIKEYSHEET_H
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <QRect>
@@ -51,6 +52,10 @@ public:
         int most = 0;                                  // how many it can have; 0: any number
         bool priv = false;                             // the player's alone: not in a video
         QString label;                                 // not empty: a band over the keys with this and the text, for a screen whose own field the sheet covers
+        bool stays = false;                            // only OK, or the screen, closes it: for a screen that is there for nothing but typing
+        std::optional<bool> rosa = {};                 // whose colours; none: the save's player's (a new game's name comes before its save)
+
+        bool takes(QChar sign, const QString& now) const;   // it can have this sign, with `now` in it
     };
 
     explicit UiKeySheet(AppShellHost& host) : host(host) {}
@@ -93,7 +98,7 @@ private:
         bool can = true;                               // the field takes it now
     };
     std::vector<Key> keys() const;
-    bool takes(QChar sign) const;
+    bool takes(QChar sign) const { return field.takes(sign, field.text()); }
     static QString nameOf(const Key& k);               // its target's
     void use(const Key& k);
     void use(Key::What what);                          // the first such key, if there is one
