@@ -52,7 +52,7 @@ const u32 KeyA = 1u << 0, KeyB = 1u << 1, KeyRight = 1u << 4, KeyLeft = 1u << 5,
 // system text files (a/0/0/2) the summary's words come from: 380 the Trainer Memo (natures,
 // memo lines, characteristics from line 54: 5 per stat), the met places: 109 (0+), 112 (30000+:
 // link trades, other regions), 110 (40000+: events' places), 111 (60000+: people)
-const int MemoFile = 380, CharacteristicLine = 54;
+const int MemoFile = 380, CharacteristicLine = 54, AbilityFile = 375;   // (abilities: what each does, a line each)
 const int PlaceFiles[4] = {109, 112, 110, 111}, PlaceBase[4] = {0, 30000, 40000, 60000};
 const char* MarkNames[6] = {"circle", "triangle", "square", "heart", "star", "diamond"};
 const char* Months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
@@ -78,6 +78,7 @@ void AffixScreens::loadRomText()
     textRom = r;
     memoText = SystemText(sprites, MemoFile);
     for (int k = 0; k < 4; k++) placeText[k] = SystemText(sprites, PlaceFiles[k]);
+    abilityText = SystemText(sprites, AbilityFile);
 }
 
 QString AffixScreens::placeName(int id) const
@@ -227,7 +228,7 @@ void AffixScreens::padExtras(u32 down, u32& mask)
         else { pendKey = summary.pos < stepTarget ? KeyDown : KeyUp; pendFrames = 6; }
     }
     if (!extrasOn()) { moveMode = markMode = false; grab = -1; return; }
-    const int cur = tab < 0 ? (summary.mon.rarity ? 3 : 0) : tab;
+    const int cur = tabNow();
     if (cur == 2)   // Moves: A = choose (the game's moves page); then the D-pad walks, A picks / swaps
     {
         if (!moveMode)
@@ -275,7 +276,7 @@ bool AffixScreens::pressExtras(int x, int y)
     const QPointF pt(x, y);
     for (int k = 0; k < 6; k++)
         if (stripRects[k].contains(pt)) { stepTo(k); ver++; return true; }
-    const int cur = tab < 0 ? (summary.mon.rarity ? 3 : 0) : tab;
+    const int cur = tabNow();
     if (cur == 0)
         for (int k = 0; k < 6; k++)
             if (markRects[k].contains(pt)) { markFocus = k; queueMark(k); return true; }
@@ -349,6 +350,7 @@ bool AffixScreens::releaseExtras(int x, int y)
             bool swapped = false;
             if (grab >= 0 && grab != t.index) { queueSwap(grab, t.index); grab = -1; swapped = true; }
             else if (grab == t.index) grab = -1;
+            else if (look && moveFocus == t.index && extrasOn()) { moveMode = true; grab = t.index; }   // (the look has no "Move": the picked one again)
             moveFocus = t.index;
             if (!swapped && x >= 0 && typeHitAt(x, y) == 4 + t.index)
             {
@@ -417,7 +419,7 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     e["step_target"] = stepTarget;
     e["writes"] = writes;
     e["write_fails"] = writeFails;
-    e["note"] = noteAt >= 0 && clock.elapsed() - noteAt < 2500 ? note : QString();
+    e["note"] = noteNow();
     e["record"] = QString::number(summary.record, 16);
     e["setup"] = QString::number(summary.setup, 16);
     QString hex;

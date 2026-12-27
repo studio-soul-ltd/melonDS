@@ -28,6 +28,7 @@ QImage AffixScreens::typeIcon(int t) { return GameData::TypeIcon(t); }
 
 void AffixScreens::paint(QPainter& p, int winW, int winH, bool keepRects)
 {
+    if (look && summaryShown()) return paintLook(p, winW, winH, keepRects);
     // into the top screen's place (all of the window in "top only"); a picture of another size
     // (screenshot, recorder) is the top screen alone
     QRectF a = keepRects && !area.isEmpty() ? area : QRectF(0, 0, winW, winH);
@@ -219,7 +220,7 @@ void AffixScreens::paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRe
     paintStrip(p, c.o, s, m, keepRects);   // the party strip
 
     // ---- tabs: Info / Stats / Moves / Affixes N
-    const int cur = tab < 0 ? (m.rarity ? 3 : 0) : tab;
+    const int cur = tabNow();
     const int total = int(m.prefixes.size() + m.suffixes.size());
     const QString tabNames[4] = {"Info", "Stats", "Moves", total ? QString("Affixes %1").arg(total) : QString("Affixes")};
     // Phone (2026-12-03, the lead's mock-up build/mockups/A/summary-phone.png): the tabs are 56
@@ -322,13 +323,30 @@ void AffixScreens::paintSummaryOverlays(QPainter& p, qreal winW, qreal winH)
 
 namespace { const qreal Crouch = 0.14, Land = 0.86; }   // of a flip (AffixScreens::flip): where the crouch ends, where it lands
 
-void AffixScreens::paintSprite(QPainter& p, const QRectF& area, qreal s, const Mon& m, bool keepRects)
+// the flip: crouch, jump with the turn, land
+AffixScreens::Turn AffixScreens::turnNow() const
 {
     const qreal f = flipProgress();
+    Turn t;
     // the side shown: during a flip the old side until the top of the hop, then the new one
-    bool side = showBack;
-    if ((f >= 0 && f >= 0.5) || (f < 0 && flipStart >= 0)) side = !showBack;   // (ended, not yet noted by update())
-    const PokeSprite::Anim* a = side ? &back : &front;
+    t.back = f >= 0.5 || (f < 0 && flipStart >= 0) ? !showBack : showBack;   // (the second: ended, not yet noted by update())
+    if (f < 0) return t;
+    if (f < Crouch) { const qreal q = std::sin(f / Crouch * M_PI); t.wide = 1 + 0.07 * q; t.high = 1 - 0.10 * q; }
+    else if (f < Land)
+    {
+        const qreal q = (f - Crouch) / (Land - Crouch);
+        t.up = std::sin(q * M_PI);
+        t.wide = std::max(0.02, std::fabs(std::cos(q * M_PI)));
+        t.high = 1 + 0.06 * std::sin(q * M_PI);
+    }
+    else { const qreal q = std::sin((f - Land) / (1 - Land) * M_PI); t.wide = 1 + 0.08 * q; t.high = 1 - 0.09 * q; }
+    return t;
+}
+
+void AffixScreens::paintSprite(QPainter& p, const QRectF& area, qreal s, const Mon& m, bool keepRects)
+{
+    const Turn turn = turnNow();
+    const PokeSprite::Anim* a = turn.back ? &back : &front;
     if (!a->ok) a = &front;                 // (no back: the front both ways)
     if (keepRects) spriteRect = area;
     if (!spriteOk || !a->ok || a->frames.empty())
@@ -350,20 +368,7 @@ void AffixScreens::paintSprite(QPainter& p, const QRectF& area, qreal s, const M
     const qreal cx = std::round((area.center().x() - (box.x() + box.width() / 2.0) * k) * d) / d;   // the feet (origin)
     const qreal feet = std::round((area.bottom() - (box.y() + box.height()) * k) * d) / d;
     const qreal mid = cx + (box.x() + box.width() / 2.0) * k;
-    // the flip: crouch, jump with the turn, land
-    qreal sx = 1, sy = 1, hop = 0;
-    if (f >= 0)
-    {
-        if (f < Crouch) { const qreal q = std::sin(f / Crouch * M_PI); sx = 1 + 0.07 * q; sy = 1 - 0.10 * q; }
-        else if (f < Land)
-        {
-            const qreal q = (f - Crouch) / (Land - Crouch);
-            hop = std::sin(q * M_PI) * hopRoom;
-            sx = std::max(0.02, std::fabs(std::cos(q * M_PI)));
-            sy = 1 + 0.06 * std::sin(q * M_PI);
-        }
-        else { const qreal q = std::sin((f - Land) / (1 - Land) * M_PI); sx = 1 + 0.08 * q; sy = 1 - 0.09 * q; }
-    }
+    const qreal sx = turn.wide, sy = turn.high, hop = turn.up * hopRoom;
     // its shadow: smaller and fainter in the air
     {
         const qreal air = hopRoom > 0 ? hop / hopRoom : 0;

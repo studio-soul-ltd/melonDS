@@ -5,7 +5,10 @@
 #include <map>
 #include <string>
 
+#include "MonShapes.h"
+
 using namespace BagShapes;
+using MonShapes::RarityWord;
 
 // What only the party has
 namespace PartyColours
@@ -244,12 +247,6 @@ void DrawAil(UiPainter& ui, QPoint at, const QString& status)
             ui.pixels(at + QPoint(x * 2, 2), 2, letter->second, {{'y', StatusWord}});
             x += int(std::char_traits<char>::length(letter->second[0])) + 1;
         }
-}
-
-const char* RarityWord(int rarity)
-{
-    constexpr const char* Words[] = {"Plain", "Trained", "Gifted", "Champion", "Legendary"};
-    return Words[std::clamp(rarity, 0, 4)];
 }
 
 void DrawTypes(UiPainter& ui, QPoint at, const std::array<QImage, 2>& types)

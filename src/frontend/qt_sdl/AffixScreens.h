@@ -58,11 +58,15 @@
 
 #include "AffixLines.h"
 #include "AffixRead.h"
+#include "MovesRom.h"
 #include "OutfitDraw.h"
 #include "PokeSprite.h"
+#include "UiPage.h"
 #include "types.h"
 
 namespace melonDS { class NDS; }
+struct SummaryView;
+struct UiPrompt;
 
 class AffixScreens
 {
@@ -173,10 +177,16 @@ private:
     QString speciesName(int sp) const;
     QString affixName(const Mon& m, int id) const;
     QString fullName(const Mon& m) const;
+    struct Cap { int level = 0; bool reached = false; QString until; };   // level 0: none, or not known yet
+    Cap capOf(const Mon& m) const;
     QString capLine(const Mon& m, bool& capped) const;
     static QImage icon(int species);   // GameData's icons (one cache for every screen)
     static QImage typeIcon(int t);
-    int tabCount() const { return 4; }
+    // The tabs, by the numbers tests and the state know: 0 Info, 1 Stats, 2 Moves, 3 Affixes. The new look has the
+    // stats on Info
+    enum Tab { TabInfo, TabStats, TabMoves, TabAffixes };
+    int tabNow() const;
+    void stepTab(int by);
     void paintSummary(QPainter& p, qreal winW, qreal winH, bool keepRects);
     void paintSummaryOverlays(QPainter& p, qreal winW, qreal winH);   // the type label, the credits
     void paintParty(QPainter& p, qreal winW, qreal winH);
@@ -252,6 +262,10 @@ public:
     // The summary card's "Change moves": the Moves page (MovesPage.h) for the record at `record`,
     // party place `slot` (AppShell sets it: its Moves page's ask())
     std::function<void(melonDS::u32, int)> movesPage;
+    // For the new look: what to press for an action (AppShellHost::controlHint), and the moves a Pokemon can learn
+    // now, newest first (the Moves page's list: MovesRom::learnable)
+    std::function<KeyBindings::Hint(int action)> controlHint;
+    std::function<std::vector<MoveRow>(int species, int form, int level)> learnable;
 private:
     QRectF phoneButtons[3];                // Up, Down, B (window coordinates; empty = not painted)
     melonDS::u32 pendKey = 0;              // a DS key a phone button presses (pad() holds it)
@@ -341,6 +355,26 @@ private:
     qreal tipAlpha() const;                // 0..1 (0 = gone)
     QString typeName(int t) const;
     void paintTypeTip(QPainter& p, qreal s, qreal winW, qreal winH);
+
+    // ---- the new look (SummaryView.cpp fills it, SummaryLook.h paints it; Duotone docs/UI_LOOK_BUILD.md)
+    const RomArt* look = nullptr;          // its parts, or none: today's look
+    UiTargets targets;                     // what can be tapped on it, as last painted
+    std::vector<MoveRow> learns;           // the Moves tab's: what it can learn and doesn't know
+    std::array<int, 7> learnsOf{};         // ... of which Pokemon (species, form, level, its moves)
+    std::vector<QString> abilityText;      // the ROM's own words for each ability
+    void readLook();                       // update(), with the summary up
+    void paintLook(QPainter& p, qreal winW, qreal winH, bool keepRects);
+    void keepPlaces(const QRectF& window);
+    QPointF felt(QPointF at) const;        // a touch near enough to a small target counts as on it
+    SummaryView view(bool buttons) const;
+    void viewColumn(SummaryView& v) const;
+    void viewInfo(SummaryView& v) const;
+    void viewMoves(SummaryView& v) const;
+    void viewAffixes(SummaryView& v) const;
+    std::vector<UiPrompt> prompts() const;
+    struct Turn { qreal wide = 1, high = 1, up = 0; bool back = false; };   // up: 0 on the ground .. 1
+    Turn turnNow() const;                  // the figure's, both looks
+    QString noteNow() const;               // the last write's line while it shows
 };
 
 #endif

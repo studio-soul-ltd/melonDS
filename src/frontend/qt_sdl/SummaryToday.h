@@ -1,7 +1,8 @@
 /*
     Duotone: what the files share that paint the summary, the party's plates and the box's marks as they are
     today (GPL-3.0, same as melonDS): the stats' and natures' names, the 1024 x 576 canvas, the letters, the
-    types' marks. Those files' alone: AffixScreens.h has the screens.
+    types' marks. Those files' alone, but for the names: SummaryView.cpp says them too. AffixScreens.h has the
+    screens.
 */
 #ifndef SUMMARYTODAY_H
 #define SUMMARYTODAY_H

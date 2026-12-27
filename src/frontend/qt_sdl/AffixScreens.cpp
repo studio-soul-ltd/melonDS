@@ -22,6 +22,7 @@
 #include "PanelStyle.h"
 #include "SpriteCredits.h"
 #include "TouchControls.h"
+#include "UiLook.h"
 #include "Wardrobe.h"
 
 using namespace melonDS;
@@ -406,6 +407,8 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
     tickTip();   // a type's name: a picture every frame while it fades, gone after its time
     if (creditsShown && (!summary.valid || summary.mon.species != oldSum.mon.species || summary.mon.pid != oldSum.mon.pid))
         { hideCredits(); holdStart = -1; }
+    look = summary.valid ? UiLook::For(UiLook::Screen::Summary, Phone()) : nullptr;
+    if (look) readLook();
     if (summary.valid)
     {
         spriteFor(nds, summary.mon);
@@ -546,15 +549,14 @@ u32 AffixScreens::pad(u32 mask)
     const u32 down = ~mask & lastMask;   // pressed this frame (active low)
     lastMask = mask;
     if (!summaryShown()) return mask;
-    const int cur = tab < 0 ? (summary.mon.rarity ? 3 : 0) : tab;
-    if (down & R) { tab = (cur + 1) % tabCount(); moveMode = markMode = false; grab = -1; hideTip(); ver++; }
-    if (down & L) { tab = (cur + tabCount() - 1) % tabCount(); moveMode = markMode = false; grab = -1; hideTip(); ver++; }
+    if (down & R) stepTab(1);
+    if (down & L) stepTab(-1);
     padExtras(down, mask);   // the moves' / markings' modes, the strip's steps (SummaryExtras.cpp)
     const u32 Y = 1u << 11, B = 1u << 1;
     // Y: a tap flips; held HoldMs (Settings, Game "Hold a sprite to see its artists") = the
     // sprite's credits while it's held (SpriteCredits.h); B closes them (the game doesn't see it)
     const bool yHeld = !(mask & Y);
-    if (!SpriteCredits::HoldEnabled()) { if (down & Y) flip(); }
+    if (look || !SpriteCredits::HoldEnabled()) { if (down & Y) flip(); }   // (the new look says the artists all the time)
     else if (down & Y) yDownAt = holdClock.elapsed();
     else if (!yHeld && yDownAt >= 0)
     {
@@ -570,9 +572,32 @@ u32 AffixScreens::pad(u32 mask)
     return mask | L | R | Y;   // (the game's summary never sees L / R / Y)
 }
 
+int AffixScreens::tabNow() const
+{
+    const int now = tab < 0 ? (summary.mon.rarity ? TabAffixes : TabInfo) : tab;
+    return look && now == TabStats ? TabInfo : now;
+}
+
+void AffixScreens::stepTab(int by)
+{
+    constexpr int Tabs = TabAffixes + 1;
+    tab = (tabNow() + by + Tabs) % Tabs;
+    if (look && tab == TabStats) tab = (tab + by + Tabs) % Tabs;
+    moveMode = markMode = false;
+    grab = -1;
+    hideTip();
+    ver++;
+}
+
 bool AffixScreens::press(int x, int y)
 {
     if (!summaryShown()) return false;
+    if (look)
+    {
+        const QPointF at = felt(QPointF(x, y));
+        x = qRound(at.x());
+        y = qRound(at.y());
+    }
     // a type icon: its name (a second tap hides it); a tap anywhere else hides the name and does
     // what it does. The move rows' icons are decided when lifted (releaseExtras: a drag reorders).
     const int typeHit = typeHitAt(x, y);
@@ -586,7 +611,7 @@ bool AffixScreens::press(int x, int y)
     if (spriteRect.contains(x, y))
     {
         // a tap flips (decided when lifted: release()); held HoldMs = its credits (SpriteCredits.h)
-        if (SpriteCredits::HoldEnabled()) holdStart = holdClock.elapsed();
+        if (!look && SpriteCredits::HoldEnabled()) holdStart = holdClock.elapsed();
         else flip();
         return true;
     }
@@ -682,18 +707,24 @@ void AffixScreens::spriteFor(NDS* nds, const Mon& m)
     ver++;
 }
 
+AffixScreens::Cap AffixScreens::capOf(const Mon& m) const
+{
+    if (!capOn) return {};
+    uint32_t leader = 0;
+    const int cap = GameData::LevelCapNow(gameCap, badges, &leader);
+    if (cap == 0 || cap >= 100) return {};   // not known yet, or none: the Champion beaten
+    const QString who = leader ? GameData::Text(DUO_TEXT_TRAINER_NAME, int(leader)) : QString();
+    return {cap, m.level >= cap, who.isEmpty() ? QString() : "until " + who + " is beaten"};
+}
+
 QString AffixScreens::capLine(const Mon& m, bool& capped) const
 {
     capped = false;
-    if (!capOn) return QString();
-    uint32_t leader = 0;
-    const int cap = GameData::LevelCapNow(gameCap, badges, &leader);
-    if (cap == 0 || cap >= 100) return QString();   // not known yet, or none: the Champion beaten
-    const QString who = leader ? GameData::Text(DUO_TEXT_TRAINER_NAME, int(leader)) : QString();
-    const QString until = who.isEmpty() ? QString() : " until " + who + " is beaten";
-    QString s;
-    if (m.level >= cap) { capped = true; s = "Capped" + until; }
-    else s = QString("Cap Lv %1").arg(cap) + until;
+    const Cap cap = capOf(m);
+    if (!cap.level) return QString();
+    capped = cap.reached;
+    QString s = capped ? QString("Capped") : QString("Cap Lv %1").arg(cap.level);
+    if (!cap.until.isEmpty()) s += " " + cap.until;
     if (m.banked) s += QString(" · %1 EXP banked").arg(m.banked);
     return s;
 }
@@ -726,7 +757,8 @@ QJsonObject AffixScreens::state() const
     if (summary.valid)
     {
         QJsonObject s = monJson(summary.mon);
-        s["tab"] = tab < 0 ? (summary.mon.rarity ? 3 : 0) : tab;
+        s["tab"] = tabNow();
+        s["look"] = look != nullptr;
         s["box"] = summary.mon.boxForm;
         // the card's battle sprite: "front" / "back", the frame shown, flipping
         QJsonObject sp;

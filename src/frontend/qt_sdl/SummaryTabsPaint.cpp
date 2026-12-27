@@ -110,7 +110,7 @@ void AffixScreens::paintInfoTab(QPainter& p, QPointF origin, qreal s, qreal px, 
         Text(p, r, Qt::AlignCenter, QString::number(m.ribbons), 15, s, m.ribbons ? Duo::Amber : Duo::Dim);
     }
     // the last write's line
-    if (noteAt >= 0 && clock.elapsed() - noteAt < 2500)
+    if (!noteNow().isEmpty())
         Text(p, c.r(px, y + 396, pw, 26), Qt::AlignLeft | Qt::AlignVCenter, note, 13, s, Duo::Green);
     else if (!Phone() && extrasOn() && !markMode)
         Text(p, c.r(px, y + 396, pw, 26), Qt::AlignLeft | Qt::AlignVCenter, "A: markings (or tap one)", 12, s, Duo::Dim);
@@ -206,12 +206,12 @@ void AffixScreens::paintMovesTab(QPainter& p, QPointF origin, qreal s, qreal px,
         }
         const qreal hx = change ? 304 : 214;
         QString hint;
-        if (noteAt >= 0 && clock.elapsed() - noteAt < 2500) hint = note;
+        if (!noteNow().isEmpty()) hint = note;
         else if (grab >= 0) hint = QString("Now pick where %1 goes.").arg(GameData::MoveName(m.moves[grab]).isEmpty() ? QString("it") : GameData::MoveName(m.moves[grab]));
         else hint = Phone() ? QString("Tap a move: its details. Hold and drag: reorder. Swipe the card: the next Pokémon.")
                             : QString("Tap a move for its details · drag one onto another to swap");
         Text(p, c.r(px + hx, btnY, pw - hx, 46), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, hint, 12, s,
-             noteAt >= 0 && clock.elapsed() - noteAt < 2500 ? Duo::Green : Duo::Dim, false);
+             !noteNow().isEmpty() ? Duo::Green : Duo::Dim, false);
     }
 }
 

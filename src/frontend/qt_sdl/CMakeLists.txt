@@ -13,6 +13,9 @@ set(SOURCES_QT_SDL
     AffixLines.cpp
     AffixRead.cpp
     AffixScreens.cpp
+    SummaryView.cpp
+    SummaryLook.cpp
+    MonShapes.cpp
     AffixPlatesPaint.cpp
     SummaryExtras.cpp
     SummaryPaint.cpp
@@ -657,6 +660,10 @@ if (NOT ANDROID)
     add_executable(duotone-routedexlook-tests EXCLUDE_FROM_ALL tests/MenuRouteDexLookTests.cpp MenuRouteDexLook.cpp UnovaMapLook.cpp UnovaMap.cpp PokeSprite.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
     target_include_directories(duotone-routedexlook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-routedexlook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
+    # ... the summary's (tests/SummaryLookTests.cpp)
+    add_executable(duotone-summarylook-tests EXCLUDE_FROM_ALL tests/SummaryLookTests.cpp SummaryLook.cpp MonShapes.cpp MenuBagShapes.cpp MenuBagArt.cpp UiPrompts.cpp UiPage.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp KeyBindings.cpp MenuPictures.cpp)
+    target_include_directories(duotone-summarylook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
+    target_link_libraries(duotone-summarylook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} "${IRON_ENGINE_LIB}")
     # what a screen says of a Pokemon's affixes (tests/AffixLinesTests.cpp: AffixLines.cpp alone; Duotone:
     # make emulator-affixlines-test)
     add_executable(duotone-affixlines-tests EXCLUDE_FROM_ALL tests/AffixLinesTests.cpp AffixLines.cpp)
