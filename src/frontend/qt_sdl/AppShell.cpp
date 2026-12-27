@@ -84,6 +84,7 @@ void AppShell::forgetGameLocked()
     forgetPlayBits();
     coop.forgetGame();   // the last save's level cap (the screens' cap line)
     rift.forgetGame();   // the day's Rift: its asks (RiftLink.h)
+    followerCoop.forgetGame();   // whether it has followers (FollowerCoop.h)
     runs.forgetGame();   // the run loot's handshakes with the game before (RunLink.h)
     battle.forgetGame();   // where the battle was in memory: a state's screen may lie elsewhere
     menus.forgetGame();   // the dressing room: its Undo is the game's before
@@ -619,6 +620,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     // the screens that read the game at the frame's end (frameAtEnd), with this frame's facts
     const AppFrame f = frameFacts(nds);
     for (AppScreen* screen : frameAtEnd) screen->frame(f);
+    followerCoop.step(nds, follower.gameSide(), coop);
     MenuOptionsBridge::followers = follower.known();
     noteAfterMessages();   // (what this frame brought up)
 }

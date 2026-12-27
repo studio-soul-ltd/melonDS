@@ -55,6 +55,7 @@
 #include "PocketCard.h"
 #include "RunCard.h"
 #include "FollowerCard.h"
+#include "FollowerCoop.h"
 #include "FollowerLink.h"
 #include "RiftLink.h"
 #include "RunLink.h"
@@ -275,6 +276,7 @@ private:
     // side panel draws the battle's offer: BattlePanel::showsSide, the one owner of where)
     Moves moves{*this, [this] { return battle.showsSide(moves.offer); }};
     RiftLink rift;  // the day's Rift (RiftLink.h): the IRONRIFT mailbox, the date, the draw
+    FollowerCoop followerCoop;   // the players' followers between their games (FollowerCoop.h)
     FollowerLink followerFinds;  // what the follower Pokemon finds (FollowerLink.h): the IRONFIND mailbox, the rules
     RunLink runs;   // a dungeon run (RunLink.h): the IRONRUNS mailbox, the roll's draw, the run handed to the engine
     BattlePanel battle{*this, menus, {&moves.offer}};   // the battle panel (BattlePanel.h; the level-up card's MenuHost: menus; its outside side panels, BattleSide.h)
