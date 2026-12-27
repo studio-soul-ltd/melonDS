@@ -37,7 +37,7 @@ void check(bool ok, const std::string& what)
 
 const RomArt& noRom()
 {
-    static const RomArt art("/no/such.nds", "/no/such");
+    static const RomArt art("/no/such.nds");
     return art;
 }
 
@@ -318,7 +318,7 @@ int main(int argc, char** argv)
     fingers();
     if (qEnvironmentVariableIsSet("DUO_ROM"))
     {
-        const RomArt art(qEnvironmentVariable("DUO_ROM"), "/no/such");
+        const RomArt art(qEnvironmentVariable("DUO_ROM"));
         letters(art);
         if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES")) gallery(art, qEnvironmentVariable("DUO_LOOK_PICTURES"));
     }

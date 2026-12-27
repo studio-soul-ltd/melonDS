@@ -31,23 +31,24 @@ class RomArt
 public:
     using Tones = std::vector<std::pair<const char*, QRgb>>;   // a part's role -> its colour here
 
-    // Reads everything (a few ms). ownPictures: the folder of our own parts' PNGs
-    RomArt(const QString& romFile, const QString& ownPictures);
+    explicit RomArt(const QString& romFile);   // reads everything (a few ms)
     ~RomArt() { duo_screen_art_free(art); }
     RomArt(const RomArt&) = delete;
     RomArt& operator=(const RomArt&) = delete;
 
     bool whole() const { return duo_screen_art_missing(art) == 0; }
 
-    // The part at its own size, or stretched to `size` (DS pixels; never smaller than its own). A
-    // name that isn't there: a flat plate, so a mistake shows without breaking the screen
+    // The part at its own size, or stretched to `size` (DS pixels; never smaller than its own). A name
+    // or role that isn't there, a size it can't be made in: a flat plate, so a mistake shows without
+    // breaking the screen, and a line on a developer's console (report()'s "mistakes")
     QImage part(const char* name, const Tones& tones = {}) const { return part(name, QSize(), tones); }
     QImage part(const char* name, QSize size, const Tones& tones = {}) const;
 
-    // A letter of a font (0 the dialogue's, 1 the small one, 2 the outlined capitals); false: none
+    // A letter of a font (0 the dialogue's, 1 the small one, 2 the outlined capitals). One the font
+    // hasn't got comes out as its "?"; false: there is no such font
     bool letter(int face, char32_t c, DuoGlyph& out) const { return duo_screen_art_glyph(art, face, c, &out) == 1; }
 
-    QJsonObject report() const;   // {"parts", "bytes", "missing": {name: why}}
+    QJsonObject report() const;   // {"parts", "bytes", "missing": {name: why}, "mistakes": [what]}
 
 private:
     DuoScreenArt* art;

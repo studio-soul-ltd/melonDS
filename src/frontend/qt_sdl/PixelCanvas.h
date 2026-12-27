@@ -8,10 +8,12 @@
 
       s = screen pixels per grid pixel that would just fit the window
       sharp   one grid pixel = a whole number of screen pixels: s is whole, or up to SharpRoom over
-              it (the rest is a margin)
+              it (the grid is as much bigger than the design)
       odd     anything between: OddSizes says which. Soft (decided until Playwright says otherwise,
               2026-12-27) fills the window: drawn at the next whole number, made smaller once, smoothly.
-              Sharp keeps to the whole number below: smaller, with a wider margin
+              Sharp keeps to the whole number below: everything smaller, on a bigger grid. Under 1
+              nothing whole fits, so both are soft: a phone with 1080 rows, whose clear area has some
+              1045 (s = 0.97), is one of those
 
     paint() draws a piece of the grid through a kept picture (MenuPictures.h), so a repaint that changes
     nothing in it is one copy, and the smoothing is done once. The picture goes by itself a moment after
@@ -61,7 +63,7 @@ public:
     // density: screen pixels per window unit (PanelStyle::DeviceScale of the painter)
     PixelCanvas(const QRectF& room, qreal density, Odd odd = OddSizes);
 
-    QSize size() const { return grid; }      // at least one side is the design's, the other may be more
+    QSize size() const { return grid; }      // never less than the design's; one side or both may be more
     bool soft() const { return pixel != drawn; }
 
     // A grid rectangle in window units (tap areas, what the camera makes room for)
