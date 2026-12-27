@@ -4,8 +4,8 @@
 
     The one place that knows where a record is read from and written to, so the page (MovesPage)
     has no "which kind" branches of its own:
-      - PartyHome: a party record in main RAM (`record`, 0 = the party's `slot` as found when first
-        read). Written into every copy in main RAM (GameData::RewriteRecord, as the summary
+      - PartyHome: a party record in main RAM (`record`, 0 = the `slot` of the party in play when
+        first read). The game may have it half open (HalfOpen: read again the next frame). Written into every copy in main RAM (GameData::RewriteRecord, as the summary
         card's swaps); the same Pokemon only (its PID).
       - StoredHome: a Pokemon in the Pocket Dimension's store (`member`, its member id). Read and
         written through the window's PocketKeeper (memberRecord / setMemberRecord: the store's
@@ -37,13 +37,18 @@ struct MovesWhere
     melonDS::NDS* nds = nullptr;
     const MovesRom* rom = nullptr;
     PocketKeeper* keeper = nullptr;   // the window's store (null: none)
+    melonDS::u32 party = 0;           // the party the game plays with (GameRam::Party; 0: unknown)
 };
+
+// How a read went. HalfOpen: the game is reading a value of the record where it lies, decrypted for that
+// moment (on a map the follower's code does it on every frame); a frame or two later it reads.
+enum class MovesRead { Ok, HalfOpen, Gone };
 
 struct PartyHome
 {
-    melonDS::u32 record = 0;   // (0: the party's `slot` as found in RAM, pinned on the first read)
+    melonDS::u32 record = 0;   // (0: the `slot` of the party in play, pinned on the first read)
     int slot = 0;              // its place in the party
-    bool read(const MovesWhere& w, MovesMon& m);
+    MovesRead read(const MovesWhere& w, MovesMon& m);
     int write(const MovesWhere& w, const MovesMon& who, int moveSlot, int move, int pp) const;
     void opened(const MovesWhere&) const {}
     QString crumb() const { return QStringLiteral("Party"); }
@@ -58,7 +63,7 @@ struct StoredHome
     // may have changed (the page follows its Pokemon every frame; the view is the whole store)
     std::vector<melonDS::u8> record;
     double revision = -1;
-    bool read(const MovesWhere& w, MovesMon& m);
+    MovesRead read(const MovesWhere& w, MovesMon& m);
     int write(const MovesWhere& w, const MovesMon& who, int moveSlot, int move, int pp) const;
     void opened(const MovesWhere& w) const;
     QString crumb() const { return QStringLiteral("Pocket Dimension"); }
@@ -75,8 +80,8 @@ public:
     MovesHome(PartyHome h) : home(h) {}   // (two numbers: a copy is as cheap as a move)
     MovesHome(StoredHome h) : home(std::move(h)) {}   // (it holds the record's bytes)
 
-    // the Pokemon as its home holds it now (false: gone, or not a Pokemon)
-    bool read(const MovesWhere& w, MovesMon& m) { return std::visit([&](auto& h) { return h.read(w, m); }, home); }
+    // the Pokemon as its home holds it now
+    MovesRead read(const MovesWhere& w, MovesMon& m) { return std::visit([&](auto& h) { return h.read(w, m); }, home); }
     // `move` with `pp` into move slot `moveSlot` of `who`'s record: the old move (0 none), -1 not written
     int write(const MovesWhere& w, const MovesMon& who, int moveSlot, int move, int pp) const
     {

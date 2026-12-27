@@ -11,11 +11,11 @@
 
 using namespace melonDS;
 
-bool PartyHome::read(const MovesWhere& w, MovesMon& m)
+MovesRead PartyHome::read(const MovesWhere& w, MovesMon& m)
 {
-    if (!record)
-        if (const u32 party = MovesRom::FindParty(w.nds)) record = MovesRom::PartyRecord(party, slot);
-    return w.rom->readMon(w.nds, record, slot, m);
+    if (!record && w.party) record = MovesRom::PartyRecord(w.party, slot);
+    if (!record) return MovesRead::Gone;
+    return w.rom->readMon(w.nds, record, slot, m) ? MovesRead::Ok : MovesRead::HalfOpen;
 }
 
 int PartyHome::write(const MovesWhere& w, const MovesMon& who, int moveSlot, int move, int pp) const
@@ -29,17 +29,17 @@ int PartyHome::write(const MovesWhere& w, const MovesMon& who, int moveSlot, int
     return copies ? was : -1;
 }
 
-bool StoredHome::read(const MovesWhere& w, MovesMon& m)
+MovesRead StoredHome::read(const MovesWhere& w, MovesMon& m)
 {
-    if (!w.keeper) return false;
+    if (!w.keeper) return MovesRead::Gone;
     const QJsonValue now = w.keeper->pcHead(w.nds)["revision"];
-    if (now.isUndefined()) return false;   // (the store closed)
+    if (now.isUndefined()) return MovesRead::Gone;   // (the store closed)
     if (now.toDouble() != revision)
     {
         record = w.keeper->memberRecord(w.nds, member);
         revision = now.toDouble();
     }
-    return w.rom->readBytes(record.data(), record.size(), m);
+    return w.rom->readBytes(record.data(), record.size(), m) ? MovesRead::Ok : MovesRead::Gone;
 }
 
 // (no PID check here: the store's own "set" refuses another Pokemon)

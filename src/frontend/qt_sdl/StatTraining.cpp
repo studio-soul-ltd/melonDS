@@ -12,6 +12,7 @@
 #include <QPainterPath>
 
 #include "StatTraining.h"
+#include "DsRam.h"
 #include "GameData.h"
 #include "MenuScreens.h"
 #include "PanelStyle.h"
@@ -356,7 +357,7 @@ void StatTraining::give(NDS* nds, const InPlay& inPlay)
     if (records.empty() && ++waited < Patience) return;
     phase = Result;
     if (records.empty()) resultNote = "The game was busy with this Pokemon. Please try again.";
-    else if (!addEvs(nds, records)) resultNote = "Couldn't find this Pokemon in the party.";
+    else if (!addEvs(nds, GameRam::Party(nds, inPlay.playerState))) resultNote = "Couldn't find this Pokemon in the party.";
     else
     {
         gained = toGive;
@@ -364,16 +365,15 @@ void StatTraining::give(NDS* nds, const InPlay& inPlay)
     }
 }
 
-// Every copy of the party in RAM, the one in play (`records`) among them: whole now, so found. True =
+// Every copy of the party in RAM, the one in play (at `played`) among them: whole now, so found. True =
 // that one has the EVs.
-bool StatTraining::addEvs(NDS* nds, const std::vector<u8>& records)
+bool StatTraining::addEvs(NDS* nds, u32 played)
 {
     bool inPlay = false;
     for (u32 o : GameData::FindParties(nds))
     {
         u8* base = nds->MainRAM + o;
         const u32 n = Rd32(base + 4);
-        const bool played = n * PartyEntry == records.size() && memcmp(base + 8, records.data(), records.size()) == 0;
         for (u32 i = 0; i < n; i++)
         {
             u8* pk = base + 8 + i * PartyEntry;
@@ -383,7 +383,7 @@ bool StatTraining::addEvs(NDS* nds, const std::vector<u8>& records)
             DuoMon cur;
             if (!GameData::Decode(pk, cur)) continue;
             cur.evs[stat] = u8(std::min(255, cur.evs[stat] + toGive));
-            if (duo_record_set_evs(pk, PartyEntry, cur.evs) && played) inPlay = true;
+            if (duo_record_set_evs(pk, PartyEntry, cur.evs) && 0x02000000 + o == played) inPlay = true;
         }
     }
     return inPlay;

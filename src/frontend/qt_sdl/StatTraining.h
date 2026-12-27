@@ -73,7 +73,7 @@ private:
     void tickGame(melonDS::u32 pressed, melonDS::u32 held);
     void finishGame();          // the score's EVs: how many this Pokemon can take
     void give(melonDS::NDS* nds, const InPlay& inPlay);
-    bool addEvs(melonDS::NDS* nds, const std::vector<melonDS::u8>& records);
+    bool addEvs(melonDS::NDS* nds, melonDS::u32 played);
     void paintGame(QPainter& p, const QRect& area);
     // The playing Pokemon's PC icon centred on `c`, about `size` pixels (whole-pixel scale),
     // animated like the game's icons. False if there is no icon (then draw something else).

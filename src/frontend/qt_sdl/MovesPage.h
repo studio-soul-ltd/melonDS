@@ -66,7 +66,9 @@ public:
     // Emulator thread, every frame: opens on an Ask, closes in a battle or with an offer open,
     // writes the queued swaps, follows the record (PP used meanwhile; the Pokemon gone from its
     // home: closed)
-    void step(melonDS::NDS* nds, bool offerOpen);
+    // (`party`: the one in play, GameRam::Party). A record the game has half open is waited for:
+    // the opening, the page and its swaps stay as they are for up to Patience frames.
+    void step(melonDS::NDS* nds, melonDS::u32 party, bool offerOpen);
     bool up() const { return isOpen; }
     void close();
 
@@ -104,8 +106,8 @@ public:
 private:
     void open(const MovesMon& m, int pick);
     void applySwaps(const MovesWhere& w);
-    // who as its home holds it now (false: gone, or another Pokemon there)
-    bool reread(const MovesWhere& w, MovesMon& m);
+    void take(const MovesWhere& w, bool busy);   // the Ask: opens the page on it
+    void refused();                              // a swap that couldn't be written: says so
     void swapIn(int row);                   // row's move into the picked slot
     int freeSlot() const;                   // the first empty slot no swap waits for (-1: none)
     void onPad(const MenuPad& p);
@@ -128,9 +130,11 @@ private:
     QString toast;                          // the last change ("Pignite forgot Ember and learned Smog.")
     qint64 toastAt = -1;   // (overlay clock ms: AppShellHost::clock)
     int writes = 0, writeFails = 0;
-    struct Request { bool want = false; MovesHome home; int pick = 0; };
+    int unread = 0;                         // frames in a row the record was half open
+    struct Request { bool want = false; MovesHome home; int pick = 0; int waited = 0; };
     Request request;                        // ask()'s, waiting for step()
     static constexpr qint64 ToastMs = 6500; // the last change's line on screen
+    static constexpr int Patience = 60;     // frames
 
     // the window as last painted
     struct Hit { QRectF r; int id; };

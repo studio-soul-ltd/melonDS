@@ -23,7 +23,7 @@ void Moves::step(NDS* nds, u32 playerState)
     rom.load(nds);
     link.step(nds);
     offer.step(nds, playerState);
-    page.step(nds, link.open());
+    page.step(nds, GameRam::Party(nds, playerState), link.open());
 }
 
 QJsonObject Moves::state() const
