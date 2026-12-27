@@ -63,7 +63,7 @@
 
 class EmuInstance;
 class MenuHost;
-namespace melonDS { class NDS; }
+namespace melonDS { class NDS; namespace GPU2D { class Unit; } }
 
 class BattlePanel : public AppScreen
 {
@@ -669,7 +669,8 @@ private:
     // 144 -> 0) and BG3 (the foe's: rows 6-9, BG3HOFS 368 -> 0; found 2026-12-03 in a test window,
     // control gpu2d's scroll / used). BG3 also holds the background some moves put behind the field
     // (Cosmic Power's space, from the top row down: MoveBackgroundUp) and the level-up stats (rows
-    // 4-17). On the engine both layers are hidden, a move's background excepted, and ours is drawn: shown while the game's tab is on screen. Which Pokemon:
+    // 4-17). On the engine both layers are hidden, a move's background excepted, and ours is drawn:
+    // shown while the game's tab is on screen. Which Pokemon:
     // the IDs of the 0x57 AbilityPopupIn commands in the queues the emulator hands the game
     // (IronEngine::TakeAbilityPopups), taken in order per side as the game's tabs come up.
     struct AbilityTab { int side = 0; QString who, ability; qint64 inMs = 0, outMs = 0; qreal lift = 0; };   // lift: ours, its top in canvas units above the bottom edge (only rises while up)
