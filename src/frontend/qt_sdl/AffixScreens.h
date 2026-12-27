@@ -286,7 +286,7 @@ private:
     struct Edit { int kind = 0; int a = 0, b = 0; melonDS::u32 pid = 0; };   // kind 1 swap moves a, b; 2 toggle marking a
     std::vector<Edit> edits;               // queued on the GUI thread, written by update() (emulator thread)
     std::vector<melonDS::u32> keyQueue;    // DS keys pressed one after another
-    int stepTarget = -1, stepPresses = 0;  // the strip: Up / Down pressed until the game shows place stepTarget (gives up after 12)
+    int stepTarget = -1, stepPresses = 0;  // the strip, the signs up and down: Up / Down pressed until the game shows place stepTarget (gives up after 12)
     int moveFocus = 0, grab = -1, markFocus = 0;
     bool moveMode = false, markMode = false;
     QRectF moveRects[4], markRects[6], stripRects[6], swapButton, detailRect, cardRect;   // (window; empty = not painted)
