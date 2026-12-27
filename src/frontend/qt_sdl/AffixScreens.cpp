@@ -385,7 +385,7 @@ bool AffixScreens::update(NDS* nds, bool inBattle, u32 playerState, bool cap, in
         else summary.count = 0;
         if (strip != summary.strip) { summary.strip = strip; ver++; }
         if (summary.mon.pid != oldSum.mon.pid || !oldSum.valid)
-            { moveMode = markMode = false; grab = -1; moveFocus = markFocus = 0; touch = Touch(); hideTip(); asked.reset(); }
+            { moveMode = markMode = false; grab = -1; moveFocus = markFocus = 0; touch = Touch(); flipOnLift = false; hideTip(); asked.reset(); }
         if (summary.mon.markings != oldSum.mon.markings || memcmp(summary.mon.moves, oldSum.mon.moves, sizeof summary.mon.moves)
             || memcmp(summary.mon.pp, oldSum.mon.pp, sizeof summary.mon.pp)) ver++;
     }
