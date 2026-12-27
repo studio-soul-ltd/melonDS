@@ -35,10 +35,11 @@ QString Capital(QString words)
 void AffixScreens::readLook()
 {
     const Mon& m = summary.mon;
-    const std::array<int, 7> of = {m.species, m.form, m.level, m.moves[0], m.moves[1], m.moves[2], m.moves[3]};
-    if (of == learnsOf || m.egg) return;
+    // (an Egg can learn nothing yet: the list of the one before it goes)
+    const std::array<int, 7> of = m.egg ? std::array<int, 7>{} : std::array<int, 7>{m.species, m.form, m.level, m.moves[0], m.moves[1], m.moves[2], m.moves[3]};
+    if (of == learnsOf) return;
     learnsOf = of;
-    learns = learnable ? learnable(m.species, m.form, m.level) : std::vector<MoveRow>{};
+    learns = learnable && !m.egg ? learnable(m.species, m.form, m.level) : std::vector<MoveRow>{};
     learns.erase(std::remove_if(learns.begin(), learns.end(), [&](const MoveRow& row) { return std::find(m.moves, m.moves + 4, row.move) != m.moves + 4; }), learns.end());
     ver++;
 }

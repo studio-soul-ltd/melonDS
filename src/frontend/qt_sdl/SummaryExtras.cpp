@@ -409,6 +409,9 @@ void AffixScreens::stateExtras(QJsonObject& s) const
     e["moves"] = moves;
     e["pp"] = pp;
     e["pp_ups"] = ppUps;
+    QJsonArray can;   // (the new look's "Can learn")
+    for (const MoveRow& row : learns) can.append(int(row.move));
+    e["learns"] = can;
     e["move_focus"] = moveFocus;
     e["move_mode"] = moveMode;
     e["grab"] = grab;
