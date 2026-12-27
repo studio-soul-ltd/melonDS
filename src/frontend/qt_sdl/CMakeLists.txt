@@ -18,6 +18,7 @@ set(SOURCES_QT_SDL
     PokeSprite.cpp
     OutfitDraw.cpp
     OutfitPolygons.cpp
+    BattleLayers.cpp
     BattleSprites.cpp
     BattleOutfits.cpp
     Wardrobe.cpp

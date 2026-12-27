@@ -494,11 +494,14 @@ bool BattlePanel::hideGameUI(NDS* nds, bool inBattle, bool ballOut)
     // (the game's HP boxes) hid the ball with them, so while a ball is out the layer stays on and
     // only palettes 0-7 are left out: the HP boxes' (one per Pokemon, 0-3 in a double; a triple's
     // six stay under 8).
-    // (on the engine the game's ability pop-ups too: BG2 / BG3, ours are drawn: abilityTabs; BG3 is
-    // also where a move's own background is: MoveBackgroundUp)
-    const u32 hide = inBattle ? (HideInBattle & ~(ballOut ? LayerOBJ : 0u)) | (abilityTabsOn ? LayerBG2 | (MoveBackgroundUp(top) ? 0u : LayerBG3) : 0u) : 0u;
+    // On the engine the game's ability pop-ups and level-up stats go too (BG2, BG3; ours are drawn), but not a
+    // move's own background, which is on BG3 as well.
+    const u32 boxes = HideInBattle & ~(ballOut ? LayerOBJ : 0u);
+    const u32 popups = foeLayer == BattleLayers::FoeLayer::MoveBackground ? LayerBG2 : LayerBG2 | LayerBG3;
+    const u32 hide = inBattle ? boxes | (abilityTabsOn ? popups : 0u) : 0u;
     top.HideLayers = (top.HideLayers & ~(HideInBattle | LayerBG2 | LayerBG3)) | hide;
     top.HideObjPalettes = inBattle && ballOut ? 0x00FF : 0;
+    foeLayerHidden = hide & LayerBG3;
     bottom.HideLayers &= ~(HideInBattle | LayerBG2 | LayerBG3);
     bottom.HideObjPalettes = 0;
     return top.DispCnt & LayerBG1;   // the game's own setting, before our mask
@@ -1281,6 +1284,7 @@ BattlePanel::State BattlePanel::read(NDS* nds)
     // a thrown Poke Ball on the field (the throw's message or "Gotcha!"): it lands and shakes as
     // OBJs (msgTop, hideGameUI), so those stay drawn while the game's HP boxes are hidden
     s.ballOut = (s.inBattle || s.battleLoaded) && s.messageLen > 0 && ballMessage(MessageTextOf(s, true));
+    foeLayer = s.inBattle || s.battleLoaded ? BattleLayers::OnFoeLayer(nds) : BattleLayers::FoeLayer::Empty;
     abilityTabsOn = (s.inBattle || s.battleLoaded) && ram.engineMons;
     bool gameMessageOn = hideGameUI(nds, s.inBattle || s.battleLoaded, s.ballOut);
     watchAbilityTabs(nds, s);
@@ -1401,7 +1405,7 @@ void BattlePanel::store(const State& s)
 // (after the text overlay's rects: AppShell::frame calls it there)
 bool BattlePanel::levelUpFrame(NDS* nds, const State& s)
 {
-    return levelUp.frame(nds, s.inBattle || s.battleLoaded, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0,
+    return levelUp.frame(nds, s.inBattle || s.battleLoaded, foeLayer == BattleLayers::FoeLayer::LevelStats, ram.mbPokeCon ? ram.mbPokeCon + 4 + PartySize * ram.mbMyClient : 0,
                          !(host.game().gameSettings & NewGameSetup::NoAffixes), inst ? inst->getInstanceID() : 0);
 }
 
