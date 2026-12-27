@@ -213,7 +213,8 @@ public:
     // that returns false still ends the walk: the game gets the mask as the screens left it
     // (the catch card's name screen, the title's Start). Also called while hidden, so a screen
     // can note what is held. A button still held from the press that closed a screen in front is in
-    // neither mask nor b until it is let go (ButtonHold.h).
+    // neither mask nor b until it is let go (ButtonHold.h). A screen that sets buttons in mask and lets
+    // the walk go on answers keepsButtons() too, or such a button still gets past it to the game.
     virtual bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) { (void)f; (void)mask; (void)b; return false; }
     // The DS buttons that are this screen's now though the walk goes on past it: its own, or those of the game's
     // window it draws. One still held from a screen in front that has closed doesn't get past it to the game.
