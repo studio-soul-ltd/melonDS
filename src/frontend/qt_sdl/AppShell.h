@@ -668,6 +668,7 @@ private:
     MessageTaps& messageTaps() override { return msgTaps; }
     FieldPlace::View topViewGiven() const override { return viewGiven; }
     KeyBindings::Hint controlHint(int action) const override;
+    bool padInUse() const override;
     UiKeySheet& keySheet() override { return keys; }
     PadPictures pads;
     const PadPictures& padPictures() override { pads.find(romDataDir); return pads; }
@@ -762,7 +763,7 @@ private:
     // (the facts and the battle's State of this frame), before "End test battle" is driven:
     std::vector<AppScreen*> frameAfterRead{&loadingScreen, &tests, &reportNote, &opening, &cutscene};
     // At the frame's end, with the scene known:
-    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower};
+    std::vector<AppScreen*> frameAtEnd{&titleScreen, &pocketCard, &runCard, &follower, &keys};
 };
 
 #endif

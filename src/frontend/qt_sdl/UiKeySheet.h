@@ -2,17 +2,18 @@
     Duotone: the keyboard that slides up from below (GPL-3.0, same as melonDS). Duotone
     docs/UI_LOOK_BUILD.md.
 
-    One for every screen in the new look that wants something typed where the player has no keyboard at
-    hand: a phone, and a computer played with a controller. It is a screen of the shell's own list, in front
-    of the pages, so while it is up it gets every tap and button. The screen below says what it
-    wants (a Field), and hears each key; what has been typed stays the screen's.
+    One for every screen of the shell's and every page of its menus that wants something typed where the player
+    has no keyboard at hand: a phone, and a computer played with a controller. (Not yet for a window of its own, the
+    save select and the report: it needs the shell.) It is a screen of the shell's own list, in front of the pages, so
+    while it is up it gets every tap and button. The screen below says what it wants (a Field), and hears each key;
+    what has been typed stays the screen's.
 
-        if (host.keySheet().wanted()) host.keySheet().open(art, {.text = [this] { return code; },
+        if (host.keySheet().wanted()) host.keySheet().open(art, [this] { return isOpen(); }, {.text = [this] { return code; },
             .type = [this](const QString& s) { code += s; changed(); }, .erase = [this] { code.chop(1); changed(); },
-            .done = [this] { join(); }, .letters = UiKeySheet::Letters::Code});
+            .done = [this] { join(); }, .letters = UiKeySheet::Letters::Code, .most = 6});
 
-    A computer's own keys type into it too. The player closes it with a tap above it, B when nothing is
-    typed, or OK; a screen that closes while it is up must close() it.
+    A computer's own keys type into it too. The player closes it with a tap above it, B when nothing is typed, or OK;
+    it closes itself once the screen is gone. The screen isn't told: isOpen(), and a tap on its field opens it again.
 
     Threads: all of it, and what it calls, under the shell's lock.
 */
@@ -32,8 +33,10 @@
 class UiKeySheet : public AppScreen
 {
 public:
-    // Name: begins with a capital, then small ones. Words: small ones. Code: only capitals, no Shift
-    enum class Letters { Name, Words, Code };
+    // Name: begins with a capital, then small ones; only the signs the game's names have, with its pictures on a page of
+    //       their own, typed as the game's codes (GameData::Glyph shows them). Words: small ones, any sign.
+    // Code: only capitals, no Shift. Address: opens on the digits, small letters. Those two are never in a video
+    enum class Letters { Name, Words, Code, Address };
 
     struct Field
     {
@@ -43,23 +46,27 @@ public:
         std::function<void()> done;                    // OK, and the sheet goes; none: no OK key
         std::function<bool(QChar)> may;                // the signs it can take; none: all of them
         Letters letters = Letters::Words;
+        int most = 0;                                  // how many it can have; 0: any number
+        bool priv = false;                             // the player's alone: not in a video
         QString label;                                 // not empty: a band over the keys with this and the text, for a screen whose own field the sheet covers
     };
 
     explicit UiKeySheet(AppShellHost& host) : host(host) {}
 
     bool wanted() const;                               // the player types with this here, not on a computer's keys
-    void open(const RomArt& art, Field field);
+    // still: the screen that asks is up, asked every frame; when it isn't, the sheet goes and calls nothing of its again
+    void open(const RomArt& art, std::function<bool()> still, Field field);
     void close();
     bool isOpen() const { return up; }
 
     // --- AppScreen ---
     const char* name() const override { return "key_sheet"; }
-    bool visible() const override { return art && (up || slide.value(host.clock().nowMs()) > 0); }
+    bool visible() const override { return art && (up || slide.moving(host.clock().nowMs())); }
     bool takesEveryTap() const override { return up; }
     bool hidesControls(const AppView&) const override { return visible(); }
     melonDS::u32 version() const override { return ver; }
-    bool animating() override { return art && slide.value(host.clock().nowMs()) != slide.target(); }
+    bool animating() override { return art && slide.moving(host.clock().nowMs()); }
+    void frame(const AppFrame&) override { if (up && !still()) close(); }
     bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
     void paint(QPainter& p, const AppView& v) override;
     void saveHits() override { savedTargets = targets; }
@@ -68,23 +75,29 @@ public:
     void drag(QPoint at) override;
     void release(QPoint at, bool lost) override;
     bool typing() const override { return up; }
-    bool privateToPlayer() const override { return field.letters == Letters::Code; }   // (a room's code: not in a video)
+    bool privateToPlayer() const override { return field.priv || field.letters == Letters::Code || field.letters == Letters::Address; }
     bool key(int qtKey, const QString& text) override;
     QJsonObject state() const override;
 
 private:
+    enum Pages { Alphabet, Signs, Pictures };          // Pictures: a name's
     struct Key
     {
-        enum What { Sign, Shift, Page, Space, Erase, Ok } what = Sign;
+        enum What { Sign, Space, Shift, Page, Erase, Ok } what = Sign;
         QString label;                                 // what is on it; a Sign: what it types
         int row = 0;
         QRect at;                                      // grid pixels, from the keys' top left
+        int page = Alphabet;                           // a Page: the one it shows
+        bool can = true;                               // the field takes it now
     };
     std::vector<Key> keys() const;
-    bool can(const Key& k) const { return k.what != Key::Sign || !field.may || field.may(k.label[0]); }
+    bool takes(QChar sign) const;
     static QString nameOf(const Key& k);               // its target's
     void use(const Key& k);
-    void type(const QString& sign);
+    void use(Key::What what);                          // the first such key, if there is one
+    void type(QChar sign);
+    void erase();
+    bool startsName() const { return field.letters == Letters::Name && field.text().isEmpty(); }
     void move(int dx, int dy);
     const Key* picked(const std::vector<Key>& all) const;
     void drawKey(UiPainter& ui, const Key& k, QPoint from, bool lit, bool rosa) const;
@@ -92,12 +105,15 @@ private:
 
     AppShellHost& host;
     const RomArt* art = nullptr;
-    Field field;
-    bool up = false, capitals = false, signs = false;
+    std::function<bool()> still;
+    Field field;                                       // its functions only while it is up
+    bool up = false, capitals = false;
+    bool leaving = false;                              // closed, and a button is still held: it isn't the page's
+    int shown = Alphabet;                              // the page of keys
+    struct { QString text; std::vector<Key> keys; } last;   // as last painted: what it goes down with
     bool pad = false;                                  // a controller moves on it: its key is lit
     QPoint pickedAt;                                   // ... that key's middle
-    QString pressed;                                   // the target under a finger
-    int heldFor = 0;                                   // frames a direction has been held
+    int heldFor = 0;                                   // frames a direction, or B, has been held
     OverlayClock::Ramp slide;                          // 0 down, 1 up
     UiTargets targets, savedTargets;
     QRectF covered;                                    // the window under the sheet, as last painted (window units)

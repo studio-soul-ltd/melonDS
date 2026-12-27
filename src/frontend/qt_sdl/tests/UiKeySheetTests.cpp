@@ -1,6 +1,9 @@
 /*
     Duotone: the keyboard that slides up (UiKeySheet.h; Duotone docs/UI_LOOK_BUILD.md):
       - every key by a finger and by the controller: letters, Shift, signs, space, erase, OK;
+      - a name has every sign of the game's own keyboard, and no other; an address opens on the digits; how many
+        a field takes; what isn't for a video;
+      - the button that closes it isn't one for the page behind; a screen that is gone is never called again;
       - a key acts where the finger is lifted; a tap above the sheet, B with nothing typed, OK and
         close() end it; what it takes from the screens below while it is up, and that it takes
         nothing before and after;
@@ -21,13 +24,16 @@
 #include <QImage>
 #include <QJsonArray>
 
+#include "GameData.h"
+#include "NameSigns.h"
 #include "TextAudit.h"
 #include "TouchControls.h"
 #include "UiKeySheet.h"
 
-namespace { bool g_phone = true; }
+namespace { bool g_phone = true; qreal g_below = 0; }   // below: what a phone keeps free at its foot
+char16_t GameData::GlyphCode(char32_t c) { return c == U'\u2605' ? 0x2473 : c == U'\u2642' ? 0x246D : char16_t(c); }   // (a few of GameData.cpp's)
 bool TouchControls::PhoneLayout() { return g_phone; }
-QRectF TouchControls::ContentArea(int w, int h, qreal margin) { return QRectF(0, 0, w, h).adjusted(margin, margin, -margin, -margin); }
+QRectF TouchControls::ContentArea(int w, int h, qreal margin) { return QRectF(0, 0, w, h - g_below).adjusted(margin, margin, -margin, -margin); }
 
 namespace
 {
@@ -65,12 +71,8 @@ struct Shell : AppShellHost
     MessageTaps& messageTaps() override { return taps; }
     bool onScreenX() const override { return false; }
     FieldPlace::View topViewGiven() const override { return {}; }
-    KeyBindings::Hint controlHint(int) const override
-    {
-        KeyBindings::Hint h;
-        h.device = controller ? KeyBindings::Controller : KeyBindings::Keyboard;
-        return h;
-    }
+    KeyBindings::Hint controlHint(int) const override { return {}; }
+    bool padInUse() const override { return controller; }
     const PadPictures& padPictures() override { return pads; }
     UiKeySheet& keySheet() override { return *sheet; }
 };
@@ -82,29 +84,34 @@ struct Typing
     UiKeySheet sheet{shell};
     RomArt art{qEnvironmentVariable("DUO_ROM", "/no/such.nds")};
     QString text;
-    int done = 0;
+    int done = 0, asked = 0;           // asked: how often the sheet called the screen
+    bool there = true;                 // the screen is up
     QSize window{1920, 1080};
+    // the page behind, as a menu's: it takes a button that wasn't down before
+    struct { melonDS::u32 held = 0; int presses = 0; } behind;
 
     Typing()
     {
         shell.sheet = &sheet;
         shell.time.setRecording(true);   // (the clock goes by frames: this test's)
     }
-    void open(UiKeySheet::Letters letters, bool ok = true, std::function<bool(QChar)> may = nullptr)
+    void open(UiKeySheet::Letters letters, bool ok = true, std::function<bool(QChar)> may = nullptr, int most = 0, const QString& label = QString())
     {
         UiKeySheet::Field f;
-        f.text = [this] { return text; };
+        f.text = [this] { asked++; return text; };
         f.type = [this](const QString& s) { text += s; };
         f.erase = [this] { text.chop(1); };
         if (ok) f.done = [this] { done++; };
         f.may = std::move(may);
         f.letters = letters;
-        sheet.open(art, f);
+        f.most = most;
+        f.label = label;
+        sheet.open(art, [this] { asked++; return there; }, f);
         frames(30);
         paint();
     }
     void frames(int n) { while (n--) shell.time.frameEmulated(); }
-    QImage paint()
+    QImage paint(AppPicture picture = AppPicture::Window)
     {
         QImage img(window, QImage::Format_ARGB32_Premultiplied);
         img.fill(0);
@@ -113,6 +120,7 @@ struct Typing
         v.winW = window.width();
         v.winH = window.height();
         v.phone = g_phone;
+        v.picture = picture;
         if (sheet.visible()) sheet.paint(p, v);
         return img;
     }
@@ -140,6 +148,22 @@ struct Typing
         sheet.buttons(AppFrame{}, mask, {0, 0});
         return took;
     }
+    // a frame with these buttons down, seen by the sheet, else by the page behind
+    void hold(melonDS::u32 held)
+    {
+        melonDS::u32 mask = 0;
+        const bool took = sheet.buttons(AppFrame{}, mask, {held & ~wasHeld, held});
+        wasHeld = held;
+        if (took) return;
+        behind.presses += (held & ~behind.held) != 0;
+        behind.held = held;
+    }
+    melonDS::u32 wasHeld = 0;
+    bool can(const QString& key)
+    {
+        for (const QJsonValue& k : sheet.state()["keys"].toArray()) if (k.toObject()["key"] == key) return k.toObject()["can"].toBool();
+        return false;
+    }
     QString picked() { return sheet.state()["picked"].toString(); }
 };
 
@@ -154,10 +178,10 @@ void fingers()
     t.tap("N"); t.tap("a"); t.tap("Shift"); t.tap("T"); t.tap("e");
     check(t.text == "NaTe", "a name: a capital, then small ones, Shift for one: " + t.text.toStdString());
     t.tap("ERASE"); t.tap("Space"); t.tap("#+=");
-    for (const char* s : {"1", "0", "?", "@", ","}) t.tap(s);
-    t.tap(QString(QChar(0x2642)));
+    for (const char* s : {"1", "0", "?", "%", ","}) t.tap(s);
+    t.tap(QString(QChar(0x246D)));
     t.tap("ABC"); t.tap("e");
-    check(t.text == QString("NaT 10?@,") + QChar(0x2642) + "e", "erase, space, signs and back: " + t.text.toStdString());
+    check(t.text == QString("NaT 10?%,") + QChar(0x246D) + "e", "erase, space, signs and back: " + t.text.toStdString());
 
     // lifted on another key, on none, lost
     t.text.clear();
@@ -180,6 +204,8 @@ void fingers()
     t.tap("OK");
     check(t.done == 1 && !t.sheet.isOpen() && t.sheet.visible() && !t.sheet.takesEveryTap() && t.sheet.animating(), "OK: said once, the sheet goes down and takes nothing more");
     t.frames(30);
+    check(t.sheet.animating(), "until a paint has shown it gone");
+    t.paint();
     check(!t.sheet.visible() && !t.sheet.animating(), "and is gone");
 
     t.open(UiKeySheet::Letters::Words, false);
@@ -223,7 +249,7 @@ void controller()
     t.button(DsButton::L);
     check(!t.at("Q").isEmpty() || (t.paint(), !t.at("Q").isEmpty()), "L is Shift");
     t.button(DsButton::R);
-    check(t.sheet.state()["signs"].toBool(), "R shows the signs");
+    check(t.sheet.state()["page"] == 1, "R shows the signs");
     // held: on after a moment
     melonDS::u32 mask = 0;
     const QString from = t.picked();
@@ -256,6 +282,129 @@ void controller()
     check(!t.sheet.isOpen() && t.done == 2, "its Esc closes it");
 }
 
+// What closes the sheet is still down a moment later: not a press on the page behind
+void letGo()
+{
+    g_phone = false;
+    Typing t;
+    t.shell.controller = true;
+    t.behind.held = DsButton::A;   // (A opened it; the page heard nothing since)
+    const struct { melonDS::u32 button; const char* what; } ways[] = {{DsButton::B, "B with nothing typed"}, {DsButton::A, "A on OK"}, {DsButton::Start, "Start"}};
+    for (const auto& way : ways)
+    {
+        t.open(UiKeySheet::Letters::Words);
+        t.hold(0);
+        if (way.button == DsButton::A) { t.button(DsButton::Down); t.button(DsButton::Down); t.button(DsButton::Down); t.button(DsButton::Left); }
+        t.behind.presses = 0;
+        for (int i = 0; i < 40; i++) t.hold(way.button);
+        check(!t.sheet.isOpen() && t.behind.presses == 0, std::string(way.what) + ": held on, nothing for the page behind");
+        t.hold(0);
+        t.hold(way.button);
+        check(t.behind.presses == 1, std::string(way.what) + ": let go and pressed again, it is the page's");
+        t.hold(0);
+    }
+    // the next field from OK: A still down types nothing into it
+    t.text = "q";
+    t.open(UiKeySheet::Letters::Words);
+    t.hold(DsButton::B);
+    check(t.text.isEmpty() && t.sheet.isOpen(), "B erases the last sign");
+    for (int i = 0; i < 60; i++) t.hold(DsButton::B);
+    check(t.sheet.isOpen(), "... and held on it doesn't close the sheet");
+    t.text = "abcdef";
+    t.hold(0);
+    for (int i = 0; i < 40; i++) t.hold(DsButton::B);
+    check(t.text.size() < 4, "held it erases more: " + t.text.toStdString());
+    g_phone = true;
+}
+
+// The screen that asked goes without a word
+void gone()
+{
+    Typing t;
+    t.text = "ab";
+    t.open(UiKeySheet::Letters::Words, true, [&t](QChar) { t.asked++; return true; }, 0, "Name:");
+    const QImage full = t.paint();
+    t.there = false;
+    t.sheet.frame(AppFrame{});
+    check(!t.sheet.isOpen(), "a screen that is gone: the sheet goes");
+    t.asked = 0;
+    t.text = "changed";
+    t.paint();
+    check(t.sheet.state()["text"] == "ab", "it goes down with what it showed");
+    t.tap("q");
+    t.sheet.frame(AppFrame{});
+    t.frames(5);
+    t.paint();
+    check(t.asked == 0 && t.text == "changed", "nothing of the screen's is called again: " + std::to_string(t.asked));
+
+    // done that empties the text: the band keeps it on its way down
+    t.there = true;
+    t.frames(30);
+    t.text = "ab";
+    t.open(UiKeySheet::Letters::Words, true, nullptr, 0, "Name:");
+    t.tap("OK");
+    t.text.clear();
+    check(t.paint() == full, "the band keeps its text on the way down");
+}
+
+void fields()
+{
+    // a name: the game's signs, all of them and no others
+    Typing t;
+    t.open(UiKeySheet::Letters::Name);
+    std::set<char16_t> has, wants;
+    for (const auto& page : NameSigns::GameKeys) for (const char16_t* row : page) for (; *row; row++) if (*row != ' ') wants.insert(*row);
+    auto collect = [&] { t.paint(); for (const QJsonValue& k : t.sheet.state()["keys"].toArray()) if (const QString s = k.toObject()["key"].toString(); s.size() == 1) { has.insert(s[0].unicode()); check(t.can(s), "it can have " + s.toStdString()); } };
+    collect();
+    t.tap("Shift"); collect();
+    t.tap("#+="); collect();
+    t.tap(QString::fromUtf16(u"\u2473\u2479")); collect();
+    check(has == wants, "a name's keys are the game's: " + std::to_string(has.size()) + " of " + std::to_string(wants.size()));
+    t.tap("#+="); t.paint(); check(!t.at("1").isEmpty(), "from the pictures to the signs");
+    t.tap("ABC"); t.paint(); check(!t.at("q").isEmpty(), "and to the letters");
+    for (const char* no : {"_", "&", "@", "\""}) t.sheet.key(0, no);
+    check(t.text.isEmpty(), "typed on a computer, what the game hasn't got is left out");
+    t.sheet.key(0, QString(QChar(0x2605)));
+    check(t.text == QString(QChar(0x2473)), "... and what it has is its own code");
+
+    // a first letter again once all is erased; no more than it takes
+    t.text.clear();
+    t.open(UiKeySheet::Letters::Name, true, nullptr, 2);
+    t.tap("A");
+    check(!t.sheet.state()["capitals"].toBool(), "small after the first");
+    t.tap("ERASE");
+    check(t.sheet.state()["capitals"].toBool(), "a capital again when it is empty");
+    t.tap("A"); t.tap("b"); t.tap("c");
+    check(t.text == "Ab" && !t.can("c") && !t.can("Space") && t.can("ERASE"), "full: " + t.text.toStdString());
+
+    // an address: the digits first, small letters, never in a video
+    t.text.clear();
+    t.open(UiKeySheet::Letters::Address, true, [](QChar c) { return c.isLetterOrNumber() || c == '.' || c == ':'; });
+    t.paint();
+    check(t.sheet.privateToPlayer() && !t.at("1").isEmpty() && t.can(":") && t.can(".") && !t.can("Space") && !t.can("?"), "an address opens on the digits, and isn't for a video");
+    t.tap("ABC");
+    t.paint();
+    check(!t.at("a").isEmpty(), "its letters are small ones");
+    t.sheet.close();
+    t.open(UiKeySheet::Letters::Words);
+    check(!t.sheet.privateToPlayer(), "words can be in a video");
+
+    // a computer's other keys go on to the game
+    check(!t.sheet.key(Qt::Key_F12, "") && !t.sheet.key(Qt::Key_Left, "") && !t.sheet.key(Qt::Key_Shift, ""), "F12, an arrow, Shift alone: not the sheet's");
+    check(t.sheet.key(Qt::Key_Back, "") && !t.sheet.isOpen(), "a phone's Back closes it");
+
+    // a long text: its end is in the band
+    if (t.art.whole())
+    {
+        t.frames(30);
+        t.text = QString(60, 'W') + "a";
+        t.open(UiKeySheet::Letters::Words, true, nullptr, 0, "Name:");
+        const QImage a = t.paint();
+        t.text = QString(60, 'W') + "b";
+        check(a != t.paint(), "a long text shows its end");
+    }
+}
+
 void sizes()
 {
     g_phone = true;
@@ -271,7 +420,7 @@ void sizes()
         check(!img.pixel(s.width() / 2, 10), what + ": the top stays free");
         {
             const TextAudit listening(texts, targets);
-            t.paint();
+            t.paint(AppPicture::Shot);   // (as ui_audit does)
         }
         int crowded = 0;
         bool inside = true;
@@ -283,6 +432,24 @@ void sizes()
         }
         check(targets.size() == 34 && !crowded && inside, what + ": 34 keys, all inside, none crowded: " + std::to_string(targets.size()));
     }
+    // a phone that keeps some room free below: the sheet still goes all the way out
+    g_below = 60;
+    Typing t;
+    t.open(UiKeySheet::Letters::Words, true, nullptr, 0, "Name:");
+    check(t.paint().pixel(960, 1079), "its colour reaches the foot");
+    t.sheet.close();
+    t.frames(10);
+    int last = 1080;
+    for (int i = 0; i < 6 && t.sheet.visible(); i++, t.frames(1))
+    {
+        const QImage img = t.paint();
+        int rows = 0;
+        while (rows < 1080 && img.pixel(5, 1079 - rows)) rows++;
+        check(rows < last || rows == 0, "it goes down frame by frame");
+        last = rows;
+    }
+    check(last < 20, "to the very end, not a strip that stays: " + std::to_string(last));
+    g_below = 0;
 }
 }
 
@@ -292,12 +459,20 @@ int main(int argc, char** argv)
     QGuiApplication app(argc, argv);
     fingers();
     controller();
+    letGo();
+    gone();
+    fields();
     sizes();
     if (qEnvironmentVariableIsSet("DUO_LOOK_PICTURES") && qEnvironmentVariableIsSet("DUO_ROM"))   // to look at
     {
         Typing t;
         t.open(UiKeySheet::Letters::Name);
-        check(t.paint().save(qEnvironmentVariable("DUO_LOOK_PICTURES") + "/keys.png"), "the picture is saved");
+        const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES");
+        check(t.paint().save(dir + "/keys.png"), "the picture is saved");
+        t.tap("#+=");
+        check(t.paint().save(dir + "/keys-signs.png"), "a name's signs");
+        t.tap(QString::fromUtf16(u"\u2473\u2479"));
+        check(t.paint().save(dir + "/keys-pictures.png"), "a name's pictures");
     }
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
