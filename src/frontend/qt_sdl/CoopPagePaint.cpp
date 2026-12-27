@@ -15,6 +15,7 @@
 
 void CoopPage::paint(QPainter& p, const AppView& v)
 {
+    if (art) { paintGear(p, v); return; }
     const int winW = v.winW, winH = v.winH;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);

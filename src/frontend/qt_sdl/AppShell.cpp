@@ -246,6 +246,7 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
             roundMenu.openX = [this]() { openXMenu(); };
         }
         if (!coopPage.config) coopPage.config = [this](std::string& address, std::string& name) { coopConfig(address, name); };
+        if (!coopPage.placeName) coopPage.placeName = [this](int zone) { return QString::fromStdString(routeDex.placeName(zone)); };
         if (!coopPage.pasteLater)   // (the clipboard is the GUI thread's: read there, never waited for: that could deadlock with a paint)
             coopPage.pasteLater = [this]() {
                 QMetaObject::invokeMethod(qApp, [this]() {
@@ -531,7 +532,11 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
     if (!romDataDir.empty()) MenuGadgets::CoopFeed(coop, romDataDir + "/coop_partners" + (inst ? inst->ironSlotTag() + inst->instanceFileSuffix() : std::string()) + ".txt");
     {
         CoopSession::Status cs = coop.status();
-        if (!cs.peers.empty()) battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
+        if (!cs.peers.empty())
+        {
+            battle.setPartnerName(QString::fromStdString(cs.peers[0].name));
+            coopWait.setPartner(QString::fromStdString(cs.peers[0].name), cs.peers[0].model);
+        }
         // the partner choosing a move (coop protocol 20); nobody listed (left, away, our link down) = none
         battle.setPartnerLearning(cs.peers.empty() ? QString() : QString::fromStdString(cs.peers[0].learning));
         // the partner in a tutorial (coop protocol 21): their picks wait for it
@@ -1137,6 +1142,7 @@ QJsonObject AppShell::controlState(NDS* nds)
     co["toasts"] = toasts;
     o["coop"] = co;
     o["coop_page_open"] = coopPage.isOpen();
+    o["coop_page"] = coopPage.state();   // (CoopPage.h; tools/debug/coop_gear_look.py)
     o["place_banner"] = placeBanner.state();   // the place banners (PlaceBanner.h; tools/debug/banners.py)
     o["key_sheet"] = keys.state();   // (UiKeySheet.h)
     o["key_bindings"] = keyBindings.state();   // (KeyBindingsPage.h; tools/debug/key_bindings.py)

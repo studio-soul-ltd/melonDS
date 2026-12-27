@@ -70,6 +70,8 @@ set(SOURCES_QT_SDL
     UiLook.cpp
     CoopPage.cpp
     CoopPagePaint.cpp
+    CoopGearPage.cpp
+    CoopGearLook.cpp
     MenuScreens.cpp
     MenuPictures.cpp
     PaintRecord.cpp
@@ -771,6 +773,11 @@ if (NOT ANDROID)
                    PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-gadgetslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-gadgetslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and co-op as the C-Gear (tests/CoopGearLookTests.cpp; the same make target)
+    add_executable(duotone-coopgear-tests EXCLUDE_FROM_ALL tests/CoopGearLookTests.cpp CoopGearLook.cpp UiPage.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-coopgear-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-coopgear-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
 endif()
 
 if (WIN32)

@@ -13,6 +13,8 @@
 #include <QRegularExpression>
 #include <QThread>
 
+#include "TouchControls.h"
+
 using namespace melonDS;
 
 static const char* const RoomCodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // coop_protocol::ROOM_CODE_LETTERS
@@ -23,6 +25,10 @@ void CoopPage::open(int at)
     view = std::clamp(at, 0, 3);
     cursor = 0;
     readRelaySet();
+    help = false;
+    readLook();
+    pointed = !TouchControls::PhoneLayout();
+    settle();
 }
 
 void CoopPage::readRelaySet()
@@ -30,6 +36,7 @@ void CoopPage::readRelaySet()
     std::string address, name;
     readConfig(address, name);
     relaySet = !address.empty() && address != UnsetRelay;
+    myName = name;
 }
 
 bool CoopPage::buttons(const AppFrame&, u32&, const AppButtons& b)
@@ -55,8 +62,16 @@ bool CoopPage::buttons(const AppFrame&, u32&, const AppButtons& b)
                 manualAddr = g.address;   // its real port too
                 code = QString::fromStdString(g.room).left(4);
                 cursor = int(itemList().size()) - 2;   // on Join
+                pickGo();
                 break;
             }
+    }
+    readLook();
+    if (art)
+    {
+        gearButtons(pressedNow);
+        host.redraw();
+        return true;
     }
     int n = int(itemList().size());
     if (view == 1 || view == 3)   // the keyboards: 8 keys a row (code) or 3 (address), then Delete / Join or Next / Back
@@ -101,11 +116,35 @@ bool CoopPage::buttons(const AppFrame&, u32&, const AppButtons& b)
 
 bool CoopPage::press(QPoint at)
 {
-    const int x = at.x(), y = at.y();
-    for (size_t i = 0; i < rects.size(); i++)
-        if (rects[i].contains(x, y)) { cursor = int(i); activate(int(i), x < rects[i].center().x() ? -1 : +1); break; }
+    if (art) targets.press(at);
+    const std::vector<CoopItem> items = itemList();
+    for (size_t i = 0; !art && i < rects.size() && i < items.size(); i++)
+        if (rects[i].contains(at)) { tap(itemName(items[i]), at.x() < rects[i].center().x() ? -1 : +1); break; }
     host.redraw();
     return true;   // taps elsewhere do nothing while it's open
+}
+
+// (today's look acts on the press)
+void CoopPage::drag(QPoint at)
+{
+    if (!art) return;
+    targets.drag(at);
+    host.redraw();
+}
+
+void CoopPage::release(QPoint at, bool lost)
+{
+    if (!art) return;
+    const QString name = lost ? QString() : targets.lift(at);
+    targets.lost();
+    if (!name.isEmpty())
+    {
+        pointed = false;
+        told = name;
+        toldAt = QDateTime::currentMSecsSinceEpoch();
+        tap(name);
+    }
+    host.redraw();
 }
 
 bool CoopPage::key(int qtKey, const QString& text)
@@ -310,6 +349,7 @@ void CoopPage::paste(const QString& clip)
     const std::vector<CoopItem> items = itemList();
     for (size_t i = 0; i < items.size(); i++)
         if (items[i].action == CoopAddrNext) cursor = int(i);   // on Next
+    pickGo();
 }
 
 void CoopPage::activate(int index, int dir)
@@ -380,7 +420,9 @@ void CoopPage::activate(int index, int dir)
 
 QJsonObject CoopPage::state() const
 {
-    return QJsonObject{{"open", openNow}, {"view", view}, {"cursor", cursor}, {"code", code}, {"address", addr}};
+    QJsonObject o{{"open", openNow}, {"view", view}, {"cursor", cursor}, {"code", code}, {"address", addr}};
+    if (art) o["look"] = gearState();
+    return o;
 }
 
 QString CoopPage::act(const QJsonObject& args)
