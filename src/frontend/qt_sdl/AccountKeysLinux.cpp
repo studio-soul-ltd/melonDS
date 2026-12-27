@@ -48,15 +48,16 @@ public:
     {
         if (!there) return false;
         forget();
-        return store(&TheSchema(), nullptr, name.constData(), session.constData(), nullptr, nullptr, "entry", name.constData(), nullptr) && read() == session;
+        return store(&TheSchema(), nullptr, name.constData(), session.constData(), nullptr, nullptr, "entry", name.constData(), nullptr) && read().session == session;
     }
 
-    QByteArray read() override
+    // (libsecret doesn't say whether there is one it can't give out: that is "none" here)
+    Stored read() override
     {
         char* found = there ? lookup(&TheSchema(), nullptr, nullptr, "entry", name.constData(), nullptr) : nullptr;
         const QByteArray session(found);
         if (found) release(found);
-        return session;
+        return {session};
     }
 
     void forget() override

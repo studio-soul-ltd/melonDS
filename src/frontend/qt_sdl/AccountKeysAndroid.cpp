@@ -21,10 +21,11 @@ public:
                                                       QJniObject::fromString(name).object<jstring>(), QJniObject::fromString(QString::fromLatin1(session)).object<jstring>());
     }
 
-    QByteArray read() override
+    Stored read() override
     {
-        return QJniObject::callStaticObjectMethod(JavaKeys, "read", "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;", context().object(),
-                                                  QJniObject::fromString(name).object<jstring>()).toString().toLatin1();
+        const QJniObject session = QJniObject::callStaticObjectMethod(JavaKeys, "read", "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;", context().object(),
+                                                                        QJniObject::fromString(name).object<jstring>());
+        return {session.toString().toLatin1(), !session.isValid()};
     }
 
     void forget() override

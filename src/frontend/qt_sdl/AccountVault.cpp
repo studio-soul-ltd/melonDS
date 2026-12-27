@@ -87,9 +87,9 @@ void AccountVault::save(const QByteArray& session, QObject* to, std::function<vo
     work->add([session, answer = OnThreadOf<bool>(to, std::move(done))](AccountKeys& k) { answer(k.save(session)); });
 }
 
-void AccountVault::read(QObject* to, std::function<void(QByteArray)> done)
+void AccountVault::read(QObject* to, std::function<void(AccountKeys::Stored)> done)
 {
-    work->add([answer = OnThreadOf<QByteArray>(to, std::move(done))](AccountKeys& k) { answer(k.read()); });
+    work->add([answer = OnThreadOf<AccountKeys::Stored>(to, std::move(done))](AccountKeys& k) { answer(k.read()); });
 }
 
 void AccountVault::forget()

@@ -58,6 +58,8 @@ public:
         Phase phase = Phase::NotConnected;
         QString code;                          // Waiting: the four letters the browser's page shows too
         Ended ended = Ended::No;               // NotConnected: why, until the next visit()
+        bool connectAgain = false;             // NotConnected: a connection is stored but can't be read (a Mac after an
+                                               // update). Nothing was disconnected: "please connect again"
         QString name;                          // Connected: the player's name at Discord
         std::array<bool, Switches> on{};       // Connected
         bool changing = false;                 // Connected: a switch is on its way; no other may be touched
@@ -112,6 +114,7 @@ private:
 
     QByteArray session;        // empty: none, or not read from the store yet
     bool kept = true;
+    bool unreadable = false;   // the store has a session it doesn't give out
     Doing doing = Doing::Visiting;
     QByteArray secret;         // the sign-in under way
     QUrl signinPage;

@@ -54,6 +54,7 @@ void Account::here(std::function<void()> action) { QMetaObject::invokeMethod(thi
 
 void Account::show(View next)
 {
+    next.connectAgain = unreadable && next.phase == Phase::NotConnected;
     {
         std::lock_guard<std::mutex> lock(mutex);
         now = std::move(next);
@@ -79,6 +80,7 @@ void Account::failed()
 void Account::forget(Ended why)
 {
     session.clear();
+    unreadable = false;
     vault.forget();
     marks->setQuestionsDone(false);
     marks->setThanksGiven(false);
@@ -106,9 +108,10 @@ void Account::visit()
         if (p == Phase::Busy || p == Phase::Waiting || now.changing) return;
         busy(Doing::Visiting);
         if (!session.isEmpty()) { askMe(); return; }
-        vault.read(this, [this](const QByteArray& stored) {
-            if (!Token(QString::fromLatin1(stored))) { show(View()); return; }
-            session = stored;
+        vault.read(this, [this](const AccountKeys::Stored& stored) {
+            unreadable = stored.unreadable;
+            if (!Token(QString::fromLatin1(stored.session))) { show(View()); return; }
+            session = stored.session;
             kept = true;
             askMe();
         });
@@ -196,7 +199,7 @@ void Account::polled(const AccountService::Answer& a)
     // (given once: if the app ends before the store has it, the player connects again)
     session = token.toLatin1();
     kept = true;
-    marks->setQuestionsDone(false);
+    unreadable = false;
     vault.save(session, this, [this, saved = session](bool ok) {
         if (session != saved) return;   // (disconnected again already)
         kept = ok;

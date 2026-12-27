@@ -2,7 +2,7 @@
 // to another phone takes along, encrypted with a key that the Android Keystore makes and never gives out.
 //
 // The key belongs to this installation. When it is gone (the app installed again, the lock screen's reset on some
-// phones) the file can't be read any more: that is "none", and the player connects again. Nothing here ever throws or
+// phones) the file can't be read any more, and the player connects again. Nothing here ever throws or
 // logs what it holds.
 package com.duotone.melonds;
 
@@ -64,19 +64,21 @@ public final class DuotoneKeys
         catch (Exception e) { forget(ctx, entry); return false; }
     }
 
+    // "": there is none; null: there is one, but it can't be read
     static String read(Context ctx, String entry)
     {
         try
         {
             final File f = file(ctx, entry);
-            final SecretKey key = f.exists() ? key(entry, false) : null;
-            if (key == null) return "";
+            if (!f.exists()) return "";
+            final SecretKey key = key(entry, false);
+            if (key == null) return null;
             final byte[] all = Files.readAllBytes(f.toPath());
             final Cipher cipher = Cipher.getInstance(Way);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TagBits, all, 0, IvBytes));
             return new String(cipher.doFinal(all, IvBytes, all.length - IvBytes), StandardCharsets.UTF_8);
         }
-        catch (Exception e) { return ""; }
+        catch (Exception e) { return null; }
     }
 
     static void forget(Context ctx, String entry)

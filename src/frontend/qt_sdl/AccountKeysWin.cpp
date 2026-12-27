@@ -25,16 +25,20 @@ public:
         c.CredentialBlob = reinterpret_cast<LPBYTE>(bytes.data());
         c.CredentialBlobSize = DWORD(bytes.size());
         c.Persist = CRED_PERSIST_LOCAL_MACHINE;   // (this user on this machine: not carried to others)
-        return CredWriteW(&c, 0) && read() == session;
+        return CredWriteW(&c, 0) && read().session == session;
     }
 
-    QByteArray read() override
+    Stored read() override
     {
         PCREDENTIALW c = nullptr;
-        if (!CredReadW(name.c_str(), CRED_TYPE_GENERIC, 0, &c)) return {};
+        if (!CredReadW(name.c_str(), CRED_TYPE_GENERIC, 0, &c))
+        {
+            const DWORD why = GetLastError();
+            return {{}, why != ERROR_NOT_FOUND && why != ERROR_NO_SUCH_LOGON_SESSION};   // (the second: no store at all)
+        }
         const QByteArray session(reinterpret_cast<const char*>(c->CredentialBlob), qsizetype(c->CredentialBlobSize));
         CredFree(c);
-        return session;
+        return {session};
     }
 
     void forget() override { CredDeleteW(name.c_str(), CRED_TYPE_GENERIC, 0); }

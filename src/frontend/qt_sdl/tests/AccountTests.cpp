@@ -81,7 +81,7 @@ struct Shelf   // what the pretend store holds, for the test to look at (another
 {
     std::mutex mutex;
     QByteArray session;
-    bool refuses = false;
+    std::atomic<bool> refuses{false}, unreadable{false};
     int slowMs = 0;
     std::atomic<int> saves{0}, forgets{0};   // how many are through
     QByteArray get() { std::lock_guard<std::mutex> lock(mutex); return session; }
@@ -92,8 +92,8 @@ class TestKeys : public AccountKeys
 {
 public:
     explicit TestKeys(std::shared_ptr<Shelf> shelf) : shelf(std::move(shelf)) {}
-    bool save(const QByteArray& s) override { wait(); if (shelf->refuses) return false; shelf->set(s); shelf->saves++; return true; }
-    QByteArray read() override { wait(); return shelf->get(); }
+    bool save(const QByteArray& s) override { wait(); if (shelf->refuses) return false; shelf->set(s); shelf->unreadable = false; shelf->saves++; return true; }
+    Stored read() override { wait(); return shelf->unreadable ? Stored{{}, true} : Stored{shelf->get()}; }
     void forget() override { wait(); shelf->set({}); shelf->forgets++; }
 
 private:
@@ -475,6 +475,34 @@ void stores()
         check(g->shelf->get() == TokenA.toLatin1(), "the app ends right after: the session is saved first");
     }
     {
+        // A Mac after an update: the entry is there, and the new version can't read it
+        Broken b;
+        auto g = connectedTo(b);
+        g->shelf->unreadable = true;
+        g->start();
+        const auto asksAgain = [&] {
+            const Account::View v = g->view();
+            return v.phase == Phase::NotConnected && v.connectAgain && v.ended == Account::Ended::No;
+        };
+        (*g)->visit();
+        check(until(asksAgain) && keepsAll(*g), "a session that can't be read: \"connect again\", the entry and both marks stay");
+        b.says["POST /v1/signin"] = {Signin(b)};
+        b.says["POST /v1/signin/poll"] = {Waits};
+        (*g)->connectAccount();
+        check(g->comesTo(Phase::Waiting), "(waiting)");
+        (*g)->cancel();
+        check(asksAgain() && keepsAll(*g), "... after a Cancel too");
+        b.says["POST /v1/signin/poll"] = {Session()};
+        (*g)->connectAccount();
+        check(g->comesTo(Phase::Connected) && until([&] { return g->shelf->saves == 1; }) && g->marks->questions && g->marks->thanks, "... connected again: no question and no thank-you comes twice");
+        g->start();
+        (*g)->visit();
+        check(g->comesTo(Phase::Connected), "... and the next start is connected");
+        b.says["DELETE /v1/me"] = {{204, {}}};
+        (*g)->disconnectAccount();
+        check(g->comesTo(Phase::NotConnected) && !g->view().connectAgain && g->isGone(), "... a Disconnect after it: gone as ever");
+    }
+    {
         Broken b;
         Game g(b.url());
         g.shelf->slowMs = 200;
@@ -494,12 +522,13 @@ void realKeys()
 {
     const QString entry = QString("Duotone account test %1").arg(QCoreApplication::applicationPid());
     const auto keys = AccountKeys::System(entry);
-    check(keys->read().isEmpty(), "this system's store: nothing under a new name");
+    const auto nothing = [&] { const AccountKeys::Stored s = keys->read(); return s.session.isEmpty() && !s.unreadable; };
+    check(nothing(), "this system's store: nothing under a new name");
     check(keys->save(TokenA.toLatin1()), "... it takes the session");
-    check(AccountKeys::System(entry)->read() == TokenA.toLatin1(), "... and gives it back");
-    check(keys->save(TokenB.toLatin1()) && keys->read() == TokenB.toLatin1(), "... another in its place");
+    check(AccountKeys::System(entry)->read().session == TokenA.toLatin1(), "... and gives it back");
+    check(keys->save(TokenB.toLatin1()) && keys->read().session == TokenB.toLatin1(), "... another in its place");
     keys->forget();
-    check(keys->read().isEmpty(), "... and forgets it");
+    check(nothing(), "... and forgets it");
 }
 
 // ---- the service's own code ------------------------------------------------------------------------

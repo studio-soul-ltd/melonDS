@@ -3,9 +3,11 @@
 
     To the keychain, an app signed ad hoc is another program after each update. It then (macOS 26, tried with two builds):
       - refuses to give out the entry the older version made (errSecAuthFailed), and would ask the player for their
-        password first: switched off here, so it is "none" at once;
+        password first: switched off here, so it is `unreadable` at once;
       - lets the newer version change the entry, says it went well, and still doesn't give it out afterwards. So an entry
-        is never changed: the old one is deleted, which is allowed, and a new one made.
+        is never changed: the old one is deleted and a new one made;
+      - doesn't delete the entry with SecItemDelete when the app lies somewhere else than before (errSecInvalidOwnerEdit).
+        SecKeychainItemDelete does.
 */
 #include "AccountKeys.h"
 
@@ -50,10 +52,11 @@ public:
         return SecItemAdd(item.ref, nullptr) == errSecSuccess && get() == session;
     }
 
-    QByteArray read() override
+    Stored read() override
     {
         const NoQuestions quiet;
-        return get();
+        const QByteArray session = get();
+        return {session, session.isEmpty() && isThere()};
     }
 
     void forget() override
@@ -82,10 +85,21 @@ private:
         return status == errSecSuccess && found ? QByteArray::fromCFData(static_cast<CFDataRef>(found)) : QByteArray();
     }
 
+    // (without its data: the keychain tells every program that much)
+    bool isThere() const
+    {
+        const Held<CFMutableDictionaryRef> item(entry());
+        return SecItemCopyMatching(item.ref, nullptr) == errSecSuccess;
+    }
+
     void remove() const
     {
         const Held<CFMutableDictionaryRef> item(entry());
-        SecItemDelete(item.ref);
+        CFDictionarySetValue(item.ref, kSecReturnRef, kCFBooleanTrue);
+        CFTypeRef found = nullptr;
+        if (SecItemCopyMatching(item.ref, &found) != errSecSuccess) return;
+        const Held<CFTypeRef> old(found);
+        SecKeychainItemDelete(reinterpret_cast<SecKeychainItemRef>(const_cast<void*>(old.ref)));
     }
 
     Held<CFStringRef> name;
