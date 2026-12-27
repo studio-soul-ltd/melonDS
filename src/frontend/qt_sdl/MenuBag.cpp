@@ -70,7 +70,6 @@ using GameBag::FreeBits;
 using GameBag::PocketOffset;
 using GameBag::PocketSlots;
 const int VanillaItems = 639;
-const u32 TMTable = 0x2090C84;        // ARM9: u16 move per TM01-92, HM01-06, TM93-95
 const u32 ShortcutTable = 0x20929F8;  // ARM9: 13 x u16, low 10 bits = an item that can be registered
 const int ItemBicycle = 450;
 
@@ -143,7 +142,7 @@ bool MenuBag::read(const MenuReader& r)
     if (GameBag::Items().empty()) return false;   // (not our ROM's layout: the game's Bag)
     if (tmMoves.empty())
     {
-        for (int i = 0; i < 101; i++) tmMoves.push_back(r.rd16(TMTable + 2 * i));
+        for (int i = 0; i < GameBag::TmCount; i++) tmMoves.push_back(r.rd16(GameBag::TmTable + 2 * i));
         for (int i = 0; i < 13; i++) registrable.push_back(r.rd16(ShortcutTable + 2 * i) & 0x3FF);
     }
     Data d;
@@ -1084,20 +1083,10 @@ QString MenuBag::stripText(const Slot* s) const
     return QString("%1 ×%2").arg(db.name(s->item)).arg(s->count);
 }
 
-int MenuBag::tmIndex(int item) const
-{
-    // the game's own numbering (ARM9 0x2026B40): TM01-92 = items 328-419, TM93-95 = 618-620,
-    // HM01-06 = 420-425; the move table has the HMs before TM93
-    if (item >= 328 && item <= 419) return item - 328;
-    if (item >= 420 && item <= 425) return 92 + item - 420;
-    if (item >= 618 && item <= 620) return 98 + item - 618;
-    return -1;
-}
-
 // a TM's move (false when it isn't a TM or the tables don't know the move)
 bool MenuBag::tmMove(int item, GameData::MoveInfo& out) const
 {
-    const int i = tmIndex(item);
+    const int i = GameBag::TmIndex(item);
     return i >= 0 && i < int(tmMoves.size()) && GameData::Move(tmMoves[i], out);
 }
 

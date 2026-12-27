@@ -185,7 +185,6 @@ private:
 
     // ---- drawing helpers -----------------------------------------------------------------------
     QString stripText(const Slot* s) const;
-    int tmIndex(int item) const;
     bool tmMove(int item, GameData::MoveInfo& out) const;
     QStringList learners(int item) const;
     void paintMaterialIcon(QPainter& p, const Theme& t, const QRectF& box);

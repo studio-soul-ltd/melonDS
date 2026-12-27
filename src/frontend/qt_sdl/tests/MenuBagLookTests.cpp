@@ -287,14 +287,14 @@ void facts()
     differ(with(v, howMany()), {{"how many are asked for", [](BagView& now) { now.ask.count = "×3"; }, true}, {"what is under it", [](BagView& now) { now.ask.under = "₽500"; }, true}}, "");
     differ(with(v, actions()), {{"the answer picked", [](BagView& now) { now.ask.picked = 2; }, true}, {"what is asked", [](BagView& now) { now.ask.words = "Which?"; }, true}}, "");
     const std::vector<Fact> toggles = {{"a filter that is on", [](BagView& now) { now.filters.row[1].on = true; }}, {"its words", [](BagView& now) { now.filters.row[1].words = "OTHER"; }, true},
-                                       {"its picture", [](BagView& now) { now.filters.row[1].icon = item(3); }}, {"the cursor on it", [](BagView& now) { now.filters.at = 1; }}, {"no filters", [](BagView& now) { now.filters = {}; }}};
+                                       {"its picture", [](BagView& now) { now.filters.row[1].icon = item(3); }}, {"the cursor on it", [](BagView& now) { now.filters.at = 1; }, true}, {"no filters", [](BagView& now) { now.filters = {}; }}};
     differ(v, toggles, "on the page: ");
     differ(with(v, actions()), toggles, "behind a question: ");
     const std::vector<Fact> chosen = {{"one type", [](BagView& now) { now.filters.row[3].types = {5}; now.filters.row[3].words.clear(); now.filters.row[3].on = true; }}, {"four types", [](BagView& now) { now.filters.row[3].words = "4 TYPES"; now.filters.row[3].on = true; }}};
     differ(tms(), chosen, "");
     differ(filtered(tms(), ToTypes), chosen, "over the types: ");
-    differ(filtered(tms(), ToTypes), {{"a type that is on", [](BagView& now) { now.filters.types[7].on = true; }}, {"the cursor on another", [](BagView& now) { now.filters.typeAt = 9; }}, {"on none", [](BagView& now) { now.filters.typeAt = -1; }},
-                                      {"on ALL TYPES", [](BagView& now) { now.ask.picked = 0; }}}, "the types: ");
+    differ(filtered(tms(), ToTypes), {{"a type that is on", [](BagView& now) { now.filters.types[7].on = true; }, true}, {"the cursor on another", [](BagView& now) { now.filters.typeAt = 9; }, true}, {"on none", [](BagView& now) { now.filters.typeAt = -1; }, true},
+                                      {"on ALL TYPES", [](BagView& now) { now.ask.picked = 0; }, true}}, "the types: ");
     check(!changed(paint(v).picture, paint(v, {1920, 1080}, true).picture).isNull(), "Rosa's is red");
 }
 

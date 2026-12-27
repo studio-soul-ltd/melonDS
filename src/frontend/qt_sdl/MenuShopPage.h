@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "GameData.h"
+#include "MenuFilters.h"
 #include "MenuScroll.h"
 #include "MenuShopLook.h"
 #include "PanelStyle.h"
@@ -97,7 +98,7 @@ private:
     enum Cat { CatBalls, CatMedicine, CatBattle, CatTraining, CatOther, CatEvolution, CatCount };
     Cat categoryOf(int item) const;
     std::vector<Tab> tabList() const;
-    std::vector<Card> cardsNow() const;
+    std::vector<Card> cardsNow(bool whole = false) const;   // whole: what a filter hides too
     int maxQty(const std::vector<Card>& cards) const;
     void setQty(int v, int max) { qty = std::clamp(v, 1, std::max(1, max)); }
 
@@ -106,8 +107,8 @@ private:
 
     // ---- what is tapped, by name: the one thing the two looks tell the rest of the page ----------------
     // "shop.menu.buy", ".sell", ".bye"; "shop.kind.<key>", "shop.pocket.<key>", "shop.item.<id>", "shop.action",
-    // "shop.prev", "shop.next", "shop.close", "shop.back"; "shop.ask.plus", ".minus", ".ok", ".back"; or Beside:
-    // nothing of the page's (of the question's, while there is one)
+    // "shop.prev", "shop.next", "shop.close", "shop.back"; "shop.ask.plus", ".minus", ".ok", ".back", ".yes", ".no";
+    // the filters' (Names); or Beside: nothing of the page's (of the question's, while there is one)
     static inline const QString Beside = "beside";
     std::vector<std::pair<QString, QRectF>> todaysTargets() const;
     QString tappedToday(QPointF from, QPointF to) const;
@@ -116,6 +117,17 @@ private:
     QRectF placeOf(const QString& name) const;   // where the look that is on last drew it
     static QString targetOf(const Card& cd) { return QString("shop.item.%1").arg(cd.item); }
     QString targetOf(const Tab& t) const { return (selling ? "shop.pocket." : "shop.kind.") + t.key; }
+
+    // ---- the filters (MenuFilters.h; the new look's: they are its tabs while buying) -------------
+    static inline const FilterNames Names = {"shop.kind.", "shop.ask."};
+    MenuFilters& filtersNow() { return selling ? pocketFilters[openPocket()] : counterFilters; }
+    const MenuFilters& filtersNow() const { return const_cast<MenuShop*>(this)->filtersNow(); }
+    bool asksTypes() const { return look && filtersNow().asksTypes(); }
+    int openPocket() const { return std::clamp(tab, 0, SellPocketCount - 1); }
+    bool shows(int item) const;
+    void offerFilters();
+    void filterAgain(int item);          // the list as they leave it; the picked item stays picked while it is there
+    int picked(const std::vector<Card>& cards) const { return focus >= 0 && focus < int(cards.size()) ? cards[focus].item : 0; }
 
     // ---- the new look (MenuShopLook.h) ----------------------------------------------------------
     void paintLook(QPainter& p, const Canvas& c, MenuHost& host, bool keep);
@@ -131,6 +143,8 @@ private:
     void leave(MenuHost& host);
     void openSheet(MenuHost& host, const std::vector<Card>& cards);
     void closeSheet(MenuHost& host);
+    void agree(MenuHost& host, const std::vector<Card>& cards);   // the number is right: the new look asks once more
+    bool asksSure() const { return look && sheet && sure; }
     void confirm(MenuHost& host, const std::vector<Card>& cards);
     void sendDeal(MenuHost& host, const Card& cd, int n);
     void dealDone();
@@ -151,6 +165,9 @@ private:
     int menuFocus = 0, tab = 0, focus = 0, gridCols = 6;
     MenuScroll sc;   // the grid's scroll (rows)
     bool sheet = false, padShown = false, flashBad = false;
+    bool sure = false, yes = true;   // over the sheet, the new look's: YES or NO, and which is picked
+    MenuFilters counterFilters, pocketFilters[SellPocketCount];
+    std::vector<int> tmMoves;        // the game's table (GameBag::TmTable)
     int qty = 1, sheetFocus = 1, refusals = 0;
     QString clerk, flash;
     Hits hits;

@@ -1,8 +1,8 @@
 /*
     Duotone: the Shop in the new look (MenuShopLook.h, MenuBagShapes.h; Duotone docs/UI_LOOK_BUILD.md): its two
     pages alone, without a game behind them:
-      - every answer, kind, pocket, row, arrow and button has its place to tap, inside the window at every size,
-        none too near another for a finger; while a number is asked for only the answers have;
+      - every answer, filter, pocket, row, arrow and button has its place to tap, inside the window at every size,
+        none too near another for a finger; while something is asked only the answers have (and the filters over a TM's types);
       - buying, nothing is painted where the map shows; it is dimmed with the rest while a number is asked for;
       - everything the page says is on it, and in a piece's key: whatever changes alone changes the picture;
       - a move draws two rows, a list on its way stays between its ends;
@@ -23,6 +23,7 @@
 #include <QJsonObject>
 
 #include "BagShapesTests.h"
+#include "FiltersTests.h"
 #include "MenuPictures.h"
 #include "MenuShopLook.h"
 
@@ -30,6 +31,8 @@ namespace
 {
 using Side = ShopView::Side;
 constexpr QRgb Map = 0xFF4A8A4A;
+constexpr int Rows = FilterLook::RowsOf(true);
+const FilterNames Names = {"shop.kind.", "shop.ask."};
 
 struct Thing { const char* name; int price, have, icon; };
 
@@ -37,11 +40,10 @@ QString yen(int n) { return "₽" + QLocale(QLocale::English).toString(n); }
 
 void list(ShopView& v, const std::vector<Thing>& things, int picked, int money = 10444)
 {
-    const int rows = ShopLook::RowsOf(v.side);
     v.money = yen(money);
     v.all = (int(things.size()) + 1) / 2;
-    v.top = std::max(0, picked / 2 - rows + 1);
-    for (int i = v.top * 2; i < int(things.size()) && i < (v.top + rows) * 2; i++)
+    v.top = std::max(0, picked / 2 - Rows + 1);
+    for (int i = v.top * 2; i < int(things.size()) && i < (v.top + Rows) * 2; i++)
     {
         const Thing& t = things[i];
         BagRow row;
@@ -66,8 +68,9 @@ ShopView mart(int picked = 0, int money = 10444, bool five = false)
     v.title = "Poké Mart";
     v.right = "Nate";
     v.place = "Aspertia City";
-    v.kinds = {{"shop.kind.balls", "POKÉ BALLS", item(4)}, {"shop.kind.medicine", "MEDICINE", item(17)}, {"shop.kind.training", "TRAINING", item(45)}, {"shop.kind.other", "OTHER", item(78)}};
-    if (five) v.kinds.insert(v.kinds.begin() + 2, {"shop.kind.battle", "BATTLE", item(57)});
+    std::vector<ItemFilter> kinds = {{"balls", "POKÉ BALLS", 4}, {"medicine", "MEDICINE", 17}, {"training", "TRAINING", 45}, {"other", "OTHER", 78}};
+    if (five) kinds.insert(kinds.begin() + 2, {"battle", "BATTLE", 57});
+    v.filters = pressed(kinds, {}).view(Names, false);
     list(v, {{"Poké Ball", 200, 10, 4}, {"Great Ball", 600, 0, 3}, {"Potion", 300, 4, 17}, {"Super Potion", 700, 0, 26}, {"Hyper Potion", 1200, 0, 25}, {"Revive", 1500, 3, 28}, {"Antidote", 100, 0, 18},
              {"Parlyz Heal", 200, 0, 22}, {"Awakening", 250, 0, 21}, {"Burn Heal", 250, 0, 19}, {"Ice Heal", 250, 0, 20}, {"Escape Rope", 550, 2, 78}, {"Repel", 350, 5, 79}, {"Super Repel", 500, 0, 76}}, picked, money);
     v.words = "A device for catching wild Pokémon. It is thrown like a ball at the target. It is designed as a capsule system.";
@@ -82,7 +85,7 @@ ShopView dealer(bool evolution = false)
     v.title = "Daily dealer";
     v.right = "New stock at midnight";
     v.place = "Saturday's stock";
-    v.kinds = {{"shop.kind.battle", "BATTLE ITEMS", item(287), !evolution}, {"shop.kind.evolution", "EVOLUTION", item(82), evolution}};
+    v.filters = pressed({{"battle", "BATTLE ITEMS", 287}, {"evolution", "EVOLUTION", 82}}, evolution ? std::vector<const char*>{"x", "right", "a", "x"} : std::vector<const char*>{"x", "a", "x"}).view(Names, false);
     if (evolution) list(v, {{"Fire Stone", 2100, 1, 82}, {"Thunderstone", 2100, 0, 83}}, 0);
     else list(v, {{"Big Root", 200, 0, 296}, {"Eviolite", 200, 0, 538}, {"Eject Button", 200, 0, 547}, {"Choice Scarf", 200, 0, 287}, {"Flame Orb", 100, 0, 273}, {"Black Sludge", 200, 0, 281}, {"Smooth Rock", 200, 0, 283}, {"BrightPowder", 10, 0, 213}}, 0);
     for (size_t i = 0; i < v.rows.size(); i++)
@@ -103,6 +106,7 @@ ShopView sell(int picked = 0)
     v.title = "Sell";
     v.right = "Nate";
     v.pocketName = "ITEMS";
+    v.filters = pressed(MenuFilters::Of(BagPocket::Items), {}).view(Names, false);
     v.pockets = {{"shop.pocket.items", BagPocket::Items}, {"shop.pocket.medicine", BagPocket::Medicine}, {"shop.pocket.tms", BagPocket::Tms}, {"shop.pocket.berries", BagPocket::Berries}};
     list(v, {{"Poké Ball", 100, 10, 4}, {"Repel", 175, 5, 79}, {"Great Ball", 300, 7, 3}, {"Escape Rope", 275, 2, 78}, {"Leftovers", 100, 1, 234}, {"Super Repel", 250, 3, 76}, {"Fire Stone", 1050, 1, 82}, {"Thunderstone", 1050, 1, 83},
              {"X Attack", 250, 4, 57}, {"Lucarionite", 0, 1, 682}, {"Nugget", 5000, 2, 92}, {"Pearl", 700, 5, 88}}, picked);
@@ -124,6 +128,45 @@ ShopView howMany(ShopView v, int each, int n, bool bonus = false)
     return v;
 }
 
+// The number is right: is that OK?
+ShopView sure(ShopView v, int picked = 0)
+{
+    const bool sells = v.side == Side::Pockets;
+    v.ask = {};
+    v.ask.kind = BagAsk::Kind::YesNo;
+    v.ask.name = "shop.ask";
+    v.ask.words = sells ? "I can pay ₽300.\nWould that be OK?" : v.name + ", and you want 11.\nThat will be ₽2,200. OK?";
+    v.ask.answers = {{"shop.ask.yes", "YES"}, {"shop.ask.no", "NO"}};
+    v.ask.picked = picked;
+    v.sums.most.clear();
+    return v;
+}
+
+// Medicine alone, the cursor still on it
+ShopView medicine()
+{
+    ShopView v = mart();
+    v.rows.clear();
+    list(v, {{"Potion", 300, 4, 17}, {"Super Potion", 700, 0, 26}, {"Hyper Potion", 1200, 0, 25}, {"Revive", 1500, 3, 28}, {"Antidote", 100, 0, 18}, {"Parlyz Heal", 200, 0, 22}, {"Awakening", 250, 0, 21}, {"Burn Heal", 250, 0, 19}, {"Ice Heal", 250, 0, 20}}, 2);
+    v.words = "A spray-type medicine for wounds. It restores the HP of one Pokémon by 200 points.";
+    v.said = "What would you like?";
+    v.filters = pressed({{"balls", "POKÉ BALLS", 4}, {"medicine", "MEDICINE", 17}, {"training", "TRAINING", 45}, {"other", "OTHER", 78}}, {"x", "right", "a"}).view(Names, false);
+    v.picked = -1;
+    return v;
+}
+
+// Selling TMs, and which types are to be shown
+ShopView types(bool phone = false)
+{
+    ShopView v = sell();
+    const MenuFilters f = pressed(MenuFilters::Of(BagPocket::Tms), {"x", "right", "right", "right", "a", "down", "a"});
+    v.pocket = BagPocket::Tms;
+    v.pocketName = "TMs & HMs";
+    v.filters = f.view(Names, phone);
+    v.ask = f.ask(Names);
+    return v;
+}
+
 ClerkView clerk(int picked = 0) { return {picked ? "Is there anything else I may do\nfor you?" : "Welcome!\nMay I help you?", "₽10,444", picked}; }
 
 struct Drawn { QImage picture; UiTargets targets; };
@@ -141,7 +184,12 @@ template <typename Paint> Drawn paintInto(QSize size, bool rosa, const Paint& dr
 Drawn paint(const ShopView& v, QSize size = {1920, 1080}, bool rosa = false)
 {
     using namespace UiButton;
-    const UiPrompts tips = v.ask ? prompts({{{Up, Down}, "BY 1"}, {{Left, Right}, "BY 10"}, {{A}, "BUY"}, {{B}, "BACK"}}) : prompts({{{A}, "BUY"}, {{L, R}, "KIND"}, {{B}, "LEAVE"}});
+    using Tips = std::vector<UiPrompt>;
+    const bool sells = v.side == Side::Pockets, number = v.ask.kind == BagAsk::Kind::Count;
+    const UiPrompts tips = prompts(number ? Tips{{{Up, Down}, "BY 1"}, {{Left, Right}, "BY 10"}, {{Select}, sells ? "ALL" : "MOST"}, {{A}, "OK"}, {{B}, "BACK"}}
+                                   : v.ask ? Tips{{{A}, "CHOOSE"}, {{B}, "BACK"}}
+                                   : v.filters.at >= 0 ? Tips{{{A}, "ON / OFF"}, {{X}, "BACK TO THE LIST"}, {{B}, "LEAVE"}}
+                                   : sells ? Tips{{{A}, "SELL"}, {{L, R}, "POCKET"}, {{X}, "FILTER"}, {{B}, "BACK"}} : Tips{{{A}, "BUY"}, {{X}, "FILTER"}, {{B}, "LEAVE"}});
     return paintInto(size, rosa, [&](QPainter& p, UiPage& page) { ShopLook::Paint(p, page, art(), rosa, v, tips); });
 }
 
@@ -154,16 +202,17 @@ Drawn paint(const ClerkView& v, QSize size = {1920, 1080}, bool rosa = false)
 void taps()
 {
     const QSize sizes[] = {QSize(1920, 1080), QSize(1280, 720), QSize(1024, 768), QSize(2560, 1080), QSize(869, 400)};
-    auto there = [](const UiTargets& at, const QStringList& names, QSize size, const std::string& where) {
+    auto there = [](const UiTargets& at, const QStringList& names, QSize size, const std::string& where, bool apart = true) {
         for (const QString& name : names)
         {
             const QRectF r = at.rect(name);
             check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
         }
-        check(at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
+        check(!apart || at.crowded().isEmpty(), where + "too near another: " + at.crowded().join(' ').toStdString());
         check(at.at(QPointF(2, size.height() / 2)).isEmpty(), where + "beside it is nothing of it");
     };
-    const std::map<std::string, ShopView> pages = {{"mart", mart()}, {"five kinds", mart(0, 10444, true)}, {"dealer", dealer()}, {"sell", sell()}, {"how many", howMany(mart(), 200, 11, true)}, {"how many to sell", howMany(sell(), 100, 3)}};
+    const std::map<std::string, ShopView> pages = {{"mart", mart()}, {"five kinds", mart(0, 10444, true)}, {"dealer", dealer()}, {"sell", sell()}, {"how many", howMany(mart(), 200, 11, true)}, {"how many to sell", howMany(sell(), 100, 3)},
+                                                   {"is that OK", sure(howMany(mart(), 200, 11, true))}, {"is that OK, selling", sure(howMany(sell(), 100, 3))}, {"types", types()}, {"types, on a phone", types(true)}};
     for (const QSize size : sizes)
     {
         const std::string in = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", ";
@@ -172,16 +221,23 @@ void taps()
         {
             const UiTargets at = paint(v, size).targets;
             QStringList names;
-            if (v.ask) names << "shop.ask.plus" << "shop.ask.minus" << "shop.ask.ok";
+            const bool asksTypes = !v.filters.types.empty(), phone = size.height() == 400;
+            if (asksTypes && v.filters.phone != phone) continue;
+            if (v.ask.kind == BagAsk::Kind::Count) names << "shop.ask.plus" << "shop.ask.minus" << "shop.ask.ok";
+            else if (v.ask)
+            {
+                for (const BagAsk::Answer& a : v.ask.answers) names << a.target;
+                if (asksTypes) names << targetsOf(v.filters);
+            }
             else
             {
                 names << "shop.close" << "shop.back";
-                for (const ShopView::Kind& k : v.kinds) names << k.target;
+                names << targetsOf(v.filters);
                 for (const auto& [target, pocket] : v.pockets) names << target;
                 if (v.side == Side::Pockets) names << "shop.prev" << "shop.next";
                 for (const BagRow& row : v.rows) names << row.target;
             }
-            there(at, names, size, in + what + ": ");
+            there(at, names, size, in + what + ": ", !asksTypes || phone);   // (a mouse has the types as close as they are drawn)
             check(bool(v.ask) == at.rect("shop.window").isEmpty() && bool(v.ask) == at.rect(v.rows[0].target).isEmpty(), in + what + ": the page's own only while nothing is asked");
         }
     }
@@ -217,7 +273,9 @@ void kept()
     within("the clerk", [] { paint(clerk()); });
     within("the shop", [] { paint(mart()); });
     within("how many", [] { paint(howMany(mart(), 200, 11, true)); });
+    within("is that OK", [] { paint(sure(howMany(mart(), 200, 11, true))); });
     within("selling", [] { paint(sell()); });
+    within("the types", [] { paint(types()); });
 }
 
 // Whatever the page says shows, each by itself (a key that forgot one would show the old picture)
@@ -244,8 +302,8 @@ void facts()
         {"that it isn't bought", [](ShopView& v) { v.rows[1].pay = BagRow::Pay::NotSold; }, true}, {"how many are in the Bag", [](ShopView& v) { v.rows[0].value = "×9"; }, true}, {"a new one", [](ShopView& v) { v.rows[0].tag = BagRow::Tag::New; }, true},
         {"today only", [](ShopView& v) { v.rows[0].tag = BagRow::Tag::Today; }, true}, {"an item's picture", [](ShopView& v) { v.rows[1].icon = item(17); }}, {"that the list is short", [](ShopView& v) { v.all = 1; }},
     };
-    const Shop counter = {{"the place", [](ShopView& v) { v.place = "Virbank City"; }, true}, {"a kind that is lit", [](ShopView& v) { v.kinds[1].on = true; }, true}, {"a kind's name", [](ShopView& v) { v.kinds[1].words = "OTHER"; }, true},
-                          {"a kind's picture", [](ShopView& v) { v.kinds[1].icon = item(3); }}, {"a kind fewer", [](ShopView& v) { v.kinds.pop_back(); }, true}};
+    const Shop counter = {{"the place", [](ShopView& v) { v.place = "Virbank City"; }, true}, {"a kind that is lit", [](ShopView& v) { v.filters.row[1].on = true; }, true}, {"a kind's name", [](ShopView& v) { v.filters.row[1].words = "OTHER"; }, true},
+                          {"a kind's picture", [](ShopView& v) { v.filters.row[1].icon = item(3); }}, {"a kind fewer", [](ShopView& v) { v.filters.row.pop_back(); }, true}, {"the cursor on a kind", [](ShopView& v) { v.filters.at = 1; }, true}};
     differ(mart(), both, "buying: ");
     differ(mart(), counter, "buying: ");
     differ(sell(), both, "selling: ");
@@ -262,6 +320,10 @@ void facts()
            Shop{{"the number", [](ShopView& v) { v.ask.count = "×4"; }, true}, {"what it comes to", [](ShopView& v) { v.ask.under = "₽800"; }, true}, {"what is asked", [](ShopView& v) { v.ask.words = "How many?"; }, true}, {"the Bag now", [](ShopView& v) { v.sums.bagNow = "7"; }, true},
                 {"the Bag then", [](ShopView& v) { v.sums.bagThen = "7"; }, true}, {"the money now", [](ShopView& v) { v.sums.moneyNow = "₽7"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}, {"the bonus", [](ShopView& v) { v.sums.bonus = "Bonus: 1 Premier Ball"; }, true}, {"the most", [](ShopView& v) { v.sums.most = "MAX 7"; }, true}},
            "how many: ");
+    const Shop answers = {{"what is asked", [](ShopView& v) { v.ask.words = "OK?"; }, true}, {"the answer picked", [](ShopView& v) { v.ask.picked = 1; }, true}, {"the Bag then", [](ShopView& v) { v.sums.bagThen = "7"; }, true}, {"the money then", [](ShopView& v) { v.sums.moneyThen = "₽7"; }, true}};
+    differ(sure(howMany(mart(), 200, 11)), answers, "is that OK: ");
+    differ(sure(howMany(sell(), 100, 3)), answers, "is that OK, selling: ");
+    differ(types(), Shop{{"a type that is on", [](ShopView& v) { v.filters.types[7].on = true; }, true}, {"the cursor on another", [](ShopView& v) { v.filters.typeAt = 9; }, true}, {"what is chosen", [](ShopView& v) { v.filters.row[3].types = {5, 6}; }, true}, {"the item behind it", [](ShopView& v) { v.icon = item(17); }}}, "the types: ");
     check(!changed(paint(mart()).picture, paint(mart(), {1920, 1080}, true).picture).isNull(), "Rosa's is red");
 }
 
@@ -280,7 +342,7 @@ void moves()
     half.rows.push_back(more);
     half.pushed = 0.5;
     const Drawn at = paint(half), rest = paint(still);
-    const QRect way = changed(at.picture, rest.picture), list = ShopLook::ListOf(Side::Counter).adjusted(0, 0, 1, 1) | ShopLook::BarFeltOf(Side::Counter);
+    const QRect way = changed(at.picture, rest.picture), list = FilterLook::ListAt(true).adjusted(0, 0, 1, 1) | FilterLook::BarFeltAt(true);
     check(!way.isNull() && list.contains(way), "a list on its way stays between its ends");
     check(at.targets.rect("shop.item.3").y() < rest.targets.rect("shop.item.3").y() && !at.targets.rect("shop.item.900").isEmpty(), "and its rows are felt where they are");
 }
@@ -297,6 +359,9 @@ void words()
     most.sums = {"999", "0", "₽999,999", "₽999,999", "", "MAX 999"};
     most.ask.under = "+₽999,999";
     paint(most);
+    ShopView many = sure(most);
+    many.ask.words = "Thunderstone, and you want 99.\nThat will be ₽999,999. OK?";
+    check(BagShapes::SayAt(art(), many.ask).height() == BagShapes::SayAt(art(), sure(most).ask).height(), "the longest question stands on two lines");
 }
 }
 
@@ -315,8 +380,8 @@ int main(int argc, char** argv)
         dear.said = "You don't have enough money.";
         bought.said = "Here you are! Thank you! You also get a Premier Ball as an added bonus.";
         sold.said = "Turned over 3 Poké Balls and received ₽300.";
-        const std::map<const char*, ShopView> all = {{"shop-mart", mart()}, {"shop-mart-five", mart(0, 10444, true)}, {"shop-down", mart(13)}, {"shop-qty", howMany(mart(), 200, 11, true)}, {"shop-bought", bought}, {"shop-afford", dear}, {"shop-dealer", dealer()},
-                                                     {"shop-dealer-evolution", dealer(true)}, {"shop-sell", sell()}, {"shop-sell-qty", howMany(sell(), 100, 3)}, {"shop-sold", sold}, {"shop-sell-no", sell(9)}};
+        const std::map<const char*, ShopView> all = {{"shop-mart", mart()}, {"shop-mart-five", mart(0, 10444, true)}, {"shop-down", mart(13)}, {"shop-filter", medicine()}, {"shop-qty", howMany(mart(), 200, 11, true)}, {"shop-total", sure(howMany(mart(), 200, 11, true))}, {"shop-total-no", sure(howMany(mart(), 200, 11, true), 1)}, {"shop-bought", bought}, {"shop-afford", dear}, {"shop-dealer", dealer()},
+                                                     {"shop-dealer-evolution", dealer(true)}, {"shop-sell", sell()}, {"shop-sell-qty", howMany(sell(), 100, 3)}, {"shop-sell-ok", sure(howMany(sell(), 100, 3))}, {"shop-sell-types", types()}, {"shop-sold", sold}, {"shop-sell-no", sell(9)}};
         for (bool rosa : {false, true})
         {
             const QString end = rosa ? "-rosa.png" : ".png";
