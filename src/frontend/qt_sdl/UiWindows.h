@@ -9,6 +9,15 @@
 
 #include "UiPainter.h"
 
+// What A does goes on from here: the game's gold arrow head, eight of its pixels each way
+namespace UiSigns
+{
+inline void Onward(UiPainter& ui, QPoint at)
+{
+    ui.pixels(at, 4, {" oo     ", "o##oo   ", "o####oo ", "o######o", "o######o", "o####oo ", "o##oo   ", " oo     "}, {{'#', UiColours::More()[1].second}, {'o', UiColours::More()[0].second}});
+}
+}
+
 namespace UiWhole
 {
 constexpr int Dot = 4;

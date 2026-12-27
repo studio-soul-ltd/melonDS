@@ -1831,6 +1831,11 @@ void runCommands(int instance, EmuInstance* inst, NDS* nds, u32& inputMask, Port
             const QString err = inst->appShell.accountAct(c);
             req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
         }
+        else if (cmd == "vs_prompt")   // tests: the partner's VS question on the map (VsPrompt::act): {"act": "stand_for", "ms": n}
+        {
+            const QString err = inst->appShell.vsPromptAct(c);
+            req->reply.set_value(err.isEmpty() ? answer({}) : failure(err));
+        }
         else if (cmd == "run_card")   // a dungeon run's card (RunCard.h): {"act": "open" | "close" | "preview"}
         {
             const QString err = inst->appShell.runCardAct(c);

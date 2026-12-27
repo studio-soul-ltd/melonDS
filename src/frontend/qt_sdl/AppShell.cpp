@@ -548,9 +548,8 @@ void AppShell::frame(EmuInstance* inst, NDS* nds, const std::string& romDir)
         // the partner's VS challenge: a card on the field until it's answered (or a minute passes)
         {
             CoopSession::VsAsk vs = coop.incomingVs();
-            bool show = vs.pending && onMap;
-            QString text = QString("%1 wants a VS battle%2!").arg(QString::fromStdString(vs.name)).arg(vs.level50 ? " (Lv. 50)" : "");
-            if (vsPrompt.set(show, text)) stateVersion++;
+            const bool free = walksFree() && !menus.busy() && !training.active() && !roundMenu.isOpen() && !coverUp();
+            if (vsPrompt.set(vs.pending && onMap, {QString::fromStdString(vs.name), vs.level50, vs.number}, free && !vs.quiet)) stateVersion++;
         }
         QString line;
         if (cs.phase == CoopSession::Connected)
@@ -1011,17 +1010,23 @@ AppShell::MoveCtx AppShell::moveContext(NDS* nds)
     std::lock_guard<ShellMutex> lock(mutex);
     MoveCtx m;
     if (loadingScreen.up() || training.active()) { m.context = 2; return m; }
-    // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
-    // (a screen of ours that takes every tap: the Menus, our pages, Pick four, the new-game page)
-    const bool ours = everyTapUp() || (roundMenu.isOpen() && PhoneLayout())
-        || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
-    if (facts.field && !facts.fieldEvent && !ours)
+    if (walksFree() && !vsPrompt.takesButtons())
         if (u32 ps = routeDex.playerState(nds))
         {
             m.context = 0;
             m.playerState = ps;
         }
     return m;
+}
+
+// The player is on the map, and a direction makes them walk
+bool AppShell::walksFree()
+{
+    // (the PC's feature menu leaves the buttons to the game: walking stays walking under it)
+    // (a screen of ours that takes every tap: the Menus, our pages, Pick four, the new-game page)
+    const bool ours = everyTapUp() || (roundMenu.isOpen() && PhoneLayout())
+        || textUI.selectionScreen() || !textUI.dialogue().isEmpty() || !textUI.menuRows().isEmpty();
+    return facts.field && !facts.fieldEvent && !ours;
 }
 
 bool AppShell::takeStick(float x, float y)
@@ -1310,6 +1315,7 @@ QString AppShell::controlCoop(const QJsonObject& c)
     else if (action == "wild_together")   // tests: a wild battle that becomes one together when the partner is near
         coop.requestTestWildTogether((u16)c["species"].toInt(504), (u16)c["level"].toInt(5));
     else if (action == "vs_ask") coop.askVs(!c.contains("level50") || c["level50"].toBool());   // Engine 5: as the page's VS battle
+    else if (action == "vs_quiet_over") coop.endVsQuiet();   // tests: the minute after a DECLINE is over (CoopVs)
     else if (action == "vs_answer")
     {
         if (!coop.incomingVs().pending) return "no VS challenge waiting";
@@ -1957,7 +1963,9 @@ void AppShell::paintCoop(QPainter& p, const AppView& v)
     qreal y = r.bottom() + px * 0.4;
     // the line (room, host, ping, each partner's place) is the player's alone (AppAudience, card
     // a172xi85): a video leaves it out and its toasts move up into its place
-    if (v.forViewers()) y = r.top();
+    // (the partner's VS question in the new look is see-through and stands there: the line waits, the toasts go under it)
+    if (const qreal foot = vsPrompt.foot() * winH; foot > 0) y = foot + px * 0.4;
+    else if (v.forViewers()) y = r.top();
     else
     {
         QPainterPath bg;
@@ -2415,12 +2423,12 @@ void AppShell::buttonsScreens(NDS* nds, u32& mask)
         mask |= hold.leftOver();
         return s.buttons(f, mask, {hold.pressed(), hold.held()});
     }, true);
-    hold.end(w.by);
+    hold.end(w.by, w.end == WalkEnd::Taken ? w.by->eatsButtons() : 0);
     if (w.end == WalkEnd::Taken)
     {
         if (hold.held()) took.buttons = w.by->name();
         mask = DsButton::All;
     }
     // (no screen ended the walk: the game gets what is held as it is, but for what one on the way keeps)
-    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept);
+    else if (w.end == WalkEnd::Passed) mask &= ~(hold.leftOver() & ~kept & ~hold.eaten());
 }

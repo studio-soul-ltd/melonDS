@@ -107,8 +107,7 @@ void drawRow(UiPainter& ui, int i, const Row& row, bool picked, int top = 72)
     drawBox(ui, rowAt(i, top), picked);
     if (!row.toggle)
     {
-        ui.pixels(QPoint(X(12), Y(y + 6)), Dot, {" oo     ", "o##oo   ", "o####oo ", "o######o", "o######o", "o####oo ", "o##oo   ", " oo     "},
-                  {{'#', UiColours::More()[1].second}, {'o', UiColours::More()[0].second}});
+        UiSigns::Onward(ui, QPoint(X(12), Y(y + 6)));
         const bool mail = row.name.startsWith("mail.");
         ui.text(QRect(X(24), Y(y + 3), X(394) - X(24), UiText::High(UiType::Large)), UiLine{{row.words, words, mail}}, UiType::Large);
         const UiInk note = row.message ? AccountColours::Gold : picked ? AccountColours::Words : Dim;

@@ -12,6 +12,9 @@
     when it is made: "is the co-op page open?" (then the card is hidden and takes no tap) and
     "answer the challenge" (CoopSession::answerVs). Threads: set() on the emulator thread,
     paint() / press() / state() on the GUI thread, all with the shell's mutex held.
+
+    The new look (VsPromptLook.h, UiLook "vs"; sideways only): the game's dark window with ACCEPT and DECLINE under it,
+    and where the player stands free on the map its buttons too (VsAnswers.h). Today's card takes no buttons.
 */
 #ifndef VSPROMPT_H
 #define VSPROMPT_H
@@ -22,6 +25,8 @@
 #include <QRect>
 
 #include "AppScreen.h"
+#include "UiPage.h"
+#include "VsAnswers.h"
 
 class VsPrompt : public AppScreen
 {
@@ -33,11 +38,18 @@ public:
         : host(host), pageOpen(std::move(pageOpen)), answer(std::move(answer)) {}
     const char* name() const override { return "vs_prompt"; }
 
-    // Emulator thread, every frame: the challenge waiting (shown = on the field). true = it changed
-    bool set(bool shown, const QString& text);
+    // The challenge: whose, everyone at Lv. 50 or as they are, and its number: another one is another question
+    struct Ask { QString name; bool level50 = true; melonDS::u32 number = 0; };
+    // Emulator thread, every frame: the challenge waiting (shown = on the field); free: the player stands free on the
+    // map, no talk, no menu, no page. true = what is drawn changed
+    bool set(bool shown, const Ask& ask, bool free);
     bool shown() const { return isShown; }
     // a point on Accept or Decline (window pixels; as last painted)
-    bool hit(int x, int y) const { return isShown && (hits.accept.contains(x, y) || hits.decline.contains(x, y)); }
+    bool hit(int x, int y) const { return isShown && answerAt(QPoint(x, y)) != VsAnswers::None; }
+    // the new look has the buttons now (so the stick is the D-pad of a menu, and a phone's on-screen buttons are away)
+    bool takesButtons() const { return answers.takesButtons(); }
+    // where the new look's window ends, a part of the window's height; 0: it isn't shown (the co-op line keeps clear)
+    qreal foot() const { return visible() && newPainted() ? footAt : 0; }
 
     // (the co-op page hides it; only over the field, never over a battle or Bianca's starter scene)
     bool visible() const override { return isShown && !pageOpen() && host.overField(); }
@@ -47,10 +59,18 @@ public:
     void beginPaint(const AppView&) override { hits = {}; }   // (set again as the card paints)
     void saveHits() override { savedHits = hits; }
     void restoreHits() override { hits = savedHits; }
-    // a tap on Accept or Decline answers the challenge and hides the card
+    // a tap on Accept or Decline answers the challenge and hides the card (the new look: once it is lifted)
     bool press(QPoint at) override;
-    // control port state.vs_prompt: shown, text, accept / decline rects
+    void drag(QPoint at) override { targets.drag(at); }
+    void release(QPoint at, bool lost) override;
+    bool buttons(const AppFrame& f, melonDS::u32& mask, const AppButtons& b) override;
+    melonDS::u32 eatsButtons() const override { return DsButton::A | DsButton::B; }   // (no talk by the A that answers)
+    bool key(int qtKey, const QString& text) override;   // Enter and Escape, as A and B
+    bool hidesControls(const AppView& v) const override { return v.phone && takesButtons(); }
+    // control port state.vs_prompt: shown, text, accept / decline rects; look (the new one), picked ("accept",
+    // "decline", "": the buttons aren't its own)
     QJsonObject state() const override;
+    // {"act": "stand_for", "ms"}: as if it had stood so long at every press (UiFreshGuard; -1: real time)
     QString act(const QJsonObject& args) override;
 
 private:
@@ -61,7 +81,15 @@ private:
     std::function<bool()> pageOpen;
     std::function<void(bool)> answer;
     bool isShown = false;
-    QString text;
+    Ask ask;
+    VsAnswers::Answer answerAt(QPoint at) const;
+    void give(VsAnswers::Answer a);
+    // the new look
+    void paintLook(QPainter& p, const AppView& v, const RomArt& art);
+    bool newPainted() const { return !targets.rect("vs.accept").isEmpty(); }
+    VsAnswers answers;
+    UiTargets targets;     // as last painted; empty with today's look
+    qreal footAt = 0;
     Hits savedHits;
 };
 

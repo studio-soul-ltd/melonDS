@@ -26,19 +26,21 @@ bool KeyBindingsPage::Offered()
 #endif
 }
 
-int KeyBindingsPage::actionAt(int slot)
+int KeyBindingsPage::actionAt(int slot) const
 {
-    static constexpr int order[Slots] = {
-        6, 7, 5, 4, 0, 1, 10, 11, None,   // Up Down Left Right A B X Y, Reset to defaults
-        9, 8, 3, 2, Buttons + HK_FastForward, Buttons + HK_FastForwardToggle, Buttons + HK_AffixNumbers,
-        Buttons + HK_Pause, Buttons + HK_SwapScreens, Buttons + HK_FullscreenToggle,
+    static constexpr int left[LeftRows] = {6, 7, 5, 4, 0, 1, 10, 11, None};   // Up Down Left Right A B X Y, Reset to defaults
+    static constexpr int right[][RightRows] = {
+        {9, 8, 3, 2, Buttons + HK_FastForward, Buttons + HK_FastForwardToggle, Buttons + HK_AffixNumbers, Buttons + HK_Pause, Buttons + HK_SwapScreens, Buttons + HK_FullscreenToggle},
+        {9, 8, 3, 2, Buttons + HK_FastForward, Buttons + HK_FastForwardToggle, Buttons + HK_Pause, Buttons + HK_SwapScreens, Buttons + HK_FullscreenToggle, Buttons + HK_AffixNumbers},   // (the new look)
     };
-    return order[std::clamp(slot, 0, Slots - 1)];
+    slot = std::clamp(slot, 0, Slots - 1);
+    return columnOf(slot) ? right[look != nullptr][rowOf(slot)] : left[slot];
 }
 
 void KeyBindingsPage::open()
 {
     if (!link.load || !Offered()) return;
+    readLook();
     now = link.load();
     pad = link.pad();
     mode = Mode::List;
@@ -129,7 +131,8 @@ void KeyBindingsPage::move(int dx, int dy)
 {
     if (asking()) { answer = std::clamp(answer + dx + dy, int(Yes), int(No)); return; }
     const int column = std::clamp(columnOf(slot) + dx, 0, 1);
-    slot = column * LeftRows + std::clamp(rowOf(slot) + dy, 0, (column ? RightRows : LeftRows) - 1);
+    const int row = look && slot == Reset && dx > 0 ? RightRows - 1 : rowOf(slot);   // (there it stands on the last row)
+    slot = column * LeftRows + std::clamp(row + dy, 0, (column ? RightRows : LeftRows) - 1);
 }
 
 void KeyBindingsPage::openTab(Device d)
@@ -141,6 +144,7 @@ void KeyBindingsPage::choose(const Spot& s)
 {
     if (s.what == Spot::Tab) openTab(Device(s.n));
     else if (s.what == Spot::Close) close();
+    else if (s.what == Spot::Back) back();
     else if (s.what == Spot::Answer) reply(s.n == Yes);
     else if (s.what == Spot::Slot)
     {
@@ -237,6 +241,7 @@ bool KeyBindingsPage::buttons(const AppFrame&, u32&, const AppButtons& b)
 {
     const MenuPad p = repeat.step(~b.held & 0xFFF);
     if (!openNow) return false;
+    readLook();
     if (const Pad found = link.pad(); found != pad)
     {
         pad = found;
@@ -301,6 +306,12 @@ bool KeyBindingsPage::rawKey(int code, bool repeated)
 bool KeyBindingsPage::press(QPoint at)
 {
     if (!openNow) return false;
+    if (look)
+    {
+        targets.press(at);
+        host.redraw();
+        return true;
+    }
     pressed = Spot();
     for (const Hit& h : hits) if (h.r.contains(at)) pressed = h.spot;
     return true;
@@ -308,6 +319,17 @@ bool KeyBindingsPage::press(QPoint at)
 
 void KeyBindingsPage::release(QPoint at, bool lost)
 {
+    if (look)
+    {
+        const Spot on = spotOf(lost ? QString() : targets.lift(at));
+        targets.lost();
+        if (lost || !openNow) return host.redraw();
+        changed();
+        if (waiting()) return back();
+        if (on.what == Spot::Nothing) return;
+        message.clear();
+        return choose(on);
+    }
     const Spot spot = pressed;
     pressed = Spot();
     if (lost || !openNow) return;
@@ -327,7 +349,7 @@ void KeyBindingsPage::release(QPoint at, bool lost)
 QJsonObject KeyBindingsPage::state() const
 {
     static const char* const modes[] = {"list", "wait_key", "wait_pad", "ask_taken", "ask_reset"};
-    static const char* const spots[] = {"", "slot", "tab", "close", "answer"};
+    static const char* const spots[] = {"", "slot", "tab", "close", "answer", "back"};
     QJsonObject o{{"open", openNow}, {"offered", Offered()}};
     if (!openNow) return o;
     QJsonArray slotList, hs;
@@ -339,6 +361,7 @@ QJsonObject KeyBindingsPage::state() const
         if (now.at(Controller, a) != None) pads[Info(a).config] = PadName(now.at(Controller, a), pad.style);
     }
     for (const Hit& h : hits) hs.append(QJsonObject{{"what", spots[h.spot.what]}, {"n", h.spot.n}, {"rect", MenuGadgets::RectJson(h.r)}});
+    o["look"] = look != nullptr;
     o["mode"] = modes[int(mode)];
     o["tab"] = device == Keyboard ? "keyboard" : "controller";
     o["slots"] = slotList;

@@ -490,6 +490,8 @@ public:
         std::lock_guard<ShellMutex> lock(mutex);
         accountPage.use(std::move(account), std::move(openPaper));
     }
+    // tests (control port vs_prompt): VsPrompt::act
+    QString vsPromptAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); return vsPrompt.act(a); }
     // tests (control port account): AccountPage::act
     QString accountAct(const QJsonObject& a) { std::lock_guard<ShellMutex> lock(mutex); stateVersion++; return accountPage.act(a); }
     // the run card (RunCard.h): control port run_card {"act": "open" | "close" | "preview"}
@@ -671,6 +673,7 @@ private:
     void buttonsScreens(melonDS::NDS* nds, melonDS::u32& mask);   // (a screen that takes them all: the game gets none)
     // The order-free questions ask the whole list (std::any_of over `screens`, review B2):
     // turbo, hidesControls, the redraw tick, the picture's version, and these two:
+    bool walksFree();          // on the map, nothing going on, nothing of ours up: a direction makes the player walk
     bool everyTapUp() const;   // a visible screen takes every tap (our page, a Menu, a cover played by touch)
     bool pageOpen() const;     // an open page: a visible every-tap screen that doesn't cover (Settings, Test battles, co-op)
     MessageTaps msgTaps;

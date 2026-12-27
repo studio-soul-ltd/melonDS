@@ -48,6 +48,7 @@ set(SOURCES_QT_SDL
     TitleScreen.cpp
     LoadingScreen.cpp
     VsPrompt.cpp
+    VsPromptLook.cpp
     CoopWait.cpp
     LevelUpCard.cpp
     StoryPages.cpp
@@ -66,6 +67,8 @@ set(SOURCES_QT_SDL
     KeyboardInput.cpp
     KeyBindingsPage.cpp
     KeyBindingsPagePaint.cpp
+    KeyBindingsPageLook.cpp
+    KeyBindingsPageLookView.cpp
     PadPictures.cpp
     RomArt.cpp
     PixelCanvas.cpp
@@ -810,6 +813,9 @@ if (NOT ANDROID)
     # alone; Duotone: make emulator-messagetaps-test)
     add_executable(duotone-messagetaps-tests EXCLUDE_FROM_ALL tests/MessageTapsTests.cpp)
     target_include_directories(duotone-messagetaps-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # how long a VS question lives (tests/CoopVsTests.cpp: CoopVs.h alone; Duotone: make emulator-coopvs-test)
+    add_executable(duotone-coopvs-tests EXCLUDE_FROM_ALL tests/CoopVsTests.cpp)
+    target_include_directories(duotone-coopvs-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src")
     # a button held on past the screen its press was for (tests/ButtonHoldTests.cpp: ButtonHold.h
     # alone; Duotone: make emulator-buttonhold-test)
     add_executable(duotone-buttonhold-tests EXCLUDE_FROM_ALL tests/ButtonHoldTests.cpp)
@@ -936,6 +942,16 @@ if (NOT ANDROID)
                    TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
     target_include_directories(duotone-coopgear-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-coopgear-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and Keys and buttons (tests/KeyBindingsPageLookTests.cpp; the same make target)
+    add_executable(duotone-keyslook-tests EXCLUDE_FROM_ALL tests/KeyBindingsPageLookTests.cpp KeyBindingsPageLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-keyslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-keyslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
+    # ... and the partner's VS question on the map (tests/VsPromptLookTests.cpp; the same make target)
+    add_executable(duotone-vslook-tests EXCLUDE_FROM_ALL tests/VsPromptLookTests.cpp VsPromptLook.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiPrompts.cpp UiText.cpp PixelCanvas.cpp
+                   TextAudit.cpp RomArt.cpp MenuPictures.cpp KeyBindings.cpp)
+    target_include_directories(duotone-vslook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
+    target_link_libraries(duotone-vslook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... and the account pages: their steps (tests/AccountFlowTests.cpp; Duotone: make emulator-account-test) and their paint
     # (tests/AccountPageLookTests.cpp; the same make target as the others here)
     foreach (ACCOUNT_TEST IN ITEMS duotone-accountflow-tests duotone-accountlook-tests)

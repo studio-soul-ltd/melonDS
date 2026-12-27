@@ -231,6 +231,9 @@ public:
     // The DS buttons that are this screen's now though the walk goes on past it: its own, or those of the game's
     // window it draws. One still held from a screen in front that has closed doesn't get past it to the game.
     virtual melonDS::u32 keepsButtons() const { return 0; }
+    // Asked in a frame in which it took the buttons: those of them the game doesn't get after it has gone either, until
+    // they are let go (ButtonHold.h). For a question on the map: the A that answers it would talk to whoever stands there
+    virtual melonDS::u32 eatsButtons() const { return 0; }
     // The analog stick, asked front to back before the buttons (-1 .. 1, y down; 0, 0 at rest): true =
     // this screen uses it itself (the dressing room moves a prop with it), so it isn't the D-pad.
     virtual bool stick(float x, float y) { (void)x; (void)y; return false; }

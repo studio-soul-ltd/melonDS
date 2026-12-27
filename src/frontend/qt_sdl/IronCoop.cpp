@@ -745,7 +745,7 @@ void CoopSession::roomEnded(NDS* nds)
     engineEarlyAge.clear();
     declines.clear();
     engineLastArrivals = 0;
-    engineOnSent = -1; myVs = 0; inVsPending = false; vsAgreed.reset();
+    engineOnSent = -1; vs = {}; vsAgreed.reset();
     roomLeft = false;
 }
 
@@ -1106,12 +1106,11 @@ void CoopSession::askVs(bool level50)
     }
     if (refuseFainted(false)) return;
     // a number of its own (the out-battle numbers of battles together count from 1 on each game)
-    myVs = 0x80000000u | (u32(coop_player_id(client) & 0xFF) << 16) | (++vsCount & 0xFFFF);
-    myVsLevel50 = level50;
-    myVsAge = 0;
-    coop_send_vs_ask(client, myVs, level50 ? 1 : 0);
+    const u32 number = 0x80000000u | (u32(coop_player_id(client) & 0xFF) << 16) | (++vsCount & 0xFFFF);
+    vs.ask(number, level50);
+    coop_send_vs_ask(client, number, level50 ? 1 : 0);
     toast("You challenge " + partnerName() + " to a VS battle" + (level50 ? " (Lv. 50)" : "") + ".");
-    IronDebug::Event(debugId, "start", "VS challenge #%u sent%s", myVs, level50 ? " (level 50)" : "");
+    IronDebug::Event(debugId, "start", "VS challenge #%u sent%s", number, level50 ? " (level 50)" : "");
 #else
     (void)level50;
 #endif
@@ -1121,14 +1120,15 @@ void CoopSession::answerVs(bool accept)
 {
 #ifdef IRON_COOP
     std::lock_guard<std::mutex> lock(mutex);
-    if (!client || !inVsPending) return;
-    inVsPending = false;
+    if (!client) return;
+    const auto question = vs.answer(accept);
+    if (!question) return;
     accept = accept && !refuseFainted(true);
-    coop_send_vs_answer(client, inVs, accept ? 1 : 0);
-    IronDebug::Event(debugId, "start", "VS challenge #%u %s", inVs, accept ? "accepted" : "declined");
+    coop_send_vs_answer(client, question->number, accept ? 1 : 0);
+    IronDebug::Event(debugId, "start", "VS challenge #%u %s", question->number, accept ? "accepted" : "declined");
     // the room's host runs every VS battle: when that's us, it starts on the next frame; else the
     // host starts it when our answer arrives (its engine_start kind 2 comes to us)
-    if (accept && coop_is_host(client)) vsAgreed = VsAgreed{inVs, inVsLevel50};
+    if (accept && coop_is_host(client)) vsAgreed = VsAgreed{question->number, question->level50};
 #else
     (void)accept;
 #endif
@@ -1198,19 +1198,19 @@ void CoopSession::enginePump(NDS* nds)
         int l50 = 1, acc = 0;
         if (coop_take_vs_ask(client, &b, &l50))
         {
-            inVsPending = true; inVs = b; inVsLevel50 = l50 != 0; inVsName = partnerName(); inVsAge = 0;
-            toast(inVsName + " wants a VS battle" + (inVsLevel50 ? " (Lv. 50)" : "") + "!");
-            IronDebug::Event(debugId, "start", "VS challenge #%u from %s", b, inVsName.c_str());
+            const std::string name = partnerName();
+            vs.asks({b, l50 != 0, name});
+            toast(name + " wants a VS battle" + (l50 ? " (Lv. 50)" : "") + "!");
+            IronDebug::Event(debugId, "start", "VS challenge #%u from %s", b, name.c_str());
         }
-        if (coop_take_vs_answer(client, &b, &acc) && b == myVs)
+        if (const auto ours = coop_take_vs_answer(client, &b, &acc) ? vs.answered(b) : std::nullopt)
         {
             IronDebug::Event(debugId, "start", "our VS challenge #%u was %s", b, acc ? "accepted" : "declined");
             if (!acc) toast(partnerName() + " declined the VS battle.");
-            else if (coop_is_host(client) && !refuseFainted(true)) vsAgreed = VsAgreed{b, myVsLevel50};   // (fainted since we asked)
-            myVs = 0;
+            else if (coop_is_host(client) && !refuseFainted(true)) vsAgreed = VsAgreed{b, ours->level50};   // (fainted since we asked)
         }
-        if (myVs && ++myVsAge > 60 * 60) myVs = 0;                 // no answer in a minute
-        if (inVsPending && ++inVsAge > 60 * 60) inVsPending = false;
+        // (peers first: the client moves a player from one to the other in one step)
+        vs.frame(coop_peer_count(client) > 0 || coop_away(client, nullptr, 0) > 0 || coop_is_reconnecting(client) != 0);
     }
 
     // the pieces of the shared battle, both ways (others wait a while: their battle may not have
