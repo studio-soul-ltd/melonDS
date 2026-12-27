@@ -164,6 +164,7 @@ protected:
         case PdmDpiX: case PdmDpiY: case PdmPhysicalDpiX: case PdmPhysicalDpiY: return 96;
         case PdmDevicePixelRatio: return int(dpr);
         case PdmDevicePixelRatioScaled: return int(dpr * devicePixelRatioFScale());
+        case PdmDevicePixelRatioF_EncodedA: case PdmDevicePixelRatioF_EncodedB: return encodeMetricF(m, dpr);
         default: return QPaintDevice::metric(m);
         }
     }

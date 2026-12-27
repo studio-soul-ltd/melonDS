@@ -58,6 +58,11 @@ public:
     static constexpr Odd OddSizes = Odd::Soft;
     static constexpr qreal SharpRoom = 0.12;
     static constexpr int Wide = 1920, High = 1080;   // the design's
+    // What the pieces of one paint may cover together, in whole screens of the design, and how many they
+    // may be: more doesn't stay kept beside each other (MenuPictures::MaxBytes, MaxKept) at 4K or on a
+    // phone with 1440 rows, and is drawn anew at every paint. A screen's test counts its own
+    static constexpr qreal MostCovered = 1.5;
+    static constexpr int MostPieces = 40;
 
     // room: where the screen may draw, in window units (the whole window; a phone's clear area);
     // density: screen pixels per window unit (PanelStyle::DeviceScale of the painter)

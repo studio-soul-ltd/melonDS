@@ -47,13 +47,15 @@ QString Apply(const QStringList& words, Chosen& to)
     return "";
 }
 
+constexpr int MostRoms = 4;   // (one a window, and more windows than anybody plays with)
+
 std::atomic<bool> AnyOn{false};   // (For is asked in every paint: with nothing on it stops here)
 
 struct Looks
 {
     std::mutex mutex;
     Chosen on = Released;
-    QString romFile;
+    QStringList roms;                    // the files noted, the newest first; once `art` is whole, the one it is from
     std::unique_ptr<const RomArt> art;   // a whole one stays for good: a screen may hold it
     int reads = 0;                       // how often a ROM's file was read
 
@@ -94,8 +96,10 @@ void SetGame(const QString& romFile)
     Looks& l = All();
     std::lock_guard<std::mutex> lock(l.mutex);
     if (l.art && l.art->whole()) return;
-    l.romFile = romFile;
-    l.art = nullptr;   // (a file that couldn't be used is tried again now, not at every paint)
+    l.roms.removeAll(romFile);
+    l.roms.prepend(romFile);
+    while (l.roms.size() > MostRoms) l.roms.removeLast();
+    l.art = nullptr;   // (files that couldn't be used are tried again now, not at every paint)
 }
 
 const RomArt* For(Screen screen, bool phone)
@@ -103,8 +107,14 @@ const RomArt* For(Screen screen, bool phone)
     if (!AnyOn) return nullptr;
     Looks& l = All();
     std::lock_guard<std::mutex> lock(l.mutex);
-    if (l.romFile.isEmpty() || !(phone ? l.on.phone : l.on.computer)[int(screen)]) return nullptr;
-    if (!l.art) { l.art = Read(l.romFile); l.reads++; }
+    if (l.roms.isEmpty() || !(phone ? l.on.phone : l.on.computer)[int(screen)]) return nullptr;
+    if (!l.art)
+        for (const QString& rom : QStringList(l.roms))
+        {
+            l.art = Read(rom);
+            l.reads++;
+            if (l.art->whole()) { l.roms = {rom}; break; }
+        }
     return l.art->whole() ? l.art.get() : nullptr;
 }
 
@@ -132,7 +142,7 @@ QJsonObject State()
     }
     QJsonObject o = l.art ? l.art->report() : QJsonObject();
     o["on"] = on;
-    o["rom"] = l.romFile;
+    o["rom"] = l.roms.value(0);
     o["reads"] = l.reads;   // (0 while nothing was ever on)
     return o;
 }
