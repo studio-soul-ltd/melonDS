@@ -76,6 +76,7 @@ set(SOURCES_QT_SDL
     MovingParts.cpp
     UiPrompts.cpp
     UiKeySheet.cpp
+    SlidingKeys.cpp
     UiKeys.cpp
     UiKeyCursor.cpp
     UiNamePage.cpp
@@ -680,7 +681,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-uiprompts-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include")
     target_link_libraries(duotone-uiprompts-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the keyboard that slides up (tests/UiKeySheetTests.cpp)
-    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp UiKeyCursor.cpp UiKeys.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-uikeysheet-tests EXCLUDE_FROM_ALL tests/UiKeySheetTests.cpp UiKeySheet.cpp SlidingKeys.cpp UiKeyCursor.cpp UiKeys.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uikeysheet-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uikeysheet-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the Bag's page (tests/MenuBagLookTests.cpp)
@@ -704,7 +705,7 @@ if (NOT ANDROID)
     target_include_directories(duotone-townmaplook-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-townmaplook-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the page with all the keys, for a name (tests/UiNamePageTests.cpp)
-    add_executable(duotone-uinamepage-tests EXCLUDE_FROM_ALL tests/UiNamePageTests.cpp UiNamePage.cpp UiKeySheet.cpp UiKeyCursor.cpp UiKeys.cpp UiPrompts.cpp KeyBindings.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
+    add_executable(duotone-uinamepage-tests EXCLUDE_FROM_ALL tests/UiNamePageTests.cpp UiNamePage.cpp UiKeySheet.cpp SlidingKeys.cpp UiKeyCursor.cpp UiKeys.cpp UiPrompts.cpp KeyBindings.cpp UiPage.cpp MovingParts.cpp UiPainter.cpp UiText.cpp PixelCanvas.cpp TextAudit.cpp RomArt.cpp MenuPictures.cpp OverlayClock.cpp)
     target_include_directories(duotone-uinamepage-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${IRON_ENGINE_DIR}/capi/include" "${IRON_MAILBOX_DIR}")
     target_link_libraries(duotone-uinamepage-tests PRIVATE ${QT_CORE_LIB} ${QT_GUI_LIB} duotone-engine)
     # ... the pages before the game (tests/BeforeGameLookTests.cpp)
