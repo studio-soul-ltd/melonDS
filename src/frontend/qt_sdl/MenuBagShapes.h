@@ -68,10 +68,20 @@ constexpr QRect Box(702, 650, 1148, 250), Message(702, 918, 950, 86);
 constexpr QRect Close(1668, 918, 86, 86), Back(1762, 918, 86, 86);
 constexpr int Columns = 2;
 
-// Where the parts of this page stand: on 1080 rows as approved. A phone's low page (UiPage::high) has the same parts at the
-// same size, the head higher up, the foot at its end, and between them as many rows of the list as fit.
+// The window, its head and its foot: on 1080 rows as approved. On a phone's low page (UiPage::high) the head stands higher
+// up and the foot at its end
+struct Frame
+{
+    explicit Frame(const UiPage& page);
+    QRect window = Window, message = Message, close = Close, back = Back;
+    int lifted = 0;                // the head is so much higher than on 1080
+    int raised = 0;                // ... and the foot: what is asked too (Ask)
+    int top = 154;                 // where the part between them begins
+};
+
+// ... and between them the Bag's parts and the Shop's, at the size they have on 1080, with as many rows of the list as fit.
 // all: the list's rows; most: how many it shows at once on 1080; under: what stands over the list takes so much
-struct Places
+struct Places : Frame
 {
     Places(const UiPage& page, int all, int most = 5, int under = 0);
     QRect rowAt(int i) const { return QRect(704 + i % Columns * (rowWide + 18), list.y() + i / Columns * step, rowWide, RowHigh); }
@@ -79,10 +89,8 @@ struct Places
     QRect plateRight() const { return plateLeft().translated(plate.width() - 200, 0); }
 
     static constexpr int RowHigh = 80;
-    QRect window = Window, tips = Tips, plate = Plate, box = Box, message = Message, close = Close, back = Back;
-    int raised = 0;                // the foot is so much higher than on 1080: what is asked too (Ask)
-    int pockets = 0;               // ... and the pockets (Pockets)
-    int top = 0;                   // where the part between head and foot begins: the list, or what stands over it
+    QRect tips = Tips, plate = Plate, box = Box;
+    int pockets = 0;               // the pockets are so much higher (Pockets)
     QRect list;                    // the rows; where a finger pulls them
     int rows, step = 92, rowWide = 552;
     bool sign = false;             // on a phone, and there are more: the rows make room for UiScroll's column, `scroll`
@@ -115,7 +123,7 @@ constexpr int ArrowWide = 10;
 void Arrow(UiPainter& ui, QPoint line, QRgb colour);
 
 // The dimming, the white box and the answers over it. The page asks with its picked row bright: draw that
-// between Dim and Ask. raised: Places::raised
+// between Dim and Ask. raised: Frame::raised
 void Dim(UiPainter& ui, const QRect& window = Window);
 QRect SayAt(const RomArt& art, const BagAsk& ask, int raised = 0);
 std::vector<QRect> AnswersAt(const BagAsk& ask, int raised = 0);

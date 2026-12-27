@@ -76,27 +76,33 @@ QStringList Lines(const RomArt& art, const BagAsk& ask, int wide) { return UiTex
 int SayWide(const BagAsk& ask) { return ask.kind == BagAsk::Kind::Count ? 652 : ask.kind == BagAsk::Kind::YesNo ? 892 : 700; }
 }
 
-BagShapes::Places::Places(const UiPage& page, int all, int most, int under) : rows(most)
+BagShapes::Frame::Frame(const UiPage& page)
 {
-    int first = 154;
-    if (const int less = PixelCanvas::High - page.high(); less > 0)
+    const int less = PixelCanvas::High - page.high();
+    if (less <= 0) return;
+    constexpr int Margin = 16;     // on so few rows the margins are smaller too, round the window and in it
+    window = QRect(Window.x(), Margin, Window.width(), page.high() - 2 * Margin);
+    lifted = Window.y() - Margin;
+    raised = less - 42;
+    for (QRect* r : {&message, &close, &back}) r->translate(0, -raised);
+    top = window.y() + 106;
+}
+
+BagShapes::Places::Places(const UiPage& page, int all, int most, int under) : Frame(page), rows(most)
+{
+    if (raised > 0)
     {
-        // on so few rows the margins are smaller too, round the window and in it
-        constexpr int Margin = 16, Gap = 8, NearestStep = RowHigh + 4;
-        window = QRect(Window.x(), Margin, Window.width(), page.high() - 2 * Margin);
-        tips.translate(0, Margin - Window.y());
-        raised = less - 42;
-        for (QRect* r : {&plate, &message, &close, &back}) r->translate(0, -raised);
+        constexpr int Gap = 8, NearestStep = RowHigh + 4;
+        tips.translate(0, -lifted);
+        plate.translate(0, -raised);
         box.translate(0, 10 - raised);
-        first = window.y() + 106;
-        pockets = GroupTop - first - (plate.y() - Gap - first - GroupHigh) / 2;
+        pockets = GroupTop - top - (plate.y() - Gap - top - GroupHigh) / 2;
         if (under > 0) under -= 14;
-        const int room = box.y() - Gap - first - under;
+        const int room = box.y() - Gap - top - under;
         rows = std::clamp((room - RowHigh) / NearestStep + 1, 2, most);
         step = std::min(step, (room - RowHigh) / (rows - 1) / 2 * 2);
     }
-    top = first;
-    first += under;
+    const int first = top + under;
     const int high = (rows - 1) * step + RowHigh;
     scroll = QRect(Box.x(), first, Box.width(), high);
     list = QRect(Box.x(), first, 1126, high);

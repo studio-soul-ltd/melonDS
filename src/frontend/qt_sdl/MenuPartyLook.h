@@ -74,9 +74,16 @@ struct PartyView
 namespace PartyLook
 {
 constexpr int GiveColumns = 6, GiveRows = 3, GiveStep = 180;
-constexpr QRect TierAt(224, 76, 420, 46);
-QRect GiveListOf(int rows);                // where a finger pulls the list of so many rows
-bool Fits(const RomArt& art, const MonPaper& paper, bool finger);   // whether all of it has room on the page
+QRect TierAt(const UiPage& page);
+// The list of what to give, of so many rows: its name and words are under it, on a phone beside it
+struct GivePlaces
+{
+    GivePlaces(const UiPage& page, int all);
+    QRect panel, list, name, back;         // list: where a finger pulls it
+    QRect bar;                             // a computer's, when there is more
+    QRect scroll;                          // a phone's: the list and its sign (UiScroll), which is the screen's
+};
+bool Fits(const UiPage& page, const RomArt& art, const MonPaper& paper, bool finger);   // whether all of it has room on the page
 
 // asking: the header's prompt, how to see the affixes or their numbers
 void Paint(QPainter& p, UiPage& page, const RomArt& art, bool rosa, const PartyView& v, const UiPrompts& tips, const UiPrompts& asking);

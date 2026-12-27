@@ -397,8 +397,9 @@ void MenuParty::wheel(MenuHost& h, int steps)
 
 bool MenuParty::scrollStick(MenuHost& h, float y)
 {
-    if (!evScrolls()) return false;
-    if (evScroll.stick(y, NowMs(h))) h.redraw();
+    const bool gives = inLook() && modal == GivePick && giveScroll.maxTop() > 0;
+    if (!evScrolls() && !gives) return false;
+    if (gives ? giveScroll.stick(y, NowMs(h)) : evScroll.stick(y, NowMs(h))) h.redraw();
     return true;
 }
 
@@ -604,7 +605,7 @@ QJsonObject MenuParty::state() const
                        {"texts", int(db.text.size())}, {"player", data.player},
                        {"fly_from", flyFrom}, {"fly_to", flyTo}, {"sent", sent}, {"party_tier", data.tier.json()},
                        {"tier_rect", RectJson(lastHits.tier)}, {"affix_card", affixCardJson()},
-                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"held", targets.pressed()}, {"back", RectJson(inLook() ? targets.rect("party.back") : QRectF())},
+                       {"look", inLook()}, {"give_focus", giveFocus}, {"give_moving", giveScroll.moving()}, {"give_scroller", giveScroll.json()}, {"give_more", giveMore.state()}, {"held", targets.pressed()}, {"back", RectJson(inLook() ? targets.rect("party.back") : QRectF())},
                        {"affix_help", anyAffixes() ? AffixLines::HelpFor(affixKey, "a Pokémon", "affixes").full() : QString()}};
 }
 
@@ -836,7 +837,7 @@ void MenuParty::perform(MenuHost& h, const QString& key)
     if (key == "item") { itemMenu = true; actionFocus = 0; h.redraw(); return; }
     if (key == "item_back") { itemMenu = false; actionFocus = 0; h.redraw(); return; }
     if (key == "take") { h.answer(CmdPartyTake, u32(cursor)); return; }
-    if (key == "give") { modal = GivePick; giveFocus = 0; giveScroll.reset(); h.redraw(); return; }
+    if (key == "give") { modal = GivePick; giveFocus = 0; giveScroll.reset(); giveMore.opened(); h.redraw(); return; }
     if (key == "game") { h.showGameScreen(); h.answer(CmdPartyLeave, 0, u32(CodeGame)); return; }
     for (const Skill& s : Skills)
         if (key == s.key)
@@ -1212,7 +1213,7 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
 {
     affixKey = h.affixKey();
     if (monUse) monUse->setAffixKey(affixKey);
-    UiPage page(p, c.room(), *look, data.rosa, targets, keep);
+    UiPage page(p, c.room(UiPage::Low), *look, data.rosa, targets, keep);
     const Mon* m = selected();
     const bool done = pick == PickIsDone && monUse;
     PartyView v;
@@ -1270,6 +1271,7 @@ void MenuParty::paintLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep)
         v.ask.picked = confirmYes ? 0 : 1;
     }
     PartyLook::Paint(p, page, *look, data.rosa, v, UiPrompts(hint, prompts()), asking);
+    if (v.give.open) giveMore.paint(page, PartyLook::GivePlaces(page, v.give.all).scroll, {qreal(v.give.all), qreal(PartyLook::GiveRows), giveScroll.at()}, NowMs(h), keep);
     if (keep) keepPlaces(page, v);
 }
 
@@ -1298,9 +1300,9 @@ void MenuParty::paintEvLook(QPainter& p, const Canvas& c, MenuHost& h, bool keep
 void MenuParty::keepPlaces(const UiPage& page, const PartyView& v)
 {
     Hits hits;
-    hits.panel = page.toWindow(BagShapes::Window);
+    hits.panel = page.toWindow(BagShapes::Frame(page).window);
     hits.close = targets.rect("party.close");
-    hits.tier = v.tier.known ? page.toWindow(PartyLook::TierAt) : QRectF();
+    hits.tier = v.tier.known ? page.toWindow(PartyLook::TierAt(page)) : QRectF();
     std::vector<QRectF> cardPlaces(data.mons.size());
     for (int i = 0; i < int(data.mons.size()); i++)
         if (const QRectF r = targets.rect(QString("party.mon.%1").arg(i)); !r.isEmpty())
@@ -1314,7 +1316,7 @@ void MenuParty::keepPlaces(const UiPage& page, const PartyView& v)
     if (v.give.open)
     {
         hits.modalBox = targets.rect("party.give.window");
-        hits.giveArea = page.toWindow(PartyLook::GiveListOf(v.give.all));
+        hits.giveArea = page.toWindow(PartyLook::GivePlaces(page, v.give.all).list);
         for (const PartyView::Give::Item& item : v.give.items)
             if (const QRectF r = targets.rect(item.target); !r.isEmpty()) hits.modal.push_back({item.target.mid(int(qstrlen("party.give."))), r});
         hits.modal.push_back({"cancel", targets.rect("party.give.back")});
@@ -1330,7 +1332,7 @@ void MenuParty::keepPlaces(const UiPage& page, const PartyView& v)
     if (pick == PickIsDone && monUse)
     {
         hits.usedOk = hits.close;   // (the look has no button for it: any tap)
-        monUse->placeAffixes(affixes, PartyLook::Fits(*look, monUse->outcome(true), v.finger));
+        monUse->placeAffixes(affixes, PartyLook::Fits(page, *look, monUse->outcome(true), v.finger));
     }
     else if (v.whole)
     {

@@ -254,6 +254,7 @@ private:
     std::vector<int> tmMoves;
     int cursor = 0, actionFocus = 0, moving = -1, sharing = -1, giveFocus = 0, askItem = 0;
     mutable MenuScroll giveScroll;   // the Give list's scroll (rows; moved by the const paint)
+    UiScroll giveMore;               // on a phone: the sign that it scrolls
     int flyFrom = -1;   // Fly: the Pokemon using it while our Town Map is open over this screen
     QString flyTo;      // ... and the place last sent to the game (state "fly_to")
     Zone zone = Cards;

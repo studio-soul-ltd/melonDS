@@ -192,16 +192,21 @@ PartyView swapping()
 
 struct Drawn { QImage picture; UiTargets targets; };
 
-Drawn paint(const PartyView& v, QSize size = {1920, 1080}, bool rosa = false)
+void draw(QPainter& p, UiPage& page, const PartyView& v, bool rosa)
 {
     using namespace UiButton;
+    const bool list = v.head && !v.whole && !v.off && !v.ask && !v.give.open;
+    PartyLook::Paint(p, page, art(), rosa, v, list ? prompts({{{A}, "CHOOSE"}, {{Select}, "SWITCH"}, {{L, R}, "SUMMARY"}, {{B}, "BACK"}}) : prompts({{{A}, "CHOOSE"}, {{B}, "BACK"}}),
+                     prompts(v.help.isEmpty() ? std::vector<UiPrompt>{{{KeyBindings::Buttons + HK_AffixNumbers}, "HOLD FOR AFFIXES"}} : std::vector<UiPrompt>{}));
+}
+
+Drawn paint(const PartyView& v, QSize size = {1920, 1080}, bool rosa = false)
+{
     Drawn d{QImage(size, QImage::Format_ARGB32_Premultiplied), {}};
     d.picture.fill(QColor(74, 138, 74));
     QPainter p(&d.picture);
     UiPage page(p, QRectF(QPointF(), size), art(), rosa, d.targets, true);
-    const bool list = v.head && !v.whole && !v.off && !v.ask && !v.give.open;
-    PartyLook::Paint(p, page, art(), rosa, v, list ? prompts({{{A}, "CHOOSE"}, {{Select}, "SWITCH"}, {{L, R}, "SUMMARY"}, {{B}, "BACK"}}) : prompts({{{A}, "CHOOSE"}, {{B}, "BACK"}}),
-                     prompts(v.help.isEmpty() ? std::vector<UiPrompt>{{{KeyBindings::Buttons + HK_AffixNumbers}, "HOLD FOR AFFIXES"}} : std::vector<UiPrompt>{}));
+    draw(p, page, v, rosa);
     return d;
 }
 
@@ -221,6 +226,64 @@ std::map<std::string, PartyView> all()
     return pages;
 }
 
+// cards: a wide paper lies over them
+QStringList names(const PartyView& v, bool cards)
+{
+    if (v.ask) return {"party.ask.yes", "party.ask.no"};
+    QStringList all;
+    if (v.give.open)
+    {
+        all << "party.give.back";
+        for (const PartyView::Give::Item& one : v.give.items) all << one.target;
+        return all;
+    }
+    all << "party.close" << "party.back";
+    if (!v.off && !v.whole)
+        for (const PartyView::Button& b : v.buttons) all << b.target;
+    for (const PaperPart& part : v.paper)
+        if (part.affix >= 0) all << QString("party.affix.%1").arg(part.affix);
+    if (cards) all << "party.mon.0" << "party.mon.4";
+    return all;
+}
+
+// On every phone: everything there is on a computer, in reach and readable, and nothing over the foot
+void onPhones()
+{
+    std::map<std::string, PartyView> pages = all();
+    pages["party-help"] = party();
+    pages["party-help"].tier.partners = true;
+    pages["party-help"].help = "Hold a Pokémon: its affixes";
+    for (const Phone& phone : phones())
+        for (const auto& one : pages)
+        {
+            const std::string where = std::string(phone.name) + ", " + one.first + ": ";
+            PartyView v = one.second;
+            v.finger = true;
+            bool signs = false, fits = true;
+            UiScroll more;
+            const auto paints = [&](QPainter& p, UiPage& page) {
+                draw(p, page, v, false);
+                if (v.give.open) more.paint(page, PartyLook::GivePlaces(page, v.give.all).scroll, {qreal(v.give.all), qreal(PartyLook::GiveRows), 0}, 0, true);
+                signs = more.state()["shown"].toBool();
+                fits = !v.whole || PartyLook::Fits(page, art(), v.paper, true);
+            };
+            const OnPhone d = onPhone(phone, false, false, paints);
+            onThePhone(phone, d, where);
+            readable(phone, paints, where);
+            check(fits, where + "the paper has room for all of it");
+            check(signs == (v.give.open && v.give.all > PartyLook::GiveRows), where + "the sign is there when there is more, and only then");
+            for (const QString& name : names(v, one.first.find("numbers") == std::string::npos))
+            {
+                const QRectF r = d.targets.rect(name);
+                check(!r.isEmpty() && phone.room.adjusted(-0.1, -0.1, 0.1, 0.1).contains(r) && d.targets.at(r.center()) == name, where + name.toStdString());
+                if (name.startsWith("party.do.")) check(r.bottom() < d.targets.rect("party.back").top(), where + name.toStdString() + " is clear of the foot");
+            }
+            if (!v.paper.empty()) check(d.targets.rect("party.paper").bottom() < d.targets.rect("party.back").top(), where + "the paper is clear of the foot");
+            if (const QString dir = qEnvironmentVariable("DUO_LOOK_PICTURES"); !dir.isEmpty() && (&phone == &phones()[0] || &phone == &phones()[4]))
+                check(d.picture.save(dir + "/phone-" + QString::fromStdString(one.first) + (&phone == &phones()[0] ? ".png" : "-low.png")), where + "saved");
+        }
+}
+
 void taps()
 {
     const PartyView finger = done(4);
@@ -232,21 +295,7 @@ void taps()
         {
             const std::string where = std::to_string(size.width()) + " x " + std::to_string(size.height()) + ", " + what + ": ";
             const UiTargets at = paint(v, size).targets;
-            QStringList names;
-            if (v.give.open)
-            {
-                names << "party.give.back";
-                for (const PartyView::Give::Item& one : v.give.items) names << one.target;
-            }
-            else if (v.ask) names << "party.ask.yes" << "party.ask.no";
-            else
-            {
-                names << "party.close" << "party.back";
-                if (!v.off && !v.whole) for (const PartyView::Button& b : v.buttons) names << b.target;
-                for (const PaperPart& part : v.paper) if (part.affix >= 0) names << QString("party.affix.%1").arg(part.affix);
-                if (what != "party-numbers-eight") names << "party.mon.0" << "party.mon.4";   // (its paper lies over them)
-            }
-            for (const QString& name : names)
+            for (const QString& name : names(v, what != "party-numbers-eight"))
             {
                 const QRectF r = at.rect(name);
                 check(!r.isEmpty() && QRectF(QPointF(), size).contains(r) && at.at(r.center()) == name, where + name.toStdString());
@@ -344,7 +393,7 @@ void moves()
     for (int i = 0; i < PartyLook::GiveColumns; i++) half.give.items.push_back({QString("party.give.%1").arg(18 + i), "×1", item(4)});
     half.give.pushed = 0.5;
     const Drawn at = paint(half), rest = paint(still);
-    const QRect way = changed(at.picture, rest.picture), list = PartyLook::GiveListOf(still.give.all).adjusted(0, 0, 24, 1);
+    const QRect way = changed(at.picture, rest.picture), list = QRect(548, 200, 852, 523);   // (the approved picture's, its bar too)
     check(!way.isNull() && list.contains(way), "the list on its way stays between its ends");
     check(at.targets.rect("party.give.8").y() < rest.targets.rect("party.give.8").y() && !at.targets.rect("party.give.20").isEmpty(), "and its items are felt where they are");
 }
@@ -352,16 +401,19 @@ void moves()
 void papers()
 {
     if (!art().whole()) return;   // (how long the words are is the ROM's to say)
+    QImage none(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+    QPainter p(&none);
+    const UiPage page(p, QRectF(none.rect()), art(), false);
     int last = 0;
     for (int count : {2, 4, 8})
     {
         const PartyView v = numbers(count);
         const int wide = qRound(paint(v).targets.rect("party.paper").width());
-        check(wide >= last && PartyLook::Fits(art(), v.paper, false), std::to_string(count) + " affixes have room, " + std::to_string(wide) + " wide");
+        check(wide >= last && PartyLook::Fits(page, art(), v.paper, false), std::to_string(count) + " affixes have room, " + std::to_string(wide) + " wide");
         last = wide;
     }
     check(last > 608, "eight affixes take more than the right side");
-    check(!PartyLook::Fits(art(), numbers(30).paper, false), "too many say so");
+    check(!PartyLook::Fits(page, art(), numbers(30).paper, false), "too many say so");
     paint(numbers(30));   // (and draw no further than the paper)
     check(qRound(paint(done()).targets.rect("party.paper").height()) == 444, "the result's paper is as high as in the approved picture");
 }
@@ -372,6 +424,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     taps();
+    onPhones();
     kept();
     facts();
     moves();
