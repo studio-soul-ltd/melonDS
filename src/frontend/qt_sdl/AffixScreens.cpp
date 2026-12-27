@@ -661,6 +661,7 @@ bool AffixScreens::press(int x, int y)
             const int to = steps.from(summary.pos) + (i == 0 ? -1 : 1);
             if (i == 2) steps.back();
             else if (!summary.mon.boxForm && to >= 0 && to < summary.count) stepTo(to);
+            else if (steps.target() >= 0) stepTo((to + summary.count) % summary.count);   // (past the end while a step is on its way: the game would lose the key)
             else steps.once(i == 0 ? SummarySteps::Up : SummarySteps::Down);
             ver++;
             return true;
