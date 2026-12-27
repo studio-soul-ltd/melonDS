@@ -219,6 +219,11 @@ void approved(const QString& art, const RomArt& rom)
         {"card of a save", "groupC/saves-nate", QRect(78, 154, 652, 116), [](UiPainter& ui, const QRect& r) { ui.card(r, 42, UiState::Plain); }, {{0, 0, 22, 116}, {620, 0, 32, 116}}, 396},
         {"scroll bar, long handle", "groupC/setup-more", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 0, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
         {"scroll bar, long handle, down", "groupC/setup-more-down", long_, [](UiPainter& ui, const QRect& r) { ui.scrollBar(r, 3, 5, 8, UiColours::ScrollBlue); }, {{0, 0, 20, 550}}},
+        {"arrow under a list", "groupC/setup-more", QRect(1794, 836, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), true); }, {{0, 0, 32, 32}}, 320},
+        {"arrow over a list", "groupC/setup-more-down", QRect(1794, 246, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), false); }, {{0, 0, 32, 32}}, 320},
+        {"arrow over a list, its start", "groupC/setup-more", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); ui.at(4).moreArrow(QPoint(1794, 246), false, false); }, {{1040, 92, 32, 32}}},
+        {"arrow under a list, its end", "groupC/setup-more-down", rules, [](UiPainter& ui, const QRect& r) { ui.tabCard(r, 296, 656, UiState::Plain); ui.at(4).moreArrow(QPoint(1794, 836), true, false); }, {{1040, 682, 32, 32}}},
+        {"arrow under the options", "groupA/options-video", QRect(1828, 768, 32, 32), [](UiPainter& ui, const QRect& r) { ui.at(4).moreArrow(r.topLeft(), true); }, {{0, 0, 32, 32}}, 320},
         // (not their words: the mock-up has them half a pixel of the game's too high. The game: 8 rows from the top. Nor
         // the right end: the mock-up's is a column of the game's short)
         {"pill at 4, picked", "groupA/bag-confirm", yes, [](UiPainter& ui, const QRect& r) { ui.at(4).pill(r, "Y", UiState::Picked, UiPainter::Left); }, {{0, 0, 30, 96}, {160, 0, 48, 96}}, 992},
@@ -645,6 +650,7 @@ void gallery(const RomArt& art)
         ui.bar(QRect(60, 890, 240, 12), 60, 100, UiColours::Experience);
         ui.scrollBar(QRect(330, 820, 12, 200), 3, 5, 20);
         ui.scrollBar(QRect(346, 820, 20, 200), 3, 5, 20, UiColours::ScrollBlue);
+        for (int i = 0; i < 4; i++) ui.at(4).moreArrow(QPoint(700 + i * 44, 756), i % 2, i < 2);
         ui.message(QRect(370, 830, 520, 80), "What do you want to do?", UiPainter::BoxKind::Slanted);
         for (const QRect& r : UiPainter::Stack(QPoint(890, 1034), 2, QSize(216, 48))) ui.pill(r, r.y() < 960 ? "YES" : "NO", r.y() < 960 ? UiState::Picked : UiState::Plain, UiPainter::Left);
         ui.rule(60, 1020, 240);

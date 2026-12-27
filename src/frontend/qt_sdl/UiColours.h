@@ -198,6 +198,9 @@ inline RomArt::Tones Pill(UiState state, bool rosa, bool large = false)
 }
 constexpr double IconOff = 0.55;    // how much of an icon shows on what is off or locked
 inline RomArt::Tones ToggleOff() { return {{"rim", 0xFF8A8A8A}, {"rim_soft", 0xFF595959}, {"face", 0xFF282828}}; }
+// The arrows over and under a list: the game's glow, brighter and darker; ours keep one of its steps, the approved pictures'
+inline RomArt::Tones More() { return {{"edge", 0xFFD3B259}, {"face", 0xFFFBE38A}}; }
+constexpr double MoreOff = 0.3;     // how much of one shows where the list ends
 inline RomArt::Tones TabOn() { return {{"edge", 0xFF415971}, {"rim", 0xFFD3FBFB}, {"face", 0xFF59718A}}; }
 }
 
