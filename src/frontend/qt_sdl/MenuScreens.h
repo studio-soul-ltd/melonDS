@@ -37,6 +37,7 @@
 #include <QPainterPath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <QColor>
@@ -435,6 +436,9 @@ public:
     // GUI thread: a touch, decided when lifted (lift() gets where it was pressed and lifted)
     virtual void press(MenuHost& host, QPointF at) { (void)host; (void)at; }
     virtual void lift(MenuHost& host, QPointF from, QPointF to) = 0;
+    // the touch ended without a lift for this screen (the system took it, an answer is on its way,
+    // the screen isn't up any more): let go of what press() took hold of
+    virtual void lost(MenuHost& host) { (void)host; }
     // GUI thread: the touch moves (a list dragged along), the mouse wheel turns (+ = further down)
     virtual void drag(MenuHost& host, QPointF from, QPointF to) { (void)host; (void)from; (void)to; }
     virtual void wheel(MenuHost& host, int steps) { (void)host; (void)steps; }
@@ -730,7 +734,8 @@ private:
     // the pad: held directions repeat (18 frames, then every 5) when nothing paces them
     MenuPadRepeat padRepeat;          // the buttons of each frame as a MenuPad
     // touch
-    bool pressOn = false;
+    Menu* pressed = nullptr;   // the screen the finger went down on
+    void dropTouch() { if (Menu* on = std::exchange(pressed, nullptr)) on->lost(*this); }   // (another page came, or its own went)
     QPointF pressAt;
     std::string fontDir, romDir;
     int answersSent = 0, refusals = 0;

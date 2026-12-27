@@ -5,13 +5,24 @@
 #include "GameData.h"
 #include "MenuIcons.h"
 
+// What only this menu has
+namespace XMenuColours
+{
+constexpr UiInk Heading = {0xFF9A9A9A, 0xFF101010};
+constexpr QRgb Plate = 0xFF181818, UnderBar = 0xFF282828;
+// the "!" corner, its three things to do
+constexpr QRgb AlarmRim = 0xFFFF4D5E, AlarmDark = 0xFF8A1820, AlarmPale = 0xFFFBC3C3, SaveBlue = 0xFF41C3FB, LogGold = 0xFFFBD338;
+// its signals: a light on, off; its word, the word's soft edge
+constexpr QRgb LightOn = 0xFF61FB61, LightOff = 0xFF9A9A9A, WordOn = 0xFFFBFBFB, WordOnSoft = 0xFF898989, WordOffSoft = 0xFF585858;
+}
+
 namespace
 {
 // ---- where things are: the approved picture's numbers --------------------------------------------
 constexpr QRect List(1338, 34, 552, 1012);
 constexpr int Left = 1362, Wide = 504;                 // the rows' left edge and width
 constexpr int PartyTop = 114, PartyStep = 88, PartySide = 64;
-constexpr QRect Heading(Left, 912, Wide, 24);
+constexpr QRect DuoHeading(Left, 912, Wide, 24);
 constexpr QRect Tips(560, 984, 744, UiPrompts::High);
 constexpr QRect Bang(34, 34, 104, 104), BangLabel(130, 46, 344, 80), BangKey(34, 138, 104, UiPrompts::High), BangCard(34, 150, 552, 412);
 constexpr QRect Corner(34, 34, 552, 528);
@@ -24,9 +35,9 @@ QRect CardRowAt(int i) { return QRect(BangCard.x() + 24, 214 + i * 114, Wide, 10
 const std::vector<const char*> BangArt = {".#####.", ".#ooo#.", ".#ooo#.", ".#ooo#.", ".#ooo#.", "..#o#..", "..###..", ".......", "..###..", "..#o#..", "..###.."};
 struct CardIcon { const char* key; QRgb colour; std::vector<const char*> rows; };
 const std::vector<CardIcon> CardIcons = {
-    {"send", UiColours::AlarmRim, {"..............", ".############.", ".##........##.", ".#.##....##.#.", ".#...####...#.", ".#..........#.", ".#..........#.", ".#..........#.", ".############.", ".............."}},
-    {"save", UiColours::SaveBlue, {".###########..", ".#..#####..##.", ".#..#...#...#.", ".#..#####...#.", ".#..........#.", ".#.########.#.", ".#.#......#.#.", ".#.#......#.#.", ".#.#......#.#.", ".############."}},
-    {"log", UiColours::LogGold, {"..##########..", "..#........#..", "..#.######.#..", "..#........#..", "..#.######.#..", "..#........#..", "..#.####...#..", "..#........#..", "..#........#..", "..##########.."}}};
+    {"send", XMenuColours::AlarmRim, {"..............", ".############.", ".##........##.", ".#.##....##.#.", ".#...####...#.", ".#..........#.", ".#..........#.", ".#..........#.", ".############.", ".............."}},
+    {"save", XMenuColours::SaveBlue, {".###########..", ".#..#####..##.", ".#..#...#...#.", ".#..#####...#.", ".#..........#.", ".#.########.#.", ".#.#......#.#.", ".#.#......#.#.", ".#.#......#.#.", ".############."}},
+    {"log", XMenuColours::LogGold, {"..##########..", "..#........#..", "..#.######.#..", "..#........#..", "..#.######.#..", "..#........#..", "..#.####...#..", "..#........#..", "..#........#..", "..##########.."}}};
 
 UiInk InkOf(XMenuView::Tone tone, bool picked)
 {
@@ -81,13 +92,13 @@ void DrawHead(UiPainter& ui, const XMenuView& v)
     constexpr int Big = UiPainter::Big;
     const QRect bar(List.x() + 8, List.y() + 8, List.width() - 16, 60), line(Left, 50, 464, 45);
     ui.part(bar, "bar");
-    ui.fill(QRect(bar.x(), bar.y() + bar.height(), bar.width(), 4), UiColours::UnderBar);
+    ui.fill(QRect(bar.x(), bar.y() + bar.height(), bar.width(), 4), XMenuColours::UnderBar);
     const int clock = ui.text(line, v.clock, UiInks::White), money = ui.text(line, v.money, UiInks::White, UiType::Body, UiPainter::Right);
     // CO-OP as the DS shows its own signals: a light and a word, in the middle of the room left
     const QPoint coop(line.x() + (clock + line.width() - money - 33 * Big) / 2, line.y() + 15);
-    ui.part(coop + QPoint(0, Big), Big, "bar.light", {{"ink", v.coop ? UiColours::LightOn : UiColours::LightOff}});
+    ui.part(coop + QPoint(0, Big), Big, "bar.light", {{"ink", v.coop ? XMenuColours::LightOn : XMenuColours::LightOff}});
     ui.part(coop + QPoint(6 * Big, 0), Big, "bar.coop",
-            {{"ink", v.coop ? UiColours::WordOn : UiColours::LightOff}, {"soft", v.coop ? UiColours::WordOnSoft : UiColours::WordOffSoft}});
+            {{"ink", v.coop ? XMenuColours::WordOn : XMenuColours::LightOff}, {"soft", v.coop ? XMenuColours::WordOnSoft : XMenuColours::WordOffSoft}});
     if (v.battery)
         ui.part(QPoint(Left + 472, line.y()), 4, v.batteryLow ? "bar.battery.low" : "bar.battery",
                 v.batteryLow ? RomArt::Tones{{"ink", UiColours::Danger.light}} : RomArt::Tones{});
@@ -119,11 +130,11 @@ void DrawCorner(UiPainter& ui, const XMenuView& v, const UiPrompts& key)
 {
     const bool on = v.cornerOpen;
     const QRect label(BangLabel.x() + 26, BangLabel.y(), BangLabel.width(), BangLabel.height());
-    ui.window(BangLabel, UiGround::Flat(UiColours::Plate), UiColours::AlarmRim);
+    ui.window(BangLabel, UiGround::Flat(XMenuColours::Plate), XMenuColours::AlarmRim);
     ui.text(label.adjusted(0, 8, 0, -27), "FOUND AN ISSUE?", UiInks::White);
     ui.text(label.adjusted(0, 46, 0, -4), "Tell us about it here", UiInks::Pale, UiType::Note);
-    ui.window(Bang, on ? UiGround::Flat(UiColours::AlarmDark) : UiGround::Charcoal(), on ? UiColours::AlarmPale : UiColours::AlarmRim);
-    ui.pixels(Bang.topLeft() + QPoint(30, 18), 6, BangArt, {{'#', on ? UiColours::Box : UiColours::AlarmRim}, {'o', on ? UiColours::Box : UiColours::AlarmDark}});
+    ui.window(Bang, on ? UiGround::Flat(XMenuColours::AlarmDark) : UiGround::Charcoal(), on ? XMenuColours::AlarmPale : XMenuColours::AlarmRim);
+    ui.pixels(Bang.topLeft() + QPoint(30, 18), 6, BangArt, {{'#', on ? UiColours::Box : XMenuColours::AlarmRim}, {'o', on ? UiColours::Box : XMenuColours::AlarmDark}});
     if (!on)
     {
         key.draw(ui, BangKey, UiPainter::Centre, true);
@@ -131,7 +142,7 @@ void DrawCorner(UiPainter& ui, const XMenuView& v, const UiPrompts& key)
     }
     ui.window(BangCard, UiGround::Charcoal());
     const QRect head(BangCard.x() + 8, BangCard.y() + 8, BangCard.width() - 16, 44);
-    ui.fill(head, UiColours::Plate);
+    ui.fill(head, XMenuColours::Plate);
     ui.text(head.adjusted(18, 4, 0, 4), "DEBUG", UiInks::Alarm);
     for (int i = 0; i < int(v.cornerRows.size()); i++)
     {
@@ -169,7 +180,7 @@ void XMenuLook::Paint(UiPage& page, const XMenuView& v, const UiPrompts& tips, c
         DrawHead(ui, v);
         DrawParty(ui, v);
         for (int i = 0; i < rows; i++) DrawRow(ui, v.rows[i], RowAt(i), false);
-        ui.heading(Heading, "DUOTONE", UiInks::Dark, UiColours::Rim);
+        ui.heading(DuoHeading, "DUOTONE", XMenuColours::Heading, UiColours::Rim);
         for (int i = 0; i < buttons; i++) ui.pill(ButtonAt(i), v.buttons[i], UiState::Plain);
     }, UiPage::Right, out);
     if (v.picked >= 0 && v.picked < rows + buttons)

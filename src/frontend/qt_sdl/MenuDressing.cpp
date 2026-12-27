@@ -285,6 +285,13 @@ public:
             press(h, up);
         }
     }
+    // (the prop stays where the finger had it: one Undo takes the drag back)
+    void lost(MenuHost& h) override
+    {
+        if (grip.by == Grip::Finger) letGo();
+        scroll.letGo();
+        h.redraw();
+    }
     bool key(MenuHost& h, int qtKey, const QString&) override
     {
         if (qtKey != Qt::Key_Escape) return false;

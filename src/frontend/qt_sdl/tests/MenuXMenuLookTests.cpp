@@ -85,7 +85,7 @@ Drawn paint(const XMenuView& v, const Glass& on, qreal slide = 1, bool rosa = fa
     d.picture.setDevicePixelRatio(on.density);
     d.picture.fill(0xFF4A8A4A);
     QPainter p(&d.picture);
-    UiPage page(p, on.room, art(), rosa, &d.targets);
+    UiPage page(p, on.room, art(), rosa, d.targets, true);
     XMenuLook::Paint(page, v, prompts({{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}}), prompts({{{UiButton::Select}, ""}}), slide);
     return d;
 }

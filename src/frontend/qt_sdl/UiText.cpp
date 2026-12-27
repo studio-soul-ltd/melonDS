@@ -19,12 +19,21 @@ Step StepOf(const DuoGlyph& g, int face)
     return {face == UiType::Capitals.face ? 1 : 0, g.width > 0 ? g.width + 1 : Space};
 }
 
+// `words` as the font can have them, a letter each: accents put together, every space the plain one
+QList<uint> Signs(const QString& words)
+{
+    QList<uint> letters;
+    for (uint c : words.normalized(QString::NormalizationForm_C).toUcs4())
+        letters << (QChar::isSpace(c) ? uint(' ') : c);
+    return letters;
+}
+
 int Columns(const RomArt& art, const QString& words, int face)
 {
     int n = 0;
     DuoGlyph g;
-    for (uint c : words.toUcs4())
-        if (art.letter(face, c, g)) n += StepOf(g, face).advance;
+    for (uint c : Signs(words))
+        if (art.letter(face, c, g) != RomArt::Letter::None) n += StepOf(g, face).advance;
     return n;
 }
 }
@@ -58,6 +67,35 @@ QStringList UiText::Wrap(const RomArt& art, const QString& words, int wide, UiTy
     return lines;
 }
 
+UiLine UiText::Fit(const RomArt& art, const UiLine& line, int wide, UiType type)
+{
+    int all = 0;
+    for (const UiRun& run : line) all += Width(art, run.words, type);
+    if (all - type.scale <= wide) return line;   // (the gap after the last letter needs no room)
+    const QString dots = QStringLiteral("\u2026");
+    int left = wide - Width(art, dots, type) + type.scale;
+    UiLine cut;
+    for (const UiRun& run : line)
+    {
+        UiRun part = run;
+        while (!part.words.isEmpty() && Width(art, part.words, type) > left) part.words.chop(part.words.back().isLowSurrogate() ? 2 : 1);
+        left -= Width(art, part.words, type);
+        const bool whole = part.words == run.words;
+        if (!whole) part.words += dots;
+        cut.push_back(part);
+        if (!whole) break;
+    }
+    return cut;
+}
+
+QString UiText::Lacks(const RomArt& art, const QString& words, UiType type)
+{
+    DuoGlyph g;
+    for (uint c : Signs(words))
+        if (art.letter(type.face, c, g) == RomArt::Letter::StandIn) return QString::fromUcs4(reinterpret_cast<const char32_t*>(&c), 1);
+    return QString();
+}
+
 void UiText::Draw(QPainter& p, const RomArt& art, QPoint topLeft, const UiLine& line, UiType type)
 {
     QString all;
@@ -70,9 +108,9 @@ void UiText::Draw(QPainter& p, const RomArt& art, QPoint topLeft, const UiLine& 
     int pen = 0;
     DuoGlyph g;
     for (const UiRun& run : line)
-        for (uint c : run.words.toUcs4())
+        for (uint c : Signs(run.words))
         {
-            if (!art.letter(type.face, c, g)) continue;
+            if (art.letter(type.face, c, g) == RomArt::Letter::None) continue;
             const Step step = StepOf(g, type.face);
             for (int y = top; y < std::min<int>(g.high, top + rows); y++)
                 for (int x = 0; x < g.width; x++)

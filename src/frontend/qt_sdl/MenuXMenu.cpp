@@ -606,21 +606,19 @@ private:
         auto hint = [&](int action) { return host.shell() ? host.shell()->controlHint(action) : KeyBindings::Hint(); };
         const UiPrompts tips(hint, {{{UiButton::Up, UiButton::Down}, "CHOOSE"}, {{UiButton::A}, "OPEN"}, {{UiButton::B}, "CLOSE"}});
         const UiPrompts corner(hint, {{{UiButton::Select}, ""}});
-        UiTargets at;
         {
-            UiPage page(p, c.phone ? c.safe : c.window, art, data.rosa, &at);
+            UiPage page(p, c.phone ? c.safe : c.window, art, data.rosa, targets, keep);
             XMenuLook::Paint(page, view(c.viewers), tips, corner, host.listSlide());
             // (where the list stands once it is in: the camera makes room for that)
             if (keep) host.setListRect(XMenuLook::ListAt(page), c.safe.left());
         }
         if (!keep) return;
-        targets = at;
         entryRects.clear();
-        for (int i = 0; i < int(data.entries.size()); i++) entryRects.push_back(at.rect(QString("xmenu.row.%1").arg(i)));
-        for (int i = 0; i < int(duo.size()); i++) duoRects[i] = at.rect(QString("xmenu.button.%1").arg(i));
-        panelRect = at.rect("xmenu.list");
+        for (int i = 0; i < int(data.entries.size()); i++) entryRects.push_back(targets.rect(QString("xmenu.row.%1").arg(i)));
+        for (int i = 0; i < int(duo.size()); i++) duoRects[i] = targets.rect(QString("xmenu.button.%1").arg(i));
+        panelRect = targets.rect("xmenu.list");
         closeRect = QRectF();
-        debug.placed(at, host.listSlide());
+        debug.placed(targets, host.listSlide());
     }
     // what lift() calls the thing tapped: an entry, else entries + one of duo, -1 the list between them, -3 beside it
     int hitLook(const QString& name) const
